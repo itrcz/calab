@@ -2986,6 +2986,8 @@ test('m-disk-root', async ({ page }) => {
   const root = page.getByTestId('phone-disk');
   await expect(root.getByTestId('disk-row')).toHaveCount(9);
   await expect(root.getByTestId('disk-row').first()).toContainText('Дизайн');
+  // CBF-214: with several workspaces the root names whose Disk it is.
+  await expect(root.getByTestId('phone-disk-workspace')).toHaveText('Команда Calab');
   await checkpoint(page, 'm-disk-root');
   // CBF-20: a file without a viewer opens its card (a sheet), not a download.
   await root.getByTestId('disk-row').filter({ hasText: 'Бюджет 2026.xlsx' }).getByTestId('disk-row-open').tap();

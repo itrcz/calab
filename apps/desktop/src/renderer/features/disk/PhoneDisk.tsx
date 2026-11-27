@@ -7,7 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Bar, BAR_GROUP } from '../../components/Bar';
 import { DiskIdleIcon } from '../../assets/nav/icons';
 import { MediaImg } from '../../components/MediaImg';
-import { CreateSlot, HeaderIcon, PhoneHeader, PhoneSearchButton } from '../../components/PhoneHeader';
+import { CreateSlot, HeaderIcon, PHONE_TITLE, PhoneHeader, PhoneSearchButton } from '../../components/PhoneHeader';
 import { Button, IconButton, Input, Spinner, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { thumbnailPath } from '../../lib/api/endpoints';
@@ -49,6 +49,9 @@ export function PhoneDisk({ workspaceId, folderId, trash, root }: { workspaceId:
     const it = folderId ? s.items[folderId] : undefined;
     return !!it && canShare(it, myUserId());
   });
+  // CBF-214: the tab root is the open workspace's Disk; with several workspaces the header names it,
+  // or a Disk of another workspace (picked on «Команда») reads as «my folders are missing».
+  const wsName = useWorkspaces((s) => (root && s.order.length > 1 ? (s.byId[workspaceId]?.ws.name ?? '') : ''));
   const [searching, setSearching] = useState(false);
 
   useEffect(() => {
@@ -85,7 +88,14 @@ export function PhoneDisk({ workspaceId, folderId, trash, root }: { workspaceId:
       {root ? (
         <Bar>
           <HeaderIcon><DiskIdleIcon className="size-5" /></HeaderIcon>
-          <h1 className="min-w-0 flex-1 truncate text-headline font-semibold">{title}</h1>
+          {wsName ? (
+            <div className="flex min-w-0 flex-1 flex-col justify-center">
+              <h1 className={PHONE_TITLE}>{title}</h1>
+              <span className="min-w-0 truncate text-caption leading-4 text-muted" data-testid="phone-disk-workspace">{wsName}</span>
+            </div>
+          ) : (
+            <h1 className="min-w-0 flex-1 truncate text-headline font-semibold">{title}</h1>
+          )}
           <div className={BAR_GROUP}>{actions}</div>
         </Bar>
       ) : (
