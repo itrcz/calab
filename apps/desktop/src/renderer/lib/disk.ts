@@ -89,6 +89,17 @@ export function crumbs(rootName: string, path: readonly Pick<DiskItem, 'id' | 'n
   return [{ id: ROOT, name: rootName }, ...path.map((p) => ({ id: p.id, name: p.name }))];
 }
 
+/**
+ * The phone header's second line (CBF-214): where the open folder is — «Диск › A › B», the folder itself
+ * is the title. Deep paths keep the root and the two nearest parents: «Диск › … › A › B». Empty until the path is loaded.
+ */
+export function phonePathLine(rootName: string, path: readonly Pick<DiskItem, 'name'>[] | undefined): string {
+  if (!path || path.length === 0) return '';
+  const parents = path.slice(0, -1).map((p) => p.name);
+  const shown = parents.length > 2 ? ['…', ...parents.slice(-2)] : parents;
+  return [rootName, ...shown].join(' › ');
+}
+
 // ---------------------------------------------------------------- columns view (CBF-21)
 
 /** The folders shown as columns, left to right: the root, then the open folder's ancestors and itself. */

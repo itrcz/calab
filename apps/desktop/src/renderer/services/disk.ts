@@ -37,7 +37,7 @@ import { errorText } from '../lib/api/errors';
 import { fmt } from '../lib/format';
 import { filePreview } from '../lib/filePreview';
 import { previewKind } from '../lib/diskPreview';
-import { pushOnTab, type PhoneScreen } from '../lib/phoneNav';
+import { pushOnTab, pushScreen, type PhoneScreen } from '../lib/phoneNav';
 import { uploadInto } from '../lib/api/endpoints';
 import { columnFolders, folderKey, isFolder, previewable, ROOT, trashKey, visibleIds, type DiskSort } from '../lib/disk';
 import { getLocale } from '../i18n';
@@ -594,6 +594,40 @@ export function openPhoneDisk(screen: Extract<PhoneScreen, { kind: 'disk' }>): v
   useUi.getState().setPhone((n) => pushOnTab(n, 'disk', screen));
 }
 
+/**
+ * A folder reached from outside the Disk (a link, a search hit; CBF-214): its ancestors are pushed
+ * under it, so «back» (the arrow, the edge swipe, Android back) goes to the parent folder, not the root.
+ * The folder opens at once; the ancestors are slid underneath when GET …/path is back.
+ */
+export function openPhoneDiskDeep(folderId: string): void {
+  const chain = (path: readonly DiskItem[] | undefined): Array<Extract<PhoneScreen, { kind: 'disk' }>> =>
+    (path ?? []).map((p) => ({ kind: 'disk', folderId: p.id }));
+  const cached = useDisk.getState().paths[folderId];
+  if (!folderId) {
+    openPhoneDisk({ kind: 'disk', folderId });
+    return;
+  }
+  if (cached?.at(-1)?.id === folderId) {
+    useUi.getState().setPhone((n) => chain(cached).reduce(pushScreen, n.tab === 'disk' ? n : { ...n, tab: 'disk', stack: [] }));
+    return;
+  }
+  openPhoneDisk({ kind: 'disk', folderId });
+  void diskApi
+    .path(folderId)
+    .then((r) => {
+      useDisk.getState().setPath(folderId, r.items);
+      useUi.getState().setPhone((n) => {
+        const top = n.stack.at(-1);
+        // Still on this folder, and nothing of its path pushed yet: slide the ancestors under it.
+        if (n.tab !== 'disk' || top?.kind !== 'disk' || top.folderId !== folderId) return n;
+        const parents = chain(r.items.slice(0, -1));
+        const below = n.stack.slice(0, -1);
+        return { ...n, stack: [...below, ...parents.filter((p) => !below.some((b) => b.kind === 'disk' && b.folderId === p.folderId)), top] };
+      });
+    })
+    .catch(() => undefined);
+}
+
 /** The viewer of a file that has one in the app: a picture, a video, a PDF (as «Открыть»). */
 function hasViewer(item: DiskItem): boolean {
   return previewKind(item.file, useUi.getState().phone.on) !== 'card' || officeOpens(item.name);
@@ -656,7 +690,7 @@ export function revealDiskItem(item: DiskItem, card: boolean): void {
   const ui = useUi.getState();
   if (ui.activeWorkspaceId !== ws) ui.setWorkspace(ws);
   const folder = isFolder(item) ? item.id : item.parentId;
-  if (ui.phone.on) openPhoneDisk({ kind: 'disk', folderId: folder });
+  if (ui.phone.on) openPhoneDiskDeep(folder);
   else {
     showMode('disk');
     useDiskUi.getState().openFolder(ws, folder);

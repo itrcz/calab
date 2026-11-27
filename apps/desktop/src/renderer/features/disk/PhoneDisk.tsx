@@ -11,7 +11,7 @@ import { CreateSlot, HeaderIcon, PhoneHeader, PhoneSearchButton } from '../../co
 import { Button, IconButton, Input, Spinner, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { thumbnailPath } from '../../lib/api/endpoints';
-import { canShare, canWrite, DISK_SORTS, folderKey, isFolder, phoneDiskView, trashKey, visibleIds, type DiskSort, type DiskView } from '../../lib/disk';
+import { canShare, canWrite, DISK_SORTS, folderKey, isFolder, phoneDiskView, phonePathLine, trashKey, visibleIds, type DiskSort, type DiskView } from '../../lib/disk';
 import { fmt } from '../../lib/format';
 import { collator, emptyTrash, loadListing, loadPath, openItem, openPhoneDisk } from '../../services/disk';
 import { useDisk, useDiskUploads } from '../../stores/disk';
@@ -44,6 +44,7 @@ export function PhoneDisk({ workspaceId, folderId, trash, root }: { workspaceId:
   const write = canWrite(folderBits);
   const manage = (wsBits & DISK_BITS.MANAGE) !== 0n;
   const name = useDisk((s) => (folderId ? (s.items[folderId]?.name ?? s.paths[folderId]?.at(-1)?.name ?? '') : ''));
+  const pathLine = useDisk((s) => (folderId && !trash ? phonePathLine(t('disk.section'), s.paths[folderId]) : ''));
   const shareFolder = useDisk((s) => {
     const it = folderId ? s.items[folderId] : undefined;
     return !!it && canShare(it, myUserId());
@@ -88,7 +89,7 @@ export function PhoneDisk({ workspaceId, folderId, trash, root }: { workspaceId:
           <div className={BAR_GROUP}>{actions}</div>
         </Bar>
       ) : (
-        <PhoneHeader title={title}>{actions}</PhoneHeader>
+        <PhoneHeader title={title} subtitle={pathLine || undefined}>{actions}</PhoneHeader>
       )}
       {folderId && !trash ? <PublicLinkMark itemId={folderId} className="flex items-center gap-2 border-b border-line px-4 py-1.5" /> : null}
       {searching ? <SearchField onClose={() => setSearching(false)} /> : null}

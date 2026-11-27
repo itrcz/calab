@@ -11,6 +11,7 @@ import {
   canShare,
   canWrite,
   crumbs,
+  phonePathLine,
   describeActivity,
   dropWorkspace,
   fileKind,
@@ -74,6 +75,22 @@ describe('sorting and the search', () => {
     expect(matchesQuery('Report.PDF', ' pdf ')).toBe(true);
     expect(matchesQuery('x', '')).toBe(true);
     expect(visibleIds(undefined, items, 'name', '', col)).toEqual([]);
+  });
+});
+
+describe('phonePathLine', () => {
+  const n = (...names: string[]) => names.map((name) => ({ name }));
+  it('is empty until the path is loaded and for a top-level folder it is the root', () => {
+    expect(phonePathLine('Диск', undefined)).toBe('');
+    expect(phonePathLine('Диск', [])).toBe('');
+    expect(phonePathLine('Диск', n('Проекты'))).toBe('Диск');
+  });
+  it('lists the parents, the folder itself is the title', () => {
+    expect(phonePathLine('Диск', n('Проекты', 'Q4'))).toBe('Диск › Проекты');
+    expect(phonePathLine('Диск', n('A', 'B', 'C'))).toBe('Диск › A › B');
+  });
+  it('keeps the two nearest parents of a deep path', () => {
+    expect(phonePathLine('Диск', n('A', 'B', 'C', 'D', 'E'))).toBe('Диск › … › C › D');
   });
 });
 

@@ -3016,6 +3016,15 @@ test('m-disk-folder', async ({ page }) => {
   await expect(folder.getByTestId('phone-header')).toContainText('Проекты');
   await expect(folder.getByTestId('disk-row')).toHaveCount(1);
   await checkpoint(page, 'm-disk-folder');
+  // CBF-214: a top-level folder says where it is («Диск»), a nested one has its own name and the path; «‹» goes one folder up.
+  await expect(folder.getByTestId('phone-header')).toContainText('Диск');
+  await folder.getByTestId('disk-row').filter({ hasText: 'Q4' }).getByTestId('disk-row-open').tap();
+  const nested = page.getByTestId('phone-disk-folder');
+  await expect(nested.getByTestId('phone-header')).toContainText('Q4');
+  await expect(nested.getByTestId('phone-header')).toContainText('Диск › Проекты');
+  await checkpoint(page, 'm-disk-folder-nested');
+  await page.getByTestId('phone-back').tap();
+  await expect(page.getByTestId('phone-disk-folder').getByTestId('phone-header')).toContainText('Проекты');
   // CBF-201: a public link on the open folder — the mark «Доступна по ссылке» under the header.
   await folder.getByTestId('phone-disk-more').tap();
   await page.getByTestId('disk-open-link').tap();
