@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -266,12 +267,23 @@ func (s *Service) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if request.Prompt == "none" {
+		// A silent refusal is invisible to the user (the RP falls back to its own sign-in, the
+		// desktop to the provider's form, ADR-0159): say why in the log (CBF-209).
+		refused := func(e error, reason string) {
+			var pe *protocolError
+			code := "server_error"
+			if errors.As(e, &pe) {
+				code = pe.code
+			}
+			slog.InfoContext(r.Context(), "oauthprovider: silent authorize refused", "workspace", ws, "client", c.ID, "error", code, "reason", reason)
+			redirectError(e)
+		}
 		p, err := s.c.ResolveSession(r.Context(), r)
 		if err != nil {
-			redirectError(oauthError("login_required"))
+			refused(oauthError("login_required"), "no_session")
 			return
 		}
-		code := ""
+		code, reason := "", ""
 		err = s.c.DB.Tx(r.Context(), func(q *sqlc.Queries) error {
 			if err := s.lockWorkspace(r.Context(), q, ws); err != nil {
 				return err
@@ -285,9 +297,11 @@ func (s *Service) authorize(w http.ResponseWriter, r *http.Request) {
 			}
 			st, d, err := s.state(r.Context(), q, p, ws, identitypolicy.OAuthAuthorize)
 			if err != nil {
+				reason = string(d.Reason)
 				return oauthError("interaction_required")
 			}
 			if !freshAuthentication(s.c.Now(), s.c.Now(), authTime(st), "", request.MaxAgeSeconds) {
+				reason = "authentication_time"
 				return oauthError("login_required")
 			}
 			consent, err := q.FindOAuthConsent(r.Context(), sqlc.FindOAuthConsentParams{WorkspaceID: ws, UserID: p.UserID, ClientID: c.ID})
@@ -299,7 +313,7 @@ func (s *Service) authorize(w http.ResponseWriter, r *http.Request) {
 			return err
 		})
 		if err != nil {
-			redirectError(err)
+			refused(err, reason)
 			return
 		}
 		http.Redirect(w, r, redirectURL(request.RedirectUri, request.State, request.Issuer, code, ""), http.StatusSeeOther)
