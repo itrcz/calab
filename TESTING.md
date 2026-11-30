@@ -2498,3 +2498,12 @@ Expected: the task / board / room / wiki / Disk / meeting opens in the app (anot
 4. iOS Release archive and exported IPA: production APNs, matching version in app/extensions, existing widget/app groups retained.
 5. Device acceptance: allow badges; background app receives two DMs and one mention → 3; read one on desktop → 2, read all → no badge; logout → no badge. Repeat with app killed and with badge permission disabled.
 6. Simulator push only verifies OS payload behavior; APNs acceptance, Focus and locked-device delivery require a physical device. Both native binary and shared web/API rollout are required.
+
+## Доска людей (ADR-0171)
+1. Настройки доски → «Основное» → «Порядок работы»: включить «Только люди» и «Оценка и срок до начала работы». В шапке доски — метка «Только люди».
+2. Человек создаёт задачу и комментирует её — как обычно.
+3. Агент через MCP (личный OAuth или бот «от имени»): `create_task` без `parent` и `comment_task` к этой задаче — ошибка инструмента `HUMANS_ONLY`; `create_task` с `parent: <ключ>` — подзадача создана, комментарий к ней проходит с пометкой «через MCP».
+4. Бот с правом «Управлять доской» выключает «Только люди» — `403 HUMANS_ONLY`.
+5. Задачу без оценки перетащить в «В работе» — тост «оцените её в баллах», статус прежний; с оценкой без срока — «укажите срок»; с обоими — переходит. Подзадачу — без проверки.
+6. В колонках канбана и группах списка рядом с числом задач — сумма оценок «△ N».
+7. Интеграционно: `go test -tags integration -run 'TestHumansOnlyBoard|TestPlanRequired' ./internal/app/`.
