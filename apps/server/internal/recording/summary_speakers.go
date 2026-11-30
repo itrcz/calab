@@ -47,12 +47,20 @@ type person struct {
 
 func (p person) none() bool { return p.user == uuid.Nil && p.phone == "" }
 
-// cleanLabel makes a name a valid label: no control characters or line breaks, spaces
-// collapsed, at most maxLabelRunes runes ("" = no label).
+// cleanLabel makes a name a valid label — one GPTunneL never refuses (a refused label would
+// cost the whole recording its names): control characters and every space JavaScript's \s
+// knows (U+FEFF included) become a space, other invisible format characters (Cf) go, except
+// the joiners of emoji and scripts; spaces collapsed, at most maxLabelRunes runes ("" = no
+// label).
 func cleanLabel(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.IsSpace(r) {
+		switch {
+		case unicode.IsControl(r) || unicode.IsSpace(r) || r == '\uFEFF':
 			return ' '
+		case r == '\u200C' || r == '\u200D':
+			return r
+		case unicode.Is(unicode.Cf, r):
+			return -1
 		}
 		return r
 	}, strings.ToValidUTF8(s, ""))
@@ -132,9 +140,18 @@ func speakerLabels(segs []segment, out matchOutput, people map[uuid.UUID]string,
 		nums = append(nums, n)
 	}
 	slices.Sort(nums)
+	// A number whose remark went to someone without a label (left the workspace, an empty name,
+	// past the label cap) gets no number label: GPTunneL would put that label on the remark, while
+	// our transcript shows someone else. Its labelled remarks go one by one instead.
+	unlabelled := map[int]bool{}
+	for i, sg := range segs {
+		if sg.Speaker != nil && remark[i] < 0 {
+			unlabelled[*sg.Speaker] = true
+		}
+	}
 	byNum := map[int]int{}
 	for _, n := range nums {
-		if k := label(ofNumber(n)); k >= 0 && n >= 0 && n < 1000 {
+		if k := label(ofNumber(n)); k >= 0 && n >= 0 && n < 1000 && !unlabelled[n] {
 			byNum[n] = k
 			req.Speakers = append(req.Speakers, [2]int{n, k})
 		}
@@ -161,7 +178,10 @@ func (s *Service) summaryLabels(ctx context.Context, rec sqlc.RoomRecording, tok
 		return gptunnel.SpeakersRequest{}, err
 	}
 	segs := cleanTranscript(raw)
-	out, ok := s.matchRecording(ctx, rec, segs)
+	out, ok, err := s.matchRecording(ctx, rec, segs)
+	if err != nil {
+		return gptunnel.SpeakersRequest{}, err // not «nobody»: try again at the next poll
+	}
 	if !ok {
 		return gptunnel.SpeakersRequest{}, nil
 	}

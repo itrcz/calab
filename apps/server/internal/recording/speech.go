@@ -168,7 +168,7 @@ type speakerJSON struct {
 // the room's phone calls (ADR-0169 §3–5): it sets the segments' user_id and returns
 // speakers_json (nil = nobody identified). Failures leave the transcript numbered.
 func (s *Service) nameSpeakers(ctx context.Context, rec sqlc.RoomRecording, segs []segment) []byte {
-	out, ok := s.matchRecording(ctx, rec, segs)
+	out, ok, _ := s.matchRecording(ctx, rec, segs) // an error is logged: the transcript stays numbered
 	if !ok {
 		return nil
 	}
@@ -199,15 +199,16 @@ func (s *Service) nameSpeakers(ctx context.Context, rec sqlc.RoomRecording, segs
 
 // matchRecording runs matchSpeakers on the recording's on-air reports and phone calls: the one
 // match both the summary's labels (ADR-0170 §10) and the stored transcript use, so they agree.
-// ok = false: nothing to match (switched off, no remarks, a database error).
-func (s *Service) matchRecording(ctx context.Context, rec sqlc.RoomRecording, segs []segment) (matchOutput, bool) {
+// ok = false: nothing to match (switched off, no remarks); err: the database failed — the match
+// is unknown (reports) or partial (phone calls), not empty.
+func (s *Service) matchRecording(ctx context.Context, rec sqlc.RoomRecording, segs []segment) (matchOutput, bool, error) {
 	if len(segs) == 0 || rec.StartedAt.IsZero() || s.namesOff.Load() {
-		return matchOutput{}, false
+		return matchOutput{}, false, nil
 	}
 	rows, err := s.db.Q.ListRecordingSpeech(ctx, rec.ID)
 	if err != nil {
 		slog.WarnContext(ctx, "recording: speech for speaker names", "recording", rec.ID, "err", err)
-		return matchOutput{}, false
+		return matchOutput{}, false, err
 	}
 	in := matchInput{Segments: make([]matchSegment, len(segs)), Speech: speechInFile(rows, rec.StartedAt, rec.FileStartedAt),
 		DurationMs: int64(rec.DurationSec) * 1000}
@@ -225,9 +226,11 @@ func (s *Service) matchRecording(ctx context.Context, rec sqlc.RoomRecording, se
 		calls, err := s.db.Q.RecordingPhoneCalls(ctx, sqlc.RecordingPhoneCallsParams{RoomID: rec.RoomID, Since: rec.StartedAt, Until: *rec.StoppedAt})
 		if err != nil {
 			slog.WarnContext(ctx, "recording: phone calls for speaker names", "recording", rec.ID, "err", err)
-		} else if len(calls) == 1 {
+			return matchSpeakers(in), true, err // matched without the caller; err: not the whole match
+		}
+		if len(calls) == 1 {
 			in.Clientless = calls[0]
 		}
 	}
-	return matchSpeakers(in), true
+	return matchSpeakers(in), true, nil
 }
