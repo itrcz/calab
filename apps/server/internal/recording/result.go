@@ -161,6 +161,9 @@ type segment struct {
 	End     float64 `json:"end"`
 	Text    string  `json:"text"`
 	UserID  string  `json:"user_id,omitempty"` // who said it (ADR-0169); "" = not identified
+	// src is the remark's index in GPTunneL's transcript, before cleanTranscript dropped empty
+	// remarks: per-remark speaker labels address it (ADR-0170 §4). Not stored.
+	src int
 }
 
 func finite(f float64) float64 {
@@ -170,10 +173,11 @@ func finite(f float64) float64 {
 	return math.Min(f, float64(math.MaxUint32/1000))
 }
 
-// cleanTranscript keeps what GPTunneL gave, sanitized: valid UTF-8, bounded texts and times.
+// cleanTranscript keeps what GPTunneL gave, sanitized: valid UTF-8, bounded texts and times;
+// empty remarks go, every kept one remembers its index in `in` (segment.src).
 func cleanTranscript(in []gptunnel.Segment) []segment {
 	out := make([]segment, 0, len(in))
-	for _, sg := range in {
+	for i, sg := range in {
 		text := strings.TrimSpace(strings.ToValidUTF8(sg.Text, ""))
 		if text == "" {
 			continue
@@ -187,7 +191,7 @@ func cleanTranscript(in []gptunnel.Segment) []segment {
 			sp = &v
 		}
 		start := finite(sg.Start)
-		out = append(out, segment{Speaker: sp, Start: start, End: math.Max(start, finite(sg.End)), Text: text})
+		out = append(out, segment{Speaker: sp, Start: start, End: math.Max(start, finite(sg.End)), Text: text, src: i})
 	}
 	return out
 }

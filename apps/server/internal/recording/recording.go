@@ -89,19 +89,22 @@ type Service struct {
 	namesOff atomic.Bool
 
 	// Tunables (tests shorten them).
-	Tick          time.Duration // worker loop period
-	LockTTL       time.Duration
-	Lease         time.Duration   // a claimed job is not picked again for this long
-	MaxDuration   time.Duration   // auto-stop: 2 min under GPTunneL's 4 h, the stop takes a few seconds
-	EmptyTimeout  time.Duration   // auto-stop when nobody is in the call (2 min)
-	UploadFor     time.Duration   // give up retrying an upload after this (24 h)
-	PollFor       time.Duration   // give up polling GPTunneL after this (2 h)
-	PollMin       time.Duration   // first status poll after the upload, and the shortest interval (20 s)
-	KeepFiles     time.Duration   // files of failed recordings (7 days)
-	StorageWait   time.Duration   // an ended recording waits for a bucket that does not answer (30 min)
-	KeepAudio     time.Duration   // audio attachments of done recordings (RECORDING_KEEP_DAYS, 30 days)
-	ResultBackoff []time.Duration // waits between result attempts; past the last one it gives up
-	Now           func() time.Time
+	Tick         time.Duration // worker loop period
+	LockTTL      time.Duration
+	Lease        time.Duration // a claimed job is not picked again for this long
+	MaxDuration  time.Duration // auto-stop: 2 min under GPTunneL's 4 h, the stop takes a few seconds
+	EmptyTimeout time.Duration // auto-stop when nobody is in the call (2 min)
+	UploadFor    time.Duration // give up retrying an upload after this (24 h)
+	PollFor      time.Duration // give up polling GPTunneL after this (2 h)
+	PollMin      time.Duration // first status poll after the upload, and the shortest interval (20 s)
+	// SpeakersAfterStop: summary labels are not built before stopped_at + this (75 s): the last
+	// on-air reports are accepted a minute after the stop (ADR-0169 §2, ADR-0170 §8).
+	SpeakersAfterStop time.Duration
+	KeepFiles         time.Duration   // files of failed recordings (7 days)
+	StorageWait       time.Duration   // an ended recording waits for a bucket that does not answer (30 min)
+	KeepAudio         time.Duration   // audio attachments of done recordings (RECORDING_KEEP_DAYS, 30 days)
+	ResultBackoff     []time.Duration // waits between result attempts; past the last one it gives up
+	Now               func() time.Time
 	// OnStarted is told about every recording that started (the calendar links it to the
 	// room's meeting, ADR-0038 §6); nil = nobody.
 	OnStarted func(ctx context.Context, rec sqlc.RoomRecording)
@@ -152,7 +155,8 @@ func New(cfg Config, d *db.DB, r rueidis.Client, eg rtc.Egress, gpt *gptunnel.Cl
 		Tick:   5 * time.Second, LockTTL: 30 * time.Second, Lease: 15 * time.Minute,
 		MaxDuration: gptunnel.MaxDuration - 2*time.Minute, EmptyTimeout: 2 * time.Minute,
 		UploadFor: 24 * time.Hour, PollFor: 2 * time.Hour, PollMin: 20 * time.Second, KeepFiles: 7 * 24 * time.Hour,
-		KeepAudio: 30 * 24 * time.Hour, ResultBackoff: defaultResultBackoff, StorageWait: 30 * time.Minute,
+		SpeakersAfterStop: 75 * time.Second,
+		KeepAudio:         30 * 24 * time.Hour, ResultBackoff: defaultResultBackoff, StorageWait: 30 * time.Minute,
 		Now: time.Now,
 	}
 }
