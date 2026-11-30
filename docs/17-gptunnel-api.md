@@ -8,10 +8,10 @@
 |---|---|---|
 | POST | `/v1/meetings/device/pair` `{code, name, platform: macos\|windows\|linux, app_version}` | `MeetingDeviceSession` c `token` (один раз), `device`, `user {id,name,email}`, `web_url` (база веба) |
 | GET / DELETE | `/v1/meetings/device/me` | сессия без токена / 204 (отзыв) |
-| POST | `/v1/meetings/device/recordings` `{client_id, title, kind: audio\|video, mime, size_bytes, duration_sec, started_at}` | `{id, offset}`; идемпотентно по `client_id` |
+| POST | `/v1/meetings/device/recordings` `{client_id, title, kind: audio\|video, mime, size_bytes, duration_sec, started_at, defer_summary?}` | `{id, offset}`; идемпотентно по `client_id` (`defer_summary` — ADR-0170, §3.5) |
 | HEAD / PUT | `/v1/meetings/device/recordings/:id/data` | `Upload-Offset`; куски ≤ 16 МБ, `Content-Range`, 409 + `Upload-Offset` |
 | POST | `/v1/meetings/device/recordings/:id/complete` | статус (ниже) |
-| GET | `/v1/meetings/device/recordings/:id` | `{id, status, error, offset, web_url}` |
+| GET | `/v1/meetings/device/recordings/:id` | `{id, status, error, offset, web_url, speakers_wanted}` (`speakers_wanted` — ADR-0170, §3.5) |
 | DELETE | `/v1/meetings/device/recordings/:id` | 204 |
 
 - `status`: `uploading → uploaded → transcribing → summarizing → done`, либо `failed` (`error`: `insufficient_balance`, `account_unavailable`, `transcription_failed`, `summary_failed`, `empty_audio`, `storage_failed`, `internal`) или `cancelled`.
@@ -29,7 +29,7 @@ pair / me / DELETE me (вкладка «GPTunneL»), create + HEAD/PUT + complet
 
 Оба метода — в тот же роутер `routes/meetings/index.ts`, авторизация `deviceAuth` (`Authorization: Bearer gtd_…`), доступ — только к записям **этого устройства** (`user_id` + `device_id` устройства, `delete_date IS NULL`, как `findDeviceRecording`); чужая, удалённая или несуществующая запись — 404 `not_found`. Статус записи не проверяется: поля отдаются, как только появились (транскрипт — после `transcribing`, саммари — после `summarizing`). Ответы — `Cache-Control: no-store`. Ошибки в общем формате `{error, message}`.
 
-Отдельные методы, а не новые поля в `GET /recordings/:id`: статус опрашивается часто (раз в 20 с – 5 мин), а транскрипт 4-часовой встречи — сотни КБ.
+Отдельные методы, а не новые поля в `GET /recordings/:id`: статус опрашивается часто (раз в 20 с – 1 мин, ADR-0170), а транскрипт 4-часовой встречи — сотни КБ.
 
 ### 3.1 `GET /v1/meetings/device/recordings/:id/result`
 
@@ -109,6 +109,13 @@ Authorization: Bearer gtd_…
 
 Отдельного лимита частоты нет (как у остальных методов устройства); клиенты читают результат один раз после `done` и при повторе. Calab: после `done` — `result`, затем все страницы `transcript` по 2000, кэширует у себя и больше не спрашивает; если ответ 404 на новый путь (старый GPTunneL) или 5xx — повторяет с backoff ≈ 3,5 суток (1 мин … 24 ч), затем прекращает.
 
+### 3.5 Имена спикеров в саммари (ADR-0170)
+
+- Create `defer_summary: true` (Calab шлёт при `RECORDING_SPEAKER_NAMES=on`; пишется при первом create). Вход в `summarizing` ставит удержание на `MEETING_SPEAKERS_WAIT_SEC` (1800; `0` — не держать); статус остаётся `summarizing`.
+- `GET …/recordings/:id` и ответ `complete`: `speakers_wanted: boolean` — сводка ждёт подписей. Нет поля (старый GPTunneL) = `false`. `GET …/transcript` отдаёт транскрипт уже в `summarizing`.
+- `POST …/recordings/:id/speakers` `{labels: [строка], speakers: [[номер, idx]], remarks: [[индекс реплики, idx]]}`: `speakers` — номер (0-based) → подпись, `remarks` — реплики, чья подпись отличается от подписи номера; индекс — в транскрипте GPTunneL (до чистки пустых реплик у нас). Подписи 1..64 символа без управляющих, ≤ 200; тело ≤ 256 КБ. Пустые массивы — «сводка с номерами сейчас». Ответ 200 — статус (повтор после имён — тоже 200); 409 `not_ready` / `too_late`; 404; 400 — невалидно.
+- Calab: опрос `processing` не реже раза в минуту; не раньше `stopped_at + 75 с`; ошибки POST не валят запись: 401 — отзыв устройства (как везде), 400/413 — один пустой POST, остальное — следующий опрос или срок удержания (сводка с номерами).
+
 ## 4. Домен
 
 - Calab: `GPTUNNEL_API_URL` по умолчанию `https://gptunnel.ru`; ссылки в UI — на `https://gptunnel.ru`.
@@ -125,5 +132,4 @@ Authorization: Bearer gtd_…
 
 ## 6. Хотелось бы позже (не блокирует)
 
-- Имена говорящих (`speaker_names: {"0": "Аня"}`) — Calab может передать участников звонка при create (`participants: [{name, joined_at, left_at}]`).
 - Webhook вместо опроса статуса; приём `audio/ogg`.
