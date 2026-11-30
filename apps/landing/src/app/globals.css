@@ -445,8 +445,8 @@ details[open] .chevron { transform: rotate(180deg); }
 .phone-panel { display: grid; gap: 32px; align-items: center; padding: 28px; border-radius: 28px; background: var(--color-card); }
 .phone-corner { margin-bottom: 16px; }
 @media (min-width: 1024px) { .phone-panel { grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: 56px; padding: 56px; } }
-.phone-soon { margin-top: 20px; font-size: 16px; line-height: 1.5; }
-.phone-open { margin-top: 28px; }
+.phone-app { margin-top: 20px; font-size: 16px; line-height: 1.5; }
+.phone-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 .phone-shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 2vw, 20px); align-items: start; list-style: none; max-width: 520px; margin-inline: auto; width: 100%; }
 .phone-shots > :nth-child(2) { margin-top: clamp(16px, 3vw, 32px); }
 
