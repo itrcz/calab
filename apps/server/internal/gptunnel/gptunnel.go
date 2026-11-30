@@ -141,6 +141,10 @@ type CreateRequest struct {
 	SizeBytes   int64  `json:"size_bytes"`
 	DurationSec int64  `json:"duration_sec"`
 	StartedAt   string `json:"started_at"` // RFC 3339
+	// DeferSummary asks GPTunneL to hold the summary until speaker names arrive (POST
+	// …/speakers) or its hold expires (ADR-0170 §1). Kept from the first create; an older
+	// GPTunneL ignores it.
+	DeferSummary bool `json:"defer_summary,omitempty"`
 }
 
 // RecordingStatus is GET /recordings/:id and the answer of complete.
@@ -150,6 +154,9 @@ type RecordingStatus struct {
 	Error  *string `json:"error"`
 	Offset int64   `json:"offset"`
 	WebURL string  `json:"web_url"`
+	// SpeakersWanted: the summary is held for speaker names (ADR-0170 §3) — send them with
+	// Speakers. Absent (an older GPTunneL) = false.
+	SpeakersWanted bool `json:"speakers_wanted"`
 }
 
 // ErrorCode is the failure reason ("" if none).
@@ -393,6 +400,32 @@ func (c *Client) PutChunk(ctx context.Context, token, id string, start int64, ch
 func (c *Client) Complete(ctx context.Context, token, id string) (*RecordingStatus, error) {
 	var st RecordingStatus
 	return &st, c.jsonCall(ctx, call{method: http.MethodPost, path: recPath(id, "/complete"), token: token}, &st)
+}
+
+// SpeakersRequest is the body of POST /recordings/:id/speakers (ADR-0170 §4): every label once,
+// Speakers maps a speaker number (0-based) to an index into Labels, Remarks maps a remark (its
+// index in GPTunneL's transcript) whose label differs from its number's to an index into Labels.
+// Empty arrays = «summarize with numbers now».
+type SpeakersRequest struct {
+	Labels   []string `json:"labels"`
+	Speakers [][2]int `json:"speakers"`
+	Remarks  [][2]int `json:"remarks"`
+}
+
+// Speakers sends the speaker labels of a recording whose summary is held (ADR-0170 §4). Nil
+// slices go out as empty arrays.
+func (c *Client) Speakers(ctx context.Context, token, id string, req SpeakersRequest) (*RecordingStatus, error) {
+	if req.Labels == nil {
+		req.Labels = []string{}
+	}
+	if req.Speakers == nil {
+		req.Speakers = [][2]int{}
+	}
+	if req.Remarks == nil {
+		req.Remarks = [][2]int{}
+	}
+	var st RecordingStatus
+	return &st, c.jsonCall(ctx, call{method: http.MethodPost, path: recPath(id, "/speakers"), token: token, json: req}, &st)
 }
 
 // DeleteRecording deletes (or cancels) a recording of this device in GPTunneL.
