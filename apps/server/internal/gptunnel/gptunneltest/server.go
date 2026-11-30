@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // Recording is the fake's view of one recording.
@@ -414,45 +416,80 @@ func (s *Server) speakers(w http.ResponseWriter, r *http.Request, rec *Recording
 		fail(w, 413, "too_large", "body")
 		return
 	}
+	// As GPTunneL's speakersSchema (routes/meetings/index.ts) and submitSpeakerNames
+	// (services/meetings/recordings.ts).
 	var b SpeakersBody
-	if err := json.Unmarshal(raw, &b); err != nil || b.Labels == nil || b.Speakers == nil || b.Remarks == nil || len(b.Labels) > 200 {
+	if err := json.Unmarshal(raw, &b); err != nil || b.Labels == nil || b.Speakers == nil || b.Remarks == nil ||
+		len(b.Labels) > 200 || len(b.Speakers) > 1000 {
 		fail(w, 400, "bad_request", "body")
 		return
 	}
-	for _, l := range b.Labels {
-		if n := len([]rune(l)); n < 1 || n > 64 || strings.TrimSpace(l) != l || strings.ContainsAny(l, "\n\r\t") {
-			fail(w, 400, "bad_request", "label")
+	for i, l := range b.Labels {
+		if len(utf16.Encode([]rune(l))) > 64*4 || strings.ContainsFunc(l, jsControl) {
+			fail(w, 400, "bad_request", "label: control characters or too long")
 			return
 		}
+		l = strings.Join(strings.FieldsFunc(l, jsSpace), " ") // .replace(/\s+/g, ' ').trim()
+		if n := utf8.RuneCountInString(l); n < 1 || n > 64 {
+			fail(w, 400, "bad_request", "label: must be 1..64 characters")
+			return
+		}
+		b.Labels[i] = l
 	}
-	seen := map[int]bool{}
+	for _, pairs := range [][][2]int{b.Speakers, b.Remarks} {
+		seen := map[int]bool{}
+		for _, p := range pairs {
+			if p[0] < 0 || seen[p[0]] || p[1] < 0 || p[1] >= len(b.Labels) {
+				fail(w, 400, "bad_request", "pairs")
+				return
+			}
+			seen[p[0]] = true
+		}
+	}
 	for _, p := range b.Speakers {
-		if p[0] < 0 || p[0] > 999 || seen[p[0]] || p[1] < 0 || p[1] >= len(b.Labels) {
-			fail(w, 400, "bad_request", "speakers")
+		if p[0] > 999 {
+			fail(w, 400, "bad_request", "speaker number")
 			return
 		}
-		seen[p[0]] = true
 	}
-	seen = map[int]bool{}
-	for _, p := range b.Remarks {
-		if p[0] < 0 || p[0] >= len(s.Transcript) || seen[p[0]] || p[1] < 0 || p[1] >= len(b.Labels) {
-			fail(w, 400, "bad_request", "remarks")
+	// The transcript is stored on entering summarizing; without one nothing is accepted.
+	if s.Transcript != nil && (rec.Status == "summarizing" || rec.Status == "done") {
+		for _, p := range b.Remarks {
+			if p[0] >= len(s.Transcript) {
+				fail(w, 400, "bad_request", "remarks: index out of the transcript")
+				return
+			}
+		}
+		if s.held(rec) {
+			rec.Speakers, rec.Polls = &b, rec.Polls+1 // released: the next poll moves on
+			writeJSON(w, 200, s.status(rec))
 			return
 		}
-		seen[p[0]] = true
 	}
 	switch {
-	case rec.Speakers != nil:
-	case s.held(rec):
-		rec.Speakers, rec.Polls = &b, rec.Polls+1 // released: the next poll moves on
+	case rec.Speakers != nil: // the first answer wins
 	case rec.Status == "uploading" || rec.Status == "uploaded" || rec.Status == "transcribing":
-		fail(w, 409, "not_ready", "not transcribed yet")
+		fail(w, 409, "not_ready", "Transcript is not ready yet")
 		return
 	default:
-		fail(w, 409, "too_late", "summary not held")
+		fail(w, 409, "too_late", "Summary no longer waits for speaker names")
 		return
 	}
 	writeJSON(w, 200, s.status(rec))
+}
+
+// jsControl is GPTunneL's CONTROL_CHARS: /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.
+func jsControl(r rune) bool {
+	return r <= 0x1f || (r >= 0x7f && r <= 0x9f) || r == 0x2028 || r == 0x2029
+}
+
+// jsSpace is JavaScript's \s.
+func jsSpace(r rune) bool {
+	switch r {
+	case '\t', '\n', '\v', '\f', '\r', ' ', 0xa0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff:
+		return true
+	}
+	return r >= 0x2000 && r <= 0x200a
 }
 
 func nullable(v string) any {
