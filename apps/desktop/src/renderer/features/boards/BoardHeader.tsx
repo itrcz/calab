@@ -1,7 +1,7 @@
 import { BoardForms } from './BoardForms';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import * as Popover from '../../components/radix/popover';
-import { Archive, ArchiveRestore, ArrowDownUp, Check, ChevronDown, Columns3, Download, Ellipsis, FileText, GanttChart, Layers, Link2, List, Plus, Settings, Shield, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDownUp, Check, ChevronDown, Columns3, Download, Ellipsis, FileText, GanttChart, Layers, Link2, List, Plus, Settings, Shield, SlidersHorizontal, Trash2, UserRound } from 'lucide-react';
 import { BoardFeature } from '@calaba/protocol';
 import { useCallback, useState, type ReactNode } from 'react';
 import { COMPLETIONS, type Completion } from '../../lib/boards/completion';
@@ -44,6 +44,7 @@ export function BoardHeader({ boardId, workspaceId }: { boardId: string; workspa
   const name = useBoards((s) => s.boards[boardId]?.name ?? '');
   const emoji = useBoards((s) => s.boards[boardId]?.emoji ?? '');
   const perms = useBoards((s) => s.boards[boardId]?.permissions);
+  const humansOnly = useBoards((s) => !!s.boards[boardId]?.humansOnly);
   const manage = hasBit(perms, MANAGE_BOARD);
   const mobile = useMobile();
   const searching = useTaskSearch((s) => !!s.boardText[boardId]?.trim());
@@ -63,6 +64,14 @@ export function BoardHeader({ boardId, workspaceId }: { boardId: string; workspa
           <h1 className="min-w-0 truncate text-headline font-semibold mobile:text-list mobile:leading-5" title={name}>
             {name}
           </h1>
+          {humansOnly ? (
+            <Tip label={t('boards.humans.tip')}>
+              <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[var(--radius-icon)] bg-fill px-1.5 text-caption text-muted" data-testid="board-humans-only">
+                <UserRound className="size-3.5" aria-hidden />
+                <span className="mobile:hidden">{t('boards.humans.badge')}</span>
+              </span>
+            </Tip>
+          ) : null}
         </span>
         {mobile ? null : <ViewsMenu boardId={boardId} />}
         {mobile ? null : <span className="flex-1" />}
