@@ -412,7 +412,7 @@ VALUES ($1, $2, $3, $4, $5,
         $6, $7, $7,
         (SELECT coalesce(max(position) + 1, 0) FROM boards WHERE workspace_id = $1),
         $8)
-RETURNING id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off
+RETURNING id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off, humans_only, plan_required
 `
 
 type CreateBoardParams struct {
@@ -462,6 +462,8 @@ func (q *Queries) CreateBoard(ctx context.Context, arg CreateBoardParams) (Board
 		&i.AiInstruction,
 		&i.AiFindDuplicates,
 		&i.ApprovalGateOff,
+		&i.HumansOnly,
+		&i.PlanRequired,
 	)
 	return i, err
 }
@@ -1040,7 +1042,7 @@ func (q *Queries) FilesByID(ctx context.Context, ids []uuid.UUID) ([]FilesByIDRo
 }
 
 const getBoard = `-- name: GetBoard :one
-SELECT id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off FROM boards WHERE id = $1
+SELECT id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off, humans_only, plan_required FROM boards WHERE id = $1
 `
 
 func (q *Queries) GetBoard(ctx context.Context, id uuid.UUID) (Board, error) {
@@ -1070,6 +1072,8 @@ func (q *Queries) GetBoard(ctx context.Context, id uuid.UUID) (Board, error) {
 		&i.AiInstruction,
 		&i.AiFindDuplicates,
 		&i.ApprovalGateOff,
+		&i.HumansOnly,
+		&i.PlanRequired,
 	)
 	return i, err
 }
@@ -1091,6 +1095,10 @@ SELECT b.workspace_id,
        b.disabled_features,
        b.created_by,
        w.owner_sees_private,
+       -- ADR-0171: a board of people (agents do not write its top-level tasks) and whether a
+       -- top-level task needs an estimate and a due date to start.
+       b.humans_only,
+       b.plan_required,
        -- ADR-0115: bots never see a board through cards (an unknown user counts as one).
        coalesce(u.is_bot, true)::boolean AS is_bot,
        -- ADR-0059 / ADR-0076: the user (a human) is an assignee, an approver or a watcher of a
@@ -1144,6 +1152,8 @@ type GetBoardAccessRow struct {
 	DisabledFeatures int64
 	CreatedBy        *uuid.UUID
 	OwnerSeesPrivate bool
+	HumansOnly       bool
+	PlanRequired     bool
 	IsBot            bool
 	Invited          bool
 }
@@ -1174,6 +1184,8 @@ func (q *Queries) GetBoardAccess(ctx context.Context, arg GetBoardAccessParams) 
 		&i.DisabledFeatures,
 		&i.CreatedBy,
 		&i.OwnerSeesPrivate,
+		&i.HumansOnly,
+		&i.PlanRequired,
 		&i.IsBot,
 		&i.Invited,
 	)
@@ -1181,7 +1193,7 @@ func (q *Queries) GetBoardAccess(ctx context.Context, arg GetBoardAccessParams) 
 }
 
 const getBoardForUpdate = `-- name: GetBoardForUpdate :one
-SELECT id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off FROM boards WHERE id = $1 FOR UPDATE
+SELECT id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off, humans_only, plan_required FROM boards WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetBoardForUpdate(ctx context.Context, id uuid.UUID) (Board, error) {
@@ -1211,6 +1223,8 @@ func (q *Queries) GetBoardForUpdate(ctx context.Context, id uuid.UUID) (Board, e
 		&i.AiInstruction,
 		&i.AiFindDuplicates,
 		&i.ApprovalGateOff,
+		&i.HumansOnly,
+		&i.PlanRequired,
 	)
 	return i, err
 }
@@ -1361,7 +1375,7 @@ func (q *Queries) GetTaskLevel(ctx context.Context, arg GetTaskLevelParams) ([]G
 
 const getTaskRoomRef = `-- name: GetTaskRoomRef :one
 SELECT t.id AS task_id, t.board_id, (t.archived_at IS NOT NULL)::boolean AS task_archived, t.created_by,
-       bo.owner_user_id AS bot_owner,
+       bo.owner_user_id AS bot_owner, (t.parent_id IS NULL)::boolean AS top_level,
        EXISTS (SELECT 1 FROM task_assignees x WHERE x.task_id = t.id AND x.user_id = $1)::boolean AS assignee,
        EXISTS (SELECT 1 FROM task_approvers x WHERE x.task_id = t.id AND x.user_id = $1)::boolean AS approver,
        EXISTS (SELECT 1 FROM task_subscribers x WHERE x.task_id = t.id AND x.user_id = $1 AND x.watcher)::boolean AS watcher
@@ -1381,6 +1395,7 @@ type GetTaskRoomRefRow struct {
 	TaskArchived bool
 	CreatedBy    *uuid.UUID
 	BotOwner     *uuid.UUID
+	TopLevel     bool
 	Assignee     bool
 	Approver     bool
 	Watcher      bool
@@ -1398,6 +1413,7 @@ func (q *Queries) GetTaskRoomRef(ctx context.Context, arg GetTaskRoomRefParams) 
 		&i.TaskArchived,
 		&i.CreatedBy,
 		&i.BotOwner,
+		&i.TopLevel,
 		&i.Assignee,
 		&i.Approver,
 		&i.Watcher,
@@ -2062,7 +2078,7 @@ func (q *Queries) ListBoardViews(ctx context.Context, arg ListBoardViewsParams) 
 }
 
 const listBoards = `-- name: ListBoards :many
-SELECT id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off FROM boards WHERE workspace_id = $1 AND (archived_at IS NOT NULL) = $2::boolean
+SELECT id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off, humans_only, plan_required FROM boards WHERE workspace_id = $1 AND (archived_at IS NOT NULL) = $2::boolean
 ORDER BY position, id
 `
 
@@ -2104,6 +2120,8 @@ func (q *Queries) ListBoards(ctx context.Context, arg ListBoardsParams) ([]Board
 			&i.AiInstruction,
 			&i.AiFindDuplicates,
 			&i.ApprovalGateOff,
+			&i.HumansOnly,
+			&i.PlanRequired,
 		); err != nil {
 			return nil, err
 		}
@@ -2937,7 +2955,7 @@ func (q *Queries) SetApproverVote(ctx context.Context, arg SetApproverVoteParams
 const setBoardArchived = `-- name: SetBoardArchived :one
 UPDATE boards SET archived_at = CASE WHEN $1::boolean THEN now() ELSE NULL END
 WHERE id = $2
-RETURNING id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off
+RETURNING id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off, humans_only, plan_required
 `
 
 type SetBoardArchivedParams struct {
@@ -2972,12 +2990,14 @@ func (q *Queries) SetBoardArchived(ctx context.Context, arg SetBoardArchivedPara
 		&i.AiInstruction,
 		&i.AiFindDuplicates,
 		&i.ApprovalGateOff,
+		&i.HumansOnly,
+		&i.PlanRequired,
 	)
 	return i, err
 }
 
 const setBoardCreator = `-- name: SetBoardCreator :one
-UPDATE boards SET created_by = $1 WHERE id = $2 RETURNING id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off
+UPDATE boards SET created_by = $1 WHERE id = $2 RETURNING id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off, humans_only, plan_required
 `
 
 type SetBoardCreatorParams struct {
@@ -3014,6 +3034,8 @@ func (q *Queries) SetBoardCreator(ctx context.Context, arg SetBoardCreatorParams
 		&i.AiInstruction,
 		&i.AiFindDuplicates,
 		&i.ApprovalGateOff,
+		&i.HumansOnly,
+		&i.PlanRequired,
 	)
 	return i, err
 }
@@ -3023,7 +3045,7 @@ UPDATE boards SET
     disabled_features = coalesce($1, disabled_features),
     estimate_scale    = coalesce($2, estimate_scale)
 WHERE id = $3
-RETURNING id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off
+RETURNING id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off, humans_only, plan_required
 `
 
 type SetBoardFeaturesParams struct {
@@ -3060,6 +3082,8 @@ func (q *Queries) SetBoardFeatures(ctx context.Context, arg SetBoardFeaturesPara
 		&i.AiInstruction,
 		&i.AiFindDuplicates,
 		&i.ApprovalGateOff,
+		&i.HumansOnly,
+		&i.PlanRequired,
 	)
 	return i, err
 }
@@ -3454,9 +3478,11 @@ UPDATE boards SET
     approval_notify_delay_seconds = coalesce($12, approval_notify_delay_seconds),
     ai_instruction    = coalesce($13, ai_instruction),
     ai_find_duplicates = coalesce($14, ai_find_duplicates),
-    approval_gate_off = coalesce($15, approval_gate_off)
-WHERE id = $16
-RETURNING id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off
+    approval_gate_off = coalesce($15, approval_gate_off),
+    humans_only       = coalesce($16, humans_only),
+    plan_required     = coalesce($17, plan_required)
+WHERE id = $18
+RETURNING id, workspace_id, name, key, emoji, icon_file_id, description, is_private, position, next_number, auto_archive_days, default_view_id, created_by, created_at, archived_at, restricted, category_id, disabled_features, estimate_scale, approval_notify_delay_seconds, ai_instruction, ai_find_duplicates, approval_gate_off, humans_only, plan_required
 `
 
 type UpdateBoardParams struct {
@@ -3475,6 +3501,8 @@ type UpdateBoardParams struct {
 	AiInstruction              *string
 	AiFindDuplicates           *bool
 	ApprovalGateOff            *bool
+	HumansOnly                 *bool
+	PlanRequired               *bool
 	ID                         uuid.UUID
 }
 
@@ -3495,6 +3523,8 @@ func (q *Queries) UpdateBoard(ctx context.Context, arg UpdateBoardParams) (Board
 		arg.AiInstruction,
 		arg.AiFindDuplicates,
 		arg.ApprovalGateOff,
+		arg.HumansOnly,
+		arg.PlanRequired,
 		arg.ID,
 	)
 	var i Board
@@ -3522,6 +3552,8 @@ func (q *Queries) UpdateBoard(ctx context.Context, arg UpdateBoardParams) (Board
 		&i.AiInstruction,
 		&i.AiFindDuplicates,
 		&i.ApprovalGateOff,
+		&i.HumansOnly,
+		&i.PlanRequired,
 	)
 	return i, err
 }

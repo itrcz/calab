@@ -613,6 +613,9 @@ func (s *Service) vote(w http.ResponseWriter, r *http.Request) error {
 		if err := writable(acc); err != nil {
 			return err
 		}
+		if err := humansOnly(r.Context(), acc.HumansOnly, t.ParentID); err != nil { // ADR-0171
+			return err
+		}
 		if onBehalf {
 			if err := mayManageApprovals(r, acc, ReasonApprovalOnBehalfDenied); err != nil {
 				return err

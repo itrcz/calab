@@ -178,6 +178,8 @@ func boardProto(b sqlc.Board, p boardParts, bits perm.Bits, scoped bool) *v1.Boa
 		ApprovalNotifyDelaySeconds: uint32(max(b.ApprovalNotifyDelaySeconds, 0)), //nolint:gosec // CHECK 0..3600
 		AiFindDuplicates:           b.AiFindDuplicates,
 		ApprovalGate:               ApprovalGateProto(b.ApprovalGateOff),
+		HumansOnly:                 b.HumansOnly,
+		PlanRequired:               b.PlanRequired,
 	}
 	for _, s := range p.statuses[b.ID] {
 		out.Statuses = append(out.Statuses, status(s))

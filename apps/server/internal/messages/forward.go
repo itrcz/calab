@@ -77,6 +77,9 @@ func (h *Handlers) forward(w http.ResponseWriter, r *http.Request) error {
 	if !dst.Bits.Has(perm.SendMessages) {
 		return httpx.Forbidden("SEND_MESSAGES required")
 	}
+	if dst.HumansOnly && auth.Agent(r.Context()) { // ADR-0171
+		return auth.ErrHumansOnly
+	}
 	if err := h.forwardable(ctx, m, src); err != nil {
 		return err
 	}

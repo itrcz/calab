@@ -421,6 +421,9 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	if !acc.Bits.Has(perm.SendMessages) {
 		return httpx.Forbidden("SEND_MESSAGES required")
 	}
+	if acc.HumansOnly && auth.Agent(r.Context()) { // ADR-0171: a top-level task of a board of people
+		return auth.ErrHumansOnly
+	}
 	var req v1.CreateMessageRequest
 	if err := httpx.Decode(w, r, &req); err != nil {
 		return err

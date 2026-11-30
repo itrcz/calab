@@ -30,6 +30,10 @@ type BoardAccess struct {
 	// DisabledFeatures: boards.disabled_features, the BoardFeature bit mask switched off
 	// (ADR-0058 §3; bit = the enum value).
 	DisabledFeatures int64
+	// HumansOnly / PlanRequired: the board settings «Только люди» and «Оценка и срок до начала
+	// работы» (ADR-0171).
+	HumansOnly   bool
+	PlanRequired bool
 	// TaskScoped (ADR-0059, ADR-0076, ADR-0115): no VIEW_BOARD, yet the member (a human, not a
 	// guest) is an assignee, an approver or a watcher of a live task of this live board
 	// (restricted or not, ADR-0076 §2), or is create-only (Bits = CREATE_TASKS, CreateOnly) —
@@ -86,7 +90,7 @@ func (r *Resolver) Board(ctx context.Context, boardID, userID uuid.UUID) (BoardA
 				WorkspaceID: row.WorkspaceID, Role: m.Role, Member: m,
 				Bits:    ComputeBoard(m.Raw(), BoardScopeOf(m, flags), ovs, override(row.UserAllow, row.UserDeny)),
 				Private: flags.Private, CreatedBy: flags.CreatedBy, Archived: row.Archived, Suspended: row.Suspended,
-				DisabledFeatures: row.DisabledFeatures,
+				DisabledFeatures: row.DisabledFeatures, HumansOnly: row.HumansOnly, PlanRequired: row.PlanRequired,
 			}
 			acc.TaskScoped, acc.Bits = taskScoped(acc.Bits, row.Invited, m.Role != RoleGuest && !row.IsBot && !row.Archived)
 		}
@@ -134,6 +138,6 @@ func (r *Resolver) taskRoom(ctx context.Context, roomID, userID uuid.UUID) (Room
 	}
 	return RoomAccess{
 		WorkspaceID: b.WorkspaceID, Role: b.Role, Member: b.Member, Bits: bits, Suspended: b.Suspended,
-		Task: true, TaskID: ref.TaskID, BoardID: ref.BoardID,
+		Task: true, TaskID: ref.TaskID, BoardID: ref.BoardID, HumansOnly: b.HumansOnly && ref.TopLevel,
 	}, nil
 }

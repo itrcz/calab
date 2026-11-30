@@ -399,6 +399,8 @@ type Board struct {
 	AiInstruction              string
 	AiFindDuplicates           bool
 	ApprovalGateOff            bool
+	HumansOnly                 bool
+	PlanRequired               bool
 }
 
 type BoardCategory struct {
