@@ -280,17 +280,11 @@ func (s *Service) fail(ctx context.Context, rec sqlc.RoomRecording, code string)
 // remoteError handles an error of a GPTunneL call; it returns true when the recording
 // failed for good (else the job is retried later).
 func (s *Service) remoteError(ctx context.Context, rec sqlc.RoomRecording, sealed []byte, err error) bool {
+	if s.unauthorized(ctx, rec, sealed, err) {
+		return true // the device was revoked in GPTunneL: the workspace is no longer connected
+	}
 	e, ok := gptunnel.AsError(err)
 	switch {
-	case ok && e.Unauthorized():
-		// The device was revoked in GPTunneL: the workspace is no longer connected.
-		if _, rerr := db.GuardValue(ctx, s.db, func(guarded *sqlc.Queries) (int64, error) {
-			return guarded.RevokeIntegration(ctx, sqlc.RevokeIntegrationParams{WorkspaceID: rec.WorkspaceID, Kind: kindGPTunnel, TokenEnc: sealed})
-		}); rerr != nil {
-			slog.WarnContext(ctx, "recording: forget a revoked device token", "workspace", rec.WorkspaceID, "err", rerr)
-		}
-		s.fail(ctx, rec, "device_revoked")
-		return true
 	case ok && failCodes[e.Code]:
 		s.fail(ctx, rec, e.Code)
 		return true
@@ -365,6 +359,7 @@ func (s *Service) upload(ctx context.Context, rec sqlc.RoomRecording) {
 	req := gptunnel.CreateRequest{
 		ClientID: clientID, Title: title, Kind: "video", Mime: "video/mp4", SizeBytes: size,
 		DurationSec: int64(max(rec.DurationSec, 1)), StartedAt: rec.StartedAt.UTC().Format(time.RFC3339),
+		DeferSummary: !s.namesOff.Load(), // hold the summary for speaker names (ADR-0170)
 	}
 	res, err := s.gpt.Upload(ctx, token, f, req, rec.GptunnelID, func(id string) error {
 		return db.GuardExec(ctx, s.db, func(guarded *sqlc.Queries) error {
@@ -454,6 +449,13 @@ func (s *Service) poll(ctx context.Context, rec sqlc.RoomRecording) {
 	if st != nil && s.applyStatus(ctx, rec, st) {
 		return
 	}
+	soon := false // poll again at PollMin
+	if st != nil && st.SpeakersWanted {
+		var failed bool
+		if soon, failed = s.sendSpeakers(ctx, rec, token, sealed); failed || ctx.Err() != nil {
+			return
+		}
+	}
 	since := rec.UpdatedAt
 	if rec.ProcessingSince != nil {
 		since = *rec.ProcessingSince
@@ -467,8 +469,12 @@ func (s *Service) poll(ctx context.Context, rec sqlc.RoomRecording) {
 		s.fail(ctx, rec, code)
 		return
 	}
-	// Transcription takes minutes: poll often at first, then every 5 min at most.
-	next := s.Now().Add(min(max(elapsed/4, s.PollMin), 5*time.Minute))
+	// Transcription takes minutes: poll often at first, then every pollMax at most (a held
+	// summary waits for our next poll, ADR-0170 §8).
+	next := s.Now().Add(min(max(elapsed/4, s.PollMin), pollMax))
+	if soon {
+		next = s.Now().Add(s.PollMin)
+	}
 	web := ""
 	if st != nil {
 		web = clip(st.WebURL, 2000)

@@ -168,13 +168,46 @@ type speakerJSON struct {
 // the room's phone calls (ADR-0169 §3–5): it sets the segments' user_id and returns
 // speakers_json (nil = nobody identified). Failures leave the transcript numbered.
 func (s *Service) nameSpeakers(ctx context.Context, rec sqlc.RoomRecording, segs []segment) []byte {
-	if len(segs) == 0 || rec.StartedAt.IsZero() || s.namesOff.Load() {
+	out, ok := s.matchRecording(ctx, rec, segs)
+	if !ok {
 		return nil
+	}
+	for i, u := range out.Segments { // one per segment
+		if i < len(segs) && u != uuid.Nil {
+			segs[i].UserID = u.String()
+		}
+	}
+	if len(out.Speakers) == 0 {
+		return nil
+	}
+	list := make([]speakerJSON, 0, len(out.Speakers))
+	for k, m := range out.Speakers {
+		e := speakerJSON{Speaker: k, Name: m.Name}
+		if m.User != uuid.Nil {
+			e.UserID = m.User.String()
+		}
+		list = append(list, e)
+	}
+	slices.SortFunc(list, func(a, b speakerJSON) int { return a.Speaker - b.Speaker })
+	b, err := json.Marshal(list)
+	if err != nil {
+		return nil
+	}
+	slog.InfoContext(ctx, "recording: speakers named", "recording", rec.ID, "named", len(list), "offset_ms", out.OffsetMs)
+	return b
+}
+
+// matchRecording runs matchSpeakers on the recording's on-air reports and phone calls: the one
+// match both the summary's labels (ADR-0170 §10) and the stored transcript use, so they agree.
+// ok = false: nothing to match (switched off, no remarks, a database error).
+func (s *Service) matchRecording(ctx context.Context, rec sqlc.RoomRecording, segs []segment) (matchOutput, bool) {
+	if len(segs) == 0 || rec.StartedAt.IsZero() || s.namesOff.Load() {
+		return matchOutput{}, false
 	}
 	rows, err := s.db.Q.ListRecordingSpeech(ctx, rec.ID)
 	if err != nil {
 		slog.WarnContext(ctx, "recording: speech for speaker names", "recording", rec.ID, "err", err)
-		return nil
+		return matchOutput{}, false
 	}
 	in := matchInput{Segments: make([]matchSegment, len(segs)), Speech: speechInFile(rows, rec.StartedAt, rec.FileStartedAt),
 		DurationMs: int64(rec.DurationSec) * 1000}
@@ -196,28 +229,5 @@ func (s *Service) nameSpeakers(ctx context.Context, rec sqlc.RoomRecording, segs
 			in.Clientless = calls[0]
 		}
 	}
-	out := matchSpeakers(in)
-	for i := range min(len(segs), len(out.Segments)) { // one per segment
-		if u := out.Segments[i]; u != uuid.Nil {
-			segs[i].UserID = u.String()
-		}
-	}
-	if len(out.Speakers) == 0 {
-		return nil
-	}
-	list := make([]speakerJSON, 0, len(out.Speakers))
-	for k, m := range out.Speakers {
-		e := speakerJSON{Speaker: k, Name: m.Name}
-		if m.User != uuid.Nil {
-			e.UserID = m.User.String()
-		}
-		list = append(list, e)
-	}
-	slices.SortFunc(list, func(a, b speakerJSON) int { return a.Speaker - b.Speaker })
-	b, err := json.Marshal(list)
-	if err != nil {
-		return nil
-	}
-	slog.InfoContext(ctx, "recording: speakers named", "recording", rec.ID, "named", len(list), "reports", len(rows), "offset_ms", out.OffsetMs)
-	return b
+	return matchSpeakers(in), true
 }

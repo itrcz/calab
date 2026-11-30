@@ -1,0 +1,121 @@
+package recording
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/calaba/calaba/server/internal/gptunnel"
+)
+
+func num(n int) *int { return &n }
+
+// TestCleanTranscriptKeepsSourceIndex: per-remark labels address GPTunneL's array, so the
+// remarks kept after dropping empty ones remember where they were.
+func TestCleanTranscriptKeepsSourceIndex(t *testing.T) {
+	segs := cleanTranscript([]gptunnel.Segment{
+		{Speaker: num(0), Text: "a"}, {Speaker: num(1), Text: "  "}, {Speaker: num(1), Text: "b"}, {Text: ""}, {Text: "c"},
+	})
+	if len(segs) != 3 || segs[0].src != 0 || segs[1].src != 2 || segs[2].src != 4 {
+		t.Fatalf("src: %+v", segs)
+	}
+	if b, _ := json.Marshal(segs[1]); strings.Contains(string(b), "src") {
+		t.Fatalf("src is stored: %s", b)
+	}
+}
+
+func TestSpeakerLabels(t *testing.T) {
+	anna, boris, guest, gone := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	people := map[uuid.UUID]string{
+		anna: "Анна Петрова", boris: "  Борис\n\tИванов ", guest: "Анна Петрова", // a guest with the same name
+	}
+	const phone = "+79161234567"
+	// GPTunneL's transcript: index 1 and 4 were empty and dropped by cleanTranscript.
+	src := []gptunnel.Segment{
+		{Speaker: num(0), Text: "раз"}, // 0: anna (number 0)
+		{Speaker: num(0), Text: " "},
+		{Speaker: num(1), Text: "два"},  // 2: boris (number 1)
+		{Speaker: num(2), Text: "три"},  // 3: number 2 merged: guest
+		{Speaker: num(2), Text: ""},     //
+		{Speaker: num(2), Text: "четы"}, // 5: number 2 merged: boris
+		{Speaker: nil, Text: "угу"},     // 6: no number: anna
+		{Speaker: num(3), Text: "алло"}, // 7: the caller (number 3)
+		{Speaker: num(4), Text: "кто"},  // 8: number 4: someone who left the workspace (no name)
+		{Speaker: nil, Text: "м-м"},     // 9: nobody
+	}
+	segs := cleanTranscript(src)
+	out := matchOutput{
+		Speakers: map[int]speakerMatch{0: {User: anna}, 1: {User: boris}, 3: {Name: phone}, 4: {User: gone}},
+		Segments: []uuid.UUID{anna, boris, guest, boris, anna, uuid.Nil, gone, uuid.Nil},
+	}
+
+	t.Run("caller without a contact", func(t *testing.T) {
+		req := speakerLabels(segs, out, people, nil)
+		want := gptunnel.SpeakersRequest{
+			Labels:   []string{"Анна Петрова", "Борис Иванов", "Анна Петрова (2)", phoneLabel},
+			Speakers: [][2]int{{0, 0}, {1, 1}, {3, 3}},
+			Remarks:  [][2]int{{3, 2}, {5, 1}, {6, 0}},
+		}
+		got, _ := json.Marshal(req)
+		exp, _ := json.Marshal(want)
+		if string(got) != string(exp) {
+			t.Fatalf("labels:\n got %s\nwant %s", got, exp)
+		}
+		if strings.Contains(string(got), phone) || strings.Contains(string(got), "79161234567") {
+			t.Fatalf("a raw phone number in the body: %s", got)
+		}
+	})
+	t.Run("caller with a contact", func(t *testing.T) {
+		req := speakerLabels(segs, out, people, map[string]string{phone: "ООО Ромашка\nПётр"})
+		if req.Labels[3] != "ООО Ромашка Пётр" {
+			t.Fatalf("contact label: %q", req.Labels)
+		}
+	})
+	t.Run("nobody identified", func(t *testing.T) {
+		req := speakerLabels(segs, matchOutput{Speakers: map[int]speakerMatch{}, Segments: make([]uuid.UUID, len(segs))}, people, nil)
+		got, _ := json.Marshal(req)
+		if string(got) != `{"labels":[],"speakers":[],"remarks":[]}` {
+			t.Fatalf("empty: %s", got)
+		}
+	})
+	t.Run("one person under several numbers: one label", func(t *testing.T) {
+		segs := cleanTranscript([]gptunnel.Segment{{Speaker: num(0), Text: "a"}, {Speaker: num(5), Text: "b"}})
+		req := speakerLabels(segs, matchOutput{Speakers: map[int]speakerMatch{0: {User: anna}, 5: {User: anna}}, Segments: []uuid.UUID{anna, anna}}, people, nil)
+		if len(req.Labels) != 1 || len(req.Speakers) != 2 || req.Speakers[1] != [2]int{5, 0} || len(req.Remarks) != 0 {
+			t.Fatalf("%+v", req)
+		}
+	})
+}
+
+func TestCleanLabel(t *testing.T) {
+	long := strings.Repeat("я", 70)
+	for in, want := range map[string]string{
+		"  Анна \x00 Петрова\r\n": "Анна Петрова",
+		long:                      strings.Repeat("я", 64),
+		"\t\n":                    "",
+	} {
+		if got := cleanLabel(in); got != want {
+			t.Errorf("cleanLabel(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// A suffix keeps the label within 64 runes.
+	segs := cleanTranscript([]gptunnel.Segment{{Speaker: num(0), Text: "a"}, {Speaker: num(1), Text: "b"}})
+	a, b := uuid.New(), uuid.New()
+	req := speakerLabels(segs, matchOutput{Speakers: map[int]speakerMatch{0: {User: a}, 1: {User: b}}, Segments: []uuid.UUID{a, b}},
+		map[uuid.UUID]string{a: long, b: long}, nil)
+	if len(req.Labels) != 2 || len([]rune(req.Labels[1])) != 64 || !strings.HasSuffix(req.Labels[1], " (2)") {
+		t.Fatalf("suffixed: %q", req.Labels)
+	}
+}
+
+// TestSpeakersHoldInvariant (ADR-0170 §2): GPTunneL's default hold (30 min) outlasts our row
+// lease (a crashed worker gives the row back only then) plus the poll interval while processing.
+func TestSpeakersHoldInvariant(t *testing.T) {
+	s := New(Config{}, nil, nil, nil, nil, nil)
+	if hold := 30 * time.Minute; s.Lease+pollMax+s.SpeakersAfterStop >= hold-5*time.Minute {
+		t.Fatalf("lease %v + poll %v + wait %v leave no margin in a %v hold", s.Lease, pollMax, s.SpeakersAfterStop, hold)
+	}
+}
