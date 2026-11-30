@@ -86,3 +86,64 @@ func TestNormalizeWebURL(t *testing.T) {
 		}
 	}
 }
+
+// TestSpeakers (ADR-0170): defer_summary at create, speakers_wanted while the summary is held, the
+// transcript readable while summarizing, POST …/speakers releases the hold; empty arrays go out as
+// [] (not null); a repeat after the names is 200; an older GPTunneL answers without speakers_wanted.
+func TestSpeakers(t *testing.T) {
+	fake, c, tok := setup(t)
+	ctx := context.Background()
+	fake.Lock()
+	fake.HoldSummary, fake.Statuses = true, []string{"summarizing", "done"}
+	fake.Transcript = []gptunneltest.Segment{{Speaker: sp(0), Start: 0, End: 1, Text: "a"}, {Speaker: sp(1), Start: 1, End: 2, Text: "b"}}
+	fake.Unlock()
+	data := blob(1200)
+	r := req("cid-s", len(data))
+	r.DeferSummary = true
+	up, err := c.Upload(ctx, tok, bytes.NewReader(data), r, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // held: polls do not move it on
+		st, err := c.Recording(ctx, tok, up.ID)
+		if err != nil || st.Status != gptunnel.StatusSummarizing || !st.SpeakersWanted {
+			t.Fatalf("held: %+v %v", st, err)
+		}
+	}
+	if _, segs, err := c.Transcript(ctx, tok, up.ID); err != nil || len(segs) != 2 {
+		t.Fatalf("transcript while summarizing: %v %v", segs, err)
+	}
+	st, err := c.Speakers(ctx, tok, up.ID, gptunnel.SpeakersRequest{Labels: []string{"Анна"}, Speakers: [][2]int{{0, 0}}, Remarks: [][2]int{{1, 0}}})
+	if err != nil || st.SpeakersWanted {
+		t.Fatalf("speakers: %+v %v", st, err)
+	}
+	if st, err := c.Recording(ctx, tok, up.ID); err != nil || st.Status != gptunnel.StatusDone || st.SpeakersWanted {
+		t.Fatalf("after speakers: %+v %v", st, err)
+	}
+	got, _ := fake.ByClientID("cid-s")
+	if !got.DeferSummary || got.Speakers == nil || got.Speakers.Labels[0] != "Анна" || got.Speakers.Remarks[0] != [2]int{1, 0} {
+		t.Fatalf("stored: %+v", got.Speakers)
+	}
+	// Empty request: [] arrays, not null; names already there → 200 (the first wins).
+	if _, err := c.Speakers(ctx, tok, up.ID, gptunnel.SpeakersRequest{}); err != nil {
+		t.Fatalf("repeat after names: %v", err)
+	}
+	fake.Lock()
+	last := fake.SpeakersBodies[len(fake.SpeakersBodies)-1]
+	fake.Unlock()
+	if last != `{"labels":[],"speakers":[],"remarks":[]}`+"\n" && last != `{"labels":[],"speakers":[],"remarks":[]}` {
+		t.Fatalf("empty body: %q", last)
+	}
+	// An older GPTunneL: no speakers_wanted, no hold.
+	fake.Lock()
+	fake.HoldSummary = false
+	fake.Unlock()
+	r.ClientID = "cid-old"
+	up, err = c.Upload(ctx, tok, bytes.NewReader(data), r, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, err := c.Recording(ctx, tok, up.ID); err != nil || st.SpeakersWanted || st.Status != gptunnel.StatusSummarizing {
+		t.Fatalf("old GPTunneL: %+v %v", st, err)
+	}
+}
