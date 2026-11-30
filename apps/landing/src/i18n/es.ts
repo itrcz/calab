@@ -4,7 +4,7 @@ const es: Dict = {
   meta: {
     title: 'Calab — voz, chat, reuniones y tareas para tu equipo, en tu propio servidor',
     description:
-      'Salas de voz y videollamadas, chat como Telegram, calendario, tableros de tareas, correo en la app de escritorio, búsqueda en todo y notificaciones flexibles, en la nube o en tu servidor. Grabaciones con resumen, bots y API, funciona tras VPN. macOS, Windows, Linux y navegador; iPhone y Android, pronto.',
+      'Salas de voz y videollamadas, chat como Telegram, calendario, tableros de tareas, correo en la app de escritorio, búsqueda en todo y notificaciones flexibles, en la nube o en tu servidor. Grabaciones con resumen, bots y API, funciona tras VPN. macOS, Windows, Linux y navegador; Android en Google Play, iPhone pronto.',
     ogAlt: 'Calab — la ventana de la aplicación en una llamada: una pantalla compartida y las cámaras de los participantes',
   },
   header: {
@@ -303,8 +303,10 @@ const es: Dict = {
         note: 'Antes de ejecutar el AppImage, hazlo ejecutable: {code}.',
       },
     },
-    web: 'O abre la {link} en Chrome, Edge, Safari o Firefox, también en el móvil. Las apps para iPhone y Android llegan pronto.',
+    web: 'O abre la {link} en Chrome, Edge, Safari o Firefox, también en el móvil.',
     webLink: 'versión web',
+    mobile: 'La app para Android está en {link}. La de iPhone llega pronto.',
+    mobileLink: 'Google Play',
   },
   pricing: {
     live: {
@@ -454,7 +456,7 @@ const es: Dict = {
       },
       mobile: {
         q: "¿Hay app para el móvil?",
-        a: "La versión web ya funciona en el navegador del móvil: salas, chat, voz, tableros y calendario. Las apps para iPhone y Android llegan pronto, con llamadas en la pantalla de bloqueo y notificaciones push.",
+        a: "La versión web ya funciona en el navegador del móvil: salas, chat, voz, tableros y calendario. La app para Android ya está en Google Play: notificaciones push, llamadas entrantes y voz en segundo plano. La de iPhone llega pronto.",
       },
       buy: {
         q: "¿Cómo compro?",

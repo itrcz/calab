@@ -5,7 +5,7 @@ const zh: Dict = {
   meta: {
     title: 'Calab — 团队语音、聊天、会议与任务，部署在你自己的服务器上',
     description:
-      '语音房间与视频会议、像 Telegram 一样的聊天、日历、任务看板、桌面应用内的邮件、全局搜索和灵活的通知——可用云端，也可部署在你自己的服务器上。会议录制附摘要，提供机器人和 API，可在 VPN 后使用。支持 macOS、Windows、Linux 和浏览器；iPhone 和 Android 即将推出。',
+      '语音房间与视频会议、像 Telegram 一样的聊天、日历、任务看板、桌面应用内的邮件、全局搜索和灵活的通知——可用云端，也可部署在你自己的服务器上。会议录制附摘要，提供机器人和 API，可在 VPN 后使用。支持 macOS、Windows、Linux 和浏览器；Android 应用已在 Google Play 上架，iPhone 即将推出。',
     ogAlt: 'Calab 应用窗口：通话中的屏幕共享和参会者的摄像头',
   },
   header: {
@@ -304,8 +304,10 @@ const zh: Dict = {
         note: '运行前请为 AppImage 添加可执行权限：{code}。',
       },
     },
-    web: '或者在 Chrome、Edge、Safari 或 Firefox 中打开{link}，手机上也可以。iPhone 和 Android 应用即将推出。',
+    web: '或者在 Chrome、Edge、Safari 或 Firefox 中打开{link}，手机上也可以。',
     webLink: '网页版',
+    mobile: 'Android 应用已在 {link} 上架，iPhone 版即将推出。',
+    mobileLink: 'Google Play',
   },
   pricing: {
     live: {
@@ -455,7 +457,7 @@ const zh: Dict = {
       },
       mobile: {
         q: "有手机应用吗？",
-        a: "手机浏览器中的网页版已经可用：房间、聊天、语音、看板和日历。iPhone 和 Android 应用即将推出，支持锁屏来电和推送通知。",
+        a: "手机浏览器中的网页版已经可用：房间、聊天、语音、看板和日历。Android 应用已在 Google Play 上架：推送通知、来电和后台语音。iPhone 版即将推出。",
       },
       buy: {
         q: "如何购买？",

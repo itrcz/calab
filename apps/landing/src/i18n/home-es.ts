@@ -9,7 +9,7 @@ export const es: Home = {
     lead: 'Todo está conectado y funciona en la nube o en tu propio servidor.',
     download: 'Descargar',
     startFree: 'Empezar gratis',
-    platforms: 'macOS · Windows · Linux · Web · iOS · Android',
+    platforms: 'macOS · Windows · Linux · Web · Android',
     scenesLabel: 'Qué hay dentro de Calab',
     scenes: [
       { key: 'voice', label: 'Voz y streams' },
@@ -78,8 +78,9 @@ export const es: Home = {
   phone: {
     title: 'Calab en el móvil',
     text: 'La versión web ya funciona en el móvil: salas, chat, voz, tableros, calendario y lienzo, para ver y editar.',
-    soon: 'Próximamente',
-    soonText: 'Apps para iPhone y Android: llamadas en la pantalla de bloqueo y notificaciones push.',
+    badge: 'Android en Google Play',
+    appText: 'La app para Android: push de mensajes y menciones, llamadas entrantes con Contestar y Rechazar, voz en segundo plano. La de iPhone llega pronto.',
+    play: 'Google Play',
     shots: ['phone-rooms', 'phone-voice', 'phone-canvas'],
   },
   trust: {
