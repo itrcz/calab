@@ -1,14 +1,19 @@
 package recording
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/calaba/calaba/server/internal/db"
+	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/gptunnel"
+	"github.com/calaba/calaba/server/internal/gptunnel/gptunneltest"
 )
 
 func num(n int) *int { return &n }
@@ -96,6 +101,10 @@ func TestCleanLabel(t *testing.T) {
 		"  Анна \x00 Петрова\r\n": "Анна Петрова",
 		long:                      strings.Repeat("я", 64),
 		"\t\n":                    "",
+		"\uFEFFАнна\u00A0Петрова": "Анна Петрова",
+		"\uFEFF\u200B\u2028":      "",
+		"Ан\u200Bна \u202Eх":      "Анна х",
+		"👩\u200D💻":                "👩\u200D💻",
 	} {
 		if got := cleanLabel(in); got != want {
 			t.Errorf("cleanLabel(%q) = %q, want %q", in, got, want)
@@ -117,5 +126,71 @@ func TestSpeakersHoldInvariant(t *testing.T) {
 	s := New(Config{}, nil, nil, nil, nil, nil)
 	if hold := 30 * time.Minute; s.Lease+pollMax+s.SpeakersAfterStop >= hold-5*time.Minute {
 		t.Fatalf("lease %v + poll %v + wait %v leave no margin in a %v hold", s.Lease, pollMax, s.SpeakersAfterStop, hold)
+	}
+}
+
+// TestSpeakerLabelsUnlabelledRemark: a number labelled as the caller (the client-less rule took a
+// merged number) with a remark of someone without a label: no number→label pair (GPTunneL would
+// put the caller's label on that remark); the caller's and Anna's remarks go one by one.
+func TestSpeakerLabelsUnlabelledRemark(t *testing.T) {
+	anna, gone := uuid.New(), uuid.New()
+	segs := cleanTranscript([]gptunnel.Segment{
+		{Speaker: num(3), Text: "кто"},  // gone: a name that cleans to nothing
+		{Speaker: num(3), Text: "алло"}, // the caller
+		{Speaker: num(3), Text: "да"},   // anna
+		{Speaker: num(0), Text: "раз"},  // anna by her number
+	})
+	out := matchOutput{Speakers: map[int]speakerMatch{3: {Name: "+79160000000"}, 0: {User: anna}},
+		Segments: []uuid.UUID{gone, uuid.Nil, anna, anna}}
+	got, _ := json.Marshal(speakerLabels(segs, out, map[uuid.UUID]string{anna: "Анна", gone: "\uFEFF"}, nil))
+	want := `{"labels":["Абонент по телефону","Анна"],"speakers":[[0,1]],"remarks":[[1,0],[2,1]]}`
+	if string(got) != want {
+		t.Fatalf("\n got %s\nwant %s", got, want)
+	}
+}
+
+// TestSendSpeakersDatabaseError: the on-air reports cannot be read — the match is unknown, not
+// empty: no POST this poll (an empty one would number the summary for good).
+func TestSendSpeakersDatabaseError(t *testing.T) {
+	ctx := context.Background()
+	fake := gptunneltest.New()
+	t.Cleanup(fake.Close)
+	fake.HoldSummary, fake.Statuses = true, []string{"summarizing"}
+	fake.Transcript = []gptunneltest.Segment{{Speaker: num(0), Start: 0, End: 1, Text: "a"}}
+	fake.AddCode("ABCD-EFGH")
+	c := gptunnel.New(fake.URL)
+	sess, err := c.Pair(ctx, gptunnel.PairRequest{Code: "ABCD-EFGH", Name: "t", Platform: "linux"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := "0123456789"
+	st, err := c.Upload(ctx, sess.Token, strings.NewReader(data), gptunnel.CreateRequest{ClientID: "c", Kind: "video", Mime: "video/mp4",
+		SizeBytes: int64(len(data)), DurationSec: 1, StartedAt: time.Now().UTC().Format(time.RFC3339), DeferSummary: true}, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := c.Recording(ctx, sess.Token, st.ID); err != nil || !r.SpeakersWanted {
+		t.Fatalf("held: %+v %v", r, err)
+	}
+	pool, err := pgxpool.New(ctx, "postgres://x:x@127.0.0.1:1/x?connect_timeout=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	s := New(Config{}, &db.DB{Pool: pool, Q: sqlc.New(pool)}, nil, nil, c, nil)
+	stopped := time.Now().Add(-5 * time.Minute)
+	rec := sqlc.RoomRecording{ID: uuid.New(), GptunnelID: st.ID, StartedAt: stopped.Add(-time.Minute), StoppedAt: &stopped}
+	if wait, failed := s.sendSpeakers(ctx, rec, sess.Token, nil); wait || failed {
+		t.Fatalf("wait %v failed %v", wait, failed)
+	}
+	if r, _ := fake.ByClientID("c"); r.SpeakerPosts != 0 {
+		t.Fatalf("posted on a database error: %d", r.SpeakerPosts)
+	}
+	s.SetSpeakerNames(false) // switched off: an empty POST, no database needed
+	if _, failed := s.sendSpeakers(ctx, rec, sess.Token, nil); failed {
+		t.Fatal("failed")
+	}
+	if r, _ := fake.ByClientID("c"); r.SpeakerPosts != 1 || r.Speakers == nil || len(r.Speakers.Labels) != 0 {
+		t.Fatalf("off: %+v", r)
 	}
 }
