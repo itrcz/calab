@@ -147,3 +147,54 @@ func TestSpeakers(t *testing.T) {
 		t.Fatalf("old GPTunneL: %+v %v", st, err)
 	}
 }
+
+// TestSpeakersValidation: the fake answers as GPTunneL's handler — no transcript yet → 409 (even
+// with remarks), control characters → 400, JS \s (U+FEFF too) collapsed and trimmed.
+func TestSpeakersValidation(t *testing.T) {
+	fake, c, tok := setup(t)
+	ctx := context.Background()
+	fake.Lock()
+	fake.HoldSummary = true
+	fake.Unlock()
+	data := blob(100)
+	r := req("cid-v", len(data))
+	r.DeferSummary = true
+	up, err := c.Upload(ctx, tok, bytes.NewReader(data), r, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := func(err error) int {
+		if e, ok := gptunnel.AsError(err); ok {
+			return e.Status
+		}
+		return 200
+	}
+	one := gptunnel.SpeakersRequest{Labels: []string{"А"}, Remarks: [][2]int{{5, 0}}}
+	if _, err := c.Speakers(ctx, tok, up.ID, one); status(err) != 409 || !isCode(err, "not_ready") {
+		t.Fatalf("before the transcript: %v", err)
+	}
+	fake.Lock()
+	fake.Statuses = []string{"summarizing"}
+	fake.Transcript = []gptunneltest.Segment{{Speaker: sp(0), Text: "a"}, {Speaker: sp(0), Text: "b"}}
+	fake.Unlock()
+	if _, err := c.Recording(ctx, tok, up.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []gptunnel.SpeakersRequest{
+		one, // remark 5 of 2
+		{Labels: []string{"А\u0001"}},
+		{Labels: []string{"\uFEFF "}},
+		{Labels: []string{"А"}, Speakers: [][2]int{{0, 1}}},
+		{Labels: []string{"А"}, Speakers: [][2]int{{0, 0}, {0, 0}}},
+	} {
+		if _, err := c.Speakers(ctx, tok, up.ID, bad); status(err) != 400 {
+			t.Fatalf("%+v: %v", bad, err)
+		}
+	}
+	if _, err := c.Speakers(ctx, tok, up.ID, gptunnel.SpeakersRequest{Labels: []string{"\uFEFFАнна  Петрова "}, Speakers: [][2]int{{0, 0}}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := fake.ByClientID("cid-v"); got.Speakers == nil || got.Speakers.Labels[0] != "Анна Петрова" {
+		t.Fatalf("stored: %+v", got.Speakers)
+	}
+}
