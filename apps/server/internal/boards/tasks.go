@@ -304,6 +304,9 @@ func requireEdit(ctx context.Context, q *sqlc.Queries, acc perm.BoardAccess, t t
 	if err := writable(acc); err != nil {
 		return err
 	}
+	if err := humansOnly(ctx, acc.HumansOnly, t.ParentID); err != nil { // ADR-0171
+		return err
+	}
 	ok, err := canEdit(ctx, q, acc, t, me)
 	if err != nil {
 		return err
@@ -897,6 +900,9 @@ func (s *Service) insertTask(r *http.Request, boardID uuid.UUID, acc perm.BoardA
 		if n >= MaxTasks {
 			return httpx.Conflict("at most 5000 live tasks per board; archive finished ones").WithDetails(ReasonBoardTaskLimit, uint64(max(n, 0)), MaxTasks)
 		}
+		if err := humansOnly(r.Context(), b.HumansOnly, parent); err != nil { // ADR-0171
+			return err
+		}
 		if err := createFeatures(b, req, est); err != nil {
 			return err
 		}
@@ -960,6 +966,9 @@ func (s *Service) insertTask(r *http.Request, boardID uuid.UUID, acc perm.BoardA
 			return err
 		}
 		if err := checkCreateGate(len(approvers), required, *st, b.ApprovalGateOff); err != nil {
+			return err
+		}
+		if err := boardPlan(b, parent, st.Type, est, due.Valid); err != nil { // ADR-0171
 			return err
 		}
 		number, err := q.NextTaskNumber(r.Context(), boardID)
@@ -1462,6 +1471,10 @@ func (s *Service) updateTask(w http.ResponseWriter, r *http.Request) error {
 				}
 			}
 		}
+		// ADR-0171: an agent does not turn a subtask into a top-level task of a board of people.
+		if err := humansOnly(r.Context(), acc.HumansOnly, t.ParentID); err != nil {
+			return err
+		}
 		// A subtask's milestone (ADR-0063): one of its parent's; reset when the parent changes.
 		if req.TaskMilestoneId != nil {
 			if t.TaskMilestoneID, err = parseOptID("taskMilestoneId", req.GetTaskMilestoneId()); err != nil {
@@ -1507,6 +1520,11 @@ func (s *Service) updateTask(w http.ResponseWriter, r *http.Request) error {
 				return httpx.Validation("statusId", "a status of this board is required")
 			}
 			to, t.StatusID = x, sid
+		}
+		if t.StatusID != old.StatusID {
+			if err := planGate(acc.PlanRequired, t.ParentID, from.Type, to.Type, t.Estimate, t.DueOn.Valid); err != nil { // ADR-0171
+				return err
+			}
 		}
 		// APPROVALS off (ADR-0058 §3) or the board's gate off (ADR-0160): the gate does not apply. A status
 		// change never touches the votes.
@@ -1827,6 +1845,9 @@ func (s *Service) moveBoard(r *http.Request, q *sqlc.Queries, tx pgx.Tx, t *task
 	if dst.WorkspaceID != src.WorkspaceID {
 		return httpx.Validation("boardId", "a board of the same workspace is required")
 	}
+	if err := humansOnly(r.Context(), dst.HumansOnly, nil); err != nil { // ADR-0171: lands top-level
+		return err
+	}
 	b, err := q.GetBoardForUpdate(r.Context(), dstID)
 	if err != nil {
 		return err
@@ -1958,6 +1979,9 @@ func (s *Service) setArchived(w http.ResponseWriter, r *http.Request, archived b
 			return err
 		}
 		if err := writable(acc); err != nil {
+			return err
+		}
+		if err := humansOnly(r.Context(), acc.HumansOnly, t.ParentID); err != nil { // ADR-0171
 			return err
 		}
 		own := t.authoredBy(me) && acc.Bits.Has(perm.CreateTasks)

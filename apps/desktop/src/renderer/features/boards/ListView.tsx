@@ -20,6 +20,7 @@ import { LabelsOverflow, stopClick, type LabelItem } from './LabelsOverflow';
 import { AssigneeMenu, DateMenu, LabelMenu, MemberAvatar, PriorityMenu, StatusMenu, useToday } from './menus';
 import { doneType, hasBit, mayArchiveTask, mayEditTask, sortedStatuses, CREATE_TASKS, MANAGE_BOARD } from './model';
 import { ApprovalTag } from './Approvals';
+import { PointsBadge } from './PointsBadge';
 import { featureOn, groupOn, sortOn } from '../../lib/boards/features';
 import { tabClick } from './TaskTabs';
 import { ChecklistBadge, MilestoneBadge, TaskContextMenu, useBlockedStatuses } from './TaskCard';
@@ -42,7 +43,7 @@ const COL_DUE = cx(COL, 'w-[76px]');
 // Fixed width and right-aligned on the phone too: the circles' right edge does not depend on how many there are (#92).
 const COL_ASSIGNEE = 'flex w-[52px] shrink-0 items-center justify-end order-last mobile:order-none';
 
-type Item = { kind: 'group'; key: string; label: ReactNode; count: number } | { kind: 'row'; id: string };
+type Item = { kind: 'group'; key: string; label: ReactNode; count: number; points: number } | { kind: 'row'; id: string };
 
 const PRIORITY_ORDER: Record<number, number> = { [TaskPriority.URGENT]: 0, [TaskPriority.HIGH]: 1, [TaskPriority.MEDIUM]: 2, [TaskPriority.LOW]: 3, [TaskPriority.NONE]: 4 };
 const ms = (x: Task['updatedAt']): number => (x ? timestampMs(x) : 0);
@@ -172,7 +173,9 @@ export function listItems(tasks: Task[], b: Board, prefs: BoardPrefs, workspaceI
   }
   const out: Item[] = [];
   for (const g of groups) {
-    out.push({ kind: 'group', key: g.key, label: g.label, count: g.tasks.length });
+    // ADR-0171: the group's story points (0 with ESTIMATE off: the header shows none).
+    const points = featureOn(b.disabledFeatures, BoardFeature.ESTIMATE) ? g.tasks.reduce((n, x) => n + x.estimate, 0) : 0;
+    out.push({ kind: 'group', key: g.key, label: g.label, count: g.tasks.length, points });
     for (const x of g.tasks) out.push({ kind: 'row', id: x.id });
   }
   return out;
@@ -266,6 +269,7 @@ export function ListView({ boardId, workspaceId }: { boardId: string; workspaceI
             <div className="sticky top-0 flex h-9 items-center gap-2 border-b border-line bg-[var(--color-bg)] px-4 text-control font-semibold" data-testid="list-group">
               {x.label}
               <span className="text-caption font-normal tabular-nums text-muted">{x.count}</span>
+              {x.points ? <PointsBadge n={x.points} /> : null}
             </div>
           ) : (
             <ListRow id={x.id} boardId={boardId} workspaceId={workspaceId} onClick={onRowClick} selecting={selectedCount > 0} />

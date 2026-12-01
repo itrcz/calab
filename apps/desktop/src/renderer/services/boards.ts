@@ -44,6 +44,7 @@ import { t, type MessageKey } from '../i18n';
 import { ApiError } from '../lib/api/client';
 import { api } from '../lib/api/endpoints';
 import { approvedCount, blockedStatusIds, quorumOf, rejecters, statusPick } from '../lib/boards/approvals';
+import { planMissing, type PlanField } from '../lib/boards/plan';
 import { confirmAction } from '../components/Confirm';
 import { draftsOf, type AssigneeDraft } from '../lib/boards/assignees';
 import { toggleWatcher } from '../lib/boards/watchers';
@@ -779,7 +780,9 @@ export function reportFeatureError(e: unknown, workspaceId?: string): boolean {
 
 function fail(e: unknown, task?: Task): void {
   if (reportFeatureError(e, task?.workspaceId)) return;
-  if (e instanceof ApiError && e.reason === 'TASK_APPROVAL_REQUIRED' && task) toast.error(gateText(task, e.extra.used, e.extra.limit));
+  if (e instanceof ApiError && e.reason === 'PLAN_REQUIRED') toast.error(planText(e.field === 'dueOn' ? 'dueOn' : 'estimate'));
+  else if (e instanceof ApiError && e.reason === 'HUMANS_ONLY') toast.error(t('boards.humans.refused'));
+  else if (e instanceof ApiError && e.reason === 'TASK_APPROVAL_REQUIRED' && task) toast.error(gateText(task, e.extra.used, e.extra.limit));
   else if (e instanceof ApiError && e.status === 403) toast.error(t('boards.err.forbidden'));
   else toast.fail(e, t('boards.err.save'));
 }
@@ -794,10 +797,23 @@ export function gateText(task: Pick<Task, 'workspaceId' | 'approvers' | 'approva
   return t('boards.gate.pending', { n: used ?? approvedCount(task), m: limit ?? quorumOf(task) });
 }
 
-/** A status change the approval gate refuses: a toast, nothing is sent (the server would say 409). */
-function gated(task: Task, statusId: string): boolean {
+/** Why a task may not start yet (ADR-0171): the estimate or the due date is missing. */
+function planText(field: PlanField): string {
+  return field === 'estimate' ? t('boards.plan.needEstimate') : t('boards.plan.needDue');
+}
+
+/**
+ * A status change the server would refuse: the approval gate (ADR-0049) or the plan gate
+ * (ADR-0171) — a toast, nothing is sent. `next` are the values set in the same change.
+ */
+function gated(task: Task, statusId: string, next: Partial<Pick<Task, 'estimate' | 'dueOn'>> = {}): boolean {
   if (statusId === task.statusId) return false;
   const board = useBoards.getState().boards[task.boardId];
+  const missing = planMissing(task, board, statusId, next);
+  if (missing) {
+    toast.error(planText(missing));
+    return true;
+  }
   if (!blockedStatusIds(task, board?.statuses ?? [], board?.approvalGate).has(statusId)) return false;
   toast.error(gateText(task));
   return true;
@@ -811,7 +827,7 @@ export async function updateTask(taskId: string, patch: TaskPatch, overrideAppro
   const s = useBoards.getState();
   const prev = s.tasks[taskId];
   if (!prev) return;
-  if (patch.statusId !== undefined && !overrideApproval && gated(prev, patch.statusId)) return;
+  if (patch.statusId !== undefined && !overrideApproval && gated(prev, patch.statusId, patch)) return;
   s.upsertTask({ ...prev, ...patch });
   try {
     const r = await boardsApi.tasks.update(taskId, { ...wireOf(patch), ...(overrideApproval ? { overrideApproval } : {}) });
@@ -960,6 +976,7 @@ export async function createTask(boardId: string, init: MessageInitShape<typeof 
   } catch (e) {
     if (e instanceof ApiError && e.reason === 'BOARD_TASK_LIMIT') toast.error(t('boards.err.taskLimit'));
     else if (e instanceof ApiError && e.reason === 'TASK_APPROVAL_REQUIRED') toast.error(t('boards.err.createApproval'));
+    else if (e instanceof ApiError && e.reason === 'PLAN_REQUIRED') toast.error(planText(e.field === 'dueOn' ? 'dueOn' : 'estimate'));
     else if (e instanceof ApiError && e.status === 422 && (e.field?.startsWith('approverIds') || e.field === 'approvalRequired')) toast.error(approversError(e));
     else fail(e);
   }

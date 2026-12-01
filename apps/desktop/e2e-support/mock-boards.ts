@@ -740,6 +740,8 @@ export class BoardsMock {
       aiInstruction?: string | undefined;
       aiFindDuplicates?: boolean | undefined;
       approvalGate?: ApprovalGate | undefined;
+      humansOnly?: boolean | undefined;
+      planRequired?: boolean | undefined;
     },
   ): Board {
     const rec = this.boardFor(id, userId);
@@ -771,6 +773,8 @@ export class BoardsMock {
       if (req.approvalGate !== ApprovalGate.HOLD && req.approvalGate !== ApprovalGate.OFF) throw invalid('approvalGate', 'approval gate must be HOLD or OFF');
       b.approvalGate = req.approvalGate;
     }
+    if (req.humansOnly !== undefined) b.humansOnly = req.humansOnly; // ADR-0171 (the mock has no agents)
+    if (req.planRequired !== undefined) b.planRequired = req.planRequired;
     if (req.description !== undefined) b.description = req.description.slice(0, 2000);
     if (req.autoArchiveDays !== undefined) b.autoArchiveDays = Math.min(3650, req.autoArchiveDays);
     if (req.defaultViewId !== undefined) b.defaultViewId = req.defaultViewId;

@@ -59,6 +59,9 @@ type RoomAccess struct {
 	Task    bool
 	TaskID  uuid.UUID
 	BoardID uuid.UUID
+	// HumansOnly: the room of a top-level task of a board of people (ADR-0171) — agents
+	// (auth.Agent) do not post in it.
+	HumansOnly bool
 	// Temp: a temporary room (rooms.expires_at set, ADR-0044); CreatedBy: its creator
 	// (uuid.Nil when unknown). Archived: an archived temporary room — only ReadRoom returns it.
 	Temp      bool

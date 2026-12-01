@@ -276,6 +276,15 @@ message Board {
   // TASK_APPROVAL_REQUIRED, override_approval for MANAGE_BOARD). OFF = any status change by
   // whoever may edit the task. In both modes a status change keeps every vote.
   ApprovalGate approval_gate = 33;
+  // ADR-0171: «Только люди» — a board where people set the work. Agents (a bot, a bot on behalf
+  // of a person, a person's MCP session) read it but do not create its top-level tasks, edit
+  // them or comment on them (403 FORBIDDEN, reason "HUMANS_ONLY"); subtasks stay open to anyone
+  // with the board rights. Off by default.
+  bool humans_only = 34;
+  // ADR-0171: «Оценка и срок до начала работы» — a top-level task enters a STARTED status (create
+  // or PATCH) only with an estimate and a due date (409 CONFLICT, reason "PLAN_REQUIRED", field
+  // "estimate" or "dueOn"). Rules and Git events are not held. Off by default.
+  bool plan_required = 35;
 }
 
 // Whether the approval holds the status changes of a board's tasks (ADR-0160).
@@ -624,6 +633,9 @@ message UpdateBoardRequest {
   optional bool ai_find_duplicates = 15;
   // CBF-156, ADR-0160 (MANAGE_BOARD): HOLD or OFF; UNSPECIFIED / unknown is 422 approvalGate.
   optional ApprovalGate approval_gate = 16;
+  // ADR-0171 (MANAGE_BOARD): «Только люди» and «Оценка и срок до начала работы».
+  optional bool humans_only = 17;
+  optional bool plan_required = 18;
 }
 
 // PUT /api/boards/{id}/position (MANAGE_BOARD): the new index in the list; others shift

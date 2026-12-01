@@ -126,3 +126,13 @@ export const sortOn = (sort: string, disabled: Disabled): boolean => {
   const f = SORT_FEATURE[sort];
   return f === undefined || featureOn(disabled, f);
 };
+
+/**
+ * The sum of the estimates of the given tasks (story points; ADR-0171: a column / group header
+ * shows how much work it holds). Unknown ids and tasks without an estimate count 0.
+ */
+export function pointsOf(tasks: Readonly<Record<string, { estimate: number } | undefined>>, ids: readonly string[]): number {
+  let n = 0;
+  for (const id of ids) n += tasks[id]?.estimate ?? 0;
+  return n;
+}

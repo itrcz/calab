@@ -461,6 +461,11 @@ func (s *Service) updateBoard(w http.ResponseWriter, r *http.Request) error {
 		}
 		p.ApprovalGateOff = &off
 	}
+	// ADR-0171: only a person switches «Только люди» — an agent never opens the board to agents.
+	if req.HumansOnly != nil && auth.Agent(r.Context()) {
+		return httpx.Forbidden("only a person changes humansOnly").WithDetails(auth.ReasonHumansOnly, 0, 0)
+	}
+	p.HumansOnly, p.PlanRequired = req.HumansOnly, req.PlanRequired
 	if req.Emoji != nil {
 		e, err := validEmoji(req.GetEmoji())
 		if err != nil {

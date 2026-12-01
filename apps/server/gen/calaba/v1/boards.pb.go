@@ -2106,7 +2106,16 @@ type Board struct {
 	// default) = ADR-0049 §2: a task PENDING / REJECTED does not go forward (409
 	// TASK_APPROVAL_REQUIRED, override_approval for MANAGE_BOARD). OFF = any status change by
 	// whoever may edit the task. In both modes a status change keeps every vote.
-	ApprovalGate  ApprovalGate `protobuf:"varint,33,opt,name=approval_gate,json=approvalGate,proto3,enum=calaba.v1.ApprovalGate" json:"approval_gate,omitempty"`
+	ApprovalGate ApprovalGate `protobuf:"varint,33,opt,name=approval_gate,json=approvalGate,proto3,enum=calaba.v1.ApprovalGate" json:"approval_gate,omitempty"`
+	// ADR-0171: «Только люди» — a board where people set the work. Agents (a bot, a bot on behalf
+	// of a person, a person's MCP session) read it but do not create its top-level tasks, edit
+	// them or comment on them (403 FORBIDDEN, reason "HUMANS_ONLY"); subtasks stay open to anyone
+	// with the board rights. Off by default.
+	HumansOnly bool `protobuf:"varint,34,opt,name=humans_only,json=humansOnly,proto3" json:"humans_only,omitempty"`
+	// ADR-0171: «Оценка и срок до начала работы» — a top-level task enters a STARTED status (create
+	// or PATCH) only with an estimate and a due date (409 CONFLICT, reason "PLAN_REQUIRED", field
+	// "estimate" or "dueOn"). Rules and Git events are not held. Off by default.
+	PlanRequired  bool `protobuf:"varint,35,opt,name=plan_required,json=planRequired,proto3" json:"plan_required,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2370,6 +2379,20 @@ func (x *Board) GetApprovalGate() ApprovalGate {
 		return x.ApprovalGate
 	}
 	return ApprovalGate_APPROVAL_GATE_UNSPECIFIED
+}
+
+func (x *Board) GetHumansOnly() bool {
+	if x != nil {
+		return x.HumansOnly
+	}
+	return false
+}
+
+func (x *Board) GetPlanRequired() bool {
+	if x != nil {
+		return x.PlanRequired
+	}
+	return false
 }
 
 type TaskAssignee struct {
@@ -3741,7 +3764,10 @@ type UpdateBoardRequest struct {
 	// CBF-75: «Искать дубли за 2 недели» (MANAGE_BOARD).
 	AiFindDuplicates *bool `protobuf:"varint,15,opt,name=ai_find_duplicates,json=aiFindDuplicates,proto3,oneof" json:"ai_find_duplicates,omitempty"`
 	// CBF-156, ADR-0160 (MANAGE_BOARD): HOLD or OFF; UNSPECIFIED / unknown is 422 approvalGate.
-	ApprovalGate  *ApprovalGate `protobuf:"varint,16,opt,name=approval_gate,json=approvalGate,proto3,enum=calaba.v1.ApprovalGate,oneof" json:"approval_gate,omitempty"`
+	ApprovalGate *ApprovalGate `protobuf:"varint,16,opt,name=approval_gate,json=approvalGate,proto3,enum=calaba.v1.ApprovalGate,oneof" json:"approval_gate,omitempty"`
+	// ADR-0171 (MANAGE_BOARD): «Только люди» and «Оценка и срок до начала работы».
+	HumansOnly    *bool `protobuf:"varint,17,opt,name=humans_only,json=humansOnly,proto3,oneof" json:"humans_only,omitempty"`
+	PlanRequired  *bool `protobuf:"varint,18,opt,name=plan_required,json=planRequired,proto3,oneof" json:"plan_required,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3886,6 +3912,20 @@ func (x *UpdateBoardRequest) GetApprovalGate() ApprovalGate {
 		return *x.ApprovalGate
 	}
 	return ApprovalGate_APPROVAL_GATE_UNSPECIFIED
+}
+
+func (x *UpdateBoardRequest) GetHumansOnly() bool {
+	if x != nil && x.HumansOnly != nil {
+		return *x.HumansOnly
+	}
+	return false
+}
+
+func (x *UpdateBoardRequest) GetPlanRequired() bool {
+	if x != nil && x.PlanRequired != nil {
+		return *x.PlanRequired
+	}
+	return false
 }
 
 // PUT /api/boards/{id}/position (MANAGE_BOARD): the new index in the list; others shift
@@ -9868,8 +9908,7 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"created_by\x18\b \x01(\tR\tcreatedBy\x12\x1a\n" +
 	"\bposition\x18\t \x01(\x05R\bposition\x12\x19\n" +
 	"\bboard_id\x18\n" +
-	" \x01(\tR\aboardId\"\xe4\n" +
-	"\n" +
+	" \x01(\tR\aboardId\"\xaa\v\n" +
 	"\x05Board\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x12\n" +
@@ -9918,7 +9957,10 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\x1dapproval_notify_delay_seconds\x18\x1e \x01(\rR\x1aapprovalNotifyDelaySeconds\x12%\n" +
 	"\x0eai_instruction\x18\x1f \x01(\tR\raiInstruction\x12,\n" +
 	"\x12ai_find_duplicates\x18  \x01(\bR\x10aiFindDuplicates\x12<\n" +
-	"\rapproval_gate\x18! \x01(\x0e2\x17.calaba.v1.ApprovalGateR\fapprovalGate\"\xb2\x01\n" +
+	"\rapproval_gate\x18! \x01(\x0e2\x17.calaba.v1.ApprovalGateR\fapprovalGate\x12\x1f\n" +
+	"\vhumans_only\x18\" \x01(\bR\n" +
+	"humansOnly\x12#\n" +
+	"\rplan_required\x18# \x01(\bR\fplanRequired\"\xb2\x01\n" +
 	"\fTaskAssignee\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x17\n" +
 	"\ais_lead\x18\x02 \x01(\bR\x06isLead\x12\x12\n" +
@@ -10057,7 +10099,7 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"member_ids\x18\b \x03(\tR\tmemberIds\x12\x19\n" +
 	"\brole_ids\x18\t \x03(\tR\aroleIds\"7\n" +
 	"\rBoardResponse\x12&\n" +
-	"\x05board\x18\x01 \x01(\v2\x10.calaba.v1.BoardR\x05board\"\xf3\a\n" +
+	"\x05board\x18\x01 \x01(\v2\x10.calaba.v1.BoardR\x05board\"\xe5\b\n" +
 	"\x12UpdateBoardRequest\x12\x17\n" +
 	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x15\n" +
 	"\x03key\x18\x02 \x01(\tH\x01R\x03key\x88\x01\x01\x12\x19\n" +
@@ -10080,7 +10122,10 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"R\x1aapprovalNotifyDelaySeconds\x88\x01\x01\x12*\n" +
 	"\x0eai_instruction\x18\x0e \x01(\tH\vR\raiInstruction\x88\x01\x01\x121\n" +
 	"\x12ai_find_duplicates\x18\x0f \x01(\bH\fR\x10aiFindDuplicates\x88\x01\x01\x12A\n" +
-	"\rapproval_gate\x18\x10 \x01(\x0e2\x17.calaba.v1.ApprovalGateH\rR\fapprovalGate\x88\x01\x01B\a\n" +
+	"\rapproval_gate\x18\x10 \x01(\x0e2\x17.calaba.v1.ApprovalGateH\rR\fapprovalGate\x88\x01\x01\x12$\n" +
+	"\vhumans_only\x18\x11 \x01(\bH\x0eR\n" +
+	"humansOnly\x88\x01\x01\x12(\n" +
+	"\rplan_required\x18\x12 \x01(\bH\x0fR\fplanRequired\x88\x01\x01B\a\n" +
 	"\x05_nameB\x06\n" +
 	"\x04_keyB\b\n" +
 	"\x06_emojiB\x0f\n" +
@@ -10094,7 +10139,9 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\x1e_approval_notify_delay_secondsB\x11\n" +
 	"\x0f_ai_instructionB\x15\n" +
 	"\x13_ai_find_duplicatesB\x10\n" +
-	"\x0e_approval_gate\"k\n" +
+	"\x0e_approval_gateB\x0e\n" +
+	"\f_humans_onlyB\x10\n" +
+	"\x0e_plan_required\"k\n" +
 	"\x17SetBoardPositionRequest\x12\x1a\n" +
 	"\bposition\x18\x01 \x01(\x05R\bposition\x12$\n" +
 	"\vcategory_id\x18\x02 \x01(\tH\x00R\n" +

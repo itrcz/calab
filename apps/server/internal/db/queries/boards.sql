@@ -21,6 +21,10 @@ SELECT b.workspace_id,
        b.disabled_features,
        b.created_by,
        w.owner_sees_private,
+       -- ADR-0171: a board of people (agents do not write its top-level tasks) and whether a
+       -- top-level task needs an estimate and a due date to start.
+       b.humans_only,
+       b.plan_required,
        -- ADR-0115: bots never see a board through cards (an unknown user counts as one).
        coalesce(u.is_bot, true)::boolean AS is_bot,
        -- ADR-0059 / ADR-0076: the user (a human) is an assignee, an approver or a watcher of a
@@ -56,7 +60,7 @@ WHERE b.id = sqlc.arg('board_id');
 -- (perm.Resolver: RoomAccess.Task, ADR-0059, ADR-0076) and the task's author (ADR-0115) with,
 -- when a bot created it, the bot's current owner (perm.TaskAuthor, ADR-0151).
 SELECT t.id AS task_id, t.board_id, (t.archived_at IS NOT NULL)::boolean AS task_archived, t.created_by,
-       bo.owner_user_id AS bot_owner,
+       bo.owner_user_id AS bot_owner, (t.parent_id IS NULL)::boolean AS top_level,
        EXISTS (SELECT 1 FROM task_assignees x WHERE x.task_id = t.id AND x.user_id = sqlc.arg('user_id'))::boolean AS assignee,
        EXISTS (SELECT 1 FROM task_approvers x WHERE x.task_id = t.id AND x.user_id = sqlc.arg('user_id'))::boolean AS approver,
        EXISTS (SELECT 1 FROM task_subscribers x WHERE x.task_id = t.id AND x.user_id = sqlc.arg('user_id') AND x.watcher)::boolean AS watcher
@@ -168,7 +172,9 @@ UPDATE boards SET
     approval_notify_delay_seconds = coalesce(sqlc.narg('approval_notify_delay_seconds'), approval_notify_delay_seconds),
     ai_instruction    = coalesce(sqlc.narg('ai_instruction'), ai_instruction),
     ai_find_duplicates = coalesce(sqlc.narg('ai_find_duplicates'), ai_find_duplicates),
-    approval_gate_off = coalesce(sqlc.narg('approval_gate_off'), approval_gate_off)
+    approval_gate_off = coalesce(sqlc.narg('approval_gate_off'), approval_gate_off),
+    humans_only       = coalesce(sqlc.narg('humans_only'), humans_only),
+    plan_required     = coalesce(sqlc.narg('plan_required'), plan_required)
 WHERE id = sqlc.arg('id')
 RETURNING *;
 

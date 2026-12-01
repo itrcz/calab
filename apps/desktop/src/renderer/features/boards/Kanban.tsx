@@ -1,6 +1,6 @@
 import { statusShown } from '../../lib/boards/completion';
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { BoardStatusType, type BoardStatus } from '@calaba/protocol';
+import { BoardFeature, BoardStatusType, type BoardStatus } from '@calaba/protocol';
 import { ChevronDown, ChevronRight, Ellipsis, EyeOff, Palette, Plus, Star, Trash2, Eye, Shapes } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,7 +11,7 @@ import { Button, Modal, Select, Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { blockedStatusIds } from '../../lib/boards/approvals';
 import type { FilterState, MatchCtx } from '../../lib/boards/filter';
-import { sortOn } from '../../lib/boards/features';
+import { featureOn, pointsOf, sortOn } from '../../lib/boards/features';
 import { dropIndex } from '../../lib/boards/position';
 import { wheelToScrollX } from '../../lib/boards/wheelX';
 import { createStatus, deleteStatus, gateText, moveStatus, moveTask, updateStatus } from '../../services/boards';
@@ -21,6 +21,7 @@ import { prefsOf, useBoardsUi, type BoardPrefs } from '../../stores/boardsUi';
 import { toast } from '../../stores/toasts';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { columnsOf, hasBit, mayEditBoardItems, visibleColumn, CREATE_TASKS } from './model';
+import { PointsBadge } from './PointsBadge';
 import { TaskCard } from './TaskCard';
 import { sortColumnIds } from './columnSort';
 import { useDisabledFeatures, useMatchCtx } from './useBoardView';
@@ -421,6 +422,9 @@ const KanbanColumn = memo(function KanbanColumn({
   statuses: readonly BoardStatus[];
 }): ReactNode {
   const ids = useBoards(useShallow((s) => sortColumnIds(visibleColumn(s, boardId, status.id, filter, ctx), s.tasks, sort)));
+  // ADR-0171: the story points the column holds (a primitive: a title edit does not re-render it).
+  const estimates = featureOn(useDisabledFeatures(boardId), BoardFeature.ESTIMATE);
+  const points = useBoards((s) => (estimates ? pointsOf(s.tasks, ids) : 0));
   const shown = draggingId ? ids.filter((x) => x !== draggingId) : ids;
   const virtual = ids.length > VIRTUAL_MIN;
   const add = (): void => useBoardsUi.getState().openCreate({ boardId, statusId: status.id });
@@ -445,7 +449,7 @@ const KanbanColumn = memo(function KanbanColumn({
       aria-label={status.name}
       data-testid="kanban-column"
     >
-      <ColumnHeader boardId={boardId} status={status} count={ids.length} manage={manage} canCreate={canCreate} onAdd={add} onPointerDown={onHeaderPointerDown} statuses={statuses} />
+      <ColumnHeader boardId={boardId} status={status} count={ids.length} points={points} manage={manage} canCreate={canCreate} onAdd={add} onPointerDown={onHeaderPointerDown} statuses={statuses} />
       <div className="scrollbar-thin relative flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-1.5 pb-1.5" data-column-list>
         {virtual ? (
           <Virtuoso style={{ height: '100%' }} data={shown} computeItemKey={(_, id) => id} itemContent={(i, id) => <div className="pb-1.5">{card(id, i)}</div>} increaseViewportBy={400} />
@@ -476,6 +480,7 @@ function ColumnHeader({
   boardId,
   status,
   count,
+  points,
   manage,
   canCreate,
   onAdd,
@@ -485,6 +490,7 @@ function ColumnHeader({
   boardId: string;
   status: BoardStatus;
   count: number;
+  points: number;
   manage: boolean;
   canCreate: boolean;
   onAdd: () => void;
@@ -517,6 +523,7 @@ function ColumnHeader({
       <span className="text-caption tabular-nums text-muted" data-testid="column-count">
         {count}
       </span>
+      {points ? <PointsBadge n={points} /> : null}
       {status.isDefault ? (
         <Tip label={t('boards.defaultStatus')}>
           <Star className="size-3 text-faint" aria-label={t('boards.defaultStatus')} />

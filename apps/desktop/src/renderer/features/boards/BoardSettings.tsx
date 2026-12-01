@@ -153,6 +153,15 @@ function GeneralTab({ board }: { board: Board }): ReactNode {
           <CommitInput label={t('boards.set.description')} value={board.description} maxLength={2000} onCommit={(v) => patch(board.id, { description: v })} />
         </Row>
       </Card>
+      {/* ADR-0171: a board of people — who writes its tasks and what a task needs to start. */}
+      <Card title={t('boards.humans.card')}>
+        <Row label={t('boards.humans.label')} hint={t('boards.humans.hint')}>
+          <Toggle label={t('boards.humans.label')} checked={board.humansOnly} onChange={(v) => void patch(board.id, { humansOnly: v })} />
+        </Row>
+        <Row label={t('boards.plan.label')} hint={t('boards.plan.hint')}>
+          <Toggle label={t('boards.plan.label')} checked={board.planRequired} onChange={(v) => void patch(board.id, { planRequired: v })} />
+        </Row>
+      </Card>
       <AiInstructionCard boardId={board.id} workspaceId={board.workspaceId} findDuplicates={board.aiFindDuplicates} />
       <Card title={t('boards.set.archiveCard')} footer={t('boards.set.autoArchiveHint')}>
         <Row label={t('boards.set.autoArchive')}>

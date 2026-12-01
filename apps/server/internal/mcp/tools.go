@@ -132,8 +132,9 @@ var toolDefs = []tool{
 		"before":    str("message id: older history"),
 		"full":      map[string]any{"type": "boolean", "description": "the full API object"},
 	})), read},
-	{def("create_task", "Create a task on a board.", schema([]string{"board", "title"}, map[string]any{
-		"board":       str("board id or key (DEV)"),
+	{def("create_task", "Create a task on a board, or a subtask of parent (on its board).", schema([]string{"title"}, map[string]any{
+		"board":       str("board id or key (DEV); may be omitted with parent"),
+		"parent":      str("parent task id or key: a subtask; boards of people take only subtasks from agents"),
 		"title":       str("1-200 chars"),
 		"description": str("markdown"),
 		"status":      str("status name or id; default the board's"),
@@ -672,11 +673,27 @@ func statusID(b *v1.Board, ref string) (string, error) {
 // ---- actions ----
 
 func createTask(ctx context.Context, c *api, a args) (any, error) {
-	if err := errors.Join(need("board", a.Board), need("title", a.Title)); err != nil {
+	parentRef := strings.TrimSpace(deref(a.Parent))
+	if err := need("title", a.Title); err != nil {
 		return nil, err
+	}
+	if parentRef == "" {
+		if err := need("board", a.Board); err != nil {
+			return nil, err
+		}
 	}
 	req := &v1.CreateTaskRequest{Title: a.Title, Description: deref(a.Description)}
 	boardID := strings.TrimSpace(a.Board)
+	if parentRef != "" { // a subtask (ADR-0171): on the parent's board unless board says otherwise
+		pt, err := taskByRef(ctx, c, parentRef, a.Workspace)
+		if err != nil {
+			return nil, err
+		}
+		req.ParentId = pt.GetTask().GetId()
+		if boardID == "" {
+			boardID = pt.GetTask().GetBoardId()
+		}
+	}
 	var board *v1.Board
 	if _, err := uuid.Parse(boardID); a.Status != "" || err != nil { // a status by name, or a board by key (ADR-0156)
 		b, err := resolveBoard(ctx, c, boardID, a.Workspace)
