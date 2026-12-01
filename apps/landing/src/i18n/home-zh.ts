@@ -9,7 +9,7 @@ export const zh: Home = {
     lead: '一切彼此打通，可用云端，也可部署在自己的服务器上。',
     download: '下载',
     startFree: '免费开始',
-    platforms: 'macOS · Windows · Linux · 网页 · iOS · Android',
+    platforms: 'macOS · Windows · Linux · 网页 · Android',
     scenesLabel: 'Calab 里有什么',
     scenes: [
       { key: 'voice', label: '沟通与直播' },
@@ -78,8 +78,9 @@ export const zh: Home = {
   phone: {
     title: '手机上的 Calab',
     text: '手机网页版已经可用：房间、聊天、语音、看板、日历和画布，可查看也可编辑。',
-    soon: '即将推出',
-    soonText: 'iPhone 和 Android 应用：锁屏来电和推送通知。',
+    badge: 'Android 已上架 Google Play',
+    appText: 'Android 应用：消息和 @提及推送、带“接听”和“拒绝”的来电、后台语音。iPhone 版即将推出。',
+    play: 'Google Play',
     shots: ['phone-rooms', 'phone-voice', 'phone-canvas'],
   },
   trust: {

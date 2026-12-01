@@ -15,6 +15,12 @@ export function detectOs(): Os | null {
   return null;
 }
 
+/** True on an Android phone or tablet (the only place the Google Play app can be installed). */
+export function isAndroid(): boolean {
+  const nav = navigator as NavigatorUAData;
+  return (nav.userAgentData?.platform ?? '').toLowerCase() === 'android' || /Android/.test(nav.userAgent);
+}
+
 export type MacArch = 'arm' | 'intel';
 
 type NavigatorArch = Navigator & {

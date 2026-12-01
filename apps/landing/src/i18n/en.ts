@@ -4,7 +4,7 @@ const en: Dict = {
   meta: {
     title: 'Calab — voice, chat, meetings and tasks for your team, on your own server',
     description:
-      'Voice rooms and video meetings, Telegram-style chat, a calendar, task boards, email in the desktop app, search across everything and flexible notifications — in the cloud or on your own server. Meeting recordings with summaries, bots and an API, works behind VPNs. macOS, Windows, Linux and the browser; iPhone and Android coming soon.',
+      'Voice rooms and video meetings, Telegram-style chat, a calendar, task boards, email in the desktop app, search across everything and flexible notifications — in the cloud or on your own server. Meeting recordings with summaries, bots and an API, works behind VPNs. macOS, Windows, Linux and the browser; Android on Google Play, iPhone coming soon.',
     ogAlt: 'Calab — the app window in a call: a shared screen and participants’ cameras',
   },
   header: {
@@ -303,8 +303,10 @@ const en: Dict = {
         note: 'Make the AppImage executable before running it: {code}.',
       },
     },
-    web: 'Or open the {link} in Chrome, Edge, Safari or Firefox, on your phone too. iPhone and Android apps are coming soon.',
+    web: 'Or open the {link} in Chrome, Edge, Safari or Firefox, on your phone too.',
     webLink: 'web app',
+    mobile: 'The Android app is on {link}. iPhone is coming soon.',
+    mobileLink: 'Google Play',
   },
   pricing: {
     live: {
@@ -454,7 +456,7 @@ const en: Dict = {
       },
       mobile: {
         q: "Is there a phone app?",
-        a: "The web app already works in a phone’s browser: rooms, chat, voice, boards and calendar. iPhone and Android apps are coming soon, with calls on the lock screen and push notifications.",
+        a: "The web app already works in a phone’s browser: rooms, chat, voice, boards and calendar. The Android app is already on Google Play: push notifications, incoming calls and voice in the background. iPhone is coming soon.",
       },
       buy: {
         q: "How do I buy?",

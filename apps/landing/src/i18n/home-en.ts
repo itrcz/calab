@@ -9,7 +9,7 @@ export const en: Home = {
     lead: 'Everything is connected and works in the cloud or on your own server.',
     download: 'Download',
     startFree: 'Start for free',
-    platforms: 'macOS · Windows · Linux · Web · iOS · Android',
+    platforms: 'macOS · Windows · Linux · Web · Android',
     scenesLabel: 'What’s inside Calab',
     scenes: [
       { key: 'voice', label: 'Talk & streams' },
@@ -78,8 +78,9 @@ export const en: Home = {
   phone: {
     title: 'Calab on your phone',
     text: 'The web version already works on a phone: rooms, chat, voice, boards, calendar and canvas — view and edit.',
-    soon: 'Coming soon',
-    soonText: 'iPhone and Android apps: calls on the lock screen and push notifications.',
+    badge: 'Android on Google Play',
+    appText: 'The Android app: pushes for messages and mentions, incoming calls with Answer and Decline, voice in the background. iPhone is coming soon.',
+    play: 'Google Play',
     shots: ['phone-rooms', 'phone-voice', 'phone-canvas'],
   },
   trust: {

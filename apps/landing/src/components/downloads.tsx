@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { detectMacArch, detectOs, type MacArch } from '@/lib/detect-os';
+import { detectMacArch, detectOs, isAndroid, type MacArch } from '@/lib/detect-os';
 import type { Dict } from '@/i18n';
 import { rich } from '@/lib/rich';
-import { APP_URL, DOWNLOADS } from '@/lib/site';
+import { APP_URL, DOWNLOADS, GOOGLE_PLAY_URL } from '@/lib/site';
 import { Button, Section } from './ui';
 
 // Direct links to the stable latest/ names (no directory listing, no redirect hop).
@@ -60,6 +60,7 @@ function Note({ text }: { text: string }) {
 
 export function Downloads({ t }: { t: Dict['downloads'] }) {
   const os = useSyncExternalStore(noSubscribe, detectOs, () => null);
+  const android = useSyncExternalStore(noSubscribe, isAndroid, () => false);
   // On a Mac only the visitor's build is blue; unknown CPU (Safari) defaults to Apple Silicon (owner, 24.10).
   const [arch, setArch] = useState<MacArch>('arm');
   useEffect(() => {
@@ -94,11 +95,27 @@ export function Downloads({ t }: { t: Dict['downloads'] }) {
           </li>
         ))}
       </ul>
+      {android && (
+        <div className="mt-6 flex justify-center">
+          <Button href={GOOGLE_PLAY_URL} external variant="primary" size="md">
+            {t.mobileLink}
+          </Button>
+        </div>
+      )}
       <p className="mt-6 text-center text-[15px] leading-6 text-pretty text-fg-2">
         {rich(t.web, {
           link: (
             <a href={APP_URL} className="link">
               {t.webLink}
+            </a>
+          ),
+        })}
+      </p>
+      <p className="mt-2 text-center text-[15px] leading-6 text-pretty text-fg-2">
+        {rich(t.mobile, {
+          link: (
+            <a href={GOOGLE_PLAY_URL} className="link" target="_blank" rel="noopener">
+              {t.mobileLink}
             </a>
           ),
         })}

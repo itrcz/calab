@@ -93,8 +93,9 @@ export type Home = {
   phone: {
     title: string;
     text: string;
-    soon: string;
-    soonText: string;
+    badge: string;
+    appText: string;
+    play: string;
     shots: Tuple<SceneName, 3>;
   };
   trust: {
@@ -131,7 +132,7 @@ export const ru: Home = {
     lead: 'Всё связано между собой и работает в облаке или на вашем сервере.',
     download: 'Скачать',
     startFree: 'Начать бесплатно',
-    platforms: 'macOS · Windows · Linux · Web · iOS · Android',
+    platforms: 'macOS · Windows · Linux · Web · Android',
     scenesLabel: 'Что внутри Calab',
     scenes: [
       { key: 'voice', label: 'Общение и стримы' },
@@ -200,8 +201,9 @@ export const ru: Home = {
   phone: {
     title: 'Calab на телефоне',
     text: 'Веб-версия на телефоне уже работает: комнаты, чат, голос, доски, календарь и холст — просмотр и правка.',
-    soon: 'Скоро',
-    soonText: 'Приложения для iPhone и Android: звонки на экране блокировки и push-уведомления.',
+    badge: 'Android — в Google Play',
+    appText: 'Приложение для Android: пуши о сообщениях и упоминаниях, входящие звонки с «Ответить» и «Отклонить», голос в фоне. Для iPhone — скоро.',
+    play: 'Google Play',
     shots: ['phone-rooms', 'phone-voice', 'phone-canvas'],
   },
   trust: {
