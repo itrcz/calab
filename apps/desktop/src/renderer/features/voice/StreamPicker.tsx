@@ -175,7 +175,11 @@ export function StreamPicker({ onClose }: { onClose: () => void }): ReactNode {
   const info = useSession((s) => s.appInfo);
   const prefs = usePrefs();
   const web = platform.kind === 'web';
-  const [sources, setSources] = useState<CaptureSource[] | null>(web ? [] : null);
+  // The web, and Linux Wayland (xdg-desktop-portal, CBF-219): the system shows its own picker after
+  // «Начать стрим» — no sources grid here, only the stream settings.
+  const portal = !web && info?.captureFlow === 'portal';
+  const systemPicker = web || portal;
+  const [sources, setSources] = useState<CaptureSource[] | null>(systemPicker ? [] : null);
   const [tab, setTab] = useState<Tab>('screens');
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [areaRef, area] = useAreaSize();
@@ -206,7 +210,7 @@ export function StreamPicker({ onClose }: { onClose: () => void }): ReactNode {
 
   const listed = sources !== null;
   useEffect(() => {
-    if (web || !wanted || fetched.current === wantedKey) return; // web: the browser shows its own picker
+    if (systemPicker || !wanted || fetched.current === wantedKey) return; // the browser / the portal shows its own picker
     let alive = true;
     let done = false;
     const load = (): void => {
@@ -236,7 +240,7 @@ export function StreamPicker({ onClose }: { onClose: () => void }): ReactNode {
     };
     // `wanted` is described by `wantedKey`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [web, wantedKey, oneScreen]);
+  }, [systemPicker, wantedKey, oneScreen]);
 
   const layout = area ? pickerLayout(area.w, area.h, shown.length) : null;
   const only = shown.length === 1 ? shown[0] : undefined;
@@ -249,7 +253,7 @@ export function StreamPicker({ onClose }: { onClose: () => void }): ReactNode {
   };
 
   const start = (src: CaptureSource | null = picked): void => {
-    if (!src && !web) return;
+    if (!src && !systemPicker) return;
     onClose();
     const source = src ? { id: src.id, name: src.name, displayId: src.displayId } : { id: '', name: '' };
     void voice.startStream({ source, preset, contentHint: prefs.contentHint, systemAudio });
@@ -270,19 +274,19 @@ export function StreamPicker({ onClose }: { onClose: () => void }): ReactNode {
           // Desktop: 900×600 like a macOS sheet — never above y = 46 (the 38 px title bar and the
           // traffic lights stay visible), shrinking to 100vh − 62 px (16 px bottom margin); the grid
           // scrolls inside. Centred when the window is tall enough, top-anchored otherwise, hence
-          // data-layout-anchor (same as SettingsWindow). The web has no source grid (the browser
-          // picks), so its sheet only needs its content height and stays centred.
-          data-layout-anchor={web ? undefined : ''}
+          // data-layout-anchor (same as SettingsWindow). The web and Linux Wayland have no source grid (the
+          // browser / the portal picks), so its sheet only needs its content height and stays centred.
+          data-layout-anchor={systemPicker ? undefined : ''}
           className={cx(
             'mat-sheet anim-in fixed left-1/2 z-[var(--z-modal)] flex -translate-x-1/2 flex-col overflow-hidden rounded-[var(--radius-panel)] text-[13px] focus:outline-none',
-            web ? 'top-1/2 max-h-[calc(100vh-62px)] -translate-y-1/2' : 'top-[max(46px,calc(50vh-300px))] h-[min(600px,calc(100vh-62px))]',
+            systemPicker ? 'top-1/2 max-h-[calc(100vh-62px)] -translate-y-1/2' : 'top-[max(46px,calc(50vh-300px))] h-[min(600px,calc(100vh-62px))]',
           )}
-          style={{ width: web ? 'min(720px, calc(100vw - 32px))' : 'min(900px, calc(100vw - 32px))' }}
+          style={{ width: systemPicker ? 'min(720px, calc(100vw - 32px))' : 'min(900px, calc(100vw - 32px))' }}
         >
           <TooltipP.Provider>
             <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 px-5 pb-3 pt-4">
               <DialogP.Title className="truncate text-[16px] font-semibold">{t('streamPick.title')}</DialogP.Title>
-              {web ? (
+              {systemPicker ? (
                 <span />
               ) : (
                 <Segmented
@@ -300,7 +304,7 @@ export function StreamPicker({ onClose }: { onClose: () => void }): ReactNode {
               </DialogP.Close>
             </div>
 
-            {denied && !web ? (
+            {denied && !systemPicker ? (
               <div className="mx-5 mb-3 flex items-center gap-3 rounded-[var(--radius-row)] bg-mention px-3 py-2 text-[13px]" role="alert">
                 <TriangleAlert className="size-4 shrink-0 text-warn" aria-hidden />
                 <span className="min-w-0 flex-1">{t('stream.noScreenAccess')}</span>
@@ -312,11 +316,11 @@ export function StreamPicker({ onClose }: { onClose: () => void }): ReactNode {
 
             {/* The last 16 px (the bottom padding) fade out, so a row cut by the footer reads as «more below». */}
             <div ref={areaRef} className="min-h-0 flex-1 overflow-y-auto px-5 pb-4 [mask-image:linear-gradient(to_bottom,black_calc(100%-16px),transparent)]">
-              {web ? (
+              {systemPicker ? (
                 <div className="flex flex-col items-center justify-center gap-2 px-8 py-6 text-center">
                   <MonitorUp className="size-10 text-faint" aria-hidden />
-                  <div className="text-[16px] font-semibold">{t('streamPick.webTitle')}</div>
-                  <p className="max-w-md text-muted">{t('stream.webPicker')}</p>
+                  <div className="text-[16px] font-semibold">{t(portal ? 'streamPick.portalTitle' : 'streamPick.webTitle')}</div>
+                  <p className="max-w-md text-muted">{t(portal ? 'streamPick.portalHint' : 'stream.webPicker')}</p>
                 </div>
               ) : sources === null ? (
                 <div className="grid h-full place-items-center">
@@ -408,7 +412,7 @@ export function StreamPicker({ onClose }: { onClose: () => void }): ReactNode {
                 <Button variant="secondary" onClick={onClose}>
                   {t('common.cancel')}
                 </Button>
-                <Button onClick={() => start()} disabled={!picked && !web}>
+                <Button onClick={() => start()} disabled={!picked && !systemPicker}>
                   {t('stream.go')}
                 </Button>
               </div>
