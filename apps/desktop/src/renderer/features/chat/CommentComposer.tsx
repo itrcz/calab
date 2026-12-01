@@ -6,7 +6,7 @@
  * Typing re-renders this component only (the text lives here).
  */
 import { Pencil } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { t } from '../../i18n';
 import { applyMention, exactNames, filterCandidates, fromWire, toWire, type MentionCandidate } from '../../lib/mentions';
 import { asBlock, htmlTableToMarkdown } from '../../lib/markdown/table';
@@ -14,6 +14,7 @@ import { autoFocusAllowed } from '../../lib/mobile';
 import { memberName, useWorkspaces } from '../../stores/workspaces';
 import { ComposerField, ContextBar, MentionList, SendButton, insertAt, useFieldAutosize, useMentionPicker } from './ComposerField';
 import { enterInsertsNewline, trimMessage } from './composerText';
+import { ExpandedEditor, type Sel } from './ExpandedEditor';
 import type { MentionOption } from './MentionPopover';
 import { previewPartsOf } from './mentionText';
 import { PreviewRuns } from './PreviewRuns';
@@ -56,6 +57,8 @@ export interface CommentComposerProps {
   className?: string | undefined;
   testId?: string | undefined;
   sendTestId?: string | undefined;
+  /** The expanded editor's title (default «Комментарий» / «Редактирование комментария»). */
+  editorTitle?: string | undefined;
 }
 
 export function CommentComposer({
@@ -74,6 +77,7 @@ export function CommentComposer({
   className,
   testId,
   sendTestId,
+  editorTitle,
 }: CommentComposerProps): ReactNode {
   const ref = useRef<HTMLTextAreaElement>(null);
   const pendingCaret = useRef<number | null>(null);
@@ -180,6 +184,42 @@ export function CommentComposer({
     }
   };
 
+  // The expanded editor (CBF-177, as in the chat): another view over the same `text`; the field's
+  // selection goes in, the editor's comes back.
+  const [editorSel, setEditorSel] = useState<Sel | null>(null);
+  const restoreSel = useRef<Sel | null>(null);
+  const openEditor = (): void => {
+    const el = ref.current;
+    setEditorSel({ start: el?.selectionStart ?? text.length, end: el?.selectionEnd ?? text.length });
+  };
+  const collapseEditor = useCallback((sel: Sel): void => {
+    restoreSel.current = sel;
+    setEditorSel(null);
+  }, []);
+  const editorOpen = editorSel !== null;
+  useEffect(() => {
+    if (editorOpen) return;
+    const sel = restoreSel.current;
+    restoreSel.current = null;
+    if (!sel) return;
+    // After the dialog has given the focus back (Radix does it on unmount).
+    const id = window.setTimeout(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(sel.start, sel.end);
+    }, 30);
+    return () => window.clearTimeout(id);
+  }, [editorOpen]);
+  const sendFromEditor = (): void => {
+    send();
+    setEditorSel(null);
+  };
+  const deleteDraft = (): void => {
+    setText('');
+    setPicked(NO_MENTIONS);
+    setEditorSel(null);
+    window.setTimeout(() => ref.current?.focus(), 30);
+  };
+
   const insert = (s: string): void => {
     const next = insertAt(ref.current, text, s);
     setText(next.text);
@@ -190,6 +230,21 @@ export function CommentComposer({
   const editParts = editing ? previewPartsOf(workspaceId, editing.wire, 160) : [];
   return (
     <div className={className ?? 'px-2 pb-2 pt-1.5'} data-testid={testId ? `${testId}-box` : undefined}>
+      {editorSel ? (
+        <ExpandedEditor
+          title={editorTitle ?? (editing ? t('chat.editor.titleCommentEdit') : t('chat.editor.titleComment'))}
+          text={text}
+          setText={setText}
+          maxLength={maxLength}
+          initialSel={editorSel}
+          attachments={null}
+          canSubmit={!!text.trim() && !busy && !overLimit}
+          editing={!!editing}
+          onSend={sendFromEditor}
+          onCollapse={collapseEditor}
+          onDelete={deleteDraft}
+        />
+      ) : null}
       {editing ? <ContextBar icon={<Pencil className="size-4" aria-hidden />} title={t('chat.editing')} text={editParts.length ? <PreviewRuns parts={editParts} /> : ''} onClose={cancelEdit} /> : bar}
       <ComposerField
         fieldRef={ref}
@@ -222,6 +277,7 @@ export function CommentComposer({
             insert(asBlock(table, text, ref.current?.selectionStart ?? text.length));
           },
         }}
+        onExpand={openEditor}
         action={text.trim() ? <SendButton editing={!!editing} onClick={send} testId={sendTestId} /> : null}
       />
       {overLimit ? <div className="mt-1 px-2 text-caption text-danger-text">{mentionLimit.label}</div> : null}

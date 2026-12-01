@@ -63,6 +63,7 @@ const api: CalabaApi = {
   menu: {
     setState: (s) => void ipcRenderer.invoke(IPC.menuState, s),
     onAction: (cb) => on(IPC.menuAction, cb),
+    formatPopup: (req) => ipcRenderer.invoke(IPC.menuFormatPopup, req),
   },
   files: {
     download: (a) => ipcRenderer.invoke(IPC.filesDownload, a),

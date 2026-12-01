@@ -4,12 +4,14 @@
  * dialog with a formatting bar. Enter is a newline; ⌘/Ctrl+Enter or «Отправить» sends; Esc and
  * «Свернуть» go back to the field (draft kept); «Удалить» clears it after a confirmation.
  */
-import { Bold, Code, Italic, Link, Redo2, Strikethrough, Undo2 } from 'lucide-react';
-import { memo, useCallback, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { Redo2, Undo2 } from 'lucide-react';
+import { memo, useCallback, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { confirmAction } from '../../components/Confirm';
 import { Button, IconButton, MOD, Modal } from '../../components/ui';
 import { t } from '../../i18n';
-import { applyEdit, editorKey, formatSelection, type FormatKind } from './editorLogic';
+import { editorKey, type FormatKind } from './editorLogic';
+import { applyFormat } from './fieldFormat';
+import { FormatButtons, keepFocus } from './FormatButtons';
 
 export interface Sel {
   start: number;
@@ -21,26 +23,18 @@ interface BarProps {
   onHistory: (cmd: 'undo' | 'redo') => void;
 }
 
-/** Buttons keep the focus in the field (`mousedown` default is prevented), so the selection survives a click. */
-const keepFocus = (e: { preventDefault: () => void }): void => e.preventDefault();
-
-/** The formatting bar: only what messages already render. Memo: props are stable, typing never re-renders it. */
+/** The formatting bar: undo / redo and the composer's formatting set. Memo: props are stable, typing never re-renders it. */
 const FormatBar = memo(function FormatBar({ onFormat, onHistory }: BarProps): ReactNode {
-  const b = (label: string, shortcut: string | undefined, icon: ReactNode, run: () => void, testId: string): ReactNode => (
-    <IconButton label={label} {...(shortcut ? { shortcut } : {})} onMouseDown={keepFocus} onClick={run} data-testid={testId} className="mobile:size-11">
-      {icon}
-    </IconButton>
-  );
   return (
     <div role="toolbar" aria-label={t('chat.editor.format')} className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-line py-1.5" data-testid="editor-toolbar">
-      {b(t('chat.editor.undo'), `${MOD}Z`, <Undo2 className="size-4" aria-hidden />, () => onHistory('undo'), 'editor-undo')}
-      {b(t('chat.editor.redo'), `${MOD}⇧Z`, <Redo2 className="size-4" aria-hidden />, () => onHistory('redo'), 'editor-redo')}
+      <IconButton label={t('chat.editor.undo')} shortcut={`${MOD}Z`} onMouseDown={keepFocus} onClick={() => onHistory('undo')} data-testid="editor-undo" className="mobile:size-11">
+        <Undo2 className="size-4" aria-hidden />
+      </IconButton>
+      <IconButton label={t('chat.editor.redo')} shortcut={`${MOD}⇧Z`} onMouseDown={keepFocus} onClick={() => onHistory('redo')} data-testid="editor-redo" className="mobile:size-11">
+        <Redo2 className="size-4" aria-hidden />
+      </IconButton>
       <span className="mx-1.5 h-4 w-px shrink-0 bg-line" aria-hidden />
-      {b(t('chat.editor.bold'), `${MOD}B`, <Bold className="size-4" aria-hidden />, () => onFormat('bold'), 'editor-bold')}
-      {b(t('chat.editor.italic'), `${MOD}I`, <Italic className="size-4" aria-hidden />, () => onFormat('italic'), 'editor-italic')}
-      {b(t('chat.editor.strike'), `${MOD}⇧X`, <Strikethrough className="size-4" aria-hidden />, () => onFormat('strike'), 'editor-strike')}
-      {b(t('chat.editor.code'), `${MOD}E`, <Code className="size-4" aria-hidden />, () => onFormat('code'), 'editor-code')}
-      {b(t('chat.editor.link'), undefined, <Link className="size-4" aria-hidden />, () => onFormat('link'), 'editor-link')}
+      <FormatButtons onFormat={onFormat} testIdPrefix="editor" />
     </div>
   );
 });
@@ -80,8 +74,6 @@ export function ExpandedEditor({
   onDelete: () => void;
 }): ReactNode {
   const ref = useRef<HTMLTextAreaElement | null>(null);
-  // The selection to restore after a re-render that replaced the text (the no-execCommand fallback).
-  const pendingSel = useRef<Sel | null>(null);
   // The field's selection when the editor opened, read once on mount: later it is the user's.
   const initialSelRef = useRef(initialSel);
 
@@ -100,37 +92,15 @@ export function ExpandedEditor({
     el.scrollTop = Math.max(0, row * line - el.clientHeight / 2);
   }, []);
 
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || !pendingSel.current) return;
-    el.setSelectionRange(pendingSel.current.start, pendingSel.current.end);
-    pendingSel.current = null;
-  }, [text]);
-
   const collapse = useCallback((): void => {
     const el = ref.current;
     onCollapse(el ? { start: el.selectionStart, end: el.selectionEnd } : initialSel);
   }, [onCollapse, initialSel]);
 
-  const onFormat = useCallback(
-    (kind: FormatKind): void => {
-      const el = ref.current;
-      if (!el) return;
-      const edit = formatSelection(el.value, el.selectionStart, el.selectionEnd, kind);
-      el.focus();
-      el.setSelectionRange(edit.from, edit.to);
-      // execCommand keeps the field's own undo stack (⌘Z takes a bold back); without it the state is set directly.
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- the only way to edit a textarea without losing its undo stack
-      if (document.execCommand('insertText', false, edit.insert)) {
-        el.setSelectionRange(edit.selStart, edit.selEnd);
-      } else {
-        const next = applyEdit(el.value, edit);
-        pendingSel.current = { start: next.selStart, end: next.selEnd };
-        setText(next.text);
-      }
-    },
-    [setText],
-  );
+  // The same edit as the composer field's (fieldFormat): `input` reaches onChange → setText.
+  const onFormat = useCallback((kind: FormatKind): void => {
+    if (ref.current) applyFormat(ref.current, kind);
+  }, []);
 
   const onHistory = useCallback((cmd: 'undo' | 'redo'): void => {
     ref.current?.focus();

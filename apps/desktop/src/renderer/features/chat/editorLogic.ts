@@ -1,24 +1,10 @@
 /**
- * Pure logic of the expanded editor (docs/08 «Расширенный редактор»): when the composer offers it,
- * the key map of the editor, and the formatting edits. The formatting is the markup the messages
- * already render (lib/markdown: **bold**, *italic*, ~~strike~~, `code`, ``` blocks, [text](url)) —
- * nothing new is invented here.
+ * Pure logic of message formatting (docs/08 «Форматирование в поле» and «Расширенный редактор»):
+ * the key map shared by every composer field and the expanded editor, and the formatting edits.
+ * The formatting is the markup the messages render (lib/markdown, ADR-0172: **bold**, *italic*,
+ * ++underline++, ~~strike~~, `> ` quote, `code`, ``` blocks, ||spoiler||, [text](url)).
  */
-
-/** The «expand» button shows from this many lines… */
-export const EXPAND_LINES = 4;
-/** …or this many characters (a long paragraph wraps over several lines of the field). */
-export const EXPAND_CHARS = 300;
-
-/** The composer shows the «expand» button once the text no longer sits comfortably in the field. */
-export function offersExpand(text: string): boolean {
-  if (text.length >= EXPAND_CHARS) return true;
-  let lines = 1;
-  for (let i = text.indexOf('\n'); i !== -1; i = text.indexOf('\n', i + 1)) {
-    if (++lines >= EXPAND_LINES) return true;
-  }
-  return false;
-}
+import { hasChildren, parseMarkdown, type MdNode } from '../../lib/markdown/parse';
 
 export interface KeyLike {
   key: string;
@@ -35,24 +21,45 @@ export function isExpandHotkey(e: KeyLike): boolean {
   return (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === 'KeyE' && !e.isComposing;
 }
 
-export type FormatKind = 'bold' | 'italic' | 'strike' | 'code' | 'link';
+export type FormatKind = 'bold' | 'italic' | 'underline' | 'strike' | 'quote' | 'code' | 'spoiler' | 'link' | 'clear';
+
+/** The order of the formatting buttons (editor bar, selection bar, context menu). */
+export const FORMAT_KINDS: readonly FormatKind[] = ['bold', 'italic', 'underline', 'strike', 'quote', 'code', 'spoiler', 'link', 'clear'];
+
+/**
+ * Hotkeys as Telegram has them, by the physical key (any layout); ⌘E stays a second key for
+ * monospace (it was the editor's). A link has none: ⌘K is the global search.
+ */
+const KEYS: Record<string, FormatKind> = { KeyB: 'bold', KeyI: 'italic', KeyU: 'underline', KeyE: 'code' };
+const SHIFT_KEYS: Record<string, FormatKind> = { KeyX: 'strike', Period: 'quote', KeyM: 'code', KeyP: 'spoiler', KeyN: 'clear' };
+
+/** Hotkey labels for tooltips and the context menu (MOD prefix is added by the caller). */
+export const FORMAT_SHORTCUTS: Partial<Record<FormatKind, string>> = {
+  bold: 'B',
+  italic: 'I',
+  underline: 'U',
+  strike: '⇧X',
+  quote: '⇧.',
+  code: '⇧M',
+  spoiler: '⇧P',
+  clear: '⇧N',
+};
+
+/** The formatting a key press asks for, or null. */
+export function formatKey(e: KeyLike): FormatKind | null {
+  if (e.isComposing || !(e.metaKey || e.ctrlKey) || e.altKey) return null;
+  return (e.shiftKey ? SHIFT_KEYS[e.code] : KEYS[e.code]) ?? null;
+}
 
 export type EditorKey = { type: 'send' } | { type: 'format'; kind: FormatKind } | null;
 
-/**
- * Keys of the editor's field. Enter is a plain newline (the browser's), so only ⌘/Ctrl+Enter sends.
- * ⌘K stays the global search, so a link has no hotkey.
- */
+/** Keys of the editor's field. Enter is a plain newline (the browser's), so only ⌘/Ctrl+Enter sends. */
 export function editorKey(e: KeyLike): EditorKey {
   if (e.isComposing) return null;
   const mod = e.metaKey || e.ctrlKey;
-  if (!mod || e.altKey) return null;
-  if (e.key === 'Enter') return e.shiftKey ? null : { type: 'send' };
-  if (e.shiftKey) return e.code === 'KeyX' ? { type: 'format', kind: 'strike' } : null;
-  if (e.code === 'KeyB') return { type: 'format', kind: 'bold' };
-  if (e.code === 'KeyI') return { type: 'format', kind: 'italic' };
-  if (e.code === 'KeyE') return { type: 'format', kind: 'code' };
-  return null;
+  if (mod && !e.altKey && e.key === 'Enter') return e.shiftKey ? null : { type: 'send' };
+  const kind = formatKey(e);
+  return kind ? { type: 'format', kind } : null;
 }
 
 /** Replace `text[from, to)` with `insert`, then select `[selStart, selEnd)` (absolute offsets of the new text). */
@@ -64,13 +71,86 @@ export interface Edit {
   selEnd: number;
 }
 
-const MARK: Record<Exclude<FormatKind, 'link'>, string> = { bold: '**', italic: '*', strike: '~~', code: '`' };
+type Wrap = Exclude<FormatKind, 'link' | 'quote' | 'clear'>;
+const MARK: Record<Wrap, string> = { bold: '**', italic: '*', underline: '++', strike: '~~', code: '`', spoiler: '||' };
+/** Every wrapping marker, longest first (clear formatting takes them off around the selection). */
+const ALL_MARKS = ['**', '__', '~~', '++', '||', '`', '*', '_'];
 
 /** Is `m` at `at` a lone marker (a single `*` next to another `*` belongs to bold)? */
 function loneAt(text: string, at: number, m: string): boolean {
   if (text.slice(at, at + m.length) !== m) return false;
   if (m.length > 1 || m === '`') return true;
   return text[at - 1] !== m && text[at + 1] !== m;
+}
+
+const QUOTED = /^>(?: |$)/;
+
+/**
+ * Quote: whole lines get `> ` (a second press takes it off). A selection inside a line is moved
+ * to lines of its own, as Telegram splits the paragraph around a quote.
+ */
+function quoteEdit(text: string, a: number, b: number): Edit {
+  const ls = text.lastIndexOf('\n', a - 1) + 1;
+  const nl = text.indexOf('\n', b > a && text[b - 1] === '\n' ? b - 1 : b);
+  const le = nl === -1 ? text.length : nl;
+  const lines = text.slice(ls, le).split('\n');
+  if (lines.every((l) => QUOTED.test(l))) {
+    const insert = lines.map((l) => l.slice(l.startsWith('> ') ? 2 : 1)).join('\n');
+    return { from: ls, to: le, insert, selStart: ls, selEnd: ls + insert.length };
+  }
+  const quote = (s: string): string =>
+    s
+      .split('\n')
+      .map((l) => (l ? `> ${l}` : '>'))
+      .join('\n');
+  const head = text.slice(ls, a);
+  const tail = text.slice(b, le);
+  if (a === b || (!head.trim() && !tail.trim())) {
+    const line = text.slice(ls, le);
+    // An empty line: `> ` and the caret after it, ready to type the quote.
+    const insert = line ? quote(line) : '> ';
+    return { from: ls, to: le, insert, selStart: a === b ? a + 2 : ls, selEnd: a === b ? a + 2 : ls + insert.length };
+  }
+  // Inside a line: the text around goes to lines of its own (spaces at the cut are dropped).
+  const from = ls + head.trimEnd().length;
+  const to = b + (tail.length - tail.trimStart().length);
+  const body = quote(text.slice(a, b));
+  const pre = head.trim() ? '\n' : '';
+  const insert = `${pre}${body}${tail.trim() ? '\n' : ''}`;
+  return { from, to, insert, selStart: from + pre.length, selEnd: from + pre.length + body.length };
+}
+
+/** The text of parsed markup without any of it (a link keeps its text, a quote its lines). */
+function plainOf(nodes: MdNode[]): string {
+  let out = '';
+  for (const n of nodes) {
+    if (n.t === 'text' || n.t === 'code' || n.t === 'codeblock') out += n.v;
+    else if (n.t === 'br') out += '\n';
+    else if (n.t === 'mention') out += `@${n.v}`;
+    else if (hasChildren(n)) out += (n.t === 'quote' && out && !out.endsWith('\n') ? '\n' : '') + plainOf(n.c) + (n.t === 'quote' ? '\n' : '');
+  }
+  return out;
+}
+
+/** Clear formatting: markers around the selection come off, and every piece of markup inside it. */
+function clearEdit(text: string, a: number, b: number): Edit {
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const m of ALL_MARKS) {
+      if (a >= m.length && text.slice(a - m.length, a) === m && text.slice(b, b + m.length) === m) {
+        a -= m.length;
+        b += m.length;
+        grew = true;
+        break;
+      }
+    }
+  }
+  // Quote prefixes of the selected lines too (a selection inside a quote line starts after them).
+  const ls = text.lastIndexOf('\n', a - 1) + 1;
+  if (QUOTED.test(text.slice(ls))) a = ls;
+  const sel = text.slice(a, b);
+  const insert = plainOf(parseMarkdown(sel)).replace(/\n$/, sel.endsWith('\n') ? '\n' : '');
+  return { from: a, to: b, insert, selStart: a, selEnd: a + insert.length };
 }
 
 /**
@@ -85,6 +165,8 @@ export function formatSelection(text: string, start: number, end: number, kind: 
   while (b > a && /\s/.test(text[b - 1] ?? '')) b--;
   const sel = text.slice(a, b);
 
+  if (kind === 'quote') return quoteEdit(text, a, b);
+  if (kind === 'clear') return clearEdit(text, a, b);
   if (kind === 'link') {
     if (/^https?:\/\/\S+$/.test(sel)) return { from: a, to: b, insert: `[](${sel})`, selStart: a + 1, selEnd: a + 1 };
     const insert = `[${sel}](https://)`;

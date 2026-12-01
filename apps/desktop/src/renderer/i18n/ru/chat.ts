@@ -225,4 +225,6 @@ export const ruChat = {
   'chat.editor.titleNotes': 'Заметка в «{name}»',
   'chat.editor.titleTask': 'Комментарий к задаче',
   'chat.editor.titleEdit': 'Редактирование сообщения',
+  'chat.editor.titleComment': 'Комментарий',
+  'chat.editor.titleCommentEdit': 'Редактирование комментария',
 } as const;

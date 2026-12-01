@@ -227,4 +227,6 @@ export const zhChat: DictShape<typeof enChat> = {
   'chat.editor.titleNotes': '「{name}」中的笔记',
   'chat.editor.titleTask': '任务评论',
   'chat.editor.titleEdit': '编辑消息',
+  'chat.editor.titleComment': '评论',
+  'chat.editor.titleCommentEdit': '编辑评论',
 } as const;

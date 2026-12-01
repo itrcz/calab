@@ -146,3 +146,49 @@ export function isMenuAction(v: unknown): v is MenuAction {
   if (typeof v !== 'string') return false;
   return (MENU_ACTIONS as readonly string[]).includes(v) || /^workspace:.{1,64}$/.test(v);
 }
+
+/**
+ * The «Форматирование» submenu of a composer field's context menu (docs/08 «Форматирование в
+ * поле»): the renderer's formatting kinds (features/chat/editorLogic FormatKind) with the hotkeys
+ * the field handles itself — shown in the menu, never registered (empty: no hotkey).
+ */
+export const FORMAT_MENU_ACCELERATORS = {
+  bold: 'CommandOrControl+B',
+  italic: 'CommandOrControl+I',
+  underline: 'CommandOrControl+U',
+  strike: 'CommandOrControl+Shift+X',
+  quote: 'CommandOrControl+Shift+.',
+  code: 'CommandOrControl+Shift+M',
+  spoiler: 'CommandOrControl+Shift+P',
+  link: '',
+  clear: 'CommandOrControl+Shift+N',
+} as const;
+
+export type FormatMenuKind = keyof typeof FORMAT_MENU_ACCELERATORS;
+
+/** renderer → main: the submenu's title and items in the renderer's language. */
+export interface FormatMenuRequest {
+  title: string;
+  items: Array<{ kind: FormatMenuKind; label: string }>;
+}
+
+export function isFormatMenuKind(v: unknown): v is FormatMenuKind {
+  return typeof v === 'string' && Object.hasOwn(FORMAT_MENU_ACCELERATORS, v);
+}
+
+/** Validates the renderer's payload (IPC input); null when unusable. */
+export function parseFormatMenu(v: unknown): FormatMenuRequest | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const r = v as Record<string, unknown>;
+  const label = (x: unknown): string => (typeof x === 'string' ? x.slice(0, 64) : '');
+  const items: FormatMenuRequest['items'] = [];
+  if (Array.isArray(r['items'])) {
+    for (const i of r['items'].slice(0, 16)) {
+      if (typeof i !== 'object' || i === null) continue;
+      const { kind, label: l } = i as Record<string, unknown>;
+      if (isFormatMenuKind(kind) && label(l)) items.push({ kind, label: label(l) });
+    }
+  }
+  const title = label(r['title']);
+  return title && items.length ? { title, items } : null;
+}

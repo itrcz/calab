@@ -34,7 +34,7 @@ import type {
 } from '../shared/ipc';
 import type { ThumbRequest } from '../shared/captureThumb';
 import type { ResumeVoice, ResumeVoiceSeat } from '../shared/resumeVoice';
-import type { MenuAction, MenuState } from '../shared/menu';
+import type { FormatMenuKind, FormatMenuRequest, MenuAction, MenuState } from '../shared/menu';
 import type { AnnotOverlayEvent, AnnotOverlayTarget } from '../shared/annot';
 import type { MailCall, MailEvent, MailReply } from '../shared/mail';
 
@@ -122,6 +122,11 @@ export interface CalabaApi {
   menu: {
     setState(s: MenuState): void;
     onAction(cb: (a: MenuAction) => void): Unsubscribe;
+    /**
+     * A composer field's context menu with «Форматирование» (docs/08 «Форматирование в поле»);
+     * resolves with the chosen kind, null when closed. Absent on the web (the browser's own menu).
+     */
+    formatPopup?: (req: FormatMenuRequest) => Promise<FormatMenuKind | null>;
   };
   files: {
     /** Saves an attachment to ~/Downloads, reveals it, resolves with the path. */

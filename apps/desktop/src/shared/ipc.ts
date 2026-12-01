@@ -90,6 +90,11 @@ export const IPC = {
   menuState: 'menu:state',
   /** main → renderer: a MenuAction id chosen in the menu bar / Dock menu. */
   menuAction: 'menu:action',
+  /**
+   * renderer → main: pop up a composer field's context menu with «Форматирование»
+   * (FormatMenuRequest, shared/menu.ts); resolves with the chosen kind or null.
+   */
+  menuFormatPopup: 'menu:format-popup',
 
   // ---- files ----
   filesDownload: 'files:download',

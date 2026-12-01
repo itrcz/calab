@@ -227,4 +227,6 @@ export const enChat: DictShape<typeof ruChat> = {
   'chat.editor.titleNotes': 'Note in “{name}”',
   'chat.editor.titleTask': 'Task comment',
   'chat.editor.titleEdit': 'Editing message',
+  'chat.editor.titleComment': 'Comment',
+  'chat.editor.titleCommentEdit': 'Editing comment',
 };

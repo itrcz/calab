@@ -32,7 +32,6 @@ import { useBots } from '../../stores/bots';
 import { previewPartsOf } from './mentionText';
 import { enterInsertsNewline, trimMessage } from './composerText';
 import { ExpandedEditor, type Sel } from './ExpandedEditor';
-import { isExpandHotkey, offersExpand } from './editorLogic';
 import { shouldFocusOnAttach } from './attachFocus';
 import { PreviewRuns } from './PreviewRuns';
 import { roomLabel } from './roomLabel';
@@ -355,12 +354,8 @@ export function Composer({
     window.setTimeout(() => ref.current?.focus(), 30);
   };
 
+  // ⌘⇧E (the editor) and the formatting keys are ComposerField's.
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (isExpandHotkey(e.nativeEvent)) {
-      e.preventDefault();
-      openEditor();
-      return;
-    }
     if (suggestEmoji && suggestRef.current?.onKey(e)) return;
     if (cmdPopover && !e.nativeEvent.isComposing) {
       const o = cmdOptions[cmdIdx];
@@ -518,7 +513,7 @@ export function Composer({
         maxLength={MAX_CONTENT}
         multi={multi}
         hidden={voice.active}
-        onExpand={offersExpand(text) && !voice.active ? openEditor : undefined}
+        onExpand={voice.active ? undefined : openEditor}
         onEmoji={insert}
         popover={
           cmdPopover ? (

@@ -2,7 +2,7 @@ import { isCalendarLink } from '../shared/calendarLink';
 import { readFileSync } from 'node:fs';
 import { cpus, hostname } from 'node:os';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, screen, shell, systemPreferences, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, powerMonitor, screen, shell, systemPreferences, type IpcMainInvokeEvent } from 'electron';
 import log from 'electron-log/main';
 import {
   IPC,
@@ -50,10 +50,11 @@ import { prepareDragOut, startDragOut } from './dragOut';
 import { decodeImageNative } from './imageDecode';
 import { cancelCapture, captureNext, pttStatus, setBinding } from './ptt';
 import { getSettings, updateSettings } from './settings';
-import { parseMainStrings, setMainStrings } from './strings';
+import { mainStrings, parseMainStrings, setMainStrings } from './strings';
 import { refreshTrayIcon, setTrayBadge, setTrayState } from './tray';
 import { setMenuState } from './appMenu';
-import { parseMenuState } from '../shared/menu';
+import { formatMenuItems } from './contextMenuModel';
+import { parseFormatMenu, parseMenuState, type FormatMenuKind } from '../shared/menu';
 import { checkForUpdates, downloadUpdate, installUpdate, updateChannelChanged, updateSettingsChanged, updatesNudge, updateStatus } from './updater';
 import { reloadIfServerChanged } from './csp';
 import { setResumeSeat, takeResumeVoice } from './resumeVoice';
@@ -385,6 +386,18 @@ export function registerIpc(): void {
 
   // ---- macOS menu ----
   handle(IPC.menuState, (_e, a) => setMenuState(parseMenuState(a)));
+  // A composer field's context menu over a selection: the renderer prevented the page's
+  // contextmenu (so no native 'context-menu' fallback pops too) and asks for this one.
+  handle(IPC.menuFormatPopup, (e, a) => {
+    const req = parseFormatMenu(a);
+    const win = BrowserWindow.fromWebContents(e.sender);
+    if (!req || !win) return null;
+    return new Promise<FormatMenuKind | null>((resolve) => {
+      const menu = Menu.buildFromTemplate(formatMenuItems(req, mainStrings(), resolve));
+      // A click may be dispatched after the menu reports closing (macOS): give it a moment.
+      menu.popup({ window: win, callback: () => setTimeout(() => resolve(null), 100) });
+    });
+  });
 
   // ---- files ----
   handle(IPC.filesDownload, (_e, a) => {

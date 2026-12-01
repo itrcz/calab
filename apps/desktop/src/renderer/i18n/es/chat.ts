@@ -227,4 +227,6 @@ export const esChat: DictShape<typeof enChat> = {
   'chat.editor.titleNotes': 'Nota en «{name}»',
   'chat.editor.titleTask': 'Comentario de la tarea',
   'chat.editor.titleEdit': 'Editar mensaje',
+  'chat.editor.titleComment': 'Comentario',
+  'chat.editor.titleCommentEdit': 'Editar comentario',
 } as const;

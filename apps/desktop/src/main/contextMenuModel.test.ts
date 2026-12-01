@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({}));
 
-import { editMenuItems, type EditMenuParams } from './contextMenuModel';
+import type { MenuItemConstructorOptions } from 'electron';
+import { parseFormatMenu } from '../shared/menu';
+import { editMenuItems, formatMenuItems, type EditMenuParams } from './contextMenuModel';
 import { mainStrings } from './strings';
 
 const s = mainStrings();
@@ -44,5 +46,27 @@ describe('editMenuItems', () => {
 
   it('skips spelling entries when there are no suggestions', () => {
     expect(labels({ isEditable: true, misspelledWord: 'zzzq' })[0]).toBe(s.menuCut);
+  });
+});
+
+describe('formatMenuItems', () => {
+  it('puts the formatting submenu after the edit items, hotkeys shown but not registered', () => {
+    const req = parseFormatMenu({ title: 'Форматирование', items: [{ kind: 'bold', label: 'Жирный' }, { kind: 'link', label: 'Ссылка' }, { kind: 'evil', label: 'x' }] });
+    if (!req) throw new Error('request rejected');
+    const pick = vi.fn();
+    const items = formatMenuItems(req, s, pick);
+    expect(items.map((i) => i.label ?? i.type)).toEqual([s.menuCut, s.menuCopy, s.menuPaste, s.menuSelectAll, 'separator', 'Форматирование']);
+    const sub = items[5]?.submenu as MenuItemConstructorOptions[];
+    expect(sub).toHaveLength(2);
+    expect(sub[0]).toMatchObject({ label: 'Жирный', accelerator: 'CommandOrControl+B', registerAccelerator: false });
+    expect(sub[1]?.accelerator).toBeUndefined();
+    sub[0]?.click?.({} as never, undefined, {});
+    expect(pick).toHaveBeenCalledWith('bold');
+  });
+
+  it('rejects an unusable request', () => {
+    expect(parseFormatMenu(null)).toBeNull();
+    expect(parseFormatMenu({ title: 'x', items: [] })).toBeNull();
+    expect(parseFormatMenu({ title: '', items: [{ kind: 'bold', label: 'B' }] })).toBeNull();
   });
 });

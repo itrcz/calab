@@ -5,13 +5,18 @@
  * meetings — owner 23.10: «как в чате») are both built from these, so the two cannot drift apart.
  */
 import { ArrowUp, Check, Maximize2, Smile } from 'lucide-react';
-import { useId, useLayoutEffect, useState, type KeyboardEvent, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
 import { CloseButton, IconButton, MOD, Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { mentionQuery } from '../../lib/mentions';
 import { useMobile } from '../../lib/mobile';
+import { platform } from '../../platform';
+import { FORMAT_KINDS, formatKey, isExpandHotkey, type FormatKind } from './editorLogic';
 import { EmojiPicker } from './EmojiPicker';
+import { applyFormat, hasSelection } from './fieldFormat';
+import { formatLabel } from './FormatButtons';
 import { MentionPopover, optionKey, type MentionOption } from './MentionPopover';
+import { FormatBar } from './FormatBar';
 
 /** Field grows up to 6 lines (15 px text on a 20 px line — integer line boxes keep layout pixel-exact). */
 export const MAX_FIELD_H = 6 * 20 + 16;
@@ -183,13 +188,70 @@ export function ComposerField({
   action?: ReactNode;
   /** The box is hidden (a voice recording takes its place). */
   hidden?: boolean;
-  /** The «expand» corner button (the long-text editor, #97); absent while the text is short. */
+  /** «Развернуть редактор» (the expanded editor, #97; CBF-177: always, also on an empty field) and ⌘⇧E. */
   onExpand?: (() => void) | undefined;
 }): ReactNode {
+  const mobile = useMobile();
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const format = useCallback(
+    (k: FormatKind): void => {
+      if (fieldRef.current) applyFormat(fieldRef.current, k);
+    },
+    [fieldRef],
+  );
+  const { onKeyDown: ownKeyDown, onContextMenu: ownContextMenu } = field;
+  // Formatting and the editor's hotkeys work in every field built on this one (CBF-177).
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (onExpand && isExpandHotkey(e.nativeEvent)) {
+      e.preventDefault();
+      onExpand();
+      return;
+    }
+    const k = formatKey(e.nativeEvent);
+    // ⌘⇧M is also the global «mute»: with nothing selected it stays that.
+    if (k && !(k === 'code' && e.shiftKey && !hasSelection(e.currentTarget))) {
+      e.preventDefault();
+      // The window's shortcuts (services/hotkeys) must not act on the same keys.
+      e.stopPropagation();
+      format(k);
+      return;
+    }
+    ownKeyDown?.(e);
+  };
+  // Desktop: a right click on a selection gets the menu with «Форматирование» from main; the web
+  // keeps the browser's own menu (the selection bar and the hotkeys are there).
+  const popup = platform.menu.formatPopup;
+  const onContextMenu = (e: MouseEvent<HTMLTextAreaElement>): void => {
+    ownContextMenu?.(e);
+    if (e.defaultPrevented || !popup || !hasSelection(e.currentTarget)) return;
+    e.preventDefault();
+    void popup({ title: t('chat.editor.format'), items: FORMAT_KINDS.map((kind) => ({ kind, label: formatLabel(kind) })) }).then((k) => {
+      if (k) format(k);
+    });
+  };
+  // Phone, text on its own row: the corner over the text's first line; else in the buttons' row.
+  const corner = mobile && multi;
+  const expand = onExpand ? (
+    <Tip label={t('chat.editor.expand')} shortcut={`${MOD}⇧E`}>
+      <button
+        type="button"
+        onClick={onExpand}
+        aria-label={t('chat.editor.expand')}
+        data-testid="composer-expand"
+        className={cx(
+          'grid shrink-0 place-items-center rounded-full text-muted hover:bg-hover hover:text-fg',
+          corner ? 'absolute right-0 top-0 size-11' : 'mb-1 size-8 mobile:mb-0 mobile:size-11',
+        )}
+      >
+        <Maximize2 className="size-4" aria-hidden />
+      </button>
+    </Tip>
+  ) : null;
   return (
     <>
-      <div className="relative flex items-end gap-2">
+      <div ref={rowRef} className="relative flex items-end gap-2">
         {popover}
+        <FormatBar fieldRef={fieldRef} rowRef={rowRef} onFormat={format} />
         {strip}
         <div
           data-focus-box
@@ -217,12 +279,14 @@ export function ComposerField({
               placeholder={placeholder}
               aria-label={placeholder}
               {...field}
+              onKeyDown={onKeyDown}
+              onContextMenu={onContextMenu}
               className={cx(
                 'selectable min-h-[38px] min-w-0 flex-1 resize-none bg-transparent px-1.5 py-[9px] text-list leading-5 placeholder:text-transparent',
                 'mobile:min-h-11 mobile:py-3 mobile:row-start-1',
                 multi ? 'mobile:col-span-3 mobile:col-start-1 mobile:px-3 mobile:pb-1' : 'mobile:col-start-2',
                 // The corner button sits over the first line of a phone's full-width text.
-                onExpand && multi && 'mobile:pr-11',
+                onExpand && corner && 'mobile:pr-11',
               )}
               style={{ maxHeight: MAX_FIELD_H }}
             />
@@ -235,6 +299,7 @@ export function ComposerField({
             ) : null}
           </span>
           <div className={cx('contents mobile:col-start-3 mobile:flex mobile:items-center', multi ? 'mobile:row-start-2' : 'mobile:row-start-1')}>
+            {corner ? null : expand}
             {extra}
             <EmojiPicker onPick={onEmoji} label={t('chat.emoji')}>
               <IconButton tip={false} label={t('chat.emoji')} className="mb-1 rounded-full mobile:mb-0 mobile:size-11">
@@ -242,19 +307,7 @@ export function ComposerField({
               </IconButton>
             </EmojiPicker>
           </div>
-          {onExpand ? (
-            <Tip label={t('chat.editor.expand')} shortcut={`${MOD}⇧E`}>
-              <button
-                type="button"
-                onClick={onExpand}
-                aria-label={t('chat.editor.expand')}
-                data-testid="composer-expand"
-                className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full text-muted hover:bg-hover hover:text-fg mobile:right-0 mobile:top-0 mobile:size-11"
-              >
-                <Maximize2 className="size-4" aria-hidden />
-              </button>
-            </Tip>
-          ) : null}
+          {corner ? expand : null}
         </div>
         {action}
       </div>
