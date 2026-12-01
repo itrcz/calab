@@ -206,6 +206,7 @@
 {"method":"PATCH","path":"/api/disk/items/{id}/link","decision":"allow","group":"disk"},
 {"method":"DELETE","path":"/api/disk/items/{id}/link","decision":"allow","group":"disk"},
 {"method":"POST","path":"/api/disk/items/{id}/office/convert","decision":"deny","group":"disk"},
+{"method":"POST","path":"/api/disk/items/{id}/office/upgrade","decision":"deny","group":"disk"},
 {"method":"GET","path":"/api/disk/items/{id}/path","decision":"allow","group":"disk"},
 {"method":"GET","path":"/api/disk/items/{id}/permissions","decision":"allow","group":"disk"},
 {"method":"PUT","path":"/api/disk/items/{id}/permissions","decision":"allow","group":"disk"},

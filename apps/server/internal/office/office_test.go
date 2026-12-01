@@ -72,6 +72,36 @@ func (f *fakeStore) AddFile(_ *http.Request, _ uuid.UUID, _ *uuid.UUID, name str
 	return &v1.DiskItem{Id: id.String(), Name: name}, nil
 }
 
+func (f *fakeStore) ConvertInPlace(_ *http.Request, id, expect uuid.UUID, name string, fm Format, body []byte) (*v1.DiskItem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	it, ok := f.items[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if it.FileID != expect {
+		if ext(it.Name) == fm.Ext {
+			return &v1.DiskItem{Id: it.ID.String(), Name: it.Name}, nil
+		}
+		return nil, ErrConflict
+	}
+	f.versions[id] = append(f.versions[id], it.FileID)
+	it.FileID, it.Size, it.Sha256, it.Name = uuid.New(), int64(len(body)), sum(body), name
+	f.files[it.FileID] = body
+	f.items[id] = it
+	return &v1.DiskItem{Id: it.ID.String(), Name: it.Name}, nil
+}
+
+func (f *fakeStore) DiskItem(_ *http.Request, id uuid.UUID) (*v1.DiskItem, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	it, ok := f.items[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return &v1.DiskItem{Id: it.ID.String(), Name: it.Name}, nil
+}
+
 func (f *fakeStore) DisplayName(context.Context, uuid.UUID) (string, error) { return "Имя", nil }
 
 func (f *fakeStore) LastVersion(_ context.Context, id uuid.UUID) (uuid.UUID, error) {

@@ -576,6 +576,7 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/office/capabilities":             scopeAggregate,
 	"GET /api/office/config":                   scopeOffice,
 	"POST /api/disk/items/{id}/office/convert": scopeDiskItem,
+	"POST /api/disk/items/{id}/office/upgrade": scopeDiskItem,
 	"POST /api/workspaces/{id}/office/convert": scopeWorkspace,
 	"POST /api/workspaces/{id}/office/create":  scopeWorkspace,
 	"GET /api/office/file/{token}":             scopePublic,

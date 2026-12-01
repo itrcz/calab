@@ -91,20 +91,8 @@ func (s *Service) SaveVersion(ctx context.Context, itemID, expect, actor uuid.UU
 			}
 			return err
 		}
-		if err := q.InsertDiskFileVersion(ctx, sqlc.InsertDiskFileVersionParams{ItemID: itemID, FileID: old.ID, ActorID: &actor}); err != nil {
+		if pruned, err = storeVersion(ctx, q, it, old.ID, actor); err != nil {
 			return err
-		}
-		if pruned, err = q.PruneDiskFileVersions(ctx, sqlc.PruneDiskFileVersionsParams{ItemID: itemID, Keep: MaxVersions}); err != nil {
-			return err
-		}
-		var freed int64
-		for _, p := range pruned {
-			freed += p.Size
-		}
-		if freed > 0 {
-			if err := q.ReleaseQuota(ctx, sqlc.ReleaseQuotaParams{ID: it.WorkspaceID, Size: freed}); err != nil {
-				return err
-			}
 		}
 		before := snap{"file_id": old.ID.String(), "size": float64(old.Size), "sha256": old.Sha256}
 		after := snap{"file_id": f.ID.String(), "size": float64(f.Size), "sha256": f.Sha256}
@@ -121,15 +109,44 @@ func (s *Service) SaveVersion(ctx context.Context, itemID, expect, actor uuid.UU
 	if err != nil || !changed {
 		return it, false, err
 	}
-	if len(pruned) > 0 && s.files != nil {
-		keys := make([]sqlc.ListWorkspaceFileKeysRow, len(pruned))
-		for i, p := range pruned {
-			keys[i] = sqlc.ListWorkspaceFileKeysRow{Key: p.Key, ThumbnailKey: p.ThumbnailKey}
-		}
-		files.DeleteBlobs(context.WithoutCancel(ctx), s.files.Store(), keys)
-	}
+	s.dropBlobs(ctx, pruned)
 	s.publish(ctx, it.WorkspaceID, []*v1.DispatchEvent{upsertEvent(it, chain, nil)})
 	return it, true, nil
+}
+
+// storeVersion files old, the file the item's current one replaced, as its version saved by
+// actor, prunes the versions over MaxVersions and releases their quota, in q's transaction; the
+// caller deletes the blobs of the pruned files after the commit (dropBlobs).
+func storeVersion(ctx context.Context, q *sqlc.Queries, it sqlc.DiskItem, old, actor uuid.UUID) ([]sqlc.File, error) {
+	if err := q.InsertDiskFileVersion(ctx, sqlc.InsertDiskFileVersionParams{ItemID: it.ID, FileID: old, ActorID: &actor}); err != nil {
+		return nil, err
+	}
+	pruned, err := q.PruneDiskFileVersions(ctx, sqlc.PruneDiskFileVersionsParams{ItemID: it.ID, Keep: MaxVersions})
+	if err != nil {
+		return nil, err
+	}
+	var freed int64
+	for _, p := range pruned {
+		freed += p.Size
+	}
+	if freed > 0 {
+		if err := q.ReleaseQuota(ctx, sqlc.ReleaseQuotaParams{ID: it.WorkspaceID, Size: freed}); err != nil {
+			return nil, err
+		}
+	}
+	return pruned, nil
+}
+
+// dropBlobs deletes the blobs of pruned versions (after the commit that deleted their rows).
+func (s *Service) dropBlobs(ctx context.Context, pruned []sqlc.File) {
+	if len(pruned) == 0 || s.files == nil {
+		return
+	}
+	keys := make([]sqlc.ListWorkspaceFileKeysRow, len(pruned))
+	for i, p := range pruned {
+		keys[i] = sqlc.ListWorkspaceFileKeysRow{Key: p.Key, ThumbnailKey: p.ThumbnailKey}
+	}
+	files.DeleteBlobs(context.WithoutCancel(ctx), s.files.Store(), keys)
 }
 
 // Announce sends DISK_ITEM_UPSERT of item id as it is now (who edits it changed: the event

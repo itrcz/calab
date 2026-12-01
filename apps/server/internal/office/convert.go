@@ -115,27 +115,41 @@ func (s *Service) convert(w http.ResponseWriter, r *http.Request, ws uuid.UUID, 
 	dst, _ := formatByExt(src.ConvertTo)
 	ctx, cancel := context.WithTimeout(r.Context(), ConvertTimeout)
 	defer cancel()
-	fileURL, err := s.runConvert(ctx, src, dst, fileID, name, s.cfg.APIURL+"/api/office/file/"+tok)
+	body, err := s.converted(ctx, src, dst, fileID, name, tok)
 	if err != nil {
-		slog.WarnContext(ctx, "office: convert", "file", fileID, "err", err)
-		return httpx.Coded(http.StatusBadGateway, v1.ErrorCode_ERROR_CODE_INTERNAL, "the document server could not convert the file")
+		return err
 	}
-	body, err := s.fetch(ctx, fileURL)
-	if err != nil {
-		slog.WarnContext(ctx, "office: convert fetch", "file", fileID, "err", err)
-		return httpx.Coded(http.StatusBadGateway, v1.ErrorCode_ERROR_CODE_INTERNAL, "the document server could not convert the file")
-	}
-	if err := dst.Check(body); err != nil {
-		return httpx.Coded(http.StatusBadGateway, v1.ErrorCode_ERROR_CODE_INTERNAL, "the converted file is not "+dst.Ext)
-	}
-	newName := strings.TrimSuffix(name, name[len(name)-len(src.Ext)-1:]) + "." + dst.Ext
-	item, err := s.store.AddFile(r, ws, parent, newName, dst, body)
+	item, err := s.store.AddFile(r, ws, parent, renamed(name, src, dst), dst, body)
 	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "office: converted", "user", auth.MustFromContext(r.Context()).UserID, "file", fileID, "item", item.GetId(), "to", dst.Ext)
 	httpx.Write(w, http.StatusCreated, &v1.DiskItemResponse{Item: item})
 	return nil
+}
+
+// converted runs the conversion of the file at our URL token tok on the Document Server and
+// returns the result, checked as dst (502 when it fails or is not a dst file).
+func (s *Service) converted(ctx context.Context, src, dst Format, fileID uuid.UUID, name, tok string) ([]byte, error) {
+	fileURL, err := s.runConvert(ctx, src, dst, fileID, name, s.cfg.APIURL+"/api/office/file/"+tok)
+	if err != nil {
+		slog.WarnContext(ctx, "office: convert", "file", fileID, "err", err)
+		return nil, httpx.Coded(http.StatusBadGateway, v1.ErrorCode_ERROR_CODE_INTERNAL, "the document server could not convert the file")
+	}
+	body, err := s.fetch(ctx, fileURL)
+	if err != nil {
+		slog.WarnContext(ctx, "office: convert fetch", "file", fileID, "err", err)
+		return nil, httpx.Coded(http.StatusBadGateway, v1.ErrorCode_ERROR_CODE_INTERNAL, "the document server could not convert the file")
+	}
+	if err := dst.Check(body); err != nil {
+		return nil, httpx.Coded(http.StatusBadGateway, v1.ErrorCode_ERROR_CODE_INTERNAL, "the converted file is not "+dst.Ext)
+	}
+	return body, nil
+}
+
+// renamed is name with src's extension replaced by dst's («Отпуска.XLS» → «Отпуска.xlsx»).
+func renamed(name string, src, dst Format) string {
+	return strings.TrimSuffix(name, name[len(name)-len(src.Ext)-1:]) + "." + dst.Ext
 }
 
 // runConvert asks the conversion service (POST {internal}/converter, async, polled with the

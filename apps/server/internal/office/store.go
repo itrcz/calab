@@ -10,11 +10,13 @@ import (
 	"github.com/google/uuid"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/billing"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/disk"
 	"github.com/calaba/calaba/server/internal/diskacl"
 	"github.com/calaba/calaba/server/internal/files"
+	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/perm"
 	"github.com/calaba/calaba/server/internal/plans"
 )
@@ -89,10 +91,24 @@ func (d *DiskStore) item(ctx context.Context, di sqlc.DiskItem) (Item, error) {
 		return it, err
 	}
 	it.ReadOnly = ws.SuspendedAt != nil
-	if !it.ReadOnly && d.PlanActive != nil && d.PlanActive(ctx, di.WorkspaceID, plans.RestrictedUpload) != nil {
-		it.ReadOnly = true
+	if !it.ReadOnly && d.PlanActive != nil {
+		// Only the restricted mode itself makes the item read-only. A failed lookup is an error:
+		// taken as «read-only» it silently opened editors in view mode and made the access sweep
+		// drop and revoke every editor of a live session (CBF-190).
+		err := d.PlanActive(ctx, di.WorkspaceID, plans.RestrictedUpload)
+		if planInactive(err) {
+			it.ReadOnly = true
+		} else if err != nil {
+			return it, err
+		}
 	}
 	return it, nil
+}
+
+// planInactive reports the restricted mode's refusal (plans.PlanInactiveError).
+func planInactive(err error) bool {
+	var he *httpx.Error
+	return errors.As(err, &he) && he.Reason == billing.ReasonWorkspacePlanInactive
 }
 
 // FileFor implements Store.
@@ -174,6 +190,40 @@ func (d *DiskStore) AddFile(r *http.Request, ws uuid.UUID, parent *uuid.UUID, na
 		return nil, err
 	}
 	return disk.ItemProto(it, nf, bits), nil
+}
+
+// ConvertInPlace implements Store: the bytes become a files row (quota, sha256) uploaded by the
+// caller, then the item's current file and name (disk.ConvertInPlace, compare and swap on
+// expect, the access checked under its locks).
+func (d *DiskStore) ConvertInPlace(r *http.Request, itemID, expect uuid.UUID, name string, f Format, body []byte) (*v1.DiskItem, error) {
+	ctx := r.Context()
+	cur, err := d.Item(ctx, itemID)
+	if err != nil {
+		return nil, err
+	}
+	nf, err := d.Files.StoreSystemFile(ctx, cur.WorkspaceID, mustUser(r), name, f.Mime, bytes.NewReader(body), int64(len(body)))
+	if errors.Is(err, files.ErrNoRoom) {
+		return nil, files.QuotaExceeded()
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, changed, err := d.Disk.ConvertInPlace(r, itemID, expect, nf, name, f.Ext)
+	if err != nil || !changed {
+		_ = d.Files.DeleteFile(context.WithoutCancel(ctx), nf.ID)
+	}
+	switch {
+	case errors.Is(err, disk.ErrStale):
+		return nil, ErrConflict
+	case errors.Is(err, disk.ErrNotFile):
+		return nil, ErrNotFound
+	}
+	return out, err
+}
+
+// DiskItem implements Store.
+func (d *DiskStore) DiskItem(r *http.Request, itemID uuid.UUID) (*v1.DiskItem, error) {
+	return d.Disk.ItemFor(r, itemID)
 }
 
 // LastVersion implements Store.

@@ -501,6 +501,7 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/office/capabilities",
 		"GET /api/office/config",
 		"POST /api/disk/items/{id}/office/convert",
+		"POST /api/disk/items/{id}/office/upgrade",
 		"POST /api/workspaces/{id}/office/convert",
 		"POST /api/workspaces/{id}/office/create",
 	}},

@@ -21,18 +21,41 @@ import (
 // own nginx already serves (no extra ingress rule).
 const HostPath = "/web-apps/apps/calab/calab-editor.html"
 
-// Mode maps the caller's Disk bits on the item and its format to the editor mode: DISK_WRITE
-// (which «Правка» gives, with DISK_VIEW) on a format edited in place edits; DISK_VIEW alone, a
-// view-only or legacy format views; nothing is not found. A trashed item, a workspace that takes
-// no writes and the phone (Community Edition has no mobile web editing) view only.
+// Mode maps the caller's Disk bits on the item and its format to the editor mode (ModeOf without
+// the reason).
 func Mode(it Item, f Format, phone bool) v1.OfficeMode {
+	m, _ := ModeOf(it, f, phone)
+	return m
+}
+
+// ModeOf maps the caller's Disk bits on the item and its format to the editor mode and, for a
+// view, why: DISK_WRITE (which «Правка» gives, with DISK_VIEW) on a format edited in place edits;
+// nothing is not found (UNSPECIFIED). Everything else views, for the first reason that applies:
+// the phone (Community Edition has no mobile web editing), a view-only format, a trashed item, a
+// workspace that takes no writes, DISK_VIEW alone, and last a legacy format the caller could edit
+// once it is converted in place («Редактировать», upgrade.go). The client states the reason in
+// its banner and never guesses it.
+func ModeOf(it Item, f Format, phone bool) (v1.OfficeMode, v1.OfficeViewReason) {
+	view := v1.OfficeMode_OFFICE_MODE_VIEW
 	switch {
 	case !it.Bits.Has(perm.DiskView):
-		return v1.OfficeMode_OFFICE_MODE_UNSPECIFIED
-	case f.Cap == capEdit && it.Bits.Has(perm.DiskWrite) && !it.Trashed && !it.ReadOnly && !phone:
-		return v1.OfficeMode_OFFICE_MODE_EDIT
+		return v1.OfficeMode_OFFICE_MODE_UNSPECIFIED, v1.OfficeViewReason_OFFICE_VIEW_REASON_UNSPECIFIED
+	case phone:
+		return view, v1.OfficeViewReason_OFFICE_VIEW_REASON_PHONE
+	case f.Cap == capView:
+		return view, v1.OfficeViewReason_OFFICE_VIEW_REASON_VIEW_ONLY_FORMAT
+	case it.Trashed:
+		return view, v1.OfficeViewReason_OFFICE_VIEW_REASON_TRASHED
+	case it.ReadOnly:
+		return view, v1.OfficeViewReason_OFFICE_VIEW_REASON_READ_ONLY_WORKSPACE
+	case !it.Bits.Has(perm.DiskWrite):
+		return view, v1.OfficeViewReason_OFFICE_VIEW_REASON_NO_WRITE
+	case f.Cap == capConvert:
+		return view, v1.OfficeViewReason_OFFICE_VIEW_REASON_LEGACY_FORMAT
+	case f.Cap == capEdit:
+		return v1.OfficeMode_OFFICE_MODE_EDIT, v1.OfficeViewReason_OFFICE_VIEW_REASON_UNSPECIFIED
 	default:
-		return v1.OfficeMode_OFFICE_MODE_VIEW
+		return view, v1.OfficeViewReason_OFFICE_VIEW_REASON_VIEW_ONLY_FORMAT
 	}
 }
 
@@ -46,6 +69,7 @@ func (s *Service) tooLarge() error {
 type opening struct {
 	format   Format
 	mode     v1.OfficeMode
+	reason   v1.OfficeViewReason
 	key      string
 	title    string
 	fileURL  string
@@ -91,7 +115,7 @@ func (s *Service) config(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	slog.InfoContext(r.Context(), "office: open", "user", id.UserID, "item", op.itemID, "file", op.fileID, "ext", op.format.Ext, "mode", op.mode.String(), "key", op.key)
+	slog.InfoContext(r.Context(), "office: open", "user", id.UserID, "item", op.itemID, "file", op.fileID, "ext", op.format.Ext, "mode", op.mode.String(), "reason", op.reason.String(), "key", op.key)
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.Write(w, http.StatusOK, resp)
 	return nil
@@ -119,11 +143,11 @@ func (s *Service) openItem(r *http.Request, uid uuid.UUID, raw string, phone boo
 	if it.Size > s.cfg.MaxSize {
 		return opening{}, s.tooLarge()
 	}
-	mode := Mode(it, f, phone)
+	mode, reason := ModeOf(it, f, phone)
 	if mode == v1.OfficeMode_OFFICE_MODE_UNSPECIFIED {
 		return opening{}, httpx.NotFound("item")
 	}
-	op := opening{format: f, mode: mode, title: it.Name, itemID: it.ID.String(), fileID: it.FileID}
+	op := opening{format: f, mode: mode, reason: reason, title: it.Name, itemID: it.ID.String(), fileID: it.FileID}
 	if f.Cap != capEdit {
 		// Never written: a view session per file version, no callback.
 		op.key = viewKey(s.cfg.URLKey, "v-", it.FileID, "")
@@ -211,7 +235,7 @@ func (s *Service) openFile(r *http.Request, raw string) (opening, error) {
 	if err != nil {
 		return opening{}, err
 	}
-	return opening{format: fm, mode: v1.OfficeMode_OFFICE_MODE_VIEW, key: viewKey(s.cfg.URLKey, "a-", f.ID, ""), title: f.Name,
+	return opening{format: fm, mode: v1.OfficeMode_OFFICE_MODE_VIEW, reason: v1.OfficeViewReason_OFFICE_VIEW_REASON_ATTACHMENT, key: viewKey(s.cfg.URLKey, "a-", f.ID, ""), title: f.Name,
 		fileURL: s.cfg.APIURL + "/api/office/file/" + tok, fileID: f.ID}, nil
 }
 
@@ -303,5 +327,5 @@ func (s *Service) sign(op opening, uid uuid.UUID, name string, light, phone bool
 		return nil, err
 	}
 	return &v1.OfficeConfigResponse{DocsUrl: s.cfg.DocsURL, HostUrl: s.cfg.DocsURL + HostPath, ConfigJson: string(raw), Mode: op.mode,
-		Key: op.key, Format: op.format.proto(), ItemId: op.itemID, FileId: op.fileID.String()}, nil
+		Key: op.key, Format: op.format.proto(), ItemId: op.itemID, FileId: op.fileID.String(), ViewReason: op.reason}, nil
 }

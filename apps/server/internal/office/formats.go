@@ -52,7 +52,8 @@ var (
 // csv, txt («lossy-edit» in Community too). Legacy doc, xls, ppt open read-only and convert to a
 // new OOXML item: saving them in place is either impossible (doc, ppt: view + auto-convert only)
 // or would rewrite a binary format the bots cannot read reliably (xls is lossy-edit, kept out on
-// purpose). pdf: view only (the PDF editor is out of scope). Nothing else opens.
+// purpose; «Редактировать» converts the item in place instead, upgrade.go). pdf: view only (the PDF
+// editor is out of scope). Nothing else opens.
 var formats = []Format{
 	{Ext: "docx", DocType: "word", Cap: capEdit, Mime: mimeDocx, check: ooxml("word/document.xml")},
 	{Ext: "xlsx", DocType: "cell", Cap: capEdit, Mime: mimeXlsx, check: ooxml("xl/workbook.xml")},

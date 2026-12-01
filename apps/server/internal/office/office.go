@@ -11,7 +11,8 @@
 //   - stores what the Document Server sends back (POST /api/office/callback/{token}, statuses 2
 //     and 6) as a new version of the same Disk item (disk.SaveVersion): same id, path and name,
 //     new file row, sha256, size and updated_at at once;
-//   - converts a legacy format into a NEW item (POST …/office/convert, «Сохранить как»);
+//   - converts a legacy format into a NEW item (POST …/office/convert, «Сохранить как») or the
+//     item itself in place (POST …/office/upgrade, «Редактировать», upgrade.go);
 //   - keeps the live sessions in Valkey (sessions.go) and drops editors who lost access.
 //
 // Requests from the Document Server carry its JWT (HS256, the shared OFFICE_JWT_SECRET); the
@@ -103,6 +104,14 @@ type Store interface {
 	// AddFile stores body as a new Disk item named name in folder parent of workspace ws for the
 	// caller of r (DISK_WRITE on the folder): «Сохранить как».
 	AddFile(r *http.Request, ws uuid.UUID, parent *uuid.UUID, name string, f Format, body []byte) (*v1.DiskItem, error)
+	// ConvertInPlace stores body (validated as format f, a legacy format's convert_to) as the
+	// item's new current file if its current file is still expect and renames the item to name
+	// («Редактировать», CBF-190): same id, place and access, the legacy file stays as a version.
+	// The caller of r needs DISK_WRITE on the live item. An item converted meanwhile (its name
+	// already has f's extension) is answered as it is; another change is ErrConflict.
+	ConvertInPlace(r *http.Request, itemID, expect uuid.UUID, name string, f Format, body []byte) (*v1.DiskItem, error)
+	// DiskItem is the item as the caller of r sees it in the Disk (ErrNotFound without DISK_VIEW).
+	DiskItem(r *http.Request, itemID uuid.UUID) (*v1.DiskItem, error)
 	// LastVersion is the file the item's current file replaced (uuid.Nil: no versions).
 	LastVersion(ctx context.Context, itemID uuid.UUID) (uuid.UUID, error)
 	// DisplayName is the user's name shown to co-editors.
@@ -223,6 +232,7 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	h("GET /api/office/capabilities", s.capabilities)
 	h("GET /api/office/config", s.on(s.config))
 	h("POST /api/disk/items/{id}/office/convert", s.on(s.convertItem))
+	h("POST /api/disk/items/{id}/office/upgrade", s.on(s.upgradeItem))
 	h("POST /api/workspaces/{id}/office/convert", s.on(s.convertFile))
 	h("POST /api/workspaces/{id}/office/create", s.on(s.createFile))
 	mux.Handle("GET /api/office/file/{token}", httpx.HandlerFunc(s.on(s.file)))

@@ -33,6 +33,7 @@ var planInactiveRoutes = map[string]string{
 	"POST /api/workspaces/{id}/disk/upload":    plans.RestrictedUpload, // ADR-0094
 	"POST /api/workspaces/{id}/disk/import":    plans.RestrictedUpload, // ADR-0143
 	"POST /api/disk/items/{id}/office/convert": plans.RestrictedUpload,
+	"POST /api/disk/items/{id}/office/upgrade": plans.RestrictedUpload,
 	"POST /api/workspaces/{id}/office/convert": plans.RestrictedUpload,
 	"POST /api/workspaces/{id}/office/create":  plans.RestrictedUpload,
 	"POST /api/wiki/pages/{id}/files":          plans.RestrictedUpload, // ADR-0096
