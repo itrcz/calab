@@ -10,8 +10,8 @@ import { confirmAction } from '../../components/Confirm';
 import { Button, IconButton, MOD, Modal } from '../../components/ui';
 import { t } from '../../i18n';
 import { editorKey, type FormatKind } from './editorLogic';
-import { windowShortcutWins } from '../../services/hotkeys';
 import { applyFormat, hasSelection } from './fieldFormat';
+import { windowShortcutWins } from './windowShortcut';
 import { FormatButtons, keepFocus } from './FormatButtons';
 
 export interface Sel {

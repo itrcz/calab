@@ -4,8 +4,7 @@ vi.mock('./voice', () => ({ voice: {} }));
 vi.mock('../stores/ui', () => ({ useUi: { getState: () => ({}) } }));
 vi.mock('./navHistory', () => ({ goBack: () => undefined, goForward: () => undefined }));
 
-const { beginHotkeyCapture, hotkeyCaptureActive, shortcutLetter, windowShortcutWins } = await import('./hotkeys');
-const { useVoice } = await import('../stores/voice');
+const { beginHotkeyCapture, hotkeyCaptureActive, shortcutLetter } = await import('./hotkeys');
 
 describe('shortcutLetter (review M8)', () => {
   it('uses the Latin letter when the layout gives one', () => {
@@ -34,21 +33,5 @@ describe('hotkey capture (review pass 3 L)', () => {
     expect(hotkeyCaptureActive()).toBe(true);
     endB();
     expect(hotkeyCaptureActive()).toBe(false);
-  });
-});
-
-describe('windowShortcutWins (CBF-177: ⌘⇧M is «code» and «mute»)', () => {
-  const key = (code: string, shiftKey = true): KeyboardEvent =>
-    ({ code, key: code.slice(3).toLowerCase(), metaKey: true, ctrlKey: true, shiftKey, altKey: false }) as KeyboardEvent;
-  it('mute stays mute without a selection and in a call; formats only over a selection outside a call', () => {
-    expect(windowShortcutWins(key('KeyM'), false)).toBe(true);
-    expect(windowShortcutWins(key('KeyM'), true)).toBe(false);
-    useVoice.setState({ roomId: 'r1' });
-    expect(windowShortcutWins(key('KeyM'), true)).toBe(true);
-    useVoice.setState({ roomId: null });
-  });
-  it('keys no window shortcut uses always format', () => {
-    expect(windowShortcutWins(key('KeyB', false), false)).toBe(false);
-    expect(windowShortcutWins(key('KeyX'), false)).toBe(false);
   });
 });
