@@ -538,6 +538,19 @@ test('m-chat-swipe-reply', async ({ page }) => {
   await page.getByTestId('composer-context').getByRole('button', { name: 'Отмена' }).tap();
   await touchSwipe(bubble, { dx: -30, from: 'center' });
   await expect(page.getByTestId('composer-context')).toHaveCount(0);
+  // CBF-199: a long press → «Выбрать» starts the selection; a tap toggles a row (no swipe-reply
+  // while it lasts); the bottom bar replaces the composer.
+  await longPress(bubble);
+  await page.getByRole('menuitem', { name: 'Выбрать' }).tap();
+  await expect(page.getByTestId('selection-bar')).toBeVisible();
+  const bubbles = page.getByTestId('message-bubble');
+  await bubbles.nth(-2).tap();
+  await bubbles.nth(-3).tap();
+  await expect(page.getByTestId('selection-bar')).toContainText('Выбрано: 3');
+  await checkpoint(page, 'm-chat-select', { snapshot: false });
+  await page.getByTestId('selection-cancel').tap();
+  await expect(page.getByTestId('selection-bar')).toHaveCount(0);
+  await expect(page.getByTestId('composer')).toBeVisible();
 });
 
 /**

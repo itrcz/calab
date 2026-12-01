@@ -46,7 +46,7 @@ export type Dialog =
   /** «Новое сообщение»: pick a person to write to (ADR-0020). */
   | { kind: 'new-dm' }
   /** «Переслать…» (ADR-0033): pick people / rooms to copy the message `messageId` of `roomId` into. */
-  | { kind: 'forward'; roomId: string; messageId: string }
+  | { kind: 'forward'; roomId: string; messageId: string; /** Selection mode (CBF-199): all of them, oldest first. */ messageIds?: readonly string[] }
   /** «Пожаловаться» (ADR-0154): on a person, or on their message `messageId`; `workspaceId` '' = pick a shared one. */
   | { kind: 'report'; userId: string; workspaceId: string; messageId: string }
   /** «Отправить в чат…» of a wiki page (owner 14.10): the forward picker sends the page's address (+ a comment). */

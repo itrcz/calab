@@ -3347,6 +3347,35 @@ test('chat-forward-dialog', async ({ open, win, mock, shot }) => {
   await expect(win.getByText('Переслано в 1 чат')).toBeVisible();
   const copy = (mock.state.messages.get(IDS.rooms.dev) ?? []).at(-1);
   expect(copy?.forward?.authorId).toBeTruthy();
+
+  // CBF-199: «Выбрать» in the menu starts the selection mode; a click on a row toggles it, the
+  // bottom bar (in place of the composer) shows the count and «Переслать N»; the picked messages
+  // go oldest first whatever the order of picking.
+  await win.getByTestId('toast').getByRole('button', { name: 'Закрыть' }).click();
+  await expect(win.getByTestId('toast')).toHaveCount(0);
+  const bubbles = win.getByTestId('message-bubble');
+  await bubbles.filter({ hasText: 'Готово, выдал' }).click({ button: 'right' });
+  await win.getByRole('menuitem', { name: 'Выбрать' }).click();
+  await expect(win.getByTestId('selection-bar')).toBeVisible();
+  await bubbles.nth(-2).click();
+  await bubbles.nth(-3).click();
+  await expect(win.getByTestId('selection-bar')).toContainText('Выбрано: 3');
+  await expect(win.getByRole('checkbox', { name: 'Выбрать сообщение', checked: true })).toHaveCount(3);
+  await win.mouse.move(0, 0);
+  await settle(win);
+  await checkpoint(shot, 'chat-select');
+  const before = (mock.state.messages.get(IDS.rooms.dev) ?? []).length;
+  await win.getByTestId('selection-forward').click();
+  const many = win.getByRole('dialog', { name: 'Переслать…' });
+  await many.getByRole('option', { name: /#разработка/ }).click();
+  await many.getByTestId('forward-send').click();
+  await expect(many).toHaveCount(0);
+  await expect(win.getByText('Переслано 3 сообщения')).toBeVisible();
+  await expect(win.getByTestId('selection-bar')).toHaveCount(0);
+  const copies = (mock.state.messages.get(IDS.rooms.dev) ?? []).slice(before).map((m) => m.content);
+  expect(copies).toHaveLength(3);
+  const room = mock.state.messages.get(IDS.rooms.general) ?? [];
+  expect(copies).toEqual(room.filter((m) => copies.includes(m.content)).map((m) => m.content));
 });
 
 // ADR-0033: copies in the feed — «↪ Переслано от <имя> · <дата>» over a text message and over a

@@ -98,7 +98,7 @@ export function Dialogs(): ReactNode {
         node = <NewDmDialog onClose={close} />;
         break;
       case 'forward':
-        node = <ForwardDialog roomId={d.roomId} messageId={d.messageId} onClose={close} />;
+        node = <ForwardDialog roomId={d.roomId} messageId={d.messageId} {...(d.messageIds ? { messageIds: d.messageIds } : {})} onClose={close} />;
         break;
       case 'report':
         node = <ReportDialog key={d.userId + d.messageId} userId={d.userId} workspaceId={d.workspaceId} messageId={d.messageId} onClose={close} />;

@@ -17,6 +17,8 @@ import { StatsOverlay } from '../voice/StatsOverlay';
 import { StreamArea } from '../voice/StreamArea';
 import { MeetingBanner } from '../voice/MeetingBanner';
 import { useChatView } from './chatView';
+import { useChatSelect } from './chatSelect';
+import { SelectionBar } from './SelectionBar';
 import { Composer, toOutgoing } from './Composer';
 import { MessageList } from './MessageList';
 import { DmHeader, RoomHeader } from './RoomHeader';
@@ -43,6 +45,9 @@ export function ChatPane({ workspaceId, roomId }: { workspaceId: string; roomId:
   const inThisVoice = useVoice((s) => s.roomId === roomId);
   const searchOpen = useChatView((s) => s.searchRoom === roomId);
   const [files, setFiles] = useState<OutgoingFile[]>([]);
+  // Selection mode (CBF-199): the bar replaces the composer; leaving the room clears it.
+  const selecting = useChatSelect((s) => s.roomId === roomId);
+  useEffect(() => () => useChatSelect.getState().clear(), [roomId]);
   // "New messages" marker: the read position at the moment the room was opened.
   const [newMarker] = useState(() => useRooms.getState().readState[roomId] ?? '');
   // PiP keeps clear of the composer: expose its height as --composer-height (docs/08, Layout).
@@ -125,11 +130,15 @@ export function ChatPane({ workspaceId, roomId }: { workspaceId: string; roomId:
       </div>
       {/* Phone layout: the bottom safe-area inset when nothing is below the composer (MobileShell). */}
       <div ref={composerRef} data-testid="composer" className="shrink-0 bg-feed mobile:pb-[var(--composer-safe,0px)]">
-        {blockedPeer ? (
-          <BlockedComposer peerId={blockedPeer} />
-        ) : (
-          <Composer workspaceId={workspaceId} room={room} perms={perms} files={files} setFiles={setFiles} addFiles={addFiles} />
-        )}
+        {selecting ? <SelectionBar roomId={roomId} /> : null}
+        {/* Hidden, not unmounted, during the selection: the draft and the attachments stay. */}
+        <div className={selecting ? 'hidden' : undefined}>
+          {blockedPeer ? (
+            <BlockedComposer peerId={blockedPeer} />
+          ) : (
+            <Composer workspaceId={workspaceId} room={room} perms={perms} files={files} setFiles={setFiles} addFiles={addFiles} />
+          )}
+        </div>
       </div>
 
       {dragging ? (

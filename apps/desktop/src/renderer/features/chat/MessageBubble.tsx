@@ -1,7 +1,7 @@
 import { type FileMeta, type Message, type PermissionBits } from '@calaba/protocol';
 import * as ContextMenu from '../../components/radix/context-menu';
-import { AlertCircle, Clock3, Download, FileText, RotateCw } from 'lucide-react';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from 'react';
+import { AlertCircle, Check, Clock3, Download, FileText, RotateCw } from 'lucide-react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Tip, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
@@ -26,6 +26,7 @@ import { useSession } from '../../stores/session';
 import { useUi } from '../../stores/ui';
 import { memberName, useFormerInfo, useResolveUnknown, useWorkspaces } from '../../stores/workspaces';
 import { useChatView } from './chatView';
+import { selState, useChatSelect } from './chatSelect';
 import { ReactionTip } from './ReactionTip';
 import { userColorIndex, type RowMeta } from './grouping';
 import { LinkPreview } from './LinkPreview';
@@ -117,7 +118,28 @@ export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, 
   // Phone: a left swipe replies (Telegram iOS) — whoever may reply from the menu.
   const mobile = useMobile();
   const reply = useCallback(() => useUi.getState().setReply(roomId, m.id), [roomId, m.id]);
-  const { ref: swipeRef, icon: swipeIcon, active: swiping, handlers: swipeHandlers } = useReplySwipe(mobile && c.status === 'sent' && can(perms, 'SEND_MESSAGES'), reply);
+  // Selection mode (CBF-199): a primitive per row — 0 off, 1 not picked, 2 picked.
+  const sel = useChatSelect(selState(roomId, m.id));
+  const { ref: swipeRef, icon: swipeIcon, active: swiping, handlers: swipeHandlers } = useReplySwipe(mobile && sel === 0 && c.status === 'sent' && can(perms, 'SEND_MESSAGES'), reply);
+  const sent = c.status === 'sent';
+  // In the mode a click / tap anywhere on the row toggles it (Shift: a range); ⌘/Ctrl-click on
+  // the message itself (not a link or a button) starts it.
+  const onClickCapture = useCallback(
+    (e: ReactMouseEvent) => {
+      if (!sent) return;
+      const st = useChatSelect.getState();
+      if (st.roomId === roomId) {
+        e.preventDefault();
+        e.stopPropagation();
+        st.toggle(roomId, m.id, e.shiftKey);
+      } else if ((e.metaKey || e.ctrlKey) && !(e.target instanceof Element && e.target.closest('a, button, input, textarea, [role="button"]'))) {
+        e.preventDefault();
+        e.stopPropagation();
+        st.start(roomId, m.id);
+      }
+    },
+    [sent, roomId, m.id],
+  );
   return (
     <div className={rowLane(own, meta.first)} data-message-id={c.key} data-day-start={meta.day ? '1' : undefined}>
       {meta.day ? <DatePill date={toDate(m.createdAt)} /> : null}
@@ -125,12 +147,18 @@ export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, 
       <div
         ref={swipeRef}
         {...swipeHandlers}
+        onClickCapture={onClickCapture}
+        data-selected={sel === 2 ? '' : undefined}
         className={cx(
           rowInner(own, highlighted),
+          // The mode: the whole row is the target; the hover action bar stays out of the way.
+          sel > 0 && sent && 'cursor-pointer [&_[data-testid=message-actions]]:hidden',
+          sel === 2 && 'bg-[var(--color-bubble-highlight)] shadow-[0_0_0_4px_var(--color-bubble-highlight)]',
           // the browser never pans the feed sideways: a horizontal move is the reply swipe's
           mobile && 'touch-pan-y',
         )}
       >
+        {sel > 0 && sent ? <SelectBox on={sel === 2} own={own} /> : null}
         {!own ? (
           // Phone: under a bubble with inline buttons the avatar stays beside the bubble itself (top),
           // not at the bottom of the buttons where it reads as a stray one.
@@ -151,6 +179,26 @@ export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, 
     </div>
   );
 });
+
+/** The round check at the row's left edge in the selection mode (the row itself is the click target). */
+function SelectBox({ on, own }: { on: boolean; own: boolean }): ReactNode {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      aria-label={t('chat.select.row')}
+      data-testid="select-box"
+      className={cx(
+        'grid size-5 shrink-0 cursor-pointer place-items-center self-center rounded-full border-2 transition-colors duration-[var(--motion-fast)]',
+        own && 'mr-auto',
+        on ? 'border-accent bg-accent text-accent-fg' : 'border-[var(--color-label-secondary)] text-transparent',
+      )}
+    >
+      <Check className="size-3" strokeWidth={3} aria-hidden />
+    </button>
+  );
+}
 
 /**
  * The pieces of a feed row shared with comment rows (CommentRow.tsx: canvas and meeting comments

@@ -1,6 +1,6 @@
 import { RoomType, type FileMeta, type PermissionBits } from '@calaba/protocol';
 import * as ContextMenu from '../../components/radix/context-menu';
-import { CheckCheck, ChevronDown, Copy, CornerUpLeft, Download, Flag, Forward, Link2, ListPlus, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
+import { CheckCheck, CheckSquare, ChevronDown, Copy, CornerUpLeft, Download, Flag, Forward, Link2, ListPlus, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { TICKS_READ, useReadReceipt } from '../../stores/readReceipts';
 import { ReadersList } from './ReadReceipts';
@@ -23,6 +23,7 @@ import { useUi } from '../../stores/ui';
 import { myBotIds } from '../../stores/bots';
 import { useSession } from '../../stores/session';
 import { useChatView } from './chatView';
+import { useChatSelect } from './chatSelect';
 import { QUICK_REACTIONS } from './emoji';
 import { canToggleReaction } from './reactionLimit';
 import { mayEditMessage } from './editable';
@@ -132,6 +133,11 @@ export function MessageMenu({ c, own, roomId, workspaceId, perms, image }: { c: 
         <ContextMenu.Item className={menuItem} onSelect={() => openForward(roomId, m.id)} data-testid="message-forward">
           <Forward className="size-4" aria-hidden /> {t('chat.forward')}
         </ContextMenu.Item>
+        {c.status === 'sent' ? (
+          <ContextMenu.Item className={menuItem} onSelect={() => useChatSelect.getState().start(roomId, m.id)} data-testid="message-select">
+            <CheckSquare className="size-4" aria-hidden /> {t('chat.select')}
+          </ContextMenu.Item>
+        ) : null}
         {m.content && c.status === 'sent' ? <CreateTaskItem roomId={roomId} messageId={m.id} text={m.content} /> : null}
         {canPin ? (
           <ContextMenu.Item className={menuItem} onSelect={() => void setPinned(m, !pinned)}>
