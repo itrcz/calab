@@ -412,6 +412,8 @@ export const ruBoards = {
   'boards.labelsMore': 'Ещё лейблов: +{n}',
   'boards.imageGone': 'Картинка удалена из вложений',
   'boards.attach': 'Прикрепить',
+  'boards.files': 'Файлы',
+  'boards.filesJump': 'Файлы: {n}. К файлам',
   'boards.removeAttachment': 'Убрать {name}',
   'boards.addSubtask': 'Добавить подзадачу',
   'boards.subtaskPlaceholder': 'Заголовок подзадачи',

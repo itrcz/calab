@@ -7,7 +7,7 @@ import { FREE_PLAN_LIMITS, UNFURLS, defaultSettings, mockPdf, ts } from '../e2e-
 import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_UPLOAD_PROXY_413, PASSWORD, RECORDING_FIXTURE, slowWebpAnimation, type MockServer } from '../e2e-support/mock-server';
 import { encodePng } from '../e2e-support/png';
 import { expect, test } from './app';
-import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedViaMcp, settle } from './harness';
+import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
 import { DAY, seedDay } from './calendarWeb';
 import { startPublisher } from './publisher';
 
@@ -4967,12 +4967,19 @@ test('boards-bot-consent-allow', async ({ open, win, mock }) => {
 test('boards-task', async ({ open, win, mock, shot }) => {
   await open();
   await mainWindow(win, mock);
+  seedTaskFiles(mock); // CBF-208: a long description and three files
   await boardsMode(win, mock);
   await win.getByTestId('task-card').filter({ hasText: 'CAL-3' }).getByTestId('card-title').click();
   const panel = win.getByTestId('task-panel');
   await expect(panel.getByTestId('assignee-row')).toHaveCount(2);
   await expect(panel.locator('[data-message-id]')).toHaveCount(2);
+  await expect(panel.getByTestId('task-files-jump')).toContainText('3');
   await checkpoint(shot, 'boards-task');
+  // CBF-208: the header «📎 3» scrolls to the «Файлы (3)» block — three tiles, «Прикрепить» apart.
+  await panel.getByTestId('task-files-jump').click();
+  await expect(panel.getByTestId('task-attachment')).toHaveCount(3);
+  await expect(panel.getByTestId('task-files').getByTestId('task-files-count')).toHaveText('(3)');
+  await checkpoint(shot, 'boards-task-files');
 
   // CBF-220: the relation picker shows long, similar titles whole (two lines, board under them), not «Оферта д…».
   const mk = [...mock.boards.boards.values()].find((r) => r.board.name === 'Маркетинг');
@@ -5007,7 +5014,7 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   const upload = win.waitForResponse((r) => r.request().method() === 'PATCH' && /\/api\/tasks\/[^/]+$/.test(r.url()));
   await panel.locator('input[type=file]').first().setInputFiles({ name: 'load-test-report.pdf', mimeType: 'application/pdf', buffer: mockPdf(245_760) });
   expect((await upload).ok()).toBe(true);
-  await panel.getByTestId('task-attachment-open').filter({ hasText: 'load-test-report.pdf' }).click();
+  await panel.getByTestId('task-attachment-open').filter({ hasText: 'load-test-report.pdf' }).last().click();
   const viewer = win.getByTestId('pdf-viewer');
   await expect(viewer).toHaveAttribute('data-state', 'ready');
   await expect(viewer.getByRole('heading', { name: 'load-test-report.pdf' })).toBeVisible();

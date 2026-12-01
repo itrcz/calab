@@ -15,7 +15,7 @@ vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, r
 
 const { openAttachment } = await import('./files');
 const { useUi } = await import('../stores/ui');
-const { AttachmentChip } = await import('../features/boards/AttachmentChip');
+const { AttachmentTile } = await import('../features/boards/AttachmentTile');
 const { PDF_PREVIEW_MAX, filePreview } = await import('../lib/filePreview');
 
 const file = (id: string, name: string, mime: string, extra: { width?: number; height?: number; thumbnailUrl?: string } = {}): FileMeta =>
@@ -70,16 +70,16 @@ describe('openAttachment', () => {
   });
 });
 
-describe('AttachmentChip', () => {
+describe('AttachmentTile', () => {
   it('opens the file with a button: no link to /api/files (dead in the file:// renderer)', () => {
-    const html = renderToStaticMarkup(createElement(AttachmentChip, { file: pdf, list: [pdf] }));
+    const html = renderToStaticMarkup(createElement(AttachmentTile, { file: pdf, list: [pdf] }));
     expect(html).not.toContain('href');
-    expect(html).toMatch(/<button type="button"[^>]*data-testid="task-attachment-open"[^>]*>отчёт\.pdf<\/button>/);
+    expect(html).toMatch(/<button type="button"[^>]*data-testid="task-attachment-open"[^>]*>.*отчёт\.pdf/);
     expect(html).not.toContain('aria-label="Убрать');
   });
 
   it('has a «Скачать» button next to the name that never opens the file', () => {
-    const html = renderToStaticMarkup(createElement(AttachmentChip, { file: pdf, list: [pdf] }));
+    const html = renderToStaticMarkup(createElement(AttachmentTile, { file: pdf, list: [pdf] }));
     expect(html).toMatch(/aria-label="Скачать отчёт\.pdf"[^>]*data-testid="task-attachment-download"/);
   });
 });

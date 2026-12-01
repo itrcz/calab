@@ -405,6 +405,8 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.labelsMore': '还有 +{n} 个标签',
   'boards.imageGone': '图片已从附件中移除',
   'boards.attach': '添加附件',
+  'boards.files': '文件',
+  'boards.filesJump': '文件：{n}。跳转到文件',
   'boards.removeAttachment': '移除 {name}',
   'boards.addSubtask': '添加子任务',
   'boards.subtaskPlaceholder': '子任务标题',

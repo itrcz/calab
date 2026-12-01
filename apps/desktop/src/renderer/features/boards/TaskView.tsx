@@ -20,7 +20,7 @@ import { Checklists } from './Checklists';
 import { GitSection } from './GitLinks';
 import { MemberAvatar } from './menus';
 import { hasBit, mayEditTask, CREATE_TASKS, MANAGE_BOARD } from './model';
-import { Activity, ArchivedBanner, CommentBox, DescriptionEditor, Prop, Properties, Relations, Subtasks, TaskMoreMenu, TitleEditor, lacksFiles, useMoveTargets, useRefetchLostFiles, valueBtn } from './TaskPanel';
+import { Activity, ArchivedBanner, CommentBox, DescriptionEditor, FilesJump, Prop, TaskFiles, Properties, Relations, Subtasks, TaskMoreMenu, TitleEditor, lacksFiles, useMoveTargets, useRefetchLostFiles, valueBtn } from './TaskPanel';
 import { TaskDates } from './TaskDates';
 import { TaskMilestones } from './TaskMilestones';
 import { boardOrder, keepOrder, positionOf, stepTask, taskNav } from './taskOrder';
@@ -209,6 +209,7 @@ const TaskBar = memo(function TaskBar({ task, boardId, workspaceId, order }: { t
         {subscribed ? <Bell className="size-4" aria-hidden /> : <BellOff className="size-4" aria-hidden />}
       </IconButton>
       <TaskMoreMenu task={task} perms={perms} scoped={scoped} />
+      <FilesJump task={task} />
       <span className="min-w-0 flex-1" />
       {pos && !searchFrom ? (
         <span className="shrink-0 px-1.5 text-caption tabular-nums text-muted" aria-label={t('boards.taskPos', { n: pos.n, total: pos.total })} data-testid="task-position">
@@ -261,6 +262,7 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
               <TitleEditor task={task} canEdit={canEdit} large />
               <TaskDates id={task.id} />
               <DescriptionEditor task={task} canEdit={canEdit} attachments={on(BoardFeature.ATTACHMENTS)} />
+              {on(BoardFeature.ATTACHMENTS) ? <TaskFiles task={task} canEdit={canEdit} /> : null}
               {on(BoardFeature.GIT_LINKS) ? <GitSection taskId={task.id} /> : null}
               {on(BoardFeature.SUBTASKS) ? <Subtasks task={task} ids={subtasks ?? NONE} canCreate={hasBit(perms, CREATE_TASKS) && !scoped} /> : null}
               {on(BoardFeature.CHECKLISTS) ? <Checklists taskId={task.id} workspaceId={task.workspaceId} canEdit={canEdit} subtasks={on(BoardFeature.SUBTASKS) && !task.parentId} /> : null}

@@ -405,6 +405,8 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.labelsMore': '+{n} etiquetas más',
   'boards.imageGone': 'Imagen quitada de los adjuntos',
   'boards.attach': 'Adjuntar',
+  'boards.files': 'Archivos',
+  'boards.filesJump': 'Archivos: {n}. Ir a los archivos',
   'boards.removeAttachment': 'Quitar {name}',
   'boards.addSubtask': 'Añadir subtarea',
   'boards.subtaskPlaceholder': 'Título de la subtarea',

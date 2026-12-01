@@ -73,7 +73,8 @@ import { featureOn, type Disabled } from '../../lib/boards/features';
 import { ApprovalsSection } from './Approvals';
 import { WatchersSection } from './Watchers';
 import { GitSection, ReleaseValues } from './GitLinks';
-import { AttachmentChip } from './AttachmentChip';
+import { AttachmentTile } from './AttachmentTile';
+import { SectionHeading } from './SectionHeading';
 import { DescriptionView } from './DescriptionView';
 import { descriptionToDoc, docToDescription } from './descriptionDoc';
 import { RichDescription } from './RichDescription';
@@ -178,7 +179,8 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
           <TitleEditor task={task} canEdit={canEdit} />
           <TaskDates id={task.id} />
           <DescriptionEditor task={task} canEdit={canEdit} attachments={on(BoardFeature.ATTACHMENTS)} />
-          {/* Git links (ADR-0060 §4): under the attachments; its own subscriber, nothing when none. */}
+          {on(BoardFeature.ATTACHMENTS) ? <TaskFiles task={task} canEdit={canEdit} /> : null}
+          {/* Git links (ADR-0060 §4): under the files; its own subscriber, nothing when none. */}
           {on(BoardFeature.GIT_LINKS) ? <GitSection taskId={task.id} /> : null}
           <Properties task={task} canEdit={canEdit} perms={perms} scoped={scoped} disabled={disabled} />
           {/* Watchers (ADR-0076): their own collapsible section, collapsed by default. */}
@@ -221,6 +223,7 @@ function PanelHeader({ task, boardName, perms, scoped, onClose }: { task: Task; 
         {task.key}
       </button>
       <span className="flex-1" />
+      <FilesJump task={task} />
       <IconButton label={subscribed ? t('boards.unsubscribe') : t('boards.subscribe')} active={subscribed} onClick={() => void setSubscription(task.id, subscribed)} className={cx(subscribed && 'mobile:bg-transparent mobile:text-accent-text')} data-testid="panel-subscribe">
         {/* phone: the state is the icon (filled accent bell), not a grey plate */}
         {subscribed ? <Bell className="size-4 mobile:size-5 mobile:fill-current" aria-hidden /> : <BellOff className="size-4 mobile:size-5" aria-hidden />}
@@ -428,6 +431,84 @@ export function TitleEditor({ task, canEdit, large = false }: { task: Task; canE
   );
 }
 
+const FILES_ID = (id: string): string => `task-files-${id}`;
+
+/**
+ * The «Файлы (N)» block of the task card (CBF-208): its own heading like «Чек-листы», every file a
+ * tile (AttachmentTile) and «Прикрепить» as a separate button of the block — not a lookalike of a
+ * file. Editing the files resets approvals like the description does (useResetGuard).
+ */
+export const TaskFiles = memo(function TaskFiles({ task, canEdit }: { task: Task; canEdit: boolean }): ReactNode {
+  const { guard, dialog } = useResetGuard(task);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const files = task.attachments;
+  const attach = async (picked: FileList | null): Promise<void> => {
+    if (!picked?.length) return;
+    setBusy(true);
+    try {
+      const ids = files.map((a) => a.id);
+      for (const f of [...picked].slice(0, ATTACH_MAX - ids.length)) ids.push((await uploadFile(boardsApi.uploadPath(task.boardId), f, f.name, () => undefined).promise).id);
+      await setTaskAttachments(task.id, ids);
+    } catch (e) {
+      toast.fail(e, t('boards.err.save'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = (f: FileMeta): void => guard(() => void setTaskAttachments(task.id, files.filter((x) => x.id !== f.id).map((x) => x.id)));
+  if (!files.length && !canEdit) return null;
+  return (
+    <section id={FILES_ID(task.id)} className="flex scroll-mt-3 flex-col gap-2" aria-label={t('boards.files')} data-testid="task-files">
+      <div className="flex items-center gap-2">
+        <SectionHeading icon={Paperclip} title={t('boards.files')}>
+          {files.length ? <span className="tabular-nums" data-testid="task-files-count">({files.length})</span> : null}
+        </SectionHeading>
+        <span className="flex-1" />
+        {canEdit ? (
+          <>
+            <Button variant="secondary" size="sm" busy={busy} disabled={files.length >= ATTACH_MAX} onClick={() => guard(() => file.current?.click())} data-testid="task-attach">
+              <Plus className="size-3.5" aria-hidden /> {t('boards.attach')}
+            </Button>
+            <input ref={file} type="file" multiple hidden onChange={(e) => void attach(e.target.files)} />
+          </>
+        ) : null}
+      </div>
+      {files.length ? (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2 mobile:grid-cols-1">
+          {files.map((f) => (
+            <AttachmentTile key={f.id} file={f} list={files} onRemove={canEdit ? remove : undefined} />
+          ))}
+        </div>
+      ) : null}
+      {dialog}
+    </section>
+  );
+});
+
+/**
+ * «📎 3» in the task card header (CBF-208): the files are visible without scrolling the
+ * description, a click scrolls to the «Файлы» block. Nothing when there are none or the board's
+ * attachments are off.
+ */
+export const FilesJump = memo(function FilesJump({ task }: { task: Task }): ReactNode {
+  const disabled = useDisabledFeatures(task.boardId);
+  const n = Math.max(task.attachmentCount, task.attachments.length);
+  if (!n || !featureOn(disabled, BoardFeature.ATTACHMENTS)) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => document.getElementById(FILES_ID(task.id))?.scrollIntoView({ block: 'start' })}
+      aria-label={t('boards.filesJump', { n })}
+      title={t('boards.files')}
+      className="flex h-8 shrink-0 items-center gap-1 rounded-[var(--radius-icon)] px-2 text-caption tabular-nums text-muted hover:bg-hover hover:text-fg mobile:tap-h"
+      data-testid="task-files-jump"
+    >
+      <Paperclip className="size-3.5" aria-hidden /> {n}
+    </button>
+  );
+});
+
 /** A picture of the description (CBF-59): the task's attachment shown in place; a click opens the Lightbox. */
 const DescriptionImage = memo(function DescriptionImage({ id, name, list }: { id: string; name: string; list: readonly FileMeta[] }): ReactNode {
   const f = list.find((x) => x.id === id);
@@ -463,8 +544,6 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
   const { guard, dialog } = useResetGuard(task);
   const [editing, setEditing] = useState(false);
   const [discard, setDiscard] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const file = useRef<HTMLInputElement>(null);
   const api = useRef<WikiEditorApi | null>(null);
   /** The description as the editor writes it back untouched (a save without edits is no save). */
   const base = useRef('');
@@ -558,20 +637,6 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
     },
     [],
   );
-  const attach = async (files: FileList | null): Promise<void> => {
-    if (!files?.length) return;
-    setBusy(true);
-    try {
-      const ids = task.attachments.map((a) => a.id);
-      for (const f of [...files].slice(0, ATTACH_MAX - ids.length)) ids.push((await uploadFile(boardsApi.uploadPath(task.boardId), f, f.name, () => undefined).promise).id);
-      await setTaskAttachments(task.id, ids);
-    } catch (e) {
-      toast.fail(e, t('boards.err.save'));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const removeAttachment = (f: FileMeta): void => guard(() => void setTaskAttachments(task.id, task.attachments.filter((x) => x.id !== f.id).map((x) => x.id)));
   const image = useCallback((id: string, name: string) => <DescriptionImage id={id} name={name} list={task.attachments} />, [task.attachments]);
   const view = (
     <div
@@ -610,21 +675,6 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
       ) : (
         view
       )}
-      {attachments && (task.attachments.length || canEdit) ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {task.attachments.map((f) => (
-            <AttachmentChip key={f.id} file={f} list={task.attachments} {...(canEdit ? { onRemove: removeAttachment } : {})} />
-          ))}
-          {canEdit ? (
-            <>
-              <Button variant="ghost" size="sm" busy={busy} onClick={() => guard(() => file.current?.click())} data-testid="task-attach">
-                <Paperclip className="size-3.5" aria-hidden /> {t('boards.attach')}
-              </Button>
-              <input ref={file} type="file" multiple hidden onChange={(e) => void attach(e.target.files)} />
-            </>
-          ) : null}
-        </div>
-      ) : null}
       {discard ? (
         <Modal
           open

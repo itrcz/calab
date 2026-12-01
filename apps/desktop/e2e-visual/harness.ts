@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { create } from '@bufbuild/protobuf';
 import { TimestampSchema } from '@bufbuild/protobuf/wkt';
-import { TaskAssigneeSchema, TaskNoticeKind, TaskReleaseSchema } from '@calaba/protocol';
+import { FileMetaSchema, TaskAssigneeSchema, TaskNoticeKind, TaskReleaseSchema } from '@calaba/protocol';
 import AxeBuilder from '@axe-core/playwright';
 import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { IDS, startMockServer, type MockServer } from '../e2e-support/mock-server';
@@ -405,6 +405,25 @@ export function seedRecentNotices(mock: MockServer): void {
   mock.boards.seedNotice(anna, 'MKT-2', { kind: TaskNoticeKind.STATUS, actorId: boris }, NOW.getTime() - 3 * 3600_000);
   mock.boards.seedNotice(anna, 'CAL-4', { kind: TaskNoticeKind.APPROVED, actorId: boris }, NOW.getTime() - 2 * 3600_000);
   mock.boards.seedNotice(anna, 'CAL-3', { kind: TaskNoticeKind.COMMENT, actorId: boris }, NOW.getTime() - 3600_000);
+}
+
+/**
+ * CBF-208: CAL-3 with a long description and three files — a PDF with a long name, an xlsx and a
+ * picture (its thumbnail is in the mock) — so the «Файлы» block sits far below the text. Written
+ * straight into the mock (before the task is opened).
+ */
+export function seedTaskFiles(mock: MockServer): void {
+  const t = mock.boards.taskByKey('CAL-3');
+  if (!t) throw new Error('no CAL-3');
+  t.task.description = Array.from({ length: 7 }, (_, i) => `Абзац ${i + 1}. Эхо появляется, когда собеседник говорит громче обычного: воспроизведите на двух машинах, приложите лог звонка и запись экрана, сравните с версией 4.2.`).join('\n\n');
+  const f = (id: string, name: string, mime: string, size: number, image = false) =>
+    create(FileMetaSchema, { id, workspaceId: IDS.workspaces.main, name, mime, size: BigInt(size), ...(image ? { width: 720, height: 1280, thumbnailUrl: `/api/files/${id}/thumbnail` } : {}) });
+  t.task.attachments = [
+    f(IDS.files.pdf, 'Отчёт по нагрузочному тестированию эхоподавления, итоговая версия для руководства 2026.pdf', 'application/pdf', 245_760),
+    f(IDS.files.sheet, 'График отпусков 2026.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 19_456),
+    f(IDS.files.portrait, 'IMG_2041.png', 'image/png', 1_048_576, true),
+  ];
+  t.task.attachmentCount = 3;
 }
 
 /**

@@ -405,6 +405,8 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.labelsMore': '+{n} more labels',
   'boards.imageGone': 'Image removed from attachments',
   'boards.attach': 'Attach',
+  'boards.files': 'Files',
+  'boards.filesJump': 'Files: {n}. Go to files',
   'boards.removeAttachment': 'Remove {name}',
   'boards.addSubtask': 'Add sub-task',
   'boards.subtaskPlaceholder': 'Sub-task title',

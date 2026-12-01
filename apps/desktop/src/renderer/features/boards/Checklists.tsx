@@ -21,6 +21,7 @@ import {
 import { checklistProgress, checklistsOf, useBoards } from '../../stores/boards';
 import { useWorkspaces } from '../../stores/workspaces';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
+import { SectionHeading } from './SectionHeading';
 
 /** ≤ 10 checklists per task, ≤ 100 items each, titles ≤ 100, items ≤ 500 (ADR-0058 §2). */
 const MAX_CHECKLISTS = 10;
@@ -60,10 +61,9 @@ export function Checklists({ taskId, workspaceId, canEdit, subtasks }: { taskId:
   );
   return (
     <section className="flex flex-col gap-2" aria-label={t('boards.cl.title')} data-testid="task-checklists">
-      <h3 className="flex items-center gap-1.5 text-caption font-semibold text-muted">
-        <ListChecks className="size-3.5" aria-hidden /> {t('boards.cl.title')}
+      <SectionHeading icon={ListChecks} title={t('boards.cl.title')}>
         <Progress taskId={taskId} />
-      </h3>
+      </SectionHeading>
       {ids.map((id) => (
         <ChecklistBlock key={id} taskId={taskId} id={id} canEdit={editable} subtasks={subtasks} />
       ))}
