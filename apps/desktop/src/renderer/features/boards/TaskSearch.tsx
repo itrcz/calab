@@ -2,12 +2,14 @@ import * as Popover from '../../components/radix/popover';
 import { BoardStatusType, type Task, type TaskSearchSnippet } from '@calaba/protocol';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { ArrowDown, ArrowUp, Bookmark, CornerDownLeft, ListFilter, Search } from 'lucide-react';
-import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Choice } from '../../components/Choice';
+import { ResizeHandle } from '../../components/ResizeHandle';
 import { Button, IconButton, Input, Spinner, cx } from '../../components/ui';
 import { t, type MessageKey } from '../../i18n';
 import { ageOf } from '../../lib/boards/age';
 import { EMPTY_FILTER, activeConds, type FilterState } from '../../lib/boards/filter';
+import { COL_MAX, COL_MIN, clampCol, loadCols, saveCols, type ColWidths, type ResizableCol } from '../../lib/boards/searchCols';
 import { SEARCH_STATES, hasConditions, isModified, nextSort, queryKey, soleBoard, sortOf, type SearchState, type SortColumn, type TaskQuery } from '../../lib/boards/taskSearch';
 import { log } from '../../lib/log';
 import { useMobile } from '../../lib/mobile';
@@ -15,6 +17,7 @@ import { openFoundTask, saveSearch, searchTasksPage, updateSavedSearch } from '.
 import type { TabClickEvent } from '../../services/taskTab';
 import { useBoards } from '../../stores/boards';
 import { prefsOf, useBoardsUi } from '../../stores/boardsUi';
+import { myUserId } from '../../stores/session';
 import { queryOf, useTaskSearch } from '../../stores/taskSearch';
 import { Snippet, Words } from '../search/hitParts';
 import { AssigneeStack } from './AssigneeStack';
@@ -205,11 +208,16 @@ export const TaskSearch = forwardRef<
   const onSort = useCallback((col: SortColumn) => onQuery({ ...query, sort: nextSort(query.sort, col) }), [query, onQuery]);
   const showBoard = !boardId;
   const failed = !!res?.failed;
+  // Column widths are CSS variables on the list: a drag writes the style, no row re-renders (CBF-221).
+  const [cols] = useState(() => makeCols(myUserId()));
+  useLayoutEffect(() => cols.apply(), [cols]);
+  // «Ключ» fits its longest key until the user sets a width.
+  useLayoutEffect(() => cols.fitKey(), [cols, rows, keyTask, mobile, showBoard]);
 
   return (
     <div className="@container flex min-h-0 flex-1 flex-col" data-testid={`task-search-${variant}`}>
       <SearchBar workspaceId={workspaceId} boardId={boardId} query={query} onQuery={onQuery} variant={variant} busy={busy} />
-      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" aria-busy={busy || undefined} data-testid="task-search-list">
+      <div ref={(el) => cols.attach(el)} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" aria-busy={busy || undefined} data-testid="task-search-list">
         {!enabled ? (
           <p className="px-6 py-10 text-center text-body text-muted" data-testid="task-search-hint">
             {t('ts.hint')}
@@ -226,7 +234,7 @@ export const TaskSearch = forwardRef<
           </p>
         ) : (
           <>
-            {mobile ? null : <HeaderRow sorting={sorting} onSort={onSort} showBoard={showBoard} />}
+            {mobile ? null : <HeaderRow sorting={sorting} onSort={onSort} showBoard={showBoard} cols={cols} />}
             <div id={`task-search-${variant}-list`} role="listbox" aria-label={t('ts.results')}>
             {keyTask ? <KeyRow task={keyTask} selected={cur === 0 && variant === 'dialog'} onPick={pick} onHover={() => setSel(0)} /> : null}
             {rows.map((id, i) => (
@@ -396,8 +404,9 @@ function SaveButton({ workspaceId, query }: { workspaceId: string; query: TaskQu
 
 // ------------------------------------------------------------------ rows
 
-const GRID = 'grid grid-cols-[64px_minmax(0,1fr)_120px_92px_76px] @[720px]:grid-cols-[64px_minmax(0,1fr)_120px_132px_92px_76px] items-center gap-x-3 px-3';
-const GRID_NO_BOARD = 'grid grid-cols-[64px_minmax(0,1fr)_120px_92px_76px] items-center gap-x-3 px-3';
+// Literal class strings (Tailwind scans the source): «Название» takes what the fixed columns leave.
+const GRID = 'grid grid-cols-[var(--ts-w-key,64px)_minmax(0,1fr)_var(--ts-w-status,120px)_var(--ts-w-assignee,92px)_var(--ts-w-updated,76px)] @[720px]:grid-cols-[var(--ts-w-key,64px)_minmax(0,1fr)_var(--ts-w-status,120px)_var(--ts-w-board,132px)_var(--ts-w-assignee,92px)_var(--ts-w-updated,76px)] items-center gap-x-3 px-3';
+const GRID_NO_BOARD = 'grid grid-cols-[var(--ts-w-key,64px)_minmax(0,1fr)_var(--ts-w-status,120px)_var(--ts-w-assignee,92px)_var(--ts-w-updated,76px)] items-center gap-x-3 px-3';
 
 const COLS: ReadonlyArray<{ col: SortColumn; label: MessageKey; board?: boolean; end?: boolean }> = [
   { col: 'key', label: 'ts.col.key' },
@@ -408,25 +417,115 @@ const COLS: ReadonlyArray<{ col: SortColumn; label: MessageKey; board?: boolean;
   { col: 'updated', label: 'ts.col.updated', end: true },
 ];
 
-const HeaderRow = memo(function HeaderRow({ sorting, onSort, showBoard }: { sorting: { col: string; desc: boolean } | null; onSort: (c: SortColumn) => void; showBoard: boolean }): ReactNode {
+const TITLE_MIN = 140;
+
+interface ColsApi {
+  attach: (el: HTMLElement | null) => void;
+  width: (col: ResizableCol) => number;
+  max: (col: ResizableCol) => number;
+  preview: (col: ResizableCol, w: number) => void;
+  commit: (col: ResizableCol, w: number) => void;
+  fit: (col: ResizableCol) => void;
+  apply: () => void;
+  fitKey: () => void;
+}
+
+/**
+ * The widths as `--ts-w-<col>` on the list element (the grid templates read them). Dragging only
+ * writes the style; release stores the width. Double click on a divider fits the column to its
+ * widest cell: the track is made `max-content` for one synchronous measure.
+ */
+function makeCols(userId: string): ColsApi {
+  const stored: ColWidths = loadCols(userId);
+  let host: HTMLElement | null = null;
+  const root = (): HTMLElement | null => host;
+  const set = (col: ResizableCol, v: string): void => root()?.style.setProperty(`--ts-w-${col}`, v);
+  const cells = (col: string): HTMLElement[] => [...(root()?.querySelectorAll<HTMLElement>(`[data-col="${col}"]`) ?? [])];
+  const width = (col: ResizableCol): number => root()?.querySelector<HTMLElement>(`[data-testid="task-search-head"] [data-col="${col}"]`)?.getBoundingClientRect().width ?? 0;
+  const natural = (col: ResizableCol): number => {
+    const el = root();
+    if (!el) return 0;
+    const prev = el.style.getPropertyValue(`--ts-w-${col}`);
+    set(col, 'max-content');
+    let m = 0;
+    for (const x of cells(col)) m = Math.max(m, x.getBoundingClientRect().width);
+    if (prev) set(col, prev);
+    else el.style.removeProperty(`--ts-w-${col}`);
+    return m > 0 ? Math.ceil(m) + 1 : 0;
+  };
+  const api: ColsApi = {
+    attach: (el) => {
+      host = el;
+    },
+    width,
+    max: (col) => {
+      const title = root()?.querySelector<HTMLElement>('[data-testid="task-search-head"] [data-col="title"]')?.getBoundingClientRect().width ?? Infinity;
+      return Math.max(COL_MIN[col], Math.min(COL_MAX[col], width(col) + title - TITLE_MIN));
+    },
+    preview: (col, w) => set(col, `${w}px`),
+    commit: (col, w) => {
+      set(col, `${w}px`);
+      stored[col] = w;
+      saveCols(userId, stored);
+    },
+    fit: (col) => {
+      if (col === 'key') {
+        delete stored.key;
+        saveCols(userId, stored);
+        api.fitKey();
+        return;
+      }
+      const w = natural(col);
+      if (w) api.commit(col, clampCol(col, w));
+    },
+    apply: () => {
+      for (const [col, w] of Object.entries(stored) as [ResizableCol, number][]) set(col, `${w}px`);
+    },
+    fitKey: () => {
+      if (stored.key !== undefined) return;
+      const w = natural('key');
+      if (w) set('key', `${clampCol('key', w)}px`);
+    },
+  };
+  return api;
+}
+
+const HeaderRow = memo(function HeaderRow({ sorting, onSort, showBoard, cols }: { sorting: { col: string; desc: boolean } | null; onSort: (c: SortColumn) => void; showBoard: boolean; cols: ColsApi }): ReactNode {
   return (
     <div className={cx(showBoard ? GRID : GRID_NO_BOARD, 'sticky top-0 z-[1] h-8 border-b border-line bg-[var(--color-bg)] text-caption text-muted')} role="presentation" data-testid="task-search-head">
       {COLS.filter((c) => showBoard || !c.board).map((c) => {
         const on = sorting?.col === c.col;
         const desc = !!sorting?.desc;
+        const rc: ResizableCol | null = c.col === 'title' ? null : (c.col as ResizableCol);
         return (
-          <button
-            key={c.col}
-            type="button"
-            onClick={() => onSort(c.col)}
-            className={cx('flex min-w-0 items-center gap-1 truncate text-left hover:text-fg', c.board && 'hidden @[720px]:flex', c.end && 'justify-end', on && 'font-medium text-fg')}
-            aria-label={t('ts.sortBy', { col: t(c.label) })}
-            aria-sort={on ? (desc ? 'descending' : 'ascending') : undefined}
-            data-testid={`task-search-sort-${c.col}`}
-          >
-            <span className="truncate">{t(c.label)}</span>
-            {on ? desc ? <ArrowDown className="size-3 shrink-0" aria-hidden /> : <ArrowUp className="size-3 shrink-0" aria-hidden /> : null}
-          </button>
+          <div key={c.col} className={cx('relative flex min-w-0', c.board && 'hidden @[720px]:flex')} data-col={c.col}>
+            <button
+              type="button"
+              onClick={() => onSort(c.col)}
+              className={cx('flex min-w-0 flex-1 items-center gap-1 truncate text-left hover:text-fg', c.end && 'justify-end', on && 'font-medium text-fg')}
+              aria-label={t('ts.sortBy', { col: t(c.label) })}
+              aria-sort={on ? (desc ? 'descending' : 'ascending') : undefined}
+              data-testid={`task-search-sort-${c.col}`}
+            >
+              <span className="truncate">{t(c.label)}</span>
+              {on ? desc ? <ArrowDown className="size-3 shrink-0" aria-hidden /> : <ArrowUp className="size-3 shrink-0" aria-hidden /> : null}
+            </button>
+            {rc ? (
+              // «Ключ» grows to the right; the columns right of «Название» grow to the left (it gives way).
+              <div className={cx('absolute inset-y-0 flex', rc === 'key' ? 'right-[-6px]' : 'left-[-6px]')}>
+                <ResizeHandle
+                  edge={rc === 'key' ? 'right' : 'left'}
+                  width={() => cols.width(rc)}
+                  min={COL_MIN[rc]}
+                  max={() => cols.max(rc)}
+                  label={t('ts.colResize', { col: t(c.label) })}
+                  onChange={(w, final) => (final ? cols.commit(rc, w) : cols.preview(rc, w))}
+                  onReset={() => cols.fit(rc)}
+                  testId={`task-search-resize-${rc}`}
+                />
+              </div>
+            ) : null}
+          </div>
         );
       })}
     </div>
@@ -517,7 +616,7 @@ const ResultRow = memo(function ResultRow({
     </span>
   ) : null;
   const statusCell = status ? (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <span data-col="status" className="flex min-w-0 items-center gap-1.5">
       <StatusIcon type={status.type} color={status.color} icon={status.icon} />
       <span className="truncate">{status.name}</span>
     </span>
@@ -565,7 +664,7 @@ const ResultRow = memo(function ResultRow({
       data-testid="task-search-row"
       data-archived={archived || undefined}
     >
-      <span className={cx('truncate tabular-nums text-muted', archived && 'line-through decoration-[var(--color-fill-hover)]')}>
+      <span data-col="key" className={cx('overflow-hidden whitespace-nowrap tabular-nums text-muted', archived && 'line-through decoration-[var(--color-fill-hover)]')}>
         <Words text={task.key} q={q} />
       </span>
       <span className="flex min-w-0 flex-col">
@@ -579,15 +678,15 @@ const ResultRow = memo(function ResultRow({
       </span>
       {statusCell}
       {showBoard ? (
-        <span className="hidden min-w-0 items-center gap-1.5 text-muted @[720px]:flex">
+        <span data-col="board" className="hidden min-w-0 items-center gap-1.5 text-muted @[720px]:flex">
           <span className="w-4 shrink-0 text-center text-[13px] leading-none" aria-hidden>
             {boardEmoji || '📋'}
           </span>
           <span className="truncate">{boardName}</span>
         </span>
       ) : null}
-      <span className="flex min-w-0 items-center">{task.assignees.length ? <AssigneeStack workspaceId={workspaceId} assignees={task.assignees} /> : null}</span>
-      <span className="truncate text-right text-caption tabular-nums text-muted">{age ? t(age.key, { n: age.n }) : ''}</span>
+      <span data-col="assignee" className="flex min-w-0 items-center">{task.assignees.length ? <AssigneeStack workspaceId={workspaceId} assignees={task.assignees} /> : null}</span>
+      <span data-col="updated" className="truncate text-right text-caption tabular-nums text-muted">{age ? t(age.key, { n: age.n }) : ''}</span>
     </div>
   );
 });

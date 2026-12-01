@@ -27,6 +27,7 @@ export const zhTaskSearch = {
   'ts.col.status': '状态',
   'ts.col.assignee': '负责人',
   'ts.col.updated': '更新时间',
+  'ts.colResize': '“{col}”列宽',
   'ts.archived': '已归档',
   'ts.cancelled': '已取消',
   'ts.openKey': '打开 {key}',

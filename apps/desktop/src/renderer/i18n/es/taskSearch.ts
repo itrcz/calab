@@ -27,6 +27,7 @@ export const esTaskSearch = {
   'ts.col.status': 'Estado',
   'ts.col.assignee': 'Responsable',
   'ts.col.updated': 'Actualizada',
+  'ts.colResize': 'Ancho de la columna «{col}»',
   'ts.archived': 'Archivada',
   'ts.cancelled': 'Cancelada',
   'ts.openKey': 'Abrir {key}',

@@ -27,6 +27,7 @@ export const enTaskSearch = {
   'ts.col.status': 'Status',
   'ts.col.assignee': 'Assignee',
   'ts.col.updated': 'Updated',
+  'ts.colResize': 'Width of the “{col}” column',
   'ts.archived': 'Archived',
   'ts.cancelled': 'Cancelled',
   'ts.openKey': 'Open {key}',

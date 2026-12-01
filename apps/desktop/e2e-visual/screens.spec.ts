@@ -1335,6 +1335,37 @@ test('quick-switcher', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-saved-search');
 });
 
+// CBF-221: a long key stays whole, «Название» takes the free width, a divider drag resizes, double click fits.
+test('quick-switcher-tasks-long', async ({ open, win, mock, shot }) => {
+  mock.setClock(NOW.getTime());
+  await open();
+  const longTask = mock.boards.taskByKey('CAL-1');
+  if (!longTask) throw new Error('no CAL-1');
+  longTask.task.key = 'DEVELOPMENT-1904';
+  longTask.task.title = 'Очень длинное название задачи про доску, которое занимает всё свободное место в таблице результатов поиска';
+  await mainWindow(win, mock);
+  await win.keyboard.press(`${MOD}+k`);
+  await win.getByTestId('search-mode-tasks').click();
+  await win.keyboard.type('доск');
+  const keyCell = win.getByTestId('task-search-row').locator('[data-col="key"]').filter({ hasText: 'DEVELOPMENT-1904' });
+  await expect(keyCell).toHaveCount(1);
+  expect(await keyCell.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'quick-switcher-tasks-long');
+  const divider = win.getByTestId('task-search-resize-assignee');
+  const box = await divider.boundingBox();
+  if (!box) throw new Error('no divider');
+  await win.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await win.mouse.down();
+  await win.mouse.move(box.x - 60, box.y + box.height / 2, { steps: 4 });
+  await win.mouse.up();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'quick-switcher-tasks-resized', { axe: false });
+  await divider.dblclick();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'quick-switcher-tasks-fit', { axe: false });
+});
+
 test('quick-switcher-filtered', async ({ open, win, mock, shot }) => {
   await open();
   await mainWindow(win, mock);

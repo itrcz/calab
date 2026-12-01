@@ -27,6 +27,7 @@ export const ruTaskSearch = {
   'ts.col.status': 'Статус',
   'ts.col.assignee': 'Исполнитель',
   'ts.col.updated': 'Обновлена',
+  'ts.colResize': 'Ширина колонки «{col}»',
   'ts.archived': 'В архиве',
   'ts.cancelled': 'Отменена',
   'ts.openKey': 'Открыть {key}',
