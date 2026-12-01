@@ -1,7 +1,7 @@
 import { seedInlineButtons } from '../e2e-support/inline-buttons';
 import { readFileSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
-import { AiState, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingStatus, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
+import { AiState, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingStatus, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
 import type { Locator, Page } from '@playwright/test';
 import { FREE_PLAN_LIMITS, UNFURLS, defaultSettings, mockPdf, ts } from '../e2e-support/fixtures';
 import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_UPLOAD_PROXY_413, PASSWORD, RECORDING_FIXTURE, slowWebpAnimation, type MockServer } from '../e2e-support/mock-server';
@@ -4906,6 +4906,19 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('assignee-row')).toHaveCount(2);
   await expect(panel.locator('[data-message-id]')).toHaveCount(2);
   await checkpoint(shot, 'boards-task');
+
+  // CBF-220: the relation picker shows long, similar titles whole (two lines, board under them), not «Оферта д…».
+  const mk = [...mock.boards.boards.values()].find((r) => r.board.name === 'Маркетинг');
+  expect(mk).toBeTruthy();
+  for (const title of ['[COMP] Оферта для юридических лиц: типовая форма с приложением', '[COMP] Оферта для физических лиц: публичная версия на сайте', '[COMP] Оферта партнёрская с агентским вознаграждением', '[COMP] Оферта на подписку Business: условия возврата и закрывающие документы']) {
+    mock.boards.createTask(mk?.board.id ?? '', IDS.users.anna, { title, description: '', statusId: '', priority: TaskPriority.NONE, assignees: [], labelIds: [], startOn: '', dueOn: '', estimate: 0, parentId: '', milestoneId: '', afterTaskId: '' });
+  }
+  await panel.getByTestId('relation-add').click();
+  await win.getByRole('menuitem').first().click();
+  await win.getByPlaceholder('Найти задачу…').fill('Оферта');
+  await expect(win.getByTestId('picker-option').filter({ hasText: 'Оферта' })).toHaveCount(4);
+  await checkpoint(shot, 'boards-task-relation-picker', { axe: false });
+  await win.keyboard.press('Escape');
 
   // CBF-207: the header «⋯» (and the «Перенести» submenu) opens above the task view / phone panel, whole.
   await panel.getByTestId('panel-more').click();

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { create } from '@bufbuild/protobuf';
-import { AiState, FileMetaSchema, FormerMemberReason, Plan, RecordingStatus, SipCallStatus, WorkspaceRole, ReportReason } from '@calaba/protocol';
+import { AiState, FileMetaSchema, FormerMemberReason, Plan, RecordingStatus, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
 import { ts } from '../e2e-support/fixtures';
 import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
 import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedViaMcp, settle } from './harness';
@@ -1412,6 +1412,18 @@ test('m-boards-list', async ({ page }) => {
   await expect(panel.getByTestId('prop-release')).toHaveText(['stage · 1288', 'prod · 4929cf3']);
   await panel.getByTestId('prop-release').last().evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await checkpoint(page, 'm-boards-task-release');
+  // CBF-220: the relation picker on a phone — long similar titles wrap to two lines, the board under them.
+  const mk = [...mock.boards.boards.values()].find((r) => r.board.name === 'Маркетинг');
+  expect(mk).toBeTruthy();
+  for (const title of ['[COMP] Оферта для юридических лиц: типовая форма с приложением', '[COMP] Оферта для физических лиц: публичная версия на сайте', '[COMP] Оферта партнёрская с агентским вознаграждением', '[COMP] Оферта на подписку Business: условия возврата и закрывающие документы']) {
+    mock.boards.createTask(mk?.board.id ?? '', IDS.users.anna, { title, description: '', statusId: '', priority: TaskPriority.NONE, assignees: [], labelIds: [], startOn: '', dueOn: '', estimate: 0, parentId: '', milestoneId: '', afterTaskId: '' });
+  }
+  await panel.getByTestId('relation-add').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await panel.getByTestId('relation-add').tap();
+  await page.getByRole('menuitem').first().tap();
+  await page.getByPlaceholder('Найти задачу…').fill('Оферта');
+  await expect(page.getByTestId('picker-option').filter({ hasText: 'Оферта' })).toHaveCount(4);
+  await checkpoint(page, 'm-boards-relation-picker', { axe: false });
 });
 
 // Board #115: the bot's «act on your behalf» request in the task screen and its window.

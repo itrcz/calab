@@ -82,6 +82,7 @@ export function ChoiceMenu({
   footer,
   emptyText,
   loading,
+  wrap = false,
   ...shell
 }: MenuShell & {
   groups: ReadonlyArray<PickerGroup<Choice>>;
@@ -97,6 +98,8 @@ export function ChoiceMenu({
   footer?: ReactNode;
   emptyText?: string;
   loading?: boolean;
+  /** Long names (tasks): the label wraps to two lines, the caption goes under it, the full text is the tooltip. */
+  wrap?: boolean;
 }): ReactNode {
   const [open, setOpen] = useOpen(shell);
   const input = useRef<HTMLInputElement>(null);
@@ -125,7 +128,7 @@ export function ChoiceMenu({
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
           className="mat-popover anim-in z-[var(--z-modal-popover)] flex flex-col rounded-[var(--radius-card)] p-1.5"
-          style={{ width, maxHeight: 'var(--radix-popover-content-available-height)' }}
+          style={{ width: `min(${width}px, calc(100vw - 16px))`, maxHeight: 'var(--radix-popover-content-available-height)' }}
         >
           <PickerPanel<Choice>
             groups={groups}
@@ -145,11 +148,12 @@ export function ChoiceMenu({
             renderItem={(c, active) => (
               <>
                 {c.icon ? <span className="grid size-5 shrink-0 place-items-center">{c.icon}</span> : null}
-                <span className="flex min-w-0 flex-1 flex-col" {...(c.title ? { title: c.title } : {})}>
-                  <span className="truncate">{c.label}</span>
+                <span className="flex min-w-0 flex-1 flex-col" {...(c.title ? { title: c.title } : wrap ? { title: c.caption ? `${c.label} — ${c.caption}` : c.label } : {})}>
+                  <span className={wrap ? 'line-clamp-2 break-words' : 'truncate'}>{c.label}</span>
+                  {wrap && c.caption ? <span className={cx('truncate text-caption', active ? 'opacity-75' : 'text-muted')}>{c.caption}</span> : null}
                   {c.hint || c.matchedBy ? <span className={cx('truncate text-caption', active ? 'opacity-75' : 'text-muted')}>{c.hint || c.matchedBy}</span> : null}
                 </span>
-                {c.caption ? <span className={cx('shrink-0 text-caption', active ? 'opacity-75' : 'text-muted')}>{c.caption}</span> : null}
+                {c.caption && !wrap ? <span className={cx('shrink-0 text-caption', active ? 'opacity-75' : 'text-muted')}>{c.caption}</span> : null}
                 {c.note ? <span className={cx('shrink-0 text-caption tabular-nums', active ? 'opacity-75' : 'text-muted')}>{c.note}</span> : null}
                 {c.checked ? <Check className="size-3.5 shrink-0" aria-label={t('boards.selected')} /> : <span className="size-3.5 shrink-0" />}
                 {digits ? (

@@ -1199,7 +1199,7 @@ export function Relations({ task, canEdit }: { task: Task; ids: string[]; canEdi
             onInput('');
           }}
           groups={[{ id: 't', label: '', items: choices }]}
-          width={380} onPick={(c) => void setRelation(task.id, c.id, kind, true)} onInput={onInput} placeholder={t('boards.menu.task')} label={t('boards.addRelation')} loading={loading} emptyText={t('boards.noTasksToLink')}>
+          width={720} wrap onPick={(c) => void setRelation(task.id, c.id, kind, true)} onInput={onInput} placeholder={t('boards.menu.task')} label={t('boards.addRelation')} loading={loading} emptyText={t('boards.noTasksToLink')}>
           <span className="block h-0" />
         </ChoiceMenu>
       ) : null}
