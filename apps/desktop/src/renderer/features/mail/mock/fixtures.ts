@@ -1,4 +1,5 @@
-import type { MailAccount, MailAddress, MailAttachment, MailFolder, MailFolderRole } from '../../../../shared/mail';
+import { parseInvite } from '../../../../shared/invite';
+import type { MailAccount, MailAddress, MailAttachment, MailFolder, MailFolderRole, MailInvite } from '../../../../shared/mail';
 
 /**
  * Deterministic mock mailbox (ADR-0088 §7 mock): two accounts, standard folders, ~60 threads in
@@ -31,6 +32,8 @@ export interface MockMessage {
   html: string | null;
   text: string | null;
   attachments: MailAttachment[];
+  /** A meeting card (CBF-203): the parsed calendar part. */
+  invite?: MailInvite;
   inReplyTo: string;
   references: string[];
   remoteImages: boolean;
@@ -205,6 +208,7 @@ export function mockMessages(): MockMessage[] {
       id,
     };
     full.attachments = full.attachments.map((a, i) => ({ ...a, id: a.id || `${id}-a${i + 1}` }));
+    if (full.invite) full.invite = { ...full.invite, attachmentId: full.attachments[0]?.id ?? '' };
     out.push(full);
     return full;
   };
@@ -322,6 +326,57 @@ export function mockMessages(): MockMessage[] {
       { id: '', name: 'spravka.pdf', mime: 'application/pdf', size: 310_920, inline: false },
       { id: '', name: 'photo.jpg', mime: 'image/jpeg', size: 820_114, inline: false },
     ],
+  });
+
+  // ---- Outlook / Exchange invitations (CBF-203): REQUEST with a Windows zone, and its CANCEL ----
+  const outlookIcs = (method: string, summary: string, uid: string, who: string[]): string =>
+    [
+      'BEGIN:VCALENDAR',
+      `METHOD:${method}`,
+      'VERSION:2.0',
+      'BEGIN:VTIMEZONE',
+      'TZID:Russian Standard Time',
+      'BEGIN:STANDARD',
+      'DTSTART:16010101T000000',
+      'TZOFFSETFROM:+0300',
+      'TZOFFSETTO:+0300',
+      'END:STANDARD',
+      'END:VTIMEZONE',
+      'BEGIN:VEVENT',
+      'ORGANIZER;CN=Дмитрий Волков:MAILTO:d.volkov@corp.example',
+      ...who.map((n, i) => `ATTENDEE;ROLE=${i === 4 ? 'OPT-' : 'REQ-'}PARTICIPANT;RSVP=TRUE;CN=${n}:MAILTO:p${String(i)}@corp.example`),
+      `SUMMARY:${summary}`,
+      'DTSTART;TZID=Russian Standard Time:20261117T170000',
+      'DTEND;TZID=Russian Standard Time:20261117T180000',
+      `UID:${uid}`,
+      'LOCATION:https://meet.corp.example/j/48213377',
+      'END:VEVENT',
+      'END:VCALENDAR',
+      '',
+    ].join('\r\n');
+  const attendees = ['Анна Соколова', 'Борис Ким', 'Елена Орлова', 'Игорь Левин', 'Мария Фролова', 'Олег Тихонов'];
+  const requestIcs = outlookIcs('REQUEST', 'Планирование релиза 4.28', 'mock-outlook-uid-1', attendees);
+  msg({
+    accountId: 'acc-work',
+    folderId: folderId('acc-work', 'inbox'),
+    from: p('Дмитрий Волков', 'd.volkov@corp.example'),
+    subject: 'Приглашение: Планирование релиза 4.28',
+    text: 'Дмитрий Волков приглашает вас на встречу «Планирование релиза 4.28».',
+    date: MOCK_NOW - 1 * H,
+    seen: false,
+    attachments: [{ id: '', name: 'invite.ics', mime: 'text/calendar', size: requestIcs.length, inline: false }],
+    invite: parseInvite(requestIcs, '') ?? undefined,
+  });
+  const cancelIcs = outlookIcs('CANCEL', 'Синк по инфраструктуре', 'mock-outlook-uid-2', attendees.slice(0, 2));
+  msg({
+    accountId: 'acc-work',
+    folderId: folderId('acc-work', 'inbox'),
+    from: p('Дмитрий Волков', 'd.volkov@corp.example'),
+    subject: 'Отменено: Синк по инфраструктуре',
+    text: 'Встреча «Синк по инфраструктуре» отменена.',
+    date: MOCK_NOW - 2 * H,
+    attachments: [{ id: '', name: 'invite.ics', mime: 'text/calendar', size: cancelIcs.length, inline: false }],
+    invite: parseInvite(cancelIcs, '') ?? undefined,
   });
 
   // ---- Sent mail of both accounts ----

@@ -568,6 +568,7 @@ export function createMockMailApi(opts: MockMailOptions = {}): MailApi {
           html: m.html,
           text: m.text,
           attachments: clone(m.attachments),
+          ...(m.invite ? { invite: clone(m.invite) } : {}),
           inReplyTo: m.inReplyTo,
           references: [...m.references],
           remoteImages: m.remoteImages,

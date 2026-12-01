@@ -28,7 +28,8 @@ export function fileIcon(mime: string, cls = 'size-5 shrink-0 text-muted'): Reac
  */
 export function AttachmentStrip({ message }: { message: MailMessage }): ReactNode {
   const api = mailApi();
-  const list = message.attachments.filter((a) => !a.inline);
+  // The calendar part read as a meeting card (CBF-203) is not a file to show.
+  const list = message.attachments.filter((a) => !a.inline && !(message.invite && message.invite.method !== 'REPLY' && a.id === message.invite.attachmentId));
   if (!list.length || !api) return null;
   const images = list.filter((a) => PREVIEW.test(a.mime));
   const gallery: LightboxImage[] = images.map((a) => ({ fileId: `mail:${message.id}:${a.id}`, name: a.name, mime: a.mime, width: 0, height: 0, src: api.attachmentUrl(message.id, a.id) }));

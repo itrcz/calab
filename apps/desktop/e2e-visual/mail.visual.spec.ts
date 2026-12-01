@@ -103,6 +103,26 @@ test('mail-folders', async ({ open, win, shot }) => {
   await checkpoint(shot, 'mail-settings-rules');
   await win.keyboard.press('Escape');
 
+  // CBF-203: an Outlook invitation (text/calendar, TZID Russian Standard Time) shows a meeting card
+  // with the time in the reader's zone; «Добавить в календарь» → «Уже в календаре»; CANCEL → cancelled.
+  await win.getByTestId('mail-search').fill('Планирование релиза');
+  await win.getByTestId('mail-row').filter({ hasText: 'Планирование релиза' }).first().click();
+  const invite = win.getByTestId('mail-invite');
+  await expect(invite).toBeVisible({ timeout: 10_000 });
+  await expect(invite).toContainText('Планирование релиза 4.28');
+  await expect(win.getByTestId('mail-attachments')).toHaveCount(0);
+  await checkpoint(shot, 'mail-invite');
+  await win.getByTestId('mail-invite-attendees').getByRole('button').click();
+  await win.getByTestId('mail-invite-add').click();
+  await expect(win.getByTestId('mail-invite-added')).toBeVisible({ timeout: 10_000 });
+  await checkpoint(shot, 'mail-invite-added');
+  await win.getByTestId('mail-search').fill('Синк по инфраструктуре');
+  await win.getByTestId('mail-row').filter({ hasText: 'Отменено' }).first().click();
+  await expect(win.getByTestId('mail-invite')).toHaveAttribute('data-state', 'cancelled');
+  await expect(win.getByTestId('mail-invite-add')).toHaveCount(0);
+  await checkpoint(shot, 'mail-invite-cancelled');
+  await win.getByTestId('mail-search').fill('');
+
   // ADR-0146: in a call the island is folded into my avatar on the rail (with the call mark);
   // the mail columns reserve nothing for it — no fade, no spacer, the lists run to the bottom.
   await joinVoice(win);

@@ -41,6 +41,7 @@ import {
   mailMethods,
 } from '../../shared/mail';
 import { appPasswordUrl, discover, domainOf, providerByDomain, resolveLogin, STEP_TIMEOUT_MS, type DiscoverNet } from './discover';
+import { findInvite, INVITE_FILE_NAME, isCalendarPart } from '../../shared/invite';
 import { classify, errorDetail, invalid, mailError, notFound } from './errors';
 import { accountOf, ATTACHMENT_ID_RE, folderId, parseFolderId, parseMessageId, parseSeqId } from './ids';
 import type { MailTls } from './net';
@@ -573,11 +574,16 @@ export class MailEngine {
       if (!h || !body) throw notFound('message');
     }
     const { uid: _u, folderRow: _f, bodyHash: _b, references: _r, inReplyTo: _i, ...header } = h;
+    const stored = acc.store.attachments(mid);
+    // A calendar part (by MIME type) is read as a meeting card (CBF-203); unreadable ones stay downloadable.
+    const invite = findInvite(stored.filter((a) => isCalendarPart(a.mime, a.name) && a.hash).map((a) => ({ id: a.id, mime: a.mime, name: a.name, data: acc.store.getBlob(a.hash as string) })));
     return {
       ...header,
       html: body.html,
       text: body.text,
-      attachments: acc.store.attachments(mid).map(({ hash: _h, ...a }) => a),
+      // Bodies cached before CBF-203 hold a nameless calendar part as «attachment-N».
+      attachments: stored.map(({ hash: _h, ...a }) => (/^attachment-\d+$/.test(a.name) && isCalendarPart(a.mime) ? { ...a, name: INVITE_FILE_NAME } : a)),
+      ...(invite ? { invite } : {}),
       inReplyTo: body.inReplyTo || h.inReplyTo,
       references: body.references.length ? body.references : h.references,
       remoteImages: body.remoteImages,

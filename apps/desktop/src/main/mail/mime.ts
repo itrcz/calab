@@ -4,6 +4,7 @@
  */
 import { simpleParser, type AddressObject, type ParsedMail, type SimpleParserOptions } from 'mailparser';
 import type { MailAddress, MailAttachment } from '../../shared/mail';
+import { INVITE_FILE_NAME, isCalendarPart } from '../../shared/invite';
 import { sniffCharset, SniffingIconv, trimUtf8Tail } from './charset';
 import type { StoredBody } from './store';
 
@@ -245,7 +246,7 @@ function toParsed(p: ParsedMail): ParsedBody {
   const attachments = p.attachments.map((a, i) => {
     const att: MailAttachment & { data: Uint8Array } = {
       id: String(i),
-      name: a.filename ?? (a.contentType.startsWith('image/') ? `image-${String(i + 1)}` : `attachment-${String(i + 1)}`),
+      name: a.filename ?? (isCalendarPart(a.contentType) ? INVITE_FILE_NAME : a.contentType.startsWith('image/') ? `image-${String(i + 1)}` : `attachment-${String(i + 1)}`),
       mime: a.contentType.toLowerCase(),
       size: a.size,
       inline: a.contentDisposition === 'inline' || (!!a.cid && !!html?.includes(`cid:${a.cid}`)),

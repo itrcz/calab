@@ -12,6 +12,7 @@ import { useMailUi } from '../../stores/mailUi';
 import { menuBox, menuItem, menuLabel } from '../shell/menu';
 import { autoReadDue, deleteOpenForever, MAIL_KEYS, moveOpen, noteManualRead, replyOpen, toggleOpenFlag, toggleOpenRead } from './actions';
 import { AttachmentStrip } from './Attachments';
+import { InviteCard } from './InviteCard';
 import { addressFull, addressLabel, avatarTone, folderLabel, mailHeaderTime, mailInitials, mailListTime, ROLE_ORDER } from './format';
 import { parseMailto } from './mailLink';
 import { UserAvatar, UserName, useMailUser } from './people';
@@ -106,6 +107,7 @@ function OpenMessage({ header }: { header: MailHeader }): ReactNode {
       </header>
       {details ? <Details header={header} /> : null}
       <ActionBar header={header} />
+      {body?.invite && body.invite.method !== 'REPLY' ? <InviteCard invite={body.invite} /> : null}
       {body?.remoteImages ? <RemoteBar message={body} /> : null}
       {body ? <Body message={body} /> : bodyState === 'error' ? <BodyError id={header.id} /> : <BodyLoading />}
       {body ? <AttachmentStrip message={body} /> : null}

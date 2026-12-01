@@ -323,6 +323,43 @@ export interface MailAttachment {
   inline: boolean;
 }
 
+export interface MailInvitePerson {
+  name: string;
+  email: string;
+  optional?: boolean;
+}
+
+/**
+ * A meeting invitation read from a calendar part of the message (CBF-203, shared/invite.ts). Instants
+ * are absolute (the renderer shows them in the reader's zone); an all-day event carries its dates.
+ */
+export interface MailInvite {
+  /** The attachment it was read from (hidden from the attachment strip). */
+  attachmentId: string;
+  /** iTIP METHOD: REQUEST, CANCEL, PUBLISH, REPLY … */
+  method: string;
+  uid: string;
+  sequence: number;
+  title: string;
+  description: string;
+  location: string;
+  /** Epoch ms. */
+  start: number;
+  end: number;
+  allDay: boolean;
+  /** `YYYY-MM-DD` of an all-day event's first / last day. */
+  startDay?: string;
+  endDay?: string;
+  /** The organizer's IANA zone ('' = unknown / floating). */
+  tz: string;
+  organizer?: MailInvitePerson;
+  attendees: MailInvitePerson[];
+  /** METHOD:CANCEL or STATUS:CANCELLED. */
+  cancelled: boolean;
+  /** Has an RRULE: «Add to calendar» adds the first occurrence only. */
+  repeats?: boolean;
+}
+
 /**
  * A full message. `messages.get` may download the body first (it is cached on disk, LRU, §3) — the
  * call resolves once the body is local.
@@ -336,6 +373,8 @@ export interface MailMessage extends MailHeader {
   /** The text/plain part (or text derived from the HTML when there is none); null = no text either. */
   text: string | null;
   attachments: MailAttachment[];
+  /** A meeting invitation in a calendar part (CBF-203); its attachment is not listed in the strip. */
+  invite?: MailInvite;
   /** In-Reply-To header ('' = none). */
   inReplyTo: string;
   /** References header, oldest first. */
