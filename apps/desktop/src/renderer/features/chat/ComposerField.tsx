@@ -1,7 +1,8 @@
 /**
  * The room-agnostic core of the chat composer (docs/08 «Композер»): the rounded field with autosize,
  * the one-line placeholder stand-in, the emoji button, the round send button, the edit / reply strip
- * and the @ autocomplete state. The chat's Composer and the comments' CommentComposer (canvas,
+ * the @ autocomplete state, and the formatting of a selection (hotkeys, the bar over it, the desktop
+ * context menu — docs/08 «Форматирование в поле»). The chat's Composer and the comments' CommentComposer (canvas,
  * meetings — owner 23.10: «как в чате») are both built from these, so the two cannot drift apart.
  */
 import { ArrowUp, Check, Maximize2, Smile } from 'lucide-react';
