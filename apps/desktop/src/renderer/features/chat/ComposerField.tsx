@@ -222,9 +222,10 @@ export function ComposerField({
   };
   // Desktop: a right click on a selection gets the menu with «Форматирование» from main; the web
   // keeps the browser's own menu (the selection bar and the hotkeys are there).
-  const popup = platform.menu.formatPopup;
   const onContextMenu = (e: MouseEvent<HTMLTextAreaElement>): void => {
     ownContextMenu?.(e);
+    // Read on the click, not on render: the field renders where the platform has no menu bridge.
+    const popup = platform.menu.formatPopup;
     if (e.defaultPrevented || !popup || !hasSelection(e.currentTarget)) return;
     e.preventDefault();
     void popup({ title: t('chat.editor.format'), items: FORMAT_KINDS.map((kind) => ({ kind, label: formatLabel(kind) })) }).then((k) => {
