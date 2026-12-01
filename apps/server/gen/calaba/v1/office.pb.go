@@ -79,7 +79,9 @@ const (
 	OfficeCapability_OFFICE_CAPABILITY_EDIT        OfficeCapability = 1 // edited in place: every save is a new version of the same item
 	OfficeCapability_OFFICE_CAPABILITY_VIEW        OfficeCapability = 2 // view only (pdf)
 	// A legacy format (doc, xls, ppt): opens read-only; «Сохранить как <convert_to>»
-	// (POST /api/office/convert) makes a NEW item next to it, the original is never written.
+	// (POST /api/office/convert) makes a NEW item next to it, «Редактировать»
+	// (POST /api/disk/items/{id}/office/upgrade) turns the item itself into <convert_to>. The
+	// legacy bytes are never written.
 	OfficeCapability_OFFICE_CAPABILITY_CONVERT OfficeCapability = 3
 )
 
@@ -124,6 +126,74 @@ func (x OfficeCapability) Number() protoreflect.EnumNumber {
 // Deprecated: Use OfficeCapability.Descriptor instead.
 func (OfficeCapability) EnumDescriptor() ([]byte, []int) {
 	return file_calaba_v1_office_proto_rawDescGZIP(), []int{1}
+}
+
+// Why a file opens read-only (OfficeConfigResponse.view_reason): the server decides, the view
+// banner says it (CBF-190). The first that applies, in this order.
+type OfficeViewReason int32
+
+const (
+	OfficeViewReason_OFFICE_VIEW_REASON_UNSPECIFIED         OfficeViewReason = 0 // OFFICE_MODE_EDIT, or a public link's visitor
+	OfficeViewReason_OFFICE_VIEW_REASON_PHONE               OfficeViewReason = 1 // the phone views only (ADR-0143 §10)
+	OfficeViewReason_OFFICE_VIEW_REASON_VIEW_ONLY_FORMAT    OfficeViewReason = 2 // pdf: never edited
+	OfficeViewReason_OFFICE_VIEW_REASON_ATTACHMENT          OfficeViewReason = 3 // a chat or task file: «Сохранить в Диск» makes an editable copy
+	OfficeViewReason_OFFICE_VIEW_REASON_TRASHED             OfficeViewReason = 4 // the item is in the trash
+	OfficeViewReason_OFFICE_VIEW_REASON_READ_ONLY_WORKSPACE OfficeViewReason = 5 // suspended, or the plan's restricted mode
+	OfficeViewReason_OFFICE_VIEW_REASON_NO_WRITE            OfficeViewReason = 6 // DISK_VIEW without DISK_WRITE («Просмотр»)
+	// doc, xls, ppt the caller may write: «Редактировать» converts the item in place
+	// (POST /api/disk/items/{id}/office/upgrade), then it opens in edit mode.
+	OfficeViewReason_OFFICE_VIEW_REASON_LEGACY_FORMAT OfficeViewReason = 7
+)
+
+// Enum value maps for OfficeViewReason.
+var (
+	OfficeViewReason_name = map[int32]string{
+		0: "OFFICE_VIEW_REASON_UNSPECIFIED",
+		1: "OFFICE_VIEW_REASON_PHONE",
+		2: "OFFICE_VIEW_REASON_VIEW_ONLY_FORMAT",
+		3: "OFFICE_VIEW_REASON_ATTACHMENT",
+		4: "OFFICE_VIEW_REASON_TRASHED",
+		5: "OFFICE_VIEW_REASON_READ_ONLY_WORKSPACE",
+		6: "OFFICE_VIEW_REASON_NO_WRITE",
+		7: "OFFICE_VIEW_REASON_LEGACY_FORMAT",
+	}
+	OfficeViewReason_value = map[string]int32{
+		"OFFICE_VIEW_REASON_UNSPECIFIED":         0,
+		"OFFICE_VIEW_REASON_PHONE":               1,
+		"OFFICE_VIEW_REASON_VIEW_ONLY_FORMAT":    2,
+		"OFFICE_VIEW_REASON_ATTACHMENT":          3,
+		"OFFICE_VIEW_REASON_TRASHED":             4,
+		"OFFICE_VIEW_REASON_READ_ONLY_WORKSPACE": 5,
+		"OFFICE_VIEW_REASON_NO_WRITE":            6,
+		"OFFICE_VIEW_REASON_LEGACY_FORMAT":       7,
+	}
+)
+
+func (x OfficeViewReason) Enum() *OfficeViewReason {
+	p := new(OfficeViewReason)
+	*p = x
+	return p
+}
+
+func (x OfficeViewReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (OfficeViewReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_calaba_v1_office_proto_enumTypes[2].Descriptor()
+}
+
+func (OfficeViewReason) Type() protoreflect.EnumType {
+	return &file_calaba_v1_office_proto_enumTypes[2]
+}
+
+func (x OfficeViewReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use OfficeViewReason.Descriptor instead.
+func (OfficeViewReason) EnumDescriptor() ([]byte, []int) {
+	return file_calaba_v1_office_proto_rawDescGZIP(), []int{2}
 }
 
 // One extension of the map.
@@ -309,10 +379,11 @@ type OfficeConfigResponse struct {
 	// The Calab host page on the Document Server's origin (infra/office/calab-editor.html): the
 	// client frames it on «Открыть» and removes the frame on close; the page loads the Document
 	// Server's api.js, so its JS never runs in the Calab page.
-	HostUrl       string        `protobuf:"bytes,5,opt,name=host_url,json=hostUrl,proto3" json:"host_url,omitempty"`
-	Format        *OfficeFormat `protobuf:"bytes,6,opt,name=format,proto3" json:"format,omitempty"`               // the opened file's entry of the map
-	ItemId        string        `protobuf:"bytes,7,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"` // the Disk item (empty for an attachment)
-	FileId        string        `protobuf:"bytes,8,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"` // the file opened: the item's current file, or the attachment
+	HostUrl       string           `protobuf:"bytes,5,opt,name=host_url,json=hostUrl,proto3" json:"host_url,omitempty"`
+	Format        *OfficeFormat    `protobuf:"bytes,6,opt,name=format,proto3" json:"format,omitempty"`                                                            // the opened file's entry of the map
+	ItemId        string           `protobuf:"bytes,7,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`                                              // the Disk item (empty for an attachment)
+	FileId        string           `protobuf:"bytes,8,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"`                                              // the file opened: the item's current file, or the attachment
+	ViewReason    OfficeViewReason `protobuf:"varint,9,opt,name=view_reason,json=viewReason,proto3,enum=calaba.v1.OfficeViewReason" json:"view_reason,omitempty"` // why mode is VIEW (UNSPECIFIED with EDIT)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -403,11 +474,25 @@ func (x *OfficeConfigResponse) GetFileId() string {
 	return ""
 }
 
+func (x *OfficeConfigResponse) GetViewReason() OfficeViewReason {
+	if x != nil {
+		return x.ViewReason
+	}
+	return OfficeViewReason_OFFICE_VIEW_REASON_UNSPECIFIED
+}
+
 // «Сохранить как docx/xlsx/pptx» of a format with convert_to (CONVERT): the Document Server
 // converts the file; the result is a NEW Disk item with its own id, the source is never written.
 // POST /api/disk/items/{id}/office/convert (no body): next to the item, DISK_VIEW on it and
 // DISK_WRITE on its folder. POST /api/workspaces/{id}/office/convert (this body): an attachment the
 // caller may read into folder parent_id of the workspace (DISK_WRITE there). 201 DiskItemResponse.
+//
+// «Редактировать» of a legacy Disk file (view_reason LEGACY_FORMAT, CBF-190):
+// POST /api/disk/items/{id}/office/upgrade (no body) converts the item IN PLACE: the same id,
+// place, links and access; the name gets convert_to (« (2)» when a live sibling has it); the
+// OOXML becomes its current file and the legacy file stays as its previous version in «История».
+// DISK_WRITE on the item; 409 in the trash, 403 in a workspace that takes no writes. Idempotent:
+// an item already converted (by another click) answers as it is. 200 DiskItemResponse.
 type OfficeConvertRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	FileId        string                 `protobuf:"bytes,1,opt,name=file_id,json=fileId,proto3" json:"file_id,omitempty"`
@@ -558,7 +643,7 @@ const file_calaba_v1_office_proto_rawDesc = "" +
 	"\n" +
 	"theme_dark\x18\x05 \x01(\tR\tthemeDark\x12\x1f\n" +
 	"\vtheme_light\x18\x06 \x01(\tR\n" +
-	"themeLight\"\x8d\x02\n" +
+	"themeLight\"\xcb\x02\n" +
 	"\x14OfficeConfigResponse\x12\x19\n" +
 	"\bdocs_url\x18\x01 \x01(\tR\adocsUrl\x12\x1f\n" +
 	"\vconfig_json\x18\x02 \x01(\tR\n" +
@@ -568,7 +653,9 @@ const file_calaba_v1_office_proto_rawDesc = "" +
 	"\bhost_url\x18\x05 \x01(\tR\ahostUrl\x12/\n" +
 	"\x06format\x18\x06 \x01(\v2\x17.calaba.v1.OfficeFormatR\x06format\x12\x17\n" +
 	"\aitem_id\x18\a \x01(\tR\x06itemId\x12\x17\n" +
-	"\afile_id\x18\b \x01(\tR\x06fileId\"L\n" +
+	"\afile_id\x18\b \x01(\tR\x06fileId\x12<\n" +
+	"\vview_reason\x18\t \x01(\x0e2\x1b.calaba.v1.OfficeViewReasonR\n" +
+	"viewReason\"L\n" +
 	"\x14OfficeConvertRequest\x12\x17\n" +
 	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12\x1b\n" +
 	"\tparent_id\x18\x02 \x01(\tR\bparentId\"|\n" +
@@ -586,7 +673,16 @@ const file_calaba_v1_office_proto_rawDesc = "" +
 	"\x1dOFFICE_CAPABILITY_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16OFFICE_CAPABILITY_EDIT\x10\x01\x12\x1a\n" +
 	"\x16OFFICE_CAPABILITY_VIEW\x10\x02\x12\x1d\n" +
-	"\x19OFFICE_CAPABILITY_CONVERT\x10\x03B\x99\x01\n" +
+	"\x19OFFICE_CAPABILITY_CONVERT\x10\x03*\xb3\x02\n" +
+	"\x10OfficeViewReason\x12\"\n" +
+	"\x1eOFFICE_VIEW_REASON_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18OFFICE_VIEW_REASON_PHONE\x10\x01\x12'\n" +
+	"#OFFICE_VIEW_REASON_VIEW_ONLY_FORMAT\x10\x02\x12!\n" +
+	"\x1dOFFICE_VIEW_REASON_ATTACHMENT\x10\x03\x12\x1e\n" +
+	"\x1aOFFICE_VIEW_REASON_TRASHED\x10\x04\x12*\n" +
+	"&OFFICE_VIEW_REASON_READ_ONLY_WORKSPACE\x10\x05\x12\x1f\n" +
+	"\x1bOFFICE_VIEW_REASON_NO_WRITE\x10\x06\x12$\n" +
+	" OFFICE_VIEW_REASON_LEGACY_FORMAT\x10\aB\x99\x01\n" +
 	"\rcom.calaba.v1B\vOfficeProtoP\x01Z6github.com/calaba/calaba/server/gen/calaba/v1;calabav1\xa2\x02\x03CXX\xaa\x02\tCalaba.V1\xca\x02\tCalaba\\V1\xe2\x02\x15Calaba\\V1\\GPBMetadata\xea\x02\n" +
 	"Calaba::V1b\x06proto3"
 
@@ -602,27 +698,29 @@ func file_calaba_v1_office_proto_rawDescGZIP() []byte {
 	return file_calaba_v1_office_proto_rawDescData
 }
 
-var file_calaba_v1_office_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_calaba_v1_office_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_calaba_v1_office_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_calaba_v1_office_proto_goTypes = []any{
 	(OfficeMode)(0),                    // 0: calaba.v1.OfficeMode
 	(OfficeCapability)(0),              // 1: calaba.v1.OfficeCapability
-	(*OfficeFormat)(nil),               // 2: calaba.v1.OfficeFormat
-	(*OfficeCapabilitiesResponse)(nil), // 3: calaba.v1.OfficeCapabilitiesResponse
-	(*OfficeConfigResponse)(nil),       // 4: calaba.v1.OfficeConfigResponse
-	(*OfficeConvertRequest)(nil),       // 5: calaba.v1.OfficeConvertRequest
-	(*CreateOfficeFileRequest)(nil),    // 6: calaba.v1.CreateOfficeFileRequest
+	(OfficeViewReason)(0),              // 2: calaba.v1.OfficeViewReason
+	(*OfficeFormat)(nil),               // 3: calaba.v1.OfficeFormat
+	(*OfficeCapabilitiesResponse)(nil), // 4: calaba.v1.OfficeCapabilitiesResponse
+	(*OfficeConfigResponse)(nil),       // 5: calaba.v1.OfficeConfigResponse
+	(*OfficeConvertRequest)(nil),       // 6: calaba.v1.OfficeConvertRequest
+	(*CreateOfficeFileRequest)(nil),    // 7: calaba.v1.CreateOfficeFileRequest
 }
 var file_calaba_v1_office_proto_depIdxs = []int32{
 	1, // 0: calaba.v1.OfficeFormat.capability:type_name -> calaba.v1.OfficeCapability
-	2, // 1: calaba.v1.OfficeCapabilitiesResponse.formats:type_name -> calaba.v1.OfficeFormat
+	3, // 1: calaba.v1.OfficeCapabilitiesResponse.formats:type_name -> calaba.v1.OfficeFormat
 	0, // 2: calaba.v1.OfficeConfigResponse.mode:type_name -> calaba.v1.OfficeMode
-	2, // 3: calaba.v1.OfficeConfigResponse.format:type_name -> calaba.v1.OfficeFormat
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	3, // 3: calaba.v1.OfficeConfigResponse.format:type_name -> calaba.v1.OfficeFormat
+	2, // 4: calaba.v1.OfficeConfigResponse.view_reason:type_name -> calaba.v1.OfficeViewReason
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_office_proto_init() }
@@ -635,7 +733,7 @@ func file_calaba_v1_office_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_office_proto_rawDesc), len(file_calaba_v1_office_proto_rawDesc)),
-			NumEnums:      2,
+			NumEnums:      3,
 			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,

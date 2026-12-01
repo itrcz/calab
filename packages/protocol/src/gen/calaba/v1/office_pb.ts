@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/office.proto.
  */
 export const file_calaba_v1_office: GenFile = /*@__PURE__*/
-  fileDesc("ChZjYWxhYmEvdjEvb2ZmaWNlLnByb3RvEgljYWxhYmEudjEijAEKDE9mZmljZUZvcm1hdBIRCglleHRlbnNpb24YASABKAkSFQoNZG9jdW1lbnRfdHlwZRgCIAEoCRIvCgpjYXBhYmlsaXR5GAMgASgOMhsuY2FsYWJhLnYxLk9mZmljZUNhcGFiaWxpdHkSEgoKY29udmVydF90bxgEIAEoCRINCgVsb3NzeRgFIAEoCCKqAQoaT2ZmaWNlQ2FwYWJpbGl0aWVzUmVzcG9uc2USDwoHZW5hYmxlZBgBIAEoCBIoCgdmb3JtYXRzGAIgAygLMhcuY2FsYWJhLnYxLk9mZmljZUZvcm1hdBIWCg5tYXhfc2l6ZV9ieXRlcxgDIAEoBBIQCghkb2NzX3VybBgEIAEoCRISCgp0aGVtZV9kYXJrGAUgASgJEhMKC3RoZW1lX2xpZ2h0GAYgASgJIswBChRPZmZpY2VDb25maWdSZXNwb25zZRIQCghkb2NzX3VybBgBIAEoCRITCgtjb25maWdfanNvbhgCIAEoCRIjCgRtb2RlGAMgASgOMhUuY2FsYWJhLnYxLk9mZmljZU1vZGUSCwoDa2V5GAQgASgJEhAKCGhvc3RfdXJsGAUgASgJEicKBmZvcm1hdBgGIAEoCzIXLmNhbGFiYS52MS5PZmZpY2VGb3JtYXQSDwoHaXRlbV9pZBgHIAEoCRIPCgdmaWxlX2lkGAggASgJIjoKFE9mZmljZUNvbnZlcnRSZXF1ZXN0Eg8KB2ZpbGVfaWQYASABKAkSEQoJcGFyZW50X2lkGAIgASgJIlsKF0NyZWF0ZU9mZmljZUZpbGVSZXF1ZXN0EhEKCXBhcmVudF9pZBgBIAEoCRIRCglleHRlbnNpb24YAiABKAkSDAoEbmFtZRgDIAEoCRIMCgRsYW5nGAQgASgJKlUKCk9mZmljZU1vZGUSGwoXT0ZGSUNFX01PREVfVU5TUEVDSUZJRUQQABIUChBPRkZJQ0VfTU9ERV9WSUVXEAESFAoQT0ZGSUNFX01PREVfRURJVBACKowBChBPZmZpY2VDYXBhYmlsaXR5EiEKHU9GRklDRV9DQVBBQklMSVRZX1VOU1BFQ0lGSUVEEAASGgoWT0ZGSUNFX0NBUEFCSUxJVFlfRURJVBABEhoKFk9GRklDRV9DQVBBQklMSVRZX1ZJRVcQAhIdChlPRkZJQ0VfQ0FQQUJJTElUWV9DT05WRVJUEANCmQEKDWNvbS5jYWxhYmEudjFCC09mZmljZVByb3RvUAFaNmdpdGh1Yi5jb20vY2FsYWJhL2NhbGFiYS9zZXJ2ZXIvZ2VuL2NhbGFiYS92MTtjYWxhYmF2MaICA0NYWKoCCUNhbGFiYS5WMcoCCUNhbGFiYVxWMeICFUNhbGFiYVxWMVxHUEJNZXRhZGF0YeoCCkNhbGFiYTo6VjFiBnByb3RvMw");
+  fileDesc("ChZjYWxhYmEvdjEvb2ZmaWNlLnByb3RvEgljYWxhYmEudjEijAEKDE9mZmljZUZvcm1hdBIRCglleHRlbnNpb24YASABKAkSFQoNZG9jdW1lbnRfdHlwZRgCIAEoCRIvCgpjYXBhYmlsaXR5GAMgASgOMhsuY2FsYWJhLnYxLk9mZmljZUNhcGFiaWxpdHkSEgoKY29udmVydF90bxgEIAEoCRINCgVsb3NzeRgFIAEoCCKqAQoaT2ZmaWNlQ2FwYWJpbGl0aWVzUmVzcG9uc2USDwoHZW5hYmxlZBgBIAEoCBIoCgdmb3JtYXRzGAIgAygLMhcuY2FsYWJhLnYxLk9mZmljZUZvcm1hdBIWCg5tYXhfc2l6ZV9ieXRlcxgDIAEoBBIQCghkb2NzX3VybBgEIAEoCRISCgp0aGVtZV9kYXJrGAUgASgJEhMKC3RoZW1lX2xpZ2h0GAYgASgJIv4BChRPZmZpY2VDb25maWdSZXNwb25zZRIQCghkb2NzX3VybBgBIAEoCRITCgtjb25maWdfanNvbhgCIAEoCRIjCgRtb2RlGAMgASgOMhUuY2FsYWJhLnYxLk9mZmljZU1vZGUSCwoDa2V5GAQgASgJEhAKCGhvc3RfdXJsGAUgASgJEicKBmZvcm1hdBgGIAEoCzIXLmNhbGFiYS52MS5PZmZpY2VGb3JtYXQSDwoHaXRlbV9pZBgHIAEoCRIPCgdmaWxlX2lkGAggASgJEjAKC3ZpZXdfcmVhc29uGAkgASgOMhsuY2FsYWJhLnYxLk9mZmljZVZpZXdSZWFzb24iOgoUT2ZmaWNlQ29udmVydFJlcXVlc3QSDwoHZmlsZV9pZBgBIAEoCRIRCglwYXJlbnRfaWQYAiABKAkiWwoXQ3JlYXRlT2ZmaWNlRmlsZVJlcXVlc3QSEQoJcGFyZW50X2lkGAEgASgJEhEKCWV4dGVuc2lvbhgCIAEoCRIMCgRuYW1lGAMgASgJEgwKBGxhbmcYBCABKAkqVQoKT2ZmaWNlTW9kZRIbChdPRkZJQ0VfTU9ERV9VTlNQRUNJRklFRBAAEhQKEE9GRklDRV9NT0RFX1ZJRVcQARIUChBPRkZJQ0VfTU9ERV9FRElUEAIqjAEKEE9mZmljZUNhcGFiaWxpdHkSIQodT0ZGSUNFX0NBUEFCSUxJVFlfVU5TUEVDSUZJRUQQABIaChZPRkZJQ0VfQ0FQQUJJTElUWV9FRElUEAESGgoWT0ZGSUNFX0NBUEFCSUxJVFlfVklFVxACEh0KGU9GRklDRV9DQVBBQklMSVRZX0NPTlZFUlQQAyqzAgoQT2ZmaWNlVmlld1JlYXNvbhIiCh5PRkZJQ0VfVklFV19SRUFTT05fVU5TUEVDSUZJRUQQABIcChhPRkZJQ0VfVklFV19SRUFTT05fUEhPTkUQARInCiNPRkZJQ0VfVklFV19SRUFTT05fVklFV19PTkxZX0ZPUk1BVBACEiEKHU9GRklDRV9WSUVXX1JFQVNPTl9BVFRBQ0hNRU5UEAMSHgoaT0ZGSUNFX1ZJRVdfUkVBU09OX1RSQVNIRUQQBBIqCiZPRkZJQ0VfVklFV19SRUFTT05fUkVBRF9PTkxZX1dPUktTUEFDRRAFEh8KG09GRklDRV9WSUVXX1JFQVNPTl9OT19XUklURRAGEiQKIE9GRklDRV9WSUVXX1JFQVNPTl9MRUdBQ1lfRk9STUFUEAdCmQEKDWNvbS5jYWxhYmEudjFCC09mZmljZVByb3RvUAFaNmdpdGh1Yi5jb20vY2FsYWJhL2NhbGFiYS9zZXJ2ZXIvZ2VuL2NhbGFiYS92MTtjYWxhYmF2MaICA0NYWKoCCUNhbGFiYS5WMcoCCUNhbGFiYVxWMeICFUNhbGFiYVxWMVxHUEJNZXRhZGF0YeoCCkNhbGFiYTo6VjFiBnByb3RvMw");
 
 /**
  * One extension of the map.
@@ -178,6 +178,13 @@ export type OfficeConfigResponse = Message<"calaba.v1.OfficeConfigResponse"> & {
    * @generated from field: string file_id = 8;
    */
   fileId: string;
+
+  /**
+   * why mode is VIEW (UNSPECIFIED with EDIT)
+   *
+   * @generated from field: calaba.v1.OfficeViewReason view_reason = 9;
+   */
+  viewReason: OfficeViewReason;
 };
 
 /**
@@ -193,6 +200,13 @@ export const OfficeConfigResponseSchema: GenMessage<OfficeConfigResponse> = /*@_
  * POST /api/disk/items/{id}/office/convert (no body): next to the item, DISK_VIEW on it and
  * DISK_WRITE on its folder. POST /api/workspaces/{id}/office/convert (this body): an attachment the
  * caller may read into folder parent_id of the workspace (DISK_WRITE there). 201 DiskItemResponse.
+ *
+ * «Редактировать» of a legacy Disk file (view_reason LEGACY_FORMAT, CBF-190):
+ * POST /api/disk/items/{id}/office/upgrade (no body) converts the item IN PLACE: the same id,
+ * place, links and access; the name gets convert_to (« (2)» when a live sibling has it); the
+ * OOXML becomes its current file and the legacy file stays as its previous version in «История».
+ * DISK_WRITE on the item; 409 in the trash, 403 in a workspace that takes no writes. Idempotent:
+ * an item already converted (by another click) answers as it is. 200 DiskItemResponse.
  *
  * @generated from message calaba.v1.OfficeConvertRequest
  */
@@ -324,7 +338,9 @@ export enum OfficeCapability {
 
   /**
    * A legacy format (doc, xls, ppt): opens read-only; «Сохранить как <convert_to>»
-   * (POST /api/office/convert) makes a NEW item next to it, the original is never written.
+   * (POST /api/office/convert) makes a NEW item next to it, «Редактировать»
+   * (POST /api/disk/items/{id}/office/upgrade) turns the item itself into <convert_to>. The
+   * legacy bytes are never written.
    *
    * @generated from enum value: OFFICE_CAPABILITY_CONVERT = 3;
    */
@@ -336,4 +352,75 @@ export enum OfficeCapability {
  */
 export const OfficeCapabilitySchema: GenEnum<OfficeCapability> = /*@__PURE__*/
   enumDesc(file_calaba_v1_office, 1);
+
+/**
+ * Why a file opens read-only (OfficeConfigResponse.view_reason): the server decides, the view
+ * banner says it (CBF-190). The first that applies, in this order.
+ *
+ * @generated from enum calaba.v1.OfficeViewReason
+ */
+export enum OfficeViewReason {
+  /**
+   * OFFICE_MODE_EDIT, or a public link's visitor
+   *
+   * @generated from enum value: OFFICE_VIEW_REASON_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * the phone views only (ADR-0143 §10)
+   *
+   * @generated from enum value: OFFICE_VIEW_REASON_PHONE = 1;
+   */
+  PHONE = 1,
+
+  /**
+   * pdf: never edited
+   *
+   * @generated from enum value: OFFICE_VIEW_REASON_VIEW_ONLY_FORMAT = 2;
+   */
+  VIEW_ONLY_FORMAT = 2,
+
+  /**
+   * a chat or task file: «Сохранить в Диск» makes an editable copy
+   *
+   * @generated from enum value: OFFICE_VIEW_REASON_ATTACHMENT = 3;
+   */
+  ATTACHMENT = 3,
+
+  /**
+   * the item is in the trash
+   *
+   * @generated from enum value: OFFICE_VIEW_REASON_TRASHED = 4;
+   */
+  TRASHED = 4,
+
+  /**
+   * suspended, or the plan's restricted mode
+   *
+   * @generated from enum value: OFFICE_VIEW_REASON_READ_ONLY_WORKSPACE = 5;
+   */
+  READ_ONLY_WORKSPACE = 5,
+
+  /**
+   * DISK_VIEW without DISK_WRITE («Просмотр»)
+   *
+   * @generated from enum value: OFFICE_VIEW_REASON_NO_WRITE = 6;
+   */
+  NO_WRITE = 6,
+
+  /**
+   * doc, xls, ppt the caller may write: «Редактировать» converts the item in place
+   * (POST /api/disk/items/{id}/office/upgrade), then it opens in edit mode.
+   *
+   * @generated from enum value: OFFICE_VIEW_REASON_LEGACY_FORMAT = 7;
+   */
+  LEGACY_FORMAT = 7,
+}
+
+/**
+ * Describes the enum calaba.v1.OfficeViewReason.
+ */
+export const OfficeViewReasonSchema: GenEnum<OfficeViewReason> = /*@__PURE__*/
+  enumDesc(file_calaba_v1_office, 2);
 

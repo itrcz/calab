@@ -19,8 +19,25 @@ enum OfficeCapability {
   OFFICE_CAPABILITY_EDIT = 1; // edited in place: every save is a new version of the same item
   OFFICE_CAPABILITY_VIEW = 2; // view only (pdf)
   // A legacy format (doc, xls, ppt): opens read-only; «Сохранить как <convert_to>»
-  // (POST /api/office/convert) makes a NEW item next to it, the original is never written.
+  // (POST /api/office/convert) makes a NEW item next to it, «Редактировать»
+  // (POST /api/disk/items/{id}/office/upgrade) turns the item itself into <convert_to>. The
+  // legacy bytes are never written.
   OFFICE_CAPABILITY_CONVERT = 3;
+}
+
+// Why a file opens read-only (OfficeConfigResponse.view_reason): the server decides, the view
+// banner says it (CBF-190). The first that applies, in this order.
+enum OfficeViewReason {
+  OFFICE_VIEW_REASON_UNSPECIFIED = 0; // OFFICE_MODE_EDIT, or a public link's visitor
+  OFFICE_VIEW_REASON_PHONE = 1; // the phone views only (ADR-0143 §10)
+  OFFICE_VIEW_REASON_VIEW_ONLY_FORMAT = 2; // pdf: never edited
+  OFFICE_VIEW_REASON_ATTACHMENT = 3; // a chat or task file: «Сохранить в Диск» makes an editable copy
+  OFFICE_VIEW_REASON_TRASHED = 4; // the item is in the trash
+  OFFICE_VIEW_REASON_READ_ONLY_WORKSPACE = 5; // suspended, or the plan's restricted mode
+  OFFICE_VIEW_REASON_NO_WRITE = 6; // DISK_VIEW without DISK_WRITE («Просмотр»)
+  // doc, xls, ppt the caller may write: «Редактировать» converts the item in place
+  // (POST /api/disk/items/{id}/office/upgrade), then it opens in edit mode.
+  OFFICE_VIEW_REASON_LEGACY_FORMAT = 7;
 }
 
 // One extension of the map.
@@ -66,6 +83,7 @@ message OfficeConfigResponse {
   OfficeFormat format = 6; // the opened file's entry of the map
   string item_id = 7; // the Disk item (empty for an attachment)
   string file_id = 8; // the file opened: the item's current file, or the attachment
+  OfficeViewReason view_reason = 9; // why mode is VIEW (UNSPECIFIED with EDIT)
 }
 
 // «Сохранить как docx/xlsx/pptx» of a format with convert_to (CONVERT): the Document Server
@@ -73,6 +91,13 @@ message OfficeConfigResponse {
 // POST /api/disk/items/{id}/office/convert (no body): next to the item, DISK_VIEW on it and
 // DISK_WRITE on its folder. POST /api/workspaces/{id}/office/convert (this body): an attachment the
 // caller may read into folder parent_id of the workspace (DISK_WRITE there). 201 DiskItemResponse.
+//
+// «Редактировать» of a legacy Disk file (view_reason LEGACY_FORMAT, CBF-190):
+// POST /api/disk/items/{id}/office/upgrade (no body) converts the item IN PLACE: the same id,
+// place, links and access; the name gets convert_to (« (2)» when a live sibling has it); the
+// OOXML becomes its current file and the legacy file stays as its previous version in «История».
+// DISK_WRITE on the item; 409 in the trash, 403 in a workspace that takes no writes. Idempotent:
+// an item already converted (by another click) answers as it is. 200 DiskItemResponse.
 message OfficeConvertRequest {
   string file_id = 1;
   string parent_id = 2; // empty = the root
