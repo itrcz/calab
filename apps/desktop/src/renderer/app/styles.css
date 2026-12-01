@@ -1157,6 +1157,35 @@ svg.lucide {
 .syn-tag {
   color: var(--color-syn-tag);
 }
+/* Message markup (lib/markdown, ADR-0172). A quote: the reply quote's accent bar and tint
+   (bubble colours inside a bubble, the accent elsewhere). */
+.md-quote {
+  display: block;
+  margin: 2px 0;
+  padding: 1px 8px;
+  border-left: 3px solid var(--bubble-accent, var(--color-accent));
+  border-radius: var(--radius-row);
+  background: color-mix(in srgb, var(--bubble-accent, var(--color-accent)) 12%, transparent);
+}
+/* A hidden spoiler: a flat tint of the text colour over the text's own box (it keeps its size,
+   nothing jumps on reveal); the text itself is not painted. Static — no animation (docs/14). */
+.md-spoiler {
+  cursor: pointer;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 30%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.md-spoiler:hover {
+  background: color-mix(in srgb, currentColor 40%, transparent);
+}
+.md-spoiler:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.md-spoiler-text {
+  visibility: hidden;
+}
 .search-hit {
   background: var(--color-search-hit);
   color: inherit;

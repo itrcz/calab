@@ -17,6 +17,15 @@ describe('toMarkdown', () => {
     expect(md).toBe('## Plan\n\na **bold** and **_both_** ~~x~~ ``a`b``\n');
   });
 
+  it('chat-only markup (spoiler, underline) stays text on a page; lite escapes it', () => {
+    const d = fromMarkdown('a ||s|| ++u++');
+    const runs = d.content?.[0]?.content ?? [];
+    expect(runs.every((r) => r.type === 'text' && !r.marks)).toBe(true);
+    expect(runs.map((r) => r.text).join('')).toBe('a ||s|| ++u++');
+    expect(toMarkdown(d, { lite: true })).toBe('a \\|\\|s\\|\\| \\+\\+u\\+\\+');
+    expect(toMarkdown(doc(p(t('a || b + c'))), { lite: true })).toBe('a || b + c');
+  });
+
   it('keeps a mark open across adjacent text nodes', () => {
     expect(toMarkdown(doc(p(t('ab', 'bold'), t('cd', 'bold', 'italic'))))).toBe('**ab_cd_**\n');
   });

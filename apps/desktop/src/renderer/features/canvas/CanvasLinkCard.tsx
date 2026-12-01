@@ -4,7 +4,7 @@ import { memo, useEffect, type ReactNode } from 'react';
 import { LinkCard } from '../../components/LinkCard';
 import { t, useLocale } from '../../i18n';
 import { fmt } from '../../lib/format';
-import type { MdNode } from '../../lib/markdown/parse';
+import { linkCardsInside, type MdNode } from '../../lib/markdown/parse';
 import { ensureCanvasItem, openCanvasLink } from '../../services/canvasLink';
 import { canvasUrl, ownCanvasId } from '../../services/links';
 import { useCanvas } from '../../stores/canvas';
@@ -17,7 +17,7 @@ export function firstCanvas(nodes: readonly MdNode[]): string | null {
     if (n.t === 'link') {
       const id = ownCanvasId(n.href);
       if (id) return id;
-    } else if (n.t === 'b' || n.t === 'i' || n.t === 's') {
+    } else if (linkCardsInside(n)) {
       const inner = firstCanvas(n.c);
       if (inner) return inner;
     }

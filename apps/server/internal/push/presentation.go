@@ -89,7 +89,8 @@ func messagePreview(content string, recipient sqlc.User) string {
 	if recipient.Locale != nil && strings.HasPrefix(strings.ToLower(*recipient.Locale), "ru") {
 		mention = "@участник"
 	}
-	content = wireMention.ReplaceAllStringFunc(content, func(raw string) string {
+	// Markup first: a spoiler hides its mentions too, and a display name is never read as markup.
+	content = wireMention.ReplaceAllStringFunc(plainMarkup(content), func(raw string) string {
 		if strings.EqualFold(raw[1:], recipient.ID.String()) && recipient.DisplayName != "" {
 			return "@" + previewLine(recipient.DisplayName, 80)
 		}

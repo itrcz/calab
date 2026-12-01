@@ -1,13 +1,16 @@
 /**
- * markdown-lite: **bold**, *italic* / _italic_, ~~strike~~, `code`, ```code blocks```,
- * [text](https://…), bare http(s) links, mentions (@<user_id>, @everyone, @here), line breaks.
+ * markdown-lite: **bold**, *italic* / _italic_, ~~strike~~, ++underline++, ||spoiler||, `code`,
+ * ```code blocks```, `> ` quote lines, [text](https://…), bare http(s) links, mentions
+ * (@<user_id>, @everyone, @here), line breaks (docs/08 «Разметка сообщений», ADR-0172).
  * Produces an AST rendered by React (text is always escaped; no HTML is ever interpreted).
  */
 export type MdNode =
   | { t: 'text'; v: string }
   | { t: 'code'; v: string }
   | { t: 'codeblock'; v: string; lang: string }
-  | { t: 'b' | 'i' | 's'; c: MdNode[] }
+  | { t: StyleT; c: MdNode[] }
+  /** Consecutive `> ` lines: a block of inline content. */
+  | { t: 'quote'; c: MdNode[] }
   | { t: 'link'; href: string; c: MdNode[] }
   /** v: a lower-case user id, 'everyone' or 'here' (docs/05, «Упоминания»). */
   | { t: 'mention'; v: string }
@@ -22,6 +25,18 @@ const MENTION_BLOCKER = /[\p{L}\p{N}_.@-]/u;
 /** A bare http(s) address as the parser links it (anchored at the start). */
 export const URL_RE = /^https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]/;
 const MAX_DEPTH = 8;
+
+/** Inline styles: bold, italic, strike, underline, spoiler (hidden until clicked). */
+export type StyleT = 'b' | 'i' | 's' | 'u' | 'spoiler';
+/** A node with inline children: a style, a link or a quote. */
+export type MdParent = Extract<MdNode, { c: MdNode[] }>;
+
+export function hasChildren(n: MdNode): n is MdParent {
+  return 'c' in n;
+}
+
+/** What previews, push texts and copied plain text show in place of a spoiler's content. */
+export const SPOILER_MASK = '▒▒▒▒';
 
 export function isSafeHref(href: string): boolean {
   return /^https?:\/\//i.test(href);
@@ -111,12 +126,55 @@ export function parseMarkdown(src: string): MdNode[] {
   // Code blocks first: their content is never parsed further.
   let last = 0;
   for (const f of findFences(src)) {
-    if (f.start > last) out.push(...parseInline(src.slice(last, f.start), 0));
+    if (f.start > last) parseLines(src.slice(last, f.start), last === 0 || src[last - 1] === '\n', out);
     out.push({ t: 'codeblock', lang: f.lang, v: f.code });
     last = f.end;
   }
-  if (last < src.length) out.push(...parseInline(src.slice(last), 0));
+  if (last < src.length) parseLines(src.slice(last), last === 0 || src[last - 1] === '\n', out);
   return mergeText(out);
+}
+
+/** A quote line: `>` then a space (or nothing) at the very start of a line — `>_<` stays text. */
+const QUOTE_LINE = /^>(?: |$)/;
+
+/**
+ * Text between code blocks: runs of quote lines become quote blocks (their inline content
+ * without the `> `), the rest is inline text. A quote is a block, so the line break on each side
+ * of it and one blank line next to it belong to the block. `lineStart`: `seg` starts a line.
+ */
+function parseLines(seg: string, lineStart: boolean, out: MdNode[]): void {
+  if (!seg.includes('>')) {
+    out.push(...parseInline(seg, 0));
+    return;
+  }
+  let plain: string[] = [];
+  let quote: string[] = [];
+  let afterQuote = false;
+  const flushPlain = (beforeQuote: boolean): void => {
+    if (afterQuote && plain.length > 1 && plain[0] === '') plain.shift();
+    if (beforeQuote && plain.length > 1 && plain[plain.length - 1] === '') plain.pop();
+    // A lone empty line between blocks is the separator already dropped above.
+    const empty = plain.length === 1 && plain[0] === '';
+    if (plain.length && !(empty && (afterQuote || beforeQuote))) out.push(...parseInline(plain.join('\n'), 0));
+    plain = [];
+    afterQuote = false;
+  };
+  const flushQuote = (): void => {
+    out.push({ t: 'quote', c: parseInline(quote.join('\n'), 1) });
+    quote = [];
+    afterQuote = true;
+  };
+  seg.split('\n').forEach((line, k) => {
+    if ((k > 0 || lineStart) && QUOTE_LINE.test(line)) {
+      if (!quote.length) flushPlain(true);
+      quote.push(line.slice(line.startsWith('> ') ? 2 : 1));
+      return;
+    }
+    if (quote.length) flushQuote();
+    plain.push(line);
+  });
+  if (quote.length) flushQuote();
+  else flushPlain(false);
 }
 
 function mergeText(nodes: MdNode[]): MdNode[] {
@@ -131,16 +189,24 @@ function mergeText(nodes: MdNode[]): MdNode[] {
 
 interface Delim {
   open: string;
-  t: 'b' | 'i' | 's';
+  t: StyleT;
 }
 
 const DELIMS: Delim[] = [
   { open: '**', t: 'b' },
   { open: '__', t: 'b' },
   { open: '~~', t: 's' },
+  { open: '++', t: 'u' },
+  { open: '||', t: 'spoiler' },
   { open: '*', t: 'i' },
   { open: '_', t: 'i' },
 ];
+
+/**
+ * Markers that neither open after nor close before a letter or digit: snake_case, `C++11 and
+ * C++14`, `a||b||c` stay text.
+ */
+const wordBound = (open: string): boolean => open.startsWith('_') || open === '++' || open === '||';
 
 function isWordChar(ch: string | undefined): boolean {
   return ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
@@ -159,7 +225,7 @@ export function parseInline(src: string, depth: number, before = ''): MdNode[] {
     const ch = src[i] ?? '';
     const rest = src.slice(i);
 
-    if (ch === '\\' && i + 1 < src.length && /[\\`*_~[\]()@]/.test(src[i + 1] ?? '')) {
+    if (ch === '\\' && i + 1 < src.length && /[\\`*_~[\]()@|+>]/.test(src[i + 1] ?? '')) {
       buf += src[i + 1] ?? '';
       i += 2;
       continue;
@@ -218,7 +284,7 @@ export function parseInline(src: string, depth: number, before = ''): MdNode[] {
       const d = DELIMS.find((x) => rest.startsWith(x.open));
       if (d) {
         // Intraword underscores (snake_case) are not emphasis.
-        const intraword = d.open.startsWith('_') && isWordChar(src[i - 1]);
+        const intraword = wordBound(d.open) && isWordChar(src[i - 1]);
         const after = src[i + d.open.length];
         if (!intraword && after !== undefined && !/\s/.test(after)) {
           const close = findClose(src, i + d.open.length, d.open);
@@ -246,7 +312,7 @@ function findClose(src: string, from: number, delim: string): number {
     const single = delim.length === 1;
     // "**" must not close a single "*"; the closer must follow a non-space.
     const doubled = single && (afterClose === delim || src[j - 1] === delim);
-    const wordAfter = delim.startsWith('_') && isWordChar(afterClose);
+    const wordAfter = wordBound(delim) && isWordChar(afterClose);
     if (before !== undefined && !/\s/.test(before) && !doubled && !wordAfter) {
       // "***": the double closer takes the last two chars so the inner "*" can close italic.
       if (!single) while (src[j + delim.length] === delim[0]) j++;
@@ -300,7 +366,15 @@ export function previewParts(nodes: MdNode[], mention: (v: string) => string = (
       else if (n.t === 'text') push(false, n.v);
       else if (n.t === 'br') push(false, ' ');
       else if (n.t === 'mention') push(false, mention(n.v));
-      else walk(n.c);
+      // A spoiler never shows its content outside the message itself (push, reply quote, DM list).
+      else if (n.t === 'spoiler') push(false, SPOILER_MASK);
+      else if (n.t === 'quote') {
+        // A quote is a block: a phrase of its own, like a code block.
+        const prev = out[out.length - 1];
+        if (prev && (prev.code || !/\s$/.test(prev.v))) push(false, ' ');
+        walk(n.c);
+        afterBlock = true;
+      } else walk(n.c);
     }
   };
   walk(nodes);
@@ -324,18 +398,26 @@ export function mentionTargets(nodes: MdNode[]): { users: string[]; everyone: bo
       if (n.t === 'mention') {
         if (n.v === 'everyone' || n.v === 'here') everyone = true;
         else users.add(n.v);
-      } else if (n.t === 'b' || n.t === 'i' || n.t === 's' || n.t === 'link') walk(n.c);
+      } else if (hasChildren(n)) walk(n.c);
     }
   };
   walk(nodes);
   return { users: [...users], everyone };
 }
 
+/**
+ * Whether a link inside `n` may get a card under the message (web preview, wiki / canvas / disk
+ * card): a style or a quote — not a link (its text), not a spoiler (the card would reveal it).
+ */
+export function linkCardsInside(n: MdNode): n is MdParent {
+  return hasChildren(n) && n.t !== 'link' && n.t !== 'spoiler';
+}
+
 /** First http(s) link of a message (link preview candidate), or undefined. */
 export function firstLink(nodes: MdNode[]): string | undefined {
   for (const n of nodes) {
     if (n.t === 'link') return n.href;
-    if (n.t === 'b' || n.t === 'i' || n.t === 's') {
+    if (linkCardsInside(n)) {
       const inner = firstLink(n.c);
       if (inner) return inner;
     }

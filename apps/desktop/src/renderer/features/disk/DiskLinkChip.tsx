@@ -4,7 +4,7 @@ import { cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { isFolder } from '../../lib/disk';
 import { fmt } from '../../lib/format';
-import type { MdNode } from '../../lib/markdown/parse';
+import { linkCardsInside, type MdNode } from '../../lib/markdown/parse';
 import { ensureDiskItem, openDiskLink } from '../../services/diskLink';
 import { diskItemUrl, ownDiskItemId } from '../../services/links';
 import { useDisk } from '../../stores/disk';
@@ -18,7 +18,7 @@ export function firstDiskItem(nodes: readonly MdNode[]): string | null {
     if (n.t === 'link') {
       const id = ownDiskItemId(n.href);
       if (id) return id;
-    } else if (n.t === 'b' || n.t === 'i' || n.t === 's') {
+    } else if (linkCardsInside(n)) {
       const inner = firstDiskItem(n.c);
       if (inner) return inner;
     }

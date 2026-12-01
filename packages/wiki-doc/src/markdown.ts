@@ -81,7 +81,8 @@ function liteText(s: string): string {
   // A trailing backslash would escape whatever follows the run.
   if (s.endsWith('\\')) return escapeText(s);
   const back = readsAs(parseInline(s, 0));
-  return back !== null && back.toLowerCase() === s.toLowerCase() ? s : escapeText(s);
+  // `|` and `+` too: `||x||` and `++x++` are chat markup (spoiler, underline).
+  return back !== null && back.toLowerCase() === s.toLowerCase() ? s : s.replace(/([\\`*_~[\]|+])/g, '\\$1');
 }
 
 function codeSpan(s: string): string {
@@ -343,7 +344,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 function mdInline(nodes: MdNode[], marks: PmMark[], o: FromMarkdownOptions, out: PmNode[]): void {
   const text = (t: string, ms: PmMark[]): void => {
     if (!t) return;
-    out.push(ms.length ? { type: 'text', text: t, marks: ms } : { type: 'text', text: t });
+    // Plain runs merge (chat-only markers below stay text around their content).
+    const last = out[out.length - 1];
+    if (!ms.length && last?.type === 'text' && !last.marks) last.text = (last.text ?? '') + t;
+    else out.push(ms.length ? { type: 'text', text: t, marks: ms } : { type: 'text', text: t });
   };
   for (const n of nodes) {
     switch (n.t) {
@@ -364,6 +368,20 @@ function mdInline(nodes: MdNode[], marks: PmMark[], o: FromMarkdownOptions, out:
         break;
       case 's':
         mdInline(n.c, [...marks, { type: 'strike' }], o, out);
+        break;
+      // Chat-only markup (ADR-0172): the page has no underline, spoiler or inline quote, so the
+      // markers stay text — nothing typed is lost.
+      case 'u':
+      case 'spoiler': {
+        const m = n.t === 'u' ? '++' : '||';
+        text(m, marks);
+        mdInline(n.c, marks, o, out);
+        text(m, marks);
+        break;
+      }
+      case 'quote':
+        text('> ', marks);
+        mdInline(n.c, marks, o, out);
         break;
       case 'link': {
         // An address inside link text (`[https://a](https://a)`) is that link's text, not a second link mark.

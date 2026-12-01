@@ -2,7 +2,7 @@ import { FileText, FileX } from 'lucide-react';
 import { memo, useEffect, type ReactNode } from 'react';
 import { LinkCard } from '../../components/LinkCard';
 import { t, useLocale } from '../../i18n';
-import type { MdNode } from '../../lib/markdown/parse';
+import { linkCardsInside, type MdNode } from '../../lib/markdown/parse';
 import { ancestorsOf } from '../../lib/wiki/tree';
 import { ownWikiPageId, wikiPageUrl } from '../../services/links';
 import { ensureWikiPage, openWikiLink } from '../../services/wiki';
@@ -15,7 +15,7 @@ export function firstWikiPage(nodes: readonly MdNode[]): string | null {
     if (n.t === 'link') {
       const id = ownWikiPageId(n.href);
       if (id) return id;
-    } else if (n.t === 'b' || n.t === 'i' || n.t === 's') {
+    } else if (linkCardsInside(n)) {
       const inner = firstWikiPage(n.c);
       if (inner) return inner;
     }
