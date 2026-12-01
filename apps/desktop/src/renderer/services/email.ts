@@ -16,6 +16,13 @@ import { useVerify } from '../stores/verify';
  *  - the language of emails (`me.locale`) follows the UI language: set when empty, updated when
  *    the user switches the language here.
  */
+/** Languages the server writes emails in (ADR-0023, Go `mail.Supported`); any other UI language gets English. */
+const MAIL_LOCALES: ReadonlySet<string> = new Set(['ru', 'en', 'es', 'zh-CN']);
+const mailLocale = (): string => {
+  const l = getLocale();
+  return MAIL_LOCALES.has(l) ? l : 'en';
+};
+
 export function installEmail(): () => void {
   const offError = onApiError((e) => {
     if (e.code !== 'ERROR_CODE_EMAIL_NOT_VERIFIED') return;
@@ -34,8 +41,8 @@ export function installEmail(): () => void {
   const sync = (): void => {
     const s = useSession.getState();
     const me = s.me;
-    if (!s.ready || !me?.user || me.user.isGuest || me.locale === getLocale()) return;
-    void api.me.update({ locale: getLocale() }).then(
+    if (!s.ready || !me?.user || me.user.isGuest || me.locale === mailLocale()) return;
+    void api.me.update({ locale: mailLocale() }).then(
       (r) => {
         if (r.me) useSession.getState().set({ me: r.me });
       },

@@ -67,10 +67,10 @@ func TestBlankFiles(t *testing.T) {
 			}
 		}
 	}
-	if langOf("zh-CN").tag != "zh-CN" || langOf("EN").tag != "en-US" || langOf("de").tag != "ru-RU" || langOf("").tag != "ru-RU" {
+	if langOf("zh-CN").tag != "zh-CN" || langOf("EN").tag != "en-US" || langOf("de").tag != "de-DE" || langOf("fr").tag != "ru-RU" || langOf("").tag != "ru-RU" {
 		t.Fatal("langOf")
 	}
-	if regionOf("es") != "es-ES" || regionOf("zh") != "zh-CN" || regionOf("fr") != "fr" {
+	if regionOf("es") != "es-ES" || regionOf("zh") != "zh-CN" || regionOf("de") != "de-DE" || regionOf("fr") != "fr" {
 		t.Fatal("regionOf")
 	}
 }

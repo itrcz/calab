@@ -4,7 +4,7 @@
  * `app.getLocale()` is Chromium's UI locale: it follows `--lang` (tests pin it to ru), but for an
  * OS language without a Chromium UI pack it silently falls back to en-US — and the packaged app
  * ships only our languages' packs (electron-builder.yml `electronLanguages`). That fallback must
- * not outrank the real OS list: a de+ru system has to resolve to ru, uk/be/kk to ru, as before.
+ * not outrank the real OS list: a fr+ru system has to resolve to ru, uk/be/kk to ru, as before.
  * So Chromium's locale goes first only when `--lang` set it or it is one of the OS languages.
  */
 export function systemLocales(chromiumLocale: string, preferred: readonly string[], langSwitch: boolean): string[] {

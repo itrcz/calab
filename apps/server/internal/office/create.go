@@ -42,9 +42,10 @@ var langs = map[string]lang{
 	"en": {tag: "en-US", sheet: "Sheet1", names: map[string]string{"docx": "New document", "xlsx": "New spreadsheet", "pptx": "New presentation"}},
 	"es": {tag: "es-ES", sheet: "Hoja1", names: map[string]string{"docx": "Nuevo documento", "xlsx": "Nueva hoja de cálculo", "pptx": "Nueva presentación"}},
 	"zh": {tag: "zh-CN", sheet: "工作表1", names: map[string]string{"docx": "新建文档", "xlsx": "新建表格", "pptx": "新建演示文稿"}},
+	"de": {tag: "de-DE", sheet: "Tabelle1", names: map[string]string{"docx": "Neues Dokument", "xlsx": "Neue Tabelle", "pptx": "Neue Präsentation"}},
 }
 
-// langOf maps an app language (ru, en, es, zh, zh-CN, …) onto langs; unknown = ru.
+// langOf maps an app language (ru, en, es, zh, zh-CN, de, …) onto langs; unknown = ru.
 func langOf(code string) lang {
 	code = strings.ToLower(code)
 	if i := strings.IndexAny(code, "-_"); i > 0 {

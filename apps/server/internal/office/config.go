@@ -216,10 +216,10 @@ func (s *Service) openFile(r *http.Request, raw string) (opening, error) {
 }
 
 // regionOf is the editor's region (the format of dates, numbers and currency) of an app
-// language: the language's own region for the app's four, the language itself otherwise.
+// language: the language's own region for the app's languages, the language itself otherwise.
 func regionOf(code string) string {
 	switch l := strings.ToLower(code); {
-	case l == "ru" || l == "en" || l == "es" || l == "zh" || strings.HasPrefix(l, "zh-"):
+	case l == "ru" || l == "en" || l == "es" || l == "de" || l == "zh" || strings.HasPrefix(l, "zh-"):
 		return langOf(l).tag
 	default:
 		return code
