@@ -105,21 +105,30 @@ describe('appUrlForLink', () => {
 });
 
 describe('linkFallback', () => {
+  const fb = (raw: string) => linkFallback(raw, origin, hosts);
   it('rsvp is not an app route but is kept: loaded in the WebView', () => {
     const raw = `https://calab.example.com/e/${B}/rsvp?x=1#f`;
     expect(open(raw)).toBeNull();
-    expect(linkFallback(raw, origin)).toEqual({ kind: 'webview', url: `${origin}/e/${B}/rsvp?x=1` });
+    expect(fb(raw)).toEqual({ kind: 'webview', url: `${origin}/e/${B}/rsvp?x=1` });
   });
   it('own origin, unknown path: WebView', () => {
-    expect(linkFallback('https://Calab.Example.com/plans', origin)).toEqual({ kind: 'webview', url: `${origin}/plans` });
-    expect(linkFallback('https://calab.example.com', origin)).toEqual({ kind: 'webview', url: `${origin}/` });
+    expect(fb('https://Calab.Example.com/plans')).toEqual({ kind: 'webview', url: `${origin}/plans` });
+    expect(fb('https://calab.example.com')).toEqual({ kind: 'webview', url: `${origin}/` });
+    expect(fb('https://calab.example.com//evil.test/x')).toEqual({ kind: 'webview', url: `${origin}//evil.test/x` });
   });
-  it('other https hosts (alias, foreign, credentials, port): system browser', () => {
-    expect(linkFallback('https://alias.example.ru/x', origin)?.kind).toBe('external');
-    expect(linkFallback('https://evil.test/x', origin)?.kind).toBe('external');
-    expect(linkFallback('https://calab.example.com@evil.test/x', origin)?.kind).toBe('external');
-    expect(linkFallback('https://calab.example.com:444/x', origin)?.kind).toBe('external');
+  it('a link host loads on the app origin, never the browser (the OS would hand it straight back)', () => {
+    expect(fb(`https://alias.example.ru/e/${B}/rsvp?t=1`)).toEqual({ kind: 'webview', url: `${origin}/e/${B}/rsvp?t=1` });
+    expect(fb('https://ALIAS.example.ru/t/bad/key')).toEqual({ kind: 'webview', url: `${origin}/t/bad/key` });
   });
-  it.each(['calab://e/abc', 'http://calab.example.com/x', 'javascript:alert(1)', 'https://calab.example.com/a\\b', 'garbage'])(
-    'dropped: %s', (raw) => expect(linkFallback(raw, origin)).toBeNull());
+  it('other plain https hosts: system browser', () => {
+    expect(fb('https://evil.test/x?y=1#z')).toEqual({ kind: 'external', url: 'https://evil.test/x?y=1' });
+  });
+  it.each([
+    'calab://e/abc', 'http://calab.example.com/x', 'javascript:alert(1)', 'intent://x#Intent;scheme=https;end',
+    'https://calab.example.com/a\\b', 'garbage', 'https:///evil.test/x',
+    // Credentials and ports: Android routes these hosts back to the app, WHATWG and RN may disagree.
+    'https://calab.example.com@evil.test/x', 'https://u@calab.example.com/t/x', 'https://calab.example.com:444/x',
+    'https://alias.example.ru:8443/t/x', 'https://evil.test%2F@calab.example.com/x', 'https://xn--e1a.test:1/x',
+    'https://пример.рф/x',
+  ])('dropped: %s', (raw) => expect(fb(raw)).toBeNull());
 });

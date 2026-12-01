@@ -205,8 +205,8 @@ function Host({ origin }: { origin: string }) {
       }
       const url = appUrlForLink(raw, origin, LINK_HOSTS);
       if (!url) {
-        // The OS delivered it, so it must not be lost: own-origin pages load as a normal navigation.
-        const fallback = linkFallback(raw, origin);
+        // The OS delivered it, so it must not be lost: an own/link-host page remounts the WebView on it.
+        const fallback = linkFallback(raw, origin, LINK_HOSTS);
         if (fallback?.kind === 'webview') { pendingCalendar.current = null; dispatch({ type: 'open', url: fallback.url }); }
         else if (fallback) openExternal(fallback.url);
         return;

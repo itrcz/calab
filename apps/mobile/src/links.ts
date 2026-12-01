@@ -34,18 +34,29 @@ export function appUrlForLink(raw: string, origin: string, hosts: readonly strin
 /** What to do with a link the OS handed over but `appUrlForLink` rejected. */
 export type LinkFallback = { kind: 'webview'; url: string } | { kind: 'external'; url: string };
 
+/** A bare lowercase hostname: no userinfo, port, percent-encoding or non-ASCII. */
+const PLAIN_HOST = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
+
 /**
  * A link the OS delivered to the app (universal link / app link) must not vanish when it is not an
- * app route (e.g. the public `/e/<id>/rsvp` page, or a path a newer web serves): an https URL on the
- * app's own origin loads in the WebView as a normal navigation, any other https URL goes to the
- * system browser. Custom-scheme and non-https links are dropped (nothing sensible to open).
+ * app route (e.g. the public `/e/<id>/rsvp` page while an older AASA is still cached, or a path a
+ * newer web serves). An https URL of the app's origin or of a link host (`hosts`, the same web under
+ * another name) loads in the WebView as `${origin}<path>?<query>` — never the system browser, since
+ * the OS would route a link host's URL straight back to this app (Android matches the host for any
+ * port and userinfo too), an endless ping-pong. Any other https URL with a plain host goes to the
+ * system browser. Custom schemes, non-https, credentials, ports and odd hosts are dropped.
  */
-export function linkFallback(raw: string, origin: string): LinkFallback | null {
+export function linkFallback(raw: string, origin: string, hosts: readonly string[]): LinkFallback | null {
   const m = LINK.exec(raw);
   if (!m?.[1] || m[1].toLowerCase() !== 'https' || !m[2] || /[\\\s]/.test(raw)) return null;
+  const authority = m[2].toLowerCase();
   const hash = raw.indexOf('#');
   const noFragment = hash < 0 ? raw : raw.slice(0, hash);
   const q = noFragment.indexOf('?');
-  const url = `https://${m[2].toLowerCase()}${m[3] ?? '/'}${q < 0 ? '' : noFragment.slice(q)}`;
-  return { kind: isAppUrl(url, origin) ? 'webview' : 'external', url };
+  const rest = `${m[3] ?? '/'}${q < 0 ? '' : noFragment.slice(q)}`;
+  if (authority === new URL(origin).host || (PLAIN_HOST.test(authority) && hosts.includes(authority))) {
+    const url = `${origin}${rest}`;
+    return isAppUrl(url, origin) ? { kind: 'webview', url } : null;
+  }
+  return PLAIN_HOST.test(authority) ? { kind: 'external', url: `https://${authority}${rest}` } : null;
 }

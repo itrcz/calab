@@ -90,5 +90,7 @@ browser at the OS level); the stand's Caddy `entrypoint.sh` already renders them
 not a `pathPrefix` but two `pathPattern`s of exactly 36 chars (`/e/` + 36 dots, optional trailing
 slash), which cannot match the longer `/e/<id>/rsvp`. Defence in depth: a link the OS did hand to
 the app but `hostLinkRoute` rejects is not dropped (`linkFallback`, `apps/mobile/src/links.ts`):
-own origin loads in the WebView as a normal navigation, any other https URL opens in the system
-browser. `assetlinks.json` has no paths and does not change.
+an https URL of the app origin or of a link host loads in the WebView as `<origin><path>?<query>`
+(a remount: an ongoing call ends, accepted for a link that should not have reached the app), never
+the system browser, which would hand a link host straight back to the app in a loop; any other
+plain-host https URL opens in the system browser; credentials, ports and custom schemes are dropped. `assetlinks.json` has no paths and does not change.
