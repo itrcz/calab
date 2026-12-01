@@ -154,8 +154,8 @@ interface TileProps {
   name: string;
   active: boolean;
   count?: number;
-  /** Red (mentions, DMs) or accent (tasks, today's meetings). */
-  tone?: 'danger' | 'accent';
+  /** Red (mentions, DMs), accent (tasks) or grey (today's meetings). */
+  tone?: 'danger' | 'accent' | 'neutral';
   inVoice?: boolean;
   testId: string;
 }
@@ -279,7 +279,7 @@ function DmsTileBody({ active }: { active: boolean }): ReactNode {
   );
 }
 
-/** «Календарь»: the day view and the mini month; the accent count is today's meetings (as the old tab). */
+/** «Календарь»: the day view and the mini month; the grey count is today's meetings (CBF-212) (as the old tab). */
 const CalendarTile = memo(function CalendarTile({ active }: { active: boolean }): ReactNode {
   useLocale();
   const today = useCalendar((s) => s.todayCount);
@@ -287,7 +287,7 @@ const CalendarTile = memo(function CalendarTile({ active }: { active: boolean })
   return (
     <Slot active={active}>
       <Tip label={label} side="right">
-        <TileButton section="calendar" icons={CALENDAR} name={today > 0 ? plural('cal.todayCount', today) : label} active={active} count={today} tone="accent" testId="section-calendar" />
+        <TileButton section="calendar" icons={CALENDAR} name={today > 0 ? plural('cal.todayCount', today) : label} active={active} count={today} tone="neutral" testId="section-calendar" />
       </Tip>
     </Slot>
   );

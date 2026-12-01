@@ -41,6 +41,8 @@ export function cx(...c: Array<string | false | null | undefined>): string {
 const BADGE_TONE = {
   danger: 'bg-danger-fill text-white',
   accent: 'bg-accent-strong text-accent-fg',
+  // Quiet «how many today» (CBF-212: the calendar counter): a grey chip, not an alert.
+  neutral: 'bg-[var(--color-fill-hover)] text-fg',
 } as const;
 
 export function CountBadge({
