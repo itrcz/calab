@@ -84,5 +84,11 @@ landing card is for `join`/`r`/`t` only and is unchanged.
 Rollout: new native builds for both platforms (Android intent filters, `LINK_PATHS` in
 `app.config.ts`) are needed. Operator: the prod AASA is served from the cluster ConfigMap
 `calab/calab-web-config`, not from the image — add the same `components` there
-(`/b/*`, `/m/*`, `/wiki/*`, `/canvas/*`, `/e/*`, `/disk/*`); the stand's Caddy
-`entrypoint.sh` already renders them. `assetlinks.json` has no paths and does not change.
+(`/b/*`, `/m/*`, `/wiki/*`, `/canvas/*`, `/disk/*` and, in this order, `{"/":"/e/*/rsvp","exclude":true}`
+before `{"/":"/e/*"}`: the first matching component wins, so the public RSVP page stays in the
+browser at the OS level); the stand's Caddy `entrypoint.sh` already renders them. Android: `/e/` is
+not a `pathPrefix` but two `pathPattern`s of exactly 36 chars (`/e/` + 36 dots, optional trailing
+slash), which cannot match the longer `/e/<id>/rsvp`. Defence in depth: a link the OS did hand to
+the app but `hostLinkRoute` rejects is not dropped (`linkFallback`, `apps/mobile/src/links.ts`):
+own origin loads in the WebView as a normal navigation, any other https URL opens in the system
+browser. `assetlinks.json` has no paths and does not change.
