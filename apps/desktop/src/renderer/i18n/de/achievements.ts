@@ -32,7 +32,7 @@ export const deAchievements: DictShape<typeof ruAchievements> = {
   'ach.view.grants': 'Gegeben · {n}',
   'ach.view.openChat': 'Im Chat öffnen',
   'ach.view.archived': 'Archiviert – nicht mehr angegeben',
-  'ach.grant.title': 'Geben Sie einen Erfolg – {name}',
+  'ach.grant.title': 'Erfolg vergeben – {name}',
   'ach.grant.search': 'Suche nach Titel',
   'ach.grant.pick': 'Erfolge',
   'ach.grant.none': 'Nichts gefunden',

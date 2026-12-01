@@ -4,10 +4,10 @@ import type { DictShape } from '../types';
 /** English UI strings — the task history (ADR-0091). Same keys and placeholders as ru. */
 export const deHistory: DictShape<typeof ruHistory> = {
   'boards.hist.comments': 'Kommentare',
-  'boards.hist.history': 'Geschichte',
+  'boards.hist.history': 'Verlauf',
   'boards.hist.label': 'Abschnitt „Aufgabe“.',
   'boards.hist.noComments': 'Noch keine Kommentare',
-  'boards.hist.empty': 'Noch keine Geschichte',
+  'boards.hist.empty': 'Noch kein Verlauf',
   'boards.hist.more': 'Mehr anzeigen',
   'boards.hist.details': 'Einzelheiten',
   'boards.hist.hide': 'Details ausblenden',

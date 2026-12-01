@@ -22,7 +22,7 @@ export const deFormer: DictShape<typeof ruFormer> = {
   'former.openTasks': 'Offene Aufgaben: {n}',
   'former.openTasksOpen': 'Offene Aufgaben: {n}',
   'former.invite': 'Nochmals einladen',
-  'former.inviteFor': 'Laden Sie {name} erneut ein',
+  'former.inviteFor': '{name} erneut einladen',
   'former.more': 'Mehr anzeigen',
   'former.by': 'von {who}',
   'former.reassign': 'Neu zuweisen',

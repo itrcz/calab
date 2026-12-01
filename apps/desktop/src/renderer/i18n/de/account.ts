@@ -15,7 +15,7 @@ export const deAccount: DictShape<typeof ruAccount> = {
   'account.delete.gonePersonal': 'Persönliche Notizen, Notizen zu Personen, der verbundene Kalender, App-Zugriff',
   'account.delete.staysTitle': 'Behalten',
   'account.delete.stays': 'Nachrichten, Aufgaben und Dateien in Arbeitsbereichen und Direktnachrichten bleiben bei ihren Mitgliedern, nach „Gelöschter Benutzer“.',
-  'account.delete.ownerTitle': 'Löschen Sie zuerst Ihren Arbeitsbereich',
+  'account.delete.ownerTitle': 'Löschen Sie zuerst Ihre Arbeitsbereiche',
   'account.delete.ownerText': 'Löschen Sie den Arbeitsbereich in seinen Einstellungen oder schreiben Sie an support@calab.io, um den Besitz zu übergeben.',
   'account.delete.confirm': 'Endgültig löschen',
   'account.delete.done': 'Konto gelöscht',

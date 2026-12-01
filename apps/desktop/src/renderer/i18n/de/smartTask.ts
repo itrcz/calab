@@ -1,6 +1,6 @@
 /** English UI strings — «Create a smart task» and the board's AI instruction (CBF-68). Same keys as ru/smartTask.ts. */
 export const deSmartTask = {
-  'smart.menu': 'Erstellen Sie eine intelligente Aufgabe',
+  'smart.menu': 'Smarte Aufgabe erstellen',
   'smart.off.noKey': 'Verbinden Sie AI zunächst in den Einstellungen',
   'smart.off.unchecked': 'Überprüfen Sie die Verbindung in den Einstellungen',
   'smart.off.failed': 'Die Verbindung funktioniert nicht – überprüfen Sie den Schlüssel',
@@ -17,12 +17,12 @@ export const deSmartTask = {
   'smart.create': 'Erstellen',
   'smart.busy': 'Die KI bestimmt das Sagen …',
   'smart.created': 'Aufgabe {key} erstellt auf „{board}“',
-  'smart.filesDropped': 'Anhänge sind auf dieser Pinnwand deaktiviert – die Dateien wurden nicht angehängt',
+  'smart.filesDropped': 'Anhänge sind in diesem Board deaktiviert – die Dateien wurden nicht angehängt',
   'smart.filesUnseen': 'Das Modell nimmt keine Bilder auf – die KI hat nur die Dateinamen und den Text gesehen',
   'smart.refused': 'Die KI hat die Aufgabe nicht erstellt',
   'smart.refusedHint': 'Bearbeiten Sie den Text oder die Dateien und senden Sie sie erneut',
-  'smart.openDuplicate': 'Öffnen Sie {key}',
-  'smart.dup.label': 'Suchen Sie nach Duplikaten (2 Wochen)',
+  'smart.openDuplicate': '{key} öffnen',
+  'smart.dup.label': 'Nach Duplikaten suchen (2 Wochen)',
   'smart.dup.hint': 'AI vergleicht eine Smart-Aufgabe mit den Aufgaben dieses Boards aus den letzten 14 Tagen, die der Autor sehen kann, und legt kein Duplikat ab',
   'smart.err.notReady': 'AI ist nicht verbunden oder nicht aktiviert – öffnen Sie die Arbeitsbereichseinstellungen',
   'smart.err.noBoards': 'Es gibt kein Board, auf dem Sie Aufgaben erstellen können',

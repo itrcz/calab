@@ -10,7 +10,7 @@ export const deCustomPlan: DictShape<typeof ruCustomPlan> = {
   'customPlan.nextPriceHint': 'Der neue Preis gilt für Tage, die ab diesem Datum beginnen; Bezahlte Tage werden nicht neu berechnet.',
   'customPlan.terms': 'Planbedingungen',
   'customPlan.note': 'Benutzerdefinierte Bedingungen werden von einem Administrator festgelegt: Wenden Sie sich an den Support, um den Preis oder die Limits zu ändern. Aufladungen und automatische Aufladung funktionieren wie gewohnt.',
-  'customPlan.cardTitle': 'Dein Plan',
+  'customPlan.cardTitle': 'Ihr Plan',
   'adminCustom.title': 'Individueller Plan',
   'adminCustom.off': 'Das Konto verfügt über einen Standardplan. Ein benutzerdefinierter Plan legt seine eigenen Grenzen, den Preis pro Sitzplatz und Tag und einen Namen fest, den Benutzer sehen.',
   'adminCustom.assign': 'Weisen Sie einen benutzerdefinierten Plan zu',

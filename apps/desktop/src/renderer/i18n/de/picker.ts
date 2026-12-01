@@ -19,7 +19,7 @@ export const dePicker: DictShape<typeof ruPicker> = {
   'roomInvite.send': "Einladen",
   'roomInvite.sent': "Gesendet",
   'roomInvite.inRoom': "schon da",
-  'roomInvite.dmText': "Begleiten Sie mich im {room}: {link}",
+  'roomInvite.dmText': 'Einladung in {room}: {link}',
   'roomInvite.failed': "Die Einladung konnte nicht gesendet werden",
   'roomInvite.link': "Oder senden Sie einen Link",
   'roomInvite.copy': "Kopieren",

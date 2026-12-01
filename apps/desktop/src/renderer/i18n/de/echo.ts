@@ -1,11 +1,11 @@
 /** English UI strings — echo on loudspeakers (docs/02, docs/08). Same keys as ru/echo.ts. */
 export const deEcho = {
   'echo.risk': 'Es sieht so aus, als ob die andere Person sich selbst hören kann. Setzen Sie Kopfhörer auf oder wechseln Sie in den „Lautsprecher“-Modus',
-  'echo.riskAction': 'Aktivieren Sie „Lautsprecher“',
+  'echo.riskAction': '„Lautsprecher“ einschalten',
   'echo.riskAuto': 'Es sieht so aus, als ob die andere Person sich selbst hören kann. Während andere reden, wird Ihr Mikrofon leiser („Auto“-Modus)',
   'echo.riskSpeakers': 'Es sieht so aus, als ob die andere Person sich selbst noch hören kann. Setzen Sie Kopfhörer auf oder stellen Sie Ihre Lautsprecher leiser',
   'echo.card': 'Lautsprecher und Echo',
-  'echo.mode': 'Wie du zuhörst',
+  'echo.mode': 'Wie Sie zuhören',
   'echo.modeHeadphones': 'Kopfhörer',
   'echo.modeSpeakers': 'Lautsprecher',
   'echo.modeAuto': 'Automatisch',

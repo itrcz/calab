@@ -9,7 +9,7 @@ export const deCanvasComments: DictShape<typeof ruCanvasComments> = {
   'canvasComments.onlyOpen': 'Nur geöffnet',
   'canvasComments.loading': 'Laden…',
   'canvasComments.loadFailed': "Kommentare konnten nicht geladen werden",
-  'canvasComments.retry': 'Versuchen Sie es noch einmal',
+  'canvasComments.retry': 'Erneut versuchen',
   'canvasComments.empty': 'Keine Kommentare',
   'canvasComments.emptyWrite': 'Keine Kommentare. Wählen Sie „Kommentar“ ({alt}C) und klicken Sie auf ein Objekt oder das Feld.',
   'canvasComments.newPlaceholder': 'Neuer Kommentar – @ zur Erwähnung',

@@ -40,5 +40,5 @@ export const deMilestones: DictShape<typeof ruMilestones> = {
   'boards.act.msAutoReopened': 'Meilenstein „{name}“ erneut geöffnet: Nicht alle Unteraufgaben sind erledigt',
   'boards.act.msLinked': 'hat die Unteraufgabe mit dem Meilenstein „{name}“ verknüpft.',
   'boards.act.msUnlinked': 'Die Verknüpfung der Unteraufgabe mit ihrem Meilenstein wurde aufgehoben',
-  'boards.tl.toTask': 'Scrollen Sie zur Aufgabe: {dates}',
+  'boards.tl.toTask': 'Zur Aufgabe scrollen: {dates}',
 };

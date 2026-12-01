@@ -13,7 +13,7 @@ export const deApp: DictShape<typeof ruApp> = {
   'legal.thirdParty': 'Lizenzen von Drittanbietern',
   'legal.read': 'Lizenztext',
   'legal.terms': 'Bedingungen',
-  'legal.open': 'Offen',
+  'legal.open': 'Öffnen',
   'legal.licenseTitle': 'Calab-Lizenz',
   'legal.commercialTitle': 'Kommerzielle Lizenz',
   'legal.thirdPartyTitle': 'Lizenzen von Drittanbietern',
@@ -78,7 +78,7 @@ export const deApp: DictShape<typeof ruApp> = {
   // toasts
   'toast.region': 'Benachrichtigungen',
   'toast.close': 'Benachrichtigung verwerfen',
-  'toast.retry': 'Versuchen Sie es noch einmal',
+  'toast.retry': 'Erneut versuchen',
 
   // settings window: search (docs/09 #18)
   'settings.search': 'Sucheinstellungen',
@@ -106,7 +106,7 @@ export const deApp: DictShape<typeof ruApp> = {
   'about.updateDownloadingSpeed': 'Download-Version {v} – {p}% · {s}/s',
   'about.install': 'Laden Sie {v} herunter und installieren Sie es',
   'about.restart': 'Neustart und Update',
-  'app.autoCheckUpdates': 'Suchen Sie automatisch nach Updates',
+  'app.autoCheckUpdates': 'Automatisch nach Updates suchen',
   'app.autoCheckUpdatesHint': 'Beim Start, jede Stunde und nach dem Schlafen; sonst nur mit „Nach Updates suchen“ in „Über“',
   'app.autoUpdate': 'Automatisch aktualisieren',
   'app.autoUpdateHint': 'Laden Sie neue Versionen im Hintergrund herunter und installieren Sie sie beim Neustart',
@@ -123,7 +123,7 @@ export const deApp: DictShape<typeof ruApp> = {
   'update.restartInCallHint': 'Starten Sie Version {v} neu und installieren Sie sie – Sie befinden sich wieder im selben Raum oder rufen an',
   'update.later': 'Später',
   'update.laterHint': 'Erinnere mich in 4 Stunden daran',
-  'update.close': 'Versteck dich für einen Tag',
+  'update.close': 'Für einen Tag ausblenden',
   'update.reload': 'Seite neu laden',
   'update.badge': 'Aktualisieren',
   'update.settingsDot': 'Einstellungen – ein Update ist verfügbar',
@@ -133,7 +133,7 @@ export const deApp: DictShape<typeof ruApp> = {
   'about.download': 'Herunterladen',
   'about.upToDate': 'Sie sind auf der neuesten Version',
   'about.web': 'Webversion',
-  'about.check': 'Suchen Sie nach Updates',
+  'about.check': 'Nach Updates suchen',
   'about.tagline': 'Sprach- und Chatfunktionen für Ihr Team',
   'about.dev': 'Für Entwickler',
   'about.devVersions': 'Versionen',
@@ -167,7 +167,7 @@ export const deApp: DictShape<typeof ruApp> = {
   'conn.row.rtcWss': 'RTC WSS',
   'conn.row.turnUdp': 'UDP DREHEN',
   'conn.row.turnTls': 'TLS DREHEN',
-  'conn.row.voice': 'Stimme',
+  'conn.row.voice': 'Sprache',
   'conn.voiceOk': 'verbunden, RTT {ms} ms',
   'conn.voiceOkNoRtt': 'verbunden',
   'conn.voiceStuck': 'Die Verbindung blieb für {s} s hängen',
@@ -183,8 +183,8 @@ export const deApp: DictShape<typeof ruApp> = {
   'conn.d.wsOpen': 'Verbindung hergestellt',
   'conn.d.wsRejected': 'Der Server antwortete und lehnte ohne Token ab – wie erwartet (Code {code})',
   'conn.d.wsClosed': 'Verbindung geschlossen (Code {code})',
-  'conn.d.noRtc': 'RTC-Adresse unbekannt – Stimme mindestens einmal beitreten',
-  'conn.d.noTurn': 'Keine TURN-Daten – Stimme beitreten und dann erneut prüfen',
+  'conn.d.noRtc': 'RTC-Adresse unbekannt – treten Sie mindestens einmal einem Sprachraum bei',
+  'conn.d.noTurn': 'Keine TURN-Daten – treten Sie einem Sprachraum bei und prüfen Sie erneut',
   'conn.d.noTurnKind': 'Der Server hat diesen TURN nicht bereitgestellt',
   'conn.d.relay': 'Staffelkandidat erhalten',
   'conn.d.noRelay': 'Kein Staffelkandidat',
@@ -206,7 +206,7 @@ export const deApp: DictShape<typeof ruApp> = {
 
   // onboarding (docs/09 #20)
   'onb.back': 'Zurück',
-  'onb.micCheckTitle': 'Überprüfen Sie Ihr Mikrofon',
+  'onb.micCheckTitle': 'Mikrofon testen',
   'onb.micCheckText': 'Wählen Sie ein Mikrofon und sagen Sie etwas – der Pegelbalken sollte sich bewegen.',
 
   // auth (docs/09 #19)

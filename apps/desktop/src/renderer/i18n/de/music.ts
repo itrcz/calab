@@ -5,7 +5,7 @@ export const deMusic = {
   'music.warnHeadphones': 'Kopfhörer erforderlich: Ohne Echounterdrückung können sich andere selbst hören.',
   'music.warnSpeakers': 'Der Ton wird an die Lautsprecher ({device}) ausgegeben. Ohne Echounterdrückung können andere sich selbst hören – setzen Sie Kopfhörer auf.',
   'music.echoRisk': 'Andere können sich selbst hören: Der Musikermodus verfügt über keine Echounterdrückung. Setzen Sie Kopfhörer auf oder schalten Sie den Modus aus',
-  'music.turnOff': 'Schalten Sie den Musikermodus aus',
+  'music.turnOff': 'Musikermodus ausschalten',
   'music.off': 'Ausschalten',
   'music.badge': 'Musiker',
   'music.badgeHint': 'Musikermodus: unbearbeiteter Ton',

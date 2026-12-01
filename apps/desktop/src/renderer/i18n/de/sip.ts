@@ -1,12 +1,12 @@
 /** English UI strings — telephony (ADR-0046). Same keys as ru/sip.ts. */
 export const deSip = {
-  'sip.dial': 'Rufen Sie eine Telefonnummer an',
+  'sip.dial': 'Telefonnummer anrufen',
   'sip.dial.label': 'Telefonnummer',
   'sip.dial.placeholder': '+1 415 555 0123',
   'sip.dial.hint': 'Internationales Format mit +; Leerzeichen und Klammern sind in Ordnung. Hinter „ext“ steht eine Erweiterung. oder ein Komma. Anrufe kosten Geld.',
-  'sip.dial.call': 'Rufen Sie an',
+  'sip.dial.call': 'Anrufen',
   'sip.row.label': 'Telefon {number}',
-  'sip.row.hangup': 'Legen Sie auf',
+  'sip.row.hangup': 'Auflegen',
   'sip.row.ext': 'ext. {ext}',
   'sip.keypad.for': 'Tastatur: {number}',
   'sip.row.keypad': 'Tastatur',

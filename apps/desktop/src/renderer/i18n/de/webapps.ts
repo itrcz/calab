@@ -33,7 +33,7 @@ export const deWebApps: DictShape<typeof ruWebApps> = {
   'wapp.reorder': 'Zum Neuanordnen ziehen',
   'wapp.failed': 'Die Seite konnte nicht geöffnet werden',
   'wapp.crashed': 'Die Seite reagierte nicht mehr',
-  'wapp.retry': 'Versuchen Sie es erneut',
+  'wapp.retry': 'Erneut versuchen',
   'wapp.blocked': 'Wenn die Seite leer ist, kann die Site nicht auf anderen Sites angezeigt werden.',
   'wapp.openedTab': 'In einem neuen Tab geöffnet',
   'wapp.signInTitle': '„{app}“ möchte sich bei Calab anmelden',

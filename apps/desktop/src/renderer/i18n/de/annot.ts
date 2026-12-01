@@ -3,12 +3,12 @@ import type { DictShape } from '../types';
 
 /** English UI strings — laser pointer and pen over a stream (ADR-0028). */
 export const deAnnot: DictShape<typeof ruAnnot> = {
-  'annot.tools': 'Zeichnen Sie auf den Stream',
+  'annot.tools': 'Auf den Stream zeichnen',
   'annot.pointer': 'Zeiger',
   'annot.pen': 'Stift',
   'annot.color': 'Farbe',
   'annot.clear': 'Klar',
-  'annot.clearAll': 'Löschen Sie die Zeichnungen der Betrachter',
+  'annot.clearAll': 'Zeichnungen der Zuschauer löschen',
   'annot.allowViewers': 'Zuschauer können zeichnen',
   'annot.hint.screen': 'Zeichnungen werden auf Ihrem Bildschirm angezeigt, nicht im Stream',
   'annot.hint.preview': 'Zeichnungen werden in der Vorschau Ihres Streams angezeigt',

@@ -14,7 +14,7 @@ export const deDm: DictShape<typeof ruDm> = {
   'dm.emptyHint': 'Einem Teamkollegen eine Nachricht senden: Verwenden Sie „Neue Nachricht“, sein Profil oder das Mitgliedermenü.',
   'dm.pickTitle': 'Direktnachrichten',
   'dm.pickText': 'Wählen Sie links eine Konversation aus oder beginnen Sie eine neue.',
-  'dm.you': 'Du',
+  'dm.you': 'Sie',
   'dm.noMessages': 'Keine Nachrichten',
   'dm.placeholder': 'Nachricht @{name}',
   'dm.searchIn': 'Suche im Gespräch',
