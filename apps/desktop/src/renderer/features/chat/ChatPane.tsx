@@ -47,7 +47,12 @@ export function ChatPane({ workspaceId, roomId }: { workspaceId: string; roomId:
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   // Selection mode (CBF-199): the bar replaces the composer; leaving the room clears it.
   const selecting = useChatSelect((s) => s.roomId === roomId);
-  useEffect(() => () => useChatSelect.getState().clear(), [roomId]);
+  useEffect(
+    () => () => {
+      if (useChatSelect.getState().roomId === roomId) useChatSelect.getState().clear();
+    },
+    [roomId],
+  );
   // "New messages" marker: the read position at the moment the room was opened.
   const [newMarker] = useState(() => useRooms.getState().readState[roomId] ?? '');
   // PiP keeps clear of the composer: expose its height as --composer-height (docs/08, Layout).

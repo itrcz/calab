@@ -129,6 +129,9 @@ export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, 
       if (!sent) return;
       const st = useChatSelect.getState();
       if (st.roomId === roomId) {
+        // A text drag that ends on the row is not a pick.
+        const ts = window.getSelection();
+        if (ts && !ts.isCollapsed && e.currentTarget.contains(ts.anchorNode)) return;
         e.preventDefault();
         e.stopPropagation();
         st.toggle(roomId, m.id, e.shiftKey);
@@ -152,7 +155,7 @@ export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, 
         className={cx(
           rowInner(own, highlighted),
           // The mode: the whole row is the target; the hover action bar stays out of the way.
-          sel > 0 && sent && 'cursor-pointer [&_[data-testid=message-actions]]:hidden',
+          sel > 0 && sent && 'cursor-pointer select-none [&_[data-testid=message-actions]]:hidden',
           sel === 2 && 'bg-[var(--color-bubble-highlight)] shadow-[0_0_0_4px_var(--color-bubble-highlight)]',
           // the browser never pans the feed sideways: a horizontal move is the reply swipe's
           mobile && 'touch-pan-y',
@@ -190,12 +193,12 @@ function SelectBox({ on, own }: { on: boolean; own: boolean }): ReactNode {
       aria-label={t('chat.select.row')}
       data-testid="select-box"
       className={cx(
-        'grid size-5 shrink-0 cursor-pointer place-items-center self-center rounded-full border-2 transition-colors duration-[var(--motion-fast)]',
+        'tap-hit grid size-5 shrink-0 cursor-pointer place-items-center self-center rounded-full border-2 transition-colors duration-[var(--motion-fast)] mobile:size-6',
         own && 'mr-auto',
         on ? 'border-accent bg-accent text-accent-fg' : 'border-[var(--color-label-secondary)] text-transparent',
       )}
     >
-      <Check className="size-3" strokeWidth={3} aria-hidden />
+      <Check className="size-3.5 mobile:size-4" strokeWidth={3.5} aria-hidden />
     </button>
   );
 }

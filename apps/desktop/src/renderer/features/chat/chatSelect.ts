@@ -54,6 +54,8 @@ export const selState =
 export function selectedInOrder(roomId: string): string[] {
   const s = useChatSelect.getState();
   if (s.roomId !== roomId) return [];
-  const feed = (useMessages.getState().rooms[roomId]?.items ?? []).map((c) => c.msg.id);
-  return chronological(s.ids, feed);
+  const { rooms, gone } = useMessages.getState();
+  const feed = (rooms[roomId]?.items ?? []).map((c) => c.msg.id);
+  // A message deleted while picked is not sent (it would only fail).
+  return chronological(s.ids, feed).filter((id) => !gone[id]);
 }

@@ -77,6 +77,15 @@ export function ForwardDialog({
   const [note, setNote] = useState('');
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  // A long «Переслать N» keeps going when the dialog is closed (the toasts report it); a late
+  // onClose then must not close whatever dialog is open by that time.
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (q === null || noDms) return;
@@ -136,15 +145,15 @@ export function ForwardDialog({
       setSending(false);
       reportForwardMany(r);
       // Everything went: the selection is spent; a partial failure keeps it for another try.
-      if (r.failed === 0) useChatSelect.getState().clear();
-      onClose();
+      if (r.failed === 0 && useChatSelect.getState().roomId === roomId) useChatSelect.getState().clear();
+      if (mounted.current) onClose();
       return;
     }
     const r = await forwardMessage(roomId, messageId, selected);
     setSending(false);
     reportForward(r);
-    if (messageIds && r.sent > 0) useChatSelect.getState().clear();
-    onClose();
+    if (messageIds && r.sent > 0 && useChatSelect.getState().roomId === roomId) useChatSelect.getState().clear();
+    if (mounted.current) onClose();
   };
 
   return (
