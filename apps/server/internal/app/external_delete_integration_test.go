@@ -184,17 +184,25 @@ func TestExternalMovedOccurrenceDelete(t *testing.T) {
 	fake.SetObject("moved.ics", "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"+
 		"BEGIN:VEVENT\r\nUID:moved\r\nSUMMARY:moved\r\nDTSTART:"+d+"T100000Z\r\nDTEND:"+d+"T103000Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT\r\n"+
 		"BEGIN:VEVENT\r\nUID:moved\r\nSUMMARY:moved\r\nRECURRENCE-ID:"+d2+"T100000Z\r\nDTSTART:"+d2+"T140000Z\r\nDTEND:"+d2+"T143000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+	fake.SetObject("split.ics", "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"+
+		"BEGIN:VEVENT\r\nUID:split\r\nSUMMARY:split\r\nDTSTART:"+d+"T090000Z\r\nDTEND:"+d+"T093000Z\r\nRRULE:FREQ=DAILY;COUNT=3\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+	fake.SetObject("split-moved.ics", "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n"+
+		"BEGIN:VEVENT\r\nUID:split\r\nSUMMARY:split\r\nRECURRENCE-ID:"+d2+"T090000Z\r\nDTSTART:"+d2+"T160000Z\r\nDTEND:"+d2+"T163000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
 	c.bob.must(200, "POST", "/api/me/caldav/sync", nil, &resp)
 	var list v1.ExternalEventsResponse
 	window := "from=" + url.QueryEscape(base.Format(time.RFC3339)) + "&to=" + url.QueryEscape(base.Add(3*24*time.Hour).Format(time.RFC3339))
 	c.bob.must(200, "GET", "/api/me/external-events?"+window, nil, &list)
 	var moved *v1.ExternalEvent
+	n := 0
 	for _, e := range list.GetEvents() {
+		if e.GetSummary() == "moved" {
+			n++
+		}
 		if e.GetStartsAt().AsTime().Equal(base.Add(24*time.Hour + 14*time.Hour)) {
 			moved = e
 		}
 	}
-	if moved == nil || len(list.GetEvents()) != 3 {
+	if moved == nil || n != 3 {
 		t.Fatalf("imported %v", list.GetEvents())
 	}
 	req := &v1.DeleteExternalEventRequest{Uid: moved.GetUid(), Href: moved.GetHref(), Start: moved.GetStartsAt(), Scope: v1.ExternalDeleteScope_EXTERNAL_DELETE_SCOPE_THIS}
@@ -230,9 +238,41 @@ func TestExternalMovedOccurrenceDelete(t *testing.T) {
 	}
 	req.Href = moved.GetHref()
 
+	// A 401 to the write while the same password reads the calendar and the event is as
+	// imported: the provider refuses this change (CALENDAR_REFUSED), the password is fine.
+	fake.FailPut = 401
+	c.bob.must(422, "DELETE", "/api/me/external-events", req, nil)
+	if err := protojson.Unmarshal(c.bob.lastBody, &e); err != nil || e.GetReason() != "CALENDAR_REFUSED" {
+		t.Fatalf("a refused write: %s", c.bob.lastBody)
+	}
+	fake.FailPut = 0
+
+	// A server that restamps the object right before the write (412, the event itself the same):
+	// tried once more with the new ETag.
+	fake.TouchOnWrite = true
 	c.bob.must(204, "DELETE", "/api/me/external-events", req, nil)
 	data, _ := fake.Object(fake.Calendar() + "moved-2.ics")
-	if strings.Contains(data, "RECURRENCE-ID") || !strings.Contains(data, "EXDATE") {
+	if strings.Contains(data, "RECURRENCE-ID") || !strings.Contains(data, "EXDATE:"+d2+"T100000Z\r\nEND:VEVENT") {
 		t.Fatalf("the moved occurrence stayed:\n%s", data)
+	}
+
+	// A moved occurrence kept as its own object (no master there, split-moved.ics): that object
+	// is deleted and the master's occurrence it replaced gets an EXDATE, so it does not show again.
+	c.bob.must(200, "GET", "/api/me/external-events?"+window, nil, &list)
+	var lone *v1.ExternalEvent
+	for _, e := range list.GetEvents() {
+		if e.GetSummary() == "split" && e.GetStartsAt().AsTime().Equal(base.Add(24*time.Hour+16*time.Hour)) {
+			lone = e
+		}
+	}
+	if lone == nil || !strings.HasSuffix(lone.GetHref(), "/split-moved.ics") {
+		t.Fatalf("imported %v", list.GetEvents())
+	}
+	c.bob.must(204, "DELETE", "/api/me/external-events", &v1.DeleteExternalEventRequest{Uid: lone.GetUid(), Href: lone.GetHref(), Start: lone.GetStartsAt(), Scope: v1.ExternalDeleteScope_EXTERNAL_DELETE_SCOPE_THIS}, nil)
+	if _, ok := fake.Object(fake.Calendar() + "split-moved.ics"); ok {
+		t.Fatal("the moved occurrence's object stayed")
+	}
+	if data, _ := fake.Object(fake.Calendar() + "split.ics"); !strings.Contains(data, "EXDATE:"+d2+"T090000Z\r\nEND:VEVENT") {
+		t.Fatalf("the master's occurrence not excluded:\n%s", data)
 	}
 }

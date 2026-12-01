@@ -290,6 +290,13 @@ func TestConditionalWrites(t *testing.T) {
 		t.Fatalf("read-only: %v", err)
 	}
 	s.ReadOnly = false
+	// A 401 of a write carries the method and the status for the log (CBF-206), still ErrAuth.
+	s.FailPut = http.StatusUnauthorized
+	var re *RefusedError
+	if err := c.PutIf(ctx, target, cr, obj.Data, s.ETag(s.Calendar()+"a.ics")); !errors.Is(err, ErrAuth) || !errors.As(err, &re) || re.Method != "PUT" || re.Status != 401 {
+		t.Fatalf("refused put: %v", err)
+	}
+	s.FailPut = 0
 	if err := c.DeleteIf(ctx, target, cr, s.ETag(s.Calendar()+"a.ics")); err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +306,7 @@ func TestConditionalWrites(t *testing.T) {
 	if _, err := c.Get(ctx, target, cr); !errors.Is(err, ErrChanged) {
 		t.Fatalf("get of a missing object: %v", err)
 	}
-	if !sameETag(`W/"1"`, `"1"`) || sameETag(`"1"`, `"2"`) {
+	if !sameETag(`W/"1"`, `"1"`) || !sameETag(`1`, `"1"`) || sameETag(`"1"`, `"2"`) {
 		t.Error("sameETag")
 	}
 }

@@ -204,4 +204,28 @@ func TestExcludeOccurrence(t *testing.T) {
 	if _, whole, err := excludeOccurrence(lone, uidHash("l"), utc("2026-10-05T10:00:00Z"), moscow); err != nil || !whole {
 		t.Errorf("lone override: %v %v", whole, err)
 	}
+	// CBF-206: the lone override's original start is the master's occurrence to exclude elsewhere.
+	if recur, ok := loneOverride(lone, uidHash("l"), utc("2026-10-05T10:00:00Z"), moscow); !ok || !recur.Equal(utc("2026-10-05T09:00:00Z")) {
+		t.Errorf("loneOverride: %v %v", recur, ok)
+	}
+	if found, master := hasEvent(lone, uidHash("l"), moscow); !found || master {
+		t.Errorf("hasEvent of a lone override: %v %v", found, master)
+	}
+	if _, ok := loneOverride(nc, uid, utc("2026-10-07T15:00:00Z"), moscow); ok {
+		t.Error("an override next to its master is not lone")
+	}
+	if found, master := hasEvent(nc, uid, moscow); !found || !master {
+		t.Errorf("hasEvent: %v %v", found, master)
+	}
+}
+
+// CBF-206: the event's own text (the retry of a write after a 412) ignores DTSTAMP and other events.
+func TestEventText(t *testing.T) {
+	a := ics("BEGIN:VEVENT\r\nUID:m\r\nDTSTAMP:20261001T000000Z\r\nDTSTART:20261005T090000Z\r\nEND:VEVENT\r\n", "BEGIN:VEVENT\r\nUID:x\r\nDTSTART:20261005T090000Z\r\nEND:VEVENT\r\n")
+	b := ics("BEGIN:VEVENT\r\nUID:m\r\nDTSTAMP:20261002T000000Z\r\nDTSTART:20261005T090000Z\r\nEND:VEVENT\r\n", "BEGIN:VEVENT\r\nUID:x\r\nDTSTART:20261005T100000Z\r\nEND:VEVENT\r\n")
+	c := ics("BEGIN:VEVENT\r\nUID:m\r\nDTSTART:20261005T100000Z\r\nEND:VEVENT\r\n")
+	m := uidHash("m")
+	if eventText(a, m) == "" || eventText(a, m) != eventText(b, m) || eventText(a, m) == eventText(c, m) {
+		t.Errorf("eventText:\n%s\n%s", eventText(a, m), eventText(c, m))
+	}
 }

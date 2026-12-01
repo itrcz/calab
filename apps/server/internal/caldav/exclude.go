@@ -143,3 +143,69 @@ func excludeOccurrence(data, uid string, start time.Time, fallback *time.Locatio
 	}
 	return b.String(), false, nil
 }
+
+// loneOverride: the occurrence of the event uid (the hash) at start is a changed occurrence (a
+// RECURRENCE-ID) in an object without the master (some servers keep a moved occurrence as its
+// own resource); recur is its original start, the master's occurrence to exclude elsewhere.
+func loneOverride(data, uid string, start time.Time, fallback *time.Location) (recur time.Time, ok bool) {
+	for _, ev := range parseEvents(data, fallback) {
+		switch {
+		case uidHash(ev.uid) != uid:
+		case ev.recurrenceID == nil:
+			return time.Time{}, false
+		case ev.start.t.Equal(start):
+			recur, ok = ev.recurrenceID.t, true
+		}
+	}
+	return recur, ok
+}
+
+// hasEvent: the object holds a VEVENT of the event uid (the hash); master: the series' master
+// (no RECURRENCE-ID) among them.
+func hasEvent(data, uid string, fallback *time.Location) (found, master bool) {
+	for _, ev := range parseEvents(data, fallback) {
+		if uidHash(ev.uid) == uid {
+			found = true
+			master = master || ev.recurrenceID == nil
+		}
+	}
+	return found, master
+}
+
+// eventText is the text of the VEVENTs of the event uid (the hash) in the object, unfolded,
+// without DTSTAMP (a server may restamp an object it did not otherwise change): equal texts are
+// the same event though the object's ETag changed.
+func eventText(data, uid string) string {
+	lines, logical := icsLines(data)
+	var out strings.Builder
+	depth, open := 0, -1
+	for i := range lines {
+		name, _, val := contentLine(logical(i))
+		comp := strings.ToUpper(strings.TrimSpace(val))
+		switch name {
+		case "BEGIN":
+			depth++
+			if comp == "VEVENT" && depth == 2 {
+				open = i
+			}
+		case "END":
+			if comp == "VEVENT" && depth == 2 && open >= 0 {
+				ours := false
+				var blk strings.Builder
+				for j := open; j <= i; j++ {
+					n, _, v := contentLine(logical(j))
+					ours = ours || (n == "UID" && uidHash(strings.TrimSpace(v)) == uid)
+					if n != "DTSTAMP" {
+						blk.WriteString(logical(j) + "\n")
+					}
+				}
+				if ours {
+					out.WriteString(blk.String())
+				}
+				open = -1
+			}
+			depth--
+		}
+	}
+	return out.String()
+}

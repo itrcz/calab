@@ -43,6 +43,31 @@ type StatusError struct {
 
 func (e *StatusError) Error() string { return fmt.Sprintf("caldav: HTTP %d", e.Status) }
 
+// RefusedError is the provider's refusal of a request on an object (401, 403, 405): the method,
+// the status and the start of its answer, for the log (never the request's credentials). It is
+// ErrAuth (401) or ErrReadOnly (403 / 405) for errors.Is.
+type RefusedError struct {
+	Method string
+	Status int
+	Body   string
+	Err    error
+}
+
+func (e *RefusedError) Error() string { return e.Err.Error() }
+func (e *RefusedError) Unwrap() error { return e.Err }
+
+// refusal wraps a 401 (ErrAuth) or a 403 / 405 (ErrReadOnly) of an object request with its answer.
+func refusal(method string, st int, body []byte, err error) error {
+	if !errors.Is(err, ErrAuth) && !errors.Is(err, ErrReadOnly) {
+		return err
+	}
+	snip := strings.Join(strings.Fields(string(body)), " ")
+	if r := []rune(snip); len(r) > 300 {
+		snip = string(r[:300])
+	}
+	return &RefusedError{Method: method, Status: st, Body: snip, Err: err}
+}
+
 type davClient struct {
 	http  *http.Client
 	allow func(netip.Addr) bool
@@ -455,9 +480,10 @@ var (
 	ErrReadOnly = errors.New("caldav: the calendar is read-only")
 )
 
-// sameETag compares ETags, weak or strong.
+// sameETag compares ETags, weak or strong, quoted or not (some servers quote the ETag of a
+// REPORT and not the header of a GET).
 func sameETag(a, b string) bool {
-	norm := func(s string) string { return strings.TrimPrefix(strings.TrimSpace(s), "W/") }
+	norm := func(s string) string { return strings.Trim(strings.TrimPrefix(strings.TrimSpace(s), "W/"), `"`) }
 	return norm(a) == norm(b)
 }
 
@@ -479,11 +505,11 @@ func (c *davClient) Get(ctx context.Context, target string, cr creds) (Object, e
 	st, h, data, err := c.send(ctx, http.MethodGet, target, cr, http.Header{"Accept": {"text/calendar"}}, nil)
 	switch {
 	case err != nil:
-		return Object{}, err
+		return Object{}, refusal(http.MethodGet, st, data, err)
 	case st == http.StatusNotFound || st == http.StatusGone:
 		return Object{}, ErrChanged
 	case st == http.StatusForbidden:
-		return Object{}, ErrReadOnly
+		return Object{}, refusal(http.MethodGet, st, data, ErrReadOnly)
 	case st != http.StatusOK:
 		return Object{}, &StatusError{Status: st}
 	}
@@ -499,14 +525,14 @@ func (c *davClient) DeleteIf(ctx context.Context, target string, cr creds, etag 
 		return errNoETag
 	}
 	h := http.Header{"If-Match": {etag}}
-	st, _, _, err := c.send(ctx, http.MethodDelete, target, cr, h, nil)
+	st, _, data, err := c.send(ctx, http.MethodDelete, target, cr, h, nil)
 	if err != nil {
-		return err
+		return refusal(http.MethodDelete, st, data, err)
 	}
 	if st == http.StatusNotFound || st == http.StatusGone {
 		return nil
 	}
-	return writeStatus(st)
+	return refusal(http.MethodDelete, st, data, writeStatus(st))
 }
 
 // PutIf replaces an object if it still has etag (required).
@@ -515,14 +541,14 @@ func (c *davClient) PutIf(ctx context.Context, target string, cr creds, ics, eta
 		return errNoETag
 	}
 	h := http.Header{"Content-Type": {"text/calendar; charset=utf-8"}, "If-Match": {etag}}
-	st, _, _, err := c.send(ctx, http.MethodPut, target, cr, h, []byte(ics))
+	st, _, data, err := c.send(ctx, http.MethodPut, target, cr, h, []byte(ics))
 	if err != nil {
-		return err
+		return refusal(http.MethodPut, st, data, err)
 	}
 	if st == http.StatusNotFound || st == http.StatusGone {
 		return ErrChanged
 	}
-	return writeStatus(st)
+	return refusal(http.MethodPut, st, data, writeStatus(st))
 }
 
 // Put stores an event object. A server that already has the UID in the calendar (the

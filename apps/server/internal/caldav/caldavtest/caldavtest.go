@@ -36,6 +36,18 @@ type Server struct {
 	// MissingIs401 makes GET / PUT / DELETE of a missing object answer 401, as some providers do
 	// for an href they no longer have (CBF-206).
 	MissingIs401 bool
+	// TouchOnWrite gives the object a new ETag (same data) right before the next PUT / DELETE,
+	// as a server that restamps objects does: that write meets 412 (CBF-206).
+	TouchOnWrite bool
+}
+
+// touch: the TouchOnWrite of a write (under mu).
+func (s *Server) touch(path string) {
+	if _, ok := s.objects[path]; ok && s.TouchOnWrite {
+		s.TouchOnWrite = false
+		s.gen++
+		s.etags[path] = s.gen
+	}
 }
 
 // Move renames an object of the «work» calendar (a provider that re-creates a moved event).
@@ -150,6 +162,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		s.touch(path)
 		if s.stale(r, path) {
 			w.WriteHeader(http.StatusPreconditionFailed)
 			return
@@ -163,6 +176,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		s.touch(path)
 		_, ok := s.objects[path]
 		if ok && s.stale(r, path) {
 			w.WriteHeader(http.StatusPreconditionFailed)

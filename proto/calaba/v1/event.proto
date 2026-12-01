@@ -455,12 +455,16 @@ message ExternalEventsResponse {
 // DELETE /api/me/external-events DeleteExternalEventRequest → 204 (ADR-0045 amendment 1): deletes
 // my imported event from my CalDAV calendar. SERIES (or an event without repeats) — a CalDAV
 // DELETE of the object with If-Match: its ETag; THIS of a series — a PUT of the object with an
-// added EXDATE (a changed occurrence is removed too), also with If-Match. The local rows go at
-// once; the next import confirms. 404 — no such event of mine (or no account); 409 CONFLICT — the
-// event changed in the calendar (the provider answered 412, or it was not imported with an href
-// yet, or it answered 401 for the object while the password still opens the calendar): reload;
-// 422 — the calendar is read-only (403 / 405 from the provider, reason CALENDAR_READ_ONLY) or
-// refuses the saved password (reason CALENDAR_AUTH, field calendar); 30 per minute.
+// added EXDATE (a changed occurrence is removed too), also with If-Match; a changed occurrence
+// kept as its own object is deleted and the master's object gets the EXDATE. A 412 of the write
+// with the event itself unchanged is tried once more. The local rows go at once; the next import
+// confirms. 404 — no such event of mine (or no account); 409 CONFLICT — the event changed in the
+// calendar (the provider answered 412, or it was not imported with an href yet, or it answered
+// 401 for an object that is gone or changed while the password still reads the calendar):
+// reload; 422 — the calendar is read-only (403 / 405 from the provider, reason
+// CALENDAR_READ_ONLY), refuses this change (401 for the object as imported while the password
+// still reads the calendar, reason CALENDAR_REFUSED, field href) or refuses the saved password
+// (the calendar answers 401 too, reason CALENDAR_AUTH, field calendar); 30 per minute.
 // People only: guests and bots → 403. The account's password never leaves the server.
 
 enum ExternalDeleteScope {
@@ -483,8 +487,9 @@ message DeleteExternalEventRequest {
 // organizer (RFC 6638 implicit scheduling). The server imports again at once, so the next GET has
 // the new answer. 404 — no such event of mine (or no account); 409 CONFLICT — the event changed in
 // the calendar (EVENT_CHANGED): reload; 422 — status not ACCEPTED / DECLINED / MAYBE, I am not an
-// attendee (reason NOT_AN_ATTENDEE), the calendar is read-only (CALENDAR_READ_ONLY) or refuses
-// the saved password (CALENDAR_AUTH); shares the 30 per minute of the delete. People only:
+// attendee (reason NOT_AN_ATTENDEE), the calendar is read-only (CALENDAR_READ_ONLY), refuses
+// this change (CALENDAR_REFUSED) or the saved password (CALENDAR_AUTH); shares the 30 per minute
+// of the delete. People only:
 // guests and bots → 403.
 message RespondExternalEventRequest {
   string uid = 1; // ExternalEvent.uid
