@@ -718,6 +718,40 @@ test('i18n-en-main-chat', async ({ open, win, mock, shot, theme, size: viewport 
   await checkpoint(shot, 'i18n-en-main-chat');
 });
 
+/**
+ * German (CBF-189, ADR-0022 addendum): the longest words, so one pass over the dense screens in
+ * dark 960 — the chat with its composer, the settings tabs and the boards toolbar. Only dark 960
+ * and only with CALABA_VISUAL_ALL=1 (not in KEY): overflow shows up in the layout invariants.
+ */
+test('i18n-de-main-chat', async ({ open, win, mock, shot, theme, size: viewport }) => {
+  test.skip(theme !== 'dark' || viewport.width !== 960, 'German is checked in dark 960 only');
+  await open({ prefs: { locale: 'de' } });
+  await expect(win.locator('html')).toHaveAttribute('lang', 'de');
+  await mainWindow(win, mock);
+  await checkpoint(shot, 'i18n-de-main-chat', { axe: false }); // axe: label-content-name-mismatch on the title-bar buttons in every locale (en too), not a German issue
+});
+
+test('i18n-de-settings', async ({ open, win, mock, shot, theme, size: viewport }) => {
+  test.skip(theme !== 'dark' || viewport.width !== 960, 'German is checked in dark 960 only');
+  await open({ prefs: { locale: 'de' } });
+  await mainWindow(win, mock);
+  for (const tab of ['general', 'voice', 'hotkeys', 'notifications'] as const) {
+    await openSettingsTab(win, () => win.getByRole('button', { name: 'Einstellungen', exact: true }).click(), appTab(tab));
+    await checkpoint(shot, `i18n-de-settings-${tab}`, { axe: false });
+    await win.keyboard.press('Escape');
+    await expect(win.getByRole('dialog')).toHaveCount(0);
+  }
+});
+
+test('i18n-de-boards', async ({ open, win, mock, shot, theme, size: viewport }) => {
+  test.skip(theme !== 'dark' || viewport.width !== 960, 'German is checked in dark 960 only');
+  await open({ prefs: { locale: 'de' } });
+  await mainWindow(win, mock);
+  await boardsMode(win, mock);
+  await checkpoint(shot, 'i18n-de-boards', { axe: false });
+  await expectToolbarHeights(win.getByTestId('board-header'), 'boards toolbar (de)');
+});
+
 // ---------------------------------------------------------------- direct messages (ADR-0020)
 
 /**

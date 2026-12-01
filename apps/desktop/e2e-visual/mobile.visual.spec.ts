@@ -1139,6 +1139,41 @@ test('m-settings-profile', async ({ page }) => {
   await checkpoint(page, 'm-settings-mcp-clients', { snapshot: false });
 });
 
+// CBF-189 (ADR-0022 addendum): the phone in German — the longest words in the tab bar, the chat
+// with its composer, the «Ещё» card, the boards tab and the profile. Layout invariants only (the
+// PNGs go to CALABA_MOBILE_SHOTS, no baselines).
+test('m-i18n-de', async ({ page }) => {
+  await signedInRoom(page);
+  // The sign-in steps use Russian labels: switch to German once signed in (the session survives a reload).
+  await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem('calaba-prefs') ?? '{}') as { state?: Record<string, unknown> };
+    localStorage.setItem('calaba-prefs', JSON.stringify({ ...raw, state: { ...raw.state, locale: 'de' } }));
+  });
+  await page.reload();
+  await insets(page);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  // axe off: label-content-name-mismatch on the room rows (the Russian mock names + German count in the label), not a German issue.
+  const opts = { snapshot: false, axe: false } as const;
+  await expect(page.getByTestId('phone-tabbar')).toBeVisible();
+  await checkpoint(page, 'm-i18n-de-home', opts);
+  await page.getByTestId('phone-tab-more').tap();
+  await expect(page.getByTestId('phone-more-card')).toBeVisible();
+  await checkpoint(page, 'm-i18n-de-more', opts);
+  await page.getByTestId('more-row-profile').tap();
+  await expect(page.getByTestId('phone-profile')).toBeVisible();
+  await checkpoint(page, 'm-i18n-de-profile', opts);
+  await page.getByTestId('phone-profile-profile').tap();
+  await expect(page.getByTestId('settings-page')).toBeVisible();
+  await checkpoint(page, 'm-i18n-de-settings', opts);
+  await tab(page, 'boards');
+  await expect(page.getByTestId('boards-list')).toBeVisible();
+  await checkpoint(page, 'm-i18n-de-boards', opts);
+  await tab(page, 'chats');
+  await openRoom(page, /^разработка/);
+  await expect(page.getByTestId('composer')).toBeVisible();
+  await checkpoint(page, 'm-i18n-de-chat', { ...opts, main: true });
+});
+
 // ADR-0073 §1: «Профиль» (owner 06.10: the former «Я» tab, now the fifth tab «Профиль» with my avatar, owner 07.10) — the
 // profile card, mic / sound, the settings entries, «Выйти».
 test('m-profile', async ({ page }) => {
