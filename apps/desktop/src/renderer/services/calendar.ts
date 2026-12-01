@@ -34,7 +34,7 @@ import {
   withoutActive,
   type Applied,
 } from '../lib/calendar/events';
-import { externalReminderText, reminderText, remindNow } from '../lib/calendar/reminders';
+import { externalReminderText, reminderHasAction, reminderText, remindNow } from '../lib/calendar/reminders';
 import { asksScope, scopedUpdate, type SeriesScope } from '../lib/calendar/scope';
 import { dayKey, eventSpan, formatWhen, gridWindow, monthOf, occurrenceMs, viewerZone } from '../lib/calendar/time';
 import { can, mayManageEvents, roomPerms } from '../lib/permissions';
@@ -324,7 +324,7 @@ export function onRoomEventEnded(v: RoomEventEnded): void {
 
 /**
  * EVENT_REMINDER → a system notification «Через 15 минут: Планёрка · Переговорка» (click: into the
- * room, or the meeting without one) and the same as an in-app toast with «Перейти в комнату».
+ * room, or the meeting without one) and the same as an in-app toast with «Перейти в комнату» (only the ≤ 5 min reminder: reminderHasAction).
  * «Не беспокоить» silences it only with «Напоминать при "Не беспокоить"» off.
  */
 export function onEventReminder(v: CalendarEventReminder): void {
@@ -339,7 +339,7 @@ export function onEventReminder(v: CalendarEventReminder): void {
   const text = reminderText(v.minutes, ev.title, room?.name ?? '');
   // A click never joins by itself: it asks first (features/calendar/JoinConfirm).
   const act = room ? (): void => requestJoin(ev) : (): void => openEvent(ev);
-  notifyReminder(text, room ? t('cal.goToRoom') : t('cal.openEvent'), `event:${occKey(ev)}:${v.minutes}`, act);
+  notifyReminder(text, reminderHasAction(v.minutes) ? (room ? t('cal.goToRoom') : t('cal.openEvent')) : null, `event:${occKey(ev)}:${v.minutes}`, act);
 }
 
 /**
@@ -351,18 +351,18 @@ function remindExternal(minutes: number, ev: WireExternalEvent): void {
   const text = externalReminderText(minutes, ev.summary, ev.location, t('ext.noTitle'));
   const link = ev.url;
   const act = link ? (): void => void platform.app.openExternal(link) : (): void => useUi.getState().openCalendarDay(dayKey(start), null);
-  notifyReminder(text, link ? t('ext.join') : t('cal.openEvent'), `external:${ev.uid}:${start}:${minutes}`, act);
+  notifyReminder(text, reminderHasAction(minutes) ? (link ? t('ext.join') : t('cal.openEvent')) : null, `external:${ev.uid}:${start}:${minutes}`, act);
 }
 
 /** The system notification (one per tag on a machine) and the in-app toast with its action. */
-function notifyReminder(text: string, action: string, tag: string, act: () => void): void {
+function notifyReminder(text: string, action: string | null, tag: string, act: () => void): void {
   try {
-    const n = showNotification(text, { body: action, tag });
+    const n = showNotification(text, { ...(action ? { body: action } : {}), tag });
     n.onclick = toSource(act);
   } catch {
     // notifications unavailable: the toast below still says it
   }
-  useToasts.getState().push('info', text, { label: action, run: act }, 15_000);
+  useToasts.getState().push('info', text, action ? { label: action, run: act } : undefined, 15_000);
   platform.app.attention();
 }
 

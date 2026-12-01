@@ -39,6 +39,14 @@ export function reminderWhen(minutes: number): string {
   return plural('cal.inMinutes', minutes);
 }
 
+/**
+ * Only the last reminder carries an action («Перейти в комнату» / «Подключиться»): an early one
+ * (15 min and more, 1 hour…) is a heads-up in text, joining then is premature (owner, CBF-210).
+ * The start moment is the room's own signal, not a reminder.
+ */
+export const ACTION_REMINDER_MAX_MINUTES = 5;
+export const reminderHasAction = (minutes: number): boolean => minutes <= ACTION_REMINDER_MAX_MINUTES;
+
 /** The notification's text: «Через 15 минут: Планёрка · Переговорка» (no room: without « · …»). */
 export function reminderText(minutes: number, title: string, roomName: string): string {
   const what = roomName ? `${title} · ${roomName}` : title;
