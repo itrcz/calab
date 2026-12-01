@@ -27,6 +27,8 @@ import {
 import { timestampFromMs, timestampMs, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
   BoardPermissionsResponseSchema,
+  PushCapabilitiesResponseSchema,
+  PushProvider,
   BoardResponseSchema,
   BoardCategoryResponseSchema,
   BoardWebhookPingResponseSchema,
@@ -1245,6 +1247,8 @@ export const WIKI_PUBLIC_CODE = 'mockWikiPublicHandbook'.padEnd(43, 'x');
 /** The live public link of the fixture canvas «Схема навигации» (`/c/{code}`, ADR-0127 wave 5). */
 export const CANVAS_PUBLIC_CODE = 'mockCanvasPublicNavigation'.padEnd(43, 'x');
 
+/** A valid P-256 point (base64url, uncompressed) for Web Push subscriptions in tests. */
+const MOCK_VAPID_PUBLIC_KEY = 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8';
 const notFound = (what = 'not found'): HttpError => new HttpError(404, ErrorCode.NOT_FOUND, what);
 const forbidden = (what = 'forbidden'): HttpError => new HttpError(403, ErrorCode.FORBIDDEN, what);
 /** ADR-0044: an archived temporary room — anything but its history. */
@@ -3570,6 +3574,13 @@ class MockImpl {
       u.user.avatarFileId = id;
       this.emitUserUpdate(u);
       sendMsg(c.res, 200, UpdateMeResponseSchema, { me: this.me(u) });
+    });
+
+    // Web Push (ADR-0173): the server announces a VAPID key, so the web settings show the toggle.
+    // Native APNs/FCM are not announced (the phone-shell mocks keep their browser paths).
+    this.route('GET', '/api/me/push-capabilities', (c) => {
+      this.auth(c);
+      sendMsg(c.res, 200, PushCapabilitiesResponseSchema, { providers: [{ provider: PushProvider.WEB, environment: 'production', appId: 'web-0123456789abcdef', publicKey: MOCK_VAPID_PUBLIC_KEY }] });
     });
 
     this.route('GET', '/api/me/sessions', (c) => {

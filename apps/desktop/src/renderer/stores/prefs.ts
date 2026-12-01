@@ -121,6 +121,8 @@ export interface Prefs {
   onboarded: boolean;
   /** This device already offered native notifications (including an explicit Later choice). */
   nativeNotifyOffered: boolean;
+  /** Web only (ADR-0173): «Уведомления при закрытой вкладке» — Web Push subscription of this browser. */
+  webPush: boolean;
   /** The onboarding step shown last (features/onboarding/steps.ts): a relaunch resumes there. empty = from the start. */
   onboardingStep: string;
   /** AFK: minutes without input before presence becomes idle; 0 = off (docs/09 #34). */
@@ -208,6 +210,7 @@ const DEFAULTS: Prefs = {
   personalBitrateKbps: null,
   onboarded: false,
   nativeNotifyOffered: false,
+  webPush: false,
   onboardingStep: '',
   afkMinutes: 10,
   soundboardVolume: 1,

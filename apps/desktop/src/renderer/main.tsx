@@ -20,6 +20,7 @@ import { installTimeFormat } from './services/timeFormat';
 import { bootstrap } from './services/session';
 import { installHostIncomingCalls } from './services/hostIncomingCalls';
 import { installHostNotifications } from './services/hostNotifications';
+import { installWebPush } from './services/webPush';
 import { installHostActivity } from './services/hostActivity';
 import { installHostMediaSession } from './services/hostMediaSession';
 import './app/styles.css';
@@ -57,6 +58,8 @@ installResumeVoice();
 installHostActivity();
 installCalendarWidgets();
 installHostNotifications();
+// Web Push (ADR-0173): notifications with the tab closed, web build only.
+installWebPush();
 installHostIncomingCalls();
 // Android phone host: a microphone foreground service while in voice (board #141).
 installHostMediaSession();

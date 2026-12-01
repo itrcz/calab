@@ -590,3 +590,38 @@ test('canvas-public', async ({ page }) => {
     await mock?.close();
   }
 });
+
+/**
+ * Settings → Уведомления on the web (ADR-0173, CBF-202): the server announces Web Push (the mock's
+ * push-capabilities carries a VAPID key), so «Уведомления при закрытой вкладке» is in the
+ * «Уведомления на компьютере» card, off by default. Dark and light 960 (`web-settings-notifications`).
+ */
+test('web-settings-notifications', async ({ page }) => {
+  expect(existsSync(join(DIST, 'index.html')), 'dist-web is missing: run `pnpm build:web` first').toBe(true);
+  let mock: MockServer | undefined;
+  try {
+    mock = await startMockServer({ port: 0, scenario: 'data', staticDir: DIST });
+    const viewport = { width: 960, height: 600 };
+    await page.setViewportSize(viewport);
+    await page.clock.setFixedTime(NOW);
+    for (const theme of ['dark', 'light'] as const) {
+      await page.goto(`${mock.url}/?visual-test`);
+      await page.evaluate((th) => localStorage.setItem('calaba-prefs', JSON.stringify({ state: { theme: th, onboarded: true, locale: 'ru' }, version: 1 })), theme);
+      await page.reload();
+      if (theme === 'dark') {
+        await page.getByLabel('Email').fill('owner@calaba.test');
+        await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
+        await page.getByRole('button', { name: 'Войти', exact: true }).click();
+      }
+      await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('tab', { name: 'Уведомления' }).click();
+      const toggle = dialog.getByRole('switch', { name: 'Уведомления при закрытой вкладке' });
+      await expect(toggle).toBeVisible();
+      await expect(toggle).not.toBeChecked();
+      await checkpoint({ page, theme, viewport }, 'web-settings-notifications');
+    }
+  } finally {
+    await mock?.close();
+  }
+});

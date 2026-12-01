@@ -33,6 +33,7 @@ import { platform } from '../../platform';
 import { shortcutHelp } from '../../services/hotkeys';
 import { logout } from '../../services/session';
 import { voice } from '../../services/voice';
+import { enableWebPush, webPushAvailable } from '../../services/webPush';
 import { useNow } from '../shell/voiceFormat';
 import { usePrefs, type Theme } from '../../stores/prefs';
 import { selectUpdatePending, useSession } from '../../stores/session';
@@ -684,6 +685,7 @@ function NotificationsTab(): ReactNode {
         <Row label={t('notify.all')} hint={t('notify.allHint')}>
           <Toggle label={t('notify.all')} checked={p.notifyAll} onChange={(v) => p.setPrefs({ notifyAll: v })} />
         </Row>
+        <WebPushRow />
         <Row label={t('notify.test')} hint={platform.notifications ? t('notify.localTestHint') : undefined}>
           <Button
             variant="secondary"
@@ -699,6 +701,41 @@ function NotificationsTab(): ReactNode {
       <RemindersCard />
       <SoundSettings />
     </>
+  );
+}
+
+/**
+ * «Уведомления при закрытой вкладке» (ADR-0173): web build only, and only when the server announces
+ * Web Push (VAPID configured) for a local-account session. On: the browser permission (from this
+ * click), a push subscription and its registration; off: both dropped (services/webPush.ts).
+ */
+function WebPushRow(): ReactNode {
+  const enabled = usePrefs((s) => s.webPush);
+  const local = useSession((s) => localAuthority(s.authority) && !!s.me?.user && !s.me.user.isGuest && !s.me.user.isBot);
+  const [available, setAvailable] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!local) return;
+    const ac = new AbortController();
+    void webPushAvailable(ac.signal).then((v) => { if (!ac.signal.aborted) setAvailable(v); });
+    return () => ac.abort();
+  }, [local]);
+  if (!local || !available) return null;
+  const change = async (on: boolean): Promise<void> => {
+    usePrefs.getState().setPrefs({ webPush: on });
+    if (!on) return;
+    setBusy(true);
+    const result = await enableWebPush();
+    setBusy(false);
+    if (result === 'ok') return;
+    usePrefs.getState().setPrefs({ webPush: false });
+    if (result === 'denied') toast.info(t('onb.notifDeniedWeb'));
+    else toast.error(t('notify.webPushFailed'));
+  };
+  return (
+    <Row label={t('notify.webPush')} hint={t('notify.webPushHint')}>
+      <Toggle label={t('notify.webPush')} checked={enabled} disabled={busy} onChange={(v) => void change(v)} />
+    </Row>
   );
 }
 

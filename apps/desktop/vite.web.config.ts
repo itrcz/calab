@@ -41,8 +41,50 @@ function stripMetaCsp(): Plugin {
  * Notifications (ADR-0141 p.4): the page shows them via `registration.showNotification` (Android
  * Chrome has no `new Notification()`); a click asks the tabs whose id it is, focuses that tab (else
  * the one at its URL, or opens the app) and tells the tabs its id — the page runs the click handler it kept (lib/notifyHold.ts).
+ * Web Push (ADR-0173): `push` shows the server's notification unless a visible app tab is focused
+ * (the page owns notifications then); with a tab open in the background it is silent and carries the
+ * page's tag, so the page's own notification replaces it. Its click focuses a tab and posts
+ * `calab:push-open` (services/webPush.ts), or opens `/?push=<binding>.<eventId>`.
  */
-const SERVICE_WORKER = `// Calab — service worker (ADR-0021): no fetch handler, no cache; notification clicks only.
+const SERVICE_WORKER = `// Calab — service worker (ADR-0021): no fetch handler, no cache; notifications and Web Push (ADR-0173).
+const PUSH_TEXT = {
+  ru: { call: 'Входящий звонок', message: 'Новое сообщение' },
+  en: { call: 'Incoming call', message: 'New message' },
+  es: { call: 'Llamada entrante', message: 'Mensaje nuevo' },
+  zh: { call: '来电', message: '新消息' },
+};
+const pushText = (key) => {
+  const lang = String((self.navigator && self.navigator.language) || 'en').slice(0, 2).toLowerCase();
+  return (PUSH_TEXT[lang] || PUSH_TEXT.en)[key];
+};
+self.addEventListener('push', (event) => {
+  let m = null;
+  try { m = event.data ? event.data.json() : null; } catch (e) { m = null; }
+  event.waitUntil((async () => {
+    if (!m || m.v !== 1 || typeof m.binding !== 'string' || typeof m.eventId !== 'string') return;
+    const tag = typeof m.tag === 'string' && m.tag ? m.tag : undefined;
+    if (m.kind === 'call-cancel') {
+      for (const n of await self.registration.getNotifications(tag ? { tag } : undefined)) n.close();
+      return;
+    }
+    const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (tabs.some((c) => c.focused && c.visibilityState === 'visible')) return;
+    const open = tabs.length > 0;
+    const call = m.kind === 'call';
+    const name = call ? (m.callerName || 'Calab') : (m.title || 'Calab');
+    const title = !call && m.subtitle ? m.subtitle + ' · ' + name : name;
+    const body = call ? pushText('call') : (m.body || pushText('message'));
+    await self.registration.showNotification(title, {
+      body,
+      tag,
+      renotify: !!tag && !open,
+      silent: open,
+      requireInteraction: call,
+      icon: m.avatarJpeg ? 'data:image/jpeg;base64,' + m.avatarJpeg : '/icon-192.png',
+      data: { push: { binding: m.binding, eventId: m.eventId } },
+    });
+  })());
+});
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
@@ -62,11 +104,16 @@ self.addEventListener('notificationclick', (event) => {
     });
     const mine = data.calabId ? await Promise.all(tabs.map(ask)) : [];
     const tab = tabs.find((c, i) => mine[i]) || tabs.find((c) => c.url === data.href) || tabs.find((c) => c.focused) || tabs.find((c) => c.visibilityState === 'visible') || tabs[0];
+    const push = data.push && typeof data.push.binding === 'string' ? data.push : null;
     if (!tab) {
-      await self.clients.openWindow('/');
+      await self.clients.openWindow(push ? '/?push=' + encodeURIComponent(push.binding + '.' + push.eventId) : '/');
       return;
     }
     try { await tab.focus(); } catch (e) { /* focus not allowed: the page still navigates */ }
+    if (push) {
+      tab.postMessage({ type: 'calab:push-open', binding: push.binding, eventId: push.eventId });
+      return;
+    }
     for (const c of tabs) c.postMessage({ type: 'calab:notification-click', id: data.calabId });
   })());
 });
