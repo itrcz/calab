@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLifecycle, type HideableWindow, type LifecycleEnv } from './lifecycle';
+import { createLifecycle, quitDialogOutcome, type HideableWindow, type LifecycleEnv } from './lifecycle';
 
 class FakeWindow implements HideableWindow {
   hidden = false;
@@ -30,6 +30,7 @@ function setup(over: Partial<LifecycleEnv> & { answer?: boolean } = {}) {
   const env: LifecycleEnv = {
     platform: 'win32',
     closeToTray: () => true,
+    askBeforeQuitInCall: () => true,
     inCall: () => false,
     confirmQuitInCall: vi.fn(() => Promise.resolve(over.answer ?? true)),
     quit: vi.fn(),
@@ -108,6 +109,22 @@ describe('quit', () => {
     expect(e.prevented).toBe(false);
     expect(env.confirmQuitInCall).not.toHaveBeenCalled();
     expect(lc.isQuitting()).toBe(true);
+  });
+
+  it('in a call with «спрашивать» off: quits at once, no question (CBF-198)', () => {
+    const { lc, env } = setup({ inCall: () => true, askBeforeQuitInCall: () => false });
+    const e = event();
+    lc.onBeforeQuit(e);
+    expect(e.prevented).toBe(false);
+    expect(env.confirmQuitInCall).not.toHaveBeenCalled();
+    expect(lc.isQuitting()).toBe(true);
+  });
+
+  it('quitDialogOutcome: the checkbox is saved only with «Выйти»', () => {
+    expect(quitDialogOutcome(0, true)).toEqual({ quit: true, persistDontAsk: true });
+    expect(quitDialogOutcome(0, false)).toEqual({ quit: true, persistDontAsk: false });
+    expect(quitDialogOutcome(1, true)).toEqual({ quit: false, persistDontAsk: false });
+    expect(quitDialogOutcome(1, false)).toEqual({ quit: false, persistDontAsk: false });
   });
 
   it('in a call: asks; «Выйти» quits', async () => {

@@ -20,6 +20,7 @@ let strings: MainStrings = {
   quitInCallDetail: 'Звонок прервётся.',
   quitConfirm: 'Выйти',
   quitCancel: 'Отмена',
+  quitDontAsk: 'Больше не спрашивать',
   trayHintTitle: 'Calab продолжает работать в трее',
   trayHintBody: 'Звонок не прерывается. Выйти — через меню значка в трее.',
   menuAbout: 'О программе Calab',

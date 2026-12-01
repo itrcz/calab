@@ -28,6 +28,7 @@ const DEFAULTS = (): AppSettings => ({
   updateChannel: DEFAULT_UPDATE_CHANNEL,
   closeToTray: true,
   monoTrayIcon: false,
+  confirmQuitInCall: true,
   trayHintShown: false,
 });
 

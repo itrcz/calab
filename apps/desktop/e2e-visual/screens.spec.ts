@@ -2471,6 +2471,13 @@ SETTINGS_TABS.forEach((id, i) => {
     await mainWindow(win, mock);
     await openSettingsTab(win, openAppSettings(win), i + 1);
     await checkpoint(shot, `settings-${id}`);
+    if (id === 'voice') {
+      // CBF-198: «Спрашивать перед выходом во время звонка» sits below the soundboard card.
+      const quit = win.getByRole('dialog').getByRole('switch', { name: 'Спрашивать перед выходом во время звонка' });
+      await quit.scrollIntoViewIfNeeded();
+      await expect(quit).toBeChecked();
+      await checkpoint(shot, 'settings-voice-quit');
+    }
     if (id === 'sessions') {
       // CBF-183: «MCP» next to «Сеансы» — the server address, per-client commands, connections.
       await win.getByRole('dialog').getByRole('tab', { name: 'MCP' }).click();

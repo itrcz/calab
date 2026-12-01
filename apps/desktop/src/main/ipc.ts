@@ -145,6 +145,7 @@ function parseSettings(v: unknown): Partial<AppSettings> {
     out.updateChannel = r['updateChannel'];
   }
   if (r['closeToTray'] !== undefined) out.closeToTray = Boolean(r['closeToTray']);
+  if (r['confirmQuitInCall'] !== undefined) out.confirmQuitInCall = Boolean(r['confirmQuitInCall']);
   if (r['monoTrayIcon'] !== undefined) out.monoTrayIcon = Boolean(r['monoTrayIcon']);
   return out;
 }

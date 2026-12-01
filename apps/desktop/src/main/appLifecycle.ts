@@ -1,5 +1,5 @@
 import { app, dialog, Notification, powerMonitor, type BrowserWindow } from 'electron';
-import { createLifecycle } from './lifecycle';
+import { createLifecycle, quitDialogOutcome } from './lifecycle';
 import { log } from './logging';
 import { getSettings, updateSettings } from './settings';
 import { mainStrings } from './strings';
@@ -17,6 +17,7 @@ const lifecycle = createLifecycle({
   platform: process.platform,
   closeToTray: () => getSettings().closeToTray,
   inCall: () => !AUTOMATION && trayInVoice(),
+  askBeforeQuitInCall: () => getSettings().confirmQuitInCall,
   confirmQuitInCall: async () => {
     const s = mainStrings();
     const opts = {
@@ -27,11 +28,15 @@ const lifecycle = createLifecycle({
       message: s.quitInCall,
       detail: s.quitInCallDetail,
       noLink: true,
+      checkboxLabel: s.quitDontAsk,
+      checkboxChecked: false,
     };
     // A sheet on a hidden window would be invisible: attach only to a visible one.
     const win = getMainWindow();
     const r = win?.isVisible() ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
-    return r.response === 0;
+    const out = quitDialogOutcome(r.response, r.checkboxChecked);
+    if (out.persistDontAsk) updateSettings({ confirmQuitInCall: false });
+    return out.quit;
   },
   quit: () => app.quit(),
   trayHintShown: () => getSettings().trayHintShown,

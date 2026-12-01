@@ -344,6 +344,12 @@ export interface AppSettings {
    * system taskbar theme instead of the colour icon. Ignored on macOS (template icon) and Linux.
    */
   monoTrayIcon: boolean;
+  /**
+   * Settings → Голос «Спрашивать перед выходом во время звонка» (default on, CBF-198). Off — a quit
+   * during a call leaves the room and exits without the question. Set by the dialog's «Больше не
+   * спрашивать» checkbox or the toggle.
+   */
+  confirmQuitInCall: boolean;
   /** Main-owned: the one-time «Calab продолжает работать в трее» was shown. Not settable by the renderer. */
   trayHintShown: boolean;
 }
@@ -404,6 +410,7 @@ export interface MainStrings {
   quitInCallDetail: string;
   quitConfirm: string;
   quitCancel: string;
+  quitDontAsk: string;
   /** One-time tray balloon / notification after the first close-to-tray (Windows/Linux). */
   trayHintTitle: string;
   trayHintBody: string;
@@ -493,6 +500,7 @@ export const MAIN_STRING_KEYS = [
   'quitInCallDetail',
   'quitConfirm',
   'quitCancel',
+  'quitDontAsk',
   'trayHintTitle',
   'trayHintBody',
   'menuAbout',

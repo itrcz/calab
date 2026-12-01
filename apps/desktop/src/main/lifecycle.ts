@@ -27,6 +27,8 @@ export interface LifecycleEnv {
   closeToTray: () => boolean;
   /** A voice room is joined (renderer tray state `inVoice`). */
   inCall: () => boolean;
+  /** «Спрашивать перед выходом во время звонка» (default on), read live. Off — quit without the question. */
+  askBeforeQuitInCall: () => boolean;
   /** Native «Вы в голосовой комнате. Выйти?»; resolves true for «Выйти». */
   confirmQuitInCall: () => Promise<boolean>;
   /** `app.quit()`. */
@@ -45,6 +47,13 @@ export interface Lifecycle {
   onBeforeQuit(e: PreventableEvent): void;
   /** Main window `close`. Returns what happened. */
   onWindowClose(e: PreventableEvent, win: HideableWindow): 'close' | 'hide' | 'quit';
+}
+
+/** Outcome of the native quit question: the button index (0 = quit) and the «Больше не спрашивать» box. */
+export function quitDialogOutcome(response: number, dontAskChecked: boolean): { quit: boolean; persistDontAsk: boolean } {
+  const quit = response === 0;
+  // Cancel never saves the checkbox state.
+  return { quit, persistDontAsk: quit && dontAskChecked };
 }
 
 export function createLifecycle(env: LifecycleEnv): Lifecycle {
@@ -70,7 +79,7 @@ export function createLifecycle(env: LifecycleEnv): Lifecycle {
     },
     onBeforeQuit(e) {
       if (quitting) return;
-      if (!confirmed && env.inCall()) {
+      if (!confirmed && env.askBeforeQuitInCall() && env.inCall()) {
         e.preventDefault();
         if (asking) return;
         asking = true;

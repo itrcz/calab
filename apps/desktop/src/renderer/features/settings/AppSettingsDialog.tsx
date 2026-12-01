@@ -523,8 +523,32 @@ function VoiceTab(): ReactNode {
 
       <SoundboardCard />
 
+      <QuitConfirmCard />
+
       <PermissionsCard />
     </>
+  );
+}
+
+/** Desktop only (a web tab / phone has no quit): «Спрашивать перед выходом во время звонка» (CBF-198). */
+function QuitConfirmCard(): ReactNode {
+  const settings = useSession((s) => s.settings);
+  if (platform.kind !== 'electron') return null;
+  return (
+    <Card title={t('voice.quitCard')}>
+      <Row label={t('voice.quitConfirm')} hint={t('voice.quitConfirmHint')}>
+        <Toggle
+          label={t('voice.quitConfirm')}
+          checked={settings?.confirmQuitInCall ?? true}
+          onChange={(v) =>
+            void platform.app
+              .setSettings({ confirmQuitInCall: v })
+              .then((s) => useSession.getState().set({ settings: s }))
+              .catch((e: unknown) => toast.fail(e, t('err.ctx.save')))
+          }
+        />
+      </Row>
+    </Card>
   );
 }
 
