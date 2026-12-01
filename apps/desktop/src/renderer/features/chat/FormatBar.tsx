@@ -73,15 +73,25 @@ export const FormatBar = memo(function FormatBar({
   fieldRef,
   rowRef,
   onFormat,
+  text,
 }: {
   fieldRef: RefObject<HTMLTextAreaElement | null>;
   /** The composer row the bar is positioned in. */
   rowRef: RefObject<HTMLElement | null>;
   onFormat: (k: FormatKind) => void;
+  /** The field's text: a value set by code (sent, cleared) fires no `selectionchange`. */
+  text: string;
 }): ReactNode {
   const mobile = useMobile();
   const [at, setAt] = useState<At | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
+  const recheck = useRef<(() => void) | null>(null);
+  const shown = at !== null;
+
+  useEffect(() => {
+    // Only while the bar is up: typing with no selection costs nothing here.
+    if (shown) recheck.current?.();
+  }, [text, shown]);
 
   useEffect(() => {
     const el = fieldRef.current;
@@ -94,9 +104,11 @@ export const FormatBar = memo(function FormatBar({
       const next = dragging || !row ? null : measure(el, row);
       setAt((was) => (was?.x === next?.x && was?.y === next?.y ? was : next));
     };
+    // A task, not rAF: a burst of events measures once, and an occluded window (no frames) still hides it.
     const schedule = (): void => {
-      if (!frame) frame = requestAnimationFrame(update);
+      if (!frame) frame = window.setTimeout(update, 0);
     };
+    recheck.current = schedule;
     // The bar shows once the mouse lets go (not under a selection being dragged).
     const onUp = (): void => {
       dragging = false;
@@ -116,7 +128,7 @@ export const FormatBar = memo(function FormatBar({
     const onBlur = (): void => {
       document.removeEventListener('selectionchange', schedule);
       el.removeEventListener('scroll', schedule);
-      if (frame) cancelAnimationFrame(frame);
+      if (frame) window.clearTimeout(frame);
       frame = 0;
       setAt(null);
     };
@@ -125,6 +137,7 @@ export const FormatBar = memo(function FormatBar({
     el.addEventListener('pointerdown', onDown);
     if (document.activeElement === el) onFocus();
     return () => {
+      recheck.current = null;
       onBlur();
       el.removeEventListener('focus', onFocus);
       el.removeEventListener('blur', onBlur);

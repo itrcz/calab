@@ -252,7 +252,7 @@ export function ComposerField({
     <>
       <div ref={rowRef} className="relative flex items-end gap-2">
         {popover}
-        <FormatBar fieldRef={fieldRef} rowRef={rowRef} onFormat={format} />
+        <FormatBar fieldRef={fieldRef} rowRef={rowRef} onFormat={format} text={text} />
         {strip}
         <div
           data-focus-box

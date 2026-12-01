@@ -812,8 +812,37 @@ test('m-chat-code', async ({ page }) => {
   await expect(page.locator('[data-virtuoso-scroller][data-scrolling]')).toHaveCount(0);
   await checkpoint(page, 'm-chat-code', { main: true });
 
-  // Expanded editor on a phone (#97): the whole screen, the keyboard frame shrinks it from below.
+  // CBF-177: «Развернуть редактор» on the empty field too, in the row of the sticker and emoji buttons.
   const field = page.getByTestId('composer').locator('textarea');
+  await expect(page.getByTestId('composer-expand')).toBeVisible();
+  await checkpoint(page, 'm-chat-expand-empty', { main: true });
+  // A selection gets the formatting strip over the field (so above the keyboard).
+  await field.fill('три слова тут');
+  await field.evaluate((el: HTMLTextAreaElement) => {
+    el.setSelectionRange(4, 9);
+    el.focus();
+  });
+  await expect(page.getByTestId('format-bar')).toBeVisible();
+  await checkpoint(page, 'm-chat-format-bar');
+  await page.getByTestId('format-bar').getByTestId('format-spoiler').tap();
+  await expect(field).toHaveValue('три ||слова|| тут');
+  await field.fill('');
+  await field.blur();
+  // Underline, quote and spoiler in the feed (ADR-0172); a tap shows the spoiler.
+  mock.injectMessage({
+    roomId: IDS.rooms.general,
+    authorId: IDS.users.vera,
+    content: '> Сдвигаем релиз на пятницу?\nДа, но ++только после++ проверки. Пароль: ||hunter2||',
+  });
+  await feedToBottom(page);
+  await expect(page.getByTestId('md-spoiler').last()).toBeVisible();
+  await feedToBottom(page);
+  await checkpoint(page, 'm-chat-markup', { main: true });
+  await page.getByTestId('md-spoiler').last().tap();
+  await expect(page.getByTestId('md-spoiler-shown').last()).toHaveText('hunter2');
+  await checkpoint(page, 'm-chat-markup-revealed', { main: true });
+
+  // Expanded editor on a phone (#97): the whole screen, the keyboard frame shrinks it from below.
   const draft = Array.from({ length: 30 }, (_, i) => `Строка ${i + 1}: черновик длинного сообщения для проверки редактора`).join('\n');
   await field.fill(draft);
   await expect(page.getByTestId('composer-expand')).toBeVisible();

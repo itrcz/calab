@@ -3613,16 +3613,61 @@ test('chat-code', async ({ open, win, mock, shot }) => {
   await expect(field).toHaveValue('```js\n');
   await field.fill('');
 
-  // Expanded editor (#97): the corner button on a long draft; the editor shares the draft with the
-  // field (formatting, Enter = newline, Esc keeps the text), «Удалить» asks, ⌘Enter sends.
+  // Expanded editor (#97): «Развернуть редактор» is in the field even when it is empty (CBF-177);
+  // the editor shares the draft with the field (formatting, Enter = newline, Esc keeps the text),
+  // «Удалить» asks, ⌘Enter sends.
   const longDraft = Array.from({ length: 30 }, (_, i) => `Строка ${i + 1}: черновик длинного сообщения для проверки редактора`).join('\n');
-  await expect(win.getByTestId('composer-expand')).toHaveCount(0);
   for (const b of await win.getByTestId('toast').locator('button[aria-label="Закрыть уведомление"]').all()) await b.evaluate((x) => (x as HTMLButtonElement).click());
   await expect(win.getByTestId('toast')).toHaveCount(0);
-  await field.fill(longDraft);
   const expand = win.getByTestId('composer-expand');
   await expect(expand).toBeVisible();
+  await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await checkpoint(shot, 'chat-expand-button');
+
+  // Formatting in the field (CBF-177): a selected word gets the bar over it; ⌘B wraps it in `**`,
+  // ⌘Z takes that back, the bar's buttons do the same; sent, the word is bold in the feed.
+  const select = (word: string): Promise<void> =>
+    field.evaluate((el: HTMLTextAreaElement, w) => {
+      const at = el.value.indexOf(w);
+      el.focus();
+      el.setSelectionRange(at, at + w.length);
+    }, word);
+  await field.fill('три слова тут');
+  await select('слова');
+  const bar = win.getByTestId('format-bar');
+  await expect(bar).toBeVisible();
+  await checkpoint(shot, 'chat-format-bar');
+  await win.keyboard.press(`${MOD}+b`);
+  await expect(field).toHaveValue('три **слова** тут');
+  await win.keyboard.press(`${MOD}+z`);
+  await expect(field).toHaveValue('три слова тут');
+  await select('слова');
+  await bar.getByTestId('format-underline').click();
+  await expect(field).toHaveValue('три ++слова++ тут');
+  await win.keyboard.press(`${MOD}+u`);
+  await expect(field).toHaveValue('три слова тут');
+  await select('слова');
+  await win.keyboard.press(`${MOD}+b`);
+  await field.press('Enter');
+  await expect(field).toHaveValue('');
+  await expect(win.locator('[data-message-id]').filter({ hasText: 'три слова тут' }).last().locator('strong')).toHaveText('слова');
+
+  // Underline, quote and spoiler in the feed (ADR-0172): the spoiler hidden, then shown by a click.
+  mock.injectMessage({
+    roomId: IDS.rooms.general,
+    authorId: IDS.users.vera,
+    content: '> Сдвигаем релиз на пятницу?\n> Или успеем к четвергу?\nДа, но ++только после++ проверки. Пароль от стенда: ||hunter2||',
+  });
+  const spoiler = win.getByTestId('md-spoiler').last();
+  await expect(spoiler).toBeVisible();
+  await feedAtBottom(win);
+  await checkpoint(shot, 'chat-markup');
+  await spoiler.click();
+  await expect(win.getByTestId('md-spoiler-shown').last()).toHaveText('hunter2');
+  await checkpoint(shot, 'chat-markup-revealed');
+
+  await field.fill(longDraft);
+  await expect(expand).toBeVisible();
   await expand.click();
   const editor = win.getByRole('dialog', { name: /Сообщение в/ });
   const ed = editor.getByTestId('editor-field');
@@ -5178,6 +5223,22 @@ test('boards-task-comments', async ({ open, win, mock, shot }) => {
   await expect(panel.locator('[data-message-id]')).toHaveCount(2);
   await section.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await checkpoint(shot, 'boards-task-comments');
+  // CBF-177: the task's comment field formats like the chat — «Развернуть редактор» on the empty
+  // field, the bar over a selection, ⇧⌘P wraps it in a spoiler.
+  const composer = panel.getByTestId('task-composer');
+  const tfield = composer.locator('textarea');
+  await expect(composer.getByTestId('composer-expand')).toBeVisible();
+  await tfield.fill('Проверить эхо на macOS');
+  await tfield.evaluate((el: HTMLTextAreaElement) => {
+    el.focus();
+    el.setSelectionRange(el.value.indexOf('macOS'), el.value.length);
+  });
+  await expect(win.getByTestId('format-bar')).toBeVisible();
+  await checkpoint(shot, 'boards-task-comment-format');
+  await win.keyboard.press(`${MOD}+Shift+KeyP`);
+  await expect(tfield).toHaveValue('Проверить эхо на ||macOS||');
+  await tfield.fill('');
+  await tfield.blur();
   // ADR-0140: my comment seen by Борис — ✓✓ in the card's corner opens «Прочитали».
   const cal3 = mock.boards.taskByKey('CAL-3');
   if (cal3) {

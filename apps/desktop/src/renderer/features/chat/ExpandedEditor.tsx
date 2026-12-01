@@ -111,7 +111,10 @@ export function ExpandedEditor({
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
     const a = editorKey(e.nativeEvent);
     if (!a) return;
+    // ⌘⇧M is also the global «mute»: with nothing selected it stays that (as in the field).
+    if (a.type === 'format' && a.kind === 'code' && e.shiftKey && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) return;
     e.preventDefault();
+    e.stopPropagation();
     if (a.type === 'send') {
       if (canSubmit) onSend();
     } else onFormat(a.kind);
