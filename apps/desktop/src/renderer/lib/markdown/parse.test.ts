@@ -184,5 +184,14 @@ describe('markdown-lite: underline, spoiler, quote (ADR-0172)', () => {
     expect(firstLink(parseMarkdown('||https://secret.test|| https://open.test'))).toBe('https://open.test');
     expect(firstLink(parseMarkdown('> см. https://q.test'))).toBe('https://q.test');
   });
-});
 
+  it('a run of unclosed markers is parsed in linear time', () => {
+    for (const m of ['||', '++', '*', '~~']) {
+      const s = `${m}a `.repeat(10_000);
+      const t0 = performance.now();
+      expect(parseMarkdown(s)).toEqual([tx(s)]);
+      // Quadratic it took seconds; linear it is a few ms (a generous bound for a loaded CI).
+      expect(performance.now() - t0, m).toBeLessThan(300);
+    }
+  });
+});

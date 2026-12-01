@@ -220,6 +220,9 @@ export function parseInline(src: string, depth: number, before = ''): MdNode[] {
     if (buf) out.push({ t: 'text', v: buf });
     buf = '';
   };
+  // Per marker: the position from which no closer exists (a closer's validity does not depend on
+  // where the search starts), so a run of unclosed markers is scanned once, not once per marker.
+  const noClose = new Map<string, number>();
   let i = 0;
   while (i < src.length) {
     const ch = src[i] ?? '';
@@ -287,7 +290,9 @@ export function parseInline(src: string, depth: number, before = ''): MdNode[] {
         const intraword = wordBound(d.open) && isWordChar(src[i - 1]);
         const after = src[i + d.open.length];
         if (!intraword && after !== undefined && !/\s/.test(after)) {
-          const close = findClose(src, i + d.open.length, d.open);
+          const from = i + d.open.length;
+          const close = from >= (noClose.get(d.open) ?? Infinity) ? -1 : findClose(src, from, d.open);
+          if (close < 0) noClose.set(d.open, Math.min(from, noClose.get(d.open) ?? Infinity));
           if (close > 0) {
             flush();
             out.push({ t: d.t, c: parseInline(src.slice(i + d.open.length, close), depth + 1, d.open.slice(-1)) });

@@ -129,4 +129,8 @@ describe('clear formatting', () => {
   it('leaves plain text as it is', () => {
     expect(fmt('plain text', 0, 10, 'clear')).toEqual({ text: 'plain text', selStart: 0, selEnd: 10 });
   });
+  it('keeps escapes, so escaped markers do not turn into markup', () => {
+    const t = '**b** \\*not italic\\* \\||x\\|| `\\*`';
+    expect(fmt(t, 0, t.length, 'clear').text).toBe('b \\*not italic\\* \\||x\\|| \\*');
+  });
 });

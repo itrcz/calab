@@ -132,6 +132,10 @@ function plainOf(nodes: MdNode[]): string {
   return out;
 }
 
+/** The parser's escapes (wiki-doc inline.ts) and the private-use range that stands in for them. */
+const ESCAPED = /\\[\\`*_~[\]()@|+>]/g;
+const ESC_BASE = 0xe000;
+
 /** Clear formatting: markers around the selection come off, and every piece of markup inside it. */
 function clearEdit(text: string, a: number, b: number): Edit {
   for (let grew = true; grew; ) {
@@ -149,7 +153,13 @@ function clearEdit(text: string, a: number, b: number): Edit {
   const ls = text.lastIndexOf('\n', a - 1) + 1;
   if (QUOTED.test(text.slice(ls))) a = ls;
   const sel = text.slice(a, b);
-  const insert = plainOf(parseMarkdown(sel)).replace(/\n$/, sel.endsWith('\n') ? '\n' : '');
+  // Escapes stay escapes (`\*` must not come out as a bare `*` that reads as markup): each one is
+  // a private-use stand-in while parsing — a non-word character, as the escaped one is.
+  const kept: string[] = [];
+  const masked = sel.replace(ESCAPED, (m) => String.fromCharCode(ESC_BASE + kept.push(m) - 1));
+  const insert = plainOf(parseMarkdown(masked))
+    .replace(/\n$/, sel.endsWith('\n') ? '\n' : '')
+    .replace(/[\ue000-\uf8ff]/g, (c) => kept[c.charCodeAt(0) - ESC_BASE] ?? c);
   return { from: a, to: b, insert, selStart: a, selEnd: a + insert.length };
 }
 

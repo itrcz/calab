@@ -18,6 +18,12 @@ func TestPlainMarkup(t *testing.T) {
 		{">_< ok", ">_< ok"},
 		{"`||keep||` and ```\n> code\n```", "`||keep||` and ```\n> code\n```"},
 		{"||unclosed", "||unclosed"},
+		// A spoiler over several lines, a quote or code is hidden whole (the client renders it so).
+		{"||multi\nline||", SpoilerMask},
+		{"> ||a\n> b||", SpoilerMask},
+		{"||a `b` c|| d", SpoilerMask + " d"},
+		{"||```\ncode\n```||", SpoilerMask},
+		{"**a\nb** `x` ```\ny\n```", "a\nb `x` ```\ny\n```"},
 	} {
 		if got := plainMarkup(tc.in); got != tc.want {
 			t.Errorf("plainMarkup(%q) = %q, want %q", tc.in, got, tc.want)
