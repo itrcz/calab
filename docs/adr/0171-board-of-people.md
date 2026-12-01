@@ -1,6 +1,6 @@
 # ADR-0171: Доска людей — «Только люди» и «Оценка и срок до начала работы» (2026-11-30)
 
-**Статус: предложено.** Опирается на [ADR-0156](0156-mcp-on-behalf-and-via-mark.md) (канал `mcp`),
+**Статус: принято.** Опирается на [ADR-0156](0156-mcp-on-behalf-and-via-mark.md) (канал `mcp`),
 [ADR-0158](0158-mcp-oauth-personal-access.md) (личный MCP), [ADR-0106](0106-bot-acts-as-owner.md) /
 [ADR-0111](0111-bot-acts-for-consenting-member.md) («от имени») и [ADR-0058](0058-boards.md) §3 (оценка).
 
