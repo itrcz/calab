@@ -50,6 +50,21 @@ func TestParseLink(t *testing.T) {
 		"https://app.calab.io/wiki/" + page + "/edit", "https://app.calab.io/", "https://app.calab.io/t/12",
 		"https://app.calab.io/m/" + room, "javascript:alert(1)", "ftp://app.calab.io/wiki/" + page,
 		"https://app.calab.io/wiki/" + strings.ReplaceAll(page, "-", ""),
+		// Host tricks: the host must be one of the app's own, exactly.
+		"https://app.calab.io@evil.example.com/wiki/" + page, "https://app.calab.io:pw@evil.example.com/wiki/" + page,
+		`https://evil.example.com\@app.calab.io/wiki/` + page, `https://app.calab.io\.evil.example.com/wiki/` + page,
+		"https://app.calab.io:8443/wiki/" + page, "https://app.calab.io./wiki/" + page, "//evil.example.com/wiki/" + page,
+		"https://evil.example.com/https://app.calab.io/wiki/" + page, "https://evil.example.com/?u=https://app.calab.io/wiki/" + page,
+		"https://xn--pp-7ka.calab.io/wiki/" + page, "https://аpp.calab.io/wiki/" + page, // a Cyrillic «а»
+		// Path tricks: only the four fixed shapes, the id a plain UUID — nothing else reaches a route.
+		"https://app.calab.io/wiki/..%2F..%2Fapi%2Fusers%2Fme", "https://app.calab.io/wiki/" + page + "%2Fpermissions",
+		"https://app.calab.io/wiki/" + page + "/../../api/users/me", "https://app.calab.io/wiki/%2e%2e/" + page,
+		"https://app.calab.io/api/wiki/pages/" + page + "/content", "https://app.calab.io/disk/" + page + "/permissions",
+		"https://app.calab.io/m/" + room + "/" + msg + "/reactions", "https://app.calab.io/t/DEV-1%2F..%2F..%2Fapi",
+		"https://app.calab.io/wiki/{" + page + "}", "https://app.calab.io/wiki/urn:uuid:" + page,
+		// calab:// carries the kind as its host; no other shape.
+		"calab://evil.example.com/wiki/" + page, "calab://wiki/" + page + "/../x", "calab:wiki/" + page, "calab://user@wiki/" + page,
+		"calab://api/wiki/pages/" + page,
 	}
 	for _, in := range bad {
 		_, err := parseLink(in, openHosts)

@@ -46,7 +46,10 @@ export function clipUtf8(s: string, max = MAX_TEXT_BYTES): string {
  * tool open_link). A doc the serializer cannot read posts without it (the server then keeps none).
  */
 export function docSnapshotMeta(doc: Y.Doc, field = WIKI_FIELD): SnapshotMeta {
-  const meta = docMeta(doc, field);
+  const full = docMeta(doc, field);
+  // The server keeps ≤ 256 KiB of the text anyway; unclipped, the text plus the Markdown of a page
+  // near the state limit would not fit the meta limit (1 MiB) and the post would be refused.
+  const meta = { ...full, plain_text: clipUtf8(full.plain_text) };
   try {
     return { ...meta, markdown: clipUtf8(docToMarkdown(doc, {}, field)) };
   } catch {

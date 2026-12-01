@@ -3,7 +3,7 @@ import * as Y from 'yjs';
 import { decodeFrame, encodeSnapshotPost, encodeUpdate, FRAME_SNAPSHOT_POST, FRAME_UPDATE } from './frames';
 import { docMeta, WIKI_FIELD } from './plainText';
 import { wikiSchema } from './schema';
-import { appendDocMarkdown, clipUtf8, docSnapshotMeta, docToJSON, docToMarkdown, setDocMarkdown } from './ydoc';
+import { appendDocMarkdown, clipUtf8, docSnapshotMeta, MAX_TEXT_BYTES, docToJSON, docToMarkdown, setDocMarkdown } from './ydoc';
 
 const MD = `## Plan
 
@@ -76,6 +76,17 @@ describe('Y doc ↔ Markdown', () => {
     expect(meta.markdown).toContain(`[/wiki/${id}](/wiki/${id})`); // a page link: its title is resolved on display
     expect(meta.markdown).toContain('**this**');
     expect(meta.plain_text).toBe(docMeta(doc).plain_text);
+  });
+
+  it('snapshot meta of a huge page stays under the meta limit: text and Markdown ≤ 256 KiB each', () => {
+    const doc = new Y.Doc();
+    setDocMarkdown(doc, 'Абзац с обычным текстом на странице.\n\n'.repeat(6000));
+    const bytes = (s: string) => new TextEncoder().encode(s).length;
+    expect(bytes(docMeta(doc).plain_text)).toBeGreaterThan(MAX_TEXT_BYTES);
+    const meta = docSnapshotMeta(doc);
+    expect(bytes(meta.plain_text)).toBeLessThanOrEqual(MAX_TEXT_BYTES);
+    expect(bytes(meta.markdown ?? '')).toBeLessThanOrEqual(MAX_TEXT_BYTES);
+    expect(docMeta(doc).plain_text.startsWith(meta.plain_text)).toBe(true);
   });
 
   it('clips to whole UTF-8 characters', () => {
