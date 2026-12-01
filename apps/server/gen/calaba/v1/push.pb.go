@@ -29,6 +29,7 @@ const (
 	PushProvider_PUSH_PROVIDER_APNS        PushProvider = 1
 	PushProvider_PUSH_PROVIDER_VOIP        PushProvider = 2
 	PushProvider_PUSH_PROVIDER_FCM         PushProvider = 3
+	PushProvider_PUSH_PROVIDER_WEB         PushProvider = 4 // browser Web Push (RFC 8030/8291/8292, ADR-0173); token is the endpoint URL
 )
 
 // Enum value maps for PushProvider.
@@ -38,12 +39,14 @@ var (
 		1: "PUSH_PROVIDER_APNS",
 		2: "PUSH_PROVIDER_VOIP",
 		3: "PUSH_PROVIDER_FCM",
+		4: "PUSH_PROVIDER_WEB",
 	}
 	PushProvider_value = map[string]int32{
 		"PUSH_PROVIDER_UNSPECIFIED": 0,
 		"PUSH_PROVIDER_APNS":        1,
 		"PUSH_PROVIDER_VOIP":        2,
 		"PUSH_PROVIDER_FCM":         3,
+		"PUSH_PROVIDER_WEB":         4,
 	}
 )
 
@@ -77,8 +80,9 @@ func (PushProvider) EnumDescriptor() ([]byte, []int) {
 type PushCapability struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Provider      PushProvider           `protobuf:"varint,1,opt,name=provider,proto3,enum=calaba.v1.PushProvider" json:"provider,omitempty"`
-	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`  // development or production, fixed by server configuration
-	AppId         string                 `protobuf:"bytes,3,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"` // configured native bundle/application ID
+	Environment   string                 `protobuf:"bytes,2,opt,name=environment,proto3" json:"environment,omitempty"`              // development or production, fixed by server configuration
+	AppId         string                 `protobuf:"bytes,3,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`             // configured native bundle/application ID; web: VAPID key fingerprint
+	PublicKey     string                 `protobuf:"bytes,4,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"` // web only: VAPID application server key, base64url uncompressed P-256
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -130,6 +134,13 @@ func (x *PushCapability) GetEnvironment() string {
 func (x *PushCapability) GetAppId() string {
 	if x != nil {
 		return x.AppId
+	}
+	return ""
+}
+
+func (x *PushCapability) GetPublicKey() string {
+	if x != nil {
+		return x.PublicKey
 	}
 	return ""
 }
@@ -191,6 +202,8 @@ type RegisterPushDeviceRequest struct {
 	CallsEnabled         bool                   `protobuf:"varint,7,opt,name=calls_enabled,json=callsEnabled,proto3" json:"calls_enabled,omitempty"`                // true only for the explicit VoIP capability
 	MentionsEnabled      *bool                  `protobuf:"varint,8,opt,name=mentions_enabled,json=mentionsEnabled,proto3,oneof" json:"mentions_enabled,omitempty"` // absent preserves the existing default true
 	AllEnabled           bool                   `protobuf:"varint,9,opt,name=all_enabled,json=allEnabled,proto3" json:"all_enabled,omitempty"`
+	WebP256Dh            string                 `protobuf:"bytes,10,opt,name=web_p256dh,json=webP256dh,proto3" json:"web_p256dh,omitempty"` // web only: subscription keys.p256dh (base64url)
+	WebAuth              string                 `protobuf:"bytes,11,opt,name=web_auth,json=webAuth,proto3" json:"web_auth,omitempty"`       // web only: subscription keys.auth (base64url)
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
@@ -286,6 +299,20 @@ func (x *RegisterPushDeviceRequest) GetAllEnabled() bool {
 		return x.AllEnabled
 	}
 	return false
+}
+
+func (x *RegisterPushDeviceRequest) GetWebP256Dh() string {
+	if x != nil {
+		return x.WebP256Dh
+	}
+	return ""
+}
+
+func (x *RegisterPushDeviceRequest) GetWebAuth() string {
+	if x != nil {
+		return x.WebAuth
+	}
+	return ""
 }
 
 type RegisterPushDeviceResponse struct {
@@ -510,13 +537,15 @@ var File_calaba_v1_push_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_push_proto_rawDesc = "" +
 	"\n" +
-	"\x14calaba/v1/push.proto\x12\tcalaba.v1\x1a\x14calaba/v1/call.proto\"~\n" +
+	"\x14calaba/v1/push.proto\x12\tcalaba.v1\x1a\x14calaba/v1/call.proto\"\x9d\x01\n" +
 	"\x0ePushCapability\x123\n" +
 	"\bprovider\x18\x01 \x01(\x0e2\x17.calaba.v1.PushProviderR\bprovider\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x15\n" +
-	"\x06app_id\x18\x03 \x01(\tR\x05appId\"S\n" +
+	"\x06app_id\x18\x03 \x01(\tR\x05appId\x12\x1d\n" +
+	"\n" +
+	"public_key\x18\x04 \x01(\tR\tpublicKey\"S\n" +
 	"\x18PushCapabilitiesResponse\x127\n" +
-	"\tproviders\x18\x01 \x03(\v2\x19.calaba.v1.PushCapabilityR\tproviders\"\x88\x03\n" +
+	"\tproviders\x18\x01 \x03(\v2\x19.calaba.v1.PushCapabilityR\tproviders\"\xc2\x03\n" +
 	"\x19RegisterPushDeviceRequest\x123\n" +
 	"\bprovider\x18\x01 \x01(\x0e2\x17.calaba.v1.PushProviderR\bprovider\x12 \n" +
 	"\venvironment\x18\x02 \x01(\tR\venvironment\x12\x15\n" +
@@ -527,7 +556,11 @@ const file_calaba_v1_push_proto_rawDesc = "" +
 	"\rcalls_enabled\x18\a \x01(\bR\fcallsEnabled\x12.\n" +
 	"\x10mentions_enabled\x18\b \x01(\bH\x00R\x0fmentionsEnabled\x88\x01\x01\x12\x1f\n" +
 	"\vall_enabled\x18\t \x01(\bR\n" +
-	"allEnabledB\x13\n" +
+	"allEnabled\x12\x1d\n" +
+	"\n" +
+	"web_p256dh\x18\n" +
+	" \x01(\tR\twebP256dh\x12\x19\n" +
+	"\bweb_auth\x18\v \x01(\tR\awebAuthB\x13\n" +
 	"\x11_mentions_enabled\"F\n" +
 	"\x1aRegisterPushDeviceResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
@@ -542,12 +575,13 @@ const file_calaba_v1_push_proto_rawDesc = "" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x03 \x01(\tR\tmessageId\x12#\n" +
-	"\x04call\x18\x04 \x01(\v2\x0f.calaba.v1.CallR\x04call*t\n" +
+	"\x04call\x18\x04 \x01(\v2\x0f.calaba.v1.CallR\x04call*\x8b\x01\n" +
 	"\fPushProvider\x12\x1d\n" +
 	"\x19PUSH_PROVIDER_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12PUSH_PROVIDER_APNS\x10\x01\x12\x16\n" +
 	"\x12PUSH_PROVIDER_VOIP\x10\x02\x12\x15\n" +
-	"\x11PUSH_PROVIDER_FCM\x10\x03B\x97\x01\n" +
+	"\x11PUSH_PROVIDER_FCM\x10\x03\x12\x15\n" +
+	"\x11PUSH_PROVIDER_WEB\x10\x04B\x97\x01\n" +
 	"\rcom.calaba.v1B\tPushProtoP\x01Z6github.com/calaba/calaba/server/gen/calaba/v1;calabav1\xa2\x02\x03CXX\xaa\x02\tCalaba.V1\xca\x02\tCalaba\\V1\xe2\x02\x15Calaba\\V1\\GPBMetadata\xea\x02\n" +
 	"Calaba::V1b\x06proto3"
 

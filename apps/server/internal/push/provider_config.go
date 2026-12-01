@@ -111,5 +111,16 @@ func NewProviders(c *config.Config) (map[v1.PushProvider]Provider, error) {
 		}
 		providers[v1.PushProvider_PUSH_PROVIDER_FCM] = Provider{AppID: c.PushFCMAppID, Environment: "production", Sender: &fcmSender{key: key, email: credentials.Email, project: c.PushFCMProjectID, app: c.PushFCMAppID, client: providerHTTP()}}
 	}
+	web, err := complete(c.VAPIDPublicKey, c.VAPIDPrivateKey, c.VAPIDSubject)
+	if err != nil {
+		return nil, err
+	}
+	if web {
+		provider, err := NewWebProvider(c.VAPIDPublicKey, c.VAPIDPrivateKey, c.VAPIDSubject)
+		if err != nil {
+			return nil, err
+		}
+		providers[v1.PushProvider_PUSH_PROVIDER_WEB] = provider
+	}
 	return providers, nil
 }

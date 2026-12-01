@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/push.proto.
  */
 export const file_calaba_v1_push: GenFile = /*@__PURE__*/
-  fileDesc("ChRjYWxhYmEvdjEvcHVzaC5wcm90bxIJY2FsYWJhLnYxImAKDlB1c2hDYXBhYmlsaXR5EikKCHByb3ZpZGVyGAEgASgOMhcuY2FsYWJhLnYxLlB1c2hQcm92aWRlchITCgtlbnZpcm9ubWVudBgCIAEoCRIOCgZhcHBfaWQYAyABKAkiSAoYUHVzaENhcGFiaWxpdGllc1Jlc3BvbnNlEiwKCXByb3ZpZGVycxgBIAMoCzIZLmNhbGFiYS52MS5QdXNoQ2FwYWJpbGl0eSKSAgoZUmVnaXN0ZXJQdXNoRGV2aWNlUmVxdWVzdBIpCghwcm92aWRlchgBIAEoDjIXLmNhbGFiYS52MS5QdXNoUHJvdmlkZXISEwoLZW52aXJvbm1lbnQYAiABKAkSDgoGYXBwX2lkGAMgASgJEhcKD2luc3RhbGxhdGlvbl9pZBgEIAEoCRINCgV0b2tlbhgFIAEoCRIdChVub3RpZmljYXRpb25zX2VuYWJsZWQYBiABKAgSFQoNY2FsbHNfZW5hYmxlZBgHIAEoCBIdChBtZW50aW9uc19lbmFibGVkGAggASgISACIAQESEwoLYWxsX2VuYWJsZWQYCSABKAhCEwoRX21lbnRpb25zX2VuYWJsZWQiOQoaUmVnaXN0ZXJQdXNoRGV2aWNlUmVzcG9uc2USCgoCaWQYASABKAkSDwoHdmVyc2lvbhgCIAEoBCIuChtVbnJlZ2lzdGVyUHVzaERldmljZVJlcXVlc3QSDwoHdmVyc2lvbhgBIAEoBCI3ChJSZXNvbHZlUHVzaFJlcXVlc3QSDwoHYmluZGluZxgBIAEoCRIQCghldmVudF9pZBgCIAEoCSJvChNSZXNvbHZlUHVzaFJlc3BvbnNlEg8KB3Jvb21faWQYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEhIKCm1lc3NhZ2VfaWQYAyABKAkSHQoEY2FsbBgEIAEoCzIPLmNhbGFiYS52MS5DYWxsKnQKDFB1c2hQcm92aWRlchIdChlQVVNIX1BST1ZJREVSX1VOU1BFQ0lGSUVEEAASFgoSUFVTSF9QUk9WSURFUl9BUE5TEAESFgoSUFVTSF9QUk9WSURFUl9WT0lQEAISFQoRUFVTSF9QUk9WSURFUl9GQ00QA0KXAQoNY29tLmNhbGFiYS52MUIJUHVzaFByb3RvUAFaNmdpdGh1Yi5jb20vY2FsYWJhL2NhbGFiYS9zZXJ2ZXIvZ2VuL2NhbGFiYS92MTtjYWxhYmF2MaICA0NYWKoCCUNhbGFiYS5WMcoCCUNhbGFiYVxWMeICFUNhbGFiYVxWMVxHUEJNZXRhZGF0YeoCCkNhbGFiYTo6VjFiBnByb3RvMw", [file_calaba_v1_call]);
+  fileDesc("ChRjYWxhYmEvdjEvcHVzaC5wcm90bxIJY2FsYWJhLnYxInQKDlB1c2hDYXBhYmlsaXR5EikKCHByb3ZpZGVyGAEgASgOMhcuY2FsYWJhLnYxLlB1c2hQcm92aWRlchITCgtlbnZpcm9ubWVudBgCIAEoCRIOCgZhcHBfaWQYAyABKAkSEgoKcHVibGljX2tleRgEIAEoCSJIChhQdXNoQ2FwYWJpbGl0aWVzUmVzcG9uc2USLAoJcHJvdmlkZXJzGAEgAygLMhkuY2FsYWJhLnYxLlB1c2hDYXBhYmlsaXR5IrgCChlSZWdpc3RlclB1c2hEZXZpY2VSZXF1ZXN0EikKCHByb3ZpZGVyGAEgASgOMhcuY2FsYWJhLnYxLlB1c2hQcm92aWRlchITCgtlbnZpcm9ubWVudBgCIAEoCRIOCgZhcHBfaWQYAyABKAkSFwoPaW5zdGFsbGF0aW9uX2lkGAQgASgJEg0KBXRva2VuGAUgASgJEh0KFW5vdGlmaWNhdGlvbnNfZW5hYmxlZBgGIAEoCBIVCg1jYWxsc19lbmFibGVkGAcgASgIEh0KEG1lbnRpb25zX2VuYWJsZWQYCCABKAhIAIgBARITCgthbGxfZW5hYmxlZBgJIAEoCBISCgp3ZWJfcDI1NmRoGAogASgJEhAKCHdlYl9hdXRoGAsgASgJQhMKEV9tZW50aW9uc19lbmFibGVkIjkKGlJlZ2lzdGVyUHVzaERldmljZVJlc3BvbnNlEgoKAmlkGAEgASgJEg8KB3ZlcnNpb24YAiABKAQiLgobVW5yZWdpc3RlclB1c2hEZXZpY2VSZXF1ZXN0Eg8KB3ZlcnNpb24YASABKAQiNwoSUmVzb2x2ZVB1c2hSZXF1ZXN0Eg8KB2JpbmRpbmcYASABKAkSEAoIZXZlbnRfaWQYAiABKAkibwoTUmVzb2x2ZVB1c2hSZXNwb25zZRIPCgdyb29tX2lkGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRISCgptZXNzYWdlX2lkGAMgASgJEh0KBGNhbGwYBCABKAsyDy5jYWxhYmEudjEuQ2FsbCqLAQoMUHVzaFByb3ZpZGVyEh0KGVBVU0hfUFJPVklERVJfVU5TUEVDSUZJRUQQABIWChJQVVNIX1BST1ZJREVSX0FQTlMQARIWChJQVVNIX1BST1ZJREVSX1ZPSVAQAhIVChFQVVNIX1BST1ZJREVSX0ZDTRADEhUKEVBVU0hfUFJPVklERVJfV0VCEARClwEKDWNvbS5jYWxhYmEudjFCCVB1c2hQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_calaba_v1_call]);
 
 /**
  * @generated from message calaba.v1.PushCapability
@@ -31,11 +31,18 @@ export type PushCapability = Message<"calaba.v1.PushCapability"> & {
   environment: string;
 
   /**
-   * configured native bundle/application ID
+   * configured native bundle/application ID; web: VAPID key fingerprint
    *
    * @generated from field: string app_id = 3;
    */
   appId: string;
+
+  /**
+   * web only: VAPID application server key, base64url uncompressed P-256
+   *
+   * @generated from field: string public_key = 4;
+   */
+  publicKey: string;
 };
 
 /**
@@ -118,6 +125,20 @@ export type RegisterPushDeviceRequest = Message<"calaba.v1.RegisterPushDeviceReq
    * @generated from field: bool all_enabled = 9;
    */
   allEnabled: boolean;
+
+  /**
+   * web only: subscription keys.p256dh (base64url)
+   *
+   * @generated from field: string web_p256dh = 10;
+   */
+  webP256dh: string;
+
+  /**
+   * web only: subscription keys.auth (base64url)
+   *
+   * @generated from field: string web_auth = 11;
+   */
+  webAuth: string;
 };
 
 /**
@@ -251,6 +272,13 @@ export enum PushProvider {
    * @generated from enum value: PUSH_PROVIDER_FCM = 3;
    */
   FCM = 3,
+
+  /**
+   * browser Web Push (RFC 8030/8291/8292, ADR-0173); token is the endpoint URL
+   *
+   * @generated from enum value: PUSH_PROVIDER_WEB = 4;
+   */
+  WEB = 4,
 }
 
 /**

@@ -23,7 +23,9 @@ func (s *Service) Observe(ctx context.Context, userID uuid.UUID, event *v1.Dispa
 		return
 	}
 	if state := event.GetCallState().GetCall(); state != nil && state.State != v1.CallState_CALL_STATE_RINGING && userID != uuid.Nil {
-		if _, ok := s.providers[v1.PushProvider_PUSH_PROVIDER_FCM]; ok {
+		_, fcm := s.providers[v1.PushProvider_PUSH_PROVIDER_FCM]
+		_, web := s.providers[v1.PushProvider_PUSH_PROVIDER_WEB]
+		if fcm || web {
 			if call, err := uuid.Parse(state.Id); err == nil {
 				// Detached and bounded: a cancel is best effort (the ring expiry is the fallback)
 				// and must not hold the publishing request.
@@ -153,7 +155,7 @@ func (s *Service) queueUser(ctx context.Context, userID uuid.UUID, job sqlc.Push
 }
 func deviceEnabled(provider int16, notifications, calls bool, kind int16) bool {
 	if kind == callKind {
-		return calls && (provider == int16(v1.PushProvider_PUSH_PROVIDER_VOIP) || provider == int16(v1.PushProvider_PUSH_PROVIDER_FCM))
+		return calls && (provider == int16(v1.PushProvider_PUSH_PROVIDER_VOIP) || provider == int16(v1.PushProvider_PUSH_PROVIDER_FCM) || provider == int16(v1.PushProvider_PUSH_PROVIDER_WEB))
 	}
 	return notifications && provider != int16(v1.PushProvider_PUSH_PROVIDER_VOIP)
 }
@@ -274,7 +276,7 @@ func (s *Service) dispatch(ctx context.Context, job sqlc.PushDelivery) error {
 		}
 		// Endpoint/version, session and freshly resolved access/settings stay bound in
 		// this transaction immediately before dispatch. No detached raw-event fanout.
-		result := provider.Sender.Send(ctx, Endpoint{Provider: v1.PushProvider(device.Provider), Token: device.Token, AppID: device.AppID, Environment: device.Environment}, payload)
+		result := provider.Sender.Send(ctx, Endpoint{Provider: v1.PushProvider(device.Provider), Token: device.Token, AppID: device.AppID, Environment: device.Environment, WebP256dh: device.WebP256dh, WebAuth: device.WebAuth}, payload)
 		if payload.Badge != nil {
 			s.finishBadge(ctx, device.ID, device.Version, *payload.Badge, badgeAttempt, result)
 		}
@@ -291,19 +293,21 @@ func (s *Service) dispatch(ctx context.Context, job sqlc.PushDelivery) error {
 			return err
 		}
 		retainMessage = result.Accepted && !result.Retry && !result.Invalid
+		if result.Accepted && device.Provider == int16(v1.PushProvider_PUSH_PROVIDER_WEB) {
+			if err := q.TouchPushDeviceSuccess(ctx, device.ID); err != nil {
+				return err
+			}
+		}
 		return complete()
 	})
 }
 
-// cancelRing stops an Android ring that ended early — answered on another device, declined,
-// cancelled by the caller or missed (ADR-0071, Android). Only FCM endpoints that a ring of this
-// call reached get a data message `kind=call-cancel` with that ring's opaque event ID; it carries
-// no authority and the device only removes its own notification. VoIP/CallKit has its own path.
+// cancelRing stops an Android or browser ring that ended early — answered on another device,
+// declined, cancelled by the caller or missed (ADR-0071 Android, ADR-0173). Only FCM and Web Push
+// endpoints that a ring of this call reached get `kind=call-cancel` with that ring's opaque event
+// ID; it carries no authority and the device only removes its own notification. VoIP/CallKit has
+// its own path.
 func (s *Service) cancelRing(ctx context.Context, userID, call uuid.UUID) {
-	provider, ok := s.providers[v1.PushProvider_PUSH_PROVIDER_FCM]
-	if !ok {
-		return
-	}
 	bounded, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	rings, err := db.GuardValue(bounded, s.db, func(q *sqlc.Queries) ([]sqlc.ListPushRingCancelsRow, error) {
@@ -313,10 +317,12 @@ func (s *Service) cancelRing(ctx context.Context, userID, call uuid.UUID) {
 		return
 	}
 	for _, ring := range rings {
-		if ring.AppID != provider.AppID || ring.Environment != provider.Environment {
+		kind := v1.PushProvider(ring.Provider)
+		provider, ok := s.providers[kind]
+		if !ok || (kind != v1.PushProvider_PUSH_PROVIDER_FCM && kind != v1.PushProvider_PUSH_PROVIDER_WEB) || ring.AppID != provider.AppID || ring.Environment != provider.Environment {
 			continue
 		}
 		payload := Payload{Version: 1, Binding: ring.DeviceID.String(), EventID: ring.EventID.String(), Kind: callCancelKind, ReferenceID: call.String(), ExpiresAt: time.Now().Add(time.Minute).UnixMilli()}
-		provider.Sender.Send(bounded, Endpoint{Provider: v1.PushProvider_PUSH_PROVIDER_FCM, Token: ring.Token, AppID: ring.AppID, Environment: ring.Environment}, payload)
+		provider.Sender.Send(bounded, Endpoint{Provider: kind, Token: ring.Token, AppID: ring.AppID, Environment: ring.Environment, WebP256dh: ring.WebP256dh, WebAuth: ring.WebAuth}, payload)
 	}
 }

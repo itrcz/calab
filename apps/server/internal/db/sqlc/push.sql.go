@@ -236,9 +236,25 @@ func (q *Queries) CountPushDevices(ctx context.Context, userID uuid.UUID) (int64
 	return count, err
 }
 
+const countPushDevicesByProvider = `-- name: CountPushDevicesByProvider :one
+SELECT count(*) FROM push_devices WHERE user_id = $1 AND provider = $2
+`
+
+type CountPushDevicesByProviderParams struct {
+	UserID   uuid.UUID
+	Provider int16
+}
+
+func (q *Queries) CountPushDevicesByProvider(ctx context.Context, arg CountPushDevicesByProviderParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPushDevicesByProvider, arg.UserID, arg.Provider)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createPushDevice = `-- name: CreatePushDevice :one
-INSERT INTO push_devices (user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, notifications_enabled, calls_enabled, mentions_enabled, all_enabled)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at
+INSERT INTO push_devices (user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, web_p256dh, web_auth, user_agent)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at, web_p256dh, web_auth, user_agent, last_success_at
 `
 
 type CreatePushDeviceParams struct {
@@ -254,6 +270,9 @@ type CreatePushDeviceParams struct {
 	CallsEnabled         bool
 	MentionsEnabled      bool
 	AllEnabled           bool
+	WebP256dh            []byte
+	WebAuth              []byte
+	UserAgent            *string
 }
 
 func (q *Queries) CreatePushDevice(ctx context.Context, arg CreatePushDeviceParams) (PushDevice, error) {
@@ -270,6 +289,9 @@ func (q *Queries) CreatePushDevice(ctx context.Context, arg CreatePushDevicePara
 		arg.CallsEnabled,
 		arg.MentionsEnabled,
 		arg.AllEnabled,
+		arg.WebP256dh,
+		arg.WebAuth,
+		arg.UserAgent,
 	)
 	var i PushDevice
 	err := row.Scan(
@@ -290,6 +312,10 @@ func (q *Queries) CreatePushDevice(ctx context.Context, arg CreatePushDevicePara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ExpiresAt,
+		&i.WebP256dh,
+		&i.WebAuth,
+		&i.UserAgent,
+		&i.LastSuccessAt,
 	)
 	return i, err
 }
@@ -401,7 +427,7 @@ func (q *Queries) DiscardPushRotation(ctx context.Context, arg DiscardPushRotati
 }
 
 const findPushEndpoint = `-- name: FindPushEndpoint :one
-SELECT id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at FROM push_devices WHERE provider = $1 AND environment = $2 AND app_id = $3 AND token_hash = $4 FOR UPDATE
+SELECT id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at, web_p256dh, web_auth, user_agent, last_success_at FROM push_devices WHERE provider = $1 AND environment = $2 AND app_id = $3 AND token_hash = $4 FOR UPDATE
 `
 
 type FindPushEndpointParams struct {
@@ -437,12 +463,16 @@ func (q *Queries) FindPushEndpoint(ctx context.Context, arg FindPushEndpointPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ExpiresAt,
+		&i.WebP256dh,
+		&i.WebAuth,
+		&i.UserAgent,
+		&i.LastSuccessAt,
 	)
 	return i, err
 }
 
 const findPushInstallation = `-- name: FindPushInstallation :one
-SELECT id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at FROM push_devices WHERE session_id = $1 AND installation_id = $2 AND provider = $3 AND environment = $4 AND app_id = $5 FOR UPDATE
+SELECT id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at, web_p256dh, web_auth, user_agent, last_success_at FROM push_devices WHERE session_id = $1 AND installation_id = $2 AND provider = $3 AND environment = $4 AND app_id = $5 FOR UPDATE
 `
 
 type FindPushInstallationParams struct {
@@ -480,12 +510,16 @@ func (q *Queries) FindPushInstallation(ctx context.Context, arg FindPushInstalla
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ExpiresAt,
+		&i.WebP256dh,
+		&i.WebAuth,
+		&i.UserAgent,
+		&i.LastSuccessAt,
 	)
 	return i, err
 }
 
 const getPushDevice = `-- name: GetPushDevice :one
-SELECT id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at FROM push_devices WHERE id=$1
+SELECT id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at, web_p256dh, web_auth, user_agent, last_success_at FROM push_devices WHERE id=$1
 `
 
 func (q *Queries) GetPushDevice(ctx context.Context, id uuid.UUID) (PushDevice, error) {
@@ -509,6 +543,10 @@ func (q *Queries) GetPushDevice(ctx context.Context, id uuid.UUID) (PushDevice, 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ExpiresAt,
+		&i.WebP256dh,
+		&i.WebAuth,
+		&i.UserAgent,
+		&i.LastSuccessAt,
 	)
 	return i, err
 }
@@ -592,7 +630,7 @@ func (q *Queries) HasPushIntent(ctx context.Context, arg HasPushIntentParams) (b
 }
 
 const listPushDevices = `-- name: ListPushDevices :many
-SELECT d.id, d.user_id, d.session_id, d.installation_id, d.provider, d.environment, d.app_id, d.token, d.token_hash, d.version, d.notifications_enabled, d.calls_enabled, d.mentions_enabled, d.all_enabled, d.created_at, d.updated_at, d.expires_at FROM push_devices d JOIN sessions s ON s.id = d.session_id JOIN users u ON u.id = d.user_id
+SELECT d.id, d.user_id, d.session_id, d.installation_id, d.provider, d.environment, d.app_id, d.token, d.token_hash, d.version, d.notifications_enabled, d.calls_enabled, d.mentions_enabled, d.all_enabled, d.created_at, d.updated_at, d.expires_at, d.web_p256dh, d.web_auth, d.user_agent, d.last_success_at FROM push_devices d JOIN sessions s ON s.id = d.session_id JOIN users u ON u.id = d.user_id
 WHERE d.user_id = $1 AND d.expires_at > now() AND s.user_id = d.user_id
 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.disabled_at IS NULL AND NOT u.is_bot AND NOT u.is_guest
 ORDER BY d.id LIMIT 32
@@ -625,6 +663,10 @@ func (q *Queries) ListPushDevices(ctx context.Context, userID uuid.UUID) ([]Push
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.ExpiresAt,
+			&i.WebP256dh,
+			&i.WebAuth,
+			&i.UserAgent,
+			&i.LastSuccessAt,
 		); err != nil {
 			return nil, err
 		}
@@ -671,10 +713,10 @@ func (q *Queries) ListPushMessageTargets(ctx context.Context, arg ListPushMessag
 }
 
 const listPushRingCancels = `-- name: ListPushRingCancels :many
-SELECT p.id AS event_id, d.id AS device_id, d.token, d.app_id, d.environment
+SELECT p.id AS event_id, d.id AS device_id, d.provider, d.token, d.app_id, d.environment, d.web_p256dh, d.web_auth
 FROM push_deliveries p JOIN push_devices d ON d.id = p.device_id AND d.version = p.device_version
 WHERE d.user_id = $1 AND p.kind = 2 AND p.reference_id = $2 AND p.delivered_at IS NOT NULL
-AND p.expires_at > now() AND d.provider = 3 AND d.calls_enabled AND d.expires_at > now()
+AND p.expires_at > now() AND d.provider IN (3, 4) AND d.calls_enabled AND d.expires_at > now()
 `
 
 type ListPushRingCancelsParams struct {
@@ -685,14 +727,18 @@ type ListPushRingCancelsParams struct {
 type ListPushRingCancelsRow struct {
 	EventID     uuid.UUID
 	DeviceID    uuid.UUID
+	Provider    int16
 	Token       string
 	AppID       string
 	Environment string
+	WebP256dh   []byte
+	WebAuth     []byte
 }
 
-// ADR-0071 (Android): the FCM endpoints a delivered ring of this call reached on the current
-// endpoint version. A ring that ends early gets a best-effort cancel so the phone stops ringing;
-// after the ring's own expiry the device has already dropped it, so nothing is sent.
+// ADR-0071 (Android), ADR-0173 (web): the FCM and Web Push endpoints a delivered ring of this
+// call reached on the current endpoint version. A ring that ends early gets a best-effort cancel
+// so the device stops ringing; after the ring's own expiry the device has already dropped it,
+// so nothing is sent.
 func (q *Queries) ListPushRingCancels(ctx context.Context, arg ListPushRingCancelsParams) ([]ListPushRingCancelsRow, error) {
 	rows, err := q.db.Query(ctx, listPushRingCancels, arg.UserID, arg.ReferenceID)
 	if err != nil {
@@ -705,9 +751,12 @@ func (q *Queries) ListPushRingCancels(ctx context.Context, arg ListPushRingCance
 		if err := rows.Scan(
 			&i.EventID,
 			&i.DeviceID,
+			&i.Provider,
 			&i.Token,
 			&i.AppID,
 			&i.Environment,
+			&i.WebP256dh,
+			&i.WebAuth,
 		); err != nil {
 			return nil, err
 		}
@@ -765,7 +814,7 @@ func (q *Queries) LockPushDeliverySession(ctx context.Context, arg LockPushDeliv
 }
 
 const lockPushDevice = `-- name: LockPushDevice :one
-SELECT id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at FROM push_devices WHERE id = $1 FOR UPDATE
+SELECT id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at, web_p256dh, web_auth, user_agent, last_success_at FROM push_devices WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockPushDevice(ctx context.Context, id uuid.UUID) (PushDevice, error) {
@@ -789,12 +838,16 @@ func (q *Queries) LockPushDevice(ctx context.Context, id uuid.UUID) (PushDevice,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ExpiresAt,
+		&i.WebP256dh,
+		&i.WebAuth,
+		&i.UserAgent,
+		&i.LastSuccessAt,
 	)
 	return i, err
 }
 
 const lockPushDispatch = `-- name: LockPushDispatch :one
-SELECT d.id, d.user_id, d.session_id, d.installation_id, d.provider, d.environment, d.app_id, d.token, d.token_hash, d.version, d.notifications_enabled, d.calls_enabled, d.mentions_enabled, d.all_enabled, d.created_at, d.updated_at, d.expires_at, u.settings, u.presence_status, u.presence_until FROM push_devices d
+SELECT d.id, d.user_id, d.session_id, d.installation_id, d.provider, d.environment, d.app_id, d.token, d.token_hash, d.version, d.notifications_enabled, d.calls_enabled, d.mentions_enabled, d.all_enabled, d.created_at, d.updated_at, d.expires_at, d.web_p256dh, d.web_auth, d.user_agent, d.last_success_at, u.settings, u.presence_status, u.presence_until FROM push_devices d
 JOIN push_deliveries p ON p.device_id = d.id AND p.device_version = d.version
 JOIN sessions s ON s.id = d.session_id AND s.user_id = d.user_id JOIN users u ON u.id = d.user_id
 WHERE p.id = $1 AND p.lease_id = $2 AND p.lease_until > now() AND p.expires_at > now()
@@ -826,6 +879,10 @@ type LockPushDispatchRow struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	ExpiresAt            time.Time
+	WebP256dh            []byte
+	WebAuth              []byte
+	UserAgent            *string
+	LastSuccessAt        *time.Time
 	Settings             []byte
 	PresenceStatus       *int16
 	PresenceUntil        *time.Time
@@ -853,6 +910,10 @@ func (q *Queries) LockPushDispatch(ctx context.Context, arg LockPushDispatchPara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ExpiresAt,
+		&i.WebP256dh,
+		&i.WebAuth,
+		&i.UserAgent,
+		&i.LastSuccessAt,
 		&i.Settings,
 		&i.PresenceStatus,
 		&i.PresenceUntil,
@@ -1065,7 +1126,7 @@ func (q *Queries) QueuePushIntent(ctx context.Context, arg QueuePushIntentParams
 
 const refreshPushDevice = `-- name: RefreshPushDevice :one
 UPDATE push_devices SET updated_at = now(), expires_at = now() + interval '30 days'
-WHERE id = $1 RETURNING id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at
+WHERE id = $1 RETURNING id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at, web_p256dh, web_auth, user_agent, last_success_at
 `
 
 func (q *Queries) RefreshPushDevice(ctx context.Context, id uuid.UUID) (PushDevice, error) {
@@ -1089,6 +1150,10 @@ func (q *Queries) RefreshPushDevice(ctx context.Context, id uuid.UUID) (PushDevi
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ExpiresAt,
+		&i.WebP256dh,
+		&i.WebAuth,
+		&i.UserAgent,
+		&i.LastSuccessAt,
 	)
 	return i, err
 }
@@ -1131,8 +1196,9 @@ func (q *Queries) RetryPushIntent(ctx context.Context, arg RetryPushIntentParams
 
 const rotatePushDevice = `-- name: RotatePushDevice :one
 UPDATE push_devices SET token = $2, token_hash = $3, version = version + 1,
-notifications_enabled = $4, calls_enabled = $5, mentions_enabled = $6, all_enabled = $7, updated_at = now(), expires_at = now() + interval '30 days'
-WHERE id = $1 RETURNING id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at
+notifications_enabled = $4, calls_enabled = $5, mentions_enabled = $6, all_enabled = $7,
+web_p256dh = $8, web_auth = $9, user_agent = $10, updated_at = now(), expires_at = now() + interval '30 days'
+WHERE id = $1 RETURNING id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at, web_p256dh, web_auth, user_agent, last_success_at
 `
 
 type RotatePushDeviceParams struct {
@@ -1143,6 +1209,9 @@ type RotatePushDeviceParams struct {
 	CallsEnabled         bool
 	MentionsEnabled      bool
 	AllEnabled           bool
+	WebP256dh            []byte
+	WebAuth              []byte
+	UserAgent            *string
 }
 
 func (q *Queries) RotatePushDevice(ctx context.Context, arg RotatePushDeviceParams) (PushDevice, error) {
@@ -1154,6 +1223,9 @@ func (q *Queries) RotatePushDevice(ctx context.Context, arg RotatePushDevicePara
 		arg.CallsEnabled,
 		arg.MentionsEnabled,
 		arg.AllEnabled,
+		arg.WebP256dh,
+		arg.WebAuth,
+		arg.UserAgent,
 	)
 	var i PushDevice
 	err := row.Scan(
@@ -1174,8 +1246,22 @@ func (q *Queries) RotatePushDevice(ctx context.Context, arg RotatePushDevicePara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.ExpiresAt,
+		&i.WebP256dh,
+		&i.WebAuth,
+		&i.UserAgent,
+		&i.LastSuccessAt,
 	)
 	return i, err
+}
+
+const touchPushDeviceSuccess = `-- name: TouchPushDeviceSuccess :exec
+UPDATE push_devices SET last_success_at=now() WHERE id=$1
+`
+
+// ADR-0173: informational only (web subscriptions); never an authorization fact.
+func (q *Queries) TouchPushDeviceSuccess(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, touchPushDeviceSuccess, id)
+	return err
 }
 
 const trimCompletedPushMessages = `-- name: TrimCompletedPushMessages :exec

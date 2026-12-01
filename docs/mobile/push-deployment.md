@@ -273,3 +273,21 @@ lifecycle repairs, not for this privacy switch. No new server environment/secret
 Do not run Goose Down as a rollout shortcut: it discards privacy choices. A rollback to
 an API without this policy can send text again. Stop message push delivery first if
 rolling back the API, and have the operator explicitly assess the privacy impact.
+
+## Web Push (ADR-0173, CBF-202)
+
+Веб-версия получает уведомления при закрытой вкладке, если API задан полный набор VAPID:
+
+| Переменная API | Значение |
+| --- | --- |
+| `VAPID_PUBLIC_KEY` | публичный ключ, base64url (65 байт, несжатая точка P-256) |
+| `VAPID_PRIVATE_KEY` | приватный ключ той же пары, base64url (32 байта) — **секрет**, Vault |
+| `VAPID_SUBJECT` | контакт оператора: `mailto:ops@…` или `https://…` |
+
+Ключи: `npx web-push generate-vapid-keys` (выводит оба в base64url). Все три или ни одного:
+частичный набор или ключи не из одной пары — API не стартует. Без них web push выключен,
+переключатель в настройках не показывается. Миграция 00160 (колонки web в `push_devices`)
+применяется с релизом API. Смена ключей отключает все существующие подписки (браузеры
+переподпишутся при следующем открытии приложения). Откат: убрать все три переменные.
+Проверка: `GET /api/me/push-capabilities` объявляет `PUSH_PROVIDER_WEB` с `publicKey`;
+включить «Уведомления при закрытой вкладке», закрыть вкладку, написать в личку с другого аккаунта.

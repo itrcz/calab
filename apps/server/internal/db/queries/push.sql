@@ -14,13 +14,17 @@ SELECT * FROM push_devices WHERE session_id = $1 AND installation_id = $2 AND pr
 -- name: CountPushDevices :one
 SELECT count(*) FROM push_devices WHERE user_id = $1;
 
+-- name: CountPushDevicesByProvider :one
+SELECT count(*) FROM push_devices WHERE user_id = $1 AND provider = $2;
+
 -- name: CreatePushDevice :one
-INSERT INTO push_devices (user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, notifications_enabled, calls_enabled, mentions_enabled, all_enabled)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *;
+INSERT INTO push_devices (user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, web_p256dh, web_auth, user_agent)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *;
 
 -- name: RotatePushDevice :one
 UPDATE push_devices SET token = $2, token_hash = $3, version = version + 1,
-notifications_enabled = $4, calls_enabled = $5, mentions_enabled = $6, all_enabled = $7, updated_at = now(), expires_at = now() + interval '30 days'
+notifications_enabled = $4, calls_enabled = $5, mentions_enabled = $6, all_enabled = $7,
+web_p256dh = $8, web_auth = $9, user_agent = $10, updated_at = now(), expires_at = now() + interval '30 days'
 WHERE id = $1 RETURNING *;
 
 -- name: RefreshPushDevice :one
@@ -132,6 +136,10 @@ AND (sqlc.narg('invalid_before')::timestamptz IS NULL OR updated_at <= sqlc.narg
 -- name: GetPushDevice :one
 SELECT * FROM push_devices WHERE id=$1;
 
+-- name: TouchPushDeviceSuccess :exec
+-- ADR-0173: informational only (web subscriptions); never an authorization fact.
+UPDATE push_devices SET last_success_at=now() WHERE id=$1;
+
 -- name: CleanupPushDeviceDeliveries :exec
 -- Endpoint lock is held; expired receipts never grow admission storage indefinitely.
 DELETE FROM push_deliveries WHERE device_id=$1 AND expires_at<=now();
@@ -205,10 +213,11 @@ WHERE p.id=$1 AND d.id=$2 AND d.user_id=$3 AND d.session_id=$4
 AND p.kind IN (1,2) AND p.expires_at>now() AND d.expires_at>now() AND p.delivered_at IS NOT NULL;
 
 -- name: ListPushRingCancels :many
--- ADR-0071 (Android): the FCM endpoints a delivered ring of this call reached on the current
--- endpoint version. A ring that ends early gets a best-effort cancel so the phone stops ringing;
--- after the ring's own expiry the device has already dropped it, so nothing is sent.
-SELECT p.id AS event_id, d.id AS device_id, d.token, d.app_id, d.environment
+-- ADR-0071 (Android), ADR-0173 (web): the FCM and Web Push endpoints a delivered ring of this
+-- call reached on the current endpoint version. A ring that ends early gets a best-effort cancel
+-- so the device stops ringing; after the ring's own expiry the device has already dropped it,
+-- so nothing is sent.
+SELECT p.id AS event_id, d.id AS device_id, d.provider, d.token, d.app_id, d.environment, d.web_p256dh, d.web_auth
 FROM push_deliveries p JOIN push_devices d ON d.id = p.device_id AND d.version = p.device_version
 WHERE d.user_id = $1 AND p.kind = 2 AND p.reference_id = $2 AND p.delivered_at IS NOT NULL
-AND p.expires_at > now() AND d.provider = 3 AND d.calls_enabled AND d.expires_at > now();
+AND p.expires_at > now() AND d.provider IN (3, 4) AND d.calls_enabled AND d.expires_at > now();

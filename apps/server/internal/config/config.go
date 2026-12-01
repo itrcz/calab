@@ -154,6 +154,11 @@ type Config struct {
 	PushFCMServiceAccountFile string `env:"PUSH_FCM_SERVICE_ACCOUNT_FILE"`
 	PushFCMProjectID          string `env:"PUSH_FCM_PROJECT_ID"`
 	PushFCMAppID              string `env:"PUSH_FCM_APP_ID"`
+	// Web Push (ADR-0173): VAPID key pair (base64url: 65-byte public point, 32-byte private
+	// scalar) and contact subject (mailto: or https:). All three or none; none = no web push.
+	VAPIDPublicKey  string `env:"VAPID_PUBLIC_KEY"`
+	VAPIDPrivateKey string `env:"VAPID_PRIVATE_KEY"`
+	VAPIDSubject    string `env:"VAPID_SUBJECT"`
 
 	// Link previews: extra address ranges the unfurler may fetch from although they are not
 	// public. Only for dev machines whose VPN resolves names into a fake-IP range
@@ -375,6 +380,9 @@ func (c *Config) Validate() error {
 	fcm := []string{c.PushFCMServiceAccountFile, c.PushFCMProjectID, c.PushFCMAppID}
 	if n := countSet(fcm); n != 0 && n != len(fcm) {
 		errs = append(errs, errors.New("PUSH_FCM_SERVICE_ACCOUNT_FILE, PUSH_FCM_PROJECT_ID and PUSH_FCM_APP_ID must be set together"))
+	}
+	if n := countSet([]string{c.VAPIDPublicKey, c.VAPIDPrivateKey, c.VAPIDSubject}); n != 0 && n != 3 {
+		errs = append(errs, errors.New("VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must be set together"))
 	}
 	if c.HeartbeatInterval < 5*time.Second || c.MaxDevicesPerUser < 1 {
 		errs = append(errs, errors.New("GATEWAY_HEARTBEAT_INTERVAL must be >= 5s and GATEWAY_MAX_SESSIONS_PER_USER >= 1"))

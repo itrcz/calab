@@ -1435,6 +1435,10 @@ type PushDevice struct {
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 	ExpiresAt            time.Time
+	WebP256dh            []byte
+	WebAuth              []byte
+	UserAgent            *string
+	LastSuccessAt        *time.Time
 }
 
 type PushIntent struct {

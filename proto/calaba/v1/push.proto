@@ -8,11 +8,13 @@ enum PushProvider {
   PUSH_PROVIDER_APNS = 1;
   PUSH_PROVIDER_VOIP = 2;
   PUSH_PROVIDER_FCM = 3;
+  PUSH_PROVIDER_WEB = 4; // browser Web Push (RFC 8030/8291/8292, ADR-0173); token is the endpoint URL
 }
 message PushCapability {
   PushProvider provider = 1;
   string environment = 2; // development or production, fixed by server configuration
-  string app_id = 3; // configured native bundle/application ID
+  string app_id = 3; // configured native bundle/application ID; web: VAPID key fingerprint
+  string public_key = 4; // web only: VAPID application server key, base64url uncompressed P-256
 }
 // GET /api/me/push-capabilities. Older servers return 404; native login/media remain usable.
 message PushCapabilitiesResponse { repeated PushCapability providers = 1; }
@@ -27,6 +29,8 @@ message RegisterPushDeviceRequest {
   bool calls_enabled = 7; // true only for the explicit VoIP capability
   optional bool mentions_enabled = 8; // absent preserves the existing default true
   bool all_enabled = 9;
+  string web_p256dh = 10; // web only: subscription keys.p256dh (base64url)
+  string web_auth = 11; // web only: subscription keys.auth (base64url)
 }
 message RegisterPushDeviceResponse {
   string id = 1; // opaque payload binding; resolve only through the current local session registry

@@ -50,6 +50,8 @@ type Payload struct {
 type Endpoint struct {
 	Token, AppID, Environment string
 	Provider                  v1.PushProvider
+	// Web Push only (ADR-0173): the subscription's RFC 8291 keys.
+	WebP256dh, WebAuth []byte
 }
 
 // Result deliberately contains no raw response, token, origin or provider credential.
@@ -68,6 +70,7 @@ type Sender interface {
 // Provider fixes the application and environment a configured transport may serve.
 type Provider struct {
 	AppID, Environment string
+	PublicKey          string // web only: VAPID application server key announced to the browser
 	Sender             Sender
 }
 
@@ -96,7 +99,7 @@ type Service struct {
 func New(d *db.DB, redis rueidis.Client, providers map[v1.PushProvider]Provider) *Service {
 	copyProviders := make(map[v1.PushProvider]Provider, len(providers))
 	for kind, provider := range providers {
-		if provider.Sender != nil && (kind == v1.PushProvider_PUSH_PROVIDER_APNS || kind == v1.PushProvider_PUSH_PROVIDER_VOIP || kind == v1.PushProvider_PUSH_PROVIDER_FCM) {
+		if provider.Sender != nil && (kind == v1.PushProvider_PUSH_PROVIDER_APNS || kind == v1.PushProvider_PUSH_PROVIDER_VOIP || kind == v1.PushProvider_PUSH_PROVIDER_FCM || kind == v1.PushProvider_PUSH_PROVIDER_WEB) {
 			copyProviders[kind] = provider
 		}
 	}
@@ -128,9 +131,9 @@ func (s *Service) Routes(mux routeMux, private func(http.Handler) http.Handler) 
 			return
 		}
 		capabilities := &v1.PushCapabilitiesResponse{}
-		for _, kind := range []v1.PushProvider{v1.PushProvider_PUSH_PROVIDER_APNS, v1.PushProvider_PUSH_PROVIDER_VOIP, v1.PushProvider_PUSH_PROVIDER_FCM} {
+		for _, kind := range []v1.PushProvider{v1.PushProvider_PUSH_PROVIDER_APNS, v1.PushProvider_PUSH_PROVIDER_VOIP, v1.PushProvider_PUSH_PROVIDER_FCM, v1.PushProvider_PUSH_PROVIDER_WEB} {
 			if provider, ok := s.providers[kind]; ok {
-				capabilities.Providers = append(capabilities.Providers, &v1.PushCapability{Provider: kind, Environment: provider.Environment, AppId: provider.AppID})
+				capabilities.Providers = append(capabilities.Providers, &v1.PushCapability{Provider: kind, Environment: provider.Environment, AppId: provider.AppID, PublicKey: provider.PublicKey})
 			}
 		}
 		httpx.Write(w, http.StatusOK, capabilities)
@@ -144,7 +147,7 @@ func (s *Service) Routes(mux routeMux, private func(http.Handler) http.Handler) 
 			httpx.WriteError(w, r, err)
 			return
 		}
-		result, err := s.Register(r.Context(), auth.MustFromContext(r.Context()), &request)
+		result, err := s.register(r.Context(), auth.MustFromContext(r.Context()), &request, deviceLabel(r.UserAgent()))
 		if err != nil {
 			httpx.WriteError(w, r, err)
 			return
@@ -261,12 +264,29 @@ func (s *Service) Routes(mux routeMux, private func(http.Handler) http.Handler) 
 
 }
 
+// webDeviceLimit bounds browser subscriptions per user within the common 32 (ADR-0173).
+const webDeviceLimit = 10
+
+// deviceLabel keeps an informational, printable label of the registering client.
+func deviceLabel(userAgent string) *string {
+	label := previewLine(userAgent, 200)
+	if label == "" {
+		return nil
+	}
+	return &label
+}
+
 // Register idempotently binds or rotates a token for the current authenticated session.
 func (s *Service) Register(ctx context.Context, identity auth.Identity, request *v1.RegisterPushDeviceRequest) (*v1.RegisterPushDeviceResponse, error) {
-	// VoIP is a calls-only endpoint; FCM carries messages and calls on one Android token
-	// (ADR-0071, Android); APNs alerts never ring.
+	return s.register(ctx, identity, request, nil)
+}
+
+func (s *Service) register(ctx context.Context, identity auth.Identity, request *v1.RegisterPushDeviceRequest, label *string) (*v1.RegisterPushDeviceResponse, error) {
+	// VoIP is a calls-only endpoint; FCM and Web Push carry messages and calls on one
+	// endpoint (ADR-0071 Android, ADR-0173); APNs alerts never ring.
 	voip := request.Provider == v1.PushProvider_PUSH_PROVIDER_VOIP
-	if (voip && (!request.CallsEnabled || request.NotificationsEnabled)) || (request.CallsEnabled && !voip && request.Provider != v1.PushProvider_PUSH_PROVIDER_FCM) {
+	web := request.Provider == v1.PushProvider_PUSH_PROVIDER_WEB
+	if (voip && (!request.CallsEnabled || request.NotificationsEnabled)) || (request.CallsEnabled && !voip && !web && request.Provider != v1.PushProvider_PUSH_PROVIDER_FCM) {
 		return nil, httpx.Validation("callsEnabled", "call push unavailable")
 	}
 	mentionsEnabled := request.MentionsEnabled == nil || request.GetMentionsEnabled()
@@ -278,6 +298,8 @@ func (s *Service) Register(ctx context.Context, identity auth.Identity, request 
 		providerNumber = 2
 	case v1.PushProvider_PUSH_PROVIDER_FCM:
 		providerNumber = 3
+	case v1.PushProvider_PUSH_PROVIDER_WEB:
+		providerNumber = 4
 	default:
 		return nil, httpx.Validation("provider", "unsupported provider")
 	}
@@ -290,7 +312,19 @@ func (s *Service) Register(ctx context.Context, identity auth.Identity, request 
 		return nil, httpx.Validation("installationId", "invalid installation")
 	}
 	token := request.Token
-	if request.Provider != v1.PushProvider_PUSH_PROVIDER_FCM {
+	var webP256dh, webAuth []byte
+	if web {
+		var ok bool
+		if webP256dh, webAuth, ok = webKeys(request.WebP256Dh, request.WebAuth); !ok {
+			return nil, httpx.Validation("webP256dh", "invalid subscription keys")
+		}
+		if !webEndpoint(token) {
+			return nil, httpx.Validation("token", "unsupported push service")
+		}
+	} else {
+		label = nil
+	}
+	if request.Provider != v1.PushProvider_PUSH_PROVIDER_FCM && !web {
 		token = strings.ToLower(token)
 		if _, err := hex.DecodeString(token); err != nil {
 			return nil, httpx.Validation("token", "invalid token")
@@ -332,11 +366,11 @@ func (s *Service) Register(ctx context.Context, identity auth.Identity, request 
 			if existing.UserID != identity.UserID {
 				return httpx.Forbidden("device ownership mismatch")
 			}
-			if bytes.Equal(existing.TokenHash, digest[:]) && existing.NotificationsEnabled == request.NotificationsEnabled && existing.CallsEnabled == request.CallsEnabled && existing.MentionsEnabled == mentionsEnabled && existing.AllEnabled == request.AllEnabled {
+			if bytes.Equal(existing.TokenHash, digest[:]) && existing.NotificationsEnabled == request.NotificationsEnabled && existing.CallsEnabled == request.CallsEnabled && existing.MentionsEnabled == mentionsEnabled && existing.AllEnabled == request.AllEnabled && bytes.Equal(existing.WebP256dh, webP256dh) && bytes.Equal(existing.WebAuth, webAuth) {
 				device, err = q.RefreshPushDevice(ctx, existing.ID)
 				return err
 			}
-			device, err = q.RotatePushDevice(ctx, sqlc.RotatePushDeviceParams{ID: existing.ID, Token: token, TokenHash: digest[:], NotificationsEnabled: request.NotificationsEnabled, CallsEnabled: request.CallsEnabled, MentionsEnabled: mentionsEnabled, AllEnabled: request.AllEnabled})
+			device, err = q.RotatePushDevice(ctx, sqlc.RotatePushDeviceParams{ID: existing.ID, Token: token, TokenHash: digest[:], NotificationsEnabled: request.NotificationsEnabled, CallsEnabled: request.CallsEnabled, MentionsEnabled: mentionsEnabled, AllEnabled: request.AllEnabled, WebP256dh: webP256dh, WebAuth: webAuth, UserAgent: label})
 			if err != nil {
 				return err
 			}
@@ -352,7 +386,16 @@ func (s *Service) Register(ctx context.Context, identity auth.Identity, request 
 		if count >= 32 {
 			return httpx.RateLimited()
 		}
-		device, err = q.CreatePushDevice(ctx, sqlc.CreatePushDeviceParams{UserID: identity.UserID, SessionID: identity.SessionID, InstallationID: installation, Provider: providerNumber, Environment: request.Environment, AppID: request.AppId, Token: token, TokenHash: digest[:], NotificationsEnabled: request.NotificationsEnabled, CallsEnabled: request.CallsEnabled, MentionsEnabled: mentionsEnabled, AllEnabled: request.AllEnabled})
+		if web {
+			count, err = q.CountPushDevicesByProvider(ctx, sqlc.CountPushDevicesByProviderParams{UserID: identity.UserID, Provider: providerNumber})
+			if err != nil {
+				return err
+			}
+			if count >= webDeviceLimit {
+				return httpx.RateLimited()
+			}
+		}
+		device, err = q.CreatePushDevice(ctx, sqlc.CreatePushDeviceParams{UserID: identity.UserID, SessionID: identity.SessionID, InstallationID: installation, Provider: providerNumber, Environment: request.Environment, AppID: request.AppId, Token: token, TokenHash: digest[:], NotificationsEnabled: request.NotificationsEnabled, CallsEnabled: request.CallsEnabled, MentionsEnabled: mentionsEnabled, AllEnabled: request.AllEnabled, WebP256dh: webP256dh, WebAuth: webAuth, UserAgent: label})
 		return err
 	})
 	if err != nil {
