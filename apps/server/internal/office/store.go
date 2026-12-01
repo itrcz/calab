@@ -209,7 +209,10 @@ func (d *DiskStore) ConvertInPlace(r *http.Request, itemID, expect uuid.UUID, na
 		return nil, err
 	}
 	out, changed, err := d.Disk.ConvertInPlace(r, itemID, expect, nf, name, f.Ext)
-	if err != nil || !changed {
+	if !changed {
+		// Only a file that did not land. An error after the commit (changed: the request was
+		// cancelled before the answer was read back) leaves nf the item's current file: deleting
+		// its row would delete the item with it (disk_items.file_id ON DELETE CASCADE).
 		_ = d.Files.DeleteFile(context.WithoutCancel(ctx), nf.ID)
 	}
 	switch {

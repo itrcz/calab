@@ -371,3 +371,42 @@ func TestModeWithFolderManageAndFileEdit(t *testing.T) {
 		t.Fatalf("restricted mode: %v %v", resp.Mode, resp.ViewReason)
 	}
 }
+
+// cancelOnPublish cancels the request when the Disk publishes its event: the moment right after
+// the commit of ConvertInPlace, before the item is read back for the answer.
+type cancelOnPublish struct {
+	events.Nop
+	cancel context.CancelFunc
+}
+
+func (c cancelOnPublish) WorkspaceEvents(context.Context, uuid.UUID, []*v1.DispatchEvent) { c.cancel() }
+
+// A request cancelled right after the commit (the tab closed while the conversion ran) answers an
+// error, but the conversion landed: the new file is the item's current one and stays. Deleting it
+// as «not stored» would delete the item itself (disk_items.file_id ON DELETE CASCADE).
+func TestUpgradeInPlaceCancelledAfterCommit(t *testing.T) {
+	e := newUpgradeEnv(t)
+	alice := e.user("Alice", "member")
+	it := e.file("Письмо.doc", nil, alice, legacyDoc)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	store := &DiskStore{DB: e.d, Files: e.fs, Disk: disk.New(e.d, cancelOnPublish{cancel: cancel}, e.fs, nil)}
+	docx, _ := formatByExt("docx")
+	body := zipOfParts(t, map[string]string{"[Content_Types].xml": "ct", "word/document.xml": "x"})
+	if _, err := store.ConvertInPlace(e.req(http.MethodPost, "/", alice).WithContext(perm.WithResolver(auth.WithIdentity(ctx, auth.Identity{UserID: alice}), e.d.Q)), it.ID, *it.FileID, "Письмо.docx", docx, body); !errors.Is(err, context.Canceled) {
+		t.Fatalf("want the cancellation, got %v", err)
+	}
+	cur, err := e.d.Q.GetDiskItem(context.Background(), it.ID)
+	if err != nil {
+		t.Fatalf("the item is gone: %v", err)
+	}
+	if cur.Name != "Письмо.docx" || *cur.FileID == *it.FileID {
+		t.Fatalf("not converted: %+v", cur)
+	}
+	if _, err := e.d.Q.GetFile(context.Background(), *cur.FileID); err != nil {
+		t.Fatalf("the current file is gone: %v", err)
+	}
+	if v := e.versions(it.ID); len(v) != 1 || v[0] != *it.FileID {
+		t.Fatalf("versions %v", v)
+	}
+}

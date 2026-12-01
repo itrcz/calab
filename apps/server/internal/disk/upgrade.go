@@ -27,7 +27,8 @@ import (
 // expect but the item's name already ends in "."+ext (another click converted it first), nothing
 // changes: the item is answered as it is with changed=false (the caller deletes f; idempotent).
 // Otherwise a changed file is ErrStale. After the commit: DISK_ITEM_UPSERT and the blobs of pruned
-// versions are deleted.
+// versions are deleted. changed is true whenever the transaction committed, with an error too
+// (the item could not be read back): f is the item's current file then and must not be deleted.
 func (s *Service) ConvertInPlace(r *http.Request, itemID, expect uuid.UUID, f sqlc.File, name, ext string) (out *v1.DiskItem, changed bool, err error) {
 	ctx := r.Context()
 	pre, err := s.db.Q.GetDiskItem(ctx, itemID)
