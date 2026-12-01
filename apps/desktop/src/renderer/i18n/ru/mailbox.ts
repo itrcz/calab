@@ -78,6 +78,7 @@ export const ruMailbox = {
   'mbox.invite.optional': 'необязательно',
   'mbox.invite.add': 'Добавить в календарь',
   'mbox.invite.already': 'Уже в календаре',
+  'mbox.invite.open': 'Открыть',
   'mbox.invite.added': 'Встреча добавлена в календарь',
   'mbox.invite.failed': 'Не удалось добавить в календарь',
   'mbox.invite.repeats': 'Повторяющаяся встреча: в календарь добавится первая',

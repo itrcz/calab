@@ -76,6 +76,7 @@ export const esMailbox: DictShape<typeof ruMailbox> = {
   'mbox.invite.optional': 'opcional',
   'mbox.invite.add': 'Añadir al calendario',
   'mbox.invite.already': 'Ya está en el calendario',
+  'mbox.invite.open': 'Abrir',
   'mbox.invite.added': 'Reunión añadida al calendario',
   'mbox.invite.failed': 'No se pudo añadir al calendario',
   'mbox.invite.repeats': 'Reunión periódica: se añade la primera',

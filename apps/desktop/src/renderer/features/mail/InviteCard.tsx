@@ -7,6 +7,7 @@ import { Button, cx } from '../../components/ui';
 import { plural, t, useLocale } from '../../i18n';
 import { formatWhen, utcOffsetLabel } from '../../lib/calendar/time';
 import { isSafeHref } from '../../lib/markdown/parse';
+import { openEventLink } from '../../services/calendar';
 import { openContentLink } from '../../services/contentLink';
 import { contextWorkspaceNow } from '../../stores/sections';
 import { toast } from '../../stores/toasts';
@@ -89,8 +90,8 @@ export const InviteCard = memo(function InviteCard({ invite }: { invite: MailInv
           )}
           {folded && open ? (
             <ul className="flex max-h-40 flex-col gap-0.5 overflow-y-auto pl-6 text-body text-fg">
-              {invite.attendees.map((a) => (
-                <li key={a.email} className="min-w-0 truncate" title={a.email}>
+              {invite.attendees.map((a, i) => (
+                <li key={`${String(i)}:${a.email}`} className="min-w-0 truncate" title={a.email}>
                   {personLabel(a)}
                 </li>
               ))}
@@ -118,11 +119,16 @@ function AddButton({ invite }: { invite: MailInvite }): ReactNode {
     return () => ac.abort();
   }, [recorded]);
   const state = inviteAddState(recorded, exists);
-  if (state === 'already') {
+  if (state === 'already' && recorded) {
+    const id = recorded;
     return (
-      <div className="flex items-center gap-1.5 text-body font-medium text-ok-text" data-testid="mail-invite-added">
+      <div className="flex items-center gap-2 text-body text-muted" data-testid="mail-invite-added">
         <CalendarCheck className="size-4 shrink-0" aria-hidden />
-        {t('mbox.invite.already')}
+        <span>{t('mbox.invite.already')}</span>
+        <span aria-hidden>·</span>
+        <button type="button" className="text-accent-text hover:underline" onClick={() => openEventLink(id)} data-testid="mail-invite-open">
+          {t('mbox.invite.open')}
+        </button>
       </div>
     );
   }
@@ -146,8 +152,8 @@ function AddButton({ invite }: { invite: MailInvite }): ReactNode {
   };
   return (
     <div>
-      <Button variant="secondary" size="sm" busy={busy} onClick={() => void add()} data-testid="mail-invite-add">
-        <CalendarDays className="size-4" aria-hidden />
+      <Button variant="primary" size="sm" busy={busy} onClick={() => void add()} data-testid="mail-invite-add">
+        {busy ? null : <CalendarDays className="size-3.5" aria-hidden />}
         {t('mbox.invite.add')}
       </Button>
     </div>

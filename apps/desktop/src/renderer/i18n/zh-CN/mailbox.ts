@@ -76,6 +76,7 @@ export const zhMailbox: DictShape<typeof ruMailbox> = {
   'mbox.invite.optional': '可选',
   'mbox.invite.add': '添加到日历',
   'mbox.invite.already': '已在日历中',
+  'mbox.invite.open': '打开',
   'mbox.invite.added': '会议已添加到日历',
   'mbox.invite.failed': '无法添加到日历',
   'mbox.invite.repeats': '重复会议：仅添加第一次',

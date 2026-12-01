@@ -76,6 +76,7 @@ export const enMailbox: DictShape<typeof ruMailbox> = {
   'mbox.invite.optional': 'optional',
   'mbox.invite.add': 'Add to calendar',
   'mbox.invite.already': 'Already in the calendar',
+  'mbox.invite.open': 'Open',
   'mbox.invite.added': 'Meeting added to the calendar',
   'mbox.invite.failed': 'Couldn’t add to the calendar',
   'mbox.invite.repeats': 'Repeating meeting: the first occurrence is added',

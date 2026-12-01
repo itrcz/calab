@@ -111,11 +111,14 @@ test('mail-folders', async ({ open, win, shot }) => {
   await expect(invite).toBeVisible({ timeout: 10_000 });
   await expect(invite).toContainText('Планирование релиза 4.28');
   await expect(win.getByTestId('mail-attachments')).toHaveCount(0);
+  for (let i = 0; i < 5 && (await closeToast.first().isVisible().catch(() => false)); i++) await closeToast.first().click().catch(() => undefined);
   await checkpoint(shot, 'mail-invite');
   await win.getByTestId('mail-invite-attendees').getByRole('button').click();
   await win.getByTestId('mail-invite-add').click();
   await expect(win.getByTestId('mail-invite-added')).toBeVisible({ timeout: 10_000 });
   await checkpoint(shot, 'mail-invite-added');
+  // The «added» toast lies over the voice room's «Войти в голос» below.
+  for (let i = 0; i < 5 && (await closeToast.first().isVisible().catch(() => false)); i++) await closeToast.first().click().catch(() => undefined);
   await win.getByTestId('mail-search').fill('Синк по инфраструктуре');
   await win.getByTestId('mail-row').filter({ hasText: 'Отменено' }).first().click();
   await expect(win.getByTestId('mail-invite')).toHaveAttribute('data-state', 'cancelled');
