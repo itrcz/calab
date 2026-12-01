@@ -21,6 +21,7 @@ import { usePreviewParts } from '../chat/mentionText';
 import { PreviewRuns } from '../chat/PreviewRuns';
 import { KnockBadge } from '../guests/KnockBadge';
 import { ROW_SELECTED } from './ColumnHeader';
+import { ROOM_UNREAD_DOT } from './roomRowStyle';
 import { CallTimer, CategoryDialog, PeoplePill, RoomMenu, WorkspaceHeader } from './Sidebar';
 import { SpeakingStack, VoicePeoplePopover, useRoomPeople } from './VoicePeopleCard';
 
@@ -191,12 +192,13 @@ const PhoneRoomRow = memo(function PhoneRoomRow({
           data-current={inRoom ? '' : undefined}
           style={shifted ? { marginRight: -swipe.offset } : undefined}
           className={cx(
-            'flex h-[68px] min-w-0 flex-1 select-none items-center gap-3 px-3 text-left duration-[var(--motion-fast)] active:bg-hover',
+            'relative flex h-[68px] min-w-0 flex-1 select-none items-center gap-3 px-3 text-left duration-[var(--motion-fast)] active:bg-hover',
             // The voice room I am in: the same selected-row tint as the desktop column (primitive selector, only two rows re-render on a switch).
             inRoom && ROW_SELECTED,
             swipe.dragging ? 'transition-colors' : 'transition-[margin,background-color]',
           )}
         >
+          {unread ? <span aria-hidden data-testid="room-unread-dot" className={cx(ROOM_UNREAD_DOT, 'left-1 top-1/2 -translate-y-1/2')} /> : null}
           <RoomIcon roomId={room.id} size={44} live={live || inRoom} />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5 border-b border-line py-2.5 [li:last-child_&]:border-b-0">
             <span className="flex h-5 min-w-0 items-center gap-2">

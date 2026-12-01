@@ -1635,6 +1635,8 @@ test('inbox-badge-rooms', async ({ open, win, mock, shot }) => {
   mock.injectMessage({ roomId: IDS.rooms.dev, authorId: IDS.users.vera, content: `@${IDS.users.anna} посмотришь макет?` });
   mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} проверишь на Mac?` });
   await expect(win.getByTestId('inbox-badge')).toBeVisible();
+  // CBF-217: the quiet left-gutter dot marks the unread rooms (plain and @), read ones have none.
+  await expect(win.getByTestId('room-unread-dot').first()).toBeVisible();
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'inbox-badge-rooms');
 });

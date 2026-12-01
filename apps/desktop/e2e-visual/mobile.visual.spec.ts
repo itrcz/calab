@@ -981,6 +981,8 @@ test('m-home-mentions', async ({ page }) => {
   mock.injectMessage({ roomId: IDS.rooms.call, authorId: IDS.users.vera, content: 'Обычное непрочитанное' });
   mock.injectMessage({ roomId: IDS.rooms.dev, authorId: IDS.users.vera, content: `@${IDS.users.anna} посмотришь макет?` });
   await expect(page.getByTestId('phone-room-row').filter({ hasText: 'разработка' }).locator('[data-count-badge]')).toBeVisible();
+  // CBF-217: the quiet gutter dot on the unread rows.
+  await expect(page.getByTestId('phone-room-row').filter({ hasText: 'Созвон' }).getByTestId('room-unread-dot')).toBeVisible();
   await page.mouse.move(0, 0);
   await checkpoint(page, 'm-home-mentions');
 });

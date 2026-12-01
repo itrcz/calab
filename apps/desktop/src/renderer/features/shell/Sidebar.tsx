@@ -119,7 +119,7 @@ import { RoomEventBadge } from '../calendar/RoomEvent';
 import { newEvent } from '../calendar/actions';
 import { DRAG_ROOM, dropRoomAt, hoverRoomAt } from '../calendar/dragState';
 import { TempArchiveButton, useArchiveCount } from '../workspace/TempArchive';
-import { ROOM_ROW_BOX, ROOM_ROW_BUTTON } from './roomRowStyle';
+import { ROOM_ROW_BOX, ROOM_ROW_BUTTON, ROOM_UNREAD_DOT } from './roomRowStyle';
 import { PlanBadge } from '../workspace/billing/PlanBadge';
 
 export { menuBox, menuItem };
@@ -1281,6 +1281,7 @@ const TextRoomRow = memo(function TextRoomRow({
               {room.name}
             </span>
           </button>
+          {unread && !active ? <span aria-hidden data-testid="room-unread-dot" className={cx(ROOM_UNREAD_DOT, 'left-[2px] top-1/2 -translate-y-1/2')} /> : null}
           <span className="flex shrink-0 items-center gap-1 pr-2.5">
             <KnockBadge roomId={room.id} />
             <MentionBadge n={mentions} edge />
@@ -1433,6 +1434,7 @@ function VoiceRoomRow({
                 </span>
                 {temp ? <TempLeft expires={expires} /> : null}
               </button>
+              {unread && !active ? <span aria-hidden data-testid="room-unread-dot" className={cx(ROOM_UNREAD_DOT, 'left-[2px]', card ? 'top-[18px] -translate-y-1/2' : 'top-1/2 -translate-y-1/2')} /> : null}
               <span className={cx('flex shrink-0 items-center gap-1', !card && 'pr-2.5')}>
                 <KnockBadge roomId={room.id} />
                 <MentionBadge n={mentions} edge={edge} />
