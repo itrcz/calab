@@ -52,7 +52,8 @@ func webEndpoint(raw string) bool {
 		return false
 	}
 	host := u.Hostname()
-	if host != strings.ToLower(host) {
+	// u.Host == host also rejects an empty port ("host:") and bracketed literals.
+	if u.Host != host || host != strings.ToLower(host) {
 		return false
 	}
 	for _, known := range webPushHosts {
@@ -163,12 +164,13 @@ type webMessage struct {
 	Body       string `json:"body,omitempty"`
 	CallerName string `json:"callerName,omitempty"`
 	MissedCall bool   `json:"missedCall,omitempty"`
+	Silent     bool   `json:"silent,omitempty"` // DND: the notification is shown without a sound
 	Avatar     string `json:"avatarJpeg,omitempty"`
 }
 
 func webBody(p Payload) ([]byte, error) {
 	return fitPicture(p, webBodyLimit, func(p Payload) ([]byte, error) {
-		m := webMessage{Version: p.Version, Kind: p.Kind, Binding: p.Binding, EventID: p.EventID, ExpiresAt: p.ExpiresAt, CallerName: p.CallerName, MissedCall: p.MissedCall, Avatar: p.AvatarJPEG}
+		m := webMessage{Version: p.Version, Kind: p.Kind, Binding: p.Binding, EventID: p.EventID, ExpiresAt: p.ExpiresAt, CallerName: p.CallerName, MissedCall: p.MissedCall, Silent: p.Silent, Avatar: p.AvatarJPEG}
 		switch p.Kind {
 		case "message":
 			m.Tag = p.RoomID // the tag an open tab uses (services/notify.ts): one notification per chat

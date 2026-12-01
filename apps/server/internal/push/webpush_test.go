@@ -100,6 +100,12 @@ func TestWebEndpointAllowsKnownPushServicesOnly(t *testing.T) {
 		"https://notfcm.googleapis.com.evil/x":                             false,
 		"https://169.254.169.254/latest/meta-data":                         false,
 		"https://localhost/push":                                           false,
+		"https://fcm.googleapis.com:/fcm/send/abc":                         false,
+		"https://fcm.googleapis.com./fcm/send/abc":                         false,
+		"https://fcm.googleapis.com.evil.test/fcm/send/abc":                false,
+		"https://evil.test/https://fcm.googleapis.com/":                    false,
+		"https://evil.test%2f.fcm.googleapis.com/x":                        false,
+		"https://[::1]/push":                                               false,
 		"https://FCM.googleapis.com/fcm/send/abc":                          false,
 		"https://fcm.googleapis.com/fcm/send/abc#frag":                     false,
 		"https://fcm.googleapis.com/fcm/send/" + strings.Repeat("a", 2100): false,
@@ -278,4 +284,16 @@ func mustKey(t *testing.T) *ecdh.PrivateKey {
 		t.Fatal(err)
 	}
 	return k
+}
+
+// DND rings silently on every transport: the browser gets the flag sw.js maps to `silent`.
+func TestWebBodyCarriesSilent(t *testing.T) {
+	quiet, err := webBody(Payload{Version: 1, Kind: "call", ReferenceID: "c", Silent: true})
+	if err != nil || !strings.Contains(string(quiet), `"silent":true`) {
+		t.Fatalf("silent flag lost: %s %v", quiet, err)
+	}
+	loud, err := webBody(Payload{Version: 1, Kind: "call", ReferenceID: "c"})
+	if err != nil || strings.Contains(string(loud), "silent") {
+		t.Fatalf("silent flag invented: %s %v", loud, err)
+	}
 }

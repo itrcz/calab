@@ -78,7 +78,7 @@ self.addEventListener('push', (event) => {
       body,
       tag,
       renotify: !!tag && !open,
-      silent: open,
+      silent: open || m.silent === true,
       requireInteraction: call,
       icon: m.avatarJpeg ? 'data:image/jpeg;base64,' + m.avatarJpeg : '/icon-192.png',
       data: { push: { binding: m.binding, eventId: m.eventId } },
