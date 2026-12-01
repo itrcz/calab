@@ -8,7 +8,8 @@ import { prosemirrorToYXmlFragment, yXmlFragmentToProseMirrorRootNode } from '@t
 import { Node as PmModelNode } from '@tiptap/pm/model';
 import type * as Y from 'yjs';
 import { fromMarkdown, toMarkdown, type FromMarkdownOptions, type PmNode, type ToMarkdownOptions } from './markdown';
-import { WIKI_FIELD } from './plainText';
+import type { SnapshotMeta } from './frames';
+import { docMeta, WIKI_FIELD } from './plainText';
 import { wikiSchema } from './schema';
 
 /** The page's content as ProseMirror JSON (a `doc` node). */
@@ -24,6 +25,33 @@ export function docToJSON(doc: Y.Doc, field = WIKI_FIELD): PmNode {
 /** The page as Markdown (no title line). */
 export function docToMarkdown(doc: Y.Doc, opts: ToMarkdownOptions = {}, field = WIKI_FIELD): string {
   return toMarkdown(docToJSON(doc, field), opts);
+}
+
+/** What the server keeps of a snapshot's plain_text and markdown (bytes, UTF-8; ADR-0096 §4). */
+export const MAX_TEXT_BYTES = 256 * 1024;
+
+/** `s` cut to at most `max` UTF-8 bytes at a character boundary. */
+export function clipUtf8(s: string, max = MAX_TEXT_BYTES): string {
+  if (s.length * 3 <= max) return s; // ≤ 3 bytes per UTF-16 unit
+  const bytes = new TextEncoder().encode(s);
+  if (bytes.length <= max) return s;
+  let n = max;
+  while (n > 0 && ((bytes[n] ?? 0) & 0xc0) === 0x80) n--; // back to a character's first byte
+  return new TextDecoder().decode(bytes.subarray(0, n));
+}
+
+/**
+ * SNAPSHOT_POST meta of a page (CBF-196): docMeta plus the page as Markdown (≤ 256 KiB, page links
+ * as the bare `/wiki/<id>` path), which the server keeps for readers that do not run Yjs (the MCP
+ * tool open_link). A doc the serializer cannot read posts without it (the server then keeps none).
+ */
+export function docSnapshotMeta(doc: Y.Doc, field = WIKI_FIELD): SnapshotMeta {
+  const meta = docMeta(doc, field);
+  try {
+    return { ...meta, markdown: clipUtf8(docToMarkdown(doc, {}, field)) };
+  } catch {
+    return meta;
+  }
 }
 
 /**

@@ -11,13 +11,14 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import { createPortal } from 'react-dom';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
+import { docSnapshotMeta } from '@calaba/wiki-doc/ydoc';
 import { avatarColor } from '../../components/Avatar';
 import { Tip } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { fmt } from '../../lib/format';
 import { setDocHandle } from '../../lib/wiki/docHandle';
 import { toMarkdown, type PmNode } from '../../lib/wiki/markdown';
-import { docMeta, docPlainText, WIKI_FIELD } from '../../lib/wiki/plainText';
+import { docPlainText, WIKI_FIELD } from '../../lib/wiki/plainText';
 import { createWikiSync, type WikiSyncProvider } from '../../lib/wikiSync';
 import { platform } from '../../platform';
 import { ownWikiPageId, wikiPageUrl } from '../../services/links';
@@ -124,9 +125,10 @@ export default function WikiDoc({ workspaceId, pageId, editable, editing, phone 
       refreshToken: () => platform.auth.forceRefresh(),
       createSocket: (url) => new WebSocket(url),
       readOnly: !editable,
-      // The title lives in wiki_pages (the header PATCHes it); the snapshot carries the current one.
+      // The title lives in wiki_pages (the header PATCHes it); the snapshot carries the current one,
+      // and the page as Markdown for readers without Yjs (CBF-196, MCP open_link).
       meta: () => ({
-        ...docMeta(doc),
+        ...docSnapshotMeta(doc),
         title: useWiki.getState().pages[pageId]?.title ?? '',
       }),
       onTooLarge: () => toast.error(t('wiki.tooLarge')),

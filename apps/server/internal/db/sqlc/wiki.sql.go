@@ -108,7 +108,7 @@ VALUES ($1, $2, $3, $4, $5,
         (SELECT coalesce(max(s.position) + 1, 0) FROM wiki_pages s
          WHERE s.workspace_id = $1::uuid AND s.trashed_at IS NULL
            AND (s.parent_id = $2::uuid OR ($2::uuid IS NULL AND s.parent_id IS NULL))))
-RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root
+RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown
 `
 
 type CreateWikiPageParams struct {
@@ -149,6 +149,7 @@ func (q *Queries) CreateWikiPage(ctx context.Context, arg CreateWikiPageParams) 
 		&i.TrashedAt,
 		&i.TrashedBy,
 		&i.TrashedRoot,
+		&i.Markdown,
 	)
 	return i, err
 }
@@ -465,10 +466,10 @@ func (q *Queries) GetWikiPageForUpdate(ctx context.Context, id uuid.UUID) (WikiP
 }
 
 const getWikiPageText = `-- name: GetWikiPageText :one
-SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root FROM wiki_pages WHERE id = $1
+SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown FROM wiki_pages WHERE id = $1
 `
 
-// The page with its text (a version's «text changed» check, the Markdown-free export).
+// The page with its text and Markdown (a version's «text changed» check, GET …/content).
 func (q *Queries) GetWikiPageText(ctx context.Context, id uuid.UUID) (WikiPage, error) {
 	row := q.db.QueryRow(ctx, getWikiPageText, id)
 	var i WikiPage
@@ -492,6 +493,7 @@ func (q *Queries) GetWikiPageText(ctx context.Context, id uuid.UUID) (WikiPage, 
 		&i.TrashedAt,
 		&i.TrashedBy,
 		&i.TrashedRoot,
+		&i.Markdown,
 	)
 	return i, err
 }
@@ -1655,7 +1657,7 @@ UPDATE wiki_pages SET
     updated_by = $3,
     updated_at = now()
 WHERE id = $4
-RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root
+RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown
 `
 
 type MoveWikiPageParams struct {
@@ -1695,6 +1697,7 @@ func (q *Queries) MoveWikiPage(ctx context.Context, arg MoveWikiPageParams) (Wik
 		&i.TrashedAt,
 		&i.TrashedBy,
 		&i.TrashedRoot,
+		&i.Markdown,
 	)
 	return i, err
 }
@@ -1927,27 +1930,31 @@ func (q *Queries) SearchWikiPages(ctx context.Context, arg SearchWikiPagesParams
 const setWikiPageContent = `-- name: SetWikiPageContent :one
 UPDATE wiki_pages SET
     plain_text = $1,
-    preview    = $2,
-    doc_size   = $3,
-    updated_by = $4,
+    markdown   = $2,
+    preview    = $3,
+    doc_size   = $4,
+    updated_by = $5,
     updated_at = now()
-WHERE id = $5
-RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root
+WHERE id = $6
+RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown
 `
 
 type SetWikiPageContentParams struct {
 	PlainText string
+	Markdown  *string
 	Preview   string
 	DocSize   int32
 	UpdatedBy *uuid.UUID
 	ID        uuid.UUID
 }
 
-// After a snapshot (ADR-0096 §4 SNAPSHOT_POST): the text for search and versions, the preview
-// and the size; the client caps plain_text at 256 KiB and preview at 200 characters.
+// After a snapshot (ADR-0096 §4 SNAPSHOT_POST): the text for search and versions, the Markdown
+// (CBF-196; NULL when the post carried none), the preview and the size; the server caps
+// plain_text and markdown at 256 KiB and preview at 200 characters.
 func (q *Queries) SetWikiPageContent(ctx context.Context, arg SetWikiPageContentParams) (WikiPage, error) {
 	row := q.db.QueryRow(ctx, setWikiPageContent,
 		arg.PlainText,
+		arg.Markdown,
 		arg.Preview,
 		arg.DocSize,
 		arg.UpdatedBy,
@@ -1974,6 +1981,7 @@ func (q *Queries) SetWikiPageContent(ctx context.Context, arg SetWikiPageContent
 		&i.TrashedAt,
 		&i.TrashedBy,
 		&i.TrashedRoot,
+		&i.Markdown,
 	)
 	return i, err
 }
@@ -2076,7 +2084,7 @@ UPDATE wiki_pages SET
     updated_by    = $7,
     updated_at    = now()
 WHERE id = $8
-RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root
+RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown
 `
 
 type UpdateWikiPageParams struct {
@@ -2123,6 +2131,7 @@ func (q *Queries) UpdateWikiPage(ctx context.Context, arg UpdateWikiPageParams) 
 		&i.TrashedAt,
 		&i.TrashedBy,
 		&i.TrashedRoot,
+		&i.Markdown,
 	)
 	return i, err
 }

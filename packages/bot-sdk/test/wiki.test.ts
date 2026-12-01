@@ -126,7 +126,7 @@ describe('wiki page content over the sync socket', () => {
     if (post?.type !== FRAME_SNAPSHOT_POST) throw new Error('no post');
     expect(post.throughSeq).toBe(5);
     expect(post.broadcast).toBe(false);
-    expect(post.meta).toEqual({ plain_text: 'Report\nAll green.', title: 'Weekly', preview: 'Report All green.' });
+    expect(post.meta).toEqual({ plain_text: 'Report\nAll green.', markdown: '# Report\n\nAll **green**.\n', title: 'Weekly', preview: 'Report All green.' });
     expect(wiki.title).toBe('Weekly');
   });
 

@@ -244,6 +244,31 @@ func (s *Service) get(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// content: GET /api/wiki/pages/{id}/content (WIKI_VIEW, else 404 like get) — the page with the
+// text and Markdown of its last snapshot (CBF-196): for readers without Yjs, the MCP tool
+// open_link. Both come from the client that posted the snapshot, as plain_text always did.
+func (s *Service) content(w http.ResponseWriter, r *http.Request) error {
+	a, err := s.pathPage(r)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	page, err := one(ctx, s.db.Q, a)
+	if err != nil {
+		return err
+	}
+	row, err := s.db.Q.GetWikiPageText(ctx, a.page.ID)
+	if db.IsNotFound(err) {
+		return errNoPage // deleted forever between the two reads
+	}
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.Write(w, http.StatusOK, &v1.WikiPageContentResponse{Page: page, Markdown: row.Markdown, PlainText: row.PlainText})
+	return nil
+}
+
 // path: GET /api/wiki/pages/{id}/path — the breadcrumbs: the ancestors the caller sees, then the
 // page. Above an ancestor they do not see, nothing is shown.
 func (s *Service) path(w http.ResponseWriter, r *http.Request) error {

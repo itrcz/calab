@@ -334,8 +334,10 @@ func TestWikiPermissionsMatrix(t *testing.T) {
 		t.Fatalf("permissions: %v", &perms)
 	}
 	e.must(404, e.bob, "GET", page(guide.GetId()), nil, nil)
+	e.must(404, e.bob, "GET", page(guide.GetId())+"/content", nil, nil) // CBF-196: the text as the page
 	e.must(200, e.bob, "GET", page(sub.GetId()), nil, nil)
 	e.must(200, e.guest, "GET", page(guide.GetId()), nil, nil)
+	e.must(200, e.guest, "GET", page(guide.GetId())+"/content", nil, nil)
 	e.must(403, e.guest, "POST", "/api/workspaces/"+e.ws.String()+"/wiki/pages", &v1.CreateWikiPageRequest{ParentId: guide.GetId(), Title: "g"}, nil)
 	e.must(404, e.admin, "GET", page(guide.GetId()), nil, nil) // addendum 2026-10-14
 	// The event of the change: bob saw it before (access_before), the guest after.
@@ -845,7 +847,8 @@ func TestWikiSyncCompaction(t *testing.T) {
 	// The snapshot through 4, a silent compaction (no frame to anyone): updates ≤ 4 gone, text
 	// and title set.
 	state := []byte("state-1")
-	a.send(post(4, snapshotMeta{PlainText: "Hello world", Title: "Notes 2", Preview: "Hello  world"}, state))
+	md := "# Hello\n\n**world**, see [/wiki/x](/wiki/x)"
+	a.send(post(4, snapshotMeta{PlainText: "Hello world", Markdown: &md, Title: "Notes 2", Preview: "Hello  world"}, state))
 	b.quiet(a) // a's post was handled before its probe: nothing came to b
 	a.quiet(b) // … nor back to a
 	var n int
@@ -855,6 +858,12 @@ func TestWikiSyncCompaction(t *testing.T) {
 	pg, err := e.d.Q.GetWikiPageText(ctx, uuid.MustParse(p.GetId()))
 	if err != nil || pg.PlainText != "Hello world" || pg.Preview != "Hello world" || pg.Title != "Notes 2" || pg.DocSize != int32(len(state)) { //nolint:gosec // 7 bytes
 		t.Fatalf("page after snapshot: %+v %v", pg, err)
+	}
+	// CBF-196: the text and Markdown of the snapshot to whoever sees the page.
+	var content v1.WikiPageContentResponse
+	e.must(200, e.bob, "GET", page(p.GetId())+"/content", nil, &content)
+	if content.Markdown == nil || content.GetMarkdown() != md || content.GetPlainText() != "Hello world" || content.GetPage().GetTitle() != "Notes 2" {
+		t.Fatalf("content: %v", &content)
 	}
 	var vs v1.WikiVersionsResponse
 	e.must(200, e.bob, "GET", page(p.GetId())+"/versions", nil, &vs)
@@ -899,6 +908,11 @@ func TestWikiSyncCompaction(t *testing.T) {
 		t.Fatalf("broadcast snapshot %x", f)
 	}
 	a.quiet(b)
+	// A post without Markdown (an older client) clears it: the stored one would be stale.
+	e.must(200, e.bob, "GET", page(p.GetId())+"/content", nil, &content)
+	if content.Markdown != nil || content.GetPlainText() != "Hello world" {
+		t.Fatalf("content after a post without Markdown: %v", &content)
+	}
 	e.must(200, e.bob, "GET", page(p.GetId())+"/versions", nil, &vs)
 	if len(vs.GetVersions()) != 1 {
 		t.Fatalf("a version without a change: %d", len(vs.GetVersions()))

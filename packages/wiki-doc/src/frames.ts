@@ -7,7 +7,7 @@
  *   2 AWARENESS       both ways        u8 2 | y-protocols awareness update (ephemeral, never stored)
  *   3 COMPACT_REQUEST server → client  u8 3
  *   4 SNAPSHOT_POST   client → server  u8 4 | u64 through_seq | u32 meta_len | meta (UTF-8 JSON
- *                                      {plain_text, title, preview, broadcast?}) | state
+ *                                      {plain_text, markdown?, title, preview, broadcast?}) | state
  *
  * A SNAPSHOT_POST is a silent compaction: the server stores it and sends nothing back. Only with
  * `broadcast: true` — the state carries an edit no UPDATE carried (one transaction above the
@@ -38,6 +38,8 @@ export const UPDATE_HEADER = 9;
 
 export interface SnapshotMeta {
   plain_text: string;
+  /** The page as Markdown (CBF-196, docSnapshotMeta): stored for readers without Yjs (MCP open_link). The Canvas sends none. */
+  markdown?: string;
   title: string;
   preview: string;
   /** Canvas only: the number of objects (0 = the server keeps the snapshot but writes no version). The Wiki sends none. */
@@ -102,6 +104,7 @@ export function encodeSnapshotPost(
     title: meta.title,
     preview: meta.preview,
   };
+  if (typeof meta.markdown === "string") body["markdown"] = meta.markdown;
   if (meta.objects !== undefined && Number.isFinite(meta.objects) && meta.objects >= 0)
     body["objects"] = Math.floor(meta.objects);
   if (broadcast) body["broadcast"] = true;
@@ -150,6 +153,7 @@ export function decodeFrame(data: Uint8Array): Frame | null {
           plain_text: s(m["plain_text"]),
           title: s(m["title"]),
           preview: s(m["preview"]),
+          ...(typeof m["markdown"] === "string" ? { markdown: m["markdown"] } : {}),
           ...(typeof m["objects"] === "number" ? { objects: m["objects"] } : {}),
         };
         broadcast = m["broadcast"] === true;

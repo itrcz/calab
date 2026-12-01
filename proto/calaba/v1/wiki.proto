@@ -9,7 +9,8 @@ import "calaba/v1/room.proto";
 // Wiki (ADR-0096, docs/04 «Вики»): a tree of pages of a workspace, per-page access, public
 // links, trash, version history and a journal. The content of a page is a Yjs document: it never
 // travels in these messages, only through GET /api/wiki/pages/{id}/sync (binary frames,
-// ADR-0096 §4) and the version state route.
+// ADR-0096 §4) and the version state route; GET /api/wiki/pages/{id}/content gives the text and
+// Markdown of the last snapshot (CBF-196).
 //
 // Access: workspace bits WIKI_VIEW (1 << 38), WIKI_WRITE (1 << 39), WIKI_MANAGE (1 << 40), then
 // the overrides of every ancestor and the page itself (wiki_permissions, VIEW / WRITE only), the
@@ -127,6 +128,17 @@ message CreateWikiPageRequest {
 // The response of create / update / trash / restore and GET /api/wiki/pages/{id}.
 message WikiPageResponse {
   WikiPage page = 1;
+}
+
+// GET /api/wiki/pages/{id}/content (WIKI_VIEW on the page; CBF-196): the page's text as the last
+// snapshot left it, for readers that do not run Yjs (the MCP tool open_link). Both texts come
+// from the client that posted the snapshot (ADR-0096 §4 addendum); edits after it are not here.
+message WikiPageContentResponse {
+  WikiPage page = 1;
+  // The page as Markdown (@calaba/wiki-doc toMarkdown, ≤ 256 KiB): links to pages as the bare
+  // /wiki/<id> path, pictures as /api/files/<id>. Unset when the last snapshot carried none.
+  optional string markdown = 2;
+  string plain_text = 3; // one line per text block, ≤ 256 KiB
 }
 
 // PATCH /api/wiki/pages/{id} (owner of the page or WIKI_MANAGE): rename, icon, cover, move

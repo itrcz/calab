@@ -39,7 +39,7 @@ SELECT * FROM wiki_page_heads WHERE id = $1;
 SELECT * FROM wiki_page_heads WHERE id = $1 FOR UPDATE;
 
 -- name: GetWikiPageText :one
--- The page with its text (a version's «text changed» check, the Markdown-free export).
+-- The page with its text and Markdown (a version's «text changed» check, GET …/content).
 SELECT * FROM wiki_pages WHERE id = $1;
 
 -- name: ListWikiPagesByIDs :many
@@ -154,10 +154,12 @@ UPDATE wiki_pages w SET position = ordered.pos
 FROM ordered WHERE w.id = ordered.id AND w.position <> ordered.pos;
 
 -- name: SetWikiPageContent :one
--- After a snapshot (ADR-0096 §4 SNAPSHOT_POST): the text for search and versions, the preview
--- and the size; the client caps plain_text at 256 KiB and preview at 200 characters.
+-- After a snapshot (ADR-0096 §4 SNAPSHOT_POST): the text for search and versions, the Markdown
+-- (CBF-196; NULL when the post carried none), the preview and the size; the server caps
+-- plain_text and markdown at 256 KiB and preview at 200 characters.
 UPDATE wiki_pages SET
     plain_text = sqlc.arg('plain_text'),
+    markdown   = sqlc.narg('markdown'),
     preview    = sqlc.arg('preview'),
     doc_size   = sqlc.arg('doc_size'),
     updated_by = sqlc.narg('updated_by'),

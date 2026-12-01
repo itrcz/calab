@@ -25,8 +25,7 @@ import {
   type WikiVersionsResponse,
 } from '@calaba/protocol';
 import { wikiPageHref } from '@calaba/wiki-doc/links';
-import { docMeta } from '@calaba/wiki-doc/plainText';
-import { appendDocMarkdown, docToMarkdown, setDocMarkdown } from '@calaba/wiki-doc/ydoc';
+import { appendDocMarkdown, docSnapshotMeta, docToMarkdown, setDocMarkdown } from '@calaba/wiki-doc/ydoc';
 import type { FromMarkdownOptions, ToMarkdownOptions } from '@calaba/wiki-doc/markdown';
 import * as Y from 'yjs';
 import { Rest } from './rest.js';
@@ -89,7 +88,7 @@ export function createWikiApi(rest: Rest, token: string, createSocket: (url: str
     const s = await open(id);
     try {
       const title = opts.title?.trim() ?? '';
-      await s.write(change, (doc) => ({ ...docMeta(doc), title }));
+      await s.write(change, (doc) => ({ ...docSnapshotMeta(doc), title }));
     } finally {
       await s.close();
     }

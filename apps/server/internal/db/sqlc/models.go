@@ -2214,6 +2214,7 @@ type WikiPage struct {
 	TrashedAt   *time.Time
 	TrashedBy   *uuid.UUID
 	TrashedRoot bool
+	Markdown    *string
 }
 
 type WikiPageFile struct {

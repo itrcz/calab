@@ -385,6 +385,7 @@ var botRouteGroups = []botRouteGroup{
 		"DELETE /api/wiki/pages/{id}",
 		"POST /api/wiki/pages/{id}/trash",
 		"POST /api/wiki/pages/{id}/restore",
+		"GET /api/wiki/pages/{id}/content",
 		"GET /api/wiki/pages/{id}/path",
 		"GET /api/wiki/pages/{id}/activity",
 		"GET /api/wiki/pages/{id}/permissions",

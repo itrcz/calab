@@ -16,7 +16,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/wiki.proto.
  */
 export const file_calaba_v1_wiki: GenFile = /*@__PURE__*/
-  fileDesc("ChRjYWxhYmEvdjEvd2lraS5wcm90bxIJY2FsYWJhLnYxIsYBCghXaWtpTGluaxIMCgRjb2RlGAEgASgJEhgKEGluY2x1ZGVfY2hpbGRyZW4YAiABKAgSLgoKZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKY3JlYXRlZF9ieRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgV2aWV3cxgGIAEoDRIPCgdwYWdlX2lkGAcgASgJIoMECghXaWtpUGFnZRIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSEQoJcGFyZW50X2lkGAMgASgJEg0KBXRpdGxlGAQgASgJEgwKBGljb24YBSABKAkSIgoFY292ZXIYBiABKAsyEy5jYWxhYmEudjEuRmlsZU1ldGESEAoIb3duZXJfaWQYByABKAkSEgoKcmVzdHJpY3RlZBgIIAEoCBIOCgZzaGFyZWQYCSABKAgSIQoEbGluaxgKIAEoCzITLmNhbGFiYS52MS5XaWtpTGluaxIPCgdwcmV2aWV3GAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnVwZGF0ZWRfYnkYDSABKAkSLgoKdHJhc2hlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHbXlfYml0cxgPIAEoBBIUCgxoYXNfY2hpbGRyZW4YECABKAgSLgoKY3JlYXRlZF9hdBgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcG9zaXRpb24YEiABKAUSEgoKdHJhc2hlZF9ieRgTIAEoCRIUCgx0cmFzaGVkX3Jvb3QYFCABKAgSEAoIZG9jX3NpemUYFSABKA0iewoTV2lraVBlcm1pc3Npb25FbnRyeRI0Cgt0YXJnZXRfdHlwZRgBIAEoDjIfLmNhbGFiYS52MS5QZXJtaXNzaW9uVGFyZ2V0VHlwZRIRCgl0YXJnZXRfaWQYAiABKAkSDQoFYWxsb3cYAyABKAQSDAoEZGVueRgEIAEoBCKfAQoLV2lraVZlcnNpb24SCgoCaWQYASABKAkSDwoHcGFnZV9pZBgCIAEoCRINCgV0aXRsZRgDIAEoCRISCgpwbGFpbl90ZXh0GAQgASgJEhIKCmF1dGhvcl9pZHMYBSADKAkSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEc2l6ZRgHIAEoDSKTAgoMV2lraUFjdGl2aXR5EgoKAmlkGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRIPCgdwYWdlX2lkGAMgASgJEhAKCGFjdG9yX2lkGAQgASgJEikKBGtpbmQYBSABKA4yGy5jYWxhYmEudjEuV2lraUFjdGl2aXR5S2luZBInCgZiZWZvcmUYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EiYKBWFmdGVyGAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpwYWdlX3RpdGxlGAkgASgJIlAKFUxpc3RXaWtpUGFnZXNSZXNwb25zZRIiCgVwYWdlcxgBIAMoCzITLmNhbGFiYS52MS5XaWtpUGFnZRITCgtuZXh0X2N1cnNvchgCIAEoCSJHChVDcmVhdGVXaWtpUGFnZVJlcXVlc3QSEQoJcGFyZW50X2lkGAEgASgJEg0KBXRpdGxlGAIgASgJEgwKBGljb24YAyABKAkiNQoQV2lraVBhZ2VSZXNwb25zZRIhCgRwYWdlGAEgASgLMhMuY2FsYWJhLnYxLldpa2lQYWdlIvEBChVVcGRhdGVXaWtpUGFnZVJlcXVlc3QSEgoFdGl0bGUYASABKAlIAIgBARIRCgRpY29uGAIgASgJSAGIAQESGgoNY292ZXJfZmlsZV9pZBgDIAEoCUgCiAEBEhYKCXBhcmVudF9pZBgEIAEoCUgDiAEBEhUKCHBvc2l0aW9uGAUgASgFSASIAQESFwoKcmVzdHJpY3RlZBgGIAEoCEgFiAEBQggKBl90aXRsZUIHCgVfaWNvbkIQCg5fY292ZXJfZmlsZV9pZEIMCgpfcGFyZW50X2lkQgsKCV9wb3NpdGlvbkINCgtfcmVzdHJpY3RlZCI2ChBXaWtpUGF0aFJlc3BvbnNlEiIKBXBhZ2VzGAEgAygLMhMuY2FsYWJhLnYxLldpa2lQYWdlIj4KFkVtcHR5V2lraVRyYXNoUmVzcG9uc2USDwoHZGVsZXRlZBgBIAEoDRITCgtmcmVlZF9ieXRlcxgCIAEoBCJeChdXaWtpUGVybWlzc2lvbnNSZXNwb25zZRIvCgdlbnRyaWVzGAEgAygLMh4uY2FsYWJhLnYxLldpa2lQZXJtaXNzaW9uRW50cnkSEgoKcmVzdHJpY3RlZBgCIAEoCCJ3ChxVcGRhdGVXaWtpUGVybWlzc2lvbnNSZXF1ZXN0Ei8KB2VudHJpZXMYASADKAsyHi5jYWxhYmEudjEuV2lraVBlcm1pc3Npb25FbnRyeRIXCgpyZXN0cmljdGVkGAIgASgISACIAQFCDQoLX3Jlc3RyaWN0ZWQiYQoVQ3JlYXRlV2lraUxpbmtSZXF1ZXN0Ei4KCmV4cGlyZXNfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhgKEGluY2x1ZGVfY2hpbGRyZW4YAiABKAgiQgoQV2lraUxpbmtSZXNwb25zZRIhCgRsaW5rGAEgASgLMhMuY2FsYWJhLnYxLldpa2lMaW5rEgsKA3VybBgCIAEoCSJVChRXaWtpVmVyc2lvbnNSZXNwb25zZRIoCgh2ZXJzaW9ucxgBIAMoCzIWLmNhbGFiYS52MS5XaWtpVmVyc2lvbhITCgtuZXh0X2N1cnNvchgCIAEoCSJUChBXaWtpQWN0aXZpdHlQYWdlEisKCmFjdGl2aXRpZXMYASADKAsyFy5jYWxhYmEudjEuV2lraUFjdGl2aXR5EhMKC25leHRfY3Vyc29yGAIgASgJIiIKDFdpa2lTZXR0aW5ncxISCgp0cmFzaF9kYXlzGAEgASgNIk8KEVB1YmxpY1dpa2lQYWdlUmVmEgoKAmlkGAEgASgJEhEKCXBhcmVudF9pZBgCIAEoCRINCgV0aXRsZRgDIAEoCRIMCgRpY29uGAQgASgJIvEBCg5QdWJsaWNXaWtpUGFnZRIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIMCgRpY29uGAMgASgJEhUKDWNvdmVyX2ZpbGVfaWQYBCABKAkSLgoKdXBkYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoIY2hpbGRyZW4YBiADKAsyHC5jYWxhYmEudjEuUHVibGljV2lraVBhZ2VSZWYSLgoKZXhwaXJlc19hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHcm9vdF9pZBgIIAEoCSJqCg9XaWtpQWNjZXNzTGV2ZWwSEgoKcmVzdHJpY3RlZBgBIAEoCBIQCghvd25lcl9pZBgCIAEoCRIxCglvdmVycmlkZXMYAyADKAsyHi5jYWxhYmEudjEuV2lraVBlcm1pc3Npb25FbnRyeSKoAQoOV2lraVBhZ2VVcHNlcnQSFAoMd29ya3NwYWNlX2lkGAEgASgJEiEKBHBhZ2UYAiABKAsyEy5jYWxhYmEudjEuV2lraVBhZ2USKgoGYWNjZXNzGAMgAygLMhouY2FsYWJhLnYxLldpa2lBY2Nlc3NMZXZlbBIxCg1hY2Nlc3NfYmVmb3JlGAQgAygLMhouY2FsYWJhLnYxLldpa2lBY2Nlc3NMZXZlbCJ2Cg5XaWtpUGFnZVJlbW92ZRIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHcGFnZV9pZBgCIAEoCRIRCglwYXJlbnRfaWQYAyABKAkSKgoGYWNjZXNzGAQgAygLMhouY2FsYWJhLnYxLldpa2lBY2Nlc3NMZXZlbCqoAwoQV2lraUFjdGl2aXR5S2luZBIiCh5XSUtJX0FDVElWSVRZX0tJTkRfVU5TUEVDSUZJRUQQABIdChlXSUtJX0FDVElWSVRZX0tJTkRfQ1JFQVRFEAESHQoZV0lLSV9BQ1RJVklUWV9LSU5EX1JFTkFNRRACEhsKF1dJS0lfQUNUSVZJVFlfS0lORF9NT1ZFEAMSHAoYV0lLSV9BQ1RJVklUWV9LSU5EX1NIQVJFEAQSHgoaV0lLSV9BQ1RJVklUWV9LSU5EX0xJTktfT04QBRIfChtXSUtJX0FDVElWSVRZX0tJTkRfTElOS19PRkYQBhIcChhXSUtJX0FDVElWSVRZX0tJTkRfVFJBU0gQBxIeChpXSUtJX0FDVElWSVRZX0tJTkRfUkVTVE9SRRAIEh0KGVdJS0lfQUNUSVZJVFlfS0lORF9ERUxFVEUQCRIbChdXSUtJX0FDVElWSVRZX0tJTkRfSUNPThAKEhwKGFdJS0lfQUNUSVZJVFlfS0lORF9DT1ZFUhALEh4KGldJS0lfQUNUSVZJVFlfS0lORF9WRVJTSU9OEAxClwEKDWNvbS5jYWxhYmEudjFCCVdpa2lQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp, file_calaba_v1_file, file_calaba_v1_room]);
+  fileDesc("ChRjYWxhYmEvdjEvd2lraS5wcm90bxIJY2FsYWJhLnYxIsYBCghXaWtpTGluaxIMCgRjb2RlGAEgASgJEhgKEGluY2x1ZGVfY2hpbGRyZW4YAiABKAgSLgoKZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKY3JlYXRlZF9ieRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgV2aWV3cxgGIAEoDRIPCgdwYWdlX2lkGAcgASgJIoMECghXaWtpUGFnZRIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSEQoJcGFyZW50X2lkGAMgASgJEg0KBXRpdGxlGAQgASgJEgwKBGljb24YBSABKAkSIgoFY292ZXIYBiABKAsyEy5jYWxhYmEudjEuRmlsZU1ldGESEAoIb3duZXJfaWQYByABKAkSEgoKcmVzdHJpY3RlZBgIIAEoCBIOCgZzaGFyZWQYCSABKAgSIQoEbGluaxgKIAEoCzITLmNhbGFiYS52MS5XaWtpTGluaxIPCgdwcmV2aWV3GAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnVwZGF0ZWRfYnkYDSABKAkSLgoKdHJhc2hlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHbXlfYml0cxgPIAEoBBIUCgxoYXNfY2hpbGRyZW4YECABKAgSLgoKY3JlYXRlZF9hdBgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcG9zaXRpb24YEiABKAUSEgoKdHJhc2hlZF9ieRgTIAEoCRIUCgx0cmFzaGVkX3Jvb3QYFCABKAgSEAoIZG9jX3NpemUYFSABKA0iewoTV2lraVBlcm1pc3Npb25FbnRyeRI0Cgt0YXJnZXRfdHlwZRgBIAEoDjIfLmNhbGFiYS52MS5QZXJtaXNzaW9uVGFyZ2V0VHlwZRIRCgl0YXJnZXRfaWQYAiABKAkSDQoFYWxsb3cYAyABKAQSDAoEZGVueRgEIAEoBCKfAQoLV2lraVZlcnNpb24SCgoCaWQYASABKAkSDwoHcGFnZV9pZBgCIAEoCRINCgV0aXRsZRgDIAEoCRISCgpwbGFpbl90ZXh0GAQgASgJEhIKCmF1dGhvcl9pZHMYBSADKAkSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEc2l6ZRgHIAEoDSKTAgoMV2lraUFjdGl2aXR5EgoKAmlkGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRIPCgdwYWdlX2lkGAMgASgJEhAKCGFjdG9yX2lkGAQgASgJEikKBGtpbmQYBSABKA4yGy5jYWxhYmEudjEuV2lraUFjdGl2aXR5S2luZBInCgZiZWZvcmUYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EiYKBWFmdGVyGAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpwYWdlX3RpdGxlGAkgASgJIlAKFUxpc3RXaWtpUGFnZXNSZXNwb25zZRIiCgVwYWdlcxgBIAMoCzITLmNhbGFiYS52MS5XaWtpUGFnZRITCgtuZXh0X2N1cnNvchgCIAEoCSJHChVDcmVhdGVXaWtpUGFnZVJlcXVlc3QSEQoJcGFyZW50X2lkGAEgASgJEg0KBXRpdGxlGAIgASgJEgwKBGljb24YAyABKAkiNQoQV2lraVBhZ2VSZXNwb25zZRIhCgRwYWdlGAEgASgLMhMuY2FsYWJhLnYxLldpa2lQYWdlInQKF1dpa2lQYWdlQ29udGVudFJlc3BvbnNlEiEKBHBhZ2UYASABKAsyEy5jYWxhYmEudjEuV2lraVBhZ2USFQoIbWFya2Rvd24YAiABKAlIAIgBARISCgpwbGFpbl90ZXh0GAMgASgJQgsKCV9tYXJrZG93biLxAQoVVXBkYXRlV2lraVBhZ2VSZXF1ZXN0EhIKBXRpdGxlGAEgASgJSACIAQESEQoEaWNvbhgCIAEoCUgBiAEBEhoKDWNvdmVyX2ZpbGVfaWQYAyABKAlIAogBARIWCglwYXJlbnRfaWQYBCABKAlIA4gBARIVCghwb3NpdGlvbhgFIAEoBUgEiAEBEhcKCnJlc3RyaWN0ZWQYBiABKAhIBYgBAUIICgZfdGl0bGVCBwoFX2ljb25CEAoOX2NvdmVyX2ZpbGVfaWRCDAoKX3BhcmVudF9pZEILCglfcG9zaXRpb25CDQoLX3Jlc3RyaWN0ZWQiNgoQV2lraVBhdGhSZXNwb25zZRIiCgVwYWdlcxgBIAMoCzITLmNhbGFiYS52MS5XaWtpUGFnZSI+ChZFbXB0eVdpa2lUcmFzaFJlc3BvbnNlEg8KB2RlbGV0ZWQYASABKA0SEwoLZnJlZWRfYnl0ZXMYAiABKAQiXgoXV2lraVBlcm1pc3Npb25zUmVzcG9uc2USLwoHZW50cmllcxgBIAMoCzIeLmNhbGFiYS52MS5XaWtpUGVybWlzc2lvbkVudHJ5EhIKCnJlc3RyaWN0ZWQYAiABKAgidwocVXBkYXRlV2lraVBlcm1pc3Npb25zUmVxdWVzdBIvCgdlbnRyaWVzGAEgAygLMh4uY2FsYWJhLnYxLldpa2lQZXJtaXNzaW9uRW50cnkSFwoKcmVzdHJpY3RlZBgCIAEoCEgAiAEBQg0KC19yZXN0cmljdGVkImEKFUNyZWF0ZVdpa2lMaW5rUmVxdWVzdBIuCgpleHBpcmVzX2F0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIYChBpbmNsdWRlX2NoaWxkcmVuGAIgASgIIkIKEFdpa2lMaW5rUmVzcG9uc2USIQoEbGluaxgBIAEoCzITLmNhbGFiYS52MS5XaWtpTGluaxILCgN1cmwYAiABKAkiVQoUV2lraVZlcnNpb25zUmVzcG9uc2USKAoIdmVyc2lvbnMYASADKAsyFi5jYWxhYmEudjEuV2lraVZlcnNpb24SEwoLbmV4dF9jdXJzb3IYAiABKAkiVAoQV2lraUFjdGl2aXR5UGFnZRIrCgphY3Rpdml0aWVzGAEgAygLMhcuY2FsYWJhLnYxLldpa2lBY3Rpdml0eRITCgtuZXh0X2N1cnNvchgCIAEoCSIiCgxXaWtpU2V0dGluZ3MSEgoKdHJhc2hfZGF5cxgBIAEoDSJPChFQdWJsaWNXaWtpUGFnZVJlZhIKCgJpZBgBIAEoCRIRCglwYXJlbnRfaWQYAiABKAkSDQoFdGl0bGUYAyABKAkSDAoEaWNvbhgEIAEoCSLxAQoOUHVibGljV2lraVBhZ2USCgoCaWQYASABKAkSDQoFdGl0bGUYAiABKAkSDAoEaWNvbhgDIAEoCRIVCg1jb3Zlcl9maWxlX2lkGAQgASgJEi4KCnVwZGF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCGNoaWxkcmVuGAYgAygLMhwuY2FsYWJhLnYxLlB1YmxpY1dpa2lQYWdlUmVmEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3Jvb3RfaWQYCCABKAkiagoPV2lraUFjY2Vzc0xldmVsEhIKCnJlc3RyaWN0ZWQYASABKAgSEAoIb3duZXJfaWQYAiABKAkSMQoJb3ZlcnJpZGVzGAMgAygLMh4uY2FsYWJhLnYxLldpa2lQZXJtaXNzaW9uRW50cnkiqAEKDldpa2lQYWdlVXBzZXJ0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIhCgRwYWdlGAIgASgLMhMuY2FsYWJhLnYxLldpa2lQYWdlEioKBmFjY2VzcxgDIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwSMQoNYWNjZXNzX2JlZm9yZRgEIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwidgoOV2lraVBhZ2VSZW1vdmUSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3BhZ2VfaWQYAiABKAkSEQoJcGFyZW50X2lkGAMgASgJEioKBmFjY2VzcxgEIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwqqAMKEFdpa2lBY3Rpdml0eUtpbmQSIgoeV0lLSV9BQ1RJVklUWV9LSU5EX1VOU1BFQ0lGSUVEEAASHQoZV0lLSV9BQ1RJVklUWV9LSU5EX0NSRUFURRABEh0KGVdJS0lfQUNUSVZJVFlfS0lORF9SRU5BTUUQAhIbChdXSUtJX0FDVElWSVRZX0tJTkRfTU9WRRADEhwKGFdJS0lfQUNUSVZJVFlfS0lORF9TSEFSRRAEEh4KGldJS0lfQUNUSVZJVFlfS0lORF9MSU5LX09OEAUSHwobV0lLSV9BQ1RJVklUWV9LSU5EX0xJTktfT0ZGEAYSHAoYV0lLSV9BQ1RJVklUWV9LSU5EX1RSQVNIEAcSHgoaV0lLSV9BQ1RJVklUWV9LSU5EX1JFU1RPUkUQCBIdChlXSUtJX0FDVElWSVRZX0tJTkRfREVMRVRFEAkSGwoXV0lLSV9BQ1RJVklUWV9LSU5EX0lDT04QChIcChhXSUtJX0FDVElWSVRZX0tJTkRfQ09WRVIQCxIeChpXSUtJX0FDVElWSVRZX0tJTkRfVkVSU0lPThAMQpcBCg1jb20uY2FsYWJhLnYxQglXaWtpUHJvdG9QAVo2Z2l0aHViLmNvbS9jYWxhYmEvY2FsYWJhL3NlcnZlci9nZW4vY2FsYWJhL3YxO2NhbGFiYXYxogIDQ1hYqgIJQ2FsYWJhLlYxygIJQ2FsYWJhXFYx4gIVQ2FsYWJhXFYxXEdQQk1ldGFkYXRh6gIKQ2FsYWJhOjpWMWIGcHJvdG8z", [file_google_protobuf_struct, file_google_protobuf_timestamp, file_calaba_v1_file, file_calaba_v1_room]);
 
 /**
  * The public link of a page (ADR-0096 §6). Anyone with the code reads the page without signing
@@ -464,6 +464,42 @@ export const WikiPageResponseSchema: GenMessage<WikiPageResponse> = /*@__PURE__*
   messageDesc(file_calaba_v1_wiki, 7);
 
 /**
+ * GET /api/wiki/pages/{id}/content (WIKI_VIEW on the page; CBF-196): the page's text as the last
+ * snapshot left it, for readers that do not run Yjs (the MCP tool open_link). Both texts come
+ * from the client that posted the snapshot (ADR-0096 §4 addendum); edits after it are not here.
+ *
+ * @generated from message calaba.v1.WikiPageContentResponse
+ */
+export type WikiPageContentResponse = Message<"calaba.v1.WikiPageContentResponse"> & {
+  /**
+   * @generated from field: calaba.v1.WikiPage page = 1;
+   */
+  page?: WikiPage | undefined;
+
+  /**
+   * The page as Markdown (@calaba/wiki-doc toMarkdown, ≤ 256 KiB): links to pages as the bare
+   * /wiki/<id> path, pictures as /api/files/<id>. Unset when the last snapshot carried none.
+   *
+   * @generated from field: optional string markdown = 2;
+   */
+  markdown?: string | undefined;
+
+  /**
+   * one line per text block, ≤ 256 KiB
+   *
+   * @generated from field: string plain_text = 3;
+   */
+  plainText: string;
+};
+
+/**
+ * Describes the message calaba.v1.WikiPageContentResponse.
+ * Use `create(WikiPageContentResponseSchema)` to create a new message.
+ */
+export const WikiPageContentResponseSchema: GenMessage<WikiPageContentResponse> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_wiki, 8);
+
+/**
  * PATCH /api/wiki/pages/{id} (owner of the page or WIKI_MANAGE): rename, icon, cover, move
  * (parent_id set, "" = the top level; position = the index among the new siblings, the rest
  * shift) and the restricted switch.
@@ -511,7 +547,7 @@ export type UpdateWikiPageRequest = Message<"calaba.v1.UpdateWikiPageRequest"> &
  * Use `create(UpdateWikiPageRequestSchema)` to create a new message.
  */
 export const UpdateWikiPageRequestSchema: GenMessage<UpdateWikiPageRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 8);
+  messageDesc(file_calaba_v1_wiki, 9);
 
 /**
  * GET /api/wiki/pages/{id}/path — the ancestors, the top-level page first, then the page.
@@ -530,7 +566,7 @@ export type WikiPathResponse = Message<"calaba.v1.WikiPathResponse"> & {
  * Use `create(WikiPathResponseSchema)` to create a new message.
  */
 export const WikiPathResponseSchema: GenMessage<WikiPathResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 9);
+  messageDesc(file_calaba_v1_wiki, 10);
 
 /**
  * POST /api/workspaces/{id}/wiki/trash/empty — deletes forever every trashed page the caller
@@ -557,7 +593,7 @@ export type EmptyWikiTrashResponse = Message<"calaba.v1.EmptyWikiTrashResponse">
  * Use `create(EmptyWikiTrashResponseSchema)` to create a new message.
  */
 export const EmptyWikiTrashResponseSchema: GenMessage<EmptyWikiTrashResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 10);
+  messageDesc(file_calaba_v1_wiki, 11);
 
 /**
  * GET /api/wiki/pages/{id}/permissions (owner of the page or WIKI_MANAGE).
@@ -581,7 +617,7 @@ export type WikiPermissionsResponse = Message<"calaba.v1.WikiPermissionsResponse
  * Use `create(WikiPermissionsResponseSchema)` to create a new message.
  */
 export const WikiPermissionsResponseSchema: GenMessage<WikiPermissionsResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 11);
+  messageDesc(file_calaba_v1_wiki, 12);
 
 /**
  * PUT /api/wiki/pages/{id}/permissions — replaces the page's overrides (allow / deny within
@@ -606,7 +642,7 @@ export type UpdateWikiPermissionsRequest = Message<"calaba.v1.UpdateWikiPermissi
  * Use `create(UpdateWikiPermissionsRequestSchema)` to create a new message.
  */
 export const UpdateWikiPermissionsRequestSchema: GenMessage<UpdateWikiPermissionsRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 12);
+  messageDesc(file_calaba_v1_wiki, 13);
 
 /**
  * POST /api/wiki/pages/{id}/link (owner of the page or WIKI_MANAGE). A live link is updated in
@@ -631,7 +667,7 @@ export type CreateWikiLinkRequest = Message<"calaba.v1.CreateWikiLinkRequest"> &
  * Use `create(CreateWikiLinkRequestSchema)` to create a new message.
  */
 export const CreateWikiLinkRequestSchema: GenMessage<CreateWikiLinkRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 13);
+  messageDesc(file_calaba_v1_wiki, 14);
 
 /**
  * @generated from message calaba.v1.WikiLinkResponse
@@ -655,7 +691,7 @@ export type WikiLinkResponse = Message<"calaba.v1.WikiLinkResponse"> & {
  * Use `create(WikiLinkResponseSchema)` to create a new message.
  */
 export const WikiLinkResponseSchema: GenMessage<WikiLinkResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 14);
+  messageDesc(file_calaba_v1_wiki, 15);
 
 /**
  * GET /api/wiki/pages/{id}/versions?cursor= (WIKI_VIEW on the page), the newest first.
@@ -679,7 +715,7 @@ export type WikiVersionsResponse = Message<"calaba.v1.WikiVersionsResponse"> & {
  * Use `create(WikiVersionsResponseSchema)` to create a new message.
  */
 export const WikiVersionsResponseSchema: GenMessage<WikiVersionsResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 15);
+  messageDesc(file_calaba_v1_wiki, 16);
 
 /**
  * GET /api/wiki/pages/{id}/activity?cursor= (WIKI_VIEW on the page) and
@@ -704,7 +740,7 @@ export type WikiActivityPage = Message<"calaba.v1.WikiActivityPage"> & {
  * Use `create(WikiActivityPageSchema)` to create a new message.
  */
 export const WikiActivityPageSchema: GenMessage<WikiActivityPage> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 16);
+  messageDesc(file_calaba_v1_wiki, 17);
 
 /**
  * GET / PUT /api/workspaces/{id}/wiki/settings (PUT: WIKI_MANAGE).
@@ -725,7 +761,7 @@ export type WikiSettings = Message<"calaba.v1.WikiSettings"> & {
  * Use `create(WikiSettingsSchema)` to create a new message.
  */
 export const WikiSettingsSchema: GenMessage<WikiSettings> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 17);
+  messageDesc(file_calaba_v1_wiki, 18);
 
 /**
  * A subpage in the table of contents of a public page (include_children).
@@ -761,7 +797,7 @@ export type PublicWikiPageRef = Message<"calaba.v1.PublicWikiPageRef"> & {
  * Use `create(PublicWikiPageRefSchema)` to create a new message.
  */
 export const PublicWikiPageRefSchema: GenMessage<PublicWikiPageRef> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 18);
+  messageDesc(file_calaba_v1_wiki, 19);
 
 /**
  * GET /api/public/wiki/{code}[?page=] — anonymous, X-Robots-Tag: noindex. 404 once the link is
@@ -825,7 +861,7 @@ export type PublicWikiPage = Message<"calaba.v1.PublicWikiPage"> & {
  * Use `create(PublicWikiPageSchema)` to create a new message.
  */
 export const PublicWikiPageSchema: GenMessage<PublicWikiPage> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 19);
+  messageDesc(file_calaba_v1_wiki, 20);
 
 /**
  * One level of a page's access chain (the top-level page first, the page last): what
@@ -856,7 +892,7 @@ export type WikiAccessLevel = Message<"calaba.v1.WikiAccessLevel"> & {
  * Use `create(WikiAccessLevelSchema)` to create a new message.
  */
 export const WikiAccessLevelSchema: GenMessage<WikiAccessLevel> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 20);
+  messageDesc(file_calaba_v1_wiki, 21);
 
 /**
  * WIKI_PAGE_UPSERT: a page was created or changed structurally (title, icon, cover, moved,
@@ -896,7 +932,7 @@ export type WikiPageUpsert = Message<"calaba.v1.WikiPageUpsert"> & {
  * Use `create(WikiPageUpsertSchema)` to create a new message.
  */
 export const WikiPageUpsertSchema: GenMessage<WikiPageUpsert> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 21);
+  messageDesc(file_calaba_v1_wiki, 22);
 
 /**
  * WIKI_PAGE_REMOVE: a page was deleted forever or the recipient lost access to it.
@@ -933,7 +969,7 @@ export type WikiPageRemove = Message<"calaba.v1.WikiPageRemove"> & {
  * Use `create(WikiPageRemoveSchema)` to create a new message.
  */
 export const WikiPageRemoveSchema: GenMessage<WikiPageRemove> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_wiki, 22);
+  messageDesc(file_calaba_v1_wiki, 23);
 
 /**
  * @generated from enum calaba.v1.WikiActivityKind
