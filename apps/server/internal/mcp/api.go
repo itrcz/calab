@@ -25,6 +25,7 @@ var innerRoutes = []string{
 	"DELETE /api/messages/{id}/reactions/{emoji}",
 	"DELETE /api/tasks/{id}/relations",
 	"GET /api/boards/{id}",
+	"GET /api/disk/items/{id}", // open_link (CBF-196): a Disk file or folder
 	"GET /api/dms",
 	"GET /api/events/{id}",
 	"GET /api/events/{id}/comments",
@@ -39,8 +40,10 @@ var innerRoutes = []string{
 	"GET /api/search",
 	"GET /api/t/{key}",
 	"GET /api/tasks/{id}",
+	"GET /api/wiki/pages/{id}/content", // open_link: a wiki page
 	"GET /api/workspaces",
 	"GET /api/workspaces/{id}/boards",
+	"GET /api/workspaces/{id}/disk/items", // open_link: a folder's contents
 	"GET /api/workspaces/{id}/events",
 	"GET /api/workspaces/{id}/freebusy",
 	"GET /api/workspaces/{id}/members",
@@ -48,6 +51,7 @@ var innerRoutes = []string{
 	"GET /api/workspaces/{id}/roles",
 	"GET /api/workspaces/{id}/rooms",
 	"GET /api/workspaces/{id}/tasks/search",
+	"GET /api/workspaces/{id}/wiki/pages", // open_link: a page's children
 	"PATCH /api/checklist-items/{id}",
 	"PATCH /api/events/{id}",
 	"PATCH /api/messages/{id}",

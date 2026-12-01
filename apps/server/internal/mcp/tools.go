@@ -82,6 +82,8 @@ type args struct {
 	Related    string   `json:"related"`
 	Decision   string   `json:"decision"`
 	Reason     string   `json:"reason"`
+	// open_link (CBF-196)
+	URL string `json:"url"`
 }
 
 type tool struct {
@@ -273,6 +275,12 @@ var toolDefs = []tool{
 		"decision":  map[string]any{"type": "string", "enum": []string{"approve", "reject", "withdraw"}},
 		"reason":    str("required to reject, up to 500 chars"),
 	})), approve},
+	// CBF-196: a Calab link met in a task, comment or page.
+	{def("open_link", "Open a Calab link: wiki page (Markdown, subpages, its Calab links), task, message, Disk file or folder.", schema([]string{"url"}, map[string]any{
+		"url":      str("whole link: …/wiki/<id>, /t/KEY-1, /m/<room>/<msg>, /disk/<id>"),
+		"full":     map[string]any{"type": "boolean", "description": "wiki: all text (else 50000 chars); task: API object"},
+		"comments": map[string]any{"type": "integer", "description": "task: latest comments, 1-50"},
+	})), openLink},
 }
 
 var (

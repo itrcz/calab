@@ -97,12 +97,12 @@ func TestProtocol(t *testing.T) {
 	_, out = post(t, h, &botID, `{"jsonrpc":"2.0","id":"a","method":"tools/list"}`)
 	list := out["result"].(map[string]any)["tools"].([]any)
 	want := []string{"find", "read", "create_task", "comment_task", "set_task_status", "send_message", "list_tasks", "update_task", "assign", "get_task_attachment", "upload_attachment", "edit_message",
-		"calendar", "event", "inbox", "react", "checklist", "link_tasks", "approve"}
+		"calendar", "event", "inbox", "react", "checklist", "link_tasks", "approve", "open_link"}
 	if len(list) != len(want) || strings.Join(ToolNames(), ",") != strings.Join(want, ",") {
 		t.Fatalf("tools: %v", ToolNames())
 	}
 	// Token economy: the whole tool list stays small.
-	if b, _ := json.Marshal(list); len(b) > 13200 { // 19 tools (CBF-187, CBF-188)
+	if b, _ := json.Marshal(list); len(b) > 13500 { // 20 tools (CBF-187, CBF-188, CBF-196)
 		t.Fatalf("tools/list is %d bytes", len(b))
 	}
 	_, out = post(t, h, &botID, `{"jsonrpc":"2.0","id":2,"method":"nope"}`)
