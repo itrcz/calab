@@ -1,4 +1,5 @@
 import { hostLinkRoute } from '../../desktop/src/shared/hostActivity';
+import { isAppUrl } from './navigation';
 
 /**
  * Incoming links (ADR-0142): what the OS hands the app through `Linking` — a universal link / app
@@ -28,4 +29,23 @@ export function appUrlForLink(raw: string, origin: string, hosts: readonly strin
     : scheme === 'https' && hosts.includes(authority.toLowerCase()) ? hostLinkRoute(path)
       : null;
   return route ? `${origin}${route}` : null;
+}
+
+/** What to do with a link the OS handed over but `appUrlForLink` rejected. */
+export type LinkFallback = { kind: 'webview'; url: string } | { kind: 'external'; url: string };
+
+/**
+ * A link the OS delivered to the app (universal link / app link) must not vanish when it is not an
+ * app route (e.g. the public `/e/<id>/rsvp` page, or a path a newer web serves): an https URL on the
+ * app's own origin loads in the WebView as a normal navigation, any other https URL goes to the
+ * system browser. Custom-scheme and non-https links are dropped (nothing sensible to open).
+ */
+export function linkFallback(raw: string, origin: string): LinkFallback | null {
+  const m = LINK.exec(raw);
+  if (!m?.[1] || m[1].toLowerCase() !== 'https' || !m[2] || /[\\\s]/.test(raw)) return null;
+  const hash = raw.indexOf('#');
+  const noFragment = hash < 0 ? raw : raw.slice(0, hash);
+  const q = noFragment.indexOf('?');
+  const url = `https://${m[2].toLowerCase()}${m[3] ?? '/'}${q < 0 ? '' : noFragment.slice(q)}`;
+  return { kind: isAppUrl(url, origin) ? 'webview' : 'external', url };
 }

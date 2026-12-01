@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appUrlForLink } from './links';
+import { appUrlForLink, linkFallback } from './links';
 
 const origin = 'https://calab.example.com';
 const hosts = ['calab.example.com', 'alias.example.ru'];
@@ -102,4 +102,24 @@ describe('appUrlForLink', () => {
     expect(appUrlForLink('https://calab.example.com/t/INV-820', origin, [])).toBeNull();
     expect(appUrlForLink('calab://t/INV-820', origin, [])).toBe(`${origin}/t/INV-820`);
   });
+});
+
+describe('linkFallback', () => {
+  it('rsvp is not an app route but is kept: loaded in the WebView', () => {
+    const raw = `https://calab.example.com/e/${B}/rsvp?x=1#f`;
+    expect(open(raw)).toBeNull();
+    expect(linkFallback(raw, origin)).toEqual({ kind: 'webview', url: `${origin}/e/${B}/rsvp?x=1` });
+  });
+  it('own origin, unknown path: WebView', () => {
+    expect(linkFallback('https://Calab.Example.com/plans', origin)).toEqual({ kind: 'webview', url: `${origin}/plans` });
+    expect(linkFallback('https://calab.example.com', origin)).toEqual({ kind: 'webview', url: `${origin}/` });
+  });
+  it('other https hosts (alias, foreign, credentials, port): system browser', () => {
+    expect(linkFallback('https://alias.example.ru/x', origin)?.kind).toBe('external');
+    expect(linkFallback('https://evil.test/x', origin)?.kind).toBe('external');
+    expect(linkFallback('https://calab.example.com@evil.test/x', origin)?.kind).toBe('external');
+    expect(linkFallback('https://calab.example.com:444/x', origin)?.kind).toBe('external');
+  });
+  it.each(['calab://e/abc', 'http://calab.example.com/x', 'javascript:alert(1)', 'https://calab.example.com/a\\b', 'garbage'])(
+    'dropped: %s', (raw) => expect(linkFallback(raw, origin)).toBeNull());
 });

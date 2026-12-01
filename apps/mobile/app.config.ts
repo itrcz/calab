@@ -19,7 +19,12 @@ const webOrigin = process.env.EXPO_PUBLIC_CALAB_URL !== undefined ? parseWebOrig
  */
 const SCHEME = 'calab';
 const LEGACY_SCHEME = 'calaba';
-const LINK_PATHS = ['/t/', '/join/', '/r/', '/b/', '/m/', '/wiki/', '/canvas/', '/e/', '/disk/'];
+// `/e/<uuid>` only (EVENT_PATTERNS): a bare `/e/` pathPrefix would also capture the public browser
+// page `/e/<id>/rsvp`. Android's pathPattern is a weak glob with no negation, but `.` is any single
+// char and the pattern must match the WHOLE path, so 36 dots (uuid length) never match
+// `/e/<uuid>/rsvp` (longer). The second entry allows a trailing slash.
+const EVENT_PATTERNS = [`/e/${'.'.repeat(36)}`, `/e/${'.'.repeat(36)}/`];
+const LINK_PATHS =['/t/', '/join/', '/r/', '/b/', '/m/', '/wiki/', '/canvas/', '/disk/'];
 const linkHosts = parseLinkHosts(process.env.EXPO_PUBLIC_CALAB_LINK_HOSTS, webOrigin);
 
 const env = (name: string): string | undefined => process.env[name]?.trim() || undefined;
@@ -116,7 +121,10 @@ const config: ExpoConfig = {
         // Verified against each host's assetlinks.json at install; unverified, Android shows a chooser.
         autoVerify: true,
         category: ['BROWSABLE', 'DEFAULT'],
-        data: linkHosts.flatMap((host) => LINK_PATHS.map((pathPrefix) => ({ scheme: 'https', host, pathPrefix }))),
+        data: linkHosts.flatMap((host) => [
+          ...LINK_PATHS.map((pathPrefix) => ({ scheme: 'https', host, pathPrefix })),
+          ...EVENT_PATTERNS.map((pathPattern) => ({ scheme: 'https', host, pathPattern })),
+        ]),
       }] : []),
       // The plain `calab://` / `calaba://` filter (no verification) comes from `scheme` above.
     ],

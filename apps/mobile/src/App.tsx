@@ -19,7 +19,7 @@ import { callsOperation, callsReply, subscribeCalls, callAudioEnabled } from './
 import { roomAudioEnabled, roomAudioOperation, roomAudioReply, subscribeRoomAudio } from './roomAudio';
 import { ActivityProtocol, activityBootstrap, activityReady, linkEvent, mediaSessionEvent } from './activityProtocol';
 import { clearMediaSession, mediaSessionEnabled, setMediaSession, subscribeMediaSession } from './mediaSession';
-import { appUrlForLink } from './links';
+import { appUrlForLink, linkFallback } from './links';
 import { setNotificationBadge, acknowledgeNotification, hostChannelEnabled, notificationReply, notificationState, setNotificationsDocument, subscribeNotifications, testNotification, notificationTestReply } from './notifications';
 import { endSessionActivity, publishSessionActivity, sessionActivityEnabled } from './sessionActivity';
 import { permissionsOperation, permissionsReply, subscribePermissions } from './mediaPermissions';
@@ -204,7 +204,13 @@ function Host({ origin }: { origin: string }) {
         return;
       }
       const url = appUrlForLink(raw, origin, LINK_HOSTS);
-      if (!url) return;
+      if (!url) {
+        // The OS delivered it, so it must not be lost: own-origin pages load as a normal navigation.
+        const fallback = linkFallback(raw, origin);
+        if (fallback?.kind === 'webview') { pendingCalendar.current = null; dispatch({ type: 'open', url: fallback.url }); }
+        else if (fallback) openExternal(fallback.url);
+        return;
+      }
       pendingCalendar.current = null; // A newer regular link supersedes an undelivered widget tap.
       const document = activity.current.linkDocument(state.generation, loaded.current);
       if (hostChannelEnabled && document) web.current?.injectJavaScript(linkEvent(state.generation, document, url));
