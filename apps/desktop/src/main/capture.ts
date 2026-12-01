@@ -199,22 +199,60 @@ export async function selectSource(wc: WebContents, sel: CaptureSelection): Prom
     armSelection(wc, sel);
     return { ok: true };
   }
-  const problem = portalProblem(await probePortal());
-  if (problem) {
-    log.warn('[capture] portal flow unavailable', problem.reason);
-    return problem;
-  }
-  let source: Electron.DesktopCapturerSource | undefined;
+  // One system dialog per window at a time: a second request while it is open would stack another.
+  const id = wc.id;
+  if (portalPending.has(id)) return { ok: false, reason: 'cancelled' };
+  portalPending.add(id);
   try {
-    // Both types: Electron's single generic PipeWire capturer, one dialog for screens and windows.
-    [source] = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } });
-  } catch (err) {
-    // The dialog was dismissed (Electron rejects «Failed to get sources.»).
-    log.info('[capture] portal dialog closed without a source', err);
+    const probe = await probePortal();
+    const problem = portalProblem(probe);
+    if (problem) {
+      log.warn('[capture] portal flow unavailable', problem.reason);
+      return problem;
+    }
+    const source = await portalSource(probe.screenCast !== true);
+    if (source === 'timeout') return { ok: false, reason: 'no-portal' };
+    if (!source || wc.isDestroyed()) return { ok: false, reason: 'cancelled' };
+    armSelection(wc, { sourceId: source.id, audio: sel.audio }, source);
+    return { ok: true };
+  } finally {
+    portalPending.delete(id);
   }
-  if (!source || wc.isDestroyed()) return { ok: false, reason: 'cancelled' };
-  armSelection(wc, { sourceId: source.id, audio: sel.audio }, source);
-  return { ok: true };
+}
+
+/** webContents whose portal dialog is open (see `selectSource`). */
+const portalPending = new Set<number>();
+
+/**
+ * Without a confirmed ScreenCast portal (gdbus missing, no answer) getSources may never settle:
+ * a delegated source list has no ready timeout. Then give up after this long and say what is
+ * missing. A confirmed portal shows its dialog, which the user may keep open as long as they like.
+ */
+const PORTAL_UNCONFIRMED_MS = 60_000;
+
+/** The system dialog's pick; `undefined` when dismissed, 'timeout' (see above) when nothing answered. */
+async function portalSource(unconfirmed: boolean): Promise<Electron.DesktopCapturerSource | undefined | 'timeout'> {
+  // Both types: Electron's single generic PipeWire capturer, one dialog for screens and windows.
+  const pick = desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } }).then(
+    (sources) => sources[0],
+    (err: unknown) => {
+      // The dialog was dismissed (Electron rejects «Failed to get sources.»).
+      log.info('[capture] portal dialog closed without a source', err);
+      return undefined;
+    },
+  );
+  if (!unconfirmed) return pick;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), PORTAL_UNCONFIRMED_MS);
+  });
+  try {
+    const r = await Promise.race([pick, timeout]);
+    if (r === 'timeout') log.warn('[capture] portal dialog never answered; ScreenCast portal unconfirmed');
+    return r;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const PORTAL_PROBE_MS = 3000;
