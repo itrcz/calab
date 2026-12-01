@@ -15,7 +15,7 @@ vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, r
 
 const { openAttachment } = await import('./files');
 const { useUi } = await import('../stores/ui');
-const { AttachmentTile } = await import('../features/boards/AttachmentTile');
+const { AttachmentTile, shortName } = await import('../features/boards/AttachmentTile');
 const { PDF_PREVIEW_MAX, filePreview } = await import('../lib/filePreview');
 
 const file = (id: string, name: string, mime: string, extra: { width?: number; height?: number; thumbnailUrl?: string } = {}): FileMeta =>
@@ -76,6 +76,15 @@ describe('AttachmentTile', () => {
     expect(html).not.toContain('href');
     expect(html).toMatch(/<button type="button"[^>]*data-testid="task-attachment-open"[^>]*>.*отчёт\.pdf/);
     expect(html).not.toContain('aria-label="Убрать');
+  });
+
+  it('cuts a long name in the middle and keeps its extension (CBF-208)', () => {
+    const long = 'Отчёт по нагрузочному тестированию эхоподавления, итоговая версия для руководства 2026.pdf';
+    expect(shortName(long)).toMatch(/^Отчёт по нагрузочному .*…\.pdf$/);
+    expect(shortName(long).length).toBeLessThanOrEqual(44);
+    expect(shortName('График отпусков 2026.xlsx')).toBe('График отпусков 2026.xlsx');
+    const html = renderToStaticMarkup(createElement(AttachmentTile, { file: { ...pdf, name: long }, list: [pdf] }));
+    expect(html).toContain(`title="${long} · `);
   });
 
   it('has a «Скачать» button next to the name that never opens the file', () => {

@@ -4804,8 +4804,11 @@ async function boardsMode(win: Page, mock: MockServer): Promise<void> {
 test('boards-kanban', async ({ open, win, mock, shot }) => {
   await open();
   seedAssigneeCounts(mock); // #92: CAL-1 / CAL-2 / CAL-4 with 1 / 2 / 5 assignees (after open(): it resets the mock)
+  const cal1 = mock.boards.taskByKey('CAL-1');
+  if (cal1) cal1.task.attachmentCount = 2; // CBF-208: the card's «📎 2» next to the comments count
   await mainWindow(win, mock);
   await boardsMode(win, mock);
+  await expect(win.getByTestId('task-card').filter({ hasText: 'CAL-1' }).getByTestId('card-files')).toHaveText('2');
   await checkpoint(shot, 'boards-kanban');
   // Board #117: one control height in the toolbar (search, filter, sort, display, view switch, new task, more).
   await expectToolbarHeights(win.getByTestId('board-header'), 'boards toolbar');
@@ -5098,6 +5101,8 @@ test('boards-task', async ({ open, win, mock, shot }) => {
     return out;
   };
   await expect(read.locator('p').nth(1)).toHaveText('');
+  // The «📎» jump above scrolled the panel down: bring the heading whole into view, so the click below does not scroll.
+  await read.locator('h1').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const readBoxes = await boxes(read);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-task-desc-read');

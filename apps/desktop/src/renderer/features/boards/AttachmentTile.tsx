@@ -12,6 +12,20 @@ import { downloadFile, openAttachment } from '../../services/files';
 import { FileTypeIcon } from '../disk/visuals';
 import { menuBox, menuItem } from '../shell/menu';
 
+/** Longer names are cut in the middle (CBF-208): ~two lines of the narrowest tile (the phone). */
+const NAME_MAX = 44;
+
+/**
+ * The name that never loses its extension: a long one keeps its start and «….pdf» (CBF-208:
+ * «Отчёт по …,…» hid what the file is); two lines at most, the tile's `title` has it whole.
+ */
+export function shortName(name: string): string {
+  if (name.length <= NAME_MAX) return name;
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 && name.length - dot <= 8 ? name.slice(dot) : '';
+  return `${name.slice(0, NAME_MAX - ext.length - 1).trimEnd()}…${ext}`;
+}
+
 /**
  * One file of a task (CBF-208): a tile in the «Файлы» block — a picture's thumbnail (lazy) or the
  * file type plate, the full name (two lines; `title` has it whole) and the size. The tile opens
@@ -22,7 +36,7 @@ import { menuBox, menuItem } from '../shell/menu';
 export const AttachmentTile = memo(function AttachmentTile({ file, list, onRemove }: { file: FileMeta; list: readonly FileMeta[]; onRemove?: ((f: FileMeta) => void) | undefined }): ReactNode {
   const picture = isImageAttachment(file);
   const tile = (
-    <div className="group/chip flex min-h-14 min-w-0 items-center gap-1 rounded-[var(--radius-card)] border border-line bg-elev p-1.5" data-testid="task-attachment">
+    <div className="group/chip flex min-h-14 min-w-0 items-center gap-1 rounded-[var(--radius-card)] border border-line bg-elev p-1.5 mobile:pr-2.5" data-testid="task-attachment">
       <button type="button" onClick={() => openAttachment(file, list)} title={`${file.name} · ${fmt.size(file.size)}`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[var(--radius-row)] text-left hover:bg-hover" data-testid="task-attachment-open">
         <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-[var(--radius-row)] bg-[var(--color-bg)]">
           {picture ? (
@@ -32,12 +46,13 @@ export const AttachmentTile = memo(function AttachmentTile({ file, list, onRemov
           )}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="line-clamp-2 break-words text-control leading-4 text-fg [overflow-wrap:anywhere]">{file.name}</span>
+          <span className="line-clamp-2 break-words text-control leading-4 text-fg [overflow-wrap:anywhere]">{shortName(file.name)}</span>
           <span className="text-caption tabular-nums text-muted">{fmt.size(file.size)}</span>
         </span>
       </button>
       {/* «Скачать» saves the file without opening it (desktop: on hover / focus and in the menu; phone: always, no hover there).
-          Phone: the 24 px glyph keeps a 44 px target (docs/08) — `before:` 10 px out on every side, 6 px margins so it stays clear of the tile and «×». */}
+          Phone: the 24 px glyph keeps a 44 px target (docs/08) — `before:` 10 px out on every side, 6 px margins so it stays clear of the tile and «×»;
+          the tile's 10 px right padding keeps the «×» target inside it (no sideways scroll). */}
       <button
         type="button"
         aria-label={t('chat.download') + ' ' + file.name}

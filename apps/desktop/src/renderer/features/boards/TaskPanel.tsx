@@ -12,6 +12,7 @@ import {
   FolderInput,
   GitFork,
   Link2,
+  Loader2,
   Paperclip,
   Plus,
   X,
@@ -228,7 +229,8 @@ function PanelHeader({ task, boardName, perms, scoped, onClose }: { task: Task; 
         {/* phone: the state is the icon (filled accent bell), not a grey plate */}
         {subscribed ? <Bell className="size-4 mobile:size-5 mobile:fill-current" aria-hidden /> : <BellOff className="size-4 mobile:size-5" aria-hidden />}
       </IconButton>
-      <IconButton label={t('boards.copyLink')} onClick={() => copyTaskLink(task.key)}>
+      {/* Phone: no room next to «📎 N» — the key itself copies the link there. */}
+      <IconButton label={t('boards.copyLink')} onClick={() => copyTaskLink(task.key)} className="mobile:hidden">
         <Link2 className="size-4" aria-hidden />
       </IconButton>
       <TaskMoreMenu task={task} perms={perms} scoped={scoped} />
@@ -456,7 +458,15 @@ export const TaskFiles = memo(function TaskFiles({ task, canEdit }: { task: Task
       setBusy(false);
     }
   };
-  const remove = (f: FileMeta): void => guard(() => void setTaskAttachments(task.id, files.filter((x) => x.id !== f.id).map((x) => x.id)));
+  // A stable «×» for the memo tiles: the latest guard and files come through a ref.
+  const latest = useRef({ guard, files, id: task.id });
+  useLayoutEffect(() => {
+    latest.current = { guard, files, id: task.id };
+  });
+  const remove = useCallback((f: FileMeta): void => {
+    const { guard: g, files: cur, id } = latest.current;
+    g(() => void setTaskAttachments(id, cur.filter((x) => x.id !== f.id).map((x) => x.id)));
+  }, []);
   if (!files.length && !canEdit) return null;
   return (
     <section id={FILES_ID(task.id)} className="flex scroll-mt-3 flex-col gap-2" aria-label={t('boards.files')} data-testid="task-files">
@@ -467,9 +477,17 @@ export const TaskFiles = memo(function TaskFiles({ task, canEdit }: { task: Task
         <span className="flex-1" />
         {canEdit ? (
           <>
-            <Button variant="secondary" size="sm" busy={busy} disabled={files.length >= ATTACH_MAX} onClick={() => guard(() => file.current?.click())} data-testid="task-attach">
-              <Plus className="size-3.5" aria-hidden /> {t('boards.attach')}
-            </Button>
+            {/* A section action like «Добавить чек-лист»: a quiet 32 px button on the phone too (its 44 px target via `before:`). */}
+            <button
+              type="button"
+              disabled={busy || files.length >= ATTACH_MAX}
+              aria-busy={busy || undefined}
+              onClick={() => guard(() => file.current?.click())}
+              className="relative flex h-8 shrink-0 items-center gap-1.5 rounded-[var(--radius-row)] px-2 text-control text-muted hover:bg-hover hover:text-fg disabled:opacity-40 disabled:hover:bg-transparent mobile:before:absolute mobile:before:-inset-y-1.5 mobile:before:inset-x-0 mobile:before:content-['']"
+              data-testid="task-attach"
+            >
+              {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Plus className="size-3.5" aria-hidden />} {t('boards.attach')}
+            </button>
             <input ref={file} type="file" multiple hidden onChange={(e) => void attach(e.target.files)} />
           </>
         ) : null}
