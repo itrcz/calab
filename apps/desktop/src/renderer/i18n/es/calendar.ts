@@ -366,6 +366,8 @@ export const esCalendar: DictShape<typeof ruCalendar> = {
   'ext.deleteChanged': "El evento cambió en el calendario: lo hemos actualizado, inténtalo de nuevo",
   'ext.deleteReadOnly': "El calendario es de solo lectura: no se puede eliminar el evento",
   'ext.authFailed': "El calendario no aceptó la contraseña guardada: vuelve a conectarlo en los ajustes del calendario",
+  'ext.deleteRefused': "El calendario no permitió eliminar este evento: elimínalo en el propio calendario",
+  'ext.rsvpRefused': "El calendario no aceptó la respuesta a este evento: responde en el propio calendario",
   'ext.deleteFailed': "No se pudo eliminar el evento",
   'ext.rsvpSeries': "La respuesta se aplica a todas las repeticiones",
   'ext.rsvpChanged': "El evento cambió en el calendario: lo actualizamos, responde de nuevo",

@@ -267,6 +267,8 @@ export const externalChanged = (e: unknown): boolean => e instanceof ApiError &&
 export const externalReadOnly = (e: unknown): boolean => e instanceof ApiError && e.status === 422 && e.extra.reason === 'CALENDAR_READ_ONLY';
 /** 422 CALENDAR_AUTH: the provider refused the saved password on a write (CBF-206). */
 export const externalAuth = (e: unknown): boolean => e instanceof ApiError && e.status === 422 && e.extra.reason === 'CALENDAR_AUTH';
+/** 422 CALENDAR_REFUSED: the provider refused this write while the password still reads the calendar (CBF-206). */
+export const externalRefused = (e: unknown): boolean => e instanceof ApiError && e.status === 422 && e.extra.reason === 'CALENDAR_REFUSED';
 
 /** 409 NO_COMMON_HOURS: the people's work hours never overlap (ADR-0041 §2). */
 export const noCommonHours = (e: unknown): boolean => e instanceof ApiError && (e.code === 'ERROR_CODE_NO_COMMON_HOURS' || e.reason === 'NO_COMMON_HOURS');

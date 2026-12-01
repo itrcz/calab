@@ -73,4 +73,13 @@ describe('deleteExternalEvent', () => {
     expect(text).toContain('Календарь не принял сохранённый пароль');
     expect(text).not.toContain('8');
   });
+
+  it('422 CALENDAR_REFUSED (CBF-206): back, «не разрешил удалить», never the password text', async () => {
+    deleteExternal.mockImplementation(() => Promise.reject(new ApiError('ERROR_CODE_VALIDATION', 'refused', 422, 'href', { reason: 'CALENDAR_REFUSED' })));
+    expect(await deleteExternalEvent(d15, 'this')).toBe(false);
+    expect(useFreeBusy.getState().external).toEqual(held);
+    const text = useToasts.getState().items[0]?.text ?? '';
+    expect(text).toContain('Календарь не разрешил удалить эту встречу');
+    expect(text).not.toContain('пароль');
+  });
 });

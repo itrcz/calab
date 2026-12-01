@@ -366,6 +366,8 @@ export const zhCalendar: DictShape<typeof ruCalendar> = {
   'ext.deleteChanged': "活动已在日历中更改——已刷新，请重试",
   'ext.deleteReadOnly': "日历为只读——无法删除活动",
   'ext.authFailed': "日历不接受已保存的密码——请在日历设置中重新连接",
+  'ext.deleteRefused': "日历不允许删除此活动——请在日历中直接删除",
+  'ext.rsvpRefused': "日历未接受对此活动的回复——请在日历中直接回复",
   'ext.deleteFailed': "无法删除活动",
   'ext.rsvpSeries': "回复适用于所有重复",
   'ext.rsvpChanged': "日历中的活动已更改——已刷新，请重新回复",

@@ -5,6 +5,7 @@ import {
   externalChanged,
   externalAuth,
   externalReadOnly,
+  externalRefused,
   freebusyApi,
   type BusyInterval,
   type CalDavAccount,
@@ -279,6 +280,7 @@ export async function deleteExternalEvent(ev: ExternalEvent, scope: ExternalDele
       useFreeBusy.setState((s) => (s.externalWs === ws ? { externalChunks: {} } : s));
       invalidateMe();
     } else if (externalReadOnly(e)) toast.error(t('ext.deleteReadOnly'));
+    else if (externalRefused(e)) toast.error(t('ext.deleteRefused'));
     else if (externalAuth(e)) toast.error(t('ext.authFailed'));
     else toast.fail(e, t('ext.deleteFailed'));
     return false;
@@ -304,6 +306,7 @@ export async function respondExternalEvent(ev: ExternalEvent, status: ExternalAn
       toast.error(t('ext.rsvpChanged'));
       useFreeBusy.setState((s) => (s.externalWs === ws ? { externalChunks: {} } : s));
     } else if (externalReadOnly(e)) toast.error(t('ext.rsvpReadOnly'));
+    else if (externalRefused(e)) toast.error(t('ext.rsvpRefused'));
     else if (externalAuth(e)) toast.error(t('ext.authFailed'));
     else toast.fail(e, t('cal.rsvp.failed'));
     return false;
