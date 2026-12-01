@@ -7,7 +7,7 @@ export const deSmartTask = {
   'smart.off.loading': 'Überprüfen der AI-Verbindung…',
   'smart.off.plan': 'Verfügbar im Businessplan',
   'smart.title': 'Intelligente Aufgabe',
-  'smart.intro': 'Beschreiben Sie die Aufgabe mit Ihren eigenen Worten – die KI wählt die Tafel aus und schreibt die Aufgabe. Sie können es anschließend bearbeiten.',
+  'smart.intro': 'Beschreiben Sie die Aufgabe mit Ihren eigenen Worten – die KI wählt das Board aus und schreibt die Aufgabe. Sie können es anschließend bearbeiten.',
   'smart.text': 'Aufgabentext',
   'smart.placeholder': 'Beispiel: Bezahlen Sie die Rechnung des Lieferanten bis Freitag, 1.200 USD',
   'smart.priority': 'Priorität',
@@ -37,7 +37,7 @@ export const deSmartTask = {
   'smart.instruction.label': 'So schreiben Sie intelligente Aufgaben für dieses Board',
   'smart.instruction.placeholder': 'Beispiel: Titel – „Rechnung: Lieferant, Betrag“. Beschreibung – Zahlungsdetails und Fälligkeitsdatum. Beschriftung „Rechnung“, hohe Priorität bei Fälligkeit in weniger als einer Woche.',
   'smart.instruction.hint':
-    'Die KI liest die Anweisung, wenn sie dieses Board für eine intelligente Aufgabe auswählt. Wer die Tafel sieht, sieht sie; Es prägt auch die Aufgaben von Mitgliedern, die nur Aufgaben erstellen dürfen – legen Sie hier keine Geheimnisse fest.',
+    'Die KI liest die Anweisung, wenn sie dieses Board für eine intelligente Aufgabe auswählt. Wer das Board sieht, sieht sie; Es prägt auch die Aufgaben von Mitgliedern, die nur Aufgaben erstellen dürfen – legen Sie hier keine Geheimnisse fest.',
   'smart.instruction.plan': 'Smarte Aufgaben funktionieren im Businessplan – Sie können die Anleitung im Voraus schreiben',
   'smart.instruction.save': 'Speichern',
   'smart.instruction.saved': 'Anleitung gespeichert',

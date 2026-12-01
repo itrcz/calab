@@ -1,12 +1,12 @@
 /** English UI strings — the task search: ⌘K «Задачи», the results page, a board's search, saved filters (ADR-0139). Same keys as ru/taskSearch.ts. */
 export const deTaskSearch = {
-  'boards.f.board': 'Vorstand',
+  'boards.f.board': 'Board',
   'ts.tab': 'Aufgaben',
   'ts.tabSearch': 'Suchen',
   'ts.tabAll': 'Alle',
   'ts.tabs': 'Was soll gesucht werden?',
   'ts.placeholder': 'Schlüssel, Titel, Beschreibung oder Kommentar',
-  'ts.boardPlaceholder': 'Durchsuchen Sie die Tafel',
+  'ts.boardPlaceholder': 'Im Board suchen',
   'ts.boardSearch': 'Durchsuchen Sie die Aufgaben des Boards',
   'ts.state.label': 'Welche Aufgaben',
   'ts.state.all': 'Alle',
@@ -23,7 +23,7 @@ export const deTaskSearch = {
   'ts.updated': 'Filter aktualisiert',
   'ts.col.key': 'Schlüssel',
   'ts.col.title': 'Titel',
-  'ts.col.board': 'Vorstand',
+  'ts.col.board': 'Board',
   'ts.col.status': 'Status',
   'ts.col.assignee': 'Bevollmächtigter',
   'ts.col.updated': 'Aktualisiert',
@@ -45,4 +45,5 @@ export const deTaskSearch = {
   'ts.sortBy': 'Sortieren: {col}',
   'ts.results': 'Aufgaben gefunden',
   'ts.more': 'Mehr laden…',
+  'ts.colResize': 'Breite der Spalte „{col}“',
 };

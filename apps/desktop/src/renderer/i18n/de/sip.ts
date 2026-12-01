@@ -42,7 +42,7 @@ export const deSip = {
   'sip.err.rateIn': 'Zu viele Anrufe diese Stunde. Versuchen Sie es in {min} Minuten erneut',
   'sip.err.provider': 'Der Anbieter lehnte ab',
   'sip.err.notInCall': 'Nehmen Sie zuerst am Anruf dieses Raums teil',
-  'sip.err.forbidden': 'Von diesem Zimmer aus können Sie keine Telefonnummern anrufen',
+  'sip.err.forbidden': 'Von diesem Raum aus können Sie keine Telefonnummern anrufen',
   'sip.loadFailed': 'Die Telefonieeinstellungen konnten nicht geladen werden',
   'sip.card.provider': 'Anbieter',
   'sip.enabled': 'SIP an',

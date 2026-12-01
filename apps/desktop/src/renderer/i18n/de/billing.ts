@@ -355,7 +355,7 @@ export const deBilling: DictShape<typeof ruBilling> = {
   'adminBilling.providers.closeTitle': 'Schließen Sie {name} für neue Kunden',
   'adminBilling.providers.closeText': 'Arbeitsplätze ohne Bezahlung sehen diesen Markt nicht mehr. Wer bezahlt hat, lädt weiterhin auf wie bisher.',
   'adminBilling.providers.openText': 'Arbeitsplätze ohne Bezahlung können diesen Markt erneut wählen.',
-  'adminBilling.market.change': 'Veränderung',
+  'adminBilling.market.change': 'Ändern',
   'adminBilling.market.title': 'Verändere den Markt',
   'adminBilling.market.text': 'Nur solange auf dem Konto keine Zahlungen und keine offenen Zahlungsseiten vorliegen. Die Währung und der Acquirer ändern sich mit dem Markt.',
   'adminBilling.card.account': 'Konto',

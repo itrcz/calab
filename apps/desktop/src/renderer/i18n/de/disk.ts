@@ -3,7 +3,7 @@ import type { DictShape } from '../types';
 
 /** English UI strings — Disk (ADR-0094). Same keys and placeholders as ru/disk.ts. */
 export const deDisk: DictShape<typeof ruDisk> = {
-  'disk.section': 'Diskette',
+  'disk.section': 'Disk',
   'disk.path': 'Pfad',
   'disk.search': 'Im Ordner suchen',
   'disk.view': 'Ansicht',
@@ -117,10 +117,10 @@ export const deDisk: DictShape<typeof ruDisk> = {
   'disk.usage.of': '{used} von {limit}',
   'disk.usage.noLimit': '{used} · unbegrenzt',
   'disk.usage.plan': '{plan} planen',
-  'disk.usage.disk': 'Diskette',
+  'disk.usage.disk': 'Disk',
   'disk.usage.trash': 'Müll',
   'disk.usage.chat': 'Chats',
-  'disk.usage.boards': 'Bretter',
+  'disk.usage.boards': 'Boards',
   'disk.usage.wiki': 'Wiki',
   'disk.usage.other': 'Andere',
   'disk.usage.almost': 'Fast kein Platz mehr: Leeren Sie den Papierkorb oder fügen Sie Speicherplatz hinzu',
@@ -240,7 +240,7 @@ export const deDisk: DictShape<typeof ruDisk> = {
   'disk.link.passwordOn': 'Festgelegt – Besucher betreten es vor dem Öffnen',
   'disk.link.passwordOff': 'Nicht festgelegt',
   'disk.link.passwordSet': 'Set',
-  'disk.link.passwordChange': 'Veränderung',
+  'disk.link.passwordChange': 'Ändern',
   'disk.link.passwordRemove': 'Entfernen',
   'disk.link.passwordPlaceholder': 'Neues Passwort, 4+ Zeichen',
   'disk.link.passwordSaved': 'Passwort gespeichert',
@@ -262,4 +262,6 @@ export const deDisk: DictShape<typeof ruDisk> = {
   'disk.pub.noView': 'Vorschau nicht verfügbar',
   'disk.pub.noViewText': 'Diese Datei kann im Browser nicht angezeigt werden und Downloads sind für diesen Link deaktiviert',
   'disk.pub.unlockFailed': 'Das Passwort konnte nicht überprüft werden. Versuchen Sie es erneut',
+  'disk.link.mark': 'Per Link verfügbar',
+  'disk.link.markCopy': 'Link kopieren',
 };

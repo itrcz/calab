@@ -20,7 +20,7 @@ export const deApp: DictShape<typeof ruApp> = {
   'legal.unavailable': 'Der Text ist in diesem Build nicht verfügbar.',
   'legal.footerLicense': 'Lizenz: Business Source License 1.1',
   // rebindable in-window shortcuts
-  'hotkeys.change': 'Veränderung',
+  'hotkeys.change': 'Ändern',
   'hotkeys.reset': 'Zurücksetzen',
   'hotkeys.press': 'Drücken Sie eine neue Verknüpfung. Esc zum Abbrechen',
   'hotkeys.needMod': 'Die Verknüpfung muss {mod} enthalten.',
@@ -91,7 +91,7 @@ export const deApp: DictShape<typeof ruApp> = {
   'hotkeys.ptt': 'Push-to-talk',
   'hotkeys.pttFooter': 'Die Taste funktioniert nur, wenn unter „Sprache & Geräte“ der Modus „Push-to-talk“ ausgewählt ist.',
   'hotkeys.pttReleaseWhere': 'Stellen Sie es unter „Sprache und Geräte“ ein.',
-  'hotkeys.pttReleaseOpen': 'Veränderung',
+  'hotkeys.pttReleaseOpen': 'Ändern',
   'hotkeys.app': 'Im App-Fenster',
   'hotkeys.appFooter': 'Verknüpfungen funktionieren, während das Calab-Fenster aktiv ist.',
 
@@ -152,7 +152,7 @@ export const deApp: DictShape<typeof ruApp> = {
   'card.desktopNotifications': 'Desktop-Benachrichtigungen',
   'card.status': 'Status',
   'card.sessions': 'Aktive Sitzungen',
-  'card.startup': 'Startup',
+  'card.startup': 'Autostart',
   'card.limits': 'Mitglieder',
   'card.voiceStream': 'Sprach- und Bildschirmfreigabe',
   'card.defaults': 'Für neue Sprachräume',
@@ -236,4 +236,9 @@ export const deApp: DictShape<typeof ruApp> = {
   'cred.err.rate': 'Zu viele Versuche. Warten Sie 15 Minuten.',
   'cred.passwordDone': 'Passwort geändert. Ihre anderen Geräte wurden abgemeldet',
   'cred.emailDone': 'E-Mail geändert',
+  'err.fileTooLargeLimit': 'Die Datei ist zu groß, das Limit beträgt {size}',
+  'err.fileTooLargeNamed': '„{name}“ ist zu groß, das Limit beträgt {size}',
+  'notify.webPush': 'Benachrichtigungen bei geschlossenem Tab',
+  'notify.webPushHint': 'Nachrichten, Erwähnungen und Anrufe erreichen Sie auch, wenn Calab geschlossen ist. Gilt nur für diesen Browser.',
+  'notify.webPushFailed': 'Benachrichtigungen konnten in diesem Browser nicht aktiviert werden',
 };

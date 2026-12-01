@@ -176,7 +176,7 @@ export const de: Dict = {
   'gateway.reconnecting': 'Keine Verbindung zum Server – Wiederherstellung…',
 
   // shell
-  'shell.pickRoom': 'Wählen Sie ein Zimmer auf der linken Seite',
+  'shell.pickRoom': 'Wählen Sie links einen Raum aus',
   'shell.welcome': 'Willkommen in Calab',
   'shell.welcomeText': 'Erstellen Sie einen Arbeitsbereich für Ihr Team oder treten Sie einem mit einer Einladung bei.',
   'shell.members': 'Mitglieder',
@@ -218,7 +218,7 @@ export const de: Dict = {
   'ws.leaveConfirm': '„{name}“ hinterlassen? Sie können nur mit einer Einladung zurückkommen.',
   'ws.tabGeneral': 'Allgemein',
   'ws.tabMedia': 'Sprach- und Bildschirmfreigabe',
-  'ws.tabRooms': 'Zimmer',
+  'ws.tabRooms': 'Räume',
   'ws.tabLibrary': 'Bibliothek',
   'ws.tabInvites': 'Lädt ein',
   'ws.tabDanger': 'Löschen',
@@ -288,7 +288,7 @@ export const de: Dict = {
 
   // rooms
   'room.create': 'Platz schaffen',
-  'room.createTitle': 'Neues Zimmer',
+  'room.createTitle': 'Neuer Raum',
   'room.type': 'Typ',
   'room.typeText': 'Text',
   'room.typeVoice': 'Stimme',
@@ -300,8 +300,8 @@ export const de: Dict = {
   'room.pictureUpload': 'Bild hochladen',
   'room.iconChanged': '{name} hat das Raumbild geändert',
   'room.iconRemoved': '{name} hat das Raumbild entfernt',
-  'room.iconPreview': 'das Zimmerbild geändert',
-  'room.iconRemovedPreview': 'Habe das Zimmerbild entfernt',
+  'room.iconPreview': 'hat das Raumbild geändert',
+  'room.iconRemovedPreview': 'hat das Raumbild entfernt',
   'room.iconOpen': 'Öffnen Sie das Raumbild',
   'room.accessCard': 'Zugang',
   'room.whoSees': 'Wer kann es sehen',
@@ -355,7 +355,7 @@ export const de: Dict = {
   'perm.VIEW_BOARD': 'Ansichtstafel',
   'perm.CREATE_TASKS': 'Erstellen Sie Aufgaben',
   'perm.EDIT_TASKS': 'Bearbeiten Sie eine beliebige Aufgabe',
-  'perm.MANAGE_BOARD': 'Vorstand verwalten',
+  'perm.MANAGE_BOARD': 'Board verwalten',
   'perm.INVITE_MEMBERS': 'Mitglieder einladen',
   'perm.INVITE_GUESTS': 'Gäste einladen',
   'perm.CREATE_TEMP_ROOMS': 'Erstellen Sie temporäre Räume',
@@ -368,8 +368,8 @@ export const de: Dict = {
   'perm.MANAGE_EVENTS': 'Verwalten Sie Besprechungen',
   'perm.MANAGE_RECORDINGS': 'Aufnahmen verwalten',
   'perm.hint.INVITE_MEMBERS': 'Einladungslinks und E-Mail-Einladungen zum Arbeitsbereich; in einem Raum, ein Link nur für Workspace-Mitglieder.',
-  'perm.hint.INVITE_GUESTS': 'Gästeverknüpfungen von Zimmern und Entscheidung, welche wartenden Gäste eingelassen werden sollen.',
-  'perm.hint.CREATE_TEMP_ROOMS': 'Zimmer für eine Stunde oder mehrere Tage mit Gästeanschluss; sie schließen sich von selbst, die Geschichte bleibt im Archiv.',
+  'perm.hint.INVITE_GUESTS': 'Gästeverknüpfungen von Räumen und Entscheidung, welche wartenden Gäste eingelassen werden sollen.',
+  'perm.hint.CREATE_TEMP_ROOMS': 'Räume für eine Stunde oder mehrere Tage mit Gästeanschluss; sie schließen sich von selbst, die Geschichte bleibt im Archiv.',
   'perm.hint.PLACE_CALLS': 'Rufen Sie Festnetz- und Mobilfunknummern aus einem Sprachraum über das Workspace-SIP-Konto an. Anrufe kosten Geld.',
   'perm.ADMINISTRATOR': 'Administrator',
   'perm.allow': 'erlaubt',
@@ -444,7 +444,7 @@ export const de: Dict = {
   'voice.pttHintWeb':
     'Im Browser funktioniert es nur, solange die Calab-Registerkarte aktiv ist (globale Tasten benötigen die Desktop-App). In Browsern unter macOS wird die Feststelltaste nur umgeschaltet und seitliche Maustasten werden nicht überall unterstützt. Das Mikrofon schaltet sich 0,2 s nach dem Loslassen der Taste aus.',
   'voice.pttNone': 'nicht eingestellt',
-  'voice.pttAssign': 'Schlüssel einstellen',
+  'voice.pttAssign': 'Taste festlegen',
   'voice.pttPress': 'Drücken Sie eine Taste…',
   'voice.pttLive': 'Taste gedrückt – Mikrofon an',
   'voice.pttIdle': 'Schlüssel freigegeben',
@@ -452,7 +452,7 @@ export const de: Dict = {
   'voice.pttCapsToggle':
     'Die Feststelltaste funktioniert als Umschalter: Einmal drücken, um das Mikrofon einzuschalten, erneut drücken, um es auszuschalten. Um stattdessen zu halten, erlauben Sie „Eingabeüberwachung“ oder aktivieren Sie „Feststelltaste ändert die Groß-/Kleinschreibung nicht“.',
   'voice.pttToggleNote': 'Umschaltmodus: Einmal drücken, um das Mikrofon einzuschalten, erneut drücken, um es auszuschalten.',
-  'voice.pttRelease': 'Release-Verzögerung',
+  'voice.pttRelease': 'Nachlaufzeit',
   'autoMute.label': 'Schalte mein Mikrofon stumm, wenn ich schweige',
   'autoMute.menu': 'Stumm, wenn ich schweige',
   'autoMute.hint': 'Für den Fall, dass Sie Ihr Mikrofon vergessen haben: Nach einer Pause schaltet es sich aus, genau wie die Stummschalttaste. Nur Sprachaktivierung.',
@@ -486,7 +486,7 @@ export const de: Dict = {
   'voice.redHint': 'Weniger Sprachausfälle bei schwachem WLAN oder VPN bei doppeltem Datenverkehr',
   'voice.myBitrate': 'Meine Sprachqualität',
   'voice.myBitrateHint': 'Senken Sie es bei einer schwachen Verbindung ab, z.B. beim Roaming. Überschreitet niemals die Raumeinstellung',
-  'voice.myBitrateRoom': 'Zimmerstandard',
+  'voice.myBitrateRoom': 'Raumstandard',
   'voice.myBitrateCap': 'Höchstens: {v}',
   'voice.aecNote': 'Echounterdrückung und automatische Mikrofonverstärkung sind immer aktiviert.',
 
@@ -600,7 +600,7 @@ export const de: Dict = {
   'switcher.empty': 'Nichts gefunden',
   'shell.resize': 'Breite der Raumliste',
   'shell.createFirstRoom': 'Erstellen Sie den ersten Raum',
-  'room.list': 'Zimmer',
+  'room.list': 'Räume',
   'ws.unread': 'hat ungelesene Nachrichten',
   'presence.change': 'Status und Profil',
   'quality.title': 'Verbindungsqualität',
@@ -628,7 +628,7 @@ export const de: Dict = {
   'perm.notifications': 'Benachrichtigungen',
   'perm.openOs': 'Einstellungen öffnen',
   'perm.ask': 'Erlauben',
-  'notify.testBtn': 'Zeigen',
+  'notify.testBtn': 'Testen',
   'conn.checkBtn': 'Testen',
   'onb.progress': 'Schritt {n} von {total}',
   'onb.skipAll': 'Einrichtung überspringen',
@@ -708,7 +708,7 @@ export const de: Dict = {
   // the OS switched the audio device (headset plugged/unplugged, new system default; docs/09 #49)
   'core.device.mic': 'Mikrofon: {name}',
   'core.device.output': 'Ausgabe: {name}',
-  'core.device.change': 'Veränderung',
+  'core.device.change': 'Ändern',
   'auth.err.insecure': 'Verwenden Sie eine https://-Adresse – ohne Verschlüsselung würde Ihr Passwort im Klartext gesendet',
 
   // i18n core (ADR-0022): strings that used to be inline, units, the language picker
@@ -840,4 +840,9 @@ export const de: Dict = {
   'main.webAppOpenPage': 'Seite im Browser öffnen',
   'main.checkoutTitle': 'Zahlung',
   'main.checkoutCancel': 'Abbrechen',
+  'auth.internalLink': 'Dies ist ein interner Calab-Link. Wenn er Ihnen geschickt wurde, bitten Sie den Absender, den Link über das Menü „Link…“ zu kopieren',
+  'voice.quitCard': 'Calab beenden',
+  'voice.quitConfirm': 'Vor dem Beenden während eines Anrufs nachfragen',
+  'voice.quitConfirmHint': 'Wenn deaktiviert, verlässt Calab den Raum und beendet sich ohne Nachfrage',
+  'main.quitDontAsk': 'Nicht mehr fragen',
 };

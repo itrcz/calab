@@ -188,4 +188,5 @@ export const deVideo: DictShape<typeof ruVideo> = {
   'rec.menu.by': 'Gestartet von {name}',
   'rec.menu.confirm': 'Aufnahme stoppen?',
   'rec.menu.confirmAction': 'Stoppen',
+  'mediaErr.code': 'Fehlercode: {code}',
 };

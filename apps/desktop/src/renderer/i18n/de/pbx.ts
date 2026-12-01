@@ -111,7 +111,7 @@ export const dePbx = {
   'pbx.err.name': 'Geben Sie einen Namen mit bis zu 64 Zeichen ein',
   'pbx.err.members': 'Eine Gruppe verfügt über bis zu 20 verschiedene Erweiterungen von Personen oder Bots',
   'pbx.err.seconds': 'Klingeldauer jeweils: 5 bis 60 s',
-  'pbx.err.fallbackSec': 'Vorwärts nach 5–600 s',
+  'pbx.err.fallbackSec': 'Weiterleitung nach 5–600 s',
   'pbx.err.timeout': 'Warten auf eine Taste: 3 bis 15 s',
   'pbx.err.repeats': 'Wiederholungen: 1 bis 5',
   'pbx.err.target': 'Dieses Ziel ist nicht verfügbar – wählen Sie ein anderes',

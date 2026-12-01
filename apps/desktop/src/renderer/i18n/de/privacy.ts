@@ -28,7 +28,7 @@ export const dePrivacy: DictShape<typeof ruPrivacy> = {
   'privacy.audit.off': '{name} hat die Option „Der Besitzer sieht private Elemente“ deaktiviert.',
   'privacy.audit.takeOver': '{name} hat {subject} von {prev} übernommen',
   'privacy.subject.room': 'Raum „{name}“',
-  'privacy.subject.board': 'Tafel „{name}“',
+  'privacy.subject.board': 'Board „{name}“',
   'privacy.subject.disk': '„{name}“ auf der Festplatte',
   'privacy.subject.wiki': 'Seite „{name}“',
   'privacy.subject.hidden': 'ein versteckter Gegenstand',

@@ -4,7 +4,7 @@ export const deGuests = {
   'adm.roomToggle': 'Erfordern die Zustimmung des Veranstalters',
   'adm.roomHint': 'Ein Gast wartet, bis der Veranstalter ihn hereinlässt. Ein einzelner Link kann unterschiedlich eingestellt werden.',
   'adm.linkField': 'Beitritt per Link',
-  'adm.linkInherit': 'Wie das Zimmer',
+  'adm.linkInherit': 'Wie im Raum',
   'adm.linkNow': 'Auf einmal',
   'adm.linkApproval': 'Mit Zustimmung',
   'adm.linkInheritNow': 'Als der Raum (auf einmal)',

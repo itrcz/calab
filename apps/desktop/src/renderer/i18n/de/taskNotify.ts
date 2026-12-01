@@ -20,7 +20,7 @@ export const deTaskNotify: DictShape<typeof ruTaskNotify> = {
   'tn.watcherAddedHint': 'Von jemand anderem, nicht durch eine Erwähnung',
   'tn.approvalRequested': 'Genehmigung beantragt',
   'tn.rule': 'Automatisierungsregel',
-  'tn.ruleHint': 'Eine Vorstandsregel hat Sie angesprochen',
+  'tn.ruleHint': 'Eine Board-Regel hat Sie angesprochen',
   'tn.dueSoon': 'Fällig morgen und heute',
   'tn.dueSoonHint': 'Um 9:00 Uhr an die Verantwortlichen und den Leiter',
   'tn.overdue': 'Überfällig',

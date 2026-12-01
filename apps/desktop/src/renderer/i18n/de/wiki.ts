@@ -176,4 +176,6 @@ export const deWiki: DictShape<typeof ruWiki> = {
   'wiki.pageLink.loading': 'Laden…',
   'wiki.card.label': 'Wiki-Seite',
   'wiki.card.open': 'Offen',
+  'wiki.link.org': 'Link nur für die Organisation',
+  'wiki.link.orgHint': 'Öffnet sich für Mitglieder des Arbeitsbereichs mit Zugriff auf die Seite; alle anderen melden sich an',
 };

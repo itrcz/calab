@@ -68,7 +68,7 @@ export const deBoards2: DictShape<typeof ruBoards2> = {
   'boards.feat.timeline': 'Zeitleiste',
   'boards.feat.timelineHint': 'Die „Timeline“-Ansicht',
   'boards.feat.forms': 'Formulare',
-  'boards.feat.formsHint': 'Aufnahmeformen der Tafel',
+  'boards.feat.formsHint': 'Eingabeformulare des Boards',
   'boards.feat.automations': 'Automatisierungen',
   'boards.feat.automationsHint': 'Regeln; Während sie weg sind, machen sie eine Pause',
   'boards.feat.gitLinks': 'Git-Links',
@@ -146,5 +146,5 @@ export const deBoards2: DictShape<typeof ruBoards2> = {
   'boards.archivedOn': 'seit {when}',
   'boards.archiveBanner': 'Diese Aufgabe ist archiviert',
   'boards.restore': 'Wiederherstellen',
-  'boards.restoredToast': '{key} ist wieder auf der Tafel',
+  'boards.restoredToast': '{key} ist wieder auf dem Board',
 };

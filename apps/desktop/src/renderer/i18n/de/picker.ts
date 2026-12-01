@@ -4,13 +4,13 @@ import type { DictShape } from '../types';
 /** UI strings (en) — the member / room picker and the room invite dialog (docs/09 #33). */
 export const dePicker: DictShape<typeof ruPicker> = {
   'picker.empty': "Niemand gefunden",
-  'picker.noRooms': "Keine Zimmer gefunden",
+  'picker.noRooms': "Keine Räume gefunden",
   'picker.searchPeople': "Name, Spitzname, E-Mail oder Telefon",
-  'picker.searchRooms': "Finden Sie ein Zimmer",
+  'picker.searchRooms': "Raum suchen",
   'picker.roles': "Rollen",
   'picker.members': "Mitglieder",
   'picker.guests': "Gäste · {n}",
-  'picker.rooms': "Zimmer",
+  'picker.rooms': "Räume",
   'picker.fullAccess': "voller Zugriff",
   'picker.alwaysFull': "Immer voller Zugriff: Raumeinstellungen gelten nicht für diese Rolle",
   'picker.listed': "aufgeführt",

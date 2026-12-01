@@ -45,7 +45,7 @@ export const deTransitions: DictShape<typeof ruTransitions> = {
     other: '{n} Sprachräume erlauben bis zu {current} Personen, aber {plan} erlaubt höchstens {limit}. Senken Sie den Grenzwert in den Raumeinstellungen.',
   },
   'billing.violation.forms': {
-    one: 'Ein Brett hat {n} Form, aber {plan} erlaubt höchstens {limit} pro Brett. Löschen Sie die zusätzlichen, um zu wechseln.',
+    one: 'Ein Board hat {n} Formular, aber {plan} erlaubt höchstens {limit} pro Board. Löschen Sie die zusätzlichen, um zu wechseln.',
     other: 'Ein Board hat {n} Formulare, aber {plan} erlaubt höchstens {limit} pro Board. Löschen Sie die zusätzlichen, um zu wechseln.',
   },
   'billing.violation.formsOff': 'Ihre Boards verfügen über Formulare, aber {plan} enthält diese nicht. Löschen Sie die zu wechselnden Formulare.',

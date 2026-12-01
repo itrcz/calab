@@ -27,7 +27,7 @@ export const dePlan: DictShape<typeof ruPlan> = {
   'plan.limit.audio': 'Anrufqualität',
   'plan.limit.bots': 'Bots',
   'plan.limit.stickerPacks': 'Aufkleberpakete',
-  'plan.limit.boards': 'Bretter',
+  'plan.limit.boards': 'Boards',
   'plan.limit.canvases': 'Leinwände',
   'plan.limit.caldav': 'CalDAV-Synchronisierung',
   'plan.caldav.yes': 'Im Lieferumfang enthalten',
