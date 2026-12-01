@@ -3051,6 +3051,8 @@ test('m-office-view', async ({ page }) => {
   await expect(view).toHaveAttribute('data-mode', 'view');
   await expect(view).toHaveAttribute('data-state', 'saved');
   await expect(page.getByTestId('office-view-badge')).toBeVisible();
+  // CBF-190: the banner says why (the server's view_reason).
+  await expect(page.getByTestId('office-view-notice')).toContainText('На телефоне только просмотр');
   await expect(page.getByTestId('task-tabs')).toHaveCount(0);
   await checkpoint(page, 'm-office-view');
   await page.getByTestId('office-back').tap();

@@ -3,8 +3,8 @@ import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
 import HOST_JS from '../../../../../../../infra/office/calab-editor.js?raw';
 import { create } from '@bufbuild/protobuf';
-import { OfficeCapability, OfficeFormatSchema } from '@calaba/protocol';
-import { officeOpens, FRAME_START, connectHost, convertTarget, frameReducer, nextStatus, officeCapability, originOf, problemOf, viewOnly, type HostEvent } from './bridge';
+import { OfficeCapability, OfficeFormatSchema, OfficeViewReason } from '@calaba/protocol';
+import { officeOpens, FRAME_START, connectHost, convertTarget, frameReducer, nextStatus, officeCapability, originOf, problemOf, viewNotice, viewOnly, type HostEvent } from './bridge';
 import { setOfficeCaps, useOfficeCaps } from './caps';
 
 /** The server's map (apps/server/internal/office/formats.go), as GET /api/office/capabilities answers it. */
@@ -280,5 +280,19 @@ describe('entry-point visibility', () => {
     expect(officeOpens('a.txt')).toBe(false);
     setOfficeCaps({ ...SERVER, enabled: false });
     expect(officeOpens('a.xlsx')).toBe(false);
+  });
+});
+
+describe('view banner (CBF-190)', () => {
+  it('states the server reason and offers «Редактировать» only for a legacy file the caller may write', () => {
+    expect(viewNotice(OfficeViewReason.LEGACY_FORMAT)).toEqual({ text: 'office.reason.legacy', upgrade: true });
+    expect(viewNotice(OfficeViewReason.PHONE)).toEqual({ text: 'office.reason.phone', upgrade: false });
+    expect(viewNotice(OfficeViewReason.TRASHED)).toEqual({ text: 'office.reason.trashed', upgrade: false });
+    expect(viewNotice(OfficeViewReason.READ_ONLY_WORKSPACE)).toEqual({ text: 'office.reason.readOnly', upgrade: false });
+    expect(viewNotice(OfficeViewReason.NO_WRITE)).toEqual({ text: 'office.reason.noWrite', upgrade: false });
+    expect(viewNotice(OfficeViewReason.ATTACHMENT)).toEqual({ text: 'office.attachment', upgrade: false });
+    // Edit mode, a pdf: no banner.
+    expect(viewNotice(OfficeViewReason.UNSPECIFIED)).toBeNull();
+    expect(viewNotice(OfficeViewReason.VIEW_ONLY_FORMAT)).toBeNull();
   });
 });

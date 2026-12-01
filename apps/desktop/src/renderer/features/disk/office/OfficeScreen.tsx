@@ -9,8 +9,9 @@ import { platform } from '../../../platform';
 import { toast } from '../../../stores/toasts';
 import { useTaskTabs, type TaskTab } from '../../../stores/taskTabs';
 import { useUi } from '../../../stores/ui';
-import { FRAME_START, connectHost, convertTarget, frameReducer, officeCapability, originOf, viewOnly, type HostConnection, type HostEvent } from './bridge';
-import { openOfficeFile, type OfficeSource } from './fileTabs';
+import { FRAME_START, connectHost, convertTarget, frameReducer, officeCapability, originOf, viewNotice, viewOnly, type HostConnection, type HostEvent } from './bridge';
+import { fileTabEntry, openOfficeFile, type OfficeSource } from './fileTabs';
+import { useDisk } from '../../../stores/disk';
 import { downloadFile } from '../../../services/files';
 import { diskApi, downloadItem } from '../../../services/disk';
 
@@ -36,6 +37,8 @@ export const officeApi = {
     call('GET', `/api/office/config${qs({ ...('itemId' in src ? { item: src.itemId } : { file: src.fileId }), theme: p.theme, phone: p.phone ? 1 : undefined, lang: p.lang })}`, OfficeConfigResponseSchema, undefined, signal),
   /** «Сохранить как» of a legacy Disk file: a NEW item next to it in the modern format (the source is never written). */
   convertItem: (itemId: string) => call('POST', `/api/disk/items/${itemId}/office/convert`, DiskItemResponseSchema),
+  /** «Редактировать» of a legacy Disk file: the SAME item becomes docx / xlsx / pptx, the original stays in «История» (CBF-190). */
+  upgradeItem: (itemId: string) => call('POST', `/api/disk/items/${itemId}/office/upgrade`, DiskItemResponseSchema),
   /** «Сохранить как» of a legacy attachment: a new item in folder `parentId` ('' = the root) of workspace `ws`. */
   convertFile: (ws: string, fileId: string, parentId: string) => call('POST', `/api/workspaces/${ws}/office/convert`, DiskItemResponseSchema, { fileId, parentId }),
   /** «Сохранить в Диск» of an attachment: an editable copy in folder `parentId` ('' = the root) of workspace `ws`. */
@@ -158,11 +161,14 @@ function OfficeView({ tab }: { tab: TaskTab }): ReactNode {
   const view = load.kind === 'ready' ? viewOnly(cap, load.cfg.mode === OfficeMode.EDIT, phone) : true;
   const itemId = tab.itemId ?? '';
   const fileId = tab.fileId ?? '';
-  // A legacy format (doc, xls, ppt) opens read-only: «Сохранить как» makes a modern copy. An
-  // attachment opens read-only: «Сохранить в Диск» makes an editable one (into the root of its
-  // workspace). The phone only views.
+  // A legacy format (doc, xls, ppt) opens read-only: «Редактировать» converts the item itself
+  // (CBF-190), «Сохранить как» makes a modern copy. An attachment opens read-only: «Сохранить в
+  // Диск» makes an editable one (into the root of its workspace). The phone only views. Why the
+  // file is read-only is the server's (view_reason): the banner says it.
   const convert = !phone && load.kind === 'ready' ? convertTarget(name) : '';
   const attachment = !itemId && !phone && load.kind === 'ready' && diskWorkspace(tab.ws);
+  const notice = load.kind === 'ready' ? viewNotice(load.cfg.viewReason) : null;
+  const upgradable = !!notice?.upgrade && !!itemId && !phone;
   const lossy = !view && load.kind === 'ready' && load.cfg.format?.lossy ? (load.cfg.format.extension || '') : '';
 
   // The editor's own «back» (goback → requestClose) leaves the view; its save runs on the way out.
@@ -257,6 +263,24 @@ function OfficeView({ tab }: { tab: TaskTab }): ReactNode {
   };
   const saveAs = (): void => copy(() => (itemId ? officeApi.convertItem(itemId) : officeApi.convertFile(tab.ws, fileId, '')), t('office.saveAs.failed'), false);
   const saveToDisk = (): void => copy(() => officeApi.importFile(tab.ws, fileId, ''), t('office.import.failed'), true);
+  // «Редактировать»: the item is converted in place (same id, the new extension), then opened afresh — in edit mode.
+  const upgrade = (): void => {
+    setSaving(true);
+    officeApi.upgradeItem(itemId).then(
+      (r) => {
+        setSaving(false);
+        if (r.item) {
+          useDisk.getState().upsert(r.item);
+          useTaskTabs.getState().sync(id, fileTabEntry({ itemId }, r.item.name, tab.ws).key, r.item.name);
+        }
+        retry();
+      },
+      (e: unknown) => {
+        setSaving(false);
+        toast.fail(e, t('office.upgrade.failed'));
+      },
+    );
+  };
 
   const failed = load.kind === 'error' || state.status === 'error';
   const message =
@@ -298,13 +322,19 @@ function OfficeView({ tab }: { tab: TaskTab }): ReactNode {
           </span>
         </div>
       ) : null}
-      {/* A legacy format or an attachment: view only, with the way to an editable copy and «Скачать».
-          A file edited in place has no bar of ours (docs/08): the editor's «Файл → Скачать как» saves it. */}
-      {convert || attachment ? (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5 text-caption text-muted" data-testid={convert ? 'office-convert-notice' : 'office-attachment-notice'}>
-          <span className="min-w-0">{convert ? t('office.convert', { ext: convert }) : t('office.attachment')}</span>
-          <span className="flex shrink-0 gap-2">
-            {phone ? null : (
+      {/* Read-only: the server's reason (view_reason), with the way to edit where there is one —
+          «Редактировать» (a legacy file converted in place), an editable copy — and «Скачать» for a
+          legacy file or an attachment. A file edited in place has no bar of ours (docs/08): the
+          editor's «Файл → Скачать как» saves it. */}
+      {notice || convert || attachment ? (
+        <div
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5 text-caption text-muted"
+          data-testid={convert ? 'office-convert-notice' : attachment ? 'office-attachment-notice' : 'office-view-notice'}
+          data-reason={notice?.text ?? ''}
+        >
+          <span className="min-w-0">{notice ? t(notice.text, { ext: convert || convertTarget(name) }) : convert ? t('office.convert', { ext: convert }) : t('office.attachment')}</span>
+          <span className="flex shrink-0 gap-2 empty:hidden">
+            {phone || !(convert || attachment) ? null : (
               <Button variant="secondary" size="sm" onClick={download} data-testid="office-download">
                 <Download className="size-4" aria-hidden /> {t('chat.download')}
               </Button>
@@ -317,6 +347,11 @@ function OfficeView({ tab }: { tab: TaskTab }): ReactNode {
             {convert && (itemId || attachment) ? (
               <Button variant="secondary" size="sm" onClick={saveAs} disabled={saving} data-testid="office-save-as">
                 {t('office.saveAs', { ext: convert })}
+              </Button>
+            ) : null}
+            {upgradable ? (
+              <Button size="sm" onClick={upgrade} disabled={saving} busy={saving} data-testid="office-upgrade">
+                {t('office.upgrade')}
               </Button>
             ) : null}
           </span>

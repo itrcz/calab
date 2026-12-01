@@ -135,6 +135,7 @@ import {
   CreateOfficeFileRequestSchema,
   ImportDiskFileRequestSchema,
   OfficeMode,
+  OfficeViewReason,
   DiskActivityPageSchema,
   DiskItemKind,
   DiskItemResponseSchema,
@@ -9202,6 +9203,20 @@ class MockImpl {
       if (!format) throw new HttpError(415, ErrorCode.VALIDATION, 'this file type does not open in the editor');
       const phone = q(c, 'phone') === '1';
       const edit = !!it && !it.trashedAt && (it.myBits & DISK_BITS.WRITE) !== 0n && !phone && format.capability === OfficeCapability.EDIT;
+      // Why it views (the server's office.ModeOf order, CBF-190).
+      const viewReason = edit
+        ? OfficeViewReason.UNSPECIFIED
+        : phone
+          ? OfficeViewReason.PHONE
+          : format.capability === OfficeCapability.VIEW
+            ? OfficeViewReason.VIEW_ONLY_FORMAT
+            : !it
+              ? OfficeViewReason.ATTACHMENT
+              : it.trashedAt
+                ? OfficeViewReason.TRASHED
+                : (it.myBits & DISK_BITS.WRITE) === 0n
+                  ? OfficeViewReason.NO_WRITE
+                  : OfficeViewReason.LEGACY_FORMAT;
       const key = `calab-mock-${it?.id ?? fileId}`;
       const lang = q(c, 'lang') || 'ru';
       const config = {
@@ -9219,7 +9234,7 @@ class MockImpl {
       };
       sendMsg(c.res, 200, OfficeConfigResponseSchema, {
         docsUrl: origin(c), hostUrl: `${origin(c)}/web-apps/apps/calab/calab-editor.html`, configJson: JSON.stringify(config),
-        mode: edit ? OfficeMode.EDIT : OfficeMode.VIEW, key, format, itemId: it?.id ?? '', fileId: it?.file?.id ?? fileId,
+        mode: edit ? OfficeMode.EDIT : OfficeMode.VIEW, key, format, itemId: it?.id ?? '', fileId: it?.file?.id ?? fileId, viewReason,
       });
     });
     // Public Disk links (ADR-0094 §3, ADR-0165): anonymous, the server's contract (internal/disk/public*.go).
@@ -9320,6 +9335,22 @@ class MockImpl {
       if (!it.file) throw notFound();
       const to = converted(it.name);
       sendMsg(c.res, 201, DiskItemResponseSchema, { item: fileCopy(it.workspaceId, me, it.parentId, it.file, to.name, to.mime) });
+    });
+    // POST /api/disk/items/{id}/office/upgrade: «Редактировать» — the SAME item converted in place (CBF-190).
+    this.diskRoute('POST', '/api/disk/items/:id/office/upgrade', (c, me) => {
+      officeOn();
+      const it = d().one(p0(c), me);
+      const src = officeOf(it.name);
+      const ext = src?.convertTo || src?.extension || '';
+      if (!src || !['docx', 'xlsx', 'pptx'].includes(ext)) throw new HttpError(415, ErrorCode.VALIDATION, 'this file type is not converted');
+      const item = d().convertInPlace(it.id, me, ext, () => {
+        const to = converted(it.name);
+        const id = this.storeFile(it.workspaceId, me, { name: to.name, mime: to.mime, bytes: Buffer.from('PK mock converted office file') });
+        const meta = this.state.files.get(id)?.meta;
+        if (!meta) throw notFound();
+        return meta;
+      });
+      sendMsg(c.res, 200, DiskItemResponseSchema, { item });
     });
     // POST /api/workspaces/{id}/office/convert {file_id, parent_id}: the same of an attachment.
     this.diskRoute('POST', '/api/workspaces/:id/office/convert', (c, me) => {

@@ -68,5 +68,14 @@ describe('office (ADR-0143)', () => {
     expect(conv.name).toBe('Договор (старый).docx');
     const imp = ((await (await api(anna, `${WS}/disk/import`, { fileId: att, parentId: '' })).json()) as { item: Item }).item;
     expect(imp.name).toBe('Договор (старый).doc');
+
+    // CBF-190: the legacy item states why it views, «Редактировать» converts it in place (the same
+    // id; « (2)» beside the copy above), then it edits; a repeated click answers it as it is.
+    const before = (await (await api(anna, `/api/office/config?item=${imp.id}`)).json()) as { mode: string; viewReason: string };
+    expect(before).toMatchObject({ mode: 'OFFICE_MODE_VIEW', viewReason: 'OFFICE_VIEW_REASON_LEGACY_FORMAT' });
+    const up = ((await (await api(anna, `/api/disk/items/${imp.id}/office/upgrade`, {})).json()) as { item: Item }).item;
+    expect(up).toMatchObject({ id: imp.id, name: 'Договор (старый) (2).docx' });
+    expect(((await (await api(anna, `/api/office/config?item=${imp.id}`)).json()) as { mode: string }).mode).toBe('OFFICE_MODE_EDIT');
+    expect(((await (await api(anna, `/api/disk/items/${imp.id}/office/upgrade`, {})).json()) as { item: Item }).item.name).toBe('Договор (старый) (2).docx');
   });
 });

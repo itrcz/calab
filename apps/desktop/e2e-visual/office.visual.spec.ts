@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { DiskItemKind, FileMetaSchema } from '@calaba/protocol';
+import { DISK_BITS, DiskItemKind, DiskPermissionEntrySchema, FileMetaSchema, PermissionTargetType } from '@calaba/protocol';
 import type { Page } from '@playwright/test';
 import { IDS, type MockServer } from '../e2e-support/mock-server';
 import { expect, test } from './app';
@@ -246,16 +246,42 @@ test('office-error', async ({ open, win, mock, shot, theme }) => {
   await expect(win.getByTestId('office-view')).toHaveAttribute('data-state', 'saved');
 });
 
-test('office-legacy-doc', async ({ open, win, mock, shot, theme }) => {
-  test.skip(theme !== 'dark', 'dark only');
+// CBF-190: a read-only file says why (the server's view_reason); a legacy one I may write offers
+// «Редактировать» — the same item becomes .docx and opens in edit mode.
+test('office-legacy-doc', async ({ open, win, mock, shot }) => {
   await open({ office: true, prefs: { diskView: 'list' } });
   seedOffice(mock);
+  // «Просмотр» on a document: «Только выбранные» with a VIEW row for me.
+  const base = [...mock.disk.items.values()].find((i) => i.name === 'Бюджет 2026.xlsx')?.file;
+  const name = 'Регламент отпусков.docx';
+  const ro = mock.disk.put({ workspaceId: WS, kind: DiskItemKind.FILE, name, ownerId: IDS.users.vera, restricted: true, ...(base ? { file: { ...base, name, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' } } : {}) });
+  mock.disk.perms.set(ro.id, [create(DiskPermissionEntrySchema, { targetType: PermissionTargetType.USER, targetId: IDS.users.anna, allow: DISK_BITS.VIEW })]);
   await openDisk(win);
+  await row(win, name).dblclick();
+  const view = win.getByTestId('office-view');
+  await expect(view).toHaveAttribute('data-mode', 'view');
+  await expect(view).toHaveAttribute('data-state', 'saved');
+  await expect(win.getByTestId('office-view-notice')).toContainText('У вас доступ «Просмотр»');
+  await expect(win.getByTestId('office-upgrade')).toHaveCount(0);
+  await checkpoint(shot, 'office-view-no-write');
+
+  await win.getByTestId('section-disk').click();
   await row(win, 'Договор (старый).doc').dblclick();
-  await expect(win.getByTestId('office-convert-notice')).toContainText('.docx');
-  await expect(win.getByTestId('office-view')).toHaveAttribute('data-state', 'saved');
+  await expect(win.getByTestId('office-convert-notice')).toContainText('нажмите «Редактировать»');
+  await expect(view).toHaveAttribute('data-state', 'saved');
+  await expect(win.getByTestId('office-upgrade')).toBeVisible();
   await checkpoint(shot, 'office-legacy-doc');
+  // «Сохранить как» still makes a copy (a new tab).
   await win.getByTestId('office-save-as').click();
-  await expect(win.getByTestId('file-tab')).toHaveCount(2);
+  await expect(win.getByTestId('file-tab')).toHaveCount(3);
   await expect(win.getByTestId('file-tab').filter({ hasText: 'Договор (старый).docx' })).toHaveAttribute('data-active', 'true');
+  // «Редактировать»: the same tab (the same item) is now the .docx beside the copy, in edit mode.
+  await win.getByTestId('file-tab').filter({ hasText: 'Договор (старый).doc' }).filter({ hasNotText: '.docx' }).getByRole('button').first().click();
+  await win.getByTestId('office-upgrade').click();
+  await expect(win.getByTestId('file-tab').filter({ hasText: 'Договор (старый) (2).docx' })).toHaveAttribute('data-active', 'true');
+  await expect(win.getByTestId('file-tab')).toHaveCount(3);
+  await expect(view).toHaveAttribute('data-mode', 'edit');
+  await expect(view).toHaveAttribute('data-state', 'saved');
+  await expect(win.getByTestId('office-convert-notice')).toHaveCount(0);
+  await checkpoint(shot, 'office-legacy-upgraded');
 });

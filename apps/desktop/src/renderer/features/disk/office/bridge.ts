@@ -6,6 +6,7 @@
  * the editor ran (no idle cost — CLAUDE.md «Производительность»).
  */
 
+import { OfficeViewReason } from '@calaba/protocol';
 import { officeCapability, useOfficeCaps, type OfficeCap } from './caps';
 
 export type OfficeStatus = 'loading' | 'saved' | 'saving' | 'error';
@@ -15,6 +16,33 @@ export { convertTarget, officeCapability, type OfficeCap } from './caps';
 /** The frame is view-only: the phone always (ADR-0143 §10), a view-only type, or the server's mode. */
 export function viewOnly(cap: OfficeCap, serverEdit: boolean, phone: boolean): boolean {
   return phone || cap === 'view' || !serverEdit;
+}
+
+/** The view banner's text: why the file opens read-only (the server's reason, CBF-190). */
+export type ViewNoticeText = 'office.reason.legacy' | 'office.reason.phone' | 'office.reason.trashed' | 'office.reason.readOnly' | 'office.reason.noWrite' | 'office.attachment';
+
+/**
+ * The view banner of the server's reason (OfficeConfigResponse.view_reason): its text and whether
+ * it offers «Редактировать» (a legacy Disk file the caller may write: converted in place). null =
+ * nothing to say (edit mode, a pdf, a public link). The client never works the reason out itself.
+ */
+export function viewNotice(reason: OfficeViewReason): { text: ViewNoticeText; upgrade: boolean } | null {
+  switch (reason) {
+    case OfficeViewReason.LEGACY_FORMAT:
+      return { text: 'office.reason.legacy', upgrade: true };
+    case OfficeViewReason.PHONE:
+      return { text: 'office.reason.phone', upgrade: false };
+    case OfficeViewReason.TRASHED:
+      return { text: 'office.reason.trashed', upgrade: false };
+    case OfficeViewReason.READ_ONLY_WORKSPACE:
+      return { text: 'office.reason.readOnly', upgrade: false };
+    case OfficeViewReason.NO_WRITE:
+      return { text: 'office.reason.noWrite', upgrade: false };
+    case OfficeViewReason.ATTACHMENT:
+      return { text: 'office.attachment', upgrade: false };
+    default:
+      return null;
+  }
 }
 
 /** Why the frame shows an error: the Document Server cannot be reached, the config's token was refused, anything else. */

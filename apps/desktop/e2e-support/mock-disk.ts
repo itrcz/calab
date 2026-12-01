@@ -268,6 +268,25 @@ export class DiskMock {
     return this.out(it, uid);
   }
 
+  /**
+   * «Редактировать» of a legacy office file (POST …/office/upgrade, CBF-190): the SAME item gets the
+   * converted file and the new extension (« (2)» beside a live namesake); DISK_WRITE, not in the trash.
+   * An item already named `.ext` (converted by another click) is answered as it is.
+   */
+  convertInPlace(id: string, uid: string, ext: string, file: () => FileMeta): DiskItem {
+    const cur = this.visible(id, uid);
+    if (cur.name.toLowerCase().endsWith(`.${ext}`)) return this.out(cur, uid);
+    if (!(this.bitsOf(cur, cur.workspaceId, uid) & DISK_BITS.WRITE)) throw forbidden('DISK_WRITE required');
+    if (cur.trashedAt) throw new DiskError(409, ErrorCode.CONFLICT, 'the item is in the trash');
+    const target = cur.name.replace(/\.[^.]+$/, `.${ext}`);
+    const name = this.nameTaken(cur.workspaceId, cur.parentId, target, cur.id) ? this.freeName(cur.workspaceId, cur.parentId, target) : target;
+    const it = create(DiskItemSchema, { ...cur, name, file: file(), updatedAt: this.d.tick() });
+    this.items.set(it.id, it);
+    this.log(it, uid, DiskActivityKind.EDIT, { name: cur.name }, { name });
+    this.emit(it);
+    return this.out(it, uid);
+  }
+
   update(id: string, uid: string, b: { name?: string | undefined; parentId?: string | undefined; restricted?: boolean | undefined }): DiskItem {
     let it = this.writable(id, uid);
     if (it.trashedAt) throw notFound();
