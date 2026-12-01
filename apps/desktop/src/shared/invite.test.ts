@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseBody } from '../main/mail/mime';
-import { findInvite, INVITE_FILE_NAME, inviteAddState, isCalendarPart, parseInvite, wallToInstant } from './invite';
+import { findInvite, INVITE_FILE_NAME, INVITE_MAX_BYTES, inviteAddState, isCalendarPart, parseInvite, wallToInstant } from './invite';
 import { windowsToIana } from './windowsZones';
 
 const CRLF = (s: string): string => s.trim().split('\n').join('\r\n') + '\r\n';
@@ -161,6 +161,52 @@ describe('calendar parts', () => {
     const inv = findInvite(parsed.attachments.map((a) => ({ id: a.id, mime: a.mime, name: a.name, data: a.data })));
     expect(inv?.title).toBe('Release sync');
     expect(inv?.attachmentId).toBe(att?.id);
+  });
+
+  it('a custom Outlook zone follows its STANDARD/DAYLIGHT RRULEs (summer +2, winter +1)', () => {
+    const vtz = (dt: string): string =>
+      CRLF(`
+BEGIN:VCALENDAR
+BEGIN:VTIMEZONE
+TZID:(UTC+01:00) Amsterdam\\, Berlin\\, Bern\\, Rome\\, Stockholm\\, Vienna
+BEGIN:STANDARD
+DTSTART:16010101T030000
+TZOFFSETFROM:+0200
+TZOFFSETTO:+0100
+RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:16010101T020000
+TZOFFSETFROM:+0100
+TZOFFSETTO:+0200
+RRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3
+END:DAYLIGHT
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:x
+DTSTART;TZID="(UTC+01:00) Amsterdam\\, Berlin\\, Bern\\, Rome\\, Stockholm\\, Vienna":${dt}
+END:VEVENT
+END:VCALENDAR`);
+    expect(parseInvite(vtz('20260715T100000'), '1')?.start).toBe(Date.UTC(2026, 6, 15, 8));
+    expect(parseInvite(vtz('20261117T100000'), '1')?.start).toBe(Date.UTC(2026, 10, 17, 9));
+    expect(parseInvite(vtz('20260215T100000'), '1')?.start).toBe(Date.UTC(2026, 1, 15, 9));
+    // 2026: DST from Sun 29 March, standard again from Sun 25 October.
+    expect(parseInvite(vtz('20260329T120000'), '1')?.start).toBe(Date.UTC(2026, 2, 29, 10));
+    expect(parseInvite(vtz('20261025T120000'), '1')?.start).toBe(Date.UTC(2026, 9, 25, 11));
+  });
+
+  it('unfolds on bytes: a fold inside a multi-byte character survives', () => {
+    const enc = new TextEncoder();
+    const head = enc.encode('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:u\r\nDTSTART:20261117T140000Z\r\nSUMMARY:Пла');
+    const tail = enc.encode('н\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n');
+    // «н» is D0 BD: cut between its two bytes.
+    const data = new Uint8Array([...head, tail[0] as number, 13, 10, 32, ...tail.subarray(1)]);
+    expect(findInvite([{ id: '0', mime: 'text/calendar', name: INVITE_FILE_NAME, data }])?.title).toBe('План');
+  });
+
+  it('does not read an oversized calendar part', () => {
+    const big = new TextEncoder().encode(OUTLOOK + 'X'.repeat(INVITE_MAX_BYTES));
+    expect(findInvite([{ id: '0', mime: 'text/calendar', name: INVITE_FILE_NAME, data: big }])).toBeNull();
   });
 
   it('an unreadable calendar part gives no invite (stays a downloadable invite.ics)', () => {

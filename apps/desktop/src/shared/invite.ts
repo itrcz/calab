@@ -62,11 +62,75 @@ function parseLine(raw: string): Line | null {
 
 const unescapeText = (s: string): string => s.replace(/\\([nN,;\\])/g, (_m, c: string) => (c === 'n' || c === 'N' ? '\n' : c));
 
+/** A STANDARD / DAYLIGHT block of a VTIMEZONE: from its onset (yearly by RRULE, else once) the zone is `to`. */
+interface Observance {
+  to: number | null;
+  start: Stamp | null;
+  yearly: boolean;
+  /** RRULE BYMONTH (0 = DTSTART's month). */
+  month: number;
+  /** RRULE BYDAY, e.g. -1SU = { n: -1, wd: 0 }. */
+  byday: { n: number; wd: number } | null;
+}
+
 interface Zone {
   /** IANA zone, '' when only an offset is known. */
   iana: string;
-  /** Fixed offset east of UTC in minutes (VTIMEZONE fallback); used when `iana` is ''. */
+  /** Standard-time offset east of UTC in minutes (VTIMEZONE fallback); used when `iana` is ''. */
   offset: number | null;
+  /** The VTIMEZONE's observances: daylight saving when `iana` is '' (custom Outlook zones). */
+  obs: Observance[];
+}
+
+const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+function parseRrule(o: Observance, v: string): void {
+  for (const kv of v.split(';')) {
+    const [k = '', val = ''] = kv.split('=');
+    const key = k.trim().toUpperCase();
+    if (key === 'FREQ') o.yearly = val.trim().toUpperCase() === 'YEARLY';
+    else if (key === 'BYMONTH') o.month = Number(val) || 0;
+    else if (key === 'BYDAY') {
+      const m = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/i.exec(val.split(',')[0]?.trim() ?? '');
+      if (m) o.byday = { n: Number(m[1] ?? 1) || 1, wd: WEEKDAYS.indexOf((m[2] ?? '').toUpperCase()) };
+    }
+  }
+}
+
+/** Day of month of the n-th (negative = from the end) weekday `wd` of a month. */
+function nthWeekday(y: number, month: number, n: number, wd: number): number {
+  if (n > 0) {
+    const first = new Date(Date.UTC(y, month - 1, 1)).getUTCDay();
+    return 1 + ((wd - first + 7) % 7) + (n - 1) * 7;
+  }
+  const last = new Date(Date.UTC(y, month, 0)).getUTCDate();
+  const lastWd = new Date(Date.UTC(y, month - 1, last)).getUTCDay();
+  return last - ((lastWd - wd + 7) % 7) + (n + 1) * 7;
+}
+
+/** The onset of an observance in year `y` as a wall clock (UTC-based ms); null when it has none then. */
+function onset(o: Observance, y: number): number | null {
+  const st = o.start;
+  if (!st) return null;
+  if (!o.yearly) return y === st.y ? Date.UTC(st.y, st.mo - 1, st.d, st.h, st.mi, st.s) : null;
+  if (y < st.y) return null;
+  const month = o.month || st.mo;
+  const day = o.byday ? nthWeekday(y, month, o.byday.n, o.byday.wd) : st.d;
+  return Date.UTC(y, month - 1, day, st.h, st.mi, st.s);
+}
+
+/** The VTIMEZONE offset in force at a wall clock: the latest observance onset before it, else standard. */
+function vtzOffset(z: Zone, st: Stamp): number | null {
+  const wall = Date.UTC(st.y, st.mo - 1, st.d, st.h, st.mi, st.s);
+  let best: { at: number; to: number } | null = null;
+  for (const o of z.obs) {
+    if (o.to === null) continue;
+    for (const y of [st.y - 1, st.y]) {
+      const at = onset(o, y);
+      if (at !== null && at <= wall && (!best || at > best.at)) best = { at, to: o.to };
+    }
+  }
+  return best ? best.to : z.offset;
 }
 
 function validZone(z: string): boolean {
@@ -136,12 +200,12 @@ function resolveZone(tzid: string | undefined, vtz: Map<string, Zone>): Zone | n
   const id = tzid.trim();
   const own = vtz.get(id);
   if (own?.iana) return own;
-  if (validZone(id)) return { iana: id, offset: null };
+  if (validZone(id)) return { iana: id, offset: null, obs: [] };
   const win = windowsToIana(id);
-  if (win && validZone(win)) return { iana: win, offset: null };
+  if (win && validZone(win)) return { iana: win, offset: null, obs: [] };
   // Outlook may prefix a vendor path: "/mozilla.org/20050126_1/Europe/Moscow".
   const tail = id.split('/').slice(-2).join('/');
-  if (tail !== id && validZone(tail)) return { iana: tail, offset: null };
+  if (tail !== id && validZone(tail)) return { iana: tail, offset: null, obs: [] };
   return own ?? null;
 }
 
@@ -150,7 +214,8 @@ function instantOf(st: Stamp, zone: Zone | null): { ms: number; iana: string } {
   if (st.date) return { ms: Date.UTC(st.y, st.mo - 1, st.d), iana: 'UTC' };
   if (st.utc) return { ms: Date.UTC(st.y, st.mo - 1, st.d, st.h, st.mi, st.s), iana: 'UTC' };
   if (zone?.iana) return { ms: wallToInstant(st.y, st.mo, st.d, st.h, st.mi, st.s, zone.iana), iana: zone.iana };
-  if (zone?.offset != null) return { ms: Date.UTC(st.y, st.mo - 1, st.d, st.h, st.mi, st.s) - zone.offset * 60_000, iana: '' };
+  const off = zone ? vtzOffset(zone, st) : null;
+  if (off != null) return { ms: Date.UTC(st.y, st.mo - 1, st.d, st.h, st.mi, st.s) - off * 60_000, iana: '' };
   // Floating time: the reader's own wall clock.
   return { ms: new Date(st.y, st.mo - 1, st.d, st.h, st.mi, st.s).getTime(), iana: '' };
 }
@@ -189,6 +254,7 @@ export function parseInvite(source: string, attachmentId: string): MailInvite | 
   let ev: Line[] | null = null;
   let tz: { id: string; zone: Zone } | null = null;
   let tzSub = '';
+  let obs: Observance | null = null;
   // Only the first VEVENT is the invitation: lines of a later one are ignored.
   let evDone = false;
   let evOther = false;
@@ -199,8 +265,11 @@ export function parseInvite(source: string, attachmentId: string): MailInvite | 
       stack.push(v);
       if (v === 'VEVENT' && !ev) ev = [];
       else if (v === 'VEVENT') evOther = true;
-      if (v === 'VTIMEZONE') tz = { id: '', zone: { iana: '', offset: null } };
-      if (v === 'STANDARD' || v === 'DAYLIGHT') tzSub = v;
+      if (v === 'VTIMEZONE') tz = { id: '', zone: { iana: '', offset: null, obs: [] } };
+      if (v === 'STANDARD' || v === 'DAYLIGHT') {
+        tzSub = v;
+        obs = { to: null, start: null, yearly: false, month: 0, byday: null };
+      }
       continue;
     }
     if (l.name === 'END') {
@@ -210,7 +279,12 @@ export function parseInvite(source: string, attachmentId: string): MailInvite | 
         if (tz.id) vtz.set(tz.id, tz.zone);
         tz = null;
       }
-      if (v === 'STANDARD' || v === 'DAYLIGHT') tzSub = '';
+      if (v === 'STANDARD' || v === 'DAYLIGHT') {
+        // Bounded: a hostile VTIMEZONE may list thousands of historical observances.
+        if (tz && obs && tz.zone.obs.length < 64) tz.zone.obs.push(obs);
+        tzSub = '';
+        obs = null;
+      }
       if (v === 'VEVENT') {
         if (evOther) evOther = false;
         else evDone = true;
@@ -223,9 +297,14 @@ export function parseInvite(source: string, attachmentId: string): MailInvite | 
     else if (tz && top === 'VTIMEZONE') {
       if (l.name === 'TZID') tz.id = l.value.trim();
       if (l.name === 'X-LIC-LOCATION' && validZone(l.value.trim())) tz.zone.iana = l.value.trim();
-    } else if (tz && (top === 'STANDARD' || top === 'DAYLIGHT') && l.name === 'TZOFFSETTO') {
-      // The standard-time offset is the fallback; daylight only when there is no standard rule.
-      if (tzSub === 'STANDARD' || tz.zone.offset === null) tz.zone.offset = parseOffset(l.value);
+    } else if (tz && (top === 'STANDARD' || top === 'DAYLIGHT')) {
+      if (l.name === 'TZOFFSETTO') {
+        const off = parseOffset(l.value);
+        if (obs) obs.to = off;
+        // The standard-time offset is the fallback; daylight only when there is no standard rule.
+        if (tzSub === 'STANDARD' || tz.zone.offset === null) tz.zone.offset = off;
+      } else if (l.name === 'DTSTART' && obs) obs.start = parseStamp(l.value);
+      else if (l.name === 'RRULE' && obs) parseRrule(obs, l.value);
     }
   }
   if (!ev) return null;
@@ -280,12 +359,37 @@ export function parseInvite(source: string, attachmentId: string): MailInvite | 
   return inv;
 }
 
+/** Larger calendar parts are not read (untrusted input parsed on the main thread); they stay a file. */
+export const INVITE_MAX_BYTES = 512 * 1024;
+
+/**
+ * Unfolds content lines on bytes, before UTF-8 decoding: senders fold at 75 octets and may cut a
+ * multi-byte character in two, which decoding first would turn into two U+FFFD.
+ */
+export function unfoldBytes(b: Uint8Array): Uint8Array {
+  const out = new Uint8Array(b.length);
+  let n = 0;
+  for (let i = 0; i < b.length; i++) {
+    const c = b[i] as number;
+    if (c === 13 && b[i + 1] === 10 && (b[i + 2] === 32 || b[i + 2] === 9)) {
+      i += 2;
+      continue;
+    }
+    if (c === 10 && (b[i + 1] === 32 || b[i + 1] === 9)) {
+      i += 1;
+      continue;
+    }
+    out[n++] = c;
+  }
+  return out.subarray(0, n);
+}
+
 /** The first parseable invitation among attachments (bytes), by MIME type / `.ics` name. */
 export function findInvite(parts: ReadonlyArray<{ id: string; mime: string; name: string; data: Uint8Array | null }>): MailInvite | null {
   for (const p of parts) {
-    if (!p.data || !isCalendarPart(p.mime, p.name)) continue;
+    if (!p.data || p.data.length > INVITE_MAX_BYTES || !isCalendarPart(p.mime, p.name)) continue;
     try {
-      const inv = parseInvite(new TextDecoder('utf-8').decode(p.data), p.id);
+      const inv = parseInvite(new TextDecoder('utf-8').decode(unfoldBytes(p.data)), p.id);
       if (inv) return inv;
     } catch {
       // not a readable invitation: the part stays a downloadable invite.ics

@@ -4,6 +4,7 @@ import { wallToInstant } from '../../../shared/invite';
 import { ApiError } from '../../lib/api/client';
 import { api } from '../../lib/api/endpoints';
 import { viewerZone } from '../../lib/calendar/time';
+import { myUserId } from '../../stores/session';
 
 /*
  * «Add to calendar» of a mail invitation (CBF-203). Calendar events carry no iCalendar UID, so the
@@ -12,12 +13,14 @@ import { viewerZone } from '../../lib/calendar/time';
  * added again. Attendees are NOT copied as invitees: creating the event would mail them again.
  */
 
-const KEY = 'calaba.mail.invites';
 const MAX_RECORDS = 500;
+
+/** Per signed-in user: another account on this device has its own events (and no access to these). */
+const key = (): string => `calaba.mail.invites.${myUserId() || 'anon'}`;
 
 function load(): Record<string, string> {
   try {
-    const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    const v: unknown = JSON.parse(localStorage.getItem(key()) ?? '{}');
     return v && typeof v === 'object' ? (v as Record<string, string>) : {};
   } catch {
     return {};
@@ -34,7 +37,7 @@ export function recordEvent(uid: string, eventId: string): void {
     all[uid] = eventId;
     const keys = Object.keys(all);
     for (const k of keys.slice(0, Math.max(0, keys.length - MAX_RECORDS))) delete all[k];
-    localStorage.setItem(KEY, JSON.stringify(all));
+    localStorage.setItem(key(), JSON.stringify(all));
   } catch {
     // storage blocked: the record is only a convenience
   }
