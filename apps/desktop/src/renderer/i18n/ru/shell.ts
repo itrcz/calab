@@ -157,6 +157,8 @@ export const ruShell = {
   'streamPick.fps': '{fps} fps',
   'streamPick.native': 'Исходное',
   'streamPick.webTitle': 'Браузер покажет свой выбор',
+  'streamPick.portalTitle': 'Система покажет свой выбор',
+  'streamPick.portalHint': 'После «Начать стрим» система покажет свой выбор: весь экран или окно.',
   // stream viewing (#14)
   'streamView.stage': 'Стрим',
   'streamView.of': 'Стрим: {name}',
@@ -209,6 +211,7 @@ export const ruShell = {
   'mediaErr.screen.permission': 'Нет доступа к записи экрана — разрешите его в настройках',
   'mediaErr.screen.permissionWeb': 'Система запретила браузеру запись экрана — разрешите её в настройках конфиденциальности',
   'mediaErr.screen.gone': 'Окно или экран больше недоступны — выберите другой',
+  'mediaErr.screen.noPortal': 'Для показа экрана в Linux (Wayland) нужны xdg-desktop-portal и PipeWire — установите их и перезапустите Calab',
   'mediaErr.screen.busy': 'Не удалось захватить экран — источник занят или закрыт',
   'mediaErr.screen.unsupported': 'Показ экрана не поддерживается на этом устройстве',
   'mediaErr.screen.unsupportedWeb': 'Ваш браузер не поддерживает показ экрана',

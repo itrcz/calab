@@ -3,6 +3,7 @@ import type {
   AppSettings,
   AuthSession,
   CaptureSelection,
+  CaptureSelectResult,
   CaptureSource,
   CheckoutWindowOutcome,
   DownloadArgs,
@@ -145,8 +146,11 @@ export interface CalabaApi {
   capture: {
     /** Thumbnails at `thumbs` (device px per kind, shared/captureThumb); main clamps them. */
     listSources(thumbs?: ThumbRequest): Promise<CaptureSource[]>;
-    /** Arms the next getDisplayMedia() call of this window with the chosen source. */
-    selectSource(sel: CaptureSelection): Promise<void>;
+    /**
+     * Arms the next getDisplayMedia() call of this window with the chosen source. Portal flow
+     * (`AppInfo.captureFlow`, sourceId ''): shows the system dialog first and resolves with its outcome.
+     */
+    selectSource(sel: CaptureSelection): Promise<CaptureSelectResult>;
   };
   ptt: {
     setBinding(binding: PttBinding | null): Promise<PttStatus>;

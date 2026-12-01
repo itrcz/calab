@@ -372,6 +372,8 @@ export interface AppInfo {
   /** Test flag CALABA_VISUAL_VIBRANCY=1 (marketing shots, e2e-marketing): native vibrancy despite visualTest. */
   visualVibrancy?: boolean;
   systemAudioLoopback: 'supported' | 'experimental' | 'unsupported';
+  /** Desktop only: our picker or the system's portal dialog (Linux Wayland). Absent = picker. */
+  captureFlow?: CaptureFlow;
   micAccess: string;
   screenAccess: string;
   /** OS / app UI languages, most preferred first (`app.getLocale()`, then the system list; ADR-0022). */
@@ -635,6 +637,19 @@ export interface CaptureSelection {
   /** Request system audio loopback (see docs/02-media.md, rule 4). */
   audio: boolean;
 }
+
+/**
+ * Screen-capture flow of this machine (main/captureFlow.ts, CBF-219): 'picker' — our own picker
+ * with thumbnails; 'portal' — Linux Wayland, the system's xdg-desktop-portal dialog picks the
+ * source on `selectSource({ sourceId: '' })`.
+ */
+export type CaptureFlow = 'picker' | 'portal';
+
+/**
+ * `selectSource` outcome. The portal flow can fail before getDisplayMedia(): the user closed the
+ * system dialog ('cancelled'), or xdg-desktop-portal / PipeWire is missing.
+ */
+export type CaptureSelectResult = { ok: true } | { ok: false; reason: 'cancelled' | 'no-portal' | 'no-pipewire' };
 
 /**
  * PTT binding. Desktop: global uiohook key/mouse codes. Web: DOM `KeyboardEvent.code`

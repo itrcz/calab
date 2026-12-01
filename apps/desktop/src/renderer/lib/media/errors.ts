@@ -37,6 +37,8 @@ export type MediaErrorCode =
   | 'timeout'
   | 'codec'
   | 'no-loopback'
+  /** Linux Wayland: screen capture needs xdg-desktop-portal + PipeWire, and one is missing (CBF-219). */
+  | 'no-portal'
   | 'unknown';
 
 /** What the action button does (the UI layer knows how). */
@@ -113,6 +115,10 @@ export function classifyMediaError(err: unknown, ctx: MediaContext, env: ErrorEn
         return p.status === 0 ? 'network' : 'server';
     }
   }
+
+  // ---- our portal flow (lib/media/screenShare.ts armSource, Linux Wayland)
+  if (p.name === 'CaptureCancelled') return 'cancelled';
+  if (p.name === 'CapturePortalMissing') return 'no-portal';
 
   // ---- getUserMedia / getDisplayMedia (DOMException names, incl. legacy Chromium ones)
   switch (p.name) {
@@ -211,6 +217,8 @@ function text(code: MediaErrorCode, ctx: MediaContext, env: ErrorEnv): { key: Me
           return desktop ? { key: 'mediaErr.screen.permission', action: 'screen-privacy' } : { key: 'mediaErr.screen.permissionWeb', action: null };
         case 'not-found':
           return { key: 'mediaErr.screen.gone', action: null };
+        case 'no-portal':
+          return { key: 'mediaErr.screen.noPortal', action: null };
         case 'busy':
           return { key: 'mediaErr.screen.busy', action: null };
         case 'unsupported':

@@ -159,6 +159,8 @@ export const enShell: DictShape<typeof ruShell> = {
   'streamPick.fps': '{fps} fps',
   'streamPick.native': 'Native',
   'streamPick.webTitle': 'Your browser will show its own picker',
+  'streamPick.portalTitle': 'Your system will show its own picker',
+  'streamPick.portalHint': 'After “Start sharing”, your system will ask what to share: the entire screen or a window.',
   // stream viewing (#14)
   'streamView.stage': 'Screen share',
   'streamView.of': 'Screen share: {name}',
@@ -210,6 +212,7 @@ export const enShell: DictShape<typeof ruShell> = {
   'mediaErr.screen.permission': 'No screen recording access — allow it in settings',
   'mediaErr.screen.permissionWeb': 'The system blocked screen recording for your browser — allow it in privacy settings',
   'mediaErr.screen.gone': 'The window or screen is no longer available — choose another',
+  'mediaErr.screen.noPortal': 'Screen sharing on Linux (Wayland) needs xdg-desktop-portal and PipeWire — install them and restart Calab',
   'mediaErr.screen.busy': 'Couldn’t capture the screen — the source is busy or closed',
   'mediaErr.screen.unsupported': 'Screen sharing isn’t supported on this device',
   'mediaErr.screen.unsupportedWeb': 'Your browser doesn’t support screen sharing',

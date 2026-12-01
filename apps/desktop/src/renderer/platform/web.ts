@@ -719,7 +719,7 @@ export function createWebPlatform(): Platform {
     capture: {
       // The browser shows its own picker on getDisplayMedia().
       listSources: () => Promise.resolve([]),
-      selectSource: () => Promise.resolve(),
+      selectSource: () => Promise.resolve({ ok: true as const }),
     },
     ptt: {
       setBinding: (b) => {

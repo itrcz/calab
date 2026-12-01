@@ -190,6 +190,19 @@ export function systemAudioConstraints(): DisplayAudioConstraints {
   };
 }
 
+/**
+ * Arms the source for the next getDisplayMedia(). Linux Wayland (portal flow, CBF-219): the
+ * system dialog is shown here; closing it throws a silent «cancelled», a missing portal /
+ * PipeWire a clear error (lib/media/errors.ts `CapturePortalMissing`).
+ */
+async function armSource(sourceId: string, audio: boolean): Promise<void> {
+  const r = await platform.capture.selectSource({ sourceId, audio });
+  if (r.ok) return;
+  const err = new Error(`screen capture: ${r.reason}`);
+  err.name = r.reason === 'cancelled' ? 'CaptureCancelled' : 'CapturePortalMissing';
+  throw err;
+}
+
 async function captureDesktop(
   source: DesktopSource,
   preset: ConcreteScreenSharePreset,
@@ -198,8 +211,8 @@ async function captureDesktop(
   const video = videoConstraints(preset);
   if (systemAudio) {
     const audio = systemAudioConstraints();
+    await armSource(source.id, true);
     try {
-      await platform.capture.selectSource({ sourceId: source.id, audio: true });
       const stream = await navigator.mediaDevices.getDisplayMedia({ video, audio });
       const track = stream.getAudioTracks()[0];
       if (track) {
@@ -209,12 +222,12 @@ async function captureDesktop(
       return { stream, audioProblem: { code: 'no-loopback', raw: null } };
     } catch (err) {
       // Known: custom picker + audio on macOS (electron#52738). Retry video-only.
-      await platform.capture.selectSource({ sourceId: source.id, audio: false });
+      await armSource(source.id, false);
       const stream = await navigator.mediaDevices.getDisplayMedia({ video, audio: false });
       return { stream, audioProblem: { code: 'failed', raw: err } };
     }
   }
-  await platform.capture.selectSource({ sourceId: source.id, audio: false });
+  await armSource(source.id, false);
   const stream = await navigator.mediaDevices.getDisplayMedia({ video, audio: false });
   return { stream, audioProblem: null };
 }

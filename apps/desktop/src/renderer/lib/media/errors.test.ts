@@ -43,6 +43,16 @@ describe('classifyMediaError', () => {
     expect(classifyMediaError(dom('AbortError'), 'screen', web)).toBe('cancelled');
   });
 
+  it('Linux Wayland portal flow: a closed system dialog is silent, a missing portal says what to install (CBF-219)', () => {
+    expect(describeMediaError(dom('CaptureCancelled', 'screen capture: cancelled'), 'screen', desk)).toMatchObject({ code: 'cancelled', silent: true });
+    expect(describeMediaError(dom('CapturePortalMissing', 'screen capture: no-pipewire'), 'screen', desk)).toMatchObject({
+      code: 'no-portal',
+      text: 'Для показа экрана в Linux (Wayland) нужны xdg-desktop-portal и PipeWire — установите их и перезапустите Calab',
+      action: null,
+      silent: false,
+    });
+  });
+
   it('maps API errors', () => {
     expect(classifyMediaError(api('ERROR_CODE_ROOM_FULL', 409), 'voice', desk)).toBe('room-full');
     expect(classifyMediaError(api('ERROR_CODE_CONFLICT', 409), 'stream', desk)).toBe('stream-limit');

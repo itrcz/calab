@@ -159,6 +159,8 @@ export const esShell: DictShape<typeof enShell> = {
   'streamPick.fps': '{fps} fps',
   'streamPick.native': 'Nativa',
   'streamPick.webTitle': 'Tu navegador mostrará su propio selector',
+  'streamPick.portalTitle': 'Tu sistema mostrará su propio selector',
+  'streamPick.portalHint': 'Después de «Empezar a compartir», tu sistema te preguntará qué compartir: toda la pantalla o una ventana.',
   // stream viewing (#14)
   'streamView.stage': 'Pantalla compartida',
   'streamView.of': 'Pantalla compartida: {name}',
@@ -210,6 +212,7 @@ export const esShell: DictShape<typeof enShell> = {
   'mediaErr.screen.permission': 'Sin acceso a la grabación de pantalla — permítelo en los ajustes',
   'mediaErr.screen.permissionWeb': 'El sistema bloqueó la grabación de pantalla para tu navegador — permítela en los ajustes de privacidad',
   'mediaErr.screen.gone': 'La ventana o pantalla ya no está disponible — elige otra',
+  'mediaErr.screen.noPortal': 'Para compartir pantalla en Linux (Wayland) se necesitan xdg-desktop-portal y PipeWire: instálalos y reinicia Calab',
   'mediaErr.screen.busy': 'No se pudo capturar la pantalla — el origen está ocupado o cerrado',
   'mediaErr.screen.unsupported': 'La pantalla compartida no es compatible con este dispositivo',
   'mediaErr.screen.unsupportedWeb': 'Tu navegador no admite la pantalla compartida',

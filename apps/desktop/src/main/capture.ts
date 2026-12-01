@@ -1,8 +1,11 @@
+import { execFile } from 'node:child_process';
+import { access } from 'node:fs/promises';
 import { desktopCapturer, nativeImage, screen, shell, systemPreferences, webContents, type Session, type WebContents } from 'electron';
 import log from 'electron-log/main';
 import { resolveScreenDisplays } from '../shared/annot';
 import { sameThumb, THUMB_DEFAULT, type ThumbRequest, type ThumbSize } from '../shared/captureThumb';
-import type { CaptureSelection, CaptureSource, ScreenAccess } from '../shared/ipc';
+import type { CaptureFlow, CaptureSelection, CaptureSelectResult, CaptureSource, ScreenAccess } from '../shared/ipc';
+import { captureFlow as captureFlowFor, pipewireSocketPath, portalProblem, screenCastFromGdbus, type PortalProbe } from './captureFlow';
 import { loopbackDevice, systemAudioSupport as systemAudioSupportFor, type SystemAudioSupport } from './systemAudio';
 
 /**
@@ -11,10 +14,21 @@ import { loopbackDevice, systemAudioSupport as systemAudioSupportFor, type Syste
  * Flow: renderer lists sources (thumbnails) → user picks → renderer calls
  * `selectSource` (armed per webContents) → renderer calls getDisplayMedia() →
  * our display-media handler hands Chromium the armed source.
+ *
+ * Linux Wayland ('portal' flow, main/captureFlow.ts): no list — `selectSource` opens the system
+ * dialog with ONE getSources call and arms the source it returns; the handler hands that very
+ * object over (a second getSources would open the dialog again, with a new id).
  */
 
-/** Picked source per webContents, until its getDisplayMedia() — or ARM_TTL_MS (review L3). */
-const armed = new Map<number, { sel: CaptureSelection; at: number }>();
+/** CALABA_VISUAL_TEST=1: synthetic sources — no real screens in screenshots, no TCC prompt. */
+const VISUAL_TEST = process.env['CALABA_VISUAL_TEST'] === '1';
+const FAKE_PREFIX = 'fake:';
+
+/**
+ * Picked source per webContents, until its getDisplayMedia() — or ARM_TTL_MS (review L3).
+ * `source`: the portal flow's already resolved source.
+ */
+const armed = new Map<number, { sel: CaptureSelection; at: number; source?: Electron.DesktopCapturerSource }>();
 const ARM_TTL_MS = 10_000;
 /** webContents whose `destroyed` we already listen to (one listener each, not one per pick). */
 const tracked = new Set<number>();
@@ -25,14 +39,15 @@ export function macSystemAudioEnabled(): boolean {
   return process.platform === 'darwin' && process.env['CALABA_MAC_SYSTEM_AUDIO'] !== '0';
 }
 
+/** Our picker, or the system's portal dialog (Linux Wayland). Visual tests always use our picker. */
+export function captureFlow(): CaptureFlow {
+  return VISUAL_TEST ? 'picker' : captureFlowFor(process.platform, process.env);
+}
+
 export function systemAudioSupport(): SystemAudioSupport {
   const osVersion = process.platform === 'darwin' || process.platform === 'win32' ? process.getSystemVersion() : '';
   return systemAudioSupportFor(process.platform, osVersion, process.env);
 }
-
-/** CALABA_VISUAL_TEST=1: synthetic sources — no real screens in screenshots, no TCC prompt. */
-const VISUAL_TEST = process.env['CALABA_VISUAL_TEST'] === '1';
-const FAKE_PREFIX = 'fake:';
 
 /**
  * Sources with thumbnails at the size the picker's cards need (docs/09 #17, shared/captureThumb).
@@ -40,6 +55,8 @@ const FAKE_PREFIX = 'fake:';
  */
 export async function listSources(req: ThumbRequest = { screen: THUMB_DEFAULT, window: THUMB_DEFAULT }): Promise<CaptureSource[]> {
   if (VISUAL_TEST) return fakeSources(req);
+  // Wayland: every getSources opens the portal dialog; the renderer does not list there.
+  if (captureFlow() === 'portal') return [];
   const get = (types: Array<'screen' | 'window'>, thumbnailSize: ThumbSize): Promise<Electron.DesktopCapturerSource[]> =>
     desktopCapturer.getSources({ types, thumbnailSize, fetchWindowIcons: types.includes('window') });
   const sources = sameThumb(req.screen, req.window)
@@ -173,9 +190,68 @@ function fakeSources(req: ThumbRequest): CaptureSource[] {
   ];
 }
 
-export function armSelection(wc: WebContents, sel: CaptureSelection): void {
+/**
+ * `selectSource` IPC. Picker flow: arms the picked id. Portal flow: checks that the portal and
+ * PipeWire are there, shows the system dialog (one getSources call) and arms what it returned.
+ */
+export async function selectSource(wc: WebContents, sel: CaptureSelection): Promise<CaptureSelectResult> {
+  if (captureFlow() !== 'portal' || sel.sourceId !== '') {
+    armSelection(wc, sel);
+    return { ok: true };
+  }
+  const problem = portalProblem(await probePortal());
+  if (problem) {
+    log.warn('[capture] portal flow unavailable', problem.reason);
+    return problem;
+  }
+  let source: Electron.DesktopCapturerSource | undefined;
+  try {
+    // Both types: Electron's single generic PipeWire capturer, one dialog for screens and windows.
+    [source] = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } });
+  } catch (err) {
+    // The dialog was dismissed (Electron rejects «Failed to get sources.»).
+    log.info('[capture] portal dialog closed without a source', err);
+  }
+  if (!source || wc.isDestroyed()) return { ok: false, reason: 'cancelled' };
+  armSelection(wc, { sourceId: source.id, audio: sel.audio }, source);
+  return { ok: true };
+}
+
+const PORTAL_PROBE_MS = 3000;
+
+/** Is the PipeWire socket there, is the ScreenCast portal served? (`null` = could not tell). */
+async function probePortal(): Promise<PortalProbe> {
+  const socket = pipewireSocketPath(process.env);
+  const pipewire = socket
+    ? access(socket).then(
+        () => true,
+        () => false,
+      )
+    : Promise.resolve(null);
+  const screenCast = new Promise<boolean | null>((resolve) => {
+    execFile(
+      'gdbus',
+      [
+        'call', '--session', '--timeout', String(PORTAL_PROBE_MS / 1000),
+        '--dest', 'org.freedesktop.portal.Desktop', '--object-path', '/org/freedesktop/portal/desktop',
+        '--method', 'org.freedesktop.DBus.Properties.Get', 'org.freedesktop.portal.ScreenCast', 'version',
+      ],
+      { timeout: PORTAL_PROBE_MS + 500 },
+      (err, stdout, stderr) => {
+        // gdbus itself missing (ENOENT): unknown; killed by the timeout: no D-Bus error text → unknown.
+        const missing = (err as NodeJS.ErrnoException | null)?.code === 'ENOENT';
+        resolve(missing ? null : screenCastFromGdbus({ ok: !err, output: stdout + stderr }));
+      },
+    );
+  });
+  const probe = { pipewire: await pipewire, screenCast: await screenCast };
+  log.info('[capture] portal probe', { ...probe, socket });
+  return probe;
+}
+
+export function armSelection(wc: WebContents, sel: CaptureSelection, source?: Electron.DesktopCapturerSource): void {
   const id = wc.id;
-  armed.set(id, { sel, at: Date.now() });
+  armed.set(id, source ? { sel, at: Date.now(), source } : { sel, at: Date.now() });
   if (!tracked.has(id)) {
     tracked.add(id);
     wc.once('destroyed', () => {
@@ -198,6 +274,11 @@ export function installDisplayMediaHandler(ses: Session): void {
         return;
       }
       const sel = entry.sel;
+      if (entry.source) {
+        // Portal flow: the source the system dialog returned. No system audio on Linux.
+        callback({ video: entry.source });
+        return;
+      }
       if (VISUAL_TEST && sel.sourceId.startsWith(FAKE_PREFIX)) {
         // Synthetic source: capture our own page (deterministic, no screen-recording permission).
         callback(request.frame ? { video: request.frame } : {});

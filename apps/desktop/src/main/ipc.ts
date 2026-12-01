@@ -38,7 +38,7 @@ import {
 import { apiSession, apiTransportWake } from './apiTransport';
 import { parseOverlayEvent, parseOverlayTarget } from '../shared/annot';
 import { closeOverlay, closeOverlayWith, openOverlay, refitOverlay, sendOverlay } from './annotOverlay';
-import { armSelection, listSources, requestScreenAccess, screenAccess, systemAudioSupport } from './capture';
+import { captureFlow, listSources, requestScreenAccess, screenAccess, selectSource, systemAudioSupport } from './capture';
 import { parseThumbRequest } from '../shared/captureThumb';
 import { extraStartHosts, parseCheckoutStart } from './checkoutPolicy';
 import { openCheckoutWindow } from './checkoutWindow';
@@ -241,6 +241,7 @@ export function registerIpc(): void {
     visualTest: VISUAL_TEST,
     visualVibrancy: VISUAL_VIBRANCY,
     systemAudioLoopback: systemAudioSupport(),
+    captureFlow: captureFlow(),
     micAccess: mediaAccess('microphone'),
     screenAccess: mediaAccess('screen'),
     // app.getLocale() follows --lang (tests pin it to ru); the system list covers languages
@@ -422,9 +423,7 @@ export function registerIpc(): void {
   handle(IPC.annotOverlayClose, () => closeOverlay());
   screen.on('display-metrics-changed', refitOverlay);
   screen.on('display-removed', refitOverlay);
-  handle(IPC.captureSelectSource, (e, sel) => {
-    armSelection(e.sender, parseSelection(sel));
-  });
+  handle(IPC.captureSelectSource, (e, sel) => selectSource(e.sender, parseSelection(sel)));
   handle(IPC.pttSetBinding, (e, b) => setBinding(e.sender, parseBinding(b)));
   handle(IPC.pttCaptureNext, (e, id) => captureNext(e.sender, parseCaptureId(id)));
   handle(IPC.pttCancelCapture, (_e, id) => cancelCapture(parseCaptureId(id)));

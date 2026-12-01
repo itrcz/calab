@@ -159,6 +159,8 @@ export const zhShell: DictShape<typeof enShell> = {
   'streamPick.fps': '{fps} fps',
   'streamPick.native': '原始分辨率',
   'streamPick.webTitle': '浏览器将显示自己的选择窗口',
+  'streamPick.portalTitle': '系统将显示自己的选择窗口',
+  'streamPick.portalHint': '点击"开始共享"后，系统会询问要共享的内容：整个屏幕或某个窗口。',
   // stream viewing (#14)
   'streamView.stage': '屏幕共享',
   'streamView.of': '屏幕共享：{name}',
@@ -210,6 +212,7 @@ export const zhShell: DictShape<typeof enShell> = {
   'mediaErr.screen.permission': '没有屏幕录制权限——请在系统设置中允许',
   'mediaErr.screen.permissionWeb': '系统已阻止浏览器录制屏幕——请在隐私设置中允许',
   'mediaErr.screen.gone': '该窗口或屏幕已不可用——请选择其他窗口',
+  'mediaErr.screen.noPortal': '在 Linux（Wayland）上共享屏幕需要 xdg-desktop-portal 和 PipeWire——请安装后重启 Calab',
   'mediaErr.screen.busy': '屏幕捕获失败——来源被占用或已关闭',
   'mediaErr.screen.unsupported': '此设备不支持屏幕共享',
   'mediaErr.screen.unsupportedWeb': '你的浏览器不支持屏幕共享',
