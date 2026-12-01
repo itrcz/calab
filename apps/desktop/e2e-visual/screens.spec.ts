@@ -3748,6 +3748,28 @@ test('stream-picker', async ({ open, win, mock, shot }) => {
   await win.getByRole('button', { name: 'Показать экран' }).first().click();
   await expect(win.getByTestId('stream-source').first()).toBeVisible();
   await checkpoint(shot, 'stream-picker');
+  // Linux Wayland (CBF-219): no sources grid, the system's portal dialog picks after «Начать стрим».
+  await win.keyboard.press('Escape');
+  await expect(win.getByTestId('stream-picker')).toHaveCount(0);
+  await win.evaluate(() => {
+    (window as unknown as { __calabaVisualPortal?: boolean }).__calabaVisualPortal = true;
+  });
+  await win.getByRole('button', { name: 'Показать экран' }).first().click();
+  await expect(win.getByText('Система покажет свой выбор', { exact: true })).toBeVisible();
+  await expect(win.getByTestId('stream-source')).toHaveCount(0);
+  await expect(win.getByRole('button', { name: 'Начать стрим' })).toBeEnabled();
+  await checkpoint(shot, 'stream-picker-portal');
+  // No xdg-desktop-portal / PipeWire: the error toast (mediaErr.screen.noPortal).
+  await win.getByTestId('stream-picker').getByRole('button', { name: 'Отмена' }).click();
+  await expect(win.getByTestId('stream-picker')).toHaveCount(0);
+  await win.evaluate(() =>
+    (window as unknown as { __calabaToast?: (k: string, t: string) => void }).__calabaToast?.(
+      'error',
+      'Для показа экрана в Linux (Wayland) нужны xdg-desktop-portal и PipeWire — установите их и перезапустите Calab',
+    ),
+  );
+  await expect(win.getByTestId('toast')).toHaveCount(1);
+  await checkpoint(shot, 'toast-no-portal', { axe: false }); // the voice main view has pre-existing label-content-name-mismatch hits (header buttons)
 });
 
 test('stream-picker-screens', async ({ open, win, mock, shot }) => {

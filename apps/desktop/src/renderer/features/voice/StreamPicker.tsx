@@ -177,7 +177,9 @@ export function StreamPicker({ onClose }: { onClose: () => void }): ReactNode {
   const web = platform.kind === 'web';
   // The web, and Linux Wayland (xdg-desktop-portal, CBF-219): the system shows its own picker after
   // «Начать стрим» — no sources grid here, only the stream settings.
-  const portal = !web && info?.captureFlow === 'portal';
+  // Visual tests (CALABA_VISUAL_TEST forces 'picker' in main): `__calabaVisualPortal` shows the portal sheet.
+  const visualPortal = !!info?.visualTest && (window as Window & { __calabaVisualPortal?: boolean }).__calabaVisualPortal === true;
+  const portal = !web && (info?.captureFlow === 'portal' || visualPortal);
   const systemPicker = web || portal;
   const [sources, setSources] = useState<CaptureSource[] | null>(systemPicker ? [] : null);
   const [tab, setTab] = useState<Tab>('screens');

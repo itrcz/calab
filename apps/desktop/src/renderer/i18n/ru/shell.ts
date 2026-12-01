@@ -158,7 +158,7 @@ export const ruShell = {
   'streamPick.native': 'Исходное',
   'streamPick.webTitle': 'Браузер покажет свой выбор',
   'streamPick.portalTitle': 'Система покажет свой выбор',
-  'streamPick.portalHint': 'После «Начать стрим» система покажет свой выбор: весь экран или окно.',
+  'streamPick.portalHint': 'После «Начать стрим» выберите в окне системы весь экран или отдельное окно.',
   // stream viewing (#14)
   'streamView.stage': 'Стрим',
   'streamView.of': 'Стрим: {name}',
