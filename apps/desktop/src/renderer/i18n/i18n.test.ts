@@ -16,12 +16,15 @@ describe('locale detection (ADR-0022)', () => {
     expect(matchLocale('zh-Hans-CN')).toBe('zh-CN');
     expect(matchLocale('es-419')).toBe('es');
     expect(matchLocale('en-GB')).toBe('en');
-    expect(matchLocale('de-DE')).toBeNull();
+    expect(matchLocale('de-DE')).toBe('de');
+    expect(matchLocale('de_AT')).toBe('de');
+    expect(matchLocale('fr-FR')).toBeNull();
   });
 
   it('takes the first mapped language, else English', () => {
-    expect(detectLocale(['de-DE', 'ru-RU'])).toBe('ru');
-    expect(detectLocale(['de-DE', 'en-US', 'ru-RU'])).toBe('en');
+    expect(detectLocale(['fr-FR', 'ru-RU'])).toBe('ru');
+    expect(detectLocale(['de-DE', 'ru-RU'])).toBe('de');
+    expect(detectLocale(['fr-FR', 'en-US', 'ru-RU'])).toBe('en');
     expect(detectLocale(['fr-FR'])).toBe('en');
     expect(detectLocale([])).toBe('en');
   });

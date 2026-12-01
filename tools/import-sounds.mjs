@@ -19,7 +19,7 @@ import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const LOCALES = ['ru', 'en', 'es', 'zh-CN'];
+const LOCALES = ['ru', 'en', 'es', 'zh-CN', 'de'];
 const TYPES = new Set(['.mp3', '.wav', '.ogg', '.oga', '.opus', '.flac', '.m4a']);
 const MAX_BYTES = 200 * 1024;
 const MAX_MS = 5000;

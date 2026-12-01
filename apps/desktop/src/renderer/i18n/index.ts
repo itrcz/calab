@@ -101,7 +101,7 @@ export async function setLocale(want: Locale): Promise<Locale> {
 // ---------------------------------------------------------------- detection
 
 /**
- * ADR-0022 rule for one BCP 47 tag: ru/uk/be/kk → ru, zh* → zh-CN, es* → es, en* → en; null for
+ * ADR-0022 rule for one BCP 47 tag: ru/uk/be/kk → ru, zh* → zh-CN, es* → es, de* → de, en* → en; null for
  * any other language (the caller moves on to the next preferred one, then defaults to en).
  */
 export function matchLocale(tag: string): Locale | null {
@@ -109,6 +109,7 @@ export function matchLocale(tag: string): Locale | null {
   if (lang === 'ru' || lang === 'uk' || lang === 'be' || lang === 'kk') return 'ru';
   if (lang === 'zh') return 'zh-CN';
   if (lang === 'es') return 'es';
+  if (lang === 'de') return 'de';
   if (lang === 'en') return 'en';
   return null;
 }

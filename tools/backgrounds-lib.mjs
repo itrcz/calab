@@ -10,7 +10,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 export const OUT_DIR = resolve(here, '../apps/desktop/src/renderer/assets/backgrounds');
 export const FULL = { width: 1280, height: 720 };
 export const THUMB = { width: 320, height: 180 };
-export const LOCALES = ['ru', 'en', 'es', 'zh-CN'];
+export const LOCALES = ['ru', 'en', 'es', 'zh-CN', 'de'];
 
 /** Playwright lives in the desktop workspace. */
 async function chromium() {
