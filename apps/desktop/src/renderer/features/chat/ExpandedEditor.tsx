@@ -10,7 +10,8 @@ import { confirmAction } from '../../components/Confirm';
 import { Button, IconButton, MOD, Modal } from '../../components/ui';
 import { t } from '../../i18n';
 import { editorKey, type FormatKind } from './editorLogic';
-import { applyFormat } from './fieldFormat';
+import { windowShortcutWins } from '../../services/hotkeys';
+import { applyFormat, hasSelection } from './fieldFormat';
 import { FormatButtons, keepFocus } from './FormatButtons';
 
 export interface Sel {
@@ -111,8 +112,8 @@ export function ExpandedEditor({
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
     const a = editorKey(e.nativeEvent);
     if (!a) return;
-    // ⌘⇧M is also the global «mute»: with nothing selected it stays that (as in the field).
-    if (a.type === 'format' && a.kind === 'code' && e.shiftKey && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) return;
+    // ⌘⇧M is also the global «mute»: with nothing selected, or in a call, it stays that (as in the field).
+    if (a.type === 'format' && windowShortcutWins(e.nativeEvent, hasSelection(e.currentTarget))) return;
     e.preventDefault();
     e.stopPropagation();
     if (a.type === 'send') {

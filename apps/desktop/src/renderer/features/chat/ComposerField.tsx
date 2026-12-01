@@ -12,6 +12,7 @@ import { t } from '../../i18n';
 import { mentionQuery } from '../../lib/mentions';
 import { useMobile } from '../../lib/mobile';
 import { platform } from '../../platform';
+import { windowShortcutWins } from '../../services/hotkeys';
 import { FORMAT_KINDS, formatKey, isExpandHotkey, type FormatKind } from './editorLogic';
 import { EmojiPicker } from './EmojiPicker';
 import { applyFormat, hasSelection } from './fieldFormat';
@@ -209,8 +210,8 @@ export function ComposerField({
       return;
     }
     const k = formatKey(e.nativeEvent);
-    // ⌘⇧M is also the global «mute»: with nothing selected it stays that.
-    if (k && !(k === 'code' && e.shiftKey && !hasSelection(e.currentTarget))) {
+    // ⌘⇧M is also the global «mute»: with nothing selected, or in a call, it stays that.
+    if (k && !windowShortcutWins(e.nativeEvent, hasSelection(e.currentTarget))) {
       e.preventDefault();
       // The window's shortcuts (services/hotkeys) must not act on the same keys.
       e.stopPropagation();
@@ -230,7 +231,8 @@ export function ComposerField({
       if (k) format(k);
     });
   };
-  // Phone, text on its own row: the corner over the text's first line; else in the buttons' row.
+  // Phone: only once the text has its own row, in the corner over its first line — a fourth 44 px
+  // button in the one-line row would squeeze the field (CBF-177 review). Desktop: in the buttons' row.
   const corner = mobile && multi;
   const expand = onExpand ? (
     <Tip label={t('chat.editor.expand')} shortcut={`${MOD}⇧E`}>
@@ -300,7 +302,7 @@ export function ComposerField({
             ) : null}
           </span>
           <div className={cx('contents mobile:col-start-3 mobile:flex mobile:items-center', multi ? 'mobile:row-start-2' : 'mobile:row-start-1')}>
-            {corner ? null : expand}
+            {mobile ? null : expand}
             {extra}
             <EmojiPicker onPick={onEmoji} label={t('chat.emoji')}>
               <IconButton tip={false} label={t('chat.emoji')} className="mb-1 rounded-full mobile:mb-0 mobile:size-11">

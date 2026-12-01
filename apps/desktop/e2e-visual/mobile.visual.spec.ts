@@ -812,10 +812,10 @@ test('m-chat-code', async ({ page }) => {
   await expect(page.locator('[data-virtuoso-scroller][data-scrolling]')).toHaveCount(0);
   await checkpoint(page, 'm-chat-code', { main: true });
 
-  // CBF-177: «Развернуть редактор» on the empty field too, in the row of the sticker and emoji buttons.
+  // CBF-177 review: the phone's one-line field stays wide — «Развернуть редактор» only once the text
+  // has its own row (the corner button below).
   const field = page.getByTestId('composer').locator('textarea');
-  await expect(page.getByTestId('composer-expand')).toBeVisible();
-  await checkpoint(page, 'm-chat-expand-empty', { main: true });
+  await expect(page.getByTestId('composer-expand')).toHaveCount(0);
   // A selection gets the formatting strip over the field (so above the keyboard).
   await field.fill('три слова тут');
   await field.evaluate((el: HTMLTextAreaElement) => {
