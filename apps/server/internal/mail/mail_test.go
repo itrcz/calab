@@ -18,7 +18,7 @@ import (
 func params() Params {
 	return Params{"code": "042917", "minutes": "10", "workspace": "Team <b>", "inviter": "Ann", "days": "7",
 		"url":   "https://app.example.com/join/AbCdEf2345",
-		"title": "Standup", "date": "2026-10-05", "when": "2026-10-05 10:00–10:30", "organizer": "Ann"}
+		"title": "Standup", "date": "2026-10-05", "when": "2026-10-05 10:00–10:30", "organizer": "Ann", "event": "enabled"}
 }
 
 // Every template in every locale: subject, the action (code or link) in text and HTML, the
@@ -322,5 +322,24 @@ func TestFake(t *testing.T) {
 	}
 	if _, ok := f.WaitN(10*time.Millisecond, 2, func(Message) bool { return true }); ok {
 		t.Fatal("WaitN found a second message")
+	}
+}
+
+// The security notice (ADR-0178) names each event in every locale, never a code.
+func TestSecurityNoticeEvents(t *testing.T) {
+	for _, loc := range Locales() {
+		subjects := map[string]bool{}
+		for _, ev := range []string{"enabled", "disabled", "recovery_used", "operator_reset"} {
+			p := params()
+			p["event"] = ev
+			m, err := Render(TemplateSecurityNotice, loc, p)
+			if err != nil {
+				t.Fatalf("%s/%s: %v", loc, ev, err)
+			}
+			if m.Subject == "" || subjects[m.Subject] || strings.Contains(m.Text, "042917") {
+				t.Errorf("%s/%s: subject %q", loc, ev, m.Subject)
+			}
+			subjects[m.Subject] = true
+		}
 	}
 }

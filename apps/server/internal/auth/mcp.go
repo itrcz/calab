@@ -82,7 +82,11 @@ func (s *Service) mcpRequest(r *http.Request, id Identity) error {
 //
 // replaced are the person's earlier live MCP sessions of this client, revoked in the same
 // transaction (RevokeMCPReplaced makes it effective after the commit).
-func (s *Service) MCPSessionTokens(ctx context.Context, q *sqlc.Queries, userID uuid.UUID, clientID, clientName string, c Client) (t *v1.AuthTokens, sid uuid.UUID, replaced []uuid.UUID, err error) {
+//
+// consent is the person's session that gave the consent: the MCP session inherits its
+// second_factor_at (ADR-0178 §8), so a workspace that requires two factors admits the connection
+// only when the consent was given in a session that presented the second factor.
+func (s *Service) MCPSessionTokens(ctx context.Context, q *sqlc.Queries, userID, consent uuid.UUID, clientID, clientName string, c Client) (t *v1.AuthTokens, sid uuid.UUID, replaced []uuid.UUID, err error) {
 	u, err := q.GetUser(ctx, userID)
 	if err != nil {
 		return nil, uuid.Nil, nil, err
@@ -106,6 +110,12 @@ func (s *Service) MCPSessionTokens(ctx context.Context, q *sqlc.Queries, userID 
 	})
 	if err != nil {
 		return nil, uuid.Nil, nil, fmt.Errorf("create MCP session: %w", err)
+	}
+	if err := q.InheritSessionSecondFactor(ctx, sqlc.InheritSessionSecondFactorParams{ConsentSession: consent, UserID: userID, ID: sess.ID}); err != nil {
+		return nil, uuid.Nil, nil, err
+	}
+	if sess, err = q.GetSession(ctx, sess.ID); err != nil {
+		return nil, uuid.Nil, nil, err
 	}
 	if replaced, err = q.RevokeReplacedMCPSessions(ctx, sqlc.RevokeReplacedMCPSessionsParams{UserID: userID, McpClientID: cid, ID: sess.ID, Reason: RevokeMCPReplaced}); err != nil {
 		return nil, uuid.Nil, nil, err

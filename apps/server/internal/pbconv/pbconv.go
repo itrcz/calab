@@ -358,6 +358,7 @@ func Workspace(w sqlc.Workspace) *v1.Workspace {
 		TempArchiveDays:   uint32(w.TempArchiveDays), //nolint:gosec // DB CHECK bounds it
 		OwnerSeesPrivate:  w.OwnerSeesPrivate,
 		MaxFileMb:         maxFileMB(w.MaxFileMb),
+		RequireTwoFactor:  w.RequireTwoFactor,
 	}
 }
 

@@ -30,7 +30,10 @@ type Error struct {
 	// ConflictID, ConflictName: ApiError.conflict_id / conflict_name — what already holds what
 	// the request asked for (SIP_CONTACT_NUMBER_TAKEN: the contact).
 	ConflictID, ConflictName string
-	base                     *Error // the error WithDetails copied (errors.Is matches it)
+	// TwoFactorChallenge: ApiError.two_factor_challenge of TWO_FACTOR_REQUIRED (ADR-0178). A
+	// secret of the sign-in step: never part of Error() or a log line.
+	TwoFactorChallenge string
+	base               *Error // the error WithDetails copied (errors.Is matches it)
 }
 
 // ReasonPlanLimit marks errors caused by a limit of the workspace plan (ADR-0024).
@@ -88,6 +91,9 @@ func (e *Error) Proto() *v1.ApiError {
 	}
 	if e.ConflictID != "" {
 		p.ConflictId, p.ConflictName = &e.ConflictID, &e.ConflictName
+	}
+	if e.TwoFactorChallenge != "" {
+		p.TwoFactorChallenge = &e.TwoFactorChallenge
 	}
 	return p
 }

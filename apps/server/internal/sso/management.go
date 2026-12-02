@@ -446,6 +446,7 @@ func (s *Service) Status(ctx context.Context, p identitypolicy.Principal, ws uui
 		identitypolicy.MembershipSuspended: pb.IdentityAccessReason_IDENTITY_ACCESS_REASON_SUSPENDED,
 		identitypolicy.WorkspaceSuspended:  pb.IdentityAccessReason_IDENTITY_ACCESS_REASON_SUSPENDED,
 		identitypolicy.BillingSuspended:    pb.IdentityAccessReason_IDENTITY_ACCESS_REASON_BILLING_SUSPENDED,
+		identitypolicy.TwoFactorRequired:   pb.IdentityAccessReason_IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED,
 	}
 	out.Access.Reason = reasons[decision.Reason]
 	if st.Principal.Authority == identitypolicy.Recovery {
