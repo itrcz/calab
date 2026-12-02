@@ -428,6 +428,8 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.rel.blocked': 'Blockiert von',
   'boards.rel.relates': 'Verwandte',
   'boards.rel.duplicates': 'Duplizieren',
+  'boards.rel.any': 'Beliebige Beziehung',
+  'boards.rel.none': 'Keine Beziehung',
   'boards.activity': 'Aktivität',
   'boards.olderComments': 'Früher anzeigen',
   'boards.toLatest': 'Zum neuesten Kommentar springen',

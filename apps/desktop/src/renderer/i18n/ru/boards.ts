@@ -437,6 +437,8 @@ export const ruBoards = {
   'boards.rel.blocked': 'Заблокирована',
   'boards.rel.relates': 'Связана',
   'boards.rel.duplicates': 'Дубликат',
+  'boards.rel.any': 'Есть связи',
+  'boards.rel.none': 'Без связей',
   'boards.activity': 'Активность',
   'boards.olderComments': 'Показать ранние',
   'boards.toLatest': 'К последнему комментарию',

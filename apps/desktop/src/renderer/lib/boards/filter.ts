@@ -378,6 +378,18 @@ export function matchTask(t: Task, f: FilterState, ctx: MatchCtx): boolean {
   return f.any ? conds.some((c) => matchCond(t, c, ctx)) : conds.every((c) => matchCond(t, c, ctx));
 }
 
+/**
+ * How many of `tasks` pass each candidate condition, in one pass (CBF-230): the counter next to a
+ * value in the «Добавить фильтр» search, over the tasks loaded on the board.
+ */
+export function countConds(tasks: readonly Task[], conds: readonly Cond[], ctx: MatchCtx): number[] {
+  const out = conds.map(() => 0);
+  for (const t of tasks) {
+    for (let i = 0; i < conds.length; i++) if (matchCond(t, conds[i] as Cond, ctx)) out[i] = (out[i] as number) + 1;
+  }
+  return out;
+}
+
 /** Completed / cancelled — hidden unless «Показывать завершённые». */
 export function isDone(t: Pick<Task, 'statusId'>, statuses: MatchCtx['statuses']): boolean {
   const type = statuses[t.statusId]?.type;

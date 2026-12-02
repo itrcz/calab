@@ -108,7 +108,7 @@ export const FILTER_FIELDS: readonly FieldDef[] = [
   { field: TaskField.PROJECT, label: 'boards.f.project', icon: FolderKanban, kind: 'project', ops: [IS, IS_NOT, EMPTY, NOT_EMPTY], op: IS, multi: true },
   { field: TaskField.PARENT, label: 'boards.f.parent', icon: GitFork, kind: 'task', ops: [IS, EMPTY, NOT_EMPTY], op: NOT_EMPTY, multi: true },
   { field: TaskField.RELEASE, label: 'boards.f.release', icon: Rocket, kind: 'release', ops: [IS, IS_NOT, EMPTY, NOT_EMPTY], op: IS, multi: true },
-  { field: TaskField.RELATION, label: 'boards.f.relation', icon: Link2, kind: 'relation', ops: [IS, IS_NOT], op: IS, multi: true },
+  { field: TaskField.RELATION, label: 'boards.f.relation', icon: Link2, kind: 'relation', ops: [IS, IS_NOT, EMPTY, NOT_EMPTY], op: IS, multi: true },
   { field: TaskField.SUBSCRIBER, label: 'boards.f.subscriber', icon: Bell, kind: 'user', ops: [IS], op: IS, multi: true },
   { field: TaskField.CREATED_AT, label: 'boards.f.createdAt', icon: CalendarPlus, kind: 'datetime', ops: [AFTER, BEFORE, BETWEEN], op: AFTER, multi: false },
   { field: TaskField.UPDATED_AT, label: 'boards.f.updatedAt', icon: History, kind: 'datetime', ops: [AFTER, BEFORE, BETWEEN], op: AFTER, multi: false },
