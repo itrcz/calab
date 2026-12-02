@@ -23,6 +23,7 @@ export const zhShell: DictShape<typeof enShell> = {
   'shell.inboxTasks': '任务',
   'shell.inboxCount': { other: '{n}条提及' },
   'shell.inboxReadTasks': '将所有任务标为已读',
+  'shell.inboxMore': { other: '另有{n}条动态' },
   'shell.inboxDismiss': '从列表中移除',
   'shell.inboxDismissFailed': '无法移除通知',
   'shell.inboxReadFailed': '无法标记为已读',

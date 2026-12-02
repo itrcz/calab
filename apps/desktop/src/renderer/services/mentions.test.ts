@@ -134,17 +134,25 @@ describe('dismissInboxItem (CBF-155)', () => {
     expect(toasts.fail).toHaveBeenCalledTimes(1);
   });
 
-  it('a task notice: sends its id; only the dot-carrying (latest) one reads the task', async () => {
+  it('a task row: sends all of its notice ids and reads the task (ADR-0176)', async () => {
     api.dismissInbox.mockResolvedValue(undefined);
     const older = n('01');
     const latest = n('02');
     useInbox.getState().addNotices([latest, older], false, false);
-    await dismissInboxItem({ e: older, latest: false });
-    expect(boards.markTaskReadById).not.toHaveBeenCalled();
-    await dismissInboxItem({ e: latest, latest: true });
+    await dismissInboxItem({ group: [latest, older] });
     expect(boards.markTaskReadById).toHaveBeenCalledWith('t');
-    expect(api.dismissInbox).toHaveBeenLastCalledWith({ noticeIds: ['02'] });
+    expect(api.dismissInbox).toHaveBeenLastCalledWith({ noticeIds: ['02', '01'] });
     expect(useInbox.getState().notices).toEqual([]);
+  });
+
+  it('a refused task row comes back whole', async () => {
+    api.dismissInbox.mockRejectedValue(new Error('500'));
+    const older = n('01');
+    const latest = n('02');
+    useInbox.getState().addNotices([latest, older], false, false);
+    await dismissInboxItem({ group: [latest, older] });
+    expect(useInbox.getState().notices.map((e) => e.id)).toEqual(['02', '01']);
+    expect(toasts.fail).toHaveBeenCalled();
   });
 });
 

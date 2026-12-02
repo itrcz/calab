@@ -1692,9 +1692,12 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   const task = mock.boards.taskByKey('CAL-3');
   if (!task) throw new Error('CAL-3 is not seeded');
   mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} проверишь на Mac?` });
+  // ADR-0176: a second notice of the same task folds into its row («ещё 1 событие»), the row stays one.
+  mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} и на Windows тоже` });
   await win.getByTestId('titlebar').getByRole('button', { name: 'Упоминания', exact: true }).click();
   const pop = win.getByRole('dialog', { name: 'Упоминания' });
-  await expect(pop.getByText('CAL-3 · Эхо в звонке при включённых колонках')).toBeVisible();
+  await expect(pop.getByText('CAL-3 · Эхо в звонке при включённых колонках')).toHaveCount(1);
+  await expect(pop.getByText('ещё 1 событие')).toBeVisible();
   await expect(pop.getByText(/разработка · /).first()).toBeVisible();
   await settle(win);
   await checkpoint(shot, 'inbox-popover');

@@ -7,13 +7,13 @@ import { inboxRows, unreadNoticeCount } from './inboxUnread';
 const mention = (id: string) => create(MessageSchema, { id, roomId: 'a' });
 const notice = (id: string, taskId: string) => create(TaskNoticeEntrySchema, { id, taskId });
 
-describe('inboxRows (ADR-0141)', () => {
-  it('interleaves mentions and task notices by id, newest first; only the newest notice of a task is latest', () => {
+describe('inboxRows (ADR-0141, ADR-0176)', () => {
+  it('interleaves mentions and tasks by id, newest first; a task is one row at its newest notice', () => {
     const rows = inboxRows([mention('06'), mention('02')], [notice('05', 't1'), notice('04', 't2'), notice('03', 't1')]);
-    expect(rows.map((r) => r.id)).toEqual(['06', '05', '04', '03', '02']);
-    expect(rows.filter((r) => r.latest).map((r) => r.id)).toEqual(['05', '04']);
+    expect(rows.map((r) => r.id)).toEqual(['06', '05', '04', '02']);
     expect(rows[0]?.m?.id).toBe('06');
-    expect(rows[1]?.e?.taskId).toBe('t1');
+    expect(rows[1]?.group?.map((e) => e.id)).toEqual(['05', '03']);
+    expect(rows[2]?.group?.map((e) => e.id)).toEqual(['04']);
   });
 });
 
@@ -91,19 +91,15 @@ describe('useInbox dismiss (CBF-155)', () => {
 });
 
 describe('unreadNoticeCount (bug #146, ADR-0176)', () => {
-  it('counts the newest notice of the tasks the boards hold unread, once per task', () => {
-    const notices = [{ taskId: 't1' }, { taskId: 't1' }, { taskId: 't2' }, { taskId: 't3' }].map((n) => ({ ...n, unread: false }));
-    expect(unreadNoticeCount(notices, { t1: 'w', t3: 'w', t9: 'w' })).toBe(2);
-    expect(unreadNoticeCount(notices, {})).toBe(0);
-  });
-  it('counts each notice with its own unread mark (a closed task is not in the boards set)', () => {
+  it('counts the tasks shown unread once each: a notice of theirs is unread, or the boards hold them unread', () => {
     const notices = [
       { taskId: 't1', unread: true },
       { taskId: 't1', unread: true },
       { taskId: 't2', unread: false },
+      { taskId: 't3', unread: false },
     ];
-    expect(unreadNoticeCount(notices, {})).toBe(2);
-    expect(unreadNoticeCount(notices, { t2: 'w' })).toBe(3);
+    expect(unreadNoticeCount(notices, {})).toBe(1);
+    expect(unreadNoticeCount(notices, { t2: 'w', t9: 'w' })).toBe(2);
   });
 });
 

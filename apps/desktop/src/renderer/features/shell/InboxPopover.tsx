@@ -6,7 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Avatar } from '../../components/Avatar';
 import { DismissButton } from '../../components/DismissButton';
 import { CountBadge, Empty, IconButton, Segmented, Spinner, Tip, cx } from '../../components/ui';
-import { t } from '../../i18n';
+import { plural, t } from '../../i18n';
 import { fmt, toDate } from '../../lib/format';
 import { systemPreview } from '../../lib/recording';
 import { noticeText } from '../../services/boards';
@@ -14,7 +14,7 @@ import { openTaskOrTab } from '../../services/taskTab';
 import { dismissInboxItem, loadMentions, markReadUpTo, readAllInboxTasks } from '../../services/mentions';
 import { useBoards } from '../../stores/boards';
 import { useInbox } from '../../stores/inbox';
-import { inboxBadgeCount, inboxRows, noticeUnread, unreadInboxItems, unreadNoticeCount, type InboxRow } from '../../stores/inboxUnread';
+import { inboxBadgeCount, inboxRows, taskUnread, unreadInboxItems, unreadNoticeCount, type InboxRow } from '../../stores/inboxUnread';
 import { idAfter, isVoice, useRooms } from '../../stores/rooms';
 import { useSession } from '../../stores/session';
 import { useUi } from '../../stores/ui';
@@ -101,7 +101,7 @@ function InboxList(): ReactNode {
   const unreadTasks = useBoards((s) => unreadNoticeCount(tasks, s.unread));
   const unreadOnly = useInbox((s) => s.unreadOnly);
   const allRows = useMemo(() => inboxRows(mentions, tasks), [mentions, tasks]);
-  // «Непрочитанные»: the boards' unread set decides a task's newest notice (noticeUnread).
+  // «Непрочитанные»: a task's row is unread by its notices' marks or the boards' unread set (taskUnread).
   const boardsUnread = useBoards((s) => s.unread);
   const rows = useMemo(() => (unreadOnly ? allRows.filter((r) => rowUnread(r, unread, boardsUnread)) : allRows), [allRows, unreadOnly, unread, boardsUnread]);
   // ✓✓ reads every unread task of mine, closed ones and those not loaded here too, in every
@@ -149,7 +149,7 @@ function InboxList(): ReactNode {
         )
       ) : (
         <ul className="min-h-0 flex-1 overflow-y-auto p-1">
-          {rows.map((r) => (r.m ? <InboxItem key={r.id} m={r.m} /> : r.e ? <NoticeItem key={r.id} e={r.e} latest={r.latest} /> : null))}
+          {rows.map((r) => (r.m ? <InboxItem key={r.id} m={r.m} /> : r.group?.length ? <NoticeItem key={r.id} group={r.group} /> : null))}
           {more ? (
             <li className="flex justify-center py-1">
               <button
@@ -170,10 +170,11 @@ function InboxList(): ReactNode {
 
 type Filter = 'all' | 'unread';
 
-/** A row of «Непрочитанные»: an unread mention (in `unread`), or a task notice shown as unread. */
+/** A row of «Непрочитанные»: an unread mention (in `unread`), or a task shown as unread. */
 function rowUnread(r: InboxRow, unread: readonly Message[], boardsUnread: Readonly<Record<string, string>>): boolean {
   if (r.m) return unread.includes(r.m);
-  return !!r.e && noticeUnread(r.e, r.latest, boardsUnread);
+  const e = r.group?.[0];
+  return !!e && taskUnread(r.group ?? [], e.taskId, boardsUnread);
 }
 
 /** «Не прочитано»: an accent dot before the time (the row's own primitive selector decides). */
@@ -242,14 +243,16 @@ const InboxItem = memo(function InboxItem({ m }: { m: Message }): ReactNode {
 const NO_TASK: Pick<Task, 'approvers' | 'priority'> = { approvers: [], priority: TaskPriority.NONE };
 
 /**
- * A task notice (ADR-0141): who, the task (key · title · board — the source) and what happened.
- * Unread by its own mark (ADR-0176) or, on the task's newest notice, while the task is in
- * «Непрочитанное».
+ * A task's row (ADR-0141, ADR-0176): its newest notice — who, the task (key · title · board — the
+ * source) and what happened — and «ещё N» for the older ones. Unread while one of its notices is
+ * or the task is in «Непрочитанное»; a new notice lifts the row to the top.
  */
-const NoticeItem = memo(function NoticeItem({ e, latest }: { e: TaskNoticeEntry; latest: boolean }): ReactNode {
+const NoticeItem = memo(function NoticeItem({ group }: { group: readonly TaskNoticeEntry[] }): ReactNode {
+  const e = group[0] as TaskNoticeEntry;
   const n = e.notice;
   const actorId = n?.actorId ?? '';
-  const unread = useBoards((s) => noticeUnread(e, latest, s.unread));
+  const unread = useBoards((s) => taskUnread(group, e.taskId, s.unread));
+  const more = group.length - 1;
   const task = useBoards((s) => s.tasks[e.taskId]);
   const actor = useMemberName(e.workspaceId, actorId);
   const avatar = useWorkspaces((s) => (actorId ? s.users[actorId]?.avatarFileId : undefined));
@@ -257,7 +260,7 @@ const NoticeItem = memo(function NoticeItem({ e, latest }: { e: TaskNoticeEntry;
   const text = n ? noticeText(task ?? { ...NO_TASK, workspaceId: e.workspaceId }, n) : '';
   const source = `${e.taskKey} · ${e.taskTitle}`;
   const d = toDate(e.createdAt);
-  const dismiss = useCallback(() => void dismissInboxItem({ e, latest }), [e, latest]);
+  const dismiss = useCallback(() => void dismissInboxItem({ group }), [group]);
   return (
     <li className="relative">
       <Popover.Close asChild>
@@ -294,6 +297,7 @@ const NoticeItem = memo(function NoticeItem({ e, latest }: { e: TaskNoticeEntry;
               {e.boardName ? <span className="max-w-[40%] shrink-0 truncate">· {e.boardName}</span> : null}
             </span>
             <span className="mt-0.5 line-clamp-2 break-words text-body text-fg">{text}</span>
+            {more > 0 ? <span className="mt-0.5 block text-caption text-muted">{plural('shell.inboxMore', more)}</span> : null}
           </span>
         </button>
       </Popover.Close>

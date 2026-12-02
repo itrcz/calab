@@ -75,27 +75,34 @@ export async function readAllInboxTasks(): Promise<void> {
   }
 }
 
-/** An inbox card the ✕ removes: a chat mention, or a task notice (`latest` = it carries the task's dot). */
-export type InboxDismissTarget = { m: Message } | { e: TaskNoticeEntry; latest: boolean };
+/** An inbox card the ✕ removes: a chat mention, or a task's row (all of its notices listed, ADR-0176). */
+export type InboxDismissTarget = { m: Message } | { group: readonly TaskNoticeEntry[] };
 
 /**
  * The ✕ on an «Упоминания» card (CBF-155, ADR-0163): optimistic removal, rolled back with a
  * toast when the server refuses. Dismissing reads the item too: an unread mention moves its
- * room's marker up to it (as opening it does), the dot-carrying notice of an unread task clears
- * the task's unread mark. The other devices drop it on INBOX_DISMISS.
+ * room's marker up to it (as opening it does), a task's row clears the task's unread mark and
+ * hides all of its listed notices (≤ 100, the server's cap). The other devices drop them on
+ * INBOX_DISMISS.
  */
 export async function dismissInboxItem(target: InboxDismissTarget): Promise<void> {
   const inbox = useInbox.getState();
+  let ids: string[];
   if ('m' in target) {
     const m = target.m;
     if (idAfter(m.id, useRooms.getState().readState[m.roomId])) markReadUpTo(m.roomId, m.id);
-  } else if (target.latest) markTaskReadById(target.e.taskId);
-  const id = 'm' in target ? target.m.id : target.e.id;
-  inbox.dismiss([id]);
+    ids = [m.id];
+  } else {
+    const first = target.group[0];
+    if (!first) return;
+    markTaskReadById(first.taskId);
+    ids = target.group.slice(0, 100).map((e) => e.id);
+  }
+  inbox.dismiss(ids);
   try {
-    await api.me.dismissInbox('m' in target ? { messageIds: [id] } : { noticeIds: [id] });
+    await api.me.dismissInbox('m' in target ? { messageIds: ids } : { noticeIds: ids });
   } catch (e) {
-    useInbox.getState().undismiss('m' in target ? [target.m] : [], 'e' in target ? [target.e] : []);
+    useInbox.getState().undismiss('m' in target ? [target.m] : [], 'group' in target ? [...target.group] : []);
     toast.fail(e, t('shell.inboxDismissFailed'));
   }
 }

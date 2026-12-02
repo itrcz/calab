@@ -23,6 +23,7 @@ export const enShell: DictShape<typeof ruShell> = {
   'shell.inboxTasks': 'Tasks',
   'shell.inboxCount': { one: '{n} mention', other: '{n} mentions' },
   'shell.inboxReadTasks': 'Mark all tasks read',
+  'shell.inboxMore': { one: '{n} more update', other: '{n} more updates' },
   'shell.inboxDismiss': 'Remove from the list',
   'shell.inboxDismissFailed': 'Couldn’t remove the notification',
   'shell.inboxReadFailed': 'Couldn’t mark as read',

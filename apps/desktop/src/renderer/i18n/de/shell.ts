@@ -23,6 +23,7 @@ export const deShell: DictShape<typeof ruShell> = {
   'shell.inboxTasks': 'Aufgaben',
   'shell.inboxCount': { one: '{n} Erwähnung', other: '{n} Erwähnungen' },
   'shell.inboxReadTasks': 'Alle Aufgaben als gelesen markieren',
+  'shell.inboxMore': { one: '{n} weitere Änderung', other: '{n} weitere Änderungen' },
   'shell.inboxDismiss': 'Aus der Liste entfernen',
   'shell.inboxDismissFailed': 'Die Benachrichtigung konnte nicht entfernt werden',
   'shell.inboxReadFailed': 'Konnte nicht als gelesen markiert werden',

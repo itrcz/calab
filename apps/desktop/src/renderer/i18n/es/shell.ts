@@ -23,6 +23,7 @@ export const esShell: DictShape<typeof enShell> = {
   'shell.inboxTasks': 'Tareas',
   'shell.inboxCount': { one: '{n} mención', many: '{n} menciones', other: '{n} menciones' },
   'shell.inboxReadTasks': 'Marcar todas las tareas como leídas',
+  'shell.inboxMore': { one: '{n} novedad más', many: '{n} novedades más', other: '{n} novedades más' },
   'shell.inboxDismiss': 'Quitar de la lista',
   'shell.inboxDismissFailed': 'No se pudo quitar la notificación',
   'shell.inboxReadFailed': 'No se pudo marcar como leído',
