@@ -520,7 +520,7 @@ func read(ctx context.Context, c *api, a args) (any, error) {
 			"status": statusName(board, t.GetStatusId()), "statuses": statuses,
 			"priority": enum(t.GetPriority().String(), "TASK_PRIORITY_"), "assignees": assignees, "lead": lead,
 			"labels": labelNames(board, t.GetLabelIds()), "project": projectName(board, t.GetProjectId()),
-			"start":  t.GetStartOn(), "due": t.GetDueOn(), "board": compact(map[string]any{"id": board.GetId(), "key": board.GetKey(), "name": board.GetName()}),
+			"start": t.GetStartOn(), "due": t.GetDueOn(), "board": compact(map[string]any{"id": board.GetId(), "key": board.GetKey(), "name": board.GetName()}),
 			"workspace": t.GetWorkspaceId(), "room": t.GetRoomId(), "comments": t.GetCommentCount(), "subtasks": subs,
 			"created_by": t.GetCreatedBy(), "updated": ts(t.GetUpdatedAt()),
 			"git": gitLinks(t), "releases": releases(t), // ADR-0156
