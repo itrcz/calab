@@ -133,6 +133,9 @@ var botRouteGroups = []botRouteGroup{
 	{access: botAllow, why: "the inbox ✕ (CBF-155, ADR-0163): a bot that polls GET /api/me/mentions may clear its own list; only its own rows change", routes: []string{
 		"POST /api/me/inbox/dismiss",
 	}},
+	{access: botAllow, why: "«Прочитать всё» of the task inbox (ADR-0176): a bot that polls GET /api/me/task-notices reads its own tasks; only its own subscription rows change", routes: []string{
+		"POST /api/me/inbox/read",
+	}},
 	{access: botAllow, why: "mailbox password recovery (ADR-0101): only the MAILHOST_RESET_BOTS allowlist passes the handlers", routes: []string{
 		"POST /api/mailbox/hosting-check",
 		"POST /api/mailbox/password-reset",

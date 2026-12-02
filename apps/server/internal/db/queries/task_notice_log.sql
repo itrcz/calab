@@ -16,11 +16,18 @@ FROM (SELECT unnest(sqlc.arg('ids')::uuid[]) AS id, unnest(sqlc.arg('user_ids'):
 ON CONFLICT DO NOTHING;
 
 -- name: ListTaskNoticeLog :many
--- A user's task notices, newest first (one index range scan of a page).
-SELECT * FROM task_notice_log
-WHERE user_id = sqlc.arg('user_id') AND NOT dismissed
-  AND (sqlc.narg('before')::uuid IS NULL OR id < sqlc.narg('before')::uuid)
-ORDER BY id DESC
+-- A user's task notices, newest first (one index range scan of a page), each with whether the
+-- user has not opened the task since (ADR-0176: the task is unread — notified after seen — and
+-- seen before the notice, so whatever reads the task reads its notices); unread_only keeps those.
+SELECT sqlc.embed(l),
+       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < l.created_at)))::boolean AS unread
+FROM task_notice_log l
+LEFT JOIN task_subscribers s ON s.task_id = l.task_id AND s.user_id = l.user_id
+WHERE l.user_id = sqlc.arg('user_id') AND NOT l.dismissed
+  AND (sqlc.narg('before')::uuid IS NULL OR l.id < sqlc.narg('before')::uuid)
+  AND (NOT sqlc.arg('unread_only')::boolean
+       OR (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < l.created_at))))
+ORDER BY l.id DESC
 LIMIT sqlc.arg('lim');
 
 -- name: ListRecentTaskNoticeLog :many
@@ -29,7 +36,8 @@ LIMIT sqlc.arg('lim');
 -- inbox ✕ dismissed included: «Недавние» follows the live list); the workspace join runs over
 -- the distinct tasks. `before` pages by the notice id, so the caller can take another batch
 -- when it filtered rows out.
-SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed
+SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed,
+       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread
 FROM (
     SELECT DISTINCT ON (l.task_id) l.*
     FROM task_notice_log l
@@ -38,6 +46,7 @@ FROM (
 ) r
 JOIN tasks t ON t.id = r.task_id
 JOIN boards b ON b.id = t.board_id
+LEFT JOIN task_subscribers s ON s.task_id = r.task_id AND s.user_id = r.user_id
 WHERE b.workspace_id = sqlc.arg('workspace_id')
   AND (sqlc.narg('before')::uuid IS NULL OR r.id < sqlc.narg('before')::uuid)
 ORDER BY r.id DESC
@@ -58,3 +67,20 @@ WHERE user_id = sqlc.arg('user_id')::uuid AND task_id = ANY(sqlc.arg('task_ids')
 -- Rows older than the cutoff, a bounded batch per call.
 DELETE FROM task_notice_log
 WHERE id IN (SELECT l.id FROM task_notice_log l WHERE l.created_at < sqlc.arg('before') LIMIT 5000);
+
+-- name: ReadInboxTasks :many
+-- «Прочитать всё» (ADR-0176): the user's unread tasks — those in task_ids, or all of them — become
+-- read, at most 1000 a call (the unread partial index); returns the tasks that were unread.
+UPDATE task_subscribers u SET seen_at = now()
+WHERE u.user_id = sqlc.arg('user_id')::uuid
+  AND u.task_id IN (
+    SELECT s.task_id FROM task_subscribers s
+    WHERE s.user_id = sqlc.arg('user_id')::uuid
+      AND s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR s.notified_at > s.seen_at)
+      AND (sqlc.arg('all')::boolean OR s.task_id = ANY(sqlc.arg('task_ids')::uuid[]))
+    LIMIT 1000)
+RETURNING u.task_id;
+
+-- name: BoardNames :many
+-- The names of boards by id (the inbox rows, ADR-0176).
+SELECT id, name FROM boards WHERE id = ANY(sqlc.arg('ids')::uuid[]);

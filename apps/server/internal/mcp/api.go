@@ -33,6 +33,7 @@ var innerRoutes = []string{
 	"GET /api/files/{id}/thumbnail",
 	"GET /api/me",
 	"GET /api/me/mentions",
+	"GET /api/me/task-notices", // inbox: task notices (ADR-0176)
 	"GET /api/me/tasks",
 	"GET /api/rooms/{id}",
 	"GET /api/rooms/{id}/messages",
@@ -62,6 +63,7 @@ var innerRoutes = []string{
 	"POST /api/dms",
 	"POST /api/dms/{id}/files", // upload_attachment: a DM
 	"POST /api/events/{id}/comments",
+	"POST /api/me/inbox/read", // inbox read= (ADR-0176)
 	"POST /api/rooms/{id}/messages",
 	"POST /api/tasks/{id}/approval",
 	"POST /api/tasks/{id}/checklists",

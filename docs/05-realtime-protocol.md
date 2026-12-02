@@ -345,6 +345,8 @@ GET    /api/tasks/{id}/activity?before&limit&only    лента: сообщен�
 GET    /api/t/{KEY-N}[?workspace_id=]                задача по ключу среди пространств вызывающего (TaskResponse + board)
 GET    /api/me/tasks?workspace_id&scope=assigned|lead|created|subscribed&open=1&cursor
 GET    /api/me/task-notices?before&limit             ListTaskNoticesResponse — история моих уведомлений о задачах (ADR-0141): от новых к старым, курсор before (id — uuidv7; следующая страница — before=next_before, а не id последней записи: страница может быть пустой при has_more, если её задачи мне больше не видны), только задачи, которые я вижу сейчас, ключ и заголовок — текущие; хранится 90 дней; TaskNotice.id в живом TASK_UPDATE — id той же записи
+GET    /api/me/task-notices?unread=1             то же, только непрочитанные (ADR-0176): запись непрочитана, пока задачу не открыли после неё (task_subscribers.seen_at); у записи unread и board_name
+POST   /api/me/inbox/read                            InboxRead {task_ids ≤ 100 | all} → InboxRead {task_ids}: мои непрочитанные задачи (и закрытые) становятся прочитанными (ADR-0176), INBOX_READ в мои сессии; боты могут
 GET    /api/workspaces/{id}/tasks/search?q&limit&state  ключ и слова по видимым доскам (тот же разбор, что /api/search, ADR-0062); state=open|done|all (по умолчанию all) — по типу статуса completed/cancelled; ключ в любом написании (`doc532`, `doc 532`, `doc_532`, `док-532`, раскладка ЙЦУКЕН), голый номер `532` — карточки `*-532` всех досок; точное совпадение ключа первым (docs/09 #88)
 ```
 

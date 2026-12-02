@@ -364,6 +364,7 @@ import {
   ListBlockedBotsResponseSchema,
   ListBlockedUsersResponseSchema,
   InboxDismissSchema,
+  InboxReadSchema,
   CreateReportRequestSchema,
   CreateReportResponseSchema,
   ListReportsResponseSchema,
@@ -9087,7 +9088,16 @@ class MockImpl {
     this.boardRoute('GET', '/api/me/task-notices', (c, me) => {
       if (q(c, 'after')) throw invalid('after', 'only before is supported');
       const limit = Math.min(100, Math.max(1, Number(q(c, 'limit') || '50') || 50));
-      sendMsg(c.res, 200, ListTaskNoticesResponseSchema, b().notices(me, q(c, 'before'), limit));
+      sendMsg(c.res, 200, ListTaskNoticesResponseSchema, b().notices(me, q(c, 'before'), limit, false, q(c, 'unread') === '1'));
+    });
+    // ADR-0176: «Прочитать всё» — my unread tasks become read, INBOX_READ to my sessions.
+    this.boardRoute('POST', '/api/me/inbox/read', (c, me) => {
+      const r = parseBody(c, InboxReadSchema);
+      if (!r.all && !r.taskIds.length) throw invalid('taskIds', 'nothing to read');
+      if (r.taskIds.length > 100) throw invalid('taskIds', 'too many ids');
+      const taskIds = b().readInbox(me, r.taskIds, r.all);
+      if (taskIds.length) this.toUser(me, { event: { case: 'inboxRead', value: { taskIds } } });
+      sendMsg(c.res, 200, InboxReadSchema, { taskIds });
     });
     this.boardRoute('GET', '/api/workspaces/:id/recent-tasks', (c, me) => {
       sendMsg(c.res, 200, ListTaskNoticesResponseSchema, b().recentTasks(c.params[0] ?? '', me));

@@ -586,10 +586,14 @@ export class BoardsMock {
     }
   }
 
-  /** GET /me/task-notices (ADR-0141): mine, newest first, of tasks I see now, with the current key and title. */
-  notices(userId: string, before: string, limit: number, withDismissed = false): MessageInitShape<typeof ListTaskNoticesResponseSchema> {
+  /**
+   * GET /me/task-notices (ADR-0141): mine, newest first, of tasks I see now, with the current key,
+   * title and board; unread while the task is unread for me (ADR-0176, the mock keeps it per task).
+   */
+  notices(userId: string, before: string, limit: number, withDismissed = false, unreadOnly = false): MessageInitShape<typeof ListTaskNoticesResponseSchema> {
     const all = this.noticeLog
       .filter((l) => l.user === userId && (withDismissed || !l.dismissed) && (!before || l.id < before))
+      .filter((l) => !unreadOnly || !!this.tasks.get(l.taskId)?.unread.has(userId))
       .filter((l) => {
         const t = this.tasks.get(l.taskId);
         const b = t ? this.boards.get(t.task.boardId) : undefined;
@@ -598,8 +602,20 @@ export class BoardsMock {
       .sort((a, b) => (a.id < b.id ? 1 : -1));
     return {
       entries: all.slice(0, limit).map((l) => {
-        const t = this.tasks.get(l.taskId)?.task;
-        return { id: l.id, workspaceId: t?.workspaceId ?? '', boardId: t?.boardId ?? '', taskId: l.taskId, taskKey: t?.key ?? '', taskTitle: t?.title ?? '', notice: l.notice, createdAt: l.at };
+        const rec = this.tasks.get(l.taskId);
+        const t = rec?.task;
+        return {
+          id: l.id,
+          workspaceId: t?.workspaceId ?? '',
+          boardId: t?.boardId ?? '',
+          taskId: l.taskId,
+          taskKey: t?.key ?? '',
+          taskTitle: t?.title ?? '',
+          boardName: (t && this.boards.get(t.boardId)?.board.name) ?? '',
+          notice: l.notice,
+          createdAt: l.at,
+          unread: !!rec?.unread.has(userId),
+        };
       }),
       hasMore: all.length > limit,
     };
@@ -1612,6 +1628,13 @@ export class BoardsMock {
     t.subscribers.set(userId, muted);
     this.host.fanout((u) => (u === userId ? { event: { case: 'taskUpdate', value: { task: this.taskOut(t, u, true) } } } : null));
     return t;
+  }
+
+  /** POST /me/inbox/read (ADR-0176): my unread tasks among `taskIds`, or all of them, become read; returns those. */
+  readInbox(userId: string, taskIds: readonly string[], all: boolean): string[] {
+    const read: string[] = [];
+    for (const t of this.tasks.values()) if ((all || taskIds.includes(t.task.id)) && t.unread.delete(userId)) read.push(t.task.id);
+    return read;
   }
 
   markRead(id: string, userId: string): void {

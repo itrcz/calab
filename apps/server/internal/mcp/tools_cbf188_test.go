@@ -218,7 +218,7 @@ func TestPeopleTools(t *testing.T) {
 		m.Role, m.RoleIds = v1.WorkspaceRole_WORKSPACE_ROLE_MEMBER, []string{memberRole}
 		return m
 	}
-	var sent []string
+	var sent, noticeQs, reads []string
 	fa := f.api(t, func(r *http.Request, b string) (int, proto.Message, bool) {
 		p := r.URL.Path
 		switch {
@@ -247,6 +247,14 @@ func TestPeopleTools(t *testing.T) {
 				{Room: &v1.Room{Id: "dm-read"}, Peer: &v1.User{Id: f.bob}, ReadState: &v1.ReadState{}}}}, true
 		case r.Method == "GET" && p == "/api/me/mentions":
 			return 200, &v1.ListMessagesResponse{Messages: []*v1.Message{{Id: "m9", RoomId: pub, AuthorId: f.bob, Content: "@tim глянь"}}, HasMore: true}, true
+		case r.Method == "GET" && p == "/api/me/task-notices":
+			noticeQs = append(noticeQs, r.URL.RawQuery)
+			return 200, &v1.ListTaskNoticesResponse{Entries: []*v1.TaskNoticeEntry{{Id: "n2", WorkspaceId: f.ws, TaskId: f.taskID, TaskKey: "DEV-7",
+				TaskTitle: "Починить вход", BoardName: "Разработка", Unread: true, CreatedAt: timestamppb.Now(),
+				Notice: &v1.TaskNotice{Kind: v1.TaskNoticeKind_TASK_NOTICE_KIND_COMMENT, ActorId: f.bob, MessageId: "m7"}}}, HasMore: true, NextBefore: "n1"}, true
+		case r.Method == "POST" && p == "/api/me/inbox/read":
+			reads = append(reads, b)
+			return 200, &v1.InboxRead{TaskIds: []string{f.taskID}}, true
 		case r.Method == "POST" && p == "/api/dms":
 			sent = append(sent, b)
 			return 200, &v1.CreateDmResponse{Dm: &v1.DmSummary{Room: &v1.Room{Id: dm}}}, true
@@ -302,6 +310,30 @@ func TestPeopleTools(t *testing.T) {
 	_ = json.Unmarshal([]byte(text), &in)
 	if isErr || len(in.DMs) != 1 || in.DMs[0].Unread != 2 || in.DMs[0].Last != "посмотри DEV-7" || len(in.Mentions) != 1 || in.Mentions[0]["room"] != pub || !in.More {
 		t.Fatalf("inbox: %v %s", isErr, text)
+	}
+	// ADR-0176: the task notices of the inbox, with unread marks and their own cursor.
+	var it struct {
+		Tasks []map[string]any
+		Next  string `json:"tasks_next"`
+		Read  int
+	}
+	_ = json.Unmarshal([]byte(text), &it)
+	if len(it.Tasks) != 1 || it.Tasks[0]["task"] != "DEV-7" || it.Tasks[0]["board"] != "Разработка" || it.Tasks[0]["kind"] != "comment" ||
+		it.Tasks[0]["unread"] != true || it.Tasks[0]["by"] != f.bob || it.Next != "n1" || noticeQs[0] != "limit=20" {
+		t.Fatalf("inbox tasks: %s %v", text, noticeQs)
+	}
+	text, isErr = call(t, h, "inbox", `{"read":["dev-7"],"unread":true,"tasks_before":"n1"}`)
+	it.Tasks, it.Read = nil, 0
+	_ = json.Unmarshal([]byte(text), &it)
+	if isErr || it.Read != 1 || len(reads) != 1 || !strings.Contains(reads[0], f.taskID) || strings.Contains(reads[0], "all") ||
+		noticeQs[1] != "before=n1&limit=20&unread=1" || strings.Contains(text, "mentions") {
+		t.Fatalf("inbox read: %v %s %v %v", isErr, text, reads, noticeQs)
+	}
+	if text, isErr = call(t, h, "inbox", `{"read":["all"]}`); isErr || !strings.Contains(reads[1], `"all":true`) || strings.Contains(reads[1], f.taskID) {
+		t.Fatalf("inbox read all: %v %s %v", isErr, text, reads)
+	}
+	if text, isErr = call(t, h, "inbox", `{"read":[" "]}`); !isErr {
+		t.Fatalf("inbox read nothing: %s", text)
 	}
 
 	if text, isErr = call(t, h, "send_message", `{"to":"Анна","text":"привет"}`); isErr || !strings.Contains(text, dm) || !strings.Contains(sent[0], f.ann) {

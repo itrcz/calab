@@ -12,6 +12,36 @@ import (
 	"github.com/google/uuid"
 )
 
+const boardNames = `-- name: BoardNames :many
+SELECT id, name FROM boards WHERE id = ANY($1::uuid[])
+`
+
+type BoardNamesRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// The names of boards by id (the inbox rows, ADR-0176).
+func (q *Queries) BoardNames(ctx context.Context, ids []uuid.UUID) ([]BoardNamesRow, error) {
+	rows, err := q.db.Query(ctx, boardNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BoardNamesRow{}
+	for rows.Next() {
+		var i BoardNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dismissRecentTasks = `-- name: DismissRecentTasks :exec
 DELETE FROM task_notice_log
 WHERE user_id = $1::uuid AND task_id = ANY($2::uuid[])
@@ -95,7 +125,8 @@ func (q *Queries) InsertTaskNotices(ctx context.Context, arg InsertTaskNoticesPa
 }
 
 const listRecentTaskNoticeLog = `-- name: ListRecentTaskNoticeLog :many
-SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed
+SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed,
+       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread
 FROM (
     SELECT DISTINCT ON (l.task_id) l.id, l.user_id, l.task_id, l.kind, l.actor_id, l.message_id, l.text, l.rule_id, l.re_requested, l.due_on, l.days_left, l.created_at, l.dismissed
     FROM task_notice_log l
@@ -104,6 +135,7 @@ FROM (
 ) r
 JOIN tasks t ON t.id = r.task_id
 JOIN boards b ON b.id = t.board_id
+LEFT JOIN task_subscribers s ON s.task_id = r.task_id AND s.user_id = r.user_id
 WHERE b.workspace_id = $2
   AND ($3::uuid IS NULL OR r.id < $3::uuid)
 ORDER BY r.id DESC
@@ -117,12 +149,29 @@ type ListRecentTaskNoticeLogParams struct {
 	Lim         int32
 }
 
+type ListRecentTaskNoticeLogRow struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	TaskID      uuid.UUID
+	Kind        int16
+	ActorID     *uuid.UUID
+	MessageID   *uuid.UUID
+	Text        string
+	RuleID      *uuid.UUID
+	ReRequested bool
+	DueOn       string
+	DaysLeft    int32
+	CreatedAt   time.Time
+	Dismissed   bool
+	Unread      bool
+}
+
 // «Недавние» (CBF-179): a user's latest notice of each task of one workspace, newest first.
 // The per-task pick runs over the user's rows only (bounded by the 90-day retention, rows the
 // inbox ✕ dismissed included: «Недавние» follows the live list); the workspace join runs over
 // the distinct tasks. `before` pages by the notice id, so the caller can take another batch
 // when it filtered rows out.
-func (q *Queries) ListRecentTaskNoticeLog(ctx context.Context, arg ListRecentTaskNoticeLogParams) ([]TaskNoticeLog, error) {
+func (q *Queries) ListRecentTaskNoticeLog(ctx context.Context, arg ListRecentTaskNoticeLogParams) ([]ListRecentTaskNoticeLogRow, error) {
 	rows, err := q.db.Query(ctx, listRecentTaskNoticeLog,
 		arg.UserID,
 		arg.WorkspaceID,
@@ -133,9 +182,9 @@ func (q *Queries) ListRecentTaskNoticeLog(ctx context.Context, arg ListRecentTas
 		return nil, err
 	}
 	defer rows.Close()
-	items := []TaskNoticeLog{}
+	items := []ListRecentTaskNoticeLogRow{}
 	for rows.Next() {
-		var i TaskNoticeLog
+		var i ListRecentTaskNoticeLogRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.UserID,
@@ -150,6 +199,7 @@ func (q *Queries) ListRecentTaskNoticeLog(ctx context.Context, arg ListRecentTas
 			&i.DaysLeft,
 			&i.CreatedAt,
 			&i.Dismissed,
+			&i.Unread,
 		); err != nil {
 			return nil, err
 		}
@@ -162,43 +212,62 @@ func (q *Queries) ListRecentTaskNoticeLog(ctx context.Context, arg ListRecentTas
 }
 
 const listTaskNoticeLog = `-- name: ListTaskNoticeLog :many
-SELECT id, user_id, task_id, kind, actor_id, message_id, text, rule_id, re_requested, due_on, days_left, created_at, dismissed FROM task_notice_log
-WHERE user_id = $1 AND NOT dismissed
-  AND ($2::uuid IS NULL OR id < $2::uuid)
-ORDER BY id DESC
-LIMIT $3
+SELECT l.id, l.user_id, l.task_id, l.kind, l.actor_id, l.message_id, l.text, l.rule_id, l.re_requested, l.due_on, l.days_left, l.created_at, l.dismissed,
+       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < l.created_at)))::boolean AS unread
+FROM task_notice_log l
+LEFT JOIN task_subscribers s ON s.task_id = l.task_id AND s.user_id = l.user_id
+WHERE l.user_id = $1 AND NOT l.dismissed
+  AND ($2::uuid IS NULL OR l.id < $2::uuid)
+  AND (NOT $3::boolean
+       OR (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < l.created_at))))
+ORDER BY l.id DESC
+LIMIT $4
 `
 
 type ListTaskNoticeLogParams struct {
-	UserID uuid.UUID
-	Before *uuid.UUID
-	Lim    int32
+	UserID     uuid.UUID
+	Before     *uuid.UUID
+	UnreadOnly bool
+	Lim        int32
 }
 
-// A user's task notices, newest first (one index range scan of a page).
-func (q *Queries) ListTaskNoticeLog(ctx context.Context, arg ListTaskNoticeLogParams) ([]TaskNoticeLog, error) {
-	rows, err := q.db.Query(ctx, listTaskNoticeLog, arg.UserID, arg.Before, arg.Lim)
+type ListTaskNoticeLogRow struct {
+	TaskNoticeLog TaskNoticeLog
+	Unread        bool
+}
+
+// A user's task notices, newest first (one index range scan of a page), each with whether the
+// user has not opened the task since (ADR-0176: the task is unread — notified after seen — and
+// seen before the notice, so whatever reads the task reads its notices); unread_only keeps those.
+func (q *Queries) ListTaskNoticeLog(ctx context.Context, arg ListTaskNoticeLogParams) ([]ListTaskNoticeLogRow, error) {
+	rows, err := q.db.Query(ctx, listTaskNoticeLog,
+		arg.UserID,
+		arg.Before,
+		arg.UnreadOnly,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []TaskNoticeLog{}
+	items := []ListTaskNoticeLogRow{}
 	for rows.Next() {
-		var i TaskNoticeLog
+		var i ListTaskNoticeLogRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.TaskID,
-			&i.Kind,
-			&i.ActorID,
-			&i.MessageID,
-			&i.Text,
-			&i.RuleID,
-			&i.ReRequested,
-			&i.DueOn,
-			&i.DaysLeft,
-			&i.CreatedAt,
-			&i.Dismissed,
+			&i.TaskNoticeLog.ID,
+			&i.TaskNoticeLog.UserID,
+			&i.TaskNoticeLog.TaskID,
+			&i.TaskNoticeLog.Kind,
+			&i.TaskNoticeLog.ActorID,
+			&i.TaskNoticeLog.MessageID,
+			&i.TaskNoticeLog.Text,
+			&i.TaskNoticeLog.RuleID,
+			&i.TaskNoticeLog.ReRequested,
+			&i.TaskNoticeLog.DueOn,
+			&i.TaskNoticeLog.DaysLeft,
+			&i.TaskNoticeLog.CreatedAt,
+			&i.TaskNoticeLog.Dismissed,
+			&i.Unread,
 		); err != nil {
 			return nil, err
 		}
@@ -222,4 +291,44 @@ func (q *Queries) PruneTaskNoticeLog(ctx context.Context, before time.Time) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const readInboxTasks = `-- name: ReadInboxTasks :many
+UPDATE task_subscribers u SET seen_at = now()
+WHERE u.user_id = $1::uuid
+  AND u.task_id IN (
+    SELECT s.task_id FROM task_subscribers s
+    WHERE s.user_id = $1::uuid
+      AND s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR s.notified_at > s.seen_at)
+      AND ($2::boolean OR s.task_id = ANY($3::uuid[]))
+    LIMIT 1000)
+RETURNING u.task_id
+`
+
+type ReadInboxTasksParams struct {
+	UserID  uuid.UUID
+	All     bool
+	TaskIds []uuid.UUID
+}
+
+// «Прочитать всё» (ADR-0176): the user's unread tasks — those in task_ids, or all of them — become
+// read, at most 1000 a call (the unread partial index); returns the tasks that were unread.
+func (q *Queries) ReadInboxTasks(ctx context.Context, arg ReadInboxTasksParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, readInboxTasks, arg.UserID, arg.All, arg.TaskIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var task_id uuid.UUID
+		if err := rows.Scan(&task_id); err != nil {
+			return nil, err
+		}
+		items = append(items, task_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

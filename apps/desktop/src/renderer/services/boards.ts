@@ -242,6 +242,8 @@ export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
 
 function onTask(task: Task): void {
   const s = useBoards.getState();
+  // Read on any of my devices (PUT …/read answers with my view of the task): its notices are read (ADR-0176).
+  if (task.viewerState && !task.unread) useInbox.getState().readTasks([task.id]);
   if (s.recentRefs[task.id]) s.renameRecent(task.id, recentRef(task));
   // Tasks of boards not loaded are kept only when something shows them (panel, my tasks, a
   // subtask list): otherwise the store would grow with every event of every board.
@@ -323,8 +325,11 @@ export function inboxNotice(u: TaskUpdate): void {
       taskId: task.id,
       taskKey: task.key,
       taskTitle: task.title,
+      boardName: useBoards.getState().boards[task.boardId]?.name ?? '',
       notice: n,
       createdAt: timestampNow(),
+      // My view of the task decides (a recipient without a subscription row reads it as read, ADR-0176).
+      unread: task.viewerState ? task.unread : true,
     }),
   );
 }
@@ -583,16 +588,43 @@ export async function dismissRecentTask(taskId: string): Promise<void> {
   }
 }
 
-/** Clears a task's unread mark by id (the inbox ✕, CBF-155): a no-op for a read task. */
+/**
+ * Clears a task's unread mark by id (the inbox ✕, CBF-155): a no-op for a read task — read in the
+ * boards' set and in its inbox notices (a closed task is only in the latter, ADR-0176).
+ */
 export function markTaskReadById(taskId: string): void {
   const s = useBoards.getState();
-  if (s.unread[taskId] === undefined) return;
+  if (s.unread[taskId] === undefined && !useInbox.getState().notices.some((e) => e.unread && e.taskId === taskId)) return;
   const task = s.tasks[taskId];
   if (task) void markTaskRead(task);
-  else void boardsApi.tasks.markRead(taskId).catch((e: unknown) => log.warn('task read failed', e));
+  else {
+    applyTasksRead([taskId]);
+    void boardsApi.tasks.markRead(taskId).catch((e: unknown) => log.warn('task read failed', e));
+  }
+}
+
+/**
+ * Tasks read elsewhere — «Прочитать всё», INBOX_READ (ADR-0176): their unread marks go from the
+ * boards (store tasks and the unread set) and from the inbox notices, without a request.
+ */
+export function applyTasksRead(taskIds: readonly string[]): void {
+  useInbox.getState().readTasks(taskIds);
+  const s = useBoards.getState();
+  const byWs = new Map<string, string[]>();
+  for (const id of taskIds) {
+    const task = s.tasks[id];
+    if (task?.unread) s.upsertTask({ ...task, unread: false, viewerState: true });
+    const ws = useBoards.getState().unread[id];
+    if (ws !== undefined) byWs.set(ws, [...(byWs.get(ws) ?? []), id]);
+  }
+  for (const [ws, ids] of byWs) {
+    const st = useBoards.getState();
+    st.setUnread(ws, unreadIds(st, ws).filter((x) => !ids.includes(x)));
+  }
 }
 
 async function markTaskRead(task: Task): Promise<void> {
+  useInbox.getState().readTasks([task.id]);
   useBoards.getState().upsertTask({ ...task, unread: false, viewerState: true });
   try {
     await boardsApi.tasks.markRead(task.id);
