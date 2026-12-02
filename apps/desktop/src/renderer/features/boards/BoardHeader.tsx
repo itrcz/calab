@@ -5,7 +5,8 @@ import * as Popover from '../../components/radix/popover';
 import { Archive, ArchiveRestore, ArrowDownUp, Check, ChevronDown, Columns3, Download, Ellipsis, FileText, FolderKanban, GanttChart, Layers, Link2, List, Plus, Settings, Shield, SlidersHorizontal, Trash2, UserRound } from 'lucide-react';
 import { BoardFeature } from '@calaba/protocol';
 import { useCallback, useState, type ReactNode } from 'react';
-import { COMPLETIONS, type Completion } from '../../lib/boards/completion';
+import { COMPLETION_CHOICES, completionLabel, type Completion } from '../../lib/boards/completion';
+import { PROP_FEATURE, PROP_LABEL, ROW_PROPS, rowPropOn, rowPropsMask, toggleRowProp } from '../../lib/boards/rowProps';
 import { CompletionSwitch } from './CompletionSwitch';
 import { confirmAction } from '../../components/Confirm';
 import { Button, Field, IconButton, Input, Modal, Switch, Tip, cx } from '../../components/ui';
@@ -342,15 +343,16 @@ function SortMenu({ boardId }: { boardId: string }): ReactNode {
 }
 
 /** Whether the phone's «…» offers «Отображение» (the list's grouping / sort, hidden columns). */
-function useHasDisplay(boardId: string): boolean {
-  const hidden = useBoardsUi((s) => prefsOf(s, boardId).hidden.length);
-  return useViewKind(boardId) !== 'timeline' || hidden > 0;
+/** Whether the phone's «…» offers «Отображение»: always — «Показывать» and the sort are there. */
+function useHasDisplay(): boolean {
+  return true;
 }
 
 /**
- * «Отображение» (desktop: a 32 px header icon): «Показывать» (completion), the list's grouping and
- * sort, hidden columns. `open` / `onOpenChange` (phone): opened from the «…» menu, anchored under
- * the header instead of a trigger; there the completion lives in the filter row.
+ * «Отображение» (desktop: a 32 px header icon): «Показывать» (the completion, with the
+ * «Завершённые за день / неделю / месяц» values and «Завершённые по давности»), the list's grouping,
+ * «Подгруппировка» and «Свойства строки» (CBF-229), the sort, subtasks, hidden columns. `open` /
+ * `onOpenChange` (phone): opened from the «…» menu, anchored under the header instead of a trigger.
  */
 function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: boolean; onOpenChange?: (o: boolean) => void }): ReactNode {
   const prefs = useBoardsUi((s) => prefsOf(s, boardId));
@@ -361,7 +363,9 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
   const phone = open !== undefined;
   const focusOff = focusOrder(kind, prefs.groupBy, disabled);
   const subsOn = featureOn(disabled, BoardFeature.SUBTASKS);
-  if (phone && kind === 'timeline' && !prefs.hidden.length) return null;
+  const by = groupOn(prefs.groupBy, disabled) ? prefs.groupBy : 'status';
+  const sub = prefs.subGroup && groupOn(prefs.subGroup, disabled) ? prefs.subGroup : 'none';
+  const mask = rowPropsMask(prefs.props);
   return (
     <Popover.Root modal={false} open={open} onOpenChange={onOpenChange}>
       {phone ? (
@@ -374,26 +378,30 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
         </Popover.Trigger>
       )}
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={4} collisionPadding={8} className="mat-popover anim-in z-[var(--z-popover)] flex w-[280px] flex-col gap-3 rounded-[var(--radius-card)] p-3 text-body" data-testid="display-popover">
-          {phone ? null : (
-            <div className="flex flex-col gap-1" role="radiogroup" aria-label={t('boards.completion.label')} data-testid="completion-switch" data-value={prefs.completion}>
-              <span className="text-caption text-muted">{t('boards.show')}</span>
-              {COMPLETIONS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={prefs.completion === c}
-                  onClick={() => set({ completion: c })}
-                  className="flex h-8 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left hover:bg-hover"
-                  data-testid={`completion-${c}`}
-                >
-                  <span className="flex-1">{t(`boards.completion.${c}` as 'boards.completion.open')}</span>
-                  {prefs.completion === c ? <Check className="size-4" aria-hidden /> : null}
-                </button>
-              ))}
+        <Popover.Content align="end" sideOffset={4} collisionPadding={8} className="mat-popover anim-in z-[var(--z-popover)] flex max-h-[min(80vh,36rem)] w-[280px] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] p-3 text-body" data-testid="display-popover">
+          <div className="flex flex-col gap-1" role="radiogroup" aria-label={t('boards.completion.label')} data-testid="completion-switch" data-value={prefs.completion}>
+            <span className="text-caption text-muted">{t('boards.show')}</span>
+            {COMPLETION_CHOICES.map((c) => (
+              <button
+                key={c}
+                type="button"
+                role="radio"
+                aria-checked={prefs.completion === c}
+                onClick={() => set({ completion: c })}
+                className="flex h-8 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left hover:bg-hover"
+                data-testid={`completion-${c}`}
+              >
+                <span className="flex-1">{t(completionLabel(c))}</span>
+                {prefs.completion === c ? <Check className="size-4" aria-hidden /> : null}
+              </button>
+            ))}
+          </div>
+          {/* «Завершённые по давности»: only matters while done tasks can be shown. */}
+          {prefs.completion !== 'open' ? (
+            <div data-testid="done-recent">
+              <Switch checked={prefs.doneRecent !== false} onChange={(v) => set({ doneRecent: v })} label={t('boards.doneRecent')} />
             </div>
-          )}
+          ) : null}
           {kind === 'list' ? (
             <label className="flex items-center justify-between gap-3">
               <span className="text-muted">{t('boards.groupBy')}</span>
@@ -405,6 +413,41 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
                 ))}
               </select>
             </label>
+          ) : null}
+          {/* Sub-grouping needs a primary group; its own field, not the groupBy itself. */}
+          {kind === 'list' && by !== 'none' ? (
+            <label className="flex items-center justify-between gap-3">
+              <span className="text-muted">{t('boards.subGroup')}</span>
+              <select className={sel} value={sub} onChange={(e) => set({ subGroup: e.target.value as GroupBy })} data-testid="sub-group-by">
+                <option value="none">{t('boards.subGroup.none')}</option>
+                {GROUPS.filter((g) => g.v !== 'none' && g.v !== by && groupOn(g.v, disabled)).map((g) => (
+                  <option key={g.v} value={g.v}>
+                    {t(g.label)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {kind === 'list' ? (
+            <div className="flex flex-col gap-1">
+              <span className="text-caption text-muted">{t('boards.props')}</span>
+              <div className="grid grid-cols-2 gap-x-3">
+                {ROW_PROPS.filter((pr) => !PROP_FEATURE[pr] || featureOn(disabled, PROP_FEATURE[pr])).map((pr) => (
+                  <button
+                    key={pr}
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={rowPropOn(mask, pr)}
+                    onClick={() => set({ props: toggleRowProp(prefs.props, pr) })}
+                    className="flex h-7 items-center gap-1.5 rounded-[var(--radius-row)] px-1.5 text-left text-control hover:bg-hover"
+                    data-testid={`prop-${pr}`}
+                  >
+                    <Check className={cx('size-3.5 shrink-0', !rowPropOn(mask, pr) && 'opacity-0')} aria-hidden />
+                    <span className="truncate">{t(PROP_LABEL[pr])}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           ) : null}
           {kind !== 'timeline' ? (
             <div className="flex flex-col gap-1">
@@ -454,7 +497,7 @@ function BoardMoreMenu({ boardId, workspaceId, manage, onDisplay }: { boardId: s
   // CBF-73: an editor (EDIT_TASKS) opens the settings on «Статусы»; «Доступ» stays the manager's.
   const entry = useBoards((s) => settingsEntryTab(s.boards[boardId]?.permissions));
   const timeline = useFeatureOn(boardId, BoardFeature.TIMELINE);
-  const hasDisplay = useHasDisplay(boardId);
+  const hasDisplay = useHasDisplay();
   const ctx = useMatchCtx(boardId);
   const mobile = useMobile();
   const [forms, setForms] = useState(false);

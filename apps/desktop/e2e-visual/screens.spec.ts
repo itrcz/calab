@@ -5518,6 +5518,34 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await win.getByTestId('display-menu').click();
   await win.getByTestId('group-by').selectOption('release');
   await win.keyboard.press('Escape');
+  // CBF-229 «Отображение»: подгруппировка, свойства строки, «Завершённые за день».
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('group-by').selectOption('status');
+  await win.getByTestId('sub-group-by').selectOption('priority');
+  await win.keyboard.press('Escape');
+  await expect(win.getByTestId('list-subgroup').first()).toContainText('1');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-list-subgroup');
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('prop-key').click();
+  await win.getByTestId('prop-created').click();
+  await win.getByTestId('prop-creator').click();
+  await win.getByTestId('completion-day').click();
+  await expect(win.getByTestId('done-recent')).toBeVisible();
+  await win.keyboard.press('Escape');
+  await expect(rows.filter({ hasText: 'Горячие клавиши' })).toHaveCount(1); // «Готово» показалась с активными
+  await expect(rows.filter({ hasText: 'Эхо в звонке' }).getByTestId('row-created')).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-list-display');
+  // Back to the release view the task panel steps below continue from.
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('sub-group-by').selectOption('none');
+  await win.getByTestId('prop-key').click();
+  await win.getByTestId('prop-created').click();
+  await win.getByTestId('prop-creator').click();
+  await win.getByTestId('completion-open').click();
+  await win.getByTestId('group-by').selectOption('release');
+  await win.keyboard.press('Escape');
   await rows.filter({ hasText: 'CAL-3' }).getByText('Эхо в звонке').click();
   const panel = win.getByTestId('task-panel');
   await expect(panel.getByTestId('prop-release')).toHaveText(['stage · 1288', 'prod · 4929cf3']);

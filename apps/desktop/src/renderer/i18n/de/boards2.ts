@@ -128,6 +128,7 @@ export const deBoards2: DictShape<typeof ruBoards2> = {
   'boards.tip.dueOverdue': 'Fällig: {date} (überfällig)',
   'boards.tip.assignees': 'Beauftragte: {names}',
   'boards.tip.noAssignee': 'Kein Bevollmächtigter',
+  'boards.tip.created': 'Erstellt {when}',
   'boards.tip.updated': 'Aktualisiert {when}',
   'boards.age.now': 'jetzt',
   'boards.age.min': '{n}m',

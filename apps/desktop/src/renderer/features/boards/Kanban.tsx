@@ -1,4 +1,4 @@
-import { statusShown } from '../../lib/boards/completion';
+import { isRecentCompletion, statusShown, taskShown } from '../../lib/boards/completion';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { BoardFeature, BoardStatusType, type BoardStatus } from '@calaba/protocol';
 import { ChevronDown, ChevronRight, Ellipsis, EyeOff, Palette, Plus, Star, Trash2, Eye, Shapes } from 'lucide-react';
@@ -20,7 +20,7 @@ import { myUserId } from '../../stores/session';
 import { prefsOf, subtasksShown, useBoardsUi, type BoardPrefs } from '../../stores/boardsUi';
 import { toast } from '../../stores/toasts';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
-import { columnsOf, hasBit, mayEditBoardItems, visibleColumn, CREATE_TASKS } from './model';
+import { columnsOf, doneType, hasBit, mayEditBoardItems, visibleColumn, CREATE_TASKS } from './model';
 import { PointsBadge } from './PointsBadge';
 import { TaskCard } from './TaskCard';
 import { sortColumnIds } from './columnSort';
@@ -429,7 +429,16 @@ const KanbanColumn = memo(function KanbanColumn({
   onHeaderPointerDown: (e: ReactPointerEvent, statusId: string) => void;
   statuses: readonly BoardStatus[];
 }): ReactNode {
-  const ids = useBoards(useShallow((s) => sortColumnIds(visibleColumn(s, boardId, status.id, filter, ctx, noSubs), s.tasks, sort)));
+  const completion = useBoardsUi((s) => prefsOf(s, boardId).completion);
+  const ids = useBoards(
+    useShallow((s) => {
+      const list = visibleColumn(s, boardId, status.id, filter, ctx, noSubs);
+      // «Завершённые за день / неделю / месяц» (CBF-229): a done column keeps only the tasks completed within the window.
+      const cut = isRecentCompletion(completion) && doneType(status.type);
+      const now = Date.now();
+      return sortColumnIds(cut ? list.filter((id) => { const x = s.tasks[id]; return !!x && taskShown(completion, x, now); }) : list, s.tasks, sort);
+    }),
+  );
   // ADR-0171: the story points the column holds (a primitive: a title edit does not re-render it).
   const estimates = featureOn(useDisabledFeatures(boardId), BoardFeature.ESTIMATE);
   const points = useBoards((s) => (estimates ? pointsOf(s.tasks, ids) : 0));
@@ -734,7 +743,14 @@ function HiddenColumns({ boardId, list, filter, noSubs, ctx }: { boardId: string
 }
 
 function HiddenColumn({ boardId, status, filter, noSubs, ctx }: { boardId: string; status: BoardStatus; filter: FilterState; noSubs: boolean; ctx: MatchCtx }): ReactNode {
-  const n = useBoards((s) => visibleColumn(s, boardId, status.id, filter, ctx, noSubs).length);
+  const completion = useBoardsUi((s) => prefsOf(s, boardId).completion);
+  const n = useBoards((s) => {
+    const list = visibleColumn(s, boardId, status.id, filter, ctx, noSubs);
+    // The same recency window as the column itself, so the strip's count matches its cards.
+    if (!isRecentCompletion(completion) || !doneType(status.type)) return list.length;
+    const now = Date.now();
+    return list.filter((id) => { const x = s.tasks[id]; return !!x && taskShown(completion, x, now); }).length;
+  });
   const show = (): void => {
     const p = prefsOf(useBoardsUi.getState(), boardId);
     // A column hidden by the completion filter: showing it switches the filter to «Все».
