@@ -297,7 +297,7 @@ export async function loadRecent(workspaceId: string, force = false): Promise<vo
         taskId: e.taskId,
         ref: { workspaceId: e.workspaceId, key: e.taskKey, title: e.taskTitle, boardId: e.boardId, dueOn: e.taskDueOn },
         notice: lastNotice(e.notice, e.createdAt ? timestampMs(e.createdAt) : 0),
-        seenAt: e.seenAt ? timestampMs(e.seenAt) : 0,
+        seenAt: e.openedAt ? timestampMs(e.openedAt) : 0,
       });
     }
     useBoards.getState().setRecent(workspaceId, entries, since);
@@ -559,7 +559,7 @@ export async function loadTask(taskId: string): Promise<Task | null> {
     const r = await boardsApi.tasks.get(taskId);
     applyTaskResponse(r, true);
     if (r.task?.unread) void markTaskRead(r.task);
-    else if (r.task?.viewerState) markTaskOpened(r.task.id);
+    else if (r.task?.subscribed) markTaskOpened(r.task.id);
     return r.task ?? null;
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) {
@@ -627,13 +627,23 @@ export function applyTasksRead(taskIds: readonly string[]): void {
 }
 
 /**
- * Opening a read task still records the open (PUT …/read sets task_subscribers.seen_at): the
+ * Opening a read task still records the open (PUT …/read sets task_subscribers.opened_at): the
  * «по времени просмотра» order of «Недавние» (CBF-223) follows it, here at once and on my other
  * devices after a reload. A subscribed task only — the server keeps no view of any other.
  */
 function markTaskOpened(taskId: string): void {
   useBoards.getState().markRecentSeen(taskId, Date.now());
   void boardsApi.tasks.markRead(taskId).catch((e: unknown) => log.warn('task open failed', e));
+}
+
+/**
+ * A task the card shows again without a fetch (TaskView keeps tasks loaded this session): the
+ * open is still recorded for «Недавние» (CBF-223), when I am subscribed and it is read (an
+ * unread one is fetched and read by loadTask).
+ */
+export function noteTaskOpened(taskId: string): void {
+  const task = useBoards.getState().tasks[taskId];
+  if (task?.viewerState && task.subscribed && !task.unread) markTaskOpened(taskId);
 }
 
 async function markTaskRead(task: Task): Promise<void> {

@@ -9035,10 +9035,10 @@ type TaskNoticeEntry struct {
 	// task reads all of its notices; a notice without a subscription row is read.
 	Unread    bool   `protobuf:"varint,9,opt,name=unread,proto3" json:"unread,omitempty"`
 	BoardName string `protobuf:"bytes,10,opt,name=board_name,json=boardName,proto3" json:"board_name,omitempty"`
-	// When the caller last opened the task (task_subscribers.seen_at, CBF-223); unset = never.
-	// Filled by recent-tasks only. Opening a task, reading it from the inbox and «Прочитать всё»
-	// all set it.
-	SeenAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=seen_at,json=seenAt,proto3" json:"seen_at,omitempty"`
+	// When the caller last opened the task (task_subscribers.opened_at, CBF-223); unset = never.
+	// Filled by recent-tasks only. Set by opening the task (PUT /api/tasks/{id}/read), not by
+	// «Прочитать всё» (POST /api/me/inbox/read), which only reads.
+	OpenedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=opened_at,json=openedAt,proto3" json:"opened_at,omitempty"`
 	// The task's due date now, "YYYY-MM-DD", empty = none (the «по сроку» order of «Недавние»);
 	// not the reminder date inside notice.
 	TaskDueOn     string `protobuf:"bytes,12,opt,name=task_due_on,json=taskDueOn,proto3" json:"task_due_on,omitempty"`
@@ -9146,9 +9146,9 @@ func (x *TaskNoticeEntry) GetBoardName() string {
 	return ""
 }
 
-func (x *TaskNoticeEntry) GetSeenAt() *timestamppb.Timestamp {
+func (x *TaskNoticeEntry) GetOpenedAt() *timestamppb.Timestamp {
 	if x != nil {
-		return x.SeenAt
+		return x.OpenedAt
 	}
 	return nil
 }
@@ -11414,7 +11414,7 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\x06due_on\x18\b \x01(\tR\x05dueOn\x12\x1b\n" +
 	"\tdays_left\x18\t \x01(\x05R\bdaysLeft\x12\x0e\n" +
 	"\x02id\x18\n" +
-	" \x01(\tR\x02id\"\xa8\x03\n" +
+	" \x01(\tR\x02id\"\xac\x03\n" +
 	"\x0fTaskNoticeEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x19\n" +
@@ -11429,8 +11429,8 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\x06unread\x18\t \x01(\bR\x06unread\x12\x1d\n" +
 	"\n" +
 	"board_name\x18\n" +
-	" \x01(\tR\tboardName\x123\n" +
-	"\aseen_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x06seenAt\x12\x1e\n" +
+	" \x01(\tR\tboardName\x127\n" +
+	"\topened_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\bopenedAt\x12\x1e\n" +
 	"\vtask_due_on\x18\f \x01(\tR\ttaskDueOn\"\x8b\x01\n" +
 	"\x17ListTaskNoticesResponse\x124\n" +
 	"\aentries\x18\x01 \x03(\v2\x1a.calaba.v1.TaskNoticeEntryR\aentries\x12\x19\n" +
@@ -11982,7 +11982,7 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	15,  // 139: calaba.v1.TaskNotice.kind:type_name -> calaba.v1.TaskNoticeKind
 	113, // 140: calaba.v1.TaskNoticeEntry.notice:type_name -> calaba.v1.TaskNotice
 	136, // 141: calaba.v1.TaskNoticeEntry.created_at:type_name -> google.protobuf.Timestamp
-	136, // 142: calaba.v1.TaskNoticeEntry.seen_at:type_name -> google.protobuf.Timestamp
+	136, // 142: calaba.v1.TaskNoticeEntry.opened_at:type_name -> google.protobuf.Timestamp
 	114, // 143: calaba.v1.ListTaskNoticesResponse.entries:type_name -> calaba.v1.TaskNoticeEntry
 	36,  // 144: calaba.v1.TaskActivityAppend.activity:type_name -> calaba.v1.TaskActivity
 	19,  // 145: calaba.v1.BoardCategoryCreate.category:type_name -> calaba.v1.BoardCategory

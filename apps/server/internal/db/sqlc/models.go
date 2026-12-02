@@ -2115,6 +2115,7 @@ type TaskSubscriber struct {
 	NotifiedAt *time.Time
 	SeenAt     *time.Time
 	Watcher    bool
+	OpenedAt   *time.Time
 }
 
 type User struct {
