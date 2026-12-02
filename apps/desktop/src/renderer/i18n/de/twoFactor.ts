@@ -92,7 +92,7 @@ export const deTwoFactor: DictShape<typeof ruTwoFactor> = {
     other: 'Ohne 2FA: {without} von {n} Mitgliedern. Beim nächsten Öffnen des Arbeitsbereichs müssen sie sie einrichten.',
   },
   'tfa.ws.allSet': 'Alle Mitglieder haben bereits die Zwei-Faktor-Authentifizierung.',
-  'tfa.ws.guests': 'Gäste per Raumlink und öffentliche Links (Ablage, Wiki, Formulare, Kalender) betrifft die Regel nicht.',
+  'tfa.ws.guests': 'Gäste des Arbeitsbereichs und öffentliche Links (Ablage, Wiki, Formulare, Kalender) betrifft die Regel nicht.',
   'tfa.ws.sso': 'Mitglieder mit Unternehmensanmeldung (SSO) schützt ihr Identitätsanbieter.',
   'tfa.ws.turnOn': 'Einschalten',
   'tfa.ws.turnOff': 'Ausschalten',

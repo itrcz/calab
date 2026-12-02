@@ -93,7 +93,7 @@ export const esTwoFactor: DictShape<typeof ruTwoFactor> = {
     other: 'Sin 2FA: {without} de {n} miembros. Tendrán que configurarla la próxima vez que abran el espacio.',
   },
   'tfa.ws.allSet': 'Todos los miembros ya tienen la verificación en dos pasos.',
-  'tfa.ws.guests': 'La regla no afecta a los invitados por enlace de sala ni a los enlaces públicos (Disco, wiki, formularios, calendario).',
+  'tfa.ws.guests': 'La regla no afecta a los invitados del espacio ni a los enlaces públicos (Disco, wiki, formularios, calendario).',
   'tfa.ws.sso': 'A los miembros que entran con el inicio de sesión corporativo (SSO) los protege su proveedor de identidad.',
   'tfa.ws.turnOn': 'Activar',
   'tfa.ws.turnOff': 'Desactivar',

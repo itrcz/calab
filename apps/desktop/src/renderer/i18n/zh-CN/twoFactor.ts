@@ -91,7 +91,7 @@ export const zhTwoFactor: DictShape<typeof ruTwoFactor> = {
     other: '未开启两步验证：{n} 名成员中有 {without} 名。他们下次打开此空间时需要先完成设置。',
   },
   'tfa.ws.allSet': '所有成员都已开启两步验证。',
-  'tfa.ws.guests': '此规则不影响通过房间链接加入的访客和公开链接（网盘、Wiki、表单、日历）。',
+  'tfa.ws.guests': '此规则不影响空间访客和公开链接（网盘、Wiki、表单、日历）。',
   'tfa.ws.sso': '使用企业单点登录（SSO）的成员由其身份提供商保护。',
   'tfa.ws.turnOn': '开启',
   'tfa.ws.turnOff': '关闭',

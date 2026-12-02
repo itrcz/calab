@@ -92,7 +92,7 @@ export const enTwoFactor: DictShape<typeof ruTwoFactor> = {
     other: 'Without 2FA: {without} of {n} members. They’ll have to set it up the next time they open the workspace.',
   },
   'tfa.ws.allSet': 'Every member already has two-factor authentication.',
-  'tfa.ws.guests': 'Guests joining by a room link and public links (Disk, wiki, forms, calendar) aren’t affected.',
+  'tfa.ws.guests': 'Guests of the workspace and public links (Disk, wiki, forms, calendar) aren’t affected.',
   'tfa.ws.sso': 'Members who sign in with corporate SSO are covered by their identity provider.',
   'tfa.ws.turnOn': 'Turn on',
   'tfa.ws.turnOff': 'Turn off',
