@@ -449,7 +449,7 @@ test('m-tfa-login', async ({ page }) => {
   await expect(step.getByTestId('tfa-code')).toBeFocused(); // back in the field for the next code
   await checkpoint(page, 'm-tfa-login-code');
   await step.getByTestId('tfa-login-toggle').tap();
-  await step.getByTestId('tfa-recovery').fill(MOCK_RECOVERY_CODES[2] ?? '');
+  await step.getByTestId('tfa-recovery').fill(MOCK_RECOVERY_CODES[2]);
   await checkpoint(page, 'm-tfa-login-recovery');
   await step.getByTestId('tfa-login-submit').tap();
   await expect(page.getByTestId('mobile-shell')).toBeVisible();

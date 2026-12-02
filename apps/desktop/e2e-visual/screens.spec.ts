@@ -525,8 +525,8 @@ test('tfa-login', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'tfa-login-code');
   await step.getByTestId('tfa-login-toggle').click();
   const recovery = step.getByTestId('tfa-recovery');
-  await recovery.fill((MOCK_RECOVERY_CODES[1] ?? '').toLowerCase().replace(/-/g, ''));
-  await expect(recovery).toHaveValue(MOCK_RECOVERY_CODES[1] ?? '');
+  await recovery.fill(MOCK_RECOVERY_CODES[1].toLowerCase().replace(/-/g, ''));
+  await expect(recovery).toHaveValue(MOCK_RECOVERY_CODES[1]);
   await checkpoint(shot, 'tfa-login-recovery');
   await step.getByTestId('tfa-login-submit').click();
   await expect(win.locator('aside').first()).toBeVisible();

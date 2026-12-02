@@ -35,7 +35,7 @@ describe('mock two-factor', () => {
     expect(denied.status).toBe(401);
     const err = (await denied.json()) as { code: string; twoFactorChallenge: string };
     expect(err.code).toBe('ERROR_CODE_TWO_FACTOR_REQUIRED');
-    const code = (MOCK_RECOVERY_CODES[0] ?? '').toLowerCase().replace(/-/g, ' ');
+    const code = MOCK_RECOVERY_CODES[0].toLowerCase().replace(/-/g, ' ');
     const signed = await post('/api/auth/login/two-factor', { challenge: err.twoFactorChallenge, code });
     expect(signed.status).toBe(200);
     // The challenge and the recovery code are single-use.
