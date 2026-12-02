@@ -1,10 +1,11 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { BoardFeature, MessageKind, Permission, TaskRelationKind, WorkspaceRole, taskRoomPermissions, type FileMeta, type Room, type Task, BoardStatusType } from '@calaba/protocol';
+import { BoardFeature, MessageKind, Permission, TaskPriority, TaskRelationKind, WorkspaceRole, taskRoomPermissions, type FileMeta, type Room, type Task, BoardStatusType } from '@calaba/protocol';
 import {
   Archive,
   ArchiveRestore,
   Bell,
   BellOff,
+  Check,
   ChevronRight,
   CopyPlus,
   Crown,
@@ -15,6 +16,7 @@ import {
   Loader2,
   Paperclip,
   Plus,
+  UserRound,
   X,
 } from 'lucide-react';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
@@ -27,10 +29,10 @@ import { PhoneBack } from '../../components/PhoneHeader';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, CloseButton, IconButton, MOD, Modal, Spinner, Tip, cx } from '../../components/ui';
 import { Choice as ChoiceSwitch } from '../../components/Choice';
-import { t } from '../../i18n';
+import { t, type MessageKey } from '../../i18n';
 import type { ActivityTab } from '../../lib/boards/activity';
 import { approvalsWouldReset, blockedStatusIds, decidedApprovers, gateReason } from '../../lib/boards/approvals';
-import { addAssignee, draftsOf, removeAssignee, replaceAssignee, setLead, setNote, MAX_NOTE } from '../../lib/boards/assignees';
+import { addAssignee, draftsOf, removeAssignee, replaceAssignee, setLead, setNote, toggleAssignee, MAX_NOTE } from '../../lib/boards/assignees';
 import { thumbnailPath, uploadFile } from '../../lib/api/endpoints';
 import { loadOlder, markRead, openRoom, revealOlder, type OutgoingFile } from '../../services/chat';
 import { useChatView } from '../chat/chatView';
@@ -71,6 +73,8 @@ import { useFileDrop } from '../chat/useFileDrop';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { DRAG_USER, dragKind } from '../calendar/dragState';
 import { featureOn, type Disabled } from '../../lib/boards/features';
+import { checkboxStatus, sortSubtasks, SUBTASK_SORTS, type SubtaskSort } from '../../lib/boards/subtaskRows';
+import { useLinkChoices } from './MarkAsMenu';
 import { ApprovalsSection } from './Approvals';
 import { WatchersSection } from './Watchers';
 import { GitSection, ReleaseValues } from './GitLinks';
@@ -179,6 +183,7 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
       <div ref={scroller} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" data-testid="task-scroll">
         <div className="flex flex-col gap-5 px-5 pb-6 pt-4">
           <TitleEditor task={task} canEdit={canEdit} />
+          {task.parentId ? <SubtaskOfLine task={task} /> : null}
           <TaskDates id={task.id} />
           <DescriptionEditor task={task} canEdit={canEdit} attachments={on(BoardFeature.ATTACHMENTS)} />
           {on(BoardFeature.ATTACHMENTS) ? <TaskFiles task={task} canEdit={canEdit} /> : null}
@@ -191,7 +196,7 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
           {on(BoardFeature.MILESTONES) && !task.parentId ? <TaskMilestones taskId={task.id} canEdit={canEdit} /> : null}
           {/* Checklists: their own subscriber (a toggle re-renders that section only, ADR-0058 §2). */}
           {on(BoardFeature.CHECKLISTS) ? <Checklists taskId={task.id} workspaceId={task.workspaceId} canEdit={canEdit} subtasks={on(BoardFeature.SUBTASKS) && !task.parentId} /> : null}
-          {on(BoardFeature.SUBTASKS) ? <Subtasks task={task} ids={detail?.subtasks ?? []} canCreate={hasBit(perms, CREATE_TASKS) && !scoped} /> : null}
+          {on(BoardFeature.SUBTASKS) ? <Subtasks task={task} ids={detail?.subtasks ?? []} canCreate={hasBit(perms, CREATE_TASKS) && !scoped} canEdit={canEdit} /> : null}
           {on(BoardFeature.RELATIONS) ? <Relations task={task} ids={detail?.related ?? []} canEdit={canEdit} /> : null}
           {room ? <Activity task={task} room={room} toEnd={toEnd} commentsOff={!on(BoardFeature.COMMENTS)} /> : <div className="grid h-16 place-items-center"><Spinner /></div>}
         </div>
@@ -878,7 +883,7 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
             <button type="button" disabled={!canEdit} className={cx(valueBtn, !parent && 'text-muted')} data-testid="prop-parent">
               {parent ? (
                 <>
-                  <span className="tabular-nums text-muted">{parent.key}</span> <span className="truncate">{parent.title}</span>
+                  <span className="shrink-0 whitespace-nowrap tabular-nums text-muted">{parent.key}</span> <span className="min-w-0 truncate">{parent.title}</span>
                 </>
               ) : (
                 t('boards.noParent')
@@ -959,52 +964,6 @@ function useTaskChoices(boardId: string, exclude: string, open: boolean): Choice
   }, [open, boardId]);
   return useMemo(() => taskChoices(tasks, boardId, exclude), [tasks, boardId, exclude]);
 }
-
-/** Typing pause before a relation search request: one query per word, not per key. */
-const LINK_DEBOUNCE_MS = 250;
-
-/**
- * The relation picker's choices (CBF-47): the board's tasks at once, and for the typed text the
- * workspace search (GET …/tasks/search — the server keeps only the boards the caller sees) over
- * every board, its hits first; each row names its board. `loading` — the board or the search.
- */
-function useLinkChoices(task: Task, open: boolean): { choices: Choice[]; loading: boolean; onInput: (text: string) => void } {
-  const tasks = useBoards((s) => (open ? s.tasks : null));
-  const boardLoading = useBoards((s) => open && s.load[task.boardId] === 'loading');
-  const names = useBoards(useShallow((s) => (open ? workspaceBoards(s.boards, task.workspaceId).map((b) => `${b.id}\u0000${b.emoji || '📋'} ${b.name}`) : NO_NAMES)));
-  const [q, setQ] = useState('');
-  const [found, setFound] = useState<{ q: string; ids: string[] } | null>(null);
-  const query = open ? q.trim() : '';
-  useEffect(() => {
-    if (open) void ensureBoardTasks(task.boardId);
-  }, [open, task.boardId]);
-  useEffect(() => {
-    if (!query) return;
-    const ctl = new AbortController();
-    const timer = setTimeout(() => {
-      searchAllTasks(task.workspaceId, query, 'all', ctl.signal).then(
-        (ids) => setFound({ q: query, ids }),
-        (e: unknown) => {
-          if (ctl.signal.aborted) return;
-          log.warn('relation search failed', e);
-          setFound({ q: query, ids: [] });
-        },
-      );
-    }, LINK_DEBOUNCE_MS);
-    return () => {
-      clearTimeout(timer);
-      ctl.abort();
-    };
-  }, [task.workspaceId, query]);
-  const ids = query && found ? found.ids : NO_NAMES;
-  const choices = useMemo(() => {
-    const nameOf = new Map(names.map((x) => x.split('\u0000') as [string, string]));
-    return linkChoices(tasks, task.boardId, task.id, ids, (b) => nameOf.get(b) ?? '');
-  }, [tasks, task.boardId, task.id, ids, names]);
-  return { choices, loading: boardLoading || (!!query && found?.q !== query), onInput: setQ };
-}
-
-const NO_NAMES: string[] = [];
 
 function ParentMenu({ task, children }: { task: Task; children: ReactNode }): ReactNode {
   const [open, setOpen] = useState(false);
@@ -1144,6 +1103,35 @@ const AssigneeRow = memo(function AssigneeRow({ task, userId, lead, note, canEdi
 
 // ------------------------------------------------------------------ subtasks / relations
 
+/**
+ * A subtask's parent line under the title: «Подзадача от ◐ KEY Заголовок
+ * 17/18» — the parent's status glyph, key, title and subtask progress; a click opens the parent.
+ * Rendered by the full-screen task view and this side panel (the phone) alike.
+ */
+export const SubtaskOfLine = memo(function SubtaskOfLine({ task }: { task: Task }): ReactNode {
+  const parent = useBoards((s) => (task.parentId ? s.tasks[task.parentId] : undefined));
+  const status = useBoards((s) => (parent ? s.boards[parent.boardId]?.statuses.find((st) => st.id === parent.statusId) : undefined));
+  if (!parent) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => useBoardsUi.getState().openTask(parent.id)}
+      className="-mx-1 flex max-w-full min-w-0 items-center gap-1.5 self-start rounded-[var(--radius-row)] px-1 py-0.5 text-control text-muted hover:bg-hover hover:text-fg"
+      data-testid="subtask-of"
+    >
+      <span className="shrink-0">{t('boards.subtaskOf')}</span>
+      <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
+      <span className="shrink-0 text-caption font-medium tabular-nums">{parent.key}</span>
+      <span className="min-w-0 flex-1 truncate">{parent.title}</span>
+      {parent.subtaskCount ? (
+        <span className="shrink-0 text-caption tabular-nums" aria-label={t('boards.sub.progress', { done: parent.subtaskDone, total: parent.subtaskCount })} data-testid="subtask-of-progress">
+          {parent.subtaskDone}/{parent.subtaskCount}
+        </span>
+      ) : null}
+    </button>
+  );
+});
+
 function TaskLine({ id }: { id: string }): ReactNode {
   const x = useBoards((s) => s.tasks[id]);
   const status = useBoards((s) => (x ? s.boards[x.boardId]?.statuses.find((st) => st.id === x.statusId) : undefined));
@@ -1158,9 +1146,121 @@ function TaskLine({ id }: { id: string }): ReactNode {
   );
 }
 
-export function Subtasks({ task, ids, canCreate }: { task: Task; ids: string[]; canCreate: boolean }): ReactNode {
+/** The «Подзадачи» progress ring: a quiet 16px arc, drawn once — no animation. */
+const ProgressRing = memo(function ProgressRing({ done, total }: { done: number; total: number }): ReactNode {
+  const frac = total > 0 ? Math.min(1, done / total) : 0;
+  const r = 6;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg viewBox="0 0 16 16" className="size-3.5 shrink-0" aria-hidden>
+      <circle cx="8" cy="8" r={r} fill="none" strokeWidth="2" style={{ stroke: 'var(--color-line)' }} />
+      <circle cx="8" cy="8" r={r} fill="none" strokeWidth="2" strokeLinecap="round" style={{ stroke: 'var(--color-accent)' }} strokeDasharray={c} strokeDashoffset={c * (1 - frac)} transform="rotate(-90 8 8)" />
+    </svg>
+  );
+});
+
+/**
+ * A subtask's row in the section: the hover checkbox completes it (the status
+ * glyph hides under it), the status / priority / assignee change right in the row, the rest of the
+ * row opens the task. A leaf: one subtask re-render per its own update.
+ */
+const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone }: { id: string; canEdit: boolean; showDone: boolean }): ReactNode {
+  const x = useBoards((s) => s.tasks[id]);
+  const status = useBoards((s) => (x ? s.boards[x.boardId]?.statuses.find((st) => st.id === x.statusId) : undefined));
+  if (!x) return null;
+  const done = doneType(status?.type);
+  if (!showDone && done) return null;
+  // Where the checkbox moves the row (undefined → the board has no done status to go to).
+  const to = checkboxStatus(useBoards.getState().boards[x.boardId]?.statuses ?? [], done);
+  const open = (): void => useBoardsUi.getState().openTask(id);
+  return (
+    <div className="group/sub flex h-8 items-center gap-2 rounded-[var(--radius-row)] pl-2 pr-1 hover:bg-hover" data-testid="subtask-row">
+      <span className="relative grid size-4 shrink-0 place-items-center">
+        {(!done || !to) && (canEdit || !done) ? (
+          <StatusMenu boardId={x.boardId} value={x.statusId} onPick={(s) => void pickStatus(id, s, false)}>
+            <button
+              type="button"
+              disabled={!canEdit}
+              aria-label={t('boards.f.status')}
+              className={cx('grid size-4 place-items-center rounded-full transition-opacity duration-[var(--motion-fast)] disabled:cursor-default', done && to && 'pointer-events-none opacity-0')}
+              data-testid="subtask-status"
+            >
+              <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
+            </button>
+          </StatusMenu>
+        ) : null}
+        {to && (canEdit || done) ? (
+          <button
+            type="button"
+            disabled={!canEdit}
+            aria-label={t(done ? 'boards.subtaskReopen' : 'boards.subtaskComplete')}
+            onClick={() => to !== x.statusId && void pickStatus(id, to, false)}
+            className={cx(
+              'absolute inset-0 grid place-items-center rounded-full border transition-opacity duration-[var(--motion-fast)] disabled:cursor-default',
+              done ? 'border-accent bg-accent text-on-accent' : 'border-line text-transparent opacity-0 hover:border-accent group-hover/sub:opacity-100',
+            )}
+            data-testid="subtask-check"
+          >
+            <Check className="size-3" aria-hidden />
+          </button>
+        ) : null}
+      </span>
+      <button type="button" onClick={open} className="flex min-w-0 flex-1 items-center gap-2 text-left" data-testid="subtask-open">
+        <span className="shrink-0 text-caption tabular-nums text-muted">{x.key}</span>
+        <span className={cx('min-w-0 flex-1 truncate text-control', done && 'text-muted line-through')}>{x.title}</span>
+      </button>
+      {x.priority !== TaskPriority.NONE ? (
+        <PriorityMenu value={x.priority} onPick={(p) => p !== x.priority && void updateTask(id, { priority: p })}>
+          <button type="button" disabled={!canEdit} aria-label={t('boards.f.priority')} className="grid size-5 shrink-0 place-items-center rounded-full disabled:cursor-default" data-testid="subtask-priority">
+            <PriorityIcon priority={x.priority} />
+          </button>
+        </PriorityMenu>
+      ) : null}
+      <AssigneeMenu
+        workspaceId={x.workspaceId}
+        boardId={x.boardId}
+        value={x.assignees.map((a) => a.userId)}
+        onToggle={(u) => void setAssignees(id, toggleAssignee(draftsOf(x.assignees), u))}
+        onNone={() => void setAssignees(id, [])}
+        align="end"
+      >
+        <button
+          type="button"
+          disabled={!canEdit}
+          aria-label={t('boards.f.assignee')}
+          className={cx('grid size-5 shrink-0 place-items-center rounded-full text-faint disabled:cursor-default', !x.assignees.length && 'opacity-0 transition-opacity duration-[var(--motion-fast)] group-hover/sub:opacity-100')}
+          data-testid="subtask-assignee"
+        >
+          {x.assignees.length === 0 ? <UserRound className="size-3.5" aria-hidden /> : x.assignees[0] ? <MemberAvatar workspaceId={x.workspaceId} userId={x.assignees[0].userId} size={16} /> : null}
+        </button>
+      </AssigneeMenu>
+    </div>
+  );
+});
+
+const SUBTASK_SORT_LABEL: Readonly<Record<SubtaskSort, MessageKey>> = {
+  manual: 'boards.subtaskSort.manual',
+  status: 'boards.f.status',
+  priority: 'boards.f.priority',
+  title: 'boards.subtaskSort.title',
+};
+
+/**
+ * The task's «Подзадачи» section: collapses (remembered), the
+ * progress ring and counter, its own «+» and menu (ordering, done visibility). Rows are sorted
+ * outside the store: two shallow slices — the tasks themselves and their boards.
+ */
+export function Subtasks({ task, ids, canCreate, canEdit }: { task: Task; ids: string[]; canCreate: boolean; canEdit: boolean }): ReactNode {
   const [adding, setAdding] = useState(false);
   const [v, setV] = useState('');
+  const collapsed = useBoardsUi((s) => s.subtasksCollapsed);
+  const sort = useBoardsUi((s) => s.subtasksSort);
+  const showDone = useBoardsUi((s) => s.subtasksShowDone);
+  const rows = useBoards(useShallow((s) => ids.map((id) => s.tasks[id])));
+  const boardIds = useMemo(() => [...new Set(rows.flatMap((t) => (t ? [t.boardId] : [])))], [rows]);
+  const boards = useBoards(useShallow((s) => boardIds.map((id) => s.boards[id])));
+  const boardMap = useMemo(() => Object.fromEntries(boards.flatMap((b) => (b ? [[b.id, b] as const] : []))), [boards]);
+  const sorted = useMemo(() => sortSubtasks(rows, boardMap, sort), [rows, boardMap, sort]);
   const add = async (): Promise<void> => {
     const title = v.trim();
     if (!title) {
@@ -1175,39 +1275,96 @@ export function Subtasks({ task, ids, canCreate }: { task: Task; ids: string[]; 
     });
   };
   if (task.parentId && ids.length === 0) return null;
+  const canAdd = canCreate && !task.parentId;
   return (
     <section className="flex flex-col gap-0.5" aria-label={t('boards.subtasks')} data-testid="task-subtasks">
-      <h3 className="flex items-center gap-1.5 pb-1 text-caption font-semibold text-muted">
-        <GitFork className="size-3.5" aria-hidden /> {t('boards.subtasks')}
-        {task.subtaskCount ? <span className="font-normal tabular-nums">{task.subtaskDone}/{task.subtaskCount}</span> : null}
-      </h3>
-      {ids.map((id) => (
-        <TaskLine key={id} id={id} />
-      ))}
-      {adding ? (
-        <input
-          autoFocus
-          value={v}
-          maxLength={TITLE_MAX}
-          onChange={(e) => setV(e.target.value)}
-          onBlur={() => void add()}
-          onKeyDown={(e) => {
-            e.stopPropagation();
-            if (e.key === 'Enter') void add();
-            if (e.key === 'Escape') {
-              setV('');
-              setAdding(false);
-            }
-          }}
-          placeholder={t('boards.subtaskPlaceholder')}
-          className="selectable h-8 rounded-[var(--radius-row)] border border-accent bg-elev px-2 text-control outline-none"
-          data-testid="subtask-input"
-        />
-      ) : canCreate && !task.parentId ? (
-        <button type="button" onClick={() => setAdding(true)} className="flex h-8 items-center gap-1.5 self-start rounded-[var(--radius-row)] px-2 text-control text-muted hover:bg-hover hover:text-fg" data-testid="subtask-add">
-          <Plus className="size-3.5" aria-hidden /> {t('boards.addSubtask')}
+      <div className="-ml-1 flex items-center gap-1 pb-0.5">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={() => useBoardsUi.getState().toggleSubtasksCollapsed()}
+          className="flex h-8 min-w-0 items-center gap-1.5 self-start rounded-[var(--radius-row)] px-1 text-caption font-semibold text-muted hover:bg-hover hover:text-fg"
+          data-testid="subtasks-toggle"
+        >
+          <ChevronRight className={cx('size-3.5 shrink-0 transition-transform duration-[var(--motion-fast)]', !collapsed && 'rotate-90')} aria-hidden />
+          <GitFork className="size-3.5 shrink-0" aria-hidden />
+          {t('boards.subtasks')}
+          {task.subtaskCount ? (
+            <span className="flex shrink-0 items-center gap-1 font-normal" aria-label={t('boards.sub.progress', { done: task.subtaskDone, total: task.subtaskCount })} data-testid="subtasks-progress">
+              <ProgressRing done={task.subtaskDone} total={task.subtaskCount} />
+              <span className="tabular-nums">{task.subtaskDone}/{task.subtaskCount}</span>
+            </span>
+          ) : null}
         </button>
-      ) : null}
+        <span className="min-w-0 flex-1" />
+        {canAdd ? (
+          <IconButton size="sm" label={t('boards.addSubtask')} onClick={() => setAdding(true)} data-testid="subtasks-add">
+            <Plus className="size-3.5" aria-hidden />
+          </IconButton>
+        ) : null}
+        <Dropdown.Root modal={false}>
+          <Dropdown.Trigger asChild>
+            <IconButton size="sm" label={t('boards.subtasks')} data-testid="subtasks-menu">
+              <Ellipsis className="size-3.5" aria-hidden />
+            </IconButton>
+          </Dropdown.Trigger>
+          <Dropdown.Portal>
+            <Dropdown.Content className={cx(menuBox, 'w-56')} sideOffset={4} align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
+              <Dropdown.Sub>
+                <Dropdown.SubTrigger className={cx(menuItem, 'group data-[state=open]:not-data-[highlighted]:bg-hover')}>
+                  {t('boards.subtaskSort')}
+                  <ChevronRight className="ml-auto size-4" aria-hidden />
+                </Dropdown.SubTrigger>
+                <Dropdown.Portal>
+                  <Dropdown.SubContent className={cx(menuBox, 'w-44')} sideOffset={4} collisionPadding={16}>
+                    {SUBTASK_SORTS.map((s) => (
+                      <Dropdown.Item key={s} className={cx(menuItem, 'relative pl-7')} onSelect={() => useBoardsUi.getState().setSubtasksSort(s)} data-testid={`subtasks-sort-${s}`}>
+                        <span className={cx('absolute left-2.5 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-fg transition-opacity', sort !== s && 'opacity-0')} aria-hidden />
+                        {t(SUBTASK_SORT_LABEL[s])}
+                      </Dropdown.Item>
+                    ))}
+                  </Dropdown.SubContent>
+                </Dropdown.Portal>
+              </Dropdown.Sub>
+              <Dropdown.CheckboxItem className={cx(menuItem, 'relative pl-7')} checked={showDone} onCheckedChange={(v2) => useBoardsUi.getState().setSubtasksShowDone(v2 === true)} data-testid="subtasks-show-done">
+                <span className="absolute left-1.5 grid size-4 place-items-center">{<Check className="size-3" aria-hidden />}</span>
+                {t('boards.subtasksShowDone')}
+              </Dropdown.CheckboxItem>
+            </Dropdown.Content>
+          </Dropdown.Portal>
+        </Dropdown.Root>
+      </div>
+      {collapsed ? null : (
+        <>
+          {sorted.map((id) => (
+            <SubtaskRow key={id} id={id} canEdit={canEdit} showDone={showDone} />
+          ))}
+          {adding ? (
+            <input
+              autoFocus
+              value={v}
+              maxLength={TITLE_MAX}
+              onChange={(e) => setV(e.target.value)}
+              onBlur={() => void add()}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') void add();
+                if (e.key === 'Escape') {
+                  setV('');
+                  setAdding(false);
+                }
+              }}
+              placeholder={t('boards.subtaskPlaceholder')}
+              className="selectable h-8 rounded-[var(--radius-row)] border border-accent bg-elev px-2 text-control outline-none"
+              data-testid="subtask-input"
+            />
+          ) : canAdd ? (
+            <button type="button" onClick={() => setAdding(true)} className="flex h-8 items-center gap-1.5 self-start rounded-[var(--radius-row)] px-2 text-control text-muted hover:bg-hover hover:text-fg" data-testid="subtask-add">
+              <Plus className="size-3.5" aria-hidden /> {t('boards.addSubtask')}
+            </button>
+          ) : null}
+        </>
+      )}
     </section>
   );
 }

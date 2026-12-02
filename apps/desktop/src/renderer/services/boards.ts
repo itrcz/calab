@@ -211,6 +211,18 @@ export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
       // Purged, or a scoped viewer lost the card (ADR-0059: TASK_DELETE without `purged` = the card is gone for him).
       const scoped = !!s.boards[ev.value.boardId]?.taskScoped;
       s.removeTask(ev.value.taskId);
+      // Its row leaves any parent's section list too: that list lives until the next GET.
+      useTaskDetails.setState((st) => {
+        let gone = false;
+        const byTask = { ...st.byTask };
+        for (const [id, d] of Object.entries(byTask)) {
+          if (d.subtasks.includes(ev.value.taskId)) {
+            byTask[id] = { ...d, subtasks: d.subtasks.filter((x) => x !== ev.value.taskId) };
+            gone = true;
+          }
+        }
+        return gone ? { byTask } : {};
+      });
       if (ev.value.purged || scoped) {
         useInbox.getState().removeTask(ev.value.taskId);
       }
@@ -256,6 +268,18 @@ function onTask(task: Task): void {
     return;
   }
   s.upsertTask(task);
+  // A subtask born under a parent whose page is open (a teammate's create, ⌘⇧O elsewhere): its row
+  // joins the section's list, which only GET answers fill otherwise. The ring is already
+  // live through TASK_UPDATE; without this the section showed 1/4 with a single row.
+  if (task.parentId) {
+    const d = useTaskDetails.getState().byTask[task.parentId];
+    if (d && !d.subtasks.includes(task.id)) {
+      useTaskDetails.setState((st) => {
+        const p = st.byTask[task.parentId!];
+        return p && !p.subtasks.includes(task.id) ? { byTask: { ...st.byTask, [task.parentId!]: { ...p, subtasks: [...p.subtasks, task.id] } } } : {};
+      });
+    }
+  }
 }
 
 /** The task's last notice (not my own action): why «Непрочитанное» lists it. */

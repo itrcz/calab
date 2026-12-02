@@ -20,12 +20,13 @@ import { Checklists } from './Checklists';
 import { GitSection } from './GitLinks';
 import { MemberAvatar } from './menus';
 import { hasBit, mayEditTask, CREATE_TASKS, MANAGE_BOARD } from './model';
-import { Activity, ArchivedBanner, CommentBox, DescriptionEditor, FilesJump, Prop, TaskFiles, Properties, Relations, Subtasks, TaskMoreMenu, TitleEditor, lacksFiles, useMoveTargets, useRefetchLostFiles, valueBtn } from './TaskPanel';
+import { Activity, ArchivedBanner, CommentBox, DescriptionEditor, FilesJump, Prop, SubtaskOfLine, TaskFiles, Properties, Relations, Subtasks, TaskMoreMenu, TitleEditor, lacksFiles, useMoveTargets, useRefetchLostFiles, valueBtn } from './TaskPanel';
 import { TaskDates } from './TaskDates';
 import { TaskMilestones } from './TaskMilestones';
 import { boardOrder, keepOrder, positionOf, stepTask, taskNav } from './taskOrder';
 import { useDisabledFeatures, useMatchCtx, useViewKind } from './useBoardView';
 import { useBoardScoped, useTaskPerms } from './useTaskPerms';
+import { MarkAsPicker } from './MarkAsMenu';
 import { WatchersSection } from './Watchers';
 
 /**
@@ -51,7 +52,7 @@ function stepTo(id: string): void {
 export function TaskView({ taskId, boardId, workspaceId, boardRef }: { taskId: string; boardId: string; workspaceId: string; boardRef: RefObject<HTMLElement | null> }): ReactNode {
   const task = useBoards((s) => s.tasks[taskId]);
   const root = useRef<HTMLElement>(null);
-  const order = useOrder(boardId, workspaceId, taskId);
+  const order = useOrder(boardId, workspaceId, taskId, task?.parentId);
   useRefetchLostFiles(taskId, lacksFiles(task));
   useEffect(() => {
     // A task already loaded in this session (switching tabs, ↑/↓ back) is not fetched again: it is
@@ -65,6 +66,14 @@ export function TaskView({ taskId, boardId, workspaceId, boardRef }: { taskId: s
     // The board's focus follows the task (Linear): back on the board, the last one seen is marked.
     useBoardsUi.getState().setFocused(taskId);
   }, [taskId]);
+  // A subtask pages through its siblings (below): the parent's subtask list is fetched once — the
+  // task's own answer carries the parent card, not its children.
+  useEffect(() => {
+    const p = task?.parentId;
+    if (!p || loaded.has(p) || useTaskDetails.getState().byTask[p]?.subtasks) return;
+    loaded.add(p);
+    void loadTask(p);
+  }, [task?.parentId]);
   // ↑/↓ and J/K come through the board keys (useBoardHotkeys) — one listener; this is its handle.
   const latest = useRef({ order, taskId });
   useEffect(() => {
@@ -94,6 +103,8 @@ export function TaskView({ taskId, boardId, workspaceId, boardRef }: { taskId: s
       });
     };
   }, [boardRef, opener]);
+  // ⌘⇧P with the task open: the «Подзадача от…» picker lives here, the card under it is inert.
+  const markSeq = useBoardsUi((s) => (s.taskId === taskId && s.menu?.taskId === taskId && s.menu.kind === 'markSub' ? s.menu.seq : 0));
   return (
     <section ref={root} tabIndex={-1} className="mat-content absolute inset-0 z-[var(--z-sticky)] flex min-w-0 flex-col outline-none" aria-label={task ? `${task.key} ${task.title}` : t('boards.task')} data-testid="task-panel" data-view="full">
       {task ? (
@@ -101,6 +112,7 @@ export function TaskView({ taskId, boardId, workspaceId, boardRef }: { taskId: s
           <TaskBar task={task} boardId={boardId} workspaceId={workspaceId} order={order} />
           <ArchivedBanner task={task} />
           <TaskBody task={task} />
+          {markSeq ? <MarkAsPicker task={task} kind="subOf" req={{ open: true, onOpenChange: () => useBoardsUi.getState().closeMenu() }} onDone={() => useBoardsUi.getState().closeMenu()} /> : null}
         </>
       ) : (
         <div className="grid flex-1 place-items-center">
@@ -114,21 +126,25 @@ export function TaskView({ taskId, boardId, workspaceId, boardRef }: { taskId: s
 /**
  * The order of the view under the task, recomputed when its inputs change (prefs, view kind, the
  * board's columns) or the task does — not on every store change. «Мои задачи» is read off its rows.
+ * A subtask steps through its siblings instead (Linear): once the parent's subtask list is
+ * loaded (TaskView fetches it), it is the order, so ↑/↓ and «1 / 18» stay within the parent.
  */
-function useOrder(boardId: string, workspaceId: string, taskId: string): readonly string[] {
+function useOrder(boardId: string, workspaceId: string, taskId: string, parentId: string | undefined): readonly string[] {
   const prefs = useBoardsUi((s) => prefsOf(s, boardId));
   const kind = useViewKind(boardId);
   const ctx = useMatchCtx(boardId);
   const board = useBoards((s) => s.boards[boardId]);
   const columns = useBoards((s) => s.columns[boardId]);
+  const siblings = useTaskDetails((s) => (parentId ? (s.byTask[parentId]?.subtasks ?? null) : null));
   const fresh = useMemo(
     () => {
+      if (siblings?.includes(taskId)) return siblings;
       if (boardId === MY_TASKS) return myTasksOrder();
       return board ? boardOrder(useBoards.getState(), board, prefs, kind, ctx, workspaceId) : [];
     },
     // `columns` and `taskId` stand for what is read through getState() / the rows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [boardId, board, columns, prefs, kind, ctx, workspaceId, taskId],
+    [boardId, board, columns, prefs, kind, ctx, workspaceId, taskId, siblings],
   );
   const [kept, setKept] = useState<{ fresh: readonly string[]; order: readonly string[] }>({ fresh, order: fresh });
   if (kept.fresh !== fresh) setKept({ fresh, order: keepOrder(kept.order, fresh, taskId) });
@@ -260,11 +276,12 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
           <div className="px-6 pb-10 pt-8 min-[1200px]:px-12">
             <div className="mx-auto flex max-w-[760px] flex-col gap-5">
               <TitleEditor task={task} canEdit={canEdit} large />
+              {task.parentId ? <SubtaskOfLine task={task} /> : null}
               <TaskDates id={task.id} />
               <DescriptionEditor task={task} canEdit={canEdit} attachments={on(BoardFeature.ATTACHMENTS)} />
               {on(BoardFeature.ATTACHMENTS) ? <TaskFiles task={task} canEdit={canEdit} /> : null}
               {on(BoardFeature.GIT_LINKS) ? <GitSection taskId={task.id} /> : null}
-              {on(BoardFeature.SUBTASKS) ? <Subtasks task={task} ids={subtasks ?? NONE} canCreate={hasBit(perms, CREATE_TASKS) && !scoped} /> : null}
+              {on(BoardFeature.SUBTASKS) ? <Subtasks task={task} ids={subtasks ?? NONE} canCreate={hasBit(perms, CREATE_TASKS) && !scoped} canEdit={canEdit} /> : null}
               {on(BoardFeature.CHECKLISTS) ? <Checklists taskId={task.id} workspaceId={task.workspaceId} canEdit={canEdit} subtasks={on(BoardFeature.SUBTASKS) && !task.parentId} /> : null}
               {on(BoardFeature.MILESTONES) && !task.parentId ? <TaskMilestones taskId={task.id} canEdit={canEdit} /> : null}
               {on(BoardFeature.RELATIONS) ? <Relations task={task} ids={related ?? NONE} canEdit={canEdit} /> : null}
