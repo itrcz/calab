@@ -507,6 +507,26 @@ test('tfa-settings', async ({ open, win, mock, shot }) => {
   await win.getByTestId('toast').locator('button[aria-label="Закрыть уведомление"]').evaluate((b) => (b as HTMLButtonElement).click());
   await expect(win.getByTestId('toast')).toHaveCount(0);
   await checkpoint(shot, 'tfa-security-on');
+  // «Создать новые»: a code from the app, then the same sheet of codes («Готово» after the checkbox).
+  await win.getByTestId('tfa-regenerate').click();
+  const regen = win.getByRole('dialog', { name: 'Новые резервные коды' });
+  await expect(regen.getByTestId('tfa-code')).toBeFocused();
+  await checkpoint(shot, 'tfa-regen');
+  mock.setRequireTwoFactor(IDS.workspaces.main, false); // the answer's status frees «Отключить»
+  await regen.getByTestId('tfa-code').fill(MOCK_TOTP_CODE);
+  const fresh = win.getByRole('dialog', { name: 'Сохраните резервные коды' });
+  await expect(fresh.getByTestId('tfa-done')).toBeDisabled();
+  await fresh.getByTestId('tfa-codes-saved').check();
+  await fresh.getByTestId('tfa-done').click();
+  await win.getByTestId('toast').locator('button[aria-label="Закрыть уведомление"]').evaluate((b) => (b as HTMLButtonElement).click());
+  await expect(win.getByTestId('toast')).toHaveCount(0);
+  // «Отключить»: the password and a code; a wrong password stays in the dialog with its error.
+  await win.getByTestId('tfa-disable').click();
+  const off = win.getByRole('dialog', { name: 'Отключить двухфакторную аутентификацию?' });
+  await expect(off.getByTestId('tfa-disable-submit')).toBeDisabled();
+  await checkpoint(shot, 'tfa-disable');
+  await off.getByTestId('tfa-disable-toggle').click();
+  await expect(off.getByTestId('tfa-recovery')).toBeVisible();
 });
 
 /** The second sign-in step: the code from the app (a wrong one), then a recovery code. */

@@ -481,6 +481,16 @@ test('m-tfa-settings', async ({ page }) => {
   // The «включена» toast is timing: closed before the shot.
   while (await page.getByTestId('toast').count()) await page.getByTestId('toast').first().getByRole('button', { name: 'Закрыть' }).tap();
   await checkpoint(page, 'm-tfa-security-on');
+  // «Создать новые» and «Отключить»: the dialogs as sheets.
+  await settings.getByTestId('tfa-regenerate').tap();
+  const regen = page.getByRole('dialog', { name: 'Новые резервные коды' });
+  await expect(regen.getByTestId('tfa-code')).toBeVisible();
+  await checkpoint(page, 'm-tfa-regen');
+  await regen.getByRole('button', { name: 'Отмена' }).tap();
+  await settings.getByTestId('tfa-disable').tap();
+  const off = page.getByRole('dialog', { name: 'Отключить двухфакторную аутентификацию?' });
+  await expect(off.getByTestId('tfa-disable-submit')).toBeDisabled();
+  await checkpoint(page, 'm-tfa-disable');
 });
 
 // A workspace that requires the factor: the lock with the wizard, the switcher above it.
