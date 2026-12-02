@@ -321,6 +321,54 @@ UPDATE board_milestones SET position = $2 WHERE id = $1;
 -- name: DeleteBoardMilestone :execrows
 DELETE FROM board_milestones WHERE id = $1 AND board_id = $2;
 
+-- ---- projects (ADR-0175) ----
+
+-- name: ListBoardProjects :many
+SELECT * FROM board_projects WHERE board_id = ANY(sqlc.arg('board_ids')::uuid[]) ORDER BY board_id, position, id;
+
+-- name: GetBoardProject :one
+SELECT * FROM board_projects WHERE id = $1;
+
+-- name: CreateBoardProject :one
+INSERT INTO board_projects (board_id, name, description, status, lead_id, start_on, target_on, position, created_by)
+VALUES (sqlc.arg('board_id'), sqlc.arg('name'), sqlc.arg('description'), sqlc.arg('status'), sqlc.narg('lead_id'),
+        sqlc.narg('start_on'), sqlc.narg('target_on'), sqlc.arg('position'), sqlc.narg('created_by'))
+RETURNING *;
+
+-- name: UpdateBoardProject :one
+-- Writes the whole mutable row (internal/boards merges the request into the current values).
+UPDATE board_projects SET
+    name = sqlc.arg('name'), description = sqlc.arg('description'), status = sqlc.arg('status'),
+    lead_id = sqlc.narg('lead_id'), start_on = sqlc.narg('start_on'), target_on = sqlc.narg('target_on'),
+    updated_at = now()
+WHERE id = sqlc.arg('id') AND board_id = sqlc.arg('board_id')
+RETURNING *;
+
+-- name: SetBoardProjectPosition :exec
+UPDATE board_projects SET position = $2 WHERE id = $1;
+
+-- name: DeleteBoardProject :many
+-- Deletes the project; the FK clears project_id of its tasks, returned here (for TASK_UPDATE).
+WITH gone AS (
+    DELETE FROM board_projects p WHERE p.id = sqlc.arg('id') AND p.board_id = sqlc.arg('board_id') RETURNING p.id
+)
+SELECT t.id FROM tasks t JOIN gone g ON g.id = t.project_id;
+
+-- name: BoardProjectProgress :many
+-- Tasks of the board's projects by status type (ADR-0175 §5): live tasks and archived finished ones.
+SELECT t.project_id::uuid AS project_id, st.type, count(*)::integer AS n
+FROM tasks t JOIN board_statuses st ON st.id = t.status_id
+WHERE t.board_id = $1 AND t.project_id IS NOT NULL
+  AND (t.archived_at IS NULL OR st.type IN ('completed', 'cancelled'))
+GROUP BY t.project_id, st.type;
+
+-- name: MoveSubtasksToProject :many
+-- ADR-0175 §7: the subtasks of a task (archived ones too) go into a project and lose the parent
+-- and its milestone (ADR-0063).
+UPDATE tasks SET project_id = sqlc.arg('project_id'), parent_id = NULL, task_milestone_id = NULL, updated_at = now()
+WHERE parent_id = sqlc.arg('parent_id')
+RETURNING id, board_id, archived_at;
+
 -- ---- views ----
 
 -- name: ListBoardViews :many
@@ -374,11 +422,12 @@ INSERT INTO rooms (workspace_id, type, name, position) VALUES ($1, 'task', $2, 0
 -- name: InsertTask :one
 INSERT INTO tasks (board_id, number, title, description, status_id, priority, created_by, estimate,
                    start_on, due_on, parent_id, milestone_id, position, room_id, started_at, completed_at, completed_by,
-                   approval_required)
+                   approval_required, project_id)
 VALUES (sqlc.arg('board_id'), sqlc.arg('number'), sqlc.arg('title'), sqlc.arg('description'), sqlc.arg('status_id'),
         sqlc.arg('priority'), sqlc.arg('created_by'), sqlc.narg('estimate'), sqlc.narg('start_on'), sqlc.narg('due_on'),
         sqlc.narg('parent_id'), sqlc.narg('milestone_id'), sqlc.arg('position'), sqlc.arg('room_id'),
-        sqlc.narg('started_at'), sqlc.narg('completed_at'), sqlc.narg('completed_by'), sqlc.arg('approval_required'))
+        sqlc.narg('started_at'), sqlc.narg('completed_at'), sqlc.narg('completed_by'), sqlc.arg('approval_required'),
+        sqlc.narg('project_id'))
 RETURNING id;
 
 -- name: GetTaskRow :one
@@ -397,13 +446,13 @@ UPDATE tasks SET
     title = sqlc.arg('title'), description = sqlc.arg('description'), status_id = sqlc.arg('status_id'),
     priority = sqlc.arg('priority'), estimate = sqlc.narg('estimate'), start_on = sqlc.narg('start_on'),
     due_on = sqlc.narg('due_on'), parent_id = sqlc.narg('parent_id'), milestone_id = sqlc.narg('milestone_id'),
-    task_milestone_id = sqlc.narg('task_milestone_id'), position = sqlc.arg('position'),
+    task_milestone_id = sqlc.narg('task_milestone_id'), project_id = sqlc.narg('project_id'), position = sqlc.arg('position'),
     started_at = sqlc.narg('started_at'), completed_at = sqlc.narg('completed_at'), completed_by = sqlc.narg('completed_by'), updated_at = now()
 WHERE id = sqlc.arg('id');
 
 -- name: MoveTaskToBoard :exec
 UPDATE tasks SET board_id = sqlc.arg('board_id'), number = sqlc.arg('number'), status_id = sqlc.arg('status_id'),
-    milestone_id = NULL, parent_id = NULL, task_milestone_id = NULL, position = sqlc.arg('position'), updated_at = now()
+    milestone_id = NULL, parent_id = NULL, task_milestone_id = NULL, project_id = NULL, position = sqlc.arg('position'), updated_at = now()
 WHERE id = sqlc.arg('id');
 
 -- name: DetachSubtasks :exec

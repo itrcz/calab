@@ -150,6 +150,41 @@ func (q *Queries) BoardOpenCounts(ctx context.Context, arg BoardOpenCountsParams
 	return items, nil
 }
 
+const boardProjectProgress = `-- name: BoardProjectProgress :many
+SELECT t.project_id::uuid AS project_id, st.type, count(*)::integer AS n
+FROM tasks t JOIN board_statuses st ON st.id = t.status_id
+WHERE t.board_id = $1 AND t.project_id IS NOT NULL
+  AND (t.archived_at IS NULL OR st.type IN ('completed', 'cancelled'))
+GROUP BY t.project_id, st.type
+`
+
+type BoardProjectProgressRow struct {
+	ProjectID uuid.UUID
+	Type      string
+	N         int32
+}
+
+// Tasks of the board's projects by status type (ADR-0175 §5): live tasks and archived finished ones.
+func (q *Queries) BoardProjectProgress(ctx context.Context, boardID uuid.UUID) ([]BoardProjectProgressRow, error) {
+	rows, err := q.db.Query(ctx, boardProjectProgress, boardID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BoardProjectProgressRow{}
+	for rows.Next() {
+		var i BoardProjectProgressRow
+		if err := rows.Scan(&i.ProjectID, &i.Type, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const boardTaskRoomIDs = `-- name: BoardTaskRoomIDs :many
 SELECT room_id FROM tasks WHERE board_id = $1
 `
@@ -526,6 +561,55 @@ func (q *Queries) CreateBoardMilestone(ctx context.Context, arg CreateBoardMiles
 	return i, err
 }
 
+const createBoardProject = `-- name: CreateBoardProject :one
+INSERT INTO board_projects (board_id, name, description, status, lead_id, start_on, target_on, position, created_by)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7, $8, $9)
+RETURNING id, board_id, name, description, status, lead_id, start_on, target_on, position, created_by, created_at, updated_at
+`
+
+type CreateBoardProjectParams struct {
+	BoardID     uuid.UUID
+	Name        string
+	Description string
+	Status      string
+	LeadID      *uuid.UUID
+	StartOn     pgtype.Date
+	TargetOn    pgtype.Date
+	Position    int32
+	CreatedBy   *uuid.UUID
+}
+
+func (q *Queries) CreateBoardProject(ctx context.Context, arg CreateBoardProjectParams) (BoardProject, error) {
+	row := q.db.QueryRow(ctx, createBoardProject,
+		arg.BoardID,
+		arg.Name,
+		arg.Description,
+		arg.Status,
+		arg.LeadID,
+		arg.StartOn,
+		arg.TargetOn,
+		arg.Position,
+		arg.CreatedBy,
+	)
+	var i BoardProject
+	err := row.Scan(
+		&i.ID,
+		&i.BoardID,
+		&i.Name,
+		&i.Description,
+		&i.Status,
+		&i.LeadID,
+		&i.StartOn,
+		&i.TargetOn,
+		&i.Position,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createBoardStatus = `-- name: CreateBoardStatus :one
 INSERT INTO board_statuses (board_id, name, type, color, position, is_default, icon)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -698,6 +782,39 @@ DELETE FROM board_permissions WHERE board_id = $1
 func (q *Queries) DeleteBoardOverrides(ctx context.Context, boardID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteBoardOverrides, boardID)
 	return err
+}
+
+const deleteBoardProject = `-- name: DeleteBoardProject :many
+WITH gone AS (
+    DELETE FROM board_projects p WHERE p.id = $1 AND p.board_id = $2 RETURNING p.id
+)
+SELECT t.id FROM tasks t JOIN gone g ON g.id = t.project_id
+`
+
+type DeleteBoardProjectParams struct {
+	ID      uuid.UUID
+	BoardID uuid.UUID
+}
+
+// Deletes the project; the FK clears project_id of its tasks, returned here (for TASK_UPDATE).
+func (q *Queries) DeleteBoardProject(ctx context.Context, arg DeleteBoardProjectParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, deleteBoardProject, arg.ID, arg.BoardID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteBoardStatus = `-- name: DeleteBoardStatus :execrows
@@ -1229,6 +1346,30 @@ func (q *Queries) GetBoardForUpdate(ctx context.Context, id uuid.UUID) (Board, e
 	return i, err
 }
 
+const getBoardProject = `-- name: GetBoardProject :one
+SELECT id, board_id, name, description, status, lead_id, start_on, target_on, position, created_by, created_at, updated_at FROM board_projects WHERE id = $1
+`
+
+func (q *Queries) GetBoardProject(ctx context.Context, id uuid.UUID) (BoardProject, error) {
+	row := q.db.QueryRow(ctx, getBoardProject, id)
+	var i BoardProject
+	err := row.Scan(
+		&i.ID,
+		&i.BoardID,
+		&i.Name,
+		&i.Description,
+		&i.Status,
+		&i.LeadID,
+		&i.StartOn,
+		&i.TargetOn,
+		&i.Position,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getBoardView = `-- name: GetBoardView :one
 SELECT id, board_id, name, kind, filter, group_by, sort, shared, created_by, position, created_at FROM board_views WHERE id = $1 AND board_id = $2
 `
@@ -1258,7 +1399,7 @@ func (q *Queries) GetBoardView(ctx context.Context, arg GetBoardViewParams) (Boa
 }
 
 const getTaskByNumber = `-- name: GetTaskByNumber :one
-SELECT t.id, t.board_id, t.number, t.title, t.description, t.status_id, t.priority, t.created_by, t.estimate, t.start_on, t.due_on, t.parent_id, t.milestone_id, t.position, t.room_id, t.created_at, t.updated_at, t.started_at, t.completed_at, t.completed_by, t.archived_at, t.approval_required, t.task_milestone_id FROM tasks t JOIN boards b ON b.id = t.board_id
+SELECT t.id, t.board_id, t.number, t.title, t.description, t.status_id, t.priority, t.created_by, t.estimate, t.start_on, t.due_on, t.parent_id, t.milestone_id, t.position, t.room_id, t.created_at, t.updated_at, t.started_at, t.completed_at, t.completed_by, t.archived_at, t.approval_required, t.task_milestone_id, t.project_id FROM tasks t JOIN boards b ON b.id = t.board_id
 WHERE b.workspace_id = $1 AND b.key = $2 AND t.number = $3 AND b.archived_at IS NULL
 `
 
@@ -1295,6 +1436,7 @@ func (q *Queries) GetTaskByNumber(ctx context.Context, arg GetTaskByNumberParams
 		&i.ArchivedAt,
 		&i.ApprovalRequired,
 		&i.TaskMilestoneID,
+		&i.ProjectID,
 	)
 	return i, err
 }
@@ -1422,7 +1564,7 @@ func (q *Queries) GetTaskRoomRef(ctx context.Context, arg GetTaskRoomRefParams) 
 }
 
 const getTaskRow = `-- name: GetTaskRow :one
-SELECT id, board_id, number, title, description, status_id, priority, created_by, estimate, start_on, due_on, parent_id, milestone_id, position, room_id, created_at, updated_at, started_at, completed_at, completed_by, archived_at, approval_required, task_milestone_id FROM tasks WHERE id = $1
+SELECT id, board_id, number, title, description, status_id, priority, created_by, estimate, start_on, due_on, parent_id, milestone_id, position, room_id, created_at, updated_at, started_at, completed_at, completed_by, archived_at, approval_required, task_milestone_id, project_id FROM tasks WHERE id = $1
 `
 
 func (q *Queries) GetTaskRow(ctx context.Context, id uuid.UUID) (Task, error) {
@@ -1452,12 +1594,13 @@ func (q *Queries) GetTaskRow(ctx context.Context, id uuid.UUID) (Task, error) {
 		&i.ArchivedAt,
 		&i.ApprovalRequired,
 		&i.TaskMilestoneID,
+		&i.ProjectID,
 	)
 	return i, err
 }
 
 const getTaskRowForUpdate = `-- name: GetTaskRowForUpdate :one
-SELECT id, board_id, number, title, description, status_id, priority, created_by, estimate, start_on, due_on, parent_id, milestone_id, position, room_id, created_at, updated_at, started_at, completed_at, completed_by, archived_at, approval_required, task_milestone_id FROM tasks WHERE id = $1 FOR UPDATE
+SELECT id, board_id, number, title, description, status_id, priority, created_by, estimate, start_on, due_on, parent_id, milestone_id, position, room_id, created_at, updated_at, started_at, completed_at, completed_by, archived_at, approval_required, task_milestone_id, project_id FROM tasks WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetTaskRowForUpdate(ctx context.Context, id uuid.UUID) (Task, error) {
@@ -1487,6 +1630,7 @@ func (q *Queries) GetTaskRowForUpdate(ctx context.Context, id uuid.UUID) (Task, 
 		&i.ArchivedAt,
 		&i.ApprovalRequired,
 		&i.TaskMilestoneID,
+		&i.ProjectID,
 	)
 	return i, err
 }
@@ -1539,11 +1683,12 @@ func (q *Queries) InsertBoardOverride(ctx context.Context, arg InsertBoardOverri
 const insertTask = `-- name: InsertTask :one
 INSERT INTO tasks (board_id, number, title, description, status_id, priority, created_by, estimate,
                    start_on, due_on, parent_id, milestone_id, position, room_id, started_at, completed_at, completed_by,
-                   approval_required)
+                   approval_required, project_id)
 VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8, $9, $10,
         $11, $12, $13, $14,
-        $15, $16, $17, $18)
+        $15, $16, $17, $18,
+        $19)
 RETURNING id
 `
 
@@ -1566,6 +1711,7 @@ type InsertTaskParams struct {
 	CompletedAt      *time.Time
 	CompletedBy      *uuid.UUID
 	ApprovalRequired int16
+	ProjectID        *uuid.UUID
 }
 
 func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (uuid.UUID, error) {
@@ -1588,6 +1734,7 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (uuid.UU
 		arg.CompletedAt,
 		arg.CompletedBy,
 		arg.ApprovalRequired,
+		arg.ProjectID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -1984,6 +2131,45 @@ func (q *Queries) ListBoardOverrides(ctx context.Context, boardID uuid.UUID) ([]
 			&i.TargetID,
 			&i.Allow,
 			&i.Deny,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBoardProjects = `-- name: ListBoardProjects :many
+
+SELECT id, board_id, name, description, status, lead_id, start_on, target_on, position, created_by, created_at, updated_at FROM board_projects WHERE board_id = ANY($1::uuid[]) ORDER BY board_id, position, id
+`
+
+// ---- projects (ADR-0175) ----
+func (q *Queries) ListBoardProjects(ctx context.Context, boardIds []uuid.UUID) ([]BoardProject, error) {
+	rows, err := q.db.Query(ctx, listBoardProjects, boardIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BoardProject{}
+	for rows.Next() {
+		var i BoardProject
+		if err := rows.Scan(
+			&i.ID,
+			&i.BoardID,
+			&i.Name,
+			&i.Description,
+			&i.Status,
+			&i.LeadID,
+			&i.StartOn,
+			&i.TargetOn,
+			&i.Position,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2812,9 +2998,48 @@ func (q *Queries) MoveStatusTasks(ctx context.Context, arg MoveStatusTasksParams
 	return items, nil
 }
 
+const moveSubtasksToProject = `-- name: MoveSubtasksToProject :many
+UPDATE tasks SET project_id = $1, parent_id = NULL, task_milestone_id = NULL, updated_at = now()
+WHERE parent_id = $2
+RETURNING id, board_id, archived_at
+`
+
+type MoveSubtasksToProjectParams struct {
+	ProjectID *uuid.UUID
+	ParentID  *uuid.UUID
+}
+
+type MoveSubtasksToProjectRow struct {
+	ID         uuid.UUID
+	BoardID    uuid.UUID
+	ArchivedAt *time.Time
+}
+
+// ADR-0175 §7: the subtasks of a task (archived ones too) go into a project and lose the parent
+// and its milestone (ADR-0063).
+func (q *Queries) MoveSubtasksToProject(ctx context.Context, arg MoveSubtasksToProjectParams) ([]MoveSubtasksToProjectRow, error) {
+	rows, err := q.db.Query(ctx, moveSubtasksToProject, arg.ProjectID, arg.ParentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MoveSubtasksToProjectRow{}
+	for rows.Next() {
+		var i MoveSubtasksToProjectRow
+		if err := rows.Scan(&i.ID, &i.BoardID, &i.ArchivedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const moveTaskToBoard = `-- name: MoveTaskToBoard :exec
 UPDATE tasks SET board_id = $1, number = $2, status_id = $3,
-    milestone_id = NULL, parent_id = NULL, task_milestone_id = NULL, position = $4, updated_at = now()
+    milestone_id = NULL, parent_id = NULL, task_milestone_id = NULL, project_id = NULL, position = $4, updated_at = now()
 WHERE id = $5
 `
 
@@ -3127,6 +3352,20 @@ type SetBoardPositionParams struct {
 
 func (q *Queries) SetBoardPosition(ctx context.Context, arg SetBoardPositionParams) error {
 	_, err := q.db.Exec(ctx, setBoardPosition, arg.ID, arg.Position)
+	return err
+}
+
+const setBoardProjectPosition = `-- name: SetBoardProjectPosition :exec
+UPDATE board_projects SET position = $2 WHERE id = $1
+`
+
+type SetBoardProjectPositionParams struct {
+	ID       uuid.UUID
+	Position int32
+}
+
+func (q *Queries) SetBoardProjectPosition(ctx context.Context, arg SetBoardProjectPositionParams) error {
+	_, err := q.db.Exec(ctx, setBoardProjectPosition, arg.ID, arg.Position)
 	return err
 }
 
@@ -3626,6 +3865,56 @@ func (q *Queries) UpdateBoardMilestone(ctx context.Context, arg UpdateBoardMiles
 	return i, err
 }
 
+const updateBoardProject = `-- name: UpdateBoardProject :one
+UPDATE board_projects SET
+    name = $1, description = $2, status = $3,
+    lead_id = $4, start_on = $5, target_on = $6,
+    updated_at = now()
+WHERE id = $7 AND board_id = $8
+RETURNING id, board_id, name, description, status, lead_id, start_on, target_on, position, created_by, created_at, updated_at
+`
+
+type UpdateBoardProjectParams struct {
+	Name        string
+	Description string
+	Status      string
+	LeadID      *uuid.UUID
+	StartOn     pgtype.Date
+	TargetOn    pgtype.Date
+	ID          uuid.UUID
+	BoardID     uuid.UUID
+}
+
+// Writes the whole mutable row (internal/boards merges the request into the current values).
+func (q *Queries) UpdateBoardProject(ctx context.Context, arg UpdateBoardProjectParams) (BoardProject, error) {
+	row := q.db.QueryRow(ctx, updateBoardProject,
+		arg.Name,
+		arg.Description,
+		arg.Status,
+		arg.LeadID,
+		arg.StartOn,
+		arg.TargetOn,
+		arg.ID,
+		arg.BoardID,
+	)
+	var i BoardProject
+	err := row.Scan(
+		&i.ID,
+		&i.BoardID,
+		&i.Name,
+		&i.Description,
+		&i.Status,
+		&i.LeadID,
+		&i.StartOn,
+		&i.TargetOn,
+		&i.Position,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const updateBoardStatus = `-- name: UpdateBoardStatus :one
 UPDATE board_statuses SET
     name  = coalesce($1, name),
@@ -3725,9 +4014,9 @@ UPDATE tasks SET
     title = $1, description = $2, status_id = $3,
     priority = $4, estimate = $5, start_on = $6,
     due_on = $7, parent_id = $8, milestone_id = $9,
-    task_milestone_id = $10, position = $11,
-    started_at = $12, completed_at = $13, completed_by = $14, updated_at = now()
-WHERE id = $15
+    task_milestone_id = $10, project_id = $11, position = $12,
+    started_at = $13, completed_at = $14, completed_by = $15, updated_at = now()
+WHERE id = $16
 `
 
 type UpdateTaskFieldsParams struct {
@@ -3741,6 +4030,7 @@ type UpdateTaskFieldsParams struct {
 	ParentID        *uuid.UUID
 	MilestoneID     *uuid.UUID
 	TaskMilestoneID *uuid.UUID
+	ProjectID       *uuid.UUID
 	Position        float64
 	StartedAt       *time.Time
 	CompletedAt     *time.Time
@@ -3761,6 +4051,7 @@ func (q *Queries) UpdateTaskFields(ctx context.Context, arg UpdateTaskFieldsPara
 		arg.ParentID,
 		arg.MilestoneID,
 		arg.TaskMilestoneID,
+		arg.ProjectID,
 		arg.Position,
 		arg.StartedAt,
 		arg.CompletedAt,
