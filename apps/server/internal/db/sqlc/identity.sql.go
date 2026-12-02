@@ -684,7 +684,7 @@ func (q *Queries) CreateProductAdminGrant(ctx context.Context, arg CreateProduct
 
 const createScopedIdentitySession = `-- name: CreateScopedIdentitySession :one
 INSERT INTO sessions(user_id,refresh_token_hash,device_name,ip,user_agent,expires_at,authority_kind,authority_workspace_id,authority_connection_id,recovery_authenticated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at
 `
 
 type CreateScopedIdentitySessionParams struct {
@@ -739,6 +739,7 @@ func (q *Queries) CreateScopedIdentitySession(ctx context.Context, arg CreateSco
 		&i.AuthorityVersion,
 		&i.Scope,
 		&i.McpClientID,
+		&i.SecondFactorAt,
 	)
 	return i, err
 }
@@ -1140,9 +1141,10 @@ func (q *Queries) GetIdentityConnectionForUpdate(ctx context.Context, arg GetIde
 }
 
 const getIdentityGateState = `-- name: GetIdentityGateState :one
-SELECT s.id, s.user_id, s.refresh_token_hash, s.prev_refresh_token_hash, s.rotated_at, s.device_name, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.refresh_gen, s.refresh_used_at, s.replay_seal, s.revoked_reason, s.authority_kind, s.authority_workspace_id, s.authority_connection_id, s.local_authenticated_at, s.recovery_authenticated_at, s.authority_version, s.scope, s.mcp_client_id, u.is_guest, u.is_bot,
+SELECT s.id, s.user_id, s.refresh_token_hash, s.prev_refresh_token_hash, s.rotated_at, s.device_name, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.refresh_gen, s.refresh_used_at, s.replay_seal, s.revoked_reason, s.authority_kind, s.authority_workspace_id, s.authority_connection_id, s.local_authenticated_at, s.recovery_authenticated_at, s.authority_version, s.scope, s.mcp_client_id, s.second_factor_at, u.is_guest, u.is_bot,
 (u.disabled_at IS NOT NULL OR (u.is_guest AND u.guest_expires_at<=clock_timestamp()))::boolean AS user_disabled,
 w.id AS workspace_id, (w.suspended_at IS NOT NULL)::boolean AS workspace_suspended,
+w.require_two_factor, tf.confirmed_at AS two_factor_confirmed_at,
 EXISTS(SELECT FROM billing_accounts ba WHERE ba.workspace_id=w.id AND ba.status='suspended')::boolean AS billing_suspended,
 EXISTS(SELECT FROM member_roles mr JOIN workspace_roles wr ON wr.id=mr.role_id WHERE mr.workspace_id=w.id AND mr.user_id=u.id AND (wr.permissions & 25769803776::bigint)<>0)::boolean AS billing_payer,
 (m.user_id IS NOT NULL)::boolean AS member,
@@ -1178,6 +1180,7 @@ gd.enabled AS directory_granted, gd.source AS directory_source, gd.valid_until A
 go.enabled AS oauth_enabled, go.source AS oauth_source,go.valid_until AS oauth_valid_until,go.revoked_at AS oauth_revoked_at,COALESCE(go.version,0)::bigint AS oauth_version
 FROM sessions s JOIN users u ON u.id=s.user_id JOIN workspaces w ON w.id=$1
 LEFT JOIN workspace_members m ON m.workspace_id=w.id AND m.user_id=u.id
+LEFT JOIN user_two_factor tf ON tf.user_id=u.id AND tf.confirmed_at IS NOT NULL
 LEFT JOIN workspace_identity_access x ON x.workspace_id=w.id AND x.user_id=u.id
 LEFT JOIN workspace_identity_policies p ON p.workspace_id=w.id
 LEFT JOIN workspace_plans wp ON wp.workspace_id=w.id
@@ -1205,6 +1208,8 @@ type GetIdentityGateStateRow struct {
 	UserDisabled                bool
 	WorkspaceID                 uuid.UUID
 	WorkspaceSuspended          bool
+	RequireTwoFactor            bool
+	TwoFactorConfirmedAt        *time.Time
 	BillingSuspended            bool
 	BillingPayer                bool
 	Member                      bool
@@ -1261,6 +1266,7 @@ type GetIdentityGateStateRow struct {
 }
 
 // A single MVCC snapshot; transaction-sensitive callers use Queries.WithTx and locks.
+// ADR-0178: the workspace requires two-factor authentication; when the account's factor was confirmed.
 // ADR-0087: a holder of BILLING_TOPUP / BILLING_MANAGE (bits 33, 34) keeps the billing scope under a billing suspension.
 // identitypolicy.PlanGrantsIdentity: a stored boolean corporate_identity decides (custom plan, superadmin
 // override of Team / Business; ADR-0113), else Business (enterprise) only.
@@ -1292,11 +1298,14 @@ func (q *Queries) GetIdentityGateState(ctx context.Context, arg GetIdentityGateS
 		&i.Session.AuthorityVersion,
 		&i.Session.Scope,
 		&i.Session.McpClientID,
+		&i.Session.SecondFactorAt,
 		&i.IsGuest,
 		&i.IsBot,
 		&i.UserDisabled,
 		&i.WorkspaceID,
 		&i.WorkspaceSuspended,
+		&i.RequireTwoFactor,
+		&i.TwoFactorConfirmedAt,
 		&i.BillingSuspended,
 		&i.BillingPayer,
 		&i.Member,
@@ -1355,9 +1364,10 @@ func (q *Queries) GetIdentityGateState(ctx context.Context, arg GetIdentityGateS
 }
 
 const getIdentityGateStates = `-- name: GetIdentityGateStates :many
-SELECT s.id, s.user_id, s.refresh_token_hash, s.prev_refresh_token_hash, s.rotated_at, s.device_name, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.refresh_gen, s.refresh_used_at, s.replay_seal, s.revoked_reason, s.authority_kind, s.authority_workspace_id, s.authority_connection_id, s.local_authenticated_at, s.recovery_authenticated_at, s.authority_version, s.scope, s.mcp_client_id, u.is_guest, u.is_bot,
+SELECT s.id, s.user_id, s.refresh_token_hash, s.prev_refresh_token_hash, s.rotated_at, s.device_name, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.refresh_gen, s.refresh_used_at, s.replay_seal, s.revoked_reason, s.authority_kind, s.authority_workspace_id, s.authority_connection_id, s.local_authenticated_at, s.recovery_authenticated_at, s.authority_version, s.scope, s.mcp_client_id, s.second_factor_at, u.is_guest, u.is_bot,
 (u.disabled_at IS NOT NULL OR (u.is_guest AND u.guest_expires_at<=clock_timestamp()))::boolean AS user_disabled,
 w.id AS workspace_id, (w.suspended_at IS NOT NULL)::boolean AS workspace_suspended,
+w.require_two_factor, tf.confirmed_at AS two_factor_confirmed_at,
 EXISTS(SELECT FROM billing_accounts ba WHERE ba.workspace_id=w.id AND ba.status='suspended')::boolean AS billing_suspended,
 EXISTS(SELECT FROM member_roles mr JOIN workspace_roles wr ON wr.id=mr.role_id WHERE mr.workspace_id=w.id AND mr.user_id=u.id AND (wr.permissions & 25769803776::bigint)<>0)::boolean AS billing_payer,
 (m.user_id IS NOT NULL)::boolean AS member,
@@ -1396,6 +1406,7 @@ JOIN unnest($2::uuid[]) WITH ORDINALITY AS ku(user_id, ord) ON ku.ord=k.ord
 JOIN sessions s ON s.id=k.session_id AND s.user_id=ku.user_id
 JOIN users u ON u.id=s.user_id JOIN workspaces w ON w.id=$3
 LEFT JOIN workspace_members m ON m.workspace_id=w.id AND m.user_id=u.id
+LEFT JOIN user_two_factor tf ON tf.user_id=u.id AND tf.confirmed_at IS NOT NULL
 LEFT JOIN workspace_identity_access x ON x.workspace_id=w.id AND x.user_id=u.id
 LEFT JOIN workspace_identity_policies p ON p.workspace_id=w.id
 LEFT JOIN workspace_plans wp ON wp.workspace_id=w.id
@@ -1423,6 +1434,8 @@ type GetIdentityGateStatesRow struct {
 	UserDisabled                bool
 	WorkspaceID                 uuid.UUID
 	WorkspaceSuspended          bool
+	RequireTwoFactor            bool
+	TwoFactorConfirmedAt        *time.Time
 	BillingSuspended            bool
 	BillingPayer                bool
 	Member                      bool
@@ -1482,6 +1495,7 @@ type GetIdentityGateStatesRow struct {
 // (the RTC identity sweep checks a room in one call): the same columns; a pair without a live
 // session row is absent. Keep the two in step; identitypolicy converts these rows to
 // GetIdentityGateStateRow.
+// ADR-0178: the workspace requires two-factor authentication; when the account's factor was confirmed.
 // ADR-0087: a holder of BILLING_TOPUP / BILLING_MANAGE (bits 33, 34) keeps the billing scope under a billing suspension.
 // identitypolicy.PlanGrantsIdentity: a stored boolean corporate_identity decides (custom plan, superadmin
 // override of Team / Business; ADR-0113), else Business (enterprise) only.
@@ -1519,11 +1533,14 @@ func (q *Queries) GetIdentityGateStates(ctx context.Context, arg GetIdentityGate
 			&i.Session.AuthorityVersion,
 			&i.Session.Scope,
 			&i.Session.McpClientID,
+			&i.Session.SecondFactorAt,
 			&i.IsGuest,
 			&i.IsBot,
 			&i.UserDisabled,
 			&i.WorkspaceID,
 			&i.WorkspaceSuspended,
+			&i.RequireTwoFactor,
+			&i.TwoFactorConfirmedAt,
 			&i.BillingSuspended,
 			&i.BillingPayer,
 			&i.Member,
@@ -1949,7 +1966,7 @@ func (q *Queries) GetRecentIdentityConnectionTest(ctx context.Context, arg GetRe
 }
 
 const getSSOWorkspaceBySlug = `-- name: GetSSOWorkspaceBySlug :one
-SELECT id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb FROM workspaces WHERE slug=$1
+SELECT id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor FROM workspaces WHERE slug=$1
 `
 
 func (q *Queries) GetSSOWorkspaceBySlug(ctx context.Context, slug string) (Workspace, error) {
@@ -1984,6 +2001,7 @@ func (q *Queries) GetSSOWorkspaceBySlug(ctx context.Context, slug string) (Works
 		&i.UploadBurst,
 		&i.UploadPerHour,
 		&i.MaxFileMb,
+		&i.RequireTwoFactor,
 	)
 	return i, err
 }
@@ -2427,7 +2445,7 @@ func (q *Queries) MarkIdentityInvalidationDelivered(ctx context.Context, id uuid
 const recordLocalAuthentication = `-- name: RecordLocalAuthentication :one
 UPDATE sessions SET local_authenticated_at = $1
 WHERE id = $2 AND user_id = $3 AND authority_kind = 'local_account'
-AND revoked_at IS NULL AND expires_at > clock_timestamp() RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id
+AND revoked_at IS NULL AND expires_at > clock_timestamp() RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at
 `
 
 type RecordLocalAuthenticationParams struct {
@@ -2464,6 +2482,7 @@ func (q *Queries) RecordLocalAuthentication(ctx context.Context, arg RecordLocal
 		&i.AuthorityVersion,
 		&i.Scope,
 		&i.McpClientID,
+		&i.SecondFactorAt,
 	)
 	return i, err
 }

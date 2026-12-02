@@ -67,6 +67,10 @@ message Workspace {
   // above it (ADR-0164). The client checks a file against it before uploading (CBF-191); the
   // server decides (413 FILE_TOO_LARGE with limit).
   uint32 max_file_mb = 20;
+  // Members must use two-factor authentication (ADR-0178 §8): a person's session without it gets
+  // no data of the workspace (IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED). Changed by
+  // UpdateWorkspaceRequest.require_two_factor.
+  bool require_two_factor = 21;
 }
 
 message WorkspaceSuspension {
@@ -197,6 +201,12 @@ message UpdateWorkspaceRequest {
   // delegable by roles). A change writes a workspace journal entry (WorkspaceAuditEntry).
   optional bool owner_sees_private = 12;
   optional uint32 default_join_leave_sound_max = 13; // 0..99 (0 = no join/leave cues)
+  // ADR-0178 §9: MANAGE_WORKSPACE, a person's session (403 BOT_NOT_ALLOWED / ON_BEHALF_ROUTE for a
+  // bot) and a password confirmation within 5 minutes (POST /api/auth/local/reauth; else 403
+  // RECENT_AUTH_REQUIRED). Turning it on needs the caller's own confirmed factor and this
+  // session's mark (409 CONFLICT reason TWO_FACTOR_NOT_ENABLED). A change writes a workspace
+  // journal entry and re-evaluates every session of the workspace at once.
+  optional bool require_two_factor = 14;
 }
 
 // The workspace journal of private-access decisions (addendum 2026-10-14): the owner switching
@@ -209,6 +219,9 @@ enum WorkspaceAuditKind {
   // «Сделать меня владельцем»: subject_type / subject_id name the item, previous_owner_id the
   // former member who owned it.
   WORKSPACE_AUDIT_KIND_TAKE_OVER = 3;
+  // Workspace.require_two_factor switched on / off (ADR-0178 §9).
+  WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_ON = 4;
+  WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_OFF = 5;
 }
 
 message WorkspaceAuditEntry {
@@ -710,4 +723,13 @@ message SetWorkspaceAppPositionRequest {
 
 message SetWorkspaceAppPositionResponse {
   repeated WorkspaceApp apps = 1; // all apps of the workspace, by position
+}
+
+// GET /api/workspaces/{id}/two-factor/summary (MANAGE_WORKSPACE, ADR-0178 §9, §11): the people of
+// the workspace (no bots, no room-link guest accounts) without a confirmed factor — the warning
+// before turning Workspace.require_two_factor on and the mark in the member list.
+message WorkspaceTwoFactorSummary {
+  uint32 members_total = 1;
+  uint32 members_without = 2;
+  repeated string user_ids_without = 3;
 }

@@ -120,6 +120,15 @@ enum ErrorCode {
   // 403: a public Disk link with a password that the visitor has not unlocked, or a wrong
   // password at POST /api/public/disk/{code}/unlock — the same answer for both (ADR-0167).
   ERROR_CODE_LINK_PASSWORD_REQUIRED = 81;
+  // 401 on POST /api/auth/login (ADR-0178): the password is right and the account has two-factor
+  // authentication. No session was created; ApiError.two_factor_challenge goes to
+  // POST /api/auth/login/two-factor with a code. A wrong password stays INVALID_CREDENTIALS.
+  ERROR_CODE_TWO_FACTOR_REQUIRED = 82;
+  // 403 (ADR-0178 §8): the workspace requires two-factor authentication and this session has not
+  // presented it (the account has no confirmed factor, or the session was signed in without the
+  // code). The client offers the setup (GET /api/me/two-factor); the identity reason is
+  // IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED.
+  ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED = 83;
 }
 
 // Error body of every non-2xx REST response.
@@ -145,7 +154,13 @@ message ApiError {
   // checklist of a task, the 101st item of a checklist (ADR-0058); "IDENTITY_NOT_CONFIGURED" =
   // CONFLICT on an SSO / directory / OAuth provider route of a server without the identity
   // operator configuration (ADR-0054: IDENTITY_PUBLIC_ORIGIN and keyrings); "OWNS_WORKSPACES" =
-  // CONFLICT on POST /api/me/delete while the caller owns a workspace (ADR-0153). Absent otherwise.
+  // CONFLICT on POST /api/me/delete while the caller owns a workspace (ADR-0153);
+  // "TWO_FACTOR_REQUIRED_BY_WORKSPACE" = CONFLICT on POST /api/me/two-factor/disable while a
+  // workspace of the caller requires it, "TWO_FACTOR_ALREADY_ENABLED" = CONFLICT on
+  // POST /api/me/two-factor/setup with a confirmed factor, "TWO_FACTOR_NOT_PENDING" = CONFLICT on
+  // confirm without a setup in progress, "TWO_FACTOR_NOT_ENABLED" = CONFLICT on routes that need a
+  // confirmed factor (also PATCH /api/workspaces/{id} {requireTwoFactor: true} when the caller's
+  // own factor or this session's mark is missing) (ADR-0178). Absent otherwise.
   optional string reason = 4;
   // The counter and limit that were hit, when meaningful: ROOM_FULL — users in the room and
   // the room limit; FILE_QUOTA_EXCEEDED — bytes used and the effective quota in bytes;
@@ -164,6 +179,9 @@ message ApiError {
   // SIP_CONTACT_NUMBER_TAKEN — the contact that has the number (its id and display name).
   optional string conflict_id = 8;
   optional string conflict_name = 9;
+  // TWO_FACTOR_REQUIRED (ADR-0178 §5): the single-use sign-in challenge, valid 5 minutes and for
+  // 5 wrong codes. Absent otherwise.
+  optional string two_factor_challenge = 10;
 }
 
 // ApiError.plan_limits_exceeded.
