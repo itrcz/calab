@@ -36,6 +36,9 @@ export function InboxButton(): ReactNode {
   useEffect(() => {
     if (ready && !useInbox.getState().loaded) void loadMentions();
   }, [ready]);
+  // The badge count is the button's visible text, so the label carries it
+  // (axe label-content-name-mismatch); it changes on inbox events only.
+  const total = useInboxTotal();
   return (
     <Popover.Root
       onOpenChange={(open) => {
@@ -46,12 +49,12 @@ export function InboxButton(): ReactNode {
         <Popover.Trigger asChild>
           <button
             type="button"
-            aria-label={t('shell.inbox')}
+            aria-label={total > 0 ? `${t('shell.inbox')}: ${total}` : t('shell.inbox')}
             data-bar-ctl
             className="relative grid size-(--control-h-bar) place-items-center rounded-full text-muted transition-colors duration-[var(--motion-fast)] hover:bg-hover hover:text-fg data-[state=open]:bg-active data-[state=open]:text-fg"
           >
             <Inbox className="size-[18px]" aria-hidden />
-            <InboxBadge />
+            {total > 0 ? <CountBadge count={total} data-testid="inbox-badge" className="absolute -right-1 -top-1" /> : null}
           </button>
         </Popover.Trigger>
       </Tip>
@@ -64,20 +67,15 @@ export function InboxButton(): ReactNode {
   );
 }
 
-/** Leaf: re-renders only when the number itself changes. */
-function InboxBadge(): ReactNode {
+/** The badge count: chat mentions plus unread task notices (they count like mentions, bug #146). */
+function useInboxTotal(): number {
   const items = useInbox((s) => s.items);
   const loaded = useInbox((s) => s.loaded);
   const hasMore = useInbox((s) => s.hasMore);
   const notices = useInbox((s) => s.notices);
   const chats = useRooms((s) => inboxBadgeCount({ items, loaded, hasMore }, s.readState, s.mentions, s.byId));
-  // Unread task notices count like mentions (bug #146): the badge is the whole inbox's unread.
   const tasks = useBoards((s) => unreadNoticeCount(notices, s.unread));
-  const total = chats + tasks;
-  if (total <= 0) return null;
-  return (
-    <CountBadge count={total} data-testid="inbox-badge" role="status" aria-label={`${t('shell.inbox')}: ${total}`} className="absolute -right-1 -top-1" />
-  );
+  return chats + tasks;
 }
 
 function InboxList(): ReactNode {

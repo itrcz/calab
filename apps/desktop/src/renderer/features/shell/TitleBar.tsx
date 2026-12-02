@@ -67,19 +67,17 @@ export function TitleBar(): ReactNode {
         <div className="mr-1 flex min-w-0 items-center">
           <TitleBarWorkspace />
         </div>
-        {/* The one workspace search entry point (docs/09 #53): always shown. */}
+        {/* The one workspace search entry point (docs/09 #53): always shown. No aria-label: the
+            name comes from the content, so the visible shortcut hint stays part of it. */}
         <button
           type="button"
           onClick={() => open({ kind: 'quick-switcher' })}
-          aria-label={t('shell.search')}
           // Quiet (owner, 07.10): a hairline pill, the fill only on hover.
           className="flex h-(--control-h-bar) w-[clamp(120px,14vw,200px)] min-w-0 shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-line px-2.5 text-caption text-muted transition-colors duration-[var(--motion-fast)] hover:bg-hover hover:text-fg"
         >
           <Search className="size-3.5 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1 truncate text-left">{t('shell.search')}</span>
-          <kbd className="shrink-0 font-sans text-micro text-muted">
-            {searchKeys}
-          </kbd>
+          <kbd className="shrink-0 font-sans text-micro text-muted">{searchKeys}</kbd>
         </button>
         <InboxButton />
         <SettingsButton />

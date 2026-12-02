@@ -430,6 +430,8 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.rel.blocked': '被阻塞',
   'boards.rel.relates': '相关',
   'boards.rel.duplicates': '重复',
+  'boards.rel.any': '有关联',
+  'boards.rel.none': '无关联',
   'boards.activity': '动态',
   'boards.olderComments': '显示更早的',
   'boards.toLatest': '跳至最新评论',

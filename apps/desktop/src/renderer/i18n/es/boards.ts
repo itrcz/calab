@@ -430,6 +430,8 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.rel.blocked': 'Bloqueada por',
   'boards.rel.relates': 'Relacionada',
   'boards.rel.duplicates': 'Duplicado',
+  'boards.rel.any': 'Alguna relación',
+  'boards.rel.none': 'Sin relaciones',
   'boards.activity': 'Actividad',
   'boards.olderComments': 'Mostrar anteriores',
   'boards.toLatest': 'Ir al último comentario',

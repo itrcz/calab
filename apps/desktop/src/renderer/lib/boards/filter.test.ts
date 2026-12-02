@@ -3,7 +3,7 @@ import { ApproverState, BoardStatusType, TaskApprovalState, TaskAssigneeSchema, 
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { describe, expect, it } from 'vitest';
 import { FILTER_FIELDS, fieldDef, opLabel } from './filterFields';
-import { EMPTY_FILTER, FORMER, addCond, complete, filterKey, fromTaskFilter, matchTask, quickOn, resolveDay, toTaskFilter, toggleQuick, toggleValue, type FilterState } from './filter';
+import { EMPTY_FILTER, FORMER, addCond, complete, countConds, filterKey, fromTaskFilter, matchTask, quickOn, resolveDay, toTaskFilter, toggleQuick, toggleValue, type FilterState } from './filter';
 
 const ctx = { me: 'u-me', today: '2026-01-15', statuses: { s1: { type: BoardStatusType.UNSTARTED }, s2: { type: BoardStatusType.STARTED }, s3: { type: BoardStatusType.COMPLETED } } };
 
@@ -127,6 +127,34 @@ describe('matchTask', () => {
     ];
     expect(m(t, two)).toBe(false);
     expect(m(t, two, true)).toBe(true);
+  });
+});
+
+describe('relations and value counters (CBF-230)', () => {
+  it('offers «Есть связи» / «Без связей» on the relation field (the server knows RELATION EMPTY / NOT_EMPTY)', () => {
+    const ops = fieldDef(TaskField.RELATION)?.ops ?? [];
+    expect(ops).toContain(TaskOp.NOT_EMPTY);
+    expect(ops).toContain(TaskOp.EMPTY);
+  });
+
+  it('counts the tasks passing each candidate condition in one pass', () => {
+    // t0 blocks t1: t1 reads as blocked, t2 is a subtask of t1.
+    const a = task({ id: 't1', relations: [create(TaskRelationSchema, { taskId: 't0', relatedId: 't1', kind: TaskRelationKind.BLOCKS })] });
+    const b = task({ id: 't2', parentId: 't1' });
+    const counts = countConds([a, b], [
+      { field: TaskField.RELATION, op: TaskOp.IS, values: ['blocked'] },
+      { field: TaskField.RELATION, op: TaskOp.NOT_EMPTY, values: [] },
+      { field: TaskField.PARENT, op: TaskOp.IS, values: ['t1'] },
+      { field: TaskField.PARENT, op: TaskOp.EMPTY, values: [] },
+      { field: TaskField.STATUS, op: TaskOp.IS, values: ['s3'] },
+    ], ctx);
+    expect(counts).toEqual([1, 1, 1, 1, 0]);
+  });
+
+  it('picks a parent task through the default op: IS, not the value-less NOT_EMPTY', () => {
+    // The value search and the panel build a plain-value condition from `def.op`: NOT_EMPTY would
+    // ignore the chosen task and mean «has any parent» (the counter next to it would lie too).
+    expect(fieldDef(TaskField.PARENT)?.op).toBe(TaskOp.IS);
   });
 });
 
