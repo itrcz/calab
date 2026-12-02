@@ -1706,6 +1706,17 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   await expect(pop).toBeVisible();
   await settle(win);
   await checkpoint(shot, 'inbox-popover-dismissed');
+  // ADR-0176: «Непрочитанные» keeps the unread rows (the task row names its board); the ✓✓ reads
+  // the chat mentions and every unread task, and the filter shows «Всё прочитано».
+  await pop.getByRole('radio', { name: 'Непрочитанные' }).click();
+  await expect(pop.getByRole('radio', { name: 'Непрочитанные' })).toHaveAttribute('aria-checked', 'true');
+  await settle(win);
+  await checkpoint(shot, 'inbox-popover-unread');
+  await pop.getByRole('button', { name: 'Отметить прочитанными' }).click();
+  await expect(pop.getByText('Всё прочитано')).toBeVisible();
+  await expect(win.getByTestId('inbox-badge')).toHaveCount(0);
+  await settle(win);
+  await checkpoint(shot, 'inbox-popover-all-read');
 });
 
 // Bug #146: a room with an unread @mention looks different from plain unread (the count badge), and the

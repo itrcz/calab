@@ -2410,6 +2410,15 @@ macOS desktop build, two workspaces, member B in both; A mentions and assigns B.
 3. Same with the window open but another app in front; and with notifications grouped in the Notification Center (click an older one).
 4. Title bar «Упоминания»: the mention and the task event are listed (dot = unread); after reading them they stay, without the dot; a reload keeps both.
 
+## Task inbox read state (ADR-0176)
+
+A assigns B two tasks, comments on the first, moves the second to «Готово».
+
+1. B, «Упоминания»: every event has a dot and «KEY-N · Название · Доска»; the badge counts them. «Непрочитанные» lists the same; a reload keeps the dots (the closed task too).
+2. B opens the first task → its events lose the dot (another device of B too); A comments again → only the new event has a dot.
+3. B, ✓✓ «Отметить прочитанными» → no dots, «Непрочитанные» shows «Всё прочитано», the badge is gone; a reload keeps it; the second device follows.
+4. MCP as B: `inbox {"unread":true}` lists the unread task events (`tasks`); `inbox {"read":["KEY-1"]}` → `read: 1`, the dot goes in the app.
+
 ## Office files in ONLYOFFICE (ADR-0143, #98)
 
 A Document Server per docs/ops/office-onlyoffice-deploy.md, `OFFICE_ENABLED=true`; desktop app, members A («Правка») and B («Просмотр» on folder «Отчёты»), a call going on.
