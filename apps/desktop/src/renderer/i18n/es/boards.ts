@@ -459,7 +459,7 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.recent.seenAt': 'Abierta: {when}',
   'boards.recent.seenNever': 'Aún sin abrir',
   'boards.recent.eventAt': 'Último evento: {when}',
-  'boards.recent.sortViewed': 'Por hora de apertura',
+  'boards.recent.sortViewed': 'Por última apertura',
   'boards.recent.sortEvent': 'Por último evento',
   'boards.recent.sortDue': 'Por fecha límite',
   'boards.all.placeholder': 'Título, clave o descripción',
