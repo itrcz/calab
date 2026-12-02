@@ -45,6 +45,14 @@ interface InboxState {
   dismiss: (ids: readonly string[]) => void;
   /** The server refused a dismissal: the items come back (rollback of the optimistic removal). */
   undismiss: (items: Message[], notices: TaskNoticeEntry[]) => void;
+  /**
+   * Tasks read (ADR-0176) — opened, «Прочитать всё», INBOX_READ from another device: their notices
+   * lose the unread mark; `all` reads every notice.
+   */
+  readTasks: (taskIds: readonly string[] | 'all') => void;
+  /** The popover's «Все / Непрочитанные» switch (ADR-0176). */
+  unreadOnly: boolean;
+  setUnreadOnly: (v: boolean) => void;
   reset: () => void;
 }
 
@@ -69,6 +77,8 @@ export const useInbox = create<InboxState>()((set) => ({
   noticesHasMore: false,
   noticesCursor: '',
   dismissed: NONE,
+  unreadOnly: false,
+  setUnreadOnly: (unreadOnly) => set({ unreadOnly }),
   setLoading: (loading) => set({ loading }),
   addPage: (list, hasMore, older) =>
     set((s) => ({ items: merge(s.items, list, s.dismissed).slice(0, MAX_ITEMS), loaded: true, hasMore: older || !s.loaded ? hasMore : s.hasMore })),
@@ -111,6 +121,12 @@ export const useInbox = create<InboxState>()((set) => ({
         notices: merge(s.notices, notices, dismissed).slice(0, MAX_ITEMS),
       };
     }),
+  readTasks: (ids) =>
+    set((s) => {
+      const read = ids === 'all' ? null : new Set(ids);
+      if (!s.notices.some((e) => e.unread && (!read || read.has(e.taskId)))) return {};
+      return { notices: s.notices.map((e) => (e.unread && (!read || read.has(e.taskId)) ? { ...e, unread: false } : e)) };
+    }),
   reset: () =>
-    set({ items: [], notices: [], loaded: false, loading: false, hasMore: false, noticesHasMore: false, noticesCursor: '', dismissed: NONE }),
+    set({ items: [], notices: [], loaded: false, loading: false, hasMore: false, noticesHasMore: false, noticesCursor: '', dismissed: NONE, unreadOnly: false }),
 }));

@@ -11,7 +11,8 @@ import { api } from '../lib/api/endpoints';
 import { log } from '../lib/log';
 import { useInbox } from '../stores/inbox';
 import { idAfter, useRooms, workspaceNotify } from '../stores/rooms';
-import { markTaskReadById } from './boards';
+import { applyTasksRead, markTaskReadById } from './boards';
+import { useBoards } from '../stores/boards';
 import { toast } from '../stores/toasts';
 import { t } from '../i18n';
 
@@ -55,27 +56,53 @@ export function markReadUpTo(roomId: string, messageId: string): void {
   void api.messages.markRead(roomId, messageId).catch(() => undefined);
 }
 
-/** An inbox card the ✕ removes: a chat mention, or a task notice (`latest` = it carries the task's dot). */
-export type InboxDismissTarget = { m: Message } | { e: TaskNoticeEntry; latest: boolean };
+/**
+ * «Прочитать всё» for tasks (ADR-0176): every unread task of mine becomes read on the server,
+ * closed ones too (the popover moves the rooms' markers for the chat mentions). Optimistic for
+ * what this client knows; a refusal shows a toast and reloads the newest notices (server truth).
+ */
+export async function readAllInboxTasks(): Promise<void> {
+  const ids = new Set(Object.keys(useBoards.getState().unread));
+  for (const e of useInbox.getState().notices) if (e.unread) ids.add(e.taskId);
+  applyTasksRead([...ids]);
+  useInbox.getState().readTasks('all');
+  try {
+    const r = await api.me.readInbox({ all: true });
+    applyTasksRead(r.taskIds);
+  } catch (e) {
+    toast.fail(e, t('shell.inboxReadFailed'));
+    void loadMentions();
+  }
+}
+
+/** An inbox card the ✕ removes: a chat mention, or a task's row (all of its notices listed, ADR-0176). */
+export type InboxDismissTarget = { m: Message } | { group: readonly TaskNoticeEntry[] };
 
 /**
  * The ✕ on an «Упоминания» card (CBF-155, ADR-0163): optimistic removal, rolled back with a
  * toast when the server refuses. Dismissing reads the item too: an unread mention moves its
- * room's marker up to it (as opening it does), the dot-carrying notice of an unread task clears
- * the task's unread mark. The other devices drop it on INBOX_DISMISS.
+ * room's marker up to it (as opening it does), a task's row clears the task's unread mark and
+ * hides all of its listed notices (≤ 100, the server's cap). The other devices drop them on
+ * INBOX_DISMISS.
  */
 export async function dismissInboxItem(target: InboxDismissTarget): Promise<void> {
   const inbox = useInbox.getState();
+  let ids: string[];
   if ('m' in target) {
     const m = target.m;
     if (idAfter(m.id, useRooms.getState().readState[m.roomId])) markReadUpTo(m.roomId, m.id);
-  } else if (target.latest) markTaskReadById(target.e.taskId);
-  const id = 'm' in target ? target.m.id : target.e.id;
-  inbox.dismiss([id]);
+    ids = [m.id];
+  } else {
+    const first = target.group[0];
+    if (!first) return;
+    markTaskReadById(first.taskId);
+    ids = target.group.slice(0, 100).map((e) => e.id);
+  }
+  inbox.dismiss(ids);
   try {
-    await api.me.dismissInbox('m' in target ? { messageIds: [id] } : { noticeIds: [id] });
+    await api.me.dismissInbox('m' in target ? { messageIds: ids } : { noticeIds: ids });
   } catch (e) {
-    useInbox.getState().undismiss('m' in target ? [target.m] : [], 'e' in target ? [target.e] : []);
+    useInbox.getState().undismiss('m' in target ? [target.m] : [], 'group' in target ? [...target.group] : []);
     toast.fail(e, t('shell.inboxDismissFailed'));
   }
 }

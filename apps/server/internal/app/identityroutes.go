@@ -754,6 +754,8 @@ var identityRoutes = map[string]identityScope{
 	// The inbox ✕ (CBF-155, ADR-0163): writes only the caller's own dismissal rows and reads
 	// nothing back, so no workspace is opened by it.
 	"POST /api/me/inbox/dismiss": scopeGlobal,
+	// «Прочитать всё» of the task inbox (ADR-0176): only the caller's own subscription rows.
+	"POST /api/me/inbox/read": scopeGlobal,
 }
 
 // identityGate classifies and checks every private route. planActive refuses the routes of

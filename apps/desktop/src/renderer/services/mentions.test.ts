@@ -10,9 +10,9 @@ vi.stubGlobal('localStorage', {
 });
 vi.stubGlobal('document', { hasFocus: () => true });
 
-const api = vi.hoisted(() => ({ mentions: vi.fn(), taskNotices: vi.fn(), dismissInbox: vi.fn() }));
+const api = vi.hoisted(() => ({ mentions: vi.fn(), taskNotices: vi.fn(), dismissInbox: vi.fn(), readInbox: vi.fn() }));
 const messagesApi = vi.hoisted(() => ({ markRead: vi.fn() }));
-const boards = vi.hoisted(() => ({ markTaskReadById: vi.fn() }));
+const boards = vi.hoisted(() => ({ markTaskReadById: vi.fn(), applyTasksRead: vi.fn() }));
 const toasts = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), fail: vi.fn() }));
 vi.mock('../lib/api/endpoints', () => ({ api: { me: api, messages: messagesApi } }));
 vi.mock('./boards', () => boards);
@@ -20,7 +20,8 @@ vi.mock('../stores/toasts', () => ({ toast: toasts }));
 vi.mock('../lib/log', () => ({ log: { warn: () => undefined } }));
 vi.mock('../platform', () => ({ platform: { kind: 'web', app: { log: () => undefined } } }));
 
-const { dismissInboxItem, loadMentions } = await import('./mentions');
+const { dismissInboxItem, loadMentions, readAllInboxTasks } = await import('./mentions');
+const { useBoards } = await import('../stores/boards');
 const { useRooms } = await import('../stores/rooms');
 const { useInbox } = await import('../stores/inbox');
 
@@ -133,16 +134,54 @@ describe('dismissInboxItem (CBF-155)', () => {
     expect(toasts.fail).toHaveBeenCalledTimes(1);
   });
 
-  it('a task notice: sends its id; only the dot-carrying (latest) one reads the task', async () => {
+  it('a task row: sends all of its notice ids and reads the task (ADR-0176)', async () => {
     api.dismissInbox.mockResolvedValue(undefined);
     const older = n('01');
     const latest = n('02');
     useInbox.getState().addNotices([latest, older], false, false);
-    await dismissInboxItem({ e: older, latest: false });
-    expect(boards.markTaskReadById).not.toHaveBeenCalled();
-    await dismissInboxItem({ e: latest, latest: true });
+    await dismissInboxItem({ group: [latest, older] });
     expect(boards.markTaskReadById).toHaveBeenCalledWith('t');
-    expect(api.dismissInbox).toHaveBeenLastCalledWith({ noticeIds: ['02'] });
+    expect(api.dismissInbox).toHaveBeenLastCalledWith({ noticeIds: ['02', '01'] });
     expect(useInbox.getState().notices).toEqual([]);
+  });
+
+  it('a refused task row comes back whole', async () => {
+    api.dismissInbox.mockRejectedValue(new Error('500'));
+    const older = n('01');
+    const latest = n('02');
+    useInbox.getState().addNotices([latest, older], false, false);
+    await dismissInboxItem({ group: [latest, older] });
+    expect(useInbox.getState().notices.map((e) => e.id)).toEqual(['02', '01']);
+    expect(toasts.fail).toHaveBeenCalled();
+  });
+});
+
+describe('readAllInboxTasks (ADR-0176)', () => {
+  const unreadNotice = (nid: string, taskId: string) => create(TaskNoticeEntrySchema, { id: nid, taskId, unread: true });
+  beforeEach(() => {
+    boards.applyTasksRead.mockReset();
+    api.readInbox.mockReset();
+    toasts.fail.mockReset();
+    useBoards.setState({ unread: { t2: 'w' } });
+  });
+
+  it('reads what this client knows at once, then what the server read', async () => {
+    useInbox.getState().addNotices([unreadNotice('02', 't1')], false, false);
+    api.readInbox.mockResolvedValue({ taskIds: ['t1', 't2', 't7'] });
+    await readAllInboxTasks();
+    expect(boards.applyTasksRead.mock.calls[0]?.[0]).toEqual(['t2', 't1']);
+    expect(useInbox.getState().notices.every((e) => !e.unread)).toBe(true);
+    expect(api.readInbox).toHaveBeenCalledWith({ all: true });
+    expect(boards.applyTasksRead.mock.calls[1]?.[0]).toEqual(['t1', 't2', 't7']);
+  });
+
+  it('a refusal shows a toast and reloads the notices from the server', async () => {
+    useInbox.getState().addNotices([unreadNotice('02', 't1')], false, false);
+    api.readInbox.mockRejectedValue(new Error('500'));
+    api.taskNotices.mockResolvedValue({ entries: [unreadNotice('02', 't1')], hasMore: false });
+    api.mentions.mockResolvedValue({ messages: [], hasMore: false });
+    await readAllInboxTasks();
+    await vi.waitFor(() => expect(useInbox.getState().notices[0]?.unread).toBe(true));
+    expect(toasts.fail).toHaveBeenCalled();
   });
 });

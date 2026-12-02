@@ -78,10 +78,14 @@ type args struct {
 	Emoji      string   `json:"emoji"`
 	Item       string   `json:"item"`
 	Items      []string `json:"items"`
-	Checklist  string   `json:"checklist"`
-	Related    string   `json:"related"`
-	Decision   string   `json:"decision"`
-	Reason     string   `json:"reason"`
+	// inbox: task notices (ADR-0176)
+	Unread      bool     `json:"unread"`
+	TasksBefore string   `json:"tasks_before"`
+	Read        []string `json:"read"`
+	Checklist   string   `json:"checklist"`
+	Related     string   `json:"related"`
+	Decision    string   `json:"decision"`
+	Reason      string   `json:"reason"`
 	// open_link (CBF-196)
 	URL string `json:"url"`
 	// ADR-0175: board projects (create_task, update_task, list_tasks; the project tool)
@@ -251,10 +255,13 @@ var toolDefs = []tool{
 		"scope":       map[string]any{"type": "string", "enum": []string{"this", "following", "all"}, "description": "with occurrence, default this"},
 		"text":        str("comment: markdown"),
 	})), eventTool},
-	{def("inbox", "What was written to me: unread DMs and messages mentioning me, newest first.", schema(nil, map[string]any{
-		"workspace": str("mentions of one workspace"),
-		"limit":     map[string]any{"type": "integer", "description": "1-50, default 20"},
-		"before":    str("message id: older mentions"),
+	{def("inbox", "My inbox, newest first: unread DMs, mentions, task notices. read= marks tasks read.", schema(nil, map[string]any{
+		"workspace":    str("mentions of one workspace"),
+		"limit":        map[string]any{"type": "integer", "description": "1-50, default 20"},
+		"before":       str("message id: older mentions"),
+		"tasks_before": str("tasks_next: older tasks"),
+		"unread":       map[string]any{"type": "boolean", "description": "unread tasks only"},
+		"read":         strs("task ids/keys or [\"all\"]"),
 	})), inbox},
 	{def("react", "Add or remove my reaction to a message.", schema([]string{"message", "emoji"}, map[string]any{
 		"message": str("message id"),

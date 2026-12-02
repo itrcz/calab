@@ -50,35 +50,50 @@ export function inboxBadgeCount(
   return total;
 }
 
-/** A row of the inbox (ADR-0141): a chat mention or a task notice; `latest`: the newest notice of its task. */
+/**
+ * A row of the inbox (ADR-0141, ADR-0176): a chat mention, or a task — its notices newest first
+ * (`group[0]` is the one shown, the rest fold into «ещё N»), placed by the newest one.
+ */
 export interface InboxRow {
   id: string;
   m?: Message;
-  e?: TaskNoticeEntry;
-  latest: boolean;
+  group?: TaskNoticeEntry[];
 }
 
 /**
- * Mentions and task notices in one list, newest first: both ids are uuidv7, so they interleave by
- * id. Each task's newest notice is `latest` (only it shows the task's unread mark).
+ * Mentions and tasks in one list, newest first: both ids are uuidv7, so they interleave by id. A
+ * task's notices make one row, at the place of its newest notice: a new notice lifts the row.
  */
 export function inboxRows(mentions: ReadonlyArray<Message>, notices: ReadonlyArray<TaskNoticeEntry>): InboxRow[] {
-  const seen = new Set<string>();
-  const rows: InboxRow[] = mentions.map((m) => ({ id: m.id, m, latest: false }));
+  const rows: InboxRow[] = mentions.map((m) => ({ id: m.id, m }));
+  const byTask = new Map<string, TaskNoticeEntry[]>();
   // Notices come newest first: the first one of a task is its newest.
   for (const e of notices) {
-    rows.push({ id: e.id, e, latest: !seen.has(e.taskId) });
-    seen.add(e.taskId);
+    const g = byTask.get(e.taskId);
+    if (g) g.push(e);
+    else {
+      const group = [e];
+      byTask.set(e.taskId, group);
+      rows.push({ id: e.id, group });
+    }
   }
   return rows.sort((x, y) => (x.id < y.id ? 1 : x.id > y.id ? -1 : 0));
 }
 
 /**
- * Unread task notices for the title badge (bug #146): the tasks with a notice in the inbox that are
- * still unread (the boards' unread set: opening the task clears it), one per task like the row dot.
+ * Whether a task's row shows as unread (ADR-0176): one of its notices carries the server's unread
+ * mark (kept live), or the task is in the boards' unread set (opening the task clears both).
  */
-export function unreadNoticeTasks(notices: ReadonlyArray<{ taskId: string }>, unread: Readonly<Record<string, string>>): number {
+export function taskUnread(group: ReadonlyArray<{ unread: boolean }>, taskId: string, unread: Readonly<Record<string, string>>): boolean {
+  return unread[taskId] !== undefined || group.some((e) => e.unread);
+}
+
+/**
+ * Unread tasks for the title badge (bug #146, ADR-0176): the tasks with a notice in the inbox shown
+ * as unread (taskUnread), one per task like the row dot.
+ */
+export function unreadNoticeCount(notices: ReadonlyArray<{ taskId: string; unread: boolean }>, unread: Readonly<Record<string, string>>): number {
   const seen = new Set<string>();
-  for (const e of notices) if (unread[e.taskId] !== undefined) seen.add(e.taskId);
+  for (const e of notices) if (unread[e.taskId] !== undefined || e.unread) seen.add(e.taskId);
   return seen.size;
 }

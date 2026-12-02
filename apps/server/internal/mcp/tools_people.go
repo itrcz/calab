@@ -190,6 +190,19 @@ func roomMembers(ctx context.Context, c *api, room *v1.Room) ([]map[string]any, 
 func inbox(ctx context.Context, c *api, a args) (any, error) {
 	limit := clamp(a.Limit, 20, 50)
 	out := map[string]any{}
+	if len(a.Read) > 0 {
+		n, err := readInbox(ctx, c, a.Read, a.Workspace)
+		if err != nil {
+			return nil, err
+		}
+		out["read"] = n
+	}
+	if a.TasksBefore != "" { // a further page of task notices only
+		if err := inboxTasks(ctx, c, a, limit, out); err != nil {
+			return nil, err
+		}
+		return compact(out), nil
+	}
 	if a.Before == "" { // unread DMs on the first page only
 		var dms v1.ListDmsResponse
 		if err := c.call(ctx, http.MethodGet, "/api/dms", nil, nil, &dms); err != nil {
@@ -230,10 +243,92 @@ func inbox(ctx context.Context, c *api, a args) (any, error) {
 		out["mentions"] = mentions
 		out["more"] = ms.GetHasMore()
 	}
+	if a.Before == "" { // the newest task notices beside the first page of mentions
+		if err := inboxTasks(ctx, c, a, limit, out); err != nil {
+			return nil, err
+		}
+	}
 	if len(out) == 0 {
 		return map[string]any{"found": 0}, nil
 	}
 	return compact(out), nil
+}
+
+// inboxTasks adds a page of the caller's task notices (ADR-0176) to out: "tasks", and
+// "tasks_next" — the cursor of older ones (tasks_before=).
+func inboxTasks(ctx context.Context, c *api, a args, limit int, out map[string]any) error {
+	qs := url.Values{"limit": {strconv.Itoa(limit)}}
+	if a.TasksBefore != "" {
+		qs.Set("before", strings.TrimSpace(a.TasksBefore))
+	}
+	if a.Unread {
+		qs.Set("unread", "1")
+	}
+	var r v1.ListTaskNoticesResponse
+	if err := c.call(ctx, http.MethodGet, "/api/me/task-notices", qs, nil, &r); err != nil {
+		return err
+	}
+	ws := strings.TrimSpace(a.Workspace)
+	var tasks []map[string]any
+	for _, e := range r.GetEntries() {
+		if ws != "" && e.GetWorkspaceId() != ws {
+			continue
+		}
+		n := e.GetNotice()
+		tasks = append(tasks, compact(map[string]any{"task": e.GetTaskKey(), "id": e.GetTaskId(), "title": e.GetTaskTitle(),
+			"board": e.GetBoardName(), "kind": noticeKind(n.GetKind()), "by": n.GetActorId(), "text": clip(n.GetText()),
+			"comment": n.GetMessageId(), "at": ts(e.GetCreatedAt()), "unread": e.GetUnread()}))
+	}
+	if tasks != nil {
+		out["tasks"] = tasks
+	}
+	if r.GetHasMore() && r.GetNextBefore() != "" {
+		out["tasks_next"] = r.GetNextBefore()
+	}
+	return nil
+}
+
+// noticeKind: ASSIGNED → assigned.
+func noticeKind(k v1.TaskNoticeKind) string {
+	return strings.ToLower(strings.TrimPrefix(k.String(), "TASK_NOTICE_KIND_"))
+}
+
+// readInbox marks tasks of the inbox read (POST /api/me/inbox/read, ADR-0176): ["all"], or task
+// ids and keys (a key is looked up like the other tools do). Returns how many were unread.
+func readInbox(ctx context.Context, c *api, refs []string, ws string) (int, error) {
+	req := &v1.InboxRead{}
+	for _, ref := range refs {
+		ref = strings.TrimSpace(ref)
+		switch {
+		case strings.EqualFold(ref, "all"):
+			req.All = true
+		case ref == "":
+		default:
+			if _, err := uuid.Parse(ref); err == nil {
+				req.TaskIds = append(req.TaskIds, ref)
+				continue
+			}
+			tr, err := taskByRef(ctx, c, ref, ws)
+			if err != nil {
+				return 0, err
+			}
+			req.TaskIds = append(req.TaskIds, tr.GetTask().GetId())
+		}
+	}
+	if req.All {
+		req.TaskIds = nil
+	}
+	if !req.All && len(req.GetTaskIds()) == 0 {
+		return 0, errors.New("read: task ids or keys, or all")
+	}
+	if len(req.GetTaskIds()) > 100 {
+		return 0, errors.New("read: at most 100 tasks, or all")
+	}
+	var res v1.InboxRead
+	if err := c.call(ctx, http.MethodPost, "/api/me/inbox/read", nil, req, &res); err != nil {
+		return 0, err
+	}
+	return len(res.GetTaskIds()), nil
 }
 
 // ---- send_message to= ----

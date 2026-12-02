@@ -1494,9 +1494,15 @@ message TaskNoticeEntry {
   string task_title = 6;
   TaskNotice notice = 7;
   google.protobuf.Timestamp created_at = 8;
+  // The caller has not opened the task since this notice (ADR-0176): the task is unread for
+  // them (task_subscribers notified after seen) and was seen before the notice. Opening the
+  // task reads all of its notices; a notice without a subscription row is read.
+  bool unread = 9;
+  string board_name = 10;
 }
 
-// GET /api/me/task-notices?before=<id>&limit= — newest first. A page scans limit rows of the
+// GET /api/me/task-notices?before=<id>&limit=&unread=1 — newest first (unread=1: only the unread
+// ones, ADR-0176). A page scans limit rows of the
 // history and lists those of tasks the caller sees now, so it may hold fewer entries (even none)
 // while has_more: the next page is before=next_before, not the last entry's id.
 // GET /api/workspaces/{id}/recent-tasks (CBF-179, «Недавние» in «Мои задачи»): the same entries,
@@ -1520,6 +1526,16 @@ message InboxDismiss {
   repeated string message_ids = 1; // chat mentions: the message ids
   repeated string notice_ids = 2;  // task notices: TaskNoticeEntry.id
   repeated string task_ids = 3;    // «Недавние» rows: the task ids
+}
+
+// «Прочитать всё» of the task inbox (ADR-0176). Body of POST /api/me/inbox/read: the caller's
+// unread tasks among task_ids (up to 100), or all of them with all (up to 1000 a call, closed
+// and archived ones too), become read (task_subscribers.seen_at = now(); only the caller's own
+// rows, unknown or foreign ids are ignored). The response and the INBOX_READ event to the
+// caller's own sessions carry the task ids that were unread (all is then false).
+message InboxRead {
+  repeated string task_ids = 1;
+  bool all = 2;
 }
 
 enum TaskNoticeKind {

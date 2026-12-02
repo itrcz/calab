@@ -1694,14 +1694,32 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   const task = mock.boards.taskByKey('CAL-3');
   if (!task) throw new Error('CAL-3 is not seeded');
   mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} проверишь на Mac?` });
+  // ADR-0176: a second notice of the same task folds into its row («ещё 1 событие»), the row stays one.
+  mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} и на Windows тоже` });
   await win.getByTestId('titlebar').getByRole('button', { name: 'Упоминания', exact: true }).click();
   const pop = win.getByRole('dialog', { name: 'Упоминания' });
-  await expect(pop.getByText('CAL-3 · Эхо в звонке при включённых колонках')).toBeVisible();
+  await expect(pop.getByText('CAL-3 · Эхо в звонке при включённых колонках')).toHaveCount(1);
+  await expect(pop.getByText('ещё 1 событие')).toBeVisible();
   await expect(pop.getByText(/разработка · /).first()).toBeVisible();
   await settle(win);
   await checkpoint(shot, 'inbox-popover');
-  // CBF-155: the ✕ in a card's corner removes it; the popover stays open, the rest stay.
+  // ADR-0176: ✓✓ reads the tasks only — CAL-3 loses its dot, the chat mentions keep theirs.
   const card = pop.getByRole('listitem').filter({ hasText: 'CAL-3 · Эхо в звонке при включённых колонках' }).first();
+  await expect(card.getByRole('img', { name: 'Не прочитано' })).toHaveCount(1);
+  await pop.getByRole('button', { name: 'Прочитать все задачи' }).click();
+  await expect(card.getByRole('img', { name: 'Не прочитано' })).toHaveCount(0);
+  await expect(pop.getByRole('button', { name: 'Прочитать все задачи' })).toHaveCount(0);
+  await expect(win.getByTestId('inbox-badge')).toBeVisible();
+  await settle(win);
+  await checkpoint(shot, 'inbox-popover-tasks-read');
+  // «Непрочитанные»: only the rows with a dot (here the chat mentions).
+  await pop.getByRole('radio', { name: 'Непрочитанные' }).click();
+  await expect(pop.getByRole('radio', { name: 'Непрочитанные' })).toHaveAttribute('aria-checked', 'true');
+  await expect(card).toHaveCount(0);
+  await settle(win);
+  await checkpoint(shot, 'inbox-popover-unread');
+  // CBF-155: the ✕ in a card's corner removes it; the popover stays open, the rest stay.
+  await pop.getByRole('radio', { name: 'Все' }).click();
   const rows = await pop.getByRole('listitem').count();
   await card.getByRole('button', { name: 'Убрать из списка' }).click();
   await expect(pop.getByRole('listitem')).toHaveCount(rows - 1);
