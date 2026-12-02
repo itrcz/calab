@@ -4975,7 +4975,7 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   const filterMenu = win.getByTestId('filter-menu');
   await win.getByTestId('filter-button').click();
   await expect(filterMenu).toBeVisible();
-  await filterMenu.getByRole('textbox').fill('ре');
+  await filterMenu.getByRole('combobox').fill('ре');
   await expect(filterMenu.getByTestId('picker-option').filter({ hasText: 'Ревью' })).toBeVisible();
   await checkpoint(shot, 'boards-filter-search', { axe: false });
   await filterMenu.getByTestId('picker-option').filter({ hasText: 'Ревью' }).first().click();
