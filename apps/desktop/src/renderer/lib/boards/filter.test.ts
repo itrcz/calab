@@ -150,6 +150,12 @@ describe('relations and value counters (CBF-230)', () => {
     ], ctx);
     expect(counts).toEqual([1, 1, 1, 1, 0]);
   });
+
+  it('picks a parent task through the default op: IS, not the value-less NOT_EMPTY', () => {
+    // The value search and the panel build a plain-value condition from `def.op`: NOT_EMPTY would
+    // ignore the chosen task and mean «has any parent» (the counter next to it would lie too).
+    expect(fieldDef(TaskField.PARENT)?.op).toBe(TaskOp.IS);
+  });
 });
 
 describe('approval filters (ADR-0049)', () => {
