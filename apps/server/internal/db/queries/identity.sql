@@ -256,7 +256,7 @@ SELECT uuidv7()::uuid AS id;
 -- name: GetIdentityGateState :one
 -- A single MVCC snapshot; transaction-sensitive callers use Queries.WithTx and locks.
 SELECT sqlc.embed(s), u.is_guest, u.is_bot,
-(u.disabled_at IS NOT NULL OR (u.is_guest AND u.guest_expires_at<=clock_timestamp()))::boolean AS user_disabled,
+(u.disabled_at IS NOT NULL OR (u.is_guest AND COALESCE(u.guest_expires_at<=clock_timestamp(),false)))::boolean AS user_disabled,
 w.id AS workspace_id, (w.suspended_at IS NOT NULL)::boolean AS workspace_suspended,
 -- ADR-0178: the workspace requires two-factor authentication; when the account's factor was confirmed.
 w.require_two_factor, tf.confirmed_at AS two_factor_confirmed_at,
@@ -318,7 +318,7 @@ WHERE s.id=sqlc.arg('session_id') AND s.user_id=sqlc.arg('user_id');
 -- session row is absent. Keep the two in step; identitypolicy converts these rows to
 -- GetIdentityGateStateRow.
 SELECT sqlc.embed(s), u.is_guest, u.is_bot,
-(u.disabled_at IS NOT NULL OR (u.is_guest AND u.guest_expires_at<=clock_timestamp()))::boolean AS user_disabled,
+(u.disabled_at IS NOT NULL OR (u.is_guest AND COALESCE(u.guest_expires_at<=clock_timestamp(),false)))::boolean AS user_disabled,
 w.id AS workspace_id, (w.suspended_at IS NOT NULL)::boolean AS workspace_suspended,
 -- ADR-0178: the workspace requires two-factor authentication; when the account's factor was confirmed.
 w.require_two_factor, tf.confirmed_at AS two_factor_confirmed_at,
