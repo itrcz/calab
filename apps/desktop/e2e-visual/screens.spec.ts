@@ -5505,6 +5505,19 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-list-release');
+  // CBF-228: «Фокус» grouping, its first group folded from the header's chevron.
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('group-by').selectOption('focus');
+  await expect(win.getByTestId('sort-focus-off')).toBeVisible();
+  await win.keyboard.press('Escape');
+  await win.getByTestId('list-group-toggle').first().click();
+  await expect(win.getByTestId('list-group').first()).toHaveAttribute('data-collapsed', 'true');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-list-focus');
+  await win.getByTestId('list-group-toggle').first().click();
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('group-by').selectOption('release');
+  await win.keyboard.press('Escape');
   await rows.filter({ hasText: 'CAL-3' }).getByText('Эхо в звонке').click();
   const panel = win.getByTestId('task-panel');
   await expect(panel.getByTestId('prop-release')).toHaveText(['stage · 1288', 'prod · 4929cf3']);

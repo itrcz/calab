@@ -1,3 +1,4 @@
+import type { TaskPriority } from '@calaba/protocol';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { migrateActivityTab, type ActivityTab } from '../lib/boards/activity';
@@ -13,7 +14,8 @@ import { isCompletion, migrateCompletion, type Completion } from '../lib/boards/
  * hidden columns. Leaving the mode (icon, Esc) keeps all of it: coming back restores the board.
  */
 export type ViewKind = 'kanban' | 'list' | 'timeline';
-export type GroupBy = 'status' | 'assignee' | 'priority' | 'label' | 'milestone' | 'project' | 'release' | 'none';
+export type GroupBy = 'status' | 'focus' | 'assignee' | 'priority' | 'label' | 'milestone' | 'project' | 'release' | 'none';
+export type Nesting = 'all' | 'matching' | 'flat';
 export type SortBy = 'manual' | 'updated' | 'due' | 'priority' | 'key';
 
 export interface BoardPrefs {
@@ -30,6 +32,16 @@ export interface BoardPrefs {
   /** Timeline: the scale and the grouping (older stored prefs lack them: see DEFAULT_PREFS). */
   zoom?: Zoom;
   tlGroup?: TimelineGroup;
+  /** «Показывать подзадачи» (list and kanban; older stored prefs lack it: read as on, see subtasksShown). */
+  subtasks?: boolean;
+  /** List groups collapsed by the viewer: `<groupBy>:<group key>` (older stored prefs lack it). */
+  collapsed?: string[];
+  /**
+   * The list's «Вложенные подзадачи»: 'matching' (default) — matching subtasks under their
+   * parent (a parent that does not match shows dimmed for context); 'all' — every subtask of a shown
+   * parent under it; 'flat' — no nesting.
+   */
+  nesting?: Nesting;
 }
 
 export const DEFAULT_PREFS: BoardPrefs = {
@@ -40,7 +52,13 @@ export const DEFAULT_PREFS: BoardPrefs = {
   sort: 'manual',
   completion: 'open',
   hidden: [],
+  subtasks: true,
+  collapsed: [],
+  nesting: 'matching',
 };
+
+/** «Показывать подзадачи»: on unless the viewer switched it off (absent in older prefs = on). */
+export const subtasksShown = (p: Pick<BoardPrefs, 'subtasks'>): boolean => p.subtasks !== false;
 
 /** «Мои задачи» in the boards list. */
 export const MY_TASKS = 'mine';
@@ -65,8 +83,8 @@ interface BoardsUiState {
   selected: Readonly<Record<string, true>>;
   /** A card menu asked for by a hotkey (S, A, P, L, D…) on the focused card; the card opens it. */
   menu: { taskId: string; kind: CardMenu; seq: number } | null;
-  /** «Новая задача» (C, «+»): board, status of the column, parent. */
-  createFor: { boardId: string; statusId?: string; parentId?: string; fromMessage?: { id: string; text: string } } | null;
+  /** «Новая задача» (C, «+»): board, status of the column (or the list group's status / priority), parent. */
+  createFor: { boardId: string; statusId?: string; priority?: TaskPriority; parentId?: string; fromMessage?: { id: string; text: string } } | null;
   /** «Создать задачу» from a message: the board last used for it, per workspace. */
   lastBoard: Record<string, string>;
   setLastBoard: (workspaceId: string, boardId: string) => void;

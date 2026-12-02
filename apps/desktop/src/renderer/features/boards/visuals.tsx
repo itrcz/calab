@@ -193,3 +193,21 @@ export const isOverdue = (due: string, today: string, done: boolean): boolean =>
 export function Dot({ color, size = 8 }: { color: number; size?: number }): ReactNode {
   return <span className="shrink-0 rounded-full" style={{ width: size, height: size, background: colorCss(color) }} aria-hidden />;
 }
+
+/**
+ * Subtask progress ring (14 px, the list row's `done/total`): a faint track and an arc of
+ * the done share from 12 o'clock clockwise; all done — the arc in green.
+ */
+export const SubtaskRing = memo(function SubtaskRing({ done, total }: { done: number; total: number }): ReactNode {
+  const r = 5;
+  const len = 2 * Math.PI * r;
+  const share = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
+  return (
+    <svg viewBox="0 0 14 14" width={14} height={14} aria-hidden className="shrink-0 -rotate-90">
+      <circle cx="7" cy="7" r={r} fill="none" stroke="var(--color-fill-hover)" strokeWidth="2" />
+      {share > 0 ? (
+        <circle cx="7" cy="7" r={r} fill="none" stroke={share === 1 ? 'var(--color-green)' : 'var(--color-accent)'} strokeWidth="2" strokeDasharray={`${(share * len).toFixed(2)} ${len.toFixed(2)}`} />
+      ) : null}
+    </svg>
+  );
+});

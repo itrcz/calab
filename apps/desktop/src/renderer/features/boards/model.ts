@@ -106,13 +106,13 @@ export function columnsOf(b: Board | undefined, prefs: Pick<BoardPrefs, 'hidden'
 
 const EMPTY: readonly string[] = [];
 
-/** A status column after the filter (ids in board order). */
-export function visibleColumn(s: BoardsData, boardId: string, statusId: string, filter: FilterState, ctx: MatchCtx): readonly string[] {
+/** A status column after the filter (ids in board order); `noSubs`: «Показывать подзадачи» off. */
+export function visibleColumn(s: BoardsData, boardId: string, statusId: string, filter: FilterState, ctx: MatchCtx, noSubs = false): readonly string[] {
   const ids = s.columns[boardId]?.[statusId] ?? EMPTY;
-  if (filter.conds.length === 0) return ids;
+  if (filter.conds.length === 0 && !noSubs) return ids;
   return ids.filter((id) => {
     const t = s.tasks[id];
-    return !!t && matchTask(t, filter, ctx);
+    return !!t && !(noSubs && t.parentId) && matchTask(t, filter, ctx);
   });
 }
 
