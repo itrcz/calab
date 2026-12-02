@@ -385,6 +385,9 @@ export function FilterPopover({
       return;
     }
     if (cur && opNeedsValue(cur.op)) setFilter(setCond(filter, idx, toggleValue(cur, hit.value)));
+    // A plain value after an EMPTY / NOT_EMPTY pick switches that condition back to the field's
+    // default op (as the value panel does) instead of stacking a contradictory second condition.
+    else if (cur && idx >= 0) setFilter(setCond(filter, idx, { ...cur, op: hit.def.op, values: [hit.value] }));
     else setFilter(addCond(filter, hit.def.field, [hit.value]));
   };
   const on = (hit: ValueHit): boolean =>
