@@ -5,6 +5,7 @@ package app_test
 import (
 	"slices"
 	"testing"
+	"time"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 )
@@ -138,5 +139,24 @@ func TestInboxRead(t *testing.T) {
 	bob.must(200, "GET", "/api/workspaces/"+ws.GetId()+"/recent-tasks", nil, &recent)
 	if len(recent.GetEntries()) != 2 || recent.GetEntries()[0].GetBoardName() != "Входящие задач" || recent.GetEntries()[0].GetUnread() {
 		t.Fatalf("recent: %v", recent.GetEntries())
+	}
+	// CBF-223: the open time rides along — a was opened; c was only read (by id and by «all»),
+	// which is no open. Opening the read c records it, without a TASK_UPDATE (nothing was unread).
+	openedAt := func() map[string]bool {
+		t.Helper()
+		bob.must(200, "GET", "/api/workspaces/"+ws.GetId()+"/recent-tasks", nil, &recent)
+		m := map[string]bool{}
+		for _, e := range recent.GetEntries() {
+			m[e.GetTaskId()] = e.GetOpenedAt() != nil
+		}
+		return m
+	}
+	if m := openedAt(); !m[a.GetId()] || m[c.GetId()] {
+		t.Fatalf("opened_at before opening c: %v", recent.GetEntries())
+	}
+	bob.must(200, "PUT", "/api/tasks/"+c.GetId()+"/read", nil, nil)
+	gb.quiet("TASK_UPDATE for opening a read task", 300*time.Millisecond, func(e *v1.DispatchEvent) bool { return e.GetTaskUpdate() != nil })
+	if m := openedAt(); !m[c.GetId()] {
+		t.Fatalf("opened_at not set on open: %v", recent.GetEntries())
 	}
 }

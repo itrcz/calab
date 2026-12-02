@@ -159,7 +159,11 @@ func (s *Service) listRecentTasks(w http.ResponseWriter, r *http.Request) error 
 		}
 		for _, l := range rows {
 			if t, ok := visible[l.TaskID]; ok && t.WorkspaceID == wsID {
-				out.Entries = append(out.Entries, entryOf(recentLog(l), t, l.Unread))
+				e := entryOf(recentLog(l), t, l.Unread)
+				if l.OpenedAt != nil {
+					e.OpenedAt = timestamppb.New(*l.OpenedAt)
+				}
+				out.Entries = append(out.Entries, e)
 				if len(out.Entries) == RecentTasksLimit {
 					break
 				}
@@ -224,7 +228,7 @@ func entryOf(l sqlc.TaskNoticeLog, t taskRow, unread bool) *v1.TaskNoticeEntry {
 	return &v1.TaskNoticeEntry{
 		Id: l.ID.String(), WorkspaceId: t.WorkspaceID.String(), BoardId: t.BoardID.String(), TaskId: t.ID.String(),
 		TaskKey: TaskKey(t.BoardKey, t.Number), TaskTitle: t.Title, CreatedAt: timestamppb.New(l.CreatedAt),
-		Notice: noticeOf(l), Unread: unread,
+		Notice: noticeOf(l), Unread: unread, TaskDueOn: DateString(t.DueOn),
 	}
 }
 

@@ -2741,7 +2741,7 @@ func (q *Queries) ListTaskRoomMessages(ctx context.Context, arg ListTaskRoomMess
 
 const listTaskSubscribers = `-- name: ListTaskSubscribers :many
 
-SELECT task_id, user_id, muted, notified_at, seen_at, watcher FROM task_subscribers WHERE task_id = $1
+SELECT task_id, user_id, muted, notified_at, seen_at, watcher, opened_at FROM task_subscribers WHERE task_id = $1
 `
 
 // ---- subscriptions, notifications ----
@@ -2761,6 +2761,7 @@ func (q *Queries) ListTaskSubscribers(ctx context.Context, taskID uuid.UUID) ([]
 			&i.NotifiedAt,
 			&i.SeenAt,
 			&i.Watcher,
+			&i.OpenedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2804,7 +2805,7 @@ func (q *Queries) ListTaskWatchers(ctx context.Context, taskIds []uuid.UUID) ([]
 }
 
 const listViewerSubscriptions = `-- name: ListViewerSubscriptions :many
-SELECT task_id, user_id, muted, notified_at, seen_at, watcher FROM task_subscribers WHERE user_id = $1 AND task_id = ANY($2::uuid[])
+SELECT task_id, user_id, muted, notified_at, seen_at, watcher, opened_at FROM task_subscribers WHERE user_id = $1 AND task_id = ANY($2::uuid[])
 `
 
 type ListViewerSubscriptionsParams struct {
@@ -2828,6 +2829,7 @@ func (q *Queries) ListViewerSubscriptions(ctx context.Context, arg ListViewerSub
 			&i.NotifiedAt,
 			&i.SeenAt,
 			&i.Watcher,
+			&i.OpenedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2997,7 +2999,7 @@ WITH old AS (
     SELECT (o.notified_at IS NOT NULL AND (o.seen_at IS NULL OR o.notified_at > o.seen_at)) AS unread
     FROM task_subscribers o WHERE o.task_id = $1 AND o.user_id = $2
 ), upd AS (
-    UPDATE task_subscribers u SET seen_at = now() WHERE u.task_id = $1 AND u.user_id = $2
+    UPDATE task_subscribers u SET seen_at = now(), opened_at = now() WHERE u.task_id = $1 AND u.user_id = $2
 )
 SELECT coalesce((SELECT old.unread FROM old), false)::boolean
 `
@@ -3007,7 +3009,8 @@ type MarkTaskSeenParams struct {
 	UserID uuid.UUID
 }
 
-// Returns whether the task was unread.
+// Opening the task (PUT /api/tasks/{id}/read): reads it and records the open (opened_at, the
+// «Недавние» order, CBF-223) — also when it was read already. Returns whether it was unread.
 func (q *Queries) MarkTaskSeen(ctx context.Context, arg MarkTaskSeenParams) (bool, error) {
 	row := q.db.QueryRow(ctx, markTaskSeen, arg.TaskID, arg.UserID)
 	var column_1 bool
@@ -3462,7 +3465,7 @@ func (q *Queries) SetDefaultBoardStatus(ctx context.Context, arg SetDefaultBoard
 const setSubscription = `-- name: SetSubscription :one
 INSERT INTO task_subscribers (task_id, user_id, muted) VALUES ($1, $2, $3)
 ON CONFLICT (task_id, user_id) DO UPDATE SET muted = EXCLUDED.muted
-RETURNING task_id, user_id, muted, notified_at, seen_at, watcher
+RETURNING task_id, user_id, muted, notified_at, seen_at, watcher, opened_at
 `
 
 type SetSubscriptionParams struct {
@@ -3481,6 +3484,7 @@ func (q *Queries) SetSubscription(ctx context.Context, arg SetSubscriptionParams
 		&i.NotifiedAt,
 		&i.SeenAt,
 		&i.Watcher,
+		&i.OpenedAt,
 	)
 	return i, err
 }

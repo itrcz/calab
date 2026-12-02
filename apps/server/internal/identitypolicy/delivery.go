@@ -63,7 +63,8 @@ func (d *Delivery) Mode(ctx context.Context, ws uuid.UUID) (Mode, error) {
 // complete sync within the staleness bound and a live directory_sync entitlement (the
 // membership and directory gates of Evaluate).
 //
-// Enforced (also when the entitlement lapsed): one of the user's live sessions must pass
+// Enforced (also when the entitlement lapsed), or a workspace that requires two-factor
+// authentication (ADR-0178 §8): one of the user's live sessions must pass
 // Evaluate(WorkspaceRead) for ws, i.e. hold a current SSO assurance with matching versions.
 // A local password session alone, a recovery session or a scoped session of another workspace
 // never qualifies.
@@ -77,7 +78,21 @@ func (d *Delivery) Check(ctx context.Context, user, ws uuid.UUID) (Decision, err
 		return deny(StateUnavailable), err
 	}
 	now := d.now()
+	// ADR-0178 §8: a workspace that requires two-factor authentication is decided like an
+	// enforced one — by the user's own sessions (a confirmed factor and a session that presented
+	// it, or the exemptions of TwoFactorSatisfied), never by membership alone.
+	twoFactor := false
 	if mode != Enforced {
+		w, err := q.GetWorkspace(ctx, ws)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return deny(MembershipRequired), nil
+		}
+		if err != nil {
+			return deny(StateUnavailable), err
+		}
+		twoFactor = w.RequireTwoFactor
+	}
+	if mode != Enforced && !twoFactor {
 		m, err := q.GetIdentityMemberEligibility(ctx, sqlc.GetIdentityMemberEligibilityParams{WorkspaceID: ws, UserID: user})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return deny(MembershipRequired), nil
@@ -116,6 +131,9 @@ func (d *Delivery) Check(ctx context.Context, user, ws uuid.UUID) (Decision, err
 		return deny(StateUnavailable), err
 	}
 	last := deny(SSORequired)
+	if mode != Enforced {
+		last = deny(TwoFactorRequired)
+	}
 	for _, s := range sessions {
 		state, err := d.Loader.LoadIdentityState(ctx, s.ID, user, ws)
 		if err != nil {

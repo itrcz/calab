@@ -405,6 +405,9 @@ export function seedRecentNotices(mock: MockServer): void {
   mock.boards.seedNotice(anna, 'MKT-2', { kind: TaskNoticeKind.STATUS, actorId: boris }, NOW.getTime() - 3 * 3600_000);
   mock.boards.seedNotice(anna, 'CAL-4', { kind: TaskNoticeKind.APPROVED, actorId: boris }, NOW.getTime() - 2 * 3600_000);
   mock.boards.seedNotice(anna, 'CAL-3', { kind: TaskNoticeKind.COMMENT, actorId: boris }, NOW.getTime() - 3600_000);
+  // CBF-223: CAL-4 was opened 20 minutes ago, MKT-2 yesterday; CAL-3 never.
+  mock.boards.seedOpened(anna, 'CAL-4', NOW.getTime() - 20 * 60_000);
+  mock.boards.seedOpened(anna, 'MKT-2', NOW.getTime() - 26 * 3600_000);
 }
 
 /**

@@ -496,10 +496,13 @@ func Evaluate(now time.Time, s State, op Operation) Decision {
 // has a confirmed factor and this session presented the second factor after that confirmation;
 // a workspace_sso session passes in its own workspace (the IdP owns the second factor; Evaluate
 // has already confined it to that workspace); the owner's recovery session passes (the repair
-// key); a room-link guest account (users.is_guest) passes. Bots never reach Evaluate as
-// sessions (auth.CheckWorkspace); a bot on behalf of a person uses MachineTwoFactorSatisfied.
+// key); a room-link guest account (users.is_guest) passes while its role here is guest — it has
+// no password to add a factor to and reaches only the room of its link. A promoted guest account
+// (is_guest stays true, the role is member or above) reaches the whole workspace and does not
+// pass. Bots never reach Evaluate as sessions (auth.CheckWorkspace); a bot on behalf of a person
+// uses MachineTwoFactorSatisfied.
 func TwoFactorSatisfied(s State, p Principal) bool {
-	if !s.RequireTwoFactor || p.Guest {
+	if !s.RequireTwoFactor || (p.Guest && s.BuiltinRole == "guest") {
 		return true
 	}
 	switch p.Authority {

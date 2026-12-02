@@ -41,6 +41,12 @@ func TestTwoFactorRequirement(t *testing.T) {
 			s.Principal.Guest, s.BuiltinRole = true, "guest"
 			s.TwoFactorConfirmedAt, s.Principal.SecondFactorAt = time.Time{}, time.Time{}
 		}), WorkspaceRead, true},
+		// A promoted guest account (users.is_guest stays true, the workspace role is member): it
+		// reaches the whole workspace, so the room-link exemption does not cover it.
+		{"promoted guest account", required(func(s *State) {
+			s.Principal.Guest, s.BuiltinRole = true, "member"
+			s.TwoFactorConfirmedAt, s.Principal.SecondFactorAt = time.Time{}, time.Time{}
+		}), WorkspaceRead, false},
 		{"registered account with the guest role", required(func(s *State) {
 			s.BuiltinRole = "guest"
 			s.Principal.SecondFactorAt = time.Time{}

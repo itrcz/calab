@@ -9,7 +9,7 @@ import { t } from '../../i18n';
 import { featureOn } from '../../lib/boards/features';
 import { loadPresent } from '../../services/chat';
 import { replaceNextNav } from '../../services/navHistory';
-import { copyTaskKey, copyTaskLink, loadTask, moveTaskToBoard, openBoard, setSubscription, useTaskDetails } from '../../services/boards';
+import { copyTaskKey, copyTaskLink, loadTask, moveTaskToBoard, noteTaskOpened, openBoard, setSubscription, useTaskDetails } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
 import { useMessages } from '../../stores/messages';
 import { MY_TASKS, PROPS_DEFAULT, PROPS_MAX, PROPS_MIN, prefsOf, useBoardsUi } from '../../stores/boardsUi';
@@ -61,7 +61,7 @@ export function TaskView({ taskId, boardId, workspaceId, boardRef }: { taskId: s
     if (!loaded.has(taskId) || cur?.unread || lacksFiles(cur)) {
       loaded.add(taskId);
       void loadTask(taskId);
-    }
+    } else noteTaskOpened(taskId);
     // The board's focus follows the task (Linear): back on the board, the last one seen is marked.
     useBoardsUi.getState().setFocused(taskId);
   }, [taskId]);

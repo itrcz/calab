@@ -344,7 +344,7 @@ const workspaceTwoFactorSummary = `-- name: WorkspaceTwoFactorSummary :many
 SELECT m.user_id, (t.confirmed_at IS NOT NULL)::boolean AS enabled
 FROM workspace_members m JOIN users u ON u.id = m.user_id
 LEFT JOIN user_two_factor t ON t.user_id = m.user_id
-WHERE m.workspace_id = $1 AND NOT u.is_bot AND NOT u.is_guest AND u.disabled_at IS NULL
+WHERE m.workspace_id = $1 AND NOT u.is_bot AND NOT (u.is_guest AND m.role = 'guest') AND u.disabled_at IS NULL
 ORDER BY m.user_id
 `
 
@@ -353,8 +353,10 @@ type WorkspaceTwoFactorSummaryRow struct {
 	Enabled bool
 }
 
-// The people of the workspace (no bots, no room-link guest accounts) and whether each has a
-// confirmed factor (the warning before the switch, the member list of an administrator).
+// The people of the workspace (no bots, no room-link guest accounts with the guest role) and
+// whether each has a confirmed factor (the warning before the switch, the member list of an
+// administrator). A promoted guest account counts: the requirement applies to it
+// (identitypolicy.TwoFactorSatisfied).
 func (q *Queries) WorkspaceTwoFactorSummary(ctx context.Context, workspaceID uuid.UUID) ([]WorkspaceTwoFactorSummaryRow, error) {
 	rows, err := q.db.Query(ctx, workspaceTwoFactorSummary, workspaceID)
 	if err != nil {

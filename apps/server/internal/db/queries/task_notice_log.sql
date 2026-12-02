@@ -37,7 +37,8 @@ LIMIT sqlc.arg('lim');
 -- the distinct tasks. `before` pages by the notice id, so the caller can take another batch
 -- when it filtered rows out.
 SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed,
-       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread
+       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread,
+       s.opened_at AS opened_at
 FROM (
     SELECT DISTINCT ON (l.task_id) l.*
     FROM task_notice_log l
@@ -71,6 +72,7 @@ WHERE id IN (SELECT l.id FROM task_notice_log l WHERE l.created_at < sqlc.arg('b
 -- name: ReadInboxTasks :many
 -- «Прочитать всё» (ADR-0176): the user's unread tasks — those in task_ids, or all of them — become
 -- read, at most 1000 a call (the unread partial index); returns the tasks that were unread.
+-- opened_at stays: reading is not opening (the «Недавние» order, CBF-223).
 UPDATE task_subscribers u SET seen_at = now()
 WHERE u.user_id = sqlc.arg('user_id')::uuid
   AND u.task_id IN (
