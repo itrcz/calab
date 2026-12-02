@@ -62,8 +62,13 @@ export function TaskView({ taskId, boardId, workspaceId, boardRef }: { taskId: s
     if (!loaded.has(taskId) || cur?.unread || lacksFiles(cur)) {
       loaded.add(taskId);
       void loadTask(taskId);
+<<<<<<< HEAD
     } else noteTaskOpened(taskId);
     // The board's focus follows the task (Linear): back on the board, the last one seen is marked.
+=======
+    }
+    // The board's focus follows the task: back on the board, the last one seen is marked.
+>>>>>>> 766bfd275 (feat(boards): CBF-231 visual specs for the task page and layout fixes)
     useBoardsUi.getState().setFocused(taskId);
   }, [taskId]);
   // A subtask pages through its siblings (below): the parent's subtask list is fetched once — the
@@ -126,7 +131,7 @@ export function TaskView({ taskId, boardId, workspaceId, boardRef }: { taskId: s
 /**
  * The order of the view under the task, recomputed when its inputs change (prefs, view kind, the
  * board's columns) or the task does — not on every store change. «Мои задачи» is read off its rows.
- * A subtask steps through its siblings instead (Linear): once the parent's subtask list is
+ * A subtask steps through its siblings instead: once the parent's subtask list is
  * loaded (TaskView fetches it), it is the order, so ↑/↓ and «1 / 18» stay within the parent.
  */
 function useOrder(boardId: string, workspaceId: string, taskId: string, parentId: string | undefined): readonly string[] {
