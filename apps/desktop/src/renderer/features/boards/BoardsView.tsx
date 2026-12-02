@@ -3,6 +3,7 @@ import { ArrowDownUp, Check, CheckCheck, History, Inbox, ListFilter, Plus, Squar
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Task } from '@calaba/protocol';
+import { BoardFeature, BoardStatusType, TaskPriority } from '@calaba/protocol';
 import { Button, IconButton, Spinner, Tip, cx } from '../../components/ui';
 import { Choice } from '../../components/Choice';
 import { DismissButton } from '../../components/DismissButton';
@@ -14,14 +15,15 @@ import { boardLayout } from '../../lib/boards/categories';
 import { recentSorted, unreadCount, unreadOrdered, useBoards, workspaceBoards, workspaceCategories } from '../../stores/boards';
 import { RECENT_SORTS, recentTimeLabel, recentTimeTip, type RecentSort } from '../../lib/boards/recentSort';
 import { taskShown } from '../../lib/boards/completion';
-import { MY_DUES, MY_SORTS, EMPTY_MY_FILTER, matchMine, myFilterCount, sortMine, type MyDue, type MyFilter } from '../../lib/boards/myTasks';
+import { MY_DUES, MY_GROUPS, MY_SORTS, EMPTY_MY_FILTER, matchMine, myFilterCount, sortMine, type MyDue, type MyFilter, type MyGroupBy } from '../../lib/boards/myTasks';
+import { featureOn } from '../../lib/boards/features';
 import { CountBadge } from './FilterBar';
 import { PRIORITIES, PRIORITY_LABEL, PriorityIcon } from './visuals';
 import { useToday } from './menus';
 import { CompletionSwitch } from './CompletionSwitch';
 import { BoardSearchResults, TaskSearchPage } from './TaskSearch';
 import { useTaskSearch } from '../../stores/taskSearch';
-import { MY_TASKS, useBoardsUi } from '../../stores/boardsUi';
+import { MY_TASKS, prefsOf, useBoardsUi } from '../../stores/boardsUi';
 import { useSession } from '../../stores/session';
 import { useMemberRoles } from '../../stores/workspaces';
 import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
@@ -31,7 +33,8 @@ import { BoardSettingsHost } from './BoardSettings';
 import { FilterChips } from './FilterBar';
 import { HotkeysSheet } from './HotkeysSheet';
 import { Kanban } from './Kanban';
-import { EmptyBoard, ListRow, ListView } from './ListView';
+import { EmptyBoard, GroupHeader, ListRow, ListView, nestRows, toggleGroup, type FocusGroup, type NestCtx, type Row } from './ListView';
+import { myFocusGroups } from './myFocus';
 import { doneType, hasBit, CREATE_TASKS } from './model';
 import { TaskPanel } from './TaskPanel';
 import { useTaskTabs } from '../../stores/taskTabs';
@@ -240,6 +243,24 @@ function MyTasks({ workspaceId }: { workspaceId: string }): ReactNode {
 
 const MY_SORT_LABEL = { created: 'boards.my.sortCreated', updated: 'boards.my.sortUpdated', due: 'boards.my.sortDue', priority: 'boards.my.sortPriority' } as const;
 const MY_DUE_LABEL = { overdue: 'boards.date.overdue', dated: 'boards.my.dated' } as const;
+const MY_GROUP_LABEL: Record<MyGroupBy, 'boards.my.groupFocus' | 'boards.my.groupBoard' | 'boards.my.groupNone'> = { focus: 'boards.my.groupFocus', board: 'boards.my.groupBoard', none: 'boards.my.groupNone' };
+const EMPTY_SET: ReadonlySet<string> = new Set();
+
+/** A «Фокус» group's header label: the wave-1 names (boards.focus.*); «Срочные» with the urgent glyph. */
+const FOCUS_KEY: Record<FocusGroup, 'boards.focus.urgent' | 'boards.focus.active' | 'boards.focus.backlog' | 'boards.focus.done'> = {
+  urgent: 'boards.focus.urgent',
+  active: 'boards.focus.active',
+  backlog: 'boards.focus.backlog',
+  done: 'boards.focus.done',
+};
+const focusLabel = (key: FocusGroup): ReactNode =>
+  key === 'urgent' ? (
+    <>
+      <PriorityIcon priority={TaskPriority.URGENT} /> {t('boards.focus.urgent')}
+    </>
+  ) : (
+    t(FOCUS_KEY[key])
+  );
 const toggleIn = <T,>(list: readonly T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 /** A menu row with a trailing check; `keep` leaves the menu open (multi-choice). */
@@ -259,14 +280,14 @@ function CheckItem({ checked, onSelect, keep, testId, children }: { checked: boo
   );
 }
 
-/** «Мои задачи» sort (default: newest first) and «Группировать по доскам». */
+/** «Мои задачи» sort (default: newest first) and grouping («Фокус» by default, CBF-232). */
 function MySortMenu(): ReactNode {
   const sort = useBoardsUi((s) => s.mySort);
-  const group = useBoardsUi((s) => s.myGroup);
+  const groupBy = useBoardsUi((s) => s.myGroupBy);
   return (
     <Dropdown.Root modal={false}>
       <Dropdown.Trigger asChild>
-        <IconButton size="sm" label={t('boards.sortBy')} active={sort !== 'created' || group} className="data-[state=open]:bg-active" data-testid="my-sort">
+        <IconButton size="sm" label={t('boards.sortBy')} active={sort !== 'created' || groupBy !== 'focus'} className="data-[state=open]:bg-active" data-testid="my-sort">
           <ArrowDownUp className="size-4" aria-hidden />
         </IconButton>
       </Dropdown.Trigger>
@@ -278,9 +299,12 @@ function MySortMenu(): ReactNode {
             </CheckItem>
           ))}
           <Dropdown.Separator className={menuSeparator} />
-          <CheckItem checked={group} keep onSelect={() => useBoardsUi.getState().setMyGroup(!group)} testId="my-group">
-            {t('boards.my.groupByBoard')}
-          </CheckItem>
+          <Dropdown.Label className={menuLabel}>{t('boards.my.groupBy')}</Dropdown.Label>
+          {MY_GROUPS.map((v) => (
+            <CheckItem key={v} checked={groupBy === v} onSelect={() => useBoardsUi.getState().setMyGroupBy(v)} testId={`my-group-${v}`}>
+              {t(MY_GROUP_LABEL[v])}
+            </CheckItem>
+          ))}
         </Dropdown.Content>
       </Dropdown.Portal>
     </Dropdown.Root>
@@ -393,12 +417,18 @@ const openFromList = (id: string, e: MouseEvent): void => {
   ui.openTask(id, q);
 };
 
-/** A GET /me/tasks scope, grouped by board, with the completion filter. */
+/**
+ * A GET /me/tasks scope (CBF-232): grouped by «Фокус» (Срочные → Активные →
+ * Бэклог, the default), by board, or flat; the groups stick and fold (wave 1's GroupHeader over
+ * `prefs[MY_TASKS]`), subtasks nest under their parents, and the tasks the filter dropped are
+ * counted in a line under the list.
+ */
 function ScopeList({ workspaceId, scope }: { workspaceId: string; scope: TaskScope }): ReactNode {
   const completion = useBoardsUi((s) => s.myCompletion);
   const open = completion === 'open';
   const sort = useBoardsUi((s) => s.mySort);
-  const group = useBoardsUi((s) => s.myGroup);
+  const groupBy = useBoardsUi((s) => s.myGroupBy);
+  const collapsed = useBoardsUi((s) => prefsOf(s, MY_TASKS).collapsed ?? []);
   const fPriorities = useBoardsUi((s) => s.myFilter.priorities);
   const fDue = useBoardsUi((s) => s.myFilter.due);
   const fBoards = useBoardsUi((s) => s.myFilter.boards);
@@ -410,47 +440,84 @@ function ScopeList({ workspaceId, scope }: { workspaceId: string; scope: TaskSco
   useEffect(() => {
     void loadMyTasks(workspaceId, scope, open);
   }, [workspaceId, scope, open]);
-  // Filter, then sort (newest first by default). Grouped: boards in their order, the sort inside a
-  // board; flat: one global order. Primitives out: «boardId:taskId».
-  const groups = useBoards(
+  // Filter (what dropped is counted for the «скрыто N» line), then sort (newest first by default).
+  // Two selectors: the task list element-wise (useShallow), the drop count a primitive — an object
+  // would compare its array field by reference and re-render on every store write.
+  const list = useBoards(
     useShallow((s) => {
       const ids = entry?.ids ?? [];
       const filter: MyFilter = { priorities: fPriorities, due: fDue, boards: fBoards };
-      const all: Task[] = [];
-      const out: string[] = [];
-      for (const b of workspaceBoards(s.boards, workspaceId)) {
-        const list: Task[] = [];
-        for (const id of ids) {
-          const x = s.tasks[id];
-          if (x?.boardId !== b.id || x.archivedAt || !taskShown(completion, x)) continue;
-          if (matchMine(x, filter, today, doneType(b.statuses.find((y) => y.id === x.statusId)?.type))) list.push(x);
-        }
-        if (group) for (const x of sortMine(list, sort)) out.push(`${b.id}:${x.id}`);
-        else all.push(...list);
+      const keep: Task[] = [];
+      for (const id of ids) {
+        const x = s.tasks[id];
+        const b = x ? s.boards[x.boardId] : undefined;
+        if (!x || !b || b.workspaceId !== workspaceId || b.archivedAt || x.archivedAt) continue;
+        // The completion switch is a view choice, not the filter: what it drops is not «скрыто».
+        if (!taskShown(completion, x)) continue;
+        if (!matchMine(x, filter, today, doneType(b.statuses.find((y) => y.id === x.statusId)?.type))) continue;
+        keep.push(x);
       }
-      return group ? out : sortMine(all, sort).map((x) => `${x.boardId}:${x.id}`);
+      return sortMine(keep, sort);
     }),
   );
-  // Flat list: each row carries its board («emoji name»), a primitive per row.
-  const names = useBoards(useShallow((s) => (group ? [] : workspaceBoards(s.boards, workspaceId).map((b) => `${b.id}\u0000${b.emoji || '📋'} ${b.name}`))));
-  const nameOf = useMemo(() => new Map(names.map((x) => x.split('\u0000') as [string, string])), [names]);
-  const rows = useMemo(() => {
-    const out: Array<{ board: string; ids: string[] }> = [];
-    for (const g of groups) {
-      const [b = '', id = ''] = g.split(':');
-      const last = out[out.length - 1];
-      if (group && last?.board === b) last.ids.push(id);
-      else out.push({ board: b, ids: [id] });
+  const hidden = useBoards((s) => {
+    const ids = entry?.ids ?? [];
+    const filter: MyFilter = { priorities: fPriorities, due: fDue, boards: fBoards };
+    let dropped = 0;
+    for (const id of ids) {
+      const x = s.tasks[id];
+      const b = x ? s.boards[x.boardId] : undefined;
+      if (!x || !b || b.workspaceId !== workspaceId || b.archivedAt || x.archivedAt) continue;
+      if (taskShown(completion, x) && !matchMine(x, filter, today, doneType(b.statuses.find((y) => y.id === x.statusId)?.type))) dropped++;
     }
+    return dropped;
+  });
+  // A shape of the boards' statuses / features the grouping reads (the `useListIds` pattern).
+  const boardShape = useBoards((s) => {
+    let out = '';
+    for (const b of workspaceBoards(s.boards, workspaceId)) out += `${b.id}:${b.disabledFeatures.join(',')}|${b.statuses.map((st) => `${st.id}:${st.type}`).join('.')};`;
     return out;
-  }, [groups, group]);
+  });
+  // The sections the list shows: focus groups / boards / one flat list, each with nested subtasks.
+  const sections = useMemo(() => {
+    const s = useBoards.getState();
+    const typeOf = (x: Task): BoardStatusType | undefined => s.boards[x.boardId]?.statuses.find((y) => y.id === x.statusId)?.type;
+    const urgentOn = (x: Task): boolean => featureOn(s.boards[x.boardId]?.disabledFeatures, BoardFeature.PRIORITY);
+    // A loaded parent (any board of the workspace) may show as a dimmed context row; subtasks nest.
+    const nest: NestCtx = { mode: 'matching', byId: (id) => s.tasks[id], kidsOf: () => [], shown: EMPTY_SET };
+    const mine = (tasks: readonly Task[]): Array<{ board: string; row: Row }> =>
+      nestRows(tasks, nest).map((row) => ({ board: s.tasks[row.id]?.boardId ?? '', row }));
+    if (groupBy === 'focus')
+      return myFocusGroups(list, typeOf, (x) => urgentOn(x)).map((g) => ({
+        key: `focus:${g.key}`,
+        board: '',
+        label: focusLabel(g.key),
+        count: g.tasks.length,
+        rows: mine(g.tasks),
+      }));
+    if (groupBy === 'board')
+      return workspaceBoards(s.boards, workspaceId)
+        .filter((b) => list.some((x) => x.boardId === b.id))
+        .map((b) => {
+          const tasks = list.filter((x) => x.boardId === b.id);
+          return { key: `board:${b.id}`, board: b.id, label: `${b.emoji || '📋'} ${b.name}`, count: tasks.length, rows: mine(tasks) };
+        });
+    return [{ key: 'all', board: '', label: '', count: list.length, rows: mine(list) }];
+    // `boardShape` and `list` stand for the boards read through getState().
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupBy, list, boardShape, workspaceId]);
+  // Flat list: each row carries its board («emoji name»), a primitive per row.
+  const names = useBoards(useShallow((s) => (groupBy === 'none' ? workspaceBoards(s.boards, workspaceId).map((b) => `${b.id}\u0000${b.emoji || '📋'} ${b.name}`) : [])));
+  const nameOf = useMemo(() => new Map(names.map((x) => x.split('\u0000') as [string, string])), [names]);
+  const onToggle = useCallback((_: number, key: string): void => toggleGroup(MY_TASKS, key), []);
+  const shut = (key: string): boolean => collapsed.includes(key);
   return (
     <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" data-testid="my-tasks-view">
-      {entry?.loading && !groups.length ? (
+      {entry?.loading && !list.length ? (
         <div className="grid h-32 place-items-center">
           <Spinner />
         </div>
-      ) : !groups.length ? (
+      ) : !list.length ? (
         anyBoard ? (
           <EmptyBoard />
         ) : (
@@ -465,19 +532,41 @@ function ScopeList({ workspaceId, scope }: { workspaceId: string; scope: TaskSco
           </div>
         )
       ) : (
-        group ? (
-          rows.map((g) => (
-            <div key={g.board}>
-              <MyTasksGroup boardId={g.board} n={g.ids.length} />
-              {g.ids.map((id) => (
-                <ListRow key={id} id={id} boardId={g.board} workspaceId={workspaceId} onClick={openFromList} selecting={false} />
-              ))}
-            </div>
-          ))
-        ) : (
-          rows.map((g) => <ListRow key={g.ids[0]} id={g.ids[0] ?? ''} boardId={g.board} boardLabel={nameOf.get(g.board)} workspaceId={workspaceId} onClick={openFromList} selecting={false} />)
-        )
+        sections.map((sec, i) => (
+          <div key={sec.key} data-testid="my-section">
+            {groupBy === 'none' ? null : (
+              /* Sticky in this plain scroller (the board list pins via GroupedVirtuoso); folding is remembered (prefs[MY_TASKS]). */
+              <div className="sticky top-0 z-[1] bg-[var(--color-bg)]">
+                <GroupHeader boardId={MY_TASKS} index={i} onToggle={onToggle} groupKey={sec.key} label={sec.label} count={sec.count} rows={sec.rows.length} points={0} collapsed={shut(sec.key)} statusId="" priority={undefined} />
+              </div>
+            )}
+            {shut(sec.key)
+              ? null
+              : sec.rows.map(({ board, row }) => (
+                  <ListRow
+                    key={`${sec.key}/${row.id}${row.context ? '/ctx' : ''}`}
+                    id={row.id}
+                    depth={row.depth}
+                    last={row.last}
+                    context={row.context}
+                    boardId={board}
+                    boardLabel={groupBy === 'none' && row.depth === 0 ? nameOf.get(board) : undefined}
+                    workspaceId={workspaceId}
+                    onClick={openFromList}
+                    selecting={false}
+                  />
+                ))}
+          </div>
+        ))
       )}
+      {hidden > 0 && (list.length > 0 || anyBoard) ? (
+        <div className="flex items-center justify-center gap-2 border-t border-line py-3 text-caption text-muted" data-testid="my-hidden">
+          {t('boards.my.hiddenN', { n: hidden })}
+          <button type="button" className="text-accent-text hover:underline" onClick={() => useBoardsUi.getState().setMyFilter(EMPTY_MY_FILTER)} data-testid="my-hidden-clear">
+            {t('boards.my.resetFilter')}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -625,16 +714,5 @@ function RecentTime({ sort, seenAt, eventAt }: { sort: RecentSort; seenAt: numbe
         {label}
       </span>
     </Tip>
-  );
-}
-
-function MyTasksGroup({ boardId, n }: { boardId: string; n: number }): ReactNode {
-  const name = useBoards((s) => s.boards[boardId]?.name ?? '');
-  const emoji = useBoards((s) => s.boards[boardId]?.emoji ?? '');
-  return (
-    <div className="sticky top-0 z-[1] flex h-9 items-center gap-2 border-b border-line bg-[var(--color-bg)] px-4 text-control font-semibold">
-      <span aria-hidden>{emoji || '📋'}</span> {name}
-      <span className="text-caption font-normal tabular-nums text-muted">{n}</span>
-    </div>
   );
 }

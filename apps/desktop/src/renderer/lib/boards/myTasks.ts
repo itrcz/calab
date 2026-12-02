@@ -10,6 +10,17 @@ export type MyDue = 'any' | 'overdue' | 'dated';
 export const MY_DUES: readonly MyDue[] = ['any', 'overdue', 'dated'];
 export const isMyDue = (v: unknown): v is MyDue => typeof v === 'string' && (MY_DUES as readonly string[]).includes(v);
 
+/** «Мои задачи» grouping (CBF-232): «Фокус» by default, by board, or flat. */
+export const MY_GROUPS = ['focus', 'board', 'none'] as const;
+export type MyGroupBy = (typeof MY_GROUPS)[number];
+export const isMyGroupBy = (v: unknown): v is MyGroupBy => typeof v === 'string' && (MY_GROUPS as readonly string[]).includes(v);
+
+/** A stored grouping of an older build: the old «Группировать по доскам» toggle (on → 'board'), else «Фокус». */
+export function migrateMyGroupBy(v: unknown, oldToggle: unknown): MyGroupBy {
+  if (isMyGroupBy(v)) return v;
+  return oldToggle === true ? 'board' : 'focus';
+}
+
 export interface MyFilter {
   /** TaskPriority values; empty = any. */
   priorities: readonly number[];
