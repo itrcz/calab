@@ -5495,14 +5495,20 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-task-subtask-of', { axe: false });
   await panel.getByTestId('task-close').click();
   await expect(panel).toBeHidden();
-  // The row context menu: «Создать связанную» and «Отметить как».
+  // The row context menu: «Создать связанную» and «Отметить как». CAL-3 (a root with subtasks)
+  // shows «Подзадачу» but not «Родителя»/«Подзадача от…» (one level, the server refuses the rest);
+  // CAL-4 (a childless root) shows every kind.
   const card = win.getByTestId('task-card').filter({ hasText: 'CAL-3' });
   await card.click({ button: 'right' });
   const ctx = win.getByTestId('task-context-menu');
   await expect(ctx.getByRole('menuitem', { name: 'Создать связанную' })).toBeVisible();
   await ctx.getByRole('menuitem', { name: 'Создать связанную' }).hover();
   await expect(win.getByRole('menuitem', { name: 'Подзадачу' })).toBeVisible();
+  await expect(win.getByRole('menuitem', { name: 'Родителя' })).toHaveCount(0);
   await checkpoint(shot, 'boards-task-context-related', { axe: false, keepPointer: true });
+  await win.keyboard.press('Escape');
+  await expect(win.getByRole('menu')).toHaveCount(0);
+  await win.getByTestId('task-card').filter({ hasText: 'CAL-4' }).click({ button: 'right' });
   await ctx.getByRole('menuitem', { name: 'Отметить как' }).hover();
   await expect(win.getByRole('menuitem', { name: 'Подзадача от…' })).toBeVisible();
   await checkpoint(shot, 'boards-task-context-markas', { axe: false, keepPointer: true });
