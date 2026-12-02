@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { AiState, BoardProjectStatus, FormerMemberReason, Plan, RecordingStatus, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
 import { ts } from '../e2e-support/fixtures';
-import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
+import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
 import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
 import { seedDay } from './calendarWeb';
 
@@ -435,6 +435,94 @@ test('m-login', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Войти', exact: true })).toBeVisible();
   await expectNoFieldFocus(page, 'login');
   await checkpoint(page, 'm-login');
+});
+
+// ---------------------------------------------------------------- two-factor authentication (ADR-0178)
+
+// The second sign-in step on the phone (web cookie mode): the code (a wrong one), the recovery code.
+test('m-tfa-login', async ({ page }) => {
+  mock.setTwoFactor(IDS.users.anna, true);
+  await signIn(page);
+  const step = page.getByTestId('auth-two-factor');
+  await step.getByTestId('tfa-code').fill('111111');
+  await expect(step.getByRole('alert')).toContainText('Неверный код');
+  await expect(step.getByTestId('tfa-code')).toBeFocused(); // back in the field for the next code
+  await checkpoint(page, 'm-tfa-login-code');
+  await step.getByTestId('tfa-login-toggle').tap();
+  await step.getByTestId('tfa-recovery').fill(MOCK_RECOVERY_CODES[2] ?? '');
+  await checkpoint(page, 'm-tfa-login-recovery');
+  await step.getByTestId('tfa-login-submit').tap();
+  await expect(page.getByTestId('mobile-shell')).toBeVisible();
+});
+
+// «Профиль» → «Безопасность»: off, the wizard's QR / code / codes steps, on.
+test('m-tfa-settings', async ({ page }) => {
+  await signedIn(page);
+  await openProfile(page);
+  await page.getByTestId('phone-profile-sessions').tap();
+  const settings = page.getByTestId('settings-page');
+  await expect(settings.getByTestId('tfa-enable')).toBeVisible();
+  await checkpoint(page, 'm-tfa-security-off');
+  await settings.getByTestId('tfa-enable').tap();
+  await page.getByTestId('tfa-next').tap();
+  await expect(page.getByTestId('tfa-qr')).toBeVisible();
+  await checkpoint(page, 'm-tfa-wizard-scan');
+  await page.getByTestId('tfa-next').tap();
+  await page.getByTestId('tfa-code').fill('135790');
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Неверный код');
+  await expect(page.getByTestId('tfa-code')).toBeFocused();
+  await checkpoint(page, 'm-tfa-wizard-code');
+  await page.getByTestId('tfa-code').fill(MOCK_TOTP_CODE);
+  await expect(page.getByTestId('tfa-recovery-codes')).toBeVisible();
+  await page.getByTestId('tfa-codes-saved').tap();
+  await checkpoint(page, 'm-tfa-wizard-codes');
+  await page.getByTestId('tfa-done').tap();
+  await expect(settings.getByTestId('tfa-regenerate')).toBeVisible();
+  // The «включена» toast is timing: closed before the shot.
+  while (await page.getByTestId('toast').count()) await page.getByTestId('toast').first().getByRole('button', { name: 'Закрыть' }).tap();
+  await checkpoint(page, 'm-tfa-security-on');
+});
+
+// A workspace that requires the factor: the lock with the wizard, the switcher above it.
+test('m-tfa-lock', async ({ page }) => {
+  mock.setRequireTwoFactor(IDS.workspaces.main, true);
+  // «Команда Calab» stays the open workspace (a fresh sign-in would pick an open one).
+  await open(page, '/');
+  await page.evaluate((ws) => localStorage.setItem('calaba-ui', JSON.stringify({ state: { activeWorkspaceId: ws }, version: 1 })), IDS.workspaces.main);
+  await page.reload();
+  await insets(page);
+  await page.getByLabel('Email').fill('owner@calaba.test');
+  await page.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Войти', exact: true }).tap();
+  const lock = page.getByTestId('workspace-two-factor-lock');
+  await expect(lock.getByTestId('tfa-step')).toHaveText('Шаг 1 из 4');
+  await expect(page.getByTestId('phone-ws-switcher')).toBeVisible();
+  await checkpoint(page, 'm-tfa-lock', { axe: false }); // axe: label-content-name-mismatch of the workspace switcher (known, not this screen)
+  await lock.getByTestId('tfa-next').tap();
+  await expect(lock.getByTestId('tfa-qr')).toBeVisible();
+  await checkpoint(page, 'm-tfa-lock-scan', { axe: false }); // axe: label-content-name-mismatch of the workspace switcher (known, not this screen)
+  await lock.getByTestId('tfa-next').tap();
+  await lock.getByTestId('tfa-code').fill(MOCK_TOTP_CODE);
+  await lock.getByTestId('tfa-codes-saved').tap();
+  await checkpoint(page, 'm-tfa-lock-codes', { axe: false }); // axe: label-content-name-mismatch of the workspace switcher (known, not this screen)
+  await lock.getByTestId('tfa-done').tap();
+  await expect(page.getByTestId('phone-room-list')).toBeVisible();
+});
+
+// Workspace settings → «Общие»: the switch's confirmation with the count.
+test('m-tfa-ws-confirm', async ({ page }) => {
+  await signedIn(page);
+  await page.getByTestId('phone-ws-switcher').tap();
+  await page.getByRole('menuitem', { name: 'Настройки', exact: true }).tap();
+  const dialog = page.getByTestId('settings-page');
+  await dialog.getByRole('tab', { name: 'Общие' }).tap();
+  const toggle = dialog.getByRole('switch', { name: 'Обязательная двухфакторная аутентификация' });
+  await toggle.scrollIntoViewIfNeeded();
+  await checkpoint(page, 'm-tfa-ws-card', { snapshot: false });
+  await toggle.tap();
+  const confirm = page.getByRole('dialog', { name: 'Сделать 2FA обязательной?' });
+  await expect(confirm.getByTestId('tfa-ws-summary')).toBeVisible();
+  await checkpoint(page, 'm-tfa-ws-confirm');
 });
 
 test('m-join', async ({ page }) => {

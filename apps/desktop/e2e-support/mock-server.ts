@@ -582,6 +582,16 @@ import {
   UpdateCalendarEventRequestSchema,
   type CalendarEvent,
   type CalendarEventAttendee,
+  DisableTwoFactorRequestSchema,
+  IdentityAccessReason,
+  IdentityPolicyMode,
+  LoginTwoFactorRequestSchema,
+  TwoFactorCodeRequestSchema,
+  TwoFactorConfirmResponseSchema,
+  TwoFactorSetupResponseSchema,
+  TwoFactorStatusSchema,
+  WorkspaceIdentityAccessSchema,
+  WorkspaceTwoFactorSummarySchema,
 } from '@calaba/protocol';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
@@ -596,6 +606,9 @@ import {
   MOCK_GPTUNNEL_DOWN_CODE,
   MOCK_GPTUNNEL_RATE_CODE,
   MOCK_GPTUNNEL_WEB,
+  MOCK_RECOVERY_CODES,
+  MOCK_TOTP_CODE,
+  MOCK_TOTP_SECRET,
   PASSWORD,
   RECORDING_RESULT,
   RECORDING_SPEAKERS,
@@ -679,6 +692,9 @@ export {
   IDS,
   GENERAL_MESSAGE_COUNT,
   MOCK_EMAIL_CODE,
+  MOCK_RECOVERY_CODES,
+  MOCK_TOTP_CODE,
+  MOCK_TOTP_SECRET,
   MOCK_GPTUNNEL_CODE,
   MOCK_GPTUNNEL_DOWN_CODE,
   MOCK_GPTUNNEL_RATE_CODE,
@@ -791,6 +807,15 @@ export interface MockServer {
    * code (MOCK_EMAIL_CODE, «sent» now) and USER_UPDATE {me} like after a sign-up.
    */
   setEmailState(userId: string, st: { verified: boolean; pendingEmail?: string }): void;
+  /**
+   * ADR-0178: the account's two-factor factor — on (confirmed, MOCK_RECOVERY_CODES unused) or off.
+   * Sessions are not marked: the user's current session has signed in without the code.
+   */
+  setTwoFactor(userId: string, enabled: boolean): void;
+  /** ADR-0178 §9: Workspace.require_two_factor, set directly (no audit, no fan-out): seed before open(). */
+  setRequireTwoFactor(workspaceId: string, on: boolean): void;
+  /** A fresh READY to every identified session (e.g. after setRequireTwoFactor: the lock appears). */
+  reready(): void;
   /**
    * ADR-0025: a room is being recorded (`byUserId` started it `agoMs` ago) — ROOM_RECORDING ACTIVE
    * to the room's viewers, READY `recordings[]` from now on; `null` stops it (reason `user`, no card).
@@ -1092,6 +1117,9 @@ export async function startMockServer(opts: MockServerOptions = {}): Promise<Moc
     setCompanion: (mode) => impl.setCompanion(mode),
     stopCamera: (u, r) => impl.stopCamera(u, r),
     setEmailState: (u, st) => impl.setEmailState(u, st),
+    setTwoFactor: (u, on) => impl.setTwoFactor(u, on),
+    setRequireTwoFactor: (w, on) => impl.setRequireTwoFactor(w, on),
+    reready: () => impl.reready(),
     setRecording: (roomId, rec) => impl.setRecording(roomId, rec),
     setGptunnel: (ws, by) => impl.setGptunnel(ws, by),
     setSip: (ws, patch) => impl.setSip(ws, patch),
@@ -1218,7 +1246,7 @@ class HttpError extends Error {
     message: string,
     readonly field = '',
     /** ApiError reason / used / limit (plan limits, ADR-0024). */
-    readonly extra: { reason?: string; used?: bigint; limit?: bigint; conflictId?: string; conflictName?: string } = {},
+    readonly extra: { reason?: string; used?: bigint; limit?: bigint; conflictId?: string; conflictName?: string; twoFactorChallenge?: string } = {},
     readonly headers: Record<string, string> = {},
   ) {
     super(message);
@@ -1319,6 +1347,8 @@ export function slowWebpAnimation(src: Buffer, frameMs: number): Buffer {
 const MAX_REACTIONS_PER_USER = 3;
 const conflict = (what: string, field = ''): HttpError => new HttpError(409, ErrorCode.CONFLICT, what, field);
 const conflictReason = (reason: string, what: string): HttpError => new HttpError(409, ErrorCode.CONFLICT, what, '', { reason });
+/** A recovery code as the server compares it (ADR-0178: dashes and case ignored). */
+const normalRecovery = (code: string): string => code.toUpperCase().replace(/[^0-9A-Z]/g, '');
 
 // Mentions as the server parses them (apps/server/internal/messages/mentions.go).
 const MENTION_RE =
@@ -1577,6 +1607,7 @@ class MockImpl {
     this.seedWiki();
     this.canvasRoutes();
     this.seedCanvas();
+    this.twoFactorRoutes();
     this.http.on('upgrade', (req, socket, head) => {
       const path = new URL(req.url ?? '/', 'http://mock').pathname;
       const sync = /^\/api\/wiki\/pages\/([^/]+)\/sync$/.exec(path);
@@ -2110,6 +2141,13 @@ class MockImpl {
     return { unreadCount: Math.min(after.length, 999), mentionCount: Math.min(mentions.length, 99) };
   }
 
+  reready(): void {
+    for (const c of this.conns) {
+      const u = c.userId ? this.state.users.get(c.userId) : undefined;
+      if (u) this.sendDispatch(c, this.ready(c, u));
+    }
+  }
+
   readyPending(workspaceId: string): void {
     for (const c of this.conns) {
       const u = c.userId ? this.state.users.get(c.userId) : undefined;
@@ -2124,7 +2162,11 @@ class MockImpl {
   }
 
   private ready(conn: Conn, u: UserRec): DispatchEvent {
-    const wsIds = this.workspacesOf(u.user.id).sort();
+    // ADR-0178 §8: a workspace that requires two-factor authentication this session lacks is left
+    // out and listed in identity_access with the reason (the client shows the setup lock).
+    const allIds = this.workspacesOf(u.user.id).sort();
+    const tfaLocked = allIds.filter((w) => this.twoFactorLocked(w, u, conn.authSessionId));
+    const wsIds = allIds.filter((w) => !tfaLocked.includes(w));
     const reads = this.state.readStates.get(u.user.id) ?? new Map<string, string>();
     return create(DispatchEventSchema, {
       event: {
@@ -2165,6 +2207,9 @@ class MockImpl {
           notes: u.user.isGuest || u.user.isBot ? [] : this.notesOf(u.user.id),
           // ADR-0034: the user's ringing / active call.
           ...(this.liveCall(u.user.id) ? { call: this.liveCall(u.user.id) } : {}),
+          identityAccess: tfaLocked.map((workspaceId) =>
+            create(WorkspaceIdentityAccessSchema, { workspaceId, mode: IdentityPolicyMode.OFF, reason: IdentityAccessReason.TWO_FACTOR_REQUIRED }),
+          ),
         }),
       },
     });
@@ -3373,12 +3418,34 @@ class MockImpl {
       if (!u || (b.password !== PASSWORD && b.password !== u.password)) {
         throw new HttpError(401, ErrorCode.INVALID_CREDENTIALS, 'invalid email or password');
       }
+      // ADR-0178 §5: a confirmed factor — no session yet, a challenge for the second step.
+      if (s().twoFactor.get(u.user.id)?.confirmedAt) {
+        const challenge = `mock-2fa-${String(s().twoFactorChallenges.size + 1)}-${String(Date.now())}`;
+        s().twoFactorChallenges.set(challenge, { userId: u.user.id, fails: 0 });
+        throw new HttpError(401, ErrorCode.TWO_FACTOR_REQUIRED, 'two-factor code required', '', { twoFactorChallenge: challenge });
+      }
       if (!u.emailVerified && !u.user.isGuest) {
         const key = `verify:${u.user.id}`;
         const last = s().emailCodes.get(key);
         if (!last || Date.now() - last.sentAtMs >= RESEND_MS) s().emailCodes.set(key, { attempts: 0, sentAtMs: Date.now() });
       }
       const sessionId = this.loginSession(u.user.id, c.web);
+      sendMsg(c.res, 200, LoginResponseSchema, { tokens: this.tokensJson(c, sessionId), me: this.me(u) });
+    });
+
+    this.route('POST', '/api/auth/login/two-factor', (c) => {
+      const b = parseBody(c, LoginTwoFactorRequestSchema);
+      const ch = s().twoFactorChallenges.get(b.challenge);
+      const u = ch ? s().users.get(ch.userId) : undefined;
+      if (!ch || !u) throw new HttpError(422, ErrorCode.CODE_EXPIRED, 'sign in again');
+      if (!this.checkSecondFactor(u.user.id, b.code, true)) {
+        ch.fails += 1;
+        if (ch.fails >= 5) s().twoFactorChallenges.delete(b.challenge);
+        throw new HttpError(422, ErrorCode.CODE_INVALID, 'wrong code');
+      }
+      s().twoFactorChallenges.delete(b.challenge);
+      const sessionId = this.loginSession(u.user.id, c.web);
+      s().secondFactorSessions.add(sessionId);
       sendMsg(c.res, 200, LoginResponseSchema, { tokens: this.tokensJson(c, sessionId), me: this.me(u) });
     });
 
@@ -3749,6 +3816,13 @@ class MockImpl {
       if (b.visibility !== undefined) ws.visibility = b.visibility;
       if (b.iconFileId !== undefined) ws.iconFileId = b.iconFileId;
       if (b.allowSelfNickname !== undefined) ws.allowSelfNickname = b.allowSelfNickname;
+      // ADR-0178 §9: only with the caller's own factor in this session (the mock skips the password re-check).
+      if (b.requireTwoFactor !== undefined) {
+        const { user, sessionId } = this.auth(c);
+        if (b.requireTwoFactor && !(s().twoFactor.get(user.user.id)?.confirmedAt && s().secondFactorSessions.has(sessionId)))
+          throw conflictReason('TWO_FACTOR_NOT_ENABLED', 'set up your own two-factor authentication first');
+        ws.requireTwoFactor = b.requireTwoFactor;
+      }
       const media = create(RoomMediaOverrideSchema, {});
       if (b.defaultAudioBitrateKbps !== undefined) media.audioBitrateKbps = b.defaultAudioBitrateKbps;
       if (b.defaultMaxStreamPreset !== undefined) media.maxStreamPreset = b.defaultMaxStreamPreset;
@@ -6402,6 +6476,114 @@ class MockImpl {
       joined.push(inv.workspaceId);
     }
     return joined;
+  }
+
+  // ------------------------------------------------ two-factor authentication (ADR-0178)
+
+  setTwoFactor(userId: string, enabled: boolean): void {
+    if (!enabled) {
+      this.state.twoFactor.delete(userId);
+      return;
+    }
+    this.state.twoFactor.set(userId, { secret: MOCK_TOTP_SECRET, confirmedAt: tick(this.state), codes: new Set(MOCK_RECOVERY_CODES.map(normalRecovery)) });
+  }
+
+  setRequireTwoFactor(workspaceId: string, on: boolean): void {
+    const ws = this.state.workspaces.get(workspaceId);
+    if (!ws) throw notFound('workspace not found');
+    ws.requireTwoFactor = on;
+  }
+
+  private twoFactorLocked(wsId: string, u: UserRec, sessionId: string): boolean {
+    if (!this.state.workspaces.get(wsId)?.requireTwoFactor || u.user.isBot) return false;
+    return !(this.state.twoFactor.get(u.user.id)?.confirmedAt && this.state.secondFactorSessions.has(sessionId));
+  }
+
+  /** MOCK_TOTP_CODE, or (`recovery`) an unused recovery code, which is spent. */
+  private checkSecondFactor(userId: string, code: string, recovery: boolean): boolean {
+    const f = this.state.twoFactor.get(userId);
+    if (!f) return false;
+    if (code.trim() === MOCK_TOTP_CODE) return true;
+    const r = normalRecovery(code);
+    if (!recovery || !f.confirmedAt || !f.codes.has(r)) return false;
+    f.codes.delete(r);
+    return true;
+  }
+
+  private twoFactorStatus(userId: string): MessageInitShape<typeof TwoFactorStatusSchema> {
+    const f = this.state.twoFactor.get(userId);
+    const requiredBy = this.workspacesOf(userId)
+      .filter((w) => this.state.workspaces.get(w)?.requireTwoFactor)
+      .sort();
+    return f?.confirmedAt ? { enabled: true, confirmedAt: f.confirmedAt, recoveryCodesLeft: f.codes.size, requiredBy } : { enabled: false, recoveryCodesLeft: 0, requiredBy };
+  }
+
+  private twoFactorRoutes(): void {
+    const s = (): MockState => this.state;
+    this.route('GET', '/api/me/two-factor', (c) => {
+      sendMsg(c.res, 200, TwoFactorStatusSchema, this.twoFactorStatus(this.uid(c)));
+    });
+    this.route('POST', '/api/me/two-factor/setup', (c) => {
+      const me = this.uid(c);
+      if (s().twoFactor.get(me)?.confirmedAt) throw conflictReason('TWO_FACTOR_ALREADY_ENABLED', 'disable it first');
+      const u = s().users.get(me);
+      s().twoFactor.set(me, { secret: MOCK_TOTP_SECRET, codes: new Set() });
+      const label = encodeURIComponent(`Calab:${u?.email ?? me}`);
+      sendMsg(c.res, 200, TwoFactorSetupResponseSchema, {
+        secret: MOCK_TOTP_SECRET,
+        otpauthUri: `otpauth://totp/${label}?secret=${MOCK_TOTP_SECRET}&issuer=Calab&algorithm=SHA1&digits=6&period=30`,
+      });
+    });
+    this.route('POST', '/api/me/two-factor/confirm', (c) => {
+      const { user, sessionId } = this.auth(c);
+      const me = user.user.id;
+      const f = s().twoFactor.get(me);
+      if (!f || f.confirmedAt) throw conflictReason('TWO_FACTOR_NOT_PENDING', 'no setup in progress');
+      if (!this.checkSecondFactor(me, parseBody(c, TwoFactorCodeRequestSchema).code, false)) throw new HttpError(422, ErrorCode.CODE_INVALID, 'wrong code');
+      f.confirmedAt = tick(s());
+      f.codes = new Set(MOCK_RECOVERY_CODES.map(normalRecovery));
+      s().secondFactorSessions.add(sessionId);
+      // Every other session of the account ends (reason TWO_FACTOR_ENABLED).
+      for (const x of s().sessions.get(me) ?? []) if (x.id !== sessionId && !s().revokedSessions.has(x.id)) this.revoke(x.id);
+      sendMsg(c.res, 200, TwoFactorConfirmResponseSchema, { recoveryCodes: [...MOCK_RECOVERY_CODES], status: this.twoFactorStatus(me) });
+      // The locked workspaces open for this session: the access update, then the workspace.
+      for (const conn of this.conns) {
+        if (conn.authSessionId !== sessionId || !conn.userId) continue;
+        for (const w of this.workspacesOf(me).filter((id) => s().workspaces.get(id)?.requireTwoFactor)) {
+          this.sendDispatch(conn, create(DispatchEventSchema, { event: { case: 'workspaceIdentityAccessUpdate', value: { sessionId, access: { workspaceId: w, mode: IdentityPolicyMode.OFF, reason: IdentityAccessReason.ALLOWED } } } }));
+          this.sendDispatch(conn, create(DispatchEventSchema, { event: { case: 'workspaceCreate', value: { snapshot: this.snapshot(w, me) } } }));
+        }
+      }
+    });
+    this.route('POST', '/api/me/two-factor/recovery-codes', (c) => {
+      const me = this.uid(c);
+      const f = s().twoFactor.get(me);
+      if (!f?.confirmedAt) throw conflictReason('TWO_FACTOR_NOT_ENABLED', 'no factor');
+      if (!this.checkSecondFactor(me, parseBody(c, TwoFactorCodeRequestSchema).code, false)) throw new HttpError(422, ErrorCode.CODE_INVALID, 'wrong code');
+      f.codes = new Set(MOCK_RECOVERY_CODES.map(normalRecovery));
+      sendMsg(c.res, 200, TwoFactorConfirmResponseSchema, { recoveryCodes: [...MOCK_RECOVERY_CODES], status: this.twoFactorStatus(me) });
+    });
+    this.route('POST', '/api/me/two-factor/disable', (c) => {
+      const u = this.auth(c).user;
+      const me = u.user.id;
+      const b = parseBody(c, DisableTwoFactorRequestSchema);
+      if (b.password !== u.password && b.password !== PASSWORD) throw new HttpError(403, ErrorCode.INVALID_CREDENTIALS, 'invalid password');
+      if (!s().twoFactor.get(me)?.confirmedAt) throw conflictReason('TWO_FACTOR_NOT_ENABLED', 'no factor');
+      if (this.twoFactorStatus(me).requiredBy?.length) throw conflictReason('TWO_FACTOR_REQUIRED_BY_WORKSPACE', 'a workspace requires it');
+      if (!this.checkSecondFactor(me, b.code, true)) throw new HttpError(422, ErrorCode.CODE_INVALID, 'wrong code');
+      s().twoFactor.delete(me);
+      sendMsg(c.res, 200, TwoFactorStatusSchema, this.twoFactorStatus(me));
+    });
+    this.route('GET', '/api/workspaces/:id/two-factor/summary', (c) => {
+      const { ws, m } = this.workspaceFor(c.params[0] ?? '', this.uid(c));
+      this.requireAdmin(m);
+      const people = s()
+        .members.filter((x) => x.workspaceId === ws.id)
+        .map((x) => s().users.get(x.userId))
+        .filter((u): u is UserRec => !!u && !u.user.isBot && !u.user.isGuest);
+      const without = people.filter((u) => !s().twoFactor.get(u.user.id)?.confirmedAt).map((u) => u.user.id).sort();
+      sendMsg(c.res, 200, WorkspaceTwoFactorSummarySchema, { membersTotal: people.length, membersWithout: without.length, userIdsWithout: without });
+    });
   }
 
   setEmailState(userId: string, st: { verified: boolean; pendingEmail?: string }): void {
