@@ -445,7 +445,7 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.recent.seenAt': 'Geöffnet: {when}',
   'boards.recent.seenNever': 'Noch nicht geöffnet',
   'boards.recent.eventAt': 'Letztes Ereignis: {when}',
-  'boards.recent.sortViewed': 'Nach Öffnungszeit',
+  'boards.recent.sortViewed': 'Nach letztem Öffnen',
   'boards.recent.sortEvent': 'Nach letztem Ereignis',
   'boards.recent.sortDue': 'Nach Fälligkeit',
   'boards.all.placeholder': 'Titel, Schlüssel oder Beschreibung',
