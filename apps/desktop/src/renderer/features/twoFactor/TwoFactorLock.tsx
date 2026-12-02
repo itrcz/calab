@@ -1,7 +1,7 @@
 import { IdentityAccessReason } from '@calaba/protocol';
 import { useQuery } from '@tanstack/react-query';
 import { ShieldCheck } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Spinner } from '../../components/ui';
 import { t } from '../../i18n';
 import { errorText } from '../../lib/api/errors';
@@ -13,6 +13,8 @@ import { SetupWizard } from './SetupWizard';
 
 /** How long «Готово» waits for the server's WorkspaceIdentityAccessUpdate before asking READY again. */
 const OPEN_WAIT_MS = 4000;
+/** How long the fresh READY may take before the lock stops saying «Открываем…». */
+const REOPEN_WAIT_MS = 8000;
 
 /**
  * The workspace lock for IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED (ADR-0178 §8, §10): why it
@@ -33,27 +35,43 @@ export function TwoFactorLock({ workspaceId }: { workspaceId: string }): ReactNo
     },
     [workspaceId],
   );
+  // «Готово» → waiting for the access push; its timers die with the lock.
+  const waiting = useRef<(() => void) | null>(null);
+  useEffect(() => () => waiting.current?.(), []);
   const open = (): void => {
     setOpening(true);
     const ready = (): boolean =>
       useIdentity.getState().access[workspaceId]?.reason === IdentityAccessReason.ALLOWED && !!useWorkspaces.getState().byId[workspaceId];
-    const release = (): void => useIdentity.getState().setTwoFactorHold(null);
+    const release = (): void => {
+      if (useIdentity.getState().twoFactorHold === workspaceId) useIdentity.getState().setTwoFactorHold(null);
+    };
     if (ready()) {
       release();
       return;
     }
     let timer = 0;
-    const stop = useWorkspaces.subscribe(() => {
+    const unsubscribe: (() => void)[] = [];
+    const stop = (): void => {
+      for (const off of unsubscribe) off();
+      window.clearTimeout(timer);
+      waiting.current = null;
+    };
+    const check = (): void => {
       if (!ready()) return;
       stop();
-      window.clearTimeout(timer);
       release();
-    });
+    };
+    // The access update and the WORKSPACE_CREATE come in either order: both stores are watched.
+    unsubscribe.push(useWorkspaces.subscribe(check), useIdentity.subscribe(check));
+    waiting.current = stop;
     timer = window.setTimeout(() => {
       stop();
       release();
       // The push did not come (an older gateway, a dropped frame): a fresh READY carries the access.
       void retryConnect();
+      // Still closed after that READY: no endless spinner — the lock says what to do (sign in with the code).
+      timer = window.setTimeout(() => setOpening(false), REOPEN_WAIT_MS);
+      waiting.current = () => window.clearTimeout(timer);
     }, OPEN_WAIT_MS);
   };
   return (
