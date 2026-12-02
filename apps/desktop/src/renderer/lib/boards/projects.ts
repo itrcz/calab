@@ -6,7 +6,7 @@ import type { MessageKey } from '../../i18n';
  * «Проекты» dialog, the pickers and the list grouping.
  */
 
-/** The lifecycle in order (as in Linear); UNSPECIFIED is never sent. */
+/** The lifecycle in order; UNSPECIFIED is never sent. */
 export const PROJECT_STATUSES: readonly BoardProjectStatus[] = [
   BoardProjectStatus.BACKLOG,
   BoardProjectStatus.PLANNED,

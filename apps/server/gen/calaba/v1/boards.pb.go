@@ -445,7 +445,7 @@ func (EstimateScale) EnumDescriptor() ([]byte, []int) {
 	return file_calaba_v1_boards_proto_rawDescGZIP(), []int{6}
 }
 
-// The lifecycle of a board project (ADR-0175), as in Linear.
+// The lifecycle of a board project (ADR-0175).
 type BoardProjectStatus int32
 
 const (
@@ -5107,8 +5107,8 @@ func (x *UpdateBoardProjectRequest) GetPosition() int32 {
 }
 
 // POST /api/tasks/{id}/convert-to-project (MANAGE_BOARD on the task's board) → 201
-// ConvertTaskToProjectResponse (ADR-0175 §7): a task that stood for a project (e.g. imported
-// from Linear) becomes a project of its board — name = title, description, lead = the lead
+// ConvertTaskToProjectResponse (ADR-0175 §7): a task that stood for a project (e.g. an imported
+// project task) becomes a project of its board — name = title, description, lead = the lead
 // assignee, start_on, target_on = due_on, status by the type of the task's status unless given.
 // Every subtask (live and archived) gets project_id and loses parent_id and task_milestone_id;
 // the task itself is archived. One transaction; journal "parent" and "project" on each moved

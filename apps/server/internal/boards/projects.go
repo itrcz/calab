@@ -19,7 +19,7 @@ import (
 )
 
 // Board projects (ADR-0175): groups of a board's tasks with a description, a status, a lead and
-// dates, as Projects in Linear. A project belongs to a board, like its milestones: whoever sees
+// dates. A project belongs to a board, like its milestones: whoever sees
 // the board sees its projects, EDIT_TASKS creates, edits and deletes them (CBF-73), a task gets
 // one through the right to edit its fields. There is no limit of tasks in a project. Board
 // writes take the board row lock (the count limit and positions of one board).

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Turn tasks that stand for projects into board projects (ADR-0175 §7).
 
-A Linear import made each Linear project a plain task with a marker label (and «project»
-statuses) and put the project's issues under it as subtasks. This script finds the board's
+An import made each project a plain task with a marker label (and «project» statuses) and
+put the project's tasks under it as subtasks. This script finds the board's
 tasks with that label and calls POST /api/tasks/{id}/convert-to-project for each: a project of
 the board is created from the task (name, description, lead, dates, status by the task's status
 type, or --status-map), its subtasks move into the project and the task is archived.
@@ -12,7 +12,7 @@ The token needs MANAGE_BOARD on the board (a person's token or a bot with that b
 
 Usage:
   CALAB_URL=https://app.calab.io CALAB_TOKEN=… \\
-    python3 tools/convert-label-projects.py --board DEV --label "Проект Linear" [--apply]
+    python3 tools/convert-label-projects.py --board DEV --label "Проект" [--apply]
   --workspace ID   when the board key repeats across workspaces
   --status-map     "Статус задачи=planned,Другой=completed": a project status by the task's
                    status name (backlog|planned|in_progress|completed|cancelled); the rest by type

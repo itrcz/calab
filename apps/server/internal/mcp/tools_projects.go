@@ -11,7 +11,7 @@ import (
 )
 
 // Board projects (ADR-0175): the project tool lists, creates and edits a board's projects and
-// turns a task that stood for a project (a Linear import) into one; create_task, update_task,
+// turns a task that stood for a project (an imported project task) into one; create_task, update_task,
 // list_tasks and read take a project by name or id. A project is only created explicitly: a
 // misspelt name is an error listing the board's projects, never a new project.
 

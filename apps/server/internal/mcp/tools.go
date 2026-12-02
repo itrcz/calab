@@ -282,8 +282,8 @@ var toolDefs = []tool{
 		"decision":  map[string]any{"type": "string", "enum": []string{"approve", "reject", "withdraw"}},
 		"reason":    str("required to reject, up to 500 chars"),
 	})), approve},
-	// ADR-0175: board projects, as in Linear.
-	{def("project", "Board projects (as in Linear): list with progress, create, update; convert: a task with subtasks becomes a project.", schema(nil, map[string]any{
+	// ADR-0175: board projects.
+	{def("project", "Board projects (groups of tasks): list with progress, create, update; convert: a task with subtasks becomes a project.", schema(nil, map[string]any{
 		"action":      map[string]any{"type": "string", "enum": []string{"list", "create", "update", "convert"}, "description": "default list"},
 		"board":       str("board id or key"),
 		"project":     str("update: name or id"),
