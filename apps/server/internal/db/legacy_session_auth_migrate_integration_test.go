@@ -54,11 +54,12 @@ func TestLegacySessionLocalAuthBackfill(t *testing.T) {
 	}
 	at := func(id uuid.UUID) *time.Time {
 		t.Helper()
-		s, err := d.Q.GetSession(ctx, id)
-		if err != nil {
+		// A plain read: the generated session row has the columns of later migrations.
+		var got *time.Time
+		if err := d.Pool.QueryRow(ctx, "SELECT local_authenticated_at FROM sessions WHERE id = $1", id).Scan(&got); err != nil {
 			t.Fatal(err)
 		}
-		return s.LocalAuthenticatedAt
+		return got
 	}
 	if got := at(legacy); got == nil || !got.Equal(opened) {
 		t.Fatalf("legacy session: %v, want its created_at %v", got, opened)
