@@ -74,7 +74,7 @@ interface Entry {
   signIns: number[];
   /** A sign-in is being answered: a second request of the site waits for it, not a second dialog. */
   signingIn: boolean;
-  /** The user refused the sign-in dialog: until the view goes, the site signs in its own way. */
+  /** The user said «Deny» in the sign-in dialog (not a timeout): until the view goes, the site signs in its own way. */
   signInRefused: boolean;
   failed: string;
   crashed: boolean;
@@ -466,8 +466,12 @@ async function answerSignIn(e: Entry, server: string, req: WorkspaceSignIn): Pro
   const shown = await post('bind', { csrfToken: handle });
   const csrf = shown?.['csrfToken'];
   if (!shown || typeof csrf !== 'string') return null;
-  const allow = await askSignIn(shown, hostOf(req.redirectUri));
-  if (!allow) e.signInRefused = true;
+  const said = await askSignIn(shown, hostOf(req.redirectUri));
+  const allow = said === true;
+  // Only the person's own «Deny» is remembered. A dialog nobody answered (two minutes away from
+  // the computer, the page reloaded under it) is not a refusal: the site's next request asks again
+  // instead of leaving the provider's own form in the app until Calab restarts (CBF-209).
+  if (said === false) e.signInRefused = true;
   const decided = await post('decision', { csrfToken: csrf, allow, allowRefresh: false });
   const redirect = decided?.['redirectUrl'];
   log.info('[webapp] calab sign-in consent', { appId: e.appId, allow });
@@ -477,16 +481,17 @@ async function answerSignIn(e: Entry, server: string, req: WorkspaceSignIn): Pro
 /** How long the Calab dialog waits for an answer: then it closes and counts as «Deny». */
 const ASK_TIMEOUT_MS = 120_000;
 
-let pendingAsk: { id: string; settle: (allow: boolean) => void } | null = null;
+let pendingAsk: { id: string; settle: (allow: boolean | null) => void } | null = null;
 
 /**
  * The consent in a Calab dialog of the main window (renderer: features/webapps/AppSignIn). The
- * renderer only shows the server's texts and returns «Allow» / «Deny»; no answer in two minutes,
- * no main window, or a second ask while one is open — «Deny».
+ * renderer only shows the server's texts and returns «Allow» / «Deny». Null — nobody answered (two
+ * minutes, no main window, the page showing the dialog gone, a second ask while one is open): the
+ * provider is told «Deny» all the same, only an explicit `true` allows.
  */
-function askSignIn(shown: Record<string, unknown>, site: string): Promise<boolean> {
+function askSignIn(shown: Record<string, unknown>, site: string): Promise<boolean | null> {
   const win = getMainWindow();
-  if (!win || win.isDestroyed() || pendingAsk) return Promise.resolve(false);
+  if (!win || win.isDestroyed() || pendingAsk) return Promise.resolve(null);
   const text = (k: string): string => {
     const v = shown[k];
     return typeof v === 'string' ? v.slice(0, 200) : '';
@@ -501,8 +506,8 @@ function askSignIn(shown: Record<string, unknown>, site: string): Promise<boolea
     scopes,
   };
   return new Promise((resolve) => {
-    const timer = setTimeout(() => settle(false), ASK_TIMEOUT_MS);
-    const settle = (allow: boolean): void => {
+    const timer = setTimeout(() => settle(null), ASK_TIMEOUT_MS);
+    const settle = (allow: boolean | null): void => {
       if (pendingAsk?.id !== ask.id) return;
       pendingAsk = null;
       clearTimeout(timer);
@@ -517,6 +522,11 @@ function askSignIn(shown: Record<string, unknown>, site: string): Promise<boolea
 /** The person's answer from the main window's dialog; an unknown or stale id is ignored. */
 export function answerSignInAsk(id: string, allow: boolean): void {
   if (pendingAsk?.id === id) pendingAsk.settle(allow);
+}
+
+/** The page that showed the dialog is gone (reloaded, crashed): nobody can answer it any more. */
+function dropSignInAsk(): void {
+  pendingAsk?.settle(null);
 }
 
 // ---------------------------------------------------------------- views
@@ -637,6 +647,9 @@ function follow(win: BrowserWindow): void {
   // Our page reloaded (a server change, ⌘R in dev) or crashed: it no longer shows an app.
   win.webContents.on('did-navigate', hideApp);
   win.webContents.on('render-process-gone', hideApp);
+  // …and its sign-in dialog went with it: the app's view must not wait two minutes for an answer.
+  win.webContents.on('did-navigate', dropSignInAsk);
+  win.webContents.on('render-process-gone', dropSignInAsk);
   win.on('closed', () => {
     for (const id of [...entries.keys()]) destroy(id);
     shown = null;
