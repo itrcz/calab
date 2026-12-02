@@ -1,15 +1,15 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import * as Popover from '../../components/radix/popover';
-import { TaskField, TaskOp, WorkspaceRole, type Board } from '@calaba/protocol';
-import { ArrowLeft, Check, CircleSlash, Filter, ListFilter, Rocket, UserX, X } from 'lucide-react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { TaskField, TaskOp, WorkspaceRole, type Board, type Task, type WorkspaceMember } from '@calaba/protocol';
+import { ArrowLeft, Check, CircleSlash, Filter, Link2, ListFilter, Rocket, UserX, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Avatar } from '../../components/Avatar';
 import { PickerPanel } from '../../components/picker/Picker';
-import type { PickerGroup } from '../../components/picker/pickerModel';
+import { PICKER_DEBOUNCE_MS, type PickerGroup } from '../../components/picker/pickerModel';
 import { IconButton, Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
-import { FORMER, activeConds, addCond, quickOn, removeCond, resolveDay, setCond, toggleQuick, toggleValue, type Cond, type FilterState } from '../../lib/boards/filter';
+import { FORMER, activeConds, addCond, countConds, quickOn, removeCond, resolveDay, setCond, toggleQuick, toggleValue, type Cond, type FilterState } from '../../lib/boards/filter';
 import { estimateName, fieldOff, scaleValues } from '../../lib/boards/features';
 import { APPROVAL_VALUES, DATE_PRESETS, FILTER_FIELDS, RELATION_VALUES, fieldDef, fieldInScope, opLabel, opNeedsValue, type FieldDef, type FieldScope } from '../../lib/boards/filterFields';
 import { releaseLabel, releasesOf, type ReleaseItem } from '../../lib/boards/releases';
@@ -23,6 +23,7 @@ import { nameOf } from '../people/members';
 import { menuBox, menuItem } from '../shell/menu';
 import type { Choice } from './menus';
 import { useToday } from './menus';
+import { useMatchCtx } from './useBoardView';
 import { Dot, PRIORITIES, PRIORITY_LABEL, PriorityIcon, STATUS_TYPES, STATUS_TYPE_LABEL, STATUS_TYPE_TOKEN, StatusIcon, formatDue } from './visuals';
 
 /**
@@ -54,66 +55,86 @@ function useValueChoices(def: FieldDef, board: Board | undefined, workspaceId: s
   const today = useToday();
   // «Доска» (ADR-0139): the workspace's boards, as primitives (id, emoji, name).
   const boards = useBoards(useShallow((s) => (def.kind === 'board' ? workspaceBoards(s.boards, workspaceId).map((b) => `${b.id}\u0000${b.emoji || '📋'}\u0000${b.name}`) : NO_BOARDS)));
-  return useMemo(() => {
-    const on = (v: string): boolean => !!cond?.values.includes(v);
-    const c = (value: string, label: string, icon?: ReactNode, op?: TaskOp): ValueChoice => ({ id: `${op ?? ''}:${value}`, value, label, search: [label], ...(icon ? { icon } : {}), checked: op !== undefined ? cond?.op === op : on(value), ...(op !== undefined ? { op } : {}) });
-    switch (def.kind) {
-      case 'status':
-        return [...(board?.statuses ?? [])].sort((a, b) => a.position - b.position).map((s) => c(s.id, s.name, <StatusIcon type={s.type} color={s.color} icon={s.icon} />));
-      case 'board':
-        return boards.map((x) => {
-          const [id = '', emoji = '', name = ''] = x.split('\u0000');
-          return c(id, name, <span className="text-[14px] leading-none">{emoji}</span>);
-        });
-      case 'statusType':
-        return STATUS_TYPES.map((ty) => c(STATUS_TYPE_TOKEN[ty] ?? '', t(STATUS_TYPE_LABEL[ty] ?? 'boards.type.unstarted'), <StatusIcon type={ty} color={0x8e8e93} />));
-      case 'user': {
-        const list = Object.values(members ?? {}).filter((m) => m.user && m.role !== WorkspaceRole.GUEST);
-        const people = list
-          .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
-          .map((m) => c(m.user?.id ?? '', nameOf(m), <Avatar userId={m.user?.id ?? ''} name={nameOf(m)} {...(m.user?.avatarFileId ? { fileId: m.user.avatarFileId } : {})} size={20} />));
-        const extra = def.field === TaskField.ASSIGNEE || def.field === TaskField.LEAD ? [c('', t('boards.noAssignee'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY)] : [];
-        // ADR-0097 §4: what to hand out after someone left.
-        if (def.field === TaskField.ASSIGNEE) extra.push(c(FORMER, t('former.filterValue'), <UserX className="size-4 text-muted" />));
-        return [...(noMe ? [] : [c('me', t('boards.me'))]), ...extra, ...people];
-      }
-      case 'priority':
-        return PRIORITIES.map((p) => c(String(p), t(PRIORITY_LABEL[p] ?? 'boards.prio.none'), <PriorityIcon priority={p} />));
-      case 'label':
-        return [c('', t('boards.noLabels'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...[...(board?.labels ?? [])].sort((a, b) => a.position - b.position).map((l) => c(l.id, l.name, <Dot color={l.color} />))];
-      case 'milestone':
-        return [c('', t('boards.noMilestone'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...(board?.milestones ?? []).map((m) => c(m.id, m.name))];
-      case 'project':
-        return [c('', t('boards.noProject'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...sortedProjects(board?.projects).map((p) => c(p.id, p.name, <ProjectIcon status={p.status} />))];
-      case 'release':
-        return [c('', t('boards.noRelease'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...boardReleases(board?.id).map((r) => c(r.id, releaseLabel(r), <Rocket className="size-4 text-muted" />))];
-      case 'relation':
-        return RELATION_VALUES.map((r) => c(r, t(`boards.rel.${r}` as 'boards.rel.blocks')));
-      case 'task':
-        return [c('', t('boards.hasParent'), undefined, TaskOp.NOT_EMPTY), c('', t('boards.noParent'), undefined, TaskOp.EMPTY)];
-      case 'number':
-        return [...scaleValues(board?.estimateScale).map((n) => c(String(n), `> ${estimateName(n, board?.estimateScale)}`, undefined, TaskOp.GT)), c('', t('boards.noEstimate'), undefined, TaskOp.EMPTY)];
-      case 'bool':
-        return [c('true', t('boards.yes')), c('false', t('boards.no'))];
-      case 'approval':
-        return APPROVAL_VALUES.map((a) => c(a.value, t(a.label)));
-      case 'date':
-        return [
-          c('today', t('boards.date.overdue'), undefined, TaskOp.BEFORE),
-          c('week_end', t('boards.date.dueThisWeek'), undefined, TaskOp.BEFORE),
-          c('+7d', t('boards.date.next7'), undefined, TaskOp.BEFORE),
-          c('month_end', t('boards.date.dueThisMonth'), undefined, TaskOp.BEFORE),
-          c('today', t('boards.date.fromToday'), undefined, TaskOp.AFTER),
-          c('', t('boards.date.none'), undefined, TaskOp.EMPTY),
-          c('', t('boards.date.any'), undefined, TaskOp.NOT_EMPTY),
-        ].map((x, i) => ({ ...x, id: `${i}` }));
-      case 'datetime':
-        // Instants go to the server as from / to: relative presets are frozen to dates at pick time.
-        return DATE_PRESETS.filter((p) => p.value.startsWith('-')).map((p, i) => ({ ...c(resolveDay(p.value, today), t(p.label), undefined, TaskOp.AFTER), id: `d${i}` }));
-      default:
-        return [];
+  // «Родитель» (CBF-230): the board's loaded tasks, as primitives (id, "KEY title").
+  const tasks = useBoards(useShallow((s) => (def.kind === 'task' ? taskLabels(boardTasks(s.tasks, board?.id)) : NO_BOARDS)));
+  return useMemo(() => choicesOf(def, board, members, today, noMe, boards, tasks, cond), [def, board, members, today, noMe, boards, tasks, cond]);
+}
+
+/** Task rows as the «Родитель» picker knows them: "id\0KEY title" (the key first: it sorts and searches well). */
+function taskLabels(list: readonly Task[]): string[] {
+  return list.map((t) => `${t.id}\u0000${t.key} ${t.title}`);
+}
+
+/**
+ * The values of one field; `cond` fills the checkboxes of an edited condition (`null` = none
+ * checked, the search over all values). Pure.
+ */
+function choicesOf(def: FieldDef, board: Board | undefined, members: Record<string, WorkspaceMember> | undefined, today: string, noMe: boolean, boards: readonly string[], tasks: readonly string[], cond: Cond | null = null): ValueChoice[] {
+  const on = (v: string): boolean => !!cond?.values.includes(v);
+  const c = (value: string, label: string, icon?: ReactNode, op?: TaskOp): ValueChoice => ({ id: `${op ?? ''}:${value}`, value, label, search: [label], ...(icon ? { icon } : {}), checked: op !== undefined ? cond?.op === op : on(value), ...(op !== undefined ? { op } : {}) });
+  switch (def.kind) {
+    case 'status':
+      return [...(board?.statuses ?? [])].sort((a, b) => a.position - b.position).map((s) => c(s.id, s.name, <StatusIcon type={s.type} color={s.color} icon={s.icon} />));
+    case 'board':
+      return boards.map((x) => {
+        const [id = '', emoji = '', name = ''] = x.split('\u0000');
+        return c(id, name, <span className="text-[14px] leading-none">{emoji}</span>);
+      });
+    case 'statusType':
+      return STATUS_TYPES.map((ty) => c(STATUS_TYPE_TOKEN[ty] ?? '', t(STATUS_TYPE_LABEL[ty] ?? 'boards.type.unstarted'), <StatusIcon type={ty} color={0x8e8e93} />));
+    case 'user': {
+      const list = Object.values(members ?? {}).filter((m) => m.user && m.role !== WorkspaceRole.GUEST);
+      const people = list
+        .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+        .map((m) => c(m.user?.id ?? '', nameOf(m), <Avatar userId={m.user?.id ?? ''} name={nameOf(m)} {...(m.user?.avatarFileId ? { fileId: m.user.avatarFileId } : {})} size={20} />));
+      const extra = def.field === TaskField.ASSIGNEE || def.field === TaskField.LEAD ? [c('', t('boards.noAssignee'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY)] : [];
+      // ADR-0097 §4: what to hand out after someone left.
+      if (def.field === TaskField.ASSIGNEE) extra.push(c(FORMER, t('former.filterValue'), <UserX className="size-4 text-muted" />));
+      return [...(noMe ? [] : [c('me', t('boards.me'))]), ...extra, ...people];
     }
-  }, [def, board, members, cond, today, noMe, boards]);
+    case 'priority':
+      return PRIORITIES.map((p) => c(String(p), t(PRIORITY_LABEL[p] ?? 'boards.prio.none'), <PriorityIcon priority={p} />));
+    case 'label':
+      return [c('', t('boards.noLabels'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...[...(board?.labels ?? [])].sort((a, b) => a.position - b.position).map((l) => c(l.id, l.name, <Dot color={l.color} />))];
+    case 'milestone':
+      return [c('', t('boards.noMilestone'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...(board?.milestones ?? []).map((m) => c(m.id, m.name))];
+    case 'project':
+      return [c('', t('boards.noProject'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...sortedProjects(board?.projects).map((p) => c(p.id, p.name, <ProjectIcon status={p.status} />))];
+    case 'release':
+      return [c('', t('boards.noRelease'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...boardReleases(board?.id).map((r) => c(r.id, releaseLabel(r), <Rocket className="size-4 text-muted" />))];
+    case 'relation':
+      // «Есть связи» / «Без связей»: the server knows RELATION EMPTY / NOT_EMPTY.
+      return [...RELATION_VALUES.map((r) => c(r, t(`boards.rel.${r}` as 'boards.rel.blocks'))), c('', t('boards.rel.any'), <Link2 className="size-4 text-muted" />, TaskOp.NOT_EMPTY), c('', t('boards.rel.none'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY)];
+    case 'task': {
+      // «Родитель»: a task of the board.
+      const parents = tasks.map((x) => {
+        const [id = '', label = ''] = x.split('\u0000');
+        return c(id, label);
+      });
+      return [c('', t('boards.hasParent'), undefined, TaskOp.NOT_EMPTY), c('', t('boards.noParent'), undefined, TaskOp.EMPTY), ...parents];
+    }
+    case 'number':
+      return [...scaleValues(board?.estimateScale).map((n) => c(String(n), `> ${estimateName(n, board?.estimateScale)}`, undefined, TaskOp.GT)), c('', t('boards.noEstimate'), undefined, TaskOp.EMPTY)];
+    case 'bool':
+      return [c('true', t('boards.yes')), c('false', t('boards.no'))];
+    case 'approval':
+      return APPROVAL_VALUES.map((a) => c(a.value, t(a.label)));
+    case 'date':
+      return [
+        c('today', t('boards.date.overdue'), undefined, TaskOp.BEFORE),
+        c('week_end', t('boards.date.dueThisWeek'), undefined, TaskOp.BEFORE),
+        c('+7d', t('boards.date.next7'), undefined, TaskOp.BEFORE),
+        c('month_end', t('boards.date.dueThisMonth'), undefined, TaskOp.BEFORE),
+        c('today', t('boards.date.fromToday'), undefined, TaskOp.AFTER),
+        c('', t('boards.date.none'), undefined, TaskOp.EMPTY),
+        c('', t('boards.date.any'), undefined, TaskOp.NOT_EMPTY),
+      ].map((x, i) => ({ ...x, id: `${i}` }));
+    case 'datetime':
+      // Instants go to the server as from / to: relative presets are frozen to dates at pick time.
+      return DATE_PRESETS.filter((p) => p.value.startsWith('-')).map((p, i) => ({ ...c(resolveDay(p.value, today), t(p.label), undefined, TaskOp.AFTER), id: `d${i}` }));
+    default:
+      return [];
+  }
 }
 
 /** The releases the board's loaded tasks know (board task #101), newest first; read when a menu or a chip renders. */
@@ -121,6 +142,12 @@ function boardReleases(boardId: string | undefined): ReleaseItem[] {
   if (!boardId) return [];
   const tasks = useBoards.getState().tasks;
   return releasesOf(Object.values(tasks).filter((x) => x.boardId === boardId));
+}
+
+/** The board's loaded, not archived tasks, by number: the «Родитель» values and the counter base. */
+function boardTasks(tasks: Record<string, Task> | null | undefined, boardId: string | undefined): Task[] {
+  if (!tasks || !boardId) return [];
+  return Object.values(tasks).filter((x) => x.boardId === boardId && !x.archivedAt).sort((a, b) => a.number - b.number);
 }
 
 /** The values list of one field; `onChange` receives the edited condition. */
@@ -199,6 +226,14 @@ interface FieldChoice extends Choice {
   def: FieldDef;
 }
 
+/** A hit of the «Добавить фильтр» search over all values (CBF-230): `count` = loaded board tasks passing it. */
+interface ValueHit extends FieldChoice {
+  value: string;
+  /** Picking it sets this op too (EMPTY «Без связей», GT, date presets). */
+  op?: TaskOp;
+  count: number;
+}
+
 /**
  * «Фильтр» (F): the field list, then the chosen field's values. Desktop (`bar`): a 32 px header
  * IconButton with a count badge; phone: the pill in the filter row.
@@ -249,8 +284,9 @@ export function CountBadge({ n }: { n: number }): ReactNode {
 
 /**
  * The field list → values popover over any filter value (the board's filter, a rule's «Если»
- * block, ADR-0060 §6). `children` holds the `Popover.Trigger`. `noMe`: no «Я» among people (a
- * rule has no viewer).
+ * block, ADR-0060 §6). A query in «Добавить фильтр» searches all values of all fields at once,
+ * each with its counter; picking a value applies it (CBF-230). `children` holds the
+ * `Popover.Trigger`. `noMe`: no «Я» among people (a rule has no viewer).
  */
 export function FilterPopover({
   board,
@@ -299,6 +335,60 @@ export function FilterPopover({
       setIndex(next.conds.length - 1);
     }
   };
+  // The search over all values (CBF-230): a settled query turns the field list into matched values
+  // with a counter over the board's loaded tasks; picking one applies it at once. The flag follows
+  // the picker's own debounce, so the switch never flashes the whole value list under an old query.
+  const [text, setText] = useState('');
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const next = text.trim() !== '';
+    const timer = window.setTimeout(() => setSearching(next), next ? PICKER_DEBOUNCE_MS : 0);
+    return () => window.clearTimeout(timer);
+  }, [text]);
+  const resetSearch = (): void => {
+    setText('');
+    setSearching(false);
+  };
+  const members = useWorkspaces((s) => s.byId[workspaceId]?.members);
+  const today = useToday();
+  // The tasks map itself (a stable reference); the board's slice is derived in a memo.
+  const taskMap = useBoards((s) => (searching ? s.tasks : null));
+  const boardTaskList = useMemo(() => (taskMap ? boardTasks(taskMap, board?.id) : null), [taskMap, board]);
+  const boardChoices = useBoards(useShallow((s) => (searching ? workspaceBoards(s.boards, workspaceId).map((b) => `${b.id}\u0000${b.emoji || '📋'}\u0000${b.name}`) : NO_BOARDS)));
+  const ctx = useMatchCtx(board?.id ?? '');
+  const valueGroups = useMemo((): Array<PickerGroup<ValueHit>> => {
+    if (!searching || !board) return [];
+    const list = boardTaskList ?? [];
+    const flat = FILTER_FIELDS.filter((d) => fieldInScope(d, scope, true) && !fieldOff(disabled, d.field) && d.kind !== 'text').flatMap((d) =>
+      choicesOf(d, board, members, today, noMe, boardChoices, taskLabels(list)).map((ch) => ({ d, ch })),
+    );
+    const counts = countConds(list, flat.map(({ d, ch }) => ({ field: d.field, op: ch.op ?? d.op, values: ch.value ? [ch.value] : [] })), ctx);
+    return FILTER_FIELDS.filter((d) => flat.some(({ d: fd }) => fd === d)).map((d) => ({
+      id: String(d.field),
+      label: t(d.label),
+      items: flat.flatMap(({ d: fd, ch }, i) => (fd === d ? [{ ...ch, def: d, value: ch.value, ...(ch.op !== undefined ? { op: ch.op } : {}), count: counts[i] ?? 0 }] : [])),
+    }));
+  }, [searching, board, boardTaskList, members, today, noMe, scope, disabled, boardChoices, ctx]);
+  /** Picking a hit applies it at once: a value joins (or starts) its field's condition, an op choice sets the op; picking it again removes the condition. */
+  const pick = (hit: ValueHit): void => {
+    const idx = filter.conds.reduce((acc, c, i) => (c.field === hit.def.field ? i : acc), -1);
+    const cur = idx >= 0 ? (filter.conds[idx] ?? null) : null;
+    if (hit.op !== undefined) {
+      const values = hit.value ? [hit.value] : [];
+      const on = !!cur && cur.op === hit.op && (hit.value === '' || cur.values.includes(hit.value));
+      if (on && idx >= 0) setFilter(removeCond(filter, idx));
+      else if (idx >= 0) setFilter(setCond(filter, idx, { field: hit.def.field, op: hit.op, values }));
+      else {
+        const next = addCond(filter, hit.def.field, values);
+        setFilter(setCond(next, next.conds.length - 1, { field: hit.def.field, op: hit.op, values }));
+      }
+      return;
+    }
+    if (cur && opNeedsValue(cur.op)) setFilter(setCond(filter, idx, toggleValue(cur, hit.value)));
+    else setFilter(addCond(filter, hit.def.field, [hit.value]));
+  };
+  const on = (hit: ValueHit): boolean =>
+    filter.conds.some((x) => x.field === hit.def.field && (hit.op !== undefined ? x.op === hit.op && (hit.value === '' || x.values.includes(hit.value)) : x.values.includes(hit.value)));
   return (
     <Popover.Root
       open={open}
@@ -307,6 +397,7 @@ export function FilterPopover({
         if (!v) {
           setField(null);
           setIndex(-1);
+          resetSearch();
         }
       }}
       modal={false}
@@ -338,6 +429,7 @@ export function FilterPopover({
               onBack={() => {
                 setField(null);
                 setIndex(-1);
+                resetSearch();
               }}
             />
           ) : (
@@ -357,23 +449,39 @@ export function FilterPopover({
                   </span>
                 </button>
               ) : null}
-            <PickerPanel<FieldChoice>
-              groups={fields}
+            <PickerPanel<FieldChoice | ValueHit>
+              groups={searching && valueGroups.length > 0 ? valueGroups : fields}
               inputRef={input}
               autoFocus={false}
               placeholder={t('boards.addFilter')}
               label={label}
               height={360}
+              alwaysHeaders
+              onInput={setText}
               onSelect={(c) => {
+                if ('value' in c) {
+                  pick(c);
+                  return;
+                }
                 setField(c.def.field);
                 setIndex(-1);
+                resetSearch();
               }}
-              renderItem={(c) => (
-                <>
-                  <span className="grid size-5 shrink-0 place-items-center">{c.icon}</span>
-                  <span className="min-w-0 flex-1 truncate">{c.label}</span>
-                </>
-              )}
+              renderItem={(c) =>
+                'value' in c ? (
+                  <>
+                    {c.icon ? <span className="grid size-5 shrink-0 place-items-center">{c.icon}</span> : null}
+                    <span className="min-w-0 flex-1 truncate">{c.label}</span>
+                    <span className="shrink-0 text-caption tabular-nums text-muted">{c.count}</span>
+                    <span className={cx('grid size-4 shrink-0 place-items-center rounded-[4px] border', on(c) ? 'border-transparent bg-accent-strong text-accent-fg' : 'border-[var(--color-fill-hover)]')}>{on(c) ? <Check className="size-3" aria-hidden /> : null}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="grid size-5 shrink-0 place-items-center">{c.icon}</span>
+                    <span className="min-w-0 flex-1 truncate">{c.label}</span>
+                  </>
+                )
+              }
               testId="filter-fields"
             />
             </>
@@ -419,6 +527,10 @@ function valueText(c: Cond, board: Board | undefined, workspaceId: string, today
       }
       case 'relation':
         return t(`boards.rel.${v}` as 'boards.rel.blocks');
+      case 'task': {
+        const p = useBoards.getState().tasks[v];
+        return p ? `${p.key} ${p.title}` : v;
+      }
       case 'bool':
         return v === 'true' ? t('boards.yes') : t('boards.no');
       case 'approval': {
