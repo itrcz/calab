@@ -4969,32 +4969,6 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await win.keyboard.press('Escape');
   await expect(statusMenu).toBeHidden();
 
-  // CBF-230: the «Добавить фильтр» query searches the values of all fields at once, each with a
-  // counter over the loaded tasks («Ревью», «Григорий», «Релиз 1.1» under their field headers);
-  // picking one applies it at once; «Связи» carries «Есть связи» / «Без связей».
-  const filterMenu = win.getByTestId('filter-menu');
-  await win.getByTestId('filter-button').click();
-  await expect(filterMenu).toBeVisible();
-  await filterMenu.getByRole('combobox').fill('ре');
-  await expect(filterMenu.getByTestId('picker-option').filter({ hasText: 'Ревью' })).toBeVisible();
-  await checkpoint(shot, 'boards-filter-search', { axe: false });
-  await filterMenu.getByTestId('picker-option').filter({ hasText: 'Ревью' }).first().click();
-  await expect(win.getByTestId('filter-chip').filter({ hasText: 'Ревью' })).toBeVisible();
-  await win.keyboard.press('Escape');
-  await win.getByTestId('filter-reset').click();
-  await expect(win.getByTestId('filter-chip')).toHaveCount(0);
-  await win.getByTestId('filter-button').click();
-  await expect(filterMenu).toBeVisible();
-  await filterMenu.getByRole('option', { name: 'Связи' }).click();
-  const relations = win.getByTestId('filter-values');
-  await expect(relations.getByRole('option', { name: 'Есть связи' })).toBeVisible();
-  await checkpoint(shot, 'boards-filter-relations', { axe: false });
-  await relations.getByRole('option', { name: 'Есть связи' }).click();
-  await expect(win.getByTestId('filter-chip').filter({ hasText: 'Связи' })).toBeVisible();
-  await win.keyboard.press('Escape');
-  await win.getByTestId('filter-reset').click();
-  await expect(win.getByTestId('filter-chip')).toHaveCount(0);
-
   // CBF-58: the column's «+» — «Создать задачу», the boards to create in, a separator, category / board.
   await win.getByTestId('section-create-board').click();
   const createMenu = win.getByTestId('boards-create-menu');
@@ -5616,6 +5590,29 @@ test('boards-filter', async ({ open, win, mock, shot }) => {
   await win.getByTestId('filter-button').click();
   await expect(win.getByTestId('filter-fields')).toBeVisible();
   await checkpoint(shot, 'boards-filter');
+  // CBF-230: the «Добавить фильтр» query searches the values of all fields at once, each with a
+  // counter over the loaded tasks («Ревью», «Григорий», «Релиз 1.1» under their field headers);
+  // picking one applies it at once; «Связи» carries «Есть связи» / «Без связей».
+  const filterMenu = win.getByTestId('filter-menu');
+  await filterMenu.getByRole('combobox').fill('ре');
+  await expect(filterMenu.getByTestId('picker-option').filter({ hasText: 'Ревью' }).first()).toBeVisible();
+  await checkpoint(shot, 'boards-filter-search', { axe: false });
+  await filterMenu.getByTestId('picker-option').filter({ hasText: 'Ревью' }).first().click();
+  await expect(win.getByTestId('filter-chip').filter({ hasText: 'Ревью' })).toBeVisible();
+  await win.keyboard.press('Escape');
+  await win.getByTestId('filter-chip').filter({ hasText: 'Ревью' }).getByTestId('filter-chip-remove').click();
+  await expect(win.getByTestId('filter-chip')).toHaveCount(1);
+  await win.getByTestId('filter-button').click();
+  await expect(filterMenu).toBeVisible();
+  await filterMenu.getByRole('option', { name: 'Связи' }).click();
+  const relations = win.getByTestId('filter-values');
+  await expect(relations.getByRole('option', { name: 'Есть связи' })).toBeVisible();
+  await checkpoint(shot, 'boards-filter-relations', { axe: false });
+  await relations.getByRole('option', { name: 'Есть связи' }).click();
+  await expect(win.getByTestId('filter-chip').filter({ hasText: 'Связи' })).toBeVisible();
+  await win.keyboard.press('Escape');
+  await win.getByTestId('filter-chip').filter({ hasText: 'Связи' }).getByTestId('filter-chip-remove').click();
+  await expect(win.getByTestId('filter-chip')).toHaveCount(1);
   // ADR-0139: the board's search field — the same search over this board, under the same filter.
   await win.keyboard.press('Escape');
   await win.getByTestId('board-search-open').click();
