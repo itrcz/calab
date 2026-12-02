@@ -8,6 +8,7 @@ import { EMPTY_MY_FILTER, isMySort, migrateMyFilter, migrateMyGroupBy, type MyFi
 import { isRecentSort, type RecentSort } from '../lib/boards/recentSort';
 import { isCompletion, migrateCompletion, type Completion } from '../lib/boards/completion';
 import { migrateRowProps, type RowProp } from '../lib/boards/rowProps';
+import { SUBTASK_SORTS, type SubtaskSort } from '../lib/boards/subtaskRows';
 
 /**
  * Boards mode UI state (ADR-0042 §5): whether the column shows boards instead of rooms, the open
@@ -76,7 +77,7 @@ export const subtasksShown = (p: Pick<BoardPrefs, 'subtasks'>): boolean => p.sub
 /** «Мои задачи» in the boards list. */
 export const MY_TASKS = 'mine';
 
-export type CardMenu = 'status' | 'priority' | 'assignee' | 'label' | 'due' | 'estimate' | 'milestone';
+export type CardMenu = 'status' | 'priority' | 'assignee' | 'label' | 'due' | 'estimate' | 'milestone' | 'markSub';
 
 interface BoardsUiState {
   /** The boards mode is on (the room column shows boards). */
@@ -96,8 +97,20 @@ interface BoardsUiState {
   selected: Readonly<Record<string, true>>;
   /** A card menu asked for by a hotkey (S, A, P, L, D…) on the focused card; the card opens it. */
   menu: { taskId: string; kind: CardMenu; seq: number } | null;
-  /** «Новая задача» (C, «+»): board, status of the column (or the list group's status / priority), parent. */
-  createFor: { boardId: string; statusId?: string; priority?: TaskPriority; parentId?: string; fromMessage?: { id: string; text: string } } | null;
+  /**
+   * «Новая задача» (C, «+»): board, status of the column (or the list group's status / priority),
+   * parent. «Создать связанную» adds a link applied to the made task: `markParentOf` — the new
+   * task becomes that one's parent; `blockRelation` — the new task blocks it, or the other way.
+   */
+  createFor: {
+    boardId: string;
+    statusId?: string;
+    priority?: TaskPriority;
+    parentId?: string;
+    fromMessage?: { id: string; text: string };
+    markParentOf?: string;
+    blockRelation?: { otherId: string; direction: 'blocks' | 'blocked' };
+  } | null;
   /** «Создать задачу» from a message: the board last used for it, per workspace. */
   lastBoard: Record<string, string>;
   setLastBoard: (workspaceId: string, boardId: string) => void;
@@ -131,6 +144,13 @@ interface BoardsUiState {
   /** The task panel's «Наблюдатели» section expanded (collapsed by default), remembered. */
   watchersOpen: boolean;
   setWatchersOpen: (v: boolean) => void;
+  /** The task page's «Подзадачи» section: collapsed, its row ordering and done visibility. */
+  subtasksCollapsed: boolean;
+  toggleSubtasksCollapsed: () => void;
+  subtasksSort: SubtaskSort;
+  setSubtasksSort: (v: SubtaskSort) => void;
+  subtasksShowDone: boolean;
+  setSubtasksShowDone: (v: boolean) => void;
   /** The open task's properties column width (TaskView), remembered; PROPS_MIN–PROPS_MAX. */
   propsWidth: number;
   setPropsWidth: (w: number) => void;
@@ -208,6 +228,12 @@ export const useBoardsUi = create<BoardsUiState>()(
       setActivityTab: (activityTab) => set({ activityTab }),
       watchersOpen: false,
       setWatchersOpen: (watchersOpen) => set({ watchersOpen }),
+      subtasksCollapsed: false,
+      toggleSubtasksCollapsed: () => set((s) => ({ subtasksCollapsed: !s.subtasksCollapsed })),
+      subtasksSort: 'manual',
+      setSubtasksSort: (subtasksSort) => set({ subtasksSort }),
+      subtasksShowDone: true,
+      setSubtasksShowDone: (subtasksShowDone) => set({ subtasksShowDone }),
       propsWidth: PROPS_DEFAULT,
       setPropsWidth: (w) => set({ propsWidth: clampPropsWidth(w) }),
       setActive: (active) => set(active ? { active } : { active, filterOpen: false, helpOpen: false, menu: null }),
@@ -241,7 +267,7 @@ export const useBoardsUi = create<BoardsUiState>()(
     {
       name: 'calaba-boards-ui',
       version: 1,
-      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroupBy: s.myGroupBy, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, collapsedCats: s.collapsedCats, watchersOpen: s.watchersOpen, propsWidth: s.propsWidth }),
+      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroupBy: s.myGroupBy, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, collapsedCats: s.collapsedCats, watchersOpen: s.watchersOpen, subtasksCollapsed: s.subtasksCollapsed, subtasksSort: s.subtasksSort, subtasksShowDone: s.subtasksShowDone, propsWidth: s.propsWidth }),
       // A stored value from an older / foreign build must not break the panel.
       merge: (stored, cur) => {
         // `panelWide` (the side panel's ⌘\, gone in 3.4.1) and the old `myGroup` toggle are dropped.
@@ -259,6 +285,9 @@ export const useBoardsUi = create<BoardsUiState>()(
           activityTab: migrateActivityTab(p.activityTab),
           collapsedCats: cats,
           watchersOpen: p.watchersOpen === true,
+          subtasksCollapsed: p.subtasksCollapsed === true,
+          subtasksSort: SUBTASK_SORTS.includes(p.subtasksSort as SubtaskSort) ? (p.subtasksSort as SubtaskSort) : 'manual',
+          subtasksShowDone: p.subtasksShowDone !== false,
           propsWidth: typeof p.propsWidth === 'number' && Number.isFinite(p.propsWidth) ? clampPropsWidth(p.propsWidth) : PROPS_DEFAULT,
         };
       },

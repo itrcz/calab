@@ -28,6 +28,8 @@ export type BoardHotkeyId =
   | 'estimate'
   | 'milestone'
   | 'edit'
+  | 'newSubtask'
+  | 'markSub'
   | 'select'
   | 'extendUp'
   | 'extendDown'
@@ -85,6 +87,8 @@ export const BOARD_HOTKEYS: readonly BoardHotkey[] = [
   { id: 'estimate', group: 'task', label: 'boards.kbd.estimate', chords: [k('KeyE')], needsTask: true },
   { id: 'milestone', group: 'task', label: 'boards.kbd.milestone', chords: [k('KeyM')], needsTask: true },
   { id: 'edit', group: 'task', label: 'boards.kbd.edit', chords: [k('KeyE', { shift: true })], needsTask: true },
+  { id: 'newSubtask', group: 'task', label: 'boards.kbd.newSubtask', chords: [k('KeyO', { mod: true, shift: true })], needsTask: true },
+  { id: 'markSub', group: 'task', label: 'boards.kbd.markSub', chords: [k('KeyP', { mod: true, shift: true })], needsTask: true },
   { id: 'archive', group: 'task', label: 'boards.kbd.archive', chords: [k('Delete'), k('Backspace', { mod: true })], needsTask: true },
   { id: 'copyKey', group: 'task', label: 'boards.kbd.copyKey', chords: [k('KeyC', { mod: true })], needsTask: true },
   { id: 'copyLink', group: 'task', label: 'boards.kbd.copyLink', chords: [k('KeyC', { mod: true, shift: true })], needsTask: true },

@@ -15,6 +15,10 @@ describe('taskChoices', () => {
     expect(taskChoices(tasks, 'b1', 'b').map((c) => c.id)).toEqual(['c', 'a']);
     expect(taskChoices(tasks, 'b1', 'b')[0]).toMatchObject({ label: 'DOC-3 c', search: ['DOC-3', 'c'] });
   });
+  it('parentsOnly leaves the roots: a subtask cannot take a parent role (one level)', () => {
+    const tasks = { a: t('a', 1), b: t('b', 2), sub: t('sub', 5, { parentId: 'a' }) };
+    expect(taskChoices(tasks, 'b1', 'a', true).map((c) => c.id)).toEqual(['b']);
+  });
 });
 
 describe('linkChoices (CBF-47)', () => {
