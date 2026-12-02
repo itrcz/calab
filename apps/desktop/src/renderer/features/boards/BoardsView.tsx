@@ -214,7 +214,10 @@ function MyTasks({ workspaceId }: { workspaceId: string }): ReactNode {
         ) : null}
       </Bar>
       <div className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto px-3 [scrollbar-width:none] mobile:overflow-visible" data-testid="my-tasks-tabs">
-        <Choice phone="picker" testId="my-tasks-scope" value={tab} options={tabs} onChange={onTab} label={t('boards.myTasks')} />
+        {/* «Недавние»: the tabs scroll in their own box, so the sort control beside them stays reachable at 960 px (other tabs lay out as before). */}
+        <div className={tab === 'recent' ? 'min-w-0 overflow-x-auto [scrollbar-width:none] mobile:overflow-visible' : 'contents'}>
+          <Choice phone="picker" testId="my-tasks-scope" value={tab} options={tabs} onChange={onTab} label={t('boards.myTasks')} />
+        </div>
         {tab === 'recent' ? (
           <>
             <span className="flex-1" />
