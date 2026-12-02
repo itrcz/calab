@@ -44,6 +44,11 @@ A bot works with task boards like a person, within the permissions of its roles 
 | `POST` | `/api/boards/{id}/milestones` | Add a board milestone (`MANAGE_BOARD`, ≤ 50) |
 | `PATCH` | `/api/boards/{id}/milestones/{sid}` | Change a board milestone |
 | `DELETE` | `/api/boards/{id}/milestones/{sid}` | Delete a board milestone |
+| `GET` | `/api/boards/{id}/projects` | The board's projects with description and progress → `{projects}` |
+| `POST` | `/api/boards/{id}/projects` | Add a project `{name, description?, status?, leadId?, startOn?, targetOn?}` (`EDIT_TASKS`, ≤ 500) |
+| `PATCH` | `/api/boards/{id}/projects/{sid}` | Change a project |
+| `DELETE` | `/api/boards/{id}/projects/{sid}` | Delete a project (its tasks stay, without a project) |
+| `POST` | `/api/tasks/{id}/convert-to-project` | A task with subtasks → a project of its board (`MANAGE_BOARD`); the subtasks move into the project, the task is archived → `{project, moved, board}` |
 | `GET` | `/api/boards/{id}/views` | Shared views and the bot's own → `{views}` |
 | `POST` | `/api/boards/{id}/views` | Create a view |
 | `PATCH` | `/api/boards/{id}/views/{sid}` | Change a view |

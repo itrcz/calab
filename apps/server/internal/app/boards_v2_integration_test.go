@@ -67,9 +67,12 @@ func TestBoardFeatures(t *testing.T) {
 	o.must(201, "POST", "/api/boards/"+b.GetId()+"/labels", &v1.CreateBoardLabelRequest{Name: "L2", Color: 2}, nil)
 	o.must(201, "POST", "/api/boards/"+b.GetId()+"/milestones", &v1.CreateBoardMilestoneRequest{Name: "M1"}, nil)
 	var br v1.BoardResponse
-	o.must(201, "POST", "/api/boards/"+b.GetId()+"/milestones", &v1.CreateBoardMilestoneRequest{Name: "M2"}, &br)
+	o.must(201, "POST", "/api/boards/"+b.GetId()+"/milestones", &v1.CreateBoardMilestoneRequest{Name: "M2"}, nil)
+	o.must(201, "POST", "/api/boards/"+b.GetId()+"/projects", &v1.CreateBoardProjectRequest{Name: "P1"}, nil)
+	o.must(201, "POST", "/api/boards/"+b.GetId()+"/projects", &v1.CreateBoardProjectRequest{Name: "P2"}, &br)
 	l1, l2 := br.GetBoard().GetLabels()[0].GetId(), br.GetBoard().GetLabels()[1].GetId()
 	m1, m2 := br.GetBoard().GetMilestones()[0].GetId(), br.GetBoard().GetMilestones()[1].GetId()
+	pj1, pj2 := br.GetBoard().GetProjects()[0].GetId(), br.GetBoard().GetProjects()[1].GetId()
 	p1 := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "parent 1"}, 201).GetId()
 	p2 := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "parent 2"}, 201).GetId()
 	r1 := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "related 1"}, 201).GetId()
@@ -214,6 +217,13 @@ func TestBoardFeatures(t *testing.T) {
 		{f: v1.BoardFeature_BOARD_FEATURE_FORMS},
 		{f: v1.BoardFeature_BOARD_FEATURE_AUTOMATIONS},
 		{f: v1.BoardFeature_BOARD_FEATURE_GIT_LINKS},
+		{v1.BoardFeature_BOARD_FEATURE_PROJECTS, "projectId", // ADR-0175
+			func(_ []string, tk string, alt bool) req {
+				return patch(tk, &v1.UpdateTaskRequest{ProjectId: str(pick(alt, pj1, pj2))})
+			},
+			func(_ []string, tk string) req { return patch(tk, &v1.UpdateTaskRequest{ProjectId: str("")}) },
+			func([]string) *v1.CreateTaskRequest { return &v1.CreateTaskRequest{Title: "x", ProjectId: pj1} },
+			func(x *v1.Task) bool { return x.GetProjectId() == pj1 }},
 	}
 	if len(cases) != len(v1.BoardFeature_name)-1 {
 		t.Fatalf("%d cases for %d features", len(cases), len(v1.BoardFeature_name)-1)

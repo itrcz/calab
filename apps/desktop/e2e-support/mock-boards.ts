@@ -27,6 +27,9 @@ import {
   BoardStatusType,
   BoardLabelSchema,
   BoardMilestoneSchema,
+  BoardProjectProgressSchema,
+  BoardProjectSchema,
+  BoardProjectStatus,
   BoardTemplate,
   BoardViewKind,
   BoardViewSchema,
@@ -54,6 +57,7 @@ import {
   WorkspaceRole,
   type Board,
   type BoardCategory,
+  type BoardProject,
   type BoardView,
   type BoardWebhook,
   type TaskChecklist,
@@ -270,6 +274,8 @@ export function matchCondition(rec: TaskRec, c: TaskCondition, ctx: { me: string
       return set(t.labelIds, true);
     case TaskField.MILESTONE:
       return set(t.milestoneId ? [t.milestoneId] : []);
+    case TaskField.PROJECT:
+      return set(t.projectId ? [t.projectId] : []);
     case TaskField.PARENT:
       return set(t.parentId ? [t.parentId] : []);
     case TaskField.RELATION: {
@@ -374,9 +380,9 @@ export class BoardsMock {
    * Own id ranges (`80bN`), so boards never shift the fixture counters (rooms, messages) that
    * other tests rely on; the task room ids are `80b8`.
    */
-  private id(kind: 'board' | 'task' | 'status' | 'label' | 'milestone' | 'view' | 'activity' | 'room' | 'category' | 'checklist' | 'item'): string {
+  private id(kind: 'board' | 'task' | 'status' | 'label' | 'milestone' | 'view' | 'activity' | 'room' | 'category' | 'checklist' | 'item' | 'project'): string {
     this.seq += 1;
-    const code = { board: 0xb1, task: 0xb2, status: 0xb3, label: 0xb4, milestone: 0xb5, view: 0xb6, activity: 0xb7, room: 0xb8, category: 0xb9, checklist: 0xba, item: 0xbb }[kind];
+    const code = { board: 0xb1, task: 0xb2, status: 0xb3, label: 0xb4, milestone: 0xb5, view: 0xb6, activity: 0xb7, room: 0xb8, category: 0xb9, checklist: 0xba, item: 0xbb, project: 0xbc }[kind];
     return `00000000-0000-7000-80${code.toString(16)}-${this.seq.toString(16).padStart(12, '0')}`;
   }
 
@@ -1061,6 +1067,116 @@ export class BoardsMock {
     this.emitBoard(rec, 'boardUpdate');
   }
 
+  // ---------------------------------------------------------------- projects (ADR-0175)
+
+  /** Descriptions live apart: Board.projects (READY, BOARD_UPDATE) carries none. */
+  private readonly projectText = new Map<string, string>();
+
+  private projectDates(startOn: string, targetOn: string): void {
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    if (startOn && !day.test(startOn)) throw invalid('startOn', 'YYYY-MM-DD');
+    if (targetOn && !day.test(targetOn)) throw invalid('targetOn', 'YYYY-MM-DD');
+    if (startOn && targetOn && targetOn < startOn) throw invalid('targetOn', 'target before start');
+  }
+
+  /** GET …/projects: by position, with description and progress (live tasks + archived finished ones). */
+  listProjects(id: string, userId: string): BoardProject[] {
+    const rec = this.boardFor(id, userId);
+    const type = this.statusType(rec);
+    return [...rec.board.projects]
+      .sort((a, b) => a.position - b.position)
+      .map((p) => {
+        const progress = create(BoardProjectProgressSchema, {});
+        for (const t of this.tasks.values()) {
+          if (t.task.boardId !== id || t.task.projectId !== p.id) continue;
+          const ty = type(t.task.statusId);
+          const finished = ty === BoardStatusType.COMPLETED || ty === BoardStatusType.CANCELLED;
+          if (t.task.archivedAt && !finished) continue;
+          if (ty === BoardStatusType.BACKLOG) progress.backlog += 1;
+          else if (ty === BoardStatusType.STARTED) progress.started += 1;
+          else if (ty === BoardStatusType.COMPLETED) progress.completed += 1;
+          else if (ty === BoardStatusType.CANCELLED) progress.cancelled += 1;
+          else progress.unstarted += 1;
+        }
+        return create(BoardProjectSchema, { ...p, description: this.projectText.get(p.id) ?? '', progress });
+      });
+  }
+
+  createProject(id: string, userId: string, req: { name: string; description: string; status: BoardProjectStatus; leadId: string; startOn: string; targetOn: string; position?: number | undefined }): Board {
+    const rec = this.boardFor(id, userId);
+    this.need(rec, userId, EDIT_TASKS);
+    this.requireFeature(rec.board, BoardFeature.PROJECTS, 'projects', true);
+    const name = req.name.trim();
+    if (!name || chars(name) > 80) throw invalid('name', 'name must be 1..80 characters');
+    if (chars(req.description) > 10_000) throw invalid('description', 'at most 10000 characters');
+    if (rec.board.projects.length >= 500) throw conflict('too many projects', '', 'BOARD_PROJECT_LIMIT');
+    if (rec.board.projects.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw conflict('the name is taken', 'name', 'BOARD_PROJECT_EXISTS');
+    this.projectDates(req.startOn, req.targetOn);
+    const now = this.host.tick();
+    const p = create(BoardProjectSchema, {
+      id: this.id('project'),
+      boardId: id,
+      name,
+      status: req.status || BoardProjectStatus.BACKLOG,
+      leadId: req.leadId,
+      startOn: req.startOn,
+      targetOn: req.targetOn,
+      position: rec.board.projects.length,
+      createdBy: userId,
+      createdAt: now,
+      updatedAt: now,
+    });
+    rec.board.projects.push(p);
+    this.projectText.set(p.id, req.description);
+    if (req.position !== undefined) this.reorder(rec.board.projects, p.id, req.position);
+    this.emitBoard(rec, 'boardUpdate');
+    return this.boardOut(rec, userId, { personal: true });
+  }
+
+  updateProject(
+    id: string,
+    userId: string,
+    pid: string,
+    req: { name?: string | undefined; description?: string | undefined; status?: BoardProjectStatus | undefined; leadId?: string | undefined; startOn?: string | undefined; targetOn?: string | undefined; position?: number | undefined },
+  ): Board {
+    const rec = this.boardFor(id, userId);
+    this.need(rec, userId, EDIT_TASKS);
+    const p = rec.board.projects.find((x) => x.id === pid);
+    if (!p) throw notFound('project not found');
+    if (req.name !== undefined) {
+      const name = req.name.trim();
+      if (!name || chars(name) > 80) throw invalid('name', 'name must be 1..80 characters');
+      if (rec.board.projects.some((x) => x.id !== pid && x.name.toLowerCase() === name.toLowerCase())) throw conflict('the name is taken', 'name', 'BOARD_PROJECT_EXISTS');
+      p.name = name;
+    }
+    this.projectDates(req.startOn ?? p.startOn, req.targetOn ?? p.targetOn);
+    if (req.description !== undefined) this.projectText.set(pid, req.description);
+    if (req.status !== undefined && req.status !== BoardProjectStatus.UNSPECIFIED) p.status = req.status;
+    if (req.leadId !== undefined) p.leadId = req.leadId;
+    if (req.startOn !== undefined) p.startOn = req.startOn;
+    if (req.targetOn !== undefined) p.targetOn = req.targetOn;
+    if (req.position !== undefined) this.reorder(rec.board.projects, pid, req.position);
+    p.updatedAt = this.host.tick();
+    this.emitBoard(rec, 'boardUpdate');
+    return this.boardOut(rec, userId, { personal: true });
+  }
+
+  deleteProject(id: string, userId: string, pid: string): Board {
+    const rec = this.boardFor(id, userId);
+    this.need(rec, userId, EDIT_TASKS);
+    if (!rec.board.projects.some((x) => x.id === pid)) throw notFound('project not found');
+    rec.board.projects = rec.board.projects.filter((x) => x.id !== pid);
+    this.projectText.delete(pid);
+    for (const t of this.tasks.values()) {
+      if (t.task.boardId === id && t.task.projectId === pid) {
+        t.task.projectId = '';
+        if (!t.task.archivedAt) this.emitTask(t, 'taskUpdate');
+      }
+    }
+    this.emitBoard(rec, 'boardUpdate');
+    return this.boardOut(rec, userId, { personal: true });
+  }
+
   // ---------------------------------------------------------------- views
 
   createView(id: string, userId: string, req: { name: string; kind: BoardViewKind; filter?: TaskFilter | undefined; groupBy: string; sort: string; shared: boolean }): BoardView {
@@ -1179,6 +1295,8 @@ export class BoardsMock {
       estimate: number;
       parentId: string;
       milestoneId: string;
+      /** ADR-0175: a project of the board; '' / unset on a subtask = the parent's. */
+      projectId?: string;
       afterTaskId: string;
       approverIds?: readonly string[];
       approvalRequired?: number;
@@ -1198,6 +1316,8 @@ export class BoardsMock {
     if (approverIds.length && status.type === BoardStatusType.COMPLETED && rec.board.approvalGate !== ApprovalGate.OFF) throw new BoardError(409, ErrorCode.CONFLICT, 'approval required', '', 'TASK_APPROVAL_REQUIRED', { used: 0, limit: req.approvalRequired || approverIds.length });
     for (const l of req.labelIds) if (!rec.board.labels.some((x) => x.id === l)) throw invalid('label_ids', 'unknown label');
     if (req.parentId && this.tasks.get(req.parentId)?.task.boardId !== boardId) throw invalid('parent_id', 'unknown parent');
+    if (req.projectId && !rec.board.projects.some((p) => p.id === req.projectId)) throw invalid('project_id', 'unknown project');
+    const projectId = req.projectId || (req.parentId ? (this.tasks.get(req.parentId)?.task.projectId ?? '') : '');
     let position = this.lastPosition(boardId, status.id) + 1024;
     if (req.afterTaskId) {
       const after = this.tasks.get(req.afterTaskId)?.task;
@@ -1230,6 +1350,7 @@ export class BoardsMock {
       dueOn: req.dueOn,
       parentId: req.parentId,
       milestoneId: req.milestoneId,
+      projectId,
       position,
       roomId,
       labelIds: [...req.labelIds],
@@ -1320,6 +1441,7 @@ export class BoardsMock {
       dueOn?: string | undefined;
       parentId?: string | undefined;
       milestoneId?: string | undefined;
+      projectId?: string | undefined;
       setLabels?: boolean;
       labelIds?: readonly string[];
       afterTaskId?: string;
@@ -1385,6 +1507,12 @@ export class BoardsMock {
       if (req.milestoneId && !b.board.milestones.some((m) => m.id === req.milestoneId)) throw invalid('milestone_id', 'unknown milestone');
       log.push(['milestone', { milestone_id: task.milestoneId }, { milestone_id: req.milestoneId }]);
       task.milestoneId = req.milestoneId;
+    }
+    if (req.projectId !== undefined && req.projectId !== task.projectId) {
+      const name = (pid: string): string => b.board.projects.find((p) => p.id === pid)?.name ?? '';
+      if (req.projectId && !name(req.projectId)) throw invalid('project_id', 'unknown project');
+      log.push(['project', { project_id: task.projectId, name: name(task.projectId) }, { project_id: req.projectId, name: name(req.projectId) }]);
+      task.projectId = req.projectId;
     }
     if (req.setLabels) {
       for (const l of req.labelIds ?? []) if (!b.board.labels.some((x) => x.id === l)) throw invalid('label_ids', 'unknown label');
@@ -1543,6 +1671,7 @@ export class BoardsMock {
     const labelNames = new Map(from.board.labels.map((l) => [l.id, l.name.toLowerCase()]));
     task.labelIds = to.board.labels.filter((l) => task.labelIds.some((id) => labelNames.get(id) === l.name.toLowerCase())).map((l) => l.id);
     task.milestoneId = '';
+    task.projectId = ''; // ADR-0175: a project does not cross boards
     task.boardId = to.board.id;
     task.number = to.nextNumber;
     task.key = `${to.board.key}-${to.nextNumber}`;
@@ -2101,7 +2230,7 @@ export class BoardsMock {
   }
 
   /** Every field a task write sets to a non-empty value, checked against the board's features. */
-  private requireTaskFeatures(b: Board, prev: Task | undefined, req: { priority?: TaskPriority | undefined; estimate?: number | undefined; startOn?: string | undefined; dueOn?: string | undefined; labelIds?: readonly string[] | undefined; milestoneId?: string | undefined; parentId?: string | undefined; approverIds?: readonly string[] | undefined }): void {
+  private requireTaskFeatures(b: Board, prev: Task | undefined, req: { priority?: TaskPriority | undefined; estimate?: number | undefined; startOn?: string | undefined; dueOn?: string | undefined; labelIds?: readonly string[] | undefined; milestoneId?: string | undefined; projectId?: string | undefined; parentId?: string | undefined; approverIds?: readonly string[] | undefined }): void {
     const sets = <T>(v: T | undefined, empty: (x: T) => boolean, same: (x: T) => boolean): boolean => v !== undefined && !empty(v) && !same(v);
     this.requireFeature(b, BoardFeature.PRIORITY, 'priority', sets(req.priority, (x) => x === TaskPriority.NONE, (x) => prev?.priority === x));
     this.requireFeature(b, BoardFeature.ESTIMATE, 'estimate', sets(req.estimate, (x) => x === 0, (x) => prev?.estimate === x));
@@ -2109,6 +2238,7 @@ export class BoardsMock {
     this.requireFeature(b, BoardFeature.DUE_DATE, 'dueOn', sets(req.dueOn, (x) => x === '', (x) => prev?.dueOn === x));
     this.requireFeature(b, BoardFeature.LABELS, 'labelIds', sets(req.labelIds, (x) => x.length === 0, (x) => !!prev && x.join() === prev.labelIds.join()));
     this.requireFeature(b, BoardFeature.MILESTONES, 'milestoneId', sets(req.milestoneId, (x) => x === '', (x) => prev?.milestoneId === x));
+    this.requireFeature(b, BoardFeature.PROJECTS, 'projectId', sets(req.projectId, (x) => x === '', (x) => prev?.projectId === x));
     this.requireFeature(b, BoardFeature.SUBTASKS, 'parentId', sets(req.parentId, (x) => x === '', (x) => prev?.parentId === x));
     this.requireFeature(b, BoardFeature.APPROVALS, 'approverIds', sets(req.approverIds, (x) => x.length === 0, () => false));
     // The estimate scale (ADR-0058 §3): a new value outside it is 422.

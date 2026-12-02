@@ -87,6 +87,7 @@ enum BoardFeature {
   BOARD_FEATURE_FORMS = 14;      // intake forms: creating / editing, and opening one
   BOARD_FEATURE_AUTOMATIONS = 15; // rules: creating / enabling / testing; enabled rules pause
   BOARD_FEATURE_GIT_LINKS = 16;  // the Git section and badge of a task (client only)
+  BOARD_FEATURE_PROJECTS = 17;   // Task.project_id and creating projects (ADR-0175)
 }
 
 // The scale of Task.estimate (ADR-0058 §3). Writes outside the scale are 422 (field
@@ -187,6 +188,47 @@ message BoardMilestone {
   int32 position = 4;
 }
 
+// The lifecycle of a board project (ADR-0175).
+enum BoardProjectStatus {
+  BOARD_PROJECT_STATUS_UNSPECIFIED = 0; // never sent; = BACKLOG in a create request
+  BOARD_PROJECT_STATUS_BACKLOG = 1;
+  BOARD_PROJECT_STATUS_PLANNED = 2;
+  BOARD_PROJECT_STATUS_STARTED = 3; // «In progress»
+  BOARD_PROJECT_STATUS_COMPLETED = 4;
+  BOARD_PROJECT_STATUS_CANCELLED = 5;
+}
+
+// The tasks of a project by the type of their status (ADR-0175 §5): live tasks and archived
+// completed / cancelled ones (auto-archive does not take progress back); archived unfinished
+// tasks are left out.
+message BoardProjectProgress {
+  uint32 backlog = 1;
+  uint32 unstarted = 2;
+  uint32 started = 3;
+  uint32 completed = 4;
+  uint32 cancelled = 5;
+}
+
+// A project of a board (ADR-0175): a group of the board's tasks (Task.project_id) with a
+// description, a status, a lead and dates; ≤ 500 per board, no limit of tasks in a project.
+// Board.projects carries them without description and progress; GET
+// /api/boards/{id}/projects carries both.
+message BoardProject {
+  string id = 1;
+  string board_id = 2;
+  string name = 3;          // 1..80 characters, unique per board (case-insensitive)
+  string description = 4;   // ≤ 10000 characters, markdown-lite; empty in Board.projects
+  BoardProjectStatus status = 5;
+  string lead_id = 6;       // a member of the workspace; empty = none
+  string start_on = 7;
+  string target_on = 8;
+  int32 position = 9;       // order in the board's list, ascending
+  BoardProjectProgress progress = 10; // GET /api/boards/{id}/projects only
+  string created_by = 11;
+  google.protobuf.Timestamp created_at = 12;
+  google.protobuf.Timestamp updated_at = 13;
+}
+
 // A saved view (ADR-0042 §3): shared ones are seen by everyone who sees the board and edited
 // with MANAGE_BOARD; personal ones only by their author.
 message BoardView {
@@ -285,6 +327,8 @@ message Board {
   // or PATCH) only with an estimate and a due date (409 CONFLICT, reason "PLAN_REQUIRED", field
   // "estimate" or "dueOn"). Rules and Git events are not held. Off by default.
   bool plan_required = 35;
+  // Projects of the board (ADR-0175), by position, without description and progress.
+  repeated BoardProject projects = 36;
 }
 
 // Whether the approval holds the status changes of a board's tasks (ADR-0160).
@@ -430,13 +474,16 @@ message Task {
   // Releases (board task #101): one per environment the task was deployed to (the first release
   // of that environment that carried it), newest first. In every task form.
   repeated TaskRelease releases = 48;
+  // The task's project (ADR-0175): a project of the same board; empty = none.
+  string project_id = 49;
 }
 
 // One entry of the task journal (ADR-0042 §1): written on every change, never edited.
 // kind: "created" | "status" | "assignees" | "priority" | "labels" | "dates" | "estimate" |
 // "parent" | "milestone" | "relation" | "title" | "description" | "archived" | "restored" |
 // "moved_board" | "attachments" | "approvers" | "approval" | "approvals_reset" | "checklist" |
-// "git" | "milestones" (ADR-0063, see TaskMilestoneResponse) | "watchers" (ADR-0076). before / after
+// "git" | "milestones" (ADR-0063, see TaskMilestoneResponse) | "watchers" (ADR-0076) | "project"
+// (ADR-0175, {"project_id", "name"}). before / after
 // hold the changed fields (e.g. {"status_id": "…", "status_type": "started"},
 // {"assignees": [{"user_id": …}]}). Approvals (ADR-0049): "approvers" — {"user_ids": […],
 // "required": n} before and after; "approval" — after {"user_id", "state": "pending" |
@@ -508,7 +555,8 @@ message TaskActivityItem {
 // pending («Ждут моего согласования»); EMPTY / NOT_EMPTY: nobody's / somebody's vote pending.
 // BOARD (ADR-0139): board ids with IS / IS_NOT (the cross-board task search).
 // RELEASE (board task #101): release ids with IS / ANY_OF / IS_NOT / NONE_OF; EMPTY / NOT_EMPTY:
-// in no release / in some release.
+// in no release / in some release. PROJECT (ADR-0175): project ids with IS / ANY_OF / IS_NOT /
+// NONE_OF; EMPTY / NOT_EMPTY: in no project / in some project.
 enum TaskField {
   TASK_FIELD_UNSPECIFIED = 0;
   TASK_FIELD_STATUS = 1;
@@ -535,6 +583,7 @@ enum TaskField {
   TASK_FIELD_APPROVER_PENDING = 22;
   TASK_FIELD_BOARD = 23;
   TASK_FIELD_RELEASE = 24;
+  TASK_FIELD_PROJECT = 25;
 }
 
 // Operations. IS / ANY_OF: one of values (LABEL IS: all of values); IS_NOT / NONE_OF: none of
@@ -718,6 +767,62 @@ message UpdateBoardMilestoneRequest {
   optional int32 position = 3;
 }
 
+// ---- projects (ADR-0175) ----
+
+// GET /api/boards/{id}/projects (VIEW_BOARD): every project of the board by position, with
+// description and progress.
+message ListBoardProjectsResponse {
+  repeated BoardProject projects = 1;
+}
+
+// POST /api/boards/{id}/projects (EDIT_TASKS, ≤ 500) → 201 BoardResponse. Errors: 422 name /
+// description / leadId (a member of the workspace, not a guest) / startOn / targetOn
+// (YYYY-MM-DD, target not before start); 409 CONFLICT reason BOARD_PROJECT_LIMIT |
+// BOARD_PROJECT_EXISTS (the name, case-insensitive) | FEATURE_DISABLED.
+message CreateBoardProjectRequest {
+  string name = 1;
+  string description = 2;
+  BoardProjectStatus status = 3; // UNSPECIFIED = BACKLOG
+  string lead_id = 4;
+  string start_on = 5;
+  string target_on = 6;
+  optional int32 position = 7;
+}
+
+// PATCH /api/boards/{id}/projects/{project_id} (EDIT_TASKS) → BoardResponse. Unset fields are
+// unchanged; "" clears lead_id / start_on / target_on.
+message UpdateBoardProjectRequest {
+  optional string name = 1;
+  optional string description = 2;
+  optional BoardProjectStatus status = 3;
+  optional string lead_id = 4;
+  optional string start_on = 5;
+  optional string target_on = 6;
+  optional int32 position = 7;
+}
+
+// DELETE /api/boards/{id}/projects/{project_id} (EDIT_TASKS) → BoardResponse: its tasks stay,
+// without a project (TASK_UPDATE each).
+
+// POST /api/tasks/{id}/convert-to-project (MANAGE_BOARD on the task's board) → 201
+// ConvertTaskToProjectResponse (ADR-0175 §7): a task that stood for a project (e.g. an imported
+// project task) becomes a project of its board — name = title, description, lead = the lead
+// assignee, start_on, target_on = due_on, status by the type of the task's status unless given.
+// Every subtask (live and archived) gets project_id and loses parent_id and task_milestone_id;
+// the task itself is archived. One transaction; journal "parent" and "project" on each moved
+// subtask, no notifications. Errors: 422 the task is a subtask; 409 the task is archived,
+// BOARD_PROJECT_LIMIT, BOARD_PROJECT_EXISTS (name = a project of the board: give name).
+message ConvertTaskToProjectRequest {
+  BoardProjectStatus status = 1; // UNSPECIFIED = by the task's status type
+  string name = 2;               // "" = the task title (cut to 80 characters)
+}
+
+message ConvertTaskToProjectResponse {
+  BoardProject project = 1; // with description and progress
+  uint32 moved = 2;         // subtasks moved into the project
+  Board board = 3;
+}
+
 // ---- tasks ----
 
 // GET /api/boards/{id}/tasks?filter=<TaskFilter JSON>&archived=1&updated_after=<RFC 3339>&
@@ -754,6 +859,8 @@ message CreateTaskRequest {
   repeated string attachment_ids = 14;
   repeated string approver_ids = 15;
   uint32 approval_required = 16;
+  // A project of the board (ADR-0175); empty = none, or the parent's project for a subtask.
+  string project_id = 17;
 }
 
 // POST /api/workspaces/{id}/smart-tasks → 201 CreateSmartTaskResponse (CBF-68, ADR-0118;
@@ -848,6 +955,7 @@ message UpdateTaskRequest {
   // bot on behalf of its owner); journal "approval_override". Ignored when the gate does not
   // hold the move; never applies to a move to another board (board_id).
   bool override_approval = 18;
+  optional string project_id = 19; // ADR-0175: a project of the board; "" = none
 }
 
 // PUT /api/tasks/{id}/assignees (the full list, ≤ 10; exactly one is_lead when not empty) →

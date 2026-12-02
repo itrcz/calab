@@ -88,6 +88,10 @@ type args struct {
 	Reason      string   `json:"reason"`
 	// open_link (CBF-196)
 	URL string `json:"url"`
+	// ADR-0175: board projects (create_task, update_task, list_tasks; the project tool)
+	Project *string `json:"project"`
+	Name    string  `json:"name"`
+	Target  *string `json:"target"`
 }
 
 type tool struct {
@@ -144,6 +148,7 @@ var toolDefs = []tool{
 		"title":       str("1-200 chars"),
 		"description": str("markdown"),
 		"status":      str("status name or id; default the board's"),
+		"project":     str("project name or id; a subtask: its parent's"),
 	})), createTask},
 	{def("comment_task", "Comment on a task; files: ids from upload_attachment (all attach or nothing is posted).", schema([]string{"task"}, map[string]any{
 		"task":      taskArg,
@@ -172,6 +177,7 @@ var toolDefs = []tool{
 		"status":    str("status names or ids, comma-separated"),
 		"assignee":  str("me, a user id, a name or a nickname"),
 		"labels":    strs("label names (any of them)"),
+		"project":   str("project name or id; none = without"),
 		"state":     map[string]any{"type": "string", "enum": []string{"open", "done", "all"}, "description": "default open"},
 		"sort":      str("default newest update first (relevance with q); updated|created|key|priority|due, -x = descending"),
 		"mine":      map[string]any{"type": "boolean", "description": "assignee me; no board/workspace: my open tasks everywhere, other filters ignored"},
@@ -191,6 +197,7 @@ var toolDefs = []tool{
 		"labels":        strs("label names: the whole set"),
 		"add_labels":    strs("label names to add"),
 		"remove_labels": strs("label names to remove"),
+		"project":       str("project name or id, empty = none"),
 	})), updateTask},
 	{def("assign", "Set who works on a task: add (default), remove or replace assignees; one is the lead.", schema([]string{"task", "users"}, map[string]any{
 		"task":      taskArg,
@@ -282,6 +289,19 @@ var toolDefs = []tool{
 		"decision":  map[string]any{"type": "string", "enum": []string{"approve", "reject", "withdraw"}},
 		"reason":    str("required to reject, up to 500 chars"),
 	})), approve},
+	// ADR-0175: board projects.
+	{def("project", "Board projects (groups of tasks): list with progress, create, update; convert: a task with subtasks becomes a project.", schema(nil, map[string]any{
+		"action":      map[string]any{"type": "string", "enum": []string{"list", "create", "update", "convert"}, "description": "default list"},
+		"board":       str("board id or key"),
+		"project":     str("update: name or id"),
+		"task":        str("convert: task id or key"),
+		"name":        str("convert: default the title"),
+		"description": str("markdown"),
+		"status":      map[string]any{"type": "string", "enum": []string{"backlog", "planned", "in_progress", "completed", "cancelled"}},
+		"lead":        str("a person; none = no lead"),
+		"start":       str("YYYY-MM-DD"),
+		"target":      str("YYYY-MM-DD"),
+	})), projectTool},
 	// CBF-196: a Calab link met in a task, comment or page.
 	{def("open_link", "Open a Calab link: wiki page (Markdown, subpages, its Calab links), task, message, Disk file or folder.", schema([]string{"url"}, map[string]any{
 		"url":      str("whole link: …/wiki/<id>, /t/KEY-1, /m/<room>/<msg>, /disk/<id>"),
@@ -506,8 +526,8 @@ func read(ctx context.Context, c *api, a args) (any, error) {
 			"id": t.GetId(), "key": t.GetKey(), "title": t.GetTitle(), "description": t.GetDescription(),
 			"status": statusName(board, t.GetStatusId()), "statuses": statuses,
 			"priority": enum(t.GetPriority().String(), "TASK_PRIORITY_"), "assignees": assignees, "lead": lead,
-			"labels": labelNames(board, t.GetLabelIds()),
-			"start":  t.GetStartOn(), "due": t.GetDueOn(), "board": compact(map[string]any{"id": board.GetId(), "key": board.GetKey(), "name": board.GetName()}),
+			"labels": labelNames(board, t.GetLabelIds()), "project": projectName(board, t.GetProjectId()),
+			"start": t.GetStartOn(), "due": t.GetDueOn(), "board": compact(map[string]any{"id": board.GetId(), "key": board.GetKey(), "name": board.GetName()}),
 			"workspace": t.GetWorkspaceId(), "room": t.GetRoomId(), "comments": t.GetCommentCount(), "subtasks": subs,
 			"created_by": t.GetCreatedBy(), "updated": ts(t.GetUpdatedAt()),
 			"git": gitLinks(t), "releases": releases(t), // ADR-0156
@@ -710,13 +730,19 @@ func createTask(ctx context.Context, c *api, a args) (any, error) {
 		}
 	}
 	var board *v1.Board
-	if _, err := uuid.Parse(boardID); a.Status != "" || err != nil { // a status by name, or a board by key (ADR-0156)
+	project := strings.TrimSpace(deref(a.Project))
+	if _, err := uuid.Parse(boardID); a.Status != "" || project != "" || err != nil { // a status or project by name, or a board by key (ADR-0156)
 		b, err := resolveBoard(ctx, c, boardID, a.Workspace)
 		if err != nil {
 			return nil, err
 		}
 		if a.Status != "" {
 			if req.StatusId, err = statusID(b, a.Status); err != nil {
+				return nil, err
+			}
+		}
+		if project != "" { // ADR-0175
+			if req.ProjectId, err = projectID(b, project); err != nil {
 				return nil, err
 			}
 		}
@@ -730,6 +756,8 @@ func createTask(ctx context.Context, c *api, a args) (any, error) {
 	out := where(map[string]any{"id": t.GetId(), "key": t.GetKey(), "room": t.GetRoomId()}, t, board)
 	if board != nil {
 		out["status"] = statusName(board, t.GetStatusId())
+		out["project"] = projectName(board, t.GetProjectId())
+		out = compact(out)
 	}
 	return out, nil
 }

@@ -283,7 +283,7 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/workspaces/{id}/freebusy",
 		"POST /api/workspaces/{id}/freebusy/suggest",
 	}},
-	{access: botAllow, why: "task boards (ADR-0042, ADR-0048, ADR-0058, ADR-0063): the board bits and overrides; CREATE_BOARDS; a closed board only with an override; the final delete (?purge=1) is refused to bots by the handler; approvers are set like people, never voted (ADR-0049)", routes: []string{
+	{access: botAllow, why: "task boards (ADR-0042, ADR-0048, ADR-0058, ADR-0063, ADR-0175): the board bits and overrides; CREATE_BOARDS; a closed board only with an override; the final delete (?purge=1) is refused to bots by the handler; approvers are set like people, never voted (ADR-0049)", routes: []string{
 		"GET /api/workspaces/{id}/boards",
 		"POST /api/workspaces/{id}/boards",
 		"GET /api/boards/{id}",
@@ -301,6 +301,11 @@ var botRouteGroups = []botRouteGroup{
 		"POST /api/boards/{id}/milestones",
 		"PATCH /api/boards/{id}/milestones/{sid}",
 		"DELETE /api/boards/{id}/milestones/{sid}",
+		"GET /api/boards/{id}/projects", // ADR-0175
+		"POST /api/boards/{id}/projects",
+		"PATCH /api/boards/{id}/projects/{sid}",
+		"DELETE /api/boards/{id}/projects/{sid}",
+		"POST /api/tasks/{id}/convert-to-project",
 		"GET /api/boards/{id}/views",
 		"POST /api/boards/{id}/views",
 		"PATCH /api/boards/{id}/views/{sid}",

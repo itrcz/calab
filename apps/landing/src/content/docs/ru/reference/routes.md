@@ -165,6 +165,11 @@ order: 1
 | `POST` | `/api/boards/{id}/milestones` | по правам ролей |
 | `DELETE` | `/api/boards/{id}/milestones/{sid}` | по правам ролей |
 | `PATCH` | `/api/boards/{id}/milestones/{sid}` | по правам ролей |
+| `GET` | `/api/boards/{id}/projects` | по правам ролей |
+| `POST` | `/api/boards/{id}/projects` | по правам ролей |
+| `DELETE` | `/api/boards/{id}/projects/{sid}` | по правам ролей |
+| `PATCH` | `/api/boards/{id}/projects/{sid}` | по правам ролей |
+| `POST` | `/api/tasks/{id}/convert-to-project` | по правам ролей |
 | `GET` | `/api/boards/{id}/permissions` | по правам ролей |
 | `PUT` | `/api/boards/{id}/position` | по правам ролей |
 | `POST` | `/api/boards/{id}/restore` | по правам ролей |

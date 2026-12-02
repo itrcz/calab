@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { FEATURES, estimateName, featureOn, fieldOff, groupOn, isSized, scaleValues, sortOn, withFeature } from './features';
 
 describe('board features (ADR-0058 §3)', () => {
-  it('lists all 16 features once, in enum order', () => {
-    expect(FEATURES.map((f) => f.feature)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+  it('lists all 17 features once, in enum order', () => {
+    expect(FEATURES.map((f) => f.feature)).toEqual(Array.from({ length: 17 }, (_, i) => i + 1));
   });
 
   it('every optional feature is switchable, including forms, automations and Git links (owner 07.10)', () => {

@@ -37,6 +37,7 @@ var coalescable = map[string][]valueKey{
 	"title":       {{key: "title"}},
 	"description": nil,
 	"milestone":   {{key: "milestone_id"}},
+	"project":     {{key: "project_id"}},
 	"parent":      {{key: "parent_id"}},
 	"approvers":   {{key: "user_ids", asSet: true}, {key: "required"}, {key: "approval_state"}},
 	"watchers":    {{key: "user_ids", asSet: true}},

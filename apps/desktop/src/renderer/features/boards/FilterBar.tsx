@@ -13,6 +13,8 @@ import { FORMER, activeConds, addCond, quickOn, removeCond, resolveDay, setCond,
 import { estimateName, fieldOff, scaleValues } from '../../lib/boards/features';
 import { APPROVAL_VALUES, DATE_PRESETS, FILTER_FIELDS, RELATION_VALUES, fieldDef, fieldInScope, opLabel, opNeedsValue, type FieldDef, type FieldScope } from '../../lib/boards/filterFields';
 import { releaseLabel, releasesOf, type ReleaseItem } from '../../lib/boards/releases';
+import { sortedProjects } from '../../lib/boards/projects';
+import { ProjectIcon } from './ProjectIcon';
 import { autoFocusAllowed } from '../../lib/mobile';
 import { useBoards, workspaceBoards } from '../../stores/boards';
 import { prefsOf, useBoardsUi } from '../../stores/boardsUi';
@@ -81,6 +83,8 @@ function useValueChoices(def: FieldDef, board: Board | undefined, workspaceId: s
         return [c('', t('boards.noLabels'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...[...(board?.labels ?? [])].sort((a, b) => a.position - b.position).map((l) => c(l.id, l.name, <Dot color={l.color} />))];
       case 'milestone':
         return [c('', t('boards.noMilestone'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...(board?.milestones ?? []).map((m) => c(m.id, m.name))];
+      case 'project':
+        return [c('', t('boards.noProject'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...sortedProjects(board?.projects).map((p) => c(p.id, p.name, <ProjectIcon status={p.status} />))];
       case 'release':
         return [c('', t('boards.noRelease'), <CircleSlash className="size-4 text-muted" />, TaskOp.EMPTY), ...boardReleases(board?.id).map((r) => c(r.id, releaseLabel(r), <Rocket className="size-4 text-muted" />))];
       case 'relation':
@@ -407,6 +411,8 @@ function valueText(c: Cond, board: Board | undefined, workspaceId: string, today
         return board?.labels.find((l) => l.id === v)?.name ?? '?';
       case 'milestone':
         return board?.milestones.find((m) => m.id === v)?.name ?? '?';
+      case 'project':
+        return board?.projects.find((p) => p.id === v)?.name ?? '?';
       case 'release': {
         const r = boardReleases(board?.id).find((x) => x.id === v);
         return r ? releaseLabel(r) : '?';

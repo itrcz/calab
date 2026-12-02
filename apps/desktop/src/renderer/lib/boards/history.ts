@@ -65,6 +65,8 @@ export interface HistoryCtx {
   status(id: string): string | undefined;
   label(id: string): { name: string; color: number } | undefined;
   milestone(id: string): string | undefined;
+  /** A project of the board (ADR-0175). */
+  project(id: string): string | undefined;
   /** A subtask's milestone (ADR-0063): one of its parent's milestones. */
   taskMilestone(parentId: string, id: string): string | undefined;
   task(id: string): TaskRef | undefined;
@@ -256,6 +258,15 @@ export function describe(a: TaskActivity, ctx: HistoryCtx, now = new Date()): Hi
       if (!from) return entry(a, t('boards.act.milestoneSet', { name: to || NONE }));
       if (!to) return entry(a, t('boards.act.milestoneCleared', { name: from }));
       return entry(a, t('boards.act.milestone', { from, to }));
+    }
+    case 'project': {
+      // ADR-0175: {project_id, name}; an entry without the snapshot falls back to the board's list.
+      const name = (o: Json): string => str(o?.['name']) || (str(o?.['project_id']) ? (ctx.project(str(o?.['project_id'])) ?? NONE) : '');
+      const from = name(b);
+      const to = name(f);
+      if (!from) return entry(a, t('boards.act.projectSet', { name: to || NONE }));
+      if (!to) return entry(a, t('boards.act.projectCleared', { name: from }));
+      return entry(a, t('boards.act.project', { from, to }));
     }
     case 'parent': {
       const from = taskRef(b, 'parent_id', ctx);

@@ -32,6 +32,7 @@ import { ruBoards } from './boards';
 import { ruBoards2 } from './boards2';
 import { ruHistory } from './history';
 import { ruMilestones } from './milestones';
+import { ruProjects } from './projects';
 import { ruTaskNotify } from './taskNotify';
 import { ruAutomations } from './automations';
 import { ruPlan } from './plan';
@@ -115,6 +116,7 @@ export const ru = {
   ...ruBoards2,
   ...ruHistory,
   ...ruMilestones,
+  ...ruProjects,
   ...ruTaskNotify,
   ...ruAutomations,
   // common

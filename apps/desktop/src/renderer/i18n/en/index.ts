@@ -33,6 +33,7 @@ import { enBoards } from './boards';
 import { enBoards2 } from './boards2';
 import { enHistory } from './history';
 import { enMilestones } from './milestones';
+import { enProjects } from './projects';
 import { enTaskNotify } from './taskNotify';
 import { enAutomations } from './automations';
 import { enPlan } from './plan';
@@ -116,6 +117,7 @@ export const en: Dict = {
   ...enBoards2,
   ...enHistory,
   ...enMilestones,
+  ...enProjects,
   ...enTaskNotify,
   ...enAutomations,
   'voice.pendingMember': 'Connecting…',

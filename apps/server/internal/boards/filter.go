@@ -141,10 +141,13 @@ func condition(c *v1.TaskCondition, env FilterEnv, a *Args) (string, error) {
 			return "", err
 		}
 		return inList("t.created_by", a.Add(ids)+"::uuid[]", op, false)
-	case v1.TaskField_TASK_FIELD_MILESTONE, v1.TaskField_TASK_FIELD_PARENT:
+	case v1.TaskField_TASK_FIELD_MILESTONE, v1.TaskField_TASK_FIELD_PARENT, v1.TaskField_TASK_FIELD_PROJECT:
 		col := "t.milestone_id"
-		if c.GetField() == v1.TaskField_TASK_FIELD_PARENT {
+		switch c.GetField() { //nolint:exhaustive // the three fields of this case
+		case v1.TaskField_TASK_FIELD_PARENT:
 			col = "t.parent_id"
+		case v1.TaskField_TASK_FIELD_PROJECT: // ADR-0175
+			col = "t.project_id"
 		}
 		switch op {
 		case v1.TaskOp_TASK_OP_EMPTY:

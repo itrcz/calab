@@ -482,6 +482,21 @@ type BoardPermission struct {
 	Deny       int64
 }
 
+type BoardProject struct {
+	ID          uuid.UUID
+	BoardID     uuid.UUID
+	Name        string
+	Description string
+	Status      string
+	LeadID      *uuid.UUID
+	StartOn     pgtype.Date
+	TargetOn    pgtype.Date
+	Position    int32
+	CreatedBy   *uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type BoardRelease struct {
 	ID          uuid.UUID
 	BoardID     uuid.UUID
@@ -1926,6 +1941,7 @@ type Task struct {
 	ArchivedAt       *time.Time
 	ApprovalRequired int16
 	TaskMilestoneID  *uuid.UUID
+	ProjectID        *uuid.UUID
 }
 
 type TaskActivity struct {

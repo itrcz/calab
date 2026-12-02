@@ -92,6 +92,20 @@ func listTasks(ctx context.Context, c *api, a args) (any, error) {
 		}
 		conds = append(conds, &v1.TaskCondition{Field: v1.TaskField_TASK_FIELD_LABEL, Op: v1.TaskOp_TASK_OP_ANY_OF, Values: ids})
 	}
+	if p := strings.TrimSpace(deref(a.Project)); p != "" { // ADR-0175
+		if board == nil {
+			return nil, errors.New("project needs board")
+		}
+		if strings.EqualFold(p, "none") {
+			conds = append(conds, &v1.TaskCondition{Field: v1.TaskField_TASK_FIELD_PROJECT, Op: v1.TaskOp_TASK_OP_EMPTY})
+		} else {
+			id, err := projectID(board, p)
+			if err != nil {
+				return nil, err
+			}
+			conds = append(conds, &v1.TaskCondition{Field: v1.TaskField_TASK_FIELD_PROJECT, Op: v1.TaskOp_TASK_OP_ANY_OF, Values: []string{id}})
+		}
+	}
 	state := a.State
 	switch state {
 	case "":
@@ -153,7 +167,8 @@ func taskList(ctx context.Context, c *api, tasks []*v1.Task, next string) (any, 
 		}
 		list = append(list, compact(map[string]any{"id": t.GetId(), "key": t.GetKey(), "title": t.GetTitle(),
 			"status": statusName(b, t.GetStatusId()), "priority": enum(t.GetPriority().String(), "TASK_PRIORITY_"),
-			"assignees": assignees, "labels": labelNames(b, t.GetLabelIds()), "due": t.GetDueOn(), "updated": ts(t.GetUpdatedAt())}))
+			"assignees": assignees, "labels": labelNames(b, t.GetLabelIds()), "project": projectName(b, t.GetProjectId()),
+			"due": t.GetDueOn(), "updated": ts(t.GetUpdatedAt())}))
 	}
 	if len(list) == 0 {
 		return compact(map[string]any{"found": 0, "next": next}), nil
@@ -374,8 +389,17 @@ func updateTask(ctx context.Context, c *api, a args) (any, error) {
 		set = slices.DeleteFunc(set, func(id string) bool { return slices.Contains(del, id) })
 		req.SetLabels, req.LabelIds, changed = true, set, true
 	}
+	if a.Project != nil { // ADR-0175
+		p := ""
+		if ref := strings.TrimSpace(*a.Project); ref != "" {
+			if p, err = projectID(board, ref); err != nil {
+				return nil, err
+			}
+		}
+		req.ProjectId, changed = &p, true
+	}
 	if !changed {
-		return nil, errors.New("nothing to change: give title, description, priority, due, start, estimate, parent or labels")
+		return nil, errors.New("nothing to change: give title, description, priority, due, start, estimate, parent, labels or project")
 	}
 	var out v1.TaskResponse
 	if err := c.call(ctx, http.MethodPatch, "/api/tasks/"+seg(t.GetId()), nil, req, &out); err != nil {
@@ -384,7 +408,7 @@ func updateTask(ctx context.Context, c *api, a args) (any, error) {
 	n := out.GetTask()
 	return where(map[string]any{"key": n.GetKey(), "title": n.GetTitle(), "status": statusName(board, n.GetStatusId()),
 		"priority": enum(n.GetPriority().String(), "TASK_PRIORITY_"), "labels": labelNames(board, n.GetLabelIds()),
-		"due": n.GetDueOn(), "start": n.GetStartOn(), "parent": n.GetParentId()}, n, board), nil
+		"due": n.GetDueOn(), "start": n.GetStartOn(), "parent": n.GetParentId(), "project": projectName(board, n.GetProjectId())}, n, board), nil
 }
 
 // ---- assign ----

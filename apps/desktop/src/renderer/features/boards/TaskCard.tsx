@@ -1,5 +1,5 @@
 import * as ContextMenu from '../../components/radix/context-menu';
-import { BoardFeature, type Task, BoardStatusType, TaskApprovalState } from '@calaba/protocol';
+import { BoardFeature, BoardProjectStatus, type Task, BoardStatusType, TaskApprovalState } from '@calaba/protocol';
 import { AppWindow, CalendarClock, ChevronRight, Copy, CopyPlus, Diamond, GitFork, Link2, ListChecks, MessageSquare, Paperclip, Archive, UserPlus, SquareArrowOutUpRight, UserRound } from 'lucide-react';
 import { memo, useCallback, useMemo, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { Tip, cx } from '../../components/ui';
@@ -15,6 +15,7 @@ import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { DRAG_USER, dragKind } from '../calendar/dragState';
 import { ApprovalTag } from './Approvals';
 import { GitBadge } from './GitLinks';
+import { ProjectIcon } from './ProjectIcon';
 import { AssigneeStack } from './AssigneeStack';
 import { LabelsOverflow, stopClick } from './LabelsOverflow';
 import { openInTab, tabClick } from './TaskTabs';
@@ -211,6 +212,7 @@ export const TaskCard = memo(function TaskCard({
         ) : null}
         {on(BoardFeature.CHECKLISTS) ? <ChecklistBadge id={id} /> : null}
         {on(BoardFeature.MILESTONES) ? <MilestoneBadge id={id} /> : null}
+        {on(BoardFeature.PROJECTS) ? <ProjectBadge boardId={boardId} id={id} /> : null}
         {on(BoardFeature.GIT_LINKS) ? <GitBadge id={id} /> : null}
         {on(BoardFeature.ATTACHMENTS) && task.attachmentCount > 0 ? (
           <span className="inline-flex h-5 items-center gap-1 px-1 text-micro tabular-nums text-muted" title={t('boards.files')} data-testid="card-files">
@@ -265,6 +267,23 @@ export const MilestoneBadge = memo(function MilestoneBadge({ id }: { id: string 
         {text}
       </span>
     </Tip>
+  );
+});
+
+/**
+ * The card's project chip «◐ Инфраструктура» (ADR-0175): a leaf with primitive selectors — a
+ * project change or rename re-renders this chip, not the card.
+ */
+export const ProjectBadge = memo(function ProjectBadge({ boardId, id }: { boardId: string; id: string }): ReactNode {
+  const projectId = useBoards((s) => s.tasks[id]?.projectId ?? '');
+  const name = useBoards((s) => (projectId ? (s.boards[boardId]?.projects.find((p) => p.id === projectId)?.name ?? '') : ''));
+  const status = useBoards((s) => (projectId ? (s.boards[boardId]?.projects.find((p) => p.id === projectId)?.status ?? BoardProjectStatus.BACKLOG) : BoardProjectStatus.BACKLOG));
+  if (!name) return null;
+  return (
+    <span className="inline-flex h-5 min-w-0 max-w-[10rem] items-center gap-1 rounded-full border border-line px-1.5 text-micro text-muted" title={t('boards.f.project')} data-testid="card-project">
+      <ProjectIcon status={status} size={12} />
+      <span className="truncate">{name}</span>
+    </span>
   );
 });
 

@@ -33,6 +33,7 @@ export const FEATURES: readonly FeatureDef[] = [
   { feature: BoardFeature.FORMS, label: 'boards.feat.forms', hint: 'boards.feat.formsHint' },
   { feature: BoardFeature.AUTOMATIONS, label: 'boards.feat.automations', hint: 'boards.feat.automationsHint' },
   { feature: BoardFeature.GIT_LINKS, label: 'boards.feat.gitLinks', hint: 'boards.feat.gitLinksHint' },
+  { feature: BoardFeature.PROJECTS, label: 'boards.feat.projects', hint: 'boards.feat.projectsHint' },
 ];
 
 /** Disabled features of a board (Board.disabled_features); empty = all on. */
@@ -57,6 +58,7 @@ const FIELD_FEATURE: Partial<Record<TaskField, BoardFeature>> = {
   [TaskField.PRIORITY]: BoardFeature.PRIORITY,
   [TaskField.LABEL]: BoardFeature.LABELS,
   [TaskField.MILESTONE]: BoardFeature.MILESTONES,
+  [TaskField.PROJECT]: BoardFeature.PROJECTS,
   [TaskField.PARENT]: BoardFeature.SUBTASKS,
   [TaskField.RELATION]: BoardFeature.RELATIONS,
   [TaskField.APPROVAL_STATE]: BoardFeature.APPROVALS,
@@ -114,7 +116,7 @@ export const isSized = (n: number, scale: EstimateScale | undefined): boolean =>
 
 // ---------------------------------------------------------------- views
 
-const GROUP_FEATURE: Record<string, BoardFeature> = { priority: BoardFeature.PRIORITY, label: BoardFeature.LABELS, milestone: BoardFeature.MILESTONES, release: BoardFeature.GIT_LINKS };
+const GROUP_FEATURE: Record<string, BoardFeature> = { priority: BoardFeature.PRIORITY, label: BoardFeature.LABELS, milestone: BoardFeature.MILESTONES, project: BoardFeature.PROJECTS, release: BoardFeature.GIT_LINKS };
 const SORT_FEATURE: Record<string, BoardFeature> = { priority: BoardFeature.PRIORITY, due: BoardFeature.DUE_DATE };
 
 /** A list grouping / sort that needs no disabled feature (otherwise the list falls back). */

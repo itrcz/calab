@@ -1,5 +1,5 @@
 import * as Popover from '../../components/radix/popover';
-import { type BoardStatus, type EstimateScale, TaskPriority } from '@calaba/protocol';
+import { type BoardProject, type BoardStatus, type EstimateScale, TaskPriority } from '@calaba/protocol';
 import { Check, CircleSlash, Diamond, Plus, Send, UserRound } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -27,6 +27,8 @@ import { useToday } from '../calendar/MiniCalendar';
 import { doneType } from './model';
 import { Dot, PALETTE, PRIORITIES, PRIORITY_LABEL, PriorityIcon, StatusIcon, colorCss, formatDue } from './visuals';
 import { asEnum } from '../../lib/enums';
+import { sortedProjects } from '../../lib/boards/projects';
+import { ProjectIcon } from './ProjectIcon';
 
 /**
  * Property menus of a task (ADR-0042 §5, as in Linear): status, priority, assignees, labels,
@@ -524,6 +526,25 @@ export function MilestoneMenu({ boardId, value, onPick, ...shell }: MenuShell & 
     [list, value, today],
   );
   return <ChoiceMenu {...shell} groups={groups} onPick={(c) => onPick(c.id)} placeholder={t('boards.menu.milestone')} label={t('boards.f.milestone')} testId="milestone-menu" />;
+}
+
+const NO_PROJECTS: readonly BoardProject[] = [];
+
+/** «Проект» of a task (ADR-0175): the board's projects by position, «Без проекта» first. */
+export function ProjectMenu({ boardId, value, onPick, ...shell }: MenuShell & { boardId: string; value: string; onPick: (id: string) => void }): ReactNode {
+  const list = useBoards(useShallow((s) => s.boards[boardId]?.projects ?? NO_PROJECTS));
+  const groups = useMemo(
+    () => [
+      { id: 'none', label: '', items: [{ id: '', search: [t('boards.noProject')], label: t('boards.noProject'), icon: <CircleSlash className="size-4 text-muted" />, checked: !value }] },
+      {
+        id: 'p',
+        label: '',
+        items: sortedProjects(list).map((p): Choice => ({ id: p.id, search: [p.name], label: p.name, icon: <ProjectIcon status={p.status} />, checked: p.id === value })),
+      },
+    ],
+    [list, value],
+  );
+  return <ChoiceMenu {...shell} groups={groups} onPick={(c) => onPick(c.id)} placeholder={t('boards.menu.project')} label={t('boards.f.project')} testId="project-menu" />;
 }
 
 /** An estimate as the board's scale shows it: «5 б.», «M» (ADR-0058 §3). */

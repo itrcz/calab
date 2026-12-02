@@ -61,6 +61,18 @@ func label(l sqlc.BoardLabel) *v1.BoardLabel {
 	return &v1.BoardLabel{Id: l.ID.String(), Name: l.Name, Color: color(l.Color), Position: l.Position}
 }
 
+// ProjectProto converts a board project (ADR-0175); full adds the description (progress is set
+// by the caller that counted it).
+func ProjectProto(p sqlc.BoardProject, full bool) *v1.BoardProject {
+	out := &v1.BoardProject{Id: p.ID.String(), BoardId: p.BoardID.String(), Name: p.Name, Status: ProjectStatusProto(p.Status),
+		LeadId: idp(p.LeadID), StartOn: DateString(p.StartOn), TargetOn: DateString(p.TargetOn), Position: p.Position,
+		CreatedBy: idp(p.CreatedBy), CreatedAt: timestamppb.New(p.CreatedAt), UpdatedAt: timestamppb.New(p.UpdatedAt)}
+	if full {
+		out.Description = p.Description
+	}
+	return out
+}
+
 func milestone(m sqlc.BoardMilestone) *v1.BoardMilestone {
 	return &v1.BoardMilestone{Id: m.ID.String(), Name: m.Name, DueOn: DateString(m.DueOn), Position: m.Position}
 }
@@ -91,6 +103,7 @@ type boardParts struct {
 	statuses   map[uuid.UUID][]sqlc.BoardStatus
 	labels     map[uuid.UUID][]sqlc.BoardLabel
 	milestones map[uuid.UUID][]sqlc.BoardMilestone
+	projects   map[uuid.UUID][]sqlc.BoardProject
 	views      map[uuid.UUID][]sqlc.BoardView
 	overrides  map[uuid.UUID][]sqlc.BoardPermission
 	open       map[uuid.UUID]int64
@@ -102,7 +115,7 @@ type boardParts struct {
 // personal), overrides and open-task counts (mine: assigned to viewer) of the boards.
 func loadParts(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID, viewer uuid.UUID, personal bool) (boardParts, error) {
 	p := boardParts{statuses: map[uuid.UUID][]sqlc.BoardStatus{}, labels: map[uuid.UUID][]sqlc.BoardLabel{},
-		milestones: map[uuid.UUID][]sqlc.BoardMilestone{}, views: map[uuid.UUID][]sqlc.BoardView{},
+		milestones: map[uuid.UUID][]sqlc.BoardMilestone{}, projects: map[uuid.UUID][]sqlc.BoardProject{}, views: map[uuid.UUID][]sqlc.BoardView{},
 		overrides: map[uuid.UUID][]sqlc.BoardPermission{}, open: map[uuid.UUID]int64{}, mine: map[uuid.UUID]int64{}, rules: map[uuid.UUID]int64{}}
 	if len(ids) == 0 {
 		return p, nil
@@ -127,6 +140,13 @@ func loadParts(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID, viewer uui
 	}
 	for _, m := range ms {
 		p.milestones[m.BoardID] = append(p.milestones[m.BoardID], m)
+	}
+	ps, err := q.ListBoardProjects(ctx, ids)
+	if err != nil {
+		return p, err
+	}
+	for _, x := range ps {
+		p.projects[x.BoardID] = append(p.projects[x.BoardID], sqlc.BoardProject(x)) // without the description
 	}
 	var vuser *uuid.UUID
 	if personal && viewer != uuid.Nil {
@@ -189,6 +209,9 @@ func boardProto(b sqlc.Board, p boardParts, bits perm.Bits, scoped bool) *v1.Boa
 	}
 	for _, m := range p.milestones[b.ID] {
 		out.Milestones = append(out.Milestones, milestone(m))
+	}
+	for _, x := range p.projects[b.ID] {
+		out.Projects = append(out.Projects, ProjectProto(x, false))
 	}
 	for _, v := range p.views[b.ID] {
 		out.Views = append(out.Views, View(v))
@@ -306,7 +329,7 @@ func Snapshot(ctx context.Context, q *sqlc.Queries, wsID uuid.UUID, m perm.Membe
 const taskCols = `t.id, t.board_id, t.number, t.title, t.description, t.status_id, t.priority, t.created_by,
 	t.estimate, t.start_on, t.due_on, t.parent_id, t.milestone_id, t.position, t.room_id, t.created_at,
 	t.updated_at, t.started_at, t.completed_at, t.completed_by, t.archived_at, b.key, b.workspace_id, t.approval_required,
-	t.task_milestone_id, (SELECT bo.owner_user_id FROM bots bo WHERE bo.user_id = t.created_by AND bo.workspace_id = b.workspace_id)`
+	t.task_milestone_id, t.project_id, (SELECT bo.owner_user_id FROM bots bo WHERE bo.user_id = t.created_by AND bo.workspace_id = b.workspace_id)`
 
 // taskRow is a task with its board's key and workspace.
 type taskRow struct {
@@ -337,6 +360,8 @@ type taskRow struct {
 	ApprovalRequired int16
 	// TaskMilestoneID: a subtask's milestone, one of its parent's (ADR-0063).
 	TaskMilestoneID *uuid.UUID
+	// ProjectID: the task's project, one of its board's (ADR-0175).
+	ProjectID *uuid.UUID
 	// BotOwner: when a bot created the task, the bot's current owner (ADR-0151; nil otherwise or
 	// for a deleted bot). Loaded rows only: a row built in memory for a new task leaves it nil.
 	BotOwner *uuid.UUID
@@ -358,7 +383,7 @@ func scanTasks(rows interface {
 		if err := rows.Scan(&t.ID, &t.BoardID, &t.Number, &t.Title, &t.Description, &t.StatusID, &t.Priority, &t.CreatedBy,
 			&t.Estimate, &t.StartOn, &t.DueOn, &t.ParentID, &t.MilestoneID, &t.Position, &t.RoomID, &t.CreatedAt,
 			&t.UpdatedAt, &t.StartedAt, &t.CompletedAt, &t.CompletedBy, &t.ArchivedAt, &t.BoardKey, &t.WorkspaceID, &t.ApprovalRequired,
-			&t.TaskMilestoneID, &t.BotOwner); err != nil {
+			&t.TaskMilestoneID, &t.ProjectID, &t.BotOwner); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -411,7 +436,7 @@ func tasksProto(ctx context.Context, q *sqlc.Queries, ts []taskRow, viewer uuid.
 			DueOn: DateString(t.DueOn), ParentId: idp(t.ParentID), MilestoneId: idp(t.MilestoneID), Position: t.Position,
 			RoomId: t.RoomID.String(), CreatedAt: timestamppb.New(t.CreatedAt), UpdatedAt: timestamppb.New(t.UpdatedAt),
 			StartedAt: tsp(t.StartedAt), CompletedAt: tsp(t.CompletedAt), CompletedBy: idp(t.CompletedBy), ArchivedAt: tsp(t.ArchivedAt),
-			TaskMilestoneId: idp(t.TaskMilestoneID),
+			TaskMilestoneId: idp(t.TaskMilestoneID), ProjectId: idp(t.ProjectID),
 		}
 		if t.Estimate != nil {
 			out[i].Estimate = uint32(max(*t.Estimate, 0)) //nolint:gosec // CHECK 1..21

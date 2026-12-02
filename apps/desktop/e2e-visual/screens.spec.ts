@@ -1,7 +1,7 @@
 import { seedInlineButtons } from '../e2e-support/inline-buttons';
 import { readFileSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
-import { AiState, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingStatus, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
+import { AiState, BoardProjectStatus, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingStatus, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
 import type { Locator, Page } from '@playwright/test';
 import { FREE_PLAN_LIMITS, UNFURLS, defaultSettings, mockPdf, ts } from '../e2e-support/fixtures';
 import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_UPLOAD_PROXY_413, PASSWORD, RECORDING_FIXTURE, slowWebpAnimation, type MockServer } from '../e2e-support/mock-server';
@@ -202,6 +202,8 @@ const KEY = new Set([
   'boards-labels-overflow',
   'boards-filter',
   'boards-settings',
+  // Board projects (ADR-0175): the dialog, its editor and the task panel's «Проект».
+  'boards-projects',
   // Status colour and icon pickers (ADR-0093).
   'boards-settings-color',
   'boards-settings-icon',
@@ -5580,6 +5582,64 @@ test('boards-filter', async ({ open, win, mock, shot }) => {
   await expect(win.getByTestId('task-search-row')).toHaveCount(1);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-search');
+});
+
+/**
+ * ADR-0175: three projects on «Разработка» (in progress with a lead, dates and 1 of 3 done;
+ * planned and overdue; cancelled with only a cancelled task — 0 of 0), tasks put into them.
+ * Call after open() (it resets the mock), before the board loads.
+ */
+function seedProjects(mock: MockServer): void {
+  const dev = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка');
+  if (!dev) throw new Error('no dev board');
+  const { anna, boris } = IDS.users;
+  mock.boards.createProject(dev.board.id, anna, { name: 'Звонки 2.0', description: 'Эхо, шумодав и качество связи на слабых машинах.', status: BoardProjectStatus.STARTED, leadId: boris, startOn: '2026-01-05', targetOn: '2026-02-15' });
+  mock.boards.createProject(dev.board.id, anna, { name: 'Доски задач', description: '', status: BoardProjectStatus.PLANNED, leadId: anna, startOn: '', targetOn: '2026-01-10' });
+  mock.boards.createProject(dev.board.id, anna, { name: 'Старый канбан', description: '', status: BoardProjectStatus.CANCELLED, leadId: '', startOn: '', targetOn: '' });
+  const [calls, boards, old] = dev.board.projects;
+  const put = (key: string, projectId: string): void => {
+    const t = mock.boards.taskByKey(key);
+    if (t) t.task.projectId = projectId;
+  };
+  for (const k of ['CAL-3', 'CAL-5', 'CAL-7']) put(k, calls?.id ?? '');
+  for (const k of ['CAL-1', 'CAL-4']) put(k, boards?.id ?? '');
+  put('CAL-8', old?.id ?? '');
+}
+
+/** ADR-0175: ⋯ → «Проекты» (list with progress), the editor, a row filters the board, the task panel's «Проект». */
+test('boards-projects', async ({ open, win, mock, shot }) => {
+  await open();
+  await mainWindow(win, mock);
+  seedProjects(mock);
+  await boardsMode(win, mock);
+  await win.getByTestId('board-more').click();
+  await win.getByTestId('board-projects').click();
+  const dialog = win.getByTestId('projects-dialog');
+  await expect(dialog.getByTestId('project-row')).toHaveCount(3);
+  await expect(dialog.getByTestId('project-progress').first()).toHaveText('33 % · 1 из 3');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects');
+  // The editor of «Звонки 2.0»: name, description (from the GET), status, lead, dates.
+  await dialog.getByTestId('project-edit').first().click();
+  const editor = win.getByTestId('project-editor');
+  await expect(editor.getByTestId('project-name')).toHaveValue('Звонки 2.0');
+  await expect(editor.getByRole('textbox', { name: 'Описание' })).toHaveValue(/Эхо/);
+  await checkpoint(shot, 'boards-projects-editor');
+  await win.getByRole('button', { name: 'Отмена' }).click();
+  // A row filters the board by its project and closes the dialog.
+  await win.getByTestId('project-row').first().getByRole('button').first().click();
+  await expect(win.getByTestId('projects-dialog')).toHaveCount(0);
+  await expect(win.getByTestId('filter-chip')).toHaveCount(1);
+  // The kanban filtered by the project: each card carries its project chip.
+  await expect(win.getByTestId('card-project').first()).toHaveText('Звонки 2.0');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-kanban', { axe: false }); // axe: label-content-name-mismatch on the title-bar buttons, not this screen (as i18n-de-main-chat)
+  await win.getByTestId('task-card').filter({ hasText: 'CAL-3' }).getByTestId('card-title').click();
+  const panel = win.getByTestId('task-panel');
+  await expect(panel.getByTestId('prop-project')).toHaveText('Звонки 2.0');
+  await panel.getByTestId('prop-project').scrollIntoViewIfNeeded();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-task-project', { axe: false }); // axe: the title-bar buttons and profile chips, as above
 });
 
 /** Board settings → «Статусы»: the development template's six statuses. */
