@@ -372,6 +372,8 @@ message DispatchEvent {
     InboxDismiss inbox_dismiss = 123;
     // The workspace's departments changed (ADR-0174): the whole list; to every member.
     WorkspaceDepartmentsUpdate workspace_departments_update = 124;
+    // The caller read tasks of the inbox on another device (ADR-0176): their user channel only.
+    InboxRead inbox_read = 125;
   }
 }
 

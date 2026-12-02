@@ -58,8 +58,9 @@ func (s *Service) logNotices(ctx context.Context, taskID uuid.UUID, ns []notice,
 	}
 }
 
-// listNotices: GET /api/me/task-notices?before=&limit= — the caller's task notices (ADR-0141),
-// newest first, of tasks the caller still sees, with the task's current key and title.
+// listNotices: GET /api/me/task-notices?before=&limit=&unread=1 — the caller's task notices
+// (ADR-0141), newest first, of tasks the caller still sees, with the task's current key, title
+// and board, and whether each is unread (ADR-0176; unread=1 lists only those).
 func (s *Service) listNotices(w http.ResponseWriter, r *http.Request) error {
 	p, err := messages.ParsePage(r)
 	if err != nil {
@@ -68,9 +69,17 @@ func (s *Service) listNotices(w http.ResponseWriter, r *http.Request) error {
 	if p.After != nil {
 		return httpx.BadRequest("only before is supported")
 	}
+	unreadOnly := false
+	switch r.URL.Query().Get("unread") {
+	case "", "0", "false":
+	case "1", "true":
+		unreadOnly = true
+	default:
+		return httpx.BadRequest("unread must be 1 or 0")
+	}
 	ctx := r.Context()
 	me := uid(r)
-	rows, err := s.db.Q.ListTaskNoticeLog(ctx, sqlc.ListTaskNoticeLogParams{UserID: me, Before: p.Before, Lim: p.Limit + 1})
+	rows, err := s.db.Q.ListTaskNoticeLog(ctx, sqlc.ListTaskNoticeLogParams{UserID: me, Before: p.Before, UnreadOnly: unreadOnly, Lim: p.Limit + 1})
 	if err != nil {
 		return err
 	}
@@ -79,7 +88,7 @@ func (s *Service) listNotices(w http.ResponseWriter, r *http.Request) error {
 		rows = rows[:p.Limit]
 		// The cursor is the last scanned row, not the last listed one: a page whose rows are
 		// all of tasks the caller no longer sees must still move the client past them.
-		out.NextBefore = rows[len(rows)-1].ID.String()
+		out.NextBefore = rows[len(rows)-1].TaskNoticeLog.ID.String()
 	}
 	if len(rows) == 0 {
 		httpx.Write(w, http.StatusOK, out)
@@ -88,9 +97,9 @@ func (s *Service) listNotices(w http.ResponseWriter, r *http.Request) error {
 	ids := make([]uuid.UUID, 0, len(rows))
 	seen := map[uuid.UUID]bool{}
 	for _, l := range rows {
-		if !seen[l.TaskID] {
-			seen[l.TaskID] = true
-			ids = append(ids, l.TaskID)
+		if !seen[l.TaskNoticeLog.TaskID] {
+			seen[l.TaskNoticeLog.TaskID] = true
+			ids = append(ids, l.TaskNoticeLog.TaskID)
 		}
 	}
 	visible, err := s.visibleTasks(ctx, me, ids)
@@ -98,11 +107,14 @@ func (s *Service) listNotices(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	for _, l := range rows {
-		t, ok := visible[l.TaskID]
+		t, ok := visible[l.TaskNoticeLog.TaskID]
 		if !ok {
 			continue
 		}
-		out.Entries = append(out.Entries, entryOf(l, t))
+		out.Entries = append(out.Entries, entryOf(l.TaskNoticeLog, t, l.Unread))
+	}
+	if err := s.nameBoards(ctx, out.Entries); err != nil {
+		return err
 	}
 	httpx.Write(w, http.StatusOK, out)
 	return nil
@@ -147,7 +159,7 @@ func (s *Service) listRecentTasks(w http.ResponseWriter, r *http.Request) error 
 		}
 		for _, l := range rows {
 			if t, ok := visible[l.TaskID]; ok && t.WorkspaceID == wsID {
-				out.Entries = append(out.Entries, entryOf(l, t))
+				out.Entries = append(out.Entries, entryOf(recentLog(l), t, l.Unread))
 				if len(out.Entries) == RecentTasksLimit {
 					break
 				}
@@ -158,6 +170,9 @@ func (s *Service) listRecentTasks(w http.ResponseWriter, r *http.Request) error 
 		}
 		last := rows[len(rows)-1].ID
 		before = &last
+	}
+	if err := s.nameBoards(ctx, out.Entries); err != nil {
+		return err
 	}
 	httpx.Write(w, http.StatusOK, out)
 	return nil
@@ -203,13 +218,92 @@ func (s *Service) visibleTasks(ctx context.Context, me uuid.UUID, ids []uuid.UUI
 	return visible, nil
 }
 
-// entryOf is the wire entry of a history row of the task t as it is now.
-func entryOf(l sqlc.TaskNoticeLog, t taskRow) *v1.TaskNoticeEntry {
+// entryOf is the wire entry of a history row of the task t as it is now (the board's name is
+// filled by nameBoards).
+func entryOf(l sqlc.TaskNoticeLog, t taskRow, unread bool) *v1.TaskNoticeEntry {
 	return &v1.TaskNoticeEntry{
 		Id: l.ID.String(), WorkspaceId: t.WorkspaceID.String(), BoardId: t.BoardID.String(), TaskId: t.ID.String(),
 		TaskKey: TaskKey(t.BoardKey, t.Number), TaskTitle: t.Title, CreatedAt: timestamppb.New(l.CreatedAt),
-		Notice: noticeOf(l),
+		Notice: noticeOf(l), Unread: unread,
 	}
+}
+
+// recentLog is the history row of a «Недавние» row.
+func recentLog(l sqlc.ListRecentTaskNoticeLogRow) sqlc.TaskNoticeLog {
+	return sqlc.TaskNoticeLog{ID: l.ID, UserID: l.UserID, TaskID: l.TaskID, Kind: l.Kind, ActorID: l.ActorID, MessageID: l.MessageID,
+		Text: l.Text, RuleID: l.RuleID, ReRequested: l.ReRequested, DueOn: l.DueOn, DaysLeft: l.DaysLeft, CreatedAt: l.CreatedAt, Dismissed: l.Dismissed}
+}
+
+// nameBoards fills the entries' board names, one query for the page.
+func (s *Service) nameBoards(ctx context.Context, es []*v1.TaskNoticeEntry) error {
+	if len(es) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(es))
+	seen := map[string]bool{}
+	for _, e := range es {
+		if !seen[e.GetBoardId()] {
+			seen[e.GetBoardId()] = true
+			ids = append(ids, uuid.MustParse(e.GetBoardId()))
+		}
+	}
+	rows, err := s.db.Q.BoardNames(ctx, ids)
+	if err != nil {
+		return err
+	}
+	names := make(map[string]string, len(rows))
+	for _, b := range rows {
+		names[b.ID.String()] = b.Name
+	}
+	for _, e := range es {
+		e.BoardName = names[e.GetBoardId()]
+	}
+	return nil
+}
+
+// maxInboxRead caps the task ids of one POST /api/me/inbox/read.
+const maxInboxRead = 100
+
+// readInbox: POST /api/me/inbox/read (ADR-0176) — «Прочитать всё» of the task inbox: the caller's
+// unread tasks among task_ids, or all of them (all), become read. Only the caller's own
+// subscription rows change, so an unknown or foreign id is ignored and no visibility is checked.
+// The tasks that were unread come back and go to the caller's sessions as INBOX_READ.
+func (s *Service) readInbox(w http.ResponseWriter, r *http.Request) error {
+	var req v1.InboxRead
+	if err := httpx.Decode(w, r, &req); err != nil {
+		return err
+	}
+	if len(req.GetTaskIds()) > maxInboxRead {
+		return httpx.Validation("taskIds", "too many ids")
+	}
+	if !req.GetAll() && len(req.GetTaskIds()) == 0 {
+		return httpx.Validation("taskIds", "nothing to read")
+	}
+	ids := make([]uuid.UUID, 0, len(req.GetTaskIds()))
+	for _, v := range req.GetTaskIds() {
+		id, err := uuid.Parse(v)
+		if err != nil {
+			return httpx.Validation("taskIds", "invalid id")
+		}
+		ids = append(ids, id)
+	}
+	ctx := r.Context()
+	me := uid(r)
+	read, err := db.GuardValue(ctx, s.db, func(guarded *sqlc.Queries) ([]uuid.UUID, error) {
+		return guarded.ReadInboxTasks(ctx, sqlc.ReadInboxTasksParams{UserID: me, All: req.GetAll(), TaskIds: ids})
+	})
+	if err != nil {
+		return err
+	}
+	out := &v1.InboxRead{TaskIds: make([]string, len(read))}
+	for i, id := range read {
+		out.TaskIds[i] = id.String()
+	}
+	if len(read) > 0 {
+		s.ev.User(context.WithoutCancel(ctx), me, &v1.DispatchEvent{Event: &v1.DispatchEvent_InboxRead{InboxRead: out}})
+	}
+	httpx.Write(w, http.StatusOK, out)
+	return nil
 }
 
 // noticeOf is the wire notice of a history row.
