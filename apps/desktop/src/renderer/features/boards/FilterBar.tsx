@@ -248,7 +248,9 @@ export function FilterButton({ boardId, workspaceId, bar = false }: { boardId: s
     <FilterPopover board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} open={open} setOpen={setOpen} label={t('boards.filter')} approval scope="board">
       {bar ? (
         <Popover.Trigger asChild>
-          <IconButton bar label={t('boards.filter')} shortcut="F" className="relative data-[state=open]:bg-active" data-testid="filter-button">
+          {/* The label carries the badge count: the digits are visible text of the button
+              and must be part of its accessible name (axe label-content-name-mismatch). */}
+          <IconButton bar label={count > 0 ? `${t('boards.filter')}: ${count}` : t('boards.filter')} shortcut="F" className="relative data-[state=open]:bg-active" data-testid="filter-button">
             <ListFilter className="size-[18px]" aria-hidden />
             <CountBadge n={count} />
           </IconButton>
@@ -440,8 +442,7 @@ export function FilterPopover({
               {approval && !fieldOff(disabled, TaskField.APPROVER_PENDING) ? (
                 <button
                   type="button"
-                  role="menuitemcheckbox"
-                  aria-checked={quickOn(filter, 'approval')}
+                  aria-pressed={quickOn(filter, 'approval')}
                   onClick={() => setFilter(toggleQuick(filter, 'approval'))}
                   className="mb-1 flex h-8 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-body hover:bg-hover"
                   data-testid="filter-approval"
