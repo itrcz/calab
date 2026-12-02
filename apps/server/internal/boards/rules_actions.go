@@ -657,12 +657,12 @@ func (a *actx) createSubtasks(x *v1.RuleAction_CreateSubtasks) error {
 			return err
 		}
 		sub := taskRow{BoardID: a.t.BoardID, Number: number, Title: title, StatusID: st.ID, ParentID: &a.t.ID, Position: pos,
-			RoomID: roomID, BoardKey: b.Key, WorkspaceID: b.WorkspaceID}
+			RoomID: roomID, BoardKey: b.Key, WorkspaceID: b.WorkspaceID, ProjectID: inheritedProject(b, a.t)}
 		finishFields(&sub, st.Type, uuid.Nil, now)
 		sub.CompletedBy = nil
 		if sub.ID, err = a.q.InsertTask(ctx, sqlc.InsertTaskParams{BoardID: sub.BoardID, Number: sub.Number, Title: sub.Title,
 			StatusID: sub.StatusID, ParentID: sub.ParentID, Position: sub.Position, RoomID: sub.RoomID,
-			StartedAt: sub.StartedAt, CompletedAt: sub.CompletedAt}); err != nil {
+			StartedAt: sub.StartedAt, CompletedAt: sub.CompletedAt, ProjectID: sub.ProjectID}); err != nil {
 			return err
 		}
 		if err := a.c.record(ctx, a.q, sub, uuid.Nil, "created", nil, map[string]any{"title": title, "status_id": st.ID.String(),

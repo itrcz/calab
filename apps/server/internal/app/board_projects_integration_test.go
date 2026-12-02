@@ -96,6 +96,15 @@ func TestBoardProjects(t *testing.T) {
 	if sub.GetProjectId() != infra.GetId() {
 		t.Fatalf("subtask inherits the parent's project: %q", sub.GetProjectId())
 	}
+	// A checklist item turned into a subtask goes into the parent's project too.
+	cl := newChecklist(t, o, parent.GetId(), "Шаги", 201).GetChecklist()
+	item := newItem(t, o, cl.GetId(), "Память", 201).GetChecklist().GetItems()[0]
+	var cr v1.ConvertChecklistItemResponse
+	o.must(201, "POST", "/api/checklist-items/"+item.GetId()+"/convert", nil, &cr)
+	if cr.GetTask().GetProjectId() != infra.GetId() {
+		t.Fatalf("converted checklist item project %q", cr.GetTask().GetProjectId())
+	}
+	o.must(200, "POST", "/api/tasks/"+cr.GetTask().GetId()+"/archive", nil, nil)
 	loose := createTask(t, bob, bid, &v1.CreateTaskRequest{Title: "Без проекта"}, 201)
 	var otherR v1.BoardResponse
 	o.must(201, "POST", "/api/boards/"+other.GetId()+"/projects", &v1.CreateBoardProjectRequest{Name: "Чужой"}, &otherR)

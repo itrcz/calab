@@ -403,6 +403,15 @@ func (s *Service) deleteProject(w http.ResponseWriter, r *http.Request) error {
 	return s.respondBoard(w, r, id, acc, http.StatusOK)
 }
 
+// inheritedProject: the project a new subtask of parent gets (ADR-0175 §6) — the parent's,
+// unless the board has the feature switched off.
+func inheritedProject(b sqlc.Board, parent taskRow) *uuid.UUID {
+	if Disabled(b.DisabledFeatures, v1.BoardFeature_BOARD_FEATURE_PROJECTS) {
+		return nil
+	}
+	return parent.ProjectID
+}
+
 // projectEntry is the journal value of a task's project (ADR-0091 §3: the name snapshot).
 func projectEntry(id *uuid.UUID, names map[uuid.UUID]string) map[string]any {
 	m := map[string]any{"project_id": idAny(id)}
