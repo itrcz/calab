@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
-import { BoardSchema, BoardStatusSchema, BoardStatusType, TaskPriority, TaskSchema, type Task } from '@calaba/protocol';
+import { BoardFeature, BoardSchema, BoardStatusSchema, BoardStatusType, TaskPriority, TaskSchema, type Task } from '@calaba/protocol';
 import { describe, expect, it, vi } from 'vitest';
 
 // myFocus's import chain reaches the platform layer.
@@ -25,13 +25,13 @@ const boards = [
   create(BoardSchema, {
     id: 'b2',
     workspaceId: 'w1',
-    disabledFeatures: [1], // PRIORITY off
+    disabledFeatures: [BoardFeature.PRIORITY], // PRIORITY off
     statuses: [create(BoardStatusSchema, { id: 'todo2', name: 'To Do', position: 1, type: BoardStatusType.UNSTARTED })],
   }),
 ];
 
 const typeOf = (x: Task): BoardStatusType | undefined => boards.flatMap((b) => b.statuses).find((s) => s.id === x.statusId)?.type;
-const urgentOn = (x: Task): boolean => !boards.find((b) => b.id === x.boardId)?.disabledFeatures.includes(1);
+const urgentOn = (x: Task): boolean => !boards.find((b) => b.id === x.boardId)?.disabledFeatures.includes(BoardFeature.PRIORITY);
 
 describe('«Мои задачи» grouped by «Фокус» (CBF-232)', () => {
   it('the groups in order, only the non-empty; urgent needs PRIORITY on', () => {
@@ -42,7 +42,7 @@ describe('«Мои задачи» grouped by «Фокус» (CBF-232)', () => {
       task('closed', 'done'),
       task('urgentNoPrio', 'todo2', { boardId: 'b2', priority: TaskPriority.URGENT }),
     ];
-    expect(myFocusGroups(list, typeOf, urgentOn).map((g) => `${g.key}:${g.tasks.map((x) => x.id)}`)).toEqual([
+    expect(myFocusGroups(list, typeOf, urgentOn).map((g) => `${g.key}:${g.tasks.map((x) => x.id).join(',')}`)).toEqual([
       'urgent:urgent',
       'active:plain,urgentNoPrio',
       'backlog:backlog',
