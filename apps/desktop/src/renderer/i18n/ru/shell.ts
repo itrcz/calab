@@ -20,7 +20,7 @@ export const ruShell = {
   'shell.inboxUnread': 'Не прочитано',
   'shell.inboxTasks': 'Задачи',
   'shell.inboxCount': { one: '{n} с упоминанием', few: '{n} с упоминанием', many: '{n} с упоминанием', other: '{n} с упоминанием' },
-  'shell.inboxMarkRead': 'Отметить прочитанными',
+  'shell.inboxReadTasks': 'Прочитать все задачи',
   'shell.inboxDismiss': 'Убрать из списка',
   'shell.inboxDismissFailed': 'Не удалось убрать уведомление',
   'shell.inboxReadFailed': 'Не удалось отметить прочитанным',

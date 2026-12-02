@@ -1698,25 +1698,29 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   await expect(pop.getByText(/разработка · /).first()).toBeVisible();
   await settle(win);
   await checkpoint(shot, 'inbox-popover');
-  // CBF-155: the ✕ in a card's corner removes it; the popover stays open, the rest stay.
+  // ADR-0176: ✓✓ reads the tasks only — CAL-3 loses its dot, the chat mentions keep theirs.
   const card = pop.getByRole('listitem').filter({ hasText: 'CAL-3 · Эхо в звонке при включённых колонках' }).first();
+  await expect(card.getByRole('img', { name: 'Не прочитано' })).toHaveCount(1);
+  await pop.getByRole('button', { name: 'Прочитать все задачи' }).click();
+  await expect(card.getByRole('img', { name: 'Не прочитано' })).toHaveCount(0);
+  await expect(pop.getByRole('button', { name: 'Прочитать все задачи' })).toHaveCount(0);
+  await expect(win.getByTestId('inbox-badge')).toBeVisible();
+  await settle(win);
+  await checkpoint(shot, 'inbox-popover-tasks-read');
+  // «Непрочитанные»: only the rows with a dot (here the chat mentions).
+  await pop.getByRole('radio', { name: 'Непрочитанные' }).click();
+  await expect(pop.getByRole('radio', { name: 'Непрочитанные' })).toHaveAttribute('aria-checked', 'true');
+  await expect(card).toHaveCount(0);
+  await settle(win);
+  await checkpoint(shot, 'inbox-popover-unread');
+  // CBF-155: the ✕ in a card's corner removes it; the popover stays open, the rest stay.
+  await pop.getByRole('radio', { name: 'Все' }).click();
   const rows = await pop.getByRole('listitem').count();
   await card.getByRole('button', { name: 'Убрать из списка' }).click();
   await expect(pop.getByRole('listitem')).toHaveCount(rows - 1);
   await expect(pop).toBeVisible();
   await settle(win);
   await checkpoint(shot, 'inbox-popover-dismissed');
-  // ADR-0176: «Непрочитанные» keeps the unread rows (the task row names its board); the ✓✓ reads
-  // the chat mentions and every unread task, and the filter shows «Всё прочитано».
-  await pop.getByRole('radio', { name: 'Непрочитанные' }).click();
-  await expect(pop.getByRole('radio', { name: 'Непрочитанные' })).toHaveAttribute('aria-checked', 'true');
-  await settle(win);
-  await checkpoint(shot, 'inbox-popover-unread');
-  await pop.getByRole('button', { name: 'Отметить прочитанными' }).click();
-  await expect(pop.getByText('Всё прочитано')).toBeVisible();
-  await expect(win.getByTestId('inbox-badge')).toHaveCount(0);
-  await settle(win);
-  await checkpoint(shot, 'inbox-popover-all-read');
 });
 
 // Bug #146: a room with an unread @mention looks different from plain unread (the count badge), and the

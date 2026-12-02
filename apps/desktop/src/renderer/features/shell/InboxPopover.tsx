@@ -104,18 +104,9 @@ function InboxList(): ReactNode {
   // «Непрочитанные»: the boards' unread set decides a task's newest notice (noticeUnread).
   const boardsUnread = useBoards((s) => s.unread);
   const rows = useMemo(() => (unreadOnly ? allRows.filter((r) => rowUnread(r, unread, boardsUnread)) : allRows), [allRows, unreadOnly, unread, boardsUnread]);
-  const markAll = useCallback((): void => {
-    // Per room: the newer of its newest unread mention and its last known message.
-    const newest = new Map<string, string>();
-    for (const m of unread) if (m.id > (newest.get(m.roomId) ?? '')) newest.set(m.roomId, m.id);
-    const rooms = useRooms.getState();
-    for (const [roomId, mid] of newest) {
-      const last = rooms.lastMessage[roomId];
-      markReadUpTo(roomId, last && last > mid ? last : mid);
-    }
-    // Tasks: every unread one on the server, closed ones and those not loaded here too (ADR-0176).
-    if (unreadTasks) void readAllInboxTasks();
-  }, [unread, unreadTasks]);
+  // ✓✓ reads every unread task of mine, closed ones and those not loaded here too, in every
+  // workspace (ADR-0176); chat mentions stay as they are (their rooms are read by opening them).
+  const readTasks = useCallback((): void => void readAllInboxTasks(), []);
   const setUnreadOnly = useCallback((v: Filter) => useInbox.getState().setUnreadOnly(v === 'unread'), []);
   return (
     <div className="flex max-h-[min(520px,70vh)] flex-col">
@@ -134,8 +125,8 @@ function InboxList(): ReactNode {
           label={t('shell.inbox')}
           testId="inbox-filter"
         />
-        {unread.length || unreadTasks ? (
-          <IconButton label={t('shell.inboxMarkRead')} size="sm" data-inbox-read-all onClick={markAll}>
+        {unreadTasks ? (
+          <IconButton label={t('shell.inboxReadTasks')} size="sm" data-inbox-read-all onClick={readTasks}>
             <CheckCheck className="size-4" strokeWidth={1.75} aria-hidden />
           </IconButton>
         ) : null}
