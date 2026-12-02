@@ -2748,6 +2748,9 @@ test('app-sign-in', async ({ open, win, mock, env, shot }) => {
   await expect(win.getByRole('dialog')).toContainText('«Поддержка» просит войти через Calab');
   await expect(win.getByTestId('app-sign-in-deny')).toBeFocused();
   await checkpoint(shot, 'app-sign-in');
+  // CBF-209: a click outside (where the site was) neither denies nor closes it.
+  await win.mouse.click(8, 300);
+  await expect(dialog).toBeVisible();
   await win.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });

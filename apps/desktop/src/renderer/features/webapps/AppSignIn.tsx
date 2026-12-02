@@ -11,10 +11,12 @@ function answer(allow: boolean): void {
   void platform.webApps?.signInAnswer(ask.id, allow);
 }
 
+const keepOpen = (): boolean => true;
+
 /**
  * «Войти через Calab» of an app's site, the first time (ADR-0159): main shows what the provider's
- * consent request says, the person allows or denies. Esc, a click outside and two minutes without
- * an answer (main closes it) — deny. The view of the app steps aside while it is open (an overlay,
+ * consent request says, the person allows or denies. Esc and two minutes without an answer (main
+ * closes it) — deny; a click outside does nothing. The view of the app steps aside while it is open (an overlay,
  * AppScreen). Leaf: nothing runs while closed. Mounted in Dialogs.
  */
 export function AppSignInHost(): ReactNode {
@@ -39,6 +41,11 @@ const AppSignIn = memo(function AppSignIn(): ReactNode {
     <Modal
       open
       onClose={() => answer(false)}
+      // The site asked, not the person: the dialog appears over the site the person was clicking
+      // in, and a click on the scrim there denied «Sign in with Calab» unseen — the site then
+      // showed its own sign-in, and the desktop stopped answering it (CBF-209). Only «Запретить»,
+      // Esc or two minutes without an answer deny.
+      keepOpen={keepOpen}
       title={t('wapp.signInTitle', { app: ask.client || '—' })}
       closeButton={false}
       footer={
