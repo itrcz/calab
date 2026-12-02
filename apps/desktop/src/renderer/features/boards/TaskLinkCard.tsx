@@ -58,9 +58,9 @@ export const TaskLinkCard = memo(function TaskLinkCard({ res, href }: { res: Unf
         <span className="min-w-0 truncate">{[card.boardName, card.statusName].filter(Boolean).join(' · ')}</span>
         {card.dueOn ? <span className={cx('shrink-0 tabular-nums', overdue && 'text-danger-text')}>{formatDue(card.dueOn, today)}</span> : null}
         {card.assignees.length ? (
-          <span className="ml-auto flex shrink-0 -space-x-1.5" aria-label={t('boards.nAssignees', { n: card.assignees.length + card.more })}>
+          <span className="ml-auto flex shrink-0 items-center gap-0.5" aria-label={t('boards.nAssignees', { n: card.assignees.length + card.more })}>
             {card.assignees.map((u) => (
-              <span key={u} className="rounded-full ring-2 ring-[var(--bubble-bg,var(--color-bg))]">
+              <span key={u} className="shrink-0 rounded-full">
                 <MemberAvatar workspaceId={card.workspaceId} userId={u} size={18} />
               </span>
             ))}
