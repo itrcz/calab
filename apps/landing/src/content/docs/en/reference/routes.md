@@ -165,6 +165,11 @@ Details: [Boards and tasks](../bots/rest-boards).
 | `POST` | `/api/boards/{id}/milestones` | by role permissions |
 | `DELETE` | `/api/boards/{id}/milestones/{sid}` | by role permissions |
 | `PATCH` | `/api/boards/{id}/milestones/{sid}` | by role permissions |
+| `GET` | `/api/boards/{id}/projects` | by role permissions |
+| `POST` | `/api/boards/{id}/projects` | by role permissions |
+| `DELETE` | `/api/boards/{id}/projects/{sid}` | by role permissions |
+| `PATCH` | `/api/boards/{id}/projects/{sid}` | by role permissions |
+| `POST` | `/api/tasks/{id}/convert-to-project` | by role permissions |
 | `GET` | `/api/boards/{id}/permissions` | by role permissions |
 | `PUT` | `/api/boards/{id}/position` | by role permissions |
 | `POST` | `/api/boards/{id}/restore` | by role permissions |

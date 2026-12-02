@@ -44,6 +44,11 @@ order: 7
 | `POST` | `/api/boards/{id}/milestones` | Добавить веху доски (`MANAGE_BOARD`, ≤ 50) |
 | `PATCH` | `/api/boards/{id}/milestones/{sid}` | Изменить веху доски |
 | `DELETE` | `/api/boards/{id}/milestones/{sid}` | Удалить веху доски |
+| `GET` | `/api/boards/{id}/projects` | Проекты доски с описанием и прогрессом → `{projects}` |
+| `POST` | `/api/boards/{id}/projects` | Добавить проект `{name, description?, status?, leadId?, startOn?, targetOn?}` (`EDIT_TASKS`, ≤ 500) |
+| `PATCH` | `/api/boards/{id}/projects/{sid}` | Изменить проект |
+| `DELETE` | `/api/boards/{id}/projects/{sid}` | Удалить проект (задачи остаются без проекта) |
+| `POST` | `/api/tasks/{id}/convert-to-project` | Задача с подзадачами → проект доски (`MANAGE_BOARD`); подзадачи переходят в проект, задача — в архив → `{project, moved, board}` |
 | `GET` | `/api/boards/{id}/views` | Общие представления и свои → `{views}` |
 | `POST` | `/api/boards/{id}/views` | Создать представление |
 | `PATCH` | `/api/boards/{id}/views/{sid}` | Изменить представление |

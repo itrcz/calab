@@ -56,7 +56,8 @@
    `NOT_EMPTY`), группировка вида `group_by = "project"`.
 6. **API.** `POST /api/boards/{id}/projects`, `PATCH …/projects/{sid}`, `DELETE …/projects/{sid}` —
    ответ `BoardResponse` и `BOARD_UPDATE`, как у вех. Журнал задачи — запись `project`
-   (`{project_id, name}`, ADR-0091). Подзадача, созданная без `projectId`, получает проект
+   (`{project_id, name}`, ADR-0091); смена проекта подписчиков не уведомляет (это раскладка
+   работ, а не работа над задачей). Подзадача, созданная без `projectId`, получает проект
    родителя (как sub-issue в Linear). Перенос задачи на другую доску снимает проект (как веху).
 7. **Перенос «задача-проект → проект»**: `POST /api/tasks/{id}/convert-to-project`
    (`MANAGE_BOARD`: массовая перезапись задач доски). В одной транзакции под блокировкой доски:
