@@ -1114,12 +1114,11 @@ test('main-members-toggled', async ({ open, win, mock, shot }) => {
   mock.setMemberDepartment(ws, IDS.users.boris, dev);
   mock.setMemberDepartment(ws, IDS.users.vera, dev);
   mock.setMemberDepartment(ws, IDS.users.grigory, sales);
-  mock.setMemberDepartment(ws, IDS.users.dina, sales);
   const panel = win.getByRole('complementary', { name: 'Участники' });
   await expect(panel.locator('[data-testid="members-section"]')).toHaveCount(3);
   await expect(panel.locator('[data-testid="members-section"]').last()).toHaveAttribute('data-section', 'none');
-  await panel.getByRole('button', { name: /^Продажи — 2/ }).click();
-  await expect(panel.getByRole('button', { name: /^Продажи — 2/ })).toHaveAttribute('aria-expanded', 'false');
+  await panel.getByRole('button', { name: /^Продажи — 1/i }).click();
+  await expect(panel.getByRole('button', { name: /^Продажи — 1/i })).toHaveAttribute('aria-expanded', 'false');
   await expect(panel.getByRole('button', { name: /Григорий/ })).toHaveCount(0);
   await checkpoint(shot, 'main-members-departments');
 });

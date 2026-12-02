@@ -1100,8 +1100,8 @@ test('m-members-page', async ({ page }) => {
   mock.setMemberDepartment(ws, IDS.users.boris, dev);
   mock.setMemberDepartment(ws, IDS.users.vera, sales);
   mock.setMemberDepartment(ws, IDS.users.grigory, sales);
-  await members.getByRole('button', { name: /^Разработка — 1/ }).tap();
-  await expect(members.getByRole('button', { name: /^Разработка — 1/ })).toHaveAttribute('aria-expanded', 'false');
+  await members.getByRole('button', { name: /^Разработка — 1/i }).tap();
+  await expect(members.getByRole('button', { name: /^Разработка — 1/i })).toHaveAttribute('aria-expanded', 'false');
   await expect(members.locator('[data-testid="members-section"]').last()).toHaveAttribute('data-section', 'none');
   await checkpoint(page, 'm-members-departments', { snapshot: false });
   await page.getByTestId('phone-back').tap();

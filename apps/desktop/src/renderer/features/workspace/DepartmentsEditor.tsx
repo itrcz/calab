@@ -162,6 +162,7 @@ const DepartmentRow = memo(function DepartmentRow({
           onCommit={rename}
           validate={(v) => (!v ? t('roles.err.empty') : taken(all, v, d.id) ? t('departments.exists') : null)}
           className="w-full max-w-80"
+          align="start"
         />
         <span className="px-1 text-caption text-muted">{people > 0 ? plural('departments.people', people) : t('departments.nobody')}</span>
       </div>

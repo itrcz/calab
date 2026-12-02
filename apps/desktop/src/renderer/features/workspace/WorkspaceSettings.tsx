@@ -17,7 +17,7 @@ import { confirmAction } from '../../components/Confirm';
 import { slugError } from './slugError';
 import { MediaImg } from '../../components/MediaImg';
 import { SettingsWindow, type SettingsSection } from '../../components/SettingsWindow';
-import { Button, Card, Empty, IconButton, Input, Row, Segmented, Select, Spinner, Stepper, Toggle } from '../../components/ui';
+import { Button, Card, Empty, IconButton, Input, Row, Segmented, Select, Spinner, Stepper, Toggle, cx } from '../../components/ui';
 import { getLocale, t, type MessageKey } from '../../i18n';
 import { errorText, identityNotConfigured } from '../../lib/api/errors';
 import { api, thumbnailPath, uploadFile, uploadPath } from '../../lib/api/endpoints';
@@ -528,23 +528,23 @@ function MembersTab({ workspaceId }: { workspaceId: string }): ReactNode {
                 ) : manageBirthdays ? (
                   <span className="w-8 shrink-0" aria-hidden />
                 ) : null}
-                {/* Department column (ADR-0174): 160 px; empty for guests and bots, who have none. */}
+                {/* Department column (ADR-0174): 128 px (the role column narrows to 160); empty for guests and bots, who have none. */}
                 {departments ? (
                   canSetMemberDepartment(myRoles, m) ? (
-                    <DepartmentSelect workspaceId={workspaceId} userId={u.id} label={t('departments.of', { name })} className="w-40 shrink-0" />
+                    <DepartmentSelect workspaceId={workspaceId} userId={u.id} label={t('departments.of', { name })} className="w-32 shrink-0" />
                   ) : (
-                    <span className="w-40 shrink-0" aria-hidden />
+                    <span className="w-32 shrink-0" aria-hidden />
                   )
                 ) : null}
-                {/* Role column: a fixed 176 px, so plain labels and pop-ups share one left edge. */}
+                {/* Role column: a fixed 176 px (160 next to departments), so plain labels and pop-ups share one left edge. */}
                 {editable ? (
-                  <Select aria-label={t('ws.role', { name })} className="w-44" value={m.role} onChange={(e) => void setRole(u.id, asEnum(WorkspaceRole, Number(e.target.value)))}>
+                  <Select aria-label={t('ws.role', { name })} className={departments ? 'w-40' : 'w-44'} value={m.role} onChange={(e) => void setRole(u.id, asEnum(WorkspaceRole, Number(e.target.value)))}>
                     {owner ? <option value={WorkspaceRole.ADMIN}>{t('role.admin')}</option> : null}
                     <option value={WorkspaceRole.MEMBER}>{t('role.member')}</option>
                     <option value={WorkspaceRole.GUEST}>{t('role.guest')}</option>
                   </Select>
                 ) : (
-                  <span className="w-44 shrink-0 pl-2 text-body text-muted">{t(ROLE_LABEL[m.role])}</span>
+                  <span className={cx(departments ? 'w-40' : 'w-44', 'shrink-0 pl-2 text-body text-muted')}>{t(ROLE_LABEL[m.role])}</span>
                 )}
                 {editable ? (
                   <IconButton label={`${t('ws.kick')}: ${name}`} className="text-muted hover:text-danger" onClick={() => void kick(u.id, name)}>

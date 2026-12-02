@@ -52,7 +52,7 @@ export const DECLINE_HOLD_MS = 10 * 60_000;
 
 /**
  * The users knocking on any room of a workspace, sorted, as one primitive («a,b»): the members
- * panel keeps them out of «В сети» / «Не в сети» until they are let in — a waiting guest is already
+ * panel keeps them out of the member sections until they are let in — a waiting guest is already
  * a `guest` member of the workspace, but not in yet (they show in «Ожидают подтверждения» instead).
  */
 export function knockingKey(byRoom: Record<string, RoomAdmission[]>, workspaceId: string): string {

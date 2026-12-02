@@ -15,6 +15,7 @@ export function CommitInput({
   placeholder,
   className,
   validate,
+  align = 'end',
 }: {
   value: string;
   onCommit: (v: string) => Promise<void> | void;
@@ -24,6 +25,8 @@ export function CommitInput({
   className?: string;
   /** A message when the text must not be saved: shown under the field, nothing is sent. */
   validate?: (v: string) => string | null;
+  /** Where the field and its message sit: the right side of a settings Row (default) or a list's own column. */
+  align?: 'start' | 'end';
 }): ReactNode {
   const [v, setV] = useState(value);
   const [prev, setPrev] = useState(value);
@@ -73,10 +76,10 @@ export function CommitInput({
   );
   if (!validate) return input;
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className={cx('flex flex-col gap-1', align === 'end' ? 'items-end' : 'items-stretch')}>
       {input}
       {bad ? (
-        <p className="max-w-72 text-right text-caption text-danger-text" role="alert">
+        <p className={cx('max-w-72 text-caption text-danger-text', align === 'end' && 'text-right')} role="alert">
           {bad}
         </p>
       ) : null}
