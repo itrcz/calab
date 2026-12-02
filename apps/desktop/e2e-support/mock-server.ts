@@ -54,6 +54,9 @@ import {
   BoardViewResponseSchema,
   CreateBoardLabelRequestSchema,
   CreateBoardMilestoneRequestSchema,
+  CreateBoardProjectRequestSchema,
+  ListBoardProjectsResponseSchema,
+  UpdateBoardProjectRequestSchema,
   CreateBoardRequestSchema,
   CreateBoardStatusRequestSchema,
   CreateBoardViewRequestSchema,
@@ -8954,6 +8957,17 @@ class MockImpl {
       b().deleteMilestone(c.params[0] ?? '', me, c.params[1] ?? '');
       noContent(c.res);
     });
+    // projects (ADR-0175)
+    this.boardRoute('GET', '/api/boards/:id/projects', (c, me) => sendMsg(c.res, 200, ListBoardProjectsResponseSchema, { projects: b().listProjects(c.params[0] ?? '', me) }));
+    this.boardRoute('POST', '/api/boards/:id/projects', (c, me) => {
+      const r = parseBody(c, CreateBoardProjectRequestSchema);
+      sendMsg(c.res, 201, BoardResponseSchema, { board: b().createProject(c.params[0] ?? '', me, r) });
+    });
+    this.boardRoute('PATCH', '/api/boards/:id/projects/:pid', (c, me) => {
+      const r = parseBody(c, UpdateBoardProjectRequestSchema);
+      sendMsg(c.res, 200, BoardResponseSchema, { board: b().updateProject(c.params[0] ?? '', me, c.params[1] ?? '', r) });
+    });
+    this.boardRoute('DELETE', '/api/boards/:id/projects/:pid', (c, me) => sendMsg(c.res, 200, BoardResponseSchema, { board: b().deleteProject(c.params[0] ?? '', me, c.params[1] ?? '') }));
     // views
     this.boardRoute('GET', '/api/boards/:id/views', (c, me) => sendMsg(c.res, 200, ListBoardViewsResponseSchema, { views: b().getBoard(c.params[0] ?? '', me).views }));
     this.boardRoute('POST', '/api/boards/:id/views', (c, me) => {

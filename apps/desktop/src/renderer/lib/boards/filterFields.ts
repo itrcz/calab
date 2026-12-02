@@ -11,6 +11,7 @@ import {
   CircleDot,
   Crown,
   Diamond,
+  FolderKanban,
   GitFork,
   History,
   Link2,
@@ -43,6 +44,8 @@ export type ValueKind =
   | 'number'
   | 'label'
   | 'milestone'
+  /** A project of the board (ADR-0175). */
+  | 'project'
   | 'task'
   | 'relation'
   /** A date without time ("YYYY-MM-DD" or a relative token). */
@@ -85,7 +88,7 @@ export function fieldInScope(d: FieldDef, scope: FieldScope, oneBoard: boolean):
   if (d.hidden) return false;
   if (d.field === TaskField.BOARD) return scope === 'search';
   if (d.field === TaskField.TEXT) return scope === 'rule';
-  if (scope === 'search' && !oneBoard && (d.kind === 'status' || d.kind === 'label' || d.kind === 'milestone' || d.kind === 'release')) return false;
+  if (scope === 'search' && !oneBoard && (d.kind === 'status' || d.kind === 'label' || d.kind === 'milestone' || d.kind === 'project' || d.kind === 'release')) return false;
   return true;
 }
 
@@ -102,6 +105,7 @@ export const FILTER_FIELDS: readonly FieldDef[] = [
   { field: TaskField.ESTIMATE, label: 'boards.f.estimate', icon: Triangle, kind: 'number', ops: [GT, LT, EMPTY, NOT_EMPTY], op: GT, multi: false },
   { field: TaskField.LABEL, label: 'boards.f.label', icon: Tag, kind: 'label', ops: [ANY_OF, IS, NONE_OF, EMPTY, NOT_EMPTY], op: ANY_OF, multi: true },
   { field: TaskField.MILESTONE, label: 'boards.f.milestone', icon: Diamond, kind: 'milestone', ops: [IS, IS_NOT, EMPTY, NOT_EMPTY], op: IS, multi: true },
+  { field: TaskField.PROJECT, label: 'boards.f.project', icon: FolderKanban, kind: 'project', ops: [IS, IS_NOT, EMPTY, NOT_EMPTY], op: IS, multi: true },
   { field: TaskField.PARENT, label: 'boards.f.parent', icon: GitFork, kind: 'task', ops: [IS, EMPTY, NOT_EMPTY], op: NOT_EMPTY, multi: true },
   { field: TaskField.RELEASE, label: 'boards.f.release', icon: Rocket, kind: 'release', ops: [IS, IS_NOT, EMPTY, NOT_EMPTY], op: IS, multi: true },
   { field: TaskField.RELATION, label: 'boards.f.relation', icon: Link2, kind: 'relation', ops: [IS, IS_NOT], op: IS, multi: true },

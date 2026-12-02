@@ -11,6 +11,7 @@ const ctx: HistoryCtx = {
   status: (id) => ({ s1: 'To Do', s2: 'В работе' })[id],
   label: (id) => ({ l1: { name: 'Баг', color: 0xff0000 }, l2: { name: 'Фича', color: 0x00ff00 } })[id],
   milestone: (id) => ({ m1: 'Релиз 1.0' })[id],
+  project: (id) => ({ p1: 'Мобильное приложение' })[id],
   taskMilestone: (parent, id) => (parent === 'p' && id === 'tm' ? 'Бета' : undefined),
   task: (id) => (id === 't5' ? { id, key: 'CAL-5', title: 'Карточки' } : undefined),
   estimate: (n) => `${n} б.`,
@@ -99,6 +100,13 @@ group('history: the action sentence names the field and the values', () => {
     const e = describe(act('attachments', { file_ids: ['f1'], files: [{ file_id: 'f1', name: 'old.png', size: 10, mime: 'image/png' }] }, { file_ids: ['f2'], files: [{ file_id: 'f2', name: 'отчёт.pdf', size: 20, mime: 'application/pdf' }] }), ctx, NOW);
     expect(e.text).toBe('вложения: +отчёт.pdf, −old.png');
     expect(text(act('attachments', { file_ids: [] }, { file_ids: ['f1', 'f2'] }))).toBe('вложения: 0 → 2');
+  });
+
+  it('project (ADR-0175): snapshot name, fallback by id, set / cleared / changed', () => {
+    expect(text(act('project', { project_id: '' }, { project_id: 'p1' }))).toBe('проект: Мобильное приложение');
+    expect(text(act('project', { project_id: 'p1', name: 'Мобильное приложение' }, { project_id: '' }))).toBe('проект снят: Мобильное приложение');
+    expect(text(act('project', { project_id: 'px', name: 'Сайт' }, { project_id: 'p1', name: 'Новое имя' }))).toBe('проект: Сайт → Новое имя');
+    expect(text(act('project', null, { project_id: 'gone' }))).toBe('проект: —');
   });
 
   it('milestone: snapshot name, fallback by id, set / cleared', () => {

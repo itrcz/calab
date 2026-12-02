@@ -19,6 +19,7 @@ import {
   TaskMilestoneProgressSchema,
   type Board,
   type BoardCategory,
+  type BoardProject,
   type BoardFeature,
   type BoardStatus,
   type BoardView,
@@ -737,6 +738,8 @@ export interface TaskPatch {
   milestoneId?: string;
   /** A subtask's milestone: one of its parent's (ADR-0063); '' = none. */
   taskMilestoneId?: string;
+  /** The task's project (ADR-0175); '' = none. */
+  projectId?: string;
   labelIds?: string[];
 }
 
@@ -755,6 +758,8 @@ const FEATURE_FIELD: Record<string, MessageKey> = {
   milestoneId: 'boards.f.milestone',
   milestones: 'boards.feat.milestones',
   taskMilestoneId: 'boards.feat.milestones',
+  projectId: 'boards.f.project',
+  projects: 'boards.feat.projects',
   parentId: 'boards.subtasks',
   relatedId: 'boards.relations',
   attachmentIds: 'boards.feat.attachments',
@@ -1044,6 +1049,7 @@ export async function duplicateTask(taskId: string): Promise<Task | null> {
     estimate: src.estimate,
     parentId: src.parentId,
     milestoneId: src.milestoneId,
+    projectId: src.projectId,
     afterTaskId: duplicateAfterId(src, statusId),
   });
 }
@@ -1213,6 +1219,54 @@ async function removeCall(p: Promise<void>, boardId: string): Promise<boolean> {
 export const deleteStatus = (boardId: string, id: string, moveTo: string): Promise<boolean> => removeCall(boardsApi.statuses.remove(boardId, id, moveTo), boardId);
 export const deleteLabel = (boardId: string, id: string): Promise<boolean> => removeCall(boardsApi.labels.remove(boardId, id), boardId);
 export const deleteMilestone = (boardId: string, id: string): Promise<boolean> => removeCall(boardsApi.milestones.remove(boardId, id), boardId);
+
+// ------------------------------------------------------------------ projects (ADR-0175)
+
+function projectFail(e: unknown): void {
+  if (e instanceof ApiError && e.reason === 'BOARD_PROJECT_EXISTS') toast.error(t('projects.err.exists'));
+  else if (e instanceof ApiError && e.reason === 'BOARD_PROJECT_LIMIT') toast.error(t('projects.err.limit'));
+  else if (e instanceof ApiError && e.status === 422 && (e.field === 'targetOn' || e.field === 'target_on')) toast.error(t('projects.err.dates'));
+  else boardFail(e);
+}
+
+async function projectCall(p: Promise<{ board?: Board | undefined }>): Promise<Board | null> {
+  try {
+    const r = await p;
+    if (r.board) useBoards.getState().upsertBoard(r.board);
+    return r.board ?? null;
+  } catch (e) {
+    projectFail(e);
+    return null;
+  }
+}
+
+/** The board's projects with description and progress (GET, VIEW_BOARD); null on a failure (no toast). */
+export async function listProjects(boardId: string, signal?: AbortSignal): Promise<BoardProject[] | null> {
+  try {
+    return (await boardsApi.projects.list(boardId, signal)).projects;
+  } catch (e) {
+    if (!signal?.aborted) log.warn('board projects failed', e);
+    return null;
+  }
+}
+export const createProject = (boardId: string, init: Parameters<typeof boardsApi.projects.create>[1]): Promise<Board | null> => projectCall(boardsApi.projects.create(boardId, init));
+export const updateProject = (boardId: string, id: string, init: Parameters<typeof boardsApi.projects.update>[2]): Promise<Board | null> =>
+  projectCall(boardsApi.projects.update(boardId, id, init));
+export const deleteProject = (boardId: string, id: string): Promise<boolean> => projectCall(boardsApi.projects.remove(boardId, id)).then((b) => !!b);
+
+/** «Превратить в проект» (ADR-0175 §7): true when the server took it; the moved subtasks come as TASK_UPDATE. */
+export async function convertTaskToProject(taskId: string): Promise<boolean> {
+  try {
+    const r = await boardsApi.tasks.convertToProject(taskId);
+    if (r.board) useBoards.getState().upsertBoard(r.board);
+    toast.success(t('projects.converted', { name: r.project?.name ?? '', n: r.moved }));
+    return true;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 403) toast.error(t('boards.err.forbidden'));
+    else projectFail(e);
+    return false;
+  }
+}
 
 /** The workspace's archived boards (those the viewer manages: the server lists only them). */
 export async function listArchivedBoards(workspaceId: string): Promise<Board[]> {

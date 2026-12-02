@@ -1,7 +1,8 @@
 import { BoardForms } from './BoardForms';
+import { ProjectsDialog } from './ProjectsDialog';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import * as Popover from '../../components/radix/popover';
-import { Archive, ArchiveRestore, ArrowDownUp, Check, ChevronDown, Columns3, Download, Ellipsis, FileText, GanttChart, Layers, Link2, List, Plus, Settings, Shield, SlidersHorizontal, Trash2, UserRound } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDownUp, Check, ChevronDown, Columns3, Download, Ellipsis, FileText, FolderKanban, GanttChart, Layers, Link2, List, Plus, Settings, Shield, SlidersHorizontal, Trash2, UserRound } from 'lucide-react';
 import { BoardFeature } from '@calaba/protocol';
 import { useCallback, useState, type ReactNode } from 'react';
 import { COMPLETIONS, type Completion } from '../../lib/boards/completion';
@@ -278,12 +279,13 @@ function SaveViewDialog({ boardId, prefs, canShare, onClose }: { boardId: string
   );
 }
 
-const GROUPS: ReadonlyArray<{ v: GroupBy; label: 'boards.group.status' | 'boards.group.assignee' | 'boards.group.priority' | 'boards.group.label' | 'boards.group.milestone' | 'boards.group.release' | 'boards.group.none' }> = [
+const GROUPS: ReadonlyArray<{ v: GroupBy; label: 'boards.group.status' | 'boards.group.assignee' | 'boards.group.priority' | 'boards.group.label' | 'boards.group.milestone' | 'boards.group.project' | 'boards.group.release' | 'boards.group.none' }> = [
   { v: 'status', label: 'boards.group.status' },
   { v: 'assignee', label: 'boards.group.assignee' },
   { v: 'priority', label: 'boards.group.priority' },
   { v: 'label', label: 'boards.group.label' },
   { v: 'milestone', label: 'boards.group.milestone' },
+  { v: 'project', label: 'boards.group.project' },
   { v: 'release', label: 'boards.group.release' },
   { v: 'none', label: 'boards.group.none' },
 ];
@@ -423,6 +425,8 @@ function BoardMoreMenu({ boardId, workspaceId, manage, onDisplay }: { boardId: s
   const mobile = useMobile();
   const [forms, setForms] = useState(false);
   const formsOn = useFeatureOn(boardId, BoardFeature.FORMS);
+  const [projects, setProjects] = useState(false);
+  const projectsOn = useFeatureOn(boardId, BoardFeature.PROJECTS);
   // A board seen only through cards has no archive view (the server lists none to it).
   const scoped = useBoardScoped(boardId);
   const archive = async (): Promise<void> => {
@@ -433,6 +437,7 @@ function BoardMoreMenu({ boardId, workspaceId, manage, onDisplay }: { boardId: s
   return (
     <>
       {forms ? <BoardForms boardId={boardId} workspaceId={workspaceId} onClose={() => setForms(false)} /> : null}
+      {projects ? <ProjectsDialog boardId={boardId} workspaceId={workspaceId} onClose={() => setProjects(false)} /> : null}
       <Dropdown.Root modal={false}>
         <Dropdown.Trigger asChild>
           <IconButton bar tip={false} label={t('boards.more')} className="data-[state=open]:bg-active" data-testid="board-more">
@@ -470,6 +475,15 @@ function BoardMoreMenu({ boardId, workspaceId, manage, onDisplay }: { boardId: s
                     <SlidersHorizontal className="size-4" aria-hidden /> {t('boards.display')}
                   </Dropdown.Item>
                 ) : null}
+                <Dropdown.Separator className={menuSeparator} />
+              </>
+            ) : null}
+            {/* ADR-0175: every viewer of the board sees its projects (a board seen only through cards has no list). */}
+            {projectsOn && !scoped ? (
+              <>
+                <Dropdown.Item className={menuItem} onSelect={() => setProjects(true)} data-testid="board-projects">
+                  <FolderKanban className="size-4" aria-hidden /> {t('projects.title')}
+                </Dropdown.Item>
                 <Dropdown.Separator className={menuSeparator} />
               </>
             ) : null}

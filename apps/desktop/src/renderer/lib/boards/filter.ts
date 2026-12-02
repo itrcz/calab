@@ -325,6 +325,8 @@ export function matchCond(t: Task, c: Cond, ctx: MatchCtx): boolean {
       return setMatch(t.labelIds, c, ctx, true);
     case TaskField.MILESTONE:
       return setMatch(t.milestoneId ? [t.milestoneId] : [], c, ctx);
+    case TaskField.PROJECT: // ADR-0175
+      return setMatch(t.projectId ? [t.projectId] : [], c, ctx);
     case TaskField.PARENT:
       return setMatch(t.parentId ? [t.parentId] : [], c, ctx);
     case TaskField.RELEASE: // board task #101

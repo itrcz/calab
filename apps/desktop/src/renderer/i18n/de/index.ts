@@ -33,6 +33,7 @@ import { deBoards } from './boards';
 import { deBoards2 } from './boards2';
 import { deHistory } from './history';
 import { deMilestones } from './milestones';
+import { deProjects } from './projects';
 import { deTaskNotify } from './taskNotify';
 import { deAutomations } from './automations';
 import { dePlan } from './plan';
@@ -116,6 +117,7 @@ export const de: Dict = {
   ...deBoards2,
   ...deHistory,
   ...deMilestones,
+  ...deProjects,
   ...deTaskNotify,
   ...deAutomations,
   'voice.pendingMember': 'Verbinden…',

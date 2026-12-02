@@ -89,7 +89,8 @@ import { Checklists } from './Checklists';
 import { MilestoneDiamond, TaskMilestones } from './TaskMilestones';
 import { TaskHistory } from './TaskHistory';
 import { LabelsOverflow } from './LabelsOverflow';
-import { AssigneeMenu, ChoiceMenu, DateMenu, EstimateMenu, LabelMenu, MemberAvatar, MilestoneMenu, PriorityMenu, StatusMenu, estimateLabel, useToday, type Choice } from './menus';
+import { AssigneeMenu, ChoiceMenu, DateMenu, EstimateMenu, LabelMenu, MemberAvatar, MilestoneMenu, PriorityMenu, ProjectMenu, StatusMenu, estimateLabel, useToday, type Choice } from './menus';
+import { ProjectIcon } from './ProjectIcon';
 import { linkChoices, taskChoices } from './taskChoices';
 import { doneType, editLockKey, hasBit, mayArchiveTask, mayEditTask, mayRestoreTask, CREATE_TASKS, MANAGE_BOARD } from './model';
 import { useDisabledFeatures, useEstimateScale } from './useBoardView';
@@ -764,6 +765,9 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
   const manage = !scoped && hasBit(perms, MANAGE_BOARD);
   const labels = useBoards((s) => s.boards[task.boardId]?.labels);
   const milestone = useBoards((s) => s.boards[task.boardId]?.milestones.find((m) => m.id === task.milestoneId));
+  // ADR-0175: the row shows while the board has projects (or the task still has one).
+  const project = useBoards((s) => (task.projectId ? s.boards[task.boardId]?.projects.find((p) => p.id === task.projectId) : undefined));
+  const hasProjects = useBoards((s) => (s.boards[task.boardId]?.projects.length ?? 0) > 0);
   const parent = useBoards((s) => (task.parentId ? s.tasks[task.parentId] : undefined));
   const today = useToday();
   const scale = useEstimateScale(task.boardId);
@@ -853,6 +857,21 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
         </Prop>
       ) : null}
       {on(BoardFeature.MILESTONES) && task.parentId ? <ParentMilestone task={task} canEdit={canEdit} /> : null}
+      {on(BoardFeature.PROJECTS) && (hasProjects || task.projectId) ? (
+        <Prop label={t('boards.f.project')}>
+          <ProjectMenu boardId={task.boardId} value={task.projectId} onPick={(p) => p !== task.projectId && void updateTask(task.id, { projectId: p })} {...req('project')}>
+            <button type="button" disabled={!canEdit} className={cx(valueBtn, !project && 'text-muted')} data-testid="prop-project">
+              {project ? (
+                <>
+                  <ProjectIcon status={project.status} /> <span className="truncate">{project.name}</span>
+                </>
+              ) : (
+                t('boards.noProject')
+              )}
+            </button>
+          </ProjectMenu>
+        </Prop>
+      ) : null}
       {on(BoardFeature.SUBTASKS) ? (
         <Prop label={t('boards.f.parent')}>
           <ParentMenu task={task}>

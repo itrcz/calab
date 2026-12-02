@@ -104,6 +104,7 @@ function historyCtx(workspaceId: string, boardId: string): HistoryCtx {
       return l ? { name: l.name, color: l.color } : undefined;
     },
     milestone: (id) => board?.milestones.find((x) => x.id === id)?.name,
+    project: (id) => board?.projects.find((x) => x.id === id)?.name,
     taskMilestone: (parentId, id) => taskMilestonesOf(s, parentId).find((x) => x.id === id)?.name,
     task: (id) => {
       const x = s.tasks[id];

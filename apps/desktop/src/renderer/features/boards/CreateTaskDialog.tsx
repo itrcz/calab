@@ -1,6 +1,6 @@
 import { BoardFeature, TaskPriority, BoardStatusType } from '@calaba/protocol';
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { BadgeCheck, CalendarClock, CalendarPlus, Check, Diamond, Paperclip, SquareKanban, Tag, Triangle, UserRound } from 'lucide-react';
+import { BadgeCheck, CalendarClock, CalendarPlus, Check, Diamond, FolderKanban, Paperclip, SquareKanban, Tag, Triangle, UserRound } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { PmNode } from '@calaba/wiki-doc/markdown';
 import { useShallow } from 'zustand/react/shallow';
@@ -22,7 +22,8 @@ import type { UploadedImage, WikiEditorApi } from '../wiki/editor';
 import { docImageIds, docToDescription } from './descriptionDoc';
 import { RichDescription } from './RichDescription';
 import { PendingFileList, usePendingFiles } from './CreateTaskAttachments';
-import { ApproverMenu, AssigneeMenu, DateMenu, EstimateMenu, LabelMenu, MemberAvatar, MilestoneMenu, PriorityMenu, StatusMenu, estimateLabel, useToday } from './menus';
+import { ApproverMenu, AssigneeMenu, DateMenu, EstimateMenu, LabelMenu, MemberAvatar, MilestoneMenu, PriorityMenu, ProjectMenu, StatusMenu, estimateLabel, useToday } from './menus';
+import { ProjectIcon } from './ProjectIcon';
 import { hasBit, sortedStatuses, CREATE_TASKS } from './model';
 import { Dot, PRIORITY_LABEL, PriorityIcon, StatusIcon, formatDue } from './visuals';
 
@@ -121,6 +122,7 @@ function Dialog({
   const [due, setDue] = useState('');
   const [estimate, setEstimate] = useState(0);
   const [milestone, setMilestone] = useState('');
+  const [project, setProject] = useState('');
   // ADR-0049: optional approvers from the start and the quorum (0 = all).
   const [approvers, setApprovers] = useState<string[]>([]);
   const [required, setRequired] = useState(0);
@@ -160,6 +162,7 @@ function Dialog({
   const today = useToday();
   const st = board?.statuses.find((s) => s.id === status);
   const ms = board?.milestones.find((m) => m.id === milestone);
+  const pj = board?.projects.find((p) => p.id === project);
   const chosen = useMemo(() => (board?.labels ?? []).filter((l) => labels.includes(l.id)), [board?.labels, labels]);
   const boards = useBoards(
     useShallow((s) =>
@@ -181,6 +184,7 @@ function Dialog({
     setStatus(sortedStatuses(next).find((s) => s.isDefault)?.id ?? sortedStatuses(next)[0]?.id ?? '');
     setLabels([]);
     setMilestone('');
+    setProject('');
     files.clear();
     dropImages(desc.current);
     // Another estimate scale: a value outside it would be refused (422).
@@ -212,6 +216,8 @@ function Dialog({
       dueOn: on(BoardFeature.DUE_DATE) ? due : '',
       estimate: on(BoardFeature.ESTIMATE) ? estimate : 0,
       milestoneId: on(BoardFeature.MILESTONES) ? milestone : '',
+      // ADR-0175: a subtask without a pick takes its parent's project on the server.
+      ...(on(BoardFeature.PROJECTS) && project ? { projectId: project } : {}),
       approverIds: on(BoardFeature.APPROVALS) ? approvers : [],
       approvalRequired: on(BoardFeature.APPROVALS) ? clampRequired(required, approvers.length) : 0,
       attachmentIds: on(BoardFeature.ATTACHMENTS) ? [...new Set([...readyIds(files.items), ...(doc ? docImageIds(doc) : [])])] : [],
@@ -494,6 +500,13 @@ function Dialog({
                 }}
               />
             </>
+          ) : null}
+          {board.projects.length && on(BoardFeature.PROJECTS) ? (
+            <ProjectMenu boardId={boardId} value={project} onPick={setProject}>
+              <button type="button" className={cx(chip, !pj && 'text-muted')} data-testid="create-task-project">
+                {pj ? <ProjectIcon status={pj.status} /> : <FolderKanban className="size-3.5" aria-hidden />} {pj ? pj.name : t('boards.f.project')}
+              </button>
+            </ProjectMenu>
           ) : null}
           {board.milestones.length && on(BoardFeature.MILESTONES) ? (
             <MilestoneMenu boardId={boardId} value={milestone} onPick={setMilestone}>

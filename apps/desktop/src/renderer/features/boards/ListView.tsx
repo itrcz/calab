@@ -10,6 +10,8 @@ import { plural, t } from '../../i18n';
 import { addAssignee, draftsOf, toggleAssignee } from '../../lib/boards/assignees';
 import { matchTask, type MatchCtx } from '../../lib/boards/filter';
 import { latestRelease, releaseLabel, releasesOf } from '../../lib/boards/releases';
+import { sortedProjects } from '../../lib/boards/projects';
+import { ProjectGroupLabel } from './ProjectIcon';
 import { bulkArchive, bulkUpdate, pickStatus, setAssignees, updateTask } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
 import { prefsOf, useBoardsUi, type BoardPrefs } from '../../stores/boardsUi';
@@ -148,6 +150,19 @@ export function listItems(tasks: Task[], b: Board, prefs: BoardPrefs, workspaceI
         tasks.filter((x) => !x.milestoneId || !b.milestones.some((m) => m.id === x.milestoneId)),
       );
       break;
+    case 'project': {
+      // ADR-0175: by the board's order of projects; a task whose project is gone counts as none.
+      const list = sortedProjects(b.projects);
+      for (const p of list) push(p.id, <ProjectGroupLabel name={p.name} status={p.status} />, tasks.filter((x) => x.projectId === p.id));
+      push(
+        'none',
+        <>
+          <CircleSlash className="size-4" aria-hidden /> {t('boards.noProject')}
+        </>,
+        tasks.filter((x) => !x.projectId || !list.some((p) => p.id === x.projectId)),
+      );
+      break;
+    }
     case 'release': {
       // Board task #101: by the task's newest release (any environment), newest releases first.
       const latest = new Map(tasks.map((x) => [x.id, latestRelease(x)?.releaseId ?? ''] as const));
@@ -192,7 +207,7 @@ export function useListIds(boardId: string, workspaceId: string): { items: Item[
     const b = s.boards[boardId];
     if (!b) return '';
     let out = '';
-    for (const x of visibleOf(s, b, prefs, ctx)) out += `${x.id}|${x.statusId}|${x.position}|${x.priority}|${x.assignees[0]?.userId ?? ''}|${x.labelIds.join('.')}|${x.milestoneId}|${x.releases.map((r) => r.releaseId).join('.')}|${x.dueOn}|${prefs.sort === 'updated' ? ms(x.updatedAt) : ''};`;
+    for (const x of visibleOf(s, b, prefs, ctx)) out += `${x.id}|${x.statusId}|${x.position}|${x.priority}|${x.assignees[0]?.userId ?? ''}|${x.labelIds.join('.')}|${x.milestoneId}|${x.projectId}|${x.releases.map((r) => r.releaseId).join('.')}|${x.dueOn}|${prefs.sort === 'updated' ? ms(x.updatedAt) : ''};`;
     return out;
   });
   const items = useMemo(

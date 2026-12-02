@@ -33,6 +33,7 @@ import { esBoards } from './boards';
 import { esBoards2 } from './boards2';
 import { esHistory } from './history';
 import { esMilestones } from './milestones';
+import { esProjects } from './projects';
 import { esTaskNotify } from './taskNotify';
 import { esAutomations } from './automations';
 import { esPlan } from './plan';
@@ -116,6 +117,7 @@ export const es: Dict = {
   ...esBoards2,
   ...esHistory,
   ...esMilestones,
+  ...esProjects,
   ...esTaskNotify,
   ...esAutomations,
   'voice.pendingMember': 'Conectando…',

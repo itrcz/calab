@@ -4,6 +4,11 @@ import {
   BoardWebhookPingResponseSchema,
   BoardWebhookResponseSchema,
   ConvertChecklistItemResponseSchema,
+  ConvertTaskToProjectRequestSchema,
+  ConvertTaskToProjectResponseSchema,
+  CreateBoardProjectRequestSchema,
+  ListBoardProjectsResponseSchema,
+  UpdateBoardProjectRequestSchema,
   CreateTaskMilestoneRequestSchema,
   TaskMilestoneResponseSchema,
   UpdateTaskMilestoneRequestSchema,
@@ -149,6 +154,21 @@ export const boardsApi = {
       call('PATCH', `/api/boards/${boardId}/milestones/${milestoneId}`, BoardResponseSchema, body(UpdateBoardMilestoneRequestSchema, init)),
     remove: (boardId: string, milestoneId: string) => callEmpty('DELETE', `/api/boards/${boardId}/milestones/${milestoneId}`),
   },
+  /**
+   * Projects of a board (ADR-0175). `list` (VIEW_BOARD) carries description and progress; the
+   * writes (EDIT_TASKS) answer the board, whose `projects` have neither.
+   */
+  projects: {
+    list: (boardId: string, signal?: AbortSignal) => call('GET', `/api/boards/${boardId}/projects`, ListBoardProjectsResponseSchema, undefined, signal),
+    /** 409 BOARD_PROJECT_LIMIT (500) / BOARD_PROJECT_EXISTS (the name) / FEATURE_DISABLED. */
+    create: (boardId: string, init: MessageInitShape<typeof CreateBoardProjectRequestSchema>) =>
+      call('POST', `/api/boards/${boardId}/projects`, BoardResponseSchema, body(CreateBoardProjectRequestSchema, init)),
+    /** Unset fields stay; "" clears leadId / startOn / targetOn. */
+    update: (boardId: string, projectId: string, init: MessageInitShape<typeof UpdateBoardProjectRequestSchema>) =>
+      call('PATCH', `/api/boards/${boardId}/projects/${projectId}`, BoardResponseSchema, body(UpdateBoardProjectRequestSchema, init)),
+    /** Its tasks stay without a project. */
+    remove: (boardId: string, projectId: string) => call('DELETE', `/api/boards/${boardId}/projects/${projectId}`, BoardResponseSchema),
+  },
   /** Saved task searches of the caller in a workspace (ADR-0139): the left panel's named filters. */
   savedSearches: {
     list: (workspaceId: string) => call('GET', `/api/workspaces/${workspaceId}/task-searches`, ListSavedTaskSearchesResponseSchema),
@@ -186,6 +206,9 @@ export const boardsApi = {
     update: (taskId: string, init: MessageInitShape<typeof UpdateTaskRequestSchema>) =>
       call('PATCH', `/api/tasks/${taskId}`, TaskResponseSchema, body(UpdateTaskRequestSchema, init)),
     archive: (taskId: string) => call('POST', `/api/tasks/${taskId}/archive`, TaskResponseSchema),
+    /** ADR-0175 §7 (MANAGE_BOARD): the task becomes a project of its board, its subtasks move into it, it is archived. */
+    convertToProject: (taskId: string, init: MessageInitShape<typeof ConvertTaskToProjectRequestSchema> = {}) =>
+      call('POST', `/api/tasks/${taskId}/convert-to-project`, ConvertTaskToProjectResponseSchema, body(ConvertTaskToProjectRequestSchema, init)),
     restore: (taskId: string) => call('POST', `/api/tasks/${taskId}/restore`, TaskResponseSchema),
     /** The full list; exactly one lead when not empty. */
     setAssignees: (taskId: string, assignees: AssigneeInit[]) =>

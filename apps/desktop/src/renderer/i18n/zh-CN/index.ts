@@ -33,6 +33,7 @@ import { zhBoards } from './boards';
 import { zhBoards2 } from './boards2';
 import { zhHistory } from './history';
 import { zhMilestones } from './milestones';
+import { zhProjects } from './projects';
 import { zhTaskNotify } from './taskNotify';
 import { zhAutomations } from './automations';
 import { zhPlan } from './plan';
@@ -116,6 +117,7 @@ export const zhCN: Dict = {
   ...zhBoards2,
   ...zhHistory,
   ...zhMilestones,
+  ...zhProjects,
   ...zhTaskNotify,
   ...zhAutomations,
   'voice.pendingMember': '连接中…',
