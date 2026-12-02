@@ -61,6 +61,11 @@ enum IdentityAccessReason {
   // /api/workspaces/{id}/billing routes and BILLING_UPDATE, other members a notice. Older clients
   // treat the unknown value as a lock.
   IDENTITY_ACCESS_REASON_BILLING_SUSPENDED = 10;
+  // The workspace requires two-factor authentication (Workspace.require_two_factor, ADR-0178 §8)
+  // and this session has not presented it: no data. The client shows the lock with the setup
+  // wizard; after POST /api/me/two-factor/confirm the session is marked and access opens without
+  // a reload. Older clients treat the unknown value as a lock.
+  IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED = 11;
 }
 message WorkspaceAssurance {
   string workspace_id = 1;

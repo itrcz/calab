@@ -136,7 +136,7 @@ func (q *Queries) CreateMCPRequest(ctx context.Context, arg CreateMCPRequestPara
 const createMCPSession = `-- name: CreateMCPSession :one
 INSERT INTO sessions (user_id, refresh_token_hash, device_name, ip, user_agent, expires_at, scope, mcp_client_id)
 VALUES ($1, $2, $3, $4, $5, $6, 'mcp', $7)
-RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id
+RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at
 `
 
 type CreateMCPSessionParams struct {
@@ -185,6 +185,7 @@ func (q *Queries) CreateMCPSession(ctx context.Context, arg CreateMCPSessionPara
 		&i.AuthorityVersion,
 		&i.Scope,
 		&i.McpClientID,
+		&i.SecondFactorAt,
 	)
 	return i, err
 }

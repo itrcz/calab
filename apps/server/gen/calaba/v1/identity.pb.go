@@ -247,6 +247,11 @@ const (
 	// /api/workspaces/{id}/billing routes and BILLING_UPDATE, other members a notice. Older clients
 	// treat the unknown value as a lock.
 	IdentityAccessReason_IDENTITY_ACCESS_REASON_BILLING_SUSPENDED IdentityAccessReason = 10
+	// The workspace requires two-factor authentication (Workspace.require_two_factor, ADR-0178 §8)
+	// and this session has not presented it: no data. The client shows the lock with the setup
+	// wizard; after POST /api/me/two-factor/confirm the session is marked and access opens without
+	// a reload. Older clients treat the unknown value as a lock.
+	IdentityAccessReason_IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED IdentityAccessReason = 11
 )
 
 // Enum value maps for IdentityAccessReason.
@@ -263,6 +268,7 @@ var (
 		8:  "IDENTITY_ACCESS_REASON_DEPENDENCY_UNAVAILABLE",
 		9:  "IDENTITY_ACCESS_REASON_RECENT_AUTH_REQUIRED",
 		10: "IDENTITY_ACCESS_REASON_BILLING_SUSPENDED",
+		11: "IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED",
 	}
 	IdentityAccessReason_value = map[string]int32{
 		"IDENTITY_ACCESS_REASON_UNSPECIFIED":            0,
@@ -276,6 +282,7 @@ var (
 		"IDENTITY_ACCESS_REASON_DEPENDENCY_UNAVAILABLE": 8,
 		"IDENTITY_ACCESS_REASON_RECENT_AUTH_REQUIRED":   9,
 		"IDENTITY_ACCESS_REASON_BILLING_SUSPENDED":      10,
+		"IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED":    11,
 	}
 )
 
@@ -2376,7 +2383,7 @@ const file_calaba_v1_identity_proto_rawDesc = "" +
 	"\x13IdentityGrantSource\x12%\n" +
 	"!IDENTITY_GRANT_SOURCE_UNSPECIFIED\x10\x00\x12(\n" +
 	"$IDENTITY_GRANT_SOURCE_CLOUD_BUSINESS\x10\x01\x12+\n" +
-	"'IDENTITY_GRANT_SOURCE_ONPREM_ENTERPRISE\x10\x02*\xf4\x03\n" +
+	"'IDENTITY_GRANT_SOURCE_ONPREM_ENTERPRISE\x10\x02*\xa4\x04\n" +
 	"\x14IdentityAccessReason\x12&\n" +
 	"\"IDENTITY_ACCESS_REASON_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eIDENTITY_ACCESS_REASON_ALLOWED\x10\x01\x12'\n" +
@@ -2389,7 +2396,8 @@ const file_calaba_v1_identity_proto_rawDesc = "" +
 	"-IDENTITY_ACCESS_REASON_DEPENDENCY_UNAVAILABLE\x10\b\x12/\n" +
 	"+IDENTITY_ACCESS_REASON_RECENT_AUTH_REQUIRED\x10\t\x12,\n" +
 	"(IDENTITY_ACCESS_REASON_BILLING_SUSPENDED\x10\n" +
-	"*\x8d\x01\n" +
+	"\x12.\n" +
+	"*IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED\x10\v*\x8d\x01\n" +
 	"\x10IdentityProvider\x12!\n" +
 	"\x1dIDENTITY_PROVIDER_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17IDENTITY_PROVIDER_ENTRA\x10\x01\x12\x1a\n" +

@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/auth.proto.
  */
 export const file_calaba_v1_auth: GenFile = /*@__PURE__*/
-  fileDesc("ChRjYWxhYmEvdjEvYXV0aC5wcm90bxIJY2FsYWJhLnYxIp0CCgdTZXNzaW9uEgoKAmlkGAEgASgJEhMKC2RldmljZV9uYW1lGAIgASgJEgoKAmlwGAMgASgJEhIKCnVzZXJfYWdlbnQYBCABKAkSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF9zZWVuX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCglhdXRob3JpdHkYCSABKAsyGy5jYWxhYmEudjEuU2Vzc2lvbkF1dGhvcml0eRIPCgdjdXJyZW50GAggASgIIuwBCgpBdXRoVG9rZW5zEhQKDGFjY2Vzc190b2tlbhgBIAEoCRI1ChFhY2Nlc3NfZXhwaXJlc19hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNcmVmcmVzaF90b2tlbhgDIAEoCRI2ChJyZWZyZXNoX2V4cGlyZXNfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnNlc3Npb25faWQYBSABKAkSLgoJYXV0aG9yaXR5GAYgASgLMhsuY2FsYWJhLnYxLlNlc3Npb25BdXRob3JpdHkifgoTU1NPQ29tcGxldGVSZXNwb25zZRIlCgZ0b2tlbnMYASABKAsyFS5jYWxhYmEudjEuQXV0aFRva2VucxIwCglhc3N1cmFuY2UYAiABKAsyHS5jYWxhYmEudjEuV29ya3NwYWNlQXNzdXJhbmNlEg4KBnRlc3RlZBgDIAEoCCLUAQoPUmVnaXN0ZXJSZXF1ZXN0Eg0KBWVtYWlsGAEgASgJEhAKCHBhc3N3b3JkGAIgASgJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRITCgtpbnZpdGVfY29kZRgEIAEoCRITCgtkZXZpY2VfbmFtZRgFIAEoCRIOCgZsb2NhbGUYBiABKAkSHQoVY2hlY2tfc2ltaWxhcl9hY2NvdW50GAcgASgIEjEKC2F0dHJpYnV0aW9uGAggASgLMhwuY2FsYWJhLnYxLlNpZ251cEF0dHJpYnV0aW9uIp0BChFTaWdudXBBdHRyaWJ1dGlvbhISCgp1dG1fc291cmNlGAEgASgJEhIKCnV0bV9tZWRpdW0YAiABKAkSFAoMdXRtX2NhbXBhaWduGAMgASgJEhMKC3V0bV9jb250ZW50GAQgASgJEhAKCHV0bV90ZXJtGAUgASgJEg0KBXljbGlkGAYgASgJEhQKDHltX2NsaWVudF9pZBgHIAEoCSKwAQoQUmVnaXN0ZXJSZXNwb25zZRIlCgZ0b2tlbnMYASABKAsyFS5jYWxhYmEudjEuQXV0aFRva2VucxIZCgJtZRgCIAEoCzINLmNhbGFiYS52MS5NZRIXCg9zaW1pbGFyX2FjY291bnQYAyABKAgSIwobZW1haWxfdmVyaWZpY2F0aW9uX29wdGlvbmFsGAQgASgIEhwKFGVtYWlsX2ludml0ZV9wZW5kaW5nGAUgASgIIkQKDExvZ2luUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCRITCgtkZXZpY2VfbmFtZRgDIAEoCSKUAQoNTG9naW5SZXNwb25zZRIlCgZ0b2tlbnMYASABKAsyFS5jYWxhYmEudjEuQXV0aFRva2VucxIZCgJtZRgCIAEoCzINLmNhbGFiYS52MS5NZRIjChtlbWFpbF92ZXJpZmljYXRpb25fb3B0aW9uYWwYAyABKAgSHAoUZW1haWxfaW52aXRlX3BlbmRpbmcYBCABKAgiJwoOUmVmcmVzaFJlcXVlc3QSFQoNcmVmcmVzaF90b2tlbhgBIAEoCSI4Cg9SZWZyZXNoUmVzcG9uc2USJQoGdG9rZW5zGAEgASgLMhUuY2FsYWJhLnYxLkF1dGhUb2tlbnMiPAoNTG9nb3V0UmVxdWVzdBIUCgxhbGxfc2Vzc2lvbnMYASABKAgSFQoNcmVmcmVzaF90b2tlbhgCIAEoCSI8ChRMaXN0U2Vzc2lvbnNSZXNwb25zZRIkCghzZXNzaW9ucxgBIAMoCzISLmNhbGFiYS52MS5TZXNzaW9uIiIKElZlcmlmeUVtYWlsUmVxdWVzdBIMCgRjb2RlGAEgASgJIk4KE1ZlcmlmeUVtYWlsUmVzcG9uc2USGQoCbWUYASABKAsyDS5jYWxhYmEudjEuTWUSHAoUam9pbmVkX3dvcmtzcGFjZV9pZHMYAiADKAkiJgoVRm9yZ290UGFzc3dvcmRSZXF1ZXN0Eg0KBWVtYWlsGAEgASgJIjEKFkZvcmdvdFBhc3N3b3JkUmVzcG9uc2USFwoPc2ltaWxhcl9hY2NvdW50GAEgASgIIkUKFFJlc2V0UGFzc3dvcmRSZXF1ZXN0Eg0KBWVtYWlsGAEgASgJEgwKBGNvZGUYAiABKAkSEAoIcGFzc3dvcmQYAyABKAkiiQEKEVNTT0ZpbmlzaFJlc3BvbnNlEiUKBnRva2VucxgBIAEoCzIVLmNhbGFiYS52MS5BdXRoVG9rZW5zEjIKBmFjY2VzcxgCIAEoCzIiLmNhbGFiYS52MS5Xb3Jrc3BhY2VJZGVudGl0eUFjY2VzcxIZCgJtZRgDIAEoCzINLmNhbGFiYS52MS5NZUKXAQoNY29tLmNhbGFiYS52MUIJQXV0aFByb3RvUAFaNmdpdGh1Yi5jb20vY2FsYWJhL2NhbGFiYS9zZXJ2ZXIvZ2VuL2NhbGFiYS92MTtjYWxhYmF2MaICA0NYWKoCCUNhbGFiYS5WMcoCCUNhbGFiYVxWMeICFUNhbGFiYVxWMVxHUEJNZXRhZGF0YeoCCkNhbGFiYTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_calaba_v1_user, file_calaba_v1_identity]);
+  fileDesc("ChRjYWxhYmEvdjEvYXV0aC5wcm90bxIJY2FsYWJhLnYxIp0CCgdTZXNzaW9uEgoKAmlkGAEgASgJEhMKC2RldmljZV9uYW1lGAIgASgJEgoKAmlwGAMgASgJEhIKCnVzZXJfYWdlbnQYBCABKAkSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMAoMbGFzdF9zZWVuX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpleHBpcmVzX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCglhdXRob3JpdHkYCSABKAsyGy5jYWxhYmEudjEuU2Vzc2lvbkF1dGhvcml0eRIPCgdjdXJyZW50GAggASgIIuwBCgpBdXRoVG9rZW5zEhQKDGFjY2Vzc190b2tlbhgBIAEoCRI1ChFhY2Nlc3NfZXhwaXJlc19hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNcmVmcmVzaF90b2tlbhgDIAEoCRI2ChJyZWZyZXNoX2V4cGlyZXNfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnNlc3Npb25faWQYBSABKAkSLgoJYXV0aG9yaXR5GAYgASgLMhsuY2FsYWJhLnYxLlNlc3Npb25BdXRob3JpdHkifgoTU1NPQ29tcGxldGVSZXNwb25zZRIlCgZ0b2tlbnMYASABKAsyFS5jYWxhYmEudjEuQXV0aFRva2VucxIwCglhc3N1cmFuY2UYAiABKAsyHS5jYWxhYmEudjEuV29ya3NwYWNlQXNzdXJhbmNlEg4KBnRlc3RlZBgDIAEoCCLUAQoPUmVnaXN0ZXJSZXF1ZXN0Eg0KBWVtYWlsGAEgASgJEhAKCHBhc3N3b3JkGAIgASgJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRITCgtpbnZpdGVfY29kZRgEIAEoCRITCgtkZXZpY2VfbmFtZRgFIAEoCRIOCgZsb2NhbGUYBiABKAkSHQoVY2hlY2tfc2ltaWxhcl9hY2NvdW50GAcgASgIEjEKC2F0dHJpYnV0aW9uGAggASgLMhwuY2FsYWJhLnYxLlNpZ251cEF0dHJpYnV0aW9uIp0BChFTaWdudXBBdHRyaWJ1dGlvbhISCgp1dG1fc291cmNlGAEgASgJEhIKCnV0bV9tZWRpdW0YAiABKAkSFAoMdXRtX2NhbXBhaWduGAMgASgJEhMKC3V0bV9jb250ZW50GAQgASgJEhAKCHV0bV90ZXJtGAUgASgJEg0KBXljbGlkGAYgASgJEhQKDHltX2NsaWVudF9pZBgHIAEoCSKwAQoQUmVnaXN0ZXJSZXNwb25zZRIlCgZ0b2tlbnMYASABKAsyFS5jYWxhYmEudjEuQXV0aFRva2VucxIZCgJtZRgCIAEoCzINLmNhbGFiYS52MS5NZRIXCg9zaW1pbGFyX2FjY291bnQYAyABKAgSIwobZW1haWxfdmVyaWZpY2F0aW9uX29wdGlvbmFsGAQgASgIEhwKFGVtYWlsX2ludml0ZV9wZW5kaW5nGAUgASgIIkQKDExvZ2luUmVxdWVzdBINCgVlbWFpbBgBIAEoCRIQCghwYXNzd29yZBgCIAEoCRITCgtkZXZpY2VfbmFtZRgDIAEoCSKUAQoNTG9naW5SZXNwb25zZRIlCgZ0b2tlbnMYASABKAsyFS5jYWxhYmEudjEuQXV0aFRva2VucxIZCgJtZRgCIAEoCzINLmNhbGFiYS52MS5NZRIjChtlbWFpbF92ZXJpZmljYXRpb25fb3B0aW9uYWwYAyABKAgSHAoUZW1haWxfaW52aXRlX3BlbmRpbmcYBCABKAgiJwoOUmVmcmVzaFJlcXVlc3QSFQoNcmVmcmVzaF90b2tlbhgBIAEoCSI4Cg9SZWZyZXNoUmVzcG9uc2USJQoGdG9rZW5zGAEgASgLMhUuY2FsYWJhLnYxLkF1dGhUb2tlbnMiPAoNTG9nb3V0UmVxdWVzdBIUCgxhbGxfc2Vzc2lvbnMYASABKAgSFQoNcmVmcmVzaF90b2tlbhgCIAEoCSI8ChRMaXN0U2Vzc2lvbnNSZXNwb25zZRIkCghzZXNzaW9ucxgBIAMoCzISLmNhbGFiYS52MS5TZXNzaW9uIiIKElZlcmlmeUVtYWlsUmVxdWVzdBIMCgRjb2RlGAEgASgJIk4KE1ZlcmlmeUVtYWlsUmVzcG9uc2USGQoCbWUYASABKAsyDS5jYWxhYmEudjEuTWUSHAoUam9pbmVkX3dvcmtzcGFjZV9pZHMYAiADKAkiJgoVRm9yZ290UGFzc3dvcmRSZXF1ZXN0Eg0KBWVtYWlsGAEgASgJIjEKFkZvcmdvdFBhc3N3b3JkUmVzcG9uc2USFwoPc2ltaWxhcl9hY2NvdW50GAEgASgIIkUKFFJlc2V0UGFzc3dvcmRSZXF1ZXN0Eg0KBWVtYWlsGAEgASgJEgwKBGNvZGUYAiABKAkSEAoIcGFzc3dvcmQYAyABKAkiiQEKEVNTT0ZpbmlzaFJlc3BvbnNlEiUKBnRva2VucxgBIAEoCzIVLmNhbGFiYS52MS5BdXRoVG9rZW5zEjIKBmFjY2VzcxgCIAEoCzIiLmNhbGFiYS52MS5Xb3Jrc3BhY2VJZGVudGl0eUFjY2VzcxIZCgJtZRgDIAEoCzINLmNhbGFiYS52MS5NZSKGAQoPVHdvRmFjdG9yU3RhdHVzEg8KB2VuYWJsZWQYASABKAgSMAoMY29uZmlybWVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIbChNyZWNvdmVyeV9jb2Rlc19sZWZ0GAMgASgNEhMKC3JlcXVpcmVkX2J5GAQgAygJIj0KFlR3b0ZhY3RvclNldHVwUmVzcG9uc2USDgoGc2VjcmV0GAEgASgJEhMKC290cGF1dGhfdXJpGAIgASgJIiQKFFR3b0ZhY3RvckNvZGVSZXF1ZXN0EgwKBGNvZGUYASABKAkiXgoYVHdvRmFjdG9yQ29uZmlybVJlc3BvbnNlEhYKDnJlY292ZXJ5X2NvZGVzGAEgAygJEioKBnN0YXR1cxgCIAEoCzIaLmNhbGFiYS52MS5Ud29GYWN0b3JTdGF0dXMiOQoXRGlzYWJsZVR3b0ZhY3RvclJlcXVlc3QSEAoIcGFzc3dvcmQYASABKAkSDAoEY29kZRgCIAEoCSJNChVMb2dpblR3b0ZhY3RvclJlcXVlc3QSEQoJY2hhbGxlbmdlGAEgASgJEgwKBGNvZGUYAiABKAkSEwoLZGV2aWNlX25hbWUYAyABKAlClwEKDWNvbS5jYWxhYmEudjFCCUF1dGhQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_calaba_v1_user, file_calaba_v1_identity]);
 
 /**
  * A login session = one device. Each session has its own rotating refresh token.
@@ -644,4 +644,182 @@ export type SSOFinishResponse = Message<"calaba.v1.SSOFinishResponse"> & {
  */
 export const SSOFinishResponseSchema: GenMessage<SSOFinishResponse> = /*@__PURE__*/
   messageDesc(file_calaba_v1_auth, 17);
+
+/**
+ * GET /api/me/two-factor → TwoFactorStatus.
+ *
+ * @generated from message calaba.v1.TwoFactorStatus
+ */
+export type TwoFactorStatus = Message<"calaba.v1.TwoFactorStatus"> & {
+  /**
+   * a confirmed factor
+   *
+   * @generated from field: bool enabled = 1;
+   */
+  enabled: boolean;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp confirmed_at = 2;
+   */
+  confirmedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: uint32 recovery_codes_left = 3;
+   */
+  recoveryCodesLeft: number;
+
+  /**
+   * Workspaces of the caller that require two-factor authentication: disable is refused while
+   * this is not empty.
+   *
+   * @generated from field: repeated string required_by = 4;
+   */
+  requiredBy: string[];
+};
+
+/**
+ * Describes the message calaba.v1.TwoFactorStatus.
+ * Use `create(TwoFactorStatusSchema)` to create a new message.
+ */
+export const TwoFactorStatusSchema: GenMessage<TwoFactorStatus> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_auth, 18);
+
+/**
+ * POST /api/me/two-factor/setup (no body; a password confirmation within 5 minutes,
+ * POST /api/auth/local/reauth, else 403 RECENT_AUTH_REQUIRED) → TwoFactorSetupResponse. Starts a
+ * setup: a new secret replaces a setup in progress; with a confirmed factor 409 CONFLICT reason
+ * TWO_FACTOR_ALREADY_ENABLED (disable it first). The secret is returned only here; the client
+ * draws the QR code of otpauth_uri.
+ *
+ * @generated from message calaba.v1.TwoFactorSetupResponse
+ */
+export type TwoFactorSetupResponse = Message<"calaba.v1.TwoFactorSetupResponse"> & {
+  /**
+   * base32 without padding, for manual entry
+   *
+   * @generated from field: string secret = 1;
+   */
+  secret: string;
+
+  /**
+   * otpauth://totp/Calab:<email>?secret=…&issuer=Calab&algorithm=SHA1&digits=6&period=30
+   *
+   * @generated from field: string otpauth_uri = 2;
+   */
+  otpauthUri: string;
+};
+
+/**
+ * Describes the message calaba.v1.TwoFactorSetupResponse.
+ * Use `create(TwoFactorSetupResponseSchema)` to create a new message.
+ */
+export const TwoFactorSetupResponseSchema: GenMessage<TwoFactorSetupResponse> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_auth, 19);
+
+/**
+ * POST /api/me/two-factor/confirm {code} (the TOTP code of the setup in progress; 409 reason
+ * TWO_FACTOR_NOT_PENDING without one) → TwoFactorConfirmResponse. Turns the factor on, marks this
+ * session, revokes every other session of the account (MCP connections included; reason
+ * TWO_FACTOR_ENABLED) and returns new recovery codes, shown once.
+ * POST /api/me/two-factor/recovery-codes {code} (a current TOTP code; 409 reason
+ * TWO_FACTOR_NOT_ENABLED without a factor) → TwoFactorConfirmResponse with 10 new codes; the old
+ * ones stop working.
+ *
+ * @generated from message calaba.v1.TwoFactorCodeRequest
+ */
+export type TwoFactorCodeRequest = Message<"calaba.v1.TwoFactorCodeRequest"> & {
+  /**
+   * @generated from field: string code = 1;
+   */
+  code: string;
+};
+
+/**
+ * Describes the message calaba.v1.TwoFactorCodeRequest.
+ * Use `create(TwoFactorCodeRequestSchema)` to create a new message.
+ */
+export const TwoFactorCodeRequestSchema: GenMessage<TwoFactorCodeRequest> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_auth, 20);
+
+/**
+ * @generated from message calaba.v1.TwoFactorConfirmResponse
+ */
+export type TwoFactorConfirmResponse = Message<"calaba.v1.TwoFactorConfirmResponse"> & {
+  /**
+   * @generated from field: repeated string recovery_codes = 1;
+   */
+  recoveryCodes: string[];
+
+  /**
+   * @generated from field: calaba.v1.TwoFactorStatus status = 2;
+   */
+  status?: TwoFactorStatus | undefined;
+};
+
+/**
+ * Describes the message calaba.v1.TwoFactorConfirmResponse.
+ * Use `create(TwoFactorConfirmResponseSchema)` to create a new message.
+ */
+export const TwoFactorConfirmResponseSchema: GenMessage<TwoFactorConfirmResponse> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_auth, 21);
+
+/**
+ * POST /api/me/two-factor/disable {password, code} (TOTP or recovery code) → TwoFactorStatus.
+ * 403 INVALID_CREDENTIALS for a wrong password; 409 CONFLICT reason
+ * TWO_FACTOR_REQUIRED_BY_WORKSPACE while a workspace of the caller requires it. Removes the secret
+ * and the recovery codes.
+ *
+ * @generated from message calaba.v1.DisableTwoFactorRequest
+ */
+export type DisableTwoFactorRequest = Message<"calaba.v1.DisableTwoFactorRequest"> & {
+  /**
+   * @generated from field: string password = 1;
+   */
+  password: string;
+
+  /**
+   * @generated from field: string code = 2;
+   */
+  code: string;
+};
+
+/**
+ * Describes the message calaba.v1.DisableTwoFactorRequest.
+ * Use `create(DisableTwoFactorRequestSchema)` to create a new message.
+ */
+export const DisableTwoFactorRequestSchema: GenMessage<DisableTwoFactorRequest> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_auth, 22);
+
+/**
+ * POST /api/auth/login/two-factor (no auth; the second sign-in step) → LoginResponse, the session
+ * as POST /api/auth/login creates it (web: the refresh cookie is set only here). challenge is
+ * ApiError.two_factor_challenge of the 401 TWO_FACTOR_REQUIRED; code a TOTP or recovery code.
+ * 422 CODE_INVALID for a wrong code; 422 CODE_EXPIRED when the challenge is unknown, used,
+ * older than 5 minutes or exhausted by 5 wrong codes (sign in again).
+ *
+ * @generated from message calaba.v1.LoginTwoFactorRequest
+ */
+export type LoginTwoFactorRequest = Message<"calaba.v1.LoginTwoFactorRequest"> & {
+  /**
+   * @generated from field: string challenge = 1;
+   */
+  challenge: string;
+
+  /**
+   * @generated from field: string code = 2;
+   */
+  code: string;
+
+  /**
+   * @generated from field: string device_name = 3;
+   */
+  deviceName: string;
+};
+
+/**
+ * Describes the message calaba.v1.LoginTwoFactorRequest.
+ * Use `create(LoginTwoFactorRequestSchema)` to create a new message.
+ */
+export const LoginTwoFactorRequestSchema: GenMessage<LoginTwoFactorRequest> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_auth, 23);
 
