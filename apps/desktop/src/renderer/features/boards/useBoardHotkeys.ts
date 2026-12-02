@@ -197,6 +197,8 @@ export function useBoardHotkeys(workspaceId: string, boardId: string): void {
           case 'markSub':
             // ⌘⇧P: «Отметить как → Подзадача от…» — the picker on the card, or in the open task.
             if (!task || !mayEditTask(task, perms, me)) return false;
+            if (!featureOn(useBoards.getState().boards[task.boardId]?.disabledFeatures, BoardFeature.SUBTASKS)) return false;
+            if (task.subtaskCount) return false; // a task with subtasks becomes no one's subtask
             ui.openMenu(task.id, 'markSub');
             reveal(task.id);
             return true;

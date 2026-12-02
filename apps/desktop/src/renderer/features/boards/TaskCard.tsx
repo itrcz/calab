@@ -350,7 +350,9 @@ export function TaskContextMenu({ task, canEdit, canArchive, manage, children, m
   const item = cx(menuItem, 'group');
   const sub = cx(menuItem, 'group data-[state=open]:not-data-[highlighted]:bg-hover');
   const canCreate = canEdit && !scoped && hasBit(perms, CREATE_TASKS);
-  const markKinds = MARK_KINDS.filter((m) => (m.kind === 'subOf' || m.kind === 'parentOf' ? subtasksOn : relationsOn));
+  // One level (ADR-0042, the server refuses the rest): a subtask takes no subtask of its own, a
+  // task with subtasks becomes no one's subtask, and a subtask takes no children at all.
+  const markKinds = MARK_KINDS.filter((m) => (m.kind === 'subOf' ? subtasksOn && !task.subtaskCount : m.kind === 'parentOf' ? subtasksOn && !task.parentId : relationsOn));
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
@@ -416,13 +418,13 @@ export function TaskContextMenu({ task, canEdit, canArchive, manage, children, m
                   </ContextMenu.SubTrigger>
                   <ContextMenu.Portal>
                     <ContextMenu.SubContent className={cx(menuBox, 'w-56')} sideOffset={4} collisionPadding={16}>
-                      {subtasksOn ? (
+                      {subtasksOn && !task.parentId ? (
                         <ContextMenu.Item className={item} onSelect={() => useBoardsUi.getState().openCreate({ boardId: task.boardId, parentId: task.id })} data-testid="cr-subtask">
                           {t('boards.cr.sub')}
                           {kbd('newSubtask')}
                         </ContextMenu.Item>
                       ) : null}
-                      {subtasksOn ? (
+                      {subtasksOn && !task.subtaskCount ? (
                         <ContextMenu.Item className={item} onSelect={() => useBoardsUi.getState().openCreate({ boardId: task.boardId, markParentOf: task.id })} data-testid="cr-parent">
                           {t('boards.cr.parent')}
                         </ContextMenu.Item>

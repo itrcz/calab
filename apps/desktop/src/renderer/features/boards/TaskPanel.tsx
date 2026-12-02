@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { fmt } from '../../lib/format';
-import { log } from '../../lib/log';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ProfileTarget } from '../../components/ProfileTarget';
 import { Bar } from '../../components/Bar';
@@ -46,7 +45,6 @@ import {
   loadTask,
   moveTaskToBoard,
   restoreTask,
-  searchAllTasks,
   setAssignees,
   setRelation,
   setSubscription,
@@ -95,7 +93,7 @@ import { TaskHistory } from './TaskHistory';
 import { LabelsOverflow } from './LabelsOverflow';
 import { AssigneeMenu, ChoiceMenu, DateMenu, EstimateMenu, LabelMenu, MemberAvatar, MilestoneMenu, PriorityMenu, ProjectMenu, StatusMenu, estimateLabel, useToday, type Choice } from './menus';
 import { ProjectIcon } from './ProjectIcon';
-import { linkChoices, taskChoices } from './taskChoices';
+import { taskChoices } from './taskChoices';
 import { doneType, editLockKey, hasBit, mayArchiveTask, mayEditTask, mayRestoreTask, CREATE_TASKS, MANAGE_BOARD } from './model';
 import { useDisabledFeatures, useEstimateScale } from './useBoardView';
 import { useBoardScoped, useTaskPerms } from './useTaskPerms';
@@ -962,7 +960,8 @@ function useTaskChoices(boardId: string, exclude: string, open: boolean): Choice
   useEffect(() => {
     if (open) void ensureBoardTasks(boardId);
   }, [open, boardId]);
-  return useMemo(() => taskChoices(tasks, boardId, exclude), [tasks, boardId, exclude]);
+  // Roots only: a parent must itself be childless of a parent (one level, the server refuses the rest).
+  return useMemo(() => taskChoices(tasks, boardId, exclude, true), [tasks, boardId, exclude]);
 }
 
 function ParentMenu({ task, children }: { task: Task; children: ReactNode }): ReactNode {
@@ -1326,7 +1325,7 @@ export function Subtasks({ task, ids, canCreate, canEdit }: { task: Task; ids: s
                   </Dropdown.SubContent>
                 </Dropdown.Portal>
               </Dropdown.Sub>
-              <Dropdown.CheckboxItem className={cx(menuItem, 'relative pl-7')} checked={showDone} onCheckedChange={(v2) => useBoardsUi.getState().setSubtasksShowDone(v2 === true)} data-testid="subtasks-show-done">
+              <Dropdown.CheckboxItem className={cx(menuItem, 'relative pl-7')} checked={showDone} onCheckedChange={(v2) => useBoardsUi.getState().setSubtasksShowDone(v2)} data-testid="subtasks-show-done">
                 <span className="absolute left-1.5 grid size-4 place-items-center">{<Check className="size-3" aria-hidden />}</span>
                 {t('boards.subtasksShowDone')}
               </Dropdown.CheckboxItem>
