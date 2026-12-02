@@ -137,8 +137,11 @@ function LoginScreen(): ReactNode {
     setBusy(false);
     if (!res.ok) {
       const challenge = mode === 'login' ? twoFactorChallenge(res.error) : null;
-      if (challenge) toStage({ type: 'challenge', challenge });
-      else if (res.error.code === SIMILAR_ACCOUNT_CODE) setSimilar(true);
+      if (challenge) {
+        // The password did its job: the challenge stands for it from here on («Назад» asks again).
+        setPassword('');
+        toStage({ type: 'challenge', challenge });
+      } else if (res.error.code === SIMILAR_ACCOUNT_CODE) setSimilar(true);
       else if (mode === 'login' && res.error.code === 'ERROR_CODE_INVALID_CREDENTIALS') setLoginFailed(true);
       else setErr(authError(res.error));
       return;

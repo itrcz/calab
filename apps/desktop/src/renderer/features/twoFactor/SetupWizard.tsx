@@ -108,6 +108,7 @@ export function SetupWizard({
       if (r.status) qc.setQueryData(TWO_FACTOR_KEY, r.status);
       // Every other session was revoked (ADR-0178 §4): the list in «Безопасность» is stale.
       void qc.invalidateQueries({ queryKey: ['sessions'] });
+      setQr(null); // the picture of the secret is not needed past this point
       dispatch({ type: 'confirmed', codes: r.recoveryCodes });
     } catch (e) {
       holdOpen?.(false);
