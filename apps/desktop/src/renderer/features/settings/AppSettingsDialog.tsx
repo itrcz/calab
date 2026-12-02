@@ -5,7 +5,7 @@ import { localAuthority } from '../identity/model';
 import { AUDIO_TIERS_KBPS, audioTierKbps } from '@calaba/protocol';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AppWindow, Ban, Bell, CalendarDays, CircleUser, Headphones, Info, Keyboard, Mail, Mic, Plug, ShieldCheck, SlidersHorizontal, Trash2, Wifi } from 'lucide-react';
+import { AppWindow, Ban, Bell, CalendarDays, CircleUser, Headphones, Info, Keyboard, Mail, LockKeyhole, Mic, Plug, SlidersHorizontal, Trash2, Wifi } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { AppInfo, AppSettings, PermissionStatus } from '../../../shared/ipc';
 import { monoTrayIconSupported } from '../../../shared/trayIconFile';
@@ -95,7 +95,7 @@ export function AppSettingsDialog({ tab, onClose }: { tab: string | undefined; o
     ...(MAIL_ENABLED ? [{ id: 'mail', label: t('mbox.section'), icon: Mail, content: <MailTab />, keywords: t('mbox.settings.keywords') }] : []),
     { id: 'connection', label: t('settings.connection'), icon: Wifi, content: <ConnectionTab /> },
     // «Безопасность» (ADR-0178 §10): two-factor authentication over the active sessions; the id stays `sessions` (links).
-    { id: 'sessions', label: t('tfa.settings.tab'), icon: ShieldCheck, content: <SessionsTab />, keywords: `${t('settings.sessions')} ${t('tfa.keywords')}` },
+    { id: 'sessions', label: t('tfa.settings.tab'), icon: LockKeyhole, content: <SessionsTab />, keywords: `${t('settings.sessions')} ${t('tfa.keywords')}` },
     // «MCP» (CBF-183, ADR-0158): connect an AI agent as yourself; next to «Сеансы», where it shows up.
     ...(guest ? [] : [{ id: 'mcp', label: t('mcpSettings.section'), icon: Plug, content: <McpTab />, keywords: t('mcpSettings.keywords') }]),
     // «Заблокированные» (ADR-0154): the people I blocked; unblock here.

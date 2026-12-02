@@ -137,7 +137,7 @@ function RegenerateDialog({ onClose }: { onClose: () => void }): ReactNode {
         }}
       >
         <p className="text-body text-muted">{t('tfa.regen.text')}</p>
-        <CodeInput ref={input} value={code} onChange={setCode} onComplete={(v) => void submit(v)} error={error || null} disabled={busy} />
+        <CodeInput ref={input} value={code} onChange={setCode} onComplete={(v) => void submit(v)} error={error || null} busy={busy} />
       </form>
     </Modal>
   );
@@ -204,9 +204,9 @@ function DisableDialog({ onClose }: { onClose: () => void }): ReactNode {
         </Field>
         <div className="flex flex-col gap-2">
           {recovery ? (
-            <RecoveryInput value={code} onChange={setCode} error={fieldError('code')} disabled={busy} />
+            <RecoveryInput value={code} onChange={setCode} error={fieldError('code')} busy={busy} />
           ) : (
-            <CodeInput value={code} onChange={setCode} error={fieldError('code')} disabled={busy} />
+            <CodeInput value={code} onChange={setCode} error={fieldError('code')} busy={busy} />
           )}
           <button
             type="button"

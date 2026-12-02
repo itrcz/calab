@@ -85,7 +85,7 @@ export function TwoFactorLock({ workspaceId }: { workspaceId: string }): ReactNo
             </Button>
           </div>
         ) : (
-          <SetupWizard mode="page" onConfirmed={() => useIdentity.getState().setTwoFactorHold(workspaceId)} onDone={open} />
+          <SetupWizard mode="page" holdOpen={(on) => useIdentity.getState().setTwoFactorHold(on ? workspaceId : null)} onDone={open} />
         )}
       </div>
     </div>

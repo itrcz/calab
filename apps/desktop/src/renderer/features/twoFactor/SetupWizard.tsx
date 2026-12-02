@@ -23,19 +23,20 @@ const TITLE: Record<WizardStep, MessageKey> = {
  * key, the code, the recovery codes. `dialog`: a sheet over the account settings; `page`: inline,
  * in the workspace lock. The secret and the codes live only in this component's state: never a
  * store, storage, a log or an error report; the QR code is drawn here, the secret goes nowhere.
- * `onConfirmed` runs as soon as the factor is on (the codes are still on screen); `onDone` after
- * «Готово».
+ * `holdOpen(true)` runs right before the code is sent (the server may open a locked workspace —
+ * its gateway push can land before the HTTP answer — while the codes are still to be shown),
+ * `holdOpen(false)` when the code was refused; `onDone` after «Готово».
  */
 export function SetupWizard({
   mode,
   onDone,
   onCancel,
-  onConfirmed,
+  holdOpen,
 }: {
   mode: 'dialog' | 'page';
   onDone: (status: TwoFactorStatus | null) => void;
   onCancel?: () => void;
-  onConfirmed?: () => void;
+  holdOpen?: (on: boolean) => void;
 }): ReactNode {
   const qc = useQueryClient();
   const [state, dispatch] = useReducer(wizardReducer, WIZARD_START);
@@ -98,11 +99,10 @@ export function SetupWizard({
     if (busy || value.length !== TOTP_LENGTH) return;
     setBusy(true);
     setError('');
+    holdOpen?.(true);
     try {
       const r = await twoFactorApi.confirm(value);
       if (!live.current) return;
-      // First: the workspace lock holds itself open on the codes before anything re-renders.
-      onConfirmed?.();
       setCode('');
       setStatus(r.status ?? null);
       if (r.status) qc.setQueryData(TWO_FACTOR_KEY, r.status);
@@ -110,6 +110,7 @@ export function SetupWizard({
       void qc.invalidateQueries({ queryKey: ['sessions'] });
       dispatch({ type: 'confirmed', codes: r.recoveryCodes });
     } catch (e) {
+      holdOpen?.(false);
       if (!live.current) return;
       const h = twoFactorError(e);
       setCode('');
@@ -244,7 +245,7 @@ export function SetupWizard({
         }}
       >
         <p className="text-body">{t('tfa.code.text')}</p>
-        <CodeInput ref={codeRef} value={code} onChange={setCode} onComplete={(v) => void confirm(v)} error={error || null} disabled={busy} autoFocus />
+        <CodeInput ref={codeRef} value={code} onChange={setCode} onComplete={(v) => void confirm(v)} error={error || null} busy={busy} autoFocus />
       </form>
     );
     actions = (

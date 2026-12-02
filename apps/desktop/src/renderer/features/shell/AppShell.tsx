@@ -146,7 +146,7 @@ function ShellLayout(): ReactNode {
   const collapseIsland = usePrefs((s) => s.islandCollapse);
   const app = !!appId && !mailOn && !home;
   let island = islandMode({
-    shown: ready && (mailOn || home || (hasWs && !!wsId)),
+    shown: ready && (mailOn || home || (hasWs && !!wsId && !locked)), // a held two-factor lock has the workspace already (ADR-0178)
     section: currentSection({ home, boards, calendar: calDay !== null, app, mail: mailOn, disk, wiki, canvas, telephony }),
     file: fileShown,
     app,

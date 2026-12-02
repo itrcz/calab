@@ -74,9 +74,9 @@ export function TwoFactorStep({
         <div className="mat-popover flex flex-col gap-5 rounded-[var(--radius-panel)] p-6">
           <p className="text-body text-muted">{t(recovery ? 'tfa.login.recoveryText' : 'tfa.login.text')}</p>
           {recovery ? (
-            <RecoveryInput key="recovery" ref={input} value={code} onChange={setCode} error={error || null} disabled={busy} autoFocus />
+            <RecoveryInput key="recovery" ref={input} value={code} onChange={setCode} error={error || null} busy={busy} autoFocus />
           ) : (
-            <CodeInput key="totp" ref={input} wide value={code} onChange={setCode} onComplete={(v) => void submit(v)} error={error || null} disabled={busy} autoFocus />
+            <CodeInput key="totp" ref={input} wide value={code} onChange={setCode} onComplete={(v) => void submit(v)} error={error || null} busy={busy} autoFocus />
           )}
           <Button type="submit" busy={busy} disabled={!ready} className="h-9 w-full text-body font-semibold" data-testid="tfa-login-submit">
             {t('tfa.login.submit')}

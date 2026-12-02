@@ -25,13 +25,14 @@ export const CodeInput = forwardRef<
     onComplete?: (value: string) => void;
     error?: string | null | undefined;
     hint?: string | undefined;
-    disabled?: boolean | undefined;
+    /** A check is in flight: read-only, not disabled — the field keeps the focus for the next code. */
+    busy?: boolean | undefined;
     autoFocus?: boolean | undefined;
     /** The field takes the row (the sign-in form); otherwise it is code-wide. */
     wide?: boolean;
     testId?: string;
   }
->(function CodeInput({ value, onChange, onComplete, error, hint, disabled, autoFocus, wide = false, testId = 'tfa-code' }, ref) {
+>(function CodeInput({ value, onChange, onComplete, error, hint, busy, autoFocus, wide = false, testId = 'tfa-code' }, ref) {
   return (
     <Field label={t('tfa.codeLabel')} error={error} hint={hint ?? t('tfa.codeHint')}>
       <Input
@@ -42,7 +43,8 @@ export const CodeInput = forwardRef<
         enterKeyHint="done"
         spellCheck={false}
         autoFocus={autoFocus}
-        disabled={disabled}
+        readOnly={busy}
+        aria-busy={busy || undefined}
         aria-invalid={error ? true : undefined}
         onChange={(e) => {
           const next = normalizeTotp(e.target.value);
@@ -59,8 +61,8 @@ export const CodeInput = forwardRef<
 /** A recovery code (`XXXX-XXXX-XXXX-XXXX`): upper case, the dashes put in as you type. */
 export const RecoveryInput = forwardRef<
   HTMLInputElement,
-  { value: string; onChange: (value: string) => void; error?: string | null | undefined; disabled?: boolean | undefined; autoFocus?: boolean | undefined; testId?: string }
->(function RecoveryInput({ value, onChange, error, disabled, autoFocus, testId = 'tfa-recovery' }, ref) {
+  { value: string; onChange: (value: string) => void; error?: string | null | undefined; busy?: boolean | undefined; autoFocus?: boolean | undefined; testId?: string }
+>(function RecoveryInput({ value, onChange, error, busy, autoFocus, testId = 'tfa-recovery' }, ref) {
   return (
     <Field label={t('tfa.recoveryLabel')} error={error}>
       <Input
@@ -70,7 +72,8 @@ export const RecoveryInput = forwardRef<
         autoCapitalize="characters"
         spellCheck={false}
         autoFocus={autoFocus}
-        disabled={disabled}
+        readOnly={busy}
+        aria-busy={busy || undefined}
         aria-invalid={error ? true : undefined}
         placeholder={t('tfa.recoveryPlaceholder')}
         onChange={(e) => onChange(normalizeRecovery(e.target.value))}
@@ -95,7 +98,7 @@ export function RecoveryCodes({ codes, saved, onSaved }: { codes: readonly strin
       <ol
         id={listId}
         aria-label={t('tfa.codes.list')}
-        className="selectable grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-[var(--radius-card)] bg-[var(--color-card)] px-4 py-3 font-mono text-body tabular-nums max-[359px]:grid-cols-1"
+        className="selectable grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-[var(--radius-card)] bg-[var(--color-card)] px-4 py-3 font-mono text-body tabular-nums mobile:grid-cols-1"
       >
         {codes.map((c) => (
           <li key={c} className="whitespace-nowrap">

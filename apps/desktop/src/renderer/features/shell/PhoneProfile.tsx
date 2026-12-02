@@ -1,5 +1,5 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { Bell, CalendarDays, ChevronDown, ChevronRight, CircleUser, HeadphoneOff, Headphones, Info, LogOut, Mic, MicOff, MonitorSmartphone, Plug, ShieldCheck, SlidersHorizontal, Wifi, type LucideIcon } from 'lucide-react';
+import { Bell, CalendarDays, ChevronDown, ChevronRight, CircleUser, HeadphoneOff, Headphones, Info, LogOut, Mic, MicOff, LockKeyhole, Plug, ShieldCheck, SlidersHorizontal, Wifi, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { cx } from '../../components/ui';
@@ -38,7 +38,7 @@ export function PhoneProfile(): ReactNode {
     { id: 'notifications', label: 'settings.notifications', icon: Bell, show: true },
     { id: 'calendar', label: 'settings.calendar', icon: CalendarDays, show: local && !guest },
     { id: 'connection', label: 'settings.connection', icon: Wifi, show: true },
-    { id: 'sessions', label: 'settings.sessions', icon: MonitorSmartphone, show: local },
+    { id: 'sessions', label: 'tfa.settings.tab', icon: LockKeyhole, show: local }, // «Безопасность»: 2FA and sessions (ADR-0178)
     { id: 'mcp', label: 'mcpSettings.section', icon: Plug, show: local && !guest }, // CBF-183
     { id: 'about', label: 'settings.about', icon: Info, show: true },
   ];
