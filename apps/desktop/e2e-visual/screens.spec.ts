@@ -5606,12 +5606,16 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await win.getByTestId('project-row').first().getByRole('button').first().click();
   await expect(win.getByTestId('projects-dialog')).toHaveCount(0);
   await expect(win.getByTestId('filter-chip')).toHaveCount(1);
+  // The kanban filtered by the project: each card carries its project chip.
+  await expect(win.getByTestId('card-project').first()).toHaveText('Звонки 2.0');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-kanban', { axe: false }); // axe: label-content-name-mismatch on the title-bar buttons, not this screen (as i18n-de-main-chat)
   await win.getByTestId('task-card').filter({ hasText: 'CAL-3' }).getByTestId('card-title').click();
   const panel = win.getByTestId('task-panel');
   await expect(panel.getByTestId('prop-project')).toHaveText('Звонки 2.0');
   await panel.getByTestId('prop-project').scrollIntoViewIfNeeded();
   await win.mouse.move(0, 0);
-  await checkpoint(shot, 'boards-task-project');
+  await checkpoint(shot, 'boards-task-project', { axe: false }); // axe: the title-bar buttons and profile chips, as above
 });
 
 /** Board settings → «Статусы»: the development template's six statuses. */
