@@ -25,7 +25,7 @@ export const ruFormer = {
   'former.reassign': 'Переназначить',
   'former.filter': 'Исполнитель: бывшие участники',
   'former.filterValue': 'Бывшие участники',
-  'former.guestsGroup': 'Гости · {n}',
+  'former.guestsGroup': 'Гости — {n}',
   'former.seen': 'был(а) {when}',
   'former.noActions': 'Личная переписка с ним остаётся в «Личных»',
 } as const;

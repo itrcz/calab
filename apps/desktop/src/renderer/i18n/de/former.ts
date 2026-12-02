@@ -28,7 +28,7 @@ export const deFormer: DictShape<typeof ruFormer> = {
   'former.reassign': 'Neu zuweisen',
   'former.filter': 'Bevollmächtigter: ehemalige Mitglieder',
   'former.filterValue': 'Ehemalige Mitglieder',
-  'former.guestsGroup': 'Gäste · {n}',
+  'former.guestsGroup': 'Gäste — {n}',
   'former.seen': 'gesehen {when}',
   'former.noActions': 'Ihre Direktnachrichten mit ihnen bleiben in Direct',
 };

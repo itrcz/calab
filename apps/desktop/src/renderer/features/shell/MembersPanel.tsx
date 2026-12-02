@@ -224,7 +224,7 @@ const MemberSection = memo(function MemberSection({
 const GUESTS_OPEN_MAX = 5;
 
 /**
- * «Гости · N» (ADR-0098 §3): guests expire after 48 h without activity, but a crowd of them can
+ * «Гости — N» (ADR-0098 §3): guests expire after 48 h without activity, but a crowd of them can
  * still fill the column, so they are one collapsible group; collapsed by default above 5, the
  * choice is kept per workspace in prefs. Rows are the usual MemberRow (presence is the avatar dot:
  * the member record carries no last-activity time).

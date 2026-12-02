@@ -144,7 +144,7 @@ export interface Prefs {
    * preselect of the next visit while both markets are open. A hint only — the server decides.
    */
   billingMarket: Record<string, 'global' | 'ru'>;
-  /** «Гости · N» in the members column, per workspace: the viewer's choice; unset = open up to 5 guests (ADR-0098 §3). */
+  /** «Гости — N» in the members column, per workspace: the viewer's choice; unset = open up to 5 guests (ADR-0098 §3). */
   guestsOpen: Record<string, boolean>;
   /** «Виброотклик» (phone only, lib/haptics.ts): ticks on taps, toggles, swipe thresholds, long-press menus. */
   haptics: boolean;

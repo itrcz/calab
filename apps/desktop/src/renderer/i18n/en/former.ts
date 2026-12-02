@@ -28,7 +28,7 @@ export const enFormer: DictShape<typeof ruFormer> = {
   'former.reassign': 'Reassign',
   'former.filter': 'Assignee: former members',
   'former.filterValue': 'Former members',
-  'former.guestsGroup': 'Guests · {n}',
+  'former.guestsGroup': 'Guests — {n}',
   'former.seen': 'seen {when}',
   'former.noActions': 'Your direct messages with them stay in Direct',
 };
