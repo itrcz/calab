@@ -267,19 +267,40 @@ function onTask(task: Task): void {
     else if (task.completedAt && s.unread[task.id]) s.setUnread(task.workspaceId, ids.filter((id) => id !== task.id));
     return;
   }
+  // Before the upsert: a re-parent (a teammate's «Отметить как», the properties picker elsewhere)
+  // is the diff between the kept parent and the new one.
+  const was = s.tasks[task.id];
   s.upsertTask(task);
-  // A subtask born under a parent whose page is open (a teammate's create, ⌘⇧O elsewhere): its row
-  // joins the section's list, which only GET answers fill otherwise. The ring is already
-  // live through TASK_UPDATE; without this the section showed 1/4 with a single row.
-  if (task.parentId) {
-    const d = useTaskDetails.getState().byTask[task.parentId];
-    if (d && !d.subtasks.includes(task.id)) {
-      useTaskDetails.setState((st) => {
-        const p = st.byTask[task.parentId!];
-        return p && !p.subtasks.includes(task.id) ? { byTask: { ...st.byTask, [task.parentId!]: { ...p, subtasks: [...p.subtasks, task.id] } } } : {};
-      });
+  // A subtask born under a parent whose page is open (a teammate's create, ⌘⇧O elsewhere) joins
+  // the section's list the same way — the ring is already live through TASK_UPDATE, without this
+  // the section showed 1/4 with a single row.
+  if (was?.parentId !== task.parentId) moveSubtaskRow(task.id, was?.parentId, task.parentId);
+}
+
+/**
+ * A task gained, lost or changed its parent: its row moves between the parents' «Подзадачи» lists,
+ * which only GET answers fill otherwise (the ring counters are live through TASK_UPDATE). The
+ * lists of parents not loaded this session stay as they are — a GET fills them.
+ */
+function moveSubtaskRow(taskId: string, from: string | undefined, to: string | undefined): void {
+  const a = from || undefined; // '' (proto's "no parent") and undefined are the same here
+  const b = to || undefined;
+  if (a === b) return;
+  useTaskDetails.setState((st) => {
+    const byTask = { ...st.byTask };
+    let moved = false;
+    const old = a !== undefined ? byTask[a] : undefined;
+    if (a !== undefined && old?.subtasks.includes(taskId)) {
+      byTask[a] = { ...old, subtasks: old.subtasks.filter((x) => x !== taskId) };
+      moved = true;
     }
-  }
+    const fresh = b !== undefined ? byTask[b] : undefined;
+    if (b !== undefined && fresh && !fresh.subtasks.includes(taskId)) {
+      byTask[b] = { ...fresh, subtasks: [...fresh.subtasks, taskId] };
+      moved = true;
+    }
+    return moved ? { byTask } : {};
+  });
 }
 
 /** The task's last notice (not my own action): why «Непрочитанное» lists it. */
@@ -912,6 +933,10 @@ export async function updateTask(taskId: string, patch: TaskPatch, overrideAppro
   const prev = s.tasks[taskId];
   if (!prev) return;
   if (patch.statusId !== undefined && !overrideApproval && gated(prev, patch.statusId, patch)) return;
+  // A re-parent (the properties picker, «Отметить как…»): the parents' «Подзадачи» lists move
+  // with the optimistic card, and back with the rollback.
+  const reParent = patch.parentId !== undefined && patch.parentId !== prev.parentId;
+  if (reParent) moveSubtaskRow(taskId, prev.parentId, patch.parentId);
   s.upsertTask({ ...prev, ...patch });
   try {
     const r = await boardsApi.tasks.update(taskId, { ...wireOf(patch), ...(overrideApproval ? { overrideApproval } : {}) });
@@ -919,6 +944,7 @@ export async function updateTask(taskId: string, patch: TaskPatch, overrideAppro
   } catch (e) {
     const cur = useBoards.getState().tasks[taskId];
     if (cur) useBoards.getState().upsertTask({ ...cur, ...pick(prev, Object.keys(patch) as (keyof TaskPatch)[]) });
+    if (reParent) moveSubtaskRow(taskId, patch.parentId, prev.parentId);
     fail(e, cur ?? prev);
   }
 }
