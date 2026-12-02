@@ -8,6 +8,7 @@ The bot API only grows: new routes, fields and events are added, existing ones k
 
 | Server version | Date | What's new |
 |---|---|---|
+| next | — | Two-factor authentication: `Workspace.requireTwoFactor`; in a workspace that requires it, a request on behalf of a person (`Calab-On-Behalf`) whose account has no two-factor authentication gets `403 TWO_FACTOR_SETUP_REQUIRED` (reason `ON_BEHALF_IDENTITY_POLICY`); the bot's own token is not affected — see [Errors](../reference/errors) |
 | next | — | Calab links in MCP: the tool `open_link` opens a wiki page (Markdown, subpages, the links in its text), a task, a message, a Disk file or folder by its whole link — see [MCP server](./mcp#tools); `GET /api/wiki/pages/{id}/content` — a page's text and Markdown as of its last snapshot |
 | next | — | Speaker names in a recording's transcript: `segments[].userId` and `speakers[]` in `GET /api/rooms/{id}/recordings/{rid}/transcript` — see [Messages](./rest-messages#meeting-transcript) |
 | next | — | MCP: the tools `calendar` (meetings, free/busy, free slots), `event` (create, reschedule, cancel, comment), `inbox` (unread DMs and mentions), `react`, `checklist`, `link_tasks`, `approve`; `read` with `person` and `members`, a task's approval and links; `send_message` with `to` — see [MCP server](./mcp#calendar-people-messages-and-approvals) |

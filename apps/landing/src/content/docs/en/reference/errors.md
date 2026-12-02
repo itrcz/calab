@@ -64,6 +64,8 @@ OAuth protocol errors (`invalid_grant`, `invalid_client` and others) use the RFC
 | `ERROR_CODE_RECENT_AUTH_REQUIRED` | 403 | reauthentication needed — see [SSO: reauthentication](../sso/reauth) |
 | `ERROR_CODE_USERNAME_TAKEN` | 409 | the nickname is taken |
 | `ERROR_CODE_USERNAME_INVALID` | 422 | an invalid or reserved nickname |
+| `ERROR_CODE_TWO_FACTOR_REQUIRED` | 401 | sign-in: the password is right, the account needs its two-factor code (`twoFactorChallenge`) |
+| `ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED` | 403 | the workspace requires two-factor authentication; a bot on behalf of a person: that person has none |
 
 > [!NOTE]
 > Branch on `code`, not on the HTTP status: one status covers many different causes.

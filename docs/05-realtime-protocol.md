@@ -486,7 +486,14 @@ GET    /api/me/blocked-bots                      ListBlockedBotsResponse; POST /
 
 ```
 POST   /api/auth/register              RegisterRequest → 201 RegisterResponse   (attribution: utm_*/yclid/ym_client_id первого открытия, ADR-0135)
-POST   /api/auth/login                 LoginRequest → LoginResponse          (rate-limit по IP)
+POST   /api/auth/login                 LoginRequest → LoginResponse          (rate-limit по IP; аккаунт с 2FA: 401 TWO_FACTOR_REQUIRED + ApiError.twoFactorChallenge, сессии нет — ADR-0178)
+POST   /api/auth/login/two-factor      LoginTwoFactorRequest{challenge, code, deviceName} → LoginResponse (TOTP или резервный код; 422 CODE_INVALID | CODE_EXPIRED; 429 — 5 кодов / 15 мин на аккаунт)
+GET    /api/me/two-factor              TwoFactorStatus{enabled, confirmedAt, recoveryCodesLeft, requiredBy[]}
+POST   /api/me/two-factor/setup        → TwoFactorSetupResponse{secret, otpauthUri} (свежий local/reauth; 409 TWO_FACTOR_ALREADY_ENABLED)
+POST   /api/me/two-factor/confirm      TwoFactorCodeRequest{code} → TwoFactorConfirmResponse{recoveryCodes[10], status}; остальные сессии отзываются (TWO_FACTOR_ENABLED)
+POST   /api/me/two-factor/recovery-codes  TwoFactorCodeRequest{code: TOTP} → TwoFactorConfirmResponse (новые коды)
+POST   /api/me/two-factor/disable      DisableTwoFactorRequest{password, code} → TwoFactorStatus; 409 TWO_FACTOR_REQUIRED_BY_WORKSPACE
+DELETE /api/admin/users/{id}/two-factor   204 — сброс оператором (ProductAdmin со свежим входом), все сессии отозваны (TWO_FACTOR_RESET)
 POST   /api/auth/refresh               RefreshRequest → RefreshResponse      (ротация; повтор старого токена = отзыв сессии)
 POST   /api/auth/logout                LogoutRequest{allSessions, refreshToken?} → 204   (сессия — по access-токену, иначе по refresh из тела или cookie)
 GET    /api/version                    GetVersionResponse {product "Calab", version, commit, license "BUSL-1.1", commercialLicense, attribution "Powered by GPTunneL", url} — публичный
@@ -504,7 +511,8 @@ POST   /api/workspaces                 CreateWorkspaceRequest → 201         (�
 GET    /api/workspaces                 ListWorkspacesResponse               (мои)
 GET    /api/workspaces/discover        DiscoverWorkspacesResponse           (open, где я не участник)
 GET    /api/workspaces/{id}            GetWorkspaceResponse
-PATCH  /api/workspaces/{id}            UpdateWorkspaceRequest                (MANAGE_WORKSPACE; включая медиа-дефолты)
+PATCH  /api/workspaces/{id}            UpdateWorkspaceRequest                (MANAGE_WORKSPACE; включая медиа-дефолты; requireTwoFactor — ещё свежий local/reauth и своя 2FA в этой сессии, ADR-0178)
+GET    /api/workspaces/{id}/two-factor/summary   WorkspaceTwoFactorSummary{membersTotal, membersWithout, userIdsWithout[]} (MANAGE_WORKSPACE)
 DELETE /api/workspaces/{id}            204                                   (только owner)
 POST   /api/workspaces/{id}/join       JoinWorkspaceResponse                 (только open-workspace)
 GET    /api/workspaces/{id}/invites    ListInvitesResponse                   (MANAGE_WORKSPACE)

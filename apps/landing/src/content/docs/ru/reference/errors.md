@@ -64,6 +64,8 @@ order: 3
 | `ERROR_CODE_RECENT_AUTH_REQUIRED` | 403 | нужна повторная аутентификация — см. [SSO: повторная аутентификация](../sso/reauth) |
 | `ERROR_CODE_USERNAME_TAKEN` | 409 | никнейм занят |
 | `ERROR_CODE_USERNAME_INVALID` | 422 | неверный или зарезервированный никнейм |
+| `ERROR_CODE_TWO_FACTOR_REQUIRED` | 401 | вход: пароль верный, аккаунту нужен код второго фактора (`twoFactorChallenge`) |
+| `ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED` | 403 | пространство требует двухфакторную аутентификацию; бот от имени человека — у этого человека её нет |
 
 > [!NOTE]
 > Ветвитесь по `code`, а не по HTTP-статусу: один статус объединяет много разных причин.
