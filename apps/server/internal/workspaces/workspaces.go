@@ -119,6 +119,7 @@ func (h *Handlers) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler
 	h.banRoutes(handle)
 	h.birthdayRoutes(handle)
 	h.badgeRoutes(handle)
+	h.departmentRoutes(handle)
 	h.backgroundRoutes(handle)
 	h.appRoutes(handle)
 	h.formerRoutes(handle)
@@ -225,6 +226,10 @@ func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, ws sqlc.W
 		return nil, err
 	}
 	backgrounds, err := q.ListWorkspaceBackgrounds(ctx, ws.ID)
+	if err != nil {
+		return nil, err
+	}
+	departments, err := q.ListDepartments(ctx, ws.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +358,7 @@ func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, ws sqlc.W
 		Permissions: bits, Categories: pbconv.Categories(cats), Recordings: recordings, Roles: pbconv.Roles(roles),
 		Badges: pbconv.Badges(badges), Backgrounds: pbconv.Backgrounds(backgrounds), Sounds: pbconv.Sounds(sounds),
 		Boards: bs, UnreadTaskIds: unread, SipCalls: sipCalls, SipMissed: uint32(max(sipMissed, 0)), Apps: pbconv.WorkspaceApps(apps), BoardCategories: boardCats, //nolint:gosec // ≤ 999
-		RoomLastMessages: lastMessages}, nil
+		RoomLastMessages: lastMessages, Departments: pbconv.Departments(departments)}, nil
 }
 
 // MemberPB loads a member's role ids and converts the membership row.

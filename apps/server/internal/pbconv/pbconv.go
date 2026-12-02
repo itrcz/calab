@@ -407,6 +407,8 @@ func Member(m sqlc.WorkspaceMember, u sqlc.User, roleIDs []uuid.UUID) *v1.Worksp
 		JoinedAt:    ts(m.JoinedAt),
 		RoleIds:     perm.IDStrings(roleIDs),
 		BadgeId:     idp(m.BadgeID),
+		// ADR-0174: guests have no department in the client; the column stays across a demotion.
+		DepartmentId: idp(m.DepartmentID),
 		// ADR-0061: kept by the grant / revoke transaction, never negative.
 		AchievementCount: uint32(max(m.AchievementCount, 0)), //nolint:gosec // a count
 		// ADR-0117: kept with the member's sip_extensions row; guests never have one.
@@ -431,6 +433,20 @@ func Badges(rows []sqlc.WorkspaceBadge) []*v1.Badge {
 	out := make([]*v1.Badge, len(rows))
 	for i, b := range rows {
 		out[i] = Badge(b)
+	}
+	return out
+}
+
+// Department converts a department row (ADR-0174).
+func Department(d sqlc.Department) *v1.Department {
+	return &v1.Department{Id: d.ID.String(), WorkspaceId: d.WorkspaceID.String(), Name: d.Name}
+}
+
+// Departments converts department rows.
+func Departments(rows []sqlc.Department) []*v1.Department {
+	out := make([]*v1.Department, len(rows))
+	for i, d := range rows {
+		out[i] = Department(d)
 	}
 	return out
 }

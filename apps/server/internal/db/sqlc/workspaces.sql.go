@@ -18,7 +18,7 @@ WITH back AS (
 INSERT INTO workspace_members (workspace_id, user_id, role)
 VALUES ($1, $2, $3)
 ON CONFLICT (workspace_id, user_id) DO NOTHING
-RETURNING workspace_id, user_id, role, nickname, joined_at, badge_id, achievement_count, last_active_at, sip_extension, sip_seen_at
+RETURNING workspace_id, user_id, role, nickname, joined_at, badge_id, achievement_count, last_active_at, sip_extension, sip_seen_at, department_id
 `
 
 type AddMemberParams struct {
@@ -42,6 +42,7 @@ func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) (Workspace
 		&i.LastActiveAt,
 		&i.SipExtension,
 		&i.SipSeenAt,
+		&i.DepartmentID,
 	)
 	return i, err
 }
@@ -162,7 +163,7 @@ func (q *Queries) DeleteWorkspace(ctx context.Context, id uuid.UUID) (int64, err
 }
 
 const getMember = `-- name: GetMember :one
-SELECT workspace_id, user_id, role, nickname, joined_at, badge_id, achievement_count, last_active_at, sip_extension, sip_seen_at FROM workspace_members WHERE workspace_id = $1 AND user_id = $2
+SELECT workspace_id, user_id, role, nickname, joined_at, badge_id, achievement_count, last_active_at, sip_extension, sip_seen_at, department_id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2
 `
 
 type GetMemberParams struct {
@@ -184,12 +185,13 @@ func (q *Queries) GetMember(ctx context.Context, arg GetMemberParams) (Workspace
 		&i.LastActiveAt,
 		&i.SipExtension,
 		&i.SipSeenAt,
+		&i.DepartmentID,
 	)
 	return i, err
 }
 
 const getMemberWithUser = `-- name: GetMemberWithUser :one
-SELECT m.workspace_id, m.user_id, m.role, m.nickname, m.joined_at, m.badge_id, m.achievement_count, m.last_active_at, m.sip_extension, m.sip_seen_at, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at,
+SELECT m.workspace_id, m.user_id, m.role, m.nickname, m.joined_at, m.badge_id, m.achievement_count, m.last_active_at, m.sip_extension, m.sip_seen_at, m.department_id, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at,
        coalesce((SELECT array_agg(mr.role_id ORDER BY wr.position DESC)
                  FROM member_roles mr JOIN workspace_roles wr ON wr.id = mr.role_id
                  WHERE mr.workspace_id = m.workspace_id AND mr.user_id = m.user_id), '{}')::uuid[] AS role_ids
@@ -222,6 +224,7 @@ func (q *Queries) GetMemberWithUser(ctx context.Context, arg GetMemberWithUserPa
 		&i.WorkspaceMember.LastActiveAt,
 		&i.WorkspaceMember.SipExtension,
 		&i.WorkspaceMember.SipSeenAt,
+		&i.WorkspaceMember.DepartmentID,
 		&i.User.ID,
 		&i.User.Email,
 		&i.User.PasswordHash,
@@ -345,7 +348,7 @@ func (q *Queries) ListMemberNames(ctx context.Context, arg ListMemberNamesParams
 }
 
 const listMembers = `-- name: ListMembers :many
-SELECT m.workspace_id, m.user_id, m.role, m.nickname, m.joined_at, m.badge_id, m.achievement_count, m.last_active_at, m.sip_extension, m.sip_seen_at, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at,
+SELECT m.workspace_id, m.user_id, m.role, m.nickname, m.joined_at, m.badge_id, m.achievement_count, m.last_active_at, m.sip_extension, m.sip_seen_at, m.department_id, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at,
        coalesce((SELECT array_agg(mr.role_id ORDER BY wr.position DESC)
                  FROM member_roles mr JOIN workspace_roles wr ON wr.id = mr.role_id
                  WHERE mr.workspace_id = m.workspace_id AND mr.user_id = m.user_id), '{}')::uuid[] AS role_ids
@@ -380,6 +383,7 @@ func (q *Queries) ListMembers(ctx context.Context, workspaceID uuid.UUID) ([]Lis
 			&i.WorkspaceMember.LastActiveAt,
 			&i.WorkspaceMember.SipExtension,
 			&i.WorkspaceMember.SipSeenAt,
+			&i.WorkspaceMember.DepartmentID,
 			&i.User.ID,
 			&i.User.Email,
 			&i.User.PasswordHash,
@@ -603,7 +607,7 @@ UPDATE workspace_members SET
     -- A member made a guest starts the guest inactivity clock now (ADR-0098).
     last_active_at = CASE WHEN $1::text = 'guest' AND role <> 'guest' THEN now() ELSE last_active_at END
 WHERE workspace_id = $3 AND user_id = $4
-RETURNING workspace_id, user_id, role, nickname, joined_at, badge_id, achievement_count, last_active_at, sip_extension, sip_seen_at
+RETURNING workspace_id, user_id, role, nickname, joined_at, badge_id, achievement_count, last_active_at, sip_extension, sip_seen_at, department_id
 `
 
 type UpdateMemberParams struct {
@@ -632,6 +636,7 @@ func (q *Queries) UpdateMember(ctx context.Context, arg UpdateMemberParams) (Wor
 		&i.LastActiveAt,
 		&i.SipExtension,
 		&i.SipSeenAt,
+		&i.DepartmentID,
 	)
 	return i, err
 }

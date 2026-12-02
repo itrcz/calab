@@ -114,6 +114,10 @@ Details: [Workspace and members](../bots/rest-members).
 | `POST` | `/api/workspaces/{id}/bans` | logged as a bot action |
 | `DELETE` | `/api/workspaces/{id}/bans/{userId}` | logged as a bot action |
 | `GET` | `/api/workspaces/{id}/birthdays` | by role permissions |
+| `GET` | `/api/workspaces/{id}/departments` | by role permissions |
+| `POST` | `/api/workspaces/{id}/departments` | logged as a bot action |
+| `DELETE` | `/api/workspaces/{id}/departments/{departmentId}` | logged as a bot action |
+| `PATCH` | `/api/workspaces/{id}/departments/{departmentId}` | logged as a bot action |
 | `GET` | `/api/workspaces/{id}/invites` | by role permissions |
 | `POST` | `/api/workspaces/{id}/invites` | logged as a bot action |
 | `DELETE` | `/api/workspaces/{id}/invites/{inviteId}` | logged as a bot action |
@@ -126,6 +130,7 @@ Details: [Workspace and members](../bots/rest-members).
 | `PATCH` | `/api/workspaces/{id}/members/{userId}` | logged as a bot action |
 | `GET` | `/api/workspaces/{id}/members/{userId}/achievements` | by role permissions |
 | `PUT` | `/api/workspaces/{id}/members/{userId}/badge` | logged as a bot action |
+| `PUT` | `/api/workspaces/{id}/members/{userId}/department` | logged as a bot action |
 | `POST` | `/api/workspaces/{id}/members/{userId}/promote` | logged as a bot action |
 | `PUT` | `/api/workspaces/{id}/members/{userId}/roles` | logged as a bot action |
 | `GET` | `/api/workspaces/{id}/roles` | by role permissions |

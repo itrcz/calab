@@ -36,7 +36,7 @@ const GROUP_RULES: [RegExp, string][] = [
   [/\/messages(?:\/|$)|^\/api\/messages\/|\/pins$|^\/api\/unfurl|\/rooms\/\{[^}]+\}\/read$|\/transcript$/, 'messages'],
   [/\/voice|^\/api\/rooms\/\{[^}]+\}\/join$|\/stream\/|\/camera\/|\/sounds(?:\/|$)|\/recording|\/admissions|\/calls(?:\/|$)|^\/api\/rtc\/|\/rooms(?:\/|$)|^\/api\/rooms\/|\/categories(?:\/|$)|^\/api\/categories\//, 'rooms'],
   [/\/files(?:\/|$)|^\/api\/files\//, 'files'],
-  [/\/(?:members|roles|bans|badges|invites|birthdays|achievements)(?:\/|$)|^\/api\/invites\/|^\/api\/room-invites\/|^\/api\/workspaces(?:\/\{[^}]+\})?$/, 'members'],
+  [/\/(?:members|roles|bans|badges|departments|invites|birthdays|achievements)(?:\/|$)|^\/api\/invites\/|^\/api\/room-invites\/|^\/api\/workspaces(?:\/\{[^}]+\})?$/, 'members'],
   [/^\/api\/me(?:\/|$)|^\/api\/users\/|^\/api\/usernames\//, 'profile'],
   [/^\/api\/workspaces(?:\/|$)|^\/api\/workspace-apps\//, 'workspaces'],
   [/^\/(?:gateway|healthz|readyz|metrics)$|^\/api\/version$|^\/api\/$/, 'system'],

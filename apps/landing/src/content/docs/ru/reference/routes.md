@@ -114,6 +114,10 @@ order: 1
 | `POST` | `/api/workspaces/{id}/bans` | журналируется как действие бота |
 | `DELETE` | `/api/workspaces/{id}/bans/{userId}` | журналируется как действие бота |
 | `GET` | `/api/workspaces/{id}/birthdays` | по правам ролей |
+| `GET` | `/api/workspaces/{id}/departments` | по правам ролей |
+| `POST` | `/api/workspaces/{id}/departments` | журналируется как действие бота |
+| `DELETE` | `/api/workspaces/{id}/departments/{departmentId}` | журналируется как действие бота |
+| `PATCH` | `/api/workspaces/{id}/departments/{departmentId}` | журналируется как действие бота |
 | `GET` | `/api/workspaces/{id}/invites` | по правам ролей |
 | `POST` | `/api/workspaces/{id}/invites` | журналируется как действие бота |
 | `DELETE` | `/api/workspaces/{id}/invites/{inviteId}` | журналируется как действие бота |
@@ -126,6 +130,7 @@ order: 1
 | `PATCH` | `/api/workspaces/{id}/members/{userId}` | журналируется как действие бота |
 | `GET` | `/api/workspaces/{id}/members/{userId}/achievements` | по правам ролей |
 | `PUT` | `/api/workspaces/{id}/members/{userId}/badge` | журналируется как действие бота |
+| `PUT` | `/api/workspaces/{id}/members/{userId}/department` | журналируется как действие бота |
 | `POST` | `/api/workspaces/{id}/members/{userId}/promote` | журналируется как действие бота |
 | `PUT` | `/api/workspaces/{id}/members/{userId}/roles` | журналируется как действие бота |
 | `GET` | `/api/workspaces/{id}/roles` | по правам ролей |

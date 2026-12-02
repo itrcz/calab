@@ -810,6 +810,13 @@ type CanvasVersion struct {
 	StateHash []byte
 }
 
+type Department struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	Name        string
+	CreatedAt   time.Time
+}
+
 type DirectoryObject struct {
 	ID                uuid.UUID
 	WorkspaceID       uuid.UUID
@@ -2545,6 +2552,7 @@ type WorkspaceMember struct {
 	LastActiveAt     *time.Time
 	SipExtension     string
 	SipSeenAt        time.Time
+	DepartmentID     *uuid.UUID
 }
 
 type WorkspaceNotificationSetting struct {

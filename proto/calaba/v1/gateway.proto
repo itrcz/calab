@@ -370,6 +370,8 @@ message DispatchEvent {
     // The caller dismissed inbox items on another device (CBF-155, ADR-0163): their user
     // channel only, personal like notes.
     InboxDismiss inbox_dismiss = 123;
+    // The workspace's departments changed (ADR-0174): the whole list; to every member.
+    WorkspaceDepartmentsUpdate workspace_departments_update = 124;
   }
 }
 
@@ -510,6 +512,9 @@ message WorkspaceSnapshot {
   // The recipient's missed phone calls since they last looked at «Recent» (ADR-0137 §1; ≤ 999;
   // 0 for guests, bots and workspaces without telephony). Changes come as SIP_MISSED_CHANGED.
   uint32 sip_missed = 22;
+  // The workspace's departments (ADR-0174), by name; members[].department_id refer to them.
+  // Changes come as WORKSPACE_DEPARTMENTS_UPDATE.
+  repeated Department departments = 23;
 }
 
 message Ready {
@@ -786,6 +791,13 @@ message BadgeCreate {
 
 message BadgeUpdate {
   Badge badge = 1;
+}
+
+// The departments of a workspace after a change (ADR-0174), the whole list by name; members that
+// lost a deleted department got WORKSPACE_MEMBER_UPDATE without it just before.
+message WorkspaceDepartmentsUpdate {
+  string workspace_id = 1;
+  repeated Department departments = 2;
 }
 
 // The badge is gone; its members got WORKSPACE_MEMBER_UPDATE without it just before.

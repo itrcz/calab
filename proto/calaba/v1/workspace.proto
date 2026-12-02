@@ -105,6 +105,17 @@ message WorkspaceMember {
   // MANAGE_INTEGRATIONS in the telephony settings; a change sends WORKSPACE_MEMBER_UPDATE.
   // Guests never have one.
   string extension = 9;
+  // The member's department (ADR-0174): an id from WorkspaceSnapshot.departments (GET
+  // …/departments). Empty = none. Set by MANAGE_MEMBERS; guests and bots have none.
+  string department_id = 10;
+}
+
+// A department of the workspace (ADR-0174): the members column groups people by it. At most 100
+// per workspace; the name is unique within the workspace ignoring case.
+message Department {
+  string id = 1;
+  string workspace_id = 2;
+  string name = 3; // 1..64 characters
 }
 
 // A badge of the workspace's library (docs/09 #82): a small square picture an admin puts next to
@@ -559,6 +570,48 @@ message SetMemberBadgeRequest {
 }
 
 message SetMemberBadgeResponse {
+  WorkspaceMember member = 1;
+}
+
+// ---- Departments (ADR-0174). The list is for any member (guests and bots too); the rest needs
+// MANAGE_MEMBERS (ADR-0048), without the role hierarchy. A change of the list goes to every member
+// as WORKSPACE_DEPARTMENTS_UPDATE with the whole list; a member's department as
+// WORKSPACE_MEMBER_UPDATE. ----
+
+// GET /api/workspaces/{id}/departments → the departments, by name (case-insensitive).
+message ListDepartmentsResponse {
+  repeated Department departments = 1;
+}
+
+// POST /api/workspaces/{id}/departments → 201. 409 CONFLICT reason DEPARTMENT_EXISTS: the name
+// is taken (ignoring case); reason DEPARTMENT_LIMIT: 100 departments already.
+message CreateDepartmentRequest {
+  string name = 1; // 1..64 characters after trimming
+}
+
+message CreateDepartmentResponse {
+  Department department = 1;
+}
+
+// PATCH /api/workspaces/{id}/departments/{department_id}: 409 DEPARTMENT_EXISTS as above.
+// DELETE /api/workspaces/{id}/departments/{department_id} → 204: its members are left without a
+// department (WORKSPACE_MEMBER_UPDATE for each, then WORKSPACE_DEPARTMENTS_UPDATE).
+message UpdateDepartmentRequest {
+  string name = 1;
+}
+
+message UpdateDepartmentResponse {
+  Department department = 1;
+}
+
+// PUT /api/workspaces/{id}/members/{user_id}/department: department_id of this workspace, ""
+// clears. 422 on department_id for an unknown department or a guest target, 403 for a bot
+// target. → WORKSPACE_MEMBER_UPDATE.
+message SetMemberDepartmentRequest {
+  string department_id = 1;
+}
+
+message SetMemberDepartmentResponse {
   WorkspaceMember member = 1;
 }
 

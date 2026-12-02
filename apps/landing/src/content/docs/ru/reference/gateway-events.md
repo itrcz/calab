@@ -61,6 +61,7 @@ order: 2
 | `roleCreate` · `roleUpdate` · `roleDelete` | да | роли пространства |
 | `badgeCreate` · `badgeUpdate` · `badgeDelete` | да | библиотека бейджей |
 | `workspaceAchievementsUpdate` | да | каталог ачивок пространства изменился |
+| `workspaceDepartmentsUpdate` | да | отделы пространства изменились — полный список |
 | `userUpdate` · `presenceUpdate` | да | профиль и присутствие участника |
 | `botCreate` · `botUpdate` · `botDelete` | по условию | боты пространства — только с `MANAGE_BOTS` (или владельцу бота) |
 | `workspaceAppUpsert` · `workspaceAppDelete` | нет | веб-приложения пространства — только людям |

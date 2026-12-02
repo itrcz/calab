@@ -61,6 +61,7 @@ An event is one of the `DispatchEvent` fields, lowerCamelCase in JSON. The “Bo
 | `roleCreate` · `roleUpdate` · `roleDelete` | yes | the workspace's roles |
 | `badgeCreate` · `badgeUpdate` · `badgeDelete` | yes | the badge library |
 | `workspaceAchievementsUpdate` | yes | the workspace's achievement catalog changed |
+| `workspaceDepartmentsUpdate` | yes | the workspace's departments changed — the whole list |
 | `userUpdate` · `presenceUpdate` | yes | a member's profile and presence |
 | `botCreate` · `botUpdate` · `botDelete` | conditional | the workspace's bots — only with `MANAGE_BOTS` (or to the bot's owner) |
 | `workspaceAppUpsert` · `workspaceAppDelete` | no | workspace web apps — people only |

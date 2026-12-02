@@ -37,6 +37,7 @@ workspace_audit     id, workspace_id, actor_id?, kind ('owner_sees_private_on'|'
 workspace_members   workspace_id, user_id, role ('owner'|'admin'|'member'|'guest' — старшая встроенная роль),
                     nickname, joined_at,
                     badge_id? → workspace_badges (ON DELETE SET NULL),
+                    department_id? → departments (FK (workspace_id, department_id), ON DELETE SET NULL (department_id); ADR-0174),
                     achievement_count (живые ачивки, ADR-0061),
                     last_active_at? (только строки 'guest': активность для 48-часового сметания, ADR-0098)
                                                                   PK (workspace_id, user_id)
@@ -438,6 +439,10 @@ roomAdmin           = MUTE_MEMBERS (позволяет серверные mute/r
 - Библиотека пространства (`workspace_badges`, ≤ 20): название 1..32 + картинка — файл этого пространства, загруженный самим администратором (не чужой — бейдж делает файл читаемым всем участникам; не файл стикера; строка `files`, в квоте), PNG / WebP / JPEG ≤ 128 КБ и ≤ 256×256 (размеры сервер берёт из `files.width/height`, измеренных при загрузке). Клиент перед загрузкой обрезает картинку до квадрата и рисует 64×64 WebP (`lib/badgePrepare`). У участника — один бейдж (`workspace_members.badge_id`, `WorkspaceMember.badge_id`); бейдж — свойство членства в пространстве, в DM не показывается.
 - Права: библиотека (создать / переименовать / сменить картинку / удалить) — `MANAGE_MEMBERS` (ADR-0048); назначить / снять — `MANAGE_NICKNAMES` + иерархия `workspaces.outranks` (себе — можно), у ботов бейджа нет (403); список видят все участники (и гости), картинку бейджа читает любой участник пространства (`files.CanRead`, `IsWorkspaceBadge`). Бот — по тем же битам (ADR-0051), `GET …/badges` и `badge_id` у участника — читаются.
 - Доставка как у ролей (ADR-0026): `WorkspaceSnapshot.badges` в READY / WORKSPACE_CREATE, события `BADGE_CREATE` / `BADGE_UPDATE` / `BADGE_DELETE` всем участникам, смена бейджа участника — `WORKSPACE_MEMBER_UPDATE`. Удаление бейджа снимает его у всех (сначала `WORKSPACE_MEMBER_UPDATE` каждому, затем `BADGE_DELETE`); прежняя картинка без ссылок уходит с чисткой сирот (она пропускает живые картинки бейджей).
+
+## Отделы (ADR-0174, миграция 00161)
+- `departments (id, workspace_id, name 1..64, created_at)`, имя уникально в пространстве без учёта регистра (`409 DEPARTMENT_EXISTS`), ≤ 100 (`409 DEPARTMENT_LIMIT`). Участник — максимум в одном: `workspace_members.department_id` (`WorkspaceMember.department_id`); удаление отдела оставляет его людей без отдела.
+- Права: список (`GET …/departments`, READY `WorkspaceSnapshot.departments`) — любой участник, гости и боты тоже; создать / переименовать / удалить (`POST`, `PATCH`, `DELETE …/departments/{departmentId}`) и назначить (`PUT …/members/{userId}/department {departmentId}`, `""` — снять) — `MANAGE_MEMBERS` без иерархии ролей; гостю (`422`) и боту (`403`) отдел не назначается. События: `WORKSPACE_DEPARTMENTS_UPDATE {workspace_id, departments}` — полный список всем участникам; назначение — `WORKSPACE_MEMBER_UPDATE` (при удалении — сначала каждому снятому).
 
 ## Ачивки (ADR-0061, миграции 00061, 00063)
 
