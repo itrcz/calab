@@ -14,7 +14,7 @@ import { openTaskOrTab } from '../../services/taskTab';
 import { dismissInboxItem, loadMentions, markReadUpTo, readAllInboxTasks } from '../../services/mentions';
 import { useBoards } from '../../stores/boards';
 import { useInbox } from '../../stores/inbox';
-import { inboxBadgeCount, inboxRows, noticeUnread, unreadInboxItems, unreadNoticeTasks, type InboxRow } from '../../stores/inboxUnread';
+import { inboxBadgeCount, inboxRows, noticeUnread, unreadInboxItems, unreadNoticeCount, type InboxRow } from '../../stores/inboxUnread';
 import { idAfter, isVoice, useRooms } from '../../stores/rooms';
 import { useSession } from '../../stores/session';
 import { useUi } from '../../stores/ui';
@@ -72,7 +72,7 @@ function InboxBadge(): ReactNode {
   const notices = useInbox((s) => s.notices);
   const chats = useRooms((s) => inboxBadgeCount({ items, loaded, hasMore }, s.readState, s.mentions, s.byId));
   // Unread task notices count like mentions (bug #146): the badge is the whole inbox's unread.
-  const tasks = useBoards((s) => unreadNoticeTasks(notices, s.unread));
+  const tasks = useBoards((s) => unreadNoticeCount(notices, s.unread));
   const total = chats + tasks;
   if (total <= 0) return null;
   return (
@@ -98,7 +98,7 @@ function InboxList(): ReactNode {
   );
   const tasks = useWorkspaces(useShallow((s) => notices.filter((e) => !!s.byId[e.workspaceId])));
   const unread = useRooms(useShallow((s) => unreadInboxItems(mentions, s.readState)));
-  const unreadTasks = useBoards((s) => unreadNoticeTasks(tasks, s.unread));
+  const unreadTasks = useBoards((s) => unreadNoticeCount(tasks, s.unread));
   const unreadOnly = useInbox((s) => s.unreadOnly);
   const allRows = useMemo(() => inboxRows(mentions, tasks), [mentions, tasks]);
   // «Непрочитанные»: the boards' unread set decides a task's newest notice (noticeUnread).

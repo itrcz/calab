@@ -328,7 +328,8 @@ export function inboxNotice(u: TaskUpdate): void {
       boardName: useBoards.getState().boards[task.boardId]?.name ?? '',
       notice: n,
       createdAt: timestampNow(),
-      unread: true,
+      // My view of the task decides (a recipient without a subscription row reads it as read, ADR-0176).
+      unread: task.viewerState ? task.unread : true,
     }),
   );
 }

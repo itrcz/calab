@@ -17,16 +17,16 @@ ON CONFLICT DO NOTHING;
 
 -- name: ListTaskNoticeLog :many
 -- A user's task notices, newest first (one index range scan of a page), each with whether the
--- user has not opened the task since (ADR-0176: a notified subscription row whose seen_at is
--- before the notice); unread_only keeps those.
+-- user has not opened the task since (ADR-0176: the task is unread — notified after seen — and
+-- seen before the notice, so whatever reads the task reads its notices); unread_only keeps those.
 SELECT sqlc.embed(l),
-       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR s.seen_at < l.created_at))::boolean AS unread
+       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < l.created_at)))::boolean AS unread
 FROM task_notice_log l
 LEFT JOIN task_subscribers s ON s.task_id = l.task_id AND s.user_id = l.user_id
 WHERE l.user_id = sqlc.arg('user_id') AND NOT l.dismissed
   AND (sqlc.narg('before')::uuid IS NULL OR l.id < sqlc.narg('before')::uuid)
   AND (NOT sqlc.arg('unread_only')::boolean
-       OR (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR s.seen_at < l.created_at)))
+       OR (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < l.created_at))))
 ORDER BY l.id DESC
 LIMIT sqlc.arg('lim');
 
@@ -37,7 +37,7 @@ LIMIT sqlc.arg('lim');
 -- the distinct tasks. `before` pages by the notice id, so the caller can take another batch
 -- when it filtered rows out.
 SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed,
-       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR s.seen_at < r.created_at))::boolean AS unread
+       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread
 FROM (
     SELECT DISTINCT ON (l.task_id) l.*
     FROM task_notice_log l

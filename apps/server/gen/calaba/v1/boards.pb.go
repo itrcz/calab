@@ -8349,9 +8349,9 @@ type TaskNoticeEntry struct {
 	TaskTitle   string                 `protobuf:"bytes,6,opt,name=task_title,json=taskTitle,proto3" json:"task_title,omitempty"`
 	Notice      *TaskNotice            `protobuf:"bytes,7,opt,name=notice,proto3" json:"notice,omitempty"`
 	CreatedAt   *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// The caller has not opened the task since this notice (ADR-0176): their task_subscribers
-	// row was notified and its seen_at is before the notice. Opening the task reads all of its
-	// notices; a notice without a subscription row is read.
+	// The caller has not opened the task since this notice (ADR-0176): the task is unread for
+	// them (task_subscribers notified after seen) and was seen before the notice. Opening the
+	// task reads all of its notices; a notice without a subscription row is read.
 	Unread        bool   `protobuf:"varint,9,opt,name=unread,proto3" json:"unread,omitempty"`
 	BoardName     string `protobuf:"bytes,10,opt,name=board_name,json=boardName,proto3" json:"board_name,omitempty"`
 	unknownFields protoimpl.UnknownFields

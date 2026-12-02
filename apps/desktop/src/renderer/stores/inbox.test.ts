@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { MessageSchema, TaskNoticeEntrySchema, type TaskNoticeEntry } from '@calaba/protocol';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useInbox } from './inbox';
-import { inboxRows, unreadNoticeTasks } from './inboxUnread';
+import { inboxRows, unreadNoticeCount } from './inboxUnread';
 
 const mention = (id: string) => create(MessageSchema, { id, roomId: 'a' });
 const notice = (id: string, taskId: string) => create(TaskNoticeEntrySchema, { id, taskId });
@@ -90,11 +90,11 @@ describe('useInbox dismiss (CBF-155)', () => {
   });
 });
 
-describe('unreadNoticeTasks (bug #146, ADR-0176)', () => {
+describe('unreadNoticeCount (bug #146, ADR-0176)', () => {
   it('counts the newest notice of the tasks the boards hold unread, once per task', () => {
     const notices = [{ taskId: 't1' }, { taskId: 't1' }, { taskId: 't2' }, { taskId: 't3' }].map((n) => ({ ...n, unread: false }));
-    expect(unreadNoticeTasks(notices, { t1: 'w', t3: 'w', t9: 'w' })).toBe(2);
-    expect(unreadNoticeTasks(notices, {})).toBe(0);
+    expect(unreadNoticeCount(notices, { t1: 'w', t3: 'w', t9: 'w' })).toBe(2);
+    expect(unreadNoticeCount(notices, {})).toBe(0);
   });
   it('counts each notice with its own unread mark (a closed task is not in the boards set)', () => {
     const notices = [
@@ -102,8 +102,8 @@ describe('unreadNoticeTasks (bug #146, ADR-0176)', () => {
       { taskId: 't1', unread: true },
       { taskId: 't2', unread: false },
     ];
-    expect(unreadNoticeTasks(notices, {})).toBe(2);
-    expect(unreadNoticeTasks(notices, { t2: 'w' })).toBe(3);
+    expect(unreadNoticeCount(notices, {})).toBe(2);
+    expect(unreadNoticeCount(notices, { t2: 'w' })).toBe(3);
   });
 });
 

@@ -4322,9 +4322,9 @@ export type TaskNoticeEntry = Message<"calaba.v1.TaskNoticeEntry"> & {
   createdAt?: Timestamp | undefined;
 
   /**
-   * The caller has not opened the task since this notice (ADR-0176): their task_subscribers
-   * row was notified and its seen_at is before the notice. Opening the task reads all of its
-   * notices; a notice without a subscription row is read.
+   * The caller has not opened the task since this notice (ADR-0176): the task is unread for
+   * them (task_subscribers notified after seen) and was seen before the notice. Opening the
+   * task reads all of its notices; a notice without a subscription row is read.
    *
    * @generated from field: bool unread = 9;
    */

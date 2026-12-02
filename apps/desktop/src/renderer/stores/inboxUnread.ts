@@ -85,7 +85,7 @@ export function noticeUnread(e: { unread: boolean; taskId: string }, latest: boo
  * Unread task notices for the title badge (bug #146, ADR-0176): the notices in the inbox shown as
  * unread (noticeUnread), like the row dots. Newest first: the first notice of a task is its latest.
  */
-export function unreadNoticeTasks(notices: ReadonlyArray<{ taskId: string; unread: boolean }>, unread: Readonly<Record<string, string>>): number {
+export function unreadNoticeCount(notices: ReadonlyArray<{ taskId: string; unread: boolean }>, unread: Readonly<Record<string, string>>): number {
   const seen = new Set<string>();
   let n = 0;
   for (const e of notices) {

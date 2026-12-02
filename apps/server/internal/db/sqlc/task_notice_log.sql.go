@@ -126,7 +126,7 @@ func (q *Queries) InsertTaskNotices(ctx context.Context, arg InsertTaskNoticesPa
 
 const listRecentTaskNoticeLog = `-- name: ListRecentTaskNoticeLog :many
 SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed,
-       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR s.seen_at < r.created_at))::boolean AS unread
+       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread
 FROM (
     SELECT DISTINCT ON (l.task_id) l.id, l.user_id, l.task_id, l.kind, l.actor_id, l.message_id, l.text, l.rule_id, l.re_requested, l.due_on, l.days_left, l.created_at, l.dismissed
     FROM task_notice_log l
@@ -213,13 +213,13 @@ func (q *Queries) ListRecentTaskNoticeLog(ctx context.Context, arg ListRecentTas
 
 const listTaskNoticeLog = `-- name: ListTaskNoticeLog :many
 SELECT l.id, l.user_id, l.task_id, l.kind, l.actor_id, l.message_id, l.text, l.rule_id, l.re_requested, l.due_on, l.days_left, l.created_at, l.dismissed,
-       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR s.seen_at < l.created_at))::boolean AS unread
+       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < l.created_at)))::boolean AS unread
 FROM task_notice_log l
 LEFT JOIN task_subscribers s ON s.task_id = l.task_id AND s.user_id = l.user_id
 WHERE l.user_id = $1 AND NOT l.dismissed
   AND ($2::uuid IS NULL OR l.id < $2::uuid)
   AND (NOT $3::boolean
-       OR (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR s.seen_at < l.created_at)))
+       OR (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < l.created_at))))
 ORDER BY l.id DESC
 LIMIT $4
 `
@@ -237,8 +237,8 @@ type ListTaskNoticeLogRow struct {
 }
 
 // A user's task notices, newest first (one index range scan of a page), each with whether the
-// user has not opened the task since (ADR-0176: a notified subscription row whose seen_at is
-// before the notice); unread_only keeps those.
+// user has not opened the task since (ADR-0176: the task is unread — notified after seen — and
+// seen before the notice, so whatever reads the task reads its notices); unread_only keeps those.
 func (q *Queries) ListTaskNoticeLog(ctx context.Context, arg ListTaskNoticeLogParams) ([]ListTaskNoticeLogRow, error) {
 	rows, err := q.db.Query(ctx, listTaskNoticeLog,
 		arg.UserID,
