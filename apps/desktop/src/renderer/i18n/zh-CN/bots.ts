@@ -75,7 +75,7 @@ export const zhBots = {
   'mcpConnect.toLocal': '授权码将返回到这台电脑上的程序（端口 {port}）。',
   'mcpConnect.toHost': '授权码将返回到 {host}。',
   'mcpConnect.warn': '仅当你本人刚刚在 MCP 客户端中发起连接时才允许（请求创建于 {time}）。不要确认别人发给你的链接。',
-  'mcpConnect.revoke': '可在“设置 → 会话”中断开。',
+  'mcpConnect.revoke': '可在“设置 → 安全”中断开。',
   'mcpConnect.allow': '允许',
   'mcpConnect.deny': '拒绝',
   'mcpConnect.allowed': '完成。请返回 MCP 客户端，连接将在那里完成。',

@@ -43,6 +43,7 @@ export const deTwoFactor: DictShape<typeof ruTwoFactor> = {
   'tfa.settings.status': 'Status',
   'tfa.settings.off': 'Aus',
   'tfa.settings.offHint': 'Anmeldung schützen: Neben dem Passwort wird ein Code vom Handy nötig',
+  'tfa.settings.requiredOff': 'Ein Arbeitsbereich, in dem Sie Mitglied sind, verlangt sie: Bis Sie sie einschalten, bleibt er für Sie geschlossen',
   'tfa.settings.on': 'An',
   'tfa.settings.onSince': 'An seit {date}',
   'tfa.settings.enable': 'Einschalten…',

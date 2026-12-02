@@ -42,6 +42,7 @@ export const ruTwoFactor = {
   'tfa.settings.status': 'Статус',
   'tfa.settings.off': 'Выключена',
   'tfa.settings.offHint': 'Защитите вход: кроме пароля понадобится код из приложения на телефоне',
+  'tfa.settings.requiredOff': 'Её требует пространство, в котором вы состоите: пока 2FA не включена, оно для вас закрыто',
   'tfa.settings.on': 'Включена',
   'tfa.settings.onSince': 'Включена с {date}',
   'tfa.settings.enable': 'Включить…',

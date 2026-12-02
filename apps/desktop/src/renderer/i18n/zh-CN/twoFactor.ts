@@ -43,6 +43,7 @@ export const zhTwoFactor: DictShape<typeof ruTwoFactor> = {
   'tfa.settings.status': '状态',
   'tfa.settings.off': '已关闭',
   'tfa.settings.offHint': '保护登录：除密码外，还需要手机上的验证码',
+  'tfa.settings.requiredOff': '你所在的某个空间要求开启：开启之前，该空间对你保持关闭',
   'tfa.settings.on': '已开启',
   'tfa.settings.onSince': '自 {date} 起已开启',
   'tfa.settings.enable': '开启…',

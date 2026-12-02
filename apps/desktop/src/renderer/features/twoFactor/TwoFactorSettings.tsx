@@ -16,7 +16,9 @@ import { SetupWizard } from './SetupWizard';
 /**
  * Settings → «Безопасность» (ADR-0178 §10): the account's factor — status, «Включить» (the
  * wizard), «Создать новые» recovery codes, «Отключить» (password + code). «Отключить» is disabled
- * while a workspace of the account requires the factor (`requiredBy`), naming it.
+ * while a workspace of the account requires the factor (`requiredBy`), naming it. While the factor
+ * is off and a workspace requires it, the status row says so: that workspace is closed to this
+ * person, and READY gives a closed workspace no name to show anywhere else.
  */
 export function TwoFactorCard(): ReactNode {
   const q = useQuery({ queryKey: TWO_FACTOR_KEY, queryFn: () => twoFactorApi.status() });
@@ -35,7 +37,7 @@ export function TwoFactorCard(): ReactNode {
       <Card title={t('tfa.title')} footer={s.enabled ? undefined : t('tfa.settings.signOutNote')}>
         <Row
           label={t('tfa.settings.status')}
-          hint={s.enabled ? (s.confirmedAt ? t('tfa.settings.onSince', { date: fmt.date(timestampDate(s.confirmedAt)) }) : undefined) : t('tfa.settings.offHint')}
+          hint={s.enabled ? (s.confirmedAt ? t('tfa.settings.onSince', { date: fmt.date(timestampDate(s.confirmedAt)) }) : undefined) : t(requiredBy.length > 0 ? 'tfa.settings.requiredOff' : 'tfa.settings.offHint')}
         >
           {s.enabled ? (
             <Badge tone="accent">{t('tfa.settings.on')}</Badge>

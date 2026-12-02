@@ -43,6 +43,7 @@ export const esTwoFactor: DictShape<typeof ruTwoFactor> = {
   'tfa.settings.status': 'Estado',
   'tfa.settings.off': 'Desactivada',
   'tfa.settings.offHint': 'Protege el acceso: además de la contraseña, hará falta un código del teléfono',
+  'tfa.settings.requiredOff': 'La exige un espacio del que formas parte: hasta que la actives, ese espacio seguirá cerrado para ti',
   'tfa.settings.on': 'Activada',
   'tfa.settings.onSince': 'Activada desde el {date}',
   'tfa.settings.enable': 'Activar…',

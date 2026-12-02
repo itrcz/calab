@@ -43,6 +43,7 @@ export const enTwoFactor: DictShape<typeof ruTwoFactor> = {
   'tfa.settings.status': 'Status',
   'tfa.settings.off': 'Off',
   'tfa.settings.offHint': 'Protect sign-in: besides the password, a code from your phone will be needed',
+  'tfa.settings.requiredOff': 'A workspace you belong to requires it: until you turn it on, that workspace stays closed to you',
   'tfa.settings.on': 'On',
   'tfa.settings.onSince': 'On since {date}',
   'tfa.settings.enable': 'Turn on…',

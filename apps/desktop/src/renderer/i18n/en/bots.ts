@@ -75,7 +75,7 @@ export const enBots = {
   'mcpConnect.toLocal': 'The code goes back to a program on this computer (port {port}).',
   'mcpConnect.toHost': 'The code goes back to {host}.',
   'mcpConnect.warn': 'Allow only if you have just started the connection in the MCP client yourself (request made at {time}). Never confirm a link someone sent you.',
-  'mcpConnect.revoke': 'Disconnect it in Settings → Sessions.',
+  'mcpConnect.revoke': 'Disconnect it in Settings → Security.',
   'mcpConnect.allow': 'Allow',
   'mcpConnect.deny': 'Deny',
   'mcpConnect.allowed': 'Done. Go back to the MCP client — it finishes the connection.',
