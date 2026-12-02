@@ -564,7 +564,7 @@ export class BoardsMock {
   }
 
   /** Task notices as the server keeps them (ADR-0141): one row per recipient. */
-  /** When a user last opened a task (task_subscribers.seen_at, CBF-223), by `user|taskId`. */
+  /** When a user last opened a task (task_subscribers.opened_at, CBF-223), by `user|taskId`. */
   private readonly openedAt = new Map<string, Timestamp>();
   private readonly noticeLog: Array<{ id: string; user: string; taskId: string; notice: MessageInitShape<typeof TaskNoticeSchema>; at: Timestamp; dismissed?: boolean }> = [];
 
@@ -640,7 +640,7 @@ export class BoardsMock {
     return {
       entries: entries.slice(0, 50).map((e) => {
         const opened = this.openedAt.get(`${userId}|${e.taskId}`);
-        return { ...e, taskDueOn: this.tasks.get(e.taskId ?? '')?.task.dueOn ?? '', ...(opened ? { seenAt: opened } : {}) };
+        return { ...e, taskDueOn: this.tasks.get(e.taskId ?? '')?.task.dueOn ?? '', ...(opened ? { openedAt: opened } : {}) };
       }),
       hasMore: false,
     };
