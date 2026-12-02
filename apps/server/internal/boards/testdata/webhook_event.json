@@ -73,6 +73,7 @@
     "parent_id": "",
     "position": 0,
     "priority": "TASK_PRIORITY_HIGH",
+    "project_id": "",
     "relations": [],
     "releases": [],
     "room_id": "",
