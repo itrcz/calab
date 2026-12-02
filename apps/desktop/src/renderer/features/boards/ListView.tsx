@@ -67,7 +67,7 @@ export type Item =
   | { kind: 'sub'; key: string; label: ReactNode; count: number }
   | { kind: 'row'; id: string; depth: 0 | 1; last: boolean; context: boolean };
 
-type Row = Extract<Item, { kind: 'row' }>;
+export type Row = Extract<Item, { kind: 'row' }>;
 
 /** What a group's «+» presets in «Новая задача». */
 export interface GroupCreate {
@@ -629,7 +629,7 @@ export function toggleGroup(boardId: string, key: string): void {
  * grouping), icon + name, count («5 / 6» when context parents add rows), points; «+» on the right
  * opens «Новая задача» with the group's status / priority. `priority` undefined = none.
  */
-const GroupHeader = memo(function GroupHeader({
+export const GroupHeader = memo(function GroupHeader({
   boardId,
   index,
   onToggle,

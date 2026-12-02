@@ -5626,6 +5626,23 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await expect(win.getByTestId('recent-empty')).toBeVisible();
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-my-recent-empty');
+  // CBF-232: «Мои задачи» — «Фокус» by default: Срочные → Активные (→ Бэклог), folding, «скрыто N».
+  await scope.getByRole('radio', { name: 'Назначены' }).click();
+  const myView = win.getByTestId('my-tasks-view');
+  await expect(myView.getByTestId('list-group')).toHaveCount(2); // Срочные (CAL-3), Активные (CAL-4, MKT-2)
+  await win.mouse.move(0, 0);
+  // axe off: the title bar's inbox button fails on main already (docs/09 backlog, PR #373 debt).
+  await checkpoint(shot, 'boards-my-focus', { axe: false });
+  await myView.getByTestId('list-group').filter({ hasText: 'Активные' }).getByTestId('list-group-toggle').click();
+  await expect(myView.getByTestId('list-group').filter({ hasText: 'Активные' })).toHaveAttribute('data-collapsed', 'true');
+  await win.getByTestId('my-filter').click();
+  await win.getByTestId('my-filter-due-overdue').click();
+  await win.keyboard.press('Escape');
+  await expect(myView.getByTestId('my-hidden')).toContainText('2'); // CAL-4 и MKT-2 уронены фильтром
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-my-focus-folded', { axe: false }); // the same axe debt
+  await win.getByTestId('my-hidden-clear').click();
+  await expect(myView.getByTestId('my-hidden')).toHaveCount(0);
   await firstBoard.click();
   await win.getByTestId('view-list').click();
   const rows = win.getByTestId('list-row');

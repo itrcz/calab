@@ -2,7 +2,7 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { TaskPriority, TaskSchema, type Task } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_MY_FILTER, matchMine, migrateMyFilter, myFilterCount, sortMine } from './myTasks';
+import { EMPTY_MY_FILTER, matchMine, migrateMyFilter, myFilterCount, sortMine, migrateMyGroupBy } from './myTasks';
 
 const task = (id: string, p: { c?: number; u?: number; priority?: TaskPriority; dueOn?: string; boardId?: string } = {}): Task => {
   const { c = 0, u = 0, ...rest } = p;
@@ -49,4 +49,14 @@ describe('matchMine', () => {
 describe('filter storage', () => {
   it('counts conditions, not values', () => expect(myFilterCount({ priorities: [1, 2], due: 'overdue', boards: [] })).toBe(2));
   it('sanitises garbage', () => expect(migrateMyFilter({ priorities: ['x', 2], due: 'nope', boards: 5 })).toEqual({ priorities: [2], due: 'any', boards: [] }));
+});
+
+describe('grouping storage (CBF-232)', () => {
+  it('the new field wins; the old «по доскам» toggle maps on → board, off / absent → focus', () => {
+    expect(migrateMyGroupBy('board', true)).toBe('board');
+    expect(migrateMyGroupBy('none', false)).toBe('none');
+    expect(migrateMyGroupBy(undefined, true)).toBe('board');
+    expect(migrateMyGroupBy(undefined, false)).toBe('focus');
+    expect(migrateMyGroupBy('junk', 'junk')).toBe('focus');
+  });
 });

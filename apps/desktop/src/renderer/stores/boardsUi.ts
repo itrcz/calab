@@ -4,7 +4,7 @@ import { persist } from 'zustand/middleware';
 import { migrateActivityTab, type ActivityTab } from '../lib/boards/activity';
 import { EMPTY_FILTER, type FilterState } from '../lib/boards/filter';
 import type { TimelineGroup, Zoom } from '../lib/boards/timeline';
-import { EMPTY_MY_FILTER, isMySort, migrateMyFilter, type MyFilter, type MySort } from '../lib/boards/myTasks';
+import { EMPTY_MY_FILTER, isMySort, migrateMyFilter, migrateMyGroupBy, type MyFilter, type MyGroupBy, type MySort } from '../lib/boards/myTasks';
 import { isRecentSort, type RecentSort } from '../lib/boards/recentSort';
 import { isCompletion, migrateCompletion, type Completion } from '../lib/boards/completion';
 import { migrateRowProps, type RowProp } from '../lib/boards/rowProps';
@@ -117,8 +117,9 @@ interface BoardsUiState {
   /** «Мои задачи → Недавние»: ordering (by the time I opened the task by default, CBF-223). */
   recentSort: RecentSort;
   setRecentSort: (v: RecentSort) => void;
-  myGroup: boolean;
-  setMyGroup: (v: boolean) => void;
+  /** «Мои задачи» grouping (CBF-232): «Фокус» by default; the old boolean `myGroup` migrates. */
+  myGroupBy: MyGroupBy;
+  setMyGroupBy: (v: MyGroupBy) => void;
   myFilter: MyFilter;
   setMyFilter: (v: MyFilter) => void;
   /** Collapsed board categories (ADR-0058 §1: local to the client), persisted. */
@@ -191,8 +192,8 @@ export const useBoardsUi = create<BoardsUiState>()(
       setMySort: (mySort) => set({ mySort }),
       recentSort: 'viewed',
       setRecentSort: (recentSort) => set({ recentSort }),
-      myGroup: false,
-      setMyGroup: (myGroup) => set({ myGroup }),
+      myGroupBy: 'focus',
+      setMyGroupBy: (myGroupBy) => set({ myGroupBy }),
       myFilter: EMPTY_MY_FILTER,
       setMyFilter: (myFilter) => set({ myFilter }),
       collapsedCats: {},
@@ -240,11 +241,11 @@ export const useBoardsUi = create<BoardsUiState>()(
     {
       name: 'calaba-boards-ui',
       version: 1,
-      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroup: s.myGroup, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, collapsedCats: s.collapsedCats, watchersOpen: s.watchersOpen, propsWidth: s.propsWidth }),
+      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroupBy: s.myGroupBy, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, collapsedCats: s.collapsedCats, watchersOpen: s.watchersOpen, propsWidth: s.propsWidth }),
       // A stored value from an older / foreign build must not break the panel.
       merge: (stored, cur) => {
-        // `panelWide` (the side panel's ⌘\, gone in 3.4.1) of an older build is dropped.
-        const { panelWide: _wide, ...p } = (stored ?? {}) as Partial<BoardsUiState> & { panelWide?: unknown };
+        // `panelWide` (the side panel's ⌘\, gone in 3.4.1) and the old `myGroup` toggle are dropped.
+        const { panelWide: _wide, myGroup, ...p } = (stored ?? {}) as Partial<BoardsUiState> & { panelWide?: unknown; myGroup?: unknown };
         const cats = p.collapsedCats && typeof p.collapsedCats === 'object' ? p.collapsedCats : cur.collapsedCats;
         return {
           ...cur,
@@ -253,7 +254,7 @@ export const useBoardsUi = create<BoardsUiState>()(
           myCompletion: isCompletion(p.myCompletion) ? p.myCompletion : cur.myCompletion,
           mySort: isMySort(p.mySort) ? p.mySort : cur.mySort,
           recentSort: isRecentSort(p.recentSort) ? p.recentSort : cur.recentSort,
-          myGroup: typeof p.myGroup === 'boolean' ? p.myGroup : cur.myGroup,
+          myGroupBy: migrateMyGroupBy(p.myGroupBy, myGroup),
           myFilter: migrateMyFilter(p.myFilter),
           activityTab: migrateActivityTab(p.activityTab),
           collapsedCats: cats,
