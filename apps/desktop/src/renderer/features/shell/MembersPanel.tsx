@@ -8,7 +8,7 @@ import { cx } from '../../components/ui';
 import { usePrefs } from '../../stores/prefs';
 import { type MessageKey, t, useLocale } from '../../i18n';
 import { greetingRoomId, useRooms } from '../../stores/rooms';
-import { useConnectingRing, useVoiceStateOf, useVoiceStates } from '../../stores/voicePending';
+import { useConnectingRing, useVoiceStateOf } from '../../stores/voicePending';
 import { useVoice } from '../../stores/voice';
 import { isGuest, useMemberName, useRoleLook, useWorkspaces } from '../../stores/workspaces';
 import { BotBadge, GuestBadge, roleTextClass, roleTextStyle } from '../people/MemberBits';
@@ -20,7 +20,8 @@ import { MusicianIcon, SelfVoiceStateIcons, VoiceStateIcons } from '../voice/Voi
 import { JustJoinedDot } from '../voice/JustJoinedDot';
 import { joinedAtMs } from '../../lib/justJoined';
 import { useMobile } from '../../lib/mobile';
-import { customStatusLine, groupMembers, memberActivity, memberSecondLine, nameOf } from '../people/members';
+import { customStatusLine, isOnline, memberActivity, memberSecondLine, nameOf } from '../people/members';
+import { ALL_MEMBERS, NO_DEPARTMENT, collapsedKey, groupByDepartment, loadCollapsed, saveCollapsed } from '../people/departments';
 import { openProfile as openFullProfile } from '../people/actions';
 import { useUpcomingBirthdays } from '../people/upcomingBirthdays';
 import { cardDueAt, formatBirthdayShort, greetZone } from '../../lib/birthday';
@@ -44,51 +45,31 @@ export const ROLE_LABEL: Record<WorkspaceRole, MessageKey> = {
 };
 
 /**
- * Members column (docs/09 #12): 240 px next to the chat from MEMBERS_COLUMN_MIN, a floating
- * panel below it (Esc closes it: services/hotkeys.ts). Groups «В сети» / «Не в сети», each ordered owner → admins →
- * members → guests, then «Боты» (ADR-0031: bots are not people online or offline — their own
- * section, like Discord's apps). With a handful of built-in roles, role headers would mostly be groups of
- * one, so the role shows as the name colour (+ RoleMark: crown / shield) instead — the Discord look without
- * the noise. Click → profile, right click → member menu.
+ * Members column (docs/09 #12, ADR-0174): 240 px next to the chat from MEMBERS_COLUMN_MIN, a floating
+ * panel below it (Esc closes it: services/hotkeys.ts). People by department — a collapsible section
+ * per department with someone in it, by name in the UI locale, «Без отдела» last; no departments —
+ * one «Участники» list. Inside a section people go by name; the role shows as the name colour (+
+ * RoleMark), presence as the avatar dot (an offline row is dimmed by its own subscription). Then
+ * «Боты» (ADR-0031) and «Гости» (ADR-0098 §3). The column does not subscribe to presence or voice:
+ * a presence change re-renders one row, not the grouping. Click → profile, right click → member menu.
  */
 export function MembersPanel({ workspaceId, floating = false, drawer = false }: { workspaceId: string; floating?: boolean; drawer?: boolean }): ReactNode {
   const members = useWorkspaces((s) => s.byId[workspaceId]?.members);
-  const presences = useWorkspaces((s) => s.presences);
-  const voice = useVoiceStates(workspaceId); // + me while connecting (optimistic join)
+  const departments = useWorkspaces((s) => s.byId[workspaceId]?.departments ?? NONE);
+  const locale = useLocale();
   // Guests still knocking (ADR-0040) are not in yet: only in «Ожидают подтверждения», not as members.
   const knocking = useKnockingKey(workspaceId);
   const groups = useMemo(() => {
     const out = knocking ? new Set(knocking.split(',')) : null;
     const list = Object.values(members ?? {});
-    return groupMembers(out ? list.filter((m) => !out.has(m.user?.id ?? '')) : list, presences, voice);
-  }, [members, presences, voice, knocking]);
+    return groupByDepartment(out ? list.filter((m) => !out.has(m.user?.id ?? '')) : list, departments, locale);
+  }, [members, departments, knocking, locale]);
   const [profile, setProfile] = useState<string | null>(null);
   // Stable: a new closure per row each render defeated MemberRow's memo (every presence change
   // re-rendered every row). A row closes only its own card: a late close from the previous row
   // (Radix dismiss / close focus) must not wipe the card another row just opened.
   const openProfile = useCallback((userId: string | null, open: boolean) => setProfile((cur) => (open ? userId : cur === userId ? null : cur)), []);
-
-  const section = (key: 'on' | 'off' | 'bots', title: string, list: WorkspaceMember[]): ReactNode =>
-    list.length > 0 ? (
-      <section aria-labelledby={`members-${key}`} className="mt-4 flex flex-col first:mt-0 mobile:mt-0">
-        <h3 id={`members-${key}`} className="px-2 pb-1 text-micro font-semibold uppercase tracking-wide text-faint mobile:flex mobile:h-11 mobile:items-center mobile:px-1 mobile:pb-0">
-          {title} — {list.length}
-        </h3>
-        <ul className="flex flex-col gap-px mobile:gap-0">
-          {list.map((m) => (
-            <li key={m.user?.id}>
-              <MemberRow
-                workspaceId={workspaceId}
-                member={m}
-                offline={key === 'off'}
-                open={profile === m.user?.id}
-                onOpenProfile={openProfile}
-              />
-            </li>
-          ))}
-        </ul>
-      </section>
-    ) : null;
+  const [collapsed, toggle] = useCollapsedSections(workspaceId);
 
   return (
     <aside
@@ -105,14 +86,139 @@ export function MembersPanel({ workspaceId, floating = false, drawer = false }: 
       {drawer ? <DrawerDial workspaceId={workspaceId} /> : null}
       <AdmissionsGroup workspaceId={workspaceId} />
       <BirthdaysSection workspaceId={workspaceId} />
-      {section('on', t('members.online'), groups.online)}
-      {section('off', t('members.offline'), groups.offline)}
-      {section('bots', t('bots.section'), groups.bots)}
-      <GuestsSection workspaceId={workspaceId} guests={groups.guests} online={groups.guestsOnline} profile={profile} onOpenProfile={openProfile} />
-      {groups.online.length + groups.offline.length + groups.bots.length + groups.guests.length === 0 ? <p className="px-2 text-body text-muted">{t('people.empty')}</p> : null}
+      {groups.sections.map((sec) => (
+        <MemberSection
+          key={sec.id || 'none'}
+          workspaceId={workspaceId}
+          sectionId={sec.id}
+          title={sec.id === ALL_MEMBERS ? t('shell.members') : sec.id === NO_DEPARTMENT ? t('departments.none') : sec.name}
+          members={sec.members}
+          open={!collapsed.has(sec.id)}
+          onToggle={toggle}
+          profile={profile}
+          onOpenProfile={openProfile}
+        />
+      ))}
+      {groups.bots.length > 0 ? (
+        <section aria-labelledby="members-bots" className="mt-4 flex flex-col first:mt-0 mobile:mt-0" data-testid="members-bots">
+          <h3 id="members-bots" className={PLAIN_HEADER}>
+            {t('bots.section')} — {groups.bots.length}
+          </h3>
+          <MemberList workspaceId={workspaceId} members={groups.bots} profile={profile} onOpenProfile={openProfile} />
+        </section>
+      ) : null}
+      <GuestsSection workspaceId={workspaceId} guests={groups.guests} profile={profile} onOpenProfile={openProfile} />
+      {groups.sections.length + groups.bots.length + groups.guests.length === 0 ? <p className="px-2 text-body text-muted">{t('people.empty')}</p> : null}
     </aside>
   );
 }
+
+/**
+ * Collapsed department sections (ADR-0174 §5): per user and workspace in localStorage (read once
+ * per key; storage failures leave everything open). The toggle is stable.
+ */
+function useCollapsedSections(workspaceId: string): [ReadonlySet<string>, (id: string) => void] {
+  const me = useSession((s) => s.me?.user?.id ?? '');
+  const key = collapsedKey(me, workspaceId);
+  const [state, setState] = useState(() => ({ key, ids: loadCollapsed(key) }));
+  if (state.key !== key) setState({ key, ids: loadCollapsed(key) });
+  const toggle = useCallback(
+    (id: string) =>
+      setState((s) => {
+        const ids = new Set(s.ids);
+        if (!ids.delete(id)) ids.add(id);
+        saveCollapsed(s.key, ids);
+        return { key: s.key, ids };
+      }),
+    [],
+  );
+  return [state.key === key ? state.ids : NO_IDS, toggle];
+}
+
+const NO_IDS: ReadonlySet<string> = new Set();
+
+/** A section title that does not fold («Боты», the single «Участники» list). */
+const PLAIN_HEADER = 'px-2 pb-1 text-micro font-semibold uppercase tracking-wide text-faint mobile:flex mobile:h-11 mobile:items-center mobile:px-1 mobile:pb-0';
+
+/** The rows of a section; each row is memoised and subscribes to its own presence / voice. */
+function MemberList({
+  workspaceId,
+  members,
+  profile,
+  onOpenProfile,
+}: {
+  workspaceId: string;
+  members: WorkspaceMember[];
+  profile: string | null;
+  onOpenProfile: (userId: string | null, open: boolean) => void;
+}): ReactNode {
+  return (
+    <ul className="flex flex-col gap-px mobile:gap-0">
+      {members.map((m) => (
+        <li key={m.user?.id}>
+          <MemberRow workspaceId={workspaceId} member={m} open={profile === m.user?.id} onOpenProfile={onOpenProfile} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A section header: chevron, title, count — one look for departments and «Гости». */
+function SectionToggle({ id, open, onClick, children }: { id: string; open: boolean; onClick: () => void; children: ReactNode }): ReactNode {
+  return (
+    <h3 id={id} className="text-micro font-semibold uppercase tracking-wide text-faint">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onClick}
+        className="flex w-full min-w-0 items-center gap-1 rounded-[var(--radius-control)] px-2 pb-1 text-left uppercase hover:text-fg mobile:h-11 mobile:px-1 mobile:pb-0"
+      >
+        <ChevronRight className={cx('size-3 shrink-0 transition-transform duration-[var(--motion-fast)]', open && 'rotate-90')} aria-hidden />
+        <span className="min-w-0 truncate">{children}</span>
+      </button>
+    </h3>
+  );
+}
+
+/** One department (or «Без отдела» / «Участники») of the column (ADR-0174 §5), collapsible. */
+const MemberSection = memo(function MemberSection({
+  workspaceId,
+  sectionId,
+  title,
+  members,
+  open,
+  onToggle,
+  profile,
+  onOpenProfile,
+}: {
+  workspaceId: string;
+  sectionId: string;
+  title: string;
+  members: WorkspaceMember[];
+  open: boolean;
+  onToggle: (id: string) => void;
+  profile: string | null;
+  onOpenProfile: (userId: string | null, open: boolean) => void;
+}): ReactNode {
+  const key = sectionId === ALL_MEMBERS ? 'all' : sectionId || 'none';
+  const domId = `members-sec-${key}`;
+  // The single «Участники» list (no departments) does not fold: there is nothing else to see.
+  const all = sectionId === ALL_MEMBERS;
+  return (
+    <section aria-labelledby={domId} className="mt-4 flex flex-col first:mt-0 mobile:mt-0" data-testid="members-section" data-section={key}>
+      {all ? (
+        <h3 id={domId} className={PLAIN_HEADER}>
+          {title} — {members.length}
+        </h3>
+      ) : (
+        <SectionToggle id={domId} open={open} onClick={() => onToggle(sectionId)}>
+          {title} — {members.length}
+        </SectionToggle>
+      )}
+      {open || all ? <MemberList workspaceId={workspaceId} members={members} profile={profile} onOpenProfile={onOpenProfile} /> : null}
+    </section>
+  );
+});
 
 /** More guests than this and the group starts collapsed (ADR-0098 §3). */
 const GUESTS_OPEN_MAX = 5;
@@ -120,19 +226,17 @@ const GUESTS_OPEN_MAX = 5;
 /**
  * «Гости · N» (ADR-0098 §3): guests expire after 48 h without activity, but a crowd of them can
  * still fill the column, so they are one collapsible group; collapsed by default above 5, the
- * choice is kept per workspace in prefs. Rows are the usual MemberRow (presence is the second line:
+ * choice is kept per workspace in prefs. Rows are the usual MemberRow (presence is the avatar dot:
  * the member record carries no last-activity time).
  */
 const GuestsSection = memo(function GuestsSection({
   workspaceId,
   guests,
-  online,
   profile,
   onOpenProfile,
 }: {
   workspaceId: string;
   guests: WorkspaceMember[];
-  online: ReadonlySet<string>;
   profile: string | null;
   onOpenProfile: (userId: string | null, open: boolean) => void;
 }): ReactNode {
@@ -141,26 +245,10 @@ const GuestsSection = memo(function GuestsSection({
   const open = chosen ?? guests.length <= GUESTS_OPEN_MAX;
   return (
     <section aria-labelledby="members-guests" className="mt-4 flex flex-col first:mt-0 mobile:mt-0" data-testid="members-guests">
-      <h3 id="members-guests" className="text-micro font-semibold uppercase tracking-wide text-faint">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => usePrefs.getState().setPrefs({ guestsOpen: { ...usePrefs.getState().guestsOpen, [workspaceId]: !open } })}
-          className="flex w-full items-center gap-1 rounded-[var(--radius-control)] px-2 pb-1 text-left uppercase hover:text-fg mobile:h-11 mobile:px-1 mobile:pb-0"
-        >
-          <ChevronRight className={cx('size-3 shrink-0 transition-transform duration-[var(--motion-fast)]', open && 'rotate-90')} aria-hidden />
-          {t('former.guestsGroup', { n: guests.length })}
-        </button>
-      </h3>
-      {open ? (
-        <ul className="flex flex-col gap-px mobile:gap-0">
-          {guests.map((m) => (
-            <li key={m.user?.id}>
-              <MemberRow workspaceId={workspaceId} member={m} offline={!online.has(m.user?.id ?? '')} open={profile === m.user?.id} onOpenProfile={onOpenProfile} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <SectionToggle id="members-guests" open={open} onClick={() => usePrefs.getState().setPrefs({ guestsOpen: { ...usePrefs.getState().guestsOpen, [workspaceId]: !open } })}>
+        {t('former.guestsGroup', { n: guests.length })}
+      </SectionToggle>
+      {open ? <MemberList workspaceId={workspaceId} members={guests} profile={profile} onOpenProfile={onOpenProfile} /> : null}
     </section>
   );
 });
@@ -349,13 +437,11 @@ const NONE: never[] = [];
 const MemberRow = memo(function MemberRow({
   workspaceId,
   member: m,
-  offline,
   open,
   onOpenProfile,
 }: {
   workspaceId: string;
   member: WorkspaceMember;
-  offline: boolean;
   open: boolean;
   onOpenProfile: (userId: string | null, open: boolean) => void;
 }): ReactNode {
@@ -366,6 +452,10 @@ const MemberRow = memo(function MemberRow({
   const userId = u?.id ?? '';
   const onOpenChange = useCallback((o: boolean) => onOpenProfile(u?.id ?? null, o), [onOpenProfile, u?.id]);
   const v = useVoiceStateOf(workspaceId, userId);
+  // Offline look (dimmed avatar, muted name): a primitive of this row only. Someone in voice counts
+  // as online even if their presence lags; bots are never «offline» (ADR-0031).
+  const present = useWorkspaces((s) => isOnline(s.presences[userId]?.status));
+  const offline = !present && !v?.roomId && !u?.isBot;
   const isMe = useSession((s) => s.me?.user?.id === userId);
   const connectingRing = useConnectingRing(workspaceId, userId, v?.pending ?? false);
   const roomName = useRooms((s) => (v?.roomId ? s.byId[v.roomId]?.name : undefined));

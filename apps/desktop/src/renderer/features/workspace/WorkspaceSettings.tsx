@@ -10,7 +10,7 @@ import { CanvasSettingsTab } from '../canvas/CanvasSettings';
 import { audioTierKbps, ConcreteScreenSharePreset, CANVAS_BITS, canvasPermissions, DISK_BITS, diskPermissions, IdentityFeature, WIKI_BITS, wikiPermissions, WorkspaceRole, WorkspaceVisibility, type Invite, ScreenSharePreset } from '@calaba/protocol';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AudioLines, Ban, DoorOpen, Flag, Bot as BotIcon, Cake, Copy, Gem, HardDrive, KeyRound, BookOpen, Shapes, AppWindow, Library, Lock, Search, Settings2, Shield, Sparkles, Trash2, TriangleAlert, Upload, UserMinus, UserPlus, Users } from 'lucide-react';
+import { AudioLines, Ban, Building2, DoorOpen, Flag, Bot as BotIcon, Cake, Copy, Gem, HardDrive, KeyRound, BookOpen, Shapes, AppWindow, Library, Lock, Search, Settings2, Shield, Sparkles, Trash2, TriangleAlert, Upload, UserMinus, UserPlus, Users } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { confirmAction } from '../../components/Confirm';
@@ -24,7 +24,7 @@ import { api, thumbnailPath, uploadFile, uploadPath } from '../../lib/api/endpoi
 import { fmt, type TimeFormatPref } from '../../lib/format';
 import { ICON_SIDE, IMAGE_ACCEPT, avatarFile } from '../../lib/image';
 import { workspaceInitials } from '../../lib/initials';
-import { can, settingsAccess, workspacePerms } from '../../lib/permissions';
+import { can, mayManageMembers, settingsAccess, workspacePerms } from '../../lib/permissions';
 import { TempRoomsCards } from './TempRoomsCards';
 import { PrivacyCard } from './PrivacyCard';
 import { inviteUrl } from '../../services/links';
@@ -36,7 +36,9 @@ import { MAX_USES } from '../people/RoomLinkTab';
 import { ROLE_LABEL } from '../shell/MembersPanel';
 import { matchMember } from '../people/memberPickItems';
 import { parseQuery } from '../../lib/memberSearch';
-import { canEditMemberBirthday, canRemoveMember, canRenameMember } from '../people/members';
+import { canEditMemberBirthday, canRemoveMember, canRenameMember, canSetMemberDepartment } from '../people/members';
+import { DepartmentSelect } from '../people/ProfileDepartment';
+import { DepartmentsEditor } from './DepartmentsEditor';
 import { MemberBirthdayDialog } from '../people/MemberBirthdayDialog';
 import { MemberBirthdaysTable } from './MemberBirthdaysTable';
 import { NickInline } from '../people/NickInline';
@@ -422,20 +424,25 @@ const FILTER_ROLE: Record<Exclude<RoleFilter, 'all'>, WorkspaceRole> = {
  * «Участники» (docs/09 #26): search (nickname or profile name) + role filter on top; each row —
  * the name in its role colour + RoleMark, editable in place for who may rename (NickInline; the
  * same right and API as «Изменить ник» in the member menu), 🎂 «Изменить день рождения»
- * (docs/09 #77), the role select and «Исключить». With MANAGE_NICKNAMES, «Дни рождения» opens
- * the table of every member's date (MemberBirthdaysTable).
+ * (docs/09 #77), the department select (ADR-0174, MANAGE_MEMBERS, once the workspace has
+ * departments), the role select and «Исключить». With MANAGE_NICKNAMES, «Дни рождения» opens the
+ * table of every member's date (MemberBirthdaysTable); with MANAGE_MEMBERS, «Отделы» opens the
+ * department editor (DepartmentsEditor).
  */
 function MembersTab({ workspaceId }: { workspaceId: string }): ReactNode {
   const entry = useWorkspaces((s) => s.byId[workspaceId]);
   const me = useSession((s) => s.me?.user?.id ?? '');
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<RoleFilter>('all');
-  const [view, setView] = useState<'list' | 'birthdays'>('list');
+  const [view, setView] = useState<'list' | 'birthdays' | 'departments'>('list');
   const [birthdayOf, setBirthdayOf] = useState<string | null>(null);
   if (!entry) return null;
   const myRoles = rolesOf(entry, me);
   const manageBirthdays = can(workspacePerms(myRoles), 'MANAGE_NICKNAMES');
   if (view === 'birthdays' && manageBirthdays) return <MemberBirthdaysTable workspaceId={workspaceId} onBack={() => setView('list')} />;
+  const manageMembers = mayManageMembers(myRoles);
+  if (view === 'departments' && manageMembers) return <DepartmentsEditor workspaceId={workspaceId} onBack={() => setView('list')} />;
+  const departments = entry.departments.length > 0 && manageMembers;
   const owner = entry.role === WorkspaceRole.OWNER;
   const nameOf = (m: (typeof entry.members)[string]): string => m.nickname || m.user?.displayName || '';
   // The one people matcher (CBF-175): names, username, email, phone, extension; «ё» = «е», many words.
@@ -481,6 +488,11 @@ function MembersTab({ workspaceId }: { workspaceId: string }): ReactNode {
             <Cake className="size-4" aria-hidden /> {t('birthday.tableTitle')}
           </Button>
         ) : null}
+        {manageMembers ? (
+          <Button variant="secondary" onClick={() => setView('departments')} data-testid="open-departments">
+            <Building2 className="size-4" aria-hidden /> {t('departments.tab')}
+          </Button>
+        ) : null}
       </div>
       {filter === 'guest' ? (
         <p className="text-caption text-muted" data-testid="guest-expiry-hint">
@@ -515,6 +527,14 @@ function MembersTab({ workspaceId }: { workspaceId: string }): ReactNode {
                   </IconButton>
                 ) : manageBirthdays ? (
                   <span className="w-8 shrink-0" aria-hidden />
+                ) : null}
+                {/* Department column (ADR-0174): 160 px; empty for guests and bots, who have none. */}
+                {departments ? (
+                  canSetMemberDepartment(myRoles, m) ? (
+                    <DepartmentSelect workspaceId={workspaceId} userId={u.id} label={t('departments.of', { name })} className="w-40 shrink-0" />
+                  ) : (
+                    <span className="w-40 shrink-0" aria-hidden />
+                  )
                 ) : null}
                 {/* Role column: a fixed 176 px, so plain labels and pop-ups share one left edge. */}
                 {editable ? (

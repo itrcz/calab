@@ -499,6 +499,10 @@ export function applyDispatch(ev: DispatchEvent): void {
     case 'badgeDelete':
       useWorkspaces.getState().removeBadge(e.value.workspaceId, e.value.badgeId);
       return;
+    // Departments (ADR-0174): the whole list; members that lost a deleted one came just before.
+    case 'workspaceDepartmentsUpdate':
+      useWorkspaces.getState().setDepartments(e.value.workspaceId, e.value.departments);
+      return;
     // The workspace's achievement catalog changed (ADR-0061 amendment 1): mounted users refetch
     // it (ETag → usually 304), the rest of the cache turns stale.
     case 'workspaceAchievementsUpdate':

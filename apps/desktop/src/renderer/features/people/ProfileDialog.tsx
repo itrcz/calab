@@ -31,6 +31,7 @@ import { RoleChipList, rolePickItem } from './RoleChipList';
 import { BotBadge, GuestBadge, roleTextClass, roleTextStyle } from './MemberBits';
 import { BotActions, BotAvatarControls, BotDetails, BotHandle } from './BotProfile';
 import { EditBadge } from './ProfileBadge';
+import { ProfileDepartment } from './ProfileDepartment';
 import { BadgeOrRoleMark } from './MemberBadge';
 import { MemberContextMenu, useMemberActions } from './MemberContextMenu';
 import { NOTE_MAX, createNoteSaver, type NoteSaveState, type NoteSaver } from './noteSaver';
@@ -174,6 +175,7 @@ export function ProfileDialog({
               {u.isBot ? null : <ClientVersion userId={userId} />}
               <BirthdayInfo userId={userId} variant="line" />
               <EditBirthday workspaceId={workspaceId} userId={userId} />
+              <ProfileDepartment workspaceId={workspaceId} userId={userId} variant="line" />
               <EditBadge workspaceId={workspaceId} userId={userId} />
 
               <div className="mt-4 flex items-center gap-2">

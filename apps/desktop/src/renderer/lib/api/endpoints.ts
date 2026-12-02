@@ -165,6 +165,13 @@ import {
   SetMemberRolesRequestSchema,
   SetMemberRolesResponseSchema,
   ListBadgesResponseSchema,
+  ListDepartmentsResponseSchema,
+  CreateDepartmentRequestSchema,
+  CreateDepartmentResponseSchema,
+  UpdateDepartmentRequestSchema,
+  UpdateDepartmentResponseSchema,
+  SetMemberDepartmentRequestSchema,
+  SetMemberDepartmentResponseSchema,
   ListAchievementsResponseSchema,
   ListMemberAchievementsResponseSchema,
   MemberAchievementSchema,
@@ -425,6 +432,24 @@ export const api = {
     /** "" clears → WORKSPACE_MEMBER_UPDATE. */
     setMember: (workspaceId: string, userId: string, badgeId: string) =>
       call('PUT', `/api/workspaces/${workspaceId}/members/${userId}/badge`, SetMemberBadgeResponseSchema, body(SetMemberBadgeRequestSchema, { badgeId })),
+  },
+  /**
+   * Departments (ADR-0174): the list for any member; create / rename / delete and assigning with
+   * MANAGE_MEMBERS (no role hierarchy; not guests, not bots). Changes → WORKSPACE_DEPARTMENTS_UPDATE
+   * (the whole list) / WORKSPACE_MEMBER_UPDATE.
+   */
+  departments: {
+    list: (workspaceId: string) => call('GET', `/api/workspaces/${workspaceId}/departments`, ListDepartmentsResponseSchema),
+    /** 201; 409 DEPARTMENT_EXISTS (the name, ignoring case) / DEPARTMENT_LIMIT (100); 422 = bad name. */
+    create: (workspaceId: string, name: string) =>
+      call('POST', `/api/workspaces/${workspaceId}/departments`, CreateDepartmentResponseSchema, body(CreateDepartmentRequestSchema, { name })),
+    rename: (workspaceId: string, departmentId: string, name: string) =>
+      call('PATCH', `/api/workspaces/${workspaceId}/departments/${departmentId}`, UpdateDepartmentResponseSchema, body(UpdateDepartmentRequestSchema, { name })),
+    /** 204: its members are left without one (WORKSPACE_MEMBER_UPDATE each, then the list). */
+    remove: (workspaceId: string, departmentId: string) => callEmpty('DELETE', `/api/workspaces/${workspaceId}/departments/${departmentId}`),
+    /** "" clears → WORKSPACE_MEMBER_UPDATE. */
+    setMember: (workspaceId: string, userId: string, departmentId: string) =>
+      call('PUT', `/api/workspaces/${workspaceId}/members/${userId}/department`, SetMemberDepartmentResponseSchema, body(SetMemberDepartmentRequestSchema, { departmentId })),
   },
   /**
    * Achievements (ADR-0061, amendment 1): the workspace catalog — read by any member (archived

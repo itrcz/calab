@@ -2,14 +2,12 @@ import {
   PresenceStatus,
   RoomType,
   WorkspaceRole,
-  type Presence,
   type Role,
   type RoleBits,
   type Room,
   type VoiceState,
   type WorkspaceMember,
 } from '@calaba/protocol';
-import { getLocale } from '../../i18n';
 import { can, mayManageMembers, mayModerateVoice, mayMoveVoice, roomPerms, workspacePerms } from '../../lib/permissions';
 import { canAssignRole, legacyRoles, roleActor, rolesOfMember, topRole } from '../../lib/roles';
 
@@ -36,41 +34,6 @@ export function roleRank(r: WorkspaceRole): number {
 }
 
 export const nameOf = (m: WorkspaceMember): string => m.nickname || m.user?.displayName || '';
-
-export interface MemberGroups {
-  online: WorkspaceMember[];
-  offline: WorkspaceMember[];
-  /** Bots (ADR-0031 §7): a section of their own, by name — never «в сети» / «не в сети». */
-  bots: WorkspaceMember[];
-  /** Guests (ADR-0098 §3): a collapsible section of their own, online first; the list does not grow with a crowd of «ссылочных». */
-  guests: WorkspaceMember[];
-  /** Which of `guests` are online (the row's dimming). */
-  guestsOnline: ReadonlySet<string>;
-}
-
-/**
- * «В сети» / «Не в сети» (docs/09 #12), each sorted by role (owner → admins → members →
- * guests), then name. Someone in voice counts as online even if their presence lags. Bots go
- * to «Боты» (like Discord's apps).
- */
-export function groupMembers(
-  members: readonly WorkspaceMember[],
-  presences: Readonly<Record<string, Presence | undefined>>,
-  voice: Readonly<Record<string, VoiceState | undefined>> = {},
-): MemberGroups {
-  const all = members.filter((m) => m.user);
-  const byName = (a: WorkspaceMember, b: WorkspaceMember): number => nameOf(a).localeCompare(nameOf(b), getLocale());
-  const bots = all.filter((m) => m.user?.isBot).sort(byName);
-  const people = all.filter((m) => !m.user?.isBot);
-  const on = (m: WorkspaceMember): boolean => {
-    const id = m.user?.id ?? '';
-    return isOnline(presences[id]?.status) || !!voice[id]?.roomId;
-  };
-  const guests = people.filter((m) => m.role === WorkspaceRole.GUEST).sort((a, b) => Number(on(b)) - Number(on(a)) || byName(a, b));
-  const list = people.filter((m) => m.role !== WorkspaceRole.GUEST);
-  list.sort((a, b) => roleRank(a.role) - roleRank(b.role) || byName(a, b));
-  return { online: list.filter(on), offline: list.filter((m) => !on(m)), bots, guests, guestsOnline: new Set(guests.filter(on).map((m) => m.user?.id ?? '')) };
-}
 
 // ---------------------------------------------------------------- context menu
 
@@ -200,6 +163,14 @@ export function canSetMemberBadge(myRoles: readonly Role[], targetRoles: readonl
   const actor = roleActor(myRoles);
   if (!can(actor.perms, 'MANAGE_NICKNAMES') || target.user?.isBot) return false;
   return self || actor.owner || (topRole(targetRoles)?.position ?? -1) < actor.top;
+}
+
+/**
+ * «Отдел» of a member (ADR-0174, server workspaces.setMemberDepartment): MANAGE_MEMBERS without
+ * the role hierarchy (an admin places the owner too); guests and bots have none.
+ */
+export function canSetMemberDepartment(myRoles: readonly RoleBits[] | undefined, target: Pick<WorkspaceMember, 'role' | 'user'>): boolean {
+  return mayManageMembers(myRoles) && target.role !== WorkspaceRole.GUEST && !target.user?.isBot;
 }
 
 /**

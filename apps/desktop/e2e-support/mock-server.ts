@@ -178,6 +178,15 @@ import {
   StartCallResponseSchema,
   type Call,
   BadgeSchema,
+  CreateDepartmentRequestSchema,
+  CreateDepartmentResponseSchema,
+  DepartmentSchema,
+  ListDepartmentsResponseSchema,
+  SetMemberDepartmentRequestSchema,
+  SetMemberDepartmentResponseSchema,
+  UpdateDepartmentRequestSchema,
+  UpdateDepartmentResponseSchema,
+  type Department,
   CreateBadgeRequestSchema,
   CreateBadgeResponseSchema,
   ListBadgesResponseSchema,
@@ -795,6 +804,10 @@ export interface MockServer {
   setRoomPicture(roomId: string, colors: RoomPictureColors | null, byUserId: string): void;
   /** docs/09 #82: the member's badge ('' = none) → WORKSPACE_MEMBER_UPDATE. */
   setMemberBadge(workspaceId: string, userId: string, badgeId: string): void;
+  /** ADR-0174: a department of the workspace → WORKSPACE_DEPARTMENTS_UPDATE; its id. */
+  addDepartment(workspaceId: string, name: string): string;
+  /** ADR-0174: the member's department ('' = none) → WORKSPACE_MEMBER_UPDATE. */
+  setMemberDepartment(workspaceId: string, userId: string, departmentId: string): void;
   /** ADR-0035 addendum: a camera background of the workspace with a generated 16:9 picture (a diagonal gradient) → BACKGROUND_CREATE; its id. */
   addBackground(workspaceId: string, name: string, colors: { from: [number, number, number]; to: [number, number, number] }): string;
   /** ADR-0036: a sound of the workspace's soundboard (a copy of a built-in clip) → SOUND_CREATE; its id. */
@@ -1066,6 +1079,8 @@ export async function startMockServer(opts: MockServerOptions = {}): Promise<Moc
     addBadge: (w, name, colors) => impl.addBadge(w, name, colors),
     setRoomPicture: (r, colors, by) => impl.setRoomPicture(r, colors, by),
     setMemberBadge: (w, u, id) => impl.setMemberBadge(w, u, id),
+    addDepartment: (w, name) => impl.addDepartment(w, name),
+    setMemberDepartment: (w, u, id) => impl.setMemberDepartment(w, u, id),
     addBackground: (w, name, colors) => impl.addBackground(w, name, colors),
     addSound: (w, name, emoji) => impl.addSound(w, name, emoji),
     playSound: (roomId, u, soundId) => impl.playSound(roomId, u, soundId),
@@ -1987,6 +2002,7 @@ class MockImpl {
       nickname: m.nickname,
       joinedAt: m.joinedAt,
       badgeId: m.badgeId ?? '',
+      departmentId: m.departmentId ?? '',
       extension: m.role === WorkspaceRole.GUEST ? '' : (m.extension ?? ''),
     });
   }
@@ -2051,6 +2067,7 @@ class MockImpl {
       sipMissed: m && m.role !== WorkspaceRole.GUEST ? missedCount(this.state.sipJournal.values(), wsId, userId, this.state.sipSeen.get(`${wsId}|${userId}`) ?? 0) : 0,
       roles: this.rolesOfWs(wsId),
       badges: this.badgesOf(wsId),
+      departments: this.departmentsOf(wsId),
       backgrounds: this.backgroundsOf(wsId),
       sounds: this.soundsOf(wsId),
       activeEvents: m ? this.activeEvents(wsId, userId) : [],
@@ -2644,6 +2661,30 @@ class MockImpl {
 
   private backgroundsOf(wsId: string): WorkspaceBackground[] {
     return [...this.state.backgrounds.values()].filter((b) => b.workspaceId === wsId);
+  }
+
+  private departmentsOf(wsId: string): Department[] {
+    return [...this.state.departments.values()].filter((d) => d.workspaceId === wsId).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+  }
+
+  /** WORKSPACE_DEPARTMENTS_UPDATE with the whole list (ADR-0174). */
+  private departmentsChanged(wsId: string): void {
+    this.toWorkspace(wsId, { event: { case: 'workspaceDepartmentsUpdate', value: { workspaceId: wsId, departments: this.departmentsOf(wsId) } } });
+  }
+
+  addDepartment(workspaceId: string, name: string): string {
+    const d = create(DepartmentSchema, { id: nextId(this.state, 'dept'), workspaceId, name });
+    this.state.departments.set(d.id, d);
+    this.departmentsChanged(workspaceId);
+    return d.id;
+  }
+
+  setMemberDepartment(workspaceId: string, userId: string, departmentId: string): void {
+    const m = this.member(workspaceId, userId);
+    if (!m) throw new Error(`no member ${userId}`);
+    if (departmentId) m.departmentId = departmentId;
+    else delete m.departmentId;
+    this.toWorkspace(workspaceId, { event: { case: 'workspaceMemberUpdate', value: { member: this.memberOut(m) } } });
   }
 
   private badgesOf(wsId: string): Badge[] {
@@ -4198,6 +4239,70 @@ class MockImpl {
       const member = this.memberOut(target);
       this.toWorkspace(ws.id, { event: { case: 'workspaceMemberUpdate', value: { member } } });
       sendMsg(c.res, 200, SetMemberBadgeResponseSchema, { member });
+    });
+
+    // ---------------- departments (ADR-0174): the list for any member; the rest with MANAGE_MEMBERS, no hierarchy
+    this.route('GET', '/api/workspaces/:id/departments', (c) => {
+      const { ws } = this.workspaceFor(c.params[0] ?? '', this.uid(c));
+      sendMsg(c.res, 200, ListDepartmentsResponseSchema, { departments: this.departmentsOf(ws.id) });
+    });
+    const departmentName = (wsId: string, raw: string, except = ''): string => {
+      const name = raw.trim();
+      if (!name || Array.from(name).length > 64) throw invalid('name', 'name must be 1..64 characters');
+      if (this.departmentsOf(wsId).some((d) => d.id !== except && d.name.toLowerCase() === name.toLowerCase())) {
+        throw conflictReason('DEPARTMENT_EXISTS', 'a department with this name already exists');
+      }
+      return name;
+    };
+    const departmentOf = (c: Ctx): { ws: Workspace; d: Department } => {
+      const ws = badgeManager(c);
+      const d = s().departments.get(c.params[1] ?? '');
+      if (!d || d.workspaceId !== ws.id) throw notFound('department not found');
+      return { ws, d };
+    };
+    this.route('POST', '/api/workspaces/:id/departments', (c) => {
+      const ws = badgeManager(c);
+      const b = parseBody(c, CreateDepartmentRequestSchema);
+      if (this.departmentsOf(ws.id).length >= 100) throw conflictReason('DEPARTMENT_LIMIT', 'a workspace has at most 100 departments');
+      const department = create(DepartmentSchema, { id: nextId(s(), 'dept'), workspaceId: ws.id, name: departmentName(ws.id, b.name) });
+      s().departments.set(department.id, department);
+      this.departmentsChanged(ws.id);
+      sendMsg(c.res, 201, CreateDepartmentResponseSchema, { department });
+    });
+    this.route('PATCH', '/api/workspaces/:id/departments/:departmentId', (c) => {
+      const { ws, d } = departmentOf(c);
+      const b = parseBody(c, UpdateDepartmentRequestSchema);
+      d.name = departmentName(ws.id, b.name, d.id);
+      this.departmentsChanged(ws.id);
+      sendMsg(c.res, 200, UpdateDepartmentResponseSchema, { department: d });
+    });
+    this.route('DELETE', '/api/workspaces/:id/departments/:departmentId', (c) => {
+      const { ws, d } = departmentOf(c);
+      for (const m of this.membersOf(ws.id)) {
+        if (m.departmentId !== d.id) continue;
+        delete m.departmentId;
+        this.toWorkspace(ws.id, { event: { case: 'workspaceMemberUpdate', value: { member: this.memberOut(m) } } });
+      }
+      s().departments.delete(d.id);
+      this.departmentsChanged(ws.id);
+      noContent(c.res);
+    });
+    this.route('PUT', '/api/workspaces/:id/members/:userId/department', (c) => {
+      const ws = badgeManager(c);
+      const targetId = c.params[1] ?? '';
+      const target = this.member(ws.id, targetId);
+      if (!target) throw notFound('member not found');
+      if (s().users.get(targetId)?.user.isBot) throw forbidden('bots have no department');
+      const b = parseBody(c, SetMemberDepartmentRequestSchema);
+      if (b.departmentId) {
+        if (target.role === WorkspaceRole.GUEST) throw invalid('departmentId', 'guests have no department');
+        const d = s().departments.get(b.departmentId);
+        if (!d || d.workspaceId !== ws.id) throw invalid('departmentId', 'unknown department');
+        target.departmentId = b.departmentId;
+      } else delete target.departmentId;
+      const member = this.memberOut(target);
+      this.toWorkspace(ws.id, { event: { case: 'workspaceMemberUpdate', value: { member } } });
+      sendMsg(c.res, 200, SetMemberDepartmentResponseSchema, { member });
     });
 
     // ---------------- roles (ADR-0026, docs/04 «Роли»): MANAGE_ROLES, roles below the caller's top one

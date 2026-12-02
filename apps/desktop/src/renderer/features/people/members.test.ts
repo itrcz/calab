@@ -2,8 +2,6 @@ import { create } from '@bufbuild/protobuf';
 import {
   PERMISSION_BITS,
   PermissionTargetType,
-  PresenceSchema,
-  PresenceStatus,
   RoleSchema,
   RoomPermissionOverrideSchema,
   RoomSchema,
@@ -17,7 +15,7 @@ import {
 } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
 import { legacyRoles, rolesOfMember } from '../../lib/roles';
-import { canEditMemberBirthday, canRemoveMember, canSetMemberBadge, groupMembers, hasAnyAction, memberActions, type MenuContext } from './members';
+import { canEditMemberBirthday, canRemoveMember, canSetMemberBadge, hasAnyAction, memberActions, type MenuContext } from './members';
 
 const member = (id: string, name: string, role: WorkspaceRole, nickname = '', isGuest = false): WorkspaceMember =>
   create(WorkspaceMemberSchema, { workspaceId: 'w', role, nickname, user: create(UserSchema, { id, displayName: name, isGuest }) });
@@ -26,45 +24,6 @@ const room = (id: string, type = RoomType.VOICE, overrides: Room['permissionOver
   create(RoomSchema, { id, workspaceId: 'w', type, name: id, permissionOverrides: overrides });
 
 const voice = (userId: string, roomId: string, muted = false) => create(VoiceStateSchema, { workspaceId: 'w', userId, roomId, muted });
-
-describe('groupMembers', () => {
-  const owner = member('o', 'Яна', WorkspaceRole.OWNER);
-  const admin = member('a', 'Борис', WorkspaceRole.ADMIN);
-  const m1 = member('m1', 'Вера', WorkspaceRole.MEMBER);
-  const m2 = member('m2', 'Зоя', WorkspaceRole.MEMBER, 'Аня');
-  const guest = member('g', 'Анатолий', WorkspaceRole.GUEST, '', true);
-  const p = (userId: string, status: PresenceStatus) => create(PresenceSchema, { userId, status });
-
-  it('splits online / offline and sorts by role, then (nick)name', () => {
-    const g = groupMembers([guest, m1, m2, admin, owner], {
-      o: p('o', PresenceStatus.ONLINE),
-      m1: p('m1', PresenceStatus.IDLE),
-      m2: p('m2', PresenceStatus.DND),
-      g: p('g', PresenceStatus.ONLINE),
-      a: p('a', PresenceStatus.OFFLINE),
-    });
-    expect(g.online.map((m) => m.user?.id)).toEqual(['o', 'm2', 'm1']);
-    expect(g.offline.map((m) => m.user?.id)).toEqual(['a']);
-    // ADR-0098 §3: guests are a section of their own
-    expect(g.guests.map((m) => m.user?.id)).toEqual(['g']);
-    expect(g.guestsOnline.has('g')).toBe(true);
-  });
-
-  it('counts people in voice as online and skips members without a user', () => {
-    const g = groupMembers([m1, create(WorkspaceMemberSchema, { role: WorkspaceRole.MEMBER })], {}, { m1: voice('m1', 'r1') });
-    expect(g.online).toHaveLength(1);
-    expect(g.offline).toHaveLength(0);
-  });
-
-  it('puts bots in their own section by name, whatever their presence (ADR-0031)', () => {
-    const bot = (id: string, name: string) =>
-      create(WorkspaceMemberSchema, { workspaceId: 'w', role: WorkspaceRole.MEMBER, user: create(UserSchema, { id, displayName: name, isBot: true }) });
-    const g = groupMembers([bot('b2', 'Погода'), m1, bot('b1', 'Деплой')], { b2: p('b2', PresenceStatus.ONLINE), m1: p('m1', PresenceStatus.ONLINE) });
-    expect(g.bots.map((m) => m.user?.id)).toEqual(['b1', 'b2']);
-    expect(g.online.map((m) => m.user?.id)).toEqual(['m1']);
-    expect(g.offline).toHaveLength(0);
-  });
-});
 
 describe('memberActions', () => {
   const call = room('call');

@@ -1093,6 +1093,17 @@ test('m-members-page', async ({ page }) => {
   // A long press on a member: the member menu as the centred card (the profile does not open).
   await longPress(members.locator('[data-member-row]').first());
   await expectMenuCard(page, 'm-members-menu', true);
+  // ADR-0174: by department, «Разработка» folded, «Без отдела» last (44 px headers on the phone).
+  const ws = IDS.workspaces.main;
+  const sales = mock.addDepartment(ws, 'Продажи');
+  const dev = mock.addDepartment(ws, 'Разработка');
+  mock.setMemberDepartment(ws, IDS.users.boris, dev);
+  mock.setMemberDepartment(ws, IDS.users.vera, sales);
+  mock.setMemberDepartment(ws, IDS.users.grigory, sales);
+  await members.getByRole('button', { name: /^Разработка — 1/ }).tap();
+  await expect(members.getByRole('button', { name: /^Разработка — 1/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(members.locator('[data-testid="members-section"]').last()).toHaveAttribute('data-section', 'none');
+  await checkpoint(page, 'm-members-departments', { snapshot: false });
   await page.getByTestId('phone-back').tap();
   await expect(page.getByTestId('composer')).toBeVisible();
 });

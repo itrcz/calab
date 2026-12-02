@@ -67,6 +67,7 @@ import {
   type SipContact,
   type SipSettings,
   type Badge,
+  type Department,
   type WorkspaceBackground,
   type Sound,
   type Session,
@@ -94,7 +95,7 @@ import { avatarPicture, cardPicture, encodePng } from './png';
 export type Scenario = 'data' | 'empty' | 'marketing';
 export const SCENARIOS: readonly Scenario[] = ['data', 'empty', 'marketing'];
 
-const KIND = { user: 1, workspace: 2, room: 3, message: 4, file: 5, invite: 6, session: 7, category: 8, role: 9, sticker: 10, stickerPack: 11, badge: 12, background: 13, sound: 14, event: 15 } as const;
+const KIND = { user: 1, workspace: 2, room: 3, message: 4, file: 5, invite: 6, session: 7, category: 8, role: 9, sticker: 10, stickerPack: 11, badge: 12, background: 13, sound: 14, event: 15, dept: 16 } as const;
 export type IdKind = keyof typeof KIND;
 
 export function mockId(kind: IdKind, n: number): string {
@@ -389,6 +390,8 @@ export interface MemberRec {
   nickname: string;
   /** Member badge (docs/09 #82): an id of `MockState.badges`; unset = none. */
   badgeId?: string;
+  /** Department (ADR-0174): an id of `MockState.departments`; unset = none. */
+  departmentId?: string;
   /** Internal telephone number (ADR-0117, WorkspaceMember.extension); kept by mock-pbx routes. */
   extension?: string;
   joinedAt: Timestamp;
@@ -474,6 +477,8 @@ export interface MockState {
   roles: Map<string, Role[]>;
   /** Member badges (docs/09 #82) by id, in creation order; empty until MockServer.addBadge(). */
   badges: Map<string, Badge>;
+  /** Departments (ADR-0174) by id. */
+  departments: Map<string, Department>;
   /** Camera backgrounds of workspaces (ADR-0035 addendum) by id, in creation order; empty until MockServer.addBackground(). */
   backgrounds: Map<string, WorkspaceBackground>;
   /** Soundboard of workspaces (ADR-0036) by id; empty until MockServer.addSound(). */
@@ -881,6 +886,7 @@ export function buildState(scenario: Scenario): MockState {
     formerMembers: new Map(),
     roles: new Map(),
     badges: new Map(),
+    departments: new Map(),
     backgrounds: new Map(),
     sounds: new Map(),
     emailCodes: new Map(),
@@ -903,7 +909,7 @@ export function buildState(scenario: Scenario): MockState {
     blockedUsers: new Map(),
     reports: new Map(),
     dismissedMentions: new Map(),
-    next: { user: 0x100, workspace: 0x100, room: 0x100, message: 0x1000, file: 0x100, invite: 0x100, session: 0x100, category: 0x100, role: 0x100, sticker: 0x100, stickerPack: 0x100, badge: 0x100, background: 0x100, sound: 0x100, event: 0x100 },
+    next: { user: 0x100, workspace: 0x100, room: 0x100, message: 0x1000, file: 0x100, invite: 0x100, session: 0x100, category: 0x100, role: 0x100, sticker: 0x100, stickerPack: 0x100, badge: 0x100, background: 0x100, sound: 0x100, event: 0x100, dept: 0x100 },
     clock: 0,
   };
   if (scenario === 'marketing') return buildMarketingState(s);

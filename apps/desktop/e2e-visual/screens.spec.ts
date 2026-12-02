@@ -101,6 +101,9 @@ const KEY = new Set([
   'main-members-birthday',
   'main-members-roles',
   'main-members-icons-clip',
+  'main-members-departments', // ADR-0174
+  'settings-members-departments',
+  'settings-departments',
   'members-menu',
   'members-profile-switch',
   'profile-dialog',
@@ -1102,6 +1105,23 @@ test('main-members-toggled', async ({ open, win, mock, shot }) => {
   const iconBox = await borisRow.locator('[data-voice-icon="deafened"]').boundingBox();
   expect(iconBox && panelBox && iconBox.x + iconBox.width <= panelBox.x + panelBox.width).toBe(true);
   await checkpoint(shot, 'main-members-icons-clip');
+  // ADR-0174: departments — a section per department by name (the empty «Бухгалтерия» is not
+  // shown), «Продажи» folded, «Без отдела» last; presence stays the avatar dot.
+  const ws = IDS.workspaces.main;
+  const sales = mock.addDepartment(ws, 'Продажи');
+  const dev = mock.addDepartment(ws, 'Разработка');
+  mock.addDepartment(ws, 'Бухгалтерия');
+  mock.setMemberDepartment(ws, IDS.users.boris, dev);
+  mock.setMemberDepartment(ws, IDS.users.vera, dev);
+  mock.setMemberDepartment(ws, IDS.users.grigory, sales);
+  mock.setMemberDepartment(ws, IDS.users.dina, sales);
+  const panel = win.getByRole('complementary', { name: 'Участники' });
+  await expect(panel.locator('[data-testid="members-section"]')).toHaveCount(3);
+  await expect(panel.locator('[data-testid="members-section"]').last()).toHaveAttribute('data-section', 'none');
+  await panel.getByRole('button', { name: /^Продажи — 2/ }).click();
+  await expect(panel.getByRole('button', { name: /^Продажи — 2/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel.getByRole('button', { name: /Григорий/ })).toHaveCount(0);
+  await checkpoint(shot, 'main-members-departments');
 });
 
 test('members-profile', async ({ open, win, mock, shot }) => {
@@ -2076,6 +2096,19 @@ test('settings-members', async ({ open, win, mock, shot }) => {
   await win.keyboard.press('Escape');
   await expect(dialog.getByTestId('nick-input')).toHaveCount(0);
   await expect(dialog.getByRole('tab', { name: 'Участники' })).toBeVisible();
+  // ADR-0174: with departments the rows get a «Отдел» select (guests and bots none); «Отделы»
+  // opens the editor — a new one added from the field.
+  const dev = mock.addDepartment(IDS.workspaces.main, 'Разработка');
+  mock.addDepartment(IDS.workspaces.main, 'Продажи');
+  mock.setMemberDepartment(IDS.workspaces.main, IDS.users.boris, dev);
+  await expect(dialog.getByRole('combobox', { name: /^Отдел: Борис/ })).toHaveValue(dev);
+  await checkpoint(shot, 'settings-members-departments');
+  await dialog.getByTestId('open-departments').click();
+  await dialog.getByTestId('department-name').fill('Бухгалтерия');
+  await dialog.getByTestId('department-add').click();
+  await expect(dialog.getByTestId('department-row')).toHaveCount(3);
+  await expect(dialog.getByTestId('department-name')).toHaveValue('');
+  await checkpoint(shot, 'settings-departments');
 });
 
 /**

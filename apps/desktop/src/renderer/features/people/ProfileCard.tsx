@@ -25,6 +25,7 @@ import { LocalTime } from './LocalTime';
 import { BirthdayInfo } from './Birthday';
 import { ProfileCardAchievements } from './ProfileAchievements';
 import { ProfileContacts, UserHandle } from './ProfileContacts';
+import { ProfileDepartment } from './ProfileDepartment';
 
 const ROLE_KEY: Record<WorkspaceRole, MessageKey> = {
   [WorkspaceRole.UNSPECIFIED]: 'role.member',
@@ -147,6 +148,7 @@ export function ProfileCard({
         <dd className="flex min-w-0 items-center gap-1.5">
           {t(ROLE_KEY[m.role])}
         </dd>
+        <ProfileDepartment workspaceId={workspaceId} userId={userId} variant="row" />
         <ProfileCardAchievements workspaceId={workspaceId} userId={userId} />
         <ProfileContacts userId={userId} variant="row" workspaceId={workspaceId} extension={m.extension} />
         {u.isBot ? null : <LocalTime userId={userId} workspaceId={workspaceId} variant="row" />}

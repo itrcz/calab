@@ -1,5 +1,6 @@
 import type {
   Badge,
+  Department,
   Presence,
   Role,
   User,
@@ -32,6 +33,11 @@ export interface WorkspaceEntry {
   badges: Record<string, Badge>;
   /** Camera backgrounds of the workspace (ADR-0035) by id, in the server's order. */
   backgrounds: Record<string, WorkspaceBackground>;
+  /**
+   * Departments (ADR-0174) in the server's order (the UI sorts by its locale: lib departments);
+   * members[].departmentId refer to them. WORKSPACE_DEPARTMENTS_UPDATE replaces the whole list.
+   */
+  departments: Department[];
   /** userId → aggregated voice state (docs/05, "multiple devices"). */
   voice: Record<string, VoiceState>;
 }
@@ -87,6 +93,8 @@ interface WorkspacesState {
   removeRole: (workspaceId: string, roleId: string) => void;
   /** GET …/roles, PUT …/roles/order: the whole list. */
   setRoles: (workspaceId: string, roles: readonly Role[]) => void;
+  /** WORKSPACE_DEPARTMENTS_UPDATE (ADR-0174), or my own change: the whole list. */
+  setDepartments: (workspaceId: string, departments: Department[]) => void;
   /** BADGE_CREATE / BADGE_UPDATE. */
   upsertBadge: (b: Badge) => void;
   /** BADGE_DELETE: the badge goes, and from every member that still shows it. */
@@ -187,7 +195,14 @@ export const useWorkspaces = create<WorkspacesState>()((set) => ({
       const backgrounds: Record<string, WorkspaceBackground> = {};
       for (const b of snap.backgrounds) backgrounds[b.id] = b;
       const pending = ws.id in s.pending ? withoutPending(s.pending, ws.id) : s.pending;
-      return { byId: { ...s.byId, [ws.id]: { ws, role: snap.role, members, roles, badges, backgrounds, voice } }, order, presences, users, former, pending };
+      return {
+        byId: { ...s.byId, [ws.id]: { ws, role: snap.role, members, roles, badges, backgrounds, departments: snap.departments, voice } },
+        order,
+        presences,
+        users,
+        former,
+        pending,
+      };
     }),
   remove: (id) =>
     set((s) => {
@@ -207,6 +222,7 @@ export const useWorkspaces = create<WorkspacesState>()((set) => ({
         roles: legacyRoles(id),
         badges: {},
         backgrounds: {},
+        departments: [],
         voice: {},
       })),
     ),
@@ -245,6 +261,7 @@ export const useWorkspaces = create<WorkspacesState>()((set) => ({
       }),
     ),
   setRoles: (wsId, roles) => set((s) => withEntry(s, wsId, (e) => ({ ...e, roles: sortRoles(roles) }))),
+  setDepartments: (wsId, departments) => set((s) => withEntry(s, wsId, (e) => ({ ...e, departments }))),
   upsertBadge: (b) => set((s) => withEntry(s, b.workspaceId, (e) => ({ ...e, badges: { ...e.badges, [b.id]: b } }))),
   removeBadge: (wsId, badgeId) =>
     set((s) =>
