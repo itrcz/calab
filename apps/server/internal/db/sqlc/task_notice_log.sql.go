@@ -126,7 +126,8 @@ func (q *Queries) InsertTaskNotices(ctx context.Context, arg InsertTaskNoticesPa
 
 const listRecentTaskNoticeLog = `-- name: ListRecentTaskNoticeLog :many
 SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed,
-       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread
+       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread,
+       s.seen_at AS seen_at
 FROM (
     SELECT DISTINCT ON (l.task_id) l.id, l.user_id, l.task_id, l.kind, l.actor_id, l.message_id, l.text, l.rule_id, l.re_requested, l.due_on, l.days_left, l.created_at, l.dismissed
     FROM task_notice_log l
@@ -164,6 +165,7 @@ type ListRecentTaskNoticeLogRow struct {
 	CreatedAt   time.Time
 	Dismissed   bool
 	Unread      bool
+	SeenAt      *time.Time
 }
 
 // «Недавние» (CBF-179): a user's latest notice of each task of one workspace, newest first.
@@ -200,6 +202,7 @@ func (q *Queries) ListRecentTaskNoticeLog(ctx context.Context, arg ListRecentTas
 			&i.CreatedAt,
 			&i.Dismissed,
 			&i.Unread,
+			&i.SeenAt,
 		); err != nil {
 			return nil, err
 		}
