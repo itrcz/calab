@@ -564,6 +564,8 @@ export class BoardsMock {
   }
 
   /** Task notices as the server keeps them (ADR-0141): one row per recipient. */
+  /** When a user last opened a task (task_subscribers.seen_at, CBF-223), by `user|taskId`. */
+  private readonly openedAt = new Map<string, Timestamp>();
   private readonly noticeLog: Array<{ id: string; user: string; taskId: string; notice: MessageInitShape<typeof TaskNoticeSchema>; at: Timestamp; dismissed?: boolean }> = [];
 
   private noticeSeq = 0;
@@ -635,7 +637,20 @@ export class BoardsMock {
       seen.add(e.taskId);
       return true;
     });
-    return { entries: entries.slice(0, 50), hasMore: false };
+    return {
+      entries: entries.slice(0, 50).map((e) => {
+        const opened = this.openedAt.get(`${userId}|${e.taskId}`);
+        return { ...e, taskDueOn: this.tasks.get(e.taskId ?? '')?.task.dueOn ?? '', ...(opened ? { seenAt: opened } : {}) };
+      }),
+      hasMore: false,
+    };
+  }
+
+  /** Test helper (CBF-223): `userId` opened the task `key` at `at` ms. */
+  seedOpened(userId: string, key: string, at: number): void {
+    const t = this.taskByKey(key);
+    if (!t) throw new Error(`no ${key}`);
+    this.openedAt.set(`${userId}|${t.task.id}`, timestampFromMs(at));
   }
 
   private emitTaskDelete(t: TaskRec, purged: boolean, board: BoardRec): void {
@@ -1768,6 +1783,7 @@ export class BoardsMock {
 
   markRead(id: string, userId: string): void {
     const { t } = this.taskFor(id, userId);
+    if (t.subscribers.has(userId)) this.openedAt.set(`${userId}|${t.task.id}`, this.host.tick());
     if (!t.unread.delete(userId)) return;
     this.host.fanout((u) => (u === userId ? { event: { case: 'taskUpdate', value: { task: this.taskOut(t, u, true) } } } : null));
   }

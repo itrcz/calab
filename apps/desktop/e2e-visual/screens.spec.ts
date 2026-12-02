@@ -5444,12 +5444,34 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await scope.getByRole('radio', { name: 'Недавние' }).click();
   const recent = win.getByTestId('recent-view').getByTestId('unread-row');
   await expect(recent).toHaveCount(3);
+  // CBF-223: by the time opened (the default): CAL-4 (20 min ago), MKT-2 (yesterday), CAL-3 never.
+  await expect(recent.first()).toContainText('CAL-4');
+  await expect(recent.first()).not.toHaveAttribute('data-unread');
+  await expect(recent.first().getByTestId('recent-time')).toHaveText('13:10');
+  await expect(recent.nth(1)).toContainText('MKT-2');
+  await expect(recent.nth(1).getByTestId('recent-time')).toHaveText('вчера');
+  await expect(recent.nth(2)).toContainText('CAL-3');
+  await expect(recent.nth(2)).toHaveAttribute('data-unread', 'true');
+  await expect(recent.nth(2).getByTestId('recent-time')).toHaveText('не просмотрена');
+  // Every row has the inbox cards' ✕ (CBF-179).
+  await expect(win.getByTestId('recent-view').locator('[data-inbox-dismiss]')).toHaveCount(3);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-my-recent');
+  // The sort menu; «по последнему событию»: CAL-3 first, every row with its event time, the tip lists both.
+  await win.getByTestId('recent-sort').click();
+  await checkpoint(shot, 'boards-my-recent-sort');
+  await win.getByTestId('recent-sort-event').click();
+  await expect(recent.first()).toContainText('CAL-3');
   await expect(recent.first()).toHaveAttribute('data-unread', 'true');
+  await expect(recent.first().getByTestId('recent-time')).toHaveText('12:30');
   await expect(recent.nth(1)).toContainText('CAL-4');
   await expect(recent.nth(1)).not.toHaveAttribute('data-unread');
-  // Every row has the inbox cards' ✕ (CBF-179): dismissing CAL-4 drops it from the list at once.
-  await expect(win.getByTestId('recent-view').locator('[data-inbox-dismiss]')).toHaveCount(3);
-  await checkpoint(shot, 'boards-my-recent');
+  await recent.nth(1).getByTestId('recent-time').hover();
+  await expect(win.locator('[data-app-tooltip]')).toContainText('Последнее событие');
+  await expect(win.locator('[data-app-tooltip]')).toContainText('Просмотрена');
+  await checkpoint(shot, 'boards-my-recent-event');
+  await win.mouse.move(0, 0);
+  // Dismissing CAL-4 drops it from the list at once.
   await recent.nth(1).locator('xpath=..').locator('[data-inbox-dismiss]').click();
   await expect(recent).toHaveCount(2);
   await expect(win.getByTestId('recent-view')).not.toContainText('CAL-4');

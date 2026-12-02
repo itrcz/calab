@@ -272,8 +272,8 @@ function lastNotice(n: TaskNotice, at: number): LastNotice {
   return { kind: n.kind, actorId: n.actorId, text: n.text, reRequested: n.reRequested, dueOn: n.dueOn, daysLeft: n.daysLeft, at };
 }
 
-function recentRef(t: Pick<Task, 'workspaceId' | 'key' | 'title' | 'boardId'>): RecentRef {
-  return { workspaceId: t.workspaceId, key: t.key, title: t.title, boardId: t.boardId };
+function recentRef(t: Pick<Task, 'workspaceId' | 'key' | 'title' | 'boardId' | 'dueOn'>): RecentRef {
+  return { workspaceId: t.workspaceId, key: t.key, title: t.title, boardId: t.boardId, dueOn: t.dueOn };
 }
 
 const recentInflight = new Set<string>();
@@ -295,8 +295,9 @@ export async function loadRecent(workspaceId: string, force = false): Promise<vo
       if (!e.notice) continue;
       entries.push({
         taskId: e.taskId,
-        ref: { workspaceId: e.workspaceId, key: e.taskKey, title: e.taskTitle, boardId: e.boardId },
+        ref: { workspaceId: e.workspaceId, key: e.taskKey, title: e.taskTitle, boardId: e.boardId, dueOn: e.taskDueOn },
         notice: lastNotice(e.notice, e.createdAt ? timestampMs(e.createdAt) : 0),
+        seenAt: e.seenAt ? timestampMs(e.seenAt) : 0,
       });
     }
     useBoards.getState().setRecent(workspaceId, entries, since);
@@ -558,6 +559,7 @@ export async function loadTask(taskId: string): Promise<Task | null> {
     const r = await boardsApi.tasks.get(taskId);
     applyTaskResponse(r, true);
     if (r.task?.unread) void markTaskRead(r.task);
+    else if (r.task?.viewerState) markTaskOpened(r.task.id);
     return r.task ?? null;
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) {
@@ -624,7 +626,18 @@ export function applyTasksRead(taskIds: readonly string[]): void {
   }
 }
 
+/**
+ * Opening a read task still records the open (PUT …/read sets task_subscribers.seen_at): the
+ * «по времени просмотра» order of «Недавние» (CBF-223) follows it, here at once and on my other
+ * devices after a reload. A subscribed task only — the server keeps no view of any other.
+ */
+function markTaskOpened(taskId: string): void {
+  useBoards.getState().markRecentSeen(taskId, Date.now());
+  void boardsApi.tasks.markRead(taskId).catch((e: unknown) => log.warn('task open failed', e));
+}
+
 async function markTaskRead(task: Task): Promise<void> {
+  useBoards.getState().markRecentSeen(task.id, Date.now());
   useInbox.getState().readTasks([task.id]);
   useBoards.getState().upsertTask({ ...task, unread: false, viewerState: true });
   try {

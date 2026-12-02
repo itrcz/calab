@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Board, BoardCategory, Task, TaskActivity, TaskChecklist, TaskMilestone, TaskNotice } from '@calaba/protocol';
 import { milestoneChip } from '../lib/boards/milestones';
+import { sortRecent, type RecentSort } from '../lib/boards/recentSort';
 import {
   EMPTY_DATA,
   appendActivity,
@@ -43,6 +44,8 @@ export interface RecentRef {
   key: string;
   title: string;
   boardId: string;
+  /** The task's due date «YYYY-MM-DD» ('' / absent = none): «по сроку» of «Недавние» when the store lacks the task. */
+  dueOn?: string | undefined;
 }
 
 /** One «Недавние» entry: the task, how it is named and its latest notice (`at` = the notice time). */
@@ -50,6 +53,8 @@ export interface RecentEntry {
   taskId: string;
   ref: RecentRef;
   notice: LastNotice;
+  /** When I last opened the task, ms (absent / 0 = never; CBF-223). */
+  seenAt?: number | undefined;
 }
 
 interface BoardsState extends BoardsData {
@@ -62,6 +67,10 @@ interface BoardsState extends BoardsData {
   recent: Readonly<Record<string, readonly string[]>>;
   /** Task id → its key, title and board as GET recent-tasks named it (rows prefer the task). */
   recentRefs: Readonly<Record<string, RecentRef>>;
+  /** Task id → when I last opened it, ms (CBF-223); absent = never. Only grows (an open is newer). */
+  recentSeen: Readonly<Record<string, number>>;
+  /** I opened the task just now: «по времени просмотра» of «Недавние» moves it to the top. */
+  markRecentSeen: (taskId: string, at: number) => void;
   /**
    * The server's list replaces the workspace's; its notices fill `notices` where none is newer.
    * `since` — when the request left: a task bumped live after it stays on top.
@@ -102,6 +111,8 @@ export const useBoards = create<BoardsState>()((set) => ({
   setNotice: (taskId, n) => set((d) => ({ notices: { ...d.notices, [taskId]: n } })),
   recent: {},
   recentRefs: {},
+  recentSeen: {},
+  markRecentSeen: (taskId, at) => set((d) => ((d.recentSeen[taskId] ?? 0) >= at ? d : { recentSeen: { ...d.recentSeen, [taskId]: at } })),
   setRecent: (ws, entries, since) => set((d) => setRecent(d, ws, entries, since)),
   bumpRecent: (ws, taskId, ref) => set((d) => bumpRecent(d, ws, taskId, ref)),
   renameRecent: (taskId, ref) =>
@@ -112,7 +123,7 @@ export const useBoards = create<BoardsState>()((set) => ({
     }),
   dropRecent: (taskId) => set((d) => dropRecent(d, (id) => id === taskId)),
   dropRecentBoard: (boardId) => set((d) => dropRecent(d, (id) => (d.tasks[id]?.boardId ?? d.recentRefs[id]?.boardId) === boardId)),
-  reset: () => set({ ...EMPTY_DATA, load: {}, notices: {}, recent: {}, recentRefs: {} }),
+  reset: () => set({ ...EMPTY_DATA, load: {}, notices: {}, recent: {}, recentRefs: {}, recentSeen: {} }),
   setLoad: (boardId, s) => set((d) => (d.load[boardId] === s ? {} : { load: { ...d.load, [boardId]: s } })),
   upsertBoard: (b, event) => set((d) => upsertBoard(d, b, event)),
   setWorkspaceBoards: (wsId, list) => set((d) => setWorkspaceBoards(d, wsId, list)),
@@ -237,22 +248,24 @@ export function unreadOrdered(s: Pick<BoardsData, 'unread'> & { notices: Readonl
   return ids.sort((a, b) => (s.notices[b]?.at ?? 0) - (s.notices[a]?.at ?? 0) || (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
 }
 
-type RecentData = Pick<BoardsState, 'recent' | 'recentRefs' | 'notices'>;
+type RecentData = Pick<BoardsState, 'recent' | 'recentRefs' | 'recentSeen' | 'notices'>;
 
 /** The server's «Недавние» of a workspace; a task whose live notice came after `since` (the request) stays on top. */
 export function setRecent(d: RecentData, workspaceId: string, entries: readonly RecentEntry[], since = Infinity): Partial<RecentData> {
   const recentRefs = { ...d.recentRefs };
   const notices = { ...d.notices };
+  const recentSeen = { ...d.recentSeen };
   const ids: string[] = [];
   for (const e of entries) {
     if (ids.includes(e.taskId)) continue;
     ids.push(e.taskId);
     recentRefs[e.taskId] = e.ref;
     if ((notices[e.taskId]?.at ?? 0) < e.notice.at) notices[e.taskId] = e.notice;
+    if ((recentSeen[e.taskId] ?? 0) < (e.seenAt ?? 0)) recentSeen[e.taskId] = e.seenAt ?? 0;
   }
   // A notice that arrived while the request was in flight keeps its task on top.
   const live = (d.recent[workspaceId] ?? []).filter((id) => !ids.includes(id) && (d.notices[id]?.at ?? 0) >= since);
-  return { recent: { ...d.recent, [workspaceId]: [...live, ...ids].slice(0, RECENT_LIMIT) }, recentRefs, notices };
+  return { recent: { ...d.recent, [workspaceId]: [...live, ...ids].slice(0, RECENT_LIMIT) }, recentRefs, recentSeen, notices };
 }
 
 /** The tasks `gone` matches leave every workspace's «Недавние»; the same object when none was listed. */
@@ -276,6 +289,21 @@ export function bumpRecent(d: RecentData, workspaceId: string, taskId: string, r
     recent: { ...d.recent, [workspaceId]: ids[0] === taskId ? ids : [taskId, ...ids.filter((id) => id !== taskId)].slice(0, RECENT_LIMIT) },
     recentRefs: { ...d.recentRefs, [taskId]: ref },
   };
+}
+
+/**
+ * «Недавние» of a workspace in the order of `sort` (CBF-223): the loaded list (its 50 tasks —
+ * the server's pick by the latest notice) re-ordered here, so an open or a live notice moves a
+ * row without a request. Tasks the store lacks are ordered by what the server named. A fresh
+ * array per call: select it with `useShallow`. null until loaded.
+ */
+export function recentSorted(s: Pick<BoardsState, 'recent' | 'recentRefs' | 'recentSeen' | 'notices' | 'tasks'>, workspaceId: string, sort: RecentSort): string[] | null {
+  const ids = s.recent[workspaceId];
+  if (!ids) return null;
+  return sortRecent(
+    ids.map((id) => ({ id, seenAt: s.recentSeen[id] ?? 0, eventAt: s.notices[id]?.at ?? 0, dueOn: s.tasks[id]?.dueOn ?? s.recentRefs[id]?.dueOn ?? '' })),
+    sort,
+  );
 }
 
 /** «Недавние» of a workspace (stable while it does not change); null until loaded. */
