@@ -5614,8 +5614,10 @@ test('boards-filter', async ({ open, win, mock, shot }) => {
   await win.getByTestId('filter-chip').filter({ hasText: 'Связи' }).getByTestId('filter-chip-remove').click();
   await expect(win.getByTestId('filter-chip')).toHaveCount(1);
   // ADR-0139: the board's search field — the same search over this board, under the same filter.
-  await win.keyboard.press('Escape');
-  await win.getByTestId('board-search-open').click();
+  // No extra Esc here: the popover above is already closed, and a stray one leaves the boards view.
+  // The 32 px opener lives on a narrow header only (@[880px]); a wide one shows the field itself.
+  const opener = win.getByTestId('board-search-open');
+  if (await opener.isVisible()) await opener.click();
   await win.getByTestId('board-search-input').fill('доск');
   await expect(win.getByTestId('task-search-board')).toBeVisible();
   await expect(win.getByTestId('task-search-row')).toHaveCount(1);
