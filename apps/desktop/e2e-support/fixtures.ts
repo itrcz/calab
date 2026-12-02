@@ -380,6 +380,32 @@ export interface BotRec {
 /** The code every mock email «contains» (verification, email change, password reset). */
 export const MOCK_EMAIL_CODE = '123456';
 
+/**
+ * Two-factor authentication of the mock (ADR-0178): a fixed secret (stable QR code and key in the
+ * screenshots), the one TOTP code it accepts and the fixed recovery codes it hands out.
+ */
+export const MOCK_TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+export const MOCK_TOTP_CODE = '246810';
+export const MOCK_RECOVERY_CODES = [
+  '7K2M-9QXP-4HNB-WC3R',
+  'D8FT-2RVJ-6YKQ-M5ZA',
+  'H3WN-8CPE-1XGD-R7TV',
+  'P9QB-4MZK-7EJS-2HFC',
+  'V6RA-3TDY-9NWM-K1PX',
+  'Z2CE-5HKQ-8BVR-J4TN',
+  'B7XM-1PWF-3GQZ-E9KD',
+  'N4JT-6VCR-2AHY-W8QM',
+  'S1KD-9ZEP-5RXB-C3VG',
+  'G5YW-7NQT-4MFJ-A2HR',
+] as const;
+
+export interface MockTwoFactor {
+  secret: string;
+  confirmedAt?: Timestamp;
+  /** Unused recovery codes, normalised (upper case, no dashes). */
+  codes: Set<string>;
+}
+
 export interface MemberRec {
   workspaceId: string;
   userId: string;
@@ -454,6 +480,12 @@ export interface MockState {
   sessions: Map<string, Session[]>;
   /** Revoked (logged out) sessions: their tokens are rejected until the next login. */
   revokedSessions: Set<string>;
+  /** ADR-0178: userId → the account's two-factor factor (a setup in progress has no confirmedAt). */
+  twoFactor: Map<string, MockTwoFactor>;
+  /** ADR-0178: sessions that presented the second factor (sessions.second_factor_at). */
+  secondFactorSessions: Set<string>;
+  /** ADR-0178 §5: sign-in challenges → { userId, wrong codes so far }. */
+  twoFactorChallenges: Map<string, { userId: string; fails: number }>;
   /** Private notes (docs/09 #20): authorId → subjectId → note; only the author reads them. */
   notes: Map<string, Map<string, { text: string; updatedAt: Timestamp }>>;
   /** Product superadmins (SUPERADMIN_EMAILS, ADR-0024): user ids; `me.isSuperadmin`, /api/admin/*. */
@@ -876,6 +908,9 @@ export function buildState(scenario: Scenario): MockState {
     files: new Map(),
     sessions: new Map(),
     revokedSessions: new Set(),
+    twoFactor: new Map(),
+    secondFactorSessions: new Set(),
+    twoFactorChallenges: new Map(),
     notes: new Map(),
     superadmins: new Set(),
     planMeta: new Map(),

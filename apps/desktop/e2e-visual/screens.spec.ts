@@ -4,7 +4,7 @@ import { create } from '@bufbuild/protobuf';
 import { AiState, BoardProjectStatus, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingStatus, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
 import type { Locator, Page } from '@playwright/test';
 import { FREE_PLAN_LIMITS, UNFURLS, defaultSettings, mockPdf, ts } from '../e2e-support/fixtures';
-import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_UPLOAD_PROXY_413, PASSWORD, RECORDING_FIXTURE, slowWebpAnimation, type MockServer } from '../e2e-support/mock-server';
+import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, MOCK_UPLOAD_PROXY_413, PASSWORD, RECORDING_FIXTURE, slowWebpAnimation, type MockServer } from '../e2e-support/mock-server';
 import { encodePng } from '../e2e-support/png';
 import { expect, test } from './app';
 import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
@@ -224,6 +224,12 @@ const KEY = new Set([
   'join-confirm-switch',
   // «Войти через Calab» of a workspace app's site (ADR-0159).
   'app-sign-in',
+  // Two-factor authentication (ADR-0178): the wizard in «Безопасность», the sign-in step, the
+  // workspace lock, the workspace switch.
+  'tfa-settings',
+  'tfa-login',
+  'tfa-workspace-lock',
+  'tfa-workspace-require',
 ]);
 
 // Non-key screens: skipped unless CALABA_VISUAL_ALL=1 (before any fixture, so no app launch).
@@ -453,6 +459,145 @@ test('auth-register', async ({ open, win, shot }) => {
   await win.getByRole('button', { name: 'Зарегистрироваться' }).click();
   await expect(win.getByLabel('Имя')).toBeVisible();
   await checkpoint(shot, 'auth-register');
+});
+
+// ---------------------------------------------------------------- two-factor authentication (ADR-0178)
+
+/**
+ * Settings → «Безопасность»: off → the wizard (QR and key, the code with a wrong attempt, the
+ * recovery codes) → on, «Отключить» disabled while «Команда Calab» requires the factor.
+ */
+test('tfa-settings', async ({ open, win, mock, shot }) => {
+  await open();
+  await mainWindow(win, mock);
+  mock.setRequireTwoFactor(IDS.workspaces.main, true); // status only: this READY is already in
+  await openAppSettings(win)();
+  await win.getByRole('dialog').getByRole('tab', { name: 'Безопасность' }).click();
+  const enable = win.getByTestId('tfa-enable');
+  await expect(enable).toBeVisible();
+  await checkpoint(shot, 'tfa-security-off');
+  await enable.click();
+  const wizard = win.getByRole('dialog', { name: 'Установите приложение' });
+  await expect(wizard.getByTestId('tfa-step')).toHaveText('Шаг 1 из 4');
+  await wizard.getByTestId('tfa-next').click();
+  const scan = win.getByRole('dialog', { name: 'Отсканируйте QR-код' });
+  await expect(scan.getByTestId('tfa-qr')).toBeVisible();
+  await expect(scan.getByTestId('tfa-secret')).toHaveText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP');
+  await checkpoint(shot, 'tfa-wizard-scan');
+  await scan.getByTestId('tfa-next').click();
+  const step = win.getByRole('dialog', { name: 'Введите код' });
+  const code = step.getByTestId('tfa-code');
+  await expect(code).toBeFocused();
+  await code.fill('135 790'); // a wrong code, pasted with a space: auto-submitted at the sixth digit
+  await expect(step.getByRole('alert')).toContainText('Неверный код');
+  await expect(code).toBeFocused();
+  await checkpoint(shot, 'tfa-wizard-code');
+  await code.fill(MOCK_TOTP_CODE);
+  const codes = win.getByRole('dialog', { name: 'Сохраните резервные коды' });
+  await expect(codes.getByRole('listitem')).toHaveCount(MOCK_RECOVERY_CODES.length);
+  await expect(codes.getByTestId('tfa-done')).toBeDisabled();
+  await codes.getByTestId('tfa-codes-saved').check();
+  await checkpoint(shot, 'tfa-wizard-codes');
+  await codes.getByTestId('tfa-done').click();
+  await expect(win.getByTestId('tfa-regenerate')).toBeVisible();
+  await expect(win.getByTestId('tfa-disable')).toBeDisabled();
+  await expect(win.getByRole('dialog')).toContainText('её требует пространство «Команда Calab»');
+  // The «включена» toast is timing: closed before the shot.
+  // (The modal hides the toast from the accessibility tree: a DOM click.)
+  await win.getByTestId('toast').locator('button[aria-label="Закрыть уведомление"]').evaluate((b) => (b as HTMLButtonElement).click());
+  await expect(win.getByTestId('toast')).toHaveCount(0);
+  await checkpoint(shot, 'tfa-security-on');
+  // «Создать новые»: a code from the app, then the same sheet of codes («Готово» after the checkbox).
+  await win.getByTestId('tfa-regenerate').click();
+  const regen = win.getByRole('dialog', { name: 'Новые резервные коды' });
+  await expect(regen.getByTestId('tfa-code')).toBeFocused();
+  await checkpoint(shot, 'tfa-regen');
+  mock.setRequireTwoFactor(IDS.workspaces.main, false); // the answer's status frees «Отключить»
+  await regen.getByTestId('tfa-code').fill(MOCK_TOTP_CODE);
+  const fresh = win.getByRole('dialog', { name: 'Сохраните резервные коды' });
+  await expect(fresh.getByTestId('tfa-done')).toBeDisabled();
+  await fresh.getByTestId('tfa-codes-saved').check();
+  await fresh.getByTestId('tfa-done').click();
+  await win.getByTestId('toast').locator('button[aria-label="Закрыть уведомление"]').evaluate((b) => (b as HTMLButtonElement).click());
+  await expect(win.getByTestId('toast')).toHaveCount(0);
+  // «Отключить»: the password and a code; a wrong password stays in the dialog with its error.
+  await win.getByTestId('tfa-disable').click();
+  const off = win.getByRole('dialog', { name: 'Отключить двухфакторную аутентификацию?' });
+  await expect(off.getByTestId('tfa-disable-submit')).toBeDisabled();
+  await checkpoint(shot, 'tfa-disable');
+  await off.getByTestId('tfa-disable-toggle').click();
+  await expect(off.getByTestId('tfa-recovery')).toBeVisible();
+});
+
+/** The second sign-in step: the code from the app (a wrong one), then a recovery code. */
+test('tfa-login', async ({ open, win, mock, shot }) => {
+  await open({ auth: 'out' });
+  mock.setTwoFactor(IDS.users.anna, true);
+  await win.getByLabel('Email').fill('owner@calaba.test');
+  await win.getByLabel('Пароль', { exact: true }).fill(PASSWORD);
+  await win.getByRole('button', { name: 'Войти', exact: true }).click();
+  const step = win.getByTestId('auth-two-factor');
+  const code = step.getByTestId('tfa-code');
+  await expect(code).toBeFocused();
+  await code.fill('111111');
+  await expect(step.getByRole('alert')).toContainText('Неверный код');
+  await expect(code).toBeFocused(); // back in the field for the next code
+  await checkpoint(shot, 'tfa-login-code');
+  await step.getByTestId('tfa-login-toggle').click();
+  const recovery = step.getByTestId('tfa-recovery');
+  await recovery.fill(MOCK_RECOVERY_CODES[1].toLowerCase().replace(/-/g, ''));
+  await expect(recovery).toHaveValue(MOCK_RECOVERY_CODES[1]);
+  await checkpoint(shot, 'tfa-login-recovery');
+  await step.getByTestId('tfa-login-submit').click();
+  await expect(win.locator('aside').first()).toBeVisible();
+});
+
+/**
+ * «Команда Calab» starts requiring the factor: the lock with the wizard; after the codes «Готово»
+ * opens the workspace without a reload.
+ */
+test('tfa-workspace-lock', async ({ open, win, mock, shot }) => {
+  await open();
+  await mainWindow(win, mock);
+  mock.setRequireTwoFactor(IDS.workspaces.main, true);
+  mock.reready();
+  const lock = win.getByTestId('workspace-two-factor-lock');
+  await expect(lock.getByTestId('tfa-step')).toHaveText('Шаг 1 из 4');
+  await checkpoint(shot, 'tfa-lock', { axe: false }); // axe: label-content-name-mismatch of the title bar (known, every screen)
+  await lock.getByTestId('tfa-next').click();
+  await expect(lock.getByTestId('tfa-qr')).toBeVisible();
+  await lock.getByTestId('tfa-next').click();
+  await lock.getByTestId('tfa-code').fill(MOCK_TOTP_CODE);
+  // The server opened the workspace at once; the lock stays on the codes until «Готово».
+  await expect(lock.getByTestId('tfa-recovery-codes')).toBeVisible();
+  await lock.getByTestId('tfa-codes-saved').check();
+  await checkpoint(shot, 'tfa-lock-codes', { axe: false });
+  await lock.getByTestId('tfa-done').click();
+  await expect(lock).toHaveCount(0);
+  await expect(win.locator('aside').getByRole('button', { name: /общий/ }).first()).toBeVisible();
+});
+
+/** Workspace settings → «Общие» → «Безопасность»: the confirmation with the count, then «own factor first». */
+test('tfa-workspace-require', async ({ open, win, mock, shot }) => {
+  await open();
+  await mainWindow(win, mock);
+  mock.setTwoFactor(IDS.users.boris, true);
+  await win.getByTestId('titlebar-title').click();
+  await win.getByRole('menuitem', { name: 'Настройки', exact: true }).click();
+  const settings = win.getByRole('dialog');
+  const toggle = settings.getByRole('switch', { name: 'Обязательная двухфакторная аутентификация' });
+  await toggle.scrollIntoViewIfNeeded();
+  await toggle.click();
+  const confirm = win.getByRole('dialog', { name: 'Сделать 2FA обязательной?' });
+  await expect(confirm.getByTestId('tfa-ws-summary')).toContainText('Не настроили 2FA');
+  await checkpoint(shot, 'tfa-ws-confirm');
+  await confirm.getByTestId('tfa-ws-apply').click();
+  await expect(confirm.getByTestId('tfa-ws-own-first')).toBeVisible();
+  await checkpoint(shot, 'tfa-ws-own-first');
+  await confirm.getByRole('button', { name: 'Отмена' }).click();
+  await settings.getByRole('tab', { name: 'Участники' }).click();
+  await expect(settings.getByTestId('member-no-2fa').first()).toBeVisible();
+  await checkpoint(shot, 'tfa-ws-members');
 });
 
 // ---------------------------------------------------------------- email (ADR-0023)

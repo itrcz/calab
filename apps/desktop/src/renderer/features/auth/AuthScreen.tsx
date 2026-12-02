@@ -1,5 +1,5 @@
 import { CorporateLogin } from '../identity/SignIn';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useReducer, useState, type ReactNode } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { SIMILAR_ACCOUNT_CODE, type ApiErrorJson } from '../../../shared/ipc';
 import { Logo } from '../../components/Logo';
@@ -21,6 +21,8 @@ import { AuthLegalFooter } from '../legal/Legal';
 import { ForgotPassword } from './ForgotPassword';
 import { onInternalDiskPage } from '../../services/diskPublic';
 import { logoutBannerKey } from '../../services/logoutNotice';
+import { loginReducer, twoFactorChallenge } from '../twoFactor/model';
+import { TwoFactorStep } from './TwoFactorStep';
 
 function authError(e: ApiErrorJson): { text: string; field?: string } {
   switch (e.code) {
@@ -78,6 +80,8 @@ function LoginScreen(): ReactNode {
   const [err, setErr] = useState<{ text: string; field?: string } | null>(null);
   // A 401 on sign-in: «Забыли пароль?» turns into the way out (docs/09 #119).
   const [loginFailed, setLoginFailed] = useState(false);
+  // ADR-0178 §5: the second step (code from the app / recovery code); its challenge only lives here.
+  const [stage, toStage] = useReducer(loginReducer, { kind: 'password' });
   // The server saw the same login at a sibling domain (kv@x.ai vs kv@x.ru): ask before creating.
   const [similar, setSimilar] = useState(false);
   // Web: the API is the page's own origin — nothing to configure.
@@ -121,6 +125,7 @@ function LoginScreen(): ReactNode {
     setErr(null);
     setLoginFailed(false);
     setSimilar(false);
+    if (stage.kind === 'password' && stage.notice) toStage({ type: 'back' });
     if (!serverOk()) return;
     setBusy(true);
     const args = { serverUrl: serverUrl.trim(), email: email.trim(), password };
@@ -131,7 +136,12 @@ function LoginScreen(): ReactNode {
         : await platform.auth.register({ ...args, displayName: name.trim(), inviteCode: code, locale: getLocale(), checkSimilar: !createAnyway });
     setBusy(false);
     if (!res.ok) {
-      if (res.error.code === SIMILAR_ACCOUNT_CODE) setSimilar(true);
+      const challenge = mode === 'login' ? twoFactorChallenge(res.error) : null;
+      if (challenge) {
+        // The password did its job: the challenge stands for it from here on («Назад» asks again).
+        setPassword('');
+        toStage({ type: 'challenge', challenge });
+      } else if (res.error.code === SIMILAR_ACCOUNT_CODE) setSimilar(true);
       else if (mode === 'login' && res.error.code === 'ERROR_CODE_INVALID_CREDENTIALS') setLoginFailed(true);
       else setErr(authError(res.error));
       return;
@@ -149,6 +159,22 @@ function LoginScreen(): ReactNode {
     setMode('forgot');
   };
   const desktop = platform.kind === 'electron';
+
+  if (stage.kind === 'code')
+    return (
+      <TwoFactorStep
+        serverUrl={serverUrl.trim()}
+        challenge={stage.challenge}
+        recovery={stage.recovery}
+        onToggleRecovery={() => toStage({ type: 'toggleRecovery' })}
+        onBack={() => toStage({ type: 'back' })}
+        onExpired={() => {
+          // The challenge is dead (5 minutes / 5 wrong codes): a new one needs the password again.
+          setPassword('');
+          toStage({ type: 'expired' });
+        }}
+      />
+    );
 
   if (mode === 'forgot') {
     /** Without a session the desktop API proxy needs the server of the form. */
@@ -281,6 +307,11 @@ function LoginScreen(): ReactNode {
             <Field label={t('auth.server')} hint={t('auth.serverHint')} error={fieldErr('serverUrl')}>
               <Input value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} placeholder="https://app.example.com" spellCheck={false} className="h-8" />
             </Field>
+          ) : null}
+          {stage.notice === 'expired' && !err ? (
+            <p className="text-body text-danger-text" role="alert" data-testid="auth-two-factor-expired">
+              {t('tfa.login.expired')}
+            </p>
           ) : null}
           {err && !err.field ? (
             <p className="text-body text-danger-text" role="alert">

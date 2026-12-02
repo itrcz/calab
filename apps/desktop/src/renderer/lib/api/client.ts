@@ -140,7 +140,7 @@ async function send(method: Method, path: string, body?: JsonValue, signal?: Abo
   else health?.ok();
   if (!res.ok) {
     const err = await toApiError(res);
-    if (['ERROR_CODE_SSO_REQUIRED', 'ERROR_CODE_DIRECTORY_ACCESS_DENIED', 'ERROR_CODE_RECOVERY_ONLY'].includes(err.code))
+    if (['ERROR_CODE_SSO_REQUIRED', 'ERROR_CODE_DIRECTORY_ACCESS_DENIED', 'ERROR_CODE_RECOVERY_ONLY', 'ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED'].includes(err.code))
       for (const h of identityDenials) h(err, path);
     // ADR-0044: a room closed meanwhile answers 410 ROOM_ARCHIVED to anything but its history.
     if (err.code === 'ERROR_CODE_ROOM_ARCHIVED') {

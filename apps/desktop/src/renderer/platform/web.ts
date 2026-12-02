@@ -22,6 +22,7 @@ import type {
   AuthSession,
   IpcResult,
   LoginArgs,
+  LoginTwoFactorArgs,
   LogoutReason,
   PowerEvent,
   PttBinding,
@@ -98,7 +99,7 @@ function clear(reason: LogoutReason | null, preserveFlow = false): void {
 async function readError(res: Response): Promise<ApiErrorJson> {
   try {
     const b = (await res.json()) as Partial<ApiErrorJson>;
-    return { code: b.code ?? 'ERROR_CODE_UNSPECIFIED', message: b.message ?? res.statusText, ...(b.field ? { field: b.field } : {}), ...(typeof b.reason === 'string' && b.reason ? { reason: b.reason } : {}), status: res.status };
+    return { code: b.code ?? 'ERROR_CODE_UNSPECIFIED', message: b.message ?? res.statusText, ...(b.field ? { field: b.field } : {}), ...(typeof b.reason === 'string' && b.reason ? { reason: b.reason } : {}), ...(typeof b.twoFactorChallenge === 'string' && b.twoFactorChallenge ? { twoFactorChallenge: b.twoFactorChallenge } : {}), status: res.status };
   } catch {
     return { code: 'ERROR_CODE_UNSPECIFIED', message: res.statusText || `HTTP ${res.status}`, status: res.status };
   }
@@ -581,6 +582,8 @@ export function createWebPlatform(): Platform {
         };
       },
       login: (a: LoginArgs) => authenticate('/api/auth/login', { email: a.email, password: a.password }),
+      // ADR-0178 §5: the refresh cookie is set only by this second step.
+      loginTwoFactor: (a: LoginTwoFactorArgs) => authenticate('/api/auth/login/two-factor', { challenge: a.challenge, code: a.code }),
       register: async (a: RegisterArgs) => {
         const attribution = storedAttribution();
         const r = await authenticate('/api/auth/register', {

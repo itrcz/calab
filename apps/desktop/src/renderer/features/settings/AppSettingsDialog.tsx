@@ -5,7 +5,7 @@ import { localAuthority } from '../identity/model';
 import { AUDIO_TIERS_KBPS, audioTierKbps } from '@calaba/protocol';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AppWindow, Ban, Bell, CalendarDays, CircleUser, Headphones, Info, Keyboard, Mail, Mic, MonitorSmartphone, Plug, SlidersHorizontal, Trash2, Wifi } from 'lucide-react';
+import { AppWindow, Ban, Bell, CalendarDays, CircleUser, Headphones, Info, Keyboard, Mail, LockKeyhole, Mic, Plug, SlidersHorizontal, Trash2, Wifi } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { AppInfo, AppSettings, PermissionStatus } from '../../../shared/ipc';
 import { monoTrayIconSupported } from '../../../shared/trayIconFile';
@@ -72,6 +72,7 @@ import { MAIL_ENABLED } from '../mail/boot';
 import { TaskNotifyCard } from './TaskNotifyCard';
 import { BlockedTab } from './BlockedTab';
 import { McpTab } from './McpSettings';
+import { TwoFactorCard } from '../twoFactor/TwoFactorSettings';
 
 export function AppSettingsDialog({ tab, onClose }: { tab: string | undefined; onClose: () => void }): ReactNode {
   const superadmin = useSession((s) => s.me?.isSuperadmin === true);
@@ -93,7 +94,8 @@ export function AppSettingsDialog({ tab, onClose }: { tab: string | undefined; o
     // Settings → Почта (ADR-0088 §8): the local mail client — desktop app only.
     ...(MAIL_ENABLED ? [{ id: 'mail', label: t('mbox.section'), icon: Mail, content: <MailTab />, keywords: t('mbox.settings.keywords') }] : []),
     { id: 'connection', label: t('settings.connection'), icon: Wifi, content: <ConnectionTab /> },
-    { id: 'sessions', label: t('settings.sessions'), icon: MonitorSmartphone, content: <SessionsTab /> },
+    // «Безопасность» (ADR-0178 §10): two-factor authentication over the active sessions; the id stays `sessions` (links).
+    { id: 'sessions', label: t('tfa.settings.tab'), icon: LockKeyhole, content: <SessionsTab />, keywords: `${t('settings.sessions')} ${t('tfa.keywords')}` },
     // «MCP» (CBF-183, ADR-0158): connect an AI agent as yourself; next to «Сеансы», where it shows up.
     ...(guest ? [] : [{ id: 'mcp', label: t('mcpSettings.section'), icon: Plug, content: <McpTab />, keywords: t('mcpSettings.keywords') }]),
     // «Заблокированные» (ADR-0154): the people I blocked; unblock here.
@@ -933,6 +935,7 @@ function CheckResultRow({ id, row }: { id: CheckId; row: CheckRow | undefined })
 // ---------------------------------------------------------------- sessions
 
 function SessionsTab(): ReactNode {
+  const guest = useSession((st) => st.me?.user?.isGuest === true);
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['sessions'], queryFn: () => api.me.sessions() });
   const revoke = useMutation({
@@ -954,6 +957,8 @@ function SessionsTab(): ReactNode {
   });
   return (
     <>
+      {/* A guest account has no password of its own, so no second factor (ADR-0178). */}
+      {guest ? null : <TwoFactorCard />}
       {q.isLoading ? <Spinner /> : null}
       {q.error ? <p className="text-body text-danger-text">{errorText(q.error, t('err.ctx.load'))}</p> : null}
       {q.data ? (

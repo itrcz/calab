@@ -90,7 +90,7 @@ function Connections(): ReactNode {
       {nav ? (
         <Row label={t('mcpSettings.allSessions')}>
           <Button variant="ghost" size="sm" onClick={() => nav('sessions')}>
-            {t('settings.sessions')}
+            {t('tfa.settings.tab')}
             <ChevronRight className="size-3.5" aria-hidden />
           </Button>
         </Row>

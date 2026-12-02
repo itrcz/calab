@@ -11,6 +11,7 @@ import {
   type CaptureSelection,
   type DownloadArgs,
   type LoginArgs,
+  type LoginTwoFactorArgs,
   type PermissionStatus,
   type PrivacyPane,
   type ProcessMetrics,
@@ -30,6 +31,7 @@ import {
   getAccessToken,
   guestJoin,
   login,
+  loginTwoFactor,
   logout,
   register,
   restore,
@@ -90,6 +92,11 @@ function obj(v: unknown): Record<string, unknown> {
 function parseLogin(v: unknown): LoginArgs {
   const r = obj(v);
   return { serverUrl: str(r['serverUrl'], 512), email: str(r['email'], 320), password: str(r['password'], 256) };
+}
+
+function parseLoginTwoFactor(v: unknown): LoginTwoFactorArgs {
+  const r = obj(v);
+  return { serverUrl: str(r['serverUrl'], 512), challenge: str(r['challenge'], 256), code: str(r['code'], 64) };
 }
 
 function parseRegister(v: unknown): RegisterArgs {
@@ -213,6 +220,7 @@ export function registerIpc(): void {
     return r;
   };
   handle(IPC.authLogin, async (_e, a) => afterAuth(await login(parseLogin(a))));
+  handle(IPC.authLoginTwoFactor, async (_e, a) => afterAuth(await loginTwoFactor(parseLoginTwoFactor(a))));
   handle(IPC.authRegister, async (_e, a) => afterAuth(await register(parseRegister(a))));
   handle(IPC.authGuestJoin, (_e, a) => {
     const r = obj(a);

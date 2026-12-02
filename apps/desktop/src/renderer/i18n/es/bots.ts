@@ -75,7 +75,7 @@ export const esBots = {
   'mcpConnect.toLocal': 'El código vuelve a un programa en este ordenador (puerto {port}).',
   'mcpConnect.toHost': 'El código vuelve a {host}.',
   'mcpConnect.warn': 'Permite solo si acabas de iniciar tú la conexión en el cliente MCP (solicitud creada a las {time}). No confirmes un enlace que te haya enviado otra persona.',
-  'mcpConnect.revoke': 'Puedes desconectarlo en Ajustes → Sesiones.',
+  'mcpConnect.revoke': 'Puedes desconectarlo en Ajustes → Seguridad.',
   'mcpConnect.allow': 'Permitir',
   'mcpConnect.deny': 'Rechazar',
   'mcpConnect.allowed': 'Listo. Vuelve al cliente MCP: allí termina la conexión.',

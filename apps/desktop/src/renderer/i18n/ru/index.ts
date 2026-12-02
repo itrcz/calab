@@ -14,6 +14,7 @@ import { ruAnnot } from './annot';
 import { ruPeople } from './people';
 import { ruFormer } from './former';
 import { ruAccount } from './account';
+import { ruTwoFactor } from './twoFactor';
 import { ruPrivacy } from './privacy';
 import { ruModeration } from './moderation';
 import { ruReport } from './report';
@@ -95,6 +96,7 @@ export const ru = {
   ...ruCustomPlan,
   ...ruFormer,
   ...ruAccount,
+  ...ruTwoFactor,
   ...ruPrivacy,
   ...ruModeration,
   ...ruReport,

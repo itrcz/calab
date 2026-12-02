@@ -87,7 +87,8 @@ function ShellLayout(): ReactNode {
   const onboarded = usePrefs((s) => s.onboarded);
   const wsId = useUi((s) => s.activeWorkspaceId);
   const local = useSession((s) => localAuthority(s.authority));
-  const locked = useIdentity((s) => !!wsId && lockScreen(s.access[wsId]));
+  // The two-factor lock stays while it shows the recovery codes, though access opened (ADR-0178 §10).
+  const locked = useIdentity((s) => !!wsId && (lockScreen(s.access[wsId]) || s.twoFactorHold === wsId));
   const home = wsId === HOME && local;
   const hasWs = useWorkspaces((s) => (wsId && !home ? !!s.byId[wsId] : false));
   // Board #145: READY left the selected workspace out while its access was pending — still mine,
@@ -145,7 +146,7 @@ function ShellLayout(): ReactNode {
   const collapseIsland = usePrefs((s) => s.islandCollapse);
   const app = !!appId && !mailOn && !home;
   let island = islandMode({
-    shown: ready && (mailOn || home || (hasWs && !!wsId)),
+    shown: ready && (mailOn || home || (hasWs && !!wsId && !locked)), // a held two-factor lock has the workspace already (ADR-0178)
     section: currentSection({ home, boards, calendar: calDay !== null, app, mail: mailOn, disk, wiki, canvas, telephony }),
     file: fileShown,
     app,

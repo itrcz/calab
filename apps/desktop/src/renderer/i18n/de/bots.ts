@@ -75,7 +75,7 @@ export const deBots = {
   'mcpConnect.toLocal': 'Der Code geht zurück zu einem Programm auf diesem Computer (Port {port}).',
   'mcpConnect.toHost': 'Der Code geht zurück zu {host}.',
   'mcpConnect.warn': 'Nur zulassen, wenn Sie gerade selbst die Verbindung im MCP-Client gestartet haben (Anfrage gestellt um {time}). Bestätigen Sie niemals einen Link, den Ihnen jemand gesendet hat.',
-  'mcpConnect.revoke': 'Trennen Sie die Verbindung unter Einstellungen → Sitzungen.',
+  'mcpConnect.revoke': 'Trennen Sie die Verbindung unter Einstellungen → Sicherheit.',
   'mcpConnect.allow': 'Erlauben',
   'mcpConnect.deny': 'Leugnen',
   'mcpConnect.allowed': 'Fertig. Gehen Sie zurück zum MCP-Client – ​​er beendet die Verbindung.',

@@ -173,7 +173,9 @@ export function installIdentityDenials(): void {
         ? IdentityAccessReason.DIRECTORY_DENIED
         : error.code === 'ERROR_CODE_RECOVERY_ONLY'
           ? IdentityAccessReason.RECOVERY_ONLY
-          : IdentityAccessReason.SSO_REQUIRED;
+          : error.code === 'ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED'
+            ? IdentityAccessReason.TWO_FACTOR_REQUIRED // ADR-0178 §8: the setup screen, not «SSO»
+            : IdentityAccessReason.SSO_REQUIRED;
     applyIdentityAccess({ ...create(WorkspaceIdentityAccessSchema), ...useIdentity.getState().access[id], workspaceId: id, reason });
   });
 }

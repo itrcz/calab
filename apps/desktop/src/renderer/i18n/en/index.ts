@@ -15,6 +15,7 @@ import { enAnnot } from './annot';
 import { enPeople } from './people';
 import { enFormer } from './former';
 import { enAccount } from './account';
+import { enTwoFactor } from './twoFactor';
 import { enPrivacy } from './privacy';
 import { enModeration } from './moderation';
 import { enReport } from './report';
@@ -96,6 +97,7 @@ export const en: Dict = {
   ...enCustomPlan,
   ...enFormer,
   ...enAccount,
+  ...enTwoFactor,
   ...enPrivacy,
   ...enModeration,
   ...enReport,

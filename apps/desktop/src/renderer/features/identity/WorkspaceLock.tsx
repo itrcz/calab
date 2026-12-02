@@ -9,12 +9,19 @@ import { ApiError } from '../../lib/api/client';
 import { useIdentity } from '../../stores/identity';
 import { useSession } from '../../stores/session';
 import { useUi } from '../../stores/ui';
-import { localAuthority, lockTitleKey, reasonKey } from './model';
+import { localAuthority, lockTitleKey, reasonKey, twoFactorLock } from './model';
+import { TwoFactorLock } from '../twoFactor/TwoFactorLock';
 import { identityApi } from './api';
 import { LocalReauth, SsoButton } from './SignIn';
 import { useIdentityAction } from './IdentitySettings';
 import { asEnum } from '../../lib/enums';
+/** The lock of a workspace the client holds closed: the two-factor setup (ADR-0178) or the SSO / identity one. */
 export function WorkspaceLock({ workspaceId }: { workspaceId: string }): ReactNode {
+  const twoFactor = useIdentity((s) => twoFactorLock(s.access[workspaceId], s.twoFactorHold === workspaceId));
+  return twoFactor ? <TwoFactorLock workspaceId={workspaceId} /> : <IdentityLock workspaceId={workspaceId} />;
+}
+
+function IdentityLock({ workspaceId }: { workspaceId: string }): ReactNode {
   const access = useIdentity((s) => s.access[workspaceId]);
   const local = useSession((s) => localAuthority(s.authority));
   const status = useQuery({

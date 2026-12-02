@@ -26,8 +26,17 @@ export function billingLocked(access: WorkspaceIdentityAccess | undefined): bool
 export function lockScreen(access: WorkspaceIdentityAccess | undefined, now = Date.now()): boolean {
   return accessLocked(access, now) && !billingLocked(access);
 }
+/**
+ * The two-factor variant of the lock (ADR-0178 §10): the workspace requires it, or the lock is
+ * held open on the recovery codes after the factor was confirmed (`useIdentity.twoFactorHold`).
+ */
+export function twoFactorLock(access: WorkspaceIdentityAccess | undefined, held: boolean): boolean {
+  return held || access?.reason === IdentityAccessReason.TWO_FACTOR_REQUIRED;
+}
 export function reasonKey(reason: IdentityAccessReason): MessageKey {
   switch (reason) {
+    case IdentityAccessReason.TWO_FACTOR_REQUIRED:
+      return 'tfa.err.setupRequired';
     case IdentityAccessReason.ALLOWED:
       return 'identity.enabled';
     case IdentityAccessReason.DIRECTORY_DENIED:
@@ -50,6 +59,7 @@ export function reasonKey(reason: IdentityAccessReason): MessageKey {
  */
 export function lockTitleKey(reason: IdentityAccessReason | undefined): MessageKey {
   if (reason === IdentityAccessReason.BILLING_SUSPENDED) return 'billing.paywall.title';
+  if (reason === IdentityAccessReason.TWO_FACTOR_REQUIRED) return 'tfa.lock.title';
   return reason === IdentityAccessReason.DEPENDENCY_UNAVAILABLE ? 'identity.lockedUnavailable' : 'identity.locked';
 }
 export function consentHandle(url: string): string | null {

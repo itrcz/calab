@@ -15,6 +15,7 @@ import { esAnnot } from './annot';
 import { esPeople } from './people';
 import { esFormer } from './former';
 import { esAccount } from './account';
+import { esTwoFactor } from './twoFactor';
 import { esPrivacy } from './privacy';
 import { esModeration } from './moderation';
 import { esReport } from './report';
@@ -96,6 +97,7 @@ export const es: Dict = {
   ...esCustomPlan,
   ...esFormer,
   ...esAccount,
+  ...esTwoFactor,
   ...esPrivacy,
   ...esModeration,
   ...esReport,

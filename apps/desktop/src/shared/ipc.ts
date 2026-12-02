@@ -15,6 +15,8 @@ export const IPC = {
   authSsoResult: 'auth:sso-result',
   authRestore: 'auth:restore',
   authLogin: 'auth:login',
+  /** The second sign-in step of an account with two-factor authentication (ADR-0178 §5). */
+  authLoginTwoFactor: 'auth:login-two-factor',
   authRegister: 'auth:register',
   authGuestJoin: 'auth:guest-join',
   authLogout: 'auth:logout',
@@ -255,6 +257,8 @@ export interface ApiErrorJson {
   field?: string;
   /** ApiError.reason, when the server gives one (e.g. SESSION_REVOKED: REUSE). */
   reason?: string;
+  /** ApiError.two_factor_challenge of a 401 TWO_FACTOR_REQUIRED on sign-in (ADR-0178 §5). */
+  twoFactorChallenge?: string;
   status: number;
 }
 
@@ -277,6 +281,16 @@ export interface LoginArgs {
   serverUrl: string;
   email: string;
   password: string;
+}
+
+/**
+ * POST /api/auth/login/two-factor (ADR-0178 §5): the challenge of the 401 TWO_FACTOR_REQUIRED
+ * and a TOTP or recovery code. The challenge lives only in the sign-in form's state.
+ */
+export interface LoginTwoFactorArgs {
+  serverUrl: string;
+  challenge: string;
+  code: string;
 }
 
 export interface RegisterArgs extends LoginArgs {
