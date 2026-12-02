@@ -472,6 +472,11 @@ func (s *Service) convertToProject(w http.ResponseWriter, r *http.Request) error
 		if t.ParentID != nil {
 			return httpx.Validation("id", "a subtask cannot become a project")
 		}
+		// ADR-0171: archiving a top-level task and lifting its subtasks to the top level are
+		// top-level writes, refused to agents on a board of people.
+		if err := humansOnly(r.Context(), acc.HumansOnly, nil); err != nil {
+			return err
+		}
 		if t.ArchivedAt != nil {
 			return httpx.Conflict("the task is archived")
 		}

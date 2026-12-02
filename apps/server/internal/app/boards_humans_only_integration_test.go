@@ -89,6 +89,8 @@ func TestHumansOnlyBoard(t *testing.T) {
 		comment(a, top.GetRoomId(), "сделал", 403)
 		refused(t, a, "HUMANS_ONLY", "")
 		a.must(403, "POST", "/api/tasks/"+top.GetId()+"/archive", nil, nil)
+		a.must(403, "POST", "/api/tasks/"+top.GetId()+"/convert-to-project", &v1.ConvertTaskToProjectRequest{}, nil) // ADR-0175
+		refused(t, a, "HUMANS_ONLY", "")
 		a.must(403, "PUT", "/api/tasks/"+top.GetId()+"/assignees", &v1.SetAssigneesRequest{Assignees: []*v1.TaskAssigneeInput{{UserId: bob.id, IsLead: true}}}, nil)
 	}
 	// Moving a task in lands it top-level: refused; a move out of the board is an edit: refused.
