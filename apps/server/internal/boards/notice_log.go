@@ -160,8 +160,8 @@ func (s *Service) listRecentTasks(w http.ResponseWriter, r *http.Request) error 
 		for _, l := range rows {
 			if t, ok := visible[l.TaskID]; ok && t.WorkspaceID == wsID {
 				e := entryOf(recentLog(l), t, l.Unread)
-				if l.SeenAt != nil {
-					e.SeenAt = timestamppb.New(*l.SeenAt)
+				if l.OpenedAt != nil {
+					e.OpenedAt = timestamppb.New(*l.OpenedAt)
 				}
 				out.Entries = append(out.Entries, e)
 				if len(out.Entries) == RecentTasksLimit {

@@ -604,12 +604,13 @@ RETURNING *;
 UPDATE task_subscribers SET notified_at = now() WHERE task_id = $1 AND user_id = ANY(sqlc.arg('user_ids')::uuid[]);
 
 -- name: MarkTaskSeen :one
--- Returns whether the task was unread.
+-- Opening the task (PUT /api/tasks/{id}/read): reads it and records the open (opened_at, the
+-- «Недавние» order, CBF-223) — also when it was read already. Returns whether it was unread.
 WITH old AS (
     SELECT (o.notified_at IS NOT NULL AND (o.seen_at IS NULL OR o.notified_at > o.seen_at)) AS unread
     FROM task_subscribers o WHERE o.task_id = sqlc.arg('task_id') AND o.user_id = sqlc.arg('user_id')
 ), upd AS (
-    UPDATE task_subscribers u SET seen_at = now() WHERE u.task_id = sqlc.arg('task_id') AND u.user_id = sqlc.arg('user_id')
+    UPDATE task_subscribers u SET seen_at = now(), opened_at = now() WHERE u.task_id = sqlc.arg('task_id') AND u.user_id = sqlc.arg('user_id')
 )
 SELECT coalesce((SELECT old.unread FROM old), false)::boolean;
 

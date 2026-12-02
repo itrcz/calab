@@ -1499,10 +1499,10 @@ message TaskNoticeEntry {
   // task reads all of its notices; a notice without a subscription row is read.
   bool unread = 9;
   string board_name = 10;
-  // When the caller last opened the task (task_subscribers.seen_at, CBF-223); unset = never.
-  // Filled by recent-tasks only. Opening a task, reading it from the inbox and «Прочитать всё»
-  // all set it.
-  google.protobuf.Timestamp seen_at = 11;
+  // When the caller last opened the task (task_subscribers.opened_at, CBF-223); unset = never.
+  // Filled by recent-tasks only. Set by opening the task (PUT /api/tasks/{id}/read), not by
+  // «Прочитать всё» (POST /api/me/inbox/read), which only reads.
+  google.protobuf.Timestamp opened_at = 11;
   // The task's due date now, "YYYY-MM-DD", empty = none (the «по сроку» order of «Недавние»);
   // not the reminder date inside notice.
   string task_due_on = 12;
