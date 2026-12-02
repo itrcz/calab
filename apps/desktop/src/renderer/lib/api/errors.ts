@@ -27,6 +27,9 @@ const CODE: Record<string, { key: MessageKey; retry?: boolean }> = {
   ERROR_CODE_DIRECTORY_ACCESS_DENIED: { key: 'identity.directoryDenied' },
   ERROR_CODE_RECOVERY_ONLY: { key: 'identity.recoveryOnly' },
   ERROR_CODE_RECENT_AUTH_REQUIRED: { key: 'identity.reauthRequired' },
+  // ADR-0178: a workspace that requires two-factor authentication; a sign-in that needs the code.
+  ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED: { key: 'tfa.err.setupRequired' },
+  ERROR_CODE_TWO_FACTOR_REQUIRED: { key: 'tfa.err.loginRequired' },
   ERROR_CODE_IDENTITY_CONFIG_CHANGED: { key: 'identity.changed', retry: true },
   ERROR_CODE_IDENTITY_NOT_LINKED: { key: 'identity.noLink' },
   ERROR_CODE_IDENTITY_DEPENDENCY_UNAVAILABLE: { key: 'identity.unavailable', retry: true },
@@ -67,6 +70,13 @@ const CODE: Record<string, { key: MessageKey; retry?: boolean }> = {
   ERROR_CODE_SIP_BUSY: { key: 'telc.err.busy' },
   ERROR_CODE_USERNAME_INVALID: { key: 'profile.username.invalid' },
   ERROR_CODE_USER_UNAVAILABLE: { key: 'err.userUnavailable' },
+};
+
+const TWO_FACTOR_REASON: Record<string, MessageKey> = {
+  TWO_FACTOR_NOT_PENDING: 'tfa.err.notPending',
+  TWO_FACTOR_ALREADY_ENABLED: 'tfa.err.alreadyEnabled',
+  TWO_FACTOR_NOT_ENABLED: 'tfa.err.notEnabled',
+  TWO_FACTOR_REQUIRED_BY_WORKSPACE: 'tfa.err.requiredByWorkspace',
 };
 
 const IMAGE_ERR: Record<ImageError['reason'], MessageKey> = {
@@ -242,6 +252,9 @@ export function describeError(e: unknown): HumanError {
       const key = e.field ? FIELD[e.field] : undefined;
       return { text: t(key ?? 'err.validation'), ...(e.field ? { field: e.field } : {}), retry: false, generic: false };
     }
+    // ADR-0178: the conflicts of the two-factor routes and of PATCH {requireTwoFactor}.
+    const tfa = e.reason ? TWO_FACTOR_REASON[e.reason] : undefined;
+    if (e.code === 'ERROR_CODE_CONFLICT' && tfa) return { text: t(tfa), retry: false, generic: false };
     if (e.code === 'ERROR_CODE_CONFLICT' && e.reason === 'PLAN_LIMIT') {
       const limit = IDENTITY_LIMIT.find(([re]) => re.test(e.message))?.[1];
       if (limit) return { text: t(limit), retry: false, generic: false };

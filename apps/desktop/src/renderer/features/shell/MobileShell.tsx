@@ -161,7 +161,8 @@ function TabRoot({ tab, welcome }: { tab: PhoneTab; welcome: ReactNode }): React
 function useRootWorkspace(): { ws: string | null; locked: boolean; billing: boolean } {
   const wsId = useUi((s) => (s.activeWorkspaceId === HOME ? null : s.activeWorkspaceId));
   const has = useWorkspaces((s) => (wsId ? !!s.byId[wsId] : false));
-  const locked = useIdentity((s) => !!wsId && lockScreen(s.access[wsId]));
+  // The two-factor lock stays while it shows the recovery codes, though access opened (ADR-0178 §10).
+  const locked = useIdentity((s) => !!wsId && (lockScreen(s.access[wsId]) || s.twoFactorHold === wsId));
   // Closed for unpaid billing (ADR-0080 §8): the paywall (owner) / the notice instead of the content.
   const billing = useBillingSuspended(wsId) && has;
   return { ws: wsId && (has || locked) ? wsId : null, locked: locked || billing, billing };
@@ -184,7 +185,15 @@ function ChatsRoot({ welcome }: { welcome: ReactNode }): ReactNode {
           <BillingPaywall workspaceId={ws} />
         </>
       ) : locked && ws ? (
-        <WorkspaceLock workspaceId={ws} />
+        <>
+          {/* The switcher stays: other workspaces remain a tap away (ADR-0178 §10). */}
+          <Bar className="justify-between">
+            <div className="flex min-w-0 items-center gap-1">
+              <WorkspaceSwitcher phone testId="phone-ws-switcher" />
+            </div>
+          </Bar>
+          <WorkspaceLock workspaceId={ws} />
+        </>
       ) : ws ? (
         <PhoneRoomList workspaceId={ws} />
       ) : (

@@ -15,6 +15,7 @@ import { zhAnnot } from './annot';
 import { zhPeople } from './people';
 import { zhFormer } from './former';
 import { zhAccount } from './account';
+import { zhTwoFactor } from './twoFactor';
 import { zhPrivacy } from './privacy';
 import { zhModeration } from './moderation';
 import { zhReport } from './report';
@@ -96,6 +97,7 @@ export const zhCN: Dict = {
   ...zhCustomPlan,
   ...zhFormer,
   ...zhAccount,
+  ...zhTwoFactor,
   ...zhPrivacy,
   ...zhModeration,
   ...zhReport,

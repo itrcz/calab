@@ -15,6 +15,7 @@ import { deAnnot } from './annot';
 import { dePeople } from './people';
 import { deFormer } from './former';
 import { deAccount } from './account';
+import { deTwoFactor } from './twoFactor';
 import { dePrivacy } from './privacy';
 import { deModeration } from './moderation';
 import { deReport } from './report';
@@ -96,6 +97,7 @@ export const de: Dict = {
   ...deCustomPlan,
   ...deFormer,
   ...deAccount,
+  ...deTwoFactor,
   ...dePrivacy,
   ...deModeration,
   ...deReport,

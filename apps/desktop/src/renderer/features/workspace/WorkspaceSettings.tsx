@@ -27,6 +27,7 @@ import { workspaceInitials } from '../../lib/initials';
 import { can, mayManageMembers, settingsAccess, workspacePerms } from '../../lib/permissions';
 import { TempRoomsCards } from './TempRoomsCards';
 import { PrivacyCard } from './PrivacyCard';
+import { RequireTwoFactorCard, useMembersWithoutTwoFactor } from '../twoFactor/WorkspaceTwoFactor';
 import { inviteUrl } from '../../services/links';
 import { useSession } from '../../stores/session';
 import { toast } from '../../stores/toasts';
@@ -320,6 +321,8 @@ function GeneralTab({ workspaceId }: { workspaceId: string }): ReactNode {
         </Row>
       </Card>
       <PrivacyCard workspaceId={workspaceId} />
+      {/* ADR-0178 §9: «Обязательная двухфакторная аутентификация» (MANAGE_WORKSPACE, as the whole tab). */}
+      <RequireTwoFactorCard workspaceId={workspaceId} />
     </>
   );
 }
@@ -436,6 +439,9 @@ function MembersTab({ workspaceId }: { workspaceId: string }): ReactNode {
   const [filter, setFilter] = useState<RoleFilter>('all');
   const [view, setView] = useState<'list' | 'birthdays' | 'departments'>('list');
   const [birthdayOf, setBirthdayOf] = useState<string | null>(null);
+  // ADR-0178 §11: an admin (MANAGE_WORKSPACE) sees who has not set up two-factor authentication.
+  const manageWorkspace = useWorkspaces((s) => !!s.byId[workspaceId] && settingsAccess(rolesOf(s.byId[workspaceId], me)).workspace);
+  const withoutTwoFactor = useMembersWithoutTwoFactor(workspaceId, manageWorkspace);
   if (!entry) return null;
   const myRoles = rolesOf(entry, me);
   const manageBirthdays = can(workspacePerms(myRoles), 'MANAGE_NICKNAMES');
@@ -519,7 +525,10 @@ function MembersTab({ workspaceId }: { workspaceId: string }): ReactNode {
                 <Avatar userId={u.id} name={name} fileId={u.avatarFileId || undefined} size={32} presence />
                 <div className="min-w-0 flex-1">
                   <NickInline workspaceId={workspaceId} member={m} canEdit={canNick} />
-                  <div className="truncate text-caption text-faint">{found || t('ws.joinedSince', { date: m.joinedAt ? fmt.shortDate(timestampDate(m.joinedAt)) : '—' })}</div>
+                  <div className="truncate text-caption text-faint">
+                    {found || t('ws.joinedSince', { date: m.joinedAt ? fmt.shortDate(timestampDate(m.joinedAt)) : '—' })}
+                    {withoutTwoFactor.has(u.id) ? <span data-testid="member-no-2fa"> · {t('tfa.member.without')}</span> : null}
+                  </div>
                 </div>
                 {canBirthday ? (
                   <IconButton label={t('birthday.editFor', { name })} className="text-muted hover:text-fg" onClick={() => setBirthdayOf(u.id)}>
