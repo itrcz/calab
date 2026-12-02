@@ -1443,7 +1443,13 @@ test('m-my-tasks', async ({ page }) => {
   // CBF-179: «Недавние» — the unread CAL-3 with its dot, the read CAL-4 and MKT-2 without.
   await page.getByRole('menuitemradio', { name: 'Недавние' }).tap();
   await expect(page.getByTestId('recent-view').getByTestId('unread-row')).toHaveCount(3);
+  await expect(page.getByTestId('recent-view').getByTestId('recent-time').first()).toHaveText('13:10');
   await checkpoint(page, 'm-my-recent');
+  // CBF-223: «по последнему событию» — the sort control sits next to the tab picker.
+  await bar.getByTestId('recent-sort').tap();
+  await page.getByTestId('recent-sort-event').tap();
+  await expect(page.getByTestId('recent-view').getByTestId('unread-row').first()).toContainText('CAL-3');
+  await checkpoint(page, 'm-my-recent-event');
   await bar.getByTestId('my-tasks-scope').tap();
   await page.getByTestId('my-tasks-scope-assigned').tap();
   await expect(page.getByRole('menuitemradio')).toHaveCount(0);

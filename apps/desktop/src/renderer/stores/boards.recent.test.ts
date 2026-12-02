@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { TaskNoticeKind, TaskSchema } from '@calaba/protocol';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { unreadReason } from '../services/boards';
-import { RECENT_LIMIT, recentIds, useBoards, type LastNotice, type RecentEntry } from './boards';
+import { RECENT_LIMIT, recentIds, recentSorted, useBoards, type LastNotice, type RecentEntry } from './boards';
 
 vi.mock('../platform', () => ({ platform: { kind: 'web', apiBase: '', apiFetch: vi.fn() } }));
 
@@ -72,5 +72,30 @@ describe('recent tasks', () => {
     const before = recentIds(useBoards.getState(), 'w1');
     s.dropRecentBoard('nope'); // no change: the same list
     expect(recentIds(useBoards.getState(), 'w1')).toBe(before);
+  });
+});
+
+describe('recent order (CBF-223)', () => {
+  beforeEach(() => useBoards.getState().reset());
+
+  it('an open moves the task to the top of «viewed» without a request; the server time fills it, never lowers it', () => {
+    const s = useBoards.getState();
+    s.setRecent('w1', [{ ...entry('a', 300), seenAt: 50 }, entry('b', 200), { ...entry('c', 100), seenAt: 80 }]);
+    expect(recentSorted(useBoards.getState(), 'w1', 'viewed')).toEqual(['c', 'a', 'b']);
+    expect(recentSorted(useBoards.getState(), 'w1', 'event')).toEqual(['a', 'b', 'c']);
+    s.markRecentSeen('b', 500);
+    expect(recentSorted(useBoards.getState(), 'w1', 'viewed')).toEqual(['b', 'c', 'a']);
+    s.markRecentSeen('b', 400); // older: ignored
+    expect(useBoards.getState().recentSeen.b).toBe(500);
+    s.setRecent('w1', [{ ...entry('b', 200), seenAt: 120 }]); // a stale reload keeps the newer local open
+    expect(useBoards.getState().recentSeen.b).toBe(500);
+  });
+
+  it('«due» takes the date from the ref; null until loaded', () => {
+    const s = useBoards.getState();
+    expect(recentSorted(s, 'w1', 'due')).toBeNull();
+    const withDue = (id: string, at: number, dueOn: string): RecentEntry => ({ ...entry(id, at), ref: { ...entry(id, at).ref, dueOn } });
+    s.setRecent('w1', [withDue('a', 300, ''), withDue('b', 200, '2026-12-09'), withDue('c', 100, '2026-12-03')]);
+    expect(recentSorted(useBoards.getState(), 'w1', 'due')).toEqual(['c', 'b', 'a']);
   });
 });

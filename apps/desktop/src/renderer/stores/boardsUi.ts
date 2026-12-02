@@ -5,6 +5,7 @@ import { migrateActivityTab, type ActivityTab } from '../lib/boards/activity';
 import { EMPTY_FILTER, type FilterState } from '../lib/boards/filter';
 import type { TimelineGroup, Zoom } from '../lib/boards/timeline';
 import { EMPTY_MY_FILTER, isMySort, migrateMyFilter, type MyFilter, type MySort } from '../lib/boards/myTasks';
+import { isRecentSort, type RecentSort } from '../lib/boards/recentSort';
 import { isCompletion, migrateCompletion, type Completion } from '../lib/boards/completion';
 
 /**
@@ -101,6 +102,9 @@ interface BoardsUiState {
   /** «Мои задачи»: ordering (newest first by default), grouping by board and the light filter. */
   mySort: MySort;
   setMySort: (v: MySort) => void;
+  /** «Мои задачи → Недавние»: ordering (by the time I opened the task by default, CBF-223). */
+  recentSort: RecentSort;
+  setRecentSort: (v: RecentSort) => void;
   myGroup: boolean;
   setMyGroup: (v: boolean) => void;
   myFilter: MyFilter;
@@ -173,6 +177,8 @@ export const useBoardsUi = create<BoardsUiState>()(
       setMyCompletion: (myCompletion) => set({ myCompletion }),
       mySort: 'created',
       setMySort: (mySort) => set({ mySort }),
+      recentSort: 'viewed',
+      setRecentSort: (recentSort) => set({ recentSort }),
       myGroup: false,
       setMyGroup: (myGroup) => set({ myGroup }),
       myFilter: EMPTY_MY_FILTER,
@@ -222,7 +228,7 @@ export const useBoardsUi = create<BoardsUiState>()(
     {
       name: 'calaba-boards-ui',
       version: 1,
-      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, myGroup: s.myGroup, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, collapsedCats: s.collapsedCats, watchersOpen: s.watchersOpen, propsWidth: s.propsWidth }),
+      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroup: s.myGroup, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, collapsedCats: s.collapsedCats, watchersOpen: s.watchersOpen, propsWidth: s.propsWidth }),
       // A stored value from an older / foreign build must not break the panel.
       merge: (stored, cur) => {
         // `panelWide` (the side panel's ⌘\, gone in 3.4.1) of an older build is dropped.
@@ -234,6 +240,7 @@ export const useBoardsUi = create<BoardsUiState>()(
           prefs: migratePrefs(p.prefs),
           myCompletion: isCompletion(p.myCompletion) ? p.myCompletion : cur.myCompletion,
           mySort: isMySort(p.mySort) ? p.mySort : cur.mySort,
+          recentSort: isRecentSort(p.recentSort) ? p.recentSort : cur.recentSort,
           myGroup: typeof p.myGroup === 'boolean' ? p.myGroup : cur.myGroup,
           myFilter: migrateMyFilter(p.myFilter),
           activityTab: migrateActivityTab(p.activityTab),

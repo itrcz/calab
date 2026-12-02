@@ -3,7 +3,7 @@ import { ArrowDownUp, Check, CheckCheck, History, Inbox, ListFilter, Plus, Squar
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Task } from '@calaba/protocol';
-import { Button, IconButton, Spinner, cx } from '../../components/ui';
+import { Button, IconButton, Spinner, Tip, cx } from '../../components/ui';
 import { Choice } from '../../components/Choice';
 import { DismissButton } from '../../components/DismissButton';
 import { t } from '../../i18n';
@@ -11,7 +11,8 @@ import { mayCreateBoards } from '../../lib/permissions';
 import { ensureBoardTasks, ensureUnreadTasks, loadBoard, loadMyTasks, dismissRecentTask, loadRecent, myTasksKey, unreadReason, useTaskDetails } from '../../services/boards';
 import type { TaskScope } from '../../services/boardsApi';
 import { boardLayout } from '../../lib/boards/categories';
-import { recentIds, unreadCount, unreadOrdered, useBoards, workspaceBoards, workspaceCategories } from '../../stores/boards';
+import { recentSorted, unreadCount, unreadOrdered, useBoards, workspaceBoards, workspaceCategories } from '../../stores/boards';
+import { RECENT_SORTS, recentTimeLabel, recentTimeTip, type RecentSort } from '../../lib/boards/recentSort';
 import { taskShown } from '../../lib/boards/completion';
 import { MY_DUES, MY_SORTS, EMPTY_MY_FILTER, matchMine, myFilterCount, sortMine, type MyDue, type MyFilter } from '../../lib/boards/myTasks';
 import { CountBadge } from './FilterBar';
@@ -214,6 +215,12 @@ function MyTasks({ workspaceId }: { workspaceId: string }): ReactNode {
       </Bar>
       <div className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto px-3 [scrollbar-width:none] mobile:overflow-visible" data-testid="my-tasks-tabs">
         <Choice phone="picker" testId="my-tasks-scope" value={tab} options={tabs} onChange={onTab} label={t('boards.myTasks')} />
+        {tab === 'recent' ? (
+          <>
+            <span className="flex-1" />
+            <RecentSortMenu />
+          </>
+        ) : null}
         {tab === 'unread' || tab === 'recent' || tab === 'all' ? null : (
           <>
             <span className="flex-1" />
@@ -271,6 +278,31 @@ function MySortMenu(): ReactNode {
           <CheckItem checked={group} keep onSelect={() => useBoardsUi.getState().setMyGroup(!group)} testId="my-group">
             {t('boards.my.groupByBoard')}
           </CheckItem>
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
+  );
+}
+
+const RECENT_SORT_LABEL = { viewed: 'boards.recent.sortViewed', event: 'boards.recent.sortEvent', due: 'boards.recent.sortDue' } as const;
+
+/** «Недавние»: the order — opened last, latest event, due date; remembered (boardsUi.recentSort). */
+function RecentSortMenu(): ReactNode {
+  const sort = useBoardsUi((s) => s.recentSort);
+  return (
+    <Dropdown.Root modal={false}>
+      <Dropdown.Trigger asChild>
+        <IconButton size="sm" label={t('boards.sortBy')} active={sort !== 'viewed'} className="data-[state=open]:bg-active" data-testid="recent-sort">
+          <ArrowDownUp className="size-4" aria-hidden />
+        </IconButton>
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content className={cx(menuBox, 'w-60')} sideOffset={4} align="end">
+          {RECENT_SORTS.map((v) => (
+            <CheckItem key={v} checked={sort === v} onSelect={() => useBoardsUi.getState().setRecentSort(v)} testId={`recent-sort-${v}`}>
+              {t(RECENT_SORT_LABEL[v])}
+            </CheckItem>
+          ))}
         </Dropdown.Content>
       </Dropdown.Portal>
     </Dropdown.Root>
@@ -489,7 +521,8 @@ const dismissRecentRow = (id: string): void => void dismissRecentTask(id);
  * read ones stay (without the dot). The server's list (loadRecent), kept current by live notices.
  */
 function RecentList({ workspaceId }: { workspaceId: string }): ReactNode {
-  const ids = useBoards((s) => recentIds(s, workspaceId));
+  const sort = useBoardsUi((s) => s.recentSort);
+  const ids = useBoards(useShallow((s) => recentSorted(s, workspaceId, sort)));
   return (
     <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" data-testid="recent-view">
       {ids === null ? (
@@ -502,7 +535,7 @@ function RecentList({ workspaceId }: { workspaceId: string }): ReactNode {
           <p>{t('boards.recentEmpty')}</p>
         </div>
       ) : (
-        ids.map((id) => <NoticeRow key={id} id={id} onClick={openFromList} onDismiss={dismissRecentRow} />)
+        ids.map((id) => <NoticeRow key={id} id={id} onClick={openFromList} onDismiss={dismissRecentRow} timeSort={sort} />)
       )}
     </div>
   );
@@ -517,10 +550,13 @@ const NoticeRow = memo(function NoticeRow({
   id,
   onClick,
   onDismiss,
+  timeSort,
 }: {
   id: string;
   onClick: (id: string, e: MouseEvent) => void;
   onDismiss?: (id: string) => void;
+  /** «Недавние»: the active order, whose time the row shows at the right (CBF-223). */
+  timeSort?: RecentSort;
 }): ReactNode {
   const key = useBoards((s) => s.tasks[id]?.key ?? s.recentRefs[id]?.key ?? '');
   const title = useBoards((s) => s.tasks[id]?.title ?? s.recentRefs[id]?.title ?? '');
@@ -529,6 +565,8 @@ const NoticeRow = memo(function NoticeRow({
   const reason = useBoards((s) => unreadReason(s, id));
   const unread = useBoards((s) => !!s.unread[id]);
   const active = useBoardsUi((s) => s.taskId === id);
+  const seenAt = useBoards((s) => (timeSort ? (s.recentSeen[id] ?? 0) : 0));
+  const eventAt = useBoards((s) => (timeSort ? (s.notices[id]?.at ?? 0) : 0));
   const dismiss = useCallback(() => onDismiss?.(id), [onDismiss, id]);
   if (!key) return null;
   const row = (
@@ -545,6 +583,7 @@ const NoticeRow = memo(function NoticeRow({
         <span className="flex min-w-0 items-baseline gap-2 text-control">
           <span className="shrink-0 tabular-nums text-muted">{key}</span>
           <span className="min-w-0 flex-1 truncate font-medium text-fg">{title}</span>
+          {timeSort ? <RecentTime sort={timeSort} seenAt={seenAt} eventAt={eventAt} /> : null}
         </span>
         <span className="flex min-w-0 items-baseline gap-1.5 text-caption text-muted">
           <span className="min-w-0 truncate text-fg" data-testid="unread-reason">
@@ -564,6 +603,27 @@ const NoticeRow = memo(function NoticeRow({
     </div>
   );
 });
+
+/** The time of a «Недавние» row for the active order; hover lists both times in full. Primitive props. */
+function RecentTime({ sort, seenAt, eventAt }: { sort: RecentSort; seenAt: number; eventAt: number }): ReactNode {
+  const label = recentTimeLabel(sort, seenAt, eventAt);
+  if (!label) return null;
+  const tip = recentTimeTip(seenAt, eventAt);
+  return (
+    <Tip
+      label={
+        <span className="flex flex-col">
+          <span>{tip[0]}</span>
+          <span>{tip[1]}</span>
+        </span>
+      }
+    >
+      <span className={cx('shrink-0 whitespace-nowrap text-caption tabular-nums text-muted', sort === 'viewed' && !seenAt && 'italic')} data-testid="recent-time">
+        {label}
+      </span>
+    </Tip>
+  );
+}
 
 function MyTasksGroup({ boardId, n }: { boardId: string; n: number }): ReactNode {
   const name = useBoards((s) => s.boards[boardId]?.name ?? '');
