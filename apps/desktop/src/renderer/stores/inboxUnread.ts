@@ -74,11 +74,23 @@ export function inboxRows(mentions: ReadonlyArray<Message>, notices: ReadonlyArr
 }
 
 /**
- * Unread task notices for the title badge (bug #146): the tasks with a notice in the inbox that are
- * still unread (the boards' unread set: opening the task clears it), one per task like the row dot.
+ * Whether a task notice shows as unread (ADR-0176): its own mark (the server's, kept live), or —
+ * on the task's newest notice — the boards' unread set (opening the task clears both).
  */
-export function unreadNoticeTasks(notices: ReadonlyArray<{ taskId: string }>, unread: Readonly<Record<string, string>>): number {
+export function noticeUnread(e: { unread: boolean; taskId: string }, latest: boolean, unread: Readonly<Record<string, string>>): boolean {
+  return e.unread || (latest && unread[e.taskId] !== undefined);
+}
+
+/**
+ * Unread task notices for the title badge (bug #146, ADR-0176): the notices in the inbox shown as
+ * unread (noticeUnread), like the row dots. Newest first: the first notice of a task is its latest.
+ */
+export function unreadNoticeTasks(notices: ReadonlyArray<{ taskId: string; unread: boolean }>, unread: Readonly<Record<string, string>>): number {
   const seen = new Set<string>();
-  for (const e of notices) if (unread[e.taskId] !== undefined) seen.add(e.taskId);
-  return seen.size;
+  let n = 0;
+  for (const e of notices) {
+    if (noticeUnread(e, !seen.has(e.taskId), unread)) n++;
+    seen.add(e.taskId);
+  }
+  return n;
 }

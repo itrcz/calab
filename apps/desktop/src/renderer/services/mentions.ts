@@ -11,7 +11,8 @@ import { api } from '../lib/api/endpoints';
 import { log } from '../lib/log';
 import { useInbox } from '../stores/inbox';
 import { idAfter, useRooms, workspaceNotify } from '../stores/rooms';
-import { markTaskReadById } from './boards';
+import { applyTasksRead, markTaskReadById } from './boards';
+import { useBoards } from '../stores/boards';
 import { toast } from '../stores/toasts';
 import { t } from '../i18n';
 
@@ -53,6 +54,25 @@ export async function loadMentions(older = false): Promise<void> {
 export function markReadUpTo(roomId: string, messageId: string): void {
   useRooms.getState().setRead(roomId, messageId);
   void api.messages.markRead(roomId, messageId).catch(() => undefined);
+}
+
+/**
+ * «Прочитать всё» for tasks (ADR-0176): every unread task of mine becomes read on the server,
+ * closed ones too (the popover moves the rooms' markers for the chat mentions). Optimistic for
+ * what this client knows; a refusal shows a toast and reloads the newest notices (server truth).
+ */
+export async function readAllInboxTasks(): Promise<void> {
+  const ids = new Set(Object.keys(useBoards.getState().unread));
+  for (const e of useInbox.getState().notices) if (e.unread) ids.add(e.taskId);
+  applyTasksRead([...ids]);
+  useInbox.getState().readTasks('all');
+  try {
+    const r = await api.me.readInbox({ all: true });
+    applyTasksRead(r.taskIds);
+  } catch (e) {
+    toast.fail(e, t('shell.inboxReadFailed'));
+    void loadMentions();
+  }
 }
 
 /** An inbox card the ✕ removes: a chat mention, or a task notice (`latest` = it carries the task's dot). */

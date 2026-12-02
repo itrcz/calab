@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { MessageSchema, TaskNoticeEntrySchema } from '@calaba/protocol';
+import { MessageSchema, TaskNoticeEntrySchema, type TaskNoticeEntry } from '@calaba/protocol';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useInbox } from './inbox';
 import { inboxRows, unreadNoticeTasks } from './inboxUnread';
@@ -90,10 +90,34 @@ describe('useInbox dismiss (CBF-155)', () => {
   });
 });
 
-describe('unreadNoticeTasks (bug #146)', () => {
-  it('counts the tasks with a notice that are still unread, once per task', () => {
-    const notices = [{ taskId: 't1' }, { taskId: 't1' }, { taskId: 't2' }, { taskId: 't3' }];
+describe('unreadNoticeTasks (bug #146, ADR-0176)', () => {
+  it('counts the newest notice of the tasks the boards hold unread, once per task', () => {
+    const notices = [{ taskId: 't1' }, { taskId: 't1' }, { taskId: 't2' }, { taskId: 't3' }].map((n) => ({ ...n, unread: false }));
     expect(unreadNoticeTasks(notices, { t1: 'w', t3: 'w', t9: 'w' })).toBe(2);
     expect(unreadNoticeTasks(notices, {})).toBe(0);
+  });
+  it('counts each notice with its own unread mark (a closed task is not in the boards set)', () => {
+    const notices = [
+      { taskId: 't1', unread: true },
+      { taskId: 't1', unread: true },
+      { taskId: 't2', unread: false },
+    ];
+    expect(unreadNoticeTasks(notices, {})).toBe(2);
+    expect(unreadNoticeTasks(notices, { t2: 'w' })).toBe(3);
+  });
+});
+
+describe('readTasks (ADR-0176)', () => {
+  it('clears the unread mark of the read tasks only, or of all', () => {
+    useInbox.getState().reset();
+    const n = (id: string, taskId: string): TaskNoticeEntry => create(TaskNoticeEntrySchema, { id, taskId, unread: true });
+    useInbox.getState().addNotices([n('03', 't1'), n('02', 't2'), n('01', 't1')], false, false);
+    useInbox.getState().readTasks(['t1']);
+    expect(useInbox.getState().notices.map((e) => `${e.id}:${e.unread}`)).toEqual(['03:false', '02:true', '01:false']);
+    const before = useInbox.getState().notices;
+    useInbox.getState().readTasks(['t9']);
+    expect(useInbox.getState().notices).toBe(before);
+    useInbox.getState().readTasks('all');
+    expect(useInbox.getState().notices.every((e) => !e.unread)).toBe(true);
   });
 });

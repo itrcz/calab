@@ -138,6 +138,7 @@ import {
   ListMessagesResponseSchema,
   ListTaskNoticesResponseSchema,
   InboxDismissSchema,
+  InboxReadSchema,
   ListReactionUsersResponseSchema,
   MoveMemberRequestSchema,
   ListSessionsResponseSchema,
@@ -329,10 +330,12 @@ export const api = {
     mentions: (p: { limit?: number; before?: string; workspace_id?: string }, signal?: AbortSignal) =>
       call('GET', `/api/me/mentions${qs(p)}`, ListMessagesResponseSchema, undefined, signal),
     /** My task notices (ADR-0141), newest first, of tasks I see now (cursor `before`, limit ≤ 100). */
-    taskNotices: (p: { limit?: number; before?: string }, signal?: AbortSignal) =>
+    taskNotices: (p: { limit?: number; before?: string; unread?: 1 }, signal?: AbortSignal) =>
       call('GET', `/api/me/task-notices${qs(p)}`, ListTaskNoticesResponseSchema, undefined, signal),
     /** CBF-155: the ✕ on «Упоминания» cards (≤ 100 ids of each kind) → 204; INBOX_DISMISS to my sessions. */
     dismissInbox: (init: MessageInitShape<typeof InboxDismissSchema>) => callEmpty('POST', '/api/me/inbox/dismiss', body(InboxDismissSchema, init)),
+    /** ADR-0176: my unread tasks among `taskIds` (≤ 100), or all of them, become read → the ones that were unread; INBOX_READ to my sessions. */
+    readInbox: (init: MessageInitShape<typeof InboxReadSchema>) => call('POST', '/api/me/inbox/read', InboxReadSchema, body(InboxReadSchema, init)),
   },
   users: {
     /** My private note about a user (docs/09 #20); empty text = none. 404 = no shared workspace / DM. */

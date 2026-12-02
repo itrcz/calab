@@ -1,20 +1,20 @@
 import * as Popover from '../../components/radix/popover';
-import { AtSign, Hash, Inbox, SquareCheckBig, Volume2 } from 'lucide-react';
+import { AtSign, CheckCheck, Hash, Inbox, SquareCheckBig, Volume2 } from 'lucide-react';
 import { TaskPriority, type Message, type Task, type TaskNoticeEntry } from '@calaba/protocol';
 import { memo, useCallback, useEffect, useMemo, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Avatar } from '../../components/Avatar';
 import { DismissButton } from '../../components/DismissButton';
-import { CountBadge, Empty, Spinner, Tip, cx } from '../../components/ui';
+import { CountBadge, Empty, IconButton, Segmented, Spinner, Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { fmt, toDate } from '../../lib/format';
 import { systemPreview } from '../../lib/recording';
 import { noticeText } from '../../services/boards';
 import { openTaskOrTab } from '../../services/taskTab';
-import { dismissInboxItem, loadMentions, markReadUpTo } from '../../services/mentions';
+import { dismissInboxItem, loadMentions, markReadUpTo, readAllInboxTasks } from '../../services/mentions';
 import { useBoards } from '../../stores/boards';
 import { useInbox } from '../../stores/inbox';
-import { inboxBadgeCount, inboxRows, unreadInboxItems, unreadNoticeTasks } from '../../stores/inboxUnread';
+import { inboxBadgeCount, inboxRows, noticeUnread, unreadInboxItems, unreadNoticeTasks, type InboxRow } from '../../stores/inboxUnread';
 import { idAfter, isVoice, useRooms } from '../../stores/rooms';
 import { useSession } from '../../stores/session';
 import { useUi } from '../../stores/ui';
@@ -26,9 +26,9 @@ import { popoverBox } from './menu';
 /**
  * Mentions inbox (docs/09 #1, ADR-0141): chat mentions (GET /api/me/mentions, all workspaces) and
  * task notices (GET /api/me/task-notices), merged with the live ones, newest first. Read items
- * stay listed; unread ones carry a dot. The badge counts unread mentions («read» is the room's
- * read marker being at or after the mention, stores/inboxUnread.ts) plus the tasks with an unread
- * notice here (the boards' unread set, one per task).
+ * stay listed; unread ones carry a dot, «Непрочитанные» lists only those (ADR-0176). The badge
+ * counts unread mentions («read» is the room's read marker being at or after the mention,
+ * stores/inboxUnread.ts) plus the unread task notices (their own mark, kept live).
  */
 export function InboxButton(): ReactNode {
   const ready = useSession((s) => s.ready);
@@ -98,7 +98,12 @@ function InboxList(): ReactNode {
   );
   const tasks = useWorkspaces(useShallow((s) => notices.filter((e) => !!s.byId[e.workspaceId])));
   const unread = useRooms(useShallow((s) => unreadInboxItems(mentions, s.readState)));
-  const rows = useMemo(() => inboxRows(mentions, tasks), [mentions, tasks]);
+  const unreadTasks = useBoards((s) => unreadNoticeTasks(tasks, s.unread));
+  const unreadOnly = useInbox((s) => s.unreadOnly);
+  const allRows = useMemo(() => inboxRows(mentions, tasks), [mentions, tasks]);
+  // «Непрочитанные»: the boards' unread set decides a task's newest notice (noticeUnread).
+  const boardsUnread = useBoards((s) => s.unread);
+  const rows = useMemo(() => (unreadOnly ? allRows.filter((r) => rowUnread(r, unread, boardsUnread)) : allRows), [allRows, unreadOnly, unread, boardsUnread]);
   const markAll = useCallback((): void => {
     // Per room: the newer of its newest unread mention and its last known message.
     const newest = new Map<string, string>();
@@ -108,18 +113,31 @@ function InboxList(): ReactNode {
       const last = rooms.lastMessage[roomId];
       markReadUpTo(roomId, last && last > mid ? last : mid);
     }
-  }, [unread]);
+    // Tasks: every unread one on the server, closed ones and those not loaded here too (ADR-0176).
+    if (unreadTasks) void readAllInboxTasks();
+  }, [unread, unreadTasks]);
+  const setUnreadOnly = useCallback((v: Filter) => useInbox.getState().setUnreadOnly(v === 'unread'), []);
   return (
     <div className="flex max-h-[min(520px,70vh)] flex-col">
-      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-line px-3">
-        <span className="flex items-center gap-1.5 text-body font-semibold">
-          <AtSign className="size-4 text-muted" aria-hidden />
-          {t('shell.inbox')}
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line pl-3 pr-1.5">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5 text-body font-semibold">
+          <AtSign className="size-4 shrink-0 text-muted" aria-hidden />
+          <span className="truncate">{t('shell.inbox')}</span>
         </span>
-        {unread.length ? (
-          <button type="button" onClick={markAll} className="rounded-[var(--radius-control)] px-1.5 py-0.5 text-caption text-accent-text hover:bg-hover">
-            {t('shell.inboxMarkRead')}
-          </button>
+        <Segmented<Filter>
+          value={unreadOnly ? 'unread' : 'all'}
+          options={[
+            { value: 'all', label: t('shell.inboxFilterAll') },
+            { value: 'unread', label: t('shell.inboxFilterUnread') },
+          ]}
+          onChange={setUnreadOnly}
+          label={t('shell.inbox')}
+          testId="inbox-filter"
+        />
+        {unread.length || unreadTasks ? (
+          <IconButton label={t('shell.inboxMarkRead')} size="sm" data-inbox-read-all onClick={markAll}>
+            <CheckCheck className="size-4" strokeWidth={1.75} aria-hidden />
+          </IconButton>
         ) : null}
       </div>
       {rows.length === 0 ? (
@@ -127,6 +145,11 @@ function InboxList(): ReactNode {
           <div className="grid place-items-center py-8">
             <Spinner />
           </div>
+        ) : unreadOnly && allRows.length > 0 ? (
+          <Empty>
+            <div className="font-semibold text-fg">{t('shell.inboxAllRead')}</div>
+            <div className="mt-1 text-caption">{t('shell.inboxAllReadHint')}</div>
+          </Empty>
         ) : (
           <Empty>
             <div className="font-semibold text-fg">{t('shell.inboxEmpty')}</div>
@@ -152,6 +175,14 @@ function InboxList(): ReactNode {
       )}
     </div>
   );
+}
+
+type Filter = 'all' | 'unread';
+
+/** A row of «Непрочитанные»: an unread mention (in `unread`), or a task notice shown as unread. */
+function rowUnread(r: InboxRow, unread: readonly Message[], boardsUnread: Readonly<Record<string, string>>): boolean {
+  if (r.m) return unread.includes(r.m);
+  return !!r.e && noticeUnread(r.e, r.latest, boardsUnread);
 }
 
 /** «Не прочитано»: an accent dot before the time (the row's own primitive selector decides). */
@@ -220,13 +251,14 @@ const InboxItem = memo(function InboxItem({ m }: { m: Message }): ReactNode {
 const NO_TASK: Pick<Task, 'approvers' | 'priority'> = { approvers: [], priority: TaskPriority.NONE };
 
 /**
- * A task notice (ADR-0141): who, the task (key · title — the source) and what happened. Unread
- * while the task is in «Непрочитанное», marked on its newest notice only.
+ * A task notice (ADR-0141): who, the task (key · title · board — the source) and what happened.
+ * Unread by its own mark (ADR-0176) or, on the task's newest notice, while the task is in
+ * «Непрочитанное».
  */
 const NoticeItem = memo(function NoticeItem({ e, latest }: { e: TaskNoticeEntry; latest: boolean }): ReactNode {
   const n = e.notice;
   const actorId = n?.actorId ?? '';
-  const unread = useBoards((s) => latest && s.unread[e.taskId] !== undefined);
+  const unread = useBoards((s) => noticeUnread(e, latest, s.unread));
   const task = useBoards((s) => s.tasks[e.taskId]);
   const actor = useMemberName(e.workspaceId, actorId);
   const avatar = useWorkspaces((s) => (actorId ? s.users[actorId]?.avatarFileId : undefined));
@@ -265,9 +297,10 @@ const NoticeItem = memo(function NoticeItem({ e, latest }: { e: TaskNoticeEntry;
             </span>
             <span className="flex min-w-0 items-center gap-1 text-caption text-muted">
               <SquareCheckBig className="size-3 shrink-0" aria-hidden />
-              <span className="truncate" title={`${source} · ${wsName ?? ''}`}>
+              <span className="min-w-0 truncate" title={`${source} · ${e.boardName ? `${e.boardName} · ` : ''}${wsName ?? ''}`}>
                 {source}
               </span>
+              {e.boardName ? <span className="max-w-[40%] shrink-0 truncate">· {e.boardName}</span> : null}
             </span>
             <span className="mt-0.5 line-clamp-2 break-words text-body text-fg">{text}</span>
           </span>
