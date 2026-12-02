@@ -20,6 +20,9 @@ const (
 	OwnerSeesPrivateOn  = "owner_sees_private_on"
 	OwnerSeesPrivateOff = "owner_sees_private_off"
 	TakeOver            = "take_over"
+	// Workspace.require_two_factor switched (ADR-0178 §9).
+	TwoFactorRequiredOn  = "two_factor_required_on"
+	TwoFactorRequiredOff = "two_factor_required_off"
 )
 
 // workspace_audit.subject_type values of TakeOver.
@@ -40,6 +43,15 @@ func Toggle(ctx context.Context, q *sqlc.Queries, wsID, actor uuid.UUID, on bool
 	kind := OwnerSeesPrivateOff
 	if on {
 		kind = OwnerSeesPrivateOn
+	}
+	return q.InsertWorkspaceAudit(ctx, sqlc.InsertWorkspaceAuditParams{WorkspaceID: wsID, ActorID: &actor, Kind: kind})
+}
+
+// TwoFactorToggle records a change of Workspace.require_two_factor by actor.
+func TwoFactorToggle(ctx context.Context, q *sqlc.Queries, wsID, actor uuid.UUID, on bool) error {
+	kind := TwoFactorRequiredOff
+	if on {
+		kind = TwoFactorRequiredOn
 	}
 	return q.InsertWorkspaceAudit(ctx, sqlc.InsertWorkspaceAuditParams{WorkspaceID: wsID, ActorID: &actor, Kind: kind})
 }
@@ -82,6 +94,10 @@ func Proto(a sqlc.WorkspaceAudit) *v1.WorkspaceAuditEntry {
 		out.Kind = v1.WorkspaceAuditKind_WORKSPACE_AUDIT_KIND_OWNER_SEES_PRIVATE_OFF
 	case TakeOver:
 		out.Kind = v1.WorkspaceAuditKind_WORKSPACE_AUDIT_KIND_TAKE_OVER
+	case TwoFactorRequiredOn:
+		out.Kind = v1.WorkspaceAuditKind_WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_ON
+	case TwoFactorRequiredOff:
+		out.Kind = v1.WorkspaceAuditKind_WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_OFF
 	}
 	if a.ActorID != nil {
 		out.ActorId = a.ActorID.String()

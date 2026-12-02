@@ -135,7 +135,7 @@ func (s *Service) exchange(r *http.Request, c auth.Client) (*v1.AuthTokens, erro
 		if err != nil {
 			return err
 		}
-		t, sid, rep, err := s.c.Auth.MCPSessionTokens(ctx, q, *req.UserID, cl.ID, cl.Name, c)
+		t, sid, rep, err := s.c.Auth.MCPSessionTokens(ctx, q, *req.UserID, *req.BoundSession, cl.ID, cl.Name, c)
 		if err != nil {
 			return err
 		}

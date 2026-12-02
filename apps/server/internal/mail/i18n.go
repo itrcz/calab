@@ -57,6 +57,13 @@ var dict = map[string]map[Template]texts{
 			CodeHint:  "Link not opening? Sign up in Calab with this email address and enter the invitation code.",
 			CodeLabel: "Invitation code",
 		},
+		TemplateSecurityNotice: {
+			Subject: "{{if eq .event \"enabled\"}}Two-factor authentication is on{{else if eq .event \"disabled\"}}Two-factor authentication is off{{else if eq .event \"recovery_used\"}}A recovery code was used{{else}}Two-factor authentication was reset{{end}}",
+			Title:   "Account security",
+			Line:    "{{if eq .event \"enabled\"}}Two-factor authentication was turned on for your Calab account. Other devices were signed out.{{else if eq .event \"disabled\"}}Two-factor authentication was turned off for your Calab account.{{else if eq .event \"recovery_used\"}}Someone signed in to your Calab account with a recovery code.{{else}}Calab support reset two-factor authentication of your account and signed out every device.{{end}}",
+			Button:  "Open Calab",
+			Note:    "If it wasn’t you, change your password right away and contact support.",
+		},
 	},
 	LocaleRU: {
 		TemplateVerifyCode: {
@@ -87,6 +94,13 @@ var dict = map[string]map[Template]texts{
 			},
 			CodeHint:  "Ссылка не открывается? Зарегистрируйтесь в Calab с этим адресом почты и укажите код приглашения.",
 			CodeLabel: "Код приглашения",
+		},
+		TemplateSecurityNotice: {
+			Subject: "{{if eq .event \"enabled\"}}Двухфакторная аутентификация включена{{else if eq .event \"disabled\"}}Двухфакторная аутентификация выключена{{else if eq .event \"recovery_used\"}}Использован резервный код{{else}}Двухфакторная аутентификация сброшена{{end}}",
+			Title:   "Безопасность аккаунта",
+			Line:    "{{if eq .event \"enabled\"}}В вашем аккаунте Calab включена двухфакторная аутентификация. На других устройствах выполнен выход.{{else if eq .event \"disabled\"}}В вашем аккаунте Calab выключена двухфакторная аутентификация.{{else if eq .event \"recovery_used\"}}В ваш аккаунт Calab вошли с резервным кодом.{{else}}Поддержка Calab сбросила двухфакторную аутентификацию вашего аккаунта и завершила все сеансы.{{end}}",
+			Button:  "Открыть Calab",
+			Note:    "Если это были не вы — сразу смените пароль и напишите в поддержку.",
 		},
 	},
 	LocaleES: {
@@ -119,6 +133,13 @@ var dict = map[string]map[Template]texts{
 			CodeHint:  "¿No se abre el enlace? Regístrate en Calab con esta dirección de correo e introduce el código de invitación.",
 			CodeLabel: "Código de invitación",
 		},
+		TemplateSecurityNotice: {
+			Subject: "{{if eq .event \"enabled\"}}Verificación en dos pasos activada{{else if eq .event \"disabled\"}}Verificación en dos pasos desactivada{{else if eq .event \"recovery_used\"}}Se usó un código de recuperación{{else}}Se restableció la verificación en dos pasos{{end}}",
+			Title:   "Seguridad de la cuenta",
+			Line:    "{{if eq .event \"enabled\"}}Se activó la verificación en dos pasos en tu cuenta de Calab. Se cerró la sesión en los demás dispositivos.{{else if eq .event \"disabled\"}}Se desactivó la verificación en dos pasos en tu cuenta de Calab.{{else if eq .event \"recovery_used\"}}Alguien inició sesión en tu cuenta de Calab con un código de recuperación.{{else}}El soporte de Calab restableció la verificación en dos pasos de tu cuenta y cerró todas las sesiones.{{end}}",
+			Button:  "Abrir Calab",
+			Note:    "Si no fuiste tú, cambia tu contraseña de inmediato y contacta con el soporte.",
+		},
 	},
 	LocaleZhCN: {
 		TemplateVerifyCode: {
@@ -149,6 +170,13 @@ var dict = map[string]map[Template]texts{
 			},
 			CodeHint:  "链接打不开？请在 Calab 中使用此邮箱地址注册，并填写邀请码。",
 			CodeLabel: "邀请码",
+		},
+		TemplateSecurityNotice: {
+			Subject: "{{if eq .event \"enabled\"}}已开启两步验证{{else if eq .event \"disabled\"}}已关闭两步验证{{else if eq .event \"recovery_used\"}}已使用恢复码{{else}}两步验证已被重置{{end}}",
+			Title:   "账户安全",
+			Line:    "{{if eq .event \"enabled\"}}你的 Calab 账户已开启两步验证，其他设备已退出登录。{{else if eq .event \"disabled\"}}你的 Calab 账户已关闭两步验证。{{else if eq .event \"recovery_used\"}}有人使用恢复码登录了你的 Calab 账户。{{else}}Calab 支持团队重置了你账户的两步验证，并退出了所有设备。{{end}}",
+			Button:  "打开 Calab",
+			Note:    "如果这不是你本人操作，请立即修改密码并联系支持团队。",
 		},
 	},
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
+	"github.com/calaba/calaba/server/internal/identitypolicy"
 	"github.com/google/uuid"
 )
 
@@ -47,7 +48,10 @@ var (
 	ErrOnBehalfOwnerInactive  = httpx.Forbidden("the bot's owner cannot act").WithDetails(ReasonOnBehalfOwnerInactive, 0, 0)
 	ErrOnBehalfOwnerNotMember = httpx.Forbidden("the bot's owner is not an active member of the workspace").WithDetails(ReasonOnBehalfOwnerNotMember, 0, 0)
 	ErrOnBehalfIdentity       = httpx.Forbidden("the workspace identity policy needs the person's own sign-in").WithDetails(ReasonOnBehalfIdentity, 0, 0)
-	ErrOnBehalfRoute          = httpx.Forbidden("not available on behalf of the owner").WithDetails(ReasonOnBehalfRoute, 0, 0)
+	// ErrOnBehalfTwoFactor (ADR-0178 §8): the workspace requires two-factor authentication and the
+	// person the bot acts for has no confirmed factor.
+	ErrOnBehalfTwoFactor = httpx.Coded(http.StatusForbidden, v1.ErrorCode_ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED, "the person has no two-factor authentication the workspace requires").WithDetails(ReasonOnBehalfIdentity, 0, 0)
+	ErrOnBehalfRoute     = httpx.Forbidden("not available on behalf of the owner").WithDetails(ReasonOnBehalfRoute, 0, 0)
 	// ErrOnBehalfOwnerOnly: only the bot's owner turns acts_as_owner on or off.
 	ErrOnBehalfOwnerOnly = httpx.Forbidden("only the bot's owner changes this").WithDetails(ReasonOnBehalfOwnerOnly, 0, 0)
 	// ErrOnBehalfNoConsent (ADR-0111): the member has not allowed this bot to act for them (in
@@ -164,6 +168,9 @@ func (s *Service) checkOnBehalfWorkspace(ctx context.Context, q *sqlc.Queries, i
 	}
 	if st.PolicyMode == "enforced" || (st.DirectoryRequired && (!st.DirectoryActive || !st.DirectoryFresh)) {
 		return ErrOnBehalfIdentity
+	}
+	if !identitypolicy.MachineTwoFactorSatisfied(st.RequireTwoFactor, st.OwnerTwoFactor) {
+		return ErrOnBehalfTwoFactor
 	}
 	if id.ForMember { // ADR-0111: the member's own consent for this bot in this very workspace
 		ok, err := q.BotDelegationCounts(ctx, sqlc.BotDelegationCountsParams{WorkspaceID: ws, BotID: id.ViaBot, UserID: id.UserID})

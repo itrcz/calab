@@ -71,6 +71,8 @@ type Handlers struct {
 	// emailGate: whether creating workspaces and invitations needs a confirmed address
 	// (ADR-0023, EMAIL_VERIFICATION, ADR-0065). The zero value requires one.
 	emailGate auth.EmailGate
+	// auth: the password confirmation of the two-factor switch (ADR-0178 §9); nil refuses it.
+	auth *auth.Service
 }
 
 // Limits against abuse of the shared disk (security review H2).
@@ -91,6 +93,9 @@ func NewHandlers(d *db.DB, ev events.Publisher, store blob.Store, limits Limits)
 // WithEmailGate applies EMAIL_VERIFICATION to creating workspaces and invitations (ADR-0065).
 func (h *Handlers) WithEmailGate(g auth.EmailGate) *Handlers { h.emailGate = g; return h }
 
+// WithAuth enables Workspace.require_two_factor changes (ADR-0178 §9).
+func (h *Handlers) WithAuth(a *auth.Service) *Handlers { h.auth = a; return h }
+
 // Routes registers authenticated routes; wrap must apply auth + perm resolver.
 func (h *Handlers) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler) {
 	handle := func(pattern string, f httpx.HandlerFunc) { mux.Handle(pattern, wrap(f)) }
@@ -100,6 +105,7 @@ func (h *Handlers) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler
 	handle("GET /api/workspaces/{id}", h.get)
 	handle("PATCH /api/workspaces/{id}", h.update)
 	handle("GET /api/workspaces/{id}/audit", h.audit)
+	handle("GET /api/workspaces/{id}/two-factor/summary", h.twoFactorSummary)
 	handle("DELETE /api/workspaces/{id}", h.delete)
 	handle("POST /api/workspaces/{id}/join", h.joinOpen)
 	handle("PUT /api/workspaces/{id}/notifications", h.setNotifications)
@@ -686,30 +692,52 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	var ws sqlc.Workspace
-	if req.OwnerSeesPrivate != nil {
+	if req.OwnerSeesPrivate != nil && role != perm.RoleOwner {
 		// «Владелец видит приватное» (addendum 2026-10-14): the workspace owner's own decision, not
 		// delegable by roles; every change goes to the workspace journal.
-		if role != perm.RoleOwner {
-			return httpx.Forbidden("only the workspace owner changes who sees private items").WithDetails(rooms.ReasonOwnerOnly, 0, 0)
+		return httpx.Forbidden("only the workspace owner changes who sees private items").WithDetails(rooms.ReasonOwnerOnly, 0, 0)
+	}
+	if req.RequireTwoFactor != nil {
+		// ADR-0178 §9: a person's session with a fresh password confirmation (bots and requests
+		// on behalf are refused there).
+		if h.auth == nil {
+			return httpx.Forbidden("two-factor requirement is not available")
 		}
+		if err := h.auth.RequireRecentAuth(r.Context(), auth.MustFromContext(r.Context())); err != nil {
+			return err
+		}
+	}
+	twoFactorChanged := false
+	if req.OwnerSeesPrivate != nil || req.RequireTwoFactor != nil {
 		err = h.db.Tx(r.Context(), func(q *sqlc.Queries) error {
-			n, err := q.SetOwnerSeesPrivate(r.Context(), sqlc.SetOwnerSeesPrivateParams{ID: wsID, On: req.GetOwnerSeesPrivate()})
-			if err != nil {
-				return err
-			}
-			if n > 0 {
-				if err := wsaudit.Toggle(r.Context(), q, wsID, uid(r), req.GetOwnerSeesPrivate()); err != nil {
+			if req.OwnerSeesPrivate != nil {
+				n, err := q.SetOwnerSeesPrivate(r.Context(), sqlc.SetOwnerSeesPrivateParams{ID: wsID, On: req.GetOwnerSeesPrivate()})
+				if err != nil {
 					return err
 				}
+				if n > 0 {
+					if err := wsaudit.Toggle(r.Context(), q, wsID, uid(r), req.GetOwnerSeesPrivate()); err != nil {
+						return err
+					}
+				}
 			}
+			if req.RequireTwoFactor != nil {
+				changed, err := setRequireTwoFactor(r.Context(), q, wsID, auth.MustFromContext(r.Context()), req.GetRequireTwoFactor())
+				if err != nil {
+					return err
+				}
+				twoFactorChanged = changed
+			}
+			var err error
 			ws, err = q.UpdateWorkspace(r.Context(), p)
 			return err
 		})
 	} else {
 		ws, err = db.GuardValue(r.Context(), h.db, func(guarded *sqlc.Queries) (sqlc.Workspace, error) { return guarded.UpdateWorkspace(r.Context(), p) })
 	}
-	if err == nil && req.OwnerSeesPrivate != nil {
-		// Who sees private rooms and boards changed for the owner: resolvers cached per request.
+	if err == nil && (req.OwnerSeesPrivate != nil || twoFactorChanged) {
+		// Who sees private rooms and boards changed for the owner, or who may enter at all:
+		// resolvers cached per request.
 		perm.FromContext(r.Context()).Invalidate()
 	}
 	if db.IsForeignKeyViolation(err) {
@@ -825,6 +853,13 @@ func (h *Handlers) memberResponse(ctx context.Context, ws sqlc.Workspace, m sqlc
 			return &v1.JoinWorkspaceResponse{IdentityAccess: &v1.WorkspaceIdentityAccess{WorkspaceId: ws.ID.String(), Mode: v1.IdentityPolicyMode_IDENTITY_POLICY_MODE_ENFORCED, Reason: v1.IdentityAccessReason_IDENTITY_ACCESS_REASON_SSO_REQUIRED}}, nil
 		}
 		return nil, err
+	}
+	if ws.RequireTwoFactor {
+		// ADR-0178 §8: joined, but this session may not see the workspace yet (the identity
+		// gate of the request, identitypolicy.Evaluate): only the access status.
+		if err := perm.CheckAccess(ctx, ws.ID, m.UserID); err != nil && httpx.AsError(err).Code == v1.ErrorCode_ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED {
+			return &v1.JoinWorkspaceResponse{IdentityAccess: &v1.WorkspaceIdentityAccess{WorkspaceId: ws.ID.String(), Reason: v1.IdentityAccessReason_IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED}}, nil
+		}
 	}
 	u, err := h.db.Q.GetUser(ctx, m.UserID)
 	if err != nil {

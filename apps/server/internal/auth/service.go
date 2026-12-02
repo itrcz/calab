@@ -24,6 +24,7 @@ import (
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/events"
 	"github.com/calaba/calaba/server/internal/httpx"
+	"github.com/calaba/calaba/server/internal/identitycrypto"
 	"github.com/calaba/calaba/server/internal/identitypolicy"
 	"github.com/calaba/calaba/server/internal/mail"
 	"github.com/calaba/calaba/server/internal/metrika"
@@ -31,6 +32,7 @@ import (
 	"github.com/calaba/calaba/server/internal/pbconv"
 	"github.com/calaba/calaba/server/internal/perm"
 	"github.com/calaba/calaba/server/internal/redisx"
+	"github.com/calaba/calaba/server/internal/twofactor"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -103,6 +105,12 @@ type Service struct {
 
 	// billingEnforced: BILLING_ENABLED && BILLING_ENFORCEMENT_ENABLED (billing suspension).
 	billingEnforced atomic.Bool
+
+	// Two-factor authentication (ADR-0178): sealing and recovery-code keys, the per-account
+	// limit of code checks, the app address of the security notice mail.
+	twoFactor        *twofactor.Crypto
+	twoFactorLimiter *redisx.RateLimiter
+	appURL           string
 }
 
 // NewService wires the auth service.
@@ -124,6 +132,15 @@ func NewService(cfg *config.Config, d *db.DB, r rueidis.Client, ev events.Publis
 	if s.guestIdle <= 0 {
 		s.guestIdle = DefaultGuestInactivity
 	}
+	// The identity keyring seals the two-factor secrets when configured; an invalid identity
+	// configuration fails startup elsewhere (wireIdentity), the sealbox is the fallback.
+	var ring *identitycrypto.Keyring
+	if st, err := cfg.IdentitySettings(); err == nil && st != nil {
+		ring = st.Encryption
+	}
+	s.twoFactor = twofactor.NewCrypto([]byte(cfg.JWTSecret), ring)
+	s.twoFactorLimiter = redisx.NewRateLimiter(r, "rl:2fa:", twoFactorBurst, twoFactorPerMinute)
+	s.appURL = cfg.PublicAppURL
 	s.billingEnforced.Store(s.entitlements.BillingEnforcement)
 	return s
 }
@@ -258,7 +275,17 @@ func (s *Service) newSession(ctx context.Context, q *sqlc.Queries, userID uuid.U
 	return s.newSessionTTL(ctx, q, userID, c, s.refresh)
 }
 
+// newSessionMarked is newSession; secondFactor marks the session as having presented the second
+// factor (the two-factor sign-in step, ADR-0178).
+func (s *Service) newSessionMarked(ctx context.Context, q *sqlc.Queries, userID uuid.UUID, c Client, secondFactor bool) (*v1.AuthTokens, error) {
+	return s.createSession(ctx, q, userID, c, s.refresh, secondFactor)
+}
+
 func (s *Service) newSessionTTL(ctx context.Context, q *sqlc.Queries, userID uuid.UUID, c Client, ttl time.Duration) (*v1.AuthTokens, error) {
+	return s.createSession(ctx, q, userID, c, ttl, false)
+}
+
+func (s *Service) createSession(ctx context.Context, q *sqlc.Queries, userID uuid.UUID, c Client, ttl time.Duration, secondFactor bool) (*v1.AuthTokens, error) {
 	secret, hash, err := NewRefreshSecret()
 	if err != nil {
 		return nil, err
@@ -280,6 +307,11 @@ func (s *Service) newSessionTTL(ctx context.Context, q *sqlc.Queries, userID uui
 	}
 	if !u.IsGuest && !u.IsBot && u.PasswordHash != nil {
 		if sess, err = q.RecordLocalAuthentication(ctx, sqlc.RecordLocalAuthenticationParams{SessionID: sess.ID, UserID: userID, AuthenticatedAt: ptrTime(s.now())}); err != nil {
+			return nil, err
+		}
+	}
+	if secondFactor {
+		if sess, err = q.MarkSessionSecondFactor(ctx, sqlc.MarkSessionSecondFactorParams{ID: sess.ID, UserID: userID}); err != nil {
 			return nil, err
 		}
 	}
@@ -557,6 +589,7 @@ func (s *Service) Login(ctx context.Context, req *v1.LoginRequest, c Client) (*v
 	// The hash was verified outside any transaction (argon2 takes a while): make sure it is
 	// still the current one when the session is created (review 4 L4).
 	var tokens *v1.AuthTokens
+	secondStep := false
 	err = s.db.Tx(ctx, func(q *sqlc.Queries) error {
 		cur, err := q.LockPasswordHash(ctx, user.ID)
 		if err != nil {
@@ -565,12 +598,31 @@ func (s *Service) Login(ctx context.Context, req *v1.LoginRequest, c Client) (*v
 		if cur == nil || *cur != *user.PasswordHash {
 			return errInvalidCredentials
 		}
+		// ADR-0178 §5: an account with a confirmed factor gets no session from the password.
+		if tf, err := q.GetUserTwoFactor(ctx, user.ID); err == nil && tf.ConfirmedAt != nil {
+			secondStep = true
+			return nil
+		} else if err != nil && !db.IsNotFound(err) {
+			return err
+		}
 		tokens, err = s.newSession(ctx, q, user.ID, c)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
+	if secondStep {
+		challenge, err := s.newLoginChallenge(ctx, user, c)
+		if err != nil {
+			return nil, err
+		}
+		return nil, errTwoFactorRequired(challenge)
+	}
+	return s.loginResponse(ctx, user, tokens)
+}
+
+// loginResponse is the answer of a created sign-in session (both steps).
+func (s *Service) loginResponse(ctx context.Context, user sqlc.User, tokens *v1.AuthTokens) (*v1.LoginResponse, error) {
 	// Unverified (e.g. accounts from before ADR-0023): a fresh code with every sign-in,
 	// unless one was sent less than 60 s ago — not when nothing asks for it (ADR-0065).
 	vs := s.Verification(ctx, user)

@@ -33,6 +33,9 @@ func SessionPrincipal(s sqlc.Session) identitypolicy.Principal {
 	if s.RecoveryAuthenticatedAt != nil {
 		p.RecoveryAuthenticatedAt = *s.RecoveryAuthenticatedAt
 	}
+	if s.SecondFactorAt != nil {
+		p.SecondFactorAt = *s.SecondFactorAt
+	}
 	return p
 }
 
@@ -109,6 +112,8 @@ func IdentityError(p identitypolicy.Principal, d identitypolicy.Decision, err er
 		return httpx.Coded(http.StatusForbidden, v1.ErrorCode_ERROR_CODE_WORKSPACE_SUSPENDED, "workspace suspended")
 	case identitypolicy.BillingSuspended:
 		return billing.ErrWorkspaceBillingSuspended
+	case identitypolicy.TwoFactorRequired:
+		return ErrTwoFactorSetupRequired
 	}
 	if p.Authority == identitypolicy.Recovery {
 		code = v1.ErrorCode_ERROR_CODE_RECOVERY_ONLY
@@ -160,6 +165,17 @@ func (s *Service) CheckGlobal(ctx context.Context, id Identity, op identitypolic
 		p, err = s.ResolvePrincipal(ctx, id)
 		if err != nil {
 			return err
+		}
+	}
+	if op == identitypolicy.AccountSecurity {
+		// The password confirmation is read fresh (LocalReauthenticate drops only this
+		// instance's cache).
+		var err error
+		if p, err = s.ResolvePrincipal(ctx, id); err != nil {
+			return err
+		}
+		if p.Guest {
+			return httpx.Coded(http.StatusForbidden, v1.ErrorCode_ERROR_CODE_IDENTITY_SCOPE_DENIED, "guest accounts have no sign-in security")
 		}
 	}
 	granted := false

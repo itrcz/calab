@@ -91,7 +91,8 @@ func (l *SQLLoader) state(row sqlc.GetIdentityGateStateRow) State {
 		Principal: Principal{SessionID: session.ID, UserID: session.UserID, Authority: Authority(session.AuthorityKind),
 			WorkspaceID: uuidValue(session.AuthorityWorkspaceID), ConnectionID: uuidValue(session.AuthorityConnectionID),
 			LocalAuthenticatedAt: timeValue(session.LocalAuthenticatedAt), RecoveryAuthenticatedAt: timeValue(session.RecoveryAuthenticatedAt),
-			ExpiresAt: session.ExpiresAt, Revoked: session.RevokedAt != nil || row.UserDisabled, Version: session.AuthorityVersion, Guest: row.IsGuest, Bot: row.IsBot},
+			SecondFactorAt: timeValue(session.SecondFactorAt),
+			ExpiresAt:      session.ExpiresAt, Revoked: session.RevokedAt != nil || row.UserDisabled, Version: session.AuthorityVersion, Guest: row.IsGuest, Bot: row.IsBot},
 		WorkspaceID: row.WorkspaceID, WorkspaceSuspended: row.WorkspaceSuspended, Member: row.Member, BuiltinRole: row.BuiltinRole,
 		Suspended: row.Suspended, AccessVersion: row.AccessVersion, EntitlementVersion: row.EntitlementVersion,
 		Policy:        Policy{Mode: Mode(row.PolicyMode), Version: row.PolicyVersion, MaxAge: time.Duration(row.MaxAgeSeconds) * time.Second},
@@ -100,6 +101,7 @@ func (l *SQLLoader) state(row sqlc.GetIdentityGateStateRow) State {
 		Directory:     Directory{Required: row.DirectoryRequired, Active: row.DirectoryActive, Enabled: row.DirectoryEnabled, ValidUntil: row.DirectoryValidUntil},
 		RecoveryReady: row.RecoveryReady, ProductAdminGranted: row.ProductAdminGranted, Grants: map[Feature]Grant{},
 		BillingSuspended: row.BillingSuspended && l.Config.BillingEnforcement, BillingPayer: row.BillingPayer,
+		RequireTwoFactor: row.RequireTwoFactor, TwoFactorConfirmedAt: timeValue(row.TwoFactorConfirmedAt),
 	}
 	add := func(feature Feature, enabled *bool, source *string, expiry, revoked *time.Time, version int64) {
 		if enabled == nil || source == nil {

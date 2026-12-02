@@ -452,6 +452,7 @@ func New(d Deps) *App {
 	rp, ds, op := wireIdentity(d, mux, authSvc, planSvc.CheckActive)
 	ah.Public(mux)
 	ah.Private(mux, private)
+	ah.TwoFactorRoutes(mux, private) // ADR-0178
 	pushSvc.Routes(mux, private)
 	account.New(d.DB, authSvc, ah, pub, planSvc).Routes(mux, private) // ADR-0153
 	userHandlers := users.NewHandlers(d.DB, pub, hub)
@@ -469,7 +470,7 @@ func New(d Deps) *App {
 		Mail: mailSvc, PublicURL: d.Config.PublicAppURL,
 		Lookup: redisx.NewRateLimiter(d.Redis, "rl:invite-lookup:", 20, 20), // 20 per minute
 		Send:   redisx.NewRateLimiter(d.Redis, "rl:invite-send:", 20, 0.5),  // 20 at once, 30 per hour
-	}).WithFiles(filesSvc).WithVoice(voice.Store{C: d.Redis}.Rooms).WithEmailGate(authSvc.EmailGate()).Routes(mux, private)
+	}).WithFiles(filesSvc).WithVoice(voice.Store{C: d.Redis}.Rooms).WithEmailGate(authSvc.EmailGate()).WithAuth(authSvc).Routes(mux, private)
 	roomHandlers := rooms.NewHandlers(d.DB, pub).WithPlans(planSvc)
 	roomHandlers.PublicURL = d.Config.PublicAppURL
 	roomHandlers.Temp = rooms.TempLimits{

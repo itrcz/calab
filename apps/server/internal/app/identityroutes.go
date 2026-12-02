@@ -751,6 +751,17 @@ var identityRoutes = map[string]identityScope{
 	"POST /api/me/inbox/dismiss": scopeGlobal,
 	// «Прочитать всё» of the task inbox (ADR-0176): only the caller's own subscription rows.
 	"POST /api/me/inbox/read": scopeGlobal,
+	// Two-factor authentication (ADR-0178): the second sign-in step is public (the challenge
+	// authenticates it); the factor is the account's, outside workspaces (open to a member a
+	// workspace locked out); the operator reset is product administration.
+	"POST /api/auth/login/two-factor":             scopePublic,
+	"GET /api/me/two-factor":                      scopeGlobal,
+	"POST /api/me/two-factor/setup":               scopeGlobal,
+	"POST /api/me/two-factor/confirm":             scopeGlobal,
+	"POST /api/me/two-factor/recovery-codes":      scopeGlobal,
+	"POST /api/me/two-factor/disable":             scopeGlobal,
+	"DELETE /api/admin/users/{id}/two-factor":     scopeAdmin,
+	"GET /api/workspaces/{id}/two-factor/summary": scopeWorkspace,
 }
 
 // identityGate classifies and checks every private route. planActive refuses the routes of
