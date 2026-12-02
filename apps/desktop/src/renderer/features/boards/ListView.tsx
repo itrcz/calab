@@ -1,20 +1,21 @@
 import { statusShown } from '../../lib/boards/completion';
 import { BoardFeature, TaskPriority, type Board, type Task, BoardStatusType } from '@calaba/protocol';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { Archive, CalendarClock, Check, ChevronDown, CircleSlash, Rocket, Tag, UserRound, X } from 'lucide-react';
-import { memo, useCallback, useMemo, type MouseEvent, type ReactNode } from 'react';
-import { Virtuoso } from 'react-virtuoso';
+import { Archive, CalendarClock, Check, ChevronDown, CircleSlash, Plus, Rocket, Tag, UserRound, X } from 'lucide-react';
+import { memo, useCallback, useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
+import { GroupedVirtuoso, type GroupedVirtuosoHandle } from 'react-virtuoso';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, Tip, cx } from '../../components/ui';
 import { plural, t } from '../../i18n';
 import { addAssignee, draftsOf, toggleAssignee } from '../../lib/boards/assignees';
 import { matchTask, type MatchCtx } from '../../lib/boards/filter';
+import type { BoardsData } from '../../lib/boards/reducers';
 import { latestRelease, releaseLabel, releasesOf } from '../../lib/boards/releases';
 import { sortedProjects } from '../../lib/boards/projects';
 import { ProjectGroupLabel } from './ProjectIcon';
 import { bulkArchive, bulkUpdate, pickStatus, setAssignees, updateTask } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
-import { prefsOf, useBoardsUi, type BoardPrefs } from '../../stores/boardsUi';
+import { prefsOf, subtasksShown, useBoardsUi, type BoardPrefs } from '../../stores/boardsUi';
 import { myUserId } from '../../stores/session';
 import { memberName } from '../../stores/workspaces';
 import { AssigneeStack } from './AssigneeStack';
@@ -30,7 +31,7 @@ import { useDisabledFeatures, useMatchCtx } from './useBoardView';
 import { useBoardScoped, useTaskPerms } from './useTaskPerms';
 import { UnreadDot } from './UnreadDot';
 import { UpdatedAge } from './UpdatedAge';
-import { Dot, PRIORITY_LABEL, PriorityIcon, StatusIcon, formatDue, isOverdue } from './visuals';
+import { Dot, PRIORITY_LABEL, PriorityIcon, StatusIcon, SubtaskRing, formatDue, isOverdue } from './visuals';
 
 /**
  * Fixed meta columns of a row (right-aligned, an empty cell when the value is absent) so approvals,
@@ -45,7 +46,103 @@ const COL_DUE = cx(COL, 'w-[76px]');
 // Fixed width and right-aligned on the phone too: the circles' right edge does not depend on how many there are (#92).
 const COL_ASSIGNEE = 'flex w-[52px] shrink-0 items-center justify-end order-last mobile:order-none';
 
-type Item = { kind: 'group'; key: string; label: ReactNode; count: number; points: number } | { kind: 'row'; id: string };
+/**
+ * A row of the flat list: a group header (`key` = `<grouping>:<group>`, what `prefs.collapsed`
+ * holds; `count` — matching tasks, `rows` — rows shown incl. context parents; `create` — what its
+ * «+» presets) or a task. `depth` 1 = a subtask under its parent right above (`last`: the parent's
+ * last child, the tree connector ends there); `context` = a parent that does not match itself,
+ * shown dimmed above its matching subtasks.
+ */
+export type Item =
+  | { kind: 'group'; key: string; label: ReactNode; count: number; rows: number; points: number; collapsed: boolean; create: GroupCreate }
+  | { kind: 'row'; id: string; depth: 0 | 1; last: boolean; context: boolean };
+
+type Row = Extract<Item, { kind: 'row' }>;
+
+/** What a group's «+» presets in «Новая задача». */
+export interface GroupCreate {
+  statusId?: string;
+  priority?: TaskPriority;
+}
+
+/** How subtasks nest (`nestRows`; the list's «Вложенные подзадачи» without 'flat'). */
+export interface NestCtx {
+  mode: 'all' | 'matching';
+  /** A loaded task of the board (a context parent). */
+  byId: (id: string) => Task | undefined;
+  /** 'all': every loaded subtask of a parent, sorted. */
+  kidsOf: (id: string) => readonly Task[];
+  /** 'all': ids of every task the list shows (a subtask whose parent is among them stays under it). */
+  shown: ReadonlySet<string>;
+}
+
+const NO_NEST: NestCtx = { mode: 'matching', byId: () => undefined, kidsOf: () => [], shown: new Set() };
+
+/**
+ * A group's rows with subtasks under their parents. `list` — the group's matching tasks,
+ * sorted (parents and each parent's children keep the sort). A subtask whose parent is in the
+ * group follows it, indented. One whose parent is not, but is a loaded task of the board, gets
+ * that parent above it as a dimmed context row (not counted); otherwise it stays top-level.
+ * 'all': a parent shows every subtask of its own (any status / filter), and a subtask whose parent
+ * the list shows elsewhere is left to it.
+ */
+export function nestRows(list: readonly Task[], nest: NestCtx = NO_NEST): Row[] {
+  const ids = new Set(list.map((x) => x.id));
+  const kids = new Map<string, Task[]>();
+  const addKid = (parentId: string, x: Task): void => {
+    const k = kids.get(parentId);
+    if (k) k.push(x);
+    else kids.set(parentId, [x]);
+  };
+  const top: Array<{ task: Task; context: boolean }> = [];
+  const contexts = new Set<string>();
+  for (const x of list) {
+    // Subtasks are one level deep (ADR-0042).
+    if (x.parentId && ids.has(x.parentId)) {
+      addKid(x.parentId, x);
+      continue;
+    }
+    if (x.parentId) {
+      if (nest.mode === 'all' && nest.shown.has(x.parentId)) continue;
+      const p = nest.byId(x.parentId);
+      if (p && !p.parentId) {
+        if (!contexts.has(p.id)) {
+          contexts.add(p.id);
+          top.push({ task: p, context: true });
+        }
+        addKid(p.id, x);
+        continue;
+      }
+    }
+    top.push({ task: x, context: false });
+  }
+  const out: Row[] = [];
+  for (const { task, context } of top) {
+    out.push({ kind: 'row', id: task.id, depth: 0, last: false, context });
+    const all = nest.mode === 'all' && !context ? nest.kidsOf(task.id) : [];
+    const k = all.length ? all : (kids.get(task.id) ?? []);
+    k.forEach((c, i) => out.push({ kind: 'row', id: c.id, depth: 1, last: i === k.length - 1, context: false }));
+  }
+  return out;
+}
+
+/** The «Фокус» grouping: the groups in order; 'active' = STARTED + UNSTARTED. */
+export type FocusGroup = 'urgent' | 'active' | 'backlog' | 'done';
+
+/** A task's «Фокус» group: urgent wins over its status only while the task is open. */
+export function focusOf(type: BoardStatusType | undefined, priority: TaskPriority, urgentOn: boolean): FocusGroup {
+  if (doneType(type)) return 'done';
+  if (urgentOn && priority === TaskPriority.URGENT) return 'urgent';
+  return type === BoardStatusType.BACKLOG ? 'backlog' : 'active';
+}
+
+/** «Фокус» order inside a group (the sort pref is off for it): started, then unstarted, then priority, then board order. */
+function focusSort(list: Task[], typeOf: Map<string, BoardStatusType>, statusOrder: Map<string, number>): Task[] {
+  const rank = (x: Task): number => (typeOf.get(x.statusId) === BoardStatusType.STARTED ? 0 : 1);
+  return [...list].sort(
+    (a, b) => rank(a) - rank(b) || (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9) || (statusOrder.get(a.statusId) ?? 0) - (statusOrder.get(b.statusId) ?? 0) || a.position - b.position || (a.id < b.id ? -1 : 1),
+  );
+}
 
 const PRIORITY_ORDER: Record<number, number> = { [TaskPriority.URGENT]: 0, [TaskPriority.HIGH]: 1, [TaskPriority.MEDIUM]: 2, [TaskPriority.LOW]: 3, [TaskPriority.NONE]: 4 };
 const ms = (x: Task['updatedAt']): number => (x ? timestampMs(x) : 0);
@@ -67,17 +164,30 @@ export function sortTasks(list: Task[], sort: BoardPrefs['sort'], statusOrder: M
   }
 }
 
-/** The list's flat rows: group headers + task ids (pure, for the virtual list and ↑↓). */
-export function listItems(tasks: Task[], b: Board, prefs: BoardPrefs, workspaceId: string): Item[] {
+/**
+ * The list's flat rows: group headers + task rows (pure, for the virtual list, ↑↓ and the task
+ * view's order). `visible` — the tasks after the filter and completion; `pool` — every loaded task
+ * of the board (context parents, «Все» subtasks; omitted = none).
+ */
+export function listItems(visible: Task[], b: Board, prefs: BoardPrefs, workspaceId: string, pool: readonly Task[] = []): Item[] {
   const statuses = sortedStatuses(b);
   const order = new Map(statuses.map((s, i) => [s.id, i]));
-  const groups: Array<{ key: string; label: ReactNode; tasks: Task[] }> = [];
-  // A grouping / sort by a feature the board switched off falls back (ADR-0058 §3; prefs kept).
+  const typeOf = new Map(statuses.map((s) => [s.id, s.type]));
+  const groups: Array<{ key: string; label: ReactNode; tasks: Task[]; create: GroupCreate }> = [];
+  const grouping = groupOn(prefs.groupBy, b.disabledFeatures) ? prefs.groupBy : 'status';
+  // A grouping / sort by a feature the board switched off falls back (ADR-0058 §3; prefs kept);
+  // «Фокус» has its own order; the sort pref does not apply.
   const sort = sortOn(prefs.sort, b.disabledFeatures) ? prefs.sort : 'manual';
-  const push = (key: string, label: ReactNode, list: Task[]): void => {
-    if (list.length) groups.push({ key, label, tasks: sortTasks(list, sort, order) });
+  const sorted = (list: Task[]): Task[] => (grouping === 'focus' ? focusSort(list, typeOf, order) : sortTasks(list, sort, order));
+  const push = (key: string, label: ReactNode, list: Task[], create: GroupCreate = {}): void => {
+    if (list.length) groups.push({ key, label, tasks: sorted(list), create });
   };
-  switch (groupOn(prefs.groupBy, b.disabledFeatures) ? prefs.groupBy : 'status') {
+  // «Показывать подзадачи» off: no subtask rows. SUBTASKS off (ADR-0058 §3): flat rows, prefs ignored.
+  const subOn = featureOn(b.disabledFeatures, BoardFeature.SUBTASKS);
+  const showSubs = !subOn || subtasksShown(prefs);
+  const mode = subOn && showSubs ? (prefs.nesting ?? 'matching') : 'flat';
+  const tasks = showSubs ? visible : visible.filter((x) => !x.parentId);
+  switch (grouping) {
     case 'status':
       for (const s of statuses)
         push(
@@ -86,8 +196,50 @@ export function listItems(tasks: Task[], b: Board, prefs: BoardPrefs, workspaceI
             <StatusIcon type={s.type} color={s.color} icon={s.icon} /> {s.name}
           </>,
           tasks.filter((x) => x.statusId === s.id),
+          { statusId: s.id },
         );
       break;
+    case 'focus': {
+      const urgentOn = featureOn(b.disabledFeatures, BoardFeature.PRIORITY);
+      const of = (x: Task): FocusGroup => focusOf(typeOf.get(x.statusId), x.priority, urgentOn);
+      // The glyph of the board's first status of a type (its colour / icon), else the type's.
+      const icon = (type: BoardStatusType): ReactNode => {
+        const st = statuses.find((s) => s.type === type);
+        return <StatusIcon type={type} color={st?.color ?? 0} icon={st?.icon} />;
+      };
+      push(
+        'urgent',
+        <>
+          <PriorityIcon priority={TaskPriority.URGENT} /> {t('boards.focus.urgent')}
+        </>,
+        tasks.filter((x) => of(x) === 'urgent'),
+        { priority: TaskPriority.URGENT },
+      );
+      push(
+        'active',
+        <>
+          {icon(BoardStatusType.STARTED)} {t('boards.focus.active')}
+        </>,
+        tasks.filter((x) => of(x) === 'active'),
+      );
+      const backlog = statuses.find((s) => s.type === BoardStatusType.BACKLOG);
+      push(
+        'backlog',
+        <>
+          {icon(BoardStatusType.BACKLOG)} {t('boards.focus.backlog')}
+        </>,
+        tasks.filter((x) => of(x) === 'backlog'),
+        backlog ? { statusId: backlog.id } : {},
+      );
+      push(
+        'done',
+        <>
+          {icon(BoardStatusType.COMPLETED)} {t('boards.focus.done')}
+        </>,
+        tasks.filter((x) => of(x) === 'done'),
+      );
+      break;
+    }
     case 'assignee': {
       const leads = new Map<string, Task[]>();
       for (const x of tasks) {
@@ -118,6 +270,7 @@ export function listItems(tasks: Task[], b: Board, prefs: BoardPrefs, workspaceI
             <PriorityIcon priority={p} /> {t(PRIORITY_LABEL[p] ?? 'boards.prio.none')}
           </>,
           tasks.filter((x) => x.priority === p),
+          { priority: p },
         );
       break;
     case 'label': {
@@ -186,13 +339,58 @@ export function listItems(tasks: Task[], b: Board, prefs: BoardPrefs, workspaceI
     default:
       push('all', t('boards.allTasks'), tasks);
   }
+  let nest: NestCtx | null = null;
+  if (mode !== 'flat') {
+    const byId = new Map<string, Task>();
+    const kids = new Map<string, Task[]>();
+    for (const x of pool) {
+      if (x.boardId !== b.id) continue;
+      byId.set(x.id, x);
+      if (mode === 'all' && x.parentId) kids.set(x.parentId, [...(kids.get(x.parentId) ?? []), x]);
+    }
+    for (const [k, list] of kids) kids.set(k, sorted(list));
+    nest = { mode, byId: (id) => byId.get(id), kidsOf: (id) => kids.get(id) ?? [], shown: new Set(tasks.map((x) => x.id)) };
+  }
   const out: Item[] = [];
+  const collapsed = new Set(prefs.collapsed ?? []);
   for (const g of groups) {
     // ADR-0171: the group's story points (0 with ESTIMATE off: the header shows none).
     const points = featureOn(b.disabledFeatures, BoardFeature.ESTIMATE) ? g.tasks.reduce((n, x) => n + x.estimate, 0) : 0;
-    out.push({ kind: 'group', key: g.key, label: g.label, count: g.tasks.length, points });
-    for (const x of g.tasks) out.push({ kind: 'row', id: x.id });
+    const key = `${grouping}:${g.key}`;
+    const shut = collapsed.has(key);
+    const rows: Row[] = nest ? nestRows(g.tasks, nest) : g.tasks.map((x) => ({ kind: 'row', id: x.id, depth: 0, last: false, context: false }));
+    out.push({ kind: 'group', key, label: g.label, count: g.tasks.length, rows: rows.length, points, collapsed: shut, create: g.create });
+    if (!shut) out.push(...rows);
   }
+  return out;
+}
+
+/**
+ * The task ids the list's rows step through (↑↓, Shift ranges, the task view's order), in visual
+ * order. A context parent is a stop only where the list does not also show the task as a real row
+ * (else ↑↓ would loop between the two copies), and only once.
+ */
+export function navIds(items: readonly Item[]): string[] {
+  const real = new Set<string>();
+  for (const x of items) if (x.kind === 'row' && !x.context) real.add(x.id);
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const x of items) {
+    if (x.kind !== 'row' || (x.context && real.has(x.id)) || seen.has(x.id)) continue;
+    seen.add(x.id);
+    out.push(x.id);
+  }
+  return out;
+}
+
+/** Every loaded task of the board (any status, no filter): context parents and «Все» subtasks. */
+export function boardPool(s: Pick<BoardsData, 'columns' | 'tasks'>, b: Board): Task[] {
+  const out: Task[] = [];
+  for (const st of b.statuses)
+    for (const id of s.columns[b.id]?.[st.id] ?? []) {
+      const x = s.tasks[id];
+      if (x) out.push(x);
+    }
   return out;
 }
 
@@ -207,19 +405,25 @@ export function useListIds(boardId: string, workspaceId: string): { items: Item[
     const b = s.boards[boardId];
     if (!b) return '';
     let out = '';
-    for (const x of visibleOf(s, b, prefs, ctx)) out += `${x.id}|${x.statusId}|${x.position}|${x.priority}|${x.assignees[0]?.userId ?? ''}|${x.labelIds.join('.')}|${x.milestoneId}|${x.projectId}|${x.releases.map((r) => r.releaseId).join('.')}|${x.dueOn}|${prefs.sort === 'updated' ? ms(x.updatedAt) : ''};`;
+    for (const x of visibleOf(s, b, prefs, ctx)) out += `${x.id}|${x.parentId}|${x.statusId}|${x.position}|${x.priority}|${x.assignees[0]?.userId ?? ''}|${x.labelIds.join('.')}|${x.milestoneId}|${x.projectId}|${x.releases.map((r) => r.releaseId).join('.')}|${x.dueOn}|${prefs.sort === 'updated' ? ms(x.updatedAt) : ''};`;
+    // Nesting also reads the rest of the board: context parents (present or not) and, for «Все»,
+    // every subtask's parent and order.
+    if (prefs.subtasks !== false && prefs.nesting !== 'flat') {
+      out += '#';
+      for (const x of boardPool(s, b)) out += prefs.nesting === 'all' && x.parentId ? `${x.id}>${x.parentId}|${x.statusId}|${x.position}|${x.priority}|${x.dueOn}|${prefs.sort === 'updated' ? ms(x.updatedAt) : ''};` : `${x.id};`;
+    }
     return out;
   });
   const items = useMemo(
     () => {
       const s = useBoards.getState();
-      return board ? listItems(visibleOf(s, board, prefs, ctx), board, prefs, workspaceId) : [];
+      return board ? listItems(visibleOf(s, board, prefs, ctx), board, prefs, workspaceId, boardPool(s, board)) : [];
     },
     // `shape` stands for the tasks read through getState().
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [shape, board, prefs, workspaceId, ctx],
   );
-  const ids = useMemo(() => items.flatMap((x) => (x.kind === 'row' ? [x.id] : [])), [items]);
+  const ids = useMemo(() => navIds(items), [items]);
   return { items, ids };
 }
 
@@ -270,31 +474,142 @@ export function ListView({ boardId, workspaceId }: { boardId: string; workspaceI
     },
     [ids, workspaceId, boardId],
   );
+  // GroupedVirtuoso pins the header of the group in view (a `sticky` class inside a plain Virtuoso
+  // item does nothing: each item is its own box). Its flat index (headers included) is `items`'.
+  // Keys: a task may show in two groups (a context parent), so a row's key is its group's + its id.
+  const { groups, counts, rows, keys } = useMemo(() => {
+    const g: Array<Extract<Item, { kind: 'group' }>> = [];
+    const c: number[] = [];
+    const r: Row[] = [];
+    const k: string[] = [];
+    let group = '';
+    for (const x of items) {
+      if (x.kind === 'group') {
+        g.push(x);
+        c.push(0);
+        group = x.key;
+        k.push(`g:${x.key}`);
+      } else {
+        r.push(x);
+        c[c.length - 1] = (c[c.length - 1] ?? 0) + 1;
+        k.push(`${group}/${x.id}`);
+      }
+    }
+    return { groups: g, counts: c, rows: r, keys: k };
+  }, [items]);
+  const list = useRef<GroupedVirtuosoHandle>(null);
+  // Folding the pinned header (its rows scrolled under it): first bring the header back to the top,
+  // so the folded group stays in view instead of the list jumping to a later group.
+  const onToggle = useCallback(
+    (index: number, key: string, header: HTMLElement | null) => {
+      const pinned = !!header?.closest('[data-testid=virtuoso-top-item-list]');
+      const folding = !(prefsOf(useBoardsUi.getState(), boardId).collapsed ?? []).includes(key);
+      if (!pinned || !folding) {
+        toggleGroup(boardId, key);
+        return;
+      }
+      const first = counts.slice(0, index).reduce((n, c) => n + c, 0);
+      list.current?.scrollToIndex({ index: first, align: 'start', offset: -(header?.offsetHeight ?? 0) });
+      requestAnimationFrame(() => toggleGroup(boardId, key));
+    },
+    [boardId, counts],
+  );
   if (items.length === 0) return <EmptyBoard />;
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" data-testid="list-view">
-      <Virtuoso
+      <GroupedVirtuoso
+        ref={list}
         className="scrollbar-thin"
         style={{ flex: 1 }}
-        data={items}
-        computeItemKey={(_, x) => (x.kind === 'group' ? `g:${x.key}` : x.id)}
+        groupCounts={counts}
+        computeItemKey={(i) => keys[i] ?? i}
         increaseViewportBy={400}
-        itemContent={(_, x) =>
-          x.kind === 'group' ? (
-            <div className="sticky top-0 flex h-9 items-center gap-2 border-b border-line bg-[var(--color-bg)] px-4 text-control font-semibold" data-testid="list-group">
-              {x.label}
-              <span className="text-caption font-normal tabular-nums text-muted">{x.count}</span>
-              {x.points ? <PointsBadge n={x.points} /> : null}
-            </div>
-          ) : (
-            <ListRow id={x.id} boardId={boardId} workspaceId={workspaceId} onClick={onRowClick} selecting={selectedCount > 0} />
-          )
-        }
+        groupContent={(i) => {
+          const g = groups[i];
+          return g ? (
+            <GroupHeader boardId={boardId} index={i} onToggle={onToggle} groupKey={g.key} label={g.label} count={g.count} rows={g.rows} points={g.points} collapsed={g.collapsed} statusId={g.create.statusId ?? ''} priority={g.create.priority} />
+          ) : null;
+        }}
+        itemContent={(i) => {
+          const x = rows[i];
+          return x ? <ListRow id={x.id} depth={x.depth} last={x.last} context={x.context} boardId={boardId} workspaceId={workspaceId} onClick={onRowClick} selecting={selectedCount > 0} /> : null;
+        }}
       />
       {selectedCount > 0 && !scoped ? <BulkBar boardId={boardId} workspaceId={workspaceId} /> : null}
     </div>
   );
 }
+
+/** Collapses / expands a list group of the board (`prefs.collapsed`, per board, remembered). */
+export function toggleGroup(boardId: string, key: string): void {
+  const ui = useBoardsUi.getState();
+  const cur = prefsOf(ui, boardId).collapsed ?? [];
+  ui.setPrefs(boardId, { collapsed: cur.includes(key) ? cur.filter((x) => x !== key) : [...cur, key] });
+}
+
+/**
+ * A list group's header, pinned while its rows scroll: a full-width rounded bar on the
+ * `fill` plate — chevron (a click anywhere on the name folds the group, remembered per board and
+ * grouping), icon + name, count («5 / 6» when context parents add rows), points; «+» on the right
+ * opens «Новая задача» with the group's status / priority. `priority` undefined = none.
+ */
+const GroupHeader = memo(function GroupHeader({
+  boardId,
+  index,
+  onToggle,
+  groupKey,
+  label,
+  count,
+  rows,
+  points,
+  collapsed,
+  statusId,
+  priority,
+}: {
+  boardId: string;
+  index: number;
+  onToggle: (index: number, key: string, header: HTMLElement | null) => void;
+  groupKey: string;
+  label: ReactNode;
+  count: number;
+  rows: number;
+  points: number;
+  collapsed: boolean;
+  statusId: string;
+  priority: TaskPriority | undefined;
+}): ReactNode {
+  const canCreate = useBoards((s) => hasBit(s.boards[boardId]?.permissions, CREATE_TASKS));
+  const create = (): void =>
+    useBoardsUi.getState().openCreate({ boardId, ...(statusId ? { statusId } : {}), ...(priority !== undefined ? { priority } : {}) });
+  return (
+    <div className="bg-[var(--color-bg)] px-2 pb-px pt-1" data-testid="list-group" data-group={groupKey} data-collapsed={collapsed || undefined}>
+      <div className="flex h-8 items-center gap-1 rounded-[var(--radius-row)] bg-[color-mix(in_srgb,var(--color-fill)_60%,transparent)] pr-1 text-control font-semibold">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={(e) => onToggle(index, groupKey, e.currentTarget.closest<HTMLElement>('[data-testid=list-group]'))}
+          className="group/gh flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-row)] pl-2 pr-2 text-left"
+          data-testid="list-group-toggle"
+        >
+          <ChevronDown className={cx('size-3.5 shrink-0 text-muted transition-transform duration-150 group-hover/gh:text-fg motion-reduce:transition-none', collapsed && '-rotate-90')} aria-hidden />
+          <span className="flex min-w-0 items-center gap-2 truncate">{label}</span>
+          <span className="shrink-0 text-caption font-normal tabular-nums text-muted" data-testid="list-group-count">
+            {/* «5 / 6»: context parents (or «Все» subtasks) add rows; a subtask shown under a parent elsewhere does not */}
+            {rows > count ? `${count} / ${rows}` : count}
+          </span>
+          {points ? <PointsBadge n={points} /> : null}
+        </button>
+        {canCreate ? (
+          <Tip label={t('boards.newTask')}>
+            <button type="button" onClick={create} aria-label={t('boards.newTask')} className="tap-hit grid size-6 shrink-0 place-items-center rounded-[var(--radius-icon)] text-muted hover:bg-hover hover:text-fg" data-testid="list-group-add">
+              <Plus className="size-4" aria-hidden />
+            </button>
+          </Tip>
+        ) : null}
+      </div>
+    </div>
+  );
+});
 
 export function EmptyBoard(): ReactNode {
   return <div className="grid flex-1 place-items-center p-8 text-center text-body text-muted" data-testid="board-empty">{t('boards.empty')}</div>;
@@ -302,7 +617,32 @@ export function EmptyBoard(): ReactNode {
 
 const NO_LABELS: readonly LabelItem[] = [];
 
-export const ListRow = memo(function ListRow({ id, boardId, boardLabel, workspaceId, onClick, selecting }: { id: string; boardId: string; boardLabel?: string; workspaceId: string; onClick: (id: string, e: MouseEvent) => void; selecting: boolean }): ReactNode {
+/**
+ * A list row. `depth` 1: a subtask under the parent above — the status and title step right and a
+ * tree connector (├ / └ for the `last` one) runs from the parent's status glyph. `context`: a parent
+ * shown only for its matching subtasks — dimmed, opens as usual.
+ */
+export const ListRow = memo(function ListRow({
+  id,
+  boardId,
+  boardLabel,
+  workspaceId,
+  onClick,
+  selecting,
+  depth = 0,
+  last = false,
+  context = false,
+}: {
+  id: string;
+  boardId: string;
+  boardLabel?: string;
+  workspaceId: string;
+  onClick: (id: string, e: MouseEvent) => void;
+  selecting: boolean;
+  depth?: 0 | 1;
+  last?: boolean;
+  context?: boolean;
+}): ReactNode {
   const task = useBoards((s) => s.tasks[id]);
   const perms = useTaskPerms(task);
   const scoped = useBoardScoped(boardId);
@@ -335,9 +675,15 @@ export const ListRow = memo(function ListRow({ id, boardId, boardLabel, workspac
         data-testid="list-row"
         data-task={id}
         data-key={task.key}
+        data-depth={depth || undefined}
+        data-context={context || undefined}
         onClick={(e) => onClick(id, e)}
         className={cx(
           'group/row flex h-9 cursor-default items-center gap-2 border-b border-line pl-2 pr-3 text-control mobile:h-auto mobile:select-none mobile:min-h-14 mobile:flex-wrap mobile:content-center mobile:gap-y-0 mobile:py-2',
+          // The tree connector reaches past its flex line on the phone; the row's edges cut it.
+          depth > 0 && 'mobile:[overflow-y:clip]',
+          // A context parent: its whole content dimmed; the row's hover / selection stay full.
+          context && '[&>*:not([role=checkbox])]:opacity-50 hover:[&>*:not([role=checkbox])]:opacity-75',
           selected ? 'bg-[color-mix(in_srgb,var(--color-accent)_14%,transparent)]' : focused ? 'bg-active' : 'hover:bg-[color-mix(in_srgb,var(--color-fill)_50%,transparent)]',
         )}
       >
@@ -363,6 +709,15 @@ export const ListRow = memo(function ListRow({ id, boardId, boardLabel, workspac
           </PriorityMenu>
         ) : null}
         <span className="w-[64px] shrink-0 truncate text-caption tabular-nums text-muted mobile:hidden">{task.key}</span>
+        {depth ? (
+          // The connector: from the parent's status glyph (12 px into this 20 px step; 22 px on the
+          // phone, where the status button is 44 px wide) down, then right. On the phone the row wraps
+          // into lines: the vertical runs past this line to the row's edges (clipped by the row).
+          <span className="relative w-5 shrink-0 self-stretch mobile:w-7" aria-hidden data-testid="row-tree">
+            <span className={cx('absolute left-3 top-0 w-px bg-[var(--color-fill-hover)] mobile:-top-16 mobile:left-[22px]', last ? 'bottom-1/2' : 'bottom-0 mobile:-bottom-16')} />
+            <span className="absolute left-3 top-1/2 h-px w-2 bg-[var(--color-fill-hover)] mobile:left-[22px] mobile:w-3.5" />
+          </span>
+        ) : null}
         <StatusMenu boardId={boardId} value={task.statusId} blocked={blocked} overridable={manage} onPick={(s) => void pickStatus(id, s, manage)} {...req('status')}>
           <button type="button" onClick={stop} disabled={!canEdit} className={cx(cell, 'size-6')} aria-label={t('boards.f.status')} data-testid="row-status">
             <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
@@ -390,7 +745,8 @@ export const ListRow = memo(function ListRow({ id, boardId, boardLabel, workspac
         </Tip>
         {/* phone: the meta (badges, date) wraps under the title, aligned with it */}
         <span className="hidden h-0 basis-full mobile:block" aria-hidden />
-        <span className="hidden w-[56px] shrink-0 mobile:block" aria-hidden />
+        {/* a subtask's meta steps right with its title (36 px: the connector + gap), clear of the connector */}
+        <span className={cx('hidden shrink-0 mobile:block', depth ? 'w-[92px]' : 'w-[56px]')} aria-hidden />
         {boardLabel ? (
           <span className="max-w-[150px] shrink truncate text-micro text-muted" data-testid="row-board">
             {boardLabel}
@@ -399,6 +755,15 @@ export const ListRow = memo(function ListRow({ id, boardId, boardLabel, workspac
         {on(BoardFeature.APPROVALS) ? <ApprovalTag id={id} compact slot={COL_APPROVALS} /> : null}
         {on(BoardFeature.CHECKLISTS) ? <ChecklistBadge id={id} slot={COL_CHECKLIST} /> : null}
         {on(BoardFeature.MILESTONES) ? <MilestoneBadge id={id} /> : null}
+        {on(BoardFeature.SUBTASKS) && task.subtaskCount > 0 ? (
+          // Before the labels: ring + «done/total».
+          <Tip label={t('boards.subtaskProgress', { done: String(task.subtaskDone), total: String(task.subtaskCount) })}>
+            <span className="inline-flex h-5 shrink-0 items-center gap-1 px-1 text-micro tabular-nums text-muted" data-testid="row-subtasks">
+              <SubtaskRing done={task.subtaskDone} total={task.subtaskCount} />
+              {task.subtaskDone}/{task.subtaskCount}
+            </span>
+          </Tip>
+        ) : null}
         {on(BoardFeature.LABELS) && (mine.length || menu === 'label') ? (
           canEdit ? (
             <LabelMenu

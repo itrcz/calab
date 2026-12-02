@@ -444,7 +444,8 @@ export function FilterChips({ boardId, workspaceId }: { boardId: string; workspa
   const [filter, setFilter] = useFilter(boardId);
   const board = useBoards((s) => s.boards[boardId]);
   if (filter.conds.length === 0) return null;
-  return <ConditionChips board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} className="px-4 pb-2" />;
+  // Its own band under the header hairline: even 8 px above and below, a hairline under it.
+  return <ConditionChips board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} className="shrink-0 border-b border-line px-4 py-2" />;
 }
 
 /** Condition chips of any filter value (the board's, a rule's «Если» block); `children` after them. */

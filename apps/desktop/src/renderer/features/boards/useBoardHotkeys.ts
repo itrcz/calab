@@ -31,7 +31,15 @@ function layerOpen(): boolean {
 function layout(): string[][] {
   const cols = [...document.querySelectorAll<HTMLElement>('[data-testid=kanban] [data-column]')];
   if (cols.length) return cols.map((c) => [...c.querySelectorAll<HTMLElement>('[data-card]')].map((n) => n.dataset.card ?? ''));
-  const rows = [...document.querySelectorAll<HTMLElement>('[data-testid=list-view] [data-task], [data-testid=my-tasks-view] [data-task]')].map((n) => n.dataset.task ?? '');
+  const nodes = [...document.querySelectorAll<HTMLElement>('[data-testid=list-view] [data-task], [data-testid=my-tasks-view] [data-task]')];
+  // A list context parent (CBF-228) is a stop only where its task has no real row, once (ListView navIds).
+  const real = new Set(nodes.filter((n) => n.dataset.context === undefined).map((n) => n.dataset.task ?? ''));
+  const seen = new Set<string>();
+  for (const n of nodes) {
+    const id = n.dataset.task ?? '';
+    if (n.dataset.context === undefined || !real.has(id)) seen.add(id);
+  }
+  const rows = [...seen];
   return rows.length ? [rows] : [];
 }
 
@@ -45,7 +53,7 @@ function position(grid: string[][], id: string | null): [number, number] | null 
 }
 
 function reveal(id: string): void {
-  document.querySelector(`[data-card="${id}"], [data-task="${id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  (document.querySelector(`[data-card="${id}"], [data-task="${id}"]:not([data-context])`) ?? document.querySelector(`[data-task="${id}"]`))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 const VIEWS: ViewKind[] = ['kanban', 'list', 'timeline'];

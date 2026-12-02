@@ -55,9 +55,10 @@ export function CreateTaskDialog(): ReactNode {
   if (!req) return null;
   return (
     <Dialog
-      key={`${req.boardId}:${req.statusId ?? ''}:${req.parentId ?? ''}:${req.fromMessage?.id ?? ''}`}
+      key={`${req.boardId}:${req.statusId ?? ''}:${req.priority ?? ''}:${req.parentId ?? ''}:${req.fromMessage?.id ?? ''}`}
       initialBoard={req.boardId}
       statusId={req.statusId}
+      initialPriority={req.priority}
       parentId={req.parentId}
       fromMessage={req.fromMessage}
     />
@@ -97,11 +98,14 @@ export function boardForMessage(workspaceId: string): string {
 function Dialog({
   initialBoard,
   statusId,
+  initialPriority,
   parentId,
   fromMessage,
 }: {
   initialBoard: string;
   statusId?: string | undefined;
+  /** The list group's «+» («Срочные», a priority group): the priority to start with. */
+  initialPriority?: TaskPriority | undefined;
   parentId?: string | undefined;
   fromMessage?: { id: string; text: string } | undefined;
 }): ReactNode {
@@ -115,7 +119,7 @@ function Dialog({
   const [descKey, setDescKey] = useState(0);
   const [inlineUploads, setInlineUploads] = useState(0);
   const [status, setStatus] = useState(statusId ?? def);
-  const [priority, setPriority] = useState<TaskPriority>(TaskPriority.NONE);
+  const [priority, setPriority] = useState<TaskPriority>(initialPriority ?? TaskPriority.NONE);
   const [assignees, setAssignees] = useState<AssigneeDraft[]>([]);
   const [labels, setLabels] = useState<string[]>([]);
   const [start, setStart] = useState('');

@@ -1,11 +1,11 @@
-import type { Board } from '@calaba/protocol';
+import { BoardFeature, type Board } from '@calaba/protocol';
 import type { MatchCtx } from '../../lib/boards/filter';
 import type { BoardsData } from '../../lib/boards/reducers';
 import { GROUP_ROW, timelineRows } from '../../lib/boards/timeline';
-import type { BoardPrefs, ViewKind } from '../../stores/boardsUi';
-import { sortOn } from '../../lib/boards/features';
+import { subtasksShown, type BoardPrefs, type ViewKind } from '../../stores/boardsUi';
+import { featureOn, sortOn } from '../../lib/boards/features';
 import { sortColumnIds } from './columnSort';
-import { listItems } from './ListView';
+import { boardPool, listItems, navIds } from './ListView';
 import { columnsOf, visibleColumn, visibleTasks } from './model';
 
 /**
@@ -17,10 +17,11 @@ import { columnsOf, visibleColumn, visibleTasks } from './model';
 export function boardOrder(s: BoardsData, b: Board, prefs: BoardPrefs, kind: ViewKind, ctx: MatchCtx, workspaceId: string): string[] {
   if (kind === 'kanban') {
     const sort = sortOn(prefs.sort, b.disabledFeatures) ? prefs.sort : 'manual';
-    return columnsOf(b, prefs).shown.flatMap((st) => [...sortColumnIds(visibleColumn(s, b.id, st.id, prefs.filter, ctx), s.tasks, sort)]);
+    const noSubs = featureOn(b.disabledFeatures, BoardFeature.SUBTASKS) && !subtasksShown(prefs);
+    return columnsOf(b, prefs).shown.flatMap((st) => [...sortColumnIds(visibleColumn(s, b.id, st.id, prefs.filter, ctx, noSubs), s.tasks, sort)]);
   }
   const tasks = visibleTasks(s, b, prefs, ctx);
-  if (kind === 'list') return listItems(tasks, b, prefs, workspaceId).flatMap((x) => (x.kind === 'row' ? [x.id] : []));
+  if (kind === 'list') return navIds(listItems(tasks, b, prefs, workspaceId, boardPool(s, b)));
   const { rows, undated } = timelineRows(tasks, prefs.tlGroup ?? 'none');
   return [...rows.filter((r) => !r.startsWith(GROUP_ROW)), ...undated];
 }
