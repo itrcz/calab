@@ -144,7 +144,7 @@ func projectPos(q *sqlc.Queries) func(context.Context, uuid.UUID, int32) error {
 
 // projectsFull renders the board's projects with description and progress (ADR-0175 §5).
 func projectsFull(ctx context.Context, q *sqlc.Queries, boardID uuid.UUID) ([]*v1.BoardProject, error) {
-	ps, err := q.ListBoardProjects(ctx, []uuid.UUID{boardID})
+	ps, err := q.ListBoardProjectsFull(ctx, boardID)
 	if err != nil {
 		return nil, err
 	}

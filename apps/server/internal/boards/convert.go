@@ -146,7 +146,7 @@ func loadParts(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID, viewer uui
 		return p, err
 	}
 	for _, x := range ps {
-		p.projects[x.BoardID] = append(p.projects[x.BoardID], x)
+		p.projects[x.BoardID] = append(p.projects[x.BoardID], sqlc.BoardProject(x)) // without the description
 	}
 	var vuser *uuid.UUID
 	if personal && viewer != uuid.Nil {

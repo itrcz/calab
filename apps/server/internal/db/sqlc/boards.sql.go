@@ -2126,12 +2126,67 @@ func (q *Queries) ListBoardOverrides(ctx context.Context, boardID uuid.UUID) ([]
 
 const listBoardProjects = `-- name: ListBoardProjects :many
 
-SELECT id, board_id, name, description, status, lead_id, start_on, target_on, position, created_by, created_at, updated_at FROM board_projects WHERE board_id = ANY($1::uuid[]) ORDER BY board_id, position, id
+SELECT id, board_id, name, ''::text AS description, status, lead_id, start_on, target_on, position, created_by, created_at, updated_at
+FROM board_projects WHERE board_id = ANY($1::uuid[]) ORDER BY board_id, position, id
 `
 
+type ListBoardProjectsRow struct {
+	ID          uuid.UUID
+	BoardID     uuid.UUID
+	Name        string
+	Description string
+	Status      string
+	LeadID      *uuid.UUID
+	StartOn     pgtype.Date
+	TargetOn    pgtype.Date
+	Position    int32
+	CreatedBy   *uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 // ---- projects (ADR-0175) ----
-func (q *Queries) ListBoardProjects(ctx context.Context, boardIds []uuid.UUID) ([]BoardProject, error) {
+// Without the description (up to 10000 characters each, ≤ 500 per board): READY, board answers and
+// task writes need ids, names and positions only. ListBoardProjectsFull carries it.
+func (q *Queries) ListBoardProjects(ctx context.Context, boardIds []uuid.UUID) ([]ListBoardProjectsRow, error) {
 	rows, err := q.db.Query(ctx, listBoardProjects, boardIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBoardProjectsRow{}
+	for rows.Next() {
+		var i ListBoardProjectsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BoardID,
+			&i.Name,
+			&i.Description,
+			&i.Status,
+			&i.LeadID,
+			&i.StartOn,
+			&i.TargetOn,
+			&i.Position,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBoardProjectsFull = `-- name: ListBoardProjectsFull :many
+SELECT id, board_id, name, description, status, lead_id, start_on, target_on, position, created_by, created_at, updated_at FROM board_projects WHERE board_id = $1 ORDER BY position, id
+`
+
+func (q *Queries) ListBoardProjectsFull(ctx context.Context, boardID uuid.UUID) ([]BoardProject, error) {
+	rows, err := q.db.Query(ctx, listBoardProjectsFull, boardID)
 	if err != nil {
 		return nil, err
 	}

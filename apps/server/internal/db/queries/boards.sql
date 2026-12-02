@@ -324,7 +324,13 @@ DELETE FROM board_milestones WHERE id = $1 AND board_id = $2;
 -- ---- projects (ADR-0175) ----
 
 -- name: ListBoardProjects :many
-SELECT * FROM board_projects WHERE board_id = ANY(sqlc.arg('board_ids')::uuid[]) ORDER BY board_id, position, id;
+-- Without the description (up to 10000 characters each, ≤ 500 per board): READY, board answers and
+-- task writes need ids, names and positions only. ListBoardProjectsFull carries it.
+SELECT id, board_id, name, ''::text AS description, status, lead_id, start_on, target_on, position, created_by, created_at, updated_at
+FROM board_projects WHERE board_id = ANY(sqlc.arg('board_ids')::uuid[]) ORDER BY board_id, position, id;
+
+-- name: ListBoardProjectsFull :many
+SELECT * FROM board_projects WHERE board_id = $1 ORDER BY position, id;
 
 -- name: GetBoardProject :one
 SELECT * FROM board_projects WHERE id = $1;
