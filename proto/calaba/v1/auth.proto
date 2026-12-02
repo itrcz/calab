@@ -191,3 +191,66 @@ message SSOFinishResponse {
   WorkspaceIdentityAccess access = 2;
   Me me = 3; // restricted profile for workspace_sso/recovery
 }
+
+// Two-factor authentication (ADR-0178): a TOTP factor of the account (RFC 6238: SHA-1, 6 digits,
+// 30 s, ±1 step) and 10 one-time recovery codes (XXXX-XXXX-XXXX-XXXX). The /api/me/two-factor
+// routes are the account's (outside workspaces, open to a member a workspace locked out); every
+// route that checks a code shares a limit of 5 attempts per 15 minutes per account (429).
+// A code is a 6-digit TOTP code or, where a recovery code is accepted, a recovery code (dashes
+// and case are ignored). A wrong code: 422 CODE_INVALID.
+
+// GET /api/me/two-factor → TwoFactorStatus.
+message TwoFactorStatus {
+  bool enabled = 1; // a confirmed factor
+  google.protobuf.Timestamp confirmed_at = 2;
+  uint32 recovery_codes_left = 3;
+  // Workspaces of the caller that require two-factor authentication: disable is refused while
+  // this is not empty.
+  repeated string required_by = 4;
+}
+
+// POST /api/me/two-factor/setup (no body; a password confirmation within 5 minutes,
+// POST /api/auth/local/reauth, else 403 RECENT_AUTH_REQUIRED) → TwoFactorSetupResponse. Starts a
+// setup: a new secret replaces a setup in progress; with a confirmed factor 409 CONFLICT reason
+// TWO_FACTOR_ALREADY_ENABLED (disable it first). The secret is returned only here; the client
+// draws the QR code of otpauth_uri.
+message TwoFactorSetupResponse {
+  string secret = 1;      // base32 without padding, for manual entry
+  string otpauth_uri = 2; // otpauth://totp/Calab:<email>?secret=…&issuer=Calab&algorithm=SHA1&digits=6&period=30
+}
+
+// POST /api/me/two-factor/confirm {code} (the TOTP code of the setup in progress; 409 reason
+// TWO_FACTOR_NOT_PENDING without one) → TwoFactorConfirmResponse. Turns the factor on, marks this
+// session, revokes every other session of the account (MCP connections included; reason
+// TWO_FACTOR_ENABLED) and returns new recovery codes, shown once.
+// POST /api/me/two-factor/recovery-codes {code} (a current TOTP code; 409 reason
+// TWO_FACTOR_NOT_ENABLED without a factor) → TwoFactorConfirmResponse with 10 new codes; the old
+// ones stop working.
+message TwoFactorCodeRequest {
+  string code = 1;
+}
+
+message TwoFactorConfirmResponse {
+  repeated string recovery_codes = 1;
+  TwoFactorStatus status = 2;
+}
+
+// POST /api/me/two-factor/disable {password, code} (TOTP or recovery code) → TwoFactorStatus.
+// 403 INVALID_CREDENTIALS for a wrong password; 409 CONFLICT reason
+// TWO_FACTOR_REQUIRED_BY_WORKSPACE while a workspace of the caller requires it. Removes the secret
+// and the recovery codes.
+message DisableTwoFactorRequest {
+  string password = 1;
+  string code = 2;
+}
+
+// POST /api/auth/login/two-factor (no auth; the second sign-in step) → LoginResponse, the session
+// as POST /api/auth/login creates it (web: the refresh cookie is set only here). challenge is
+// ApiError.two_factor_challenge of the 401 TWO_FACTOR_REQUIRED; code a TOTP or recovery code.
+// 422 CODE_INVALID for a wrong code; 422 CODE_EXPIRED when the challenge is unknown, used,
+// older than 5 minutes or exhausted by 5 wrong codes (sign in again).
+message LoginTwoFactorRequest {
+  string challenge = 1;
+  string code = 2;
+  string device_name = 3;
+}

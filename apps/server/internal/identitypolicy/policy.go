@@ -53,6 +53,10 @@ const (
 	GlobalWrite     Operation = "global_write"
 	LinkIdentity    Operation = "link_identity"
 	ProductAdmin    Operation = "product_admin"
+	// AccountSecurity: changing the account's own sign-in security (ADR-0178: starting a
+	// two-factor setup, the workspace two-factor switch) — a local account with a password
+	// confirmation within ManagementMaxAge.
+	AccountSecurity Operation = "account_security"
 	// BillingRead / BillingWrite: the owner's billing recovery scope (ADR-0080 §12): the
 	// /api/workspaces/{id}/billing routes and the workspace's own metadata. Otherwise they are
 	// WorkspaceRead / WorkspaceWrite; under a billing suspension they stay open to the owner
@@ -91,9 +95,11 @@ type Principal struct {
 	Authority                                                Authority
 	WorkspaceID, ConnectionID                                uuid.UUID
 	LocalAuthenticatedAt, RecoveryAuthenticatedAt, ExpiresAt time.Time
-	Revoked                                                  bool
-	Guest, Bot                                               bool
-	Version                                                  int64
+	// SecondFactorAt: when this session presented the second factor (ADR-0178); zero = never.
+	SecondFactorAt time.Time
+	Revoked        bool
+	Guest, Bot     bool
+	Version        int64
 }
 
 // Versions binds a decision or proof to durable invalidation epochs.
@@ -214,6 +220,11 @@ type State struct {
 	// like the owner they keep BillingRead / BillingWrite under a billing suspension (the billing
 	// handlers still check the exact bit of each route).
 	BillingPayer bool
+
+	// RequireTwoFactor: the workspace requires two-factor authentication (ADR-0178 §8);
+	// TwoFactorConfirmedAt: when the account's factor was confirmed (zero = no factor).
+	RequireTwoFactor     bool
+	TwoFactorConfirmedAt time.Time
 }
 
 // Reason is a closed internal denial classification; consumers map it to wire errors.
@@ -236,6 +247,9 @@ const (
 	RecentAuthRequired  Reason = "recent_auth_required"
 	UnknownOperation    Reason = "unknown_operation"
 	StateUnavailable    Reason = "identity_state_unavailable"
+	// TwoFactorRequired: the workspace requires two-factor authentication and the session has
+	// not presented it (ADR-0178 §8).
+	TwoFactorRequired Reason = "two_factor_required"
 )
 
 // Decision authorizes only its checked scope until an absolute deadline.
@@ -313,7 +327,7 @@ func CheckGlobal(now time.Time, p Principal, op Operation, productAdminGranted b
 	}
 	switch op {
 	case GlobalRead, GlobalWrite:
-	case LinkIdentity, ProductAdmin:
+	case LinkIdentity, ProductAdmin, AccountSecurity:
 		if op == ProductAdmin && !productAdminGranted {
 			return deny(RoleRequired)
 		}
@@ -367,6 +381,9 @@ func Evaluate(now time.Time, s State, op Operation) Decision {
 	// passes every identity check below (SSO proof, directory).
 	if s.BillingSuspended && ((op != BillingRead && op != BillingWrite) || (s.BuiltinRole != "owner" && !s.BillingPayer) || p.Guest) {
 		return deny(BillingSuspended)
+	}
+	if !TwoFactorSatisfied(s, p) {
+		return deny(TwoFactorRequired)
 	}
 	if s.EntitlementVersion < 1 || s.AccessVersion < 1 || s.Policy.Version < 1 || (s.Policy.Mode != Off && s.Policy.Mode != Optional && s.Policy.Mode != Enforced) || s.Policy.MaxAge < ManagementMaxAge || s.Policy.MaxAge > CorporateProofMaxAge {
 		return deny(PolicyInvalid)
@@ -471,6 +488,36 @@ func Evaluate(now time.Time, s State, op Operation) Decision {
 		d.ValidUntil = minimum(d.ValidUntil, dir.ValidUntil)
 	}
 	return d
+}
+
+// TwoFactorSatisfied is the two-factor rule of a workspace session (ADR-0178 §8), the one place
+// it is decided. Without Workspace.require_two_factor everyone passes. With it: a local-account
+// session (an MCP session too: it inherits the mark of its consent) passes only when the account
+// has a confirmed factor and this session presented the second factor after that confirmation;
+// a workspace_sso session passes in its own workspace (the IdP owns the second factor; Evaluate
+// has already confined it to that workspace); the owner's recovery session passes (the repair
+// key); a room-link guest account (users.is_guest) passes. Bots never reach Evaluate as
+// sessions (auth.CheckWorkspace); a bot on behalf of a person uses MachineTwoFactorSatisfied.
+func TwoFactorSatisfied(s State, p Principal) bool {
+	if !s.RequireTwoFactor || p.Guest {
+		return true
+	}
+	switch p.Authority {
+	case WorkspaceSSO, Recovery:
+		return true
+	case LocalAccount:
+		confirmed := s.TwoFactorConfirmedAt
+		return !confirmed.IsZero() && !p.SecondFactorAt.IsZero() && !p.SecondFactorAt.Before(confirmed)
+	default:
+		return false
+	}
+}
+
+// MachineTwoFactorSatisfied is the rule for a bot acting on behalf of a person (ADR-0106,
+// ADR-0111): in a workspace that requires two-factor authentication the person must have a
+// confirmed factor (the bot itself has no session to mark).
+func MachineTwoFactorSatisfied(required, personHasFactor bool) bool {
+	return !required || personHasFactor
 }
 
 // EvaluateEnforcement checks the proofs and recovery kit needed before enabling enforced.

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/calaba/calaba/server/internal/auth"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/redisx"
 )
@@ -26,13 +27,16 @@ func (a *App) DeliverIdentityInvalidations(ctx context.Context) error {
 			if row.UserID != nil {
 				user = row.UserID.String()
 			}
+			// reevaluate: a change that is not versioned (two-factor, ADR-0178): consumers drop
+			// their leases of the workspace (of the user, when set) and check the DB again.
 			payload, err := json.Marshal(struct {
 				ID            string `json:"id"`
 				Workspace     string `json:"workspace"`
 				User          string `json:"user"`
 				PolicyVersion int64  `json:"policy_version"`
 				AccessVersion int64  `json:"access_version"`
-			}{row.ID.String(), row.WorkspaceID.String(), user, row.PolicyVersion, row.AccessVersion})
+				Reevaluate    bool   `json:"reevaluate,omitempty"`
+			}{row.ID.String(), row.WorkspaceID.String(), user, row.PolicyVersion, row.AccessVersion, row.Reason == auth.IdentityReasonTwoFactor})
 			if err != nil {
 				return err
 			}

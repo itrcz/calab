@@ -137,6 +137,9 @@ const (
 	// «Сделать меня владельцем»: subject_type / subject_id name the item, previous_owner_id the
 	// former member who owned it.
 	WorkspaceAuditKind_WORKSPACE_AUDIT_KIND_TAKE_OVER WorkspaceAuditKind = 3
+	// Workspace.require_two_factor switched on / off (ADR-0178 §9).
+	WorkspaceAuditKind_WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_ON  WorkspaceAuditKind = 4
+	WorkspaceAuditKind_WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_OFF WorkspaceAuditKind = 5
 )
 
 // Enum value maps for WorkspaceAuditKind.
@@ -146,12 +149,16 @@ var (
 		1: "WORKSPACE_AUDIT_KIND_OWNER_SEES_PRIVATE_ON",
 		2: "WORKSPACE_AUDIT_KIND_OWNER_SEES_PRIVATE_OFF",
 		3: "WORKSPACE_AUDIT_KIND_TAKE_OVER",
+		4: "WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_ON",
+		5: "WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_OFF",
 	}
 	WorkspaceAuditKind_value = map[string]int32{
-		"WORKSPACE_AUDIT_KIND_UNSPECIFIED":            0,
-		"WORKSPACE_AUDIT_KIND_OWNER_SEES_PRIVATE_ON":  1,
-		"WORKSPACE_AUDIT_KIND_OWNER_SEES_PRIVATE_OFF": 2,
-		"WORKSPACE_AUDIT_KIND_TAKE_OVER":              3,
+		"WORKSPACE_AUDIT_KIND_UNSPECIFIED":             0,
+		"WORKSPACE_AUDIT_KIND_OWNER_SEES_PRIVATE_ON":   1,
+		"WORKSPACE_AUDIT_KIND_OWNER_SEES_PRIVATE_OFF":  2,
+		"WORKSPACE_AUDIT_KIND_TAKE_OVER":               3,
+		"WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_ON":  4,
+		"WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_OFF": 5,
 	}
 )
 
@@ -285,9 +292,13 @@ type Workspace struct {
 	// ADR-0155); 0 = the server's (Ready.max_file_mb). Administrators upload up to the hard cap
 	// above it (ADR-0164). The client checks a file against it before uploading (CBF-191); the
 	// server decides (413 FILE_TOO_LARGE with limit).
-	MaxFileMb     uint32 `protobuf:"varint,20,opt,name=max_file_mb,json=maxFileMb,proto3" json:"max_file_mb,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	MaxFileMb uint32 `protobuf:"varint,20,opt,name=max_file_mb,json=maxFileMb,proto3" json:"max_file_mb,omitempty"`
+	// Members must use two-factor authentication (ADR-0178 §8): a person's session without it gets
+	// no data of the workspace (IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED). Changed by
+	// UpdateWorkspaceRequest.require_two_factor.
+	RequireTwoFactor bool `protobuf:"varint,21,opt,name=require_two_factor,json=requireTwoFactor,proto3" json:"require_two_factor,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Workspace) Reset() {
@@ -458,6 +469,13 @@ func (x *Workspace) GetMaxFileMb() uint32 {
 		return x.MaxFileMb
 	}
 	return 0
+}
+
+func (x *Workspace) GetRequireTwoFactor() bool {
+	if x != nil {
+		return x.RequireTwoFactor
+	}
+	return false
 }
 
 type WorkspaceSuspension struct {
@@ -1307,8 +1325,14 @@ type UpdateWorkspaceRequest struct {
 	// delegable by roles). A change writes a workspace journal entry (WorkspaceAuditEntry).
 	OwnerSeesPrivate         *bool   `protobuf:"varint,12,opt,name=owner_sees_private,json=ownerSeesPrivate,proto3,oneof" json:"owner_sees_private,omitempty"`
 	DefaultJoinLeaveSoundMax *uint32 `protobuf:"varint,13,opt,name=default_join_leave_sound_max,json=defaultJoinLeaveSoundMax,proto3,oneof" json:"default_join_leave_sound_max,omitempty"` // 0..99 (0 = no join/leave cues)
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	// ADR-0178 §9: MANAGE_WORKSPACE, a person's session (403 BOT_NOT_ALLOWED / ON_BEHALF_ROUTE for a
+	// bot) and a password confirmation within 5 minutes (POST /api/auth/local/reauth; else 403
+	// RECENT_AUTH_REQUIRED). Turning it on needs the caller's own confirmed factor and this
+	// session's mark (409 CONFLICT reason TWO_FACTOR_NOT_ENABLED). A change writes a workspace
+	// journal entry and re-evaluates every session of the workspace at once.
+	RequireTwoFactor *bool `protobuf:"varint,14,opt,name=require_two_factor,json=requireTwoFactor,proto3,oneof" json:"require_two_factor,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *UpdateWorkspaceRequest) Reset() {
@@ -1430,6 +1454,13 @@ func (x *UpdateWorkspaceRequest) GetDefaultJoinLeaveSoundMax() uint32 {
 		return *x.DefaultJoinLeaveSoundMax
 	}
 	return 0
+}
+
+func (x *UpdateWorkspaceRequest) GetRequireTwoFactor() bool {
+	if x != nil && x.RequireTwoFactor != nil {
+		return *x.RequireTwoFactor
+	}
+	return false
 }
 
 type WorkspaceAuditEntry struct {
@@ -4898,11 +4929,74 @@ func (x *SetWorkspaceAppPositionResponse) GetApps() []*WorkspaceApp {
 	return nil
 }
 
+// GET /api/workspaces/{id}/two-factor/summary (MANAGE_WORKSPACE, ADR-0178 §9, §11): the people of
+// the workspace (no bots, no room-link guest accounts) without a confirmed factor — the warning
+// before turning Workspace.require_two_factor on and the mark in the member list.
+type WorkspaceTwoFactorSummary struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	MembersTotal   uint32                 `protobuf:"varint,1,opt,name=members_total,json=membersTotal,proto3" json:"members_total,omitempty"`
+	MembersWithout uint32                 `protobuf:"varint,2,opt,name=members_without,json=membersWithout,proto3" json:"members_without,omitempty"`
+	UserIdsWithout []string               `protobuf:"bytes,3,rep,name=user_ids_without,json=userIdsWithout,proto3" json:"user_ids_without,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *WorkspaceTwoFactorSummary) Reset() {
+	*x = WorkspaceTwoFactorSummary{}
+	mi := &file_calaba_v1_workspace_proto_msgTypes[78]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkspaceTwoFactorSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkspaceTwoFactorSummary) ProtoMessage() {}
+
+func (x *WorkspaceTwoFactorSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_workspace_proto_msgTypes[78]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkspaceTwoFactorSummary.ProtoReflect.Descriptor instead.
+func (*WorkspaceTwoFactorSummary) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{78}
+}
+
+func (x *WorkspaceTwoFactorSummary) GetMembersTotal() uint32 {
+	if x != nil {
+		return x.MembersTotal
+	}
+	return 0
+}
+
+func (x *WorkspaceTwoFactorSummary) GetMembersWithout() uint32 {
+	if x != nil {
+		return x.MembersWithout
+	}
+	return 0
+}
+
+func (x *WorkspaceTwoFactorSummary) GetUserIdsWithout() []string {
+	if x != nil {
+		return x.UserIdsWithout
+	}
+	return nil
+}
+
 var File_calaba_v1_workspace_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"\n" +
-	"\x19calaba/v1/workspace.proto\x12\tcalaba.v1\x1a\x17calaba/v1/billing.proto\x1a\x18calaba/v1/identity.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\x1a\x15calaba/v1/media.proto\x1a\x1bcalaba/v1/permissions.proto\x1a\x14calaba/v1/plan.proto\x1a\x14calaba/v1/user.proto\"\x99\a\n" +
+	"\x19calaba/v1/workspace.proto\x12\tcalaba.v1\x1a\x17calaba/v1/billing.proto\x1a\x18calaba/v1/identity.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\x1a\x15calaba/v1/media.proto\x1a\x1bcalaba/v1/permissions.proto\x1a\x14calaba/v1/plan.proto\x1a\x14calaba/v1/user.proto\"\xc7\a\n" +
 	"\tWorkspace\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slug\x18\x02 \x01(\tR\x04slug\x12\x12\n" +
@@ -4932,7 +5026,8 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"\abilling\x18\x11 \x01(\v2!.calaba.v1.WorkspaceBillingStatusR\abilling\x12*\n" +
 	"\x11temp_archive_days\x18\x12 \x01(\rR\x0ftempArchiveDays\x12,\n" +
 	"\x12owner_sees_private\x18\x13 \x01(\bR\x10ownerSeesPrivate\x12\x1e\n" +
-	"\vmax_file_mb\x18\x14 \x01(\rR\tmaxFileMb\"Y\n" +
+	"\vmax_file_mb\x18\x14 \x01(\rR\tmaxFileMb\x12,\n" +
+	"\x12require_two_factor\x18\x15 \x01(\bR\x10requireTwoFactor\"Y\n" +
 	"\x13WorkspaceSuspension\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xdc\x01\n" +
@@ -5002,7 +5097,7 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"workspaces\"x\n" +
 	"\x14GetWorkspaceResponse\x122\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x14.calaba.v1.WorkspaceR\tworkspace\x12,\n" +
-	"\x04role\x18\x02 \x01(\x0e2\x18.calaba.v1.WorkspaceRoleR\x04role\"\xf3\a\n" +
+	"\x04role\x18\x02 \x01(\x0e2\x18.calaba.v1.WorkspaceRoleR\x04role\"\xbd\b\n" +
 	"\x16UpdateWorkspaceRequest\x12\x17\n" +
 	"\x04slug\x18\x01 \x01(\tH\x00R\x04slug\x88\x01\x01\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x01R\x04name\x88\x01\x01\x12C\n" +
@@ -5022,7 +5117,8 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"\x11temp_archive_days\x18\v \x01(\rH\n" +
 	"R\x0ftempArchiveDays\x88\x01\x01\x121\n" +
 	"\x12owner_sees_private\x18\f \x01(\bH\vR\x10ownerSeesPrivate\x88\x01\x01\x12C\n" +
-	"\x1cdefault_join_leave_sound_max\x18\r \x01(\rH\fR\x18defaultJoinLeaveSoundMax\x88\x01\x01B\a\n" +
+	"\x1cdefault_join_leave_sound_max\x18\r \x01(\rH\fR\x18defaultJoinLeaveSoundMax\x88\x01\x01\x121\n" +
+	"\x12require_two_factor\x18\x0e \x01(\bH\rR\x10requireTwoFactor\x88\x01\x01B\a\n" +
 	"\x05_slugB\a\n" +
 	"\x05_nameB\r\n" +
 	"\v_visibilityB\x0f\n" +
@@ -5035,7 +5131,8 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"\f_time_formatB\x14\n" +
 	"\x12_temp_archive_daysB\x15\n" +
 	"\x13_owner_sees_privateB\x1f\n" +
-	"\x1d_default_join_leave_sound_max\"\x9c\x02\n" +
+	"\x1d_default_join_leave_sound_maxB\x15\n" +
+	"\x13_require_two_factor\"\x9c\x02\n" +
 	"\x13WorkspaceAuditEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x19\n" +
 	"\bactor_id\x18\x02 \x01(\tR\aactorId\x121\n" +
@@ -5270,7 +5367,11 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"afterAppId\x12\"\n" +
 	"\rbefore_app_id\x18\x02 \x01(\tR\vbeforeAppId\"N\n" +
 	"\x1fSetWorkspaceAppPositionResponse\x12+\n" +
-	"\x04apps\x18\x01 \x03(\v2\x17.calaba.v1.WorkspaceAppR\x04apps*|\n" +
+	"\x04apps\x18\x01 \x03(\v2\x17.calaba.v1.WorkspaceAppR\x04apps\"\x93\x01\n" +
+	"\x19WorkspaceTwoFactorSummary\x12#\n" +
+	"\rmembers_total\x18\x01 \x01(\rR\fmembersTotal\x12'\n" +
+	"\x0fmembers_without\x18\x02 \x01(\rR\x0emembersWithout\x12(\n" +
+	"\x10user_ids_without\x18\x03 \x03(\tR\x0euserIdsWithout*|\n" +
 	"\x13WorkspaceVisibility\x12$\n" +
 	" WORKSPACE_VISIBILITY_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cWORKSPACE_VISIBILITY_PRIVATE\x10\x01\x12\x1d\n" +
@@ -5280,12 +5381,14 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"\x17TIME_FORMAT_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10TIME_FORMAT_AUTO\x10\x01\x12\x13\n" +
 	"\x0fTIME_FORMAT_H24\x10\x02\x12\x13\n" +
-	"\x0fTIME_FORMAT_H12\x10\x03*\xbf\x01\n" +
+	"\x0fTIME_FORMAT_H12\x10\x03*\xa2\x02\n" +
 	"\x12WorkspaceAuditKind\x12$\n" +
 	" WORKSPACE_AUDIT_KIND_UNSPECIFIED\x10\x00\x12.\n" +
 	"*WORKSPACE_AUDIT_KIND_OWNER_SEES_PRIVATE_ON\x10\x01\x12/\n" +
 	"+WORKSPACE_AUDIT_KIND_OWNER_SEES_PRIVATE_OFF\x10\x02\x12\"\n" +
-	"\x1eWORKSPACE_AUDIT_KIND_TAKE_OVER\x10\x03*\x9b\x02\n" +
+	"\x1eWORKSPACE_AUDIT_KIND_TAKE_OVER\x10\x03\x12/\n" +
+	"+WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_ON\x10\x04\x120\n" +
+	",WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_OFF\x10\x05*\x9b\x02\n" +
 	"\x12FormerMemberReason\x12$\n" +
 	" FORMER_MEMBER_REASON_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19FORMER_MEMBER_REASON_LEFT\x10\x01\x12 \n" +
@@ -5310,7 +5413,7 @@ func file_calaba_v1_workspace_proto_rawDescGZIP() []byte {
 }
 
 var file_calaba_v1_workspace_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_calaba_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 78)
+var file_calaba_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 79)
 var file_calaba_v1_workspace_proto_goTypes = []any{
 	(WorkspaceVisibility)(0),                // 0: calaba.v1.WorkspaceVisibility
 	(TimeFormat)(0),                         // 1: calaba.v1.TimeFormat
@@ -5394,83 +5497,84 @@ var file_calaba_v1_workspace_proto_goTypes = []any{
 	(*UpdateWorkspaceAppResponse)(nil),      // 79: calaba.v1.UpdateWorkspaceAppResponse
 	(*SetWorkspaceAppPositionRequest)(nil),  // 80: calaba.v1.SetWorkspaceAppPositionRequest
 	(*SetWorkspaceAppPositionResponse)(nil), // 81: calaba.v1.SetWorkspaceAppPositionResponse
-	(*timestamppb.Timestamp)(nil),           // 82: google.protobuf.Timestamp
-	(*RoomMediaSettings)(nil),               // 83: calaba.v1.RoomMediaSettings
-	(*WorkspacePlan)(nil),                   // 84: calaba.v1.WorkspacePlan
-	(*WorkspaceIdentityAccess)(nil),         // 85: calaba.v1.WorkspaceIdentityAccess
-	(*WorkspaceBillingStatus)(nil),          // 86: calaba.v1.WorkspaceBillingStatus
-	(*User)(nil),                            // 87: calaba.v1.User
-	(WorkspaceRole)(0),                      // 88: calaba.v1.WorkspaceRole
-	(ScreenSharePreset)(0),                  // 89: calaba.v1.ScreenSharePreset
-	(*Task)(nil),                            // 90: calaba.v1.Task
-	(*Role)(nil),                            // 91: calaba.v1.Role
+	(*WorkspaceTwoFactorSummary)(nil),       // 82: calaba.v1.WorkspaceTwoFactorSummary
+	(*timestamppb.Timestamp)(nil),           // 83: google.protobuf.Timestamp
+	(*RoomMediaSettings)(nil),               // 84: calaba.v1.RoomMediaSettings
+	(*WorkspacePlan)(nil),                   // 85: calaba.v1.WorkspacePlan
+	(*WorkspaceIdentityAccess)(nil),         // 86: calaba.v1.WorkspaceIdentityAccess
+	(*WorkspaceBillingStatus)(nil),          // 87: calaba.v1.WorkspaceBillingStatus
+	(*User)(nil),                            // 88: calaba.v1.User
+	(WorkspaceRole)(0),                      // 89: calaba.v1.WorkspaceRole
+	(ScreenSharePreset)(0),                  // 90: calaba.v1.ScreenSharePreset
+	(*Task)(nil),                            // 91: calaba.v1.Task
+	(*Role)(nil),                            // 92: calaba.v1.Role
 }
 var file_calaba_v1_workspace_proto_depIdxs = []int32{
 	0,  // 0: calaba.v1.Workspace.visibility:type_name -> calaba.v1.WorkspaceVisibility
-	82, // 1: calaba.v1.Workspace.created_at:type_name -> google.protobuf.Timestamp
-	83, // 2: calaba.v1.Workspace.media_defaults:type_name -> calaba.v1.RoomMediaSettings
-	84, // 3: calaba.v1.Workspace.plan:type_name -> calaba.v1.WorkspacePlan
+	83, // 1: calaba.v1.Workspace.created_at:type_name -> google.protobuf.Timestamp
+	84, // 2: calaba.v1.Workspace.media_defaults:type_name -> calaba.v1.RoomMediaSettings
+	85, // 3: calaba.v1.Workspace.plan:type_name -> calaba.v1.WorkspacePlan
 	5,  // 4: calaba.v1.Workspace.suspension:type_name -> calaba.v1.WorkspaceSuspension
 	1,  // 5: calaba.v1.Workspace.time_format:type_name -> calaba.v1.TimeFormat
-	85, // 6: calaba.v1.Workspace.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
-	86, // 7: calaba.v1.Workspace.billing:type_name -> calaba.v1.WorkspaceBillingStatus
-	82, // 8: calaba.v1.WorkspaceSuspension.at:type_name -> google.protobuf.Timestamp
-	87, // 9: calaba.v1.WorkspaceBan.user:type_name -> calaba.v1.User
-	82, // 10: calaba.v1.WorkspaceBan.created_at:type_name -> google.protobuf.Timestamp
-	87, // 11: calaba.v1.WorkspaceMember.user:type_name -> calaba.v1.User
-	88, // 12: calaba.v1.WorkspaceMember.role:type_name -> calaba.v1.WorkspaceRole
-	82, // 13: calaba.v1.WorkspaceMember.joined_at:type_name -> google.protobuf.Timestamp
-	82, // 14: calaba.v1.Invite.expires_at:type_name -> google.protobuf.Timestamp
-	82, // 15: calaba.v1.Invite.created_at:type_name -> google.protobuf.Timestamp
+	86, // 6: calaba.v1.Workspace.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
+	87, // 7: calaba.v1.Workspace.billing:type_name -> calaba.v1.WorkspaceBillingStatus
+	83, // 8: calaba.v1.WorkspaceSuspension.at:type_name -> google.protobuf.Timestamp
+	88, // 9: calaba.v1.WorkspaceBan.user:type_name -> calaba.v1.User
+	83, // 10: calaba.v1.WorkspaceBan.created_at:type_name -> google.protobuf.Timestamp
+	88, // 11: calaba.v1.WorkspaceMember.user:type_name -> calaba.v1.User
+	89, // 12: calaba.v1.WorkspaceMember.role:type_name -> calaba.v1.WorkspaceRole
+	83, // 13: calaba.v1.WorkspaceMember.joined_at:type_name -> google.protobuf.Timestamp
+	83, // 14: calaba.v1.Invite.expires_at:type_name -> google.protobuf.Timestamp
+	83, // 15: calaba.v1.Invite.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 16: calaba.v1.CreateWorkspaceRequest.visibility:type_name -> calaba.v1.WorkspaceVisibility
 	4,  // 17: calaba.v1.CreateWorkspaceResponse.workspace:type_name -> calaba.v1.Workspace
 	4,  // 18: calaba.v1.ListWorkspacesResponse.workspaces:type_name -> calaba.v1.Workspace
 	4,  // 19: calaba.v1.DiscoverWorkspacesResponse.workspaces:type_name -> calaba.v1.Workspace
 	4,  // 20: calaba.v1.GetWorkspaceResponse.workspace:type_name -> calaba.v1.Workspace
-	88, // 21: calaba.v1.GetWorkspaceResponse.role:type_name -> calaba.v1.WorkspaceRole
+	89, // 21: calaba.v1.GetWorkspaceResponse.role:type_name -> calaba.v1.WorkspaceRole
 	0,  // 22: calaba.v1.UpdateWorkspaceRequest.visibility:type_name -> calaba.v1.WorkspaceVisibility
-	89, // 23: calaba.v1.UpdateWorkspaceRequest.default_max_stream_preset:type_name -> calaba.v1.ScreenSharePreset
+	90, // 23: calaba.v1.UpdateWorkspaceRequest.default_max_stream_preset:type_name -> calaba.v1.ScreenSharePreset
 	1,  // 24: calaba.v1.UpdateWorkspaceRequest.time_format:type_name -> calaba.v1.TimeFormat
 	2,  // 25: calaba.v1.WorkspaceAuditEntry.kind:type_name -> calaba.v1.WorkspaceAuditKind
-	82, // 26: calaba.v1.WorkspaceAuditEntry.created_at:type_name -> google.protobuf.Timestamp
+	83, // 26: calaba.v1.WorkspaceAuditEntry.created_at:type_name -> google.protobuf.Timestamp
 	18, // 27: calaba.v1.ListWorkspaceAuditResponse.entries:type_name -> calaba.v1.WorkspaceAuditEntry
 	4,  // 28: calaba.v1.UpdateWorkspaceResponse.workspace:type_name -> calaba.v1.Workspace
 	4,  // 29: calaba.v1.JoinWorkspaceResponse.workspace:type_name -> calaba.v1.Workspace
 	7,  // 30: calaba.v1.JoinWorkspaceResponse.member:type_name -> calaba.v1.WorkspaceMember
-	85, // 31: calaba.v1.JoinWorkspaceResponse.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
+	86, // 31: calaba.v1.JoinWorkspaceResponse.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
 	11, // 32: calaba.v1.CreateInviteResponse.invite:type_name -> calaba.v1.Invite
 	11, // 33: calaba.v1.ListInvitesResponse.invites:type_name -> calaba.v1.Invite
 	7,  // 34: calaba.v1.ListMembersResponse.members:type_name -> calaba.v1.WorkspaceMember
 	7,  // 35: calaba.v1.GetMemberResponse.member:type_name -> calaba.v1.WorkspaceMember
-	90, // 36: calaba.v1.GetMemberResponse.open_tasks:type_name -> calaba.v1.Task
-	88, // 37: calaba.v1.UpdateMemberRequest.role:type_name -> calaba.v1.WorkspaceRole
+	91, // 36: calaba.v1.GetMemberResponse.open_tasks:type_name -> calaba.v1.Task
+	89, // 37: calaba.v1.UpdateMemberRequest.role:type_name -> calaba.v1.WorkspaceRole
 	7,  // 38: calaba.v1.UpdateMemberResponse.member:type_name -> calaba.v1.WorkspaceMember
 	4,  // 39: calaba.v1.GetInviteResponse.workspace:type_name -> calaba.v1.Workspace
-	82, // 40: calaba.v1.GetInviteResponse.expires_at:type_name -> google.protobuf.Timestamp
-	87, // 41: calaba.v1.InviteLookupResponse.user:type_name -> calaba.v1.User
+	83, // 40: calaba.v1.GetInviteResponse.expires_at:type_name -> google.protobuf.Timestamp
+	88, // 41: calaba.v1.InviteLookupResponse.user:type_name -> calaba.v1.User
 	7,  // 42: calaba.v1.AddMemberResponse.member:type_name -> calaba.v1.WorkspaceMember
-	88, // 43: calaba.v1.EmailInvite.role:type_name -> calaba.v1.WorkspaceRole
-	82, // 44: calaba.v1.EmailInvite.created_at:type_name -> google.protobuf.Timestamp
-	82, // 45: calaba.v1.EmailInvite.expires_at:type_name -> google.protobuf.Timestamp
-	82, // 46: calaba.v1.EmailInvite.last_sent_at:type_name -> google.protobuf.Timestamp
-	88, // 47: calaba.v1.CreateEmailInviteRequest.role:type_name -> calaba.v1.WorkspaceRole
+	89, // 43: calaba.v1.EmailInvite.role:type_name -> calaba.v1.WorkspaceRole
+	83, // 44: calaba.v1.EmailInvite.created_at:type_name -> google.protobuf.Timestamp
+	83, // 45: calaba.v1.EmailInvite.expires_at:type_name -> google.protobuf.Timestamp
+	83, // 46: calaba.v1.EmailInvite.last_sent_at:type_name -> google.protobuf.Timestamp
+	89, // 47: calaba.v1.CreateEmailInviteRequest.role:type_name -> calaba.v1.WorkspaceRole
 	34, // 48: calaba.v1.CreateEmailInviteResponse.invite:type_name -> calaba.v1.EmailInvite
 	34, // 49: calaba.v1.ListEmailInvitesResponse.invites:type_name -> calaba.v1.EmailInvite
 	6,  // 50: calaba.v1.CreateBanResponse.ban:type_name -> calaba.v1.WorkspaceBan
 	6,  // 51: calaba.v1.ListBansResponse.bans:type_name -> calaba.v1.WorkspaceBan
-	82, // 52: calaba.v1.FormerMemberInfo.left_at:type_name -> google.protobuf.Timestamp
+	83, // 52: calaba.v1.FormerMemberInfo.left_at:type_name -> google.protobuf.Timestamp
 	3,  // 53: calaba.v1.FormerMemberInfo.reason:type_name -> calaba.v1.FormerMemberReason
-	82, // 54: calaba.v1.UserRef.left_at:type_name -> google.protobuf.Timestamp
+	83, // 54: calaba.v1.UserRef.left_at:type_name -> google.protobuf.Timestamp
 	3,  // 55: calaba.v1.UserRef.reason:type_name -> calaba.v1.FormerMemberReason
 	42, // 56: calaba.v1.ListWorkspaceUsersResponse.users:type_name -> calaba.v1.UserRef
 	42, // 57: calaba.v1.FormerMember.user:type_name -> calaba.v1.UserRef
-	88, // 58: calaba.v1.FormerMember.role:type_name -> calaba.v1.WorkspaceRole
-	82, // 59: calaba.v1.FormerMember.joined_at:type_name -> google.protobuf.Timestamp
+	89, // 58: calaba.v1.FormerMember.role:type_name -> calaba.v1.WorkspaceRole
+	83, // 59: calaba.v1.FormerMember.joined_at:type_name -> google.protobuf.Timestamp
 	44, // 60: calaba.v1.ListFormerMembersResponse.members:type_name -> calaba.v1.FormerMember
-	91, // 61: calaba.v1.ListRolesResponse.roles:type_name -> calaba.v1.Role
-	91, // 62: calaba.v1.CreateRoleResponse.role:type_name -> calaba.v1.Role
-	91, // 63: calaba.v1.UpdateRoleResponse.role:type_name -> calaba.v1.Role
-	91, // 64: calaba.v1.SetRoleOrderResponse.roles:type_name -> calaba.v1.Role
+	92, // 61: calaba.v1.ListRolesResponse.roles:type_name -> calaba.v1.Role
+	92, // 62: calaba.v1.CreateRoleResponse.role:type_name -> calaba.v1.Role
+	92, // 63: calaba.v1.UpdateRoleResponse.role:type_name -> calaba.v1.Role
+	92, // 64: calaba.v1.SetRoleOrderResponse.roles:type_name -> calaba.v1.Role
 	7,  // 65: calaba.v1.SetMemberRolesResponse.member:type_name -> calaba.v1.WorkspaceMember
 	9,  // 66: calaba.v1.ListBadgesResponse.badges:type_name -> calaba.v1.Badge
 	9,  // 67: calaba.v1.CreateBadgeResponse.badge:type_name -> calaba.v1.Badge
@@ -5483,8 +5587,8 @@ var file_calaba_v1_workspace_proto_depIdxs = []int32{
 	10, // 74: calaba.v1.ListBackgroundsResponse.backgrounds:type_name -> calaba.v1.WorkspaceBackground
 	10, // 75: calaba.v1.CreateBackgroundResponse.background:type_name -> calaba.v1.WorkspaceBackground
 	10, // 76: calaba.v1.UpdateBackgroundResponse.background:type_name -> calaba.v1.WorkspaceBackground
-	82, // 77: calaba.v1.WorkspaceApp.created_at:type_name -> google.protobuf.Timestamp
-	82, // 78: calaba.v1.WorkspaceApp.updated_at:type_name -> google.protobuf.Timestamp
+	83, // 77: calaba.v1.WorkspaceApp.created_at:type_name -> google.protobuf.Timestamp
+	83, // 78: calaba.v1.WorkspaceApp.updated_at:type_name -> google.protobuf.Timestamp
 	74, // 79: calaba.v1.ListWorkspaceAppsResponse.apps:type_name -> calaba.v1.WorkspaceApp
 	74, // 80: calaba.v1.CreateWorkspaceAppResponse.app:type_name -> calaba.v1.WorkspaceApp
 	74, // 81: calaba.v1.UpdateWorkspaceAppResponse.app:type_name -> calaba.v1.WorkspaceApp
@@ -5521,7 +5625,7 @@ func file_calaba_v1_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_workspace_proto_rawDesc), len(file_calaba_v1_workspace_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   78,
+			NumMessages:   79,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

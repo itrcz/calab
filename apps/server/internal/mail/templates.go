@@ -26,6 +26,9 @@ const (
 	TemplateEventInvite Template = "event_invite"
 	TemplateEventUpdate Template = "event_update"
 	TemplateEventCancel Template = "event_cancel"
+	// TemplateSecurityNotice (ADR-0178): a change of the account's sign-in security; event is
+	// enabled | disabled | recovery_used | operator_reset, url the app.
+	TemplateSecurityNotice Template = "security_notice"
 )
 
 // isEventTemplate: meeting mail, limited per address by a bucket of its own.
@@ -57,6 +60,7 @@ var templates = map[Template][]string{
 	TemplateEventInvite:     {"title", "date", "when", "organizer", "url"},
 	TemplateEventUpdate:     {"title", "date", "when", "organizer", "url"},
 	TemplateEventCancel:     {"title", "date", "when", "organizer", "url"},
+	TemplateSecurityNotice:  {"event", "url"},
 }
 
 // Templates lists every template (tests).

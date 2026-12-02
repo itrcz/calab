@@ -142,6 +142,15 @@ const (
 	// 403: a public Disk link with a password that the visitor has not unlocked, or a wrong
 	// password at POST /api/public/disk/{code}/unlock — the same answer for both (ADR-0167).
 	ErrorCode_ERROR_CODE_LINK_PASSWORD_REQUIRED ErrorCode = 81
+	// 401 on POST /api/auth/login (ADR-0178): the password is right and the account has two-factor
+	// authentication. No session was created; ApiError.two_factor_challenge goes to
+	// POST /api/auth/login/two-factor with a code. A wrong password stays INVALID_CREDENTIALS.
+	ErrorCode_ERROR_CODE_TWO_FACTOR_REQUIRED ErrorCode = 82
+	// 403 (ADR-0178 §8): the workspace requires two-factor authentication and this session has not
+	// presented it (the account has no confirmed factor, or the session was signed in without the
+	// code). The client offers the setup (GET /api/me/two-factor); the identity reason is
+	// IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED.
+	ErrorCode_ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED ErrorCode = 83
 )
 
 // Enum value maps for ErrorCode.
@@ -209,6 +218,8 @@ var (
 		73: "ERROR_CODE_SIP_BUSY",
 		80: "ERROR_CODE_USER_UNAVAILABLE",
 		81: "ERROR_CODE_LINK_PASSWORD_REQUIRED",
+		82: "ERROR_CODE_TWO_FACTOR_REQUIRED",
+		83: "ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED",
 	}
 	ErrorCode_value = map[string]int32{
 		"ERROR_CODE_UNSPECIFIED":                     0,
@@ -273,6 +284,8 @@ var (
 		"ERROR_CODE_SIP_BUSY":                        73,
 		"ERROR_CODE_USER_UNAVAILABLE":                80,
 		"ERROR_CODE_LINK_PASSWORD_REQUIRED":          81,
+		"ERROR_CODE_TWO_FACTOR_REQUIRED":             82,
+		"ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED":       83,
 	}
 )
 
@@ -415,7 +428,13 @@ type ApiError struct {
 	// checklist of a task, the 101st item of a checklist (ADR-0058); "IDENTITY_NOT_CONFIGURED" =
 	// CONFLICT on an SSO / directory / OAuth provider route of a server without the identity
 	// operator configuration (ADR-0054: IDENTITY_PUBLIC_ORIGIN and keyrings); "OWNS_WORKSPACES" =
-	// CONFLICT on POST /api/me/delete while the caller owns a workspace (ADR-0153). Absent otherwise.
+	// CONFLICT on POST /api/me/delete while the caller owns a workspace (ADR-0153);
+	// "TWO_FACTOR_REQUIRED_BY_WORKSPACE" = CONFLICT on POST /api/me/two-factor/disable while a
+	// workspace of the caller requires it, "TWO_FACTOR_ALREADY_ENABLED" = CONFLICT on
+	// POST /api/me/two-factor/setup with a confirmed factor, "TWO_FACTOR_NOT_PENDING" = CONFLICT on
+	// confirm without a setup in progress, "TWO_FACTOR_NOT_ENABLED" = CONFLICT on routes that need a
+	// confirmed factor (also PATCH /api/workspaces/{id} {requireTwoFactor: true} when the caller's
+	// own factor or this session's mark is missing) (ADR-0178). Absent otherwise.
 	Reason *string `protobuf:"bytes,4,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
 	// The counter and limit that were hit, when meaningful: ROOM_FULL — users in the room and
 	// the room limit; FILE_QUOTA_EXCEEDED — bytes used and the effective quota in bytes;
@@ -432,10 +451,13 @@ type ApiError struct {
 	PlanLimitsExceeded *PlanLimitViolations `protobuf:"bytes,7,opt,name=plan_limits_exceeded,json=planLimitsExceeded,proto3" json:"plan_limits_exceeded,omitempty"`
 	// The entity that already holds what the request asked for, when the client links to it:
 	// SIP_CONTACT_NUMBER_TAKEN — the contact that has the number (its id and display name).
-	ConflictId    *string `protobuf:"bytes,8,opt,name=conflict_id,json=conflictId,proto3,oneof" json:"conflict_id,omitempty"`
-	ConflictName  *string `protobuf:"bytes,9,opt,name=conflict_name,json=conflictName,proto3,oneof" json:"conflict_name,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ConflictId   *string `protobuf:"bytes,8,opt,name=conflict_id,json=conflictId,proto3,oneof" json:"conflict_id,omitempty"`
+	ConflictName *string `protobuf:"bytes,9,opt,name=conflict_name,json=conflictName,proto3,oneof" json:"conflict_name,omitempty"`
+	// TWO_FACTOR_REQUIRED (ADR-0178 §5): the single-use sign-in challenge, valid 5 minutes and for
+	// 5 wrong codes. Absent otherwise.
+	TwoFactorChallenge *string `protobuf:"bytes,10,opt,name=two_factor_challenge,json=twoFactorChallenge,proto3,oneof" json:"two_factor_challenge,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *ApiError) Reset() {
@@ -527,6 +549,13 @@ func (x *ApiError) GetConflictId() string {
 func (x *ApiError) GetConflictName() string {
 	if x != nil && x.ConflictName != nil {
 		return *x.ConflictName
+	}
+	return ""
+}
+
+func (x *ApiError) GetTwoFactorChallenge() string {
+	if x != nil && x.TwoFactorChallenge != nil {
+		return *x.TwoFactorChallenge
 	}
 	return ""
 }
@@ -893,7 +922,7 @@ var File_calaba_v1_common_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_common_proto_rawDesc = "" +
 	"\n" +
-	"\x16calaba/v1/common.proto\x12\tcalaba.v1\"\x97\x03\n" +
+	"\x16calaba/v1/common.proto\x12\tcalaba.v1\"\xe7\x03\n" +
 	"\bApiError\x12(\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x14.calaba.v1.ErrorCodeR\x04code\x12\x18\n" +
 	"\amessage\x18\x02 \x01(\tR\amessage\x12\x14\n" +
@@ -904,12 +933,15 @@ const file_calaba_v1_common_proto_rawDesc = "" +
 	"\x14plan_limits_exceeded\x18\a \x01(\v2\x1e.calaba.v1.PlanLimitViolationsR\x12planLimitsExceeded\x12$\n" +
 	"\vconflict_id\x18\b \x01(\tH\x03R\n" +
 	"conflictId\x88\x01\x01\x12(\n" +
-	"\rconflict_name\x18\t \x01(\tH\x04R\fconflictName\x88\x01\x01B\t\n" +
+	"\rconflict_name\x18\t \x01(\tH\x04R\fconflictName\x88\x01\x01\x125\n" +
+	"\x14two_factor_challenge\x18\n" +
+	" \x01(\tH\x05R\x12twoFactorChallenge\x88\x01\x01B\t\n" +
 	"\a_reasonB\a\n" +
 	"\x05_usedB\b\n" +
 	"\x06_limitB\x0e\n" +
 	"\f_conflict_idB\x10\n" +
-	"\x0e_conflict_name\"T\n" +
+	"\x0e_conflict_nameB\x17\n" +
+	"\x15_two_factor_challenge\"T\n" +
 	"\x13PlanLimitViolations\x12=\n" +
 	"\n" +
 	"violations\x18\x01 \x03(\v2\x1d.calaba.v1.PlanLimitViolationR\n" +
@@ -934,7 +966,7 @@ const file_calaba_v1_common_proto_rawDesc = "" +
 	"\vattribution\x18\x05 \x01(\tR\vattribution\x12\x10\n" +
 	"\x03url\x18\x06 \x01(\tR\x03url\x12\x18\n" +
 	"\aproduct\x18\a \x01(\tR\aproduct\x12!\n" +
-	"\fplan_contact\x18\b \x01(\tR\vplanContact*\xca\x0f\n" +
+	"\fplan_contact\x18\b \x01(\tR\vplanContact*\x98\x10\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ERROR_CODE_INTERNAL\x10\x01\x12\x1a\n" +
@@ -998,7 +1030,9 @@ const file_calaba_v1_common_proto_rawDesc = "" +
 	"#ERROR_CODE_SIP_CONTACT_NUMBER_TAKEN\x10H\x12\x17\n" +
 	"\x13ERROR_CODE_SIP_BUSY\x10I\x12\x1f\n" +
 	"\x1bERROR_CODE_USER_UNAVAILABLE\x10P\x12%\n" +
-	"!ERROR_CODE_LINK_PASSWORD_REQUIRED\x10Q*\xe8\x03\n" +
+	"!ERROR_CODE_LINK_PASSWORD_REQUIRED\x10Q\x12\"\n" +
+	"\x1eERROR_CODE_TWO_FACTOR_REQUIRED\x10R\x12(\n" +
+	"$ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED\x10S*\xe8\x03\n" +
 	"\rPlanLimitKind\x12\x1f\n" +
 	"\x1bPLAN_LIMIT_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PLAN_LIMIT_KIND_MEMBERS\x10\x01\x12\x18\n" +

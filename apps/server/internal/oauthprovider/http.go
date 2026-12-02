@@ -350,6 +350,8 @@ func apiIdentityError(st identitypolicy.State, d identitypolicy.Decision, err er
 		return httpx.Conflict("Business or Enterprise is required").WithDetails(httpx.ReasonPlanLimit, 0, 0)
 	case identitypolicy.WorkspaceSuspended, identitypolicy.BillingSuspended:
 		code = v1.ErrorCode_ERROR_CODE_WORKSPACE_SUSPENDED
+	case identitypolicy.TwoFactorRequired:
+		code = v1.ErrorCode_ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED
 	}
 	if st.Principal.Authority == identitypolicy.Recovery {
 		code = v1.ErrorCode_ERROR_CODE_RECOVERY_ONLY

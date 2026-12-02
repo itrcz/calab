@@ -11,6 +11,16 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AccountSecurityEvent struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Kind      string
+	SessionID *uuid.UUID
+	Ip        string
+	UserAgent string
+	CreatedAt time.Time
+}
+
 type Achievement struct {
 	ID             uuid.UUID
 	Title          string
@@ -1654,6 +1664,7 @@ type Session struct {
 	AuthorityVersion        int64
 	Scope                   *string
 	McpClientID             *string
+	SecondFactorAt          *time.Time
 }
 
 type SessionWorkspaceAssurance struct {
@@ -2174,6 +2185,12 @@ type UserNote struct {
 	UpdatedAt time.Time
 }
 
+type UserRecoveryCode struct {
+	UserID   uuid.UUID
+	CodeHash []byte
+	UsedAt   *time.Time
+}
+
 type UserReport struct {
 	ID           uuid.UUID
 	WorkspaceID  uuid.UUID
@@ -2194,6 +2211,14 @@ type UserStickerPack struct {
 	PackID   uuid.UUID
 	Position int32
 	AddedAt  time.Time
+}
+
+type UserTwoFactor struct {
+	UserID       uuid.UUID
+	SecretSealed []byte
+	ConfirmedAt  *time.Time
+	LastStep     int64
+	CreatedAt    time.Time
 }
 
 type WikiActivity struct {
@@ -2334,6 +2359,7 @@ type Workspace struct {
 	UploadBurst              *int32
 	UploadPerHour            *int32
 	MaxFileMb                *int32
+	RequireTwoFactor         bool
 }
 
 type WorkspaceAdminLog struct {

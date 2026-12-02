@@ -743,6 +743,10 @@ func (h *Hub) identityNotification(payload string) {
 		User      *string   `json:"user"` // absent: legacy publisher, access applies to everyone
 		Policy    int64     `json:"policy_version"`
 		Access    int64     `json:"access_version"`
+		// Reevaluate: an unversioned change (two-factor, ADR-0178): the leases of the workspace
+		// (the user's, when User is set) are dropped without a version tombstone, so the next
+		// pass decides from the DB at once — closing or reopening the workspace.
+		Reevaluate bool `json:"reevaluate"`
 	}
 	if json.Unmarshal([]byte(payload), &notice) == nil && notice.Workspace != uuid.Nil {
 		// access_version is per (workspace, user): comparing user A's version with B's
@@ -778,6 +782,11 @@ func (h *Hub) identityNotification(payload string) {
 			access := accessFor(s)
 			s.leases.mu.Lock()
 			l := s.leases.workspaces[notice.Workspace]
+			if notice.Reevaluate && (notice.User == nil || *notice.User == "" || *notice.User == s.user.String()) && !l.until.IsZero() {
+				l.until = time.Time{}
+				s.leases.workspaces[notice.Workspace] = l
+				s.leases.revision++
+			}
 			if notice.Policy > l.versions.Policy || access > l.versions.Access {
 				l.until = time.Time{}
 				l.versions.Policy = max(l.versions.Policy, notice.Policy)
@@ -812,6 +821,8 @@ func identityAccessStatus(ws uuid.UUID, d identitypolicy.Decision, err error, p 
 		reason = v1.IdentityAccessReason_IDENTITY_ACCESS_REASON_BILLING_SUSPENDED
 	case identitypolicy.RecentAuthRequired:
 		reason = v1.IdentityAccessReason_IDENTITY_ACCESS_REASON_RECENT_AUTH_REQUIRED
+	case identitypolicy.TwoFactorRequired:
+		reason = v1.IdentityAccessReason_IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED
 	case identitypolicy.StateUnavailable:
 		reason = v1.IdentityAccessReason_IDENTITY_ACCESS_REASON_DEPENDENCY_UNAVAILABLE
 	}
