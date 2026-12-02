@@ -9,7 +9,9 @@ import (
 	"encoding/base32"
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -685,5 +687,55 @@ func TestTwoFactorEvaluateMatrix(t *testing.T) {
 	}
 	if !sfu.wasRemoved(room, identity) {
 		t.Fatal("RTC sweep kept a device without the factor")
+	}
+}
+
+// Review (CBF-226): an MCP token exchange in flight while the account's other sessions are being
+// revoked (confirming the factor in another session, a password change) must not leave a
+// connection behind. The revocation holds the users row; the exchange takes it shared before it
+// checks that the consent's session is live, so it waits and then sees the session revoked.
+// Without the lock the exchange read the session as live, waited only at its INSERT and
+// committed an MCP session after the revocation — one «revoke every other session» never saw.
+func TestTwoFactorRevocationStopsMCPExchangeInFlight(t *testing.T) {
+	_, bob, _, _ := setupTeam(t)
+	ctx := context.Background()
+	f := mcpAuthorize(t, mcpRegister(t, mcpTestRedirect))
+	code := codeOf(t, f.consent(t, bob.token, f.cookie, true, 200))
+
+	// The revocation in flight: the row lock of the account, the consent's session revoked.
+	tx, err := testDB.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // a no-op after Commit
+	if _, err := tx.Exec(ctx, "SELECT id FROM users WHERE id = $1 FOR UPDATE", bob.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "UPDATE sessions SET revoked_at = now(), revoked_reason = 'TWO_FACTOR_ENABLED' WHERE id = $1", bob.session); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int, 1)
+	go func() {
+		r := oaDo(t, "POST", "/api/mcp/oauth/token", strings.NewReader(url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {f.client},
+			"redirect_uri": {mcpTestRedirect}, "code_verifier": {f.verifier}, "resource": {f.resource}}.Encode()), http.Header{"Content-Type": {"application/x-www-form-urlencoded"}})
+		done <- r.status
+	}()
+	select {
+	case status := <-done:
+		t.Fatalf("the exchange finished (%d) while the revocation was in flight", status)
+	case <-time.After(700 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status := <-done; status == 200 {
+		t.Fatal("an MCP session was created from a consent whose session was revoked meanwhile")
+	}
+	var live int
+	if err := testDB.Pool.QueryRow(ctx, "SELECT count(*) FROM sessions WHERE user_id = $1 AND scope = 'mcp' AND revoked_at IS NULL", bob.id).Scan(&live); err != nil {
+		t.Fatal(err)
+	}
+	if live != 0 {
+		t.Fatalf("%d live MCP sessions after the revocation", live)
 	}
 }

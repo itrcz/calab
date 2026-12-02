@@ -661,6 +661,13 @@ func (s *Service) LoginTwoFactor(ctx context.Context, req *v1.LoginTwoFactorRequ
 func (s *Service) ResetTwoFactor(ctx context.Context, operator Identity, target uuid.UUID, c Client) error {
 	var revoked []uuid.UUID
 	err := s.db.Tx(ctx, func(q *sqlc.Queries) error {
+		// Sign-ins of the target in flight hold its row shared until their session is committed
+		// (LockPasswordHash): wait for them, so the revocation below sees every session.
+		if _, err := q.LockIdentityUserExclusive(ctx, target); db.IsNotFound(err) {
+			return httpx.NotFound("user")
+		} else if err != nil {
+			return err
+		}
 		u, err := q.GetUser(ctx, target)
 		if db.IsNotFound(err) {
 			return httpx.NotFound("user")
