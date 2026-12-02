@@ -9033,8 +9033,15 @@ type TaskNoticeEntry struct {
 	// The caller has not opened the task since this notice (ADR-0176): the task is unread for
 	// them (task_subscribers notified after seen) and was seen before the notice. Opening the
 	// task reads all of its notices; a notice without a subscription row is read.
-	Unread        bool   `protobuf:"varint,9,opt,name=unread,proto3" json:"unread,omitempty"`
-	BoardName     string `protobuf:"bytes,10,opt,name=board_name,json=boardName,proto3" json:"board_name,omitempty"`
+	Unread    bool   `protobuf:"varint,9,opt,name=unread,proto3" json:"unread,omitempty"`
+	BoardName string `protobuf:"bytes,10,opt,name=board_name,json=boardName,proto3" json:"board_name,omitempty"`
+	// When the caller last opened the task (task_subscribers.seen_at, CBF-223); unset = never.
+	// Filled by recent-tasks only. Opening a task, reading it from the inbox and «Прочитать всё»
+	// all set it.
+	SeenAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=seen_at,json=seenAt,proto3" json:"seen_at,omitempty"`
+	// The task's due date now, "YYYY-MM-DD", empty = none (the «по сроку» order of «Недавние»);
+	// not the reminder date inside notice.
+	TaskDueOn     string `protobuf:"bytes,12,opt,name=task_due_on,json=taskDueOn,proto3" json:"task_due_on,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9135,6 +9142,20 @@ func (x *TaskNoticeEntry) GetUnread() bool {
 func (x *TaskNoticeEntry) GetBoardName() string {
 	if x != nil {
 		return x.BoardName
+	}
+	return ""
+}
+
+func (x *TaskNoticeEntry) GetSeenAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SeenAt
+	}
+	return nil
+}
+
+func (x *TaskNoticeEntry) GetTaskDueOn() string {
+	if x != nil {
+		return x.TaskDueOn
 	}
 	return ""
 }
@@ -11393,7 +11414,7 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\x06due_on\x18\b \x01(\tR\x05dueOn\x12\x1b\n" +
 	"\tdays_left\x18\t \x01(\x05R\bdaysLeft\x12\x0e\n" +
 	"\x02id\x18\n" +
-	" \x01(\tR\x02id\"\xd3\x02\n" +
+	" \x01(\tR\x02id\"\xa8\x03\n" +
 	"\x0fTaskNoticeEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x19\n" +
@@ -11408,7 +11429,9 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\x06unread\x18\t \x01(\bR\x06unread\x12\x1d\n" +
 	"\n" +
 	"board_name\x18\n" +
-	" \x01(\tR\tboardName\"\x8b\x01\n" +
+	" \x01(\tR\tboardName\x123\n" +
+	"\aseen_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x06seenAt\x12\x1e\n" +
+	"\vtask_due_on\x18\f \x01(\tR\ttaskDueOn\"\x8b\x01\n" +
 	"\x17ListTaskNoticesResponse\x124\n" +
 	"\aentries\x18\x01 \x03(\v2\x1a.calaba.v1.TaskNoticeEntryR\aentries\x12\x19\n" +
 	"\bhas_more\x18\x02 \x01(\bR\ahasMore\x12\x1f\n" +
@@ -11959,28 +11982,29 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	15,  // 139: calaba.v1.TaskNotice.kind:type_name -> calaba.v1.TaskNoticeKind
 	113, // 140: calaba.v1.TaskNoticeEntry.notice:type_name -> calaba.v1.TaskNotice
 	136, // 141: calaba.v1.TaskNoticeEntry.created_at:type_name -> google.protobuf.Timestamp
-	114, // 142: calaba.v1.ListTaskNoticesResponse.entries:type_name -> calaba.v1.TaskNoticeEntry
-	36,  // 143: calaba.v1.TaskActivityAppend.activity:type_name -> calaba.v1.TaskActivity
-	19,  // 144: calaba.v1.BoardCategoryCreate.category:type_name -> calaba.v1.BoardCategory
-	19,  // 145: calaba.v1.BoardCategoryUpdate.category:type_name -> calaba.v1.BoardCategory
-	21,  // 146: calaba.v1.TaskChecklistUpdate.checklist:type_name -> calaba.v1.TaskChecklist
-	136, // 147: calaba.v1.TaskRelease.created_at:type_name -> google.protobuf.Timestamp
-	17,  // 148: calaba.v1.TaskGitLink.kind:type_name -> calaba.v1.TaskGitLinkKind
-	16,  // 149: calaba.v1.TaskGitLink.provider:type_name -> calaba.v1.GitProvider
-	18,  // 150: calaba.v1.TaskGitLink.state:type_name -> calaba.v1.TaskGitLinkState
-	136, // 151: calaba.v1.TaskGitLink.created_at:type_name -> google.protobuf.Timestamp
-	136, // 152: calaba.v1.TaskGitLink.updated_at:type_name -> google.protobuf.Timestamp
-	126, // 153: calaba.v1.TaskGitLinksUpdate.links:type_name -> calaba.v1.TaskGitLink
-	139, // 154: calaba.v1.BoardWebhookEvent.Change.before:type_name -> google.protobuf.Struct
-	139, // 155: calaba.v1.BoardWebhookEvent.Change.after:type_name -> google.protobuf.Struct
-	133, // 156: calaba.v1.BoardWebhookEvent.Comment.attachments:type_name -> calaba.v1.BoardWebhookEvent.CommentAttachment
-	136, // 157: calaba.v1.BoardWebhookEvent.Comment.created_at:type_name -> google.protobuf.Timestamp
-	136, // 158: calaba.v1.BoardWebhookEvent.Comment.edited_at:type_name -> google.protobuf.Timestamp
-	159, // [159:159] is the sub-list for method output_type
-	159, // [159:159] is the sub-list for method input_type
-	159, // [159:159] is the sub-list for extension type_name
-	159, // [159:159] is the sub-list for extension extendee
-	0,   // [0:159] is the sub-list for field type_name
+	136, // 142: calaba.v1.TaskNoticeEntry.seen_at:type_name -> google.protobuf.Timestamp
+	114, // 143: calaba.v1.ListTaskNoticesResponse.entries:type_name -> calaba.v1.TaskNoticeEntry
+	36,  // 144: calaba.v1.TaskActivityAppend.activity:type_name -> calaba.v1.TaskActivity
+	19,  // 145: calaba.v1.BoardCategoryCreate.category:type_name -> calaba.v1.BoardCategory
+	19,  // 146: calaba.v1.BoardCategoryUpdate.category:type_name -> calaba.v1.BoardCategory
+	21,  // 147: calaba.v1.TaskChecklistUpdate.checklist:type_name -> calaba.v1.TaskChecklist
+	136, // 148: calaba.v1.TaskRelease.created_at:type_name -> google.protobuf.Timestamp
+	17,  // 149: calaba.v1.TaskGitLink.kind:type_name -> calaba.v1.TaskGitLinkKind
+	16,  // 150: calaba.v1.TaskGitLink.provider:type_name -> calaba.v1.GitProvider
+	18,  // 151: calaba.v1.TaskGitLink.state:type_name -> calaba.v1.TaskGitLinkState
+	136, // 152: calaba.v1.TaskGitLink.created_at:type_name -> google.protobuf.Timestamp
+	136, // 153: calaba.v1.TaskGitLink.updated_at:type_name -> google.protobuf.Timestamp
+	126, // 154: calaba.v1.TaskGitLinksUpdate.links:type_name -> calaba.v1.TaskGitLink
+	139, // 155: calaba.v1.BoardWebhookEvent.Change.before:type_name -> google.protobuf.Struct
+	139, // 156: calaba.v1.BoardWebhookEvent.Change.after:type_name -> google.protobuf.Struct
+	133, // 157: calaba.v1.BoardWebhookEvent.Comment.attachments:type_name -> calaba.v1.BoardWebhookEvent.CommentAttachment
+	136, // 158: calaba.v1.BoardWebhookEvent.Comment.created_at:type_name -> google.protobuf.Timestamp
+	136, // 159: calaba.v1.BoardWebhookEvent.Comment.edited_at:type_name -> google.protobuf.Timestamp
+	160, // [160:160] is the sub-list for method output_type
+	160, // [160:160] is the sub-list for method input_type
+	160, // [160:160] is the sub-list for extension type_name
+	160, // [160:160] is the sub-list for extension extendee
+	0,   // [0:160] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_boards_proto_init() }

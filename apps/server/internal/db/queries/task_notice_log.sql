@@ -37,7 +37,8 @@ LIMIT sqlc.arg('lim');
 -- the distinct tasks. `before` pages by the notice id, so the caller can take another batch
 -- when it filtered rows out.
 SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed,
-       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread
+       (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread,
+       s.seen_at AS seen_at
 FROM (
     SELECT DISTINCT ON (l.task_id) l.*
     FROM task_notice_log l

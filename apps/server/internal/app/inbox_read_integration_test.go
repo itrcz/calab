@@ -139,4 +139,17 @@ func TestInboxRead(t *testing.T) {
 	if len(recent.GetEntries()) != 2 || recent.GetEntries()[0].GetBoardName() != "Входящие задач" || recent.GetEntries()[0].GetUnread() {
 		t.Fatalf("recent: %v", recent.GetEntries())
 	}
+	// CBF-223: the open time rides along (read all set it), and opening a read task moves it.
+	first := recent.GetEntries()[0]
+	if first.GetSeenAt() == nil {
+		t.Fatalf("recent: no seen_at after read all: %v", first)
+	}
+	before := first.GetSeenAt().AsTime()
+	bob.must(200, "PUT", "/api/tasks/"+first.GetTaskId()+"/read", nil, nil)
+	bob.must(200, "GET", "/api/workspaces/"+ws.GetId()+"/recent-tasks", nil, &recent)
+	for _, e := range recent.GetEntries() {
+		if e.GetTaskId() == first.GetTaskId() && !e.GetSeenAt().AsTime().After(before) {
+			t.Fatalf("seen_at did not move on open: %v -> %v", before, e.GetSeenAt().AsTime())
+		}
+	}
 }
