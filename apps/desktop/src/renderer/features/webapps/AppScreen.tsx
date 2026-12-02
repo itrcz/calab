@@ -129,7 +129,11 @@ function DesktopView({ appId, url, workspaceId }: { appId: string; url: string; 
   // view steps aside once it is drawn — the site stays in sight instead of an empty area (ADR-0053
   // «Поправка 2»). No picture (nothing shown yet, a failed capture): the view steps aside at once.
   const [still, setStill] = useState<string | null>(null);
-  useEffect(() => () => void api?.hide(), [api]);
+  // Leaving the screen hides the view. A layout cleanup, not a passive one: switching apps in the
+  // rail remounts this screen (keyed by app), and a passive cleanup of the old one runs after the
+  // new one's open — main then hid the app just opened (an empty dark area, and its «Sign in with
+  // Calab» dialog refused as not in the foreground; CBF-209).
+  useLayoutEffect(() => () => void api?.hide(), [api]);
   // The pointer entering our page from outside it (from the site above it, most of all): the next
   // menu opens here, so main takes the site's picture now — a capture waits for a frame (~0.5 s).
   useEffect(() => {
