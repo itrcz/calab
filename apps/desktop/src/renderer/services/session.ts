@@ -36,6 +36,7 @@ import { resetDmCaches } from './dms';
 import { startMessageRetention } from './retention';
 import { startAppBadge } from './badge';
 import { startRecordingSync } from './recording';
+import { startSpeakingLog } from './speakingLog';
 import { startBoardsAddress } from './boardsAddress';
 import { startSipSync } from './sip';
 import { installMenu } from './menu';
@@ -112,6 +113,7 @@ export async function bootstrap(): Promise<void> {
   startMessageRetention();
   startAppBadge();
   startRecordingSync();
+  startSpeakingLog();
   startSipSync();
   if (platform.kind === 'web') startBoardsAddress();
   installMenu();

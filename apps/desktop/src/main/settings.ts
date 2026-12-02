@@ -18,6 +18,14 @@ export function normalizeServerUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
 }
 
+function parseEnvBool(raw: string | undefined): boolean | undefined {
+  if (raw === undefined) return undefined;
+  const v = raw.trim().toLowerCase();
+  if (v === '1' || v === 'true') return true;
+  if (v === '0' || v === 'false') return false;
+  return undefined;
+}
+
 const DEFAULTS = (): AppSettings => ({
   serverUrl: defaultServerUrl(),
   updateUrl: process.env['CALABA_UPDATE_URL'] ?? import.meta.env.MAIN_VITE_UPDATE_FEED ?? '',
@@ -30,9 +38,11 @@ const DEFAULTS = (): AppSettings => ({
   monoTrayIcon: false,
   confirmQuitInCall: true,
   trayHintShown: false,
+  speakingLog: false,
 });
 
 let cache: AppSettings | null = null;
+let storedSpeakingLog = false;
 
 function file(): string {
   return join(app.getPath('userData'), 'settings.json');
@@ -51,18 +61,25 @@ export function getSettings(): AppSettings {
   delete (cache as unknown as Record<string, unknown>)['windowTranslucency'];
   // A hand-edited / unknown value → the default (never a URL: the sources are pinned at build time).
   cache.updateChannel = parseUpdateChannel(cache.updateChannel);
-  // Explicit env wins over a stored value (tests, staging builds).
+  storedSpeakingLog = (stored as Record<string, unknown>)['speakingLog'] === true;
+  // Explicit env wins over a stored value (tests, staging builds, opt-in local tools).
   if (process.env['CALABA_SERVER_URL']) cache.serverUrl = defaultServerUrl();
+  const envSpeakingLog = parseEnvBool(process.env['CALABA_SPEAKING_LOG']);
+  cache.speakingLog = envSpeakingLog ?? storedSpeakingLog;
   return cache;
 }
 
 export function updateSettings(patch: Partial<AppSettings>): AppSettings {
-  const next: AppSettings = { ...getSettings(), ...patch };
-  next.serverUrl = normalizeServerUrl(next.serverUrl);
+  const prev = getSettings();
+  if (patch.speakingLog !== undefined) storedSpeakingLog = patch.speakingLog;
+  const persisted: AppSettings = { ...prev, ...patch, speakingLog: storedSpeakingLog };
+  persisted.serverUrl = normalizeServerUrl(persisted.serverUrl);
+  const envSpeakingLog = parseEnvBool(process.env['CALABA_SPEAKING_LOG']);
+  const next: AppSettings = { ...persisted, speakingLog: envSpeakingLog ?? storedSpeakingLog };
   cache = next;
   const f = file();
   mkdirSync(dirname(f), { recursive: true });
-  writeFileSync(`${f}.tmp`, JSON.stringify(next, null, 2));
+  writeFileSync(`${f}.tmp`, JSON.stringify(persisted, null, 2));
   renameSync(`${f}.tmp`, f);
   if (patch.autostart !== undefined && app.isPackaged) {
     app.setLoginItemSettings({ openAtLogin: next.autostart });

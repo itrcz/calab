@@ -48,6 +48,7 @@ const api: CalabaApi = {
     takeResumeVoice: () => ipcRenderer.invoke(IPC.appTakeResumeVoice),
     networkOnline: () => void ipcRenderer.invoke(IPC.appNetworkOnline),
     log: (level, message) => void ipcRenderer.invoke(IPC.appLog, { level, message }),
+    speakingLog: (events) => void ipcRenderer.invoke(IPC.appSpeakingLog, events),
     openExternal: (url) => ipcRenderer.invoke(IPC.appOpenExternal, url),
     openCheckout: (url) => ipcRenderer.invoke(IPC.appOpenCheckout, url),
     legal: () => ipcRenderer.invoke(IPC.appLegal),

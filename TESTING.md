@@ -2566,3 +2566,8 @@ Expected: the task / board / room / wiki / Disk / meeting opens in the app (anot
 4. «По последнему событию»: порядок как раньше, у каждой строки время последнего события; «По сроку» — ближайший срок первым, без срока в конце, время — события.
 5. Наведение на время — подсказка «Просмотрена: …» и «Последнее событие: …» (полная дата и время).
 6. Выбор помнится после перезапуска; ✕, точка непрочитанного и другие вкладки не изменились.
+
+## Опциональный локальный лог активности речи (desktop)
+1. По умолчанию (`speakingLog` отсутствует или `false`): зайти в голосовую комнату, поговорить, выйти — файл `userData/logs/speaking-YYYY-MM-DD.jsonl` не создаётся.
+2. Запустить десктоп с `CALABA_SPEAKING_LOG=1` (или добавить `"speakingLog": true` в `userData/settings.json`), зайти в комнату с коллегой, сказать по фразе, выйти — в `userData/logs/speaking-YYYY-MM-DD.jsonl` (права `0600`) появляются `room_enter`, интервалы `speak` (`start_ms`/`end_ms`/`user_id`/`name`/`self`) и `room_leave`.
+3. Автотесты: `pnpm -F @calaba/desktop test -- speakingLog settings`.

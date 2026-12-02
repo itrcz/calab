@@ -52,6 +52,7 @@ import { prepareDragOut, startDragOut } from './dragOut';
 import { decodeImageNative } from './imageDecode';
 import { cancelCapture, captureNext, pttStatus, setBinding } from './ptt';
 import { getSettings, updateSettings } from './settings';
+import { writeSpeakingLog } from './speakingLog';
 import { mainStrings, parseMainStrings, setMainStrings } from './strings';
 import { refreshTrayIcon, setTrayBadge, setTrayState } from './tray';
 import { setMenuState } from './appMenu';
@@ -293,6 +294,9 @@ export function registerIpc(): void {
     if (r['level'] === 'error') log.error('[renderer]', msg);
     else if (r['level'] === 'warn') log.warn('[renderer]', msg);
     else log.info('[renderer]', msg);
+  });
+  handle(IPC.appSpeakingLog, (_e, a) => {
+    writeSpeakingLog(a);
   });
   handle(IPC.appOpenExternal, (_e, a) => {
     const url = str(a, 2048).trim();

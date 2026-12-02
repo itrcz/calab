@@ -48,3 +48,43 @@ describe('app settings: «Источник обновлений» (owner 12.10)'
     expect((await load()).getSettings().updateChannel).toBe('s3');
   });
 });
+
+describe('app settings: opt-in speakingLog', () => {
+  const prevEnv = process.env['CALABA_SPEAKING_LOG'];
+
+  beforeEach(() => {
+    dir.path = mkdtempSync(join(tmpdir(), 'calab-settings-speaking-'));
+    delete process.env['CALABA_SPEAKING_LOG'];
+  });
+  afterEach(() => {
+    if (prevEnv === undefined) delete process.env['CALABA_SPEAKING_LOG'];
+    else process.env['CALABA_SPEAKING_LOG'] = prevEnv;
+    rmSync(dir.path, { recursive: true, force: true });
+  });
+
+  it('defaults to false and ignores non-boolean hand-edited values', async () => {
+    expect((await load()).getSettings().speakingLog).toBe(false);
+    writeFileSync(join(dir.path, 'settings.json'), JSON.stringify({ speakingLog: 'yes' }));
+    expect((await load()).getSettings().speakingLog).toBe(false);
+  });
+
+  it('honors settings.json true and env overrides without leaking transient env to disk', async () => {
+    writeFileSync(join(dir.path, 'settings.json'), JSON.stringify({ speakingLog: true }));
+    expect((await load()).getSettings().speakingLog).toBe(true);
+
+    process.env['CALABA_SPEAKING_LOG'] = '0';
+    expect((await load()).getSettings().speakingLog).toBe(false);
+
+    writeFileSync(join(dir.path, 'settings.json'), JSON.stringify({ speakingLog: false }));
+    process.env['CALABA_SPEAKING_LOG'] = '1';
+    const mod = await load();
+    expect(mod.getSettings().speakingLog).toBe(true);
+    // Saving another setting must not persist the transient env override into settings.json.
+    mod.updateSettings({ autostart: true });
+    expect(JSON.parse(readFileSync(join(dir.path, 'settings.json'), 'utf8'))).toMatchObject({
+      autostart: true,
+      speakingLog: false,
+    });
+    expect(mod.getSettings().speakingLog).toBe(true);
+  });
+});

@@ -37,6 +37,7 @@ import type { ResumeVoice, ResumeVoiceSeat } from '../shared/resumeVoice';
 import type { FormatMenuKind, FormatMenuRequest, MenuAction, MenuState } from '../shared/menu';
 import type { AnnotOverlayEvent, AnnotOverlayTarget } from '../shared/annot';
 import type { MailCall, MailEvent, MailReply } from '../shared/mail';
+import type { SpeakingLogEvent } from '../shared/speakingLog';
 
 type Unsubscribe = () => void;
 
@@ -94,6 +95,8 @@ export interface CalabaApi {
     /** The window's `online` event: main runs a throttled update check (main has no such event). */
     networkOnline(): void;
     log(level: 'info' | 'warn' | 'error', message: string): void;
+    /** Opt-in local speaking activity log (Electron only; no-op unless settings.speakingLog is enabled). */
+    speakingLog?(events: SpeakingLogEvent[]): void;
     openExternal(url: string): Promise<void>;
     /**
      * A provider's hosted checkout (ADR-0084): the in-app checkout window on the desktop (rejects

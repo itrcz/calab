@@ -57,6 +57,8 @@ export const IPC = {
   /** renderer → main: the `online` event (main has none) — a throttled update check. */
   appNetworkOnline: 'app:network-online',
   appLog: 'app:log',
+  /** renderer → main: opt-in local speaking activity log events (shared/speakingLog.ts). */
+  appSpeakingLog: 'app:speaking-log',
   appOpenExternal: 'app:open-external',
   /** A provider's hosted checkout in the in-app checkout window (ADR-0084) → CheckoutWindowOutcome on close. */
   appOpenCheckout: 'app:open-checkout',
@@ -371,6 +373,12 @@ export interface AppSettings {
   confirmQuitInCall: boolean;
   /** Main-owned: the one-time «Calab продолжает работать в трее» was shown. Not settable by the renderer. */
   trayHintShown: boolean;
+  /**
+   * Main-owned opt-in (default off): writes local voice speaking intervals to
+   * `userData/logs/speaking-YYYY-MM-DD.jsonl` for external local tools. Enable via
+   * `"speakingLog": true` in settings.json or `CALABA_SPEAKING_LOG=1`. Not settable by the renderer.
+   */
+  speakingLog: boolean;
 }
 
 /** Licence texts for «О программе» (BUSL-1.1 LICENSE, NOTICE, commercial terms, third-party notices). */
