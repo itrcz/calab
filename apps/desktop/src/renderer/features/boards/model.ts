@@ -4,7 +4,7 @@ import { taskAuthor } from '../../lib/boards/access';
 import { byPosition } from '../../lib/boards/position';
 import type { BoardsData } from '../../lib/boards/reducers';
 import type { BoardPrefs } from '../../stores/boardsUi';
-import { statusShown } from '../../lib/boards/completion';
+import { isRecentCompletion, statusShown, taskShown } from '../../lib/boards/completion';
 import type { Tri } from '../../lib/permissions';
 
 /**
@@ -119,11 +119,14 @@ export function visibleColumn(s: BoardsData, boardId: string, statusId: string, 
 /** Every visible task of the board (list view, keyboard navigation), status by status. */
 export function visibleTasks(s: BoardsData, b: Board, prefs: Pick<BoardPrefs, 'filter' | 'completion'>, ctx: MatchCtx): Task[] {
   const out: Task[] = [];
+  // «Завершённые за день / неделю / месяц»: the done statuses pass the status gate, the tasks the window.
+  const recent = isRecentCompletion(prefs.completion);
   for (const st of sortedStatuses(b)) {
     if (!statusShown(prefs.completion, st.type)) continue;
+    const window = recent && doneType(st.type);
     for (const id of s.columns[b.id]?.[st.id] ?? EMPTY) {
       const t = s.tasks[id];
-      if (t && matchTask(t, prefs.filter, ctx)) out.push(t);
+      if (t && (!window || taskShown(prefs.completion, t)) && matchTask(t, prefs.filter, ctx)) out.push(t);
     }
   }
   return out;

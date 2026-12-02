@@ -128,6 +128,7 @@ export const zhBoards2: DictShape<typeof ruBoards2> = {
   'boards.tip.dueOverdue': '截止：{date}（已逾期）',
   'boards.tip.assignees': '负责人：{names}',
   'boards.tip.noAssignee': '无负责人',
+  'boards.tip.created': '创建于 {when}',
   'boards.tip.updated': '更新于 {when}',
   'boards.age.now': '刚刚',
   'boards.age.min': '{n} 分',

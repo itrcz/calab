@@ -1,7 +1,10 @@
-import { statusShown } from '../../lib/boards/completion';
+import { isRecentCompletion, statusShown, taskShown } from '../../lib/boards/completion';
+import { rowPropOn, rowPropsMask } from '../../lib/boards/rowProps';
 import { BoardFeature, TaskPriority, type Board, type Task, BoardStatusType } from '@calaba/protocol';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { Archive, CalendarClock, Check, ChevronDown, CircleSlash, Plus, Rocket, Tag, UserRound, X } from 'lucide-react';
+import { dayKey } from '../../lib/calendar/time';
+import { fmt } from '../../lib/format';
+import { Archive, CalendarClock, Check, ChevronDown, ChevronRight, CircleSlash, Plus, Rocket, Tag, Triangle, UserRound, X } from 'lucide-react';
 import { memo, useCallback, useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
 import { GroupedVirtuoso, type GroupedVirtuosoHandle } from 'react-virtuoso';
 import { useShallow } from 'zustand/react/shallow';
@@ -15,7 +18,7 @@ import { sortedProjects } from '../../lib/boards/projects';
 import { ProjectGroupLabel } from './ProjectIcon';
 import { bulkArchive, bulkUpdate, pickStatus, setAssignees, updateTask } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
-import { prefsOf, subtasksShown, useBoardsUi, type BoardPrefs } from '../../stores/boardsUi';
+import { prefsOf, subtasksShown, useBoardsUi, type BoardPrefs, type GroupBy } from '../../stores/boardsUi';
 import { myUserId } from '../../stores/session';
 import { memberName } from '../../stores/workspaces';
 import { AssigneeStack } from './AssigneeStack';
@@ -41,8 +44,14 @@ import { Dot, PRIORITY_LABEL, PriorityIcon, StatusIcon, SubtaskRing, formatDue, 
 const COL = 'flex shrink-0 items-center justify-end mobile:w-auto mobile:justify-start mobile:empty:hidden';
 const COL_APPROVALS = cx(COL, 'w-[52px]');
 const COL_CHECKLIST = cx(COL, 'w-[48px] min-[769px]:max-[1000px]:hidden');
+const COL_ESTIMATE = cx(COL, 'w-[40px] text-caption tabular-nums text-muted');
 const COL_UPDATED = cx(COL, 'w-[40px] text-micro min-[769px]:max-[1100px]:hidden');
+const COL_CREATED = cx(COL, 'w-[64px] text-caption tabular-nums text-faint');
+const COL_CREATOR = cx(COL, 'w-[28px]');
 const COL_DUE = cx(COL, 'w-[76px]');
+
+/** All default row properties on (lib/boards/rowProps.ts) — the rows outside a board view. */
+const DEFAULT_MASK = rowPropsMask(undefined);
 // Fixed width and right-aligned on the phone too: the circles' right edge does not depend on how many there are (#92).
 const COL_ASSIGNEE = 'flex w-[52px] shrink-0 items-center justify-end order-last mobile:order-none';
 
@@ -55,6 +64,7 @@ const COL_ASSIGNEE = 'flex w-[52px] shrink-0 items-center justify-end order-last
  */
 export type Item =
   | { kind: 'group'; key: string; label: ReactNode; count: number; rows: number; points: number; collapsed: boolean; create: GroupCreate }
+  | { kind: 'sub'; key: string; label: ReactNode; count: number }
   | { kind: 'row'; id: string; depth: 0 | 1; last: boolean; context: boolean };
 
 type Row = Extract<Item, { kind: 'row' }>;
@@ -146,6 +156,7 @@ function focusSort(list: Task[], typeOf: Map<string, BoardStatusType>, statusOrd
 
 const PRIORITY_ORDER: Record<number, number> = { [TaskPriority.URGENT]: 0, [TaskPriority.HIGH]: 1, [TaskPriority.MEDIUM]: 2, [TaskPriority.LOW]: 3, [TaskPriority.NONE]: 4 };
 const ms = (x: Task['updatedAt']): number => (x ? timestampMs(x) : 0);
+const completedMs = (x: Task): number => (x.completedAt ? timestampMs(x.completedAt) : 0);
 
 /** Sorting inside a group (ADR-0042 §5: обновлено / срок / приоритет / ключ; manual = board order). */
 export function sortTasks(list: Task[], sort: BoardPrefs['sort'], statusOrder: Map<string, number>): Task[] {
@@ -169,24 +180,21 @@ export function sortTasks(list: Task[], sort: BoardPrefs['sort'], statusOrder: M
  * view's order). `visible` — the tasks after the filter and completion; `pool` — every loaded task
  * of the board (context parents, «Все» subtasks; omitted = none).
  */
-export function listItems(visible: Task[], b: Board, prefs: BoardPrefs, workspaceId: string, pool: readonly Task[] = []): Item[] {
+/** The groups of a grouping (pure): each group's label, sorted tasks and what its «+» presets. */
+function groupsOf(
+  tasks: Task[],
+  b: Board,
+  grouping: GroupBy,
+  workspaceId: string,
+  typeOf: Map<string, BoardStatusType>,
+  order: Map<string, number>,
+  sorted: (list: Task[]) => Task[],
+): Array<{ key: string; label: ReactNode; tasks: Task[]; create: GroupCreate }> {
   const statuses = sortedStatuses(b);
-  const order = new Map(statuses.map((s, i) => [s.id, i]));
-  const typeOf = new Map(statuses.map((s) => [s.id, s.type]));
   const groups: Array<{ key: string; label: ReactNode; tasks: Task[]; create: GroupCreate }> = [];
-  const grouping = groupOn(prefs.groupBy, b.disabledFeatures) ? prefs.groupBy : 'status';
-  // A grouping / sort by a feature the board switched off falls back (ADR-0058 §3; prefs kept);
-  // «Фокус» has its own order; the sort pref does not apply.
-  const sort = sortOn(prefs.sort, b.disabledFeatures) ? prefs.sort : 'manual';
-  const sorted = (list: Task[]): Task[] => (grouping === 'focus' ? focusSort(list, typeOf, order) : sortTasks(list, sort, order));
   const push = (key: string, label: ReactNode, list: Task[], create: GroupCreate = {}): void => {
     if (list.length) groups.push({ key, label, tasks: sorted(list), create });
   };
-  // «Показывать подзадачи» off: no subtask rows. SUBTASKS off (ADR-0058 §3): flat rows, prefs ignored.
-  const subOn = featureOn(b.disabledFeatures, BoardFeature.SUBTASKS);
-  const showSubs = !subOn || subtasksShown(prefs);
-  const mode = subOn && showSubs ? (prefs.nesting ?? 'matching') : 'flat';
-  const tasks = showSubs ? visible : visible.filter((x) => !x.parentId);
   switch (grouping) {
     case 'status':
       for (const s of statuses)
@@ -339,6 +347,43 @@ export function listItems(visible: Task[], b: Board, prefs: BoardPrefs, workspac
     default:
       push('all', t('boards.allTasks'), tasks);
   }
+  return groups;
+}
+
+/**
+ * The list's flat rows: group headers, the «Подгруппировка» sub-headers and task rows (pure, for
+ * the virtual list, ↑↓ and the task view's order). `visible` — the tasks after the filter and
+ * completion; `pool` — every loaded task of the board (context parents, «Все» subtasks; = none).
+ */
+export function listItems(visible: Task[], b: Board, prefs: BoardPrefs, workspaceId: string, pool: readonly Task[] = []): Item[] {
+  const statuses = sortedStatuses(b);
+  const order = new Map(statuses.map((s, i) => [s.id, i]));
+  const typeOf = new Map(statuses.map((s) => [s.id, s.type]));
+  const grouping = groupOn(prefs.groupBy, b.disabledFeatures) ? prefs.groupBy : 'status';
+  // A grouping / sort by a feature the board switched off falls back (ADR-0058 §3; prefs kept);
+  // «Фокус» has its own order; the sort pref does not apply. «Завершённые по давности» (CBF-229):
+  // done tasks sink below the active in their leaf, newest completed first.
+  const sort = sortOn(prefs.sort, b.disabledFeatures) ? prefs.sort : 'manual';
+  const doneIds = new Set(statuses.filter((st) => doneType(st.type)).map((st) => st.id));
+  const sink = prefs.doneRecent !== false && doneIds.size > 0;
+  const sorted = (list: Task[]): Task[] => {
+    const base = grouping === 'focus' ? focusSort(list, typeOf, order) : sortTasks(list, sort, order);
+    if (!sink) return base;
+    const done = base.filter((x) => doneIds.has(x.statusId)).sort((a, c) => completedMs(c) - completedMs(a));
+    return [...base.filter((x) => !doneIds.has(x.statusId)), ...done];
+  };
+  // «Показывать подзадачи» off: no subtask rows. SUBTASKS off (ADR-0058 §3): flat rows, prefs ignored.
+  const subOn = featureOn(b.disabledFeatures, BoardFeature.SUBTASKS);
+  const showSubs = !subOn || subtasksShown(prefs);
+  const mode = subOn && showSubs ? (prefs.nesting ?? 'matching') : 'flat';
+  const tasks = showSubs ? visible : visible.filter((x) => !x.parentId);
+  const groups = groupsOf(tasks, b, grouping, workspaceId, typeOf, order, sorted);
+  // «Подгруппировка» (CBF-229): a second grouping inside each group — needs a primary group, its
+  // own field (not the groupBy itself) and a feature the board has not switched off.
+  const subBy =
+    grouping !== 'none' && prefs.subGroup && prefs.subGroup !== 'none' && prefs.subGroup !== grouping && groupOn(prefs.subGroup, b.disabledFeatures)
+      ? prefs.subGroup
+      : null;
   let nest: NestCtx | null = null;
   if (mode !== 'flat') {
     const byId = new Map<string, Task>();
@@ -353,14 +398,23 @@ export function listItems(visible: Task[], b: Board, prefs: BoardPrefs, workspac
   }
   const out: Item[] = [];
   const collapsed = new Set(prefs.collapsed ?? []);
+  const leafRows = (list: readonly Task[]): Row[] =>
+    nest ? nestRows(list, nest) : list.map((x) => ({ kind: 'row', id: x.id, depth: 0, last: false, context: false }));
   for (const g of groups) {
     // ADR-0171: the group's story points (0 with ESTIMATE off: the header shows none).
     const points = featureOn(b.disabledFeatures, BoardFeature.ESTIMATE) ? g.tasks.reduce((n, x) => n + x.estimate, 0) : 0;
     const key = `${grouping}:${g.key}`;
     const shut = collapsed.has(key);
-    const rows: Row[] = nest ? nestRows(g.tasks, nest) : g.tasks.map((x) => ({ kind: 'row', id: x.id, depth: 0, last: false, context: false }));
-    out.push({ kind: 'group', key, label: g.label, count: g.tasks.length, rows: rows.length, points, collapsed: shut, create: g.create });
-    if (!shut) out.push(...rows);
+    const rows: Row[] = subBy ? [] : leafRows(g.tasks);
+    out.push({ kind: 'group', key, label: g.label, count: g.tasks.length, rows: subBy ? g.tasks.length : rows.length, points, collapsed: shut, create: g.create });
+    if (shut) continue;
+    if (subBy)
+      for (const sg of groupsOf(g.tasks, b, subBy, workspaceId, typeOf, order, sorted)) {
+        // A lighter header inside the group (not pinned, not foldable on its own), with its count.
+        out.push({ kind: 'sub', key: `${key}\u0000${subBy}:${sg.key}`, label: sg.label, count: sg.tasks.length });
+        out.push(...leafRows(sg.tasks));
+      }
+    else out.push(...rows);
   }
   return out;
 }
@@ -429,11 +483,15 @@ export function useListIds(boardId: string, workspaceId: string): { items: Item[
 
 function visibleOf(s: ReturnType<typeof useBoards.getState>, b: Board, prefs: BoardPrefs, ctx: MatchCtx): Task[] {
   const out: Task[] = [];
+  // «Завершённые за день / неделю / месяц» (CBF-229): a done status lets its tasks through the
+  // status gate, the window is each task's to pass (by `completedAt`).
+  const recent = isRecentCompletion(prefs.completion);
   for (const st of b.statuses) {
     if (!statusShown(prefs.completion, st.type)) continue;
+    const window = recent && doneType(st.type);
     for (const id of s.columns[b.id]?.[st.id] ?? []) {
       const x = s.tasks[id];
-      if (x && matchTask(x, prefs.filter, ctx)) out.push(x);
+      if (x && (!window || taskShown(prefs.completion, x)) && matchTask(x, prefs.filter, ctx)) out.push(x);
     }
   }
   return out;
@@ -447,6 +505,10 @@ function visibleOf(s: ReturnType<typeof useBoards.getState>, b: Board, prefs: Bo
 export function ListView({ boardId, workspaceId }: { boardId: string; workspaceId: string }): ReactNode {
   const { items, ids } = useListIds(boardId, workspaceId);
   const selectedCount = useBoardsUi((s) => Object.keys(s.selected).length);
+  // The row's display properties («Отображение» → «Свойства строки») as a bitmask: a primitive,
+  // so a toggle re-renders the memo rows without new objects per row.
+  const props = useBoardsUi((s) => prefsOf(s, boardId).props);
+  const mask = rowPropsMask(props);
   // ADR-0059: no bulk actions on a board seen only through its cards.
   const scoped = useBoardScoped(boardId);
   const onRowClick = useCallback(
@@ -480,7 +542,7 @@ export function ListView({ boardId, workspaceId }: { boardId: string; workspaceI
   const { groups, counts, rows, keys } = useMemo(() => {
     const g: Array<Extract<Item, { kind: 'group' }>> = [];
     const c: number[] = [];
-    const r: Row[] = [];
+    const r: Array<Row | Extract<Item, { kind: 'sub' }>> = [];
     const k: string[] = [];
     let group = '';
     for (const x of items) {
@@ -489,6 +551,11 @@ export function ListView({ boardId, workspaceId }: { boardId: string; workspaceI
         c.push(0);
         group = x.key;
         k.push(`g:${x.key}`);
+      } else if (x.kind === 'sub') {
+        // A sub-group header rides as a row of its group (GroupedVirtuoso pins only group headers).
+        r.push(x);
+        c[c.length - 1] = (c[c.length - 1] ?? 0) + 1;
+        k.push(`s:${x.key}`);
       } else {
         r.push(x);
         c[c.length - 1] = (c[c.length - 1] ?? 0) + 1;
@@ -532,7 +599,16 @@ export function ListView({ boardId, workspaceId }: { boardId: string; workspaceI
         }}
         itemContent={(i) => {
           const x = rows[i];
-          return x ? <ListRow id={x.id} depth={x.depth} last={x.last} context={x.context} boardId={boardId} workspaceId={workspaceId} onClick={onRowClick} selecting={selectedCount > 0} /> : null;
+          if (!x) return null;
+          if (x.kind === 'sub')
+            return (
+              <div className="flex h-8 items-center gap-2 border-b border-line bg-[var(--color-bg)] pl-8 pr-4 text-control text-muted" data-testid="list-subgroup">
+                <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden />
+                {x.label}
+                <span className="text-caption tabular-nums text-faint">{x.count}</span>
+              </div>
+            );
+          return <ListRow id={x.id} depth={x.depth} last={x.last} context={x.context} boardId={boardId} workspaceId={workspaceId} onClick={onRowClick} selecting={selectedCount > 0} mask={mask} />;
         }}
       />
       {selectedCount > 0 && !scoped ? <BulkBar boardId={boardId} workspaceId={workspaceId} /> : null}
@@ -632,6 +708,7 @@ export const ListRow = memo(function ListRow({
   depth = 0,
   last = false,
   context = false,
+  mask = DEFAULT_MASK,
 }: {
   id: string;
   boardId: string;
@@ -642,6 +719,8 @@ export const ListRow = memo(function ListRow({
   depth?: 0 | 1;
   last?: boolean;
   context?: boolean;
+  /** The row's display properties as a bitmask (lib/boards/rowProps.ts). */
+  mask?: number;
 }): ReactNode {
   const task = useBoards((s) => s.tasks[id]);
   const perms = useTaskPerms(task);
@@ -667,6 +746,7 @@ export const ListRow = memo(function ListRow({
   const names = task.assignees.map((a) => memberName(workspaceId, a.userId)).join(', ');
   const assigneeTip = names ? t('boards.tip.assignees', { names }) : t('boards.tip.noAssignee');
   const dueTip = task.dueOn ? t(isOverdue(task.dueOn, today, done) ? 'boards.tip.dueOverdue' : 'boards.tip.due', { date: formatDue(task.dueOn, today) }) : t('boards.f.dueOn');
+  const createdAt = task.createdAt ? timestampMs(task.createdAt) : 0;
   const cell = 'grid shrink-0 place-items-center rounded-[var(--radius-icon)] hover:bg-hover disabled:hover:bg-transparent';
   return (
     <TaskContextMenu task={task} canEdit={canEdit} canArchive={mayArchiveTask(task, perms, me)} manage={false}>
@@ -701,14 +781,14 @@ export const ListRow = memo(function ListRow({
         >
           {selected ? <Check className="size-3" aria-hidden /> : null}
         </button>
-        {on(BoardFeature.PRIORITY) ? (
+        {on(BoardFeature.PRIORITY) && rowPropOn(mask, 'priority') ? (
           <PriorityMenu value={task.priority} onPick={(p) => p !== task.priority && void updateTask(id, { priority: p })} {...req('priority')}>
             <button type="button" onClick={stop} disabled={!canEdit} className={cx(cell, 'size-6')} aria-label={t('boards.f.priority')}>
               <PriorityIcon priority={task.priority} />
             </button>
           </PriorityMenu>
         ) : null}
-        <span className="w-[64px] shrink-0 truncate text-caption tabular-nums text-muted mobile:hidden">{task.key}</span>
+        {rowPropOn(mask, 'key') ? <span className="w-[64px] shrink-0 truncate text-caption tabular-nums text-muted mobile:hidden">{task.key}</span> : null}
         {depth ? (
           // The connector: from the parent's status glyph (12 px into this 20 px step; 22 px on the
           // phone, where the status button is 44 px wide) down, then right. On the phone the row wraps
@@ -718,14 +798,17 @@ export const ListRow = memo(function ListRow({
             <span className="absolute left-3 top-1/2 h-px w-2 bg-[var(--color-fill-hover)] mobile:left-[22px] mobile:w-3.5" />
           </span>
         ) : null}
+        {rowPropOn(mask, 'status') ? (
         <StatusMenu boardId={boardId} value={task.statusId} blocked={blocked} overridable={manage} onPick={(s) => void pickStatus(id, s, manage)} {...req('status')}>
           <button type="button" onClick={stop} disabled={!canEdit} className={cx(cell, 'size-6')} aria-label={t('boards.f.status')} data-testid="row-status">
             <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
           </button>
         </StatusMenu>
+        ) : null}
         <UnreadDot id={id} />
         <span className={cx('min-w-0 flex-1 truncate mobile:line-clamp-2 mobile:whitespace-normal mobile:text-body mobile:[overflow-wrap:anywhere]', done ? 'text-muted' : 'text-fg')}>{task.title}</span>
         {/* Placed here for the phone (end of the title line); `order-last` keeps it rightmost on desktop. */}
+        {rowPropOn(mask, 'assignee') ? (
         <Tip label={assigneeTip}>
         <span className={COL_ASSIGNEE}>
         <AssigneeMenu
@@ -743,6 +826,7 @@ export const ListRow = memo(function ListRow({
         </AssigneeMenu>
         </span>
         </Tip>
+        ) : null}
         {/* phone: the meta (badges, date) wraps under the title, aligned with it */}
         <span className="hidden h-0 basis-full mobile:block" aria-hidden />
         {/* a subtask's meta steps right with its title (36 px: the connector + gap), clear of the connector */}
@@ -752,9 +836,21 @@ export const ListRow = memo(function ListRow({
             {boardLabel}
           </span>
         ) : null}
-        {on(BoardFeature.APPROVALS) ? <ApprovalTag id={id} compact slot={COL_APPROVALS} /> : null}
-        {on(BoardFeature.CHECKLISTS) ? <ChecklistBadge id={id} slot={COL_CHECKLIST} /> : null}
-        {on(BoardFeature.MILESTONES) ? <MilestoneBadge id={id} /> : null}
+        {on(BoardFeature.APPROVALS) && rowPropOn(mask, 'approvals') ? <ApprovalTag id={id} compact slot={COL_APPROVALS} /> : null}
+        {on(BoardFeature.CHECKLISTS) && rowPropOn(mask, 'checklist') ? <ChecklistBadge id={id} slot={COL_CHECKLIST} /> : null}
+        {on(BoardFeature.MILESTONES) && rowPropOn(mask, 'milestone') ? <MilestoneBadge id={id} /> : null}
+        {on(BoardFeature.ESTIMATE) && rowPropOn(mask, 'estimate') ? (
+          <span className={COL_ESTIMATE}>
+            {task.estimate ? (
+              <Tip label={t('boards.f.estimate')}>
+                <span className="inline-flex items-center gap-0.5" data-testid="row-estimate">
+                  <Triangle className="size-3" aria-hidden />
+                  {task.estimate}
+                </span>
+              </Tip>
+            ) : null}
+          </span>
+        ) : null}
         {on(BoardFeature.SUBTASKS) && task.subtaskCount > 0 ? (
           // Before the labels: ring + «done/total».
           <Tip label={t('boards.subtaskProgress', { done: String(task.subtaskDone), total: String(task.subtaskCount) })}>
@@ -764,7 +860,7 @@ export const ListRow = memo(function ListRow({
             </span>
           </Tip>
         ) : null}
-        {on(BoardFeature.LABELS) && (mine.length || menu === 'label') ? (
+        {on(BoardFeature.LABELS) && rowPropOn(mask, 'labels') && (mine.length || menu === 'label') ? (
           canEdit ? (
             <LabelMenu
               boardId={boardId}
@@ -780,8 +876,24 @@ export const ListRow = memo(function ListRow({
             <LabelsOverflow labels={mine} rows={1} onClick={stopClick} className="max-w-[min(40%,9rem)] shrink mobile:hidden" />
           )
         ) : null}
-        <UpdatedAge id={id} slot={COL_UPDATED} />
-        {on(BoardFeature.DUE_DATE) ? (
+        {rowPropOn(mask, 'updated') ? <UpdatedAge id={id} slot={COL_UPDATED} /> : null}
+        {rowPropOn(mask, 'created') ? (
+          <span className={COL_CREATED}>
+            {createdAt ? (
+              <Tip label={t('boards.tip.created', { when: fmt.dateTime(new Date(createdAt), 'short') })}>
+                <span data-testid="row-created">{formatDue(dayKey(createdAt), today)}</span>
+              </Tip>
+            ) : null}
+          </span>
+        ) : null}
+        {rowPropOn(mask, 'creator') ? (
+          <span className={COL_CREATOR}>
+            <Tip label={memberName(workspaceId, task.createdBy)}>
+              <MemberAvatar workspaceId={workspaceId} userId={task.createdBy} size={18} />
+            </Tip>
+          </span>
+        ) : null}
+        {on(BoardFeature.DUE_DATE) && rowPropOn(mask, 'due') ? (
           <Tip label={dueTip}>
           <span className={COL_DUE}>
           <DateMenu value={task.dueOn} onPick={(d) => void updateTask(id, { dueOn: d })} title={t('boards.f.dueOn')} align="end" {...req('due')}>

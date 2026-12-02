@@ -7,6 +7,7 @@ import type { TimelineGroup, Zoom } from '../lib/boards/timeline';
 import { EMPTY_MY_FILTER, isMySort, migrateMyFilter, type MyFilter, type MySort } from '../lib/boards/myTasks';
 import { isRecentSort, type RecentSort } from '../lib/boards/recentSort';
 import { isCompletion, migrateCompletion, type Completion } from '../lib/boards/completion';
+import { migrateRowProps, type RowProp } from '../lib/boards/rowProps';
 
 /**
  * Boards mode UI state (ADR-0042 §5): whether the column shows boards instead of rooms, the open
@@ -19,6 +20,9 @@ export type GroupBy = 'status' | 'focus' | 'assignee' | 'priority' | 'label' | '
 export type Nesting = 'all' | 'matching' | 'flat';
 export type SortBy = 'manual' | 'updated' | 'due' | 'priority' | 'key';
 
+const GROUP_BY_VALUES: readonly string[] = ['status', 'focus', 'assignee', 'priority', 'label', 'milestone', 'project', 'release', 'none'];
+export const isGroupBy = (v: unknown): v is GroupBy => typeof v === 'string' && GROUP_BY_VALUES.includes(v);
+
 export interface BoardPrefs {
   kind: ViewKind;
   /** The saved view applied ('' = none; changing the filter keeps it, marked «изменён»). */
@@ -26,8 +30,14 @@ export interface BoardPrefs {
   filter: FilterState;
   groupBy: GroupBy;
   sort: SortBy;
-  /** «Незавершённые · Завершённые · Все» (lib/boards/completion.ts). */
+  /** «Незавершённые · Завершённые · Все» + «Завершённые за день / неделю / месяц» (lib/boards/completion.ts). */
   completion: Completion;
+  /** The list's second-level grouping inside each group; not the groupBy itself. */
+  subGroup?: GroupBy;
+  /** «Завершённые по давности»: done tasks sink below the active in their group, newest first. */
+  doneRecent?: boolean;
+  /** The row's display properties overrides (lib/boards/rowProps.ts); absent keys = the defaults. */
+  props?: Partial<Record<RowProp, boolean>>;
   /** Status ids hidden from the kanban («Скрытые» strip on the right). */
   hidden: string[];
   /** Timeline: the scale and the grouping (older stored prefs lack them: see DEFAULT_PREFS). */
@@ -52,6 +62,8 @@ export const DEFAULT_PREFS: BoardPrefs = {
   groupBy: 'status',
   sort: 'manual',
   completion: 'open',
+  subGroup: 'none',
+  doneRecent: true,
   hidden: [],
   subtasks: true,
   collapsed: [],
@@ -255,15 +267,23 @@ export const useBoardsUi = create<BoardsUiState>()(
 
 /**
  * Stored board prefs of an older build: «Показывать завершённые» (showCompleted) becomes the
- * completion filter — off → «Незавершённые», on → «Все».
+ * completion filter — off → «Незавершённые», on → «Все»; the wave-2 fields (sub-grouping,
+ * «Завершённые по давности», row properties) fall back to their defaults when absent or junk.
  */
 export function migratePrefs(stored: unknown): Record<string, BoardPrefs> {
   const out: Record<string, BoardPrefs> = {};
   if (!stored || typeof stored !== 'object') return out;
   for (const [id, raw] of Object.entries(stored as Record<string, unknown>)) {
     if (!raw || typeof raw !== 'object') continue;
-    const { showCompleted: _old, ...rest } = raw as Partial<BoardPrefs> & { showCompleted?: unknown };
-    out[id] = { ...DEFAULT_PREFS, ...rest, completion: migrateCompletion(raw) };
+    const { showCompleted: _old, subGroup, doneRecent, props, ...rest } = raw as Partial<BoardPrefs> & { showCompleted?: unknown };
+    out[id] = {
+      ...DEFAULT_PREFS,
+      ...rest,
+      completion: migrateCompletion(raw),
+      subGroup: isGroupBy(subGroup) ? subGroup : 'none',
+      doneRecent: doneRecent === false ? false : true,
+      props: migrateRowProps(props),
+    };
   }
   return out;
 }

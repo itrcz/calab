@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { BoardFeature, BoardSchema, BoardStatusSchema, BoardStatusType, TaskPriority, TaskSchema, type Board, type Task } from '@calaba/protocol';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -32,7 +33,13 @@ const all = [P, S1, S2, S3, T];
 
 /** Rows as `id` / `>id` (nested) / `~id` (context parent), group headers as `[key count]` / `[key count/rows]`. */
 const view = (items: Item[]): string[] =>
-  items.map((x) => (x.kind === 'group' ? `[${x.key} ${x.count === x.rows ? x.count : `${x.count}/${x.rows}`}${x.collapsed ? ' shut' : ''}]` : `${x.context ? '~' : x.depth ? '>' : ''}${x.id}`));
+  items.map((x) =>
+    x.kind === 'group'
+      ? `[${x.key} ${x.count === x.rows ? x.count : `${x.count}/${x.rows}`}${x.collapsed ? ' shut' : ''}]`
+      : x.kind === 'sub'
+        ? `[${x.key} sub ${x.count}]`
+        : `${x.context ? '~' : x.depth ? '>' : ''}${x.id}`,
+  );
 
 describe('list rows with subtasks', () => {
   it('nests a subtask under its parent in the same group, the other one gets its parent as dimmed context', () => {
@@ -117,5 +124,58 @@ describe('«Фокус» grouping', () => {
   it('group «+» presets: urgent priority, backlog status', () => {
     const groups = listItems(tasks, board(), prefs({ groupBy: 'focus' }), 'w1', tasks).flatMap((x) => (x.kind === 'group' ? [x.create] : []));
     expect(groups).toEqual([{ priority: TaskPriority.URGENT }, {}, { statusId: 'backlog' }, {}]);
+  });
+});
+
+const rowsOf = (items: Item[]): string[] => items.flatMap((x) => (x.kind === 'row' ? [x.id] : []));
+
+describe('«Подгруппировка» of the list (CBF-229)', () => {
+  const tasks = [
+    task('a', 'todo', 1, { priority: TaskPriority.LOW }),
+    task('b', 'todo', 2, { priority: TaskPriority.URGENT }),
+    task('c', 'done', 1, { priority: TaskPriority.URGENT }),
+  ];
+  it('splits each group into sub-groups with their own headers and counts', () => {
+    const items = listItems(tasks, board(), prefs({ groupBy: 'status', subGroup: 'priority' }), 'w1', tasks);
+    expect(items.map((x) => (x.kind === 'group' ? `g:${x.key}:${x.count}` : x.kind === 'sub' ? `s:${x.count}` : x.id))).toEqual([
+      'g:status:todo:2',
+      's:1',
+      'b',
+      's:1',
+      'a',
+      'g:status:done:1',
+      's:1',
+      'c',
+    ]);
+  });
+  it('off by default, ignored without a primary group, when it equals the groupBy, or switched off by a feature', () => {
+    expect(listItems(tasks, board(), prefs(), 'w1', tasks).some((x) => x.kind === 'sub')).toBe(false);
+    expect(listItems(tasks, board(), prefs({ groupBy: 'none', subGroup: 'priority' }), 'w1', tasks).some((x) => x.kind === 'sub')).toBe(false);
+    expect(listItems(tasks, board(), prefs({ groupBy: 'status', subGroup: 'status' }), 'w1', tasks).some((x) => x.kind === 'sub')).toBe(false);
+    // PRIORITY off: the sub-grouping falls back (ADR-0058 §3).
+    expect(listItems(tasks, board([BoardFeature.PRIORITY]), prefs({ groupBy: 'status', subGroup: 'priority' }), 'w1', tasks).some((x) => x.kind === 'sub')).toBe(false);
+  });
+});
+
+describe('«Завершённые по давности» of the list (CBF-229)', () => {
+  it('done tasks sink below the active in their group, newest completed first (default on)', () => {
+    const tasks = [
+      task('old', 'done', 1, { completedAt: timestampFromMs(1) }),
+      task('new', 'done', 2, { completedAt: timestampFromMs(3) }),
+      task('active', 'todo', 3),
+    ];
+    const items = listItems(tasks, board(), prefs({ groupBy: 'none', completion: 'all', sort: 'key' }), 'w1', tasks);
+    expect(rowsOf(items)).toEqual(['active', 'new', 'old']);
+    // Off: the chosen sort (by key: 1, 2, 3) holds for everything.
+    const off = listItems(tasks, board(), prefs({ groupBy: 'none', completion: 'all', sort: 'key', doneRecent: false }), 'w1', tasks);
+    expect(rowsOf(off)).toEqual(['old', 'new', 'active']);
+  });
+  it('a group of only done tasks (grouped by status) keeps its order by recency', () => {
+    const tasks = [
+      task('a', 'done', 1, { completedAt: timestampFromMs(1) }),
+      task('b', 'done', 2, { completedAt: timestampFromMs(2) }),
+    ];
+    const items = listItems(tasks, board(), prefs({ groupBy: 'status', completion: 'all' }), 'w1', tasks);
+    expect(rowsOf(items)).toEqual(['b', 'a']);
   });
 });

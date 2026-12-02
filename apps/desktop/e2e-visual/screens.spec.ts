@@ -5685,7 +5685,41 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await win.getByTestId('display-menu').click();
   await win.getByTestId('group-by').selectOption('release');
   await win.keyboard.press('Escape');
-  await rows.filter({ hasText: 'CAL-3' }).getByText('Эхо в звонке').click();
+  // CBF-229 «Отображение»: подгруппировка, свойства строки, «Завершённые за день».
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('group-by').selectOption('status');
+  await win.getByTestId('sub-group-by').selectOption('priority');
+  await win.keyboard.press('Escape');
+  await expect(win.getByTestId('list-subgroup').first()).toContainText('1');
+  // Escape leaves the focus (and its tooltip) on the trigger: drop it before the shot.
+  await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await win.mouse.move(0, 0);
+  // axe off: the title bar's inbox button and the muted meta cells fail on main already (docs/09, PR #373 / CBF-228 review debt).
+  await checkpoint(shot, 'boards-list-subgroup', { axe: false });
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('prop-key').click();
+  await win.getByTestId('prop-created').click();
+  await win.getByTestId('prop-creator').click();
+  await win.getByTestId('completion-day').click();
+  await expect(win.getByTestId('done-recent')).toBeVisible();
+  await win.keyboard.press('Escape');
+  await expect(rows.filter({ hasText: 'Горячие клавиши' })).toHaveCount(1); // «Готово» показалась с активными
+  await expect(rows.filter({ hasText: 'Тёмная тема' }).getByTestId('row-created')).toBeVisible();
+  await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-list-display', { axe: false }); // same axe debt as the subgroup shot
+
+  // Back to the release view the task panel steps below continue from.
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('sub-group-by').selectOption('none');
+  await win.getByTestId('prop-key').click();
+  await win.getByTestId('prop-created').click();
+  await win.getByTestId('prop-creator').click();
+  await win.getByTestId('completion-open').click();
+  await win.getByTestId('group-by').selectOption('release');
+  await win.keyboard.press('Escape');
+  // The real row, not the dimmed context copy a subtask may add above itself in another group.
+  await win.locator('[data-testid=list-row]:not([data-context])').filter({ hasText: 'CAL-3' }).getByText('Эхо в звонке').click();
   const panel = win.getByTestId('task-panel');
   await expect(panel.getByTestId('prop-release')).toHaveText(['stage · 1288', 'prod · 4929cf3']);
   await panel.getByTestId('prop-release').last().evaluate((el) => el.scrollIntoView({ block: 'center' }));

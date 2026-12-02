@@ -133,6 +133,7 @@ export const ruBoards2 = {
   'boards.tip.dueOverdue': 'Срок: {date} — просрочено',
   'boards.tip.assignees': 'Исполнители: {names}',
   'boards.tip.noAssignee': 'Исполнитель не назначен',
+  'boards.tip.created': 'Создано {when}',
   'boards.tip.updated': 'Обновлено {when}',
   'boards.age.now': 'сейчас',
   'boards.age.min': '{n} мин',

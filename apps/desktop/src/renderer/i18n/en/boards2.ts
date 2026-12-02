@@ -128,6 +128,7 @@ export const enBoards2: DictShape<typeof ruBoards2> = {
   'boards.tip.dueOverdue': 'Due: {date} (overdue)',
   'boards.tip.assignees': 'Assignees: {names}',
   'boards.tip.noAssignee': 'No assignee',
+  'boards.tip.created': 'Created {when}',
   'boards.tip.updated': 'Updated {when}',
   'boards.age.now': 'now',
   'boards.age.min': '{n}m',
