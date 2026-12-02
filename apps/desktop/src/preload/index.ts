@@ -21,6 +21,7 @@ const api: CalabaApi = {
     onSsoResult: (cb) => on(IPC.authSsoResult, cb),
     restore: () => ipcRenderer.invoke(IPC.authRestore),
     login: (a) => ipcRenderer.invoke(IPC.authLogin, a),
+    loginTwoFactor: (a) => ipcRenderer.invoke(IPC.authLoginTwoFactor, a),
     register: (a) => ipcRenderer.invoke(IPC.authRegister, a),
     guestJoin: (code, nickname) => ipcRenderer.invoke(IPC.authGuestJoin, { code, nickname }),
     logout: (all) => ipcRenderer.invoke(IPC.authLogout, all),

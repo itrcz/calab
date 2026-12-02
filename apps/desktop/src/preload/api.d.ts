@@ -51,6 +51,8 @@ export interface CalabaApi {
     /** Restores the stored session (refresh token in OS keychain). Rejects with 'offline' when the server is unreachable. */
     restore(): Promise<AuthSession | null>;
     login(args: LoginArgs): Promise<IpcResult<AuthSession>>;
+    /** The second sign-in step after 401 TWO_FACTOR_REQUIRED (ADR-0178 §5). */
+    loginTwoFactor(args: import('../shared/ipc').LoginTwoFactorArgs): Promise<IpcResult<AuthSession>>;
     register(args: RegisterArgs): Promise<IpcResult<AuthSession>>;
     /** Guest sign-in by a room link (ADR-0016): creates a guest account, keeps its session like a login. */
     guestJoin(code: string, nickname: string): Promise<IpcResult<{ session: AuthSession; roomId: string; workspaceId: string; admission?: unknown }>>;

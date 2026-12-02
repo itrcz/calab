@@ -12,6 +12,7 @@ import {
   type AuthSession,
   type IpcResult,
   type LoginArgs,
+  type LoginTwoFactorArgs,
   type RegisterArgs,
 } from '../shared/ipc';
 import { INSECURE_SERVER_CODE, serverUrlProblem } from '../shared/serverUrl';
@@ -164,6 +165,7 @@ async function readError(res: Response): Promise<ApiErrorJson> {
       message: body.message ?? res.statusText,
       ...(body.field ? { field: body.field } : {}),
       ...(typeof body.reason === 'string' && body.reason ? { reason: body.reason } : {}),
+      ...(typeof body.twoFactorChallenge === 'string' && body.twoFactorChallenge ? { twoFactorChallenge: body.twoFactorChallenge } : {}),
       status: res.status,
     };
   } catch {
@@ -313,7 +315,7 @@ export async function restore(): Promise<AuthSession | null> {
   };
 }
 
-async function authenticate(args: LoginArgs, path: string, body: Record<string, unknown>): Promise<IpcResult<AuthSession>> {
+async function authenticate(args: Pick<LoginArgs, 'serverUrl'>, path: string, body: Record<string, unknown>): Promise<IpcResult<AuthSession>> {
   const started = ++authEpoch;
   ssoBroker.invalidateForAccountSwitch();
   const base = normalizeServerUrl(args.serverUrl);
@@ -346,6 +348,15 @@ export function login(args: LoginArgs): Promise<IpcResult<AuthSession>> {
   return authenticate(args, '/api/auth/login', {
     email: args.email,
     password: args.password,
+    deviceName: deviceName(),
+  });
+}
+
+/** The second sign-in step (ADR-0178 §5): the session is created only here. */
+export function loginTwoFactor(args: LoginTwoFactorArgs): Promise<IpcResult<AuthSession>> {
+  return authenticate(args, '/api/auth/login/two-factor', {
+    challenge: args.challenge,
+    code: args.code,
     deviceName: deviceName(),
   });
 }
