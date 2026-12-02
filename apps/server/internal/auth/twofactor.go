@@ -309,10 +309,11 @@ func ReevaluateWorkspaceTwoFactor(ctx context.Context, q *sqlc.Queries, ws uuid.
 	return reevaluateTwoFactor(ctx, q, ws, nil)
 }
 
-// ReevaluateMemberTwoFactor queues, in q's transaction, the notice of user's role in ws changing
-// across guest (identitypolicy.TwoFactorExempt) while ws requires two-factor authentication: the
-// gateway and the RTC sweep decide that person's sessions of ws again at once — a guest made a
-// member without a factor is closed out, a member made a guest is let in. Nothing otherwise.
+// ReevaluateMemberTwoFactor queues, in q's transaction, the notice of user's exemption in ws
+// changing (identitypolicy.TwoFactorExempt: the built-in role across guest, or the roles given to
+// a guest) while ws requires two-factor authentication: the gateway and the RTC sweep decide that
+// person's sessions of ws again at once — a guest made a member without a factor is closed out, a
+// member made a guest is let in. Nothing otherwise.
 func ReevaluateMemberTwoFactor(ctx context.Context, q *sqlc.Queries, ws, user uuid.UUID) error {
 	w, err := q.GetWorkspace(ctx, ws)
 	if err != nil || !w.RequireTwoFactor {

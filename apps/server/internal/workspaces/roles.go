@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/auth"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
@@ -685,6 +686,13 @@ func (h *Handlers) setMemberRoles(w http.ResponseWriter, r *http.Request) error 
 				if err := q.RemoveMemberRole(r.Context(), sqlc.RemoveMemberRoleParams{WorkspaceID: wsID, UserID: target, RoleID: id}); err != nil {
 					return err
 				}
+			}
+		}
+		// A guest is outside the two-factor requirement only while its roles stay within the
+		// guest set (identitypolicy.TwoFactorExempt, ADR-0178 §8): decide its sessions again.
+		if base == perm.RoleGuest {
+			if err := auth.ReevaluateMemberTwoFactor(r.Context(), q, wsID, target); err != nil {
+				return err
 			}
 		}
 		return guard.check(r.Context(), q, wsID)

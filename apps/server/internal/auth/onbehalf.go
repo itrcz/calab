@@ -9,6 +9,7 @@ import (
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/identitypolicy"
+	"github.com/calaba/calaba/server/internal/perm"
 	"github.com/google/uuid"
 )
 
@@ -169,7 +170,7 @@ func (s *Service) checkOnBehalfWorkspace(ctx context.Context, q *sqlc.Queries, i
 	if st.PolicyMode == "enforced" || (st.DirectoryRequired && (!st.DirectoryActive || !st.DirectoryFresh)) {
 		return ErrOnBehalfIdentity
 	}
-	if !identitypolicy.MachineTwoFactorSatisfied(st.RequireTwoFactor, st.OwnerRole, st.OwnerTwoFactor) {
+	if !identitypolicy.MachineTwoFactorSatisfied(st.RequireTwoFactor, st.OwnerRole, perm.Bits(uint64(st.OwnerRolePermissions)), st.OwnerTwoFactor) { //nolint:gosec // bit mask round-trip
 		return ErrOnBehalfTwoFactor
 	}
 	if id.ForMember { // ADR-0111: the member's own consent for this bot in this very workspace

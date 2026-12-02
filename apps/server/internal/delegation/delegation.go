@@ -18,6 +18,7 @@ import (
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/identitypolicy"
+	"github.com/calaba/calaba/server/internal/perm"
 )
 
 // ReasonNotEligible marks a member who cannot consent here (a guest role or account, a bot, a
@@ -84,7 +85,7 @@ func Check(ctx context.Context, q *sqlc.Queries, ws, bot, user uuid.UUID) error 
 	if st.PolicyMode == "enforced" || (st.DirectoryRequired && (!st.DirectoryActive || !st.DirectoryFresh)) {
 		return auth.ErrOnBehalfIdentity
 	}
-	if !identitypolicy.MachineTwoFactorSatisfied(st.RequireTwoFactor, st.OwnerRole, st.OwnerTwoFactor) {
+	if !identitypolicy.MachineTwoFactorSatisfied(st.RequireTwoFactor, st.OwnerRole, perm.Bits(uint64(st.OwnerRolePermissions)), st.OwnerTwoFactor) { //nolint:gosec // bit mask round-trip
 		return auth.ErrOnBehalfTwoFactor
 	}
 	return nil

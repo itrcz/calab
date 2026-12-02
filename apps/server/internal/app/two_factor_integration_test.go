@@ -28,6 +28,7 @@ import (
 	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/identitypolicy"
 	"github.com/calaba/calaba/server/internal/mail"
+	"github.com/calaba/calaba/server/internal/perm"
 	"github.com/calaba/calaba/server/internal/redisx"
 	"github.com/calaba/calaba/server/internal/rtc"
 	"github.com/calaba/calaba/server/internal/twofactor"
@@ -57,6 +58,19 @@ func tfSecret(t *testing.T, b32 string) []byte {
 // tfCode is the TOTP code of secret at the current step + d.
 func tfCode(secret []byte, d int64) string {
 	return twofactor.HOTP(secret, uint64(twofactor.Step(time.Now())+d)) //nolint:gosec // positive
+}
+
+// tfSettle delivers the identity notices queued so far (the switch of the requirement, earlier
+// role changes) and lets the gateway take them in. A connection opened after it holds a fresh
+// lease (identitypolicy.ReadLeaseTTL, re-checked in its second half), so within gw.wait only a
+// notice of its own closes it: a test of "at once" then fails without that notice instead of
+// passing on a late notice of something else.
+func tfSettle(t *testing.T) {
+	t.Helper()
+	if err := testApp.DeliverIdentityInvalidations(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
 }
 
 // tfReset forgets the last accepted step and the account's code-check bucket, so a test can use
@@ -645,6 +659,7 @@ func TestTwoFactorGuestRole(t *testing.T) {
 		return false
 	}
 	// guest → member: the open connection of the visitor (no factor) is closed out at once.
+	tfSettle(t)
 	g := dialGW(t)
 	defer func() { _ = g.ws.CloseNow() }()
 	if !listed(g.identify(visitor.token)) {
@@ -685,6 +700,88 @@ func TestTwoFactorGuestRole(t *testing.T) {
 	}
 	if s := summary(); s.GetMembersTotal() != 3 || without(s)[member.id] || !without(s)[visitor.id] {
 		t.Fatalf("summary after the transitions: %v", s)
+	}
+}
+
+// The guest exemption covers a guest only while its roles carry nothing beyond the guest set
+// (perm.GuestMax): a role given to a guest may hold any bit (MANAGE_WORKSPACE passes
+// requireManage for a guest, ADMINISTRATOR opens every public room), and such a person is not
+// "a guest who sees little" — the requirement applies like to a member: REST, the switch itself
+// (an exempt guest must never turn the requirement off), the summary, requiredBy and the open
+// connection, re-decided at once when the roles of a guest change.
+func TestTwoFactorGuestWithRoles(t *testing.T) {
+	o := owner(t)
+	base := createWorkspace(t, o, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE)
+	admin := register(t, invite(t, o, base.GetId()))
+	ws := createWorkspace(t, admin, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE)
+	wid := ws.GetId()
+	visitor := register(t, invite(t, o, base.GetId()))
+	lobby := textRoom(t, admin, wid, "lobby", false)
+	var link v1.CreateRoomInviteResponse
+	admin.must(201, "POST", "/api/rooms/"+lobby+"/invites", &v1.CreateRoomInviteRequest{}, &link)
+	tfFresh(visitor.client).must(200, "POST", "/api/room-invites/"+link.GetInvite().GetCode()+"/join", nil, nil)
+	tag := newRole(t, admin, wid, "подрядчик", perm.SendMessages|perm.AttachFiles)
+	ops := newRole(t, admin, wid, "настройки", perm.ManageWorkspace)
+	if st, _ := setMemberRoles(admin, wid, visitor.id, tag.GetId()); st != 200 {
+		t.Fatalf("tag role: %d %s", st, admin.lastBody)
+	}
+	tfEnable(t, admin)
+	on, off := true, false
+	admin.must(200, "PATCH", "/api/workspaces/"+wid, &v1.UpdateWorkspaceRequest{RequireTwoFactor: &on}, nil)
+	tfFresh(admin.client)
+	requiredBy := func() []string {
+		var st v1.TwoFactorStatus
+		visitor.must(200, "GET", "/api/me/two-factor", nil, &st)
+		return st.GetRequiredBy()
+	}
+	summary := func() *v1.WorkspaceTwoFactorSummary {
+		var sum v1.WorkspaceTwoFactorSummary
+		admin.must(200, "GET", "/api/workspaces/"+wid+"/two-factor/summary", nil, &sum)
+		return &sum
+	}
+	// A guest with a role inside the guest set stays exempt.
+	visitor.must(200, "GET", "/api/rooms/"+lobby, nil, nil)
+	if r, s := requiredBy(), summary(); len(r) != 0 || s.GetMembersTotal() != 1 {
+		t.Fatalf("plain guest: requiredBy %v, summary %v", r, s)
+	}
+	tfSettle(t)
+	g := dialGW(t)
+	defer func() { _ = g.ws.CloseNow() }()
+	g.identify(visitor.token)
+
+	// A role beyond the guest set: the requirement applies, at once.
+	if st, _ := setMemberRoles(admin, wid, visitor.id, tag.GetId(), ops.GetId()); st != 200 {
+		t.Fatalf("ops role: %d %s", st, admin.lastBody)
+	}
+	g.wait("access update TWO_FACTOR_REQUIRED", func(e *v1.DispatchEvent) bool {
+		a := e.GetWorkspaceIdentityAccessUpdate().GetAccess()
+		return a.GetWorkspaceId() == wid && a.GetReason() == v1.IdentityAccessReason_IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED
+	})
+	visitor.must(403, "GET", "/api/rooms/"+lobby, nil, nil)
+	if apiError(t, visitor.client).GetCode() != v1.ErrorCode_ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED {
+		t.Fatalf("guest with MANAGE_WORKSPACE: %s", visitor.lastBody)
+	}
+	// It cannot turn the requirement off or read who lacks the factor.
+	visitor.must(403, "PATCH", "/api/workspaces/"+wid, &v1.UpdateWorkspaceRequest{RequireTwoFactor: &off}, nil)
+	visitor.must(403, "GET", "/api/workspaces/"+wid+"/two-factor/summary", nil, nil)
+	var got v1.GetWorkspaceResponse
+	admin.must(200, "GET", "/api/workspaces/"+wid, nil, &got)
+	if !got.GetWorkspace().GetRequireTwoFactor() {
+		t.Fatal("an exempt guest turned the requirement off")
+	}
+	if r, s := requiredBy(), summary(); len(r) != 1 || r[0] != wid || s.GetMembersTotal() != 2 || s.GetMembersWithout() != 1 || s.GetUserIdsWithout()[0] != visitor.id {
+		t.Fatalf("guest with MANAGE_WORKSPACE: requiredBy %v, summary %v", r, s)
+	}
+	// The role taken away: a plain guest again, let in at once.
+	if st, _ := setMemberRoles(admin, wid, visitor.id, tag.GetId()); st != 200 {
+		t.Fatalf("role removal: %d %s", st, admin.lastBody)
+	}
+	g.wait("workspace opened", func(e *v1.DispatchEvent) bool {
+		return e.GetWorkspaceCreate().GetSnapshot().GetWorkspace().GetId() == wid
+	})
+	visitor.must(200, "GET", "/api/rooms/"+lobby, nil, nil)
+	if r := requiredBy(); len(r) != 0 {
+		t.Fatalf("plain guest again: requiredBy %v", r)
 	}
 }
 

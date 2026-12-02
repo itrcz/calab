@@ -199,10 +199,13 @@ type Directory struct {
 
 // State is a coherent database snapshot. Membership is checked independently of tombstones.
 type State struct {
-	Principal                                    Principal
-	WorkspaceID                                  uuid.UUID
-	Member                                       bool
-	BuiltinRole                                  string
+	Principal   Principal
+	WorkspaceID uuid.UUID
+	Member      bool
+	BuiltinRole string
+	// RolePermissions: the OR of the permissions of the member's roles in the workspace
+	// (perm.Member.Raw); TwoFactorExempt reads it.
+	RolePermissions                              perm.Bits
 	Suspended, WorkspaceSuspended, RecoveryReady bool
 	AccessVersion                                int64
 	Policy                                       Policy
@@ -494,14 +497,14 @@ func Evaluate(now time.Time, s State, op Operation) Decision {
 
 // TwoFactorSatisfied is the two-factor rule of a workspace session (ADR-0178 §8), the one place
 // it is decided. Without Workspace.require_two_factor everyone passes. With it: a guest of the
-// workspace passes (TwoFactorExempt); a local-account session (an MCP session too: it inherits the
+// workspace whose roles stay within the guest set passes (TwoFactorExempt); a local-account session (an MCP session too: it inherits the
 // mark of its consent) passes only when the account has a confirmed factor and this session
 // presented the second factor after that confirmation; a workspace_sso session passes in its own
 // workspace (the IdP owns the second factor; Evaluate has already confined it to that workspace);
 // the owner's recovery session passes (the repair key). Bots never reach Evaluate as sessions
 // (auth.CheckWorkspace); a bot on behalf of a person uses MachineTwoFactorSatisfied.
 func TwoFactorSatisfied(s State, p Principal) bool {
-	if !s.RequireTwoFactor || TwoFactorExempt(s.BuiltinRole) {
+	if !s.RequireTwoFactor || TwoFactorExempt(s.BuiltinRole, s.RolePermissions) {
 		return true
 	}
 	switch p.Authority {
@@ -516,23 +519,30 @@ func TwoFactorSatisfied(s State, p Principal) bool {
 }
 
 // TwoFactorExempt reports whether a person with this highest built-in role in a workspace
-// (workspace_members.role, perm.Member.Role) is outside its two-factor requirement: a guest of
-// the workspace is (ADR-0178 §8, owner's clarification 2026-12-02) — a room-link guest account
-// or a registered account alike, it sees only the rooms it was let into. Decided by the role
-// alone, never by users.is_guest: a promoted guest account (the role is member or above) is
-// covered. Only MANAGE_MEMBERS changes the role (nobody their own), and a change across guest
-// re-evaluates the person's sessions at once (auth.ReevaluateMemberTwoFactor). The SQL of
-// TwoFactorRequiredBy and WorkspaceTwoFactorSummary repeats this rule (m.role <> 'guest').
-func TwoFactorExempt(builtinRole string) bool {
-	return perm.Role(builtinRole) == perm.RoleGuest
+// (workspace_members.role, perm.Member.Role) and this OR of the permissions of their roles there
+// (perm.Member.Raw) is outside its two-factor requirement: a guest of the workspace is (ADR-0178
+// §8, owner's clarification 2026-12-02) — a room-link guest account or a registered account
+// alike, it sees only the rooms it was let into — while its roles carry nothing beyond the guest
+// set (perm.GuestMax). A role given to a guest may hold any bit, and a guest passes
+// MANAGE_WORKSPACE checks with one (the switch of the requirement itself among them) and sees
+// every public room with ADMINISTRATOR: such a person is covered like a member. Decided by the
+// role and its bits, never by users.is_guest: a promoted guest account (the role is member or
+// above) is covered. Only MANAGE_MEMBERS / MANAGE_ROLES change them (nobody their own built-in
+// role, and a guest never assigns roles), and a change re-evaluates the person's sessions at once
+// (auth.ReevaluateMemberTwoFactor); an edit of a role's own permissions is seen by REST at once
+// and by open connections when their lease is next checked (ReadLeaseTTL). The SQL of
+// TwoFactorRequiredBy and WorkspaceTwoFactorSummary repeats this rule.
+func TwoFactorExempt(builtinRole string, rolePermissions perm.Bits) bool {
+	return perm.Role(builtinRole) == perm.RoleGuest && rolePermissions&^perm.GuestMax == 0
 }
 
 // MachineTwoFactorSatisfied is the rule for a bot acting on behalf of a person (ADR-0106,
 // ADR-0111): in a workspace that requires two-factor authentication the person must have a
-// confirmed factor (the bot itself has no session to mark), unless the person is a guest of the
-// workspace (TwoFactorExempt; personRole is the person's workspace_members.role there).
-func MachineTwoFactorSatisfied(required bool, personRole string, personHasFactor bool) bool {
-	return !required || TwoFactorExempt(personRole) || personHasFactor
+// confirmed factor (the bot itself has no session to mark), unless the person is an exempt guest
+// of the workspace (TwoFactorExempt; personRole and personPermissions are the person's
+// workspace_members.role and the OR of their roles' permissions there).
+func MachineTwoFactorSatisfied(required bool, personRole string, personPermissions perm.Bits, personHasFactor bool) bool {
+	return !required || TwoFactorExempt(personRole, personPermissions) || personHasFactor
 }
 
 // EvaluateEnforcement checks the proofs and recovery kit needed before enabling enforced.

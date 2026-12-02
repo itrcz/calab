@@ -3,6 +3,8 @@ package identitypolicy
 import (
 	"testing"
 	"time"
+
+	"github.com/calaba/calaba/server/internal/perm"
 )
 
 // The two-factor rule of a workspace (ADR-0178 §8) inside Evaluate.
@@ -57,6 +59,19 @@ func TestTwoFactorRequirement(t *testing.T) {
 			s.Principal.Guest, s.BuiltinRole = true, "member"
 			s.TwoFactorConfirmedAt, s.Principal.SecondFactorAt = time.Time{}, time.Time{}
 		}), WorkspaceRead, false},
+		// A guest with a role beyond the guest set is covered like a member; within it — exempt.
+		{"guest with MANAGE_WORKSPACE", required(func(s *State) {
+			s.BuiltinRole, s.RolePermissions = "guest", perm.GuestMax|perm.ManageWorkspace
+			s.TwoFactorConfirmedAt, s.Principal.SecondFactorAt = time.Time{}, time.Time{}
+		}), WorkspaceRead, false},
+		{"room-link guest account with ADMINISTRATOR", required(func(s *State) {
+			s.Principal.Guest, s.BuiltinRole, s.RolePermissions = true, "guest", perm.Administrator
+			s.TwoFactorConfirmedAt, s.Principal.SecondFactorAt = time.Time{}, time.Time{}
+		}), RTC, false},
+		{"guest with the whole guest set", required(func(s *State) {
+			s.BuiltinRole, s.RolePermissions = "guest", perm.GuestMax
+			s.TwoFactorConfirmedAt, s.Principal.SecondFactorAt = time.Time{}, time.Time{}
+		}), WorkspaceRead, true},
 		{"admin without the mark", required(func(s *State) {
 			s.BuiltinRole = "admin"
 			s.Principal.SecondFactorAt = time.Time{}
@@ -101,11 +116,28 @@ func TestTwoFactorRequirement(t *testing.T) {
 	if d := Evaluate(testNow, b, WorkspaceRead); d.Allowed {
 		t.Fatal("bot through Evaluate")
 	}
-	if !MachineTwoFactorSatisfied(false, "member", false) || !MachineTwoFactorSatisfied(true, "member", true) || MachineTwoFactorSatisfied(true, "member", false) {
+	if !MachineTwoFactorSatisfied(false, "member", 0, false) || !MachineTwoFactorSatisfied(true, "member", 0, true) || MachineTwoFactorSatisfied(true, "member", 0, false) {
 		t.Fatal("MachineTwoFactorSatisfied")
 	}
 	// A guest of the workspace is exempt on behalf too; a non-member ("") or any other role is not.
-	if !MachineTwoFactorSatisfied(true, "guest", false) || MachineTwoFactorSatisfied(true, "", false) || MachineTwoFactorSatisfied(true, "owner", false) {
+	if !MachineTwoFactorSatisfied(true, "guest", perm.GuestMax, false) || MachineTwoFactorSatisfied(true, "", 0, false) || MachineTwoFactorSatisfied(true, "owner", 0, false) {
 		t.Fatal("MachineTwoFactorSatisfied: guest exemption")
+	}
+	// Not with a role beyond the guest set (review of CBF-226: a guest with MANAGE_WORKSPACE could
+	// turn the requirement off): every such bit ends the exemption, the guest set itself does not.
+	if MachineTwoFactorSatisfied(true, "guest", perm.GuestMax|perm.ManageWorkspace, false) || !MachineTwoFactorSatisfied(true, "guest", perm.ManageWorkspace, true) {
+		t.Fatal("MachineTwoFactorSatisfied: a guest with a role beyond the guest set")
+	}
+	for bit := perm.Bits(1); bit != 0; bit <<= 1 {
+		if got, want := TwoFactorExempt("guest", bit), bit&perm.GuestMax != 0; got != want {
+			t.Fatalf("TwoFactorExempt(guest, %#x) = %v", uint64(bit), got)
+		}
+		if TwoFactorExempt("member", bit) || TwoFactorExempt("", bit) {
+			t.Fatalf("TwoFactorExempt(not a guest, %#x)", uint64(bit))
+		}
+	}
+	// The SQL of TwoFactorRequiredBy and WorkspaceTwoFactorSummary spells the guest set as a number.
+	if perm.GuestMax != 16503 {
+		t.Fatalf("perm.GuestMax = %d: update ~16503 in db/queries/two_factor.sql", uint64(perm.GuestMax))
 	}
 }

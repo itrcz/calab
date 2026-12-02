@@ -265,6 +265,8 @@ EXISTS(SELECT FROM billing_accounts ba WHERE ba.workspace_id=w.id AND ba.status=
 EXISTS(SELECT FROM member_roles mr JOIN workspace_roles wr ON wr.id=mr.role_id WHERE mr.workspace_id=w.id AND mr.user_id=u.id AND (wr.permissions & 25769803776::bigint)<>0)::boolean AS billing_payer,
 (m.user_id IS NOT NULL)::boolean AS member,
 COALESCE(CASE WHEN w.owner_id=u.id AND m.role='owner' THEN 'owner' WHEN m.role='owner' THEN 'member' ELSE m.role END,'')::text AS builtin_role,
+-- ADR-0178 §8: the OR of the permissions of the member's roles (perm.Member.Raw): a guest is exempt only within perm.GuestMax.
+COALESCE((SELECT bit_or(wr.permissions) FROM member_roles mr JOIN workspace_roles wr ON wr.id=mr.role_id WHERE mr.workspace_id=w.id AND mr.user_id=u.id),0)::bigint AS role_permissions,
 (COALESCE(x.status='suspended',false) OR EXISTS(SELECT FROM workspace_bans b WHERE b.workspace_id=w.id AND (b.user_id=u.id OR b.email=u.email)))::boolean AS suspended,
 COALESCE(x.version,1)::bigint AS access_version,
 COALESCE(p.mode,'off')::text AS policy_mode, COALESCE(p.version,1)::bigint AS policy_version,
@@ -327,6 +329,8 @@ EXISTS(SELECT FROM billing_accounts ba WHERE ba.workspace_id=w.id AND ba.status=
 EXISTS(SELECT FROM member_roles mr JOIN workspace_roles wr ON wr.id=mr.role_id WHERE mr.workspace_id=w.id AND mr.user_id=u.id AND (wr.permissions & 25769803776::bigint)<>0)::boolean AS billing_payer,
 (m.user_id IS NOT NULL)::boolean AS member,
 COALESCE(CASE WHEN w.owner_id=u.id AND m.role='owner' THEN 'owner' WHEN m.role='owner' THEN 'member' ELSE m.role END,'')::text AS builtin_role,
+-- ADR-0178 §8: the OR of the permissions of the member's roles (perm.Member.Raw): a guest is exempt only within perm.GuestMax.
+COALESCE((SELECT bit_or(wr.permissions) FROM member_roles mr JOIN workspace_roles wr ON wr.id=mr.role_id WHERE mr.workspace_id=w.id AND mr.user_id=u.id),0)::bigint AS role_permissions,
 (COALESCE(x.status='suspended',false) OR EXISTS(SELECT FROM workspace_bans b WHERE b.workspace_id=w.id AND (b.user_id=u.id OR b.email=u.email)))::boolean AS suspended,
 COALESCE(x.version,1)::bigint AS access_version,
 COALESCE(p.mode,'off')::text AS policy_mode, COALESCE(p.version,1)::bigint AS policy_version,

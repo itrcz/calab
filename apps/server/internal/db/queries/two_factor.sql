@@ -42,9 +42,12 @@ SELECT count(*)::integer FROM user_recovery_codes WHERE user_id = $1 AND used_at
 
 -- name: TwoFactorRequiredBy :many
 -- Workspaces of the user that require two-factor authentication of the user: not those where
--- the user is a guest (identitypolicy.TwoFactorExempt).
+-- the user is an exempt guest (identitypolicy.TwoFactorExempt: the guest role and no role with a
+-- bit outside perm.GuestMax = 16503; a unit test pins the number).
 SELECT w.id FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
-WHERE m.user_id = $1 AND w.require_two_factor AND m.role <> 'guest'
+WHERE m.user_id = $1 AND w.require_two_factor
+  AND (m.role <> 'guest' OR EXISTS(SELECT FROM member_roles mr JOIN workspace_roles wr ON wr.id = mr.role_id
+      WHERE mr.workspace_id = m.workspace_id AND mr.user_id = m.user_id AND (wr.permissions & ~16503::bigint) <> 0))
 ORDER BY w.id;
 
 -- name: MarkSessionSecondFactor :one
@@ -70,11 +73,14 @@ SELECT * FROM account_security_events WHERE user_id = $1 ORDER BY id DESC LIMIT 
 UPDATE workspaces SET require_two_factor = sqlc.arg('on') WHERE id = sqlc.arg(id) AND require_two_factor <> sqlc.arg('on');
 
 -- name: WorkspaceTwoFactorSummary :many
--- The people the requirement applies to (no bots, no guests of the workspace:
--- identitypolicy.TwoFactorExempt) and whether each has a confirmed factor (the warning before
--- the switch, the member list of an administrator). A promoted guest account counts.
+-- The people the requirement applies to (no bots, no exempt guests of the workspace:
+-- identitypolicy.TwoFactorExempt, the rule of TwoFactorRequiredBy) and whether each has a
+-- confirmed factor (the warning before the switch, the member list of an administrator). A
+-- promoted guest account counts, a guest with a role beyond the guest set too.
 SELECT m.user_id, (t.confirmed_at IS NOT NULL)::boolean AS enabled
 FROM workspace_members m JOIN users u ON u.id = m.user_id
 LEFT JOIN user_two_factor t ON t.user_id = m.user_id
-WHERE m.workspace_id = $1 AND NOT u.is_bot AND m.role <> 'guest' AND u.disabled_at IS NULL
+WHERE m.workspace_id = $1 AND NOT u.is_bot AND u.disabled_at IS NULL
+  AND (m.role <> 'guest' OR EXISTS(SELECT FROM member_roles mr JOIN workspace_roles wr ON wr.id = mr.role_id
+      WHERE mr.workspace_id = m.workspace_id AND mr.user_id = m.user_id AND (wr.permissions & ~16503::bigint) <> 0))
 ORDER BY m.user_id;

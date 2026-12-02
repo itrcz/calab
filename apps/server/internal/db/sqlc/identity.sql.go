@@ -1149,6 +1149,7 @@ EXISTS(SELECT FROM billing_accounts ba WHERE ba.workspace_id=w.id AND ba.status=
 EXISTS(SELECT FROM member_roles mr JOIN workspace_roles wr ON wr.id=mr.role_id WHERE mr.workspace_id=w.id AND mr.user_id=u.id AND (wr.permissions & 25769803776::bigint)<>0)::boolean AS billing_payer,
 (m.user_id IS NOT NULL)::boolean AS member,
 COALESCE(CASE WHEN w.owner_id=u.id AND m.role='owner' THEN 'owner' WHEN m.role='owner' THEN 'member' ELSE m.role END,'')::text AS builtin_role,
+COALESCE((SELECT bit_or(wr.permissions) FROM member_roles mr JOIN workspace_roles wr ON wr.id=mr.role_id WHERE mr.workspace_id=w.id AND mr.user_id=u.id),0)::bigint AS role_permissions,
 (COALESCE(x.status='suspended',false) OR EXISTS(SELECT FROM workspace_bans b WHERE b.workspace_id=w.id AND (b.user_id=u.id OR b.email=u.email)))::boolean AS suspended,
 COALESCE(x.version,1)::bigint AS access_version,
 COALESCE(p.mode,'off')::text AS policy_mode, COALESCE(p.version,1)::bigint AS policy_version,
@@ -1214,6 +1215,7 @@ type GetIdentityGateStateRow struct {
 	BillingPayer                bool
 	Member                      bool
 	BuiltinRole                 string
+	RolePermissions             int64
 	Suspended                   bool
 	AccessVersion               int64
 	PolicyMode                  string
@@ -1268,6 +1270,7 @@ type GetIdentityGateStateRow struct {
 // A single MVCC snapshot; transaction-sensitive callers use Queries.WithTx and locks.
 // ADR-0178: the workspace requires two-factor authentication; when the account's factor was confirmed.
 // ADR-0087: a holder of BILLING_TOPUP / BILLING_MANAGE (bits 33, 34) keeps the billing scope under a billing suspension.
+// ADR-0178 §8: the OR of the permissions of the member's roles (perm.Member.Raw): a guest is exempt only within perm.GuestMax.
 // identitypolicy.PlanGrantsIdentity: a stored boolean corporate_identity decides (custom plan, superadmin
 // override of Team / Business; ADR-0113), else Business (enterprise) only.
 func (q *Queries) GetIdentityGateState(ctx context.Context, arg GetIdentityGateStateParams) (GetIdentityGateStateRow, error) {
@@ -1310,6 +1313,7 @@ func (q *Queries) GetIdentityGateState(ctx context.Context, arg GetIdentityGateS
 		&i.BillingPayer,
 		&i.Member,
 		&i.BuiltinRole,
+		&i.RolePermissions,
 		&i.Suspended,
 		&i.AccessVersion,
 		&i.PolicyMode,
@@ -1372,6 +1376,7 @@ EXISTS(SELECT FROM billing_accounts ba WHERE ba.workspace_id=w.id AND ba.status=
 EXISTS(SELECT FROM member_roles mr JOIN workspace_roles wr ON wr.id=mr.role_id WHERE mr.workspace_id=w.id AND mr.user_id=u.id AND (wr.permissions & 25769803776::bigint)<>0)::boolean AS billing_payer,
 (m.user_id IS NOT NULL)::boolean AS member,
 COALESCE(CASE WHEN w.owner_id=u.id AND m.role='owner' THEN 'owner' WHEN m.role='owner' THEN 'member' ELSE m.role END,'')::text AS builtin_role,
+COALESCE((SELECT bit_or(wr.permissions) FROM member_roles mr JOIN workspace_roles wr ON wr.id=mr.role_id WHERE mr.workspace_id=w.id AND mr.user_id=u.id),0)::bigint AS role_permissions,
 (COALESCE(x.status='suspended',false) OR EXISTS(SELECT FROM workspace_bans b WHERE b.workspace_id=w.id AND (b.user_id=u.id OR b.email=u.email)))::boolean AS suspended,
 COALESCE(x.version,1)::bigint AS access_version,
 COALESCE(p.mode,'off')::text AS policy_mode, COALESCE(p.version,1)::bigint AS policy_version,
@@ -1440,6 +1445,7 @@ type GetIdentityGateStatesRow struct {
 	BillingPayer                bool
 	Member                      bool
 	BuiltinRole                 string
+	RolePermissions             int64
 	Suspended                   bool
 	AccessVersion               int64
 	PolicyMode                  string
@@ -1497,6 +1503,7 @@ type GetIdentityGateStatesRow struct {
 // GetIdentityGateStateRow.
 // ADR-0178: the workspace requires two-factor authentication; when the account's factor was confirmed.
 // ADR-0087: a holder of BILLING_TOPUP / BILLING_MANAGE (bits 33, 34) keeps the billing scope under a billing suspension.
+// ADR-0178 §8: the OR of the permissions of the member's roles (perm.Member.Raw): a guest is exempt only within perm.GuestMax.
 // identitypolicy.PlanGrantsIdentity: a stored boolean corporate_identity decides (custom plan, superadmin
 // override of Team / Business; ADR-0113), else Business (enterprise) only.
 func (q *Queries) GetIdentityGateStates(ctx context.Context, arg GetIdentityGateStatesParams) ([]GetIdentityGateStatesRow, error) {
@@ -1545,6 +1552,7 @@ func (q *Queries) GetIdentityGateStates(ctx context.Context, arg GetIdentityGate
 			&i.BillingPayer,
 			&i.Member,
 			&i.BuiltinRole,
+			&i.RolePermissions,
 			&i.Suspended,
 			&i.AccessVersion,
 			&i.PolicyMode,
