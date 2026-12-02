@@ -187,6 +187,19 @@ export function useBoardHotkeys(workspaceId: string, boardId: string): void {
             ui.openTask(task.id);
             window.setTimeout(() => document.querySelector<HTMLTextAreaElement>('[data-testid=task-title]')?.focus(), 50);
             return true;
+          case 'newSubtask':
+            // ⌘⇧O: «Создать связанную → Подзадачу» on the focused task.
+            if (!task || !mayEditTask(task, perms, me) || !hasBit(perms, CREATE_TASKS)) return false;
+            if (!featureOn(useBoards.getState().boards[task.boardId]?.disabledFeatures, BoardFeature.SUBTASKS)) return false;
+            if (scoped || task.parentId) return false; // one subtask level (ADR-0042)
+            ui.openCreate({ boardId: task.boardId, parentId: task.id });
+            return true;
+          case 'markSub':
+            // ⌘⇧P: «Отметить как → Подзадача от…» — the picker on the card, or in the open task.
+            if (!task || !mayEditTask(task, perms, me)) return false;
+            ui.openMenu(task.id, 'markSub');
+            reveal(task.id);
+            return true;
           case 'status':
           case 'assignee':
           case 'priority':

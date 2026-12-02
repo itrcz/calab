@@ -749,7 +749,13 @@ export const ListRow = memo(function ListRow({
   const createdAt = task.createdAt ? timestampMs(task.createdAt) : 0;
   const cell = 'grid shrink-0 place-items-center rounded-[var(--radius-icon)] hover:bg-hover disabled:hover:bg-transparent';
   return (
-    <TaskContextMenu task={task} canEdit={canEdit} canArchive={mayArchiveTask(task, perms, me)} manage={false}>
+    <TaskContextMenu
+      task={task}
+      canEdit={canEdit}
+      canArchive={mayArchiveTask(task, perms, me)}
+      manage={false}
+      markReq={menu === 'markSub' ? { open: true, onOpenChange: (v) => !v && useBoardsUi.getState().closeMenu() } : null}
+    >
       <div
         data-selected={selected || undefined}
         data-testid="list-row"

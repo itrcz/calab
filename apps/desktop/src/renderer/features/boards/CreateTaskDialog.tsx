@@ -1,4 +1,4 @@
-import { BoardFeature, TaskPriority, BoardStatusType } from '@calaba/protocol';
+import { BoardFeature, TaskPriority, BoardStatusType, TaskRelationKind } from '@calaba/protocol';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { BadgeCheck, CalendarClock, CalendarPlus, Check, Diamond, FolderKanban, Paperclip, SquareKanban, Tag, Triangle, UserRound } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -12,7 +12,7 @@ import { isUploading, readyIds, roomLeft } from '../../lib/boards/pendingFiles';
 import { addAssignee, draftsOf, removeAssignee, type AssigneeDraft } from '../../lib/boards/assignees';
 import { MOD } from '../../components/ui';
 import { uploadFile } from '../../lib/api/endpoints';
-import { createTask, openTaskAnywhere } from '../../services/boards';
+import { createTask, openTaskAnywhere, setRelation, updateTask } from '../../services/boards';
 import { boardsApi } from '../../services/boardsApi';
 import { useBoards, workspaceBoards } from '../../stores/boards';
 import { menuBox, menuItem } from '../shell/menu';
@@ -55,12 +55,14 @@ export function CreateTaskDialog(): ReactNode {
   if (!req) return null;
   return (
     <Dialog
-      key={`${req.boardId}:${req.statusId ?? ''}:${req.priority ?? ''}:${req.parentId ?? ''}:${req.fromMessage?.id ?? ''}`}
+      key={`${req.boardId}:${req.statusId ?? ''}:${req.priority ?? ''}:${req.parentId ?? ''}:${req.fromMessage?.id ?? ''}:${req.markParentOf ?? ''}:${req.blockRelation?.otherId ?? ''}`}
       initialBoard={req.boardId}
       statusId={req.statusId}
       initialPriority={req.priority}
       parentId={req.parentId}
       fromMessage={req.fromMessage}
+      markParentOf={req.markParentOf}
+      blockRelation={req.blockRelation}
     />
   );
 }
@@ -101,6 +103,8 @@ function Dialog({
   initialPriority,
   parentId,
   fromMessage,
+  markParentOf,
+  blockRelation,
 }: {
   initialBoard: string;
   statusId?: string | undefined;
@@ -108,6 +112,8 @@ function Dialog({
   initialPriority?: TaskPriority | undefined;
   parentId?: string | undefined;
   fromMessage?: { id: string; text: string } | undefined;
+  markParentOf?: string | undefined;
+  blockRelation?: { otherId: string; direction: 'blocks' | 'blocked' } | undefined;
 }): ReactNode {
   const [boardId, setBoardId] = useState(initialBoard);
   const board = useBoards((s) => s.boards[boardId]);
@@ -230,6 +236,13 @@ function Dialog({
     });
     setBusy(false);
     if (!made) return;
+    // «Создать связанную»: the made task takes its place in the relation right away —
+    // a failing link (feature off, limits) keeps the task, the toast already said it exists.
+    if (markParentOf && markParentOf !== made.id) void updateTask(markParentOf, { parentId: made.id });
+    if (blockRelation && blockRelation.otherId !== made.id) {
+      const [a, b] = blockRelation.direction === 'blocks' ? [made.id, blockRelation.otherId] : [blockRelation.otherId, made.id];
+      void setRelation(a, b, TaskRelationKind.BLOCKS, true);
+    }
     if (fromMessage) useBoardsUi.getState().setLastBoard(board.workspaceId, boardId);
     useToasts.getState().push('success', t('boards.created', { key: made.key }), {
       label: t('boards.open'),
