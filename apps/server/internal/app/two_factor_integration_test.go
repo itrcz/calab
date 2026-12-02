@@ -555,6 +555,139 @@ func TestTwoFactorWorkspaceRequirement(t *testing.T) {
 	b.must(200, "GET", "/api/rooms/"+room, nil, nil)
 }
 
+// The guest exemption is by the role in the workspace (ADR-0178 §8, owner's clarification
+// 2026-12-02): a registered account with the guest role and a room-link guest pass REST and
+// READY, are not counted in the summary and the workspace is not in their requiredBy (so it does
+// not block disabling their own factor); a promoted guest account (member role) is denied. A role
+// change across guest re-decides the person's open connection at once, both ways. Guests can
+// neither flip the switch nor read the summary.
+func TestTwoFactorGuestRole(t *testing.T) {
+	o := owner(t)
+	base := createWorkspace(t, o, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE)
+	admin := register(t, invite(t, o, base.GetId()))
+	ws := createWorkspace(t, admin, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE)
+	wid := ws.GetId()
+	member := register(t, invite(t, admin, wid))
+	visitor := register(t, invite(t, o, base.GetId())) // a registered account, a guest of ws below
+	lobby := textRoom(t, admin, wid, "lobby", false)
+	var link v1.CreateRoomInviteResponse
+	admin.must(201, "POST", "/api/rooms/"+lobby+"/invites", &v1.CreateRoomInviteRequest{}, &link)
+	code := link.GetInvite().GetCode()
+	tfFresh(visitor.client).must(200, "POST", "/api/room-invites/"+code+"/join", nil, nil)
+	if m := isMember(t, admin, wid, visitor.id); m.GetRole() != v1.WorkspaceRole_WORKSPACE_ROLE_GUEST {
+		t.Fatalf("visitor role %v", m.GetRole())
+	}
+	roomGuest := func(nick string) (*client, string) {
+		var gj v1.JoinRoomInviteResponse
+		tfFresh(&client{t: t}).must(201, "POST", "/api/room-invites/"+code+"/join", &v1.JoinRoomInviteRequest{Nickname: nick}, &gj)
+		return tfFresh(&client{t: t, token: gj.GetTokens().GetAccessToken()}), gj.GetMe().GetUser().GetId()
+	}
+	anon, _ := roomGuest("Гость")
+	promoted, promotedID := roomGuest("Повышенный")
+	tfEnable(t, admin)
+	on := true
+	admin.must(200, "PATCH", "/api/workspaces/"+wid, &v1.UpdateWorkspaceRequest{RequireTwoFactor: &on}, nil)
+	tfFresh(admin.client)
+
+	// A registered account with the guest role and a room-link guest pass; a member does not.
+	visitor.must(200, "GET", "/api/rooms/"+lobby, nil, nil)
+	anon.must(200, "GET", "/api/rooms/"+lobby, nil, nil)
+	member.must(403, "GET", "/api/rooms/"+lobby, nil, nil)
+	// Guests can neither flip the switch nor read the summary.
+	off := false
+	visitor.must(403, "PATCH", "/api/workspaces/"+wid, &v1.UpdateWorkspaceRequest{RequireTwoFactor: &off}, nil)
+	visitor.must(403, "GET", "/api/workspaces/"+wid+"/two-factor/summary", nil, nil)
+	anon.must(403, "GET", "/api/workspaces/"+wid+"/two-factor/summary", nil, nil)
+	// A promoted guest account (users.is_guest stays true, the role is member): denied.
+	admin.must(200, "POST", "/api/workspaces/"+wid+"/members/"+promotedID+"/promote", nil, nil)
+	promoted.must(403, "GET", "/api/rooms/"+lobby, nil, nil)
+	if apiError(t, promoted).GetCode() != v1.ErrorCode_ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED {
+		t.Fatalf("promoted guest: %s", promoted.lastBody)
+	}
+	// The summary counts the people it applies to: admin, member, the promoted guest account.
+	summary := func() *v1.WorkspaceTwoFactorSummary {
+		var sum v1.WorkspaceTwoFactorSummary
+		admin.must(200, "GET", "/api/workspaces/"+wid+"/two-factor/summary", nil, &sum)
+		return &sum
+	}
+	without := func(s *v1.WorkspaceTwoFactorSummary) map[string]bool {
+		out := map[string]bool{}
+		for _, id := range s.GetUserIdsWithout() {
+			out[id] = true
+		}
+		return out
+	}
+	if s := summary(); s.GetMembersTotal() != 3 || s.GetMembersWithout() != 2 || !without(s)[member.id] || !without(s)[promotedID] {
+		t.Fatalf("summary: %v", s)
+	}
+	// requiredBy of a guest of ws: empty; it may enable and disable its own factor.
+	requiredBy := func(c *client) []string {
+		var st v1.TwoFactorStatus
+		c.must(200, "GET", "/api/me/two-factor", nil, &st)
+		return st.GetRequiredBy()
+	}
+	if r := requiredBy(visitor.client); len(r) != 0 {
+		t.Fatalf("guest requiredBy: %v", r)
+	}
+	if r := requiredBy(member.client); len(r) != 1 || r[0] != wid {
+		t.Fatalf("member requiredBy: %v", r)
+	}
+	secret, _ := tfEnable(t, visitor)
+	tfFresh(visitor.client)
+	visitor.must(200, "POST", "/api/me/two-factor/disable", &v1.DisableTwoFactorRequest{Password: "password123", Code: tfCode(secret, 0)}, nil)
+
+	listed := func(r *v1.Ready) bool {
+		for _, s := range r.GetWorkspaces() {
+			if s.GetWorkspace().GetId() == wid {
+				return true
+			}
+		}
+		return false
+	}
+	// guest → member: the open connection of the visitor (no factor) is closed out at once.
+	g := dialGW(t)
+	defer func() { _ = g.ws.CloseNow() }()
+	if !listed(g.identify(visitor.token)) {
+		t.Fatal("guest READY without the workspace")
+	}
+	admin.must(200, "POST", "/api/workspaces/"+wid+"/members/"+visitor.id+"/promote", nil, nil)
+	g.wait("access update TWO_FACTOR_REQUIRED", func(e *v1.DispatchEvent) bool {
+		a := e.GetWorkspaceIdentityAccessUpdate().GetAccess()
+		return a.GetWorkspaceId() == wid && a.GetReason() == v1.IdentityAccessReason_IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED
+	})
+	visitor.must(403, "GET", "/api/rooms/"+lobby, nil, nil)
+	if r := requiredBy(visitor.client); len(r) != 1 || r[0] != wid {
+		t.Fatalf("promoted requiredBy: %v", r)
+	}
+
+	// member → guest: the open connection of the member (denied in READY) is let in at once.
+	g2 := dialGW(t)
+	defer func() { _ = g2.ws.CloseNow() }()
+	if listed(g2.identify(member.token)) {
+		t.Fatal("member READY with the required workspace")
+	}
+	guestRole := v1.WorkspaceRole_WORKSPACE_ROLE_GUEST
+	admin.must(200, "PATCH", "/api/workspaces/"+wid+"/members/"+member.id, &v1.UpdateMemberRequest{Role: &guestRole}, nil)
+	g2.wait("workspace opened", func(e *v1.DispatchEvent) bool {
+		return e.GetWorkspaceCreate().GetSnapshot().GetWorkspace().GetId() == wid
+	})
+	var list v1.ListWorkspacesResponse
+	member.must(200, "GET", "/api/workspaces", nil, &list)
+	found := false
+	for _, w := range list.GetWorkspaces() {
+		found = found || w.GetId() == wid
+	}
+	if !found {
+		t.Fatal("workspace not listed for its new guest")
+	}
+	if r := requiredBy(member.client); len(r) != 0 {
+		t.Fatalf("demoted requiredBy: %v", r)
+	}
+	if s := summary(); s.GetMembersTotal() != 3 || without(s)[member.id] || !without(s)[visitor.id] {
+		t.Fatalf("summary after the transitions: %v", s)
+	}
+}
+
 // identitypolicy.Evaluate through the real channels (ADR-0178 §8): a local session without the
 // factor, with the factor but no mark, with the mark; an MCP session inheriting its consent's
 // mark; the workspace_sso session in its own workspace; a room-link guest; a bot — over REST,

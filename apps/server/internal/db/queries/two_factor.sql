@@ -41,9 +41,10 @@ WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL;
 SELECT count(*)::integer FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NULL;
 
 -- name: TwoFactorRequiredBy :many
--- Workspaces of the user that require two-factor authentication.
+-- Workspaces of the user that require two-factor authentication of the user: not those where
+-- the user is a guest (identitypolicy.TwoFactorExempt).
 SELECT w.id FROM workspaces w JOIN workspace_members m ON m.workspace_id = w.id
-WHERE m.user_id = $1 AND w.require_two_factor
+WHERE m.user_id = $1 AND w.require_two_factor AND m.role <> 'guest'
 ORDER BY w.id;
 
 -- name: MarkSessionSecondFactor :one
@@ -69,12 +70,11 @@ SELECT * FROM account_security_events WHERE user_id = $1 ORDER BY id DESC LIMIT 
 UPDATE workspaces SET require_two_factor = sqlc.arg('on') WHERE id = sqlc.arg(id) AND require_two_factor <> sqlc.arg('on');
 
 -- name: WorkspaceTwoFactorSummary :many
--- The people of the workspace (no bots, no room-link guest accounts with the guest role) and
--- whether each has a confirmed factor (the warning before the switch, the member list of an
--- administrator). A promoted guest account counts: the requirement applies to it
--- (identitypolicy.TwoFactorSatisfied).
+-- The people the requirement applies to (no bots, no guests of the workspace:
+-- identitypolicy.TwoFactorExempt) and whether each has a confirmed factor (the warning before
+-- the switch, the member list of an administrator). A promoted guest account counts.
 SELECT m.user_id, (t.confirmed_at IS NOT NULL)::boolean AS enabled
 FROM workspace_members m JOIN users u ON u.id = m.user_id
 LEFT JOIN user_two_factor t ON t.user_id = m.user_id
-WHERE m.workspace_id = $1 AND NOT u.is_bot AND NOT (u.is_guest AND m.role = 'guest') AND u.disabled_at IS NULL
+WHERE m.workspace_id = $1 AND NOT u.is_bot AND m.role <> 'guest' AND u.disabled_at IS NULL
 ORDER BY m.user_id;

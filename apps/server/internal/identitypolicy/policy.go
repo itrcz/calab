@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/calaba/calaba/server/internal/perm"
 )
 
 // Authority records how a session authenticated and which trust domain it owns.
@@ -491,18 +493,15 @@ func Evaluate(now time.Time, s State, op Operation) Decision {
 }
 
 // TwoFactorSatisfied is the two-factor rule of a workspace session (ADR-0178 §8), the one place
-// it is decided. Without Workspace.require_two_factor everyone passes. With it: a local-account
-// session (an MCP session too: it inherits the mark of its consent) passes only when the account
-// has a confirmed factor and this session presented the second factor after that confirmation;
-// a workspace_sso session passes in its own workspace (the IdP owns the second factor; Evaluate
-// has already confined it to that workspace); the owner's recovery session passes (the repair
-// key); a room-link guest account (users.is_guest) passes while its role here is guest — it has
-// no password to add a factor to and reaches only the room of its link. A promoted guest account
-// (is_guest stays true, the role is member or above) reaches the whole workspace and does not
-// pass. Bots never reach Evaluate as sessions (auth.CheckWorkspace); a bot on behalf of a person
-// uses MachineTwoFactorSatisfied.
+// it is decided. Without Workspace.require_two_factor everyone passes. With it: a guest of the
+// workspace passes (TwoFactorExempt); a local-account session (an MCP session too: it inherits the
+// mark of its consent) passes only when the account has a confirmed factor and this session
+// presented the second factor after that confirmation; a workspace_sso session passes in its own
+// workspace (the IdP owns the second factor; Evaluate has already confined it to that workspace);
+// the owner's recovery session passes (the repair key). Bots never reach Evaluate as sessions
+// (auth.CheckWorkspace); a bot on behalf of a person uses MachineTwoFactorSatisfied.
 func TwoFactorSatisfied(s State, p Principal) bool {
-	if !s.RequireTwoFactor || (p.Guest && s.BuiltinRole == "guest") {
+	if !s.RequireTwoFactor || TwoFactorExempt(s.BuiltinRole) {
 		return true
 	}
 	switch p.Authority {
@@ -516,11 +515,24 @@ func TwoFactorSatisfied(s State, p Principal) bool {
 	}
 }
 
+// TwoFactorExempt reports whether a person with this highest built-in role in a workspace
+// (workspace_members.role, perm.Member.Role) is outside its two-factor requirement: a guest of
+// the workspace is (ADR-0178 §8, owner's clarification 2026-12-02) — a room-link guest account
+// or a registered account alike, it sees only the rooms it was let into. Decided by the role
+// alone, never by users.is_guest: a promoted guest account (the role is member or above) is
+// covered. Only MANAGE_MEMBERS changes the role (nobody their own), and a change across guest
+// re-evaluates the person's sessions at once (auth.ReevaluateMemberTwoFactor). The SQL of
+// TwoFactorRequiredBy and WorkspaceTwoFactorSummary repeats this rule (m.role <> 'guest').
+func TwoFactorExempt(builtinRole string) bool {
+	return perm.Role(builtinRole) == perm.RoleGuest
+}
+
 // MachineTwoFactorSatisfied is the rule for a bot acting on behalf of a person (ADR-0106,
 // ADR-0111): in a workspace that requires two-factor authentication the person must have a
-// confirmed factor (the bot itself has no session to mark).
-func MachineTwoFactorSatisfied(required, personHasFactor bool) bool {
-	return !required || personHasFactor
+// confirmed factor (the bot itself has no session to mark), unless the person is a guest of the
+// workspace (TwoFactorExempt; personRole is the person's workspace_members.role there).
+func MachineTwoFactorSatisfied(required bool, personRole string, personHasFactor bool) bool {
+	return !required || TwoFactorExempt(personRole) || personHasFactor
 }
 
 // EvaluateEnforcement checks the proofs and recovery kit needed before enabling enforced.

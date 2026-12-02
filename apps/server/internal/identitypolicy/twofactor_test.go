@@ -37,18 +37,28 @@ func TestTwoFactorRequirement(t *testing.T) {
 		{"mark at the confirmation", required(func(s *State) { s.Principal.SecondFactorAt = confirmed }), WorkspaceRead, true},
 		{"management ops too", required(func(s *State) { s.Principal.SecondFactorAt = time.Time{} }), ManageOAuth, false},
 		{"recovery-policy repair by a local owner without the mark", required(func(s *State) { s.Principal.SecondFactorAt = time.Time{} }), RepairPolicy, false},
+		// A guest of the workspace passes by its role (owner's clarification 2026-12-02): a
+		// room-link guest account and a registered account with the guest role alike.
 		{"room-link guest account", required(func(s *State) {
 			s.Principal.Guest, s.BuiltinRole = true, "guest"
 			s.TwoFactorConfirmedAt, s.Principal.SecondFactorAt = time.Time{}, time.Time{}
 		}), WorkspaceRead, true},
-		// A promoted guest account (users.is_guest stays true, the workspace role is member): it
-		// reaches the whole workspace, so the room-link exemption does not cover it.
+		{"registered account with the guest role", required(func(s *State) {
+			s.BuiltinRole = "guest"
+			s.TwoFactorConfirmedAt, s.Principal.SecondFactorAt = time.Time{}, time.Time{}
+		}), WorkspaceRead, true},
+		{"registered account with the guest role: RTC", required(func(s *State) {
+			s.BuiltinRole = "guest"
+			s.TwoFactorConfirmedAt, s.Principal.SecondFactorAt = time.Time{}, time.Time{}
+		}), RTC, true},
+		// A promoted guest account (users.is_guest stays true, the workspace role is member): the
+		// role decides, not the account flag.
 		{"promoted guest account", required(func(s *State) {
 			s.Principal.Guest, s.BuiltinRole = true, "member"
 			s.TwoFactorConfirmedAt, s.Principal.SecondFactorAt = time.Time{}, time.Time{}
 		}), WorkspaceRead, false},
-		{"registered account with the guest role", required(func(s *State) {
-			s.BuiltinRole = "guest"
+		{"admin without the mark", required(func(s *State) {
+			s.BuiltinRole = "admin"
 			s.Principal.SecondFactorAt = time.Time{}
 		}), WorkspaceRead, false},
 	}
@@ -91,7 +101,11 @@ func TestTwoFactorRequirement(t *testing.T) {
 	if d := Evaluate(testNow, b, WorkspaceRead); d.Allowed {
 		t.Fatal("bot through Evaluate")
 	}
-	if !MachineTwoFactorSatisfied(false, false) || !MachineTwoFactorSatisfied(true, true) || MachineTwoFactorSatisfied(true, false) {
+	if !MachineTwoFactorSatisfied(false, "member", false) || !MachineTwoFactorSatisfied(true, "member", true) || MachineTwoFactorSatisfied(true, "member", false) {
 		t.Fatal("MachineTwoFactorSatisfied")
+	}
+	// A guest of the workspace is exempt on behalf too; a non-member ("") or any other role is not.
+	if !MachineTwoFactorSatisfied(true, "guest", false) || MachineTwoFactorSatisfied(true, "", false) || MachineTwoFactorSatisfied(true, "owner", false) {
+		t.Fatal("MachineTwoFactorSatisfied: guest exemption")
 	}
 }

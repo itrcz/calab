@@ -1338,6 +1338,12 @@ func (h *Handlers) updateMember(w http.ResponseWriter, r *http.Request) error {
 			if m, err = q.UpdateMember(r.Context(), p); err != nil {
 				return err
 			}
+			// Across guest the two-factor requirement changes for the person (ADR-0178 §8).
+			if (perm.Role(before.Role) == perm.RoleGuest) != (perm.Role(m.Role) == perm.RoleGuest) {
+				if err := auth.ReevaluateMemberTwoFactor(r.Context(), q, wsID, target); err != nil {
+					return err
+				}
+			}
 			return h.limits.Plans.SeatRoleChanged(r.Context(), q, wsID, target, uid(r), before.Role, m.Role)
 		})
 	} else {
@@ -1451,6 +1457,10 @@ func (h *Handlers) promote(w http.ResponseWriter, r *http.Request) error {
 		}
 		// A guest takes no paid seat, a member does (ADR-0080 §4.1).
 		if err := h.limits.Plans.PromoteSeat(r.Context(), q, wsID, target, uid(r), m.Role); err != nil {
+			return err
+		}
+		// A member is no longer exempt from the two-factor requirement (ADR-0178 §8).
+		if err := auth.ReevaluateMemberTwoFactor(r.Context(), q, wsID, target); err != nil {
 			return err
 		}
 		return q.ClearGuestExpiry(r.Context(), target)

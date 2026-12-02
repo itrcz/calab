@@ -169,7 +169,7 @@ func (s *Service) checkOnBehalfWorkspace(ctx context.Context, q *sqlc.Queries, i
 	if st.PolicyMode == "enforced" || (st.DirectoryRequired && (!st.DirectoryActive || !st.DirectoryFresh)) {
 		return ErrOnBehalfIdentity
 	}
-	if !identitypolicy.MachineTwoFactorSatisfied(st.RequireTwoFactor, st.OwnerTwoFactor) {
+	if !identitypolicy.MachineTwoFactorSatisfied(st.RequireTwoFactor, st.OwnerRole, st.OwnerTwoFactor) {
 		return ErrOnBehalfTwoFactor
 	}
 	if id.ForMember { // ADR-0111: the member's own consent for this bot in this very workspace

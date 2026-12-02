@@ -693,8 +693,9 @@ SELECT (w.suspended_at IS NOT NULL)::boolean AS workspace_suspended,
     COALESCE(d.disabled_at IS NULL AND d.last_success_at IS NOT NULL
         AND d.last_success_at + make_interval(secs => d.max_staleness_seconds) > clock_timestamp(), false)::boolean AS directory_fresh,
     -- ADR-0178: a bot on behalf of a person in a workspace that requires two-factor authentication
-    -- needs the person's confirmed factor.
-    w.require_two_factor,
+    -- needs the person's confirmed factor, unless the person is a guest there
+    -- (identitypolicy.MachineTwoFactorSatisfied).
+    w.require_two_factor, COALESCE(m.role, '')::text AS owner_role,
     EXISTS(SELECT FROM user_two_factor t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL)::boolean AS owner_two_factor
 FROM workspaces w JOIN users u ON u.id = $2
 LEFT JOIN workspace_members m ON m.workspace_id = w.id AND m.user_id = u.id
@@ -721,6 +722,7 @@ type GetOnBehalfWorkspaceStateRow struct {
 	DirectoryActive    bool
 	DirectoryFresh     bool
 	RequireTwoFactor   bool
+	OwnerRole          string
 	OwnerTwoFactor     bool
 }
 
@@ -740,6 +742,7 @@ func (q *Queries) GetOnBehalfWorkspaceState(ctx context.Context, arg GetOnBehalf
 		&i.DirectoryActive,
 		&i.DirectoryFresh,
 		&i.RequireTwoFactor,
+		&i.OwnerRole,
 		&i.OwnerTwoFactor,
 	)
 	return i, err

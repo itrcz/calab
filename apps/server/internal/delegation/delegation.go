@@ -84,7 +84,7 @@ func Check(ctx context.Context, q *sqlc.Queries, ws, bot, user uuid.UUID) error 
 	if st.PolicyMode == "enforced" || (st.DirectoryRequired && (!st.DirectoryActive || !st.DirectoryFresh)) {
 		return auth.ErrOnBehalfIdentity
 	}
-	if !identitypolicy.MachineTwoFactorSatisfied(st.RequireTwoFactor, st.OwnerTwoFactor) {
+	if !identitypolicy.MachineTwoFactorSatisfied(st.RequireTwoFactor, st.OwnerRole, st.OwnerTwoFactor) {
 		return auth.ErrOnBehalfTwoFactor
 	}
 	return nil
