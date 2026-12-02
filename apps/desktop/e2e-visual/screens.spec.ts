@@ -5307,6 +5307,12 @@ test('boards-task-comments', async ({ open, win, mock, shot }) => {
   await expect(panel.locator('[data-message-id]')).toHaveCount(2);
   await section.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await checkpoint(shot, 'boards-task-comments');
+  // CBF-225: a task link in a comment — assignee circles without a ring (the card sits on the panel, not a bubble).
+  const cal3Room = mock.boards.taskByKey('CAL-3');
+  if (cal3Room) mock.injectMessage({ roomId: cal3Room.task.roomId, authorId: IDS.users.boris, content: 'Это та же задача https://calab.test/t/CAL-3' });
+  await expect(panel.getByTestId('task-link-card')).toContainText('CAL-3');
+  await panel.getByTestId('task-link-card').scrollIntoViewIfNeeded();
+  await checkpoint(shot, 'boards-task-comment-link-card');
   // CBF-177: the task's comment field formats like the chat — «Развернуть редактор» on the empty
   // field, the bar over a selection, ⇧⌘P wraps it in a spoiler.
   const composer = panel.getByTestId('task-composer');
@@ -5796,10 +5802,14 @@ test('chat-task-card', async ({ open, win, mock, shot }) => {
   await open();
   await mainWindow(win, mock);
   mock.setClock(NOW.getTime());
+  seedAssigneeCounts(mock); // CBF-225: CAL-2 two assignees, CAL-4 five («+3») — no ring that differs from the card
   mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.boris, content: 'Кто возьмёт? https://calab.test/t/CAL-3' });
-  const card = win.getByTestId('task-link-card');
+  mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.boris, content: 'А это https://calab.test/t/CAL-2' });
+  mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.anna, content: 'Мои: https://calab.test/t/CAL-4' });
+  const card = win.getByTestId('task-link-card').first();
   await expect(card).toContainText('CAL-3');
   await expect(card).toContainText('В работе');
+  await expect(win.getByTestId('task-link-card').filter({ hasText: 'CAL-4' }).locator('[aria-label]').first()).toBeVisible();
   await settle(win);
   await win.locator('[data-virtuoso-scroller]').first().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await settle(win);
