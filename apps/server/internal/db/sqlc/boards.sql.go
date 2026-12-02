@@ -784,11 +784,8 @@ func (q *Queries) DeleteBoardOverrides(ctx context.Context, boardID uuid.UUID) e
 	return err
 }
 
-const deleteBoardProject = `-- name: DeleteBoardProject :many
-WITH gone AS (
-    DELETE FROM board_projects p WHERE p.id = $1 AND p.board_id = $2 RETURNING p.id
-)
-SELECT t.id FROM tasks t JOIN gone g ON g.id = t.project_id
+const deleteBoardProject = `-- name: DeleteBoardProject :exec
+DELETE FROM board_projects WHERE id = $1 AND board_id = $2
 `
 
 type DeleteBoardProjectParams struct {
@@ -796,25 +793,10 @@ type DeleteBoardProjectParams struct {
 	BoardID uuid.UUID
 }
 
-// Deletes the project; the FK clears project_id of its tasks, returned here (for TASK_UPDATE).
-func (q *Queries) DeleteBoardProject(ctx context.Context, arg DeleteBoardProjectParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, deleteBoardProject, arg.ID, arg.BoardID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// Its tasks keep living without a project (the foreign key clears project_id).
+func (q *Queries) DeleteBoardProject(ctx context.Context, arg DeleteBoardProjectParams) error {
+	_, err := q.db.Exec(ctx, deleteBoardProject, arg.ID, arg.BoardID)
+	return err
 }
 
 const deleteBoardStatus = `-- name: DeleteBoardStatus :execrows
@@ -2361,6 +2343,30 @@ func (q *Queries) ListInvitedTasks(ctx context.Context, arg ListInvitedTasksPara
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectTaskIDs = `-- name: ListProjectTaskIDs :many
+SELECT id FROM tasks WHERE project_id = $1
+`
+
+func (q *Queries) ListProjectTaskIDs(ctx context.Context, projectID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listProjectTaskIDs, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

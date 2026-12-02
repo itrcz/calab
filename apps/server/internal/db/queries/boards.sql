@@ -347,12 +347,12 @@ RETURNING *;
 -- name: SetBoardProjectPosition :exec
 UPDATE board_projects SET position = $2 WHERE id = $1;
 
--- name: DeleteBoardProject :many
--- Deletes the project; the FK clears project_id of its tasks, returned here (for TASK_UPDATE).
-WITH gone AS (
-    DELETE FROM board_projects p WHERE p.id = sqlc.arg('id') AND p.board_id = sqlc.arg('board_id') RETURNING p.id
-)
-SELECT t.id FROM tasks t JOIN gone g ON g.id = t.project_id;
+-- name: ListProjectTaskIDs :many
+SELECT id FROM tasks WHERE project_id = $1;
+
+-- name: DeleteBoardProject :exec
+-- Its tasks keep living without a project (the foreign key clears project_id).
+DELETE FROM board_projects WHERE id = $1 AND board_id = $2;
 
 -- name: BoardProjectProgress :many
 -- Tasks of the board's projects by status type (ADR-0175 §5): live tasks and archived finished ones.
