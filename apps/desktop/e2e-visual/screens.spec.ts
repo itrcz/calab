@@ -5690,8 +5690,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await boardsMode(win, mock);
   // CBF-170: the sidebar's totals are grey text, «Мои задачи» / unseen counters stay badges; hover swaps the count for «⋯».
   await checkpoint(shot, 'boards-sidebar');
-  // ADR-0180: every row's trailing cell and the hovered row's «⋯» end on one edge (within 1 px),
-  // 12 px inside the row's right edge — the same inset as the row content on the left.
+  // ADR-0180: every row's trailing cell ends 12 px inside the row's right edge — the same inset as the row content on the left.
   const right = async (l: Locator): Promise<number> => {
     const b = await l.boundingBox();
     return b ? b.x + b.width : NaN;
@@ -5700,10 +5699,33 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   const badge = await right(win.getByTestId('my-tasks').locator('[data-count-badge]'));
   const firstBoard = list.getByTestId('board-row').first();
   await firstBoard.hover();
+  await checkpoint(shot, 'boards-sidebar-row-hover', { keepPointer: true });
   const menuBtn = firstBoard.locator('[data-row-menu][aria-haspopup]');
-  expect(Math.abs((await right(menuBtn)) - badge)).toBeLessThan(1);
-  const rowBox = await firstBoard.boundingBox();
-  expect(Math.abs((rowBox?.x ?? 0) + (rowBox?.width ?? 0) - (await right(menuBtn)) - 12)).toBeLessThan(1);
+  // The count keeps its 12 px air; the ⋯ on the hover plate has the even 6 px inset (checked below), so it sits 6 px right of the count.
+  expect(Math.abs((await right(menuBtn)) - badge - 6)).toBeLessThan(1);
+  // CBF-242: a hover action is a square with an even inset: right = top = bottom (6 px) inside the row's plate.
+  const insets = async (r: Locator, btn: Locator): Promise<{ top: number; bottom: number; right: number }> => {
+    const rb = await r.boundingBox();
+    const bb = await btn.boundingBox();
+    if (!rb || !bb) throw new Error('insets: nothing to measure');
+    return { top: bb.y - rb.y, bottom: rb.y + rb.height - bb.y - bb.height, right: rb.x + rb.width - bb.x - bb.width };
+  };
+  const even = async (name: string, r: Locator, btn: Locator, bottom = true): Promise<void> => {
+    await r.scrollIntoViewIfNeeded();
+    await r.hover();
+    const i = await insets(r, btn);
+    console.log(`inset ${name}: top ${i.top} bottom ${i.bottom} right ${i.right}`);
+    expect(Math.abs(i.right - i.top), `${name} right vs top`).toBeLessThanOrEqual(1);
+    if (bottom) expect(Math.abs(i.right - i.bottom), `${name} right vs bottom`).toBeLessThanOrEqual(1);
+  };
+  await even('board row', firstBoard, menuBtn);
+  const toggleBtn = firstBoard.getByTestId('board-fav-toggle');
+  await firstBoard.hover();
+  const tb = await toggleBtn.boundingBox();
+  const mb = await menuBtn.boundingBox();
+  if (!tb || !mb) throw new Error('no star / ⋯');
+  expect(Math.abs(mb.x - (tb.x + tb.width) - 4)).toBeLessThanOrEqual(1); // the star keeps its 4 px gap to ⋯
+  await even('category header', list.getByTestId('board-category').first(), list.getByTestId('board-category').first().getByTestId('board-category-more'), false);
   // ADR-0180: stars from the row's hover action build «Избранное» above «Доски»; the starred rows
   // stay in «Доски» with a star mark.
   await firstBoard.getByTestId('board-fav-toggle').click();
@@ -5714,6 +5736,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   const favRows = list.getByTestId('board-fav-row');
   await expect(favRows).toHaveCount(2);
   await expect(favRows.first()).toContainText('Разработка');
+  await even('favourite row', favRows.first(), favRows.first().getByTestId('board-row-more'));
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-sidebar-fav');
   // A mouse drag reorders «Избранное» (mine): «Маркетинг» above «Разработка».
@@ -5800,6 +5823,9 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await win.mouse.move(head.x + 60, head.y + head.height / 2, { steps: 6 });
   await win.mouse.up();
   await expect(inFolder).toHaveCount(2);
+  await even('folder header', folder, folder.getByTestId('board-folder-more'), false);
+  await folder.hover();
+  await checkpoint(shot, 'boards-sidebar-folders-hover', { keepPointer: true });
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-sidebar-folders');
   // Right click on a board row opens the same menu as its «⋯».

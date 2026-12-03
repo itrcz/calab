@@ -142,7 +142,7 @@ function HeaderMore({ label, items, testId, open, onOpenChange }: { label: strin
           type="button"
           data-row-menu
           aria-label={label}
-          className="absolute right-3 top-[calc(50%+2px)] grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover/cat:opacity-100 data-[state=open]:opacity-100 mobile:right-1 mobile:top-[calc(50%+4px)] mobile:size-11 mobile:opacity-100"
+          className="absolute right-1.5 top-[calc(50%+var(--hdr-pt)/2)] grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover/cat:opacity-100 data-[state=open]:opacity-100 mobile:right-1.5 mobile:size-11 mobile:opacity-100"
           data-testid={`${testId}-more`}
         >
           <Ellipsis className="size-4" aria-hidden />
@@ -544,8 +544,9 @@ function GroupHeader({
         onPointerDown?.(e);
       }}
       className={cx(
-        'group/cat relative flex items-center rounded-[var(--radius-row)] pr-3 mobile:pr-1',
-        section ? 'h-9 pt-2 mobile:h-11 mobile:pt-2' : 'h-8 pt-1 mobile:h-11 mobile:pt-2',
+        'group/cat relative flex items-center rounded-[var(--radius-row)] pr-3 mobile:pr-1.5',
+        // --hdr-pt: the label row's top padding; the ⋯ and the count cell centre on what is below it.
+        section ? 'h-9 pt-2 [--hdr-pt:8px] mobile:h-11 mobile:pt-2' : 'h-8 pt-1 [--hdr-pt:4px] mobile:h-11 mobile:pt-2 mobile:[--hdr-pt:8px]',
         target && DROP_INTO,
         dragging && 'opacity-40',
       )}
@@ -1420,7 +1421,7 @@ const BoardRow = memo(function BoardRow({
                 aria-label={favorite ? t('boards.fav.removeNamed', { name }) : t('boards.fav.addNamed', { name })}
                 aria-pressed={favorite}
                 onClick={() => void setBoardFavorite(id, !favorite)}
-                className={cx('absolute right-10 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] mobile:hidden', ACT, favorite ? 'text-warn' : 'text-muted hover:text-fg')}
+                className={cx('absolute right-[34px] top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] mobile:hidden', ACT, favorite ? 'text-warn' : 'text-muted hover:text-fg')}
                 data-testid="board-fav-toggle"
               >
                 <Star className="size-4" fill={favorite ? 'currentColor' : 'none'} aria-hidden />

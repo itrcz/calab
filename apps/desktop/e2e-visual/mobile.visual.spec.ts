@@ -1375,6 +1375,19 @@ test('m-boards-tab', async ({ page }) => {
   await expect(page.getByTestId('phone-boards')).toBeVisible();
   await expect(page.getByTestId('boards-list')).toBeVisible();
   await checkpoint(page, 'm-boards-tab');
+  // CBF-242: the always-visible ⋯ is a square with an even inset: right = top = bottom (6 px) inside its row.
+  const evenInset = async (name: string, r: Locator): Promise<void> => {
+    const rb = await r.boundingBox();
+    const bb = await r.locator('[data-row-menu][aria-haspopup]').boundingBox();
+    if (!rb || !bb) throw new Error('evenInset: nothing to measure');
+    const top = bb.y - rb.y;
+    const bottom = rb.y + rb.height - bb.y - bb.height;
+    const right = rb.x + rb.width - bb.x - bb.width;
+    console.log(`inset ${name}: top ${top} bottom ${bottom} right ${right}`);
+    expect(Math.abs(right - top), `${name} right vs top`).toBeLessThanOrEqual(1);
+    expect(Math.abs(right - bottom), `${name} right vs bottom`).toBeLessThanOrEqual(1);
+  };
+  await evenInset('phone board row', page.getByTestId('boards-list').getByTestId('board-row').first());
   // ADR-0180: stars from the row's ⋯ menu build «Избранное»; «Выше / Ниже» reorder it (no drag on
   // a phone); «Без категории» collapses; «Скрыть из списка» moves a board to «Скрытые» (collapsed
   // at first); a category's ⋯ for everyone.
@@ -1392,6 +1405,7 @@ test('m-boards-tab', async ({ page }) => {
   await page.getByTestId('board-fav-up').tap();
   await expect(favRows.first()).toContainText('Маркетинг');
   await checkpoint(page, 'm-boards-fav');
+  await evenInset('phone favourite row', favRows.first());
   await list.getByTestId('boards-all-toggle').tap();
   await expect(list.getByTestId('boards-all-section')).toHaveAttribute('data-collapsed', 'true');
   await checkpoint(page, 'm-boards-collapsed');
