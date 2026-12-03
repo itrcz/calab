@@ -696,7 +696,7 @@ func (a *actx) archive() error {
 // ---- dry run (POST /api/rules/{id}/test) ----
 
 // dryRun says what each action of r would do on task t, changing nothing.
-func (s *Service) dryRun(ctx context.Context, q *sqlc.Queries, b sqlc.Board, r rule, t taskRow) ([]*v1.RuleTestResponse_Action, error) {
+func (s *Service) dryRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, b sqlc.Board, r rule, t taskRow) ([]*v1.RuleTestResponse_Action, error) {
 	it, err := items(ctx, q, t.BoardID)
 	if err != nil {
 		return nil, err
@@ -812,7 +812,11 @@ func (s *Service) dryRun(ctx context.Context, q *sqlc.Queries, b sqlc.Board, r r
 			}
 		case *v1.RuleAction_CreateSubtasks_:
 			x.Summary = strconv.Itoa(len(k.CreateSubtasks.GetTitles())) + " subtask(s)"
-			x.Problem = feature(v1.BoardFeature_BOARD_FEATURE_SUBTASKS)
+			if x.Problem = feature(v1.BoardFeature_BOARD_FEATURE_SUBTASKS); x.Problem == "" {
+				if depth, err := chainDepth(ctx, tx, t.ID, uuid.Nil); err == nil && depth+1 > MaxSubtaskDepth {
+					x.Problem = fmt.Sprintf("subtasks nest at most %d levels deep", MaxSubtaskDepth)
+				}
+			}
 		case *v1.RuleAction_Archive_:
 			x.Summary = "archive the task"
 		}

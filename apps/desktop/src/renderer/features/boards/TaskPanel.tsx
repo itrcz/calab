@@ -960,7 +960,7 @@ function useTaskChoices(boardId: string, exclude: string, open: boolean): Choice
   useEffect(() => {
     if (open) void ensureBoardTasks(boardId);
   }, [open, boardId]);
-  // Roots only: a parent must itself be childless of a parent (one level, the server refuses the rest).
+  // Any live task of the board except the task itself and its descendants (a cycle); the server refuses the same.
   return useMemo(() => taskChoices(tasks, boardId, exclude, true), [tasks, boardId, exclude]);
 }
 
@@ -1172,21 +1172,22 @@ const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone, depth = 0, 
     // Unfolding fetches the row's own detail once; `loadTask` fills subtasks of the child.
     if (openKids && !kids && x?.subtaskCount) void loadTask(id);
   }, [openKids, kids, id, x?.subtaskCount]);
-  if (!x) return null;
-  const done = doneType(status?.type);
-  if (!showDone && done) return null;
-  // Where the checkbox moves the row (undefined → the board has no done status to go to).
-  const to = checkboxStatus(useBoards.getState().boards[x.boardId]?.statuses ?? [], done);
-  const open = (): void => useBoardsUi.getState().openTask(id);
+  // Before any early return: the hook count must not depend on the task or the done filter.
   const kidRows = useMemo(() => {
-    if (!openKids || !kids?.length) return null;
+    if (!x || !openKids || !kids?.length) return null;
     const rows = kids.map((k) => useBoards.getState().tasks[k]);
     const boards: Record<string, Board | undefined> = {};
     for (const r of rows) if (r && !(r.boardId in boards)) boards[r.boardId] = useBoards.getState().boards[r.boardId];
     return sortSubtasks(rows, boards, sort).map((k) => <SubtaskRow key={k} id={k} canEdit={canEdit} showDone={showDone} depth={depth + 1} sort={sort} />);
     // `kids` and the tasks it names are read through getState() at render time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openKids, kids, sort, canEdit, showDone, depth]);
+  }, [x, openKids, kids, sort, canEdit, showDone, depth]);
+  if (!x) return null;
+  const done = doneType(status?.type);
+  if (!showDone && done) return null;
+  // Where the checkbox moves the row (undefined → the board has no done status to go to).
+  const to = checkboxStatus(useBoards.getState().boards[x.boardId]?.statuses ?? [], done);
+  const open = (): void => useBoardsUi.getState().openTask(id);
   return (
     <>
     <div className="group/sub flex h-8 items-center gap-2 rounded-[var(--radius-row)] pr-1 hover:bg-hover" style={{ paddingLeft: 8 + depth * 14 }} data-testid="subtask-row">

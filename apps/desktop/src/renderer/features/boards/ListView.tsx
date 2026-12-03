@@ -119,9 +119,11 @@ export function nestRows(list: readonly Task[], nest: NestCtx = NO_NEST): Row[] 
       continue;
     }
     // Walk up: the nearest shown ancestor nests the subtask; a loaded one outside the group
-    // becomes its context row; neither — the subtask stays top-level.
+    // becomes its context row; neither — the subtask stays top-level. The walked set caps the
+    // walk even if the loaded parent links ever form a cycle (corrupt or racing data).
     let cur = x.parentId;
     let lift = 1;
+    const walked = new Set<string>([x.id]);
     for (;;) {
       if (ids.has(cur)) {
         addKid(cur, x, lift);
@@ -129,10 +131,11 @@ export function nestRows(list: readonly Task[], nest: NestCtx = NO_NEST): Row[] 
       }
       if (nest.mode === 'all' && nest.shown.has(cur)) break;
       const p = nest.byId(cur);
-      if (!p) {
+      if (!p || walked.has(cur)) {
         top.push({ task: x, context: false });
         break;
       }
+      walked.add(cur);
       if (!p.parentId) {
         if (!contexts.has(p.id)) {
           contexts.add(p.id);

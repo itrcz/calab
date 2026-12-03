@@ -589,7 +589,7 @@ func (s *Service) testRule(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		out.Actions, err = s.dryRun(r.Context(), q, b, rl, t)
+		out.Actions, err = s.dryRun(r.Context(), tx, q, b, rl, t)
 		return err
 	})
 	if err != nil {

@@ -31,4 +31,16 @@ func TestSubtaskDepth(t *testing.T) {
 	if got := getTask(t, o, chain[9].GetId()).GetTask().GetParentId(); got != c1 {
 		t.Fatalf("re-parent within the cap: parent = %v", got)
 	}
+
+	// A task with a subtree of its own counts that height: a 2-deep subtree under a parent
+	// already 8 links down would make the chain 11 — refused; under one 7 links down it fits.
+	deep := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "узел", ParentId: chain[7].GetId()}, 201)
+	mid := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "середина", ParentId: deep.GetId()}, 201)
+	createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "лист", ParentId: mid.GetId()}, 201)
+	c8 := chain[8].GetId()
+	patchTask(t, o, deep.GetId(), &v1.UpdateTaskRequest{ParentId: &c8}, 422) // 8 + 1 + 2 > 10
+	patchTask(t, o, deep.GetId(), &v1.UpdateTaskRequest{ParentId: &c1}, 200) // 1 + 1 + 2 = 4
+	if got := getTask(t, o, mid.GetId()).GetTask().GetParentId(); got != deep.GetId() {
+		t.Fatalf("the subtree kept its shape: mid parent = %v", got)
+	}
 }

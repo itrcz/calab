@@ -1226,7 +1226,9 @@ func chainDepth(ctx context.Context, dbtx sqlc.DBTX, id, self uuid.UUID) (int, e
 	}
 }
 
-// subtreeHeight: how deep the task's own subtree goes (0 = no subtasks), live tasks only.
+// subtreeHeight: how deep the task's own subtree goes (0 = no subtasks). Live tasks only — a
+// deliberate choice: archived branches do not render, and `chainDepth` above still counts every
+// link, so an archived middle task cannot hide a live cycle.
 func subtreeHeight(ctx context.Context, dbtx sqlc.DBTX, id uuid.UUID) (int, error) {
 	var h *int
 	if err := dbtx.QueryRow(ctx, `
@@ -1475,6 +1477,13 @@ func (s *Service) updateTask(w http.ResponseWriter, r *http.Request) error {
 		}
 		if t.ArchivedAt != nil {
 			return httpx.Conflict("the task is archived; restore it first")
+		}
+		// Re-parenting walks the parent chain and the task's subtree; without the board lock two
+		// concurrent PATCHes could each pass the cycle check and commit a cycle together.
+		if req.ParentId != nil {
+			if _, err := q.GetBoardForUpdate(r.Context(), t.BoardID); err != nil {
+				return err
+			}
 		}
 		old := t
 		it, err := items(r.Context(), q, t.BoardID)
