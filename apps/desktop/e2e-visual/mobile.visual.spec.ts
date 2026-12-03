@@ -1375,6 +1375,20 @@ test('m-boards-tab', async ({ page }) => {
   await expect(page.getByTestId('phone-boards')).toBeVisible();
   await expect(page.getByTestId('boards-list')).toBeVisible();
   await checkpoint(page, 'm-boards-tab');
+  // CBF-242: a star from the row's long-press menu; «Избранные» lists it only; unstarred after.
+  const rowMenu = page.getByTestId('board-row').first().locator('[data-row-menu][aria-haspopup]');
+  await rowMenu.tap();
+  await page.getByTestId('board-fav-item').tap();
+  const favSwitch = page.getByTestId('boards-fav-switch');
+  await expect(favSwitch).toBeVisible();
+  await checkpoint(page, 'm-boards-fav-all', { snapshot: false });
+  await favSwitch.getByRole('radio', { name: 'Избранные' }).tap();
+  await expect(page.getByTestId('boards-list').getByTestId('board-row')).toHaveCount(1);
+  await checkpoint(page, 'm-boards-fav-only', { snapshot: false });
+  await favSwitch.getByRole('radio', { name: 'Все' }).tap();
+  await rowMenu.tap();
+  await page.getByTestId('board-fav-item').tap();
+  await expect(favSwitch).toHaveCount(0);
   // ADR-0175: ⋯ → «Проекты» on a phone (a centred card), seeded here and removed after (one worker).
   const dev = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка');
   if (!dev) throw new Error('no dev board');

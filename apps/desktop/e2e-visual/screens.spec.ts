@@ -5682,7 +5682,23 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   expect(Math.abs((await axis(win.getByTestId('my-tasks').locator('[data-count-badge]'))) - plus)).toBeLessThan(1);
   const firstBoard = win.getByTestId('boards-list').getByTestId('board-row').first();
   await firstBoard.hover();
-  expect(Math.abs((await axis(firstBoard.locator('[data-row-menu]'))) - plus)).toBeLessThan(1);
+  expect(Math.abs((await axis(firstBoard.locator('[data-row-menu][aria-haspopup]'))) - plus)).toBeLessThan(1);
+  // CBF-242: a star from the row's hover action — «Все» marks the board and the header gets
+  // «Избранные / Все»; «Избранные» lists the starred board only. Unstarred after: the switch goes.
+  await firstBoard.getByTestId('board-fav-toggle').click();
+  const favSwitch = win.getByTestId('boards-fav-switch');
+  await expect(favSwitch).toBeVisible();
+  await expect(firstBoard.getByTestId('board-fav-mark')).toHaveCount(1);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-fav-all');
+  await favSwitch.getByRole('radio', { name: 'Избранные' }).click();
+  await expect(win.getByTestId('boards-list').getByTestId('board-row')).toHaveCount(1);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-fav-only');
+  await favSwitch.getByRole('radio', { name: 'Все' }).click();
+  await firstBoard.hover();
+  await firstBoard.getByTestId('board-fav-toggle').click();
+  await expect(favSwitch).toHaveCount(0);
   // CBF-179: «Мои задачи» — «Непрочитанное» (CAL-3) and «Недавние» right after it: CAL-3 with its
   // dot, the read CAL-4 and MKT-2 without; with no notices at all, the empty state.
   seedRecentNotices(mock);
