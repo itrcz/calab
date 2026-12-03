@@ -16,6 +16,7 @@ import {
   ApproverState,
   BoardCategorySchema,
   BoardFavoriteFolderSchema,
+  BoardPlacementSchema,
   BoardFeature,
   BoardWebhookPauseReason,
   ApprovalGate,
@@ -175,6 +176,8 @@ export interface BoardRec {
   hidden?: Set<string>;
   /** ADR-0180: the folder of «Избранное» holding the star, per person (absent = the section root). */
   favFolder?: Map<string, string>;
+  /** ADR-0180: where a person put the board in their column (absent = the shared layout). */
+  placed?: Map<string, { categoryId: string; folderId: string; position: number }>;
 }
 
 /** ADR-0180: an item of the root of a person's «Избранное»: a folder with its boards, or a board. */
@@ -517,6 +520,8 @@ export class BoardsMock {
     out.favoritePosition = o.event ? 0 : (rec.favorites?.get(userId) ?? 0);
     out.hidden = !o.event && !!rec.hidden?.has(userId);
     out.favoriteFolderId = o.event ? '' : (rec.favFolder?.get(userId) ?? '');
+    const pl = o.event ? undefined : rec.placed?.get(userId);
+    if (pl) out.placement = create(BoardPlacementSchema, { boardId: rec.board.id, ...pl });
     out.keyLocked = rec.nextNumber > 1;
     if (!out.estimateScale) out.estimateScale = EstimateScale.FIBONACCI;
     if (!(p & MANAGE_BOARD)) out.permissionOverrides = [];
@@ -943,7 +948,7 @@ export class BoardsMock {
 
   /** ADR-0180: my «Избранное» of a workspace as the server merges it (folders first on a tie). */
   private favLayoutOf(wsId: string, userId: string): FavEntry[] {
-    const folders = this.foldersOf(wsId, userId);
+    const folders = this.foldersOf(wsId, userId).filter((f) => !f.topLevel);
     const known = new Set(folders.map((f) => f.id));
     const favs = [...this.boards.values()]
       .filter((r) => r.board.workspaceId === wsId && !r.board.archivedAt && r.favorites?.has(userId))
@@ -1000,6 +1005,8 @@ export class BoardsMock {
         it.boards.forEach((b, j) => seen(b) && boards.push({ boardId: b, folderId: it.folder, position: j }));
       }
     });
+    // The folders among the groups ride along (the server sends every folder of mine).
+    for (const f of this.foldersOf(wsId, userId)) if (f.topLevel) folders.push(clone(BoardFavoriteFolderSchema, f));
     this.toMe(userId, { case: 'boardFavoriteUpdate', value: { workspaceId: wsId, layout: { folders, boards } } });
   }
 
@@ -1024,7 +1031,7 @@ export class BoardsMock {
       if (it.boardId && !it.folderId && !it.boardIds.length) return { board: add(it.boardId, `${field}.boardId`) };
       if (it.folderId && !it.boardId) {
         const f = this.favFolders.get(it.folderId);
-        if (folders.has(it.folderId) || !f || f.userId !== userId || f.folder.workspaceId !== wsId) throw invalid(`${field}.folderId`, 'folder not found');
+        if (folders.has(it.folderId) || !f || f.userId !== userId || f.folder.workspaceId !== wsId || f.folder.topLevel) throw invalid(`${field}.folderId`, 'folder not found');
         folders.add(it.folderId);
         return { folder: it.folderId, boards: it.boardIds.map((id, j) => add(id, `${field}.boardIds[${j}]`)) };
       }
@@ -1043,12 +1050,23 @@ export class BoardsMock {
   }
 
   /** ADR-0180: POST /api/workspaces/{id}/boards/favorite-folders — a new folder last (`boardId` starred into it). */
-  createFavFolder(wsId: string, userId: string, name: string, boardId: string): BoardFavoriteFolder {
+  createFavFolder(wsId: string, userId: string, name: string, boardId: string, topLevel = false): BoardFavoriteFolder {
     if (!this.host.member(wsId, userId)) throw notFound('workspace not found');
     const n = name.trim();
     if (!n || chars(n) > 100) throw invalid('name', 'name must be 1..100 characters');
     if (boardId) this.favBoard(wsId, userId, boardId, 'boardId');
     if (this.foldersOf(wsId, userId).length >= 50) throw conflict('too many folders', '', 'BOARD_FAVORITE_FOLDER_LIMIT');
+    if (topLevel) {
+      // ADR-0180: a group of my column, last among my top-level folders; the board is placed into it.
+      const position = this.foldersOf(wsId, userId).filter((f) => f.topLevel).length;
+      const folder = create(BoardFavoriteFolderSchema, { id: this.id('folder'), workspaceId: wsId, name: n, position, topLevel: true });
+      this.favFolders.set(folder.id, { folder, userId });
+      const r = boardId ? this.boards.get(boardId) : undefined;
+      if (r) (r.placed ??= new Map()).set(userId, { categoryId: '', folderId: folder.id, position: 0 });
+      this.writeFavLayout(wsId, userId, this.favLayoutOf(wsId, userId));
+      this.sendPlacements(wsId, userId);
+      return clone(BoardFavoriteFolderSchema, folder);
+    }
     const cur = this.favLayoutOf(wsId, userId);
     const folder = create(BoardFavoriteFolderSchema, { id: this.id('folder'), workspaceId: wsId, name: n, position: cur.length });
     this.favFolders.set(folder.id, { folder, userId });
@@ -1078,11 +1096,63 @@ export class BoardsMock {
 
   /** ADR-0180: DELETE …/favorite-folders/{fid} — its boards go to the end of the root. */
   deleteFavFolder(wsId: string, userId: string, id: string): void {
-    this.myFolder(wsId, userId, id);
+    const mine = this.myFolder(wsId, userId, id);
+    if (mine.folder.topLevel) {
+      // Its boards go back to the shared layout (ON DELETE CASCADE of board_placements).
+      this.favFolders.delete(id);
+      for (const r of this.boards.values()) if (r.placed?.get(userId)?.folderId === id) r.placed.delete(userId);
+      this.writeFavLayout(wsId, userId, this.favLayoutOf(wsId, userId));
+      this.sendPlacements(wsId, userId);
+      return;
+    }
     const cur = this.favLayoutOf(wsId, userId);
     const gone = cur.find((it): it is { folder: string; boards: string[] } => 'folder' in it && it.folder === id);
     this.favFolders.delete(id);
     this.writeFavLayout(wsId, userId, [...cur.filter((it) => it !== gone), ...(gone?.boards ?? []).map((board) => ({ board }))]);
+  }
+
+  /** ADR-0180: my placements of a workspace, whole, to my sessions (boards I see only). */
+  private sendPlacements(wsId: string, userId: string): void {
+    const placements = [...this.boards.values()]
+      .filter((r) => r.board.workspaceId === wsId && !r.board.archivedAt && r.placed?.has(userId) && this.perms(r.board, userId))
+      .map((r) => create(BoardPlacementSchema, { boardId: r.board.id, ...r.placed?.get(userId) }));
+    this.toMe(userId, { case: 'boardPlacementUpdate', value: { workspaceId: wsId, placements } });
+  }
+
+  /** ADR-0180: PUT /api/workspaces/{id}/boards/placements — one drop in my column (or «Сбросить к общему виду»). */
+  setPlacements(
+    wsId: string,
+    userId: string,
+    req: { boards: ReadonlyArray<{ boardId: string; categoryId: string; folderId: string; position: number }>; folders: ReadonlyArray<{ folderId: string; position: number }>; resetToShared: boolean },
+  ): void {
+    if (!this.host.member(wsId, userId)) throw notFound('workspace not found');
+    const seen = new Set<string>();
+    req.boards.forEach((p, i) => {
+      const f = `boards[${i}]`;
+      if (seen.has(p.boardId)) throw invalid(`${f}.boardId`, 'duplicate board id');
+      seen.add(this.favBoard(wsId, userId, p.boardId, `${f}.boardId`));
+      if (p.categoryId && p.folderId) throw invalid(f, 'a category or a folder, not both');
+      if (p.categoryId && this.categories.get(p.categoryId)?.workspaceId !== wsId) throw invalid(`${f}.categoryId`, 'unknown category');
+      if (p.folderId) {
+        const x = this.favFolders.get(p.folderId);
+        if (!x || x.userId !== userId || x.folder.workspaceId !== wsId || !x.folder.topLevel) throw invalid(`${f}.folderId`, 'folder not found');
+      }
+    });
+    req.folders.forEach((p, i) => {
+      const x = this.favFolders.get(p.folderId);
+      if (!x || x.userId !== userId || x.folder.workspaceId !== wsId || !x.folder.topLevel) throw invalid(`folders[${i}].folderId`, 'folder not found');
+    });
+    if (req.resetToShared) for (const r of this.boards.values()) if (r.board.workspaceId === wsId) r.placed?.delete(userId);
+    for (const p of req.boards) {
+      const r = this.boards.get(p.boardId);
+      if (r) (r.placed ??= new Map()).set(userId, { categoryId: p.categoryId, folderId: p.folderId, position: p.position });
+    }
+    for (const p of req.folders) {
+      const x = this.favFolders.get(p.folderId);
+      if (x) x.folder.position = p.position;
+    }
+    this.sendPlacements(wsId, userId);
+    if (req.folders.length) this.writeFavLayout(wsId, userId, this.favLayoutOf(wsId, userId));
   }
 
   private toMe(userId: string, event: EventInit['event']): void {
@@ -2411,6 +2481,8 @@ export class BoardsMock {
       this.emitBoard(r, 'boardUpdate');
     }
     this.categories.delete(id);
+    // ADR-0180: placements into it go (ON DELETE CASCADE); those boards follow the shared layout.
+    for (const r of this.boards.values()) for (const [u, p] of r.placed ?? []) if (p.categoryId === id) r.placed?.delete(u);
     this.emitCategory(c.workspaceId, { case: 'boardCategoryDelete', value: { workspaceId: c.workspaceId, categoryId: id } });
   }
 

@@ -20,6 +20,8 @@ import {
   type Board,
   type BoardCategory,
   type BoardFavoriteFolder,
+  type BoardPlacement,
+  BoardPlacementSchema,
   type BoardProject,
   type BoardFeature,
   type BoardStatus,
@@ -181,7 +183,7 @@ export function dropWorkspaceBoards(workspaceId: string): void {
   s.setUnread(workspaceId, []);
 }
 
-/** Gateway events 75–81, 87–91 (ADR-0058), 126 (CBF-242) and 127 (ADR-0180). Returns false for any other event. */
+/** Gateway events 75–81, 87–91 (ADR-0058), 126 (CBF-242), 127 and 128 (ADR-0180). Returns false for any other event. */
 export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
   const s = useBoards.getState();
   switch (ev.case) {
@@ -247,6 +249,9 @@ export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
       return true;
     case 'boardHiddenUpdate':
       s.setHidden(ev.value.boardId, ev.value.hidden);
+      return true;
+    case 'boardPlacementUpdate':
+      s.setPlacements(ev.value.workspaceId, ev.value.placements);
       return true;
     case 'boardCategoryCreate':
     case 'boardCategoryUpdate':
@@ -1543,6 +1548,8 @@ function applyFavItems(workspaceId: string, items: readonly FavItem[], extra?: B
     const f = id === extra?.id ? extra : s.favFolders[id];
     if (f) list.push({ ...f, position });
   }
+  // My top-level folders are not part of «Избранное»: they stay as they are.
+  list.push(...workspaceFavFolders(s.favFolders, workspaceId).filter((f) => f.topLevel));
   s.setFavoriteLayout(workspaceId, list, boards);
   for (const id of boards.keys()) s.setHidden(id, false);
 }
@@ -1594,13 +1601,21 @@ export async function setFavoriteItems(workspaceId: string, items: readonly FavI
   }
 }
 
-/** A new folder of mine at the end of «Избранное» (ADR-0180); `boardId` — star that board into it. */
-export async function createFavFolder(workspaceId: string, name: string, boardId = ''): Promise<boolean> {
+/**
+ * A new folder of mine (ADR-0180): at the end of «Избранное» (`boardId` — star that board into it),
+ * or `topLevel` — a group of the column after the categories (`boardId` — put that board into it).
+ */
+export async function createFavFolder(workspaceId: string, name: string, boardId = '', topLevel = false): Promise<boolean> {
   try {
-    const r = await boardsApi.favoriteFolders.create(workspaceId, name, boardId);
+    const r = await boardsApi.favoriteFolders.create(workspaceId, name, boardId, topLevel);
     const f = r.folder;
     if (!f) return false;
-    if (!useBoards.getState().favFolders[f.id]) {
+    if (topLevel) {
+      // The events follow; show it at once.
+      const s = useBoards.getState();
+      if (!s.favFolders[f.id]) s.setWorkspaceFavFolders(workspaceId, [...workspaceFavFolders(s.favFolders, workspaceId), f]);
+      if (boardId) s.setPlacements(workspaceId, [...placementsOf(workspaceId).filter((p) => p.boardId !== boardId), createMsg(BoardPlacementSchema, { boardId, folderId: f.id, position: 0 })]);
+    } else if (!useBoards.getState().favFolders[f.id]) {
       // The server's layout: the new folder last, the board (if any) moved into it.
       const items: FavItem[] = [...favItemsOf(workspaceId), { kind: 'folder', id: f.id, boards: [] }];
       applyFavItems(workspaceId, boardId ? favMove(items, { board: boardId }, { folder: f.id, index: 0 }) : items, f);
@@ -1627,13 +1642,21 @@ export async function renameFavFolder(workspaceId: string, folderId: string, nam
 
 /** Deletes my folder: its boards stay starred, at the end of the root — optimistic, rolled back on a failure. */
 export async function deleteFavFolder(workspaceId: string, folderId: string): Promise<void> {
-  if (!useBoards.getState().favFolders[folderId]) return;
+  const folder = useBoards.getState().favFolders[folderId];
+  if (!folder) return;
   const undo = marksOf(workspaceId);
-  applyFavItems(workspaceId, favWithoutFolder(favItemsOf(workspaceId), folderId));
+  const placedBefore = placementsOf(workspaceId);
+  if (folder.topLevel) {
+    // Its boards follow the shared layout again (the server drops their placements).
+    const s = useBoards.getState();
+    s.setWorkspaceFavFolders(workspaceId, workspaceFavFolders(s.favFolders, workspaceId).filter((f) => f.id !== folderId));
+    s.setPlacements(workspaceId, placedBefore.filter((p) => p.folderId !== folderId));
+  } else applyFavItems(workspaceId, favWithoutFolder(favItemsOf(workspaceId), folderId));
   try {
     await boardsApi.favoriteFolders.remove(workspaceId, folderId);
   } catch (e) {
     undo();
+    useBoards.getState().setPlacements(workspaceId, placedBefore);
     toast.fail(e, t('boards.err.save'));
   }
 }
@@ -1650,6 +1673,43 @@ export async function setBoardHidden(boardId: string, on: boolean): Promise<void
     await boardsApi.hidden(boardId, on);
   } catch (e) {
     undo();
+    toast.fail(e, t('boards.err.save'));
+  }
+}
+
+// ------------------------------------------------------------------ my placement of boards (ADR-0180)
+
+/** My placements of a workspace's boards. */
+function placementsOf(workspaceId: string): BoardPlacement[] {
+  return workspaceBoards(useBoards.getState().boards, workspaceId).flatMap((b) => (b.placement ? [b.placement] : []));
+}
+
+/**
+ * Where I put boards in my own column — a drop (every board of the touched groups at its new
+ * place), top-level folder places, or `reset` («Сбросить к общему виду») — optimistic, rolled back
+ * on a failure; one request.
+ */
+export async function placeBoards(
+  workspaceId: string,
+  boards: ReadonlyArray<{ boardId: string; categoryId: string; folderId: string; position: number }>,
+  o: { folders?: ReadonlyArray<{ folderId: string; position: number }>; reset?: boolean } = {},
+): Promise<void> {
+  const s = useBoards.getState();
+  const before = placementsOf(workspaceId);
+  const foldersBefore = workspaceFavFolders(s.favFolders, workspaceId);
+  const at = new Map((o.reset ? [] : before).map((p) => [p.boardId, p]));
+  for (const p of boards) at.set(p.boardId, createMsg(BoardPlacementSchema, p));
+  s.setPlacements(workspaceId, [...at.values()]);
+  if (o.folders?.length) {
+    const pos = new Map(o.folders.map((f) => [f.folderId, f.position]));
+    s.setWorkspaceFavFolders(workspaceId, foldersBefore.map((f) => (pos.has(f.id) ? { ...f, position: pos.get(f.id) ?? f.position } : f)));
+  }
+  try {
+    await boardsApi.placements(workspaceId, { boards: [...boards], folders: [...(o.folders ?? [])], resetToShared: !!o.reset });
+  } catch (e) {
+    const after = useBoards.getState();
+    after.setPlacements(workspaceId, before);
+    after.setWorkspaceFavFolders(workspaceId, foldersBefore);
     toast.fail(e, t('boards.err.save'));
   }
 }

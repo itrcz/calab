@@ -1,8 +1,8 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { BoardFavoriteFolderSchema, BoardSchema, TaskActivitySchema, TaskSchema, type Task } from '@calaba/protocol';
+import { BoardFavoriteFolderSchema, BoardPlacementSchema, BoardSchema, TaskActivitySchema, TaskSchema, type Task } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_DATA, appendActivity, removeTask, setBoardTasks, setFavorite, setFavoriteLayout, setHidden, upsertBoard, upsertTask, type BoardsData } from './reducers';
+import { EMPTY_DATA, appendActivity, removeTask, setBoardTasks, setFavorite, setFavoriteLayout, setHidden, setPlacements, upsertBoard, upsertTask, type BoardsData } from './reducers';
 
 const task = (id: string, statusId: string, position: number, p: MessageInitShape<typeof TaskSchema> = {}): Task =>
   create(TaskSchema, { id, boardId: 'b1', workspaceId: 'w1', statusId, position, key: `CAL-${id}`, title: id, roomId: `r-${id}`, ...p });
@@ -135,5 +135,24 @@ describe('my sidebar marks (CBF-242, ADR-0180)', () => {
     // A plain star goes to the root.
     d = { ...d, ...setFavorite(d, 'b', true, 3) };
     expect([d.boards['b']?.favoriteFolderId, d.boards['b']?.favoritePosition]).toEqual(['', 3]);
+  });
+});
+
+describe('my placements (ADR-0180)', () => {
+  const b = (id: string, ws = 'w1') => create(BoardSchema, { id, workspaceId: ws, name: id });
+  it('sets, replaces and clears the placements of one workspace; another workspace and an upsert keep theirs', () => {
+    let d: BoardsData = { ...EMPTY_DATA, boards: { a: b('a'), c: b('c'), z: b('z', 'w2') } };
+    d = { ...d, ...setPlacements(d, 'w2', [create(BoardPlacementSchema, { boardId: 'z', categoryId: 'k', position: 1 })]) };
+    d = { ...d, ...setPlacements(d, 'w1', [create(BoardPlacementSchema, { boardId: 'a', folderId: 'f', position: 0 })]) };
+    expect(d.boards['a']?.placement?.folderId).toBe('f');
+    expect(d.boards['c']?.placement).toBeUndefined();
+    // A board event without the person's fields keeps the placement.
+    d = { ...d, ...upsertBoard(d, b('a')) };
+    expect(d.boards['a']?.placement?.folderId).toBe('f');
+    const same = setPlacements(d, 'w1', [create(BoardPlacementSchema, { boardId: 'a', folderId: 'f', position: 0 })]);
+    expect(same).toEqual({});
+    d = { ...d, ...setPlacements(d, 'w1', []) };
+    expect(d.boards['a']?.placement).toBeUndefined();
+    expect(d.boards['z']?.placement?.categoryId).toBe('k');
   });
 });

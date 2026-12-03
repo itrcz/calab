@@ -46,6 +46,7 @@ import {
   ListBoardCategoriesResponseSchema,
   SetBoardOrderRequestSchema,
   SetBoardFavoritesRequestSchema,
+  SetBoardPlacementsRequestSchema,
   CreateBoardFavoriteFolderRequestSchema,
   UpdateBoardFavoriteFolderRequestSchema,
   BoardFavoriteFolderResponseSchema,
@@ -9064,7 +9065,7 @@ class MockImpl {
     // ADR-0180: my folders in «Избранное».
     this.boardRoute('POST', '/api/workspaces/:id/boards/favorite-folders', (c, me) => {
       const r = parseBody(c, CreateBoardFavoriteFolderRequestSchema);
-      sendMsg(c.res, 201, BoardFavoriteFolderResponseSchema, { folder: b().createFavFolder(c.params[0] ?? '', me, r.name, r.boardId) });
+      sendMsg(c.res, 201, BoardFavoriteFolderResponseSchema, { folder: b().createFavFolder(c.params[0] ?? '', me, r.name, r.boardId, r.topLevel) });
     });
     this.boardRoute('PATCH', '/api/workspaces/:id/boards/favorite-folders/:fid', (c, me) => {
       const r = parseBody(c, UpdateBoardFavoriteFolderRequestSchema);
@@ -9072,6 +9073,11 @@ class MockImpl {
     });
     this.boardRoute('DELETE', '/api/workspaces/:id/boards/favorite-folders/:fid', (c, me) => {
       b().deleteFavFolder(c.params[0] ?? '', me, c.params[1] ?? '');
+      noContent(c.res);
+    });
+    // ADR-0180: my placement of boards in my column.
+    this.boardRoute('PUT', '/api/workspaces/:id/boards/placements', (c, me) => {
+      b().setPlacements(c.params[0] ?? '', me, parseBody(c, SetBoardPlacementsRequestSchema));
       noContent(c.res);
     });
     this.boardRoute('PUT', '/api/workspaces/:id/boards/order', (c, me) => {

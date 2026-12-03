@@ -1,4 +1,4 @@
-import type { Board, BoardCategory, BoardFavoriteFolder, Task, TaskActivity, TaskChecklist } from '@calaba/protocol';
+import type { Board, BoardCategory, BoardFavoriteFolder, BoardPlacement, Task, TaskActivity, TaskChecklist } from '@calaba/protocol';
 import { putChecklist, putChecklists } from './checklists';
 import { mergeMilestones } from './milestones';
 import { byPosition } from './position';
@@ -86,8 +86,8 @@ export function upsertBoard(d: BoardsData, board: Board, event = false): Partial
   // My star, its place and my hidden mark (CBF-242, ADR-0180) change only by my own toggles, their
   // events (BOARD_FAVORITE_UPDATE, BOARD_HIDDEN_UPDATE) and READY: BOARD_* events carry the zero
   // values, and an answer must not undo a toggle still in flight.
-  if (prev && (next.favorite !== prev.favorite || next.favoritePosition !== prev.favoritePosition || next.favoriteFolderId !== prev.favoriteFolderId || next.hidden !== prev.hidden)) {
-    next = { ...next, favorite: prev.favorite, favoritePosition: prev.favoritePosition, favoriteFolderId: prev.favoriteFolderId, hidden: prev.hidden };
+  if (prev && (next.favorite !== prev.favorite || next.favoritePosition !== prev.favoritePosition || next.favoriteFolderId !== prev.favoriteFolderId || next.hidden !== prev.hidden || next.placement !== prev.placement)) {
+    next = { ...next, favorite: prev.favorite, favoritePosition: prev.favoritePosition, favoriteFolderId: prev.favoriteFolderId, hidden: prev.hidden, placement: prev.placement };
   }
   return { boards: { ...d.boards, [board.id]: next } };
 }
@@ -139,6 +139,26 @@ export function setFavoriteLayout(
   }
   if (boards) out.boards = boards;
   return out;
+}
+
+/**
+ * All my placements of a workspace's boards (ADR-0180, BOARD_PLACEMENT_UPDATE or my own change):
+ * the listed boards get theirs, the workspace's other boards follow the shared layout again.
+ */
+export function setPlacements(d: BoardsData, workspaceId: string, list: readonly BoardPlacement[]): Partial<BoardsData> {
+  const at = new Map(list.map((p) => [p.boardId, p]));
+  let boards: Record<string, Board> | null = null;
+  for (const b of Object.values(d.boards)) {
+    if (b.workspaceId !== workspaceId) continue;
+    const p = at.get(b.id);
+    const cur = b.placement;
+    if (!p && !cur) continue;
+    if (p && cur && p.categoryId === cur.categoryId && p.folderId === cur.folderId && p.position === cur.position) continue;
+    boards ??= { ...d.boards };
+    const { placement: _old, ...rest } = b;
+    boards[b.id] = (p ? { ...rest, placement: p } : rest) as Board;
+  }
+  return boards ? { boards } : {};
 }
 
 /** READY / the boards list: my folders of a workspace replace what was known for it (ADR-0180). */

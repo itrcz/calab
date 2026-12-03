@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Board, BoardCategory, BoardFavoriteFolder, Task, TaskActivity, TaskChecklist, TaskMilestone, TaskNotice } from '@calaba/protocol';
+import type { Board, BoardCategory, BoardFavoriteFolder, BoardPlacement, Task, TaskActivity, TaskChecklist, TaskMilestone, TaskNotice } from '@calaba/protocol';
 import { milestoneChip } from '../lib/boards/milestones';
 import { sortRecent, type RecentSort } from '../lib/boards/recentSort';
 import {
@@ -23,6 +23,7 @@ import {
   setFavorite,
   setFavoriteLayout,
   setWorkspaceFavFolders,
+  setPlacements,
   renameFavFolder,
   setHidden,
   type BoardsData,
@@ -98,6 +99,8 @@ interface BoardsState extends BoardsData {
   setFavoriteLayout: (workspaceId: string, folders: readonly BoardFavoriteFolder[], placed: ReadonlyMap<string, { folderId: string; position: number }>) => void;
   setWorkspaceFavFolders: (workspaceId: string, list: readonly BoardFavoriteFolder[]) => void;
   renameFavFolder: (folderId: string, name: string) => void;
+  /** All my placements of a workspace's boards (ADR-0180). */
+  setPlacements: (workspaceId: string, list: readonly BoardPlacement[]) => void;
   /** A board I hid from my sidebar (ADR-0180). */
   setHidden: (boardId: string, on: boolean) => void;
   setWorkspaceBoards: (workspaceId: string, list: readonly Board[]) => void;
@@ -143,6 +146,7 @@ export const useBoards = create<BoardsState>()((set) => ({
   setFavoriteLayout: (wsId, folders, placed) => set((d) => setFavoriteLayout(d, wsId, folders, placed)),
   setWorkspaceFavFolders: (wsId, list) => set((d) => setWorkspaceFavFolders(d, wsId, list)),
   renameFavFolder: (id, name) => set((d) => renameFavFolder(d, id, name)),
+  setPlacements: (wsId, list) => set((d) => setPlacements(d, wsId, list)),
   setHidden: (id, on) => set((d) => setHidden(d, id, on)),
   setWorkspaceBoards: (wsId, list) => set((d) => setWorkspaceBoards(d, wsId, list)),
   removeBoard: (id) =>

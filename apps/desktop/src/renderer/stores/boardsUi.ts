@@ -142,11 +142,15 @@ interface BoardsUiState {
   collapsedCats: Readonly<Record<string, true>>;
   toggleCategory: (categoryId: string) => void;
   /**
-   * The boards sidebar's own sections (ADR-0180), local and persisted: `fav:<workspace>` («Избранное»)
-   * and `all:<workspace>` («Доски») when collapsed, `hidden:<workspace>` («Скрытые») when open.
+   * The boards sidebar's own groups (ADR-0180), local: `fav:<workspace>` («Избранное»), `all:<workspace>`
+   * (the boards without a category) and `folder:<id>` when collapsed — persisted; `hidden:<workspace>`
+   * («Скрытые») when open — never persisted, so it starts collapsed.
    */
   sidebarSections: Readonly<Record<string, true>>;
   toggleSidebarSection: (key: string) => void;
+  /** «Изменить общий порядок» (ADR-0180): the workspace whose shared layout is being edited; not persisted. */
+  sharedEdit: string | null;
+  setSharedEdit: (workspaceId: string | null) => void;
   /** The task panel's «Комментарии | История» tab (ADR-0091), remembered. */
   activityTab: ActivityTab;
   /** The task's comments: oldest first (default) or newest first (CBF-234); personal. */
@@ -247,6 +251,8 @@ export const useBoardsUi = create<BoardsUiState>()(
           else sidebarSections[key] = true;
           return { sidebarSections };
         }),
+      sharedEdit: null,
+      setSharedEdit: (sharedEdit) => set({ sharedEdit }),
       activityTab: 'comments',
       commentOrder: 'oldest',
       setCommentOrder: (commentOrder) => set({ commentOrder }),
@@ -294,7 +300,7 @@ export const useBoardsUi = create<BoardsUiState>()(
     {
       name: 'calaba-boards-ui',
       version: 1,
-      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroupBy: s.myGroupBy, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, commentOrder: s.commentOrder, collapsedCats: s.collapsedCats, sidebarSections: s.sidebarSections, watchersOpen: s.watchersOpen, subtasksCollapsed: s.subtasksCollapsed, subtasksSort: s.subtasksSort, subtasksShowDone: s.subtasksShowDone, gitCommitsOpen: s.gitCommitsOpen, propsWidth: s.propsWidth }),
+      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroupBy: s.myGroupBy, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, commentOrder: s.commentOrder, collapsedCats: s.collapsedCats, sidebarSections: closedHidden(s.sidebarSections), watchersOpen: s.watchersOpen, subtasksCollapsed: s.subtasksCollapsed, subtasksSort: s.subtasksSort, subtasksShowDone: s.subtasksShowDone, gitCommitsOpen: s.gitCommitsOpen, propsWidth: s.propsWidth }),
       // A stored value from an older / foreign build must not break the panel.
       merge: (stored, cur) => {
         // `panelWide` (the side panel's ⌘\, gone in 3.4.1) and the old `myGroup` toggle are dropped.
@@ -313,7 +319,7 @@ export const useBoardsUi = create<BoardsUiState>()(
           commentOrder: isCommentOrder(p.commentOrder) ? p.commentOrder : 'oldest',
           collapsedCats: cats,
           // CBF-242's «Избранные / Все» mode (`favOnly`, never released) is dropped.
-          sidebarSections: p.sidebarSections && typeof p.sidebarSections === 'object' ? p.sidebarSections : cur.sidebarSections,
+          sidebarSections: p.sidebarSections && typeof p.sidebarSections === 'object' ? closedHidden(p.sidebarSections) : cur.sidebarSections,
           watchersOpen: p.watchersOpen === true,
           subtasksCollapsed: p.subtasksCollapsed === true,
           subtasksSort: SUBTASK_SORTS.includes(p.subtasksSort as SubtaskSort) ? (p.subtasksSort as SubtaskSort) : 'manual',
@@ -325,6 +331,11 @@ export const useBoardsUi = create<BoardsUiState>()(
     },
   ),
 );
+
+/** The sidebar sections without the open «Скрытые» groups (ADR-0180: they start collapsed); applied when storing and restoring. */
+export function closedHidden(sections: Readonly<Record<string, true>>): Record<string, true> {
+  return Object.fromEntries(Object.entries(sections).filter(([k]) => !k.startsWith('hidden:')));
+}
 
 /**
  * Stored board prefs of an older build: «Показывать завершённые» (showCompleted) becomes the

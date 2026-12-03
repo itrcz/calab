@@ -1376,11 +1376,13 @@ test('m-boards-tab', async ({ page }) => {
   await expect(page.getByTestId('boards-list')).toBeVisible();
   await checkpoint(page, 'm-boards-tab');
   // ADR-0180: stars from the row's ⋯ menu build «Избранное»; «Выше / Ниже» reorder it (no drag on
-  // a phone); «Доски» collapses; «Скрыть из списка» moves a board to «Скрытые»; a category's ⋯.
+  // a phone); «Без категории» collapses; «Скрыть из списка» moves a board to «Скрытые» (collapsed
+  // at first); a category's ⋯ for everyone.
   const list = page.getByTestId('boards-list');
   const star = async (name: string): Promise<void> => {
     await list.getByTestId('board-row').filter({ hasText: name }).locator('[data-row-menu][aria-haspopup]').tap();
-    await page.getByTestId('board-fav-item').tap();
+    await page.getByTestId('board-fav-sub').tap();
+    await page.getByTestId('board-fav-root').tap();
   };
   await star('Разработка');
   await star('Маркетинг');
@@ -1396,6 +1398,7 @@ test('m-boards-tab', async ({ page }) => {
   await list.getByTestId('boards-all-toggle').tap();
   await list.getByTestId('board-row').filter({ hasText: 'Маркетинг' }).locator('[data-row-menu][aria-haspopup]').tap();
   await page.getByTestId('board-hide').tap();
+  await expect(list.getByTestId('boards-hidden-section')).toHaveAttribute('data-collapsed', 'true');
   await list.getByTestId('boards-hidden-toggle').tap();
   await expect(list.getByTestId('board-hidden-row')).toContainText('Маркетинг');
   await checkpoint(page, 'm-boards-hidden');
@@ -1406,8 +1409,38 @@ test('m-boards-tab', async ({ page }) => {
   await expect(page.getByTestId('board-category-menu')).toBeVisible();
   await checkpoint(page, 'm-boards-cat-menu');
   await page.keyboard.press('Escape');
+  // ADR-0180: a folder of my own from a starred board's «В папку › Новая папка…» (the phone has no drag).
   await favRows.first().locator('[data-row-menu][aria-haspopup]').tap();
-  await page.getByTestId('board-fav-item').tap();
+  await page.getByTestId('board-fav-sub').tap();
+  await page.getByTestId('board-fav-new-folder').tap();
+  const folderName = list.getByTestId('board-folder-new-name');
+  await folderName.fill('Мои проекты');
+  await folderName.press('Enter');
+  await expect(list.getByTestId('board-folder')).toContainText('Мои проекты');
+  await expect(list.locator('[data-fav-row]:not([data-folder=""])')).toHaveCount(1);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await checkpoint(page, 'm-boards-folders');
+  // «Без категории» → «Показывать › Не показывать»: the group (header and rows) moves into «Ещё».
+  await list.getByTestId('boards-all-section-more').tap();
+  await page.getByTestId('boards-all-section-menu').getByText('Показывать').tap();
+  await page.getByText('Не показывать').tap();
+  await expect(list.getByTestId('boards-all-section')).toHaveCount(0);
+  await expect(list.getByTestId('board-row').filter({ hasText: 'Разработка' })).toHaveCount(0);
+  await expect(list.getByTestId('board-category')).toHaveCount(1);
+  await page.getByTestId('boards-more').tap();
+  await expect(page.getByTestId('boards-more-popover')).toBeVisible();
+  await checkpoint(page, 'm-boards-overflow');
+  await page.getByTestId('boards-more-item').filter({ hasText: 'Без категории' }).tap();
+  await expect(list.getByTestId('boards-all-section')).toHaveCount(1);
+  // Clean up: the folder goes (its board stays starred), then the stars.
+  await list.getByTestId('board-folder').getByTestId('board-folder-more').tap();
+  await page.getByTestId('board-folder-menu').getByText('Удалить папку').tap();
+  await page.getByRole('button', { name: 'Удалить' }).tap();
+  await expect(list.getByTestId('board-folder')).toHaveCount(0);
+  while ((await favRows.count()) > 0) {
+    await favRows.first().locator('[data-row-menu][aria-haspopup]').tap();
+    await page.getByTestId('board-fav-item').tap();
+  }
   await expect(list.getByTestId('boards-fav-section')).toHaveCount(0);
   // ADR-0175: ⋯ → «Проекты» on a phone (a centred card), seeded here and removed after (one worker).
   const dev = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка');

@@ -177,6 +177,48 @@ describe('boards mock (ADR-0042)', () => {
     bg.close();
   });
 
+  it('ADR-0180: my placement of boards — any member, mine only, one request per drop, reset to the shared layout', async () => {
+    server.reset();
+    const anna = await login();
+    const boris = await login('boris@calaba.test');
+    const ag = await gateway(anna);
+    const bg = await gateway(boris);
+    const ws = IDS.workspaces.main;
+    type PlJ = { id: string; categoryId?: string; placement?: { categoryId?: string; folderId?: string; position?: number } };
+    const list = async (t: string): Promise<PlJ[]> => (await json<{ boards: PlJ[] }>(api(t, `/api/workspaces/${ws}/boards`))).boards;
+    const [a, b] = (await list(boris)).map((x) => x.id);
+    if (!a || !b) throw new Error('two boards expected');
+    const cat = await json<{ category: { id: string } }>(api(anna, `/api/workspaces/${ws}/board-categories`, { method: 'POST', body: { name: 'Общая' } }));
+    const put = (t: string, body: unknown): Promise<Response> => api(t, `/api/workspaces/${ws}/boards/placements`, { method: 'PUT', body });
+    // Boris (no MANAGE_BOARD) puts a board into a shared category — in his column only.
+    expect((await put(boris, { boards: [{ boardId: a, categoryId: cat.category.id, position: 0 }] })).status).toBe(204);
+    await wait(50);
+    expect(bg.events.some((e) => e.event.case === 'boardPlacementUpdate' && e.event.value.placements.some((p) => p.boardId === a && p.categoryId === cat.category.id))).toBe(true);
+    expect(ag.events.some((e) => e.event.case === 'boardPlacementUpdate')).toBe(false);
+    expect((await list(boris)).find((x) => x.id === a)?.placement?.categoryId).toBe(cat.category.id);
+    expect((await list(anna)).find((x) => x.id === a)?.placement).toBeUndefined();
+    expect((await list(anna)).find((x) => x.id === a)?.categoryId ?? '').toBe('');
+    // A folder of his among the groups, with b in it; not a folder of «Избранное».
+    const made = await api(boris, `/api/workspaces/${ws}/boards/favorite-folders`, { method: 'POST', body: { name: 'Моё', boardId: b, topLevel: true } });
+    expect(made.status).toBe(201);
+    const fid = ((await made.json()) as { folder: { id: string; topLevel?: boolean } }).folder.id;
+    expect((await list(boris)).find((x) => x.id === b)?.placement?.folderId).toBe(fid);
+    expect((await api(boris, `/api/workspaces/${ws}/boards/favorites`, { method: 'PUT', body: { items: [{ folderId: fid }] } })).status).toBe(422);
+    // Someone else's folder, both targets, an unknown board: refused.
+    expect((await put(anna, { boards: [{ boardId: a, folderId: fid, position: 0 }] })).status).toBe(422);
+    expect((await put(boris, { boards: [{ boardId: a, folderId: fid, categoryId: cat.category.id, position: 0 }] })).status).toBe(422);
+    expect((await put(boris, { boards: [{ boardId: 'nope', position: 0 }] })).status).toBe(422);
+    // «Сбросить к общему виду»: every placement goes, the folder stays (empty).
+    expect((await put(boris, { resetToShared: true })).status).toBe(204);
+    expect((await list(boris)).some((x) => x.placement)).toBe(false);
+    // Deleting the folder sends its boards back to the shared layout.
+    expect((await put(boris, { boards: [{ boardId: b, folderId: fid, position: 0 }] })).status).toBe(204);
+    expect((await api(boris, `/api/workspaces/${ws}/boards/favorite-folders/${fid}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await list(boris)).find((x) => x.id === b)?.placement).toBeUndefined();
+    ag.close();
+    bg.close();
+  });
+
   it('creates a task, moves it between columns, assigns people with a lead and notes', async () => {
     server.reset();
     const anna = await login();
