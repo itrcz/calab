@@ -24,6 +24,7 @@ import { messageById, useMessages, type ChatMessage, type PendingUpload } from '
 import { Ticks } from './ReadReceipts';
 import { useSession } from '../../stores/session';
 import { keepsCardWithoutPreview } from '../../lib/ownBoardLink';
+import { linkOrigins } from '../../services/links';
 import { useUi } from '../../stores/ui';
 import { memberName, useFormerInfo, useResolveUnknown, useWorkspaces } from '../../stores/workspaces';
 import { useChatView } from './chatView';
@@ -445,7 +446,7 @@ function Bubble({
   // A Disk file link of this server (CBF-20): the compact chip in place of the web preview.
   const diskItem = useMemo(() => (firstUrl && !wikiPage && !canvasItem ? firstDiskItem(nodes) : null), [firstUrl, wikiPage, canvasItem, nodes]);
   // Task comments (CBF-238): a web link stays a plain link, no card and no unfurl request.
-  const link = firstUrl && noPreview && !keepsCardWithoutPreview(!!(wikiPage || canvasItem || diskItem), firstUrl) ? null : firstUrl;
+  const link = firstUrl && noPreview && !keepsCardWithoutPreview(!!(wikiPage || canvasItem || diskItem), firstUrl, linkOrigins()) ? null : firstUrl;
   const canHideEmbed = c.status === 'sent' && (own || can(perms, 'MANAGE_MESSAGES'));
   const bar = useActionBar(hasMessageActions(c));
   const images = m.attachments.filter(isImage);
