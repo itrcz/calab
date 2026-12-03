@@ -280,7 +280,7 @@ ACL SETUSER calab on >ПАРОЛЬ resetkeys resetchannels ~calab:* &calab:* db=
 Одна команда на один коммит (`infra/docker/release.sh`); запуск — по решению лида, с указанием коммита и **отдельного compose-окружения**. Этот путь выкатывает API/веб/лендинг с Mac на стенд и не управляет текущим production-кластером. Полный запуск нельзя использовать для текущего 2.0 production: он создаёт неконтролируемый второй деплой. Установщики публикует GitHub Actions → S3 → `https://releases.calab.io/`; для кластерного релиза из `release.sh` допустим отдельно порученный шаг публикации/анонса, без SSH deploy.
 
 ```sh
-VERSION=0.1.0 infra/docker/release.sh <commit>          # preflight → web → deploy → (verify ∥ desktop) → announce
+VERSION=0.1.0 infra/docker/release.sh <commit>          # preflight → web → deploy → (verify ∥ desktop) → record → announce
 RELEASE_SERIAL=1 VERSION=0.1.0 infra/docker/release.sh <commit>   # прежний порядок: verify, потом тег
 infra/docker/release.sh verify <commit>                  # только пост-проверки того, что задеплоено
 STEPS="deploy verify" VERSION=0.1.0 infra/docker/release.sh <commit>   # часть шагов
