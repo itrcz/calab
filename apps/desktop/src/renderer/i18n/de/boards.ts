@@ -202,6 +202,7 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.my.dated': 'Hat ein Fälligkeitsdatum',
   'boards.my.filterBoards': 'Boards',
   'boards.my.resetFilter': 'Filter zurücksetzen',
+  'boards.hideEmpty': 'Leere Spalten ausblenden',
   'boards.showHidden': 'Versteckte Spalten anzeigen ({n})',
   'boards.filter': 'Filtern',
   'boards.addFilter': 'Filter hinzufügen…',

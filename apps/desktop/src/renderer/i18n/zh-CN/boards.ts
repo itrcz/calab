@@ -202,6 +202,7 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.my.dated': '有截止日期',
   'boards.my.filterBoards': '看板',
   'boards.my.resetFilter': '重置筛选',
+  'boards.hideEmpty': '隐藏空列',
   'boards.showHidden': '显示隐藏列（{n}）',
   'boards.filter': '筛选',
   'boards.addFilter': '添加筛选…',

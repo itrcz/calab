@@ -351,7 +351,7 @@ function useHasDisplay(): boolean {
 /**
  * «Отображение» (desktop: a 32 px header icon): «Показывать» (the completion, with the
  * «Завершённые за день / неделю / месяц» values and «Завершённые по давности»), the list's grouping,
- * «Подгруппировка» and «Свойства строки» (CBF-229), the sort, subtasks, hidden columns. `open` /
+ * «Подгруппировка» and «Свойства строки» (CBF-229), the sort, subtasks, hidden columns, «Скрывать пустые столбцы» (CBF-236). `open` /
  * `onOpenChange` (phone): opened from the «…» menu, anchored under the header instead of a trigger.
  */
 function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: boolean; onOpenChange?: (o: boolean) => void }): ReactNode {
@@ -479,6 +479,11 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
                   </select>
                 </label>
               ) : null}
+            </div>
+          ) : null}
+          {kind === 'kanban' ? (
+            <div data-testid="hide-empty">
+              <Switch checked={prefs.hideEmpty === true} onChange={(v) => set({ hideEmpty: v })} label={t('boards.hideEmpty')} />
             </div>
           ) : null}
           {prefs.hidden.length ? (

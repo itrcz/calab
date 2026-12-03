@@ -202,6 +202,7 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.my.dated': 'Has a due date',
   'boards.my.filterBoards': 'Boards',
   'boards.my.resetFilter': 'Reset filters',
+  'boards.hideEmpty': 'Hide empty columns',
   'boards.showHidden': 'Show hidden columns ({n})',
   'boards.filter': 'Filter',
   'boards.addFilter': 'Add filter…',

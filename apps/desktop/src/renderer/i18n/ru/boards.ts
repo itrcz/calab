@@ -204,6 +204,7 @@ export const ruBoards = {
   'boards.my.dated': 'Со сроком',
   'boards.my.filterBoards': 'Доски',
   'boards.my.resetFilter': 'Сбросить фильтры',
+  'boards.hideEmpty': 'Скрывать пустые столбцы',
   'boards.showHidden': 'Показать скрытые колонки ({n})',
   // filter
   'boards.filter': 'Фильтр',

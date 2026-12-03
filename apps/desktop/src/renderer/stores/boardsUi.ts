@@ -54,6 +54,8 @@ export interface BoardPrefs {
    * parent under it; 'flat' — no nesting.
    */
   nesting?: Nesting;
+  /** «Скрывать пустые столбцы» (CBF-236): kanban columns without a task are not drawn (older stored prefs lack it: off). */
+  hideEmpty?: boolean;
 }
 
 export const DEFAULT_PREFS: BoardPrefs = {

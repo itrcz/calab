@@ -116,6 +116,34 @@ export function visibleColumn(s: BoardsData, boardId: string, statusId: string, 
   });
 }
 
+/**
+ * The task ids of a status column as the kanban shows them (before the sort): the filter, the
+ * subtask switch and, for a done column, the «Завершённые за день / неделю / месяц» window (CBF-229).
+ */
+export function columnTaskIds(s: BoardsData, boardId: string, status: Pick<BoardStatus, 'id' | 'type'>, prefs: Pick<BoardPrefs, 'filter' | 'completion'>, ctx: MatchCtx, noSubs: boolean): readonly string[] {
+  const list = visibleColumn(s, boardId, status.id, prefs.filter, ctx, noSubs);
+  if (!isRecentCompletion(prefs.completion) || !doneType(status.type)) return list;
+  const now = Date.now();
+  return list.filter((id) => {
+    const x = s.tasks[id];
+    return !!x && taskShown(prefs.completion, x, now);
+  });
+}
+
+/**
+ * «Скрывать пустые столбцы» (CBF-236): the columns the kanban renders. `shown` is the columns
+ * the viewer has not hidden by hand (those stay hidden whatever this does), `filled` the ids among them
+ * that hold a task. Off: all of `shown`. On: the filled ones, in order; while a card is dragged the empty
+ * ones are appended after them (the columns already on screen do not move under the pointer), so a card
+ * can be dropped into an empty status. Nothing filled at all: every column, the board's normal look.
+ */
+export function kanbanColumns(shown: readonly BoardStatus[], filled: ReadonlySet<string>, hideEmpty: boolean, dragging: boolean): readonly BoardStatus[] {
+  if (!hideEmpty) return shown;
+  const full = shown.filter((s) => filled.has(s.id));
+  if (full.length === 0) return shown;
+  return dragging ? [...full, ...shown.filter((s) => !filled.has(s.id))] : full;
+}
+
 /** Every visible task of the board (list view, keyboard navigation), status by status. */
 export function visibleTasks(s: BoardsData, b: Board, prefs: Pick<BoardPrefs, 'filter' | 'completion'>, ctx: MatchCtx): Task[] {
   const out: Task[] = [];

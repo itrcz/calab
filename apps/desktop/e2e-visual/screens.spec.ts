@@ -5124,6 +5124,30 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await win.keyboard.press('Escape');
   await expect(createMenu).toHaveCount(0);
 
+  const board = win.getByTestId('kanban');
+  // CBF-236: «Скрывать пустые столбцы» in «Отображение»; with it on the empty columns are gone.
+  await win.getByTestId('display-menu').click();
+  await expect(win.getByTestId('hide-empty')).toBeVisible();
+  await checkpoint(shot, 'boards-kanban-display');
+  await win.keyboard.press('Escape');
+  // A new status has no task: the column the option hides.
+  await board.getByTestId('add-column').click();
+  await board.getByTestId('inline-name').fill('Ревью QA');
+  await board.getByTestId('inline-name').press('Enter');
+  await expect(board.getByTestId('kanban-column').filter({ hasText: 'Ревью QA' })).toHaveCount(1);
+  const allCols = await board.getByTestId('kanban-column').count();
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('hide-empty').getByRole('switch').click();
+  await win.keyboard.press('Escape');
+  const filledCols = await board.getByTestId('kanban-column').count();
+  expect(filledCols).toBeLessThan(allCols);
+  await board.evaluate((el) => (el.scrollLeft = el.scrollWidth)); // the end of the board: «+ Колонка», no empty «Ревью QA» before it
+  await checkpoint(shot, 'boards-kanban-hide-empty');
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('hide-empty').getByRole('switch').click();
+  await expect(board.getByTestId('kanban-column')).toHaveCount(allCols);
+  await win.keyboard.press('Escape');
+
   // Needs the dev LiveKit: in voice, the boards screen folds the island into my avatar with the
   // call mark (ADR-0146); hovering it opens the full island over the board, its mic mutes the call
   // while the board stays on screen; the avatar then shows the red crossed mic.

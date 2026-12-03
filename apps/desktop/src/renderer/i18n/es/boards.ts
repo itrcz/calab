@@ -202,6 +202,7 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.my.dated': 'Con fecha límite',
   'boards.my.filterBoards': 'Tableros',
   'boards.my.resetFilter': 'Restablecer filtros',
+  'boards.hideEmpty': 'Ocultar columnas vacías',
   'boards.showHidden': 'Mostrar columnas ocultas ({n})',
   'boards.filter': 'Filtro',
   'boards.addFilter': 'Añadir filtro…',
