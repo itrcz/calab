@@ -83,10 +83,11 @@ export function CountBadge({
 }
 
 /**
- * The trailing slot of a sidebar row's counter (docs/08 «Бейджи и счётчики»): as wide as the section's «+»
- * (--control-h-bar) and flush with the row's right edge, so every counter is centred on the «+» axis.
+ * The trailing slot of a sidebar row's counter (docs/08 «Бейджи и счётчики»): flush with the row's right
+ * edge, at least as wide as the section's «+» (--control-h-bar), the counter right-aligned 12 px inside —
+ * a «99+» pill keeps the same air from the plate's edge as a single digit. The phone sizes it by content.
  */
-export const COUNT_SLOT = 'inline-flex w-(--control-h-bar) shrink-0 items-center justify-center mobile:w-auto';
+export const COUNT_SLOT = 'inline-flex min-w-(--control-h-bar) shrink-0 items-center justify-end pr-3 mobile:min-w-0 mobile:justify-center mobile:pr-0';
 
 /**
  * A "how many in total" counter (the archive, my open tasks with nothing new): plain secondary text,

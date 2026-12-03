@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { BoardCategorySchema, BoardSchema } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
 import { moveRoom, planRoomMove } from '../roomOrder';
-import { boardLayout, boardPlacements, folderKey, layoutTokens, personalLayout, placementPlan, sidebarTokens } from './categories';
+import { boardLayout, boardPlacements, folderKey, groupCounts, groupKeys, layoutTokens, personalLayout, placementPlan, sidebarTokens } from './categories';
 
 const board = (id: string, position: number, categoryId = '') => create(BoardSchema, { id, position, categoryId, name: id, workspaceId: 'w' });
 const cat = (id: string, position: number) => create(BoardCategorySchema, { id, position, name: id, workspaceId: 'w' });
@@ -43,10 +43,10 @@ describe('board categories in the list (ADR-0058 §1)', () => {
 
 describe('the boards sidebar groups (ADR-0180)', () => {
   type P = { categoryId: string; folderId: string; position: number };
-  const b = (id: string, position: number, more: { categoryId?: string; favorite?: boolean; favoritePosition?: number; favoriteFolderId?: string; hidden?: boolean; placement?: P } = {}) =>
-    ({ id, position, name: id, categoryId: '', favorite: false, favoritePosition: 0, favoriteFolderId: '', hidden: false, ...more }) as Parameters<typeof sidebarTokens>[0][number];
+  const b = (id: string, position: number, more: { categoryId?: string; favorite?: boolean; favoritePosition?: number; favoriteFolderId?: string; hidden?: boolean; placement?: P; myOpenTasks?: number } = {}) =>
+    ({ id, position, name: id, categoryId: '', favorite: false, favoritePosition: 0, favoriteFolderId: '', hidden: false, myOpenTasks: 0, ...more }) as Parameters<typeof sidebarTokens>[0][number];
   const cats = [cat('c1', 0)];
-  const base = { showEmpty: false, collapsedCats: {}, sections: {}, workspaceId: 'w', hiddenKeys: [] as string[], draft: false, sharedEdit: false, keep: '' };
+  const base = { showEmpty: false, collapsedCats: {}, sections: {}, workspaceId: 'w', hiddenKeys: [] as string[], countedKeys: [] as string[], order: [] as string[], draft: false, sharedEdit: false, keep: '' };
   type F = { id: string; position: number; topLevel?: boolean };
   const tok = (list: ReturnType<typeof b>[], c: typeof cats, o: Partial<typeof base> = {}, folders: F[] = []) =>
     sidebarTokens(list, c, folders.map((f) => ({ topLevel: false, ...f })), { ...base, ...o });
@@ -91,12 +91,57 @@ describe('the boards sidebar groups (ADR-0180)', () => {
     expect(tok(list, cats, { sections: { 'all:w': true }, keep: 'b' })).toEqual(['U', 'b:b', 'h:c1', 'b:m']);
   });
 
-  it('«Скрытые · n» starts collapsed; open shows its rows; the open board stays in place (C4)', () => {
+  it('«Скрытые · n» starts collapsed; open shows its rows (C4)', () => {
     const list = [b('a', 0), b('b', 1, { hidden: true }), b('m', 2, { categoryId: 'c1', hidden: true })];
     expect(tok(list, cats)).toEqual(['U', 'b:a', 'H:2']);
     expect(tok(list, cats, { sections: { 'hidden:w': true } })).toEqual(['U', 'b:a', 'H:2', 'x:b', 'x:m']);
-    expect(tok(list, cats, { keep: 'b' })).toEqual(['U', 'b:a', 'b:b', 'H:2']);
     expect(tok([b('a', 0, { favorite: true, hidden: true })], [])).toEqual(['e', 'H:1']);
+  });
+
+  it('a hidden board, open or not, lives only in «Скрытые»: never twice (the owner hit the open one in place)', () => {
+    const list = [b('a', 0), b('b', 1, { hidden: true }), b('m', 2, { categoryId: 'c1', hidden: true })];
+    // Collapsed «Скрытые»: the open hidden board alone under its header, highlighted there.
+    expect(tok(list, cats, { keep: 'b' })).toEqual(['U', 'b:a', 'H:2', 'x:b']);
+    // Open «Скрытые»: once, in its place.
+    expect(tok(list, cats, { keep: 'b', sections: { 'hidden:w': true } })).toEqual(['U', 'b:a', 'H:2', 'x:b', 'x:m']);
+    // «Скрытые» set to «Не показывать»: nowhere (reached from «Ещё»).
+    expect(tok(list, cats, { keep: 'b', hiddenKeys: ['hidden'] })).toEqual(['U', 'b:a']);
+    // No board appears twice except a starred one (once in «Избранное», once in its group).
+    const all = [b('s', 0, { favorite: true }), b('h', 1, { hidden: true }), b('c', 2, { categoryId: 'c1' })];
+    for (const keep of ['s', 'h', 'c']) {
+      for (const sections of [{}, { 'fav:w': true, 'all:w': true, 'hidden:w': true }, { 'hidden:w': true }]) {
+        const rows = tok(all, cats, { keep, sections, collapsedCats: { c1: true } }).filter((x) => /^[bfgx]:/.test(x)).map((x) => x.slice(2));
+        const twice = rows.filter((id, i) => rows.indexOf(id) !== i);
+        expect(twice.every((id) => id === 's')).toBe(true);
+      }
+    }
+  });
+
+  it('my order of the groups; a new group stays next to its shared neighbour; edit mode keeps the shared order', () => {
+    const list = [b('a', 0, { favorite: true }), b('m', 1, { categoryId: 'c1' }), b('n', 2, { categoryId: 'c2' })];
+    const two = [cat('c1', 0), cat('c2', 1)];
+    expect(tok(list, two)).toEqual(['F', 'f:a', 'U', 'b:a', 'h:c1', 'b:m', 'h:c2', 'b:n']);
+    const order = ['w/cat:c2', 'w/boards', 'w/favorites', 'other/cat:c1'];
+    // c1 is not in my order: right after «Без категории», its shared predecessor.
+    expect(tok(list, two, { order })).toEqual(['h:c2', 'b:n', 'U', 'b:a', 'h:c1', 'b:m', 'F', 'f:a']);
+    expect(tok(list, two, { order, sharedEdit: true })).toEqual(['U', 'b:a', 'h:c1', 'b:m', 'h:c2', 'b:n']);
+  });
+
+  it('«Когда есть счётчик»: a group shows only while my open tasks on its boards are above 0', () => {
+    const list = [b('a', 0, { favorite: true }), b('m', 1, { categoryId: 'c1' }), b('h', 2, { categoryId: 'c1', hidden: true, myOpenTasks: 4 })];
+    const counted = ['favorites', 'cat:c1', 'boards'];
+    expect(tok(list, cats, { countedKeys: counted })).toEqual(['H:1']);
+    const busy = [b('a', 0, { favorite: true, myOpenTasks: 2 }), b('m', 1, { categoryId: 'c1', myOpenTasks: 1 })];
+    expect(tok(busy, cats, { countedKeys: counted })).toEqual(['F', 'f:a', 'U', 'b:a', 'h:c1', 'b:m']);
+    expect(groupCounts(busy, cats, [{ id: 't', position: 0, topLevel: true }])).toEqual(
+      new Map([
+        ['favorites', 2],
+        ['boards', 2],
+        ['cat:c1', 1],
+        ['folder:t', 0],
+      ]),
+    );
+    expect(groupKeys(cats, [{ id: 't', position: 0, topLevel: true }, { id: 'f', position: 0, topLevel: false }])).toEqual(['favorites', 'boards', 'cat:c1', 'folder:t']);
   });
 
   it('my placement wins over the shared layout; «Изменить общий порядок» shows the shared one', () => {

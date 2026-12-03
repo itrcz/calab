@@ -3610,13 +3610,17 @@ class MockImpl {
           throw invalid('calendarZones.zones', 'at most 2 distinct IANA zones, labels ≤ 16 characters');
         u.settings.calendarZones = zones.map((z) => create(CalendarZoneSchema, z));
       }
-      if (b.boardSidebarHidden) {
-        // ADR-0180 (users/board_sidebar.go): ≤ 100 distinct keys of 1..64 characters.
+      // ADR-0180 (users/board_sidebar.go): «Не показывать» / «Когда есть счётчик» ≤ 100 distinct keys of
+      // 1..64 characters, my order ≤ 400 of 1..128; each list replaced when given.
+      const sidebarKeys = (items: readonly string[], field: string, limit: number, size: number): string[] => {
         if (u.user.isBot) throw forbidden('not for bots');
-        const keys = b.boardSidebarHidden.items.map((k) => k.trim());
-        if (keys.length > 100 || keys.some((k) => !k || Array.from(k).length > 64)) throw invalid('boardSidebarHidden.items', 'at most 100 items of 1..64 characters');
-        u.settings.boardSidebarHidden = [...new Set(keys)];
-      }
+        const keys = items.map((k) => k.trim());
+        if (keys.length > limit || keys.some((k) => !k || Array.from(k).length > size)) throw invalid(field, `at most ${limit} items of 1..${size} characters`);
+        return [...new Set(keys)];
+      };
+      if (b.boardSidebarHidden) u.settings.boardSidebarHidden = sidebarKeys(b.boardSidebarHidden.items, 'boardSidebarHidden.items', 100, 64);
+      if (b.boardSidebarCounted) u.settings.boardSidebarCounted = sidebarKeys(b.boardSidebarCounted.items, 'boardSidebarCounted.items', 100, 64);
+      if (b.boardSidebarOrder) u.settings.boardSidebarOrder = sidebarKeys(b.boardSidebarOrder.items, 'boardSidebarOrder.items', 400, 128);
       if (b.settings) {
         const st = create(UserSettingsSchema, b.settings);
         // Meeting reminders are stored apart: a settings replace keeps them (user.proto).
@@ -3624,6 +3628,8 @@ class MockImpl {
         st.eventRemindersDnd = u.settings.eventRemindersDnd;
         st.calendarZones = u.settings.calendarZones; // board #85: kept apart too
         st.boardSidebarHidden = u.settings.boardSidebarHidden; // ADR-0180: kept apart too
+        st.boardSidebarCounted = u.settings.boardSidebarCounted;
+        st.boardSidebarOrder = u.settings.boardSidebarOrder;
         if (st.micMode === MicMode.UNSPECIFIED) st.micMode = MicMode.VAD;
         // The server keeps the deprecated flag in sync with mic_mode (user.proto).
         // eslint-disable-next-line @typescript-eslint/no-deprecated

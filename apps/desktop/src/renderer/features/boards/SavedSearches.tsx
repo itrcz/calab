@@ -2,7 +2,6 @@ import * as ContextMenu from '../../components/radix/context-menu';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { Bookmark, Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import { memo, useEffect, useState, type ReactNode } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 import { confirmAction, promptAction } from '../../components/Confirm';
 import { cx } from '../../components/ui';
 import { useLongPress } from '../../lib/longPress';
@@ -13,32 +12,19 @@ import { MY_TASKS, useBoardsUi } from '../../stores/boardsUi';
 import { useTaskSearch } from '../../stores/taskSearch';
 import { ROW_HOVER } from '../shell/ColumnHeader';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
-import { ShowSub, searchKey, useSbHiddenKeys } from './SidebarMore';
+import { ShowSub, searchKey } from './SidebarMore';
 import { ACT, BOARD_ROW, ROW_MORE } from './sidebarRow';
 
 /**
- * Saved task searches in the boards column, right under «Мои задачи» (ADR-0139): one row each,
- * a click opens the results page with its conditions; «…» and right click rename / delete / move
- * it into «Ещё» (ADR-0180). Nothing is shown while there are none (or all are in «Ещё»).
+ * A saved task search in the boards column's top block (ADR-0139, ADR-0180: in my order with «Мои
+ * задачи», BoardsList TopRows): a click opens the results page with its conditions; «…» and right
+ * click rename / delete / «Показывать». `useSavedSearchesLoad` fetches the workspace's list.
  */
-export function SavedSearchRows({ workspaceId }: { workspaceId: string }): ReactNode {
+export function useSavedSearchesLoad(workspaceId: string): void {
   useEffect(() => loadSavedSearches(workspaceId), [workspaceId]);
-  const all = useTaskSearch(useShallow((s) => (s.saved[workspaceId] ?? NONE).map((x) => x.id)));
-  const hidden = useSbHiddenKeys();
-  const ids = all.filter((id) => !hidden.includes(searchKey(id)));
-  if (!ids.length) return null;
-  return (
-    <div className="flex flex-col gap-px pt-px" data-testid="saved-searches">
-      {ids.map((id) => (
-        <SavedRow key={id} id={id} workspaceId={workspaceId} />
-      ))}
-    </div>
-  );
 }
 
-const NONE: never[] = [];
-
-const SavedRow = memo(function SavedRow({ id, workspaceId }: { id: string; workspaceId: string }): ReactNode {
+export const SavedRow = memo(function SavedRow({ id, workspaceId }: { id: string; workspaceId: string }): ReactNode {
   const name = useTaskSearch((s) => s.saved[workspaceId]?.find((x) => x.id === id)?.name ?? '');
   const chosen = useTaskSearch((s) => s.activeSaved[workspaceId] === id);
   const onMine = useBoardsUi((s) => s.boardOf[workspaceId] === MY_TASKS);

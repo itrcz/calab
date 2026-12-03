@@ -85,8 +85,8 @@ import { GROUP_LABEL, ROW_HOVER } from '../shell/ColumnHeader';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { hasBit, settingsEntryTab, MANAGE_BOARD } from './model';
 import { useFeatureOn } from './useBoardView';
-import { SavedSearchRows } from './SavedSearches';
-import { MoreRow, SB, ShowSub, catKey, openCustomize, folderSbKey, useSbHidden, useSbHiddenKeys, useUncategorizedLabel } from './SidebarMore';
+import { SavedRow, useSavedSearchesLoad } from './SavedSearches';
+import { MoreRow, SB, ShowSub, catKey, openCustomize, folderSbKey, stepGroup, useSbCountedKeys, useSbHidden, useSbHiddenKeys, useSbOrder, useTopKeys, useUncategorizedLabel } from './SidebarMore';
 import { ACT, BOARD_ROW, DROP_INTO, NESTED_ROW, REST, ROW_MORE, ROW_TRAIL, TRAIL_CELL, TRAIL_COUNT } from './sidebarRow';
 import { useTaskSearch } from '../../stores/taskSearch';
 
@@ -97,6 +97,9 @@ type Press =
   | { kind: 'fav'; id: string; y: number; started: boolean }
   | { kind: 'folder'; id: string; y: number; started: boolean }
   | { kind: 'cat'; id: string; y: number; started: boolean; layout: Layout };
+/** The drop-measure id of the boards without a category (their header is a slot like a category's). */
+const UNCAT = '~none';
+
 type Target = { zone: 'shared'; to: RoomTarget } | { zone: 'mine'; next: Layout; touched: Set<string | null> } | { zone: 'fav'; items: FavItem[] } | { zone: 'cat'; index: number };
 
 /** The items of a menu: the same for the ⋯ dropdown and the context menu (Radix modules share the names). */
@@ -130,16 +133,16 @@ function WithContext({ items, children, testId, wide = false }: { items: (kit: M
   );
 }
 
-/** The ⋯ dropdown of a header (shown on hover; always on the phone). */
-function HeaderMore({ label, items, testId }: { label: string; items: (kit: MenuKit) => ReactNode; testId: string }): ReactNode {
+/** The ⋯ dropdown of a header (shown on hover; always on the phone, where a long press on the header opens it too). */
+function HeaderMore({ label, items, testId, open, onOpenChange }: { label: string; items: (kit: MenuKit) => ReactNode; testId: string; open: boolean; onOpenChange: (v: boolean) => void }): ReactNode {
   return (
-    <Dropdown.Root modal={false}>
+    <Dropdown.Root modal={false} open={open} onOpenChange={onOpenChange}>
       <Dropdown.Trigger asChild>
         <button
           type="button"
           data-row-menu
           aria-label={label}
-          className="absolute right-2 top-[calc(50%+2px)] grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover/cat:opacity-100 data-[state=open]:opacity-100 mobile:right-1 mobile:top-[calc(50%+4px)] mobile:size-11 mobile:opacity-100"
+          className="absolute right-3 top-[calc(50%+2px)] grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover/cat:opacity-100 data-[state=open]:opacity-100 mobile:right-1 mobile:top-[calc(50%+4px)] mobile:size-11 mobile:opacity-100"
           data-testid={`${testId}-more`}
         >
           <Ellipsis className="size-4" aria-hidden />
@@ -174,9 +177,10 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
   const activeBoard = useBoardsUi((s) => s.boardOf[workspaceId] ?? '');
   const collapsedCats = useBoardsUi((s) => s.collapsedCats);
   const sections = useBoardsUi((s) => s.sidebarSections);
-  const hideMine = useSbHidden(SB.myTasks);
   const hideArchive = useSbHidden(SB.archive);
   const hiddenKeys = useSbHiddenKeys();
+  const countedKeys = useSbCountedKeys();
+  const order = useSbOrder();
   const sharedEdit = useBoardsUi((s) => s.sharedEdit === workspaceId);
   // A new folder being named: `{ boardId }` — the board to star into it ('' = none).
   const [draft, setDraft] = useState<{ boardId: string } | null>(null);
@@ -188,6 +192,8 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
         sections,
         workspaceId,
         hiddenKeys,
+        countedKeys,
+        order,
         draft: !!draft,
         sharedEdit,
         keep: activeBoard,
@@ -218,10 +224,14 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
       const box = el.getBoundingClientRect();
       const lineAt = (at: number | null): void => setLine(at === null ? null : at - box.top + el.scrollTop);
       setInto(null);
-      // «Избранное»: everything above the first group.
+      // «Избранное»: its header down to its last row — and everything above it while it is the
+      // first group (my order may put it anywhere among the groups, ADR-0180).
       const favHead = el.querySelector<HTMLElement>('[data-fav-header]');
-      const allTop = el.querySelector<HTMLElement>('[data-group]')?.getBoundingClientRect().top ?? Infinity;
-      const inFav = !!favHead && y < allTop;
+      const favRows = [...el.querySelectorAll<HTMLElement>('[data-fav-folder], [data-fav-row], [data-fav-draft]')];
+      const favTop = favHead?.getBoundingClientRect().top ?? 0;
+      const favBottom = (favRows.at(-1) ?? favHead)?.getBoundingClientRect().bottom ?? 0;
+      const groupAbove = [...el.querySelectorAll<HTMLElement>('[data-group]')].some((g) => g.getBoundingClientRect().top < favTop);
+      const inFav = !!favHead && y < favBottom && (!groupAbove || y >= favTop);
       if (p.kind === 'folder' || p.kind === 'fav' || (p.kind === 'board' && inFav)) {
         if (!favHead || !inFav) {
           target.current = null;
@@ -280,15 +290,18 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
         lineAt(rows.at(-1)?.getBoundingClientRect().bottom ?? favHead.getBoundingClientRect().bottom);
         return;
       }
-      const catOf = new Map<string, string | null>();
-      const layout = p.layout;
-      for (const c of layout) for (const id of c.rooms) catOf.set(id, c.categoryId);
+      // The boards without a category have a header too (UNCAT): with my order of the groups
+      // (ADR-0180) they may stand below a category, so the scan must see where they start.
+      const catOf = new Map<string, string>();
+      const layout: Layout = p.layout.map((c) => ({ categoryId: c.categoryId ?? UNCAT, rooms: c.rooms }));
+      for (const c of layout) for (const id of c.rooms) catOf.set(id, c.categoryId ?? UNCAT);
       const slots: Slot[] = [];
       for (const n of el.querySelectorAll<HTMLElement>('[data-board-row], [data-group-header]')) {
         const r = n.getBoundingClientRect();
         if (n.dataset.groupHeader) slots.push({ kind: 'header', id: n.dataset.groupHeader, top: r.top, bottom: r.bottom });
-        else if (n.dataset.boardRow) slots.push({ kind: 'room', id: n.dataset.boardRow, categoryId: catOf.get(n.dataset.boardRow) ?? null, top: r.top, bottom: r.bottom });
+        else if (n.dataset.boardRow) slots.push({ kind: 'room', id: n.dataset.boardRow, categoryId: catOf.get(n.dataset.boardRow) ?? UNCAT, top: r.top, bottom: r.bottom });
       }
+      const real = (key: string | null): string | null => (key === UNCAT ? null : key);
       if (p.kind === 'board') {
         // ADR-0180: a drop is mine (my column only) for everyone; the shared layout changes only in
         // «Изменить общий порядок», and there only with MANAGE_BOARD.
@@ -297,19 +310,21 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
           lineAt(null);
           return;
         }
-        const d = roomDropAt(layout, slots, y, p.id);
+        const first = slots.find((x) => !(x.kind === 'room' && x.id === p.id));
+        // Above the first group's header: the start of that group (the scan would pick the boards without a category).
+        const d = first?.kind === 'header' && y < (first.top + first.bottom) / 2 ? { categoryId: first.id, index: 0, lineY: first.top } : roomDropAt(layout, slots, y, p.id);
         if (!d) {
           target.current = null;
         } else if (useBoardsUi.getState().sharedEdit === workspaceId) {
-          target.current = { zone: 'shared', to: { categoryId: d.categoryId, index: d.index } };
+          target.current = { zone: 'shared', to: { categoryId: real(d.categoryId), index: d.index } };
         } else {
-          const to = { categoryId: d.categoryId, index: d.index };
-          target.current = { zone: 'mine', next: moveRoom(layout, p.id, to), touched: new Set([catOf.get(p.id) ?? null, d.categoryId]) };
+          const to = { categoryId: real(d.categoryId), index: d.index };
+          target.current = { zone: 'mine', next: moveRoom(p.layout, p.id, to), touched: new Set([real(catOf.get(p.id) ?? UNCAT), to.categoryId]) };
         }
         lineAt(d?.lineY ?? null);
       } else {
         // A category section: its header down to the next header (or the last row).
-        const heads = slots.filter((x) => x.kind === 'header');
+        const heads = slots.filter((x) => x.kind === 'header' && x.id !== UNCAT);
         const secs: Section[] = heads.map((h, i) => ({ id: h.id, top: h.top, bottom: heads[i + 1]?.top ?? slots.at(-1)?.bottom ?? h.bottom }));
         const d = categoryDropAt(secs, y, p.id);
         target.current = d ? { zone: 'cat', index: d.index } : null;
@@ -419,8 +434,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
       data-testid="boards-list"
     >
       {sharedEdit ? <SharedEditBanner /> : null}
-      {hideMine ? null : <MyTasksRow workspaceId={workspaceId} />}
-      <SavedSearchRows workspaceId={workspaceId} />
+      <TopRows workspaceId={workspaceId} />
       <MoreRow workspaceId={workspaceId} />
       <div className="flex flex-col gap-px mobile:gap-0">
         {tokens.map((tok) => {
@@ -430,7 +444,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
           if (tok === 'n') return draft ? <NewFolderRow key={tok} workspaceId={workspaceId} boardId={draft.boardId} onDone={() => setDraft(null)} /> : null;
           if (tok === 'e')
             return (
-              <p key={tok} className="px-2 py-2 text-caption text-muted mobile:px-3" data-testid="boards-all-hidden">
+              <p key={tok} className="px-3 py-2 text-caption text-muted" data-testid="boards-all-hidden">
                 {t('boards.allHidden')}
               </p>
             );
@@ -448,14 +462,14 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
           <button
             type="button"
             onClick={() => useBoardsUi.getState().openSettings({ boardId: '', workspaceId })}
-            className="mt-1 flex w-full items-center gap-2 rounded-[var(--radius-card)] border border-dashed border-line py-2 pl-2 pr-2 text-left text-caption text-muted hover:bg-hover hover:text-fg mobile:mx-3 mobile:w-[calc(100%-1.5rem)]"
+            className="mt-1 flex w-full items-center gap-2 rounded-[var(--radius-card)] border border-dashed border-line py-2 pl-3 pr-3 text-left text-caption text-muted hover:bg-hover hover:text-fg mobile:mx-3 mobile:w-[calc(100%-1.5rem)]"
             data-testid="boards-empty"
           >
             <Plus className="size-[18px] shrink-0" aria-hidden />
             <span className="min-w-0 flex-1">{t('boards.noBoardsAdmin')}</span>
           </button>
         ) : (
-          <p className="px-2 py-2 text-caption text-muted mobile:px-3" data-testid="boards-empty">
+          <p className="px-3 py-2 text-caption text-muted" data-testid="boards-empty">
             {t('boards.noBoards')}
           </p>
         )
@@ -505,7 +519,8 @@ function GroupHeader({
   icon?: ReactNode;
   /** A drop goes into this group (a folder of «Избранное»). */
   target?: boolean;
-  menu?: ReactNode;
+  /** The ⋯ menu (the same items as the right click; a long press on the phone). */
+  menu?: { label: string; items: (kit: MenuKit) => ReactNode };
   testId: string;
   toggleTestId?: string;
   onDoubleClick?: () => void;
@@ -516,13 +531,20 @@ function GroupHeader({
   children?: ReactNode;
 }): ReactNode {
   const showCount = count > 0 && (collapsed || countAlways);
+  const [open, setOpen] = useState(false);
+  // Phone: a long press on the header opens its ⋯ menu (docs/08 «Свайпы и долгое нажатие»), like a row's.
+  const press = useLongPress(useMobile() && !!menu, () => setOpen(true));
   return (
     <div
       {...rest}
       {...data}
-      onPointerDown={onPointerDown}
+      {...press}
+      onPointerDown={(e) => {
+        if (!(e.target as HTMLElement).closest('[data-row-menu], input')) press.onPointerDown?.(e);
+        onPointerDown?.(e);
+      }}
       className={cx(
-        'group/cat relative flex items-center rounded-[var(--radius-row)] pr-2 mobile:pr-1',
+        'group/cat relative flex items-center rounded-[var(--radius-row)] pr-3 mobile:pr-1',
         section ? 'h-9 pt-2 mobile:h-11 mobile:pt-2' : 'h-8 pt-1 mobile:h-11 mobile:pt-2',
         target && DROP_INTO,
         dragging && 'opacity-40',
@@ -539,7 +561,7 @@ function GroupHeader({
           aria-label={collapsed ? t('shell.categoryExpand', { name: label }) : t('shell.categoryCollapse', { name: label })}
           title={label}
           className={cx(
-            'flex h-full min-w-0 flex-1 items-center gap-1 rounded-[var(--radius-row)] pl-2 text-left transition-colors duration-[var(--motion-fast)] hover:text-fg mobile:pl-3',
+            'flex h-full min-w-0 flex-1 items-center gap-1 rounded-[var(--radius-row)] pl-3 text-left transition-colors duration-[var(--motion-fast)] hover:text-fg mobile:pl-3',
             GROUP_LABEL,
             section && 'font-semibold text-fg/80 mobile:text-muted',
           )}
@@ -559,7 +581,7 @@ function GroupHeader({
           </span>
         ) : null}
       </span>
-      {menu}
+      {menu ? <HeaderMore label={menu.label} items={menu.items} testId={testId} open={open} onOpenChange={setOpen} /> : null}
     </div>
   );
 }
@@ -599,7 +621,7 @@ function SharedEditItem({ kit: { Item, Separator }, workspaceId }: { kit: MenuKi
 /** «Вы меняете порядок для всех · Готово» on top of the column while the shared layout is edited (ADR-0180). */
 function SharedEditBanner(): ReactNode {
   return (
-    <div className="sticky top-0 z-10 mb-1 flex min-h-8 items-center gap-2 rounded-[var(--radius-card)] bg-accent/12 py-1 pl-2 pr-1 text-caption leading-snug text-fg mobile:mx-3" data-testid="boards-shared-edit">
+    <div className="sticky top-0 z-10 mb-1 flex min-h-8 items-center gap-2 rounded-[var(--radius-card)] bg-accent/12 py-1 pl-3 pr-1 text-caption leading-snug text-fg mobile:mx-3" data-testid="boards-shared-edit">
       <ArrowUpDown className="size-3.5 shrink-0 text-accent-text" aria-hidden />
       <span className="min-w-0 flex-1">{t('boards.editSharedBanner')}</span>
       <button
@@ -614,17 +636,44 @@ function SharedEditBanner(): ReactNode {
   );
 }
 
-/** My column as a `Layout` (ADR-0180): my placements over the shared layout, hidden boards out (the open one stays). */
+/** My column as a `Layout` (ADR-0180): my placements over the shared layout, hidden boards out (they live in «Скрытые» only). */
 function myLayout(workspaceId: string, showEmpty: boolean): Layout {
   const s = useBoards.getState();
-  const keep = useBoardsUi.getState().boardOf[workspaceId] ?? '';
   const top = workspaceFavFolders(s.favFolders, workspaceId).filter((f) => f.topLevel);
   return personalLayout(
-    workspaceBoards(s.boards, workspaceId).filter((b) => !b.hidden || b.id === keep),
+    workspaceBoards(s.boards, workspaceId).filter((b) => !b.hidden),
     workspaceCategories(s.categories, workspaceId),
     top,
     showEmpty,
   );
+}
+
+/**
+ * «Выше / Ниже» of a group header outside «Изменить общий порядок» (ADR-0180): my order of the
+ * groups (the same as dragging the handle in «Настроить колонку…»).
+ */
+function GroupStepItems({ kit: { Item }, workspaceId, itemKey }: { kit: MenuKit; workspaceId: string; itemKey: string }): ReactNode {
+  return (
+    <>
+      <Item className={menuItem} onSelect={() => stepGroup(workspaceId, itemKey, -1)} data-testid="group-up">
+        <ArrowUp className="size-4" aria-hidden /> {t('shell.moveUp')}
+      </Item>
+      <Item className={menuItem} onSelect={() => stepGroup(workspaceId, itemKey, 1)} data-testid="group-down">
+        <ArrowDown className="size-4" aria-hidden /> {t('shell.moveDown')}
+      </Item>
+    </>
+  );
+}
+
+/**
+ * The top block of the column (ADR-0180): «Мои задачи» and the saved searches in my order, without
+ * the ones set to «Не показывать» (or to «Когда есть счётчик» with nothing to count) — «Ещё» goes
+ * right after them.
+ */
+function TopRows({ workspaceId }: { workspaceId: string }): ReactNode {
+  useSavedSearchesLoad(workspaceId);
+  const keys = useTopKeys(workspaceId);
+  return keys.map((k) => (k === SB.myTasks ? <MyTasksRow key={k} workspaceId={workspaceId} /> : <SavedRow key={k} id={k.slice('search:'.length)} workspaceId={workspaceId} />));
 }
 
 /** How many boards a collapsed group folds away (`key`: a category id, `f:<folder>` or null). 0 while open. */
@@ -657,9 +706,10 @@ function FavHeader({ workspaceId, onNewFolder }: { workspaceId: string; onNewFol
   const items = (kit: MenuKit): ReactNode => (
     <>
       <CollapseItem kit={kit} collapsed={collapsed} onToggle={toggle} />
-      <kit.Item className={menuItem} onSelect={() => onNewFolder('')}>
+      <kit.Item className={menuItem} onSelect={() => onNewFolder('')} data-testid="boards-fav-new-folder">
         <FolderPlus className="size-4" aria-hidden /> {t('boards.folder.new')}
       </kit.Item>
+      <GroupStepItems kit={kit} workspaceId={workspaceId} itemKey={SB.favorites} />
       <kit.Separator className={menuSeparator} />
       <ShowSub kit={kit} itemKey={SB.favorites} />
       <CustomizeItem kit={kit} workspaceId={workspaceId} />
@@ -676,7 +726,7 @@ function FavHeader({ workspaceId, onNewFolder }: { workspaceId: string; onNewFol
         testId="boards-fav-section"
         toggleTestId="boards-fav-toggle"
         data={{ 'data-fav-header': '' }}
-        menu={<HeaderMore label={t('boards.sectionMenu', { name: label })} items={items} testId="boards-fav-section" />}
+        menu={{ label: t('boards.sectionMenu', { name: label }), items }}
       />
     </WithContext>
   );
@@ -691,6 +741,7 @@ function UncategorizedHeader({ workspaceId, shared }: { workspaceId: string; sha
   const collapsed = useBoardsUi((s) => !!s.sidebarSections[key]);
   const count = useGroupCount(workspaceId, null, collapsed);
   const label = useUncategorizedLabel(workspaceId);
+  const sharedEdit = useBoardsUi((s) => s.sharedEdit === workspaceId);
   const toggle = (): void => useBoardsUi.getState().toggleSidebarSection(key);
   const items = (kit: MenuKit): ReactNode => (
     <>
@@ -698,6 +749,7 @@ function UncategorizedHeader({ workspaceId, shared }: { workspaceId: string; sha
       <kit.Item className={menuItem} onSelect={() => void newTopFolder(workspaceId)} data-testid="boards-new-top-folder">
         <FolderPlus className="size-4" aria-hidden /> {t('boards.folder.newDots')}
       </kit.Item>
+      {sharedEdit ? null : <GroupStepItems kit={kit} workspaceId={workspaceId} itemKey={SB.boards} />}
       <kit.Separator className={menuSeparator} />
       <ShowSub kit={kit} itemKey={SB.boards} />
       <CustomizeItem kit={kit} workspaceId={workspaceId} />
@@ -713,8 +765,8 @@ function UncategorizedHeader({ workspaceId, shared }: { workspaceId: string; sha
         onToggle={toggle}
         testId="boards-all-section"
         toggleTestId="boards-all-toggle"
-        data={{ 'data-group': '' }}
-        menu={<HeaderMore label={t('boards.sectionMenu', { name: label })} items={items} testId="boards-all-section" />}
+        data={{ 'data-group': '', 'data-group-header': UNCAT }}
+        menu={{ label: t('boards.sectionMenu', { name: label }), items }}
       />
     </WithContext>
   );
@@ -735,7 +787,7 @@ function HiddenHeader({ workspaceId, count }: { workspaceId: string; count: numb
     </>
   );
   return (
-    <WithContext items={items}>
+    <WithContext items={items} testId="boards-hidden-section-context">
       <GroupHeader
         label={label}
         collapsed={!open}
@@ -744,26 +796,34 @@ function HiddenHeader({ workspaceId, count }: { workspaceId: string; count: numb
         onToggle={toggle}
         testId="boards-hidden-section"
         toggleTestId="boards-hidden-toggle"
-        menu={<HeaderMore label={t('boards.sectionMenu', { name: label })} items={items} testId="boards-hidden-section" />}
+        menu={{ label: t('boards.sectionMenu', { name: label }), items }}
       />
     </WithContext>
   );
 }
 
-function CategoryItems({ kit: { Item, Separator }, onRename, onStep, onRemove }: { kit: MenuKit; onRename: () => void; onStep: (dir: -1 | 1) => void; onRemove: () => void }): ReactNode {
+/**
+ * The administrator's items of a category (CREATE_BOARDS): rename, delete — and in «Изменить общий
+ * порядок» the shared «Выше / Ниже» (outside it «Выше / Ниже» is my order, GroupStepItems).
+ */
+function CategoryItems({ kit: { Item, Separator }, onRename, onStep, onRemove }: { kit: MenuKit; onRename: () => void; onStep: ((dir: -1 | 1) => void) | null; onRemove: () => void }): ReactNode {
   return (
     <>
       <Separator className={menuSeparator} />
-      <Item className={menuItem} onSelect={onRename}>
+      <Item className={menuItem} onSelect={onRename} data-testid="category-rename">
         <Pencil className="size-4" aria-hidden /> {t('shell.categoryRename')}
       </Item>
-      <Item className={menuItem} onSelect={() => onStep(-1)}>
-        <ArrowUp className="size-4" aria-hidden /> {t('shell.moveUp')}
-      </Item>
-      <Item className={menuItem} onSelect={() => onStep(1)}>
-        <ArrowDown className="size-4" aria-hidden /> {t('shell.moveDown')}
-      </Item>
-      <Item className={cx(menuItem, 'text-danger-text')} onSelect={onRemove}>
+      {onStep ? (
+        <>
+          <Item className={menuItem} onSelect={() => onStep(-1)} data-testid="category-up">
+            <ArrowUp className="size-4" aria-hidden /> {t('shell.moveUp')}
+          </Item>
+          <Item className={menuItem} onSelect={() => onStep(1)} data-testid="category-down">
+            <ArrowDown className="size-4" aria-hidden /> {t('shell.moveDown')}
+          </Item>
+        </>
+      ) : null}
+      <Item className={cx(menuItem, 'text-danger-text')} onSelect={onRemove} data-testid="category-delete">
         <Trash2 className="size-4" aria-hidden /> {t('shell.categoryDelete')}
       </Item>
     </>
@@ -794,6 +854,7 @@ const CategoryHeader = memo(function CategoryHeader({
 }): ReactNode {
   const name = useBoards((s) => s.categories[id]?.name ?? '');
   const collapsed = useBoardsUi((s) => !!s.collapsedCats[id]);
+  const sharedEdit = useBoardsUi((s) => s.sharedEdit === workspaceId);
   const count = useGroupCount(workspaceId, id, collapsed);
   const [editing, setEditing] = useState(false);
   const order = (): string[] => workspaceCategories(useBoards.getState().categories, workspaceId).map((c) => c.id);
@@ -808,10 +869,11 @@ const CategoryHeader = memo(function CategoryHeader({
   const items = (kit: MenuKit): ReactNode => (
     <>
       <CollapseItem kit={kit} collapsed={collapsed} onToggle={toggle} />
+      {sharedEdit ? null : <GroupStepItems kit={kit} workspaceId={workspaceId} itemKey={catKey(id)} />}
       <kit.Separator className={menuSeparator} />
       <ShowSub kit={kit} itemKey={catKey(id)} />
       <CustomizeItem kit={kit} workspaceId={workspaceId} />
-      {creator ? <CategoryItems kit={kit} onRename={() => setEditing(true)} onStep={step} onRemove={() => void remove()} /> : null}
+      {creator ? <CategoryItems kit={kit} onRename={() => setEditing(true)} onStep={sharedEdit ? step : null} onRemove={() => void remove()} /> : null}
       {shared ? <SharedEditItem kit={kit} workspaceId={workspaceId} /> : null}
     </>
   );
@@ -828,7 +890,7 @@ const CategoryHeader = memo(function CategoryHeader({
         data={{ 'data-group': '', 'data-group-header': id }}
         onPointerDown={(e) => onPointerDown(e, id)}
         dragging={dragging}
-        menu={<HeaderMore label={t('boards.cat.menu', { name })} items={items} testId="board-category" />}
+        menu={{ label: t('boards.cat.menu', { name }), items }}
       >
         {editing ? (
           <NameInput
@@ -973,7 +1035,7 @@ function MyTasksRow({ workspaceId }: { workspaceId: string }): ReactNode {
             </button>
           </Dropdown.Trigger>
           <Dropdown.Portal>
-            <Dropdown.Content className={menuBox} sideOffset={4} align="start" collisionPadding={16}>
+            <Dropdown.Content className={menuBox} sideOffset={4} align="start" collisionPadding={16} data-testid="my-tasks-menu">
               {items(Dropdown)}
             </Dropdown.Content>
           </Dropdown.Portal>
@@ -1017,15 +1079,8 @@ const FolderHeader = memo(function FolderHeader({
   const toggle = (): void => useBoardsUi.getState().toggleSidebarSection(key);
   const step = (dir: -1 | 1): void => {
     if (top) {
-      const list = workspaceFavFolders(useBoards.getState().favFolders, workspaceId)
-        .filter((f) => f.topLevel)
-        .sort((a, b) => a.position - b.position || (a.id < b.id ? -1 : 1))
-        .map((f) => f.id);
-      const at = list.indexOf(id);
-      if (at < 0 || at + dir < 0 || at + dir >= list.length) return;
-      list.splice(at, 1);
-      list.splice(at + dir, 0, id);
-      void placeBoards(workspaceId, [], { folders: list.map((folderId, position) => ({ folderId, position })) });
+      // Among the groups of my column: my order (ADR-0180), like a category's «Выше / Ниже».
+      stepGroup(workspaceId, folderSbKey(id), dir);
       return;
     }
     const items = favItemsOf(workspaceId);
@@ -1042,16 +1097,16 @@ const FolderHeader = memo(function FolderHeader({
       <>
         <CollapseItem kit={kit} collapsed={collapsed} onToggle={toggle} />
         <Separator className={menuSeparator} />
-        <Item className={menuItem} onSelect={() => setEditing(true)}>
+        <Item className={menuItem} onSelect={() => setEditing(true)} data-testid="folder-rename">
           <Pencil className="size-4" aria-hidden /> {t('boards.folder.rename')}
         </Item>
         <Item className={menuItem} onSelect={() => (top ? void newTopFolder(workspaceId) : onNewFolder(''))}>
           <FolderPlus className="size-4" aria-hidden /> {t('boards.folder.newDots')}
         </Item>
-        <Item className={menuItem} onSelect={() => step(-1)}>
+        <Item className={menuItem} onSelect={() => step(-1)} data-testid="group-up">
           <ArrowUp className="size-4" aria-hidden /> {t('shell.moveUp')}
         </Item>
-        <Item className={menuItem} onSelect={() => step(1)}>
+        <Item className={menuItem} onSelect={() => step(1)} data-testid="group-down">
           <ArrowDown className="size-4" aria-hidden /> {t('shell.moveDown')}
         </Item>
         {top ? (
@@ -1062,7 +1117,7 @@ const FolderHeader = memo(function FolderHeader({
           </>
         ) : null}
         <Separator className={menuSeparator} />
-        <Item className={cx(menuItem, 'text-danger-text')} onSelect={() => void remove()}>
+        <Item className={cx(menuItem, 'text-danger-text')} onSelect={() => void remove()} data-testid="folder-delete">
           <Trash2 className="size-4" aria-hidden /> {t('boards.folder.delete')}
         </Item>
       </>
@@ -1084,7 +1139,7 @@ const FolderHeader = memo(function FolderHeader({
         data={top ? { 'data-group': '', 'data-group-header': folderKey(id) } : { 'data-fav-folder': id }}
         onPointerDown={onPointerDown ? (e) => onPointerDown(e, id) : undefined}
         dragging={dragging}
-        menu={<HeaderMore label={t('boards.folder.menu', { name })} items={items} testId={top ? 'board-top-folder' : 'board-folder'} />}
+        menu={{ label: t('boards.folder.menu', { name }), items }}
       >
         {editing ? (
           <NameInput
@@ -1105,7 +1160,7 @@ const FolderHeader = memo(function FolderHeader({
 /** The name field of a new folder (ADR-0180), last in «Избранное»: Enter creates it (with the board, if one asked for it), Esc cancels. */
 function NewFolderRow({ workspaceId, boardId, onDone }: { workspaceId: string; boardId: string; onDone: () => void }): ReactNode {
   return (
-    <div className={cx('flex items-center rounded-[var(--radius-card)] mobile:rounded-none', BOARD_ROW)} data-testid="board-folder-new">
+    <div className={cx('flex items-center rounded-[var(--radius-card)] mobile:rounded-none', BOARD_ROW)} data-fav-draft="" data-testid="board-folder-new">
       <span className="grid w-[18px] shrink-0 place-items-center text-muted mobile:size-10" aria-hidden>
         <FolderPlus className="size-[18px] mobile:size-5" />
       </span>
@@ -1263,7 +1318,8 @@ const BoardRow = memo(function BoardRow({
         ) : (
           <FavItems kit={kit} id={id} workspaceId={workspaceId} favorite={favorite} folderId={folderId} onNewFolder={onNewFolder} />
         )}
-        {place === 'fav' ? <FavStepItems kit={kit} id={id} workspaceId={workspaceId} /> : null}
+        {/* The same menu on both copies of a starred board (in «Избранное» and in its group, ADR-0180). */}
+        {favorite && !hidden ? <FavStepItems kit={kit} id={id} workspaceId={workspaceId} /> : null}
         <Separator className={menuSeparator} />
         {entry ? (
           <Item className={menuItem} onSelect={() => useBoardsUi.getState().openSettings({ boardId: id, workspaceId, tab: entry })}>
@@ -1276,7 +1332,7 @@ const BoardRow = memo(function BoardRow({
           </Item>
         ) : null}
         {/* ADR-0180: my column for everyone; the shared category only in «Изменить общий порядок». */}
-        {sharedEdit ? manage ? <MoveToCategory kit={kit} id={id} workspaceId={workspaceId} /> : null : place !== 'hidden' ? <MoveToGroup kit={kit} id={id} workspaceId={workspaceId} /> : null}
+        {sharedEdit ? manage ? <MoveToCategory kit={kit} id={id} workspaceId={workspaceId} /> : null : !hidden ? <MoveToGroup kit={kit} id={id} workspaceId={workspaceId} /> : null}
         <Item className={menuItem} onSelect={() => copyText(boardLink(id), t('boards.linkCopied'))}>
           <Link2 className="size-4" aria-hidden /> {t('boards.copyLink')}
         </Item>
@@ -1348,7 +1404,7 @@ const BoardRow = memo(function BoardRow({
             </span>
           </button>
           {/* Desktop hover: the star toggle in the star cell (the phone has it in the ⋯ / long-press menu). */}
-          {place !== 'hidden' ? (
+          {!hidden ? (
             <Tip label={favorite ? t('boards.fav.remove') : t('boards.fav.add')}>
               <button
                 type="button"
@@ -1356,7 +1412,7 @@ const BoardRow = memo(function BoardRow({
                 aria-label={favorite ? t('boards.fav.removeNamed', { name }) : t('boards.fav.addNamed', { name })}
                 aria-pressed={favorite}
                 onClick={() => void setBoardFavorite(id, !favorite)}
-                className={cx('absolute right-9 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] mobile:hidden', ACT, favorite ? 'text-warn' : 'text-muted hover:text-fg')}
+                className={cx('absolute right-10 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] mobile:hidden', ACT, favorite ? 'text-warn' : 'text-muted hover:text-fg')}
                 data-testid="board-fav-toggle"
               >
                 <Star className="size-4" fill={favorite ? 'currentColor' : 'none'} aria-hidden />
@@ -1495,7 +1551,7 @@ function ArchivedBoards({ workspaceId, live }: { workspaceId: string; live: numb
   );
   return (
     <div data-testid="boards-archive">
-      <WithContext items={items}>
+      <WithContext items={items} testId="boards-archive-section-context">
         <GroupHeader
           label={t('boards.archiveSection')}
           collapsed={!open}
@@ -1504,7 +1560,7 @@ function ArchivedBoards({ workspaceId, live }: { workspaceId: string; live: numb
           onToggle={() => setOpen((v) => !v)}
           testId="boards-archive-section"
           toggleTestId="boards-archive-toggle"
-          menu={<HeaderMore label={t('boards.sectionMenu', { name: t('boards.archiveSection') })} items={items} testId="boards-archive-section" />}
+          menu={{ label: t('boards.sectionMenu', { name: t('boards.archiveSection') }), items }}
         />
       </WithContext>
       {open ? (

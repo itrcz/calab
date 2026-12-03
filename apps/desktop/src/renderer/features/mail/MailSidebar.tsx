@@ -236,7 +236,7 @@ const SideRow = memo(function SideRow({ scope, refStr, role, label, depth = 0, f
       )}
       <button
         type="button"
-        className="flex h-full min-w-0 flex-1 items-center gap-2 pr-2 text-left text-body text-fg"
+        className="flex h-full min-w-0 flex-1 items-center gap-2 pr-3 text-left text-body text-fg"
         aria-current={current || undefined}
         onClick={() => selectBox(box)}
         data-testid="mail-sidebar-row"

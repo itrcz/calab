@@ -60,6 +60,7 @@ import { countItems, itemPosition, toggledItem, withItem } from '../lib/boards/c
 import { milestonePosition, progressOf, withMilestone } from '../lib/boards/milestones';
 import { boardLayout, boardPlacements } from '../lib/boards/categories';
 import { favLayout, favMove, favPlacements, favWire, favWithoutFolder, sameFav, type FavItem } from '../lib/boards/favorites';
+import { withMode, type ShowMode } from '../lib/boards/sidebarPrefs';
 import { countsUnread } from '../lib/boards/reducers';
 import type { Completion } from '../lib/boards/completion';
 import { planCategoryMove, planNewCategoryFirst, planRoomMove, type RoomTarget } from '../lib/roomOrder';
@@ -1716,29 +1717,58 @@ export async function placeBoards(
 
 // ------------------------------------------------------------------ sidebar items in «Ещё» (ADR-0180)
 
+/** My settings of the boards column's items (ADR-0180): each list replaced when given. */
+export interface SidebarPrefs {
+  hidden?: readonly string[];
+  counted?: readonly string[];
+  order?: readonly string[];
+}
+
+const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((k, i) => k === b[i]);
+
 /**
- * Moves an item of the boards column into «Ещё» or back (`hide`): my setting, the same on every
- * device (UserSettings.board_sidebar_hidden, PATCH /api/me) — optimistic, rolled back on a failure.
- * `keys` replaces the whole list when given (the «Настроить колонку» reset).
+ * Changes my settings of the boards column's items (ADR-0180, lib/boards/sidebarPrefs): «Не
+ * показывать» (UserSettings.board_sidebar_hidden), «Когда есть счётчик» (board_sidebar_counted)
+ * and my order (board_sidebar_order) — the same on every device (PATCH /api/me, one request),
+ * optimistic, rolled back on a failure.
  */
-export async function setSidebarHidden(key: string, hide: boolean, keys?: readonly string[]): Promise<void> {
+export async function setSidebarPrefs(p: SidebarPrefs): Promise<void> {
   const me = useSession.getState().me;
   if (!me?.settings) return;
-  const prev = me.settings.boardSidebarHidden;
-  const next = keys ? [...keys] : hide ? (prev.includes(key) ? prev : [...prev, key]) : prev.filter((k) => k !== key);
-  if (next.length === prev.length && next.every((k, i) => k === prev[i])) return;
-  const put = (items: string[]): void => {
+  const prev = { hidden: me.settings.boardSidebarHidden, counted: me.settings.boardSidebarCounted, order: me.settings.boardSidebarOrder };
+  const next = { hidden: [...(p.hidden ?? prev.hidden)], counted: [...(p.counted ?? prev.counted)], order: [...(p.order ?? prev.order)] };
+  if (same(next.hidden, prev.hidden) && same(next.counted, prev.counted) && same(next.order, prev.order)) return;
+  const put = (v: { hidden: readonly string[]; counted: readonly string[]; order: readonly string[] }): void => {
     const cur = useSession.getState().me;
-    if (cur?.settings) useSession.getState().set({ me: { ...cur, settings: { ...cur.settings, boardSidebarHidden: items } } });
+    if (cur?.settings) useSession.getState().set({ me: { ...cur, settings: { ...cur.settings, boardSidebarHidden: [...v.hidden], boardSidebarCounted: [...v.counted], boardSidebarOrder: [...v.order] } } });
   };
   put(next);
   try {
-    const r = await api.me.update({ boardSidebarHidden: { items: next } });
+    const r = await api.me.update({
+      ...(p.hidden ? { boardSidebarHidden: { items: next.hidden } } : {}),
+      ...(p.counted ? { boardSidebarCounted: { items: next.counted } } : {}),
+      ...(p.order ? { boardSidebarOrder: { items: next.order } } : {}),
+    });
     if (r.me) useSession.getState().set({ me: r.me });
   } catch (e) {
     put(prev);
     toast.fail(e, t('boards.err.save'));
   }
+}
+
+/** Moves an item of the boards column into «Ещё» (`hide`) or back to «Всегда». */
+export async function setSidebarHidden(key: string, hide: boolean): Promise<void> {
+  const s = useSession.getState().me?.settings;
+  if (!s) return;
+  const m = withMode(key, hide ? 'never' : 'always', s.boardSidebarHidden, s.boardSidebarCounted);
+  await setSidebarPrefs(m);
+}
+
+/** «Всегда» / «Когда есть счётчик» / «Не показывать» of an item. */
+export async function setSidebarMode(key: string, mode: ShowMode): Promise<void> {
+  const s = useSession.getState().me?.settings;
+  if (!s) return;
+  await setSidebarPrefs(withMode(key, mode, s.boardSidebarHidden, s.boardSidebarCounted));
 }
 
 // ------------------------------------------------------------------ board categories (ADR-0058 §1)

@@ -1,5 +1,6 @@
 import type { Board, BoardCategory, BoardFavoriteFolder } from '@calaba/protocol';
 import { favLayout } from './favorites';
+import { applyOrder } from './sidebarPrefs';
 import type { Layout, RoomPlacement } from '../roomOrder';
 
 /**
@@ -104,7 +105,36 @@ export function placementPlan(next: Layout, touched: ReadonlySet<string | null>)
   return out;
 }
 
-type SidebarBoard = PlacedBoard & Pick<Board, 'favorite' | 'favoritePosition' | 'favoriteFolderId' | 'hidden'>;
+type SidebarBoard = PlacedBoard & Pick<Board, 'favorite' | 'favoritePosition' | 'favoriteFolderId' | 'hidden' | 'myOpenTasks'>;
+
+/** The groups of the column in their shared order (ADR-0180): «Избранное», the boards without a category, the categories, my top-level folders. */
+export function groupKeys(categories: readonly Pick<BoardCategory, 'id' | 'position'>[], folders: readonly Pick<BoardFavoriteFolder, 'id' | 'position' | 'topLevel'>[]): string[] {
+  return [
+    'favorites',
+    'boards',
+    ...[...categories].sort(byPos).map((c) => `cat:${c.id}`),
+    ...folders
+      .filter((f) => f.topLevel)
+      .sort(byPos)
+      .map((f) => `folder:${f.id}`),
+  ];
+}
+
+/**
+ * The count of each group of my column (ADR-0180, «Когда есть счётчик»): my open tasks on its
+ * boards (the number the rows show) — `favorites` over my starred boards, `boards`, `cat:<id>`,
+ * `folder:<id>` over the boards in that group of my own layout. Hidden boards count nowhere.
+ */
+export function groupCounts(boards: readonly SidebarBoard[], categories: readonly BoardCategory[], folders: readonly Pick<BoardFavoriteFolder, 'id' | 'position' | 'topLevel'>[]): Map<string, number> {
+  const shown = boards.filter((b) => !b.hidden);
+  const mine = new Map(shown.map((b) => [b.id, b.myOpenTasks]));
+  const out = new Map<string, number>([['favorites', shown.reduce((n, b) => n + (b.favorite ? b.myOpenTasks : 0), 0)]]);
+  for (const c of personalLayout(shown, categories, folders.filter((f) => f.topLevel), true)) {
+    const key = c.categoryId === null ? 'boards' : c.categoryId.startsWith('f:') ? `folder:${c.categoryId.slice(2)}` : `cat:${c.categoryId}`;
+    out.set(key, c.rooms.reduce((n, id) => n + (mine.get(id) ?? 0), 0));
+  }
+  return out;
+}
 
 export interface SidebarOptions {
   /** Categories without boards are listed (CREATE_BOARDS: a place to drop into). */
@@ -113,37 +143,51 @@ export interface SidebarOptions {
   /** boardsUi.sidebarSections: `fav:` / `all:` / `folder:<id>` collapsed, `hidden:` open (keys with the workspace). */
   sections: Readonly<Record<string, true>>;
   workspaceId: string;
-  /** Items moved into «Ещё» (UserSettings.board_sidebar_hidden): `favorites`, `boards`, `hidden`, `cat:<id>`, `folder:<id>`. */
+  /** «Не показывать» (UserSettings.board_sidebar_hidden): `favorites`, `boards`, `hidden`, `cat:<id>`, `folder:<id>`. */
   hiddenKeys: readonly string[];
+  /** «Когда есть счётчик» (UserSettings.board_sidebar_counted): such a group is drawn only while its count is above 0. */
+  countedKeys: readonly string[];
+  /** My order of the column's items (UserSettings.board_sidebar_order, lib/boards/sidebarPrefs). */
+  order: readonly string[];
   /** A new folder of «Избранное» is being named: the section shows (even empty) with the name field last. */
   draft: boolean;
-  /** «Изменить общий порядок» (ADR-0180): the shared layout without my placements, folders and «Избранное». */
+  /** «Изменить общий порядок» (ADR-0180): the shared layout and order without my placements, folders and «Избранное». */
   sharedEdit: boolean;
-  /** The open board: stays in place in a collapsed group and while hidden, until I leave it. */
+  /**
+   * The open board: a collapsed group (or the collapsed «Скрытые») still shows its row, so the
+   * highlight stays in sight. A board is never drawn twice for it: a hidden board lives only in
+   * «Скрытые».
+   */
   keep: string;
 }
 
 /**
  * The boards sidebar as row tokens for one `useShallow` selector (ADR-0180), top to bottom:
- * - `F` «Избранное» header (once something is starred or a folder of it exists), then its root
- *   items in my order: `d:<folder>` a folder header with `g:<board>` its boards, `f:<board>` a root
- *   board; `n` the new folder's name field;
- * - the groups, all peers: `U` the boards without a category, `h:<category>` each shared category,
- *   `t:<folder>` each top-level folder of mine — each followed by `b:<board>` rows (my own
- *   placement over the shared layout); `e` when every board is hidden;
+ * - the groups, all peers, in my order (the shared one: «Избранное», the boards without a
+ *   category, the categories, my top-level folders):
+ *   - `F` «Избранное» header (once something is starred or a folder of it exists), then its root
+ *     items in my order: `d:<folder>` a folder header with `g:<board>` its boards, `f:<board>` a
+ *     root board; `n` the new folder's name field;
+ *   - `U` the boards without a category, `h:<category>` a shared category, `t:<folder>` a
+ *     top-level folder of mine — each followed by `b:<board>` rows (my own placement over the
+ *     shared layout);
+ * - `e` when every board is hidden;
  * - `H:<n>` «Скрытые · n» (n > 0), `x:<board>` its rows while open.
- * A collapsed group keeps only the open board; a group moved into «Ещё» is not drawn at all.
+ * A collapsed group keeps only the open board; a group set to «Не показывать», or to «Когда есть
+ * счётчик» with nothing to count, is not drawn at all. A starred board is in «Избранное» and in its
+ * group — the only board drawn twice.
  */
 export function sidebarTokens(boards: readonly SidebarBoard[], categories: readonly BoardCategory[], folders: readonly Pick<BoardFavoriteFolder, 'id' | 'position' | 'topLevel'>[], o: SidebarOptions): string[] {
-  const out: string[] = [];
   const sec = (k: string): boolean => !!o.sections[`${k}:${o.workspaceId}`];
-  const hid = (k: string): boolean => o.hiddenKeys.includes(k);
+  const counts = o.countedKeys.length ? groupCounts(boards, categories, folders) : null;
+  const off = (k: string): boolean => o.hiddenKeys.includes(k) || (!!counts && o.countedKeys.includes(k) && !counts.get(k));
   const favFolders = folders.filter((f) => !f.topLevel);
   const topFolders = folders.filter((f) => f.topLevel);
-  if (!o.sharedEdit && !hid('favorites')) {
+  const blocks = new Map<string, string[]>();
+  if (!o.sharedEdit && !off('favorites')) {
     const items = favLayout(boards, favFolders);
     if (items.length || o.draft) {
-      out.push('F');
+      const out = ['F'];
       if (!sec('fav')) {
         for (const it of items) {
           if (it.kind === 'board') out.push(`f:${it.id}`);
@@ -155,31 +199,29 @@ export function sidebarTokens(boards: readonly SidebarBoard[], categories: reado
         }
         if (o.draft) out.push('n');
       }
+      blocks.set('favorites', out);
     }
   }
-  const shown = boards.filter((b) => !b.hidden || b.id === o.keep);
+  const shown = boards.filter((b) => !b.hidden);
   const hidden = boards.filter((b) => b.hidden);
   const layout = o.sharedEdit ? boardLayout(shown, categories, o.showEmpty) : personalLayout(shown, categories, topFolders, o.showEmpty);
   for (const c of layout) {
     const key = c.categoryId;
     const folder = key?.startsWith('f:') ? key.slice(2) : null;
-    if (key === null) {
-      if (hid('boards') || !c.rooms.length) continue;
-      out.push('U');
-    } else if (folder) {
-      if (hid(`folder:${folder}`)) continue;
-      out.push(`t:${folder}`);
-    } else {
-      if (hid(`cat:${key}`)) continue;
-      out.push(`h:${key}`);
-    }
+    const item = key === null ? 'boards' : folder ? `folder:${folder}` : `cat:${key}`;
+    if (off(item) || (key === null && !c.rooms.length)) continue;
+    const out = [key === null ? 'U' : folder ? `t:${folder}` : `h:${key}`];
     const shut = key === null ? sec('all') : folder ? !!o.sections[`folder:${folder}`] : !!o.collapsedCats[key];
     for (const id of c.rooms) if (!shut || id === o.keep) out.push(`b:${id}`);
+    blocks.set(item, out);
   }
+  const keys = groupKeys(categories, folders);
+  const out = (o.sharedEdit ? keys : applyOrder(keys, o.order, o.workspaceId)).flatMap((k) => blocks.get(k) ?? []);
   if (hidden.length && !shown.length) out.push('e');
-  if (hidden.length && !hid('hidden')) {
+  if (hidden.length && !o.hiddenKeys.includes('hidden')) {
     out.push(`H:${hidden.length}`);
-    if (sec('hidden')) for (const id of boardLayout(hidden, categories, false).flatMap((c) => c.rooms)) out.push(`x:${id}`);
+    const open = sec('hidden');
+    for (const id of boardLayout(hidden, categories, false).flatMap((c) => c.rooms)) if (open || id === o.keep) out.push(`x:${id}`);
   }
   return out;
 }
