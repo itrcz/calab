@@ -1489,7 +1489,10 @@ export function Activity({ task, room, toEnd, commentsOff, aside }: { task: Task
     if (useBoardsUi.getState().activityTab !== 'comments') useBoardsUi.getState().setActivityTab('comments');
     // Oldest first the new comment is at the end of the panel; newest first, at the top of the feed (CBF-234).
     requestAnimationFrame(() => {
-      if (useBoardsUi.getState().commentOrder !== 'newest') return toEnd();
+      if (useBoardsUi.getState().commentOrder !== 'newest') {
+        toEnd();
+        return;
+      }
       section.current?.querySelector<HTMLElement>('[data-testid="activity-feed"] [data-message-id]')?.scrollIntoView({ block: 'nearest' });
     });
   }, [mine, toEnd]);
