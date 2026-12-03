@@ -329,6 +329,10 @@ message Board {
   bool plan_required = 35;
   // Projects of the board (ADR-0175), by position, without description and progress.
   repeated BoardProject projects = 36;
+  // CBF-242: the recipient's own star (board_favorites). Set in READY and the REST answers to
+  // the caller; false in BOARD_* events (keep the known value). Changes come as
+  // BOARD_FAVORITE_UPDATE on the recipient's user channel; nobody else ever sees it.
+  bool favorite = 37;
 }
 
 // Whether the approval holds the status changes of a board's tasks (ADR-0160).
@@ -1432,6 +1436,15 @@ message BoardDelete {
   string workspace_id = 1;
   string board_id = 2;
   bool purged = 3; // false = archived (restorable by MANAGE_BOARD)
+}
+
+// CBF-242: PUT /api/boards/{id}/favorite stars a board the caller sees (VIEW_BOARD or
+// task-scoped; otherwise 404), DELETE unstars it; both idempotent, 204. The caller's own
+// sessions get BOARD_FAVORITE_UPDATE (user channel), nobody else.
+message BoardFavoriteUpdate {
+  string workspace_id = 1;
+  string board_id = 2;
+  bool favorite = 3;
 }
 
 message TaskCreate {

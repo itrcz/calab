@@ -109,14 +109,17 @@ type boardParts struct {
 	open       map[uuid.UUID]int64
 	mine       map[uuid.UUID]int64
 	rules      map[uuid.UUID]int64 // automation rules (ADR-0060)
+	favorite   map[uuid.UUID]bool  // the viewer's own stars (CBF-242); none in broadcasts
 }
 
 // loadParts loads statuses, labels, milestones, views (shared, plus viewer's own with
-// personal), overrides and open-task counts (mine: assigned to viewer) of the boards.
+// personal), overrides, open-task counts (mine: assigned to viewer) and the viewer's stars of
+// the boards.
 func loadParts(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID, viewer uuid.UUID, personal bool) (boardParts, error) {
 	p := boardParts{statuses: map[uuid.UUID][]sqlc.BoardStatus{}, labels: map[uuid.UUID][]sqlc.BoardLabel{},
 		milestones: map[uuid.UUID][]sqlc.BoardMilestone{}, projects: map[uuid.UUID][]sqlc.BoardProject{}, views: map[uuid.UUID][]sqlc.BoardView{},
-		overrides: map[uuid.UUID][]sqlc.BoardPermission{}, open: map[uuid.UUID]int64{}, mine: map[uuid.UUID]int64{}, rules: map[uuid.UUID]int64{}}
+		overrides: map[uuid.UUID][]sqlc.BoardPermission{}, open: map[uuid.UUID]int64{}, mine: map[uuid.UUID]int64{}, rules: map[uuid.UUID]int64{},
+		favorite: map[uuid.UUID]bool{}}
 	if len(ids) == 0 {
 		return p, nil
 	}
@@ -180,6 +183,15 @@ func loadParts(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID, viewer uui
 	for _, c := range rc {
 		p.rules[c.BoardID] = int64(c.Rules)
 	}
+	if viewer != uuid.Nil {
+		favs, err := q.ListBoardFavorites(ctx, sqlc.ListBoardFavoritesParams{UserID: viewer, BoardIds: ids})
+		if err != nil {
+			return p, err
+		}
+		for _, id := range favs {
+			p.favorite[id] = true
+		}
+	}
 	return p, nil
 }
 
@@ -200,6 +212,7 @@ func boardProto(b sqlc.Board, p boardParts, bits perm.Bits, scoped bool) *v1.Boa
 		ApprovalGate:               ApprovalGateProto(b.ApprovalGateOff),
 		HumansOnly:                 b.HumansOnly,
 		PlanRequired:               b.PlanRequired,
+		Favorite:                   p.favorite[b.ID],
 	}
 	for _, s := range p.statuses[b.ID] {
 		out.Statuses = append(out.Statuses, status(s))

@@ -321,6 +321,9 @@ var eventScope = map[protoreflect.Name]bool{
 	"inbox_dismiss": false,
 	// The caller read inbox tasks on another device (ADR-0176): their user channel only.
 	"inbox_read": false,
+	// The caller starred or unstarred a board (CBF-242): their user channel only; carries the
+	// workspace and the board, so it is lease-gated by that workspace like every scoped event.
+	"board_favorite_update": true,
 }
 
 // knownScopedEvent: the variant is explicitly classified as workspace-scoped; an absent

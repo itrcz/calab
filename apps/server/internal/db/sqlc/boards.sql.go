@@ -13,6 +13,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addBoardFavorite = `-- name: AddBoardFavorite :exec
+INSERT INTO board_favorites (user_id, board_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type AddBoardFavoriteParams struct {
+	UserID  uuid.UUID
+	BoardID uuid.UUID
+}
+
+func (q *Queries) AddBoardFavorite(ctx context.Context, arg AddBoardFavoriteParams) error {
+	_, err := q.db.Exec(ctx, addBoardFavorite, arg.UserID, arg.BoardID)
+	return err
+}
+
 const addTaskWatchers = `-- name: AddTaskWatchers :exec
 INSERT INTO task_subscribers (task_id, user_id, watcher) SELECT $1, unnest($2::uuid[]), true
 ON CONFLICT (task_id, user_id) DO UPDATE SET watcher = true
@@ -2003,6 +2018,37 @@ func (q *Queries) ListBoardActivity(ctx context.Context, arg ListBoardActivityPa
 	return items, nil
 }
 
+const listBoardFavorites = `-- name: ListBoardFavorites :many
+SELECT board_id FROM board_favorites
+WHERE user_id = $1 AND board_id = ANY($2::uuid[])
+`
+
+type ListBoardFavoritesParams struct {
+	UserID   uuid.UUID
+	BoardIds []uuid.UUID
+}
+
+// The user's favourite boards among the given ones (CBF-242).
+func (q *Queries) ListBoardFavorites(ctx context.Context, arg ListBoardFavoritesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listBoardFavorites, arg.UserID, arg.BoardIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var board_id uuid.UUID
+		if err := rows.Scan(&board_id); err != nil {
+			return nil, err
+		}
+		items = append(items, board_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBoardInvitees = `-- name: ListBoardInvitees :many
 SELECT DISTINCT x.user_id FROM tasks t
 JOIN (SELECT a.task_id, a.user_id FROM task_assignees a
@@ -3149,6 +3195,20 @@ func (q *Queries) PurgeTaskDueNotices(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const removeBoardFavorite = `-- name: RemoveBoardFavorite :exec
+DELETE FROM board_favorites WHERE user_id = $1 AND board_id = $2
+`
+
+type RemoveBoardFavoriteParams struct {
+	UserID  uuid.UUID
+	BoardID uuid.UUID
+}
+
+func (q *Queries) RemoveBoardFavorite(ctx context.Context, arg RemoveBoardFavoriteParams) error {
+	_, err := q.db.Exec(ctx, removeBoardFavorite, arg.UserID, arg.BoardID)
+	return err
 }
 
 const resetTaskApprovals = `-- name: ResetTaskApprovals :many

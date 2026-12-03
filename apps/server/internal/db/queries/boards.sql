@@ -384,6 +384,18 @@ WHERE board_id = ANY(sqlc.arg('board_ids')::uuid[])
   AND (shared OR created_by = sqlc.narg('user_id')::uuid)
 ORDER BY board_id, position, id;
 
+-- name: ListBoardFavorites :many
+-- The user's favourite boards among the given ones (CBF-242).
+SELECT board_id FROM board_favorites
+WHERE user_id = sqlc.arg('user_id') AND board_id = ANY(sqlc.arg('board_ids')::uuid[]);
+
+-- name: AddBoardFavorite :exec
+INSERT INTO board_favorites (user_id, board_id) VALUES (sqlc.arg('user_id'), sqlc.arg('board_id'))
+ON CONFLICT DO NOTHING;
+
+-- name: RemoveBoardFavorite :exec
+DELETE FROM board_favorites WHERE user_id = sqlc.arg('user_id') AND board_id = sqlc.arg('board_id');
+
 -- name: GetBoardView :one
 SELECT * FROM board_views WHERE id = $1 AND board_id = $2;
 

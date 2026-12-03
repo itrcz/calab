@@ -58,6 +58,10 @@ var botRouteGroups = []botRouteGroup{
 		"PUT /api/workspaces/{id}/calendar-subscription",
 		"DELETE /api/workspaces/{id}/calendar-subscription",
 	}},
+	{access: botDeny, why: "favourite boards (CBF-242): a person's own star in the sidebar, no use to a bot", routes: []string{
+		"PUT /api/boards/{id}/favorite",
+		"DELETE /api/boards/{id}/favorite",
+	}},
 	// ---------------------------------------------------------------- public
 	{access: botPublic, why: "outside the API or before authentication; /gateway takes IDENTIFY with the bot token", routes: []string{
 		"GET /healthz",
