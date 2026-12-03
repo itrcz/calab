@@ -1,5 +1,5 @@
 import { RoomType, WorkspaceRole } from '@calaba/protocol';
-import { locOf, recordNav, sameLoc, step, type Loc, type NavSnapshot } from '../lib/navHistory';
+import { jump, locOf, recordNav, sameLoc, step, worth, type Loc, type NavSnapshot } from '../lib/navHistory';
 import { openSection, showMode } from '../features/shell/sectionNav';
 import { useBoards } from '../stores/boards';
 import { MY_TASKS, useBoardsUi } from '../stores/boardsUi';
@@ -36,6 +36,21 @@ let armed = false;
 let scheduled = false;
 let replace = false;
 let traveling = false;
+
+/**
+ * The web's browser history (services/historyBridge.ts, ADR-0179) listens here: every change of place,
+ * `push` when it is a new entry of the ‹ › history, otherwise it only describes the current one.
+ */
+type PlaceSink = (prev: Loc | null, next: Loc, push: boolean) => void;
+let sink: PlaceSink | null = null;
+/** ‹ › and ⌘[ / ⌘] go through the browser's own history where one is bridged (it answers true). */
+type TravelHook = (dir: -1 | 1) => boolean;
+let travelHook: TravelHook | null = null;
+
+export function setPlaceSink(fn: PlaceSink | null, hook: TravelHook | null = null): void {
+  sink = fn;
+  travelHook = hook;
+}
 
 function snapshot(): NavSnapshot {
   const ui = useUi.getState();
@@ -95,7 +110,9 @@ function flush(): void {
     const next = recordNav(h, cur, loc, wasReplace);
     if (next !== h) useUi.setState({ history: next });
   }
+  const prev = cur;
   cur = loc;
+  sink?.(prev, loc, armed && !wasTravel && !wasReplace && !!prev && worth(prev));
 }
 
 function schedule(): void {
@@ -122,7 +139,11 @@ export function armNavHistory(): void {
   if (armed) return;
   cur = currentLoc();
   armed = true;
+  if (cur && !useUi.getState().phone.on) sink?.(null, cur, false);
 }
+
+/** Places are recorded (after the first READY): before, the browser's Back is not ours to answer. */
+export const navArmed = (): boolean => armed;
 
 /** The next change of place replaces the current entry instead of pushing (J/K, ↑/↓ through a list). */
 export function replaceNextNav(): void {
@@ -247,5 +268,27 @@ function travel(dir: -1 | 1): void {
   schedule();
 }
 
-export const goBack = (): void => travel(-1);
-export const goForward = (): void => travel(1);
+/**
+ * The browser went back / forward to an entry of ours (web, ADR-0179): opens that place without
+ * recording a new step, and the ‹ › stacks follow. False when it cannot be shown (the phone layout,
+ * before the first READY, a deleted room / board, a left workspace): the caller moves on.
+ */
+export function applyLoc(to: Loc, dir: -1 | 1): boolean {
+  if (useUi.getState().phone.on || !armed) return false;
+  if (scheduled) flush();
+  if (!reachable(to)) return false;
+  const here = cur ?? currentLoc();
+  if (sameLoc(to, here)) return true;
+  useUi.setState({ history: jump(useUi.getState().history, here, to, dir) });
+  traveling = true;
+  openLoc(to);
+  schedule();
+  return true;
+}
+
+const go = (dir: -1 | 1): void => {
+  if (travelHook?.(dir)) return;
+  travel(dir);
+};
+export const goBack = (): void => go(-1);
+export const goForward = (): void => go(1);

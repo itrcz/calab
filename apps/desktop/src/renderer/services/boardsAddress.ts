@@ -6,10 +6,9 @@ import { useUi } from '../stores/ui';
 
 /**
  * Web only: keeps the address bar at the open board (`/b/<id>`), task (`/t/<KEY-N>`) or `/`.
- * `replaceState`, not `pushState`: a board / task is a place inside one page, so Back leaves the
- * app as before instead of walking through every card the viewer opened (the app has its own
- * ⌘[ / ⌘] history). Only `/`, `/b/…`, `/t/…` are rewritten — a wiki, meeting or invite address
- * stays as it is.
+ * `replaceState` of the current entry, its state kept: the entries themselves are pushed by
+ * services/historyBridge.ts (ADR-0179), one per step of the ‹ › history. Only `/`, `/b/…`, `/t/…`
+ * are rewritten — a wiki, meeting or invite address stays as it is.
  */
 let hold = false;
 let started = false;
@@ -32,7 +31,7 @@ export function syncBoardsAddress(): void {
   });
   if (path === location.pathname) return;
   try {
-    history.replaceState(null, '', path + location.search);
+    history.replaceState(history.state, '', path + location.search);
   } catch {
     // not fatal: the address is a convenience
   }

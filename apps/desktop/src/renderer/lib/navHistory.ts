@@ -64,7 +64,7 @@ export function locKey(l: Loc): string {
 export const sameLoc = (a: Loc | null | undefined, b: Loc | null | undefined): boolean => !!a && !!b && locKey(a) === locKey(b);
 
 /** A workspace with no room yet (still loading / empty) is not worth returning to. */
-const worth = (l: Loc): boolean => l.kind !== 'room' || l.room !== null;
+export const worth = (l: Loc): boolean => l.kind !== 'room' || l.room !== null;
 
 /**
  * A navigation from `from` to `to`: `from` goes on the back stack, forward is cleared. `replace`
@@ -95,6 +95,25 @@ export function step(h: History, cur: Loc | null, dir: -1 | 1, valid: (l: Loc) =
     const history = dir < 0 ? { back: from, forward: other.slice(-HISTORY_LIMIT) } : { back: other.slice(-HISTORY_LIMIT), forward: from };
     return { history, to };
   }
+}
+
+/**
+ * The browser's Back / Forward landed on `to` (web, services/historyBridge.ts): the stacks follow it.
+ * Entries passed on the way (a long press on Back jumps several) move to the other stack with `cur`;
+ * a `to` the stack no longer holds (a reload emptied it) leaves `from` as it is.
+ */
+export function jump(h: History, cur: Loc | null, to: Loc, dir: -1 | 1): History {
+  const from = dir < 0 ? [...h.back] : [...h.forward];
+  const other = dir < 0 ? [...h.forward] : [...h.back];
+  if (cur && worth(cur)) other.push(cur);
+  const at = from.findLastIndex((l) => sameLoc(l, to));
+  let rest = from;
+  if (at >= 0) {
+    other.push(...from.slice(at + 1).reverse());
+    rest = from.slice(0, at);
+  }
+  const o = other.slice(-HISTORY_LIMIT);
+  return dir < 0 ? { back: rest, forward: o } : { back: o, forward: rest };
 }
 
 /** What the section stores say is on screen (services/navHistory.ts reads them). */
