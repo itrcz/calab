@@ -35,6 +35,31 @@ func favOrder(t *testing.T, u musty, wsID string) []string {
 	return out
 }
 
+// favRoot: a PUT …/boards/favorites body with the given boards at the section root, in order.
+func favRoot(ids ...string) *v1.SetBoardFavoritesRequest {
+	req := &v1.SetBoardFavoritesRequest{}
+	for _, id := range ids {
+		req.Items = append(req.Items, &v1.SetBoardFavoritesRequest_Item{BoardId: id})
+	}
+	return req
+}
+
+// layoutRoot: the root boards of a layout event by position.
+func layoutRoot(l *v1.BoardFavoriteLayout) []string {
+	var root []*v1.BoardFavoriteLayout_Placement
+	for _, p := range l.GetBoards() {
+		if p.GetFolderId() == "" {
+			root = append(root, p)
+		}
+	}
+	slices.SortFunc(root, func(a, b *v1.BoardFavoriteLayout_Placement) int { return int(a.GetPosition() - b.GetPosition()) })
+	out := make([]string, len(root))
+	for i, p := range root {
+		out[i] = p.GetBoardId()
+	}
+	return out
+}
+
 // TestBoardFavoritesOrder (ADR-0180): a new star goes last; PUT …/boards/favorites sets the
 // caller's order, stars listed boards, keeps unlisted stars after them; one event with the whole
 // order to the caller's sessions only; boards the caller does not see are refused.
@@ -63,11 +88,11 @@ func TestBoardFavoritesOrder(t *testing.T) {
 	}
 
 	// C (not starred yet) first, then B; A keeps its star after them.
-	bob.must(204, "PUT", order, &v1.SetBoardFavoritesRequest{BoardIds: []string{c.GetId(), b.GetId()}}, nil)
+	bob.must(204, "PUT", order, favRoot(c.GetId(), b.GetId()), nil)
 	want := []string{c.GetId(), b.GetId(), a.GetId()}
 	gb.wait("the whole order", func(e *v1.DispatchEvent) bool {
 		u := e.GetBoardFavoriteUpdate()
-		return u != nil && u.GetBoardId() == "" && u.GetWorkspaceId() == wid && slices.Equal(u.GetOrder(), want)
+		return u != nil && u.GetBoardId() == "" && u.GetWorkspaceId() == wid && slices.Equal(layoutRoot(u.GetLayout()), want)
 	})
 	gOwner.quiet("another user's order", 300*time.Millisecond, func(e *v1.DispatchEvent) bool { return e.GetBoardFavoriteUpdate() != nil })
 	if got := favOrder(t, bob, wid); !slices.Equal(got, want) {
@@ -78,9 +103,9 @@ func TestBoardFavoritesOrder(t *testing.T) {
 	}
 
 	// A board bob does not see, a duplicate, garbage: 422, nothing changes.
-	bob.must(422, "PUT", order, &v1.SetBoardFavoritesRequest{BoardIds: []string{secret.GetId()}}, nil)
-	bob.must(422, "PUT", order, &v1.SetBoardFavoritesRequest{BoardIds: []string{a.GetId(), a.GetId()}}, nil)
-	bob.must(422, "PUT", order, &v1.SetBoardFavoritesRequest{BoardIds: []string{"nope"}}, nil)
+	bob.must(422, "PUT", order, favRoot(secret.GetId()), nil)
+	bob.must(422, "PUT", order, favRoot(a.GetId(), a.GetId()), nil)
+	bob.must(422, "PUT", order, favRoot("nope"), nil)
 	if got := favOrder(t, bob, wid); !slices.Equal(got, want) {
 		t.Fatalf("order after refused PUTs: %v", got)
 	}
@@ -150,7 +175,7 @@ func TestBoardHidden(t *testing.T) {
 	}
 	// So does placing it in the favourite order.
 	bob.must(204, "PUT", "/api/boards/"+other.GetId()+"/hidden", nil, nil)
-	bob.must(204, "PUT", "/api/workspaces/"+wid+"/boards/favorites", &v1.SetBoardFavoritesRequest{BoardIds: []string{other.GetId()}}, nil)
+	bob.must(204, "PUT", "/api/workspaces/"+wid+"/boards/favorites", favRoot(other.GetId()), nil)
 	if l := listBoards(t, bob, wid); l[other.GetId()].GetHidden() || !l[other.GetId()].GetFavorite() {
 		t.Fatal("the favourite order keeps the board hidden")
 	}
@@ -215,10 +240,10 @@ func TestBoardFavoritesConcurrent(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Go(func() {
-			path, in := "/api/workspaces/"+wid+"/boards/favorites", proto.Message(&v1.SetBoardFavoritesRequest{BoardIds: ids})
+			path, in := "/api/workspaces/"+wid+"/boards/favorites", proto.Message(favRoot(ids...))
 			switch i % 4 {
 			case 1:
-				in = &v1.SetBoardFavoritesRequest{BoardIds: rev}
+				in = favRoot(rev...)
 			case 2:
 				path, in = "/api/boards/"+ids[i%len(ids)]+"/favorite", nil
 			case 3:
@@ -238,5 +263,154 @@ func TestBoardFavoritesConcurrent(t *testing.T) {
 			}
 			seen[b.GetFavoritePosition()] = true
 		}
+	}
+}
+
+// TestBoardFavoriteFolders (ADR-0180): a person's own folders in «Избранное» — created (with a
+// board starred into it), filled and reordered by one PUT, renamed, deleted (boards stay starred
+// at the end of the root); never seen or touched by anyone else; in READY of the owner only.
+func TestBoardFavoriteFolders(t *testing.T) {
+	o, bob, ws, _ := setupTeam(t)
+	wid := ws.GetId()
+	a := createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Альфа", Key: "FFA"}, 201)
+	b := createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Бета", Key: "FFB"}, 201)
+	c := createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Гамма", Key: "FFC"}, 201)
+	secret := createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Закрытая", Key: "FFS", IsPrivate: true}, 201)
+	folders := "/api/workspaces/" + wid + "/boards/favorite-folders"
+	put := "/api/workspaces/" + wid + "/boards/favorites"
+
+	gb := dialGW(t)
+	gb.identify(bob.token)
+	gOwner := dialGW(t)
+	gOwner.identify(o.token)
+
+	var f1, f2 v1.BoardFavoriteFolderResponse
+	bob.must(201, "POST", folders, &v1.CreateBoardFavoriteFolderRequest{Name: "  Работа "}, &f1)
+	if f1.GetFolder().GetName() != "Работа" || f1.GetFolder().GetWorkspaceId() != wid {
+		t.Fatalf("created: %v", f1.GetFolder())
+	}
+	gb.wait("the layout with the folder", func(e *v1.DispatchEvent) bool {
+		l := e.GetBoardFavoriteUpdate().GetLayout()
+		return l != nil && len(l.GetFolders()) == 1 && l.GetFolders()[0].GetId() == f1.GetFolder().GetId()
+	})
+	gOwner.quiet("another user's folders", 300*time.Millisecond, func(e *v1.DispatchEvent) bool { return e.GetBoardFavoriteUpdate() != nil })
+
+	// A folder made with a board: the board is starred into it.
+	bob.must(201, "POST", folders, &v1.CreateBoardFavoriteFolderRequest{Name: "Чтение", BoardId: a.GetId()}, &f2)
+	if l := listBoards(t, bob, wid); !l[a.GetId()].GetFavorite() || l[a.GetId()].GetFavoriteFolderId() != f2.GetFolder().GetId() {
+		t.Fatalf("a board made into a folder: fav %v folder %q", l[a.GetId()].GetFavorite(), l[a.GetId()].GetFavoriteFolderId())
+	}
+	bob.must(422, "POST", folders, &v1.CreateBoardFavoriteFolderRequest{Name: "Закрытое", BoardId: secret.GetId()}, nil)
+	bob.must(422, "POST", folders, &v1.CreateBoardFavoriteFolderRequest{Name: "   "}, nil)
+
+	// One PUT: B and A (moved from «Чтение») into «Работа», C at the root; «Чтение» unlisted
+	// keeps its place after the listed items.
+	id1, id2 := f1.GetFolder().GetId(), f2.GetFolder().GetId()
+	bob.must(204, "PUT", put, &v1.SetBoardFavoritesRequest{Items: []*v1.SetBoardFavoritesRequest_Item{
+		{FolderId: id1, BoardIds: []string{b.GetId(), a.GetId()}},
+		{BoardId: c.GetId()},
+	}}, nil)
+	gb.wait("the layout after PUT", func(e *v1.DispatchEvent) bool {
+		l := e.GetBoardFavoriteUpdate().GetLayout()
+		return l != nil && slices.Equal(layoutRoot(l), []string{c.GetId()}) && len(l.GetFolders()) == 2 &&
+			l.GetFolders()[0].GetId() == id1 && l.GetFolders()[0].GetPosition() == 0 && l.GetFolders()[1].GetPosition() == 2
+	})
+	var lr v1.ListBoardsResponse
+	bob.must(200, "GET", "/api/workspaces/"+wid+"/boards", nil, &lr)
+	byID := map[string]*v1.Board{}
+	for _, x := range lr.GetBoards() {
+		byID[x.GetId()] = x
+	}
+	if byID[b.GetId()].GetFavoriteFolderId() != id1 || byID[b.GetId()].GetFavoritePosition() != 0 ||
+		byID[a.GetId()].GetFavoriteFolderId() != id1 || byID[a.GetId()].GetFavoritePosition() != 1 ||
+		byID[c.GetId()].GetFavoriteFolderId() != "" || byID[c.GetId()].GetFavoritePosition() != 1 {
+		t.Fatalf("placements: b %q/%d a %q/%d c %q/%d", byID[b.GetId()].GetFavoriteFolderId(), byID[b.GetId()].GetFavoritePosition(),
+			byID[a.GetId()].GetFavoriteFolderId(), byID[a.GetId()].GetFavoritePosition(), byID[c.GetId()].GetFavoriteFolderId(), byID[c.GetId()].GetFavoritePosition())
+	}
+	if len(lr.GetFavoriteFolders()) != 2 || lr.GetFavoriteFolders()[0].GetId() != id1 || lr.GetFavoriteFolders()[1].GetPosition() != 2 {
+		t.Fatalf("folders in the list: %v", lr.GetFavoriteFolders())
+	}
+
+	// Malformed items and someone else's folder: 422.
+	bob.must(422, "PUT", put, &v1.SetBoardFavoritesRequest{Items: []*v1.SetBoardFavoritesRequest_Item{{BoardId: a.GetId(), FolderId: id1}}}, nil)
+	bob.must(422, "PUT", put, &v1.SetBoardFavoritesRequest{Items: []*v1.SetBoardFavoritesRequest_Item{{FolderId: id1}, {FolderId: id1}}}, nil)
+	bob.must(422, "PUT", put, &v1.SetBoardFavoritesRequest{Items: []*v1.SetBoardFavoritesRequest_Item{{FolderId: id1, BoardIds: []string{a.GetId()}}, {BoardId: a.GetId()}}}, nil)
+	o.must(422, "PUT", put, &v1.SetBoardFavoritesRequest{Items: []*v1.SetBoardFavoritesRequest_Item{{FolderId: id1}}}, nil)
+
+	// Rename: mine only.
+	var ren v1.BoardFavoriteFolderResponse
+	bob.must(200, "PATCH", folders+"/"+id1, &v1.UpdateBoardFavoriteFolderRequest{Name: "Личное"}, &ren)
+	if ren.GetFolder().GetName() != "Личное" {
+		t.Fatalf("renamed: %v", ren.GetFolder())
+	}
+	bob.must(422, "PATCH", folders+"/"+id1, &v1.UpdateBoardFavoriteFolderRequest{Name: ""}, nil)
+	o.must(404, "PATCH", folders+"/"+id1, &v1.UpdateBoardFavoriteFolderRequest{Name: "Чужое"}, nil)
+	o.must(404, "DELETE", folders+"/"+id1, nil, nil)
+
+	// READY: bob's folders to bob only.
+	readyFolders := func(u *user) []*v1.BoardFavoriteFolder {
+		for _, s := range dialGW(t).identify(u.token).GetWorkspaces() {
+			if s.GetWorkspace().GetId() == wid {
+				return s.GetBoardFavoriteFolders()
+			}
+		}
+		return nil
+	}
+	if rf := readyFolders(bob); len(rf) != 2 || rf[0].GetName() != "Личное" {
+		t.Fatalf("READY folders: %v", rf)
+	}
+	if rf := readyFolders(o); len(rf) != 0 {
+		t.Fatalf("the owner's READY has bob's folders: %v", rf)
+	}
+
+	// Delete: B and A stay starred, at the end of the root in the folder's order.
+	gb2 := dialGW(t)
+	gb2.identify(bob.token)
+	bob.must(204, "DELETE", folders+"/"+id1, nil, nil)
+	gb2.wait("the layout after delete", func(e *v1.DispatchEvent) bool {
+		l := e.GetBoardFavoriteUpdate().GetLayout()
+		return l != nil && slices.Equal(layoutRoot(l), []string{c.GetId(), b.GetId(), a.GetId()}) &&
+			len(l.GetFolders()) == 1 && l.GetFolders()[0].GetId() == id2 && l.GetFolders()[0].GetPosition() == 1
+	})
+	if l := listBoards(t, bob, wid); !l[a.GetId()].GetFavorite() || l[a.GetId()].GetFavoriteFolderId() != "" {
+		t.Fatal("a board of a deleted folder lost its star or kept the folder")
+	}
+	bob.must(404, "DELETE", folders+"/"+id1, nil, nil)
+
+	// The limit: 50 folders per workspace.
+	for i := 1; i < 50; i++ {
+		bob.must(201, "POST", folders, &v1.CreateBoardFavoriteFolderRequest{Name: "П" + strconv.Itoa(i)}, nil)
+	}
+	bob.must(409, "POST", folders, &v1.CreateBoardFavoriteFolderRequest{Name: "Лишняя"}, nil)
+}
+
+// TestBoardSidebarHidden (ADR-0180): the sidebar items moved into «Ещё» are a person's own
+// setting (PATCH /api/me), the same on every device; validated.
+func TestBoardSidebarHidden(t *testing.T) {
+	_, bob, _, _ := setupTeam(t)
+	var me v1.UpdateMeResponse
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarHidden{Items: []string{"my_tasks", " search:x ", "my_tasks"}}}, &me)
+	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"my_tasks", "search:x"}) {
+		t.Fatalf("stored: %v", got)
+	}
+	var again v1.GetMeResponse
+	bob.must(200, "GET", "/api/me", nil, &again)
+	if got := again.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"my_tasks", "search:x"}) {
+		t.Fatalf("GET /api/me: %v", got)
+	}
+	// Another settings change keeps it.
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{Settings: &v1.UserSettings{MicMode: v1.MicMode_MIC_MODE_VAD}}, &me)
+	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); len(got) != 2 {
+		t.Fatalf("a settings replace dropped it: %v", got)
+	}
+	long := make([]string, 101)
+	for i := range long {
+		long[i] = "k" + strconv.Itoa(i)
+	}
+	bob.must(422, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarHidden{Items: long}}, nil)
+	bob.must(422, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarHidden{Items: []string{""}}}, nil)
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarHidden{}}, &me)
+	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); len(got) != 0 {
+		t.Fatalf("cleared: %v", got)
 	}
 }

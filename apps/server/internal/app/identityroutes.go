@@ -512,6 +512,10 @@ var identityRoutes = map[string]identityScope{
 	// Boards 2.0 (ADR-0058).
 	"GET /api/workspaces/{id}/board-categories":  scopeWorkspace,
 	"POST /api/workspaces/{id}/board-categories": scopeWorkspace,
+	// A person's own folders in «Избранное» (ADR-0180).
+	"POST /api/workspaces/{id}/boards/favorite-folders":         scopeWorkspace,
+	"PATCH /api/workspaces/{id}/boards/favorite-folders/{fid}":  scopeWorkspace,
+	"DELETE /api/workspaces/{id}/boards/favorite-folders/{fid}": scopeWorkspace,
 	// Saved task searches (ADR-0139).
 	"GET /api/workspaces/{id}/task-searches":          scopeWorkspace,
 	"POST /api/workspaces/{id}/task-searches":         scopeWorkspace,

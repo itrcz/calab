@@ -232,6 +232,7 @@ func EncodeSettings(s *v1.UserSettings) ([]byte, error) {
 	s.TaskNotifyBots = nil                   // users.task_notify_bots (ADR-0090)
 	s.CalendarZones = nil                    // users.calendar_zones (board #85)
 	s.VoiceMute = nil                        // users.voice_* (ADR-0168)
+	s.BoardSidebarHidden = nil               // users.board_sidebar_hidden (ADR-0180)
 	return protojson.MarshalOptions{EmitDefaultValues: true}.Marshal(s)
 }
 
@@ -291,6 +292,7 @@ func Me(u sqlc.User) *v1.Me {
 	}
 	settings.CalendarZones = CalendarZones(u.CalendarZones)
 	settings.VoiceMute = VoiceMute(u.VoiceMuted, u.VoiceDeafened, u.VoiceMuteAt)
+	settings.BoardSidebarHidden = append(make([]string, 0, len(u.BoardSidebarHidden)), u.BoardSidebarHidden...)
 	me := &v1.Me{User: WithContacts(User(u), u), Email: email, Settings: settings,
 		EmailVerified: u.IsGuest || u.EmailVerifiedAt != nil,                 // guests have no email to verify
 		IsSuperadmin:  u.EmailVerifiedAt != nil && superadmin.IsPtr(u.Email)} // an unverified address proves nothing

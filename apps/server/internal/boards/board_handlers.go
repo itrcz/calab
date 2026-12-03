@@ -138,7 +138,11 @@ func (s *Service) listBoards(w http.ResponseWriter, r *http.Request) error {
 		if err := s.withPersonalViews(r.Context(), out, ids, uid(r)); err != nil {
 			return err
 		}
-		httpx.Write(w, http.StatusOK, &v1.ListBoardsResponse{Boards: out})
+		folders, err := s.db.Q.ListFavoriteFolders(r.Context(), sqlc.ListFavoriteFoldersParams{UserID: uid(r), WorkspaceID: wsID})
+		if err != nil {
+			return err
+		}
+		httpx.Write(w, http.StatusOK, &v1.ListBoardsResponse{Boards: out, FavoriteFolders: FavoriteFolders(folders)})
 		return nil
 	}
 	rows, err := s.db.Q.ListBoards(r.Context(), sqlc.ListBoardsParams{WorkspaceID: wsID, Archived: true})
@@ -485,101 +489,6 @@ func hiddenEvent(ws string, id uuid.UUID, on bool) *v1.DispatchEvent {
 	return &v1.DispatchEvent{Event: &v1.DispatchEvent_BoardHiddenUpdate{BoardHiddenUpdate: &v1.BoardHiddenUpdate{
 		WorkspaceId: ws, BoardId: id.String(), Hidden: on,
 	}}}
-}
-
-// setFavorites: PUT /api/workspaces/{id}/boards/favorites (ADR-0180) — the caller's favourite
-// boards of the workspace in the given order. Every listed board must be a live board of the
-// workspace the caller sees (422 otherwise); a listed board not starred yet is starred there and
-// shown again if hidden. The caller's other favourites of the workspace keep their star and
-// follow the listed ones in their previous order. One BOARD_FAVORITE_UPDATE with the whole order
-// (the boards the caller sees) goes to the caller's own sessions.
-func (s *Service) setFavorites(w http.ResponseWriter, r *http.Request) error {
-	wsID, err := httpx.PathUUID(r, "id", "workspace")
-	if err != nil {
-		return err
-	}
-	m, err := member(r, wsID)
-	if err != nil {
-		return err
-	}
-	var req v1.SetBoardFavoritesRequest
-	if err := httpx.Decode(w, r, &req); err != nil {
-		return err
-	}
-	if len(req.GetBoardIds()) > MaxBoards {
-		return httpx.Validation("boardIds", "too many boards")
-	}
-	me := uid(r)
-	ids := make([]uuid.UUID, 0, len(req.GetBoardIds()))
-	seen := map[uuid.UUID]bool{}
-	for i, raw := range req.GetBoardIds() {
-		field := "boardIds[" + strconv.Itoa(i) + "]"
-		id, err := uuid.Parse(raw)
-		if err != nil || seen[id] {
-			return httpx.Validation(field, "invalid or duplicate board id")
-		}
-		seen[id] = true
-		acc, err := perm.FromContext(r.Context()).Board(r.Context(), id, me)
-		if err != nil && !isNoBoard(err) {
-			return err
-		}
-		if err != nil || acc.WorkspaceID != wsID || acc.Archived || (!acc.Bits.Has(perm.ViewBoard) && !acc.TaskScoped) {
-			return httpx.Validation(field, "board not found in this workspace")
-		}
-		ids = append(ids, id)
-	}
-	var unhid []uuid.UUID
-	var order []uuid.UUID
-	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
-		unhid = nil
-		if err := q.LockBoardFavorites(r.Context(), me); err != nil {
-			return err
-		}
-		cur, err := q.ListWorkspaceFavorites(r.Context(), sqlc.ListWorkspaceFavoritesParams{UserID: me, WorkspaceID: wsID})
-		if err != nil {
-			return err
-		}
-		order = append(append(make([]uuid.UUID, 0, len(ids)+len(cur)), ids...), slices.DeleteFunc(cur, func(id uuid.UUID) bool { return seen[id] })...)
-		for i, id := range order {
-			if err := q.PutBoardFavorite(r.Context(), sqlc.PutBoardFavoriteParams{UserID: me, BoardID: id, Position: int32(i)}); err != nil { //nolint:gosec // i < MaxBoards + live boards
-				return err
-			}
-		}
-		for _, id := range ids {
-			n, err := q.RemoveBoardHidden(r.Context(), sqlc.RemoveBoardHiddenParams{UserID: me, BoardID: id})
-			if err != nil {
-				return err
-			}
-			if n > 0 {
-				unhid = append(unhid, id)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	// The order the caller's devices get: only boards the caller sees (a star stays on a board
-	// they lost access to, and must not name it).
-	vis, err := VisibleBoards(r.Context(), s.db.Q, wsID, m)
-	if err != nil {
-		return err
-	}
-	out := make([]string, 0, len(order))
-	for _, id := range order {
-		if _, ok := vis.Full[id]; ok || vis.Scoped[id] {
-			out = append(out, id.String())
-		}
-	}
-	ws := wsID.String()
-	for _, id := range unhid {
-		s.ev.User(r.Context(), me, hiddenEvent(ws, id, false))
-	}
-	s.ev.User(r.Context(), me, &v1.DispatchEvent{Event: &v1.DispatchEvent_BoardFavoriteUpdate{BoardFavoriteUpdate: &v1.BoardFavoriteUpdate{
-		WorkspaceId: ws, Order: out,
-	}}})
-	httpx.NoContent(w)
-	return nil
 }
 
 // withInstruction adds the board's «Инструкция для ИИ» (CBF-68) for a caller with VIEW_BOARD:

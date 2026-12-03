@@ -95,6 +95,9 @@ message UserSettings {
   // The user's last own mic / sound choice in voice (ADR-0168), read-only here: changed with
   // PUT /api/me/voice-mute. Unset = never chosen (a device keeps its local value).
   VoiceMute voice_mute = 14;
+  // The boards sidebar items moved into «Ещё» (ADR-0180), read-only here like calendar_zones:
+  // changed with UpdateMeRequest.board_sidebar_hidden. Default [] (everything shown).
+  repeated string board_sidebar_hidden = 15;
 }
 
 // The user's last own mic / sound choice in voice (ADR-0168): the next voice session on any of
@@ -122,6 +125,14 @@ message CalendarZone {
 // otherwise. Not for bots (403).
 message CalendarZones {
   repeated CalendarZone zones = 1;
+}
+
+// The boards sidebar items a person moved into «Ещё» (ADR-0180), the same on every device and in
+// every workspace: "my_tasks", "favorites", "boards", "hidden", "archive" and "search:<saved
+// search id>". At most 100 distinct keys of ≤ 64 characters (422 otherwise); unknown keys are
+// kept (a newer client may know them).
+message BoardSidebarHidden {
+  repeated string items = 1;
 }
 
 // Working hours of a user (ADR-0041) in their profile zone (UTC without one): minutes from
@@ -221,6 +232,8 @@ message UpdateMeRequest {
   // Extra time zones of the calendar's hour axis (board #85); unset = unchanged. Not for bots
   // (403).
   CalendarZones calendar_zones = 16;
+  // The boards sidebar items moved into «Ещё» (ADR-0180); unset = unchanged. Not for bots (403).
+  BoardSidebarHidden board_sidebar_hidden = 17;
 }
 
 // GET /api/usernames/{name}/available → whether the caller may take the nickname now (the

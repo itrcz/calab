@@ -62,8 +62,11 @@ var botRouteGroups = []botRouteGroup{
 		"PUT /api/boards/{id}/favorite",
 		"DELETE /api/boards/{id}/favorite",
 	}},
-	{access: botDeny, why: "a person's own boards sidebar (ADR-0180): favourite order and hidden boards, no use to a bot", routes: []string{
+	{access: botDeny, why: "a person's own boards sidebar (ADR-0180): favourite order and folders, hidden boards, no use to a bot", routes: []string{
 		"PUT /api/workspaces/{id}/boards/favorites",
+		"POST /api/workspaces/{id}/boards/favorite-folders",
+		"PATCH /api/workspaces/{id}/boards/favorite-folders/{fid}",
+		"DELETE /api/workspaces/{id}/boards/favorite-folders/{fid}",
 		"PUT /api/boards/{id}/hidden",
 		"DELETE /api/boards/{id}/hidden",
 	}},

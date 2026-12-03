@@ -426,6 +426,16 @@ type BoardFavorite struct {
 	BoardID   uuid.UUID
 	CreatedAt time.Time
 	Position  int32
+	FolderID  *uuid.UUID
+}
+
+type BoardFavoriteFolder struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+	Name        string
+	Position    int32
+	CreatedAt   time.Time
 }
 
 type BoardForm struct {
@@ -2172,6 +2182,7 @@ type User struct {
 	VoiceMuted                     bool
 	VoiceDeafened                  bool
 	VoiceMuteAt                    *time.Time
+	BoardSidebarHidden             []string
 }
 
 type UserAttribution struct {

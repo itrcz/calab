@@ -339,6 +339,21 @@ message Board {
   // ADR-0180: the recipient hid the board from their sidebar (board_hidden). Recipient-only like
   // favorite; changes come as BOARD_HIDDEN_UPDATE on the recipient's user channel.
   bool hidden = 39;
+  // ADR-0180: the recipient's own folder in «Избранное» holding this starred board ("" = the
+  // section root; favorite_position is then the place inside the folder). Recipient-only like
+  // favorite; "" in BOARD_* events.
+  string favorite_folder_id = 40;
+}
+
+// ADR-0180: a person's own folder in «Избранное» of the boards sidebar of a workspace; nobody
+// else ever sees it. Its boards are the starred ones with Board.favorite_folder_id = id.
+message BoardFavoriteFolder {
+  string id = 1;
+  string workspace_id = 2;
+  string name = 3; // 1..100 characters
+  // The place among the section root's items: folders and root boards (favorite_position) share
+  // one order, smaller first.
+  int32 position = 4;
 }
 
 // Whether the approval holds the status changes of a board's tasks (ADR-0160).
@@ -637,6 +652,8 @@ message TaskFilter {
 // (archived ones instead with archived=1, MANAGE_BOARD on them). Guests: 403.
 message ListBoardsResponse {
   repeated Board boards = 1;
+  // ADR-0180: the caller's own folders in «Избранное» of the workspace (not with ?archived=1).
+  repeated BoardFavoriteFolder favorite_folders = 2;
 }
 
 // POST /api/workspaces/{id}/boards → 201 BoardResponse (CREATE_BOARDS, ADR-0048). The creator gets a
@@ -1449,24 +1466,64 @@ message BoardDelete {
 // sessions get BOARD_FAVORITE_UPDATE (user channel), nobody else.
 message BoardFavoriteUpdate {
   string workspace_id = 1;
-  // A star or unstar: the board and its new state. Empty in a reorder (ADR-0180).
+  // A star or unstar: the board and its new state. Empty in a layout change (ADR-0180).
   string board_id = 2;
   bool favorite = 3;
-  // ADR-0180: a star's place in the caller's order (a new star goes last).
+  // ADR-0180: a new star's place at the end of the section root.
   int32 position = 4;
-  // ADR-0180: PUT /api/workspaces/{id}/boards/favorites: the caller's favourite boards of the
-  // workspace (the ones they see) in their new order; the listed ones are starred, positions
-  // follow the list. Empty for a single star or unstar.
-  repeated string order = 5;
+  // ADR-0180: a change of the layout of «Избранное» (PUT …/boards/favorites, a folder created,
+  // renamed or deleted): the caller's whole section of the workspace — every folder and every
+  // starred board they see with its folder and place. Unset for a single star or unstar.
+  BoardFavoriteLayout layout = 5;
 }
 
-// ADR-0180: PUT /api/workspaces/{id}/boards/favorites: my favourite boards of the workspace in
-// this order. Each must be a live board of the workspace I see (otherwise 422); a listed board
-// not starred yet is starred there (and no longer hidden). My other favourites of the workspace
-// keep their star and follow the listed ones in their previous order. 204; my sessions get one
-// BOARD_FAVORITE_UPDATE with the full order.
+// ADR-0180: the whole «Избранное» of one person in one workspace. A board of the workspace not
+// listed is not starred.
+message BoardFavoriteLayout {
+  message Placement {
+    string board_id = 1;
+    string folder_id = 2; // "" = the section root
+    int32 position = 3;   // the place in its folder, or among the root items
+  }
+  repeated BoardFavoriteFolder folders = 1;
+  repeated Placement boards = 2;
+}
+
+// ADR-0180: PUT /api/workspaces/{id}/boards/favorites — my «Избранное» of the workspace: the
+// section root's items in this order, each a board or a folder with its boards in order. Every
+// board must be a live board of the workspace I see, every folder mine in this workspace
+// (otherwise 422; an item is a board or a folder, never both; no id twice). A listed board not
+// starred yet is starred there (and no longer hidden). My other favourites and folders keep their
+// star and folder and follow the listed ones in their previous order. 204; my sessions get one
+// BOARD_FAVORITE_UPDATE with the whole layout.
 message SetBoardFavoritesRequest {
-  repeated string board_ids = 1;
+  message Item {
+    string board_id = 1;
+    string folder_id = 2;
+    repeated string board_ids = 3; // the folder's boards, in order
+  }
+  repeated Item items = 1;
+}
+
+// ADR-0180: POST /api/workspaces/{id}/boards/favorite-folders → 201 BoardFavoriteFolderResponse:
+// a new folder of mine at the end of the root of «Избранное» (≤ 50 per workspace: 409 CONFLICT,
+// reason "BOARD_FAVORITE_FOLDER_LIMIT"). board_id set: that board (a live board of the workspace
+// I see, else 422) is starred into the folder in the same request. People only (bots 403).
+// PATCH /api/workspaces/{id}/boards/favorite-folders/{fid} renames it (UpdateBoardFavoriteFolder-
+// Request → BoardFavoriteFolderResponse); DELETE removes it (204): its boards stay starred at
+// the end of the root. Not mine or another workspace: 404. Each sends BOARD_FAVORITE_UPDATE with
+// the whole layout to my sessions.
+message CreateBoardFavoriteFolderRequest {
+  string name = 1;
+  string board_id = 2;
+}
+
+message UpdateBoardFavoriteFolderRequest {
+  string name = 1;
+}
+
+message BoardFavoriteFolderResponse {
+  BoardFavoriteFolder folder = 1;
 }
 
 // ADR-0180: PUT /api/boards/{id}/hidden hides a board the caller sees from their own sidebar

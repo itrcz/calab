@@ -522,6 +522,9 @@ message WorkspaceSnapshot {
   // The workspace's departments (ADR-0174), by name; members[].department_id refer to them.
   // Changes come as WORKSPACE_DEPARTMENTS_UPDATE.
   repeated Department departments = 23;
+  // The recipient's own folders in «Избранное» of the boards sidebar (ADR-0180), by position;
+  // empty for guests and bots. Changes come as BOARD_FAVORITE_UPDATE with a layout.
+  repeated BoardFavoriteFolder board_favorite_folders = 24;
 }
 
 message Ready {

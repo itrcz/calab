@@ -385,22 +385,26 @@ WHERE board_id = ANY(sqlc.arg('board_ids')::uuid[])
 ORDER BY board_id, position, id;
 
 -- name: ListBoardFavorites :many
--- The user's favourite boards among the given ones (CBF-242) with their place in the user's own
--- order (ADR-0180).
-SELECT board_id, position FROM board_favorites
+-- The user's favourite boards among the given ones (CBF-242) with their folder and place in the
+-- user's own «Избранное» (ADR-0180).
+SELECT board_id, position, folder_id FROM board_favorites
 WHERE user_id = sqlc.arg('user_id') AND board_id = ANY(sqlc.arg('board_ids')::uuid[]);
 
 -- name: LockBoardFavorites :exec
--- Serializes changes of one user's favourite order and hidden boards (ADR-0180): concurrent
--- reorders, stars and hides neither deadlock on each other's rows nor hand out one "last" place.
+-- Serializes changes of one user's «Избранное» (order, folders) and hidden boards (ADR-0180):
+-- concurrent reorders, stars and hides neither deadlock on each other's rows nor hand out one
+-- "last" place.
 SELECT pg_advisory_xact_lock(hashtextextended('calaba.board_favorites:' || sqlc.arg('user_id')::uuid::text, 0));
 
 -- name: AddBoardFavorite :one
--- Stars a board at the end of the user's order; already starred: unchanged. Returns its place.
+-- Stars a board at the end of the root of the user's «Избранное» (after every folder and root
+-- star); already starred: unchanged. Returns its place.
 WITH ins AS (
     INSERT INTO board_favorites (user_id, board_id, position)
-    SELECT sqlc.arg('user_id')::uuid, sqlc.arg('board_id')::uuid, coalesce(max(f.position) + 1, 0)::integer
-    FROM board_favorites f WHERE f.user_id = sqlc.arg('user_id')::uuid
+    SELECT sqlc.arg('user_id')::uuid, sqlc.arg('board_id')::uuid, coalesce(greatest(
+        (SELECT max(f.position) FROM board_favorites f WHERE f.user_id = sqlc.arg('user_id')::uuid),
+        (SELECT max(d.position) FROM board_favorite_folders d WHERE d.user_id = sqlc.arg('user_id')::uuid)
+    ) + 1, 0)::integer
     ON CONFLICT DO NOTHING
     RETURNING position
 )
@@ -413,15 +417,49 @@ LIMIT 1;
 DELETE FROM board_favorites WHERE user_id = sqlc.arg('user_id') AND board_id = sqlc.arg('board_id');
 
 -- name: PutBoardFavorite :exec
--- One place of the user's favourite order (ADR-0180); not starred yet: starred there.
-INSERT INTO board_favorites (user_id, board_id, position) VALUES (sqlc.arg('user_id'), sqlc.arg('board_id'), sqlc.arg('position'))
-ON CONFLICT (user_id, board_id) DO UPDATE SET position = EXCLUDED.position;
+-- One place of the user's «Избранное» (ADR-0180): the folder (NULL = the root) and the place in
+-- it; not starred yet: starred there.
+INSERT INTO board_favorites (user_id, board_id, position, folder_id)
+VALUES (sqlc.arg('user_id'), sqlc.arg('board_id'), sqlc.arg('position'), sqlc.narg('folder_id'))
+ON CONFLICT (user_id, board_id) DO UPDATE SET position = EXCLUDED.position, folder_id = EXCLUDED.folder_id;
 
 -- name: ListWorkspaceFavorites :many
--- The user's favourite live boards of a workspace in the user's order (ADR-0180).
-SELECT f.board_id FROM board_favorites f JOIN boards b ON b.id = f.board_id
+-- The user's favourite live boards of a workspace with their folder, in the user's order
+-- (ADR-0180).
+SELECT f.board_id, f.folder_id, f.position FROM board_favorites f JOIN boards b ON b.id = f.board_id
 WHERE f.user_id = sqlc.arg('user_id') AND b.workspace_id = sqlc.arg('workspace_id') AND b.archived_at IS NULL
 ORDER BY f.position, f.created_at, f.board_id;
+
+-- name: ListFavoriteFolders :many
+-- The user's folders in «Избранное» of a workspace (ADR-0180), in order.
+SELECT * FROM board_favorite_folders
+WHERE user_id = sqlc.arg('user_id') AND workspace_id = sqlc.arg('workspace_id')
+ORDER BY position, created_at, id;
+
+-- name: GetFavoriteFolder :one
+SELECT * FROM board_favorite_folders
+WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id') AND workspace_id = sqlc.arg('workspace_id');
+
+-- name: CountFavoriteFolders :one
+SELECT count(*)::integer FROM board_favorite_folders
+WHERE user_id = sqlc.arg('user_id') AND workspace_id = sqlc.arg('workspace_id');
+
+-- name: CreateFavoriteFolder :one
+INSERT INTO board_favorite_folders (user_id, workspace_id, name, position)
+VALUES (sqlc.arg('user_id'), sqlc.arg('workspace_id'), sqlc.arg('name'), sqlc.arg('position'))
+RETURNING *;
+
+-- name: RenameFavoriteFolder :one
+UPDATE board_favorite_folders SET name = sqlc.arg('name')
+WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id')
+RETURNING *;
+
+-- name: SetFavoriteFolderPosition :exec
+UPDATE board_favorite_folders SET position = sqlc.arg('position')
+WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id');
+
+-- name: DeleteFavoriteFolder :execrows
+DELETE FROM board_favorite_folders WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id');
 
 -- name: ListBoardHidden :many
 -- The boards among the given ones the user hid from their sidebar (ADR-0180).

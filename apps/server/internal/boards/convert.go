@@ -108,10 +108,11 @@ type boardParts struct {
 	overrides  map[uuid.UUID][]sqlc.BoardPermission
 	open       map[uuid.UUID]int64
 	mine       map[uuid.UUID]int64
-	rules      map[uuid.UUID]int64 // automation rules (ADR-0060)
-	favorite   map[uuid.UUID]bool  // the viewer's own stars (CBF-242); none in broadcasts
-	favPos     map[uuid.UUID]int32 // their place in the viewer's order (ADR-0180)
-	hidden     map[uuid.UUID]bool  // boards the viewer hid from their sidebar (ADR-0180)
+	rules      map[uuid.UUID]int64     // automation rules (ADR-0060)
+	favorite   map[uuid.UUID]bool      // the viewer's own stars (CBF-242); none in broadcasts
+	favPos     map[uuid.UUID]int32     // their place in the viewer's order (ADR-0180)
+	favFolder  map[uuid.UUID]uuid.UUID // the viewer's folder holding the star (ADR-0180)
+	hidden     map[uuid.UUID]bool      // boards the viewer hid from their sidebar (ADR-0180)
 }
 
 // loadParts loads statuses, labels, milestones, views (shared, plus viewer's own with
@@ -121,7 +122,7 @@ func loadParts(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID, viewer uui
 	p := boardParts{statuses: map[uuid.UUID][]sqlc.BoardStatus{}, labels: map[uuid.UUID][]sqlc.BoardLabel{},
 		milestones: map[uuid.UUID][]sqlc.BoardMilestone{}, projects: map[uuid.UUID][]sqlc.BoardProject{}, views: map[uuid.UUID][]sqlc.BoardView{},
 		overrides: map[uuid.UUID][]sqlc.BoardPermission{}, open: map[uuid.UUID]int64{}, mine: map[uuid.UUID]int64{}, rules: map[uuid.UUID]int64{},
-		favorite: map[uuid.UUID]bool{}, favPos: map[uuid.UUID]int32{}, hidden: map[uuid.UUID]bool{}}
+		favorite: map[uuid.UUID]bool{}, favPos: map[uuid.UUID]int32{}, favFolder: map[uuid.UUID]uuid.UUID{}, hidden: map[uuid.UUID]bool{}}
 	if len(ids) == 0 {
 		return p, nil
 	}
@@ -193,6 +194,9 @@ func loadParts(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID, viewer uui
 		for _, f := range favs {
 			p.favorite[f.BoardID] = true
 			p.favPos[f.BoardID] = f.Position
+			if f.FolderID != nil {
+				p.favFolder[f.BoardID] = *f.FolderID
+			}
 		}
 		hid, err := q.ListBoardHidden(ctx, sqlc.ListBoardHiddenParams{UserID: viewer, BoardIds: ids})
 		if err != nil {
@@ -225,6 +229,9 @@ func boardProto(b sqlc.Board, p boardParts, bits perm.Bits, scoped bool) *v1.Boa
 		Favorite:                   p.favorite[b.ID],
 		FavoritePosition:           p.favPos[b.ID],
 		Hidden:                     p.hidden[b.ID],
+	}
+	if f, ok := p.favFolder[b.ID]; ok {
+		out.FavoriteFolderId = f.String()
 	}
 	for _, s := range p.statuses[b.ID] {
 		out.Statuses = append(out.Statuses, status(s))
