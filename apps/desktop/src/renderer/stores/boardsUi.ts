@@ -140,6 +140,9 @@ interface BoardsUiState {
   /** Collapsed board categories (ADR-0058 §1: local to the client), persisted. */
   collapsedCats: Readonly<Record<string, true>>;
   toggleCategory: (categoryId: string) => void;
+  /** «Избранные / Все» of the «Доски» block (CBF-242): workspaces shown in «Избранные», persisted. */
+  favOnly: Readonly<Record<string, true>>;
+  setFavOnly: (workspaceId: string, on: boolean) => void;
   /** The task panel's «Комментарии | История» tab (ADR-0091), remembered. */
   activityTab: ActivityTab;
   setActivityTab: (v: ActivityTab) => void;
@@ -226,6 +229,15 @@ export const useBoardsUi = create<BoardsUiState>()(
           else collapsedCats[id] = true;
           return { collapsedCats };
         }),
+      favOnly: {},
+      setFavOnly: (id, on) =>
+        set((s) => {
+          if (!!s.favOnly[id] === on) return {};
+          const favOnly = { ...s.favOnly };
+          if (on) favOnly[id] = true;
+          else delete favOnly[id];
+          return { favOnly };
+        }),
       activityTab: 'comments',
       setActivityTab: (activityTab) => set({ activityTab }),
       watchersOpen: false,
@@ -269,7 +281,7 @@ export const useBoardsUi = create<BoardsUiState>()(
     {
       name: 'calaba-boards-ui',
       version: 1,
-      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroupBy: s.myGroupBy, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, collapsedCats: s.collapsedCats, watchersOpen: s.watchersOpen, subtasksCollapsed: s.subtasksCollapsed, subtasksSort: s.subtasksSort, subtasksShowDone: s.subtasksShowDone, propsWidth: s.propsWidth }),
+      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroupBy: s.myGroupBy, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, collapsedCats: s.collapsedCats, favOnly: s.favOnly, watchersOpen: s.watchersOpen, subtasksCollapsed: s.subtasksCollapsed, subtasksSort: s.subtasksSort, subtasksShowDone: s.subtasksShowDone, propsWidth: s.propsWidth }),
       // A stored value from an older / foreign build must not break the panel.
       merge: (stored, cur) => {
         // `panelWide` (the side panel's ⌘\, gone in 3.4.1) and the old `myGroup` toggle are dropped.
@@ -286,6 +298,7 @@ export const useBoardsUi = create<BoardsUiState>()(
           myFilter: migrateMyFilter(p.myFilter),
           activityTab: migrateActivityTab(p.activityTab),
           collapsedCats: cats,
+          favOnly: p.favOnly && typeof p.favOnly === 'object' ? p.favOnly : cur.favOnly,
           watchersOpen: p.watchersOpen === true,
           subtasksCollapsed: p.subtasksCollapsed === true,
           subtasksSort: SUBTASK_SORTS.includes(p.subtasksSort as SubtaskSort) ? (p.subtasksSort as SubtaskSort) : 'manual',

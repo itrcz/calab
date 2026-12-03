@@ -177,7 +177,7 @@ export function dropWorkspaceBoards(workspaceId: string): void {
   s.setUnread(workspaceId, []);
 }
 
-/** Gateway events 75–81 and 87–91 (ADR-0058). Returns false for any other event. */
+/** Gateway events 75–81, 87–91 (ADR-0058) and 126 (CBF-242). Returns false for any other event. */
 export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
   const s = useBoards.getState();
   switch (ev.case) {
@@ -233,6 +233,9 @@ export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
     }
     case 'taskActivity':
       s.appendActivity(ev.value.activity, ev.value.replacedId, ev.value.taskId);
+      return true;
+    case 'boardFavoriteUpdate':
+      s.setFavorite(ev.value.boardId, ev.value.favorite);
       return true;
     case 'boardCategoryCreate':
     case 'boardCategoryUpdate':
@@ -1496,6 +1499,21 @@ export async function setEstimateScale(boardId: string, scale: EstimateScale): P
   useBoards.getState().upsertBoard({ ...prev, estimateScale: scale });
   const r = await boardCall(boardsApi.update(boardId, { estimateScale: scale }));
   if (!r) useBoards.getState().upsertBoard({ ...(useBoards.getState().boards[boardId] ?? prev), estimateScale: prev.estimateScale });
+}
+
+// ------------------------------------------------------------------ favourite boards (CBF-242)
+
+/** Stars / unstars a board for me — optimistic, rolled back on a failure; my other devices get BOARD_FAVORITE_UPDATE. */
+export async function setBoardFavorite(boardId: string, on: boolean): Promise<void> {
+  const s = useBoards.getState();
+  if (!s.boards[boardId] || s.boards[boardId].favorite === on) return;
+  s.setFavorite(boardId, on);
+  try {
+    await boardsApi.favorite(boardId, on);
+  } catch (e) {
+    useBoards.getState().setFavorite(boardId, !on);
+    toast.fail(e, t('boards.err.save'));
+  }
 }
 
 // ------------------------------------------------------------------ board categories (ADR-0058 §1)

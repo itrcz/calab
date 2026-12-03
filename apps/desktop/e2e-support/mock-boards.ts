@@ -167,6 +167,8 @@ export interface BoardRec {
   personal: Map<string, BoardView[]>;
   /** CBF-68: «Инструкция для ИИ» — only in GET / PATCH answers, never in lists or events. */
   aiInstruction?: string;
+  /** CBF-242: who starred the board (each sees only their own star). */
+  favorites?: Set<string>;
 }
 
 export interface TaskRec {
@@ -500,6 +502,7 @@ export class BoardsMock {
     const c = this.openCounts(rec.board.id, userId);
     out.openTasks = c.open;
     out.myOpenTasks = o.event ? 0 : c.mine;
+    out.favorite = !o.event && !!rec.favorites?.has(userId);
     out.keyLocked = rec.nextNumber > 1;
     if (!out.estimateScale) out.estimateScale = EstimateScale.FIBONACCI;
     if (!(p & MANAGE_BOARD)) out.permissionOverrides = [];
@@ -881,6 +884,17 @@ export class BoardsMock {
     delete rec.board.archivedAt;
     this.host.fanout((u) => (this.perms(rec.board, u) ? { event: { case: 'boardCreate', value: { board: this.boardOut(rec, u, { event: true }) } } } : null));
     return this.boardOut(rec, userId, { personal: true });
+  }
+
+  /** CBF-242: PUT / DELETE /api/boards/{id}/favorite — my star; BOARD_FAVORITE_UPDATE to me only. */
+  setFavorite(id: string, userId: string, on: boolean): void {
+    const rec = this.boardFor(id, userId);
+    if (rec.board.archivedAt) throw notFound('board not found');
+    rec.favorites ??= new Set();
+    if (on) rec.favorites.add(userId);
+    else rec.favorites.delete(userId);
+    const value = { workspaceId: rec.board.workspaceId, boardId: id, favorite: on };
+    this.host.fanout((u) => (u === userId ? { event: { case: 'boardFavoriteUpdate', value } } : null));
   }
 
   moveBoard(id: string, userId: string, index: number, categoryId?: string): Board {

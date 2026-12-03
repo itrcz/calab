@@ -81,7 +81,17 @@ export function upsertBoard(d: BoardsData, board: Board, event = false): Partial
     const mine = prev.views.filter((v) => !v.shared);
     next = { ...board, myOpenTasks: prev.myOpenTasks, views: [...board.views.filter((v) => v.shared), ...mine] };
   }
+  // My star (CBF-242) changes only by setFavorite (my toggle, BOARD_FAVORITE_UPDATE) and READY:
+  // events carry false, and an answer must not undo a toggle still in flight.
+  if (prev && next.favorite !== prev.favorite) next = { ...next, favorite: prev.favorite };
   return { boards: { ...d.boards, [board.id]: next } };
+}
+
+/** My star on a board (CBF-242); unknown board or no change: nothing. */
+export function setFavorite(d: BoardsData, boardId: string, on: boolean): Partial<BoardsData> {
+  const b = d.boards[boardId];
+  if (!b || b.favorite === on) return {};
+  return { boards: { ...d.boards, [boardId]: { ...b, favorite: on } } };
 }
 
 /** A workspace's boards from READY: others of that workspace go (not visible any more). */

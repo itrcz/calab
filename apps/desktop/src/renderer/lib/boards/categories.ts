@@ -50,6 +50,15 @@ export function layoutTokens(layout: Layout, collapsed: Readonly<Record<string, 
   return out;
 }
 
+/**
+ * «Избранные» of the «Доски» block (CBF-242): my starred boards, plus `keep` (the open board) so the
+ * board I am on stays reachable. `favOnly` off, or nothing starred: all of them.
+ */
+export function shownBoards<T extends Pick<Board, 'id' | 'favorite'>>(boards: readonly T[], favOnly: boolean, keep: string): readonly T[] {
+  if (!favOnly || !boards.some((b) => b.favorite)) return boards;
+  return boards.filter((b) => b.favorite || b.id === keep);
+}
+
 /** The wire shape of SetBoardOrderRequest.boards from room-order placements. */
 export function boardPlacements(plan: readonly RoomPlacement[]): Array<{ boardId: string; categoryId: string; position: number }> {
   return plan.map((p) => ({ boardId: p.roomId, categoryId: p.categoryId, position: p.position }));

@@ -9014,6 +9014,12 @@ class MockImpl {
       noContent(c.res);
     });
     this.boardRoute('POST', '/api/boards/:id/restore', (c, me) => sendMsg(c.res, 200, BoardResponseSchema, { board: b().restoreBoard(c.params[0] ?? '', me) }));
+    for (const [method, on] of [['PUT', true], ['DELETE', false]] as const) {
+      this.boardRoute(method, '/api/boards/:id/favorite', (c, me) => {
+        b().setFavorite(c.params[0] ?? '', me, on);
+        noContent(c.res);
+      });
+    }
     this.boardRoute('PUT', '/api/boards/:id/position', (c, me) => {
       const r = parseBody(c, SetBoardPositionRequestSchema);
       sendMsg(c.res, 200, BoardResponseSchema, { board: b().moveBoard(c.params[0] ?? '', me, r.position, r.categoryId) });

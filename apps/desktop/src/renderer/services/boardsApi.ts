@@ -102,6 +102,8 @@ export const boardsApi = {
   takeOver: (boardId: string) => call('POST', `/api/boards/${boardId}/take-over`, BoardResponseSchema),
   /** Back from the archive (MANAGE_BOARD). */
   restore: (boardId: string) => call('POST', `/api/boards/${boardId}/restore`, BoardResponseSchema),
+  /** The caller's own star (CBF-242): PUT stars, DELETE unstars; idempotent, 204. */
+  favorite: (boardId: string, on: boolean) => callEmpty(on ? 'PUT' : 'DELETE', `/api/boards/${boardId}/favorite`),
   /** `categoryId` set: into that category ('' = none) at `position` there (ADR-0058 §1). */
   move: (boardId: string, position: number, categoryId?: string) =>
     call('PUT', `/api/boards/${boardId}/position`, BoardResponseSchema, body(SetBoardPositionRequestSchema, { position, ...(categoryId !== undefined ? { categoryId } : {}) })),
