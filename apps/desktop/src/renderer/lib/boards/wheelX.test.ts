@@ -25,12 +25,21 @@ describe('wheelToScrollX', () => {
     const { root, card } = setup();
     expect(wheelToScrollX(ev(card, 100), root)).toBe(0);
   });
-  it('scrolls sideways over the gap and past the list end', () => {
-    const { root, list, card } = setup();
+  it('scrolls sideways over the empty board area', () => {
+    const { root } = setup();
     expect(wheelToScrollX(ev(root, 100), root)).toBe(100);
+  });
+  it('never turns a vertical gesture over a scrollable column into sideways scroll, even at its edges', () => {
+    const { root, list, card } = setup();
     box(list, { scrollTop: 400 });
-    expect(wheelToScrollX(ev(card, 100), root)).toBe(100);
+    expect(wheelToScrollX(ev(card, 100), root)).toBe(0);
+    expect(wheelToScrollX(ev(card, 100, { deltaX: 3 }), root)).toBe(0);
+    box(list, { scrollTop: 0 });
     expect(wheelToScrollX(ev(card, -100), root)).toBe(0);
+  });
+  it('keeps horizontal swipes native over a column', () => {
+    const { root, card } = setup();
+    expect(wheelToScrollX(ev(card, 4, { deltaX: 40 }), root)).toBe(0);
   });
   it('ignores horizontal, ctrl and shift wheels and a board that fits', () => {
     const { root } = setup();

@@ -1,7 +1,7 @@
 /**
  * Scrollbars are never drawn (docs/08), so on a mouse without a horizontal wheel (Windows laptops)
- * a wide board has no way to reach its last column. A plain vertical wheel turn over `root` that no
- * vertically scrollable ancestor (a column's card list) can still use scrolls `root` sideways.
+ * a wide board has no way to reach its last column. A plain vertical wheel turn over `root` that did not start
+ * over a vertically scrollable ancestor (a column's card list, at any scroll position) scrolls `root` sideways.
  * Returns the delta to add to `root.scrollLeft`, or 0 to leave the event alone.
  */
 export function wheelToScrollX(e: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'shiftKey' | 'ctrlKey' | 'target'>, root: HTMLElement): number {
@@ -12,7 +12,9 @@ export function wheelToScrollX(e: Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaM
     if (n.scrollHeight <= n.clientHeight) continue;
     const oy = getComputedStyle(n).overflowY;
     if (oy !== 'auto' && oy !== 'scroll') continue;
-    if (dy < 0 ? n.scrollTop > 0 : n.scrollTop + n.clientHeight < n.scrollHeight - 1) return 0;
+    // Over a scrollable column a vertical gesture is the column's, even at its top/bottom edge: a trackpad
+    // keeps sending deltaY after the list ends, and that must not slide the board (CBF-239).
+    return 0;
   }
   const max = root.scrollWidth - root.clientWidth;
   if (dy < 0 ? root.scrollLeft <= 0 : root.scrollLeft >= max - 1) return 0;
