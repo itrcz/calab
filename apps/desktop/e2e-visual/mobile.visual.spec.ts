@@ -1409,6 +1409,18 @@ test('m-boards-tab', async ({ page }) => {
   await expect(page.getByTestId('board-category-menu')).toBeVisible();
   await checkpoint(page, 'm-boards-cat-menu');
   await page.keyboard.press('Escape');
+  // ADR-0180: no right click on a phone — a long press opens the same menu as ⋯: a board row, a group header.
+  await longPress(list.getByTestId('board-row').filter({ hasText: 'Разработка' }));
+  await expect(page.getByTestId('board-menu')).toBeVisible();
+  await expect(page.getByTestId('board-menu').getByTestId('board-hide')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('board-menu')).toHaveCount(0);
+  await longPress(list.getByTestId('board-category').first());
+  await expect(page.getByTestId('board-category-menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await longPress(list.getByTestId('boards-all-section'));
+  await expect(page.getByTestId('boards-all-section-menu')).toBeVisible();
+  await page.keyboard.press('Escape');
   // ADR-0180: a folder of my own from a starred board's «В папку › Новая папка…» (the phone has no drag).
   await favRows.first().locator('[data-row-menu][aria-haspopup]').tap();
   await page.getByTestId('board-fav-sub').tap();

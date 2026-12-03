@@ -5,6 +5,7 @@ import { AiState, BoardProjectStatus, BoardTemplate, FormerMemberReason, PERMISS
 import type { Locator, Page } from '@playwright/test';
 import { FREE_PLAN_LIMITS, UNFURLS, defaultSettings, mockPdf, ts } from '../e2e-support/fixtures';
 import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, MOCK_UPLOAD_PROXY_413, PASSWORD, RECORDING_FIXTURE, slowWebpAnimation, type MockServer } from '../e2e-support/mock-server';
+import { MEMBER_BOARD_BITS } from '../e2e-support/mock-boards';
 import { encodePng } from '../e2e-support/png';
 import { expect, test } from './app';
 import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
@@ -198,6 +199,7 @@ const KEY = new Set([
   'boards-task-comments-rich',
   'boards-task-history',
   'boards-list',
+  'boards-list-interactions',
   'boards-sidebar',
   'boards-labels-overflow',
   'boards-filter',
@@ -5689,7 +5691,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   // CBF-170: the sidebar's totals are grey text, «Мои задачи» / unseen counters stay badges; hover swaps the count for «⋯».
   await checkpoint(shot, 'boards-sidebar');
   // ADR-0180: every row's trailing cell and the hovered row's «⋯» end on one edge (within 1 px),
-  // 8 px inside the row's right edge — the same inset as the row content on the left.
+  // 12 px inside the row's right edge — the same inset as the row content on the left.
   const right = async (l: Locator): Promise<number> => {
     const b = await l.boundingBox();
     return b ? b.x + b.width : NaN;
@@ -5701,7 +5703,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   const menuBtn = firstBoard.locator('[data-row-menu][aria-haspopup]');
   expect(Math.abs((await right(menuBtn)) - badge)).toBeLessThan(1);
   const rowBox = await firstBoard.boundingBox();
-  expect(Math.abs((rowBox?.x ?? 0) + (rowBox?.width ?? 0) - (await right(menuBtn)) - 8)).toBeLessThan(1);
+  expect(Math.abs((rowBox?.x ?? 0) + (rowBox?.width ?? 0) - (await right(menuBtn)) - 12)).toBeLessThan(1);
   // ADR-0180: stars from the row's hover action build «Избранное» above «Доски»; the starred rows
   // stay in «Доски» with a star mark.
   await firstBoard.getByTestId('board-fav-toggle').click();
@@ -6059,7 +6061,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('prop-release')).toHaveText(['stage · 1288', 'prod · 4929cf3']);
   await panel.getByTestId('prop-release').last().evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await checkpoint(shot, 'boards-task-release');
-  // «Мои задачи» open with «99+»: the pill keeps the row's 8 px inset on the highlighted plate.
+  // «Мои задачи» open with «99+»: the pill keeps the row's 12 px inset on the highlighted plate.
   const cal = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка');
   for (let i = 0; i < 100; i++)
     mock.boards.createTask(cal?.board.id ?? '', IDS.users.boris, { title: `Задача ${i}`, description: '', statusId: '', priority: TaskPriority.NONE, assignees: [{ userId: IDS.users.anna, isLead: true, note: '' }], labelIds: [], startOn: '', dueOn: '', estimate: 0, parentId: '', milestoneId: '', afterTaskId: '' });
@@ -6068,12 +6070,454 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await expect(pill).toHaveText('99+');
   const mineRow = await win.getByTestId('my-tasks-row').boundingBox();
   const pillRight = (mineRow?.x ?? 0) + (mineRow?.width ?? 0) - (await right(pill));
-  expect(Math.abs(pillRight - 8)).toBeLessThan(1);
+  expect(Math.abs(pillRight - 12)).toBeLessThan(1);
   // C3: the same air on both sides — the icon's left inset equals the pill's right inset.
   const iconLeft = ((await win.getByTestId('my-tasks').locator('svg').first().boundingBox())?.x ?? 0) - (mineRow?.x ?? 0);
   expect(Math.abs(iconLeft - pillRight)).toBeLessThan(1);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-sidebar-mytasks', { axe: false }); // the rail's badges: the axe debt of docs/09 (label-content-name-mismatch)
+});
+
+/**
+ * ADR-0180, the whole boards column by hand (the owner asked to retest everything): every click,
+ * drag and menu against the mock server, with assertions only (the pictures are boards-list's).
+ * Stars (hover star, ⋯, right click); drags in «Избранное», into / out of / between folders, from a
+ * group, among the groups; «Изменить общий порядок»; hiding the open board (never twice);
+ * «Показывать» from menus and from «Настроить колонку…» (selects, handles, «Когда есть счётчик»);
+ * collapse and its persistence; folders and categories; ⋯ == right click on every row kind; a plain
+ * member's column after a reload.
+ */
+test('boards-list-interactions', async ({ open, win, mock }) => {
+  await open();
+  const ws = IDS.workspaces.main;
+  const { anna } = IDS.users;
+  const mk = (name: string, key: string) => mock.boards.createBoard(ws, anna, { name, key, emoji: '', isPrivate: false, description: '', template: BoardTemplate.SIMPLE }).board.id;
+  mk('Счета', 'BIL');
+  mk('Операции', 'OPS');
+  const empty = mock.boards.createCategory(ws, anna, { name: 'Пустая' });
+  const quietId = mk('Тихая', 'QT');
+  mock.boards.setOrder(ws, anna, { boards: [{ boardId: quietId, categoryId: empty.id, position: 0 }], categories: [] });
+  const promo = mock.boards.categoriesOf(ws).find((c) => c.name === 'Продвижение');
+  if (!promo) throw new Error('no «Продвижение»');
+  const rec = (name: string) => [...mock.boards.boards.values()].find((r) => r.board.name === name);
+  const settings = () => mock.state.users.get(anna)?.settings;
+  await mainWindow(win, mock);
+  // The shared counter slot (docs/08 «Бейджи и счётчики»): a room's mention badge ends 12 px inside its plate too.
+  const roomRow = win.locator(`[data-room-slot="${IDS.rooms.dev}"] .group\\/row`).first();
+  const roomBadge = roomRow.locator('[data-count-badge]');
+  await expect(roomBadge).toBeVisible();
+  const rb = await roomRow.boundingBox();
+  const bb = await roomBadge.boundingBox();
+  expect(Math.abs((rb?.x ?? 0) + (rb?.width ?? 0) - ((bb?.x ?? 0) + (bb?.width ?? 0)) - 12)).toBeLessThan(1);
+  await boardsMode(win, mock);
+
+  const list = win.getByTestId('boards-list');
+  const row = (name: string) => list.getByTestId('board-row').filter({ hasText: name });
+  const favRow = (name: string) => list.getByTestId('board-fav-row').filter({ hasText: name });
+  const cat = (name: string) => list.getByTestId('board-category').filter({ hasText: name });
+  const away = () => win.mouse.move(0, 0);
+  const more = async (r: Locator, id = 'board-row-more'): Promise<void> => {
+    await r.scrollIntoViewIfNeeded();
+    await r.hover();
+    await r.getByTestId(id).click();
+  };
+  /** A mouse drag of `from` onto `to` (its top edge, middle or bottom edge). */
+  const drag = async (from: Locator, to: Locator, at: 'top' | 'mid' | 'bottom' = 'mid'): Promise<void> => {
+    await to.scrollIntoViewIfNeeded();
+    await from.scrollIntoViewIfNeeded();
+    const a = await from.boundingBox();
+    const b = await to.boundingBox();
+    if (!a || !b) throw new Error('drag: nothing to measure');
+    const y = at === 'top' ? b.y + 3 : at === 'bottom' ? b.y + b.height - 3 : b.y + b.height / 2;
+    await win.mouse.move(a.x + 40, a.y + a.height / 2);
+    await win.mouse.down();
+    await win.mouse.move(a.x + 40, a.y + a.height / 2 + (y > a.y ? 10 : -10), { steps: 4 });
+    await win.mouse.move(b.x + 60, y, { steps: 8 });
+    await win.mouse.up();
+    await away();
+  };
+  /** «⋯» and right click open the same menu: the same items in the same order. */
+  const parity = async (target: Locator, moreId: string, menuId: string, contextId: string): Promise<void> => {
+    await more(target, moreId);
+    const viaMore = await win.getByTestId(menuId).innerText();
+    await win.keyboard.press('Escape');
+    await target.click({ button: 'right' });
+    await expect(win.getByTestId(contextId)).toBeVisible();
+    expect(await win.getByTestId(contextId).innerText(), `${moreId}: ⋯ == right click`).toBe(viaMore);
+    await win.keyboard.press('Escape');
+    await away();
+  };
+  const show = async (menuOwner: Locator, moreId: string, menuId: string, mode: 'always' | 'count' | 'never'): Promise<void> => {
+    await more(menuOwner, moreId);
+    await win.getByTestId(menuId).getByTestId('sb-show').click();
+    await win.getByTestId(`sb-show-${mode}`).click();
+    await away();
+  };
+
+  // ---- Stars: the hover star, «⋯ › В избранное», the right click; and off again the same three ways.
+  await row('Счета').hover();
+  await row('Счета').getByTestId('board-fav-toggle').click();
+  await expect(favRow('Счета')).toHaveCount(1);
+  await expect(row('Счета').getByTestId('board-fav-mark')).toHaveCount(1);
+  await more(row('Операции'));
+  await win.getByTestId('board-fav-sub').click();
+  await win.getByTestId('board-fav-root').click();
+  await expect(favRow('Операции')).toHaveCount(1);
+  await row('Маркетинг').click({ button: 'right' });
+  await win.getByTestId('board-context').getByTestId('board-fav-sub').click();
+  await win.getByTestId('board-fav-root').click();
+  await expect(list.getByTestId('board-fav-row')).toHaveText([/Счета/, /Операции/, /Маркетинг/]);
+  // A starred board is drawn twice — in «Избранное» and in its group — and both copies have one menu.
+  await parity(favRow('Счета'), 'board-row-more', 'board-menu', 'board-context');
+  await more(favRow('Счета'));
+  const favMenu = await win.getByTestId('board-menu').innerText();
+  await win.keyboard.press('Escape');
+  await more(row('Счета'));
+  expect(await win.getByTestId('board-menu').innerText(), 'the group copy of a starred board has the same menu').toBe(favMenu);
+  await win.keyboard.press('Escape');
+  await favRow('Операции').click({ button: 'right' });
+  await win.getByTestId('board-context').getByTestId('board-fav-item').click();
+  await expect(favRow('Операции')).toHaveCount(0);
+  await more(favRow('Маркетинг'));
+  await win.getByTestId('board-fav-item').click();
+  await expect(favRow('Маркетинг')).toHaveCount(0);
+  await row('Счета').hover();
+  await row('Счета').getByTestId('board-fav-toggle').click();
+  await expect(list.getByTestId('boards-fav-section')).toHaveCount(0);
+  await expect.poll(() => [...mock.boards.boards.values()].filter((r) => r.favorites?.has(anna)).length).toBe(0);
+
+  // ---- «Избранное» drags: from a group onto the section, reorder, into / out of / between folders.
+  for (const name of ['Счета', 'Операции']) {
+    await row(name).hover();
+    await row(name).getByTestId('board-fav-toggle').click();
+  }
+  await drag(row('Разработка'), list.getByTestId('boards-fav-section'));
+  await expect(list.getByTestId('board-fav-row')).toHaveText([/Счета/, /Операции/, /Разработка/]);
+  await drag(favRow('Разработка'), favRow('Счета'), 'top');
+  await expect(list.getByTestId('board-fav-row')).toHaveText([/Разработка/, /Счета/, /Операции/]);
+  await expect.poll(() => rec('Разработка')?.favorites?.get(anna) ?? -1).toBeLessThan(rec('Счета')?.favorites?.get(anna) ?? -1);
+  // Two folders from the section's ⋯ «Новая папка».
+  for (const name of ['Папка А', 'Папка Б']) {
+    await more(list.getByTestId('boards-fav-section'), 'boards-fav-section-more');
+    await win.getByTestId('boards-fav-new-folder').click();
+    await list.getByTestId('board-folder-new-name').fill(name);
+    await list.getByTestId('board-folder-new-name').press('Enter');
+    await expect(list.getByTestId('board-folder').filter({ hasText: name })).toHaveCount(1);
+  }
+  const folderA = list.getByTestId('board-folder').filter({ hasText: 'Папка А' });
+  const folderB = list.getByTestId('board-folder').filter({ hasText: 'Папка Б' });
+  const inFolder = (name: string) => list.locator(`[data-fav-row]:not([data-folder=""])`).filter({ hasText: name });
+  await drag(favRow('Счета'), folderA);
+  await expect(inFolder('Счета')).toHaveCount(1);
+  const fidA = await folderA.getAttribute('data-fav-folder');
+  await expect.poll(() => rec('Счета')?.favFolder?.get(anna)).toBe(fidA);
+  // Between folders.
+  await drag(favRow('Счета'), folderB);
+  const fidB = await folderB.getAttribute('data-fav-folder');
+  await expect.poll(() => rec('Счета')?.favFolder?.get(anna)).toBe(fidB);
+  // Out of a folder: onto a root row.
+  await drag(favRow('Счета'), favRow('Разработка'), 'top');
+  await expect(inFolder('Счета')).toHaveCount(0);
+  await expect(list.getByTestId('board-fav-row').first()).toContainText('Счета');
+  await expect.poll(() => rec('Счета')?.favFolder?.get(anna)).toBeUndefined();
+  // Folder rename: a double click, then the menu; delete: its boards back to the root, still starred.
+  await drag(favRow('Операции'), folderA);
+  await expect(inFolder('Операции')).toHaveCount(1);
+  await folderA.getByTestId('board-folder-toggle').dblclick();
+  await list.getByTestId('board-folder-name').fill('Работа');
+  await list.getByTestId('board-folder-name').press('Enter');
+  const work = list.getByTestId('board-folder').filter({ hasText: 'Работа' });
+  await expect(work).toHaveCount(1);
+  await more(work, 'board-folder-more');
+  await win.getByTestId('folder-rename').click();
+  await list.getByTestId('board-folder-name').fill('Работа 2');
+  await list.getByTestId('board-folder-name').press('Enter');
+  await expect(list.getByTestId('board-folder').filter({ hasText: 'Работа 2' })).toHaveCount(1);
+  for (const f of [list.getByTestId('board-folder').filter({ hasText: 'Работа 2' }), folderB]) {
+    await more(f, 'board-folder-more');
+    await win.getByTestId('folder-delete').click();
+    await win.getByRole('button', { name: 'Удалить' }).click();
+  }
+  await expect(list.getByTestId('board-folder')).toHaveCount(0);
+  await expect(list.getByTestId('board-fav-row')).toHaveCount(3);
+  await expect(inFolder('Операции')).toHaveCount(0);
+
+  // ---- My folders among the groups: create, into, between, out of.
+  const newTop = async (name: string): Promise<void> => {
+    await more(list.getByTestId('boards-all-section'), 'boards-all-section-more');
+    await win.getByTestId('boards-new-top-folder').click();
+    await win.getByTestId('prompt-field').fill(name);
+    await win.getByTestId('prompt-field').press('Enter');
+    await expect(list.getByTestId('board-top-folder').filter({ hasText: name })).toHaveCount(1);
+  };
+  await newTop('Моё 1');
+  await newTop('Моё 2');
+  const top1 = list.getByTestId('board-top-folder').filter({ hasText: 'Моё 1' });
+  const top2 = list.getByTestId('board-top-folder').filter({ hasText: 'Моё 2' });
+  const placedIn = (name: string) => rec(name)?.placed?.get(anna);
+  await drag(row('Операции'), top1, 'bottom');
+  await expect.poll(() => placedIn('Операции')?.folderId ?? '').not.toBe('');
+  const t1 = placedIn('Операции')?.folderId;
+  await drag(row('Операции'), top2, 'bottom');
+  await expect.poll(() => placedIn('Операции')?.folderId).not.toBe(t1);
+  await drag(row('Операции'), list.getByTestId('boards-all-section'), 'bottom');
+  await expect.poll(() => placedIn('Операции')?.folderId ?? 'x').toBe('');
+  await expect.poll(() => placedIn('Операции')?.categoryId ?? 'x').toBe('');
+  // Personal drag of the admin outside the mode: into the shared category for me only.
+  await drag(row('Операции'), cat('Продвижение'), 'bottom');
+  await expect.poll(() => placedIn('Операции')?.categoryId).toBe(promo.id);
+  expect(rec('Операции')?.board.categoryId ?? '').toBe('');
+
+  // ---- «Изменить общий порядок»: the banner, a drag changes the shared layout, «Готово» leaves.
+  await more(cat('Продвижение'), 'board-category-more');
+  await win.getByTestId('boards-edit-shared').click();
+  await expect(win.getByTestId('boards-shared-edit')).toBeVisible();
+  await expect(list.getByTestId('board-top-folder')).toHaveCount(0);
+  await expect(list.getByTestId('boards-fav-section')).toHaveCount(0);
+  await drag(row('Тихая'), cat('Продвижение'), 'bottom');
+  await expect.poll(() => rec('Тихая')?.board.categoryId).toBe(promo.id);
+  expect(rec('Тихая')?.placed?.get(anna)).toBeUndefined();
+  // The shared «Выше / Ниже» of a category lives here (CREATE_BOARDS).
+  const posBefore = mock.boards.categoriesOf(ws).map((c) => c.name);
+  await more(cat('Пустая'), 'board-category-more');
+  await expect(win.getByTestId('category-up')).toBeVisible();
+  await win.getByTestId(posBefore.indexOf('Пустая') === 0 ? 'category-down' : 'category-up').click();
+  await expect.poll(() => mock.boards.categoriesOf(ws).map((c) => c.name).join()).not.toBe(posBefore.join());
+  await win.getByTestId('boards-shared-edit-done').click();
+  await expect(win.getByTestId('boards-shared-edit')).toHaveCount(0);
+  await expect(list.getByTestId('board-top-folder')).toHaveCount(2);
+  await more(cat('Пустая'), 'board-category-more');
+  await expect(win.getByTestId('category-up')).toHaveCount(0); // outside the mode «Выше / Ниже» is mine (group-up)
+  await expect(win.getByTestId('board-category-menu').getByTestId('group-up')).toBeVisible();
+  await win.keyboard.press('Escape');
+
+  // ---- Hide the OPEN board: it leaves its group and «Избранное» at once; once, in «Скрытые».
+  await row('Счета').getByRole('button').first().click();
+  await expect(row('Счета')).toHaveAttribute('class', /bg-active/);
+  await more(row('Счета'));
+  await win.getByTestId('board-hide').click();
+  await expect(row('Счета')).toHaveCount(0);
+  await expect(favRow('Счета')).toHaveCount(0);
+  await expect(list.getByTestId('boards-hidden-section')).toHaveAttribute('data-collapsed', 'true');
+  const hiddenRow = list.getByTestId('board-hidden-row');
+  await expect(hiddenRow).toHaveCount(1); // the open one, under the collapsed header
+  await expect(hiddenRow.getByRole('button').first()).toHaveAttribute('aria-current', 'page');
+  await expect(list.locator('[data-board-row], [data-fav-row], [data-hidden-row]').filter({ hasText: 'Счета' })).toHaveCount(1);
+  await list.getByTestId('boards-hidden-toggle').click();
+  await expect(list.locator('[data-board-row], [data-fav-row], [data-hidden-row]').filter({ hasText: 'Счета' })).toHaveCount(1);
+  await parity(hiddenRow.first(), 'board-row-more', 'board-menu', 'board-context');
+  await parity(list.getByTestId('boards-hidden-section'), 'boards-hidden-section-more', 'boards-hidden-section-menu', 'boards-hidden-section-context');
+  // «Скрытые» → «Не показывать» from its menu; back from «Ещё».
+  await show(list.getByTestId('boards-hidden-section'), 'boards-hidden-section-more', 'boards-hidden-section-menu', 'never');
+  await expect(list.getByTestId('boards-hidden-section')).toHaveCount(0);
+  await expect(list.locator('[data-hidden-row]')).toHaveCount(0);
+  await win.getByTestId('boards-more').click();
+  await win.getByTestId('boards-more-item').filter({ hasText: 'Скрытые' }).click();
+  await expect(list.getByTestId('boards-hidden-section')).toHaveCount(1);
+  await more(hiddenRow.first());
+  await win.getByTestId('board-unhide').click();
+  await expect(row('Счета')).toHaveCount(1);
+  await expect(list.getByTestId('boards-hidden-section')).toHaveCount(0);
+
+  // ---- ⋯ == right click on every row kind left.
+  await parity(row('Разработка'), 'board-row-more', 'board-menu', 'board-context');
+  await parity(win.getByTestId('my-tasks-row'), 'my-tasks-more', 'my-tasks-menu', 'my-tasks-context');
+  await parity(list.getByTestId('boards-fav-section'), 'boards-fav-section-more', 'boards-fav-section-menu', 'boards-fav-section-context');
+  await parity(list.getByTestId('boards-all-section'), 'boards-all-section-more', 'boards-all-section-menu', 'boards-all-section-context');
+  await parity(cat('Продвижение'), 'board-category-more', 'board-category-menu', 'board-category-context');
+  await parity(top1, 'board-top-folder-more', 'board-top-folder-menu', 'board-folder-context');
+  await more(list.getByTestId('boards-fav-section'), 'boards-fav-section-more');
+  await win.getByTestId('boards-fav-new-folder').click();
+  await list.getByTestId('board-folder-new-name').fill('Папка В');
+  await list.getByTestId('board-folder-new-name').press('Enter');
+  await parity(list.getByTestId('board-folder'), 'board-folder-more', 'board-folder-menu', 'board-folder-context');
+  mock.boards.removeBoard(rec('Операции')?.board.id ?? '', anna, false); // an archived board: «Архив» shows
+  await expect(list.getByTestId('boards-archive-section')).toHaveCount(1);
+  await parity(list.getByTestId('boards-archive-section'), 'boards-archive-section-more', 'boards-archive-section-menu', 'boards-archive-section-context');
+
+  // ---- Collapse every group kind; it survives a reload («Скрытые» always starts collapsed).
+  await row('Тихая').hover();
+  await more(row('Тихая'));
+  await win.getByTestId('board-hide').click();
+  // The folder of «Избранное» first (a collapsed section hides it), then the section and the groups.
+  const groups: Array<[Locator, string]> = [
+    [list.getByTestId('board-folder'), 'board-folder-toggle'],
+    [list.getByTestId('boards-fav-section'), 'boards-fav-toggle'],
+    [list.getByTestId('boards-all-section'), 'boards-all-toggle'],
+    [cat('Продвижение'), 'board-category-toggle'],
+    [top1, 'board-folder-toggle'],
+  ];
+  for (const [g, toggle] of groups) {
+    await g.getByTestId(toggle).click();
+    await expect(g).toHaveAttribute('data-collapsed', 'true');
+  }
+  // «Скрытые» may still be open from above (the open state lives until a restart).
+  if (await list.getByTestId('boards-hidden-section').getAttribute('data-collapsed')) await list.getByTestId('boards-hidden-toggle').click();
+  await expect(list.getByTestId('boards-hidden-section')).not.toHaveAttribute('data-collapsed', 'true');
+  await list.getByTestId('boards-archive-toggle').click();
+  await expect(list.getByTestId('archived-board')).toHaveCount(1);
+  await list.getByTestId('boards-archive-toggle').click();
+  await expect(list.getByTestId('archived-board')).toHaveCount(0);
+  await win.reload();
+  await expect(win.getByTestId('boards-list')).toBeVisible({ timeout: 30_000 });
+  for (const [g] of groups.slice(1)) await expect(g).toHaveAttribute('data-collapsed', 'true');
+  await expect(list.getByTestId('boards-hidden-section')).toHaveAttribute('data-collapsed', 'true');
+  await list.getByTestId('boards-fav-toggle').click();
+  await expect(list.getByTestId('board-folder')).toHaveAttribute('data-collapsed', 'true');
+  for (const [g, toggle] of groups.filter((_, i) => i !== 1)) {
+    await g.getByTestId(toggle).click();
+    await expect(g).not.toHaveAttribute('data-collapsed', 'true');
+  }
+  await more(list.getByTestId('board-folder'), 'board-folder-more');
+  await win.getByTestId('folder-delete').click();
+  await win.getByRole('button', { name: 'Удалить' }).click();
+
+  // ---- «Показывать» from the menus: «Мои задачи», a group, «Избранное», «Архив»; «Ещё» after the top rows.
+  await show(win.getByTestId('my-tasks-row'), 'my-tasks-more', 'my-tasks-menu', 'never');
+  await expect(win.getByTestId('my-tasks')).toHaveCount(0);
+  const moreRow = win.getByTestId('boards-more');
+  await expect(moreRow).toBeVisible();
+  const firstGroup = list.locator('[data-group], [data-fav-header]').first();
+  expect((await moreRow.boundingBox())?.y ?? 0).toBeLessThan((await firstGroup.boundingBox())?.y ?? 0);
+  await moreRow.click();
+  await win.getByTestId('boards-more-item').filter({ hasText: 'Мои задачи' }).click();
+  await expect(win.getByTestId('my-tasks-scope')).toBeVisible();
+  await show(cat('Пустая'), 'board-category-more', 'board-category-menu', 'never');
+  await expect(cat('Пустая')).toHaveCount(0);
+  await show(list.getByTestId('boards-fav-section'), 'boards-fav-section-more', 'boards-fav-section-menu', 'never');
+  await expect(list.getByTestId('boards-fav-section')).toHaveCount(0);
+  await show(list.getByTestId('boards-archive-section'), 'boards-archive-section-more', 'boards-archive-section-menu', 'never');
+  await expect(list.getByTestId('boards-archive-section')).toHaveCount(0);
+  await expect.poll(() => settings()?.boardSidebarHidden.length).toBe(4);
+  // «Ещё» lists each; «Настроить колонку…» shows each with «Не показывать».
+  await moreRow.click();
+  await expect(win.getByTestId('boards-more-item')).toHaveCount(4);
+  await win.getByTestId('boards-customize').click();
+  const dialog = win.getByTestId('boards-customize-dialog');
+  const modeOf = (key: string) => dialog.locator(`[data-key="${key}"]`).getByTestId('boards-customize-mode');
+  await expect(modeOf('my_tasks')).toHaveValue('never');
+  await expect(modeOf(`cat:${empty.id}`)).toHaveValue('never');
+  // The «Когда есть счётчик» option only for items with a count.
+  await expect(modeOf('archive').locator('option')).toHaveCount(2);
+  await expect(modeOf('my_tasks').locator('option')).toHaveCount(3);
+  // Back from the dialog: «Всегда» on «Мои задачи», «Когда есть счётчик» on «Пустая» (no tasks of mine there: still away).
+  await modeOf('my_tasks').selectOption('always');
+  await expect(win.getByTestId('my-tasks')).toHaveCount(1);
+  await modeOf(`cat:${empty.id}`).selectOption('count');
+  await expect.poll(() => settings()?.boardSidebarCounted).toEqual([`cat:${empty.id}`]);
+  // «Показать всё»: every select back on «Всегда».
+  await win.getByTestId('boards-customize-reset').click();
+  await expect(modeOf('favorites')).toHaveValue('always');
+  await expect(modeOf(`cat:${empty.id}`)).toHaveValue('always');
+  await win.keyboard.press('Escape');
+  await expect(list.getByTestId('boards-fav-section')).toHaveCount(1);
+  await expect(list.getByTestId('boards-archive-section')).toHaveCount(1);
+
+  // ---- «Когда есть счётчик»: a group with no open tasks of mine is away (in «Ещё»), a task brings it.
+  const fresh = mk('Новая', 'NEW');
+  mock.boards.setOrder(ws, anna, { boards: [{ boardId: fresh, categoryId: empty.id, position: 0 }], categories: [] });
+  await expect(cat('Пустая')).toHaveCount(1);
+  await show(cat('Пустая'), 'board-category-more', 'board-category-menu', 'count');
+  await expect(cat('Пустая')).toHaveCount(0);
+  await moreRow.click();
+  await expect(win.getByTestId('boards-more-item').filter({ hasText: 'Пустая' })).toHaveCount(1);
+  await win.keyboard.press('Escape');
+  mock.boards.createTask(fresh, IDS.users.boris, { title: 'Моя', description: '', statusId: '', priority: TaskPriority.NONE, assignees: [{ userId: anna, isLead: true, note: '' }], labelIds: [], startOn: '', dueOn: '', estimate: 0, parentId: '', milestoneId: '', afterTaskId: '' });
+  // My open tasks per board come with the board list (READY), not with task events: a reload.
+  await win.reload();
+  await expect(win.getByTestId('boards-list')).toBeVisible({ timeout: 30_000 });
+  await expect(cat('Пустая')).toHaveCount(1);
+
+  // ---- My order of the groups: the dialog's handle (mouse drag and ↑ / ↓), the header's «Выше / Ниже», the reset.
+  await more(cat('Пустая'), 'board-category-more');
+  await win.getByTestId('group-customize').click();
+  const handle = (key: string) => dialog.locator(`[data-key="${key}"]`).getByTestId('boards-customize-handle');
+  const groupsZone = dialog.getByTestId('boards-customize-groups');
+  const keysNow = async () => groupsZone.getByTestId('boards-customize-row').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')));
+  const before = await keysNow();
+  const h = await handle(`cat:${empty.id}`).boundingBox();
+  const target = await dialog.locator('[data-key="favorites"]').boundingBox();
+  if (!h || !target) throw new Error('no handle');
+  await win.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await win.mouse.down();
+  await win.mouse.move(h.x + h.width / 2, h.y - 10, { steps: 4 });
+  await win.mouse.move(h.x + h.width / 2, target.y + target.height / 2, { steps: 10 });
+  await win.mouse.up();
+  await expect.poll(keysNow).not.toEqual(before);
+  expect((await keysNow())[0]).toBe(`cat:${empty.id}`);
+  // Stored as mine (PATCH /api/me): «Пустая» before «Избранное» in this workspace's keys.
+  await expect
+    .poll(() => {
+      const o = settings()?.boardSidebarOrder ?? [];
+      const at = o.indexOf(`${ws}/cat:${empty.id}`);
+      return at >= 0 && at < o.indexOf(`${ws}/favorites`);
+    })
+    .toBe(true);
+  await handle('favorites').focus();
+  await win.keyboard.press('ArrowUp');
+  await expect.poll(async () => (await keysNow())[0]).toBe('favorites');
+  await win.keyboard.press('Escape');
+  await expect(list.locator('[data-group], [data-fav-header]').first()).toHaveAttribute('data-fav-header', '');
+  await expect(list.locator('[data-group-header]').first()).toHaveAttribute('data-group-header', empty.id);
+  // A drag into «Без категории», which now stands below a category, lands there.
+  await drag(row('Новая'), list.getByTestId('boards-all-section'), 'bottom');
+  await expect.poll(() => (placedIn('Новая') ? `${placedIn('Новая')?.categoryId}|${placedIn('Новая')?.folderId}` : '')).toBe('|');
+  expect((await row('Новая').boundingBox())?.y ?? 0).toBeGreaterThan((await list.getByTestId('boards-all-section').boundingBox())?.y ?? 0);
+  // «Выше» on «Без категории»'s header: above «Пустая».
+  await more(list.getByTestId('boards-all-section'), 'boards-all-section-more');
+  await win.getByTestId('boards-all-section-menu').getByTestId('group-up').click();
+  await expect(list.locator('[data-group-header]').first()).toHaveAttribute('data-group-header', '~none');
+  // «Пустая» has nothing of mine left («Когда есть счётчик»): away, in «Ещё».
+  await expect(cat('Пустая')).toHaveCount(0);
+  // «Сбросить к общему виду»: my placements and my order go.
+  await more(list.getByTestId('boards-all-section'), 'boards-all-section-more');
+  await win.getByTestId('group-customize').click();
+  await win.getByTestId('boards-customize-shared').click();
+  await expect.poll(() => (settings()?.boardSidebarOrder ?? []).filter((k) => k.startsWith(`${ws}/`)).length).toBe(0);
+  await expect.poll(() => [...mock.boards.boards.values()].filter((r) => r.placed?.has(anna)).length).toBe(0);
+  await win.keyboard.press('Escape');
+  await expect(list.locator('[data-group]').first()).toHaveAttribute('data-group-header', '~none');
+  await expect(cat('Пустая')).toHaveCount(1); // «Новая» back in it (the shared layout): counted again
+
+  // ---- Categories as an admin: rename from the menu, delete (its boards go to «Без категории»).
+  await more(cat('Пустая'), 'board-category-more');
+  await win.getByTestId('category-rename').click();
+  await list.getByTestId('board-category-name').fill('Полная');
+  await list.getByTestId('board-category-name').press('Enter');
+  await expect.poll(() => mock.boards.categoriesOf(ws).some((c) => c.name === 'Полная')).toBe(true);
+  await more(cat('Полная'), 'board-category-more');
+  await win.getByTestId('category-delete').click();
+  await win.getByRole('button', { name: 'Удалить' }).click();
+  await expect(cat('Полная')).toHaveCount(0);
+  await expect(row('Новая')).toHaveCount(1);
+
+  // ---- A plain member (not the owner, no CREATE_BOARDS, no MANAGE_BOARD): ⋯ on a shared category
+  // holds personal items only; a personal drag into it stays after a reload.
+  const space = mock.state.workspaces.get(ws);
+  const me = mock.state.members.find((m) => m.workspaceId === ws && m.userId === anna);
+  if (!space || !me) throw new Error('no workspace');
+  space.ownerId = IDS.users.boris;
+  me.role = WorkspaceRole.MEMBER;
+  // The boards she made gave her MANAGE_BOARD (the creator's override): a plain member's bits on every board.
+  for (const r of mock.boards.boards.values()) if (r.board.workspaceId === ws && !r.board.archivedAt) mock.boards.setViewerBits(r.board.id, anna, MEMBER_BOARD_BITS);
+  await win.reload();
+  await expect(win.getByTestId('boards-list')).toBeVisible({ timeout: 30_000 });
+  await more(cat('Продвижение'), 'board-category-more');
+  const catMenu = win.getByTestId('board-category-menu');
+  await expect(catMenu.getByTestId('group-collapse')).toBeVisible();
+  await expect(catMenu.getByTestId('sb-show')).toBeVisible();
+  await expect(catMenu.getByTestId('group-up')).toBeVisible();
+  await expect(catMenu.getByTestId('category-rename')).toHaveCount(0);
+  await expect(catMenu.getByTestId('category-delete')).toHaveCount(0);
+  await expect(catMenu.getByTestId('boards-edit-shared')).toHaveCount(0);
+  await win.keyboard.press('Escape');
+  await drag(row('Разработка'), cat('Продвижение'), 'bottom');
+  await expect.poll(() => placedIn('Разработка')?.categoryId).toBe(promo.id);
+  expect(rec('Разработка')?.board.categoryId ?? '').toBe('');
+  await win.reload();
+  await expect(win.getByTestId('boards-list')).toBeVisible({ timeout: 30_000 });
+  const promoY = (await cat('Продвижение').boundingBox())?.y ?? 0;
+  expect((await row('Разработка').boundingBox())?.y ?? 0).toBeGreaterThan(promoY);
 });
 
 /**

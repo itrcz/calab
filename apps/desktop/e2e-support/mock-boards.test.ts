@@ -177,6 +177,28 @@ describe('boards mock (ADR-0042)', () => {
     bg.close();
   });
 
+  it('ADR-0180: the column items — «Не показывать», «Когда есть счётчик» and my order in PATCH /api/me, each list on its own', async () => {
+    server.reset();
+    const anna = await login();
+    type MeJ = { me: { settings: { boardSidebarHidden?: string[]; boardSidebarCounted?: string[]; boardSidebarOrder?: string[] } } };
+    const patch = (body: unknown): Promise<Response> => api(anna, '/api/me', { method: 'PATCH', body });
+    const set = await json<MeJ>(
+      patch({ boardSidebarHidden: { items: ['archive'] }, boardSidebarCounted: { items: ['my_tasks', ' favorites ', 'my_tasks'] }, boardSidebarOrder: { items: ['w/cat:1', 'w/favorites'] } }),
+    );
+    expect(set.me.settings.boardSidebarHidden).toEqual(['archive']);
+    expect(set.me.settings.boardSidebarCounted).toEqual(['my_tasks', 'favorites']);
+    expect(set.me.settings.boardSidebarOrder).toEqual(['w/cat:1', 'w/favorites']);
+    // One list changes, the others stay; a settings replace keeps all three.
+    const one = await json<MeJ>(patch({ boardSidebarOrder: { items: [] } }));
+    expect(one.me.settings.boardSidebarOrder ?? []).toEqual([]);
+    expect(one.me.settings.boardSidebarCounted).toEqual(['my_tasks', 'favorites']);
+    const kept = await json<MeJ>(patch({ settings: { micMode: 'MIC_MODE_VAD' } }));
+    expect(kept.me.settings.boardSidebarHidden).toEqual(['archive']);
+    expect(kept.me.settings.boardSidebarCounted).toEqual(['my_tasks', 'favorites']);
+    expect((await patch({ boardSidebarOrder: { items: ['o'.repeat(129)] } })).status).toBe(422);
+    expect((await patch({ boardSidebarCounted: { items: [''] } })).status).toBe(422);
+  });
+
   it('ADR-0180: my placement of boards — any member, mine only, one request per drop, reset to the shared layout', async () => {
     server.reset();
     const anna = await login();
