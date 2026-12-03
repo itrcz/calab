@@ -42,7 +42,7 @@ import { installMenu } from './menu';
 import { reconnectGateway, resetGatewaySubscriptions, startGateway, stopGateway, wakeGateway } from './gateway';
 import { handleDeepLink, takePendingInvite } from './links';
 import { resetBoards } from './boards';
-import { showLinkLanding, skipsLanding, useLinkLanding } from './linkLanding';
+import { dismissAppHandoff, showAppHandoff, showLinkLanding, skipsLanding, useLinkLanding } from './linkLanding';
 import { takeEventPage } from './eventPage';
 import { watchSyncedPrefs } from './profile';
 import { recheckTimeZone, resetTimeZoneSync } from './timezone';
@@ -128,11 +128,14 @@ export async function bootstrap(): Promise<void> {
     const s = await platform.auth.restore();
     if (s) beginSession(s);
     else useSession.getState().set({ status: 'anon' });
-    // A task link for someone already signed in on the web: the card at once, no landing (CBF-40).
+    // A content link (/t/, /b/, /m/, /wiki/, /disk/) for someone already signed in on the web: no
+    // full-screen card (CBF-40) — the item opens in the web app and the compact «Открыть в Calab»
+    // bar offers the desktop app over it (CBF-233).
     const shown = useLinkLanding.getState().link;
     if (landed && shown && skipsLanding(shown, s !== null)) {
       useLinkLanding.setState({ link: null });
       landed = false;
+      if (s) showAppHandoff(shown);
     }
   } catch (e) {
     log.warn('session restore failed (offline?)', e);
@@ -223,6 +226,7 @@ export async function logout(allSessions = false): Promise<void> {
 
 async function endSession(reason: LogoutReason): Promise<void> {
   if (useSession.getState().status === 'anon') return;
+  dismissAppHandoff(); // the «Открыть в Calab» bar of a previous link dies with the session (CBF-233)
   clearAllDrafts();
   useIdentity.getState().reset();
   resetIdentityGate();

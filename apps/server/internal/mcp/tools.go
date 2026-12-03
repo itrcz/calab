@@ -131,7 +131,7 @@ var toolDefs = []tool{
 		"workspace": str("workspace id; default all"),
 		"limit":     map[string]any{"type": "integer", "description": "per kind, 1-20, default 10"},
 	})), find},
-	{def("read", "Read a task (with its board's statuses, labels, checklists, files, Git links, releases, approval, links), a room's recent messages (members=true: who is in it) or a person's profile. Give task, room or person.", schema(nil, map[string]any{
+	{def("read", "Read a task (with its board's statuses, labels, checklists, files, Git links, releases, approval, links), a room's recent messages (members=true: who is in it) or a person's profile. Give task, room or person. A task's answer has its url (web) and app_url (calab://) links.", schema(nil, map[string]any{
 		"task":      taskArg,
 		"workspace": wsArg,
 		"room":      str("room id (a task's comments: its room)"),
@@ -142,7 +142,7 @@ var toolDefs = []tool{
 		"before":    str("message id: older history"),
 		"full":      map[string]any{"type": "boolean", "description": "the full API object"},
 	})), read},
-	{def("create_task", "Create a task on a board, or a subtask of parent (on its board).", schema([]string{"title"}, map[string]any{
+	{def("create_task", "Create a task on a board, or a subtask of parent (on its board). Answers the task's url (web) and app_url (calab://).", schema([]string{"title"}, map[string]any{
 		"board":       str("board id or key (DEV); may be omitted with parent"),
 		"parent":      str("parent task id or key: a subtask; boards of people take only subtasks from agents"),
 		"title":       str("1-200 chars"),
@@ -534,6 +534,7 @@ func read(ctx context.Context, c *api, a args) (any, error) {
 			"files": fileList(t.GetAttachments()), "checklists": checklists(t), // CBF-182
 			"approval": approvalInfo(t), "links": taskLinks(tr), // CBF-188
 		}
+		taskURLs(out, c, t.GetKey()) // CBF-233: the shareable https link and the calab:// deep link
 		if p := tr.GetParent(); p != nil {
 			out["parent"] = compact(map[string]any{"id": p.GetId(), "key": p.GetKey(), "title": p.GetTitle()})
 		}
@@ -754,12 +755,24 @@ func createTask(ctx context.Context, c *api, a args) (any, error) {
 	}
 	t := tr.GetTask()
 	out := where(map[string]any{"id": t.GetId(), "key": t.GetKey(), "room": t.GetRoomId()}, t, board)
+	taskURLs(out, c, t.GetKey())
 	if board != nil {
 		out["status"] = statusName(board, t.GetStatusId())
 		out["project"] = projectName(board, t.GetProjectId())
 		out = compact(out)
 	}
 	return out, nil
+}
+
+// taskURLs adds the task's two addresses (CBF-233): `url`, the shareable https link on this
+// deployment's app origin, and `app_url`, the `calab://` deep link that opens the desktop app
+// right at the task. Agents paste these into chats and terminals — a bare key would make the
+// person go search for the task themselves.
+func taskURLs(out map[string]any, c *api, key string) {
+	if o := c.m.origin(c.outer); o != "" {
+		out["url"] = o + "/t/" + key
+	}
+	out["app_url"] = "calab://t/" + key
 }
 
 // where adds to a write tool's answer the workspace and board the write landed in (ADR-0156):

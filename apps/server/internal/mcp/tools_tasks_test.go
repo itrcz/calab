@@ -283,6 +283,32 @@ func TestReadTaskGit(t *testing.T) {
 	}
 }
 
+// read and create_task answer with the task's two addresses (CBF-233): url, the shareable https
+// link on the deployment's app origin, and app_url, the calab:// deep link to the desktop app.
+func TestTaskURLs(t *testing.T) {
+	f := newTaskFixture()
+	h := New("test")
+	h.Origins = []string{"https://app.calab.io"}
+	h.API = f.api(t, func(r *http.Request, _ string) (int, proto.Message, bool) {
+		if r.Method == "POST" && r.URL.Path == "/api/boards/"+f.boardID+"/tasks" {
+			return 201, &v1.TaskResponse{Task: f.task, Board: f.board}, true
+		}
+		return 0, nil, false
+	})
+	const both = `"url":"https://app.calab.io/t/DEV-7" and app_url calab://t/DEV-7`
+	text, isErr := call(t, h, "read", `{"task":"DEV-7"}`)
+	var out map[string]any
+	if isErr || json.Unmarshal([]byte(text), &out) != nil ||
+		out["url"] != "https://app.calab.io/t/DEV-7" || out["app_url"] != "calab://t/DEV-7" {
+		t.Fatalf("read wants %s: %v %s", both, isErr, text)
+	}
+	text, isErr = call(t, h, "create_task", `{"board":"DEV","title":"x"}`)
+	if isErr || json.Unmarshal([]byte(text), &out) != nil ||
+		out["url"] != "https://app.calab.io/t/DEV-7" || out["app_url"] != "calab://t/DEV-7" {
+		t.Fatalf("create_task wants %s: %v %s", both, isErr, text)
+	}
+}
+
 // mine cuts the API's 200-task page by the caller's limit and continues after the last task
 // shown (the API's keyset cursor): nothing is lost, also when tasks close between pages.
 func TestListTasksMinePaging(t *testing.T) {

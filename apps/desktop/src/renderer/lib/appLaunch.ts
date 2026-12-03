@@ -125,7 +125,10 @@ export function launchMethod(userAgent: string): 'iframe' | 'location' {
   return /Firefox\//.test(userAgent) ? 'iframe' : 'location';
 }
 
+/** The web link kinds a landing / handoff offers to the app: every kind is its own `calab://` path. */
+export type LinkKind = 'join' | 'r' | 't' | 'b' | 'm' | 'wiki' | 'disk';
+
 /** The internal deep link for a web link page (never shown or copied: links are https, docs/09 #53). */
-export function deepLinkFor(kind: 'join' | 'r' | 't', code: string): string {
+export function deepLinkFor(kind: LinkKind, code: string): string {
   return `calab://${kind}/${code}`;
 }
