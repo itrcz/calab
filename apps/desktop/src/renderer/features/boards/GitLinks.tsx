@@ -1,16 +1,18 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { TaskGitLink, TaskRelease } from '@calaba/protocol';
-import { GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, Rocket } from 'lucide-react';
+import { ChevronRight, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, Rocket } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { cx } from '../../components/ui';
 import { t } from '../../i18n';
-import { gitLinkView, isWebUrl, type GitGlyph } from '../../lib/boards/git';
+import { gitLinkView, isWebUrl, splitGitLinks, type GitGlyph } from '../../lib/boards/git';
 import { pipelineUrl, releaseLabel } from '../../lib/boards/releases';
 import { fmt } from '../../lib/format';
 import { isSafeHref } from '../../lib/markdown/parse';
 import { platform } from '../../platform';
 import { gitLinksOf, useAutomations } from '../../stores/automations';
 import { useBoards } from '../../stores/boards';
+import { useBoardsUi } from '../../stores/boardsUi';
 
 /**
  * Git links of a task (ADR-0060 §4, docs/08 «Доски»): the panel's «Git» section under the
@@ -19,17 +21,23 @@ import { useBoards } from '../../stores/boards';
  * through the main process). The kanban card shows the counter `⎇ N` as its own leaf.
  */
 export function GitSection({ taskId }: { taskId: string }): ReactNode {
-  const ids = useAutomations(useShallow((s) => gitLinksOf(s, taskId).map((l) => l.id)));
-  if (ids.length === 0) return null;
+  const flat = useAutomations(useShallow((s) => gitLinksOf(s, taskId).flatMap((l) => [l.kind, l.id] as const)));
+  const g = splitGitLinks(flat);
+  const n = g.prs.length + g.branches.length + g.commits.length;
+  if (n === 0) return null;
   return (
     <section className="flex flex-col gap-0.5" aria-label={t('git.section')} data-testid="task-git">
       <h3 className="flex items-center gap-1.5 pb-1 text-caption font-semibold text-muted">
         <GitBranch className="size-3.5" aria-hidden /> {t('git.section')}
-        <span className="font-normal tabular-nums">{ids.length}</span>
+        <span className="font-normal tabular-nums">{n}</span>
       </h3>
-      {ids.map((id) => (
+      {g.prs.map((id) => (
         <GitLinkLine key={id} taskId={taskId} id={id} />
       ))}
+      {g.branches.map((id) => (
+        <GitLinkLine key={id} taskId={taskId} id={id} />
+      ))}
+      {g.commits.length > 0 ? <CommitsGroup taskId={taskId} ids={g.commits} /> : null}
     </section>
   );
 }
@@ -38,6 +46,38 @@ const GitLinkLine = memo(function GitLinkLine({ taskId, id }: { taskId: string; 
   const link = useAutomations((s) => gitLinksOf(s, taskId).find((l) => l.id === id));
   return link ? <GitLinkRow link={link} /> : null;
 });
+
+/**
+ * The section's commits: pull requests and branches are the section's face; the commit
+ * flow folds into one «Коммиты · N» row — a click unfolds the commit lines under it (remembered,
+ * like the section collapse flags). A click on a line still opens it in the browser.
+ */
+function CommitsGroup({ taskId, ids }: { taskId: string; ids: readonly string[] }): ReactNode {
+  const open = useBoardsUi((s) => s.gitCommitsOpen);
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => useBoardsUi.getState().toggleGitCommits()}
+        className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover"
+        data-testid="git-commits-toggle"
+      >
+        <ChevronRight className={cx('size-3.5 shrink-0 text-faint transition-transform duration-[var(--motion-fast)]', open && 'rotate-90')} aria-hidden />
+        <GitCommitHorizontal className="size-4 shrink-0 text-muted" aria-hidden />
+        <span className="min-w-0 flex-1 truncate">{t('git.commits')}</span>
+        <span className="shrink-0 text-caption tabular-nums text-faint">{ids.length}</span>
+      </button>
+      {open
+        ? ids.map((id) => (
+            <div key={id} className="pl-5">
+              <GitLinkLine taskId={taskId} id={id} />
+            </div>
+          ))
+        : null}
+    </>
+  );
+}
 
 const GLYPH: Record<GitGlyph, { Icon: typeof GitBranch; className: string }> = {
   branch: { Icon: GitBranch, className: 'text-muted' },

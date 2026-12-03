@@ -1,21 +1,29 @@
+// @vitest-environment jsdom
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { TaskGitLinkKind, TaskGitLinkSchema, TaskGitLinkState, type TaskGitLink } from '@calaba/protocol';
-import { createElement } from 'react';
+import { act, createElement, type ReactElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The task panel's «Git» section (ADR-0060 §4): row content per link kind and the safe open path.
 const openExternal = vi.fn((_url: string) => Promise.resolve());
 vi.mock('../../platform', () => ({ platform: { kind: 'web', app: { openExternal: (u: string) => openExternal(u), log: () => undefined } } }));
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
 
-const { GitLinkRow, openGitLink } = await import('./GitLinks');
-const { gitLinkView } = await import('../../lib/boards/git');
+const { GitLinkRow, GitSection, openGitLink } = await import('./GitLinks');
+const { gitLinkView, splitGitLinks } = await import('../../lib/boards/git');
+const { useAutomations } = await import('../../stores/automations');
+const { useBoardsUi } = await import('../../stores/boardsUi');
 
 const NOW = Date.UTC(2026, 9, 3, 12, 0, 0);
 const link = (p: MessageInitShape<typeof TaskGitLinkSchema>): TaskGitLink =>
   create(TaskGitLinkSchema, { id: 'l', taskId: 't1', repo: 'org/app', url: 'https://github.com/org/app/pull/42', author: 'octocat', updatedAt: timestampFromMs(NOW - 3 * 3600_000), ...p });
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+});
 
 describe('gitLinkView', () => {
   it('PR: «repo#N», the state picks the glyph', () => {
@@ -39,6 +47,66 @@ describe('GitLinkRow', () => {
     expect(html).toContain('octocat');
     expect(html).toContain('aria-label="Pull request · смержен"');
     expect(html).toMatch(/3 часа назад|3 ч/);
+  });
+});
+
+describe('splitGitLinks', () => {
+  it('orders pull requests, branches, then commits, keeping each part\u2019s order', () => {
+    const flat = [TaskGitLinkKind.PR, 'a', TaskGitLinkKind.BRANCH, 'b', TaskGitLinkKind.COMMIT, 'c', TaskGitLinkKind.PR, 'd'];
+    expect(splitGitLinks(flat)).toEqual({ prs: ['a', 'd'], branches: ['b'], commits: ['c'] });
+    expect(splitGitLinks([])).toEqual({ prs: [], branches: [], commits: [] });
+  });
+});
+
+/** A client-side render of one element into a fresh host: zustand selectors read the live state. */
+function renderDom(el: ReactElement): string {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root: Root = createRoot(host);
+  act(() => root.render(el));
+  const html = host.innerHTML;
+  act(() => root.unmount());
+  host.remove();
+  return html;
+}
+
+describe('GitSection', () => {
+  // One task\u2019s links: a merged PR, a branch and two commits — the PR and the branch stay the
+  // section\u2019s face, the commits fold into one «Коммиты · 2» row until unfolded.
+  const links = [
+    link({ id: 'pr1', kind: TaskGitLinkKind.PR, ref: '1858', state: TaskGitLinkState.MERGED, title: 'Design doc: workspace and assets' }),
+    link({ id: 'c1', kind: TaskGitLinkKind.COMMIT, ref: '803cec6aabb', title: 'Design doc: link the rollout tasks' }),
+    link({ id: 'c2', kind: TaskGitLinkKind.COMMIT, ref: '7ccb62cceed', title: 'Design doc: file lifecycle' }),
+    link({ id: 'b1', kind: TaskGitLinkKind.BRANCH, ref: 'feature/design-doc', title: 'feature/design-doc' }),
+  ];
+
+  beforeEach(() => {
+    useAutomations.setState({ gitLinks: { t1: links } });
+  });
+
+  it('shows pull requests and branches, folds the commits into one row', () => {
+    useBoardsUi.setState({ gitCommitsOpen: false });
+    const html = renderDom(createElement(GitSection, { taskId: 't1' }));
+    expect(html).toContain('data-testid="git-commits-toggle"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('>4</span>'); // the heading\u2019s total counter
+    expect(html).toContain('org/app#1858');
+    expect(html).toContain('feature/design-doc');
+    expect(html).not.toContain('803cec6'); // commits hidden
+    expect(html).not.toContain('7ccb62c');
+  });
+
+  it('unfolds the commits: their rows appear under the group row', () => {
+    useBoardsUi.setState({ gitCommitsOpen: true });
+    const html = renderDom(createElement(GitSection, { taskId: 't1' }));
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('803cec6');
+    expect(html).toContain('7ccb62c');
+  });
+
+  it('renders nothing without links', () => {
+    useAutomations.setState({ gitLinks: { t1: [] } });
+    expect(renderDom(createElement(GitSection, { taskId: 't1' }))).toBe('');
   });
 });
 

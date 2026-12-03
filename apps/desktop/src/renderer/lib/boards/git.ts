@@ -32,6 +32,26 @@ export function gitLinkView(l: Pick<TaskGitLink, 'kind' | 'state' | 'repo' | 're
   }
 }
 
+/**
+ * The «Git» section's order: pull requests, then branches, then the commits — one
+ * collapsed group; the incoming order (newest first) stays inside each part. `flat` is the
+ * section selector's shape — [kind, id, kind, id, …] pairs of primitives, so a zustand
+ * `useShallow` selector over it compares element-wise and stays stable. Pure.
+ */
+export function splitGitLinks(flat: readonly (number | string)[]): { prs: string[]; branches: string[]; commits: string[] } {
+  const prs: string[] = [];
+  const branches: string[] = [];
+  const commits: string[] = [];
+  for (let i = 0; i + 1 < flat.length; i += 2) {
+    const kind = flat[i];
+    const id = flat[i + 1] as string;
+    if (kind === TaskGitLinkKind.PR) prs.push(id);
+    else if (kind === TaskGitLinkKind.COMMIT) commits.push(id);
+    else branches.push(id);
+  }
+  return { prs, branches, commits };
+}
+
 /** Only web pages open from a link row (the server stores what the provider sent). */
 export const isWebUrl = (url: string): boolean => /^https?:\/\/[^\s/]+/i.test(url);
 

@@ -151,6 +151,9 @@ interface BoardsUiState {
   setSubtasksSort: (v: SubtaskSort) => void;
   subtasksShowDone: boolean;
   setSubtasksShowDone: (v: boolean) => void;
+  /** The task panel's «Git» section: the commits group unfolded (folded by default), remembered. */
+  gitCommitsOpen: boolean;
+  toggleGitCommits: () => void;
   /** The open task's properties column width (TaskView), remembered; PROPS_MIN–PROPS_MAX. */
   propsWidth: number;
   setPropsWidth: (w: number) => void;
@@ -234,6 +237,8 @@ export const useBoardsUi = create<BoardsUiState>()(
       setSubtasksSort: (subtasksSort) => set({ subtasksSort }),
       subtasksShowDone: true,
       setSubtasksShowDone: (subtasksShowDone) => set({ subtasksShowDone }),
+      gitCommitsOpen: false,
+      toggleGitCommits: () => set((s) => ({ gitCommitsOpen: !s.gitCommitsOpen })),
       propsWidth: PROPS_DEFAULT,
       setPropsWidth: (w) => set({ propsWidth: clampPropsWidth(w) }),
       setActive: (active) => set(active ? { active } : { active, filterOpen: false, helpOpen: false, menu: null }),
@@ -267,7 +272,7 @@ export const useBoardsUi = create<BoardsUiState>()(
     {
       name: 'calaba-boards-ui',
       version: 1,
-      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroupBy: s.myGroupBy, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, collapsedCats: s.collapsedCats, watchersOpen: s.watchersOpen, subtasksCollapsed: s.subtasksCollapsed, subtasksSort: s.subtasksSort, subtasksShowDone: s.subtasksShowDone, propsWidth: s.propsWidth }),
+      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroupBy: s.myGroupBy, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, collapsedCats: s.collapsedCats, watchersOpen: s.watchersOpen, subtasksCollapsed: s.subtasksCollapsed, subtasksSort: s.subtasksSort, subtasksShowDone: s.subtasksShowDone, gitCommitsOpen: s.gitCommitsOpen, propsWidth: s.propsWidth }),
       // A stored value from an older / foreign build must not break the panel.
       merge: (stored, cur) => {
         // `panelWide` (the side panel's ⌘\, gone in 3.4.1) and the old `myGroup` toggle are dropped.
@@ -288,6 +293,7 @@ export const useBoardsUi = create<BoardsUiState>()(
           subtasksCollapsed: p.subtasksCollapsed === true,
           subtasksSort: SUBTASK_SORTS.includes(p.subtasksSort as SubtaskSort) ? (p.subtasksSort as SubtaskSort) : 'manual',
           subtasksShowDone: p.subtasksShowDone !== false,
+          gitCommitsOpen: p.gitCommitsOpen === true,
           propsWidth: typeof p.propsWidth === 'number' && Number.isFinite(p.propsWidth) ? clampPropsWidth(p.propsWidth) : PROPS_DEFAULT,
         };
       },

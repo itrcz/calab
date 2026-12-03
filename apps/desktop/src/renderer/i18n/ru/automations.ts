@@ -253,6 +253,7 @@ export const ruAutomations = {
   'git.branch': 'Ветка',
   'git.pr': 'Pull request',
   'git.commit': 'Коммит',
+  'git.commits': 'Коммиты',
   'git.open': 'открыт',
   'git.merged': 'смержен',
   'git.closed': 'закрыт',
