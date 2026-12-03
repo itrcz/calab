@@ -18,6 +18,9 @@ import {
   ListBoardCategoriesResponseSchema,
   SetBoardOrderRequestSchema,
   SetBoardFavoritesRequestSchema,
+  BoardFavoriteFolderResponseSchema,
+  CreateBoardFavoriteFolderRequestSchema,
+  UpdateBoardFavoriteFolderRequestSchema,
   SetBoardOrderResponseSchema,
   SetBoardWebhookRequestSchema,
   TaskChecklistResponseSchema,
@@ -105,9 +108,17 @@ export const boardsApi = {
   restore: (boardId: string) => call('POST', `/api/boards/${boardId}/restore`, BoardResponseSchema),
   /** The caller's own star (CBF-242): PUT stars, DELETE unstars; idempotent, 204. */
   favorite: (boardId: string, on: boolean) => callEmpty(on ? 'PUT' : 'DELETE', `/api/boards/${boardId}/favorite`),
-  /** My favourite order of a workspace (ADR-0180): listed boards starred in this order; 204. */
-  favoriteOrder: (workspaceId: string, boardIds: readonly string[]) =>
-    callEmpty('PUT', `/api/workspaces/${workspaceId}/boards/favorites`, body(SetBoardFavoritesRequestSchema, { boardIds: [...boardIds] })),
+  /** My whole «Избранное» of a workspace (ADR-0180): root items in order, each a board or a folder with its boards; 204. */
+  favoriteLayout: (workspaceId: string, items: Array<{ boardId: string } | { folderId: string; boardIds: string[] }>) =>
+    callEmpty('PUT', `/api/workspaces/${workspaceId}/boards/favorites`, body(SetBoardFavoritesRequestSchema, { items })),
+  /** My folders in «Избранное» (ADR-0180): `boardId` — star that board into the new folder. */
+  favoriteFolders: {
+    create: (workspaceId: string, name: string, boardId = '') =>
+      call('POST', `/api/workspaces/${workspaceId}/boards/favorite-folders`, BoardFavoriteFolderResponseSchema, body(CreateBoardFavoriteFolderRequestSchema, { name, boardId })),
+    rename: (workspaceId: string, folderId: string, name: string) =>
+      call('PATCH', `/api/workspaces/${workspaceId}/boards/favorite-folders/${folderId}`, BoardFavoriteFolderResponseSchema, body(UpdateBoardFavoriteFolderRequestSchema, { name })),
+    remove: (workspaceId: string, folderId: string) => callEmpty('DELETE', `/api/workspaces/${workspaceId}/boards/favorite-folders/${folderId}`),
+  },
   /** Hide a board from my sidebar or show it again (ADR-0180); idempotent, 204. */
   hidden: (boardId: string, on: boolean) => callEmpty(on ? 'PUT' : 'DELETE', `/api/boards/${boardId}/hidden`),
   /** `categoryId` set: into that category ('' = none) at `position` there (ADR-0058 §1). */

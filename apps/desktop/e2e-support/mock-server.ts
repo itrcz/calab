@@ -46,6 +46,9 @@ import {
   ListBoardCategoriesResponseSchema,
   SetBoardOrderRequestSchema,
   SetBoardFavoritesRequestSchema,
+  CreateBoardFavoriteFolderRequestSchema,
+  UpdateBoardFavoriteFolderRequestSchema,
+  BoardFavoriteFolderResponseSchema,
   SetBoardOrderResponseSchema,
   SetBoardWebhookRequestSchema,
   TaskChecklistResponseSchema,
@@ -2083,7 +2086,7 @@ class MockImpl {
       .filter((r) => r.workspaceId === wsId && r.type !== RoomType.TASK && this.canView(r, userId))
       .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
     const members = this.membersOf(wsId);
-    const boards = m && m.role !== WorkspaceRole.GUEST ? this.boards.snapshot(wsId, userId) : { boards: [], unreadTaskIds: [], boardCategories: [] };
+    const boards = m && m.role !== WorkspaceRole.GUEST ? this.boards.snapshot(wsId, userId) : { boards: [], unreadTaskIds: [], boardCategories: [], boardFavoriteFolders: [] };
     return create(WorkspaceSnapshotSchema, {
       ...(ws ? { workspace: ws } : {}),
       role: m?.role ?? WorkspaceRole.UNSPECIFIED,
@@ -2110,6 +2113,7 @@ class MockImpl {
       boards: boards.boards,
       unreadTaskIds: boards.unreadTaskIds,
       boardCategories: boards.boardCategories,
+      boardFavoriteFolders: boards.boardFavoriteFolders,
       // ADR-0073 §5: the newest live message of every room, as the room-list preview (server: first 200 chars).
       roomLastMessages: Object.fromEntries(
         rooms.flatMap((r): [string, DmLastMessage][] => {
@@ -3605,12 +3609,20 @@ class MockImpl {
           throw invalid('calendarZones.zones', 'at most 2 distinct IANA zones, labels ≤ 16 characters');
         u.settings.calendarZones = zones.map((z) => create(CalendarZoneSchema, z));
       }
+      if (b.boardSidebarHidden) {
+        // ADR-0180 (users/board_sidebar.go): ≤ 100 distinct keys of 1..64 characters.
+        if (u.user.isBot) throw forbidden('not for bots');
+        const keys = b.boardSidebarHidden.items.map((k) => k.trim());
+        if (keys.length > 100 || keys.some((k) => !k || Array.from(k).length > 64)) throw invalid('boardSidebarHidden.items', 'at most 100 items of 1..64 characters');
+        u.settings.boardSidebarHidden = [...new Set(keys)];
+      }
       if (b.settings) {
         const st = create(UserSettingsSchema, b.settings);
         // Meeting reminders are stored apart: a settings replace keeps them (user.proto).
         st.eventReminders = u.settings.eventReminders;
         st.eventRemindersDnd = u.settings.eventRemindersDnd;
         st.calendarZones = u.settings.calendarZones; // board #85: kept apart too
+        st.boardSidebarHidden = u.settings.boardSidebarHidden; // ADR-0180: kept apart too
         if (st.micMode === MicMode.UNSPECIFIED) st.micMode = MicMode.VAD;
         // The server keeps the deprecated flag in sync with mic_mode (user.proto).
         // eslint-disable-next-line @typescript-eslint/no-deprecated
@@ -8998,7 +9010,8 @@ class MockImpl {
     };
 
     this.boardRoute('GET', '/api/workspaces/:id/boards', (c, me) => {
-      sendMsg(c.res, 200, ListBoardsResponseSchema, { boards: b().listBoards(c.params[0] ?? '', me, q(c, 'archived') === '1') });
+      const archived = q(c, 'archived') === '1';
+      sendMsg(c.res, 200, ListBoardsResponseSchema, { boards: b().listBoards(c.params[0] ?? '', me, archived), favoriteFolders: archived ? [] : b().foldersOf(c.params[0] ?? '', me) });
     });
     this.boardRoute('POST', '/api/workspaces/:id/boards', (c, me) => {
       const r = parseBody(c, CreateBoardRequestSchema);
@@ -9045,7 +9058,20 @@ class MockImpl {
       noContent(c.res);
     });
     this.boardRoute('PUT', '/api/workspaces/:id/boards/favorites', (c, me) => {
-      b().setFavoriteOrder(c.params[0] ?? '', me, parseBody(c, SetBoardFavoritesRequestSchema).boardIds);
+      b().setFavoriteItems(c.params[0] ?? '', me, parseBody(c, SetBoardFavoritesRequestSchema).items);
+      noContent(c.res);
+    });
+    // ADR-0180: my folders in «Избранное».
+    this.boardRoute('POST', '/api/workspaces/:id/boards/favorite-folders', (c, me) => {
+      const r = parseBody(c, CreateBoardFavoriteFolderRequestSchema);
+      sendMsg(c.res, 201, BoardFavoriteFolderResponseSchema, { folder: b().createFavFolder(c.params[0] ?? '', me, r.name, r.boardId) });
+    });
+    this.boardRoute('PATCH', '/api/workspaces/:id/boards/favorite-folders/:fid', (c, me) => {
+      const r = parseBody(c, UpdateBoardFavoriteFolderRequestSchema);
+      sendMsg(c.res, 200, BoardFavoriteFolderResponseSchema, { folder: b().renameFavFolder(c.params[0] ?? '', me, c.params[1] ?? '', r.name) });
+    });
+    this.boardRoute('DELETE', '/api/workspaces/:id/boards/favorite-folders/:fid', (c, me) => {
+      b().deleteFavFolder(c.params[0] ?? '', me, c.params[1] ?? '');
       noContent(c.res);
     });
     this.boardRoute('PUT', '/api/workspaces/:id/boards/order', (c, me) => {

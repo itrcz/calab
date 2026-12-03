@@ -19,6 +19,7 @@ import {
   TaskMilestoneProgressSchema,
   type Board,
   type BoardCategory,
+  type BoardFavoriteFolder,
   type BoardProject,
   type BoardFeature,
   type BoardStatus,
@@ -56,6 +57,7 @@ import { between, byPosition } from '../lib/boards/position';
 import { countItems, itemPosition, toggledItem, withItem } from '../lib/boards/checklists';
 import { milestonePosition, progressOf, withMilestone } from '../lib/boards/milestones';
 import { boardLayout, boardPlacements } from '../lib/boards/categories';
+import { favLayout, favMove, favPlacements, favWire, favWithoutFolder, sameFav, type FavItem } from '../lib/boards/favorites';
 import { countsUnread } from '../lib/boards/reducers';
 import type { Completion } from '../lib/boards/completion';
 import { planCategoryMove, planNewCategoryFirst, planRoomMove, type RoomTarget } from '../lib/roomOrder';
@@ -63,7 +65,7 @@ import { reportPlanError } from './plan';
 import { log } from '../lib/log';
 import { platform } from '../platform';
 import { useAutomations } from '../stores/automations';
-import { checklistsOf, unreadIds, useBoards, workspaceBoards, workspaceCategories, type LastNotice, type RecentEntry, type RecentRef } from '../stores/boards';
+import { checklistsOf, unreadIds, useBoards, workspaceBoards, workspaceCategories, workspaceFavFolders, type LastNotice, type RecentEntry, type RecentRef } from '../stores/boards';
 import { leaveMail } from '../stores/mailUi';
 import { MY_TASKS, prefsOf, useBoardsUi, type BoardPrefs, type ViewKind } from '../stores/boardsUi';
 import { prefs } from '../stores/prefs';
@@ -137,6 +139,7 @@ export function applySnapshotBoards(snap: WorkspaceSnapshot): void {
   const s = useBoards.getState();
   s.setWorkspaceBoards(wsId, snap.boards);
   s.setWorkspaceCategories(wsId, snap.boardCategories);
+  s.setWorkspaceFavFolders(wsId, snap.boardFavoriteFolders);
   s.setUnread(wsId, snap.unreadTaskIds);
 }
 
@@ -174,6 +177,7 @@ export function dropWorkspaceBoards(workspaceId: string): void {
   const s = useBoards.getState();
   for (const b of Object.values(s.boards)) if (b.workspaceId === workspaceId) s.removeBoard(b.id);
   s.setWorkspaceCategories(workspaceId, []);
+  s.setWorkspaceFavFolders(workspaceId, []);
   s.setUnread(workspaceId, []);
 }
 
@@ -235,9 +239,11 @@ export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
       s.appendActivity(ev.value.activity, ev.value.replacedId, ev.value.taskId);
       return true;
     case 'boardFavoriteUpdate':
-      // A reorder (ADR-0180) carries the whole order and no board.
-      if (ev.value.boardId) s.setFavorite(ev.value.boardId, ev.value.favorite, ev.value.favorite ? ev.value.position : undefined);
-      else s.setFavoriteOrder(ev.value.workspaceId, ev.value.order);
+      // A layout change (ADR-0180) carries the whole «Избранное» and no board.
+      if (ev.value.layout) {
+        const l = ev.value.layout;
+        s.setFavoriteLayout(ev.value.workspaceId, l.folders, new Map(l.boards.map((p) => [p.boardId, { folderId: p.folderId, position: p.position }])));
+      } else if (ev.value.boardId) s.setFavorite(ev.value.boardId, ev.value.favorite, ev.value.favorite ? ev.value.position : undefined);
       return true;
     case 'boardHiddenUpdate':
       s.setHidden(ev.value.boardId, ev.value.hidden);
@@ -1508,36 +1514,59 @@ export async function setEstimateScale(boardId: string, scale: EstimateScale): P
 
 // ------------------------------------------------------------------ favourite boards (CBF-242)
 
-/** My favourite boards of a workspace in my order (ADR-0180): ids, call inside useShallow or with getState(). */
-export function favoriteIds(boards: Readonly<Record<string, Board>>, workspaceId: string): string[] {
-  return workspaceBoards(boards, workspaceId)
-    .filter((b) => b.favorite)
-    .sort((a, b) => a.favoritePosition - b.favoritePosition || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .map((b) => b.id);
+/** My «Избранное» of a workspace (ADR-0180): its items in order, with getState() (not in a selector: new arrays). */
+export function favItemsOf(workspaceId: string): FavItem[] {
+  const s = useBoards.getState();
+  return favLayout(workspaceBoards(s.boards, workspaceId), workspaceFavFolders(s.favFolders, workspaceId));
 }
 
-/** A snapshot of my sidebar marks of a workspace's boards, to roll an optimistic change back. */
+/** A snapshot of my sidebar marks and folders of a workspace, to roll an optimistic change back. */
 function marksOf(workspaceId: string): () => void {
-  const before = workspaceBoards(useBoards.getState().boards, workspaceId).map((b) => [b.id, b.favorite, b.favoritePosition, b.hidden] as const);
+  const s0 = useBoards.getState();
+  const folders = workspaceFavFolders(s0.favFolders, workspaceId);
+  const boards = workspaceBoards(s0.boards, workspaceId);
+  const placed = new Map(boards.filter((b) => b.favorite).map((b) => [b.id, { folderId: b.favoriteFolderId, position: b.favoritePosition }]));
+  const hidden = boards.map((b) => [b.id, b.hidden] as const);
   return () => {
     const s = useBoards.getState();
-    for (const [id, favorite, position, hidden] of before) {
-      s.setFavorite(id, favorite, position);
-      s.setHidden(id, hidden);
-    }
+    s.setFavoriteLayout(workspaceId, folders, placed);
+    for (const [id, h] of hidden) s.setHidden(id, h);
   };
 }
 
+/** Applies a layout locally (the server stores the same places): `extra` — a folder not in the store yet. */
+function applyFavItems(workspaceId: string, items: readonly FavItem[], extra?: BoardFavoriteFolder): void {
+  const s = useBoards.getState();
+  const { folders, boards } = favPlacements(items);
+  const list: BoardFavoriteFolder[] = [];
+  for (const [id, position] of folders) {
+    const f = id === extra?.id ? extra : s.favFolders[id];
+    if (f) list.push({ ...f, position });
+  }
+  s.setFavoriteLayout(workspaceId, list, boards);
+  for (const id of boards.keys()) s.setHidden(id, false);
+}
+
+function favFail(e: unknown): void {
+  if (e instanceof ApiError && e.reason === 'BOARD_FAVORITE_FOLDER_LIMIT') toast.error(t('boards.folder.limit'));
+  else toast.fail(e, t('boards.err.save'));
+}
+
 /**
- * Stars / unstars a board for me — optimistic, rolled back on a failure; a new star goes last and
- * shows a hidden board again (ADR-0180). My other devices get BOARD_FAVORITE_UPDATE.
+ * Stars / unstars a board for me — optimistic, rolled back on a failure; a new star goes to the
+ * end of the root of «Избранное» and shows a hidden board again (ADR-0180). My other devices get
+ * BOARD_FAVORITE_UPDATE.
  */
 export async function setBoardFavorite(boardId: string, on: boolean): Promise<void> {
   const s = useBoards.getState();
   const b = s.boards[boardId];
   if (!b || b.favorite === on) return;
   const undo = marksOf(b.workspaceId);
-  const last = workspaceBoards(s.boards, b.workspaceId).reduce((m, x) => (x.favorite ? Math.max(m, x.favoritePosition) : m), -1);
+  const last = Math.max(
+    -1,
+    ...workspaceBoards(s.boards, b.workspaceId).map((x) => (x.favorite ? x.favoritePosition : -1)),
+    ...workspaceFavFolders(s.favFolders, b.workspaceId).map((f) => f.position),
+  );
   s.setFavorite(boardId, on, on ? last + 1 : undefined);
   if (on) s.setHidden(boardId, false);
   try {
@@ -1549,18 +1578,60 @@ export async function setBoardFavorite(boardId: string, on: boolean): Promise<vo
 }
 
 /**
- * My favourite order of a workspace (ADR-0180): `ids` is the whole new order (a board not starred
- * yet is starred at its place, and shown again if hidden) — optimistic, rolled back on a failure.
+ * My whole «Избранное» of a workspace in one request (ADR-0180): a drop, «Выше / Ниже», «В папку».
+ * A board not starred yet is starred at its place (and shown again if hidden) — optimistic,
+ * rolled back on a failure.
  */
-export async function setFavoriteOrder(workspaceId: string, ids: readonly string[]): Promise<void> {
-  const s = useBoards.getState();
-  const cur = favoriteIds(s.boards, workspaceId);
-  if (cur.length === ids.length && cur.every((id, i) => id === ids[i])) return;
+export async function setFavoriteItems(workspaceId: string, items: readonly FavItem[]): Promise<void> {
+  if (sameFav(favItemsOf(workspaceId), items)) return;
   const undo = marksOf(workspaceId);
-  s.setFavoriteOrder(workspaceId, ids);
-  for (const id of ids) s.setHidden(id, false);
+  applyFavItems(workspaceId, items);
   try {
-    await boardsApi.favoriteOrder(workspaceId, ids);
+    await boardsApi.favoriteLayout(workspaceId, favWire(items));
+  } catch (e) {
+    undo();
+    favFail(e);
+  }
+}
+
+/** A new folder of mine at the end of «Избранное» (ADR-0180); `boardId` — star that board into it. */
+export async function createFavFolder(workspaceId: string, name: string, boardId = ''): Promise<boolean> {
+  try {
+    const r = await boardsApi.favoriteFolders.create(workspaceId, name, boardId);
+    const f = r.folder;
+    if (!f) return false;
+    if (!useBoards.getState().favFolders[f.id]) {
+      // The server's layout: the new folder last, the board (if any) moved into it.
+      const items: FavItem[] = [...favItemsOf(workspaceId), { kind: 'folder', id: f.id, boards: [] }];
+      applyFavItems(workspaceId, boardId ? favMove(items, { board: boardId }, { folder: f.id, index: 0 }) : items, f);
+    }
+    return true;
+  } catch (e) {
+    favFail(e);
+    return false;
+  }
+}
+
+/** Renames my folder — optimistic, rolled back on a failure. */
+export async function renameFavFolder(workspaceId: string, folderId: string, name: string): Promise<void> {
+  const prev = useBoards.getState().favFolders[folderId];
+  if (!prev || prev.name === name) return;
+  useBoards.getState().renameFavFolder(folderId, name);
+  try {
+    await boardsApi.favoriteFolders.rename(workspaceId, folderId, name);
+  } catch (e) {
+    useBoards.getState().renameFavFolder(folderId, prev.name);
+    toast.fail(e, t('boards.err.save'));
+  }
+}
+
+/** Deletes my folder: its boards stay starred, at the end of the root — optimistic, rolled back on a failure. */
+export async function deleteFavFolder(workspaceId: string, folderId: string): Promise<void> {
+  if (!useBoards.getState().favFolders[folderId]) return;
+  const undo = marksOf(workspaceId);
+  applyFavItems(workspaceId, favWithoutFolder(favItemsOf(workspaceId), folderId));
+  try {
+    await boardsApi.favoriteFolders.remove(workspaceId, folderId);
   } catch (e) {
     undo();
     toast.fail(e, t('boards.err.save'));
@@ -1579,6 +1650,33 @@ export async function setBoardHidden(boardId: string, on: boolean): Promise<void
     await boardsApi.hidden(boardId, on);
   } catch (e) {
     undo();
+    toast.fail(e, t('boards.err.save'));
+  }
+}
+
+// ------------------------------------------------------------------ sidebar items in «Ещё» (ADR-0180)
+
+/**
+ * Moves an item of the boards column into «Ещё» or back (`hide`): my setting, the same on every
+ * device (UserSettings.board_sidebar_hidden, PATCH /api/me) — optimistic, rolled back on a failure.
+ * `keys` replaces the whole list when given (the «Настроить колонку» reset).
+ */
+export async function setSidebarHidden(key: string, hide: boolean, keys?: readonly string[]): Promise<void> {
+  const me = useSession.getState().me;
+  if (!me?.settings) return;
+  const prev = me.settings.boardSidebarHidden;
+  const next = keys ? [...keys] : hide ? (prev.includes(key) ? prev : [...prev, key]) : prev.filter((k) => k !== key);
+  if (next.length === prev.length && next.every((k, i) => k === prev[i])) return;
+  const put = (items: string[]): void => {
+    const cur = useSession.getState().me;
+    if (cur?.settings) useSession.getState().set({ me: { ...cur, settings: { ...cur.settings, boardSidebarHidden: items } } });
+  };
+  put(next);
+  try {
+    const r = await api.me.update({ boardSidebarHidden: { items: next } });
+    if (r.me) useSession.getState().set({ me: r.me });
+  } catch (e) {
+    put(prev);
     toast.fail(e, t('boards.err.save'));
   }
 }

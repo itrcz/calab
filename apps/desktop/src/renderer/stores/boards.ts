@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Board, BoardCategory, Task, TaskActivity, TaskChecklist, TaskMilestone, TaskNotice } from '@calaba/protocol';
+import type { Board, BoardCategory, BoardFavoriteFolder, Task, TaskActivity, TaskChecklist, TaskMilestone, TaskNotice } from '@calaba/protocol';
 import { milestoneChip } from '../lib/boards/milestones';
 import { sortRecent, type RecentSort } from '../lib/boards/recentSort';
 import {
@@ -21,7 +21,9 @@ import {
   upsertBoard,
   upsertTask,
   setFavorite,
-  setFavoriteOrder,
+  setFavoriteLayout,
+  setWorkspaceFavFolders,
+  renameFavFolder,
   setHidden,
   type BoardsData,
 } from '../lib/boards/reducers';
@@ -92,8 +94,10 @@ interface BoardsState extends BoardsData {
   upsertBoard: (b: Board, event?: boolean) => void;
   /** My star (CBF-242) and its place in my order (ADR-0180). */
   setFavorite: (boardId: string, on: boolean, position?: number) => void;
-  /** My whole favourite order of a workspace (ADR-0180). */
-  setFavoriteOrder: (workspaceId: string, ids: readonly string[]) => void;
+  /** My whole «Избранное» of a workspace: folders and placed boards (ADR-0180). */
+  setFavoriteLayout: (workspaceId: string, folders: readonly BoardFavoriteFolder[], placed: ReadonlyMap<string, { folderId: string; position: number }>) => void;
+  setWorkspaceFavFolders: (workspaceId: string, list: readonly BoardFavoriteFolder[]) => void;
+  renameFavFolder: (folderId: string, name: string) => void;
   /** A board I hid from my sidebar (ADR-0180). */
   setHidden: (boardId: string, on: boolean) => void;
   setWorkspaceBoards: (workspaceId: string, list: readonly Board[]) => void;
@@ -136,7 +140,9 @@ export const useBoards = create<BoardsState>()((set) => ({
   setLoad: (boardId, s) => set((d) => (d.load[boardId] === s ? {} : { load: { ...d.load, [boardId]: s } })),
   upsertBoard: (b, event) => set((d) => upsertBoard(d, b, event)),
   setFavorite: (id, on, position) => set((d) => setFavorite(d, id, on, position)),
-  setFavoriteOrder: (wsId, ids) => set((d) => setFavoriteOrder(d, wsId, ids)),
+  setFavoriteLayout: (wsId, folders, placed) => set((d) => setFavoriteLayout(d, wsId, folders, placed)),
+  setWorkspaceFavFolders: (wsId, list) => set((d) => setWorkspaceFavFolders(d, wsId, list)),
+  renameFavFolder: (id, name) => set((d) => renameFavFolder(d, id, name)),
   setHidden: (id, on) => set((d) => setHidden(d, id, on)),
   setWorkspaceBoards: (wsId, list) => set((d) => setWorkspaceBoards(d, wsId, list)),
   removeBoard: (id) =>
@@ -189,6 +195,11 @@ export function taskMilestonesOf(s: Pick<BoardsData, 'tasks'>, taskId: string): 
 /** The card's «2/4» of the task's milestones (a primitive for a leaf chip). */
 export function milestoneChipOf(s: Pick<BoardsData, 'tasks'>, taskId: string): string {
   return milestoneChip(s.tasks[taskId]);
+}
+
+/** My folders in «Избранное» of a workspace (ADR-0180), any order (lib/boards/favorites orders them). */
+export function workspaceFavFolders(folders: Readonly<Record<string, BoardFavoriteFolder>>, workspaceId: string): BoardFavoriteFolder[] {
+  return Object.values(folders).filter((f) => f.workspaceId === workspaceId);
 }
 
 /** Board categories of a workspace by position. */

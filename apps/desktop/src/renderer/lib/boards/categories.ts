@@ -1,4 +1,5 @@
-import type { Board, BoardCategory } from '@calaba/protocol';
+import type { Board, BoardCategory, BoardFavoriteFolder } from '@calaba/protocol';
+import { favLayout } from './favorites';
 import type { Layout, RoomPlacement } from '../roomOrder';
 
 /**
@@ -50,54 +51,68 @@ export function layoutTokens(layout: Layout, collapsed: Readonly<Record<string, 
   return out;
 }
 
-type SidebarBoard = Pick<Board, 'id' | 'position' | 'categoryId' | 'name' | 'favorite' | 'favoritePosition' | 'hidden'>;
-
-/** My starred boards in my order (ADR-0180): by favoritePosition, then id. A hidden board is never a favourite here. */
-export function favoriteOrder<T extends Pick<Board, 'id' | 'favorite' | 'favoritePosition' | 'hidden'>>(boards: readonly T[]): T[] {
-  return boards.filter((b) => b.favorite && !b.hidden).sort((a, b) => a.favoritePosition - b.favoritePosition || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-}
+type SidebarBoard = Pick<Board, 'id' | 'position' | 'categoryId' | 'name' | 'favorite' | 'favoritePosition' | 'favoriteFolderId' | 'hidden'>;
 
 export interface SidebarOptions {
   /** Categories without boards are listed (CREATE_BOARDS: a place to drop into). */
   showEmpty: boolean;
   collapsedCats: Readonly<Record<string, true>>;
-  /** «Избранное» collapsed. */
-  favShut: boolean;
-  /** «Доски» collapsed. */
-  allShut: boolean;
-  /** «Скрытые» open. */
-  hiddenOpen: boolean;
-  /** The open board: stays in place in a collapsed section and while hidden, until I leave it. */
+  /** boardsUi.sidebarSections: `fav:` / `all:` / `folder:<id>` collapsed, `hidden:` open (keys with the workspace). */
+  sections: Readonly<Record<string, true>>;
+  workspaceId: string;
+  /** Sections moved into «Ещё» (ADR-0180): not drawn at all. */
+  hideFav: boolean;
+  hideAll: boolean;
+  hideHidden: boolean;
+  /** A new folder is being named: «Избранное» shows (even empty) with the name field last. */
+  draft: boolean;
+  /** The open board: stays in place in a collapsed section or folder and while hidden, until I leave it. */
   keep: string;
 }
 
 /**
  * The boards sidebar as row tokens for one `useShallow` selector (ADR-0180), top to bottom:
- * - `F` «Избранное» header (only when something is starred), `f:<board>` its rows in my order;
+ * - `F` «Избранное» header (once something is starred or a folder exists), then its root items
+ *   in my order: `d:<folder>` a folder header with `g:<board>` its boards, `f:<board>` a root
+ *   board; `n` the new folder's name field;
  * - `A` «Доски» header, then the shared layout without my hidden boards — `h:<category>` /
  *   `b:<board>` (layoutTokens); `e` when every board is hidden;
  * - `H:<n>` «Скрытые · n» (n > 0), `x:<board>` its rows while open.
  * Collapsed «Избранное» shows no rows; collapsed «Доски» keeps only the open board and drops «Скрытые».
  */
-export function sidebarTokens(boards: readonly SidebarBoard[], categories: readonly BoardCategory[], o: SidebarOptions): string[] {
+export function sidebarTokens(boards: readonly SidebarBoard[], categories: readonly BoardCategory[], folders: readonly Pick<BoardFavoriteFolder, 'id' | 'position'>[], o: SidebarOptions): string[] {
   const out: string[] = [];
-  const favs = favoriteOrder(boards);
-  if (favs.length) {
-    out.push('F');
-    if (!o.favShut) for (const b of favs) out.push(`f:${b.id}`);
+  const sec = (k: string): boolean => !!o.sections[`${k}:${o.workspaceId}`];
+  if (!o.hideFav) {
+    const items = favLayout(boards, folders);
+    if (items.length || o.draft) {
+      out.push('F');
+      if (!sec('fav')) {
+        for (const it of items) {
+          if (it.kind === 'board') out.push(`f:${it.id}`);
+          else {
+            out.push(`d:${it.id}`);
+            const shut = !!o.sections[`folder:${it.id}`];
+            for (const id of it.boards) if (!shut || id === o.keep) out.push(`g:${id}`);
+          }
+        }
+        if (o.draft) out.push('n');
+      }
+    }
   }
+  if (o.hideAll) return out;
   out.push('A');
   const shown = boards.filter((b) => !b.hidden || b.id === o.keep);
   const hidden = boards.filter((b) => b.hidden);
-  if (o.allShut) {
+  if (sec('all')) {
     if (shown.some((b) => b.id === o.keep)) out.push(`b:${o.keep}`);
     return out;
   }
   out.push(...layoutTokens(boardLayout(shown, categories, o.showEmpty), o.collapsedCats, o.keep));
   if (hidden.length && !shown.length) out.push('e');
-  if (hidden.length) {
+  if (hidden.length && !o.hideHidden) {
     out.push(`H:${hidden.length}`);
-    if (o.hiddenOpen) for (const id of boardLayout(hidden, categories, false).flatMap((c) => c.rooms)) out.push(`x:${id}`);
+    if (sec('hidden')) for (const id of boardLayout(hidden, categories, false).flatMap((c) => c.rooms)) out.push(`x:${id}`);
   }
   return out;
 }

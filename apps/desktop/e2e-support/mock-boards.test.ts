@@ -136,12 +136,31 @@ describe('boards mock (ADR-0042)', () => {
     const put = (t: string, path: string, body?: unknown): Promise<Response> => api(t, path, { method: 'PUT', ...(body !== undefined ? { body } : {}) });
     expect((await put(anna, `/api/boards/${a}/favorite`)).status).toBe(204);
     // b first: starred there, a after it.
-    expect((await put(anna, `/api/workspaces/${IDS.workspaces.main}/boards/favorites`, { boardIds: [b] })).status).toBe(204);
+    expect((await put(anna, `/api/workspaces/${IDS.workspaces.main}/boards/favorites`, { items: [{ boardId: b }] })).status).toBe(204);
     await wait(50);
-    expect(ag.events.some((e) => e.event.case === 'boardFavoriteUpdate' && e.event.value.order.join() === [b, a].join())).toBe(true);
+    const rootOrder = (l: { boards: { boardId: string; folderId: string; position: number }[] } | undefined): string =>
+      (l?.boards ?? []).filter((p) => !p.folderId).sort((p, q) => p.position - q.position).map((p) => p.boardId).join();
+    expect(ag.events.some((e) => e.event.case === 'boardFavoriteUpdate' && rootOrder(e.event.value.layout) === [b, a].join())).toBe(true);
     const mine = await list(anna);
     expect(mine.find((x) => x.id === b)?.favoritePosition ?? 0).toBeLessThan(mine.find((x) => x.id === a)?.favoritePosition ?? 0);
-    expect((await put(anna, `/api/workspaces/${IDS.workspaces.main}/boards/favorites`, { boardIds: ['nope'] })).status).toBe(422);
+    expect((await put(anna, `/api/workspaces/${IDS.workspaces.main}/boards/favorites`, { items: [{ boardId: 'nope' }] })).status).toBe(422);
+    // A folder of mine: created with b inside, a moved in by one PUT, renamed, deleted (boards stay starred).
+    const made = await api(anna, `/api/workspaces/${IDS.workspaces.main}/boards/favorite-folders`, { method: 'POST', body: { name: ' Работа ', boardId: b } });
+    expect(made.status).toBe(201);
+    const fid = ((await made.json()) as { folder: { id: string; name: string } }).folder.id;
+    type FolderJ = FavJ & { favoriteFolderId?: string };
+    const inFolder = async (): Promise<string[]> => ((await list(anna)) as FolderJ[]).filter((y) => y.favoriteFolderId === fid).map((y) => y.id);
+    expect(await inFolder()).toEqual([b]);
+    expect((await put(anna, `/api/workspaces/${IDS.workspaces.main}/boards/favorites`, { items: [{ folderId: fid, boardIds: [a, b] }] })).status).toBe(204);
+    expect((await inFolder()).sort()).toEqual([a, b].sort());
+    expect((await put(boris, `/api/workspaces/${IDS.workspaces.main}/boards/favorites`, { items: [{ folderId: fid }] })).status).toBe(422);
+    expect((await api(boris, `/api/workspaces/${IDS.workspaces.main}/boards/favorite-folders/${fid}`, { method: 'PATCH', body: { name: 'x' } })).status).toBe(404);
+    expect((await api(anna, `/api/workspaces/${IDS.workspaces.main}/boards/favorite-folders/${fid}`, { method: 'PATCH', body: { name: 'Личное' } })).status).toBe(200);
+    const folders = (await json<{ favoriteFolders?: { name: string }[] }>(api(anna, `/api/workspaces/${IDS.workspaces.main}/boards`))).favoriteFolders ?? [];
+    expect(folders.map((f) => f.name)).toEqual(['Личное']);
+    expect((await api(anna, `/api/workspaces/${IDS.workspaces.main}/boards/favorite-folders/${fid}`, { method: 'DELETE' })).status).toBe(204);
+    expect(await inFolder()).toEqual([]);
+    expect((await list(anna)).filter((y) => y.favorite).length).toBe(2);
     // Hiding unstars; a star shows it again.
     expect((await put(anna, `/api/boards/${a}/hidden`)).status).toBe(204);
     await wait(50);

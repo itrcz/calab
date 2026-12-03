@@ -1,8 +1,8 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { BoardSchema, TaskActivitySchema, TaskSchema, type Task } from '@calaba/protocol';
+import { BoardFavoriteFolderSchema, BoardSchema, TaskActivitySchema, TaskSchema, type Task } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_DATA, appendActivity, removeTask, setBoardTasks, setFavorite, setFavoriteOrder, setHidden, upsertBoard, upsertTask, type BoardsData } from './reducers';
+import { EMPTY_DATA, appendActivity, removeTask, setBoardTasks, setFavorite, setFavoriteLayout, setHidden, upsertBoard, upsertTask, type BoardsData } from './reducers';
 
 const task = (id: string, statusId: string, position: number, p: MessageInitShape<typeof TaskSchema> = {}): Task =>
   create(TaskSchema, { id, boardId: 'b1', workspaceId: 'w1', statusId, position, key: `CAL-${id}`, title: id, roomId: `r-${id}`, ...p });
@@ -124,12 +124,16 @@ describe('my sidebar marks (CBF-242, ADR-0180)', () => {
     expect([d.boards['a']?.favorite, d.boards['a']?.name, d.boards['b']?.hidden]).toEqual([true, 'renamed', true]);
   });
 
-  it('a whole order stars the listed boards at their index and unstars the rest of that workspace only', () => {
-    let d = data();
-    d = { ...d, ...setFavoriteOrder(d, 'w1', ['b']) };
-    expect([d.boards['a']?.favorite, d.boards['b']?.favorite, d.boards['b']?.favoritePosition, d.boards['c']?.favorite]).toEqual([false, true, 0, true]);
-    expect(setFavoriteOrder(d, 'w1', ['b'])).toEqual({});
-    d = { ...d, ...setFavorite(d, 'a', true, 3) };
-    expect([d.boards['a']?.favorite, d.boards['a']?.favoritePosition]).toEqual([true, 3]);
+  it('a layout stars the placed boards with their folder and place, unstars the rest of that workspace only, replaces its folders', () => {
+    let d: BoardsData = { ...data(), favFolders: { old: create(BoardFavoriteFolderSchema, { id: 'old', workspaceId: 'w1' }), other: create(BoardFavoriteFolderSchema, { id: 'other', workspaceId: 'w2' }) } };
+    const f1 = create(BoardFavoriteFolderSchema, { id: 'f1', workspaceId: 'w1', name: 'F', position: 0 });
+    const placed = new Map([['b', { folderId: 'f1', position: 0 }]]);
+    d = { ...d, ...setFavoriteLayout(d, 'w1', [f1], placed) };
+    expect([d.boards['a']?.favorite, d.boards['b']?.favorite, d.boards['b']?.favoriteFolderId, d.boards['c']?.favorite]).toEqual([false, true, 'f1', true]);
+    expect(Object.keys(d.favFolders).sort()).toEqual(['f1', 'other']);
+    expect(setFavoriteLayout(d, 'w1', [f1], placed)).toEqual({});
+    // A plain star goes to the root.
+    d = { ...d, ...setFavorite(d, 'b', true, 3) };
+    expect([d.boards['b']?.favoriteFolderId, d.boards['b']?.favoritePosition]).toEqual(['', 3]);
   });
 });

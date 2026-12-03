@@ -1,0 +1,29 @@
+/**
+ * Row geometry of the boards column (ADR-0180), one for every row kind (my tasks, saved search,
+ * folder, favourite, board, hidden, group headers): 36 px, 8 px left inset + 18 px icon + 8 px
+ * gap, and the same 8 px right inset — the trailing cell (count badge, plain count, ⋯) ends 8 px
+ * from the row's edge whatever its width, so a «99+» pill on the highlighted plate leaves the
+ * same air on the right as the icon on the left. A board inside a folder is indented by 16 px.
+ * The phone keeps its own 56 px rows with an always-visible 44 px ⋯.
+ */
+export const BOARD_ROW = 'h-9 pl-2 pr-2 mobile:h-14 mobile:pl-3 mobile:pr-1';
+export const NESTED_ROW = 'h-9 pl-6 pr-2 mobile:h-14 mobile:pl-8 mobile:pr-1';
+/** The trailing area of a board row (24 px star cell + count cell); the phone sizes it by its content. */
+export const ROW_TRAIL = 'flex min-w-[52px] shrink-0 items-center justify-end mobile:min-w-0';
+/**
+ * The trailing cell of every row of the column: at least 28 px, its content right-aligned on the
+ * row's 8 px inset (the ⋯ buttons sit at `right-2`, the same edge). The phone keeps a 44 px
+ * centred cell.
+ */
+export const TRAIL_CELL = 'inline-flex h-6 min-w-7 shrink-0 items-center justify-end mobile:h-auto mobile:min-w-11 mobile:justify-center';
+/** A plain "how many" in the trailing cell (docs/08: a total is grey text, never a badge). */
+export const TRAIL_COUNT = 'text-caption font-medium tabular-nums text-muted';
+/** Hover actions of a row hide its resting marks (visibility, so nothing reflows). */
+export const REST = 'group-hover/board:invisible group-has-[:focus-visible]/board:invisible group-has-[[data-state=open]]/board:invisible';
+export const ACT =
+  'opacity-0 hover:bg-hover focus-visible:opacity-100 group-hover/board:opacity-100 group-has-[:focus-visible]/board:opacity-100 group-has-[[data-state=open]]/board:opacity-100';
+/** The ⋯ of a row: 24 px, its right edge on the row's 8 px inset. */
+export const ROW_MORE =
+  'absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] text-muted hover:text-fg data-[state=open]:opacity-100 mobile:static mobile:size-11 mobile:translate-y-0 mobile:opacity-100';
+/** A drop into a folder or onto «Избранное»: the accent tint of drop targets. */
+export const DROP_INTO = 'bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] shadow-[inset_0_0_0_1px_var(--color-accent)]';
