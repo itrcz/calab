@@ -39,6 +39,12 @@ export interface BridgeEnv {
 let idx = 0;
 /** The highest `i` pushed in this document: forward exists below it. */
 let top = 0;
+/**
+ * Where the steps already asked of the browser land (`popstate` is async): a second ‹ before the
+ * first one's `popstate` counts from there, so a double click on the app's second entry never
+ * steps off the app. Any `popstate` clears it (a browser that coalesced the calls must not stick).
+ */
+let aim: number | null = null;
 let env: BridgeEnv | null = null;
 
 const phone = (): boolean => useUi.getState().phone.on;
@@ -65,6 +71,7 @@ function onPlace(prev: Loc | null, next: Loc, push: boolean): void {
   const taskKey = prev.kind === 'task' ? useBoards.getState().tasks[prev.task]?.key : undefined;
   const back = entryPath(prev, pathname, taskKey);
   stamp(prev, back === null ? undefined : back + search);
+  aim = null;
   idx += 1;
   top = idx;
   try {
@@ -75,13 +82,16 @@ function onPlace(prev: Loc | null, next: Loc, push: boolean): void {
 }
 
 function onPop(state: unknown): void {
-  if (phone() || !navArmed()) return;
+  aim = null;
+  if (phone()) return;
   const e = readEntry(state);
   // Not ours: the phone layout's entries, a public page's folder, a wiped state.
   if (!e) return;
   const dir: -1 | 1 = e.i < idx ? -1 : 1;
+  // Our position follows the browser even before READY (the place itself is not opened then).
   idx = e.i;
   top = Math.max(top, idx);
+  if (!navArmed()) return;
   if (applyLoc(e.loc, dir)) return;
   // A place that is gone (a deleted board, a left workspace): this entry now shows where we are, and
   // the step goes on to the next entry in the same direction — never off the app's first entry.
@@ -94,15 +104,19 @@ function onPop(state: unknown): void {
 /** ‹ ›, ⌘[ / ⌘]: the browser's own step when it has an entry of ours there. */
 function travelHook(dir: -1 | 1): boolean {
   if (!env || phone()) return false;
-  if (dir < 0 && idx > 0) {
+  const from = aim ?? idx;
+  if (dir < 0 && from > 0) {
+    aim = from - 1;
     env.history.back();
     return true;
   }
-  if (dir > 0 && idx < top) {
+  if (dir > 0 && from < top) {
+    aim = from + 1;
     env.history.forward();
     return true;
   }
-  return false;
+  // A step is still in flight: the browser's edge is ours, not the in-memory history's.
+  return aim !== null;
 }
 
 /** Web only (session start); returns the uninstall. */
@@ -111,6 +125,7 @@ export function installHistoryBridge(e: BridgeEnv): () => void {
   // A reload keeps the tab's entries and their states: continue from the current one.
   idx = readEntry(e.history.state)?.i ?? 0;
   top = idx;
+  aim = null;
   const off = e.onPop(onPop);
   setPlaceSink(onPlace, travelHook);
   return () => {

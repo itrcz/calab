@@ -24,6 +24,10 @@ class FakeHistory {
   entries: { state: unknown; url: string }[];
   at = 0;
   pushes = 0;
+  /** Real browsers deliver `popstate` later, each step counted from where the previous one landed. */
+  async = false;
+  /** A step past the first entry: the browser would have left the app. */
+  left = false;
   listeners: ((s: unknown) => void)[] = [];
   constructor(state: unknown = null, url = '/') {
     this.entries = [{ state, url }];
@@ -45,15 +49,18 @@ class FakeHistory {
   }
   private go(n: number): void {
     const to = this.at + n;
+    if (to < 0) this.left = true;
     if (to < 0 || to >= this.entries.length) return;
     this.at = to;
     for (const l of this.listeners) l(this.state);
   }
   back(): void {
-    this.go(-1);
+    if (this.async) setTimeout(() => this.go(-1), 0);
+    else this.go(-1);
   }
   forward(): void {
-    this.go(1);
+    if (this.async) setTimeout(() => this.go(1), 0);
+    else this.go(1);
   }
   env(): BridgeEnv {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -190,6 +197,27 @@ describe('history bridge (CBF-235, ADR-0179)', () => {
     goBack();
     await settle();
     expect(h.at).toBe(0);
+    expect(h.left).toBe(false);
+  });
+
+  it('a double ‹ before the async popstate never steps off the app', async () => {
+    await start();
+    await boardThenTask();
+    h.async = true;
+    goBack();
+    goBack();
+    goBack();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(h.left).toBe(false);
+    expect(h.at).toBe(0);
+    expect(useBoardsUi.getState().active).toBe(false);
+    goForward();
+    goForward();
+    goForward();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(h.at).toBe(2);
+    expect(useBoardsUi.getState().taskId).toBe('t1');
+    expect(h.pushes).toBe(2);
   });
 
   it('a place that is gone is skipped; foreign entries are ignored', async () => {
