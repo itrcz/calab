@@ -46,6 +46,11 @@
 #              ~3 min). If verify fails after the tag: the release.yml run is cancelled unless publish-s3 has
 #              already started (then the update feed is LIVE — said loudly), the GitHub Release stays a
 #              draft, no announce; the tag stays on origin (release the next version, or delete it by hand)
+#   record     only when nothing failed and CALAB_RELEASE_BOT_TOKEN is set (else skipped): the bot posts the
+#              deployment as a release onto the CBF board (tools/release-record.py, POST
+#              /api/boards/{id}/releases, idempotent by (environment, sha)) — the automation
+#              «вошла в релиз prod → Deployed» moves the tasks (CBF-246/247). Needs EDIT_TASKS
+#              for the bot on the board (granted once)
 #   announce   only when nothing failed and CALAB_RELEASE_BOT_TOKEN is set (else skipped): the bot posts the
 #              CHANGELOG section of $VERSION (from <commit>) into the «what's new» room —
 #              tools/release-announce.py; nonce release-$VERSION, so a re-run never double-posts. After
@@ -59,7 +64,7 @@ cd "$ROOT"
 if [[ "${1:-}" == verify ]]; then STEPS="verify"; shift; fi
 COMMIT_REF="${1:?usage: release.sh [verify] <commit>}"
 VERSION="${VERSION:-0.1.0}"
-STEPS="${STEPS:-preflight web deploy verify desktop announce}"
+STEPS="${STEPS:-preflight web deploy verify desktop record announce}"
 HOST="${STAND_HOST:-root@141.105.69.177}"
 IP="${STAND_IP:-141.105.69.177}"
 D1="${APP_HOST:-app.calab.io}"          # the app
@@ -471,6 +476,23 @@ else
   if step verify; then run_verify; fi
   if step desktop; then
     if (( FAILS )); then log "NOT tagging: $FAILS check(s) failed"; else desktop_tag; desktop_finish; fi
+  fi
+fi
+
+# --- record: the deployment as a board release -> tasks go Deployed (a bot, ADR-0109) -----------------
+if step record; then
+  log "record v$VERSION on the board"
+  if [[ -z "${CALAB_RELEASE_BOT_TOKEN:-}" ]]; then
+    echo "record: skipped, no CALAB_RELEASE_BOT_TOKEN"
+  elif (( FAILS )); then
+    log "NOT recording: $FAILS check(s) failed"
+  else
+    if out=$(CALAB_RELEASE_BOT_TOKEN="$CALAB_RELEASE_BOT_TOKEN" CALAB_API_URL="${CALAB_API_URL:-https://$D1}" \
+          python3 tools/release-record.py "$COMMIT" "$VERSION" 2>&1); then
+      ok "$out"
+    else
+      bad "record: $out"
+    fi
   fi
 fi
 
