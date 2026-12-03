@@ -1727,6 +1727,14 @@ test('m-boards-task', async ({ page }) => {
   await expect(feed.getByRole('separator').filter({ hasText: '2024' })).toHaveCount(1);
   await feed.getByText('Ок, принято').scrollIntoViewIfNeeded();
   await checkpoint(page, 'm-boards-task-days', { axe: false }) // pre-existing axe debt, 09-ui-backlog 02.12;
+  // CBF-234: the order pill next to the tabs → «Сначала новые»: the newest comment on top.
+  await page.getByTestId('comment-order').tap();
+  await page.getByTestId('comment-order-newest').tap();
+  await expect(feed).toHaveAttribute('data-order', 'newest');
+  await page.getByTestId('task-activity').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await checkpoint(page, 'm-boards-task-comments-newest-first', { axe: false });
+  await page.getByTestId('comment-order').tap();
+  await page.getByTestId('comment-order-oldest').tap(); // the default again for the screens below
   await page.getByTestId('task-panel').getByTestId('phone-back').tap();
   // The title, not the row's centre (that is the due date cell, which opens its menu).
   await page.getByTestId('list-row').filter({ hasText: 'CAL-3' }).getByText('Эхо в звонке').tap();

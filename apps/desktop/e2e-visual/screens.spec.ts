@@ -5606,6 +5606,14 @@ test('boards-task-comments', async ({ open, win, mock, shot }) => {
   await expect(feed.getByRole('separator').filter({ hasText: '2024' })).toHaveCount(1);
   await feed.getByText('Ок, принято').scrollIntoViewIfNeeded();
   await checkpoint(shot, 'boards-task-comments-days', { axe: false });
+  // CBF-234: «Сначала новые» — the newest comment on top, the date pills regrouped; remembered.
+  const oldestFirst = await feed.locator('[data-message-id]').first().innerText();
+  await win.getByTestId('comment-order').click();
+  await win.getByTestId('comment-order-newest').click();
+  await expect(feed).toHaveAttribute('data-order', 'newest');
+  expect(await feed.locator('[data-message-id]').first().innerText()).not.toBe(oldestFirst);
+  await win.getByTestId('task-activity').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await checkpoint(shot, 'boards-task-comments-newest-first', { axe: false });
 });
 
 /**

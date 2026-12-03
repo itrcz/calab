@@ -32,6 +32,7 @@ export function Choice<T extends string>({
   fill = false,
   testId,
   phone = 'auto',
+  compact = false,
 }: {
   value: T;
   options: Array<{ value: T; label: string }>;
@@ -40,9 +41,11 @@ export function Choice<T extends string>({
   fill?: boolean;
   testId?: string;
   phone?: 'auto' | 'picker' | 'segmented';
+  /** The picker button on a desktop too (a header row too narrow for segments, CBF-234). */
+  compact?: boolean;
 }): ReactNode {
   const mobile = useMobile();
-  if (!mobile || !phonePicker(phone, options.length)) {
+  if (!compact && (!mobile || !phonePicker(phone, options.length))) {
     return <Segmented value={value} options={options} onChange={onChange} label={label} fill={fill} testId={testId} />;
   }
   const current = options.find((o) => o.value === value);

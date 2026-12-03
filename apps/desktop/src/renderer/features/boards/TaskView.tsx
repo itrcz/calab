@@ -424,6 +424,8 @@ const LATEST_GAP = 160;
 const JumpToLatest = memo(function JumpToLatest({ scroller, roomId, toEnd }: { scroller: RefObject<HTMLDivElement | null>; roomId: string; toEnd: () => void }): ReactNode {
   const tab = useBoardsUi((s) => s.activityTab);
   const hasMoreAfter = useMessages((s) => !!s.rooms[roomId]?.hasMoreAfter);
+  // Newest first the latest comment is on top, right under the tabs: nothing to jump to (CBF-234).
+  const newestFirst = useBoardsUi((s) => s.commentOrder === 'newest');
   const [away, setAway] = useState(false);
   useEffect(() => {
     const el = scroller.current;
@@ -440,7 +442,7 @@ const JumpToLatest = memo(function JumpToLatest({ scroller, roomId, toEnd }: { s
       ro.disconnect();
     };
   }, [scroller, tab]);
-  if (tab !== 'comments' || !(away || hasMoreAfter)) return null;
+  if (tab !== 'comments' || newestFirst || !(away || hasMoreAfter)) return null;
   const go = (): void => {
     if (hasMoreAfter) void loadPresent(roomId).then(() => requestAnimationFrame(toEnd));
     else toEnd();
