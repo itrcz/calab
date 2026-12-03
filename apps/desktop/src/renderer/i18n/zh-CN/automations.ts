@@ -241,6 +241,7 @@ export const zhAutomations: DictShape<typeof ruAutomations> = {
   'git.branch': '分支',
   'git.pr': 'Pull request',
   'git.commit': '提交',
+  'git.commits': '提交',
   'git.open': '已打开',
   'git.merged': '已合并',
   'git.closed': '已关闭',

@@ -241,6 +241,7 @@ export const esAutomations: DictShape<typeof ruAutomations> = {
   'git.branch': 'Rama',
   'git.pr': 'Pull request',
   'git.commit': 'Commit',
+  'git.commits': 'Commits',
   'git.open': 'abierto',
   'git.merged': 'fusionado',
   'git.closed': 'cerrado',
