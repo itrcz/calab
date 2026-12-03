@@ -343,6 +343,19 @@ message Board {
   // section root; favorite_position is then the place inside the folder). Recipient-only like
   // favorite; "" in BOARD_* events.
   string favorite_folder_id = 40;
+  // ADR-0180: where the recipient put the board in their own column (BoardPlacement); unset =
+  // the shared layout (category_id, position). Recipient-only like favorite; unset in BOARD_* events.
+  BoardPlacement placement = 41;
+}
+
+// ADR-0180: a person's own place of a board in the column, over the shared layout: a shared
+// category, a top-level folder of theirs, or neither (the boards without a category), and the
+// place there (smaller first; boards the person never moved keep their shared position).
+message BoardPlacement {
+  string board_id = 1;
+  string category_id = 2; // "" with folder_id "" = the boards without a category
+  string folder_id = 3;   // a top-level BoardFavoriteFolder of the person
+  int32 position = 4;
 }
 
 // ADR-0180: a person's own folder in «Избранное» of the boards sidebar of a workspace; nobody
@@ -352,8 +365,11 @@ message BoardFavoriteFolder {
   string workspace_id = 2;
   string name = 3; // 1..100 characters
   // The place among the section root's items: folders and root boards (favorite_position) share
-  // one order, smaller first.
+  // one order, smaller first; a top-level folder: its place among the top-level folders.
   int32 position = 4;
+  // ADR-0180: a group of the column next to the shared categories (boards come into it by
+  // BoardPlacement), not a folder inside «Избранное».
+  bool top_level = 5;
 }
 
 // Whether the approval holds the status changes of a board's tasks (ADR-0160).
@@ -1477,8 +1493,8 @@ message BoardFavoriteUpdate {
   BoardFavoriteLayout layout = 5;
 }
 
-// ADR-0180: the whole «Избранное» of one person in one workspace. A board of the workspace not
-// listed is not starred.
+// ADR-0180: the whole «Избранное» of one person in one workspace and all their folders (the
+// top-level ones too, with their own positions). A board of the workspace not listed is not starred.
 message BoardFavoriteLayout {
   message Placement {
     string board_id = 1;
@@ -1516,6 +1532,32 @@ message SetBoardFavoritesRequest {
 message CreateBoardFavoriteFolderRequest {
   string name = 1;
   string board_id = 2;
+  // A group of the column next to the categories (last among my top-level folders); board_id is
+  // then placed into it instead of being starred.
+  bool top_level = 3;
+}
+
+// ADR-0180: PUT /api/workspaces/{id}/boards/placements — where I put boards in my own column, one
+// request per drop: each listed board (a live board of the workspace I see) goes to the given
+// category of the workspace, top-level folder of mine or neither, at the given place; listed
+// top-level folders of mine get the given place. `reset_to_shared` first drops all my placements of the
+// workspace («Сбросить к общему виду»). Unlisted boards are unchanged; 422 on anything else.
+// 204; my sessions get BOARD_PLACEMENT_UPDATE (and BOARD_FAVORITE_UPDATE when folders moved).
+message SetBoardPlacementsRequest {
+  message FolderPosition {
+    string folder_id = 1;
+    int32 position = 2;
+  }
+  repeated BoardPlacement boards = 1;
+  repeated FolderPosition folders = 2;
+  bool reset_to_shared = 3;
+}
+
+// ADR-0180: all my placements in the workspace's column after a change (only boards I see);
+// boards not listed follow the shared layout. To my own sessions only.
+message BoardPlacementUpdate {
+  string workspace_id = 1;
+  repeated BoardPlacement placements = 2;
 }
 
 message UpdateBoardFavoriteFolderRequest {

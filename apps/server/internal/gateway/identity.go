@@ -327,6 +327,8 @@ var eventScope = map[protoreflect.Name]bool{
 	// The caller hid a board from their sidebar or showed it again (ADR-0180): like
 	// board_favorite_update.
 	"board_hidden_update": true,
+	// Where the caller put boards in their own column (ADR-0180): like board_favorite_update.
+	"board_placement_update": true,
 }
 
 // knownScopedEvent: the variant is explicitly classified as workspace-scoped; an absent

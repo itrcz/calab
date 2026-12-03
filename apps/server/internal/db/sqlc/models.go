@@ -435,6 +435,7 @@ type BoardFavoriteFolder struct {
 	WorkspaceID uuid.UUID
 	Name        string
 	Position    int32
+	TopLevel    bool
 	CreatedAt   time.Time
 }
 
@@ -513,6 +514,15 @@ type BoardPermission struct {
 	TargetID   string
 	Allow      int64
 	Deny       int64
+}
+
+type BoardPlacement struct {
+	UserID     uuid.UUID
+	BoardID    uuid.UUID
+	CategoryID *uuid.UUID
+	FolderID   *uuid.UUID
+	Position   int32
+	CreatedAt  time.Time
 }
 
 type BoardProject struct {

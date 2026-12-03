@@ -414,3 +414,86 @@ func TestBoardSidebarHidden(t *testing.T) {
 		t.Fatalf("cleared: %v", got)
 	}
 }
+
+// TestBoardPlacements (ADR-0180): a plain member puts boards where they like in their own column —
+// a shared category, a top-level folder of theirs, the boards without a category — one request per
+// drop; nobody else sees it; deleting the category or the folder, or «Сбросить к общему виду»,
+// gives the board back to the shared layout.
+func TestBoardPlacements(t *testing.T) {
+	o, bob, ws, _ := setupTeam(t)
+	wid := ws.GetId()
+	a := createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Альфа", Key: "PLA"}, 201)
+	b := createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Бета", Key: "PLB"}, 201)
+	cat := createCategory(t, o, wid, &v1.CreateBoardCategoryRequest{Name: "Внутреннее"}, 201)
+	put := "/api/workspaces/" + wid + "/boards/placements"
+
+	gb := dialGW(t)
+	gb.identify(bob.token)
+	gOwner := dialGW(t)
+	gOwner.identify(o.token)
+
+	// Bob (no MANAGE_BOARD) drops Альфа into the shared category — his column only.
+	bob.must(204, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: a.GetId(), CategoryId: cat.GetId(), Position: 0}}}, nil)
+	gb.wait("the placement event", func(e *v1.DispatchEvent) bool {
+		u := e.GetBoardPlacementUpdate()
+		return u != nil && u.GetWorkspaceId() == wid && len(u.GetPlacements()) == 1 && u.GetPlacements()[0].GetCategoryId() == cat.GetId()
+	})
+	gOwner.quiet("another user's placements", 300*time.Millisecond, func(e *v1.DispatchEvent) bool { return e.GetBoardPlacementUpdate() != nil })
+	if p := listBoards(t, bob, wid)[a.GetId()].GetPlacement(); p.GetCategoryId() != cat.GetId() {
+		t.Fatalf("bob's placement: %v", p)
+	}
+	if p := listBoards(t, o, wid)[a.GetId()]; p.GetPlacement() != nil || p.GetCategoryId() != "" {
+		t.Fatalf("the shared layout changed or the owner sees bob's placement: %v %q", p.GetPlacement(), p.GetCategoryId())
+	}
+
+	// A top-level folder with Бета in it.
+	var f v1.BoardFavoriteFolderResponse
+	bob.must(201, "POST", "/api/workspaces/"+wid+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Мои", BoardId: b.GetId(), TopLevel: true}, &f)
+	if !f.GetFolder().GetTopLevel() {
+		t.Fatal("not a top-level folder")
+	}
+	if p := listBoards(t, bob, wid)[b.GetId()]; p.GetPlacement().GetFolderId() != f.GetFolder().GetId() || p.GetFavorite() {
+		t.Fatalf("a board into a top-level folder: %v fav %v", p.GetPlacement(), p.GetFavorite())
+	}
+	// A top-level folder is not a folder of «Избранное»; a folder of «Избранное» takes no placement.
+	bob.must(422, "PUT", "/api/workspaces/"+wid+"/boards/favorites", &v1.SetBoardFavoritesRequest{Items: []*v1.SetBoardFavoritesRequest_Item{{FolderId: f.GetFolder().GetId()}}}, nil)
+	var fav v1.BoardFavoriteFolderResponse
+	bob.must(201, "POST", "/api/workspaces/"+wid+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Избранная"}, &fav)
+	bob.must(422, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: a.GetId(), FolderId: fav.GetFolder().GetId()}}}, nil)
+	bob.must(422, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: a.GetId(), CategoryId: cat.GetId(), FolderId: f.GetFolder().GetId()}}}, nil)
+	bob.must(422, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: a.GetId(), CategoryId: "0190a3b4-0000-7000-8000-000000000000"}}}, nil)
+	o.must(422, "PUT", put, &v1.SetBoardPlacementsRequest{Folders: []*v1.SetBoardPlacementsRequest_FolderPosition{{FolderId: f.GetFolder().GetId()}}}, nil)
+
+	// The folder goes: Бета follows the shared layout again.
+	bob.must(204, "DELETE", "/api/workspaces/"+wid+"/boards/favorite-folders/"+f.GetFolder().GetId(), nil, nil)
+	if p := listBoards(t, bob, wid)[b.GetId()].GetPlacement(); p != nil {
+		t.Fatalf("a placement into a deleted folder: %v", p)
+	}
+	// «Сбросить к общему виду».
+	bob.must(204, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: b.GetId(), Position: 3}}}, nil)
+	bob.must(204, "PUT", put, &v1.SetBoardPlacementsRequest{ResetToShared: true}, nil)
+	for _, x := range listBoards(t, bob, wid) {
+		if x.GetPlacement() != nil {
+			t.Fatalf("a placement after reset: %v", x.GetPlacement())
+		}
+	}
+	// The category goes: so does the placement into it.
+	bob.must(204, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: a.GetId(), CategoryId: cat.GetId()}}}, nil)
+	o.must(204, "DELETE", "/api/board-categories/"+cat.GetId(), nil, nil)
+	if p := listBoards(t, bob, wid)[a.GetId()].GetPlacement(); p != nil {
+		t.Fatalf("a placement into a deleted category: %v", p)
+	}
+	// READY carries placements.
+	bob.must(204, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: a.GetId(), Position: 7}}}, nil)
+	placed := false
+	for _, s := range dialGW(t).identify(bob.token).GetWorkspaces() {
+		for _, x := range s.GetBoards() {
+			if x.GetId() == a.GetId() && x.GetPlacement().GetPosition() == 7 {
+				placed = true
+			}
+		}
+	}
+	if !placed {
+		t.Fatal("READY: no placement")
+	}
+}

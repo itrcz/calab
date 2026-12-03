@@ -764,9 +764,9 @@ func (q *Queries) CreateBoardView(ctx context.Context, arg CreateBoardViewParams
 }
 
 const createFavoriteFolder = `-- name: CreateFavoriteFolder :one
-INSERT INTO board_favorite_folders (user_id, workspace_id, name, position)
-VALUES ($1, $2, $3, $4)
-RETURNING id, user_id, workspace_id, name, position, created_at
+INSERT INTO board_favorite_folders (user_id, workspace_id, name, position, top_level)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, user_id, workspace_id, name, position, top_level, created_at
 `
 
 type CreateFavoriteFolderParams struct {
@@ -774,6 +774,7 @@ type CreateFavoriteFolderParams struct {
 	WorkspaceID uuid.UUID
 	Name        string
 	Position    int32
+	TopLevel    bool
 }
 
 func (q *Queries) CreateFavoriteFolder(ctx context.Context, arg CreateFavoriteFolderParams) (BoardFavoriteFolder, error) {
@@ -782,6 +783,7 @@ func (q *Queries) CreateFavoriteFolder(ctx context.Context, arg CreateFavoriteFo
 		arg.WorkspaceID,
 		arg.Name,
 		arg.Position,
+		arg.TopLevel,
 	)
 	var i BoardFavoriteFolder
 	err := row.Scan(
@@ -790,6 +792,7 @@ func (q *Queries) CreateFavoriteFolder(ctx context.Context, arg CreateFavoriteFo
 		&i.WorkspaceID,
 		&i.Name,
 		&i.Position,
+		&i.TopLevel,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -1053,6 +1056,22 @@ type DeleteTaskSubscriptionParams struct {
 
 func (q *Queries) DeleteTaskSubscription(ctx context.Context, arg DeleteTaskSubscriptionParams) error {
 	_, err := q.db.Exec(ctx, deleteTaskSubscription, arg.TaskID, arg.UserID)
+	return err
+}
+
+const deleteWorkspacePlacements = `-- name: DeleteWorkspacePlacements :exec
+DELETE FROM board_placements p USING boards b
+WHERE b.id = p.board_id AND p.user_id = $1 AND b.workspace_id = $2
+`
+
+type DeleteWorkspacePlacementsParams struct {
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+}
+
+// «Сбросить к общему виду» (ADR-0180): every board of the workspace follows the shared layout again.
+func (q *Queries) DeleteWorkspacePlacements(ctx context.Context, arg DeleteWorkspacePlacementsParams) error {
+	_, err := q.db.Exec(ctx, deleteWorkspacePlacements, arg.UserID, arg.WorkspaceID)
 	return err
 }
 
@@ -1495,7 +1514,7 @@ func (q *Queries) GetBoardView(ctx context.Context, arg GetBoardViewParams) (Boa
 }
 
 const getFavoriteFolder = `-- name: GetFavoriteFolder :one
-SELECT id, user_id, workspace_id, name, position, created_at FROM board_favorite_folders
+SELECT id, user_id, workspace_id, name, position, top_level, created_at FROM board_favorite_folders
 WHERE id = $1 AND user_id = $2 AND workspace_id = $3
 `
 
@@ -1514,6 +1533,7 @@ func (q *Queries) GetFavoriteFolder(ctx context.Context, arg GetFavoriteFolderPa
 		&i.WorkspaceID,
 		&i.Name,
 		&i.Position,
+		&i.TopLevel,
 		&i.CreatedAt,
 	)
 	return i, err
@@ -2332,6 +2352,50 @@ func (q *Queries) ListBoardOverrides(ctx context.Context, boardID uuid.UUID) ([]
 	return items, nil
 }
 
+const listBoardPlacements = `-- name: ListBoardPlacements :many
+SELECT board_id, category_id, folder_id, position FROM board_placements
+WHERE user_id = $1 AND board_id = ANY($2::uuid[])
+`
+
+type ListBoardPlacementsParams struct {
+	UserID   uuid.UUID
+	BoardIds []uuid.UUID
+}
+
+type ListBoardPlacementsRow struct {
+	BoardID    uuid.UUID
+	CategoryID *uuid.UUID
+	FolderID   *uuid.UUID
+	Position   int32
+}
+
+// Where the user put the given boards in their own column (ADR-0180): a category, a top-level
+// folder of theirs or neither, and the place there. A board without a row follows the shared layout.
+func (q *Queries) ListBoardPlacements(ctx context.Context, arg ListBoardPlacementsParams) ([]ListBoardPlacementsRow, error) {
+	rows, err := q.db.Query(ctx, listBoardPlacements, arg.UserID, arg.BoardIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBoardPlacementsRow{}
+	for rows.Next() {
+		var i ListBoardPlacementsRow
+		if err := rows.Scan(
+			&i.BoardID,
+			&i.CategoryID,
+			&i.FolderID,
+			&i.Position,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBoardProjects = `-- name: ListBoardProjects :many
 
 SELECT id, board_id, name, ''::text AS description, status, lead_id, start_on, target_on, position, created_by, created_at, updated_at
@@ -2565,7 +2629,7 @@ func (q *Queries) ListBoards(ctx context.Context, arg ListBoardsParams) ([]Board
 }
 
 const listFavoriteFolders = `-- name: ListFavoriteFolders :many
-SELECT id, user_id, workspace_id, name, position, created_at FROM board_favorite_folders
+SELECT id, user_id, workspace_id, name, position, top_level, created_at FROM board_favorite_folders
 WHERE user_id = $1 AND workspace_id = $2
 ORDER BY position, created_at, id
 `
@@ -2591,6 +2655,7 @@ func (q *Queries) ListFavoriteFolders(ctx context.Context, arg ListFavoriteFolde
 			&i.WorkspaceID,
 			&i.Name,
 			&i.Position,
+			&i.TopLevel,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -3159,6 +3224,49 @@ func (q *Queries) ListWorkspaceFavorites(ctx context.Context, arg ListWorkspaceF
 	return items, nil
 }
 
+const listWorkspacePlacements = `-- name: ListWorkspacePlacements :many
+SELECT p.board_id, p.category_id, p.folder_id, p.position FROM board_placements p JOIN boards b ON b.id = p.board_id
+WHERE p.user_id = $1 AND b.workspace_id = $2 AND b.archived_at IS NULL
+ORDER BY p.position, p.board_id
+`
+
+type ListWorkspacePlacementsParams struct {
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+}
+
+type ListWorkspacePlacementsRow struct {
+	BoardID    uuid.UUID
+	CategoryID *uuid.UUID
+	FolderID   *uuid.UUID
+	Position   int32
+}
+
+func (q *Queries) ListWorkspacePlacements(ctx context.Context, arg ListWorkspacePlacementsParams) ([]ListWorkspacePlacementsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspacePlacements, arg.UserID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkspacePlacementsRow{}
+	for rows.Next() {
+		var i ListWorkspacePlacementsRow
+		if err := rows.Scan(
+			&i.BoardID,
+			&i.CategoryID,
+			&i.FolderID,
+			&i.Position,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkspaceTaskInvitees = `-- name: ListWorkspaceTaskInvitees :many
 SELECT t.id AS task_id, t.board_id, x.user_id,
        bool_or(x.how = 1)::boolean AS assignee, bool_or(x.how = 2)::boolean AS approver, bool_or(x.how = 3)::boolean AS watcher,
@@ -3474,6 +3582,31 @@ func (q *Queries) PutBoardFavorite(ctx context.Context, arg PutBoardFavoritePara
 	return err
 }
 
+const putBoardPlacement = `-- name: PutBoardPlacement :exec
+INSERT INTO board_placements (user_id, board_id, category_id, folder_id, position)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (user_id, board_id) DO UPDATE SET category_id = EXCLUDED.category_id, folder_id = EXCLUDED.folder_id, position = EXCLUDED.position
+`
+
+type PutBoardPlacementParams struct {
+	UserID     uuid.UUID
+	BoardID    uuid.UUID
+	CategoryID *uuid.UUID
+	FolderID   *uuid.UUID
+	Position   int32
+}
+
+func (q *Queries) PutBoardPlacement(ctx context.Context, arg PutBoardPlacementParams) error {
+	_, err := q.db.Exec(ctx, putBoardPlacement,
+		arg.UserID,
+		arg.BoardID,
+		arg.CategoryID,
+		arg.FolderID,
+		arg.Position,
+	)
+	return err
+}
+
 const removeBoardFavorite = `-- name: RemoveBoardFavorite :execrows
 DELETE FROM board_favorites WHERE user_id = $1 AND board_id = $2
 `
@@ -3511,7 +3644,7 @@ func (q *Queries) RemoveBoardHidden(ctx context.Context, arg RemoveBoardHiddenPa
 const renameFavoriteFolder = `-- name: RenameFavoriteFolder :one
 UPDATE board_favorite_folders SET name = $1
 WHERE id = $2 AND user_id = $3
-RETURNING id, user_id, workspace_id, name, position, created_at
+RETURNING id, user_id, workspace_id, name, position, top_level, created_at
 `
 
 type RenameFavoriteFolderParams struct {
@@ -3529,6 +3662,7 @@ func (q *Queries) RenameFavoriteFolder(ctx context.Context, arg RenameFavoriteFo
 		&i.WorkspaceID,
 		&i.Name,
 		&i.Position,
+		&i.TopLevel,
 		&i.CreatedAt,
 	)
 	return i, err
