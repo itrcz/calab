@@ -38,7 +38,7 @@ const view = (items: Item[]): string[] =>
       ? `[${x.key} ${x.count === x.rows ? x.count : `${x.count}/${x.rows}`}${x.collapsed ? ' shut' : ''}]`
       : x.kind === 'sub'
         ? `[${x.key} sub ${x.count}]`
-        : `${x.context ? '~' : x.depth ? '>' : ''}${x.id}`,
+        : `${x.context ? '~' : '>'.repeat(x.depth)}${x.id}`,
   );
 
 describe('list rows with subtasks', () => {
@@ -66,6 +66,12 @@ describe('list rows with subtasks', () => {
     expect(view(listItems(visible, board(), prefs({ nesting: 'all' }), 'w1', all))).toEqual(['[status:todo 3/5]', 'P', '>S1', '>S3', '>S2', 'T']);
   });
 
+  it('«Все»: a grandchild nests under its own parent inside the parent\u2019s subtree', () => {
+    const G1 = task('G1', 'todo', 4, { parentId: 'S1' });
+    const visible = [P, T];
+    expect(view(listItems(visible, board(), prefs({ nesting: 'all' }), 'w1', [...all, G1]))).toEqual(['[status:todo 2/6]', 'P', '>S1', '>>G1', '>S3', '>S2', 'T']);
+  });
+
   it('a subtask whose parent is not loaded on the board stays top-level', () => {
     const orphan = task('O', 'todo', 5, { parentId: 'elsewhere' });
     expect(view(listItems([orphan], board(), prefs(), 'w1', [orphan]))).toEqual(['[status:todo 1]', 'O']);
@@ -77,10 +83,31 @@ describe('list rows with subtasks', () => {
 
   it('the last child closes the tree connector', () => {
     const rows = nestRows([P, S1, S3]);
-    expect(rows.map((r) => [r.id, r.depth, r.last])).toEqual([
-      ['P', 0, false],
-      ['S1', 1, false],
-      ['S3', 1, true],
+    expect(rows.map((r) => [r.id, r.depth, r.last, r.cont])).toEqual([
+      ['P', 0, false, []],
+      ['S1', 1, false, []],
+      ['S3', 1, true, []],
+    ]);
+  });
+
+  it('nests any depth: a connector column per ancestor level, verticals of continuing branches', () => {
+    const G1 = task('G1', 'todo', 4, { parentId: 'S1' });
+    const rows = nestRows([P, S1, G1, S3]);
+    expect(rows.map((r) => [r.id, r.depth, r.last, r.cont])).toEqual([
+      ['P', 0, false, []],
+      ['S1', 1, false, []],
+      ['G1', 2, true, [true]], // S1's branch continues to S3: a vertical runs through G1's row
+      ['S3', 1, true, []],
+    ]);
+  });
+
+  it('a hidden middle level keeps its steps as blank columns', () => {
+    const G1 = task('G1', 'todo', 4, { parentId: 'S1' });
+    // S1 is loaded on the board but filtered out of the group: G1 nests under P two steps up.
+    const rows = nestRows([P, G1], { mode: 'matching', byId: (id) => (id === 'S1' ? S1 : id === 'P' ? P : undefined), kidsOf: () => [], shown: new Set([P.id, G1.id]) });
+    expect(rows.map((r) => [r.id, r.depth, r.last, r.cont])).toEqual([
+      ['P', 0, false, []],
+      ['G1', 2, true, [false]],
     ]);
   });
 

@@ -65,7 +65,7 @@ const COL_ASSIGNEE = 'flex w-[52px] shrink-0 items-center justify-end order-last
 export type Item =
   | { kind: 'group'; key: string; label: ReactNode; count: number; rows: number; points: number; collapsed: boolean; create: GroupCreate }
   | { kind: 'sub'; key: string; label: ReactNode; count: number }
-  | { kind: 'row'; id: string; depth: 0 | 1; last: boolean; context: boolean };
+  | { kind: 'row'; id: string; depth: number; last: boolean; cont: readonly boolean[]; context: boolean };
 
 export type Row = Extract<Item, { kind: 'row' }>;
 
@@ -87,51 +87,83 @@ export interface NestCtx {
 }
 
 const NO_NEST: NestCtx = { mode: 'matching', byId: () => undefined, kidsOf: () => [], shown: new Set() };
+const EMPTY_CONT: readonly boolean[] = [];
 
 /**
- * A group's rows with subtasks under their parents. `list` — the group's matching tasks,
- * sorted (parents and each parent's children keep the sort). A subtask whose parent is in the
- * group follows it, indented. One whose parent is not, but is a loaded task of the board, gets
- * that parent above it as a dimmed context row (not counted); otherwise it stays top-level.
- * 'all': a parent shows every subtask of its own (any status / filter), and a subtask whose parent
- * the list shows elsewhere is left to it.
+ * A group's rows with subtasks under their parents, any depth (ADR-0042). `list` — the group's
+ * matching tasks, sorted (parents and each parent's children keep the sort). A subtask whose
+ * nearest shown ancestor is in the group nests under it, one step per parent link between them
+ * (hidden middle levels keep their steps, drawn as blank columns). One whose ancestor is not
+ * shown, but is a loaded task of the board, gets that ancestor above it as a dimmed context row
+ * (not counted); otherwise it stays top-level. 'all': a shown parent shows every subtask of its
+ * own (any status / filter), and a subtask whose ancestor the list shows elsewhere is left to it.
+ *
+ * `cont` — the connector columns left of a row: one boolean per ancestor level above it, whether
+ * that ancestor's branch continues below (a vertical line runs through this row).
  */
 export function nestRows(list: readonly Task[], nest: NestCtx = NO_NEST): Row[] {
   const ids = new Set(list.map((x) => x.id));
-  const kids = new Map<string, Task[]>();
-  const addKid = (parentId: string, x: Task): void => {
+  // Matching kids of a shown task: parent id → { task, lift } (lift = parent links from the
+  // subtask up to that parent).
+  const kids = new Map<string, Array<{ task: Task; lift: number }>>();
+  const addKid = (parentId: string, x: Task, lift: number): void => {
     const k = kids.get(parentId);
-    if (k) k.push(x);
-    else kids.set(parentId, [x]);
+    if (k) k.push({ task: x, lift });
+    else kids.set(parentId, [{ task: x, lift }]);
   };
   const top: Array<{ task: Task; context: boolean }> = [];
   const contexts = new Set<string>();
   for (const x of list) {
-    // Subtasks are one level deep (ADR-0042).
-    if (x.parentId && ids.has(x.parentId)) {
-      addKid(x.parentId, x);
+    if (!x.parentId) {
+      top.push({ task: x, context: false });
       continue;
     }
-    if (x.parentId) {
-      if (nest.mode === 'all' && nest.shown.has(x.parentId)) continue;
-      const p = nest.byId(x.parentId);
-      if (p && !p.parentId) {
+    // Walk up: the nearest shown ancestor nests the subtask; a loaded one outside the group
+    // becomes its context row; neither — the subtask stays top-level. The walked set caps the
+    // walk even if the loaded parent links ever form a cycle (corrupt or racing data).
+    let cur = x.parentId;
+    let lift = 1;
+    const walked = new Set<string>([x.id]);
+    for (;;) {
+      if (ids.has(cur)) {
+        addKid(cur, x, lift);
+        break;
+      }
+      if (nest.mode === 'all' && nest.shown.has(cur)) break;
+      const p = nest.byId(cur);
+      if (!p || walked.has(cur)) {
+        top.push({ task: x, context: false });
+        break;
+      }
+      walked.add(cur);
+      if (!p.parentId) {
         if (!contexts.has(p.id)) {
           contexts.add(p.id);
           top.push({ task: p, context: true });
         }
-        addKid(p.id, x);
-        continue;
+        addKid(p.id, x, lift);
+        break;
       }
+      cur = p.parentId;
+      lift++;
     }
-    top.push({ task: x, context: false });
   }
   const out: Row[] = [];
+  const emit = (id: string, depth: number, last: boolean, cont: readonly boolean[], context: boolean): void => {
+    out.push({ kind: 'row', id, depth, last, cont, context });
+    const every = nest.mode === 'all' && !context ? nest.kidsOf(id) : [];
+    const own = every.length ? every.map((task) => ({ task, lift: 1 })) : (kids.get(id) ?? []);
+    own.forEach((c, i) => {
+      const isLast = i === own.length - 1;
+      // The parent's own branch continues below when it is not the last of its siblings; hidden
+      // middle levels (lift > 1) draw no verticals.
+      const step: boolean[] = depth >= 1 ? [!last] : [];
+      for (let j = 0; j < c.lift - 1; j++) step.push(false);
+      emit(c.task.id, depth + c.lift, isLast, [...cont, ...step], false);
+    });
+  };
   for (const { task, context } of top) {
-    out.push({ kind: 'row', id: task.id, depth: 0, last: false, context });
-    const all = nest.mode === 'all' && !context ? nest.kidsOf(task.id) : [];
-    const k = all.length ? all : (kids.get(task.id) ?? []);
-    k.forEach((c, i) => out.push({ kind: 'row', id: c.id, depth: 1, last: i === k.length - 1, context: false }));
+    emit(task.id, 0, false, [], context);
   }
   return out;
 }
@@ -399,7 +431,7 @@ export function listItems(visible: Task[], b: Board, prefs: BoardPrefs, workspac
   const out: Item[] = [];
   const collapsed = new Set(prefs.collapsed ?? []);
   const leafRows = (list: readonly Task[]): Row[] =>
-    nest ? nestRows(list, nest) : list.map((x) => ({ kind: 'row', id: x.id, depth: 0, last: false, context: false }));
+    nest ? nestRows(list, nest) : list.map((x) => ({ kind: 'row', id: x.id, depth: 0, last: false, cont: EMPTY_CONT, context: false }));
   for (const g of groups) {
     // ADR-0171: the group's story points (0 with ESTIMATE off: the header shows none).
     const points = featureOn(b.disabledFeatures, BoardFeature.ESTIMATE) ? g.tasks.reduce((n, x) => n + x.estimate, 0) : 0;
@@ -608,7 +640,7 @@ export function ListView({ boardId, workspaceId }: { boardId: string; workspaceI
                 <span className="text-caption tabular-nums text-faint">{x.count}</span>
               </div>
             );
-          return <ListRow id={x.id} depth={x.depth} last={x.last} context={x.context} boardId={boardId} workspaceId={workspaceId} onClick={onRowClick} selecting={selectedCount > 0} mask={mask} />;
+          return <ListRow id={x.id} depth={x.depth} cont={x.cont} last={x.last} context={x.context} boardId={boardId} workspaceId={workspaceId} onClick={onRowClick} selecting={selectedCount > 0} mask={mask} />;
         }}
       />
       {selectedCount > 0 && !scoped ? <BulkBar boardId={boardId} workspaceId={workspaceId} /> : null}
@@ -706,6 +738,7 @@ export const ListRow = memo(function ListRow({
   onClick,
   selecting,
   depth = 0,
+  cont = EMPTY_CONT,
   last = false,
   context = false,
   mask = DEFAULT_MASK,
@@ -716,7 +749,9 @@ export const ListRow = memo(function ListRow({
   workspaceId: string;
   onClick: (id: string, e: MouseEvent) => void;
   selecting: boolean;
-  depth?: 0 | 1;
+  depth?: number;
+  /** The connector columns above this row's level: whether each ancestor branch continues below. */
+  cont?: readonly boolean[];
   last?: boolean;
   context?: boolean;
   /** The row's display properties as a bitmask (lib/boards/rowProps.ts). */
@@ -795,8 +830,21 @@ export const ListRow = memo(function ListRow({
           </PriorityMenu>
         ) : null}
         {rowPropOn(mask, 'key') ? <span className="w-[64px] shrink-0 truncate text-caption tabular-nums text-muted mobile:hidden">{task.key}</span> : null}
+        {depth > 1
+          ? Array.from({ length: depth - 1 }, (_, j) =>
+              cont[j] ? (
+                // An ancestor's branch continues below: its vertical runs through this row (the
+                // same column metrics as the elbow below).
+                <span key={j} className="relative w-5 shrink-0 self-stretch mobile:w-7" aria-hidden>
+                  <span className="absolute left-3 top-0 bottom-0 w-px bg-[var(--color-fill-hover)] mobile:-top-16 mobile:-bottom-16 mobile:left-[22px]" />
+                </span>
+              ) : (
+                <span key={j} className="w-5 shrink-0 mobile:w-7" aria-hidden />
+              ),
+            )
+          : null}
         {depth ? (
-          // The connector: from the parent's status glyph (12 px into this 20 px step; 22 px on the
+          // The elbow from the parent's status glyph (12 px into this 20 px step; 22 px on the
           // phone, where the status button is 44 px wide) down, then right. On the phone the row wraps
           // into lines: the vertical runs past this line to the row's edges (clipped by the row).
           <span className="relative w-5 shrink-0 self-stretch mobile:w-7" aria-hidden data-testid="row-tree">

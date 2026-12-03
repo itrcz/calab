@@ -280,10 +280,13 @@ func TestChecklistConvert(t *testing.T) {
 	}
 	o.must(404, "DELETE", "/api/checklist-items/"+it.GetId(), nil, nil)
 
-	// A subtask cannot get subtasks: 422; with SUBTASKS off: 409 FEATURE_DISABLED (parentId).
+	// A subtask takes its own subtasks now (any depth); with SUBTASKS off: 409 FEATURE_DISABLED (parentId).
 	sc := newChecklist(t, o, sub.GetId(), "у подзадачи", 201).GetChecklist()
 	si := newItem(t, o, sc.GetId(), "ещё", 201).GetChecklist().GetItems()[0]
-	o.must(422, "POST", "/api/checklist-items/"+si.GetId()+"/convert", nil, nil)
+	o.must(201, "POST", "/api/checklist-items/"+si.GetId()+"/convert", nil, &r)
+	if r.GetTask().GetParentId() != sub.GetId() {
+		t.Fatalf("grandchild convert: %v", &r)
+	}
 	setBoardFeatures(t, b.GetId(), 1<<uint(v1.BoardFeature_BOARD_FEATURE_SUBTASKS))
 	left := getTask(t, o, parent.GetId()).GetTask().GetChecklists()[0].GetItems()[0]
 	o.must(409, "POST", "/api/checklist-items/"+left.GetId()+"/convert", nil, nil)

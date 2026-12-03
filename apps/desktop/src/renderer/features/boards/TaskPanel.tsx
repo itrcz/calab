@@ -1,5 +1,5 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { BoardFeature, MessageKind, Permission, TaskPriority, TaskRelationKind, WorkspaceRole, taskRoomPermissions, type FileMeta, type Room, type Task, BoardStatusType } from '@calaba/protocol';
+import { BoardFeature, MessageKind, Permission, TaskPriority, TaskRelationKind, WorkspaceRole, taskRoomPermissions, type Board, type FileMeta, type Room, type Task, BoardStatusType } from '@calaba/protocol';
 import {
   Archive,
   ArchiveRestore,
@@ -961,7 +961,7 @@ function useTaskChoices(boardId: string, exclude: string, open: boolean): Choice
   useEffect(() => {
     if (open) void ensureBoardTasks(boardId);
   }, [open, boardId]);
-  // Roots only: a parent must itself be childless of a parent (one level, the server refuses the rest).
+  // Any live task of the board except the task itself and its descendants (a cycle); the server refuses the same.
   return useMemo(() => taskChoices(tasks, boardId, exclude, true), [tasks, boardId, exclude]);
 }
 
@@ -1164,9 +1164,25 @@ const ProgressRing = memo(function ProgressRing({ done, total }: { done: number;
  * glyph hides under it), the status / priority / assignee change right in the row, the rest of the
  * row opens the task. A leaf: one subtask re-render per its own update.
  */
-const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone }: { id: string; canEdit: boolean; showDone: boolean }): ReactNode {
+const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone, depth = 0, sort }: { id: string; canEdit: boolean; showDone: boolean; depth?: number; sort: SubtaskSort }): ReactNode {
   const x = useBoards((s) => s.tasks[id]);
   const status = useBoards((s) => (x ? s.boards[x.boardId]?.statuses.find((st) => st.id === x.statusId) : undefined));
+  const kids = useTaskDetails((s) => s.byTask[id]?.subtasks ?? null);
+  const [openKids, setOpenKids] = useState(false);
+  useEffect(() => {
+    // Unfolding fetches the row's own detail once; `loadTask` fills subtasks of the child.
+    if (openKids && !kids && x?.subtaskCount) void loadTask(id);
+  }, [openKids, kids, id, x?.subtaskCount]);
+  // Before any early return: the hook count must not depend on the task or the done filter.
+  const kidRows = useMemo(() => {
+    if (!x || !openKids || !kids?.length) return null;
+    const rows = kids.map((k) => useBoards.getState().tasks[k]);
+    const boards: Record<string, Board | undefined> = {};
+    for (const r of rows) if (r && !(r.boardId in boards)) boards[r.boardId] = useBoards.getState().boards[r.boardId];
+    return sortSubtasks(rows, boards, sort).map((k) => <SubtaskRow key={k} id={k} canEdit={canEdit} showDone={showDone} depth={depth + 1} sort={sort} />);
+    // `kids` and the tasks it names are read through getState() at render time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [x, openKids, kids, sort, canEdit, showDone, depth]);
   if (!x) return null;
   const done = doneType(status?.type);
   if (!showDone && done) return null;
@@ -1174,7 +1190,22 @@ const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone }: { id: str
   const to = checkboxStatus(useBoards.getState().boards[x.boardId]?.statuses ?? [], done);
   const open = (): void => useBoardsUi.getState().openTask(id);
   return (
-    <div className="group/sub flex h-8 items-center gap-2 rounded-[var(--radius-row)] pl-2 pr-1 hover:bg-hover" data-testid="subtask-row">
+    <>
+    <div className="group/sub flex h-8 items-center gap-2 rounded-[var(--radius-row)] pr-1 hover:bg-hover" style={{ paddingLeft: 8 + depth * 14 }} data-testid="subtask-row">
+      {x.subtaskCount ? (
+        <button
+          type="button"
+          aria-expanded={openKids}
+          aria-label={t('boards.subtasks')}
+          onClick={() => setOpenKids(!openKids)}
+          className="grid size-4 shrink-0 place-items-center text-faint hover:text-fg"
+          data-testid="subtask-kids-toggle"
+        >
+          <ChevronRight className={cx('size-3.5 transition-transform duration-[var(--motion-fast)]', openKids && 'rotate-90')} aria-hidden />
+        </button>
+      ) : (
+        <span className="w-4 shrink-0" aria-hidden />
+      )}
       <span className="relative grid size-4 shrink-0 place-items-center">
         {(!done || !to) && (canEdit || !done) ? (
           <StatusMenu boardId={x.boardId} value={x.statusId} onPick={(s) => void pickStatus(id, s, false)}>
@@ -1234,7 +1265,15 @@ const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone }: { id: str
           {x.assignees.length === 0 ? <UserRound className="size-3.5" aria-hidden /> : x.assignees[0] ? <MemberAvatar workspaceId={x.workspaceId} userId={x.assignees[0].userId} size={16} /> : null}
         </button>
       </AssigneeMenu>
+      {x.subtaskCount ? (
+        <span className="flex shrink-0 items-center gap-1 pl-0.5" aria-label={t('boards.sub.progress', { done: x.subtaskDone, total: x.subtaskCount })} data-testid="subtask-kids-progress">
+          <ProgressRing done={x.subtaskDone} total={x.subtaskCount} />
+          <span className="text-caption tabular-nums text-faint">{x.subtaskDone}/{x.subtaskCount}</span>
+        </span>
+      ) : null}
     </div>
+    {kidRows}
+    </>
   );
 });
 
@@ -1275,7 +1314,7 @@ export function Subtasks({ task, ids, canCreate, canEdit }: { task: Task; ids: s
     });
   };
   if (task.parentId && ids.length === 0) return null;
-  const canAdd = canCreate && !task.parentId;
+  const canAdd = canCreate;
   return (
     <section className="flex flex-col gap-0.5" aria-label={t('boards.subtasks')} data-testid="task-subtasks">
       <div className="-ml-1 flex items-center gap-1 pb-0.5">
@@ -1337,7 +1376,7 @@ export function Subtasks({ task, ids, canCreate, canEdit }: { task: Task; ids: s
       {collapsed ? null : (
         <>
           {sorted.map((id) => (
-            <SubtaskRow key={id} id={id} canEdit={canEdit} showDone={showDone} />
+            <SubtaskRow key={id} id={id} canEdit={canEdit} showDone={showDone} sort={sort} />
           ))}
           {adding ? (
             <input

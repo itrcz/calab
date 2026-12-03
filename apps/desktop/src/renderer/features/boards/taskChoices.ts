@@ -3,12 +3,27 @@ import type { Choice } from './menus';
 
 /**
  * Live tasks of a board as picker choices, newest first, without `exclude` (parent, relations).
- * `parentsOnly` — tasks that can take a parent's role: roots (one level, the server refuses the rest).
+ * `parentsOnly` — tasks that can take a parent's role: any live task of the board except `exclude`
+ * itself and its own descendants (a cycle; the server refuses the same).
  */
 export function taskChoices(tasks: Readonly<Record<string, Task>> | null, boardId: string, exclude: string, parentsOnly = false): Choice[] {
   if (!tasks) return [];
+  let banned: Set<string> | null = null;
+  if (parentsOnly) {
+    banned = new Set([exclude]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const x of Object.values(tasks)) {
+        if (x.parentId && banned.has(x.parentId) && !banned.has(x.id)) {
+          banned.add(x.id);
+          grew = true;
+        }
+      }
+    }
+  }
   return Object.values(tasks)
-    .filter((x) => x.boardId === boardId && x.id !== exclude && !x.archivedAt && (!parentsOnly || !x.parentId))
+    .filter((x) => x.boardId === boardId && x.id !== exclude && !x.archivedAt && !banned?.has(x.id))
     .sort((a, b) => b.number - a.number)
     .slice(0, 500)
     .map((x) => ({ id: x.id, search: [x.key, x.title], label: `${x.key} ${x.title}` }));

@@ -23,7 +23,8 @@ board_milestones  id, board_id, name (1..60), due_on (date), position           
 tasks             id, board_id, number (UNIQUE (board_id, number); ключ = board.key || '-' || number),
                   title (1..200), description (markdown-lite ≤ 20000), status_id, priority (0 none|1 low|2 medium|
                   3 high|4 urgent), created_by, estimate? (1..21), start_on? (date), due_on? (date),
-                  parent_id? (подзадача, один уровень), milestone_id?, position (double, дробный порядок внутри
+                  parent_id? (подзадача; дерево любой глубины — циклы запрещены, цепочка ≤ 10 ссылок; до 2026-12-03 был один уровень),
+                  milestone_id?, position (double, дробный порядок внутри
                   статуса), room_id → rooms (type='task', workspace_id, создаётся вместе с задачей),
                   created_at, updated_at, started_at? (первый переход в статус типа started), completed_at?,
                   completed_by?, archived_at?
@@ -207,7 +208,8 @@ is_private, position, `permissions` для смотрящего, счётчик 
 
 ### 6. Лимиты и тариф
 ≤ 50 досок на пространство, ≤ 20 статусов, ≤ 50 лейблов и вех на доску, ≤ 5000 активных (неархивных)
-задач на доску (дальше — 409 `BOARD_TASK_LIMIT`, подсказка про архив), ≤ 200 подзадач у родителя,
+задач на доску (дальше — 409 `BOARD_TASK_LIMIT`, подсказка про архив), ≤ 200 подзадач у родителя, глубина цепочки
+подзадач ≤ 10 (422 «parentId» при превышении и на цикле — родитель внутри поддерева задачи),
 комментарий ≤ 4000, описание ≤ 20000. Тарифы: Free — 3 доски, Team — 30, Business — 50 (ADR-0024, 30.09), self-hosted — без ограничения (жёсткий предел 50)
 (`plans.Limits.max_boards`; лендинг и docs/16 — строка «Доски задач»).
 

@@ -24,6 +24,7 @@ const (
 	MaxViews          = 30
 	MaxTasks          = 5000 // live tasks per board
 	MaxSubtasks       = 200
+	MaxSubtaskDepth   = 10 // parent links from the root to the deepest subtask
 	MaxAssignees      = 10
 	MaxRelations      = 50 // per task and kind side, a sanity bound
 	MaxAttachments    = 20

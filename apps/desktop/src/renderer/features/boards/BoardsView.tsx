@@ -547,6 +547,7 @@ function ScopeList({ workspaceId, scope }: { workspaceId: string; scope: TaskSco
                     key={`${sec.key}/${row.id}${row.context ? '/ctx' : ''}`}
                     id={row.id}
                     depth={row.depth}
+                    cont={row.cont}
                     last={row.last}
                     context={row.context}
                     boardId={board}

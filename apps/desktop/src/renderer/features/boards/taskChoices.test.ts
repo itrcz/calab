@@ -15,8 +15,10 @@ describe('taskChoices', () => {
     expect(taskChoices(tasks, 'b1', 'b').map((c) => c.id)).toEqual(['c', 'a']);
     expect(taskChoices(tasks, 'b1', 'b')[0]).toMatchObject({ label: 'DOC-3 c', search: ['DOC-3', 'c'] });
   });
-  it('parentsOnly leaves the roots: a subtask cannot take a parent role (one level)', () => {
-    const tasks = { a: t('a', 1), b: t('b', 2), sub: t('sub', 5, { parentId: 'a' }) };
+  it('parentsOnly offers any live task except the task itself and its own descendants', () => {
+    const tasks = { a: t('a', 1), b: t('b', 2), sub: t('sub', 5, { parentId: 'a' }), kid: t('kid', 6, { parentId: 'sub' }) };
+    // A subtask takes a parent role; the own subtree (kid) does not — a cycle. Newest first.
+    expect(taskChoices(tasks, 'b1', 'sub', true).map((c) => c.id)).toEqual(['b', 'a']);
     expect(taskChoices(tasks, 'b1', 'a', true).map((c) => c.id)).toEqual(['b']);
   });
 });

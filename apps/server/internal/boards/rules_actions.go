@@ -2,6 +2,7 @@ package boards
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -609,8 +610,10 @@ func (a *actx) createSubtasks(x *v1.RuleAction_CreateSubtasks) error {
 	if err := requireFeature(a.disabled(), v1.BoardFeature_BOARD_FEATURE_SUBTASKS, "parentId", true); err != nil {
 		return err
 	}
-	if a.t.ParentID != nil {
-		return httpx.Validation("parentId", "subtasks have one level")
+	if depth, err := chainDepth(ctx, a.tx, a.t.ID, uuid.Nil); err != nil {
+		return err
+	} else if depth+1 > MaxSubtaskDepth {
+		return httpx.Validation("parentId", fmt.Sprintf("subtasks nest at most %d levels deep", MaxSubtaskDepth))
 	}
 	b, err := a.q.GetBoardForUpdate(ctx, a.t.BoardID)
 	if err != nil {
@@ -693,7 +696,7 @@ func (a *actx) archive() error {
 // ---- dry run (POST /api/rules/{id}/test) ----
 
 // dryRun says what each action of r would do on task t, changing nothing.
-func (s *Service) dryRun(ctx context.Context, q *sqlc.Queries, b sqlc.Board, r rule, t taskRow) ([]*v1.RuleTestResponse_Action, error) {
+func (s *Service) dryRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, b sqlc.Board, r rule, t taskRow) ([]*v1.RuleTestResponse_Action, error) {
 	it, err := items(ctx, q, t.BoardID)
 	if err != nil {
 		return nil, err
@@ -809,8 +812,10 @@ func (s *Service) dryRun(ctx context.Context, q *sqlc.Queries, b sqlc.Board, r r
 			}
 		case *v1.RuleAction_CreateSubtasks_:
 			x.Summary = strconv.Itoa(len(k.CreateSubtasks.GetTitles())) + " subtask(s)"
-			if x.Problem = feature(v1.BoardFeature_BOARD_FEATURE_SUBTASKS); x.Problem == "" && t.ParentID != nil {
-				x.Problem = "subtasks have one level"
+			if x.Problem = feature(v1.BoardFeature_BOARD_FEATURE_SUBTASKS); x.Problem == "" {
+				if depth, err := chainDepth(ctx, tx, t.ID, uuid.Nil); err == nil && depth+1 > MaxSubtaskDepth {
+					x.Problem = fmt.Sprintf("subtasks nest at most %d levels deep", MaxSubtaskDepth)
+				}
 			}
 		case *v1.RuleAction_Archive_:
 			x.Summary = "archive the task"

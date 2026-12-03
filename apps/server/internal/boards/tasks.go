@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -1164,8 +1165,9 @@ func adds(was, next []uuid.UUID) bool {
 	return false
 }
 
-// checkParent: a live task of the same board without a parent itself (one level), not the task
-// itself nor one of its subtasks, with < 200 subtasks.
+// checkParent: a live task of the same board, not the task itself nor one of its own
+// descendants (a cycle), with the resulting chain at most MaxSubtaskDepth parent links deep,
+// with < 200 direct subtasks. `self` is the task being re-parented (uuid.Nil on create).
 func checkParent(ctx context.Context, q *sqlc.Queries, dbtx sqlc.DBTX, boardID, parentID, self uuid.UUID) error {
 	if parentID == self {
 		return httpx.Validation("parentId", "a task cannot be its own parent")
@@ -1177,18 +1179,6 @@ func checkParent(ctx context.Context, q *sqlc.Queries, dbtx sqlc.DBTX, boardID, 
 	if !ok || p.BoardID != boardID || p.ArchivedAt != nil {
 		return httpx.Validation("parentId", "a live task of this board is required")
 	}
-	if p.ParentID != nil {
-		return httpx.Validation("parentId", "subtasks have one level")
-	}
-	if self != uuid.Nil {
-		var kids int
-		if err := dbtx.QueryRow(ctx, `SELECT count(*) FROM tasks WHERE parent_id = $1`, self).Scan(&kids); err != nil {
-			return err
-		}
-		if kids > 0 {
-			return httpx.Validation("parentId", "a task with subtasks cannot become a subtask")
-		}
-	}
 	n, err := q.CountLiveSubtasks(ctx, &parentID)
 	if err != nil {
 		return err
@@ -1196,8 +1186,70 @@ func checkParent(ctx context.Context, q *sqlc.Queries, dbtx sqlc.DBTX, boardID, 
 	if n >= MaxSubtasks {
 		return httpx.Conflict("at most 200 subtasks")
 	}
+	depth, err := chainDepth(ctx, dbtx, parentID, self)
+	if err != nil {
+		return err
+	}
+	height := 0
+	if self != uuid.Nil {
+		if height, err = subtreeHeight(ctx, dbtx, self); err != nil {
+			return err
+		}
+	}
+	if !withinSubtaskDepth(depth, height) {
+		return httpx.Validation("parentId", fmt.Sprintf("subtasks nest at most %d levels deep", MaxSubtaskDepth))
+	}
 	return nil
 }
+
+// chainDepth walks the parent links up from id and returns how many there are to the root.
+// self (when not Nil) is the task being re-parented: meeting it on the way up means the new
+// parent hangs inside the task's own subtree — a cycle, refused.
+func chainDepth(ctx context.Context, dbtx sqlc.DBTX, id, self uuid.UUID) (int, error) {
+	depth := 0
+	for {
+		if self != uuid.Nil && id == self {
+			return 0, httpx.Validation("parentId", "a task cannot become its own descendant")
+		}
+		var up *uuid.UUID
+		if err := dbtx.QueryRow(ctx, `SELECT parent_id FROM tasks WHERE id = $1`, id).Scan(&up); err != nil {
+			return 0, err
+		}
+		if up == nil {
+			return depth, nil
+		}
+		depth++
+		if depth > MaxSubtaskDepth {
+			return 0, httpx.Validation("parentId", fmt.Sprintf("subtasks nest at most %d levels deep", MaxSubtaskDepth))
+		}
+		id = *up
+	}
+}
+
+// subtreeHeight: how deep the task's own subtree goes (0 = no subtasks). Live tasks only — a
+// deliberate choice: archived branches do not render, and `chainDepth` above still counts every
+// link, so an archived middle task cannot hide a live cycle.
+func subtreeHeight(ctx context.Context, dbtx sqlc.DBTX, id uuid.UUID) (int, error) {
+	var h *int
+	if err := dbtx.QueryRow(ctx, `
+		WITH RECURSIVE sub(id, d) AS (
+			SELECT id, 0 FROM tasks WHERE id = $1 AND archived_at IS NULL
+			UNION ALL
+			SELECT t.id, sub.d + 1 FROM tasks t JOIN sub ON t.parent_id = sub.id
+			WHERE t.archived_at IS NULL AND sub.d < $2
+		)
+		SELECT max(d) FROM sub`, id, MaxSubtaskDepth).Scan(&h); err != nil {
+		return 0, err
+	}
+	if h == nil {
+		return 0, nil
+	}
+	return *h, nil
+}
+
+// withinSubtaskDepth: a task with a subtree `height` deep placed under a parent `depth` links
+// from the root keeps the whole chain inside the cap.
+func withinSubtaskDepth(depth, height int) bool { return depth+1+height <= MaxSubtaskDepth }
 
 func fileIDs(raw []string) ([]uuid.UUID, error) {
 	if len(raw) > MaxAttachments {
@@ -1426,6 +1478,13 @@ func (s *Service) updateTask(w http.ResponseWriter, r *http.Request) error {
 		if t.ArchivedAt != nil {
 			return httpx.Conflict("the task is archived; restore it first")
 		}
+		// Re-parenting walks the parent chain and the task's subtree; without the board lock two
+		// concurrent PATCHes could each pass the cycle check and commit a cycle together.
+		if req.ParentId != nil {
+			if _, err := q.GetBoardForUpdate(r.Context(), t.BoardID); err != nil {
+				return err
+			}
+		}
 		old := t
 		it, err := items(r.Context(), q, t.BoardID)
 		if err != nil {
@@ -1493,7 +1552,7 @@ func (s *Service) updateTask(w http.ResponseWriter, r *http.Request) error {
 			}
 			if t.ParentID != nil && !eqID(t.ParentID, old.ParentID) {
 				// ADR-0059: only under a task the caller sees — checked first, so that checkParent's
-				// answers (one level, subtask limit) say nothing about a task they do not see.
+				// answers (depth, cycles, subtask limit) say nothing about a task they do not see.
 				if acc.TaskScoped {
 					p, _, err := taskByID(r.Context(), tx, *t.ParentID, false)
 					if err != nil {
