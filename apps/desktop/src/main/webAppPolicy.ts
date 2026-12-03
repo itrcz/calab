@@ -153,7 +153,19 @@ export interface WorkspaceSignIn {
   interactive: string;
   /** Where the answer may go: the client's redirect_uri (the app's own origin). */
   redirectUri: string;
+  /**
+   * The provider's origin (the site's issuer): the session's server or one of its aliases. Every
+   * request of the answer — authorize, bind, decision — goes there: the consent request's cookie
+   * and the strict Origin check of bind / decision belong to that origin (CBF-209).
+   */
+  provider: string;
 }
+
+/**
+ * Why a navigation to a provider's authorize endpoint was left to the site. Logged by main
+ * (CBF-209): otherwise the fallback is silent — the view just shows the provider's sign-in form.
+ */
+export type SignInSkip = 'no_app' | 'other_server' | 'other_workspace' | 'not_code_flow' | 'site_options' | 'redirect_elsewhere';
 
 function parseUrl(raw: string, base?: string): URL | null {
   try {
@@ -163,32 +175,52 @@ function parseUrl(raw: string, base?: string): URL | null {
   }
 }
 
+const AUTHORIZE_PATH = /^\/oidc\/workspaces\/[^/]+\/authorize$/;
+
 /**
  * A top-level navigation of app `workspaceId`'s view to «Sign in with Calab» of the same
  * workspace on our own server (ADR-0159): Calab answers it with the session it already has.
- * Anything else — another server, another workspace, a client whose redirect_uri is not the
- * app's own origin (a site must not sign in as another app), a request the site shaped itself
- * (prompt, max_age, hints) or a malformed one — returns null and loads as before.
+ * `servers` are our origins: the session's server and, when it is one of them, the deployment's
+ * aliases (ownLink.ts ownOrigins) — a session kept on `app.calab.ru` since 1.7 answers a site whose
+ * issuer is `app.calab.io` (CBF-209). Anything else — another server, another workspace, a client
+ * whose redirect_uri is not the app's own origin (a site must not sign in as another app), a
+ * request the site shaped itself (prompt, max_age, hints) or a malformed one — loads as before:
+ * `skip` says why for an address of a provider's authorize endpoint, null for any other navigation.
  */
-export function workspaceSignIn(target: string, serverUrl: string, workspaceId: string, home: string): WorkspaceSignIn | null {
+export function classifySignIn(
+  target: string,
+  servers: readonly string[],
+  workspaceId: string,
+  home: string,
+): { signIn: WorkspaceSignIn } | { skip: SignInSkip } | null {
   const url = parseUrl(target);
-  const server = parseUrl(serverUrl);
+  if (!url || !AUTHORIZE_PATH.test(url.pathname)) return null;
   const app = parseUrl(home);
-  if (!url || !server || !app || !UUID.test(workspaceId)) return null;
-  if (url.protocol !== 'https:' || url.origin !== server.origin || url.username || url.password || url.hash) return null;
-  if (url.pathname !== `/oidc/workspaces/${workspaceId}/authorize`) return null;
+  if (!app || !UUID.test(workspaceId)) return { skip: 'no_app' };
+  const ours = servers.some((s) => {
+    const server = parseUrl(s);
+    return server?.protocol === 'https:' && server.origin === url.origin;
+  });
+  if (url.protocol !== 'https:' || !ours || url.username || url.password || url.hash) return { skip: 'other_server' };
+  if (url.pathname !== `/oidc/workspaces/${workspaceId}/authorize`) return { skip: 'other_workspace' };
   const q = url.searchParams;
   const keys = [...q.keys()];
-  if (new Set(keys).size !== keys.length) return null;
-  if (!REQUIRED.every((k) => q.get(k))) return null;
-  if (q.get('response_type') !== 'code' || q.get('code_challenge_method') !== 'S256') return null;
-  if (['prompt', 'max_age', 'id_token_hint', 'login_hint', 'request', 'request_uri'].some((k) => q.has(k))) return null;
+  if (new Set(keys).size !== keys.length) return { skip: 'not_code_flow' };
+  if (['prompt', 'max_age', 'id_token_hint', 'login_hint', 'request', 'request_uri'].some((k) => q.has(k))) return { skip: 'site_options' };
+  if (!REQUIRED.every((k) => q.get(k))) return { skip: 'not_code_flow' };
+  if (q.get('response_type') !== 'code' || q.get('code_challenge_method') !== 'S256') return { skip: 'not_code_flow' };
   const redirect = parseUrl(q.get('redirect_uri') ?? '');
-  if (!redirect || redirect.origin !== app.origin || redirect.username || redirect.password || redirect.hash) return null;
-  if (redirect.protocol !== 'https:' && !validateAppUrl(`http://${redirect.host}/`).ok) return null;
+  if (!redirect || redirect.origin !== app.origin || redirect.username || redirect.password || redirect.hash) return { skip: 'redirect_elsewhere' };
+  if (redirect.protocol !== 'https:' && !validateAppUrl(`http://${redirect.host}/`).ok) return { skip: 'redirect_elsewhere' };
   const silent = new URL(url);
   silent.searchParams.set('prompt', 'none');
-  return { silent: silent.toString(), interactive: url.toString(), redirectUri: redirect.toString() };
+  return { signIn: { silent: silent.toString(), interactive: url.toString(), redirectUri: redirect.toString(), provider: url.origin } };
+}
+
+/** classifySignIn's answer, null when the navigation is left to the site. */
+export function workspaceSignIn(target: string, servers: readonly string[], workspaceId: string, home: string): WorkspaceSignIn | null {
+  const c = classifySignIn(target, servers, workspaceId, home);
+  return c && 'signIn' in c ? c.signIn : null;
 }
 
 export type SignInAnswer = { kind: 'code'; url: string } | { kind: 'consent' } | { kind: 'fallback' };
@@ -203,6 +235,13 @@ export function signInAnswer(location: string | null, serverUrl: string, redirec
   if (!to || !sameEndpoint(to.toString(), redirectUri)) return { kind: 'fallback' };
   if (to.searchParams.get('code') && !to.searchParams.has('error')) return { kind: 'code', url: to.toString() };
   return to.searchParams.get('error') === 'consent_required' ? { kind: 'consent' } : { kind: 'fallback' };
+}
+
+/** For the log: the provider's OAuth error code in its answer (never the code or state). */
+export function providerError(location: string | null, serverUrl: string): string {
+  if (!location) return 'no_answer';
+  const err = parseUrl(location, serverUrl)?.searchParams.get('error') ?? '';
+  return /^[a-z_]{1,40}$/.test(err) ? err : 'unexpected';
 }
 
 /** The consent request a non-silent authorize opened: its handle, only on our own server. */

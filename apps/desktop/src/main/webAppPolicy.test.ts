@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  classifySignIn,
   consentRequest,
   dropLru,
   mayNavigate,
@@ -10,6 +11,7 @@ import {
   partitionOf,
   permissionCheck,
   permissionDecision,
+  providerError,
   resolveWithRemembered,
   sameEndpoint,
   sameSite,
@@ -200,44 +202,58 @@ describe('workspaceSignIn (ADR-0159)', () => {
   const authorize = (over: Record<string, string | null> = {}, wsId = ws, origin = server): string => `${origin}/oidc/workspaces/${wsId}/authorize?${params(over)}`;
 
   it('answers the app workspace sign-in of our server, silently first', () => {
-    const r = workspaceSignIn(authorize(), server, ws, home);
+    const r = workspaceSignIn(authorize(), [server], ws, home);
     if (!r) throw new Error('no sign-in');
     expect(new URL(r.silent).searchParams.get('prompt')).toBe('none');
     expect(new URL(r.interactive).searchParams.has('prompt')).toBe(false);
     expect(r.redirectUri).toBe('https://support.example.com/oauth2/callback');
+    expect(r.provider).toBe(server);
+  });
+  it('answers an issuer on an alias of the session server, on that alias (CBF-209)', () => {
+    // A 1.7 session lives on app.calab.ru; the site's issuer is the provider's public origin.
+    const r = workspaceSignIn(authorize(), ['https://app.calab.ru', server], ws, home);
+    expect(r?.provider).toBe(server);
+    expect(r?.silent.startsWith(`${server}/oidc/`)).toBe(true);
+    expect(workspaceSignIn(authorize(), ['https://app.calab.ru'], ws, home)).toBeNull();
   });
   it.each([
-    ['another workspace', authorize({}, other)],
-    ['another server', authorize({}, ws, 'https://evil.example.com')],
-    ['http server', authorize({}, ws, 'http://app.calab.io')],
+    ['another workspace', authorize({}, other), 'other_workspace'],
+    ['another server', authorize({}, ws, 'https://evil.example.com'), 'other_server'],
+    ['http server', authorize({}, ws, 'http://app.calab.io'), 'other_server'],
+    ['userinfo in the url', `https://u:p@app.calab.io/oidc/workspaces/${ws}/authorize?${params()}`, 'other_server'],
+    ['a fragment', `${authorize()}#x`, 'other_server'],
+    ['redirect to another site', authorize({ redirect_uri: 'https://evil.example.com/cb' }), 'redirect_elsewhere'],
+    ['redirect to a sibling host', authorize({ redirect_uri: 'https://other.example.com/oauth2/callback' }), 'redirect_elsewhere'],
+    ['redirect over http', authorize({ redirect_uri: 'http://support.example.com/cb' }), 'redirect_elsewhere'],
+    ['redirect with userinfo', authorize({ redirect_uri: 'https://x@support.example.com/cb' }), 'redirect_elsewhere'],
+    ['the site asks for prompt', authorize({ prompt: 'login' }), 'site_options'],
+    ['the site asks for silence itself', authorize({ prompt: 'none' }), 'site_options'],
+    ['max_age', authorize({ max_age: '0' }), 'site_options'],
+    ['a login hint', authorize({ login_hint: 'a@b.c' }), 'site_options'],
+    ['a request object', authorize({ request: 'x' }), 'site_options'],
+    ['no PKCE', authorize({ code_challenge: null }), 'not_code_flow'],
+    ['plain PKCE', authorize({ code_challenge_method: 'plain' }), 'not_code_flow'],
+    ['no nonce', authorize({ nonce: null }), 'not_code_flow'],
+    ['implicit flow', authorize({ response_type: 'token' }), 'not_code_flow'],
+    ['a duplicated parameter', `${authorize()}&redirect_uri=https%3A%2F%2Fevil.example.com%2Fcb`, 'not_code_flow'],
+  ])('leaves %s to the site, saying why', (_name, url, reason) => {
+    expect(workspaceSignIn(url, [server], ws, home)).toBeNull();
+    expect(classifySignIn(url, [server], ws, home)).toEqual({ skip: reason });
+  });
+  it.each([
     ['another path', `${server}/oidc/workspaces/${ws}/token?${params()}`],
     ['a path suffix', `${server}/oidc/workspaces/${ws}/authorize/x?${params()}`],
-    ['userinfo in the url', `https://u:p@app.calab.io/oidc/workspaces/${ws}/authorize?${params()}`],
-    ['a fragment', `${authorize()}#x`],
-    ['redirect to another site', authorize({ redirect_uri: 'https://evil.example.com/cb' })],
-    ['redirect to a sibling host', authorize({ redirect_uri: 'https://other.example.com/oauth2/callback' })],
-    ['redirect over http', authorize({ redirect_uri: 'http://support.example.com/cb' })],
-    ['redirect with userinfo', authorize({ redirect_uri: 'https://x@support.example.com/cb' })],
-    ['the site asks for prompt', authorize({ prompt: 'login' })],
-    ['the site asks for silence itself', authorize({ prompt: 'none' })],
-    ['max_age', authorize({ max_age: '0' })],
-    ['a login hint', authorize({ login_hint: 'a@b.c' })],
-    ['a request object', authorize({ request: 'x' })],
-    ['no PKCE', authorize({ code_challenge: null })],
-    ['plain PKCE', authorize({ code_challenge_method: 'plain' })],
-    ['no nonce', authorize({ nonce: null })],
-    ['implicit flow', authorize({ response_type: 'token' })],
-    ['a duplicated parameter', `${authorize()}&redirect_uri=https%3A%2F%2Fevil.example.com%2Fcb`],
-  ])('leaves %s to the site', (_name, url) => {
-    expect(workspaceSignIn(url, server, ws, home)).toBeNull();
+    ['the site itself', 'https://support.example.com/login'],
+  ])('does not take %s for a sign-in (nothing to log)', (_name, url) => {
+    expect(classifySignIn(url, [server], ws, home)).toBeNull();
   });
   it('needs a known workspace and a valid app address', () => {
-    expect(workspaceSignIn(authorize(), server, '', home)).toBeNull();
-    expect(workspaceSignIn(authorize(), server, ws, 'not a url')).toBeNull();
-    expect(workspaceSignIn(authorize(), '', ws, home)).toBeNull();
+    expect(workspaceSignIn(authorize(), [server], '', home)).toBeNull();
+    expect(workspaceSignIn(authorize(), [server], ws, 'not a url')).toBeNull();
+    expect(workspaceSignIn(authorize(), [], ws, home)).toBeNull();
   });
   it('allows a private http app to get its answer over http', () => {
-    const r = workspaceSignIn(authorize({ redirect_uri: 'http://intranet.local/cb' }), server, ws, 'http://intranet.local/');
+    const r = workspaceSignIn(authorize({ redirect_uri: 'http://intranet.local/cb' }), [server], ws, 'http://intranet.local/');
     expect(r?.redirectUri).toBe('http://intranet.local/cb');
   });
 });
@@ -254,6 +270,12 @@ describe('signInAnswer / consentRequest / sameEndpoint (ADR-0159)', () => {
       expect(signInAnswer(`${cb}?error=${err}`, server, cb)).toEqual({ kind: 'fallback' });
     expect(signInAnswer(null, server, cb)).toEqual({ kind: 'fallback' });
     expect(signInAnswer(`${cb}?code=a&error=x`, server, cb)).toEqual({ kind: 'fallback' });
+  });
+  it('providerError: only the error code goes to the log', () => {
+    expect(providerError(`${cb}?error=login_required&state=secret`, server)).toBe('login_required');
+    expect(providerError(`${cb}?code=calab_oc_x&state=s`, server)).toBe('unexpected');
+    expect(providerError(`${cb}?error=${'x'.repeat(80)}`, server)).toBe('unexpected');
+    expect(providerError(null, server)).toBe('no_answer');
   });
   it('a code addressed elsewhere is never loaded', () => {
     expect(signInAnswer('https://evil.example.com/oauth2/callback?code=a', server, cb)).toEqual({ kind: 'fallback' });
