@@ -5568,6 +5568,13 @@ test('boards-task-comments', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('task-link-card')).toContainText('CAL-3');
   await panel.getByTestId('task-link-card').scrollIntoViewIfNeeded();
   await checkpoint(shot, 'boards-task-comment-link-card');
+  // CBF-238: a web link in a task comment is a plain link — no OpenGraph card (a chat keeps it).
+  if (cal3Room) mock.injectMessage({ roomId: cal3Room.task.roomId, authorId: IDS.users.boris, content: 'Гайдлайн: https://calaba.test/docs/08-design' });
+  const plain = panel.locator('[data-message-id]').filter({ hasText: 'Гайдлайн' });
+  await expect(plain.getByRole('link', { name: /calaba\.test\/docs\/08-design/ })).toBeVisible();
+  await expect(panel.getByTestId('link-preview')).toHaveCount(0);
+  await plain.scrollIntoViewIfNeeded();
+  await checkpoint(shot, 'boards-task-comment-link-plain');
   // CBF-177: the task's comment field formats like the chat — «Развернуть редактор» on the empty
   // field, the bar over a selection, ⇧⌘P wraps it in a spoiler.
   const composer = panel.getByTestId('task-composer');
