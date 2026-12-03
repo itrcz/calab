@@ -1,7 +1,7 @@
 import { seedInlineButtons } from '../e2e-support/inline-buttons';
 import { readFileSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
-import { AiState, BoardProjectStatus, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingStatus, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
+import { AiState, BoardProjectStatus, BoardTemplate, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingStatus, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
 import type { Locator, Page } from '@playwright/test';
 import { FREE_PLAN_LIMITS, UNFURLS, defaultSettings, mockPdf, ts } from '../e2e-support/fixtures';
 import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, MOCK_UPLOAD_PROXY_413, PASSWORD, RECORDING_FIXTURE, slowWebpAnimation, type MockServer } from '../e2e-support/mock-server';
@@ -5686,34 +5686,91 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   seedReleases(mock); // board task #101: not on the rows — the grouping and the task panel at the end
   await mainWindow(win, mock);
   await boardsMode(win, mock);
-  // CBF-170: the sidebar's totals are grey text on the «+» axis, «Мои задачи» / unseen counters stay badges; hover swaps the count for «⋯».
+  // CBF-170: the sidebar's totals are grey text, «Мои задачи» / unseen counters stay badges; hover swaps the count for «⋯».
   await checkpoint(shot, 'boards-sidebar');
-  // Counters and the hovered row's «⋯» sit on the «+» axis (centres within 1 px).
+  // ADR-0180: every row's count cell and the hovered row's «⋯» share one axis (centres within 1 px),
+  // 4 px inside the row's right edge (nothing touches the plate's edge).
   const axis = async (l: Locator): Promise<number> => {
     const b = await l.boundingBox();
     return b ? b.x + b.width / 2 : NaN;
   };
-  const plus = await axis(win.getByTestId('section-create-board'));
-  expect(Math.abs((await axis(win.getByTestId('my-tasks').locator('[data-count-badge]'))) - plus)).toBeLessThan(1);
-  const firstBoard = win.getByTestId('boards-list').getByTestId('board-row').first();
+  const list = win.getByTestId('boards-list');
+  const badge = await axis(win.getByTestId('my-tasks').locator('[data-count-badge]'));
+  const firstBoard = list.getByTestId('board-row').first();
   await firstBoard.hover();
-  expect(Math.abs((await axis(firstBoard.locator('[data-row-menu][aria-haspopup]'))) - plus)).toBeLessThan(1);
-  // CBF-242: a star from the row's hover action — «Все» marks the board and the header gets
-  // «Избранные / Все»; «Избранные» lists the starred board only. Unstarred after: the switch goes.
+  const menuBtn = firstBoard.locator('[data-row-menu][aria-haspopup]');
+  expect(Math.abs((await axis(menuBtn)) - badge)).toBeLessThan(1);
+  const rowBox = await firstBoard.boundingBox();
+  const menuBox = await menuBtn.boundingBox();
+  expect((rowBox?.x ?? 0) + (rowBox?.width ?? 0) - ((menuBox?.x ?? 0) + (menuBox?.width ?? 0))).toBeGreaterThanOrEqual(5);
+  // ADR-0180: stars from the row's hover action build «Избранное» above «Доски»; the starred rows
+  // stay in «Доски» with a star mark.
   await firstBoard.getByTestId('board-fav-toggle').click();
-  const favSwitch = win.getByTestId('boards-fav-switch');
-  await expect(favSwitch).toBeVisible();
   await expect(firstBoard.getByTestId('board-fav-mark')).toHaveCount(1);
+  const marketing = list.getByTestId('board-row').filter({ hasText: 'Маркетинг' });
+  await marketing.hover();
+  await marketing.getByTestId('board-fav-toggle').click();
+  const favRows = list.getByTestId('board-fav-row');
+  await expect(favRows).toHaveCount(2);
+  await expect(favRows.first()).toContainText('Разработка');
   await win.mouse.move(0, 0);
-  await checkpoint(shot, 'boards-fav-all');
-  await favSwitch.getByRole('radio', { name: 'Избранные' }).click();
-  await expect(win.getByTestId('boards-list').getByTestId('board-row')).toHaveCount(1);
+  await checkpoint(shot, 'boards-sidebar-fav');
+  // A mouse drag reorders «Избранное» (mine): «Маркетинг» above «Разработка».
+  const from = await favRows.nth(1).boundingBox();
+  const onto = await favRows.first().boundingBox();
+  if (!from || !onto) throw new Error('no favourite rows');
+  await win.mouse.move(from.x + 40, from.y + from.height / 2);
+  await win.mouse.down();
+  await win.mouse.move(from.x + 40, from.y - 10, { steps: 4 });
+  await win.mouse.move(from.x + 40, onto.y + 4, { steps: 4 });
+  await win.mouse.up();
+  await expect(favRows.first()).toContainText('Маркетинг');
+  // «Доски» collapses (mine): the count shows how many boards are folded.
+  await list.getByTestId('boards-all-toggle').click();
+  await expect(list.getByTestId('boards-all-section')).toHaveAttribute('data-collapsed', 'true');
+  await expect(list.getByTestId('boards-all-section-count')).toHaveText('2');
   await win.mouse.move(0, 0);
-  await checkpoint(shot, 'boards-fav-only');
-  await favSwitch.getByRole('radio', { name: 'Все' }).click();
-  await firstBoard.hover();
-  await firstBoard.getByTestId('board-fav-toggle').click();
-  await expect(favSwitch).toHaveCount(0);
+  await checkpoint(shot, 'boards-sidebar-collapsed');
+  await list.getByTestId('boards-all-toggle').click();
+  // A long private name: one line, the lock right after the (truncated) name, the hover star and
+  // «⋯» in the fixed trailing cells — nothing overlaps, the name does not move.
+  const long = mock.boards.createBoard(IDS.workspaces.main, IDS.users.anna, { name: 'Очень длинное название доски для проверки обрезки', key: 'LNG', emoji: '', isPrivate: true, description: '', template: BoardTemplate.SIMPLE });
+  const longRow = list.getByTestId('board-row').filter({ hasText: 'Очень длинное' });
+  await expect(longRow.getByTestId('board-private-mark')).toBeVisible();
+  const nameBefore = await longRow.locator('.truncate').first().boundingBox();
+  await longRow.hover();
+  expect((await longRow.locator('.truncate').first().boundingBox())?.width).toBe(nameBefore?.width);
+  await checkpoint(shot, 'boards-sidebar-long', { keepPointer: true });
+  mock.boards.removeBoard(long.board.id, IDS.users.anna, true);
+  await expect(longRow).toHaveCount(0);
+  // ⋯ → «Скрыть из списка»: the board leaves «Доски» (and «Избранное») for «Скрытые · 1»; shown back from there.
+  await marketing.hover();
+  await marketing.locator('[data-row-menu][aria-haspopup]').click();
+  await win.getByTestId('board-hide').click();
+  await expect(marketing).toHaveCount(0);
+  await expect(favRows).toHaveCount(1);
+  await expect(list.getByTestId('boards-hidden-section-count')).toHaveText('1');
+  await list.getByTestId('boards-hidden-toggle').click();
+  const hiddenRow = list.getByTestId('board-hidden-row');
+  await expect(hiddenRow).toContainText('Маркетинг');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-sidebar-hidden');
+  await hiddenRow.hover();
+  await hiddenRow.locator('[data-row-menu][aria-haspopup]').click();
+  await win.getByTestId('board-unhide').click();
+  await expect(marketing).toHaveCount(1);
+  await expect(list.getByTestId('boards-hidden-section')).toHaveCount(0);
+  // A shared category: its ⋯ on hover (CREATE_BOARDS) — rename, up / down, delete.
+  const category = list.getByTestId('board-category').first();
+  await category.hover();
+  await category.getByTestId('board-category-more').click();
+  await expect(win.getByTestId('board-category-menu')).toBeVisible();
+  await checkpoint(shot, 'boards-sidebar-cat-menu');
+  await win.keyboard.press('Escape');
+  // The open board's star goes; «Избранное» disappears with the last star.
+  await favRows.first().hover();
+  await favRows.first().getByTestId('board-fav-toggle').click();
+  await expect(list.getByTestId('boards-fav-section')).toHaveCount(0);
   // CBF-179: «Мои задачи» — «Непрочитанное» (CAL-3) and «Недавние» right after it: CAL-3 with its
   // dot, the read CAL-4 and MKT-2 without; with no notices at all, the empty state.
   seedRecentNotices(mock);
