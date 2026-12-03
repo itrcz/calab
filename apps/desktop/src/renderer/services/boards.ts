@@ -177,7 +177,7 @@ export function dropWorkspaceBoards(workspaceId: string): void {
   s.setUnread(workspaceId, []);
 }
 
-/** Gateway events 75–81, 87–91 (ADR-0058) and 126 (CBF-242). Returns false for any other event. */
+/** Gateway events 75–81, 87–91 (ADR-0058), 126 (CBF-242) and 127 (ADR-0180). Returns false for any other event. */
 export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
   const s = useBoards.getState();
   switch (ev.case) {
@@ -235,7 +235,12 @@ export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
       s.appendActivity(ev.value.activity, ev.value.replacedId, ev.value.taskId);
       return true;
     case 'boardFavoriteUpdate':
-      s.setFavorite(ev.value.boardId, ev.value.favorite);
+      // A reorder (ADR-0180) carries the whole order and no board.
+      if (ev.value.boardId) s.setFavorite(ev.value.boardId, ev.value.favorite, ev.value.favorite ? ev.value.position : undefined);
+      else s.setFavoriteOrder(ev.value.workspaceId, ev.value.order);
+      return true;
+    case 'boardHiddenUpdate':
+      s.setHidden(ev.value.boardId, ev.value.hidden);
       return true;
     case 'boardCategoryCreate':
     case 'boardCategoryUpdate':
@@ -1503,15 +1508,77 @@ export async function setEstimateScale(boardId: string, scale: EstimateScale): P
 
 // ------------------------------------------------------------------ favourite boards (CBF-242)
 
-/** Stars / unstars a board for me — optimistic, rolled back on a failure; my other devices get BOARD_FAVORITE_UPDATE. */
+/** My favourite boards of a workspace in my order (ADR-0180): ids, call inside useShallow or with getState(). */
+export function favoriteIds(boards: Readonly<Record<string, Board>>, workspaceId: string): string[] {
+  return workspaceBoards(boards, workspaceId)
+    .filter((b) => b.favorite)
+    .sort((a, b) => a.favoritePosition - b.favoritePosition || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((b) => b.id);
+}
+
+/** A snapshot of my sidebar marks of a workspace's boards, to roll an optimistic change back. */
+function marksOf(workspaceId: string): () => void {
+  const before = workspaceBoards(useBoards.getState().boards, workspaceId).map((b) => [b.id, b.favorite, b.favoritePosition, b.hidden] as const);
+  return () => {
+    const s = useBoards.getState();
+    for (const [id, favorite, position, hidden] of before) {
+      s.setFavorite(id, favorite, position);
+      s.setHidden(id, hidden);
+    }
+  };
+}
+
+/**
+ * Stars / unstars a board for me — optimistic, rolled back on a failure; a new star goes last and
+ * shows a hidden board again (ADR-0180). My other devices get BOARD_FAVORITE_UPDATE.
+ */
 export async function setBoardFavorite(boardId: string, on: boolean): Promise<void> {
   const s = useBoards.getState();
-  if (!s.boards[boardId] || s.boards[boardId].favorite === on) return;
-  s.setFavorite(boardId, on);
+  const b = s.boards[boardId];
+  if (!b || b.favorite === on) return;
+  const undo = marksOf(b.workspaceId);
+  const last = workspaceBoards(s.boards, b.workspaceId).reduce((m, x) => (x.favorite ? Math.max(m, x.favoritePosition) : m), -1);
+  s.setFavorite(boardId, on, on ? last + 1 : undefined);
+  if (on) s.setHidden(boardId, false);
   try {
     await boardsApi.favorite(boardId, on);
   } catch (e) {
-    useBoards.getState().setFavorite(boardId, !on);
+    undo();
+    toast.fail(e, t('boards.err.save'));
+  }
+}
+
+/**
+ * My favourite order of a workspace (ADR-0180): `ids` is the whole new order (a board not starred
+ * yet is starred at its place, and shown again if hidden) — optimistic, rolled back on a failure.
+ */
+export async function setFavoriteOrder(workspaceId: string, ids: readonly string[]): Promise<void> {
+  const s = useBoards.getState();
+  const cur = favoriteIds(s.boards, workspaceId);
+  if (cur.length === ids.length && cur.every((id, i) => id === ids[i])) return;
+  const undo = marksOf(workspaceId);
+  s.setFavoriteOrder(workspaceId, ids);
+  for (const id of ids) s.setHidden(id, false);
+  try {
+    await boardsApi.favoriteOrder(workspaceId, ids);
+  } catch (e) {
+    undo();
+    toast.fail(e, t('boards.err.save'));
+  }
+}
+
+/** Hides a board from my sidebar (unstarring it) or shows it again (ADR-0180) — optimistic, rolled back on a failure. */
+export async function setBoardHidden(boardId: string, on: boolean): Promise<void> {
+  const s = useBoards.getState();
+  const b = s.boards[boardId];
+  if (!b || b.hidden === on) return;
+  const undo = marksOf(b.workspaceId);
+  s.setHidden(boardId, on);
+  if (on) s.setFavorite(boardId, false);
+  try {
+    await boardsApi.hidden(boardId, on);
+  } catch (e) {
+    undo();
     toast.fail(e, t('boards.err.save'));
   }
 }

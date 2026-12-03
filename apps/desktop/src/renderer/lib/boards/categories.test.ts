@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { BoardCategorySchema, BoardSchema } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
 import { planRoomMove } from '../roomOrder';
-import { boardLayout, boardPlacements, layoutTokens, shownBoards } from './categories';
+import { boardLayout, boardPlacements, favoriteOrder, layoutTokens, sidebarTokens } from './categories';
 
 const board = (id: string, position: number, categoryId = '') => create(BoardSchema, { id, position, categoryId, name: id, workspaceId: 'w' });
 const cat = (id: string, position: number) => create(BoardCategorySchema, { id, position, name: id, workspaceId: 'w' });
@@ -41,20 +41,37 @@ describe('board categories in the list (ADR-0058 §1)', () => {
   });
 });
 
-describe('favourite boards (CBF-242)', () => {
-  const list = [
-    { id: 'a', favorite: true },
-    { id: 'b', favorite: false },
-    { id: 'c', favorite: true },
-  ];
+describe('the boards sidebar sections (ADR-0180)', () => {
+  const b = (id: string, position: number, more: { categoryId?: string; favorite?: boolean; favoritePosition?: number; hidden?: boolean } = {}) =>
+    ({ id, position, name: id, categoryId: '', favorite: false, favoritePosition: 0, hidden: false, ...more });
+  const cats = [cat('c1', 0)];
+  const base = { showEmpty: false, collapsedCats: {}, favShut: false, allShut: false, hiddenOpen: false, keep: '' };
 
-  it('«Все» or nothing starred: every board', () => {
-    expect(shownBoards(list, false, '')).toEqual(list);
-    expect(shownBoards([{ id: 'b', favorite: false }], true, '')).toEqual([{ id: 'b', favorite: false }]);
+  it('nothing starred or hidden: «Доски» only', () => {
+    expect(sidebarTokens([b('a', 0), b('m', 1, { categoryId: 'c1' })], cats, base)).toEqual(['A', 'b:a', 'h:c1', 'b:m']);
   });
 
-  it('«Избранные»: the starred ones, and the open board even if not starred', () => {
-    expect(shownBoards(list, true, '').map((b) => b.id)).toEqual(['a', 'c']);
-    expect(shownBoards(list, true, 'b').map((b) => b.id)).toEqual(['a', 'b', 'c']);
+  it('«Избранное» in my order, the starred boards stay in «Доски» too', () => {
+    const list = [b('a', 0, { favorite: true, favoritePosition: 5 }), b('b', 1), b('c', 2, { favorite: true, favoritePosition: 1 })];
+    expect(sidebarTokens(list, [], base)).toEqual(['F', 'f:c', 'f:a', 'A', 'b:a', 'b:b', 'b:c']);
+    expect(favoriteOrder(list).map((x) => x.id)).toEqual(['c', 'a']);
+    // Collapsed: the header only.
+    expect(sidebarTokens(list, [], { ...base, favShut: true })).toEqual(['F', 'A', 'b:a', 'b:b', 'b:c']);
+  });
+
+  it('hidden boards leave «Доски» for a collapsed «Скрытые · n»; the open one stays in place', () => {
+    const list = [b('a', 0), b('b', 1, { hidden: true }), b('m', 2, { categoryId: 'c1', hidden: true })];
+    expect(sidebarTokens(list, cats, base)).toEqual(['A', 'b:a', 'H:2']);
+    expect(sidebarTokens(list, cats, { ...base, hiddenOpen: true })).toEqual(['A', 'b:a', 'H:2', 'x:b', 'x:m']);
+    expect(sidebarTokens(list, cats, { ...base, keep: 'b' })).toEqual(['A', 'b:a', 'b:b', 'H:2']);
+    // A hidden board is never in «Избранное».
+    expect(sidebarTokens([b('a', 0, { favorite: true, hidden: true })], [], base)).toEqual(['A', 'e', 'H:1']);
+  });
+
+  it('every board hidden: a hint; collapsed «Доски»: only the open board, no «Скрытые»', () => {
+    expect(sidebarTokens([b('a', 0, { hidden: true })], [], base)).toEqual(['A', 'e', 'H:1']);
+    const list = [b('a', 0), b('b', 1), b('c', 2, { hidden: true })];
+    expect(sidebarTokens(list, [], { ...base, allShut: true })).toEqual(['A']);
+    expect(sidebarTokens(list, [], { ...base, allShut: true, keep: 'b' })).toEqual(['A', 'b:b']);
   });
 });

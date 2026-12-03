@@ -141,9 +141,12 @@ interface BoardsUiState {
   /** Collapsed board categories (ADR-0058 §1: local to the client), persisted. */
   collapsedCats: Readonly<Record<string, true>>;
   toggleCategory: (categoryId: string) => void;
-  /** «Избранные / Все» of the «Доски» block (CBF-242): workspaces shown in «Избранные», persisted. */
-  favOnly: Readonly<Record<string, true>>;
-  setFavOnly: (workspaceId: string, on: boolean) => void;
+  /**
+   * The boards sidebar's own sections (ADR-0180), local and persisted: `fav:<workspace>` («Избранное»)
+   * and `all:<workspace>` («Доски») when collapsed, `hidden:<workspace>` («Скрытые») when open.
+   */
+  sidebarSections: Readonly<Record<string, true>>;
+  toggleSidebarSection: (key: string) => void;
   /** The task panel's «Комментарии | История» tab (ADR-0091), remembered. */
   activityTab: ActivityTab;
   /** The task's comments: oldest first (default) or newest first (CBF-234); personal. */
@@ -236,14 +239,13 @@ export const useBoardsUi = create<BoardsUiState>()(
           else collapsedCats[id] = true;
           return { collapsedCats };
         }),
-      favOnly: {},
-      setFavOnly: (id, on) =>
+      sidebarSections: {},
+      toggleSidebarSection: (key) =>
         set((s) => {
-          if (!!s.favOnly[id] === on) return {};
-          const favOnly = { ...s.favOnly };
-          if (on) favOnly[id] = true;
-          else delete favOnly[id];
-          return { favOnly };
+          const sidebarSections = { ...s.sidebarSections };
+          if (sidebarSections[key]) delete sidebarSections[key];
+          else sidebarSections[key] = true;
+          return { sidebarSections };
         }),
       activityTab: 'comments',
       commentOrder: 'oldest',
@@ -292,7 +294,7 @@ export const useBoardsUi = create<BoardsUiState>()(
     {
       name: 'calaba-boards-ui',
       version: 1,
-      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroupBy: s.myGroupBy, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, commentOrder: s.commentOrder, collapsedCats: s.collapsedCats, favOnly: s.favOnly, watchersOpen: s.watchersOpen, subtasksCollapsed: s.subtasksCollapsed, subtasksSort: s.subtasksSort, subtasksShowDone: s.subtasksShowDone, gitCommitsOpen: s.gitCommitsOpen, propsWidth: s.propsWidth }),
+      partialize: (s) => ({ boardOf: s.boardOf, prefs: s.prefs, myScope: s.myScope, myCompletion: s.myCompletion, mySort: s.mySort, recentSort: s.recentSort, myGroupBy: s.myGroupBy, myFilter: s.myFilter, lastBoard: s.lastBoard, activityTab: s.activityTab, commentOrder: s.commentOrder, collapsedCats: s.collapsedCats, sidebarSections: s.sidebarSections, watchersOpen: s.watchersOpen, subtasksCollapsed: s.subtasksCollapsed, subtasksSort: s.subtasksSort, subtasksShowDone: s.subtasksShowDone, gitCommitsOpen: s.gitCommitsOpen, propsWidth: s.propsWidth }),
       // A stored value from an older / foreign build must not break the panel.
       merge: (stored, cur) => {
         // `panelWide` (the side panel's ⌘\, gone in 3.4.1) and the old `myGroup` toggle are dropped.
@@ -310,7 +312,8 @@ export const useBoardsUi = create<BoardsUiState>()(
           activityTab: migrateActivityTab(p.activityTab),
           commentOrder: isCommentOrder(p.commentOrder) ? p.commentOrder : 'oldest',
           collapsedCats: cats,
-          favOnly: p.favOnly && typeof p.favOnly === 'object' ? p.favOnly : cur.favOnly,
+          // CBF-242's «Избранные / Все» mode (`favOnly`, never released) is dropped.
+          sidebarSections: p.sidebarSections && typeof p.sidebarSections === 'object' ? p.sidebarSections : cur.sidebarSections,
           watchersOpen: p.watchersOpen === true,
           subtasksCollapsed: p.subtasksCollapsed === true,
           subtasksSort: SUBTASK_SORTS.includes(p.subtasksSort as SubtaskSort) ? (p.subtasksSort as SubtaskSort) : 'manual',

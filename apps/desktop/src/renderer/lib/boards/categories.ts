@@ -50,13 +50,56 @@ export function layoutTokens(layout: Layout, collapsed: Readonly<Record<string, 
   return out;
 }
 
+type SidebarBoard = Pick<Board, 'id' | 'position' | 'categoryId' | 'name' | 'favorite' | 'favoritePosition' | 'hidden'>;
+
+/** My starred boards in my order (ADR-0180): by favoritePosition, then id. A hidden board is never a favourite here. */
+export function favoriteOrder<T extends Pick<Board, 'id' | 'favorite' | 'favoritePosition' | 'hidden'>>(boards: readonly T[]): T[] {
+  return boards.filter((b) => b.favorite && !b.hidden).sort((a, b) => a.favoritePosition - b.favoritePosition || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+export interface SidebarOptions {
+  /** Categories without boards are listed (CREATE_BOARDS: a place to drop into). */
+  showEmpty: boolean;
+  collapsedCats: Readonly<Record<string, true>>;
+  /** «Избранное» collapsed. */
+  favShut: boolean;
+  /** «Доски» collapsed. */
+  allShut: boolean;
+  /** «Скрытые» open. */
+  hiddenOpen: boolean;
+  /** The open board: stays in place in a collapsed section and while hidden, until I leave it. */
+  keep: string;
+}
+
 /**
- * «Избранные» of the «Доски» block (CBF-242): my starred boards, plus `keep` (the open board) so the
- * board I am on stays reachable. `favOnly` off, or nothing starred: all of them.
+ * The boards sidebar as row tokens for one `useShallow` selector (ADR-0180), top to bottom:
+ * - `F` «Избранное» header (only when something is starred), `f:<board>` its rows in my order;
+ * - `A` «Доски» header, then the shared layout without my hidden boards — `h:<category>` /
+ *   `b:<board>` (layoutTokens); `e` when every board is hidden;
+ * - `H:<n>` «Скрытые · n» (n > 0), `x:<board>` its rows while open.
+ * Collapsed «Избранное» shows no rows; collapsed «Доски» keeps only the open board and drops «Скрытые».
  */
-export function shownBoards<T extends Pick<Board, 'id' | 'favorite'>>(boards: readonly T[], favOnly: boolean, keep: string): readonly T[] {
-  if (!favOnly || !boards.some((b) => b.favorite)) return boards;
-  return boards.filter((b) => b.favorite || b.id === keep);
+export function sidebarTokens(boards: readonly SidebarBoard[], categories: readonly BoardCategory[], o: SidebarOptions): string[] {
+  const out: string[] = [];
+  const favs = favoriteOrder(boards);
+  if (favs.length) {
+    out.push('F');
+    if (!o.favShut) for (const b of favs) out.push(`f:${b.id}`);
+  }
+  out.push('A');
+  const shown = boards.filter((b) => !b.hidden || b.id === o.keep);
+  const hidden = boards.filter((b) => b.hidden);
+  if (o.allShut) {
+    if (shown.some((b) => b.id === o.keep)) out.push(`b:${o.keep}`);
+    return out;
+  }
+  out.push(...layoutTokens(boardLayout(shown, categories, o.showEmpty), o.collapsedCats, o.keep));
+  if (hidden.length && !shown.length) out.push('e');
+  if (hidden.length) {
+    out.push(`H:${hidden.length}`);
+    if (o.hiddenOpen) for (const id of boardLayout(hidden, categories, false).flatMap((c) => c.rooms)) out.push(`x:${id}`);
+  }
+  return out;
 }
 
 /** The wire shape of SetBoardOrderRequest.boards from room-order placements. */

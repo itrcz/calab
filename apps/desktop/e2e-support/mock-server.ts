@@ -45,6 +45,7 @@ import {
   CreateTaskChecklistRequestSchema,
   ListBoardCategoriesResponseSchema,
   SetBoardOrderRequestSchema,
+  SetBoardFavoritesRequestSchema,
   SetBoardOrderResponseSchema,
   SetBoardWebhookRequestSchema,
   TaskChecklistResponseSchema,
@@ -9019,6 +9020,11 @@ class MockImpl {
         b().setFavorite(c.params[0] ?? '', me, on);
         noContent(c.res);
       });
+      // ADR-0180: my hidden boards.
+      this.boardRoute(method, '/api/boards/:id/hidden', (c, me) => {
+        b().setHidden(c.params[0] ?? '', me, on);
+        noContent(c.res);
+      });
     }
     this.boardRoute('PUT', '/api/boards/:id/position', (c, me) => {
       const r = parseBody(c, SetBoardPositionRequestSchema);
@@ -9036,6 +9042,10 @@ class MockImpl {
     });
     this.boardRoute('DELETE', '/api/board-categories/:id', (c, me) => {
       b().deleteCategory(c.params[0] ?? '', me);
+      noContent(c.res);
+    });
+    this.boardRoute('PUT', '/api/workspaces/:id/boards/favorites', (c, me) => {
+      b().setFavoriteOrder(c.params[0] ?? '', me, parseBody(c, SetBoardFavoritesRequestSchema).boardIds);
       noContent(c.res);
     });
     this.boardRoute('PUT', '/api/workspaces/:id/boards/order', (c, me) => {

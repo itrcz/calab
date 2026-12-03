@@ -167,8 +167,10 @@ export interface BoardRec {
   personal: Map<string, BoardView[]>;
   /** CBF-68: «Инструкция для ИИ» — only in GET / PATCH answers, never in lists or events. */
   aiInstruction?: string;
-  /** CBF-242: who starred the board (each sees only their own star). */
-  favorites?: Set<string>;
+  /** CBF-242: who starred the board (each sees only their own star) → the place in their order (ADR-0180). */
+  favorites?: Map<string, number>;
+  /** ADR-0180: who hid the board from their sidebar. */
+  hidden?: Set<string>;
 }
 
 export interface TaskRec {
@@ -503,6 +505,8 @@ export class BoardsMock {
     out.openTasks = c.open;
     out.myOpenTasks = o.event ? 0 : c.mine;
     out.favorite = !o.event && !!rec.favorites?.has(userId);
+    out.favoritePosition = o.event ? 0 : (rec.favorites?.get(userId) ?? 0);
+    out.hidden = !o.event && !!rec.hidden?.has(userId);
     out.keyLocked = rec.nextNumber > 1;
     if (!out.estimateScale) out.estimateScale = EstimateScale.FIBONACCI;
     if (!(p & MANAGE_BOARD)) out.permissionOverrides = [];
@@ -886,15 +890,56 @@ export class BoardsMock {
     return this.boardOut(rec, userId, { personal: true });
   }
 
-  /** CBF-242: PUT / DELETE /api/boards/{id}/favorite — my star; BOARD_FAVORITE_UPDATE to me only. */
+  /** CBF-242: PUT / DELETE /api/boards/{id}/favorite — my star (a new one goes last, ADR-0180, and shows a hidden board again); events to me only. */
   setFavorite(id: string, userId: string, on: boolean): void {
     const rec = this.boardFor(id, userId);
     if (rec.board.archivedAt) throw notFound('board not found');
-    rec.favorites ??= new Set();
-    if (on) rec.favorites.add(userId);
-    else rec.favorites.delete(userId);
-    const value = { workspaceId: rec.board.workspaceId, boardId: id, favorite: on };
-    this.host.fanout((u) => (u === userId ? { event: { case: 'boardFavoriteUpdate', value } } : null));
+    rec.favorites ??= new Map();
+    const ws = rec.board.workspaceId;
+    let position = rec.favorites.get(userId) ?? 0;
+    if (on && !rec.favorites.has(userId)) {
+      position = Math.max(-1, ...[...this.boards.values()].map((r) => r.favorites?.get(userId) ?? -1)) + 1;
+      rec.favorites.set(userId, position);
+    } else if (!on) rec.favorites.delete(userId);
+    if (on && rec.hidden?.delete(userId)) this.toMe(userId, { case: 'boardHiddenUpdate', value: { workspaceId: ws, boardId: id, hidden: false } });
+    this.toMe(userId, { case: 'boardFavoriteUpdate', value: { workspaceId: ws, boardId: id, favorite: on, position: on ? position : 0 } });
+  }
+
+  /** ADR-0180: PUT / DELETE /api/boards/{id}/hidden — hide a board from my sidebar (unstars it); events to me only. */
+  setHidden(id: string, userId: string, on: boolean): void {
+    const rec = this.boardFor(id, userId);
+    if (rec.board.archivedAt) throw notFound('board not found');
+    rec.hidden ??= new Set();
+    const ws = rec.board.workspaceId;
+    if (on) {
+      rec.hidden.add(userId);
+      if (rec.favorites?.delete(userId)) this.toMe(userId, { case: 'boardFavoriteUpdate', value: { workspaceId: ws, boardId: id, favorite: false } });
+    } else rec.hidden.delete(userId);
+    this.toMe(userId, { case: 'boardHiddenUpdate', value: { workspaceId: ws, boardId: id, hidden: on } });
+  }
+
+  /** ADR-0180: PUT /api/workspaces/{id}/boards/favorites — my favourite order (listed boards starred, unlisted stars after them). */
+  setFavoriteOrder(wsId: string, userId: string, ids: readonly string[]): void {
+    if (new Set(ids).size !== ids.length) throw invalid('boardIds', 'invalid or duplicate board id');
+    const listed = ids.map((id, i) => {
+      const rec = this.boards.get(id);
+      if (!rec || rec.board.workspaceId !== wsId || rec.board.archivedAt || !this.perms(rec.board, userId)) throw invalid(`boardIds[${i}]`, 'board not found in this workspace');
+      return rec;
+    });
+    const rest = [...this.boards.values()]
+      .filter((r) => r.board.workspaceId === wsId && !r.board.archivedAt && r.favorites?.has(userId) && !ids.includes(r.board.id))
+      .sort((a, b) => (a.favorites?.get(userId) ?? 0) - (b.favorites?.get(userId) ?? 0));
+    const order = [...listed, ...rest];
+    order.forEach((r, i) => {
+      r.favorites ??= new Map();
+      r.favorites.set(userId, i);
+    });
+    for (const r of listed) if (r.hidden?.delete(userId)) this.toMe(userId, { case: 'boardHiddenUpdate', value: { workspaceId: wsId, boardId: r.board.id, hidden: false } });
+    this.toMe(userId, { case: 'boardFavoriteUpdate', value: { workspaceId: wsId, order: order.filter((r) => this.perms(r.board, userId)).map((r) => r.board.id) } });
+  }
+
+  private toMe(userId: string, event: EventInit['event']): void {
+    this.host.fanout((u) => (u === userId ? { event } : null));
   }
 
   moveBoard(id: string, userId: string, index: number, categoryId?: string): Board {

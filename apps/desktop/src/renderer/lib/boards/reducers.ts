@@ -81,17 +81,50 @@ export function upsertBoard(d: BoardsData, board: Board, event = false): Partial
     const mine = prev.views.filter((v) => !v.shared);
     next = { ...board, myOpenTasks: prev.myOpenTasks, views: [...board.views.filter((v) => v.shared), ...mine] };
   }
-  // My star (CBF-242) changes only by setFavorite (my toggle, BOARD_FAVORITE_UPDATE) and READY:
-  // events carry false, and an answer must not undo a toggle still in flight.
-  if (prev && next.favorite !== prev.favorite) next = { ...next, favorite: prev.favorite };
+  // My star, its place and my hidden mark (CBF-242, ADR-0180) change only by my own toggles, their
+  // events (BOARD_FAVORITE_UPDATE, BOARD_HIDDEN_UPDATE) and READY: BOARD_* events carry the zero
+  // values, and an answer must not undo a toggle still in flight.
+  if (prev && (next.favorite !== prev.favorite || next.favoritePosition !== prev.favoritePosition || next.hidden !== prev.hidden)) {
+    next = { ...next, favorite: prev.favorite, favoritePosition: prev.favoritePosition, hidden: prev.hidden };
+  }
   return { boards: { ...d.boards, [board.id]: next } };
 }
 
-/** My star on a board (CBF-242); unknown board or no change: nothing. */
-export function setFavorite(d: BoardsData, boardId: string, on: boolean): Partial<BoardsData> {
+/**
+ * My star on a board (CBF-242); `position` — its place in my order (ADR-0180), kept when omitted.
+ * Unknown board or no change: nothing.
+ */
+export function setFavorite(d: BoardsData, boardId: string, on: boolean, position?: number): Partial<BoardsData> {
   const b = d.boards[boardId];
-  if (!b || b.favorite === on) return {};
-  return { boards: { ...d.boards, [boardId]: { ...b, favorite: on } } };
+  const pos = position ?? b?.favoritePosition ?? 0;
+  if (!b || (b.favorite === on && b.favoritePosition === pos)) return {};
+  return { boards: { ...d.boards, [boardId]: { ...b, favorite: on, favoritePosition: pos } } };
+}
+
+/**
+ * My favourite order of a workspace (ADR-0180): the listed boards are starred at their index, the
+ * workspace's other boards unstarred (the list is the whole order, as BOARD_FAVORITE_UPDATE sends it).
+ */
+export function setFavoriteOrder(d: BoardsData, workspaceId: string, ids: readonly string[]): Partial<BoardsData> {
+  const at = new Map(ids.map((id, i) => [id, i]));
+  let boards: Record<string, Board> | null = null;
+  for (const b of Object.values(d.boards)) {
+    if (b.workspaceId !== workspaceId) continue;
+    const i = at.get(b.id);
+    const favorite = i !== undefined;
+    const favoritePosition = i ?? b.favoritePosition;
+    if (b.favorite === favorite && b.favoritePosition === favoritePosition) continue;
+    boards ??= { ...d.boards };
+    boards[b.id] = { ...b, favorite, favoritePosition };
+  }
+  return boards ? { boards } : {};
+}
+
+/** I hid a board from my sidebar or showed it again (ADR-0180); unknown board or no change: nothing. */
+export function setHidden(d: BoardsData, boardId: string, on: boolean): Partial<BoardsData> {
+  const b = d.boards[boardId];
+  if (!b || b.hidden === on) return {};
+  return { boards: { ...d.boards, [boardId]: { ...b, hidden: on } } };
 }
 
 /** A workspace's boards from READY: others of that workspace go (not visible any more). */

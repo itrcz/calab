@@ -123,6 +123,41 @@ describe('boards mock (ADR-0042)', () => {
     bg.close();
   });
 
+  it('ADR-0180: my favourite order and hidden boards — mine only', async () => {
+    server.reset();
+    const anna = await login();
+    const boris = await login('boris@calaba.test');
+    const ag = await gateway(anna);
+    const bg = await gateway(boris);
+    type FavJ = { id: string; favorite?: boolean; favoritePosition?: number; hidden?: boolean };
+    const list = async (t: string): Promise<FavJ[]> => (await json<{ boards: FavJ[] }>(api(t, `/api/workspaces/${IDS.workspaces.main}/boards`))).boards;
+    const [a, b] = (await list(anna)).map((x) => x.id);
+    if (!a || !b) throw new Error('two boards expected');
+    const put = (t: string, path: string, body?: unknown): Promise<Response> => api(t, path, { method: 'PUT', ...(body !== undefined ? { body } : {}) });
+    expect((await put(anna, `/api/boards/${a}/favorite`)).status).toBe(204);
+    // b first: starred there, a after it.
+    expect((await put(anna, `/api/workspaces/${IDS.workspaces.main}/boards/favorites`, { boardIds: [b] })).status).toBe(204);
+    await wait(50);
+    expect(ag.events.some((e) => e.event.case === 'boardFavoriteUpdate' && e.event.value.order.join() === [b, a].join())).toBe(true);
+    const mine = await list(anna);
+    expect(mine.find((x) => x.id === b)?.favoritePosition ?? 0).toBeLessThan(mine.find((x) => x.id === a)?.favoritePosition ?? 0);
+    expect((await put(anna, `/api/workspaces/${IDS.workspaces.main}/boards/favorites`, { boardIds: ['nope'] })).status).toBe(422);
+    // Hiding unstars; a star shows it again.
+    expect((await put(anna, `/api/boards/${a}/hidden`)).status).toBe(204);
+    await wait(50);
+    expect(ag.events.some((e) => e.event.case === 'boardHiddenUpdate' && e.event.value.boardId === a && e.event.value.hidden)).toBe(true);
+    expect(bg.events.some((e) => e.event.case === 'boardHiddenUpdate' || e.event.case === 'boardFavoriteUpdate')).toBe(false);
+    let x = (await list(anna)).find((y) => y.id === a);
+    expect([!!x?.hidden, !!x?.favorite]).toEqual([true, false]);
+    expect((await list(boris)).find((y) => y.id === a)?.hidden ?? false).toBe(false);
+    expect((await put(anna, `/api/boards/${a}/favorite`)).status).toBe(204);
+    x = (await list(anna)).find((y) => y.id === a);
+    expect([!!x?.hidden, !!x?.favorite]).toEqual([false, true]);
+    expect((await api(anna, `/api/boards/${a}/hidden`, { method: 'DELETE' })).status).toBe(204);
+    ag.close();
+    bg.close();
+  });
+
   it('creates a task, moves it between columns, assigns people with a lead and notes', async () => {
     server.reset();
     const anna = await login();

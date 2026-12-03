@@ -17,6 +17,7 @@ import {
   CreateTaskChecklistRequestSchema,
   ListBoardCategoriesResponseSchema,
   SetBoardOrderRequestSchema,
+  SetBoardFavoritesRequestSchema,
   SetBoardOrderResponseSchema,
   SetBoardWebhookRequestSchema,
   TaskChecklistResponseSchema,
@@ -104,6 +105,11 @@ export const boardsApi = {
   restore: (boardId: string) => call('POST', `/api/boards/${boardId}/restore`, BoardResponseSchema),
   /** The caller's own star (CBF-242): PUT stars, DELETE unstars; idempotent, 204. */
   favorite: (boardId: string, on: boolean) => callEmpty(on ? 'PUT' : 'DELETE', `/api/boards/${boardId}/favorite`),
+  /** My favourite order of a workspace (ADR-0180): listed boards starred in this order; 204. */
+  favoriteOrder: (workspaceId: string, boardIds: readonly string[]) =>
+    callEmpty('PUT', `/api/workspaces/${workspaceId}/boards/favorites`, body(SetBoardFavoritesRequestSchema, { boardIds: [...boardIds] })),
+  /** Hide a board from my sidebar or show it again (ADR-0180); idempotent, 204. */
+  hidden: (boardId: string, on: boolean) => callEmpty(on ? 'PUT' : 'DELETE', `/api/boards/${boardId}/hidden`),
   /** `categoryId` set: into that category ('' = none) at `position` there (ADR-0058 §1). */
   move: (boardId: string, position: number, categoryId?: string) =>
     call('PUT', `/api/boards/${boardId}/position`, BoardResponseSchema, body(SetBoardPositionRequestSchema, { position, ...(categoryId !== undefined ? { categoryId } : {}) })),

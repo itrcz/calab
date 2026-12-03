@@ -21,6 +21,8 @@ import {
   upsertBoard,
   upsertTask,
   setFavorite,
+  setFavoriteOrder,
+  setHidden,
   type BoardsData,
 } from '../lib/boards/reducers';
 import { boardVisible, taskBits } from '../lib/boards/access';
@@ -88,8 +90,12 @@ interface BoardsState extends BoardsData {
   reset: () => void;
   setLoad: (boardId: string, s: LoadState) => void;
   upsertBoard: (b: Board, event?: boolean) => void;
-  /** My star (CBF-242). */
-  setFavorite: (boardId: string, on: boolean) => void;
+  /** My star (CBF-242) and its place in my order (ADR-0180). */
+  setFavorite: (boardId: string, on: boolean, position?: number) => void;
+  /** My whole favourite order of a workspace (ADR-0180). */
+  setFavoriteOrder: (workspaceId: string, ids: readonly string[]) => void;
+  /** A board I hid from my sidebar (ADR-0180). */
+  setHidden: (boardId: string, on: boolean) => void;
   setWorkspaceBoards: (workspaceId: string, list: readonly Board[]) => void;
   removeBoard: (boardId: string) => void;
   setBoardTasks: (boardId: string, list: readonly Task[]) => void;
@@ -129,7 +135,9 @@ export const useBoards = create<BoardsState>()((set) => ({
   reset: () => set({ ...EMPTY_DATA, load: {}, notices: {}, recent: {}, recentRefs: {}, recentSeen: {} }),
   setLoad: (boardId, s) => set((d) => (d.load[boardId] === s ? {} : { load: { ...d.load, [boardId]: s } })),
   upsertBoard: (b, event) => set((d) => upsertBoard(d, b, event)),
-  setFavorite: (id, on) => set((d) => setFavorite(d, id, on)),
+  setFavorite: (id, on, position) => set((d) => setFavorite(d, id, on, position)),
+  setFavoriteOrder: (wsId, ids) => set((d) => setFavoriteOrder(d, wsId, ids)),
+  setHidden: (id, on) => set((d) => setHidden(d, id, on)),
   setWorkspaceBoards: (wsId, list) => set((d) => setWorkspaceBoards(d, wsId, list)),
   removeBoard: (id) =>
     set((d) => {

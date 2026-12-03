@@ -53,7 +53,7 @@ const SavedRow = memo(function SavedRow({ id, workspaceId }: { id: string; works
         type="button"
         onClick={open}
         aria-current={active ? 'page' : undefined}
-        className={cx('flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left text-list mobile:gap-3 mobile:px-3', active ? 'font-medium text-fg' : 'text-muted hover:text-fg')}
+        className={cx('flex h-full min-w-0 flex-1 items-center gap-2 pl-2 pr-1 text-left text-list mobile:gap-3 mobile:px-3', active ? 'font-medium text-fg' : 'text-muted hover:text-fg')}
       >
         <span className="grid shrink-0 place-items-center mobile:size-10 mobile:rounded-full mobile:bg-[var(--color-fill)]">
           <Bookmark className="size-[18px] shrink-0 mobile:size-5" aria-hidden />
@@ -65,7 +65,7 @@ const SavedRow = memo(function SavedRow({ id, workspaceId }: { id: string; works
           <button
             type="button"
             aria-label={t('ts.savedTitle')}
-            className="grid size-6 shrink-0 place-items-center rounded-[var(--radius-icon)] text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover/saved:opacity-100 data-[state=open]:opacity-100 mobile:size-11 mobile:opacity-100"
+            className="mr-0.5 grid size-6 shrink-0 place-items-center rounded-[var(--radius-icon)] text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover/saved:opacity-100 data-[state=open]:opacity-100 mobile:mr-0 mobile:size-11 mobile:opacity-100"
             data-testid="saved-search-menu"
           >
             <Ellipsis className="size-4" aria-hidden />

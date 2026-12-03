@@ -1,8 +1,8 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { TaskActivitySchema, TaskSchema, type Task } from '@calaba/protocol';
+import { BoardSchema, TaskActivitySchema, TaskSchema, type Task } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_DATA, appendActivity, removeTask, setBoardTasks, upsertTask, type BoardsData } from './reducers';
+import { EMPTY_DATA, appendActivity, removeTask, setBoardTasks, setFavorite, setFavoriteOrder, setHidden, upsertBoard, upsertTask, type BoardsData } from './reducers';
 
 const task = (id: string, statusId: string, position: number, p: MessageInitShape<typeof TaskSchema> = {}): Task =>
   create(TaskSchema, { id, boardId: 'b1', workspaceId: 'w1', statusId, position, key: `CAL-${id}`, title: id, roomId: `r-${id}`, ...p });
@@ -109,5 +109,27 @@ describe('board reducers', () => {
     expect(d.activity).toBe(before);
     expect(d.activityGone['t1']).toEqual(['01', '02', '00']);
     expect(appendActivity(d, undefined, '', '')).toEqual({});
+  });
+});
+
+describe('my sidebar marks (CBF-242, ADR-0180)', () => {
+  const board = (id: string, p: MessageInitShape<typeof BoardSchema> = {}) => create(BoardSchema, { id, workspaceId: 'w1', name: id, ...p });
+  const data = (): BoardsData => ({ ...EMPTY_DATA, boards: { a: board('a', { favorite: true, favoritePosition: 0 }), b: board('b'), c: board('c', { workspaceId: 'w2', favorite: true }) } });
+
+  it('a BOARD_UPDATE (zero marks) keeps my star, its place and my hidden mark', () => {
+    let d = data();
+    d = { ...d, ...setHidden(d, 'b', true) };
+    d = { ...d, ...upsertBoard(d, board('a', { name: 'renamed' }), true) };
+    d = { ...d, ...upsertBoard(d, board('b'), true) };
+    expect([d.boards['a']?.favorite, d.boards['a']?.name, d.boards['b']?.hidden]).toEqual([true, 'renamed', true]);
+  });
+
+  it('a whole order stars the listed boards at their index and unstars the rest of that workspace only', () => {
+    let d = data();
+    d = { ...d, ...setFavoriteOrder(d, 'w1', ['b']) };
+    expect([d.boards['a']?.favorite, d.boards['b']?.favorite, d.boards['b']?.favoritePosition, d.boards['c']?.favorite]).toEqual([false, true, 0, true]);
+    expect(setFavoriteOrder(d, 'w1', ['b'])).toEqual({});
+    d = { ...d, ...setFavorite(d, 'a', true, 3) };
+    expect([d.boards['a']?.favorite, d.boards['a']?.favoritePosition]).toEqual([true, 3]);
   });
 });
