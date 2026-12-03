@@ -353,8 +353,16 @@ type UserSettings struct {
 	// The boards sidebar items moved into «Ещё» (ADR-0180), read-only here like calendar_zones:
 	// changed with UpdateMeRequest.board_sidebar_hidden. Default [] (everything shown).
 	BoardSidebarHidden []string `protobuf:"bytes,15,rep,name=board_sidebar_hidden,json=boardSidebarHidden,proto3" json:"board_sidebar_hidden,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The boards sidebar items shown only while their count is above zero (ADR-0180, «Когда есть
+	// счётчик»): the same keys as board_sidebar_hidden; changed with
+	// UpdateMeRequest.board_sidebar_counted. Default [].
+	BoardSidebarCounted []string `protobuf:"bytes,16,rep,name=board_sidebar_counted,json=boardSidebarCounted,proto3" json:"board_sidebar_counted,omitempty"`
+	// My order of the boards sidebar's items (ADR-0180): "<workspace id>/<item key>", the top items
+	// and the groups of every workspace; an item not listed keeps its shared place. Changed with
+	// UpdateMeRequest.board_sidebar_order. Default [] (the shared order).
+	BoardSidebarOrder []string `protobuf:"bytes,17,rep,name=board_sidebar_order,json=boardSidebarOrder,proto3" json:"board_sidebar_order,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *UserSettings) Reset() {
@@ -489,6 +497,20 @@ func (x *UserSettings) GetVoiceMute() *VoiceMute {
 func (x *UserSettings) GetBoardSidebarHidden() []string {
 	if x != nil {
 		return x.BoardSidebarHidden
+	}
+	return nil
+}
+
+func (x *UserSettings) GetBoardSidebarCounted() []string {
+	if x != nil {
+		return x.BoardSidebarCounted
+	}
+	return nil
+}
+
+func (x *UserSettings) GetBoardSidebarOrder() []string {
+	if x != nil {
+		return x.BoardSidebarOrder
 	}
 	return nil
 }
@@ -661,31 +683,33 @@ func (x *CalendarZones) GetZones() []*CalendarZone {
 	return nil
 }
 
-// The boards sidebar items a person moved into «Ещё» (ADR-0180), the same on every device and in
-// every workspace: "my_tasks", "favorites", "boards", "hidden", "archive" and "search:<saved
-// search id>". At most 100 distinct keys of ≤ 64 characters (422 otherwise); unknown keys are
-// kept (a newer client may know them).
-type BoardSidebarHidden struct {
+// A list of boards sidebar item keys of a person (ADR-0180), the same on every device. For
+// board_sidebar_hidden and board_sidebar_counted: "my_tasks", "favorites", "boards", "hidden",
+// "archive", "search:<saved search id>", "cat:<category id>", "folder:<folder id>" — at most 100
+// distinct keys of ≤ 64 characters. For board_sidebar_order: "<workspace id>/<key>" — at most
+// 400 distinct keys of ≤ 128 characters. 422 otherwise; unknown keys are kept (a newer client
+// may know them).
+type BoardSidebarKeys struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []string               `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *BoardSidebarHidden) Reset() {
-	*x = BoardSidebarHidden{}
+func (x *BoardSidebarKeys) Reset() {
+	*x = BoardSidebarKeys{}
 	mi := &file_calaba_v1_user_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *BoardSidebarHidden) String() string {
+func (x *BoardSidebarKeys) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*BoardSidebarHidden) ProtoMessage() {}
+func (*BoardSidebarKeys) ProtoMessage() {}
 
-func (x *BoardSidebarHidden) ProtoReflect() protoreflect.Message {
+func (x *BoardSidebarKeys) ProtoReflect() protoreflect.Message {
 	mi := &file_calaba_v1_user_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -697,12 +721,12 @@ func (x *BoardSidebarHidden) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use BoardSidebarHidden.ProtoReflect.Descriptor instead.
-func (*BoardSidebarHidden) Descriptor() ([]byte, []int) {
+// Deprecated: Use BoardSidebarKeys.ProtoReflect.Descriptor instead.
+func (*BoardSidebarKeys) Descriptor() ([]byte, []int) {
 	return file_calaba_v1_user_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *BoardSidebarHidden) GetItems() []string {
+func (x *BoardSidebarKeys) GetItems() []string {
 	if x != nil {
 		return x.Items
 	}
@@ -1118,9 +1142,14 @@ type UpdateMeRequest struct {
 	// (403).
 	CalendarZones *CalendarZones `protobuf:"bytes,16,opt,name=calendar_zones,json=calendarZones,proto3" json:"calendar_zones,omitempty"`
 	// The boards sidebar items moved into «Ещё» (ADR-0180); unset = unchanged. Not for bots (403).
-	BoardSidebarHidden *BoardSidebarHidden `protobuf:"bytes,17,opt,name=board_sidebar_hidden,json=boardSidebarHidden,proto3" json:"board_sidebar_hidden,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	BoardSidebarHidden *BoardSidebarKeys `protobuf:"bytes,17,opt,name=board_sidebar_hidden,json=boardSidebarHidden,proto3" json:"board_sidebar_hidden,omitempty"`
+	// The boards sidebar items shown only with a count (ADR-0180); unset = unchanged. Not for bots
+	// (403).
+	BoardSidebarCounted *BoardSidebarKeys `protobuf:"bytes,18,opt,name=board_sidebar_counted,json=boardSidebarCounted,proto3" json:"board_sidebar_counted,omitempty"`
+	// My order of the boards sidebar items (ADR-0180); unset = unchanged. Not for bots (403).
+	BoardSidebarOrder *BoardSidebarKeys `protobuf:"bytes,19,opt,name=board_sidebar_order,json=boardSidebarOrder,proto3" json:"board_sidebar_order,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *UpdateMeRequest) Reset() {
@@ -1265,9 +1294,23 @@ func (x *UpdateMeRequest) GetCalendarZones() *CalendarZones {
 	return nil
 }
 
-func (x *UpdateMeRequest) GetBoardSidebarHidden() *BoardSidebarHidden {
+func (x *UpdateMeRequest) GetBoardSidebarHidden() *BoardSidebarKeys {
 	if x != nil {
 		return x.BoardSidebarHidden
+	}
+	return nil
+}
+
+func (x *UpdateMeRequest) GetBoardSidebarCounted() *BoardSidebarKeys {
+	if x != nil {
+		return x.BoardSidebarCounted
+	}
+	return nil
+}
+
+func (x *UpdateMeRequest) GetBoardSidebarOrder() *BoardSidebarKeys {
+	if x != nil {
+		return x.BoardSidebarOrder
 	}
 	return nil
 }
@@ -2097,7 +2140,7 @@ const file_calaba_v1_user_proto_rawDesc = "" +
 	"\x03day\x18\x01 \x01(\rR\x03day\x12\x14\n" +
 	"\x05month\x18\x02 \x01(\rR\x05month\x12\x17\n" +
 	"\x04year\x18\x03 \x01(\rH\x00R\x04year\x88\x01\x01B\a\n" +
-	"\x05_year\"\x88\x06\n" +
+	"\x05_year\"\xec\x06\n" +
 	"\fUserSettings\x12+\n" +
 	"\x11noise_suppression\x18\x01 \x01(\bR\x10noiseSuppression\x120\n" +
 	"\x14unstable_network_red\x18\x02 \x01(\bR\x12unstableNetworkRed\x12$\n" +
@@ -2117,7 +2160,9 @@ const file_calaba_v1_user_proto_rawDesc = "" +
 	"\x0ecalendar_zones\x18\r \x03(\v2\x17.calaba.v1.CalendarZoneR\rcalendarZones\x123\n" +
 	"\n" +
 	"voice_mute\x18\x0e \x01(\v2\x14.calaba.v1.VoiceMuteR\tvoiceMute\x120\n" +
-	"\x14board_sidebar_hidden\x18\x0f \x03(\tR\x12boardSidebarHiddenB\x15\n" +
+	"\x14board_sidebar_hidden\x18\x0f \x03(\tR\x12boardSidebarHidden\x122\n" +
+	"\x15board_sidebar_counted\x18\x10 \x03(\tR\x13boardSidebarCounted\x12.\n" +
+	"\x13board_sidebar_order\x18\x11 \x03(\tR\x11boardSidebarOrderB\x15\n" +
 	"\x13_audio_bitrate_kbps\"x\n" +
 	"\tVoiceMute\x12\x14\n" +
 	"\x05muted\x18\x01 \x01(\bR\x05muted\x12\x1a\n" +
@@ -2128,8 +2173,8 @@ const file_calaba_v1_user_proto_rawDesc = "" +
 	"\x04zone\x18\x01 \x01(\tR\x04zone\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\">\n" +
 	"\rCalendarZones\x12-\n" +
-	"\x05zones\x18\x01 \x03(\v2\x17.calaba.v1.CalendarZoneR\x05zones\"*\n" +
-	"\x12BoardSidebarHidden\x12\x14\n" +
+	"\x05zones\x18\x01 \x03(\v2\x17.calaba.v1.CalendarZoneR\x05zones\"(\n" +
+	"\x10BoardSidebarKeys\x12\x14\n" +
 	"\x05items\x18\x01 \x03(\tR\x05items\"U\n" +
 	"\tWorkHours\x12\x1b\n" +
 	"\tstart_min\x18\x01 \x01(\rR\bstartMin\x12\x17\n" +
@@ -2153,7 +2198,7 @@ const file_calaba_v1_user_proto_rawDesc = "" +
 	"\x06locale\x18\a \x01(\tR\x06locale\x12'\n" +
 	"\x0fbirthday_hidden\x18\b \x01(\bR\x0ebirthdayHidden\".\n" +
 	"\rGetMeResponse\x12\x1d\n" +
-	"\x02me\x18\x01 \x01(\v2\r.calaba.v1.MeR\x02me\"\xb2\b\n" +
+	"\x02me\x18\x01 \x01(\v2\r.calaba.v1.MeR\x02me\"\xce\t\n" +
 	"\x0fUpdateMeRequest\x12&\n" +
 	"\fdisplay_name\x18\x01 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12$\n" +
 	"\vstatus_text\x18\x02 \x01(\tH\x01R\n" +
@@ -2173,8 +2218,10 @@ const file_calaba_v1_user_proto_rawDesc = "" +
 	"\busername\x18\r \x01(\tH\tR\busername\x88\x01\x01\x12@\n" +
 	"\x0ftask_notify_off\x18\x0e \x01(\v2\x18.calaba.v1.TaskNotifyOffR\rtaskNotifyOff\x12C\n" +
 	"\x10task_notify_bots\x18\x0f \x01(\v2\x19.calaba.v1.TaskNotifyBotsR\x0etaskNotifyBots\x12?\n" +
-	"\x0ecalendar_zones\x18\x10 \x01(\v2\x18.calaba.v1.CalendarZonesR\rcalendarZones\x12O\n" +
-	"\x14board_sidebar_hidden\x18\x11 \x01(\v2\x1d.calaba.v1.BoardSidebarHiddenR\x12boardSidebarHiddenB\x0f\n" +
+	"\x0ecalendar_zones\x18\x10 \x01(\v2\x18.calaba.v1.CalendarZonesR\rcalendarZones\x12M\n" +
+	"\x14board_sidebar_hidden\x18\x11 \x01(\v2\x1b.calaba.v1.BoardSidebarKeysR\x12boardSidebarHidden\x12O\n" +
+	"\x15board_sidebar_counted\x18\x12 \x01(\v2\x1b.calaba.v1.BoardSidebarKeysR\x13boardSidebarCounted\x12K\n" +
+	"\x13board_sidebar_order\x18\x13 \x01(\v2\x1b.calaba.v1.BoardSidebarKeysR\x11boardSidebarOrderB\x0f\n" +
 	"\r_display_nameB\x0e\n" +
 	"\f_status_textB\x11\n" +
 	"\x0f_avatar_file_idB\v\n" +
@@ -2258,7 +2305,7 @@ var file_calaba_v1_user_proto_goTypes = []any{
 	(*VoiceMute)(nil),                    // 4: calaba.v1.VoiceMute
 	(*CalendarZone)(nil),                 // 5: calaba.v1.CalendarZone
 	(*CalendarZones)(nil),                // 6: calaba.v1.CalendarZones
-	(*BoardSidebarHidden)(nil),           // 7: calaba.v1.BoardSidebarHidden
+	(*BoardSidebarKeys)(nil),             // 7: calaba.v1.BoardSidebarKeys
 	(*WorkHours)(nil),                    // 8: calaba.v1.WorkHours
 	(*EventReminderSettings)(nil),        // 9: calaba.v1.EventReminderSettings
 	(*TaskNotifyOff)(nil),                // 10: calaba.v1.TaskNotifyOff
@@ -2304,22 +2351,24 @@ var file_calaba_v1_user_proto_depIdxs = []int32{
 	10, // 16: calaba.v1.UpdateMeRequest.task_notify_off:type_name -> calaba.v1.TaskNotifyOff
 	11, // 17: calaba.v1.UpdateMeRequest.task_notify_bots:type_name -> calaba.v1.TaskNotifyBots
 	6,  // 18: calaba.v1.UpdateMeRequest.calendar_zones:type_name -> calaba.v1.CalendarZones
-	7,  // 19: calaba.v1.UpdateMeRequest.board_sidebar_hidden:type_name -> calaba.v1.BoardSidebarHidden
-	31, // 20: calaba.v1.UsernameAvailabilityResponse.reason:type_name -> calaba.v1.ErrorCode
-	12, // 21: calaba.v1.UpdateMeResponse.me:type_name -> calaba.v1.Me
-	30, // 22: calaba.v1.UserNote.updated_at:type_name -> google.protobuf.Timestamp
-	21, // 23: calaba.v1.UserNoteResponse.note:type_name -> calaba.v1.UserNote
-	25, // 24: calaba.v1.ListBirthdaysResponse.birthdays:type_name -> calaba.v1.UpcomingBirthday
-	2,  // 25: calaba.v1.UpcomingBirthday.birthday:type_name -> calaba.v1.Birthday
-	2,  // 26: calaba.v1.UpdateMemberBirthdayRequest.birthday:type_name -> calaba.v1.Birthday
-	28, // 27: calaba.v1.UpdateMemberBirthdayResponse.birthday:type_name -> calaba.v1.MemberBirthday
-	2,  // 28: calaba.v1.MemberBirthday.birthday:type_name -> calaba.v1.Birthday
-	28, // 29: calaba.v1.ListMemberBirthdaysResponse.birthdays:type_name -> calaba.v1.MemberBirthday
-	30, // [30:30] is the sub-list for method output_type
-	30, // [30:30] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	7,  // 19: calaba.v1.UpdateMeRequest.board_sidebar_hidden:type_name -> calaba.v1.BoardSidebarKeys
+	7,  // 20: calaba.v1.UpdateMeRequest.board_sidebar_counted:type_name -> calaba.v1.BoardSidebarKeys
+	7,  // 21: calaba.v1.UpdateMeRequest.board_sidebar_order:type_name -> calaba.v1.BoardSidebarKeys
+	31, // 22: calaba.v1.UsernameAvailabilityResponse.reason:type_name -> calaba.v1.ErrorCode
+	12, // 23: calaba.v1.UpdateMeResponse.me:type_name -> calaba.v1.Me
+	30, // 24: calaba.v1.UserNote.updated_at:type_name -> google.protobuf.Timestamp
+	21, // 25: calaba.v1.UserNoteResponse.note:type_name -> calaba.v1.UserNote
+	25, // 26: calaba.v1.ListBirthdaysResponse.birthdays:type_name -> calaba.v1.UpcomingBirthday
+	2,  // 27: calaba.v1.UpcomingBirthday.birthday:type_name -> calaba.v1.Birthday
+	2,  // 28: calaba.v1.UpdateMemberBirthdayRequest.birthday:type_name -> calaba.v1.Birthday
+	28, // 29: calaba.v1.UpdateMemberBirthdayResponse.birthday:type_name -> calaba.v1.MemberBirthday
+	2,  // 30: calaba.v1.MemberBirthday.birthday:type_name -> calaba.v1.Birthday
+	28, // 31: calaba.v1.ListMemberBirthdaysResponse.birthdays:type_name -> calaba.v1.MemberBirthday
+	32, // [32:32] is the sub-list for method output_type
+	32, // [32:32] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_user_proto_init() }

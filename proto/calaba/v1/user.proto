@@ -98,6 +98,14 @@ message UserSettings {
   // The boards sidebar items moved into «Ещё» (ADR-0180), read-only here like calendar_zones:
   // changed with UpdateMeRequest.board_sidebar_hidden. Default [] (everything shown).
   repeated string board_sidebar_hidden = 15;
+  // The boards sidebar items shown only while their count is above zero (ADR-0180, «Когда есть
+  // счётчик»): the same keys as board_sidebar_hidden; changed with
+  // UpdateMeRequest.board_sidebar_counted. Default [].
+  repeated string board_sidebar_counted = 16;
+  // My order of the boards sidebar's items (ADR-0180): "<workspace id>/<item key>", the top items
+  // and the groups of every workspace; an item not listed keeps its shared place. Changed with
+  // UpdateMeRequest.board_sidebar_order. Default [] (the shared order).
+  repeated string board_sidebar_order = 17;
 }
 
 // The user's last own mic / sound choice in voice (ADR-0168): the next voice session on any of
@@ -127,11 +135,13 @@ message CalendarZones {
   repeated CalendarZone zones = 1;
 }
 
-// The boards sidebar items a person moved into «Ещё» (ADR-0180), the same on every device and in
-// every workspace: "my_tasks", "favorites", "boards", "hidden", "archive" and "search:<saved
-// search id>". At most 100 distinct keys of ≤ 64 characters (422 otherwise); unknown keys are
-// kept (a newer client may know them).
-message BoardSidebarHidden {
+// A list of boards sidebar item keys of a person (ADR-0180), the same on every device. For
+// board_sidebar_hidden and board_sidebar_counted: "my_tasks", "favorites", "boards", "hidden",
+// "archive", "search:<saved search id>", "cat:<category id>", "folder:<folder id>" — at most 100
+// distinct keys of ≤ 64 characters. For board_sidebar_order: "<workspace id>/<key>" — at most
+// 400 distinct keys of ≤ 128 characters. 422 otherwise; unknown keys are kept (a newer client
+// may know them).
+message BoardSidebarKeys {
   repeated string items = 1;
 }
 
@@ -233,7 +243,12 @@ message UpdateMeRequest {
   // (403).
   CalendarZones calendar_zones = 16;
   // The boards sidebar items moved into «Ещё» (ADR-0180); unset = unchanged. Not for bots (403).
-  BoardSidebarHidden board_sidebar_hidden = 17;
+  BoardSidebarKeys board_sidebar_hidden = 17;
+  // The boards sidebar items shown only with a count (ADR-0180); unset = unchanged. Not for bots
+  // (403).
+  BoardSidebarKeys board_sidebar_counted = 18;
+  // My order of the boards sidebar items (ADR-0180); unset = unchanged. Not for bots (403).
+  BoardSidebarKeys board_sidebar_order = 19;
 }
 
 // GET /api/usernames/{name}/available → whether the caller may take the nickname now (the

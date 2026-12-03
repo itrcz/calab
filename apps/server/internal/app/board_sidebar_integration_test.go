@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -389,7 +390,7 @@ func TestBoardFavoriteFolders(t *testing.T) {
 func TestBoardSidebarHidden(t *testing.T) {
 	_, bob, _, _ := setupTeam(t)
 	var me v1.UpdateMeResponse
-	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarHidden{Items: []string{"my_tasks", " search:x ", "my_tasks"}}}, &me)
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarKeys{Items: []string{"my_tasks", " search:x ", "my_tasks"}}}, &me)
 	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"my_tasks", "search:x"}) {
 		t.Fatalf("stored: %v", got)
 	}
@@ -407,11 +408,40 @@ func TestBoardSidebarHidden(t *testing.T) {
 	for i := range long {
 		long[i] = "k" + strconv.Itoa(i)
 	}
-	bob.must(422, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarHidden{Items: long}}, nil)
-	bob.must(422, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarHidden{Items: []string{""}}}, nil)
-	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarHidden{}}, &me)
+	bob.must(422, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarKeys{Items: long}}, nil)
+	bob.must(422, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarKeys{Items: []string{""}}}, nil)
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarKeys{}}, &me)
 	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); len(got) != 0 {
 		t.Fatalf("cleared: %v", got)
+	}
+
+	// «Когда есть счётчик» and my order: set together in one PATCH, each list on its own (an unset
+	// list stays), validated like the hidden one; the order takes longer "<workspace>/<key>" keys.
+	order := []string{"w1/cat:" + strings.Repeat("c", 36), "w1/favorites", "w1/my_tasks"}
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{
+		BoardSidebarHidden:  &v1.BoardSidebarKeys{Items: []string{"archive"}},
+		BoardSidebarCounted: &v1.BoardSidebarKeys{Items: []string{"my_tasks", "favorites", "my_tasks"}},
+		BoardSidebarOrder:   &v1.BoardSidebarKeys{Items: order},
+	}, &me)
+	st := me.GetMe().GetSettings()
+	if !slices.Equal(st.GetBoardSidebarHidden(), []string{"archive"}) || !slices.Equal(st.GetBoardSidebarCounted(), []string{"my_tasks", "favorites"}) || !slices.Equal(st.GetBoardSidebarOrder(), order) {
+		t.Fatalf("stored together: %v / %v / %v", st.GetBoardSidebarHidden(), st.GetBoardSidebarCounted(), st.GetBoardSidebarOrder())
+	}
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarCounted: &v1.BoardSidebarKeys{}}, &me)
+	st = me.GetMe().GetSettings()
+	if len(st.GetBoardSidebarCounted()) != 0 || !slices.Equal(st.GetBoardSidebarHidden(), []string{"archive"}) || len(st.GetBoardSidebarOrder()) != 3 {
+		t.Fatalf("one list changed the others: %v / %v / %v", st.GetBoardSidebarHidden(), st.GetBoardSidebarCounted(), st.GetBoardSidebarOrder())
+	}
+	bob.must(422, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarCounted: &v1.BoardSidebarKeys{Items: long}}, nil)
+	bob.must(422, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarOrder: &v1.BoardSidebarKeys{Items: []string{strings.Repeat("o", 129)}}}, nil)
+	many := make([]string, 401)
+	for i := range many {
+		many[i] = "w/k" + strconv.Itoa(i)
+	}
+	bob.must(422, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarOrder: &v1.BoardSidebarKeys{Items: many}}, nil)
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarOrder: &v1.BoardSidebarKeys{Items: many[:400]}}, &me)
+	if got := me.GetMe().GetSettings().GetBoardSidebarOrder(); len(got) != 400 {
+		t.Fatalf("400 order keys: %d", len(got))
 	}
 }
 

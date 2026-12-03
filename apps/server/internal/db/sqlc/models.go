@@ -2193,6 +2193,8 @@ type User struct {
 	VoiceDeafened                  bool
 	VoiceMuteAt                    *time.Time
 	BoardSidebarHidden             []string
+	BoardSidebarCounted            []string
+	BoardSidebarOrder              []string
 }
 
 type UserAttribution struct {
