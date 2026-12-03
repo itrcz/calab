@@ -129,9 +129,10 @@ export function continueInBrowser(): void {
  * The compact «Открыть в Calab» bar over the opened item (CBF-233): a signed-in web visitor came
  * through an outside content link; the item opens in the web app as before, and the bar offers the
  * desktop app — or, with the remembered «app» choice in effect, fires the deep link right away
- * (`auto`). A once-per-tab memory (sessionStorage, not the address bar: the boards address sync
- * puts /t/<KEY> back while the task is open) keeps a reload from repeating the handoff — the same
- * loop rule DEV-4947 set for the card.
+ * (`auto`). A page reload (or a back/forward return) does not repeat the handoff — the loop rule
+ * DEV-4947 set for the card; a fresh navigation (a link from a chat, the address bar) raises the
+ * bar again, every time (the boards address sync keeps /t/<KEY> in the bar while the task is open,
+ * so the navigation type, not the URL, tells the two apart).
  */
 interface AppHandoffState {
   link: LinkLanding | null;
@@ -141,17 +142,23 @@ interface AppHandoffState {
 
 export const useAppHandoff = create<AppHandoffState>()(() => ({ link: null, auto: false }));
 
-const handoffSeenKey = (url: string): string => `calab-handoff:${url}`;
+/**
+ * Whether this page load is a fresh navigation (a link, the address bar), not a reload or a
+ * back/forward return: only a fresh one may raise the bar (a reload would re-fire the deep link
+ * right after the user left for the app — the DEV-4947 loop).
+ */
+function freshNavigation(): boolean {
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return !nav || nav.type === 'navigate';
+  } catch {
+    return true; // no Navigation API: rather offer than never
+  }
+}
 
 /** Raises the bar for a content link (session.ts, after `skipsLanding` dropped the card). */
 export function showAppHandoff(link: LinkLanding): boolean {
-  if (nativeShell()) return false; // the shell already is the app
-  try {
-    if (sessionStorage.getItem(handoffSeenKey(link.url)) !== null) return false;
-    sessionStorage.setItem(handoffSeenKey(link.url), '1');
-  } catch {
-    // storage blocked: rather offer again on a reload than never
-  }
+  if (nativeShell() || !freshNavigation()) return false; // the shell already is the app / a reload
   useAppHandoff.setState({ link, auto: rememberedChoice() === 'app' });
   return true;
 }

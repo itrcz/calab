@@ -196,31 +196,35 @@ describe('content links of every kind (CBF-233)', () => {
 });
 
 describe('the compact «Открыть в Calab» bar (CBF-233)', () => {
-  it('rises for a content link, once per tab', () => {
-    vi.stubGlobal('sessionStorage', fakeStorage());
+  const freshLoad = (type = 'navigate'): void => {
+    vi.stubGlobal('performance', { getEntriesByType: () => [{ type }] });
+  };
+
+  it('rises for a content link on a fresh navigation, also again for the same link', () => {
+    freshLoad();
     const link = landingFor('https://app.calab.io/t/INV-820');
     expect(link && showAppHandoff(link)).toBe(true);
     expect(useAppHandoff.getState().link?.code).toBe('INV-820');
     expect(useAppHandoff.getState().auto).toBe(false);
 
-    // The boards address sync puts /t/<KEY> back while the task is open: a reload of the same
-    // link in this tab must not raise the bar (or fire the deep link) again.
+    // A second navigation to the same link (the boards address sync keeps /t/<KEY> in the bar
+    // while the task is open) is a fresh visit again: the bar may offer the app again.
     dismissAppHandoff();
-    expect(link && showAppHandoff(link)).toBe(false);
-    expect(useAppHandoff.getState().link).toBeNull();
+    expect(link && showAppHandoff(link)).toBe(true);
   });
 
-  it('a different link in the same tab rises again', () => {
-    vi.stubGlobal('sessionStorage', fakeStorage());
-    const first = landingFor('https://app.calab.io/t/INV-820');
-    const second = landingFor('https://app.calab.io/wiki/0190aaaa-0000-4000-8000-000000000003');
-    expect(first && showAppHandoff(first)).toBe(true);
-    dismissAppHandoff();
-    expect(second && showAppHandoff(second)).toBe(true);
+  it('a reload or a back/forward return does not raise the bar (the DEV-4947 loop rule)', () => {
+    for (const type of ['reload', 'back_forward']) {
+      freshLoad(type);
+      dismissAppHandoff();
+      const link = landingFor('https://app.calab.io/t/INV-820');
+      expect(link && showAppHandoff(link)).toBe(false);
+      expect(useAppHandoff.getState().link).toBeNull();
+    }
   });
 
   it('a remembered «app» choice arrives as auto (fire without a click)', () => {
-    vi.stubGlobal('sessionStorage', fakeStorage());
+    freshLoad();
     vi.stubGlobal('localStorage', fakeStorage());
     setRememberedChoice('app');
     const link = landingFor('https://app.calab.io/t/INV-820');
@@ -235,7 +239,7 @@ describe('the compact «Открыть в Calab» bar (CBF-233)', () => {
       { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148' },
     );
     resetNativeShellForTests();
-    vi.stubGlobal('sessionStorage', fakeStorage());
+    freshLoad();
     const link = landingFor('https://app.calab.io/t/INV-820');
     expect(link && showAppHandoff(link)).toBe(false);
     expect(useAppHandoff.getState().link).toBeNull();
