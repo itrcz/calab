@@ -91,6 +91,7 @@ import { errorText } from '../../lib/api/errors';
 import { VoiceInviteRow, VoiceStatusLine, useStatusLine } from './VoiceRoomRows';
 import { MusicianIcon, SelfVoiceStateIcons, VoiceStateIcons } from '../voice/VoiceStateIcons';
 import { isMobileNow, useMobile } from '../../lib/mobile';
+import { useKeepScroll } from '../../lib/keepScroll';
 import { useChatDrop } from '../chat/useChatDrop';
 import { applyChatDrop } from '../notes/dropActions';
 import type { DropAction, DropTarget } from '../../lib/messageDrag';
@@ -172,7 +173,7 @@ export function Sidebar({ workspaceId }: { workspaceId: string }): ReactNode {
   const me = useSession((s) => s.me?.user?.id ?? '');
   const open = useUi((s) => s.openDialog);
   const mobile = useMobile();
-  const listRef = useRef<HTMLDivElement>(null);
+  const { ref: listRef, attach: attachList } = useKeepScroll<HTMLDivElement>(`rooms:${workspaceId}`);
   const [catDialog, setCatDialog] = useState(false);
   const myRoles = useMemberRoles(workspaceId, me);
   // The mini calendar under the header (ADR-0038 §7) while the «Календарь» tab is on (docs/09 #140);
@@ -212,7 +213,7 @@ export function Sidebar({ workspaceId }: { workspaceId: string }): ReactNode {
         <SidebarMenu workspaceId={workspaceId} onCreateCategory={() => setCatDialog(true)}>
           {/* The bottom island (AppShell) floats over the column's foot: the list ends above it. */}
           <div
-            ref={listRef}
+            ref={attachList}
             className="scrollbar-none relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pt-1"
             style={{ paddingBottom: 'calc(var(--island-height, 0px) + 20px)' }}
             data-testid="room-list"

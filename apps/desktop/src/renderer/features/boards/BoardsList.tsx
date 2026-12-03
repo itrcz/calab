@@ -9,6 +9,7 @@ import { Button, COUNT_SLOT, CountBadge, CountText, Field, Input, Modal, Tip, cx
 import { t } from '../../i18n';
 import { useLongPress } from '../../lib/longPress';
 import { useMobile } from '../../lib/mobile';
+import { useKeepScroll } from '../../lib/keepScroll';
 import { mayCreateBoards } from '../../lib/permissions';
 import { boardLayout, layoutTokens } from '../../lib/boards/categories';
 import { categoryDropAt, roomDropAt, type Layout, type RoomTarget, type Section, type Slot } from '../../lib/roomOrder';
@@ -56,7 +57,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
   const tokens = useBoards(useShallow((s) => layoutTokens(boardLayout(workspaceBoards(s.boards, workspaceId), workspaceCategories(s.categories, workspaceId), creator), collapsed, activeBoard)));
   const live = useBoards((s) => workspaceBoards(s.boards, workspaceId).length);
   const manageAny = useBoards((s) => workspaceBoards(s.boards, workspaceId).some((b) => hasBit(b.permissions, MANAGE_BOARD)));
-  const list = useRef<HTMLDivElement>(null);
+  const { ref: list, attach: attachList } = useKeepScroll<HTMLDivElement>(`boards:${workspaceId}`);
   const [drag, setDrag] = useState<string | null>(null);
   const [line, setLine] = useState<number | null>(null);
   const press = useRef<{ kind: 'board' | 'cat'; id: string; y: number; started: boolean; layout: Layout } | null>(null);
@@ -90,7 +91,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
       at = d;
     }
     if (at) setLine(at.lineY - box.top + el.scrollTop);
-  }, []);
+  }, [list]);
 
   useEffect(() => {
     const move = (e: PointerEvent): void => {
@@ -163,7 +164,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
 
   return (
     <div
-      ref={list}
+      ref={attachList}
       className="scrollbar-none relative min-h-0 flex-1 overflow-y-auto px-2 pt-1 mobile:px-0 mobile:pt-1"
       style={{ paddingBottom: 'calc(var(--island-height, 0px) + 20px)' }}
       onClickCapture={(e) => {
