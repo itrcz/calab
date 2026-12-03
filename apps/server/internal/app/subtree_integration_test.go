@@ -16,7 +16,7 @@ func TestSubtaskDepth(t *testing.T) {
 	b := createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Глубина", Key: "DEP", Template: v1.BoardTemplate_BOARD_TEMPLATE_DEVELOPMENT}, 201)
 	parent := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "корень"}, 201)
 	chain := []*v1.Task{parent}
-	for i := 0; i < 9; i++ {
+	for i := 0; i < 10; i++ {
 		chain = append(chain, createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "уровень", ParentId: chain[len(chain)-1].GetId()}, 201))
 	}
 	// The chain is 10 parent links deep; an 11th is refused, and so is re-parenting the root
