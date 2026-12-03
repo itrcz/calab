@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 /**
  * Web address bar for boards (3.8.0): an open board is `/b/<id>`, an open task `/t/<KEY-N>`, the
- * rest `/`; a reload opens the same place; wiki and meeting addresses are never rewritten.
+ * rest `/`; a reload opens the same place; Back / Forward walk task ↔ board (ADR-0179); wiki and
+ * meeting addresses are never rewritten.
  * Needs an account that may create boards in «E2E web» (CALABA_WEB_LOGIN / CALABA_WEB_PASSWORD,
  * the e2e-app account on app.calab.io). Creates the board «E2E адрес» and deletes it at the end.
  */
@@ -54,6 +55,15 @@ test('address bar: /b/<id>, /t/<KEY-N>, reload keeps it, wiki and meeting links 
     await expect(page.getByTestId('task-panel')).toBeVisible();
     await expect(page).toHaveURL(new RegExp(`/t/${KEY}-\\d+$`));
     const taskPath = new URL(page.url()).pathname;
+
+    // The browser's Back / Forward walk the app (CBF-235, ADR-0179): task → board → task, no reload.
+    await page.goBack();
+    await expect(page.getByTestId('task-panel')).toHaveCount(0);
+    await expect(page.getByTestId('kanban')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${boardPath}$`));
+    await page.goForward();
+    await expect(page.getByTestId('task-panel')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${taskPath}$`));
 
     // Reload: the same task opens again, the address stays.
     await page.reload();
