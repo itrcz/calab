@@ -138,9 +138,16 @@ interface AppHandoffState {
   link: LinkLanding | null;
   /** The remembered «app» choice was in effect on arrival: fire without waiting for a click. */
   auto: boolean;
+  /**
+   * How the bar looks: `offer` — the full card proposing the app (no remembered choice, or «app»);
+   * `fallback` — the small pill for someone who remembered «browser» (DEV-4947): out of the way,
+   * but the way back to the app stays visible (Telegram's pattern: a big offer first, a small
+   * «open in app» chip after the refusal).
+   */
+  mode: 'offer' | 'fallback';
 }
 
-export const useAppHandoff = create<AppHandoffState>()(() => ({ link: null, auto: false }));
+export const useAppHandoff = create<AppHandoffState>()(() => ({ link: null, auto: false, mode: 'offer' }));
 
 /**
  * Whether this page load is a fresh navigation (a link, the address bar), not a reload or a
@@ -159,13 +166,13 @@ function freshNavigation(): boolean {
 /** Raises the bar for a content link (session.ts, after `skipsLanding` dropped the card). */
 export function showAppHandoff(link: LinkLanding): boolean {
   if (nativeShell() || !freshNavigation()) return false; // the shell already is the app / a reload
-  useAppHandoff.setState({ link, auto: rememberedChoice() === 'app' });
+  useAppHandoff.setState({ link, auto: rememberedChoice() === 'app', mode: rememberedChoice() === 'browser' ? 'fallback' : 'offer' });
   return true;
 }
 
 /** Closes the bar («Остаться в браузере», ×): the item stays open in the web app. */
 export function dismissAppHandoff(): void {
-  useAppHandoff.setState({ link: null, auto: false });
+  useAppHandoff.setState({ link: null, auto: false, mode: 'offer' });
 }
 
 /**

@@ -42,7 +42,7 @@ import { installMenu } from './menu';
 import { reconnectGateway, resetGatewaySubscriptions, startGateway, stopGateway, wakeGateway } from './gateway';
 import { handleDeepLink, takePendingInvite } from './links';
 import { resetBoards } from './boards';
-import { dismissAppHandoff, showAppHandoff, showLinkLanding, skipsLanding, useLinkLanding } from './linkLanding';
+import { contentLink, dismissAppHandoff, landingFor, showAppHandoff, showLinkLanding, skipsLanding, useLinkLanding } from './linkLanding';
 import { takeEventPage } from './eventPage';
 import { watchSyncedPrefs } from './profile';
 import { recheckTimeZone, resetTimeZoneSync } from './timezone';
@@ -136,6 +136,12 @@ export async function bootstrap(): Promise<void> {
       useLinkLanding.setState({ link: null });
       landed = false;
       if (s) showAppHandoff(shown);
+    } else if (s && !landed && webLink) {
+      // The card was skipped by a remembered «browser» choice (showLinkLanding, DEV-4947): a
+      // content link still raises the small fallback pill — the way back to the app stays
+      // visible instead of a month of silence (CBF-233).
+      const skipped = landingFor(webLink);
+      if (skipped && contentLink(skipped)) showAppHandoff(skipped);
     }
   } catch (e) {
     log.warn('session restore failed (offline?)', e);

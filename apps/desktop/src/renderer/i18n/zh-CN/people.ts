@@ -211,6 +211,8 @@ export const zhPeople: DictShape<typeof enPeople> = {
   'landing.notFoundHint': '继续在浏览器中使用，或安装 Calab。',
   'landing.inBrowser': '在浏览器中打开',
   'landing.stay': '留在浏览器',
+  'landing.offerTitle': '在 Calab 应用中打开？',
+  'landing.offerHint': '链接已在浏览器中打开 — 应用会直接带你到对应内容。',
   'landing.always': '始终在应用中打开 Calab 链接',
   'landing.invalid': '链接无效或已过期。',
   'landing.taskTitle': '任务链接',

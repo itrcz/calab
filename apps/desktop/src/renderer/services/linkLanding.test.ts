@@ -230,6 +230,17 @@ describe('the compact «Открыть в Calab» bar (CBF-233)', () => {
     const link = landingFor('https://app.calab.io/t/INV-820');
     expect(link && showAppHandoff(link)).toBe(true);
     expect(useAppHandoff.getState().auto).toBe(true);
+    expect(useAppHandoff.getState().mode).toBe('offer');
+  });
+
+  it('a remembered «browser» choice arrives as the small fallback pill, not silence', () => {
+    freshLoad();
+    vi.stubGlobal('localStorage', fakeStorage());
+    setRememberedChoice('browser');
+    const link = landingFor('https://app.calab.io/t/INV-820');
+    expect(link && showAppHandoff(link)).toBe(true);
+    expect(useAppHandoff.getState().mode).toBe('fallback');
+    expect(useAppHandoff.getState().auto).toBe(false);
   });
 
   it('never rises inside a native phone shell', () => {

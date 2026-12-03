@@ -209,6 +209,8 @@ export const ruPeople = {
   'landing.notFoundHint': 'Продолжите в браузере или установите Calab.',
   'landing.inBrowser': 'Открыть в браузере',
   'landing.stay': 'Остаться в браузере',
+  'landing.offerTitle': 'Открыть в приложении Calab?',
+  'landing.offerHint': 'Ссылка уже открыта в браузере — приложение откроет её сразу на нужном месте.',
   'landing.always': 'Всегда открывать ссылки Calab в приложении',
   'landing.invalid': 'Ссылка недействительна или истекла.',
   'landing.taskTitle': 'Ссылка на задачу',

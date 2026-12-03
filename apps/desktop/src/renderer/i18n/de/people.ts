@@ -211,6 +211,8 @@ export const dePeople: DictShape<typeof ruPeople> = {
   'landing.notFoundHint': 'Fahren Sie im Browser fort oder installieren Sie Calab.',
   'landing.inBrowser': 'Im Browser öffnen',
   'landing.stay': 'Im Browser bleiben',
+  'landing.offerTitle': 'In der Calab-App öffnen?',
+  'landing.offerHint': 'Der Link ist schon im Browser offen — die App bringt dich direkt hin.',
   'landing.always': 'Calab-Links immer in der App öffnen',
   'landing.invalid': 'Der Link ist ungültig oder abgelaufen.',
   'landing.taskTitle': 'Aufgabenlink',
