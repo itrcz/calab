@@ -20,8 +20,9 @@ export function useKeepScroll<T extends HTMLElement>(key: string): { ref: RefObj
       off.current = null;
       ref.current = el;
       if (!el) return;
-      const saved = offsets.get(key);
-      if (saved) el.scrollTop = saved;
+      // `?? 0`: the same node can come back under another key (the column stays mounted when the
+      // workspace changes) and must not keep the previous workspace's offset.
+      el.scrollTop = offsets.get(key) ?? 0;
       const onScroll = (): void => {
         offsets.set(key, el.scrollTop);
       };

@@ -52,6 +52,18 @@ describe('useKeepScroll (CBF-237)', () => {
     expect(back.scrollTop).toBe(420);
   });
 
+  it('does not carry an offset to another key on the same node', () => {
+    render('w3', 'rooms');
+    const el = find('rooms:w3');
+    el.scrollTop = 300;
+    el.dispatchEvent(new Event('scroll'));
+    render('w4', 'rooms');
+    expect(find('rooms:w4')).toBe(el);
+    expect(el.scrollTop).toBe(0);
+    render('w3', 'rooms');
+    expect(el.scrollTop).toBe(300);
+  });
+
   it('keeps offsets per key', () => {
     render('w2', 'rooms');
     expect(find('rooms:w2').scrollTop).toBe(0);
