@@ -4,6 +4,7 @@ import { BoardFeature, BoardStatusType, type BoardStatus } from '@calaba/protoco
 import { ChevronDown, ChevronRight, Ellipsis, EyeOff, Palette, Plus, Star, Trash2, Eye, Shapes } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useMobile } from '../../lib/mobile';
 import { Virtuoso } from 'react-virtuoso';
 import { useShallow } from 'zustand/react/shallow';
 import { InlineAdd } from '../../components/CreateButton';
@@ -66,6 +67,7 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
   const statuses = useBoards(useShallow((s) => s.boards[boardId]?.statuses ?? NONE));
   const perms = useBoards((s) => s.boards[boardId]?.permissions);
   const ctx = useMatchCtx(boardId);
+  const mobile = useMobile();
   const disabled = useDisabledFeatures(boardId);
   // «Показывать подзадачи» off: cards of subtasks are not shown (SUBTASKS off: the pref is ignored).
   const noSubs = featureOn(disabled, BoardFeature.SUBTASKS) && !subtasksShown(prefs);
@@ -256,7 +258,7 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardTargetAt, colTargetAt, statuses, boardId]);
 
-  // No scrollbars are drawn, so a plain mouse wheel must reach the columns off to the right (CBF-62).
+  // A plain mouse wheel must reach the columns off to the right (CBF-62); the bar below is the other way in.
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -332,7 +334,7 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
   return (
     <div
       ref={scroller}
-      className="relative flex min-h-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden px-4 pb-3 pt-3 mobile:snap-x mobile:snap-mandatory mobile:scroll-px-4 mobile:px-4"
+      className={cx('relative flex min-h-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden px-4 pb-3 pt-3 mobile:snap-x mobile:snap-mandatory mobile:scroll-px-4 mobile:px-4', !mobile && 'scrollbar-x')}
       onClickCapture={onClickCapture}
       data-testid="kanban"
     >

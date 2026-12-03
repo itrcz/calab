@@ -5124,7 +5124,15 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await win.keyboard.press('Escape');
   await expect(createMenu).toHaveCount(0);
 
+  // CBF-240: columns wider than the board — the horizontal bar sits at the bottom of the visible area (no scrolling down to it).
   const board = win.getByTestId('kanban');
+  await board.evaluate((el) => (el.scrollLeft = 0));
+  const bar = await board.evaluate((el) => ({ thick: el.offsetHeight - el.clientHeight, wide: el.scrollWidth > el.clientWidth, bottom: el.getBoundingClientRect().bottom, view: window.innerHeight }));
+  if (shot.viewport.width > 500) {
+    expect(bar.wide && bar.thick > 0).toBe(true);
+    expect(bar.view - bar.bottom).toBeLessThan(24);
+  }
+  await checkpoint(shot, 'boards-kanban-scrollbar', { axe: false });
   // CBF-236: «Скрывать пустые столбцы» in «Отображение»; with it on the empty columns are gone.
   await win.getByTestId('display-menu').click();
   await expect(win.getByTestId('hide-empty')).toBeVisible();
