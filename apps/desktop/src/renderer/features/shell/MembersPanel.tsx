@@ -475,8 +475,13 @@ const MemberRow = memo(function MemberRow({
       e.preventDefault();
     }
   }, [userId]);
+  // Radix returns focus to the trigger with a plain focus(), which scrolls the column to the row:
+  // after a move into another department that row is far away (CBF-243). So the card's close
+  // restores focus itself — without scrolling, and not at all when another card is taking over.
+  const trigger = useRef<HTMLButtonElement>(null);
   const onCloseAutoFocus = useCallback((e: Event) => {
-    if (switching.current) e.preventDefault();
+    e.preventDefault();
+    if (!switching.current) trigger.current?.focus({ preventScroll: true });
     switching.current = false;
   }, []);
   if (!u) return null;
@@ -566,6 +571,7 @@ const MemberRow = memo(function MemberRow({
       <MemberContextMenu workspaceId={workspaceId} userId={userId}>
         <Popover.Trigger asChild>
           <button
+            ref={trigger}
             type="button"
             aria-label={t('people.openProfile', { name })}
             data-member-row={userId}
