@@ -425,6 +425,7 @@ type BoardFavorite struct {
 	UserID    uuid.UUID
 	BoardID   uuid.UUID
 	CreatedAt time.Time
+	Position  int32
 }
 
 type BoardForm struct {
@@ -472,6 +473,12 @@ type BoardGit struct {
 	ApiTokenEnc   []byte
 	GitlabUrl     string
 	BacklinkError string
+}
+
+type BoardHidden struct {
+	UserID    uuid.UUID
+	BoardID   uuid.UUID
+	CreatedAt time.Time
 }
 
 type BoardLabel struct {

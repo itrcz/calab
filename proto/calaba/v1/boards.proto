@@ -333,6 +333,12 @@ message Board {
   // the caller; false in BOARD_* events (keep the known value). Changes come as
   // BOARD_FAVORITE_UPDATE on the recipient's user channel; nobody else ever sees it.
   bool favorite = 37;
+  // ADR-0180: the place of a starred board in the recipient's own favourite order (smaller
+  // first; compare within a workspace only). Recipient-only like favorite; 0 in BOARD_* events.
+  int32 favorite_position = 38;
+  // ADR-0180: the recipient hid the board from their sidebar (board_hidden). Recipient-only like
+  // favorite; changes come as BOARD_HIDDEN_UPDATE on the recipient's user channel.
+  bool hidden = 39;
 }
 
 // Whether the approval holds the status changes of a board's tasks (ADR-0160).
@@ -1443,8 +1449,34 @@ message BoardDelete {
 // sessions get BOARD_FAVORITE_UPDATE (user channel), nobody else.
 message BoardFavoriteUpdate {
   string workspace_id = 1;
+  // A star or unstar: the board and its new state. Empty in a reorder (ADR-0180).
   string board_id = 2;
   bool favorite = 3;
+  // ADR-0180: a star's place in the caller's order (a new star goes last).
+  int32 position = 4;
+  // ADR-0180: PUT /api/workspaces/{id}/boards/favorites: the caller's favourite boards of the
+  // workspace (the ones they see) in their new order; the listed ones are starred, positions
+  // follow the list. Empty for a single star or unstar.
+  repeated string order = 5;
+}
+
+// ADR-0180: PUT /api/workspaces/{id}/boards/favorites: my favourite boards of the workspace in
+// this order. Each must be a live board of the workspace I see (otherwise 422); a listed board
+// not starred yet is starred there (and no longer hidden). My other favourites of the workspace
+// keep their star and follow the listed ones in their previous order. 204; my sessions get one
+// BOARD_FAVORITE_UPDATE with the full order.
+message SetBoardFavoritesRequest {
+  repeated string board_ids = 1;
+}
+
+// ADR-0180: PUT /api/boards/{id}/hidden hides a board the caller sees from their own sidebar
+// (VIEW_BOARD or task-scoped; otherwise 404), DELETE shows it again; both idempotent, 204.
+// Hiding unstars the board, starring unhides it. The caller's own sessions get
+// BOARD_HIDDEN_UPDATE (user channel), nobody else.
+message BoardHiddenUpdate {
+  string workspace_id = 1;
+  string board_id = 2;
+  bool hidden = 3;
 }
 
 message TaskCreate {

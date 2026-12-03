@@ -13,9 +13,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const addBoardFavorite = `-- name: AddBoardFavorite :exec
-INSERT INTO board_favorites (user_id, board_id) VALUES ($1, $2)
-ON CONFLICT DO NOTHING
+const addBoardFavorite = `-- name: AddBoardFavorite :one
+WITH ins AS (
+    INSERT INTO board_favorites (user_id, board_id, position)
+    SELECT $1::uuid, $2::uuid, coalesce(max(f.position) + 1, 0)::integer
+    FROM board_favorites f WHERE f.user_id = $1::uuid
+    ON CONFLICT DO NOTHING
+    RETURNING position
+)
+SELECT ins.position FROM ins
+UNION ALL
+SELECT f.position FROM board_favorites f WHERE f.user_id = $1::uuid AND f.board_id = $2::uuid
+LIMIT 1
 `
 
 type AddBoardFavoriteParams struct {
@@ -23,9 +32,30 @@ type AddBoardFavoriteParams struct {
 	BoardID uuid.UUID
 }
 
-func (q *Queries) AddBoardFavorite(ctx context.Context, arg AddBoardFavoriteParams) error {
-	_, err := q.db.Exec(ctx, addBoardFavorite, arg.UserID, arg.BoardID)
-	return err
+// Stars a board at the end of the user's order; already starred: unchanged. Returns its place.
+func (q *Queries) AddBoardFavorite(ctx context.Context, arg AddBoardFavoriteParams) (int32, error) {
+	row := q.db.QueryRow(ctx, addBoardFavorite, arg.UserID, arg.BoardID)
+	var position int32
+	err := row.Scan(&position)
+	return position, err
+}
+
+const addBoardHidden = `-- name: AddBoardHidden :execrows
+INSERT INTO board_hidden (user_id, board_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type AddBoardHiddenParams struct {
+	UserID  uuid.UUID
+	BoardID uuid.UUID
+}
+
+func (q *Queries) AddBoardHidden(ctx context.Context, arg AddBoardHiddenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addBoardHidden, arg.UserID, arg.BoardID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const addTaskWatchers = `-- name: AddTaskWatchers :exec
@@ -2019,7 +2049,7 @@ func (q *Queries) ListBoardActivity(ctx context.Context, arg ListBoardActivityPa
 }
 
 const listBoardFavorites = `-- name: ListBoardFavorites :many
-SELECT board_id FROM board_favorites
+SELECT board_id, position FROM board_favorites
 WHERE user_id = $1 AND board_id = ANY($2::uuid[])
 `
 
@@ -2028,9 +2058,46 @@ type ListBoardFavoritesParams struct {
 	BoardIds []uuid.UUID
 }
 
-// The user's favourite boards among the given ones (CBF-242).
-func (q *Queries) ListBoardFavorites(ctx context.Context, arg ListBoardFavoritesParams) ([]uuid.UUID, error) {
+type ListBoardFavoritesRow struct {
+	BoardID  uuid.UUID
+	Position int32
+}
+
+// The user's favourite boards among the given ones (CBF-242) with their place in the user's own
+// order (ADR-0180).
+func (q *Queries) ListBoardFavorites(ctx context.Context, arg ListBoardFavoritesParams) ([]ListBoardFavoritesRow, error) {
 	rows, err := q.db.Query(ctx, listBoardFavorites, arg.UserID, arg.BoardIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBoardFavoritesRow{}
+	for rows.Next() {
+		var i ListBoardFavoritesRow
+		if err := rows.Scan(&i.BoardID, &i.Position); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBoardHidden = `-- name: ListBoardHidden :many
+SELECT board_id FROM board_hidden
+WHERE user_id = $1 AND board_id = ANY($2::uuid[])
+`
+
+type ListBoardHiddenParams struct {
+	UserID   uuid.UUID
+	BoardIds []uuid.UUID
+}
+
+// The boards among the given ones the user hid from their sidebar (ADR-0180).
+func (q *Queries) ListBoardHidden(ctx context.Context, arg ListBoardHiddenParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listBoardHidden, arg.UserID, arg.BoardIds)
 	if err != nil {
 		return nil, err
 	}
@@ -2919,6 +2986,38 @@ func (q *Queries) ListWorkspaceBoardOverrides(ctx context.Context, workspaceID u
 	return items, nil
 }
 
+const listWorkspaceFavorites = `-- name: ListWorkspaceFavorites :many
+SELECT f.board_id FROM board_favorites f JOIN boards b ON b.id = f.board_id
+WHERE f.user_id = $1 AND b.workspace_id = $2 AND b.archived_at IS NULL
+ORDER BY f.position, f.created_at, f.board_id
+`
+
+type ListWorkspaceFavoritesParams struct {
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+}
+
+// The user's favourite live boards of a workspace in the user's order (ADR-0180).
+func (q *Queries) ListWorkspaceFavorites(ctx context.Context, arg ListWorkspaceFavoritesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceFavorites, arg.UserID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var board_id uuid.UUID
+		if err := rows.Scan(&board_id); err != nil {
+			return nil, err
+		}
+		items = append(items, board_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkspaceTaskInvitees = `-- name: ListWorkspaceTaskInvitees :many
 SELECT t.id AS task_id, t.board_id, x.user_id,
        bool_or(x.how = 1)::boolean AS assignee, bool_or(x.how = 2)::boolean AS approver, bool_or(x.how = 3)::boolean AS watcher,
@@ -3197,7 +3296,24 @@ func (q *Queries) PurgeTaskDueNotices(ctx context.Context) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const removeBoardFavorite = `-- name: RemoveBoardFavorite :exec
+const putBoardFavorite = `-- name: PutBoardFavorite :exec
+INSERT INTO board_favorites (user_id, board_id, position) VALUES ($1, $2, $3)
+ON CONFLICT (user_id, board_id) DO UPDATE SET position = EXCLUDED.position
+`
+
+type PutBoardFavoriteParams struct {
+	UserID   uuid.UUID
+	BoardID  uuid.UUID
+	Position int32
+}
+
+// One place of the user's favourite order (ADR-0180); not starred yet: starred there.
+func (q *Queries) PutBoardFavorite(ctx context.Context, arg PutBoardFavoriteParams) error {
+	_, err := q.db.Exec(ctx, putBoardFavorite, arg.UserID, arg.BoardID, arg.Position)
+	return err
+}
+
+const removeBoardFavorite = `-- name: RemoveBoardFavorite :execrows
 DELETE FROM board_favorites WHERE user_id = $1 AND board_id = $2
 `
 
@@ -3206,9 +3322,29 @@ type RemoveBoardFavoriteParams struct {
 	BoardID uuid.UUID
 }
 
-func (q *Queries) RemoveBoardFavorite(ctx context.Context, arg RemoveBoardFavoriteParams) error {
-	_, err := q.db.Exec(ctx, removeBoardFavorite, arg.UserID, arg.BoardID)
-	return err
+func (q *Queries) RemoveBoardFavorite(ctx context.Context, arg RemoveBoardFavoriteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeBoardFavorite, arg.UserID, arg.BoardID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const removeBoardHidden = `-- name: RemoveBoardHidden :execrows
+DELETE FROM board_hidden WHERE user_id = $1 AND board_id = $2
+`
+
+type RemoveBoardHiddenParams struct {
+	UserID  uuid.UUID
+	BoardID uuid.UUID
+}
+
+func (q *Queries) RemoveBoardHidden(ctx context.Context, arg RemoveBoardHiddenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeBoardHidden, arg.UserID, arg.BoardID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const resetTaskApprovals = `-- name: ResetTaskApprovals :many

@@ -376,6 +376,9 @@ message DispatchEvent {
     InboxRead inbox_read = 125;
     // The caller starred or unstarred a board (CBF-242): their user channel only.
     BoardFavoriteUpdate board_favorite_update = 126;
+    // The caller hid a board from their sidebar or showed it again (ADR-0180): their user
+    // channel only.
+    BoardHiddenUpdate board_hidden_update = 127;
   }
 }
 

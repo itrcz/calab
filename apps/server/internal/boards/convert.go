@@ -110,16 +110,18 @@ type boardParts struct {
 	mine       map[uuid.UUID]int64
 	rules      map[uuid.UUID]int64 // automation rules (ADR-0060)
 	favorite   map[uuid.UUID]bool  // the viewer's own stars (CBF-242); none in broadcasts
+	favPos     map[uuid.UUID]int32 // their place in the viewer's order (ADR-0180)
+	hidden     map[uuid.UUID]bool  // boards the viewer hid from their sidebar (ADR-0180)
 }
 
 // loadParts loads statuses, labels, milestones, views (shared, plus viewer's own with
-// personal), overrides, open-task counts (mine: assigned to viewer) and the viewer's stars of
-// the boards.
+// personal), overrides, open-task counts (mine: assigned to viewer) and the viewer's stars and
+// hidden marks of the boards.
 func loadParts(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID, viewer uuid.UUID, personal bool) (boardParts, error) {
 	p := boardParts{statuses: map[uuid.UUID][]sqlc.BoardStatus{}, labels: map[uuid.UUID][]sqlc.BoardLabel{},
 		milestones: map[uuid.UUID][]sqlc.BoardMilestone{}, projects: map[uuid.UUID][]sqlc.BoardProject{}, views: map[uuid.UUID][]sqlc.BoardView{},
 		overrides: map[uuid.UUID][]sqlc.BoardPermission{}, open: map[uuid.UUID]int64{}, mine: map[uuid.UUID]int64{}, rules: map[uuid.UUID]int64{},
-		favorite: map[uuid.UUID]bool{}}
+		favorite: map[uuid.UUID]bool{}, favPos: map[uuid.UUID]int32{}, hidden: map[uuid.UUID]bool{}}
 	if len(ids) == 0 {
 		return p, nil
 	}
@@ -188,8 +190,16 @@ func loadParts(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID, viewer uui
 		if err != nil {
 			return p, err
 		}
-		for _, id := range favs {
-			p.favorite[id] = true
+		for _, f := range favs {
+			p.favorite[f.BoardID] = true
+			p.favPos[f.BoardID] = f.Position
+		}
+		hid, err := q.ListBoardHidden(ctx, sqlc.ListBoardHiddenParams{UserID: viewer, BoardIds: ids})
+		if err != nil {
+			return p, err
+		}
+		for _, id := range hid {
+			p.hidden[id] = true
 		}
 	}
 	return p, nil
@@ -213,6 +223,8 @@ func boardProto(b sqlc.Board, p boardParts, bits perm.Bits, scoped bool) *v1.Boa
 		HumansOnly:                 b.HumansOnly,
 		PlanRequired:               b.PlanRequired,
 		Favorite:                   p.favorite[b.ID],
+		FavoritePosition:           p.favPos[b.ID],
+		Hidden:                     p.hidden[b.ID],
 	}
 	for _, s := range p.statuses[b.ID] {
 		out.Statuses = append(out.Statuses, status(s))

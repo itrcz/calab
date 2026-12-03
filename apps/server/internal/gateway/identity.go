@@ -324,6 +324,9 @@ var eventScope = map[protoreflect.Name]bool{
 	// The caller starred or unstarred a board (CBF-242): their user channel only; carries the
 	// workspace and the board, so it is lease-gated by that workspace like every scoped event.
 	"board_favorite_update": true,
+	// The caller hid a board from their sidebar or showed it again (ADR-0180): like
+	// board_favorite_update.
+	"board_hidden_update": true,
 }
 
 // knownScopedEvent: the variant is explicitly classified as workspace-scoped; an absent

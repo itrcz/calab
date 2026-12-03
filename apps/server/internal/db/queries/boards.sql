@@ -385,16 +385,50 @@ WHERE board_id = ANY(sqlc.arg('board_ids')::uuid[])
 ORDER BY board_id, position, id;
 
 -- name: ListBoardFavorites :many
--- The user's favourite boards among the given ones (CBF-242).
-SELECT board_id FROM board_favorites
+-- The user's favourite boards among the given ones (CBF-242) with their place in the user's own
+-- order (ADR-0180).
+SELECT board_id, position FROM board_favorites
 WHERE user_id = sqlc.arg('user_id') AND board_id = ANY(sqlc.arg('board_ids')::uuid[]);
 
--- name: AddBoardFavorite :exec
-INSERT INTO board_favorites (user_id, board_id) VALUES (sqlc.arg('user_id'), sqlc.arg('board_id'))
+-- name: AddBoardFavorite :one
+-- Stars a board at the end of the user's order; already starred: unchanged. Returns its place.
+WITH ins AS (
+    INSERT INTO board_favorites (user_id, board_id, position)
+    SELECT sqlc.arg('user_id')::uuid, sqlc.arg('board_id')::uuid, coalesce(max(f.position) + 1, 0)::integer
+    FROM board_favorites f WHERE f.user_id = sqlc.arg('user_id')::uuid
+    ON CONFLICT DO NOTHING
+    RETURNING position
+)
+SELECT ins.position FROM ins
+UNION ALL
+SELECT f.position FROM board_favorites f WHERE f.user_id = sqlc.arg('user_id')::uuid AND f.board_id = sqlc.arg('board_id')::uuid
+LIMIT 1;
+
+-- name: RemoveBoardFavorite :execrows
+DELETE FROM board_favorites WHERE user_id = sqlc.arg('user_id') AND board_id = sqlc.arg('board_id');
+
+-- name: PutBoardFavorite :exec
+-- One place of the user's favourite order (ADR-0180); not starred yet: starred there.
+INSERT INTO board_favorites (user_id, board_id, position) VALUES (sqlc.arg('user_id'), sqlc.arg('board_id'), sqlc.arg('position'))
+ON CONFLICT (user_id, board_id) DO UPDATE SET position = EXCLUDED.position;
+
+-- name: ListWorkspaceFavorites :many
+-- The user's favourite live boards of a workspace in the user's order (ADR-0180).
+SELECT f.board_id FROM board_favorites f JOIN boards b ON b.id = f.board_id
+WHERE f.user_id = sqlc.arg('user_id') AND b.workspace_id = sqlc.arg('workspace_id') AND b.archived_at IS NULL
+ORDER BY f.position, f.created_at, f.board_id;
+
+-- name: ListBoardHidden :many
+-- The boards among the given ones the user hid from their sidebar (ADR-0180).
+SELECT board_id FROM board_hidden
+WHERE user_id = sqlc.arg('user_id') AND board_id = ANY(sqlc.arg('board_ids')::uuid[]);
+
+-- name: AddBoardHidden :execrows
+INSERT INTO board_hidden (user_id, board_id) VALUES (sqlc.arg('user_id'), sqlc.arg('board_id'))
 ON CONFLICT DO NOTHING;
 
--- name: RemoveBoardFavorite :exec
-DELETE FROM board_favorites WHERE user_id = sqlc.arg('user_id') AND board_id = sqlc.arg('board_id');
+-- name: RemoveBoardHidden :execrows
+DELETE FROM board_hidden WHERE user_id = sqlc.arg('user_id') AND board_id = sqlc.arg('board_id');
 
 -- name: GetBoardView :one
 SELECT * FROM board_views WHERE id = $1 AND board_id = $2;
