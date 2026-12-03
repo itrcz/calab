@@ -417,6 +417,9 @@ func (s *Service) setFavorite(on bool) func(http.ResponseWriter, *http.Request) 
 				_, err := q.RemoveBoardFavorite(r.Context(), sqlc.RemoveBoardFavoriteParams{UserID: me, BoardID: id})
 				return err
 			}
+			if err := q.LockBoardFavorites(r.Context(), me); err != nil {
+				return err
+			}
 			var err error
 			if pos, err = q.AddBoardFavorite(r.Context(), sqlc.AddBoardFavoriteParams{UserID: me, BoardID: id}); err != nil {
 				return err
@@ -452,6 +455,9 @@ func (s *Service) setHidden(on bool) func(http.ResponseWriter, *http.Request) er
 		if err := s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 			if !on {
 				_, err := q.RemoveBoardHidden(r.Context(), sqlc.RemoveBoardHiddenParams{UserID: me, BoardID: id})
+				return err
+			}
+			if err := q.LockBoardFavorites(r.Context(), me); err != nil {
 				return err
 			}
 			if _, err := q.AddBoardHidden(r.Context(), sqlc.AddBoardHiddenParams{UserID: me, BoardID: id}); err != nil {
@@ -526,6 +532,9 @@ func (s *Service) setFavorites(w http.ResponseWriter, r *http.Request) error {
 	var order []uuid.UUID
 	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 		unhid = nil
+		if err := q.LockBoardFavorites(r.Context(), me); err != nil {
+			return err
+		}
 		cur, err := q.ListWorkspaceFavorites(r.Context(), sqlc.ListWorkspaceFavoritesParams{UserID: me, WorkspaceID: wsID})
 		if err != nil {
 			return err

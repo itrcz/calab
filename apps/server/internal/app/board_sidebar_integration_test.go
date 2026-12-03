@@ -3,11 +3,19 @@
 package app_test
 
 import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
 	"slices"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 // favOrder: the caller's favourite boards of the workspace by favoritePosition.
@@ -171,5 +179,64 @@ func TestBoardHidden(t *testing.T) {
 	}
 	if !hidden {
 		t.Fatal("READY: not hidden")
+	}
+}
+
+// TestBoardFavoritesConcurrent (ADR-0180): reorders in opposite orders, stars and hides racing
+// each other neither fail (a deadlock would surface as 500) nor give two boards one place.
+func TestBoardFavoritesConcurrent(t *testing.T) {
+	o, bob, ws, _ := setupTeam(t)
+	wid := ws.GetId()
+	var ids []string
+	for i, k := range []string{"FCA", "FCB", "FCC", "FCD"} {
+		ids = append(ids, createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Гонка " + strconv.Itoa(i), Key: k}, 201).GetId())
+	}
+	rev := slices.Clone(ids)
+	slices.Reverse(rev)
+	put := func(path string, in proto.Message) (int, error) {
+		var body io.Reader = http.NoBody
+		if in != nil {
+			raw, err := protojson.Marshal(in)
+			if err != nil {
+				return 0, err
+			}
+			body = bytes.NewReader(raw)
+		}
+		req, _ := http.NewRequestWithContext(context.Background(), "PUT", srv.URL+path, body)
+		req.Header.Set("Authorization", "Bearer "+bob.token)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0, err
+		}
+		_ = resp.Body.Close()
+		return resp.StatusCode, nil
+	}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() {
+			path, in := "/api/workspaces/"+wid+"/boards/favorites", proto.Message(&v1.SetBoardFavoritesRequest{BoardIds: ids})
+			switch i % 4 {
+			case 1:
+				in = &v1.SetBoardFavoritesRequest{BoardIds: rev}
+			case 2:
+				path, in = "/api/boards/"+ids[i%len(ids)]+"/favorite", nil
+			case 3:
+				path, in = "/api/boards/"+ids[i%len(ids)]+"/hidden", nil
+			}
+			if code, err := put(path, in); err != nil || code != 204 {
+				t.Errorf("PUT %s: %d %v", path, code, err)
+			}
+		})
+	}
+	wg.Wait()
+	seen := map[int32]bool{}
+	for _, b := range listBoards(t, bob, wid) {
+		if b.GetFavorite() {
+			if seen[b.GetFavoritePosition()] {
+				t.Fatalf("two favourites at place %d", b.GetFavoritePosition())
+			}
+			seen[b.GetFavoritePosition()] = true
+		}
 	}
 }

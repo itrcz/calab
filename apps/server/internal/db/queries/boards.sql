@@ -390,6 +390,11 @@ ORDER BY board_id, position, id;
 SELECT board_id, position FROM board_favorites
 WHERE user_id = sqlc.arg('user_id') AND board_id = ANY(sqlc.arg('board_ids')::uuid[]);
 
+-- name: LockBoardFavorites :exec
+-- Serializes changes of one user's favourite order and hidden boards (ADR-0180): concurrent
+-- reorders, stars and hides neither deadlock on each other's rows nor hand out one "last" place.
+SELECT pg_advisory_xact_lock(hashtextextended('calaba.board_favorites:' || sqlc.arg('user_id')::uuid::text, 0));
+
 -- name: AddBoardFavorite :one
 -- Stars a board at the end of the user's order; already starred: unchanged. Returns its place.
 WITH ins AS (

@@ -3115,6 +3115,17 @@ func (q *Queries) ListWorkspaceTaskRooms(ctx context.Context, workspaceID uuid.U
 	return items, nil
 }
 
+const lockBoardFavorites = `-- name: LockBoardFavorites :exec
+SELECT pg_advisory_xact_lock(hashtextextended('calaba.board_favorites:' || $1::uuid::text, 0))
+`
+
+// Serializes changes of one user's favourite order and hidden boards (ADR-0180): concurrent
+// reorders, stars and hides neither deadlock on each other's rows nor hand out one "last" place.
+func (q *Queries) LockBoardFavorites(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockBoardFavorites, userID)
+	return err
+}
+
 const lockBoards = `-- name: LockBoards :exec
 SELECT pg_advisory_xact_lock(hashtext('calaba.boards:' || $1::text))
 `
