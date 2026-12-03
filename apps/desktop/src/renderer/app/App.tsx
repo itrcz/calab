@@ -18,6 +18,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { Spinner } from '../components/ui';
 import { AuthScreen } from '../features/auth/AuthScreen';
+import { AppHandoffBar } from '../features/auth/AppHandoff';
 import { LinkLandingScreen } from '../features/auth/LinkLanding';
 import { OfflineScreen, TooManySessions } from '../features/auth/SessionScreens';
 import { AppShell } from '../features/shell/AppShell';
@@ -148,6 +149,9 @@ export function App(): ReactNode {
       <TooltipP.Provider delayDuration={400} skipDelayDuration={300}>
         {screen}
         {status === 'authed' ? <Dialogs /> : null}
+        {/* «Открыть в Calab» over an outside content link's item (CBF-233); web only, and not
+            over the «too many sessions» / guest-waiting screens. */}
+        {status === 'authed' && !tooMany && !waiting ? <AppHandoffBar /> : null}
         {/* One-to-one calls (ADR-0034): «Вызов…» / «Входящий звонок» over everything. */}
         {status === 'authed' ? <CallLayer /> : null}
         {status === 'authed' ? <KnockToasts /> : null}

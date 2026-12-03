@@ -100,8 +100,10 @@ export function LinkLandingScreen({ link }: { link: LinkLanding }): ReactNode {
             <RoomPreview code={link.code} authed={authed} />
           ) : link.kind === 't' ? (
             <TaskPreview taskKey={link.code} />
-          ) : (
+          ) : link.kind === 'join' ? (
             <WorkspacePreview code={link.code} authed={authed} />
+          ) : (
+            <ContentPreview kind={link.kind} code={link.code} />
           )}
 
           <div role="status" aria-live="polite" className={cx('text-center text-body', state === 'idle' && 'sr-only')} data-testid="link-landing-status">
@@ -182,6 +184,26 @@ function TaskPreview({ taskKey }: { taskKey: string }): ReactNode {
         <p className="text-body text-muted">{t('landing.taskTitle')}</p>
         <h1 className="mt-1 max-w-full truncate text-title font-semibold" title={taskKey}>
           {taskKey}
+        </h1>
+        <p className="mt-0.5 text-body text-muted">{t('landing.taskGeneric')}</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A board / message / wiki / Disk link (CBF-233): like the task card — just the item's address, no
+ * server data (the card may be visited without a session) — with the link's kind in the title.
+ */
+function ContentPreview({ kind, code }: { kind: 'b' | 'm' | 'wiki' | 'disk'; code: string }): ReactNode {
+  const title =
+    kind === 'b' ? t('landing.boardTitle') : kind === 'm' ? t('landing.messageTitle') : kind === 'wiki' ? t('landing.wikiTitle') : t('landing.diskTitle');
+  return (
+    <div className="flex flex-col items-center gap-3 text-center">
+      <div className="flex max-w-full flex-col items-center">
+        <p className="text-body text-muted">{title}</p>
+        <h1 className="mt-1 max-w-full truncate text-title font-semibold" title={code}>
+          {code}
         </h1>
         <p className="mt-0.5 text-body text-muted">{t('landing.taskGeneric')}</p>
       </div>

@@ -1,12 +1,16 @@
 import { create } from 'zustand';
+import type { LinkKind } from '../lib/appLaunch';
 import { nativeShell } from '../platform/nativeShell';
-import { handleDeepLink, parseBoardLink, parseInviteCode, parseRoomInviteCode } from './links';
+import { handleDeepLink, parseBoardLink, parseDiskLink, parseInviteCode, parseMessageLink, parseRoomInviteCode, parseWikiLink } from './links';
 
 /**
  * Web link page (docs/09 #53): `https://<server>/join/<code>` and `/r/<code>` first show a card —
  * «Открыть в Calab» / «Продолжить в браузере» / «Скачать приложение» — instead of jumping straight
  * into the web flow. `/t/<KEY-N>` (a task link copied by hand and sent through a messenger, CBF-40)
- * gets the same card, but only for a visitor without a web session (see `skipsLanding`). Web only: the desktop app handles `calab://` and pasted https links directly.
+ * and the other content links of CBF-233 (`/b/`, `/m/`, `/wiki/`, `/disk/`) get the same card, but
+ * only for a visitor without a web session (see `skipsLanding`): someone signed in gets the compact
+ * handoff bar over the opened item instead. Web only: the desktop app handles `calab://` and pasted
+ * https links directly.
  *
  * Two cases skip the card and hand the link straight to `handleDeepLink` (DEV-4947): inside a
  * native phone shell (`nativeShell()`, ADR-0142) the shell already is the app — «Открыть в Calab»
@@ -15,7 +19,7 @@ import { handleDeepLink, parseBoardLink, parseInviteCode, parseRoomInviteCode } 
  * days) gets the browser flow again without being asked.
  */
 export interface LinkLanding {
-  kind: 'join' | 'r' | 't';
+  kind: LinkKind;
   code: string;
   /** The link as the app flow takes it (`handleDeepLink`). */
   url: string;
@@ -27,22 +31,60 @@ interface LinkLandingState {
 
 export const useLinkLanding = create<LinkLandingState>()(() => ({ link: null }));
 
+/** The link's path starts with `prefix` on any host (`https://<server>/t/KEY…`, CBF-233). */
+function isPath(url: string, prefix: string): boolean {
+  return new RegExp(`^https?://[^/\\s]+${prefix}`).test(url);
+}
+
 export function landingFor(url: string): LinkLanding | null {
   const room = parseRoomInviteCode(url);
   if (room) return { kind: 'r', code: room, url };
-  const board = /\/t\/[^/]+\/?(?:[?#].*)?$/.test(url) ? parseBoardLink(url) : null;
-  if (board?.kind === 'task') return { kind: 't', code: board.id, url };
+  if (isPath(url, '/t/')) {
+    const board = parseBoardLink(url);
+    if (board?.kind === 'task') return { kind: 't', code: board.id, url };
+  }
+  if (isPath(url, '/b/')) {
+    const board = parseBoardLink(url);
+    if (board?.kind === 'board') return { kind: 'b', code: board.id, url };
+  }
+  if (isPath(url, '/m/')) {
+    const msg = parseMessageLink(url);
+    if (msg) return { kind: 'm', code: `${msg.roomId}/${msg.messageId}`, url };
+  }
+  if (isPath(url, '/wiki/')) {
+    const wiki = parseWikiLink(url);
+    if (wiki) return { kind: 'wiki', code: wiki, url };
+  }
+  if (isPath(url, '/disk/')) {
+    const disk = parseDiskLink(url);
+    if (disk) return { kind: 'disk', code: disk, url };
+  }
   // Bare codes are not links: the landing is for /join/<code> URLs only.
   const code = /\/join\//.test(url) ? parseInviteCode(url) : null;
   return code ? { kind: 'join', code, url } : null;
 }
 
 /**
- * A task link opens the card straight away for someone already signed in on the web (the card is
- * for links coming from outside: messengers, mail). Join / room links always show it (docs/09 #53).
+ * A content link (task, board, message, wiki page, Disk item, CBF-233): the full-screen card is
+ * for outside visitors; someone already signed in on the web gets the compact handoff bar over the
+ * opened item instead. Join / room links always show the card (docs/09 #53) — the web flow
+ * (login / guest screen / join dialog) starts from it.
+ */
+export function contentLink(link: LinkLanding): boolean {
+  return link.kind !== 'join' && link.kind !== 'r';
+}
+
+/**
+ * A content link for someone already signed in on the web skips the card (CBF-40): the item opens
+ * in the web app right away and `showAppHandoff` (called by the same boot path, session.ts) offers
+ * the desktop app as a compact bar instead of a full-screen card (CBF-233).
+ *
+ * A `/disk/` link for a visitor without a session skips the card too (CBF-201): the login screen's
+ * «Это внутренняя ссылка Calab» hint explains the address better than a card that cannot preview
+ * anything — the id never resolves without a session.
  */
 export function skipsLanding(link: LinkLanding, signedIn: boolean): boolean {
-  return link.kind === 't' && signedIn;
+  return signedIn ? contentLink(link) : link.kind === 'disk';
 }
 
 /**
@@ -81,6 +123,56 @@ export function continueInBrowser(): void {
   useLinkLanding.setState({ link: null });
   clearLinkAddressBar();
   handleDeepLink(link.url);
+}
+
+/**
+ * The compact «Открыть в Calab» bar over the opened item (CBF-233): a signed-in web visitor came
+ * through an outside content link; the item opens in the web app as before, and the bar offers the
+ * desktop app — or, with the remembered «app» choice in effect, fires the deep link right away
+ * (`auto`). A page reload (or a back/forward return) does not repeat the handoff — the loop rule
+ * DEV-4947 set for the card; a fresh navigation (a link from a chat, the address bar) raises the
+ * bar again, every time (the boards address sync keeps /t/<KEY> in the bar while the task is open,
+ * so the navigation type, not the URL, tells the two apart).
+ */
+interface AppHandoffState {
+  link: LinkLanding | null;
+  /** The remembered «app» choice was in effect on arrival: fire without waiting for a click. */
+  auto: boolean;
+  /**
+   * How the bar looks: `offer` — the full card proposing the app (no remembered choice, or «app»);
+   * `fallback` — the small pill for someone who remembered «browser» (DEV-4947): out of the way,
+   * but the way back to the app stays visible (Telegram's pattern: a big offer first, a small
+   * «open in app» chip after the refusal).
+   */
+  mode: 'offer' | 'fallback';
+}
+
+export const useAppHandoff = create<AppHandoffState>()(() => ({ link: null, auto: false, mode: 'offer' }));
+
+/**
+ * Whether this page load is a fresh navigation (a link, the address bar), not a reload or a
+ * back/forward return: only a fresh one may raise the bar (a reload would re-fire the deep link
+ * right after the user left for the app — the DEV-4947 loop).
+ */
+function freshNavigation(): boolean {
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    return !nav || nav.type === 'navigate';
+  } catch {
+    return true; // no Navigation API: rather offer than never
+  }
+}
+
+/** Raises the bar for a content link (session.ts, after `skipsLanding` dropped the card). */
+export function showAppHandoff(link: LinkLanding): boolean {
+  if (nativeShell() || !freshNavigation()) return false; // the shell already is the app / a reload
+  useAppHandoff.setState({ link, auto: rememberedChoice() === 'app', mode: rememberedChoice() === 'browser' ? 'fallback' : 'offer' });
+  return true;
+}
+
+/** Closes the bar («Остаться в браузере», ×): the item stays open in the web app. */
+export function dismissAppHandoff(): void {
+  useAppHandoff.setState({ link: null, auto: false, mode: 'offer' });
 }
 
 /**

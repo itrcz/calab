@@ -6,7 +6,7 @@ vi.mock('../stores/session', () => ({ useSession: { getState: () => ({ status: '
 vi.mock('../stores/ui', () => ({ useUi: { getState: () => ({ openDialog: () => undefined }) } }));
 vi.mock('../features/people/roomLink', () => ({ openRoomLink: (c: string) => handled.push(`room:${c}`) }));
 
-const { continueInBrowser, landingFor, rememberedChoice, setRememberedChoice, showLinkLanding, skipsLanding, useLinkLanding } = await import('./linkLanding');
+const { continueInBrowser, dismissAppHandoff, landingFor, rememberedChoice, setRememberedChoice, showAppHandoff, showLinkLanding, skipsLanding, useAppHandoff, useLinkLanding } = await import('./linkLanding');
 
 /** A fake localStorage, same shape as the real one (see `nativeShell.test.ts` for the bridge pattern). */
 function fakeStorage(): { getItem: (k: string) => string | null; setItem: (k: string, v: string) => void; removeItem: (k: string) => void } {
@@ -23,6 +23,7 @@ afterEach(() => {
   vi.useRealTimers();
   resetNativeShellForTests();
   useLinkLanding.setState({ link: null });
+  dismissAppHandoff();
   handled.length = 0;
 });
 
@@ -151,14 +152,107 @@ describe('task links on the web landing (CBF-40)', () => {
     expect(landingFor('https://app.calab.io/t/inv-820')).toEqual({ kind: 't', code: 'INV-820', url: 'https://app.calab.io/t/inv-820' });
     expect(landingFor('https://app.calab.io/t/INV-812/')).toMatchObject({ kind: 't', code: 'INV-812' });
     expect(landingFor('https://app.calab.io/t/INV-812/x')).toBeNull();
-    expect(landingFor('https://app.calab.io/b/0190aaaa-0000-4000-8000-000000000000')).toBeNull();
   });
 
-  it('is skipped for a signed-in web visitor only, and only for tasks', () => {
+  it('is skipped for a signed-in web visitor only, and only for content links', () => {
     const task = landingFor('https://app.calab.io/t/INV-820');
     const join = landingFor('https://app.calab.io/join/calaba-team-2026');
     expect(task && skipsLanding(task, true)).toBe(true);
     expect(task && skipsLanding(task, false)).toBe(false);
     expect(join && skipsLanding(join, true)).toBe(false);
+  });
+});
+
+describe('content links of every kind (CBF-233)', () => {
+  const URLS = [
+    ['https://app.calab.io/t/INV-820', 't', 'INV-820'],
+    ['https://app.calab.io/b/0190aaaa-0000-4000-8000-000000000000', 'b', '0190aaaa-0000-4000-8000-000000000000'],
+    ['https://app.calab.io/m/0190aaaa-0000-4000-8000-000000000001/0190aaaa-0000-4000-8000-000000000002', 'm', '0190aaaa-0000-4000-8000-000000000001/0190aaaa-0000-4000-8000-000000000002'],
+    ['https://app.calab.io/wiki/0190aaaa-0000-4000-8000-000000000003', 'wiki', '0190aaaa-0000-4000-8000-000000000003'],
+    ['https://app.calab.io/disk/0190aaaa-0000-4000-8000-000000000004', 'disk', '0190aaaa-0000-4000-8000-000000000004'],
+  ] as const;
+
+  it.each(URLS)('%s → a %s landing', (url, kind, code) => {
+    expect(landingFor(url)).toMatchObject({ kind, code, url });
+  });
+
+  it.each(URLS)('%s → skipped for a signed-in visitor (the compact bar takes over)', (url) => {
+    const link = landingFor(url);
+    expect(link && skipsLanding(link, true)).toBe(true);
+  });
+
+  it('t/, b/, m/ and wiki/ for an anonymous visitor still show the card; /disk/ keeps the CBF-201 login hint', () => {
+    for (const [url] of URLS.slice(0, 4)) {
+      const link = landingFor(url);
+      expect(link && skipsLanding(link, false)).toBe(false);
+    }
+    const disk = landingFor('https://app.calab.io/disk/0190aaaa-0000-4000-8000-000000000004');
+    expect(disk && skipsLanding(disk, false)).toBe(true); // CBF-201: no card over the login hint
+  });
+
+  it('a /join/ code that looks like a task key never becomes a content link', () => {
+    expect(landingFor('https://app.calab.io/join/ab12-3')).toMatchObject({ kind: 'join', code: 'ab12-3' });
+  });
+});
+
+describe('the compact «Открыть в Calab» bar (CBF-233)', () => {
+  const freshLoad = (type = 'navigate'): void => {
+    vi.stubGlobal('performance', { getEntriesByType: () => [{ type }] });
+  };
+
+  it('rises for a content link on a fresh navigation, also again for the same link', () => {
+    freshLoad();
+    const link = landingFor('https://app.calab.io/t/INV-820');
+    expect(link && showAppHandoff(link)).toBe(true);
+    expect(useAppHandoff.getState().link?.code).toBe('INV-820');
+    expect(useAppHandoff.getState().auto).toBe(false);
+
+    // A second navigation to the same link (the boards address sync keeps /t/<KEY> in the bar
+    // while the task is open) is a fresh visit again: the bar may offer the app again.
+    dismissAppHandoff();
+    expect(link && showAppHandoff(link)).toBe(true);
+  });
+
+  it('a reload or a back/forward return does not raise the bar (the DEV-4947 loop rule)', () => {
+    for (const type of ['reload', 'back_forward']) {
+      freshLoad(type);
+      dismissAppHandoff();
+      const link = landingFor('https://app.calab.io/t/INV-820');
+      expect(link && showAppHandoff(link)).toBe(false);
+      expect(useAppHandoff.getState().link).toBeNull();
+    }
+  });
+
+  it('a remembered «app» choice arrives as auto (fire without a click)', () => {
+    freshLoad();
+    vi.stubGlobal('localStorage', fakeStorage());
+    setRememberedChoice('app');
+    const link = landingFor('https://app.calab.io/t/INV-820');
+    expect(link && showAppHandoff(link)).toBe(true);
+    expect(useAppHandoff.getState().auto).toBe(true);
+    expect(useAppHandoff.getState().mode).toBe('offer');
+  });
+
+  it('a remembered «browser» choice arrives as the small fallback pill, not silence', () => {
+    freshLoad();
+    vi.stubGlobal('localStorage', fakeStorage());
+    setRememberedChoice('browser');
+    const link = landingFor('https://app.calab.io/t/INV-820');
+    expect(link && showAppHandoff(link)).toBe(true);
+    expect(useAppHandoff.getState().mode).toBe('fallback');
+    expect(useAppHandoff.getState().auto).toBe(false);
+  });
+
+  it('never rises inside a native phone shell', () => {
+    vi.stubGlobal('window', { CalabHostActivity: { version: 1, platform: 'ios' } });
+    vi.stubGlobal(
+      'navigator',
+      { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148' },
+    );
+    resetNativeShellForTests();
+    freshLoad();
+    const link = landingFor('https://app.calab.io/t/INV-820');
+    expect(link && showAppHandoff(link)).toBe(false);
+    expect(useAppHandoff.getState().link).toBeNull();
   });
 });
