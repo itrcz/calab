@@ -1213,8 +1213,8 @@ const JoinButton = memo(function JoinButton({ name, onJoin, always }: { name: st
 
 /**
  * Unread mentions on a room row. `edge`: the badge is the last thing at the row's right edge at rest,
- * so it takes the `COUNT_SLOT` flush with that edge (cancelling the trailing pr-2.5) and sits on the
- * section «+» axis like every sidebar counter (docs/08 «Бейджи и счётчики», CBF-170); the row actions
+ * so it takes the `COUNT_SLOT` flush with that edge (cancelling the trailing pr-2.5) and ends 12 px
+ * inside it like every sidebar counter (docs/08 «Бейджи и счётчики», CBF-170); the row actions
  * replace it on hover / keyboard focus. Without `edge` (a voice row with its call timer / N of M at
  * the edge) it stays a plain badge before them.
  */

@@ -349,9 +349,20 @@ type UserSettings struct {
 	CalendarZones []*CalendarZone `protobuf:"bytes,13,rep,name=calendar_zones,json=calendarZones,proto3" json:"calendar_zones,omitempty"`
 	// The user's last own mic / sound choice in voice (ADR-0168), read-only here: changed with
 	// PUT /api/me/voice-mute. Unset = never chosen (a device keeps its local value).
-	VoiceMute     *VoiceMute `protobuf:"bytes,14,opt,name=voice_mute,json=voiceMute,proto3" json:"voice_mute,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	VoiceMute *VoiceMute `protobuf:"bytes,14,opt,name=voice_mute,json=voiceMute,proto3" json:"voice_mute,omitempty"`
+	// The boards sidebar items moved into «Ещё» (ADR-0180), read-only here like calendar_zones:
+	// changed with UpdateMeRequest.board_sidebar_hidden. Default [] (everything shown).
+	BoardSidebarHidden []string `protobuf:"bytes,15,rep,name=board_sidebar_hidden,json=boardSidebarHidden,proto3" json:"board_sidebar_hidden,omitempty"`
+	// The boards sidebar items shown only while their count is above zero (ADR-0180, «Когда есть
+	// счётчик»): the same keys as board_sidebar_hidden; changed with
+	// UpdateMeRequest.board_sidebar_counted. Default [].
+	BoardSidebarCounted []string `protobuf:"bytes,16,rep,name=board_sidebar_counted,json=boardSidebarCounted,proto3" json:"board_sidebar_counted,omitempty"`
+	// My order of the boards sidebar's items (ADR-0180): "<workspace id>/<item key>", the top items
+	// and the groups of every workspace; an item not listed keeps its shared place. Changed with
+	// UpdateMeRequest.board_sidebar_order. Default [] (the shared order).
+	BoardSidebarOrder []string `protobuf:"bytes,17,rep,name=board_sidebar_order,json=boardSidebarOrder,proto3" json:"board_sidebar_order,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *UserSettings) Reset() {
@@ -479,6 +490,27 @@ func (x *UserSettings) GetCalendarZones() []*CalendarZone {
 func (x *UserSettings) GetVoiceMute() *VoiceMute {
 	if x != nil {
 		return x.VoiceMute
+	}
+	return nil
+}
+
+func (x *UserSettings) GetBoardSidebarHidden() []string {
+	if x != nil {
+		return x.BoardSidebarHidden
+	}
+	return nil
+}
+
+func (x *UserSettings) GetBoardSidebarCounted() []string {
+	if x != nil {
+		return x.BoardSidebarCounted
+	}
+	return nil
+}
+
+func (x *UserSettings) GetBoardSidebarOrder() []string {
+	if x != nil {
+		return x.BoardSidebarOrder
 	}
 	return nil
 }
@@ -651,6 +683,56 @@ func (x *CalendarZones) GetZones() []*CalendarZone {
 	return nil
 }
 
+// A list of boards sidebar item keys of a person (ADR-0180), the same on every device. For
+// board_sidebar_hidden and board_sidebar_counted: "my_tasks", "favorites", "boards", "hidden",
+// "archive", "search:<saved search id>", "cat:<category id>", "folder:<folder id>" — at most 100
+// distinct keys of ≤ 64 characters. For board_sidebar_order: "<workspace id>/<key>" — at most
+// 400 distinct keys of ≤ 128 characters. 422 otherwise; unknown keys are kept (a newer client
+// may know them).
+type BoardSidebarKeys struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []string               `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BoardSidebarKeys) Reset() {
+	*x = BoardSidebarKeys{}
+	mi := &file_calaba_v1_user_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BoardSidebarKeys) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BoardSidebarKeys) ProtoMessage() {}
+
+func (x *BoardSidebarKeys) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_user_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BoardSidebarKeys.ProtoReflect.Descriptor instead.
+func (*BoardSidebarKeys) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *BoardSidebarKeys) GetItems() []string {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
 // Working hours of a user (ADR-0041) in their profile zone (UTC without one): minutes from
 // local midnight, start_min < end_min ≤ 1440, on the listed days (1 = Monday … 7 = Sunday).
 type WorkHours struct {
@@ -664,7 +746,7 @@ type WorkHours struct {
 
 func (x *WorkHours) Reset() {
 	*x = WorkHours{}
-	mi := &file_calaba_v1_user_proto_msgTypes[6]
+	mi := &file_calaba_v1_user_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -676,7 +758,7 @@ func (x *WorkHours) String() string {
 func (*WorkHours) ProtoMessage() {}
 
 func (x *WorkHours) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[6]
+	mi := &file_calaba_v1_user_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -689,7 +771,7 @@ func (x *WorkHours) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkHours.ProtoReflect.Descriptor instead.
 func (*WorkHours) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{6}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *WorkHours) GetStartMin() uint32 {
@@ -724,7 +806,7 @@ type EventReminderSettings struct {
 
 func (x *EventReminderSettings) Reset() {
 	*x = EventReminderSettings{}
-	mi := &file_calaba_v1_user_proto_msgTypes[7]
+	mi := &file_calaba_v1_user_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -736,7 +818,7 @@ func (x *EventReminderSettings) String() string {
 func (*EventReminderSettings) ProtoMessage() {}
 
 func (x *EventReminderSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[7]
+	mi := &file_calaba_v1_user_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -749,7 +831,7 @@ func (x *EventReminderSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventReminderSettings.ProtoReflect.Descriptor instead.
 func (*EventReminderSettings) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{7}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *EventReminderSettings) GetMinutes() []uint32 {
@@ -778,7 +860,7 @@ type TaskNotifyOff struct {
 
 func (x *TaskNotifyOff) Reset() {
 	*x = TaskNotifyOff{}
-	mi := &file_calaba_v1_user_proto_msgTypes[8]
+	mi := &file_calaba_v1_user_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -790,7 +872,7 @@ func (x *TaskNotifyOff) String() string {
 func (*TaskNotifyOff) ProtoMessage() {}
 
 func (x *TaskNotifyOff) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[8]
+	mi := &file_calaba_v1_user_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -803,7 +885,7 @@ func (x *TaskNotifyOff) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskNotifyOff.ProtoReflect.Descriptor instead.
 func (*TaskNotifyOff) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{8}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *TaskNotifyOff) GetKinds() []int32 {
@@ -826,7 +908,7 @@ type TaskNotifyBots struct {
 
 func (x *TaskNotifyBots) Reset() {
 	*x = TaskNotifyBots{}
-	mi := &file_calaba_v1_user_proto_msgTypes[9]
+	mi := &file_calaba_v1_user_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -838,7 +920,7 @@ func (x *TaskNotifyBots) String() string {
 func (*TaskNotifyBots) ProtoMessage() {}
 
 func (x *TaskNotifyBots) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[9]
+	mi := &file_calaba_v1_user_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -851,7 +933,7 @@ func (x *TaskNotifyBots) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskNotifyBots.ProtoReflect.Descriptor instead.
 func (*TaskNotifyBots) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{9}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *TaskNotifyBots) GetBotUserIds() []string {
@@ -892,7 +974,7 @@ type Me struct {
 
 func (x *Me) Reset() {
 	*x = Me{}
-	mi := &file_calaba_v1_user_proto_msgTypes[10]
+	mi := &file_calaba_v1_user_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -904,7 +986,7 @@ func (x *Me) String() string {
 func (*Me) ProtoMessage() {}
 
 func (x *Me) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[10]
+	mi := &file_calaba_v1_user_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -917,7 +999,7 @@ func (x *Me) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Me.ProtoReflect.Descriptor instead.
 func (*Me) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{10}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Me) GetUser() *User {
@@ -986,7 +1068,7 @@ type GetMeResponse struct {
 
 func (x *GetMeResponse) Reset() {
 	*x = GetMeResponse{}
-	mi := &file_calaba_v1_user_proto_msgTypes[11]
+	mi := &file_calaba_v1_user_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -998,7 +1080,7 @@ func (x *GetMeResponse) String() string {
 func (*GetMeResponse) ProtoMessage() {}
 
 func (x *GetMeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[11]
+	mi := &file_calaba_v1_user_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1011,7 +1093,7 @@ func (x *GetMeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMeResponse.ProtoReflect.Descriptor instead.
 func (*GetMeResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{11}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetMeResponse) GetMe() *Me {
@@ -1059,13 +1141,20 @@ type UpdateMeRequest struct {
 	// Extra time zones of the calendar's hour axis (board #85); unset = unchanged. Not for bots
 	// (403).
 	CalendarZones *CalendarZones `protobuf:"bytes,16,opt,name=calendar_zones,json=calendarZones,proto3" json:"calendar_zones,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The boards sidebar items moved into «Ещё» (ADR-0180); unset = unchanged. Not for bots (403).
+	BoardSidebarHidden *BoardSidebarKeys `protobuf:"bytes,17,opt,name=board_sidebar_hidden,json=boardSidebarHidden,proto3" json:"board_sidebar_hidden,omitempty"`
+	// The boards sidebar items shown only with a count (ADR-0180); unset = unchanged. Not for bots
+	// (403).
+	BoardSidebarCounted *BoardSidebarKeys `protobuf:"bytes,18,opt,name=board_sidebar_counted,json=boardSidebarCounted,proto3" json:"board_sidebar_counted,omitempty"`
+	// My order of the boards sidebar items (ADR-0180); unset = unchanged. Not for bots (403).
+	BoardSidebarOrder *BoardSidebarKeys `protobuf:"bytes,19,opt,name=board_sidebar_order,json=boardSidebarOrder,proto3" json:"board_sidebar_order,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *UpdateMeRequest) Reset() {
 	*x = UpdateMeRequest{}
-	mi := &file_calaba_v1_user_proto_msgTypes[12]
+	mi := &file_calaba_v1_user_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1077,7 +1166,7 @@ func (x *UpdateMeRequest) String() string {
 func (*UpdateMeRequest) ProtoMessage() {}
 
 func (x *UpdateMeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[12]
+	mi := &file_calaba_v1_user_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1090,7 +1179,7 @@ func (x *UpdateMeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMeRequest.ProtoReflect.Descriptor instead.
 func (*UpdateMeRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{12}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *UpdateMeRequest) GetDisplayName() string {
@@ -1205,6 +1294,27 @@ func (x *UpdateMeRequest) GetCalendarZones() *CalendarZones {
 	return nil
 }
 
+func (x *UpdateMeRequest) GetBoardSidebarHidden() *BoardSidebarKeys {
+	if x != nil {
+		return x.BoardSidebarHidden
+	}
+	return nil
+}
+
+func (x *UpdateMeRequest) GetBoardSidebarCounted() *BoardSidebarKeys {
+	if x != nil {
+		return x.BoardSidebarCounted
+	}
+	return nil
+}
+
+func (x *UpdateMeRequest) GetBoardSidebarOrder() *BoardSidebarKeys {
+	if x != nil {
+		return x.BoardSidebarOrder
+	}
+	return nil
+}
+
 // GET /api/usernames/{name}/available → whether the caller may take the nickname now (the
 // caller's own nickname is available). Rate limited (429). A hint only: PATCH /api/me decides.
 type UsernameAvailabilityResponse struct {
@@ -1219,7 +1329,7 @@ type UsernameAvailabilityResponse struct {
 
 func (x *UsernameAvailabilityResponse) Reset() {
 	*x = UsernameAvailabilityResponse{}
-	mi := &file_calaba_v1_user_proto_msgTypes[13]
+	mi := &file_calaba_v1_user_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1231,7 +1341,7 @@ func (x *UsernameAvailabilityResponse) String() string {
 func (*UsernameAvailabilityResponse) ProtoMessage() {}
 
 func (x *UsernameAvailabilityResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[13]
+	mi := &file_calaba_v1_user_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1244,7 +1354,7 @@ func (x *UsernameAvailabilityResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UsernameAvailabilityResponse.ProtoReflect.Descriptor instead.
 func (*UsernameAvailabilityResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{13}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *UsernameAvailabilityResponse) GetAvailable() bool {
@@ -1277,7 +1387,7 @@ type UpdateMeResponse struct {
 
 func (x *UpdateMeResponse) Reset() {
 	*x = UpdateMeResponse{}
-	mi := &file_calaba_v1_user_proto_msgTypes[14]
+	mi := &file_calaba_v1_user_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1289,7 +1399,7 @@ func (x *UpdateMeResponse) String() string {
 func (*UpdateMeResponse) ProtoMessage() {}
 
 func (x *UpdateMeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[14]
+	mi := &file_calaba_v1_user_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1302,7 +1412,7 @@ func (x *UpdateMeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMeResponse.ProtoReflect.Descriptor instead.
 func (*UpdateMeResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{14}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateMeResponse) GetMe() *Me {
@@ -1325,7 +1435,7 @@ type ChangePasswordRequest struct {
 
 func (x *ChangePasswordRequest) Reset() {
 	*x = ChangePasswordRequest{}
-	mi := &file_calaba_v1_user_proto_msgTypes[15]
+	mi := &file_calaba_v1_user_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1337,7 +1447,7 @@ func (x *ChangePasswordRequest) String() string {
 func (*ChangePasswordRequest) ProtoMessage() {}
 
 func (x *ChangePasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[15]
+	mi := &file_calaba_v1_user_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1350,7 +1460,7 @@ func (x *ChangePasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangePasswordRequest.ProtoReflect.Descriptor instead.
 func (*ChangePasswordRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{15}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ChangePasswordRequest) GetCurrentPassword() string {
@@ -1383,7 +1493,7 @@ type DeleteAccountRequest struct {
 
 func (x *DeleteAccountRequest) Reset() {
 	*x = DeleteAccountRequest{}
-	mi := &file_calaba_v1_user_proto_msgTypes[16]
+	mi := &file_calaba_v1_user_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1395,7 +1505,7 @@ func (x *DeleteAccountRequest) String() string {
 func (*DeleteAccountRequest) ProtoMessage() {}
 
 func (x *DeleteAccountRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[16]
+	mi := &file_calaba_v1_user_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1408,7 +1518,7 @@ func (x *DeleteAccountRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAccountRequest.ProtoReflect.Descriptor instead.
 func (*DeleteAccountRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{16}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DeleteAccountRequest) GetCurrentPassword() string {
@@ -1433,7 +1543,7 @@ type ChangeEmailRequest struct {
 
 func (x *ChangeEmailRequest) Reset() {
 	*x = ChangeEmailRequest{}
-	mi := &file_calaba_v1_user_proto_msgTypes[17]
+	mi := &file_calaba_v1_user_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1445,7 +1555,7 @@ func (x *ChangeEmailRequest) String() string {
 func (*ChangeEmailRequest) ProtoMessage() {}
 
 func (x *ChangeEmailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[17]
+	mi := &file_calaba_v1_user_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1458,7 +1568,7 @@ func (x *ChangeEmailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChangeEmailRequest.ProtoReflect.Descriptor instead.
 func (*ChangeEmailRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{17}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ChangeEmailRequest) GetNewEmail() string {
@@ -1488,7 +1598,7 @@ type UpdateStatusRequest struct {
 
 func (x *UpdateStatusRequest) Reset() {
 	*x = UpdateStatusRequest{}
-	mi := &file_calaba_v1_user_proto_msgTypes[18]
+	mi := &file_calaba_v1_user_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1500,7 +1610,7 @@ func (x *UpdateStatusRequest) String() string {
 func (*UpdateStatusRequest) ProtoMessage() {}
 
 func (x *UpdateStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[18]
+	mi := &file_calaba_v1_user_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1513,7 +1623,7 @@ func (x *UpdateStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateStatusRequest.ProtoReflect.Descriptor instead.
 func (*UpdateStatusRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{18}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpdateStatusRequest) GetText() string {
@@ -1555,7 +1665,7 @@ type UserNote struct {
 
 func (x *UserNote) Reset() {
 	*x = UserNote{}
-	mi := &file_calaba_v1_user_proto_msgTypes[19]
+	mi := &file_calaba_v1_user_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1567,7 +1677,7 @@ func (x *UserNote) String() string {
 func (*UserNote) ProtoMessage() {}
 
 func (x *UserNote) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[19]
+	mi := &file_calaba_v1_user_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1580,7 +1690,7 @@ func (x *UserNote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserNote.ProtoReflect.Descriptor instead.
 func (*UserNote) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{19}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *UserNote) GetSubjectId() string {
@@ -1613,7 +1723,7 @@ type PutUserNoteRequest struct {
 
 func (x *PutUserNoteRequest) Reset() {
 	*x = PutUserNoteRequest{}
-	mi := &file_calaba_v1_user_proto_msgTypes[20]
+	mi := &file_calaba_v1_user_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1625,7 +1735,7 @@ func (x *PutUserNoteRequest) String() string {
 func (*PutUserNoteRequest) ProtoMessage() {}
 
 func (x *PutUserNoteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[20]
+	mi := &file_calaba_v1_user_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1638,7 +1748,7 @@ func (x *PutUserNoteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PutUserNoteRequest.ProtoReflect.Descriptor instead.
 func (*PutUserNoteRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{20}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PutUserNoteRequest) GetText() string {
@@ -1657,7 +1767,7 @@ type UserNoteResponse struct {
 
 func (x *UserNoteResponse) Reset() {
 	*x = UserNoteResponse{}
-	mi := &file_calaba_v1_user_proto_msgTypes[21]
+	mi := &file_calaba_v1_user_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1669,7 +1779,7 @@ func (x *UserNoteResponse) String() string {
 func (*UserNoteResponse) ProtoMessage() {}
 
 func (x *UserNoteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[21]
+	mi := &file_calaba_v1_user_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1682,7 +1792,7 @@ func (x *UserNoteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserNoteResponse.ProtoReflect.Descriptor instead.
 func (*UserNoteResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{21}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UserNoteResponse) GetNote() *UserNote {
@@ -1704,7 +1814,7 @@ type ListBirthdaysResponse struct {
 
 func (x *ListBirthdaysResponse) Reset() {
 	*x = ListBirthdaysResponse{}
-	mi := &file_calaba_v1_user_proto_msgTypes[22]
+	mi := &file_calaba_v1_user_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1716,7 +1826,7 @@ func (x *ListBirthdaysResponse) String() string {
 func (*ListBirthdaysResponse) ProtoMessage() {}
 
 func (x *ListBirthdaysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[22]
+	mi := &file_calaba_v1_user_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1729,7 +1839,7 @@ func (x *ListBirthdaysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBirthdaysResponse.ProtoReflect.Descriptor instead.
 func (*ListBirthdaysResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{22}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ListBirthdaysResponse) GetBirthdays() []*UpcomingBirthday {
@@ -1750,7 +1860,7 @@ type UpcomingBirthday struct {
 
 func (x *UpcomingBirthday) Reset() {
 	*x = UpcomingBirthday{}
-	mi := &file_calaba_v1_user_proto_msgTypes[23]
+	mi := &file_calaba_v1_user_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1762,7 +1872,7 @@ func (x *UpcomingBirthday) String() string {
 func (*UpcomingBirthday) ProtoMessage() {}
 
 func (x *UpcomingBirthday) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[23]
+	mi := &file_calaba_v1_user_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1775,7 +1885,7 @@ func (x *UpcomingBirthday) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpcomingBirthday.ProtoReflect.Descriptor instead.
 func (*UpcomingBirthday) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{23}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UpcomingBirthday) GetUserId() string {
@@ -1815,7 +1925,7 @@ type UpdateMemberBirthdayRequest struct {
 
 func (x *UpdateMemberBirthdayRequest) Reset() {
 	*x = UpdateMemberBirthdayRequest{}
-	mi := &file_calaba_v1_user_proto_msgTypes[24]
+	mi := &file_calaba_v1_user_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1827,7 +1937,7 @@ func (x *UpdateMemberBirthdayRequest) String() string {
 func (*UpdateMemberBirthdayRequest) ProtoMessage() {}
 
 func (x *UpdateMemberBirthdayRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[24]
+	mi := &file_calaba_v1_user_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1840,7 +1950,7 @@ func (x *UpdateMemberBirthdayRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMemberBirthdayRequest.ProtoReflect.Descriptor instead.
 func (*UpdateMemberBirthdayRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{24}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *UpdateMemberBirthdayRequest) GetBirthday() *Birthday {
@@ -1859,7 +1969,7 @@ type UpdateMemberBirthdayResponse struct {
 
 func (x *UpdateMemberBirthdayResponse) Reset() {
 	*x = UpdateMemberBirthdayResponse{}
-	mi := &file_calaba_v1_user_proto_msgTypes[25]
+	mi := &file_calaba_v1_user_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1871,7 +1981,7 @@ func (x *UpdateMemberBirthdayResponse) String() string {
 func (*UpdateMemberBirthdayResponse) ProtoMessage() {}
 
 func (x *UpdateMemberBirthdayResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[25]
+	mi := &file_calaba_v1_user_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1884,7 +1994,7 @@ func (x *UpdateMemberBirthdayResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMemberBirthdayResponse.ProtoReflect.Descriptor instead.
 func (*UpdateMemberBirthdayResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{25}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *UpdateMemberBirthdayResponse) GetBirthday() *MemberBirthday {
@@ -1906,7 +2016,7 @@ type MemberBirthday struct {
 
 func (x *MemberBirthday) Reset() {
 	*x = MemberBirthday{}
-	mi := &file_calaba_v1_user_proto_msgTypes[26]
+	mi := &file_calaba_v1_user_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1918,7 +2028,7 @@ func (x *MemberBirthday) String() string {
 func (*MemberBirthday) ProtoMessage() {}
 
 func (x *MemberBirthday) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[26]
+	mi := &file_calaba_v1_user_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1931,7 +2041,7 @@ func (x *MemberBirthday) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MemberBirthday.ProtoReflect.Descriptor instead.
 func (*MemberBirthday) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{26}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *MemberBirthday) GetUserId() string {
@@ -1967,7 +2077,7 @@ type ListMemberBirthdaysResponse struct {
 
 func (x *ListMemberBirthdaysResponse) Reset() {
 	*x = ListMemberBirthdaysResponse{}
-	mi := &file_calaba_v1_user_proto_msgTypes[27]
+	mi := &file_calaba_v1_user_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1979,7 +2089,7 @@ func (x *ListMemberBirthdaysResponse) String() string {
 func (*ListMemberBirthdaysResponse) ProtoMessage() {}
 
 func (x *ListMemberBirthdaysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_user_proto_msgTypes[27]
+	mi := &file_calaba_v1_user_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1992,7 +2102,7 @@ func (x *ListMemberBirthdaysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMemberBirthdaysResponse.ProtoReflect.Descriptor instead.
 func (*ListMemberBirthdaysResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_user_proto_rawDescGZIP(), []int{27}
+	return file_calaba_v1_user_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListMemberBirthdaysResponse) GetBirthdays() []*MemberBirthday {
@@ -2030,7 +2140,7 @@ const file_calaba_v1_user_proto_rawDesc = "" +
 	"\x03day\x18\x01 \x01(\rR\x03day\x12\x14\n" +
 	"\x05month\x18\x02 \x01(\rR\x05month\x12\x17\n" +
 	"\x04year\x18\x03 \x01(\rH\x00R\x04year\x88\x01\x01B\a\n" +
-	"\x05_year\"\xd6\x05\n" +
+	"\x05_year\"\xec\x06\n" +
 	"\fUserSettings\x12+\n" +
 	"\x11noise_suppression\x18\x01 \x01(\bR\x10noiseSuppression\x120\n" +
 	"\x14unstable_network_red\x18\x02 \x01(\bR\x12unstableNetworkRed\x12$\n" +
@@ -2049,7 +2159,10 @@ const file_calaba_v1_user_proto_rawDesc = "" +
 	"\x10task_notify_bots\x18\f \x03(\tR\x0etaskNotifyBots\x12>\n" +
 	"\x0ecalendar_zones\x18\r \x03(\v2\x17.calaba.v1.CalendarZoneR\rcalendarZones\x123\n" +
 	"\n" +
-	"voice_mute\x18\x0e \x01(\v2\x14.calaba.v1.VoiceMuteR\tvoiceMuteB\x15\n" +
+	"voice_mute\x18\x0e \x01(\v2\x14.calaba.v1.VoiceMuteR\tvoiceMute\x120\n" +
+	"\x14board_sidebar_hidden\x18\x0f \x03(\tR\x12boardSidebarHidden\x122\n" +
+	"\x15board_sidebar_counted\x18\x10 \x03(\tR\x13boardSidebarCounted\x12.\n" +
+	"\x13board_sidebar_order\x18\x11 \x03(\tR\x11boardSidebarOrderB\x15\n" +
 	"\x13_audio_bitrate_kbps\"x\n" +
 	"\tVoiceMute\x12\x14\n" +
 	"\x05muted\x18\x01 \x01(\bR\x05muted\x12\x1a\n" +
@@ -2060,7 +2173,9 @@ const file_calaba_v1_user_proto_rawDesc = "" +
 	"\x04zone\x18\x01 \x01(\tR\x04zone\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\">\n" +
 	"\rCalendarZones\x12-\n" +
-	"\x05zones\x18\x01 \x03(\v2\x17.calaba.v1.CalendarZoneR\x05zones\"U\n" +
+	"\x05zones\x18\x01 \x03(\v2\x17.calaba.v1.CalendarZoneR\x05zones\"(\n" +
+	"\x10BoardSidebarKeys\x12\x14\n" +
+	"\x05items\x18\x01 \x03(\tR\x05items\"U\n" +
 	"\tWorkHours\x12\x1b\n" +
 	"\tstart_min\x18\x01 \x01(\rR\bstartMin\x12\x17\n" +
 	"\aend_min\x18\x02 \x01(\rR\x06endMin\x12\x12\n" +
@@ -2083,7 +2198,7 @@ const file_calaba_v1_user_proto_rawDesc = "" +
 	"\x06locale\x18\a \x01(\tR\x06locale\x12'\n" +
 	"\x0fbirthday_hidden\x18\b \x01(\bR\x0ebirthdayHidden\".\n" +
 	"\rGetMeResponse\x12\x1d\n" +
-	"\x02me\x18\x01 \x01(\v2\r.calaba.v1.MeR\x02me\"\xe1\a\n" +
+	"\x02me\x18\x01 \x01(\v2\r.calaba.v1.MeR\x02me\"\xce\t\n" +
 	"\x0fUpdateMeRequest\x12&\n" +
 	"\fdisplay_name\x18\x01 \x01(\tH\x00R\vdisplayName\x88\x01\x01\x12$\n" +
 	"\vstatus_text\x18\x02 \x01(\tH\x01R\n" +
@@ -2103,7 +2218,10 @@ const file_calaba_v1_user_proto_rawDesc = "" +
 	"\busername\x18\r \x01(\tH\tR\busername\x88\x01\x01\x12@\n" +
 	"\x0ftask_notify_off\x18\x0e \x01(\v2\x18.calaba.v1.TaskNotifyOffR\rtaskNotifyOff\x12C\n" +
 	"\x10task_notify_bots\x18\x0f \x01(\v2\x19.calaba.v1.TaskNotifyBotsR\x0etaskNotifyBots\x12?\n" +
-	"\x0ecalendar_zones\x18\x10 \x01(\v2\x18.calaba.v1.CalendarZonesR\rcalendarZonesB\x0f\n" +
+	"\x0ecalendar_zones\x18\x10 \x01(\v2\x18.calaba.v1.CalendarZonesR\rcalendarZones\x12M\n" +
+	"\x14board_sidebar_hidden\x18\x11 \x01(\v2\x1b.calaba.v1.BoardSidebarKeysR\x12boardSidebarHidden\x12O\n" +
+	"\x15board_sidebar_counted\x18\x12 \x01(\v2\x1b.calaba.v1.BoardSidebarKeysR\x13boardSidebarCounted\x12K\n" +
+	"\x13board_sidebar_order\x18\x13 \x01(\v2\x1b.calaba.v1.BoardSidebarKeysR\x11boardSidebarOrderB\x0f\n" +
 	"\r_display_nameB\x0e\n" +
 	"\f_status_textB\x11\n" +
 	"\x0f_avatar_file_idB\v\n" +
@@ -2178,7 +2296,7 @@ func file_calaba_v1_user_proto_rawDescGZIP() []byte {
 }
 
 var file_calaba_v1_user_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_calaba_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
+var file_calaba_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_calaba_v1_user_proto_goTypes = []any{
 	(MicMode)(0),                         // 0: calaba.v1.MicMode
 	(*User)(nil),                         // 1: calaba.v1.User
@@ -2187,66 +2305,70 @@ var file_calaba_v1_user_proto_goTypes = []any{
 	(*VoiceMute)(nil),                    // 4: calaba.v1.VoiceMute
 	(*CalendarZone)(nil),                 // 5: calaba.v1.CalendarZone
 	(*CalendarZones)(nil),                // 6: calaba.v1.CalendarZones
-	(*WorkHours)(nil),                    // 7: calaba.v1.WorkHours
-	(*EventReminderSettings)(nil),        // 8: calaba.v1.EventReminderSettings
-	(*TaskNotifyOff)(nil),                // 9: calaba.v1.TaskNotifyOff
-	(*TaskNotifyBots)(nil),               // 10: calaba.v1.TaskNotifyBots
-	(*Me)(nil),                           // 11: calaba.v1.Me
-	(*GetMeResponse)(nil),                // 12: calaba.v1.GetMeResponse
-	(*UpdateMeRequest)(nil),              // 13: calaba.v1.UpdateMeRequest
-	(*UsernameAvailabilityResponse)(nil), // 14: calaba.v1.UsernameAvailabilityResponse
-	(*UpdateMeResponse)(nil),             // 15: calaba.v1.UpdateMeResponse
-	(*ChangePasswordRequest)(nil),        // 16: calaba.v1.ChangePasswordRequest
-	(*DeleteAccountRequest)(nil),         // 17: calaba.v1.DeleteAccountRequest
-	(*ChangeEmailRequest)(nil),           // 18: calaba.v1.ChangeEmailRequest
-	(*UpdateStatusRequest)(nil),          // 19: calaba.v1.UpdateStatusRequest
-	(*UserNote)(nil),                     // 20: calaba.v1.UserNote
-	(*PutUserNoteRequest)(nil),           // 21: calaba.v1.PutUserNoteRequest
-	(*UserNoteResponse)(nil),             // 22: calaba.v1.UserNoteResponse
-	(*ListBirthdaysResponse)(nil),        // 23: calaba.v1.ListBirthdaysResponse
-	(*UpcomingBirthday)(nil),             // 24: calaba.v1.UpcomingBirthday
-	(*UpdateMemberBirthdayRequest)(nil),  // 25: calaba.v1.UpdateMemberBirthdayRequest
-	(*UpdateMemberBirthdayResponse)(nil), // 26: calaba.v1.UpdateMemberBirthdayResponse
-	(*MemberBirthday)(nil),               // 27: calaba.v1.MemberBirthday
-	(*ListMemberBirthdaysResponse)(nil),  // 28: calaba.v1.ListMemberBirthdaysResponse
-	(*timestamppb.Timestamp)(nil),        // 29: google.protobuf.Timestamp
-	(ErrorCode)(0),                       // 30: calaba.v1.ErrorCode
+	(*BoardSidebarKeys)(nil),             // 7: calaba.v1.BoardSidebarKeys
+	(*WorkHours)(nil),                    // 8: calaba.v1.WorkHours
+	(*EventReminderSettings)(nil),        // 9: calaba.v1.EventReminderSettings
+	(*TaskNotifyOff)(nil),                // 10: calaba.v1.TaskNotifyOff
+	(*TaskNotifyBots)(nil),               // 11: calaba.v1.TaskNotifyBots
+	(*Me)(nil),                           // 12: calaba.v1.Me
+	(*GetMeResponse)(nil),                // 13: calaba.v1.GetMeResponse
+	(*UpdateMeRequest)(nil),              // 14: calaba.v1.UpdateMeRequest
+	(*UsernameAvailabilityResponse)(nil), // 15: calaba.v1.UsernameAvailabilityResponse
+	(*UpdateMeResponse)(nil),             // 16: calaba.v1.UpdateMeResponse
+	(*ChangePasswordRequest)(nil),        // 17: calaba.v1.ChangePasswordRequest
+	(*DeleteAccountRequest)(nil),         // 18: calaba.v1.DeleteAccountRequest
+	(*ChangeEmailRequest)(nil),           // 19: calaba.v1.ChangeEmailRequest
+	(*UpdateStatusRequest)(nil),          // 20: calaba.v1.UpdateStatusRequest
+	(*UserNote)(nil),                     // 21: calaba.v1.UserNote
+	(*PutUserNoteRequest)(nil),           // 22: calaba.v1.PutUserNoteRequest
+	(*UserNoteResponse)(nil),             // 23: calaba.v1.UserNoteResponse
+	(*ListBirthdaysResponse)(nil),        // 24: calaba.v1.ListBirthdaysResponse
+	(*UpcomingBirthday)(nil),             // 25: calaba.v1.UpcomingBirthday
+	(*UpdateMemberBirthdayRequest)(nil),  // 26: calaba.v1.UpdateMemberBirthdayRequest
+	(*UpdateMemberBirthdayResponse)(nil), // 27: calaba.v1.UpdateMemberBirthdayResponse
+	(*MemberBirthday)(nil),               // 28: calaba.v1.MemberBirthday
+	(*ListMemberBirthdaysResponse)(nil),  // 29: calaba.v1.ListMemberBirthdaysResponse
+	(*timestamppb.Timestamp)(nil),        // 30: google.protobuf.Timestamp
+	(ErrorCode)(0),                       // 31: calaba.v1.ErrorCode
 }
 var file_calaba_v1_user_proto_depIdxs = []int32{
-	29, // 0: calaba.v1.User.created_at:type_name -> google.protobuf.Timestamp
-	29, // 1: calaba.v1.User.status_expires_at:type_name -> google.protobuf.Timestamp
+	30, // 0: calaba.v1.User.created_at:type_name -> google.protobuf.Timestamp
+	30, // 1: calaba.v1.User.status_expires_at:type_name -> google.protobuf.Timestamp
 	2,  // 2: calaba.v1.User.birthday:type_name -> calaba.v1.Birthday
 	0,  // 3: calaba.v1.UserSettings.mic_mode:type_name -> calaba.v1.MicMode
-	7,  // 4: calaba.v1.UserSettings.work_hours:type_name -> calaba.v1.WorkHours
+	8,  // 4: calaba.v1.UserSettings.work_hours:type_name -> calaba.v1.WorkHours
 	5,  // 5: calaba.v1.UserSettings.calendar_zones:type_name -> calaba.v1.CalendarZone
 	4,  // 6: calaba.v1.UserSettings.voice_mute:type_name -> calaba.v1.VoiceMute
-	29, // 7: calaba.v1.VoiceMute.updated_at:type_name -> google.protobuf.Timestamp
+	30, // 7: calaba.v1.VoiceMute.updated_at:type_name -> google.protobuf.Timestamp
 	5,  // 8: calaba.v1.CalendarZones.zones:type_name -> calaba.v1.CalendarZone
 	1,  // 9: calaba.v1.Me.user:type_name -> calaba.v1.User
 	3,  // 10: calaba.v1.Me.settings:type_name -> calaba.v1.UserSettings
-	11, // 11: calaba.v1.GetMeResponse.me:type_name -> calaba.v1.Me
+	12, // 11: calaba.v1.GetMeResponse.me:type_name -> calaba.v1.Me
 	3,  // 12: calaba.v1.UpdateMeRequest.settings:type_name -> calaba.v1.UserSettings
 	2,  // 13: calaba.v1.UpdateMeRequest.birthday:type_name -> calaba.v1.Birthday
-	8,  // 14: calaba.v1.UpdateMeRequest.event_reminders:type_name -> calaba.v1.EventReminderSettings
-	7,  // 15: calaba.v1.UpdateMeRequest.work_hours:type_name -> calaba.v1.WorkHours
-	9,  // 16: calaba.v1.UpdateMeRequest.task_notify_off:type_name -> calaba.v1.TaskNotifyOff
-	10, // 17: calaba.v1.UpdateMeRequest.task_notify_bots:type_name -> calaba.v1.TaskNotifyBots
+	9,  // 14: calaba.v1.UpdateMeRequest.event_reminders:type_name -> calaba.v1.EventReminderSettings
+	8,  // 15: calaba.v1.UpdateMeRequest.work_hours:type_name -> calaba.v1.WorkHours
+	10, // 16: calaba.v1.UpdateMeRequest.task_notify_off:type_name -> calaba.v1.TaskNotifyOff
+	11, // 17: calaba.v1.UpdateMeRequest.task_notify_bots:type_name -> calaba.v1.TaskNotifyBots
 	6,  // 18: calaba.v1.UpdateMeRequest.calendar_zones:type_name -> calaba.v1.CalendarZones
-	30, // 19: calaba.v1.UsernameAvailabilityResponse.reason:type_name -> calaba.v1.ErrorCode
-	11, // 20: calaba.v1.UpdateMeResponse.me:type_name -> calaba.v1.Me
-	29, // 21: calaba.v1.UserNote.updated_at:type_name -> google.protobuf.Timestamp
-	20, // 22: calaba.v1.UserNoteResponse.note:type_name -> calaba.v1.UserNote
-	24, // 23: calaba.v1.ListBirthdaysResponse.birthdays:type_name -> calaba.v1.UpcomingBirthday
-	2,  // 24: calaba.v1.UpcomingBirthday.birthday:type_name -> calaba.v1.Birthday
-	2,  // 25: calaba.v1.UpdateMemberBirthdayRequest.birthday:type_name -> calaba.v1.Birthday
-	27, // 26: calaba.v1.UpdateMemberBirthdayResponse.birthday:type_name -> calaba.v1.MemberBirthday
-	2,  // 27: calaba.v1.MemberBirthday.birthday:type_name -> calaba.v1.Birthday
-	27, // 28: calaba.v1.ListMemberBirthdaysResponse.birthdays:type_name -> calaba.v1.MemberBirthday
-	29, // [29:29] is the sub-list for method output_type
-	29, // [29:29] is the sub-list for method input_type
-	29, // [29:29] is the sub-list for extension type_name
-	29, // [29:29] is the sub-list for extension extendee
-	0,  // [0:29] is the sub-list for field type_name
+	7,  // 19: calaba.v1.UpdateMeRequest.board_sidebar_hidden:type_name -> calaba.v1.BoardSidebarKeys
+	7,  // 20: calaba.v1.UpdateMeRequest.board_sidebar_counted:type_name -> calaba.v1.BoardSidebarKeys
+	7,  // 21: calaba.v1.UpdateMeRequest.board_sidebar_order:type_name -> calaba.v1.BoardSidebarKeys
+	31, // 22: calaba.v1.UsernameAvailabilityResponse.reason:type_name -> calaba.v1.ErrorCode
+	12, // 23: calaba.v1.UpdateMeResponse.me:type_name -> calaba.v1.Me
+	30, // 24: calaba.v1.UserNote.updated_at:type_name -> google.protobuf.Timestamp
+	21, // 25: calaba.v1.UserNoteResponse.note:type_name -> calaba.v1.UserNote
+	25, // 26: calaba.v1.ListBirthdaysResponse.birthdays:type_name -> calaba.v1.UpcomingBirthday
+	2,  // 27: calaba.v1.UpcomingBirthday.birthday:type_name -> calaba.v1.Birthday
+	2,  // 28: calaba.v1.UpdateMemberBirthdayRequest.birthday:type_name -> calaba.v1.Birthday
+	28, // 29: calaba.v1.UpdateMemberBirthdayResponse.birthday:type_name -> calaba.v1.MemberBirthday
+	2,  // 30: calaba.v1.MemberBirthday.birthday:type_name -> calaba.v1.Birthday
+	28, // 31: calaba.v1.ListMemberBirthdaysResponse.birthdays:type_name -> calaba.v1.MemberBirthday
+	32, // [32:32] is the sub-list for method output_type
+	32, // [32:32] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_user_proto_init() }
@@ -2257,14 +2379,14 @@ func file_calaba_v1_user_proto_init() {
 	file_calaba_v1_common_proto_init()
 	file_calaba_v1_user_proto_msgTypes[1].OneofWrappers = []any{}
 	file_calaba_v1_user_proto_msgTypes[2].OneofWrappers = []any{}
-	file_calaba_v1_user_proto_msgTypes[12].OneofWrappers = []any{}
+	file_calaba_v1_user_proto_msgTypes[13].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_user_proto_rawDesc), len(file_calaba_v1_user_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   28,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

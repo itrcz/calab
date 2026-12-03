@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Board, BoardCategory, Task, TaskActivity, TaskChecklist, TaskMilestone, TaskNotice } from '@calaba/protocol';
+import type { Board, BoardCategory, BoardFavoriteFolder, BoardPlacement, Task, TaskActivity, TaskChecklist, TaskMilestone, TaskNotice } from '@calaba/protocol';
 import { milestoneChip } from '../lib/boards/milestones';
 import { sortRecent, type RecentSort } from '../lib/boards/recentSort';
 import {
@@ -21,6 +21,11 @@ import {
   upsertBoard,
   upsertTask,
   setFavorite,
+  setFavoriteLayout,
+  setWorkspaceFavFolders,
+  setPlacements,
+  renameFavFolder,
+  setHidden,
   type BoardsData,
 } from '../lib/boards/reducers';
 import { boardVisible, taskBits } from '../lib/boards/access';
@@ -88,8 +93,16 @@ interface BoardsState extends BoardsData {
   reset: () => void;
   setLoad: (boardId: string, s: LoadState) => void;
   upsertBoard: (b: Board, event?: boolean) => void;
-  /** My star (CBF-242). */
-  setFavorite: (boardId: string, on: boolean) => void;
+  /** My star (CBF-242) and its place in my order (ADR-0180). */
+  setFavorite: (boardId: string, on: boolean, position?: number) => void;
+  /** My whole «Избранное» of a workspace: folders and placed boards (ADR-0180). */
+  setFavoriteLayout: (workspaceId: string, folders: readonly BoardFavoriteFolder[], placed: ReadonlyMap<string, { folderId: string; position: number }>) => void;
+  setWorkspaceFavFolders: (workspaceId: string, list: readonly BoardFavoriteFolder[]) => void;
+  renameFavFolder: (folderId: string, name: string) => void;
+  /** All my placements of a workspace's boards (ADR-0180). */
+  setPlacements: (workspaceId: string, list: readonly BoardPlacement[]) => void;
+  /** A board I hid from my sidebar (ADR-0180). */
+  setHidden: (boardId: string, on: boolean) => void;
   setWorkspaceBoards: (workspaceId: string, list: readonly Board[]) => void;
   removeBoard: (boardId: string) => void;
   setBoardTasks: (boardId: string, list: readonly Task[]) => void;
@@ -129,7 +142,12 @@ export const useBoards = create<BoardsState>()((set) => ({
   reset: () => set({ ...EMPTY_DATA, load: {}, notices: {}, recent: {}, recentRefs: {}, recentSeen: {} }),
   setLoad: (boardId, s) => set((d) => (d.load[boardId] === s ? {} : { load: { ...d.load, [boardId]: s } })),
   upsertBoard: (b, event) => set((d) => upsertBoard(d, b, event)),
-  setFavorite: (id, on) => set((d) => setFavorite(d, id, on)),
+  setFavorite: (id, on, position) => set((d) => setFavorite(d, id, on, position)),
+  setFavoriteLayout: (wsId, folders, placed) => set((d) => setFavoriteLayout(d, wsId, folders, placed)),
+  setWorkspaceFavFolders: (wsId, list) => set((d) => setWorkspaceFavFolders(d, wsId, list)),
+  renameFavFolder: (id, name) => set((d) => renameFavFolder(d, id, name)),
+  setPlacements: (wsId, list) => set((d) => setPlacements(d, wsId, list)),
+  setHidden: (id, on) => set((d) => setHidden(d, id, on)),
   setWorkspaceBoards: (wsId, list) => set((d) => setWorkspaceBoards(d, wsId, list)),
   removeBoard: (id) =>
     set((d) => {
@@ -181,6 +199,11 @@ export function taskMilestonesOf(s: Pick<BoardsData, 'tasks'>, taskId: string): 
 /** The card's «2/4» of the task's milestones (a primitive for a leaf chip). */
 export function milestoneChipOf(s: Pick<BoardsData, 'tasks'>, taskId: string): string {
   return milestoneChip(s.tasks[taskId]);
+}
+
+/** My folders in «Избранное» of a workspace (ADR-0180), any order (lib/boards/favorites orders them). */
+export function workspaceFavFolders(folders: Readonly<Record<string, BoardFavoriteFolder>>, workspaceId: string): BoardFavoriteFolder[] {
+  return Object.values(folders).filter((f) => f.workspaceId === workspaceId);
 }
 
 /** Board categories of a workspace by position. */

@@ -99,7 +99,8 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 	}
 	if id.IsBot && (req.StatusText != nil || req.Settings != nil || req.Timezone != nil || req.Locale != nil || req.Birthday != nil ||
 		req.BirthdayHidden != nil || req.EventReminders != nil || req.WorkHours != nil || req.HideMessageTextInNotifications != nil ||
-		req.Phone != nil || req.Username != nil || req.TaskNotifyOff != nil || req.TaskNotifyBots != nil || req.CalendarZones != nil) { // a bot's username is its bot username (ADR-0077)
+		req.Phone != nil || req.Username != nil || req.TaskNotifyOff != nil || req.TaskNotifyBots != nil || req.CalendarZones != nil ||
+		req.BoardSidebarHidden != nil || req.BoardSidebarCounted != nil || req.BoardSidebarOrder != nil) { // a bot's username is its bot username (ADR-0077)
 		return auth.ErrBotNotAllowed // ADR-0031: a bot changes only its name and avatar here
 	}
 	p := sqlc.UpdateUserParams{ID: id.UserID}
@@ -217,6 +218,26 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	// ADR-0180: nil = unchanged; an empty list is stored as {} (not NULL, which the query reads as unchanged).
+	var sidebarHidden, sidebarCounted, sidebarOrder []string
+	if sh := req.GetBoardSidebarHidden(); sh != nil {
+		var err error
+		if sidebarHidden, err = boardSidebarHidden(sh.GetItems(), "boardSidebarHidden.items"); err != nil {
+			return err
+		}
+	}
+	if sc := req.GetBoardSidebarCounted(); sc != nil {
+		var err error
+		if sidebarCounted, err = boardSidebarHidden(sc.GetItems(), "boardSidebarCounted.items"); err != nil {
+			return err
+		}
+	}
+	if so := req.GetBoardSidebarOrder(); so != nil {
+		var err error
+		if sidebarOrder, err = boardSidebarOrder(so.GetItems()); err != nil {
+			return err
+		}
+	}
 	var workStart, workEnd int16
 	var workDays []int16
 	if wh := req.GetWorkHours(); wh != nil { // ADR-0041
@@ -273,6 +294,13 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 	if req.GetCalendarZones() != nil {
 		if u, err = db.GuardValue(r.Context(), h.db, func(guarded *sqlc.Queries) (sqlc.User, error) {
 			return guarded.SetUserCalendarZones(r.Context(), sqlc.SetUserCalendarZonesParams{ID: id.UserID, CalendarZones: zones})
+		}); err != nil {
+			return err
+		}
+	}
+	if sidebarHidden != nil || sidebarCounted != nil || sidebarOrder != nil {
+		if u, err = db.GuardValue(r.Context(), h.db, func(guarded *sqlc.Queries) (sqlc.User, error) {
+			return guarded.SetUserBoardSidebar(r.Context(), sqlc.SetUserBoardSidebarParams{ID: id.UserID, Hidden: sidebarHidden, Counted: sidebarCounted, SidebarOrder: sidebarOrder})
 		}); err != nil {
 			return err
 		}

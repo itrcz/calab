@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MY_TASKS, useBoardsUi } from './boardsUi';
+import { MY_TASKS, closedHidden, useBoardsUi } from './boardsUi';
 
 describe('boardsUi task vs board navigation', () => {
   beforeEach(() => useBoardsUi.setState({ active: false, boardOf: {}, taskId: null }));
@@ -45,5 +45,13 @@ describe('boardsUi task vs board navigation', () => {
     expect(s.taskId).toBeNull();
     expect(s.focused).toBe('t1');
     expect(s.prefs['b1']?.groupBy).toBe('priority');
+  });
+});
+
+describe('boards sidebar sections (ADR-0180)', () => {
+  it('«Скрытые» starts collapsed on every start: its open state is neither stored nor restored', () => {
+    expect(closedHidden({ 'hidden:w': true, 'all:w': true, 'folder:f': true })).toEqual({ 'all:w': true, 'folder:f': true });
+    // A fresh store: every «Скрытые» collapsed (no `hidden:` key), and opening it is session-only.
+    expect(Object.keys(useBoardsUi.getState().sidebarSections).some((k) => k.startsWith('hidden:'))).toBe(false);
   });
 });

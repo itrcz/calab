@@ -358,12 +358,21 @@ func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, ws sqlc.W
 		}
 		boardCats = boards.Categories(rows)
 	}
+	// The recipient's own folders in «Избранное» (ADR-0180): people only.
+	var favFolders []*v1.BoardFavoriteFolder
+	if role != perm.RoleGuest && !viewerBot {
+		rows, err := q.ListFavoriteFolders(ctx, sqlc.ListFavoriteFoldersParams{UserID: userID, WorkspaceID: ws.ID})
+		if err != nil {
+			return nil, err
+		}
+		favFolders = boards.FavoriteFolders(rows)
+	}
 	// active_events (ADR-0038 §6) are filled by the caller with calendar.FillActive: one query
 	// for all the snapshots of a READY.
 	return &v1.WorkspaceSnapshot{Workspace: pbconv.ForViewer(pw, role), Role: role.Proto(), Rooms: rs, Members: members,
 		Permissions: bits, Categories: pbconv.Categories(cats), Recordings: recordings, Roles: pbconv.Roles(roles),
 		Badges: pbconv.Badges(badges), Backgrounds: pbconv.Backgrounds(backgrounds), Sounds: pbconv.Sounds(sounds),
-		Boards: bs, UnreadTaskIds: unread, SipCalls: sipCalls, SipMissed: uint32(max(sipMissed, 0)), Apps: pbconv.WorkspaceApps(apps), BoardCategories: boardCats, //nolint:gosec // ≤ 999
+		Boards: bs, UnreadTaskIds: unread, SipCalls: sipCalls, SipMissed: uint32(max(sipMissed, 0)), Apps: pbconv.WorkspaceApps(apps), BoardCategories: boardCats, BoardFavoriteFolders: favFolders, //nolint:gosec // ≤ 999
 		RoomLastMessages: lastMessages, Departments: pbconv.Departments(departments)}, nil
 }
 

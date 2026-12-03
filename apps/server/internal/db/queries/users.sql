@@ -184,3 +184,13 @@ WHERE b.user_id = ANY(sqlc.arg('bot_ids')::uuid[]) AND bu.is_bot AND bu.disabled
 -- The extra time zones of the calendar's hour axis (board #85), replaced.
 UPDATE users SET calendar_zones = $2 WHERE id = $1
 RETURNING *;
+
+-- name: SetUserBoardSidebar :one
+-- The user's boards sidebar items (ADR-0180): in «Ещё», shown only with a count, the order; each
+-- list replaced when given (NULL = unchanged).
+UPDATE users SET
+    board_sidebar_hidden = coalesce(sqlc.narg('hidden')::text[], board_sidebar_hidden),
+    board_sidebar_counted = coalesce(sqlc.narg('counted')::text[], board_sidebar_counted),
+    board_sidebar_order = coalesce(sqlc.narg('sidebar_order')::text[], board_sidebar_order)
+WHERE id = sqlc.arg('id')
+RETURNING *;

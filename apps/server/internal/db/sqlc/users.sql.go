@@ -15,7 +15,7 @@ import (
 const confirmPendingEmail = `-- name: ConfirmPendingEmail :one
 UPDATE users SET email = pending_email, pending_email = NULL, email_verified_at = now()
 WHERE id = $1 AND pending_email IS NOT NULL
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 // The confirmed pending address becomes the login email (unique: may fail with 23505).
@@ -63,6 +63,9 @@ func (q *Queries) ConfirmPendingEmail(ctx context.Context, id uuid.UUID) (User, 
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
@@ -81,7 +84,7 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (email, password_hash, display_name, settings, locale, email_verified_at)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 type CreateUserParams struct {
@@ -144,6 +147,9 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
@@ -156,7 +162,7 @@ WHERE id IN (
     LIMIT 500
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 // Clears temporary custom statuses that ran out (the presence sweeper, one instance at a
@@ -211,6 +217,9 @@ func (q *Queries) ExpireCustomStatuses(ctx context.Context) ([]User, error) {
 			&i.VoiceMuted,
 			&i.VoiceDeafened,
 			&i.VoiceMuteAt,
+			&i.BoardSidebarHidden,
+			&i.BoardSidebarCounted,
+			&i.BoardSidebarOrder,
 		); err != nil {
 			return nil, err
 		}
@@ -264,7 +273,7 @@ func (q *Queries) ExpireManualPresence(ctx context.Context) ([]ExpireManualPrese
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at FROM users WHERE id = $1
+SELECT id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -311,12 +320,15 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at FROM users WHERE email = $1
+SELECT id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order FROM users WHERE email = $1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email *string) (User, error) {
@@ -363,6 +375,9 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email *string) (User, erro
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
@@ -457,7 +472,7 @@ func (q *Queries) ListManualPresence(ctx context.Context) ([]ListManualPresenceR
 }
 
 const listUsersByIDs = `-- name: ListUsersByIDs :many
-SELECT id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at FROM users WHERE id = ANY($1::uuid[])
+SELECT id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order FROM users WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) ListUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, error) {
@@ -510,6 +525,9 @@ func (q *Queries) ListUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, 
 			&i.VoiceMuted,
 			&i.VoiceDeafened,
 			&i.VoiceMuteAt,
+			&i.BoardSidebarHidden,
+			&i.BoardSidebarCounted,
+			&i.BoardSidebarOrder,
 		); err != nil {
 			return nil, err
 		}
@@ -615,7 +633,7 @@ func (q *Queries) ResolveUsernames(ctx context.Context, names []string) ([]Resol
 
 const setEmail = `-- name: SetEmail :one
 UPDATE users SET email = $2 WHERE id = $1
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 type SetEmailParams struct {
@@ -667,13 +685,16 @@ func (q *Queries) SetEmail(ctx context.Context, arg SetEmailParams) (User, error
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
 
 const setEmailAndVerified = `-- name: SetEmailAndVerified :one
 UPDATE users SET email = $2, pending_email = NULL, email_verified_at = now() WHERE id = $1
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 type SetEmailAndVerifiedParams struct {
@@ -726,13 +747,16 @@ func (q *Queries) SetEmailAndVerified(ctx context.Context, arg SetEmailAndVerifi
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
 
 const setEmailVerified = `-- name: SetEmailVerified :one
 UPDATE users SET email_verified_at = coalesce(email_verified_at, now()) WHERE id = $1
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 // Marks the current address verified (no-op if it already is).
@@ -780,6 +804,9 @@ func (q *Queries) SetEmailVerified(ctx context.Context, id uuid.UUID) (User, err
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
@@ -817,7 +844,7 @@ func (q *Queries) SetPasswordHash(ctx context.Context, arg SetPasswordHashParams
 
 const setPendingEmail = `-- name: SetPendingEmail :one
 UPDATE users SET pending_email = $2 WHERE id = $1
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 type SetPendingEmailParams struct {
@@ -869,13 +896,90 @@ func (q *Queries) SetPendingEmail(ctx context.Context, arg SetPendingEmailParams
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
+	)
+	return i, err
+}
+
+const setUserBoardSidebar = `-- name: SetUserBoardSidebar :one
+UPDATE users SET
+    board_sidebar_hidden = coalesce($1::text[], board_sidebar_hidden),
+    board_sidebar_counted = coalesce($2::text[], board_sidebar_counted),
+    board_sidebar_order = coalesce($3::text[], board_sidebar_order)
+WHERE id = $4
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
+`
+
+type SetUserBoardSidebarParams struct {
+	Hidden       []string
+	Counted      []string
+	SidebarOrder []string
+	ID           uuid.UUID
+}
+
+// The user's boards sidebar items (ADR-0180): in «Ещё», shown only with a count, the order; each
+// list replaced when given (NULL = unchanged).
+func (q *Queries) SetUserBoardSidebar(ctx context.Context, arg SetUserBoardSidebarParams) (User, error) {
+	row := q.db.QueryRow(ctx, setUserBoardSidebar,
+		arg.Hidden,
+		arg.Counted,
+		arg.SidebarOrder,
+		arg.ID,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.DisplayName,
+		&i.AvatarFileID,
+		&i.StatusText,
+		&i.Settings,
+		&i.CreatedAt,
+		&i.DisabledAt,
+		&i.StatusEmoji,
+		&i.StatusExpiresAt,
+		&i.IsGuest,
+		&i.GuestExpiresAt,
+		&i.Timezone,
+		&i.EmailVerifiedAt,
+		&i.PendingEmail,
+		&i.Locale,
+		&i.PresenceStatus,
+		&i.PresenceUntil,
+		&i.IsBot,
+		&i.BirthdayDay,
+		&i.BirthdayMonth,
+		&i.BirthdayYear,
+		&i.BirthdayHidden,
+		&i.EventReminders,
+		&i.EventRemindersDnd,
+		&i.StorageQuotaBytes,
+		&i.WorkStartMin,
+		&i.WorkEndMin,
+		&i.WorkDays,
+		&i.HideMessageTextInNotifications,
+		&i.Username,
+		&i.Phone,
+		&i.TaskNotifyOff,
+		&i.TaskNotifyBots,
+		&i.CalendarZones,
+		&i.DeletedAt,
+		&i.VoiceMuted,
+		&i.VoiceDeafened,
+		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
 
 const setUserCalendarZones = `-- name: SetUserCalendarZones :one
 UPDATE users SET calendar_zones = $2 WHERE id = $1
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 type SetUserCalendarZonesParams struct {
@@ -928,13 +1032,16 @@ func (q *Queries) SetUserCalendarZones(ctx context.Context, arg SetUserCalendarZ
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
 
 const setUserTaskNotifyBots = `-- name: SetUserTaskNotifyBots :one
 UPDATE users SET task_notify_bots = $2 WHERE id = $1
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 type SetUserTaskNotifyBotsParams struct {
@@ -987,13 +1094,16 @@ func (q *Queries) SetUserTaskNotifyBots(ctx context.Context, arg SetUserTaskNoti
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
 
 const setUserTaskNotifyOff = `-- name: SetUserTaskNotifyOff :one
 UPDATE users SET task_notify_off = $2 WHERE id = $1
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 type SetUserTaskNotifyOffParams struct {
@@ -1046,6 +1156,9 @@ func (q *Queries) SetUserTaskNotifyOff(ctx context.Context, arg SetUserTaskNotif
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
@@ -1053,7 +1166,7 @@ func (q *Queries) SetUserTaskNotifyOff(ctx context.Context, arg SetUserTaskNotif
 const setUserVoiceMute = `-- name: SetUserVoiceMute :one
 UPDATE users SET voice_muted = $2, voice_deafened = $3, voice_mute_at = now()
 WHERE id = $1
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 type SetUserVoiceMuteParams struct {
@@ -1107,6 +1220,9 @@ func (q *Queries) SetUserVoiceMute(ctx context.Context, arg SetUserVoiceMutePara
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
@@ -1155,7 +1271,7 @@ func (q *Queries) TaskNotifyBotsAvailable(ctx context.Context, arg TaskNotifyBot
 const updateStatus = `-- name: UpdateStatus :one
 UPDATE users SET status_text = $2, status_emoji = $3, status_expires_at = $4
 WHERE id = $1
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 type UpdateStatusParams struct {
@@ -1214,6 +1330,9 @@ func (q *Queries) UpdateStatus(ctx context.Context, arg UpdateStatusParams) (Use
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }
@@ -1234,7 +1353,7 @@ UPDATE users SET
     phone          = CASE WHEN $16::boolean THEN $17::text ELSE phone END,
     username       = CASE WHEN $18::boolean THEN $19::citext ELSE username END
 WHERE id = $20
-RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at
+RETURNING id, email, password_hash, display_name, avatar_file_id, status_text, settings, created_at, disabled_at, status_emoji, status_expires_at, is_guest, guest_expires_at, timezone, email_verified_at, pending_email, locale, presence_status, presence_until, is_bot, birthday_day, birthday_month, birthday_year, birthday_hidden, event_reminders, event_reminders_dnd, storage_quota_bytes, work_start_min, work_end_min, work_days, hide_message_text_in_notifications, username, phone, task_notify_off, task_notify_bots, calendar_zones, deleted_at, voice_muted, voice_deafened, voice_mute_at, board_sidebar_hidden, board_sidebar_counted, board_sidebar_order
 `
 
 type UpdateUserParams struct {
@@ -1325,6 +1444,9 @@ func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, e
 		&i.VoiceMuted,
 		&i.VoiceDeafened,
 		&i.VoiceMuteAt,
+		&i.BoardSidebarHidden,
+		&i.BoardSidebarCounted,
+		&i.BoardSidebarOrder,
 	)
 	return i, err
 }

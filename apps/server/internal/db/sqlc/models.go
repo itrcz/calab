@@ -425,6 +425,18 @@ type BoardFavorite struct {
 	UserID    uuid.UUID
 	BoardID   uuid.UUID
 	CreatedAt time.Time
+	Position  int32
+	FolderID  *uuid.UUID
+}
+
+type BoardFavoriteFolder struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+	Name        string
+	Position    int32
+	TopLevel    bool
+	CreatedAt   time.Time
 }
 
 type BoardForm struct {
@@ -474,6 +486,12 @@ type BoardGit struct {
 	BacklinkError string
 }
 
+type BoardHidden struct {
+	UserID    uuid.UUID
+	BoardID   uuid.UUID
+	CreatedAt time.Time
+}
+
 type BoardLabel struct {
 	ID       uuid.UUID
 	BoardID  uuid.UUID
@@ -496,6 +514,15 @@ type BoardPermission struct {
 	TargetID   string
 	Allow      int64
 	Deny       int64
+}
+
+type BoardPlacement struct {
+	UserID     uuid.UUID
+	BoardID    uuid.UUID
+	CategoryID *uuid.UUID
+	FolderID   *uuid.UUID
+	Position   int32
+	CreatedAt  time.Time
 }
 
 type BoardProject struct {
@@ -2165,6 +2192,9 @@ type User struct {
 	VoiceMuted                     bool
 	VoiceDeafened                  bool
 	VoiceMuteAt                    *time.Time
+	BoardSidebarHidden             []string
+	BoardSidebarCounted            []string
+	BoardSidebarOrder              []string
 }
 
 type UserAttribution struct {
