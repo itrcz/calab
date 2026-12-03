@@ -314,7 +314,9 @@ func TestTaskLifecycle(t *testing.T) {
 	o.must(200, "PUT", "/api/tasks/"+t1.GetId()+"/relations", &v1.SetTaskRelationRequest{RelatedId: t2.GetId(), Kind: v1.TaskRelationKind_TASK_RELATION_KIND_BLOCKS}, nil)
 	o.must(422, "PUT", "/api/tasks/"+t1.GetId()+"/relations", &v1.SetTaskRelationRequest{RelatedId: t1.GetId(), Kind: v1.TaskRelationKind_TASK_RELATION_KIND_RELATES}, nil)
 	sub := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "Подзадача", ParentId: t1.GetId(), StatusId: done}, 201)
-	createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "внучка", ParentId: sub.GetId()}, 422)
+	grand := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "внучка", ParentId: sub.GetId()}, 201)
+	grandID := grand.GetId()
+	patchTask(t, o, t1.GetId(), &v1.UpdateTaskRequest{ParentId: &grandID}, 422) // a cycle: the parent is its own subtree
 	start, due := "2026-10-05", "2026-10-01"
 	patchTask(t, o, t2.GetId(), &v1.UpdateTaskRequest{StartOn: &start, DueOn: &due}, 422)
 	full := getTask(t, o, t1.GetId())

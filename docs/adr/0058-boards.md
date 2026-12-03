@@ -59,7 +59,7 @@ ADR-0031 §4 (очередь вебхуков ботов), ADR-0048 (права 
   `POST /api/checklists/{id}/items {text, position?}`, `PATCH /api/checklist-items/{id} {text?, done?,
   position?, checklist_id?}` (перенос внутри задачи), `DELETE`; `POST /api/checklist-items/{id}/convert` →
   `ConvertChecklistItemResponse {task, checklist, счётчики}` — подзадача с текстом пункта (статус по умолчанию, без других полей), пункт удаляется; требует фичу
-  `SUBTASKS` и что задача сама не подзадача (один уровень).
+  `SUBTASKS` (до 2026-12-03 требовалось, чтобы задача сама не была подзадачой; теперь дерево любой глубины — ADR-0042).
 - События: `TASK_CHECKLIST_UPDATE = 90 {workspace_id, board_id, task_id, checklist (полный, ≤ 100 пунктов),
   checklist_total, checklist_done}` и `TASK_CHECKLIST_DELETE = 91 {…, checklist_id, счётчики}` зрителям доски.
   **`TASK_UPDATE` на операции чек-листа не шлётся**: счётчики едут в самом событии (экономим `tasksProto` —

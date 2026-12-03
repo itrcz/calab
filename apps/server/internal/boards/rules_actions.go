@@ -2,6 +2,7 @@ package boards
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -609,8 +610,10 @@ func (a *actx) createSubtasks(x *v1.RuleAction_CreateSubtasks) error {
 	if err := requireFeature(a.disabled(), v1.BoardFeature_BOARD_FEATURE_SUBTASKS, "parentId", true); err != nil {
 		return err
 	}
-	if a.t.ParentID != nil {
-		return httpx.Validation("parentId", "subtasks have one level")
+	if depth, err := chainDepth(ctx, a.tx, a.t.ID, uuid.Nil); err != nil {
+		return err
+	} else if depth+1 > MaxSubtaskDepth {
+		return httpx.Validation("parentId", fmt.Sprintf("subtasks nest at most %d levels deep", MaxSubtaskDepth))
 	}
 	b, err := a.q.GetBoardForUpdate(ctx, a.t.BoardID)
 	if err != nil {
@@ -809,9 +812,7 @@ func (s *Service) dryRun(ctx context.Context, q *sqlc.Queries, b sqlc.Board, r r
 			}
 		case *v1.RuleAction_CreateSubtasks_:
 			x.Summary = strconv.Itoa(len(k.CreateSubtasks.GetTitles())) + " subtask(s)"
-			if x.Problem = feature(v1.BoardFeature_BOARD_FEATURE_SUBTASKS); x.Problem == "" && t.ParentID != nil {
-				x.Problem = "subtasks have one level"
-			}
+			x.Problem = feature(v1.BoardFeature_BOARD_FEATURE_SUBTASKS)
 		case *v1.RuleAction_Archive_:
 			x.Summary = "archive the task"
 		}
