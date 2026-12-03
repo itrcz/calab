@@ -665,6 +665,14 @@ body:has(.mat-sheet) [data-radix-popper-content-wrapper]:not(:has(> .tip)) {
   background: var(--color-muted);
   background-clip: padding-box;
 }
+/* Firefox (web client) has no ::-webkit-scrollbar: the standard properties, same tokens. Not set
+   for Chromium, where a non-auto scrollbar-color would switch the ::-webkit-scrollbar rules off. */
+@supports not selector(::-webkit-scrollbar) {
+  .scrollbar-x {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-faint) transparent;
+  }
+}
 
 /* Focus (docs/08 «Фокус», docs/09 #138): one ring, keyboard only. A mouse or touch press never
    leaves an outline — Chromium keeps :focus-visible false for a click and for a programmatic
