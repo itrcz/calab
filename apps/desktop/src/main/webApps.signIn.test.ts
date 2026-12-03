@@ -243,6 +243,35 @@ describe('«Sign in with Calab» of a web app in the desktop (ADR-0159, CBF-209)
     expect(left()).toEqual(['other_server']);
   });
 
+  it.each([
+    ['a session on a look-alike of the cloud', 'https://app.calab.io.evil.test', 'https://app.calab.io'],
+    ['a session on the alias over http', 'http://app.calab.ru', 'https://app.calab.io'],
+    ['a session on the alias on another port', 'https://app.calab.ru:8443', 'https://app.calab.io'],
+    ['an issuer that looks like an alias', 'https://app.calab.ru', 'https://app.calab.io.evil.test'],
+    ['an issuer on the alias over http', 'https://app.calab.io', 'http://app.calab.ru'],
+    ['an issuer on the alias on another port', 'https://app.calab.io', 'https://app.calab.ru:8443'],
+    ['an issuer with the alias as userinfo', 'https://app.calab.io', 'https://app.calab.ru@evil.test'],
+  ])('%s gets no credentials: nothing is requested', async (_name, server, issuer) => {
+    mocks.server = server;
+    mocks.appOrigins = ['https://app.calab.io', 'https://app.calab.ru'];
+    mocks.authorize = provider(true);
+    webApps.openApp(A, SITE_A, WS, BOUNDS);
+    expect(redirect(views[0] as FakeWebContents, signInUrl(issuer)).prevented).toBe(false);
+    await settled();
+    expect(mocks.requests).toEqual([]);
+    expect(mocks.posts).toEqual([]);
+    expect(left()).toEqual(['other_server']);
+  });
+
+  it('the log of a refusal has origins only: no query, state or userinfo', () => {
+    mocks.authorize = provider(true);
+    webApps.openApp(A, SITE_A, WS, BOUNDS);
+    redirect(views[0] as FakeWebContents, signInUrl('https://user:secret@evil.test', { state: 'state-secret' }));
+    const line = JSON.stringify(mocks.info);
+    expect(line).toContain('"provider":"https://evil.test"');
+    expect(line).not.toMatch(/state-secret|secret@|code_challenge|\?/);
+  });
+
   it('logs why a sign-in was left to the site', async () => {
     mocks.authorize = provider(true);
     webApps.openApp(A, SITE_A, WS, BOUNDS);

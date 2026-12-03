@@ -101,6 +101,9 @@ release-2.0-identity §2), а провайдер выдаёт код тольк�
   облака не получает. Все запросы ответа (`authorize`, `bind`, `decision`) идут на origin issuer'а сайта:
   cookie привязки запроса и строгая проверка `Origin` у `bind`/`decision` — его (`PublicOrigin`).
   Bearer уходит только на origin из этой группы — тот же сервер, что и у сессии.
+  Ревью: группа — зашитый в сборку список (сейчас `app.calab.io`, `app.calab.ru`, `meet.gptunnel.ru`),
+  сравнение — точный https-origin (схема, хост, порт); адрес запроса, редиректы и ответы сервера его не
+  расширяют. Список тем самым — перечень получателей токена: в нём только хосты того же API (docs/06 п. 7a).
 - Каждый отказ десктопа пишется в лог `[webapp] calab sign-in left to the site` с причиной:
   `other_server`, `other_workspace`, `site_options` (сайт сам передал `prompt`/`max_age`/подсказки),
   `not_code_flow`, `redirect_elsewhere`, `no_app`, `denied_earlier`, `too_often`, `no_session`,

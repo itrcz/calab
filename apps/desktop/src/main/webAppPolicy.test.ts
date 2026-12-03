@@ -217,6 +217,27 @@ describe('workspaceSignIn (ADR-0159)', () => {
     expect(workspaceSignIn(authorize(), ['https://app.calab.ru'], ws, home)).toBeNull();
   });
   it.each([
+    ['a host that only starts with ours', 'https://app.calab.io.evil.test'],
+    ['a host that only ends with ours', 'https://evilapp.calab.io'],
+    ['a subdomain of ours', 'https://x.app.calab.io'],
+    ['our host over http', 'http://app.calab.io'],
+    ['our alias over http', 'http://app.calab.ru'],
+    ['our alias on another port', 'https://app.calab.ru:8443'],
+    ['our host on another port', 'https://app.calab.io:444'],
+    ['our host as userinfo of another', 'https://app.calab.io@evil.test'],
+    ['our host with a trailing dot', 'https://app.calab.io.'],
+    ['a homograph of ours (IDN)', 'https://app.c\u0430lab.io'],
+  ])('%s is not our server, with the aliases known (CBF-209)', (_name, origin) => {
+    const servers = ['https://app.calab.ru', 'https://app.calab.io', 'https://meet.gptunnel.ru'];
+    expect(classifySignIn(authorize({}, ws, origin), servers, ws, home)).toEqual({ skip: 'other_server' });
+  });
+  it('an http or malformed entry of the server list is never ours', () => {
+    for (const s of ['http://app.calab.io', 'app.calab.io', 'https://', '', 'https://app.calab.io.evil.test'])
+      expect(classifySignIn(authorize(), [s], ws, home)).toEqual({ skip: 'other_server' });
+    // The default port and a path in the list are the same origin.
+    expect(workspaceSignIn(authorize(), ['https://app.calab.io:443/x'], ws, home)?.provider).toBe(server);
+  });
+  it.each([
     ['another workspace', authorize({}, other), 'other_workspace'],
     ['another server', authorize({}, ws, 'https://evil.example.com'), 'other_server'],
     ['http server', authorize({}, ws, 'http://app.calab.io'), 'other_server'],
