@@ -641,6 +641,39 @@ body:has(.mat-sheet) [data-radix-popper-content-wrapper]:not(:has(> .tip)) {
   display: none;
 }
 
+/* The one scrollbar (CBF-240, Linear): the kanban's horizontal bar, at the bottom of the board's
+   visible area (the scroller is the viewport-high container, the columns scroll inside). `auto`
+   lets the ::-webkit-scrollbar rules apply; a styled bar is not an overlay one, so it neither
+   fades nor takes a timer. No bar when the columns fit; the phone scrolls by touch. */
+.scrollbar-x {
+  scrollbar-width: auto;
+}
+.scrollbar-x::-webkit-scrollbar {
+  display: block;
+  height: 10px;
+}
+.scrollbar-x::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollbar-x::-webkit-scrollbar-thumb {
+  background: var(--color-faint);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+.scrollbar-x::-webkit-scrollbar-thumb:hover {
+  background: var(--color-muted);
+  background-clip: padding-box;
+}
+/* Firefox (web client) has no ::-webkit-scrollbar: the standard properties, same tokens. Not set
+   for Chromium, where a non-auto scrollbar-color would switch the ::-webkit-scrollbar rules off. */
+@supports not selector(::-webkit-scrollbar) {
+  .scrollbar-x {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-faint) transparent;
+  }
+}
+
 /* Focus (docs/08 «Фокус», docs/09 #138): one ring, keyboard only. A mouse or touch press never
    leaves an outline — Chromium keeps :focus-visible false for a click and for a programmatic
    focus that follows one (Radix returning focus to a menu / dialog trigger); Tab shows it.
@@ -1072,7 +1105,7 @@ body:has(.mat-sheet) [data-radix-popper-content-wrapper]:not(:has(> .tip)) {
 }
 /* Visual tests: no scrollbars — overlay scrollbars appear on every scroll and fade on their own
    timer, so a shot right after a scroll caught them half-faded (per-screen tests scroll first). */
-:root.test-stable * {
+:root.test-stable *:not(.scrollbar-x) {
   scrollbar-width: none !important;
 }
 

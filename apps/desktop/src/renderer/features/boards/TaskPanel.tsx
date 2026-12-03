@@ -65,7 +65,8 @@ import { memberName, useFormerInfo, useMemberName, useWorkspaces } from '../../s
 import { BotConsentPrompt } from '../people/BotConsentPrompt';
 import { FormerChip } from '../people/MemberBits';
 import { Composer, toOutgoing } from '../chat/Composer';
-import { buildMetas, type RowMeta } from '../chat/grouping';
+import { buildMetas, dayKey, type RowMeta } from '../chat/grouping';
+import { orderComments, reverseMetas, type CommentOrder } from '../../lib/boards/commentOrder';
 import { MessageRow, SystemRow } from '../chat/MessageBubble';
 import { useFileDrop } from '../chat/useFileDrop';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
@@ -1477,6 +1478,7 @@ export function Activity({ task, room, toEnd, commentsOff, aside }: { task: Task
     window.addEventListener('focus', mark);
     return () => window.removeEventListener('focus', mark);
   }, [lastSent, room.id]);
+  const section = useRef<HTMLElement>(null);
   // A new comment of mine: «Комментарии» and the panel scrolled to it.
   const mine = useMessages((s) => {
     const last = s.rooms[room.id]?.items.at(-1);
@@ -1485,10 +1487,21 @@ export function Activity({ task, room, toEnd, commentsOff, aside }: { task: Task
   useEffect(() => {
     if (!mine) return;
     if (useBoardsUi.getState().activityTab !== 'comments') useBoardsUi.getState().setActivityTab('comments');
-    requestAnimationFrame(toEnd);
+    // Oldest first the new comment is at the end of the panel; newest first, at the top of the feed (CBF-234).
+    requestAnimationFrame(() => {
+      if (useBoardsUi.getState().commentOrder !== 'newest') {
+        toEnd();
+        return;
+      }
+      section.current?.querySelector<HTMLElement>('[data-testid="activity-feed"] [data-message-id]')?.scrollIntoView({ block: 'nearest' });
+    });
   }, [mine, toEnd]);
   const tab = useBoardsUi((s) => s.activityTab);
-  const section = useRef<HTMLElement>(null);
+  const order = useBoardsUi((s) => s.commentOrder);
+  const orders = useMemo((): Array<{ value: CommentOrder; label: string }> => [
+    { value: 'oldest', label: t('boards.hist.orderOldest') },
+    { value: 'newest', label: t('boards.hist.orderNewest') },
+  ], []);
   // Seen (ADR-0140): the newest comment is actually on screen (at least half of it, or 120 px of
   // a tall one) with the window focused — the others' ✓✓ and «Прочитали». Opening the panel
   // alone only marks read (above), as before.
@@ -1553,8 +1566,13 @@ export function Activity({ task, room, toEnd, commentsOff, aside }: { task: Task
           {aside}
         </div>
       ) : null}
-      <div className="flex items-center px-5 pb-2">
+      <div className="flex items-center gap-2 px-5 pb-2">
         <ChoiceSwitch value={tab} options={tabs} onChange={useBoardsUi.getState().setActivityTab} label={t('boards.hist.label')} phone="segmented" testId="activity-tabs" />
+        {tab === 'comments' ? (
+          <span className="ml-auto">
+            <ChoiceSwitch value={order} options={orders} onChange={useBoardsUi.getState().setCommentOrder} label={t('boards.hist.orderLabel')} phone="picker" compact testId="comment-order" />
+          </span>
+        ) : null}
       </div>
       {tab === 'comments' ? (
         <TaskComments task={task} roomId={room.id} commentsOff={commentsOff} />
@@ -1572,23 +1590,34 @@ function TaskComments({ task, roomId, commentsOff }: { task: Task; roomId: strin
   const perms = useTaskPerms(task);
   const roomPerms = useMemo(() => taskRoomPermissions(perms, !!task.archivedAt, commentsOff), [perms, task.archivedAt, commentsOff]);
   const [cache] = useState(() => new Map<string, RowMeta>());
-  const metas = useMemo(() => buildMetas(state.items, '', me, cache), [state.items, me, cache]);
+  const order = useBoardsUi((s) => s.commentOrder);
+  const [flipCache] = useState(() => new Map<string, RowMeta>());
+  // Grouping and date pills are built chronologically, then flipped for the newest-first view.
+  const metas = useMemo(() => {
+    const m = buildMetas(state.items, '', me, cache);
+    if (order !== 'newest') return m;
+    const items = state.items;
+    return reverseMetas(m, (i) => { const c = items[i]; return c ? dayKey(c) : ''; }, (i) => items[i]?.key ?? '', flipCache);
+  }, [state.items, me, cache, order, flipCache]);
+  const items = useMemo(() => orderComments(state.items, order), [state.items, order]);
   const highlight = useChatView((s) => s.highlight);
+  // Older comments load at the far end of the list: above oldest-first, below newest-first.
+  const older = state.hasMoreBefore ? (
+    <button type="button" onClick={() => void loadOlder(roomId)} className={cx('mx-5 h-7 self-start rounded-full px-2.5 text-caption text-accent-text hover:bg-hover', order === 'newest' ? 'mt-2' : 'mb-2')} data-testid="activity-older">
+      {state.loading ? <Spinner className="size-3.5" /> : t('boards.olderComments')}
+    </button>
+  ) : null;
   return (
     <>
-      {state.hasMoreBefore ? (
-        <button type="button" onClick={() => void loadOlder(roomId)} className="mx-5 mb-2 h-7 self-start rounded-full px-2.5 text-caption text-accent-text hover:bg-hover" data-testid="activity-older">
-          {state.loading ? <Spinner className="size-3.5" /> : t('boards.olderComments')}
-        </button>
-      ) : null}
-      <div className="flex flex-col" data-testid="activity-feed">
-        {state.items.map((c, i) => {
+      {order === 'newest' ? null : older}
+      <div className="flex flex-col" data-testid="activity-feed" data-order={order}>
+        {items.map((c, i) => {
           const meta = metas[i];
           if (!meta) return null;
           return c.msg.kind === MessageKind.SYSTEM ? (
             <SystemRow key={c.key} c={c} meta={meta} workspaceId={task.workspaceId} perms={roomPerms} highlighted={highlight === c.key} />
           ) : (
-            <MessageRow key={c.key} c={c} meta={meta} own={c.msg.authorId === me} workspaceId={task.workspaceId} roomId={roomId} perms={roomPerms} highlighted={highlight === c.key} />
+            <MessageRow key={c.key} c={c} meta={meta} own={c.msg.authorId === me} workspaceId={task.workspaceId} roomId={roomId} perms={roomPerms} highlighted={highlight === c.key} noPreview />
           );
         })}
         {state.items.length === 0 && !state.loading ? (
@@ -1597,6 +1626,7 @@ function TaskComments({ task, roomId, commentsOff }: { task: Task; roomId: strin
           </p>
         ) : null}
       </div>
+      {order === 'newest' ? older : null}
     </>
   );
 }

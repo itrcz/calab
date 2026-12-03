@@ -101,6 +101,28 @@ describe('boards mock (ADR-0042)', () => {
     expect((await api(dina, `/api/workspaces/${IDS.workspaces.main}/boards`)).status).toBe(403);
   });
 
+  it('CBF-242: a star is mine — listed and heard by me only', async () => {
+    server.reset();
+    const anna = await login();
+    const boris = await login('boris@calaba.test');
+    const ag = await gateway(anna);
+    const bg = await gateway(boris);
+    const cal = (await json<{ boards: (BoardJ & { favorite?: boolean })[] }>(api(anna, `/api/workspaces/${IDS.workspaces.main}/boards`))).boards[0] as BoardJ;
+    expect((await api(anna, `/api/boards/${cal.id}/favorite`, { method: 'PUT' })).status).toBe(204);
+    await wait(50);
+    expect(ag.events.some((e) => e.event.case === 'boardFavoriteUpdate' && e.event.value.boardId === cal.id && e.event.value.favorite)).toBe(true);
+    expect(bg.events.some((e) => e.event.case === 'boardFavoriteUpdate')).toBe(false);
+    const fav = async (t: string): Promise<boolean> =>
+      !!(await json<{ boards: { id: string; favorite?: boolean }[] }>(api(t, `/api/workspaces/${IDS.workspaces.main}/boards`))).boards.find((b) => b.id === cal.id)?.favorite;
+    expect(await fav(anna)).toBe(true);
+    expect(await fav(boris)).toBe(false);
+    expect((await api(anna, `/api/boards/${cal.id}/favorite`, { method: 'DELETE' })).status).toBe(204);
+    expect(await fav(anna)).toBe(false);
+    expect((await api(anna, '/api/boards/nope/favorite', { method: 'PUT' })).status).toBe(404);
+    ag.close();
+    bg.close();
+  });
+
   it('creates a task, moves it between columns, assigns people with a lead and notes', async () => {
     server.reset();
     const anna = await login();

@@ -79,6 +79,8 @@
 {"method":"PATCH","path":"/api/boards/{id}","decision":"allow","group":"boards"},
 {"method":"DELETE","path":"/api/boards/{id}","decision":"allow","group":"boards"},
 {"method":"GET","path":"/api/boards/{id}/activity","decision":"allow","group":"boards"},
+{"method":"PUT","path":"/api/boards/{id}/favorite","decision":"deny","group":"boards"},
+{"method":"DELETE","path":"/api/boards/{id}/favorite","decision":"deny","group":"boards"},
 {"method":"POST","path":"/api/boards/{id}/files","decision":"allow","group":"boards"},
 {"method":"GET","path":"/api/boards/{id}/git","decision":"allow","group":"boards"},
 {"method":"PUT","path":"/api/boards/{id}/git","decision":"allow","group":"boards"},

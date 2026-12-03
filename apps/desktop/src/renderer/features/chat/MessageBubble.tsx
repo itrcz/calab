@@ -23,6 +23,8 @@ import { dropFailed, retrySend, setEmbedsHidden, toggleReaction } from '../../se
 import { messageById, useMessages, type ChatMessage, type PendingUpload } from '../../stores/messages';
 import { Ticks } from './ReadReceipts';
 import { useSession } from '../../stores/session';
+import { keepsCardWithoutPreview } from '../../lib/ownBoardLink';
+import { linkOrigins } from '../../services/links';
 import { useUi } from '../../stores/ui';
 import { memberName, useFormerInfo, useResolveUnknown, useWorkspaces } from '../../stores/workspaces';
 import { useChatView } from './chatView';
@@ -96,6 +98,8 @@ export function MentionChip({ workspaceId, v, own }: { workspaceId: string; v: s
 export const isImage = (f: FileMeta): boolean => isImageAttachment(f);
 
 export interface RowProps {
+  /** No web (OpenGraph) previews for this feed's links: task comments (CBF-238). Our own cards stay. */
+  noPreview?: boolean;
   c: ChatMessage;
   meta: RowMeta;
   own: boolean;
@@ -106,7 +110,7 @@ export interface RowProps {
 }
 
 /** One feed row: optional date / «new» pills, avatar column (others), the bubble. */
-export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, roomId, perms, highlighted }: RowProps): ReactNode {
+export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, roomId, perms, highlighted, noPreview }: RowProps): ReactNode {
   // Memo row: re-render on a language / clock format switch too (ADR-0022, docs/09 #73).
   useLocale();
   useTimeFormat();
@@ -175,7 +179,7 @@ export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, 
             className={cx(!!m.inlineKeyboard?.rows.length && !m.forward && c.status === 'sent' && 'mobile:self-start')}
           />
         ) : null}
-        <Bubble c={c} meta={meta} own={own} name={name} workspaceId={workspaceId} roomId={roomId} perms={perms} />
+        <Bubble c={c} meta={meta} own={own} name={name} workspaceId={workspaceId} roomId={roomId} perms={perms} noPreview={noPreview} />
         {swiping ? <ReplySwipeIcon icon={swipeIcon} /> : null}
       </div>
       {c.status === 'failed' ? <FailedLine c={c} workspaceId={workspaceId} roomId={roomId} /> : null}
@@ -411,7 +415,9 @@ function Bubble({
   workspaceId,
   roomId,
   perms,
+  noPreview,
 }: {
+  noPreview?: boolean | undefined;
   c: ChatMessage;
   meta: RowMeta;
   own: boolean;
@@ -432,13 +438,15 @@ function Bubble({
   const words = useChatView((s) => s.searchHits?.words);
   const highlight = useMemo(() => (hit && words?.length ? { words, current: hit === 2 } : undefined), [hit, words]);
   // Hidden previews (Message.embeds_hidden) are not rendered at all, for everyone.
-  const link = useMemo(() => (m.embedsHidden ? null : firstLink(nodes)), [nodes, m.embedsHidden]);
+  const firstUrl = useMemo(() => (m.embedsHidden ? null : firstLink(nodes)), [nodes, m.embedsHidden]);
   // A wiki page link of this server (owner 14.10): the page card in place of the web preview.
-  const wikiPage = useMemo(() => (link ? firstWikiPage(nodes) : null), [link, nodes]);
+  const wikiPage = useMemo(() => (firstUrl ? firstWikiPage(nodes) : null), [firstUrl, nodes]);
   // A canvas link of this server (owner 23.10): the same card, a canvas tile.
-  const canvasItem = useMemo(() => (link && !wikiPage ? firstCanvas(nodes) : null), [link, wikiPage, nodes]);
+  const canvasItem = useMemo(() => (firstUrl && !wikiPage ? firstCanvas(nodes) : null), [firstUrl, wikiPage, nodes]);
   // A Disk file link of this server (CBF-20): the compact chip in place of the web preview.
-  const diskItem = useMemo(() => (link && !wikiPage && !canvasItem ? firstDiskItem(nodes) : null), [link, wikiPage, canvasItem, nodes]);
+  const diskItem = useMemo(() => (firstUrl && !wikiPage && !canvasItem ? firstDiskItem(nodes) : null), [firstUrl, wikiPage, canvasItem, nodes]);
+  // Task comments (CBF-238): a web link stays a plain link, no card and no unfurl request.
+  const link = firstUrl && noPreview && !keepsCardWithoutPreview(!!(wikiPage || canvasItem || diskItem), firstUrl, linkOrigins()) ? null : firstUrl;
   const canHideEmbed = c.status === 'sent' && (own || can(perms, 'MANAGE_MESSAGES'));
   const bar = useActionBar(hasMessageActions(c));
   const images = m.attachments.filter(isImage);
@@ -570,7 +578,7 @@ function Bubble({
         ) : null}
         {link && hasText ? (
           <div className="px-3 pb-1">
-            {wikiPage ? <WikiLinkCard pageId={wikiPage} /> : canvasItem ? <CanvasLinkCard itemId={canvasItem} /> : diskItem ? <DiskLinkChip itemId={diskItem} workspaceId={workspaceId} sharedBy={m.authorId} /> : <LinkPreview url={link} onHide={canHideEmbed ? () => void setEmbedsHidden(m, true) : undefined} />}
+            {wikiPage ? <WikiLinkCard pageId={wikiPage} /> : canvasItem ? <CanvasLinkCard itemId={canvasItem} /> : diskItem ? <DiskLinkChip itemId={diskItem} workspaceId={workspaceId} sharedBy={m.authorId} /> : <LinkPreview url={link} cardsOnly={noPreview} onHide={canHideEmbed ? () => void setEmbedsHidden(m, true) : undefined} />}
           </div>
         ) : null}
         {rows.length ? (

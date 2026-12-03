@@ -1,9 +1,10 @@
-import { isRecentCompletion, statusShown, taskShown } from '../../lib/boards/completion';
+import { statusShown } from '../../lib/boards/completion';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { BoardFeature, BoardStatusType, type BoardStatus } from '@calaba/protocol';
 import { ChevronDown, ChevronRight, Ellipsis, EyeOff, Palette, Plus, Star, Trash2, Eye, Shapes } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useMobile } from '../../lib/mobile';
 import { Virtuoso } from 'react-virtuoso';
 import { useShallow } from 'zustand/react/shallow';
 import { InlineAdd } from '../../components/CreateButton';
@@ -20,7 +21,7 @@ import { myUserId } from '../../stores/session';
 import { prefsOf, subtasksShown, useBoardsUi, type BoardPrefs } from '../../stores/boardsUi';
 import { toast } from '../../stores/toasts';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
-import { columnsOf, doneType, hasBit, mayEditBoardItems, visibleColumn, CREATE_TASKS } from './model';
+import { columnsOf, columnTaskIds, hasBit, kanbanColumns, mayEditBoardItems, visibleColumn, CREATE_TASKS } from './model';
 import { PointsBadge } from './PointsBadge';
 import { TaskCard } from './TaskCard';
 import { sortColumnIds } from './columnSort';
@@ -66,6 +67,7 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
   const statuses = useBoards(useShallow((s) => s.boards[boardId]?.statuses ?? NONE));
   const perms = useBoards((s) => s.boards[boardId]?.permissions);
   const ctx = useMatchCtx(boardId);
+  const mobile = useMobile();
   const disabled = useDisabledFeatures(boardId);
   // «Показывать подзадачи» off: cards of subtasks are not shown (SUBTASKS off: the pref is ignored).
   const noSubs = featureOn(disabled, BoardFeature.SUBTASKS) && !subtasksShown(prefs);
@@ -83,6 +85,18 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
   const scroller = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
+  // «Скрывать пустые столбцы» (CBF-236): the ids of the shown columns that hold a task (a primitive list: a card move
+  // between filled columns does not re-render the board). Off: not computed. A card drag shows the empty ones too.
+  const hideEmpty = prefs.hideEmpty === true;
+  const filled = useBoards(
+    useShallow((s) => {
+      if (!hideEmpty) return NO_IDS;
+      const p = { filter: prefs.filter, completion: prefs.completion };
+      return cols.shown.filter((st) => columnTaskIds(s, boardId, st, p, ctx, noSubs).length > 0).map((st) => st.id);
+    }),
+  );
+  const cardDragging = drag?.kind === 'card';
+  const columns = useMemo(() => kanbanColumns(cols.shown, new Set(filled), hideEmpty, cardDragging), [cols.shown, filled, hideEmpty, cardDragging]);
   const [colLine, setColLine] = useState<number | null>(null);
   const [cardTarget, setCardTarget] = useState<CardTarget | null>(null);
   const [colTarget, setColTarget] = useState<number | null>(null);
@@ -244,7 +258,7 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cardTargetAt, colTargetAt, statuses, boardId]);
 
-  // No scrollbars are drawn, so a plain mouse wheel must reach the columns off to the right (CBF-62).
+  // A plain mouse wheel must reach the columns off to the right (CBF-62); the bar below is the other way in.
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -320,11 +334,11 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
   return (
     <div
       ref={scroller}
-      className="relative flex min-h-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden px-4 pb-3 pt-3 mobile:snap-x mobile:snap-mandatory mobile:scroll-px-4 mobile:px-4"
+      className={cx('relative flex min-h-0 flex-1 gap-3 overflow-x-auto overflow-y-hidden px-4 pb-3 pt-3 mobile:snap-x mobile:snap-mandatory mobile:scroll-px-4 mobile:px-4', !mobile && 'scrollbar-x')}
       onClickCapture={onClickCapture}
       data-testid="kanban"
     >
-      {cols.shown.map((s) => (
+      {columns.map((s) => (
         <KanbanColumn
           key={s.id}
           boardId={boardId}
@@ -381,6 +395,7 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
 }
 
 const NONE: BoardStatus[] = [];
+const NO_IDS: string[] = [];
 
 /** Shown while a non-manual sort is on: the in-column order is the sort's, only the status changes by drag. */
 function SortHint(): ReactNode {
@@ -432,11 +447,8 @@ const KanbanColumn = memo(function KanbanColumn({
   const completion = useBoardsUi((s) => prefsOf(s, boardId).completion);
   const ids = useBoards(
     useShallow((s) => {
-      const list = visibleColumn(s, boardId, status.id, filter, ctx, noSubs);
-      // «Завершённые за день / неделю / месяц» (CBF-229): a done column keeps only the tasks completed within the window.
-      const cut = isRecentCompletion(completion) && doneType(status.type);
-      const now = Date.now();
-      return sortColumnIds(cut ? list.filter((id) => { const x = s.tasks[id]; return !!x && taskShown(completion, x, now); }) : list, s.tasks, sort);
+      const list = columnTaskIds(s, boardId, status, { filter, completion }, ctx, noSubs);
+      return sortColumnIds(list, s.tasks, sort);
     }),
   );
   // ADR-0171: the story points the column holds (a primitive: a title edit does not re-render it).
@@ -744,13 +756,8 @@ function HiddenColumns({ boardId, list, filter, noSubs, ctx }: { boardId: string
 
 function HiddenColumn({ boardId, status, filter, noSubs, ctx }: { boardId: string; status: BoardStatus; filter: FilterState; noSubs: boolean; ctx: MatchCtx }): ReactNode {
   const completion = useBoardsUi((s) => prefsOf(s, boardId).completion);
-  const n = useBoards((s) => {
-    const list = visibleColumn(s, boardId, status.id, filter, ctx, noSubs);
-    // The same recency window as the column itself, so the strip's count matches its cards.
-    if (!isRecentCompletion(completion) || !doneType(status.type)) return list.length;
-    const now = Date.now();
-    return list.filter((id) => { const x = s.tasks[id]; return !!x && taskShown(completion, x, now); }).length;
-  });
+  // The same recency window as the column itself, so the strip's count matches its cards.
+  const n = useBoards((s) => columnTaskIds(s, boardId, status, { filter, completion }, ctx, noSubs).length);
   const show = (): void => {
     const p = prefsOf(useBoardsUi.getState(), boardId);
     // A column hidden by the completion filter: showing it switches the filter to «Все».

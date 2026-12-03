@@ -28,7 +28,7 @@ function timeOf(c: ChatMessage): { day: string; ms: number } {
   }
   return t;
 }
-const dayKey = (c: ChatMessage): string => timeOf(c).day;
+export const dayKey = (c: ChatMessage): string => timeOf(c).day;
 const ms = (c: ChatMessage): number => timeOf(c).ms;
 
 export function startsNew(c: ChatMessage, prev: ChatMessage | undefined, newMarker: string, me: string): boolean {

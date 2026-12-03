@@ -399,6 +399,32 @@ func (s *Service) getBoard(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// setFavorite: PUT / DELETE /api/boards/{id}/favorite (CBF-242) — the caller's own star on a
+// board they see (VIEW_BOARD or task-scoped; otherwise 404). Idempotent; only the caller's own
+// sessions hear of it (BOARD_FAVORITE_UPDATE on the user channel).
+func (s *Service) setFavorite(on bool) func(http.ResponseWriter, *http.Request) error {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		id, acc, err := pathBoard(r, false)
+		if err != nil {
+			return err
+		}
+		me := uid(r)
+		if err := db.GuardExec(r.Context(), s.db, func(guarded *sqlc.Queries) error {
+			if on {
+				return guarded.AddBoardFavorite(r.Context(), sqlc.AddBoardFavoriteParams{UserID: me, BoardID: id})
+			}
+			return guarded.RemoveBoardFavorite(r.Context(), sqlc.RemoveBoardFavoriteParams{UserID: me, BoardID: id})
+		}); err != nil {
+			return err
+		}
+		s.ev.User(r.Context(), me, &v1.DispatchEvent{Event: &v1.DispatchEvent_BoardFavoriteUpdate{BoardFavoriteUpdate: &v1.BoardFavoriteUpdate{
+			WorkspaceId: acc.WorkspaceID.String(), BoardId: id.String(), Favorite: on,
+		}}})
+		httpx.NoContent(w)
+		return nil
+	}
+}
+
 // withInstruction adds the board's «Инструкция для ИИ» (CBF-68) for a caller with VIEW_BOARD:
 // only GET /api/boards/{id} and the caller's own answers carry it, never lists or events.
 func (s *Service) withInstruction(ctx context.Context, b *v1.Board, acc perm.BoardAccess) error {

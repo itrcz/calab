@@ -5124,6 +5124,38 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await win.keyboard.press('Escape');
   await expect(createMenu).toHaveCount(0);
 
+  // CBF-240: columns wider than the board — the horizontal bar sits at the bottom of the visible area (no scrolling down to it).
+  const board = win.getByTestId('kanban');
+  await board.evaluate((el) => (el.scrollLeft = 0));
+  const bar = await board.evaluate((el) => ({ thick: el.offsetHeight - el.clientHeight, wide: el.scrollWidth > el.clientWidth, bottom: el.getBoundingClientRect().bottom, view: window.innerHeight }));
+  if (shot.viewport.width > 500) {
+    expect(bar.wide && bar.thick > 0).toBe(true);
+    expect(bar.view - bar.bottom).toBeLessThan(24);
+  }
+  await checkpoint(shot, 'boards-kanban-scrollbar', { axe: false });
+  // CBF-236: «Скрывать пустые столбцы» in «Отображение»; with it on the empty columns are gone.
+  await win.getByTestId('display-menu').click();
+  await expect(win.getByTestId('hide-empty')).toBeVisible();
+  await checkpoint(shot, 'boards-kanban-display');
+  await win.keyboard.press('Escape');
+  // A new status has no task: the column the option hides.
+  await board.getByTestId('add-column').click();
+  await board.getByTestId('inline-name').fill('Ревью QA');
+  await board.getByTestId('inline-name').press('Enter');
+  await expect(board.getByTestId('kanban-column').filter({ hasText: 'Ревью QA' })).toHaveCount(1);
+  const allCols = await board.getByTestId('kanban-column').count();
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('hide-empty').getByRole('switch').click();
+  await win.keyboard.press('Escape');
+  const filledCols = await board.getByTestId('kanban-column').count();
+  expect(filledCols).toBeLessThan(allCols);
+  await board.evaluate((el) => (el.scrollLeft = el.scrollWidth)); // the end of the board: «+ Колонка», no empty «Ревью QA» before it
+  await checkpoint(shot, 'boards-kanban-hide-empty');
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('hide-empty').getByRole('switch').click();
+  await expect(board.getByTestId('kanban-column')).toHaveCount(allCols);
+  await win.keyboard.press('Escape');
+
   // Needs the dev LiveKit: in voice, the boards screen folds the island into my avatar with the
   // call mark (ADR-0146); hovering it opens the full island over the board, its mic mutes the call
   // while the board stays on screen; the avatar then shows the red crossed mic.
@@ -5536,6 +5568,13 @@ test('boards-task-comments', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('task-link-card')).toContainText('CAL-3');
   await panel.getByTestId('task-link-card').scrollIntoViewIfNeeded();
   await checkpoint(shot, 'boards-task-comment-link-card');
+  // CBF-238: a web link in a task comment is a plain link — no OpenGraph card (a chat keeps it).
+  if (cal3Room) mock.injectMessage({ roomId: cal3Room.task.roomId, authorId: IDS.users.boris, content: 'Гайдлайн: https://calaba.test/docs/08-design' });
+  const plain = panel.locator('[data-message-id]').filter({ hasText: 'Гайдлайн' });
+  await expect(plain.getByRole('link', { name: /calaba\.test\/docs\/08-design/ })).toBeVisible();
+  await expect(panel.getByTestId('link-preview')).toHaveCount(0);
+  await plain.scrollIntoViewIfNeeded();
+  await checkpoint(shot, 'boards-task-comment-link-plain');
   // CBF-177: the task's comment field formats like the chat — «Развернуть редактор» on the empty
   // field, the bar over a selection, ⇧⌘P wraps it in a spoiler.
   const composer = panel.getByTestId('task-composer');
@@ -5574,6 +5613,14 @@ test('boards-task-comments', async ({ open, win, mock, shot }) => {
   await expect(feed.getByRole('separator').filter({ hasText: '2024' })).toHaveCount(1);
   await feed.getByText('Ок, принято').scrollIntoViewIfNeeded();
   await checkpoint(shot, 'boards-task-comments-days', { axe: false });
+  // CBF-234: «Сначала новые» — the newest comment on top, the date pills regrouped; remembered.
+  const oldestFirst = await feed.locator('[data-message-id]').first().innerText();
+  await win.getByTestId('comment-order').click();
+  await win.getByTestId('comment-order-newest').click();
+  await expect(feed).toHaveAttribute('data-order', 'newest');
+  expect(await feed.locator('[data-message-id]').first().innerText()).not.toBe(oldestFirst);
+  await win.getByTestId('task-activity').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await checkpoint(shot, 'boards-task-comments-newest-first', { axe: false });
 });
 
 /**
@@ -5650,7 +5697,23 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   expect(Math.abs((await axis(win.getByTestId('my-tasks').locator('[data-count-badge]'))) - plus)).toBeLessThan(1);
   const firstBoard = win.getByTestId('boards-list').getByTestId('board-row').first();
   await firstBoard.hover();
-  expect(Math.abs((await axis(firstBoard.locator('[data-row-menu]'))) - plus)).toBeLessThan(1);
+  expect(Math.abs((await axis(firstBoard.locator('[data-row-menu][aria-haspopup]'))) - plus)).toBeLessThan(1);
+  // CBF-242: a star from the row's hover action — «Все» marks the board and the header gets
+  // «Избранные / Все»; «Избранные» lists the starred board only. Unstarred after: the switch goes.
+  await firstBoard.getByTestId('board-fav-toggle').click();
+  const favSwitch = win.getByTestId('boards-fav-switch');
+  await expect(favSwitch).toBeVisible();
+  await expect(firstBoard.getByTestId('board-fav-mark')).toHaveCount(1);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-fav-all');
+  await favSwitch.getByRole('radio', { name: 'Избранные' }).click();
+  await expect(win.getByTestId('boards-list').getByTestId('board-row')).toHaveCount(1);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-fav-only');
+  await favSwitch.getByRole('radio', { name: 'Все' }).click();
+  await firstBoard.hover();
+  await firstBoard.getByTestId('board-fav-toggle').click();
+  await expect(favSwitch).toHaveCount(0);
   // CBF-179: «Мои задачи» — «Непрочитанное» (CAL-3) and «Недавние» right after it: CAL-3 with its
   // dot, the read CAL-4 and MKT-2 without; with no notices at all, the empty state.
   seedRecentNotices(mock);

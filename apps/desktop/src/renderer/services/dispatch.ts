@@ -368,6 +368,7 @@ export function applyDispatch(ev: DispatchEvent): void {
     case 'boardCategoryDelete':
     case 'taskChecklistUpdate':
     case 'taskChecklistDelete':
+    case 'boardFavoriteUpdate': // CBF-242: my star, from another device
       applyBoardEvent(e);
       return;
     // Board automations and Git links (ADR-0060, events 92–94).

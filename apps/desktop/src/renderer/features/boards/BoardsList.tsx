@@ -1,17 +1,17 @@
 import * as ContextMenu from '../../components/radix/context-menu';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { BoardFeature, type Board } from '@calaba/protocol';
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Ellipsis, FileText, FolderInput, Inbox, Link2, Lock, Pencil, Plus, Settings, Shield, SquareKanban, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, ChevronDown, ChevronRight, Ellipsis, FileText, FolderInput, Inbox, Link2, Lock, Pencil, Plus, Settings, Shield, SquareKanban, Star, Trash2 } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { confirmAction } from '../../components/Confirm';
-import { Button, COUNT_SLOT, CountBadge, CountText, Field, Input, Modal, Tip, cx } from '../../components/ui';
+import { Button, COUNT_SLOT, CountBadge, CountText, Field, Input, Modal, Segmented, Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { useLongPress } from '../../lib/longPress';
 import { useMobile } from '../../lib/mobile';
 import { useKeepScroll } from '../../lib/keepScroll';
 import { mayCreateBoards } from '../../lib/permissions';
-import { boardLayout, layoutTokens } from '../../lib/boards/categories';
+import { boardLayout, layoutTokens, shownBoards } from '../../lib/boards/categories';
 import { categoryDropAt, roomDropAt, type Layout, type RoomTarget, type Section, type Slot } from '../../lib/roomOrder';
 import {
   boardLink,
@@ -25,6 +25,7 @@ import {
   removeBoard,
   renameBoardCategory,
   restoreBoard,
+  setBoardFavorite,
 } from '../../services/boards';
 import { DeleteBoardDialog } from './BoardSettings';
 import { BoardForms } from './BoardForms';
@@ -46,7 +47,9 @@ import { useTaskSearch } from '../../stores/taskSearch';
  * into another category with MANAGE_BOARD, categories among themselves with CREATE_BOARDS
  * (accent line, Esc cancels; one request per drop). ⋯ → settings / access / category / link /
  * archive; «+ Доска» and «Новая категория» for CREATE_BOARDS (ADR-0048). The list subscribes to
- * one token array (useShallow): a task event re-renders nothing here.
+ * one token array (useShallow): a task event re-renders nothing here. CBF-242: «Избранные / Все» in
+ * the block header once something is starred — «Избранные» lists my starred boards (and the open
+ * one) and does not drag; with nothing starred the switch is hidden and every board shows.
  */
 export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode {
   const me = useSession((s) => s.me?.user?.id ?? '');
@@ -54,7 +57,11 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
   const creator = mayCreateBoards(useMemberRoles(workspaceId, me));
   const activeBoard = useBoardsUi((s) => s.boardOf[workspaceId] ?? '');
   const collapsed = useBoardsUi((s) => s.collapsedCats);
-  const tokens = useBoards(useShallow((s) => layoutTokens(boardLayout(workspaceBoards(s.boards, workspaceId), workspaceCategories(s.categories, workspaceId), creator), collapsed, activeBoard)));
+  const starred = useBoards((s) => workspaceBoards(s.boards, workspaceId).some((b) => b.favorite));
+  const favOnly = useBoardsUi((s) => !!s.favOnly[workspaceId]) && starred;
+  const tokens = useBoards(
+    useShallow((s) => layoutTokens(boardLayout(shownBoards(workspaceBoards(s.boards, workspaceId), favOnly, activeBoard), workspaceCategories(s.categories, workspaceId), creator && !favOnly), collapsed, activeBoard)),
+  );
   const live = useBoards((s) => workspaceBoards(s.boards, workspaceId).length);
   const manageAny = useBoards((s) => workspaceBoards(s.boards, workspaceId).some((b) => hasBit(b.permissions, MANAGE_BOARD)));
   const { ref: list, attach: attachList } = useKeepScroll<HTMLDivElement>(`boards:${workspaceId}`);
@@ -147,19 +154,20 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent, id: string) => {
       // Touch / pen never drag (a scroll must scroll; «up / down» in the ⋯ menu reorders on a phone).
-      if (e.pointerType !== 'mouse' || e.button !== 0 || (e.target as HTMLElement).closest('[data-row-menu]')) return;
+      // «Избранные» is a filtered view: no drag (the drop would be planned against hidden rows).
+      if (favOnly || e.pointerType !== 'mouse' || e.button !== 0 || (e.target as HTMLElement).closest('[data-row-menu]')) return;
       const b = useBoards.getState().boards[id];
       if (!hasBit(b?.permissions, MANAGE_BOARD)) return;
       press.current = { kind: 'board', id, y: e.clientY, started: false, layout: layoutNow() };
     },
-    [layoutNow],
+    [layoutNow, favOnly],
   );
   const onCategoryPointerDown = useCallback(
     (e: ReactPointerEvent, id: string) => {
-      if (e.pointerType !== 'mouse' || e.button !== 0 || !creator || (e.target as HTMLElement).closest('input, [data-row-menu]')) return;
+      if (favOnly || e.pointerType !== 'mouse' || e.button !== 0 || !creator || (e.target as HTMLElement).closest('input, [data-row-menu]')) return;
       press.current = { kind: 'cat', id, y: e.clientY, started: false, layout: layoutNow() };
     },
-    [creator, layoutNow],
+    [creator, layoutNow, favOnly],
   );
 
   return (
@@ -179,6 +187,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
       <SavedSearchRows workspaceId={workspaceId} />
       <div className="flex h-9 items-center pl-2 pr-1 pt-2 mobile:h-11 mobile:px-3">
         <h2 className={cx('min-w-0 flex-1 truncate', GROUP_LABEL)}>{t('boards.boards')}</h2>
+        {starred ? <FavoritesSwitch workspaceId={workspaceId} on={favOnly} /> : null}
       </div>
       <div className="flex flex-col gap-px pt-0.5 mobile:gap-0 mobile:pt-0">
         {tokens.map((tok) => {
@@ -186,7 +195,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
           return tok.startsWith('h:') ? (
             <CategoryHeader key={tok} id={id} workspaceId={workspaceId} creator={creator} dragging={drag === id} onPointerDown={onCategoryPointerDown} />
           ) : (
-            <BoardRow key={tok} id={id} workspaceId={workspaceId} dragging={drag === id} onPointerDown={onPointerDown} />
+            <BoardRow key={tok} id={id} workspaceId={workspaceId} dragging={drag === id} markFavorite={!favOnly} onPointerDown={onPointerDown} />
           );
         })}
       </div>
@@ -210,6 +219,23 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
       {creator || manageAny ? <ArchivedBoards workspaceId={workspaceId} live={live} /> : null}
       {line !== null ? <div aria-hidden className="pointer-events-none absolute inset-x-3 z-10 h-0.5 rounded-full bg-accent" style={{ top: Math.max(0, line - 1) }} /> : null}
     </div>
+  );
+}
+
+/** «Избранные / Все» of the «Доски» block (CBF-242): the mode is mine, kept per workspace. */
+function FavoritesSwitch({ workspaceId, on }: { workspaceId: string; on: boolean }): ReactNode {
+  const options = [
+    { value: 'fav' as const, label: t('boards.fav.only') },
+    { value: 'all' as const, label: t('boards.fav.all') },
+  ];
+  return (
+    <Segmented
+      value={on ? 'fav' : 'all'}
+      options={options}
+      onChange={(v) => useBoardsUi.getState().setFavOnly(workspaceId, v === 'fav')}
+      label={t('boards.fav.mode')}
+      testId="boards-fav-switch"
+    />
   );
 }
 
@@ -406,8 +432,22 @@ function MyTasksRow({ workspaceId }: { workspaceId: string }): ReactNode {
   );
 }
 
-const BoardRow = memo(function BoardRow({ id, workspaceId, dragging, onPointerDown }: { id: string; workspaceId: string; dragging: boolean; onPointerDown: (e: ReactPointerEvent, id: string) => void }): ReactNode {
+/** `markFavorite`: a starred board shows its star («Все»; in «Избранные» every row is starred). */
+const BoardRow = memo(function BoardRow({
+  id,
+  workspaceId,
+  dragging,
+  markFavorite,
+  onPointerDown,
+}: {
+  id: string;
+  workspaceId: string;
+  dragging: boolean;
+  markFavorite: boolean;
+  onPointerDown: (e: ReactPointerEvent, id: string) => void;
+}): ReactNode {
   const name = useBoards((s) => s.boards[id]?.name ?? '');
+  const favorite = useBoards((s) => !!s.boards[id]?.favorite);
   const emoji = useBoards((s) => s.boards[id]?.emoji ?? '');
   // One kind of private board (ADR-0058 addendum 2026-10-14): isPrivate or the pre-3.5 restricted flag.
   const priv = useBoards((s) => !!(s.boards[id]?.isPrivate || s.boards[id]?.restricted));
@@ -440,7 +480,7 @@ const BoardRow = memo(function BoardRow({ id, workspaceId, dragging, onPointerDo
         className={cx('group/board relative flex items-center rounded-[var(--radius-card)] mobile:static mobile:pr-1 mobile:rounded-none', scoped ? 'min-h-8 py-0.5 mobile:min-h-14' : 'h-9 mobile:h-14', active ? 'bg-active' : ROW_HOVER, dragging && 'opacity-40')}
         data-testid="board-row"
       >
-        <button type="button" onClick={() => showBoard(workspaceId, id)} aria-current={active ? 'page' : undefined} className={cx('flex min-w-0 flex-1 items-center gap-2 pl-2 text-left text-list group-hover/board:pr-7 group-has-[:focus-visible]/board:pr-7 group-has-[[data-state=open]]/board:pr-7 mobile:gap-3 mobile:pl-3 mobile:text-list', mine > 0 ? null : 'pr-2 mobile:pr-0', scoped ? 'min-h-8 py-0.5 mobile:min-h-14' : 'h-9 mobile:h-14', active ? 'font-medium text-fg' : 'text-muted group-hover/board:text-fg')}>
+        <button type="button" onClick={() => showBoard(workspaceId, id)} aria-current={active ? 'page' : undefined} className={cx('flex min-w-0 flex-1 items-center gap-2 pl-2 text-left text-list group-hover/board:pr-14 group-has-[:focus-visible]/board:pr-14 group-has-[[data-state=open]]/board:pr-14 mobile:gap-3 mobile:pl-3 mobile:text-list', mine > 0 ? null : 'pr-2 mobile:pr-0', scoped ? 'min-h-8 py-0.5 mobile:min-h-14' : 'h-9 mobile:h-14', active ? 'font-medium text-fg' : 'text-muted group-hover/board:text-fg')}>
           <span className="grid w-[18px] shrink-0 place-items-center text-[15px] leading-none mobile:size-10 mobile:rounded-full mobile:bg-[var(--color-fill)] mobile:text-[22px]" aria-hidden>
             {emoji || <SquareKanban className="size-[18px] mobile:size-5" />}
           </span>
@@ -455,6 +495,10 @@ const BoardRow = memo(function BoardRow({ id, workspaceId, dragging, onPointerDo
           ) : (
             <span className="min-w-0 flex-1 truncate">{name}</span>
           )}
+          {/* The star of a starred board («Все»); on hover the toggle takes over. */}
+          {favorite && markFavorite ? (
+            <Star className="size-3.5 shrink-0 text-warn group-hover/board:hidden group-has-[:focus-visible]/board:hidden group-has-[[data-state=open]]/board:hidden" fill="currentColor" aria-label={t('boards.fav.marked')} data-testid="board-fav-mark" />
+          ) : null}
           {/* Unseen: a badge; otherwise just the total, grey text (docs/08); gone on hover — the ⋯ takes the slot. */}
           {mine > 0 ? (
             fresh ? (
@@ -466,6 +510,23 @@ const BoardRow = memo(function BoardRow({ id, workspaceId, dragging, onPointerDo
             )
           ) : null}
         </button>
+        {/* Desktop hover: the star toggle beside ⋯ (the phone has it in the ⋯ / long-press menu). */}
+        <Tip label={favorite ? t('boards.fav.remove') : t('boards.fav.add')}>
+          <button
+            type="button"
+            data-row-menu
+            aria-label={favorite ? t('boards.fav.removeNamed', { name }) : t('boards.fav.addNamed', { name })}
+            aria-pressed={favorite}
+            onClick={() => void setBoardFavorite(id, !favorite)}
+            className={cx(
+              'absolute right-7 top-1/2 grid size-6 -translate-y-1/2 shrink-0 place-items-center rounded-[var(--radius-icon)] opacity-0 hover:bg-hover focus-visible:opacity-100 group-hover/board:opacity-100 group-has-[:focus-visible]/board:opacity-100 group-has-[[data-state=open]]/board:opacity-100 mobile:hidden',
+              favorite ? 'text-warn' : 'text-muted hover:text-fg',
+            )}
+            data-testid="board-fav-toggle"
+          >
+            <Star className="size-4" fill={favorite ? 'currentColor' : 'none'} aria-hidden />
+          </button>
+        </Tip>
         <Dropdown.Root modal={false} open={menu} onOpenChange={setMenu}>
           <Dropdown.Trigger asChild>
             <button type="button" data-row-menu aria-label={t('boards.boardMenu', { name })} className="absolute right-0.5 top-1/2 grid size-6 -translate-y-1/2 shrink-0 place-items-center rounded-[var(--radius-icon)] text-muted opacity-0 mobile:static mobile:translate-y-0 mobile:size-11 mobile:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover/board:opacity-100 group-has-[:focus-visible]/board:opacity-100 data-[state=open]:opacity-100">
@@ -474,6 +535,10 @@ const BoardRow = memo(function BoardRow({ id, workspaceId, dragging, onPointerDo
           </Dropdown.Trigger>
           <Dropdown.Portal>
             <Dropdown.Content className={cx(menuBox, 'min-w-56')} sideOffset={4} align="start" collisionPadding={16}>
+              <Dropdown.Item className={menuItem} onSelect={() => void setBoardFavorite(id, !favorite)} data-testid="board-fav-item">
+                <Star className="size-4" fill={favorite ? 'currentColor' : 'none'} aria-hidden /> {favorite ? t('boards.fav.remove') : t('boards.fav.add')}
+              </Dropdown.Item>
+              <Dropdown.Separator className={menuSeparator} />
               {entry ? (
                 <Dropdown.Item className={menuItem} onSelect={() => useBoardsUi.getState().openSettings({ boardId: id, workspaceId, tab: entry })}>
                   <Settings className="size-4" aria-hidden /> {t('boards.settings')}

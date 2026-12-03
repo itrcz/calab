@@ -421,6 +421,12 @@ type BoardCategory struct {
 	CreatedAt   time.Time
 }
 
+type BoardFavorite struct {
+	UserID    uuid.UUID
+	BoardID   uuid.UUID
+	CreatedAt time.Time
+}
+
 type BoardForm struct {
 	ID         uuid.UUID
 	BoardID    uuid.UUID

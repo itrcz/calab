@@ -374,6 +374,8 @@ message DispatchEvent {
     WorkspaceDepartmentsUpdate workspace_departments_update = 124;
     // The caller read tasks of the inbox on another device (ADR-0176): their user channel only.
     InboxRead inbox_read = 125;
+    // The caller starred or unstarred a board (CBF-242): their user channel only.
+    BoardFavoriteUpdate board_favorite_update = 126;
   }
 }
 
