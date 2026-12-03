@@ -38,13 +38,16 @@ func TestIdentityWebAppSilentSignInWithBearer(t *testing.T) {
 	challenge := sha256.Sum256([]byte(strings.Repeat("w", 43)))
 	args := url.Values{"client_id": {client.Client.ClientId}, "redirect_uri": {redirect}, "response_type": {"code"}, "scope": {"openid profile email"}, "state": {"webapp-state"}, "nonce": {"webapp-nonce"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"}}
 	// authorize as the desktop main process sends it: bearer only, redirects not followed.
+	bearer := f.local.token
 	authorize := func(q url.Values, cookies []*http.Cookie) (*url.URL, []*http.Cookie) {
 		t.Helper()
 		req, err := http.NewRequestWithContext(t.Context(), "GET", base+issuerPath+"/authorize?"+q.Encode(), http.NoBody)
 		if err != nil {
 			t.Fatal(err)
 		}
-		req.Header.Set("Authorization", "Bearer "+f.local.token)
+		if bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+bearer)
+		}
 		req.Header.Set("X-Forwarded-For", "10.96.9.1")
 		for _, c := range cookies {
 			req.AddCookie(c)
@@ -80,11 +83,23 @@ func TestIdentityWebAppSilentSignInWithBearer(t *testing.T) {
 	if got := silent(); got != "consent_required" {
 		t.Fatalf("first silent sign-in: %s, want consent_required", got)
 	}
+	// No Calab session at all (signed out, no cookie): login_required, the site's own sign-in.
+	bearer = ""
+	if got := silent(); got != "login_required" {
+		t.Fatalf("no session: %s, want login_required", got)
+	}
+	bearer = f.local.token
 	// The one-time consent (the desktop's Calab dialog): authorize without prompt, bind, decision.
 	loc, cookies := authorize(args, nil)
 	handle := loc.Query().Get("request")
 	if loc.Path != "/oauth/consent" || handle == "" {
 		t.Fatalf("consent request: %s", loc)
+	}
+	// bind and decision accept only the provider's public origin: a desktop whose session lives on
+	// an alias (app.calab.ru since 1.7) posts them to the issuer's origin, not its own (CBF-209).
+	status, raw, _ = identityRequest(t, base, "POST", "/api/oauth/requests/"+handle+"/bind", f.local.token, "https://app.calab.ru", cookies, &v1.BindOAuthRequest{CsrfToken: handle})
+	if status == 200 {
+		t.Fatalf("bind from an alias origin: HTTP %d %s", status, raw)
 	}
 	status, raw, _ = identityRequest(t, base, "POST", "/api/oauth/requests/"+handle+"/bind", f.local.token, origin, cookies, &v1.BindOAuthRequest{CsrfToken: handle})
 	var snapshot v1.OAuthConsentSnapshot
