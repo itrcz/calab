@@ -467,22 +467,23 @@ const MemberRow = memo(function MemberRow({
   // outside click — that row's own click opens its card, which closes this one via `open`. The
   // close must then not return focus to this row's trigger (Radix does on a non-outside close):
   // that focus would land outside the new card and dismiss it at once.
-  const switching = useRef(false);
+  // `outside`: any press/focus outside the card (another row included) — the close then leaves
+  // focus where that interaction put it (the composer, another card), as Radix itself does.
+  const outside = useRef(false);
   const onInteractOutside = useCallback((e: Event) => {
+    outside.current = true;
     const row = (e.target as Element | null)?.closest('[data-member-row]');
-    if (row && row.getAttribute('data-member-row') !== userId) {
-      switching.current = true;
-      e.preventDefault();
-    }
+    if (row && row.getAttribute('data-member-row') !== userId) e.preventDefault();
   }, [userId]);
   // Radix returns focus to the trigger with a plain focus(), which scrolls the column to the row:
   // after a move into another department that row is far away (CBF-243). So the card's close
-  // restores focus itself — without scrolling, and not at all when another card is taking over.
+  // restores focus itself — without scrolling, and only on a close from inside (Esc, the card's
+  // own buttons); it runs a tick after unmount, so the ref is null if the row is gone.
   const trigger = useRef<HTMLButtonElement>(null);
   const onCloseAutoFocus = useCallback((e: Event) => {
     e.preventDefault();
-    if (!switching.current) trigger.current?.focus({ preventScroll: true });
-    switching.current = false;
+    if (!outside.current) trigger.current?.focus({ preventScroll: true });
+    outside.current = false;
   }, []);
   if (!u) return null;
   const name = nameOf(m);

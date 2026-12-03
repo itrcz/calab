@@ -145,5 +145,22 @@ describe('members column scroll (CBF-243)', () => {
     });
     settle();
     expect(scrollTop).toBe(SCROLL);
+    expect(document.activeElement).toBe(row(9));
+  });
+
+  it('a press outside the card leaves focus where it went (not back on the row)', () => {
+    const input = document.createElement('textarea');
+    document.body.append(input);
+    press(row(9));
+    settle();
+    act(() => {
+      input.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      input.focus();
+      input.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(input);
+    input.remove();
   });
 });
