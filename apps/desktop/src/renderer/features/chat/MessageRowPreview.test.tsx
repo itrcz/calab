@@ -9,7 +9,7 @@ import type { ChatMessage } from '../../stores/messages';
 
 // CBF-238: a chat row draws the web link's OpenGraph card; a task comment (noPreview) does not —
 // and does not even ask the server for it.
-const unfurl = vi.fn();
+const unfurl = vi.fn<(url: string) => Promise<unknown>>();
 vi.mock('../../platform', () => ({ platform: { kind: 'electron', app: { log: () => undefined } }, isWeb: false }));
 vi.mock('../../services/chat', async (orig) => {
   const real = await orig<typeof import('../../services/chat')>();
@@ -18,9 +18,10 @@ vi.mock('../../services/chat', async (orig) => {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom has neither: a desktop-sized window, nothing observed.
-window.matchMedia = (query: string) => ({ matches: false, media: query, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, dispatchEvent: () => false });
-globalThis.ResizeObserver ??= class { observe(): void {} unobserve(): void {} disconnect(): void {} };
-globalThis.IntersectionObserver ??= class { observe(): void {} unobserve(): void {} disconnect(): void {} takeRecords(): [] { return []; } } as unknown as typeof IntersectionObserver;
+window.matchMedia = (query: string) => ({ matches: false, media: query, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false }) as unknown as MediaQueryList;
+const g = globalThis as { ResizeObserver?: unknown; IntersectionObserver?: unknown };
+g.ResizeObserver ??= class { observe(): void {} unobserve(): void {} disconnect(): void {} };
+g.IntersectionObserver ??= class { observe(): void {} unobserve(): void {} disconnect(): void {} takeRecords(): [] { return []; } };
 
 const URL_ = 'https://example.com/post';
 const msg = (content: string): ChatMessage => ({
@@ -45,7 +46,7 @@ async function render(noPreview: boolean, content = `See ${URL_}`): Promise<HTML
   const host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => {
+  act(() => {
     root?.render(<MessageRow c={msg(content)} meta={{ day: false, isNew: false, first: true, last: true }} own={false} workspaceId="w1" roomId="r1" perms={0n} highlighted={false} noPreview={noPreview} />);
   });
   await act(async () => {
