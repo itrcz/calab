@@ -9,13 +9,16 @@ import type { Board, BoardFavoriteFolder } from '@calaba/protocol';
 export type FavItem = { kind: 'board'; id: string } | { kind: 'folder'; id: string; boards: string[] };
 
 type FavBoard = Pick<Board, 'id' | 'favorite' | 'favoritePosition' | 'favoriteFolderId' | 'hidden'>;
-type Folder = Pick<BoardFavoriteFolder, 'id' | 'position'>;
+type Folder = Pick<BoardFavoriteFolder, 'id' | 'position'> & { topLevel?: boolean };
 
 const byPos = <T extends { id: string }>(pos: (x: T) => number) => (a: T, b: T): number => pos(a) - pos(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-/** The section's items in order. A star in an unknown folder (not here yet) counts as a root board. */
+/**
+ * The section's items in order. A star in an unknown folder (not here yet) counts as a root board.
+ * My top-level folders are groups of the column, not folders of the section: left out.
+ */
 export function favLayout(boards: readonly FavBoard[], folders: readonly Folder[]): FavItem[] {
-  const fs = [...folders].sort(byPos((f) => f.position));
+  const fs = folders.filter((f) => !f.topLevel).sort(byPos((f) => f.position));
   const known = new Set(fs.map((f) => f.id));
   const favs = boards.filter((b) => b.favorite && !b.hidden).sort(byPos((b) => b.favoritePosition));
   const inside = new Map<string, string[]>();

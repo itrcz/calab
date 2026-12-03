@@ -156,7 +156,7 @@ export function setPlacements(d: BoardsData, workspaceId: string, list: readonly
     if (p && cur && p.categoryId === cur.categoryId && p.folderId === cur.folderId && p.position === cur.position) continue;
     boards ??= { ...d.boards };
     const { placement: _old, ...rest } = b;
-    boards[b.id] = (p ? { ...rest, placement: p } : rest) as Board;
+    boards[b.id] = p ? { ...rest, placement: p } : rest;
   }
   return boards ? { boards } : {};
 }

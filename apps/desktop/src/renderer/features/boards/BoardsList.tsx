@@ -1189,8 +1189,16 @@ function FavItems({ kit: { Item, Separator, Sub, SubTrigger, SubContent, Portal 
   folderId: string;
   onNewFolder: (boardId: string) => void;
 }): ReactNode {
-  const folders = useBoards(useShallow((s) => workspaceFavFolders(s.favFolders, workspaceId).sort((a, b) => a.position - b.position).map((f) => `${f.id}\u0000${f.name}`)));
-  const put = (folder: string | null): void => {
+  // Folders of «Избранное» only: a top-level folder is a group of the column (MoveToGroup), the server refuses it here.
+  const folders = useBoards(
+    useShallow((s) =>
+      workspaceFavFolders(s.favFolders, workspaceId)
+        .filter((f) => !f.topLevel)
+        .sort((a, b) => a.position - b.position)
+        .map((f) => `${f.id}\u0000${f.name}`),
+    ),
+  );
+  const put =(folder: string | null): void => {
     const items = favItemsOf(workspaceId);
     if (!folder && !favorite) {
       void setBoardFavorite(id, true);

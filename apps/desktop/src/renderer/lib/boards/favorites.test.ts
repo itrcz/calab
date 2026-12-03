@@ -16,6 +16,8 @@ describe('«Избранное» with folders (ADR-0180)', () => {
     expect(favLayout(boards, [{ id: 'f2', position: 3 }, { id: 'f1', position: 1 }])).toEqual(items);
     expect(favLayout([b('a', 1), b('z', 0, 'nope')], [{ id: 'f', position: 1 }])).toEqual([{ kind: 'board', id: 'z' }, { kind: 'folder', id: 'f', boards: [] }, { kind: 'board', id: 'a' }]);
     expect(favBoardIds(items)).toEqual(['a', 'c', 'b', 'd']);
+    // A top-level folder is a group of the column, never an item of «Избранное» (the server refuses it there).
+    expect(favLayout([b('a', 0)], [{ id: 't', position: 0, topLevel: true }])).toEqual([{ kind: 'board', id: 'a' }]);
   });
 
   it('moves boards into, out of and between folders, and stars a new one in place', () => {
