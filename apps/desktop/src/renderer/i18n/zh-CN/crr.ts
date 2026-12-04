@@ -75,7 +75,6 @@ export const zhCrr: DictShape<typeof ruCrr> = {
   'crr.enable.auditors': '录制审计员',
   'crr.enable.auditorsText': '可以查看全部对话的人：将获得“录制审计员”角色。也可以稍后分配。',
   'crr.enable.addAuditor': '添加成员',
-  'crr.enable.ack': '已告知员工录制事宜',
   'crr.enable.confirm': '开启录制',
   'crr.off.title': '关闭持续录制？',
   'crr.off.text': '房间会立即停止录制。已录制的内容会保留，并按保留期限删除。',

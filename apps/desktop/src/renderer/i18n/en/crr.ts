@@ -75,7 +75,6 @@ export const enCrr: DictShape<typeof ruCrr> = {
   'crr.enable.auditors': 'Recording auditors',
   'crr.enable.auditorsText': 'Who reads all conversations: they get the “Recording auditor” role. You can assign it later.',
   'crr.enable.addAuditor': 'Add a person',
-  'crr.enable.ack': 'Employees have been notified about recording',
   'crr.enable.confirm': 'Turn recording on',
   'crr.off.title': 'Turn continuous recording off?',
   'crr.off.text': 'Rooms stop being recorded at once. What was recorded stays and is deleted by the retention.',
