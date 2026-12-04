@@ -123,9 +123,14 @@ func (b *Bound) Remark(p string) string {
 	return "(" + p + ".room_id = ANY(" + b.F() + ") OR (" + p + ".room_id = ANY(" + b.H() + ") AND " + b.heard(p) + "))"
 }
 
-// someHeard: the reader heard at least one remark of conversation c.
+// someHeard: the reader heard at least one remark of conversation c. The first condition is implied
+// by the second and only makes it cheap: one probe of the presence key says the reader was never
+// in the conversation — without it every remark of every conversation of a room is probed
+// against the presence (a member listing a 24/7 room they rarely entered would read the room's
+// whole archive).
 func (b *Bound) someHeard(c string) string {
-	return "EXISTS (SELECT 1 FROM crr_phrases sp WHERE sp.conversation_id = " + c + ".id AND " + b.heard("sp") + ")"
+	return "(EXISTS (SELECT 1 FROM crr_presence mp WHERE mp.conversation_id = " + c + ".id AND mp.user_id = " + b.U() + ")" +
+		" AND EXISTS (SELECT 1 FROM crr_phrases sp WHERE sp.conversation_id = " + c + ".id AND " + b.heard("sp") + "))"
 }
 
 // allHeard: the reader heard every remark of conversation c (and there is one) — present from

@@ -287,7 +287,8 @@ func (s *Service) listRoom(w http.ResponseWriter, r *http.Request) error {
 		sql += " AND " + b.PeopleSQL("c", a.add(f.people))
 	}
 	if before != nil {
-		sql += " AND (c.started_at, c.id) < (SELECT bc.started_at, bc.id FROM crr_conversations bc WHERE bc.id = " + a.add(*before) + ")"
+		sql += " AND (c.started_at, c.id) < (SELECT bc.started_at, bc.id FROM crr_conversations bc WHERE bc.id = " + a.add(*before) +
+			" AND bc.room_id = " + a.add(roomID) + ")" // a cursor of this room only: a foreign id must not place another room's conversation in time
 	}
 	sql += " ORDER BY c.started_at DESC, c.id DESC LIMIT " + strconv.Itoa(limit+1)
 	var list []convRow
