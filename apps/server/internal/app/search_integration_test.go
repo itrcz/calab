@@ -213,7 +213,7 @@ func TestSearchMessagesAndFiles(t *testing.T) {
 	bob.must(400, "GET", "/api/search?q=x&scope=all&type=nope", nil, nil)
 	stranger := register(t, invite(t, o, createWorkspace(t, o, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE).GetId()))
 	stranger.must(404, "GET", "/api/search?q=x&scope="+wid, nil, nil)
-	if r := doSearch(t, bob, q(w)+scope); len(r.GetSections()) != 10 { // + wiki (ADR-0096), disk, canvas (ADR-0126)
+	if r := doSearch(t, bob, q(w)+scope); len(r.GetSections()) != 11 { // + wiki (ADR-0096), disk, canvas (ADR-0126), conversations (ADR-0181)
 		t.Fatalf("sections %v", r.GetSections())
 	}
 }
