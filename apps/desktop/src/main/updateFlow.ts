@@ -72,7 +72,19 @@ import { isNewerVersion } from '../shared/version';
  * Windows / AppImage through electron-updater's `quit` handler, macOS by staging now (the windows are
  * already closed; ≤ QUIT_STAGE_TIMEOUT_MS). At OS shutdown / logout nothing is awaited: Windows /
  * AppImage decide by the last known feed version, macOS installs nothing (the next start offers the
- * already downloaded update again — no re-download).
+ * already downloaded update again — no re-download). Windows in fact never gets here at a shutdown:
+ * Electron emits no `before-quit` / `will-quit` / `quit` then (electron.d.ts), so nothing installs —
+ * the next start does (below).
+ *
+ * Install without a quit (ADR-0184). Install-on-quit alone left people on old versions for weeks:
+ * the close button hides to the tray, a Windows shutdown / logout emits no `quit` in Electron (so
+ * electron-updater's quit handler never runs) and macOS skips it at shutdown (above). So, only
+ * when the update would be installed on quit anyway (auto mode, or «Скачать и установить») and no
+ * call is on, the flow also installs — silently, relaunching the app:
+ * - at launch: the check within LAUNCH_INSTALL_WINDOW_MS of start() found the update already
+ *   downloaded by an earlier run (served from electron-updater's cache, no progress events);
+ * - in idle: the periodic tick finds the system idle ≥ IDLE_INSTALL_S (re-checks the feed like
+ *   «Перезапустить»; a newer version found then is installed once downloaded only if still idle).
  */
 
 /** The part of electron-updater's AppUpdater the flow uses. */
@@ -140,9 +152,23 @@ export interface UpdateFlowEnv {
    * Absent on macOS → treated as staged (tests).
    */
   stage?: () => Promise<void>;
+  /**
+   * Seconds the system has been idle (powerMonitor.getSystemIdleTime). Absent → never idle: no
+   * install in idle (ADR-0184).
+   */
+  idleSeconds?: () => number;
+  /** In a voice room / call or streaming: no install at launch or in idle (ADR-0184). Absent → false. */
+  inCall?: () => boolean;
 }
 
 export const FIRST_CHECK_MS = 10_000;
+/**
+ * ADR-0184 «install at launch»: a download found already cached (from an earlier run) by a check
+ * within this long after start() is installed right away (silently, relaunching the app).
+ */
+export const LAUNCH_INSTALL_WINDOW_MS = 3 * 60 * 1000;
+/** ADR-0184 «install in idle»: the periodic tick installs a pending download after this much system idle. */
+export const IDLE_INSTALL_S = 20 * 60;
 export const RECHECK_MS = 60 * 60 * 1000;
 /** The periodic check runs every RECHECK_MS ± RECHECK_JITTER_MS (drawn once per start()). */
 export const RECHECK_JITTER_MS = 5 * 60 * 1000;
@@ -288,6 +314,8 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
   let replacing = false;
   /** «Перезапустить» found a newer version: install as soon as it is downloaded. */
   let installWhenReady = false;
+  /** That install was an unattended one (idle, ADR-0184): silent, and only if still unattended. */
+  let whenReadySilent = false;
   /**
    * Version of the file electron-updater holds, i.e. what a restart / quit would install — always
    * the newest downloaded. '' = nothing installable (none yet, or a replacement / failed download
@@ -305,6 +333,10 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
   let quitting = false;
   /** beforeQuit() decided not to install the stale download on this quit. */
   let skipQuitInstall = false;
+  /** Date.now() of start() (0 = not started): the «install at launch» window (ADR-0184). */
+  let startedAt = 0;
+  /** The current download reported progress, i.e. was not served from an earlier run's cache. */
+  let progressSeen = false;
 
   const autoFeed = (): boolean =>
     feed !== '' &&
@@ -354,8 +386,27 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
    * pending it runs on the same hourly tick (is the pending download still the latest?).
    */
   const scheduled = (): void => {
+    if (idleInstall()) return;
     if (!env.autoCheck()) return;
     void check();
+  };
+
+  /** No user to disturb right now: no call / stream, nothing else installing or quitting (ADR-0184). */
+  const unattendedOk = (): boolean =>
+    status.state === 'downloaded' && installOnQuit && !quitting && !installing && !staging && env.inCall?.() !== true;
+
+  /**
+   * ADR-0184 «install in idle»: on the periodic tick, a pending download is installed (silently,
+   * relaunching) when the system has been idle ≥ IDLE_INSTALL_S and no call is on. The app is
+   * otherwise only updated by a real quit — which closing the window (tray) and a Windows
+   * shutdown never are. true → the install took over the tick (it re-checks the feed itself).
+   */
+  const idleInstall = (): boolean => {
+    if (!env.idleSeconds || !unattendedOk()) return false;
+    const idle = env.idleSeconds();
+    if (!(idle >= IDLE_INSTALL_S)) return false;
+    env.log.info('[update] idle', idle, 's — installing', downloadedVersion);
+    return installNow(true, true);
   };
 
   const publish = (s: UpdateStatus): void => {
@@ -375,6 +426,7 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
       // electron-updater deletes the older downloaded file when this download starts.
       if (replacing) downloadedVersion = '';
       replacing = false;
+      progressSeen = false;
       publish({ state: 'downloading', version: status.version, percent: 0 });
       startDownload();
     }
@@ -462,6 +514,7 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
       // electron-updater starts the download itself (autoDownload); another version replaces
       // (deletes) a file still held from before (e.g. after a failed staging → 'error').
       if (version !== downloadedVersion) downloadedVersion = '';
+      progressSeen = false;
       publish({ state: 'downloading', version, percent: 0 });
       return;
     }
@@ -469,6 +522,7 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
   });
   on('download-progress', (a) => {
     const p = a as Partial<Progress> | undefined;
+    progressSeen = true;
     const raw = p?.percent ?? 0;
     const percent = Math.max(0, Math.min(100, Math.floor(Number.isFinite(raw) ? raw : 0)));
     // Progress fires many times a second: publish only when the integer percent changes.
@@ -483,9 +537,21 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
     downloadedVersion = version;
     publish({ state: 'downloaded', version });
     if (installWhenReady) {
-      // «Перезапустить» found this newer version: install it now (the feed was just read).
+      // «Перезапустить» found this newer version: install it now (the feed was just read). An idle
+      // install that found it goes on only while still unattended (the user may be back by now).
       installWhenReady = false;
-      installNow(false);
+      const silent = whenReadySilent;
+      whenReadySilent = false;
+      if (!silent) installNow(false);
+      else if (unattendedOk() && (env.idleSeconds?.() ?? 0) >= IDLE_INSTALL_S) installNow(false, true);
+      return;
+    }
+    // ADR-0184 «install at launch»: the file was already there from an earlier run (no progress:
+    // electron-updater validated its cache) and the app has just started — the user quit or shut
+    // the computer down without it being installed. Install now, silently (the feed was just read).
+    if (!progressSeen && startedAt > 0 && Date.now() - startedAt < LAUNCH_INSTALL_WINDOW_MS && unattendedOk()) {
+      env.log.info('[update] cached', version, 'at launch — installing');
+      installNow(false, true);
     }
   });
   on('error', (e) => {
@@ -549,7 +615,7 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
    * fresh; bounded by INSTALL_RECHECK_TIMEOUT_MS) and after settle(). A newer version found by the
    * re-check replaces the pending download and installs once downloaded (installWhenReady).
    */
-  function installNow(recheck: boolean): boolean {
+  function installNow(recheck: boolean, silent = false): boolean {
     if (status.state !== 'downloaded') return false;
     if (installing) return true;
     const go = (): void => {
@@ -558,15 +624,17 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
         // The re-check found a newer version: it is downloading.
         env.log.info('[update] install when', pendingVersion, 'is downloaded');
         installWhenReady = true;
+        whenReadySilent = silent;
         return;
       }
       installing = true;
       const version = status.version;
       const quit = (): void => {
-        env.log.info('[update] quit and install', version);
+        env.log.info('[update] quit and install', version, silent ? '(silent)' : '');
         env.beforeInstall?.();
-        // Not silent (Windows shows the installer progress), relaunch after install.
-        updater.quitAndInstall(false, true);
+        // Relaunch after install. Pressed by the user: not silent (Windows shows the installer
+        // progress); at launch / in idle (ADR-0184): silent, nobody is waiting for it.
+        updater.quitAndInstall(silent, true);
       };
       const restart = (): void => {
         if (env.prepareRestart) void env.prepareRestart().catch(() => undefined).then(quit);
@@ -656,6 +724,7 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
 
   return {
     start() {
+      if (startedAt === 0) startedAt = Date.now();
       first ??= setTimeout(scheduled, FIRST_CHECK_MS);
       if (!periodic) {
         const r = Math.min(Math.max((env.random ?? Math.random)(), 0), 1);
@@ -680,6 +749,7 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
         // install that one once downloaded — the renderer shows the progress meanwhile.
         env.log.info('[update] install when', status.version, 'is downloaded');
         installWhenReady = true;
+        whenReadySilent = false;
         return true;
       }
       return installNow(true);
@@ -688,6 +758,7 @@ export function createUpdateFlow(updater: UpdaterLike, env: UpdateFlowEnv): Upda
       if (status.state !== 'available' || !status.installable || !installableFeed()) return false;
       env.log.info('[update] download on request', status.version);
       requested = true;
+      progressSeen = false;
       applyFlags();
       publish({ state: 'downloading', version: status.version, percent: 0 });
       startDownload();

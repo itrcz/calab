@@ -8,7 +8,7 @@ import { forceQuit } from './appLifecycle';
 import { prepareRestart } from './resumeVoice';
 import { getSettings } from './settings';
 import { mainStrings } from './strings';
-import { setTrayUpdate } from './tray';
+import { setTrayUpdate, trayInVoice } from './tray';
 import { createUpdateFlow, type NudgeReason, type UpdateFlow } from './updateFlow';
 
 /**
@@ -32,7 +32,8 @@ import { createUpdateFlow, type NudgeReason, type UpdateFlow } from './updateFlo
  * - Auto (pinned source + «Автоматически обновлять» on + Windows / Linux AppImage / macOS built with
  *   MAIN_VITE_UPDATES_SIGNED=1): background download with progress, an accent bar under the
  *   title bar («Доступна версия X — обновление уже загружено · Перезапустить и обновить», docs/09
- *   #125) and a tray item, install on restart or on quit. A pending download is re-validated
+ *   #125) and a tray item, install on restart or on quit — and, silently with a relaunch, at the
+ *   next launch or after 20 min of system idle, never in a call (ADR-0184). A pending download is re-validated
  *   against the feed hourly, before «Перезапустить» and before install-on-quit (`will-quit` held
  *   ≤ 3 s; a newer feed → nothing installed, the next start fetches the newest); a newer version
  *   replaces it. macOS stages the newest download in Squirrel.Mac only right before installing
@@ -107,6 +108,9 @@ function getFlow(): UpdateFlow {
     settle: () => refreshSettled(INSTALL_SETTLE_MS),
     // Back into the same room / call after the relaunch (docs/09 #126, main/resumeVoice.ts).
     prepareRestart,
+    // ADR-0184: install at launch / in idle — never during a call, idle by the OS idle clock.
+    idleSeconds: () => powerMonitor.getSystemIdleTime(),
+    inCall: trayInVoice,
     // macOS: the flow stages the newest download itself (autoInstallOnAppQuit stays off there).
     ...(process.platform === 'darwin' ? { stage: stageSquirrel } : {}),
   });

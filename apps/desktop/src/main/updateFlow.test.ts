@@ -4,6 +4,8 @@ import type { UpdateStatus } from '../shared/ipc';
 import { feedKey, type FeedSource } from '../shared/updateFeed';
 import {
   FIRST_CHECK_MS,
+  IDLE_INSTALL_S,
+  LAUNCH_INSTALL_WINDOW_MS,
   INSTALL_FRESH_MS,
   INSTALL_RECHECK_TIMEOUT_MS,
   INSTALL_STAGE_TIMEOUT_MS,
@@ -1122,6 +1124,144 @@ describe('update flow', () => {
       await vi.advanceTimersByTimeAsync(NUDGE_MS);
       expect(t.updater.checks).toBe(2);
       expect(vi.getTimerCount()).toBe(1);
+      t.flow.stop();
+    });
+  });
+
+  /**
+   * ADR-0184: install-on-quit alone never ran for people who close to the tray and shut the
+   * computer down (Windows emits no `quit` then) — install at the next launch and in idle.
+   */
+  describe('install without a quit (ADR-0184)', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function unattended(opts: Parameters<typeof setup>[0] = {}) {
+      let idle = 0;
+      let call = false;
+      const t = setup({ idleSeconds: () => idle, inCall: () => call, ...opts });
+      return {
+        ...t,
+        setIdle: (s: number) => {
+          idle = s;
+        },
+        setCall: (v: boolean) => {
+          call = v;
+        },
+      };
+    }
+
+    it('at launch: a download cached by an earlier run (no progress) installs silently at once', async () => {
+      const t = unattended();
+      t.updater.next = { version: '0.1.1' };
+      t.flow.start();
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      t.updater.finishDownload('0.1.1', []);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.updater.installs).toEqual([[true, true]]);
+      t.flow.stop();
+    });
+
+    it('at launch: a fresh download (progress), a call, auto-update off or a late one — no install', async () => {
+      const fresh = unattended();
+      fresh.updater.next = { version: '0.1.1' };
+      fresh.flow.start();
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      fresh.updater.finishDownload('0.1.1');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fresh.updater.installs).toEqual([]);
+      fresh.flow.stop();
+
+      const inCall = unattended();
+      inCall.setCall(true);
+      inCall.updater.next = { version: '0.1.1' };
+      inCall.flow.start();
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      inCall.updater.finishDownload('0.1.1', []);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(inCall.updater.installs).toEqual([]);
+      inCall.flow.stop();
+
+      // Notify-only (the setting off): nothing downloads by itself, nothing installs.
+      const manual = unattended({ auto: false });
+      manual.updater.next = { version: '0.1.1' };
+      manual.flow.start();
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      expect(manual.flow.status().state).toBe('available');
+      expect(manual.updater.installs).toEqual([]);
+      manual.flow.stop();
+
+      // Found cached only by a check long after the start (not a launch any more).
+      const late = unattended();
+      late.updater.next = 'none';
+      late.flow.start();
+      await vi.advanceTimersByTimeAsync(LAUNCH_INSTALL_WINDOW_MS);
+      late.updater.next = { version: '0.1.1' };
+      await late.flow.check();
+      late.updater.finishDownload('0.1.1', []);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(late.updater.installs).toEqual([]);
+      late.flow.stop();
+    });
+
+    it('in idle: the hourly tick installs a pending download after IDLE_INSTALL_S, not in a call', async () => {
+      const t = unattended();
+      t.updater.next = { version: '0.1.1' };
+      t.flow.start();
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      t.updater.finishDownload('0.1.1');
+      // Active user: the tick only re-checks.
+      t.setIdle(IDLE_INSTALL_S - 1);
+      await vi.advanceTimersByTimeAsync(RECHECK_MS - FIRST_CHECK_MS);
+      expect(t.updater.installs).toEqual([]);
+      // Idle but in a call (listening to a meeting): no.
+      t.setIdle(IDLE_INSTALL_S);
+      t.setCall(true);
+      await vi.advanceTimersByTimeAsync(RECHECK_MS);
+      expect(t.updater.installs).toEqual([]);
+      // Idle, no call: re-checks the feed (same version), then installs silently.
+      t.setCall(false);
+      const checks = t.updater.checks;
+      await vi.advanceTimersByTimeAsync(RECHECK_MS);
+      expect(t.updater.checks).toBe(checks + 1);
+      expect(t.updater.installs).toEqual([[true, true]]);
+      t.flow.stop();
+    });
+
+    it('in idle: a newer version found by the re-check installs when downloaded only if still idle', async () => {
+      const t = unattended();
+      t.updater.next = { version: '0.1.1' };
+      t.flow.start();
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      t.updater.finishDownload('0.1.1');
+      t.updater.next = { version: '0.1.2' };
+      t.setIdle(IDLE_INSTALL_S);
+      await vi.advanceTimersByTimeAsync(RECHECK_MS - FIRST_CHECK_MS);
+      expect(t.flow.status()).toEqual({ state: 'downloading', version: '0.1.2', percent: 0 });
+      t.setIdle(5); // the user is back
+      t.updater.finishDownload('0.1.2');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.updater.installs).toEqual([]);
+      expect(t.flow.status()).toEqual({ state: 'downloaded', version: '0.1.2' });
+      // Still idle next time: installs.
+      t.setIdle(IDLE_INSTALL_S);
+      await vi.advanceTimersByTimeAsync(RECHECK_MS);
+      expect(t.updater.installs).toEqual([[true, true]]);
+      t.flow.stop();
+    });
+
+    it('without an idle clock (absent env) nothing installs by itself', async () => {
+      const t = setup();
+      t.updater.next = { version: '0.1.1' };
+      t.flow.start();
+      await vi.advanceTimersByTimeAsync(FIRST_CHECK_MS);
+      t.updater.finishDownload('0.1.1');
+      await vi.advanceTimersByTimeAsync(3 * RECHECK_MS);
+      expect(t.updater.installs).toEqual([]);
       t.flow.stop();
     });
   });
