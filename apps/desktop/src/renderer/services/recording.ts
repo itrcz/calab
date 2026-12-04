@@ -13,6 +13,7 @@ import { useUi } from '../stores/ui';
 import { setVoice, useVoice } from '../stores/voice';
 import { memberName, rolesOf, useWorkspaces } from '../stores/workspaces';
 import { startSpeechReports } from './recordingSpeech';
+import { startCrrNotices } from './crr';
 
 /**
  * Meeting recording on the client (ADR-0025): the server's state of which rooms are recorded
@@ -89,6 +90,7 @@ export function startRecordingSync(): void {
   if (started) return;
   started = true;
   startSpeechReports(); // my on-air time while my room is recorded: names in the transcript (ADR-0169)
+  startCrrNotices(); // ADR-0181: «Комната записывается» on joining / switching continuous recording
   useRecordings.subscribe(syncVoice);
   // Only a room change matters here (the voice store changes many times a second: levels).
   useVoice.subscribe((s, p) => {

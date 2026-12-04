@@ -101,6 +101,7 @@ import { createCategoryFirst, moveCategoryTo, moveRoomTo, workspaceCategories, w
 import { useLocalTimeTag } from '../../services/timezone';
 import { roomMenuGroups, type RoomMenuItem } from '../../lib/roomMenu';
 import { RoomRecBadge } from '../voice/Recording';
+import { CrrMark } from '../crr/CrrMark';
 import { useRecordings } from '../../stores/recordings';
 import { useSipCalls } from '../../stores/sipCalls';
 import { SipCallRow, useCanDial, useTelephonyOnPlan } from '../voice/Sip';
@@ -1433,6 +1434,8 @@ function VoiceRoomRow({
                 <span className={cx('min-w-0 truncate', !temp && 'flex-1')} title={room.name}>
                   {room.name}
                 </span>
+                {/* ADR-0181 §6.7: the room's recording mark (continuous / meeting auto-recording), at rest too. */}
+                <CrrMark roomId={room.id} />
                 {temp ? <TempLeft expires={expires} /> : null}
               </button>
               {unread && !active ? <span aria-hidden data-testid="room-unread-dot" className={cx(ROOM_UNREAD_DOT, 'left-[2px]', card ? 'top-[18px] -translate-y-1/2' : 'top-1/2 -translate-y-1/2')} /> : null}
