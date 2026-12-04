@@ -1430,6 +1430,8 @@ export function Subtasks({ task, ids, canCreate, canEdit }: { task: Task; ids: s
 }
 
 const NO_LOCKED: Readonly<Record<string, LockedTask>> = {};
+/** `${taskId}:${otherId}` whose stub was already asked for (Relations). */
+const askedStubs = new Set<string>();
 
 const REL_GROUPS: ReadonlyArray<{ key: RelationGroup; label: 'boards.rel.blocks' | 'boards.rel.blocked' | 'boards.rel.relates' | 'boards.rel.duplicates' }> = [
   { key: 'blocks', label: 'boards.rel.blocks' },
@@ -1473,6 +1475,20 @@ export function Relations({ task, canEdit }: { task: Task; ids: string[]; canEdi
   // Which other sides are in the store, as a joined string: a primitive selector (CLAUDE.md).
   const knownKey = useBoards((s) => task.relations.map((r) => (r.taskId === task.id ? r.relatedId : r.taskId)).filter((id) => !!s.tasks[id]).join(','));
   const groups = useMemo(() => relationRows(task, new Set(knownKey ? knownKey.split(',') : []), locked, loaded), [task, knownKey, locked, loaded]);
+  // A relation that came live (gateway) to a task I cannot open has no stub yet: the full answer
+  // brings it — asked once per side, so a board that hides titles does not loop.
+  const resolved = useTaskDetails((s) => s.byTask[task.id]?.resolved ?? '');
+  const bare = useMemo(() => {
+    const done = new Set(resolved.split(','));
+    return REL_GROUPS.flatMap((g) => groups[g.key].filter((r) => r.view === 'locked' && !r.stub && !done.has(r.other)).map((r) => r.other)).join(',');
+  }, [groups, resolved]);
+  useEffect(() => {
+    if (!bare) return;
+    const fresh = bare.split(',').filter((o) => !askedStubs.has(`${task.id}:${o}`));
+    if (!fresh.length) return;
+    for (const o of fresh) askedStubs.add(`${task.id}:${o}`);
+    void loadTask(task.id);
+  }, [bare, task.id]);
   const any = task.relations.length > 0;
   return (
     <section className="flex flex-col gap-0.5" aria-label={t('boards.relations')} data-testid="task-relations">

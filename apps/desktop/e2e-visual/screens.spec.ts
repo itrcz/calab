@@ -5559,11 +5559,13 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await win.keyboard.press('Escape');
   await expect(win.getByRole('menu')).toHaveCount(0);
 
-  // CBF-248, ADR-0182: CAL-3 relates to a «Маркетинг» task Anna cannot open and is blocked by a
-  // done one — rows with the key, title and status icon, muted, a lock, «Нет доступа» on hover,
-  // nothing to open. With the board's switch off: «Задача без доступа», no key or title.
-  seedLockedRelations(mock);
+  // CBF-248, ADR-0182: CAL-3 gets live (the gateway) a relation to a «Маркетинг» task Anna cannot
+  // open and a done blocker — the panel asks the stubs once: rows with the key, title and status
+  // icon, muted, a lock, «Нет доступа» on hover, nothing to open. With the board's switch off (new
+  // relations): «Задача без доступа», no key or title.
   await win.getByTestId('task-card').filter({ hasText: 'CAL-3' }).getByTestId('card-title').click();
+  await expect(panel).toBeVisible();
+  seedLockedRelations(mock, ['Договор с подрядчиком: закрытые условия', 'Согласовать бюджет кампании']);
   const locked = panel.getByTestId('task-line-locked');
   await expect(locked).toHaveCount(2);
   await expect(locked.filter({ hasText: 'Договор с подрядчиком' })).toContainText('MKT-');
@@ -5571,9 +5573,9 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await locked.first().hover();
   await expect(win.getByRole('tooltip')).toContainText('Нет доступа');
   await checkpoint(shot, 'boards-task-relation-locked', { axe: false, keepPointer: true });
-  lockedTitles(mock, false);
-  await panel.getByTestId('task-close').click();
-  await win.getByTestId('task-card').filter({ hasText: 'CAL-3' }).getByTestId('card-title').click();
+  const mkRec = [...mock.boards.boards.values()].find((r) => r.board.key === 'MKT');
+  if (mkRec) mkRec.board.relationTitles = false;
+  seedLockedRelations(mock, ['Тендер: закрытая часть', 'Смета подрядчика']);
   await expect(locked.filter({ hasText: 'Задача без доступа' })).toHaveCount(2);
   await expect(locked.filter({ hasText: 'MKT-' })).toHaveCount(0);
   await panel.getByTestId('task-relations').scrollIntoViewIfNeeded();
@@ -5581,24 +5583,25 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-task-relation-locked-off', { axe: false });
 });
 
-/** CBF-248: CAL-3 relates to a «Маркетинг» task Anna cannot see and is blocked by another (done). */
-function seedLockedRelations(mock: MockServer): void {
+/**
+ * CBF-248: CAL-3 relates to a new «Маркетинг» task Anna cannot see and is blocked by another (done),
+ * replacing such relations of a previous call; a taskUpdate to Anna carries the new relations.
+ */
+function seedLockedRelations(mock: MockServer, [relTitle, blockerTitle]: [string, string]): void {
   const mk = [...mock.boards.boards.values()].find((r) => r.board.key === 'MKT');
   const cal3 = mock.boards.taskByKey('CAL-3');
   if (!mk || !cal3) throw new Error('no seed');
   mock.boards.setViewerBits(mk.board.id, IDS.users.anna, 0n);
+  const onMk = new Set([...mock.boards.tasks.values()].filter((x) => x.task.boardId === mk.board.id).map((x) => x.task.id));
+  cal3.task.relations = cal3.task.relations.filter((r) => !onMk.has(r.taskId) && !onMk.has(r.relatedId));
   const done = mk.board.statuses.find((st) => st.type === BoardStatusType.COMPLETED)?.id ?? '';
   const mkTask = (title: string, statusId: string) => mock.boards.createTask(mk.board.id, IDS.users.boris, { title, description: 'не уходит наружу', statusId, priority: TaskPriority.NONE, assignees: [], labelIds: [], startOn: '', dueOn: '', estimate: 0, parentId: '', milestoneId: '', afterTaskId: '' });
-  const secret = mkTask('Договор с подрядчиком: закрытые условия', '');
-  const blocker = mkTask('Согласовать бюджет кампании', done);
+  const secret = mkTask(relTitle, '');
+  const blocker = mkTask(blockerTitle, done);
   for (const [a, b, kind] of [[cal3, secret, TaskRelationKind.RELATES], [blocker, cal3, TaskRelationKind.BLOCKS]] as const) {
     for (const x of [a, b]) x.task.relations.push(create(TaskRelationSchema, { taskId: a.task.id, relatedId: b.task.id, kind }));
   }
-}
-
-function lockedTitles(mock: MockServer, on: boolean): void {
-  const mk = [...mock.boards.boards.values()].find((r) => r.board.key === 'MKT');
-  if (mk) mk.board.relationTitles = on;
+  mock.boards.setSubscription(cal3.task.id, IDS.users.anna, false);
 }
 
 /** CAL-3's panel at its lower section: the «Комментарии» tab (the default) with the composer. */
@@ -6784,6 +6787,18 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   await win.getByRole('tab', { name: 'Статусы' }).click();
   await expect(win.getByTestId('statuses-editor').locator('[data-settings-row]')).toHaveCount(6);
   await checkpoint(shot, 'boards-settings');
+  // CBF-248, ADR-0182: «Доступ» → «Связи» under the access table — the relation titles switch, on by
+  // default; off for the shot, back on after.
+  await win.getByRole('tab', { name: 'Доступ' }).click();
+  const relTitles = win.getByRole('switch', { name: 'Показывать название задач этой доски в связях тем, у кого нет доступа' });
+  await expect(relTitles).toHaveAttribute('aria-checked', 'true');
+  await relTitles.click();
+  await expect(relTitles).toHaveAttribute('aria-checked', 'false');
+  await relTitles.scrollIntoViewIfNeeded();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-settings-access-relations');
+  await relTitles.click();
+  await expect(relTitles).toHaveAttribute('aria-checked', 'true');
   // CBF-73: an editor (EDIT_TASKS without MANAGE_BOARD) — «Настройки» opens on «Статусы» with only
   // the statuses, labels and milestones; no «Доступ» in the menu.
   await win.keyboard.press('Escape');
@@ -6812,16 +6827,6 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   for (const b of await win.getByTestId('toast').locator('button[aria-label="Закрыть уведомление"]').all()) await b.evaluate((x) => (x as HTMLButtonElement).click());
   await expect(win.getByTestId('toast')).toHaveCount(0);
   await checkpoint(shot, 'boards-settings-access');
-  // CBF-248, ADR-0182: «Связи» under the access table — the relation titles switch, on by default; off here.
-  const relTitles = win.getByRole('switch', { name: 'Показывать название задач этой доски в связях тем, у кого нет доступа' });
-  await expect(relTitles).toHaveAttribute('aria-checked', 'true');
-  await relTitles.click();
-  await expect(relTitles).toHaveAttribute('aria-checked', 'false');
-  await relTitles.scrollIntoViewIfNeeded();
-  await win.mouse.move(0, 0);
-  await checkpoint(shot, 'boards-settings-access-relations');
-  await relTitles.click();
-  await expect(relTitles).toHaveAttribute('aria-checked', 'true');
   // Board task #101: a Git rule — the new events, «Целевая ветка», the Git template variables.
   await win.getByRole('tab', { name: 'Автоматизации' }).click();
   await expect(win.getByTestId('rules-empty')).toBeVisible();

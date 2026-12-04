@@ -1,7 +1,7 @@
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { GatewayFrameSchema, GatewayOpcode, RoomType, type DispatchEvent, type Ready } from '@calaba/protocol';
+import { GatewayFrameSchema, GatewayOpcode, RoomType, TaskPriority, TaskRelationKind, TaskRelationSchema, type DispatchEvent, type Ready } from '@calaba/protocol';
 import { IDS, startMockServer, type MockServer } from './mock-server';
 
 // Task boards in the mock (ADR-0042): pnpm -F @calaba/desktop exec vitest run --config e2e-support/vitest.config.ts
@@ -517,5 +517,28 @@ describe('task notice history (ADR-0141)', () => {
     const r = await json<{ entries: Array<{ taskKey: string; notice: { actorId: string } }> }>(api(token, '/api/me/task-notices'));
     expect(r.entries[0]?.taskKey).toBe('CAL-3');
     expect(r.entries[0]?.notice.actorId).toBe(IDS.users.vera);
+  });
+});
+
+describe('relations to tasks without access (CBF-248, ADR-0182)', () => {
+  it('a hidden related task comes as a locked stub, none with the board switch off; the relation is removable', async () => {
+    server.reset();
+    const anna = await login();
+    const mk = [...server.boards.boards.values()].find((r) => r.board.key === 'MKT');
+    const cal3 = server.boards.taskByKey('CAL-3');
+    if (!mk || !cal3) throw new Error('no seed');
+    server.boards.setViewerBits(mk.board.id, IDS.users.anna, 0n);
+    const secret = server.boards.createTask(mk.board.id, IDS.users.boris, { title: 'секретная', description: 'тайна', statusId: '', priority: TaskPriority.NONE, assignees: [], labelIds: [], startOn: '', dueOn: '', estimate: 0, parentId: '', milestoneId: '', afterTaskId: '' });
+    for (const x of [cal3, secret]) x.task.relations.push(create(TaskRelationSchema, { taskId: cal3.task.id, relatedId: secret.task.id, kind: TaskRelationKind.RELATES }));
+    type Full = { related: Array<{ key: string }>; lockedRelated?: Array<Record<string, unknown>> };
+    const full = await json<Full>(api(anna, `/api/tasks/${cal3.task.id}`));
+    expect(full.related.map((t) => t.key)).toEqual(['CAL-4']);
+    expect(full.lockedRelated?.map((x) => [x['key'], x['title']])).toEqual([[secret.task.key, 'секретная']]);
+    expect(JSON.stringify(full.lockedRelated)).not.toContain('тайна');
+    mk.board.relationTitles = false;
+    expect((await json<Full>(api(anna, `/api/tasks/${cal3.task.id}`))).lockedRelated ?? []).toEqual([]);
+    expect((await api(anna, `/api/tasks/${cal3.task.id}/relations?kind=${TaskRelationKind.DUPLICATES}&related_id=${secret.task.id}`, { method: 'DELETE' })).status).toBe(422);
+    expect((await api(anna, `/api/tasks/${cal3.task.id}/relations?kind=${TaskRelationKind.RELATES}&related_id=${secret.task.id}`, { method: 'DELETE' })).status).toBe(200);
+    expect(cal3.task.relations.some((r) => r.relatedId === secret.task.id)).toBe(false);
   });
 });
