@@ -21,6 +21,7 @@ import {
   clampToCap,
   planHas,
   planHasAI,
+  planHasCRR,
   planHasIdentity,
   planUsage,
   setPlanBody,
@@ -346,5 +347,14 @@ describe('plan caps for workspace voice defaults (#42)', () => {
     expect(limitsFormFrom(Plan.FREE, undefined).ai).toBe(false);
     const back = limitsFromForm(limitsFormFrom(Plan.ENTERPRISE, create(PlanLimitsSchema, { ai: true })));
     expect('limits' in back && back.limits.ai).toBe(true);
+  });
+  it('ADR-0181 planHasCRR: Business (PlanLimits.continuousRecording), not Free / Team / expired', () => {
+    expect(planHasCRR(undefined)).toBe(true);
+    const withCRR = (plan: Plan, continuousRecording: boolean, expired = false) => create(WorkspacePlanSchema, { plan, expired, limits: { continuousRecording } });
+    expect(planHasCRR(withCRR(Plan.ENTERPRISE, true))).toBe(true);
+    expect(planHasCRR(withCRR(Plan.TEAM, false))).toBe(false);
+    expect(planHasCRR(withCRR(Plan.ENTERPRISE, true, true))).toBe(false);
+    expect(planHasCRR(create(WorkspacePlanSchema, { plan: Plan.ENTERPRISE }))).toBe(true);
+    expect(planHasCRR(create(WorkspacePlanSchema, { plan: Plan.FREE }))).toBe(false);
   });
 });

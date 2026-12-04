@@ -18,6 +18,7 @@ import { esFormer } from './former';
 import { esAccount } from './account';
 import { esTwoFactor } from './twoFactor';
 import { esPrivacy } from './privacy';
+import { esCrr } from './crr';
 import { esModeration } from './moderation';
 import { esReport } from './report';
 import { esPicker } from './picker';
@@ -100,6 +101,7 @@ export const es: Dict = {
   ...esAccount,
   ...esTwoFactor,
   ...esPrivacy,
+  ...esCrr,
   ...esModeration,
   ...esReport,
   ...esMail,

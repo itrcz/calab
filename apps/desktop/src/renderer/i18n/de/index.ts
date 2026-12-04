@@ -18,6 +18,7 @@ import { deFormer } from './former';
 import { deAccount } from './account';
 import { deTwoFactor } from './twoFactor';
 import { dePrivacy } from './privacy';
+import { deCrr } from './crr';
 import { deModeration } from './moderation';
 import { deReport } from './report';
 import { dePicker } from './picker';
@@ -100,6 +101,7 @@ export const de: Dict = {
   ...deAccount,
   ...deTwoFactor,
   ...dePrivacy,
+  ...deCrr,
   ...deModeration,
   ...deReport,
   ...deMail,
