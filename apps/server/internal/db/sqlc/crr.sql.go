@@ -24,21 +24,34 @@ func (q *Queries) EnsurePhrasePartitions(ctx context.Context, ahead int32) (int3
 	return made, err
 }
 
-const freezeInheritedRecording = `-- name: FreezeInheritedRecording :execrows
+const freezeInheritedRecording = `-- name: FreezeInheritedRecording :many
 UPDATE rooms SET continuous_recording = false
 WHERE workspace_id = $1 AND continuous_recording IS NULL
   AND type = 'voice' AND expires_at IS NULL
+RETURNING id
 `
 
 // The workspace key went on: the permanent voice rooms that existed before keep recording off
 // unless set explicitly (ADR-0181 §6.2, «никаких сюрпризов»); rooms created later inherit
-// crr_default_new_rooms.
-func (q *Queries) FreezeInheritedRecording(ctx context.Context, workspaceID *uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, freezeInheritedRecording, workspaceID)
+// crr_default_new_rooms. Returns the rooms it changed (their ROOM_UPDATE).
+func (q *Queries) FreezeInheritedRecording(ctx context.Context, workspaceID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, freezeInheritedRecording, workspaceID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getWorkspaceForUpdate = `-- name: GetWorkspaceForUpdate :one
@@ -115,6 +128,37 @@ func (q *Queries) InsertRecordingPolicyLog(ctx context.Context, arg InsertRecord
 		arg.After,
 	)
 	return err
+}
+
+const listConversationOverrideRoles = `-- name: ListConversationOverrideRoles :many
+SELECT DISTINCT rp.target_id
+FROM room_permissions rp
+JOIN rooms r ON r.id = rp.room_id
+WHERE r.workspace_id = $1::uuid AND rp.target_type = 'role'
+  AND ((rp.allow | rp.deny) & 17592186044416) <> 0
+`
+
+// The roles a room override of the workspace allows or denies VIEW_CONVERSATIONS (1 << 44) to:
+// holding such a role changes who reads a room's conversations, so giving and taking it is the
+// workspace owner's alone, like a role with the bit itself (ADR-0181 §6.4).
+func (q *Queries) ListConversationOverrideRoles(ctx context.Context, workspaceID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listConversationOverrideRoles, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var target_id string
+		if err := rows.Scan(&target_id); err != nil {
+			return nil, err
+		}
+		items = append(items, target_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRecordingPolicyLog = `-- name: ListRecordingPolicyLog :many
