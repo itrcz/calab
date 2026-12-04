@@ -24,7 +24,7 @@ const (
 
 // The kind of a section and of its hits. In the query string a type is written in lower case
 // without the prefix: messages, task_comments, tasks, events, files, notes, transcripts, wiki,
-// disk, canvas.
+// disk, canvas, conversations.
 type SearchType int32
 
 const (
@@ -39,6 +39,9 @@ const (
 	SearchType_SEARCH_TYPE_WIKI          SearchType = 8  // live wiki pages the caller sees (WIKI_VIEW), by title and text
 	SearchType_SEARCH_TYPE_DISK          SearchType = 9  // live Disk folders and files the caller sees (DISK_VIEW), by name
 	SearchType_SEARCH_TYPE_CANVAS        SearchType = 10 // live canvases and folders the caller sees (CANVAS_VIEW), by name and text
+	// Remarks of recorded conversations the caller may read (ADR-0181 §5.5, §6.4), newest first;
+	// without q (with a filter, type=conversations only): the conversations themselves.
+	SearchType_SEARCH_TYPE_CONVERSATIONS SearchType = 11
 )
 
 // Enum value maps for SearchType.
@@ -55,6 +58,7 @@ var (
 		8:  "SEARCH_TYPE_WIKI",
 		9:  "SEARCH_TYPE_DISK",
 		10: "SEARCH_TYPE_CANVAS",
+		11: "SEARCH_TYPE_CONVERSATIONS",
 	}
 	SearchType_value = map[string]int32{
 		"SEARCH_TYPE_UNSPECIFIED":   0,
@@ -68,6 +72,7 @@ var (
 		"SEARCH_TYPE_WIKI":          8,
 		"SEARCH_TYPE_DISK":          9,
 		"SEARCH_TYPE_CANVAS":        10,
+		"SEARCH_TYPE_CONVERSATIONS": 11,
 	}
 )
 
@@ -175,7 +180,16 @@ type SearchRequest struct {
 	// Anything else: 400 "invalid cursor".
 	Cursor string `protobuf:"bytes,6,opt,name=cursor,proto3" json:"cursor,omitempty"`
 	// Feed order: relevance (default) or new.
-	Sort          SearchSort `protobuf:"varint,7,opt,name=sort,proto3,enum=calaba.v1.SearchSort" json:"sort,omitempty"`
+	Sort SearchSort `protobuf:"varint,7,opt,name=sort,proto3,enum=calaba.v1.SearchSort" json:"sort,omitempty"`
+	// Filters of the conversations section (ADR-0181 §5.5; other sections ignore them), query
+	// names from, to, people, room. from / to: RFC 3339, the remark's start (the conversation's
+	// without q); people: comma-separated user ids — the remark's author or a person in the voice of
+	// its conversation; room: one room id. With type=conversations and any filter, q may be empty:
+	// the section lists the conversations by the filters, newest first.
+	From          string `protobuf:"bytes,8,opt,name=from,proto3" json:"from,omitempty"`
+	To            string `protobuf:"bytes,9,opt,name=to,proto3" json:"to,omitempty"`
+	People        string `protobuf:"bytes,10,opt,name=people,proto3" json:"people,omitempty"`
+	Room          string `protobuf:"bytes,11,opt,name=room,proto3" json:"room,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -257,6 +271,34 @@ func (x *SearchRequest) GetSort() SearchSort {
 		return x.Sort
 	}
 	return SearchSort_SEARCH_SORT_UNSPECIFIED
+}
+
+func (x *SearchRequest) GetFrom() string {
+	if x != nil {
+		return x.From
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetTo() string {
+	if x != nil {
+		return x.To
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetPeople() string {
+	if x != nil {
+		return x.People
+	}
+	return ""
+}
+
+func (x *SearchRequest) GetRoom() string {
+	if x != nil {
+		return x.Room
+	}
+	return ""
 }
 
 // GET /api/search response: the requested sections in the order of SearchType, each present
@@ -419,6 +461,7 @@ type SearchHit struct {
 	//	*SearchHit_Wiki
 	//	*SearchHit_Disk
 	//	*SearchHit_Canvas
+	//	*SearchHit_Conversation
 	Ref           isSearchHit_Ref `protobuf_oneof:"ref"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -586,6 +629,15 @@ func (x *SearchHit) GetCanvas() *SearchCanvasRef {
 	return nil
 }
 
+func (x *SearchHit) GetConversation() *SearchConversationRef {
+	if x != nil {
+		if x, ok := x.Ref.(*SearchHit_Conversation); ok {
+			return x.Conversation
+		}
+	}
+	return nil
+}
+
 type isSearchHit_Ref interface {
 	isSearchHit_Ref()
 }
@@ -630,6 +682,10 @@ type SearchHit_Canvas struct {
 	Canvas *SearchCanvasRef `protobuf:"bytes,19,opt,name=canvas,proto3,oneof"`
 }
 
+type SearchHit_Conversation struct {
+	Conversation *SearchConversationRef `protobuf:"bytes,20,opt,name=conversation,proto3,oneof"`
+}
+
 func (*SearchHit_Message) isSearchHit_Ref() {}
 
 func (*SearchHit_TaskComment) isSearchHit_Ref() {}
@@ -649,6 +705,8 @@ func (*SearchHit_Wiki) isSearchHit_Ref() {}
 func (*SearchHit_Disk) isSearchHit_Ref() {}
 
 func (*SearchHit_Canvas) isSearchHit_Ref() {}
+
+func (*SearchHit_Conversation) isSearchHit_Ref() {}
 
 // A message of a room, a DM or (note) a notes shelf: jump to it in the room's history.
 type SearchMessageRef struct {
@@ -1320,11 +1378,83 @@ func (x *SearchCanvasRef) GetPath() []string {
 	return nil
 }
 
+// A recorded conversation (ADR-0181 §5.5): open it in the room's «Переговоры» with the remark
+// highlighted (remark_id empty: a hit without q, the conversation itself). at = the remark's (the
+// conversation's) start, author_id = the remark's author; the snippet is the remark's text (without
+// q: the beginning of the summary when the caller may read it, else empty).
+type SearchConversationRef struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	ConversationId string                 `protobuf:"bytes,1,opt,name=conversation_id,json=conversationId,proto3" json:"conversation_id,omitempty"`
+	RoomId         string                 `protobuf:"bytes,2,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	RemarkId       string                 `protobuf:"bytes,3,opt,name=remark_id,json=remarkId,proto3" json:"remark_id,omitempty"`
+	SpeechMs       int64                  `protobuf:"varint,4,opt,name=speech_ms,json=speechMs,proto3" json:"speech_ms,omitempty"` // the conversation's speech, ms
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SearchConversationRef) Reset() {
+	*x = SearchConversationRef{}
+	mi := &file_calaba_v1_search_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SearchConversationRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SearchConversationRef) ProtoMessage() {}
+
+func (x *SearchConversationRef) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_search_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SearchConversationRef.ProtoReflect.Descriptor instead.
+func (*SearchConversationRef) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_search_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *SearchConversationRef) GetConversationId() string {
+	if x != nil {
+		return x.ConversationId
+	}
+	return ""
+}
+
+func (x *SearchConversationRef) GetRoomId() string {
+	if x != nil {
+		return x.RoomId
+	}
+	return ""
+}
+
+func (x *SearchConversationRef) GetRemarkId() string {
+	if x != nil {
+		return x.RemarkId
+	}
+	return ""
+}
+
+func (x *SearchConversationRef) GetSpeechMs() int64 {
+	if x != nil {
+		return x.SpeechMs
+	}
+	return 0
+}
+
 var File_calaba_v1_search_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_search_proto_rawDesc = "" +
 	"\n" +
-	"\x16calaba/v1/search.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\"\xe4\x01\n" +
+	"\x16calaba/v1/search.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\"\xb4\x02\n" +
 	"\rSearchRequest\x12\f\n" +
 	"\x01q\x18\x01 \x01(\tR\x01q\x12\x14\n" +
 	"\x05scope\x18\x02 \x01(\tR\x05scope\x12+\n" +
@@ -1332,7 +1462,12 @@ const file_calaba_v1_search_proto_rawDesc = "" +
 	"\x05limit\x18\x04 \x01(\rR\x05limit\x12)\n" +
 	"\x04type\x18\x05 \x01(\x0e2\x15.calaba.v1.SearchTypeR\x04type\x12\x16\n" +
 	"\x06cursor\x18\x06 \x01(\tR\x06cursor\x12)\n" +
-	"\x04sort\x18\a \x01(\x0e2\x15.calaba.v1.SearchSortR\x04sort\"F\n" +
+	"\x04sort\x18\a \x01(\x0e2\x15.calaba.v1.SearchSortR\x04sort\x12\x12\n" +
+	"\x04from\x18\b \x01(\tR\x04from\x12\x0e\n" +
+	"\x02to\x18\t \x01(\tR\x02to\x12\x16\n" +
+	"\x06people\x18\n" +
+	" \x01(\tR\x06people\x12\x12\n" +
+	"\x04room\x18\v \x01(\tR\x04room\"F\n" +
 	"\x0eSearchResponse\x124\n" +
 	"\bsections\x18\x01 \x03(\v2\x18.calaba.v1.SearchSectionR\bsections\"\xcb\x01\n" +
 	"\rSearchSection\x12)\n" +
@@ -1341,7 +1476,7 @@ const file_calaba_v1_search_proto_rawDesc = "" +
 	"\x0etotal_estimate\x18\x03 \x01(\rR\rtotalEstimate\x12\x1f\n" +
 	"\vnext_cursor\x18\x04 \x01(\tR\n" +
 	"nextCursor\x12\x1b\n" +
-	"\ttimed_out\x18\x05 \x01(\bR\btimedOut\"\xcb\x05\n" +
+	"\ttimed_out\x18\x05 \x01(\bR\btimedOut\"\x93\x06\n" +
 	"\tSearchHit\x12\x18\n" +
 	"\asnippet\x18\x01 \x01(\tR\asnippet\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12!\n" +
@@ -1360,7 +1495,8 @@ const file_calaba_v1_search_proto_rawDesc = "" +
 	"transcript\x12.\n" +
 	"\x04wiki\x18\x11 \x01(\v2\x18.calaba.v1.SearchWikiRefH\x00R\x04wiki\x12.\n" +
 	"\x04disk\x18\x12 \x01(\v2\x18.calaba.v1.SearchDiskRefH\x00R\x04disk\x124\n" +
-	"\x06canvas\x18\x13 \x01(\v2\x1a.calaba.v1.SearchCanvasRefH\x00R\x06canvasB\x05\n" +
+	"\x06canvas\x18\x13 \x01(\v2\x1a.calaba.v1.SearchCanvasRefH\x00R\x06canvas\x12F\n" +
+	"\fconversation\x18\x14 \x01(\v2 .calaba.v1.SearchConversationRefH\x00R\fconversationB\x05\n" +
 	"\x03ref\"J\n" +
 	"\x10SearchMessageRef\x12\x1d\n" +
 	"\n" +
@@ -1416,7 +1552,12 @@ const file_calaba_v1_search_proto_rawDesc = "" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x1b\n" +
 	"\tparent_id\x18\x02 \x01(\tR\bparentId\x12\x16\n" +
 	"\x06folder\x18\x03 \x01(\bR\x06folder\x12\x12\n" +
-	"\x04path\x18\x04 \x03(\tR\x04path*\xa0\x02\n" +
+	"\x04path\x18\x04 \x03(\tR\x04path\"\x93\x01\n" +
+	"\x15SearchConversationRef\x12'\n" +
+	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x17\n" +
+	"\aroom_id\x18\x02 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tremark_id\x18\x03 \x01(\tR\bremarkId\x12\x1b\n" +
+	"\tspeech_ms\x18\x04 \x01(\x03R\bspeechMs*\xbf\x02\n" +
 	"\n" +
 	"SearchType\x12\x1b\n" +
 	"\x17SEARCH_TYPE_UNSPECIFIED\x10\x00\x12\x18\n" +
@@ -1430,7 +1571,8 @@ const file_calaba_v1_search_proto_rawDesc = "" +
 	"\x10SEARCH_TYPE_WIKI\x10\b\x12\x14\n" +
 	"\x10SEARCH_TYPE_DISK\x10\t\x12\x16\n" +
 	"\x12SEARCH_TYPE_CANVAS\x10\n" +
-	"*Y\n" +
+	"\x12\x1d\n" +
+	"\x19SEARCH_TYPE_CONVERSATIONS\x10\v*Y\n" +
 	"\n" +
 	"SearchSort\x12\x1b\n" +
 	"\x17SEARCH_SORT_UNSPECIFIED\x10\x00\x12\x19\n" +
@@ -1452,7 +1594,7 @@ func file_calaba_v1_search_proto_rawDescGZIP() []byte {
 }
 
 var file_calaba_v1_search_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_calaba_v1_search_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_calaba_v1_search_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_calaba_v1_search_proto_goTypes = []any{
 	(SearchType)(0),               // 0: calaba.v1.SearchType
 	(SearchSort)(0),               // 1: calaba.v1.SearchSort
@@ -1469,8 +1611,9 @@ var file_calaba_v1_search_proto_goTypes = []any{
 	(*SearchWikiRef)(nil),         // 12: calaba.v1.SearchWikiRef
 	(*SearchDiskRef)(nil),         // 13: calaba.v1.SearchDiskRef
 	(*SearchCanvasRef)(nil),       // 14: calaba.v1.SearchCanvasRef
-	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
-	(BoardStatusType)(0),          // 16: calaba.v1.BoardStatusType
+	(*SearchConversationRef)(nil), // 15: calaba.v1.SearchConversationRef
+	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
+	(BoardStatusType)(0),          // 17: calaba.v1.BoardStatusType
 }
 var file_calaba_v1_search_proto_depIdxs = []int32{
 	0,  // 0: calaba.v1.SearchRequest.types:type_name -> calaba.v1.SearchType
@@ -1479,7 +1622,7 @@ var file_calaba_v1_search_proto_depIdxs = []int32{
 	4,  // 3: calaba.v1.SearchResponse.sections:type_name -> calaba.v1.SearchSection
 	0,  // 4: calaba.v1.SearchSection.type:type_name -> calaba.v1.SearchType
 	5,  // 5: calaba.v1.SearchSection.items:type_name -> calaba.v1.SearchHit
-	15, // 6: calaba.v1.SearchHit.at:type_name -> google.protobuf.Timestamp
+	16, // 6: calaba.v1.SearchHit.at:type_name -> google.protobuf.Timestamp
 	6,  // 7: calaba.v1.SearchHit.message:type_name -> calaba.v1.SearchMessageRef
 	7,  // 8: calaba.v1.SearchHit.task_comment:type_name -> calaba.v1.SearchTaskCommentRef
 	8,  // 9: calaba.v1.SearchHit.task:type_name -> calaba.v1.SearchTaskRef
@@ -1490,14 +1633,15 @@ var file_calaba_v1_search_proto_depIdxs = []int32{
 	12, // 14: calaba.v1.SearchHit.wiki:type_name -> calaba.v1.SearchWikiRef
 	13, // 15: calaba.v1.SearchHit.disk:type_name -> calaba.v1.SearchDiskRef
 	14, // 16: calaba.v1.SearchHit.canvas:type_name -> calaba.v1.SearchCanvasRef
-	16, // 17: calaba.v1.SearchTaskRef.status_type:type_name -> calaba.v1.BoardStatusType
-	15, // 18: calaba.v1.SearchEventRef.occurrence_start:type_name -> google.protobuf.Timestamp
-	15, // 19: calaba.v1.SearchEventRef.occurrence_end:type_name -> google.protobuf.Timestamp
-	20, // [20:20] is the sub-list for method output_type
-	20, // [20:20] is the sub-list for method input_type
-	20, // [20:20] is the sub-list for extension type_name
-	20, // [20:20] is the sub-list for extension extendee
-	0,  // [0:20] is the sub-list for field type_name
+	15, // 17: calaba.v1.SearchHit.conversation:type_name -> calaba.v1.SearchConversationRef
+	17, // 18: calaba.v1.SearchTaskRef.status_type:type_name -> calaba.v1.BoardStatusType
+	16, // 19: calaba.v1.SearchEventRef.occurrence_start:type_name -> google.protobuf.Timestamp
+	16, // 20: calaba.v1.SearchEventRef.occurrence_end:type_name -> google.protobuf.Timestamp
+	21, // [21:21] is the sub-list for method output_type
+	21, // [21:21] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_search_proto_init() }
@@ -1517,6 +1661,7 @@ func file_calaba_v1_search_proto_init() {
 		(*SearchHit_Wiki)(nil),
 		(*SearchHit_Disk)(nil),
 		(*SearchHit_Canvas)(nil),
+		(*SearchHit_Conversation)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1524,7 +1669,7 @@ func file_calaba_v1_search_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_search_proto_rawDesc), len(file_calaba_v1_search_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   13,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
