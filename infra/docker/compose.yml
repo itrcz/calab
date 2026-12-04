@@ -163,6 +163,42 @@ services:
       livekit: { condition: service_started }
     logging: *logging
 
+  # Continuous room recorder, stage 1 prototype (ADR-0181 §10): CRR_WORKSPACES in .env adds the
+  # compose profile "recorder" (deploy.sh). A hidden subscriber in the listed workspaces' rooms
+  # (loopback LiveKit, its own token from the LiveKit key); phrases as Ogg/Opus + JSON into the
+  # recorder_spool volume. No API, no ASR. /metrics and pprof on 127.0.0.1:9467 only.
+  recorder:
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile.recorder
+    profiles: [recorder]
+    network_mode: host
+    restart: unless-stopped
+    <<: *hardening
+    environment:
+      - LIVEKIT_URL=ws://127.0.0.1:7880
+      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
+      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
+      - CRR_WORKSPACES=${CRR_WORKSPACES:-}
+      - CRR_ROOMS=${CRR_ROOMS:-}
+      - RECORDER_SPOOL_MAX_MB=${RECORDER_SPOOL_MAX_MB:-2048}
+      - RECORDER_SIZE_GATE_BYTES=${RECORDER_SIZE_GATE_BYTES:-12}
+      - RECORDER_PREROLL_MS=${RECORDER_PREROLL_MS:-400}
+      - RECORDER_PHRASE_GAP_MS=${RECORDER_PHRASE_GAP_MS:-1000}
+      - RECORDER_PHRASE_MAX_SEC=${RECORDER_PHRASE_MAX_SEC:-25}
+      - RECORDER_ACTIVE_SPEAKER_GATE=${RECORDER_ACTIVE_SPEAKER_GATE:-auto}
+      - RECORDER_RECORD_SIP=${RECORDER_RECORD_SIP:-0}
+      - RECORDER_SKIP_USERS=${RECORDER_SKIP_USERS:-}
+      - RECORDER_METRICS_ADDR=127.0.0.1:9467
+    volumes:
+      - recorder_spool:/spool
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 512m }
+    depends_on:
+      livekit: { condition: service_started }
+    logging: *logging
+
   # SIP registration agent of inbound calls (ADR-0121): SIPREG_AGENT_TOKEN in .env (with
   # SIP_ENABLED=1) adds the compose profile "sipreg" (deploy.sh). It registers the workspaces'
   # accounts at their providers as a client behind NAT (ADR-0125: a flow to the registrar, no
@@ -380,3 +416,4 @@ volumes:
   valkey_data:
   files_data:   # uploaded files (API fs driver); back up offsite, see docs/06
   recordings_data:   # meeting recordings until GPTunneL has them (≤ 7 days); not backed up
+  recorder_spool:    # continuous recording prototype phrases (ADR-0181 stage 1); not backed up
