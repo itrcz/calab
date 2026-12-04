@@ -15,7 +15,48 @@ import (
 
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/recorderwire"
+	"github.com/calaba/calaba/server/internal/voice"
 )
+
+// What a room's agent was last told is one memory for all replicas (the sweeper's lock moves
+// between them): a replica that hears another replica's command does not compare with its own
+// older send, so a list that changes back to it is sent again; an unchanged list is not resent
+// until resendIdentities passes, and a revoke forgets it.
+func TestSentIdentitiesAcrossReplicas(t *testing.T) {
+	a := New(Config{}, nil, nil, nil, nil, voice.Store{})
+	b := New(Config{}, nil, nil, nil, nil, voice.Store{})
+	room := uuid.New()
+	both, one := identitySet{list: []string{"u1:s1", "u2:s2"}}, identitySet{list: []string{"u1:s1"}, sip: true}
+	cmd := func(op string, ids identitySet) recorderwire.Command {
+		return recorderwire.Command{Op: op, Agent: "r1", Room: room.String(), Generation: 1, Identities: ids.list, SIP: ids.sip}
+	}
+	hear := func(c recorderwire.Command) { a.noteCommand(c); b.noteCommand(c) }
+	if !a.markSent(room, both.key()) {
+		t.Fatal("the first list was not sent")
+	}
+	hear(cmd(recorderwire.OpAssign, both))
+	if a.markSent(room, both.key()) || b.markSent(room, both.key()) {
+		t.Fatal("an unchanged list was sent again")
+	}
+	if !b.markSent(room, one.key()) { // u2 left: the other replica sweeps
+		t.Fatal("a changed list was not sent")
+	}
+	hear(cmd(recorderwire.OpIdentities, one))
+	if !a.markSent(room, both.key()) { // u2 is back: the first replica sweeps
+		t.Fatal("a list changed back was not sent: the replica compared with its own older send")
+	}
+	hear(cmd(recorderwire.OpIdentities, both))
+	a.mu.Lock()
+	a.sent[room] = sentIDs{key: both.key(), at: time.Now().Add(-resendIdentities)}
+	a.mu.Unlock()
+	if !a.markSent(room, both.key()) {
+		t.Fatal("an old send was not repeated")
+	}
+	hear(cmd(recorderwire.OpRevoke, identitySet{}))
+	if !b.markSent(room, both.key()) {
+		t.Fatal("a revoked room kept its list")
+	}
+}
 
 // The suspect guard (ADR-0181 §5.1 (a)): Ukrainian letters or almost no Cyrillic among enough
 // letters; English terms inside Russian speech and short Latin answers are fine.

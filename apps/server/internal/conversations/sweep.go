@@ -230,15 +230,48 @@ func (s *Service) trackUnowned(rooms []uuid.UUID) {
 	metricUnowned.Set(float64(n))
 }
 
-// markSent remembers the identities sent for a room; false when they are what was sent last.
+// resendIdentities: the identities of a recorded room are sent again this long after the last
+// time even when they did not change — commands travel by pub/sub and may be lost, and the
+// recorder must not keep a stale list of who is recorded.
+const resendIdentities = 30 * time.Second
+
+// sentIDs is what a room's agent was last told about who is recorded, and when.
+type sentIDs struct {
+	key string
+	at  time.Time
+}
+
+// markSent remembers the identities sent for a room; false when they are what was sent last
+// (by any replica, see noteCommand) and not long ago.
 func (s *Service) markSent(room uuid.UUID, key string) bool {
+	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.sent[room] == key {
+	if last, ok := s.sent[room]; ok && last.key == key && now.Sub(last.at) < resendIdentities {
 		return false
 	}
-	s.sent[room] = key
+	s.sent[room] = sentIDs{key: key, at: now}
 	return true
+}
+
+// noteCommand keeps the replica's memory of what the agents were told equal to what any replica
+// sent: the sweeper's lock moves between replicas, and a replica comparing with its own older
+// send would skip a change back to it (a person who left and came back would not be recorded).
+// Every replica hears every command on the channel.
+func (s *Service) noteCommand(cmd recorderwire.Command) {
+	room, err := uuid.Parse(cmd.Room)
+	if err != nil {
+		return
+	}
+	switch cmd.Op {
+	case recorderwire.OpAssign, recorderwire.OpIdentities:
+		key := identitySet{list: cmd.Identities, sip: cmd.SIP}.key()
+		s.mu.Lock()
+		s.sent[room] = sentIDs{key: key, at: time.Now()}
+		s.mu.Unlock()
+	case recorderwire.OpRevoke:
+		s.forgetSent(room)
+	}
 }
 
 func (s *Service) forgetSent(room uuid.UUID) {
@@ -269,10 +302,22 @@ func (sw *sweep) wanted(gate crr.Gate) (map[uuid.UUID]wanted, error) {
 	if err != nil {
 		return nil, err
 	}
+	allowed := wss[:0]
 	for _, ws := range wss {
-		if !gate.Allows(ws) {
-			continue
+		if gate.Allows(ws) {
+			allowed = append(allowed, ws)
 		}
+	}
+	if len(allowed) == 0 {
+		return out, nil
+	}
+	// One query tells the workspaces whose key is on; the others (most of those with a call)
+	// cost nothing more.
+	keyed, err := sw.q.CrrKeyedWorkspaces(sw.ctx, allowed)
+	if err != nil {
+		return nil, err
+	}
+	for _, ws := range keyed {
 		rooms, err := sw.voiceRooms(ws)
 		if err != nil {
 			return nil, err

@@ -469,13 +469,20 @@ func (q *Queries) CrrConversationPhrases(ctx context.Context, conversationID uui
 	return items, nil
 }
 
-const crrDeleteConversations = `-- name: CrrDeleteConversations :exec
-DELETE FROM crr_conversations WHERE id = ANY ($1::uuid[])
+const crrDeleteConversations = `-- name: CrrDeleteConversations :execrows
+DELETE FROM crr_conversations c WHERE c.id = ANY ($1::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM crr_phrases p WHERE p.conversation_id = c.id AND p.blob_key IS NOT NULL)
 `
 
-func (q *Queries) CrrDeleteConversations(ctx context.Context, ids []uuid.UUID) error {
-	_, err := q.db.Exec(ctx, crrDeleteConversations, ids)
-	return err
+// Only conversations whose audio is gone: a phrase whose object could not be deleted keeps its
+// conversation (and the quota it counts in) for the next pass, or the object would stay in the
+// store with nothing pointing at it.
+func (q *Queries) CrrDeleteConversations(ctx context.Context, ids []uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, crrDeleteConversations, ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const crrDeleteStaleAgents = `-- name: CrrDeleteStaleAgents :exec
@@ -716,6 +723,32 @@ func (q *Queries) CrrInsertPhrase(ctx context.Context, arg CrrInsertPhraseParams
 		arg.Bytes,
 	)
 	return err
+}
+
+const crrKeyedWorkspaces = `-- name: CrrKeyedWorkspaces :many
+SELECT id FROM workspaces WHERE crr_enabled AND id = ANY ($1::uuid[])
+`
+
+// Which of the given workspaces have the key of continuous recording on: the sweeper reads the
+// voice of these only, so a pass costs by the workspaces that record, not by all with a call.
+func (q *Queries) CrrKeyedWorkspaces(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, crrKeyedWorkspaces, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const crrLease = `-- name: CrrLease :one

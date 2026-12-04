@@ -18,8 +18,8 @@ type Publisher struct {
 	S *Service
 }
 
-func (p Publisher) kickOn(evs ...*v1.DispatchEvent) {
-	if !p.S.policy.Gate().Enabled {
+func (p Publisher) kickOn(ws uuid.UUID, evs ...*v1.DispatchEvent) {
+	if !p.S.policy.Gate().Allows(ws) { // off, or not a workspace of the rollout: nothing to lease
 		return
 	}
 	for _, e := range evs {
@@ -33,11 +33,11 @@ func (p Publisher) kickOn(evs ...*v1.DispatchEvent) {
 // Workspace publishes and kicks the sweeper on a ROOM_UPDATE.
 func (p Publisher) Workspace(ctx context.Context, id uuid.UUID, e *v1.DispatchEvent) {
 	p.Publisher.Workspace(ctx, id, e)
-	p.kickOn(e)
+	p.kickOn(id, e)
 }
 
 // WorkspaceEvents publishes and kicks the sweeper on a ROOM_UPDATE among the events.
 func (p Publisher) WorkspaceEvents(ctx context.Context, id uuid.UUID, evs []*v1.DispatchEvent) {
 	p.Publisher.WorkspaceEvents(ctx, id, evs)
-	p.kickOn(evs...)
+	p.kickOn(id, evs...)
 }

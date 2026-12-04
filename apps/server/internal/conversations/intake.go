@@ -26,6 +26,17 @@ const maxConversation = 3 * time.Hour
 // maxPhrase bounds a phrase's declared length (the recorder cuts at RECORDER_PHRASE_MAX_SEC ≤ 600).
 const maxPhrase = 10 * time.Minute
 
+// maxClockAhead: a phrase that starts later than this after now comes from a broken clock.
+const maxClockAhead = time.Hour
+
+// phraseFloor is the oldest start a phrase may have: the first day of the previous month (UTC) —
+// crr_phrases keeps no partition before it (crr_ensure_phrase_partitions, dropEmptyPartitions),
+// and audio that old is past any spool the recorder holds.
+func phraseFloor(now time.Time) time.Time {
+	y, m, _ := now.UTC().Date()
+	return time.Date(y, m-1, 1, 0, 0, 0, 0, time.UTC)
+}
+
 // Phrase is one uploaded phrase.
 type Phrase struct {
 	ID         uuid.UUID
@@ -149,6 +160,11 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 	if !s.policy.Gate().Enabled {
 		return false, ErrOff
 	}
+	// Outside the months crr_phrases has partitions for: never storable. Refused for good (the
+	// recorder drops it) — a «try later» would keep it at the head of the spool forever.
+	if now := time.Now(); p.StartedAt.Before(phraseFloor(now)) || p.StartedAt.After(now.Add(maxClockAhead)) {
+		return false, fmt.Errorf("%w: started at %s", errBadPhrase, p.StartedAt.UTC().Format(time.RFC3339))
+	}
 	lease, err := s.db.Q.CrrLease(ctx, p.Room)
 	if db.IsNotFound(err) {
 		return false, ErrStale
@@ -188,6 +204,16 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 			kind, external = "guest", true
 		}
 	} else {
+		// A phone line is recorded only where the workspace records its calls (ADR-0181 §3.2, the
+		// legal decision of ADR-0131): checked here too, not left to the recorder honouring the
+		// flag of its commands.
+		calls, err := s.db.Q.CrrRecordsCalls(ctx, ws)
+		if err != nil {
+			return false, err
+		}
+		if !calls {
+			return false, fmt.Errorf("%w: the workspace does not record calls", errBadPhrase)
+		}
 		external = true // a phone line is outside the workspace
 	}
 	var key string

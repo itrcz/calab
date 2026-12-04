@@ -91,7 +91,7 @@ type Service struct {
 	wake chan struct{} // new phrases: the ASR loop looks at once
 
 	mu      sync.Mutex
-	sent    map[uuid.UUID]string    // room → the identities last sent to its agent (this replica)
+	sent    map[uuid.UUID]sentIDs   // room → the identities last sent to its agent (any replica: noteCommand)
 	unowned map[uuid.UUID]time.Time // room → since when it should be recorded and is not
 }
 
@@ -111,7 +111,7 @@ func New(cfg Config, d *db.DB, r rueidis.Client, store blob.Store, policy *crr.P
 	}
 	s := &Service{cfg: cfg, db: d, redis: r, store: store, policy: policy, voice: v,
 		kick: make(chan struct{}, 1), wake: make(chan struct{}, 1),
-		sent: map[uuid.UUID]string{}, unowned: map[uuid.UUID]time.Time{}}
+		sent: map[uuid.UUID]sentIDs{}, unowned: map[uuid.UUID]time.Time{}}
 	s.hub = &hub{s: s, conns: map[string]*agentConn{}}
 	if cfg.ASR && cfg.ASRURL != "" {
 		s.asr = newASRClient(cfg.ASRURL, cfg.ASRModel, cfg.ASRKey)
