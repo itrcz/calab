@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs, type Timestamp } from '@bufbuild/protobuf/wkt';
-import type { UserReport } from '@calaba/protocol';
+import type { RecordingPolicyLogEntry, UserReport } from '@calaba/protocol';
 import {
   FileMetaSchema,
   VoiceInfoSchema,
@@ -502,6 +502,8 @@ export interface MockState {
   bans: Map<string, WorkspaceBan[]>;
   /** workspaceId → former members, newest first (ADR-0097); served by …/former-members and …/users?ids=. */
   formerMembers: Map<string, MockFormer[]>;
+  /** workspaceId → the recording journal (ADR-0181 §6.6), newest first; GET …/recording-log. */
+  crrLog: Map<string, RecordingPolicyLogEntry[]>;
   /**
    * workspaceId → roles (ADR-0026). The four built-ins carry their legacy names as ids
    * («member»…: the fixture's room overrides stay valid); created lazily for new workspaces.
@@ -628,6 +630,8 @@ export const ENTERPRISE_PLAN_LIMITS: PlanLimits = create(PlanLimitsSchema, {
   storageMb: 1024n * 1024n,
   // CBF-69: AI features are Business only.
   ai: true,
+  // ADR-0181: continuous room recording is Business only.
+  continuousRecording: true,
 });
 
 export function effectiveMedia(ws: Workspace | undefined, o: RoomMediaOverride | undefined): RoomMediaSettings {
@@ -919,6 +923,7 @@ export function buildState(scenario: Scenario): MockState {
     uploadLimits: new Map(),
     bans: new Map(),
     formerMembers: new Map(),
+    crrLog: new Map(),
     roles: new Map(),
     badges: new Map(),
     departments: new Map(),
@@ -1144,6 +1149,9 @@ export function buildState(scenario: Scenario): MockState {
         storageQuotaBytes: 10n * 1024n * 1024n * 1024n,
         storageUsedBytes: used,
         allowSelfNickname: true,
+        // ADR-0181 §7: the server's retention defaults.
+        crrAudioKeepDays: 30,
+        crrTextKeepDays: 365,
       }),
     );
   };

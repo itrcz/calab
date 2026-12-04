@@ -236,6 +236,10 @@ import {
   AdminSetPlanResponseSchema,
   AdminWorkspaceSchema,
   Plan,
+  RecordingMode,
+  RecordingSetting,
+  RecordingPolicyLogEntrySchema,
+  ListRecordingPolicyLogResponseSchema,
   PlanLimitsSchema,
   PlanLogEntrySchema,
   RequestCameraRequestSchema,
@@ -1354,6 +1358,7 @@ export function slowWebpAnimation(src: Buffer, frameMs: number): Buffer {
 const MAX_REACTIONS_PER_USER = 3;
 const conflict = (what: string, field = ''): HttpError => new HttpError(409, ErrorCode.CONFLICT, what, field);
 const conflictReason = (reason: string, what: string): HttpError => new HttpError(409, ErrorCode.CONFLICT, what, '', { reason });
+const forbiddenReason = (reason: string, what: string): HttpError => new HttpError(403, ErrorCode.FORBIDDEN, what, '', { reason });
 /** A recovery code as the server compares it (ADR-0178: dashes and case ignored). */
 const normalRecovery = (code: string): string => code.toUpperCase().replace(/[^0-9A-Z]/g, '');
 
@@ -3340,6 +3345,83 @@ class MockImpl {
   // ------------------------------------------------ room visibility
 
   /** ROOM_UPDATE / ROOM_PERMISSIONS_UPDATE with visibility recomputation (docs/05, filtering). */
+  // ------------------------------------------------ continuous recording (ADR-0181 §6)
+
+  /** Room.recording_mode as the server computes it (crr.RoomMode; the GPTunneL pairing aside). */
+  private crrMode(r: Room): RecordingMode {
+    const ws = this.state.workspaces.get(r.workspaceId);
+    if (!ws || r.type !== RoomType.VOICE || !r.allowRecording) return RecordingMode.UNSPECIFIED;
+    if (r.expiresAt) return (r.meetingAutorecord ?? ws.meetingAutorecord) ? RecordingMode.MEETING_AUTO : RecordingMode.UNSPECIFIED;
+    const plan = !!ws.plan?.limits?.continuousRecording;
+    const on = r.continuousRecording ?? (!r.isPrivate && ws.crrDefaultNewRooms);
+    return ws.crrEnabled && plan && on ? RecordingMode.CONTINUOUS : RecordingMode.UNSPECIFIED;
+  }
+
+  /** Recomputes the modes of the workspace's rooms; ROOM_UPDATE for the changed ones (and `also`). */
+  private refreshCrr(wsId: string, also: readonly string[] = []): void {
+    for (const r of this.state.rooms.values()) {
+      if (r.workspaceId !== wsId) continue;
+      const mode = this.crrMode(r);
+      if (mode === r.recordingMode && !also.includes(r.id)) continue;
+      r.recordingMode = mode;
+      this.toWorkspace(wsId, { event: { case: 'roomUpdate', value: { room: r } } }, r.id);
+    }
+  }
+
+  /** A journal line (room_recording_policy_log), newest first. */
+  private crrJournal(wsId: string, actorId: string, kind: string, before: unknown, after: unknown, roomId = ''): void {
+    const list = this.state.crrLog.get(wsId) ?? [];
+    list.unshift(
+      create(RecordingPolicyLogEntrySchema, {
+        id: `crrlog-${String(list.length + 1).padStart(4, '0')}`,
+        roomId,
+        actorId,
+        kind,
+        before: JSON.stringify(before),
+        after: JSON.stringify(after),
+        at: timestampFromMs(this.calNow()),
+      }),
+    );
+    this.state.crrLog.set(wsId, list);
+  }
+
+  /** PATCH /api/workspaces/{id}: the recording fields (apps/server workspaces/recording.go). */
+  private applyCrrWorkspace(ws: Workspace, m: MemberRec, me: string, b: MessageShape<typeof UpdateWorkspaceRequestSchema>): void {
+    if (b.crrEnabled !== undefined && m.role !== WorkspaceRole.OWNER) throw forbiddenReason('OWNER_ONLY', 'only the workspace owner switches continuous recording');
+    if (b.crrDefaultNewRooms !== undefined || b.crrAudioKeepDays !== undefined || b.crrTextKeepDays !== undefined || b.meetingAutorecord !== undefined) this.requireWsBit(m, 'MANAGE_RECORDINGS');
+    const frozen: string[] = [];
+    if (b.crrEnabled && !ws.crrEnabled) {
+      if (!ws.plan?.limits?.continuousRecording) throw conflictReason('CRR_NOT_AVAILABLE', 'continuous recording is not available: the Business plan is required');
+      // Rooms that existed before the key keep recording off unless set (§6.2).
+      for (const r of this.state.rooms.values()) {
+        if (r.workspaceId === ws.id && r.type === RoomType.VOICE && !r.expiresAt && r.continuousRecording === undefined) {
+          r.continuousRecording = false;
+          frozen.push(r.id);
+        }
+      }
+    }
+    const audio = b.crrAudioKeepDays ?? ws.crrAudioKeepDays;
+    const text = b.crrTextKeepDays ?? ws.crrTextKeepDays;
+    if (audio < 1 || audio > 3650) throw invalid('crrAudioKeepDays', 'audio retention must be 1..3650 days');
+    if (text > 3650) throw invalid('crrTextKeepDays', 'text retention must be 0 (forever) or 1..3650 days');
+    if (text > 0 && audio > text) throw invalid('crrAudioKeepDays', 'audio cannot be kept longer than text');
+    const flag = (kind: string, next: boolean | undefined, was: boolean): void => {
+      if (next !== undefined && next !== was) this.crrJournal(ws.id, me, kind, { enabled: was }, { enabled: next });
+    };
+    flag('workspace_key', b.crrEnabled, ws.crrEnabled);
+    flag('default_new_rooms', b.crrDefaultNewRooms, ws.crrDefaultNewRooms);
+    flag('meeting_autorecord', b.meetingAutorecord, ws.meetingAutorecord);
+    if (audio !== ws.crrAudioKeepDays || text !== ws.crrTextKeepDays) {
+      this.crrJournal(ws.id, me, 'retention', { audio_days: ws.crrAudioKeepDays, text_days: ws.crrTextKeepDays || null }, { audio_days: audio, text_days: text || null });
+    }
+    if (b.crrEnabled !== undefined) ws.crrEnabled = b.crrEnabled;
+    if (b.crrDefaultNewRooms !== undefined) ws.crrDefaultNewRooms = b.crrDefaultNewRooms;
+    if (b.meetingAutorecord !== undefined) ws.meetingAutorecord = b.meetingAutorecord;
+    ws.crrAudioKeepDays = audio;
+    ws.crrTextKeepDays = text;
+    this.refreshCrr(ws.id, frozen);
+  }
+
   private emitRoomChange(before: Room, after: Room, original: EventInit): void {
     this.toWorkspace(after.workspaceId, (u) => {
       const was = this.canView(before, u);
@@ -3802,6 +3884,8 @@ class MockImpl {
         mediaDefaults: DEFAULT_MEDIA,
         storageQuotaBytes: 10n * 1024n * 1024n * 1024n,
         storageUsedBytes: 0n,
+        crrAudioKeepDays: 30,
+        crrTextKeepDays: 365,
       });
       s().workspaces.set(id, ws);
       s().members.push({ workspaceId: id, userId: me, role: WorkspaceRole.OWNER, nickname: '', joinedAt: at });
@@ -3823,9 +3907,14 @@ class MockImpl {
     });
 
     this.route('PATCH', '/api/workspaces/:id', (c) => {
-      const { ws, m } = this.workspaceFor(c.params[0] ?? '', this.uid(c));
-      this.requireAdmin(m);
+      const me = this.uid(c);
+      const { ws, m } = this.workspaceFor(c.params[0] ?? '', me);
       const b = parseBody(c, UpdateWorkspaceRequestSchema);
+      // ADR-0181 §6: the recording settings alone need no MANAGE_WORKSPACE (the server's recordingFields).
+      const rec = b.crrEnabled !== undefined || b.crrDefaultNewRooms !== undefined || b.crrAudioKeepDays !== undefined || b.crrTextKeepDays !== undefined || b.meetingAutorecord !== undefined;
+      const recOnly = rec && Object.keys(toJson(UpdateWorkspaceRequestSchema, b) as object).every((k) => /^(crr|meetingAutorecord)/.test(k));
+      if (!recOnly) this.requireAdmin(m);
+      if (rec) this.applyCrrWorkspace(ws, m, me, b);
       if (b.name !== undefined) {
         if (!b.name.trim()) throw invalid('name', 'name required');
         ws.name = b.name.trim();
@@ -3889,6 +3978,16 @@ class MockImpl {
       if (this.member(ws.id, me)) throw conflict('already a member');
       const m = this.joinWorkspace(ws.id, me);
       sendMsg(c.res, 200, JoinWorkspaceResponseSchema, { workspace: ws, member: this.memberOut(m) });
+    });
+
+    // ADR-0181 §6.6: the recording journal — the owner or VIEW_JOURNALS, never guests.
+    this.route('GET', '/api/workspaces/:id/recording-log', (c) => {
+      const { ws, m } = this.workspaceFor(c.params[0] ?? '', this.uid(c));
+      if (m.role !== WorkspaceRole.OWNER) this.requireWsBit(m, 'VIEW_JOURNALS');
+      const all = s().crrLog.get(ws.id) ?? [];
+      const before = new URL(c.req.url ?? '', 'http://x').searchParams.get('before') ?? '';
+      const from = before ? all.findIndex((e) => e.id === before) + 1 : 0;
+      sendMsg(c.res, 200, ListRecordingPolicyLogResponseSchema, { entries: all.slice(from, from + 50) });
     });
 
     this.route('GET', '/api/workspaces/:id/invites', (c) => {
@@ -4793,9 +4892,11 @@ class MockImpl {
     this.route('PATCH', '/api/rooms/:id', (c) => {
       const me = this.uid(c);
       const room = this.roomFor(c.params[0] ?? '', me);
-      // ADR-0044: a temporary room's creator too.
-      this.requireManage(room, me);
       const b = parseBody(c, UpdateRoomRequestSchema);
+      // ADR-0181 §6.3: continuous recording alone needs MANAGE_RECORDINGS, not MANAGE_ROOM.
+      const continuousOnly = b.continuousRecording !== RecordingSetting.UNSPECIFIED && Object.keys(toJson(UpdateRoomRequestSchema, b) as object).every((k) => k === 'continuousRecording');
+      // ADR-0044: a temporary room's creator too.
+      if (!continuousOnly) this.requireManage(room, me);
       const before = create(RoomSchema, room);
       if (b.expiresAt !== undefined) {
         if (!room.expiresAt) throw invalid('expiresAt', 'only temporary rooms expire');
@@ -4853,6 +4954,23 @@ class MockImpl {
         room.restricted = b.restricted;
       }
       if (b.guestApproval !== undefined) room.guestApproval = b.guestApproval; // ADR-0040
+      // ADR-0181: the room's continuous recording (permanent voice rooms, MANAGE_RECORDINGS) and
+      // meeting auto-recording (temporary voice rooms, whoever manages the room); journaled.
+      const crrValue = (v: RecordingSetting): boolean | undefined => (v === RecordingSetting.ON ? true : v === RecordingSetting.OFF ? false : undefined);
+      if (b.continuousRecording !== RecordingSetting.UNSPECIFIED) {
+        this.requireWsBit(this.workspaceFor(room.workspaceId, me).m, 'MANAGE_RECORDINGS');
+        if (room.type !== RoomType.VOICE || room.expiresAt) throw invalid('continuousRecording', 'continuous recording applies to permanent voice rooms only');
+        const next = crrValue(b.continuousRecording);
+        if (next !== room.continuousRecording) this.crrJournal(room.workspaceId, me, 'room', { on: room.continuousRecording ?? null }, { on: next ?? null }, room.id);
+        room.continuousRecording = next;
+      }
+      if (b.meetingAutorecord !== RecordingSetting.UNSPECIFIED) {
+        if (room.type !== RoomType.VOICE || !room.expiresAt) throw invalid('meetingAutorecord', 'meeting autorecord applies to temporary voice rooms only');
+        const next = crrValue(b.meetingAutorecord);
+        if (next !== room.meetingAutorecord) this.crrJournal(room.workspaceId, me, 'room_meeting_autorecord', { on: room.meetingAutorecord ?? null }, { on: next ?? null }, room.id);
+        room.meetingAutorecord = next;
+      }
+      room.recordingMode = this.crrMode(room);
       // ADR-0092: an image the caller uploaded to this workspace ("" = none); text and voice rooms.
       let picture: string | undefined;
       if (b.iconFileId !== undefined) {
