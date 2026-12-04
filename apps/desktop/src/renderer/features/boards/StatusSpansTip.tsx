@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { BoardStatusType, type TaskStatusSpan } from '@calaba/protocol';
+import { type TaskStatusSpan } from '@calaba/protocol';
 import { useShallow } from 'zustand/react/shallow';
 import { CircleSlash } from 'lucide-react';
 import { Tip, cx } from '../../components/ui';
@@ -72,7 +72,7 @@ function SpanRowView({ boardId, statusId, ms, open }: { boardId: string; statusI
   }
   return (
     <div className="flex items-center gap-2 px-2 py-0.5">
-      <StatusIcon type={status.type ?? BoardStatusType.UNSPECIFIED} color={status.color} icon={status.icon} />
+      <StatusIcon type={status.type} color={status.color} icon={status.icon} />
       <span className="truncate">{status.name}</span>
       {/* The current status ticks; the closed ones are final — full text for it, muted for them. */}
       <span className={cx('ml-auto shrink-0 pl-3 tabular-nums', open ? 'text-fg' : 'text-muted')}>{formatSpan(ms)}</span>

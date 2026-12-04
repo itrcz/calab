@@ -2126,7 +2126,7 @@ export class BoardsMock {
       .filter((a) => a.taskId === id && (a.kind === 'created' || a.kind === 'status' || a.kind === 'moved_board'))
       .sort((a, b) => (a.createdAt && b.createdAt ? timestampMs(a.createdAt) - timestampMs(b.createdAt) : a.id.localeCompare(b.id)));
     for (const a of acts) {
-      const statusId = (a.after as JsonObject | undefined)?.['status_id'];
+      const statusId = a.after?.['status_id'];
       if (typeof statusId !== 'string' || !statusId || !a.createdAt) continue;
       const last = rows.at(-1);
       if (last && last.statusId === statusId) continue; // the period goes on
