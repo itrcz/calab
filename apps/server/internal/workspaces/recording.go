@@ -28,12 +28,12 @@ const maxKeepDays = 3650
 // recordingFields reports whether the request sets any recording setting, and whether it sets
 // nothing else (then MANAGE_WORKSPACE is not needed: ADR-0181 §6.3 gives them to
 // MANAGE_RECORDINGS and the owner).
-func recordingFields(req *v1.UpdateWorkspaceRequest) (any, only bool) {
-	any = req.CrrEnabled != nil || req.CrrDefaultNewRooms != nil || req.CrrAudioKeepDays != nil ||
+func recordingFields(req *v1.UpdateWorkspaceRequest) (some, only bool) {
+	some = req.CrrEnabled != nil || req.CrrDefaultNewRooms != nil || req.CrrAudioKeepDays != nil ||
 		req.CrrTextKeepDays != nil || req.MeetingAutorecord != nil
 	rest := proto.Clone(req).(*v1.UpdateWorkspaceRequest)
 	rest.CrrEnabled, rest.CrrDefaultNewRooms, rest.CrrAudioKeepDays, rest.CrrTextKeepDays, rest.MeetingAutorecord = nil, nil, nil, nil, nil
-	return any, any && proto.Size(rest) == 0
+	return some, some && proto.Size(rest) == 0
 }
 
 // checkRecording validates the recording settings of a request against the caller (bits: the
