@@ -75,7 +75,6 @@ export const deCrr: DictShape<typeof ruCrr> = {
   'crr.enable.auditors': 'Aufnahme-Prüfer',
   'crr.enable.auditorsText': 'Wer alle Gespräche liest: erhält die Rolle „Aufnahme-Prüfer“. Kann später vergeben werden.',
   'crr.enable.addAuditor': 'Person hinzufügen',
-  'crr.enable.ack': 'Die Mitarbeitenden sind über die Aufzeichnung informiert',
   'crr.enable.confirm': 'Aufzeichnung einschalten',
   'crr.off.title': 'Daueraufzeichnung ausschalten?',
   'crr.off.text': 'Räume werden sofort nicht mehr aufgezeichnet. Bereits Aufgezeichnetes bleibt und wird nach der Aufbewahrungsfrist gelöscht.',

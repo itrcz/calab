@@ -2405,7 +2405,7 @@ test('settings-plan', async ({ open, win, mock, shot }) => {
  * Workspace settings → «Запись» (ADR-0181 §6–§8) for the owner: on Team the key under the Business
  * lock; on Business the switch off, «Кто читает все переговоры» with the custom roles, the meeting
  * default, the empty journal; the enabling dialog (what is recorded, who sees it, retention,
- * providers, the notice — Вера added as an auditor, the checkbox ticked); the key on: the default
+ * providers, the notice — Вера added as an auditor); the key on: the default
  * for new rooms, retention, the rooms (frozen to «Не записывать», «Переговорка» switched on), the
  * new «Аудитор записей» role ticked, the journal. Then the role card's «Переговоры» group.
  */
@@ -2432,8 +2432,6 @@ test('settings-recording', async ({ open, win, mock, shot }) => {
   await picker.getByRole('combobox').fill('Вера');
   await picker.getByRole('option').filter({ hasText: 'Вера' }).first().click();
   await expect(enable.getByTestId('crr-auditor')).toHaveCount(1);
-  await expect(win.getByTestId('crr-enable-confirm')).toBeDisabled();
-  await win.getByTestId('crr-enable-ack').check();
   await expect(win.getByTestId('crr-enable-confirm')).toBeEnabled();
   await checkpoint(shot, 'settings-recording-enable');
   await win.getByTestId('crr-enable-confirm').click();
@@ -2481,7 +2479,7 @@ test('room-recording', async ({ open, win, mock, shot }) => {
   await expect(row).toHaveCount(1);
   await expect(row).toHaveAccessibleName('Комната записывается');
   await win.mouse.move(0, 0);
-  await checkpoint(shot, 'sidebar-crr-mark', { axe: false }); // axe: label-content-name-mismatch of the room header's topic button (not this change)
+  await checkpoint(shot, 'sidebar-crr-mark', { axe: false }); // axe: label-content-name-mismatch of the room header's topic button and a title-bar trigger (RoomHeader Topic; before this change — checked with axe on, docs/09 04.12)
   await win.locator('aside').getByRole('button', { name: /Переговорка/ }).first().click();
   await win.getByRole('button', { name: 'Настройки комнаты' }).click();
   const dialog = win.getByRole('dialog');
@@ -2520,7 +2518,7 @@ test('voice-room-crr', async ({ open, win, mock, shot }) => {
   await expect(win.getByTestId('voice-invite-row')).toHaveCount(0);
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await win.mouse.move(0, 0);
-  await checkpoint(shot, 'voice-room-crr', { axe: false }); // axe: label-content-name-mismatch of the room header's topic button (not this change)
+  await checkpoint(shot, 'voice-room-crr', { axe: false }); // axe: label-content-name-mismatch of the room header's topic button and a title-bar trigger (RoomHeader Topic; before this change — checked with axe on, docs/09 04.12)
 });
 
 /**

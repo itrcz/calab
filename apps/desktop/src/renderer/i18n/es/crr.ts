@@ -75,7 +75,6 @@ export const esCrr: DictShape<typeof ruCrr> = {
   'crr.enable.auditors': 'Auditores de grabaciones',
   'crr.enable.auditorsText': 'Quién lee todas las conversaciones: recibirán el rol «Auditor de grabaciones». Se puede asignar más tarde.',
   'crr.enable.addAuditor': 'Añadir persona',
-  'crr.enable.ack': 'Los empleados han sido avisados de la grabación',
   'crr.enable.confirm': 'Activar grabación',
   'crr.off.title': '¿Desactivar la grabación continua?',
   'crr.off.text': 'Las salas dejan de grabarse al instante. Lo grabado se conserva y se borra según los plazos.',

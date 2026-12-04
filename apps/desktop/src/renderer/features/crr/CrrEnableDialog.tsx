@@ -1,7 +1,7 @@
 import { WorkspaceRole } from '@calaba/protocol';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Button, IconButton, Modal } from '../../components/ui';
 import { t } from '../../i18n';
@@ -18,7 +18,7 @@ import { ensureAuditorRole } from './auditor';
 /**
  * The owner's dialog before the workspace key goes on (ADR-0181 §6.4, §8): what is recorded, who
  * sees it, the retention, what goes to external services, the employees' notice (the legal basis
- * is the owner's — a required checkbox), and «Аудиторы записей»: people to give the role with
+ * is the owner's — a line of text: no consent is asked or stored), and «Аудиторы записей»: people to give the role with
  * VIEW_CONVERSATIONS (created when missing; an ordinary role afterwards). «Включить запись» →
  * PATCH crr_enabled, then the role and its holders. 409 CRR_NOT_AVAILABLE — the line in the card.
  */
@@ -43,11 +43,9 @@ export function CrrEnableDialog({
   const members = useWorkspaces((s) => s.byId[workspaceId]?.members);
   const roles = useWorkspaces((s) => s.byId[workspaceId]?.roles);
   const [chosen, setChosen] = useState<string[]>([]);
-  const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const ackId = useId();
   // People only, never guests or bots (they never read conversations, §6.4); me neither — the owner sees them.
   const items = useMemo(
     () =>
@@ -101,7 +99,7 @@ export function CrrEnableDialog({
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button busy={busy} disabled={!ack} onClick={() => void submit()} data-testid="crr-enable-confirm">
+          <Button busy={busy} onClick={() => void submit()} data-testid="crr-enable-confirm">
             {t('crr.enable.confirm')}
           </Button>
         </>
@@ -150,17 +148,6 @@ export function CrrEnableDialog({
             </MemberPicker>
           </div>
         </section>
-        <label htmlFor={ackId} className="flex items-start gap-2.5 rounded-[var(--radius-card)] bg-[var(--color-card)] px-3 py-2.5">
-          <input
-            id={ackId}
-            type="checkbox"
-            checked={ack}
-            onChange={(e) => setAck(e.target.checked)}
-            data-testid="crr-enable-ack"
-            className="mt-0.5 size-[18px] shrink-0 cursor-pointer rounded-[4px] accent-[var(--color-accent-strong)]"
-          />
-          <span className="text-body">{t('crr.enable.ack')}</span>
-        </label>
         {error ? (
           <p className="text-caption text-danger-text" role="alert">
             {error}
