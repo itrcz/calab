@@ -1,0 +1,117 @@
+syntax = "proto3";
+package calaba.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// The archive of continuous room recording (ADR-0181 §5, §6.4, §11): conversations of a permanent
+// voice room and their remarks. Who sees what is one rule on the server (conversations.Visible):
+// VIEW_CONVERSATIONS in the room (the workspace owner in public rooms, a role «Аудитор записей», a
+// room override) reads everything; a participant reads only the remarks spoken while they were in
+// the voice (crr_presence), and the summary and the whole audio only when they heard every remark;
+// MANAGE_RECORDINGS alone sees the times of the room's conversations (terms, deletion); guests and
+// bots see nothing.
+
+// Where a conversation is in its pipeline.
+enum ConversationStatus {
+  CONVERSATION_STATUS_UNSPECIFIED = 0;
+  // Speech goes on (a pause shorter than the gap, 10 min).
+  CONVERSATION_STATUS_OPEN = 1;
+  // Closed: the remarks are being recognized, then summarized.
+  CONVERSATION_STATUS_PROCESSING = 2;
+  // Transcript ready (with a summary unless the conversation was too short or the workspace has no AI).
+  CONVERSATION_STATUS_DONE = 3;
+  // The summary failed for good; the transcript stays.
+  CONVERSATION_STATUS_FAILED = 4;
+}
+
+// What the caller may read of a conversation.
+enum ConversationAccess {
+  CONVERSATION_ACCESS_UNSPECIFIED = 0;
+  // Everything: every remark, the summary, the audio. VIEW_CONVERSATIONS, or a participant who
+  // heard every remark.
+  CONVERSATION_ACCESS_FULL = 1;
+  // A participant who heard a part: only those remarks (and their audio), no summary.
+  CONVERSATION_ACCESS_PARTIAL = 2;
+  // MANAGE_RECORDINGS without the right to read: the times only (no people, no text).
+  CONVERSATION_ACCESS_TIMES = 3;
+}
+
+// The recognition of one remark.
+enum RemarkStatus {
+  REMARK_STATUS_UNSPECIFIED = 0;
+  REMARK_STATUS_PENDING = 1; // waiting for recognition (text empty)
+  REMARK_STATUS_DONE = 2;
+  REMARK_STATUS_FAILED = 3;  // could not be recognized (the audio may still be there)
+  REMARK_STATUS_SKIPPED = 4; // nothing to recognize
+}
+
+message Conversation {
+  string id = 1;
+  string workspace_id = 2;
+  string room_id = 3;
+  google.protobuf.Timestamp started_at = 4;
+  // The end of its last remark; unset while OPEN.
+  google.protobuf.Timestamp ended_at = 5;
+  // Speech of all remarks, ms.
+  int64 speech_ms = 6;
+  ConversationStatus status = 7;
+  ConversationAccess access = 8;
+  // People of the conversation (authors and those in the voice): FULL — everyone; PARTIAL — the
+  // authors of the remarks the caller heard and the caller; TIMES — empty.
+  repeated string participant_ids = 9;
+  // A guest or a phone line took part (FULL only).
+  bool has_external = 10;
+  // FULL only; empty when there is none (yet).
+  string summary = 11;
+  // The audio of its remarks was deleted (by the terms or by hand): remarks have no audio.
+  bool audio_deleted = 12;
+  // Remarks the caller may read (TIMES: 0).
+  uint32 remark_count = 13;
+  // ROOM_CONVERSATION only: the conversation was deleted.
+  bool deleted = 14;
+}
+
+message ConversationRemark {
+  string id = 1;
+  // The author; empty for a phone line or a deleted account.
+  string user_id = 2;
+  // The author's label as the transcript has it: the nickname in the workspace, else the display
+  // name; «Абонент по телефону», «Удалённый аккаунт».
+  string name = 3;
+  google.protobuf.Timestamp started_at = 4;
+  int32 duration_ms = 5;
+  string text = 6;
+  RemarkStatus status = 7;
+  // GET /api/conversations/{id}/remarks/{rid}/audio answers (Ogg/Opus).
+  bool has_audio = 8;
+}
+
+// GET /api/rooms/{id}/conversations?before=<conversation id>&limit=<1..100, default 30>
+// &from=<RFC 3339>&to=<RFC 3339>&people=<user id,…>: the room's conversations the caller sees,
+// newest first (by started_at). from / to bound started_at; people: a conversation where one of
+// them spoke or was in the voice. 404 without VIEW_ROOM; an empty list for guests and bots.
+message ListConversationsResponse {
+  repeated Conversation conversations = 1;
+  // before= of the next page; empty = no more.
+  string next_before = 2;
+}
+
+// GET /api/conversations/{id}: the conversation and the remarks the caller may read, in order
+// (404 when the caller sees nothing of it; TIMES: no remarks).
+message GetConversationResponse {
+  Conversation conversation = 1;
+  repeated ConversationRemark remarks = 2;
+}
+
+// A conversation of a room was opened, closed, summarized, lost its audio or was deleted
+// (ADR-0181 §11): to those who may see it — VIEW_CONVERSATIONS or MANAGE_RECORDINGS in the room,
+// and its participants (never guests or bots). conversation carries the times and the status
+// only (access TIMES, no people or text): a client that shows it asks
+// GET /api/conversations/{id} again.
+message RoomConversation {
+  string workspace_id = 1;
+  string room_id = 2;
+  Conversation conversation = 3;
+  // The participants the event also goes to (the server's routing only; stripped before delivery).
+  repeated string audience = 4;
+}

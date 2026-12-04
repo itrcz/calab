@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/search.proto.
  */
 export const file_calaba_v1_search: GenFile = /*@__PURE__*/
-  fileDesc("ChZjYWxhYmEvdjEvc2VhcmNoLnByb3RvEgljYWxhYmEudjEiuAEKDVNlYXJjaFJlcXVlc3QSCQoBcRgBIAEoCRINCgVzY29wZRgCIAEoCRIkCgV0eXBlcxgDIAMoDjIVLmNhbGFiYS52MS5TZWFyY2hUeXBlEg0KBWxpbWl0GAQgASgNEiMKBHR5cGUYBSABKA4yFS5jYWxhYmEudjEuU2VhcmNoVHlwZRIOCgZjdXJzb3IYBiABKAkSIwoEc29ydBgHIAEoDjIVLmNhbGFiYS52MS5TZWFyY2hTb3J0IjwKDlNlYXJjaFJlc3BvbnNlEioKCHNlY3Rpb25zGAEgAygLMhguY2FsYWJhLnYxLlNlYXJjaFNlY3Rpb24imQEKDVNlYXJjaFNlY3Rpb24SIwoEdHlwZRgBIAEoDjIVLmNhbGFiYS52MS5TZWFyY2hUeXBlEiMKBWl0ZW1zGAIgAygLMhQuY2FsYWJhLnYxLlNlYXJjaEhpdBIWCg50b3RhbF9lc3RpbWF0ZRgDIAEoDRITCgtuZXh0X2N1cnNvchgEIAEoCRIRCgl0aW1lZF9vdXQYBSABKAgi0QQKCVNlYXJjaEhpdBIPCgdzbmlwcGV0GAEgASgJEg0KBXRpdGxlGAIgASgJEhQKDHdvcmtzcGFjZV9pZBgDIAEoCRImCgJhdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJYXV0aG9yX2lkGAUgASgJEi4KB21lc3NhZ2UYCiABKAsyGy5jYWxhYmEudjEuU2VhcmNoTWVzc2FnZVJlZkgAEjcKDHRhc2tfY29tbWVudBgLIAEoCzIfLmNhbGFiYS52MS5TZWFyY2hUYXNrQ29tbWVudFJlZkgAEigKBHRhc2sYDCABKAsyGC5jYWxhYmEudjEuU2VhcmNoVGFza1JlZkgAEioKBWV2ZW50GA0gASgLMhkuY2FsYWJhLnYxLlNlYXJjaEV2ZW50UmVmSAASKAoEZmlsZRgOIAEoCzIYLmNhbGFiYS52MS5TZWFyY2hGaWxlUmVmSAASKwoEbm90ZRgPIAEoCzIbLmNhbGFiYS52MS5TZWFyY2hNZXNzYWdlUmVmSAASNAoKdHJhbnNjcmlwdBgQIAEoCzIeLmNhbGFiYS52MS5TZWFyY2hUcmFuc2NyaXB0UmVmSAASKAoEd2lraRgRIAEoCzIYLmNhbGFiYS52MS5TZWFyY2hXaWtpUmVmSAASKAoEZGlzaxgSIAEoCzIYLmNhbGFiYS52MS5TZWFyY2hEaXNrUmVmSAASLAoGY2FudmFzGBMgASgLMhouY2FsYWJhLnYxLlNlYXJjaENhbnZhc1JlZkgAQgUKA3JlZiI3ChBTZWFyY2hNZXNzYWdlUmVmEhIKCm1lc3NhZ2VfaWQYASABKAkSDwoHcm9vbV9pZBgCIAEoCSJyChRTZWFyY2hUYXNrQ29tbWVudFJlZhISCgptZXNzYWdlX2lkGAEgASgJEg8KB3Jvb21faWQYAiABKAkSDwoHdGFza19pZBgDIAEoCRIQCgh0YXNrX2tleRgEIAEoCRISCgp0YXNrX3RpdGxlGAUgASgJIoMBCg1TZWFyY2hUYXNrUmVmEg8KB3Rhc2tfaWQYASABKAkSEAoIYm9hcmRfaWQYAiABKAkSCwoDa2V5GAMgASgJEi8KC3N0YXR1c190eXBlGAQgASgOMhouY2FsYWJhLnYxLkJvYXJkU3RhdHVzVHlwZRIRCglrZXlfbWF0Y2gYBSABKAgisAEKDlNlYXJjaEV2ZW50UmVmEhAKCGV2ZW50X2lkGAEgASgJEjQKEG9jY3VycmVuY2Vfc3RhcnQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjIKDm9jY3VycmVuY2VfZW5kGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdyb29tX2lkGAQgASgJEhEKCXJlY3VycmluZxgFIAEoCCJhCg1TZWFyY2hGaWxlUmVmEg8KB2ZpbGVfaWQYASABKAkSEgoKbWVzc2FnZV9pZBgCIAEoCRIPCgdyb29tX2lkGAMgASgJEgwKBG1pbWUYBCABKAkSDAoEc2l6ZRgFIAEoAyJjChNTZWFyY2hUcmFuc2NyaXB0UmVmEhQKDHJlY29yZGluZ19pZBgBIAEoCRIPCgdyb29tX2lkGAIgASgJEhEKCW9mZnNldF9tcxgDIAEoAxISCgptZXNzYWdlX2lkGAQgASgJIjwKDVNlYXJjaFdpa2lSZWYSDwoHcGFnZV9pZBgBIAEoCRIMCgRpY29uGAIgASgJEgwKBHBhdGgYAyADKAkifgoNU2VhcmNoRGlza1JlZhIPCgdpdGVtX2lkGAEgASgJEhEKCXBhcmVudF9pZBgCIAEoCRIOCgZmb2xkZXIYAyABKAgSDwoHZmlsZV9pZBgEIAEoCRIMCgRtaW1lGAUgASgJEgwKBHNpemUYBiABKAMSDAoEcGF0aBgHIAMoCSJTCg9TZWFyY2hDYW52YXNSZWYSDwoHaXRlbV9pZBgBIAEoCRIRCglwYXJlbnRfaWQYAiABKAkSDgoGZm9sZGVyGAMgASgIEgwKBHBhdGgYBCADKAkqoAIKClNlYXJjaFR5cGUSGwoXU0VBUkNIX1RZUEVfVU5TUEVDSUZJRUQQABIYChRTRUFSQ0hfVFlQRV9NRVNTQUdFUxABEh0KGVNFQVJDSF9UWVBFX1RBU0tfQ09NTUVOVFMQAhIVChFTRUFSQ0hfVFlQRV9UQVNLUxADEhYKElNFQVJDSF9UWVBFX0VWRU5UUxAEEhUKEVNFQVJDSF9UWVBFX0ZJTEVTEAUSFQoRU0VBUkNIX1RZUEVfTk9URVMQBhIbChdTRUFSQ0hfVFlQRV9UUkFOU0NSSVBUUxAHEhQKEFNFQVJDSF9UWVBFX1dJS0kQCBIUChBTRUFSQ0hfVFlQRV9ESVNLEAkSFgoSU0VBUkNIX1RZUEVfQ0FOVkFTEAoqWQoKU2VhcmNoU29ydBIbChdTRUFSQ0hfU09SVF9VTlNQRUNJRklFRBAAEhkKFVNFQVJDSF9TT1JUX1JFTEVWQU5DRRABEhMKD1NFQVJDSF9TT1JUX05FVxACQpkBCg1jb20uY2FsYWJhLnYxQgtTZWFyY2hQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_calaba_v1_boards]);
+  fileDesc("ChZjYWxhYmEvdjEvc2VhcmNoLnByb3RvEgljYWxhYmEudjEi8AEKDVNlYXJjaFJlcXVlc3QSCQoBcRgBIAEoCRINCgVzY29wZRgCIAEoCRIkCgV0eXBlcxgDIAMoDjIVLmNhbGFiYS52MS5TZWFyY2hUeXBlEg0KBWxpbWl0GAQgASgNEiMKBHR5cGUYBSABKA4yFS5jYWxhYmEudjEuU2VhcmNoVHlwZRIOCgZjdXJzb3IYBiABKAkSIwoEc29ydBgHIAEoDjIVLmNhbGFiYS52MS5TZWFyY2hTb3J0EgwKBGZyb20YCCABKAkSCgoCdG8YCSABKAkSDgoGcGVvcGxlGAogASgJEgwKBHJvb20YCyABKAkiPAoOU2VhcmNoUmVzcG9uc2USKgoIc2VjdGlvbnMYASADKAsyGC5jYWxhYmEudjEuU2VhcmNoU2VjdGlvbiKZAQoNU2VhcmNoU2VjdGlvbhIjCgR0eXBlGAEgASgOMhUuY2FsYWJhLnYxLlNlYXJjaFR5cGUSIwoFaXRlbXMYAiADKAsyFC5jYWxhYmEudjEuU2VhcmNoSGl0EhYKDnRvdGFsX2VzdGltYXRlGAMgASgNEhMKC25leHRfY3Vyc29yGAQgASgJEhEKCXRpbWVkX291dBgFIAEoCCKLBQoJU2VhcmNoSGl0Eg8KB3NuaXBwZXQYASABKAkSDQoFdGl0bGUYAiABKAkSFAoMd29ya3NwYWNlX2lkGAMgASgJEiYKAmF0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglhdXRob3JfaWQYBSABKAkSLgoHbWVzc2FnZRgKIAEoCzIbLmNhbGFiYS52MS5TZWFyY2hNZXNzYWdlUmVmSAASNwoMdGFza19jb21tZW50GAsgASgLMh8uY2FsYWJhLnYxLlNlYXJjaFRhc2tDb21tZW50UmVmSAASKAoEdGFzaxgMIAEoCzIYLmNhbGFiYS52MS5TZWFyY2hUYXNrUmVmSAASKgoFZXZlbnQYDSABKAsyGS5jYWxhYmEudjEuU2VhcmNoRXZlbnRSZWZIABIoCgRmaWxlGA4gASgLMhguY2FsYWJhLnYxLlNlYXJjaEZpbGVSZWZIABIrCgRub3RlGA8gASgLMhsuY2FsYWJhLnYxLlNlYXJjaE1lc3NhZ2VSZWZIABI0Cgp0cmFuc2NyaXB0GBAgASgLMh4uY2FsYWJhLnYxLlNlYXJjaFRyYW5zY3JpcHRSZWZIABIoCgR3aWtpGBEgASgLMhguY2FsYWJhLnYxLlNlYXJjaFdpa2lSZWZIABIoCgRkaXNrGBIgASgLMhguY2FsYWJhLnYxLlNlYXJjaERpc2tSZWZIABIsCgZjYW52YXMYEyABKAsyGi5jYWxhYmEudjEuU2VhcmNoQ2FudmFzUmVmSAASOAoMY29udmVyc2F0aW9uGBQgASgLMiAuY2FsYWJhLnYxLlNlYXJjaENvbnZlcnNhdGlvblJlZkgAQgUKA3JlZiI3ChBTZWFyY2hNZXNzYWdlUmVmEhIKCm1lc3NhZ2VfaWQYASABKAkSDwoHcm9vbV9pZBgCIAEoCSJyChRTZWFyY2hUYXNrQ29tbWVudFJlZhISCgptZXNzYWdlX2lkGAEgASgJEg8KB3Jvb21faWQYAiABKAkSDwoHdGFza19pZBgDIAEoCRIQCgh0YXNrX2tleRgEIAEoCRISCgp0YXNrX3RpdGxlGAUgASgJIoMBCg1TZWFyY2hUYXNrUmVmEg8KB3Rhc2tfaWQYASABKAkSEAoIYm9hcmRfaWQYAiABKAkSCwoDa2V5GAMgASgJEi8KC3N0YXR1c190eXBlGAQgASgOMhouY2FsYWJhLnYxLkJvYXJkU3RhdHVzVHlwZRIRCglrZXlfbWF0Y2gYBSABKAgisAEKDlNlYXJjaEV2ZW50UmVmEhAKCGV2ZW50X2lkGAEgASgJEjQKEG9jY3VycmVuY2Vfc3RhcnQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjIKDm9jY3VycmVuY2VfZW5kGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdyb29tX2lkGAQgASgJEhEKCXJlY3VycmluZxgFIAEoCCJhCg1TZWFyY2hGaWxlUmVmEg8KB2ZpbGVfaWQYASABKAkSEgoKbWVzc2FnZV9pZBgCIAEoCRIPCgdyb29tX2lkGAMgASgJEgwKBG1pbWUYBCABKAkSDAoEc2l6ZRgFIAEoAyJjChNTZWFyY2hUcmFuc2NyaXB0UmVmEhQKDHJlY29yZGluZ19pZBgBIAEoCRIPCgdyb29tX2lkGAIgASgJEhEKCW9mZnNldF9tcxgDIAEoAxISCgptZXNzYWdlX2lkGAQgASgJIjwKDVNlYXJjaFdpa2lSZWYSDwoHcGFnZV9pZBgBIAEoCRIMCgRpY29uGAIgASgJEgwKBHBhdGgYAyADKAkifgoNU2VhcmNoRGlza1JlZhIPCgdpdGVtX2lkGAEgASgJEhEKCXBhcmVudF9pZBgCIAEoCRIOCgZmb2xkZXIYAyABKAgSDwoHZmlsZV9pZBgEIAEoCRIMCgRtaW1lGAUgASgJEgwKBHNpemUYBiABKAMSDAoEcGF0aBgHIAMoCSJTCg9TZWFyY2hDYW52YXNSZWYSDwoHaXRlbV9pZBgBIAEoCRIRCglwYXJlbnRfaWQYAiABKAkSDgoGZm9sZGVyGAMgASgIEgwKBHBhdGgYBCADKAkiZwoVU2VhcmNoQ29udmVyc2F0aW9uUmVmEhcKD2NvbnZlcnNhdGlvbl9pZBgBIAEoCRIPCgdyb29tX2lkGAIgASgJEhEKCXJlbWFya19pZBgDIAEoCRIRCglzcGVlY2hfbXMYBCABKAMqvwIKClNlYXJjaFR5cGUSGwoXU0VBUkNIX1RZUEVfVU5TUEVDSUZJRUQQABIYChRTRUFSQ0hfVFlQRV9NRVNTQUdFUxABEh0KGVNFQVJDSF9UWVBFX1RBU0tfQ09NTUVOVFMQAhIVChFTRUFSQ0hfVFlQRV9UQVNLUxADEhYKElNFQVJDSF9UWVBFX0VWRU5UUxAEEhUKEVNFQVJDSF9UWVBFX0ZJTEVTEAUSFQoRU0VBUkNIX1RZUEVfTk9URVMQBhIbChdTRUFSQ0hfVFlQRV9UUkFOU0NSSVBUUxAHEhQKEFNFQVJDSF9UWVBFX1dJS0kQCBIUChBTRUFSQ0hfVFlQRV9ESVNLEAkSFgoSU0VBUkNIX1RZUEVfQ0FOVkFTEAoSHQoZU0VBUkNIX1RZUEVfQ09OVkVSU0FUSU9OUxALKlkKClNlYXJjaFNvcnQSGwoXU0VBUkNIX1NPUlRfVU5TUEVDSUZJRUQQABIZChVTRUFSQ0hfU09SVF9SRUxFVkFOQ0UQARITCg9TRUFSQ0hfU09SVF9ORVcQAkKZAQoNY29tLmNhbGFiYS52MUILU2VhcmNoUHJvdG9QAVo2Z2l0aHViLmNvbS9jYWxhYmEvY2FsYWJhL3NlcnZlci9nZW4vY2FsYWJhL3YxO2NhbGFiYXYxogIDQ1hYqgIJQ2FsYWJhLlYxygIJQ2FsYWJhXFYx4gIVQ2FsYWJhXFYxXEdQQk1ldGFkYXRh6gIKQ2FsYWJhOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_calaba_v1_boards]);
 
 /**
  * GET /api/search?q=&scope=&types=&type=&limit=&cursor=&sort= — the parameters travel in the
@@ -81,6 +81,32 @@ export type SearchRequest = Message<"calaba.v1.SearchRequest"> & {
    * @generated from field: calaba.v1.SearchSort sort = 7;
    */
   sort: SearchSort;
+
+  /**
+   * Filters of the conversations section (ADR-0181 §5.5; other sections ignore them), query
+   * names from, to, people, room. from / to: RFC 3339, the remark's start (the conversation's
+   * without q); people: comma-separated user ids — the remark's author or a person in the voice of
+   * its conversation; room: one room id. With type=conversations and any filter, q may be empty:
+   * the section lists the conversations by the filters, newest first.
+   *
+   * @generated from field: string from = 8;
+   */
+  from: string;
+
+  /**
+   * @generated from field: string to = 9;
+   */
+  to: string;
+
+  /**
+   * @generated from field: string people = 10;
+   */
+  people: string;
+
+  /**
+   * @generated from field: string room = 11;
+   */
+  room: string;
 };
 
 /**
@@ -267,6 +293,12 @@ export type SearchHit = Message<"calaba.v1.SearchHit"> & {
      */
     value: SearchCanvasRef;
     case: "canvas";
+  } | {
+    /**
+     * @generated from field: calaba.v1.SearchConversationRef conversation = 20;
+     */
+    value: SearchConversationRef;
+    case: "conversation";
   } | { case: undefined; value?: undefined };
 };
 
@@ -638,9 +670,48 @@ export const SearchCanvasRefSchema: GenMessage<SearchCanvasRef> = /*@__PURE__*/
   messageDesc(file_calaba_v1_search, 12);
 
 /**
+ * A recorded conversation (ADR-0181 §5.5): open it in the room's «Переговоры» with the remark
+ * highlighted (remark_id empty: a hit without q, the conversation itself). at = the remark's (the
+ * conversation's) start, author_id = the remark's author; the snippet is the remark's text (without
+ * q: the beginning of the summary when the caller may read it, else empty).
+ *
+ * @generated from message calaba.v1.SearchConversationRef
+ */
+export type SearchConversationRef = Message<"calaba.v1.SearchConversationRef"> & {
+  /**
+   * @generated from field: string conversation_id = 1;
+   */
+  conversationId: string;
+
+  /**
+   * @generated from field: string room_id = 2;
+   */
+  roomId: string;
+
+  /**
+   * @generated from field: string remark_id = 3;
+   */
+  remarkId: string;
+
+  /**
+   * the conversation's speech, ms
+   *
+   * @generated from field: int64 speech_ms = 4;
+   */
+  speechMs: bigint;
+};
+
+/**
+ * Describes the message calaba.v1.SearchConversationRef.
+ * Use `create(SearchConversationRefSchema)` to create a new message.
+ */
+export const SearchConversationRefSchema: GenMessage<SearchConversationRef> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_search, 13);
+
+/**
  * The kind of a section and of its hits. In the query string a type is written in lower case
  * without the prefix: messages, task_comments, tasks, events, files, notes, transcripts, wiki,
- * disk, canvas.
+ * disk, canvas, conversations.
  *
  * @generated from enum calaba.v1.SearchType
  */
@@ -719,6 +790,14 @@ export enum SearchType {
    * @generated from enum value: SEARCH_TYPE_CANVAS = 10;
    */
   CANVAS = 10,
+
+  /**
+   * Remarks of recorded conversations the caller may read (ADR-0181 §5.5, §6.4), newest first;
+   * without q (with a filter, type=conversations only): the conversations themselves.
+   *
+   * @generated from enum value: SEARCH_TYPE_CONVERSATIONS = 11;
+   */
+  CONVERSATIONS = 11,
 }
 
 /**

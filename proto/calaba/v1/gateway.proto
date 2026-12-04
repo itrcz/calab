@@ -9,6 +9,7 @@ import "calaba/v1/boards.proto";
 import "calaba/v1/bot.proto";
 import "calaba/v1/call.proto";
 import "calaba/v1/canvas.proto";
+import "calaba/v1/conversation.proto";
 import "calaba/v1/disk.proto";
 import "calaba/v1/event.proto";
 import "calaba/v1/invite.proto";
@@ -381,6 +382,9 @@ message DispatchEvent {
     BoardHiddenUpdate board_hidden_update = 127;
     // Where the caller put boards in their own column (ADR-0180): their user channel only.
     BoardPlacementUpdate board_placement_update = 128;
+    // A conversation of continuous recording changed (ADR-0181 §11): to those who may see it
+    // (RoomConversation).
+    RoomConversation room_conversation = 129;
   }
 }
 
@@ -527,6 +531,10 @@ message WorkspaceSnapshot {
   // The recipient's own folders in «Избранное» of the boards sidebar (ADR-0180), by position;
   // empty for guests and bots. Changes come as BOARD_FAVORITE_UPDATE with a layout.
   repeated BoardFavoriteFolder board_favorite_folders = 24;
+  // Continuous room recording (ADR-0181) can run in this workspace: the deployment allows it
+  // (CRR_ENABLED, CRR_WORKSPACES) and the plan includes it (Business). Clients show the recording
+  // settings and the «Переговоры» section only then, instead of learning it from a 409.
+  bool crr_available = 25;
 }
 
 message Ready {
