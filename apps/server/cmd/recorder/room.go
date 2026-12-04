@@ -13,6 +13,8 @@ import (
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	"github.com/pion/webrtc/v4"
+
+	"github.com/calaba/calaba/server/internal/recorderwire"
 )
 
 // activeSpeakerWindow: a packet counts as «LiveKit saw the author speak» within this distance
@@ -33,8 +35,14 @@ type room struct {
 	ws   string // workspace and room ids parsed from the name
 	rid  string
 	m    *manager
+	// The API mode: the lease's generation, the API's token and who is recorded (allow nil: the
+	// prototype's rule, config.person).
+	gen   atomic.Int64
+	token string
 
 	mu       sync.Mutex
+	allow    map[string]bool
+	sip      bool
 	lk       *lksdk.Room
 	tracks   map[string]*trackRec // by track sid
 	speakers map[string]speaker   // by identity
@@ -83,15 +91,18 @@ func (r *room) join() error {
 	cb.OnActiveSpeakersChanged = r.onSpeakers
 	cb.OnDisconnected = func() { r.m.forget(r, "disconnected") }
 
-	tok := auth.NewAccessToken(r.m.cfg.lkKey, r.m.cfg.lkSecret).SetIdentity(r.m.identity).SetName("Recorder").
-		SetValidFor(6 * time.Hour).SetVideoGrant(&auth.VideoGrant{RoomJoin: true, Room: r.name, Hidden: true})
-	grant := tok.GetGrants().Video
-	grant.SetCanSubscribe(true)
-	grant.SetCanPublish(false)
-	grant.SetCanPublishData(false)
-	jwt, err := tok.ToJWT()
-	if err != nil {
-		return err
+	jwt := r.token // the API's (hidden, subscribe only, rec:<agent>)
+	if jwt == "" {
+		tok := auth.NewAccessToken(r.m.cfg.lkKey, r.m.cfg.lkSecret).SetIdentity(r.m.identity).SetName("Recorder").
+			SetValidFor(6 * time.Hour).SetVideoGrant(&auth.VideoGrant{RoomJoin: true, Room: r.name, Hidden: true})
+		grant := tok.GetGrants().Video
+		grant.SetCanSubscribe(true)
+		grant.SetCanPublish(false)
+		grant.SetCanPublishData(false)
+		var err error
+		if jwt, err = tok.ToJWT(); err != nil {
+			return err
+		}
 	}
 	// Opus only: the recorder never takes RED (it would break the size gate and the Ogg
 	// pages); the SFU sends the primary encoding to a subscriber without RED.
@@ -129,12 +140,51 @@ func (r *room) maybeSubscribe(pub *lksdk.RemoteTrackPublication, rp *lksdk.Remot
 	if pub.Kind() != lksdk.TrackKindAudio || pub.Source() != livekit.TrackSource_MICROPHONE {
 		return
 	}
-	if _, ok := r.m.cfg.person(rp.Identity(), kindOf(rp)); !ok {
+	if _, ok := r.person(rp.Identity(), kindOf(rp)); !ok {
 		return
 	}
 	if err := pub.SetSubscribed(true); err != nil {
 		slog.Warn("recorder: subscribe", "room", r.name, "identity", rp.Identity(), "err", err)
 	}
+}
+
+// person tells a recorded author: in the API mode a listed identity, or a phone line where the
+// workspace records calls; in the prototype config.person.
+func (r *room) person(identity string, kind livekit.ParticipantInfo_Kind) (string, bool) {
+	r.mu.Lock()
+	allow, sip := r.allow, r.sip
+	r.mu.Unlock()
+	if allow == nil {
+		return r.m.cfg.person(identity, kind)
+	}
+	switch kind {
+	case livekit.ParticipantInfo_SIP:
+		return "sip", sip
+	case livekit.ParticipantInfo_STANDARD:
+		return "user", allow[identity]
+	}
+	return "", false
+}
+
+// setPeople replaces who is recorded (the API's identities) and subscribes to the newcomers.
+func (r *room) setPeople(identities []string, sip bool) {
+	allow := make(map[string]bool, len(identities))
+	for _, id := range identities {
+		allow[id] = true
+	}
+	r.mu.Lock()
+	r.allow, r.sip = allow, sip
+	lk := r.lk
+	r.mu.Unlock()
+	if lk != nil {
+		r.subscribeAll(lk)
+	}
+}
+
+// emit hands closed phrases to the writer under the room's current generation.
+func (r *room) emit(out []phrase, meta phraseMeta) {
+	meta.Generation = r.gen.Load()
+	r.m.emit(out, meta)
 }
 
 func (r *room) onSpeakers(ps []lksdk.Participant) {
@@ -166,7 +216,7 @@ func (r *room) activeNear(identity string, at time.Time) bool {
 func (r *room) read(t *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
 	defer r.m.readers.Done() // Add is in OnTrackSubscribed
 	identity := rp.Identity()
-	kind, _ := r.m.cfg.person(identity, kindOf(rp))
+	kind, _ := r.person(identity, kindOf(rp))
 	if !strings.EqualFold(t.Codec().MimeType, webrtc.MimeTypeOpus) {
 		slog.Warn("recorder: not Opus, skipped", "room", r.name, "identity", identity, "mime", t.Codec().MimeType)
 		r.m.met.packets.WithLabelValues("non_opus").Inc()
@@ -208,7 +258,7 @@ func (r *room) read(t *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp
 		tr.mu.Lock()
 		out := tr.seg.Flush()
 		tr.mu.Unlock()
-		r.m.emit(out, meta)
+		r.emit(out, meta)
 	}()
 	for {
 		pkt, _, err := t.ReadRTP()
@@ -236,7 +286,7 @@ func (r *room) read(t *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp
 			r.m.met.packet("silence")
 		}
 		tr.mu.Unlock()
-		r.m.emit(out, meta)
+		r.emit(out, meta)
 	}
 }
 
@@ -258,8 +308,9 @@ func (r *room) loop() {
 		}
 		r.mu.Unlock()
 		people := 0
+		api := r.m.api != nil
 		for _, rp := range lk.GetRemoteParticipants() {
-			if _, ok := r.m.cfg.person(rp.Identity(), kindOf(rp)); ok {
+			if _, ok := r.m.cfg.person(rp.Identity(), kindOf(rp)); ok || (api && anyone(rp.Identity(), kindOf(rp))) {
 				people++
 			}
 		}
@@ -277,7 +328,7 @@ func (r *room) loop() {
 			tr.mu.Lock()
 			out := tr.seg.Tick(now)
 			tr.mu.Unlock()
-			r.m.emit(out, tr.meta)
+			r.emit(out, tr.meta)
 		}
 	}
 }
@@ -320,6 +371,10 @@ type manager struct {
 	phrases chan job
 	sendMu  sync.RWMutex // guards phrases against a send after shutdown closed it
 	stopped bool
+
+	// The API mode (api.go): nil in the prototype.
+	api      *apiClient
+	draining atomic.Bool // shutting down: phrases go to the spool, not the API
 }
 
 type job struct {
@@ -328,8 +383,14 @@ type job struct {
 }
 
 func newManager(cfg config, sp *spool, met *metrics) *manager {
-	return &manager{cfg: cfg, identity: "rec:" + cfg.agentID, spool: sp, met: met, rooms: map[string]*room{},
-		rs: lksdk.NewRoomServiceClient(cfg.livekitURL, cfg.lkKey, cfg.lkSecret), phrases: make(chan job, 1024)}
+	m := &manager{cfg: cfg, identity: "rec:" + cfg.agentID, spool: sp, met: met, rooms: map[string]*room{},
+		phrases: make(chan job, 1024)}
+	if cfg.apiURL != "" {
+		m.api = newAPIClient(cfg.apiURL, cfg.agentToken)
+	} else {
+		m.rs = lksdk.NewRoomServiceClient(cfg.livekitURL, cfg.lkKey, cfg.lkSecret)
+	}
+	return m
 }
 
 func (m *manager) emit(out []phrase, meta phraseMeta) {
@@ -361,6 +422,10 @@ func (m *manager) emit(out []phrase, meta phraseMeta) {
 func (m *manager) writer(done chan<- struct{}) {
 	defer close(done)
 	for j := range m.phrases {
+		if m.api != nil {
+			m.deliver(j)
+			continue
+		}
 		path, n, err := m.spool.write(&j.p, j.meta)
 		switch {
 		case errors.Is(err, errSpoolFull):
@@ -370,7 +435,7 @@ func (m *manager) writer(done chan<- struct{}) {
 			m.met.phrases.WithLabelValues("error").Inc()
 			slog.Error("recorder: write phrase", "room", j.meta.Room, "err", err)
 		default:
-			m.met.stored(&j.p, n)
+			m.met.stored(j.p.Duration(), n)
 			m.met.spoolBytes.Set(float64(m.spool.Size()))
 			slog.Debug("recorder: phrase", "path", path, "ms", j.p.Duration().Milliseconds())
 		}
@@ -379,7 +444,8 @@ func (m *manager) writer(done chan<- struct{}) {
 
 func (m *manager) forget(r *room, why string) {
 	m.mu.Lock()
-	if m.rooms[r.name] == r {
+	left := m.rooms[r.name] == r
+	if left {
 		delete(m.rooms, r.name)
 		m.met.roomsRecording.Set(float64(len(m.rooms)))
 		slog.Info("recorder: left", "room", r.name, "why", why)
@@ -388,6 +454,9 @@ func (m *manager) forget(r *room, why string) {
 	r.mu.Lock()
 	r.closed = true
 	r.mu.Unlock()
+	if left && m.api != nil {
+		m.api.event(recorderwire.Event{Op: recorderwire.OpLeft, Room: r.rid, Generation: r.gen.Load(), Why: why})
+	}
 }
 
 func (m *manager) roomCount() int {

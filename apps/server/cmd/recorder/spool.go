@@ -11,14 +11,19 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
-// The prototype's output (ADR-0181 §10 stage 1): every phrase is an Ogg/Opus file with its
+// The API mode keeps here, as <id>.ogg + <id>.json, the phrases the API could not take yet
+// (api.go sends them again). The prototype's output (ADR-0181 §10 stage 1): every phrase is an Ogg/Opus file with its
 // metadata next to it, RECORDER_SPOOL_DIR/<room>/<identity>/<ts>.ogg + <ts>.json. Stage 3
 // sends phrases to the API and keeps only the failed ones here.
 
 // phraseMeta is the JSON written next to a phrase.
 type phraseMeta struct {
+	ID         string `json:"id,omitempty"`         // the API mode: the phrase's uuidv7
+	Generation int64  `json:"generation,omitempty"` // the API mode: the lease it was recorded under
 	Room       string `json:"room"`
 	Workspace  string `json:"workspace_id,omitempty"`
 	RoomID     string `json:"room_id,omitempty"`
@@ -88,9 +93,8 @@ func safeName(v string) string {
 	}, v)
 }
 
-// write stores a phrase and returns its path and Ogg size; the .ogg lands before its .json, both through a rename, so a reader
-// that sees the .json sees a complete file.
-func (s *spool) write(p *phrase, m phraseMeta) (string, int64, error) {
+// encode builds a phrase's Ogg/Opus file and completes its metadata.
+func encode(p *phrase, m phraseMeta) ([]byte, phraseMeta, error) {
 	channels := 1
 	if p.Stereo {
 		channels = 2
@@ -100,35 +104,103 @@ func (s *spool) write(p *phrase, m phraseMeta) (string, int64, error) {
 	serial := crc32.ChecksumIEEE([]byte(m.Identity + ts))
 	n, err := writeOggOpus(&buf, serial, channels, p.Frames)
 	if err != nil {
-		return "", 0, err
+		return nil, m, err
 	}
 	m.StartedAt = p.StartedAt.UTC().Format(time.RFC3339Nano)
 	m.DurationMS, m.SpeechMS, m.ActiveSpeakerMS = p.Duration().Milliseconds(), durationOf(p.SpeechSamples).Milliseconds(),
 		durationOf(p.ASSamples).Milliseconds()
 	m.Reason, m.Bytes, m.Packets, m.Frames, m.Channels = p.Reason, n, p.Packets, len(p.Frames), channels
-	meta, err := json.MarshalIndent(m, "", "  ")
+	return buf.Bytes(), m, nil
+}
+
+// write stores a phrase and returns its path and Ogg size.
+func (s *spool) write(p *phrase, m phraseMeta) (string, int64, error) {
+	ogg, m, err := encode(p, m)
 	if err != nil {
 		return "", 0, err
 	}
+	path, err := s.store(ogg, m)
+	return path, int64(len(ogg)), err
+}
+
+// store writes an encoded phrase; the .ogg lands before its .json, both through a rename, so a
+// reader that sees the .json sees a complete file. An API phrase is named by its id (unique, so
+// two phrases of one millisecond never collide), a prototype one by its start.
+func (s *spool) store(ogg []byte, m phraseMeta) (string, error) {
+	meta, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	n := int64(len(ogg))
 	s.mu.Lock()
 	if s.max > 0 && s.size+n+int64(len(meta)) > s.max {
 		s.mu.Unlock()
-		return "", 0, errSpoolFull
+		return "", errSpoolFull
 	}
-	s.size += n + int64(len(meta))
+	s.size += n + int64(len(meta)) + 1
 	s.mu.Unlock()
 	dir := filepath.Join(s.dir, safeName(m.Room), safeName(m.Identity))
-	base := filepath.Join(dir, ts)
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return "", 0, err
+	name := m.ID
+	if name == "" {
+		start, _ := time.Parse(time.RFC3339Nano, m.StartedAt)
+		name = start.UTC().Format("20060102T150405.000Z")
 	}
-	if err := writeAtomic(base+".ogg", buf.Bytes()); err != nil {
-		return "", 0, err
+	base := filepath.Join(dir, safeName(name))
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return "", err
+	}
+	if err := writeAtomic(base+".ogg", ogg); err != nil {
+		return "", err
 	}
 	if err := writeAtomic(base+".json", append(meta, '\n')); err != nil {
-		return "", 0, err
+		return "", err
 	}
-	return base + ".ogg", n, nil
+	return base + ".ogg", nil
+}
+
+// waiting lists the spooled phrases of the API mode (with an id), oldest first by name (uuidv7
+// ids sort by time); a prototype phrase is never sent.
+func (s *spool) waiting(limit int) []string {
+	var out []string
+	_ = filepath.WalkDir(s.dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".json") || len(out) >= limit {
+			return nil
+		}
+		base := strings.TrimSuffix(path, ".json")
+		if _, err := uuid.Parse(filepath.Base(base)); err == nil {
+			out = append(out, base)
+		}
+		return nil
+	})
+	return out
+}
+
+// load reads a spooled phrase (base: the path without the extension).
+func (s *spool) load(base string) ([]byte, phraseMeta, error) {
+	var m phraseMeta
+	b, err := os.ReadFile(base + ".json") //nolint:gosec // our own spool
+	if err != nil {
+		return nil, m, err
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, m, err
+	}
+	ogg, err := os.ReadFile(base + ".ogg") //nolint:gosec // our own spool
+	return ogg, m, err
+}
+
+// remove deletes a spooled phrase and gives its bytes back.
+func (s *spool) remove(base string) {
+	var freed int64
+	for _, ext := range []string{".json", ".ogg"} {
+		if st, err := os.Stat(base + ext); err == nil {
+			freed += st.Size()
+		}
+		_ = os.Remove(base + ext)
+	}
+	s.mu.Lock()
+	s.size = max(0, s.size-freed)
+	s.mu.Unlock()
 }
 
 func writeAtomic(path string, b []byte) error {
