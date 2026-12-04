@@ -5787,12 +5787,30 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   const tb = await toggleBtn.boundingBox();
   const mb = await menuBtn.boundingBox();
   if (!tb || !mb) throw new Error('no star / ⋯');
-  expect(Math.abs(mb.x - (tb.x + tb.width) - 4)).toBeLessThanOrEqual(1); // the star keeps its 4 px gap to ⋯
+  expect(Math.abs(mb.x - (tb.x + tb.width) - 10)).toBeLessThanOrEqual(1); // CBF-256: the star cell sits left of the count cell (40 px from the edge), the ⋯ takes the count's
   await even('category header', list.getByTestId('board-category').first(), list.getByTestId('board-category').first().getByTestId('board-category-more'), false);
   // ADR-0180: stars from the row's hover action build «Избранное» above «Доски»; the starred rows
   // stay in «Доски» with a star mark.
-  await firstBoard.getByTestId('board-fav-toggle').click();
+  // CBF-256: no star at rest for a plain board; on hover the toggle fades in (opacity only).
+  await win.mouse.move(0, 0);
+  await expect(toggleBtn).toHaveCSS('opacity', '0');
+  await firstBoard.hover();
+  await expect(toggleBtn).toHaveCSS('opacity', '1');
+  await toggleBtn.click();
   await expect(firstBoard.getByTestId('board-fav-mark')).toHaveCount(1);
+  // A favourite keeps its star at rest in the very place the toggle had: no jump between the states.
+  await win.mouse.move(0, 0);
+  await expect(firstBoard.getByTestId('board-fav-mark')).toBeVisible();
+  const markBox = await firstBoard.getByTestId('board-fav-mark').boundingBox();
+  await firstBoard.hover(); // «Избранное» has pushed the row down: measure the toggle where the row is now
+  const toggleBox = await toggleBtn.boundingBox();
+  await win.mouse.move(0, 0);
+  if (!toggleBox || !markBox) throw new Error('no star to compare');
+  expect(Math.abs(markBox.x + markBox.width / 2 - (toggleBox.x + toggleBox.width / 2))).toBeLessThanOrEqual(1);
+  expect(Math.abs(markBox.y + markBox.height / 2 - (toggleBox.y + toggleBox.height / 2))).toBeLessThanOrEqual(1);
+  await checkpoint(shot, 'boards-sidebar-row-fav');
+  await firstBoard.hover();
+  await checkpoint(shot, 'boards-sidebar-row-fav-hover', { keepPointer: true });
   const marketing = list.getByTestId('board-row').filter({ hasText: 'Маркетинг' });
   await marketing.hover();
   await marketing.getByTestId('board-fav-toggle').click();
