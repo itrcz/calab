@@ -848,7 +848,9 @@ func TestWikiSyncCompaction(t *testing.T) {
 	// and title set.
 	state := []byte("state-1")
 	md := "# Hello\n\n**world**, see [/wiki/x](/wiki/x)"
-	a.send(post(4, snapshotMeta{PlainText: "Hello world", Markdown: &md, Title: "Notes 2", Preview: "Hello  world"}, state))
+	// CBF-196: a NUL in the text (pasted binary) is cut out; Postgres would reject the snapshot.
+	mdNUL := strings.Replace(md, "world", "wor\x00ld", 1)
+	a.send(post(4, snapshotMeta{PlainText: "Hel\x00lo world", Markdown: &mdNUL, Title: "Notes\x002", Preview: "Hello \x00 world"}, state))
 	b.quiet(a) // a's post was handled before its probe: nothing came to b
 	a.quiet(b) // … nor back to a
 	var n int

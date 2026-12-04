@@ -181,6 +181,15 @@ type snapshotMeta struct {
 	Broadcast bool `json:"broadcast,omitempty"`
 }
 
+// stripNUL removes U+0000 from client text: Postgres text columns reject it, which failed the
+// whole snapshot (CBF-196).
+func stripNUL(s string) string {
+	if strings.IndexByte(s, 0) < 0 {
+		return s
+	}
+	return strings.ReplaceAll(s, "\x00", "")
+}
+
 func (wikiBackend) DecodeMeta(raw []byte) (any, bool, error) {
 	var meta snapshotMeta
 	if err := json.Unmarshal(raw, &meta); err != nil {
@@ -195,13 +204,13 @@ func (wikiBackend) DecodeMeta(raw []byte) (any, bool, error) {
 func (b wikiBackend) PostSnapshot(ctx context.Context, p ysync.Post) (ysync.Result, error) {
 	s, uid, page, state := b.s, p.By, p.Doc, p.State
 	meta := p.Meta.(snapshotMeta)
-	text := clipBytes(meta.PlainText, MaxText)
+	text := clipBytes(stripNUL(meta.PlainText), MaxText)
 	var markdown *string
 	if meta.Markdown != nil {
-		md := clipBytes(*meta.Markdown, MaxText)
+		md := clipBytes(stripNUL(*meta.Markdown), MaxText)
 		markdown = &md
 	}
-	preview := clip(strings.Join(strings.Fields(meta.Preview), " "), 200)
+	preview := clip(strings.Join(strings.Fields(stripNUL(meta.Preview)), " "), 200)
 	title := clip(strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return ' '
