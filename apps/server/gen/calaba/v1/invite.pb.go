@@ -641,7 +641,11 @@ type GetRoomInviteResponse struct {
 	// require_approval, else the room's guest_approval. Members of the workspace never wait.
 	RequiresApproval bool `protobuf:"varint,8,opt,name=requires_approval,json=requiresApproval,proto3" json:"requires_approval,omitempty"`
 	// Only members of the workspace may use the link (ADR-0043).
-	MembersOnly   bool `protobuf:"varint,9,opt,name=members_only,json=membersOnly,proto3" json:"members_only,omitempty"`
+	MembersOnly bool `protobuf:"varint,9,opt,name=members_only,json=membersOnly,proto3" json:"members_only,omitempty"`
+	// The meeting is recorded (ADR-0181 §2.3, §8): the room records its meetings by itself
+	// (Room.recording_mode MEETING_AUTO) or a recording is running now. The page shows the
+	// informational line «Встреча записывается» by the name field; nothing to accept.
+	Recorded      bool `protobuf:"varint,10,opt,name=recorded,proto3" json:"recorded,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -735,6 +739,13 @@ func (x *GetRoomInviteResponse) GetRequiresApproval() bool {
 func (x *GetRoomInviteResponse) GetMembersOnly() bool {
 	if x != nil {
 		return x.MembersOnly
+	}
+	return false
+}
+
+func (x *GetRoomInviteResponse) GetRecorded() bool {
+	if x != nil {
+		return x.Recorded
 	}
 	return false
 }
@@ -1242,7 +1253,7 @@ const file_calaba_v1_invite_proto_rawDesc = "" +
 	"\x18UpdateRoomInviteResponse\x12-\n" +
 	"\x06invite\x18\x01 \x01(\v2\x15.calaba.v1.RoomInviteR\x06invite\"J\n" +
 	"\x17ListRoomInvitesResponse\x12/\n" +
-	"\ainvites\x18\x01 \x03(\v2\x15.calaba.v1.RoomInviteR\ainvites\"\xab\x03\n" +
+	"\ainvites\x18\x01 \x03(\v2\x15.calaba.v1.RoomInviteR\ainvites\"\xc7\x03\n" +
 	"\x15GetRoomInviteResponse\x12\x1b\n" +
 	"\troom_name\x18\x01 \x01(\tR\broomName\x120\n" +
 	"\troom_type\x18\x02 \x01(\x0e2\x13.calaba.v1.RoomTypeR\broomType\x12%\n" +
@@ -1254,7 +1265,9 @@ const file_calaba_v1_invite_proto_rawDesc = "" +
 	"\n" +
 	"not_before\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tnotBefore\x12+\n" +
 	"\x11requires_approval\x18\b \x01(\bR\x10requiresApproval\x12!\n" +
-	"\fmembers_only\x18\t \x01(\bR\vmembersOnly\"T\n" +
+	"\fmembers_only\x18\t \x01(\bR\vmembersOnly\x12\x1a\n" +
+	"\brecorded\x18\n" +
+	" \x01(\bR\brecorded\"T\n" +
 	"\x15JoinRoomInviteRequest\x12\x1a\n" +
 	"\bnickname\x18\x01 \x01(\tR\bnickname\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +

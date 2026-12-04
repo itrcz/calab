@@ -16,6 +16,7 @@ import (
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
 	"github.com/calaba/calaba/server/internal/blob"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/events"
@@ -425,6 +426,11 @@ func (s *Service) preview(w http.ResponseWriter, r *http.Request) error {
 	}
 	if row.Room.Type == "voice" {
 		out.RoomType = v1.RoomType_ROOM_TYPE_VOICE
+		recorded, err := s.recorded(r.Context(), row.Room, row.Workspace)
+		if err != nil {
+			return err
+		}
+		out.Recorded = recorded
 	}
 	if row.Workspace.IconFileID != nil {
 		out.WorkspaceIconFileId = row.Workspace.IconFileID.String()
@@ -437,6 +443,21 @@ func (s *Service) preview(w http.ResponseWriter, r *http.Request) error {
 	}
 	httpx.Write(w, http.StatusOK, out)
 	return nil
+}
+
+// recorded: the meeting of a voice room is recorded (ADR-0181 §2.3, §8) — the room records its
+// meetings by itself (mode B, crr.Mode; mode A needs no plan read here: the guest line is about
+// meetings) or a recording is running now.
+func (s *Service) recorded(ctx context.Context, room sqlc.Room, ws sqlc.Workspace) (bool, error) {
+	env := crr.Env{Workspace: crr.WorkspaceOf(ws), Gate: crr.CurrentGate()}
+	if crr.RoomMode(room, env) == v1.RecordingMode_RECORDING_MODE_MEETING_AUTO {
+		return true, nil
+	}
+	_, err := s.db.Q.GetActiveRecording(ctx, room.ID)
+	if db.IsNotFound(err) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // granted is what a join changed: the membership made (nil if the user already was a member),
