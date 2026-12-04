@@ -41,6 +41,12 @@ const CheckTimeout = 30 * time.Second
 // takes the provider longer.
 const VisionTimeout = 45 * time.Second
 
+// LongTimeout bounds a call with a long text (over longText characters: the transcript of a
+// conversation to summarize, ADR-0181 §5.4) — the model reads and writes for minutes.
+const LongTimeout = 3 * time.Minute
+
+const longText = 16000
+
 const (
 	maxAnswer = 1 << 20 // bytes of a provider answer read
 	maxReply  = 200     // characters of the model's reply returned by the check
@@ -71,7 +77,7 @@ func NewChat(allow func(netip.Addr) bool) *Chat {
 	}
 	return &Chat{HTTP: &http.Client{
 		Transport:     tr,
-		Timeout:       VisionTimeout, // each call bounds itself (Send)
+		Timeout:       LongTimeout, // each call bounds itself (Send)
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
@@ -161,14 +167,18 @@ func (c *Chat) Hello(ctx context.Context, baseURL, key, model string) Result {
 type Message = chatMessage
 
 // Send sends messages to model at baseURL with the Bearer key (one call, ≤ CheckTimeout, ≤
-// VisionTimeout with images) and returns the answer's text in Reply (≤ MaxCompletion
-// characters, the key scrubbed).
+// VisionTimeout with images, ≤ LongTimeout with a long text) and returns the answer's text in
+// Reply (≤ MaxCompletion characters, the key scrubbed).
 func (c *Chat) Send(ctx context.Context, baseURL, key, model string, msgs []Message) Result {
-	timeout := CheckTimeout
+	timeout, text := CheckTimeout, 0
 	for _, m := range msgs {
+		text += len(m.Content)
 		if len(m.Parts) > 0 {
-			timeout = VisionTimeout
+			timeout = max(timeout, VisionTimeout)
 		}
+	}
+	if text > longText {
+		timeout = LongTimeout
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

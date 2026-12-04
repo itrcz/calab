@@ -37,6 +37,15 @@ WHERE workspace_id = sqlc.arg('workspace_id')
 ORDER BY id DESC
 LIMIT sqlc.arg('lim');
 
+-- name: CrrKeyWasOn :one
+-- Whether the workspace key of continuous recording has ever been switched (the journal keeps
+-- every switch and the first one is always «on»): only the first switch-on freezes the rooms
+-- that follow the workspace (ADR-0181 §6.2).
+SELECT EXISTS (
+    SELECT 1 FROM room_recording_policy_log
+    WHERE workspace_id = sqlc.arg('workspace_id') AND kind = 'workspace_key'
+) AS was_on;
+
 -- name: EnsurePhrasePartitions :one
 -- Monthly partitions of crr_phrases from the previous month to `ahead` months on (the
 -- retention sweeper calls it daily); returns how many it created.

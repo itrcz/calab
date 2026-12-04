@@ -148,6 +148,7 @@ type videoGrant struct {
 	CanPublishSources []string `json:"canPublishSources,omitempty"`
 	DestinationRoom   string   `json:"destinationRoom,omitempty"` // MoveParticipant target
 	RoomRecord        bool     `json:"roomRecord,omitempty"`      // Egress service
+	Hidden            bool     `json:"hidden,omitempty"`          // not shown to the room (the recorder)
 }
 
 type lkClaims struct {
@@ -180,6 +181,21 @@ func JoinToken(key, secret, room, identity, name string, p Permission, ttl time.
 		RoomJoin: true, Room: room, CanSubscribe: &sub, CanPublish: &pub, CanPublishData: &data, CanPublishSources: srcs,
 	}}
 	c.Subject = identity
+	return sign(key, secret, c, ttl)
+}
+
+// RecorderIdentityPrefix starts the identity of a room recorder (ADR-0181 §3.1): not a device,
+// so voice state, seats and webhooks ignore it.
+const RecorderIdentityPrefix = "rec:"
+
+// RecorderToken issues the room recorder's token (ADR-0181 §3.1): hidden, subscribe only (no
+// publishing of media or data), identity RecorderIdentityPrefix + agent.
+func RecorderToken(key, secret, room, agent string, ttl time.Duration) (string, error) {
+	sub, no := true, false
+	c := lkClaims{Name: "Recorder", Video: &videoGrant{
+		RoomJoin: true, Room: room, Hidden: true, CanSubscribe: &sub, CanPublish: &no, CanPublishData: &no,
+	}}
+	c.Subject = RecorderIdentityPrefix + agent
 	return sign(key, secret, c, ttl)
 }
 

@@ -900,6 +900,8 @@ type CrrConversation struct {
 	DeletedAt      *time.Time
 	DeletedBy      *uuid.UUID
 	CreatedAt      time.Time
+	Attempts       int16
+	NextAt         *time.Time
 }
 
 type CrrPhrase struct {
