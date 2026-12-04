@@ -18,6 +18,7 @@ import { zhFormer } from './former';
 import { zhAccount } from './account';
 import { zhTwoFactor } from './twoFactor';
 import { zhPrivacy } from './privacy';
+import { zhCrr } from './crr';
 import { zhModeration } from './moderation';
 import { zhReport } from './report';
 import { zhPicker } from './picker';
@@ -100,6 +101,7 @@ export const zhCN: Dict = {
   ...zhAccount,
   ...zhTwoFactor,
   ...zhPrivacy,
+  ...zhCrr,
   ...zhModeration,
   ...zhReport,
   ...zhMail,

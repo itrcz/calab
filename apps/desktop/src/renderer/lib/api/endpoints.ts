@@ -221,6 +221,7 @@ import {
   UpdateWorkspaceRequestSchema,
   UpdateWorkspaceResponseSchema,
   ListWorkspaceAuditResponseSchema,
+  ListRecordingPolicyLogResponseSchema,
   UploadFileResponseSchema,
   VerifyEmailRequestSchema,
   VerifyEmailResponseSchema,
@@ -354,6 +355,9 @@ export const api = {
     /** The journal of private-access decisions (addendum 2026-10-14): the owner or VIEW_JOURNALS; newest first. */
     audit: (id: string, before = '', signal?: AbortSignal) =>
       call('GET', `/api/workspaces/${id}/audit${before ? `?before=${encodeURIComponent(before)}` : ''}`, ListWorkspaceAuditResponseSchema, undefined, signal),
+    /** The recording journal (ADR-0181 §6.6): the owner or VIEW_JOURNALS; newest first, 50 a page. */
+    recordingLog: (id: string, before = '', signal?: AbortSignal) =>
+      call('GET', `/api/workspaces/${id}/recording-log${before ? `?before=${encodeURIComponent(before)}` : ''}`, ListRecordingPolicyLogResponseSchema, undefined, signal),
     joinOpen: (id: string) => call('POST', `/api/workspaces/${id}/join`, JoinWorkspaceResponseSchema),
     /** My notification settings of the workspace; replaces them (MENTIONS without mutedUntil = default). */
     setNotifications: (id: string, init: MessageInitShape<typeof UpdateWorkspaceNotificationSettingsRequestSchema>) =>

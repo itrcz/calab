@@ -17,6 +17,7 @@ import { ruFormer } from './former';
 import { ruAccount } from './account';
 import { ruTwoFactor } from './twoFactor';
 import { ruPrivacy } from './privacy';
+import { ruCrr } from './crr';
 import { ruModeration } from './moderation';
 import { ruReport } from './report';
 import { ruPicker } from './picker';
@@ -99,6 +100,7 @@ export const ru = {
   ...ruAccount,
   ...ruTwoFactor,
   ...ruPrivacy,
+  ...ruCrr,
   ...ruModeration,
   ...ruReport,
   ...ruMail,

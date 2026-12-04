@@ -18,6 +18,7 @@ import { enFormer } from './former';
 import { enAccount } from './account';
 import { enTwoFactor } from './twoFactor';
 import { enPrivacy } from './privacy';
+import { enCrr } from './crr';
 import { enModeration } from './moderation';
 import { enReport } from './report';
 import { enPicker } from './picker';
@@ -100,6 +101,7 @@ export const en: Dict = {
   ...enAccount,
   ...enTwoFactor,
   ...enPrivacy,
+  ...enCrr,
   ...enModeration,
   ...enReport,
   ...enMail,
