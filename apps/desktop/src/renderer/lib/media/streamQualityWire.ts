@@ -22,6 +22,8 @@ export const SUMMARY_MAX_BYTES = 1024;
 export const SUMMARY_VERSION = 1;
 /** Packets from one sender closer than this are dropped (the presenter sends ≤ 12 a minute). */
 export const SUMMARY_MIN_GAP_MS = 250;
+/** A presenter answers one viewer's watch announcements with its summary at most this often. */
+export const SUMMARY_REPLY_GAP_MS = 2_000;
 
 export type Limitation = 'none' | 'cpu' | 'bandwidth' | 'other';
 export type ContentHint = 'detail' | 'motion';

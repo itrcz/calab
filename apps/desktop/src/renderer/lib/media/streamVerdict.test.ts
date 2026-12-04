@@ -50,6 +50,8 @@ function win(o: Partial<InboundWindow> = {}): InboundWindow {
     decodeMsPerFrame: 3,
     nackPerSec: 0,
     height: 720,
+    maxHeight: null,
+    framesReceived: 150,
     fps: 15,
     kbps: 900,
     ...o,
@@ -57,7 +59,7 @@ function win(o: Partial<InboundWindow> = {}): InboundWindow {
 }
 
 function inp(o: Partial<VerdictInput> = {}): VerdictInput {
-  return { inbound: win(), summary: summary(), elementHeightPx: 1000, publishedTopHeight: 720, viewerCapped: false, ...o };
+  return { inbound: win(), summary: summary(), elementHeightPx: 1000, viewerCapped: false, ...o };
 }
 
 describe('streamVerdict', () => {
@@ -69,7 +71,10 @@ describe('streamVerdict', () => {
     ['presenter loss towards the SFU', { summary: summary({ lossPct: 6 }) }, 'presenter_network', null],
     ['viewer loss', { inbound: win({ lossPct: 4 }) }, 'viewer_network', null],
     ['viewer jitter', { inbound: win({ jitterMs: 60 }) }, 'viewer_network', null],
-    ['viewer freezes', { inbound: win({ frozenShare: 0.2, freezes: 3 }) }, 'viewer_network', null],
+    ['viewer freezes with packet loss', { inbound: win({ frozenShare: 0.2, freezes: 3, lossPct: 1 }) }, 'viewer_network', null],
+    ['viewer freezes with NACKs', { inbound: win({ frozenShare: 0.2, freezes: 3, nackPerSec: 3 }) }, 'viewer_network', null],
+    ['static screen: «freezes» on a clean link are content gaps', { inbound: win({ frozenShare: 0.3, freezes: 2, fps: 1, kbps: 40 }) }, 'as_configured', null],
+    ['static screen: one dropped frame of a few is not a slow computer', { inbound: win({ framesReceived: 6, droppedPct: 17, decodeMsPerFrame: 40, fps: 1 }) }, 'as_configured', null],
     ['viewer NACK storm', { inbound: win({ nackPerSec: 40 }) }, 'viewer_network', null],
     ['viewer drops frames', { inbound: win({ droppedPct: 25 }) }, 'viewer_cpu', null],
     ['viewer slow decoder', { inbound: win({ decodeMsPerFrame: 40 }) }, 'viewer_cpu', null],
@@ -81,7 +86,21 @@ describe('streamVerdict', () => {
     ['presenter-side MISMATCH', { summary: summary({ mismatch: true }) }, 'wrong_layer', null],
     ['no presenter data, viewer healthy', { summary: null }, 'no_presenter_data', null],
     ['no presenter data + viewer loss', { summary: null, inbound: win({ lossPct: 5 }) }, 'viewer_network', 'no_presenter_data'],
-    ['no presenter data: the layer gap uses the track info', { summary: null, inbound: win({ height: 360 }), publishedTopHeight: 1080 }, 'wrong_layer', 'no_presenter_data'],
+    ['no presenter data: a lower layer is not blamed on us (cannot tell the presenter side)', { summary: null, inbound: win({ height: 360 }) }, 'no_presenter_data', null],
+    ['lower layer for part of the window (ramp after an enlarge) is not a bug', { inbound: win({ height: 360, maxHeight: 720 }) }, 'as_configured', null],
+    ['top layer stalled by the presenter encoder (0 fps) is not a bug', {
+      inbound: win({ height: 360 }),
+      summary: summary({ layers: [{ rid: 'h', on: true, width: 1104, height: 720, fps: 0, kbps: 0, targetKbps: 0 }, { rid: 'q', on: true, width: 552, height: 360, fps: 15, kbps: 120, targetKbps: 350 }] }),
+    }, 'as_configured', null],
+    ['top layer off by dynacast (nobody watched large yet): the thumb is the top', {
+      inbound: win({ height: 360 }),
+      summary: summary({ layers: [{ rid: 'h', on: false, width: 1104, height: 720, fps: 0, kbps: 0, targetKbps: 0 }, { rid: 'q', on: true, width: 552, height: 360, fps: 15, kbps: 120, targetKbps: 350 }] }),
+    }, 'as_configured', null],
+    ['lower layer while the presenter is bandwidth-limited → presenter, not our bug', { inbound: win({ height: 360 }), summary: summary({ limitation: 'bandwidth' }) }, 'presenter_network', null],
+    ['SVC (L1T3): one spatial layer, lower fps is a temporal layer, not a wrong layer', {
+      inbound: win({ height: 720, fps: 7 }),
+      summary: summary({ codec: 'AV1', layers: [{ rid: '-', on: true, width: 1104, height: 720, fps: 15, kbps: 900, targetKbps: 1400 }] }),
+    }, 'as_configured', null],
     ['presenter CPU and viewer loss: presenter first', { summary: summary({ limitation: 'cpu' }), inbound: win({ lossPct: 5 }) }, 'presenter_cpu', 'viewer_network'],
     ['presenter own panel, healthy', { inbound: null }, 'as_configured', null],
     ['presenter own panel, CPU', { inbound: null, summary: summary({ limitation: 'cpu' }) }, 'presenter_cpu', null],
@@ -159,7 +178,7 @@ describe('window', () => {
 });
 
 describe('VerdictTracker', () => {
-  const rest = { summary: summary(), elementHeightPx: 1000, publishedTopHeight: 720, viewerCapped: false };
+  const rest = { summary: summary(), elementHeightPx: 1000, viewerCapped: false };
 
   it('measures first, then gives a verdict', () => {
     const t = new VerdictTracker();

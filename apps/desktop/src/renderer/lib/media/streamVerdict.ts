@@ -73,6 +73,10 @@ export interface InboundWindow {
   nackPerSec: number | null;
   /** The received frame height (the layer the SFU forwards), the latest tick. */
   height: number | null;
+  /** The largest received frame height over the window: a lower layer counts only if it held all of it. */
+  maxHeight: number | null;
+  /** Frames received over the window (null: not reported): the ratios below mean little on a few frames. */
+  framesReceived: number | null;
   fps: number | null;
   kbps: number;
 }
@@ -83,8 +87,6 @@ export interface VerdictInput {
   summary: PresenterSummary | null;
   /** The `<video>` on screen, device pixels (the largest attached element); null = unknown. */
   elementHeightPx: number | null;
-  /** The top published layer's height from the SFU's track info (when there is no summary). */
-  publishedTopHeight: number | null;
   /** The viewer chose a layer in the quality menu (not «Авто»). */
   viewerCapped: boolean;
 }
@@ -124,6 +126,20 @@ export const UPLINK_LOW_KBPS = 400;
 export const ELEMENT_DESERVES_RATIO = 1.5;
 /** The presenter encodes something meaningfully bigger than what arrives: frame < 75 % of the top layer. */
 export const LAYER_GAP_RATIO = 0.75;
+/**
+ * Frames in the window under which the dropped / undecoded / decode-time ratios are not judged: a
+ * static `detail` screen sends a frame only on change (one dropped frame of three is not a slow
+ * computer, and a lone keyframe's decode time is not a decoder that falls behind). 20 = 2 fps over 10 s.
+ */
+export const MIN_FRAMES_FOR_RATIOS = 20;
+/**
+ * Freezes alone do not mean a bad link: on a static screen the next frame after a burst of typing is
+ * a «freeze» by the W3C rule (gap > 3 × the average). They count as the viewer's network only with
+ * packet-level evidence: loss of at least this, % …
+ */
+export const FREEZE_LOSS_PCT = 0.5;
+/** … or NACKs at least this often, per second. */
+export const FREEZE_NACK_PER_SEC = 2;
 /** ScreenSharePreset.ORIGINAL: no preset above it. */
 const MAX_PRESET = 4;
 /** fps cap under which a text stream could switch to «Видео / игра» for smoothness. */
@@ -181,6 +197,7 @@ export function windowOf(samples: readonly InboundSample[]): InboundWindow | nul
   const decodeSec = sumOf(samples, 'decodeSec');
   const nack = sumOf(samples, 'nack');
   const jitters = samples.map((s) => s.jitterMs).filter((j): j is number => j !== null);
+  const heights = samples.map((s) => s.height).filter((h): h is number => h !== null);
   return {
     spanSec: span,
     lossPct: recv + lost > 0 ? (lost / (recv + lost)) * 100 : 0,
@@ -192,6 +209,8 @@ export function windowOf(samples: readonly InboundSample[]): InboundWindow | nul
     decodeMsPerFrame: decodeSec !== null && framesDec ? (decodeSec / framesDec) * 1000 : null,
     nackPerSec: nack !== null && span > 0 ? nack / span : null,
     height: last.height,
+    maxHeight: heights.length ? Math.max(...heights) : null,
+    framesReceived: framesRecv,
     fps: last.fps,
     kbps: last.kbps,
   };
@@ -207,15 +226,17 @@ function presenterNetwork(s: PresenterSummary): boolean {
 }
 
 function viewerLinkBad(w: InboundWindow): boolean {
+  const packetTrouble = w.lossPct >= FREEZE_LOSS_PCT || (w.nackPerSec !== null && w.nackPerSec >= FREEZE_NACK_PER_SEC);
   return (
     w.lossPct >= LOSS_BAD_PCT ||
     (w.jitterMs !== null && w.jitterMs >= JITTER_BAD_MS) ||
-    (w.frozenShare !== null && w.frozenShare >= FROZEN_SHARE_BAD) ||
+    (packetTrouble && w.frozenShare !== null && w.frozenShare >= FROZEN_SHARE_BAD) ||
     (w.nackPerSec !== null && w.nackPerSec >= NACK_BAD_PER_SEC)
   );
 }
 
 function viewerCpu(w: InboundWindow): boolean {
+  if (w.framesReceived === null || w.framesReceived < MIN_FRAMES_FOR_RATIOS) return false;
   return (
     (w.droppedPct !== null && w.droppedPct >= DROPPED_BAD_PCT) ||
     (w.undecodedPct !== null && w.undecodedPct >= UNDECODED_BAD_PCT) ||
@@ -223,15 +244,23 @@ function viewerCpu(w: InboundWindow): boolean {
   );
 }
 
-/** The top layer the presenter encodes right now (summary), else the published one (track info). */
+/**
+ * The top layer the presenter really sends right now (summary): on, with a size, and not stalled —
+ * under a bandwidth limit the encoder stops a simulcast layer that stays `active` (0 fps / 0 kbps).
+ * Without a summary (an older presenter) null: the published layers (track info) list layers that
+ * dynacast or the encoder paused, so «a lower layer arrives» could not be told from the presenter's side.
+ */
 function encodedTop(i: VerdictInput): number | null {
-  const on = i.summary?.layers.find((l) => l.on && l.height);
-  return on?.height ?? i.publishedTopHeight;
+  const on = i.summary?.layers.find((l) => l.on && l.height && l.fps !== 0 && l.kbps !== 0);
+  return on?.height ?? null;
 }
 
-/** The SFU forwards a layer clearly below both what is encoded and what the element shows. */
+/**
+ * The SFU forwards a layer clearly below both what is encoded and what the element shows, for the
+ * whole window (≈ 10 s: adaptive stream and the BWE ramp after an enlarge or a start settle in that).
+ */
 function lowerLayer(i: VerdictInput): boolean {
-  const h = i.inbound?.height;
+  const h = i.inbound?.maxHeight ?? i.inbound?.height;
   const top = encodedTop(i);
   if (!h || !top || !i.elementHeightPx) return false;
   return h < top * LAYER_GAP_RATIO && i.elementHeightPx >= h * ELEMENT_DESERVES_RATIO;
@@ -256,8 +285,13 @@ export function streamVerdict(i: VerdictInput): Verdict {
     const linkBad = viewerLinkBad(w);
     if (linkBad) causes.add('viewer_network');
     if (viewerCpu(w)) causes.add('viewer_cpu');
-    if (lowerLayer(i)) causes.add(i.viewerCapped ? 'viewer_cap' : linkBad ? 'viewer_network' : 'wrong_layer');
-    else if (i.viewerCapped) causes.add('viewer_cap');
+    // A lower layer while the presenter is limited is the presenter's cause, already listed.
+    const presenterLimited = causes.has('presenter_cpu') || causes.has('presenter_network');
+    if (lowerLayer(i)) {
+      if (i.viewerCapped) causes.add('viewer_cap');
+      else if (linkBad) causes.add('viewer_network');
+      else if (!presenterLimited) causes.add('wrong_layer');
+    } else if (i.viewerCapped) causes.add('viewer_cap');
     if (!s) causes.add('no_presenter_data');
   }
   const ranked = ORDER.filter((c) => causes.has(c));
@@ -305,7 +339,7 @@ export class VerdictTracker {
   /** The presenter's own panel: no inbound side, the summary alone (after MIN_SAMPLES ticks). */
   pushPresenter(summary: PresenterSummary | null): Verdict {
     if (++this.presenterTicks < MIN_SAMPLES) return this.shown;
-    return this.settle(streamVerdict({ inbound: null, summary, elementHeightPx: null, publishedTopHeight: null, viewerCapped: false }));
+    return this.settle(streamVerdict({ inbound: null, summary, elementHeightPx: null, viewerCapped: false }));
   }
 
   get inboundWindow(): InboundWindow | null {

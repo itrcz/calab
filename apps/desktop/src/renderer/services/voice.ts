@@ -46,9 +46,9 @@ import { installH264ProfileHook } from '../lib/media/h264Publish';
 import { micTier, musicTier, type OpusTier } from '../lib/media/opusTier';
 import { applyMicTier, installOpusTierHook } from '../lib/media/opusTierPublish';
 import { ECHO, EchoRiskDetector, RemoteActivity, duckWanted, duckable } from '../lib/media/echo';
-import { RateTracker, audioSourceEcho, candidatePair, inboundAudio, inboundVideo, outboundAudio, outboundVideo, transportBytes, type CandidatePairInfo, type OutboundVideoLayer } from '../lib/media/stats';
+import { RateTracker, audioSourceEcho, candidatePair, inboundVideo, outboundAudio, outboundVideo, transportBytes, type CandidatePairInfo, type OutboundVideoLayer } from '../lib/media/stats';
 import { PublisherDiag, ViewerDiag, requestedRids } from '../lib/media/streamDiag';
-import { STREAM_QUALITY_TOPIC, SUMMARY_MIN_GAP_MS, SummaryGate, buildSummary, decodeSummary, encodeSummary, type PresenterSummary } from '../lib/media/streamQualityWire';
+import { STREAM_QUALITY_TOPIC, SUMMARY_MIN_GAP_MS, SUMMARY_REPLY_GAP_MS, SummaryGate, buildSummary, decodeSummary, encodeSummary, type PresenterSummary } from '../lib/media/streamQualityWire';
 import { pruneSummaries, putSummary } from '../stores/streamQuality';
 import { VoiceGate, rmsToDb } from '../lib/media/vad';
 import { denoiseMode, wakeDbFor } from '../lib/media/denoiseSleep';
@@ -351,6 +351,8 @@ class VoiceEngine {
   private screenMeta: { preset: number; fpsCap: number; hint: ScreenShareContentHint } | null = null;
   /** Last accepted summary per sender identity (SUMMARY_MIN_GAP_MS flood guard). */
   private readonly summaryFrom = new Map<string, number>();
+  /** Last summary sent per viewer in reply to a watch announcement (SUMMARY_REPLY_GAP_MS). */
+  private readonly summaryRepliedAt = new Map<string, number>();
   /**
    * Remote audio: one <audio> per track (echo rule 1), the only writer of their muted / volume /
    * sink (deafen, per-user volumes survive device switches and LiveKit's own writes; docs/02 «Deafen»).
@@ -2289,6 +2291,7 @@ class VoiceEngine {
     this.wanted.clear();
     this.announced = null;
     this.summaryFrom.clear();
+    this.summaryRepliedAt.clear();
     pruneSummaries(new Set());
     annot.detach();
     if (!keepSeat) this.setCallMode(false);
@@ -4340,7 +4343,14 @@ class VoiceEngine {
       } else if (!m.on && set.delete(from.identity)) playSound('watchStop');
       if (m.on && m.sid) annot.viewerJoined(from.identity, m.sid);
       // A viewer who starts watching gets my current quality summary at once (ADR-0183: late joiners).
-      if (m.on && this.ownSummary && m.sid === this.ownSummary.sid) this.sendSummary(this.ownSummary, [from.identity]);
+      // At most one reply per viewer per SUMMARY_REPLY_GAP_MS: a flood of watch messages is not a flood of sends.
+      if (m.on && this.ownSummary && m.sid === this.ownSummary.sid) {
+        const now = performance.now();
+        if (now - (this.summaryRepliedAt.get(from.identity) ?? -Infinity) >= SUMMARY_REPLY_GAP_MS) {
+          this.summaryRepliedAt.set(from.identity, now);
+          this.sendSummary(this.ownSummary, [from.identity]);
+        }
+      }
       this.publishViewers();
     } catch {
       // ignore malformed
@@ -4973,16 +4983,16 @@ class VoiceEngine {
     // package.json for this reason); re-check this on every livekit-client upgrade (review N9).
     // livekit-client 2.23 joins in single-PC mode by default (`singlePeerConnection: true`, mode
     // 'publisher-only'): there is no subscriber PC and the remote tracks arrive on the publisher one
-    // — without the fallback every inbound stat was skipped (CBF-257).
+    // — without the fallback every inbound stat was skipped (CBF-257). Dual-PC (v0 fallback) keeps
+    // the subscriber; the transport map is keyed by transport id, so the shared PC is counted once.
+    // Inbound audio loss does not feed the quality indicator (review CBF-257): it has not since the
+    // 2.23 bump, and a cumulative per-mic loss also carries the other speaker's uplink loss through
+    // the SFU — one participant on bad Wi-Fi would paint everyone's bars yellow (docs/12).
     const pcs = room.engine.pcManager;
     const inbound = await (pcs?.subscriber ?? pcs?.publisher)?.getStats();
     if (inbound) {
       note(inbound);
       pair ??= candidatePair(inbound);
-      for (const entry of inboundRtp(inbound, 'audio')) {
-        const a = inboundAudio(withOnly(inbound, entry), this.rates, entry.id);
-        if (a?.lossPct !== null && a?.lossPct !== undefined) losses.push(a.lossPct);
-      }
       const watchedTrack = watchedSid ? this.remotePub(watchedSid)?.track?.mediaStreamTrack.id : undefined;
       const v = watchedTrack ? inboundRtp(inbound, 'video').find((e) => e['trackIdentifier'] === watchedTrack) : undefined;
       if (v && watchedSid) watching = inboundVideo(withOnly(inbound, v), this.rates, watchedSid);

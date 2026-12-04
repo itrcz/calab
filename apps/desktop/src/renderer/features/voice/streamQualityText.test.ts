@@ -58,7 +58,7 @@ describe('values', () => {
   it('lists what arrives', () => {
     const lines = receivedLines(
       { kbps: 1200, codec: 'H264', profile: null, decoder: 'VideoToolbox', powerEfficient: true, width: 1104, height: 720, fps: 15, packetsLost: 0, framesDropped: 0, jitterMs: 4 },
-      { spanSec: 10, lossPct: 3, jitterMs: 4, frozenShare: 0, freezes: 2, droppedPct: 0, undecodedPct: 0, decodeMsPerFrame: 2.5, nackPerSec: 0, height: 720, fps: 15, kbps: 1200 },
+      { spanSec: 10, lossPct: 3, jitterMs: 4, frozenShare: 0, freezes: 2, droppedPct: 0, undecodedPct: 0, decodeMsPerFrame: 2.5, nackPerSec: 0, height: 720, maxHeight: 720, framesReceived: 150, fps: 15, kbps: 1200 },
       true,
       { width: 1920, height: 1252 },
     );
@@ -95,7 +95,7 @@ describe('qualityReport', () => {
       trackSid: 'TR_x',
       verdict: { primary: 'presenter_cpu', secondary: 'viewer_network', raise: null },
       inbound: { kbps: 1200, codec: 'H264', profile: 'High', decoder: 'VideoToolbox', powerEfficient: true, width: 1104, height: 720, fps: 15, packetsLost: 3, framesDropped: 1, jitterMs: 4, packetsReceived: 997 },
-      window: { spanSec: 10, lossPct: 3, jitterMs: 4, frozenShare: 0.1, freezes: 2, droppedPct: 1, undecodedPct: 0, decodeMsPerFrame: 2.5, nackPerSec: 1, height: 720, fps: 15, kbps: 1200 },
+      window: { spanSec: 10, lossPct: 3, jitterMs: 4, frozenShare: 0.1, freezes: 2, droppedPct: 1, undecodedPct: 0, decodeMsPerFrame: 2.5, nackPerSec: 1, height: 720, maxHeight: 720, framesReceived: 150, fps: 15, kbps: 1200 },
       decoderHw: true,
       element: { width: 1920, height: 1252 },
       viewerCap: 'auto',

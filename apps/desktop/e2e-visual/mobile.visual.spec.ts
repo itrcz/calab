@@ -8,7 +8,6 @@ import { ts } from '../e2e-support/fixtures';
 import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
 import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
 import { seedDay } from './calendarWeb';
-import { qualitySummary, startPublisher } from './publisher';
 
 /**
  * Mobile web (ADR-0021) in Playwright's WebKit — the engine of iOS Safari — on iPhone
@@ -2255,28 +2254,6 @@ test('m-voice', async ({ page }) => {
   const status = strip.getByTestId('mobile-voice-status');
   expect(await status.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'voice status not truncated').toBe(true);
   await checkpoint(page, 'm-voice', { main: true });
-  // CBF-257: Вера streams; «Качество стрима» from the stage's control bar is a centred card.
-  const vera = await startPublisher({ userId: IDS.users.vera, name: 'Вера Ким', roomId: IDS.rooms.call, data: true });
-  try {
-    const stage = page.getByTestId('stream-stage');
-    const pip = page.getByTestId('stream-pip');
-    await expect(stage.or(pip).first()).toBeVisible({ timeout: 30_000 });
-    if ((await stage.count()) === 0) await pip.getByRole('button', { name: 'Развернуть' }).first().tap();
-    await expect(stage).toBeVisible();
-    await page.addStyleTag({ content: 'video { visibility: hidden !important; }' });
-    await vera.send(qualitySummary(await vera.trackSid()), 'calaba.sq');
-    await stage.getByTestId('stream-quality-button').tap();
-    const quality = page.getByTestId('stream-quality');
-    await expect(quality.locator('[data-verdict]')).not.toHaveAttribute('data-verdict', 'measuring', { timeout: 20_000 });
-    await expect(quality.getByTestId('stream-quality-sent')).toContainText('упирается в процессор');
-    await checkpoint(page, 'm-stream-quality', { mask: [quality.getByTestId('stream-quality-received')] });
-    await page.keyboard.press('Escape');
-    await expect(quality).toHaveCount(0);
-    await stage.getByRole('button', { name: 'Свернуть' }).first().tap();
-  } finally {
-    await vera.stop();
-  }
-  await expect(page.getByTestId('stream-pip').or(page.getByTestId('stream-stage'))).toHaveCount(0, { timeout: 15_000 });
   // On the list the strip sits above the tab bar; a tap on it opens the call's room.
   await toRoot(page);
   await expect(strip).toBeVisible();

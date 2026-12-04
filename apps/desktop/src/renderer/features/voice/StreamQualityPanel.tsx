@@ -135,7 +135,6 @@ function useQualityView(stream: RemoteStream): View {
       const verdict = tracker.push(inbound, performance.now(), {
         summary: rec?.summary ?? null,
         elementHeightPx: element?.height ?? null,
-        publishedTopHeight: voice.streamLayers(sid)[0]?.height ?? null,
         viewerCapped: (v.streamQuality[sid] ?? 'auto') !== 'auto',
       });
       setView({
