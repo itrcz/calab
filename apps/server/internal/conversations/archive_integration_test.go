@@ -4,6 +4,7 @@ package conversations
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sort"
 	"testing"
@@ -225,4 +226,47 @@ type recordingPublisher struct {
 
 func (p *recordingPublisher) Workspace(_ context.Context, _ uuid.UUID, ev *v1.DispatchEvent) {
 	p.evs = append(p.evs, ev)
+}
+
+// TestArchiveDeleteWithFailingStore (ADR-0181 §6.3): a conversation a person deleted is nobody's
+// at once and journaled, even while the store refuses to delete its audio; the retention pass
+// finishes it.
+func TestArchiveDeleteWithFailingStore(t *testing.T) {
+	e := newEnv(t, Config{})
+	f := e.archiveFixture()
+	auditor := member(e.room, f.auditor, perm.ViewRoom|perm.ViewConversations, false, true)
+	c, err := e.d.Q.CrrGetConversation(e.ctx, f.conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.store.Fail(errors.New("the store is away"))
+	if gone, err := e.s.deleteByPerson(e.ctx, c, f.manager, map[string]any{"conversation_id": c.ID}); err != nil || !gone {
+		t.Fatalf("delete: %v %v", gone, err)
+	}
+	count := func(q string, args ...any) (n int) {
+		t.Helper()
+		if err := e.d.Pool.QueryRow(e.ctx, q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if access, remarks := e.readAs(auditor, f.conv); access != 0 || count(`SELECT count(*) FROM crr_conversations WHERE id = $1 AND deleted_by = $2 AND status = 'done'`, f.conv, f.manager) != 1 {
+		t.Fatalf("while the store is away: access %v remarks %v, the row must stay marked", access, remarks)
+	}
+	if _, err := e.d.Q.CrrGetConversation(e.ctx, f.conv); err == nil {
+		t.Fatal("a deleted conversation is still found")
+	}
+	if count(`SELECT count(*) FROM room_recording_policy_log WHERE kind = $1 AND actor_id = $2`, KindConversationDelete, f.manager) != 1 {
+		t.Fatal("the deletion is not journaled")
+	}
+	if gone, err := e.s.deleteByPerson(e.ctx, c, f.manager, nil); err != nil || gone {
+		t.Fatalf("a second delete: %v %v", gone, err)
+	}
+	e.store.Fail(nil)
+	if err := e.s.purgeDeleted(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if count(`SELECT count(*) FROM crr_conversations WHERE id = $1`, f.conv)+count(`SELECT count(*) FROM crr_phrases WHERE conversation_id = $1`, f.conv) != 0 {
+		t.Fatal("the retention pass left the deleted conversation")
+	}
 }

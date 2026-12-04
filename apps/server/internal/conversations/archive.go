@@ -3,6 +3,7 @@ package conversations
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -504,23 +505,63 @@ func (s *Service) deleteConversation(w http.ResponseWriter, r *http.Request) err
 		if err := s.deleteAudio(ctx, batch); err != nil {
 			return err
 		}
+		left, err := s.db.Q.CrrConversationAudio(ctx, []uuid.UUID{c.ID})
+		if err != nil {
+			return err
+		}
 		if err := s.db.Tx(ctx, func(q *sqlc.Queries) error {
 			return crr.Log(ctx, q, c.WorkspaceID, &c.RoomID, actor, KindConversationAudioDelete, what, nil)
 		}); err != nil {
 			return err
 		}
 		s.Notify(ctx, c.ID)
+		if len(left) > 0 {
+			// The store refused some objects: their remarks still play. Not a success — the
+			// person asks again (the journal already has the attempt).
+			return httpx.Unavailable(errors.New("crr: some audio could not be deleted"))
+		}
 	} else {
-		if err := s.DeleteConversations(ctx, []uuid.UUID{c.ID}); err != nil {
+		gone, err := s.deleteByPerson(ctx, c, actor, what)
+		if err != nil {
 			return err
 		}
-		if err := s.db.Tx(ctx, func(q *sqlc.Queries) error {
-			return crr.Log(ctx, q, c.WorkspaceID, &c.RoomID, actor, KindConversationDelete, what, nil)
-		}); err != nil {
-			return err
+		if !gone {
+			return httpx.NotFound("conversation") // deleted by someone else meanwhile
 		}
 		s.NotifyDeleted(ctx, c)
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil
+}
+
+// purgeDeleted finishes the conversations a person deleted whose rows are still there (an object
+// could not be deleted from the store then): part of the retention pass.
+func (s *Service) purgeDeleted(ctx context.Context) error {
+	ids, err := s.db.Q.CrrDeletedConversations(ctx, textBatch)
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	_, err = s.deleteConversations(ctx, ids)
+	return err
+}
+
+// deleteByPerson deletes conversation c for actor: deleted for everyone and journaled in one
+// commit, before anything is removed — a failed object delete leaves the rows
+// (DeleteConversations keeps a conversation whose audio is still in the store), and they must not
+// stay readable, nor the deletion unjournaled. false: it was deleted already.
+func (s *Service) deleteByPerson(ctx context.Context, c sqlc.CrrConversation, actor uuid.UUID, what any) (bool, error) {
+	var n int64
+	if err := s.db.Tx(ctx, func(q *sqlc.Queries) error {
+		var err error
+		if n, err = q.CrrMarkConversationDeleted(ctx, sqlc.CrrMarkConversationDeletedParams{ID: c.ID, Actor: &actor}); err != nil || n == 0 {
+			return err
+		}
+		return crr.Log(ctx, q, c.WorkspaceID, &c.RoomID, actor, KindConversationDelete, what, nil)
+	}); err != nil || n == 0 {
+		return false, err
+	}
+	if err := s.DeleteConversations(ctx, []uuid.UUID{c.ID}); err != nil {
+		slog.WarnContext(ctx, "crr: delete conversation, left to the retention pass", "conversation", c.ID, "err", err)
+	}
+	return true, nil
 }
