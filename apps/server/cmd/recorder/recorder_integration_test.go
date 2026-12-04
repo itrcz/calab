@@ -51,7 +51,7 @@ func TestRecorderLive(t *testing.T) {
 
 	dir := t.TempDir()
 	cfg, err := loadConfig(envOf(map[string]string{"LIVEKIT_URL": url, "LIVEKIT_API_KEY": "devkey",
-		"LIVEKIT_API_SECRET": "secret", "CRR_WORKSPACES": ws, "RECORDER_SPOOL_DIR": dir, "RECORDER_POLL_SEC": "1",
+		"LIVEKIT_API_SECRET": "secret", "CRR_WORKSPACES": ws, "CRR_ROOMS": rid, "RECORDER_SPOOL_DIR": dir, "RECORDER_POLL_SEC": "1",
 		"RECORDER_METRICS_ADDR": "", "RECORDER_AGENT_ID": "itest"}))
 	if err != nil {
 		t.Fatal(err)
