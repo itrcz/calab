@@ -242,8 +242,12 @@ func (s *Service) forgetToken(ctx context.Context, rec sqlc.RoomRecording, seale
 // attachAudio makes the recording's file the audio attachment of the card; again = a transient
 // failure worth another attempt. A file that does not fit the quota is not kept (logged).
 func (s *Service) attachAudio(ctx context.Context, rec sqlc.RoomRecording) (sqlc.RoomRecording, bool) {
-	if s.files == nil || rec.FileID != nil || rec.MessageID == nil || rec.StartedBy == nil || !pbconv.RecordingHasFile(rec) {
+	if s.files == nil || rec.FileID != nil || rec.MessageID == nil || !pbconv.RecordingHasFile(rec) {
 		return rec, false
+	}
+	owner, ok := s.author(ctx, rec)
+	if !ok {
+		return rec, true
 	}
 	f, size, err := s.store.open(ctx, rec.File)
 	if err != nil {
@@ -261,7 +265,7 @@ func (s *Service) attachAudio(ctx context.Context, rec sqlc.RoomRecording) (sqlc
 		name = room.Name
 	}
 	name += " " + rec.StartedAt.UTC().Format("2006-01-02 15-04") + ".m4a"
-	file, err := s.files.StoreSystemFile(ctx, rec.WorkspaceID, *rec.StartedBy, name, AudioMime, f, size)
+	file, err := s.files.StoreSystemFile(ctx, rec.WorkspaceID, owner, name, AudioMime, f, size)
 	if errors.Is(err, files.ErrNoRoom) {
 		slog.WarnContext(ctx, "recording: no room to keep the audio", "recording", rec.ID, "bytes", size)
 		return rec, false

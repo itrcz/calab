@@ -178,6 +178,13 @@ func TestMeetingAutorecord(t *testing.T) {
 		t.Fatalf("stop: %v", stop.GetRecording())
 	}
 	endEgress(t, rid)
+	// The card: no starter («Автозапись»), posted on behalf of the room's organizer.
+	posted := g.wait("autorecord card", func(e *v1.DispatchEvent) bool {
+		return card(e) != nil && e.GetMessageCreate() != nil && card(e).GetRecordingId() == id
+	})
+	if card(posted).GetStartedBy() != "" || posted.GetMessageCreate().GetMessage().GetAuthorId() != o.id {
+		t.Fatalf("autorecord card: %v", posted.GetMessageCreate().GetMessage())
+	}
 	if res := autoStart(t, rid); res != "" {
 		t.Fatalf("after a manual stop: %q", res)
 	}
