@@ -32,6 +32,7 @@ import (
 	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
+	"github.com/calaba/calaba/server/internal/events"
 	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/voice"
 )
@@ -83,6 +84,8 @@ type Service struct {
 	Token func(livekitRoom, agent string) (string, error)
 	// Summarize writes summaries; nil = conversations get none.
 	Summarize Summarizer
+	// Events publishes ROOM_CONVERSATION (notify.go); nil = none.
+	Events events.Publisher
 
 	hub  *hub
 	asr  *asrClient
@@ -186,4 +189,5 @@ const (
 	summaryEvery      = 5 * time.Second
 	retentionEvery    = time.Hour
 	queueMetricsEvery = 15 * time.Second
+	notifyTimeout     = 3 * time.Second
 )

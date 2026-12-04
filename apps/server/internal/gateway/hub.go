@@ -519,6 +519,8 @@ func (h *Hub) routeLocked(st *wsState, wid, id uuid.UUID, ev *v1.DispatchEvent) 
 		h.toViewers(sessions, view, parseID(e.VoiceCameraStop.GetRoomId()), id, shared)
 	case *v1.DispatchEvent_RoomRecording:
 		h.toViewers(sessions, view, parseID(e.RoomRecording.GetRoomId()), id, shared)
+	case *v1.DispatchEvent_RoomConversation:
+		h.routeConversation(st, wid, id, sessions, e.RoomConversation)
 	case *v1.DispatchEvent_SipCallUpdate:
 		// Telephony (ADR-0046): to the room's viewers; a call without a room (a connection
 		// test) is never published.

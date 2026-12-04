@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +42,7 @@ var typeNames = []struct {
 	{"wiki", v1.SearchType_SEARCH_TYPE_WIKI},
 	{"disk", v1.SearchType_SEARCH_TYPE_DISK},
 	{"canvas", v1.SearchType_SEARCH_TYPE_CANVAS},
+	{"conversations", v1.SearchType_SEARCH_TYPE_CONVERSATIONS},
 }
 
 func parseType(s string) (v1.SearchType, bool) {
@@ -68,6 +70,56 @@ type request struct {
 	now   time.Time // the freshness reference (from the cursor on later pages)
 	// explicitNotes: notes were asked for by type / types (not just "all types").
 	explicitNotes bool
+	// conv: the filters of the conversations section (ADR-0181 §5.5); raw is empty only with
+	// type=conversations and a filter.
+	conv convFilters
+}
+
+// convFilters are the conversations section's from / to / people / room.
+type convFilters struct {
+	from, to *time.Time
+	people   []uuid.UUID
+	room     *uuid.UUID
+	key      string // the filters as given (the cursor's hash)
+}
+
+func (f convFilters) any() bool { return f.from != nil || f.to != nil || len(f.people) > 0 || f.room != nil }
+
+func parseConvFilters(v url.Values) (convFilters, error) {
+	var f convFilters
+	for _, p := range []struct {
+		name string
+		dst  **time.Time
+	}{{"from", &f.from}, {"to", &f.to}} {
+		if s := v.Get(p.name); s != "" {
+			t, err := time.Parse(time.RFC3339, s)
+			if err != nil {
+				return f, httpx.Validation(p.name, p.name+" must be an RFC 3339 time")
+			}
+			*p.dst = &t
+		}
+	}
+	if s := v.Get("people"); s != "" {
+		for _, x := range strings.Split(s, ",") {
+			id, err := uuid.Parse(strings.TrimSpace(x))
+			if err != nil {
+				return f, httpx.Validation("people", "people must be user ids")
+			}
+			f.people = append(f.people, id)
+		}
+		if len(f.people) > 50 {
+			return f, httpx.Validation("people", "at most 50 people")
+		}
+	}
+	if s := v.Get("room"); s != "" {
+		id, err := uuid.Parse(s)
+		if err != nil {
+			return f, httpx.Validation("room", "room must be a room id")
+		}
+		f.room = &id
+	}
+	f.key = v.Get("from") + "\x00" + v.Get("to") + "\x00" + v.Get("people") + "\x00" + v.Get("room")
+	return f, nil
 }
 
 func (r *request) has(t v1.SearchType) bool {
@@ -95,14 +147,22 @@ func (r *request) relevance(t v1.SearchType) bool {
 func parseRequest(r *http.Request, now time.Time) (*request, error) {
 	v := r.URL.Query()
 	req := &request{raw: strings.TrimSpace(v.Get("q")), now: now}
-	if n := utf8.RuneCountInString(req.raw); n < 1 || n > searchq.MaxQuery {
-		return nil, httpx.Validation("q", "search query must be 1..200 characters")
-	}
-	q, err := searchq.Parse(req.raw)
+	conv, err := parseConvFilters(v)
 	if err != nil {
-		return nil, httpx.Validation("q", "search query has no words")
+		return nil, err
 	}
-	req.q, req.fq = q, q.Folded()
+	req.conv = conv
+	// Conversations by the filters alone (ADR-0181 §5.5: «без текста — список переговоров»).
+	if req.raw != "" || v.Get("type") != "conversations" || !conv.any() {
+		if n := utf8.RuneCountInString(req.raw); n < 1 || n > searchq.MaxQuery {
+			return nil, httpx.Validation("q", "search query must be 1..200 characters")
+		}
+		q, err := searchq.Parse(req.raw)
+		if err != nil {
+			return nil, httpx.Validation("q", "search query has no words")
+		}
+		req.q, req.fq = q, q.Folded()
+	}
 	switch s := v.Get("scope"); s {
 	case "all":
 		req.all = true
@@ -206,7 +266,7 @@ func (r *request) hash() uint64 {
 	} else if !r.all {
 		scope = r.ws.String()
 	}
-	sum := sha256.Sum256([]byte(r.raw + "\x00" + scope))
+	sum := sha256.Sum256([]byte(r.raw + "\x00" + scope + "\x00" + r.conv.key))
 	return binary.BigEndian.Uint64(sum[:8])
 }
 

@@ -38,6 +38,8 @@ type sweep struct {
 	q    *sqlc.Queries
 	now  time.Time
 	cmds []recorderwire.Command
+	// closed: the conversations this pass closed (ROOM_CONVERSATION after the commit).
+	closed []uuid.UUID
 
 	voices map[uuid.UUID]map[uuid.UUID]map[uuid.UUID]*person // workspace → room → user → person
 	envs   map[uuid.UUID]*crr.Env                            // nil entry: not a workspace
@@ -76,6 +78,7 @@ func (s *Service) Sweep(ctx context.Context) {
 	for _, c := range sw.cmds {
 		s.send(ctx, c)
 	}
+	s.Notify(ctx, sw.closed...)
 }
 
 func (sw *sweep) run() error {
@@ -91,6 +94,7 @@ func (sw *sweep) run() error {
 		return err
 	}
 	metricConversations.WithLabelValues("closed").Add(float64(len(closed)))
+	sw.closed = closed
 	if err := q.CrrClosePresenceOfClosed(ctx); err != nil {
 		return err
 	}

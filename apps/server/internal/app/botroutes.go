@@ -58,6 +58,12 @@ var botRouteGroups = []botRouteGroup{
 		"PUT /api/workspaces/{id}/calendar-subscription",
 		"DELETE /api/workspaces/{id}/calendar-subscription",
 	}},
+	{access: botDeny, why: "the archive of recorded conversations (ADR-0181 §6.4, §12.6): never a bot, as itself or on behalf of its owner — VIEW_CONVERSATIONS is never a bot's, whatever its roles", routes: []string{
+		"GET /api/rooms/{id}/conversations",
+		"GET /api/conversations/{id}",
+		"GET /api/conversations/{id}/remarks/{rid}/audio",
+		"DELETE /api/conversations/{id}",
+	}},
 	{access: botDeny, why: "favourite boards (CBF-242): a person's own star in the sidebar, no use to a bot", routes: []string{
 		"PUT /api/boards/{id}/favorite",
 		"DELETE /api/boards/{id}/favorite",

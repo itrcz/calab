@@ -64,6 +64,8 @@ const (
 	// scopeDiskItem); ?file= is an attachment, checked like scopeFile reads (files.CanRead in the
 	// handler under this exact policy context).
 	scopeOffice
+	// scopeConversation: /api/conversations/{id} (ADR-0181), the conversation's workspace.
+	scopeConversation
 )
 
 // billingRecoveryRoutes: workspace routes besides scopeBilling the owner (and a BILLING_TOPUP /
@@ -569,6 +571,10 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/workspaces/{id}/disk/activity":           scopeWorkspace,
 	"GET /api/workspaces/{id}/audit":                   scopeWorkspace,
 	"GET /api/workspaces/{id}/recording-log":           scopeWorkspace,
+	"GET /api/rooms/{id}/conversations":                scopeRoom,
+	"GET /api/conversations/{id}":                      scopeConversation,
+	"GET /api/conversations/{id}/remarks/{rid}/audio":  scopeConversation,
+	"DELETE /api/conversations/{id}":                   scopeConversation,
 	"GET /api/workspaces/{id}/disk/settings":           scopeWorkspace,
 	"PUT /api/workspaces/{id}/disk/settings":           scopeWorkspace,
 	"GET /api/disk/items/{id}":                         scopeDiskItem,
@@ -995,6 +1001,8 @@ func identityTarget(r *http.Request, q *sqlc.Queries, sc identityScope) (uuid.UU
 		return row.WorkspaceID, err
 	case scopeCanvasComment:
 		return q.GetCanvasCommentWorkspace(ctx, id)
+	case scopeConversation:
+		return q.CrrConversationWorkspace(ctx, id)
 	case scopePack:
 		row, err := q.GetStickerPack(ctx, id)
 		if row.WorkspaceID != nil {
@@ -1127,6 +1135,8 @@ func IdentityRouteClass(pattern string) string {
 		return "canvas_comment"
 	case scopeOffice:
 		return "office"
+	case scopeConversation:
+		return "conversation"
 	default:
 		return "specialized"
 	}

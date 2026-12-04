@@ -341,6 +341,7 @@ func New(d Deps) *App {
 	botSvc.PublicURL = d.Config.PublicAppURL
 	pub = bots.Publisher{Publisher: pub, S: botSvc}
 	pub = conversations.Publisher{Publisher: pub, S: convSvc} // a recording setting changed: lease now
+	convSvc.Events = pub                                      // ROOM_CONVERSATION (ADR-0181 §11)
 	botSvc.SetEvents(pub)
 
 	sender, err := mailSender(d)
@@ -728,6 +729,7 @@ func New(d Deps) *App {
 	}
 	convSvc.Reserve, convSvc.NoRoom = filesSvc.ReserveWorkspace, files.IsQuotaError
 	convSvc.Routes(mux)
+	convSvc.ArchiveRoutes(mux, private) // reading the archive (ADR-0181 stage 3c)
 	// Smart tasks (CBF-68): the boards' «Создать умную задачу» calls the workspace's model.
 	boardSvc.AI = aiSvc
 	boardSvc.SmartUserLimit = redisx.NewRateLimiter(d.Redis, "rl:smart-task:", 10, 5)         // 10 at once, then 5 per minute per person

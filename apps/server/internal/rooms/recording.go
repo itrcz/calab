@@ -13,10 +13,10 @@ import (
 	"github.com/calaba/calaba/server/internal/perm"
 )
 
-// mayManageRecordings: the recording settings of a room are the workspace's call (ADR-0025,
+// MayManageRecordings: the recording settings of a room are the workspace's call (ADR-0025,
 // ADR-0181 §6.3): MANAGE_RECORDINGS (ADR-0048), never guests. In a private room ADMINISTRATOR does
 // not reach in (ADR-0078 addendum): the roles' own bit — and the caller sees the room (acc).
-func mayManageRecordings(acc perm.RoomAccess) bool {
+func MayManageRecordings(acc perm.RoomAccess) bool {
 	ws := acc.Member.Workspace()
 	if acc.NoBypass() {
 		ws = acc.Member.Raw()
@@ -58,12 +58,12 @@ type recPatch struct {
 func (p recPatch) any() bool { return p.continuous || p.meeting }
 
 // recordingPatch checks the caller's right to the recording settings of the request and fills p:
-// continuous_recording needs MANAGE_RECORDINGS (mayManageRecordings), meeting_autorecord the right
+// continuous_recording needs MANAGE_RECORDINGS (MayManageRecordings), meeting_autorecord the right
 // to manage the room, already checked by update (MANAGE_ROOM or the creator of a temporary room).
 func recordingPatch(req *v1.UpdateRoomRequest, acc perm.RoomAccess, p *sqlc.UpdateRoomParams) (recPatch, error) {
 	out := recPatch{workspaceID: acc.WorkspaceID}
 	if s := req.GetContinuousRecording(); s != v1.RecordingSetting_RECORDING_SETTING_UNSPECIFIED {
-		if !mayManageRecordings(acc) {
+		if !MayManageRecordings(acc) {
 			return recPatch{}, httpx.Forbidden("MANAGE_RECORDINGS required to change continuous_recording")
 		}
 		v, ok := setting(s)
