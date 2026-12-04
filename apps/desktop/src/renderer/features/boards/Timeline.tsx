@@ -7,6 +7,7 @@ import { Button, Segmented, cx } from '../../components/ui';
 import { Choice } from '../../components/Choice';
 import { t, useLocale } from '../../i18n';
 import { useMobile } from '../../lib/mobile';
+import { useTaskAux } from '../../lib/newTab';
 import { milestoneHint, milestoneState } from '../../lib/boards/milestones';
 import {
   DAY_PX,
@@ -609,6 +610,7 @@ const TimelineRow = memo(function TimelineRow({
   const perms = useTaskPerms(task);
   const blockers = useBoards((s) => (task ? lateBlockers(task, s.tasks).join(', ') : ''));
   const open = useBoardsUi((s) => s.taskId === id);
+  const aux = useTaskAux(task?.key);
   if (!task) return null;
   const span = spanOf(task);
   if (!span) return null;
@@ -637,6 +639,7 @@ const TimelineRow = memo(function TimelineRow({
       <button
         type="button"
         onClick={openTask}
+        {...aux}
         className={cx('sticky left-0 z-[1] flex h-full items-center gap-2 border-r border-line px-3 text-left text-control hover:bg-hover', open ? 'bg-active' : 'bg-[var(--color-bg)]')}
         style={{ width: left }}
       >
@@ -681,6 +684,7 @@ const TimelineRow = memo(function TimelineRow({
         aria-label={`${task.key} ${task.title}`}
         onPointerDown={editable ? (e) => onBarDown(e, id, 'move') : undefined}
         onClick={onClick}
+        {...aux}
         onKeyDown={onKey}
         className={cx(
           'absolute flex items-center gap-1 overflow-hidden rounded-[6px] border text-caption text-fg outline-offset-1',
@@ -764,11 +768,13 @@ const UndatedChip = memo(function UndatedChip({ id, boardId, readOnly, dragging,
   const task = useBoards((s) => s.tasks[id]);
   const status = useBoards((s) => (task ? s.boards[boardId]?.statuses.find((x) => x.id === task.statusId) : undefined));
   const perms = useTaskPerms(task);
+  const aux = useTaskAux(task?.key);
   if (!task) return null;
   const editable = !readOnly && mayEditTask(task, perms, myUserId());
   return (
     <button
       type="button"
+      {...aux}
       onPointerDown={editable ? (e) => onDown(e, id) : undefined}
       onClick={(e) => {
         if (!editable || e.detail === 0) useBoardsUi.getState().openTask(id);

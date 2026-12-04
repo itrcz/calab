@@ -32,21 +32,34 @@ export function openInBrowserTab(path: string): void {
 
 type AuxProps = { onAuxClick: (e: ReactMouseEvent) => void; onMouseDown: (e: ReactMouseEvent) => void };
 
+const INTERACTIVE = 'a[href], button, input, select, textarea, label, [role=button], [role=checkbox], [role=menuitem], [contenteditable=true]';
+
+/**
+ * The middle-click landed on a control nested inside the element (a row's checkbox, status
+ * button, ⋯ menu, an inner link): that control's own business, not the row's new tab — an inner
+ * `<a>` would otherwise open twice.
+ */
+export function fromNestedControl(target: EventTarget | null, row: Element): boolean {
+  const hit = target instanceof Element ? target.closest(INTERACTIVE) : null;
+  return !!hit && hit !== row && row.contains(hit);
+}
+
 /**
  * Props for a non-anchor element that stands for `path`: middle-click opens it in a new browser tab
- * (`auxclick`, button 1); the mousedown default (autoscroll on Windows) is suppressed. Undefined off
+ * (`auxclick`, button 1); the mousedown default (autoscroll on Windows) is suppressed. A press on a
+ * nested control is left alone (`fromNestedControl`). Undefined off
  * the web or without a path, so it spreads to nothing.
  */
 export function auxOpenProps(path: string | undefined): AuxProps | undefined {
   if (!WEB_BUILD || !path) return undefined;
   return {
     onAuxClick: (e) => {
-      if (e.button !== 1) return;
+      if (e.button !== 1 || fromNestedControl(e.target, e.currentTarget)) return;
       e.preventDefault();
       openInBrowserTab(path);
     },
     onMouseDown: (e) => {
-      if (e.button === 1) e.preventDefault();
+      if (e.button === 1 && !fromNestedControl(e.target, e.currentTarget)) e.preventDefault();
     },
   };
 }

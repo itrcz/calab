@@ -11,7 +11,8 @@ import { panelRequest, paramsKey, type PanelFilters, type Period, type RoomKindO
 import { debouncedSearch } from '../../lib/search/runner';
 import { scopeParam, writeScope } from '../../lib/search/scope';
 import { SECTION_ORDER, hitId, messageLike, orderedSections, sectionTotal, type SectionName } from '../../lib/search/sections';
-import { openHit, openHitInTab } from '../../services/searchNav';
+import { hitTaskKey, openHit, openHitInTab } from '../../services/searchNav';
+import { useTaskAux } from '../../lib/newTab';
 import type { TabClickEvent } from '../../services/taskTab';
 import { useBoards, workspaceBoards } from '../../stores/boards';
 import { HOME } from '../../stores/dms';
@@ -442,9 +443,10 @@ const ResultRow = memo(function ResultRow({
   onOpen: (h: SearchHit, e: TabClickEvent) => void;
 }): ReactNode {
   const place = hitPlace(hit, activeWs);
+  const aux = useTaskAux(hitTaskKey(hit) || undefined);
   return (
     <li>
-      <button type="button" onClick={(e) => onOpen(hit, e)} className="flex w-full gap-2.5 rounded-[var(--radius-row)] px-2.5 py-2 text-left hover:bg-hover" data-testid="search-result">
+      <button type="button" onClick={(e) => onOpen(hit, e)} {...aux} className="flex w-full gap-2.5 rounded-[var(--radius-row)] px-2.5 py-2 text-left hover:bg-hover" data-testid="search-result">
         <HitIcon section={section} hit={hit} className="mt-0.5 size-4 shrink-0 text-muted" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="line-clamp-2 break-words text-body text-fg">

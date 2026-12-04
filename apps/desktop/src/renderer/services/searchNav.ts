@@ -9,6 +9,7 @@ import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
 import { loadTask, openTaskAnywhere } from './boards';
 import { openInTab, wantsTab, type TabClickEvent } from './taskTab';
+import { WEB_BUILD, openInBrowserTab, taskPath } from '../lib/newTab';
 import { openEventOccurrence } from './calendar';
 import { openCanvasHit } from './canvas';
 import { openDiskHit } from './disk';
@@ -21,10 +22,19 @@ import { openWikiHit } from './wiki';
 export function openHitInTab(h: SearchHit, e: TabClickEvent): boolean {
   const r = h.ref;
   if (!wantsTab(e)) return false;
-  if (r.case === 'task') openInTab(r.value.taskId, h.workspaceId, r.value.boardId);
+  // The web build: the browser's own new tab at the task's address (CBF-249), like a card.
+  const key = hitTaskKey(h);
+  if (WEB_BUILD && key) openInBrowserTab(taskPath(key));
+  else if (r.case === 'task') openInTab(r.value.taskId, h.workspaceId, r.value.boardId);
   else if (r.case === 'taskComment') void openTaskTab(r.value.taskId);
   else return false;
   return true;
+}
+
+/** The `KEY-N` of a task or task comment hit ('' for other hits): its `/t/<KEY-N>` address. */
+export function hitTaskKey(h: SearchHit): string {
+  const r = h.ref;
+  return r.case === 'task' ? r.value.key : r.case === 'taskComment' ? r.value.taskKey : '';
 }
 
 /**

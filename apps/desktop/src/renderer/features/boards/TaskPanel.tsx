@@ -1196,7 +1196,7 @@ const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone, depth = 0, 
   const open = (): void => useBoardsUi.getState().openTask(id);
   return (
     <>
-    <div {...aux} className="group/sub flex h-8 items-center gap-2 rounded-[var(--radius-row)] pr-1 hover:bg-hover" style={{ paddingLeft: 8 + depth * 14 }} data-testid="subtask-row">
+    <div className="group/sub flex h-8 items-center gap-2 rounded-[var(--radius-row)] pr-1 hover:bg-hover" style={{ paddingLeft: 8 + depth * 14 }} data-testid="subtask-row">
       {x.subtaskCount ? (
         <button
           type="button"
@@ -1241,7 +1241,7 @@ const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone, depth = 0, 
           </button>
         ) : null}
       </span>
-      <button type="button" onClick={open} className="flex min-w-0 flex-1 items-center gap-2 text-left" data-testid="subtask-open">
+      <button type="button" onClick={open} {...aux} className="flex min-w-0 flex-1 items-center gap-2 text-left" data-testid="subtask-open">
         <span className="shrink-0 text-caption tabular-nums text-muted">{x.key}</span>
         <span className={cx('min-w-0 flex-1 truncate text-control', done && 'text-muted line-through')}>{x.title}</span>
       </button>

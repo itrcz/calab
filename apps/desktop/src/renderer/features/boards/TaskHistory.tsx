@@ -9,6 +9,7 @@ import { t, useLocale } from '../../i18n';
 import { describe, groupByDay, mergeHistory, type Chip, type FileSnap, type HistoryCtx, type HistoryDetail, type TaskRef } from '../../lib/boards/history';
 import { fmt } from '../../lib/format';
 import { diffText, type DiffOp } from '../../lib/textDiff';
+import { auxOpenProps, taskPath } from '../../lib/newTab';
 import { ensureRules } from '../../services/automations';
 import { loadHistory, openBoardLink } from '../../services/boards';
 import { ruleNameOf, useAutomations } from '../../stores/automations';
@@ -296,6 +297,7 @@ function TaskRefCard({ r, removed }: { r: TaskRef; removed: boolean }): ReactNod
         <button
           type="button"
           onClick={() => r.key && openBoardLink('task', r.key)}
+          {...auxOpenProps(r.key ? taskPath(r.key) : undefined)}
           className="mt-1.5 flex w-full min-w-0 max-w-[400px] items-baseline gap-1.5 rounded-[var(--radius-row)] border-l-[3px] border-[var(--bubble-accent)] bg-[color-mix(in_srgb,var(--bubble-accent)_10%,transparent)] py-1.5 pl-2 pr-2 text-left text-body hover:bg-[color-mix(in_srgb,var(--bubble-accent)_16%,transparent)]"
         >
           <span className="shrink-0 tabular-nums text-[color:var(--bubble-meta)]">{r.key}</span>
