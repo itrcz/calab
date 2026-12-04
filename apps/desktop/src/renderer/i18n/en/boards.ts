@@ -112,7 +112,6 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.fav.remove': 'Remove from favorites',
   'boards.fav.addNamed': 'Add “{name}” to favorites',
   'boards.fav.removeNamed': 'Remove “{name}” from favorites',
-  'boards.fav.marked': 'In favorites',
   'boards.sec.favorites': 'Favorites',
   'boards.sec.hidden': 'Hidden',
   'boards.hide': 'Hide from list',

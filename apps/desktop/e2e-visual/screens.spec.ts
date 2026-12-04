@@ -5805,12 +5805,25 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   const tb = await toggleBtn.boundingBox();
   const mb = await menuBtn.boundingBox();
   if (!tb || !mb) throw new Error('no star / ⋯');
-  expect(Math.abs(mb.x - (tb.x + tb.width) - 4)).toBeLessThanOrEqual(1); // the star keeps its 4 px gap to ⋯
+  expect(Math.abs(mb.x - (tb.x + tb.width) - 4)).toBeLessThanOrEqual(1); // CBF-256: the star sits 4 px left of the ⋯
   await even('category header', list.getByTestId('board-category').first(), list.getByTestId('board-category').first().getByTestId('board-category-more'), false);
   // ADR-0180: stars from the row's hover action build «Избранное» above «Доски»; the starred rows
-  // stay in «Доски» with a star mark.
-  await firstBoard.getByTestId('board-fav-toggle').click();
-  await expect(firstBoard.getByTestId('board-fav-mark')).toHaveCount(1);
+  // stay in «Доски» (CBF-256: no star at rest).
+  // CBF-256: no star at rest for a plain board; on hover the toggle fades in (opacity only).
+  await win.mouse.move(0, 0);
+  await expect(toggleBtn).toHaveCSS('opacity', '0');
+  await firstBoard.hover();
+  await expect(toggleBtn).toHaveCSS('opacity', '1');
+  await toggleBtn.click();
+  await expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
+  // No star at rest, also for a favourite: no mark in the row, the toggle is transparent.
+  await win.mouse.move(0, 0);
+  await expect(firstBoard.getByTestId('board-fav-mark')).toHaveCount(0);
+  await expect(toggleBtn).toHaveCSS('opacity', '0');
+  await checkpoint(shot, 'boards-sidebar-row-fav');
+  await firstBoard.hover();
+  await expect(toggleBtn).toHaveCSS('opacity', '1');
+  await checkpoint(shot, 'boards-sidebar-row-fav-hover', { keepPointer: true });
   const marketing = list.getByTestId('board-row').filter({ hasText: 'Маркетинг' });
   await marketing.hover();
   await marketing.getByTestId('board-fav-toggle').click();
@@ -6273,7 +6286,7 @@ test('boards-list-interactions', async ({ open, win, mock }) => {
   await row('Счета').hover();
   await row('Счета').getByTestId('board-fav-toggle').click();
   await expect(favRow('Счета')).toHaveCount(1);
-  await expect(row('Счета').getByTestId('board-fav-mark')).toHaveCount(1);
+  await expect(row('Счета').getByTestId('board-fav-toggle')).toHaveAttribute('aria-pressed', 'true');
   await more(row('Операции'));
   await win.getByTestId('board-fav-sub').click();
   await win.getByTestId('board-fav-root').click();

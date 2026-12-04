@@ -88,7 +88,7 @@ import { hasBit, settingsEntryTab, MANAGE_BOARD } from './model';
 import { useFeatureOn } from './useBoardView';
 import { SavedRow, useSavedSearchesLoad } from './SavedSearches';
 import { MoreRow, SB, ShowSub, catKey, openCustomize, folderSbKey, stepGroup, useSbCountedKeys, useSbHidden, useSbHiddenKeys, useSbOrder, useTopKeys, useUncategorizedLabel } from './SidebarMore';
-import { ACT, BOARD_ROW, DROP_INTO, NESTED_ROW, NO_RING, REST, ROW_FOCUS, ROW_MORE, ROW_TRAIL, TRAIL_CELL, TRAIL_COUNT } from './sidebarRow';
+import { ACT, BOARD_ROW, DROP_INTO, NESTED_ROW, NO_RING, REST, ROW_FOCUS, ROW_MORE, ROW_TRAIL, STAR_TOGGLE, TRAIL_CELL, TRAIL_COUNT } from './sidebarRow';
 import { useTaskSearch } from '../../stores/taskSearch';
 
 export { BOARD_ROW, ROW_TRAIL } from './sidebarRow';
@@ -1409,17 +1409,13 @@ const BoardRow = memo(function BoardRow({
               ) : null}
             </span>
             <span className={ROW_TRAIL}>
-              {/* The star cell: my star at rest in «Доски»; the toggle takes it on hover. */}
-              <span className={cx('grid w-6 shrink-0 place-items-center mobile:hidden', REST)}>
-                {favorite && place === 'all' ? <Star className="size-3.5 text-warn" fill="currentColor" aria-label={t('boards.fav.marked')} data-testid="board-fav-mark" /> : null}
-              </span>
               {/* Unseen: a badge; otherwise just the total, grey text (docs/08); the ⋯ takes the cell on hover. */}
               <span className={cx(TRAIL_CELL, REST, mine > 0 ? 'mobile:visible' : 'mobile:hidden')} title={mine > 0 ? t('boards.myOpen') : undefined}>
                 {mine > 0 ? fresh ? <CountBadge count={mine} tone="accent" /> : <span className={TRAIL_COUNT}>{mine > 99 ? '99+' : mine}</span> : null}
               </span>
             </span>
           </button>
-          {/* Desktop hover: the star toggle in the star cell (the phone has it in the ⋯ / long-press menu). */}
+          {/* Desktop hover only (CBF-256): the star toggle left of the ⋯, filled for a favourite (the phone has it in the ⋯ / long-press menu). */}
           {!hidden ? (
             <Tip label={favorite ? t('boards.fav.remove') : t('boards.fav.add')}>
               <button
@@ -1428,7 +1424,7 @@ const BoardRow = memo(function BoardRow({
                 aria-label={favorite ? t('boards.fav.removeNamed', { name }) : t('boards.fav.addNamed', { name })}
                 aria-pressed={favorite}
                 onClick={() => void setBoardFavorite(id, !favorite)}
-                className={cx('absolute right-[34px] top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] mobile:hidden', ACT, favorite ? 'text-warn' : 'text-muted hover:text-fg')}
+                className={cx(STAR_TOGGLE, ACT, favorite ? 'text-warn' : 'text-muted hover:text-fg')}
                 data-testid="board-fav-toggle"
               >
                 <Star className="size-4" fill={favorite ? 'currentColor' : 'none'} aria-hidden />
