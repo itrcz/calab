@@ -1,3 +1,4 @@
+import { confirmAction } from '../../components/Confirm';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { BoardFeature, MessageKind, Permission, TaskPriority, TaskRelationKind, WorkspaceRole, taskRoomPermissions, type Board, type FileMeta, type Room, type Task, BoardStatusType } from '@calaba/protocol';
 import {
@@ -10,6 +11,7 @@ import {
   CopyPlus,
   Crown,
   Ellipsis,
+  FolderKanban,
   FolderInput,
   GitFork,
   Link2,
@@ -38,6 +40,7 @@ import { useChatView } from '../chat/chatView';
 import { subscribeRooms } from '../../services/gateway';
 import {
   archiveTask,
+  convertTaskToProject,
   copyTaskLink,
   createTask,
   duplicateTask,
@@ -95,8 +98,8 @@ import { LabelsOverflow } from './LabelsOverflow';
 import { AssigneeMenu, ChoiceMenu, DateMenu, EstimateMenu, LabelMenu, MemberAvatar, MilestoneMenu, PriorityMenu, ProjectMenu, StatusMenu, estimateLabel, useToday, type Choice } from './menus';
 import { ProjectIcon } from './ProjectIcon';
 import { taskChoices } from './taskChoices';
-import { doneType, editLockKey, hasBit, mayArchiveTask, mayEditTask, mayRestoreTask, CREATE_TASKS, MANAGE_BOARD } from './model';
-import { useDisabledFeatures, useEstimateScale } from './useBoardView';
+import { doneType, editLockKey, hasBit, mayArchiveTask, mayConvertToProject, mayEditTask, mayRestoreTask, CREATE_TASKS, MANAGE_BOARD } from './model';
+import { useDisabledFeatures, useEstimateScale, useFeatureOn } from './useBoardView';
 import { useBoardScoped, useTaskPerms } from './useTaskPerms';
 import { auxOpenProps, taskPath, useTaskAux } from '../../lib/newTab';
 import { fittingFiles } from '../../services/uploadLimit';
@@ -285,6 +288,11 @@ export const ArchivedBanner = memo(function ArchivedBanner({ task }: { task: Tas
   );
 });
 
+/** «Превратить в проект»: asks first (the task is archived, the subtasks leave it), then converts. */
+async function convert(task: Task): Promise<void> {
+  if (await confirmAction(t('projects.convertTitle', { title: task.title }), t('projects.convertText'), t('projects.convert'), 'primary')) await convertTaskToProject(task.id);
+}
+
 /** The task's «⋯»: duplicate, move to a board, archive. */
 export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigint | undefined; scoped: boolean }): ReactNode {
   const boards = useMoveTargets(task);
@@ -292,10 +300,11 @@ export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigin
   const canDuplicate = hasBit(perms, CREATE_TASKS) && !scoped;
   const canMove = boards.length > 0 && !scoped && hasBit(perms, MANAGE_BOARD);
   const canArchive = mayArchiveTask(task, perms, me);
+  const canConvert = mayConvertToProject(task, perms, useFeatureOn(task.boardId, BoardFeature.PROJECTS)) && !scoped;
   // An archived task is read-only: «Восстановить» (the banner) is its one action. With no action
   // allowed (a card-only viewer on someone else's task, CBF-207) there is no «⋯» at all, not an
   // empty menu.
-  if (task.archivedAt || !(canDuplicate || canMove || canArchive)) return null;
+  if (task.archivedAt || !(canDuplicate || canMove || canConvert || canArchive)) return null;
   return (
     <Dropdown.Root modal={false}>
       <Dropdown.Trigger asChild>
@@ -329,9 +338,14 @@ export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigin
               </Dropdown.Portal>
             </Dropdown.Sub>
           ) : null}
+          {canConvert ? (
+            <Dropdown.Item className={menuItem} onSelect={() => void convert(task)} data-testid="panel-convert">
+              <FolderKanban className="size-4" aria-hidden /> {t('projects.convert')}
+            </Dropdown.Item>
+          ) : null}
           {canArchive ? (
             <>
-              {canDuplicate || canMove ? <Dropdown.Separator className={menuSeparator} /> : null}
+              {canDuplicate || canMove || canConvert ? <Dropdown.Separator className={menuSeparator} /> : null}
               <Dropdown.Item className={cx(menuItem, 'text-danger-text')} onSelect={() => void archiveTask(task.id)} data-testid="panel-archive">
                 <Archive className="size-4" aria-hidden /> {t('boards.archive')}
               </Dropdown.Item>
