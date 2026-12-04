@@ -8,6 +8,7 @@ import {
   NotificationLevel,
   Plan,
   PlanLimitsSchema,
+  RecordingMode,
   RecordingStatus,
   RoomRecordingState,
   RoomType,
@@ -1104,6 +1105,35 @@ describe('meeting recording (ADR-0025)', () => {
     expect((await fetch(`${room}/recording/start`, { method: 'POST', headers: member })).status).toBe(403);
     expect((await fetch(ws, { method: 'DELETE', headers: owner })).status).toBe(204);
     gw.ws.close();
+    server.reset('data');
+  });
+});
+
+describe('continuous room recording (ADR-0181)', () => {
+  it('the owner switches the key on Business only; rooms freeze to off, settings set the mode, the journal records it', async () => {
+    server.reset('data');
+    const owner = { Authorization: `Bearer ${await login()}`, 'Content-Type': 'application/json' };
+    const member = { Authorization: `Bearer ${await login('vera@calaba.test')}`, 'Content-Type': 'application/json' };
+    const ws = `${server.url}/api/workspaces/${IDS.workspaces.main}`;
+    const room = `${server.url}/api/rooms/${IDS.rooms.meeting}`;
+    const patch = (url: string, h: Record<string, string>, body: unknown): Promise<Response> => fetch(url, { method: 'PATCH', headers: h, body: JSON.stringify(body) });
+    // Team (the fixture): 409 CRR_NOT_AVAILABLE; a member: 403 OWNER_ONLY.
+    const team = await patch(ws, owner, { crrEnabled: true });
+    expect([team.status, ((await team.json()) as { reason?: string }).reason]).toEqual([409, 'CRR_NOT_AVAILABLE']);
+    server.setPlanKind(IDS.workspaces.main, Plan.ENTERPRISE);
+    expect((await patch(ws, member, { crrEnabled: true })).status).toBe(403);
+    expect((await patch(ws, owner, { crrEnabled: true, crrDefaultNewRooms: true })).status).toBe(200);
+    // The room existed before the key: frozen to off.
+    expect(server.state.rooms.get(IDS.rooms.meeting)?.continuousRecording).toBe(false);
+    expect(server.state.rooms.get(IDS.rooms.meeting)?.recordingMode).toBe(RecordingMode.UNSPECIFIED);
+    expect((await patch(room, owner, { continuousRecording: 'RECORDING_SETTING_INHERIT' })).status).toBe(200);
+    expect(server.state.rooms.get(IDS.rooms.meeting)?.recordingMode).toBe(RecordingMode.CONTINUOUS);
+    // Audio never longer than text.
+    expect((await patch(ws, owner, { crrTextKeepDays: 30, crrAudioKeepDays: 90 })).status).toBe(422);
+    expect((await patch(ws, owner, { crrTextKeepDays: 30, crrAudioKeepDays: 30 })).status).toBe(200);
+    const log = (await (await fetch(`${ws}/recording-log`, { headers: owner })).json()) as { entries: Array<{ kind: string }> };
+    expect(log.entries.map((e) => e.kind)).toEqual(['retention', 'room', 'default_new_rooms', 'workspace_key']);
+    expect((await fetch(`${ws}/recording-log`, { headers: member })).status).toBe(403);
     server.reset('data');
   });
 });
