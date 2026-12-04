@@ -52,11 +52,14 @@ func Info() *v1.GetVersionResponse {
 }
 
 // Routes registers the public GET /api/version; planContact is where users ask for a paid
-// plan (ADR-0024, config PlanContact).
-func Routes(mux httpx.Router, planContact string) {
+// plan (ADR-0024, config PlanContact), minDesktop the oldest desktop app version served
+// (ADR-0184, MIN_DESKTOP_VERSION; "" = none).
+func Routes(mux httpx.Router, planContact, minDesktop string) {
+	minDesktop = NormalizeVersion(minDesktop)
 	mux.Handle("GET /api/version", httpx.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) error {
 		info := Info()
 		info.PlanContact = planContact
+		info.MinDesktopVersion = minDesktop
 		httpx.Write(w, http.StatusOK, info)
 		return nil
 	}))

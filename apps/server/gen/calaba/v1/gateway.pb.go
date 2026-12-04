@@ -123,6 +123,10 @@ const (
 	// tabs (Identify.tab_id) and this one was claimed longest ago (#40). Do not reconnect while
 	// the tab is hidden; reconnect (new IDENTIFY) when it is shown again, else with backoff.
 	GatewayCloseCode_GATEWAY_CLOSE_CODE_SESSION_EVICTED GatewayCloseCode = 4011
+	// IDENTIFY of a desktop app older than the server's minimum (ADR-0184, MIN_DESKTOP_VERSION).
+	// Do not reconnect; show «Обновите Calab». A client that does not know the code (older than
+	// the ADR) treats it as a drop and retries with backoff.
+	GatewayCloseCode_GATEWAY_CLOSE_CODE_CLIENT_OUTDATED GatewayCloseCode = 4012
 )
 
 // Enum value maps for GatewayCloseCode.
@@ -139,6 +143,7 @@ var (
 		4009: "GATEWAY_CLOSE_CODE_SESSION_TIMED_OUT",
 		4010: "GATEWAY_CLOSE_CODE_SESSION_REVOKED",
 		4011: "GATEWAY_CLOSE_CODE_SESSION_EVICTED",
+		4012: "GATEWAY_CLOSE_CODE_CLIENT_OUTDATED",
 	}
 	GatewayCloseCode_value = map[string]int32{
 		"GATEWAY_CLOSE_CODE_UNSPECIFIED":           0,
@@ -152,6 +157,7 @@ var (
 		"GATEWAY_CLOSE_CODE_SESSION_TIMED_OUT":     4009,
 		"GATEWAY_CLOSE_CODE_SESSION_REVOKED":       4010,
 		"GATEWAY_CLOSE_CODE_SESSION_EVICTED":       4011,
+		"GATEWAY_CLOSE_CODE_CLIENT_OUTDATED":       4012,
 	}
 )
 
@@ -8485,7 +8491,7 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\x14GATEWAY_OPCODE_HELLO\x10\n" +
 	"\x12 \n" +
 	"\x1cGATEWAY_OPCODE_HEARTBEAT_ACK\x10\v\x12#\n" +
-	"\x1fGATEWAY_OPCODE_RECORDING_SPEECH\x10\f*\xcd\x03\n" +
+	"\x1fGATEWAY_OPCODE_RECORDING_SPEECH\x10\f*\xf6\x03\n" +
 	"\x10GatewayCloseCode\x12\"\n" +
 	"\x1eGATEWAY_CLOSE_CODE_UNSPECIFIED\x10\x00\x12%\n" +
 	" GATEWAY_CLOSE_CODE_UNKNOWN_ERROR\x10\xa0\x1f\x12&\n" +
@@ -8497,7 +8503,8 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\x1fGATEWAY_CLOSE_CODE_RATE_LIMITED\x10\xa8\x1f\x12)\n" +
 	"$GATEWAY_CLOSE_CODE_SESSION_TIMED_OUT\x10\xa9\x1f\x12'\n" +
 	"\"GATEWAY_CLOSE_CODE_SESSION_REVOKED\x10\xaa\x1f\x12'\n" +
-	"\"GATEWAY_CLOSE_CODE_SESSION_EVICTED\x10\xab\x1f*\xbc\x01\n" +
+	"\"GATEWAY_CLOSE_CODE_SESSION_EVICTED\x10\xab\x1f\x12'\n" +
+	"\"GATEWAY_CLOSE_CODE_CLIENT_OUTDATED\x10\xac\x1f*\xbc\x01\n" +
 	"\x0ePresenceStatus\x12\x1f\n" +
 	"\x1bPRESENCE_STATUS_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16PRESENCE_STATUS_ONLINE\x10\x01\x12\x18\n" +

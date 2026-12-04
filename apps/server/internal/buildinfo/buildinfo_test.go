@@ -14,7 +14,7 @@ func TestVersionEndpoint(t *testing.T) {
 	Version, Commit = "1.2.3", "abc1234"
 	defer func() { Version, Commit = "dev", "" }()
 	mux := http.NewServeMux()
-	Routes(mux, "mailto:support@calab.io")
+	Routes(mux, "mailto:support@calab.io", "v4.30.0")
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/version", nil)) //nolint:noctx // test
 	if rec.Code != http.StatusOK {
@@ -26,7 +26,7 @@ func TestVersionEndpoint(t *testing.T) {
 	}
 	if got.GetVersion() != "1.2.3" || got.GetCommit() != "abc1234" || got.GetLicense() != "BUSL-1.1" ||
 		got.GetAttribution() != "Powered by GPTunneL" || got.GetProduct() != "Calab" || got.GetCommercialLicense() == "" || got.GetUrl() == "" ||
-		got.GetPlanContact() != "mailto:support@calab.io" {
+		got.GetPlanContact() != "mailto:support@calab.io" || got.GetMinDesktopVersion() != "4.30.0" {
 		t.Fatalf("%v", &got)
 	}
 }

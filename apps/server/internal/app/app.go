@@ -404,6 +404,7 @@ func New(d Deps) *App {
 		AllowedOrigins:     d.Config.AllowedOrigins(),
 		Plans:              planSvc,
 		PlanContact:        d.Config.PlanContact(),
+		MinDesktopVersion:  d.Config.MinDesktopVersion,
 		BillingSelfServe:   d.Config.Billing.Enabled && d.Config.Billing.SelfServe,
 		MaxFileMB:          uint32(d.Config.MaxFileSizeMB), //nolint:gosec // config validates 1..MaxFileSizeCapMB
 		// One grace for every undecided identity check: calls (rtc) and gateway leases (ADR-0166).
@@ -443,7 +444,7 @@ func New(d Deps) *App {
 	previews := redisx.NewRateLimiter(d.Redis, "rl:invite-preview:", 30, 30) // 30 per minute per IP, before policy/unknown-code rejection
 	mux := &routeRecorder{ServeMux: http.NewServeMux(), capability: publicIdentityGate(d.DB.Q, previews)}
 	health.Routes(mux, d.DB.Pool, d.Redis)
-	buildinfo.Routes(mux, d.Config.PlanContact())
+	buildinfo.Routes(mux, d.Config.PlanContact(), d.Config.MinDesktopVersion)
 	mux.Handle("GET /metrics", promhttp.Handler())
 	mux.Handle("GET /gateway", hub)
 

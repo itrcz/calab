@@ -17,6 +17,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/buildinfo"
 	"github.com/calaba/calaba/server/internal/calendar"
 	"github.com/calaba/calaba/server/internal/calls"
 	"github.com/calaba/calaba/server/internal/db"
@@ -91,6 +92,9 @@ func OriginAllowed(origin string, hasCookie bool, allowed []string) bool {
 	}
 	return slices.Contains(allowed, strings.ToLower(origin))
 }
+
+// closeClientOutdated: IDENTIFY of a desktop app below MIN_DESKTOP_VERSION (ADR-0184).
+const closeClientOutdated = websocket.StatusCode(v1.GatewayCloseCode_GATEWAY_CLOSE_CODE_CLIENT_OUTDATED)
 
 type readResult int
 
@@ -311,6 +315,14 @@ func (h *Hub) touch(s *Session) {
 }
 
 func (h *Hub) identify(c *conn, req *v1.Identify) *Session {
+	// A desktop app below MIN_DESKTOP_VERSION (ADR-0184): before any token or database work.
+	// One that knows 4012 stops and shows «Обновите Calab»; an older one retries with backoff
+	// (its update bar stays on screen). RESUME carries no device: an existing session keeps
+	// running until its next IDENTIFY (a deploy ends every session with INVALID_SESSION).
+	if d := req.GetDevice(); buildinfo.DesktopOutdated(d.GetPlatform(), d.GetAppVersion(), h.cfg.MinDesktopVersion) {
+		c.closeGraceful(closeClientOutdated, "client outdated")
+		return nil
+	}
 	id, ok := h.authenticate(c, req.GetToken())
 	if !ok {
 		return nil

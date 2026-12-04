@@ -827,9 +827,13 @@ type GetVersionResponse struct {
 	Url               string                 `protobuf:"bytes,6,opt,name=url,proto3" json:"url,omitempty"`                                                      // attribution link
 	Product           string                 `protobuf:"bytes,7,opt,name=product,proto3" json:"product,omitempty"`                                              // product name shown to users: "Calab"
 	// Where to ask for a paid plan (ADR-0024): PLAN_CONTACT_URL, else mailto:PLAN_CONTACT_EMAIL.
-	PlanContact   string `protobuf:"bytes,8,opt,name=plan_contact,json=planContact,proto3" json:"plan_contact,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	PlanContact string `protobuf:"bytes,8,opt,name=plan_contact,json=planContact,proto3" json:"plan_contact,omitempty"`
+	// The oldest desktop app version this server serves (ADR-0184, MIN_DESKTOP_VERSION):
+	// "X.Y.Z", empty = no minimum. An older desktop shows «Обновите Calab»; the web client and
+	// the mobile shell ignore it. The gateway closes an older desktop's IDENTIFY with 4012.
+	MinDesktopVersion string `protobuf:"bytes,9,opt,name=min_desktop_version,json=minDesktopVersion,proto3" json:"min_desktop_version,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *GetVersionResponse) Reset() {
@@ -918,6 +922,13 @@ func (x *GetVersionResponse) GetPlanContact() string {
 	return ""
 }
 
+func (x *GetVersionResponse) GetMinDesktopVersion() string {
+	if x != nil {
+		return x.MinDesktopVersion
+	}
+	return ""
+}
+
 var File_calaba_v1_common_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_common_proto_rawDesc = "" +
@@ -957,7 +968,7 @@ const file_calaba_v1_common_proto_rawDesc = "" +
 	"\x05limit\x18\x03 \x01(\rR\x05limit\"%\n" +
 	"\bPageInfo\x12\x19\n" +
 	"\bhas_more\x18\x01 \x01(\bR\ahasMore\"\a\n" +
-	"\x05Empty\"\x80\x02\n" +
+	"\x05Empty\"\xb0\x02\n" +
 	"\x12GetVersionResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
 	"\x06commit\x18\x02 \x01(\tR\x06commit\x12\x18\n" +
@@ -966,7 +977,8 @@ const file_calaba_v1_common_proto_rawDesc = "" +
 	"\vattribution\x18\x05 \x01(\tR\vattribution\x12\x10\n" +
 	"\x03url\x18\x06 \x01(\tR\x03url\x12\x18\n" +
 	"\aproduct\x18\a \x01(\tR\aproduct\x12!\n" +
-	"\fplan_contact\x18\b \x01(\tR\vplanContact*\x98\x10\n" +
+	"\fplan_contact\x18\b \x01(\tR\vplanContact\x12.\n" +
+	"\x13min_desktop_version\x18\t \x01(\tR\x11minDesktopVersion*\x98\x10\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ERROR_CODE_INTERNAL\x10\x01\x12\x1a\n" +

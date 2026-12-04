@@ -62,6 +62,10 @@ enum GatewayCloseCode {
   // tabs (Identify.tab_id) and this one was claimed longest ago (#40). Do not reconnect while
   // the tab is hidden; reconnect (new IDENTIFY) when it is shown again, else with backoff.
   GATEWAY_CLOSE_CODE_SESSION_EVICTED = 4011;
+  // IDENTIFY of a desktop app older than the server's minimum (ADR-0184, MIN_DESKTOP_VERSION).
+  // Do not reconnect; show «Обновите Calab». A client that does not know the code (older than
+  // the ADR) treats it as a drop and retries with backoff.
+  GATEWAY_CLOSE_CODE_CLIENT_OUTDATED = 4012;
 }
 
 enum PresenceStatus {

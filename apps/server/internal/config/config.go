@@ -16,6 +16,8 @@ import (
 	_ "time/tzdata" // TASKS_DUE_TZ is validated here; the distroless image has no zoneinfo
 
 	"github.com/caarlos0/env/v11"
+
+	"github.com/calaba/calaba/server/internal/buildinfo"
 )
 
 // RegistrationMode controls who may create an account.
@@ -171,6 +173,10 @@ type Config struct {
 	// Gateway.
 	HeartbeatInterval time.Duration `env:"GATEWAY_HEARTBEAT_INTERVAL" envDefault:"41s"`
 	MaxDevicesPerUser int           `env:"GATEWAY_MAX_SESSIONS_PER_USER" envDefault:"5"`
+	// MIN_DESKTOP_VERSION (ADR-0184): the oldest desktop app version served, "X.Y.Z"; empty = off.
+	// Sent in GET /api/version (the app shows «Обновите Calab» below it); the gateway closes an
+	// older desktop's IDENTIFY with 4012. The web client and the mobile shell are never blocked.
+	MinDesktopVersion string `env:"MIN_DESKTOP_VERSION"`
 
 	// File bytes (ADR-0011): fs = local directory; s3 = S3-compatible bucket (below).
 	StorageDriver string `env:"STORAGE_DRIVER" envDefault:"fs"`
@@ -383,6 +389,11 @@ func (c *Config) Validate() error {
 	}
 	if n := countSet([]string{c.VAPIDPublicKey, c.VAPIDPrivateKey, c.VAPIDSubject}); n != 0 && n != 3 {
 		errs = append(errs, errors.New("VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT must be set together"))
+	}
+	if v := strings.TrimSpace(c.MinDesktopVersion); v != "" {
+		if _, ok := buildinfo.ParseVersion(v); !ok {
+			errs = append(errs, fmt.Errorf("MIN_DESKTOP_VERSION must be empty or X.Y.Z, got %q", c.MinDesktopVersion))
+		}
 	}
 	if c.HeartbeatInterval < 5*time.Second || c.MaxDevicesPerUser < 1 {
 		errs = append(errs, errors.New("GATEWAY_HEARTBEAT_INTERVAL must be >= 5s and GATEWAY_MAX_SESSIONS_PER_USER >= 1"))

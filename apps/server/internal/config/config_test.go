@@ -202,3 +202,22 @@ func TestVoiceLostGrace(t *testing.T) {
 		}
 	}
 }
+
+// ADR-0184: MIN_DESKTOP_VERSION is empty (off) or X.Y.Z.
+func TestMinDesktopVersion(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x@localhost/x")
+	t.Setenv("REDIS_URL", "redis://localhost:6379/0")
+	t.Setenv("JWT_SECRET", "0123456789abcdef0123456789abcdef")
+	for _, ok := range []string{"", "4.30.0", "v4.30.0"} {
+		t.Setenv("MIN_DESKTOP_VERSION", ok)
+		if _, err := Load(); err != nil {
+			t.Fatalf("%q: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"4.30", "latest", "4.30.0.1"} {
+		t.Setenv("MIN_DESKTOP_VERSION", bad)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "MIN_DESKTOP_VERSION") {
+			t.Fatalf("%q accepted: %v", bad, err)
+		}
+	}
+}

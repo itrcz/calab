@@ -32,6 +32,7 @@
 | 4009 | session timed out (нет heartbeat) | новый `IDENTIFY` |
 | 4010 | session revoked (`session revoked: <REASON>` — причина из `ApiError.reason` `SESSION_REVOKED`: `REUSE`, `LOGOUT_ALL`, `OTHER_DEVICE`, …) | **не переподключаться**, экран логина; `REUSE` → «Сессия сброшена после обрыва связи», прочие → «завершена на другом устройстве» (docs/04 «Auth») |
 | 4011 | session evicted: у auth-сессии больше 8 вкладок, эта занята раньше всех (#40) | скрытая вкладка — переподключиться (`IDENTIFY`), когда её покажут; видимая — медленный backoff |
+| 4012 | client outdated: `IDENTIFY` десктопа (`device.platform` `darwin`/`win32`/`linux`) с `app_version` ниже `MIN_DESKTOP_VERSION` (ADR-0184); веб, мобильная оболочка и боты не проверяются | **не переподключаться**, экран «Обновите Calab»; клиент старше ADR кода не знает — backoff до 30 с |
 
 ## Опкоды
 

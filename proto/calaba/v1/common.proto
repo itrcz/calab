@@ -243,4 +243,8 @@ message GetVersionResponse {
   string product = 7;            // product name shown to users: "Calab"
   // Where to ask for a paid plan (ADR-0024): PLAN_CONTACT_URL, else mailto:PLAN_CONTACT_EMAIL.
   string plan_contact = 8;
+  // The oldest desktop app version this server serves (ADR-0184, MIN_DESKTOP_VERSION):
+  // "X.Y.Z", empty = no minimum. An older desktop shows «Обновите Calab»; the web client and
+  // the mobile shell ignore it. The gateway closes an older desktop's IDENTIFY with 4012.
+  string min_desktop_version = 9;
 }
