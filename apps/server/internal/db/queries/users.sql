@@ -194,3 +194,12 @@ UPDATE users SET
     board_sidebar_order = coalesce(sqlc.narg('sidebar_order')::text[], board_sidebar_order)
 WHERE id = sqlc.arg('id')
 RETURNING *;
+
+-- name: LiveBoardSidebarKeys :many
+-- Which of the boards sidebar keys' entities (ADR-0180) still exist: «cat:<id>» (a category),
+-- «folder:<id>» and «search:<id>» (the user's own). Dropped keys are never stored again.
+SELECT ('cat:' || c.id::text)::text AS key FROM board_categories c WHERE c.id = ANY(sqlc.arg('ids')::uuid[])
+UNION ALL
+SELECT ('folder:' || f.id::text)::text FROM board_favorite_folders f WHERE f.id = ANY(sqlc.arg('ids')::uuid[]) AND f.user_id = sqlc.arg('user_id')
+UNION ALL
+SELECT ('search:' || s.id::text)::text FROM task_searches s WHERE s.id = ANY(sqlc.arg('ids')::uuid[]) AND s.user_id = sqlc.arg('user_id');

@@ -539,6 +539,41 @@ func (q *Queries) ListUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, 
 	return items, nil
 }
 
+const liveBoardSidebarKeys = `-- name: LiveBoardSidebarKeys :many
+SELECT ('cat:' || c.id::text)::text AS key FROM board_categories c WHERE c.id = ANY($1::uuid[])
+UNION ALL
+SELECT ('folder:' || f.id::text)::text FROM board_favorite_folders f WHERE f.id = ANY($1::uuid[]) AND f.user_id = $2
+UNION ALL
+SELECT ('search:' || s.id::text)::text FROM task_searches s WHERE s.id = ANY($1::uuid[]) AND s.user_id = $2
+`
+
+type LiveBoardSidebarKeysParams struct {
+	Ids    []uuid.UUID
+	UserID uuid.UUID
+}
+
+// Which of the boards sidebar keys' entities (ADR-0180) still exist: «cat:<id>» (a category),
+// «folder:<id>» and «search:<id>» (the user's own). Dropped keys are never stored again.
+func (q *Queries) LiveBoardSidebarKeys(ctx context.Context, arg LiveBoardSidebarKeysParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, liveBoardSidebarKeys, arg.Ids, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockPasswordHash = `-- name: LockPasswordHash :one
 SELECT password_hash FROM users WHERE id = $1 FOR SHARE
 `
