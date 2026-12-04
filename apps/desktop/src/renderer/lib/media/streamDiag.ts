@@ -57,11 +57,38 @@ function layerText(l: OutboundVideoLayer): string {
 }
 
 /** Coarse buckets so that jitter in fps / BWE target does not count as a change. */
-function fpsBucket(fps: number | null): number {
+export function fpsBucket(fps: number | null): number {
   return fps === null || fps < 1 ? 0 : Math.round(Math.log2(fps));
 }
-function kbpsBucket(kbps: number | null): number {
+export function kbpsBucket(kbps: number | null): number {
   return kbps === null || kbps < 1 ? 0 : Math.round(Math.log(kbps) / Math.log(1.5));
+}
+
+/**
+ * The throttle of every «on change» output of the stream diagnostics (the `stream out` line, the
+ * presenter's quality summary to viewers, CBF-257): a `major` key change passes at once after a
+ * quiet period, then at most every MAJOR_LOG_MS; a `minor`-only change at most every MINOR_LOG_MS.
+ * A change inside the window passes on the first call after it if it still holds.
+ */
+export class ChangeGate {
+  private major = '';
+  private minor = '';
+  private at = -Infinity;
+
+  pass(major: string, minor: string, now: number): boolean {
+    const since = now - this.at;
+    if (major === this.major ? minor === this.minor || since < MINOR_LOG_MS : since < MAJOR_LOG_MS) return false;
+    this.major = major;
+    this.minor = minor;
+    this.at = now;
+    return true;
+  }
+
+  reset(): void {
+    this.major = '';
+    this.minor = '';
+    this.at = -Infinity;
+  }
 }
 
 /**
@@ -73,9 +100,18 @@ export class PublisherDiag {
   private requested: string[] | null = null;
   private requestedAt = 0;
   private requestLoggedAt = -Infinity;
-  private major = '';
-  private minor = '';
-  private loggedAt = -Infinity;
+  private readonly gate = new ChangeGate();
+  private mismatchNow = false;
+
+  /** The SFU's last layer request as rids (null = none yet), for the quality summary. */
+  get requestedRids(): readonly string[] | null {
+    return this.requested;
+  }
+
+  /** The last tick saw a requested layer off (or the reverse) for over MISMATCH_GRACE_MS. */
+  get mismatch(): boolean {
+    return this.mismatchNow;
+  }
 
   /**
    * Records the SFU's request; returns its log line, null when it repeats the last one or comes
@@ -94,9 +130,8 @@ export class PublisherDiag {
   reset(): void {
     this.requested = null;
     this.requestLoggedAt = -Infinity;
-    this.major = '';
-    this.minor = '';
-    this.loggedAt = -Infinity;
+    this.gate.reset();
+    this.mismatchNow = false;
   }
 
   /** The line to log for this stats tick, or null when nothing changed. */
@@ -107,13 +142,10 @@ export class PublisherDiag {
     const lim = limits.length ? limits.join('/') : '-';
     const sfu = this.requested ? (this.requested.length ? this.requested.join(',') : 'none') : '?';
     const mismatch = this.requested !== null && now - this.requestedAt >= MISMATCH_GRACE_MS && this.mismatched(sorted, this.requested);
+    this.mismatchNow = mismatch;
     const major = [...sorted.map((l) => (l.active === false ? `${l.rid}:off` : `${l.rid}:${l.width}x${l.height}`)), lim, sfu, mismatch].join('|');
     const minor = sorted.map((l) => `${fpsBucket(l.fps)}/${kbpsBucket(l.targetKbps)}`).join('|');
-    const since = now - this.loggedAt;
-    if (major === this.major ? minor === this.minor || since < MINOR_LOG_MS : since < MAJOR_LOG_MS) return null;
-    this.major = major;
-    this.minor = minor;
-    this.loggedAt = now;
+    if (!this.gate.pass(major, minor, now)) return null;
     return `stream out: ${sorted.map(layerText).join(' | ')} | lim=${lim} | sfu=${sfu}${mismatch ? ' | MISMATCH' : ''}`;
   }
 

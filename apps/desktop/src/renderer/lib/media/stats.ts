@@ -5,6 +5,13 @@
 
 import { h264ProfileLabel, h264ProfileOf } from './h264';
 
+/**
+ * Chromium's send-side bandwidth estimate (candidate pair `availableOutgoingBitrate`) is not a
+ * rate we send: with audio only there is nothing to probe with, and it reports its ceiling —
+ * 1 Gbit/s, shown as «out↑ 1000000 kbps». At or above this it is «no estimate».
+ */
+export const BWE_CEILING_KBPS = 100_000;
+
 export interface CandidatePairInfo {
   localType: string;
   remoteType: string;
@@ -41,6 +48,8 @@ export interface OutboundVideoLayer {
   scalabilityMode: string | null;
   active: boolean | null;
   rttMs: number | null;
+  /** Loss the SFU reports for this layer (remote-inbound-rtp `fractionLost`), %; null = no report yet. */
+  lossPct?: number | null;
 }
 
 export interface InboundAudioStats {
@@ -66,6 +75,20 @@ export interface InboundVideoStats {
   packetsLost: number;
   framesDropped: number | null;
   jitterMs: number | null;
+  /**
+   * Cumulative counters of the stream quality panel (lib/media/streamVerdict.ts turns them into
+   * per-tick rates). Optional: absent in old fixtures; null when the browser does not report one.
+   */
+  packetsReceived?: number | null;
+  framesReceived?: number | null;
+  framesDecoded?: number | null;
+  /** W3C `freezeCount` / `totalFreezesDuration` (s): a frame gap over max(3 × average, average + 150 ms). */
+  freezeCount?: number | null;
+  freezesSec?: number | null;
+  /** `totalDecodeTime`, s. */
+  decodeSec?: number | null;
+  pliCount?: number | null;
+  nackCount?: number | null;
 }
 
 interface Sample {
@@ -166,6 +189,12 @@ export function transportBytes(report: RTCStatsReport): { id: string; ts: number
   return null;
 }
 
+/** remote-inbound-rtp `fractionLost` (0…1) as %, null without a report. */
+function lossOf(ri: AnyStats | undefined): number | null {
+  const f = num(ri?.['fractionLost']);
+  return f === null ? null : f * 100;
+}
+
 function remoteInboundFor(report: RTCStatsReport, outboundId: string): AnyStats | undefined {
   return all(report).find((s) => s.type === 'remote-inbound-rtp' && s['localId'] === outboundId);
 }
@@ -219,6 +248,7 @@ export function outboundVideo(report: RTCStatsReport, rates: RateTracker, key: s
         scalabilityMode: str(o['scalabilityMode']),
         active: bool(o['active']),
         rttMs: rtt === null ? null : rtt * 1000,
+        lossPct: lossOf(ri),
       };
     })
     .sort((a, b) => (b.width ?? 0) - (a.width ?? 0));
@@ -259,5 +289,13 @@ export function inboundVideo(report: RTCStatsReport, rates: RateTracker, key: st
     packetsLost: num(i['packetsLost']) ?? 0,
     framesDropped: num(i['framesDropped']),
     jitterMs: jitter === null ? null : jitter * 1000,
+    packetsReceived: num(i['packetsReceived']),
+    framesReceived: num(i['framesReceived']),
+    framesDecoded: num(i['framesDecoded']),
+    freezeCount: num(i['freezeCount']),
+    freezesSec: num(i['totalFreezesDuration']),
+    decodeSec: num(i['totalDecodeTime']),
+    pliCount: num(i['pliCount']),
+    nackCount: num(i['nackCount']),
   };
 }

@@ -1,18 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { codecHwLabel, codecPowerEfficient, toPublishCodec, type CodecDirection, type PublishKind } from '../../lib/media/codecSelect';
 import { audioTierLabel } from '../../lib/audioTierLabel';
+import { BWE_CEILING_KBPS } from '../../lib/media/stats';
 import { t } from '../../i18n';
 import { usePrefs } from '../../stores/prefs';
 import { useVoice } from '../../stores/voice';
 
 const n = (v: number | null | undefined, d = 0): string => (v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toFixed(d));
 
-/**
- * Chromium's send-side bandwidth estimate (candidate pair `availableOutgoingBitrate`) is not a
- * rate we send: with audio only there is nothing to probe with, and it reports its ceiling —
- * 1 Gbit/s, shown as «out↑ 1000000 kbps». At or above this it is «no estimate».
- */
-export const BWE_CEILING_KBPS = 100_000;
+export { BWE_CEILING_KBPS };
 
 /** A bitrate for the overlay: kbps, Mbps from 10 000 kbps, «—» when unknown. */
 export function rateText(kbps: number | null | undefined): string {
