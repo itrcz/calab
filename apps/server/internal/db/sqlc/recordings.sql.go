@@ -904,6 +904,45 @@ func (q *Queries) ListExpiredRecordingAudio(ctx context.Context, before *time.Ti
 	return items, nil
 }
 
+const listMeetingAutorecordRooms = `-- name: ListMeetingAutorecordRooms :many
+SELECT r.id, r.workspace_id FROM rooms r
+JOIN workspaces w ON w.id = r.workspace_id
+WHERE r.expires_at IS NOT NULL AND r.archived_at IS NULL AND r.type = 'voice' AND r.allow_recording
+  AND coalesce(r.meeting_autorecord, w.meeting_autorecord)
+  AND NOT EXISTS (SELECT 1 FROM room_recordings rr WHERE rr.room_id = r.id AND rr.status IN ('pending', 'recording'))
+ORDER BY r.id
+LIMIT 1000
+`
+
+type ListMeetingAutorecordRoomsRow struct {
+	ID          uuid.UUID
+	WorkspaceID *uuid.UUID
+}
+
+// Temporary voice rooms with the meeting autorecord on (their own setting, else the workspace's;
+// ADR-0181 §2) and no recording in progress: the worker retries their start (no slot, a lost
+// participant_joined, the setting switched on mid-call). The deployment switches, the pairing and
+// the people in the call are checked by the caller (recording.AutoStart).
+func (q *Queries) ListMeetingAutorecordRooms(ctx context.Context) ([]ListMeetingAutorecordRoomsRow, error) {
+	rows, err := q.db.Query(ctx, listMeetingAutorecordRooms)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMeetingAutorecordRoomsRow{}
+	for rows.Next() {
+		var i ListMeetingAutorecordRoomsRow
+		if err := rows.Scan(&i.ID, &i.WorkspaceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecordingFilesToDelete = `-- name: ListRecordingFilesToDelete :many
 SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json FROM room_recordings
 WHERE file <> '' AND file_deleted_at IS NULL
@@ -1613,6 +1652,27 @@ func (q *Queries) RecordingPhoneCalls(ctx context.Context, arg RecordingPhoneCal
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordingStoppedByUserSince = `-- name: RecordingStoppedByUserSince :one
+SELECT EXISTS (
+    SELECT 1 FROM room_recordings
+    WHERE room_id = $1 AND stop_reason = 'user' AND stopped_at >= $2::timestamptz
+)::boolean
+`
+
+type RecordingStoppedByUserSinceParams struct {
+	RoomID uuid.UUID
+	Since  time.Time
+}
+
+// ADR-0181 §2: a participant's manual stop switches the meeting autorecord off until the end of
+// the call (since = when the current call in the room began).
+func (q *Queries) RecordingStoppedByUserSince(ctx context.Context, arg RecordingStoppedByUserSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, recordingStoppedByUserSince, arg.RoomID, arg.Since)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const retryRecording = `-- name: RetryRecording :exec

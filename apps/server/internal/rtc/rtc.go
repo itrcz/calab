@@ -82,6 +82,10 @@ type Service struct {
 	// OnVoiceChange observes every changed voice state of a workspace user (not DM calls),
 	// after VOICE_STATE_UPDATE: continuous recording keeps who heard what (ADR-0181 §6.4).
 	OnVoiceChange func(ctx context.Context, wsID uuid.UUID, c voice.Change)
+	// OnPersonJoined is told that a person's device was admitted into the call of a workspace
+	// room (participant_joined; not a DM): the meeting autorecord counts people (ADR-0181 §2).
+	// It must not block. nil = nobody.
+	OnPersonJoined func(ctx context.Context, room uuid.UUID)
 	// Calls gates the voice session of a DM (one-to-one calls, ADR-0034, dm.go); nil = no
 	// calls: a DM cannot be joined.
 	Calls CallGate
