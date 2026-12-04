@@ -28,6 +28,7 @@ import { menuBox, menuItem, menuLabel, menuSeparator } from './menu';
 import { selectMicMode } from './micMenu';
 import { AutoMuteSubmenu } from './AutoMuteMenu';
 import { MobileRecDot, useRecording } from '../voice/Recording';
+import { CrrMark } from '../crr/CrrMark';
 import { SoundboardAnchored } from '../voice/Soundboard';
 import { useCanFlipCamera } from '../voice/useCanFlipCamera';
 import { useCameraToggle } from './VoiceBar';
@@ -140,6 +141,8 @@ export function MobileVoiceStrip({ aboveTabs = false }: { aboveTabs?: boolean })
             {/* Recording (docs/09 #30): the red dot only — the strip has no room for the timer; a tap
                 opens «Идёт запись · 12:34» / «Остановить запись» (docs/09 #64). */}
             {recording ? <MobileRecDot roomId={roomId} workspaceId={wsId} rec={recording} className="pointer-events-auto -my-1 relative" /> : null}
+            {/* ADR-0181 §6.7: the continuous recording mark (steps aside while a meeting recording runs). */}
+            {call ? null : <CrrMark roomId={roomId} />}
             {call ? null : <TempExpiry roomId={roomId} workspaceId={wsId} compact />}
           </span>
           {troubleShown ? null : (
