@@ -134,6 +134,13 @@ func (s *Service) Kick() {
 	}
 }
 
+// write runs one generated mutation behind the database's write boundary (db.GuardValue: a
+// classified request's admission; the pipeline's own jobs carry none).
+func (s *Service) write(ctx context.Context, fn func(q *sqlc.Queries) error) error {
+	_, err := db.GuardValue(ctx, s.db, func(q *sqlc.Queries) (struct{}, error) { return struct{}{}, fn(q) })
+	return err
+}
+
 func (s *Service) wakeASR() {
 	select {
 	case s.wake <- struct{}{}:

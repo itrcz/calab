@@ -528,7 +528,10 @@ func (s *Service) VoiceChanged(ctx context.Context, ws uuid.UUID, c voice.Change
 	now := time.Now()
 	if from != uuid.Nil {
 		if conv, err := s.db.Q.CrrOpenConversationOf(ctx, from); err == nil {
-			if err := s.db.Q.CrrClosePresence(ctx, sqlc.CrrClosePresenceParams{LeftAt: now, ConversationID: conv.ID, UserID: uid}); err != nil {
+			// Closing narrows who heard what: never held back by the request's write boundary.
+			if err := s.write(db.WithoutAdmission(ctx), func(q *sqlc.Queries) error {
+				return q.CrrClosePresence(ctx, sqlc.CrrClosePresenceParams{LeftAt: now, ConversationID: conv.ID, UserID: uid})
+			}); err != nil {
 				slog.WarnContext(ctx, "crr: close presence", "conversation", conv.ID, "err", err)
 			}
 		}
@@ -537,8 +540,10 @@ func (s *Service) VoiceChanged(ctx context.Context, ws uuid.UUID, c voice.Change
 		if conv, err := s.db.Q.CrrOpenConversationOf(ctx, to); err == nil {
 			rows, err := s.db.Q.CrrPeople(ctx, sqlc.CrrPeopleParams{WorkspaceID: ws, Ids: []uuid.UUID{uid}})
 			if err == nil && len(rows) == 1 && !rows[0].IsBot {
-				if err := s.db.Q.CrrOpenPresence(ctx, sqlc.CrrOpenPresenceParams{ConversationID: conv.ID, UserID: uid,
-					JoinedAt: now, External: rows[0].Guest}); err != nil {
+				if err := s.write(ctx, func(q *sqlc.Queries) error {
+					return q.CrrOpenPresence(ctx, sqlc.CrrOpenPresenceParams{ConversationID: conv.ID, UserID: uid,
+						JoinedAt: now, External: rows[0].Guest})
+				}); err != nil {
 					slog.WarnContext(ctx, "crr: open presence", "conversation", conv.ID, "err", err)
 				}
 			}

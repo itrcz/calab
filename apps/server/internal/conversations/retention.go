@@ -103,7 +103,7 @@ func (s *Service) DeleteConversations(ctx context.Context, ids []uuid.UUID) erro
 	if err := s.deleteAudio(ctx, batch); err != nil {
 		return err
 	}
-	return s.db.Q.CrrDeleteConversations(ctx, ids)
+	return s.write(ctx, func(q *sqlc.Queries) error { return q.CrrDeleteConversations(ctx, ids) })
 }
 
 // deleteAudio removes the phrases' objects first, then forgets their keys and gives the counted
@@ -152,12 +152,16 @@ func (s *Service) deleteAudio(ctx context.Context, rows []audioRow) error {
 // the previous month (the text of a whole month is gone).
 func (s *Service) dropEmptyPartitions(ctx context.Context) error {
 	keep := "crr_phrases_" + time.Now().UTC().AddDate(0, -1, 0).Format("200601")
-	rows, err := s.db.Pool.Query(ctx, `SELECT c.relname::text FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
-		WHERE i.inhparent = 'crr_phrases'::regclass ORDER BY 1`)
-	if err != nil {
+	var names []string
+	err := s.db.ReadTx(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT c.relname::text FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+			WHERE i.inhparent = 'crr_phrases'::regclass ORDER BY 1`)
+		if err != nil {
+			return err
+		}
+		names, err = pgx.CollectRows(rows, pgx.RowTo[string])
 		return err
-	}
-	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	})
 	if err != nil {
 		return err
 	}
@@ -165,17 +169,28 @@ func (s *Service) dropEmptyPartitions(ctx context.Context) error {
 		if !partitionName.MatchString(name) || name >= keep {
 			continue
 		}
-		var found bool
-		if err := s.db.Pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM "+pgx.Identifier{name}.Sanitize()+")").Scan(&found); err != nil {
+		table := pgx.Identifier{name}.Sanitize()
+		dropped := false
+		// One transaction: the emptiness check and the drop see the same partition (ACCESS
+		// EXCLUSIVE once dropped; an intake into a month this old is refused anyway).
+		err := s.db.TxRaw(ctx, func(_ *sqlc.Queries, tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '5s'"); err != nil {
+				return err
+			}
+			var found bool
+			if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM "+table+")").Scan(&found); err != nil || found {
+				return err
+			}
+			_, err := tx.Exec(ctx, "DROP TABLE IF EXISTS "+table)
+			dropped = err == nil
+			return err
+		})
+		if err != nil {
 			return err
 		}
-		if found {
-			continue
+		if dropped {
+			slog.InfoContext(ctx, "crr: dropped an emptied phrase partition", "partition", name)
 		}
-		if _, err := s.db.Pool.Exec(ctx, "DROP TABLE IF EXISTS "+pgx.Identifier{name}.Sanitize()); err != nil {
-			return err
-		}
-		slog.InfoContext(ctx, "crr: dropped an emptied phrase partition", "partition", name)
 	}
 	return nil
 }
