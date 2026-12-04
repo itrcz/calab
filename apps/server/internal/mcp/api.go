@@ -25,7 +25,8 @@ var innerRoutes = []string{
 	"DELETE /api/messages/{id}/reactions/{emoji}",
 	"DELETE /api/tasks/{id}/relations",
 	"GET /api/boards/{id}",
-	"GET /api/disk/items/{id}", // open_link (CBF-196): a Disk file or folder
+	"GET /api/boards/{id}/projects", // project (ADR-0175)
+	"GET /api/disk/items/{id}",      // open_link (CBF-196): a Disk file or folder
 	"GET /api/dms",
 	"GET /api/events/{id}",
 	"GET /api/events/{id}/comments",
@@ -53,11 +54,13 @@ var innerRoutes = []string{
 	"GET /api/workspaces/{id}/rooms",
 	"GET /api/workspaces/{id}/tasks/search",
 	"GET /api/workspaces/{id}/wiki/pages", // open_link: a page's children
+	"PATCH /api/boards/{id}/projects/{sid}",
 	"PATCH /api/checklist-items/{id}",
 	"PATCH /api/events/{id}",
 	"PATCH /api/messages/{id}",
 	"PATCH /api/tasks/{id}",
 	"POST /api/boards/{id}/files", // upload_attachment (links.go): a task's board
+	"POST /api/boards/{id}/projects",
 	"POST /api/boards/{id}/tasks",
 	"POST /api/checklists/{id}/items",
 	"POST /api/dms",
@@ -67,6 +70,7 @@ var innerRoutes = []string{
 	"POST /api/rooms/{id}/messages",
 	"POST /api/tasks/{id}/approval",
 	"POST /api/tasks/{id}/checklists",
+	"POST /api/tasks/{id}/convert-to-project",
 	"POST /api/workspaces/{id}/events",
 	"POST /api/workspaces/{id}/files", // upload_attachment: a room of a workspace
 	"POST /api/workspaces/{id}/freebusy/suggest",
