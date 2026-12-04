@@ -55,6 +55,12 @@ message PlanLimits {
   // «no». Set by the plan kind (PLAN_*_LIMITS on the operator's server) or a custom plan; a
   // superadmin override of Team / Business cannot change it.
   bool ai = 41;
+  // Continuous room recording (ADR-0181, mode A) is Business only (owner): the workspace key
+  // (Workspace.crr_enabled) can be switched on, and rooms are recorded, only while the plan has it.
+  // A positive flag like ai: zero, an older client and an older custom plan mean «no». Set by the
+  // plan kind (PLAN_*_LIMITS) or a custom plan; a superadmin override of Team / Business cannot
+  // change it.
+  bool continuous_recording = 42;
   // Removed flags (an older telephony flag, web apps, approvals per plan): never reuse their numbers.
   reserved 24, 25, 26;
 }

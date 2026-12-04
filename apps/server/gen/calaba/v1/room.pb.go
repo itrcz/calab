@@ -129,6 +129,111 @@ func (PermissionTargetType) EnumDescriptor() ([]byte, []int) {
 	return file_calaba_v1_room_proto_rawDescGZIP(), []int{1}
 }
 
+// The effective recording of a room (ADR-0181 §1). UNSPECIFIED = not recorded (NONE).
+type RecordingMode int32
+
+const (
+	RecordingMode_RECORDING_MODE_UNSPECIFIED RecordingMode = 0
+	// Mode A: a permanent voice room records speech continuously (conversations).
+	RecordingMode_RECORDING_MODE_CONTINUOUS RecordingMode = 1
+	// Mode B: a temporary room records its meetings automatically (ADR-0025 recordings).
+	RecordingMode_RECORDING_MODE_MEETING_AUTO RecordingMode = 2
+)
+
+// Enum value maps for RecordingMode.
+var (
+	RecordingMode_name = map[int32]string{
+		0: "RECORDING_MODE_UNSPECIFIED",
+		1: "RECORDING_MODE_CONTINUOUS",
+		2: "RECORDING_MODE_MEETING_AUTO",
+	}
+	RecordingMode_value = map[string]int32{
+		"RECORDING_MODE_UNSPECIFIED":  0,
+		"RECORDING_MODE_CONTINUOUS":   1,
+		"RECORDING_MODE_MEETING_AUTO": 2,
+	}
+)
+
+func (x RecordingMode) Enum() *RecordingMode {
+	p := new(RecordingMode)
+	*p = x
+	return p
+}
+
+func (x RecordingMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RecordingMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_calaba_v1_room_proto_enumTypes[2].Descriptor()
+}
+
+func (RecordingMode) Type() protoreflect.EnumType {
+	return &file_calaba_v1_room_proto_enumTypes[2]
+}
+
+func (x RecordingMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RecordingMode.Descriptor instead.
+func (RecordingMode) EnumDescriptor() ([]byte, []int) {
+	return file_calaba_v1_room_proto_rawDescGZIP(), []int{2}
+}
+
+// A room's recording setting in PATCH /api/rooms/{id} (ADR-0181): UNSPECIFIED leaves it as it is.
+type RecordingSetting int32
+
+const (
+	RecordingSetting_RECORDING_SETTING_UNSPECIFIED RecordingSetting = 0
+	RecordingSetting_RECORDING_SETTING_INHERIT     RecordingSetting = 1 // as the workspace (stored NULL)
+	RecordingSetting_RECORDING_SETTING_ON          RecordingSetting = 2
+	RecordingSetting_RECORDING_SETTING_OFF         RecordingSetting = 3
+)
+
+// Enum value maps for RecordingSetting.
+var (
+	RecordingSetting_name = map[int32]string{
+		0: "RECORDING_SETTING_UNSPECIFIED",
+		1: "RECORDING_SETTING_INHERIT",
+		2: "RECORDING_SETTING_ON",
+		3: "RECORDING_SETTING_OFF",
+	}
+	RecordingSetting_value = map[string]int32{
+		"RECORDING_SETTING_UNSPECIFIED": 0,
+		"RECORDING_SETTING_INHERIT":     1,
+		"RECORDING_SETTING_ON":          2,
+		"RECORDING_SETTING_OFF":         3,
+	}
+)
+
+func (x RecordingSetting) Enum() *RecordingSetting {
+	p := new(RecordingSetting)
+	*p = x
+	return p
+}
+
+func (x RecordingSetting) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RecordingSetting) Descriptor() protoreflect.EnumDescriptor {
+	return file_calaba_v1_room_proto_enumTypes[3].Descriptor()
+}
+
+func (RecordingSetting) Type() protoreflect.EnumType {
+	return &file_calaba_v1_room_proto_enumTypes[3]
+}
+
+func (x RecordingSetting) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RecordingSetting.Descriptor instead.
+func (RecordingSetting) EnumDescriptor() ([]byte, []int) {
+	return file_calaba_v1_room_proto_rawDescGZIP(), []int{3}
+}
+
 // Per-user notification level of a room or a workspace (docs/05 «Уведомления»). UNSPECIFIED
 // means the default: INHERIT for a room, MENTIONS for a workspace. The effective level of a
 // room is its own level unless INHERIT, else its workspace's; a DM notifies like a mention.
@@ -171,11 +276,11 @@ func (x NotificationLevel) String() string {
 }
 
 func (NotificationLevel) Descriptor() protoreflect.EnumDescriptor {
-	return file_calaba_v1_room_proto_enumTypes[2].Descriptor()
+	return file_calaba_v1_room_proto_enumTypes[4].Descriptor()
 }
 
 func (NotificationLevel) Type() protoreflect.EnumType {
-	return &file_calaba_v1_room_proto_enumTypes[2]
+	return &file_calaba_v1_room_proto_enumTypes[4]
 }
 
 func (x NotificationLevel) Number() protoreflect.EnumNumber {
@@ -184,7 +289,7 @@ func (x NotificationLevel) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NotificationLevel.Descriptor instead.
 func (NotificationLevel) EnumDescriptor() ([]byte, []int) {
-	return file_calaba_v1_room_proto_rawDescGZIP(), []int{2}
+	return file_calaba_v1_room_proto_rawDescGZIP(), []int{4}
 }
 
 // Room-level override (ADR-0008). allow/deny are Permission bit masks.
@@ -394,7 +499,17 @@ type Room struct {
 	// The room's picture (ADR-0092): an image file of the workspace, shown instead of the glyph of
 	// the room type; empty = the glyph. Clients load it as /api/files/{id} (readable by everyone who
 	// sees the room). Changed with PATCH /api/rooms/{id} icon_file_id; a deleted file clears it.
-	IconFileId    string `protobuf:"bytes,25,opt,name=icon_file_id,json=iconFileId,proto3" json:"icon_file_id,omitempty"`
+	IconFileId string `protobuf:"bytes,25,opt,name=icon_file_id,json=iconFileId,proto3" json:"icon_file_id,omitempty"`
+	// Continuous recording of a permanent voice room (ADR-0181 §6): unset = as the workspace
+	// (Workspace.crr_default_new_rooms; a private room is not recorded without its own value), true /
+	// false = the room's own setting. Changed with PATCH /api/rooms/{id} continuous_recording.
+	ContinuousRecording *bool `protobuf:"varint,26,opt,name=continuous_recording,json=continuousRecording,proto3,oneof" json:"continuous_recording,omitempty"`
+	// Automatic recording of meetings in a temporary room (ADR-0181 §2): unset = as the workspace
+	// (Workspace.meeting_autorecord). Changed with PATCH /api/rooms/{id} meeting_autorecord.
+	MeetingAutorecord *bool `protobuf:"varint,27,opt,name=meeting_autorecord,json=meetingAutorecord,proto3,oneof" json:"meeting_autorecord,omitempty"`
+	// What is recorded in the room now, as the server computes it (the policy, not the recorder's
+	// health): clients show the recording mark of the room from it. A change comes as ROOM_UPDATE.
+	RecordingMode RecordingMode `protobuf:"varint,28,opt,name=recording_mode,json=recordingMode,proto3,enum=calaba.v1.RecordingMode" json:"recording_mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -602,6 +717,27 @@ func (x *Room) GetIconFileId() string {
 		return x.IconFileId
 	}
 	return ""
+}
+
+func (x *Room) GetContinuousRecording() bool {
+	if x != nil && x.ContinuousRecording != nil {
+		return *x.ContinuousRecording
+	}
+	return false
+}
+
+func (x *Room) GetMeetingAutorecord() bool {
+	if x != nil && x.MeetingAutorecord != nil {
+		return *x.MeetingAutorecord
+	}
+	return false
+}
+
+func (x *Room) GetRecordingMode() RecordingMode {
+	if x != nil {
+		return x.RecordingMode
+	}
+	return RecordingMode_RECORDING_MODE_UNSPECIFIED
 }
 
 // The caller's notification settings for one room. Rooms without a stored row use the
@@ -1666,9 +1802,17 @@ type UpdateRoomRequest struct {
 	// right as the name (MANAGE_ROOM or the creator of a temporary room). An image the caller
 	// uploaded to this workspace (422 iconFileId otherwise). A change posts a system message
 	// room_icon (SystemMessage.room_icon) into the room from the caller.
-	IconFileId    *string `protobuf:"bytes,13,opt,name=icon_file_id,json=iconFileId,proto3,oneof" json:"icon_file_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	IconFileId *string `protobuf:"bytes,13,opt,name=icon_file_id,json=iconFileId,proto3,oneof" json:"icon_file_id,omitempty"`
+	// Continuous recording of a permanent voice room (ADR-0181 §6; 422 on other rooms): needs
+	// MANAGE_RECORDINGS — the roles' own bit in a private room — and no MANAGE_ROOM; never guests.
+	// It may be set before the workspace key is on (it then records nothing). A change is journaled
+	// (room_recording_policy_log) and comes to everyone as ROOM_UPDATE with Room.recording_mode.
+	ContinuousRecording RecordingSetting `protobuf:"varint,14,opt,name=continuous_recording,json=continuousRecording,proto3,enum=calaba.v1.RecordingSetting" json:"continuous_recording,omitempty"`
+	// Automatic meeting recording of a temporary voice room (ADR-0181 §2; 422 on a permanent room):
+	// MANAGE_ROOM or the room's creator. Journaled like continuous_recording.
+	MeetingAutorecord RecordingSetting `protobuf:"varint,15,opt,name=meeting_autorecord,json=meetingAutorecord,proto3,enum=calaba.v1.RecordingSetting" json:"meeting_autorecord,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *UpdateRoomRequest) Reset() {
@@ -1790,6 +1934,20 @@ func (x *UpdateRoomRequest) GetIconFileId() string {
 		return *x.IconFileId
 	}
 	return ""
+}
+
+func (x *UpdateRoomRequest) GetContinuousRecording() RecordingSetting {
+	if x != nil {
+		return x.ContinuousRecording
+	}
+	return RecordingSetting_RECORDING_SETTING_UNSPECIFIED
+}
+
+func (x *UpdateRoomRequest) GetMeetingAutorecord() RecordingSetting {
+	if x != nil {
+		return x.MeetingAutorecord
+	}
+	return RecordingSetting_RECORDING_SETTING_UNSPECIFIED
 }
 
 // PATCH /api/rooms/{id}/voice-status (voice rooms): CONNECT and being in the call now, or
@@ -2373,7 +2531,8 @@ const file_calaba_v1_room_proto_rawDesc = "" +
 	"\x12_max_stream_presetB\x0e\n" +
 	"\f_max_streamsB\x0f\n" +
 	"\r_camera_limitB\x17\n" +
-	"\x15_join_leave_sound_max\"\xb4\b\n" +
+	"\x15_join_leave_sound_max\"\x91\n" +
+	"\n" +
 	"\x04Room\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12'\n" +
@@ -2410,7 +2569,12 @@ const file_calaba_v1_room_proto_rawDesc = "" +
 	"archivedAt\x12#\n" +
 	"\rmessage_count\x18\x18 \x01(\rR\fmessageCount\x12 \n" +
 	"\ficon_file_id\x18\x19 \x01(\tR\n" +
-	"iconFileId\"\xa4\x01\n" +
+	"iconFileId\x126\n" +
+	"\x14continuous_recording\x18\x1a \x01(\bH\x00R\x13continuousRecording\x88\x01\x01\x122\n" +
+	"\x12meeting_autorecord\x18\x1b \x01(\bH\x01R\x11meetingAutorecord\x88\x01\x01\x12?\n" +
+	"\x0erecording_mode\x18\x1c \x01(\x0e2\x18.calaba.v1.RecordingModeR\rrecordingModeB\x17\n" +
+	"\x15_continuous_recordingB\x15\n" +
+	"\x13_meeting_autorecord\"\xa4\x01\n" +
 	"\x18RoomNotificationSettings\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x122\n" +
 	"\x05level\x18\x02 \x01(\x0e2\x1c.calaba.v1.NotificationLevelR\x05level\x12;\n" +
@@ -2502,7 +2666,7 @@ const file_calaba_v1_room_proto_rawDesc = "" +
 	"\x05rooms\x18\x01 \x03(\v2\x0f.calaba.v1.RoomR\x05rooms\"X\n" +
 	"\x0fGetRoomResponse\x12#\n" +
 	"\x04room\x18\x01 \x01(\v2\x0f.calaba.v1.RoomR\x04room\x12 \n" +
-	"\vpermissions\x18\x02 \x01(\x04R\vpermissions\"\xd0\x05\n" +
+	"\vpermissions\x18\x02 \x01(\x04R\vpermissions\"\xec\x06\n" +
 	"\x11UpdateRoomRequest\x12\x17\n" +
 	"\x04name\x18\x01 \x01(\tH\x00R\x04name\x88\x01\x01\x12\x19\n" +
 	"\x05topic\x18\x02 \x01(\tH\x01R\x05topic\x88\x01\x01\x12\x1f\n" +
@@ -2525,7 +2689,9 @@ const file_calaba_v1_room_proto_rawDesc = "" +
 	"is_private\x18\f \x01(\bH\tR\tisPrivate\x88\x01\x01\x12%\n" +
 	"\ficon_file_id\x18\r \x01(\tH\n" +
 	"R\n" +
-	"iconFileId\x88\x01\x01B\a\n" +
+	"iconFileId\x88\x01\x01\x12N\n" +
+	"\x14continuous_recording\x18\x0e \x01(\x0e2\x1b.calaba.v1.RecordingSettingR\x13continuousRecording\x12J\n" +
+	"\x12meeting_autorecord\x18\x0f \x01(\x0e2\x1b.calaba.v1.RecordingSettingR\x11meetingAutorecordB\a\n" +
 	"\x05_nameB\b\n" +
 	"\x06_topicB\v\n" +
 	"\t_positionB\x11\n" +
@@ -2577,7 +2743,16 @@ const file_calaba_v1_room_proto_rawDesc = "" +
 	"\x14PermissionTargetType\x12&\n" +
 	"\"PERMISSION_TARGET_TYPE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bPERMISSION_TARGET_TYPE_ROLE\x10\x01\x12\x1f\n" +
-	"\x1bPERMISSION_TARGET_TYPE_USER\x10\x02*\xb1\x01\n" +
+	"\x1bPERMISSION_TARGET_TYPE_USER\x10\x02*o\n" +
+	"\rRecordingMode\x12\x1e\n" +
+	"\x1aRECORDING_MODE_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19RECORDING_MODE_CONTINUOUS\x10\x01\x12\x1f\n" +
+	"\x1bRECORDING_MODE_MEETING_AUTO\x10\x02*\x89\x01\n" +
+	"\x10RecordingSetting\x12!\n" +
+	"\x1dRECORDING_SETTING_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19RECORDING_SETTING_INHERIT\x10\x01\x12\x18\n" +
+	"\x14RECORDING_SETTING_ON\x10\x02\x12\x19\n" +
+	"\x15RECORDING_SETTING_OFF\x10\x03*\xb1\x01\n" +
 	"\x11NotificationLevel\x12\"\n" +
 	"\x1eNOTIFICATION_LEVEL_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16NOTIFICATION_LEVEL_ALL\x10\x01\x12\x1f\n" +
@@ -2599,99 +2774,104 @@ func file_calaba_v1_room_proto_rawDescGZIP() []byte {
 	return file_calaba_v1_room_proto_rawDescData
 }
 
-var file_calaba_v1_room_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_calaba_v1_room_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_calaba_v1_room_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
 var file_calaba_v1_room_proto_goTypes = []any{
 	(RoomType)(0),                                       // 0: calaba.v1.RoomType
 	(PermissionTargetType)(0),                           // 1: calaba.v1.PermissionTargetType
-	(NotificationLevel)(0),                              // 2: calaba.v1.NotificationLevel
-	(*RoomPermissionOverride)(nil),                      // 3: calaba.v1.RoomPermissionOverride
-	(*RoomMediaOverride)(nil),                           // 4: calaba.v1.RoomMediaOverride
-	(*Room)(nil),                                        // 5: calaba.v1.Room
-	(*RoomNotificationSettings)(nil),                    // 6: calaba.v1.RoomNotificationSettings
-	(*UpdateRoomNotificationSettingsRequest)(nil),       // 7: calaba.v1.UpdateRoomNotificationSettingsRequest
-	(*UpdateRoomNotificationSettingsResponse)(nil),      // 8: calaba.v1.UpdateRoomNotificationSettingsResponse
-	(*WorkspaceNotificationSettings)(nil),               // 9: calaba.v1.WorkspaceNotificationSettings
-	(*UpdateWorkspaceNotificationSettingsRequest)(nil),  // 10: calaba.v1.UpdateWorkspaceNotificationSettingsRequest
-	(*UpdateWorkspaceNotificationSettingsResponse)(nil), // 11: calaba.v1.UpdateWorkspaceNotificationSettingsResponse
-	(*RoomCategory)(nil),                                // 12: calaba.v1.RoomCategory
-	(*CreateCategoryRequest)(nil),                       // 13: calaba.v1.CreateCategoryRequest
-	(*CreateCategoryResponse)(nil),                      // 14: calaba.v1.CreateCategoryResponse
-	(*ListCategoriesResponse)(nil),                      // 15: calaba.v1.ListCategoriesResponse
-	(*UpdateCategoryRequest)(nil),                       // 16: calaba.v1.UpdateCategoryRequest
-	(*UpdateCategoryResponse)(nil),                      // 17: calaba.v1.UpdateCategoryResponse
-	(*SetRoomOrderRequest)(nil),                         // 18: calaba.v1.SetRoomOrderRequest
-	(*SetRoomOrderResponse)(nil),                        // 19: calaba.v1.SetRoomOrderResponse
-	(*CreateRoomRequest)(nil),                           // 20: calaba.v1.CreateRoomRequest
-	(*CreateRoomResponse)(nil),                          // 21: calaba.v1.CreateRoomResponse
-	(*ListRoomsResponse)(nil),                           // 22: calaba.v1.ListRoomsResponse
-	(*GetRoomResponse)(nil),                             // 23: calaba.v1.GetRoomResponse
-	(*UpdateRoomRequest)(nil),                           // 24: calaba.v1.UpdateRoomRequest
-	(*UpdateVoiceStatusRequest)(nil),                    // 25: calaba.v1.UpdateVoiceStatusRequest
-	(*UpdateRoomResponse)(nil),                          // 26: calaba.v1.UpdateRoomResponse
-	(*SetRoomPermissionsRequest)(nil),                   // 27: calaba.v1.SetRoomPermissionsRequest
-	(*SetRoomPermissionsResponse)(nil),                  // 28: calaba.v1.SetRoomPermissionsResponse
-	(*CreateTempRoomRequest)(nil),                       // 29: calaba.v1.CreateTempRoomRequest
-	(*RestoreTempRoomResponse)(nil),                     // 30: calaba.v1.RestoreTempRoomResponse
-	(*MakeRoomPermanentResponse)(nil),                   // 31: calaba.v1.MakeRoomPermanentResponse
-	(*TempRoomResponse)(nil),                            // 32: calaba.v1.TempRoomResponse
-	(*SetRoomOrderRequest_RoomPosition)(nil),            // 33: calaba.v1.SetRoomOrderRequest.RoomPosition
-	(*SetRoomOrderRequest_CategoryPosition)(nil),        // 34: calaba.v1.SetRoomOrderRequest.CategoryPosition
-	(ScreenSharePreset)(0),                              // 35: calaba.v1.ScreenSharePreset
-	(*RoomMediaSettings)(nil),                           // 36: calaba.v1.RoomMediaSettings
-	(*timestamppb.Timestamp)(nil),                       // 37: google.protobuf.Timestamp
-	(*CalendarEvent)(nil),                               // 38: calaba.v1.CalendarEvent
+	(RecordingMode)(0),                                  // 2: calaba.v1.RecordingMode
+	(RecordingSetting)(0),                               // 3: calaba.v1.RecordingSetting
+	(NotificationLevel)(0),                              // 4: calaba.v1.NotificationLevel
+	(*RoomPermissionOverride)(nil),                      // 5: calaba.v1.RoomPermissionOverride
+	(*RoomMediaOverride)(nil),                           // 6: calaba.v1.RoomMediaOverride
+	(*Room)(nil),                                        // 7: calaba.v1.Room
+	(*RoomNotificationSettings)(nil),                    // 8: calaba.v1.RoomNotificationSettings
+	(*UpdateRoomNotificationSettingsRequest)(nil),       // 9: calaba.v1.UpdateRoomNotificationSettingsRequest
+	(*UpdateRoomNotificationSettingsResponse)(nil),      // 10: calaba.v1.UpdateRoomNotificationSettingsResponse
+	(*WorkspaceNotificationSettings)(nil),               // 11: calaba.v1.WorkspaceNotificationSettings
+	(*UpdateWorkspaceNotificationSettingsRequest)(nil),  // 12: calaba.v1.UpdateWorkspaceNotificationSettingsRequest
+	(*UpdateWorkspaceNotificationSettingsResponse)(nil), // 13: calaba.v1.UpdateWorkspaceNotificationSettingsResponse
+	(*RoomCategory)(nil),                                // 14: calaba.v1.RoomCategory
+	(*CreateCategoryRequest)(nil),                       // 15: calaba.v1.CreateCategoryRequest
+	(*CreateCategoryResponse)(nil),                      // 16: calaba.v1.CreateCategoryResponse
+	(*ListCategoriesResponse)(nil),                      // 17: calaba.v1.ListCategoriesResponse
+	(*UpdateCategoryRequest)(nil),                       // 18: calaba.v1.UpdateCategoryRequest
+	(*UpdateCategoryResponse)(nil),                      // 19: calaba.v1.UpdateCategoryResponse
+	(*SetRoomOrderRequest)(nil),                         // 20: calaba.v1.SetRoomOrderRequest
+	(*SetRoomOrderResponse)(nil),                        // 21: calaba.v1.SetRoomOrderResponse
+	(*CreateRoomRequest)(nil),                           // 22: calaba.v1.CreateRoomRequest
+	(*CreateRoomResponse)(nil),                          // 23: calaba.v1.CreateRoomResponse
+	(*ListRoomsResponse)(nil),                           // 24: calaba.v1.ListRoomsResponse
+	(*GetRoomResponse)(nil),                             // 25: calaba.v1.GetRoomResponse
+	(*UpdateRoomRequest)(nil),                           // 26: calaba.v1.UpdateRoomRequest
+	(*UpdateVoiceStatusRequest)(nil),                    // 27: calaba.v1.UpdateVoiceStatusRequest
+	(*UpdateRoomResponse)(nil),                          // 28: calaba.v1.UpdateRoomResponse
+	(*SetRoomPermissionsRequest)(nil),                   // 29: calaba.v1.SetRoomPermissionsRequest
+	(*SetRoomPermissionsResponse)(nil),                  // 30: calaba.v1.SetRoomPermissionsResponse
+	(*CreateTempRoomRequest)(nil),                       // 31: calaba.v1.CreateTempRoomRequest
+	(*RestoreTempRoomResponse)(nil),                     // 32: calaba.v1.RestoreTempRoomResponse
+	(*MakeRoomPermanentResponse)(nil),                   // 33: calaba.v1.MakeRoomPermanentResponse
+	(*TempRoomResponse)(nil),                            // 34: calaba.v1.TempRoomResponse
+	(*SetRoomOrderRequest_RoomPosition)(nil),            // 35: calaba.v1.SetRoomOrderRequest.RoomPosition
+	(*SetRoomOrderRequest_CategoryPosition)(nil),        // 36: calaba.v1.SetRoomOrderRequest.CategoryPosition
+	(ScreenSharePreset)(0),                              // 37: calaba.v1.ScreenSharePreset
+	(*RoomMediaSettings)(nil),                           // 38: calaba.v1.RoomMediaSettings
+	(*timestamppb.Timestamp)(nil),                       // 39: google.protobuf.Timestamp
+	(*CalendarEvent)(nil),                               // 40: calaba.v1.CalendarEvent
 }
 var file_calaba_v1_room_proto_depIdxs = []int32{
 	1,  // 0: calaba.v1.RoomPermissionOverride.target_type:type_name -> calaba.v1.PermissionTargetType
-	35, // 1: calaba.v1.RoomMediaOverride.max_stream_preset:type_name -> calaba.v1.ScreenSharePreset
+	37, // 1: calaba.v1.RoomMediaOverride.max_stream_preset:type_name -> calaba.v1.ScreenSharePreset
 	0,  // 2: calaba.v1.Room.type:type_name -> calaba.v1.RoomType
-	36, // 3: calaba.v1.Room.media:type_name -> calaba.v1.RoomMediaSettings
-	4,  // 4: calaba.v1.Room.media_override:type_name -> calaba.v1.RoomMediaOverride
-	3,  // 5: calaba.v1.Room.permission_overrides:type_name -> calaba.v1.RoomPermissionOverride
-	37, // 6: calaba.v1.Room.created_at:type_name -> google.protobuf.Timestamp
-	37, // 7: calaba.v1.Room.last_message_at:type_name -> google.protobuf.Timestamp
-	37, // 8: calaba.v1.Room.voice_started_at:type_name -> google.protobuf.Timestamp
-	37, // 9: calaba.v1.Room.expires_at:type_name -> google.protobuf.Timestamp
-	37, // 10: calaba.v1.Room.archived_at:type_name -> google.protobuf.Timestamp
-	2,  // 11: calaba.v1.RoomNotificationSettings.level:type_name -> calaba.v1.NotificationLevel
-	37, // 12: calaba.v1.RoomNotificationSettings.muted_until:type_name -> google.protobuf.Timestamp
-	2,  // 13: calaba.v1.UpdateRoomNotificationSettingsRequest.level:type_name -> calaba.v1.NotificationLevel
-	37, // 14: calaba.v1.UpdateRoomNotificationSettingsRequest.muted_until:type_name -> google.protobuf.Timestamp
-	6,  // 15: calaba.v1.UpdateRoomNotificationSettingsResponse.settings:type_name -> calaba.v1.RoomNotificationSettings
-	2,  // 16: calaba.v1.WorkspaceNotificationSettings.level:type_name -> calaba.v1.NotificationLevel
-	37, // 17: calaba.v1.WorkspaceNotificationSettings.muted_until:type_name -> google.protobuf.Timestamp
-	2,  // 18: calaba.v1.WorkspaceNotificationSettings.task_level:type_name -> calaba.v1.NotificationLevel
-	2,  // 19: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.level:type_name -> calaba.v1.NotificationLevel
-	37, // 20: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.muted_until:type_name -> google.protobuf.Timestamp
-	2,  // 21: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.task_level:type_name -> calaba.v1.NotificationLevel
-	9,  // 22: calaba.v1.UpdateWorkspaceNotificationSettingsResponse.settings:type_name -> calaba.v1.WorkspaceNotificationSettings
-	12, // 23: calaba.v1.CreateCategoryResponse.category:type_name -> calaba.v1.RoomCategory
-	12, // 24: calaba.v1.ListCategoriesResponse.categories:type_name -> calaba.v1.RoomCategory
-	12, // 25: calaba.v1.UpdateCategoryResponse.category:type_name -> calaba.v1.RoomCategory
-	33, // 26: calaba.v1.SetRoomOrderRequest.rooms:type_name -> calaba.v1.SetRoomOrderRequest.RoomPosition
-	34, // 27: calaba.v1.SetRoomOrderRequest.categories:type_name -> calaba.v1.SetRoomOrderRequest.CategoryPosition
-	5,  // 28: calaba.v1.SetRoomOrderResponse.rooms:type_name -> calaba.v1.Room
-	12, // 29: calaba.v1.SetRoomOrderResponse.categories:type_name -> calaba.v1.RoomCategory
-	0,  // 30: calaba.v1.CreateRoomRequest.type:type_name -> calaba.v1.RoomType
-	4,  // 31: calaba.v1.CreateRoomRequest.media_override:type_name -> calaba.v1.RoomMediaOverride
-	5,  // 32: calaba.v1.CreateRoomResponse.room:type_name -> calaba.v1.Room
-	5,  // 33: calaba.v1.ListRoomsResponse.rooms:type_name -> calaba.v1.Room
-	5,  // 34: calaba.v1.GetRoomResponse.room:type_name -> calaba.v1.Room
-	4,  // 35: calaba.v1.UpdateRoomRequest.media_override:type_name -> calaba.v1.RoomMediaOverride
-	37, // 36: calaba.v1.UpdateRoomRequest.expires_at:type_name -> google.protobuf.Timestamp
-	5,  // 37: calaba.v1.UpdateRoomResponse.room:type_name -> calaba.v1.Room
-	3,  // 38: calaba.v1.SetRoomPermissionsRequest.overrides:type_name -> calaba.v1.RoomPermissionOverride
-	5,  // 39: calaba.v1.SetRoomPermissionsResponse.room:type_name -> calaba.v1.Room
-	5,  // 40: calaba.v1.RestoreTempRoomResponse.room:type_name -> calaba.v1.Room
-	5,  // 41: calaba.v1.MakeRoomPermanentResponse.room:type_name -> calaba.v1.Room
-	5,  // 42: calaba.v1.TempRoomResponse.room:type_name -> calaba.v1.Room
-	38, // 43: calaba.v1.TempRoomResponse.event:type_name -> calaba.v1.CalendarEvent
-	44, // [44:44] is the sub-list for method output_type
-	44, // [44:44] is the sub-list for method input_type
-	44, // [44:44] is the sub-list for extension type_name
-	44, // [44:44] is the sub-list for extension extendee
-	0,  // [0:44] is the sub-list for field type_name
+	38, // 3: calaba.v1.Room.media:type_name -> calaba.v1.RoomMediaSettings
+	6,  // 4: calaba.v1.Room.media_override:type_name -> calaba.v1.RoomMediaOverride
+	5,  // 5: calaba.v1.Room.permission_overrides:type_name -> calaba.v1.RoomPermissionOverride
+	39, // 6: calaba.v1.Room.created_at:type_name -> google.protobuf.Timestamp
+	39, // 7: calaba.v1.Room.last_message_at:type_name -> google.protobuf.Timestamp
+	39, // 8: calaba.v1.Room.voice_started_at:type_name -> google.protobuf.Timestamp
+	39, // 9: calaba.v1.Room.expires_at:type_name -> google.protobuf.Timestamp
+	39, // 10: calaba.v1.Room.archived_at:type_name -> google.protobuf.Timestamp
+	2,  // 11: calaba.v1.Room.recording_mode:type_name -> calaba.v1.RecordingMode
+	4,  // 12: calaba.v1.RoomNotificationSettings.level:type_name -> calaba.v1.NotificationLevel
+	39, // 13: calaba.v1.RoomNotificationSettings.muted_until:type_name -> google.protobuf.Timestamp
+	4,  // 14: calaba.v1.UpdateRoomNotificationSettingsRequest.level:type_name -> calaba.v1.NotificationLevel
+	39, // 15: calaba.v1.UpdateRoomNotificationSettingsRequest.muted_until:type_name -> google.protobuf.Timestamp
+	8,  // 16: calaba.v1.UpdateRoomNotificationSettingsResponse.settings:type_name -> calaba.v1.RoomNotificationSettings
+	4,  // 17: calaba.v1.WorkspaceNotificationSettings.level:type_name -> calaba.v1.NotificationLevel
+	39, // 18: calaba.v1.WorkspaceNotificationSettings.muted_until:type_name -> google.protobuf.Timestamp
+	4,  // 19: calaba.v1.WorkspaceNotificationSettings.task_level:type_name -> calaba.v1.NotificationLevel
+	4,  // 20: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.level:type_name -> calaba.v1.NotificationLevel
+	39, // 21: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.muted_until:type_name -> google.protobuf.Timestamp
+	4,  // 22: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.task_level:type_name -> calaba.v1.NotificationLevel
+	11, // 23: calaba.v1.UpdateWorkspaceNotificationSettingsResponse.settings:type_name -> calaba.v1.WorkspaceNotificationSettings
+	14, // 24: calaba.v1.CreateCategoryResponse.category:type_name -> calaba.v1.RoomCategory
+	14, // 25: calaba.v1.ListCategoriesResponse.categories:type_name -> calaba.v1.RoomCategory
+	14, // 26: calaba.v1.UpdateCategoryResponse.category:type_name -> calaba.v1.RoomCategory
+	35, // 27: calaba.v1.SetRoomOrderRequest.rooms:type_name -> calaba.v1.SetRoomOrderRequest.RoomPosition
+	36, // 28: calaba.v1.SetRoomOrderRequest.categories:type_name -> calaba.v1.SetRoomOrderRequest.CategoryPosition
+	7,  // 29: calaba.v1.SetRoomOrderResponse.rooms:type_name -> calaba.v1.Room
+	14, // 30: calaba.v1.SetRoomOrderResponse.categories:type_name -> calaba.v1.RoomCategory
+	0,  // 31: calaba.v1.CreateRoomRequest.type:type_name -> calaba.v1.RoomType
+	6,  // 32: calaba.v1.CreateRoomRequest.media_override:type_name -> calaba.v1.RoomMediaOverride
+	7,  // 33: calaba.v1.CreateRoomResponse.room:type_name -> calaba.v1.Room
+	7,  // 34: calaba.v1.ListRoomsResponse.rooms:type_name -> calaba.v1.Room
+	7,  // 35: calaba.v1.GetRoomResponse.room:type_name -> calaba.v1.Room
+	6,  // 36: calaba.v1.UpdateRoomRequest.media_override:type_name -> calaba.v1.RoomMediaOverride
+	39, // 37: calaba.v1.UpdateRoomRequest.expires_at:type_name -> google.protobuf.Timestamp
+	3,  // 38: calaba.v1.UpdateRoomRequest.continuous_recording:type_name -> calaba.v1.RecordingSetting
+	3,  // 39: calaba.v1.UpdateRoomRequest.meeting_autorecord:type_name -> calaba.v1.RecordingSetting
+	7,  // 40: calaba.v1.UpdateRoomResponse.room:type_name -> calaba.v1.Room
+	5,  // 41: calaba.v1.SetRoomPermissionsRequest.overrides:type_name -> calaba.v1.RoomPermissionOverride
+	7,  // 42: calaba.v1.SetRoomPermissionsResponse.room:type_name -> calaba.v1.Room
+	7,  // 43: calaba.v1.RestoreTempRoomResponse.room:type_name -> calaba.v1.Room
+	7,  // 44: calaba.v1.MakeRoomPermanentResponse.room:type_name -> calaba.v1.Room
+	7,  // 45: calaba.v1.TempRoomResponse.room:type_name -> calaba.v1.Room
+	40, // 46: calaba.v1.TempRoomResponse.event:type_name -> calaba.v1.CalendarEvent
+	47, // [47:47] is the sub-list for method output_type
+	47, // [47:47] is the sub-list for method input_type
+	47, // [47:47] is the sub-list for extension type_name
+	47, // [47:47] is the sub-list for extension extendee
+	0,  // [0:47] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_room_proto_init() }
@@ -2702,6 +2882,7 @@ func file_calaba_v1_room_proto_init() {
 	file_calaba_v1_event_proto_init()
 	file_calaba_v1_media_proto_init()
 	file_calaba_v1_room_proto_msgTypes[1].OneofWrappers = []any{}
+	file_calaba_v1_room_proto_msgTypes[2].OneofWrappers = []any{}
 	file_calaba_v1_room_proto_msgTypes[7].OneofWrappers = []any{}
 	file_calaba_v1_room_proto_msgTypes[10].OneofWrappers = []any{}
 	file_calaba_v1_room_proto_msgTypes[13].OneofWrappers = []any{}
@@ -2713,7 +2894,7 @@ func file_calaba_v1_room_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_room_proto_rawDesc), len(file_calaba_v1_room_proto_rawDesc)),
-			NumEnums:      3,
+			NumEnums:      5,
 			NumMessages:   32,
 			NumExtensions: 0,
 			NumServices:   0,

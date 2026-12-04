@@ -109,6 +109,14 @@ enum Permission {
   // write (member default); rename, move, trash and share one's own items.
   // 1 << 43 CANVAS_MANAGE: the structure of any item, the trash retention, empty the whole
   // trash; implies VIEW and WRITE.
+  // 1 << 44 VIEW_CONVERSATIONS (ADR-0181 §6.4): read every recorded conversation of a room —
+  // transcript, summary, search, audio (participants read the ones they heard without it). The
+  // first room bit from 1 << 32 on: room overrides (a role's or a person's) allow and deny it, also
+  // for ADMINISTRATOR, which does not include it (nobody has it by default; TS CONVERSATION_BITS,
+  // Go perm.ViewConversations). The workspace owner has it in public rooms, in private ones only
+  // with owner_sees_private; in a private room the roles' bit counts for nothing (only an allow
+  // override of the room); guests and bots never, whatever the overrides say. Only the workspace
+  // owner grants or revokes it, on roles and in room overrides.
   PERMISSION_MANAGE_RECORDINGS = -2147483648;
 }
 

@@ -116,9 +116,15 @@ type PlanLimits struct {
 	// corporate_identity: zero, a client that does not know the field and an older custom plan mean
 	// «no». Set by the plan kind (PLAN_*_LIMITS on the operator's server) or a custom plan; a
 	// superadmin override of Team / Business cannot change it.
-	Ai            bool `protobuf:"varint,41,opt,name=ai,proto3" json:"ai,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Ai bool `protobuf:"varint,41,opt,name=ai,proto3" json:"ai,omitempty"`
+	// Continuous room recording (ADR-0181, mode A) is Business only (owner): the workspace key
+	// (Workspace.crr_enabled) can be switched on, and rooms are recorded, only while the plan has it.
+	// A positive flag like ai: zero, an older client and an older custom plan mean «no». Set by the
+	// plan kind (PLAN_*_LIMITS) or a custom plan; a superadmin override of Team / Business cannot
+	// change it.
+	ContinuousRecording bool `protobuf:"varint,42,opt,name=continuous_recording,json=continuousRecording,proto3" json:"continuous_recording,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *PlanLimits) Reset() {
@@ -340,6 +346,13 @@ func (x *PlanLimits) GetAi() bool {
 	return false
 }
 
+func (x *PlanLimits) GetContinuousRecording() bool {
+	if x != nil {
+		return x.ContinuousRecording
+	}
+	return false
+}
+
 // The plan of a workspace as members see it (Workspace.plan).
 type WorkspacePlan struct {
 	state                protoimpl.MessageState         `protogen:"open.v1"`
@@ -440,7 +453,7 @@ var File_calaba_v1_plan_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_plan_proto_rawDesc = "" +
 	"\n" +
-	"\x14calaba/v1/plan.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15calaba/v1/media.proto\x1a\x18calaba/v1/identity.proto\"\xe9\b\n" +
+	"\x14calaba/v1/plan.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15calaba/v1/media.proto\x1a\x18calaba/v1/identity.proto\"\x9c\t\n" +
 	"\n" +
 	"PlanLimits\x120\n" +
 	"\x14board_forms_disabled\x18! \x01(\bR\x12boardFormsDisabled\x121\n" +
@@ -473,7 +486,8 @@ const file_calaba_v1_plan_proto_rawDesc = "" +
 	"temp_rooms\x18# \x01(\rR\ttempRooms\x12\x1a\n" +
 	"\bcanvases\x18% \x01(\rR\bcanvases\x12-\n" +
 	"\x12corporate_identity\x18( \x01(\bR\x11corporateIdentity\x12\x0e\n" +
-	"\x02ai\x18) \x01(\bR\x02aiJ\x04\b\x18\x10\x19J\x04\b\x19\x10\x1aJ\x04\b\x1a\x10\x1b\"\xde\x02\n" +
+	"\x02ai\x18) \x01(\bR\x02ai\x121\n" +
+	"\x14continuous_recording\x18* \x01(\bR\x13continuousRecordingJ\x04\b\x18\x10\x19J\x04\b\x19\x10\x1aJ\x04\b\x1a\x10\x1b\"\xde\x02\n" +
 	"\rWorkspacePlan\x12#\n" +
 	"\x04plan\x18\x01 \x01(\x0e2\x0f.calaba.v1.PlanR\x04plan\x12-\n" +
 	"\x06limits\x18\x02 \x01(\v2\x15.calaba.v1.PlanLimitsR\x06limits\x12;\n" +
