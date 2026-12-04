@@ -43,6 +43,8 @@ import {
   RoomSchema,
   RoomType,
   TaskActivitySchema,
+  TaskStatusSpanSchema,
+  TaskStatusSpansResponseSchema,
   TaskApprovalDecision,
   TaskApprovalState,
   TaskApproverSchema,
@@ -1664,7 +1666,7 @@ export class BoardsMock {
     this.tasks.set(id, t);
     this.roomTask.set(roomId, id);
     if (req.parentId) this.bumpParent(req.parentId);
-    this.journal(t, userId, 'created', {}, { title });
+    this.journal(t, userId, 'created', {}, { title, status_id: status.id, status_type: TYPE_TOKEN[status.type] ?? '' });
     this.emitTask(t, 'taskCreate');
     const assigned = new Set(task.assignees.map((a) => a.userId).filter((u) => u !== userId));
     if (assigned.size) this.emitTask(t, 'taskUpdate', { kind: TaskNoticeKind.ASSIGNED, actor: userId, to: assigned });
@@ -2114,6 +2116,24 @@ export class BoardsMock {
       items: page.map((x) => ('message' in x ? { message: x.message } : { activity: x.activity })),
       hasMore: start + n < all.length,
     };
+  }
+
+  /** GET /tasks/{id}/status-spans: the status periods of the task, oldest first (`to` unset = open). */
+  statusSpans(id: string, userId: string): MessageInitShape<typeof TaskStatusSpansResponseSchema>['spans'] {
+    this.taskFor(id, userId); // 404 for a task the caller does not see
+    const rows: { boardId: string; statusId: string; from: Timestamp; to?: Timestamp }[] = [];
+    const acts = this.activity
+      .filter((a) => a.taskId === id && (a.kind === 'created' || a.kind === 'status' || a.kind === 'moved_board'))
+      .sort((a, b) => (a.createdAt && b.createdAt ? timestampMs(a.createdAt) - timestampMs(b.createdAt) : a.id.localeCompare(b.id)));
+    for (const a of acts) {
+      const statusId = (a.after as JsonObject | undefined)?.['status_id'];
+      if (typeof statusId !== 'string' || !statusId || !a.createdAt) continue;
+      const last = rows.at(-1);
+      if (last && last.statusId === statusId) continue; // the period goes on
+      if (last) last.to = a.createdAt;
+      rows.push({ boardId: a.boardId, statusId, from: a.createdAt });
+    }
+    return rows.map((r) => create(TaskStatusSpanSchema, r));
   }
 
   /** GET /me/tasks. */

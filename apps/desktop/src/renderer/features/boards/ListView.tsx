@@ -24,6 +24,7 @@ import { memberName } from '../../stores/workspaces';
 import { AssigneeStack } from './AssigneeStack';
 import { LabelsOverflow, stopClick, type LabelItem } from './LabelsOverflow';
 import { AssigneeMenu, DateMenu, LabelMenu, MemberAvatar, PriorityMenu, StatusMenu, useToday } from './menus';
+import { StatusSpansTip } from './StatusSpansTip';
 import { doneType, hasBit, mayArchiveTask, mayEditTask, sortedStatuses, CREATE_TASKS, MANAGE_BOARD } from './model';
 import { ApprovalTag } from './Approvals';
 import { PointsBadge } from './PointsBadge';
@@ -853,11 +854,13 @@ export const ListRow = memo(function ListRow({
           </span>
         ) : null}
         {rowPropOn(mask, 'status') ? (
-        <StatusMenu boardId={boardId} value={task.statusId} blocked={blocked} overridable={manage} onPick={(s) => void pickStatus(id, s, manage)} {...req('status')}>
-          <button type="button" onClick={stop} disabled={!canEdit} className={cx(cell, 'size-6')} aria-label={t('boards.f.status')} data-testid="row-status">
-            <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
-          </button>
-        </StatusMenu>
+        <StatusSpansTip taskId={id}>
+          <StatusMenu boardId={boardId} value={task.statusId} blocked={blocked} overridable={manage} onPick={(s) => void pickStatus(id, s, manage)} {...req('status')}>
+            <button type="button" onClick={stop} disabled={!canEdit} className={cx(cell, 'size-6')} aria-label={t('boards.f.status')} data-testid="row-status">
+              <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
+            </button>
+          </StatusMenu>
+        </StatusSpansTip>
         ) : null}
         <UnreadDot id={id} />
         <span className={cx('min-w-0 flex-1 truncate mobile:line-clamp-2 mobile:whitespace-normal mobile:text-body mobile:[overflow-wrap:anywhere]', done ? 'text-muted' : 'text-fg')}>{task.title}</span>

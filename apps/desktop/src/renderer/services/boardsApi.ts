@@ -58,6 +58,7 @@ import {
   TaskActivityPageSchema,
   TaskApprovalRequestSchema,
   TaskFilterSchema,
+  TaskStatusSpansResponseSchema,
   TaskResponseSchema,
   TaskMentionAccessResponseSchema,
   UpdateBoardLabelRequestSchema,
@@ -267,6 +268,8 @@ export const boardsApi = {
     /** only (ADR-0091 §3): `journal` — journal entries only, `comments` — messages only; a server without it sends both. */
     activity: (taskId: string, p: { before?: string; limit?: number; only?: 'journal' | 'comments' } = {}, signal?: AbortSignal) =>
       call('GET', `/api/tasks/${taskId}/activity${qs({ before: p.before, limit: p.limit, only: p.only })}`, TaskActivityPageSchema, undefined, signal),
+    /** The periods in each status, oldest first (to empty = the open one); the «время в статусе» tooltip. */
+    statusSpans: (taskId: string, signal?: AbortSignal) => call('GET', `/api/tasks/${taskId}/status-spans`, TaskStatusSpansResponseSchema, undefined, signal),
     /** Live tasks of every board the caller sees, by key and words (the relation picker); `state` — completion (server default all). */
     search: (workspaceId: string, q: string, p: { state?: Completion; limit?: number } = {}, signal?: AbortSignal) =>
       call('GET', `/api/workspaces/${workspaceId}/tasks/search${qs({ q, state: p.state, limit: p.limit })}`, SearchTasksResponseSchema, undefined, signal),

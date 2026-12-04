@@ -217,6 +217,11 @@ type TipProps = {
   shortcut?: string | undefined;
   children: ReactNode;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  /**
+   * Rich content (a list, a small table): the bubble is a column that stretches to its widest
+   * row with the card radius, instead of the one-line pill — the label then brings its own rows.
+   */
+  block?: boolean;
 };
 
 /** How a lazy Tip woke up: what to replay on the freshly mounted Radix trigger. */
@@ -276,7 +281,7 @@ export function Tip(props: TipProps): ReactNode {
   });
 }
 
-function LiveTip({ label, shortcut, children, side = 'top', wake }: TipProps & { wake: TipWake | null }): ReactNode {
+function LiveTip({ label, shortcut, children, side = 'top', block = false, wake }: TipProps & { wake: TipWake | null }): ReactNode {
   const trigger = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
   // A workspace app is open: the pointer leaving the trigger usually lands on a native view (the
@@ -309,7 +314,10 @@ function LiveTip({ label, shortcut, children, side = 'top', wake }: TipProps & {
           side={side}
           sideOffset={6}
           collisionPadding={8}
-          className="tip mat-popover anim-in z-[var(--z-tooltip)] flex max-w-72 items-center gap-2 rounded-[var(--radius-row)] px-2 py-1 text-caption text-fg"
+          className={cx(
+            'tip mat-popover anim-in z-[var(--z-tooltip)] flex max-w-72 items-center gap-2 rounded-[var(--radius-row)] px-2 py-1 text-caption text-fg',
+            block && 'flex-col items-stretch gap-0 rounded-[var(--radius-card)] px-1.5 py-1.5',
+          )}
         >
           {label}
           {shortcut ? (

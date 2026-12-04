@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { create } from '@bufbuild/protobuf';
 import { TimestampSchema } from '@bufbuild/protobuf/wkt';
-import { FileMetaSchema, TaskAssigneeSchema, TaskNoticeKind, TaskReleaseSchema } from '@calaba/protocol';
+import { FileMetaSchema, TaskActivitySchema, TaskAssigneeSchema, TaskNoticeKind, TaskReleaseSchema } from '@calaba/protocol';
 import AxeBuilder from '@axe-core/playwright';
 import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { IDS, startMockServer, type MockServer } from '../e2e-support/mock-server';
@@ -408,6 +408,34 @@ export function seedRecentNotices(mock: MockServer): void {
   // CBF-223: CAL-4 was opened 20 minutes ago, MKT-2 yesterday; CAL-3 never.
   mock.boards.seedOpened(anna, 'CAL-4', NOW.getTime() - 20 * 60_000);
   mock.boards.seedOpened(anna, 'MKT-2', NOW.getTime() - 26 * 3600_000);
+}
+
+/**
+ * CAL-3's status history for the «время в статусе» tooltip: created in «Backlog» (14 Jan 08:06),
+ * moved to «Todo» at 09:30, to «В работе» at 15:00 (the seeded rule entry) — where it still is at
+ * NOW (15 Jan 13:30 MSK). Written straight into the mock after open(): the created entry gets its
+ * status (the server always journals one), the «Todo» move joins the journal.
+ */
+export function seedStatusSpans(mock: MockServer): void {
+  const t = mock.boards.taskByKey('CAL-3');
+  if (!t) throw new Error('no CAL-3');
+  const board = mock.boards.getBoard(t.task.boardId, IDS.users.anna);
+  const st = (name: string): string => board.statuses.find((s) => s.name === name)?.id ?? '';
+  const at = (iso: string) => create(TimestampSchema, { seconds: BigInt(Math.floor(Date.parse(iso) / 1000)) });
+  const made = mock.boards.activity.find((a) => a.taskId === t.task.id && a.kind === 'created');
+  if (made) made.after = { ...made.after, status_id: st('Backlog'), status_type: 'backlog' };
+  mock.boards.activity.push(
+    create(TaskActivitySchema, {
+      id: '00000000-0000-7000-8000-0000000c0001',
+      taskId: t.task.id,
+      boardId: t.task.boardId,
+      actorId: IDS.users.anna,
+      kind: 'status',
+      before: { status_id: st('Backlog'), status_type: 'backlog' },
+      after: { status_id: st('Todo'), status_type: 'unstarted' },
+      createdAt: at('2026-01-14T09:30:00Z'),
+    }),
+  );
 }
 
 /**
