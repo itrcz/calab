@@ -1700,7 +1700,7 @@ test('m-boards-list', async ({ page }) => {
   await page.getByTestId('archive-back').tap();
   await expect(page.getByTestId('list-row').filter({ hasText: 'CAL-4' })).toHaveCount(1);
   // A long press on a task row: the task menu as the centred card; the task does not open.
-  await longPress(page.getByTestId('list-row').filter({ hasText: 'CAL-3' }));
+  await longPress(page.locator('[data-testid=list-row]:not([data-context])').filter({ hasText: 'CAL-3' }));
   await expect(page.getByTestId('task-context-menu')).toBeVisible();
   await expectMenuCard(page, 'm-task-menu', true);
   await expect(page.getByTestId('task-panel')).toHaveCount(0);
@@ -1724,6 +1724,20 @@ test('m-boards-list', async ({ page }) => {
   await page.getByPlaceholder('Найти задачу…').fill('Оферта');
   await expect(page.getByTestId('picker-option').filter({ hasText: 'Оферта' })).toHaveCount(4);
   await checkpoint(page, 'm-boards-relation-picker', { axe: false });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  // CBF-251: «Превратить в проект» in the task screen's «⋯» asks first; on «Превратить» the task
+  // (now archived) closes, its subtask stays on the board.
+  await panel.getByTestId('panel-more').tap();
+  await expect(page.getByTestId('panel-convert')).toBeVisible();
+  await checkpoint(page, 'm-boards-task-more', { snapshot: false, axe: false });
+  await page.getByTestId('panel-convert').tap();
+  const convert = page.getByRole('alertdialog').or(page.getByRole('dialog')).last();
+  await expect(convert).toContainText('в проект');
+  await checkpoint(page, 'm-boards-task-convert-confirm', { snapshot: false, axe: false });
+  await convert.getByRole('button', { name: 'Превратить в проект' }).tap();
+  await expect(page.getByTestId('task-panel')).toHaveCount(0);
+  await expect(page.getByTestId('list-row').filter({ hasText: 'CAL-3' })).toHaveCount(0);
 });
 
 // Board #115: the bot's «act on your behalf» request in the task screen and its window.

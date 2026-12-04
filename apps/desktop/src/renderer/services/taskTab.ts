@@ -1,6 +1,7 @@
 import type { Task } from '@calaba/protocol';
 import type { MouseEvent } from 'react';
 import { isMobileNow } from '../lib/mobile';
+import { WEB_BUILD, openInBrowserTab, taskPath } from '../lib/newTab';
 import { useBoards } from '../stores/boards';
 import { useBoardsUi } from '../stores/boardsUi';
 import { useTaskTabs, type TaskTab } from '../stores/taskTabs';
@@ -36,7 +37,9 @@ export function wantsTab(e?: TabClickEvent | null): boolean {
  */
 export function openTaskOrTab(task: Pick<Task, 'id' | 'workspaceId' | 'boardId'>, e?: TabClickEvent | null): boolean {
   if (wantsTab(e)) {
-    openInTab(task.id, task.workspaceId, task.boardId);
+    const key = useBoards.getState().tasks[task.id]?.key;
+    if (WEB_BUILD && key) openInBrowserTab(taskPath(key));
+    else openInTab(task.id, task.workspaceId, task.boardId);
     return true;
   }
   openTaskAnywhere(task);

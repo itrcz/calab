@@ -212,7 +212,7 @@ export function MoreRow({ workspaceId }: { workspaceId: string }): ReactNode {
           <Popover.Trigger asChild>
             <button
               type="button"
-              className={cx('flex w-full items-center gap-2 rounded-[var(--radius-card)] text-left text-list text-muted hover:text-fg data-[state=open]:bg-active data-[state=open]:text-fg mobile:gap-3 mobile:rounded-none', BOARD_ROW, ROW_HOVER)}
+              className={cx('flex w-full items-center gap-2 rounded-[var(--radius-card)] text-left text-list text-muted hover:text-fg data-[state=open]:bg-active data-[state=open]:text-fg mobile:gap-3 mobile:rounded-none', BOARD_ROW, ROW_HOVER, 'focus-visible:bg-row-hover')}
               data-testid="boards-more"
             >
               <span className="grid shrink-0 place-items-center mobile:size-10 mobile:rounded-full mobile:bg-[var(--color-fill)]">

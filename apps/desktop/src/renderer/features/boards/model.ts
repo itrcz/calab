@@ -83,6 +83,15 @@ export function mayArchiveTask(t: Pick<Task, 'createdBy' | 'archivedAt'>, perms:
   return !t.archivedAt && mayRestoreTask(t, perms, me);
 }
 
+/**
+ * «Превратить в проект» (ADR-0175 §7): a live top-level task (with or without subtasks — the server
+ * converts both; a task-scoped viewer is excluded by the caller), on a board with the projects
+ * feature, for a MANAGE_BOARD viewer. The server decides; this only hides the item.
+ */
+export function mayConvertToProject(t: Pick<Task, 'parentId' | 'archivedAt'>, perms: bigint | undefined, projectsOn: boolean): boolean {
+  return projectsOn && !t.parentId && !t.archivedAt && hasBit(perms, MANAGE_BOARD);
+}
+
 export const sortedStatuses = (b: Pick<Board, 'statuses'> | undefined): BoardStatus[] => [...(b?.statuses ?? [])].sort((x, y) => x.position - y.position);
 
 export const doneType = (type: BoardStatusType | undefined): boolean => type === BoardStatusType.COMPLETED || type === BoardStatusType.CANCELLED;

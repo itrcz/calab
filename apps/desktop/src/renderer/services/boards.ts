@@ -1400,17 +1400,32 @@ export const updateProject = (boardId: string, id: string, init: Parameters<type
   projectCall(boardsApi.projects.update(boardId, id, init));
 export const deleteProject = (boardId: string, id: string): Promise<boolean> => projectCall(boardsApi.projects.remove(boardId, id)).then((b) => !!b);
 
-/** «Превратить в проект» (ADR-0175 §7): true when the server took it; the moved subtasks come as TASK_UPDATE. */
+const converting = new Set<string>();
+
+/**
+ * «Превратить в проект» (ADR-0175 §7): true when the server took it; the moved subtasks come as
+ * TASK_UPDATE. The conversion archives the task, so — as «Архивировать» — it leaves the store and
+ * its open view closes (the server's TASK_DELETE alone leaves the panel on a task that is gone: an
+ * endless spinner). One request per task at a time.
+ */
 export async function convertTaskToProject(taskId: string): Promise<boolean> {
+  if (converting.has(taskId)) return false;
+  converting.add(taskId);
   try {
     const r = await boardsApi.tasks.convertToProject(taskId);
-    if (r.board) useBoards.getState().upsertBoard(r.board);
+    const s = useBoards.getState();
+    if (r.board) s.upsertBoard(r.board);
+    s.removeTask(taskId);
+    s.dropRecent(taskId);
+    if (useBoardsUi.getState().taskId === taskId) useBoardsUi.getState().openTask(null);
     toast.success(t('projects.converted', { name: r.project?.name ?? '', n: r.moved }));
     return true;
   } catch (e) {
     if (e instanceof ApiError && e.status === 403) toast.error(t('boards.err.forbidden'));
     else projectFail(e);
     return false;
+  } finally {
+    converting.delete(taskId);
   }
 }
 

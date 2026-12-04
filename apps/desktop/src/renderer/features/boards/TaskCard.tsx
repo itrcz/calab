@@ -19,6 +19,7 @@ import { ProjectIcon } from './ProjectIcon';
 import { AssigneeStack } from './AssigneeStack';
 import { LabelsOverflow, stopClick } from './LabelsOverflow';
 import { MARK_KINDS, MarkAsPicker, type MarkKind } from './MarkAsMenu';
+import { useTaskAux } from '../../lib/newTab';
 import { openInTab, tabClick } from './TaskTabs';
 import { AssigneeMenu, DateMenu, LabelMenu, PriorityMenu, StatusMenu, useToday } from './menus';
 import { doneType, hasBit, mayArchiveTask, mayEditTask, CREATE_TASKS, MANAGE_BOARD } from './model';
@@ -95,6 +96,7 @@ export const TaskCard = memo(function TaskCard({
     [id, boardId, workspaceId],
   );
 
+  const aux = useTaskAux(task?.key);
   if (!task) return null;
   const on = (f: BoardFeature): boolean => featureOn(disabled, f);
   const canEdit = mayEditTask(task, perms, me);
@@ -136,6 +138,7 @@ export const TaskCard = memo(function TaskCard({
       data-task={id}
       data-key={task.key}
       onClick={onClick}
+      {...aux}
       onPointerDownCapture={onPointerDownCapture}
       onDragOver={onDragOver}
       onDragLeave={() => setDropOver(false)}

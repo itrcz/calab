@@ -13,7 +13,7 @@ import { useTaskSearch } from '../../stores/taskSearch';
 import { ROW_HOVER } from '../shell/ColumnHeader';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { ShowSub, searchKey } from './SidebarMore';
-import { ACT, BOARD_ROW, ROW_MORE } from './sidebarRow';
+import { ACT, BOARD_ROW, ROW_FOCUS, ROW_MORE } from './sidebarRow';
 
 /**
  * A saved task search in the boards column's top block (ADR-0139, ADR-0180: in my order with «Мои
@@ -58,7 +58,7 @@ export const SavedRow = memo(function SavedRow({ id, workspaceId }: { id: string
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild disabled={mobile}>
-        <div {...longPress} className={cx('group/board relative flex items-center rounded-[var(--radius-card)] mobile:rounded-none', BOARD_ROW, active ? 'bg-active' : ROW_HOVER)} data-testid="saved-search">
+        <div {...longPress} className={cx('group/board relative flex items-center rounded-[var(--radius-card)] mobile:rounded-none', BOARD_ROW, active ? 'bg-active' : cx(ROW_HOVER, ROW_FOCUS))} data-testid="saved-search">
           <button
             type="button"
             onClick={open}

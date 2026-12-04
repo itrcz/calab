@@ -155,7 +155,8 @@ export interface SidebarOptions {
   sharedEdit: boolean;
   /**
    * The open board: a collapsed group (or the collapsed «Скрытые») still shows its row, so the
-   * highlight stays in sight. A board is never drawn twice for it: a hidden board lives only in
+   * highlight stays in sight — only while the board is in sight nowhere else, and once (CBF-255:
+   * an open starred board was drawn again under its collapsed group). A hidden board lives only in
    * «Скрытые».
    */
   keep: string;
@@ -194,7 +195,8 @@ export function sidebarTokens(boards: readonly SidebarBoard[], categories: reado
           else {
             out.push(`d:${it.id}`);
             const shut = !!o.sections[`folder:${it.id}`];
-            for (const id of it.boards) if (!shut || id === o.keep) out.push(`g:${id}`);
+            for (const id of it.boards) if (!shut) out.push(`g:${id}`);
+            else if (id === o.keep) out.push(`${KEPT}g:${id}`);
           }
         }
         if (o.draft) out.push('n');
@@ -212,7 +214,8 @@ export function sidebarTokens(boards: readonly SidebarBoard[], categories: reado
     if (off(item) || (key === null && !c.rooms.length)) continue;
     const out = [key === null ? 'U' : folder ? `t:${folder}` : `h:${key}`];
     const shut = key === null ? sec('all') : folder ? !!o.sections[`folder:${folder}`] : !!o.collapsedCats[key];
-    for (const id of c.rooms) if (!shut || id === o.keep) out.push(`b:${id}`);
+    for (const id of c.rooms) if (!shut) out.push(`b:${id}`);
+    else if (id === o.keep) out.push(`${KEPT}b:${id}`);
     blocks.set(item, out);
   }
   const keys = groupKeys(categories, folders);
@@ -221,9 +224,29 @@ export function sidebarTokens(boards: readonly SidebarBoard[], categories: reado
   if (hidden.length && !o.hiddenKeys.includes('hidden')) {
     out.push(`H:${hidden.length}`);
     const open = sec('hidden');
-    for (const id of boardLayout(hidden, categories, false).flatMap((c) => c.rooms)) if (open || id === o.keep) out.push(`x:${id}`);
+    for (const id of boardLayout(hidden, categories, false).flatMap((c) => c.rooms)) if (open) out.push(`x:${id}`);
+    else if (id === o.keep) out.push(`${KEPT}x:${id}`);
   }
-  return out;
+  return keepOnce(out, o.keep);
+}
+
+/** Marks a row a collapsed group holds only for the open board (sidebarTokens, `keep`). */
+const KEPT = '~';
+
+/**
+ * The open board in sight exactly once: drawn in an open group or «Избранное» — the collapsed
+ * groups drop it; else the first collapsed group holding it keeps it, the others drop it.
+ */
+function keepOnce(tokens: string[], keep: string): string[] {
+  if (!keep) return tokens;
+  const row = (t: string): boolean => /^[bfgx]:/.test(t) && t.slice(2) === keep;
+  let seen = tokens.some(row);
+  return tokens.flatMap((t) => {
+    if (!t.startsWith(KEPT)) return [t];
+    if (seen) return [];
+    seen = true;
+    return [t.slice(KEPT.length)];
+  });
 }
 
 /** The wire shape of SetBoardOrderRequest.boards from room-order placements. */

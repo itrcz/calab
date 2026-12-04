@@ -72,7 +72,7 @@ describe('the boards sidebar groups (ADR-0180)', () => {
     ];
     const folders = [{ id: 'f1', position: 1 }, { id: 'f2', position: 3 }];
     expect(tok(list, [], {}, folders).slice(0, 7)).toEqual(['F', 'f:a', 'd:f1', 'g:c', 'g:b', 'f:d', 'd:f2']);
-    expect(tok(list, [], { sections: { 'folder:f1': true }, keep: 'b' }, folders).slice(0, 6)).toEqual(['F', 'f:a', 'd:f1', 'g:b', 'f:d', 'd:f2']);
+    expect(tok(list, [], { sections: { 'folder:f1': true, 'all:w': true }, keep: 'b' }, folders).slice(0, 6)).toEqual(['F', 'f:a', 'd:f1', 'g:b', 'f:d', 'd:f2']);
     expect(tok([], [], { draft: true })).toEqual(['F', 'n']);
     expect(tok([], [], {}, [{ id: 'f1', position: 0 }])).toEqual(['F', 'd:f1']);
   });
@@ -115,6 +115,19 @@ describe('the boards sidebar groups (ADR-0180)', () => {
         expect(twice.every((id) => id === 's')).toBe(true);
       }
     }
+  });
+
+  it('the open board is in sight once: an open «Избранное» holds it, the collapsed groups do not (CBF-255)', () => {
+    const list = [b('a', 0, { favorite: true }), b('d', 1, { favorite: true, favoriteFolderId: 'f1' }), b('m', 2, { categoryId: 'c1' })];
+    const folders = [{ id: 'f1', position: 1 }];
+    // «Без категории» collapsed, «Избранное» open: «a» only there.
+    expect(tok(list, cats, { keep: 'a', sections: { 'all:w': true } }, folders)).toEqual(['F', 'f:a', 'd:f1', 'g:d', 'U', 'h:c1', 'b:m']);
+    // «Избранное» collapsed too: «a» stays under «Без категории».
+    expect(tok(list, cats, { keep: 'a', sections: { 'all:w': true, 'fav:w': true } }, folders)).toEqual(['F', 'U', 'b:a', 'h:c1', 'b:m']);
+    // Its folder and its group both collapsed: once, in the first of them.
+    expect(tok(list, cats, { keep: 'd', sections: { 'all:w': true, 'folder:f1': true } }, folders)).toEqual(['F', 'f:a', 'd:f1', 'g:d', 'U', 'h:c1', 'b:m']);
+    // Its folder collapsed, its group open: in the group only.
+    expect(tok(list, cats, { keep: 'd', sections: { 'folder:f1': true } }, folders)).toEqual(['F', 'f:a', 'd:f1', 'U', 'b:a', 'b:d', 'h:c1', 'b:m']);
   });
 
   it('my order of the groups; a new group stays next to its shared neighbour; edit mode keeps the shared order', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CREATE_TASKS, EDIT_TASKS, MANAGE_BOARD, VIEW_BOARD, mayEditBoardItems, settingsEntryTab, settingsTabShown } from './model';
+import { CREATE_TASKS, EDIT_TASKS, MANAGE_BOARD, VIEW_BOARD, mayConvertToProject, mayEditBoardItems, settingsEntryTab, settingsTabShown } from './model';
 
 // CBF-73: statuses, labels and milestones are EDIT_TASKS'; settings and access stay MANAGE_BOARD's.
 describe('board settings by rights (CBF-73)', () => {
@@ -29,5 +29,23 @@ describe('board settings by rights (CBF-73)', () => {
     expect(settingsEntryTab(member)).toBeNull();
     expect(settingsEntryTab(undefined)).toBeNull();
     for (const id of [...items, ...rest]) expect(settingsTabShown(id, member)).toBe(false);
+  });
+});
+
+// CBF-251: «Превратить в проект» — a live top-level task, MANAGE_BOARD, projects on (as the server:
+// subtasks are not required).
+describe('mayConvertToProject (CBF-251)', () => {
+  const manager = VIEW_BOARD | MANAGE_BOARD;
+  const parent = { parentId: '', archivedAt: undefined };
+
+  it('is shown to a manager for a top-level task, with or without subtasks', () => {
+    expect(mayConvertToProject(parent, manager, true)).toBe(true);
+  });
+
+  it('is hidden without MANAGE_BOARD, with the feature off, for a subtask or an archived task', () => {
+    expect(mayConvertToProject(parent, VIEW_BOARD | EDIT_TASKS, true)).toBe(false);
+    expect(mayConvertToProject(parent, manager, false)).toBe(false);
+    expect(mayConvertToProject({ ...parent, parentId: 'p' }, manager, true)).toBe(false);
+    expect(mayConvertToProject({ ...parent, archivedAt: new Date() as never }, manager, true)).toBe(false);
   });
 });

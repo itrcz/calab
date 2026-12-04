@@ -1,3 +1,4 @@
+import { confirmAction } from '../../components/Confirm';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { BoardFeature, MessageKind, Permission, TaskPriority, TaskRelationKind, WorkspaceRole, taskRoomPermissions, type Board, type FileMeta, type Room, type Task, BoardStatusType } from '@calaba/protocol';
 import {
@@ -10,6 +11,7 @@ import {
   CopyPlus,
   Crown,
   Ellipsis,
+  FolderKanban,
   FolderInput,
   GitFork,
   Link2,
@@ -38,6 +40,7 @@ import { useChatView } from '../chat/chatView';
 import { subscribeRooms } from '../../services/gateway';
 import {
   archiveTask,
+  convertTaskToProject,
   copyTaskLink,
   createTask,
   duplicateTask,
@@ -96,9 +99,10 @@ import { AssigneeMenu, ChoiceMenu, DateMenu, EstimateMenu, LabelMenu, MemberAvat
 import { StatusSpansTip } from './StatusSpansTip';
 import { ProjectIcon } from './ProjectIcon';
 import { taskChoices } from './taskChoices';
-import { doneType, editLockKey, hasBit, mayArchiveTask, mayEditTask, mayRestoreTask, CREATE_TASKS, MANAGE_BOARD } from './model';
-import { useDisabledFeatures, useEstimateScale } from './useBoardView';
+import { doneType, editLockKey, hasBit, mayArchiveTask, mayConvertToProject, mayEditTask, mayRestoreTask, CREATE_TASKS, MANAGE_BOARD } from './model';
+import { useDisabledFeatures, useEstimateScale, useFeatureOn } from './useBoardView';
 import { useBoardScoped, useTaskPerms } from './useTaskPerms';
+import { auxOpenProps, taskPath, useTaskAux } from '../../lib/newTab';
 import { fittingFiles } from '../../services/uploadLimit';
 import { PRIORITY_LABEL, PriorityIcon, StatusIcon, formatDue, isOverdue } from './visuals';
 
@@ -220,7 +224,7 @@ function PanelHeader({ task, boardName, perms, scoped, onClose }: { task: Task; 
       {parent ? (
         <>
           <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden />
-          <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} className="shrink-0 rounded-[var(--radius-icon)] px-1 text-caption tabular-nums text-muted hover:bg-hover hover:text-fg mobile:tap-h" data-testid="panel-crumb-parent">
+          <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} {...auxOpenProps(taskPath(parent.key))} className="shrink-0 rounded-[var(--radius-icon)] px-1 text-caption tabular-nums text-muted hover:bg-hover hover:text-fg mobile:tap-h" data-testid="panel-crumb-parent">
             {parent.key}
           </button>
         </>
@@ -285,6 +289,11 @@ export const ArchivedBanner = memo(function ArchivedBanner({ task }: { task: Tas
   );
 });
 
+/** «Превратить в проект»: asks first (the task is archived, the subtasks leave it), then converts. */
+async function convert(task: Task): Promise<void> {
+  if (await confirmAction(t('projects.convertTitle', { title: task.title }), t('projects.convertText'), t('projects.convert'), 'primary')) await convertTaskToProject(task.id);
+}
+
 /** The task's «⋯»: duplicate, move to a board, archive. */
 export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigint | undefined; scoped: boolean }): ReactNode {
   const boards = useMoveTargets(task);
@@ -292,10 +301,11 @@ export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigin
   const canDuplicate = hasBit(perms, CREATE_TASKS) && !scoped;
   const canMove = boards.length > 0 && !scoped && hasBit(perms, MANAGE_BOARD);
   const canArchive = mayArchiveTask(task, perms, me);
+  const canConvert = mayConvertToProject(task, perms, useFeatureOn(task.boardId, BoardFeature.PROJECTS)) && !scoped;
   // An archived task is read-only: «Восстановить» (the banner) is its one action. With no action
   // allowed (a card-only viewer on someone else's task, CBF-207) there is no «⋯» at all, not an
   // empty menu.
-  if (task.archivedAt || !(canDuplicate || canMove || canArchive)) return null;
+  if (task.archivedAt || !(canDuplicate || canMove || canConvert || canArchive)) return null;
   return (
     <Dropdown.Root modal={false}>
       <Dropdown.Trigger asChild>
@@ -329,9 +339,14 @@ export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigin
               </Dropdown.Portal>
             </Dropdown.Sub>
           ) : null}
+          {canConvert ? (
+            <Dropdown.Item className={menuItem} onSelect={() => void convert(task)} data-testid="panel-convert">
+              <FolderKanban className="size-4" aria-hidden /> {t('projects.convert')}
+            </Dropdown.Item>
+          ) : null}
           {canArchive ? (
             <>
-              {canDuplicate || canMove ? <Dropdown.Separator className={menuSeparator} /> : null}
+              {canDuplicate || canMove || canConvert ? <Dropdown.Separator className={menuSeparator} /> : null}
               <Dropdown.Item className={cx(menuItem, 'text-danger-text')} onSelect={() => void archiveTask(task.id)} data-testid="panel-archive">
                 <Archive className="size-4" aria-hidden /> {t('boards.archive')}
               </Dropdown.Item>
@@ -893,7 +908,7 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
             </button>
           </ParentMenu>
           {parent ? (
-            <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} className="text-caption text-accent-text hover:underline">
+            <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} {...auxOpenProps(taskPath(parent.key))} className="text-caption text-accent-text hover:underline">
               {t('boards.open')}
             </button>
           ) : null}
@@ -1114,11 +1129,13 @@ const AssigneeRow = memo(function AssigneeRow({ task, userId, lead, note, canEdi
 export const SubtaskOfLine = memo(function SubtaskOfLine({ task }: { task: Task }): ReactNode {
   const parent = useBoards((s) => (task.parentId ? s.tasks[task.parentId] : undefined));
   const status = useBoards((s) => (parent ? s.boards[parent.boardId]?.statuses.find((st) => st.id === parent.statusId) : undefined));
+  const aux = useTaskAux(parent?.key);
   if (!parent) return null;
   return (
     <button
       type="button"
       onClick={() => useBoardsUi.getState().openTask(parent.id)}
+      {...aux}
       className="-mx-1 flex max-w-full min-w-0 items-center gap-1.5 self-start rounded-[var(--radius-row)] px-1 py-0.5 text-control text-muted hover:bg-hover hover:text-fg"
       data-testid="subtask-of"
     >
@@ -1138,9 +1155,10 @@ export const SubtaskOfLine = memo(function SubtaskOfLine({ task }: { task: Task 
 function TaskLine({ id }: { id: string }): ReactNode {
   const x = useBoards((s) => s.tasks[id]);
   const status = useBoards((s) => (x ? s.boards[x.boardId]?.statuses.find((st) => st.id === x.statusId) : undefined));
+  const aux = useTaskAux(x?.key);
   if (!x) return null;
   return (
-    <button type="button" onClick={() => useBoardsUi.getState().openTask(id)} className="flex h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover" data-testid="task-line">
+    <button type="button" onClick={() => useBoardsUi.getState().openTask(id)} {...aux} className="flex h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover" data-testid="task-line">
       <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
       <span className="shrink-0 text-caption tabular-nums text-muted">{x.key}</span>
       <span className={cx('min-w-0 flex-1 truncate', doneType(status?.type) && 'text-muted line-through')}>{x.title}</span>
@@ -1172,6 +1190,7 @@ const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone, depth = 0, 
   const status = useBoards((s) => (x ? s.boards[x.boardId]?.statuses.find((st) => st.id === x.statusId) : undefined));
   const kids = useTaskDetails((s) => s.byTask[id]?.subtasks ?? null);
   const [openKids, setOpenKids] = useState(false);
+  const aux = useTaskAux(x?.key);
   useEffect(() => {
     // Unfolding fetches the row's own detail once; `loadTask` fills subtasks of the child.
     if (openKids && !kids && x?.subtaskCount) void loadTask(id);
@@ -1239,7 +1258,7 @@ const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone, depth = 0, 
           </button>
         ) : null}
       </span>
-      <button type="button" onClick={open} className="flex min-w-0 flex-1 items-center gap-2 text-left" data-testid="subtask-open">
+      <button type="button" onClick={open} {...aux} className="flex min-w-0 flex-1 items-center gap-2 text-left" data-testid="subtask-open">
         <span className="shrink-0 text-caption tabular-nums text-muted">{x.key}</span>
         <span className={cx('min-w-0 flex-1 truncate text-control', done && 'text-muted line-through')}>{x.title}</span>
       </button>

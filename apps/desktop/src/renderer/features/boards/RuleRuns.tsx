@@ -7,6 +7,7 @@ import { t } from '../../i18n';
 import { fmt } from '../../lib/format';
 import { loadRuns } from '../../services/automations';
 import { openTaskAnywhere } from '../../services/boards';
+import { auxOpenProps, taskPath } from '../../lib/newTab';
 import { useAutomations } from '../../stores/automations';
 import { useBoards } from '../../stores/boards';
 import { useBoardsUi } from '../../stores/boardsUi';
@@ -60,7 +61,7 @@ function RunRow({ run, board, onOpen }: { run: RuleRun; board: Board; onOpen: ()
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-2 text-body">
           {run.taskId ? (
-            <button type="button" onClick={open} className="shrink-0 rounded-[var(--radius-icon)] px-1 font-medium tabular-nums text-accent-text hover:bg-hover">
+            <button type="button" onClick={open} {...auxOpenProps(key ? taskPath(key) : undefined)} className="shrink-0 rounded-[var(--radius-icon)] px-1 font-medium tabular-nums text-accent-text hover:bg-hover">
               {key || t('boards.task')}
             </button>
           ) : (

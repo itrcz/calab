@@ -37,6 +37,7 @@ import { startMessageRetention } from './retention';
 import { startAppBadge } from './badge';
 import { startRecordingSync } from './recording';
 import { startBoardsAddress } from './boardsAddress';
+import { startBoardsTitle } from './boardsTitle';
 import { installHistoryBridge, windowBridgeEnv } from './historyBridge';
 import { inNativeShell } from '../platform/nativeShell';
 import { startSipSync } from './sip';
@@ -115,7 +116,10 @@ export async function bootstrap(): Promise<void> {
   startAppBadge();
   startRecordingSync();
   startSipSync();
-  if (platform.kind === 'web') startBoardsAddress();
+  if (platform.kind === 'web') {
+    startBoardsAddress();
+    startBoardsTitle();
+  }
   // Back / Forward and the two-finger swipe walk the app's places (ADR-0179); the mobile shell's
   // WebView keeps its own back (ADR-0067 / ADR-0073).
   if (platform.kind === 'web' && !inNativeShell()) installHistoryBridge(windowBridgeEnv());

@@ -3,6 +3,7 @@ import { CodeBlock } from './CodeBlock';
 import { splitHits } from './highlight';
 import { parseMarkdown, type MdNode } from './parse';
 import { Spoiler } from './Spoiler';
+import { leaveToBrowser } from '../newTab';
 import { openContentLink as open } from '../../services/contentLink';
 import { useLocale } from '../../i18n';
 
@@ -66,6 +67,7 @@ function render(nodes: MdNode[], mention: MentionRenderer, key = '', hl?: MdHigh
             href={n.href}
             title={n.href}
             onClick={(e) => {
+              if (leaveToBrowser(e)) return;
               e.preventDefault();
               open(n.href);
             }}

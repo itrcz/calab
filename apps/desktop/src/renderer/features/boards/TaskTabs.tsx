@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { isMobileNow } from '../../lib/mobile';
+import { WEB_BUILD, openInBrowserTab, taskPath } from '../../lib/newTab';
 import { openTaskAnywhere } from '../../services/boards';
 import { entryOf, openInTab } from '../../services/taskTab';
 import { useBoards } from '../../stores/boards';
@@ -22,7 +23,10 @@ export { openInTab };
 export function tabClick(id: string, e: Pick<MouseEvent, 'metaKey' | 'ctrlKey' | 'shiftKey'>, workspaceId: string, boardId: string): boolean {
   if (!(e.metaKey || e.ctrlKey) || e.shiftKey || isMobileNow()) return false;
   if (Object.keys(useBoardsUi.getState().selected).length > 0) return false;
-  openInTab(id, workspaceId, boardId);
+  // The web build has no in-app strip: Ctrl/⌘-click is the browser's new tab (CBF-249).
+  const key = useBoards.getState().tasks[id]?.key;
+  if (WEB_BUILD && key) openInBrowserTab(taskPath(key));
+  else openInTab(id, workspaceId, boardId);
   return true;
 }
 

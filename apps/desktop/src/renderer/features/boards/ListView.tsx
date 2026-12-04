@@ -29,6 +29,7 @@ import { doneType, hasBit, mayArchiveTask, mayEditTask, sortedStatuses, CREATE_T
 import { ApprovalTag } from './Approvals';
 import { PointsBadge } from './PointsBadge';
 import { featureOn, groupOn, sortOn } from '../../lib/boards/features';
+import { useTaskAux } from '../../lib/newTab';
 import { tabClick } from './TaskTabs';
 import { ChecklistBadge, MilestoneBadge, TaskContextMenu, useBlockedStatuses } from './TaskCard';
 import { useDisabledFeatures, useMatchCtx } from './useBoardView';
@@ -772,6 +773,7 @@ export const ListRow = memo(function ListRow({
   const disabled = useDisabledFeatures(boardId);
   const today = useToday();
   const me = myUserId();
+  const aux = useTaskAux(task?.key);
   if (!task) return null;
   const on = (f: BoardFeature): boolean => featureOn(disabled, f);
   const canEdit = mayEditTask(task, perms, me);
@@ -800,6 +802,7 @@ export const ListRow = memo(function ListRow({
         data-depth={depth || undefined}
         data-context={context || undefined}
         onClick={(e) => onClick(id, e)}
+        {...aux}
         className={cx(
           'group/row flex h-9 cursor-default items-center gap-2 border-b border-line pl-2 pr-3 text-control mobile:h-auto mobile:select-none mobile:min-h-14 mobile:flex-wrap mobile:content-center mobile:gap-y-0 mobile:py-2',
           // The tree connector reaches past its flex line on the phone; the row's edges cut it.

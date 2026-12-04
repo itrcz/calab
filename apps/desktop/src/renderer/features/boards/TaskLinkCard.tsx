@@ -5,6 +5,7 @@ import { memo, useMemo, type MouseEvent, type ReactNode } from 'react';
 import { cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { linkCard } from '../../lib/boards/card';
+import { leaveToBrowser } from '../../lib/newTab';
 import { openBoardLink } from '../../services/boards';
 import { openTaskOrTab } from '../../services/taskTab';
 import { useBoards } from '../../stores/boards';
@@ -27,6 +28,7 @@ export const TaskLinkCard = memo(function TaskLinkCard({ res, href }: { res: Unf
   const today = useToday();
   if (!card) return null;
   const open = (e: MouseEvent): void => {
+    if (leaveToBrowser(e)) return;
     e.preventDefault();
     if (card.kind === 'task') openTaskOrTab({ id: card.id, workspaceId: card.workspaceId, boardId: card.boardId }, e);
     else openBoardLink('board', card.id);

@@ -1,4 +1,5 @@
 import { platform } from '../platform';
+import { setTitleUnread } from './pageTitle';
 import { useSession } from '../stores/session';
 import { badgeCount, useRooms } from '../stores/rooms';
 
@@ -20,7 +21,7 @@ export function startAppBadge(): void {
     if (n === shown && !force) return;
     shown = n;
     platform.app.setBadge(n);
-    document.title = n > 0 ? `(${n > 99 ? '99+' : n}) Calab` : 'Calab';
+    setTitleUnread(n);
   };
   apply();
   useRooms.subscribe(() => apply());

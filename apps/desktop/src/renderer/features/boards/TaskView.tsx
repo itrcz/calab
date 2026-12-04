@@ -1,4 +1,5 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
+import { auxOpenProps, taskPath } from '../../lib/newTab';
 import { BoardFeature, type Task } from '@calaba/protocol';
 import { ArrowDown, Bell, BellOff, ChevronDown, ChevronRight, ChevronUp, Hash, Inbox, Link2 } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -206,7 +207,7 @@ const TaskBar = memo(function TaskBar({ task, boardId, workspaceId, order }: { t
       {task.parentId && parentKey ? (
         <>
           <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden />
-          <button type="button" onClick={() => useBoardsUi.getState().openTask(task.parentId)} className={cx(crumb, 'tabular-nums text-muted hover:text-fg')} data-testid="panel-crumb-parent">
+          <button type="button" onClick={() => useBoardsUi.getState().openTask(task.parentId)} {...auxOpenProps(taskPath(parentKey))} className={cx(crumb, 'tabular-nums text-muted hover:text-fg')} data-testid="panel-crumb-parent">
             {parentKey}
           </button>
         </>

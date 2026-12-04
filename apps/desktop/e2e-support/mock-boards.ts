@@ -1470,6 +1470,29 @@ export class BoardsMock {
     return this.boardOut(rec, userId, { personal: true });
   }
 
+  /** POST /api/tasks/{id}/convert-to-project (ADR-0175 §7): a project from the task, its subtasks move in, the task is archived. */
+  convertToProject(taskId: string, userId: string): { project: BoardProject; moved: number; board: Board } {
+    const { t, b: rec } = this.taskFor(taskId, userId);
+    const b = t.task.boardId;
+    this.need(rec, userId, MANAGE_BOARD);
+    if (t.task.parentId) throw invalid('id', 'a subtask cannot become a project');
+    if (t.task.archivedAt) throw conflict('the task is archived');
+    this.requireFeature(rec.board, BoardFeature.PROJECTS, 'projects', true);
+    const board = this.createProject(b, userId, { name: t.task.title.slice(0, 80), description: t.task.description, status: BoardProjectStatus.PLANNED, leadId: '', startOn: t.task.startOn, targetOn: t.task.dueOn });
+    const project = rec.board.projects[rec.board.projects.length - 1] as BoardProject;
+    let moved = 0;
+    for (const x of this.tasks.values()) {
+      if (x.task.parentId !== taskId) continue;
+      x.task.parentId = '';
+      x.task.projectId = project.id;
+      moved++;
+      if (!x.task.archivedAt) this.emitTask(x, 'taskUpdate');
+    }
+    t.task.subtaskCount = 0;
+    this.archiveTask(taskId, userId, true);
+    return { project, moved, board };
+  }
+
   // ---------------------------------------------------------------- views
 
   createView(id: string, userId: string, req: { name: string; kind: BoardViewKind; filter?: TaskFilter | undefined; groupBy: string; sort: string; shared: boolean }): BoardView {
