@@ -455,7 +455,7 @@ func TestBoardSidebarHidden(t *testing.T) {
 // TestBoardSidebarStaleKeys (ADR-0180): the keys of a removed folder, saved search or category
 // are dropped when the lists are written, so they never fill the 100-key limit.
 func TestBoardSidebarStaleKeys(t *testing.T) {
-	_, bob, ws, _ := setupTeam(t)
+	o, bob, ws, _ := setupTeam(t)
 	var fr v1.BoardFavoriteFolderResponse
 	bob.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Папка"}, &fr)
 	folder := fr.GetFolder().GetId()
@@ -479,6 +479,20 @@ func TestBoardSidebarStaleKeys(t *testing.T) {
 	st := me.GetMe().GetSettings()
 	if !slices.Equal(st.GetBoardSidebarHidden(), []string{"my_tasks"}) || !slices.Equal(st.GetBoardSidebarCounted(), []string{"favorites"}) || !slices.Equal(st.GetBoardSidebarOrder(), []string{ws.GetId() + "/favorites"}) {
 		t.Fatalf("stale keys kept: %v / %v / %v", st.GetBoardSidebarHidden(), st.GetBoardSidebarCounted(), st.GetBoardSidebarOrder())
+	}
+
+	// Somebody else's entities read as removed ones (no existence oracle): a category of a
+	// workspace bob is not in, another member's folder. A category of his own workspace stays.
+	ws2 := createWorkspace(t, o, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE)
+	var foreign, own v1.BoardCategoryResponse
+	o.must(201, "POST", "/api/workspaces/"+ws2.GetId()+"/board-categories", &v1.CreateBoardCategoryRequest{Name: "Чужая"}, &foreign)
+	o.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/board-categories", &v1.CreateBoardCategoryRequest{Name: "Своя"}, &own)
+	o.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Не его"}, &fr)
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarKeys{Items: []string{
+		"cat:" + foreign.GetCategory().GetId(), "cat:" + own.GetCategory().GetId(), "folder:" + fr.GetFolder().GetId(),
+	}}}, &me)
+	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"cat:" + own.GetCategory().GetId()}) {
+		t.Fatalf("foreign keys: %v", got)
 	}
 }
 
