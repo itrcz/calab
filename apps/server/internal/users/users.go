@@ -220,21 +220,26 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 	}
 	// ADR-0180: nil = unchanged; an empty list is stored as {} (not NULL, which the query reads as unchanged).
 	var sidebarHidden, sidebarCounted, sidebarOrder []string
+	keepKey, err := liveBoardSidebarKeys(r.Context(), h.db.Q, id.UserID,
+		req.GetBoardSidebarHidden().GetItems(), req.GetBoardSidebarCounted().GetItems(), req.GetBoardSidebarOrder().GetItems())
+	if err != nil {
+		return err
+	}
 	if sh := req.GetBoardSidebarHidden(); sh != nil {
 		var err error
-		if sidebarHidden, err = boardSidebarHidden(sh.GetItems(), "boardSidebarHidden.items"); err != nil {
+		if sidebarHidden, err = boardSidebarHidden(sh.GetItems(), "boardSidebarHidden.items", keepKey); err != nil {
 			return err
 		}
 	}
 	if sc := req.GetBoardSidebarCounted(); sc != nil {
 		var err error
-		if sidebarCounted, err = boardSidebarHidden(sc.GetItems(), "boardSidebarCounted.items"); err != nil {
+		if sidebarCounted, err = boardSidebarHidden(sc.GetItems(), "boardSidebarCounted.items", keepKey); err != nil {
 			return err
 		}
 	}
 	if so := req.GetBoardSidebarOrder(); so != nil {
 		var err error
-		if sidebarOrder, err = boardSidebarOrder(so.GetItems()); err != nil {
+		if sidebarOrder, err = boardSidebarOrder(so.GetItems(), keepKey); err != nil {
 			return err
 		}
 	}

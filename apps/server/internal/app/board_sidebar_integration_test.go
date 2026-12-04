@@ -15,6 +15,7 @@ import (
 	"time"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/google/uuid"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -388,15 +389,18 @@ func TestBoardFavoriteFolders(t *testing.T) {
 // TestBoardSidebarHidden (ADR-0180): the sidebar items moved into «Ещё» are a person's own
 // setting (PATCH /api/me), the same on every device; validated.
 func TestBoardSidebarHidden(t *testing.T) {
-	_, bob, _, _ := setupTeam(t)
+	_, bob, ws, _ := setupTeam(t)
 	var me v1.UpdateMeResponse
-	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarKeys{Items: []string{"my_tasks", " search:x ", "my_tasks"}}}, &me)
-	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"my_tasks", "search:x"}) {
+	var ss v1.SavedTaskSearchResponse
+	bob.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/task-searches", &v1.CreateSavedTaskSearchRequest{Name: "Мои", Query: &v1.TaskSearchQuery{Q: "x", State: "open"}}, &ss)
+	live := ss.GetSearch().GetId()
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarKeys{Items: []string{"my_tasks", " search:" + live + " ", "my_tasks"}}}, &me)
+	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"my_tasks", "search:" + live}) {
 		t.Fatalf("stored: %v", got)
 	}
 	var again v1.GetMeResponse
 	bob.must(200, "GET", "/api/me", nil, &again)
-	if got := again.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"my_tasks", "search:x"}) {
+	if got := again.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"my_tasks", "search:" + live}) {
 		t.Fatalf("GET /api/me: %v", got)
 	}
 	// Another settings change keeps it.
@@ -417,7 +421,10 @@ func TestBoardSidebarHidden(t *testing.T) {
 
 	// «Когда есть счётчик» and my order: set together in one PATCH, each list on its own (an unset
 	// list stays), validated like the hidden one; the order takes longer "<workspace>/<key>" keys.
-	order := []string{"w1/cat:" + strings.Repeat("c", 36), "w1/favorites", "w1/my_tasks"}
+	var fr v1.BoardFavoriteFolderResponse
+	bob.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Папка"}, &fr)
+	folder := fr.GetFolder().GetId()
+	order := []string{"w1/folder:" + folder, "w1/favorites", "w1/my_tasks"}
 	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{
 		BoardSidebarHidden:  &v1.BoardSidebarKeys{Items: []string{"archive"}},
 		BoardSidebarCounted: &v1.BoardSidebarKeys{Items: []string{"my_tasks", "favorites", "my_tasks"}},
@@ -442,6 +449,36 @@ func TestBoardSidebarHidden(t *testing.T) {
 	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarOrder: &v1.BoardSidebarKeys{Items: many[:400]}}, &me)
 	if got := me.GetMe().GetSettings().GetBoardSidebarOrder(); len(got) != 400 {
 		t.Fatalf("400 order keys: %d", len(got))
+	}
+}
+
+// TestBoardSidebarStaleKeys (ADR-0180): the keys of a removed folder, saved search or category
+// are dropped when the lists are written, so they never fill the 100-key limit.
+func TestBoardSidebarStaleKeys(t *testing.T) {
+	_, bob, ws, _ := setupTeam(t)
+	var fr v1.BoardFavoriteFolderResponse
+	bob.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Папка"}, &fr)
+	folder := fr.GetFolder().GetId()
+	var me v1.UpdateMeResponse
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarKeys{Items: []string{"folder:" + folder, "archive"}}}, &me)
+	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"folder:" + folder, "archive"}) {
+		t.Fatalf("live folder: %v", got)
+	}
+	bob.must(204, "DELETE", "/api/workspaces/"+ws.GetId()+"/boards/favorite-folders/"+folder, nil, nil)
+	// 100 keys of removed entities plus one real: the list is not refused, only the real one stays.
+	stale := make([]string, 0, 101)
+	for i := 0; i < 50; i++ {
+		stale = append(stale, "cat:"+uuid.NewString(), "folder:"+uuid.NewString())
+	}
+	stale = append(stale, "folder:"+folder, "my_tasks")
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{
+		BoardSidebarHidden:  &v1.BoardSidebarKeys{Items: append(stale, "search:"+uuid.NewString())},
+		BoardSidebarCounted: &v1.BoardSidebarKeys{Items: []string{"cat:" + uuid.NewString(), "favorites"}},
+		BoardSidebarOrder:   &v1.BoardSidebarKeys{Items: []string{ws.GetId() + "/folder:" + folder, ws.GetId() + "/favorites"}},
+	}, &me)
+	st := me.GetMe().GetSettings()
+	if !slices.Equal(st.GetBoardSidebarHidden(), []string{"my_tasks"}) || !slices.Equal(st.GetBoardSidebarCounted(), []string{"favorites"}) || !slices.Equal(st.GetBoardSidebarOrder(), []string{ws.GetId() + "/favorites"}) {
+		t.Fatalf("stale keys kept: %v / %v / %v", st.GetBoardSidebarHidden(), st.GetBoardSidebarCounted(), st.GetBoardSidebarOrder())
 	}
 }
 
