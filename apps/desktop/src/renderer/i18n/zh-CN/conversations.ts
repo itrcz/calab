@@ -13,6 +13,7 @@ export const zhConversations: DictShape<typeof ruConversations> = {
   'conv.from': '从',
   'conv.to': '到',
   'conv.fromLabel': '开始日期',
+  'conv.anyDate': '任意日期',
   'conv.toLabel': '结束日期',
   'conv.reset': '重置',
   'conv.empty': '暂无会话',

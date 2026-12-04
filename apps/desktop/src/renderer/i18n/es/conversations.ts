@@ -13,6 +13,7 @@ export const esConversations: DictShape<typeof ruConversations> = {
   'conv.from': 'desde',
   'conv.to': 'hasta',
   'conv.fromLabel': 'Inicio del periodo',
+  'conv.anyDate': 'cualquier fecha',
   'conv.toLabel': 'Fin del periodo',
   'conv.reset': 'Restablecer',
   'conv.empty': 'Aún no hay conversaciones',

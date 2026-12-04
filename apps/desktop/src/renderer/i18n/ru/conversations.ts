@@ -13,6 +13,7 @@ export const ruConversations = {
   'conv.from': 'с',
   'conv.to': 'по',
   'conv.fromLabel': 'Начало периода',
+  'conv.anyDate': 'любая дата',
   'conv.toLabel': 'Конец периода',
   'conv.reset': 'Сбросить',
   'conv.empty': 'Переговоров пока нет',

@@ -59,7 +59,7 @@ export default function ConversationsDialog({
     onClose();
   };
   return (
-    <Modal open onClose={close} title={t('conv.title')} description={roomName || t('conv.allRooms')} wide fill>
+    <Modal open onClose={close} title={t('conv.title')} description={roomName || t('conv.allRooms')} wide fill initialFocus="body">
       <div className="flex min-h-0 flex-1 flex-col gap-3" data-testid="conversations">
         {open ? (
           <ConversationDetail
@@ -113,7 +113,7 @@ function FilterBar({ workspaceId, filters, onChange }: { workspaceId: string; fi
   const any = filters.q || filters.from || filters.to || filters.person;
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="conversations-filters">
-      <div className="min-w-[200px] flex-[2_1_220px]">
+      <div className="min-w-[200px] flex-[2_1_260px]">
         <Input icon={<Search className="size-3.5" aria-hidden />} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('conv.search')} aria-label={t('conv.search')} data-testid="conversations-q" />
       </div>
       <Select value={filters.room} onChange={(e) => set({ room: e.target.value })} aria-label={t('conv.room')} className="min-w-0 flex-[1_1_140px]" data-testid="conversations-room">
@@ -132,14 +132,17 @@ function FilterBar({ workspaceId, filters, onChange }: { workspaceId: string; fi
           </option>
         ))}
       </Select>
-      <label className="flex items-center gap-1.5 text-caption text-muted">
-        {t('conv.from')}
-        <Input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => set({ from: e.target.value })} aria-label={t('conv.fromLabel')} className="w-[140px]" data-testid="conversations-from" />
-      </label>
-      <label className="flex items-center gap-1.5 text-caption text-muted">
-        {t('conv.to')}
-        <Input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => set({ to: e.target.value })} aria-label={t('conv.toLabel')} className="w-[140px]" data-testid="conversations-to" />
-      </label>
+      {/* The period wraps as one piece («с … по …»). */}
+      <span className="flex items-center gap-1.5 text-caption text-muted">
+        <label className="flex items-center gap-1.5">
+          {t('conv.from')}
+          <DateField value={filters.from} max={filters.to} onChange={(v) => set({ from: v })} label={t('conv.fromLabel')} testId="conversations-from" />
+        </label>
+        <label className="flex items-center gap-1.5">
+          {t('conv.to')}
+          <DateField value={filters.to} min={filters.from} onChange={(v) => set({ to: v })} label={t('conv.toLabel')} testId="conversations-to" />
+        </label>
+      </span>
       {any ? (
         <Button
           size="md"
@@ -153,6 +156,29 @@ function FilterBar({ workspaceId, filters, onChange }: { workspaceId: string; fi
         </Button>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * A date of the period: a text field with «любая дата» until focused or set — an empty native date
+ * field shows today's date on iOS (it would read as a filter), and the placeholder says «any».
+ */
+function DateField({ value, min, max, onChange, label, testId }: { value: string; min?: string; max?: string; onChange: (v: string) => void; label: string; testId: string }): ReactNode {
+  const [focused, setFocused] = useState(false);
+  return (
+    <Input
+      type={value || focused ? 'date' : 'text'}
+      value={value}
+      placeholder={t('conv.anyDate')}
+      {...(min ? { min } : {})}
+      {...(max ? { max } : {})}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label={label}
+      className="w-[132px]"
+      data-testid={testId}
+    />
   );
 }
 
@@ -248,9 +274,9 @@ const Row = memo(function Row({ row, workspaceId, showRoom, onOpen }: { row: Con
       data-testid="conversation-row"
     >
       <span className="flex w-full min-w-0 items-center gap-2">
-        <span className="shrink-0 text-body font-semibold tabular-nums text-fg">{timeLine(row.at, row.endedAt, row.speechMs)}</span>
+        <span className="min-w-0 truncate text-body font-semibold tabular-nums text-fg">{timeLine(row.at, row.endedAt, row.speechMs)}</span>
         {room ? <span className="min-w-0 truncate text-caption text-muted">· {room}</span> : null}
-        <span className="flex-1" />
+        <span className="min-w-0 flex-1" />
         <StatusChip status={row.status} access={row.access} />
         <People ids={row.people} workspaceId={workspaceId} />
       </span>
