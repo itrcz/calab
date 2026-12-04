@@ -71,6 +71,16 @@ message Workspace {
   // no data of the workspace (IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED). Changed by
   // UpdateWorkspaceRequest.require_two_factor.
   bool require_two_factor = 21;
+  // Continuous room recording (ADR-0181 §6, §7). crr_enabled: the workspace key (the owner alone
+  // switches it, Business only); crr_default_new_rooms: public permanent voice rooms without their
+  // own setting are recorded; crr_audio_keep_days / crr_text_keep_days: retention of the audio and
+  // the text (text 0 = forever; audio never longer than text); meeting_autorecord: temporary rooms
+  // record their meetings by default (ADR-0181 §2).
+  bool crr_enabled = 22;
+  bool crr_default_new_rooms = 23;
+  uint32 crr_audio_keep_days = 24;
+  uint32 crr_text_keep_days = 25;
+  bool meeting_autorecord = 26;
 }
 
 message WorkspaceSuspension {
@@ -207,6 +217,38 @@ message UpdateWorkspaceRequest {
   // session's mark (409 CONFLICT reason TWO_FACTOR_NOT_ENABLED). A change writes a workspace
   // journal entry and re-evaluates every session of the workspace at once.
   optional bool require_two_factor = 14;
+  // Recording settings (ADR-0181 §6, §7). A request carrying only these needs no MANAGE_WORKSPACE.
+  // crr_enabled: the workspace owner only (403 OWNER_ONLY); switching it on needs a plan with
+  // continuous recording and the deployment allowing it (409 CRR_NOT_AVAILABLE) and fixes the
+  // permanent voice rooms that follow the workspace to «off». crr_default_new_rooms,
+  // meeting_autorecord and the retention: MANAGE_RECORDINGS. crr_audio_keep_days 1..3650,
+  // crr_text_keep_days 0 (forever) or 1..3650, audio not longer than text (422). Every change
+  // writes room_recording_policy_log; voice rooms whose recording_mode changed come as ROOM_UPDATE.
+  optional bool crr_enabled = 15;
+  optional bool crr_default_new_rooms = 16;
+  optional uint32 crr_audio_keep_days = 17;
+  optional uint32 crr_text_keep_days = 18;
+  optional bool meeting_autorecord = 19;
+}
+
+// One entry of the recording journal (ADR-0181 §6.6). kind: "workspace_key", "default_new_rooms",
+// "retention", "meeting_autorecord" (the workspace's), "room" (Room.continuous_recording),
+// "room_meeting_autorecord", "grant" (VIEW_CONVERSATIONS given or taken). before / after: JSON of
+// the changed values (absent = none).
+message RecordingPolicyLogEntry {
+  string id = 1;
+  string room_id = 2;  // empty = the workspace
+  string actor_id = 3; // empty = account deleted
+  string kind = 4;
+  string before = 5;
+  string after = 6;
+  google.protobuf.Timestamp at = 7;
+}
+
+// GET /api/workspaces/{id}/recording-log?before=<id>&limit=<1..100, default 50>: the workspace
+// owner or VIEW_JOURNALS (403 otherwise; never guests); newest first.
+message ListRecordingPolicyLogResponse {
+  repeated RecordingPolicyLogEntry entries = 1;
 }
 
 // The workspace journal of private-access decisions (addendum 2026-10-14): the owner switching

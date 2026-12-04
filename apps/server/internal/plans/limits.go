@@ -68,6 +68,11 @@ type Limits struct {
 	// tariffs) or a custom plan; a superadmin override of Team / Business cannot change it
 	// (validatePlan refuses, overriddenLocked ignores a stored key).
 	AI bool
+	// ContinuousRecording: continuous room recording (ADR-0181 mode A: the workspace key and the
+	// recorded rooms) is part of the plan — Business only (owner). A positive flag that follows the
+	// plan kind or a custom plan exactly like AI (a superadmin override of Team / Business cannot
+	// change it).
+	ContinuousRecording bool
 }
 
 // Built-in defaults; PLAN_FREE_LIMITS / PLAN_TEAM_LIMITS / PLAN_BUSINESS_LIMITS override them key by key.
@@ -92,7 +97,7 @@ var (
 	// DefaultBusiness (owner, 30.09) is the cloud tier stored as PLAN_ENTERPRISE: 50 in a room,
 	// 500 members, 20 bots, 50 boards (the hard cap), 5 streams and 25 cameras per room, 1 TiB of files; voice and video quality unlimited.
 	DefaultBusiness = Limits{BoardFormsPerBoard: 20, RoomMembers: 50, Members: 500, Bots: 20, Boards: 50, WikiPages: 500, Canvases: 100, TempRooms: 50, StorageMB: 1 << 20, StreamsPerRoom: 5, CamerasPerRoom: 25,
-		CorporateIdentity: true, AI: true}
+		CorporateIdentity: true, AI: true, ContinuousRecording: true}
 )
 
 // CustomBase is what a stored PLAN_CUSTOM row means for a key it lacks (rows written before the
@@ -143,33 +148,34 @@ func presetName(p v1.ScreenSharePreset) string {
 // limitsJSON is the JSON form of Limits (env and workspace_plans.limits). Presets are
 // "economy" | "h720" | "h1080" | "original" | "" (no limit); numbers 0 = no limit.
 type limitsJSON struct {
-	BoardFormsDisabled *bool   `json:"board_forms_disabled,omitempty"`
-	BoardFormsPerBoard *uint32 `json:"board_forms_per_board,omitempty"`
-	RoomMembers        *uint32 `json:"room_members,omitempty"`
-	StreamMaxPreset    *string `json:"stream_max_preset,omitempty"`
-	StreamMaxFPS       *uint32 `json:"stream_max_fps,omitempty"`
-	CameraMaxPreset    *string `json:"camera_max_preset,omitempty"`
-	CameraMaxFPS       *uint32 `json:"camera_max_fps,omitempty"`
-	StreamsPerRoom     *uint32 `json:"streams_per_room,omitempty"`
-	CamerasPerRoom     *uint32 `json:"cameras_per_room,omitempty"`
-	TempRooms          *uint32 `json:"temp_rooms,omitempty"`
-	StorageMB          *uint64 `json:"storage_mb,omitempty"`
-	Members            *uint32 `json:"members,omitempty"`
-	StickerPacks       *uint32 `json:"sticker_packs,omitempty"`
-	Stickers           *uint32 `json:"stickers,omitempty"`
-	Bots               *uint32 `json:"bots,omitempty"`
-	AudioMaxKbps       *uint32 `json:"audio_tier_max_kbps,omitempty"`
-	Boards             *uint32 `json:"boards,omitempty"`
-	WikiPages          *uint32 `json:"wiki_pages,omitempty"`
-	Canvases           *uint32 `json:"canvases,omitempty"`
-	CalDAVDisabled     *bool   `json:"caldav_disabled,omitempty"`
-	MusicianDisabled   *bool   `json:"musician_disabled,omitempty"`
-	Checklists         *bool   `json:"checklists_disabled,omitempty"`
-	BoardWebhooks      *bool   `json:"board_webhooks_disabled,omitempty"`
-	Telephony          *bool   `json:"telephony_disabled,omitempty"`
-	Automations        *bool   `json:"automations_disabled,omitempty"`
-	Identity           *bool   `json:"corporate_identity,omitempty"`
-	AI                 *bool   `json:"ai,omitempty"`
+	BoardFormsDisabled  *bool   `json:"board_forms_disabled,omitempty"`
+	BoardFormsPerBoard  *uint32 `json:"board_forms_per_board,omitempty"`
+	RoomMembers         *uint32 `json:"room_members,omitempty"`
+	StreamMaxPreset     *string `json:"stream_max_preset,omitempty"`
+	StreamMaxFPS        *uint32 `json:"stream_max_fps,omitempty"`
+	CameraMaxPreset     *string `json:"camera_max_preset,omitempty"`
+	CameraMaxFPS        *uint32 `json:"camera_max_fps,omitempty"`
+	StreamsPerRoom      *uint32 `json:"streams_per_room,omitempty"`
+	CamerasPerRoom      *uint32 `json:"cameras_per_room,omitempty"`
+	TempRooms           *uint32 `json:"temp_rooms,omitempty"`
+	StorageMB           *uint64 `json:"storage_mb,omitempty"`
+	Members             *uint32 `json:"members,omitempty"`
+	StickerPacks        *uint32 `json:"sticker_packs,omitempty"`
+	Stickers            *uint32 `json:"stickers,omitempty"`
+	Bots                *uint32 `json:"bots,omitempty"`
+	AudioMaxKbps        *uint32 `json:"audio_tier_max_kbps,omitempty"`
+	Boards              *uint32 `json:"boards,omitempty"`
+	WikiPages           *uint32 `json:"wiki_pages,omitempty"`
+	Canvases            *uint32 `json:"canvases,omitempty"`
+	CalDAVDisabled      *bool   `json:"caldav_disabled,omitempty"`
+	MusicianDisabled    *bool   `json:"musician_disabled,omitempty"`
+	Checklists          *bool   `json:"checklists_disabled,omitempty"`
+	BoardWebhooks       *bool   `json:"board_webhooks_disabled,omitempty"`
+	Telephony           *bool   `json:"telephony_disabled,omitempty"`
+	Automations         *bool   `json:"automations_disabled,omitempty"`
+	Identity            *bool   `json:"corporate_identity,omitempty"`
+	AI                  *bool   `json:"ai,omitempty"`
+	ContinuousRecording *bool   `json:"continuous_recording,omitempty"`
 }
 
 // ParseLimits applies a JSON object over base: keys present replace the base value, absent
@@ -241,6 +247,9 @@ func ParseLimits(raw string, base Limits) (Limits, error) {
 	if j.AI != nil {
 		l.AI = *j.AI
 	}
+	if j.ContinuousRecording != nil {
+		l.ContinuousRecording = *j.ContinuousRecording
+	}
 	for _, p := range []struct {
 		dst  *v1.ScreenSharePreset
 		v    *string
@@ -274,6 +283,7 @@ func (l Limits) MarshalJSON() ([]byte, error) {
 		AudioMaxKbps: &l.AudioMaxKbps, Boards: &l.Boards, WikiPages: &l.WikiPages, Canvases: &l.Canvases, CalDAVDisabled: &l.CalDAVDisabled, MusicianDisabled: &l.MusicianDisabled,
 		Checklists: &l.ChecklistsDisabled, BoardWebhooks: &l.BoardWebhooksDisabled, Telephony: &l.TelephonyDisabled,
 		Automations: &l.AutomationsDisabled, Identity: &l.CorporateIdentity, AI: &l.AI,
+		ContinuousRecording: &l.ContinuousRecording,
 	})
 	return bytes.TrimSpace(buf.Bytes()), err
 }
@@ -352,6 +362,7 @@ func (l Limits) Proto() *v1.PlanLimits {
 		AudioTierMaxKbps: l.AudioMaxKbps, Boards: l.Boards, WikiPages: l.WikiPages, Canvases: l.Canvases, CaldavDisabled: l.CalDAVDisabled, MusicianDisabled: l.MusicianDisabled,
 		ChecklistsDisabled: l.ChecklistsDisabled, BoardWebhooksDisabled: l.BoardWebhooksDisabled, TelephonyDisabled: l.TelephonyDisabled,
 		AutomationsDisabled: l.AutomationsDisabled, CorporateIdentity: l.CorporateIdentity, Ai: l.AI,
+		ContinuousRecording: l.ContinuousRecording,
 	}
 }
 
@@ -364,6 +375,7 @@ func FromProto(p *v1.PlanLimits) Limits {
 		AudioMaxKbps: p.GetAudioTierMaxKbps(), Boards: p.GetBoards(), WikiPages: p.GetWikiPages(), Canvases: p.GetCanvases(), CalDAVDisabled: p.GetCaldavDisabled(), MusicianDisabled: p.GetMusicianDisabled(),
 		ChecklistsDisabled: p.GetChecklistsDisabled(), BoardWebhooksDisabled: p.GetBoardWebhooksDisabled(), BoardFormsDisabled: p.GetBoardFormsDisabled(), BoardFormsPerBoard: p.GetBoardFormsPerBoard(), TelephonyDisabled: p.GetTelephonyDisabled(),
 		AutomationsDisabled: p.GetAutomationsDisabled(), CorporateIdentity: p.GetCorporateIdentity(), AI: p.GetAi(),
+		ContinuousRecording: p.GetContinuousRecording(),
 	}
 }
 

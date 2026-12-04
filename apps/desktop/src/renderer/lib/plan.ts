@@ -314,6 +314,8 @@ export interface LimitsForm {
   corporateIdentity: boolean;
   /** CBF-69: the AI features; set by the plan kind, editable on a custom plan only. */
   ai: boolean;
+  /** ADR-0181: continuous room recording; set by the plan kind like `ai` (no field in the form yet). */
+  continuousRecording: boolean;
 }
 
 /**
@@ -351,6 +353,7 @@ export function limitsFormFrom(plan: Plan, limits: PlanLimits | undefined): Limi
     automationsDisabled: src ? src.automationsDisabled : CUSTOM_DEFAULT_FLAGS.automationsDisabled,
     corporateIdentity: src ? src.corporateIdentity : CUSTOM_DEFAULT_FLAGS.corporateIdentity,
     ai: src ? src.ai : CUSTOM_DEFAULT_FLAGS.ai,
+    continuousRecording: src ? src.continuousRecording : CUSTOM_DEFAULT_FLAGS.continuousRecording,
   };
 }
 
@@ -368,6 +371,7 @@ export const CUSTOM_DEFAULT_FLAGS = {
   automationsDisabled: false,
   corporateIdentity: false,
   ai: false,
+  continuousRecording: false,
 } as const;
 
 /** Upper bounds of the numeric fields (sanity, the server validates too). */
@@ -423,6 +427,8 @@ export interface PlanLimitsInit {
   corporateIdentity: boolean;
   /** CBF-69: the AI features; set by the plan kind, editable on a custom plan only. */
   ai: boolean;
+  /** ADR-0181: continuous room recording; set by the plan kind like `ai` (no field in the form yet). */
+  continuousRecording: boolean;
 }
 
 /**
@@ -466,6 +472,7 @@ export function limitsFromForm(f: LimitsForm): { limits: PlanLimitsInit } | { er
       automationsDisabled: f.automationsDisabled,
       corporateIdentity: f.corporateIdentity,
       ai: f.ai,
+      continuousRecording: f.continuousRecording,
     },
   };
 }

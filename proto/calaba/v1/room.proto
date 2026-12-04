@@ -98,6 +98,33 @@ message Room {
   // the room type; empty = the glyph. Clients load it as /api/files/{id} (readable by everyone who
   // sees the room). Changed with PATCH /api/rooms/{id} icon_file_id; a deleted file clears it.
   string icon_file_id = 25;
+  // Continuous recording of a permanent voice room (ADR-0181 §6): unset = as the workspace
+  // (Workspace.crr_default_new_rooms; a private room is not recorded without its own value), true /
+  // false = the room's own setting. Changed with PATCH /api/rooms/{id} continuous_recording.
+  optional bool continuous_recording = 26;
+  // Automatic recording of meetings in a temporary room (ADR-0181 §2): unset = as the workspace
+  // (Workspace.meeting_autorecord). Changed with PATCH /api/rooms/{id} meeting_autorecord.
+  optional bool meeting_autorecord = 27;
+  // What is recorded in the room now, as the server computes it (the policy, not the recorder's
+  // health): clients show the recording mark of the room from it. A change comes as ROOM_UPDATE.
+  RecordingMode recording_mode = 28;
+}
+
+// The effective recording of a room (ADR-0181 §1). UNSPECIFIED = not recorded (NONE).
+enum RecordingMode {
+  RECORDING_MODE_UNSPECIFIED = 0;
+  // Mode A: a permanent voice room records speech continuously (conversations).
+  RECORDING_MODE_CONTINUOUS = 1;
+  // Mode B: a temporary room records its meetings automatically (ADR-0025 recordings).
+  RECORDING_MODE_MEETING_AUTO = 2;
+}
+
+// A room's recording setting in PATCH /api/rooms/{id} (ADR-0181): UNSPECIFIED leaves it as it is.
+enum RecordingSetting {
+  RECORDING_SETTING_UNSPECIFIED = 0;
+  RECORDING_SETTING_INHERIT = 1; // as the workspace (stored NULL)
+  RECORDING_SETTING_ON = 2;
+  RECORDING_SETTING_OFF = 3;
 }
 
 // Per-user notification level of a room or a workspace (docs/05 «Уведомления»). UNSPECIFIED
@@ -287,6 +314,14 @@ message UpdateRoomRequest {
   // uploaded to this workspace (422 iconFileId otherwise). A change posts a system message
   // room_icon (SystemMessage.room_icon) into the room from the caller.
   optional string icon_file_id = 13;
+  // Continuous recording of a permanent voice room (ADR-0181 §6; 422 on other rooms): needs
+  // MANAGE_RECORDINGS — the roles' own bit in a private room — and no MANAGE_ROOM; never guests.
+  // It may be set before the workspace key is on (it then records nothing). A change is journaled
+  // (room_recording_policy_log) and comes to everyone as ROOM_UPDATE with Room.recording_mode.
+  RecordingSetting continuous_recording = 14;
+  // Automatic meeting recording of a temporary voice room (ADR-0181 §2; 422 on a permanent room):
+  // MANAGE_ROOM or the room's creator. Journaled like continuous_recording.
+  RecordingSetting meeting_autorecord = 15;
 }
 
 // PATCH /api/rooms/{id}/voice-status (voice rooms): CONNECT and being in the call now, or

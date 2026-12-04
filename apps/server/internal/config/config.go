@@ -239,6 +239,12 @@ type Config struct {
 	// transcripts (ADR-0169). Off: HELLO does not advertise RECORDING_SPEECH (clients stop
 	// sending it), such frames are ignored, transcripts keep speaker numbers.
 	RecordingSpeakerNames string `env:"RECORDING_SPEAKER_NAMES" envDefault:"on"`
+	// Continuous room recording (ADR-0181 §10). CRR_ENABLED: on | off (default) — the kill switch
+	// of automatic recording, both modes: while off every Room.recording_mode is NONE and the
+	// workspace key cannot be switched on. CRR_WORKSPACES: the workspace ids allowed during the
+	// rollout, comma-separated; empty = every workspace.
+	CRREnabled    string   `env:"CRR_ENABLED" envDefault:"off"`
+	CRRWorkspaces []string `env:"CRR_WORKSPACES" envSeparator:","`
 	// TasksDueTZ: the IANA zone whose 09:00 the due notices of tasks go out at (ADR-0089).
 	TasksDueTZ             string `env:"TASKS_DUE_TZ" envDefault:"Europe/Moscow"`
 	RecordingMaxConcurrent int    `env:"RECORDING_MAX_CONCURRENT" envDefault:"3"`
@@ -495,6 +501,9 @@ func (c *Config) Validate() error {
 	}
 	if c.RecordingKeepDays < 1 || c.RecordingKeepDays > 3650 {
 		errs = append(errs, errors.New("RECORDING_KEEP_DAYS must be 1..3650"))
+	}
+	if err := c.validateCRR(); err != nil {
+		errs = append(errs, err)
 	}
 	if _, ok := parseSpeakerNames(c.RecordingSpeakerNames); !ok {
 		errs = append(errs, fmt.Errorf("RECORDING_SPEAKER_NAMES must be on/off (or true/false/1/0), got %q", c.RecordingSpeakerNames))

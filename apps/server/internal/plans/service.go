@@ -200,6 +200,17 @@ func (s *Service) AllowsAI(ctx context.Context, wsID uuid.UUID) (bool, error) {
 	return l.AI, err
 }
 
+// AllowsContinuousRecording reports whether continuous room recording (ADR-0181 mode A) is part
+// of the workspace's plan: Business (or a custom plan granting it); an expired plan reads as Free.
+// Unlike AllowsAI a nil service refuses it: recording nobody paid for is the worse failure.
+func (s *Service) AllowsContinuousRecording(ctx context.Context, wsID uuid.UUID) (bool, error) {
+	if s == nil {
+		return false, nil
+	}
+	l, err := s.Effective(ctx, wsID)
+	return l.ContinuousRecording, err
+}
+
 // Effective returns the effective limits of a workspace.
 func (s *Service) Effective(ctx context.Context, wsID uuid.UUID) (Limits, error) {
 	i, err := s.Info(ctx, wsID)
@@ -308,7 +319,8 @@ func (s *Service) overriddenLocked(ctx context.Context, row sqlc.WorkspacePlan, 
 		slog.WarnContext(ctx, "invalid plan overrides, using the plan's defaults", "workspace", row.WorkspaceID, "err", err)
 		return base
 	}
-	l.AI = base.AI // CBF-69: AI follows the plan, never an override
+	l.AI = base.AI                                   // CBF-69: AI follows the plan, never an override
+	l.ContinuousRecording = base.ContinuousRecording // ADR-0181: the same
 	return l
 }
 

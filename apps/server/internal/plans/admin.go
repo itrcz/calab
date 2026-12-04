@@ -273,6 +273,10 @@ func (a *Admin) validatePlan(req *v1.AdminSetPlanRequest, now time.Time) (plan s
 		if overridable && l.AI != defaults.AI {
 			return "", Limits{}, nil, nil, httpx.Validation("limits", "ai follows the plan and cannot be overridden for PLAN_TEAM or PLAN_ENTERPRISE")
 		}
+		// ADR-0181: continuous recording follows the plan the same way.
+		if overridable && l.ContinuousRecording != defaults.ContinuousRecording {
+			return "", Limits{}, nil, nil, httpx.Validation("limits", "continuous_recording follows the plan and cannot be overridden for PLAN_TEAM or PLAN_ENTERPRISE")
+		}
 	}
 	if req.ValidUntil != nil {
 		if err := req.GetValidUntil().CheckValid(); err != nil || !req.GetValidUntil().AsTime().After(now) {
