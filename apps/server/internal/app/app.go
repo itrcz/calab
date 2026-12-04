@@ -410,6 +410,7 @@ func New(d Deps) *App {
 	billingRT.onLapsed = recSvc.StopPlanInactive // the restricted mode ends a running meeting recording
 	if rtcSvc != nil {
 		rtcSvc.OnEgress = recSvc.HandleEgress
+		rtcSvc.OnPersonJoined = recSvc.PersonJoined // meeting autorecord (ADR-0181 §2)
 	}
 	authLimiter := redisx.NewRateLimiter(d.Redis, "rl:auth:", d.Config.AuthRateBurst, d.Config.AuthRatePerMinute)
 	accountLimiter := redisx.NewRateLimiter(d.Redis, "rl:login-acct:", d.Config.LoginAccountBurst, float64(d.Config.LoginAccountBurst)/15) // N per 15 min

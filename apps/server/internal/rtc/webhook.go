@@ -340,6 +340,9 @@ func (s *Service) participantJoined(ctx context.Context, wid, rid, uid, sid uuid
 	if err := s.pushGrant(ctx, lkRoom, identity, wid, uid, acc.Bits, slot); err != nil && !IsNotFound(err) {
 		slog.WarnContext(ctx, "livekit update permission on join", "identity", identity, "err", err)
 	}
+	if s.OnPersonJoined != nil {
+		s.OnPersonJoined(ctx, rid)
+	}
 	return nil
 }
 

@@ -547,6 +547,7 @@ func (s *Service) Maintain(ctx context.Context) {
 			}
 		}
 	}
+	s.AutoMaintain(ctx) // meeting autorecord: the starts to retry (ADR-0181 §2)
 	phoneEgresses, phoneRooms := s.maintainPhone(ctx)
 	if err := s.reconcile(ctx, phoneEgresses, phoneRooms); err != nil && ctx.Err() == nil {
 		slog.WarnContext(ctx, "recording: reconcile", "err", err)

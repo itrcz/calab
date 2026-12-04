@@ -1,0 +1,316 @@
+//go:build integration
+
+package app_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/livekit/protocol/livekit"
+	"github.com/prometheus/client_golang/prometheus"
+
+	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/recording"
+	"github.com/calaba/calaba/server/internal/redisx"
+)
+
+// Meeting autorecord (ADR-0181 §2, mode B) against the recording fakes of
+// recording_integration_test: a temporary room with the autorecord on starts the meeting
+// recording of ADR-0025 by itself once two people are in its call.
+
+// autoRoom creates a temporary voice room with the meeting autorecord on (guests allowed: its
+// link is the guest page's).
+func autoRoom(t *testing.T, o *user, wsID string) *v1.TempRoomResponse {
+	t.Helper()
+	crrOn(t)
+	tr := tempRoom(t, o, wsID, &v1.CreateTempRoomRequest{Name: "Встреча", TtlSeconds: 3600})
+	var ur v1.UpdateRoomResponse
+	o.must(200, "PATCH", "/api/rooms/"+tr.GetRoom().GetId(), &v1.UpdateRoomRequest{MeetingAutorecord: v1.RecordingSetting_RECORDING_SETTING_ON}, &ur)
+	if ur.GetRoom().GetRecordingMode() != v1.RecordingMode_RECORDING_MODE_MEETING_AUTO {
+		t.Fatalf("autorecord: %v", ur.GetRoom())
+	}
+	t.Cleanup(func() {
+		// Free the server-wide slots for the tests that follow.
+		_, _ = testDB.Pool.Exec(context.Background(), `DELETE FROM room_recordings WHERE room_id = $1`, tr.GetRoom().GetId())
+	})
+	return tr
+}
+
+// autoAgain forgets the room's last attempt (AutoRetry spaces them by a minute).
+func autoAgain(t *testing.T, rid string) {
+	t.Helper()
+	if err := testRedis.Do(context.Background(), testRedis.B().Del().Key(redisx.Key("rec:auto:"+rid)).Build()).Error(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func autoStart(t *testing.T, rid string) string {
+	t.Helper()
+	autoAgain(t, rid)
+	res, err := testApp.Recording.AutoStart(context.Background(), uuid.MustParse(rid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+// activeRec returns the room's recording in progress: id and started_by ("" = none / the system).
+func activeRec(t *testing.T, rid string) (id, by string, ok bool) {
+	t.Helper()
+	var starter *uuid.UUID
+	var rec uuid.UUID
+	err := testDB.Pool.QueryRow(context.Background(), `SELECT id, started_by FROM room_recordings WHERE room_id = $1 AND status IN ('pending', 'recording')`, rid).Scan(&rec, &starter)
+	if err != nil {
+		return "", "", false
+	}
+	if starter != nil {
+		by = starter.String()
+	}
+	return rec.String(), by, true
+}
+
+func recordingsOf(t *testing.T, rid string) int {
+	t.Helper()
+	var n int
+	if err := testDB.Pool.QueryRow(context.Background(), `SELECT count(*) FROM room_recordings WHERE room_id = $1`, rid).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// autostartMetric reads calaba_recording_autostart_total{result}.
+func autostartMetric(t *testing.T, result string) float64 {
+	t.Helper()
+	mfs, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mf := range mfs {
+		if mf.GetName() != "calaba_recording_autostart_total" {
+			continue
+		}
+		for _, m := range mf.GetMetric() {
+			for _, l := range m.GetLabel() {
+				if l.GetName() == "result" && l.GetValue() == result {
+					return m.GetCounter().GetValue()
+				}
+			}
+		}
+	}
+	return 0
+}
+
+// endEgress ends the room's egress as LiveKit would (egress_ended with a file).
+func endEgress(t *testing.T, rid string) {
+	t.Helper()
+	var egressID string
+	if err := testDB.Pool.QueryRow(context.Background(), `SELECT egress_id FROM room_recordings WHERE room_id = $1 AND egress_id IS NOT NULL ORDER BY id DESC LIMIT 1`, rid).Scan(&egressID); err != nil {
+		t.Fatal(err)
+	}
+	ended := egFake.end(egressID, 1024)
+	if st := webhook(t, &livekit.WebhookEvent{Event: "egress_ended", Id: uniq("EV_eg"), CreatedAt: time.Now().Unix(), EgressInfo: ended}, "secret"); st != 200 {
+		t.Fatalf("egress_ended: %d", st)
+	}
+}
+
+// TestMeetingAutorecord: one person waiting is not a meeting; the second one's participant_joined
+// starts the recording on behalf of the system (ROOM_RECORDING ACTIVE without a starter, the
+// guest page says so); a second start changes nothing; a manual stop switches the autorecord off
+// until the call ends; a room without the autorecord never starts.
+func TestMeetingAutorecord(t *testing.T) {
+	liveKitUp(t)
+	o, bob, ws, plain := setupTeam(t)
+	pairWorkspace(t, o, ws.GetId())
+	tr := autoRoom(t, o, ws.GetId())
+	rid := tr.GetRoom().GetId()
+
+	// The guest page: the room records its meetings.
+	var pv v1.GetRoomInviteResponse
+	(&client{t: t, ip: "10.181.0.2"}).must(200, "GET", "/api/room-invites/"+tr.GetInviteCode(), nil, &pv)
+	if !pv.GetRecorded() {
+		t.Fatalf("guest preview of an autorecorded room: %v", &pv)
+	}
+
+	g := dialGW(t)
+	g.identify(o.token)
+	inCall(t, bob, ws, rid)
+	if res := autoStart(t, rid); res != "" {
+		t.Fatalf("one person: %q", res)
+	}
+	if recordingsOf(t, rid) != 0 {
+		t.Fatal("recorded one person waiting")
+	}
+
+	started := autostartMetric(t, recording.AutoStarted)
+	inCall(t, o, ws, rid)
+	ev := g.wait("ROOM_RECORDING active (autorecord)", func(e *v1.DispatchEvent) bool {
+		r := e.GetRoomRecording()
+		return r.GetRoomId() == rid && r.GetState() == v1.RoomRecordingState_ROOM_RECORDING_STATE_ACTIVE
+	}).GetRoomRecording()
+	if ev.GetByUserId() != "" || ev.GetSince() == nil {
+		t.Fatalf("autorecord event: %v", ev)
+	}
+	id, by, ok := activeRec(t, rid)
+	if !ok || by != "" || id != ev.GetRecordingId() {
+		t.Fatalf("active: %s %q %v", id, by, ok)
+	}
+	if got := autostartMetric(t, recording.AutoStarted); got != started+1 {
+		t.Fatalf("started metric: %v → %v", started, got)
+	}
+	// Idempotent: another start (a redelivered join, the worker) and a manual one find it running.
+	if res := autoStart(t, rid); res != "" {
+		t.Fatalf("second start: %q", res)
+	}
+	if e := bob.rawErr("POST", "/api/rooms/"+rid+"/recording/start"); e.GetCode() != v1.ErrorCode_ERROR_CODE_ALREADY_RECORDING {
+		t.Fatalf("manual over auto: %v", e)
+	}
+	if recordingsOf(t, rid) != 1 {
+		t.Fatal("two recordings")
+	}
+
+	// A participant stops it: no new autorecord in this call.
+	var stop v1.StopRecordingResponse
+	bob.must(200, "POST", "/api/rooms/"+rid+"/recording/stop", nil, &stop)
+	if stop.GetRecording().GetStopReason() != "user" {
+		t.Fatalf("stop: %v", stop.GetRecording())
+	}
+	endEgress(t, rid)
+	if res := autoStart(t, rid); res != "" {
+		t.Fatalf("after a manual stop: %q", res)
+	}
+	testApp.Recording.AutoMaintain(context.Background())
+	if _, _, ok := activeRec(t, rid); ok {
+		t.Fatal("autorecord after a manual stop in the same call")
+	}
+	// …but a participant may still start it by hand.
+	var start v1.StartRecordingResponse
+	bob.must(200, "POST", "/api/rooms/"+rid+"/recording/start", nil, &start)
+	if start.GetRecording().GetByUserId() != bob.id {
+		t.Fatalf("manual start: %v", start.GetRecording())
+	}
+	bob.must(200, "POST", "/api/rooms/"+rid+"/recording/stop", nil, nil)
+	endEgress(t, rid)
+
+	// A permanent room and a temporary room with the autorecord off never start.
+	inCall(t, bob, ws, plain.GetId())
+	inCall(t, o, ws, plain.GetId())
+	if res := autoStart(t, plain.GetId()); res != "" || recordingsOf(t, plain.GetId()) != 0 {
+		t.Fatalf("permanent room: %q", res)
+	}
+	off := tempRoom(t, o, ws.GetId(), &v1.CreateTempRoomRequest{Name: "Без записи", TtlSeconds: 3600, Guests: noGuests()}).GetRoom().GetId()
+	inCall(t, bob, ws, off)
+	inCall(t, o, ws, off)
+	if res := autoStart(t, off); res != "" || recordingsOf(t, off) != 0 {
+		t.Fatalf("autorecord off: %q", res)
+	}
+	// Recording forbidden in the room: no autorecord either (crr.Mode).
+	f := false
+	o.must(200, "PATCH", "/api/rooms/"+rid, &v1.UpdateRoomRequest{AllowRecording: &f}, nil)
+	sqlExec(t, `DELETE FROM room_recordings WHERE room_id = $1`, rid) // a new call as far as the manual stop goes
+	if res := autoStart(t, rid); res != "" {
+		t.Fatalf("allow_recording off: %q", res)
+	}
+}
+
+// TestMeetingAutorecordLimits: without the GPTunneL pairing nothing starts (not_paired); without a
+// free server-wide slot neither (no_slot), and the worker starts it once a slot frees up; racing
+// starts (two API instances, the worker and a join) leave one recording.
+func TestMeetingAutorecordLimits(t *testing.T) {
+	liveKitUp(t)
+	o, bob, ws, _ := setupTeam(t)
+	tr := autoRoom(t, o, ws.GetId())
+	rid := tr.GetRoom().GetId()
+	notPaired := autostartMetric(t, recording.AutoNotPaired)
+	inCall(t, bob, ws, rid)
+	inCall(t, o, ws, rid)
+	// The second join tries by itself (off the webhook): wait for that attempt to finish.
+	for deadline := time.Now().Add(5 * time.Second); autostartMetric(t, recording.AutoNotPaired) < notPaired+1; {
+		if time.Now().After(deadline) {
+			t.Fatal("the join did not try the autorecord")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if res := autoStart(t, rid); res != recording.AutoNotPaired {
+		t.Fatalf("not paired: %q", res)
+	}
+	if autostartMetric(t, recording.AutoNotPaired) < notPaired+2 || recordingsOf(t, rid) != 0 {
+		t.Fatal("not_paired: metric or a recording")
+	}
+	// The attempt is spaced: right after it nothing is tried again.
+	res, err := testApp.Recording.AutoStart(context.Background(), uuid.MustParse(rid))
+	if err != nil || res != "" {
+		t.Fatalf("retry within a minute: %q %v", res, err)
+	}
+	pairWorkspace(t, o, ws.GetId())
+
+	// Every slot taken elsewhere: no_slot, nothing recorded.
+	var others []string
+	for range testCfg.RecordingMaxConcurrent {
+		var cr v1.CreateRoomResponse
+		o.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/rooms", &v1.CreateRoomRequest{Type: v1.RoomType_ROOM_TYPE_VOICE, Name: "busy"}, &cr)
+		var id string
+		if err := testDB.Pool.QueryRow(context.Background(), `INSERT INTO room_recordings (workspace_id, room_id, status, file)
+			VALUES ($1, $2, 'pending', 'x.mp4') RETURNING id`, ws.GetId(), cr.GetRoom().GetId()).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		others = append(others, id)
+	}
+	noSlot := autostartMetric(t, recording.AutoNoSlot)
+	if res := autoStart(t, rid); res != recording.AutoNoSlot {
+		t.Fatalf("no slot: %q", res)
+	}
+	if autostartMetric(t, recording.AutoNoSlot) < noSlot+1 || recordingsOf(t, rid) != 0 {
+		t.Fatal("no_slot: metric or a recording")
+	}
+	sqlExec(t, `DELETE FROM room_recordings WHERE id = ANY($1::uuid[])`, others)
+
+	// A minute later the worker tries again and starts it.
+	autoAgain(t, rid)
+	testApp.Recording.AutoMaintain(context.Background())
+	if _, by, ok := activeRec(t, rid); !ok || by != "" {
+		t.Fatalf("worker retry: %v %q", ok, by)
+	}
+	bob.must(200, "POST", "/api/rooms/"+rid+"/recording/stop", nil, nil)
+	endEgress(t, rid)
+	sqlExec(t, `DELETE FROM room_recordings WHERE room_id = $1`, rid) // forget the manual stop
+
+	// Racing starts: each forgets the spacing key first (as instances whose attempts are a
+	// minute apart would), still one recording and one egress.
+	egFake.mu.Lock()
+	before := len(egFake.starts)
+	egFake.mu.Unlock()
+	var wg sync.WaitGroup
+	results := make(chan string, 6)
+	for range 6 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = testRedis.Do(context.Background(), testRedis.B().Del().Key(redisx.Key("rec:auto:"+rid)).Build()).Error()
+			res, err := testApp.Recording.AutoStart(context.Background(), uuid.MustParse(rid))
+			if err != nil {
+				t.Error(err)
+			}
+			results <- res
+		}()
+	}
+	wg.Wait()
+	close(results)
+	n := 0
+	for r := range results {
+		if r == recording.AutoStarted {
+			n++
+		}
+	}
+	egFake.mu.Lock()
+	starts := len(egFake.starts) - before
+	egFake.mu.Unlock()
+	// The worker may win the race too: then no goroutine reports started.
+	if n > 1 || starts > 1 || recordingsOf(t, rid) != 1 {
+		t.Fatalf("race: %d started, %d egresses, %d rows", n, starts, recordingsOf(t, rid))
+	}
+	bob.must(200, "POST", "/api/rooms/"+rid+"/recording/stop", nil, nil)
+	endEgress(t, rid)
+}

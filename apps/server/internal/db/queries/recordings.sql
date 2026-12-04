@@ -302,3 +302,24 @@ SELECT DISTINCT number FROM sip_calls
 WHERE room_id = sqlc.arg('room_id')::uuid AND answered_at IS NOT NULL
   AND answered_at < sqlc.arg('until')::timestamptz AND coalesce(ended_at, now()) > sqlc.arg('since')::timestamptz
 LIMIT 3;
+
+-- name: RecordingStoppedByUserSince :one
+-- ADR-0181 §2: a participant's manual stop switches the meeting autorecord off until the end of
+-- the call (since = when the current call in the room began).
+SELECT EXISTS (
+    SELECT 1 FROM room_recordings
+    WHERE room_id = $1 AND stop_reason = 'user' AND stopped_at >= sqlc.arg('since')::timestamptz
+)::boolean;
+
+-- name: ListMeetingAutorecordRooms :many
+-- Temporary voice rooms with the meeting autorecord on (their own setting, else the workspace's;
+-- ADR-0181 §2) and no recording in progress: the worker retries their start (no slot, a lost
+-- participant_joined, the setting switched on mid-call). The deployment switches, the pairing and
+-- the people in the call are checked by the caller (recording.AutoStart).
+SELECT r.id, r.workspace_id FROM rooms r
+JOIN workspaces w ON w.id = r.workspace_id
+WHERE r.expires_at IS NOT NULL AND r.archived_at IS NULL AND r.type = 'voice' AND r.allow_recording
+  AND coalesce(r.meeting_autorecord, w.meeting_autorecord)
+  AND NOT EXISTS (SELECT 1 FROM room_recordings rr WHERE rr.room_id = r.id AND rr.status IN ('pending', 'recording'))
+ORDER BY r.id
+LIMIT 1000;
