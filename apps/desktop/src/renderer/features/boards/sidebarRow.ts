@@ -8,15 +8,18 @@
  */
 export const BOARD_ROW = 'h-9 pl-3 pr-3 mobile:h-14 mobile:pl-3 mobile:pr-1.5';
 export const NESTED_ROW = 'h-9 pl-7 pr-3 mobile:h-14 mobile:pl-8 mobile:pr-1.5';
-/** The trailing area of a board row (24 px star cell + count cell); the phone sizes it by its content. */
+/**
+ * The trailing area of a board row: the count cell plus 24 px kept free for the hover star, so a long
+ * name ends before the star and does not re-truncate when the star appears (nothing moves on hover).
+ * The phone sizes it by its content.
+ */
 export const ROW_TRAIL = 'flex min-w-[52px] shrink-0 items-center justify-end mobile:min-w-0';
 /**
- * The star cell of a board row (CBF-256): 24 px, right next to the 28 px count cell (12 + 28 = 40 px
- * from the row's edge). The resting star of a favourite and the hover toggle both sit in it, so the
- * star does not move between rest and hover; the ⋯ takes the count cell on hover, never the star's.
+ * The star toggle of a board row (CBF-256): shown on hover or keyboard focus only, never at rest, also
+ * for a favourite (favourites are listed in «Избранное»). 24 px, 4 px left of the ⋯ (6 + 24 + 4 = 34 px
+ * from the row's edge); it replaces the count like the ⋯ does. Opacity only, no layout.
  */
-export const STAR_CELL = 'grid w-6 shrink-0 place-items-center mobile:hidden';
-export const STAR_TOGGLE = 'absolute right-10 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] transition-opacity motion-reduce:transition-none mobile:hidden';
+export const STAR_TOGGLE = 'absolute right-[34px] top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] transition-opacity motion-reduce:transition-none mobile:hidden';
 /**
  * The trailing cell of every row of the column: at least 28 px, its content right-aligned on the
  * row's 12 px inset (the ⋯ buttons are squares with an even 6 px inset on top, bottom and right). The phone keeps a 44 px
