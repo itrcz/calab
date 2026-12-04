@@ -525,6 +525,10 @@ import {
   UploadFileResponseSchema,
   SearchResponseSchema,
   SearchType,
+  ListConversationsResponseSchema,
+  GetConversationResponseSchema,
+  ConversationAccess,
+  ConversationSchema,
   VoiceInfoSchema,
   UserSchema,
   UserSettingsSchema,
@@ -662,6 +666,7 @@ import {
   type PbxMembers,
 } from './mock-pbx';
 import { advanceCall, listJournal, mayReadCall, missedCount, seedJournal, type JournalRow } from './mock-journal';
+import { conversationFixtures, readableRemarks, searchConversations, type MockConversation } from './mock-conversations';
 import { checkContact, exportCsv, importCsv, listContacts, makeContact, numberOwner } from './mock-contacts';
 import { asEnum } from '../src/renderer/lib/enums';
 import { normalizeContactNumber } from '../src/renderer/lib/phoneNumber';
@@ -970,6 +975,12 @@ export interface MockServer {
   /** The mock's «now» for date answers (GET …/birthdays): a visual test's page clock; null = real time. */
   setClock(nowMs: number | null): void;
   /**
+   * ADR-0181 stage 3c: continuous recording available in «Команда Calab» (crr_available) and the
+   * «Переговоры» of «Созвон» around `nowMs` (mock-conversations.ts: one read in full, one going on,
+   * one heard in part, one seen as times only). Takes effect at the next READY.
+   */
+  seedConversations(nowMs: number): void;
+  /**
    * ADR-0044: a temporary voice room as POST …/rooms/temp by `createdBy` (default Анна) → ROOM_CREATE,
    * with its link (members-only unless `guests`); `expiresAtMs` absolute (a visual test's clock).
    */
@@ -1155,6 +1166,7 @@ export async function startMockServer(opts: MockServerOptions = {}): Promise<Moc
     setBirthday: (u, b, card) => impl.setBirthday(u, b, card),
     setBirthdayHidden: (u, hidden) => impl.setBirthdayHidden(u, hidden),
     setClock: (ms) => impl.setClock(ms),
+    seedConversations: (ms) => impl.seedConversations(ms),
     addTempRoom: (a) => impl.addTempRoom(a),
     expireTempRooms: (ms) => impl.expireTempRooms(ms),
     seedBots: () => impl.seedBots(),
@@ -1712,6 +1724,8 @@ class MockImpl {
     this.gatewayDownUntil = 0;
     this.clockMs = null;
     this.archivedRooms.clear();
+    this.conversations = [];
+    this.crrWorkspaces.clear();
     for (const c of this.conns) c.ws.close(GatewayCloseCode.SESSION_TIMED_OUT, 'mock reset');
   }
 
@@ -2115,6 +2129,7 @@ class MockImpl {
       roles: this.rolesOfWs(wsId),
       badges: this.badgesOf(wsId),
       departments: this.departmentsOf(wsId),
+      crrAvailable: this.crrWorkspaces.has(wsId) && m?.role !== WorkspaceRole.GUEST,
       backgrounds: this.backgroundsOf(wsId),
       sounds: this.soundsOf(wsId),
       activeEvents: m ? this.activeEvents(wsId, userId) : [],
@@ -3618,6 +3633,7 @@ class MockImpl {
 
     this.emailRoutes();
     this.recordingRoutes();
+    this.conversationRoutes();
     this.sipRoutes();
 
     // ---------------- version (public; the web compares its bundle, docs/09 #125)
@@ -7868,6 +7884,111 @@ class MockImpl {
   }
 
   private clockMs: number | null = null;
+  /** ADR-0181: the archive of «Переговоры» and the workspaces where recording is available. */
+  private conversations: MockConversation[] = [];
+  private crrWorkspaces = new Set<string>();
+
+  seedConversations(nowMs: number): void {
+    this.crrWorkspaces.add(IDS.workspaces.main);
+    this.conversations = conversationFixtures(IDS.workspaces.main, IDS.rooms.call, nowMs, { anna: IDS.users.anna, boris: IDS.users.boris, vera: IDS.users.vera });
+  }
+
+  private conversationOut(c: MockConversation): MessageInitShape<typeof ConversationSchema> {
+    const full = c.access === ConversationAccess.FULL;
+    const times = c.access === ConversationAccess.TIMES;
+    return {
+      id: c.id,
+      workspaceId: c.workspaceId,
+      roomId: c.roomId,
+      startedAt: timestampFromMs(c.startedAtMs),
+      ...(c.endedAtMs !== null ? { endedAt: timestampFromMs(c.endedAtMs) } : {}),
+      speechMs: BigInt(c.speechMs),
+      status: c.status,
+      access: c.access,
+      participantIds: times ? [] : c.participants,
+      summary: full ? c.summary : '',
+      audioDeleted: c.audioDeleted,
+      remarkCount: readableRemarks(c).length,
+    };
+  }
+
+  private conversationRoutes(): void {
+    const find = (id: string): MockConversation => {
+      const c = this.conversations.find((x) => x.id === id);
+      if (!c) throw notFound('conversation not found');
+      return c;
+    };
+    this.route('GET', '/api/rooms/:id/conversations', (c) => {
+      const room = this.roomFor(c.params[0] ?? '', this.uid(c));
+      const from = c.url.searchParams.get('from');
+      const to = c.url.searchParams.get('to');
+      const person = c.url.searchParams.get('people') ?? '';
+      const list = this.conversations
+        .filter((x) => x.roomId === room.id && (!from || x.startedAtMs >= Date.parse(from)) && (!to || x.startedAtMs < Date.parse(to)) && (!person || x.participants.includes(person)))
+        .sort((x, y) => y.startedAtMs - x.startedAtMs);
+      sendMsg(c.res, 200, ListConversationsResponseSchema, { conversations: list.map((x) => this.conversationOut(x)) });
+    });
+    this.route('GET', '/api/conversations/:id', (c) => {
+      this.uid(c);
+      const conv = find(c.params[0] ?? '');
+      sendMsg(c.res, 200, GetConversationResponseSchema, {
+        conversation: this.conversationOut(conv),
+        remarks: readableRemarks(conv).map((r) => ({
+          id: r.id,
+          userId: r.userId,
+          name: r.name,
+          startedAt: timestampFromMs(r.atMs),
+          durationMs: r.durationMs,
+          text: r.text,
+          status: r.status,
+          hasAudio: r.hasAudio && !conv.audioDeleted,
+        })),
+      });
+    });
+    this.route('GET', '/api/conversations/:id/remarks/:rid/audio', (c) => {
+      this.uid(c);
+      const conv = find(c.params[0] ?? '');
+      if (conv.audioDeleted || !readableRemarks(conv).some((r) => r.id === c.params[1])) throw notFound('remark not found');
+      const f = this.state.files.get(IDS.files.voice);
+      if (!f) throw notFound('remark not found');
+      send(c.res, 200, f.bytes, 'audio/ogg', { 'Cache-Control': 'private, max-age=3600' });
+    });
+    this.route('DELETE', '/api/conversations/:id', (c) => {
+      this.uid(c);
+      const conv = find(c.params[0] ?? '');
+      if (c.url.searchParams.get('audio_only') === '1') conv.audioDeleted = true;
+      else this.conversations = this.conversations.filter((x) => x !== conv);
+      noContent(c.res);
+    });
+  }
+
+  /** GET /api/search type=conversations (ADR-0181 §5.5) over the fixture archive. */
+  private conversationSearch(c: Ctx): void {
+    const p = (k: string): string => c.url.searchParams.get(k) ?? '';
+    const q = p('q');
+    const found = searchConversations(this.conversations, {
+      q,
+      room: p('room'),
+      fromMs: p('from') ? Date.parse(p('from')) : null,
+      toMs: p('to') ? Date.parse(p('to')) : null,
+      person: p('people'),
+    });
+    sendMsg(c.res, 200, SearchResponseSchema, {
+      sections: [
+        {
+          type: SearchType.CONVERSATIONS,
+          totalEstimate: found.length,
+          items: found.map(({ conv, remark }) => ({
+            snippet: remark ? markHit(remark.text, q) : conv.access === ConversationAccess.FULL ? (conv.summary.split('\n')[0] ?? '') : '',
+            workspaceId: conv.workspaceId,
+            at: timestampFromMs(remark ? remark.atMs : conv.startedAtMs),
+            authorId: remark?.userId ?? '',
+            ref: { case: 'conversation' as const, value: { conversationId: conv.id, roomId: conv.roomId, remarkId: remark?.id ?? '', speechMs: BigInt(conv.speechMs) } },
+          })),
+        },
+      ],
+    });
+  }
   /** ADR-0140: the order markers moved in («Прочитали» lists readers in it). */
   private readSeq = new Map<string, number>();
   private readSeqNext = 0;
@@ -10061,6 +10182,10 @@ class MockImpl {
             },
           ],
         });
+        return;
+      }
+      if (type === 'conversations') {
+        this.conversationSearch(c);
         return;
       }
       const hits = type === 'wiki' ? w().search(q(c, 'scope'), me, q(c, 'q'), limit) : [];

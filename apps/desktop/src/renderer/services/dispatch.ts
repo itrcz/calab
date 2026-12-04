@@ -32,6 +32,7 @@ import { rolesOf, useWorkspaces } from '../stores/workspaces';
 import { resyncLoadedRooms, resyncPins, retryFailedLoads } from './chat';
 import { resyncGateway } from './gateway';
 import { queryClient } from '../lib/queryClient';
+import { onRoomConversation } from '../features/conversations/data';
 import './users';
 import { bansKey } from '../lib/moderation';
 import { isBlocked, useBlocks } from '../stores/blocks';
@@ -677,6 +678,10 @@ export function applyDispatch(ev: DispatchEvent): void {
       return;
     case 'roomRecording':
       onRoomRecording(e.value);
+      return;
+    // Continuous recording (ADR-0181): a conversation of a room changed — refresh what is open.
+    case 'roomConversation':
+      onRoomConversation(e.value);
       return;
     // Telephony (ADR-0046): a room's phone line placed / changed status.
     case 'sipCallUpdate':

@@ -10,6 +10,7 @@ import { ruMusic } from './music';
 import { ruMedia } from './media';
 import { ruMail } from './mail';
 import { ruRecording } from './recording';
+import { ruConversations } from './conversations';
 import { ruAnnot } from './annot';
 import { ruStreamQuality } from './streamQuality';
 import { ruPeople } from './people';
@@ -105,6 +106,7 @@ export const ru = {
   ...ruReport,
   ...ruMail,
   ...ruRecording,
+  ...ruConversations,
   ...ruAnnot,
   ...ruStreamQuality,
   ...ruPicker,

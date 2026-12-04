@@ -40,6 +40,11 @@ export interface WorkspaceEntry {
   departments: Department[];
   /** userId → aggregated voice state (docs/05, "multiple devices"). */
   voice: Record<string, VoiceState>;
+  /**
+   * Continuous room recording can run here (ADR-0181; WorkspaceSnapshot.crr_available: the
+   * deployment and the plan, never for guests): the «Переговоры» section shows only then.
+   */
+  crrAvailable?: boolean;
 }
 
 /** Why and when a user is no longer a member of one workspace (ADR-0097); `leftAt` in epoch ms, 0 = unknown. */
@@ -196,7 +201,7 @@ export const useWorkspaces = create<WorkspacesState>()((set) => ({
       for (const b of snap.backgrounds) backgrounds[b.id] = b;
       const pending = ws.id in s.pending ? withoutPending(s.pending, ws.id) : s.pending;
       return {
-        byId: { ...s.byId, [ws.id]: { ws, role: snap.role, members, roles, badges, backgrounds, departments: snap.departments, voice } },
+        byId: { ...s.byId, [ws.id]: { ws, role: snap.role, members, roles, badges, backgrounds, departments: snap.departments, voice, crrAvailable: snap.crrAvailable } },
         order,
         presences,
         users,

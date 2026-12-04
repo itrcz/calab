@@ -11,6 +11,7 @@ import { zhMusic } from './music';
 import { zhMedia } from './media';
 import { zhMail } from './mail';
 import { zhRecording } from './recording';
+import { zhConversations } from './conversations';
 import { zhAnnot } from './annot';
 import { zhStreamQuality } from './streamQuality';
 import { zhPeople } from './people';
@@ -106,6 +107,7 @@ export const zhCN: Dict = {
   ...zhReport,
   ...zhMail,
   ...zhRecording,
+  ...zhConversations,
   ...zhAnnot,
   ...zhStreamQuality,
   ...zhPicker,

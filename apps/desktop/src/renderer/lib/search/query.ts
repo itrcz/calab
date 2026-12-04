@@ -111,6 +111,7 @@ export function hitRoom(h: SearchHit): string {
     case 'taskComment':
     case 'file':
     case 'transcript':
+    case 'conversation':
     case 'event':
       return r.value.roomId;
     default:

@@ -2,7 +2,7 @@ import { NotificationLevel, PresenceStatus, RoomType, WorkspaceRole, type Messag
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import * as Popover from '../../components/radix/popover';
 import * as ContextMenu from '../../components/radix/context-menu';
-import { Bell, BellOff, BellRing, Ellipsis, Phone, Pin, PinOff, Search, SlidersHorizontal, Users, Video } from 'lucide-react';
+import { AudioLines, Bell, BellOff, BellRing, Ellipsis, Phone, Pin, PinOff, Search, SlidersHorizontal, Users, Video } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { ProfileTarget } from '../../components/ProfileTarget';
@@ -45,6 +45,7 @@ import { systemPreview } from '../../lib/recording';
 import { headerFit, measureHeader, type HeaderFit } from './headerFit';
 import { RoomEventBadge } from '../calendar/RoomEvent';
 import { SipDialButton } from '../voice/Sip';
+import { hasConversations, useCrrAvailable } from '../conversations/data';
 
 const NO_PINS: never[] = [];
 
@@ -82,6 +83,8 @@ function WideRoomHeader({ workspaceId, room, perms, membersOpen, toggleMembers }
   // «Видео · N» (ADR-0066 §3): a boolean here (re-measure when it appears), the count in the leaf.
   const videoButton = useVoice((s) => voiceRoom && hasHiddenVideo(s, room.id));
   const [fit, headerEl] = useHeaderFit(!mobile);
+  // «Переговоры» of a continuously recorded room (ADR-0181 §5.6): where recording can run at all.
+  const conversations = hasConversations(room, useCrrAvailable(workspaceId));
 
   return (
     <Bar
@@ -117,6 +120,11 @@ function WideRoomHeader({ workspaceId, room, perms, membersOpen, toggleMembers }
           <Search className="size-[18px]" />
         </IconButton>
         {mobile ? null : <PinsButton workspaceId={workspaceId} roomId={room.id} canManage={mayPin(perms, room)} />}
+        {conversations ? (
+          <IconButton label={t('conv.open')} onClick={() => openDialog({ kind: 'conversations', workspaceId, roomId: room.id })} data-testid="room-conversations">
+            <AudioLines className="size-[18px]" />
+          </IconButton>
+        ) : null}
         <NotifyButton roomId={room.id} />
         {can(perms, 'MANAGE_ROOM') && !mobile ? (
           <IconButton label={t('room.settings')} onClick={() => openDialog({ kind: 'room-settings', roomId: room.id })}>
@@ -158,6 +166,8 @@ function PhoneRoomHeader({ workspaceId, room, perms, membersOpen, toggleMembers 
     el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left, clientY: r.bottom + 4 }));
   };
   const searchLabel = t('chat.searchInRoom', { room: roomLabel(room) });
+  const conversations = hasConversations(room, useCrrAvailable(workspaceId));
+  const openDialog = useUi((s) => s.openDialog);
   return (
     <>
       <Bar className="sticky top-0 z-[var(--z-sticky)] min-w-0 gap-2.5 overflow-hidden" data-testid="room-header">
@@ -195,10 +205,19 @@ function PhoneRoomHeader({ workspaceId, room, perms, membersOpen, toggleMembers 
             inviteRoom={mayRoomInvite(perms)}
             guest={role.some((r) => r.builtin === WorkspaceRole.GUEST)}
             prepend={
-              dial ? (
-                <ContextMenu.Item className={menuItem} onSelect={() => setSearch(room.id)}>
-                  <Search className="size-4" /> {searchLabel}
-                </ContextMenu.Item>
+              dial || conversations ? (
+                <>
+                  {dial ? (
+                    <ContextMenu.Item className={menuItem} onSelect={() => setSearch(room.id)}>
+                      <Search className="size-4" /> {searchLabel}
+                    </ContextMenu.Item>
+                  ) : null}
+                  {conversations ? (
+                    <ContextMenu.Item className={menuItem} onSelect={() => openDialog({ kind: 'conversations', workspaceId, roomId: room.id })} data-testid="room-menu-conversations">
+                      <AudioLines className="size-4" /> {t('conv.open')}
+                    </ContextMenu.Item>
+                  ) : null}
+                </>
               ) : undefined
             }
           >

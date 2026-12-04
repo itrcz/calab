@@ -270,6 +270,8 @@ import {
   InviteBotDelegationRequestSchema,
   SetBotAvatarResponseSchema,
   SearchResponseSchema,
+  ListConversationsResponseSchema,
+  GetConversationResponseSchema,
   type StickerPackResponse,
   type UploadStickersResponse,
   type FileMeta,
@@ -944,6 +946,19 @@ export const api = {
    * 403 (guest / allow_recording off), 409 NOT_PAIRED | ALREADY_RECORDING | RECORDING_LIMIT |
    * CONFLICT (nobody in the call), 503; stop → 404 when nothing is recorded.
    */
+  /**
+   * The archive of continuous room recording (ADR-0181 §5.6, §6.4): what the caller may read is the
+   * server's rule; `before` pages the room's list (newest first), `from` / `to` (RFC 3339) bound the
+   * start, `people` — user ids, comma-separated. Search with text or across rooms: api.search with
+   * type=conversations.
+   */
+  conversations: {
+    list: (roomId: string, p: { before?: string; limit?: number; from?: string; to?: string; people?: string }, signal?: AbortSignal) =>
+      call('GET', `/api/rooms/${roomId}/conversations${qs(p)}`, ListConversationsResponseSchema, undefined, signal),
+    get: (id: string, signal?: AbortSignal) => call('GET', `/api/conversations/${id}`, GetConversationResponseSchema, undefined, signal),
+    /** MANAGE_RECORDINGS: the whole conversation, or only its audio (`audioOnly`). */
+    remove: (id: string, audioOnly: boolean) => callEmpty('DELETE', `/api/conversations/${id}${audioOnly ? '?audio_only=1' : ''}`),
+  },
   recording: {
     integration: (workspaceId: string) => call('GET', `/api/workspaces/${workspaceId}/integrations/gptunnel`, GetGptunnelIntegrationResponseSchema),
     pair: (workspaceId: string, code: string) =>

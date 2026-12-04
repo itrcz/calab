@@ -27,6 +27,7 @@ export const SECTION_LABEL: Readonly<Record<SectionName, MessageKey>> = {
   files: 'search.sec.files',
   notes: 'search.sec.notes',
   transcripts: 'search.sec.transcripts',
+  conversations: 'search.sec.conversations',
   wiki: 'search.sec.wiki',
   canvas: 'search.sec.canvas',
   disk: 'search.sec.disk',
@@ -84,6 +85,7 @@ export function HitIcon({ section, hit, className }: { section: SectionName; hit
     case 'notes':
       return <NotebookText {...p} />;
     case 'transcripts':
+    case 'conversations':
       return <AudioLines {...p} />;
     case 'wiki':
       return <BookOpen {...p} />;

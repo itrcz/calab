@@ -11,6 +11,7 @@ import { enMusic } from './music';
 import { enMedia } from './media';
 import { enMail } from './mail';
 import { enRecording } from './recording';
+import { enConversations } from './conversations';
 import { enAnnot } from './annot';
 import { enStreamQuality } from './streamQuality';
 import { enPeople } from './people';
@@ -106,6 +107,7 @@ export const en: Dict = {
   ...enReport,
   ...enMail,
   ...enRecording,
+  ...enConversations,
   ...enAnnot,
   ...enStreamQuality,
   ...enPicker,

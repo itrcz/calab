@@ -11,6 +11,7 @@ import { deMusic } from './music';
 import { deMedia } from './media';
 import { deMail } from './mail';
 import { deRecording } from './recording';
+import { deConversations } from './conversations';
 import { deAnnot } from './annot';
 import { deStreamQuality } from './streamQuality';
 import { dePeople } from './people';
@@ -106,6 +107,7 @@ export const de: Dict = {
   ...deReport,
   ...deMail,
   ...deRecording,
+  ...deConversations,
   ...deAnnot,
   ...deStreamQuality,
   ...dePicker,

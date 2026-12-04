@@ -1,10 +1,10 @@
 import { SearchType, type SearchHit, type SearchResponse, type SearchSection } from '@calaba/protocol';
 
 /** Query-string names of the sections (ADR-0062 §1). */
-export type SectionName = 'messages' | 'task_comments' | 'tasks' | 'events' | 'files' | 'notes' | 'transcripts' | 'wiki' | 'canvas' | 'disk';
+export type SectionName = 'messages' | 'task_comments' | 'tasks' | 'events' | 'files' | 'notes' | 'transcripts' | 'conversations' | 'wiki' | 'canvas' | 'disk';
 
 /** The order of the sections in ⌘K and of the panel's tabs (ADR-0062 §4). */
-export const SECTION_ORDER: readonly SectionName[] = ['messages', 'tasks', 'task_comments', 'events', 'wiki', 'canvas', 'files', 'disk', 'notes', 'transcripts'];
+export const SECTION_ORDER: readonly SectionName[] = ['messages', 'tasks', 'task_comments', 'events', 'wiki', 'canvas', 'files', 'disk', 'notes', 'transcripts', 'conversations'];
 
 const BY_TYPE: Readonly<Record<number, SectionName>> = {
   [SearchType.MESSAGES]: 'messages',
@@ -14,6 +14,7 @@ const BY_TYPE: Readonly<Record<number, SectionName>> = {
   [SearchType.FILES]: 'files',
   [SearchType.NOTES]: 'notes',
   [SearchType.TRANSCRIPTS]: 'transcripts',
+  [SearchType.CONVERSATIONS]: 'conversations',
   [SearchType.WIKI]: 'wiki',
   [SearchType.CANVAS]: 'canvas',
   [SearchType.DISK]: 'disk',
@@ -62,6 +63,8 @@ export function hitId(h: SearchHit): string {
       return `f:${r.value.fileId}:${r.value.messageId}`;
     case 'transcript':
       return `r:${r.value.recordingId}`;
+    case 'conversation':
+      return `cv:${r.value.remarkId || r.value.conversationId}`;
     case 'wiki':
       return `w:${r.value.pageId}`;
     case 'disk':

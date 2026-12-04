@@ -902,6 +902,24 @@ test('m-chat-recording', async ({ page }) => {
   await expect.poll(() => mock.state.messages.get(IDS.rooms.general)?.find((m) => m.content === 'Draft the meeting tasks')?.replyToId).toBe(recording.id);
 });
 
+// «Переговоры» on a phone (ADR-0181 §5.6): the room's «…» menu → the sheet with the list by days;
+// a conversation with its summary and remarks (44 px play targets).
+test('m-conversations', async ({ page }) => {
+  mock.seedConversations(NOW.getTime());
+  await signedIn(page);
+  await openRoom(page, /^Созвон/);
+  await page.getByTestId('room-header-more').tap();
+  await page.getByTestId('room-menu-conversations').tap();
+  const sheet = page.getByRole('dialog', { name: 'Переговоры' });
+  const rows = sheet.getByTestId('conversation-row');
+  await expect(rows).toHaveCount(4);
+  await checkpoint(page, 'm-conversations');
+  await rows.nth(1).tap();
+  await expect(sheet.getByTestId('conversation-summary')).toContainText('решили выпустить в пятницу');
+  await expect(sheet.getByTestId('conversation-remark').first()).toBeVisible();
+  await checkpoint(page, 'm-conversation-detail');
+});
+
 // Chat audio player on a phone (docs/08 «Медиа в чате»): the same player, 44 px targets; the web
 // client shows the size until the file is played (no download just for the duration).
 test('m-chat-audio', async ({ page }) => {
