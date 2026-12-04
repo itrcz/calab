@@ -5093,6 +5093,24 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-kanban');
   // Board #117: one control height in the toolbar (search, filter, sort, display, view switch, new task, more).
   await expectToolbarHeights(win.getByTestId('board-header'), 'boards toolbar');
+  // CBF-252: «Время в статусе» is on a card's status chip too — the same downward tooltip as on
+  // the plate and the row; S under it opens this card's status menu and the tip steps aside.
+  // The tip's theming is checked on the plate (light too): the chip checkpoint is dark only.
+  if (shot.theme === 'dark') {
+    seedStatusSpans(mock); // the status history of CAL-3 for the hover (after open(): it resets the mock)
+    // CAL-3 stands in the third column, past the 960 px edge: bring the card fully into view first.
+    await win.getByTestId('kanban').evaluate((el) => [el, ...el.querySelectorAll<HTMLElement>('*')].forEach((e) => getComputedStyle(e).overflowX === 'auto' && e.scrollWidth > e.clientWidth && (e.scrollLeft = 320)));
+    const chip = win.getByTestId('task-card').filter({ hasText: 'CAL-3' }).getByTestId('card-status');
+    await chip.hover();
+    await expect(win.getByTestId('status-spans-tip')).toContainText('В работе');
+    await checkpoint(shot, 'boards-kanban-status-tip', { axe: false, keepPointer: true }); // the shell's axe debt (#373, 09-ui-backlog)
+    await win.keyboard.press('s');
+    await expect(win.getByTestId('status-menu')).toBeVisible();
+    await expect(win.getByTestId('status-spans-tip')).toHaveCount(0);
+    await win.keyboard.press('Escape');
+    await expect(win.getByTestId('status-menu')).toHaveCount(0);
+    await win.mouse.move(0, 0);
+  }
   // The third column («В работе», CAL-4 with five people) is past the 960 px edge: scroll the board sideways.
   await win.getByTestId('kanban').evaluate((el) => [el, ...el.querySelectorAll<HTMLElement>('*')].forEach((e) => getComputedStyle(e).overflowX === 'auto' && e.scrollWidth > e.clientWidth && (e.scrollLeft = 320)));
   await expect(win.getByTestId('task-card').filter({ hasText: 'Карточки задач' })).toBeVisible();
