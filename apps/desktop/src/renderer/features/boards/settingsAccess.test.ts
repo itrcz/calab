@@ -32,18 +32,18 @@ describe('board settings by rights (CBF-73)', () => {
   });
 });
 
-// CBF-251: «Превратить в проект» — a live top-level task with subtasks, MANAGE_BOARD, projects on.
+// CBF-251: «Превратить в проект» — a live top-level task, MANAGE_BOARD, projects on (as the server:
+// subtasks are not required).
 describe('mayConvertToProject (CBF-251)', () => {
   const manager = VIEW_BOARD | MANAGE_BOARD;
-  const parent = { parentId: '', archivedAt: undefined, subtaskCount: 2 };
+  const parent = { parentId: '', archivedAt: undefined };
 
-  it('is shown to a manager for a top-level task with subtasks', () => {
+  it('is shown to a manager for a top-level task, with or without subtasks', () => {
     expect(mayConvertToProject(parent, manager, true)).toBe(true);
   });
 
-  it('is hidden without MANAGE_BOARD, subtasks, with the feature off, for a subtask or an archived task', () => {
+  it('is hidden without MANAGE_BOARD, with the feature off, for a subtask or an archived task', () => {
     expect(mayConvertToProject(parent, VIEW_BOARD | EDIT_TASKS, true)).toBe(false);
-    expect(mayConvertToProject({ ...parent, subtaskCount: 0 }, manager, true)).toBe(false);
     expect(mayConvertToProject(parent, manager, false)).toBe(false);
     expect(mayConvertToProject({ ...parent, parentId: 'p' }, manager, true)).toBe(false);
     expect(mayConvertToProject({ ...parent, archivedAt: new Date() as never }, manager, true)).toBe(false);

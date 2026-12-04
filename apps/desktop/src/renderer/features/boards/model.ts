@@ -84,11 +84,12 @@ export function mayArchiveTask(t: Pick<Task, 'createdBy' | 'archivedAt'>, perms:
 }
 
 /**
- * «Превратить в проект» (ADR-0175 §7): a live top-level task with subtasks, on a board with the
- * projects feature, for a MANAGE_BOARD viewer. The server decides; this only hides the item.
+ * «Превратить в проект» (ADR-0175 §7): a live top-level task (with or without subtasks — the server
+ * converts both; a task-scoped viewer is excluded by the caller), on a board with the projects
+ * feature, for a MANAGE_BOARD viewer. The server decides; this only hides the item.
  */
-export function mayConvertToProject(t: Pick<Task, 'parentId' | 'archivedAt' | 'subtaskCount'>, perms: bigint | undefined, projectsOn: boolean): boolean {
-  return projectsOn && !t.parentId && !t.archivedAt && t.subtaskCount > 0 && hasBit(perms, MANAGE_BOARD);
+export function mayConvertToProject(t: Pick<Task, 'parentId' | 'archivedAt'>, perms: bigint | undefined, projectsOn: boolean): boolean {
+  return projectsOn && !t.parentId && !t.archivedAt && hasBit(perms, MANAGE_BOARD);
 }
 
 export const sortedStatuses = (b: Pick<Board, 'statuses'> | undefined): BoardStatus[] => [...(b?.statuses ?? [])].sort((x, y) => x.position - y.position);
