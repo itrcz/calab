@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 )
 
@@ -63,7 +64,9 @@ func (s *Service) Transcripts(ctx context.Context) {
 	if s.Summarize == nil {
 		return
 	}
-	jobs, err := s.db.Q.CrrClaimSummaries(ctx, sqlc.CrrClaimSummariesParams{LeaseSeconds: summaryLease.Seconds(), Lim: 4})
+	jobs, err := db.GuardValue(ctx, s.db, func(q *sqlc.Queries) ([]sqlc.CrrConversation, error) {
+		return q.CrrClaimSummaries(ctx, sqlc.CrrClaimSummariesParams{LeaseSeconds: summaryLease.Seconds(), Lim: 4})
+	})
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.WarnContext(ctx, "crr: claim summaries", "err", err)
@@ -124,7 +127,9 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		status = "done"
 		metricSummaries.WithLabelValues("short").Inc()
 	}
-	return s.db.Q.CrrSetTranscript(ctx, sqlc.CrrSetTranscriptParams{TranscriptText: ptr(Transcript(lines, s.cfg.Zone)), Status: status, ID: c.ID})
+	return s.write(ctx, func(q *sqlc.Queries) error {
+		return q.CrrSetTranscript(ctx, sqlc.CrrSetTranscriptParams{TranscriptText: ptr(Transcript(lines, s.cfg.Zone)), Status: status, ID: c.ID})
+	})
 }
 
 // names labels the authors of a transcript: the nickname in the workspace, else the display
@@ -169,7 +174,9 @@ func (s *Service) summarize(ctx context.Context, c sqlc.CrrConversation) {
 	}
 	out, model, err := s.Summarize(ctx, c.WorkspaceID, SummaryPrompt, text)
 	done := func(status string, summary, model *string) {
-		if err := s.db.Q.CrrSummaryDone(ctx, sqlc.CrrSummaryDoneParams{Status: status, Summary: summary, SummaryModel: model, ID: c.ID}); err != nil {
+		if err := s.write(ctx, func(q *sqlc.Queries) error {
+			return q.CrrSummaryDone(ctx, sqlc.CrrSummaryDoneParams{Status: status, Summary: summary, SummaryModel: model, ID: c.ID})
+		}); err != nil {
 			slog.WarnContext(ctx, "crr: store summary", "conversation", c.ID, "err", err)
 		}
 	}
@@ -187,7 +194,9 @@ func (s *Service) summarize(ctx context.Context, c sqlc.CrrConversation) {
 	default:
 		metricSummaries.WithLabelValues("retry").Inc()
 		next := time.Now().Add(time.Minute << min(c.Attempts, 6))
-		if err := s.db.Q.CrrSummaryRetry(ctx, sqlc.CrrSummaryRetryParams{NextAt: &next, ID: c.ID}); err != nil {
+		if err := s.write(ctx, func(q *sqlc.Queries) error {
+			return q.CrrSummaryRetry(ctx, sqlc.CrrSummaryRetryParams{NextAt: &next, ID: c.ID})
+		}); err != nil {
 			slog.WarnContext(ctx, "crr: summary retry", "conversation", c.ID, "err", err)
 		}
 	}

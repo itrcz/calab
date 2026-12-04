@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/rueidis"
 
+	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/events"
 	"github.com/calaba/calaba/server/internal/httpx"
@@ -247,7 +248,9 @@ func (s *Service) onEvent(ctx context.Context, c *agentConn, ev recorderwire.Eve
 		if err != nil {
 			return
 		}
-		if err := s.db.Q.CrrReleaseLease(ctx, sqlc.CrrReleaseLeaseParams{RoomID: rid, AgentID: c.id, Generation: ev.Generation}); err != nil {
+		if err := s.write(ctx, func(q *sqlc.Queries) error {
+			return q.CrrReleaseLease(ctx, sqlc.CrrReleaseLeaseParams{RoomID: rid, AgentID: c.id, Generation: ev.Generation})
+		}); err != nil {
 			slog.WarnContext(ctx, "crr: release lease", "agent", c.id, "room", rid, "err", err)
 		}
 		s.forgetSent(rid)
@@ -263,8 +266,10 @@ func (s *Service) renew(ctx context.Context, c *agentConn, ev recorderwire.Event
 			rooms, gens = append(rooms, id), append(gens, l.Generation)
 		}
 	}
-	err := s.db.Q.CrrUpsertAgent(ctx, sqlc.CrrUpsertAgentParams{AgentID: c.id, Rooms: int32(len(rooms)), //nolint:gosec // ≤ MaxFrame entries
-		Capacity: int32(max(0, min(ev.Capacity, 1<<20)))}) //nolint:gosec // clamped
+	err := s.write(ctx, func(q *sqlc.Queries) error {
+		return q.CrrUpsertAgent(ctx, sqlc.CrrUpsertAgentParams{AgentID: c.id, Rooms: int32(len(rooms)), //nolint:gosec // ≤ MaxFrame entries
+			Capacity: int32(max(0, min(ev.Capacity, 1<<20)))}) //nolint:gosec // clamped
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "crr: agent heartbeat", "agent", c.id, "err", err)
 		return
@@ -272,7 +277,9 @@ func (s *Service) renew(ctx context.Context, c *agentConn, ev recorderwire.Event
 	if len(rooms) == 0 {
 		return
 	}
-	kept, err := s.db.Q.CrrRenewLeases(ctx, sqlc.CrrRenewLeasesParams{TtlSeconds: recorderwire.LeaseTTL, RoomIds: rooms, Generations: gens, AgentID: c.id})
+	kept, err := db.GuardValue(ctx, s.db, func(q *sqlc.Queries) ([]uuid.UUID, error) {
+		return q.CrrRenewLeases(ctx, sqlc.CrrRenewLeasesParams{TtlSeconds: recorderwire.LeaseTTL, RoomIds: rooms, Generations: gens, AgentID: c.id})
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "crr: renew leases", "agent", c.id, "err", err)
 		return

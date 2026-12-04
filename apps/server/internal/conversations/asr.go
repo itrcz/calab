@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/calaba/calaba/server/internal/blob"
+	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 )
 
@@ -231,8 +232,7 @@ func (s *Service) asrLoop(ctx context.Context) {
 		if n > 0 {
 			cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			var err error
-			ps, err = s.db.Q.CrrClaimPhrases(cctx, sqlc.CrrClaimPhrasesParams{LeaseSeconds: asrLease.Seconds(),
-				PerWorkspace: asrPerWorkspace, Lim: int32(n)}) //nolint:gosec // ≤ CRR_ASR_CONCURRENCY
+			ps, err = s.claim(cctx, n)
 			cancel()
 			if err != nil && ctx.Err() == nil {
 				slog.WarnContext(ctx, "crr: claim phrases", "err", err)
@@ -259,6 +259,14 @@ func (s *Service) asrLoop(ctx context.Context) {
 	}
 }
 
+// claim leases up to n due phrases.
+func (s *Service) claim(ctx context.Context, n int) ([]sqlc.CrrPhrase, error) {
+	return db.GuardValue(ctx, s.db, func(q *sqlc.Queries) ([]sqlc.CrrPhrase, error) {
+		return q.CrrClaimPhrases(ctx, sqlc.CrrClaimPhrasesParams{LeaseSeconds: asrLease.Seconds(),
+			PerWorkspace: asrPerWorkspace, Lim: int32(n)}) //nolint:gosec // ≤ CRR_ASR_CONCURRENCY
+	})
+}
+
 // RecognizeDue claims the due phrases the AIMD allows and recognizes them before returning (the
 // loop runs them concurrently; tests and tools step through the queue with this). It returns
 // how many it claimed.
@@ -270,8 +278,7 @@ func (s *Service) RecognizeDue(ctx context.Context) (int, error) {
 	if n == 0 {
 		return 0, nil
 	}
-	ps, err := s.db.Q.CrrClaimPhrases(ctx, sqlc.CrrClaimPhrasesParams{LeaseSeconds: asrLease.Seconds(),
-		PerWorkspace: asrPerWorkspace, Lim: int32(n)}) //nolint:gosec // ≤ CRR_ASR_CONCURRENCY
+	ps, err := s.claim(ctx, n)
 	if err != nil {
 		return 0, err
 	}
@@ -300,13 +307,15 @@ func (s *Service) recognize(ctx context.Context, p sqlc.CrrPhrase) (ok, overload
 		}
 		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
-		if err := s.db.Q.CrrPhraseResult(wctx, res); err != nil {
+		if err := s.write(wctx, func(q *sqlc.Queries) error { return q.CrrPhraseResult(wctx, res) }); err != nil {
 			slog.WarnContext(ctx, "crr: store recognition", "phrase", p.ID, "err", err)
 			return
 		}
 		if status == "done" && p.Bytes == 0 && p.BlobKey != nil { // audio kept outside the quota
 			if err := s.store.Delete(wctx, *p.BlobKey); err == nil {
-				_ = s.db.Q.CrrForgetTransientAudio(wctx, sqlc.CrrForgetTransientAudioParams{ID: p.ID, StartedAt: p.StartedAt})
+				_ = s.write(wctx, func(q *sqlc.Queries) error {
+					return q.CrrForgetTransientAudio(wctx, sqlc.CrrForgetTransientAudioParams{ID: p.ID, StartedAt: p.StartedAt})
+				})
 			}
 		}
 	}
