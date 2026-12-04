@@ -505,6 +505,7 @@
 {"method":"GET","path":"/api/workspaces/{id}/calls","decision":"allow","group":"rooms"},
 {"method":"GET","path":"/api/workspaces/{id}/categories","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/workspaces/{id}/categories","decision":"allow","group":"rooms"},
+{"method":"GET","path":"/api/workspaces/{id}/recording-log","decision":"allow","group":"rooms"},
 {"method":"GET","path":"/api/workspaces/{id}/rooms","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/workspaces/{id}/rooms","decision":"allow","group":"rooms"},
 {"method":"PUT","path":"/api/workspaces/{id}/rooms/order","decision":"allow","group":"rooms"},
