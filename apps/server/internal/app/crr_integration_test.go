@@ -44,6 +44,13 @@ func crrWant(t *testing.T, what string, u *user, method, path string, in proto.M
 	}
 }
 
+// crrOn switches continuous recording on for every workspace: other tests build more apps
+// (app.New configures the process-wide crr gate from their own config).
+func crrOn(t *testing.T) {
+	t.Helper()
+	crr.Configure(crr.NewGate(true, nil), testApp.Plans)
+}
+
 // jsonFlag reads {"enabled": …} of a journal entry.
 func jsonFlag(s string) bool {
 	var f struct{ Enabled bool }
@@ -58,6 +65,7 @@ func jsonFlag(s string) bool {
 // takes meeting autorecord; every change is journaled and reaches clients as ROOM_UPDATE with
 // Room.recording_mode; a downgraded plan and the kill switch turn the mode off.
 func TestContinuousRecordingSettings(t *testing.T) {
+	crrOn(t)
 	o, bob, ws, old := setupTeam(t)
 	wid := ws.GetId()
 	wpath := "/api/workspaces/" + wid
@@ -228,6 +236,7 @@ func TestContinuousRecordingSettings(t *testing.T) {
 // owner has it in public rooms; a role carrying it gives it in public rooms, not in private ones;
 // every grant is journaled.
 func TestViewConversationsGrants(t *testing.T) {
+	crrOn(t)
 	o, bob, ws, room := setupTeam(t)
 	wid := ws.GetId()
 	carol := register(t, invite(t, o, wid))
