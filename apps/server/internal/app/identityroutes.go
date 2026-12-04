@@ -566,6 +566,7 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/workspaces/{id}/disk/usage":              scopeWorkspace,
 	"GET /api/workspaces/{id}/disk/activity":           scopeWorkspace,
 	"GET /api/workspaces/{id}/audit":                   scopeWorkspace,
+	"GET /api/workspaces/{id}/recording-log":           scopeWorkspace,
 	"GET /api/workspaces/{id}/disk/settings":           scopeWorkspace,
 	"PUT /api/workspaces/{id}/disk/settings":           scopeWorkspace,
 	"GET /api/disk/items/{id}":                         scopeDiskItem,

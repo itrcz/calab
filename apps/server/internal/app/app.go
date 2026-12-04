@@ -30,6 +30,7 @@ import (
 	"github.com/calaba/calaba/server/internal/calls"
 	"github.com/calaba/calaba/server/internal/canvas"
 	"github.com/calaba/calaba/server/internal/config"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/directory"
@@ -281,6 +282,10 @@ func New(d Deps) *App {
 	planSvc := plans.New(d.DB, d.Redis, free, team, biz)
 	planSvc.SetBilling(plans.Billing{Seats: d.Seats, Enabled: d.Config.Billing.Enabled,
 		Enforced: d.Config.Billing.Enabled && d.Config.Billing.EnforcementEnabled})
+	// Continuous room recording (ADR-0181): the deployment switches and the Business plan gate
+	// behind Room.recording_mode and the workspace key.
+	crrOn, crrWorkspaces := d.Config.CRR()
+	crr.Configure(crr.NewGate(crrOn, crrWorkspaces), planSvc)
 	base := d.Events
 	if base == nil {
 		base = events.Redis{C: d.Redis}

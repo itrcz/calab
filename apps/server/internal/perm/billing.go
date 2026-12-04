@@ -31,8 +31,8 @@ const (
 	// Billing are the three billing bits.
 	Billing = BillingView | BillingTopup | BillingManage
 	// Known are every bit a role may carry (the disk bits, ADR-0094, the wiki bits, ADR-0096,
-	// and the canvas bits, ADR-0126, included).
-	Known = All | Billing | Disk | Wiki | Canvas
+	// the canvas bits, ADR-0126, and VIEW_CONVERSATIONS, ADR-0181, included).
+	Known = All | Billing | Disk | Wiki | Canvas | ViewConversations
 )
 
 // BillingOf is the one billing rule (ADR-0087; TS: billingPermissions): the workspace owner has

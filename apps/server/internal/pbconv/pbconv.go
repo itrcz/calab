@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/notifications"
@@ -360,11 +361,17 @@ func Workspace(w sqlc.Workspace) *v1.Workspace {
 		StorageUsedBytes:  uint64(max(w.StorageUsedBytes, 0)),
 		AllowSelfNickname: w.AllowSelfNickname,
 		TimeFormat:        timeFormatFromDB(w.TimeFormat),
-		SipEnabled:        w.SipEnabled,
-		TempArchiveDays:   uint32(w.TempArchiveDays), //nolint:gosec // DB CHECK bounds it
-		OwnerSeesPrivate:  w.OwnerSeesPrivate,
-		MaxFileMb:         maxFileMB(w.MaxFileMb),
-		RequireTwoFactor:  w.RequireTwoFactor,
+		// ADR-0181 §6, §7: text 0 = forever.
+		CrrEnabled:         w.CrrEnabled,
+		CrrDefaultNewRooms: w.CrrDefaultNewRooms,
+		CrrAudioKeepDays:   uint32(max(w.CrrAudioKeepDays, 0)), //nolint:gosec // DB CHECK bounds it
+		CrrTextKeepDays:    keepDays(w.CrrTextKeepDays),
+		MeetingAutorecord:  w.MeetingAutorecord,
+		SipEnabled:         w.SipEnabled,
+		TempArchiveDays:    uint32(w.TempArchiveDays), //nolint:gosec // DB CHECK bounds it
+		OwnerSeesPrivate:   w.OwnerSeesPrivate,
+		MaxFileMb:          maxFileMB(w.MaxFileMb),
+		RequireTwoFactor:   w.RequireTwoFactor,
 	}
 }
 
@@ -642,8 +649,9 @@ func OverrideTargets(rows []sqlc.RoomPermission) []perm.OverrideTarget {
 	return out
 }
 
-// Room builds the wire room with effective media settings and its overrides.
-func Room(r sqlc.Room, defaults *v1.RoomMediaSettings, overrides []sqlc.RoomPermission) *v1.Room {
+// Room builds the wire room with effective media settings and its overrides. env: the recording
+// environment of the room's workspace (crr.EnvOf): Room.recording_mode is crr.Mode.
+func Room(r sqlc.Room, defaults *v1.RoomMediaSettings, overrides []sqlc.RoomPermission, env crr.Env) *v1.Room {
 	ovs := make([]*v1.RoomPermissionOverride, len(overrides))
 	for i, p := range overrides {
 		ovs[i] = Override(p)
@@ -670,6 +678,9 @@ func Room(r sqlc.Room, defaults *v1.RoomMediaSettings, overrides []sqlc.RoomPerm
 		CreatedBy:           idp(r.CreatedBy),
 		ArchivedAt:          tsp(r.ArchivedAt),
 		IconFileId:          idp(r.IconFileID),
+		ContinuousRecording: r.ContinuousRecording,
+		MeetingAutorecord:   r.MeetingAutorecord,
+		RecordingMode:       crr.RoomMode(r, env),
 	}
 }
 
@@ -883,4 +894,12 @@ func LocalMe(ctx context.Context, q *sqlc.Queries, u sqlc.User) (*v1.Me, error) 
 	}
 	out.IsSuperadmin = out.IsSuperadmin || err == nil && grant.RevokedAt == nil
 	return out, nil
+}
+
+// keepDays is a retention on the wire: nil (forever) = 0.
+func keepDays(p *int32) uint32 {
+	if p == nil {
+		return 0
+	}
+	return uint32(max(*p, 0)) //nolint:gosec // DB CHECK bounds it
 }

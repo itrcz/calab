@@ -192,6 +192,9 @@ func run(m *testing.M) int {
 		RecordingMaxConcurrent: 2,
 		RecordingsPath:         recordDir,
 		RecordingEgressDir:     "/out",
+		// Continuous room recording (ADR-0181): on for every workspace; crr_integration_test
+		// switches it off for a moment (crr.Configure).
+		CRREnabled: "on",
 		// Mail hosting (ADR-0101): the fake admin API of mailbox_integration_test; the reset
 		// allowlist stays empty there (each test points it at its own bot).
 		MailHostAdminURL:   mailHostFakeSrv.url(),

@@ -196,6 +196,7 @@ var botRouteGroups = []botRouteGroup{
 		"POST /api/workspaces/{id}/bans",
 		"DELETE /api/workspaces/{id}/bans/{userId}",
 		"GET /api/workspaces/{id}/audit",
+		"GET /api/workspaces/{id}/recording-log",
 		"GET /api/workspaces/{id}/achievements",
 		"GET /api/workspaces/{id}/members/{userId}/achievements",
 	}},

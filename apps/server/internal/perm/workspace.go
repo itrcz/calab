@@ -50,7 +50,9 @@ func LoadMembers(ctx context.Context, s WorkspaceStore, workspaceID uuid.UUID) (
 	rs := RolesOf(roles)
 	out := make(map[uuid.UUID]Member, len(rows))
 	for _, r := range rows {
-		out[r.UserID] = rs.Member(r.UserID.String(), Role(r.Role), IDStrings(r.RoleIds))
+		m := rs.Member(r.UserID.String(), Role(r.Role), IDStrings(r.RoleIds))
+		m.Bot = r.IsBot
+		out[r.UserID] = m
 	}
 	return out, nil
 }

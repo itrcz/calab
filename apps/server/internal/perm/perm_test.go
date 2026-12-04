@@ -36,6 +36,9 @@ type vector struct {
 	// ADR-0078: a private temporary room and whether the member created it.
 	PrivateTemp bool `json:"privateTemp"`
 	Creator     bool `json:"creator"`
+	// ADR-0181: the member is a guest (highest built-in role GUEST) / a bot.
+	Guest bool `json:"guest"`
+	Bot   bool `json:"bot"`
 	// ADR-0042: a board vector (ComputeBoard with the board's overrides).
 	// ADR-0048: restricted / owner on a board.
 	// ADR-0058 addendum 2026-10-14: restricted is an alias of private; ownerSeesPrivate, creator.
@@ -177,7 +180,7 @@ func TestComputeVectors(t *testing.T) {
 			for i, r := range v.Roles {
 				roles[i] = RoleBits(r)
 			}
-			sc := Scope{Private: v.Restricted || v.PrivateTemp, PrivateTemp: v.PrivateTemp, Owner: v.Owner, OwnerSeesPrivate: v.OwnerSeesPrivate, Creator: v.Creator}
+			sc := Scope{Private: v.Restricted || v.PrivateTemp, PrivateTemp: v.PrivateTemp, Owner: v.Owner, OwnerSeesPrivate: v.OwnerSeesPrivate, Creator: v.Creator, Guest: v.Guest, Bot: v.Bot}
 			if got := ComputeRoles(roles, sc, v.RoleOverrides, v.UserOverride); got != v.Expected {
 				t.Errorf("%s: ComputeRoles got %d want %d", v.Name, got, v.Expected)
 			}
@@ -195,11 +198,15 @@ func TestComputeVectors(t *testing.T) {
 				ovs = append(ovs, OverrideTarget{TargetType: "user", TargetID: uid, Override: *v.UserOverride})
 			}
 			role := RoleMember
-			if v.Owner {
+			switch {
+			case v.Owner:
 				role = RoleOwner
+			case v.Guest:
+				role = RoleGuest
 			}
 			m := NewMember(uid, role, roles)
 			m.OwnerSeesPrivate = v.OwnerSeesPrivate
+			m.Bot = v.Bot
 			if got := ComputeIn(m, flags, ovs); got != v.Expected {
 				t.Errorf("%s: ComputeIn got %d want %d", v.Name, got, v.Expected)
 			}
@@ -315,8 +322,14 @@ func TestMemberTopAndRoomOnly(t *testing.T) {
 	if RoomOnly&(ManageRoles|ManageWorkspace|Administrator|ManageNicknames|ManageStickers) != 0 || All != 1<<32-1 || RoomOnly&RolesV2 != 0 || BoardOnly&RolesV2 != 0 || GuestMax&RolesV2 != 0 || RoleDefaults[RoleMember]&RolesV2 != 0 || RolesV2 != 0xFE000000 || RoomOnly&PlaceCalls == 0 || GuestMax&PlaceCalls != 0 || RoleDefaults[RoleMember].Has(PlaceCalls) || RoomOnly&CreateTempRooms != 0 || GuestMax&CreateTempRooms != 0 || !RoleDefaults[RoleMember].Has(CreateTempRooms) || RoomOnly&BoardOnly != 0 || RoomOnly&(InviteMembers|InviteGuests) != InviteMembers|InviteGuests || GuestMax&(InviteMembers|InviteGuests) != 0 {
 		t.Fatal("workspace-level bits must not be settable per room")
 	}
-	if All&Billing != 0 || RoomOnly&Billing != 0 || BoardOnly&Billing != 0 || GuestMax&Billing != 0 || RoleDefaults[RoleMember]&Billing != 0 || RoleDefaults[RoleAdmin]&Billing != 0 || Known != 1<<44-1 {
+	if All&Billing != 0 || RoomOnly&Billing != 0 || BoardOnly&Billing != 0 || GuestMax&Billing != 0 || RoleDefaults[RoleMember]&Billing != 0 || RoleDefaults[RoleAdmin]&Billing != 0 || Known != 1<<45-1 {
 		t.Fatal("billing bits stand apart: not in All, overrides, guest bounds or the defaults")
+	}
+	// ADR-0181: VIEW_CONVERSATIONS is outside All (ADMINISTRATOR), the defaults and the guest
+	// bounds, but room overrides carry it.
+	if All&ViewConversations != 0 || RoomOnly&ViewConversations != 0 || RoomOverride != RoomOnly|ViewConversations || GuestMax&ViewConversations != 0 ||
+		RoleDefaults[RoleMember]&ViewConversations != 0 || RoleDefaults[RoleAdmin]&ViewConversations != 0 || (Billing|Disk|Wiki|Canvas)&ViewConversations != 0 {
+		t.Fatal("VIEW_CONVERSATIONS stands apart")
 	}
 	if All&Disk != 0 || GuestMax&Disk != 0 || RoleDefaults[RoleMember]&Disk != DiskView|DiskWrite || Disk != 7<<35 || Billing&Disk != 0 {
 		t.Fatal("disk bits: outside All and the guest bounds, VIEW | WRITE in the member default")

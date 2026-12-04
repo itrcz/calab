@@ -16,6 +16,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/events"
@@ -144,7 +145,7 @@ func visible(ctx context.Context, q *sqlc.Queries, ws sqlc.Workspace, m perm.Mem
 	for _, o := range ovRows {
 		byRoom[o.RoomID] = append(byRoom[o.RoomID], o)
 	}
-	defaults := pbconv.WorkspaceDefaults(ws)
+	defaults, env := pbconv.WorkspaceDefaults(ws), crr.EnvOf(ctx, ws)
 	out := make([]*v1.Room, 0, len(rows))
 	ids := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
@@ -152,7 +153,7 @@ func visible(ctx context.Context, q *sqlc.Queries, ws sqlc.Workspace, m perm.Mem
 		if !perm.ComputeIn(m, perm.FlagsOf(r), pbconv.OverrideTargets(ovs)).Has(perm.ViewRoom) {
 			continue
 		}
-		out = append(out, pbconv.Room(r, defaults, ovs))
+		out = append(out, pbconv.Room(r, defaults, ovs, env))
 		ids = append(ids, r.ID)
 	}
 	if last != nil && len(ids) > 0 {
@@ -448,7 +449,7 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	pb := pbconv.Room(room, pbconv.WorkspaceDefaults(ws), ovs)
+	pb := pbconv.Room(room, pbconv.WorkspaceDefaults(ws), ovs, crr.EnvOf(r.Context(), ws))
 	h.events.Workspace(r.Context(), wsID, &v1.DispatchEvent{Event: &v1.DispatchEvent_RoomCreate{RoomCreate: &v1.RoomCreate{Room: pb}}})
 	httpx.Write(w, http.StatusCreated, &v1.CreateRoomResponse{Room: pb})
 	return nil
@@ -496,7 +497,7 @@ func Load(ctx context.Context, q *sqlc.Queries, room sqlc.Room) (*v1.Room, error
 	if err != nil {
 		return nil, err
 	}
-	return pbconv.Room(room, pbconv.WorkspaceDefaults(ws), ovs), nil
+	return pbconv.Room(room, pbconv.WorkspaceDefaults(ws), ovs, crr.EnvOf(ctx, ws)), nil
 }
 
 func (h *Handlers) get(w http.ResponseWriter, r *http.Request) error {
@@ -539,13 +540,21 @@ func (h *Handlers) manage(r *http.Request) (uuid.UUID, perm.RoomAccess, error) {
 }
 
 func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
-	roomID, acc, err := h.manage(r)
+	roomID, err := httpx.PathUUID(r, "id", "room")
+	if err != nil {
+		return err
+	}
+	acc, err := roomAccess(r, roomID)
 	if err != nil {
 		return err
 	}
 	var req v1.UpdateRoomRequest
 	if err := httpx.Decode(w, r, &req); err != nil {
 		return err
+	}
+	// Continuous recording alone is MANAGE_RECORDINGS' (ADR-0181 §6.3), no MANAGE_ROOM.
+	if !onlyContinuous(&req) && !MayManage(acc, auth.MustFromContext(r.Context()).UserID) {
+		return httpx.Forbidden("MANAGE_ROOM required")
 	}
 	p := sqlc.UpdateRoomParams{ID: roomID, Position: req.Position}
 	if req.Name != nil {
@@ -570,16 +579,14 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 		p.UserLimit = &v
 	}
 	if req.AllowRecording != nil {
-		// Recording consent is the workspace's call (ADR-0025): MANAGE_RECORDINGS (ADR-0048). In
-		// a private room ADMINISTRATOR does not reach in (ADR-0078 addendum): the roles' own bit.
-		ws := acc.Member.Workspace()
-		if acc.NoBypass() {
-			ws = acc.Member.Raw()
-		}
-		if !ws.Has(perm.ManageRecordings) || acc.Role == perm.RoleGuest {
+		if !mayManageRecordings(acc) {
 			return httpx.Forbidden("MANAGE_RECORDINGS required to change allow_recording")
 		}
 		p.AllowRecording = req.AllowRecording
+	}
+	rec, err := recordingPatch(&req, acc, &p)
+	if err != nil {
+		return err
 	}
 	// Private or public (ADR-0078 addendum 2026-10-14): is_private, restricted its alias; any
 	// text / voice room, MANAGE_ROOM in the room (h.manage; the creator of a temporary room too).
@@ -636,12 +643,15 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
-		if private != nil || tp.any() {
+		if private != nil || tp.any() || rec.any() {
 			cur, err := q.GetRoomForUpdate(r.Context(), roomID)
 			if db.IsNotFound(err) {
 				return httpx.NotFound("room")
 			}
 			if err != nil {
+				return err
+			}
+			if err := rec.apply(r.Context(), q, cur, me); err != nil {
 				return err
 			}
 			if publishMeetings, err = h.applyTempPatch(r.Context(), q, cur, tp); err != nil {
@@ -857,7 +867,7 @@ func validateOverrides(ctx context.Context, q *sqlc.Queries, wsID uuid.UUID, act
 		}
 		seen[tt+":"+target] = true
 		allow, deny := perm.Bits(o.GetAllow()), perm.Bits(o.GetDeny())
-		if (allow|deny)&^perm.RoomOnly != 0 {
+		if (allow|deny)&^perm.RoomOverride != 0 {
 			return nil, httpx.Validation(field, "workspace-level and board permissions cannot be set per room")
 		}
 		if allow&deny != 0 {
@@ -879,7 +889,7 @@ func validateOverrides(ctx context.Context, q *sqlc.Queries, wsID uuid.UUID, act
 		}
 		out = append(out, sqlc.InsertRoomOverrideParams{
 			TargetType: tt, TargetID: target,
-			Allow: int64(allow), Deny: int64(deny), //nolint:gosec // bits < 2^11
+			Allow: int64(allow), Deny: int64(deny), //nolint:gosec // bits < 2^45
 		})
 	}
 	if !admin {
@@ -912,6 +922,9 @@ func (h *Handlers) setPermissions(w http.ResponseWriter, r *http.Request) error 
 			return err
 		}
 		params = keepOwn(params, existing, acc, auth.MustFromContext(r.Context()).UserID)
+		if err := conversationGrants(r.Context(), q, acc, roomID, auth.MustFromContext(r.Context()).UserID, existing, params); err != nil {
+			return err
+		}
 		room, err := q.GetRoom(r.Context(), roomID)
 		if db.IsNotFound(err) {
 			return httpx.NotFound("room")

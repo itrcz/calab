@@ -98,9 +98,10 @@ func TestPrivateRoomHiddenFromAdminsAndOwner(t *testing.T) {
 		}
 	}
 
-	// «Владелец видит приватное»: the owner alone gets everything; admins still nothing.
+	// «Владелец видит приватное»: the owner alone gets everything (VIEW_CONVERSATIONS too,
+	// ADR-0181); admins still nothing.
 	setOwnerSeesPrivate(t, wid, true)
-	if bits, st := roomPerms(t, o, rid); st != 200 || perm.Bits(bits) != perm.All {
+	if bits, st := roomPerms(t, o, rid); st != 200 || perm.Bits(bits) != perm.All|perm.ViewConversations {
 		t.Fatalf("owner with the setting: %d bits %d, want 200 all", st, bits)
 	}
 	if _, st := roomPerms(t, admin, rid); st != 404 {

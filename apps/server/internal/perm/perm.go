@@ -130,6 +130,9 @@ type Member struct {
 	// addenda 2026-10-14 to ADR-0058 / ADR-0078 / ADR-0094 / ADR-0096). It matters only for the
 	// workspace owner (SeesPrivate). Loaders that do not read it leave it false: fail-closed.
 	OwnerSeesPrivate bool
+	// Bot: the member is a bot (users.is_bot): never ViewConversations (ADR-0181 §6.4). Loaders
+	// that do not read it leave it false; the archive's routes refuse bots on their own.
+	Bot bool
 }
 
 // SeesPrivate reports whether the member bypasses every private room, board, Disk item, Wiki
@@ -207,6 +210,9 @@ type Scope struct {
 	// Creator: the user created the room (rooms.created_by) and is a member, not a guest; in a
 	// private room they always keep VIEW_ROOM.
 	Creator bool
+	// Guest / Bot: the member's highest built-in role is GUEST / the member is a bot — never
+	// ViewConversations, whatever the overrides say (ADR-0181 §6.4).
+	Guest, Bot bool
 }
 
 // RoomFlags are a room's own inputs of the rule besides its overrides.
@@ -241,6 +247,8 @@ func ScopeOf(m Member, f RoomFlags) Scope {
 		Owner:            m.Role == RoleOwner,
 		OwnerSeesPrivate: m.OwnerSeesPrivate,
 		Creator:          f.CreatedBy != uuid.Nil && m.UserID == f.CreatedBy.String() && m.Role != RoleGuest && m.Role != "",
+		Guest:            m.Role == RoleGuest,
+		Bot:              m.Bot,
 	}
 }
 
@@ -256,7 +264,20 @@ func ScopeOf(m Member, f RoomFlags) Scope {
 // (ADMINISTRATOR, MANAGE_WORKSPACE, MANAGE_NICKNAMES, MANAGE_ROLES, MANAGE_STICKERS,
 // CREATE_TEMP_ROOMS, the ADR-0048 bits) are neither granted nor taken away per room, whatever is
 // stored. roleOvs are in the order of the roles; a zero Override is "none".
+//
+// ViewConversations (ADR-0181 §6.4) is computed apart, past the ADMINISTRATOR shortcut
+// (conversationsIn): the roles' bit (not in a private room), then the overrides, the owner's own
+// rule, never for guests and bots; it comes only with VIEW_ROOM.
 func ComputeOrdered(raw Bits, sc Scope, roleOvs []Override, userOv *Override) Bits {
+	p := computeRoom(raw&^ViewConversations, sc, roleOvs, userOv)
+	if p == 0 {
+		return 0
+	}
+	return p | conversationsIn(raw, sc, roleOvs, userOv)
+}
+
+// computeRoom is ComputeOrdered without ViewConversations.
+func computeRoom(raw Bits, sc Scope, roleOvs []Override, userOv *Override) Bits {
 	roleMask := RoomOnly
 	private := sc.Private || sc.PrivateTemp
 	switch {

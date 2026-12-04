@@ -36,7 +36,11 @@ func TestPrivateTempRoomHiddenFromAdmins(t *testing.T) {
 	// A public temporary room is unchanged: the admin and the owner see it with everything.
 	pub := tempRoom(t, creator, wid, &v1.CreateTempRoomRequest{Name: "Общая", TtlSeconds: 3600, Guests: noGuests()}).GetRoom().GetId()
 	for _, u := range []*user{o, admin} {
-		if bits, st := roomPerms(t, u, pub); st != 200 || perm.Bits(bits) != perm.All {
+		want := perm.All
+		if u == o { // ADR-0181: the owner reads every conversation of a public room
+			want |= perm.ViewConversations
+		}
+		if bits, st := roomPerms(t, u, pub); st != 200 || perm.Bits(bits) != want {
 			t.Fatalf("%s in a public temp room: %d %d", u.email, st, bits)
 		}
 	}

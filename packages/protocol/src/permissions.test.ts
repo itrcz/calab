@@ -26,6 +26,8 @@ import {
   billingPermissions,
   planInactivePermissions,
   BILLING_BITS,
+  CONVERSATION_BITS,
+  ROOM_OVERRIDE_PERMISSIONS,
   BILLING_PERMISSIONS,
   DISK_BITS,
   DISK_PERMISSIONS,
@@ -73,6 +75,9 @@ interface Vector {
   // ADR-0078: a private temporary room and whether the member created it.
   privateTemp?: boolean;
   creator?: boolean;
+  // ADR-0181: the member is a guest (highest built-in role GUEST) / a bot.
+  guest?: boolean;
+  bot?: boolean;
   // ADR-0042: a board vector.
   board?: {
     private: boolean;
@@ -255,7 +260,10 @@ describe('computePermissions (shared vectors)', () => {
         return;
       }
       if (v.roles) {
-        const roles = toRoles(v.roles);
+        // A guest is recognized by the built-in guest role (no member role among the roles).
+        const roles = toRoles(v.roles).map((r) =>
+          v.guest && r.id === 'guest' ? { ...r, builtin: WorkspaceRole.GUEST } : r,
+        );
         const roleOverrides = Object.fromEntries(
           Object.entries(v.roleOverrides ?? {}).map(([id, o]) => [id, toOv(o) as OverrideBits]),
         );
@@ -269,8 +277,12 @@ describe('computePermissions (shared vectors)', () => {
             ownerSeesPrivate: v.ownerSeesPrivate,
             privateTemp: v.privateTemp,
             creator: v.creator,
+            guest: v.guest,
+            bot: v.bot,
           }),
         ).toBe(BigInt(v.expected));
+        // Clients compute their own bits only: no bot there.
+        if (v.bot) return;
         // The same through Room.permissionOverrides.
         const overrides = [
           ...Object.entries(v.roleOverrides ?? {}).map(([id, o]) =>
@@ -362,6 +374,10 @@ describe('roles (ADR-0026)', () => {
     expect(ROLES_V2_PERMISSIONS).toBe(0xfe000000n);
     expect(PERMISSION_BITS.MANAGE_RECORDINGS).toBe(2147483648n);
     expect(ROOM_ONLY_PERMISSIONS & ROLES_V2_PERMISSIONS).toBe(0n);
+    // ADR-0181: VIEW_CONVERSATIONS stands apart from ALL_PERMISSIONS but rides room overrides.
+    expect(ALL_PERMISSIONS & CONVERSATION_BITS.VIEW).toBe(0n);
+    expect(ROOM_OVERRIDE_PERMISSIONS).toBe(ROOM_ONLY_PERMISSIONS | CONVERSATION_BITS.VIEW);
+    expect(ROLE_DEFAULTS[WorkspaceRole.MEMBER] & CONVERSATION_BITS.VIEW).toBe(0n);
     expect(BOARD_ONLY_PERMISSIONS & ROLES_V2_PERMISSIONS).toBe(0n);
     expect(ROLE_DEFAULTS[WorkspaceRole.MEMBER] & ROLES_V2_PERMISSIONS).toBe(0n);
     expect(WORKSPACE_ONLY_PERMISSIONS & ROLES_V2_PERMISSIONS).toBe(ROLES_V2_PERMISSIONS);
@@ -464,9 +480,11 @@ describe('roles (ADR-0026)', () => {
     // keeps the bypass.
     const owner = [{ id: 'o', position: 1001, permissions: PERMISSION_BITS.ADMINISTRATOR, builtin: WorkspaceRole.OWNER }];
     expect(computeMemberRoomPermissions(owner, 'u2', [], true, undefined, temp)).toBe(0n);
-    expect(computeMemberRoomPermissions(owner, 'u2', [], true, undefined, temp, true)).toBe(ALL_PERMISSIONS);
+    // ADR-0181: and VIEW_CONVERSATIONS, which ALL_PERMISSIONS (ADMINISTRATOR) does not include.
+    const all = ALL_PERMISSIONS | CONVERSATION_BITS.VIEW;
+    expect(computeMemberRoomPermissions(owner, 'u2', [], true, undefined, temp, true)).toBe(all);
     expect(computeMemberRoomPermissions(owner, 'u2', [], false, undefined, { private: false, createdBy: 'u1', temp: true })).toBe(
-      ALL_PERMISSIONS,
+      all,
     );
     // A private permanent room: its creator sees it, an admin does not.
     const permanent = roomScope({ isPrivate: true, createdBy: 'u1' });

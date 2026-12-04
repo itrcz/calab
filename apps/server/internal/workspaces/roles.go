@@ -122,6 +122,10 @@ func checkGrant(actor perm.Member, old, next perm.Bits) error {
 	if (old^next)&perm.Billing != 0 && actor.Role != perm.RoleOwner {
 		return httpx.Forbidden("only the owner can grant or revoke billing permissions")
 	}
+	if (old^next)&perm.ViewConversations != 0 && actor.Role != perm.RoleOwner {
+		// ADR-0181 §6.4: reading every conversation is the owner's to give, ADMINISTRATOR has none.
+		return httpx.Forbidden("only the owner can grant or revoke VIEW_CONVERSATIONS").WithDetails(rooms.ReasonOwnerOnly, 0, 0)
+	}
 	own := actor.Workspace()
 	if own.Has(perm.Administrator) {
 		return nil
@@ -202,7 +206,10 @@ func (h *Handlers) createRole(w http.ResponseWriter, r *http.Request) error {
 			WorkspaceID: wsID, Name: name, Color: color, Position: perm.PosCustom,
 			Permissions: int64(bits), Mentionable: req.GetMentionable(), //nolint:gosec // validated bits
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		return logRoleGrant(r.Context(), q, wsID, uid(r), created.ID, 0, bits)
 	})
 	if err != nil {
 		return err
@@ -292,6 +299,9 @@ func (h *Handlers) updateRole(w http.ResponseWriter, r *http.Request) error {
 			}
 			v := int64(next) //nolint:gosec // validated bits
 			p.Permissions = &v
+			if err := logRoleGrant(r.Context(), q, wsID, uid(r), cur.ID, old, next); err != nil {
+				return err
+			}
 		}
 		updated, err = q.UpdateRole(r.Context(), p)
 		return err
@@ -334,6 +344,12 @@ func (h *Handlers) deleteRole(w http.ResponseWriter, r *http.Request) error {
 		}
 		if perm.Bits(uint64(cur.Permissions))&perm.Billing != 0 && actor.Role != perm.RoleOwner { //nolint:gosec // bit mask
 			return httpx.Forbidden("only the owner can delete a role with billing permissions") // ADR-0087
+		}
+		if err := checkGrant(actor, perm.Bits(uint64(cur.Permissions))&perm.ViewConversations, 0); err != nil { //nolint:gosec // bit mask
+			return err // ADR-0181: deleting the role revokes VIEW_CONVERSATIONS
+		}
+		if err := logRoleGrant(r.Context(), q, wsID, uid(r), cur.ID, perm.Bits(uint64(cur.Permissions)), 0); err != nil { //nolint:gosec // bit mask
+			return err
 		}
 		roleID = cur.ID
 		// Holders keep their other roles (MEMBER / GUEST at least): member_roles cascade.
@@ -477,6 +493,8 @@ func checkAssignable(actor perm.Member, rr sqlc.WorkspaceRole) error {
 	switch {
 	case bits&perm.Billing != 0 && actor.Role != perm.RoleOwner:
 		return httpx.Forbidden("only the owner can assign or remove roles with billing permissions")
+	case bits&perm.ViewConversations != 0 && actor.Role != perm.RoleOwner:
+		return httpx.Forbidden("only the owner can assign or remove roles with VIEW_CONVERSATIONS").WithDetails(rooms.ReasonOwnerOnly, 0, 0)
 	case !above(actor, rr.Position):
 		return httpx.Forbidden("cannot assign roles at or above your highest role")
 	case !own.Has(perm.Administrator) && bits&^own != 0:
@@ -679,11 +697,17 @@ func (h *Handlers) setMemberRoles(w http.ResponseWriter, r *http.Request) error 
 				if err := q.AddMemberRole(r.Context(), sqlc.AddMemberRoleParams{WorkspaceID: wsID, UserID: target, RoleID: id}); err != nil {
 					return err
 				}
+				if err := logMemberGrant(r.Context(), q, wsID, uid(r), target, byID[id], true); err != nil {
+					return err
+				}
 			}
 		}
 		for _, id := range remove {
 			if builtin(byID[id]) == "" {
 				if err := q.RemoveMemberRole(r.Context(), sqlc.RemoveMemberRoleParams{WorkspaceID: wsID, UserID: target, RoleID: id}); err != nil {
+					return err
+				}
+				if err := logMemberGrant(r.Context(), q, wsID, uid(r), target, byID[id], false); err != nil {
 					return err
 				}
 			}

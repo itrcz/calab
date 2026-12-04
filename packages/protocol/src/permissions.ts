@@ -89,6 +89,18 @@ export function billingPermissions(
 }
 
 /**
+ * VIEW_CONVERSATIONS (ADR-0181 §6.4), Go: perm.ViewConversations: read every recorded conversation
+ * of a room (transcript, summary, search, audio). Outside ALL_PERMISSIONS: ADMINISTRATOR does not
+ * include it and nobody has it by default. The first room bit from 1n << 32n on: room overrides
+ * (ROOM_OVERRIDE_PERMISSIONS) allow and deny it, also for administrators; the workspace owner has it
+ * in public rooms (in private ones only with ownerSeesPrivate); in a private room the roles' bit
+ * counts for nothing; guests and bots never. computePermissions applies all of it.
+ */
+export const CONVERSATION_BITS = {
+  VIEW: 1n << 44n,
+} as const;
+
+/**
  * The three bits of one tree section (the Disk, the Wiki, the Canvas): the workspace-level VIEW / WRITE /
  * MANAGE on roles, per-node overrides of VIEW and WRITE (Go: perm.TreeBits). PERSONAL_MANAGE: a
  * person's override may also carry MANAGE — the Disk's «Управление» (ADR-0161).
@@ -476,6 +488,9 @@ export const WORKSPACE_ONLY_PERMISSIONS: PermissionBits =
 export const ROOM_ONLY_PERMISSIONS: PermissionBits =
   ALL_PERMISSIONS & ~(WORKSPACE_ONLY_PERMISSIONS | BOARD_ONLY_PERMISSIONS);
 
+/** Bits a room override may carry: ROOM_ONLY_PERMISSIONS and VIEW_CONVERSATIONS (Go: perm.RoomOverride). */
+export const ROOM_OVERRIDE_PERMISSIONS: PermissionBits = ROOM_ONLY_PERMISSIONS | CONVERSATION_BITS.VIEW;
+
 /** Initial permissions of the built-in roles (the member / guest roles are editable since ADR-0026). */
 export const ROLE_DEFAULTS: Record<WorkspaceRole, PermissionBits> = {
   [WorkspaceRole.UNSPECIFIED]: 0n,
@@ -578,6 +593,9 @@ export interface ComputePermissionsInput {
   privateTemp?: boolean | undefined;
   /** The user created this room (Room.createdBy) and is not a guest: VIEW_ROOM in a private room. */
   creator?: boolean | undefined;
+  /** The member's highest built-in role is GUEST / the member is a bot: never VIEW_CONVERSATIONS. */
+  guest?: boolean | undefined;
+  bot?: boolean | undefined;
   /**
    * Set for a task board (ADR-0042): the overrides are the board's and touch only
    * BOARD_ONLY_PERMISSIONS; a private board (Board.isPrivate) drops the roles' VIEW_BOARD
@@ -684,6 +702,19 @@ export function computePermissions(input: ComputePermissionsInput): PermissionBi
     // (the roles' workspace CREATE_TASKS does not count) and not denied after.
     return applyOverrides(0n, roles, roleOverrides, input.userOverride, CREATE_TASKS, CREATE_TASKS);
   }
+  const room = roomPermissions(perms & ~CONVERSATION_BITS.VIEW, roles, roleOverrides, input);
+  if (!room) return 0n;
+  return room | conversationPermissions(perms, roles, roleOverrides, input);
+}
+
+/** The room rule without VIEW_CONVERSATIONS (Go: perm.computeRoom). */
+function roomPermissions(
+  raw: PermissionBits,
+  roles: readonly RoleBits[],
+  roleOverrides: ComputePermissionsInput['roleOverrides'],
+  input: ComputePermissionsInput,
+): PermissionBits {
+  let perms = raw;
   if (input.restricted || input.privateTemp) {
     if (input.owner && input.ownerSeesPrivate) return ALL_PERMISSIONS;
     perms &= ~(ADMINISTRATOR | VIEW_ROOM);
@@ -700,6 +731,36 @@ export function computePermissions(input: ComputePermissionsInput): PermissionBi
   }
   if (perms & ADMINISTRATOR) return ALL_PERMISSIONS;
   return applyOverrides(perms, roles, roleOverrides, input.userOverride, ROOM_ONLY_PERMISSIONS, VIEW_ROOM);
+}
+
+/**
+ * The VIEW_CONVERSATIONS part of the room rule (ADR-0181 §6.4; Go: perm.conversationsIn): never for
+ * guests and bots; the owner's own rule; the roles' bit (not in a private room), then each role's
+ * override lowest position first and the user's own — past the ADMINISTRATOR shortcut.
+ */
+function conversationPermissions(
+  raw: PermissionBits,
+  roles: readonly RoleBits[],
+  roleOverrides: ComputePermissionsInput['roleOverrides'],
+  input: ComputePermissionsInput,
+): PermissionBits {
+  const VIEW = CONVERSATION_BITS.VIEW;
+  if (input.guest || input.bot) return 0n;
+  const priv = !!(input.restricted || input.privateTemp);
+  if (input.owner && (!priv || input.ownerSeesPrivate)) return VIEW;
+  let v = priv ? 0n : raw & VIEW;
+  for (const r of [...roles].sort((a, b) => a.position - b.position)) {
+    const o = overrideOf(roleOverrides, r.id);
+    if (o) {
+      v &= ~(o.deny & VIEW);
+      v |= o.allow & VIEW;
+    }
+  }
+  if (input.userOverride) {
+    v &= ~(input.userOverride.deny & VIEW);
+    v |= input.userOverride.allow & VIEW;
+  }
+  return v;
 }
 
 /**
@@ -897,6 +958,7 @@ export function computeMemberRoomPermissions(
     ownerSeesPrivate,
     privateTemp: !!scope?.private && scope.temp,
     creator: !!scope?.createdBy && scope.createdBy === userId && !guestOnly(roles),
+    guest: guestOnly(roles),
   });
 }
 
