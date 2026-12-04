@@ -1,14 +1,21 @@
-// Command recorder is the stage 1 prototype of continuous room recording (ADR-0181 §3, §10
-// stage 1): a hidden LiveKit participant (canSubscribe, no publishing) joins the configured
-// rooms while people are in them, reads every person's microphone as Opus RTP without decoding,
-// gates speech by packet size (Opus DTX) and LiveKit's ActiveSpeakers, cuts phrases per author
-// and writes each to RECORDER_SPOOL_DIR/<room>/<identity>/<ts>.ogg with a .json beside it.
-// It measures what stage 1 is for: the share of speech in room hours, phrase lengths, dropped
-// short phrases, packets per second, CPU and RSS.
+// Command recorder is the room recorder of continuous room recording (ADR-0181 §3): a hidden
+// LiveKit participant (canSubscribe, no publishing) joins rooms while people are in them, reads
+// every person's microphone as Opus RTP without decoding, gates speech by packet size (Opus DTX)
+// and LiveKit's ActiveSpeakers and cuts phrases per author (Ogg/Opus).
 //
-// Not in the prototype (stage 3): leases in Postgres, the API agent socket, phrase upload,
-// recognition, rights. The recorder mints its own token with the LiveKit key instead of getting
-// one from the API, and picks rooms by their LiveKit names (ws_<workspace>_room_<room>).
+// Two modes:
+//
+//   - API (API_URL set, stage 3): the recorder holds a WebSocket to the API
+//     (GET /api/internal/recorder-agent, RECORDER_AGENT_TOKEN, internal/recorderwire); the API
+//     assigns it rooms (leases with a fencing generation, a LiveKit token it mints, the
+//     identities to record) and takes them back; every phrase goes to
+//     PUT /api/internal/recorder/phrases/{id} (a uuidv7, idempotent). A phrase the API cannot
+//     take now waits in RECORDER_SPOOL_DIR and is sent again; 409 (stale) makes the recorder
+//     leave the room. The recorder knows no rights or workspaces.
+//   - Prototype (stage 1, no API_URL): rooms by their LiveKit names (ws_<workspace>_room_<room>)
+//     from CRR_WORKSPACES / CRR_ROOMS, its own token from the LiveKit key, every phrase to
+//     RECORDER_SPOOL_DIR/<room>/<identity>/<ts>.ogg with a .json beside it — to measure the share
+//     of speech, phrase lengths, dropped short phrases, packets per second, CPU and RSS.
 //
 // The LiveKit client (livekit/server-sdk-go, pion) lives only in this binary and cmd/ivr; the
 // API stays without it (ADR-0013).
@@ -16,13 +23,15 @@
 // Environment:
 //
 //	LIVEKIT_URL                   e.g. ws://127.0.0.1:7880 (required)
-//	LIVEKIT_API_KEY, LIVEKIT_API_SECRET  (required; the prototype signs its own hidden token)
-//	CRR_WORKSPACES                workspace ids whose rooms are recorded, comma-separated (required)
-//	CRR_ROOMS                     the room ids to record, comma-separated (required). The prototype knows no room
-//	                              types or settings, so the rooms are listed by hand; * = every room of
+//	API_URL                       the API (http(s)://…): the API mode; empty = the prototype
+//	RECORDER_AGENT_TOKEN          the API's recorder token (required with API_URL)
+//	LIVEKIT_API_KEY, LIVEKIT_API_SECRET  prototype only (required there; it signs its own hidden token)
+//	CRR_WORKSPACES                prototype only: workspace ids whose rooms are recorded, comma-separated (required)
+//	CRR_ROOMS                     prototype only: the room ids to record, comma-separated (required). The prototype
+//	                              knows no room types or settings, so the rooms are listed by hand; * = every room of
 //	                              CRR_WORKSPACES, private and temporary (guests) ones included
-//	RECORDER_AGENT_ID             identity suffix, rec:<id> (default: the host name)
-//	RECORDER_SPOOL_DIR            phrases (default /spool)
+//	RECORDER_AGENT_ID             identity suffix, rec:<id>, [A-Za-z0-9._-] (default: the host name)
+//	RECORDER_SPOOL_DIR            phrases (prototype) / phrases waiting for the API (default /spool)
 //	RECORDER_SPOOL_MAX_MB         stop writing above this (default 2048)
 //	RECORDER_SIZE_GATE_BYTES      a packet is speech above this payload size (default 12)
 //	RECORDER_PREROLL_MS           packets kept before the first speech packet (default 400)
@@ -30,10 +39,11 @@
 //	RECORDER_PHRASE_MAX_SEC       hard cut (default 25; cut on a 300 ms pause after max-5 s)
 //	RECORDER_PHRASE_MIN_MS        phrases with less speech are dropped (default 400)
 //	RECORDER_ACTIVE_SPEAKER_GATE  auto (phone lines and tracks without DTX) | always | off (default auto)
-//	RECORDER_RECORD_SIP           1 = record phone lines too (ADR-0181 §3.2: only with ADR-0131 on)
-//	RECORDER_SKIP_USERS           user ids never recorded (bots: their identity looks like a person's)
+//	RECORDER_RECORD_SIP           prototype only: 1 = record phone lines too (ADR-0181 §3.2: only with ADR-0131
+//	                              on; the API decides it per room)
+//	RECORDER_SKIP_USERS           prototype only: user ids never recorded (the API sends who is recorded)
 //	RECORDER_MAX_ROOMS            default 200
-//	RECORDER_POLL_SEC             how often LiveKit is asked for rooms (default 5)
+//	RECORDER_POLL_SEC             prototype only: how often LiveKit is asked for rooms (default 5)
 //	RECORDER_METRICS_ADDR         /metrics and /debug/pprof (default 127.0.0.1:9467; empty = off)
 //	RECORDER_STATS_SEC            period of the «recorder: stats» log line (default 60)
 package main
@@ -60,6 +70,7 @@ import (
 
 type config struct {
 	livekitURL, lkKey, lkSecret string
+	apiURL, agentToken          string // the API mode (API_URL set)
 	workspaces, rooms           map[string]bool
 	allRooms                    bool // CRR_ROOMS=*
 	skipUsers                   map[string]bool
@@ -107,28 +118,38 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 		return n
 	}
 	c := config{livekitURL: env("LIVEKIT_URL"), lkKey: env("LIVEKIT_API_KEY"), lkSecret: env("LIVEKIT_API_SECRET"),
+		apiURL: strings.TrimRight(strings.TrimSpace(env("API_URL")), "/"), agentToken: env("RECORDER_AGENT_TOKEN"),
 		agentID: env("RECORDER_AGENT_ID"), spoolDir: env("RECORDER_SPOOL_DIR"), asGate: env("RECORDER_ACTIVE_SPEAKER_GATE"),
 		recordSIP: env("RECORDER_RECORD_SIP") == "1", metricsAddr: "127.0.0.1:9467"}
 	if v, ok := lookup("RECORDER_METRICS_ADDR"); ok {
 		c.metricsAddr = v
 	}
-	if c.livekitURL == "" || c.lkKey == "" || c.lkSecret == "" {
-		errs = append(errs, errors.New("LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET are required"))
-	}
 	var err error
-	if c.workspaces, err = idSet(env("CRR_WORKSPACES")); err != nil {
-		errs = append(errs, fmt.Errorf("CRR_WORKSPACES: %w", err))
-	} else if len(c.workspaces) == 0 {
-		errs = append(errs, errors.New("CRR_WORKSPACES is required (the prototype records only listed workspaces)"))
-	}
-	// No default of «every room»: the prototype cannot tell a private or a temporary room (guests,
-	// ADR-0181 §1) from an ordinary one, so recording a whole workspace is an explicit choice.
-	if v := strings.TrimSpace(env("CRR_ROOMS")); v == "*" {
-		c.allRooms, c.rooms = true, map[string]bool{}
-	} else if c.rooms, err = idSet(v); err != nil {
-		errs = append(errs, fmt.Errorf("CRR_ROOMS: %w", err))
-	} else if len(c.rooms) == 0 {
-		errs = append(errs, errors.New("CRR_ROOMS is required: room ids, or * for every room of CRR_WORKSPACES"))
+	if c.apiURL != "" { // the API mode: the API gives rooms, tokens and who is recorded
+		if c.livekitURL == "" || c.agentToken == "" {
+			errs = append(errs, errors.New("LIVEKIT_URL and RECORDER_AGENT_TOKEN are required with API_URL"))
+		}
+		if !strings.HasPrefix(c.apiURL, "http://") && !strings.HasPrefix(c.apiURL, "https://") {
+			errs = append(errs, errors.New("API_URL must be an http(s) URL"))
+		}
+	} else {
+		if c.livekitURL == "" || c.lkKey == "" || c.lkSecret == "" {
+			errs = append(errs, errors.New("LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET are required"))
+		}
+		if c.workspaces, err = idSet(env("CRR_WORKSPACES")); err != nil {
+			errs = append(errs, fmt.Errorf("CRR_WORKSPACES: %w", err))
+		} else if len(c.workspaces) == 0 {
+			errs = append(errs, errors.New("CRR_WORKSPACES is required (the prototype records only listed workspaces)"))
+		}
+		// No default of «every room»: the prototype cannot tell a private or a temporary room (guests,
+		// ADR-0181 §1) from an ordinary one, so recording a whole workspace is an explicit choice.
+		if v := strings.TrimSpace(env("CRR_ROOMS")); v == "*" {
+			c.allRooms, c.rooms = true, map[string]bool{}
+		} else if c.rooms, err = idSet(v); err != nil {
+			errs = append(errs, fmt.Errorf("CRR_ROOMS: %w", err))
+		} else if len(c.rooms) == 0 {
+			errs = append(errs, errors.New("CRR_ROOMS is required: room ids, or * for every room of CRR_WORKSPACES"))
+		}
 	}
 	if c.skipUsers, err = idSet(env("RECORDER_SKIP_USERS")); err != nil {
 		errs = append(errs, fmt.Errorf("RECORDER_SKIP_USERS: %w", err))
@@ -138,6 +159,9 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 	}
 	if c.agentID == "" {
 		c.agentID = "recorder"
+	}
+	if !validAgentID(c.agentID) {
+		errs = append(errs, errors.New("RECORDER_AGENT_ID must be 1..64 of [A-Za-z0-9._-] (set it when the host name is not)"))
 	}
 	if c.spoolDir == "" {
 		c.spoolDir = "/spool"
@@ -207,6 +231,48 @@ func (c *config) person(identity string, kind livekit.ParticipantInfo_Kind) (str
 	return "user", true
 }
 
+// anyone tells a person in the room for leaving it (not for recording): a device, its companion
+// or a phone line — the API's list of identities may lag behind someone who just came.
+func anyone(identity string, kind livekit.ParticipantInfo_Kind) bool {
+	if kind == livekit.ParticipantInfo_SIP {
+		return true
+	}
+	if kind != livekit.ParticipantInfo_STANDARD {
+		return false
+	}
+	parts := strings.Split(identity, ":")
+	if len(parts) != 2 && (len(parts) != 3 || parts[2] != "web") {
+		return false
+	}
+	_, err1 := uuid.Parse(parts[0])
+	_, err2 := uuid.Parse(parts[1])
+	return err1 == nil && err2 == nil
+}
+
+// validAgentID: the identity suffix rec:<id> and the API's agent key — short and plain.
+func validAgentID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, c := range id {
+		if !plainRune(c) {
+			return false
+		}
+	}
+	return true
+}
+
+func plainRune(c rune) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.'
+}
+
+// parseRoomName splits a LiveKit room name ws_<workspace>_room_<room>.
+func parseRoomName(name string) (ws, rid string) {
+	rest, _ := strings.CutPrefix(name, "ws_")
+	ws, rid, _ = strings.Cut(rest, "_room_")
+	return ws, rid
+}
+
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	cfg, err := loadConfig(os.LookupEnv)
@@ -231,15 +297,21 @@ func main() {
 	go m.writer(written)
 	statsDone := make(chan struct{})
 	go met.logStats(cfg.statsEvery, statsDone, m.roomCount, func() int { return int(m.tracks.Load()) })
-	slog.Info("recorder: started", "identity", m.identity, "workspaces", len(cfg.workspaces), "rooms", len(cfg.rooms),
-		"spool", cfg.spoolDir, "gate_bytes", cfg.sizeGate, "active_speaker_gate", cfg.asGate)
-	m.run(ctx)
+	slog.Info("recorder: started", "identity", m.identity, "api", cfg.apiURL != "", "workspaces", len(cfg.workspaces),
+		"rooms", len(cfg.rooms), "spool", cfg.spoolDir, "gate_bytes", cfg.sizeGate, "active_speaker_gate", cfg.asGate)
+	if m.api != nil {
+		m.runAgent(ctx)
+	} else {
+		m.run(ctx)
+	}
 	m.shutdown(written)
 	close(statsDone)
 }
 
-// shutdown leaves every room and waits (≤ 10 s) for the open phrases to be written.
+// shutdown leaves every room and waits (≤ 10 s) for the open phrases to be written (to the
+// spool in the API mode: they are sent after the next start).
 func (m *manager) shutdown(written <-chan struct{}) {
+	m.draining.Store(true)
 	m.closeAll()
 	readers := make(chan struct{})
 	go func() { m.readers.Wait(); close(readers) }()

@@ -51,7 +51,7 @@ func newMetrics() *metrics {
 	m.gateSeconds = prometheus.NewCounter(prometheus.CounterOpts{Name: "calaba_crr_gate_speech_seconds_total",
 		Help: "Seconds of packets that passed the speech gate."})
 	m.phrases = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_phrases_total",
-		Help: "Closed phrases by result."}, []string{"result"})
+		Help: "Closed phrases by result: stored (the API took it; the prototype: on disk), spooled (waits for the API), short, spool_full, stale (the room was lost), rejected, error."}, []string{"result"})
 	m.phraseSeconds = prometheus.NewHistogram(prometheus.HistogramOpts{Name: "calaba_crr_phrase_seconds",
 		Help: "Length of stored phrases.", Buckets: []float64{0.5, 1, 1.5, 2, 3, 5, 8, 12, 16, 20, 23, 25, 26}})
 	m.phraseBytes = prometheus.NewCounter(prometheus.CounterOpts{Name: "calaba_crr_phrase_bytes_total",
@@ -69,7 +69,7 @@ func newMetrics() *metrics {
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}), collectors.NewGoCollector()} {
 		f(c)
 	}
-	for _, r := range []string{"stored", "short", "spool_full", "error"} {
+	for _, r := range []string{"stored", "spooled", "short", "spool_full", "stale", "rejected", "error"} {
 		m.phrases.WithLabelValues(r)
 	}
 	for _, k := range []string{"speech", "silence", "late", "malformed"} {
@@ -83,8 +83,7 @@ func (m *metrics) packet(kind string) {
 	m.nPackets.Add(1)
 }
 
-func (m *metrics) stored(p *phrase, bytes int64) {
-	d := p.Duration()
+func (m *metrics) stored(d time.Duration, bytes int64) {
 	m.phrases.WithLabelValues("stored").Inc()
 	m.phraseSeconds.Observe(d.Seconds())
 	m.speechSeconds.Add(d.Seconds())
