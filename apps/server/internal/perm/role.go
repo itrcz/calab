@@ -60,8 +60,8 @@ type OverrideTarget struct {
 func ComputeIn(m Member, f RoomFlags, overrides []OverrideTarget) Bits {
 	sc := ScopeOf(m, f)
 	raw := m.Raw()
-	if !f.Private && raw&Administrator != 0 {
-		return All
+	if !f.Private && raw&Administrator != 0 && !mentionsConversations(overrides) {
+		return All | conversationsIn(raw, sc, nil, nil)
 	}
 	var userOv *Override
 	var buf [8]Override

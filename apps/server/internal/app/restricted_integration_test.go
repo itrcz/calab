@@ -251,7 +251,11 @@ func TestRestrictedFlagManageRoom(t *testing.T) {
 		t.Fatal("opened room still private")
 	}
 	for _, u := range []*user{admin2, o} {
-		if bits, st := roomPerms(t, u, pid); st != 200 || perm.Bits(bits) != perm.All {
+		want := perm.All
+		if u == o { // ADR-0181: the owner reads every conversation of a public room
+			want |= perm.ViewConversations
+		}
+		if bits, st := roomPerms(t, u, pid); st != 200 || perm.Bits(bits) != want {
 			t.Fatalf("after opening: %d bits %d, want 200 / all", st, bits)
 		}
 	}

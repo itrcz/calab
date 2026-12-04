@@ -17,6 +17,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/events"
@@ -347,7 +348,7 @@ func insertTemp(ctx context.Context, q *sqlc.Queries, sp tempSpec) (tempMade, er
 
 // publishTemp announces a new temporary room after the commit (ROOM_CREATE) and returns it.
 func (h *Handlers) publishTemp(ctx context.Context, made tempMade) *v1.Room {
-	pb := pbconv.Room(made.room, pbconv.WorkspaceDefaults(made.ws), made.ovs)
+	pb := pbconv.Room(made.room, pbconv.WorkspaceDefaults(made.ws), made.ovs, crr.EnvOf(ctx, made.ws))
 	h.events.Workspace(ctx, made.ws.ID, &v1.DispatchEvent{Event: &v1.DispatchEvent_RoomCreate{RoomCreate: &v1.RoomCreate{Room: pb}}})
 	return pb
 }
@@ -438,7 +439,7 @@ func (h *Handlers) listArchived(w http.ResponseWriter, r *http.Request, wsID uui
 	for _, o := range ovRows {
 		byRoom[o.RoomID] = append(byRoom[o.RoomID], o)
 	}
-	defaults := pbconv.WorkspaceDefaults(ws)
+	defaults, env := pbconv.WorkspaceDefaults(ws), crr.EnvOf(r.Context(), ws)
 	out := &v1.ListRoomsResponse{Rooms: make([]*v1.Room, 0, len(rows))}
 	for _, row := range rows {
 		ovs := byRoom[row.Room.ID]
@@ -447,7 +448,7 @@ func (h *Handlers) listArchived(w http.ResponseWriter, r *http.Request, wsID uui
 		if !bits.Has(perm.ViewRoom) || (!bits.Has(perm.ManageRoom) && !creator) {
 			continue
 		}
-		pb := pbconv.Room(row.Room, defaults, ovs)
+		pb := pbconv.Room(row.Room, defaults, ovs, env)
 		pb.MessageCount = uint32(max(row.MessageCount, 0))
 		out.Rooms = append(out.Rooms, pb)
 	}

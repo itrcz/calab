@@ -128,6 +128,7 @@ func (r *Resolver) Member(ctx context.Context, workspaceID, userID uuid.UUID) (M
 		default:
 			m = NewMember(userID.String(), Role(row.Role), RoleList(row.RoleIds, row.RolePositions, row.RolePermissions))
 			m.OwnerSeesPrivate = row.OwnerSeesPrivate
+			m.Bot = row.IsBot
 		}
 		r.mu.Lock()
 		r.members[k] = m
@@ -154,7 +155,9 @@ func LoadMember(ctx context.Context, s MemberStore, workspaceID, userID uuid.UUI
 	if err != nil {
 		return Member{}, false, fmt.Errorf("perm: load member: %w", err)
 	}
-	return NewMember(userID.String(), Role(row.Role), RoleList(row.RoleIds, row.RolePositions, row.RolePermissions)), true, nil
+	m = NewMember(userID.String(), Role(row.Role), RoleList(row.RoleIds, row.RolePositions, row.RolePermissions))
+	m.Bot = row.IsBot
+	return m, true, nil
 }
 
 // Role returns the user's highest built-in role in the workspace, or ErrNotMember.
@@ -265,7 +268,7 @@ func (r *Resolver) cacheRoom(ctx context.Context, roomID, userID uuid.UUID, row 
 	case row.WorkspaceID != nil && row.Role != nil:
 		// The query returns the roles lowest position first, each with its override
 		// in this room (0/0 = none, which changes nothing).
-		m := Member{UserID: userID.String(), Role: Role(*row.Role), Roles: RoleList(row.RoleIds, row.RolePositions, row.RolePermissions), OwnerSeesPrivate: row.OwnerSeesPrivate}
+		m := Member{UserID: userID.String(), Role: Role(*row.Role), Roles: RoleList(row.RoleIds, row.RolePositions, row.RolePermissions), OwnerSeesPrivate: row.OwnerSeesPrivate, Bot: row.IsBot}
 		n := min(len(row.RoleAllows), len(row.RoleDenies))
 		ovs := make([]Override, n)
 		for i := range n {

@@ -8,6 +8,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/pbconv"
@@ -124,7 +125,7 @@ func (h *Handlers) restoreTemp(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	pb := pbconv.Room(room, pbconv.WorkspaceDefaults(ws), ovs)
+	pb := pbconv.Room(room, pbconv.WorkspaceDefaults(ws), ovs, crr.EnvOf(ctx, ws))
 	h.events.Workspace(ctx, ws.ID, &v1.DispatchEvent{Event: &v1.DispatchEvent_RoomCreate{RoomCreate: &v1.RoomCreate{Room: pb}}})
 	httpx.Write(w, http.StatusOK, &v1.RestoreTempRoomResponse{Room: pb})
 	return nil
@@ -181,7 +182,7 @@ func (h *Handlers) makePermanent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	pb := pbconv.Room(room, pbconv.WorkspaceDefaults(ws), ovs)
+	pb := pbconv.Room(room, pbconv.WorkspaceDefaults(ws), ovs, crr.EnvOf(ctx, ws))
 	var ev *v1.DispatchEvent
 	if acc.Archived { // it left every list when archived: it appears again
 		ev = &v1.DispatchEvent{Event: &v1.DispatchEvent_RoomCreate{RoomCreate: &v1.RoomCreate{Room: pb}}}

@@ -9,6 +9,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/pbconv"
 	"github.com/calaba/calaba/server/internal/perm"
@@ -260,9 +261,9 @@ func loadState(ctx context.Context, q *sqlc.Queries, wid uuid.UUID) (*wsState, e
 		byRoom[o.RoomID] = append(byRoom[o.RoomID], o)
 	}
 	st := &wsState{ws: pbconv.Workspace(ws), rooms: map[uuid.UUID]*v1.Room{}, roleDefs: perm.RolesOf(roles)}
-	defaults := pbconv.WorkspaceDefaults(ws)
+	defaults, env := pbconv.WorkspaceDefaults(ws), crr.EnvOf(ctx, ws)
 	for _, r := range rs {
-		st.setRoom(r.ID, pbconv.Room(r, defaults, byRoom[r.ID]))
+		st.setRoom(r.ID, pbconv.Room(r, defaults, byRoom[r.ID], env))
 	}
 	for _, m := range members {
 		st.setMember(m.UserID, perm.Role(m.Role), perm.IDStrings(m.RoleIds))

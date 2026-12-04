@@ -336,7 +336,7 @@ func TestResolverRestricted(t *testing.T) {
 	if acc, err := r.Room(ctx, room, ownerU); err != nil || acc.Bits != 0 || !acc.NoBypass() {
 		t.Fatalf("owner: %+v %v", acc, err)
 	}
-	if acc, err := r.Room(ctx, room, seerU); err != nil || acc.Bits != All || acc.NoBypass() {
+	if acc, err := r.Room(ctx, room, seerU); err != nil || acc.Bits != All|ViewConversations || acc.NoBypass() {
 		t.Fatalf("owner who sees private: %+v %v", acc, err)
 	}
 }
