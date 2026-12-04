@@ -1,0 +1,196 @@
+package conversations
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/calaba/calaba/server/internal/db/sqlc"
+)
+
+const (
+	// A conversation with less speech or fewer words gets no summary (ADR-0181 §5.4).
+	minSummarySpeech = 30 * time.Second
+	minSummaryWords  = 20
+	// summaryLease: a summary job comes back to the queue after this (a crashed replica).
+	summaryLease = 5 * time.Minute
+	// summaryAttempts: a failing LLM call is tried this many times, then the conversation is
+	// failed (its transcript stays).
+	summaryAttempts = 5
+	// maxSummaryInput bounds the transcript sent to the LLM (runes): a 3 h conversation is
+	// cut to its beginning rather than refused by the model's context.
+	maxSummaryInput = 120_000
+	// Labels of authors without a name of their own (ADR-0170 §9: a raw number is never shown).
+	phoneLabel   = "Абонент по телефону"
+	deletedLabel = "Удалённый аккаунт"
+	unknownLabel = "Участник"
+)
+
+// SummaryPrompt is the system prompt of a conversation summary.
+const SummaryPrompt = `Ты получаешь расшифровку рабочего разговора в голосовой комнате команды: строки вида «[чч:мм] Имя: текст».
+Распознавание речи бывает с ошибками — восстанавливай смысл по контексту, не выдумывай фактов.
+Напиши краткое саммари на русском языке:
+1. Одной-двумя фразами — о чём был разговор.
+2. Ключевые моменты и принятые решения — списком.
+3. Задачи и договорённости — списком «кто — что — срок», если они прозвучали.
+Без вступлений и без Markdown-заголовков; если разговор бессодержательный, так и напиши одной строкой.`
+
+// Transcripts runs the conversation pipeline after recognition (ADR-0181 §5.4): conversations
+// whose phrases are all recognized get their transcript (transcript_text) and go to summarizing
+// — or straight to done when they are too short or nothing writes summaries — and due summary
+// jobs are run. Any replica; the summary jobs are leased.
+func (s *Service) Transcripts(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	ready, err := s.db.Q.CrrTranscribed(ctx, 20)
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "crr: transcribed conversations", "err", err)
+		}
+		return
+	}
+	for _, c := range ready {
+		if err := s.assemble(ctx, c); err != nil {
+			slog.WarnContext(ctx, "crr: transcript", "conversation", c.ID, "err", err)
+		}
+	}
+	if s.Summarize == nil {
+		return
+	}
+	jobs, err := s.db.Q.CrrClaimSummaries(ctx, sqlc.CrrClaimSummariesParams{LeaseSeconds: summaryLease.Seconds(), Lim: 4})
+	if err != nil {
+		if ctx.Err() == nil {
+			slog.WarnContext(ctx, "crr: claim summaries", "err", err)
+		}
+		return
+	}
+	for _, c := range jobs {
+		s.summarize(ctx, c)
+	}
+}
+
+// line is one remark of a transcript.
+type line struct {
+	at   time.Time
+	name string
+	text string
+}
+
+// Transcript renders remarks as «[hh:mm] Name: text» lines in zone.
+func Transcript(lines []line, zone *time.Location) string {
+	var b strings.Builder
+	for _, l := range lines {
+		fmt.Fprintf(&b, "[%s] %s: %s\n", l.at.In(zone).Format("15:04"), l.name, l.text)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
+	phrases, err := s.db.Q.CrrConversationPhrases(ctx, c.ID)
+	if err != nil {
+		return err
+	}
+	names, err := s.names(ctx, c.WorkspaceID, phrases)
+	if err != nil {
+		return err
+	}
+	var lines []line
+	words := 0
+	for _, p := range phrases {
+		if p.AsrStatus != "done" || p.Text == nil || strings.TrimSpace(*p.Text) == "" {
+			continue
+		}
+		name := unknownLabel
+		switch {
+		case p.AuthorKind == "sip":
+			name = phoneLabel
+		case p.AuthorUserID != nil && names[*p.AuthorUserID] != "":
+			name = names[*p.AuthorUserID]
+		case p.AuthorUserID == nil:
+			name = deletedLabel // the account was deleted (author_user_id SET NULL)
+		}
+		text := strings.TrimSpace(*p.Text)
+		words += len(strings.Fields(text))
+		lines = append(lines, line{at: p.StartedAt, name: name, text: text})
+	}
+	status := "summarizing"
+	if s.Summarize == nil || time.Duration(c.SpeechMs)*time.Millisecond < minSummarySpeech || words < minSummaryWords {
+		status = "done"
+		metricSummaries.WithLabelValues("short").Inc()
+	}
+	return s.db.Q.CrrSetTranscript(ctx, sqlc.CrrSetTranscriptParams{TranscriptText: ptr(Transcript(lines, s.cfg.Zone)), Status: status, ID: c.ID})
+}
+
+// names labels the authors of a transcript: the nickname in the workspace, else the display
+// name; a deleted account — deletedLabel.
+func (s *Service) names(ctx context.Context, ws uuid.UUID, phrases []sqlc.CrrPhrase) (map[uuid.UUID]string, error) {
+	seen := map[uuid.UUID]bool{}
+	var ids []uuid.UUID
+	for _, p := range phrases {
+		if p.AuthorUserID != nil && !seen[*p.AuthorUserID] {
+			seen[*p.AuthorUserID] = true
+			ids = append(ids, *p.AuthorUserID)
+		}
+	}
+	out := make(map[uuid.UUID]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Q.CrrAuthorNames(ctx, sqlc.CrrAuthorNamesParams{WorkspaceID: ws, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		switch {
+		case r.Deleted:
+			out[r.ID] = deletedLabel
+		case strings.TrimSpace(r.Nickname) != "":
+			out[r.ID] = strings.TrimSpace(r.Nickname)
+		default:
+			out[r.ID] = strings.TrimSpace(r.DisplayName)
+		}
+	}
+	return out, nil
+}
+
+func (s *Service) summarize(ctx context.Context, c sqlc.CrrConversation) {
+	text := ""
+	if c.TranscriptText != nil {
+		text = *c.TranscriptText
+	}
+	if utf8.RuneCountInString(text) > maxSummaryInput {
+		text = string([]rune(text)[:maxSummaryInput]) + "\n[…расшифровка обрезана…]"
+	}
+	out, model, err := s.Summarize(ctx, c.WorkspaceID, SummaryPrompt, text)
+	done := func(status string, summary, model *string) {
+		if err := s.db.Q.CrrSummaryDone(ctx, sqlc.CrrSummaryDoneParams{Status: status, Summary: summary, SummaryModel: model, ID: c.ID}); err != nil {
+			slog.WarnContext(ctx, "crr: store summary", "conversation", c.ID, "err", err)
+		}
+	}
+	switch {
+	case err == nil && strings.TrimSpace(out) != "":
+		metricSummaries.WithLabelValues("ok").Inc()
+		done("done", ptr(strings.TrimSpace(out)), ptr(model))
+	case errors.Is(err, ErrNoAI):
+		metricSummaries.WithLabelValues("no_ai").Inc()
+		done("done", nil, nil)
+	case c.Attempts >= summaryAttempts:
+		metricSummaries.WithLabelValues("failed").Inc()
+		slog.WarnContext(ctx, "crr: summary failed for good", "conversation", c.ID, "attempts", c.Attempts, "err", err)
+		done("failed", nil, nil)
+	default:
+		metricSummaries.WithLabelValues("retry").Inc()
+		next := time.Now().Add(time.Minute << min(c.Attempts, 6))
+		if err := s.db.Q.CrrSummaryRetry(ctx, sqlc.CrrSummaryRetryParams{NextAt: &next, ID: c.ID}); err != nil {
+			slog.WarnContext(ctx, "crr: summary retry", "conversation", c.ID, "err", err)
+		}
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

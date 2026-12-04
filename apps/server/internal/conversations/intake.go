@@ -1,0 +1,353 @@
+package conversations
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/calaba/calaba/server/internal/db"
+	"github.com/calaba/calaba/server/internal/db/sqlc"
+	"github.com/calaba/calaba/server/internal/httpx"
+	"github.com/calaba/calaba/server/internal/recorderwire"
+	"github.com/calaba/calaba/server/internal/voice"
+)
+
+// maxConversation: a conversation longer than this is cut (ADR-0181 §5.4: 3 h).
+const maxConversation = 3 * time.Hour
+
+// maxPhrase bounds a phrase's declared length (the recorder cuts at RECORDER_PHRASE_MAX_SEC ≤ 600).
+const maxPhrase = 10 * time.Minute
+
+// Phrase is one uploaded phrase.
+type Phrase struct {
+	ID         uuid.UUID
+	Room       uuid.UUID
+	Generation int64
+	Identity   string
+	Kind       string // user | sip
+	Track      string
+	StartedAt  time.Time
+	Duration   time.Duration
+	Audio      []byte // Ogg/Opus
+}
+
+func (p Phrase) end() time.Time { return p.StartedAt.Add(p.Duration) }
+
+// Intake outcomes.
+var (
+	// ErrStale: the phrase's generation lost the room (fencing, ADR-0181 §4) — or the room is
+	// not recorded at all.
+	ErrStale = errors.New("conversations: stale generation")
+	// ErrOff: CRR_ENABLED=off — nothing is taken.
+	ErrOff = errors.New("conversations: continuous recording is off")
+	// errBadPhrase: the recorder sent something the API will never take.
+	errBadPhrase = errors.New("conversations: bad phrase")
+)
+
+func (s *Service) intakeRoutes(mux httpx.Router) {
+	mux.Handle("PUT "+recorderwire.PhrasesPath+"{id}", http.HandlerFunc(s.servePhrase))
+}
+
+// servePhrase: PUT /api/internal/recorder/phrases/{id} (ADR-0181 §3.6) — 201 stored, 200 already
+// stored, 409 stale (the recorder leaves the room), 400/413 never taken, 503 later (spool).
+func (s *Service) servePhrase(w http.ResponseWriter, r *http.Request) {
+	if !s.authorized(r) {
+		http.NotFound(w, r)
+		return
+	}
+	p, status, err := parsePhrase(r)
+	if err != nil {
+		metricReceived.WithLabelValues("rejected").Inc()
+		http.Error(w, err.Error(), status)
+		return
+	}
+	created, err := s.Intake(r.Context(), p)
+	switch {
+	case errors.Is(err, ErrOff):
+		http.Error(w, "continuous recording is off", http.StatusServiceUnavailable)
+	case errors.Is(err, ErrStale):
+		metricReceived.WithLabelValues("stale").Inc()
+		http.Error(w, "stale generation", http.StatusConflict)
+	case errors.Is(err, errBadPhrase):
+		metricReceived.WithLabelValues("rejected").Inc()
+		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+	case err != nil:
+		metricReceived.WithLabelValues("error").Inc()
+		slog.ErrorContext(r.Context(), "crr: phrase intake", "phrase", p.ID, "room", p.Room, "err", err)
+		http.Error(w, "try again later", http.StatusServiceUnavailable)
+	case created:
+		w.WriteHeader(http.StatusCreated)
+	default:
+		metricReceived.WithLabelValues("duplicate").Inc()
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+func parsePhrase(r *http.Request) (Phrase, int, error) {
+	bad := func(msg string) (Phrase, int, error) { return Phrase{}, http.StatusBadRequest, errors.New(msg) }
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil || id.Version() != 7 {
+		return bad("the phrase id must be a uuidv7")
+	}
+	h := r.Header
+	p := Phrase{ID: id, Identity: h.Get(recorderwire.HeaderIdentity), Kind: h.Get(recorderwire.HeaderKind), Track: h.Get(recorderwire.HeaderTrack)}
+	if p.Room, err = uuid.Parse(h.Get(recorderwire.HeaderRoom)); err != nil {
+		return bad("bad " + recorderwire.HeaderRoom)
+	}
+	if p.Generation, err = strconv.ParseInt(h.Get(recorderwire.HeaderGeneration), 10, 64); err != nil || p.Generation < 1 {
+		return bad("bad " + recorderwire.HeaderGeneration)
+	}
+	if p.StartedAt, err = time.Parse(time.RFC3339Nano, h.Get(recorderwire.HeaderStartedAt)); err != nil {
+		return bad("bad " + recorderwire.HeaderStartedAt)
+	}
+	ms, err := strconv.ParseInt(h.Get(recorderwire.HeaderDuration), 10, 64)
+	if err != nil || ms < 1 || time.Duration(ms)*time.Millisecond > maxPhrase {
+		return bad("bad " + recorderwire.HeaderDuration)
+	}
+	p.Duration = time.Duration(ms) * time.Millisecond
+	if p.Track == "" || len(p.Track) > 64 || p.Identity == "" || len(p.Identity) > 256 {
+		return bad("bad track or identity")
+	}
+	if p.Kind != "user" && p.Kind != "sip" {
+		return bad("bad " + recorderwire.HeaderKind)
+	}
+	if r.ContentLength > recorderwire.MaxPhraseBytes {
+		return Phrase{}, http.StatusRequestEntityTooLarge, errors.New("phrase too large")
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, recorderwire.MaxPhraseBytes+1))
+	if err != nil {
+		return Phrase{}, http.StatusBadRequest, err
+	}
+	if len(body) > recorderwire.MaxPhraseBytes {
+		return Phrase{}, http.StatusRequestEntityTooLarge, errors.New("phrase too large")
+	}
+	if !bytes.HasPrefix(body, []byte("OggS")) {
+		return bad("the body must be Ogg/Opus")
+	}
+	p.Audio = body
+	return p, 0, nil
+}
+
+// PhraseKey is the files store key of a phrase's audio (ADR-0181 §7):
+// crr/<workspace>/<yyyy-mm>/<conversation>/<phrase>.ogg.
+func PhraseKey(ws, conversation, phrase uuid.UUID, started time.Time) string {
+	return fmt.Sprintf("crr/%s/%s/%s/%s.ogg", ws, started.UTC().Format("2006-01"), conversation, phrase)
+}
+
+// Intake stores a phrase (ADR-0181 §3.6, §4, §5.4, §7): fenced by the room's lease, attached to
+// the room's conversation (or one is opened), its audio in the workspace's files store and
+// quota. created=false: the phrase was already stored (idempotent by id).
+func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error) {
+	if !s.policy.Gate().Enabled {
+		return false, ErrOff
+	}
+	lease, err := s.db.Q.CrrLease(ctx, p.Room)
+	if db.IsNotFound(err) {
+		return false, ErrStale
+	}
+	if err != nil {
+		return false, err
+	}
+	// Fencing: the lease's generation, or the tail of an older one — a phrase that started before
+	// the generation changed (recording switched off: cut there by the recorder, kept).
+	if p.Generation > lease.Generation || (p.Generation < lease.Generation && !p.StartedAt.Before(lease.UpdatedAt)) {
+		return false, ErrStale
+	}
+	room, err := s.db.Q.GetRoom(ctx, p.Room)
+	if db.IsNotFound(err) || (err == nil && room.WorkspaceID == nil) {
+		return false, ErrStale
+	}
+	if err != nil {
+		return false, err
+	}
+	ws := *room.WorkspaceID
+	var author *uuid.UUID
+	kind, external := p.Kind, false
+	if p.Kind == "user" {
+		u, _, ok := voice.ParseIdentity(p.Identity)
+		if !ok {
+			return false, fmt.Errorf("%w: identity %q is not a device", errBadPhrase, p.Identity)
+		}
+		rows, err := s.db.Q.CrrPeople(ctx, sqlc.CrrPeopleParams{WorkspaceID: ws, Ids: []uuid.UUID{u}})
+		if err != nil {
+			return false, err
+		}
+		if len(rows) != 1 || rows[0].IsBot {
+			return false, fmt.Errorf("%w: the author is not a person", errBadPhrase)
+		}
+		author = &u
+		if rows[0].Guest {
+			kind, external = "guest", true
+		}
+	} else {
+		external = true // a phone line is outside the workspace
+	}
+	var key string
+	err = s.db.Tx(ctx, func(q *sqlc.Queries) error {
+		if err := q.CrrLockRoom(ctx, p.Room); err != nil {
+			return err
+		}
+		dup, err := q.CrrPhraseExists(ctx, sqlc.CrrPhraseExistsParams{ID: p.ID, StartedAt: p.StartedAt})
+		if err != nil || dup {
+			return err
+		}
+		conv, opened, err := s.conversationFor(ctx, q, ws, p)
+		if err != nil {
+			return err
+		}
+		size := int64(len(p.Audio))
+		// The object first: the quota's row lock (taken by Reserve) is then held for the inserts
+		// only, not for the store's round trip.
+		key = PhraseKey(ws, conv.ID, p.ID, p.StartedAt)
+		if err := s.store.Put(ctx, key, bytes.NewReader(p.Audio), size, "audio/ogg"); err != nil {
+			key = ""
+			return err
+		}
+		counted := size
+		if s.Reserve != nil {
+			if err := s.Reserve(ctx, q, ws, size); err != nil {
+				if s.NoRoom == nil || !s.NoRoom(err) {
+					return err
+				}
+				// No room: the audio is kept only until it is recognized (ADR-0181 §7).
+				counted = 0
+				metricReceived.WithLabelValues("no_quota").Inc()
+				slog.WarnContext(ctx, "crr: workspace storage full, phrase audio kept only for recognition", "workspace", ws)
+			}
+		}
+		if err := q.CrrInsertPhrase(ctx, sqlc.CrrInsertPhraseParams{ID: p.ID, ConversationID: conv.ID, WorkspaceID: ws, RoomID: p.Room,
+			AuthorUserID: author, AuthorKind: kind, TrackSid: p.Track, StartedAt: p.StartedAt,
+			DurationMs: int32(p.Duration.Milliseconds()), BlobKey: &key, Bytes: int32(counted)}); err != nil { //nolint:gosec // bounded by maxPhrase / MaxPhraseBytes
+			return err
+		}
+		if err := q.CrrAttachPhrase(ctx, sqlc.CrrAttachPhraseParams{StartedAt: p.StartedAt, EndedAt: p.end(),
+			SpeechMs: p.Duration.Milliseconds(), Author: author, External: external, ID: conv.ID}); err != nil {
+			return err
+		}
+		if conv.Status != "open" {
+			created = true
+			return nil
+		}
+		// Presence: the author was there (the voice state may lag behind the phrase), and a new
+		// conversation starts with everyone in the voice of the room.
+		if author != nil {
+			if err := q.CrrOpenPresence(ctx, sqlc.CrrOpenPresenceParams{ConversationID: conv.ID, UserID: *author,
+				JoinedAt: p.StartedAt, External: external}); err != nil {
+				return err
+			}
+		}
+		if opened {
+			if err := s.openPresence(ctx, q, ws, conv); err != nil {
+				return err
+			}
+		}
+		created = true
+		return nil
+	})
+	if err != nil {
+		if key != "" { // stored, then the transaction failed: the next upload stores it again
+			if derr := s.store.Delete(context.WithoutCancel(ctx), key); derr != nil {
+				slog.WarnContext(ctx, "crr: orphan phrase audio", "key", key, "err", derr)
+			}
+		}
+		return false, err
+	}
+	if created {
+		metricReceived.WithLabelValues("stored").Inc()
+		s.wakeASR()
+	}
+	return created, nil
+}
+
+// conversationFor finds the room's conversation the phrase belongs to or opens one (ADR-0181 §5.4):
+// speech within the gap joins a conversation; a conversation longer than maxConversation is cut;
+// a phrase far from every conversation starts its own — open when it is recent, closed when it
+// is a late one (from the recorder's spool). The caller holds the room's intake lock.
+func (s *Service) conversationFor(ctx context.Context, q *sqlc.Queries, ws uuid.UUID, p Phrase) (sqlc.CrrConversation, bool, error) {
+	gap := s.cfg.Gap.Seconds()
+	near, err := q.CrrConversationNear(ctx, sqlc.CrrConversationNearParams{RoomID: p.Room, PhraseEnd: p.end(), GapSeconds: gap, PhraseStart: p.StartedAt})
+	tooLong := err == nil && near.Status == "open" && p.end().Sub(near.StartedAt) > maxConversation
+	switch {
+	case err == nil && !tooLong:
+		return near, false, nil
+	case err != nil && !db.IsNotFound(err):
+		return sqlc.CrrConversation{}, false, err
+	}
+	open, err := q.CrrOpenConversationOf(ctx, p.Room)
+	switch {
+	case db.IsNotFound(err):
+	case err != nil:
+		return sqlc.CrrConversation{}, false, err
+	case !p.StartedAt.Before(open.LastSpeechAt) || p.end().Sub(open.StartedAt) > maxConversation:
+		// Newer than the open conversation's speech (beyond the gap, or past its 3 h): it ends.
+		if err := q.CrrCloseConversation(ctx, open.ID); err != nil {
+			return sqlc.CrrConversation{}, false, err
+		}
+		metricConversations.WithLabelValues("closed").Inc()
+	default:
+		// An old phrase far before the open conversation: a closed one of its own.
+		return s.insertConversation(ctx, q, ws, p, false)
+	}
+	recent := time.Since(p.end()) < s.cfg.Gap
+	return s.insertConversation(ctx, q, ws, p, recent)
+}
+
+func (s *Service) insertConversation(ctx context.Context, q *sqlc.Queries, ws uuid.UUID, p Phrase, open bool) (sqlc.CrrConversation, bool, error) {
+	arg := sqlc.CrrInsertConversationParams{WorkspaceID: ws, RoomID: p.Room, StartedAt: p.StartedAt, LastSpeechAt: p.end(), Status: "open"}
+	if !open {
+		end := p.end()
+		arg.Status, arg.EndedAt = "closed", &end
+	}
+	c, err := q.CrrInsertConversation(ctx, arg)
+	if err == nil {
+		metricConversations.WithLabelValues("opened").Inc()
+	}
+	return c, open, err
+}
+
+// openPresence starts a new conversation's presence with the people in the voice of its room.
+func (s *Service) openPresence(ctx context.Context, q *sqlc.Queries, ws uuid.UUID, conv sqlc.CrrConversation) error {
+	sessions, err := s.voice.List(ctx, ws)
+	if err != nil {
+		slog.WarnContext(ctx, "crr: voice state for presence", "workspace", ws, "err", err) // the sweeper repairs it
+		return nil
+	}
+	joined := map[uuid.UUID]time.Time{}
+	for _, st := range sessions {
+		if st.RoomID != conv.RoomID || st.Pending {
+			continue
+		}
+		at := time.UnixMilli(st.JoinedAt)
+		if t, ok := joined[st.UserID]; !ok || at.Before(t) {
+			joined[st.UserID] = at
+		}
+	}
+	if len(joined) == 0 {
+		return nil
+	}
+	users := make([]uuid.UUID, 0, len(joined))
+	for u := range joined {
+		users = append(users, u)
+	}
+	rows, err := q.CrrPeople(ctx, sqlc.CrrPeopleParams{WorkspaceID: ws, Ids: users})
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if r.IsBot {
+			continue
+		}
+		if err := q.CrrOpenPresence(ctx, sqlc.CrrOpenPresenceParams{ConversationID: conv.ID, UserID: r.ID, JoinedAt: joined[r.ID], External: r.Guest}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

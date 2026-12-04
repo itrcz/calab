@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -30,6 +31,7 @@ import (
 	"github.com/calaba/calaba/server/internal/calls"
 	"github.com/calaba/calaba/server/internal/canvas"
 	"github.com/calaba/calaba/server/internal/config"
+	"github.com/calaba/calaba/server/internal/conversations"
 	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
@@ -144,6 +146,9 @@ type App struct {
 	Mail      *mail.Service
 	// Recording: meeting recording and GPTunneL (ADR-0025).
 	Recording *recording.Service
+	// CRR: the policy of automatic recording (ADR-0181); Conversations: mode A's pipeline.
+	CRR           *crr.Policy
+	Conversations *conversations.Service
 	// Search: unified search (ADR-0062).
 	Search *search.Service
 	// Bots: bots and the Bot API (ADR-0031), with the webhook worker.
@@ -215,6 +220,7 @@ func (a *App) Run(ctx context.Context) {
 	}
 	go a.Mail.Run(ctx) // returns at once without mail
 	go a.Recording.Run(ctx)
+	go a.Conversations.Run(ctx)             // continuous recording (ADR-0181): leases, recognition, summaries, retention
 	go a.Recording.BackfillTranscripts(ctx) // one-shot: transcript_text of results stored before 00064
 	go a.Bots.Run(ctx)                      // bot webhook deliveries
 	go a.BoardWebhooks.Run(ctx)
@@ -285,7 +291,16 @@ func New(d Deps) *App {
 	// Continuous room recording (ADR-0181): the deployment switches and the Business plan gate
 	// behind Room.recording_mode and the workspace key.
 	crrOn, crrWorkspaces := d.Config.CRR()
-	crr.Configure(crr.NewGate(crrOn, crrWorkspaces), planSvc)
+	crrPolicy := crr.NewPolicy(crr.NewGate(crrOn, crrWorkspaces), planSvc)
+	crr.Configure(crrPolicy)
+	// Mode A's pipeline (ADR-0181 stage 3b): recorder agents and leases, phrase intake,
+	// recognition, conversations, summaries, retention.
+	convSvc := conversations.New(conversations.Config{
+		AgentToken: d.Config.RecorderAgentToken, Gap: d.Config.CRRConversationGap,
+		ASR: d.Config.CRRASROn(), ASRURL: d.Config.CRRASRURL, ASRModel: d.Config.CRRASRModel, ASRKey: d.Config.CRRASRAPIKey,
+		ASRConcurrency: d.Config.CRRASRConcurrency, ASRMaxLag: d.Config.CRRASRMaxLag,
+		SummaryModel: d.Config.CRRSummaryModel, Zone: boards.DueZone(d.Config.TasksDueTZ),
+	}, d.DB, d.Redis, d.Blob, crrPolicy, voice.Store{C: d.Redis})
 	base := d.Events
 	if base == nil {
 		base = events.Redis{C: d.Redis}
@@ -308,6 +323,11 @@ func New(d Deps) *App {
 			IdentityTransientGrace: d.Config.IdentityTransientGrace,
 		}, d.DB, d.Redis, lk, base)
 		rtcSvc.Plans = planSvc
+		rtcSvc.OnVoiceChange = convSvc.VoiceChanged // who heard what (ADR-0181 §6.4)
+		key, secret := d.Config.LiveKitAPIKey, d.Config.LiveKitAPISecret
+		convSvc.Token = func(room, agent string) (string, error) {
+			return rtc.RecorderToken(key, secret, room, agent, conversations.RecorderTokenTTL)
+		}
 		pub = rtc.SyncPublisher{Publisher: base, S: rtcSvc}
 	}
 
@@ -320,6 +340,7 @@ func New(d Deps) *App {
 	botSvc := bots.New(d.DB, d.Redis, nil, planSvc, []byte(d.Config.JWTSecret), whOpts)
 	botSvc.PublicURL = d.Config.PublicAppURL
 	pub = bots.Publisher{Publisher: pub, S: botSvc}
+	pub = conversations.Publisher{Publisher: pub, S: convSvc} // a recording setting changed: lease now
 	botSvc.SetEvents(pub)
 
 	sender, err := mailSender(d)
@@ -695,6 +716,18 @@ func New(d Deps) *App {
 	aiSvc := ai.New(d.DB, d.Redis, []byte(d.Config.JWTSecret), d.Config.GPTunnelAIURL, unfurlPolicy(d))
 	aiSvc.Plans = planSvc // CBF-69: AI features are Business only
 	aiSvc.Routes(mux, private)
+	// Conversation summaries (ADR-0181 §5.4) through the workspace's AI integration; without a
+	// ready one (or AI in the plan) a conversation keeps its transcript only.
+	convSvc.Summarize = func(ctx context.Context, ws uuid.UUID, system, transcript string) (string, string, error) {
+		out, model, err := aiSvc.CompleteWith(ctx, ws, "crr_summary", d.Config.CRRSummaryModel,
+			[]ai.Message{{Role: "system", Content: system}, {Role: "user", Content: transcript}})
+		if errors.Is(err, ai.ErrNotReady) || errors.Is(err, ai.ErrPlanRequired) {
+			return "", "", conversations.ErrNoAI
+		}
+		return out, model, err
+	}
+	convSvc.Reserve, convSvc.NoRoom = filesSvc.ReserveWorkspace, files.IsQuotaError
+	convSvc.Routes(mux)
 	// Smart tasks (CBF-68): the boards' «Создать умную задачу» calls the workspace's model.
 	boardSvc.AI = aiSvc
 	boardSvc.SmartUserLimit = redisx.NewRateLimiter(d.Redis, "rl:smart-task:", 10, 5)         // 10 at once, then 5 per minute per person
@@ -741,7 +774,7 @@ func New(d Deps) *App {
 	)
 	mcpHandler.API = h
 	return &App{SSO: rp, Directory: ds, OAuth: op, Handler: h, Auth: authSvc, Gateway: hub, Files: filesSvc, Guests: guestSvc, RTC: rtcSvc, Plans: planSvc, Mail: mailSvc,
-		Recording: recSvc, Search: searchSvc, Bots: botSvc, Birthdays: bdSvc, Achievements: achSvc, Calls: callSvc, Push: pushSvc, Calendar: calSvc, CalDAV: cdSvc, Boards: boardSvc, BoardWebhooks: boardHooks, Disk: diskSvc, Office: officeSvc, Wiki: wikiSvc, Canvas: canvasSvc, Rooms: roomHandlers, SIP: sipSvc, IVR: ivrHub, SIPReg: sipregHub, billing: billingRT, metrika: metrikaSvc, redis: d.Redis, identityDB: d.DB, Routes: mux.patterns,
+		Recording: recSvc, CRR: crrPolicy, Conversations: convSvc, Search: searchSvc, Bots: botSvc, Birthdays: bdSvc, Achievements: achSvc, Calls: callSvc, Push: pushSvc, Calendar: calSvc, CalDAV: cdSvc, Boards: boardSvc, BoardWebhooks: boardHooks, Disk: diskSvc, Office: officeSvc, Wiki: wikiSvc, Canvas: canvasSvc, Rooms: roomHandlers, SIP: sipSvc, IVR: ivrHub, SIPReg: sipregHub, billing: billingRT, metrika: metrikaSvc, redis: d.Redis, identityDB: d.DB, Routes: mux.patterns,
 		dueTZ: boards.DueZone(d.Config.TasksDueTZ), Mailbox: mailboxSvc}
 }
 

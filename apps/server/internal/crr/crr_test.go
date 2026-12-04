@@ -96,7 +96,7 @@ func TestEnvOf(t *testing.T) {
 		t.Fatal("unconfigured process records")
 	}
 	p := &fakePlans{ok: true}
-	Configure(Gate{Enabled: true}, p)
+	Configure(NewPolicy(Gate{Enabled: true}, p))
 	if env := EnvOf(ctx, w); !env.PlanAllows || RoomMode(room, env) != cont || p.calls != 1 {
 		t.Fatalf("configured: %+v, %d plan reads", env, p.calls)
 	}
@@ -105,15 +105,15 @@ func TestEnvOf(t *testing.T) {
 	if env := EnvOf(ctx, off); env.PlanAllows || p.calls != 1 {
 		t.Fatal("the plan was read for a workspace with the key off")
 	}
-	Configure(Gate{}, p)
+	Configure(NewPolicy(Gate{}, p))
 	if env := EnvOf(ctx, w); env.PlanAllows || p.calls != 1 {
 		t.Fatal("the plan was read with the kill switch off")
 	}
-	Configure(Gate{Enabled: true}, &fakePlans{ok: true, err: errors.New("down")})
+	Configure(NewPolicy(Gate{Enabled: true}, &fakePlans{ok: true, err: errors.New("down")}))
 	if env := EnvOf(ctx, w); env.PlanAllows {
 		t.Fatal("a failed plan read counts as included")
 	}
-	Configure(Gate{Enabled: true}, nil)
+	Configure(NewPolicy(Gate{Enabled: true}, nil))
 	if ok, err := PlanAllows(ctx, w.ID); ok || err != nil {
 		t.Fatal("a nil plan source allows")
 	}
