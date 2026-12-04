@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import {
   audioTierKbps,
+  CONVERSATION_BITS,
   PERMISSION_BITS,
   PermissionTargetType,
   RoomMediaOverrideSchema,
@@ -56,10 +57,12 @@ import { UserLimitCard } from '../shell/UserLimitCard';
 import { RoomLinkTab } from '../people/RoomLinkTab';
 import { RoomAccessCard } from './RoomAccessCard';
 import { AudioTierHint, AudioTierOptions } from './AudioTierOptions';
-import { capAudioKbps } from '../../lib/plan';
+import { capAudioKbps, planHasCRR } from '../../lib/plan';
+import { isPermanentVoice } from '../../lib/crr';
 import { joinLeaveSoundMax } from '../../lib/media/joinLeaveSound';
 import { reportPlanError } from '../../services/plan';
 import { asEnum } from '../../lib/enums';
+import { RoomCrrRows } from '../crr/RoomCrrRows';
 
 const err = (e: unknown): string => errorText(e);
 
@@ -390,7 +393,8 @@ function MediaTab({ roomId }: { roomId: string }): ReactNode {
 }
 
 /**
- * «Запись встреч» (ADR-0025): whether members may record meetings in this voice room. The server
+ * «Запись встреч» (ADR-0025): whether members may record meetings in this voice room, and the
+ * room's continuous recording / meeting auto-recording (ADR-0181, features/crr/RoomCrrRows). The server
  * wants MANAGE_RECORDINGS of the workspace besides MANAGE_ROOM (ADR-0048): a room manager without
  * it sees the switch disabled.
  */
@@ -411,6 +415,8 @@ function RecordingCard({ roomId }: { roomId: string }): ReactNode {
       <Row label={t('room.allowRec')} hint={admin ? t('room.allowRecHint') : t('room.allowRecAdmin')}>
         <Toggle label={t('room.allowRec')} checked={room.allowRecording} disabled={!admin || busy} onChange={set} />
       </Row>
+      {/* ADR-0181: continuous recording (a permanent room, while the workspace has the key) or the meeting auto-recording (a temporary room). */}
+      <RoomCrrRows roomId={roomId} />
     </Card>
   );
 }
@@ -497,7 +503,7 @@ function targetKey(o: Pick<OverrideDraft, 'targetType' | 'targetId'>): string {
  * filled — deny red 18 % + red glyph, inherit neutral raised, allow green 18 % + green glyph;
  * unselected segments show the glyph only.
  */
-export function TriToggle({ value, onChange, label }: { value: Tri; onChange: (v: Tri) => void; label: string }): ReactNode {
+export function TriToggle({ value, onChange, label, disabled = false }: { value: Tri; onChange: (v: Tri) => void; label: string; disabled?: boolean }): ReactNode {
   const SEL: Record<Tri, string> = {
     deny: 'bg-[color-mix(in_srgb,var(--color-danger)_18%,transparent)] text-danger-text',
     inherit: 'bg-[var(--color-segment-on)] text-fg shadow-[var(--shadow-segment)]',
@@ -510,15 +516,19 @@ export function TriToggle({ value, onChange, label }: { value: Tri; onChange: (v
         role="radio"
         aria-label={`${label}: ${name}`}
         aria-checked={value === v}
+        disabled={disabled}
         onClick={() => onChange(v)}
-        className={cx('grid h-6 w-8 place-items-center rounded-full', value === v ? SEL[v] : 'text-muted hover:bg-[var(--color-fill)] hover:text-fg')}
+        className={cx(
+          'grid h-6 w-8 place-items-center rounded-full disabled:cursor-default',
+          value === v ? SEL[v] : 'text-muted enabled:hover:bg-[var(--color-fill)] enabled:hover:text-fg',
+        )}
       >
         <Icon className="size-4" strokeWidth={value === v ? 2.25 : 1.75} aria-hidden />
       </button>
     </Tip>
   );
   return (
-    <div className="inline-flex rounded-[var(--radius-control)] bg-hover p-0.5" role="radiogroup" aria-label={label}>
+    <div className={cx('inline-flex rounded-[var(--radius-control)] bg-hover p-0.5', disabled && 'opacity-50')} role="radiogroup" aria-label={label} aria-disabled={disabled || undefined}>
       {btn('deny', X, t('perm.deny'))}
       {btn('inherit', Minus, t('perm.inherit'))}
       {btn('allow', Check, t('perm.allow'))}
@@ -608,6 +618,9 @@ function PermissionsTab({ roomId }: { roomId: string }): ReactNode {
     setSelected(targetKey(d));
   };
   const editable = ROOM_EDITABLE.filter((name) => room?.type === RoomType.VOICE || !VOICE_ONLY.has(name));
+  // ADR-0181 §6.4: the conversations bit on permanent voice rooms of a plan with continuous recording.
+  const conversations = !!room && isPermanentVoice(room) && planHasCRR(entry?.ws.plan);
+  const owner = entry?.role === WorkspaceRole.OWNER;
 
   // docs/09 #33: every member of the workspace is in the picker (it used to drop the owner, the
   // admins and anyone already listed — «не все видны»). Owner and admins always have every right
@@ -763,6 +776,28 @@ function PermissionsTab({ roomId }: { roomId: string }): ReactNode {
                 </tr>
               );
             })}
+            {/* ADR-0181 §6.4: «Читать все переговоры» of a permanent voice room — the workspace owner's
+                alone (the server's 403 OWNER_ONLY); never for guests, so not offered for one. */}
+            {conversations && !(current && isGuestTarget(current)) ? (
+              <tr className="border-b border-[var(--color-card-line)] last:border-b-0" data-settings-row data-testid="perm-row-VIEW_CONVERSATIONS">
+                <th scope="row" className="px-3 py-2 text-left font-normal">
+                  <span className="flex flex-col">
+                    <span data-settings-label title={t('perm.hint.VIEW_CONVERSATIONS')}>
+                      {t('perm.VIEW_CONVERSATIONS')}
+                    </span>
+                    {owner ? null : <span className="text-caption text-faint">{t('roles.conversations.ownerOnly')}</span>}
+                  </span>
+                </th>
+                <td className="w-32 px-3 py-2 text-right">
+                  <TriToggle
+                    label={t('perm.VIEW_CONVERSATIONS')}
+                    value={triOf(draft, CONVERSATION_BITS.VIEW)}
+                    disabled={!owner}
+                    onChange={(v) => setTri(CONVERSATION_BITS.VIEW, v)}
+                  />
+                </td>
+              </tr>
+            ) : null}
           </tbody>
         </table>
 

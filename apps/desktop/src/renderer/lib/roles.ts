@@ -4,6 +4,7 @@ import {
   BILLING_BITS,
   BILLING_PERMISSIONS,
   BUILTIN_ROLE_POSITION,
+  CONVERSATION_BITS,
   PERMISSION_BITS,
   ROLE_DEFAULTS,
   ROLE_TARGET_ID,
@@ -378,6 +379,14 @@ export function billingEditableBits(a: RoleActor, r: Pick<Role, 'position' | 'bu
 }
 
 /**
+ * «Читать все переговоры» (VIEW_CONVERSATIONS, ADR-0181 §6.4) on a role: only the workspace owner
+ * grants or revokes it (the server's 403 OWNER_ONLY), never on the guest role, on a role I may edit.
+ */
+export function conversationsEditable(a: RoleActor, r: Pick<Role, 'position' | 'builtin'>): boolean {
+  return a.owner && !isFullRole(r) && r.builtin !== WorkspaceRole.GUEST && canEditRole(a, r);
+}
+
+/**
  * The role's bits with billing permission `name` switched: on adds it and what it implies (MANAGE →
  * TOPUP → VIEW), off removes it and what implies it — the stored bits always match what the
  * checkboxes show and what the server computes.
@@ -405,6 +414,8 @@ export function canAssignRole(a: RoleActor, role: Pick<Role, 'position' | 'built
   if (!canAssignRoles(a)) return false;
   // ADR-0087: roles with billing bits are the owner's to give and take.
   if ((role.permissions & BILLING_PERMISSIONS) !== 0n && !a.owner) return false;
+  // ADR-0181 §6.4: so are roles that read every conversation.
+  if ((role.permissions & CONVERSATION_BITS.VIEW) !== 0n && !a.owner) return false;
   if (role.builtin === WorkspaceRole.MEMBER || role.builtin === WorkspaceRole.GUEST || role.builtin === WorkspaceRole.OWNER) return false;
   if (role.builtin === WorkspaceRole.ADMIN) return a.owner && !self;
   if (!a.owner && role.position >= a.top) return false;
