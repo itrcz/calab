@@ -217,6 +217,7 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 		external = true // a phone line is outside the workspace
 	}
 	var key string
+	var opened uuid.UUID // a conversation this phrase opened (ROOM_CONVERSATION)
 	err = s.db.Tx(ctx, func(q *sqlc.Queries) error {
 		if err := q.CrrLockRoom(ctx, p.Room); err != nil {
 			return err
@@ -225,7 +226,7 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 		if err != nil || dup {
 			return err
 		}
-		conv, opened, err := s.conversationFor(ctx, q, ws, p)
+		conv, isNew, err := s.conversationFor(ctx, q, ws, p)
 		if err != nil {
 			return err
 		}
@@ -270,7 +271,8 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 				return err
 			}
 		}
-		if opened {
+		if isNew {
+			opened = conv.ID
 			if err := s.openPresence(ctx, q, ws, conv); err != nil {
 				return err
 			}
@@ -289,6 +291,9 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 	if created {
 		metricReceived.WithLabelValues("stored").Inc()
 		s.wakeASR()
+	}
+	if opened != uuid.Nil {
+		s.Notify(ctx, opened)
 	}
 	return created, nil
 }

@@ -579,7 +579,7 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 		p.UserLimit = &v
 	}
 	if req.AllowRecording != nil {
-		if !mayManageRecordings(acc) {
+		if !MayManageRecordings(acc) {
 			return httpx.Forbidden("MANAGE_RECORDINGS required to change allow_recording")
 		}
 		p.AllowRecording = req.AllowRecording

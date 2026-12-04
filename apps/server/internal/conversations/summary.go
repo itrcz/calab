@@ -127,9 +127,13 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		status = "done"
 		metricSummaries.WithLabelValues("short").Inc()
 	}
-	return s.write(ctx, func(q *sqlc.Queries) error {
+	err = s.write(ctx, func(q *sqlc.Queries) error {
 		return q.CrrSetTranscript(ctx, sqlc.CrrSetTranscriptParams{TranscriptText: ptr(Transcript(lines, s.cfg.Zone)), Status: status, ID: c.ID})
 	})
+	if err == nil && status == "done" {
+		s.Notify(ctx, c.ID)
+	}
+	return err
 }
 
 // names labels the authors of a transcript: the nickname in the workspace, else the display
@@ -178,7 +182,9 @@ func (s *Service) summarize(ctx context.Context, c sqlc.CrrConversation) {
 			return q.CrrSummaryDone(ctx, sqlc.CrrSummaryDoneParams{Status: status, Summary: summary, SummaryModel: model, ID: c.ID})
 		}); err != nil {
 			slog.WarnContext(ctx, "crr: store summary", "conversation", c.ID, "err", err)
+			return
 		}
+		s.Notify(ctx, c.ID)
 	}
 	switch {
 	case err == nil && strings.TrimSpace(out) != "":

@@ -112,6 +112,8 @@ func (s *Service) sectionFn(t v1.SearchType) sectionFn {
 		return s.disk
 	case v1.SearchType_SEARCH_TYPE_CANVAS:
 		return s.canvas
+	case v1.SearchType_SEARCH_TYPE_CONVERSATIONS:
+		return s.conversations
 	}
 	return s.messages // messages, task comments, notes
 }
