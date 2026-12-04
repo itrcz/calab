@@ -875,6 +875,72 @@ type CanvasVersion struct {
 	StateHash []byte
 }
 
+type CrrAgent struct {
+	AgentID  string
+	LastSeen time.Time
+	Rooms    int32
+	Capacity int32
+}
+
+type CrrConversation struct {
+	ID             uuid.UUID
+	WorkspaceID    uuid.UUID
+	RoomID         uuid.UUID
+	StartedAt      time.Time
+	EndedAt        *time.Time
+	LastSpeechAt   time.Time
+	SpeechMs       int64
+	ParticipantIds []uuid.UUID
+	HasExternal    bool
+	Status         string
+	Summary        *string
+	SummaryModel   *string
+	TranscriptText *string
+	AudioDeletedAt *time.Time
+	DeletedAt      *time.Time
+	DeletedBy      *uuid.UUID
+	CreatedAt      time.Time
+}
+
+type CrrPhrase struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	WorkspaceID    uuid.UUID
+	RoomID         uuid.UUID
+	AuthorUserID   *uuid.UUID
+	AuthorKind     string
+	SipLabel       *string
+	TrackSid       string
+	StartedAt      time.Time
+	DurationMs     int32
+	BlobKey        *string
+	Bytes          int32
+	AsrStatus      string
+	AsrSuspect     bool
+	AsrAttempts    int16
+	AsrNextAt      time.Time
+	AsrLeaseUntil  *time.Time
+	Text           *string
+	AsrModel       *string
+	CreatedAt      time.Time
+}
+
+type CrrPresence struct {
+	ConversationID uuid.UUID
+	UserID         uuid.UUID
+	JoinedAt       time.Time
+	LeftAt         *time.Time
+}
+
+type CrrRoomLease struct {
+	RoomID     uuid.UUID
+	AgentID    *string
+	Generation int64
+	LeaseUntil *time.Time
+	OffAt      *time.Time
+	UpdatedAt  time.Time
+}
+
 type Department struct {
 	ID          uuid.UUID
 	WorkspaceID uuid.UUID
@@ -1551,31 +1617,33 @@ type ReadState struct {
 }
 
 type Room struct {
-	ID                uuid.UUID
-	WorkspaceID       *uuid.UUID
-	Type              string
-	Name              string
-	Topic             string
-	Position          int32
-	IsPrivate         bool
-	AudioBitrateKbps  *int32
-	MaxStreamPreset   *string
-	MaxStreams        *int32
-	CreatedAt         time.Time
-	ArchivedAt        *time.Time
-	CategoryID        *uuid.UUID
-	UserLimit         int32
-	VoiceStatus       *string
-	CameraLimit       *int32
-	DmKey             *string
-	AllowRecording    bool
-	Restricted        bool
-	Emoji             string
-	GuestApproval     bool
-	ExpiresAt         *time.Time
-	CreatedBy         *uuid.UUID
-	IconFileID        *uuid.UUID
-	JoinLeaveSoundMax *int32
+	ID                  uuid.UUID
+	WorkspaceID         *uuid.UUID
+	Type                string
+	Name                string
+	Topic               string
+	Position            int32
+	IsPrivate           bool
+	AudioBitrateKbps    *int32
+	MaxStreamPreset     *string
+	MaxStreams          *int32
+	CreatedAt           time.Time
+	ArchivedAt          *time.Time
+	CategoryID          *uuid.UUID
+	UserLimit           int32
+	VoiceStatus         *string
+	CameraLimit         *int32
+	DmKey               *string
+	AllowRecording      bool
+	Restricted          bool
+	Emoji               string
+	GuestApproval       bool
+	ExpiresAt           *time.Time
+	CreatedBy           *uuid.UUID
+	IconFileID          *uuid.UUID
+	JoinLeaveSoundMax   *int32
+	ContinuousRecording *bool
+	MeetingAutorecord   *bool
 }
 
 type RoomAdmission struct {
@@ -1669,6 +1737,17 @@ type RoomRecording struct {
 	TranscriptText  *string
 	FileStartedAt   *time.Time
 	SpeakersJson    []byte
+}
+
+type RoomRecordingPolicyLog struct {
+	ID          uuid.UUID
+	WorkspaceID uuid.UUID
+	RoomID      *uuid.UUID
+	ActorID     *uuid.UUID
+	Kind        string
+	Before      []byte
+	After       []byte
+	At          time.Time
 }
 
 type RoomRecordingSpeech struct {
@@ -2404,6 +2483,11 @@ type Workspace struct {
 	UploadPerHour            *int32
 	MaxFileMb                *int32
 	RequireTwoFactor         bool
+	CrrEnabled               bool
+	CrrDefaultNewRooms       bool
+	CrrAudioKeepDays         int32
+	CrrTextKeepDays          *int32
+	MeetingAutorecord        bool
 }
 
 type WorkspaceAdminLog struct {

@@ -40,7 +40,9 @@ UPDATE rooms SET
     camera_limit       = CASE WHEN sqlc.arg('set_media')::boolean THEN sqlc.narg('camera_limit')::integer ELSE camera_limit END,
     join_leave_sound_max = CASE WHEN sqlc.arg('set_media')::boolean THEN sqlc.narg('join_leave_sound_max')::integer ELSE join_leave_sound_max END,
     category_id        = CASE WHEN sqlc.arg('set_category')::boolean THEN sqlc.narg('category_id')::uuid ELSE category_id END,
-    icon_file_id       = CASE WHEN sqlc.arg('set_icon')::boolean THEN sqlc.narg('icon_file_id')::uuid ELSE icon_file_id END
+    icon_file_id       = CASE WHEN sqlc.arg('set_icon')::boolean THEN sqlc.narg('icon_file_id')::uuid ELSE icon_file_id END,
+    continuous_recording = CASE WHEN sqlc.arg('set_continuous_recording')::boolean THEN sqlc.narg('continuous_recording')::boolean ELSE continuous_recording END,
+    meeting_autorecord   = CASE WHEN sqlc.arg('set_meeting_autorecord')::boolean THEN sqlc.narg('meeting_autorecord')::boolean ELSE meeting_autorecord END
 WHERE id = sqlc.arg('id') AND archived_at IS NULL
 RETURNING *;
 
@@ -70,7 +72,8 @@ VALUES ($1, $2, $3, $4, $5);
 -- archived room is found only when it is temporary (ADR-0044: its history stays readable);
 -- archived / temp / created_by say so. DMs
 -- and notes shelves (workspace_id NULL): the participants (a shelf: its owner). suspended: the workspace is suspended (item 32).
--- restricted: ADMINISTRATOR gives no bypass in the room (ADR-0029).
+-- restricted: ADMINISTRATOR gives no bypass in the room (ADR-0029). is_bot: the member is a bot
+-- (never VIEW_CONVERSATIONS, ADR-0181 §6.4).
 SELECT r.workspace_id,
        r.type,
        r.restricted,
@@ -88,7 +91,8 @@ SELECT r.workspace_id,
        (r.archived_at IS NOT NULL)::boolean AS archived,
        (r.expires_at IS NOT NULL)::boolean AS temp,
        r.created_by,
-       coalesce(w.owner_sees_private, false)::boolean AS owner_sees_private
+       coalesce(w.owner_sees_private, false)::boolean AS owner_sees_private,
+       coalesce((SELECT u.is_bot FROM users u WHERE u.id = m.user_id), false)::boolean AS is_bot
 FROM rooms r
 LEFT JOIN workspaces w ON w.id = r.workspace_id
 LEFT JOIN workspace_members m ON m.workspace_id = r.workspace_id AND m.user_id = sqlc.arg('user_id')
@@ -127,7 +131,8 @@ SELECT r.workspace_id,
        (r.archived_at IS NOT NULL)::boolean AS archived,
        (r.expires_at IS NOT NULL)::boolean AS temp,
        r.created_by,
-       coalesce(w.owner_sees_private, false)::boolean AS owner_sees_private
+       coalesce(w.owner_sees_private, false)::boolean AS owner_sees_private,
+       coalesce((SELECT u.is_bot FROM users u WHERE u.id = m.user_id), false)::boolean AS is_bot
 FROM rooms r
 CROSS JOIN unnest(sqlc.arg('user_ids')::uuid[]) WITH ORDINALITY AS k(user_id, ord)
 LEFT JOIN workspaces w ON w.id = r.workspace_id
@@ -219,7 +224,9 @@ WHERE workspace_id = sqlc.arg('workspace_id')::uuid AND expires_at IS NOT NULL A
 
 -- name: SetRoomExpiry :one
 -- A temporary room's new end, or NULL = permanent (make_permanent). Live temporary rooms only.
-UPDATE rooms SET expires_at = sqlc.narg('expires_at')
+-- A room made permanent enters continuous recording switched off (ADR-0181 §1).
+UPDATE rooms SET expires_at = sqlc.narg('expires_at'),
+    continuous_recording = CASE WHEN sqlc.narg('expires_at')::timestamptz IS NULL THEN false ELSE continuous_recording END
 WHERE id = sqlc.arg('id') AND archived_at IS NULL AND expires_at IS NOT NULL
 RETURNING *;
 
@@ -364,8 +371,8 @@ SELECT * FROM rooms WHERE id = $1 AND expires_at IS NOT NULL FOR UPDATE;
 
 -- name: MakeRoomPermanent :one
 -- A temporary room (live or archived) becomes a regular live room after the last one; history,
--- overrides and settings stay.
-UPDATE rooms r SET archived_at = NULL, expires_at = NULL, category_id = NULL,
+-- overrides and settings stay; continuous recording starts switched off (ADR-0181 §1).
+UPDATE rooms r SET archived_at = NULL, expires_at = NULL, category_id = NULL, continuous_recording = false,
     position = (SELECT coalesce(max(o.position) + 1, 0) FROM rooms o
                 WHERE o.workspace_id = r.workspace_id AND o.archived_at IS NULL AND o.type <> 'task')
 WHERE r.id = sqlc.arg('id') AND r.expires_at IS NOT NULL

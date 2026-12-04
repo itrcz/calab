@@ -160,9 +160,11 @@ SELECT m.role,
        coalesce(r.ids, '{}')::uuid[] AS role_ids,
        coalesce(r.positions, '{}')::integer[] AS role_positions,
        coalesce(r.perms, '{}')::bigint[] AS role_permissions,
-       w.owner_sees_private
+       w.owner_sees_private,
+       u.is_bot
 FROM workspace_members m
 JOIN workspaces w ON w.id = m.workspace_id
+JOIN users u ON u.id = m.user_id
 LEFT JOIN LATERAL (
     SELECT array_agg(wr.id ORDER BY wr.position) AS ids,
            array_agg(wr.position ORDER BY wr.position) AS positions,
@@ -184,10 +186,11 @@ type GetMemberAccessRow struct {
 	RolePositions    []int32
 	RolePermissions  []int64
 	OwnerSeesPrivate bool
+	IsBot            bool
 }
 
-// A member's built-in role and roles (lowest position first) for perm.Resolver, and the
-// workspace's «Владелец видит приватное».
+// A member's built-in role and roles (lowest position first) for perm.Resolver, the
+// workspace's «Владелец видит приватное» and whether the member is a bot (ADR-0181 §6.4).
 func (q *Queries) GetMemberAccess(ctx context.Context, arg GetMemberAccessParams) (GetMemberAccessRow, error) {
 	row := q.db.QueryRow(ctx, getMemberAccess, arg.WorkspaceID, arg.UserID)
 	var i GetMemberAccessRow
@@ -197,6 +200,7 @@ func (q *Queries) GetMemberAccess(ctx context.Context, arg GetMemberAccessParams
 		&i.RolePositions,
 		&i.RolePermissions,
 		&i.OwnerSeesPrivate,
+		&i.IsBot,
 	)
 	return i, err
 }
@@ -265,9 +269,11 @@ SELECT m.user_id,
        coalesce(r.ids, '{}')::uuid[] AS role_ids,
        coalesce(r.positions, '{}')::integer[] AS role_positions,
        coalesce(r.perms, '{}')::bigint[] AS role_permissions,
-       w.owner_sees_private
+       w.owner_sees_private,
+       u.is_bot
 FROM workspace_members m
 JOIN workspaces w ON w.id = m.workspace_id
+JOIN users u ON u.id = m.user_id
 LEFT JOIN LATERAL (
     SELECT array_agg(wr.id ORDER BY wr.position) AS ids,
            array_agg(wr.position ORDER BY wr.position) AS positions,
@@ -290,6 +296,7 @@ type ListMembersAccessRow struct {
 	RolePositions    []int32
 	RolePermissions  []int64
 	OwnerSeesPrivate bool
+	IsBot            bool
 }
 
 // GetMemberAccess for several users at once (the members among user_ids; the rest are absent).
@@ -309,6 +316,7 @@ func (q *Queries) ListMembersAccess(ctx context.Context, arg ListMembersAccessPa
 			&i.RolePositions,
 			&i.RolePermissions,
 			&i.OwnerSeesPrivate,
+			&i.IsBot,
 		); err != nil {
 			return nil, err
 		}

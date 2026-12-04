@@ -39,7 +39,12 @@ UPDATE workspaces SET
     default_join_leave_sound_max = coalesce(sqlc.narg('default_join_leave_sound_max'), default_join_leave_sound_max),
     allow_self_nickname        = coalesce(sqlc.narg('allow_self_nickname'), allow_self_nickname),
     time_format                = coalesce(sqlc.narg('time_format'), time_format),
-    temp_archive_days          = coalesce(sqlc.narg('temp_archive_days'), temp_archive_days)
+    temp_archive_days          = coalesce(sqlc.narg('temp_archive_days'), temp_archive_days),
+    crr_enabled                = coalesce(sqlc.narg('crr_enabled'), crr_enabled),
+    crr_default_new_rooms      = coalesce(sqlc.narg('crr_default_new_rooms'), crr_default_new_rooms),
+    crr_audio_keep_days        = coalesce(sqlc.narg('crr_audio_keep_days'), crr_audio_keep_days),
+    crr_text_keep_days         = CASE WHEN sqlc.arg('set_crr_text_keep_days')::boolean THEN sqlc.narg('crr_text_keep_days')::integer ELSE crr_text_keep_days END,
+    meeting_autorecord         = coalesce(sqlc.narg('meeting_autorecord'), meeting_autorecord)
 WHERE id = sqlc.arg('id')
 RETURNING *;
 

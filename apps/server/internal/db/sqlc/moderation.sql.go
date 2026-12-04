@@ -249,7 +249,7 @@ SET suspended_at     = $1,
     suspended_reason = $2,
     suspended_by     = $3
 WHERE id = $4
-RETURNING id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor
+RETURNING id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor, crr_enabled, crr_default_new_rooms, crr_audio_keep_days, crr_text_keep_days, meeting_autorecord
 `
 
 type SetWorkspaceSuspensionParams struct {
@@ -298,6 +298,11 @@ func (q *Queries) SetWorkspaceSuspension(ctx context.Context, arg SetWorkspaceSu
 		&i.UploadPerHour,
 		&i.MaxFileMb,
 		&i.RequireTwoFactor,
+		&i.CrrEnabled,
+		&i.CrrDefaultNewRooms,
+		&i.CrrAudioKeepDays,
+		&i.CrrTextKeepDays,
+		&i.MeetingAutorecord,
 	)
 	return i, err
 }
@@ -308,7 +313,7 @@ SET upload_burst    = $1,
     upload_per_hour = $2,
     max_file_mb     = $3
 WHERE id = $4
-RETURNING id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor
+RETURNING id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor, crr_enabled, crr_default_new_rooms, crr_audio_keep_days, crr_text_keep_days, meeting_autorecord
 `
 
 type SetWorkspaceUploadLimitsParams struct {
@@ -357,6 +362,11 @@ func (q *Queries) SetWorkspaceUploadLimits(ctx context.Context, arg SetWorkspace
 		&i.UploadPerHour,
 		&i.MaxFileMb,
 		&i.RequireTwoFactor,
+		&i.CrrEnabled,
+		&i.CrrDefaultNewRooms,
+		&i.CrrAudioKeepDays,
+		&i.CrrTextKeepDays,
+		&i.MeetingAutorecord,
 	)
 	return i, err
 }
