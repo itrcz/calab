@@ -1,0 +1,32 @@
+-- Continuous room recording (ADR-0181), stage 3a: settings and their journal.
+
+-- name: GetWorkspaceForUpdate :one
+-- The workspace row locked: recording settings compare against it and journal the change.
+SELECT * FROM workspaces WHERE id = $1 FOR UPDATE;
+
+-- name: FreezeInheritedRecording :execrows
+-- The workspace key went on: the permanent voice rooms that existed before keep recording off
+-- unless set explicitly (ADR-0181 §6.2, «никаких сюрпризов»); rooms created later inherit
+-- crr_default_new_rooms.
+UPDATE rooms SET continuous_recording = false
+WHERE workspace_id = sqlc.arg('workspace_id') AND continuous_recording IS NULL
+  AND type = 'voice' AND expires_at IS NULL;
+
+-- name: InsertRecordingPolicyLog :exec
+INSERT INTO room_recording_policy_log (workspace_id, room_id, actor_id, kind, before, after)
+VALUES (sqlc.arg('workspace_id'), sqlc.narg('room_id'), sqlc.narg('actor_id'), sqlc.arg('kind'),
+        sqlc.narg('before'), sqlc.narg('after'));
+
+-- name: ListRecordingPolicyLog :many
+-- The journal of recording settings (ADR-0181 §6.6), newest first; before = the last id of the
+-- previous page (NULL = from the top).
+SELECT * FROM room_recording_policy_log
+WHERE workspace_id = sqlc.arg('workspace_id')
+  AND (sqlc.narg('before')::uuid IS NULL OR id < sqlc.narg('before')::uuid)
+ORDER BY id DESC
+LIMIT sqlc.arg('lim');
+
+-- name: EnsurePhrasePartitions :one
+-- Monthly partitions of crr_phrases from the previous month to `ahead` months on (the
+-- retention sweeper calls it daily); returns how many it created.
+SELECT crr_ensure_phrase_partitions(sqlc.arg('ahead')::integer)::integer AS made;

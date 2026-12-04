@@ -84,15 +84,17 @@ LEFT JOIN bots bo ON bo.user_id = m.user_id AND bo.workspace_id = m.workspace_id
 WHERE m.workspace_id = $1;
 
 -- name: GetMemberAccess :one
--- A member's built-in role and roles (lowest position first) for perm.Resolver, and the
--- workspace's «Владелец видит приватное».
+-- A member's built-in role and roles (lowest position first) for perm.Resolver, the
+-- workspace's «Владелец видит приватное» and whether the member is a bot (ADR-0181 §6.4).
 SELECT m.role,
        coalesce(r.ids, '{}')::uuid[] AS role_ids,
        coalesce(r.positions, '{}')::integer[] AS role_positions,
        coalesce(r.perms, '{}')::bigint[] AS role_permissions,
-       w.owner_sees_private
+       w.owner_sees_private,
+       u.is_bot
 FROM workspace_members m
 JOIN workspaces w ON w.id = m.workspace_id
+JOIN users u ON u.id = m.user_id
 LEFT JOIN LATERAL (
     SELECT array_agg(wr.id ORDER BY wr.position) AS ids,
            array_agg(wr.position ORDER BY wr.position) AS positions,
@@ -109,9 +111,11 @@ SELECT m.user_id,
        coalesce(r.ids, '{}')::uuid[] AS role_ids,
        coalesce(r.positions, '{}')::integer[] AS role_positions,
        coalesce(r.perms, '{}')::bigint[] AS role_permissions,
-       w.owner_sees_private
+       w.owner_sees_private,
+       u.is_bot
 FROM workspace_members m
 JOIN workspaces w ON w.id = m.workspace_id
+JOIN users u ON u.id = m.user_id
 LEFT JOIN LATERAL (
     SELECT array_agg(wr.id ORDER BY wr.position) AS ids,
            array_agg(wr.position ORDER BY wr.position) AS positions,
