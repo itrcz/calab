@@ -104,6 +104,10 @@ message GetRoomInviteResponse {
   bool requires_approval = 8;
   // Only members of the workspace may use the link (ADR-0043).
   bool members_only = 9;
+  // The meeting is recorded (ADR-0181 §2.3, §8): the room records its meetings by itself
+  // (Room.recording_mode MEETING_AUTO) or a recording is running now. The page shows the
+  // informational line «Встреча записывается» by the name field; nothing to accept.
+  bool recorded = 10;
 }
 
 // POST /api/room-invites/{code}/join. With an access token: joins as the current user.
