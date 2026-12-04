@@ -61,6 +61,11 @@ export interface PickerPanelProps<T extends PickerItem> {
   onInput?: (text: string) => void;
   /** 1–9 with an empty field pick the n-th item (board status / priority menus, as in Linear). */
   digits?: boolean;
+  /**
+   * The active row on the accent fill (default). false: a neutral fill, the hover of list rows —
+   * the menus that read as properties of a thing (the task's status), not as choices.
+   */
+  accent?: boolean;
 }
 
 /**
@@ -88,6 +93,7 @@ export function PickerPanel<T extends PickerItem>({
   testId,
   onInput,
   digits = false,
+  accent = true,
 }: PickerPanelProps<T>): ReactNode {
   const listId = useId();
   const ownInput = useRef<HTMLInputElement>(null);
@@ -214,7 +220,7 @@ export function PickerPanel<T extends PickerItem>({
         onClick={() => !disabled && onSelect(row.item)}
         className={cx(
           'flex cursor-default items-center gap-2 rounded-[var(--radius-row)] px-2 py-1 text-body',
-          on ? 'bg-accent-strong text-accent-fg' : 'text-fg',
+          on ? (accent ? 'bg-accent-strong text-accent-fg' : 'bg-hover text-fg') : 'text-fg',
         )}
         style={{ minHeight: rowPx }}
       >

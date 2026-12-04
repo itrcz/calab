@@ -801,6 +801,13 @@ SELECT * FROM messages WHERE room_id = sqlc.arg('room_id') AND deleted_at IS NUL
   AND (sqlc.narg('before')::uuid IS NULL OR id < sqlc.narg('before')::uuid)
 ORDER BY id DESC LIMIT sqlc.arg('lim');
 
+-- name: ListTaskStatusHistory :many
+-- The journal entries that open a status period (GET /tasks/{id}/status-spans), oldest first
+-- (id is uuidv7: its order is the time order).
+SELECT * FROM task_activity WHERE task_id = sqlc.arg('task_id')
+  AND kind IN ('created', 'status', 'moved_board')
+ORDER BY id;
+
 -- name: ListBoardActivity :many
 SELECT a.*, b.key AS board_key, t.number AS task_number FROM task_activity a
 JOIN tasks t ON t.id = a.task_id

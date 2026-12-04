@@ -87,6 +87,7 @@ import {
   SetTaskSubscriptionRequestSchema,
   SetTaskWatcherRequestSchema,
   TaskActivityPageSchema,
+  TaskStatusSpansResponseSchema,
   TaskFilterSchema,
   TaskApprovalRequestSchema,
   TaskResponseSchema,
@@ -9336,6 +9337,10 @@ class MockImpl {
         items: r.items.map((x) => (x.message ? { item: { case: 'message' as const, value: this.msgOut(x.message, me) } } : { item: { case: 'activity' as const, value: x.activity as TaskActivity } })),
         hasMore: r.hasMore,
       });
+    });
+    // The status periods of a task («время в статусе»): oldest first, to unset = the open one.
+    this.boardRoute('GET', '/api/tasks/:id/status-spans', (c, me) => {
+      sendMsg(c.res, 200, TaskStatusSpansResponseSchema, { spans: b().statusSpans(c.params[0] ?? '', me) });
     });
     this.boardRoute('GET', '/api/me/task-notices', (c, me) => {
       if (q(c, 'after')) throw invalid('after', 'only before is supported');

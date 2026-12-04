@@ -85,6 +85,7 @@ export function ChoiceMenu({
   emptyText,
   loading,
   wrap = false,
+  accent = true,
   ...shell
 }: MenuShell & {
   groups: ReadonlyArray<PickerGroup<Choice>>;
@@ -102,6 +103,8 @@ export function ChoiceMenu({
   loading?: boolean;
   /** Long names (tasks): the label wraps to two lines, the caption goes under it, the full text is the tooltip. */
   wrap?: boolean;
+  /** The active row on the neutral fill (see PickerPanelProps.accent). */
+  accent?: boolean;
 }): ReactNode {
   const [open, setOpen] = useOpen(shell);
   const input = useRef<HTMLInputElement>(null);
@@ -139,6 +142,7 @@ export function ChoiceMenu({
             placeholder={placeholder}
             label={label}
             digits={digits}
+            accent={accent}
             height={320}
             {...(onInput ? { onInput } : {})}
             {...(emptyText ? { emptyText } : {})}
@@ -215,7 +219,9 @@ export function StatusMenu({
     ],
     [statuses, value, blocked, overridable, blockedNote],
   );
-  return <ChoiceMenu {...shell} groups={groups} onPick={(c) => onPick(c.id)} placeholder={t('boards.menu.status')} label={t('boards.f.status')} digits testId="status-menu" />;
+  // The active row is the neutral fill, like the hover of list rows: the menu reads as the task's
+  // own status, not a choice; the check of the current status carries the meaning.
+  return <ChoiceMenu {...shell} groups={groups} onPick={(c) => onPick(c.id)} placeholder={t('boards.menu.status')} label={t('boards.f.status')} digits accent={false} testId="status-menu" />;
 }
 
 const NO_STATUSES: BoardStatus[] = [];

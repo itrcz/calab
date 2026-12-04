@@ -40,6 +40,7 @@ import {
   type TaskRelationKind,
   type UpdateTaskRequestSchema,
   type TaskResponse,
+  type TaskStatusSpan,
   type TaskNotice,
   type TaskUpdate,
   type WorkspaceSnapshot,
@@ -132,6 +133,7 @@ function rememberRoom(room: Room | undefined): void {
 /** Sign-out: nothing of the boards stays. */
 export function resetBoards(): void {
   taskRooms.clear();
+  statusSpans.clear();
   useBoards.getState().reset();
   useAutomations.getState().reset();
   useTaskDetails.getState().reset();
@@ -1270,6 +1272,25 @@ export async function loadHistory(taskId: string, before = ''): Promise<HistoryP
     return historyPage(r.items, r.hasMore);
   } catch (e) {
     log.warn('task history failed', e);
+    return null;
+  }
+}
+
+// The status spans of a task for the hover of its status (a session cache): kept until the task
+// changes its status again — the open period is the clock of the tooltip, closed ones are final.
+const statusSpans = new Map<string, { statusId: string; spans: TaskStatusSpan[] }>();
+
+/** The spans of a task for the «время в статусе» tooltip: cached, refetched after a status change. null on failure. */
+export async function loadStatusSpans(taskId: string): Promise<TaskStatusSpan[] | null> {
+  const statusId = useBoards.getState().tasks[taskId]?.statusId ?? '';
+  const hit = statusSpans.get(taskId);
+  if (hit && (hit.statusId === statusId || statusId === '')) return hit.spans;
+  try {
+    const spans = (await boardsApi.tasks.statusSpans(taskId)).spans;
+    statusSpans.set(taskId, { statusId, spans });
+    return spans;
+  } catch (e) {
+    log.warn('task status spans failed', e);
     return null;
   }
 }

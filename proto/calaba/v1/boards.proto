@@ -1103,6 +1103,24 @@ message TaskActivityPage {
   bool has_more = 2;
 }
 
+// GET /api/tasks/{id}/status-spans (any viewer of the task): the periods the task spent in its
+// statuses, oldest first — the "created" / "status" / "moved_board" journal entries open a period
+// of their after.status_id at created_at, the next entry closes it; consecutive entries of one
+// status are one period (a no-op change, an entry merged away by ADR-0081). The last span with
+// to empty is the current status. Repeats of a status stay separate periods; the client sums them.
+message TaskStatusSpansResponse {
+  repeated TaskStatusSpan spans = 1;
+}
+
+// One status period of a task: in status_id of board_id from `from` (inclusively) to `to`
+// (exclusively); to unset = the period is still open.
+message TaskStatusSpan {
+  string board_id = 1;
+  string status_id = 2;
+  google.protobuf.Timestamp from = 3;
+  google.protobuf.Timestamp to = 4;
+}
+
 // GET /api/boards/{id}/activity?since=&until=&actor=&kind=&cursor= (MANAGE_BOARD or
 // EDIT_TASKS) — the journal oldest first, ≤ 1000 per page; &format=csv streams all of it as
 // CSV (id, created_at, task_key, actor_id, kind, before, after).

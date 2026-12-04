@@ -150,6 +150,7 @@
 {"method":"PUT","path":"/api/tasks/{id}/relations","decision":"allow","group":"boards"},
 {"method":"DELETE","path":"/api/tasks/{id}/relations","decision":"allow","group":"boards"},
 {"method":"POST","path":"/api/tasks/{id}/restore","decision":"allow","group":"boards"},
+{"method":"GET","path":"/api/tasks/{id}/status-spans","decision":"allow","group":"boards"},
 {"method":"PUT","path":"/api/tasks/{id}/subscription","decision":"allow","group":"boards"},
 {"method":"PUT","path":"/api/tasks/{id}/watchers","decision":"allow","group":"boards"},
 {"method":"DELETE","path":"/api/tasks/{id}/watchers","decision":"allow","group":"boards"},
