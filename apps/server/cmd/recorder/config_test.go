@@ -1,0 +1,107 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/livekit/protocol/livekit"
+)
+
+const (
+	wsA   = "11111111-1111-4111-8111-111111111111"
+	roomA = "22222222-2222-4222-8222-222222222222"
+	roomB = "33333333-3333-4333-8333-333333333333"
+	userA = "44444444-4444-4444-8444-444444444444"
+	sessA = "55555555-5555-4555-8555-555555555555"
+)
+
+func envOf(kv map[string]string) func(string) (string, bool) {
+	return func(k string) (string, bool) { v, ok := kv[k]; return v, ok }
+}
+
+func baseEnv() map[string]string {
+	return map[string]string{"LIVEKIT_URL": "ws://127.0.0.1:7880", "LIVEKIT_API_KEY": "k", "LIVEKIT_API_SECRET": "s",
+		"CRR_WORKSPACES": wsA}
+}
+
+func TestConfigDefaultsAndValidation(t *testing.T) {
+	c, err := loadConfig(envOf(baseEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.sizeGate != 12 || c.seg.Preroll != 400*time.Millisecond || c.seg.Gap != time.Second ||
+		c.seg.HardMax != 25*time.Second || c.seg.SoftMax != 20*time.Second || c.seg.MinSpeech != 400*time.Millisecond ||
+		c.asGate != "auto" || c.spoolMaxMB != 2048 || c.metricsAddr != "127.0.0.1:9467" || c.recordSIP {
+		t.Errorf("defaults %+v", c)
+	}
+	e := baseEnv()
+	e["RECORDER_METRICS_ADDR"] = ""
+	if c, _ := loadConfig(envOf(e)); c.metricsAddr != "" {
+		t.Error("an empty RECORDER_METRICS_ADDR turns the listener off")
+	}
+	for k, v := range map[string]string{"CRR_WORKSPACES": "", "RECORDER_SIZE_GATE_BYTES": "x", "CRR_ROOMS": "nope",
+		"RECORDER_ACTIVE_SPEAKER_GATE": "maybe", "LIVEKIT_API_SECRET": ""} {
+		e := baseEnv()
+		e[k] = v
+		if _, err := loadConfig(envOf(e)); err == nil || !strings.Contains(err.Error(), strings.Split(k, "_")[0]) {
+			t.Errorf("%s=%q: err %v", k, v, err)
+		}
+	}
+}
+
+func TestConfigMatchesRooms(t *testing.T) {
+	e := baseEnv()
+	c, _ := loadConfig(envOf(e))
+	name := "ws_" + wsA + "_room_" + roomA
+	if ws, rid, ok := c.match(name); !ok || ws != wsA || rid != roomA {
+		t.Fatalf("match(%s) = %s %s %v", name, ws, rid, ok)
+	}
+	for _, n := range []string{"dm:" + roomA, "ws_" + roomB + "_room_" + roomA, "sipin_" + roomA, "ws_" + wsA} {
+		if _, _, ok := c.match(n); ok {
+			t.Errorf("%s must not match", n)
+		}
+	}
+	e["CRR_ROOMS"] = roomB
+	c, _ = loadConfig(envOf(e))
+	if _, _, ok := c.match(name); ok {
+		t.Error("CRR_ROOMS limits the rooms")
+	}
+	if _, _, ok := c.match("ws_" + wsA + "_room_" + roomB); !ok {
+		t.Error("the listed room must match")
+	}
+}
+
+func TestConfigPerson(t *testing.T) {
+	e := baseEnv()
+	c, _ := loadConfig(envOf(e))
+	std, sip := livekit.ParticipantInfo_STANDARD, livekit.ParticipantInfo_SIP
+	cases := []struct {
+		id   string
+		kind livekit.ParticipantInfo_Kind
+		want bool
+	}{
+		{userA + ":" + sessA, std, true},
+		{userA + ":" + sessA + ":web", std, true},
+		{userA + ":" + sessA, livekit.ParticipantInfo_EGRESS, false},
+		{userA + ":" + sessA, livekit.ParticipantInfo_AGENT, false},
+		{"rec:host", std, false},
+		{"ivr:" + sessA, std, false},
+		{"sip:" + sessA, sip, false}, // phone lines only with RECORDER_RECORD_SIP
+		{userA, std, false},
+	}
+	for _, x := range cases {
+		if _, ok := c.person(x.id, x.kind); ok != x.want {
+			t.Errorf("person(%s, %v) = %v", x.id, x.kind, ok)
+		}
+	}
+	e["RECORDER_RECORD_SIP"] = "1"
+	e["RECORDER_SKIP_USERS"] = userA
+	c, _ = loadConfig(envOf(e))
+	if k, ok := c.person("sip:"+sessA, sip); !ok || k != "sip" {
+		t.Error("RECORDER_RECORD_SIP=1 records phone lines")
+	}
+	if _, ok := c.person(userA+":"+sessA, std); ok {
+		t.Error("RECORDER_SKIP_USERS")
+	}
+}
