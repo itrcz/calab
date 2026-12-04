@@ -976,7 +976,7 @@ export interface MockServer {
   setClock(nowMs: number | null): void;
   /**
    * ADR-0181 stage 3c: continuous recording available in «Команда Calab» (crr_available) and the
-   * «Переговоры» of «Созвон» around `nowMs` (mock-conversations.ts: one read in full, one going on,
+   * «Переговоры» of «Переговорка» around `nowMs` (mock-conversations.ts: one read in full, one going on,
    * one heard in part, one seen as times only). Takes effect at the next READY.
    */
   seedConversations(nowMs: number): void;
@@ -7890,7 +7890,7 @@ class MockImpl {
 
   seedConversations(nowMs: number): void {
     this.crrWorkspaces.add(IDS.workspaces.main);
-    this.conversations = conversationFixtures(IDS.workspaces.main, IDS.rooms.call, nowMs, { anna: IDS.users.anna, boris: IDS.users.boris, vera: IDS.users.vera });
+    this.conversations = conversationFixtures(IDS.workspaces.main, IDS.rooms.meeting, nowMs, { anna: IDS.users.anna, boris: IDS.users.boris, vera: IDS.users.vera });
   }
 
   private conversationOut(c: MockConversation): MessageInitShape<typeof ConversationSchema> {

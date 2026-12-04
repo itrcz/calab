@@ -13,6 +13,7 @@ export const enConversations: DictShape<typeof ruConversations> = {
   'conv.from': 'from',
   'conv.to': 'to',
   'conv.fromLabel': 'Start of period',
+  'conv.anyDate': 'any date',
   'conv.toLabel': 'End of period',
   'conv.reset': 'Reset',
   'conv.empty': 'No conversations yet',

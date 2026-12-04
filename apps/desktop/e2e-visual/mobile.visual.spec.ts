@@ -907,7 +907,7 @@ test('m-chat-recording', async ({ page }) => {
 test('m-conversations', async ({ page }) => {
   mock.seedConversations(NOW.getTime());
   await signedIn(page);
-  await openRoom(page, /^Созвон/);
+  await openRoom(page, /^Переговорка/);
   await page.getByTestId('room-header-more').tap();
   await page.getByTestId('room-menu-conversations').tap();
   const sheet = page.getByRole('dialog', { name: 'Переговоры' });
