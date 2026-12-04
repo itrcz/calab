@@ -182,8 +182,10 @@ export const ruVideo = {
   'rec.on': 'Идёт запись',
   'rec.time': 'Идёт запись, {time}',
   'rec.by': 'Запись включена: {name}',
+  'rec.byAuto': 'Автозапись встречи',
   'rec.menu.title': 'Идёт запись · {time}',
   'rec.menu.by': 'Начал: {name}',
+  'rec.menu.byAuto': 'Автозапись',
   'rec.menu.confirm': 'Остановить запись?',
   'rec.menu.confirmAction': 'Остановить',
 } as const;

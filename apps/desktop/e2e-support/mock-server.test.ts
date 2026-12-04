@@ -512,6 +512,14 @@ describe('room links and people (ADR-0016)', () => {
     const preview = await fetch(`${server.url}/api/room-invites/call-guest-link`);
     expect(preview.status).toBe(200);
     expect(await preview.json()).toMatchObject({ roomName: 'Созвон', workspaceName: 'Команда Calab', allowGuests: true });
+    expect(((await (await fetch(`${server.url}/api/room-invites/call-guest-link`)).json()) as { recorded?: boolean }).recorded).toBeUndefined();
+    // ADR-0181 §2.3: a room recording its meetings by itself — the guest page says so.
+    const call = server.state.rooms.get(IDS.rooms.call);
+    if (!call) throw new Error('no fixture');
+    const mode = call.recordingMode;
+    call.recordingMode = RecordingMode.MEETING_AUTO;
+    expect(((await (await fetch(`${server.url}/api/room-invites/call-guest-link`)).json()) as { recorded?: boolean }).recorded).toBe(true);
+    call.recordingMode = mode;
 
     const join = await fetch(`${server.url}/api/room-invites/call-guest-link/join`, {
       method: 'POST',

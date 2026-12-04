@@ -20,7 +20,9 @@ export const ruRecording = {
   'rec.stop.failed': 'Не удалось остановить запись',
   // what happens in my call
   'rec.notice.join': 'Идёт запись встречи (начал: {name})',
+  'rec.notice.joinAuto': 'Идёт автозапись встречи',
   'rec.notice.started': 'Началась запись встречи (начал: {name})',
+  'rec.notice.startedAuto': 'Началась автозапись встречи',
   'rec.stop.self': 'Запись остановлена — ссылка появится в чате комнаты',
   'rec.stop.user': 'Запись остановлена (остановил: {name})',
   'rec.stop.empty': 'Запись остановлена: в звонке никого не было 2 минуты',
@@ -38,6 +40,7 @@ export const ruRecording = {
   'rec.card.processing': 'Обработка: расшифровка и саммари…',
   'rec.card.done': 'Готово',
   'rec.card.meta': 'Начал: {name} · {time}',
+  'rec.card.metaAuto': 'Автозапись · {time}',
   'rec.card.preview': 'Встреча записана · {duration}',
   'rec.dur.less': '< 1 мин',
   'rec.dur.min': '{n} мин',

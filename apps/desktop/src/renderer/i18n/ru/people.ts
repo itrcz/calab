@@ -185,6 +185,7 @@ export const ruPeople = {
   'guest.name': 'Ваше имя',
   'guest.namePlaceholder': 'Как вас представить',
   'guest.nameHint': 'Его увидят участники комнаты',
+  'guest.recorded': 'Встреча записывается',
   'guest.nameInvalid': 'Имя — от 1 до 64 символов',
   'guest.join': 'Войти как гость',
   'guest.haveAccount': 'Есть аккаунт?',

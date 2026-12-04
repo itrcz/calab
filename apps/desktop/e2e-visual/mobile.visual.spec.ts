@@ -582,9 +582,15 @@ test('m-mail-reset', async ({ page }) => {
 // Guest admission (ADR-0040): a room with approval — the guest's waiting screen on the phone.
 test('m-guest-waiting', async ({ page }) => {
   mock.setGuestApproval(IDS.rooms.call, true);
+  // «Созвон» records its meetings by itself (ADR-0181 §2.3): «Встреча записывается» by the name field.
+  const call = mock.state.rooms.get(IDS.rooms.call);
+  if (call) call.recordingMode = RecordingMode.MEETING_AUTO;
   await open(page, '/r/call-guest-link');
   await page.getByTestId('link-landing').getByRole('button', { name: 'Продолжить в браузере' }).tap();
   await expect(page.getByTestId('approval-note')).toContainText('Комната требует подтверждения организатора');
+  await expect(page.getByTestId('recorded-note')).toHaveText('Встреча записывается');
+  await insets(page);
+  await checkpoint(page, 'm-guest-join-recorded');
   await page.getByLabel('Ваше имя').fill('Гость Ромашка');
   await page.getByRole('button', { name: 'Войти как гость' }).tap();
   const waiting = page.getByTestId('guest-waiting');

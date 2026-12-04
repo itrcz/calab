@@ -187,6 +187,7 @@ export const zhPeople: DictShape<typeof enPeople> = {
   'guest.name': '你的姓名',
   'guest.namePlaceholder': '如何称呼你',
   'guest.nameHint': '房间内成员将看到此名称',
+  'guest.recorded': '会议正在录制',
   'guest.nameInvalid': '姓名：1 到 64 个字符',
   'guest.join': '以访客身份加入',
   'guest.haveAccount': '已有账号？',

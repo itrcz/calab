@@ -78,11 +78,12 @@ export default function RecordingResult({
 function Lead({ card, roomId, audio, track, when }: { card: RecordingCard; roomId: string; audio: FileMeta | null; track: Track | null; when: string }): ReactNode {
   const workspaceId = useRooms((s) => s.byId[roomId]?.workspaceId || null);
   const by = useMemberName(workspaceId, card.startedBy);
+  const auto = card.startedBy === ''; // a meeting autorecord (ADR-0181 §2)
   const status = cardStatus(card);
   const StatusIcon = status.tone === 'error' ? AlertCircle : Loader2;
   return (
     <div className="rec-card group/rec flex flex-col gap-2.5" data-testid="recording-result">
-      <span className="text-caption text-muted">{t('rec.card.meta', { name: by, time: when })}</span>
+      <span className="text-caption text-muted">{auto ? t('rec.card.metaAuto', { time: when }) : t('rec.card.meta', { name: by, time: when })}</span>
       {status.tone === 'ok' ? null : (
         <span className={cx('flex items-start gap-1.5 text-caption', status.tone === 'error' ? 'text-danger-text' : 'text-muted')} data-testid="recording-result-status">
           {/* The spinner turns 10 times, then stands (no endless animation, docs/08 «Движение»). */}
