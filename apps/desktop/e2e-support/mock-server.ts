@@ -59,6 +59,7 @@ import {
   BoardViewResponseSchema,
   CreateBoardLabelRequestSchema,
   CreateBoardMilestoneRequestSchema,
+  ConvertTaskToProjectResponseSchema,
   CreateBoardProjectRequestSchema,
   ListBoardProjectsResponseSchema,
   UpdateBoardProjectRequestSchema,
@@ -9205,6 +9206,7 @@ class MockImpl {
       sendMsg(c.res, 200, BoardResponseSchema, { board: b().updateProject(c.params[0] ?? '', me, c.params[1] ?? '', r) });
     });
     this.boardRoute('DELETE', '/api/boards/:id/projects/:pid', (c, me) => sendMsg(c.res, 200, BoardResponseSchema, { board: b().deleteProject(c.params[0] ?? '', me, c.params[1] ?? '') }));
+    this.boardRoute('POST', '/api/tasks/:id/convert-to-project', (c, me) => sendMsg(c.res, 201, ConvertTaskToProjectResponseSchema, b().convertToProject(c.params[0] ?? '', me)));
     // views
     this.boardRoute('GET', '/api/boards/:id/views', (c, me) => sendMsg(c.res, 200, ListBoardViewsResponseSchema, { views: b().getBoard(c.params[0] ?? '', me).views }));
     this.boardRoute('POST', '/api/boards/:id/views', (c, me) => {

@@ -5326,6 +5326,16 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await win.keyboard.press('Escape');
   await expect(win.getByRole('menu')).toHaveCount(0);
 
+  // CBF-251: CAL-3 has a subtask and the owner manages the board, so «Превратить в проект» is in the «⋯»;
+  // it asks first, and «Отмена» leaves the task as it was.
+  await panel.getByTestId('panel-more').click();
+  await win.getByTestId('panel-convert').click();
+  const convertDialog = win.getByRole('alertdialog').or(win.getByRole('dialog')).last();
+  await expect(convertDialog).toContainText('в проект');
+  await checkpoint(shot, 'boards-task-convert-confirm', { axe: false });
+  await convertDialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(convertDialog).toHaveCount(0);
+
   // ADR-0103 (owner 15.10: a click on a task attachment did nothing): attach a PDF, click its
   // chip — the PDF viewer, not a dead link; Esc brings the task back.
   const upload = win.waitForResponse((r) => r.request().method() === 'PATCH' && /\/api\/tasks\/[^/]+$/.test(r.url()));
