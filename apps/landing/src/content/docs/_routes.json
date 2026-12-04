@@ -404,6 +404,8 @@
 {"method":"GET","path":"/api/canvas/items/{id}/versions","decision":"deny","group":"other"},
 {"method":"GET","path":"/api/canvas/items/{id}/versions/{vid}","decision":"deny","group":"other"},
 {"method":"GET","path":"/api/internal/ivr-agent","decision":"public","group":"other"},
+{"method":"GET","path":"/api/internal/recorder-agent","decision":"public","group":"other"},
+{"method":"PUT","path":"/api/internal/recorder/phrases/{id}","decision":"public","group":"other"},
 {"method":"GET","path":"/api/internal/sipreg-agent","decision":"public","group":"other"},
 {"method":"*","path":"/api/mcp","decision":"allow","group":"other"},
 {"method":"GET","path":"/api/mcp/file/{token}","decision":"public","group":"other"},
