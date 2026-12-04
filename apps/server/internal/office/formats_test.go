@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -387,5 +388,19 @@ func TestConvert(t *testing.T) {
 	calls = 5
 	if w := post("/api/disk/items/"+it.ID.String()+"/office/convert", u); w.Code != http.StatusBadGateway {
 		t.Fatalf("bad result: %d", w.Code)
+	}
+}
+
+func TestRenamedKeepsNameWithinLimit(t *testing.T) {
+	doc, _ := FormatOf("a.doc")
+	docx, _ := formatByExt("docx")
+	if got := renamed("Отчёт.doc", doc, docx); got != "Отчёт.docx" {
+		t.Fatalf("short name: %q", got)
+	}
+	for _, base := range []string{strings.Repeat("a", 251), strings.Repeat("я", 251)} {
+		got := renamed(base+".doc", doc, docx)
+		if n := utf8.RuneCountInString(got); n != 255 || !strings.HasSuffix(got, ".docx") || !utf8.ValidString(got) {
+			t.Fatalf("got %d runes, valid=%v: %q", n, utf8.ValidString(got), got)
+		}
 	}
 }
