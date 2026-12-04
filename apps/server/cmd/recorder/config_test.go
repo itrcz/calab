@@ -22,7 +22,7 @@ func envOf(kv map[string]string) func(string) (string, bool) {
 
 func baseEnv() map[string]string {
 	return map[string]string{"LIVEKIT_URL": "ws://127.0.0.1:7880", "LIVEKIT_API_KEY": "k", "LIVEKIT_API_SECRET": "s",
-		"CRR_WORKSPACES": wsA}
+		"CRR_WORKSPACES": wsA, "CRR_ROOMS": "*"}
 }
 
 func TestConfigDefaultsAndValidation(t *testing.T) {
@@ -39,6 +39,14 @@ func TestConfigDefaultsAndValidation(t *testing.T) {
 	e["RECORDER_METRICS_ADDR"] = ""
 	if c, _ := loadConfig(envOf(e)); c.metricsAddr != "" {
 		t.Error("an empty RECORDER_METRICS_ADDR turns the listener off")
+	}
+	// No «every room» by default: without CRR_ROOMS the recorder does not start.
+	for _, v := range []string{"", " ", ","} {
+		e := baseEnv()
+		e["CRR_ROOMS"] = v
+		if _, err := loadConfig(envOf(e)); err == nil || !strings.Contains(err.Error(), "CRR_ROOMS is required") {
+			t.Errorf("CRR_ROOMS=%q: err %v", v, err)
+		}
 	}
 	for k, v := range map[string]string{"CRR_WORKSPACES": "", "RECORDER_SIZE_GATE_BYTES": "x", "CRR_ROOMS": "nope",
 		"RECORDER_ACTIVE_SPEAKER_GATE": "maybe", "LIVEKIT_API_SECRET": ""} {
@@ -57,7 +65,8 @@ func TestConfigMatchesRooms(t *testing.T) {
 	if ws, rid, ok := c.match(name); !ok || ws != wsA || rid != roomA {
 		t.Fatalf("match(%s) = %s %s %v", name, ws, rid, ok)
 	}
-	for _, n := range []string{"dm:" + roomA, "ws_" + roomB + "_room_" + roomA, "sipin_" + roomA, "ws_" + wsA} {
+	for _, n := range []string{"dm:" + roomA, "ws_" + roomB + "_room_" + roomA, "sipin_" + roomA, "ws_" + wsA,
+		"ws_" + wsA + "_room_..", "ws_" + wsA + "_room_" + roomA + "_room_" + roomB} {
 		if _, _, ok := c.match(n); ok {
 			t.Errorf("%s must not match", n)
 		}

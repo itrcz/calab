@@ -66,7 +66,19 @@ func (r *room) join() error {
 		}
 	}
 	cb.OnTrackSubscribed = func(t *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
+		r.m.readers.Add(1) // here, not in the goroutine: shutdown waits for the readers
 		go r.read(t, pub, rp)
+	}
+	// A full reconnect is a new session on the SFU and the subscriptions (auto-subscribe is
+	// off) are gone with the old one, while the SDK announces no participant or track again.
+	cb.OnReconnected = func() {
+		r.mu.Lock()
+		lk := r.lk
+		r.mu.Unlock()
+		if lk != nil {
+			slog.Info("recorder: reconnected, subscribing again", "room", r.name)
+			r.subscribeAll(lk)
+		}
 	}
 	cb.OnActiveSpeakersChanged = r.onSpeakers
 	cb.OnDisconnected = func() { r.m.forget(r, "disconnected") }
@@ -89,8 +101,19 @@ func (r *room) join() error {
 		return err
 	}
 	r.mu.Lock()
+	if r.closed { // left (shutdown, a disconnect) while connecting: nobody else would close lk
+		r.mu.Unlock()
+		lk.Disconnect()
+		return errors.New("left while joining")
+	}
 	r.lk, r.lastSeen = lk, time.Now()
 	r.mu.Unlock()
+	r.subscribeAll(lk)
+	go r.loop()
+	return nil
+}
+
+func (r *room) subscribeAll(lk *lksdk.Room) {
 	for _, rp := range lk.GetRemoteParticipants() {
 		for _, p := range rp.TrackPublications() {
 			if pub, ok := p.(*lksdk.RemoteTrackPublication); ok {
@@ -98,8 +121,6 @@ func (r *room) join() error {
 			}
 		}
 	}
-	go r.loop()
-	return nil
 }
 
 // maybeSubscribe takes the microphone of a person (ADR-0181 §3.2: no screen audio, no
@@ -143,6 +164,7 @@ func (r *room) activeNear(identity string, at time.Time) bool {
 }
 
 func (r *room) read(t *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
+	defer r.m.readers.Done() // Add is in OnTrackSubscribed
 	identity := rp.Identity()
 	kind, _ := r.m.cfg.person(identity, kindOf(rp))
 	if !strings.EqualFold(t.Codec().MimeType, webrtc.MimeTypeOpus) {
@@ -164,8 +186,6 @@ func (r *room) read(t *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp
 		meta.UserID = u
 	}
 	tr := &trackRec{sid: pub.SID(), identity: identity, meta: meta, seg: newSegmenter(r.m.cfg.seg)}
-	r.m.readers.Add(1)
-	defer r.m.readers.Done()
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
@@ -179,7 +199,9 @@ func (r *room) read(t *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp
 		"fmtp", t.Codec().SDPFmtpLine)
 	defer func() {
 		r.mu.Lock()
-		delete(r.tracks, tr.sid)
+		if r.tracks[tr.sid] == tr { // a resubscription's reader may already hold the sid
+			delete(r.tracks, tr.sid)
+		}
 		r.mu.Unlock()
 		r.m.met.tracksSubscribed.Dec()
 		r.m.tracks.Add(-1)

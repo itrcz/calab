@@ -18,7 +18,9 @@
 //	LIVEKIT_URL                   e.g. ws://127.0.0.1:7880 (required)
 //	LIVEKIT_API_KEY, LIVEKIT_API_SECRET  (required; the prototype signs its own hidden token)
 //	CRR_WORKSPACES                workspace ids whose rooms are recorded, comma-separated (required)
-//	CRR_ROOMS                     only these room ids (comma-separated; empty = every room of CRR_WORKSPACES)
+//	CRR_ROOMS                     the room ids to record, comma-separated (required). The prototype knows no room
+//	                              types or settings, so the rooms are listed by hand; * = every room of
+//	                              CRR_WORKSPACES, private and temporary (guests) ones included
 //	RECORDER_AGENT_ID             identity suffix, rec:<id> (default: the host name)
 //	RECORDER_SPOOL_DIR            phrases (default /spool)
 //	RECORDER_SPOOL_MAX_MB         stop writing above this (default 2048)
@@ -59,6 +61,7 @@ import (
 type config struct {
 	livekitURL, lkKey, lkSecret string
 	workspaces, rooms           map[string]bool
+	allRooms                    bool // CRR_ROOMS=*
 	skipUsers                   map[string]bool
 	agentID                     string
 	spoolDir                    string
@@ -118,8 +121,14 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 	} else if len(c.workspaces) == 0 {
 		errs = append(errs, errors.New("CRR_WORKSPACES is required (the prototype records only listed workspaces)"))
 	}
-	if c.rooms, err = idSet(env("CRR_ROOMS")); err != nil {
+	// No default of «every room»: the prototype cannot tell a private or a temporary room (guests,
+	// ADR-0181 §1) from an ordinary one, so recording a whole workspace is an explicit choice.
+	if v := strings.TrimSpace(env("CRR_ROOMS")); v == "*" {
+		c.allRooms, c.rooms = true, map[string]bool{}
+	} else if c.rooms, err = idSet(v); err != nil {
 		errs = append(errs, fmt.Errorf("CRR_ROOMS: %w", err))
+	} else if len(c.rooms) == 0 {
+		errs = append(errs, errors.New("CRR_ROOMS is required: room ids, or * for every room of CRR_WORKSPACES"))
 	}
 	if c.skipUsers, err = idSet(env("RECORDER_SKIP_USERS")); err != nil {
 		errs = append(errs, fmt.Errorf("RECORDER_SKIP_USERS: %w", err))
@@ -165,7 +174,11 @@ func (c *config) match(name string) (ws, rid string, ok bool) {
 	if !found || !c.workspaces[ws] {
 		return "", "", false
 	}
-	if len(c.rooms) > 0 && !c.rooms[rid] {
+	if c.allRooms {
+		if id, err := uuid.Parse(rid); err != nil || id.String() != rid {
+			return "", "", false
+		}
+	} else if !c.rooms[rid] {
 		return "", "", false
 	}
 	return ws, rid, true

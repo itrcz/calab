@@ -76,6 +76,9 @@ func (s *spool) Size() int64 {
 
 // safeName keeps a path segment portable: identities carry ':'.
 func safeName(v string) string {
+	if strings.Trim(v, ".") == "" { // "", ".", "..": never a directory of its own
+		return "_"
+	}
 	return strings.Map(func(r rune) rune {
 		switch {
 		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.':
