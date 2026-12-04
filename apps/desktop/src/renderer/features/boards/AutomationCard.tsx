@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import { openTaskAnywhere } from '../../services/boards';
 import { auxOpenProps, taskPath } from '../../lib/newTab';
 import { useBoards } from '../../stores/boards';
-import { StatusIcon, colorCss } from './visuals';
+import { StatusIcon, statusColor } from './visuals';
 
 /**
  * A message of a board automation rule (ADR-0060, SystemMessage.automation): in a text room
@@ -34,7 +34,7 @@ export const AutomationCardView = memo(function AutomationCardView({ card, works
           onClick={() => openTaskAnywhere({ id: card.taskId, workspaceId, boardId: card.boardId })}
           {...auxOpenProps(task ? taskPath(task.key) : undefined)}
           className="flex min-w-0 max-w-[400px] items-start gap-1.5 rounded-[var(--radius-row)] border-l-[3px] bg-[color-mix(in_srgb,var(--color-accent)_8%,transparent)] py-1.5 pl-2 pr-2 text-left hover:bg-[color-mix(in_srgb,var(--color-accent)_14%,transparent)]"
-          style={{ borderLeftColor: status ? colorCss(status.color) : 'var(--color-accent)' }}
+          style={{ borderLeftColor: status ? statusColor(status.type, status.color) : 'var(--color-accent)' }}
           data-testid="automation-task"
         >
           {status ? <StatusIcon type={status.type} color={status.color} icon={status.icon} className="mt-[3px]" /> : null}

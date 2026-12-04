@@ -13,9 +13,11 @@ import { StatusIcon } from './visuals';
 /**
  * «Время в статусе»: the hover tooltip of a task's status — the statuses the task has been
  * through and how long it stayed in each, the current one first with a running clock
- * (a 30 s tick while the tooltip is open; the content mounts only then). It opens downward,
- * the side the status menu takes under the same plate (CBF-252). The click stays on the
- * plate under it: the tooltip is not interactive. Touch never opens it (the Tip's behaviour).
+ * (a 30 s tick while the tooltip is open; the content mounts only then). The header carries
+ * the current status's glyph beside the title; 32 px rows, 12 px side padding (docs/08).
+ * It opens downward, the side the status menu takes under the same plate (CBF-252). The click
+ * stays on the plate under it: the tooltip is not interactive. Touch never opens it (the Tip's
+ * behaviour).
  */
 
 export function StatusSpansTip({ taskId, children }: { taskId: string; children: ReactNode }): ReactNode {
@@ -54,13 +56,18 @@ function SpansBody({ taskId }: { taskId: string }): ReactNode {
     return () => window.clearInterval(timer);
   }, []);
   const rows = spans ? spanRows(spans, now) : [];
+  // The header carries the status the task is in now (spanRows puts it first).
+  const cur = rows.find((r) => r.open);
   return (
     <div className="flex flex-col" data-testid="status-spans-tip">
-      <span className="px-2 pb-1 pt-0.5 text-micro font-semibold text-muted">{t('boards.span.title')}</span>
+      <span className="flex items-center gap-1.5 px-1.5 pb-1 pt-0.5 text-micro font-semibold text-muted">
+        {cur ? <TipStatus boardId={cur.boardId} statusId={cur.statusId} /> : null}
+        {t('boards.span.title')}
+      </span>
       {rows.map((r) => (
         <SpanRowView key={r.key} boardId={r.boardId} statusId={r.statusId} ms={r.ms} open={r.open} />
       ))}
-      <span className="mt-1 flex items-center gap-1.5 border-t border-line px-2 py-1 text-micro text-faint">
+      <span className="mt-1 flex items-center gap-1.5 border-t border-line px-1.5 py-1 text-micro text-faint">
         {t('boards.span.changeHint')}
         <kbd data-tip-shortcut className="font-sans">S</kbd>
       </span>
@@ -68,12 +75,19 @@ function SpansBody({ taskId }: { taskId: string }): ReactNode {
   );
 }
 
+/** The glyph of the status the task is in now — the tooltip header's icon; gone — a stub. */
+function TipStatus({ boardId, statusId }: { boardId: string; statusId: string }): ReactNode {
+  const status = useBoards(useShallow((s) => s.boards[boardId]?.statuses.find((x) => x.id === statusId)));
+  if (!status) return <CircleSlash className="size-3.5 shrink-0" aria-hidden />;
+  return <StatusIcon type={status.type} color={status.color} icon={status.icon} />;
+}
+
 function SpanRowView({ boardId, statusId, ms, open }: { boardId: string; statusId: string; ms: number; open: boolean }): ReactNode {
   const status = useBoards(useShallow((s) => s.boards[boardId]?.statuses.find((x) => x.id === statusId)));
   if (!status) {
     // Deleted, or a board the client has not loaded (the task moved): the time is still true.
     return (
-      <div className="flex items-center gap-2 px-2 py-0.5 text-muted">
+      <div className="flex min-h-8 items-center gap-2 px-1.5 text-muted">
         <CircleSlash className="size-3.5 shrink-0" aria-hidden />
         <span className="truncate">{t('boards.span.deleted')}</span>
         <span className={cx('ml-auto shrink-0 pl-3 tabular-nums', open ? 'text-fg' : 'text-muted')}>{formatSpan(ms)}</span>
@@ -81,7 +95,7 @@ function SpanRowView({ boardId, statusId, ms, open }: { boardId: string; statusI
     );
   }
   return (
-    <div className="flex items-center gap-2 px-2 py-0.5">
+    <div className="flex min-h-8 items-center gap-2 px-1.5">
       <StatusIcon type={status.type} color={status.color} icon={status.icon} />
       <span className="truncate">{status.name}</span>
       {/* The current status ticks; the closed ones are final — full text for it, muted for them. */}

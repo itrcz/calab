@@ -1,6 +1,6 @@
 import { BoardStatusType, resolveStatusIcon } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
-import { PIE_SHARE, piePath } from './visuals';
+import { PIE_SHARE, piePath, statusColor } from './visuals';
 
 /** The end point of a pie path's arc: the last two numbers before «Z». */
 function arcEnd(d: string): [number, number] {
@@ -29,5 +29,14 @@ describe('status icon (ADR-0093)', () => {
     expect(resolveStatusIcon(undefined, BoardStatusType.BACKLOG)).toBe('dashed');
     expect(resolveStatusIcon('eye', BoardStatusType.STARTED)).toBe('eye');
     expect(resolveStatusIcon('gone', BoardStatusType.CANCELLED)).toBe('x');
+  });
+  it('paints a status without a colour (0) in the neutral of its type, never black', () => {
+    expect(statusColor(BoardStatusType.STARTED, 0)).toBe('#ff9f0a');
+    expect(statusColor(BoardStatusType.COMPLETED, 0)).toBe('#30d158');
+    expect(statusColor(BoardStatusType.CANCELLED, 0)).toBe('#8e8e93');
+    expect(statusColor(BoardStatusType.BACKLOG, 0)).toBe('#8e8e93');
+    expect(statusColor(BoardStatusType.UNSTARTED, 0)).toBe('#8e8e93');
+    // its own colour wins, 0 is the only unset
+    expect(statusColor(BoardStatusType.STARTED, 0x8b5cf6)).toBe('#8b5cf6');
   });
 });
