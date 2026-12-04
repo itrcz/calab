@@ -66,6 +66,9 @@ export default defineConfig<VisualOptions>({
     // «Телефония» — the exchange (ADR-0117 step 1, new cards): dark 960×600; the menu form also light.
     { name: 'telephony-dark-960', testMatch: /telephony\.visual\.spec\.ts/, use: { theme: 'dark', size: { width: 960, height: 600 } } },
     { name: 'telephony-light-960', testMatch: /telephony\.visual\.spec\.ts/, use: { theme: 'light', size: { width: 960, height: 600 } } },
+    // «Переговоры» (ADR-0181 §5.6, a new dialog): dark 960×600; the list and a conversation also light.
+    { name: 'conversations-dark-960', testMatch: /conversations\.visual\.spec\.ts/, use: { theme: 'dark', size: { width: 960, height: 600 } } },
+    { name: 'conversations-light-960', testMatch: /conversations\.visual\.spec\.ts/, use: { theme: 'light', size: { width: 960, height: 600 } } },
     // «Почта» folders (CBF-56): the renderer on the mail mock (`pnpm e2e:visual:mail`), dark 960×600.
     { name: 'mail-dark-960', testMatch: /mail\.visual\.spec\.ts/, use: { theme: 'dark', size: { width: 960, height: 600 } } },
     { name: 'mail-light-960', testMatch: /mail\.visual\.spec\.ts/, use: { theme: 'light', size: { width: 960, height: 600 } } },

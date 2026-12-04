@@ -41,6 +41,11 @@ export type Dialog =
    * summary from its card message (messageId, '' = gone), the transcript.
    */
   | { kind: 'transcript'; roomId: string; recordingId: string; messageId: string; offsetMs: number; startedAt: number }
+  /**
+   * «Переговоры» (ADR-0181 §5.6): the recorded conversations of a room (`roomId`; none = every room
+   * of the workspace), opened at a conversation (and a remark of it: a search hit).
+   */
+  | { kind: 'conversations'; workspaceId: string; roomId?: string; conversationId?: string; remarkId?: string }
   /** ⌘K search; `query` pre-fills it (typed into the room header's search field). */
   | { kind: 'quick-switcher'; query?: string }
   /** «Новое сообщение»: pick a person to write to (ADR-0020). */

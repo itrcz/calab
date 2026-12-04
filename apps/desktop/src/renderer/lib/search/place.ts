@@ -10,6 +10,7 @@ import type { SearchHit } from '@calaba/protocol';
  *   file         «#общий · 1,2 МБ · 3 окт.»
  *   note         «📝 Идеи · 3 окт.»
  *   transcript   «#Созвон · 12:34 · 3 окт.»
+ *   conversation «Голос · Борис · 3 окт.» (a remark of a recorded conversation, ADR-0181)
  *   wiki page    «Инженерия / Бэкенд · 3 окт.» (the pages above it the caller sees)
  *   Disk item    «Диск / Отчёты / 2026 · 1,2 МБ · 3 окт.» (the folders above it the caller sees)
  *   canvas       «Продукт / Планы · 3 окт.» (the folders above it the caller sees)
@@ -63,6 +64,9 @@ export function placeParts(h: SearchHit, c: PlaceCtx): string[] {
       break;
     case 'transcript':
       parts = [c.room(r.value.roomId), c.offset(Number(r.value.offsetMs)), date];
+      break;
+    case 'conversation':
+      parts = [c.room(r.value.roomId), who, date];
       break;
     case 'wiki':
       parts = [r.value.path.join(' / '), date];

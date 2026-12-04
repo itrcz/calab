@@ -1,0 +1,158 @@
+import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import { ConversationAccess, ConversationStatus, RoomType, type Conversation, type Room, type RoomConversation, type SearchHit } from '@calaba/protocol';
+import { queryClient } from '../../lib/queryClient';
+import { isTempRoom } from '../../lib/tempRooms';
+import { useWorkspaces } from '../../stores/workspaces';
+
+/**
+ * The «Переговоры» section (ADR-0181 §5.6, stage 3c): the data side — query keys, the rows the
+ * list shows (a room's conversations and search hits in one shape), filters → request
+ * parameters, ROOM_CONVERSATION. What the caller may read is decided by the server (one
+ * visibility rule); the client only hides the section where recording cannot run.
+ */
+
+export const conversationsKey = (roomId: string): readonly unknown[] => ['conversations', roomId];
+export const conversationSearchKey = (workspaceId: string): readonly unknown[] => ['conversations-search', workspaceId];
+export const conversationKey = (id: string): readonly unknown[] => ['conversation', id];
+
+/** A permanent voice room of a workspace where continuous recording can run: it has «Переговоры». */
+export function hasConversations(room: Pick<Room, 'type' | 'expiresAt' | 'workspaceId'> | undefined, crrAvailable: boolean): boolean {
+  return !!room && crrAvailable && !!room.workspaceId && room.type === RoomType.VOICE && !isTempRoom(room);
+}
+
+/** WorkspaceSnapshot.crr_available of a workspace (false until known). */
+export const useCrrAvailable = (workspaceId: string | null | undefined): boolean => useWorkspaces((s) => (workspaceId ? !!s.byId[workspaceId]?.crrAvailable : false));
+
+/** ROOM_CONVERSATION: a conversation was opened / closed / finished / lost its audio / deleted. */
+export function onRoomConversation(e: RoomConversation): void {
+  void queryClient.invalidateQueries({ queryKey: conversationsKey(e.roomId) });
+  void queryClient.invalidateQueries({ queryKey: conversationSearchKey(e.workspaceId) });
+  const id = e.conversation?.id;
+  if (!id) return;
+  if (e.conversation?.deleted) queryClient.removeQueries({ queryKey: conversationKey(id) });
+  else void queryClient.invalidateQueries({ queryKey: conversationKey(id) });
+}
+
+/** One row of the list: a conversation of the room, or a search hit (a remark, or a conversation without q). */
+export interface ConvRow {
+  /** Row key: the remark for a remark hit, else the conversation. */
+  key: string;
+  conversationId: string;
+  /** The matched remark (search with text); '' otherwise. */
+  remarkId: string;
+  roomId: string;
+  at: Date;
+  /** End of the conversation (room list, closed ones only). */
+  endedAt: Date | null;
+  speechMs: number;
+  status: ConversationStatus;
+  access: ConversationAccess;
+  people: readonly string[];
+  /** The summary (room list, FULL) or the search snippet (U+0002 … U+0003 marks). */
+  text: string;
+  /** `text` is a search snippet with marks. */
+  snippet: boolean;
+  /** Author of the matched remark ('' = none / unknown). */
+  authorId: string;
+}
+
+const ts = (t: Timestamp | undefined): Date | null => (t ? timestampDate(t) : null);
+
+export function rowOfConversation(c: Conversation): ConvRow {
+  return {
+    key: c.id,
+    conversationId: c.id,
+    remarkId: '',
+    roomId: c.roomId,
+    at: ts(c.startedAt) ?? new Date(0),
+    endedAt: ts(c.endedAt),
+    speechMs: Number(c.speechMs),
+    status: c.status,
+    access: c.access,
+    people: c.participantIds,
+    text: c.access === ConversationAccess.FULL ? c.summary : '',
+    snippet: false,
+    authorId: '',
+  };
+}
+
+export function rowOfHit(h: SearchHit): ConvRow | null {
+  if (h.ref.case !== 'conversation') return null;
+  const r = h.ref.value;
+  return {
+    key: r.remarkId || r.conversationId,
+    conversationId: r.conversationId,
+    remarkId: r.remarkId,
+    roomId: r.roomId,
+    at: ts(h.at) ?? new Date(0),
+    endedAt: null,
+    speechMs: Number(r.speechMs),
+    status: ConversationStatus.UNSPECIFIED,
+    access: ConversationAccess.UNSPECIFIED,
+    people: [],
+    text: h.snippet,
+    snippet: r.remarkId !== '',
+    authorId: h.authorId,
+  };
+}
+
+/** A day header or a row of the virtualised list. */
+export type ListItem = { kind: 'day'; key: string; day: Date } | { kind: 'row'; key: string; row: ConvRow };
+
+const dayKey = (d: Date): string => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
+/** Rows (newest first) with a day header before each local day. */
+export function withDays(rows: readonly ConvRow[]): ListItem[] {
+  const out: ListItem[] = [];
+  let last = '';
+  for (const row of rows) {
+    const k = dayKey(row.at);
+    if (k !== last) {
+      out.push({ kind: 'day', key: `d:${k}`, day: new Date(row.at.getFullYear(), row.at.getMonth(), row.at.getDate()) });
+      last = k;
+    }
+    out.push({ kind: 'row', key: `r:${row.key}`, row });
+  }
+  return out;
+}
+
+/** The list's filters. `from` / `to`: local dates `YYYY-MM-DD` ('' = open), `to` included. */
+export interface ConvFilters {
+  /** Room id; '' = every room of the workspace. */
+  room: string;
+  q: string;
+  from: string;
+  to: string;
+  /** A person (author or present); '' = anyone. */
+  person: string;
+}
+
+export const NO_CONV_FILTERS: ConvFilters = { room: '', q: '', from: '', to: '', person: '' };
+
+function localDay(key: string, plusDays = 0): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + plusDays) : null;
+}
+
+/** The filters as query parameters (from / to as RFC 3339 instants of the local days; `to` included). */
+export function filterParams(f: ConvFilters): { from?: string; to?: string; people?: string } {
+  const out: { from?: string; to?: string; people?: string } = {};
+  const from = localDay(f.from);
+  const to = localDay(f.to, 1);
+  if (from) out.from = from.toISOString();
+  if (to) out.to = to.toISOString();
+  if (f.person) out.people = f.person;
+  return out;
+}
+
+/** The room's own list answers (no text, one room); search answers the rest (text, every room). */
+export const usesSearch = (f: ConvFilters): boolean => f.q.trim() !== '' || f.room === '';
+
+/** «12 мин», «1 ч 05 мин», «40 с» — speech or a span. */
+export function spanLabel(ms: number, units: { h: string; m: string; s: string }): string {
+  const sec = Math.max(0, Math.round(ms / 1000));
+  if (sec < 60) return `${sec} ${units.s}`;
+  const min = Math.round(sec / 60);
+  if (min < 60) return `${min} ${units.m}`;
+  return `${Math.floor(min / 60)} ${units.h} ${String(min % 60).padStart(2, '0')} ${units.m}`;
+}
