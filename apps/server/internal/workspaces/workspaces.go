@@ -375,17 +375,20 @@ func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, ws sqlc.W
 		Permissions: bits, Categories: pbconv.Categories(cats), Recordings: recordings, Roles: pbconv.Roles(roles),
 		Badges: pbconv.Badges(badges), Backgrounds: pbconv.Backgrounds(backgrounds), Sounds: pbconv.Sounds(sounds),
 		Boards: bs, UnreadTaskIds: unread, SipCalls: sipCalls, SipMissed: uint32(max(sipMissed, 0)), Apps: pbconv.WorkspaceApps(apps), BoardCategories: boardCats, BoardFavoriteFolders: favFolders, //nolint:gosec // ≤ 999
-		RoomLastMessages: lastMessages, Departments: pbconv.Departments(departments), CrrAvailable: crrAvailable(ctx, ws, role, viewerBot)}, nil
+		RoomLastMessages: lastMessages, Departments: pbconv.Departments(departments), CrrAvailable: crrAvailable(ctx, pl, ws, role, viewerBot)}, nil
 }
 
 // crrAvailable: continuous recording can run in the workspace — the deployment allows it
 // (CRR_ENABLED, CRR_WORKSPACES) and the plan includes it (ADR-0181 §10, open question 1); never
 // shown to guests and bots, who read nothing of the archive. A failed plan read counts as «no».
-func crrAvailable(ctx context.Context, ws sqlc.Workspace, role perm.Role, bot bool) bool {
+// The plan is read through pl, the snapshot's own plans service (the instance whose cache its
+// app invalidates), never the process default: that may be another app's service, whose cache
+// nobody invalidates — it kept a stale plan for the other app's requests (CI shard app-4).
+func crrAvailable(ctx context.Context, pl *plans.Service, ws sqlc.Workspace, role perm.Role, bot bool) bool {
 	if role == perm.RoleGuest || bot || !crr.CurrentGate().Allows(ws.ID) {
 		return false
 	}
-	ok, err := crr.PlanAllows(ctx, ws.ID)
+	ok, err := pl.AllowsContinuousRecording(ctx, ws.ID)
 	return ok && err == nil
 }
 
