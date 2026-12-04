@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { create } from '@bufbuild/protobuf';
-import { AiState, BoardProjectStatus, BoardStatusType, FormerMemberReason, TaskRelationKind, TaskRelationSchema, Plan, RecordingStatus, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
+import { AiState, BoardProjectStatus, BoardStatusType, FormerMemberReason, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
 import { ts } from '../e2e-support/fixtures';
 import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
 import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
@@ -534,6 +534,34 @@ test('m-tfa-ws-confirm', async ({ page }) => {
   const confirm = page.getByRole('dialog', { name: 'Сделать 2FA обязательной?' });
   await expect(confirm.getByTestId('tfa-ws-summary')).toBeVisible();
   await checkpoint(page, 'm-tfa-ws-confirm');
+});
+
+// Workspace settings → «Запись» (ADR-0181) with the key on: the switches, retention, the rooms with
+// their own setting (selects on a line of their own), the readers; then the enabling dialog's text
+// as a centred card (the key switched off first).
+test('m-settings-recording', async ({ page }) => {
+  const ws = mock.state.workspaces.get(IDS.workspaces.main);
+  const room = mock.state.rooms.get(IDS.rooms.meeting);
+  if (!ws || !room) throw new Error('no fixture');
+  mock.setPlanKind(IDS.workspaces.main, Plan.ENTERPRISE);
+  ws.crrEnabled = true;
+  room.continuousRecording = true;
+  room.recordingMode = RecordingMode.CONTINUOUS;
+  await signedIn(page);
+  await page.getByTestId('phone-ws-switcher').tap();
+  await page.getByRole('menuitem', { name: 'Настройки', exact: true }).tap();
+  const dialog = page.getByTestId('settings-page');
+  await dialog.getByRole('tab', { name: 'Запись' }).tap();
+  await expect(dialog.getByTestId('crr-rooms')).toBeVisible();
+  await checkpoint(page, 'm-settings-recording');
+  await dialog.getByTestId('crr-rooms').scrollIntoViewIfNeeded();
+  await checkpoint(page, 'm-settings-recording-rooms', { snapshot: false });
+  ws.crrEnabled = false;
+  mock.setPlanKind(IDS.workspaces.main, Plan.ENTERPRISE); // a WORKSPACE_UPDATE with the key off
+  await dialog.getByTestId('crr-key').getByRole('switch').scrollIntoViewIfNeeded();
+  await dialog.getByTestId('crr-key').getByRole('switch').tap();
+  await expect(page.getByTestId('crr-enable-dialog')).toBeVisible();
+  await checkpoint(page, 'm-settings-recording-enable');
 });
 
 test('m-join', async ({ page }) => {

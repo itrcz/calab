@@ -1,5 +1,6 @@
 import { CONVERSATION_BITS, RecordingMode, WorkspaceRole, type RecordingPolicyLogEntry, type Role } from '@calaba/protocol';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { CircleDot } from 'lucide-react';
 import { memo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { confirmAction } from '../../components/Confirm';
@@ -66,7 +67,7 @@ export function CrrSettingsTab({ workspaceId }: { workspaceId: string }): ReactN
       ) : (
         <PlanLock plan="business" testId="crr-plan-lock">
           <Card title={t('crr.card')} footer={t('crr.planAbout')}>
-            <Row label={t('crr.key')} hint={t('crr.keyHint')}>
+            <Row label={t('crr.key')}>
               <Toggle label={t('crr.key')} checked={false} disabled onChange={() => undefined} />
             </Row>
           </Card>
@@ -203,8 +204,9 @@ function RoomsCard({ workspaceId }: { workspaceId: string }): ReactNode {
   );
 }
 
-/** One permanent voice room: icon, name, the mark when recorded now, its own setting. */
+/** One permanent voice room: icon, name, the red mark when recorded now, its own setting. */
 const CrrRoomRow = memo(function CrrRoomRow({ workspaceId, roomId }: { workspaceId: string; roomId: string }): ReactNode {
+  const qc = useQueryClient();
   const name = useRooms((s) => s.byId[roomId]?.name ?? '');
   const own = useRooms((s) => s.byId[roomId]?.continuousRecording);
   const isPrivate = useRooms((s) => s.byId[roomId]?.isPrivate ?? false);
@@ -215,7 +217,10 @@ const CrrRoomRow = memo(function CrrRoomRow({ workspaceId, roomId }: { workspace
     setBusy(true);
     void api.rooms
       .update(roomId, { continuousRecording: RECORDING_SETTING[v] })
-      .then((r) => r.room && useRooms.getState().upsert(r.room))
+      .then((r) => {
+        if (r.room) useRooms.getState().upsert(r.room);
+        void qc.invalidateQueries({ queryKey: ['crr-log', workspaceId] });
+      })
       .catch((e: unknown) => toast.error(errorText(e)))
       .finally(() => setBusy(false));
   };
@@ -225,9 +230,11 @@ const CrrRoomRow = memo(function CrrRoomRow({ workspaceId, roomId }: { workspace
       <span className="min-w-0 flex-1 truncate text-body" data-settings-label title={name}>
         {name}
       </span>
-      <span className="shrink-0 text-caption text-faint" data-testid="crr-room-state">
-        {t(recorded ? 'crr.choice.on' : 'crr.choice.off')}
-      </span>
+      {recorded ? (
+        <span role="img" aria-label={t('crr.mark.continuous')} title={t('crr.mark.continuous')} data-testid="crr-room-state" className="inline-flex shrink-0">
+          <CircleDot className="size-3.5 text-danger-text" aria-hidden />
+        </span>
+      ) : null}
       <Select aria-label={name} className="w-56 mobile:w-full" value={recChoiceOf(own)} disabled={busy} onChange={(e) => set(e.target.value as RecChoice)}>
         <option value="inherit">{t(byDefault ? 'crr.choice.inheritOn' : 'crr.choice.inheritOff')}</option>
         <option value="on">{t('crr.choice.on')}</option>
@@ -242,6 +249,7 @@ const CrrRoomRow = memo(function CrrRoomRow({ workspaceId, roomId }: { workspace
 const NO_ROLES: readonly Role[] = [];
 
 function ReadersCard({ workspaceId, owner }: { workspaceId: string; owner: boolean }): ReactNode {
+  const qc = useQueryClient();
   const all = useWorkspaces((s) => s.byId[workspaceId]?.roles ?? NO_ROLES);
   const roles = sortRoles(all.filter(isCustomRole));
   const [busy, setBusy] = useState(false);
@@ -251,7 +259,10 @@ function ReadersCard({ workspaceId, owner }: { workspaceId: string; owner: boole
     const permissions = v ? role.permissions | CONVERSATION_BITS.VIEW : role.permissions & ~CONVERSATION_BITS.VIEW;
     void api.roles
       .update(workspaceId, role.id, { permissions })
-      .then((r) => r.role && useWorkspaces.getState().upsertRole(r.role))
+      .then((r) => {
+        if (r.role) useWorkspaces.getState().upsertRole(r.role);
+        void qc.invalidateQueries({ queryKey: ['crr-log', workspaceId] });
+      })
       .catch((e: unknown) => toast.error(errorText(e)))
       .finally(() => setBusy(false));
   };
@@ -267,16 +278,19 @@ function ReadersCard({ workspaceId, owner }: { workspaceId: string; owner: boole
         {roles.length === 0 ? <p className="px-3 py-2.5 text-body text-muted">{t('crr.readersEmpty')}</p> : null}
         {roles.map((r) => (
           <Row key={r.id} label={`@${roleName(r)}`} htmlFor={`crr-reader-${r.id}`}>
-            <input
-              id={`crr-reader-${r.id}`}
-              type="checkbox"
-              checked={(r.permissions & CONVERSATION_BITS.VIEW) !== 0n}
-              disabled={!owner || busy}
-              title={owner ? undefined : t('roles.conversations.ownerOnly')}
-              data-testid="crr-reader"
-              onChange={(e) => set(r, e.target.checked)}
-              className="size-[18px] cursor-pointer rounded-[4px] accent-[var(--color-accent-strong)] disabled:cursor-default disabled:opacity-50"
-            />
+            {/* A phone wants a 44 px target (docs/08): the label around the box is the hit area. */}
+            <label className="grid place-items-center mobile:-my-3 mobile:size-11">
+              <input
+                id={`crr-reader-${r.id}`}
+                type="checkbox"
+                checked={(r.permissions & CONVERSATION_BITS.VIEW) !== 0n}
+                disabled={!owner || busy}
+                title={owner ? undefined : t('roles.conversations.ownerOnly')}
+                data-testid="crr-reader"
+                onChange={(e) => set(r, e.target.checked)}
+                className="size-[18px] cursor-pointer rounded-[4px] accent-[var(--color-accent-strong)] disabled:cursor-default disabled:opacity-50"
+              />
+            </label>
           </Row>
         ))}
         {owner && !auditor ? (

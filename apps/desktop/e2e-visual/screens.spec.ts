@@ -1,7 +1,7 @@
 import { seedInlineButtons } from '../e2e-support/inline-buttons';
 import { readFileSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
-import { AiState, BoardProjectStatus, BoardStatusType, BoardTemplate, TaskRelationKind, TaskRelationSchema, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingStatus, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
+import { AiState, BoardProjectStatus, BoardStatusType, BoardTemplate, TaskRelationKind, TaskRelationSchema, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingMode, RecordingStatus, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
 import type { Locator, Page } from '@playwright/test';
 import { FREE_PLAN_LIMITS, UNFURLS, defaultSettings, mockPdf, ts } from '../e2e-support/fixtures';
 import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, MOCK_UPLOAD_PROXY_413, PASSWORD, RECORDING_FIXTURE, slowWebpAnimation, type MockServer } from '../e2e-support/mock-server';
@@ -133,6 +133,9 @@ const KEY = new Set([
   'i18n-en-main-chat',
   'settings-plan',
   'settings-gptunnel',
+  'settings-recording', // ADR-0181: «Запись», the enabling dialog, the role's «Переговоры»
+  'room-recording', // ADR-0181: the room's mark, «Постоянная запись», the override
+  'voice-room-crr', // ADR-0181: «Комната записывается» in «Голос подключён»
   'settings-members',
   'settings-members-birthday',
   'settings-roles',
@@ -2396,6 +2399,128 @@ test('settings-plan', async ({ open, win, mock, shot }) => {
   await expect(canvases).toContainText('3');
   await canvases.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await checkpoint(shot, 'settings-plan-limits');
+});
+
+/**
+ * Workspace settings → «Запись» (ADR-0181 §6–§8) for the owner: on Team the key under the Business
+ * lock; on Business the switch off, «Кто читает все переговоры» with the custom roles, the meeting
+ * default, the empty journal; the enabling dialog (what is recorded, who sees it, retention,
+ * providers, the notice — Вера added as an auditor, the checkbox ticked); the key on: the default
+ * for new rooms, retention, the rooms (frozen to «Не записывать», «Переговорка» switched on), the
+ * new «Аудитор записей» role ticked, the journal. Then the role card's «Переговоры» group.
+ */
+test('settings-recording', async ({ open, win, mock, shot }) => {
+  await open();
+  await mainWindow(win, mock);
+  mock.setClock(NOW.getTime()); // the journal's times
+  giveFixtureRoles(mock);
+  await win.getByTestId('titlebar-title').click();
+  await win.getByRole('menuitem', { name: 'Настройки', exact: true }).click();
+  const dialog = win.getByRole('dialog').first();
+  await dialog.getByRole('tab', { name: 'Запись' }).click();
+  await expect(dialog.getByTestId('crr-plan-lock')).toContainText('Доступно на тарифе Business и выше');
+  await checkpoint(shot, 'settings-recording-plan');
+  mock.setPlanKind(IDS.workspaces.main, Plan.ENTERPRISE);
+  await expect(dialog.getByTestId('crr-plan-lock')).toHaveCount(0);
+  await expect(dialog.getByTestId('crr-log')).toContainText('Пока пусто');
+  await checkpoint(shot, 'settings-recording-off');
+  await dialog.getByTestId('crr-key').getByRole('switch').click();
+  const enable = win.getByTestId('crr-enable-dialog');
+  await expect(enable).toBeVisible();
+  await win.getByTestId('crr-auditor-add').click();
+  const picker = win.getByTestId('crr-auditor-picker');
+  await picker.getByRole('combobox').fill('Вера');
+  await picker.getByRole('option').filter({ hasText: 'Вера' }).first().click();
+  await expect(enable.getByTestId('crr-auditor')).toHaveCount(1);
+  await expect(win.getByTestId('crr-enable-confirm')).toBeDisabled();
+  await win.getByTestId('crr-enable-ack').check();
+  await expect(win.getByTestId('crr-enable-confirm')).toBeEnabled();
+  await checkpoint(shot, 'settings-recording-enable');
+  await win.getByTestId('crr-enable-confirm').click();
+  await expect(enable).toHaveCount(0);
+  await expect(dialog.getByTestId('crr-readers')).toContainText('Аудитор записей');
+  const rooms = dialog.getByTestId('crr-rooms');
+  await expect(rooms.getByTestId('crr-room-row').first()).toBeVisible();
+  await rooms.getByRole('combobox', { name: 'Переговорка' }).selectOption('on');
+  await expect(rooms.getByTestId('crr-room-row').filter({ hasText: 'Переговорка' }).getByTestId('crr-room-state')).toHaveAccessibleName('Комната записывается');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'settings-recording-on');
+  await rooms.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await checkpoint(shot, 'settings-recording-rooms');
+  const log = dialog.getByTestId('crr-log');
+  await log.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(log.getByTestId('crr-log-row').first()).toContainText('постоянная запись «Переговорка» — вкл.');
+  await checkpoint(shot, 'settings-recording-log');
+  // The role card (ADR-0181 §6.4): «Переговоры» → «Читать все переговоры», the owner's.
+  await dialog.getByRole('tab', { name: 'Роли' }).click();
+  await dialog.getByRole('button', { name: 'Дизайн', exact: true }).click();
+  const bit = dialog.getByTestId('role-perm-VIEW_CONVERSATIONS');
+  await bit.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(bit).toBeEnabled();
+  await expect(bit).not.toBeChecked();
+  await checkpoint(shot, 'settings-role-conversations');
+});
+
+/**
+ * A continuously recorded room (ADR-0181 §6.7): the static mark on «Переговорка» in the room list;
+ * its settings → «Голос и стрим» → «Запись встреч» with «Постоянная запись: Записывать» and what
+ * applies now; «Права» with «Читать все переговоры» (the owner's tri-toggle).
+ */
+test('room-recording', async ({ open, win, mock, shot }) => {
+  await open();
+  await mainWindow(win, mock);
+  const ws = mock.state.workspaces.get(IDS.workspaces.main);
+  const room = mock.state.rooms.get(IDS.rooms.meeting);
+  if (!ws || !room) throw new Error('no fixture');
+  ws.crrEnabled = true;
+  mock.setPlanKind(IDS.workspaces.main, Plan.ENTERPRISE); // WORKSPACE_UPDATE with the key on
+  room.continuousRecording = true;
+  room.recordingMode = RecordingMode.CONTINUOUS;
+  mock.dispatch({ event: { case: 'roomUpdate', value: { room } } });
+  const row = win.locator('aside').getByTestId('room-crr-mark');
+  await expect(row).toHaveCount(1);
+  await expect(row).toHaveAccessibleName('Комната записывается');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'sidebar-crr-mark', { axe: false }); // axe: label-content-name-mismatch of the room header's topic button (not this change)
+  await win.locator('aside').getByRole('button', { name: /Переговорка/ }).first().click();
+  await win.getByRole('button', { name: 'Настройки комнаты' }).click();
+  const dialog = win.getByRole('dialog');
+  await dialog.getByRole('tab', { name: 'Голос и стрим' }).click();
+  const select = dialog.getByTestId('room-crr-continuous');
+  await select.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(select).toHaveValue('on');
+  await expect(dialog.getByText('Сейчас комната записывается')).toBeVisible();
+  await checkpoint(shot, 'room-settings-recording');
+  await dialog.getByRole('tab', { name: 'Права' }).click();
+  const conv = dialog.getByTestId('perm-row-VIEW_CONVERSATIONS');
+  await conv.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(conv.getByRole('radio', { name: 'Читать все переговоры: разрешено' })).toBeEnabled();
+  await checkpoint(shot, 'room-settings-perms-conversations');
+});
+
+/**
+ * Continuous recording switched on while I am in «Переговорка» (ADR-0181 §6.7, §8): the toast
+ * «Комната теперь записывается», «ⓞ Комната записывается» under the «Голос подключён» header and the
+ * mark on the room card. Needs the dev LiveKit.
+ */
+test('voice-room-crr', async ({ open, win, mock, shot }) => {
+  await open();
+  await inVoiceWithStatus(win, mock);
+  const ws = mock.state.workspaces.get(IDS.workspaces.main);
+  const room = mock.state.rooms.get(IDS.rooms.meeting);
+  if (!ws || !room) throw new Error('no fixture');
+  ws.crrEnabled = true;
+  mock.setPlanKind(IDS.workspaces.main, Plan.ENTERPRISE);
+  room.continuousRecording = true;
+  room.recordingMode = RecordingMode.CONTINUOUS;
+  mock.dispatch({ event: { case: 'roomUpdate', value: { room } } });
+  await expect(win.getByTestId('toast')).toContainText('Комната теперь записывается');
+  await expect(win.getByTestId('voice-crr-line')).toHaveText('Комната записывается');
+  await win.evaluate(() => (window as unknown as { __calabaJoinedAt?: (ms: number) => void }).__calabaJoinedAt?.(Date.now() - 60_000));
+  await expect(win.getByTestId('voice-invite-row')).toHaveCount(0);
+  await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'voice-room-crr', { axe: false }); // axe: label-content-name-mismatch of the room header's topic button (not this change)
 });
 
 /**
