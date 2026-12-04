@@ -11,6 +11,7 @@ import { ruMedia } from './media';
 import { ruMail } from './mail';
 import { ruRecording } from './recording';
 import { ruAnnot } from './annot';
+import { ruStreamQuality } from './streamQuality';
 import { ruPeople } from './people';
 import { ruFormer } from './former';
 import { ruAccount } from './account';
@@ -103,6 +104,7 @@ export const ru = {
   ...ruMail,
   ...ruRecording,
   ...ruAnnot,
+  ...ruStreamQuality,
   ...ruPicker,
   ...ruRoles,
   ...ruCalendar,

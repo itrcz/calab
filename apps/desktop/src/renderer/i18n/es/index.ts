@@ -12,6 +12,7 @@ import { esMedia } from './media';
 import { esMail } from './mail';
 import { esRecording } from './recording';
 import { esAnnot } from './annot';
+import { esStreamQuality } from './streamQuality';
 import { esPeople } from './people';
 import { esFormer } from './former';
 import { esAccount } from './account';
@@ -104,6 +105,7 @@ export const es: Dict = {
   ...esMail,
   ...esRecording,
   ...esAnnot,
+  ...esStreamQuality,
   ...esPicker,
   ...esRoles,
   ...esCalendar,

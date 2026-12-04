@@ -135,7 +135,7 @@ const SMOOTH_FPS = 20;
 export function sampleOf(prev: InboundVideoStats, cur: InboundVideoStats, dtSec: number): InboundSample | null {
   if (!(dtSec > 0)) return null;
   const d = (a: number | null | undefined, b: number | null | undefined): number | null => (typeof a === 'number' && typeof b === 'number' && b >= a ? b - a : null);
-  const lost = (cur.packetsLost ?? 0) - (prev.packetsLost ?? 0);
+  const lost = cur.packetsLost - prev.packetsLost;
   const recv = d(prev.packetsReceived, cur.packetsReceived);
   // A new inbound (a layer / track switch) restarts the counters: skip that tick.
   if (recv === null || lost < 0) return null;

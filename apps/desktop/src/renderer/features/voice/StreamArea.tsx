@@ -20,6 +20,7 @@ import { PIP_SHADOW, WELCOME_ROW, layerLabel, pipSize, presetText, qualityOption
 import { isTouchPrimary } from '../../lib/phone';
 import { bindPopoutVideo } from './popoutVideo';
 import { ZoomSurface } from './ZoomSurface';
+import { StreamQualityButton } from './StreamQualityPanel';
 
 /**
  * <video> bound to a stream track: a remote one (its on-screen size drives adaptive stream, the
@@ -549,6 +550,7 @@ function ChatUnreadBadge(): ReactNode {
 function Stage({ stream, streams, wsId, box, emptyFeed }: { stream: RemoteStream; streams: RemoteStream[]; wsId: string | null; box: Box; emptyFeed: boolean }): ReactNode {
   const stage = useVoice((s) => s.stage);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [qualityOpen, setQualityOpen] = useState(false);
   const name = useMemberName(wsId, stream.userId);
   const cameras = useStripCameras(wsId);
   return (
@@ -597,7 +599,7 @@ function Stage({ stream, streams, wsId, box, emptyFeed }: { stream: RemoteStream
           data-testid="stream-controls"
           className={cx(
             'absolute bottom-3 left-1/2 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-1 rounded-[var(--radius-card)] bg-black/70 p-1 ring-1 ring-white/10 transition-opacity duration-[var(--motion-fast)] group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100',
-            menuOpen ? 'opacity-100' : 'opacity-0',
+            menuOpen || qualityOpen ? 'opacity-100' : 'opacity-0',
           )}
         >
           {/* My own stream: what I send (the preset), nothing to choose or to hear (docs/09 #18a). */}
@@ -610,6 +612,8 @@ function Stage({ stream, streams, wsId, box, emptyFeed }: { stream: RemoteStream
               <VolumeControl stream={stream} />
             </>
           )}
+          {/* What arrives and why it looks the way it does (CBF-257); mine: what I send. */}
+          <StreamQualityButton key={stream.trackSid} stream={stream} className={overlayBtn} onOpenChange={setQualityOpen} />
           <span className="mx-0.5 h-4 w-px bg-white/25" aria-hidden />
           <IconButton size="sm" label={t('stream.collapse')} className={overlayBtn} onClick={() => voice.setStage('pip')}>
             <Minimize2 className="size-4" aria-hidden />

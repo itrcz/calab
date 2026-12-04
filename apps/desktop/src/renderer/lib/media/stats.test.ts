@@ -4,7 +4,7 @@ import { RateTracker, inboundVideo, outboundVideo } from './stats';
 type Entry = Record<string, unknown> & { id: string; type: string; timestamp: number };
 
 function report(entries: Entry[]): RTCStatsReport {
-  return new Map(entries.map((e) => [e.id, e])) as unknown as RTCStatsReport;
+  return new Map(entries.map((e) => [e.id, e]));
 }
 
 const codec: Entry = { id: 'C1', type: 'codec', timestamp: 0, mimeType: 'video/AV1' };

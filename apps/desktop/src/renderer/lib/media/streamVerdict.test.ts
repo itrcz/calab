@@ -134,8 +134,8 @@ describe('window', () => {
   it('turns cumulative counters into window rates', () => {
     const a = sampleOf(counters(0), counters(1, 10, { freezesSec: 0.5, freezeCount: 1, framesDropped: 3 }), 2);
     const b = sampleOf(counters(1, 10, { freezesSec: 0.5, freezeCount: 1, framesDropped: 3 }), counters(2, 10, { freezesSec: 0.5, freezeCount: 1, framesDropped: 3 }), 2);
-    expect(a && b).toBeTruthy();
-    const w = windowOf([a!, b!]);
+    if (!a || !b) throw new Error('no samples');
+    const w = windowOf([a, b]);
     expect(w?.lossPct).toBeCloseTo((20 / 420) * 100);
     expect(w?.frozenShare).toBeCloseTo(0.5 / 4);
     expect(w?.freezes).toBe(1);
@@ -151,7 +151,8 @@ describe('window', () => {
   it('copes with a browser without freeze / decode stats', () => {
     const none = { freezeCount: null, freezesSec: null, decodeSec: null, framesDecoded: null };
     const s = sampleOf(counters(0, 0, none), counters(1, 0, none), 2);
-    const w = windowOf([s!]);
+    if (!s) throw new Error('no sample');
+    const w = windowOf([s]);
     expect(w?.frozenShare).toBeNull();
     expect(w?.decodeMsPerFrame).toBeNull();
   });

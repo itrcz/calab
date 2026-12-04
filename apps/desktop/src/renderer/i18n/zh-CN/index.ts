@@ -12,6 +12,7 @@ import { zhMedia } from './media';
 import { zhMail } from './mail';
 import { zhRecording } from './recording';
 import { zhAnnot } from './annot';
+import { zhStreamQuality } from './streamQuality';
 import { zhPeople } from './people';
 import { zhFormer } from './former';
 import { zhAccount } from './account';
@@ -104,6 +105,7 @@ export const zhCN: Dict = {
   ...zhMail,
   ...zhRecording,
   ...zhAnnot,
+  ...zhStreamQuality,
   ...zhPicker,
   ...zhRoles,
   ...zhCalendar,

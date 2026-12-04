@@ -193,7 +193,7 @@ type WireLayer = [string, 0 | 1, number | null, number | null, number | null, nu
 const r1 = (v: number | null): number | null => (v === null ? null : Math.round(v * 10) / 10);
 const r0 = (v: number | null): number | null => (v === null ? null : Math.round(v));
 
-export function encodeSummary(s: PresenterSummary): Uint8Array {
+export function encodeSummary(s: PresenterSummary): Uint8Array<ArrayBuffer> {
   const wire = {
     v: SUMMARY_VERSION,
     sid: s.sid,
@@ -230,7 +230,6 @@ function clampNum(v: unknown, min: number, max: number): number | null {
 /** Printable ASCII only, at most `max` characters; anything else → null. */
 function capStr(v: unknown, max: number): string | null {
   if (typeof v !== 'string') return null;
-  // eslint-disable-next-line no-control-regex
   const clean = v.replace(/[^\x20-\x7e]/g, '').trim().slice(0, max);
   return clean || null;
 }
