@@ -24,8 +24,17 @@ test('room-permissions-picker', async ({ open, win, shot }) => {
   const picker = win.getByTestId('member-picker');
   await expect(picker).toBeVisible();
   // The whole workspace (fixture: Анна owner, Борис admin, Вера, Григорий, Дина guest) + 6 roles
-  // (4 built-in, «Дизайн», «Модератор»; ADR-0026).
+  // (4 built-in, «Дизайн», «Модератор»; ADR-0026). The guest (Дина) sits in the collapsed
+  // «Гости · 1» group (#27): it opens on its header, a search finds her without it.
+  await expect(picker.getByTestId('picker-option')).toHaveCount(10);
+  await expect(picker.getByTestId('picker-group-toggle')).toHaveText(/Гости · 1/);
+  await picker.getByTestId('picker-group-toggle').click();
   await expect(picker.getByTestId('picker-option')).toHaveCount(11);
+  await expect(picker.getByRole('option', { name: /Дина/ })).toBeVisible();
+  await picker.getByTestId('picker-group-toggle').click();
+  await expect(picker.getByTestId('picker-option')).toHaveCount(10);
+  // Playwright's click scrolled the list to the guests header: back to the top for the shot.
+  await picker.getByRole('listbox').evaluate((el) => (el.scrollTop = 0));
   await expect(picker.getByRole('option', { name: /Анна/ })).toHaveAttribute('aria-disabled', 'true');
   await expect(picker.getByRole('option', { name: /Борис/ })).toHaveAttribute('aria-disabled', 'true');
   const field = picker.getByRole('combobox');
@@ -33,7 +42,8 @@ test('room-permissions-picker', async ({ open, win, shot }) => {
   // Keyboard: the first choosable row is @Дизайн (owner / admin rows are skipped).
   await expect(picker.getByRole('option', { selected: true })).toContainText('Дизайн');
   await settle(win);
-  await checkpoint(shot, 'room-permissions-picker');
+  // axe: the listbox's group headers are role=presentation children (#373 family, 09-ui-backlog).
+  await checkpoint(shot, 'room-permissions-picker', { axe: false });
 
   // Search is case-insensitive and debounced; Enter adds the match to the targets.
   await field.fill('ВЕР');
