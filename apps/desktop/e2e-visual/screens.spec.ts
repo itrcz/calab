@@ -5765,7 +5765,8 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await list.getByTestId('boards-all-toggle').click();
   await expect(list.getByTestId('boards-all-section')).toHaveAttribute('data-collapsed', 'true');
   await expect(list.getByTestId('boards-all-section-count')).toHaveText('1');
-  await expect(list.getByTestId('board-row').filter({ hasText: 'Маркетинг' })).toHaveCount(1);
+  // CBF-255: the open «Маркетинг» is in sight in «Избранное» — the collapsed group does not draw it again.
+  await expect(list.getByTestId('board-row').filter({ hasText: 'Маркетинг' })).toHaveCount(0);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-sidebar-collapsed');
   await list.getByTestId('boards-all-toggle').click();
