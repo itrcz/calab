@@ -492,6 +492,20 @@ func TestConversationSegmentation(t *testing.T) {
 		StartedAt: now, Duration: time.Second, Audio: []byte("OggS")}); !errors.Is(err, ErrStale) {
 		t.Fatalf("unknown room: %v", err)
 	}
+	// A phrase outside the months crr_phrases has partitions for (or from a clock far ahead) is
+	// refused for good, not «later»: it would sit at the head of the recorder's spool forever.
+	for _, at := range []time.Time{now.AddDate(0, -3, 0), now.Add(2 * time.Hour)} {
+		if _, err := e.s.Intake(e.ctx, e.phrase(alice, 1, at, time.Second, "t")); !errors.Is(err, errBadPhrase) {
+			t.Fatalf("phrase at %v: %v", at, err)
+		}
+	}
+	// A phone line where the workspace does not record its calls is refused whatever the recorder
+	// was told (ADR-0181 §3.2).
+	line := e.phrase(alice, 1, now.Add(-time.Second), time.Second, "s")
+	line.Kind, line.Identity = "sip", "sip_79990000000"
+	if _, err := e.s.Intake(e.ctx, line); !errors.Is(err, errBadPhrase) {
+		t.Fatalf("phone line without call recording: %v", err)
+	}
 	// A bot's phrase is refused.
 	if _, err := e.s.Intake(e.ctx, e.phrase(voice.Identity(e.bot, uuid.New()), 1, now, time.Second, "z")); !errors.Is(err, errBadPhrase) {
 		t.Fatalf("bot: %v", err)
@@ -703,8 +717,20 @@ func TestRetention(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM pg_class WHERE relname = 'crr_phrases_200001'`); n != 0 {
 		t.Fatal("an empty old partition kept")
 	}
-	// The text term: the old conversation goes whole.
+	// The text term: the old conversation goes whole. While the store refuses to delete its
+	// audio, the conversation stays with it (and with the quota it counts in): an object must
+	// not outlive the rows that point at it.
 	e.exec(`UPDATE workspaces SET crr_text_keep_days = 1 WHERE id = $1`, e.ws)
+	oldConv := e.conversations()[0].ID
+	e.exec(`UPDATE crr_phrases SET blob_key = 'crr/kept-by-a-failing-store.ogg' WHERE id = $1`, old.ID)
+	e.store.Fail(errors.New("the store is away"))
+	if err := e.s.DeleteConversations(e.ctx, []uuid.UUID{oldConv}); err != nil {
+		t.Fatal(err)
+	}
+	e.store.Fail(nil)
+	if n := e.count(`SELECT count(*) FROM crr_phrases WHERE id = $1 AND blob_key IS NOT NULL`, old.ID); n != 1 {
+		t.Fatal("a conversation went while its audio could not be deleted")
+	}
 	e.s.Retention(e.ctx)
 	if n := e.count(`SELECT count(*) FROM crr_conversations WHERE room_id = $1`, e.room); n != 1 {
 		t.Fatalf("conversations after the text term: %d", n)

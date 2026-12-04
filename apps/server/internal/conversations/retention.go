@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 )
 
@@ -79,10 +80,11 @@ func (s *Service) retention(ctx context.Context) error {
 		if len(ids) == 0 {
 			break
 		}
-		if err := s.DeleteConversations(ctx, ids); err != nil {
+		n, err := s.deleteConversations(ctx, ids)
+		if err != nil {
 			return err
 		}
-		if len(ids) < textBatch {
+		if len(ids) < textBatch || n < int64(len(ids)) { // the rest waits for its audio: next pass
 			break
 		}
 	}
@@ -90,20 +92,29 @@ func (s *Service) retention(ctx context.Context) error {
 }
 
 // DeleteConversations removes conversations with their audio, phrases and presence — the one
-// place every deletion goes through (ADR-0181 §12.1: RAG adds its index here).
+// place every deletion goes through (ADR-0181 §12.1: RAG adds its index here). A conversation
+// whose audio could not be deleted from the store stays whole (the retention pass takes it
+// again; a caller deleting for a person marks it deleted first) — its objects must never
+// outlive the rows that point at them.
 func (s *Service) DeleteConversations(ctx context.Context, ids []uuid.UUID) error {
+	_, err := s.deleteConversations(ctx, ids)
+	return err
+}
+
+// deleteConversations is DeleteConversations telling how many are gone.
+func (s *Service) deleteConversations(ctx context.Context, ids []uuid.UUID) (int64, error) {
 	rows, err := s.db.Q.CrrConversationAudio(ctx, ids)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	batch := make([]audioRow, len(rows))
 	for i, r := range rows {
 		batch[i] = audioRow{id: r.ID, conv: r.ConversationID, ws: r.WorkspaceID, started: r.StartedAt, key: r.BlobKey, bytes: r.Bytes}
 	}
 	if err := s.deleteAudio(ctx, batch); err != nil {
-		return err
+		return 0, err
 	}
-	return s.write(ctx, func(q *sqlc.Queries) error { return q.CrrDeleteConversations(ctx, ids) })
+	return db.GuardValue(ctx, s.db, func(q *sqlc.Queries) (int64, error) { return q.CrrDeleteConversations(ctx, ids) })
 }
 
 // deleteAudio removes the phrases' objects first, then forgets their keys and gives the counted

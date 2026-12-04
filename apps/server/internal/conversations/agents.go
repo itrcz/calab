@@ -188,6 +188,7 @@ func (h *hub) deliver(ctx context.Context, b []byte) {
 	if json.Unmarshal(b, &cmd) != nil {
 		return
 	}
+	h.s.noteCommand(cmd)
 	h.mu.Lock()
 	c := h.conns[cmd.Agent]
 	h.mu.Unlock()

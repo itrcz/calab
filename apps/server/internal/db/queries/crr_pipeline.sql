@@ -70,6 +70,11 @@ WHERE room_id = sqlc.arg('room_id') AND agent_id = sqlc.arg('agent_id')::text AN
 -- same legal decision, ADR-0181 §3.2).
 SELECT coalesce((SELECT record_inbound OR record_outbound FROM sip_accounts WHERE workspace_id = $1), false)::boolean AS on;
 
+-- name: CrrKeyedWorkspaces :many
+-- Which of the given workspaces have the key of continuous recording on: the sweeper reads the
+-- voice of these only, so a pass costs by the workspaces that record, not by all with a call.
+SELECT id FROM workspaces WHERE crr_enabled AND id = ANY (sqlc.arg('ids')::uuid[]);
+
 -- name: CrrTryLockNamed :one
 -- One holder at a time across the replicas (transaction-scoped).
 SELECT pg_try_advisory_xact_lock(hashtext(sqlc.arg('name')::text)) AS locked;
@@ -308,5 +313,9 @@ WHERE w.crr_text_keep_days IS NOT NULL AND c.status <> 'open'
   AND c.last_speech_at < now() - make_interval(days => w.crr_text_keep_days)
 LIMIT sqlc.arg('lim');
 
--- name: CrrDeleteConversations :exec
-DELETE FROM crr_conversations WHERE id = ANY (sqlc.arg('ids')::uuid[]);
+-- name: CrrDeleteConversations :execrows
+-- Only conversations whose audio is gone: a phrase whose object could not be deleted keeps its
+-- conversation (and the quota it counts in) for the next pass, or the object would stay in the
+-- store with nothing pointing at it.
+DELETE FROM crr_conversations c WHERE c.id = ANY (sqlc.arg('ids')::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM crr_phrases p WHERE p.conversation_id = c.id AND p.blob_key IS NOT NULL);
