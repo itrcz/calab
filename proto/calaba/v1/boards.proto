@@ -346,6 +346,10 @@ message Board {
   // ADR-0180: where the recipient put the board in their own column (BoardPlacement); unset =
   // the shared layout (category_id, position). Recipient-only like favorite; unset in BOARD_* events.
   BoardPlacement placement = 41;
+  // CBF-248, ADR-0182: «Показывать название задач этой доски в связях тем, у кого нет доступа».
+  // True (the default) = a person who sees a task related to a task of this board, but not that
+  // task, gets its key, title and status in TaskResponse.locked_related; false = nothing of it.
+  bool relation_titles = 42;
 }
 
 // ADR-0180: a person's own place of a board in the column, over the shared layout: a shared
@@ -728,6 +732,8 @@ message UpdateBoardRequest {
   // ADR-0171 (MANAGE_BOARD): «Только люди» and «Оценка и срок до начала работы».
   optional bool humans_only = 17;
   optional bool plan_required = 18;
+  // CBF-248, ADR-0182 (MANAGE_BOARD): «Показывать название задач этой доски в связях».
+  optional bool relation_titles = 19;
 }
 
 // PUT /api/boards/{id}/position (MANAGE_BOARD): the new index in the list; others shift
@@ -962,6 +968,23 @@ message TaskResponse {
   Task parent = 4;
   Board board = 5;            // GET /api/t/{key} only
   Room room = 6;              // the task room (type TASK): GET /tasks/{id} and GET /api/t/{key}
+  // CBF-248, ADR-0182: the other sides of task.relations the caller cannot open (not in
+  // related), each only when its board has relation_titles on. Being listed here is the
+  // "no access" mark; GET /tasks/{id} and GET /api/t/{key} only. Never a parent or a subtask.
+  repeated LockedTask locked_related = 7;
+}
+
+// A task the caller cannot open, as a relation row shows it (CBF-248, ADR-0182): the key, the
+// title and what draws the status icon. Nothing else of the task ever goes with it; opening it
+// stays 404.
+message LockedTask {
+  string id = 1;
+  string key = 2;
+  string title = 3;
+  string status_name = 4;
+  BoardStatusType status_type = 5;
+  uint32 status_color = 6;
+  string status_icon = 7; // BoardStatus.icon
 }
 
 // PATCH /api/tasks/{id} → TaskResponse. Unset fields are unchanged. CREATE_TASKS may edit tasks

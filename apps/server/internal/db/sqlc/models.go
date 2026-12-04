@@ -411,6 +411,7 @@ type Board struct {
 	ApprovalGateOff            bool
 	HumansOnly                 bool
 	PlanRequired               bool
+	RelationTitles             bool
 }
 
 type BoardCategory struct {

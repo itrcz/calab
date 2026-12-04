@@ -1387,12 +1387,46 @@ func (s *Service) taskResponse(r *http.Request, id uuid.UUID, full bool) (*v1.Ta
 			}
 			out.Related = append(out.Related, p)
 		}
+		if out.LockedRelated, err = lockedRelated(ctx, s.db.Q, rows, visible, t.ParentID); err != nil {
+			return nil, err
+		}
 	}
 	room, err := s.db.Q.GetRoom(ctx, t.RoomID)
 	if err == nil {
 		out.Room, err = rooms.Load(ctx, s.db.Q, room)
 	}
 	return out, err
+}
+
+// lockedRelated: the related rows the caller does not see (not in visible; never the parent —
+// parent and subtask rows keep the plain filter) as LockedTask rows of key, title and status
+// icon, only of boards with relation_titles on (CBF-248, ADR-0182). Opening such a task stays
+// 404: this is the relation row only, nothing else of the task.
+func lockedRelated(ctx context.Context, q *sqlc.Queries, rows, visible []taskRow, parent *uuid.UUID) ([]*v1.LockedTask, error) {
+	var hidden []uuid.UUID
+	for _, x := range rows {
+		if parent != nil && x.ID == *parent {
+			continue
+		}
+		if !slices.ContainsFunc(visible, func(v taskRow) bool { return v.ID == x.ID }) {
+			hidden = append(hidden, x.ID)
+		}
+	}
+	if len(hidden) == 0 {
+		return nil, nil
+	}
+	stubs, err := q.ListRelationStubs(ctx, hidden)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*v1.LockedTask, 0, len(stubs))
+	for _, x := range stubs {
+		out = append(out, &v1.LockedTask{
+			Id: x.ID.String(), Key: TaskKey(x.BoardKey, x.Number), Title: x.Title,
+			StatusName: x.StatusName, StatusType: StatusTypeFromDB(x.StatusType), StatusColor: color(x.StatusColor), StatusIcon: x.StatusIcon,
+		})
+	}
+	return out, nil
 }
 
 func (s *Service) getTask(w http.ResponseWriter, r *http.Request) error {
@@ -2252,7 +2286,19 @@ func (s *Service) relation(w http.ResponseWriter, r *http.Request, other uuid.UU
 			return httpx.Validation("relatedId", "a task cannot relate to itself")
 		}
 		o, _, err := s.taskAccess(r, tx, other, false)
-		if err != nil {
+		unseen := err != nil
+		locked := unseen && !add
+		if locked {
+			// CBF-248, ADR-0182: whoever edits this task removes its relation to a task they
+			// cannot open — the row shows it locked. Only an existing relation: otherwise the
+			// same refusal as before, so this is no probe of other tasks.
+			var ok bool
+			if o, ok, err = taskByID(r.Context(), tx, other, false); err != nil {
+				return err
+			}
+			unseen = !ok || o.WorkspaceID != t.WorkspaceID
+		}
+		if unseen {
 			return httpx.Validation("relatedId", "a task you can see is required")
 		}
 		if o.WorkspaceID != t.WorkspaceID {
@@ -2266,7 +2312,17 @@ func (s *Service) relation(w http.ResponseWriter, r *http.Request, other uuid.UU
 		} else if n, err = q.DeleteTaskRelation(r.Context(), sqlc.DeleteTaskRelationParams{Kind: kind, A: t.ID, B: other}); err != nil {
 			return err
 		}
+		if n == 0 && locked && kind == "blocks" {
+			// The hidden task blocks this one: its own endpoint is closed to the caller, so the
+			// relation goes from this side (ADR-0182).
+			if n, err = q.DeleteTaskRelation(r.Context(), sqlc.DeleteTaskRelationParams{Kind: kind, A: other, B: t.ID}); err != nil {
+				return err
+			}
+		}
 		if n == 0 {
+			if locked {
+				return httpx.Validation("relatedId", "a task you can see is required")
+			}
 			return nil // a repeat (or nothing to remove)
 		}
 		// RELATIONS off (ADR-0058 §3): a new relation is refused, removing stays allowed.

@@ -557,7 +557,7 @@ func (s *Service) updateBoard(w http.ResponseWriter, r *http.Request) error {
 	if req.HumansOnly != nil && auth.Agent(r.Context()) {
 		return httpx.Forbidden("only a person changes humansOnly").WithDetails(auth.ReasonHumansOnly, 0, 0)
 	}
-	p.HumansOnly, p.PlanRequired = req.HumansOnly, req.PlanRequired
+	p.HumansOnly, p.PlanRequired, p.RelationTitles = req.HumansOnly, req.PlanRequired, req.RelationTitles
 	if req.Emoji != nil {
 		e, err := validEmoji(req.GetEmoji())
 		if err != nil {
