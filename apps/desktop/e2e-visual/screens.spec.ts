@@ -8,7 +8,7 @@ import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY
 import { MEMBER_BOARD_BITS } from '../e2e-support/mock-boards';
 import { encodePng } from '../e2e-support/png';
 import { expect, test } from './app';
-import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
+import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedStatusSpans, seedTaskFiles, seedViaMcp, settle } from './harness';
 import { DAY, seedDay } from './calendarWeb';
 import { startPublisher } from './publisher';
 
@@ -5284,6 +5284,7 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await open();
   await mainWindow(win, mock);
   seedTaskFiles(mock); // CBF-208: a long description and three files
+  seedStatusSpans(mock); // the status history of CAL-3 for the «время в статусе» hover
   await boardsMode(win, mock);
   await win.getByTestId('task-card').filter({ hasText: 'CAL-3' }).getByTestId('card-title').click();
   const panel = win.getByTestId('task-panel');
@@ -5292,6 +5293,14 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('task-files-jump')).toContainText('3');
   // axe off (02.12): pre-existing label-content-name-mismatch in the shell / comments (09-ui-backlog).
   await checkpoint(shot, 'boards-task', { axe: false });
+  // «Время в статусе»: hovering the status plate — every status the task went through with its
+  // time, the current one first, the «Сменить статус · S» hint below.
+  await panel.getByTestId('prop-status').hover();
+  await expect(win.getByTestId('status-spans-tip')).toContainText('В статусе');
+  await expect(win.getByTestId('status-spans-tip')).toContainText('В работе');
+  await expect(win.getByTestId('status-spans-tip')).toContainText('19 ч 30 мин');
+  await checkpoint(shot, 'boards-task-status-tip', { axe: false, keepPointer: true });
+  await win.mouse.move(0, 0);
   // CBF-208: the header «📎 3» scrolls to the «Файлы (3)» block — three tiles, «Прикрепить» apart.
   await panel.getByTestId('task-files-jump').click();
   await expect(panel.getByTestId('task-attachment')).toHaveCount(3);
@@ -5992,6 +6001,14 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await firstBoard.click();
   await win.getByTestId('view-list').click();
   const rows = win.getByTestId('list-row');
+  // «Время в статусе» of a list row: the same tooltip on the row's status glyph (:not([data-context]) —
+  // a subtask's context parent carries the parent's key too).
+  seedStatusSpans(mock);
+  await win.locator("[data-testid=list-row]:not([data-context])").filter({ hasText: 'CAL-3' }).getByTestId('row-status').hover();
+  await expect(win.getByTestId('status-spans-tip')).toContainText('В статусе');
+  await expect(win.getByTestId('status-spans-tip')).toContainText('В работе');
+  await checkpoint(shot, 'boards-list-status-tip', { keepPointer: true, axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
+  await win.mouse.move(0, 0);
   await rows.filter({ hasText: 'CAL-2' }).getByTestId('row-select').click();
   await rows.filter({ hasText: 'CAL-4' }).getByTestId('row-select').click();
   await expect(win.getByTestId('bulk-bar')).toBeVisible();
@@ -6846,7 +6863,7 @@ test('boards-settings-icon', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-settings-icon');
 });
 
-/** Board settings, the features tab (owner 07.10): every optional feature has a switch, 16 in all. */
+/** Board settings, the features tab (owner 07.10): every optional feature has a switch, 17 in all. */
 test('boards-features', async ({ open, win, mock, shot }) => {
   await open();
   await mainWindow(win, mock);
@@ -6854,7 +6871,7 @@ test('boards-features', async ({ open, win, mock, shot }) => {
   await win.getByTestId('board-more').click();
   await win.getByTestId('board-settings').click();
   await win.getByRole('tab', { name: 'Фичи' }).click();
-  await expect(win.getByTestId('board-features').getByRole('switch')).toHaveCount(16);
+  await expect(win.getByTestId('board-features').getByRole('switch')).toHaveCount(17);
   await checkpoint(shot, 'boards-features');
   // CBF-156 (ADR-0160): «Согласование держит переходы» in the approvals card, on by default; off,
   // a task waiting for approval moves to any status — no disabled rows in its status menu.
