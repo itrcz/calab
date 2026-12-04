@@ -10,7 +10,7 @@ import { CanvasSettingsTab } from '../canvas/CanvasSettings';
 import { audioTierKbps, ConcreteScreenSharePreset, CANVAS_BITS, canvasPermissions, DISK_BITS, diskPermissions, IdentityFeature, WIKI_BITS, wikiPermissions, WorkspaceRole, WorkspaceVisibility, type Invite, ScreenSharePreset } from '@calaba/protocol';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AudioLines, Ban, Building2, DoorOpen, Flag, Bot as BotIcon, Cake, Copy, Gem, HardDrive, KeyRound, BookOpen, Shapes, AppWindow, Library, Lock, Search, Settings2, Shield, Sparkles, Trash2, TriangleAlert, Upload, UserMinus, UserPlus, Users } from 'lucide-react';
+import { AudioLines, Ban, CircleDot, Building2, DoorOpen, Flag, Bot as BotIcon, Cake, Copy, Gem, HardDrive, KeyRound, BookOpen, Shapes, AppWindow, Library, Lock, Search, Settings2, Shield, Sparkles, Trash2, TriangleAlert, Upload, UserMinus, UserPlus, Users } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { confirmAction } from '../../components/Confirm';
@@ -24,7 +24,7 @@ import { api, thumbnailPath, uploadFile, uploadPath } from '../../lib/api/endpoi
 import { fmt, type TimeFormatPref } from '../../lib/format';
 import { ICON_SIDE, IMAGE_ACCEPT, avatarFile } from '../../lib/image';
 import { workspaceInitials } from '../../lib/initials';
-import { can, mayManageMembers, settingsAccess, workspacePerms } from '../../lib/permissions';
+import { can, mayManageMembers, mayManageRecordings, mayViewJournals, settingsAccess, workspacePerms } from '../../lib/permissions';
 import { TempRoomsCards } from './TempRoomsCards';
 import { PrivacyCard } from './PrivacyCard';
 import { RequireTwoFactorCard, useMembersWithoutTwoFactor } from '../twoFactor/WorkspaceTwoFactor';
@@ -61,6 +61,7 @@ import { RolesTab } from './RolesTab';
 import { LibraryTab, SEGMENT_LABEL } from './LibraryTab';
 import { LIBRARY_TAB, librarySegments, resolveSettingsTab } from './library';
 import { BotsTab } from './BotsTab';
+import { CrrSettingsTab } from '../crr/CrrSettingsTab';
 import { UpcomingBirthdays } from './UpcomingBirthdays';
 import { Choice } from '../../components/Choice';
 import { asEnum } from '../../lib/enums';
@@ -118,6 +119,8 @@ export function WorkspaceSettingsDialog({
   const wikiManage = (wikiPermissions(myRoles, { guest: entry.role === WorkspaceRole.GUEST }) & WIKI_BITS.MANAGE) !== 0n;
   const canvasManage = (canvasPermissions(myRoles, { guest: entry.role === WorkspaceRole.GUEST }) & CANVAS_BITS.MANAGE) !== 0n;
   const requested = resolveSettingsTab(tab);
+  const recordings = mayManageRecordings(myRoles);
+  const journals = mayViewJournals(myRoles);
   const identityPanel = (feature: IdentityFeature, about: ReactNode, content: ReactNode): ReactNode =>
     identityStatus.isPending ? (
       <div className="grid place-items-center py-6">
@@ -178,6 +181,11 @@ export function WorkspaceSettingsDialog({
     ...(wikiManage ? [{ id: 'wiki', label: t('wiki.section'), icon: BookOpen, keywords: t('wiki.settings.trash'), content: <WikiSettingsTab workspaceId={workspaceId} /> }] : []),
     // «Холст» (ADR-0126 §1): the trash retention — CANVAS_MANAGE (ADMINISTRATOR includes it).
     ...(canvasManage ? [{ id: 'canvas', label: t('canvas.section'), icon: Shapes, keywords: t('canvas.settings.trash'), content: <CanvasSettingsTab workspaceId={workspaceId} /> }] : []),
+    // «Запись» (ADR-0181): continuous recording and meeting auto-recording — the owner (the key),
+    // MANAGE_RECORDINGS (rooms, defaults, retention), VIEW_JOURNALS (the journal); never guests.
+    ...(entry.role !== WorkspaceRole.GUEST && (owner || recordings || journals)
+      ? [{ id: 'recording', label: t('crr.tab'), icon: CircleDot, keywords: `${t('crr.key')} ${t('crr.meetingCard')}`, content: <CrrSettingsTab workspaceId={workspaceId} /> }]
+      : []),
     // «Тариф» (ADR-0024): every member sees it; an older server sends no plan — no tab.
     ...(entry.ws.plan ? [{ id: 'plan', label: t('plan.tab'), icon: Gem, content: <PlanTab workspaceId={workspaceId} /> }] : []),
     // «AI интеграция» (CBF-60): the AI model (MANAGE_INTEGRATIONS) and the GPTunneL meeting recording
