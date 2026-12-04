@@ -97,6 +97,32 @@ func (q *Queries) CrrConversationsByIDs(ctx context.Context, ids []uuid.UUID) ([
 	return items, nil
 }
 
+const crrDeletedConversations = `-- name: CrrDeletedConversations :many
+SELECT id FROM crr_conversations WHERE deleted_at IS NOT NULL ORDER BY id LIMIT $1
+`
+
+// Conversations deleted by a person whose rows are still there: an object of theirs could not be
+// deleted from the store then.
+func (q *Queries) CrrDeletedConversations(ctx context.Context, lim int32) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, crrDeletedConversations, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const crrGetConversation = `-- name: CrrGetConversation :one
 SELECT id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, summary_model, transcript_text, audio_deleted_at, deleted_at, deleted_by, created_at, attempts, next_at FROM crr_conversations WHERE id = $1 AND deleted_at IS NULL
 `
@@ -126,4 +152,27 @@ func (q *Queries) CrrGetConversation(ctx context.Context, id uuid.UUID) (CrrConv
 		&i.NextAt,
 	)
 	return i, err
+}
+
+const crrMarkConversationDeleted = `-- name: CrrMarkConversationDeleted :execrows
+UPDATE crr_conversations SET deleted_at = now(), deleted_by = $1, status = 'done',
+    ended_at = coalesce(ended_at, last_speech_at)
+WHERE id = $2 AND deleted_at IS NULL
+`
+
+type CrrMarkConversationDeletedParams struct {
+	Actor *uuid.UUID
+	ID    uuid.UUID
+}
+
+// A person deletes a conversation (DELETE /api/conversations/{id}): it is nobody's from this
+// commit on, whatever happens to its objects in the store — every read of the archive filters
+// deleted_at. The pipeline is done with it (no summary of a deleted text); the rows and the
+// audio go right after (DeleteConversations) or with the retention pass (CrrDeletedConversations).
+func (q *Queries) CrrMarkConversationDeleted(ctx context.Context, arg CrrMarkConversationDeletedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, crrMarkConversationDeleted, arg.Actor, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

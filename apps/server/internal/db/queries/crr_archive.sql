@@ -16,3 +16,17 @@ SELECT DISTINCT user_id FROM crr_presence WHERE conversation_id = $1;
 
 -- name: CrrConversationsByIDs :many
 SELECT * FROM crr_conversations WHERE id = ANY (sqlc.arg('ids')::uuid[]);
+
+-- name: CrrMarkConversationDeleted :execrows
+-- A person deletes a conversation (DELETE /api/conversations/{id}): it is nobody's from this
+-- commit on, whatever happens to its objects in the store — every read of the archive filters
+-- deleted_at. The pipeline is done with it (no summary of a deleted text); the rows and the
+-- audio go right after (DeleteConversations) or with the retention pass (CrrDeletedConversations).
+UPDATE crr_conversations SET deleted_at = now(), deleted_by = sqlc.narg('actor'), status = 'done',
+    ended_at = coalesce(ended_at, last_speech_at)
+WHERE id = sqlc.arg('id') AND deleted_at IS NULL;
+
+-- name: CrrDeletedConversations :many
+-- Conversations deleted by a person whose rows are still there: an object of theirs could not be
+-- deleted from the store then.
+SELECT id FROM crr_conversations WHERE deleted_at IS NOT NULL ORDER BY id LIMIT sqlc.arg('lim');

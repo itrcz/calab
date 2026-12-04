@@ -72,6 +72,9 @@ func (s *Service) retention(ctx context.Context) error {
 			break
 		}
 	}
+	if err := s.purgeDeleted(ctx); err != nil { // deleted by a person, an object was left then (archive.go)
+		return err
+	}
 	for range retentionMaxSteps {
 		ids, err := s.db.Q.CrrExpiredConversations(ctx, textBatch)
 		if err != nil {
