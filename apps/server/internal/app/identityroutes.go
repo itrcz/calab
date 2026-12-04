@@ -404,6 +404,8 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/internal/ivr-agent":                                         scopePublic,
 	"GET /api/internal/ivr-agent/files/{id}":                              scopePublic,
 	"GET /api/internal/sipreg-agent":                                      scopePublic,
+	"GET /api/internal/recorder-agent":                                    scopePublic, // ADR-0181: RECORDER_AGENT_TOKEN
+	"PUT /api/internal/recorder/phrases/{id}":                             scopePublic, // ADR-0181: RECORDER_AGENT_TOKEN
 	"POST /api/rtc/webhook":                                               scopePublic,
 	"POST /api/sticker-packs/{id}/stickers":                               scopePack,
 	"POST /api/tasks/{id}/approval":                                       scopeTask,
