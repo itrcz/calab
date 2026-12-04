@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -149,8 +150,19 @@ func (s *Service) converted(ctx context.Context, src, dst Format, fileID uuid.UU
 
 // renamed is name with src's extension replaced by dst's («Отпуска.XLS» → «Отпуска.xlsx»).
 func renamed(name string, src, dst Format) string {
-	return strings.TrimSuffix(name, name[len(name)-len(src.Ext)-1:]) + "." + dst.Ext
+	base := strings.TrimSuffix(name, name[len(name)-len(src.Ext)-1:])
+	ext := "." + dst.Ext
+	// disk_items.name allows 255 characters (runes): a longer extension must not push a
+	// name at the limit over it, so the base gives way, never the extension.
+	for utf8.RuneCountInString(base)+utf8.RuneCountInString(ext) > maxNameRunes && base != "" {
+		_, size := utf8.DecodeLastRuneInString(base)
+		base = base[:len(base)-size]
+	}
+	return base + ext
 }
+
+// maxNameRunes is the disk item name limit (CHECK char_length(name) BETWEEN 1 AND 255).
+const maxNameRunes = 255
 
 // runConvert asks the conversion service (POST {internal}/converter, async, polled with the
 // same key) and returns the URL of the result.
