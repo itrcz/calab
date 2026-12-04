@@ -36,9 +36,9 @@ export function rateWords(kbps: number | null | undefined): string {
   return kbps >= 1000 ? t('sq.rate.mbps', { n: fmt1().format(kbps / 1000) }) : t('sq.rate.kbps', { n: fmt0().format(kbps) });
 }
 
-function frameWords(w: number | null, h: number | null, fps: number | null, rate: string): string {
+function frameWords(w: number | null, h: number | null, fps: number | null): string {
   const size = w && h ? `${Math.round(w)}×${Math.round(h)}` : '—';
-  return t('sq.frame', { size, fps: fps === null ? '—' : fmt0().format(fps), rate });
+  return t('sq.frame', { size, fps: fps === null ? '—' : fmt0().format(fps) });
 }
 
 function hwWords(hw: boolean | null, kind: 'decoder' | 'encoder'): string | null {
@@ -51,7 +51,7 @@ const pct = (v: number): string => fmt1().format(v);
 /** «Вы получаете»: a handful of human-readable lines. */
 export function receivedLines(v: InboundVideoStats | null, w: InboundWindow | null, decoderHw: boolean | null, element: { width: number; height: number } | null): string[] {
   if (!v) return [t('sq.waiting')];
-  const out = [frameWords(v.width, v.height, v.fps, rateWords(v.kbps))];
+  const out = [frameWords(v.width, v.height, v.fps), rateWords(v.kbps)];
   const link = [t('sq.loss', { n: pct(w?.lossPct ?? 0) })];
   if (w?.jitterMs !== null && w?.jitterMs !== undefined) link.push(t('sq.jitter', { n: fmt0().format(w.jitterMs) }));
   out.push(link.join(' · '));
@@ -78,12 +78,13 @@ export function sentLines(s: PresenterSummary | null, role: PanelRole): string[]
   const on = s.layers.filter((l) => l.on);
   const out: string[] = [];
   const top = on[0];
-  if (top) out.push(frameWords(top.width, top.height, top.fps, t('sq.rateOf', { rate: rateWords(top.kbps), target: rateWords(top.targetKbps) })));
+  if (top) out.push(frameWords(top.width, top.height, top.fps), t('sq.rateOf', { rate: rateWords(top.kbps), target: rateWords(top.targetKbps) }));
   const offs = s.layers.filter((l) => !l.on).map((l) => t('sq.layerOff', { layer: layerName(l.rid) }));
   if (on.length > 1 || offs.length) out.push([...on.slice(1).map((l) => layerLine(l)), ...offs].join(' · '));
   out.push(t(`sq.limit.${s.limitation}` as MessageKey));
   out.push([s.codec + (s.profile ? ` ${s.profile}` : ''), hwWords(s.hw, 'encoder')].filter(Boolean).join(' · '));
-  const net = [s.uplinkKbps !== null ? t('sq.uplink', { rate: rateWords(s.uplinkKbps) }) : null, s.lossPct !== null ? t('sq.loss', { n: pct(s.lossPct) }) : null, s.rttMs !== null ? t('sq.rtt', { n: fmt0().format(s.rttMs) }) : null].filter(Boolean);
+  if (s.uplinkKbps !== null) out.push(t('sq.uplink', { rate: rateWords(s.uplinkKbps) }));
+  const net = [s.lossPct !== null ? t('sq.loss', { n: pct(s.lossPct) }) : null, s.rttMs !== null ? t('sq.rtt', { n: fmt0().format(s.rttMs) }) : null].filter(Boolean);
   if (net.length) out.push(net.join(' · '));
   const preset = PRESETS.find((p) => p === s.preset);
   const setup = [

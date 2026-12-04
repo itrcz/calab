@@ -156,3 +156,31 @@ export async function startPublisher(args: {
     },
   };
 }
+
+/** A presenter's quality summary as the app sends it (lib/media/streamQualityWire.ts, topic calaba.sq). */
+export function qualitySummary(sid: string): Uint8Array {
+  const wire = {
+    v: 1,
+    sid,
+    c: 'H264',
+    p: 'High',
+    e: 'VideoToolbox',
+    hw: true,
+    cw: 1280,
+    ch: 720,
+    ps: 2,
+    fc: 15,
+    ht: 'detail',
+    lim: 'cpu',
+    up: 3200,
+    rtt: 31,
+    loss: 0.4,
+    sfu: ['h', 'q'],
+    mm: false,
+    L: [
+      ['h', 1, 1280, 720, 9, 820, 1400],
+      ['q', 1, 640, 360, 15, 120, 350],
+    ],
+  };
+  return new TextEncoder().encode(JSON.stringify(wire));
+}

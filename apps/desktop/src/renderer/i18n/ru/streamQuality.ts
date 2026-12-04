@@ -54,7 +54,7 @@ export const ruStreamQuality = {
   'sq.short.as_configured': 'как настроено',
   'sq.rate.kbps': '{n} кбит/с',
   'sq.rate.mbps': '{n} Мбит/с',
-  'sq.frame': '{size}, {fps} кадр/с, {rate}',
+  'sq.frame': '{size}, {fps} кадр/с',
   'sq.rateOf': '{rate} из {target}',
   'sq.loss': 'потери {n} %',
   'sq.jitter': 'джиттер {n} мс',

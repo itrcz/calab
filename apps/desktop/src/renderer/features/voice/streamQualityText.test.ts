@@ -62,8 +62,9 @@ describe('values', () => {
       true,
       { width: 1920, height: 1252 },
     );
-    expect(lines[0]).toMatch(/^1104×720, 15 кадр\/с, 1,2 Мбит\/с$/);
-    expect(lines[1]).toBe('потери 3 % · джиттер 4 мс');
+    expect(lines[0]).toBe('1104×720, 15 кадр/с');
+    expect(lines[1]).toBe('1,2 Мбит/с');
+    expect(lines[2]).toBe('потери 3 % · джиттер 4 мс');
     expect(lines).toContain('H264 · аппаратный декодер');
     expect(lines).toContain('на экране 1920×1252');
     expect(lines.join('\n')).toContain('зависаний: 2');
@@ -71,7 +72,9 @@ describe('values', () => {
 
   it('lists what the presenter sends, or says there is no data', () => {
     const lines = sentLines(summary, 'viewer');
-    expect(lines[0]).toMatch(/^1104×720, 15 кадр\/с, 1,2 Мбит\/с из 1,4 Мбит\/с$/);
+    expect(lines.slice(0, 2)).toEqual(['1104×720, 15 кадр/с', '1,2 Мбит/с из 1,4 Мбит/с']);
+    expect(lines).toContain('канал ≈ 3,2 Мбит/с');
+    expect(lines).toContain('потери 0,4 % · задержка 31 мс');
     expect(lines).toContain('превью: выкл');
     expect(lines).toContain('упирается в процессор');
     expect(lines).toContain('H264 High · аппаратный кодек');

@@ -1,10 +1,10 @@
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { AnnotKind, AnnotMessageSchema, type AnnotMessage } from '@calaba/protocol';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { IDS } from '../e2e-support/mock-server';
 import { expect, test } from './app';
 import { checkpoint, settle } from './harness';
-import { startPublisher, type Publisher } from './publisher';
+import { qualitySummary, startPublisher, type Publisher } from './publisher';
 
 /**
  * Stream UX (docs/09 #17, #18): the source picker with one screen and my own stream on the stage.
@@ -17,6 +17,10 @@ import { startPublisher, type Publisher } from './publisher';
  * presenter, the presenter's pointer and stroke show on the stage (the shot); the presenter's
  * side (-g "stream-annotate-presenter") — viewers' pointers on my own stream, «X указывает» in my
  * stream's panel (the shot) and the switch.
+ *
+ * «Качество стрима» (CBF-257): `stream-quality-viewer` (in stream-annotate: real inbound stats + a
+ * summary sent as Вера) and `stream-quality-presenter` (in stream-annotate-presenter: my real summary
+ * reaches Борис after his watch announcement; my own panel).
  */
 
 test.describe.configure({ mode: 'parallel' });
@@ -126,6 +130,17 @@ async function inkAt(page: Page, view: string, fx: number, fy: number): Promise<
   );
 }
 
+/** Opens «Качество стрима» from the stage's control bar and waits for a verdict (not «Измеряем»). */
+async function openQuality(page: Page): Promise<Locator> {
+  const stage = page.getByTestId('stream-stage');
+  await stage.hover();
+  await stage.getByTestId('stream-quality-button').click();
+  const panel = page.getByTestId('stream-quality');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('[data-verdict]')).not.toHaveAttribute('data-verdict', 'measuring', { timeout: 20_000 });
+  return panel;
+}
+
 /** Sends annotations as a LiveKit participant would, with a growing seq. */
 interface AnnotInit {
   streamSid: string;
@@ -156,6 +171,22 @@ test('stream-annotate', async ({ open, win, mock, shot }) => {
     await win.addStyleTag({ content: 'video { visibility: hidden !important; }' });
     const sid = await vera.trackSid();
     expect(sid).not.toBe('');
+
+    // CBF-257: «Качество стрима» — real inbound stats on my side, Вера's summary (CPU-bound encoder).
+    await vera.send(qualitySummary(sid), 'calaba.sq');
+    const quality = await openQuality(win);
+    await expect(quality.getByTestId('stream-quality-verdict')).toContainText('Проблема на стороне ведущего: компьютер не успевает кодировать');
+    await expect(quality.getByTestId('stream-quality-sent')).toContainText('упирается в процессор');
+    await expect(quality.getByTestId('stream-quality-received')).toContainText('кадр/с');
+    console.log('stream quality panel (viewer):\n' + (await quality.innerText()));
+    // The received values are live (bitrate, fps, jitter): masked in the shot.
+    await checkpoint(shot, 'stream-quality-viewer', { mask: [quality.getByTestId('stream-quality-received')] });
+    // The panel in the light theme too (a new popover): the same screen with the root flipped.
+    await win.evaluate(() => (document.documentElement.dataset['theme'] = 'light'));
+    await checkpoint({ ...shot, theme: 'light' }, 'stream-quality-viewer', { mask: [quality.getByTestId('stream-quality-received')] });
+    await win.evaluate(() => (document.documentElement.dataset['theme'] = 'dark'));
+    await win.keyboard.press('Escape');
+    await expect(quality).toHaveCount(0);
 
     // Pen: a stroke across the frame is drawn here and reaches the presenter.
     await stage.hover();
@@ -286,6 +317,23 @@ test('stream-annotate-presenter', async ({ open, win, shot }) => {
     await expect.poll(() => boris.remoteScreenSid(), { timeout: 30_000 }).not.toBe('');
     const sid = await boris.remoteScreenSid();
     const send = annotSender(boris);
+    // CBF-257: Борис announces he watches → my real send summary reaches him (calaba.sq, ADR-0183).
+    const summaries = async (): Promise<Array<{ sid?: string; L?: unknown[]; e?: string }>> =>
+      (await boris.received()).filter((d) => d.topic === 'calaba.sq').map((d) => JSON.parse(new TextDecoder().decode(new Uint8Array(d.data))) as { sid?: string; L?: unknown[] });
+    // Re-sent until it lands (a fresh data-only participant's first packets may go before its channel is up).
+    await expect
+      .poll(async () => {
+        await boris.send(new TextEncoder().encode(JSON.stringify({ sid, on: true })), 'calaba.watch');
+        return (await summaries()).some((m) => m.sid === sid && (m.L?.length ?? 0) > 0);
+      }, { timeout: 15_000 })
+      .toBe(true);
+    console.log('stream quality summary received by the viewer:', JSON.stringify((await summaries()).at(-1)));
+    const quality = await openQuality(win);
+    await expect(quality.getByTestId('stream-quality-sent')).toContainText('Смотрят: 1');
+    console.log('stream quality panel (presenter):\n' + (await quality.innerText()));
+    await checkpoint(shot, 'stream-quality-presenter', { mask: [quality.getByTestId('stream-quality-sent')] });
+    await win.keyboard.press('Escape');
+    await expect(quality).toHaveCount(0);
     // No tools on my own stream; the viewers' pointer shows on my self-preview (the overlay over
     // the real screen is off in visual tests: synthetic source).
     await expect(win.getByTestId('stream-stage').getByTestId('annot-tools')).toHaveCount(0);

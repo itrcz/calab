@@ -1,5 +1,5 @@
 import { Activity } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import * as Popover from '../../components/radix/popover';
 import { Button, IconButton, Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -23,6 +23,7 @@ import { qualityReport, receivedLines, secondaryLine, sentLines, sfuLine, verdic
  */
 export function StreamQualityButton({ stream, className, onOpenChange }: { stream: RemoteStream; className?: string; onOpenChange?: (open: boolean) => void }): ReactNode {
   const [open, setOpen] = useState(false);
+  const titleId = useId();
   // Unmounted while open (another stream on the stage, the stream ended): the control bar may hide again.
   useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
   return (
@@ -47,11 +48,11 @@ export function StreamQualityButton({ stream, className, onOpenChange }: { strea
           align="center"
           sideOffset={8}
           collisionPadding={12}
-          aria-label={t('sq.title')}
+          aria-labelledby={titleId}
           data-testid="stream-quality"
-          className={cx(popoverBox, 'selectable w-[420px] max-w-[calc(100vw-24px)] p-4')}
+          className={cx(popoverBox, 'selectable max-h-[var(--radix-popover-content-available-height)] w-[480px] max-w-[calc(100vw-24px)] overflow-y-auto p-4')}
         >
-          <StreamQualityBody stream={stream} />
+          <StreamQualityBody stream={stream} titleId={titleId} />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -158,7 +159,7 @@ function useQualityView(stream: RemoteStream): View {
   return view;
 }
 
-function StreamQualityBody({ stream }: { stream: RemoteStream }): ReactNode {
+function StreamQualityBody({ stream, titleId }: { stream: RemoteStream; titleId: string }): ReactNode {
   const view = useQualityView(stream);
   const { title, advice } = verdictLines(view.verdict, view.role);
   const also = secondaryLine(view.verdict);
@@ -193,7 +194,14 @@ function StreamQualityBody({ stream }: { stream: RemoteStream }): ReactNode {
   };
   return (
     <div className="flex flex-col gap-3" data-verdict={view.verdict.primary}>
-      <div className="text-[15px] font-semibold">{t('sq.title')}</div>
+      <div className="flex items-center gap-3">
+        <div id={titleId} className="min-w-0 flex-1 text-[15px] font-semibold">
+          {t('sq.title')}
+        </div>
+        <Button size="sm" variant="secondary" onClick={copy} data-testid="stream-quality-copy">
+          {t('sq.copy')}
+        </Button>
+      </div>
       <div className="flex gap-2.5" role="status" data-testid="stream-quality-verdict">
         <span className={cx('mt-[7px] size-2 shrink-0 rounded-full bg-current', tone)} aria-hidden />
         <div className="min-w-0">
@@ -203,7 +211,7 @@ function StreamQualityBody({ stream }: { stream: RemoteStream }): ReactNode {
         </div>
       </div>
       {view.role === 'viewer' ? (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-3 mobile:grid-cols-1">
+        <div className="grid grid-cols-2 gap-x-5 gap-y-3 mobile:grid-cols-1">
           <Column title={t('sq.received')} lines={receivedLines(view.inbound, view.window, view.decoderHw, view.element)} testId="stream-quality-received" />
           <Column title={t('sq.sent')} lines={sentLines(view.summary, 'viewer')} testId="stream-quality-sent" />
         </div>
@@ -214,11 +222,6 @@ function StreamQualityBody({ stream }: { stream: RemoteStream }): ReactNode {
           testId="stream-quality-sent"
         />
       )}
-      <div className="flex justify-end">
-        <Button size="sm" variant="secondary" onClick={copy} data-testid="stream-quality-copy">
-          {t('sq.copy')}
-        </Button>
-      </div>
     </div>
   );
 }
@@ -227,7 +230,7 @@ function Column({ title, lines, testId }: { title: string; lines: string[]; test
   return (
     <section className="min-w-0" data-testid={testId}>
       <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{title}</h3>
-      <ul className="flex flex-col gap-0.5 text-[13px] text-fg">
+      <ul className="flex flex-col text-[12px] leading-[18px] text-fg">
         {lines.map((l, i) => (
           <li key={i} className="break-words">
             {l}

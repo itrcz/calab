@@ -4970,9 +4970,12 @@ class VoiceEngine {
     // One getStats() on the subscriber connection for every remote track instead of one per
     // track (30 mics = 30 calls every 2 s, review L8); split by inbound-rtp entry.
     // NOTE: `engine.pcManager` is livekit-client internals (the version is pinned exactly in
-    // package.json for this reason). If it disappears (e.g. single-PC mode), inbound stats are
-    // just skipped; re-check this on every livekit-client upgrade (review N9).
-    const inbound = await room.engine.pcManager?.subscriber?.getStats();
+    // package.json for this reason); re-check this on every livekit-client upgrade (review N9).
+    // livekit-client 2.23 joins in single-PC mode by default (`singlePeerConnection: true`, mode
+    // 'publisher-only'): there is no subscriber PC and the remote tracks arrive on the publisher one
+    // — without the fallback every inbound stat was skipped (CBF-257).
+    const pcs = room.engine.pcManager;
+    const inbound = await (pcs?.subscriber ?? pcs?.publisher)?.getStats();
     if (inbound) {
       note(inbound);
       pair ??= candidatePair(inbound);

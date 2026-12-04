@@ -54,7 +54,7 @@ export const esStreamQuality: DictShape<typeof ruStreamQuality> = {
   'sq.short.as_configured': 'como está configurado',
   'sq.rate.kbps': '{n} kbps',
   'sq.rate.mbps': '{n} Mbps',
-  'sq.frame': '{size}, {fps} fps, {rate}',
+  'sq.frame': '{size}, {fps} fps',
   'sq.rateOf': '{rate} de {target}',
   'sq.loss': 'pérdidas {n} %',
   'sq.jitter': 'jitter {n} ms',

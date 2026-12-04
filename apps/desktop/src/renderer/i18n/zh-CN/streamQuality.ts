@@ -54,7 +54,7 @@ export const zhStreamQuality: DictShape<typeof ruStreamQuality> = {
   'sq.short.as_configured': '与设置一致',
   'sq.rate.kbps': '{n} kbps',
   'sq.rate.mbps': '{n} Mbps',
-  'sq.frame': '{size}，{fps} 帧/秒，{rate}',
+  'sq.frame': '{size}，{fps} 帧/秒',
   'sq.rateOf': '{rate} / {target}',
   'sq.loss': '丢包 {n} %',
   'sq.jitter': '抖动 {n} 毫秒',
