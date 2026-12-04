@@ -53,6 +53,15 @@ elif [[ -n "$(docker compose --profile sip ps -q sip 2>/dev/null)" ]]; then
   docker compose --profile sip rm -sf sip
 fi
 
+# Continuous room recording prototype (ADR-0181 stage 1): the recorder runs when CRR_WORKSPACES
+# is set (profile recorder).
+if [[ -n "${CRR_WORKSPACES:-}" ]]; then
+  export COMPOSE_PROFILES="${COMPOSE_PROFILES:+${COMPOSE_PROFILES},}recorder"
+elif [[ -n "$(docker compose --profile recorder ps -q recorder 2>/dev/null)" ]]; then
+  echo "CRR_WORKSPACES is empty -> removing the recorder service"
+  docker compose --profile recorder rm -sf recorder
+fi
+
 docker compose up -d --build --remove-orphans "$@"
 
 # The config is a bind mount: compose doesn't notice content changes, so restart
