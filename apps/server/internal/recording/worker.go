@@ -114,10 +114,30 @@ func (s *Service) storageWaitOver(rec sqlc.RoomRecording) bool {
 	return s.Now().Sub(end) > s.StorageWait
 }
 
+// author is who posts the recording's card and owns its audio file: the starter; a recording
+// without one (the meeting autorecord, ADR-0181 §2, or a starter whose account is gone) — the
+// room's creator (a temporary room's organizer), else the workspace owner. The card itself keeps
+// started_by empty: clients say «Автозапись».
+func (s *Service) author(ctx context.Context, rec sqlc.RoomRecording) (uuid.UUID, bool) {
+	if rec.StartedBy != nil {
+		return *rec.StartedBy, true
+	}
+	if room, err := s.db.Q.GetRoom(ctx, rec.RoomID); err == nil && room.CreatedBy != nil {
+		return *room.CreatedBy, true
+	}
+	ws, err := s.db.Q.GetWorkspace(ctx, rec.WorkspaceID)
+	if err != nil {
+		slog.WarnContext(ctx, "recording: the card's author", "recording", rec.ID, "err", err)
+		return uuid.Nil, false
+	}
+	return ws.OwnerID, true
+}
+
 // card posts the recording's chat card, or updates it.
 func (s *Service) card(ctx context.Context, rec sqlc.RoomRecording) {
-	if rec.StartedBy == nil {
-		return // the author's account is gone: a system message needs one
+	author, ok := s.author(ctx, rec)
+	if !ok {
+		return // nobody to post it: a system message needs an author
 	}
 	payload := s.cardOf(rec)
 	if rec.MessageID != nil {
@@ -126,7 +146,7 @@ func (s *Service) card(ctx context.Context, rec sqlc.RoomRecording) {
 		}
 		return
 	}
-	id, err := s.system.Post(ctx, rec.WorkspaceID, rec.RoomID, *rec.StartedBy, payload)
+	id, err := s.system.Post(ctx, rec.WorkspaceID, rec.RoomID, author, payload)
 	if err != nil {
 		slog.WarnContext(ctx, "recording: post chat card", "recording", rec.ID, "err", err)
 		return
