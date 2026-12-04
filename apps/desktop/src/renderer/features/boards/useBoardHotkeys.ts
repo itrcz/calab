@@ -19,12 +19,45 @@ function typing(el: Element | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el as HTMLElement).isContentEditable;
 }
 
+/**
+ * The DOM part of «a layer is open» (a root to query, pure for tests): a menu, popover or dialog
+ * is open and its own keys win. An open tooltip is not a layer — its popper wrapper holds the
+ * `.tip` content (ui.tsx) as a direct child, and S under the «время в статусе» tip must keep
+ * opening the status menu (CBF-252); real menus and popovers block as before.
+ */
+export function domLayerOpen(root: ParentNode): boolean {
+  return !!root.querySelector('[role=menu], [role=dialog], [data-radix-popper-content-wrapper]:not(:has(> .tip))');
+}
+
 /** A menu, popover or dialog has the focus / is open: its own keys win. */
 function layerOpen(): boolean {
   if (useUi.getState().dialog) return true;
   const b = useBoardsUi.getState();
   if (b.createFor || b.settingsFor || b.helpOpen) return true;
-  return !!document.querySelector('[role=menu], [role=dialog], [data-radix-popper-content-wrapper]');
+  return domLayerOpen(document);
+}
+
+// The pointer's last position (no state, no re-render): with no keyboard focus the keys act on
+// the card under it — hover a row / card, press S, its status menu opens (CBF-252).
+const pointer = { x: -1, y: -1 };
+let pointerTracked = false;
+function trackPointer(): void {
+  if (pointerTracked) return;
+  pointerTracked = true;
+  window.addEventListener(
+    'pointermove',
+    (e) => {
+      pointer.x = e.clientX;
+      pointer.y = e.clientY;
+    },
+    { passive: true },
+  );
+}
+
+/** The task the element belongs to: the hovered list row (`data-task`) or kanban card (`data-card`), null over the rest. */
+export function hoverTaskId(el: Element | null | undefined): string | null {
+  const n = el?.closest<HTMLElement>('[data-task], [data-card]');
+  return n?.dataset.task ?? n?.dataset.card ?? null;
 }
 
 /** The board as the screen shows it: columns of card ids (kanban) or one column of rows (list). */
@@ -73,6 +106,7 @@ const MENU_FEATURE: Partial<Record<string, BoardFeature>> = {
  */
 export function useBoardHotkeys(workspaceId: string, boardId: string): void {
   useEffect(() => {
+    trackPointer();
     const onKey = (e: KeyboardEvent): void => {
       if (e.defaultPrevented || e.isComposing) return;
       const h = hotkeyOf(e, IS_MAC);
@@ -98,7 +132,9 @@ export function useBoardHotkeys(workspaceId: string, boardId: string): void {
       if (inField || layerOpen()) return;
       const s = useBoards.getState();
       const board = boardId !== MY_TASKS ? s.boards[boardId] : undefined;
-      const target = view ? ui.taskId : (ui.focused ?? ui.taskId);
+      // The action's task: the open task (the view is what the keys act on), else the keyboard
+      // focus, else the hovered row / card under the pointer's last position (CBF-252).
+      const target = view ? ui.taskId : (ui.focused ?? hoverTaskId(document.elementFromPoint(pointer.x, pointer.y)) ?? ui.taskId);
       const task = target ? s.tasks[target] : undefined;
       const me = myUserId();
       // Per-task bits (ADR-0059): a scoped viewer holds them on his own cards only.
