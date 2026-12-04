@@ -187,6 +187,8 @@ test('stream-annotate', async ({ open, win, mock, shot }) => {
     await win.evaluate(() => (document.documentElement.dataset['theme'] = 'dark'));
     await win.keyboard.press('Escape');
     await expect(quality).toHaveCount(0);
+    // Focus returns to the button and its tooltip would sit in the next shot.
+    await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
     // Pen: a stroke across the frame is drawn here and reaches the presenter.
     await stage.hover();
@@ -334,6 +336,8 @@ test('stream-annotate-presenter', async ({ open, win, shot }) => {
     await checkpoint(shot, 'stream-quality-presenter', { mask: [quality.getByTestId('stream-quality-sent')] });
     await win.keyboard.press('Escape');
     await expect(quality).toHaveCount(0);
+    // Focus returns to the button and its tooltip would sit in the next shot.
+    await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     // No tools on my own stream; the viewers' pointer shows on my self-preview (the overlay over
     // the real screen is off in visual tests: synthetic source).
     await expect(win.getByTestId('stream-stage').getByTestId('annot-tools')).toHaveCount(0);
