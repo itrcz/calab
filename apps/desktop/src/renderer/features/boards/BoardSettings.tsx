@@ -847,6 +847,12 @@ function AccessTab({ board }: { board: Board }): ReactNode {
           <p className="px-1 pt-2 text-caption text-muted">{t('boards.perm.footer')}</p>
         </div>
       </div>
+      {/* CBF-248, ADR-0182: what people without access see of this board's tasks in «Связи». */}
+      <Card title={t('boards.relTitles.card')}>
+        <Row label={t('boards.relTitles.label')} hint={t('boards.relTitles.hint')}>
+          <Toggle label={t('boards.relTitles.label')} checked={board.relationTitles} onChange={(v) => void patch(board.id, { relationTitles: v })} />
+        </Row>
+      </Card>
     </>
   );
 }

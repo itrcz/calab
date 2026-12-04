@@ -2,7 +2,8 @@ import { seedInlineButtons } from '../e2e-support/inline-buttons';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { AiState, BoardProjectStatus, FormerMemberReason, Plan, RecordingStatus, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
+import { create } from '@bufbuild/protobuf';
+import { AiState, BoardProjectStatus, BoardStatusType, FormerMemberReason, TaskRelationKind, TaskRelationSchema, Plan, RecordingStatus, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
 import { ts } from '../e2e-support/fixtures';
 import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
 import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
@@ -1726,6 +1727,26 @@ test('m-boards-list', async ({ page }) => {
   await checkpoint(page, 'm-boards-relation-picker', { axe: false });
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
+  // CBF-248, ADR-0182: a relation to a «Маркетинг» task Anna cannot open — key, title, status, a lock;
+  // a blocker of a done one is struck through. The task screen is opened anew to load them.
+  {
+    const cal3 = mock.boards.taskByKey('CAL-3');
+    if (!mk || !cal3) throw new Error('no seed');
+    mock.boards.setViewerBits(mk.board.id, IDS.users.anna, 0n);
+    const done = mk.board.statuses.find((st) => st.type === BoardStatusType.COMPLETED)?.id ?? '';
+    const mkTask = (title: string, statusId: string) => mock.boards.createTask(mk.board.id, IDS.users.boris, { title, description: '', statusId, priority: TaskPriority.NONE, assignees: [], labelIds: [], startOn: '', dueOn: '', estimate: 0, parentId: '', milestoneId: '', afterTaskId: '' });
+    const secret = mkTask('Договор с подрядчиком: закрытые условия', '');
+    const blocker = mkTask('Согласовать бюджет кампании', done);
+    for (const [a, b, kind] of [[cal3, secret, TaskRelationKind.RELATES], [blocker, cal3, TaskRelationKind.BLOCKS]] as const) {
+      for (const x of [a, b]) x.task.relations.push(create(TaskRelationSchema, { taskId: a.task.id, relatedId: b.task.id, kind }));
+    }
+    await panel.getByTestId('phone-back').tap();
+    await page.locator('[data-testid=list-row]:not([data-context])').filter({ hasText: 'CAL-3' }).getByText('Эхо в звонке').tap();
+    await expect(panel.getByTestId('task-line-locked')).toHaveCount(2);
+    await panel.getByTestId('task-relations').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await checkpoint(page, 'm-boards-task-relation-locked', { axe: false });
+    mock.boards.setViewerBits(mk.board.id, IDS.users.anna, null);
+  }
   // CBF-251: «Превратить в проект» in the task screen's «⋯» asks first; on «Превратить» the task
   // (now archived) closes, its subtask stays on the board.
   await panel.getByTestId('panel-more').tap();

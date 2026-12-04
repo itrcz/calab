@@ -1,7 +1,7 @@
 import { seedInlineButtons } from '../e2e-support/inline-buttons';
 import { readFileSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
-import { AiState, BoardProjectStatus, BoardTemplate, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingStatus, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
+import { AiState, BoardProjectStatus, BoardStatusType, BoardTemplate, TaskRelationKind, TaskRelationSchema, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingStatus, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
 import type { Locator, Page } from '@playwright/test';
 import { FREE_PLAN_LIMITS, UNFURLS, defaultSettings, mockPdf, ts } from '../e2e-support/fixtures';
 import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, MOCK_UPLOAD_PROXY_413, PASSWORD, RECORDING_FIXTURE, slowWebpAnimation, type MockServer } from '../e2e-support/mock-server';
@@ -5558,7 +5558,48 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-task-context-markas', { axe: false, keepPointer: true });
   await win.keyboard.press('Escape');
   await expect(win.getByRole('menu')).toHaveCount(0);
+
+  // CBF-248, ADR-0182: CAL-3 relates to a «Маркетинг» task Anna cannot open and is blocked by a
+  // done one — rows with the key, title and status icon, muted, a lock, «Нет доступа» on hover,
+  // nothing to open. With the board's switch off: «Задача без доступа», no key or title.
+  seedLockedRelations(mock);
+  await win.getByTestId('task-card').filter({ hasText: 'CAL-3' }).getByTestId('card-title').click();
+  const locked = panel.getByTestId('task-line-locked');
+  await expect(locked).toHaveCount(2);
+  await expect(locked.filter({ hasText: 'Договор с подрядчиком' })).toContainText('MKT-');
+  await panel.getByTestId('task-relations').scrollIntoViewIfNeeded();
+  await locked.first().hover();
+  await expect(win.getByRole('tooltip')).toContainText('Нет доступа');
+  await checkpoint(shot, 'boards-task-relation-locked', { axe: false, keepPointer: true });
+  lockedTitles(mock, false);
+  await panel.getByTestId('task-close').click();
+  await win.getByTestId('task-card').filter({ hasText: 'CAL-3' }).getByTestId('card-title').click();
+  await expect(locked.filter({ hasText: 'Задача без доступа' })).toHaveCount(2);
+  await expect(locked.filter({ hasText: 'MKT-' })).toHaveCount(0);
+  await panel.getByTestId('task-relations').scrollIntoViewIfNeeded();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-task-relation-locked-off', { axe: false });
 });
+
+/** CBF-248: CAL-3 relates to a «Маркетинг» task Anna cannot see and is blocked by another (done). */
+function seedLockedRelations(mock: MockServer): void {
+  const mk = [...mock.boards.boards.values()].find((r) => r.board.key === 'MKT');
+  const cal3 = mock.boards.taskByKey('CAL-3');
+  if (!mk || !cal3) throw new Error('no seed');
+  mock.boards.setViewerBits(mk.board.id, IDS.users.anna, 0n);
+  const done = mk.board.statuses.find((st) => st.type === BoardStatusType.COMPLETED)?.id ?? '';
+  const mkTask = (title: string, statusId: string) => mock.boards.createTask(mk.board.id, IDS.users.boris, { title, description: 'не уходит наружу', statusId, priority: TaskPriority.NONE, assignees: [], labelIds: [], startOn: '', dueOn: '', estimate: 0, parentId: '', milestoneId: '', afterTaskId: '' });
+  const secret = mkTask('Договор с подрядчиком: закрытые условия', '');
+  const blocker = mkTask('Согласовать бюджет кампании', done);
+  for (const [a, b, kind] of [[cal3, secret, TaskRelationKind.RELATES], [blocker, cal3, TaskRelationKind.BLOCKS]] as const) {
+    for (const x of [a, b]) x.task.relations.push(create(TaskRelationSchema, { taskId: a.task.id, relatedId: b.task.id, kind }));
+  }
+}
+
+function lockedTitles(mock: MockServer, on: boolean): void {
+  const mk = [...mock.boards.boards.values()].find((r) => r.board.key === 'MKT');
+  if (mk) mk.board.relationTitles = on;
+}
 
 /** CAL-3's panel at its lower section: the «Комментарии» tab (the default) with the composer. */
 test('boards-task-comments', async ({ open, win, mock, shot }) => {
@@ -6771,6 +6812,16 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   for (const b of await win.getByTestId('toast').locator('button[aria-label="Закрыть уведомление"]').all()) await b.evaluate((x) => (x as HTMLButtonElement).click());
   await expect(win.getByTestId('toast')).toHaveCount(0);
   await checkpoint(shot, 'boards-settings-access');
+  // CBF-248, ADR-0182: «Связи» under the access table — the relation titles switch, on by default; off here.
+  const relTitles = win.getByRole('switch', { name: 'Показывать название задач этой доски в связях тем, у кого нет доступа' });
+  await expect(relTitles).toHaveAttribute('aria-checked', 'true');
+  await relTitles.click();
+  await expect(relTitles).toHaveAttribute('aria-checked', 'false');
+  await relTitles.scrollIntoViewIfNeeded();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-settings-access-relations');
+  await relTitles.click();
+  await expect(relTitles).toHaveAttribute('aria-checked', 'true');
   // Board task #101: a Git rule — the new events, «Целевая ветка», the Git template variables.
   await win.getByRole('tab', { name: 'Автоматизации' }).click();
   await expect(win.getByTestId('rules-empty')).toBeVisible();
