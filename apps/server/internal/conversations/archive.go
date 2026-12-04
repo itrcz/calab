@@ -138,7 +138,7 @@ func parseFilters(r *http.Request) (filters, error) {
 	return f, nil
 }
 
-// PeopleSQL: conversation c has one of people — any of its people for a reader of everything,
+// PeopleSQL is the condition that conversation c has one of people — any of its people for a reader of everything,
 // else an author of a remark the reader may read (a partial reader learns nobody else's presence;
 // a reader of the times only, nobody).
 func (b *Bound) PeopleSQL(c, people string) string {

@@ -83,10 +83,6 @@ type convFilters struct {
 	key      string // the filters as given (the cursor's hash)
 }
 
-func (f convFilters) any() bool {
-	return f.from != nil || f.to != nil || len(f.people) > 0 || f.room != nil
-}
-
 func parseConvFilters(v url.Values) (convFilters, error) {
 	var f convFilters
 	for _, p := range []struct {
@@ -154,8 +150,9 @@ func parseRequest(r *http.Request, now time.Time) (*request, error) {
 		return nil, err
 	}
 	req.conv = conv
-	// Conversations by the filters alone (ADR-0181 §5.5: «без текста — список переговоров»).
-	if req.raw != "" || v.Get("type") != "conversations" || !conv.any() {
+	// Conversations by the filters alone (ADR-0181 §5.5: «без текста — список переговоров»), or
+	// all of them without a filter.
+	if req.raw != "" || v.Get("type") != "conversations" {
 		if n := utf8.RuneCountInString(req.raw); n < 1 || n > searchq.MaxQuery {
 			return nil, httpx.Validation("q", "search query must be 1..200 characters")
 		}

@@ -13,7 +13,7 @@ import (
 	"github.com/calaba/calaba/server/internal/perm"
 )
 
-// MayManageRecordings: the recording settings of a room are the workspace's call (ADR-0025,
+// MayManageRecordings reports whether the caller may manage a room's recordings: they are the workspace's call (ADR-0025,
 // ADR-0181 §6.3): MANAGE_RECORDINGS (ADR-0048), never guests. In a private room ADMINISTRATOR does
 // not reach in (ADR-0078 addendum): the roles' own bit — and the caller sees the room (acc).
 func MayManageRecordings(acc perm.RoomAccess) bool {

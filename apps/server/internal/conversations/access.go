@@ -56,8 +56,8 @@ type Arg func(any) string
 // and (stage 6) RAG — takes its filter from here, in the same WHERE as the rest of the query:
 // nothing is filtered after the fact (ADR-0181 §12.3).
 type Bound struct {
-	a                           Arg
-	v                           Viewer
+	a                          Arg
+	v                          Viewer
 	full, heardIn, times, user string // placeholders, added on first use (an unused one has no type)
 }
 
@@ -76,7 +76,7 @@ func orEmpty(ids []uuid.UUID) []uuid.UUID {
 	return ids
 }
 
-// F, H, T and U are the placeholders of the reader's Full, Heard and Times rooms and their id.
+// F is the placeholder of the reader's Full rooms (H: Heard, T: Times, U: the reader's id).
 func (b *Bound) F() string {
 	if b.full == "" {
 		b.full = b.a(orEmpty(b.v.Full)) + "::uuid[]"
@@ -84,6 +84,7 @@ func (b *Bound) F() string {
 	return b.full
 }
 
+// H is the placeholder of the reader's Heard rooms.
 func (b *Bound) H() string {
 	if b.heardIn == "" {
 		b.heardIn = b.a(orEmpty(b.v.Heard)) + "::uuid[]"
@@ -91,6 +92,7 @@ func (b *Bound) H() string {
 	return b.heardIn
 }
 
+// T is the placeholder of the reader's Times rooms.
 func (b *Bound) T() string {
 	if b.times == "" {
 		b.times = b.a(orEmpty(b.v.Times)) + "::uuid[]"
@@ -98,6 +100,7 @@ func (b *Bound) T() string {
 	return b.times
 }
 
+// U is the placeholder of the reader's id.
 func (b *Bound) U() string {
 	if b.user == "" {
 		b.user = b.a(b.v.User) + "::uuid"
@@ -114,7 +117,7 @@ func (b *Bound) heard(p string) string {
 		" AND (hp.left_at IS NULL OR hp.left_at > " + p + ".started_at))"
 }
 
-// Remark: the reader may read remark p (crr_phrases): VIEW_CONVERSATIONS in its room, or they
+// Remark is the condition that the reader may read remark p (crr_phrases): VIEW_CONVERSATIONS in its room, or they
 // heard it in a room they see.
 func (b *Bound) Remark(p string) string {
 	return "(" + p + ".room_id = ANY(" + b.F() + ") OR (" + p + ".room_id = ANY(" + b.H() + ") AND " + b.heard(p) + "))"
@@ -131,13 +134,13 @@ func (b *Bound) allHeard(c string) string {
 	return "(" + b.someHeard(c) + " AND NOT EXISTS (SELECT 1 FROM crr_phrases ap WHERE ap.conversation_id = " + c + ".id AND NOT " + b.heard("ap") + "))"
 }
 
-// Readable: the reader may read something of conversation c (crr_conversations) — all of it, or
+// Readable is the condition that the reader may read something of conversation c (crr_conversations) — all of it, or
 // the remarks they heard. Deleted conversations never.
 func (b *Bound) Readable(c string) string {
 	return "(" + c + ".deleted_at IS NULL AND (" + c + ".room_id = ANY(" + b.F() + ") OR (" + c + ".room_id = ANY(" + b.H() + ") AND " + b.someHeard(c) + ")))"
 }
 
-// Listed: conversation c shows up for the reader — readable, or its times for MANAGE_RECORDINGS.
+// Listed is the condition that conversation c shows up for the reader — readable, or its times for MANAGE_RECORDINGS.
 func (b *Bound) Listed(c string) string {
 	return "(" + c + ".deleted_at IS NULL AND (" + c + ".room_id = ANY(" + b.F() + ") OR " + c + ".room_id = ANY(" + b.T() + ") OR (" +
 		c + ".room_id = ANY(" + b.H() + ") AND " + b.someHeard(c) + ")))"

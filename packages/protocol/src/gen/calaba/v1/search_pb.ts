@@ -86,8 +86,8 @@ export type SearchRequest = Message<"calaba.v1.SearchRequest"> & {
    * Filters of the conversations section (ADR-0181 §5.5; other sections ignore them), query
    * names from, to, people, room. from / to: RFC 3339, the remark's start (the conversation's
    * without q); people: comma-separated user ids — the remark's author or a person in the voice of
-   * its conversation; room: one room id. With type=conversations and any filter, q may be empty:
-   * the section lists the conversations by the filters, newest first.
+   * its conversation; room: one room id. With type=conversations q may be empty: the section
+   * lists the conversations by the filters, newest first.
    *
    * @generated from field: string from = 8;
    */
@@ -793,7 +793,7 @@ export enum SearchType {
 
   /**
    * Remarks of recorded conversations the caller may read (ADR-0181 §5.5, §6.4), newest first;
-   * without q (with a filter, type=conversations only): the conversations themselves.
+   * without q (type=conversations only): the conversations themselves.
    *
    * @generated from enum value: SEARCH_TYPE_CONVERSATIONS = 11;
    */
