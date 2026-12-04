@@ -16,6 +16,7 @@ import { usePrefs } from '../../stores/prefs';
 import { useSession } from '../../stores/session';
 import { openWhenReady, roomLinkError, useRoomLink } from '../people/roomLink';
 import { ApprovalNote } from '../guests/ApprovalNote';
+import { RecordedNote } from '../guests/RecordedNote';
 import { startWaiting } from '../guests/services/admissions';
 
 /**
@@ -97,6 +98,7 @@ export function GuestScreen({ code }: { code: string }): ReactNode {
     body = (
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
         {p.requiresApproval ? <ApprovalNote /> : null}
+        {p.recorded ? <RecordedNote /> : null}
         <Field label={t('guest.name')} hint={t('guest.nameHint')} error={err}>
           <Input
             autoFocus

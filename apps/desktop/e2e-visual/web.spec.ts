@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { RecordingMode } from '@calaba/protocol';
 import { CANVAS_PUBLIC_CODE, IDS, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
 import { NOW, PASSWORD, THEMES, VIEWPORTS, checkpoint, type Shot } from './harness';
 import { seedDay } from './calendarWeb';
@@ -354,12 +355,17 @@ test('web room header stays inside the chat at 1200–1320 with a 320 px room co
  * organizer's approval → a guest by its link sees the note before the name step, knocks, waits on
  * the waiting screen (snapshot `guest-waiting`, dark 960) and gets into the room once admitted.
  */
-async function knockAsGuest(page: import('@playwright/test').Page, mock: MockServer, name: string): Promise<string> {
+async function knockAsGuest(page: import('@playwright/test').Page, mock: MockServer, name: string, recordedShot?: string): Promise<string> {
   mock.setGuestApproval(IDS.rooms.call, true);
   await openLink(page, mock.url, '/r/call-guest-link', 'dark');
   await expect(page.getByTestId('link-landing').getByTestId('approval-note')).toBeVisible();
   await page.getByTestId('link-landing').getByRole('button', { name: 'Продолжить в браузере' }).click();
   await expect(page.getByText('Комната требует подтверждения организатора')).toBeVisible();
+  // A recorded meeting (ADR-0181 §2.3): «Встреча записывается» by the name field (snapshot `recordedShot`).
+  if (recordedShot) {
+    await expect(page.getByTestId('recorded-note')).toHaveText('Встреча записывается');
+    await checkpoint({ page, theme: 'dark', viewport: { width: 960, height: 600 } }, recordedShot);
+  }
   await page.getByLabel('Ваше имя').fill(name);
   await page.getByRole('button', { name: 'Войти как гость' }).click();
   const waiting = page.getByTestId('guest-waiting');
@@ -378,7 +384,10 @@ test('guest-waiting: approval → waiting screen → admitted → the room', asy
     mock = await startMockServer({ port: 0, scenario: 'data', staticDir: DIST });
     await page.setViewportSize({ width: 960, height: 600 });
     await page.clock.setFixedTime(NOW);
-    const guest = await knockAsGuest(page, mock, 'Гость Ромашка');
+    // «Созвон» records its meetings by itself (ADR-0181 §2): the name step says so.
+    const call = mock.state.rooms.get(IDS.rooms.call);
+    if (call) call.recordingMode = RecordingMode.MEETING_AUTO;
+    const guest = await knockAsGuest(page, mock, 'Гость Ромашка', 'guest-join-recorded');
     await expect(page.getByTestId('guest-waiting').getByRole('button', { name: 'Отменить' })).toBeVisible();
     await checkpoint({ page, theme: 'dark', viewport: { width: 960, height: 600 } }, 'guest-waiting');
 

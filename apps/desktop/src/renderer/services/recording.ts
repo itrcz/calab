@@ -62,7 +62,7 @@ function commit(next: RecordingMap, ev: RoomRecording | null): void {
   if (before?.recordingId === after?.recordingId) return;
   if (after) {
     playSound('recStart');
-    if (after.byUserId !== myUserId()) toast.info(t('rec.notice.started', { name: memberName(after.workspaceId, after.byUserId) }));
+    if (after.byUserId !== myUserId()) toast.info(after.byUserId ? t('rec.notice.started', { name: memberName(after.workspaceId, after.byUserId) }) : t('rec.notice.startedAuto'));
   } else if (before) {
     playSound('recStop');
     const reason = ev?.roomId === room ? ev.stopReason : '';
@@ -97,7 +97,7 @@ export function startRecordingSync(): void {
     if (s.roomId === p.roomId) return;
     syncVoice();
     const r = s.roomId ? useRecordings.getState().byRoom[s.roomId] : undefined;
-    if (r) toast.info(t('rec.notice.join', { name: memberName(r.workspaceId, r.byUserId) }));
+    if (r) toast.info(r.byUserId ? t('rec.notice.join', { name: memberName(r.workspaceId, r.byUserId) }) : t('rec.notice.joinAuto'));
   });
 }
 

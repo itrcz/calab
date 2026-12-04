@@ -6347,6 +6347,8 @@ class MockImpl {
         allowGuests: inv.allowGuests,
         ...(inv.expiresAt ? { expiresAt: inv.expiresAt } : {}),
         requiresApproval: requiresApproval(room.guestApproval, inv.requireApproval),
+        // ADR-0181 §2.3: the room records its meetings by itself, or a recording is running.
+        recorded: room.type === RoomType.VOICE && (room.recordingMode === RecordingMode.MEETING_AUTO || this.state.recordings.has(room.id)),
       });
     });
     // With a bearer: join as the current user; without one (allow_guests): a guest account.

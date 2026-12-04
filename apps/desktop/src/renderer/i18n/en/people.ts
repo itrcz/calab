@@ -187,6 +187,7 @@ export const enPeople: DictShape<typeof ruPeople> = {
   'guest.name': 'Your name',
   'guest.namePlaceholder': 'What should we call you',
   'guest.nameHint': 'People in the room will see it',
+  'guest.recorded': 'This meeting is being recorded',
   'guest.nameInvalid': 'Name: 1 to 64 characters',
   'guest.join': 'Join as guest',
   'guest.haveAccount': 'Have an account?',

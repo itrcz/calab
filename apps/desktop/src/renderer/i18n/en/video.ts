@@ -185,8 +185,10 @@ export const enVideo: DictShape<typeof ruVideo> = {
   'rec.on': 'Recording',
   'rec.time': 'Recording, {time}',
   'rec.by': 'Recording started by {name}',
+  'rec.byAuto': 'Meeting autorecord',
   'rec.menu.title': 'Recording · {time}',
   'rec.menu.by': 'Started by {name}',
+  'rec.menu.byAuto': 'Autorecord',
   'rec.menu.confirm': 'Stop recording?',
   'rec.menu.confirmAction': 'Stop',
 };

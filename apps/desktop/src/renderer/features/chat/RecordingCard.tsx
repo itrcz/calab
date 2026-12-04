@@ -40,6 +40,8 @@ const RecordingTranscript = lazy(() => import('./RecordingTranscript'));
  */
 export function RecordingCardView({ c, card, workspaceId, perms }: { c: ChatMessage; card: Card; workspaceId: string; perms: PermissionBits }): ReactNode {
   const by = useMemberName(workspaceId, card.startedBy || c.msg.authorId);
+  // ADR-0181 §2: a meeting autorecord has no starter (the card is posted on the organizer's behalf).
+  const auto = card.startedBy === '';
   const deletedBy = useMemberName(workspaceId, card.deletedBy);
   const started = card.startedAt ? timestampDate(card.startedAt) : toDate(c.msg.createdAt);
   const role = useWorkspaces((s) => s.byId[workspaceId]?.role);
@@ -106,7 +108,7 @@ export function RecordingCardView({ c, card, workspaceId, perms }: { c: ChatMess
           <span className="truncate text-body font-semibold text-fg">
             {t('rec.card.title')} · {track ? <TrackTime track={track} durationSec={card.durationSec} /> : durationText(card.durationSec)}
           </span>
-          <span className="truncate text-caption text-muted">{t('rec.card.meta', { name: by, time: when })}</span>
+          <span className="truncate text-caption text-muted">{auto ? t('rec.card.metaAuto', { time: when }) : t('rec.card.meta', { name: by, time: when })}</span>
           {/* Only while it matters (owner, 28.09, #88): no «Готово» row. */}
           {status.tone === 'ok' ? null : (
             <span
