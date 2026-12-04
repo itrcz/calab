@@ -3,11 +3,13 @@ package boards
 import (
 	"bytes"
 	"encoding/csv"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
@@ -94,6 +96,42 @@ func (s *Service) taskActivity(w http.ResponseWriter, r *http.Request) error {
 		j++
 	}
 	out.HasMore = i < len(msgs) || j < len(as)
+	httpx.Write(w, http.StatusOK, out)
+	return nil
+}
+
+// taskStatusSpans: GET /api/tasks/{id}/status-spans — the periods the task spent in its
+// statuses, oldest first (to empty = the open one). Every created / status / moved_board entry
+// opens a period of its after.status_id at created_at; consecutive entries of one status merge
+// into it (a no-op change, an entry merged away by ADR-0081 do not break the period).
+func (s *Service) taskStatusSpans(w http.ResponseWriter, r *http.Request) error {
+	t, _, err := s.loadTask(r, s.db.Pool, false)
+	if err != nil {
+		return err
+	}
+	rows, err := s.db.Q.ListTaskStatusHistory(r.Context(), t.ID)
+	if err != nil {
+		return err
+	}
+	out := &v1.TaskStatusSpansResponse{}
+	for _, a := range rows {
+		var after struct {
+			StatusID string `json:"status_id"`
+		}
+		if json.Unmarshal(a.After, &after) != nil || after.StatusID == "" {
+			continue
+		}
+		if n := len(out.Spans); n > 0 {
+			last := out.Spans[n-1]
+			if last.GetStatusId() == after.StatusID {
+				continue // the period goes on
+			}
+			last.To = timestamppb.New(a.CreatedAt)
+		}
+		out.Spans = append(out.Spans, &v1.TaskStatusSpan{
+			BoardId: a.BoardID.String(), StatusId: after.StatusID, From: timestamppb.New(a.CreatedAt),
+		})
+	}
 	httpx.Write(w, http.StatusOK, out)
 	return nil
 }

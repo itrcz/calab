@@ -342,6 +342,7 @@ POST   /api/checklist-items/{id}/convert             → 201 ConvertChecklistIte
 PUT    /api/tasks/{id}/watchers {user_id}            наблюдатель (ADR-0076): редактор задачи; DELETE …/watchers?user_id= — редактор или сам
 PUT    /api/tasks/{id}/subscription {muted}          · PUT /api/tasks/{id}/read — снять «непрочитано»
 GET    /api/tasks/{id}/activity?before&limit&only    лента: сообщения комнаты задачи и журнал вперемешку, новые первыми (id — uuidv7); only=journal — только журнал (с comment*), only=comments — только сообщения (ADR-0091)
+GET    /api/tasks/{id}/status-spans               периоды задачи в каждом статусе (created / status / moved_board журнала, подряд идущие одинаковые склеены), старые первыми; to пусто = текущий
 GET    /api/t/{KEY-N}[?workspace_id=]                задача по ключу среди пространств вызывающего (TaskResponse + board)
 GET    /api/me/tasks?workspace_id&scope=assigned|lead|created|subscribed&open=1&cursor
 GET    /api/me/task-notices?before&limit             ListTaskNoticesResponse — история моих уведомлений о задачах (ADR-0141): от новых к старым, курсор before (id — uuidv7; следующая страница — before=next_before, а не id последней записи: страница может быть пустой при has_more, если её задачи мне больше не видны), только задачи, которые я вижу сейчас, ключ и заголовок — текущие; хранится 90 дней; TaskNotice.id в живом TASK_UPDATE — id той же записи

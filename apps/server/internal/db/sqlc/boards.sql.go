@@ -3051,6 +3051,46 @@ func (q *Queries) ListTaskRoomMessages(ctx context.Context, arg ListTaskRoomMess
 	return items, nil
 }
 
+const listTaskStatusHistory = `-- name: ListTaskStatusHistory :many
+SELECT id, task_id, board_id, actor_id, kind, before, after, created_at, rule_id, via_bot_id, via FROM task_activity WHERE task_id = $1
+  AND kind IN ('created', 'status', 'moved_board')
+ORDER BY id
+`
+
+// The journal entries that open a status period (GET /tasks/{id}/status-spans), oldest first
+// (id is uuidv7: its order is the time order).
+func (q *Queries) ListTaskStatusHistory(ctx context.Context, taskID uuid.UUID) ([]TaskActivity, error) {
+	rows, err := q.db.Query(ctx, listTaskStatusHistory, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TaskActivity{}
+	for rows.Next() {
+		var i TaskActivity
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.BoardID,
+			&i.ActorID,
+			&i.Kind,
+			&i.Before,
+			&i.After,
+			&i.CreatedAt,
+			&i.RuleID,
+			&i.ViaBotID,
+			&i.Via,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTaskSubscribers = `-- name: ListTaskSubscribers :many
 
 SELECT task_id, user_id, muted, notified_at, seen_at, watcher, opened_at FROM task_subscribers WHERE task_id = $1
