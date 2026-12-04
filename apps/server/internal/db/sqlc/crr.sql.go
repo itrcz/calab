@@ -11,6 +11,23 @@ import (
 	"github.com/google/uuid"
 )
 
+const crrKeyWasOn = `-- name: CrrKeyWasOn :one
+SELECT EXISTS (
+    SELECT 1 FROM room_recording_policy_log
+    WHERE workspace_id = $1 AND kind = 'workspace_key'
+) AS was_on
+`
+
+// Whether the workspace key of continuous recording has ever been switched (the journal keeps
+// every switch and the first one is always «on»): only the first switch-on freezes the rooms
+// that follow the workspace (ADR-0181 §6.2).
+func (q *Queries) CrrKeyWasOn(ctx context.Context, workspaceID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, crrKeyWasOn, workspaceID)
+	var was_on bool
+	err := row.Scan(&was_on)
+	return was_on, err
+}
+
 const ensurePhrasePartitions = `-- name: EnsurePhrasePartitions :one
 SELECT crr_ensure_phrase_partitions($1::integer)::integer AS made
 `

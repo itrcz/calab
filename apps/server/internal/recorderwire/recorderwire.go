@@ -1,0 +1,96 @@
+// Package recorderwire is the internal contract between the API and the room recorder
+// (cmd/recorder, ADR-0181 §3–§4): JSON frames on the recorder's outgoing WebSocket
+// GET /api/internal/recorder-agent (one frame per text message) and the phrase upload
+// PUT /api/internal/recorder/phrases/{id}. Both sides are Go in this module, so the frames are
+// plain structs (no proto contract for clients); the package has no dependencies, so the
+// recorder does not link the API's packages.
+package recorderwire
+
+// Paths on the API, authenticated with "Authorization: Bearer <RECORDER_AGENT_TOKEN>".
+const (
+	AgentPath = "/api/internal/recorder-agent"
+	// PhrasesPath + "<phrase id>": PUT one phrase (Ogg/Opus body, the headers below); the id is
+	// the recorder's uuidv7, the upload is idempotent by it.
+	PhrasesPath = "/api/internal/recorder/phrases/"
+)
+
+// Headers of a phrase upload.
+const (
+	HeaderGeneration = "X-Recorder-Generation" // the lease generation the phrase was recorded under
+	HeaderRoom       = "X-Recorder-Room"       // the Calaba room id
+	HeaderIdentity   = "X-Recorder-Identity"   // the author's LiveKit identity
+	HeaderKind       = "X-Recorder-Kind"       // user | sip
+	HeaderTrack      = "X-Recorder-Track"      // the track sid
+	HeaderStartedAt  = "X-Recorder-Started-At" // RFC 3339 with nanoseconds, the recorder's clock
+	HeaderDuration   = "X-Recorder-Duration-Ms"
+)
+
+// Answers of a phrase upload besides 2xx (stored, or already stored): 409 = stale (the generation
+// lost the room: the recorder leaves it and drops the phrase), 400/413/422 = a phrase the API will
+// never take (dropped), 503 = recording is off or the API cannot store now (spool and retry).
+
+// Commands of the API.
+const (
+	// OpAssign: record Room (LiveKitRoom, joining with Token at the recorder's LIVEKIT_URL) under
+	// Generation; only the microphones of Identities.
+	OpAssign = "assign"
+	// OpRevoke: stop recording Room (its Generation lost it); open phrases are cut now and sent.
+	OpRevoke = "revoke"
+	// OpIdentities: the people of a recorded Room changed.
+	OpIdentities = "identities"
+)
+
+// Events of the recorder.
+const (
+	// OpHello: after connecting — Agent, Capacity and the Rooms it is still in.
+	OpHello = "hello"
+	// OpRenew: every RenewEvery — the Rooms it records; the API renews their leases.
+	OpRenew = "renew"
+	// OpLeft: out of Room (its last person left, the room closed, a join failed).
+	OpLeft = "left"
+)
+
+// Lease is a room the recorder holds and the generation it holds it under.
+type Lease struct {
+	Room       string `json:"room"`
+	Generation int64  `json:"generation"`
+}
+
+// Command is a frame API → recorder. Agent addresses it (the API delivers commands through a
+// channel shared by its replicas).
+type Command struct {
+	Op          string   `json:"op"`
+	Agent       string   `json:"agent"`
+	Room        string   `json:"room"`
+	Generation  int64    `json:"generation"`
+	LiveKitRoom string   `json:"livekit_room,omitempty"`
+	Token       string   `json:"token,omitempty"`
+	Identities  []string `json:"identities,omitempty"`
+	// SIP: phone lines of the room are recorded too (ADR-0181 §3.2: the workspace records calls).
+	SIP bool `json:"sip,omitempty"`
+}
+
+// Event is a frame recorder → API.
+type Event struct {
+	Op         string  `json:"op"`
+	Agent      string  `json:"agent,omitempty"`
+	Capacity   int     `json:"capacity,omitempty"`
+	Rooms      []Lease `json:"rooms,omitempty"`
+	Room       string  `json:"room,omitempty"`
+	Generation int64   `json:"generation,omitempty"`
+	Why        string  `json:"why,omitempty"`
+}
+
+// RenewEvery is how often the recorder renews its leases; LeaseTTL is how long a lease lives
+// without a renewal (ADR-0181 §4: 10 s and 30 s).
+const (
+	RenewEvery = 10
+	LeaseTTL   = 30
+)
+
+// MaxFrame bounds one frame on either side (commands carry a LiveKit token and identities).
+const MaxFrame = 64 << 10
+
+// MaxPhraseBytes bounds one phrase upload (25 s of Opus is ≈ 100 KB at 32 kbit/s, ≈ 1.6 MB at the
+// musician's 510 kbit/s).
+const MaxPhraseBytes = 4 << 20

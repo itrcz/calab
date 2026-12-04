@@ -127,31 +127,43 @@ func (e *CallError) Error() string { return "ai: " + e.Code }
 // returns the answer's text. The key, the messages and the answer are never logged; failures are
 // *CallError.
 func (s *Service) Complete(ctx context.Context, wsID uuid.UUID, purpose string, msgs []Message) (string, error) {
+	reply, _, err := s.CompleteWith(ctx, wsID, purpose, "", msgs)
+	return reply, err
+}
+
+// CompleteWith is Complete with the operator's choice of model on GPTunneL: gptunnelModel
+// (non-empty) replaces the workspace's model when its provider is GPTunneL (the server's own
+// configured provider, e.g. CRR_SUMMARY_MODEL); an OpenAI-compatible provider keeps the
+// workspace's model. It also returns the model asked.
+func (s *Service) CompleteWith(ctx context.Context, wsID uuid.UUID, purpose, gptunnelModel string, msgs []Message) (string, string, error) {
 	if err := s.PlanAllows(ctx, wsID); err != nil {
-		return "", err
+		return "", "", err
 	}
 	cur, err := s.load(ctx, s.db.Q, wsID)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	st, _, err := s.stateOf(ctx, s.db.Q, cur)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if st != v1.AiState_AI_STATE_READY {
-		return "", ErrNotReady
+		return "", "", ErrNotReady
 	}
-	chat, base := s.open, cur.row.BaseUrl
+	chat, base, model := s.open, cur.row.BaseUrl, cur.row.Model
 	if cur.row.Provider == providerGPTunnel {
 		chat, base = s.trusted, s.gptunnelURL
+		if gptunnelModel != "" {
+			model = gptunnelModel
+		}
 	}
-	res := chat.Send(ctx, base, cur.key, cur.row.Model, msgs)
-	slog.InfoContext(ctx, "ai: call", "request_id", httpx.RequestID(ctx), "workspace", wsID, "purpose", purpose, "provider", cur.row.Provider, "model", cur.row.Model,
+	res := chat.Send(ctx, base, cur.key, model, msgs)
+	slog.InfoContext(ctx, "ai: call", "request_id", httpx.RequestID(ctx), "workspace", wsID, "purpose", purpose, "provider", cur.row.Provider, "model", model,
 		"ok", res.OK, "error", res.Error, "status", res.Status, "latency_ms", res.Latency.Milliseconds(), "answer_chars", len([]rune(res.Reply)))
 	if !res.OK {
-		return "", &CallError{Code: res.Error}
+		return "", model, &CallError{Code: res.Error}
 	}
-	return res.Reply, nil
+	return res.Reply, model, nil
 }
 
 // status: GET /api/workspaces/{id}/ai/status — any member but guests, people only; 409
