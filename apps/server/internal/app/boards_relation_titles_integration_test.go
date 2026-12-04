@@ -94,7 +94,22 @@ func TestRelationTitlesWithoutAccess(t *testing.T) {
 			t.Fatalf("setting off: the answer names %q: %s", bad, bob.lastBody)
 		}
 	}
+	// A task-scoped member (ADR-0059: carol is invited on one card of the closed board) gets the
+	// same row of another card of that board — and nothing with the setting off (ADR-0182).
+	o.must(200, "PUT", "/api/tasks/"+secret.GetId()+"/relations", &v1.SetTaskRelationRequest{
+		Kind: v1.TaskRelationKind_TASK_RELATION_KIND_DUPLICATES, RelatedId: blocker.GetId()}, nil)
+	if rc := getTask(t, carol, secret.GetId()); len(rc.GetLockedRelated()) != 0 || containsBytes(carol.lastBody, "блокер") {
+		t.Fatalf("setting off, a task-scoped member: %s", carol.lastBody)
+	}
 	patchBoard(t, o, closed.GetId(), &v1.UpdateBoardRequest{RelationTitles: &on}, 200)
+	rc := getTask(t, carol, secret.GetId())
+	if l := rc.GetLockedRelated(); len(l) != 1 || l[0].GetId() != blocker.GetId() || l[0].GetTitle() != "блокер" {
+		t.Fatalf("a task-scoped member: locked %v", l)
+	}
+	carol.must(404, "GET", "/api/tasks/"+blocker.GetId(), nil, nil)
+	// A chain stops at the row: bob's task → secret → blocker tells bob nothing new of blocker
+	// through secret (a LockedTask has no relations; the allowed keys are checked above).
+	o.must(200, "DELETE", "/api/tasks/"+secret.GetId()+"/relations?kind=duplicates&related_id="+url.QueryEscape(blocker.GetId()), nil, nil)
 
 	// Bob edits his task: he removes the locked relation; a relation that is not there is the
 	// old refusal (no probe of hidden tasks).
@@ -106,6 +121,16 @@ func TestRelationTitlesWithoutAccess(t *testing.T) {
 	if r = getTask(t, bob, mine.GetId()); len(r.GetTask().GetRelations()) != 1 || len(r.GetLockedRelated()) != 1 ||
 		r.GetLockedRelated()[0].GetId() != blocker.GetId() {
 		t.Fatalf("after removal: relations %v locked %v", r.GetTask().GetRelations(), r.GetLockedRelated())
+	}
+	// The history of bob's task names the removed task only to those who see it (ADR-0091 §3,
+	// ADR-0059): the board setting does not reach the history.
+	bob.must(200, "GET", "/api/tasks/"+mine.GetId()+"/activity", nil, nil)
+	if containsBytes(bob.lastBody, "секретная") || containsBytes(bob.lastBody, secret.GetKey()) {
+		t.Fatalf("the history names the hidden task: %s", bob.lastBody)
+	}
+	o.must(200, "GET", "/api/tasks/"+mine.GetId()+"/activity", nil, nil)
+	if !containsBytes(o.lastBody, "секретная") {
+		t.Fatalf("the history of a viewer with access: %s", o.lastBody)
 	}
 	// The hidden blocker: removed from this side (its own endpoint is closed to bob).
 	bob.must(404, "DELETE", "/api/tasks/"+blocker.GetId()+"/relations?kind=blocks&related_id="+url.QueryEscape(mine.GetId()), nil, nil)
