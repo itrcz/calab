@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { PERMISSION_BITS, RoleSchema, WorkspaceRole, type Role } from '@calaba/protocol';
+import { CONVERSATION_BITS, PERMISSION_BITS, RoleSchema, WorkspaceRole, type Role } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   ADMIN_LEVEL_BITS,
@@ -9,6 +9,7 @@ import {
   canDeleteRole,
   canEditRole,
   colorRole,
+  conversationsEditable,
   customLook,
   editableBits,
   GUEST_BITS,
@@ -124,6 +125,17 @@ describe('who may do what', () => {
     // … but not a role carrying a permission it lacks.
     expect(canAssignRole(moderator, custom('x', 2, 0, STREAM | MANAGE_WORKSPACE), memberTop, false)).toBe(false);
     expect(canAssignRole(member, plain, 0, false)).toBe(false);
+  });
+
+  it('ADR-0181: «Читать все переговоры» — the owner alone sets it on a role and gives a role that has it', () => {
+    expect(conversationsEditable(owner, design)).toBe(true);
+    expect(conversationsEditable(owner, byId('member'))).toBe(true);
+    expect(conversationsEditable(owner, byId('guest'))).toBe(false);
+    expect(conversationsEditable(owner, byId('admin'))).toBe(false);
+    expect(conversationsEditable(admin, design)).toBe(false);
+    const auditor = custom('auditor', 2, 0, CONVERSATION_BITS.VIEW);
+    expect(canAssignRole(owner, auditor, 1, false)).toBe(true);
+    expect(canAssignRole(admin, auditor, 1, false)).toBe(false);
   });
 
   it('invite roles (CBF-174): custom roles I may give a newcomer, highest first', () => {

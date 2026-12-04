@@ -9,7 +9,7 @@ import {
   useSensors,
   type DragEndEvent,
 } from '@dnd-kit/core';
-import { BILLING_PERMISSIONS, PERMISSION_BITS, WorkspaceRole, type PermissionBits, type PermissionName, type Role, type WorkspaceMember } from '@calaba/protocol';
+import { BILLING_PERMISSIONS, CONVERSATION_BITS, PERMISSION_BITS, WorkspaceRole, type PermissionBits, type PermissionName, type Role, type WorkspaceMember } from '@calaba/protocol';
 import { AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, GripVertical, Plus, ShieldCheck, Trash2, TriangleAlert, UserRound, X } from 'lucide-react';
 import { memo, useId, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
@@ -29,6 +29,7 @@ import {
   billingEditableBits,
   billingOn,
   botsWithRole,
+  conversationsEditable,
   canAssignRole,
   canCreateRole,
   canDeleteRole,
@@ -70,6 +71,7 @@ import { PERM_HINT, PERM_LABEL } from './RoomDialogs';
 import { toggleMemberRole } from '../people/actions';
 import { nameOf } from '../people/members';
 import { Choice } from '../../components/Choice';
+import { planHasCRR } from '../../lib/plan';
 
 /*
  * Workspace settings → «Роли» (ADR-0026, ADR-0048 §3, docs/08 «Роли»): the list (colour, member
@@ -316,6 +318,7 @@ function RoleCard({ workspaceId, role, onBack }: { workspaceId: string; role: Ro
   const bits = editableBits(actor, role);
   const billingBits = billingEditableBits(actor, role);
   const full = isFullRole(role);
+  const crrPlan = useWorkspaces((s) => planHasCRR(s.byId[workspaceId]?.ws.plan));
 
   const patch = async (init: Parameters<typeof api.roles.update>[2]): Promise<void> => {
     setError(null);
@@ -386,6 +389,7 @@ function RoleCard({ workspaceId, role, onBack }: { workspaceId: string; role: Ro
             bits={role.permissions}
             editable={bits}
             billingEditable={billingBits}
+            conversations={crrPlan ? conversationsEditable(actor, role) : null}
             guest={role.builtin === WorkspaceRole.GUEST}
             lockedHint={editable}
             onChange={(p) => void patch({ permissions: p })}
@@ -528,6 +532,7 @@ function PermissionMatrix({
   bits,
   editable,
   billingEditable,
+  conversations,
   guest,
   lockedHint,
   onChange,
@@ -537,6 +542,11 @@ function PermissionMatrix({
   editable: PermissionBits;
   /** Billing bits I may toggle (ADR-0087: the owner only; lib/roles billingEditableBits). */
   billingEditable: PermissionBits;
+  /**
+   * «Переговоры» (ADR-0181 §6.4): null = not shown (no continuous recording in the plan);
+   * otherwise whether I may toggle VIEW_CONVERSATIONS (the owner only; lib/roles conversationsEditable).
+   */
+  conversations: boolean | null;
   guest: boolean;
   /** The role is editable by me: a disabled bit explains itself. */
   lockedHint: boolean;
@@ -596,6 +606,22 @@ function PermissionMatrix({
               );
             })}
           </div>
+        </Card>
+      )}
+      {guest || conversations === null ? null : (
+        <Card title={t('roles.group.conversations')} footer={t('roles.conversations.footer')}>
+          <Row label={t('perm.VIEW_CONVERSATIONS')} hint={`${t('perm.hint.VIEW_CONVERSATIONS')} · ${t('perm.default.nobody')}`} htmlFor={`perm-${idPrefix}-VIEW_CONVERSATIONS`}>
+            <input
+              id={`perm-${idPrefix}-VIEW_CONVERSATIONS`}
+              type="checkbox"
+              checked={(bits & CONVERSATION_BITS.VIEW) !== 0n}
+              disabled={!conversations}
+              title={!conversations && lockedHint ? t('roles.conversations.ownerOnly') : undefined}
+              data-testid="role-perm-VIEW_CONVERSATIONS"
+              onChange={(e) => onChange(e.target.checked ? bits | CONVERSATION_BITS.VIEW : bits & ~CONVERSATION_BITS.VIEW)}
+              className="size-[18px] cursor-pointer rounded-[4px] accent-[var(--color-accent-strong)] disabled:cursor-default disabled:opacity-50"
+            />
+          </Row>
         </Card>
       )}
     </>
@@ -689,6 +715,7 @@ function RoleDraft({ workspaceId, onCancel, onCreated }: { workspaceId: string; 
   const errId = useId();
   const editable = useMemo(() => editableBits(actor, { position: 2, builtin: WorkspaceRole.UNSPECIFIED }), [actor]);
   const billingEditable = billingEditableBits(actor, { position: 2, builtin: WorkspaceRole.UNSPECIFIED });
+  const crrPlan = useWorkspaces((s) => planHasCRR(s.byId[workspaceId]?.ws.plan));
   const problem = roleNameError(name, roles);
   const clipped = templateClipped(tpl, editable) !== 0n;
 
@@ -765,7 +792,16 @@ function RoleDraft({ workspaceId, onCancel, onCreated }: { workspaceId: string; 
           {clipped ? <p className="text-caption text-muted" data-testid="role-template-clipped">{t('roles.tpl.clipped')}</p> : null}
         </div>
       </Card>
-      <PermissionMatrix idPrefix="new" bits={bits} editable={editable} billingEditable={billingEditable} guest={false} lockedHint onChange={setBits} />
+      <PermissionMatrix
+        idPrefix="new"
+        bits={bits}
+        editable={editable}
+        billingEditable={billingEditable}
+        conversations={crrPlan ? conversationsEditable(actor, { position: 2, builtin: WorkspaceRole.UNSPECIFIED }) : null}
+        guest={false}
+        lockedHint
+        onChange={setBits}
+      />
       <RolePreview workspaceId={workspaceId} roleId="" position={2} builtin={WorkspaceRole.UNSPECIFIED} bits={bits} />
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onCancel}>
