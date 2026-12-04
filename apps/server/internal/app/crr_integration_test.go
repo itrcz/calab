@@ -45,10 +45,16 @@ func crrWant(t *testing.T, what string, u *user, method, path string, in proto.M
 }
 
 // crrOn switches continuous recording on for every workspace: other tests build more apps
-// (app.New configures the process-wide crr gate from their own config).
+// (app.New installs its own crr policy as the process default).
 func crrOn(t *testing.T) {
 	t.Helper()
-	crr.Configure(crr.NewGate(true, nil), testApp.Plans)
+	crrGate(true)
+}
+
+// crrGate sets the kill switch of the shared test app and makes its policy the process default.
+func crrGate(on bool) {
+	testApp.CRR.SetGate(crr.NewGate(on, nil))
+	crr.Configure(testApp.CRR)
 }
 
 // jsonFlag reads {"enabled": …} of a journal entry.
@@ -217,15 +223,20 @@ func TestContinuousRecordingSettings(t *testing.T) {
 
 	// The kill switch (CRR_ENABLED=off) on Business: nothing is recorded, the key does not go on.
 	setPlan(t, wid, &v1.AdminSetPlanRequest{Plan: v1.Plan_PLAN_ENTERPRISE})
-	crr.Configure(crr.Gate{}, testApp.Plans)
-	t.Cleanup(func() { crr.Configure(crr.NewGate(true, nil), testApp.Plans) })
+	crrGate(false)
+	t.Cleanup(func() { crrGate(true) })
 	crrWant(t, "kill switch", o, "PATCH", wpath, &v1.UpdateWorkspaceRequest{CrrEnabled: &on}, 409, "CRR_NOT_AVAILABLE")
-	crr.Configure(crr.NewGate(true, nil), testApp.Plans)
+	crrGate(true)
 	o.must(200, "PATCH", wpath, &v1.UpdateWorkspaceRequest{CrrEnabled: &on}, nil)
 	if r := crrRoom(t, o, old.GetId()); r.GetRecordingMode() != v1.RecordingMode_RECORDING_MODE_CONTINUOUS {
 		t.Fatal("room not recorded with the key back on")
 	}
-	crr.Configure(crr.Gate{}, testApp.Plans)
+	// Only the first switch-on freezes the rooms that follow the workspace (ADR-0181 §6.2): the
+	// room created while the key was on still follows the workspace after off → on.
+	if r := crrRoom(t, o, fresh.GetId()); r.ContinuousRecording != nil {
+		t.Fatalf("the key switched on again froze a room: %v", r.GetContinuousRecording())
+	}
+	crrGate(false)
 	if r := crrRoom(t, o, old.GetId()); r.GetRecordingMode() != v1.RecordingMode_RECORDING_MODE_UNSPECIFIED {
 		t.Fatal("recording with the kill switch off")
 	}

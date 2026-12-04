@@ -122,42 +122,53 @@ type Plans interface {
 	AllowsContinuousRecording(ctx context.Context, wsID uuid.UUID) (bool, error)
 }
 
-type setup struct {
-	gate  Gate
+// Policy is the deployment's side of the rule: the switches (CRR_ENABLED, CRR_WORKSPACES) and the
+// plan source. The app builds one and hands it to the recording pipeline (internal/conversations)
+// as a dependency; Configure also installs it as the process default read by the room views
+// (rooms.Load, the gateway's READY, the settings handlers) — free functions called from many
+// packages, so they keep reaching it through EnvOf. A nil *Policy records nothing.
+type Policy struct {
+	gate  atomic.Pointer[Gate]
 	plans Plans
 }
 
-var current atomic.Pointer[setup]
+// NewPolicy builds a Policy; with a nil plans no plan includes continuous recording.
+func NewPolicy(g Gate, p Plans) *Policy {
+	out := &Policy{plans: p}
+	out.gate.Store(&g)
+	return out
+}
 
-// Configure installs the deployment switches and the plan source of this process (app wiring;
-// integration tests). Until it is called — and with a nil plans — nothing is recorded.
-func Configure(g Gate, p Plans) { current.Store(&setup{gate: g, plans: p}) }
+// SetGate replaces the switches (integration tests flip them on a running app).
+func (p *Policy) SetGate(g Gate) { p.gate.Store(&g) }
 
-// CurrentGate returns the deployment switches of this process.
-func CurrentGate() Gate {
-	if s := current.Load(); s != nil {
-		return s.gate
+// Gate returns the deployment switches.
+func (p *Policy) Gate() Gate {
+	if p == nil {
+		return Gate{}
+	}
+	if g := p.gate.Load(); g != nil {
+		return *g
 	}
 	return Gate{}
 }
 
 // PlanAllows reports whether the workspace's plan includes continuous recording; false without
-// a configured plan source.
-func PlanAllows(ctx context.Context, ws uuid.UUID) (bool, error) {
-	s := current.Load()
-	if s == nil || s.plans == nil {
+// a plan source.
+func (p *Policy) PlanAllows(ctx context.Context, ws uuid.UUID) (bool, error) {
+	if p == nil || p.plans == nil {
 		return false, nil
 	}
-	return s.plans.AllowsContinuousRecording(ctx, ws)
+	return p.plans.AllowsContinuousRecording(ctx, ws)
 }
 
-// EnvOf resolves the Env of a workspace row for this process. The plan is read only when it can
-// matter (the switches allow the workspace and its key is on); a failed read counts as «not
-// included» (logged): a room is shown as recorded only when it surely is.
-func EnvOf(ctx context.Context, w sqlc.Workspace) Env {
-	env := Env{Workspace: WorkspaceOf(w), Gate: CurrentGate()}
+// EnvOf resolves the Env of a workspace row. The plan is read only when it can matter (the
+// switches allow the workspace and its key is on); a failed read counts as «not included»
+// (logged): a room is shown as recorded only when it surely is.
+func (p *Policy) EnvOf(ctx context.Context, w sqlc.Workspace) Env {
+	env := Env{Workspace: WorkspaceOf(w), Gate: p.Gate()}
 	if env.Gate.Allows(w.ID) && w.CrrEnabled {
-		ok, err := PlanAllows(ctx, w.ID)
+		ok, err := p.PlanAllows(ctx, w.ID)
 		if err != nil {
 			slog.WarnContext(ctx, "crr: plan lookup failed", "workspace", w.ID, "err", err)
 		}
@@ -165,6 +176,26 @@ func EnvOf(ctx context.Context, w sqlc.Workspace) Env {
 	}
 	return env
 }
+
+var current atomic.Pointer[Policy]
+
+// Configure installs p as the process default (app wiring). Until it is called nothing is
+// recorded.
+func Configure(p *Policy) { current.Store(p) }
+
+// Default is the installed Policy (nil before Configure).
+func Default() *Policy { return current.Load() }
+
+// CurrentGate returns the switches of the process default.
+func CurrentGate() Gate { return Default().Gate() }
+
+// PlanAllows is Policy.PlanAllows of the process default.
+func PlanAllows(ctx context.Context, ws uuid.UUID) (bool, error) {
+	return Default().PlanAllows(ctx, ws)
+}
+
+// EnvOf is Policy.EnvOf of the process default.
+func EnvOf(ctx context.Context, w sqlc.Workspace) Env { return Default().EnvOf(ctx, w) }
 
 // RoomMode is Mode of a room row in its workspace's Env.
 func RoomMode(r sqlc.Room, env Env) v1.RecordingMode {

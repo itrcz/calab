@@ -91,9 +91,18 @@ func applyRecording(ctx context.Context, q *sqlc.Queries, wsID, actor uuid.UUID,
 			return sqlc.Workspace{}, httpx.Conflict("continuous recording is not available: the Business plan is required").
 				WithDetails(ReasonCRRNotAvailable, 0, 0)
 		}
-		// Rooms that existed before the key keep recording off unless set (ADR-0181 §6.2).
-		if *frozen, err = q.FreezeInheritedRecording(ctx, &wsID); err != nil {
+		// Rooms that existed before the key keep recording off unless set (ADR-0181 §6.2) — on
+		// the first switch-on only: a room created while the key was on (or off again later)
+		// follows the workspace's default by the owner's choice, and switching the key off and
+		// on must not take that back.
+		wasOn, err := q.CrrKeyWasOn(ctx, wsID)
+		if err != nil {
 			return sqlc.Workspace{}, err
+		}
+		if !wasOn {
+			if *frozen, err = q.FreezeInheritedRecording(ctx, &wsID); err != nil {
+				return sqlc.Workspace{}, err
+			}
 		}
 	}
 	audio, text := cur.CrrAudioKeepDays, cur.CrrTextKeepDays

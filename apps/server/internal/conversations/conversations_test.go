@@ -1,0 +1,240 @@
+package conversations
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/calaba/calaba/server/internal/db/sqlc"
+	"github.com/calaba/calaba/server/internal/recorderwire"
+)
+
+// The suspect guard (ADR-0181 §5.1 (a)): Ukrainian letters or almost no Cyrillic among enough
+// letters; English terms inside Russian speech and short Latin answers are fine.
+func TestSuspect(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want bool
+	}{
+		{"Давайте обсудим релиз на следующей неделе", false},
+		{"Надо спросить у Claude через OpenAI API", false},
+		{"OK", false},
+		{"API", false},
+		{"", false},
+		{"Ну це вже інша справа", true},
+		{"Їжак", true},
+		{"so we need to discuss the release next week", true},
+		{"Thank you very much for watching", true},
+		{"ну да, ok, cool, nice, great, sure, yes", true},
+		{"12345 678", false},
+	} {
+		if got := Suspect(c.text); got != c.want {
+			t.Errorf("Suspect(%q) = %v, want %v", c.text, got, c.want)
+		}
+	}
+	if s := cyrillicShare("abc где"); s != 0.5 {
+		t.Errorf("cyrillicShare = %v", s)
+	}
+}
+
+func TestASRBackoff(t *testing.T) {
+	want := []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second, 80 * time.Second, 160 * time.Second,
+		320 * time.Second, 10 * time.Minute, 10 * time.Minute}
+	for i, w := range want {
+		if got := asrBackoff(int16(i + 1)); got != w {
+			t.Errorf("attempt %d: %v, want %v", i+1, got, w)
+		}
+	}
+}
+
+// AIMD (ADR-0181 §5.2): starts at the ceiling, halves on overload (never below 1), +1 on success
+// up to the ceiling.
+func TestAIMD(t *testing.T) {
+	a := newAIMD(4)
+	if a.free() != 4 {
+		t.Fatalf("start: %d", a.free())
+	}
+	a.take(3)
+	if a.free() != 1 {
+		t.Fatalf("three in flight: %d", a.free())
+	}
+	a.done(false, true) // overload: 4 → 2, two in flight
+	if a.free() != 0 {
+		t.Fatalf("after overload: %d", a.free())
+	}
+	a.done(false, true) // 2 → 1
+	a.done(false, true) // 1 stays 1
+	if a.limit != 1 || a.free() != 1 {
+		t.Fatalf("floor: limit %v free %d", a.limit, a.free())
+	}
+	a.take(1)
+	a.done(true, false)
+	a.take(1)
+	a.done(true, false)
+	a.take(1)
+	a.done(true, false)
+	a.take(1)
+	a.done(true, false)
+	if a.limit != 4 {
+		t.Fatalf("growth capped at the ceiling: %v", a.limit)
+	}
+}
+
+func TestPickAgent(t *testing.T) {
+	agents := []sqlc.CrrLiveAgentsRow{{AgentID: "a", Capacity: 2, Leased: 2}, {AgentID: "b", Capacity: 0, Leased: 5}, {AgentID: "c", Capacity: 10, Leased: 3}}
+	if i := pickAgent(agents); agents[i].AgentID != "c" {
+		t.Fatalf("picked %s", agents[i].AgentID)
+	}
+	if i := pickAgent(agents[:1]); i != -1 {
+		t.Fatal("a full agent was picked")
+	}
+	if i := pickAgent(agents[1:2]); i != 0 {
+		t.Fatal("an unbounded agent was not picked")
+	}
+}
+
+func TestTranscript(t *testing.T) {
+	msk := time.FixedZone("MSK", 3*3600)
+	at := time.Date(2026, 12, 4, 9, 5, 30, 0, time.UTC)
+	got := Transcript([]line{{at: at, name: "Анна", text: "Привет"}, {at: at.Add(90 * time.Second), name: phoneLabel, text: "Алло"}}, msk)
+	if want := "[12:05] Анна: Привет\n[12:07] Абонент по телефону: Алло"; got != want {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestPhraseKey(t *testing.T) {
+	ws, conv, ph := uuid.New(), uuid.New(), uuid.New()
+	k := PhraseKey(ws, conv, ph, time.Date(2026, 1, 31, 23, 0, 0, 0, time.FixedZone("x", -3*3600)))
+	if k != "crr/"+ws.String()+"/2026-02/"+conv.String()+"/"+ph.String()+".ogg" {
+		t.Fatalf("key %s", k)
+	}
+}
+
+func phraseRequest(t *testing.T, id string, mut func(h http.Header)) *http.Request {
+	t.Helper()
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPut, recorderwire.PhrasesPath+id, bytes.NewReader([]byte("OggS....")))
+	r.SetPathValue("id", id)
+	h := r.Header
+	h.Set(recorderwire.HeaderGeneration, "3")
+	h.Set(recorderwire.HeaderRoom, uuid.NewString())
+	h.Set(recorderwire.HeaderIdentity, uuid.NewString()+":"+uuid.NewString())
+	h.Set(recorderwire.HeaderKind, "user")
+	h.Set(recorderwire.HeaderTrack, "TR_x")
+	h.Set(recorderwire.HeaderStartedAt, time.Now().UTC().Format(time.RFC3339Nano))
+	h.Set(recorderwire.HeaderDuration, "2500")
+	if mut != nil {
+		mut(h)
+	}
+	return r
+}
+
+func TestParsePhrase(t *testing.T) {
+	v7 := uuid.Must(uuid.NewV7()).String()
+	p, _, err := parsePhrase(phraseRequest(t, v7, nil))
+	if err != nil || p.Generation != 3 || p.Duration != 2500*time.Millisecond || p.Kind != "user" || string(p.Audio) != "OggS...." {
+		t.Fatalf("parse: %+v %v", p, err)
+	}
+	for name, c := range map[string]struct {
+		id  string
+		mut func(http.Header)
+	}{
+		"v4 id":         {uuid.NewString(), nil},
+		"no generation": {v7, func(h http.Header) { h.Del(recorderwire.HeaderGeneration) }},
+		"zero duration": {v7, func(h http.Header) { h.Set(recorderwire.HeaderDuration, "0") }},
+		"hour long":     {v7, func(h http.Header) { h.Set(recorderwire.HeaderDuration, "3600000") }},
+		"bad kind":      {v7, func(h http.Header) { h.Set(recorderwire.HeaderKind, "bot") }},
+		"bad start":     {v7, func(h http.Header) { h.Set(recorderwire.HeaderStartedAt, "yesterday") }},
+	} {
+		if _, st, err := parsePhrase(phraseRequest(t, c.id, c.mut)); err == nil || st != http.StatusBadRequest {
+			t.Errorf("%s: %d %v", name, st, err)
+		}
+	}
+	r := phraseRequest(t, v7, nil)
+	r.Body = io.NopCloser(strings.NewReader("RIFF...."))
+	if _, st, err := parsePhrase(r); err == nil || st != http.StatusBadRequest {
+		t.Errorf("not Ogg: %d %v", st, err)
+	}
+}
+
+// The transcription client against a fake Grom: the request is OpenAI-compatible multipart
+// (model, language=ru, the prompt only on the second ask, the file), errors are classified for
+// the retries and the AIMD.
+func TestASRClient(t *testing.T) {
+	var status int
+	var got map[string]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/audio/transcriptions" || r.Header.Get("Authorization") != "Bearer k" {
+			http.Error(w, "bad", http.StatusNotFound)
+			return
+		}
+		if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // G120: a test server
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		got = map[string]string{}
+		for k, v := range r.MultipartForm.Value {
+			got[k] = v[0]
+		}
+		f, _, err := r.FormFile("file")
+		if err == nil {
+			b, _ := io.ReadAll(f)
+			got["file"] = string(b)
+		}
+		if status != 0 {
+			w.WriteHeader(status)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"text": "  привет  "})
+	}))
+	defer srv.Close()
+	c := newASRClient(srv.URL+"/", "", "k")
+	text, err := c.transcribe(context.Background(), []byte("OggSdata"), "")
+	if err != nil || text != "привет" || got["model"] != "parakeet-tdt-0.6b-v3" || got["language"] != "ru" || got["file"] != "OggSdata" {
+		t.Fatalf("ok: %q %v %v", text, err, got)
+	}
+	if _, has := got["prompt"]; has {
+		t.Fatal("a prompt on the first ask")
+	}
+	if _, err := c.transcribe(context.Background(), nil, suspectPrompt); err != nil || got["prompt"] != suspectPrompt {
+		t.Fatalf("second ask: %v %v", err, got)
+	}
+	for _, c2 := range []struct {
+		status              int
+		permanent, overload bool
+	}{
+		{http.StatusBadRequest, true, false},
+		{http.StatusTooManyRequests, false, true},
+		{http.StatusServiceUnavailable, false, true},
+		{http.StatusInternalServerError, false, false},
+		{http.StatusRequestTimeout, false, false},
+	} {
+		status = c2.status
+		_, err := c.transcribe(context.Background(), []byte("x"), "")
+		ae, ok := err.(*asrError)
+		if !ok || ae.permanent() != c2.permanent || ae.overload() != c2.overload {
+			t.Errorf("%d: %v", c2.status, err)
+		}
+	}
+	srv.Close()
+	_, err = c.transcribe(context.Background(), []byte("x"), "")
+	if ae, ok := err.(*asrError); !ok || ae.Status != 0 || ae.permanent() || ae.code() != "network" {
+		t.Errorf("no server: %v", err)
+	}
+}
+
+func TestValidAgentID(t *testing.T) {
+	for id, ok := range map[string]bool{"rec-1": true, "host.local": true, "": false, "a b": false, "rec:1": false,
+		strings.Repeat("a", 65): false} {
+		if validAgentID(id) != ok {
+			t.Errorf("%q", id)
+		}
+	}
+}
