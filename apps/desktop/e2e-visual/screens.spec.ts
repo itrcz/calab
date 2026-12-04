@@ -5790,7 +5790,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   expect(Math.abs(mb.x - (tb.x + tb.width) - 4)).toBeLessThanOrEqual(1); // CBF-256: the star sits 4 px left of the ⋯
   await even('category header', list.getByTestId('board-category').first(), list.getByTestId('board-category').first().getByTestId('board-category-more'), false);
   // ADR-0180: stars from the row's hover action build «Избранное» above «Доски»; the starred rows
-  // stay in «Доски» with a star mark.
+  // stay in «Доски» (CBF-256: no star at rest).
   // CBF-256: no star at rest for a plain board; on hover the toggle fades in (opacity only).
   await win.mouse.move(0, 0);
   await expect(toggleBtn).toHaveCSS('opacity', '0');
