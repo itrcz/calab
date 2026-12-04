@@ -1,4 +1,5 @@
 import * as ContextMenu from '../../components/radix/context-menu';
+import { auxOpenProps, boardPath } from '../../lib/newTab';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { BoardFeature, type Board } from '@calaba/protocol';
 import {
@@ -1381,6 +1382,7 @@ const BoardRow = memo(function BoardRow({
           <button
             type="button"
             onClick={() => showBoard(workspaceId, id)}
+            {...auxOpenProps(boardPath(id))}
             aria-current={active ? 'page' : undefined}
             className={cx(
               'flex h-full min-w-0 flex-1 items-center gap-2 text-left text-list mobile:gap-3 mobile:text-list',

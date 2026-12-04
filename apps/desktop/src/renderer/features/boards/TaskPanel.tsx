@@ -98,6 +98,7 @@ import { taskChoices } from './taskChoices';
 import { doneType, editLockKey, hasBit, mayArchiveTask, mayEditTask, mayRestoreTask, CREATE_TASKS, MANAGE_BOARD } from './model';
 import { useDisabledFeatures, useEstimateScale } from './useBoardView';
 import { useBoardScoped, useTaskPerms } from './useTaskPerms';
+import { auxOpenProps, taskPath, useTaskAux } from '../../lib/newTab';
 import { fittingFiles } from '../../services/uploadLimit';
 import { PRIORITY_LABEL, PriorityIcon, StatusIcon, formatDue, isOverdue } from './visuals';
 
@@ -219,7 +220,7 @@ function PanelHeader({ task, boardName, perms, scoped, onClose }: { task: Task; 
       {parent ? (
         <>
           <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden />
-          <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} className="shrink-0 rounded-[var(--radius-icon)] px-1 text-caption tabular-nums text-muted hover:bg-hover hover:text-fg mobile:tap-h" data-testid="panel-crumb-parent">
+          <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} {...auxOpenProps(taskPath(parent.key))} className="shrink-0 rounded-[var(--radius-icon)] px-1 text-caption tabular-nums text-muted hover:bg-hover hover:text-fg mobile:tap-h" data-testid="panel-crumb-parent">
             {parent.key}
           </button>
         </>
@@ -890,7 +891,7 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
             </button>
           </ParentMenu>
           {parent ? (
-            <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} className="text-caption text-accent-text hover:underline">
+            <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} {...auxOpenProps(taskPath(parent.key))} className="text-caption text-accent-text hover:underline">
               {t('boards.open')}
             </button>
           ) : null}
@@ -1111,11 +1112,13 @@ const AssigneeRow = memo(function AssigneeRow({ task, userId, lead, note, canEdi
 export const SubtaskOfLine = memo(function SubtaskOfLine({ task }: { task: Task }): ReactNode {
   const parent = useBoards((s) => (task.parentId ? s.tasks[task.parentId] : undefined));
   const status = useBoards((s) => (parent ? s.boards[parent.boardId]?.statuses.find((st) => st.id === parent.statusId) : undefined));
+  const aux = useTaskAux(parent?.key);
   if (!parent) return null;
   return (
     <button
       type="button"
       onClick={() => useBoardsUi.getState().openTask(parent.id)}
+      {...aux}
       className="-mx-1 flex max-w-full min-w-0 items-center gap-1.5 self-start rounded-[var(--radius-row)] px-1 py-0.5 text-control text-muted hover:bg-hover hover:text-fg"
       data-testid="subtask-of"
     >
@@ -1135,9 +1138,10 @@ export const SubtaskOfLine = memo(function SubtaskOfLine({ task }: { task: Task 
 function TaskLine({ id }: { id: string }): ReactNode {
   const x = useBoards((s) => s.tasks[id]);
   const status = useBoards((s) => (x ? s.boards[x.boardId]?.statuses.find((st) => st.id === x.statusId) : undefined));
+  const aux = useTaskAux(x?.key);
   if (!x) return null;
   return (
-    <button type="button" onClick={() => useBoardsUi.getState().openTask(id)} className="flex h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover" data-testid="task-line">
+    <button type="button" onClick={() => useBoardsUi.getState().openTask(id)} {...aux} className="flex h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover" data-testid="task-line">
       <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
       <span className="shrink-0 text-caption tabular-nums text-muted">{x.key}</span>
       <span className={cx('min-w-0 flex-1 truncate', doneType(status?.type) && 'text-muted line-through')}>{x.title}</span>
@@ -1169,6 +1173,7 @@ const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone, depth = 0, 
   const status = useBoards((s) => (x ? s.boards[x.boardId]?.statuses.find((st) => st.id === x.statusId) : undefined));
   const kids = useTaskDetails((s) => s.byTask[id]?.subtasks ?? null);
   const [openKids, setOpenKids] = useState(false);
+  const aux = useTaskAux(x?.key);
   useEffect(() => {
     // Unfolding fetches the row's own detail once; `loadTask` fills subtasks of the child.
     if (openKids && !kids && x?.subtaskCount) void loadTask(id);
@@ -1191,7 +1196,7 @@ const SubtaskRow = memo(function SubtaskRow({ id, canEdit, showDone, depth = 0, 
   const open = (): void => useBoardsUi.getState().openTask(id);
   return (
     <>
-    <div className="group/sub flex h-8 items-center gap-2 rounded-[var(--radius-row)] pr-1 hover:bg-hover" style={{ paddingLeft: 8 + depth * 14 }} data-testid="subtask-row">
+    <div {...aux} className="group/sub flex h-8 items-center gap-2 rounded-[var(--radius-row)] pr-1 hover:bg-hover" style={{ paddingLeft: 8 + depth * 14 }} data-testid="subtask-row">
       {x.subtaskCount ? (
         <button
           type="button"

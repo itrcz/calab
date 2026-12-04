@@ -10,6 +10,7 @@ import { memo, useMemo, type ReactNode } from 'react';
 import type { PmMark, PmNode } from '@calaba/wiki-doc/markdown';
 import { CodeBlock } from '../../lib/markdown/CodeBlock';
 import { t } from '../../i18n';
+import { leaveToBrowser } from '../../lib/newTab';
 import { openContentLink } from '../../services/contentLink';
 import { memberName } from '../../stores/workspaces';
 import '../wiki/editor/prose.css';
@@ -38,8 +39,9 @@ function marked(n: PmNode, k: string): ReactNode {
           title={href}
           data-inline-target
           onClick={(e) => {
-            e.preventDefault();
             e.stopPropagation();
+            if (leaveToBrowser(e)) return;
+            e.preventDefault();
             openContentLink(href);
           }}
         >

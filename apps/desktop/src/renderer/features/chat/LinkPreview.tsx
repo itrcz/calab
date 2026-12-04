@@ -5,6 +5,7 @@ import { MediaImg } from '../../components/MediaImg';
 import { Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { isSafeHref } from '../../lib/markdown/parse';
+import { leaveToBrowser } from '../../lib/newTab';
 import { openContentLink } from '../../services/contentLink';
 import { peekUnfurl, unfurl } from '../../services/chat';
 import { ownBoardLink } from '../../lib/ownBoardLink';
@@ -92,6 +93,7 @@ export function LinkPreview({ url, onHide, cardsOnly }: { url: string; onHide?: 
   const site = card.siteName || hostOf(href);
   // Same path as links in message text: our in-app routes open in the app, other safe links in the browser.
   const open = (e: MouseEvent): void => {
+    if (leaveToBrowser(e)) return;
     e.preventDefault();
     if (isSafeHref(href)) openContentLink(href);
   };
