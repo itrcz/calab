@@ -15,6 +15,8 @@ import { timestampFromMs, timestampMs, type Timestamp } from '@bufbuild/protobuf
 import {
   ApproverState,
   BoardCategorySchema,
+  LockedTaskSchema,
+  type LockedTask,
   BoardFavoriteFolderSchema,
   BoardPlacementSchema,
   BoardFeature,
@@ -757,6 +759,7 @@ export class BoardsMock {
       autoArchiveDays: 30,
       approvalNotifyDelaySeconds: 60,
       approvalGate: ApprovalGate.HOLD,
+      relationTitles: true, // CBF-248: on by default
       createdBy: userId,
       createdAt: this.host.tick(),
       statuses,
@@ -803,6 +806,7 @@ export class BoardsMock {
       approvalGate?: ApprovalGate | undefined;
       humansOnly?: boolean | undefined;
       planRequired?: boolean | undefined;
+      relationTitles?: boolean | undefined;
     },
   ): Board {
     const rec = this.boardFor(id, userId);
@@ -836,6 +840,7 @@ export class BoardsMock {
     }
     if (req.humansOnly !== undefined) b.humansOnly = req.humansOnly; // ADR-0171 (the mock has no agents)
     if (req.planRequired !== undefined) b.planRequired = req.planRequired;
+    if (req.relationTitles !== undefined) b.relationTitles = req.relationTitles; // CBF-248
     if (req.description !== undefined) b.description = req.description.slice(0, 2000);
     if (req.autoArchiveDays !== undefined) b.autoArchiveDays = Math.min(3650, req.autoArchiveDays);
     if (req.defaultViewId !== undefined) b.defaultViewId = req.defaultViewId;
@@ -1712,12 +1717,23 @@ export class BoardsMock {
     this.emitTask(p, 'taskUpdate');
   }
 
-  /** GET /tasks/{id}: the task, subtasks, related, parent, room. */
-  getTask(id: string, userId: string): { task: Task; subtasks: Task[]; related: Task[]; parent?: Task; room?: ReturnType<typeof create<typeof RoomSchema>>; board: Board } {
+  /**
+   * GET /tasks/{id}: the task, subtasks, related, parent, room; lockedRelated — the related tasks
+   * the caller does not see, key / title / status only, when their board shares titles (CBF-248).
+   */
+  getTask(id: string, userId: string): { task: Task; subtasks: Task[]; related: Task[]; lockedRelated: LockedTask[]; parent?: Task; room?: ReturnType<typeof create<typeof RoomSchema>>; board: Board } {
     const { t, b } = this.taskFor(id, userId);
     const subtasks = [...this.tasks.values()].filter((x) => x.task.parentId === id && !x.task.archivedAt).sort((x, y) => x.task.position - y.task.position);
     const relatedIds = new Set(t.task.relations.map((r) => (r.taskId === id ? r.relatedId : r.taskId)));
-    const related = [...relatedIds].map((rid) => this.tasks.get(rid)).filter((x): x is TaskRec => !!x && this.perms(this.boards.get(x.task.boardId)?.board ?? create(BoardSchema), userId) !== 0n);
+    const sees = (x: TaskRec): boolean => this.perms(this.boards.get(x.task.boardId)?.board ?? create(BoardSchema), userId) !== 0n;
+    const relRecs = [...relatedIds].map((rid) => this.tasks.get(rid)).filter((x): x is TaskRec => !!x);
+    const related = relRecs.filter(sees);
+    const lockedRelated = relRecs.flatMap((x) => {
+      const ob = this.boards.get(x.task.boardId)?.board;
+      if (sees(x) || !ob?.relationTitles) return [];
+      const st = ob.statuses.find((s) => s.id === x.task.statusId);
+      return [create(LockedTaskSchema, { id: x.task.id, key: x.task.key, title: x.task.title, statusName: st?.name ?? '', statusType: st?.type ?? BoardStatusType.UNSPECIFIED, statusColor: st?.color ?? 0, statusIcon: st?.icon ?? '' })];
+    });
     const parent = t.task.parentId ? this.tasks.get(t.task.parentId) : undefined;
     const room = this.host.state.rooms.get(t.task.roomId);
     const out = this.taskOut(t, userId, true);
@@ -1728,6 +1744,7 @@ export class BoardsMock {
       task: out,
       subtasks: subtasks.map((x) => this.taskOut(x, userId, false)),
       related: related.map((x) => this.taskOut(x, userId, false)),
+      lockedRelated,
       ...(parent ? { parent: this.taskOut(parent, userId, false) } : {}),
       ...(room ? { room: clone(RoomSchema, room) } : {}),
       board: this.boardOut(b, userId),
@@ -2054,9 +2071,13 @@ export class BoardsMock {
     if (relatedId === id) throw invalid('related_id', 'not itself');
     const other = this.tasks.get(relatedId);
     const ob = other ? this.boards.get(other.task.boardId) : undefined;
-    if (!other || !ob || ob.board.workspaceId !== t.task.workspaceId || !this.perms(ob.board, userId)) throw invalid('related_id', 'unknown task');
-    const same = (r: { taskId: string; relatedId: string; kind: TaskRelationKind }): boolean =>
-      r.kind === kind && ((r.taskId === id && r.relatedId === relatedId) || (kind !== TaskRelationKind.BLOCKS && r.taskId === relatedId && r.relatedId === id));
+    if (!other || !ob || ob.board.workspaceId !== t.task.workspaceId) throw invalid('related_id', 'unknown task');
+    // CBF-248, ADR-0182: a relation to a task I cannot see is only removed — from my side, a
+    // hidden blocker too; one that is not there is the same refusal.
+    const locked = !this.perms(ob.board, userId);
+    const back = (r: { taskId: string; relatedId: string; kind: TaskRelationKind }): boolean => r.taskId === relatedId && r.relatedId === id && (kind !== TaskRelationKind.BLOCKS || locked);
+    const same = (r: { taskId: string; relatedId: string; kind: TaskRelationKind }): boolean => r.kind === kind && ((r.taskId === id && r.relatedId === relatedId) || back(r));
+    if (locked && (on || !t.task.relations.some(same))) throw invalid('related_id', 'unknown task');
     for (const x of [t, other]) {
       x.task.relations = x.task.relations.filter((r) => !same(r));
       if (on) x.task.relations.push(create(TaskRelationSchema, { taskId: id, relatedId, kind }));

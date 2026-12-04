@@ -9006,7 +9006,7 @@ class MockImpl {
         return t ? { task: b().taskOut(t, me, true) } : {};
       }
       const g = b().getTask(id, me);
-      return { task: g.task, subtasks: g.subtasks, related: g.related, ...(g.parent ? { parent: g.parent } : {}), ...(g.room ? { room: this.roomOut(g.room) } : {}), board: g.board };
+      return { task: g.task, subtasks: g.subtasks, related: g.related, lockedRelated: g.lockedRelated, ...(g.parent ? { parent: g.parent } : {}), ...(g.room ? { room: this.roomOut(g.room) } : {}), board: g.board };
     };
     const filterOf = (c: Ctx): TaskFilter | undefined => {
       const raw = q(c, 'filter');

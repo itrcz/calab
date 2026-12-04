@@ -28,6 +28,7 @@ import {
   type BoardView,
   type BoardWebhook,
   type EstimateScale,
+  type LockedTask,
   type TaskChecklist,
   type TaskMilestone,
   type CreateTaskRequestSchema,
@@ -97,6 +98,10 @@ import { historyPage, type HistoryPage } from '../lib/boards/history';
 export interface TaskDetail {
   subtasks: string[];
   related: string[];
+  /** Related tasks I cannot open, by id: key, title, status only (CBF-248, ADR-0182). */
+  locked: Readonly<Record<string, LockedTask>>;
+  /** The relation sides the last full answer resolved (in `related`, in `locked` or hidden), joined by ",". */
+  resolved: string;
   parentId: string;
   roomId: string;
   loaded: boolean;
@@ -613,6 +618,9 @@ function applyTaskResponse(r: TaskResponse, full = false): void {
   const detail: TaskDetail = {
     subtasks: r.subtasks.length || !prev ? r.subtasks.sort(byPosition).map((x) => x.id) : prev.subtasks,
     related: r.related.length || !prev ? r.related.map((x) => x.id) : prev.related,
+    // Only the full answer (GET) carries them; another keeps what it had.
+    locked: full || !prev ? Object.fromEntries(r.lockedRelated.map((x) => [x.id, x])) : prev.locked,
+    resolved: full || !prev ? task.relations.map((x) => (x.taskId === task.id ? x.relatedId : x.taskId)).join(',') : prev.resolved,
     parentId: task.parentId,
     roomId: r.room?.id ?? prev?.roomId ?? task.roomId,
     loaded: prev?.loaded || !!r.room,

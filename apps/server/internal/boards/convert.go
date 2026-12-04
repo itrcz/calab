@@ -234,6 +234,7 @@ func boardProto(b sqlc.Board, p boardParts, bits perm.Bits, scoped bool) *v1.Boa
 		ApprovalGate:               ApprovalGateProto(b.ApprovalGateOff),
 		HumansOnly:                 b.HumansOnly,
 		PlanRequired:               b.PlanRequired,
+		RelationTitles:             b.RelationTitles,
 		Favorite:                   p.favorite[b.ID],
 		FavoritePosition:           p.favPos[b.ID],
 		Hidden:                     p.hidden[b.ID],

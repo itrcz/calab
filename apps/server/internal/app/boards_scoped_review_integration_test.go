@@ -31,7 +31,8 @@ func TestTaskScopedAccessBoundaries(t *testing.T) {
 	o.must(200, "PUT", "/api/tasks/"+mine.GetId()+"/approvers", &v1.SetTaskApproversRequest{UserIds: []string{carol.id}}, nil)
 	foreign := send(t, o, other.GetRoomId(), "чужой комментарий", uniq("f"))
 
-	// The related task is not exposed as a task; relations to / from it cannot be changed.
+	// The related task is not exposed as a task (a LockedTask row at most: ADR-0182); no new
+	// relation to it.
 	if r := getTask(t, bob, mine.GetId()); len(r.GetRelated()) != 0 || r.GetParent() != nil {
 		t.Fatalf("related tasks of a scoped viewer: %v", r.GetRelated())
 	}
@@ -56,7 +57,9 @@ func TestTaskScopedAccessBoundaries(t *testing.T) {
 	}
 	bob.must(422, "PUT", "/api/tasks/"+mine.GetId()+"/relations", &v1.SetTaskRelationRequest{
 		Kind: v1.TaskRelationKind_TASK_RELATION_KIND_RELATES, RelatedId: third.GetId()}, nil)
-	bob.must(422, "DELETE", "/api/tasks/"+mine.GetId()+"/relations?kind=relates&related_id="+url.QueryEscape(other.GetId()), nil, nil)
+	// Removing works only on an existing relation (CBF-248, ADR-0182: tested there); a
+	// relation that is not there is refused as before — no probe of hidden tasks.
+	bob.must(422, "DELETE", "/api/tasks/"+mine.GetId()+"/relations?kind=duplicates&related_id="+url.QueryEscape(other.GetId()), nil, nil)
 	// Filters only narrow the invited tasks: relation / parent / any.
 	for _, f := range []*v1.TaskFilter{
 		{Conditions: []*v1.TaskCondition{{Field: v1.TaskField_TASK_FIELD_RELATION, Op: v1.TaskOp_TASK_OP_NOT_EMPTY}}},

@@ -174,7 +174,8 @@ UPDATE boards SET
     ai_find_duplicates = coalesce(sqlc.narg('ai_find_duplicates'), ai_find_duplicates),
     approval_gate_off = coalesce(sqlc.narg('approval_gate_off'), approval_gate_off),
     humans_only       = coalesce(sqlc.narg('humans_only'), humans_only),
-    plan_required     = coalesce(sqlc.narg('plan_required'), plan_required)
+    plan_required     = coalesce(sqlc.narg('plan_required'), plan_required),
+    relation_titles   = coalesce(sqlc.narg('relation_titles'), relation_titles)
 WHERE id = sqlc.arg('id')
 RETURNING *;
 
@@ -615,6 +616,16 @@ INSERT INTO task_labels (task_id, label_id) SELECT sqlc.arg('task_id'), unnest(s
 -- name: ListTaskRelations :many
 SELECT task_id, related_id, kind FROM task_relations
 WHERE task_id = ANY(sqlc.arg('task_ids')::uuid[]) OR related_id = ANY(sqlc.arg('task_ids')::uuid[]);
+
+-- name: ListRelationStubs :many
+-- The other sides of relations the caller cannot open (CBF-248, ADR-0182): the board setting
+-- «названия в связях» and the status to draw the icon. Only boards with relation_titles on.
+SELECT t.id, b.key AS board_key, t.number, t.title,
+       s.name AS status_name, s.type AS status_type, s.color AS status_color, s.icon AS status_icon
+FROM tasks t
+JOIN boards b ON b.id = t.board_id
+JOIN board_statuses s ON s.id = t.status_id
+WHERE t.id = ANY(sqlc.arg('ids')::uuid[]) AND b.relation_titles;
 
 -- name: InsertTaskRelation :execrows
 INSERT INTO task_relations (task_id, related_id, kind, created_by) VALUES ($1, $2, $3, $4)
