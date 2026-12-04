@@ -13,13 +13,17 @@ name: images
 #      the web of a release roll out together.
 #   5. agents: build apps/server/Dockerfile.sipreg and Dockerfile.ivr and push them the same way (tag = the
 #      commit SHA, digest in the run summary); not part of the deployment — devops rolls them out.
+#   6. record: wait until production answers this commit on /api/version, then post the release onto the
+#      CBF board (tools/release-record.py, CBF-247) so its tasks go Deployed (CBF-253). Skipped without
+#      CALAB_RELEASE_BOT_TOKEN; a rollout that does not show up in 30 min is a warning, not a failure.
 #
 # The production cluster pulls those deployments itself and rolls the digests out (it accepts only
 # deployments created by this workflow for commits on main). This workflow has no access to the
 # cluster. Rollback: re-run an older successful run of this workflow.
 #
 # Repository secrets (masked in the public logs): HARBOR_USER / HARBOR_PASSWORD — Harbor robot with push to
-# the calab project of cr.shds.io. cr.shds.io resolves to a private address publicly; the VK ingress
+# the calab project of cr.shds.io; CALAB_RELEASE_BOT_TOKEN — a Calab bot with EDIT_TASKS on the CBF board
+# (optional: without it the record job skips itself). cr.shds.io resolves to a private address publicly; the VK ingress
 # publishes only the calab and gpu projects, so each job pins it in /etc/hosts.
 
 on:
@@ -295,3 +299,42 @@ jobs:
               production_environment: true, payload: {api: $api, web: $web},
               description: "api + web images"
             }' | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq '"deployment \(.id) for \(.sha[0:12])"'
+
+  # The deployment as a board release, once production really serves it (CBF-253). The cluster reports
+  # no deployment status, so the live /api/version (its `commit` is the first 12 chars of the SHA) is the
+  # signal; a newer commit that already contains this one counts as deployed too. While it waits, a newer
+  # tag's run of this workflow queues behind it (the `images` concurrency group) — at most 30 minutes.
+  record:
+    needs: [deploy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      CALAB_RELEASE_BOT_TOKEN: ${{ secrets.CALAB_RELEASE_BOT_TOKEN }}
+      CALAB_API_URL: https://app.calab.io
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0          # the release range: commits since the board's previous release
+          persist-credentials: false
+
+      - name: wait for the rollout
+        id: live
+        run: |
+          if [ -z "$CALAB_RELEASE_BOT_TOKEN" ]; then echo "record: skipped, no CALAB_RELEASE_BOT_TOKEN"; exit 0; fi
+          for i in $(seq 1 90); do
+            live="$(curl -fsS -m 10 "$CALAB_API_URL/api/version" | jq -r '.commit // empty' || true)"
+            if [ -n "$live" ] && full="$(git rev-parse -q --verify "$live^{commit}")" \
+               && git merge-base --is-ancestor "$SHA" "$full"; then
+              echo "production serves $live (contains ${SHA:0:12})"
+              echo "ok=1" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            sleep 20
+          done
+          echo "::warning::production did not serve ${SHA:0:12} within 30 min; record by hand: tools/release-record.py $SHA ${TAG#v}"
+
+      - name: record the release
+        if: steps.live.outputs.ok == '1'
+        run: python3 tools/release-record.py "$SHA" "${TAG#v}" --env-file /dev/null
