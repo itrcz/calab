@@ -37,7 +37,9 @@ workspaces          id, slug (unique), name, icon_file_id, visibility ('private'
                     default_max_streams (3), default_camera_limit (6), default_join_leave_sound_max (10, 0..99),
                     storage_quota_bytes (10 GB), storage_used_bytes (0),
                     time_format ('auto'|'h24'|'h12', 'auto') — формат часов для всех времён в пространстве (docs/09 #73; PATCH — MANAGE_WORKSPACE),
-                    owner_sees_private (false) — «Владелец видит приватное» (миграция 00097; PATCH — только владелец)
+                    owner_sees_private (false) — «Владелец видит приватное» (миграция 00097; PATCH — только владелец),
+                    crr_enabled, crr_default_new_rooms, crr_audio_keep_days (30), crr_text_keep_days (365, NULL — бессрочно),
+                    meeting_autorecord — постоянная запись комнат (ADR-0181, миграция 00172; см. раздел ниже)
 workspace_audit     id, workspace_id, actor_id?, kind ('owner_sees_private_on'|'owner_sees_private_off'|'take_over'),
                     subject_type? ('room'|'board'|'disk_item'|'wiki_page'|'canvas_item'), subject_id?, previous_owner_id?, created_at
                     — журнал решений о приватном (только id, без названий; GET …/audit — владелец или VIEW_JOURNALS)
@@ -334,6 +336,17 @@ const CANVAS_BITS = {
   WRITE:  1n << 42n,  // новые папки и холсты; правка содержимого холста, где есть WRITE; у участника по умолчанию
   MANAGE: 1n << 43n,  // структура любого элемента, срок корзины, очистка всей корзины; включает VIEW + WRITE
 } as const;
+
+// Переговоры (ADR-0181 §6.4, миграция 00172): первый комнатный бит ≥ 32. Вне ALL_PERMISSIONS —
+// ADMINISTRATOR его не даёт, по умолчанию его нет ни у кого; ходит в переопределениях комнаты
+// (ROOM_OVERRIDE_PERMISSIONS / perm.RoomOverride = RoomOnly | бит), в т. ч. у админа. Владелец
+// пространства — на публичных комнатах всегда, на приватных — только с owner_sees_private; бит ролей
+// на приватную комнату не действует (только allow-переопределение комнаты); гостям и ботам — никогда.
+// Выдаёт и снимает (роль, назначение роли, переопределение комнаты) только владелец — 403 OWNER_ONLY;
+// каждое изменение — `grant` в room_recording_policy_log. Векторы `conversations (ADR-0181)`.
+const CONVERSATION_BITS = {
+  VIEW: 1n << 44n,    // все переговоры комнаты: текст, саммари, поиск, звук (участник читает услышанное и без бита)
+} as const;
 ```
 
 Дефолты встроенных ролей — в таблице «Роли workspace» выше (права `member`/`guest` редактируются).
@@ -357,6 +370,9 @@ for role in roles sorted by position ASC:            (младшие первы�
     perms &= ~roleOverride[role].deny;  perms |= roleOverride[role].allow
 perms &= ~userOverride.deny;  perms |= userOverride.allow   (персональное — приоритетнее всех ролей)
 if !(perms & VIEW_ROOM) → 0
+perms |= VIEW_CONVERSATIONS по своему правилу (ADR-0181): мимо `ADMINISTRATOR → all`; гость/бот — нет;
+         владелец — да (на приватной — только с owner_sees_private); иначе бит ролей (на приватной — 0),
+         затем переопределения ролей и личное, как выше
 ```
 
 `ADMINISTRATOR`, `MANAGE_WORKSPACE`, `MANAGE_NICKNAMES`, `MANAGE_ROLES`, `MANAGE_STICKERS`, `CREATE_TEMP_ROOMS` и семь битов ADR-0048 (`WorkspaceOnly` / `WORKSPACE_ONLY_PERMISSIONS`) — только уровень пространства (и в переопределениях досок тоже игнорируются), в переопределениях комнаты запрещены (API отвечает `422`), а `computePermissions` их в переопределениях игнорирует (`allow`/`deny` маскируются `RoomOnly` / `ROOM_ONLY_PERMISSIONS`). `INVITE_MEMBERS` / `INVITE_GUESTS` (ADR-0043) и `PLACE_CALLS` (ADR-0046) — и на ролях, и в переопределениях комнаты; гостям сервер их не даёт по роли, что бы ни стояло в битах. Цель `role` в `room_permissions` — id роли (миграция 00021 перевела `member`/`guest` на id встроенных; API по-прежнему принимает имена встроенных ролей и сохраняет их id).
@@ -413,6 +429,7 @@ roomAdmin           = MUTE_MEMBERS (позволяет серверные mute/r
   | Страницы Wiki, живые (ADR-0096) | 10 | 50 | 500 | ∞ |
   | SSO, каталог, OAuth-провайдер (`corporate_identity`, ADR-0113) | — | — | есть | грант оператора |
   | AI-функции: AI интеграция, умная задача (`ai`, CBF-69) | — | — | есть | по `PLAN_*_LIMITS` |
+  | Постоянная запись комнат (`continuous_recording`, ADR-0181) | — | — | есть | по `PLAN_*_LIMITS` |
   | CalDAV | — | есть | есть | есть |
   | Режим музыканта (ADR-0052) | — | есть | есть | есть |
   | Согласование задач (ADR-0049) | — | — | есть | есть |
@@ -496,6 +513,16 @@ roomAdmin           = MUTE_MEMBERS (позволяет серверные mute/r
 - **Жизнь записи** (`room_recordings.status`): `pending` (строка до старта egress) → `recording` (egress идёт; стоп — `stopped_at`/`stop_reason`, строка остаётся `recording`, пока egress не отдаст файл) → `uploading` (файл на томе, очередь) → `processing` (загружено, GPTunneL распознаёт; `web_url`) → `done` (файл удалён) | `failed` (`error`). Авто-стоп: 3 ч 58 мин (GPTunneL принимает ≤ 4 ч / ≤ 4 ГБ; сверх — `failed: too_large` без загрузки), звонок пуст 2 мин, комната запретила запись. Файлы `failed` удаляются через 7 дней (janitor), бесхозные `.mp4` — через 8.
 - **Воркер**: один на кластер (блокировка Valkey `rec:worker`), очередь — строки `uploading|processing` с `next_at` (захват сдвигает `next_at` на аренду 15 мин). Загрузка — кусками 8 МБ с `Content-Range`, докачка по `Upload-Offset`/409/HEAD, ретраи с backoff 30 с → 30 мин ≤ 24 ч; опрос статуса 20 с → 5 мин ≤ 2 ч (`timeout`). Reconcile (раз в 15 с): строки без живого egress забираются (файл есть → загрузка, нет → `failed`), `pending` старше 2 мин падают, наши egress без строки останавливаются.
 - **Пересланная карточка** (ADR-0033 §4): копия — тоже `kind = system` с тем же `payload`; `System.Update` обновляет и живые копии (`forwarded_from = message_id`), сохранённое аудио прикрепляется и к ним; транскрипт отдаётся и в комнате с живой копией (`RecordingVisibleInRoom`); удалить/повторить — только из комнаты записи.
+
+## Постоянная запись комнат (ADR-0181, миграция 00172) — этап 3a
+
+Пока только настройки и схема; рекордер, приём фраз, ASR, переговоры и раздел «Переговоры» — следующие этапы.
+
+- **Режим комнаты** — `Room.recording_mode`, считает `crr.Mode` (одна функция, Go): ничего, если выключен `CRR_ENABLED` (по умолчанию `off`) или пространства нет в `CRR_WORKSPACES` (пусто — все), комната не голосовая (DM, полки, задачи, текст), архивная или `allow_recording = false`. Временная — режим B (`MEETING_AUTO`): `rooms.meeting_autorecord`, иначе `workspaces.meeting_autorecord`. Постоянная — режим A (`CONTINUOUS`): нужен ключ `crr_enabled` и тариф с `PlanLimits.continuous_recording` (Business; положительный флаг как `ai`, переопределение Team / Business его не меняет), затем `rooms.continuous_recording`, а без него — `crr_default_new_rooms`, только для публичной (приватная без своего значения не пишется). Режим не хранится; смена приходит `ROOM_UPDATE`.
+- **Поля**: `rooms.continuous_recording` / `meeting_autorecord` (NULL — как пространство). Миграция зафиксировала существующие постоянные голосовые в `false`; включение ключа фиксирует в `false` наследующие постоянные голосовые; `make-permanent` тоже ставит `false`.
+- **API**: `PATCH /api/rooms/{id}` `continuous_recording` (`RecordingSetting INHERIT|ON|OFF`; только постоянные голосовые, иначе `422`) — `MANAGE_RECORDINGS` (на приватной — бит самих ролей), без `MANAGE_ROOM`, если в запросе больше ничего; `meeting_autorecord` — только временные голосовые, `MANAGE_ROOM` или создатель. `PATCH /api/workspaces/{id}`: `crr_enabled` — только владелец (`403 OWNER_ONLY`), включение — `409 CRR_NOT_AVAILABLE` без Business или при выключенном переключателе; `crr_default_new_rooms`, `meeting_autorecord`, сроки (`crr_audio_keep_days` 1..3650, `crr_text_keep_days` 0 = бессрочно или 1..3650, звук не дольше текста) — `MANAGE_RECORDINGS`; запрос только с ними не требует `MANAGE_WORKSPACE`.
+- **Журнал** `room_recording_policy_log(id, workspace_id, room_id?, actor_id?, kind, before, after, at)`: `workspace_key | default_new_rooms | retention | meeting_autorecord | room | room_meeting_autorecord | grant`, `before/after` — JSON. `GET /api/workspaces/{id}/recording-log?before=&limit=` — владелец или `VIEW_JOURNALS`.
+- **Архив** (пишут следующие этапы): `crr_conversations` (одна `open` на комнату, GIN FTS по `transcript_text`), `crr_phrases` (uuidv7 рекордера, PK `(id, started_at)`, партиции по месяцу `started_at` UTC — `crr_ensure_phrase_partitions(ahead)` создаёт прошлый, текущий и `ahead` следующих; фраза вне партиций отвергается), `crr_room_leases` (`generation` только растёт, строка не удаляется), `crr_agents`, `crr_presence` (интервалы присутствия). Удаление комнаты уносит её архив каскадом.
 
 ## Звонки (ADR-0034)
 
