@@ -105,7 +105,7 @@ func (s *Service) conversations(ctx context.Context, tx pgx.Tx, req *request, sc
 
 // convFilterSQL is the filters' condition over remark p / conversation c (at: the column of the
 // start the dates bound).
-func convFilterSQL(req *request, b conversations.Bound, at string, a *boards.Args) string {
+func convFilterSQL(req *request, b *conversations.Bound, at string, a *boards.Args) string {
 	sql := ""
 	if req.conv.from != nil {
 		sql += " AND " + at + " >= " + a.Add(*req.conv.from)

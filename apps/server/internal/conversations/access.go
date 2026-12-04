@@ -55,73 +55,101 @@ type Arg func(any) string
 // placeholders. Every read of the archive — the lists, a conversation, a remark's audio, search
 // and (stage 6) RAG — takes its filter from here, in the same WHERE as the rest of the query:
 // nothing is filtered after the fact (ADR-0181 §12.3).
-type Bound struct{ full, heardIn, times, user string }
+type Bound struct {
+	a                           Arg
+	v                           Viewer
+	full, heardIn, times, user string // placeholders, added on first use (an unused one has no type)
+}
 
 // Bind binds the reader's rooms as arguments of a statement.
-func (v Viewer) Bind(a Arg) Bound {
-	user := v.User
-	heard := v.Heard
-	if user == uuid.Nil {
-		heard = nil
+func (v Viewer) Bind(a Arg) *Bound {
+	if v.User == uuid.Nil {
+		v.Heard = nil
 	}
-	if heard == nil {
-		heard = []uuid.UUID{}
+	return &Bound{a: a, v: v}
+}
+
+func orEmpty(ids []uuid.UUID) []uuid.UUID {
+	if ids == nil {
+		return []uuid.UUID{}
 	}
-	full, times := v.Full, v.Times
-	if full == nil {
-		full = []uuid.UUID{}
+	return ids
+}
+
+// F, H, T and U are the placeholders of the reader's Full, Heard and Times rooms and their id.
+func (b *Bound) F() string {
+	if b.full == "" {
+		b.full = b.a(orEmpty(b.v.Full)) + "::uuid[]"
 	}
-	if times == nil {
-		times = []uuid.UUID{}
+	return b.full
+}
+
+func (b *Bound) H() string {
+	if b.heardIn == "" {
+		b.heardIn = b.a(orEmpty(b.v.Heard)) + "::uuid[]"
 	}
-	return Bound{full: a(full) + "::uuid[]", heardIn: a(heard) + "::uuid[]", times: a(times) + "::uuid[]", user: a(user) + "::uuid"}
+	return b.heardIn
+}
+
+func (b *Bound) T() string {
+	if b.times == "" {
+		b.times = b.a(orEmpty(b.v.Times)) + "::uuid[]"
+	}
+	return b.times
+}
+
+func (b *Bound) U() string {
+	if b.user == "" {
+		b.user = b.a(b.v.User) + "::uuid"
+	}
+	return b.user
 }
 
 // heard: the reader was in the voice while remark p (crr_phrases) sounded — one of their presence
 // intervals in its conversation overlaps it. «Вышел и вернулся»: two intervals, the gap between
 // them is not heard.
-func (b Bound) heard(p string) string {
-	return "EXISTS (SELECT 1 FROM crr_presence hp WHERE hp.conversation_id = " + p + ".conversation_id AND hp.user_id = " + b.user +
+func (b *Bound) heard(p string) string {
+	return "EXISTS (SELECT 1 FROM crr_presence hp WHERE hp.conversation_id = " + p + ".conversation_id AND hp.user_id = " + b.U() +
 		" AND hp.joined_at < " + p + ".started_at + " + p + ".duration_ms * interval '1 millisecond'" +
 		" AND (hp.left_at IS NULL OR hp.left_at > " + p + ".started_at))"
 }
 
 // Remark: the reader may read remark p (crr_phrases): VIEW_CONVERSATIONS in its room, or they
 // heard it in a room they see.
-func (b Bound) Remark(p string) string {
-	return "(" + p + ".room_id = ANY(" + b.full + ") OR (" + p + ".room_id = ANY(" + b.heardIn + ") AND " + b.heard(p) + "))"
+func (b *Bound) Remark(p string) string {
+	return "(" + p + ".room_id = ANY(" + b.F() + ") OR (" + p + ".room_id = ANY(" + b.H() + ") AND " + b.heard(p) + "))"
 }
 
 // someHeard: the reader heard at least one remark of conversation c.
-func (b Bound) someHeard(c string) string {
+func (b *Bound) someHeard(c string) string {
 	return "EXISTS (SELECT 1 FROM crr_phrases sp WHERE sp.conversation_id = " + c + ".id AND " + b.heard("sp") + ")"
 }
 
 // allHeard: the reader heard every remark of conversation c (and there is one) — present from
 // the first remark to the last: the summary and the whole audio are then no more than they heard.
-func (b Bound) allHeard(c string) string {
+func (b *Bound) allHeard(c string) string {
 	return "(" + b.someHeard(c) + " AND NOT EXISTS (SELECT 1 FROM crr_phrases ap WHERE ap.conversation_id = " + c + ".id AND NOT " + b.heard("ap") + "))"
 }
 
 // Readable: the reader may read something of conversation c (crr_conversations) — all of it, or
 // the remarks they heard. Deleted conversations never.
-func (b Bound) Readable(c string) string {
-	return "(" + c + ".deleted_at IS NULL AND (" + c + ".room_id = ANY(" + b.full + ") OR (" + c + ".room_id = ANY(" + b.heardIn + ") AND " + b.someHeard(c) + ")))"
+func (b *Bound) Readable(c string) string {
+	return "(" + c + ".deleted_at IS NULL AND (" + c + ".room_id = ANY(" + b.F() + ") OR (" + c + ".room_id = ANY(" + b.H() + ") AND " + b.someHeard(c) + ")))"
 }
 
 // Listed: conversation c shows up for the reader — readable, or its times for MANAGE_RECORDINGS.
-func (b Bound) Listed(c string) string {
-	return "(" + c + ".deleted_at IS NULL AND (" + c + ".room_id = ANY(" + b.full + ") OR " + c + ".room_id = ANY(" + b.times + ") OR (" +
-		c + ".room_id = ANY(" + b.heardIn + ") AND " + b.someHeard(c) + ")))"
+func (b *Bound) Listed(c string) string {
+	return "(" + c + ".deleted_at IS NULL AND (" + c + ".room_id = ANY(" + b.F() + ") OR " + c + ".room_id = ANY(" + b.T() + ") OR (" +
+		c + ".room_id = ANY(" + b.H() + ") AND " + b.someHeard(c) + ")))"
 }
 
 // Access is the reader's ConversationAccess of conversation c as an integer expression (0 = none).
-func (b Bound) Access(c string) string {
+func (b *Bound) Access(c string) string {
 	return "(CASE WHEN " + c + ".deleted_at IS NOT NULL THEN 0" +
-		" WHEN " + c + ".room_id = ANY(" + b.full + ") THEN " + itoa(v1.ConversationAccess_CONVERSATION_ACCESS_FULL) +
-		" WHEN " + c + ".room_id = ANY(" + b.heardIn + ") AND " + b.allHeard(c) + " THEN " + itoa(v1.ConversationAccess_CONVERSATION_ACCESS_FULL) +
-		" WHEN " + c + ".room_id = ANY(" + b.heardIn + ") AND " + b.someHeard(c) + " THEN " + itoa(v1.ConversationAccess_CONVERSATION_ACCESS_PARTIAL) +
-		" WHEN " + c + ".room_id = ANY(" + b.times + ") THEN " + itoa(v1.ConversationAccess_CONVERSATION_ACCESS_TIMES) +
+		" WHEN " + c + ".room_id = ANY(" + b.F() + ") THEN " + itoa(v1.ConversationAccess_CONVERSATION_ACCESS_FULL) +
+		" WHEN " + c + ".room_id = ANY(" + b.H() + ") AND " + b.allHeard(c) + " THEN " + itoa(v1.ConversationAccess_CONVERSATION_ACCESS_FULL) +
+		" WHEN " + c + ".room_id = ANY(" + b.H() + ") AND " + b.someHeard(c) + " THEN " + itoa(v1.ConversationAccess_CONVERSATION_ACCESS_PARTIAL) +
+		" WHEN " + c + ".room_id = ANY(" + b.T() + ") THEN " + itoa(v1.ConversationAccess_CONVERSATION_ACCESS_TIMES) +
 		" ELSE 0 END)"
 }
 

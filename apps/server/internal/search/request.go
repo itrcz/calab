@@ -83,7 +83,9 @@ type convFilters struct {
 	key      string // the filters as given (the cursor's hash)
 }
 
-func (f convFilters) any() bool { return f.from != nil || f.to != nil || len(f.people) > 0 || f.room != nil }
+func (f convFilters) any() bool {
+	return f.from != nil || f.to != nil || len(f.people) > 0 || f.room != nil
+}
 
 func parseConvFilters(v url.Values) (convFilters, error) {
 	var f convFilters

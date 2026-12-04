@@ -141,13 +141,13 @@ func parseFilters(r *http.Request) (filters, error) {
 // PeopleSQL: conversation c has one of people — any of its people for a reader of everything,
 // else an author of a remark the reader may read (a partial reader learns nobody else's presence;
 // a reader of the times only, nobody).
-func (b Bound) PeopleSQL(c, people string) string {
-	return "((" + c + ".room_id = ANY(" + b.full + ") AND " + c + ".participant_ids && " + people + "::uuid[]) OR EXISTS (SELECT 1 FROM crr_phrases fp WHERE fp.conversation_id = " +
+func (b *Bound) PeopleSQL(c, people string) string {
+	return "((" + c + ".room_id = ANY(" + b.F() + ") AND " + c + ".participant_ids && " + people + "::uuid[]) OR EXISTS (SELECT 1 FROM crr_phrases fp WHERE fp.conversation_id = " +
 		c + ".id AND fp.author_user_id = ANY(" + people + "::uuid[]) AND " + b.Remark("fp") + "))"
 }
 
 // convColumns are the columns of a conversation row as listed: the access and what it may show.
-func convColumns(b Bound) string {
+func convColumns(b *Bound) string {
 	return "c.id, c.workspace_id, c.room_id, c.started_at, c.ended_at, c.speech_ms, c.status, c.has_external, c.summary, c.audio_deleted_at IS NOT NULL, c.participant_ids, " +
 		b.Access("c") + ", " +
 		"(SELECT count(*) FROM crr_phrases rp WHERE rp.conversation_id = c.id AND " + b.Remark("rp") + "), " +
