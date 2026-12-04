@@ -799,12 +799,15 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
   const mine = useMemo(() => (labels ?? []).filter((l) => labelIds.includes(l.id)), [labels, labelIds]);
   const menu = useBoardsUi((s) => (s.menu?.taskId === task.id ? s.menu.kind : null));
   const req = (k: string): { open?: boolean; onOpenChange?: (v: boolean) => void } => (menu === k ? { open: true, onOpenChange: (v) => !v && useBoardsUi.getState().closeMenu() } : {});
+  // The status menu is store-driven on a click too (CBF-252): the «время в статусе» tip steps
+  // aside for it, and the click and the S hotkey share one path.
+  const statusReq = { open: menu === 'status', onOpenChange: (v: boolean) => (v ? useBoardsUi.getState().openMenu(task.id, 'status') : useBoardsUi.getState().closeMenu()) };
   return (
     <section className={cx('flex flex-col gap-0.5', !bare && 'rounded-[var(--radius-card)] border border-line p-2')} aria-label={t('boards.properties')} data-testid="task-properties">
       {task.createdBy ? <AuthorProp task={task} /> : null}
       <Prop label={t('boards.f.status')}>
         <StatusSpansTip taskId={task.id}>
-          <StatusMenu boardId={task.boardId} value={task.statusId} blocked={blocked} blockedNote={blockedNote} overridable={manage} onPick={(s) => void pickStatus(task.id, s, manage)} {...req('status')}>
+          <StatusMenu boardId={task.boardId} value={task.statusId} blocked={blocked} blockedNote={blockedNote} overridable={manage} onPick={(s) => void pickStatus(task.id, s, manage)} {...statusReq}>
             <button type="button" disabled={!canEdit} className={valueBtn} data-testid="prop-status">
               <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} /> <span className="truncate">{status?.name ?? ''}</span>
             </button>

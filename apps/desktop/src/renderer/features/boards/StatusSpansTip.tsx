@@ -7,20 +7,30 @@ import { t } from '../../i18n';
 import { formatSpan, spanRows } from '../../lib/boards/statusSpans';
 import { loadStatusSpans } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
+import { useBoardsUi } from '../../stores/boardsUi';
 import { StatusIcon } from './visuals';
 
 /**
  * «Время в статусе»: the hover tooltip of a task's status — the statuses the task has been
  * through and how long it stayed in each, the current one first with a running clock
- * (a 30 s tick while the tooltip is open; the content mounts only then). The click stays on the
+ * (a 30 s tick while the tooltip is open; the content mounts only then). It opens downward,
+ * the side the status menu takes under the same plate (CBF-252). The click stays on the
  * plate under it: the tooltip is not interactive. Touch never opens it (the Tip's behaviour).
  */
 
 export function StatusSpansTip({ taskId, children }: { taskId: string; children: ReactNode }): ReactNode {
-  return (
+  // The task's status menu is open (a click and the S hotkey both go through the store, so this
+  // covers both): no Tip at all — the plate stands bare under the menu instead of the tooltip
+  // hanging over it (and eating the first Esc through its own dismissable layer).
+  const hidden = useBoardsUi((s) => s.menu !== null && s.menu.kind === 'status' && s.menu.taskId === taskId);
+  const plate = (
     // The span is the Tip's trigger: the menu inside keeps its own popover trigger untouched.
-    <Tip label={<SpansBody taskId={taskId} />} block>
-      <span className="inline-flex min-w-0 max-w-full">{children}</span>
+    <span className="inline-flex min-w-0 max-w-full">{children}</span>
+  );
+  if (hidden) return plate;
+  return (
+    <Tip label={<SpansBody taskId={taskId} />} side="bottom" block>
+      {plate}
     </Tip>
   );
 }
