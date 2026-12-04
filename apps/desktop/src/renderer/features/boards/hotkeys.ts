@@ -190,3 +190,8 @@ export function digitOf(e: Pick<KeyLike, 'code' | 'key'>): number {
   const m = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
   return m ? Number(m[1]) : 0;
 }
+
+/** The letter of a hotkey's first chord («S» of `status`), for the key cap in its menu's search field. */
+export function keyOf(id: BoardHotkeyId): string {
+  return BOARD_HOTKEYS.find((h) => h.id === id)?.chords[0]?.code.replace(/^Key/, '') ?? '';
+}
