@@ -40,7 +40,7 @@ const (
 	SearchType_SEARCH_TYPE_DISK          SearchType = 9  // live Disk folders and files the caller sees (DISK_VIEW), by name
 	SearchType_SEARCH_TYPE_CANVAS        SearchType = 10 // live canvases and folders the caller sees (CANVAS_VIEW), by name and text
 	// Remarks of recorded conversations the caller may read (ADR-0181 §5.5, §6.4), newest first;
-	// without q (with a filter, type=conversations only): the conversations themselves.
+	// without q (type=conversations only): the conversations themselves.
 	SearchType_SEARCH_TYPE_CONVERSATIONS SearchType = 11
 )
 
@@ -184,8 +184,8 @@ type SearchRequest struct {
 	// Filters of the conversations section (ADR-0181 §5.5; other sections ignore them), query
 	// names from, to, people, room. from / to: RFC 3339, the remark's start (the conversation's
 	// without q); people: comma-separated user ids — the remark's author or a person in the voice of
-	// its conversation; room: one room id. With type=conversations and any filter, q may be empty:
-	// the section lists the conversations by the filters, newest first.
+	// its conversation; room: one room id. With type=conversations q may be empty: the section
+	// lists the conversations by the filters, newest first.
 	From          string `protobuf:"bytes,8,opt,name=from,proto3" json:"from,omitempty"`
 	To            string `protobuf:"bytes,9,opt,name=to,proto3" json:"to,omitempty"`
 	People        string `protobuf:"bytes,10,opt,name=people,proto3" json:"people,omitempty"`

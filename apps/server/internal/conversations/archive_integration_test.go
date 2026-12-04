@@ -43,7 +43,7 @@ func (e *env) archiveFixture() archiveFixture {
 		e.exec(`INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'member')`, e.ws, u)
 	}
 	t0 := time.Now().Add(-2 * time.Hour).Truncate(time.Minute)
-	at := func(min float64) time.Time { return t0.Add(time.Duration(min * float64(time.Minute))) }
+	at := func(m float64) time.Time { return t0.Add(time.Duration(m * float64(time.Minute))) }
 	e.exec(`INSERT INTO crr_conversations (id, workspace_id, room_id, started_at, ended_at, last_speech_at, speech_ms, participant_ids, has_external, status, summary, transcript_text)
 		VALUES ($1, $2, $3, $4, $5, $5, 20000, $6, true, 'done', 'Итог: решили выпустить релиз', 'текст')`,
 		f.conv, e.ws, e.room, at(1), at(50.1), []uuid.UUID{e.alice, f.carol, f.dave, f.erin, f.frank, e.bob})

@@ -26,7 +26,7 @@ enum SearchType {
   SEARCH_TYPE_DISK = 9;          // live Disk folders and files the caller sees (DISK_VIEW), by name
   SEARCH_TYPE_CANVAS = 10;       // live canvases and folders the caller sees (CANVAS_VIEW), by name and text
   // Remarks of recorded conversations the caller may read (ADR-0181 §5.5, §6.4), newest first;
-  // without q (with a filter, type=conversations only): the conversations themselves.
+  // without q (type=conversations only): the conversations themselves.
   SEARCH_TYPE_CONVERSATIONS = 11;
 }
 
@@ -67,8 +67,8 @@ message SearchRequest {
   // Filters of the conversations section (ADR-0181 §5.5; other sections ignore them), query
   // names from, to, people, room. from / to: RFC 3339, the remark's start (the conversation's
   // without q); people: comma-separated user ids — the remark's author or a person in the voice of
-  // its conversation; room: one room id. With type=conversations and any filter, q may be empty:
-  // the section lists the conversations by the filters, newest first.
+  // its conversation; room: one room id. With type=conversations q may be empty: the section
+  // lists the conversations by the filters, newest first.
   string from = 8;
   string to = 9;
   string people = 10;
