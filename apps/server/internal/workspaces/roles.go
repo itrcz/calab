@@ -485,15 +485,17 @@ func mayAssignRoles(actor perm.Member) bool {
 }
 
 // checkAssignable: may actor give or take role rr (ADR-0026 hierarchy)? Roles with billing bits
-// are the owner's (ADR-0087); the others only below the actor's highest role and, for a
-// non-admin, with no bits beyond the actor's own. The built-in rules are the caller's.
-func checkAssignable(actor perm.Member, rr sqlc.WorkspaceRole) error {
+// are the owner's (ADR-0087), and so are the roles carrying VIEW_CONVERSATIONS — in their own
+// bits or through a room override (conv, ADR-0181 §6.4: otherwise an administrator would take
+// the role a room lets read its conversations); the others only below the actor's highest role
+// and, for a non-admin, with no bits beyond the actor's own. The built-in rules are the caller's.
+func checkAssignable(actor perm.Member, rr sqlc.WorkspaceRole, conv conversationRoles) error {
 	bits := perm.Bits(uint64(rr.Permissions)) //nolint:gosec // bit mask round-trip
 	own := actor.Workspace()
 	switch {
 	case bits&perm.Billing != 0 && actor.Role != perm.RoleOwner:
 		return httpx.Forbidden("only the owner can assign or remove roles with billing permissions")
-	case bits&perm.ViewConversations != 0 && actor.Role != perm.RoleOwner:
+	case conv.carries(rr) && actor.Role != perm.RoleOwner:
 		return httpx.Forbidden("only the owner can assign or remove roles with VIEW_CONVERSATIONS").WithDetails(rooms.ReasonOwnerOnly, 0, 0)
 	case !above(actor, rr.Position):
 		return httpx.Forbidden("cannot assign roles at or above your highest role")
@@ -526,6 +528,10 @@ func inviteRoles(r *http.Request, q *sqlc.Queries, wsID uuid.UUID, ids []string)
 	if err != nil {
 		return nil, err
 	}
+	conv, err := loadConversationRoles(r.Context(), q, wsID)
+	if err != nil {
+		return nil, err
+	}
 	for _, s := range ids {
 		id, err := uuid.Parse(s)
 		if err != nil {
@@ -541,7 +547,7 @@ func inviteRoles(r *http.Request, q *sqlc.Queries, wsID uuid.UUID, ids []string)
 		if rows[i].Builtin != nil {
 			return nil, httpx.Validation("roleIds", "built-in roles are not given by an invitation")
 		}
-		if err := checkAssignable(actor, rows[i]); err != nil {
+		if err := checkAssignable(actor, rows[i], conv); err != nil {
 			return nil, err
 		}
 		out = append(out, id)
@@ -596,6 +602,10 @@ func (h *Handlers) setMemberRoles(w http.ResponseWriter, r *http.Request) error 
 		byID := make(map[uuid.UUID]sqlc.WorkspaceRole, len(rows))
 		for _, rr := range rows {
 			byID[rr.ID] = rr
+		}
+		conv, err := loadConversationRoles(r.Context(), q, wsID)
+		if err != nil {
+			return err
 		}
 		for id := range want {
 			if _, ok := byID[id]; !ok {
@@ -656,7 +666,7 @@ func (h *Handlers) setMemberRoles(w http.ResponseWriter, r *http.Request) error 
 			case b == perm.RoleAdmin && want[id] && tu.IsBot:
 				return errBotAdmin
 			}
-			if err := checkAssignable(actor, rr); err != nil {
+			if err := checkAssignable(actor, rr, conv); err != nil {
 				return err
 			}
 			if perm.Bits(uint64(rr.Permissions))&perm.Billing != 0 && want[id] && tu.IsBot { //nolint:gosec // bit mask
@@ -697,7 +707,7 @@ func (h *Handlers) setMemberRoles(w http.ResponseWriter, r *http.Request) error 
 				if err := q.AddMemberRole(r.Context(), sqlc.AddMemberRoleParams{WorkspaceID: wsID, UserID: target, RoleID: id}); err != nil {
 					return err
 				}
-				if err := logMemberGrant(r.Context(), q, wsID, uid(r), target, byID[id], true); err != nil {
+				if err := logMemberGrant(r.Context(), q, wsID, uid(r), target, byID[id], conv, true); err != nil {
 					return err
 				}
 			}
@@ -707,7 +717,7 @@ func (h *Handlers) setMemberRoles(w http.ResponseWriter, r *http.Request) error 
 				if err := q.RemoveMemberRole(r.Context(), sqlc.RemoveMemberRoleParams{WorkspaceID: wsID, UserID: target, RoleID: id}); err != nil {
 					return err
 				}
-				if err := logMemberGrant(r.Context(), q, wsID, uid(r), target, byID[id], false); err != nil {
+				if err := logMemberGrant(r.Context(), q, wsID, uid(r), target, byID[id], conv, false); err != nil {
 					return err
 				}
 			}

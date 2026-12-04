@@ -304,21 +304,34 @@ func TestViewConversationsGrants(t *testing.T) {
 		t.Fatal("the bit outlived its role")
 	}
 
+	// A role a room override gives the bit to is the owner's to assign too: an administrator
+	// would otherwise take the role and read the room.
+	o.must(200, "PUT", pub, &v1.SetRoomPermissionsRequest{Overrides: []*v1.RoomPermissionOverride{userOv(bob.id, vc), roleOv(plain.GetId(), vc, 0)}}, nil)
+	crrWant(t, "admin assigns a role with a room allow of the bit", bob, "PUT", "/api/workspaces/"+wid+"/members/"+carol.id+"/roles",
+		&v1.SetMemberRolesRequest{RoleIds: []string{plain.GetId()}}, 403, "OWNER_ONLY")
+	if has(carol, room.GetId()) {
+		t.Fatal("the refused role gave the bit")
+	}
+	if st, _ := setMemberRoles(o, wid, carol.id, plain.GetId()); st != 200 || !has(carol, room.GetId()) {
+		t.Fatalf("owner assigns the role with a room allow: %d", st)
+	}
+
 	var grants []string
 	for _, e := range crrLog(t, o, wid) {
 		if e.GetKind() == crr.KindGrant {
 			grants = append(grants, e.GetAfter())
 		}
 	}
-	// Created, assigned, the room allow, deleted (newest first).
-	if len(grants) != 4 {
+	// Created, assigned, the room allow, deleted, the role's room allow, its assignment (newest
+	// first).
+	if len(grants) != 6 {
 		t.Fatalf("grant entries: %v", grants)
 	}
 	var del struct {
 		RoleID            string `json:"role_id"`
 		ViewConversations bool   `json:"view_conversations"`
 	}
-	if json.Unmarshal([]byte(grants[0]), &del) != nil || del.RoleID != aud.GetId() || del.ViewConversations {
-		t.Fatalf("delete entry: %s", grants[0])
+	if json.Unmarshal([]byte(grants[2]), &del) != nil || del.RoleID != aud.GetId() || del.ViewConversations {
+		t.Fatalf("delete entry: %s", grants[2])
 	}
 }

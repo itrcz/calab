@@ -3,6 +3,7 @@ package workspaces
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -73,8 +74,9 @@ func checkRecording(req *v1.UpdateWorkspaceRequest, bits perm.Bits, role perm.Ro
 // applyRecording runs inside the update's transaction, before UpdateWorkspace: it locks the
 // workspace, checks the key's availability, refuses audio kept longer than text, freezes the
 // rooms that follow the workspace when the key goes on and journals every change. It returns
-// the workspace as it was.
-func applyRecording(ctx context.Context, q *sqlc.Queries, wsID, actor uuid.UUID, p sqlc.UpdateWorkspaceParams) (sqlc.Workspace, error) {
+// the workspace as it was; frozen receives the rooms the key fixed to «off» (their
+// continuous_recording changed: ROOM_UPDATE).
+func applyRecording(ctx context.Context, q *sqlc.Queries, wsID, actor uuid.UUID, p sqlc.UpdateWorkspaceParams, frozen *[]uuid.UUID) (sqlc.Workspace, error) {
 	cur, err := q.GetWorkspaceForUpdate(ctx, wsID)
 	if err != nil {
 		return sqlc.Workspace{}, err
@@ -90,7 +92,7 @@ func applyRecording(ctx context.Context, q *sqlc.Queries, wsID, actor uuid.UUID,
 				WithDetails(ReasonCRRNotAvailable, 0, 0)
 		}
 		// Rooms that existed before the key keep recording off unless set (ADR-0181 §6.2).
-		if _, err := q.FreezeInheritedRecording(ctx, &wsID); err != nil {
+		if *frozen, err = q.FreezeInheritedRecording(ctx, &wsID); err != nil {
 			return sqlc.Workspace{}, err
 		}
 	}
@@ -142,8 +144,9 @@ func sameDays(a, b *int32) bool {
 }
 
 // recordingRoomUpdates returns ROOM_UPDATE for every voice room of the workspace whose effective
-// recording changed between the workspace rows was and now (Room.recording_mode).
-func recordingRoomUpdates(ctx context.Context, q *sqlc.Queries, was, now sqlc.Workspace) ([]*v1.DispatchEvent, error) {
+// recording changed between the workspace rows was and now (Room.recording_mode), and for the
+// rooms the key fixed to «off» (frozen: Room.continuous_recording).
+func recordingRoomUpdates(ctx context.Context, q *sqlc.Queries, was, now sqlc.Workspace, frozen []uuid.UUID) ([]*v1.DispatchEvent, error) {
 	before, after := crr.EnvOf(ctx, was), crr.EnvOf(ctx, now)
 	rs, err := q.ListRooms(ctx, now.ID)
 	if err != nil {
@@ -151,7 +154,7 @@ func recordingRoomUpdates(ctx context.Context, q *sqlc.Queries, was, now sqlc.Wo
 	}
 	var changed []sqlc.Room
 	for _, r := range rs {
-		if r.Type == "voice" && crr.RoomMode(r, before) != crr.RoomMode(r, after) {
+		if r.Type == "voice" && (crr.RoomMode(r, before) != crr.RoomMode(r, after) || slices.Contains(frozen, r.ID)) {
 			changed = append(changed, r)
 		}
 	}
@@ -235,9 +238,35 @@ type memberGrant struct {
 	Assigned bool   `json:"assigned"`
 }
 
-// logMemberGrant journals a role with VIEW_CONVERSATIONS given to or taken from a member.
-func logMemberGrant(ctx context.Context, q *sqlc.Queries, wsID, actor, user uuid.UUID, rr sqlc.WorkspaceRole, assigned bool) error {
-	if !perm.Bits(uint64(rr.Permissions)).Has(perm.ViewConversations) { //nolint:gosec // bit mask round-trip
+// conversationRoles are the roles that carry VIEW_CONVERSATIONS not in their own bits but through
+// a room override (an allow or a deny of the bit for the role, ADR-0181 §6.4): whoever holds such
+// a role reads (or stops reading) that room's conversations, so giving and taking the role is the
+// owner's alone, like a role with the bit (checkAssignable), and is journaled the same way.
+type conversationRoles map[uuid.UUID]bool
+
+func loadConversationRoles(ctx context.Context, q *sqlc.Queries, wsID uuid.UUID) (conversationRoles, error) {
+	ids, err := q.ListConversationOverrideRoles(ctx, wsID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(conversationRoles, len(ids))
+	for _, s := range ids {
+		if id, err := uuid.Parse(s); err == nil {
+			out[id] = true
+		}
+	}
+	return out, nil
+}
+
+// carries reports whether holding role rr changes who has VIEW_CONVERSATIONS: the role's own bit
+// or a room override of it.
+func (c conversationRoles) carries(rr sqlc.WorkspaceRole) bool {
+	return perm.Bits(uint64(rr.Permissions)).Has(perm.ViewConversations) || c[rr.ID] //nolint:gosec // bit mask round-trip
+}
+
+// logMemberGrant journals a role carrying VIEW_CONVERSATIONS (conv) given to or taken from a member.
+func logMemberGrant(ctx context.Context, q *sqlc.Queries, wsID, actor, user uuid.UUID, rr sqlc.WorkspaceRole, conv conversationRoles, assigned bool) error {
+	if !conv.carries(rr) {
 		return nil
 	}
 	return crr.Log(ctx, q, wsID, nil, actor, crr.KindGrant,

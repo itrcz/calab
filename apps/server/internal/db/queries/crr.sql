@@ -4,13 +4,24 @@
 -- The workspace row locked: recording settings compare against it and journal the change.
 SELECT * FROM workspaces WHERE id = $1 FOR UPDATE;
 
--- name: FreezeInheritedRecording :execrows
+-- name: FreezeInheritedRecording :many
 -- The workspace key went on: the permanent voice rooms that existed before keep recording off
 -- unless set explicitly (ADR-0181 §6.2, «никаких сюрпризов»); rooms created later inherit
--- crr_default_new_rooms.
+-- crr_default_new_rooms. Returns the rooms it changed (their ROOM_UPDATE).
 UPDATE rooms SET continuous_recording = false
 WHERE workspace_id = sqlc.arg('workspace_id') AND continuous_recording IS NULL
-  AND type = 'voice' AND expires_at IS NULL;
+  AND type = 'voice' AND expires_at IS NULL
+RETURNING id;
+
+-- name: ListConversationOverrideRoles :many
+-- The roles a room override of the workspace allows or denies VIEW_CONVERSATIONS (1 << 44) to:
+-- holding such a role changes who reads a room's conversations, so giving and taking it is the
+-- workspace owner's alone, like a role with the bit itself (ADR-0181 §6.4).
+SELECT DISTINCT rp.target_id
+FROM room_permissions rp
+JOIN rooms r ON r.id = rp.room_id
+WHERE r.workspace_id = sqlc.arg('workspace_id')::uuid AND rp.target_type = 'role'
+  AND ((rp.allow | rp.deny) & 17592186044416) <> 0;
 
 -- name: InsertRecordingPolicyLog :exec
 INSERT INTO room_recording_policy_log (workspace_id, room_id, actor_id, kind, before, after)

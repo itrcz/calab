@@ -730,11 +730,12 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 	}
 	twoFactorChanged := false
 	var was sqlc.Workspace // before the recording settings changed
+	var frozen []uuid.UUID // rooms the key fixed to «off» (applyRecording)
 	if req.OwnerSeesPrivate != nil || req.RequireTwoFactor != nil || recording {
 		err = h.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 			if recording {
 				var err error
-				if was, err = applyRecording(r.Context(), q, wsID, uid(r), p); err != nil {
+				if was, err = applyRecording(r.Context(), q, wsID, uid(r), p, &frozen); err != nil {
 					return err
 				}
 			}
@@ -783,7 +784,7 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 		h.publishRoomMedia(r.Context(), ws)
 	} else if recording {
 		// Room.recording_mode is effective: the voice rooms whose recording changed.
-		evs, err := recordingRoomUpdates(r.Context(), h.db.Q, was, ws)
+		evs, err := recordingRoomUpdates(r.Context(), h.db.Q, was, ws, frozen)
 		if err != nil {
 			return err
 		}
