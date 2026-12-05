@@ -6,7 +6,7 @@ import { Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { blockedStatusIds } from '../../lib/boards/approvals';
 import { addAssignee, draftsOf, toggleAssignee } from '../../lib/boards/assignees';
-import { archiveTask, copyTaskKey, copyTaskLink, duplicateTask, pickStatus, setAssignees, updateTask } from '../../services/boards';
+import { archiveTask, copyTaskKey, copyTaskLink, duplicateTask, openProjectScreen, pickStatus, setAssignees, updateTask } from '../../services/boards';
 import { featureOn } from '../../lib/boards/features';
 import { checklistProgress, milestoneChipOf, useBoards } from '../../stores/boards';
 import { useBoardsUi, type CardMenu } from '../../stores/boardsUi';
@@ -297,18 +297,29 @@ export const MilestoneBadge = memo(function MilestoneBadge({ id }: { id: string 
 
 /**
  * The card's project chip «◐ Инфраструктура» (ADR-0175): a leaf with primitive selectors — a
- * project change or rename re-renders this chip, not the card.
+ * project change or rename re-renders this chip, not the card. A click opens the project's
+ * screen (ADR-0184 §B).
  */
 export const ProjectBadge = memo(function ProjectBadge({ boardId, id }: { boardId: string; id: string }): ReactNode {
   const projectId = useBoards((s) => s.tasks[id]?.projectId ?? '');
   const name = useBoards((s) => (projectId ? (s.boards[boardId]?.projects.find((p) => p.id === projectId)?.name ?? '') : ''));
   const status = useBoards((s) => (projectId ? (s.boards[boardId]?.projects.find((p) => p.id === projectId)?.status ?? BoardProjectStatus.BACKLOG) : BoardProjectStatus.BACKLOG));
+  const workspaceId = useBoards((s) => s.boards[boardId]?.workspaceId ?? '');
   if (!name) return null;
   return (
-    <span className="inline-flex h-5 min-w-0 max-w-[10rem] items-center gap-1 rounded-full border border-line px-1.5 text-micro text-muted" title={t('boards.f.project')} data-testid="card-project">
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (projectId && workspaceId) openProjectScreen(workspaceId, boardId, projectId);
+      }}
+      title={t('projects.openHint')}
+      className="inline-flex h-5 min-w-0 max-w-[10rem] items-center gap-1 rounded-full border border-line px-1.5 text-micro text-muted hover:border-[var(--color-fill-hover)] hover:text-fg"
+      data-testid="card-project"
+    >
       <ProjectIcon status={status} size={12} />
       <span className="truncate">{name}</span>
-    </span>
+    </button>
   );
 });
 

@@ -87,6 +87,11 @@ interface BoardsUiState {
   active: boolean;
   /** Workspace → the open board id, or MY_TASKS. */
   boardOf: Record<string, string>;
+  /**
+   * Workspace → the project whose screen is open over that workspace's board ('' = the board
+   * itself). Not persisted: a restart opens the plain board. Opening a board clears it.
+   */
+  projectOf: Record<string, string>;
   /** The open task: full screen over the board on the desktop (owner 14.10, Linear), a pushed screen on the phone. */
   taskId: string | null;
   /** The «Все задачи» query the open task was opened from (#89): the crumbs start with it; '' = not from a search. */
@@ -110,6 +115,8 @@ interface BoardsUiState {
     statusId?: string;
     priority?: TaskPriority;
     parentId?: string;
+    /** The project to start in (the project screen's «+», ADR-0184 §B). */
+    projectId?: string;
     fromMessage?: { id: string; text: string };
     markParentOf?: string;
     blockRelation?: { otherId: string; direction: 'blocks' | 'blocked' };
@@ -177,6 +184,10 @@ interface BoardsUiState {
   setActive: (on: boolean) => void;
   toggle: () => void;
   openBoard: (workspaceId: string, boardId: string) => void;
+  /** Opens a project's screen over its board (ADR-0184 §B): the board opens, the project over it. */
+  openProject: (workspaceId: string, boardId: string, projectId: string) => void;
+  /** Back to the plain board; the project screen's filter goes with it. */
+  closeProject: (workspaceId: string) => void;
   /** `from`: the search query the task is opened from; stepping to another task keeps it, closing clears it. */
   openTask: (taskId: string | null, from?: string) => void;
   setPrefs: (boardId: string, patch: Partial<BoardPrefs>) => void;
@@ -208,6 +219,7 @@ export const useBoardsUi = create<BoardsUiState>()(
     (set) => ({
       active: false,
       boardOf: {},
+      projectOf: {},
       taskId: null,
       searchFrom: '',
       archiveOf: null,
@@ -272,7 +284,18 @@ export const useBoardsUi = create<BoardsUiState>()(
       setActive: (active) => set(active ? { active } : { active, filterOpen: false, helpOpen: false, menu: null }),
       toggle: () => set((s) => (s.active ? { active: false, filterOpen: false, helpOpen: false, menu: null } : { active: true })),
       openBoard: (wsId, boardId) =>
-        set((s) => (s.boardOf[wsId] === boardId && s.active ? {} : { active: true, boardOf: { ...s.boardOf, [wsId]: boardId }, taskId: null, searchFrom: '', archiveOf: s.archiveOf === boardId ? s.archiveOf : null, selected: {}, focused: null, filterOpen: false })),
+        set((s) => {
+          // A click on a board row leaves the project screen of the workspace (ADR-0184 §B).
+          if (s.boardOf[wsId] === boardId && s.active) return s.projectOf[wsId] ? { projectOf: { ...s.projectOf, [wsId]: '' } } : {};
+          return { active: true, boardOf: { ...s.boardOf, [wsId]: boardId }, projectOf: { ...s.projectOf, [wsId]: '' }, taskId: null, searchFrom: '', archiveOf: s.archiveOf === boardId ? s.archiveOf : null, selected: {}, focused: null, filterOpen: false };
+        }),
+      openProject: (wsId, boardId, projectId) =>
+        set((s) =>
+          s.boardOf[wsId] === boardId && s.projectOf[wsId] === projectId && s.active
+            ? {}
+            : { active: true, boardOf: { ...s.boardOf, [wsId]: boardId }, projectOf: { ...s.projectOf, [wsId]: projectId }, taskId: null, searchFrom: '', archiveOf: null, selected: {}, focused: null, filterOpen: false },
+        ),
+      closeProject: (wsId) => set((s) => (s.projectOf[wsId] ? { projectOf: { ...s.projectOf, [wsId]: '' } } : {})),
       openTask: (taskId, from) =>
         set((s) => {
           const searchFrom = taskId === null ? '' : (from ?? (s.taskId ? s.searchFrom : ''));

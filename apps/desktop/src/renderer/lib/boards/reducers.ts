@@ -28,6 +28,8 @@ export interface BoardsData {
   categories: Readonly<Record<string, BoardCategory>>;
   /** My own folders in «Избранное» by id (ADR-0180; READY + BOARD_FAVORITE_UPDATE layouts). */
   favFolders: Readonly<Record<string, BoardFavoriteFolder>>;
+  /** My own pinned board projects by project id (ADR-0184; READY + BOARD_PROJECT_FAVORITE_UPDATE). */
+  projectFavs: Readonly<Record<string, ProjectFav>>;
   /** Task id → its checklists by position: only tasks opened in the panel (GET /tasks/{id}). */
   checklists: Readonly<Record<string, readonly TaskChecklist[]>>;
   /**
@@ -43,7 +45,20 @@ export interface CheckCounts {
   done: number;
 }
 
-export const EMPTY_DATA: BoardsData = { boards: {}, tasks: {}, columns: {}, roomTask: {}, unread: {}, activity: {}, activityGone: {}, categories: {}, favFolders: {}, checklists: {}, checkCounts: {} };
+/** One of my pinned board projects (ADR-0184): the project, its workspace and my place for it. */
+export interface ProjectFav {
+  projectId: string;
+  workspaceId: string;
+  position: number;
+}
+
+/** The wire shape of a pin (BoardProjectFavorite) as a plain structural type. */
+export interface ProjectFavLike {
+  projectId: string;
+  position: number;
+}
+
+export const EMPTY_DATA: BoardsData = { boards: {}, tasks: {}, columns: {}, roomTask: {}, unread: {}, activity: {}, activityGone: {}, categories: {}, favFolders: {}, projectFavs: {}, checklists: {}, checkCounts: {} };
 
 const EMPTY_IDS: readonly string[] = [];
 
@@ -89,7 +104,23 @@ export function upsertBoard(d: BoardsData, board: Board, event = false): Partial
   if (prev && (next.favorite !== prev.favorite || next.favoritePosition !== prev.favoritePosition || next.favoriteFolderId !== prev.favoriteFolderId || next.hidden !== prev.hidden || next.placement !== prev.placement)) {
     next = { ...next, favorite: prev.favorite, favoritePosition: prev.favoritePosition, favoriteFolderId: prev.favoriteFolderId, hidden: prev.hidden, placement: prev.placement };
   }
-  return { boards: { ...d.boards, [board.id]: next } };
+  // A pin of a project the board no longer lists (deleted — the server drops the row by cascade,
+  // without an event of mine) stops existing here too (ADR-0184).
+  let projectFavs = d.projectFavs;
+  if (prev) {
+    const gone = new Set([...prev.projects.map((p) => p.id), ...next.projects.map((p) => p.id)]);
+    let changed = false;
+    const keep: Record<string, ProjectFav> = {};
+    for (const [id, f] of Object.entries(d.projectFavs)) {
+      if (gone.has(id)) {
+        changed = true;
+        continue;
+      }
+      keep[id] = f;
+    }
+    if (changed) projectFavs = keep;
+  }
+  return { boards: { ...d.boards, [board.id]: next }, ...(projectFavs !== d.projectFavs ? { projectFavs } : {}) };
 }
 
 /**
@@ -176,6 +207,14 @@ export function renameFavFolder(d: BoardsData, folderId: string, name: string): 
   return { favFolders: { ...d.favFolders, [folderId]: { ...f, name } } };
 }
 
+/** A workspace's pinned projects from READY or the event: they replace what was known for it. */
+export function setWorkspaceProjectFavs(d: BoardsData, workspaceId: string, list: readonly ProjectFavLike[]): Partial<BoardsData> {
+  const projectFavs: Record<string, ProjectFav> = {};
+  for (const [id, f] of Object.entries(d.projectFavs)) if (f.workspaceId !== workspaceId) projectFavs[id] = f;
+  for (const f of list) projectFavs[f.projectId] = { projectId: f.projectId, workspaceId, position: f.position };
+  return { projectFavs };
+}
+
 /** I hid a board from my sidebar or showed it again (ADR-0180); unknown board or no change: nothing. */
 export function setHidden(d: BoardsData, boardId: string, on: boolean): Partial<BoardsData> {
   const b = d.boards[boardId];
@@ -203,7 +242,11 @@ export function removeBoard(d: BoardsData, boardId: string): Partial<BoardsData>
   const roomTask: Record<string, string> = {};
   for (const [id, t] of Object.entries(d.tasks)) if (t.boardId !== boardId) tasks[id] = t;
   for (const [room, id] of Object.entries(d.roomTask)) if (tasks[id]) roomTask[room] = id;
-  return { boards: without(d.boards, boardId), columns: without(d.columns, boardId), tasks, roomTask };
+  // The pins of its projects go with the board (the row cannot render; READY replaces the rest).
+  const gone = new Set(d.boards[boardId]?.projects.map((p) => p.id) ?? []);
+  const projectFavs: Record<string, ProjectFav> = {};
+  for (const [id, f] of Object.entries(d.projectFavs)) if (!gone.has(id)) projectFavs[id] = f;
+  return { boards: without(d.boards, boardId), columns: without(d.columns, boardId), tasks, roomTask, projectFavs };
 }
 
 // ------------------------------------------------------------------ tasks

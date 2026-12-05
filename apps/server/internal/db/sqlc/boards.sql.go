@@ -61,6 +61,39 @@ func (q *Queries) AddBoardHidden(ctx context.Context, arg AddBoardHiddenParams) 
 	return result.RowsAffected(), nil
 }
 
+const addBoardProjectFavorite = `-- name: AddBoardProjectFavorite :one
+WITH ins AS (
+    INSERT INTO board_project_favorites (user_id, project_id, position)
+    SELECT $1::uuid, $2::uuid, coalesce((
+        SELECT max(f.position) FROM board_project_favorites f
+        JOIN board_projects p ON p.id = f.project_id
+        JOIN boards b ON b.id = p.board_id
+        WHERE f.user_id = $1::uuid AND b.workspace_id = $3::uuid
+    ) + 1, 0)::integer
+    ON CONFLICT DO NOTHING
+    RETURNING position
+)
+SELECT ins.position FROM ins
+UNION ALL
+SELECT f.position FROM board_project_favorites f WHERE f.user_id = $1::uuid AND f.project_id = $2::uuid
+LIMIT 1
+`
+
+type AddBoardProjectFavoriteParams struct {
+	UserID      uuid.UUID
+	ProjectID   uuid.UUID
+	WorkspaceID uuid.UUID
+}
+
+// Pins a project at the end of the user's pins of the workspace (ADR-0184); already pinned:
+// unchanged. Returns its place.
+func (q *Queries) AddBoardProjectFavorite(ctx context.Context, arg AddBoardProjectFavoriteParams) (int32, error) {
+	row := q.db.QueryRow(ctx, addBoardProjectFavorite, arg.UserID, arg.ProjectID, arg.WorkspaceID)
+	var position int32
+	err := row.Scan(&position)
+	return position, err
+}
+
 const addTaskWatchers = `-- name: AddTaskWatchers :exec
 INSERT INTO task_subscribers (task_id, user_id, watcher) SELECT $1, unnest($2::uuid[]), true
 ON CONFLICT (task_id, user_id) DO UPDATE SET watcher = true
@@ -3362,6 +3395,48 @@ func (q *Queries) ListWorkspacePlacements(ctx context.Context, arg ListWorkspace
 	return items, nil
 }
 
+const listWorkspaceProjectFavorites = `-- name: ListWorkspaceProjectFavorites :many
+SELECT f.project_id, p.board_id, f.position FROM board_project_favorites f
+JOIN board_projects p ON p.id = f.project_id
+JOIN boards b ON b.id = p.board_id
+WHERE f.user_id = $1 AND b.workspace_id = $2 AND b.archived_at IS NULL
+ORDER BY f.position, f.created_at, f.project_id
+`
+
+type ListWorkspaceProjectFavoritesParams struct {
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+}
+
+type ListWorkspaceProjectFavoritesRow struct {
+	ProjectID uuid.UUID
+	BoardID   uuid.UUID
+	Position  int32
+}
+
+// The user's pinned projects of a workspace (ADR-0184), in the user's order; archived boards'
+// projects are not listed (the pin stays and comes back when the board does). board_id names the
+// project's board, to keep only the boards the reader sees.
+func (q *Queries) ListWorkspaceProjectFavorites(ctx context.Context, arg ListWorkspaceProjectFavoritesParams) ([]ListWorkspaceProjectFavoritesRow, error) {
+	rows, err := q.db.Query(ctx, listWorkspaceProjectFavorites, arg.UserID, arg.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkspaceProjectFavoritesRow{}
+	for rows.Next() {
+		var i ListWorkspaceProjectFavoritesRow
+		if err := rows.Scan(&i.ProjectID, &i.BoardID, &i.Position); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkspaceTaskInvitees = `-- name: ListWorkspaceTaskInvitees :many
 SELECT t.id AS task_id, t.board_id, x.user_id,
        bool_or(x.how = 1)::boolean AS assignee, bool_or(x.how = 2)::boolean AS approver, bool_or(x.how = 3)::boolean AS watcher,
@@ -3468,6 +3543,17 @@ SELECT pg_advisory_xact_lock(hashtextextended('calaba.board_favorites:' || $1::u
 // "last" place.
 func (q *Queries) LockBoardFavorites(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockBoardFavorites, userID)
+	return err
+}
+
+const lockBoardProjectFavorites = `-- name: LockBoardProjectFavorites :exec
+SELECT pg_advisory_xact_lock(hashtextextended('calaba.board_project_favorites:' || $1::uuid::text, 0))
+`
+
+// Serializes changes of one user's pinned board projects (ADR-0184): concurrent pins, unpins and
+// reorders neither deadlock on each other's rows nor hand out one "last" place.
+func (q *Queries) LockBoardProjectFavorites(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockBoardProjectFavorites, userID)
 	return err
 }
 
@@ -3702,6 +3788,24 @@ func (q *Queries) PutBoardPlacement(ctx context.Context, arg PutBoardPlacementPa
 	return err
 }
 
+const putBoardProjectFavorite = `-- name: PutBoardProjectFavorite :exec
+INSERT INTO board_project_favorites (user_id, project_id, position)
+VALUES ($1, $2, $3)
+ON CONFLICT (user_id, project_id) DO UPDATE SET position = EXCLUDED.position
+`
+
+type PutBoardProjectFavoriteParams struct {
+	UserID    uuid.UUID
+	ProjectID uuid.UUID
+	Position  int32
+}
+
+// One place of the user's pinned projects (ADR-0184); not pinned yet: pinned there.
+func (q *Queries) PutBoardProjectFavorite(ctx context.Context, arg PutBoardProjectFavoriteParams) error {
+	_, err := q.db.Exec(ctx, putBoardProjectFavorite, arg.UserID, arg.ProjectID, arg.Position)
+	return err
+}
+
 const removeBoardFavorite = `-- name: RemoveBoardFavorite :execrows
 DELETE FROM board_favorites WHERE user_id = $1 AND board_id = $2
 `
@@ -3730,6 +3834,23 @@ type RemoveBoardHiddenParams struct {
 
 func (q *Queries) RemoveBoardHidden(ctx context.Context, arg RemoveBoardHiddenParams) (int64, error) {
 	result, err := q.db.Exec(ctx, removeBoardHidden, arg.UserID, arg.BoardID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const removeBoardProjectFavorite = `-- name: RemoveBoardProjectFavorite :execrows
+DELETE FROM board_project_favorites WHERE user_id = $1 AND project_id = $2
+`
+
+type RemoveBoardProjectFavoriteParams struct {
+	UserID    uuid.UUID
+	ProjectID uuid.UUID
+}
+
+func (q *Queries) RemoveBoardProjectFavorite(ctx context.Context, arg RemoveBoardProjectFavoriteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeBoardProjectFavorite, arg.UserID, arg.ProjectID)
 	if err != nil {
 		return 0, err
 	}

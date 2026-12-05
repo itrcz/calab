@@ -123,6 +123,44 @@ describe('boards mock (ADR-0042)', () => {
     bg.close();
   });
 
+  it('ADR-0184: my pinned projects — set, order, listed and heard by me only', async () => {
+    server.reset();
+    const anna = await login();
+    const boris = await login('boris@calaba.test');
+    const ag = await gateway(anna);
+    const bg = await gateway(boris);
+    const cal = (await json<{ boards: BoardJ[] }>(api(anna, `/api/workspaces/${IDS.workspaces.main}/boards`))).boards[0] as BoardJ;
+    const mk = async (name: string): Promise<string> => {
+      const r = await json<{ board: { projects: { id: string }[] } }>(api(anna, `/api/boards/${cal.id}/projects`, { method: 'POST', body: { name } }));
+      const last = r.board.projects.at(-1);
+      if (!last) throw new Error('no project made');
+      return last.id;
+    };
+    const a = await mk('Звонки');
+    const b = await mk('Доски');
+    expect((await api(anna, `/api/boards/${cal.id}/projects/${a}/favorite`, { method: 'PUT' })).status).toBe(204);
+    expect((await api(anna, `/api/boards/${cal.id}/projects/${a}/favorite`, { method: 'PUT' })).status).toBe(204); // idempotent
+    await wait(50);
+    expect(ag.events.some((e) => e.event.case === 'boardProjectFavoriteUpdate' && e.event.value.favorites.length === 1 && e.event.value.favorites[0]?.projectId === a)).toBe(true);
+    expect(bg.events.some((e) => e.event.case === 'boardProjectFavoriteUpdate')).toBe(false);
+    const pins = async (t: string): Promise<string[]> =>
+      (await json<{ boardProjectFavorites: { projectId: string; position: number }[] }>(api(t, `/api/workspaces/${IDS.workspaces.main}/boards`)))
+        .boardProjectFavorites.slice().sort((x, y) => x.position - y.position).map((x) => x.projectId);
+    expect(await pins(anna)).toEqual([a]);
+    expect(await pins(boris)).toEqual([]);
+    // The order request pins the unlisted one and puts the listed ones first.
+    expect((await api(anna, `/api/workspaces/${IDS.workspaces.main}/boards/project-favorites`, { method: 'PUT', body: { projectIds: [b, a] } })).status).toBe(204);
+    expect(await pins(anna)).toEqual([b, a]);
+    expect((await api(anna, `/api/workspaces/${IDS.workspaces.main}/boards/project-favorites`, { method: 'PUT', body: { projectIds: [b, b] } })).status).toBe(422);
+    expect((await api(anna, `/api/workspaces/${IDS.workspaces.main}/boards/project-favorites`, { method: 'PUT', body: { projectIds: ['nope'] } })).status).toBe(422);
+    expect((await api(anna, `/api/boards/${cal.id}/projects/${a}/favorite`, { method: 'DELETE' })).status).toBe(204);
+    expect((await api(anna, `/api/boards/${cal.id}/projects/${a}/favorite`, { method: 'DELETE' })).status).toBe(204); // idempotent
+    expect(await pins(anna)).toEqual([b]);
+    expect((await api(anna, `/api/boards/${cal.id}/projects/nope/favorite`, { method: 'PUT' })).status).toBe(404);
+    ag.close();
+    bg.close();
+  });
+
   it('ADR-0180: my favourite order and hidden boards — mine only', async () => {
     server.reset();
     const anna = await login();

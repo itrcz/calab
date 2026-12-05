@@ -18,6 +18,7 @@ import {
   LockedTaskSchema,
   type LockedTask,
   BoardFavoriteFolderSchema,
+  BoardProjectFavoriteSchema,
   BoardPlacementSchema,
   BoardFeature,
   BoardWebhookPauseReason,
@@ -64,6 +65,7 @@ import {
   type Board,
   type BoardCategory,
   type BoardFavoriteFolder,
+  type BoardProjectFavorite,
   type BoardProject,
   type BoardView,
   type BoardWebhook,
@@ -388,6 +390,8 @@ export class BoardsMock {
   readonly categories = new Map<string, BoardCategory>();
   /** ADR-0180: people's own folders in «Избранное»: id → the folder and its owner. */
   readonly favFolders = new Map<string, { folder: BoardFavoriteFolder; userId: string }>();
+  /** ADR-0184: my pinned projects — project id → user id → my place in the workspace's order. */
+  readonly projectFavs = new Map<string, Map<string, number>>();
   /** Task id → its checklists (ADR-0058 §2). */
   readonly checklists = new Map<string, TaskChecklist[]>();
   /** Board id → its webhook and secret (ADR-0058 §4). */
@@ -548,14 +552,14 @@ export class BoardsMock {
   }
 
   /** READY: the boards a user sees and their unread tasks. */
-  snapshot(wsId: string, userId: string): { boards: Board[]; unreadTaskIds: string[]; boardCategories: BoardCategory[]; boardFavoriteFolders: BoardFavoriteFolder[] } {
+  snapshot(wsId: string, userId: string): { boards: Board[]; unreadTaskIds: string[]; boardCategories: BoardCategory[]; boardFavoriteFolders: BoardFavoriteFolder[]; boardProjectFavorites: BoardProjectFavorite[] } {
     const boards = [...this.boards.values()]
       .filter((r) => r.board.workspaceId === wsId && !r.board.archivedAt && this.perms(r.board, userId))
       .sort((a, b) => a.board.position - b.board.position)
       .map((r) => this.boardOut(r, userId));
     const visible = new Set(boards.map((b) => b.id));
     const unreadTaskIds = [...this.tasks.values()].filter((t) => visible.has(t.task.boardId) && t.unread.has(userId) && !t.task.archivedAt).map((t) => t.task.id);
-    return { boards, unreadTaskIds, boardCategories: this.categoriesOf(wsId), boardFavoriteFolders: this.foldersOf(wsId, userId) };
+    return { boards, unreadTaskIds, boardCategories: this.categoriesOf(wsId), boardFavoriteFolders: this.foldersOf(wsId, userId), boardProjectFavorites: this.projectFavoritesOf(wsId, userId) };
   }
 
   // ---------------------------------------------------------------- events
@@ -946,6 +950,59 @@ export class BoardsMock {
   }
 
   /** ADR-0180: my folders of a workspace by position. */
+/** ADR-0184: my pinned projects of a workspace, only the visible boards', in my order. */
+  projectFavoritesOf(wsId: string, userId: string): BoardProjectFavorite[] {
+    const out: BoardProjectFavorite[] = [];
+    for (const [pid, users] of this.projectFavs) {
+      const position = users.get(userId);
+      if (position === undefined) continue;
+      const onBoard = [...this.boards.values()].some((r) => r.board.workspaceId === wsId && !r.board.archivedAt && this.perms(r.board, userId) && r.board.projects.some((p) => p.id === pid));
+      if (onBoard) out.push(create(BoardProjectFavoriteSchema, { projectId: pid, position }));
+    }
+    return out.sort((a, b) => a.position - b.position || (a.projectId < b.projectId ? -1 : 1));
+  }
+
+  private pinOf(pid: string): Map<string, number> {
+    let m = this.projectFavs.get(pid);
+    if (!m) {
+      m = new Map();
+      this.projectFavs.set(pid, m);
+    }
+    return m;
+  }
+
+  private emitProjectFavs(wsId: string, userId: string): void {
+    this.toMe(userId, { case: 'boardProjectFavoriteUpdate', value: { workspaceId: wsId, favorites: this.projectFavoritesOf(wsId, userId) } });
+  }
+
+  /** ADR-0184: PUT / DELETE /api/boards/{id}/projects/{pid}/favorite — my pin (a new one goes last); events to me only. */
+  setProjectFavorite(boardId: string, projectId: string, userId: string, on: boolean): void {
+    const rec = this.boardFor(boardId, userId);
+    if (!rec.board.projects.some((p) => p.id === projectId)) throw notFound('project not found');
+    const ws = rec.board.workspaceId;
+    if (on) {
+      const mine = this.projectFavoritesOf(ws, userId);
+      if (!mine.some((f) => f.projectId === projectId)) this.pinOf(projectId).set(userId, mine.length ? (mine[mine.length - 1] as BoardProjectFavorite).position + 1 : 0);
+    } else this.projectFavs.get(projectId)?.delete(userId);
+    this.emitProjectFavs(ws, userId);
+  }
+
+  /** ADR-0184: PUT /api/workspaces/{id}/boards/project-favorites — my order in one request; unseen or doubled — 422. */
+  setProjectFavoriteItems(wsId: string, userId: string, projectIds: string[]): void {
+    const cur = this.projectFavoritesOf(wsId, userId).map((f) => f.projectId);
+    const seen = new Set<string>();
+    for (const pid of projectIds) {
+      if (seen.has(pid)) throw invalid('project_ids', 'duplicate project id');
+      seen.add(pid);
+      const onBoard = [...this.boards.values()].some((r) => r.board.workspaceId === wsId && !r.board.archivedAt && this.perms(r.board, userId) && r.board.projects.some((p) => p.id === pid));
+      if (!onBoard) throw invalid('project_ids', 'project not found in this workspace');
+    }
+    const next = [...projectIds, ...cur.filter((id) => !seen.has(id))];
+    for (const users of this.projectFavs.values()) users.delete(userId);
+    next.forEach((pid, position) => this.pinOf(pid).set(userId, position));
+    this.emitProjectFavs(wsId, userId);
+  }
+
   foldersOf(wsId: string, userId: string): BoardFavoriteFolder[] {
     return [...this.favFolders.values()]
       .filter((f) => f.userId === userId && f.folder.workspaceId === wsId)
@@ -1465,6 +1522,7 @@ export class BoardsMock {
     if (!rec.board.projects.some((x) => x.id === pid)) throw notFound('project not found');
     rec.board.projects = rec.board.projects.filter((x) => x.id !== pid);
     this.projectText.delete(pid);
+    this.projectFavs.delete(pid); // the server drops the pins by cascade, without an event
     for (const t of this.tasks.values()) {
       if (t.task.boardId === id && t.task.projectId === pid) {
         t.task.projectId = '';

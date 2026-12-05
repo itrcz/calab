@@ -1711,6 +1711,42 @@ test('m-my-tasks', async ({ page }) => {
   await checkpoint(page, 'm-task-search');
 });
 
+// Pinned projects and the project screen on a phone (ADR-0184): the «Проекты» group of the
+// «Доски» tab and the screen of a pinned project over the board's list.
+test('m-boards-pins', async ({ page }) => {
+  mock.setClock(NOW.getTime());
+  const dev = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка');
+  if (!dev) throw new Error('no dev board');
+  const { anna, boris } = IDS.users;
+  mock.boards.createProject(dev.board.id, anna, { name: 'Звонки 2.0', description: 'Эхо, шумодав и качество связи.', status: BoardProjectStatus.STARTED, leadId: boris, startOn: '2026-01-05', targetOn: '2026-02-15' });
+  mock.boards.createProject(dev.board.id, anna, { name: 'Доски задач', description: '', status: BoardProjectStatus.PLANNED, leadId: anna, startOn: '', targetOn: '2026-01-10' });
+  const [calls, boards] = dev.board.projects;
+  for (const k of ['CAL-3', 'CAL-5', 'CAL-7']) {
+    const t = mock.boards.taskByKey(k);
+    if (t) t.task.projectId = calls?.id ?? '';
+  }
+  for (const k of ['CAL-1', 'CAL-4']) {
+    const t = mock.boards.taskByKey(k);
+    if (t) t.task.projectId = boards?.id ?? '';
+  }
+  mock.boards.setProjectFavorite(dev.board.id, boards?.id ?? '', anna, true);
+  mock.boards.setProjectFavorite(dev.board.id, calls?.id ?? '', anna, true);
+  await signedIn(page);
+  await tab(page, 'boards');
+  const nav = page.getByTestId('phone-boards');
+  const pins = nav.getByTestId('board-project-row');
+  await expect(pins).toHaveCount(2);
+  await expect(pins.first()).toContainText('Доски задач');
+  await checkpoint(page, 'm-boards-pins', { axe: false }); // the shell's axe debt (#373)
+  // A pinned row opens the project's screen: the bar with status / lead / dates / progress over
+  // the board's own list, the fixed «Проект» chip.
+  await pins.nth(1).getByTestId('board-project-open').tap();
+  await expect(page.getByTestId('project-bar')).toBeVisible();
+  await expect(page.getByTestId('filter-chip').first()).toHaveAttribute('data-locked', 'true');
+  await expect(page.getByTestId('list-view')).toBeVisible();
+  await checkpoint(page, 'm-boards-project-screen', { axe: false }); // the shell's axe debt (#373)
+});
+
 // Task boards on a phone (ADR-0042 §5): the «Доски» tab, the list by default, the task full screen.
 test('m-boards-list', async ({ page }) => {
   mock.setClock(NOW.getTime());

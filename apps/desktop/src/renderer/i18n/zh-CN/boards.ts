@@ -112,6 +112,7 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.fav.remove': '取消收藏',
   'boards.fav.addNamed': '将“{name}”加入收藏',
   'boards.fav.removeNamed': '将“{name}”取消收藏',
+  'boards.sec.projects': '项目',
   'boards.sec.favorites': '收藏',
   'boards.sec.hidden': '已隐藏',
   'boards.hide': '从列表中隐藏',

@@ -55,11 +55,12 @@ export function CreateTaskDialog(): ReactNode {
   if (!req) return null;
   return (
     <Dialog
-      key={`${req.boardId}:${req.statusId ?? ''}:${req.priority ?? ''}:${req.parentId ?? ''}:${req.fromMessage?.id ?? ''}:${req.markParentOf ?? ''}:${req.blockRelation?.otherId ?? ''}`}
+      key={`${req.boardId}:${req.statusId ?? ''}:${req.priority ?? ''}:${req.parentId ?? ''}:${req.projectId ?? ''}:${req.fromMessage?.id ?? ''}:${req.markParentOf ?? ''}:${req.blockRelation?.otherId ?? ''}`}
       initialBoard={req.boardId}
       statusId={req.statusId}
       initialPriority={req.priority}
       parentId={req.parentId}
+      initialProject={req.projectId}
       fromMessage={req.fromMessage}
       markParentOf={req.markParentOf}
       blockRelation={req.blockRelation}
@@ -102,6 +103,7 @@ function Dialog({
   statusId,
   initialPriority,
   parentId,
+  initialProject,
   fromMessage,
   markParentOf,
   blockRelation,
@@ -111,6 +113,8 @@ function Dialog({
   /** The list group's «+» («Срочные», a priority group): the priority to start with. */
   initialPriority?: TaskPriority | undefined;
   parentId?: string | undefined;
+  /** The project screen's «+»: the project to start in (ADR-0184 §B). */
+  initialProject?: string | undefined;
   fromMessage?: { id: string; text: string } | undefined;
   markParentOf?: string | undefined;
   blockRelation?: { otherId: string; direction: 'blocks' | 'blocked' } | undefined;
@@ -132,7 +136,7 @@ function Dialog({
   const [due, setDue] = useState('');
   const [estimate, setEstimate] = useState(0);
   const [milestone, setMilestone] = useState('');
-  const [project, setProject] = useState('');
+  const [project, setProject] = useState(initialProject ?? '');
   // ADR-0049: optional approvers from the start and the quorum (0 = all).
   const [approvers, setApprovers] = useState<string[]>([]);
   const [required, setRequired] = useState(0);
