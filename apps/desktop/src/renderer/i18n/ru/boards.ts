@@ -113,6 +113,7 @@ export const ruBoards = {
   'boards.fav.remove': 'Убрать из избранного',
   'boards.fav.addNamed': 'Добавить «{name}» в избранное',
   'boards.fav.removeNamed': 'Убрать «{name}» из избранного',
+  'boards.sec.projects': 'Проекты',
   'boards.sec.favorites': 'Избранное',
   'boards.sec.hidden': 'Скрытые',
   'boards.hide': 'Скрыть из списка',

@@ -25,7 +25,7 @@ import { BOARD_ROW } from './sidebarRow';
  * search / category / folder id is unique anyway), my order in board_sidebar_order
  * (lib/boards/sidebarPrefs).
  */
-export const SB = { myTasks: 'my_tasks', favorites: 'favorites', boards: 'boards', hidden: 'hidden', archive: 'archive' } as const;
+export const SB = { myTasks: 'my_tasks', favorites: 'favorites', projects: 'projects', boards: 'boards', hidden: 'hidden', archive: 'archive' } as const;
 export const searchKey = (id: string): string => `search:${id}`;
 export const catKey = (id: string): string => `cat:${id}`;
 export const folderSbKey = (id: string): string => `folder:${id}`;
@@ -126,6 +126,7 @@ function useZones(workspaceId: string): { top: SbItem[]; groups: SbItem[]; bins:
   const names = new Map<string, SbItem>([
     [SB.myTasks, { key: SB.myTasks, label: t('boards.myTasks') }],
     [SB.favorites, { key: SB.favorites, label: t('boards.sec.favorites') }],
+    [SB.projects, { key: SB.projects, label: t('boards.sec.projects') }],
     [SB.boards, { key: SB.boards, label: uncategorized }],
   ]);
   for (const x of searches) {

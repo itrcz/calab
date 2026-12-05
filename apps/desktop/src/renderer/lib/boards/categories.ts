@@ -105,12 +105,13 @@ export function placementPlan(next: Layout, touched: ReadonlySet<string | null>)
   return out;
 }
 
-type SidebarBoard = PlacedBoard & Pick<Board, 'favorite' | 'favoritePosition' | 'favoriteFolderId' | 'hidden' | 'myOpenTasks'>;
+type SidebarBoard = PlacedBoard & Pick<Board, 'favorite' | 'favoritePosition' | 'favoriteFolderId' | 'hidden' | 'myOpenTasks' | 'projects'>;
 
-/** The groups of the column in their shared order (ADR-0180): «Избранное», the boards without a category, the categories, my top-level folders. */
+/** The groups of the column in their shared order (ADR-0180, ADR-0184): «Избранное», «Проекты», the boards without a category, the categories, my top-level folders. */
 export function groupKeys(categories: readonly Pick<BoardCategory, 'id' | 'position'>[], folders: readonly Pick<BoardFavoriteFolder, 'id' | 'position' | 'topLevel'>[]): string[] {
   return [
     'favorites',
+    'projects',
     'boards',
     ...[...categories].sort(byPos).map((c) => `cat:${c.id}`),
     ...folders
@@ -149,6 +150,8 @@ export interface SidebarOptions {
   countedKeys: readonly string[];
   /** My order of the column's items (UserSettings.board_sidebar_order, lib/boards/sidebarPrefs). */
   order: readonly string[];
+  /** My pinned projects of the workspace (ADR-0184), their ids in my order. */
+  projectFavs: readonly string[];
   /** A new folder of «Избранное» is being named: the section shows (even empty) with the name field last. */
   draft: boolean;
   /** «Изменить общий порядок» (ADR-0180): the shared layout and order without my placements, folders and «Избранное». */
@@ -163,20 +166,22 @@ export interface SidebarOptions {
 }
 
 /**
- * The boards sidebar as row tokens for one `useShallow` selector (ADR-0180), top to bottom:
- * - the groups, all peers, in my order (the shared one: «Избранное», the boards without a
- *   category, the categories, my top-level folders):
+ * The boards sidebar as row tokens for one `useShallow` selector (ADR-0180, ADR-0184), top to bottom:
+ * - the groups, all peers, in my order (the shared one: «Избранное», «Проекты», the boards without
+ *   a category, the categories, my top-level folders):
  *   - `F` «Избранное» header (once something is starred or a folder of it exists), then its root
  *     items in my order: `d:<folder>` a folder header with `g:<board>` its boards, `f:<board>` a
  *     root board; `n` the new folder's name field;
+ *   - `P` «Проекты» header with `p:<project>` rows — my pinned projects of the workspace in my
+ *     order (nothing while none is pinned);
  *   - `U` the boards without a category, `h:<category>` a shared category, `t:<folder>` a
  *     top-level folder of mine — each followed by `b:<board>` rows (my own placement over the
  *     shared layout);
  * - `e` when every board is hidden;
  * - `H:<n>` «Скрытые · n» (n > 0), `x:<board>` its rows while open.
- * A collapsed group keeps only the open board; a group set to «Не показывать», or to «Когда есть
- * счётчик» with nothing to count, is not drawn at all. A starred board is in «Избранное» and in its
- * group — the only board drawn twice.
+ * A collapsed group keeps only the open board (a collapsed «Проекты» — the open project); a group
+ * set to «Не показывать», or to «Когда есть счётчик» with nothing to count, is not drawn at all. A
+ * starred board is in «Избранное» and in its group — the only board drawn twice.
  */
 export function sidebarTokens(boards: readonly SidebarBoard[], categories: readonly BoardCategory[], folders: readonly Pick<BoardFavoriteFolder, 'id' | 'position' | 'topLevel'>[], o: SidebarOptions): string[] {
   const sec = (k: string): boolean => !!o.sections[`${k}:${o.workspaceId}`];
@@ -206,6 +211,21 @@ export function sidebarTokens(boards: readonly SidebarBoard[], categories: reado
   }
   const shown = boards.filter((b) => !b.hidden);
   const hidden = boards.filter((b) => b.hidden);
+  // «Проекты» (ADR-0184): my pinned projects of the workspace, only the ones still on a board I
+  // see (a deleted project, or one of an archived board, is not drawn; the pin itself stays).
+  if (!o.sharedEdit && !off('projects')) {
+    const known = new Set(boards.flatMap((b) => b.projects.map((p) => p.id)));
+    const pins = o.projectFavs.filter((id) => known.has(id));
+    if (pins.length) {
+      const out = ['P'];
+      const shut = sec('projects');
+      for (const id of pins) {
+        if (!shut) out.push(`p:${id}`);
+        else if (id === o.keep) out.push(`${KEPT}p:${id}`);
+      }
+      blocks.set('projects', out);
+    }
+  }
   const layout = o.sharedEdit ? boardLayout(shown, categories, o.showEmpty) : personalLayout(shown, categories, topFolders, o.showEmpty);
   for (const c of layout) {
     const key = c.categoryId;
@@ -239,7 +259,7 @@ const KEPT = '~';
  */
 function keepOnce(tokens: string[], keep: string): string[] {
   if (!keep) return tokens;
-  const row = (t: string): boolean => /^[bfgx]:/.test(t) && t.slice(2) === keep;
+  const row = (t: string): boolean => /^[bfgxp]:/.test(t) && t.slice(2) === keep;
   let seen = tokens.some(row);
   return tokens.flatMap((t) => {
     if (!t.startsWith(KEPT)) return [t];

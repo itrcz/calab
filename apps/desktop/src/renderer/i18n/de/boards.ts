@@ -112,6 +112,7 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.fav.remove': 'Aus Favoriten entfernen',
   'boards.fav.addNamed': '„{name}“ zu Favoriten hinzufügen',
   'boards.fav.removeNamed': '„{name}“ aus Favoriten entfernen',
+  'boards.sec.projects': 'Projekte',
   'boards.sec.favorites': 'Favoriten',
   'boards.sec.hidden': 'Ausgeblendet',
   'boards.hide': 'Aus der Liste ausblenden',

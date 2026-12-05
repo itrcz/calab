@@ -23,10 +23,13 @@ import {
   setFavorite,
   setFavoriteLayout,
   setWorkspaceFavFolders,
+  setWorkspaceProjectFavs,
   setPlacements,
   renameFavFolder,
   setHidden,
   type BoardsData,
+  type ProjectFav,
+  type ProjectFavLike,
 } from '../lib/boards/reducers';
 import { boardVisible, taskBits } from '../lib/boards/access';
 
@@ -98,6 +101,8 @@ interface BoardsState extends BoardsData {
   /** My whole «Избранное» of a workspace: folders and placed boards (ADR-0180). */
   setFavoriteLayout: (workspaceId: string, folders: readonly BoardFavoriteFolder[], placed: ReadonlyMap<string, { folderId: string; position: number }>) => void;
   setWorkspaceFavFolders: (workspaceId: string, list: readonly BoardFavoriteFolder[]) => void;
+  /** My pinned board projects of a workspace (ADR-0184): the whole list, replacing the known one. */
+  setWorkspaceProjectFavs: (workspaceId: string, list: readonly ProjectFavLike[]) => void;
   renameFavFolder: (folderId: string, name: string) => void;
   /** All my placements of a workspace's boards (ADR-0180). */
   setPlacements: (workspaceId: string, list: readonly BoardPlacement[]) => void;
@@ -145,6 +150,7 @@ export const useBoards = create<BoardsState>()((set) => ({
   setFavorite: (id, on, position) => set((d) => setFavorite(d, id, on, position)),
   setFavoriteLayout: (wsId, folders, placed) => set((d) => setFavoriteLayout(d, wsId, folders, placed)),
   setWorkspaceFavFolders: (wsId, list) => set((d) => setWorkspaceFavFolders(d, wsId, list)),
+  setWorkspaceProjectFavs: (wsId, list) => set((d) => setWorkspaceProjectFavs(d, wsId, list)),
   renameFavFolder: (id, name) => set((d) => renameFavFolder(d, id, name)),
   setPlacements: (wsId, list) => set((d) => setPlacements(d, wsId, list)),
   setHidden: (id, on) => set((d) => setHidden(d, id, on)),
@@ -204,6 +210,11 @@ export function milestoneChipOf(s: Pick<BoardsData, 'tasks'>, taskId: string): s
 /** My folders in «Избранное» of a workspace (ADR-0180), any order (lib/boards/favorites orders them). */
 export function workspaceFavFolders(folders: Readonly<Record<string, BoardFavoriteFolder>>, workspaceId: string): BoardFavoriteFolder[] {
   return Object.values(folders).filter((f) => f.workspaceId === workspaceId);
+}
+
+/** My pinned projects of a workspace (ADR-0184), in my order. */
+export function workspaceProjectFavs(favs: Readonly<Record<string, ProjectFav>>, workspaceId: string): ProjectFav[] {
+  return Object.values(favs).filter((f) => f.workspaceId === workspaceId).sort((a, b) => a.position - b.position || (a.projectId < b.projectId ? -1 : 1));
 }
 
 /** Board categories of a workspace by position. */

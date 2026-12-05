@@ -1,7 +1,7 @@
 import * as ContextMenu from '../../components/radix/context-menu';
 import { auxOpenProps, boardPath } from '../../lib/newTab';
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { BoardFeature, type Board } from '@calaba/protocol';
+import { BoardFeature, BoardProjectStatus, type Board } from '@calaba/protocol';
 import {
   Archive,
   ArchiveRestore,
@@ -16,12 +16,14 @@ import {
   FileText,
   Folder,
   FolderInput,
+  FolderKanban,
   FolderOpen,
   FolderPlus,
   Inbox,
   Link2,
   Lock,
   Pencil,
+  PinOff,
   Plus,
   Settings,
   Shield,
@@ -52,8 +54,10 @@ import { useLongPress } from '../../lib/longPress';
 import { useMobile } from '../../lib/mobile';
 import { useKeepScroll } from '../../lib/keepScroll';
 import { mayCreateBoards } from '../../lib/permissions';
+import { PROJECT_STATUSES } from '../../lib/boards/projects';
 import { boardLayout, folderKey, personalLayout, placementPlan, sidebarTokens } from '../../lib/boards/categories';
 import { favMove, type FavItem } from '../../lib/boards/favorites';
+import { openProjectScreen, projectFavIdsOf, setProjectFavorite, setProjectFavoriteOrder } from '../../services/boards';
 import { categoryDropAt, moveRoom, roomDropAt, type Layout, type RoomTarget, type Section, type Slot } from '../../lib/roomOrder';
 import {
   boardLink,
@@ -78,13 +82,14 @@ import {
 } from '../../services/boards';
 import { DeleteBoardDialog } from './BoardSettings';
 import { BoardForms } from './BoardForms';
-import { boardHasUnread, unreadCount, useBoards, workspaceBoards, workspaceCategories, workspaceFavFolders } from '../../stores/boards';
+import { boardHasUnread, unreadCount, useBoards, workspaceBoards, workspaceCategories, workspaceFavFolders, workspaceProjectFavs } from '../../stores/boards';
 import { MY_TASKS, useBoardsUi } from '../../stores/boardsUi';
 import { myUserId, useSession } from '../../stores/session';
 import { useMemberRoles } from '../../stores/workspaces';
 import { GROUP_LABEL, ROW_HOVER } from '../shell/ColumnHeader';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { hasBit, settingsEntryTab, MANAGE_BOARD } from './model';
+import { ProjectIcon } from './ProjectIcon';
 import { useFeatureOn } from './useBoardView';
 import { SavedRow, useSavedSearchesLoad } from './SavedSearches';
 import { MoreRow, SB, ShowSub, catKey, openCustomize, folderSbKey, stepGroup, useSbCountedKeys, useSbHidden, useSbHiddenKeys, useSbOrder, useTopKeys, useUncategorizedLabel } from './SidebarMore';
@@ -197,7 +202,8 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
         order,
         draft: !!draft,
         sharedEdit,
-        keep: activeBoard,
+        projectFavs: workspaceProjectFavs(s.projectFavs, workspaceId).map((f) => f.projectId),
+        keep: useBoardsUi.getState().projectOf[workspaceId] || activeBoard,
       }),
     ),
   );
@@ -446,6 +452,8 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
         {tokens.map((tok) => {
           const id = tok.slice(2);
           if (tok === 'F') return <FavHeader key={tok} workspaceId={workspaceId} onNewFolder={onNewFolder} />;
+          if (tok === 'P') return <ProjectsHeader key={tok} workspaceId={workspaceId} />;
+          if (tok.startsWith('p:')) return <ProjectRow key={tok} id={id} workspaceId={workspaceId} />;
           if (tok === 'U') return <UncategorizedHeader key={tok} workspaceId={workspaceId} shared={creator || manageAny} />;
           if (tok === 'n') return draft ? <NewFolderRow key={tok} workspaceId={workspaceId} boardId={draft.boardId} onDone={() => setDraft(null)} /> : null;
           if (tok === 'e')
@@ -738,6 +746,138 @@ function FavHeader({ workspaceId, onNewFolder }: { workspaceId: string; onNewFol
     </WithContext>
   );
 }
+
+/**
+ * «Проекты» (ADR-0184): my pinned projects of the workspace in my order, collapsible (mine,
+ * boardsUi, per workspace). No section while nothing is pinned. ⋯ / right click: collapse, my
+ * order of the groups, «Показывать» — the group has no counter of mine.
+ */
+function ProjectsHeader({ workspaceId }: { workspaceId: string }): ReactNode {
+  const key = `projects:${workspaceId}`;
+  const collapsed = useBoardsUi((s) => !!s.sidebarSections[key]);
+  // Only while collapsed: the number of rows folded away.
+  const count = useBoards((s) => {
+    if (!collapsed) return 0;
+    const known = new Set(workspaceBoards(s.boards, workspaceId).flatMap((b) => b.projects.map((p) => p.id)));
+    return workspaceProjectFavs(s.projectFavs, workspaceId).filter((f) => known.has(f.projectId)).length;
+  });
+  const label = t('boards.sec.projects');
+  const toggle = (): void => useBoardsUi.getState().toggleSidebarSection(key);
+  const items = (kit: MenuKit): ReactNode => (
+    <>
+      <CollapseItem kit={kit} collapsed={collapsed} onToggle={toggle} />
+      <GroupStepItems kit={kit} workspaceId={workspaceId} itemKey={SB.projects} />
+      <kit.Separator className={menuSeparator} />
+      <ShowSub kit={kit} itemKey={SB.projects} />
+      <CustomizeItem kit={kit} workspaceId={workspaceId} />
+    </>
+  );
+  return (
+    <WithContext items={items} testId="boards-projects-section-context">
+      <GroupHeader
+        label={label}
+        section
+        collapsed={collapsed}
+        count={count}
+        onToggle={toggle}
+        testId="boards-projects-section"
+        toggleTestId="boards-projects-toggle"
+        menu={{ label: t('boards.sectionMenu', { name: label }), items }}
+      />
+    </WithContext>
+  );
+}
+
+/**
+ * One pinned project of the column (ADR-0184): the project's status glyph and name; a click opens
+ * the project's screen (the board opens under it). ⋯ / right click: «Открыть», «Выше / Ниже» of my
+ * order, «Открепить». A project gone from the boards I see is not drawn (its pin stays).
+ */
+const ProjectRow = memo(function ProjectRow({ id, workspaceId }: { id: string; workspaceId: string }): ReactNode {
+  // One primitive: the project's board, name and status (re-renders only when they change).
+  const entry = useBoards((s) => {
+    for (const b of Object.values(s.boards)) {
+      const p = b.projects.find((x) => x.id === id);
+      if (p) return `${b.id}\u0000${p.name}\u0000${p.status}`;
+    }
+    return '';
+  });
+  const [boardId = '', name = '', status = ''] = entry.split('\u0000');
+  const active = useBoardsUi((s) => s.projectOf[workspaceId] === id);
+  const [menu, setMenu] = useState(false);
+  const longPress = useLongPress(useMobile(), () => setMenu(true));
+  const open = (): void => {
+    if (boardId) openProjectScreen(workspaceId, boardId, id);
+  };
+  const step = (dir: -1 | 1): void => {
+    const ids = projectFavIdsOf(workspaceId);
+    const at = ids.indexOf(id);
+    if (at < 0 || at + dir < 0 || at + dir >= ids.length) return;
+    const next = ids.filter((x) => x !== id);
+    next.splice(at + dir, 0, id);
+    void setProjectFavoriteOrder(workspaceId, next);
+  };
+  const at = projectFavIdsOf(workspaceId).indexOf(id);
+  const items = (kit: MenuKit): ReactNode => {
+    const { Item, Separator } = kit;
+    return (
+      <>
+        <Item className={menuItem} onSelect={open} data-testid="project-row-open">
+          <FolderKanban className="size-4" aria-hidden /> {t('projects.open')}
+        </Item>
+        <Item className={menuItem} disabled={at <= 0} onSelect={() => step(-1)} data-testid="project-row-up">
+          <ArrowUp className="size-4" aria-hidden /> {t('shell.moveUp')}
+        </Item>
+        <Item className={menuItem} disabled={at < 0 || at >= projectFavIdsOf(workspaceId).length - 1} onSelect={() => step(1)} data-testid="project-row-down">
+          <ArrowDown className="size-4" aria-hidden /> {t('shell.moveDown')}
+        </Item>
+        <Separator className={menuSeparator} />
+        <Item className={menuItem} onSelect={() => void setProjectFavorite(boardId, id, false)} data-testid="project-row-unpin">
+          <PinOff className="size-4" aria-hidden /> {t('projects.unpin')}
+        </Item>
+      </>
+    );
+  };
+  if (!entry) return null;
+  return (
+    <WithContext items={items} testId="project-row-context">
+      <div
+        {...longPress}
+        onPointerDown={(e) => {
+          if (!(e.target as HTMLElement).closest('[data-row-menu]')) longPress.onPointerDown?.(e);
+        }}
+        className={cx('group/board relative flex items-center rounded-[var(--radius-card)] mobile:static mobile:rounded-none', BOARD_ROW, active ? 'bg-active' : cx(ROW_HOVER, ROW_FOCUS))}
+        data-project-row={id}
+        data-testid="board-project-row"
+      >
+        <button
+          type="button"
+          onClick={open}
+          aria-current={active ? 'page' : undefined}
+          className={cx('flex h-full min-w-0 flex-1 items-center gap-2 text-left text-list mobile:gap-3', active ? 'font-medium text-fg' : 'text-muted group-hover/board:text-fg')}
+          data-testid="board-project-open"
+        >
+          <span className="grid w-[18px] shrink-0 place-items-center mobile:size-10 mobile:rounded-full mobile:bg-[var(--color-fill)]" aria-hidden>
+            <ProjectIcon status={PROJECT_STATUSES.find((x) => String(x) === status) ?? BoardProjectStatus.BACKLOG} size={16} />
+          </span>
+          <span className="min-w-0 flex-1 truncate">{name}</span>
+        </button>
+        <Dropdown.Root modal={false} open={menu} onOpenChange={setMenu}>
+          <Dropdown.Trigger asChild>
+            <button type="button" data-row-menu aria-label={t('projects.rowMenu', { name })} className={cx(ROW_MORE, ACT)} data-testid="board-project-more">
+              <Ellipsis className="size-4" aria-hidden />
+            </button>
+          </Dropdown.Trigger>
+          <Dropdown.Portal>
+            <Dropdown.Content className={menuBox} sideOffset={4} align="start" collisionPadding={16} data-testid="board-project-menu">
+              {items(Dropdown)}
+            </Dropdown.Content>
+          </Dropdown.Portal>
+        </Dropdown.Root>
+      </div>
+    </WithContext>
+  );
+});
 
 /**
  * The boards without a category (ADR-0180): a group like any category — «Без категории» next to

@@ -19,6 +19,7 @@ import {
   SetBoardOrderRequestSchema,
   SetBoardFavoritesRequestSchema,
   SetBoardPlacementsRequestSchema,
+  SetBoardProjectFavoritesRequestSchema,
   BoardFavoriteFolderResponseSchema,
   CreateBoardFavoriteFolderRequestSchema,
   UpdateBoardFavoriteFolderRequestSchema,
@@ -126,6 +127,11 @@ export const boardsApi = {
     callEmpty('PUT', `/api/workspaces/${workspaceId}/boards/placements`, body(SetBoardPlacementsRequestSchema, init)),
   /** Hide a board from my sidebar or show it again (ADR-0180); idempotent, 204. */
   hidden: (boardId: string, on: boolean) => callEmpty(on ? 'PUT' : 'DELETE', `/api/boards/${boardId}/hidden`),
+  /** My own pin of a board project (ADR-0184): PUT pins, DELETE unpins; idempotent, 204. */
+  projectFavorite: (boardId: string, projectId: string, on: boolean) => callEmpty(on ? 'PUT' : 'DELETE', `/api/boards/${boardId}/projects/${projectId}/favorite`),
+  /** My whole order of the pinned projects of a workspace (ADR-0184); 204. */
+  projectFavoriteOrder: (workspaceId: string, projectIds: readonly string[]) =>
+    callEmpty('PUT', `/api/workspaces/${workspaceId}/boards/project-favorites`, body(SetBoardProjectFavoritesRequestSchema, { projectIds: [...projectIds] })),
   /** `categoryId` set: into that category ('' = none) at `position` there (ADR-0058 §1). */
   move: (boardId: string, position: number, categoryId?: string) =>
     call('PUT', `/api/boards/${boardId}/position`, BoardResponseSchema, body(SetBoardPositionRequestSchema, { position, ...(categoryId !== undefined ? { categoryId } : {}) })),
