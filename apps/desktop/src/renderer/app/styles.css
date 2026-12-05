@@ -705,6 +705,13 @@ body:has(.mat-sheet) [data-radix-popper-content-wrapper]:not(:has(> .tip)) {
   outline: none;
   border-color: var(--color-focus);
 }
+/* The search field of the pickers (components/picker/Picker.tsx) is a filled plate without a
+   border: focus reads from the fill and the caret alone — no ring, no border colour (docs/08
+   «Фокус»). Unlayered like the rule above, so it keeps winning over it. */
+input[data-picker-field]:focus-visible {
+  outline: none;
+  border-color: transparent;
+}
 /* Keyboard-focusable scrollers (message list): inset ring; beats the library's inline style. */
 [data-virtuoso-scroller]:focus-visible {
   outline: 2px solid var(--color-focus) !important;

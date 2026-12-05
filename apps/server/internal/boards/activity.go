@@ -103,7 +103,9 @@ func (s *Service) taskActivity(w http.ResponseWriter, r *http.Request) error {
 // taskStatusSpans: GET /api/tasks/{id}/status-spans — the periods the task spent in its
 // statuses, oldest first (to empty = the open one). Every created / status / moved_board entry
 // opens a period of its after.status_id at created_at; consecutive entries of one status merge
-// into it (a no-op change, an entry merged away by ADR-0081 do not break the period).
+// into it (a no-op change, an entry merged away by ADR-0081 do not break the period). A journal
+// whose entries carry no status (old data, ADR-0081 ageing) still tells the whole story: see
+// statusSpans.
 func (s *Service) taskStatusSpans(w http.ResponseWriter, r *http.Request) error {
 	t, _, err := s.loadTask(r, s.db.Pool, false)
 	if err != nil {
@@ -113,27 +115,64 @@ func (s *Service) taskStatusSpans(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	out := &v1.TaskStatusSpansResponse{}
-	for _, a := range rows {
+	httpx.Write(w, http.StatusOK, &v1.TaskStatusSpansResponse{Spans: statusSpans(rows, t.BoardID, t.StatusID, t.CreatedAt)})
+	return nil
+}
+
+// statusSpans folds the task's journal rows (ListTaskStatusHistory order: oldest first) into its
+// status periods, oldest first, the last one open. Pure: rows in, spans out — the task itself
+// only fills the gaps of a journal that does not open with its creation:
+//   - the first usable entry is a change (status / moved_board), the "created" entry has no
+//     status (old data): the time before it was spent in that entry's before.status_id — a
+//     first period from the task's creation to the entry is prepended (a moved_board entry's
+//     before.board_id names the board of that status);
+//   - no usable entries at all (an empty journal, or only entries without a status): one open
+//     period of the task's current status from its creation.
+func statusSpans(rows []sqlc.TaskActivity, boardID, statusID uuid.UUID, createdAt time.Time) []*v1.TaskStatusSpan {
+	out := []*v1.TaskStatusSpan{}
+	first := -1 // the row that opened the first period
+	for i, a := range rows {
 		var after struct {
 			StatusID string `json:"status_id"`
 		}
 		if json.Unmarshal(a.After, &after) != nil || after.StatusID == "" {
 			continue
 		}
-		if n := len(out.Spans); n > 0 {
-			last := out.Spans[n-1]
+		if n := len(out); n > 0 {
+			last := out[n-1]
 			if last.GetStatusId() == after.StatusID {
 				continue // the period goes on
 			}
 			last.To = timestamppb.New(a.CreatedAt)
 		}
-		out.Spans = append(out.Spans, &v1.TaskStatusSpan{
+		if first < 0 {
+			first = i
+		}
+		out = append(out, &v1.TaskStatusSpan{
 			BoardId: a.BoardID.String(), StatusId: after.StatusID, From: timestamppb.New(a.CreatedAt),
 		})
 	}
-	httpx.Write(w, http.StatusOK, out)
-	return nil
+	if first < 0 {
+		// No period ever opened from the journal: the whole life so far in the current status.
+		return []*v1.TaskStatusSpan{{BoardId: boardID.String(), StatusId: statusID.String(), From: timestamppb.New(createdAt)}}
+	}
+	if a := rows[first]; a.Kind != "created" {
+		var before struct {
+			StatusID string `json:"status_id"`
+			BoardID  string `json:"board_id"`
+		}
+		if json.Unmarshal(a.Before, &before) == nil && before.StatusID != "" {
+			board := a.BoardID // a status change: the same board; moved_board names the old one
+			if id, err := uuid.Parse(before.BoardID); err == nil {
+				board = id
+			}
+			out = append([]*v1.TaskStatusSpan{{
+				BoardId: board.String(), StatusId: before.StatusID,
+				From: timestamppb.New(createdAt), To: out[0].GetFrom(),
+			}}, out...)
+		}
+	}
+	return out
 }
 
 // boardActivity: GET /api/boards/{id}/activity?since=&until=&actor=&kind=&cursor=&format=csv —

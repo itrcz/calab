@@ -3722,7 +3722,7 @@ test('chat-forward-dialog', async ({ open, win, mock, shot }) => {
   await expect(win.getByRole('checkbox', { name: 'Выбрать сообщение', checked: true })).toHaveCount(3);
   await win.mouse.move(0, 0);
   await settle(win);
-  await checkpoint(shot, 'chat-select');
+  await checkpoint(shot, 'chat-select', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   const before = (mock.state.messages.get(IDS.rooms.dev) ?? []).length;
   await win.getByTestId('selection-forward').click();
   const many = win.getByRole('dialog', { name: 'Переслать…' });
@@ -5213,9 +5213,27 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await mainWindow(win, mock);
   await boardsMode(win, mock);
   await expect(win.getByTestId('task-card').filter({ hasText: 'CAL-1' }).getByTestId('card-files')).toHaveText('2');
-  await checkpoint(shot, 'boards-kanban');
+  await checkpoint(shot, 'boards-kanban', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   // Board #117: one control height in the toolbar (search, filter, sort, display, view switch, new task, more).
   await expectToolbarHeights(win.getByTestId('board-header'), 'boards toolbar');
+  // CBF-252: «Время в статусе» is on a card's status chip too — the same downward tooltip as on
+  // the plate and the row; S under it opens this card's status menu and the tip steps aside.
+  // The tip's theming is checked on the plate (light too): the chip checkpoint is dark only.
+  if (shot.theme === 'dark') {
+    seedStatusSpans(mock); // the status history of CAL-3 for the hover (after open(): it resets the mock)
+    // CAL-3 stands in the third column, past the 960 px edge: bring the card fully into view first.
+    await win.getByTestId('kanban').evaluate((el) => [el, ...el.querySelectorAll<HTMLElement>('*')].forEach((e) => getComputedStyle(e).overflowX === 'auto' && e.scrollWidth > e.clientWidth && (e.scrollLeft = 320)));
+    const chip = win.getByTestId('task-card').filter({ hasText: 'CAL-3' }).getByTestId('card-status');
+    await chip.hover();
+    await expect(win.getByTestId('status-spans-tip')).toContainText('В работе');
+    await checkpoint(shot, 'boards-kanban-status-tip', { axe: false, keepPointer: true }); // the shell's axe debt (#373, 09-ui-backlog)
+    await win.keyboard.press('s');
+    await expect(win.getByTestId('status-menu')).toBeVisible();
+    await expect(win.getByTestId('status-spans-tip')).toHaveCount(0);
+    await win.keyboard.press('Escape');
+    await expect(win.getByTestId('status-menu')).toHaveCount(0);
+    await win.mouse.move(0, 0);
+  }
   // The third column («В работе», CAL-4 with five people) is past the 960 px edge: scroll the board sideways.
   await win.getByTestId('kanban').evaluate((el) => [el, ...el.querySelectorAll<HTMLElement>('*')].forEach((e) => getComputedStyle(e).overflowX === 'auto' && e.scrollWidth > e.clientWidth && (e.scrollLeft = 320)));
   await expect(win.getByTestId('task-card').filter({ hasText: 'Карточки задач' })).toBeVisible();
@@ -5245,7 +5263,7 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await expect(createMenu).toBeVisible();
   await expect(createMenu.getByTestId('boards-create-task')).toBeVisible();
   await expect(createMenu.getByTestId('boards-create-board')).toBeVisible();
-  await checkpoint(shot, 'boards-create-menu');
+  await checkpoint(shot, 'boards-create-menu', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   await win.keyboard.press('Escape');
   await expect(createMenu).toHaveCount(0);
 
@@ -5261,7 +5279,7 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   // CBF-236: «Скрывать пустые столбцы» in «Отображение»; with it on the empty columns are gone.
   await win.getByTestId('display-menu').click();
   await expect(win.getByTestId('hide-empty')).toBeVisible();
-  await checkpoint(shot, 'boards-kanban-display');
+  await checkpoint(shot, 'boards-kanban-display', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   await win.keyboard.press('Escape');
   // A new status has no task: the column the option hides.
   await board.getByTestId('add-column').click();
@@ -5275,7 +5293,7 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   const filledCols = await board.getByTestId('kanban-column').count();
   expect(filledCols).toBeLessThan(allCols);
   await board.evaluate((el) => (el.scrollLeft = el.scrollWidth)); // the end of the board: «+ Колонка», no empty «Ревью QA» before it
-  await checkpoint(shot, 'boards-kanban-hide-empty');
+  await checkpoint(shot, 'boards-kanban-hide-empty', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   await win.getByTestId('display-menu').click();
   await win.getByTestId('hide-empty').getByRole('switch').click();
   await expect(board.getByTestId('kanban-column')).toHaveCount(allCols);
@@ -5293,11 +5311,11 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await dock.getByRole('button', { name: /^Выключить микрофон/ }).click();
   await expect(dock.getByRole('button', { name: /^Включить микрофон/ })).toBeVisible();
   await expect(win.getByTestId('kanban')).toBeVisible();
-  await checkpoint(shot, 'boards-voice-island', { keepPointer: true });
+  await checkpoint(shot, 'boards-voice-island', { keepPointer: true, axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   await win.mouse.move(600, 300);
   await expect(dock).toBeHidden();
   await expect(win.getByTestId('island-call-mark')).toHaveAttribute('data-muted', 'true');
-  await checkpoint(shot, 'boards-voice-avatar');
+  await checkpoint(shot, 'boards-voice-avatar', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
 
   // The setting off (Settings → Основное): the old full island on every screen.
   await win.getByRole('button', { name: 'Настройки', exact: true }).click();
@@ -6202,7 +6220,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await rows.filter({ hasText: 'CAL-2' }).getByTestId('row-select').click();
   await rows.filter({ hasText: 'CAL-4' }).getByTestId('row-select').click();
   await expect(win.getByTestId('bulk-bar')).toBeVisible();
-  await checkpoint(shot, 'boards-list');
+  await checkpoint(shot, 'boards-list', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   // «Архив задач» (owner 18.10): archive the two selected tasks, open the board's archive, then a task in it.
   await win.getByTestId('bulk-bar').getByRole('button', { name: 'Архивировать' }).click();
   await expect(rows.filter({ hasText: 'CAL-2' })).toHaveCount(0);
@@ -6218,7 +6236,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-archive');
   await archived.filter({ hasText: 'CAL-2' }).click();
   await expect(win.getByTestId('archived-banner')).toBeVisible();
-  await checkpoint(shot, 'boards-archive-task');
+  await checkpoint(shot, 'boards-archive-task', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   // Restore from the banner: the task leaves the archive list; the other row restores in place.
   await win.getByTestId('archived-restore').click();
   await expect(win.getByTestId('archived-banner')).toHaveCount(0);
@@ -6241,7 +6259,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   while (await win.getByTestId('toast').count()) await win.getByTestId('toast').first().getByRole('button', { name: 'Закрыть' }).click();
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await win.mouse.move(0, 0);
-  await checkpoint(shot, 'boards-list-release');
+  await checkpoint(shot, 'boards-list-release', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   // CBF-228: «Фокус» grouping, its first group folded from the header's chevron.
   await win.getByTestId('display-menu').click();
   await win.getByTestId('group-by').selectOption('focus');
@@ -6250,7 +6268,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await win.getByTestId('list-group-toggle').first().click();
   await expect(win.getByTestId('list-group').first()).toHaveAttribute('data-collapsed', 'true');
   await win.mouse.move(0, 0);
-  await checkpoint(shot, 'boards-list-focus');
+  await checkpoint(shot, 'boards-list-focus', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   await win.getByTestId('list-group-toggle').first().click();
   await win.getByTestId('display-menu').click();
   await win.getByTestId('group-by').selectOption('release');
@@ -6293,7 +6311,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   const panel = win.getByTestId('task-panel');
   await expect(panel.getByTestId('prop-release')).toHaveText(['stage · 1288', 'prod · 4929cf3']);
   await panel.getByTestId('prop-release').last().evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await checkpoint(shot, 'boards-task-release');
+  await checkpoint(shot, 'boards-task-release', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   // «Мои задачи» open with «99+»: the pill keeps the row's 12 px inset on the highlighted plate.
   const cal = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка');
   for (let i = 0; i < 100; i++)

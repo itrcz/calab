@@ -13,6 +13,24 @@ export function colorCss(color: number): string {
   return `#${(color & 0xffffff).toString(16).padStart(6, '0')}`;
 }
 
+/**
+ * The colour of a status without one (0 = unset — never black): neutral by type, the tones of
+ * the new-board defaults — grey for the idle and the discarded, orange for the work, green for
+ * the done. Labels are not statuses: their dots keep `colorCss` as is.
+ */
+const STATUS_TYPE_COLOR: Readonly<Record<number, number>> = {
+  [BoardStatusType.BACKLOG]: 0x8e8e93,
+  [BoardStatusType.UNSTARTED]: 0x8e8e93,
+  [BoardStatusType.STARTED]: 0xff9f0a,
+  [BoardStatusType.COMPLETED]: 0x30d158,
+  [BoardStatusType.CANCELLED]: 0x8e8e93,
+};
+
+/** The css colour of a status: its own, or the neutral of its type when it has none (0). */
+export function statusColor(type: BoardStatusType, color: number): string {
+  return colorCss(color !== 0 ? color : (STATUS_TYPE_COLOR[type] ?? 0x8e8e93));
+}
+
 /** The palette offered for statuses and labels (system colours, readable in both themes). */
 export const PALETTE: readonly number[] = [0x8e8e93, 0xaeaeb2, 0xff453a, 0xff9f0a, 0xffcc00, 0x30d158, 0x64d2ff, 0x0a84ff, 0x5e5ce6, 0xbf5af2, 0xff375f, 0xac8e68];
 
@@ -114,7 +132,7 @@ export const StatusIcon = memo(function StatusIcon({
   size?: number;
   className?: string | undefined;
 }): ReactNode {
-  const c = colorCss(color);
+  const c = statusColor(type, color);
   const token = resolveStatusIcon(icon, type);
   const Glyph = LUCIDE[token];
   if (Glyph) return <Glyph aria-hidden className={cx('shrink-0', className)} style={{ width: size, height: size, color: c }} strokeWidth={2} data-status-icon={token} />;

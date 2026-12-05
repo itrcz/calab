@@ -66,6 +66,8 @@ export interface PickerPanelProps<T extends PickerItem> {
    * the menus that read as properties of a thing (the task's status), not as choices.
    */
   accent?: boolean;
+  /** A key cap inside the field at the right: the menu's own hotkey («S» — status, «P» — priority). */
+  fieldShortcut?: string;
 }
 
 /**
@@ -94,6 +96,7 @@ export function PickerPanel<T extends PickerItem>({
   onInput,
   digits = false,
   accent = true,
+  fieldShortcut,
 }: PickerPanelProps<T>): ReactNode {
   const listId = useId();
   const ownInput = useRef<HTMLInputElement>(null);
@@ -256,8 +259,22 @@ export function PickerPanel<T extends PickerItem>({
           placeholder={placeholder}
           autoComplete="off"
           spellCheck={false}
-          className="selectable h-8 w-full min-w-0 rounded-[var(--radius-control)] border border-line bg-elev pl-8 pr-2 text-body text-fg placeholder:text-faint mobile:tap-h mobile:text-[16px] [&::-webkit-search-cancel-button]:hidden"
+          data-picker-field
+          // A filled plate one step off the popover material, no border: focus reads from the
+          // fill and the caret, never from a ring (styles.css, docs/08 «Фокус»).
+          className={cx(
+            'selectable h-[30px] w-full min-w-0 rounded-[var(--radius-row)] bg-input pl-8 text-body text-fg placeholder:text-muted mobile:tap-h mobile:text-[16px] [&::-webkit-search-cancel-button]:hidden',
+            fieldShortcut ? 'pr-8' : 'pr-2',
+          )}
         />
+        {fieldShortcut ? (
+          <kbd
+            aria-hidden
+            className="pointer-events-none absolute right-1.5 top-1/2 inline-flex h-[22px] min-w-[22px] -translate-y-1/2 items-center justify-center rounded-[4px] border border-line px-1 font-sans text-micro text-faint"
+          >
+            {fieldShortcut}
+          </kbd>
+        ) : null}
       </div>
       <div
         ref={list}

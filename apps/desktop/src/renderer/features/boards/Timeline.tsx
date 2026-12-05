@@ -54,7 +54,7 @@ import { mayEditBoardItems, mayEditTask, visibleTasks } from './model';
 import { MilestoneDiamond } from './TaskMilestones';
 import { useFeatureOn, useMatchCtx } from './useBoardView';
 import { useTaskPerms } from './useTaskPerms';
-import { StatusIcon, colorCss, formatDue } from './visuals';
+import { StatusIcon, colorCss, formatDue, statusColor } from './visuals';
 
 /**
  * Timeline (Gantt) of a board (ADR-0042 §5, docs/08 «Доски задач»): the dated tasks as rows (a
@@ -617,7 +617,7 @@ const TimelineRow = memo(function TimelineRow({
   const shown: Span = mode ? dragSpan(span, mode, delta) : span;
   const box = barBox(shown, origin, px);
   const editable = !readOnly && mayEditTask(task, perms, myUserId());
-  const color = colorCss(status?.color ?? 0x8e8e93);
+  const color = status ? statusColor(status.type, status.color) : colorCss(0x8e8e93);
   const rowH = compact ? ROW_COMPACT : ROW;
   const barTop = compact ? 4 : BAR_TOP;
   const barH = compact ? 24 : BAR_H;

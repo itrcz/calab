@@ -22,6 +22,7 @@ import { MARK_KINDS, MarkAsPicker, type MarkKind } from './MarkAsMenu';
 import { useTaskAux } from '../../lib/newTab';
 import { openInTab, tabClick } from './TaskTabs';
 import { AssigneeMenu, DateMenu, LabelMenu, PriorityMenu, StatusMenu, useToday } from './menus';
+import { StatusSpansTip } from './StatusSpansTip';
 import { doneType, hasBit, mayArchiveTask, mayEditTask, CREATE_TASKS, MANAGE_BOARD } from './model';
 import { PRIORITY_LABEL, PriorityIcon, StatusIcon, formatDue, isOverdue, PRIORITIES } from './visuals';
 import { chordLabel, BOARD_HOTKEYS, type BoardHotkeyId } from './hotkeys';
@@ -124,8 +125,16 @@ export const TaskCard = memo(function TaskCard({
     if (labelId && !task.labelIds.includes(labelId)) void updateTask(id, { labelIds: [...task.labelIds, labelId] });
   };
 
-  const menuOpen = (kind: CardMenu): { open?: boolean; onOpenChange?: (v: boolean) => void } =>
-    menuReq?.kind === kind ? { open: true, onOpenChange: (v: boolean) => !v && useBoardsUi.getState().closeMenu() } : {};
+  const menuOpen = (kind: CardMenu): { open?: boolean; onOpenChange?: (v: boolean) => void } => ({
+    // A click goes through the store too (CBF-252): the status tip steps aside for its menu, and
+    // the click and the hotkey share one path.
+    open: menuReq?.kind === kind,
+    onOpenChange: (v: boolean) => {
+      const ui = useBoardsUi.getState();
+      if (v) ui.openMenu(id, kind);
+      else ui.closeMenu();
+    },
+  });
 
   const stop = (e: MouseEvent): void => e.stopPropagation();
   const chip = 'inline-flex h-5 max-w-full items-center gap-1 rounded-full border border-line px-1.5 text-micro text-muted transition-colors duration-[var(--motion-fast)] hover:border-[var(--color-fill-hover)] hover:text-fg';
@@ -181,11 +190,13 @@ export const TaskCard = memo(function TaskCard({
         </AssigneeMenu>
       </div>
       <div className="flex min-w-0 items-start gap-2">
-        <StatusMenu boardId={boardId} value={task.statusId} blocked={blocked} overridable={manage} onPick={(s) => void pickStatus(id, s, manage)} {...menuOpen('status')}>
-          <button type="button" onClick={stop} disabled={!canEdit} aria-label={t('boards.f.status')} className="mt-[3px] shrink-0 rounded-full disabled:cursor-default" data-testid="card-status">
-            <StatusIcon type={statusType ?? BoardStatusType.UNSPECIFIED} color={statusColor} icon={statusIcon} />
-          </button>
-        </StatusMenu>
+        <StatusSpansTip taskId={id}>
+          <StatusMenu boardId={boardId} value={task.statusId} blocked={blocked} overridable={manage} onPick={(s) => void pickStatus(id, s, manage)} {...menuOpen('status')}>
+            <button type="button" onClick={stop} disabled={!canEdit} aria-label={t('boards.f.status')} className="mt-[3px] shrink-0 rounded-full disabled:cursor-default" data-testid="card-status">
+              <StatusIcon type={statusType ?? BoardStatusType.UNSPECIFIED} color={statusColor} icon={statusIcon} />
+            </button>
+          </StatusMenu>
+        </StatusSpansTip>
         <span className={cx('line-clamp-2 min-w-0 flex-1 break-words text-control font-medium', done ? 'text-muted' : 'text-fg')} data-testid="card-title">
           {task.title}
         </span>

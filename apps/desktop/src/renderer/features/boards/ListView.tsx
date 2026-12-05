@@ -781,6 +781,9 @@ export const ListRow = memo(function ListRow({
   const done = doneType(status?.type);
   const stop = (e: MouseEvent): void => e.stopPropagation();
   const req = (k: string): { open?: boolean; onOpenChange?: (v: boolean) => void } => (menu === k ? { open: true, onOpenChange: (v) => !v && useBoardsUi.getState().closeMenu() } : {});
+  // The status menu is store-driven on a click too (CBF-252): the «время в статусе» tip steps
+  // aside for it, and the click and the S hotkey share one path.
+  const statusReq = { open: menu === 'status', onOpenChange: (v: boolean) => (v ? useBoardsUi.getState().openMenu(id, 'status') : useBoardsUi.getState().closeMenu()) };
   const names = task.assignees.map((a) => memberName(workspaceId, a.userId)).join(', ');
   const assigneeTip = names ? t('boards.tip.assignees', { names }) : t('boards.tip.noAssignee');
   const dueTip = task.dueOn ? t(isOverdue(task.dueOn, today, done) ? 'boards.tip.dueOverdue' : 'boards.tip.due', { date: formatDue(task.dueOn, today) }) : t('boards.f.dueOn');
@@ -858,7 +861,7 @@ export const ListRow = memo(function ListRow({
         ) : null}
         {rowPropOn(mask, 'status') ? (
         <StatusSpansTip taskId={id}>
-          <StatusMenu boardId={boardId} value={task.statusId} blocked={blocked} overridable={manage} onPick={(s) => void pickStatus(id, s, manage)} {...req('status')}>
+          <StatusMenu boardId={boardId} value={task.statusId} blocked={blocked} overridable={manage} onPick={(s) => void pickStatus(id, s, manage)} {...statusReq}>
             <button type="button" onClick={stop} disabled={!canEdit} className={cx(cell, 'size-6')} aria-label={t('boards.f.status')} data-testid="row-status">
               <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
             </button>
