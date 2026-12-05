@@ -130,6 +130,8 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	h("POST /api/boards/{id}/projects", s.createProject)
 	h("PATCH /api/boards/{id}/projects/{sid}", s.updateProject)
 	h("DELETE /api/boards/{id}/projects/{sid}", s.deleteProject)
+	h("PUT /api/boards/{id}/projects/{sid}/favorite", s.setProjectFavorite(true))     // ADR-0184
+	h("DELETE /api/boards/{id}/projects/{sid}/favorite", s.setProjectFavorite(false)) // ADR-0184
 	h("GET /api/boards/{id}/views", s.listViews)
 	h("POST /api/boards/{id}/views", s.createView)
 	h("PATCH /api/boards/{id}/views/{sid}", s.updateView)
@@ -176,6 +178,7 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	h("PATCH /api/workspaces/{id}/boards/favorite-folders/{fid}", s.updateFavoriteFolder)
 	h("DELETE /api/workspaces/{id}/boards/favorite-folders/{fid}", s.deleteFavoriteFolder)
 	h("PUT /api/workspaces/{id}/boards/placements", s.setPlacements)
+	h("PUT /api/workspaces/{id}/boards/project-favorites", s.setProjectFavorites) // ADR-0184
 	h("POST /api/tasks/{id}/checklists", s.createChecklist)
 	h("PATCH /api/checklists/{id}", s.updateChecklist)
 	h("DELETE /api/checklists/{id}", s.deleteChecklist)

@@ -328,7 +328,10 @@ var eventScope = map[protoreflect.Name]bool{
 	// board_favorite_update.
 	"board_hidden_update": true,
 	// Where the caller put boards in their own column (ADR-0180): like board_favorite_update.
-	"board_placement_update": true, "room_conversation": true,
+	"board_placement_update": true,
+	// The caller's own pinned board projects of a workspace changed (ADR-0184): like
+	// board_favorite_update — the user channel only, gated by that workspace.
+	"board_project_favorite_update": true, "room_conversation": true,
 }
 
 // knownScopedEvent: the variant is explicitly classified as workspace-scoped; an absent

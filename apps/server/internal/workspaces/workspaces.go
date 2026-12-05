@@ -369,12 +369,19 @@ func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, ws sqlc.W
 		}
 		favFolders = boards.FavoriteFolders(rows)
 	}
+	// The recipient's own pinned board projects (ADR-0184): people only, the visible boards'.
+	var projectFavs []*v1.BoardProjectFavorite
+	if role != perm.RoleGuest && !viewerBot {
+		if projectFavs, err = boards.ProjectFavorites(ctx, q, ws.ID, me); err != nil {
+			return nil, err
+		}
+	}
 	// active_events (ADR-0038 §6) are filled by the caller with calendar.FillActive: one query
 	// for all the snapshots of a READY.
 	return &v1.WorkspaceSnapshot{Workspace: pbconv.ForViewer(pw, role), Role: role.Proto(), Rooms: rs, Members: members,
 		Permissions: bits, Categories: pbconv.Categories(cats), Recordings: recordings, Roles: pbconv.Roles(roles),
 		Badges: pbconv.Badges(badges), Backgrounds: pbconv.Backgrounds(backgrounds), Sounds: pbconv.Sounds(sounds),
-		Boards: bs, UnreadTaskIds: unread, SipCalls: sipCalls, SipMissed: uint32(max(sipMissed, 0)), Apps: pbconv.WorkspaceApps(apps), BoardCategories: boardCats, BoardFavoriteFolders: favFolders, //nolint:gosec // ≤ 999
+		Boards: bs, UnreadTaskIds: unread, SipCalls: sipCalls, SipMissed: uint32(max(sipMissed, 0)), Apps: pbconv.WorkspaceApps(apps), BoardCategories: boardCats, BoardFavoriteFolders: favFolders, BoardProjectFavorites: projectFavs, //nolint:gosec // ≤ 999
 		RoomLastMessages: lastMessages, Departments: pbconv.Departments(departments), CrrAvailable: crrAvailable(ctx, pl, ws, role, viewerBot)}, nil
 }
 

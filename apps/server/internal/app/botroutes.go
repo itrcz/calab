@@ -77,6 +77,11 @@ var botRouteGroups = []botRouteGroup{
 		"PUT /api/boards/{id}/hidden",
 		"DELETE /api/boards/{id}/hidden",
 	}},
+	{access: botDeny, why: "a person's own pinned board projects (ADR-0184): the sidebar shortcut and its order, no use to a bot", routes: []string{
+		"PUT /api/boards/{id}/projects/{sid}/favorite",
+		"DELETE /api/boards/{id}/projects/{sid}/favorite",
+		"PUT /api/workspaces/{id}/boards/project-favorites",
+	}},
 	// ---------------------------------------------------------------- public
 	{access: botPublic, why: "outside the API or before authentication; /gateway takes IDENTIFY with the bot token", routes: []string{
 		"GET /healthz",
