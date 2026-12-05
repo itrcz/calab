@@ -6893,7 +6893,7 @@ function seedProjects(mock: MockServer): void {
   put('CAL-8', old?.id ?? '');
 }
 
-/** ADR-0175: ⋯ → «Проекты» (list with progress), the editor, a row filters the board, the task panel's «Проект». */
+/** ADR-0175 + ADR-0184: ⋯ → «Проекты» (list with progress, the pin in a row's tail), the editor, a row opens the project's screen; the «Проекты» group of the column. */
 test('boards-projects', async ({ open, win, mock, shot }) => {
   await open();
   await mainWindow(win, mock);
@@ -6913,10 +6913,13 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await expect(editor.getByRole('textbox', { name: 'Описание' })).toHaveValue(/Эхо/);
   await checkpoint(shot, 'boards-projects-editor');
   await win.getByRole('button', { name: 'Отмена' }).click();
-  // A row filters the board by its project and closes the dialog.
+  // ADR-0184: a row opens the project's screen over the board; its «Проект» chip is fixed.
   await win.getByTestId('project-row').first().getByRole('button').first().click();
   await expect(win.getByTestId('projects-dialog')).toHaveCount(0);
+  await expect(win.getByTestId('project-bar')).toBeVisible();
   await expect(win.getByTestId('filter-chip')).toHaveCount(1);
+  await expect(win.getByTestId('filter-chip').first()).toHaveAttribute('data-locked', 'true');
+  await expect(win.getByTestId('filter-chip-remove')).toHaveCount(0);
   // The kanban filtered by the project: each card carries its project chip.
   await expect(win.getByTestId('card-project').first()).toHaveText('Звонки 2.0');
   await win.mouse.move(0, 0);
@@ -6927,6 +6930,31 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await panel.getByTestId('prop-project').scrollIntoViewIfNeeded();
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-task-project', { axe: false }); // axe: the title-bar buttons and profile chips, as above
+  // ADR-0184: back to the plain board — the screen's filter goes with it; pin two projects from
+  // the screen's ⋯ and the dialog's tail buttons; the column grows a «Проекты» group in my order.
+  await win.keyboard.press('Escape');
+  await expect(win.getByTestId('task-panel')).toHaveCount(0);
+  await win.getByTestId('project-back').click();
+  await expect(win.getByTestId('project-bar')).toHaveCount(0);
+  await expect(win.getByTestId('filter-chip')).toHaveCount(0);
+  await expect(win.getByTestId('project-back')).toHaveCount(0);
+  await win.getByTestId('board-more').click();
+  await win.getByTestId('board-projects').click();
+  const rows = win.getByTestId('projects-dialog').getByTestId('project-row');
+  await rows.nth(1).getByTestId('project-pin').click(); // «Доски задач»
+  await rows.first().getByTestId('project-pin').click(); // «Звонки 2.0»
+  await win.keyboard.press('Escape');
+  const pins = win.getByTestId('boards-list').getByTestId('board-project-row');
+  await expect(pins).toHaveCount(2);
+  await expect(pins.first()).toContainText('Доски задач');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-column', { axe: false }); // axe: the kanban behind, as boards-projects-kanban
+  // A pinned row opens the screen of its project (another one, from another board's pin too).
+  await pins.first().getByTestId('board-project-open').click();
+  await expect(win.getByTestId('project-bar')).toBeVisible();
+  await expect(win.getByTestId('project-status')).toContainText('Запланирован');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-screen', { axe: false }); // axe: label-content-name-mismatch on the title-bar buttons, as boards-projects-kanban
 });
 
 /** Board settings → «Статусы»: the development template's six statuses. */
