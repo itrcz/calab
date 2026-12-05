@@ -11,7 +11,7 @@ name: calaba-dev
 
 services:
   postgres:
-    image: postgres:18-alpine   # PG 18: built-in uuidv7()
+    image: postgres:19-alpine   # PG 18: built-in uuidv7()
     environment:
       - POSTGRES_USER=calaba
       - POSTGRES_PASSWORD=calaba
@@ -26,7 +26,7 @@ services:
   # Mail catcher (ADR-0023): the API sends to SMTP localhost:1025 (SMTP_TLS=none),
   # letters are read at http://localhost:8025. Nothing leaves the machine.
   mailpit:
-    image: axllent/mailpit:v1.33
+    image: axllent/mailpit:v1.34
     ports:
       - "1025:1025"
       - "8025:8025"
@@ -126,7 +126,7 @@ services:
   # движок проверяет сертификат строго), затем `docker compose -f infra/docker/compose.dev.yml
   # --profile mail up -d greenmail`. Пользователи alice / bob, пароль secret.
   greenmail:
-    image: greenmail/standalone:2.1.15@sha256:309ba544ea482e5d4265d09921cdab07c8dad2cc4481d715c9b8ff5d3f0a149f
+    image: greenmail/standalone:2.1.16@sha256:6922187fce3d4947e558f13e19f0902344506361f45aa765f952d42c0b508a3a
     profiles: [mail]
     environment:
       GREENMAIL_OPTS: >-
