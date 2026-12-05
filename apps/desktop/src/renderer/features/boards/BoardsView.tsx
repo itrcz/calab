@@ -3,7 +3,7 @@ import { ArrowDownUp, Check, CheckCheck, History, Inbox, ListFilter, Plus, Squar
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Task } from '@calaba/protocol';
-import { BoardFeature, BoardStatusType, TaskPriority } from '@calaba/protocol';
+import { BoardFeature, BoardStatusType, TaskField, TaskPriority } from '@calaba/protocol';
 import { Button, IconButton, Spinner, Tip, cx } from '../../components/ui';
 import { Choice } from '../../components/Choice';
 import { DismissButton } from '../../components/DismissButton';
@@ -35,6 +35,7 @@ import { HotkeysSheet } from './HotkeysSheet';
 import { Kanban } from './Kanban';
 import { EmptyBoard, GroupHeader, ListRow, ListView, nestRows, toggleGroup, type FocusGroup, type NestCtx, type Row } from './ListView';
 import { myFocusGroups } from './myFocus';
+import { ProjectBar } from './ProjectScreen';
 import { doneType, hasBit, CREATE_TASKS } from './model';
 import { TaskPanel } from './TaskPanel';
 import { useTaskTabs } from '../../stores/taskTabs';
@@ -102,13 +103,18 @@ function Board({ boardId, workspaceId }: { boardId: string; workspaceId: string 
   const kind = useViewKind(boardId);
   const load = useBoards((s) => s.load[boardId]);
   const archive = useBoardsUi((s) => s.archiveOf === boardId);
+  // The project screen over the board (ADR-0184 §B): the open project of the workspace, while it
+  // is still one of this board's (a deleted project or a switched board ends the screen).
+  const openProject = useBoardsUi((s) => s.projectOf[workspaceId] ?? '');
+  const project = useBoards((s) => (openProject ? s.boards[boardId]?.projects.find((p) => p.id === openProject) : undefined));
   // Text in the board's search field: the search over the board instead of the view (ADR-0139).
   const searching = useTaskSearch((s) => !!s.boardText[boardId]?.trim());
   if (archive) return <BoardArchive boardId={boardId} />;
   return (
     <>
-      <BoardHeader boardId={boardId} workspaceId={workspaceId} />
-      <FilterChips boardId={boardId} workspaceId={workspaceId} />
+      <BoardHeader boardId={boardId} workspaceId={workspaceId} project={project} />
+      {project ? <ProjectBar boardId={boardId} workspaceId={workspaceId} project={project} /> : null}
+      <FilterChips boardId={boardId} workspaceId={workspaceId} lockedField={project ? TaskField.PROJECT : undefined} />
       {searching ? (
         <BoardSearchResults boardId={boardId} workspaceId={workspaceId} />
       ) : load === 'ready' ? (

@@ -238,14 +238,14 @@ interface ValueHit extends FieldChoice {
  * «Фильтр» (F): the field list, then the chosen field's values. Desktop (`bar`): a 32 px header
  * IconButton with a count badge; phone: the pill in the filter row.
  */
-export function FilterButton({ boardId, workspaceId, bar = false }: { boardId: string; workspaceId: string; bar?: boolean }): ReactNode {
+export function FilterButton({ boardId, workspaceId, bar = false, lockedField }: { boardId: string; workspaceId: string; bar?: boolean; lockedField?: TaskField | undefined }): ReactNode {
   const open = useBoardsUi((s) => s.filterOpen);
   const setOpen = useBoardsUi((s) => s.setFilterOpen);
   const board = useBoards((s) => s.boards[boardId]);
   const [filter, setFilter] = useFilter(boardId);
   const count = activeConds(filter).length;
   return (
-    <FilterPopover board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} open={open} setOpen={setOpen} label={t('boards.filter')} approval scope="board">
+    <FilterPopover board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} open={open} setOpen={setOpen} label={t('boards.filter')} approval scope="board" lockedField={lockedField}>
       {bar ? (
         <Popover.Trigger asChild>
           {/* The label carries the badge count: the digits are visible text of the button
@@ -301,6 +301,7 @@ export function FilterPopover({
   noMe = false,
   approval = false,
   scope = 'rule',
+  lockedField,
   children,
 }: {
   board: Board | undefined;
@@ -315,6 +316,8 @@ export function FilterPopover({
   approval?: boolean;
   /** Which fields are offered (lib/boards/filterFields.ts `fieldInScope`); across boards `board` is the one chosen board, if any. */
   scope?: FieldScope;
+  /** A condition on this field is already fixed by the screen (the project screen's «Проект»): the field is not offered. */
+  lockedField?: TaskField | undefined;
   children: ReactNode;
 }): ReactNode {
   const [field, setField] = useState<TaskField | null>(null);
@@ -325,8 +328,8 @@ export function FilterPopover({
   const fields = useMemo((): Array<PickerGroup<FieldChoice>> => {
     const Icon = (d: FieldDef): ReactNode => <d.icon className="size-4 text-muted" aria-hidden />;
     const one = scope !== 'search' || !!board;
-    return [{ id: 'f', label: '', items: FILTER_FIELDS.filter((d) => fieldInScope(d, scope, one) && !fieldOff(disabled, d.field)).map((d) => ({ id: String(d.field), def: d, label: t(d.label), search: [t(d.label)], icon: Icon(d) })) }];
-  }, [disabled, scope, board]);
+    return [{ id: 'f', label: '', items: FILTER_FIELDS.filter((d) => fieldInScope(d, scope, one) && !fieldOff(disabled, d.field) && d.field !== lockedField).map((d) => ({ id: String(d.field), def: d, label: t(d.label), search: [t(d.label)], icon: Icon(d) })) }];
+  }, [disabled, scope, board, lockedField]);
   const def = field !== null ? fieldDef(field) : undefined;
   const cond = index >= 0 ? (filter.conds[index] ?? null) : null;
   const change = (c: Cond): void => {
@@ -361,7 +364,7 @@ export function FilterPopover({
   const valueGroups = useMemo((): Array<PickerGroup<ValueHit>> => {
     if (!searching || !board) return [];
     const list = boardTaskList ?? [];
-    const flat = FILTER_FIELDS.filter((d) => fieldInScope(d, scope, true) && !fieldOff(disabled, d.field) && d.kind !== 'text').flatMap((d) =>
+    const flat = FILTER_FIELDS.filter((d) => fieldInScope(d, scope, true) && !fieldOff(disabled, d.field) && d.kind !== 'text' && d.field !== lockedField).flatMap((d) =>
       choicesOf(d, board, members, today, noMe, boardChoices, taskLabels(list)).map((ch) => ({ d, ch })),
     );
     const counts = countConds(list, flat.map(({ d, ch }) => ({ field: d.field, op: ch.op ?? d.op, values: ch.value ? [ch.value] : [] })), ctx);
@@ -370,7 +373,7 @@ export function FilterPopover({
       label: t(d.label),
       items: flat.flatMap(({ d: fd, ch }, i) => (fd === d ? [{ ...ch, def: d, value: ch.value, ...(ch.op !== undefined ? { op: ch.op } : {}), count: counts[i] ?? 0 }] : [])),
     }));
-  }, [searching, board, boardTaskList, members, today, noMe, scope, disabled, boardChoices, ctx]);
+  }, [searching, board, boardTaskList, members, today, noMe, scope, disabled, boardChoices, ctx, lockedField]);
   /** Picking a hit applies it at once: a value joins (or starts) its field's condition, an op choice sets the op; picking it again removes the condition. */
   const pick = (hit: ValueHit): void => {
     const idx = filter.conds.reduce((acc, c, i) => (c.field === hit.def.field ? i : acc), -1);
@@ -556,12 +559,12 @@ function valueText(c: Cond, board: Board | undefined, workspaceId: string, today
 }
 
 /** The applied conditions, «все / любое», quick chips, «Сбросить». */
-export function FilterChips({ boardId, workspaceId }: { boardId: string; workspaceId: string }): ReactNode {
+export function FilterChips({ boardId, workspaceId, lockedField }: { boardId: string; workspaceId: string; lockedField?: TaskField | undefined }): ReactNode {
   const [filter, setFilter] = useFilter(boardId);
   const board = useBoards((s) => s.boards[boardId]);
   if (filter.conds.length === 0) return null;
   // Its own band under the header hairline: even 8 px above and below, a hairline under it.
-  return <ConditionChips board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} className="shrink-0 border-b border-line px-4 py-2" />;
+  return <ConditionChips board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} className="shrink-0 border-b border-line px-4 py-2" lockedField={lockedField} />;
 }
 
 /** Condition chips of any filter value (the board's, a rule's «Если» block); `children` after them. */
@@ -573,6 +576,7 @@ export function ConditionChips({
   className,
   noMe = false,
   reset = true,
+  lockedField,
   children,
 }: {
   board: Board | undefined;
@@ -583,13 +587,15 @@ export function ConditionChips({
   noMe?: boolean;
   /** Its own «Сбросить» (the task search has one for all its conditions). */
   reset?: boolean;
+  /** A condition on this field is fixed by the screen (the project screen's «Проект»): its chip is not editable. */
+  lockedField?: TaskField | undefined;
   children?: ReactNode;
 }): ReactNode {
   const today = useToday();
   return (
     <div className={cx('flex min-w-0 flex-wrap items-center gap-1.5', className)} data-testid="filter-chips">
       {filter.conds.map((c, i) => (
-        <FilterChip key={i} cond={c} board={board} workspaceId={workspaceId} noMe={noMe} text={valueText(c, board, workspaceId, today)} onChange={(n) => setFilter(setCond(filter, i, n))} onRemove={() => setFilter(removeCond(filter, i))} />
+        <FilterChip key={i} cond={c} board={board} workspaceId={workspaceId} noMe={noMe} text={valueText(c, board, workspaceId, today)} locked={c.field === lockedField} onChange={(n) => setFilter(setCond(filter, i, n))} onRemove={() => setFilter(removeCond(filter, i))} />
       ))}
       {filter.conds.length > 1 ? (
         <button
@@ -602,8 +608,8 @@ export function ConditionChips({
           {filter.any ? t('boards.anyCond') : t('boards.allConds')}
         </button>
       ) : null}
-      {reset && filter.conds.length > 0 ? (
-        <button type="button" onClick={() => setFilter({ conds: [], any: false })} className="h-6 rounded-full px-2 text-caption text-muted hover:bg-hover hover:text-fg" data-testid="filter-reset">
+      {reset && filter.conds.some((c) => c.field !== lockedField) ? (
+        <button type="button" onClick={() => setFilter({ conds: filter.conds.filter((c) => c.field === lockedField), any: false })} className="h-6 rounded-full px-2 text-caption text-muted hover:bg-hover hover:text-fg" data-testid="filter-reset">
           {t('common.reset')}
         </button>
       ) : null}
@@ -612,7 +618,7 @@ export function ConditionChips({
   );
 }
 
-function FilterChip({ cond, board, workspaceId, text, onChange, onRemove, noMe }: { cond: Cond; board: Board | undefined; workspaceId: string; text: string; onChange: (c: Cond) => void; onRemove: () => void; noMe: boolean }): ReactNode {
+function FilterChip({ cond, board, workspaceId, text, locked = false, onChange, onRemove, noMe }: { cond: Cond; board: Board | undefined; workspaceId: string; text: string; locked?: boolean; onChange: (c: Cond) => void; onRemove: () => void; noMe: boolean }): ReactNode {
   const def = fieldDef(cond.field);
   const [open, setOpen] = useState(false);
   if (!def) return null;
@@ -620,6 +626,20 @@ function FilterChip({ cond, board, workspaceId, text, onChange, onRemove, noMe }
   const seg = 'inline-flex h-6 items-center gap-1 px-2 hover:bg-hover';
   // A condition on a disabled feature still filters (the server counts it as is, ADR-0058 §3).
   const off = fieldOff(board?.disabledFeatures, cond.field);
+  if (locked) {
+    // Fixed by the screen (the project screen's «Проект», ADR-0184 §B): plain text, not edited here.
+    return (
+      <span className="inline-flex h-6 max-w-full items-center overflow-hidden rounded-full border border-line text-caption text-fg" data-testid="filter-chip" data-locked="true">
+        <span className="inline-flex h-6 items-center gap-1 pl-2 pr-1.5 text-muted">
+          <Icon className="size-3.5" aria-hidden />
+          {t(def.label)}
+        </span>
+        <span className="inline-flex h-6 min-w-0 items-center border-l border-line px-2 font-medium">
+          <span className="truncate">{text || t('boards.chooseValue')}</span>
+        </span>
+      </span>
+    );
+  }
   return (
     <span className={cx('inline-flex h-6 max-w-full items-center overflow-hidden rounded-full border text-caption text-fg', off ? 'border-dashed border-line' : 'border-line')} title={off ? t('boards.feat.chipOffHint') : undefined} data-testid="filter-chip" data-off={off || undefined}>
       <span className="inline-flex h-6 items-center gap-1 pl-2 pr-1.5 text-muted">
