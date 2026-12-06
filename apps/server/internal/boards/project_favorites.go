@@ -48,6 +48,46 @@ func ProjectFavorites(ctx context.Context, q *sqlc.Queries, wsID uuid.UUID, m pe
 	return out, nil
 }
 
+// FillProjectFavorites sets BoardProjectFavorites of the user's snapshots (the READY batch, in
+// the shape of calendar.FillActive): one query for every workspace — the per-snapshot join of
+// the first version cost a READY of many workspaces its deadline (256+ memberships). Visibility
+// needs no query of its own: a pin is kept only when its board is among the snapshot's Boards
+// (that list is already the visible, not archived ones). Guests and bots get nothing, as before.
+func FillProjectFavorites(ctx context.Context, q *sqlc.Queries, user uuid.UUID, bot bool, snaps []*v1.WorkspaceSnapshot) error {
+	if bot || len(snaps) == 0 {
+		return nil
+	}
+	rows, err := q.ListUserProjectFavorites(ctx, user)
+	if err != nil {
+		return err
+	}
+	byWS := make(map[uuid.UUID][]sqlc.ListUserProjectFavoritesRow, len(snaps))
+	for _, f := range rows {
+		byWS[f.WorkspaceID] = append(byWS[f.WorkspaceID], f)
+	}
+	for _, snap := range snaps {
+		if snap.GetRole() == v1.WorkspaceRole_WORKSPACE_ROLE_GUEST {
+			continue
+		}
+		ws, err := uuid.Parse(snap.GetWorkspace().GetId())
+		if err != nil {
+			continue
+		}
+		boardsOf := make(map[string]struct{}, len(snap.GetBoards()))
+		for _, b := range snap.GetBoards() {
+			boardsOf[b.GetId()] = struct{}{}
+		}
+		favs := make([]*v1.BoardProjectFavorite, 0, len(byWS[ws]))
+		for _, f := range byWS[ws] {
+			if _, ok := boardsOf[f.BoardID.String()]; ok {
+				favs = append(favs, &v1.BoardProjectFavorite{ProjectId: f.ProjectID.String(), Position: f.Position})
+			}
+		}
+		snap.BoardProjectFavorites = favs
+	}
+	return nil
+}
+
 // sendProjectFavorites sends the caller's whole pin list of the workspace to their own sessions
 // (after the change committed).
 func (s *Service) sendProjectFavorites(ctx context.Context, me, wsID uuid.UUID, m perm.Member) error {

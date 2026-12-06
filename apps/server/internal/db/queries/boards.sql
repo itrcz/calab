@@ -488,6 +488,17 @@ JOIN boards b ON b.id = p.board_id
 WHERE f.user_id = sqlc.arg('user_id') AND b.workspace_id = sqlc.arg('workspace_id') AND b.archived_at IS NULL
 ORDER BY f.position, f.created_at, f.project_id;
 
+-- name: ListUserProjectFavorites :many
+-- All the user's pinned projects, every workspace at once (ADR-0184): the READY batch fill — one
+-- query instead of a per-workspace join on every snapshot. board_id and workspace_id let the
+-- caller keep only the boards the snapshot itself lists (its visibility already applied);
+-- archived boards drop out here, the pin stays and comes back when the board does.
+SELECT f.project_id, p.board_id, b.workspace_id, f.position FROM board_project_favorites f
+JOIN board_projects p ON p.id = f.project_id
+JOIN boards b ON b.id = p.board_id AND b.archived_at IS NULL
+WHERE f.user_id = sqlc.arg('user_id')
+ORDER BY b.workspace_id, f.position, f.created_at, f.project_id;
+
 -- name: AddBoardProjectFavorite :one
 -- Pins a project at the end of the user's pins of the workspace (ADR-0184); already pinned:
 -- unchanged. Returns its place.

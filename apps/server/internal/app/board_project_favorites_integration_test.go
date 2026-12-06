@@ -3,6 +3,7 @@
 package app_test
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
@@ -116,17 +117,30 @@ func TestBoardProjectFavorites(t *testing.T) {
 		t.Fatalf("after the second unpin: %v", got)
 	}
 
-	// READY of a new session (it replaces gb) carries the pins.
+	// READY of a new session (it replaces gb) carries the pins; the batch fill keeps each
+	// workspace to its own list — a pin of another workspace never leaks into this snapshot,
+	// and a workspace without pins stays empty (the one-query fill, not a per-workspace join).
 	bob.must(204, "PUT", base+gamma.GetId()+"/favorite", nil, nil)
-	ready := dialGW(t).identify(bob.token)
-	var readyPins []string
-	for _, s := range ready.GetWorkspaces() {
-		if s.GetWorkspace().GetId() == wid {
-			readyPins = favIDs(s.GetBoardProjectFavorites())
-		}
+	// A second workspace for bob (SQL: membership only — the workspace itself goes through the
+	// API, its caches know nothing of raw rows).
+	ws2 := createWorkspace(t, o, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE).GetId()
+	if _, err := testDB.Pool.Exec(context.Background(), "INSERT INTO workspace_members (workspace_id,user_id,role) VALUES ($1,$2,'member')", ws2, bob.id); err != nil {
+		t.Fatal(err)
 	}
-	if !slices.Equal(readyPins, []string{beta.GetId(), alpha.GetId(), gamma.GetId()}) {
-		t.Fatalf("READY pins: %v", readyPins)
+	b2 := createBoard(t, o, ws2, &v1.CreateBoardRequest{Name: "Вторая", Key: "PFB"}, 201)
+	o.must(201, "POST", "/api/boards/"+b2.GetId()+"/projects", &v1.CreateBoardProjectRequest{Name: "Дельта"}, &r)
+	delta := projectByName(r.GetBoard(), "Дельта")
+	bob.must(204, "PUT", "/api/boards/"+b2.GetId()+"/projects/"+delta.GetId()+"/favorite", nil, nil)
+	ready := dialGW(t).identify(bob.token)
+	readyPins := map[string][]string{}
+	for _, s := range ready.GetWorkspaces() {
+		readyPins[s.GetWorkspace().GetId()] = favIDs(s.GetBoardProjectFavorites())
+	}
+	if !slices.Equal(readyPins[wid], []string{beta.GetId(), alpha.GetId(), gamma.GetId()}) {
+		t.Fatalf("READY pins: %v", readyPins[wid])
+	}
+	if !slices.Equal(readyPins[ws2], []string{delta.GetId()}) {
+		t.Fatalf("READY pins of the second workspace: %v", readyPins[ws2])
 	}
 
 	// Bots: 403 on all three routes; guests too (a guest sees no board at all, so a board route

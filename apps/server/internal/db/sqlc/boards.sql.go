@@ -3244,6 +3244,50 @@ func (q *Queries) ListTaskWatchers(ctx context.Context, taskIds []uuid.UUID) ([]
 	return items, nil
 }
 
+const listUserProjectFavorites = `-- name: ListUserProjectFavorites :many
+SELECT f.project_id, p.board_id, b.workspace_id, f.position FROM board_project_favorites f
+JOIN board_projects p ON p.id = f.project_id
+JOIN boards b ON b.id = p.board_id AND b.archived_at IS NULL
+WHERE f.user_id = $1
+ORDER BY b.workspace_id, f.position, f.created_at, f.project_id
+`
+
+type ListUserProjectFavoritesRow struct {
+	ProjectID   uuid.UUID
+	BoardID     uuid.UUID
+	WorkspaceID uuid.UUID
+	Position    int32
+}
+
+// All the user's pinned projects, every workspace at once (ADR-0184): the READY batch fill — one
+// query instead of a per-workspace join on every snapshot. board_id and workspace_id let the
+// caller keep only the boards the snapshot itself lists (its visibility already applied);
+// archived boards drop out here, the pin stays and comes back when the board does.
+func (q *Queries) ListUserProjectFavorites(ctx context.Context, userID uuid.UUID) ([]ListUserProjectFavoritesRow, error) {
+	rows, err := q.db.Query(ctx, listUserProjectFavorites, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserProjectFavoritesRow{}
+	for rows.Next() {
+		var i ListUserProjectFavoritesRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.BoardID,
+			&i.WorkspaceID,
+			&i.Position,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listViewerSubscriptions = `-- name: ListViewerSubscriptions :many
 SELECT task_id, user_id, muted, notified_at, seen_at, watcher, opened_at FROM task_subscribers WHERE user_id = $1 AND task_id = ANY($2::uuid[])
 `

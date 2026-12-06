@@ -369,19 +369,15 @@ func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, ws sqlc.W
 		}
 		favFolders = boards.FavoriteFolders(rows)
 	}
-	// The recipient's own pinned board projects (ADR-0184): people only, the visible boards'.
-	var projectFavs []*v1.BoardProjectFavorite
-	if role != perm.RoleGuest && !viewerBot {
-		if projectFavs, err = boards.ProjectFavorites(ctx, q, ws.ID, me); err != nil {
-			return nil, err
-		}
-	}
+	// board_project_favorites (ADR-0184) waits: the caller fills it with
+	// boards.FillProjectFavorites — one query for all the snapshots of a READY (a per-workspace
+	// join here cost a READY of many workspaces its deadline).
 	// active_events (ADR-0038 §6) are filled by the caller with calendar.FillActive: one query
 	// for all the snapshots of a READY.
 	return &v1.WorkspaceSnapshot{Workspace: pbconv.ForViewer(pw, role), Role: role.Proto(), Rooms: rs, Members: members,
 		Permissions: bits, Categories: pbconv.Categories(cats), Recordings: recordings, Roles: pbconv.Roles(roles),
 		Badges: pbconv.Badges(badges), Backgrounds: pbconv.Backgrounds(backgrounds), Sounds: pbconv.Sounds(sounds),
-		Boards: bs, UnreadTaskIds: unread, SipCalls: sipCalls, SipMissed: uint32(max(sipMissed, 0)), Apps: pbconv.WorkspaceApps(apps), BoardCategories: boardCats, BoardFavoriteFolders: favFolders, BoardProjectFavorites: projectFavs, //nolint:gosec // ≤ 999
+		Boards: bs, UnreadTaskIds: unread, SipCalls: sipCalls, SipMissed: uint32(max(sipMissed, 0)), Apps: pbconv.WorkspaceApps(apps), BoardCategories: boardCats, BoardFavoriteFolders: favFolders, //nolint:gosec // ≤ 999
 		RoomLastMessages: lastMessages, Departments: pbconv.Departments(departments), CrrAvailable: crrAvailable(ctx, pl, ws, role, viewerBot)}, nil
 }
 
@@ -441,6 +437,10 @@ func AnnounceJoin(ctx context.Context, q *sqlc.Queries, pl *plans.Service, pub e
 		}
 		if err := calendar.FillActive(ctx, q, m.UserID, isBot, []*v1.WorkspaceSnapshot{snap}, time.Now()); err != nil {
 			slog.WarnContext(ctx, "workspace snapshot: meetings", "err", err)
+		}
+		// The member's pinned projects: the same one-query batch the READY uses.
+		if err := boards.FillProjectFavorites(ctx, q, m.UserID, isBot, []*v1.WorkspaceSnapshot{snap}); err != nil {
+			slog.WarnContext(ctx, "workspace snapshot: project favorites", "err", err)
 		}
 		pub.User(ctx, m.UserID, &v1.DispatchEvent{Event: &v1.DispatchEvent_WorkspaceCreate{
 			WorkspaceCreate: &v1.WorkspaceCreate{Snapshot: snap},
