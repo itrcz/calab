@@ -70,7 +70,7 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
   return (
     // @container: at the minimum window (960 → ~650 px for the board) the secondary labels go
     // («+ Задача» → «+», «+ Условие» and «Отображение» → icons), the name and the tabs stay.
-    <div className="@container relative shrink-0">
+    <div className="@container relative shrink-0" data-testid="board-head">
       {/* Phone: the standard PhoneHeader row — «‹» · emoji + title on the free width · «…» · «+», 44 px targets, 16 px gutter. */}
       <Bar plain={!mobile} className="gap-2 pl-4 pr-2" data-testid="board-header">
         {mobile ? <NavButton /> : null}
@@ -355,7 +355,9 @@ const SORTS: ReadonlyArray<{ v: SortBy; label: 'boards.sort.manual' | 'boards.so
 /**
  * `Доска | Список | Таймлайн` (1 / 2 / 3) — the first block of «Отображение» (CBF-263): the
  * display kind lives inside the popover, not in the header. TIMELINE off (ADR-0058 §3) hides
- * «Таймлайн»; a saved timeline view still opens as the list (`useViewKind`).
+ * «Таймлайн»; a saved timeline view still opens as the list (`useViewKind`). No Tips here: a
+ * tooltip over the open popover lingers and eats the first Esc (CBF-252) — the keys are named
+ * in the block's caption instead, and each segment grows from its own label's width.
  */
 function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
   const kind = useViewKind(boardId);
@@ -364,23 +366,22 @@ function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
   return (
     <div role="radiogroup" aria-label={t('boards.view.label')} className="flex w-full shrink-0 items-center rounded-[var(--radius-control)] bg-hover p-0.5" data-testid="view-switch">
       {KINDS.filter((k) => timeline || k.kind !== 'timeline').map((k) => (
-        <Tip key={k.kind} label={t(k.label)} shortcut={k.key}>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={kind === k.kind}
-            aria-label={t(k.label)}
-            onClick={() => setPrefs(boardId, { kind: k.kind })}
-            className={cx(
-              'inline-flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 truncate rounded-full px-2 text-control font-medium transition-colors duration-[var(--motion-fast)]',
-              kind === k.kind ? 'bg-[var(--color-segment-on)] text-fg shadow-[var(--shadow-segment)]' : 'text-fg hover:bg-[var(--color-fill)]',
-            )}
-            data-testid={`view-${k.kind}`}
-          >
-            <k.icon className="size-3.5 shrink-0" aria-hidden />
-            <span className="truncate">{t(k.label)}</span>
-          </button>
-        </Tip>
+        <button
+          key={k.kind}
+          type="button"
+          role="radio"
+          aria-checked={kind === k.kind}
+          aria-label={t(k.label)}
+          onClick={() => setPrefs(boardId, { kind: k.kind })}
+          className={cx(
+            'inline-flex h-full min-w-0 flex-auto items-center justify-center gap-1 rounded-full px-2 text-control font-medium transition-colors duration-[var(--motion-fast)]',
+            kind === k.kind ? 'bg-[var(--color-segment-on)] text-fg shadow-[var(--shadow-segment)]' : 'text-fg hover:bg-[var(--color-fill)]',
+          )}
+          data-testid={`view-${k.kind}`}
+        >
+          <k.icon className="size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0 truncate">{t(k.label)}</span>
+        </button>
       ))}
     </div>
   );
@@ -427,9 +428,22 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
         </Tip>
       )}
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={4} collisionPadding={8} className="mat-popover anim-in z-[var(--z-popover)] flex max-h-[min(80vh,36rem)] w-[280px] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] p-3 text-body" data-testid="display-popover">
+        <Popover.Content
+          align="end"
+          sideOffset={4}
+          collisionPadding={8}
+          // The view-switch block made it tall: cap to the space Radix measured below the trigger,
+          // so nothing sticks out past the window bottom and the lower controls stay reachable.
+          style={{ maxHeight: 'min(36rem, var(--radix-popover-content-available-height))' }}
+          className="mat-popover anim-in z-[var(--z-popover)] flex w-[300px] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] p-3 text-body"
+          data-testid="display-popover"
+        >
           <div className="flex flex-col gap-1" data-testid="display-kind">
-            <span className="text-caption text-muted">{t('boards.view.label')}</span>
+            <span className="flex items-center justify-between text-caption text-muted">
+              {t('boards.view.label')}
+              {/* The keys of the three kinds (no per-segment tooltips over the open popover). */}
+              <span aria-hidden className="tabular-nums text-faint">1 / 2 / 3</span>
+            </span>
             <ViewSwitch boardId={boardId} />
           </div>
           <div className="flex flex-col gap-1" role="radiogroup" aria-label={t('boards.completion.label')} data-testid="completion-switch" data-value={prefs.completion}>
