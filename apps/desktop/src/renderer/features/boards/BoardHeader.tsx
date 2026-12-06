@@ -113,21 +113,25 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
         {mobile || project || projectsPage ? null : <ViewsMenu boardId={boardId} />}
         {mobile ? null : <span className="flex-1" />}
         {mobile ? null : <BoardSearchField boardId={boardId} />}
-        {mobile ? <BoardMoreMenu boardId={boardId} workspaceId={workspaceId} manage={manage} onDisplay={() => setDisplayOpen(true)} /> : null}
+        {/* «⋯» before the accent on both platforms: search · «⋯» · «+ Задача» — the accent closes the row. */}
+        {mobile ? (
+          <BoardMoreMenu boardId={boardId} workspaceId={workspaceId} manage={manage} onDisplay={() => setDisplayOpen(true)} />
+        ) : (
+          <BoardMoreMenu boardId={boardId} workspaceId={workspaceId} manage={manage} />
+        )}
         {/* The one accent of the header: «+ Задача» (C); the phone keeps the universal «+» disc. */}
         {hasBit(perms, CREATE_TASKS) ? (
           mobile ? (
             <CreateButton label={t('boards.newTask')} tip={false} onClick={create} data-testid="new-task" />
           ) : (
             <Tip label={t('boards.newTask')} shortcut="C">
-              <Button size="md" aria-label={t('boards.newTask')} onClick={create} data-testid="new-task">
+              <Button size="md" aria-label={t('boards.newTask')} className="ml-1" onClick={create} data-testid="new-task">
                 <Plus className="size-4" aria-hidden />
                 <span className="hidden @[520px]:inline">{t('boards.task')}</span>
               </Button>
             </Tip>
           )
         ) : null}
-        {mobile ? null : <BoardMoreMenu boardId={boardId} workspaceId={workspaceId} manage={manage} />}
       </Bar>
       {project ? <ProjectBar boardId={boardId} workspaceId={workspaceId} project={project} /> : null}
       {mobile ? (
