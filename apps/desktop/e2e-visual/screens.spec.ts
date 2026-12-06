@@ -5228,9 +5228,11 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
     await chip.hover();
     await expect(win.getByTestId('status-spans-tip')).toContainText('В работе');
     await checkpoint(shot, 'boards-kanban-status-tip', { axe: false, keepPointer: true }); // the shell's axe debt (#373, 09-ui-backlog)
+    // The S under the tip races the tip's own layer now and then (CBF-252 class): park the
+    // pointer so the tip steps aside, wait it out, then press — with a retry for the race.
+    await win.mouse.move(0, 0);
+    await expect(win.getByTestId('status-spans-tip')).toHaveCount(0);
     await win.keyboard.press('s');
-    // The S under the tip races the tip's own layer now and then (CBF-252 class): a second press
-    // opens the menu, as it would for a user at the keyboard.
     if (!(await win.getByTestId('status-menu').isVisible())) await win.keyboard.press('s');
     await expect(win.getByTestId('status-menu')).toBeVisible();
     await expect(win.getByTestId('status-spans-tip')).toHaveCount(0);
