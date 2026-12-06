@@ -12,7 +12,7 @@ import { memberName, useWorkspaces } from '../../stores/workspaces';
 import { nameOf } from '../people/members';
 import { DateMenu, MemberAvatar, useToday } from './menus';
 import { mayEditBoardItems } from './model';
-import { ProjectIcon } from './ProjectIcon';
+import { ProjectStatusButton } from './ProjectScreen';
 import { useBoardScoped } from './useTaskPerms';
 import { formatDue } from './visuals';
 
@@ -122,13 +122,16 @@ const ProjectRow = memo(function ProjectRow({
   const dates = p.startOn || p.targetOn ? `${p.startOn ? formatDue(p.startOn, today) : '…'} → ${p.targetOn ? formatDue(p.targetOn, today) : '…'}` : '';
   return (
     <div className="group flex items-start gap-1 rounded-[var(--radius-row)] hover:bg-hover" data-testid="project-row">
+      {/* Round 5: the same status glyph+menu as everywhere; the row opens the project by the name. */}
+      <span className="mt-2 pl-1">
+        <ProjectStatusButton boardId={boardId} project={p} canEdit={canEdit} size={14} testId="dialog-project-status" />
+      </span>
       <button type="button" onClick={() => onOpen(p.id)} className="flex min-w-0 flex-1 flex-col gap-1 px-2 py-2 text-left" title={t('projects.openHint')}>
         <span className="flex min-w-0 items-center gap-2">
-          <ProjectIcon status={p.status} />
           <span className={cx('min-w-0 truncate text-body font-medium', closed && 'text-muted')}>{p.name}</span>
           <span className="shrink-0 text-caption text-muted">{t(projectStatusLabel(p.status))}</span>
         </span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-[22px] text-caption text-muted">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-caption text-muted">
           {p.leadId ? (
             <span className="inline-flex min-w-0 items-center gap-1.5">
               <MemberAvatar workspaceId={workspaceId} userId={p.leadId} size={16} />

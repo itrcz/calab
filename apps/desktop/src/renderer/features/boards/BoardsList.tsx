@@ -102,11 +102,12 @@ type Press =
   | { kind: 'board'; id: string; y: number; started: boolean; layout: Layout; manage: boolean }
   | { kind: 'fav'; id: string; y: number; started: boolean }
   | { kind: 'folder'; id: string; y: number; started: boolean }
-  | { kind: 'cat'; id: string; y: number; started: boolean; layout: Layout };
+  | { kind: 'cat'; id: string; y: number; started: boolean; layout: Layout }
+  | { kind: 'project'; id: string; y: number; started: boolean };
 /** The drop-measure id of the boards without a category (their header is a slot like a category's). */
 const UNCAT = '~none';
 
-type Target = { zone: 'shared'; to: RoomTarget } | { zone: 'mine'; next: Layout; touched: Set<string | null> } | { zone: 'fav'; items: FavItem[] } | { zone: 'cat'; index: number };
+type Target = { zone: 'shared'; to: RoomTarget } | { zone: 'mine'; next: Layout; touched: Set<string | null> } | { zone: 'fav'; items: FavItem[] } | { zone: 'cat'; index: number } | { zone: 'project'; ids: string[] };
 
 /** The items of a menu: the same for the ⋯ dropdown and the context menu (Radix modules share the names). */
 type MenuKit = {
@@ -235,6 +236,29 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
       const box = el.getBoundingClientRect();
       const lineAt = (at: number | null): void => setLine(at === null ? null : at - box.top + el.scrollTop);
       setInto(null);
+      // The pinned projects of the «Проекты» group (CBF-263 round 4): the drag reorders my pins
+      // within the group — the rows on screen in their order, a drop before/after a row's middle.
+      if (p.kind === 'project') {
+        const rows = [...el.querySelectorAll<HTMLElement>('[data-project-row]')];
+        const hit = rows.find((n) => {
+          const r = n.getBoundingClientRect();
+          return y >= r.top && y < r.bottom;
+        });
+        if (!hit) {
+          target.current = null;
+          lineAt(null);
+          return;
+        }
+        const others = rows.filter((n) => n.dataset.projectRow !== p.id);
+        const at = others.indexOf(hit);
+        const before = y < (hit.getBoundingClientRect().top + hit.getBoundingClientRect().bottom) / 2;
+        const ids = others.map((n) => n.dataset.projectRow ?? '');
+        ids.splice(before ? Math.max(at, 0) : at + 1, 0, p.id);
+        target.current = { zone: 'project', ids };
+        const r = hit.getBoundingClientRect();
+        lineAt(before ? r.top : r.bottom);
+        return;
+      }
       // «Избранное»: its header down to its last row — and everything above it while it is the
       // first group (my order may put it anywhere among the groups, ADR-0180).
       const favHead = el.querySelector<HTMLElement>('[data-fav-header]');
@@ -372,6 +396,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
       else if (to.zone === 'mine') void placeBoards(workspaceId, placementPlan(to.next, to.touched));
       else if (to.zone === 'shared' && p.kind === 'board') void moveBoardTo(workspaceId, p.id, to.to);
       else if (to.zone === 'cat' && p.kind === 'cat') void moveBoardCategory(workspaceId, p.id, to.index);
+      else if (to.zone === 'project') void setProjectFavoriteOrder(workspaceId, to.ids);
     };
     const up = (): void => end(true);
     // A scroll took the touch, or a long press opened a menu (lib/phoneMenus): no drag.
@@ -430,6 +455,12 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
     if (!mouseOnly(e, 'input, [data-row-menu]')) return;
     press.current = { kind: 'folder', id, y: e.clientY, started: false };
   }, []);
+  // A pinned project of the group drags like a board row (round 4): mouse only, the ⋯ menu
+  // and the row's own click stay.
+  const onProjectPointerDown = useCallback((e: ReactPointerEvent, id: string) => {
+    if (!mouseOnly(e, '[data-row-menu]')) return;
+    press.current = { kind: 'project', id, y: e.clientY, started: false };
+  }, []);
 
   return (
     <div
@@ -458,7 +489,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
           if (tok === 'F') return <FavHeader key={tok} workspaceId={workspaceId} onNewFolder={onNewFolder} />;
           if (tok === 'P') return <ProjectsHeader key={tok} workspaceId={workspaceId} />;
           if (tok === 'Q') return <ProjectsHintRow key={tok} workspaceId={workspaceId} />;
-          if (tok.startsWith('p:')) return <ProjectRow key={tok} id={id} workspaceId={workspaceId} />;
+          if (tok.startsWith('p:')) return <ProjectRow key={tok} id={id} workspaceId={workspaceId} dragging={drag === id} onPointerDown={onProjectPointerDown} />;
           if (tok === 'U') return <UncategorizedHeader key={tok} workspaceId={workspaceId} shared={creator || manageAny} />;
           if (tok === 'n') return draft ? <NewFolderRow key={tok} workspaceId={workspaceId} boardId={draft.boardId} onDone={() => setDraft(null)} /> : null;
           if (tok === 'e')
@@ -828,7 +859,7 @@ function ProjectsHeader({ workspaceId }: { workspaceId: string }): ReactNode {
  * the project's screen (the board opens under it). ⋯ / right click: «Открыть», «Выше / Ниже» of my
  * order, «Открепить». A project gone from the boards I see is not drawn (its pin stays).
  */
-const ProjectRow = memo(function ProjectRow({ id, workspaceId }: { id: string; workspaceId: string }): ReactNode {
+const ProjectRow = memo(function ProjectRow({ id, workspaceId, dragging, onPointerDown }: { id: string; workspaceId: string; dragging: boolean; onPointerDown: (e: ReactPointerEvent, id: string) => void }): ReactNode {
   // One primitive: the project's board, name and status (re-renders only when they change).
   const entry = useBoards((s) => {
     for (const b of Object.values(s.boards)) {
@@ -880,8 +911,14 @@ const ProjectRow = memo(function ProjectRow({ id, workspaceId }: { id: string; w
         {...longPress}
         onPointerDown={(e) => {
           if (!(e.target as HTMLElement).closest('[data-row-menu]')) longPress.onPointerDown?.(e);
+          onPointerDown(e, id);
         }}
-        className={cx('group/board relative flex items-center rounded-[var(--radius-card)] mobile:static mobile:rounded-none', BOARD_ROW, active ? 'bg-active' : cx(ROW_HOVER, ROW_FOCUS))}
+        className={cx(
+          'group/board relative flex items-center rounded-[var(--radius-card)] mobile:static mobile:rounded-none',
+          BOARD_ROW,
+          active ? 'bg-active' : cx(ROW_HOVER, ROW_FOCUS),
+          dragging && 'opacity-40',
+        )}
         data-project-row={id}
         data-testid="board-project-row"
       >
@@ -889,7 +926,7 @@ const ProjectRow = memo(function ProjectRow({ id, workspaceId }: { id: string; w
           type="button"
           onClick={open}
           aria-current={active ? 'page' : undefined}
-          className={cx('flex h-full min-w-0 flex-1 items-center gap-2 text-left text-list mobile:gap-3', active ? 'font-medium text-fg' : 'text-muted group-hover/board:text-fg')}
+          className={cx('flex h-full min-w-0 flex-1 items-center gap-2 pr-7 text-left text-list mobile:gap-3 mobile:pr-0', active ? 'font-medium text-fg' : 'text-muted group-hover/board:text-fg')}
           data-testid="board-project-open"
         >
           <span className="grid w-[18px] shrink-0 place-items-center mobile:size-10 mobile:rounded-full mobile:bg-[var(--color-fill)]" aria-hidden>

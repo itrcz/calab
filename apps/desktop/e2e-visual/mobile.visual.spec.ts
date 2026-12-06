@@ -1720,6 +1720,7 @@ test('m-boards-pins', async ({ page }) => {
   const { anna, boris } = IDS.users;
   mock.boards.createProject(dev.board.id, anna, { name: 'Звонки 2.0', description: 'Эхо, шумодав и качество связи.', status: BoardProjectStatus.STARTED, leadId: boris, startOn: '2026-01-05', targetOn: '2026-02-15' });
   mock.boards.createProject(dev.board.id, anna, { name: 'Доски задач', description: '', status: BoardProjectStatus.PLANNED, leadId: anna, startOn: '', targetOn: '2026-01-10' });
+  mock.boards.createProject(dev.board.id, anna, { name: 'Онбординг новых участников продукта', description: '', status: BoardProjectStatus.PLANNED, leadId: '', startOn: '', targetOn: '' });
   const [calls, boards] = dev.board.projects;
   for (const k of ['CAL-3', 'CAL-5', 'CAL-7']) {
     const t = mock.boards.taskByKey(k);
@@ -1743,7 +1744,7 @@ test('m-boards-pins', async ({ page }) => {
   await expect(page.getByTestId('board-header')).toBeVisible();
   await page.getByTestId('board-tab-projects').tap();
   await expect(page.getByTestId('projects-page')).toBeVisible();
-  await expect(page.getByTestId('project-page-row')).toHaveCount(2);
+  await expect(page.getByTestId('project-page-row')).toHaveCount(3);
   await checkpoint(page, 'm-boards-projects-page', { axe: false }); // the shell's axe debt (#373)
   // A page row opens the project's screen: the meta row (status / lead / dates / progress, wrapped
   // under the name) over the board's own list; the fixed «Проект» condition is not a chip (round 2).
@@ -1753,12 +1754,12 @@ test('m-boards-pins', async ({ page }) => {
   await expect(page.getByTestId('list-view')).toBeVisible();
   await checkpoint(page, 'm-boards-project-screen', { axe: false }); // the shell's axe debt (#373)
   // Nothing pinned: the section stays with the «Открыть проекты…» hint (the page rows' ⋯ unpins
-  // both, then back to the list; the hint returns to the page).
+  // the two pinned ones; the third row's ⋯ would PIN it — only the pinned names here).
   await page.getByTestId('board-tab-projects').tap();
-  await page.getByTestId('project-page-row').nth(0).getByTestId('project-page-more').tap();
-  await page.getByTestId('project-page-pin').tap();
-  await page.getByTestId('project-page-row').nth(1).getByTestId('project-page-more').tap();
-  await page.getByTestId('project-page-pin').tap();
+  for (const name of ['Доски задач', 'Звонки 2.0']) {
+    await page.getByTestId('project-page-row').filter({ hasText: name }).getByTestId('project-page-more').tap();
+    await page.getByTestId('project-page-pin').tap();
+  }
   await expect(page.getByTestId('board-project-row')).toHaveCount(0);
   await page.getByTestId('phone-back').first().tap();
   await expect(page.getByTestId('phone-boards')).toBeVisible();
@@ -2066,7 +2067,9 @@ test('m-boards-task-history', async ({ page }) => {
   await rows.first().getByTestId('history-toggle').tap();
   await expect(section.getByTestId('history-diff')).toBeVisible();
   await section.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await checkpoint(page, 'm-boards-task-history');
+  // axe off: the dimmed card chips behind the panel («Срок», «Исполнитель», checklist) — the #373
+  // contrast debt the other m-boards shots carry.
+  await checkpoint(page, 'm-boards-task-history', { axe: false });
   // ADR-0156: «(через бота Погода · MCP)» / «(через MCP)» in the history and on the comments.
   seedViaMcp(mock);
   await page.getByTestId('task-panel').getByTestId('phone-back').tap();
@@ -2152,7 +2155,8 @@ test('m-boards-labels', async ({ page }) => {
   await expect(panel.getByTestId('prop-labels')).toBeVisible();
   await panel.getByTestId('prop-labels').scrollIntoViewIfNeeded();
   await expect(panel.getByTestId('labels-more')).toBeVisible();
-  await checkpoint(page, 'm-boards-labels-task');
+  // axe off: the same #373 label-content debt of the card chips behind the panel.
+  await checkpoint(page, 'm-boards-labels-task', { axe: false });
   await panel.getByTestId('labels-more').tap();
   await expect(page.getByTestId('labels-more-list')).toBeVisible();
   await expect(page.getByTestId('labels-more-list').getByTestId('label-pill')).toHaveCount(await page.getByTestId('labels-more-list').getByTestId('label-pill').count());

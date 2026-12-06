@@ -110,8 +110,14 @@ export function ProjectWorkRow({ boardId, workspaceId, project, right }: { board
   );
 }
 
-/** The status of the project: a click opens the neutral menu of the five statuses (EDIT_TASKS to change). In the title row since CBF-263 round 3. */
-export const ProjectStatusButton = memo(function ProjectStatusButton({ boardId, project, canEdit }: { boardId: string; project: BoardProject; canEdit: boolean }): ReactNode {
+/**
+ * The project's status as one compact glyph (round 5, ADR-0185 addendum 5): exactly how a task's
+ * status reads in a list row — a bare icon in a small round hover plate, no border, no label. A
+ * click opens the neutral menu of the five statuses (EDIT_TASKS to change; without the right it
+ * is a plain glyph). The same component everywhere the status appears: the project screen's
+ * title, the «Проекты» page rows, the dialog rows.
+ */
+export const ProjectStatusButton = memo(function ProjectStatusButton({ boardId, project, canEdit, size = 16, testId = 'project-status' }: { boardId: string; project: BoardProject; canEdit: boolean; size?: number; testId?: string }): ReactNode {
   const set = (status: BoardProjectStatus): void => {
     if (!canEdit || status === project.status) return;
     void updateProject(boardId, project.id, { status });
@@ -125,14 +131,11 @@ export const ProjectStatusButton = memo(function ProjectStatusButton({ boardId, 
           type="button"
           disabled={!canEdit}
           aria-label={t('projects.statusMenu', { status: label })}
-          // In the title row the project's name wins the width: the pill yields first (its label
-          // truncates, then hides below 800 px of board — the glyph, the menu and the full label
-          // in it stay).
-          className="inline-flex h-(--control-h-bar) min-w-0 items-center gap-1.5 rounded-full border border-line px-2.5 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active disabled:cursor-default disabled:hover:bg-transparent bar-hit [--bar-hit-pad:5px]"
-          data-testid="project-status"
+          title={label}
+          className="grid size-6 shrink-0 place-items-center rounded-full text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active disabled:cursor-default disabled:hover:bg-transparent"
+          data-testid={testId}
         >
-          <ProjectIcon status={project.status} size={14} />
-          <span className="hidden truncate @[800px]:inline">{label}</span>
+          <ProjectIcon status={project.status} size={size} />
         </button>
       </Dropdown.Trigger>
       <Dropdown.Portal>

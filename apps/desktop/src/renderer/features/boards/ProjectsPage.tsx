@@ -14,6 +14,7 @@ import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { MemberAvatar, useToday } from './menus';
 import { mayEditBoardItems } from './model';
 import { ProjectEditor } from './ProjectsDialog';
+import { ProjectStatusButton } from './ProjectScreen';
 import { ProjectIcon } from './ProjectIcon';
 import { useBoardScoped } from './useTaskPerms';
 import { formatDue } from './visuals';
@@ -225,13 +226,17 @@ const ProjectPageRow = memo(function ProjectPageRow({ project: p, boardId, works
         data-project-page-row={p.id}
         data-testid="project-page-row"
       >
-        <button type="button" onClick={open} className="flex min-w-0 flex-1 items-center gap-3 text-left mobile:gap-2" data-testid="project-page-open">
-          <ProjectIcon status={p.status} size={16} />
-          <span className="min-w-0 flex-1">
-            <span className={cx('block truncate text-body font-medium', closed ? 'text-muted' : 'text-fg')}>{p.name}</span>
-            {p.description ? <span className="block truncate text-caption text-faint">{p.description}</span> : null}
-          </span>
-        </button>
+        {/* Round 5: the row's first element is the status glyph with its menu — the same pattern
+            the project screen's title and a task's status row have; the name follows at once. */}
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <ProjectStatusButton boardId={boardId} project={p} canEdit={canEdit} testId="page-project-status" />
+          <button type="button" onClick={open} className="flex min-w-0 flex-1 flex-col text-left" data-testid="project-page-open">
+            <span className="min-w-0">
+              <span className={cx('block truncate text-body font-medium', closed ? 'text-muted' : 'text-fg')}>{p.name}</span>
+              {p.description ? <span className="block truncate text-caption text-faint">{p.description}</span> : null}
+            </span>
+          </button>
+        </div>
         <span className="flex shrink-0 items-center gap-3 text-caption text-muted mobile:justify-between">
           {p.leadId ? (
             <span className="inline-flex min-w-0 items-center gap-1.5">
