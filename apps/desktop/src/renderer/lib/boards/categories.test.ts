@@ -76,6 +76,12 @@ describe('the boards sidebar groups (ADR-0180)', () => {
     // Collapsed with nothing pinned: the hint folds away with the rows.
     expect(tok(list, cats, { sections: { 'projects:w': true } })).toEqual(['P', 'U', 'b:a', 'h:c1', 'b:m']);
     expect(tok(list, cats, { projectFavs: ['p1'], hiddenKeys: ['projects'] })).toEqual(['U', 'b:a', 'h:c1', 'b:m']);
+    // The kept pin follows the viewer, not the last project (CBF-263 round 3): the project closed
+    // or another board opened — `keep` moves off the project, no pin row stays under the header.
+    expect(tok(list, cats, { projectFavs: ['p3', 'p1'], sections: { 'projects:w': true }, keep: 'a' })).toEqual(['P', 'U', 'b:a', 'h:c1', 'b:m']);
+    expect(tok(list, cats, { projectFavs: ['p3', 'p1'], sections: { 'projects:w': true }, keep: '' })).toEqual(['P', 'U', 'b:a', 'h:c1', 'b:m']);
+    // …and the row reappears exactly once when that project is open again.
+    expect(tok(list, cats, { projectFavs: ['p3', 'p1'], sections: { 'projects:w': true }, keep: 'p3' })).toEqual(['P', 'p:p3', 'U', 'b:a', 'h:c1', 'b:m']);
     // The shared layout edit shows the shared layout only.
     expect(tok(list, cats, { projectFavs: ['p1'], sharedEdit: true })).toEqual(['U', 'b:a', 'h:c1', 'b:m']);
   });

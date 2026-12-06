@@ -1,9 +1,8 @@
 import { BoardForms } from './BoardForms';
-import { ProjectIcon } from './ProjectIcon';
 import { ProjectEditor, ProjectsDialog } from './ProjectsDialog';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import * as Popover from '../../components/radix/popover';
-import { Archive, ArchiveRestore, ArrowLeft, Check, ChevronDown, Columns3, Download, Ellipsis, FileText, FolderKanban, GanttChart, Layers, Link2, List, Plus, Search, Settings, Shield, SlidersHorizontal, Trash2, UserRound } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, Check, ChevronDown, Columns3, Download, Ellipsis, FileText, FolderKanban, GanttChart, Layers, Link2, List, Pin, PinOff, Plus, Search, Settings, Shield, SlidersHorizontal, Trash2, UserRound } from 'lucide-react';
 import { BoardFeature, TaskField, type BoardProject } from '@calaba/protocol';
 import { memo, useRef, useState, type ReactNode } from 'react';
 import { COMPLETION_CHOICES, completionLabel } from '../../lib/boards/completion';
@@ -13,7 +12,7 @@ import { Button, Field, IconButton, Input, Modal, Switch, Tip, cx } from '../../
 import { t } from '../../i18n';
 import { featureOn, groupOn, sortOn } from '../../lib/boards/features';
 import { filterKey, fromTaskFilter } from '../../lib/boards/filter';
-import { applyView, boardLink, closeProjectScreen, copyText, deleteView, openProjectsView, removeBoard, saveView } from '../../services/boards';
+import { applyView, boardLink, closeProjectScreen, copyText, deleteView, openProjectScreen, openProjectsView, removeBoard, saveView, setProjectFavorite, useProjectPinned } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
 import { prefsOf, subtasksShown, useBoardsUi, type BoardPrefs, type GroupBy, type Nesting, type SortBy, type ViewKind } from '../../stores/boardsUi';
 import { myUserId } from '../../stores/session';
@@ -29,7 +28,7 @@ import { CreateButton } from '../../components/CreateButton';
 import { Bar } from '../../components/Bar';
 import { NavButton } from '../../components/PhoneHeader';
 import { useMobile } from '../../lib/mobile';
-import { ProjectWorkRow } from './ProjectScreen';
+import { ProjectStatusButton, ProjectWorkRow } from './ProjectScreen';
 
 const KINDS: ReadonlyArray<{ kind: ViewKind; label: 'boards.view.kanban' | 'boards.view.list' | 'boards.view.timeline'; icon: typeof Columns3; key: string }> = [
   { kind: 'kanban', label: 'boards.view.kanban', icon: Columns3, key: '1' },
@@ -74,6 +73,7 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
   const projectsTab = kind === 'projects';
   const projectsPage = projectsTab && !searching;
   const canEditProjects = mayEditBoardItems(perms) && !scopedHeader;
+  const projectPinned = useProjectPinned(project?.id ?? '');
   const locked = project ? TaskField.PROJECT : undefined;
   const create = (): void => useBoardsUi.getState().openCreate({ boardId, ...(project ? { projectId: project.id } : {}) });
   return (
@@ -93,7 +93,8 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
                 </IconButton>
               </Tip>
             ) : null}
-            <ProjectIcon status={project.status} size={18} />
+            {/* The status is the project's own pill with its neutral menu (round 3), not a plain glyph. */}
+            <ProjectStatusButton boardId={boardId} project={project} canEdit={canEditProjects} />
             <h1 className="min-w-0 truncate text-headline font-semibold mobile:text-list mobile:leading-5" title={project.name}>
               {project.name}
             </h1>
@@ -124,6 +125,22 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
         {mobile ? null : <span className="flex-1" />}
         {/* The tab's own search: the board's task search, or the projects' name search. */}
         {mobile ? null : projectsTab ? <ProjectsSearchField boardId={boardId} /> : <BoardSearchField boardId={boardId} />}
+        {/* The project's pin (round 3): one click in the title row; the ⋯ item stays as the other way. */}
+        {mobile || !project ? null : (
+          <Tip label={projectPinned ? t('projects.unpin') : t('projects.pin')}>
+            <IconButton
+              bar
+              tip={false}
+              label={projectPinned ? t('projects.unpin') : t('projects.pin')}
+              aria-pressed={projectPinned}
+              onClick={() => void setProjectFavorite(boardId, project.id, !projectPinned)}
+              className={cx('data-[state=open]:bg-active', projectPinned && 'text-fg')}
+              data-testid="project-pin"
+            >
+              {projectPinned ? <PinOff className="size-[18px]" aria-hidden /> : <Pin className="size-[18px]" aria-hidden />}
+            </IconButton>
+          </Tip>
+        )}
         {/* «⋯» before the accent on both platforms: search · «⋯» · the accent — the accent closes the row. */}
         {mobile ? (
           <BoardMoreMenu boardId={boardId} workspaceId={workspaceId} manage={manage} onDisplay={() => setDisplayOpen(true)} />
@@ -172,7 +189,18 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
           }
         />
       ) : null}
-      {newProject ? <ProjectEditor boardId={boardId} workspaceId={workspaceId} existing={undefined} onDone={() => setNewProject(false)} /> : null}
+      {/* A created project opens in its screen at once (round 3): that is what «+» was for. */}
+      {newProject ? (
+        <ProjectEditor
+          boardId={boardId}
+          workspaceId={workspaceId}
+          existing={undefined}
+          onDone={(created) => {
+            setNewProject(false);
+            if (created) openProjectScreen(workspaceId, boardId, created.id);
+          }}
+        />
+      ) : null}
       {mobile ? (
         <>
           <DisplayMenu boardId={boardId} open={displayOpen} onOpenChange={setDisplayOpen} />

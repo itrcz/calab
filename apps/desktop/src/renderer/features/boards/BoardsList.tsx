@@ -181,6 +181,10 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
   // «+ Доска», categories: CREATE_BOARDS (ADR-0048).
   const creator = mayCreateBoards(useMemberRoles(workspaceId, me));
   const activeBoard = useBoardsUi((s) => s.boardOf[workspaceId] ?? '');
+  // The row a collapsed group keeps: the open project, else the open board. A reactive subscription
+  // (not getState(): the boards-store selector would keep a stale `keep` when only the UI store
+  // changed — the kept pin then stayed under the collapsed «Проекты» after a board switch, CBF-263).
+  const openProject = useBoardsUi((s) => s.projectOf[workspaceId] ?? '');
   const collapsedCats = useBoardsUi((s) => s.collapsedCats);
   const sections = useBoardsUi((s) => s.sidebarSections);
   const hideArchive = useSbHidden(SB.archive);
@@ -203,7 +207,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
         draft: !!draft,
         sharedEdit,
         projectFavs: workspaceProjectFavs(s.projectFavs, workspaceId).map((f) => f.projectId),
-        keep: useBoardsUi.getState().projectOf[workspaceId] || activeBoard,
+        keep: openProject || activeBoard,
       }),
     ),
   );

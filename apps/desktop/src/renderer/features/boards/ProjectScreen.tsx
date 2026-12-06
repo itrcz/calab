@@ -20,14 +20,13 @@ import { useBoardScoped } from './useTaskPerms';
 import { formatDue } from './visuals';
 
 /**
- * The project screen's one work row (CBF-263 round 2, ADR-0185 addendum 2): the project's own
- * controls — the status menu (a neutral one: the current status reads as the project's own, not
- * a choice), the lead, the start and target dates, the progress of GET …/projects — with the
- * board's «+ Условие» and «Отображение» (`right`) and the project's ⋯ («Редактировать»,
+ * The project screen's one work row (CBF-263 round 2, ADR-0185 addendum 2; round 3: the status
+ * moved to the title): the lead, the start and target dates, the progress of GET …/projects —
+ * with the board's «+ Условие» and «Отображение» (`right`) and the project's ⋯ («Редактировать»,
  * «Закрепить / Открепить в колонке», «Все проекты…») in the same line. EDIT_TASKS changes the
- * status, lead and dates; without it everything reads. On a phone the row wraps the meta under
- * the name; the condition chips (without the fixed «Проект» one — the title already names the
- * project) are their own band below, only while extra conditions exist.
+ * lead and dates; without it everything reads. On a phone the row wraps the meta under the name;
+ * the condition chips (without the fixed «Проект» one — the title already names the project) are
+ * their own band below, only while extra conditions exist.
  */
 export function ProjectWorkRow({ boardId, workspaceId, project, right }: { boardId: string; workspaceId: string; project: BoardProject; right?: ReactNode }): ReactNode {
   const perms = useBoards((s) => s.boards[boardId]?.permissions);
@@ -72,7 +71,6 @@ export function ProjectWorkRow({ boardId, workspaceId, project, right }: { board
         />
       ) : null}
       <Bar plain className="gap-1.5 pl-2 pr-2 mobile:h-auto mobile:flex-wrap mobile:py-2" data-testid="project-bar">
-        <ProjectStatusButton boardId={boardId} project={project} canEdit={canEdit} />
         <ProjectLeadButton boardId={boardId} workspaceId={workspaceId} project={project} canEdit={canEdit} />
         <ProjectDates boardId={boardId} project={project} canEdit={canEdit} />
         <span className="min-w-0 flex-1" />
@@ -95,8 +93,8 @@ export function ProjectWorkRow({ boardId, workspaceId, project, right }: { board
   );
 }
 
-/** The status of the project: a click opens the neutral menu of the five statuses (EDIT_TASKS to change). */
-const ProjectStatusButton = memo(function ProjectStatusButton({ boardId, project, canEdit }: { boardId: string; project: BoardProject; canEdit: boolean }): ReactNode {
+/** The status of the project: a click opens the neutral menu of the five statuses (EDIT_TASKS to change). In the title row since CBF-263 round 3. */
+export const ProjectStatusButton = memo(function ProjectStatusButton({ boardId, project, canEdit }: { boardId: string; project: BoardProject; canEdit: boolean }): ReactNode {
   const set = (status: BoardProjectStatus): void => {
     if (!canEdit || status === project.status) return;
     void updateProject(boardId, project.id, { status });

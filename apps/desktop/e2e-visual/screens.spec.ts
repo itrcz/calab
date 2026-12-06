@@ -6964,7 +6964,7 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   // «Старый канбан» is cancelled: its group starts folded, so two rows are drawn.
   await expect(page.getByTestId('project-page-row')).toHaveCount(2);
   await expect(page.getByTestId('project-page-row').filter({ hasText: 'Звонки 2.0' }).getByTestId('project-page-progress')).toHaveText('1 из 3');
-  await expect(page.getByTestId('projects-panel')).toContainText('Проекты · 3');
+  // Round 3: no count line of the page's own — the status groups carry their counts.
   await expect(page.getByTestId('projects-group-header').filter({ hasText: 'Отменён' })).toHaveCount(1);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-projects-page');
@@ -6978,6 +6978,21 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await expect(page.getByTestId('project-page-row')).toHaveCount(1);
   await win.getByTestId('projects-search').fill('');
   await expect(page.getByTestId('project-page-row')).toHaveCount(2);
+  // Round 3: a drag reorders the board's projects — the global position (the status groups stay,
+  // each keeps its slice), so the assertion is the PATCH the drop writes.
+  {
+    const src = page.getByTestId('project-page-row').filter({ hasText: 'Доски задач' });
+    const dst = page.getByTestId('project-page-row').filter({ hasText: 'Звонки 2.0' });
+    const sb = await src.boundingBox();
+    const db = await dst.boundingBox();
+    if (!sb || !db) throw new Error('no project rows to drag');
+    const reorder = win.waitForRequest((r) => r.method() === 'PATCH' && /\/api\/boards\/[^/]+\/projects\/[^/]+$/.test(r.url()));
+    await win.mouse.move(sb.x + sb.width / 2, sb.y + 6);
+    await win.mouse.down();
+    for (let i = 1; i <= 8; i++) await win.mouse.move(sb.x + sb.width / 2, sb.y + 6 + ((db.y + 3 - sb.y - 6) * i) / 8);
+    await win.mouse.up();
+    expect((await reorder).postDataJSON()).toMatchObject({ position: 0 });
+  }
   // A page row opens the project's screen over the board; the fixed «Проект» condition is not
   // repeated as a chip (the title names the project, CBF-263 round 2).
   await page.getByTestId('project-page-row').filter({ hasText: 'Звонки 2.0' }).getByTestId('project-page-open').click();
@@ -7015,12 +7030,28 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   // A pinned row opens the screen of its project.
   await pins.first().getByTestId('board-project-open').click();
   await expect(win.getByTestId('project-bar')).toBeVisible();
+  // Round 3: the status is the title row's pill (the work row has no pill of its own).
   await expect(win.getByTestId('project-status')).toContainText('Запланирован');
+  // Round 3: the pin lives in the title row too — unpin and pin back from there.
+  await win.getByTestId('project-pin').click();
+  await expect(pins).toHaveCount(1);
+  await win.getByTestId('project-pin').click();
+  await expect(pins).toHaveCount(2);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-projects-screen', { axe: false }); // axe: label-content-name-mismatch on the title-bar buttons, as boards-projects-kanban
+  // The kept pin of a collapsed «Проекты» follows the viewer (round 3 fix): with the project
+  // open its row stays under the collapsed header; switching the board clears it at once —
+  // not after a manual expand→collapse, the owner's repro.
+  await win.getByTestId('boards-projects-toggle').click();
+  await expect(pins).toHaveCount(1);
+  await expect(pins.first()).toContainText('Доски задач');
+  await win.getByTestId('boards-list').getByTestId('board-row').filter({ hasText: 'Маркетинг' }).getByRole('button').first().click();
+  await expect(pins).toHaveCount(0);
+  await win.getByTestId('boards-list').getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().click();
+  await win.getByTestId('boards-projects-toggle').click();
+  await expect(pins).toHaveCount(2);
   // Nothing pinned: the section stays with the «Открыть проекты…» hint; the hint switches the
-  // open board to its «Проекты» view.
-  await win.getByTestId('project-back').click();
+  // open board to its «Проекты» view. (The board switch above already left the project screen.)
   await win.getByTestId('board-tab-projects').click();
   await page.getByTestId('project-page-row').nth(0).hover();
   await page.getByTestId('project-page-row').nth(0).getByTestId('project-page-more').click();
@@ -7042,10 +7073,11 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await win.getByTestId('board-projects').click();
   const dialog = win.getByTestId('projects-dialog');
   await expect(dialog.getByTestId('project-row')).toHaveCount(3);
-  await expect(dialog.getByTestId('project-progress').first()).toHaveText('33 % · 1 из 3');
+  // The drag above moved «Доски задач» first — address the rows by name, not by position.
+  await expect(dialog.getByTestId('project-progress').filter({ hasText: '1 из 3' })).toHaveText('33 % · 1 из 3');
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-projects');
-  await dialog.getByTestId('project-edit').first().click();
+  await dialog.getByTestId('project-row').filter({ hasText: 'Звонки 2.0' }).getByTestId('project-edit').click();
   const editor = win.getByTestId('project-editor');
   await expect(editor.getByTestId('project-name')).toHaveValue('Звонки 2.0');
   await expect(editor.getByRole('textbox', { name: 'Описание' })).toHaveValue(/Эхо/);
