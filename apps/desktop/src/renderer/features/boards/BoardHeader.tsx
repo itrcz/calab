@@ -567,6 +567,10 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
           align="end"
           sideOffset={4}
           collisionPadding={8}
+          // No auto-focus into the content: it would land on a view tile and wake its Tip, and
+          // the tip's own layer then eats the first Esc (the CBF-252 pattern) — the popover
+          // itself must take Esc. Keyboard users Tab in; the tiles' Tips stay hover-only.
+          onOpenAutoFocus={(e) => e.preventDefault()}
           // The view-switch block made it tall: cap to the space Radix measured below the trigger,
           // so nothing sticks out past the window bottom and the lower controls stay reachable.
           style={{ maxHeight: 'min(36rem, var(--radix-popover-content-available-height))' }}
