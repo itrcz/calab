@@ -1720,6 +1720,7 @@ test('m-boards-pins', async ({ page }) => {
   const { anna, boris } = IDS.users;
   mock.boards.createProject(dev.board.id, anna, { name: 'Звонки 2.0', description: 'Эхо, шумодав и качество связи.', status: BoardProjectStatus.STARTED, leadId: boris, startOn: '2026-01-05', targetOn: '2026-02-15' });
   mock.boards.createProject(dev.board.id, anna, { name: 'Доски задач', description: '', status: BoardProjectStatus.PLANNED, leadId: anna, startOn: '', targetOn: '2026-01-10' });
+  mock.boards.createProject(dev.board.id, anna, { name: 'Онбординг новых участников продукта', description: '', status: BoardProjectStatus.PLANNED, leadId: '', startOn: '', targetOn: '' });
   const [calls, boards] = dev.board.projects;
   for (const k of ['CAL-3', 'CAL-5', 'CAL-7']) {
     const t = mock.boards.taskByKey(k);
@@ -1753,9 +1754,9 @@ test('m-boards-pins', async ({ page }) => {
   await expect(page.getByTestId('list-view')).toBeVisible();
   await checkpoint(page, 'm-boards-project-screen', { axe: false }); // the shell's axe debt (#373)
   // Nothing pinned: the section stays with the «Открыть проекты…» hint (the page rows' ⋯ unpins
-  // all three, then back to the list; the hint returns to the page).
+  // the two pinned ones; the third row's ⋯ would PIN it — only the pinned names here).
   await page.getByTestId('board-tab-projects').tap();
-  for (const name of ['Доски задач', 'Звонки 2.0', 'Онбординг']) {
+  for (const name of ['Доски задач', 'Звонки 2.0']) {
     await page.getByTestId('project-page-row').filter({ hasText: name }).getByTestId('project-page-more').tap();
     await page.getByTestId('project-page-pin').tap();
   }
