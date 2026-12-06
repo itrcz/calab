@@ -6893,30 +6893,35 @@ function seedProjects(mock: MockServer): void {
   put('CAL-8', old?.id ?? '');
 }
 
-/** ADR-0175: ⋯ → «Проекты» (list with progress), the editor, a row filters the board, the task panel's «Проект». */
+/** ADR-0175 + ADR-0184: the «Проекты» page (the fourth board view), the ⋯ dialog, the project screen, the column group. */
 test('boards-projects', async ({ open, win, mock, shot }) => {
   await open();
   await mainWindow(win, mock);
   seedProjects(mock);
   await boardsMode(win, mock);
-  await win.getByTestId('board-more').click();
-  await win.getByTestId('board-projects').click();
-  const dialog = win.getByTestId('projects-dialog');
-  await expect(dialog.getByTestId('project-row')).toHaveCount(3);
-  await expect(dialog.getByTestId('project-progress').first()).toHaveText('33 % · 1 из 3');
+  // ADR-0184 addendum 2026-12-06: the header button opens the «Проекты» page — the fourth view.
+  await win.getByTestId('board-projects-button').click();
+  const page = win.getByTestId('projects-page');
+  // «Старый канбан» is cancelled: its group starts folded, so two rows are drawn.
+  await expect(page.getByTestId('project-page-row')).toHaveCount(2);
+  await expect(page.getByTestId('project-page-row').filter({ hasText: 'Звонки 2.0' }).getByTestId('project-page-progress')).toHaveText('1 из 3');
+  await expect(page.getByTestId('projects-panel')).toContainText('Проекты · 3');
+  await expect(page.getByTestId('projects-group-header').filter({ hasText: 'Отменён' })).toHaveCount(1);
   await win.mouse.move(0, 0);
-  await checkpoint(shot, 'boards-projects');
-  // The editor of «Звонки 2.0»: name, description (from the GET), status, lead, dates.
-  await dialog.getByTestId('project-edit').first().click();
-  const editor = win.getByTestId('project-editor');
-  await expect(editor.getByTestId('project-name')).toHaveValue('Звонки 2.0');
-  await expect(editor.getByRole('textbox', { name: 'Описание' })).toHaveValue(/Эхо/);
-  await checkpoint(shot, 'boards-projects-editor');
-  await win.getByRole('button', { name: 'Отмена' }).click();
-  // A row filters the board by its project and closes the dialog.
-  await win.getByTestId('project-row').first().getByRole('button').first().click();
-  await expect(win.getByTestId('projects-dialog')).toHaveCount(0);
+  await checkpoint(shot, 'boards-projects-page');
+  // The local search narrows the page; clearing brings the rows back.
+  await page.getByTestId('projects-search').fill('онбординг');
+  await expect(page.getByTestId('project-page-row')).toHaveCount(0); // no project matches (case aside)
+  await page.getByTestId('projects-search').fill('Звонки');
+  await expect(page.getByTestId('project-page-row')).toHaveCount(1);
+  await page.getByTestId('projects-search').fill('');
+  await expect(page.getByTestId('project-page-row')).toHaveCount(2);
+  // A page row opens the project's screen over the board; its «Проект» chip is fixed.
+  await page.getByTestId('project-page-row').filter({ hasText: 'Звонки 2.0' }).getByTestId('project-page-open').click();
+  await expect(win.getByTestId('project-bar')).toBeVisible();
   await expect(win.getByTestId('filter-chip')).toHaveCount(1);
+  await expect(win.getByTestId('filter-chip').first()).toHaveAttribute('data-locked', 'true');
+  await expect(win.getByTestId('filter-chip-remove')).toHaveCount(0);
   // The kanban filtered by the project: each card carries its project chip.
   await expect(win.getByTestId('card-project').first()).toHaveText('Звонки 2.0');
   await win.mouse.move(0, 0);
@@ -6927,6 +6932,73 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await panel.getByTestId('prop-project').scrollIntoViewIfNeeded();
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-task-project', { axe: false }); // axe: the title-bar buttons and profile chips, as above
+  // Back to the plain board; pin two projects from the page rows' ⋯; the column grows a
+  // «Проекты» group in my order.
+  await win.keyboard.press('Escape');
+  await expect(win.getByTestId('task-panel')).toHaveCount(0);
+  await win.getByTestId('project-back').click();
+  await expect(win.getByTestId('project-bar')).toHaveCount(0);
+  await expect(win.getByTestId('filter-chip')).toHaveCount(0);
+  await win.getByTestId('board-projects-button').click();
+  await expect(page.getByTestId('project-page-row')).toHaveCount(2);
+  await page.getByTestId('project-page-row').nth(0).hover();
+  await page.getByTestId('project-page-row').nth(0).getByTestId('project-page-more').click();
+  await win.getByTestId('project-page-pin').click(); // «Доски задач» (the planned group stands first)
+  await page.getByTestId('project-page-row').nth(1).hover();
+  await page.getByTestId('project-page-row').nth(1).getByTestId('project-page-more').click();
+  await win.getByTestId('project-page-pin').click(); // «Звонки 2.0»
+  const pins = win.getByTestId('boards-list').getByTestId('board-project-row');
+  await expect(pins).toHaveCount(2);
+  await expect(pins.first()).toContainText('Доски задач');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-column', { axe: false }); // axe: the kanban behind, as boards-projects-kanban
+  // A pinned row opens the screen of its project.
+  await pins.first().getByTestId('board-project-open').click();
+  await expect(win.getByTestId('project-bar')).toBeVisible();
+  await expect(win.getByTestId('project-status')).toContainText('Запланирован');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-screen', { axe: false }); // axe: label-content-name-mismatch on the title-bar buttons, as boards-projects-kanban
+  // Nothing pinned: the section stays with the «Открыть проекты…» hint; the hint switches the
+  // open board to its «Проекты» view.
+  await win.getByTestId('project-back').click();
+  await win.getByTestId('board-projects-button').click();
+  await page.getByTestId('project-page-row').nth(0).hover();
+  await page.getByTestId('project-page-row').nth(0).getByTestId('project-page-more').click();
+  await win.getByTestId('project-page-pin').click();
+  await page.getByTestId('project-page-row').nth(1).hover();
+  await page.getByTestId('project-page-row').nth(1).getByTestId('project-page-more').click();
+  await win.getByTestId('project-page-pin').click();
+  await expect(win.getByTestId('board-project-row')).toHaveCount(0);
+  await expect(win.getByTestId('board-projects-hint')).toBeVisible();
+  await win.getByTestId('view-kanban').click(); // leave the page for the shot of the plain board
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-hint', { axe: false }); // axe: the kanban behind, as boards-projects-kanban
+  await win.getByTestId('board-projects-hint').click();
+  await expect(page.getByTestId('project-page-row')).toHaveCount(2);
+  // The ⋯ dialog stays (ADR-0175): rows with progress, the editor.
+  await win.getByTestId('view-kanban').click();
+  await win.getByTestId('board-more').click();
+  await win.getByTestId('board-projects').click();
+  const dialog = win.getByTestId('projects-dialog');
+  await expect(dialog.getByTestId('project-row')).toHaveCount(3);
+  await expect(dialog.getByTestId('project-progress').first()).toHaveText('33 % · 1 из 3');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects');
+  await dialog.getByTestId('project-edit').first().click();
+  const editor = win.getByTestId('project-editor');
+  await expect(editor.getByTestId('project-name')).toHaveValue('Звонки 2.0');
+  await expect(editor.getByRole('textbox', { name: 'Описание' })).toHaveValue(/Эхо/);
+  await checkpoint(shot, 'boards-projects-editor');
+  await win.getByRole('button', { name: 'Отмена' }).click();
+  await win.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).click();
+  // A board without projects: the page's empty state carries its own «Новый проект».
+  await win.getByTestId('boards-list').getByTestId('board-row').filter({ hasText: 'Маркетинг' }).getByRole('button').first().click();
+  await expect(win.getByTestId('board-header')).toBeVisible();
+  await win.getByTestId('board-projects-button').click();
+  await expect(win.getByTestId('projects-page-empty')).toBeVisible();
+  await expect(win.getByTestId('projects-page-empty-new')).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-empty');
 });
 
 /** Board settings → «Статусы»: the development template's six statuses. */

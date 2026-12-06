@@ -17,6 +17,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/boards"
 	"github.com/calaba/calaba/server/internal/calendar"
 	"github.com/calaba/calaba/server/internal/calls"
 	"github.com/calaba/calaba/server/internal/db"
@@ -522,6 +523,11 @@ func (h *Hub) buildReady(ctx context.Context, s *Session, uid uuid.UUID) (*v1.Re
 	narrowKnocks(uid, ready.Workspaces) // the knocks they are asked to decide (knockAudience)
 	// Meetings around now in the visible rooms (ADR-0038 §6): one query for all workspaces.
 	if err := calendar.FillActive(ctx, h.db.Q, uid, u.IsBot, ready.Workspaces, time.Now()); err != nil {
+		return nil, err
+	}
+	// The recipient's pinned board projects (ADR-0184): one query for all workspaces — a
+	// per-snapshot join here pushed a READY of 256+ memberships past its deadline.
+	if err := boards.FillProjectFavorites(ctx, h.db.Q, uid, u.IsBot, ready.Workspaces); err != nil {
 		return nil, err
 	}
 	// Read state with unread / mention counts for every room the user can see now (also

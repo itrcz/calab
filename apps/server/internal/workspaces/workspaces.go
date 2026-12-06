@@ -369,6 +369,9 @@ func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, ws sqlc.W
 		}
 		favFolders = boards.FavoriteFolders(rows)
 	}
+	// board_project_favorites (ADR-0184) waits: the caller fills it with
+	// boards.FillProjectFavorites — one query for all the snapshots of a READY (a per-workspace
+	// join here cost a READY of many workspaces its deadline).
 	// active_events (ADR-0038 §6) are filled by the caller with calendar.FillActive: one query
 	// for all the snapshots of a READY.
 	return &v1.WorkspaceSnapshot{Workspace: pbconv.ForViewer(pw, role), Role: role.Proto(), Rooms: rs, Members: members,
@@ -434,6 +437,10 @@ func AnnounceJoin(ctx context.Context, q *sqlc.Queries, pl *plans.Service, pub e
 		}
 		if err := calendar.FillActive(ctx, q, m.UserID, isBot, []*v1.WorkspaceSnapshot{snap}, time.Now()); err != nil {
 			slog.WarnContext(ctx, "workspace snapshot: meetings", "err", err)
+		}
+		// The member's pinned projects: the same one-query batch the READY uses.
+		if err := boards.FillProjectFavorites(ctx, q, m.UserID, isBot, []*v1.WorkspaceSnapshot{snap}); err != nil {
+			slog.WarnContext(ctx, "workspace snapshot: project favorites", "err", err)
 		}
 		pub.User(ctx, m.UserID, &v1.DispatchEvent{Event: &v1.DispatchEvent_WorkspaceCreate{
 			WorkspaceCreate: &v1.WorkspaceCreate{Snapshot: snap},

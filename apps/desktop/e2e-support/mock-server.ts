@@ -46,6 +46,7 @@ import {
   ListBoardCategoriesResponseSchema,
   SetBoardOrderRequestSchema,
   SetBoardFavoritesRequestSchema,
+  SetBoardProjectFavoritesRequestSchema,
   SetBoardPlacementsRequestSchema,
   CreateBoardFavoriteFolderRequestSchema,
   UpdateBoardFavoriteFolderRequestSchema,
@@ -2108,7 +2109,7 @@ class MockImpl {
       .filter((r) => r.workspaceId === wsId && r.type !== RoomType.TASK && this.canView(r, userId))
       .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
     const members = this.membersOf(wsId);
-    const boards = m && m.role !== WorkspaceRole.GUEST ? this.boards.snapshot(wsId, userId) : { boards: [], unreadTaskIds: [], boardCategories: [], boardFavoriteFolders: [] };
+    const boards = m && m.role !== WorkspaceRole.GUEST ? this.boards.snapshot(wsId, userId) : { boards: [], unreadTaskIds: [], boardCategories: [], boardFavoriteFolders: [], boardProjectFavorites: [] };
     return create(WorkspaceSnapshotSchema, {
       ...(ws ? { workspace: ws } : {}),
       role: m?.role ?? WorkspaceRole.UNSPECIFIED,
@@ -2137,6 +2138,7 @@ class MockImpl {
       unreadTaskIds: boards.unreadTaskIds,
       boardCategories: boards.boardCategories,
       boardFavoriteFolders: boards.boardFavoriteFolders,
+      boardProjectFavorites: boards.boardProjectFavorites,
       // ADR-0073 §5: the newest live message of every room, as the room-list preview (server: first 200 chars).
       roomLastMessages: Object.fromEntries(
         rooms.flatMap((r): [string, DmLastMessage][] => {
@@ -9261,7 +9263,7 @@ class MockImpl {
 
     this.boardRoute('GET', '/api/workspaces/:id/boards', (c, me) => {
       const archived = q(c, 'archived') === '1';
-      sendMsg(c.res, 200, ListBoardsResponseSchema, { boards: b().listBoards(c.params[0] ?? '', me, archived), favoriteFolders: archived ? [] : b().foldersOf(c.params[0] ?? '', me) });
+      sendMsg(c.res, 200, ListBoardsResponseSchema, { boards: b().listBoards(c.params[0] ?? '', me, archived), favoriteFolders: archived ? [] : b().foldersOf(c.params[0] ?? '', me), boardProjectFavorites: archived ? [] : b().projectFavoritesOf(c.params[0] ?? '', me) });
     });
     this.boardRoute('POST', '/api/workspaces/:id/boards', (c, me) => {
       const r = parseBody(c, CreateBoardRequestSchema);
@@ -9322,6 +9324,17 @@ class MockImpl {
     });
     this.boardRoute('DELETE', '/api/workspaces/:id/boards/favorite-folders/:fid', (c, me) => {
       b().deleteFavFolder(c.params[0] ?? '', me, c.params[1] ?? '');
+      noContent(c.res);
+    });
+    // ADR-0184: my pinned board projects.
+    for (const [method, on] of [['PUT', true], ['DELETE', false]] as const) {
+      this.boardRoute(method, '/api/boards/:id/projects/:pid/favorite', (c, me) => {
+        b().setProjectFavorite(c.params[0] ?? '', c.params[1] ?? '', me, on);
+        noContent(c.res);
+      });
+    }
+    this.boardRoute('PUT', '/api/workspaces/:id/boards/project-favorites', (c, me) => {
+      b().setProjectFavoriteItems(c.params[0] ?? '', me, [...parseBody(c, SetBoardProjectFavoritesRequestSchema).projectIds]);
       noContent(c.res);
     });
     // ADR-0180: my placement of boards in my column.

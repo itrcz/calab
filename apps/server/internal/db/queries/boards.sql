@@ -473,6 +473,60 @@ SELECT p.board_id, p.category_id, p.folder_id, p.position FROM board_placements 
 WHERE p.user_id = sqlc.arg('user_id') AND b.workspace_id = sqlc.arg('workspace_id') AND b.archived_at IS NULL
 ORDER BY p.position, p.board_id;
 
+-- name: LockBoardProjectFavorites :exec
+-- Serializes changes of one user's pinned board projects (ADR-0184): concurrent pins, unpins and
+-- reorders neither deadlock on each other's rows nor hand out one "last" place.
+SELECT pg_advisory_xact_lock(hashtextextended('calaba.board_project_favorites:' || sqlc.arg('user_id')::uuid::text, 0));
+
+-- name: ListWorkspaceProjectFavorites :many
+-- The user's pinned projects of a workspace (ADR-0184), in the user's order; archived boards'
+-- projects are not listed (the pin stays and comes back when the board does). board_id names the
+-- project's board, to keep only the boards the reader sees.
+SELECT f.project_id, p.board_id, f.position FROM board_project_favorites f
+JOIN board_projects p ON p.id = f.project_id
+JOIN boards b ON b.id = p.board_id
+WHERE f.user_id = sqlc.arg('user_id') AND b.workspace_id = sqlc.arg('workspace_id') AND b.archived_at IS NULL
+ORDER BY f.position, f.created_at, f.project_id;
+
+-- name: ListUserProjectFavorites :many
+-- All the user's pinned projects, every workspace at once (ADR-0184): the READY batch fill — one
+-- query instead of a per-workspace join on every snapshot. board_id and workspace_id let the
+-- caller keep only the boards the snapshot itself lists (its visibility already applied);
+-- archived boards drop out here, the pin stays and comes back when the board does.
+SELECT f.project_id, p.board_id, b.workspace_id, f.position FROM board_project_favorites f
+JOIN board_projects p ON p.id = f.project_id
+JOIN boards b ON b.id = p.board_id AND b.archived_at IS NULL
+WHERE f.user_id = sqlc.arg('user_id')
+ORDER BY b.workspace_id, f.position, f.created_at, f.project_id;
+
+-- name: AddBoardProjectFavorite :one
+-- Pins a project at the end of the user's pins of the workspace (ADR-0184); already pinned:
+-- unchanged. Returns its place.
+WITH ins AS (
+    INSERT INTO board_project_favorites (user_id, project_id, position)
+    SELECT sqlc.arg('user_id')::uuid, sqlc.arg('project_id')::uuid, coalesce((
+        SELECT max(f.position) FROM board_project_favorites f
+        JOIN board_projects p ON p.id = f.project_id
+        JOIN boards b ON b.id = p.board_id
+        WHERE f.user_id = sqlc.arg('user_id')::uuid AND b.workspace_id = sqlc.arg('workspace_id')::uuid
+    ) + 1, 0)::integer
+    ON CONFLICT DO NOTHING
+    RETURNING position
+)
+SELECT ins.position FROM ins
+UNION ALL
+SELECT f.position FROM board_project_favorites f WHERE f.user_id = sqlc.arg('user_id')::uuid AND f.project_id = sqlc.arg('project_id')::uuid
+LIMIT 1;
+
+-- name: RemoveBoardProjectFavorite :execrows
+DELETE FROM board_project_favorites WHERE user_id = sqlc.arg('user_id') AND project_id = sqlc.arg('project_id');
+
+-- name: PutBoardProjectFavorite :exec
+-- One place of the user's pinned projects (ADR-0184); not pinned yet: pinned there.
+INSERT INTO board_project_favorites (user_id, project_id, position)
+VALUES (sqlc.arg('user_id'), sqlc.arg('project_id'), sqlc.arg('position'))
+ON CONFLICT (user_id, project_id) DO UPDATE SET position = EXCLUDED.position;
+
 -- name: PutBoardPlacement :exec
 INSERT INTO board_placements (user_id, board_id, category_id, folder_id, position)
 VALUES (sqlc.arg('user_id'), sqlc.arg('board_id'), sqlc.narg('category_id'), sqlc.narg('folder_id'), sqlc.arg('position'))

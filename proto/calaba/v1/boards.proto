@@ -229,6 +229,14 @@ message BoardProject {
   google.protobuf.Timestamp updated_at = 13;
 }
 
+// ADR-0184: a project of the recipient's own «Проекты» group of the boards column
+// (board_project_favorites), with its place in the person's own order of the workspace. The
+// name, status and the rest come from Board.projects of the snapshot.
+message BoardProjectFavorite {
+  string project_id = 1;
+  int32 position = 2; // ascending; compare within one workspace only
+}
+
 // A saved view (ADR-0042 §3): shared ones are seen by everyone who sees the board and edited
 // with MANAGE_BOARD; personal ones only by their author.
 message BoardView {
@@ -674,6 +682,9 @@ message ListBoardsResponse {
   repeated Board boards = 1;
   // ADR-0180: the caller's own folders in «Избранное» of the workspace (not with ?archived=1).
   repeated BoardFavoriteFolder favorite_folders = 2;
+  // ADR-0184: the caller's own pinned projects of the workspace (not with ?archived=1): only
+  // projects of boards they see; the client drops the ones no longer in Board.projects.
+  repeated BoardProjectFavorite board_project_favorites = 3;
 }
 
 // POST /api/workspaces/{id}/boards → 201 BoardResponse (CREATE_BOARDS, ADR-0048). The creator gets a
@@ -1617,6 +1628,22 @@ message BoardHiddenUpdate {
   string workspace_id = 1;
   string board_id = 2;
   bool hidden = 3;
+}
+
+// ADR-0184: PUT /api/workspaces/{id}/boards/project-favorites — my order of the pinned projects
+// of the workspace in one request: the listed projects (of live boards of the workspace I see)
+// stand in this order, a not yet pinned one is pinned there; my other pins of the workspace keep
+// theirs and follow the listed ones. 422 on a project I cannot see, of another workspace, or
+// listed twice. 204; my sessions get one BOARD_PROJECT_FAVORITE_UPDATE with the whole list.
+message SetBoardProjectFavoritesRequest {
+  repeated string project_ids = 1;
+}
+
+// ADR-0184: all my pinned projects of a workspace after a change (only projects of boards I
+// see), my order. To my own sessions only, on the user channel; nobody else ever sees it.
+message BoardProjectFavoriteUpdate {
+  string workspace_id = 1;
+  repeated BoardProjectFavorite favorites = 2;
 }
 
 message TaskCreate {

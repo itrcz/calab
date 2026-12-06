@@ -45,6 +45,8 @@ import {
   type TaskUpdate,
   type WorkspaceSnapshot,
   TaskNoticeEntrySchema,
+  TaskField,
+  TaskOp,
 } from '@calaba/protocol';
 import { t, type MessageKey } from '../i18n';
 import { ApiError } from '../lib/api/client';
@@ -70,7 +72,7 @@ import { reportPlanError } from './plan';
 import { log } from '../lib/log';
 import { platform } from '../platform';
 import { useAutomations } from '../stores/automations';
-import { checklistsOf, unreadIds, useBoards, workspaceBoards, workspaceCategories, workspaceFavFolders, type LastNotice, type RecentEntry, type RecentRef } from '../stores/boards';
+import { checklistsOf, unreadIds, useBoards, workspaceBoards, workspaceCategories, workspaceFavFolders, workspaceProjectFavs, type LastNotice, type RecentEntry, type RecentRef } from '../stores/boards';
 import { leaveMail } from '../stores/mailUi';
 import { MY_TASKS, prefsOf, useBoardsUi, type BoardPrefs, type ViewKind } from '../stores/boardsUi';
 import { prefs } from '../stores/prefs';
@@ -137,7 +139,7 @@ export function resetBoards(): void {
   useBoards.getState().reset();
   useAutomations.getState().reset();
   useTaskDetails.getState().reset();
-  useBoardsUi.setState({ active: false, taskId: null, focused: null, selected: {}, menu: null, createFor: null, settingsFor: null });
+  useBoardsUi.setState({ active: false, taskId: null, focused: null, selected: {}, menu: null, createFor: null, settingsFor: null, projectOf: {} });
 }
 
 // ------------------------------------------------------------------ READY / events
@@ -150,6 +152,7 @@ export function applySnapshotBoards(snap: WorkspaceSnapshot): void {
   s.setWorkspaceBoards(wsId, snap.boards);
   s.setWorkspaceCategories(wsId, snap.boardCategories);
   s.setWorkspaceFavFolders(wsId, snap.boardFavoriteFolders);
+  s.setWorkspaceProjectFavs(wsId, snap.boardProjectFavorites);
   s.setUnread(wsId, snap.unreadTaskIds);
 }
 
@@ -188,10 +191,11 @@ export function dropWorkspaceBoards(workspaceId: string): void {
   for (const b of Object.values(s.boards)) if (b.workspaceId === workspaceId) s.removeBoard(b.id);
   s.setWorkspaceCategories(workspaceId, []);
   s.setWorkspaceFavFolders(workspaceId, []);
+  s.setWorkspaceProjectFavs(workspaceId, []);
   s.setUnread(workspaceId, []);
 }
 
-/** Gateway events 75–81, 87–91 (ADR-0058), 126 (CBF-242), 127 and 128 (ADR-0180). Returns false for any other event. */
+/** Gateway events 75–81, 87–91 (ADR-0058), 126 (CBF-242), 127, 128 (ADR-0180) and 130 (ADR-0184). Returns false for any other event. */
 export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
   const s = useBoards.getState();
   switch (ev.case) {
@@ -260,6 +264,9 @@ export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
       return true;
     case 'boardPlacementUpdate':
       s.setPlacements(ev.value.workspaceId, ev.value.placements);
+      return true;
+    case 'boardProjectFavoriteUpdate':
+      s.setWorkspaceProjectFavs(ev.value.workspaceId, ev.value.favorites);
       return true;
     case 'boardCategoryCreate':
     case 'boardCategoryUpdate':
@@ -1475,7 +1482,8 @@ export async function removeBoard(boardId: string, purge: boolean): Promise<bool
 
 // ------------------------------------------------------------------ views
 
-const KIND: Record<ViewKind, BoardViewKind> = { kanban: BoardViewKind.KANBAN, list: BoardViewKind.LIST, timeline: BoardViewKind.TIMELINE };
+// A view saved while on the «Проекты» page opens as the kanban (a saved view is a task view).
+const KIND: Record<ViewKind, BoardViewKind> = { kanban: BoardViewKind.KANBAN, list: BoardViewKind.LIST, timeline: BoardViewKind.TIMELINE, projects: BoardViewKind.KANBAN };
 const KIND_BACK: Record<number, ViewKind> = { [BoardViewKind.KANBAN]: 'kanban', [BoardViewKind.LIST]: 'list', [BoardViewKind.TIMELINE]: 'timeline' };
 
 /** «Сохранить как вид»: the current filter, view, grouping and sort under a name. */
@@ -1720,6 +1728,100 @@ export async function setBoardHidden(boardId: string, on: boolean): Promise<void
     undo();
     toast.fail(e, t('boards.err.save'));
   }
+}
+
+// ------------------------------------------------------------------ my pinned projects (ADR-0184)
+
+/** My pinned projects of a workspace in my order, with getState() (not in a selector: a new array). */
+export function projectFavIdsOf(workspaceId: string): string[] {
+  return workspaceProjectFavs(useBoards.getState().projectFavs, workspaceId).map((f) => f.projectId);
+}
+
+/** The pin of one project, a primitive for a leaf selector. */
+export function useProjectPinned(projectId: string): boolean {
+  return useBoards((s) => s.projectFavs[projectId] !== undefined);
+}
+
+/**
+ * Pins / unpins a project of a board for me — optimistic, rolled back on a failure; a new pin
+ * goes to the end of my pins of the workspace. My other devices get
+ * BOARD_PROJECT_FAVORITE_UPDATE.
+ */
+export async function setProjectFavorite(boardId: string, projectId: string, on: boolean): Promise<void> {
+  const s = useBoards.getState();
+  const b = s.boards[boardId];
+  if (!b) return;
+  const was = workspaceProjectFavs(s.projectFavs, b.workspaceId);
+  const cur = was.some((f) => f.projectId === projectId);
+  if (cur === on) return;
+  const last = was.length ? was[was.length - 1]?.position ?? -1 : -1;
+  const next = on ? [...was, { projectId, position: last + 1 }] : was.filter((f) => f.projectId !== projectId);
+  useBoards.getState().setWorkspaceProjectFavs(b.workspaceId, next);
+  try {
+    await boardsApi.projectFavorite(boardId, projectId, on);
+  } catch (e) {
+    useBoards.getState().setWorkspaceProjectFavs(b.workspaceId, was);
+    toast.fail(e, t('boards.err.save'));
+  }
+}
+
+/**
+ * My whole order of the pinned projects of a workspace in one request (ADR-0184): «Выше / Ниже»
+ * of a pinned row. A project not pinned yet is pinned at its place — optimistic, rolled back on
+ * a failure.
+ */
+export async function setProjectFavoriteOrder(workspaceId: string, projectIds: readonly string[]): Promise<void> {
+  const before = workspaceProjectFavs(useBoards.getState().projectFavs, workspaceId);
+  const prevIds = before.map((f) => f.projectId);
+  if (prevIds.length === projectIds.length && prevIds.every((id, i) => id === projectIds[i])) return;
+  useBoards.getState().setWorkspaceProjectFavs(workspaceId, projectIds.map((projectId, position) => ({ projectId, position })));
+  try {
+    await boardsApi.projectFavoriteOrder(workspaceId, projectIds);
+  } catch (e) {
+    useBoards.getState().setWorkspaceProjectFavs(workspaceId, before);
+    toast.fail(e, t('boards.err.save'));
+  }
+}
+
+// ------------------------------------------------------------------ the project screen (ADR-0184 §B)
+
+/**
+ * The prefs the project screen writes: the fixed «Проект» condition ('' = leaving the screen:
+ * none). `kind` keeps what the viewer had chosen — setPrefs would otherwise materialize the
+ * default kanban for a board without prefs and flip a phone (the list there) to kanban.
+ */
+function projectFilterPrefs(boardId: string, projectId: string): Partial<BoardPrefs> {
+  // The screen's body is a task view: coming from the «Проекты» page picks the default one.
+  const cur = useBoardsUi.getState().prefs[boardId]?.kind;
+  const kind = cur === 'list' || cur === 'timeline' ? cur : useUi.getState().phone.on ? 'list' : 'kanban';
+  return {
+    viewId: '',
+    kind,
+    filter: projectId ? { conds: [{ field: TaskField.PROJECT, op: TaskOp.IS, values: [projectId] }], any: false } : { conds: [], any: false },
+  };
+}
+
+/**
+ * Opens a project's screen over its board: the board opens with the project's condition as its
+ * filter («Проект» on the screen is fixed, not edited in the filter bar). A phone pushes the
+ * board's screen, as a board row does.
+ */
+export function openProjectScreen(workspaceId: string, boardId: string, projectId: string): void {
+  useBoardsUi.getState().openProject(workspaceId, boardId, projectId);
+  if (useUi.getState().phone.on) useUi.getState().setPhone((n) => pushOnTab(n, 'boards', { kind: 'board', ws: workspaceId }));
+  useBoardsUi.getState().setPrefs(boardId, projectFilterPrefs(boardId, projectId));
+}
+
+/** Opens a board on its «Проекты» page (the fourth view, ADR-0184 addendum 2026-12-06). */
+export function openProjectsView(workspaceId: string, boardId: string): void {
+  openBoard(workspaceId, boardId); // the phone push and the task load come with it
+  useBoardsUi.getState().setPrefs(boardId, { kind: 'projects' });
+}
+
+/** Back to the plain board: the screen's filter goes with it. */
+export function closeProjectScreen(workspaceId: string, boardId: string): void {
+  useBoardsUi.getState().closeProject(workspaceId);
+  useBoardsUi.getState().setPrefs(boardId, projectFilterPrefs(boardId, ''));
 }
 
 // ------------------------------------------------------------------ my placement of boards (ADR-0180)
