@@ -105,10 +105,13 @@ export function upsertBoard(d: BoardsData, board: Board, event = false): Partial
     next = { ...next, favorite: prev.favorite, favoritePosition: prev.favoritePosition, favoriteFolderId: prev.favoriteFolderId, hidden: prev.hidden, placement: prev.placement };
   }
   // A pin of a project the board no longer lists (deleted — the server drops the row by cascade,
-  // without an event of mine) stops existing here too (ADR-0184).
+  // without an event of mine) stops existing here too (ADR-0184). Only the projects that LEFT the
+  // board (were on prev, are not on next): the union would drop every pin of the board on every
+  // GET /api/boards/{id} after READY.
   let projectFavs = d.projectFavs;
   if (prev) {
-    const gone = new Set([...prev.projects.map((p) => p.id), ...next.projects.map((p) => p.id)]);
+    const nextIds = new Set(next.projects.map((p) => p.id));
+    const gone = new Set(prev.projects.filter((p) => !nextIds.has(p.id)).map((p) => p.id));
     let changed = false;
     const keep: Record<string, ProjectFav> = {};
     for (const [id, f] of Object.entries(d.projectFavs)) {

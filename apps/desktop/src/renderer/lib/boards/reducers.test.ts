@@ -1,6 +1,6 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { BoardFavoriteFolderSchema, BoardPlacementSchema, BoardSchema, TaskActivitySchema, TaskSchema, type Task } from '@calaba/protocol';
+import { BoardFavoriteFolderSchema, BoardPlacementSchema, BoardProjectSchema, BoardSchema, TaskActivitySchema, TaskSchema, type Board, type Task } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
 import { EMPTY_DATA, appendActivity, removeTask, setBoardTasks, setFavorite, setFavoriteLayout, setHidden, setPlacements, upsertBoard, upsertTask, type BoardsData } from './reducers';
 
@@ -135,6 +135,31 @@ describe('my sidebar marks (CBF-242, ADR-0180)', () => {
     // A plain star goes to the root.
     d = { ...d, ...setFavorite(d, 'b', true, 3) };
     expect([d.boards['b']?.favoriteFolderId, d.boards['b']?.favoritePosition]).toEqual(['', 3]);
+  });
+});
+
+describe('my pinned projects (ADR-0184)', () => {
+  const board = (id: string, p: MessageInitShape<typeof BoardSchema> = {}) => create(BoardSchema, { id, workspaceId: 'w1', name: id, ...p });
+  const pins = (): BoardsData => ({
+    ...EMPTY_DATA,
+    boards: { a: board('a', { projects: [create(BoardProjectSchema, { id: 'p1', boardId: 'a', name: 'P1' }), create(BoardProjectSchema, { id: 'p2', boardId: 'a', name: 'P2' })] }) },
+    projectFavs: { p1: { projectId: 'p1', workspaceId: 'w1', position: 0 }, p2: { projectId: 'p2', workspaceId: 'w1', position: 1 } },
+  });
+
+  it('a board refetch after READY (GET /api/boards/{id}) keeps the pins of the projects it still lists', () => {
+    const d = pins();
+    const again = { ...d, ...upsertBoard(d, d.boards['a'] as Board) }; // the same projects, as the GET answer carries them
+    expect(again.projectFavs).toBe(d.projectFavs);
+  });
+
+  it('only the pins of the projects that left the board go (deleted — the server drops the rows by cascade)', () => {
+    const d = pins();
+    const next = board('a', { projects: [create(BoardProjectSchema, { id: 'p1', boardId: 'a', name: 'P1' })] });
+    const shrunk = { ...d, ...upsertBoard(d, next) };
+    expect(Object.keys(shrunk.projectFavs)).toEqual(['p1']);
+    // A project added later does not touch the pins.
+    const grown = { ...shrunk, ...upsertBoard(shrunk, board('a', { projects: [...next.projects ?? [], create(BoardProjectSchema, { id: 'p3', boardId: 'a', name: 'P3' })] })) };
+    expect(Object.keys(grown.projectFavs)).toEqual(['p1']);
   });
 });
 
