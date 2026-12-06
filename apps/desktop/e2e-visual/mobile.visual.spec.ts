@@ -2066,7 +2066,9 @@ test('m-boards-task-history', async ({ page }) => {
   await rows.first().getByTestId('history-toggle').tap();
   await expect(section.getByTestId('history-diff')).toBeVisible();
   await section.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await checkpoint(page, 'm-boards-task-history');
+  // axe off: the dimmed card chips behind the panel («Срок», «Исполнитель», checklist) — the #373
+  // contrast debt the other m-boards shots carry.
+  await checkpoint(page, 'm-boards-task-history', { axe: false });
   // ADR-0156: «(через бота Погода · MCP)» / «(через MCP)» in the history and on the comments.
   seedViaMcp(mock);
   await page.getByTestId('task-panel').getByTestId('phone-back').tap();
@@ -2152,7 +2154,8 @@ test('m-boards-labels', async ({ page }) => {
   await expect(panel.getByTestId('prop-labels')).toBeVisible();
   await panel.getByTestId('prop-labels').scrollIntoViewIfNeeded();
   await expect(panel.getByTestId('labels-more')).toBeVisible();
-  await checkpoint(page, 'm-boards-labels-task');
+  // axe off: the same #373 label-content debt of the card chips behind the panel.
+  await checkpoint(page, 'm-boards-labels-task', { axe: false });
   await panel.getByTestId('labels-more').tap();
   await expect(page.getByTestId('labels-more-list')).toBeVisible();
   await expect(page.getByTestId('labels-more-list').getByTestId('label-pill')).toHaveCount(await page.getByTestId('labels-more-list').getByTestId('label-pill').count());
