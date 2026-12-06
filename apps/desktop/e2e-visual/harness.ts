@@ -548,8 +548,10 @@ export function seedRichComments(mock: MockServer): void {
 /**
  * Board #117: every visible control of a toolbar (buttons, fields, segmented controls) is one
  * height - `--control-h-bar` - within 0.5 px, and sits centred on the toolbar's midline.
+ * `skip`: testids of full-height controls that are not toolbar plates (the board title row's
+ * object tabs, CBF-263 — their hit target spans the bar, their text sits on the midline).
  */
-export async function expectToolbarHeights(bar: Locator, name: string): Promise<void> {
+export async function expectToolbarHeights(bar: Locator, name: string, skip: string[] = []): Promise<void> {
   const rows = await bar.evaluate((root) => {
     const rb = root.getBoundingClientRect();
     const out: Array<{ what: string; h: number; mid: number }> = [];
@@ -562,9 +564,10 @@ export async function expectToolbarHeights(bar: Locator, name: string): Promise<
     });
     return out;
   });
-  expect(rows.length, `${name}: controls found`).toBeGreaterThan(2);
-  const target = rows.find((r) => r.what === 'new-task')?.h ?? rows[0]?.h ?? 0;
-  for (const r of rows) {
+  const kept = rows.filter((r) => !skip.includes(r.what));
+  expect(kept.length, `${name}: controls found`).toBeGreaterThan(2);
+  const target = kept.find((r) => r.what === 'new-task')?.h ?? kept[0]?.h ?? 0;
+  for (const r of kept) {
     expect(Math.abs(r.h - target), `${name}: ${r.what} is ${r.h}px, expected ${target}px`).toBeLessThanOrEqual(0.5);
     expect(Math.abs(r.mid), `${name}: ${r.what} is off the bar's midline by ${r.mid}px`).toBeLessThanOrEqual(1);
   }

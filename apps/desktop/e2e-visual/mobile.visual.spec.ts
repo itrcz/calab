@@ -1741,7 +1741,7 @@ test('m-boards-pins', async ({ page }) => {
   // The header button opens the «Проекты» page on a phone too (addendum 2026-12-06).
   await nav.getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
   await expect(page.getByTestId('board-header')).toBeVisible();
-  await page.getByTestId('board-projects-button').tap();
+  await page.getByTestId('board-tab-projects').tap();
   await expect(page.getByTestId('projects-page')).toBeVisible();
   await expect(page.getByTestId('project-page-row')).toHaveCount(2);
   await checkpoint(page, 'm-boards-projects-page', { axe: false }); // the shell's axe debt (#373)
@@ -1754,7 +1754,7 @@ test('m-boards-pins', async ({ page }) => {
   await checkpoint(page, 'm-boards-project-screen', { axe: false }); // the shell's axe debt (#373)
   // Nothing pinned: the section stays with the «Открыть проекты…» hint (the page rows' ⋯ unpins
   // both, then back to the list; the hint returns to the page).
-  await page.getByTestId('board-projects-button').tap();
+  await page.getByTestId('board-tab-projects').tap();
   await page.getByTestId('project-page-row').nth(0).getByTestId('project-page-more').tap();
   await page.getByTestId('project-page-pin').tap();
   await page.getByTestId('project-page-row').nth(1).getByTestId('project-page-more').tap();
@@ -2109,11 +2109,13 @@ test('m-boards-kanban', async ({ page }) => {
   await tab(page, 'boards');
   const nav = page.getByTestId('phone-boards');
   await nav.getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
-  // The view choice is a radio group in the header «…» (owner 07.10), not a switcher row.
+  // The display kind lives in «Отображение» (CBF-263): no switcher row under the header — «…» opens it.
   await expect(page.getByTestId('view-switch')).toHaveCount(0);
   await page.getByTestId('board-more').tap();
   await checkpoint(page, 'm-boards-more', { snapshot: false });
+  await page.getByTestId('display-menu').tap();
   await page.getByTestId('view-kanban').tap();
+  await page.keyboard.press('Escape');
   const kanban = page.getByTestId('kanban');
   await expect(kanban.getByTestId('kanban-column').first()).toBeVisible();
   await expect(kanban).toHaveCSS('scroll-snap-type', /x mandatory/);
@@ -2133,7 +2135,9 @@ test('m-boards-labels', async ({ page }) => {
   await tab(page, 'boards');
   await page.getByTestId('phone-boards').getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
   await page.getByTestId('board-more').tap();
+  await page.getByTestId('display-menu').tap();
   await page.getByTestId('view-kanban').tap();
+  await page.keyboard.press('Escape');
   const kanban = page.getByTestId('kanban');
   const card = kanban.getByTestId('task-card').filter({ hasText: 'CAL-4' });
   await card.scrollIntoViewIfNeeded();

@@ -8,7 +8,7 @@ import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY
 import { MEMBER_BOARD_BITS } from '../e2e-support/mock-boards';
 import { encodePng } from '../e2e-support/png';
 import { expect, test } from './app';
-import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedStatusSpans, seedTaskFiles, seedViaMcp, settle } from './harness';
+import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedStatusSpans, seedTaskFiles, seedViaMcp, settle, type Shot } from './harness';
 import { DAY, seedDay } from './calendarWeb';
 import { startPublisher } from './publisher';
 
@@ -206,6 +206,7 @@ const KEY = new Set([
   'boards-sidebar',
   'boards-labels-overflow',
   'boards-filter',
+  'boards-header',
   'boards-settings',
   // Board projects (ADR-0175): the dialog, its editor and the task panel's «Проект».
   'boards-projects',
@@ -904,7 +905,7 @@ test('i18n-de-boards', async ({ open, win, mock, shot, theme, size: viewport }) 
   await mainWindow(win, mock);
   await boardsMode(win, mock);
   await checkpoint(shot, 'i18n-de-boards', { axe: false });
-  await expectToolbarHeights(win.getByTestId('board-header'), 'boards toolbar (de)');
+  await expectToolbarHeights(win.getByTestId('board-header'), 'boards toolbar (de)', ['board-tab-tasks', 'board-tab-projects']);
 });
 
 // ---------------------------------------------------------------- direct messages (ADR-0020)
@@ -5215,7 +5216,7 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await expect(win.getByTestId('task-card').filter({ hasText: 'CAL-1' }).getByTestId('card-files')).toHaveText('2');
   await checkpoint(shot, 'boards-kanban', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   // Board #117: one control height in the toolbar (search, filter, sort, display, view switch, new task, more).
-  await expectToolbarHeights(win.getByTestId('board-header'), 'boards toolbar');
+  await expectToolbarHeights(win.getByTestId('board-header'), 'boards toolbar', ['board-tab-tasks', 'board-tab-projects']);
   // CBF-252: «Время в статусе» is on a card's status chip too — the same downward tooltip as on
   // the plate and the row; S under it opens this card's status menu and the tip steps aside.
   // The tip's theming is checked on the plate (light too): the chip checkpoint is dark only.
@@ -6207,7 +6208,9 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await win.getByTestId('my-hidden-clear').click();
   await expect(myView.getByTestId('my-hidden')).toHaveCount(0);
   await firstBoard.click();
+  await win.getByTestId('display-menu').click();
   await win.getByTestId('view-list').click();
+  await win.keyboard.press('Escape');
   const rows = win.getByTestId('list-row');
   // «Время в статусе» of a list row: the same tooltip on the row's status glyph (:not([data-context]) —
   // a subtask's context parent carries the parent's key too).
@@ -6818,7 +6821,9 @@ test('boards-labels-overflow', async ({ open, win, mock, shot }) => {
   await expect(panel).toHaveCount(0);
 
   // The list view: one row of labels, the rest in «+N».
+  await win.getByTestId('display-menu').click();
   await win.getByTestId('view-list').click();
+  await win.keyboard.press('Escape');
   await expect(win.getByTestId('list-row').filter({ hasText: 'CAL-4' }).getByTestId('labels-more')).toBeVisible();
   await checkpoint(shot, 'boards-labels-list', { axe: false });
 });
@@ -6872,6 +6877,48 @@ test('boards-filter', async ({ open, win, mock, shot }) => {
 });
 
 /**
+ * CBF-263 (ADR-0185): the two-row head. Row 1 — the name, the object tabs «Задачи | Проекты», the
+ * saved views, the search, «…» and the accent «+ Задача»; row 2 — the condition chips with
+ * «+ Условие», «Все / Любое», «Сбросить» and «Отображение» (the display kind is its first block).
+ * The narrow window (~700 px web) keeps both rows usable: the labels go, the controls stay.
+ */
+test('boards-header', async ({ open, win, mock, shot }) => {
+  await open();
+  await mainWindow(win, mock);
+  await boardsMode(win, mock);
+  // «+ Условие» (F) opens the field list; the applied condition is a chip of the work row.
+  await win.getByTestId('filter-button').click();
+  await win.getByTestId('filter-fields').getByRole('option', { name: 'Статус' }).click();
+  await win.getByTestId('filter-values').getByRole('option', { name: 'В работе' }).click();
+  await win.keyboard.press('Escape');
+  await expect(win.getByTestId('filter-chip')).toHaveCount(1);
+  // «Отображение»: the display kind first, then the display choices (grouping, sort, completion).
+  await win.getByTestId('display-menu').click();
+  await expect(win.getByTestId('display-kind').getByTestId('view-switch')).toBeVisible();
+  await win.getByTestId('view-list').click();
+  await expect(win.getByTestId('list-view')).toBeVisible();
+  await win.keyboard.press('Escape');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-header-workrow', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
+  // The tabs: «Проекты» opens the page (the work row waits), «Задачи» returns to the list view.
+  await win.getByTestId('board-tab-projects').click();
+  await expect(win.getByTestId('projects-page')).toBeVisible();
+  await expect(win.getByTestId('filter-chips')).toHaveCount(0);
+  await win.getByTestId('board-tab-tasks').click();
+  await expect(win.getByTestId('list-view')).toBeVisible();
+  await expect(win.getByTestId('filter-chip')).toHaveCount(1);
+  // The narrow window: the secondary labels drop («+ Задача» → «+», «Условие» / «Отображение» →
+  // icons), the title and the tabs stay; nothing overflows the rows.
+  await win.evaluate(() => window.resizeTo(700, 600));
+  await expect.poll(() => win.evaluate(() => innerWidth)).toBe(700);
+  const narrow: Shot = { page: win, theme: shot.theme, viewport: { width: 700, height: 600 } };
+  await win.mouse.move(0, 0);
+  await checkpoint(narrow, 'boards-header-narrow', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
+  await win.evaluate(() => window.resizeTo(960, 600));
+  await expect.poll(() => win.evaluate(() => innerWidth)).toBe(960);
+});
+
+/**
  * ADR-0175: three projects on «Разработка» (in progress with a lead, dates and 1 of 3 done;
  * planned and overdue; cancelled with only a cancelled task — 0 of 0), tasks put into them.
  * Call after open() (it resets the mock), before the board loads.
@@ -6899,8 +6946,8 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await mainWindow(win, mock);
   seedProjects(mock);
   await boardsMode(win, mock);
-  // ADR-0184 addendum 2026-12-06: the header button opens the «Проекты» page — the fourth view.
-  await win.getByTestId('board-projects-button').click();
+  // CBF-263: the title row's «Проекты» tab opens the page; the work row waits (the page has its own panel).
+  await win.getByTestId('board-tab-projects').click();
   const page = win.getByTestId('projects-page');
   // «Старый канбан» is cancelled: its group starts folded, so two rows are drawn.
   await expect(page.getByTestId('project-page-row')).toHaveCount(2);
@@ -6939,7 +6986,7 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await win.getByTestId('project-back').click();
   await expect(win.getByTestId('project-bar')).toHaveCount(0);
   await expect(win.getByTestId('filter-chip')).toHaveCount(0);
-  await win.getByTestId('board-projects-button').click();
+  await win.getByTestId('board-tab-projects').click();
   await expect(page.getByTestId('project-page-row')).toHaveCount(2);
   await page.getByTestId('project-page-row').nth(0).hover();
   await page.getByTestId('project-page-row').nth(0).getByTestId('project-page-more').click();
@@ -6961,7 +7008,7 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   // Nothing pinned: the section stays with the «Открыть проекты…» hint; the hint switches the
   // open board to its «Проекты» view.
   await win.getByTestId('project-back').click();
-  await win.getByTestId('board-projects-button').click();
+  await win.getByTestId('board-tab-projects').click();
   await page.getByTestId('project-page-row').nth(0).hover();
   await page.getByTestId('project-page-row').nth(0).getByTestId('project-page-more').click();
   await win.getByTestId('project-page-pin').click();
@@ -6970,13 +7017,14 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await win.getByTestId('project-page-pin').click();
   await expect(win.getByTestId('board-project-row')).toHaveCount(0);
   await expect(win.getByTestId('board-projects-hint')).toBeVisible();
-  await win.getByTestId('view-kanban').click(); // leave the page for the shot of the plain board
+  // «Задачи» returns to the board's tasks (the display kind now lives in «Отображение»).
+  await win.getByTestId('board-tab-tasks').click(); // leave the page for the shot of the plain board
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-projects-hint', { axe: false }); // axe: the kanban behind, as boards-projects-kanban
   await win.getByTestId('board-projects-hint').click();
   await expect(page.getByTestId('project-page-row')).toHaveCount(2);
   // The ⋯ dialog stays (ADR-0175): rows with progress, the editor.
-  await win.getByTestId('view-kanban').click();
+  await win.getByTestId('board-tab-tasks').click();
   await win.getByTestId('board-more').click();
   await win.getByTestId('board-projects').click();
   const dialog = win.getByTestId('projects-dialog');
@@ -6994,7 +7042,7 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   // A board without projects: the page's empty state carries its own «Новый проект».
   await win.getByTestId('boards-list').getByTestId('board-row').filter({ hasText: 'Маркетинг' }).getByRole('button').first().click();
   await expect(win.getByTestId('board-header')).toBeVisible();
-  await win.getByTestId('board-projects-button').click();
+  await win.getByTestId('board-tab-projects').click();
   await expect(win.getByTestId('projects-page-empty')).toBeVisible();
   await expect(win.getByTestId('projects-page-empty-new')).toBeVisible();
   await win.mouse.move(0, 0);
