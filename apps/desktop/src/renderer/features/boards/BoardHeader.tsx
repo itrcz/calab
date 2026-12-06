@@ -479,35 +479,43 @@ const SORTS: ReadonlyArray<{ v: SortBy; label: 'boards.sort.manual' | 'boards.so
 
 /**
  * `Доска | Список | Таймлайн` (1 / 2 / 3) — the first block of «Отображение» (CBF-263): the
- * display kind lives inside the popover, not in the header; the segments share the popover's
- * width in equal, comfortable thirds (owner, round 2). TIMELINE off (ADR-0058 §3) hides
- * «Таймлайн»; a saved timeline view still opens as the list (`useViewKind`). No Tips here: a
- * tooltip over the open popover lingers and eats the first Esc (CBF-252) — the keys are named
- * in the block's caption instead.
+ * display kind lives inside the popover, not in the header. Compact per the owner (round 4, the
+ * card-like tiles read too big): icon inline with the label, a 32 px segment in a 44 px track,
+ * the same visual weight as the popover's other rows (never taller than ~1.2× of them); equal
+ * widths (flex-1), a small radius, the selected segment clearly brighter (bg-active + text-fg),
+ * the rest text-muted; each segment's hotkey lives in its Tip. TIMELINE off (ADR-0058 §3) hides
+ * «Таймлайн»; a saved timeline view still opens as the list (`useViewKind`).
  */
 function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
   const kind = useViewKind(boardId);
   const setPrefs = useBoardsUi((s) => s.setPrefs);
   const timeline = useFeatureOn(boardId, BoardFeature.TIMELINE);
   return (
-    <div role="radiogroup" aria-label={t('boards.view.label')} className="flex w-full shrink-0 items-center rounded-[var(--radius-control)] bg-hover p-0.5" data-testid="view-switch">
-      {KINDS.filter((k) => timeline || k.kind !== 'timeline').map((k) => (
-        <button
-          key={k.kind}
-          type="button"
-          role="radio"
-          aria-checked={kind === k.kind}
-          aria-label={t(k.label)}
-          onClick={() => setPrefs(boardId, { kind: k.kind })}
-          className={cx(
-            'inline-flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 text-control font-medium transition-colors duration-[var(--motion-fast)]',
-            kind === k.kind ? 'bg-[var(--color-segment-on)] text-fg shadow-[var(--shadow-segment)]' : 'text-fg hover:bg-[var(--color-fill)]',
-          )}
-          data-testid={`view-${k.kind}`}
-        >
-          <k.icon className="size-3.5 shrink-0" aria-hidden />
-          <span className="min-w-0 truncate">{t(k.label)}</span>
-        </button>
+    <div
+      role="radiogroup"
+      aria-label={t('boards.view.label')}
+      className="flex h-11 w-full shrink-0 items-center gap-0.5 overflow-hidden rounded-[10px] bg-fill p-1"
+      data-testid="view-switch"
+    >
+      {KINDS.filter((k) => timeline || k.kind !== 'timeline').map((k, i) => (
+        <Tip key={k.kind} label={t(k.label)} shortcut={k.key}>
+          <button
+            type="button"
+            role="radio"
+            aria-checked={kind === k.kind}
+            aria-label={t(k.label)}
+            onClick={() => setPrefs(boardId, { kind: k.kind })}
+            className={cx(
+              'inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium transition-colors duration-[var(--motion-fast)]',
+              i > 0 && 'ml-0.5',
+              kind === k.kind ? 'bg-active text-fg' : 'text-muted hover:bg-[var(--color-fill-hover)] hover:text-fg',
+            )}
+            data-testid={`view-${k.kind}`}
+          >
+            <k.icon className={cx('size-4 shrink-0', kind !== k.kind && 'opacity-75')} aria-hidden />
+            <span className="min-w-0 truncate">{t(k.label)}</span>
+          </button>
+        </Tip>
       ))}
     </div>
   );
@@ -561,18 +569,11 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
           // The view-switch block made it tall: cap to the space Radix measured below the trigger,
           // so nothing sticks out past the window bottom and the lower controls stay reachable.
           style={{ maxHeight: 'min(36rem, var(--radix-popover-content-available-height))' }}
-          // 340 px (CBF-263 round 2): the kind switcher shares the width in equal, comfortable thirds.
+          // 340 px: the kind switcher's equal thirds stay comfortable (round 4).
           className="mat-popover anim-in z-[var(--z-popover)] flex w-[340px] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] p-3 text-body"
           data-testid="display-popover"
         >
-          <div className="flex flex-col gap-1" data-testid="display-kind">
-            <span className="flex items-center justify-between text-caption text-muted">
-              {t('boards.view.label')}
-              {/* The keys of the three kinds (no per-segment tooltips over the open popover). */}
-              <span aria-hidden className="tabular-nums text-faint">1 / 2 / 3</span>
-            </span>
-            <ViewSwitch boardId={boardId} />
-          </div>
+          <ViewSwitch boardId={boardId} />
           <div className="flex flex-col gap-1" role="radiogroup" aria-label={t('boards.completion.label')} data-testid="completion-switch" data-value={prefs.completion}>
             <span className="text-caption text-muted">{t('boards.show')}</span>
             {COMPLETION_CHOICES.map((c) => (

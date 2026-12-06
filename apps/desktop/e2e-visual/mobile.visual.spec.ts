@@ -1743,7 +1743,7 @@ test('m-boards-pins', async ({ page }) => {
   await expect(page.getByTestId('board-header')).toBeVisible();
   await page.getByTestId('board-tab-projects').tap();
   await expect(page.getByTestId('projects-page')).toBeVisible();
-  await expect(page.getByTestId('project-page-row')).toHaveCount(2);
+  await expect(page.getByTestId('project-page-row')).toHaveCount(3);
   await checkpoint(page, 'm-boards-projects-page', { axe: false }); // the shell's axe debt (#373)
   // A page row opens the project's screen: the meta row (status / lead / dates / progress, wrapped
   // under the name) over the board's own list; the fixed «Проект» condition is not a chip (round 2).
@@ -1753,12 +1753,12 @@ test('m-boards-pins', async ({ page }) => {
   await expect(page.getByTestId('list-view')).toBeVisible();
   await checkpoint(page, 'm-boards-project-screen', { axe: false }); // the shell's axe debt (#373)
   // Nothing pinned: the section stays with the «Открыть проекты…» hint (the page rows' ⋯ unpins
-  // both, then back to the list; the hint returns to the page).
+  // all three, then back to the list; the hint returns to the page).
   await page.getByTestId('board-tab-projects').tap();
-  await page.getByTestId('project-page-row').nth(0).getByTestId('project-page-more').tap();
-  await page.getByTestId('project-page-pin').tap();
-  await page.getByTestId('project-page-row').nth(1).getByTestId('project-page-more').tap();
-  await page.getByTestId('project-page-pin').tap();
+  for (const name of ['Доски задач', 'Звонки 2.0', 'Онбординг']) {
+    await page.getByTestId('project-page-row').filter({ hasText: name }).getByTestId('project-page-more').tap();
+    await page.getByTestId('project-page-pin').tap();
+  }
   await expect(page.getByTestId('board-project-row')).toHaveCount(0);
   await page.getByTestId('phone-back').first().tap();
   await expect(page.getByTestId('phone-boards')).toBeVisible();
