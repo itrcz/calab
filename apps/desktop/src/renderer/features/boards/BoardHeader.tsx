@@ -417,19 +417,19 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
       {phone ? (
         <Popover.Anchor className="absolute right-3 top-24 size-0" />
       ) : (
-        <Tip label={t('boards.display')}>
-          <Popover.Trigger asChild>
-            <button
-              type="button"
-              aria-label={t('boards.display')}
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active data-[state=open]:text-fg"
-              data-testid="display-menu"
-            >
-              <SlidersHorizontal className="size-3.5" aria-hidden />
-              <span className="hidden @[560px]:inline">{t('boards.display')}</span>
-            </button>
-          </Popover.Trigger>
-        </Tip>
+        <Popover.Trigger asChild>
+          {/* No Tip here: Esc restores the focus to this trigger and its tooltip then lingers over
+              the header (CBF-252) — the visible label names the button, the icon keeps aria-label. */}
+          <button
+            type="button"
+            aria-label={t('boards.display')}
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active data-[state=open]:text-fg"
+            data-testid="display-menu"
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden />
+            <span className="hidden @[560px]:inline">{t('boards.display')}</span>
+          </button>
+        </Popover.Trigger>
       )}
       <Popover.Portal>
         <Popover.Content

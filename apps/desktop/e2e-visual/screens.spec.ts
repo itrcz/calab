@@ -6301,6 +6301,9 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await expect(rows.filter({ hasText: 'Тёмная тема' }).getByTestId('row-created')).toBeVisible();
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await win.mouse.move(0, 0);
+  // The Esc above returns the focus to «Отображение»; its tooltip then closes with a race —
+  // wait it out or the shot flips between runs (CBF-252).
+  await expect(win.locator('[data-app-tooltip]')).toHaveCount(0);
   await checkpoint(shot, 'boards-list-display', { axe: false }); // same axe debt as the subgroup shot
 
   // Back to the release view the task panel steps below continue from.
