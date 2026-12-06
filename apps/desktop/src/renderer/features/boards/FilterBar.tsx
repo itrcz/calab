@@ -1,15 +1,15 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import * as Popover from '../../components/radix/popover';
 import { TaskField, TaskOp, WorkspaceRole, type Board, type Task, type WorkspaceMember } from '@calaba/protocol';
-import { ArrowLeft, Check, CircleSlash, Filter, Link2, ListFilter, Rocket, UserX, X } from 'lucide-react';
+import { ArrowLeft, Check, CircleSlash, Link2, Plus, Rocket, UserX, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Avatar } from '../../components/Avatar';
 import { PickerPanel } from '../../components/picker/Picker';
 import { PICKER_DEBOUNCE_MS, type PickerGroup } from '../../components/picker/pickerModel';
-import { IconButton, Tip, cx } from '../../components/ui';
+import { Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
-import { FORMER, activeConds, addCond, countConds, quickOn, removeCond, resolveDay, setCond, toggleQuick, toggleValue, type Cond, type FilterState } from '../../lib/boards/filter';
+import { FORMER, addCond, countConds, quickOn, removeCond, resolveDay, setCond, toggleQuick, toggleValue, type Cond, type FilterState } from '../../lib/boards/filter';
 import { estimateName, fieldOff, scaleValues } from '../../lib/boards/features';
 import { APPROVAL_VALUES, DATE_PRESETS, FILTER_FIELDS, RELATION_VALUES, fieldDef, fieldInScope, opLabel, opNeedsValue, type FieldDef, type FieldScope } from '../../lib/boards/filterFields';
 import { releaseLabel, releasesOf, type ReleaseItem } from '../../lib/boards/releases';
@@ -235,41 +235,30 @@ interface ValueHit extends FieldChoice {
 }
 
 /**
- * «Фильтр» (F): the field list, then the chosen field's values. Desktop (`bar`): a 32 px header
- * IconButton with a count badge; phone: the pill in the filter row.
+ * «+ Условие» (F, CBF-263 ADR-0185): the work row's entry into the universal filter — the field
+ * list, then the chosen field's values. A quiet pill; `labelClassName` hides the label in a narrow
+ * header (`hidden @[560px]:inline`) while the phone keeps it (`inline`).
  */
-export function FilterButton({ boardId, workspaceId, bar = false, lockedField }: { boardId: string; workspaceId: string; bar?: boolean; lockedField?: TaskField | undefined }): ReactNode {
+export function AddCondition({ boardId, workspaceId, lockedField, labelClassName }: { boardId: string; workspaceId: string; lockedField?: TaskField | undefined; labelClassName: string }): ReactNode {
   const open = useBoardsUi((s) => s.filterOpen);
   const setOpen = useBoardsUi((s) => s.setFilterOpen);
   const board = useBoards((s) => s.boards[boardId]);
   const [filter, setFilter] = useFilter(boardId);
-  const count = activeConds(filter).length;
   return (
     <FilterPopover board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} open={open} setOpen={setOpen} label={t('boards.filter')} approval scope="board" lockedField={lockedField}>
-      {bar ? (
+      <Tip label={t('boards.addCondition')} shortcut="F">
         <Popover.Trigger asChild>
-          {/* The label carries the badge count: the digits are visible text of the button
-              and must be part of its accessible name (axe label-content-name-mismatch). */}
-          <IconButton bar label={count > 0 ? `${t('boards.filter')}: ${count}` : t('boards.filter')} shortcut="F" className="relative data-[state=open]:bg-active" data-testid="filter-button">
-            <ListFilter className="size-[18px]" aria-hidden />
-            <CountBadge n={count} />
-          </IconButton>
+          <button
+            type="button"
+            aria-label={t('boards.addCondition')}
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active data-[state=open]:text-fg"
+            data-testid="filter-button"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            <span className={labelClassName}>{t('boards.addCondition')}</span>
+          </button>
         </Popover.Trigger>
-      ) : (
-        <Tip label={t('boards.filter')} shortcut="F">
-          <Popover.Trigger asChild>
-            <button
-              type="button"
-              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active data-[state=open]:text-fg"
-              data-testid="filter-button"
-            >
-              <Filter className="size-3.5" aria-hidden />
-              {t('boards.filter')}
-              {count > 0 ? <span className="text-accent-text">{count}</span> : null}
-            </button>
-          </Popover.Trigger>
-        </Tip>
-      )}
+      </Tip>
     </FilterPopover>
   );
 }
@@ -558,13 +547,37 @@ function valueText(c: Cond, board: Board | undefined, workspaceId: string, today
   return vals.map(name).join(', ');
 }
 
-/** The applied conditions, «все / любое», quick chips, «Сбросить». */
-export function FilterChips({ boardId, workspaceId, lockedField }: { boardId: string; workspaceId: string; lockedField?: TaskField | undefined }): ReactNode {
+/** The applied conditions, «все / любое», quick chips, «Сбросить» — the phone's own band under its filter row. */
+export function FilterChips({ boardId, workspaceId, lockedField, hideField }: { boardId: string; workspaceId: string; lockedField?: TaskField | undefined; hideField?: TaskField | undefined }): ReactNode {
   const [filter, setFilter] = useFilter(boardId);
   const board = useBoards((s) => s.boards[boardId]);
-  if (filter.conds.length === 0) return null;
+  if (!filter.conds.some((c) => c.field !== hideField)) return null;
   // Its own band under the header hairline: even 8 px above and below, a hairline under it.
-  return <ConditionChips board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} className="shrink-0 border-b border-line px-4 py-2" lockedField={lockedField} />;
+  return <ConditionChips board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} className="shrink-0 border-b border-line px-4 py-2" lockedField={lockedField} hideField={hideField} />;
+}
+
+/**
+ * The board's work row (CBF-263, ADR-0185): the condition chips live here with «+ Условие» (F)
+ * right after them, «Все условия / Любое» and «Сбросить» follow; `children` (the «Отображение»
+ * button) is pushed to the right end. The row always shows — an empty board offers «+ Условие» —
+ * and wraps when the conditions need more than one line.
+ */
+export function FilterRow({ boardId, workspaceId, lockedField, children }: { boardId: string; workspaceId: string; lockedField?: TaskField | undefined; children?: ReactNode }): ReactNode {
+  const board = useBoards((s) => s.boards[boardId]);
+  const [filter, setFilter] = useFilter(boardId);
+  return (
+    <ConditionChips
+      board={board}
+      workspaceId={workspaceId}
+      filter={filter}
+      setFilter={setFilter}
+      lockedField={lockedField}
+      className="min-h-10 shrink-0 items-center border-b border-line px-4 py-1.5"
+      add={<AddCondition boardId={boardId} workspaceId={workspaceId} lockedField={lockedField} labelClassName="hidden @[560px]:inline" />}
+    >
+      {children ? <span className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5">{children}</span> : null}
+    </ConditionChips>
+  );
 }
 
 /** Condition chips of any filter value (the board's, a rule's «Если» block); `children` after them. */
@@ -577,6 +590,8 @@ export function ConditionChips({
   noMe = false,
   reset = true,
   lockedField,
+  hideField,
+  add,
   children,
 }: {
   board: Board | undefined;
@@ -589,15 +604,22 @@ export function ConditionChips({
   reset?: boolean;
   /** A condition on this field is fixed by the screen (the project screen's «Проект»): its chip is not editable. */
   lockedField?: TaskField | undefined;
+  /** A condition on this field is not drawn at all (the project screen's «Проект»: the title names it). */
+  hideField?: TaskField | undefined;
+  /** Right after the chips (the work row's «+ Условие», CBF-263); `null` keeps the plain band. */
+  add?: ReactNode;
   children?: ReactNode;
 }): ReactNode {
   const today = useToday();
   return (
     <div className={cx('flex min-w-0 flex-wrap items-center gap-1.5', className)} data-testid="filter-chips">
-      {filter.conds.map((c, i) => (
-        <FilterChip key={i} cond={c} board={board} workspaceId={workspaceId} noMe={noMe} text={valueText(c, board, workspaceId, today)} locked={c.field === lockedField} onChange={(n) => setFilter(setCond(filter, i, n))} onRemove={() => setFilter(removeCond(filter, i))} />
-      ))}
-      {filter.conds.length > 1 ? (
+      {filter.conds.map((c, i) =>
+        c.field === hideField ? null : (
+          <FilterChip key={i} cond={c} board={board} workspaceId={workspaceId} noMe={noMe} text={valueText(c, board, workspaceId, today)} locked={c.field === lockedField} onChange={(n) => setFilter(setCond(filter, i, n))} onRemove={() => setFilter(removeCond(filter, i))} />
+        ),
+      )}
+      {add}
+      {filter.conds.filter((c) => c.field !== hideField).length > 1 ? (
         <button
           type="button"
           onClick={() => setFilter({ ...filter, any: !filter.any })}
@@ -608,7 +630,7 @@ export function ConditionChips({
           {filter.any ? t('boards.anyCond') : t('boards.allConds')}
         </button>
       ) : null}
-      {reset && filter.conds.some((c) => c.field !== lockedField) ? (
+      {reset && filter.conds.some((c) => c.field !== lockedField && c.field !== hideField) ? (
         <button type="button" onClick={() => setFilter({ conds: filter.conds.filter((c) => c.field === lockedField), any: false })} className="h-6 rounded-full px-2 text-caption text-muted hover:bg-hover hover:text-fg" data-testid="filter-reset">
           {t('common.reset')}
         </button>

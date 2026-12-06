@@ -175,8 +175,9 @@ const ProjectRow = memo(function ProjectRow({
   );
 });
 
-/** Create or edit one project; «Удалить» with a confirmation. Back to the list on save / cancel. */
-export function ProjectEditor({ boardId, workspaceId, existing, onDone }: { boardId: string; workspaceId: string; existing: BoardProject | undefined; onDone: () => void }): ReactNode {
+/** Create or edit one project; «Удалить» with a confirmation. Back to the list on save / cancel;
+ * `onDone` receives the freshly created project (create only) — the caller may open its screen. */
+export function ProjectEditor({ boardId, workspaceId, existing, onDone }: { boardId: string; workspaceId: string; existing: BoardProject | undefined; onDone: (created?: BoardProject) => void }): ReactNode {
   const [name, setName] = useState(existing?.name ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
   const [status, setStatus] = useState<BoardProjectStatus>(existing?.status || BoardProjectStatus.BACKLOG);
@@ -200,19 +201,23 @@ export function ProjectEditor({ boardId, workspaceId, existing, onDone }: { boar
     if (!valid || busy) return;
     setBusy(true);
     const n = name.trim();
-    const ok = existing
-      ? await updateProject(boardId, existing.id, {
-          ...(n !== existing.name ? { name: n } : {}),
-          // The board's copy has no description: send it only when the GET's text is known and changed.
-          ...(description !== existing.description ? { description } : {}),
-          ...(status !== existing.status ? { status } : {}),
-          ...(leadId !== existing.leadId ? { leadId } : {}),
-          ...(startOn !== existing.startOn ? { startOn } : {}),
-          ...(targetOn !== existing.targetOn ? { targetOn } : {}),
-        })
-      : await createProject(boardId, { name: n, description, status, leadId, startOn, targetOn });
+    if (existing) {
+      const ok = await updateProject(boardId, existing.id, {
+        ...(n !== existing.name ? { name: n } : {}),
+        // The board's copy has no description: send it only when the GET's text is known and changed.
+        ...(description !== existing.description ? { description } : {}),
+        ...(status !== existing.status ? { status } : {}),
+        ...(leadId !== existing.leadId ? { leadId } : {}),
+        ...(startOn !== existing.startOn ? { startOn } : {}),
+        ...(targetOn !== existing.targetOn ? { targetOn } : {}),
+      });
+      setBusy(false);
+      if (ok) onDone();
+      return;
+    }
+    const board = await createProject(boardId, { name: n, description, status, leadId, startOn, targetOn });
     setBusy(false);
-    if (ok) onDone();
+    if (board) onDone([...board.projects].find((x) => x.name === n));
   };
   const remove = async (): Promise<void> => {
     if (!existing) return;
@@ -223,7 +228,7 @@ export function ProjectEditor({ boardId, workspaceId, existing, onDone }: { boar
   return (
     <Modal
       open
-      onClose={onDone}
+      onClose={() => onDone()}
       medium
       title={existing ? t('projects.editTitle') : t('projects.newTitle')}
       footer={
@@ -233,7 +238,7 @@ export function ProjectEditor({ boardId, workspaceId, existing, onDone }: { boar
               {t('common.delete')}
             </Button>
           ) : null}
-          <Button variant="secondary" onClick={onDone}>
+          <Button variant="secondary" onClick={() => onDone()}>
             {t('common.cancel')}
           </Button>
           <Button disabled={!valid} busy={busy} onClick={() => void save()} data-testid="project-save">

@@ -1,54 +1,55 @@
 import { BoardForms } from './BoardForms';
-import { ProjectIcon } from './ProjectIcon';
-import { ProjectsDialog } from './ProjectsDialog';
+import { ProjectEditor, ProjectsDialog } from './ProjectsDialog';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import * as Popover from '../../components/radix/popover';
-import { Archive, ArchiveRestore, ArrowDownUp, ArrowLeft, Check, ChevronDown, Columns3, Download, Ellipsis, FileText, FolderKanban, GanttChart, Layers, Link2, List, Plus, Settings, Shield, SlidersHorizontal, Trash2, UserRound } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, Check, ChevronDown, Columns3, Download, Ellipsis, FileText, FolderKanban, GanttChart, Layers, Link2, List, Pin, PinOff, Plus, Search, Settings, Shield, SlidersHorizontal, Trash2, UserRound } from 'lucide-react';
 import { BoardFeature, TaskField, type BoardProject } from '@calaba/protocol';
-import { useCallback, useState, type ReactNode } from 'react';
-import { COMPLETION_CHOICES, completionLabel, type Completion } from '../../lib/boards/completion';
+import { memo, useRef, useState, type ReactNode } from 'react';
+import { COMPLETION_CHOICES, completionLabel } from '../../lib/boards/completion';
 import { PROP_FEATURE, PROP_LABEL, ROW_PROPS, rowPropOn, rowPropsMask, toggleRowProp } from '../../lib/boards/rowProps';
-import { CompletionSwitch } from './CompletionSwitch';
 import { confirmAction } from '../../components/Confirm';
 import { Button, Field, IconButton, Input, Modal, Switch, Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { featureOn, groupOn, sortOn } from '../../lib/boards/features';
 import { filterKey, fromTaskFilter } from '../../lib/boards/filter';
-import { applyView, boardLink, closeProjectScreen, copyText, deleteView, removeBoard, saveView } from '../../services/boards';
+import { applyView, boardLink, closeProjectScreen, copyText, deleteView, openProjectScreen, openProjectsView, removeBoard, saveView, setProjectFavorite, useProjectPinned } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
 import { prefsOf, subtasksShown, useBoardsUi, type BoardPrefs, type GroupBy, type Nesting, type SortBy, type ViewKind } from '../../stores/boardsUi';
 import { myUserId } from '../../stores/session';
 import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
-import { FilterButton } from './FilterBar';
+import { AddCondition, FilterChips, FilterRow } from './FilterBar';
 import { BoardSearchField } from './TaskSearch';
 import { useTaskSearch } from '../../stores/taskSearch';
 import { exportCsv } from './exportCsv';
-import { hasBit, settingsEntryTab, CREATE_TASKS, MANAGE_BOARD } from './model';
+import { hasBit, mayEditBoardItems, settingsEntryTab, CREATE_TASKS, MANAGE_BOARD } from './model';
 import { useDisabledFeatures, useFeatureOn, useMatchCtx, useViewKind } from './useBoardView';
 import { useBoardScoped } from './useTaskPerms';
 import { CreateButton } from '../../components/CreateButton';
 import { Bar } from '../../components/Bar';
 import { NavButton } from '../../components/PhoneHeader';
 import { useMobile } from '../../lib/mobile';
+import { ProjectStatusButton, ProjectWorkRow } from './ProjectScreen';
 
-const KINDS: ReadonlyArray<{ kind: ViewKind; label: 'boards.view.kanban' | 'boards.view.list' | 'boards.view.timeline' | 'boards.view.projects'; icon: typeof Columns3; key: string }> = [
+const KINDS: ReadonlyArray<{ kind: ViewKind; label: 'boards.view.kanban' | 'boards.view.list' | 'boards.view.timeline'; icon: typeof Columns3; key: string }> = [
   { kind: 'kanban', label: 'boards.view.kanban', icon: Columns3, key: '1' },
   { kind: 'list', label: 'boards.view.list', icon: List, key: '2' },
   { kind: 'timeline', label: 'boards.view.timeline', icon: GanttChart, key: '3' },
-  // The projects page (ADR-0184 addendum 2026-12-06): a board view, not a task view — offered
-  // only while the feature is on and the viewer is not task-scoped (ViewSwitch filters it out).
-  { kind: 'projects', label: 'boards.view.projects', icon: FolderKanban, key: '4' },
 ];
 
 /**
- * The board header (ADR-0042 §5): emoji and name, saved views, `Канбан | Список | Таймлайн`,
- * two header icons «Фильтр» (F) and «Отображение» (completion, grouping, sort, hidden columns),
- * «+ Задача» (C) and ⋯ (settings, access, link, CSV, archive). Applied filters are chips under
- * the header (FilterChips). The phone keeps the filter row (docs/08). With `project` set the
- * title area is the project's screen head instead (ADR-0184 §B): «назад к доске», the project's
- * glyph and name — its status, lead, dates and progress live in the strip under the header
- * (ProjectBar), and «+ Задача» starts in the project; saved views wait (a view would replace
- * the screen's fixed «Проект» condition).
+ * The board header (CBF-263, ADR-0185): two rows split by meaning. Row 1 «title» — the emoji and
+ * name, the object tabs «Задачи | Проекты», the saved views menu, then the tab's own search, «…»
+ * and the one accent: the tasks' board search and «+ Задача» (C), or — on the «Проекты» tab — the
+ * projects' name search and «+ Новый проект» (one search, one action per screen). Row 2 «work» —
+ * the condition chips with «+ Условие» (F), «Все условия / Любое», «Сбросить» and «Отображение»
+ * (the display kind lives in its popover, not in the header); the «Проекты» page has no work row —
+ * its list carries only a thin count line. With `project` set the title is the project's screen
+ * head (ADR-0184 §B): «‹» back to the «Проекты» page, the project's glyph and name, the «Проекты»
+ * tab on; row 2 is the project's own strip — status, lead, dates, progress — with «+ Условие» and
+ * «Отображение» in the same line, and the fixed «Проект» chip is not repeated (the title names
+ * the project). The phone keeps row 1 standard («‹» · name · «…» · «+») and puts the tabs with
+ * the tab's search and «+ Условие» into its scrollable second row; «Отображение» stays in «…»,
+ * the project's meta wraps under the name.
  */
 export function BoardHeader({ boardId, workspaceId, project }: { boardId: string; workspaceId: string; project?: BoardProject | undefined }): ReactNode {
   const name = useBoards((s) => s.boards[boardId]?.name ?? '');
@@ -58,33 +59,42 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
   const manage = hasBit(perms, MANAGE_BOARD);
   const mobile = useMobile();
   const searching = useTaskSearch((s) => !!s.boardText[boardId]?.trim());
-  // Phone: the view choice and «Отображение» live in «…» (owner 07.10); the popover is anchored under the header.
+  // Phone: «Отображение» opens from «…» (owner 07.10); the popover is anchored under the rows.
   const [displayOpen, setDisplayOpen] = useState(false);
-  // ADR-0184 addendum 2026-12-06: a visible «Проекты» entrance in the header — the page view,
-  // one click, the same as the view switch's fourth segment (the dialog stays in ⋯). Not for a
-  // scoped viewer or a board with the feature off.
+  // CBF-263 round 2: the projects tab's editor lives behind the row's one accent.
+  const [newProject, setNewProject] = useState(false);
+  // ADR-0184: the tabs and the projects page wait while the feature is off or the viewer is scoped.
   const projectsOn = useFeatureOn(boardId, BoardFeature.PROJECTS);
   const scopedHeader = useBoardScoped(boardId);
-  const showProjects = projectsOn && !scopedHeader;
-  const toProjects = (): void => useBoardsUi.getState().setPrefs(boardId, { kind: 'projects' });
+  const showTabs = projectsOn && !scopedHeader;
+  const kind = useBoardsUi((s) => s.prefs[boardId]?.kind ?? 'kanban');
+  // The tab decides the right side of the title row (one search, one accent): the projects page
+  // carries the name search and «+ Новый проект», no work row of its own.
+  const projectsTab = kind === 'projects';
+  const projectsPage = projectsTab && !searching;
+  const canEditProjects = mayEditBoardItems(perms) && !scopedHeader;
+  const projectPinned = useProjectPinned(project?.id ?? '');
+  const locked = project ? TaskField.PROJECT : undefined;
   const create = (): void => useBoardsUi.getState().openCreate({ boardId, ...(project ? { projectId: project.id } : {}) });
   return (
-    // @container: at the minimum window (960 → ~650 px for the board) the view switch drops its labels
-    // (icons + tooltips) so the board name is not cut to «Раз…».
-    <div className="@container relative shrink-0">
-      {/* Phone: the standard PhoneHeader row — «‹» · emoji + title on the free width · «+» · «…», 44 px targets, 16 px gutter. */}
+    // @container: at the minimum window (960 → ~650 px for the board) the secondary labels go
+    // («+ Задача» → «+», «+ Условие» and «Отображение» → icons), the name and the tabs stay.
+    <div className="@container relative shrink-0" data-testid="board-head">
+      {/* Phone: the standard PhoneHeader row — «‹» · emoji + title on the free width · «…» · «+», 44 px targets, 16 px gutter. */}
       <Bar plain={!mobile} className="gap-2 pl-4 pr-2" data-testid="board-header">
         {mobile ? <NavButton /> : null}
         {project ? (
           <span className="flex min-w-0 items-center gap-2 mobile:flex-1 mobile:pl-1.5">
             {!mobile ? (
               <Tip label={t('projects.back')}>
-                <IconButton bar tip={false} label={t('projects.back')} onClick={() => closeProjectScreen(workspaceId, boardId)} data-testid="project-back">
+                {/* «‹» returns to the «Проекты» page (the predictable back, CBF-263 round 2): the tab's own land. */}
+                <IconButton bar tip={false} label={t('projects.back')} onClick={() => openProjectsView(workspaceId, boardId)} data-testid="project-back">
                   <ArrowLeft className="size-[18px]" aria-hidden />
                 </IconButton>
               </Tip>
             ) : null}
-            <ProjectIcon status={project.status} size={18} />
+            {/* The status is the project's own pill with its neutral menu (round 3), not a plain glyph. */}
+            <ProjectStatusButton boardId={boardId} project={project} canEdit={canEditProjects} />
             <h1 className="min-w-0 truncate text-headline font-semibold mobile:text-list mobile:leading-5" title={project.name}>
               {project.name}
             </h1>
@@ -108,109 +118,221 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
             ) : null}
           </span>
         )}
-        {mobile || project ? null : <ViewsMenu boardId={boardId} />}
+        {/* The object tabs (desktop): the entity choice, the only thing between the title and the spacer. */}
+        {mobile || !showTabs ? null : <BoardTabs boardId={boardId} workspaceId={workspaceId} project={!!project} />}
+        {/* Saved views: task views — they wait on the «Проекты» page and the project screen (a view would replace its condition). */}
+        {mobile || project || projectsTab ? null : <ViewsMenu boardId={boardId} />}
         {mobile ? null : <span className="flex-1" />}
-        {mobile ? null : (
-          <>
-            <BoardSearchField boardId={boardId} />
-            <FilterButton boardId={boardId} workspaceId={workspaceId} bar lockedField={project ? TaskField.PROJECT : undefined} />
-            {showProjects ? (
-              <Tip label={t('projects.title')} shortcut="4">
-                <IconButton bar label={t('projects.title')} className="data-[state=open]:bg-active" data-testid="board-projects-button" onClick={toProjects}>
-                  <FolderKanban className="size-[18px]" aria-hidden />
-                </IconButton>
-              </Tip>
-            ) : null}
-            {/* While searching the board shows the search's list: the view's sort, display and kind wait. */}
-            {searching ? null : (
-              <>
-                <SortMenu boardId={boardId} />
-                <DisplayMenu boardId={boardId} />
-                <ViewSwitch boardId={boardId} />
-              </>
-            )}
-          </>
+        {/* The tab's own search: the board's task search, or the projects' name search. */}
+        {mobile ? null : projectsTab ? <ProjectsSearchField boardId={boardId} /> : <BoardSearchField boardId={boardId} />}
+        {/* The project's pin (round 3): one click in the title row; the ⋯ item stays as the other way. */}
+        {mobile || !project ? null : (
+          <Tip label={projectPinned ? t('projects.unpin') : t('projects.pin')}>
+            <IconButton
+              bar
+              tip={false}
+              label={projectPinned ? t('projects.unpin') : t('projects.pin')}
+              aria-pressed={projectPinned}
+              onClick={() => void setProjectFavorite(boardId, project.id, !projectPinned)}
+              className={cx('data-[state=open]:bg-active', projectPinned && 'text-fg')}
+              data-testid="project-pin"
+            >
+              {projectPinned ? <PinOff className="size-[18px]" aria-hidden /> : <Pin className="size-[18px]" aria-hidden />}
+            </IconButton>
+          </Tip>
         )}
-        {/* Phone: «…» then the accent «+» in the corner (the universal CreateButton); desktop: «+ Задача», then «…». */}
-        {mobile && showProjects ? (
-          <IconButton bar tip={false} label={t('projects.title')} className="data-[state=open]:bg-active" data-testid="board-projects-button" onClick={toProjects}>
-            <FolderKanban className="size-[18px] mobile:size-5" aria-hidden />
-          </IconButton>
-        ) : null}
-        {mobile ? <BoardMoreMenu boardId={boardId} workspaceId={workspaceId} manage={manage} onDisplay={() => setDisplayOpen(true)} /> : null}
-        {hasBit(perms, CREATE_TASKS) ? (
+        {/* «⋯» before the accent on both platforms: search · «⋯» · the accent — the accent closes the row. */}
+        {mobile ? (
+          <BoardMoreMenu boardId={boardId} workspaceId={workspaceId} manage={manage} onDisplay={() => setDisplayOpen(true)} />
+        ) : (
+          <BoardMoreMenu boardId={boardId} workspaceId={workspaceId} manage={manage} />
+        )}
+        {/* The one accent: the tab's own action — «+ Задача» (C) on the tasks, «+ Новый проект» on the projects. */}
+        {projectsTab ? (
+          canEditProjects ? (
+            mobile ? (
+              <CreateButton label={t('projects.new')} tip={false} onClick={() => setNewProject(true)} data-testid="projects-new" />
+            ) : (
+              <Button size="md" aria-label={t('projects.new')} className="ml-1" onClick={() => setNewProject(true)} data-testid="projects-new">
+                <Plus className="size-4" aria-hidden />
+                <span className="hidden @[520px]:inline">{t('projects.new')}</span>
+              </Button>
+            )
+          ) : null
+        ) : hasBit(perms, CREATE_TASKS) ? (
           mobile ? (
             <CreateButton label={t('boards.newTask')} tip={false} onClick={create} data-testid="new-task" />
           ) : (
             <Tip label={t('boards.newTask')} shortcut="C">
               <Button size="md" aria-label={t('boards.newTask')} className="ml-1" onClick={create} data-testid="new-task">
                 <Plus className="size-4" aria-hidden />
-                <span>{t('boards.task')}</span>
+                <span className="hidden @[520px]:inline">{t('boards.task')}</span>
               </Button>
             </Tip>
           )
         ) : null}
-        {mobile ? null : <BoardMoreMenu boardId={boardId} workspaceId={workspaceId} manage={manage} />}
       </Bar>
+      {/* The project screen's one work row: the project's meta with «+ Условие» and «Отображение»
+          (the phone keeps its tabs/search row below and wraps the meta instead). */}
+      {project ? (
+        <ProjectWorkRow
+          boardId={boardId}
+          workspaceId={workspaceId}
+          project={project}
+          right={
+            mobile ? null : (
+              <>
+                <AddCondition boardId={boardId} workspaceId={workspaceId} lockedField={locked} labelClassName="hidden @[560px]:inline" />
+                {searching ? null : <DisplayMenu boardId={boardId} />}
+              </>
+            )
+          }
+        />
+      ) : null}
+      {/* A created project opens in its screen at once (round 3): that is what «+» was for. */}
+      {newProject ? (
+        <ProjectEditor
+          boardId={boardId}
+          workspaceId={workspaceId}
+          existing={undefined}
+          onDone={(created) => {
+            setNewProject(false);
+            if (created) openProjectScreen(workspaceId, boardId, created.id);
+          }}
+        />
+      ) : null}
       {mobile ? (
         <>
           <DisplayMenu boardId={boardId} open={displayOpen} onOpenChange={setDisplayOpen} />
           <div className="relative">
             <div className="flex h-12 min-w-0 items-center gap-1.5 overflow-x-auto pl-4 [scrollbar-width:none]" data-testid="filter-row">
-              <BoardSearchField boardId={boardId} phone />
-              <FilterButton boardId={boardId} workspaceId={workspaceId} />
-              <span className="h-4 w-px shrink-0 bg-line" aria-hidden />
-              <BoardCompletion boardId={boardId} />
+              {showTabs ? <BoardTabs boardId={boardId} workspaceId={workspaceId} project={!!project} /> : null}
+              {projectsTab && !project ? (
+                <ProjectsSearchField boardId={boardId} phone />
+              ) : (
+                <>
+                  <BoardSearchField boardId={boardId} phone />
+                  <AddCondition boardId={boardId} workspaceId={workspaceId} lockedField={locked} labelClassName="inline" />
+                </>
+              )}
               {/* A real end gap: WebKit drops the padding at the end of a flex scroller. */}
               <span className="w-4 shrink-0" aria-hidden />
             </div>
             <span className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[var(--color-bg)] to-transparent" aria-hidden />
           </div>
+          {/* The project's own condition is not repeated as a chip (the title names the project). */}
+          <FilterChips boardId={boardId} workspaceId={workspaceId} lockedField={locked} hideField={locked} />
         </>
-      ) : null}
+      ) : project ? (
+        <FilterChips boardId={boardId} workspaceId={workspaceId} lockedField={locked} hideField={locked} />
+      ) : projectsPage ? null : (
+        <FilterRow boardId={boardId} workspaceId={workspaceId} lockedField={locked}>
+          {/* While searching the board shows the search's list: the display choices wait. */}
+          {searching ? null : <DisplayMenu boardId={boardId} />}
+        </FilterRow>
+      )}
     </div>
   );
 }
 
-/** «Незавершённые · Завершённые · Все» of the board (its prefs): the phone's filter row. */
-function BoardCompletion({ boardId }: { boardId: string }): ReactNode {
-  const value = useBoardsUi((s) => prefsOf(s, boardId).completion);
-  const onChange = useCallback((completion: Completion) => useBoardsUi.getState().setPrefs(boardId, { completion }), [boardId]);
-  return <CompletionSwitch value={value} onChange={onChange} />;
-}
-
-/** `Канбан | Список | Таймлайн` (1 / 2 / 3); on a phone icons only, in the filter row. */
-function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
-  const kind = useViewKind(boardId);
-  const setPrefs = useBoardsUi((s) => s.setPrefs);
-  // TIMELINE off (ADR-0058 §3): no «Таймлайн» (a saved timeline view opens as the list).
-  const timeline = useFeatureOn(boardId, BoardFeature.TIMELINE);
-  const projects = useFeatureOn(boardId, BoardFeature.PROJECTS);
-  const scoped = useBoardScoped(boardId);
+/**
+ * The «Проекты» tab's name search of the title row (CBF-263 round 2): one search per screen — the
+ * page's list filters by it (`boardsUi.projectQuery`); the tasks' board search waits on this tab.
+ * A narrow header (the 960 px window) shows the 32 px icon; a click or text opens the field — the
+ * board's own search behaves the same, and the title keeps its width.
+ */
+function ProjectsSearchField({ boardId, phone = false }: { boardId: string; phone?: boolean }): ReactNode {
+  const value = useBoardsUi((s) => s.projectQuery[boardId] ?? '');
+  const [opened, setOpened] = useState(false);
+  const open = phone || opened || value !== '';
+  const input = useRef<HTMLInputElement>(null);
   return (
-        <div role="radiogroup" aria-label={t('boards.view.label')} className="inline-flex h-(--control-h-bar) shrink-0 items-center rounded-[var(--radius-control)] bg-hover p-0.5" data-testid="view-switch">
-          {KINDS.filter((k) => (timeline || k.kind !== 'timeline') && (projects || k.kind !== 'projects') && (!scoped || k.kind !== 'projects')).map((k) => (
-            <Tip key={k.kind} label={t(k.label)} shortcut={k.key}>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={kind === k.kind}
-                aria-label={t(k.label)}
-                onClick={() => setPrefs(boardId, { kind: k.kind })}
-                className={cx(
-                  'inline-flex h-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-control font-medium transition-colors duration-[var(--motion-fast)]',
-                  kind === k.kind ? 'bg-[var(--color-segment-on)] text-fg shadow-[var(--shadow-segment)]' : 'text-fg hover:bg-[var(--color-fill)]',
-                )}
-                data-testid={`view-${k.kind}`}
-              >
-                <k.icon className="size-3.5" aria-hidden />
-                <span className="hidden @[820px]:inline">{t(k.label)}</span>
-              </button>
-            </Tip>
-          ))}
-        </div>
+    <>
+      {open ? null : (
+        <IconButton
+          bar
+          label={t('projects.search')}
+          className="@[880px]:hidden"
+          onClick={() => {
+            setOpened(true);
+            window.requestAnimationFrame(() => input.current?.focus());
+          }}
+          data-testid="projects-search-open"
+        >
+          <Search className="size-[18px]" aria-hidden />
+        </IconButton>
+      )}
+      <div className={cx('min-w-0 shrink-0', phone ? 'w-[148px]' : 'w-[180px]', !open && 'hidden @[880px]:block')}>
+        <Input
+          ref={input}
+          icon={<Search />}
+          type="search"
+          value={value}
+          maxLength={80}
+          onChange={(e) => useBoardsUi.getState().setProjectQuery(boardId, e.target.value)}
+          onClear={() => useBoardsUi.getState().setProjectQuery(boardId, '')}
+          onBlur={() => setOpened(false)}
+          onKeyDown={(e) => e.stopPropagation()}
+          placeholder={t('projects.search')}
+          aria-label={t('projects.search')}
+          data-testid="projects-search"
+        />
+      </div>
+    </>
   );
 }
+
+/** One text tab of the title row's object tabs; the active one carries the accent underline. */
+function Tab({ active, onClick, testId, children }: { active: boolean; onClick: () => void; testId: string; children: ReactNode }): ReactNode {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={cx('relative h-full min-w-0 whitespace-nowrap px-2.5 text-control transition-colors duration-[var(--motion-fast)] hover:text-fg', active ? 'font-medium text-fg' : 'text-muted')}
+      data-testid={testId}
+    >
+      <span className="truncate">{children}</span>
+      {active ? <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" aria-hidden /> : null}
+    </button>
+  );
+}
+
+/**
+ * «Задачи | Проекты» — the board's object tabs (CBF-263, ADR-0185): the entity choice, not a
+ * display kind. «Проекты» opens the page (the key 4); on the project screen it is the active one,
+ * and «Задачи» returns to the board's tasks — to the task view the viewer left (`lastKind`).
+ */
+const BoardTabs = memo(function BoardTabs({ boardId, workspaceId, project }: { boardId: string; workspaceId: string; project: boolean }): ReactNode {
+  const kind = useBoardsUi((s) => s.prefs[boardId]?.kind ?? 'kanban');
+  const onProjects = kind === 'projects' || project;
+  const mobile = useMobile();
+  const toTasks = (): void => {
+    const ui = useBoardsUi.getState();
+    const wasPage = ui.prefs[boardId]?.kind === 'projects';
+    const back = ui.prefs[boardId]?.lastKind;
+    if (ui.projectOf[workspaceId]) closeProjectScreen(workspaceId, boardId);
+    if (wasPage) ui.setPrefs(boardId, { kind: back && back !== 'projects' ? back : mobile ? 'list' : 'kanban' });
+  };
+  const toProjects = (): void => {
+    const ui = useBoardsUi.getState();
+    if (ui.projectOf[workspaceId]) closeProjectScreen(workspaceId, boardId);
+    // The tab changes the search too: the projects' name field waits for the board's task query.
+    useTaskSearch.getState().setBoardText(boardId, '');
+    ui.setPrefs(boardId, { kind: 'projects' });
+  };
+  return (
+    <div role="tablist" aria-label={t('boards.tab.label')} className="flex h-full shrink-0 items-center gap-1" data-testid="board-tabs">
+      <Tab active={!onProjects} onClick={toTasks} testId="board-tab-tasks">
+        {t('boards.tab.tasks')}
+      </Tab>
+      <Tab active={onProjects} onClick={toProjects} testId="board-tab-projects">
+        {t('projects.title')}
+      </Tab>
+    </div>
+  );
+});
 
 /** Saved views: shared and mine; «Сохранить как вид» when the filter is not a saved one. */
 function ViewsMenu({ boardId }: { boardId: string }): ReactNode {
@@ -356,50 +478,49 @@ const SORTS: ReadonlyArray<{ v: SortBy; label: 'boards.sort.manual' | 'boards.so
 ];
 
 /**
- * «Сортировка» (desktop, list view only): a header icon with the same choices as «Отображение» →
- * Сортировка, written to `prefs.sort`. Choices of a feature the board switched off are not offered
- * (ADR-0058 §3); lit while the sort is not the board order.
+ * `Доска | Список | Таймлайн` (1 / 2 / 3) — the first block of «Отображение» (CBF-263): the
+ * display kind lives inside the popover, not in the header; the segments share the popover's
+ * width in equal, comfortable thirds (owner, round 2). TIMELINE off (ADR-0058 §3) hides
+ * «Таймлайн»; a saved timeline view still opens as the list (`useViewKind`). No Tips here: a
+ * tooltip over the open popover lingers and eats the first Esc (CBF-252) — the keys are named
+ * in the block's caption instead.
  */
-function SortMenu({ boardId }: { boardId: string }): ReactNode {
+function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
   const kind = useViewKind(boardId);
-  const sort = useBoardsUi((s) => prefsOf(s, boardId).sort);
-  const groupBy = useBoardsUi((s) => prefsOf(s, boardId).groupBy);
-  const disabled = useDisabledFeatures(boardId);
-  if (kind === 'timeline') return null;
-  const current = sortOn(sort, disabled) ? sort : 'manual';
-  const off = focusOrder(kind, groupBy, disabled);
+  const setPrefs = useBoardsUi((s) => s.setPrefs);
+  const timeline = useFeatureOn(boardId, BoardFeature.TIMELINE);
   return (
-    <Dropdown.Root modal={false}>
-      <Dropdown.Trigger asChild disabled={off}>
-        <IconButton bar label={off ? t('boards.sortFocusOff') : t('boards.sortBy')} active={!off && current !== 'manual'} className="data-[state=open]:bg-active disabled:opacity-40" data-testid="sort-menu">
-          <ArrowDownUp className="size-[18px]" aria-hidden />
-        </IconButton>
-      </Dropdown.Trigger>
-      <Dropdown.Portal>
-        <Dropdown.Content className={cx(menuBox, 'w-52')} sideOffset={4} align="end">
-          {SORTS.filter((g) => sortOn(g.v, disabled)).map((g) => (
-            <Dropdown.Item key={g.v} className={menuItem} onSelect={() => useBoardsUi.getState().setPrefs(boardId, { sort: g.v })} data-testid={`sort-${g.v}`}>
-              <span className="flex-1">{t(g.label)}</span>
-              {current === g.v ? <Check className="size-4" aria-hidden /> : null}
-            </Dropdown.Item>
-          ))}
-        </Dropdown.Content>
-      </Dropdown.Portal>
-    </Dropdown.Root>
+    <div role="radiogroup" aria-label={t('boards.view.label')} className="flex w-full shrink-0 items-center rounded-[var(--radius-control)] bg-hover p-0.5" data-testid="view-switch">
+      {KINDS.filter((k) => timeline || k.kind !== 'timeline').map((k) => (
+        <button
+          key={k.kind}
+          type="button"
+          role="radio"
+          aria-checked={kind === k.kind}
+          aria-label={t(k.label)}
+          onClick={() => setPrefs(boardId, { kind: k.kind })}
+          className={cx(
+            'inline-flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 text-control font-medium transition-colors duration-[var(--motion-fast)]',
+            kind === k.kind ? 'bg-[var(--color-segment-on)] text-fg shadow-[var(--shadow-segment)]' : 'text-fg hover:bg-[var(--color-fill)]',
+          )}
+          data-testid={`view-${k.kind}`}
+        >
+          <k.icon className="size-3.5 shrink-0" aria-hidden />
+          <span className="min-w-0 truncate">{t(k.label)}</span>
+        </button>
+      ))}
+    </div>
   );
 }
 
-/** Whether the phone's «…» offers «Отображение» (the list's grouping / sort, hidden columns). */
-/** Whether the phone's «…» offers «Отображение»: always — «Показывать» and the sort are there. */
-function useHasDisplay(): boolean {
-  return true;
-}
-
 /**
- * «Отображение» (desktop: a 32 px header icon): «Показывать» (the completion, with the
- * «Завершённые за день / неделю / месяц» values and «Завершённые по давности»), the list's grouping,
- * «Подгруппировка» and «Свойства строки» (CBF-229), the sort, subtasks, hidden columns, «Скрывать пустые столбцы» (CBF-236). `open` /
- * `onOpenChange` (phone): opened from the «…» menu, anchored under the header instead of a trigger.
+ * «Отображение» (CBF-263): the one popover of the work row. First the display kind
+ * (`Доска | Список | Таймлайн`, 1 / 2 / 3 — it absorbed the header's view switch and the sort
+ * icon), then «Показывать» (the completion, with the «Завершённые за день / неделю / месяц»
+ * values and «Завершённые по давности»), the list's grouping, «Подгруппировка» and «Свойства
+ * строки» (CBF-229), the sort, subtasks, hidden columns, «Скрывать пустые столбцы» (CBF-236).
+ * `open` / `onOpenChange` (phone): opened from the «…» menu, anchored under the rows. The work
+ * row's pill keeps its label while the header is wide, an icon alone below 560 px.
  */
 function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: boolean; onOpenChange?: (o: boolean) => void }): ReactNode {
   const prefs = useBoardsUi((s) => prefsOf(s, boardId));
@@ -416,16 +537,42 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
   return (
     <Popover.Root modal={false} open={open} onOpenChange={onOpenChange}>
       {phone ? (
-        <Popover.Anchor className="absolute right-3 top-12 size-0" />
+        <Popover.Anchor className="absolute right-3 top-24 size-0" />
       ) : (
         <Popover.Trigger asChild>
-          <IconButton bar label={t('boards.display')} className="data-[state=open]:bg-active" data-testid="display-menu">
-            <SlidersHorizontal className="size-[18px]" aria-hidden />
-          </IconButton>
+          {/* No Tip here: Esc restores the focus to this trigger and its tooltip then lingers over
+              the header (CBF-252) — the visible label names the button, the icon keeps aria-label. */}
+          <button
+            type="button"
+            aria-label={t('boards.display')}
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active data-[state=open]:text-fg"
+            data-testid="display-menu"
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden />
+            <span className="hidden @[560px]:inline">{t('boards.display')}</span>
+          </button>
         </Popover.Trigger>
       )}
       <Popover.Portal>
-        <Popover.Content align="end" sideOffset={4} collisionPadding={8} className="mat-popover anim-in z-[var(--z-popover)] flex max-h-[min(80vh,36rem)] w-[280px] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] p-3 text-body" data-testid="display-popover">
+        <Popover.Content
+          align="end"
+          sideOffset={4}
+          collisionPadding={8}
+          // The view-switch block made it tall: cap to the space Radix measured below the trigger,
+          // so nothing sticks out past the window bottom and the lower controls stay reachable.
+          style={{ maxHeight: 'min(36rem, var(--radix-popover-content-available-height))' }}
+          // 340 px (CBF-263 round 2): the kind switcher shares the width in equal, comfortable thirds.
+          className="mat-popover anim-in z-[var(--z-popover)] flex w-[340px] flex-col gap-3 overflow-y-auto rounded-[var(--radius-card)] p-3 text-body"
+          data-testid="display-popover"
+        >
+          <div className="flex flex-col gap-1" data-testid="display-kind">
+            <span className="flex items-center justify-between text-caption text-muted">
+              {t('boards.view.label')}
+              {/* The keys of the three kinds (no per-segment tooltips over the open popover). */}
+              <span aria-hidden className="tabular-nums text-faint">1 / 2 / 3</span>
+            </span>
+            <ViewSwitch boardId={boardId} />
+          </div>
           <div className="flex flex-col gap-1" role="radiogroup" aria-label={t('boards.completion.label')} data-testid="completion-switch" data-value={prefs.completion}>
             <span className="text-caption text-muted">{t('boards.show')}</span>
             {COMPLETION_CHOICES.map((c) => (
@@ -545,24 +692,20 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
 }
 
 function BoardMoreMenu({ boardId, workspaceId, manage, onDisplay }: { boardId: string; workspaceId: string; manage: boolean; onDisplay?: () => void }): ReactNode {
-  const kind = useViewKind(boardId);
   // CBF-73: an editor (EDIT_TASKS) opens the settings on «Статусы»; «Доступ» stays the manager's.
   const entry = useBoards((s) => settingsEntryTab(s.boards[boardId]?.permissions));
-  const timeline = useFeatureOn(boardId, BoardFeature.TIMELINE);
-  const hasDisplay = useHasDisplay();
   const ctx = useMatchCtx(boardId);
   const mobile = useMobile();
   const [forms, setForms] = useState(false);
   const formsOn = useFeatureOn(boardId, BoardFeature.FORMS);
   const [projects, setProjects] = useState(false);
   const projectsOn = useFeatureOn(boardId, BoardFeature.PROJECTS);
-  const scopedMenu = useBoardScoped(boardId);
   // A board seen only through cards has no archive view (the server lists none to it).
   const scoped = useBoardScoped(boardId);
   const archive = async (): Promise<void> => {
     const b = useBoards.getState().boards[boardId];
     if (!b) return;
-    if (await confirmAction(t('boards.archiveBoardTitle', { name: b.name }), t('boards.archiveBoardText'), t('boards.archiveBoard'))) void removeBoard(boardId, false);
+    if (await confirmAction(t('boards.archiveBoardTitle', { name: b.name }), t('boards.archiveBoardText'), t('boards.archive'))) void removeBoard(boardId, false);
   };
   return (
     <>
@@ -589,22 +732,12 @@ function BoardMoreMenu({ boardId, workspaceId, manage, onDisplay }: { boardId: s
                 <Dropdown.Separator className={menuSeparator} />
               </>
             ) : null}
+            {/* Phone: «Отображение» opens here (owner 07.10) — the view switch is its first block. */}
             {mobile ? (
               <>
-                <Dropdown.Label className={menuLabel}>{t('boards.view.label')}</Dropdown.Label>
-                <Dropdown.RadioGroup value={kind} onValueChange={(v) => useBoardsUi.getState().setPrefs(boardId, { kind: v as ViewKind })}>
-                  {KINDS.filter((k) => (timeline || k.kind !== 'timeline') && (k.kind !== 'projects' || (projectsOn && !scopedMenu))).map((k) => (
-                    <Dropdown.RadioItem key={k.kind} value={k.kind} className={menuItem} data-testid={`view-${k.kind}`}>
-                      <k.icon className="size-4" aria-hidden /> <span className="flex-1">{t(k.label)}</span>
-                      {kind === k.kind ? <Check className="size-4" aria-hidden /> : null}
-                    </Dropdown.RadioItem>
-                  ))}
-                </Dropdown.RadioGroup>
-                {hasDisplay ? (
-                  <Dropdown.Item className={menuItem} onSelect={() => onDisplay?.()} data-testid="display-menu">
-                    <SlidersHorizontal className="size-4" aria-hidden /> {t('boards.display')}
-                  </Dropdown.Item>
-                ) : null}
+                <Dropdown.Item className={menuItem} onSelect={() => onDisplay?.()} data-testid="display-menu">
+                  <SlidersHorizontal className="size-4" aria-hidden /> {t('boards.display')}
+                </Dropdown.Item>
                 <Dropdown.Separator className={menuSeparator} />
               </>
             ) : null}

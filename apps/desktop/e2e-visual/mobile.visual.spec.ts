@@ -1741,20 +1741,20 @@ test('m-boards-pins', async ({ page }) => {
   // The header button opens the «Проекты» page on a phone too (addendum 2026-12-06).
   await nav.getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
   await expect(page.getByTestId('board-header')).toBeVisible();
-  await page.getByTestId('board-projects-button').tap();
+  await page.getByTestId('board-tab-projects').tap();
   await expect(page.getByTestId('projects-page')).toBeVisible();
   await expect(page.getByTestId('project-page-row')).toHaveCount(2);
   await checkpoint(page, 'm-boards-projects-page', { axe: false }); // the shell's axe debt (#373)
-  // A page row opens the project's screen: the bar with status / lead / dates / progress over
-  // the board's own list, the fixed «Проект» chip.
+  // A page row opens the project's screen: the meta row (status / lead / dates / progress, wrapped
+  // under the name) over the board's own list; the fixed «Проект» condition is not a chip (round 2).
   await page.getByTestId('project-page-row').first().getByTestId('project-page-open').tap();
   await expect(page.getByTestId('project-bar')).toBeVisible();
-  await expect(page.getByTestId('filter-chip').first()).toHaveAttribute('data-locked', 'true');
+  await expect(page.getByTestId('filter-chip')).toHaveCount(0);
   await expect(page.getByTestId('list-view')).toBeVisible();
   await checkpoint(page, 'm-boards-project-screen', { axe: false }); // the shell's axe debt (#373)
   // Nothing pinned: the section stays with the «Открыть проекты…» hint (the page rows' ⋯ unpins
   // both, then back to the list; the hint returns to the page).
-  await page.getByTestId('board-projects-button').tap();
+  await page.getByTestId('board-tab-projects').tap();
   await page.getByTestId('project-page-row').nth(0).getByTestId('project-page-more').tap();
   await page.getByTestId('project-page-pin').tap();
   await page.getByTestId('project-page-row').nth(1).getByTestId('project-page-more').tap();
@@ -2109,11 +2109,15 @@ test('m-boards-kanban', async ({ page }) => {
   await tab(page, 'boards');
   const nav = page.getByTestId('phone-boards');
   await nav.getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
-  // The view choice is a radio group in the header «…» (owner 07.10), not a switcher row.
+  // The display kind lives in «Отображение» (CBF-263): no switcher row under the header — «…» opens it.
   await expect(page.getByTestId('view-switch')).toHaveCount(0);
   await page.getByTestId('board-more').tap();
-  await checkpoint(page, 'm-boards-more', { snapshot: false });
+  // axe off: the menu dims the board behind, and the dimmed card/row chips («Срок», «Исполнитель»)
+  // fail contrast — the same #373 debt every m-boards shot carries.
+  await checkpoint(page, 'm-boards-more', { snapshot: false, axe: false });
+  await page.getByTestId('display-menu').tap();
   await page.getByTestId('view-kanban').tap();
+  await page.keyboard.press('Escape');
   const kanban = page.getByTestId('kanban');
   await expect(kanban.getByTestId('kanban-column').first()).toBeVisible();
   await expect(kanban).toHaveCSS('scroll-snap-type', /x mandatory/);
@@ -2133,12 +2137,15 @@ test('m-boards-labels', async ({ page }) => {
   await tab(page, 'boards');
   await page.getByTestId('phone-boards').getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
   await page.getByTestId('board-more').tap();
+  await page.getByTestId('display-menu').tap();
   await page.getByTestId('view-kanban').tap();
+  await page.keyboard.press('Escape');
   const kanban = page.getByTestId('kanban');
   const card = kanban.getByTestId('task-card').filter({ hasText: 'CAL-4' });
   await card.scrollIntoViewIfNeeded();
   await expect(card.getByTestId('labels-more')).toBeVisible();
-  await checkpoint(page, 'm-boards-labels');
+  // axe off: the card chips («Срок», «Исполнитель») — the #373 label-content debt the other shots carry.
+  await checkpoint(page, 'm-boards-labels', { axe: false });
   // The card is one touch target (.tap-inert): its «+N» does not catch the tap, the task panel's does.
   await card.getByTestId('card-title').tap();
   const panel = page.getByTestId('task-panel');

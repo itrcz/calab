@@ -30,6 +30,11 @@ test('boards: kanban → create → drag → assignees → comment → filter �
   await expect(page.getByTestId('board-row')).toHaveCount(2);
   const kanban = page.getByTestId('kanban');
   await expect(kanban).toBeVisible();
+  // The fresh board opens on «Незавершённые» (the done columns wait): switch to «Все» through
+  // «Отображение» (CBF-263 — the completion lives in its popover) for the full six columns.
+  await page.getByTestId('display-menu').click();
+  await page.getByTestId('completion-all').click();
+  await page.keyboard.press('Escape');
   await expect(kanban.getByTestId('kanban-column')).toHaveCount(6);
   await expect(page.getByTestId('task-card').filter({ hasText: 'CAL-3' })).toBeVisible();
 
@@ -57,6 +62,8 @@ test('boards: kanban → create → drag → assignees → comment → filter �
   await drag(page, { x: src.x + src.width / 2, y: src.y + 12 }, { x: cal4.x + cal4.width / 2, y: cal4.y + cal4.height - 4 });
   const cal4Id = mock.boards.taskByKey('CAL-4')?.task.id ?? '';
   expect((await patch).postDataJSON()).toMatchObject({ statusId: status('В работе'), afterTaskId: cal4Id });
+  // The taller head leaves the column shorter: the dropped card may sit past the fold.
+  await doing.getByTestId('task-card').filter({ hasText: 'Проверить доски' }).scrollIntoViewIfNeeded();
   await expect(doing.getByTestId('task-card').filter({ hasText: 'Проверить доски' })).toBeVisible();
 
   // The panel: assignees Вера and Борис, Борис the lead, a note for Вера.

@@ -182,6 +182,9 @@ export const ruBoards = {
   'boards.typeKey': 'Ключ доски ({key})',
   'boards.exportCsv': 'Экспорт в CSV',
   'boards.more': 'Ещё',
+  'boards.tab.label': 'Раздел',
+  'boards.tab.tasks': 'Задачи',
+  'boards.addCondition': 'Условие',
   // header, views
   'boards.view.label': 'Вид',
   'boards.view.kanban': 'Доска',

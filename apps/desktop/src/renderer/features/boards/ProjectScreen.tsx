@@ -9,6 +9,7 @@ import { datesValid, PROJECT_STATUSES, projectClosed, projectProgress, projectSt
 import { listProjects, openProjectsView, setProjectFavorite, updateProject, useProjectPinned } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
 import { memberName, useWorkspaces } from '../../stores/workspaces';
+import { useMobile } from '../../lib/mobile';
 import { nameOf } from '../people/members';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { Bar } from '../../components/Bar';
@@ -20,17 +21,19 @@ import { useBoardScoped } from './useTaskPerms';
 import { formatDue } from './visuals';
 
 /**
- * The project screen's bar (ADR-0184 §B): the compact strip under the board header — the status
- * menu (a neutral one: the current status reads as the project's own, not a choice), the lead,
- * the start and target dates, the progress bar of GET …/projects and ⋯ («Редактировать» — the
- * dialog's editor, «Закрепить / Открепить в колонке», «Все проекты…»). EDIT_TASKS changes the
- * status, lead and dates; without it everything reads. The tasks themselves are the board's view
- * under the bar, the «Проект» condition fixed in it.
+ * The project screen's one work row (CBF-263 round 2, ADR-0185 addendum 2; round 3: the status
+ * moved to the title): the lead, the start and target dates, the progress of GET …/projects —
+ * with the board's «+ Условие» and «Отображение» (`right`) and the project's ⋯ («Редактировать»,
+ * «Закрепить / Открепить в колонке», «Все проекты…») in the same line. EDIT_TASKS changes the
+ * lead and dates; without it everything reads. On a phone the row wraps the meta under the name;
+ * the condition chips (without the fixed «Проект» one — the title already names the project) are
+ * their own band below, only while extra conditions exist.
  */
-export function ProjectBar({ boardId, workspaceId, project }: { boardId: string; workspaceId: string; project: BoardProject }): ReactNode {
+export function ProjectWorkRow({ boardId, workspaceId, project, right }: { boardId: string; workspaceId: string; project: BoardProject; right?: ReactNode }): ReactNode {
   const perms = useBoards((s) => s.boards[boardId]?.permissions);
   const scoped = useBoardScoped(boardId);
   const canEdit = mayEditBoardItems(perms) && !scoped;
+  const mobile = useMobile();
   const live = useBoards(useShallow((s) => s.boards[boardId]?.projects ?? []));
   const [details, setDetails] = useState<readonly BoardProject[] | null>(null);
   useEffect(() => {
@@ -69,31 +72,46 @@ export function ProjectBar({ boardId, workspaceId, project }: { boardId: string;
           onDone={() => setEditing(false)}
         />
       ) : null}
-      <Bar plain className="gap-1.5 pl-2 pr-2" data-testid="project-bar">
-        <ProjectStatusButton boardId={boardId} project={project} canEdit={canEdit} />
-        <ProjectLeadButton boardId={boardId} workspaceId={workspaceId} project={project} canEdit={canEdit} />
-        <ProjectDates boardId={boardId} project={project} canEdit={canEdit} />
-        <span className="min-w-0 flex-1" />
-        <ProjectProgress percent={prog.percent} done={prog.done} total={prog.total} loading={!details} />
-        <Dropdown.Root modal={false}>
-          <Dropdown.Trigger asChild>
-            <IconButton bar tip={false} label={t('boards.more')} className="data-[state=open]:bg-active" data-testid="project-more">
-              <Ellipsis className="size-[18px] mobile:size-5" aria-hidden />
-            </IconButton>
-          </Dropdown.Trigger>
-          <Dropdown.Portal>
-            <Dropdown.Content className={cx(menuBox, 'w-60')} sideOffset={4} align="end" collisionPadding={16}>
-              {items(Dropdown)}
-            </Dropdown.Content>
-          </Dropdown.Portal>
-        </Dropdown.Root>
-      </Bar>
+      {/* The phone wraps the meta under the name: a plain band, not a 48 px header row (the
+          wrapping is the design, the phone's bar-height invariant measures headers only). */}
+      {(() => {
+        const row = (
+          <>
+            <ProjectLeadButton boardId={boardId} workspaceId={workspaceId} project={project} canEdit={canEdit} />
+            <ProjectDates boardId={boardId} project={project} canEdit={canEdit} />
+            <span className="min-w-0 flex-1" />
+            <ProjectProgress percent={prog.percent} done={prog.done} total={prog.total} loading={!details} />
+            {right}
+            <Dropdown.Root modal={false}>
+              <Dropdown.Trigger asChild>
+                <IconButton bar tip={false} label={t('boards.more')} className="data-[state=open]:bg-active" data-testid="project-more">
+                  <Ellipsis className="size-[18px] mobile:size-5" aria-hidden />
+                </IconButton>
+              </Dropdown.Trigger>
+              <Dropdown.Portal>
+                <Dropdown.Content className={cx(menuBox, 'w-60')} sideOffset={4} align="end" collisionPadding={16}>
+                  {items(Dropdown)}
+                </Dropdown.Content>
+              </Dropdown.Portal>
+            </Dropdown.Root>
+          </>
+        );
+        return mobile ? (
+          <div data-bar className="flex min-h-12 flex-wrap items-center gap-2 border-b border-line px-3 py-2" data-testid="project-bar">
+            {row}
+          </div>
+        ) : (
+          <Bar plain className="gap-1.5 pl-2 pr-2" data-testid="project-bar">
+            {row}
+          </Bar>
+        );
+      })()}
     </>
   );
 }
 
-/** The status of the project: a click opens the neutral menu of the five statuses (EDIT_TASKS to change). */
-const ProjectStatusButton = memo(function ProjectStatusButton({ boardId, project, canEdit }: { boardId: string; project: BoardProject; canEdit: boolean }): ReactNode {
+/** The status of the project: a click opens the neutral menu of the five statuses (EDIT_TASKS to change). In the title row since CBF-263 round 3. */
+export const ProjectStatusButton = memo(function ProjectStatusButton({ boardId, project, canEdit }: { boardId: string; project: BoardProject; canEdit: boolean }): ReactNode {
   const set = (status: BoardProjectStatus): void => {
     if (!canEdit || status === project.status) return;
     void updateProject(boardId, project.id, { status });
@@ -107,11 +125,14 @@ const ProjectStatusButton = memo(function ProjectStatusButton({ boardId, project
           type="button"
           disabled={!canEdit}
           aria-label={t('projects.statusMenu', { status: label })}
-          className="inline-flex h-(--control-h-bar) min-w-0 shrink-0 items-center gap-1.5 rounded-full border border-line px-2.5 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active disabled:cursor-default disabled:hover:bg-transparent bar-hit [--bar-hit-pad:5px] mobile:max-w-[7rem]"
+          // In the title row the project's name wins the width: the pill yields first (its label
+          // truncates, then hides below 800 px of board — the glyph, the menu and the full label
+          // in it stay).
+          className="inline-flex h-(--control-h-bar) min-w-0 items-center gap-1.5 rounded-full border border-line px-2.5 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active disabled:cursor-default disabled:hover:bg-transparent bar-hit [--bar-hit-pad:5px]"
           data-testid="project-status"
         >
           <ProjectIcon status={project.status} size={14} />
-          <span className="truncate">{label}</span>
+          <span className="hidden truncate @[800px]:inline">{label}</span>
         </button>
       </Dropdown.Trigger>
       <Dropdown.Portal>
@@ -157,7 +178,7 @@ const ProjectLeadButton = memo(function ProjectLeadButton({ boardId, workspaceId
           data-testid="project-lead"
         >
           {project.leadId ? <MemberAvatar workspaceId={workspaceId} userId={project.leadId} size={16} /> : null}
-          <span className="max-w-40 truncate mobile:hidden">{current}</span>
+          <span className="hidden max-w-40 truncate @[560px]:inline">{current}</span>
         </button>
       </Dropdown.Trigger>
       <Dropdown.Portal>
@@ -205,10 +226,10 @@ const ProjectDates = memo(function ProjectDates({ boardId, project, canEdit }: {
           disabled={!canEdit}
           aria-label={name}
           title={name}
-          className={cx(chip, !value && 'text-faint', what === 'targetOn' && overdue && 'text-danger-text', !keptOnPhone && 'mobile:hidden')}
+          className={cx(chip, !value && 'text-faint', what === 'targetOn' && overdue && 'text-danger-text', !keptOnPhone && 'hidden @[860px]:inline-flex')}
           data-testid={what === 'startOn' ? 'project-start' : 'project-target'}
         >
-          {what === 'startOn' ? null : <ArrowRight className="size-3 shrink-0 text-faint mobile:hidden" aria-hidden />}
+          {what === 'startOn' ? null : <ArrowRight className="size-3 shrink-0 text-faint hidden @[860px]:inline" aria-hidden />}
           {value ? <span className="tabular-nums">{formatDue(value, today)}</span> : <CalendarRange className="size-3.5 shrink-0" aria-hidden />}
         </button>
       </DateMenu>
@@ -228,14 +249,14 @@ function ProjectProgress({ percent, done, total, loading }: { percent: number; d
   if (loading) return <Spinner className="mx-1 size-4" />;
   return (
     <Tip label={t('projects.progressTip', { done, total })}>
-      <span className="inline-flex h-(--control-h-bar) shrink-0 items-center gap-2 pl-1 text-caption text-muted mobile:h-12" data-testid="project-progress">
+      <span className="inline-flex h-(--control-h-bar) shrink-0 items-center gap-2 pl-1 text-caption text-muted" data-testid="project-progress">
         <span
           role="progressbar"
           aria-label={t('projects.progress')}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
-          className="relative h-1 w-16 overflow-hidden rounded-full bg-[var(--color-fill)] mobile:hidden"
+          className="relative h-1 w-16 shrink-0 overflow-hidden rounded-full bg-[var(--color-fill)] hidden @[720px]:block"
         >
           <span className="absolute inset-y-0 left-0 rounded-full bg-accent-strong" style={{ width: `${percent}%` }} />
         </span>

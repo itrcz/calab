@@ -701,6 +701,20 @@ body:has(.mat-sheet) [data-radix-popper-content-wrapper]:not(:has(> .tip)) {
     outline-offset: 2px;
   }
 }
+/* Hand-rolled native selects (CBF-263, owner: «кривая стрелка»): macOS draws its chevron right on
+   the border, touching the curve. One unlayered rule for every select that does not use the
+   `Select` primitive's own `.select-chevron` (so a `px-*` utility cannot push the arrow back onto
+   the border) — the same ↕ chevron and geometry as the primitive: inside the right padding,
+   centred, 8 px from the edge. */
+select:not([multiple], [size], .select-chevron) {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 1.75rem; /* 28 px, as the primitive's pr-7: the 10 px arrow plus air to the border */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 3.5 5 1l2.5 2.5M2.5 6.5 5 9l2.5-2.5'/%3E%3C/svg%3E");
+  background-size: 10px 10px;
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
 :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, select):focus-visible {
   outline: none;
   border-color: var(--color-focus);

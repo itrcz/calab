@@ -108,7 +108,7 @@ function SmartItem({ workspaceId, open }: { workspaceId: string; open: boolean }
       {off ? (
         <span className="flex min-w-0 flex-col">
           <span className="text-faint">{t('smart.menu')}</span>
-          <span className="text-caption text-muted" data-testid="boards-create-smart-hint">
+          <span className="min-w-0 truncate text-caption text-muted" data-testid="boards-create-smart-hint">
             {t(off)}
           </span>
         </span>

@@ -1,13 +1,14 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { ChevronDown, ChevronRight, Ellipsis, Pencil, Pin, PinOff, Plus } from 'lucide-react';
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { BoardProjectStatus, type BoardProject } from '@calaba/protocol';
-import { Button, Input, cx } from '../../components/ui';
+import { Button, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { PROJECT_STATUSES, projectClosed, projectProgress, projectStatusLabel, withDetails } from '../../lib/boards/projects';
-import { listProjects, openProjectScreen, setProjectFavorite, useProjectPinned } from '../../services/boards';
+import { listProjects, openProjectScreen, setProjectFavorite, updateProject, useProjectPinned } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
+import { useBoardsUi } from '../../stores/boardsUi';
 import { memberName } from '../../stores/workspaces';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { MemberAvatar, useToday } from './menus';
@@ -20,11 +21,14 @@ import { formatDue } from './visuals';
 const NO_PROJECTS: readonly BoardProject[] = [];
 
 /**
- * The «Проекты» page of a board (ADR-0184 addendum 2026-12-06): the fourth view of the board —
- * every project as a row in status groups, the way a project table reads. The panel on top: the
- * count, the local name search and «+ Новый проект»; a row opens the project's screen, its ⋯
- * edits, pins to the column. Rows come from Board.projects (kept current by BOARD_UPDATE);
- * description and progress from GET …/projects, refetched whenever the board's list changes.
+ * The «Проекты» page of a board (ADR-0184 addendum 2026-12-06; CBF-263 rounds 2–3): the fourth
+ * view of the board — every project as a row in status groups, the way a project table reads.
+ * The name search and «+ Новый проект» live in the title row above (one search, one accent); no
+ * count line of its own (round 3 — the status groups already carry their counts). A row opens
+ * the project's screen, its ⋯ edits, pins to the column; a drag reorders the board's projects
+ * (the global position — the status groups stay, each keeps its slice of the order). Rows come
+ * from Board.projects (kept current by BOARD_UPDATE); description and progress from GET
+ * …/projects, refetched whenever the board's list changes.
  */
 export function ProjectsPage({ boardId, workspaceId }: { boardId: string; workspaceId: string }): ReactNode {
   const live = useBoards(useShallow((s) => s.boards[boardId]?.projects ?? NO_PROJECTS));
@@ -33,7 +37,7 @@ export function ProjectsPage({ boardId, workspaceId }: { boardId: string; worksp
   const canEdit = mayEditBoardItems(perms) && !scoped;
   const [details, setDetails] = useState<readonly BoardProject[] | null>(null);
   const [editing, setEditing] = useState(false);
-  const [query, setQuery] = useState('');
+  const query = useBoardsUi((s) => s.projectQuery[boardId] ?? '');
   useEffect(() => {
     const ac = new AbortController();
     void listProjects(boardId, ac.signal).then((list) => {
@@ -47,28 +51,99 @@ export function ProjectsPage({ boardId, workspaceId }: { boardId: string; worksp
     return q ? rows.filter((p) => p.name.toLowerCase().includes(q)) : rows;
   }, [rows, query]);
   const groups = useMemo(() => PROJECT_STATUSES.map((status) => ({ status, list: shown.filter((p) => p.status === status) })), [shown]);
+
+  // The row drag (round 3): the same mechanic as the boards column — a press that moves past
+  // 5 px becomes a drag (a click still opens), an accent line marks the drop, the drop writes the
+  // project's global position (PATCH; the server reorders, the groups keep their slices).
+  const scroller = useRef<HTMLDivElement>(null);
+  const press = useRef<{ id: string; x: number; y: number } | null>(null);
+  const [drag, setDrag] = useState<string | null>(null);
+  const [line, setLine] = useState<number | null>(null);
+  const dropAt = useCallback(
+    (clientY: number): { id: string; before: boolean } | null => {
+      const el = scroller.current;
+      if (!el) return null;
+      for (const row of [...el.querySelectorAll<HTMLElement>('[data-project-page-row]')]) {
+        const r = row.getBoundingClientRect();
+        if (clientY >= r.top && clientY <= r.bottom) return { id: row.dataset.projectPageRow ?? '', before: clientY < r.top + r.height / 2 };
+      }
+      return null;
+    },
+    [],
+  );
+  const onRowPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>, id: string) => {
+    if (e.button !== 0) return;
+    press.current = { id, x: e.clientX, y: e.clientY };
+  }, []);
+  useEffect(() => {
+    const move = (e: PointerEvent): void => {
+      const p = press.current;
+      if (!p) return;
+      if (!drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5) return;
+      if (!drag) setDrag(p.id);
+      const at = dropAt(e.clientY);
+      const el = scroller.current;
+      if (!el || !at) {
+        setLine(null);
+        return;
+      }
+      const row = el.querySelector<HTMLElement>(`[data-project-page-row="${at.id}"]`);
+      if (!row) {
+        setLine(null);
+        return;
+      }
+      const r = row.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      setLine((at.before ? r.top : r.bottom) - box.top + el.scrollTop - 2);
+    };
+    const up = (e: PointerEvent): void => {
+      const p = press.current;
+      press.current = null;
+      if (!p || !drag) return;
+      const at = dropAt(e.clientY);
+      setDrag(null);
+      setLine(null);
+      if (!at || at.id === p.id) return;
+      // The insert index among all of the board's projects (the drag runs over the filtered
+      // view, the position lands in the full order): the target's place, +1 when dropping below
+      // it or moving something from above past it.
+      const ids = rows.map((x) => x.id);
+      const target = ids.indexOf(at.id);
+      const from = ids.indexOf(p.id);
+      if (target < 0 || from < 0) return;
+      const position = target + (at.before || from < target ? 0 : 1);
+      if (position === from || position === from + 1) return; // a no-op drop
+      void updateProject(boardId, p.id, { position });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+  }, [drag, dropAt, rows, boardId]);
+  // A finished drag must not open the row's screen: the click that follows the pointerup dies here.
+  const onClickCapture = useCallback((e: ReactMouseEvent) => {
+    if (drag) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, [drag]);
+
   return (
-    <div className="scrollbar-thin relative min-h-0 flex-1 overflow-y-auto" data-testid="projects-page">
-      {editing ? <ProjectEditor boardId={boardId} workspaceId={workspaceId} existing={undefined} onDone={() => setEditing(false)} /> : null}
-      {/* The panel: the count, the search, the one action. */}
-      <div className="sticky top-0 z-[1] flex flex-wrap items-center gap-2 border-b border-line bg-[var(--color-bg)] px-4 py-2 mobile:px-2" data-testid="projects-panel">
-        <h2 className="text-headline font-semibold">{t('projects.pageTitle', { n: rows.length })}</h2>
-        <span className="min-w-4 flex-1" />
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label={t('projects.search')}
-          placeholder={t('projects.search')}
-          className="h-8 w-52 mobile:h-11 mobile:w-auto mobile:flex-1"
-          data-testid="projects-search"
+    <div ref={scroller} className="scrollbar-thin relative min-h-0 flex-1 overflow-y-auto" data-testid="projects-page" onClickCapture={onClickCapture}>
+      {/* A created project opens in its screen at once (round 3): that is what «+» was for. */}
+      {editing ? (
+        <ProjectEditor
+          boardId={boardId}
+          workspaceId={workspaceId}
+          existing={undefined}
+          onDone={(created) => {
+            setEditing(false);
+            if (created) openProjectScreen(workspaceId, boardId, created.id);
+          }}
         />
-        {canEdit ? (
-          <Button onClick={() => setEditing(true)} data-testid="projects-new">
-            <Plus className="size-4" aria-hidden />
-            <span>{t('projects.new')}</span>
-          </Button>
-        ) : null}
-      </div>
+      ) : null}
       {!rows.length ? (
         <div className="flex flex-col items-center gap-3 p-12 text-center" data-testid="projects-page-empty">
           <p className="text-body text-muted">{t(canEdit ? 'projects.emptyEditor' : 'projects.empty')}</p>
@@ -84,14 +159,15 @@ export function ProjectsPage({ boardId, workspaceId }: { boardId: string; worksp
           {t('projects.noMatch')}
         </p>
       ) : (
-        groups.map(({ status, list }) => (list.length ? <StatusGroup key={status} status={status} boardId={boardId} workspaceId={workspaceId} projects={list} canEdit={canEdit} /> : null))
+        groups.map(({ status, list }) => (list.length ? <StatusGroup key={status} status={status} boardId={boardId} workspaceId={workspaceId} projects={list} canEdit={canEdit} dragging={drag} onRowPointerDown={canEdit ? onRowPointerDown : undefined} /> : null))
       )}
+      {line !== null ? <div aria-hidden className="pointer-events-none absolute inset-x-4 z-10 h-0.5 rounded-full bg-accent" style={{ top: line }} /> : null}
     </div>
   );
 }
 
 /** One status group of the page: the label with the count, collapsible; a finished group starts folded. */
-const StatusGroup = memo(function StatusGroup({ status, boardId, workspaceId, projects, canEdit }: { status: BoardProjectStatus; boardId: string; workspaceId: string; projects: readonly BoardProject[]; canEdit: boolean }): ReactNode {
+const StatusGroup = memo(function StatusGroup({ status, boardId, workspaceId, projects, canEdit, dragging, onRowPointerDown }: { status: BoardProjectStatus; boardId: string; workspaceId: string; projects: readonly BoardProject[]; canEdit: boolean; dragging: string | null; onRowPointerDown?: ((e: ReactPointerEvent<HTMLDivElement>, id: string) => void) | undefined }): ReactNode {
   const [open, setOpen] = useState(!projectClosed(status));
   return (
     <section className="px-4 mobile:px-2" data-testid="projects-group">
@@ -112,7 +188,7 @@ const StatusGroup = memo(function StatusGroup({ status, boardId, workspaceId, pr
       {open ? (
         <div className="flex flex-col pb-2">
           {projects.map((p) => (
-            <ProjectPageRow key={p.id} project={p} boardId={boardId} workspaceId={workspaceId} canEdit={canEdit} />
+            <ProjectPageRow key={p.id} project={p} boardId={boardId} workspaceId={workspaceId} canEdit={canEdit} dragging={dragging === p.id} onPointerDown={onRowPointerDown ? (e) => onRowPointerDown(e, p.id) : undefined} />
           ))}
         </div>
       ) : null}
@@ -125,7 +201,7 @@ const StatusGroup = memo(function StatusGroup({ status, boardId, workspaceId, pr
  * dates, the progress «N из M» with its bar; a click opens the project's screen, ⋯ — edit and
  * pin. On the phone the meta wraps under the name.
  */
-const ProjectPageRow = memo(function ProjectPageRow({ project: p, boardId, workspaceId, canEdit }: { project: BoardProject; boardId: string; workspaceId: string; canEdit: boolean }): ReactNode {
+const ProjectPageRow = memo(function ProjectPageRow({ project: p, boardId, workspaceId, canEdit, dragging, onPointerDown }: { project: BoardProject; boardId: string; workspaceId: string; canEdit: boolean; dragging: boolean; onPointerDown?: ((e: ReactPointerEvent<HTMLDivElement>) => void) | undefined }): ReactNode {
   const today = useToday();
   const prog = projectProgress(p.progress);
   const closed = projectClosed(p.status);
@@ -139,7 +215,14 @@ const ProjectPageRow = memo(function ProjectPageRow({ project: p, boardId, works
     <>
       {edit ? <ProjectEditor boardId={boardId} workspaceId={workspaceId} existing={p} onDone={() => setEdit(false)} /> : null}
       <div
-        className={cx('group/pr flex items-center gap-3 rounded-[var(--radius-row)] px-2 py-2 hover:bg-hover mobile:flex-col mobile:items-stretch mobile:gap-1.5', closed && 'opacity-75')}
+        onPointerDown={onPointerDown}
+        className={cx(
+          'group/pr flex items-center gap-3 rounded-[var(--radius-row)] px-2 py-2 hover:bg-hover mobile:flex-col mobile:items-stretch mobile:gap-1.5',
+          closed && 'opacity-75',
+          dragging && 'opacity-40',
+          onPointerDown && 'cursor-grab touch-none',
+        )}
+        data-project-page-row={p.id}
         data-testid="project-page-row"
       >
         <button type="button" onClick={open} className="flex min-w-0 flex-1 items-center gap-3 text-left mobile:gap-2" data-testid="project-page-open">
