@@ -6968,19 +6968,21 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await expect(page.getByTestId('projects-group-header').filter({ hasText: 'Отменён' })).toHaveCount(1);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-projects-page');
-  // The local search narrows the page; clearing brings the rows back.
-  await page.getByTestId('projects-search').fill('онбординг');
+  // The local search narrows the page; clearing brings the rows back. The 32 px opener lives on a
+  // narrow header only (@[880px]); a wide one shows the field itself.
+  const projectsOpener = win.getByTestId('projects-search-open');
+  if (await projectsOpener.isVisible()) await projectsOpener.click();
+  await win.getByTestId('projects-search').fill('онбординг');
   await expect(page.getByTestId('project-page-row')).toHaveCount(0); // no project matches (case aside)
-  await page.getByTestId('projects-search').fill('Звонки');
+  await win.getByTestId('projects-search').fill('Звонки');
   await expect(page.getByTestId('project-page-row')).toHaveCount(1);
-  await page.getByTestId('projects-search').fill('');
+  await win.getByTestId('projects-search').fill('');
   await expect(page.getByTestId('project-page-row')).toHaveCount(2);
-  // A page row opens the project's screen over the board; its «Проект» chip is fixed.
+  // A page row opens the project's screen over the board; the fixed «Проект» condition is not
+  // repeated as a chip (the title names the project, CBF-263 round 2).
   await page.getByTestId('project-page-row').filter({ hasText: 'Звонки 2.0' }).getByTestId('project-page-open').click();
   await expect(win.getByTestId('project-bar')).toBeVisible();
-  await expect(win.getByTestId('filter-chip')).toHaveCount(1);
-  await expect(win.getByTestId('filter-chip').first()).toHaveAttribute('data-locked', 'true');
-  await expect(win.getByTestId('filter-chip-remove')).toHaveCount(0);
+  await expect(win.getByTestId('filter-chip')).toHaveCount(0);
   // The kanban filtered by the project: each card carries its project chip.
   await expect(win.getByTestId('card-project').first()).toHaveText('Звонки 2.0');
   await win.mouse.move(0, 0);
@@ -6991,14 +6993,13 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await panel.getByTestId('prop-project').scrollIntoViewIfNeeded();
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-task-project', { axe: false }); // axe: the title-bar buttons and profile chips, as above
-  // Back to the plain board; pin two projects from the page rows' ⋯; the column grows a
-  // «Проекты» group in my order.
+  // «‹» of the project screen returns to the «Проекты» page (the predictable back, round 2);
+  // pin two projects from the page rows' ⋯ — the column grows a «Проекты» group in my order.
   await win.keyboard.press('Escape');
   await expect(win.getByTestId('task-panel')).toHaveCount(0);
   await win.getByTestId('project-back').click();
   await expect(win.getByTestId('project-bar')).toHaveCount(0);
-  await expect(win.getByTestId('filter-chip')).toHaveCount(0);
-  await win.getByTestId('board-tab-projects').click();
+  await expect(win.getByTestId('projects-page')).toBeVisible();
   await expect(page.getByTestId('project-page-row')).toHaveCount(2);
   await page.getByTestId('project-page-row').nth(0).hover();
   await page.getByTestId('project-page-row').nth(0).getByTestId('project-page-more').click();

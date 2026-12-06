@@ -1745,11 +1745,11 @@ test('m-boards-pins', async ({ page }) => {
   await expect(page.getByTestId('projects-page')).toBeVisible();
   await expect(page.getByTestId('project-page-row')).toHaveCount(2);
   await checkpoint(page, 'm-boards-projects-page', { axe: false }); // the shell's axe debt (#373)
-  // A page row opens the project's screen: the bar with status / lead / dates / progress over
-  // the board's own list, the fixed «Проект» chip.
+  // A page row opens the project's screen: the meta row (status / lead / dates / progress, wrapped
+  // under the name) over the board's own list; the fixed «Проект» condition is not a chip (round 2).
   await page.getByTestId('project-page-row').first().getByTestId('project-page-open').tap();
   await expect(page.getByTestId('project-bar')).toBeVisible();
-  await expect(page.getByTestId('filter-chip').first()).toHaveAttribute('data-locked', 'true');
+  await expect(page.getByTestId('filter-chip')).toHaveCount(0);
   await expect(page.getByTestId('list-view')).toBeVisible();
   await checkpoint(page, 'm-boards-project-screen', { axe: false }); // the shell's axe debt (#373)
   // Nothing pinned: the section stays with the «Открыть проекты…» hint (the page rows' ⋯ unpins

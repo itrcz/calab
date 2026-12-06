@@ -3,11 +3,12 @@ import { ChevronDown, ChevronRight, Ellipsis, Pencil, Pin, PinOff, Plus } from '
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { BoardProjectStatus, type BoardProject } from '@calaba/protocol';
-import { Button, Input, cx } from '../../components/ui';
+import { Button, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { PROJECT_STATUSES, projectClosed, projectProgress, projectStatusLabel, withDetails } from '../../lib/boards/projects';
 import { listProjects, openProjectScreen, setProjectFavorite, useProjectPinned } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
+import { useBoardsUi } from '../../stores/boardsUi';
 import { memberName } from '../../stores/workspaces';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { MemberAvatar, useToday } from './menus';
@@ -20,11 +21,12 @@ import { formatDue } from './visuals';
 const NO_PROJECTS: readonly BoardProject[] = [];
 
 /**
- * The «Проекты» page of a board (ADR-0184 addendum 2026-12-06): the fourth view of the board —
- * every project as a row in status groups, the way a project table reads. The panel on top: the
- * count, the local name search and «+ Новый проект»; a row opens the project's screen, its ⋯
- * edits, pins to the column. Rows come from Board.projects (kept current by BOARD_UPDATE);
- * description and progress from GET …/projects, refetched whenever the board's list changes.
+ * The «Проекты» page of a board (ADR-0184 addendum 2026-12-06; CBF-263 round 2): the fourth view
+ * of the board — every project as a row in status groups, the way a project table reads. The
+ * name search and «+ Новый проект» live in the title row above (one search, one accent); here
+ * only a thin count line stays over the list. A row opens the project's screen, its ⋯ edits,
+ * pins to the column. Rows come from Board.projects (kept current by BOARD_UPDATE); description
+ * and progress from GET …/projects, refetched whenever the board's list changes.
  */
 export function ProjectsPage({ boardId, workspaceId }: { boardId: string; workspaceId: string }): ReactNode {
   const live = useBoards(useShallow((s) => s.boards[boardId]?.projects ?? NO_PROJECTS));
@@ -33,7 +35,7 @@ export function ProjectsPage({ boardId, workspaceId }: { boardId: string; worksp
   const canEdit = mayEditBoardItems(perms) && !scoped;
   const [details, setDetails] = useState<readonly BoardProject[] | null>(null);
   const [editing, setEditing] = useState(false);
-  const [query, setQuery] = useState('');
+  const query = useBoardsUi((s) => s.projectQuery[boardId] ?? '');
   useEffect(() => {
     const ac = new AbortController();
     void listProjects(boardId, ac.signal).then((list) => {
@@ -50,24 +52,9 @@ export function ProjectsPage({ boardId, workspaceId }: { boardId: string; worksp
   return (
     <div className="scrollbar-thin relative min-h-0 flex-1 overflow-y-auto" data-testid="projects-page">
       {editing ? <ProjectEditor boardId={boardId} workspaceId={workspaceId} existing={undefined} onDone={() => setEditing(false)} /> : null}
-      {/* The panel: the count, the search, the one action. */}
-      <div className="sticky top-0 z-[1] flex flex-wrap items-center gap-2 border-b border-line bg-[var(--color-bg)] px-4 py-2 mobile:px-2" data-testid="projects-panel">
-        <h2 className="text-headline font-semibold">{t('projects.pageTitle', { n: rows.length })}</h2>
-        <span className="min-w-4 flex-1" />
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label={t('projects.search')}
-          placeholder={t('projects.search')}
-          className="h-8 w-52 mobile:h-11 mobile:w-auto mobile:flex-1"
-          data-testid="projects-search"
-        />
-        {canEdit ? (
-          <Button onClick={() => setEditing(true)} data-testid="projects-new">
-            <Plus className="size-4" aria-hidden />
-            <span>{t('projects.new')}</span>
-          </Button>
-        ) : null}
+      {/* The thin count line: the search and the one action live in the title row above. */}
+      <div className="sticky top-0 z-[1] flex items-center gap-2 border-b border-line bg-[var(--color-bg)] px-4 py-1 text-caption text-muted mobile:px-2" data-testid="projects-panel">
+        {t('projects.pageTitle', { n: rows.length })}
       </div>
       {!rows.length ? (
         <div className="flex flex-col items-center gap-3 p-12 text-center" data-testid="projects-page-empty">

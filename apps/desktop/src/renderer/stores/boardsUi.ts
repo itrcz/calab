@@ -90,6 +90,12 @@ export type CardMenu = 'status' | 'priority' | 'assignee' | 'label' | 'due' | 'e
 interface BoardsUiState {
   /** The boards mode is on (the room column shows boards). */
   active: boolean;
+  /**
+   * The «Проекты» tab's name query per board (CBF-263 round 2): the field lives in the title
+   * row, the page's list filters by it. Not persisted — a restart starts clean.
+   */
+  projectQuery: Record<string, string>;
+  setProjectQuery: (boardId: string, q: string) => void;
   /** Workspace → the open board id, or MY_TASKS. */
   boardOf: Record<string, string>;
   /**
@@ -223,6 +229,8 @@ export const useBoardsUi = create<BoardsUiState>()(
   persist(
     (set) => ({
       active: false,
+      projectQuery: {},
+      setProjectQuery: (boardId, q) => set((s) => (s.projectQuery[boardId] === q ? {} : { projectQuery: { ...s.projectQuery, [boardId]: q } })),
       boardOf: {},
       projectOf: {},
       taskId: null,

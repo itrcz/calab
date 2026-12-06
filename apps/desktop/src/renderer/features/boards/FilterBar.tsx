@@ -548,12 +548,12 @@ function valueText(c: Cond, board: Board | undefined, workspaceId: string, today
 }
 
 /** The applied conditions, «все / любое», quick chips, «Сбросить» — the phone's own band under its filter row. */
-export function FilterChips({ boardId, workspaceId, lockedField }: { boardId: string; workspaceId: string; lockedField?: TaskField | undefined }): ReactNode {
+export function FilterChips({ boardId, workspaceId, lockedField, hideField }: { boardId: string; workspaceId: string; lockedField?: TaskField | undefined; hideField?: TaskField | undefined }): ReactNode {
   const [filter, setFilter] = useFilter(boardId);
   const board = useBoards((s) => s.boards[boardId]);
-  if (filter.conds.length === 0) return null;
+  if (!filter.conds.some((c) => c.field !== hideField)) return null;
   // Its own band under the header hairline: even 8 px above and below, a hairline under it.
-  return <ConditionChips board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} className="shrink-0 border-b border-line px-4 py-2" lockedField={lockedField} />;
+  return <ConditionChips board={board} workspaceId={workspaceId} filter={filter} setFilter={setFilter} className="shrink-0 border-b border-line px-4 py-2" lockedField={lockedField} hideField={hideField} />;
 }
 
 /**
@@ -590,6 +590,7 @@ export function ConditionChips({
   noMe = false,
   reset = true,
   lockedField,
+  hideField,
   add,
   children,
 }: {
@@ -603,6 +604,8 @@ export function ConditionChips({
   reset?: boolean;
   /** A condition on this field is fixed by the screen (the project screen's «Проект»): its chip is not editable. */
   lockedField?: TaskField | undefined;
+  /** A condition on this field is not drawn at all (the project screen's «Проект»: the title names it). */
+  hideField?: TaskField | undefined;
   /** Right after the chips (the work row's «+ Условие», CBF-263); `null` keeps the plain band. */
   add?: ReactNode;
   children?: ReactNode;
@@ -610,11 +613,13 @@ export function ConditionChips({
   const today = useToday();
   return (
     <div className={cx('flex min-w-0 flex-wrap items-center gap-1.5', className)} data-testid="filter-chips">
-      {filter.conds.map((c, i) => (
-        <FilterChip key={i} cond={c} board={board} workspaceId={workspaceId} noMe={noMe} text={valueText(c, board, workspaceId, today)} locked={c.field === lockedField} onChange={(n) => setFilter(setCond(filter, i, n))} onRemove={() => setFilter(removeCond(filter, i))} />
-      ))}
+      {filter.conds.map((c, i) =>
+        c.field === hideField ? null : (
+          <FilterChip key={i} cond={c} board={board} workspaceId={workspaceId} noMe={noMe} text={valueText(c, board, workspaceId, today)} locked={c.field === lockedField} onChange={(n) => setFilter(setCond(filter, i, n))} onRemove={() => setFilter(removeCond(filter, i))} />
+        ),
+      )}
       {add}
-      {filter.conds.length > 1 ? (
+      {filter.conds.filter((c) => c.field !== hideField).length > 1 ? (
         <button
           type="button"
           onClick={() => setFilter({ ...filter, any: !filter.any })}
@@ -625,7 +630,7 @@ export function ConditionChips({
           {filter.any ? t('boards.anyCond') : t('boards.allConds')}
         </button>
       ) : null}
-      {reset && filter.conds.some((c) => c.field !== lockedField) ? (
+      {reset && filter.conds.some((c) => c.field !== lockedField && c.field !== hideField) ? (
         <button type="button" onClick={() => setFilter({ conds: filter.conds.filter((c) => c.field === lockedField), any: false })} className="h-6 rounded-full px-2 text-caption text-muted hover:bg-hover hover:text-fg" data-testid="filter-reset">
           {t('common.reset')}
         </button>

@@ -20,14 +20,16 @@ import { useBoardScoped } from './useTaskPerms';
 import { formatDue } from './visuals';
 
 /**
- * The project screen's bar (ADR-0184 §B): the compact strip under the board header — the status
- * menu (a neutral one: the current status reads as the project's own, not a choice), the lead,
- * the start and target dates, the progress bar of GET …/projects and ⋯ («Редактировать» — the
- * dialog's editor, «Закрепить / Открепить в колонке», «Все проекты…»). EDIT_TASKS changes the
- * status, lead and dates; without it everything reads. The tasks themselves are the board's view
- * under the bar, the «Проект» condition fixed in it.
+ * The project screen's one work row (CBF-263 round 2, ADR-0185 addendum 2): the project's own
+ * controls — the status menu (a neutral one: the current status reads as the project's own, not
+ * a choice), the lead, the start and target dates, the progress of GET …/projects — with the
+ * board's «+ Условие» and «Отображение» (`right`) and the project's ⋯ («Редактировать»,
+ * «Закрепить / Открепить в колонке», «Все проекты…») in the same line. EDIT_TASKS changes the
+ * status, lead and dates; without it everything reads. On a phone the row wraps the meta under
+ * the name; the condition chips (without the fixed «Проект» one — the title already names the
+ * project) are their own band below, only while extra conditions exist.
  */
-export function ProjectBar({ boardId, workspaceId, project }: { boardId: string; workspaceId: string; project: BoardProject }): ReactNode {
+export function ProjectWorkRow({ boardId, workspaceId, project, right }: { boardId: string; workspaceId: string; project: BoardProject; right?: ReactNode }): ReactNode {
   const perms = useBoards((s) => s.boards[boardId]?.permissions);
   const scoped = useBoardScoped(boardId);
   const canEdit = mayEditBoardItems(perms) && !scoped;
@@ -69,12 +71,13 @@ export function ProjectBar({ boardId, workspaceId, project }: { boardId: string;
           onDone={() => setEditing(false)}
         />
       ) : null}
-      <Bar plain className="gap-1.5 pl-2 pr-2" data-testid="project-bar">
+      <Bar plain className="gap-1.5 pl-2 pr-2 mobile:h-auto mobile:flex-wrap mobile:py-2" data-testid="project-bar">
         <ProjectStatusButton boardId={boardId} project={project} canEdit={canEdit} />
         <ProjectLeadButton boardId={boardId} workspaceId={workspaceId} project={project} canEdit={canEdit} />
         <ProjectDates boardId={boardId} project={project} canEdit={canEdit} />
         <span className="min-w-0 flex-1" />
         <ProjectProgress percent={prog.percent} done={prog.done} total={prog.total} loading={!details} />
+        {right}
         <Dropdown.Root modal={false}>
           <Dropdown.Trigger asChild>
             <IconButton bar tip={false} label={t('boards.more')} className="data-[state=open]:bg-active" data-testid="project-more">
@@ -157,7 +160,7 @@ const ProjectLeadButton = memo(function ProjectLeadButton({ boardId, workspaceId
           data-testid="project-lead"
         >
           {project.leadId ? <MemberAvatar workspaceId={workspaceId} userId={project.leadId} size={16} /> : null}
-          <span className="max-w-40 truncate mobile:hidden">{current}</span>
+          <span className="hidden max-w-40 truncate @[560px]:inline">{current}</span>
         </button>
       </Dropdown.Trigger>
       <Dropdown.Portal>
@@ -205,10 +208,10 @@ const ProjectDates = memo(function ProjectDates({ boardId, project, canEdit }: {
           disabled={!canEdit}
           aria-label={name}
           title={name}
-          className={cx(chip, !value && 'text-faint', what === 'targetOn' && overdue && 'text-danger-text', !keptOnPhone && 'mobile:hidden')}
+          className={cx(chip, !value && 'text-faint', what === 'targetOn' && overdue && 'text-danger-text', !keptOnPhone && 'hidden @[860px]:inline-flex')}
           data-testid={what === 'startOn' ? 'project-start' : 'project-target'}
         >
-          {what === 'startOn' ? null : <ArrowRight className="size-3 shrink-0 text-faint mobile:hidden" aria-hidden />}
+          {what === 'startOn' ? null : <ArrowRight className="size-3 shrink-0 text-faint hidden @[860px]:inline" aria-hidden />}
           {value ? <span className="tabular-nums">{formatDue(value, today)}</span> : <CalendarRange className="size-3.5 shrink-0" aria-hidden />}
         </button>
       </DateMenu>
@@ -228,14 +231,14 @@ function ProjectProgress({ percent, done, total, loading }: { percent: number; d
   if (loading) return <Spinner className="mx-1 size-4" />;
   return (
     <Tip label={t('projects.progressTip', { done, total })}>
-      <span className="inline-flex h-(--control-h-bar) shrink-0 items-center gap-2 pl-1 text-caption text-muted mobile:h-12" data-testid="project-progress">
+      <span className="inline-flex h-(--control-h-bar) shrink-0 items-center gap-2 pl-1 text-caption text-muted" data-testid="project-progress">
         <span
           role="progressbar"
           aria-label={t('projects.progress')}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
-          className="relative h-1 w-16 overflow-hidden rounded-full bg-[var(--color-fill)] mobile:hidden"
+          className="relative h-1 w-16 shrink-0 overflow-hidden rounded-full bg-[var(--color-fill)] hidden @[720px]:block"
         >
           <span className="absolute inset-y-0 left-0 rounded-full bg-accent-strong" style={{ width: `${percent}%` }} />
         </span>
