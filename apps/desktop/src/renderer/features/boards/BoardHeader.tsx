@@ -93,8 +93,9 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
                 </IconButton>
               </Tip>
             ) : null}
-            {/* The status is the project's own pill with its neutral menu (round 3), not a plain glyph. */}
-            <ProjectStatusButton boardId={boardId} project={project} canEdit={canEditProjects} />
+            {/* Round 5: the status is the same compact glyph+menu a task's status has — one
+                pattern everywhere; the name follows the glyph at once. */}
+            <ProjectStatusButton boardId={boardId} project={project} canEdit={canEditProjects} size={18} />
             <h1 className="min-w-0 truncate text-headline font-semibold mobile:text-list mobile:leading-5" title={project.name}>
               {project.name}
             </h1>

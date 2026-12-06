@@ -7011,6 +7011,22 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
     await win.mouse.up();
     expect((await reorder).postDataJSON()).toMatchObject({ position: 0 });
   }
+  // Round 5: the row's own status glyph changes the status inline — open the menu over the row,
+  // the shot, then flip «Доски задач» to «В работе» and back (the group membership must return).
+  const rowGlyph = page.getByTestId('project-page-row').filter({ hasText: 'Доски задач' }).getByTestId('page-project-status');
+  await rowGlyph.click();
+  await expect(win.locator('[data-testid^="project-status-"]').first()).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-status', { axe: false }); // the kanban behind, as boards-projects-kanban
+  const rowFlip = win.waitForRequest((r) => r.method() === 'PATCH' && /\/api\/boards\/[^/]+\/projects\/[^/]+$/.test(r.url()));
+  await win.locator('[data-testid^="project-status-"]').filter({ hasText: 'В работе' }).first().click();
+  expect((await rowFlip).postDataJSON()).toMatchObject({ status: 'BOARD_PROJECT_STATUS_STARTED' });
+  // …and back: the later pin flow expects «Доски задач» first in «Запланирован».
+  const rowBack = win.waitForRequest((r) => r.method() === 'PATCH' && /\/api\/boards\/[^/]+\/projects\/[^/]+$/.test(r.url()));
+  await rowGlyph.click();
+  await win.locator('[data-testid^="project-status-"]').filter({ hasText: 'Запланирован' }).first().click();
+  expect((await rowBack).postDataJSON()).toMatchObject({ status: 'BOARD_PROJECT_STATUS_PLANNED' });
+  await expect(page.getByTestId('project-page-row').filter({ hasText: 'Доски задач' }).getByTestId('page-project-status')).toBeVisible();
   // A page row opens the project's screen over the board; the fixed «Проект» condition is not
   // repeated as a chip (the title names the project, CBF-263 round 2).
   await page.getByTestId('project-page-row').filter({ hasText: 'Звонки 2.0' }).getByTestId('project-page-open').click();
@@ -7071,8 +7087,16 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   // A pinned row opens the screen of its project.
   await pins.first().getByTestId('board-project-open').click();
   await expect(win.getByTestId('project-bar')).toBeVisible();
-  // Round 3: the status is the title row's pill (the work row has no pill of its own).
-  await expect(win.getByTestId('project-status')).toContainText('В работе');
+  // Round 5: the title's status is the compact glyph (no label) with the same neutral menu —
+  // flip «Звонки 2.0» to planned and back through it.
+  await win.getByTestId('project-status').click();
+  const statusItems = win.locator('[data-testid^="project-status-"]');
+  await expect(statusItems).toHaveCount(5);
+  const flip = win.waitForRequest((r) => r.method() === 'PATCH' && /\/api\/boards\/[^/]+\/projects\/[^/]+$/.test(r.url()));
+  await statusItems.filter({ hasText: 'Запланирован' }).click();
+  expect((await flip).postDataJSON()).toMatchObject({ status: 'BOARD_PROJECT_STATUS_PLANNED' });
+  await win.getByTestId('project-status').click();
+  await statusItems.filter({ hasText: 'В работе' }).click();
   // Round 3: the pin lives in the title row too — unpin and pin back from there.
   await win.getByTestId('project-pin').click();
   await expect(pins).toHaveCount(2);
