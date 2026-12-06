@@ -9,6 +9,7 @@ import { datesValid, PROJECT_STATUSES, projectClosed, projectProgress, projectSt
 import { listProjects, openProjectsView, setProjectFavorite, updateProject, useProjectPinned } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
 import { memberName, useWorkspaces } from '../../stores/workspaces';
+import { useMobile } from '../../lib/mobile';
 import { nameOf } from '../people/members';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { Bar } from '../../components/Bar';
@@ -32,6 +33,7 @@ export function ProjectWorkRow({ boardId, workspaceId, project, right }: { board
   const perms = useBoards((s) => s.boards[boardId]?.permissions);
   const scoped = useBoardScoped(boardId);
   const canEdit = mayEditBoardItems(perms) && !scoped;
+  const mobile = useMobile();
   const live = useBoards(useShallow((s) => s.boards[boardId]?.projects ?? []));
   const [details, setDetails] = useState<readonly BoardProject[] | null>(null);
   useEffect(() => {
@@ -70,25 +72,40 @@ export function ProjectWorkRow({ boardId, workspaceId, project, right }: { board
           onDone={() => setEditing(false)}
         />
       ) : null}
-      <Bar plain className="gap-1.5 pl-2 pr-2 mobile:h-auto mobile:flex-wrap mobile:py-2" data-testid="project-bar">
-        <ProjectLeadButton boardId={boardId} workspaceId={workspaceId} project={project} canEdit={canEdit} />
-        <ProjectDates boardId={boardId} project={project} canEdit={canEdit} />
-        <span className="min-w-0 flex-1" />
-        <ProjectProgress percent={prog.percent} done={prog.done} total={prog.total} loading={!details} />
-        {right}
-        <Dropdown.Root modal={false}>
-          <Dropdown.Trigger asChild>
-            <IconButton bar tip={false} label={t('boards.more')} className="data-[state=open]:bg-active" data-testid="project-more">
-              <Ellipsis className="size-[18px] mobile:size-5" aria-hidden />
-            </IconButton>
-          </Dropdown.Trigger>
-          <Dropdown.Portal>
-            <Dropdown.Content className={cx(menuBox, 'w-60')} sideOffset={4} align="end" collisionPadding={16}>
-              {items(Dropdown)}
-            </Dropdown.Content>
-          </Dropdown.Portal>
-        </Dropdown.Root>
-      </Bar>
+      {/* The phone wraps the meta under the name: a plain band, not a 48 px header row (the
+          wrapping is the design, the phone's bar-height invariant measures headers only). */}
+      {(() => {
+        const row = (
+          <>
+            <ProjectLeadButton boardId={boardId} workspaceId={workspaceId} project={project} canEdit={canEdit} />
+            <ProjectDates boardId={boardId} project={project} canEdit={canEdit} />
+            <span className="min-w-0 flex-1" />
+            <ProjectProgress percent={prog.percent} done={prog.done} total={prog.total} loading={!details} />
+            {right}
+            <Dropdown.Root modal={false}>
+              <Dropdown.Trigger asChild>
+                <IconButton bar tip={false} label={t('boards.more')} className="data-[state=open]:bg-active" data-testid="project-more">
+                  <Ellipsis className="size-[18px] mobile:size-5" aria-hidden />
+                </IconButton>
+              </Dropdown.Trigger>
+              <Dropdown.Portal>
+                <Dropdown.Content className={cx(menuBox, 'w-60')} sideOffset={4} align="end" collisionPadding={16}>
+                  {items(Dropdown)}
+                </Dropdown.Content>
+              </Dropdown.Portal>
+            </Dropdown.Root>
+          </>
+        );
+        return mobile ? (
+          <div data-bar className="flex min-h-12 flex-wrap items-center gap-2 border-b border-line px-3 py-2" data-testid="project-bar">
+            {row}
+          </div>
+        ) : (
+          <Bar plain className="gap-1.5 pl-2 pr-2" data-testid="project-bar">
+            {row}
+          </Bar>
+        );
+      })()}
     </>
   );
 }
