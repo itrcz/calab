@@ -108,11 +108,14 @@ export const ProjectStatusButton = memo(function ProjectStatusButton({ boardId, 
           type="button"
           disabled={!canEdit}
           aria-label={t('projects.statusMenu', { status: label })}
-          className="inline-flex h-(--control-h-bar) min-w-0 shrink-0 items-center gap-1.5 rounded-full border border-line px-2.5 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active disabled:cursor-default disabled:hover:bg-transparent bar-hit [--bar-hit-pad:5px] mobile:max-w-[7rem]"
+          // In the title row the project's name wins the width: the pill yields first (its label
+          // truncates, then hides below 800 px of board — the glyph, the menu and the full label
+          // in it stay).
+          className="inline-flex h-(--control-h-bar) min-w-0 items-center gap-1.5 rounded-full border border-line px-2.5 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active disabled:cursor-default disabled:hover:bg-transparent bar-hit [--bar-hit-pad:5px]"
           data-testid="project-status"
         >
           <ProjectIcon status={project.status} size={14} />
-          <span className="truncate">{label}</span>
+          <span className="hidden truncate @[800px]:inline">{label}</span>
         </button>
       </Dropdown.Trigger>
       <Dropdown.Portal>
