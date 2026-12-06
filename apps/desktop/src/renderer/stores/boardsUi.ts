@@ -27,6 +27,11 @@ export const isGroupBy = (v: unknown): v is GroupBy => typeof v === 'string' && 
 
 export interface BoardPrefs {
   kind: ViewKind;
+  /**
+   * The task view (kanban / list / timeline) the viewer left before opening «Проекты»: the
+   * «Задачи» tab returns to it instead of the default (CBF-263). Not a UI state on its own.
+   */
+  lastKind?: ViewKind;
   /** The saved view applied ('' = none; changing the filter keeps it, marked «изменён»). */
   viewId: string;
   filter: FilterState;
@@ -301,7 +306,13 @@ export const useBoardsUi = create<BoardsUiState>()(
           const searchFrom = taskId === null ? '' : (from ?? (s.taskId ? s.searchFrom : ''));
           return s.taskId === taskId && s.searchFrom === searchFrom ? {} : { taskId, searchFrom };
         }),
-      setPrefs: (boardId, patch) => set((s) => ({ prefs: { ...s.prefs, [boardId]: { ...DEFAULT_PREFS, ...s.prefs[boardId], ...patch } } })),
+      setPrefs: (boardId, patch) =>
+        set((s) => {
+          const prefs = { ...DEFAULT_PREFS, ...s.prefs[boardId], ...patch };
+          // Every switch to a task view remembers it: the «Задачи» tab returns to it after «Проекты».
+          if (patch.kind && patch.kind !== 'projects') prefs.lastKind = patch.kind;
+          return { prefs: { ...s.prefs, [boardId]: prefs } };
+        }),
       setFocused: (focused) => set((s) => (s.focused === focused ? {} : { focused })),
       setSelected: (selected) => set({ selected }),
       toggleSelected: (id) =>

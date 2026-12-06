@@ -1,7 +1,7 @@
 import { BoardFeature } from '@calaba/protocol';
 import { useEffect } from 'react';
 import { featureOn } from '../../lib/boards/features';
-import { archiveTask, copyTaskKey, copyTaskLink, moveTask } from '../../services/boards';
+import { archiveTask, closeProjectScreen, copyTaskKey, copyTaskLink, moveTask } from '../../services/boards';
 import { IS_MAC } from '../../services/hotkeys';
 import { replaceNextNav } from '../../services/navHistory';
 import { taskPermsOf, useBoards } from '../../stores/boards';
@@ -167,6 +167,8 @@ export function useBoardHotkeys(workspaceId: string, boardId: string): void {
           case 'viewProjects':
             if (!board || (id === 'viewTimeline' && !featureOn(board.disabledFeatures, BoardFeature.TIMELINE))) return false;
             if (id === 'viewProjects' && !featureOn(board.disabledFeatures, BoardFeature.PROJECTS)) return false;
+            // The «Проекты» page replaces the project screen too (CBF-263): its fixed condition goes.
+            if (id === 'viewProjects' && ui.projectOf[workspaceId]) closeProjectScreen(workspaceId, boardId);
             ui.setPrefs(boardId, { kind: id === 'viewKanban' ? 'kanban' : id === 'viewList' ? 'list' : id === 'viewTimeline' ? 'timeline' : 'projects' });
             return true;
           case 'up':

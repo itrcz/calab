@@ -3,7 +3,7 @@ import { ArrowDownUp, Check, CheckCheck, History, Inbox, ListFilter, Plus, Squar
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Task } from '@calaba/protocol';
-import { BoardFeature, BoardStatusType, TaskField, TaskPriority } from '@calaba/protocol';
+import { BoardFeature, BoardStatusType, TaskPriority } from '@calaba/protocol';
 import { Button, IconButton, Spinner, Tip, cx } from '../../components/ui';
 import { Choice } from '../../components/Choice';
 import { DismissButton } from '../../components/DismissButton';
@@ -30,12 +30,10 @@ import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
 import { BoardArchive } from './BoardArchive';
 import { BoardHeader } from './BoardHeader';
 import { BoardSettingsHost } from './BoardSettings';
-import { FilterChips } from './FilterBar';
 import { HotkeysSheet } from './HotkeysSheet';
 import { Kanban } from './Kanban';
 import { EmptyBoard, GroupHeader, ListRow, ListView, nestRows, toggleGroup, type FocusGroup, type NestCtx, type Row } from './ListView';
 import { myFocusGroups } from './myFocus';
-import { ProjectBar } from './ProjectScreen';
 import { ProjectsPage } from './ProjectsPage';
 import { doneType, hasBit, CREATE_TASKS } from './model';
 import { TaskPanel } from './TaskPanel';
@@ -113,9 +111,8 @@ function Board({ boardId, workspaceId }: { boardId: string; workspaceId: string 
   if (archive) return <BoardArchive boardId={boardId} />;
   return (
     <>
+      {/* The whole head — the title row, the project strip, the work row (CBF-263, ADR-0185). */}
       <BoardHeader boardId={boardId} workspaceId={workspaceId} project={project} />
-      {project ? <ProjectBar boardId={boardId} workspaceId={workspaceId} project={project} /> : null}
-      <FilterChips boardId={boardId} workspaceId={workspaceId} lockedField={project ? TaskField.PROJECT : undefined} />
       {searching ? (
         <BoardSearchResults boardId={boardId} workspaceId={workspaceId} />
       ) : kind === 'projects' ? (
