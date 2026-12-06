@@ -31,10 +31,13 @@ import { Bar } from '../../components/Bar';
 import { NavButton } from '../../components/PhoneHeader';
 import { useMobile } from '../../lib/mobile';
 
-const KINDS: ReadonlyArray<{ kind: ViewKind; label: 'boards.view.kanban' | 'boards.view.list' | 'boards.view.timeline'; icon: typeof Columns3; key: string }> = [
+const KINDS: ReadonlyArray<{ kind: ViewKind; label: 'boards.view.kanban' | 'boards.view.list' | 'boards.view.timeline' | 'boards.view.projects'; icon: typeof Columns3; key: string }> = [
   { kind: 'kanban', label: 'boards.view.kanban', icon: Columns3, key: '1' },
   { kind: 'list', label: 'boards.view.list', icon: List, key: '2' },
   { kind: 'timeline', label: 'boards.view.timeline', icon: GanttChart, key: '3' },
+  // The projects page (ADR-0184 addendum 2026-12-06): a board view, not a task view — offered
+  // only while the feature is on and the viewer is not task-scoped (ViewSwitch filters it out).
+  { kind: 'projects', label: 'boards.view.projects', icon: FolderKanban, key: '4' },
 ];
 
 /**
@@ -57,6 +60,13 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
   const searching = useTaskSearch((s) => !!s.boardText[boardId]?.trim());
   // Phone: the view choice and «Отображение» live in «…» (owner 07.10); the popover is anchored under the header.
   const [displayOpen, setDisplayOpen] = useState(false);
+  // ADR-0184 addendum 2026-12-06: a visible «Проекты» entrance in the header — the page view,
+  // one click, the same as the view switch's fourth segment (the dialog stays in ⋯). Not for a
+  // scoped viewer or a board with the feature off.
+  const projectsOn = useFeatureOn(boardId, BoardFeature.PROJECTS);
+  const scopedHeader = useBoardScoped(boardId);
+  const showProjects = projectsOn && !scopedHeader;
+  const toProjects = (): void => useBoardsUi.getState().setPrefs(boardId, { kind: 'projects' });
   const create = (): void => useBoardsUi.getState().openCreate({ boardId, ...(project ? { projectId: project.id } : {}) });
   return (
     // @container: at the minimum window (960 → ~650 px for the board) the view switch drops its labels
@@ -104,6 +114,13 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
           <>
             <BoardSearchField boardId={boardId} />
             <FilterButton boardId={boardId} workspaceId={workspaceId} bar lockedField={project ? TaskField.PROJECT : undefined} />
+            {showProjects ? (
+              <Tip label={t('projects.title')} shortcut="4">
+                <IconButton bar label={t('projects.title')} className="data-[state=open]:bg-active" data-testid="board-projects-button" onClick={toProjects}>
+                  <FolderKanban className="size-[18px]" aria-hidden />
+                </IconButton>
+              </Tip>
+            ) : null}
             {/* While searching the board shows the search's list: the view's sort, display and kind wait. */}
             {searching ? null : (
               <>
@@ -115,6 +132,11 @@ export function BoardHeader({ boardId, workspaceId, project }: { boardId: string
           </>
         )}
         {/* Phone: «…» then the accent «+» in the corner (the universal CreateButton); desktop: «+ Задача», then «…». */}
+        {mobile && showProjects ? (
+          <IconButton bar tip={false} label={t('projects.title')} className="data-[state=open]:bg-active" data-testid="board-projects-button" onClick={toProjects}>
+            <FolderKanban className="size-[18px] mobile:size-5" aria-hidden />
+          </IconButton>
+        ) : null}
         {mobile ? <BoardMoreMenu boardId={boardId} workspaceId={workspaceId} manage={manage} onDisplay={() => setDisplayOpen(true)} /> : null}
         {hasBit(perms, CREATE_TASKS) ? (
           mobile ? (
@@ -163,9 +185,11 @@ function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
   const setPrefs = useBoardsUi((s) => s.setPrefs);
   // TIMELINE off (ADR-0058 §3): no «Таймлайн» (a saved timeline view opens as the list).
   const timeline = useFeatureOn(boardId, BoardFeature.TIMELINE);
+  const projects = useFeatureOn(boardId, BoardFeature.PROJECTS);
+  const scoped = useBoardScoped(boardId);
   return (
         <div role="radiogroup" aria-label={t('boards.view.label')} className="inline-flex h-(--control-h-bar) shrink-0 items-center rounded-[var(--radius-control)] bg-hover p-0.5" data-testid="view-switch">
-          {KINDS.filter((k) => timeline || k.kind !== 'timeline').map((k) => (
+          {KINDS.filter((k) => (timeline || k.kind !== 'timeline') && (projects || k.kind !== 'projects') && (!scoped || k.kind !== 'projects')).map((k) => (
             <Tip key={k.kind} label={t(k.label)} shortcut={k.key}>
               <button
                 type="button"
@@ -180,7 +204,7 @@ function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
                 data-testid={`view-${k.kind}`}
               >
                 <k.icon className="size-3.5" aria-hidden />
-                <span className="hidden @[720px]:inline">{t(k.label)}</span>
+                <span className="hidden @[820px]:inline">{t(k.label)}</span>
               </button>
             </Tip>
           ))}
@@ -211,7 +235,7 @@ function ViewsMenu({ boardId }: { boardId: string }): ReactNode {
     <>
       <Dropdown.Root modal={false}>
         <Dropdown.Trigger asChild>
-          <button type="button" className="inline-flex h-(--control-h-bar) min-w-0 shrink items-center gap-1 rounded-full px-2 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active" data-testid="views-menu">
+          <button type="button" className="hidden h-(--control-h-bar) min-w-0 shrink items-center gap-1 rounded-full px-2 text-control text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active @[880px]:inline-flex" data-testid="views-menu">
             <Layers className="size-3.5 shrink-0" aria-hidden />
             <span className="min-w-0 truncate">{current ? current.name : t('boards.allTasks')}</span>
             {changed ? <span className="size-1.5 shrink-0 rounded-full bg-accent" title={t('boards.viewChanged')} /> : null}
@@ -532,6 +556,7 @@ function BoardMoreMenu({ boardId, workspaceId, manage, onDisplay }: { boardId: s
   const formsOn = useFeatureOn(boardId, BoardFeature.FORMS);
   const [projects, setProjects] = useState(false);
   const projectsOn = useFeatureOn(boardId, BoardFeature.PROJECTS);
+  const scopedMenu = useBoardScoped(boardId);
   // A board seen only through cards has no archive view (the server lists none to it).
   const scoped = useBoardScoped(boardId);
   const archive = async (): Promise<void> => {
@@ -568,7 +593,7 @@ function BoardMoreMenu({ boardId, workspaceId, manage, onDisplay }: { boardId: s
               <>
                 <Dropdown.Label className={menuLabel}>{t('boards.view.label')}</Dropdown.Label>
                 <Dropdown.RadioGroup value={kind} onValueChange={(v) => useBoardsUi.getState().setPrefs(boardId, { kind: v as ViewKind })}>
-                  {KINDS.filter((k) => timeline || k.kind !== 'timeline').map((k) => (
+                  {KINDS.filter((k) => (timeline || k.kind !== 'timeline') && (k.kind !== 'projects' || (projectsOn && !scopedMenu))).map((k) => (
                     <Dropdown.RadioItem key={k.kind} value={k.kind} className={menuItem} data-testid={`view-${k.kind}`}>
                       <k.icon className="size-4" aria-hidden /> <span className="flex-1">{t(k.label)}</span>
                       {kind === k.kind ? <Check className="size-4" aria-hidden /> : null}

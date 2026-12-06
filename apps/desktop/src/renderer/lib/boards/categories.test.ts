@@ -65,12 +65,16 @@ describe('the boards sidebar groups (ADR-0180)', () => {
 
   it('«Проекты» after «Избранное»: my pins in my order, only the ones still on a board I see (ADR-0184)', () => {
     const list = [b('a', 0, { projects: [{ id: 'p1' }, { id: 'p2' }] }), b('m', 1, { categoryId: 'c1', projects: [{ id: 'p3' }] })];
-    // Nothing pinned: no group at all.
-    expect(tok(list, cats)).toEqual(['U', 'b:a', 'h:c1', 'b:m']);
+    // Nothing pinned, but the workspace has projects: the group stands with the hint row (addendum 2026-12-06).
+    expect(tok(list, cats)).toEqual(['P', 'Q', 'U', 'b:a', 'h:c1', 'b:m']);
+    // No projects anywhere and nothing pinned: no group at all.
+    expect(tok([b('a', 0), b('m', 1, { categoryId: 'c1' })], cats)).toEqual(['U', 'b:a', 'h:c1', 'b:m']);
     // My order over the boards' projects; a pin of a project no board lists is not drawn.
     expect(tok(list, cats, { projectFavs: ['p3', 'gone', 'p1'] })).toEqual(['P', 'p:p3', 'p:p1', 'U', 'b:a', 'h:c1', 'b:m']);
     // Collapsed: the open project's row alone; «Не показывать»: no group.
     expect(tok(list, cats, { projectFavs: ['p3', 'p1'], sections: { 'projects:w': true }, keep: 'p1' })).toEqual(['P', 'p:p1', 'U', 'b:a', 'h:c1', 'b:m']);
+    // Collapsed with nothing pinned: the hint folds away with the rows.
+    expect(tok(list, cats, { sections: { 'projects:w': true } })).toEqual(['P', 'U', 'b:a', 'h:c1', 'b:m']);
     expect(tok(list, cats, { projectFavs: ['p1'], hiddenKeys: ['projects'] })).toEqual(['U', 'b:a', 'h:c1', 'b:m']);
     // The shared layout edit shows the shared layout only.
     expect(tok(list, cats, { projectFavs: ['p1'], sharedEdit: true })).toEqual(['U', 'b:a', 'h:c1', 'b:m']);

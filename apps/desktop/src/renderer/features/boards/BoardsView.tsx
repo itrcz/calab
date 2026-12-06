@@ -36,6 +36,7 @@ import { Kanban } from './Kanban';
 import { EmptyBoard, GroupHeader, ListRow, ListView, nestRows, toggleGroup, type FocusGroup, type NestCtx, type Row } from './ListView';
 import { myFocusGroups } from './myFocus';
 import { ProjectBar } from './ProjectScreen';
+import { ProjectsPage } from './ProjectsPage';
 import { doneType, hasBit, CREATE_TASKS } from './model';
 import { TaskPanel } from './TaskPanel';
 import { useTaskTabs } from '../../stores/taskTabs';
@@ -117,6 +118,8 @@ function Board({ boardId, workspaceId }: { boardId: string; workspaceId: string 
       <FilterChips boardId={boardId} workspaceId={workspaceId} lockedField={project ? TaskField.PROJECT : undefined} />
       {searching ? (
         <BoardSearchResults boardId={boardId} workspaceId={workspaceId} />
+      ) : kind === 'projects' ? (
+        <ProjectsPage boardId={boardId} workspaceId={workspaceId} />
       ) : load === 'ready' ? (
         kind === 'kanban' ? (
           <Kanban boardId={boardId} workspaceId={workspaceId} />

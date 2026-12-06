@@ -57,7 +57,7 @@ import { mayCreateBoards } from '../../lib/permissions';
 import { PROJECT_STATUSES } from '../../lib/boards/projects';
 import { boardLayout, folderKey, personalLayout, placementPlan, sidebarTokens } from '../../lib/boards/categories';
 import { favMove, type FavItem } from '../../lib/boards/favorites';
-import { openProjectScreen, projectFavIdsOf, setProjectFavorite, setProjectFavoriteOrder } from '../../services/boards';
+import { openProjectScreen, openProjectsView, projectFavIdsOf, setProjectFavorite, setProjectFavoriteOrder } from '../../services/boards';
 import { categoryDropAt, moveRoom, roomDropAt, type Layout, type RoomTarget, type Section, type Slot } from '../../lib/roomOrder';
 import {
   boardLink,
@@ -453,6 +453,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
           const id = tok.slice(2);
           if (tok === 'F') return <FavHeader key={tok} workspaceId={workspaceId} onNewFolder={onNewFolder} />;
           if (tok === 'P') return <ProjectsHeader key={tok} workspaceId={workspaceId} />;
+          if (tok === 'Q') return <ProjectsHintRow key={tok} workspaceId={workspaceId} />;
           if (tok.startsWith('p:')) return <ProjectRow key={tok} id={id} workspaceId={workspaceId} />;
           if (tok === 'U') return <UncategorizedHeader key={tok} workspaceId={workspaceId} shared={creator || manageAny} />;
           if (tok === 'n') return draft ? <NewFolderRow key={tok} workspaceId={workspaceId} boardId={draft.boardId} onDone={() => setDraft(null)} /> : null;
@@ -752,6 +753,36 @@ function FavHeader({ workspaceId, onNewFolder }: { workspaceId: string; onNewFol
  * boardsUi, per workspace). No section while nothing is pinned. ⋯ / right click: collapse, my
  * order of the groups, «Показывать» — the group has no counter of mine.
  */
+/**
+ * The «Открыть проекты…» row of the «Проекты» group (ADR-0184 addendum 2026-12-06): the section
+ * stands while the workspace has a project, and this faint row — the only one while nothing is
+ * pinned — switches the open board to its «Проекты» view (the first board with projects when the
+ * open one has none), the same page the header button opens.
+ */
+const ProjectsHintRow = memo(function ProjectsHintRow({ workspaceId }: { workspaceId: string }): ReactNode {
+  const click = (): void => {
+    // The open board when it has projects, else the first visible board that has any.
+    const s = useBoards.getState();
+    const openId = useBoardsUi.getState().boardOf[workspaceId] ?? '';
+    const boards = workspaceBoards(s.boards, workspaceId).filter((b) => b.projects.length > 0);
+    const board = boards.find((b) => b.id === openId)?.id ?? boards[0]?.id ?? '';
+    if (board) openProjectsView(workspaceId, board);
+  };
+  return (
+    <button
+      type="button"
+      onClick={click}
+      className={cx('flex items-center rounded-[var(--radius-card)] text-left text-list text-faint hover:bg-hover hover:text-fg mobile:rounded-none', BOARD_ROW, ROW_HOVER, ROW_FOCUS)}
+      data-testid="board-projects-hint"
+    >
+      <span className="grid w-[18px] shrink-0 place-items-center text-faint mobile:size-10" aria-hidden>
+        <FolderKanban className="size-[14px] mobile:size-4" />
+      </span>
+      <span className="ml-2 min-w-0 flex-1 truncate mobile:ml-3">{t('projects.openHint')}</span>
+    </button>
+  );
+});
+
 function ProjectsHeader({ workspaceId }: { workspaceId: string }): ReactNode {
   const key = `projects:${workspaceId}`;
   const collapsed = useBoardsUi((s) => !!s.sidebarSections[key]);

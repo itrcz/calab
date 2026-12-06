@@ -173,7 +173,8 @@ export interface SidebarOptions {
  *     items in my order: `d:<folder>` a folder header with `g:<board>` its boards, `f:<board>` a
  *     root board; `n` the new folder's name field;
  *   - `P` «Проекты» header with `p:<project>` rows — my pinned projects of the workspace in my
- *     order (nothing while none is pinned);
+ *     order; the section stands while any visible board has a project, with the `Q` hint row
+ *     («Закрепить проект…») while none is pinned;
  *   - `U` the boards without a category, `h:<category>` a shared category, `t:<folder>` a
  *     top-level folder of mine — each followed by `b:<board>` rows (my own placement over the
  *     shared layout);
@@ -211,18 +212,21 @@ export function sidebarTokens(boards: readonly SidebarBoard[], categories: reado
   }
   const shown = boards.filter((b) => !b.hidden);
   const hidden = boards.filter((b) => b.hidden);
-  // «Проекты» (ADR-0184): my pinned projects of the workspace, only the ones still on a board I
-  // see (a deleted project, or one of an archived board, is not drawn; the pin itself stays).
+  // «Проекты» (ADR-0184 + the addendum 2026-12-06): the section stands whenever the workspace has
+  // a project at all (the entrances were impossible to find) — with my pins in my order, only the
+  // ones still on a board I see (a deleted project, or one of an archived board, is not drawn; the
+  // pin itself stays), and with the «Закрепить проект…» hint row while nothing is pinned.
   if (!o.sharedEdit && !off('projects')) {
     const known = new Set(boards.flatMap((b) => b.projects.map((p) => p.id)));
     const pins = o.projectFavs.filter((id) => known.has(id));
-    if (pins.length) {
+    if (pins.length || known.size) {
       const out = ['P'];
       const shut = sec('projects');
       for (const id of pins) {
         if (!shut) out.push(`p:${id}`);
         else if (id === o.keep) out.push(`${KEPT}p:${id}`);
       }
+      if (!pins.length && !shut) out.push('Q');
       blocks.set('projects', out);
     }
   }

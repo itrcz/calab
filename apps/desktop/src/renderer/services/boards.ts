@@ -1482,7 +1482,8 @@ export async function removeBoard(boardId: string, purge: boolean): Promise<bool
 
 // ------------------------------------------------------------------ views
 
-const KIND: Record<ViewKind, BoardViewKind> = { kanban: BoardViewKind.KANBAN, list: BoardViewKind.LIST, timeline: BoardViewKind.TIMELINE };
+// A view saved while on the «Проекты» page opens as the kanban (a saved view is a task view).
+const KIND: Record<ViewKind, BoardViewKind> = { kanban: BoardViewKind.KANBAN, list: BoardViewKind.LIST, timeline: BoardViewKind.TIMELINE, projects: BoardViewKind.KANBAN };
 const KIND_BACK: Record<number, ViewKind> = { [BoardViewKind.KANBAN]: 'kanban', [BoardViewKind.LIST]: 'list', [BoardViewKind.TIMELINE]: 'timeline' };
 
 /** «Сохранить как вид»: the current filter, view, grouping and sort under a name. */
@@ -1790,7 +1791,9 @@ export async function setProjectFavoriteOrder(workspaceId: string, projectIds: r
  * default kanban for a board without prefs and flip a phone (the list there) to kanban.
  */
 function projectFilterPrefs(boardId: string, projectId: string): Partial<BoardPrefs> {
-  const kind = useBoardsUi.getState().prefs[boardId]?.kind ?? (useUi.getState().phone.on ? 'list' : 'kanban');
+  // The screen's body is a task view: coming from the «Проекты» page picks the default one.
+  const cur = useBoardsUi.getState().prefs[boardId]?.kind;
+  const kind = cur === 'list' || cur === 'timeline' ? cur : useUi.getState().phone.on ? 'list' : 'kanban';
   return {
     viewId: '',
     kind,
@@ -1807,6 +1810,12 @@ export function openProjectScreen(workspaceId: string, boardId: string, projectI
   useBoardsUi.getState().openProject(workspaceId, boardId, projectId);
   if (useUi.getState().phone.on) useUi.getState().setPhone((n) => pushOnTab(n, 'boards', { kind: 'board', ws: workspaceId }));
   useBoardsUi.getState().setPrefs(boardId, projectFilterPrefs(boardId, projectId));
+}
+
+/** Opens a board on its «Проекты» page (the fourth view, ADR-0184 addendum 2026-12-06). */
+export function openProjectsView(workspaceId: string, boardId: string): void {
+  openBoard(workspaceId, boardId); // the phone push and the task load come with it
+  useBoardsUi.getState().setPrefs(boardId, { kind: 'projects' });
 }
 
 /** Back to the plain board: the screen's filter goes with it. */

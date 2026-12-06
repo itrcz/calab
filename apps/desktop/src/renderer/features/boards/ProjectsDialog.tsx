@@ -69,7 +69,8 @@ export function ProjectsDialog({ boardId, workspaceId, onClose }: { boardId: str
       title={t('projects.title')}
       medium
       footer={
-        canEdit ? (
+        // The empty state carries its own «Новый проект» — no twin in the footer while there are no rows.
+        canEdit && rows.length > 0 ? (
           <Button onClick={() => setEditing('new')} data-testid="project-new">
             <Plus className="size-4" aria-hidden />
             {t('projects.new')}
@@ -80,9 +81,15 @@ export function ProjectsDialog({ boardId, workspaceId, onClose }: { boardId: str
       <div className="flex flex-col gap-1" data-testid="projects-dialog">
         {!rows.length && !loaded ? <Spinner className="mx-auto my-6" /> : null}
         {!rows.length && loaded ? (
-          <p className="py-6 text-center text-body text-muted" data-testid="projects-empty">
-            {t(canEdit ? 'projects.emptyEditor' : 'projects.empty')}
-          </p>
+          <div className="flex flex-col items-center gap-3 py-6" data-testid="projects-empty">
+            <p className="text-center text-body text-muted">{t(canEdit ? 'projects.emptyEditor' : 'projects.empty')}</p>
+            {canEdit ? (
+              <Button onClick={() => setEditing('new')} data-testid="projects-empty-new">
+                <Plus className="size-4" aria-hidden />
+                {t('projects.new')}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
         {rows.map((p) => (
           <ProjectRow key={p.id} project={p} boardId={boardId} workspaceId={workspaceId} canEdit={canEdit} onOpen={open} onEdit={edit} />

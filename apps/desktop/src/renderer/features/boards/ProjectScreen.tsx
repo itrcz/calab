@@ -6,7 +6,7 @@ import { BoardProjectStatus, WorkspaceRole, type BoardProject } from '@calaba/pr
 import { IconButton, Spinner, Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { datesValid, PROJECT_STATUSES, projectClosed, projectProgress, projectStatusLabel } from '../../lib/boards/projects';
-import { listProjects, setProjectFavorite, updateProject, useProjectPinned } from '../../services/boards';
+import { listProjects, openProjectsView, setProjectFavorite, updateProject, useProjectPinned } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
 import { memberName, useWorkspaces } from '../../stores/workspaces';
 import { nameOf } from '../people/members';
@@ -14,7 +14,7 @@ import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { Bar } from '../../components/Bar';
 import { DateMenu, MemberAvatar, useToday } from './menus';
 import { mayEditBoardItems } from './model';
-import { ProjectEditor, ProjectsDialog } from './ProjectsDialog';
+import { ProjectEditor } from './ProjectsDialog';
 import { ProjectIcon } from './ProjectIcon';
 import { useBoardScoped } from './useTaskPerms';
 import { formatDue } from './visuals';
@@ -44,7 +44,6 @@ export function ProjectBar({ boardId, workspaceId, project }: { boardId: string;
   const prog = projectProgress(full.progress);
   const pinned = useProjectPinned(project.id);
   const [editing, setEditing] = useState(false);
-  const [all, setAll] = useState(false);
   const items = (kit: { Item: typeof Dropdown.Item; Separator: typeof Dropdown.Separator }): ReactNode => (
     <>
       <kit.Item className={menuItem} onSelect={() => setEditing(true)} data-testid="project-screen-edit">
@@ -55,7 +54,7 @@ export function ProjectBar({ boardId, workspaceId, project }: { boardId: string;
         {pinned ? t('projects.unpin') : t('projects.pin')}
       </kit.Item>
       <kit.Separator className={menuSeparator} />
-      <kit.Item className={menuItem} onSelect={() => setAll(true)} data-testid="project-screen-all">
+      <kit.Item className={menuItem} onSelect={() => openProjectsView(workspaceId, boardId)} data-testid="project-screen-all">
         <SquareKanban className="size-4" aria-hidden /> {t('projects.all')}
       </kit.Item>
     </>
@@ -70,7 +69,6 @@ export function ProjectBar({ boardId, workspaceId, project }: { boardId: string;
           onDone={() => setEditing(false)}
         />
       ) : null}
-      {all ? <ProjectsDialog boardId={boardId} workspaceId={workspaceId} onClose={() => setAll(false)} /> : null}
       <Bar plain className="gap-1.5 pl-2 pr-2" data-testid="project-bar">
         <ProjectStatusButton boardId={boardId} project={project} canEdit={canEdit} />
         <ProjectLeadButton boardId={boardId} workspaceId={workspaceId} project={project} canEdit={canEdit} />

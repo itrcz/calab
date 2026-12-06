@@ -14,6 +14,7 @@ export type BoardHotkeyId =
   | 'viewKanban'
   | 'viewList'
   | 'viewTimeline'
+  | 'viewProjects'
   | 'up'
   | 'down'
   | 'left'
@@ -72,6 +73,7 @@ export const BOARD_HOTKEYS: readonly BoardHotkey[] = [
   { id: 'viewKanban', group: 'general', label: 'boards.kbd.viewKanban', chords: [k('Digit1')] },
   { id: 'viewList', group: 'general', label: 'boards.kbd.viewList', chords: [k('Digit2')] },
   { id: 'viewTimeline', group: 'general', label: 'boards.kbd.viewTimeline', chords: [k('Digit3')] },
+  { id: 'viewProjects', group: 'general', label: 'boards.kbd.viewProjects', chords: [k('Digit4')] },
   { id: 'help', group: 'general', label: 'boards.kbd.help', chords: [k('Slash', { shift: true })] },
   { id: 'up', group: 'navigation', label: 'boards.kbd.up', chords: [k('ArrowUp'), k('KeyK')] },
   { id: 'down', group: 'navigation', label: 'boards.kbd.down', chords: [k('ArrowDown'), k('KeyJ')] },

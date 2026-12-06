@@ -89,7 +89,7 @@ function reveal(id: string): void {
   (document.querySelector(`[data-card="${id}"], [data-task="${id}"]:not([data-context])`) ?? document.querySelector(`[data-task="${id}"]`))?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-const VIEWS: ViewKind[] = ['kanban', 'list', 'timeline'];
+const VIEWS: ViewKind[] = ['kanban', 'list', 'timeline']; // V cycles the task views; «Проекты» has its own key (4)
 
 const MENU_FEATURE: Partial<Record<string, BoardFeature>> = {
   priority: BoardFeature.PRIORITY,
@@ -164,8 +164,10 @@ export function useBoardHotkeys(workspaceId: string, boardId: string): void {
           case 'viewKanban':
           case 'viewList':
           case 'viewTimeline':
+          case 'viewProjects':
             if (!board || (id === 'viewTimeline' && !featureOn(board.disabledFeatures, BoardFeature.TIMELINE))) return false;
-            ui.setPrefs(boardId, { kind: id === 'viewKanban' ? 'kanban' : id === 'viewList' ? 'list' : 'timeline' });
+            if (id === 'viewProjects' && !featureOn(board.disabledFeatures, BoardFeature.PROJECTS)) return false;
+            ui.setPrefs(boardId, { kind: id === 'viewKanban' ? 'kanban' : id === 'viewList' ? 'list' : id === 'viewTimeline' ? 'timeline' : 'projects' });
             return true;
           case 'up':
           case 'down':

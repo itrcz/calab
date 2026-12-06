@@ -1738,13 +1738,34 @@ test('m-boards-pins', async ({ page }) => {
   await expect(pins).toHaveCount(2);
   await expect(pins.first()).toContainText('Доски задач');
   await checkpoint(page, 'm-boards-pins', { axe: false }); // the shell's axe debt (#373)
-  // A pinned row opens the project's screen: the bar with status / lead / dates / progress over
+  // The header button opens the «Проекты» page on a phone too (addendum 2026-12-06).
+  await nav.getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
+  await expect(page.getByTestId('board-header')).toBeVisible();
+  await page.getByTestId('board-projects-button').tap();
+  await expect(page.getByTestId('projects-page')).toBeVisible();
+  await expect(page.getByTestId('project-page-row')).toHaveCount(2);
+  await checkpoint(page, 'm-boards-projects-page', { axe: false }); // the shell's axe debt (#373)
+  // A page row opens the project's screen: the bar with status / lead / dates / progress over
   // the board's own list, the fixed «Проект» chip.
-  await pins.nth(1).getByTestId('board-project-open').tap();
+  await page.getByTestId('project-page-row').first().getByTestId('project-page-open').tap();
   await expect(page.getByTestId('project-bar')).toBeVisible();
   await expect(page.getByTestId('filter-chip').first()).toHaveAttribute('data-locked', 'true');
   await expect(page.getByTestId('list-view')).toBeVisible();
   await checkpoint(page, 'm-boards-project-screen', { axe: false }); // the shell's axe debt (#373)
+  // Nothing pinned: the section stays with the «Открыть проекты…» hint (the page rows' ⋯ unpins
+  // both, then back to the list; the hint returns to the page).
+  await page.getByTestId('board-projects-button').tap();
+  await page.getByTestId('project-page-row').nth(0).getByTestId('project-page-more').tap();
+  await page.getByTestId('project-page-pin').tap();
+  await page.getByTestId('project-page-row').nth(1).getByTestId('project-page-more').tap();
+  await page.getByTestId('project-page-pin').tap();
+  await expect(page.getByTestId('board-project-row')).toHaveCount(0);
+  await page.getByTestId('phone-back').first().tap();
+  await expect(page.getByTestId('phone-boards')).toBeVisible();
+  await expect(page.getByTestId('board-projects-hint')).toBeVisible();
+  await checkpoint(page, 'm-boards-projects-hint', { axe: false }); // the shell's axe debt (#373)
+  await page.getByTestId('board-projects-hint').tap();
+  await expect(page.getByTestId('projects-page')).toBeVisible();
 });
 
 // Task boards on a phone (ADR-0042 §5): the «Доски» tab, the list by default, the task full screen.
