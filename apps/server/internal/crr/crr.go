@@ -123,10 +123,10 @@ type Plans interface {
 }
 
 // Policy is the deployment's side of the rule: the switches (CRR_ENABLED, CRR_WORKSPACES) and the
-// plan source. The app builds one and hands it to the recording pipeline (internal/conversations)
-// as a dependency; Configure also installs it as the process default read by the room views
-// (rooms.Load, the gateway's READY, the settings handlers) — free functions called from many
-// packages, so they keep reaching it through EnvOf. A nil *Policy records nothing.
+// plan source. The app builds one and hands it to every reader of the rule as a dependency (the
+// recording pipeline, the room views, the gateway, the settings handlers): there is no process
+// default — apps of one process (the integration tests) never share their switches. A nil
+// *Policy records nothing.
 type Policy struct {
 	gate  atomic.Pointer[Gate]
 	plans Plans
@@ -176,26 +176,6 @@ func (p *Policy) EnvOf(ctx context.Context, w sqlc.Workspace) Env {
 	}
 	return env
 }
-
-var current atomic.Pointer[Policy]
-
-// Configure installs p as the process default (app wiring). Until it is called nothing is
-// recorded.
-func Configure(p *Policy) { current.Store(p) }
-
-// Default is the installed Policy (nil before Configure).
-func Default() *Policy { return current.Load() }
-
-// CurrentGate returns the switches of the process default.
-func CurrentGate() Gate { return Default().Gate() }
-
-// PlanAllows is Policy.PlanAllows of the process default.
-func PlanAllows(ctx context.Context, ws uuid.UUID) (bool, error) {
-	return Default().PlanAllows(ctx, ws)
-}
-
-// EnvOf is Policy.EnvOf of the process default.
-func EnvOf(ctx context.Context, w sqlc.Workspace) Env { return Default().EnvOf(ctx, w) }
 
 // RoomMode is Mode of a room row in its workspace's Env.
 func RoomMode(r sqlc.Room, env Env) v1.RecordingMode {

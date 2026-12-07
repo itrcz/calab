@@ -235,7 +235,7 @@ func (s *wsState) hiddenFrom(viewer, subject uuid.UUID) bool {
 	return !s.guestVisible(viewer)[subject]
 }
 
-func loadState(ctx context.Context, q *sqlc.Queries, wid uuid.UUID) (*wsState, error) {
+func loadState(ctx context.Context, q *sqlc.Queries, pol *crr.Policy, wid uuid.UUID) (*wsState, error) {
 	ws, err := q.GetWorkspace(ctx, wid)
 	if err != nil {
 		return nil, err
@@ -261,7 +261,7 @@ func loadState(ctx context.Context, q *sqlc.Queries, wid uuid.UUID) (*wsState, e
 		byRoom[o.RoomID] = append(byRoom[o.RoomID], o)
 	}
 	st := &wsState{ws: pbconv.Workspace(ws), rooms: map[uuid.UUID]*v1.Room{}, roleDefs: perm.RolesOf(roles)}
-	defaults, env := pbconv.WorkspaceDefaults(ws), crr.EnvOf(ctx, ws)
+	defaults, env := pbconv.WorkspaceDefaults(ws), pol.EnvOf(ctx, ws)
 	for _, r := range rs {
 		st.setRoom(r.ID, pbconv.Room(r, defaults, byRoom[r.ID], env))
 	}

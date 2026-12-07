@@ -76,18 +76,18 @@ func checkRecording(req *v1.UpdateWorkspaceRequest, bits perm.Bits, role perm.Ro
 // rooms that follow the workspace when the key goes on and journals every change. It returns
 // the workspace as it was; frozen receives the rooms the key fixed to «off» (their
 // continuous_recording changed: ROOM_UPDATE).
-func applyRecording(ctx context.Context, q *sqlc.Queries, wsID, actor uuid.UUID, p sqlc.UpdateWorkspaceParams, frozen *[]uuid.UUID) (sqlc.Workspace, error) {
+func applyRecording(ctx context.Context, q *sqlc.Queries, pol *crr.Policy, wsID, actor uuid.UUID, p sqlc.UpdateWorkspaceParams, frozen *[]uuid.UUID) (sqlc.Workspace, error) {
 	cur, err := q.GetWorkspaceForUpdate(ctx, wsID)
 	if err != nil {
 		return sqlc.Workspace{}, err
 	}
 	turnOn := p.CrrEnabled != nil && *p.CrrEnabled && !cur.CrrEnabled
 	if turnOn {
-		ok, err := crr.PlanAllows(ctx, wsID)
+		ok, err := pol.PlanAllows(ctx, wsID)
 		if err != nil {
 			return sqlc.Workspace{}, err
 		}
-		if !ok || !crr.CurrentGate().Allows(wsID) {
+		if !ok || !pol.Gate().Allows(wsID) {
 			return sqlc.Workspace{}, httpx.Conflict("continuous recording is not available: the Business plan is required").
 				WithDetails(ReasonCRRNotAvailable, 0, 0)
 		}
@@ -155,8 +155,8 @@ func sameDays(a, b *int32) bool {
 // recordingRoomUpdates returns ROOM_UPDATE for every voice room of the workspace whose effective
 // recording changed between the workspace rows was and now (Room.recording_mode), and for the
 // rooms the key fixed to «off» (frozen: Room.continuous_recording).
-func recordingRoomUpdates(ctx context.Context, q *sqlc.Queries, was, now sqlc.Workspace, frozen []uuid.UUID) ([]*v1.DispatchEvent, error) {
-	before, after := crr.EnvOf(ctx, was), crr.EnvOf(ctx, now)
+func recordingRoomUpdates(ctx context.Context, q *sqlc.Queries, pol *crr.Policy, was, now sqlc.Workspace, frozen []uuid.UUID) ([]*v1.DispatchEvent, error) {
+	before, after := pol.EnvOf(ctx, was), pol.EnvOf(ctx, now)
 	rs, err := q.ListRooms(ctx, now.ID)
 	if err != nil {
 		return nil, err

@@ -495,7 +495,7 @@ func (h *Hub) buildReady(ctx context.Context, s *Session, uid uuid.UUID) (*v1.Re
 			h.pendWorkspace(s, ready, w.ID)
 			continue
 		}
-		snap, err := workspaces.Snapshot(ctx, h.db.Q, h.cfg.Plans, w, uid, me)
+		snap, err := workspaces.Snapshot(ctx, h.db.Q, h.cfg.Plans, h.cfg.CRR, w, uid, me)
 		if err != nil {
 			return nil, err
 		}

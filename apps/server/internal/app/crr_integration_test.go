@@ -44,17 +44,16 @@ func crrWant(t *testing.T, what string, u *user, method, path string, in proto.M
 	}
 }
 
-// crrOn switches continuous recording on for every workspace: other tests build more apps
-// (app.New installs its own crr policy as the process default).
+// crrOn switches continuous recording on for every workspace of the shared test app (another
+// test may have switched it off).
 func crrOn(t *testing.T) {
 	t.Helper()
 	crrGate(true)
 }
 
-// crrGate sets the kill switch of the shared test app and makes its policy the process default.
+// crrGate sets the kill switch of the shared test app (its own policy: apps share nothing).
 func crrGate(on bool) {
 	testApp.CRR.SetGate(crr.NewGate(on, nil))
-	crr.Configure(testApp.CRR)
 }
 
 // jsonFlag reads {"enabled": …} of a journal entry.

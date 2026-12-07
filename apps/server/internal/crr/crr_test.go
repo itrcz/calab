@@ -88,33 +88,31 @@ func (f *fakePlans) AllowsContinuousRecording(context.Context, uuid.UUID) (bool,
 // «not included», and RoomMode of a room row follows Mode.
 func TestEnvOf(t *testing.T) {
 	ctx := context.Background()
-	t.Cleanup(func() { current.Store(nil) })
 	w := sqlc.Workspace{ID: uuid.New(), CrrEnabled: true, CrrDefaultNewRooms: true}
 	room := sqlc.Room{ID: uuid.New(), WorkspaceID: &w.ID, Type: "voice", AllowRecording: true}
 
-	if env := EnvOf(ctx, w); env.PlanAllows || RoomMode(room, env) != none {
-		t.Fatal("unconfigured process records")
+	var none0 *Policy
+	if env := none0.EnvOf(ctx, w); env.PlanAllows || RoomMode(room, env) != none {
+		t.Fatal("a nil policy records")
 	}
 	p := &fakePlans{ok: true}
-	Configure(NewPolicy(Gate{Enabled: true}, p))
-	if env := EnvOf(ctx, w); !env.PlanAllows || RoomMode(room, env) != cont || p.calls != 1 {
+	pol := NewPolicy(Gate{Enabled: true}, p)
+	if env := pol.EnvOf(ctx, w); !env.PlanAllows || RoomMode(room, env) != cont || p.calls != 1 {
 		t.Fatalf("configured: %+v, %d plan reads", env, p.calls)
 	}
 	off := w
 	off.CrrEnabled = false
-	if env := EnvOf(ctx, off); env.PlanAllows || p.calls != 1 {
+	if env := pol.EnvOf(ctx, off); env.PlanAllows || p.calls != 1 {
 		t.Fatal("the plan was read for a workspace with the key off")
 	}
-	Configure(NewPolicy(Gate{}, p))
-	if env := EnvOf(ctx, w); env.PlanAllows || p.calls != 1 {
+	pol.SetGate(Gate{})
+	if env := pol.EnvOf(ctx, w); env.PlanAllows || p.calls != 1 {
 		t.Fatal("the plan was read with the kill switch off")
 	}
-	Configure(NewPolicy(Gate{Enabled: true}, &fakePlans{ok: true, err: errors.New("down")}))
-	if env := EnvOf(ctx, w); env.PlanAllows {
+	if env := NewPolicy(Gate{Enabled: true}, &fakePlans{ok: true, err: errors.New("down")}).EnvOf(ctx, w); env.PlanAllows {
 		t.Fatal("a failed plan read counts as included")
 	}
-	Configure(NewPolicy(Gate{Enabled: true}, nil))
-	if ok, err := PlanAllows(ctx, w.ID); ok || err != nil {
+	if ok, err := NewPolicy(Gate{Enabled: true}, nil).PlanAllows(ctx, w.ID); ok || err != nil {
 		t.Fatal("a nil plan source allows")
 	}
 	now := time.Now()
