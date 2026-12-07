@@ -679,6 +679,84 @@ func TestRecognitionAndSummary(t *testing.T) {
 	}
 }
 
+// TestRecognitionOutage (ADR-0181 §5.2): the recognizer down longer than the attempts' backoff
+// keeps the phrase pending — its conversation waits with the summary — until CRR_ASR_MAX_LAG;
+// back up in time, the phrase gets its text; past the lag it fails for good.
+func TestRecognitionOutage(t *testing.T) {
+	var down atomic.Bool
+	down.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			http.Error(w, "down", http.StatusBadGateway)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"text": "вернулся"})
+	}))
+	defer srv.Close()
+	e := newEnv(t, Config{ASR: true, ASRURL: srv.URL, ASRConcurrency: 2, ASRMaxLag: time.Hour, Zone: time.UTC})
+	e.lease(1, time.Now().Add(-time.Hour))
+	alice := voice.Identity(e.alice, uuid.New())
+	start := time.Now().Add(-30 * time.Minute)
+	late := e.phrase(alice, 1, start, 5*time.Second, "раз")
+	lost := e.phrase(alice, 1, start.Add(10*time.Second), 5*time.Second, "два")
+	for _, p := range []Phrase{late, lost} {
+		if _, err := e.s.Intake(e.ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := func(id uuid.UUID) string {
+		var s string
+		if err := e.d.Pool.QueryRow(e.ctx, `SELECT asr_status FROM crr_phrases WHERE id = $1`, id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	recognize := func() {
+		t.Helper()
+		e.exec(`UPDATE crr_phrases SET asr_next_at = now() WHERE asr_status = 'pending'`) // skip the backoff
+		if _, err := e.s.RecognizeDue(e.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Far more failures than the attempts allow, the phrases younger than the lag: still pending.
+	for range asrMaxAttempts + 3 {
+		recognize()
+	}
+	if status(late.ID) != "pending" || status(lost.ID) != "pending" {
+		t.Fatalf("an outage shorter than the lag failed the phrases: %s %s", status(late.ID), status(lost.ID))
+	}
+	var next time.Time
+	if err := e.d.Pool.QueryRow(e.ctx, `SELECT asr_next_at FROM crr_phrases WHERE id = $1`, late.ID).Scan(&next); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Until(next); d < 9*time.Minute || d > 11*time.Minute {
+		t.Fatalf("the backoff past the attempts: %v, want 10 min", d)
+	}
+	// The conversation closes meanwhile: it waits for its phrases, no transcript yet.
+	e.exec(`UPDATE crr_conversations SET last_speech_at = now() - interval '11 minutes' WHERE room_id = $1`, e.room)
+	e.s.Sweep(e.ctx)
+	e.s.Transcripts(e.ctx)
+	if c := e.conversations()[0]; c.Status == "done" || c.TranscriptText != nil && *c.TranscriptText != "" {
+		t.Fatalf("the conversation did not wait for its phrases: %s", c.Status)
+	}
+	// One phrase is older than the lag: it fails for good; the other, once the service is back,
+	// gets its text, and the conversation goes on.
+	e.exec(`UPDATE crr_phrases SET created_at = now() - interval '2 hours' WHERE id = $1`, lost.ID)
+	recognize()
+	if status(lost.ID) != "failed" || status(late.ID) != "pending" {
+		t.Fatalf("past the lag: %s, within it: %s", status(lost.ID), status(late.ID))
+	}
+	down.Store(false)
+	recognize()
+	if status(late.ID) != "done" {
+		t.Fatalf("back up: %s", status(late.ID))
+	}
+	e.s.Transcripts(e.ctx)
+	if c := e.conversations()[0]; c.TranscriptText == nil || !strings.Contains(*c.TranscriptText, "вернулся") {
+		t.Fatalf("the transcript after the outage: %v", c.TranscriptText)
+	}
+}
+
 // TestRetention (ADR-0181 §7): audio older than the workspace keeps it goes (objects, keys, the
 // quota back), then the text — conversations with phrases and presence; an emptied old monthly
 // partition is dropped.
