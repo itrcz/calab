@@ -18,7 +18,7 @@ export const zhRoles: DictShape<typeof ruRoles> = {
   'roles.color': '颜色',
   'roles.colorCustom': '自定义颜色',
   'roles.mentionable': '可提及',
-  'roles.mentionableHint': '任何成员都可以用 @ 提及该角色',
+  'roles.mentionableHint': '在列表中以 @ 标记该角色；暂不支持在消息中提及角色',
   'roles.perms': '权限',
   'roles.fullAccess': '完全访问：该角色拥有所有权限，无法更改。',
   'roles.guestNote': '访客只能获得房间和语音权限。',

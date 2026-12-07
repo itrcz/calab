@@ -18,7 +18,7 @@ export const esRoles: DictShape<typeof ruRoles> = {
   'roles.color': 'Color',
   'roles.colorCustom': 'Color personalizado',
   'roles.mentionable': 'Mencionable',
-  'roles.mentionableHint': 'Cualquiera puede mencionar el rol con @',
+  'roles.mentionableHint': 'Marca el rol con @ en la lista; aún no se pueden mencionar roles en los mensajes',
   'roles.perms': 'Permisos',
   'roles.fullAccess': 'Acceso total: este rol tiene todos los permisos y no se pueden cambiar.',
   'roles.guestNote': 'A los invitados solo se les pueden dar permisos de salas y de voz.',

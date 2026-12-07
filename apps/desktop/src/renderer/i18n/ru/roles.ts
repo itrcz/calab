@@ -18,7 +18,7 @@ export const ruRoles = {
   'roles.color': 'Цвет',
   'roles.colorCustom': 'Свой цвет',
   'roles.mentionable': 'Упоминаемая',
-  'roles.mentionableHint': 'Любой участник может упомянуть роль через @',
+  'roles.mentionableHint': 'Отмечает роль значком @ в списке; упоминать роли в сообщениях пока нельзя',
   'roles.perms': 'Права',
   'roles.fullAccess': 'Полный доступ: у этой роли все права, они не меняются.',
   'roles.guestNote': 'Гостю можно выдать только права комнат и голоса.',
