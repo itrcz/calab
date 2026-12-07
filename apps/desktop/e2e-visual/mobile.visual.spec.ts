@@ -2022,8 +2022,8 @@ test('m-boards-task-long-parent', async ({ page }) => {
   await parent.scrollIntoViewIfNeeded();
   await expect(parent).toContainText('CAL-3');
   const scroll = panel.getByTestId('task-scroll');
-  const [sw, cw] = await scroll.evaluate((el) => [el.scrollWidth, el.clientWidth]);
-  expect(sw, 'the task screen scrolls sideways').toBeLessThanOrEqual((cw ?? 0) + 1);
+  const { sw, cw } = await scroll.evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+  expect(sw, 'the task screen scrolls sideways').toBeLessThanOrEqual(cw + 1);
   const box = await parent.boundingBox();
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
   await checkpoint(page, 'm-boards-task-long-parent', { axe: false }); // pre-existing axe debt, 09-ui-backlog 02.12
