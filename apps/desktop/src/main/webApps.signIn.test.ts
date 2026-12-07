@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   access: null as null | (() => Promise<{ token: string; serverUrl: string } | null>),
   discovery: [] as { url: string; credentials: string }[],
   appOrigins: [] as string[],
+  refreshRequested: false,
   /** The provider's Location for an authorize request (silent: prompt=none). */
   authorize: (_url: string, _cookies: boolean): string | null => null,
   requests: [] as { url: string; cookies: boolean }[],
@@ -141,7 +142,7 @@ vi.mock('./apiTransport', () => ({
       if (!init.headers) throw new Error(`unexpected request ${url}`);
       mocks.posts.push({ url, origin: init.headers['Origin'] ?? '' });
       const body = url.endsWith('/bind')
-        ? { csrfToken: 'calab_cs_x', clientName: 'Analytics', workspaceName: 'Team', displayName: 'Ann', scopes: ['openid'] }
+        ? { csrfToken: 'calab_cs_x', clientName: 'Analytics', workspaceName: 'Team', displayName: 'Ann', scopes: ['openid'], refreshRequested: mocks.refreshRequested }
         : { redirectUrl: `${CALLBACK}?code=calab_oc_consented&state=s` };
       return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     },
@@ -194,6 +195,7 @@ beforeEach(async () => {
   mocks.access = null;
   mocks.discovery.length = 0;
   mocks.appOrigins = [];
+  mocks.refreshRequested = false;
   webApps = await import('./webApps');
 });
 
@@ -444,5 +446,18 @@ describe('«Sign in with Calab» of a web app in the desktop (ADR-0159, CBF-209)
     const ask = mocks.sent.find((s) => s.channel === 'webapp:sign-in-ask' && s.payload)?.payload as { id: string };
     webApps.answerSignInAsk(ask.id, true);
     await vi.waitFor(() => expect(view.loadURL).toHaveBeenLastCalledWith(`${CALLBACK}?code=calab_oc_consented&state=s`));
+  });
+
+  it("prompt=consent of a client with refresh goes to the provider's page: no decision without refresh", async () => {
+    mocks.authorize = provider(true);
+    mocks.refreshRequested = true;
+    webApps.openApp(A, SITE_A, WS, BOUNDS);
+    const view = views[0] as FakeWebContents;
+    const url = signInUrl('https://app.calab.io', { prompt: 'consent' });
+    redirect(view, url);
+    await vi.waitFor(() => expect(left()).toEqual(['refresh_client']));
+    expect(mocks.posts.map((p) => p.url.split('/').pop())).toEqual(['bind']);
+    expect(mocks.sent.some((s) => s.channel === 'webapp:sign-in-ask' && s.payload)).toBe(false);
+    expect(view.loadURL).toHaveBeenLastCalledWith(url);
   });
 });
