@@ -5,7 +5,9 @@ package recording
 // (begin) on behalf of the system: started_by is empty, the room gets the same ROOM_RECORDING
 // (the «● REC» badge and the toast of the clients) and the same card; the stop follows the
 // rules of every recording (the call empty for 2 min, the 4 h limit, allow_recording off, the
-// room archived, the restricted plan).
+// room archived, the restricted plan) and also «Записывать встречу» switched off mid-call.
+// room_recordings.auto marks such a recording (started_by is empty then, but an empty
+// started_by alone is also a deleted account's manual recording).
 
 import (
 	"context"
@@ -28,7 +30,7 @@ import (
 
 var metricAutostart = promauto.NewCounterVec(prometheus.CounterOpts{
 	Name: "calaba_recording_autostart_total",
-	Help: "Meeting autorecord starts (ADR-0181 §2) by result: started, no_slot (RECORDING_MAX_CONCURRENT reached), not_paired (no GPTunneL).",
+	Help: "Meeting autorecord starts (ADR-0181 §2) by result: started, no_slot (RECORDING_MAX_CONCURRENT reached), not_paired (no GPTunneL), gave_up (failures of the call reached the limit).",
 }, []string{"result"})
 
 // Results of AutoStart (the metric's label); "" = nothing to do.
@@ -36,6 +38,7 @@ const (
 	AutoStarted   = "started"
 	AutoNoSlot    = "no_slot"
 	AutoNotPaired = "not_paired"
+	AutoGaveUp    = "gave_up"
 )
 
 // autoPeople: a meeting needs two people in the call (one waiting is not a meeting, and the
@@ -70,7 +73,9 @@ func (s *Service) alone(ctx context.Context, rec uuid.UUID, n int) (bool, error)
 		return false, s.redis.Do(ctx, s.redis.B().Del().Key(key).Build()).Error()
 	}
 	now := s.Now()
-	set := s.redis.B().Set().Key(key).Value(strconv.FormatInt(now.UnixMilli(), 10)).Nx().Ex(s.AloneTimeout + time.Hour).Build()
+	// The key must outlive the recording (it ends at MaxDuration at the latest): an expiry in the
+	// middle of a stretch whose stop keeps failing would restart the AloneTimeout from scratch.
+	set := s.redis.B().Set().Key(key).Value(strconv.FormatInt(now.UnixMilli(), 10)).Nx().Ex(s.MaxDuration + s.AloneTimeout + time.Hour).Build()
 	if err := s.redis.Do(ctx, set).Error(); err != nil && !rueidis.IsRedisNil(err) {
 		return false, err
 	}
@@ -87,6 +92,9 @@ func (s *Service) alone(ctx context.Context, rec uuid.UUID, n int) (bool, error)
 
 func autoKey(room uuid.UUID) string { return redisx.Key("rec:auto:" + room.String()) }
 
+// autoFailedKey spaces the «автозапись не удалась» events of a room.
+func autoFailedKey(room uuid.UUID) string { return redisx.Key("rec:autofail:" + room.String()) }
+
 // PersonJoined is told that a person entered the call of a room (participant_joined, rtc): a
 // room with the meeting autorecord may start recording now. The start (the egress takes a few
 // seconds) runs off the webhook.
@@ -94,13 +102,51 @@ func (s *Service) PersonJoined(ctx context.Context, room uuid.UUID) {
 	if s.eg == nil {
 		return
 	}
+	s.autoStartAsync(ctx, room, "autostart on join")
+}
+
+// autoStartAsync runs AutoStart off the caller with its own timeout (the egress HTTP call may
+// take 30 s; the webhook and the worker, which holds the cluster-wide lock, must not wait for
+// it). One start per room at a time in this process: a repeat while it runs is dropped (the
+// next Maintain tick comes anyway). WaitAuto waits for the running ones.
+func (s *Service) autoStartAsync(ctx context.Context, room uuid.UUID, what string) {
+	if _, busy := s.autoBusy.LoadOrStore(room, struct{}{}); busy {
+		return
+	}
+	s.autoWG.Add(1)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer s.autoWG.Done()
+		defer s.autoBusy.Delete(room)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), autoStartTimeout)
 		defer cancel()
 		if _, err := s.AutoStart(ctx, room); err != nil && ctx.Err() == nil {
-			slog.WarnContext(ctx, "recording: autostart on join", "room", room, "err", err)
+			slog.WarnContext(ctx, "recording: "+what, "room", room, "err", err)
 		}
 	}()
+}
+
+// autoStartTimeout bounds one autostart (the egress HTTP timeout is 30 s).
+const autoStartTimeout = time.Minute
+
+// WaitAuto blocks until the autostarts running now have finished (tests, shutdown).
+func (s *Service) WaitAuto() { s.autoWG.Wait() }
+
+// autoSwitchedOff reports that the temporary room of a running autorecord no longer has the
+// meeting autorecord on: «Записывать встречу» was switched off in the room or (when the room
+// follows the workspace) in the workspace, or the deployment switch went off. The recording
+// stops then, as mode A does on «выкл» (ADR-0181 §6.5). A room made permanent keeps recording
+// until the call ends; anything unreadable keeps recording too.
+func (s *Service) autoSwitchedOff(ctx context.Context, rec sqlc.RoomRecording) bool {
+	room, err := s.db.Q.GetRoom(ctx, rec.RoomID)
+	if err != nil || room.ExpiresAt == nil || room.WorkspaceID == nil {
+		return false
+	}
+	ws, err := s.db.Q.GetWorkspace(ctx, *room.WorkspaceID)
+	if err != nil {
+		return false
+	}
+	env := crr.Env{Workspace: crr.WorkspaceOf(ws), Gate: s.CRR.Gate()}
+	return crr.RoomMode(room, env) != v1.RecordingMode_RECORDING_MODE_MEETING_AUTO
 }
 
 // AutoStart starts the meeting recording of a room when the autorecord applies (ADR-0181 §2):
@@ -167,7 +213,18 @@ func (s *Service) AutoStart(ctx context.Context, rid uuid.UUID) (string, error) 
 		return "", err
 	}
 	if fails.Failures >= autoMaxFailures {
-		return "", nil
+		// Gave up for this call — but the clients say «записывается автоматически»: tell the
+		// people in the call it is not (once an AutoRetry, whichever instance gets here).
+		set := s.redis.B().Set().Key(autoFailedKey(rid)).Value(s.token).Nx().Px(s.AutoRetry).Build()
+		if err := s.redis.Do(ctx, set).Error(); rueidis.IsRedisNil(err) {
+			return "", nil
+		} else if err != nil {
+			return "", err
+		}
+		metricAutostart.WithLabelValues(AutoGaveUp).Inc()
+		slog.WarnContext(ctx, "recording: autorecord gave up for this call", "room", rid, "failures", fails.Failures)
+		s.publish(ctx, &v1.RoomRecording{WorkspaceId: wsID.String(), RoomId: rid.String(), State: v1.RoomRecordingState_ROOM_RECORDING_STATE_AUTO_FAILED})
+		return AutoGaveUp, nil
 	}
 	if fails.Failures > 0 && s.Now().Before(fails.Last.Add(autoBackoff(s.AutoRetry, fails.Failures))) {
 		return "", nil
@@ -241,6 +298,8 @@ func (s *Service) people(ctx context.Context, wsID, rid uuid.UUID) (int, error) 
 // AutoMaintain retries the autorecord of rooms that are not recording (the worker, every
 // Maintain): no slot or no pairing a minute ago, a participant_joined lost or handled while
 // another instance held the attempt, the autorecord switched on during a call (ADR-0181 §2.1).
+// The starts run off the worker (autoStartAsync): a hung egress delays neither the other rooms
+// nor the worker's lock.
 func (s *Service) AutoMaintain(ctx context.Context) {
 	if s.eg == nil || !s.CRR.Gate().Enabled {
 		return
@@ -266,8 +325,6 @@ func (s *Service) AutoMaintain(ctx context.Context) {
 		if _, ok := started[id]; !ok || ctx.Err() != nil {
 			continue
 		}
-		if _, err := s.AutoStart(ctx, id); err != nil {
-			slog.WarnContext(ctx, "recording: autostart", "room", id, "err", err)
-		}
+		s.autoStartAsync(ctx, id, "autostart")
 	}
 }

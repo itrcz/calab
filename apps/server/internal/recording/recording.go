@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
@@ -84,6 +85,9 @@ type Service struct {
 	wake   chan struct{}
 	token  string       // this instance's worker lock token
 	phone  *PhoneConfig // phone call recording (ADR-0131, SetPhone); nil = off
+	// autoBusy / autoWG: the autostarts running in this process (auto.go).
+	autoBusy sync.Map
+	autoWG   sync.WaitGroup
 	// journal: the call journal hears of a phone recording's progress (ADR-0137; SetJournal).
 	journal JournalSink
 	// namesOff: RECORDING_SPEAKER_NAMES=off (SetSpeakerNames) — transcripts keep speaker numbers.
@@ -146,6 +150,11 @@ const StopPlanInactive = "plan_inactive"
 // StopAlone is RoomRecording.stop_reason of a meeting autorecord stopped because one person was
 // alone in the call for AloneTimeout (ADR-0181 §2).
 const StopAlone = "alone"
+
+// StopAutoOff is RoomRecording.stop_reason of a meeting autorecord stopped because the room's
+// «Записывать встречу» was switched off (or the deployment switch went off) during the call
+// (ADR-0181 §2; mode A stops at once as well, §6.5).
+const StopAutoOff = "autorecord_off"
 
 // New creates the service. eg nil = recording unavailable (start answers 503).
 func New(cfg Config, d *db.DB, r rueidis.Client, eg rtc.Egress, gpt *gptunnel.Client, ev events.Publisher) *Service {
@@ -500,7 +509,7 @@ func (s *Service) begin(ctx context.Context, room sqlc.Room, wsID uuid.UUID, by 
 			return errLimit.WithDetails("", uint64(n), uint64(s.cfg.MaxConcurrent)) //nolint:gosec // small non-negative counts
 		}
 		rec, err = q.InsertRecording(ctx, sqlc.InsertRecordingParams{
-			ID: id, WorkspaceID: wsID, RoomID: room.ID, StartedBy: by, File: recordingFile(wsID, id),
+			ID: id, WorkspaceID: wsID, RoomID: room.ID, StartedBy: by, Auto: by == nil, File: recordingFile(wsID, id),
 		})
 		if db.UniqueViolation(err) != "" {
 			return errAlready

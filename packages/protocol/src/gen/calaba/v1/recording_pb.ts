@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/recording.proto.
  */
 export const file_calaba_v1_recording: GenFile = /*@__PURE__*/
-  fileDesc("ChljYWxhYmEvdjEvcmVjb3JkaW5nLnByb3RvEgljYWxhYmEudjEi4gEKDVJvb21SZWNvcmRpbmcSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3Jvb21faWQYAiABKAkSFAoMcmVjb3JkaW5nX2lkGAMgASgJEiwKBXN0YXRlGAQgASgOMh0uY2FsYWJhLnYxLlJvb21SZWNvcmRpbmdTdGF0ZRISCgpieV91c2VyX2lkGAUgASgJEikKBXNpbmNlGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtzdG9wX3JlYXNvbhgHIAEoCRISCgpzdG9wcGVkX2J5GAggASgJIqoDCg1SZWNvcmRpbmdDYXJkEhQKDHJlY29yZGluZ19pZBgBIAEoCRISCgpzdGFydGVkX2J5GAIgASgJEi4KCnN0YXJ0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhQKDGR1cmF0aW9uX3NlYxgEIAEoDRIqCgZzdGF0dXMYBSABKA4yGi5jYWxhYmEudjEuUmVjb3JkaW5nU3RhdHVzEg8KB3dlYl91cmwYBiABKAkSDQoFZXJyb3IYByABKAkSEQoJZmlsZV9nb25lGAggASgIEhQKDG5vdF91cGxvYWRlZBgJIAEoCBIPCgdzdW1tYXJ5GAogASgJEhYKDmhhc190cmFuc2NyaXB0GAsgASgIEhYKDnJlc3VsdF9wZW5kaW5nGAwgASgIEi8KC2F1ZGlvX3VudGlsGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpkZWxldGVkX2F0GA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpkZWxldGVkX2J5GA8gASgJImUKEVRyYW5zY3JpcHRTZWdtZW50Eg8KB3NwZWFrZXIYASABKAUSEAoIc3RhcnRfbXMYAiABKA0SDgoGZW5kX21zGAMgASgNEgwKBHRleHQYBCABKAkSDwoHdXNlcl9pZBgFIAEoCSJDChFUcmFuc2NyaXB0U3BlYWtlchIPCgdzcGVha2VyGAEgASgFEg8KB3VzZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCSKoAQoeR2V0UmVjb3JkaW5nVHJhbnNjcmlwdFJlc3BvbnNlEhQKDHJlY29yZGluZ19pZBgBIAEoCRIQCghsYW5ndWFnZRgCIAEoCRIuCghzZWdtZW50cxgDIAMoCzIcLmNhbGFiYS52MS5UcmFuc2NyaXB0U2VnbWVudBIuCghzcGVha2VycxgEIAMoCzIcLmNhbGFiYS52MS5UcmFuc2NyaXB0U3BlYWtlciKeAQoTR3B0dW5uZWxJbnRlZ3JhdGlvbhIOCgZwYWlyZWQYASABKAgSEwoLZGV2aWNlX25hbWUYAiABKAkSDwoHYWNjb3VudBgDIAEoCRIRCglwYWlyZWRfYnkYBCABKAkSLQoJcGFpcmVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgd3ZWJfdXJsGAYgASgJIlUKHkdldEdwdHVubmVsSW50ZWdyYXRpb25SZXNwb25zZRIzCgtpbnRlZ3JhdGlvbhgBIAEoCzIeLmNhbGFiYS52MS5HcHR1bm5lbEludGVncmF0aW9uIiMKE1BhaXJHcHR1bm5lbFJlcXVlc3QSDAoEY29kZRgBIAEoCSJLChRQYWlyR3B0dW5uZWxSZXNwb25zZRIzCgtpbnRlZ3JhdGlvbhgBIAEoCzIeLmNhbGFiYS52MS5HcHR1bm5lbEludGVncmF0aW9uIkUKFlN0YXJ0UmVjb3JkaW5nUmVzcG9uc2USKwoJcmVjb3JkaW5nGAEgASgLMhguY2FsYWJhLnYxLlJvb21SZWNvcmRpbmciRAoVU3RvcFJlY29yZGluZ1Jlc3BvbnNlEisKCXJlY29yZGluZxgBIAEoCzIYLmNhbGFiYS52MS5Sb29tUmVjb3JkaW5nIkUKFlJldHJ5UmVjb3JkaW5nUmVzcG9uc2USKwoJcmVjb3JkaW5nGAEgASgLMhguY2FsYWJhLnYxLlJlY29yZGluZ0NhcmQqnwEKElJvb21SZWNvcmRpbmdTdGF0ZRIkCiBST09NX1JFQ09SRElOR19TVEFURV9VTlNQRUNJRklFRBAAEh8KG1JPT01fUkVDT1JESU5HX1NUQVRFX0FDVElWRRABEiAKHFJPT01fUkVDT1JESU5HX1NUQVRFX1NUT1BQRUQQAhIgChxST09NX1JFQ09SRElOR19TVEFURV9OT19TTE9UEAMqzAEKD1JlY29yZGluZ1N0YXR1cxIgChxSRUNPUkRJTkdfU1RBVFVTX1VOU1BFQ0lGSUVEEAASHgoaUkVDT1JESU5HX1NUQVRVU19SRUNPUkRJTkcQARIeChpSRUNPUkRJTkdfU1RBVFVTX1VQTE9BRElORxACEh8KG1JFQ09SRElOR19TVEFUVVNfUFJPQ0VTU0lORxADEhkKFVJFQ09SRElOR19TVEFUVVNfRE9ORRAEEhsKF1JFQ09SRElOR19TVEFUVVNfRkFJTEVEEAVCnAEKDWNvbS5jYWxhYmEudjFCDlJlY29yZGluZ1Byb3RvUAFaNmdpdGh1Yi5jb20vY2FsYWJhL2NhbGFiYS9zZXJ2ZXIvZ2VuL2NhbGFiYS92MTtjYWxhYmF2MaICA0NYWKoCCUNhbGFiYS5WMcoCCUNhbGFiYVxWMeICFUNhbGFiYVxWMVxHUEJNZXRhZGF0YeoCCkNhbGFiYTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChljYWxhYmEvdjEvcmVjb3JkaW5nLnByb3RvEgljYWxhYmEudjEi8AEKDVJvb21SZWNvcmRpbmcSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3Jvb21faWQYAiABKAkSFAoMcmVjb3JkaW5nX2lkGAMgASgJEiwKBXN0YXRlGAQgASgOMh0uY2FsYWJhLnYxLlJvb21SZWNvcmRpbmdTdGF0ZRISCgpieV91c2VyX2lkGAUgASgJEikKBXNpbmNlGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtzdG9wX3JlYXNvbhgHIAEoCRISCgpzdG9wcGVkX2J5GAggASgJEgwKBGF1dG8YCSABKAgiuAMKDVJlY29yZGluZ0NhcmQSFAoMcmVjb3JkaW5nX2lkGAEgASgJEhIKCnN0YXJ0ZWRfYnkYAiABKAkSLgoKc3RhcnRlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMZHVyYXRpb25fc2VjGAQgASgNEioKBnN0YXR1cxgFIAEoDjIaLmNhbGFiYS52MS5SZWNvcmRpbmdTdGF0dXMSDwoHd2ViX3VybBgGIAEoCRINCgVlcnJvchgHIAEoCRIRCglmaWxlX2dvbmUYCCABKAgSFAoMbm90X3VwbG9hZGVkGAkgASgIEg8KB3N1bW1hcnkYCiABKAkSFgoOaGFzX3RyYW5zY3JpcHQYCyABKAgSFgoOcmVzdWx0X3BlbmRpbmcYDCABKAgSLwoLYXVkaW9fdW50aWwYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCmRlbGV0ZWRfYXQYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmRlbGV0ZWRfYnkYDyABKAkSDAoEYXV0bxgQIAEoCCJlChFUcmFuc2NyaXB0U2VnbWVudBIPCgdzcGVha2VyGAEgASgFEhAKCHN0YXJ0X21zGAIgASgNEg4KBmVuZF9tcxgDIAEoDRIMCgR0ZXh0GAQgASgJEg8KB3VzZXJfaWQYBSABKAkiQwoRVHJhbnNjcmlwdFNwZWFrZXISDwoHc3BlYWtlchgBIAEoBRIPCgd1c2VyX2lkGAIgASgJEgwKBG5hbWUYAyABKAkiqAEKHkdldFJlY29yZGluZ1RyYW5zY3JpcHRSZXNwb25zZRIUCgxyZWNvcmRpbmdfaWQYASABKAkSEAoIbGFuZ3VhZ2UYAiABKAkSLgoIc2VnbWVudHMYAyADKAsyHC5jYWxhYmEudjEuVHJhbnNjcmlwdFNlZ21lbnQSLgoIc3BlYWtlcnMYBCADKAsyHC5jYWxhYmEudjEuVHJhbnNjcmlwdFNwZWFrZXIingEKE0dwdHVubmVsSW50ZWdyYXRpb24SDgoGcGFpcmVkGAEgASgIEhMKC2RldmljZV9uYW1lGAIgASgJEg8KB2FjY291bnQYAyABKAkSEQoJcGFpcmVkX2J5GAQgASgJEi0KCXBhaXJlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHd2ViX3VybBgGIAEoCSJVCh5HZXRHcHR1bm5lbEludGVncmF0aW9uUmVzcG9uc2USMwoLaW50ZWdyYXRpb24YASABKAsyHi5jYWxhYmEudjEuR3B0dW5uZWxJbnRlZ3JhdGlvbiIjChNQYWlyR3B0dW5uZWxSZXF1ZXN0EgwKBGNvZGUYASABKAkiSwoUUGFpckdwdHVubmVsUmVzcG9uc2USMwoLaW50ZWdyYXRpb24YASABKAsyHi5jYWxhYmEudjEuR3B0dW5uZWxJbnRlZ3JhdGlvbiJFChZTdGFydFJlY29yZGluZ1Jlc3BvbnNlEisKCXJlY29yZGluZxgBIAEoCzIYLmNhbGFiYS52MS5Sb29tUmVjb3JkaW5nIkQKFVN0b3BSZWNvcmRpbmdSZXNwb25zZRIrCglyZWNvcmRpbmcYASABKAsyGC5jYWxhYmEudjEuUm9vbVJlY29yZGluZyJFChZSZXRyeVJlY29yZGluZ1Jlc3BvbnNlEisKCXJlY29yZGluZxgBIAEoCzIYLmNhbGFiYS52MS5SZWNvcmRpbmdDYXJkKsUBChJSb29tUmVjb3JkaW5nU3RhdGUSJAogUk9PTV9SRUNPUkRJTkdfU1RBVEVfVU5TUEVDSUZJRUQQABIfChtST09NX1JFQ09SRElOR19TVEFURV9BQ1RJVkUQARIgChxST09NX1JFQ09SRElOR19TVEFURV9TVE9QUEVEEAISIAocUk9PTV9SRUNPUkRJTkdfU1RBVEVfTk9fU0xPVBADEiQKIFJPT01fUkVDT1JESU5HX1NUQVRFX0FVVE9fRkFJTEVEEAQqzAEKD1JlY29yZGluZ1N0YXR1cxIgChxSRUNPUkRJTkdfU1RBVFVTX1VOU1BFQ0lGSUVEEAASHgoaUkVDT1JESU5HX1NUQVRVU19SRUNPUkRJTkcQARIeChpSRUNPUkRJTkdfU1RBVFVTX1VQTE9BRElORxACEh8KG1JFQ09SRElOR19TVEFUVVNfUFJPQ0VTU0lORxADEhkKFVJFQ09SRElOR19TVEFUVVNfRE9ORRAEEhsKF1JFQ09SRElOR19TVEFUVVNfRkFJTEVEEAVCnAEKDWNvbS5jYWxhYmEudjFCDlJlY29yZGluZ1Byb3RvUAFaNmdpdGh1Yi5jb20vY2FsYWJhL2NhbGFiYS9zZXJ2ZXIvZ2VuL2NhbGFiYS92MTtjYWxhYmF2MaICA0NYWKoCCUNhbGFiYS5WMcoCCUNhbGFiYVxWMeICFUNhbGFiYVxWMVxHUEJNZXRhZGF0YeoCCkNhbGFiYTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * The recording of a voice room. In WorkspaceSnapshot.recordings (active ones, READY /
@@ -60,6 +60,7 @@ export type RoomRecording = Message<"calaba.v1.RoomRecording"> & {
    * STOPPED only: why — "user" (POST …/recording/stop), "empty" (nobody in the call for
    * 2 min), "max_duration" (4 h), "disabled" (recording forbidden in the room),
    * "alone" (a meeting autorecord with one person alone in the call for 10 min, ADR-0181 §2),
+   * "autorecord_off" (the room's autorecord was switched off during the call, ADR-0181 §2),
    * "plan_inactive" (the workspace plan stopped being active, ADR-0086 amendment 1), "egress"
    * (the recorder ended by itself, e.g. the call ended), "lost" (the recorder is gone).
    *
@@ -73,6 +74,14 @@ export type RoomRecording = Message<"calaba.v1.RoomRecording"> & {
    * @generated from field: string stopped_by = 8;
    */
   stoppedBy: string;
+
+  /**
+   * Started by the meeting autorecord, not by a person (ADR-0181 §2): by_user_id is empty then
+   * — and also when a person's recording lost its starter (an account deleted), which is not auto.
+   *
+   * @generated from field: bool auto = 9;
+   */
+  auto: boolean;
 };
 
 /**
@@ -196,6 +205,14 @@ export type RecordingCard = Message<"calaba.v1.RecordingCard"> & {
    * @generated from field: string deleted_by = 15;
    */
   deletedBy: string;
+
+  /**
+   * Started by the meeting autorecord (ADR-0181 §2): the card says «Автозапись». Not the same as
+   * an empty started_by (that is also a recording whose starter's account is gone).
+   *
+   * @generated from field: bool auto = 16;
+   */
+  auto: boolean;
 };
 
 /**
@@ -540,6 +557,16 @@ export enum RoomRecordingState {
    * @generated from enum value: ROOM_RECORDING_STATE_NO_SLOT = 3;
    */
   NO_SLOT = 3,
+
+  /**
+   * The meeting autorecord gave up: its recorder failed several times in this call
+   * (ADR-0181 §2), so nothing records the room until the call ends. Event only, like NO_SLOT,
+   * repeated about once a minute while the call goes on: the clients say «Автозапись не
+   * удалась» where the recording state is, until a recording starts or the events stop coming.
+   *
+   * @generated from enum value: ROOM_RECORDING_STATE_AUTO_FAILED = 4;
+   */
+  AUTO_FAILED = 4,
 }
 
 /**

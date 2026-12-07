@@ -47,10 +47,15 @@ type fakeEgress struct {
 	items  map[string]*livekit.EgressInfo
 	starts []*livekit.RoomCompositeEgressRequest
 	stops  []string
-	fail   bool // StartRoomCompositeEgress answers unavailable
+	fail   bool          // StartRoomCompositeEgress answers unavailable
+	delay  time.Duration // StartRoomCompositeEgress answers this late (a hung egress)
 }
 
 func (f *fakeEgress) StartRoomCompositeEgress(_ context.Context, req *livekit.RoomCompositeEgressRequest) (*livekit.EgressInfo, error) {
+	f.mu.Lock()
+	delay := f.delay
+	f.mu.Unlock()
+	time.Sleep(delay)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.fail {

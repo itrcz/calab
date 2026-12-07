@@ -1746,6 +1746,7 @@ type RoomRecording struct {
 	TranscriptText  *string
 	FileStartedAt   *time.Time
 	SpeakersJson    []byte
+	Auto            bool
 }
 
 type RoomRecordingPolicyLog struct {
