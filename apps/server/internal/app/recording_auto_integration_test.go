@@ -4,6 +4,7 @@ package app_test
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -266,12 +267,19 @@ func TestMeetingAutorecordLimits(t *testing.T) {
 		others = append(others, id)
 	}
 	noSlot := autostartMetric(t, recording.AutoNoSlot)
+	g := dialGW(t)
+	g.identify(bob.token)
 	if res := autoStart(t, rid); res != recording.AutoNoSlot {
 		t.Fatalf("no slot: %q", res)
 	}
 	if autostartMetric(t, recording.AutoNoSlot) < noSlot+1 || recordingsOf(t, rid) != 0 {
 		t.Fatal("no_slot: metric or a recording")
 	}
+	// Those in the call learn it did not start (the clients' «нет свободных слотов»).
+	g.wait("ROOM_RECORDING no slot", func(e *v1.DispatchEvent) bool {
+		r := e.GetRoomRecording()
+		return r.GetRoomId() == rid && r.GetState() == v1.RoomRecordingState_ROOM_RECORDING_STATE_NO_SLOT && r.GetRecordingId() == ""
+	})
 	sqlExec(t, `DELETE FROM room_recordings WHERE id = ANY($1::uuid[])`, others)
 
 	// A minute later the worker tries again and starts it.
@@ -320,4 +328,117 @@ func TestMeetingAutorecordLimits(t *testing.T) {
 	}
 	bob.must(200, "POST", "/api/rooms/"+rid+"/recording/stop", nil, nil)
 	endEgress(t, rid)
+}
+
+// TestMeetingAutorecordStops (ADR-0181 §2): an autorecord with one person alone in the call for
+// 10 min stops ("alone"; a manual recording does not); egress failures back the attempts off
+// (2^n minutes after the last) and after 5 in a call stop them until the call ends.
+func TestMeetingAutorecordStops(t *testing.T) {
+	liveKitUp(t)
+	ctx := context.Background()
+	o, bob, ws, _ := setupTeam(t)
+	pairWorkspace(t, o, ws.GetId())
+	rid := autoRoom(t, o, ws.GetId()).GetRoom().GetId()
+	roomName := "ws_" + ws.GetId() + "_room_" + rid
+	bobID := inCall(t, bob, ws, rid)
+	inCall(t, o, ws, rid) // the second join starts it (off the webhook)
+	var id string
+	waitFor(t, "the autorecord of two people", func() bool {
+		cur, by, ok := activeRec(t, rid)
+		id = cur
+		return ok && by == ""
+	})
+	setAlone := func(rec string, d time.Duration) {
+		t.Helper()
+		v := strconv.FormatInt(time.Now().Add(-d).UnixMilli(), 10)
+		if err := testRedis.Do(ctx, testRedis.B().Set().Key(redisx.Key("rec:alone:"+rec)).Value(v).Build()).Error(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Bob leaves: the owner is alone. Under 10 min the recording goes on…
+	if st := webhook(t, whEvent("participant_left", roomName, bobID, nil), "secret"); st != 200 {
+		t.Fatalf("participant_left: %d", st)
+	}
+	testApp.Recording.Maintain(ctx)
+	if _, _, ok := activeRec(t, rid); !ok {
+		t.Fatal("stopped at once with one person")
+	}
+	// …past 10 min it stops.
+	setAlone(id, 11*time.Minute)
+	testApp.Recording.Maintain(ctx)
+	var reason string
+	if err := testDB.Pool.QueryRow(ctx, `SELECT stop_reason FROM room_recordings WHERE id = $1`, id).Scan(&reason); err != nil || reason != recording.StopAlone {
+		t.Fatalf("alone for 10 min: %q %v", reason, err)
+	}
+	endEgress(t, rid)
+	// A manual recording is not an autorecord: one person may record alone.
+	var start v1.StartRecordingResponse
+	o.must(200, "POST", "/api/rooms/"+rid+"/recording/start", nil, &start)
+	mid := start.GetRecording().GetRecordingId()
+	setAlone(mid, 11*time.Minute)
+	testApp.Recording.Maintain(ctx)
+	if cur, _, ok := activeRec(t, rid); !ok || cur != mid {
+		t.Fatal("a manual recording stopped as alone")
+	}
+	o.must(200, "POST", "/api/rooms/"+rid+"/recording/stop", nil, nil)
+	endEgress(t, rid)
+	sqlExec(t, `DELETE FROM room_recordings WHERE room_id = $1`, rid) // forget the manual stop
+
+	// The egress fails: each failure doubles the pause before the next attempt.
+	setFail := func(on bool) {
+		egFake.mu.Lock()
+		egFake.fail = on
+		egFake.mu.Unlock()
+	}
+	setFail(true)
+	t.Cleanup(func() { setFail(false) })
+	failures := func() int {
+		t.Helper()
+		var n int
+		if err := testDB.Pool.QueryRow(ctx, `SELECT count(*) FROM room_recordings WHERE room_id = $1 AND error = 'recorder_failed'`, rid).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	try := func() {
+		t.Helper()
+		autoAgain(t, rid)
+		if _, err := testApp.Recording.AutoStart(ctx, uuid.MustParse(rid)); err == nil {
+			t.Fatal("a failing egress started")
+		}
+	}
+	// Bob is back: his join tries at once (off the webhook) and fails.
+	autoAgain(t, rid)
+	inCall(t, bob, ws, rid)
+	waitFor(t, "the join's failed attempt", func() bool { return failures() == 1 })
+	// The rows are of this call (since its start), so the clock moves instead of them.
+	clock := testApp.Recording.Now
+	t.Cleanup(func() { testApp.Recording.Now = clock })
+	ahead := func(d time.Duration) {
+		testApp.Recording.Now = func() time.Time { return time.Now().Add(d) }
+	}
+	// A minute later (the usual spacing) nothing is tried: the pause is 2 min after one failure.
+	ahead(61 * time.Second)
+	autoAgain(t, rid)
+	if res := autoStart(t, rid); res != "" || failures() != 1 {
+		t.Fatalf("within the backoff: %q, %d failures", res, failures())
+	}
+	ahead(121 * time.Second)
+	try()
+	if failures() != 2 {
+		t.Fatalf("after the backoff: %d failures", failures())
+	}
+	// Five failures in the call: no more attempts until it ends, even with a working egress.
+	for range 3 {
+		sqlExec(t, `INSERT INTO room_recordings (workspace_id, room_id, status, error, stop_reason, file, started_at)
+			VALUES ($1, $2, 'failed', 'recorder_failed', 'egress', 'x.mp4', now())`, ws.GetId(), rid)
+	}
+	ahead(24 * time.Hour)
+	setFail(false)
+	if res := autoStart(t, rid); res != "" || failures() != 5 {
+		t.Fatalf("after 5 failures: %q, %d failures", res, failures())
+	}
+	if _, _, ok := activeRec(t, rid); ok {
+		t.Fatal("an autorecord after 5 failures in the call")
+	}
 }

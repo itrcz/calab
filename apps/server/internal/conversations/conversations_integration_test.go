@@ -685,7 +685,7 @@ func TestRecognitionAndSummary(t *testing.T) {
 func TestRecognitionOutage(t *testing.T) {
 	var down atomic.Bool
 	down.Store(true)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if down.Load() {
 			http.Error(w, "down", http.StatusBadGateway)
 			return

@@ -31,6 +31,33 @@ func (q *Queries) AttachToForwardedCopies(ctx context.Context, arg AttachToForwa
 	return err
 }
 
+const autoRecordingFailures = `-- name: AutoRecordingFailures :one
+SELECT count(*)::int AS failures, coalesce(max(started_at), $2::timestamptz)::timestamptz AS last
+FROM room_recordings
+WHERE room_id = $1 AND started_by IS NULL AND started_at >= $2::timestamptz
+  AND (error = 'recorder_failed' OR (stop_reason IN ('egress', 'lost') AND stopped_at < started_at + interval '1 minute'))
+`
+
+type AutoRecordingFailuresParams struct {
+	RoomID uuid.UUID
+	Since  time.Time
+}
+
+type AutoRecordingFailuresRow struct {
+	Failures int32
+	Last     time.Time
+}
+
+// ADR-0181 §2: the meeting autorecords of the current call (since = its start) that failed — the
+// egress did not start, or it ended by itself within a minute —, and when the last of them began:
+// the backoff of the next attempt.
+func (q *Queries) AutoRecordingFailures(ctx context.Context, arg AutoRecordingFailuresParams) (AutoRecordingFailuresRow, error) {
+	row := q.db.QueryRow(ctx, autoRecordingFailures, arg.RoomID, arg.Since)
+	var i AutoRecordingFailuresRow
+	err := row.Scan(&i.Failures, &i.Last)
+	return i, err
+}
+
 const backfillTranscriptText = `-- name: BackfillTranscriptText :execrows
 UPDATE room_recordings r SET transcript_text = coalesce((
         SELECT string_agg(s.seg->>'text', E'\n' ORDER BY s.ord)

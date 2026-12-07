@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -40,6 +41,49 @@ const (
 // autoPeople: a meeting needs two people in the call (one waiting is not a meeting, and the
 // egress and Scribe bill the room's hours).
 const autoPeople = 2
+
+// autoMaxFailures: after this many egress failures in one call the autorecord gives up until the
+// call ends (ADR-0181 §2: no hot loop of retries).
+const autoMaxFailures = 5
+
+// autoBackoff is the pause after the n-th failure of a call (n ≥ 1): retry × 2^n, at most 30 min.
+func autoBackoff(retry time.Duration, n int32) time.Duration {
+	d := retry
+	for i := int32(0); i < n && d < 30*time.Minute; i++ {
+		d *= 2
+	}
+	return min(d, 30*time.Minute)
+}
+
+// AloneTimeout default: one person alone in the call of an autorecord for this long stops it
+// (ADR-0181 §2) — the meeting is over, the egress and Scribe bill the room's hours.
+const autoAlone = 10 * time.Minute
+
+func aloneKey(rec uuid.UUID) string { return redisx.Key("rec:alone:" + rec.String()) }
+
+// alone tracks how long one person has been alone in the call of autorecord rec (n: the people
+// in the call now) and reports whether it is over AloneTimeout. The start of the stretch lives in
+// Valkey (any instance's worker continues it); two or more people end it.
+func (s *Service) alone(ctx context.Context, rec uuid.UUID, n int) (bool, error) {
+	key := aloneKey(rec)
+	if n != 1 {
+		return false, s.redis.Do(ctx, s.redis.B().Del().Key(key).Build()).Error()
+	}
+	now := s.Now()
+	set := s.redis.B().Set().Key(key).Value(strconv.FormatInt(now.UnixMilli(), 10)).Nx().Ex(s.AloneTimeout + time.Hour).Build()
+	if err := s.redis.Do(ctx, set).Error(); err != nil && !rueidis.IsRedisNil(err) {
+		return false, err
+	}
+	v, err := s.redis.Do(ctx, s.redis.B().Get().Key(key).Build()).ToString()
+	if err != nil {
+		return false, err
+	}
+	ms, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return false, err
+	}
+	return now.Sub(time.UnixMilli(ms)) >= s.AloneTimeout, nil
+}
 
 func autoKey(room uuid.UUID) string { return redisx.Key("rec:auto:" + room.String()) }
 
@@ -115,6 +159,19 @@ func (s *Service) AutoStart(ctx context.Context, rid uuid.UUID) (string, error) 
 	if s.PlanInactive != nil && s.PlanInactive(ctx, wsID) {
 		return "", nil // Maintain would stop it at once
 	}
+	// Egress failures of this call back the attempts off (no start every minute for the whole
+	// call, each leaving a failed row or a «не удалось» card): AutoRetry × 2^n after the last one,
+	// and after autoMaxFailures none until the call ends.
+	fails, err := s.db.Q.AutoRecordingFailures(ctx, sqlc.AutoRecordingFailuresParams{RoomID: rid, Since: since})
+	if err != nil {
+		return "", err
+	}
+	if fails.Failures >= autoMaxFailures {
+		return "", nil
+	}
+	if fails.Failures > 0 && s.Now().Before(fails.Last.Add(autoBackoff(s.AutoRetry, fails.Failures))) {
+		return "", nil
+	}
 	// One attempt per room per AutoRetry, whichever instance makes it.
 	set := s.redis.B().Set().Key(autoKey(rid)).Value(s.token).Nx().Px(s.AutoRetry).Build()
 	if err := s.redis.Do(ctx, set).Error(); rueidis.IsRedisNil(err) {
@@ -136,6 +193,10 @@ func (s *Service) AutoStart(ctx context.Context, rid uuid.UUID) (string, error) 
 	case errors.Is(err, errLimit):
 		metricAutostart.WithLabelValues(AutoNoSlot).Inc()
 		slog.InfoContext(ctx, "recording: autostart without a free slot, retrying later", "room", rid, "limit", s.cfg.MaxConcurrent)
+		// Those in the call must not think they are recorded (ADR-0181 §2): the clients show
+		// «нет свободных слотов» where the recording state is, until a recording starts or the
+		// attempts stop coming (the next one is a minute away).
+		s.publish(ctx, &v1.RoomRecording{WorkspaceId: wsID.String(), RoomId: rid.String(), State: v1.RoomRecordingState_ROOM_RECORDING_STATE_NO_SLOT})
 		return AutoNoSlot, nil
 	case err != nil:
 		return "", err

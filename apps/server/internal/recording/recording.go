@@ -95,6 +95,7 @@ type Service struct {
 	Lease        time.Duration // a claimed job is not picked again for this long
 	MaxDuration  time.Duration // auto-stop: 2 min under GPTunneL's 4 h, the stop takes a few seconds
 	EmptyTimeout time.Duration // auto-stop when nobody is in the call (2 min)
+	AloneTimeout time.Duration // auto-stop of an autorecord when one person is alone in the call (10 min, ADR-0181 §2)
 	UploadFor    time.Duration // give up retrying an upload after this (24 h)
 	PollFor      time.Duration // give up polling GPTunneL after this (2 h)
 	PollMin      time.Duration // first status poll after the upload, and the shortest interval (20 s)
@@ -142,6 +143,10 @@ func (s *Service) StopPlanInactive(ctx context.Context, workspace uuid.UUID) {
 // StopPlanInactive is RoomRecording.stop_reason of a recording stopped by the restricted mode.
 const StopPlanInactive = "plan_inactive"
 
+// StopAlone is RoomRecording.stop_reason of a meeting autorecord stopped because one person was
+// alone in the call for AloneTimeout (ADR-0181 §2).
+const StopAlone = "alone"
+
 // New creates the service. eg nil = recording unavailable (start answers 503).
 func New(cfg Config, d *db.DB, r rueidis.Client, eg rtc.Egress, gpt *gptunnel.Client, ev events.Publisher) *Service {
 	if cfg.MaxConcurrent < 1 {
@@ -160,7 +165,7 @@ func New(cfg Config, d *db.DB, r rueidis.Client, eg rtc.Egress, gpt *gptunnel.Cl
 		wake:   make(chan struct{}, 1),
 		token:  uuid.NewString(),
 		Tick:   5 * time.Second, LockTTL: 30 * time.Second, Lease: 15 * time.Minute,
-		MaxDuration: gptunnel.MaxDuration - 2*time.Minute, EmptyTimeout: 2 * time.Minute,
+		MaxDuration: gptunnel.MaxDuration - 2*time.Minute, EmptyTimeout: 2 * time.Minute, AloneTimeout: autoAlone,
 		UploadFor: 24 * time.Hour, PollFor: 2 * time.Hour, PollMin: 20 * time.Second, KeepFiles: 7 * 24 * time.Hour,
 		SpeakersAfterStop: 75 * time.Second,
 		KeepAudio:         30 * 24 * time.Hour, ResultBackoff: defaultResultBackoff, StorageWait: 30 * time.Minute,
