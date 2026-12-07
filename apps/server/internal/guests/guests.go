@@ -56,6 +56,9 @@ type Service struct {
 	origins []string
 	// Plans fills Workspace.plan in the snapshot of a newly joined workspace (nil = unset).
 	Plans *plans.Service
+	// CRR is the deployment's side of the recording rule (ADR-0181 §10): the guest line «Встреча
+	// записывается» of the meeting autorecord. nil = no autorecord.
+	CRR *crr.Policy
 	// Present says whether the user is connected to the gateway or in a call right now
 	// (gateway.Hub.Present): the guest-membership sweep skips them (ADR-0098). nil = nobody
 	// is present (tests without a gateway).
@@ -449,7 +452,7 @@ func (s *Service) preview(w http.ResponseWriter, r *http.Request) error {
 // meetings by itself (mode B, crr.Mode; mode A needs no plan read here: the guest line is about
 // meetings) or a recording is running now.
 func (s *Service) recorded(ctx context.Context, room sqlc.Room, ws sqlc.Workspace) (bool, error) {
-	env := crr.Env{Workspace: crr.WorkspaceOf(ws), Gate: crr.CurrentGate()}
+	env := crr.Env{Workspace: crr.WorkspaceOf(ws), Gate: s.CRR.Gate()}
 	if crr.RoomMode(room, env) == v1.RecordingMode_RECORDING_MODE_MEETING_AUTO {
 		return true, nil
 	}
@@ -578,7 +581,7 @@ func (s *Service) announce(ctx context.Context, row sqlc.GetRoomInviteByCodeRow,
 		s.publishOverrides(ctx, row.Workspace.ID, row.Room.ID)
 	}
 	if g.added != nil {
-		workspaces.AnnounceJoin(ctx, s.db.Q, s.Plans, s.events, row.Workspace, *g.added)
+		workspaces.AnnounceJoin(ctx, s.db.Q, s.Plans, s.CRR, s.events, row.Workspace, *g.added)
 	}
 	if g.knock != nil && g.fresh {
 		s.announceKnock(ctx, row, *g.knock)

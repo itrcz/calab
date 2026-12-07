@@ -89,7 +89,7 @@ func (s *Service) AutoStart(ctx context.Context, rid uuid.UUID) (string, error) 
 		return "", err
 	}
 	// Mode B needs neither the workspace key nor the plan of mode A: no plan read here.
-	env := crr.Env{Workspace: crr.WorkspaceOf(ws), Gate: crr.CurrentGate()}
+	env := crr.Env{Workspace: crr.WorkspaceOf(ws), Gate: s.CRR.Gate()}
 	if crr.RoomMode(room, env) != v1.RecordingMode_RECORDING_MODE_MEETING_AUTO {
 		return "", nil
 	}
@@ -181,7 +181,7 @@ func (s *Service) people(ctx context.Context, wsID, rid uuid.UUID) (int, error) 
 // Maintain): no slot or no pairing a minute ago, a participant_joined lost or handled while
 // another instance held the attempt, the autorecord switched on during a call (ADR-0181 §2.1).
 func (s *Service) AutoMaintain(ctx context.Context) {
-	if s.eg == nil || !anyGate() {
+	if s.eg == nil || !s.CRR.Gate().Enabled {
 		return
 	}
 	rows, err := s.db.Q.ListMeetingAutorecordRooms(ctx)
@@ -210,6 +210,3 @@ func (s *Service) AutoMaintain(ctx context.Context) {
 		}
 	}
 }
-
-// anyGate: the deployment switches allow automatic recording somewhere (CRR_ENABLED).
-func anyGate() bool { return crr.CurrentGate().Enabled }

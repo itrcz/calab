@@ -22,6 +22,7 @@ import (
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
 	"github.com/calaba/calaba/server/internal/calls"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/events"
@@ -42,6 +43,7 @@ type Config struct {
 	ShutdownSpread     time.Duration  // RECONNECT spread on graceful shutdown
 	AllowedOrigins     []string       // web client origins (PUBLIC_APP_URL[_ALT]), see OriginAllowed
 	Plans              *plans.Service // Workspace.plan in snapshots (ADR-0024); nil = unset
+	CRR                *crr.Policy    // the recording rule's switches: Room.recording_mode (ADR-0181 §10); nil = none
 	PlanContact        string         // Ready.plan_contact
 	BillingSelfServe   bool           // Ready.billing_self_serve (BILLING_ENABLED && BILLING_SELF_SERVE)
 	MaxFileMB          uint32         // Ready.max_file_mb (MAX_FILE_SIZE_MB)
@@ -281,7 +283,7 @@ func (h *Hub) loadInto(ctx context.Context, st *wsState, wid uuid.UUID) bool {
 			slog.Warn("gateway: voice rooms for guest visibility", "workspace", wid, "err", err)
 		}
 	}
-	loaded, err := loadState(ctx, h.db.Q, wid)
+	loaded, err := loadState(ctx, h.db.Q, h.cfg.CRR, wid)
 	if err != nil {
 		slog.Error("gateway: load workspace state", "workspace", wid, "err", err)
 		h.stateFailed(st, wid)

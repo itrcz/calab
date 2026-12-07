@@ -610,7 +610,7 @@ func (h *Hub) enforceIdentitySession(ctx context.Context, s *Session) {
 		if err != nil {
 			continue
 		}
-		snap, err := workspaces.Snapshot(ctx, h.db.Q, h.cfg.Plans, row, s.user, member)
+		snap, err := workspaces.Snapshot(ctx, h.db.Q, h.cfg.Plans, h.cfg.CRR, row, s.user, member)
 		if err != nil {
 			continue
 		}

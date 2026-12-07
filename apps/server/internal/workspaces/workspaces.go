@@ -69,6 +69,7 @@ type Handlers struct {
 	email  EmailInvites
 	files  *files.Service
 	voice  rooms.VoiceRooms // nil: guests see nobody through a call (WithVoice)
+	crr    *crr.Policy      // the recording rule's switches (ADR-0181 §10, WithCRR); nil = nothing recorded
 	// emailGate: whether creating workspaces and invitations needs a confirmed address
 	// (ADR-0023, EMAIL_VERIFICATION, ADR-0065). The zero value requires one.
 	emailGate auth.EmailGate
@@ -96,6 +97,9 @@ func (h *Handlers) WithEmailGate(g auth.EmailGate) *Handlers { h.emailGate = g; 
 
 // WithAuth enables Workspace.require_two_factor changes (ADR-0178 §9).
 func (h *Handlers) WithAuth(a *auth.Service) *Handlers { h.auth = a; return h }
+
+// WithCRR gives the handlers the deployment's side of the recording rule (ADR-0181 §10).
+func (h *Handlers) WithCRR(p *crr.Policy) *Handlers { h.crr = p; return h }
 
 // Routes registers authenticated routes; wrap must apply auth + perm resolver.
 func (h *Handlers) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler) {
@@ -215,9 +219,9 @@ func BillingStub(ctx context.Context, pl *plans.Service, ws sqlc.Workspace) (*v1
 
 // Snapshot builds the workspace state as seen by userID (rooms filtered by VIEW_ROOM), with
 // the plan from pl (nil = unset). Voice states and presences are filled in by the gateway.
-func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, ws sqlc.Workspace, userID uuid.UUID, me perm.Member) (*v1.WorkspaceSnapshot, error) {
+func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, pol *crr.Policy, ws sqlc.Workspace, userID uuid.UUID, me perm.Member) (*v1.WorkspaceSnapshot, error) {
 	role := me.Role
-	rs, lastMessages, err := rooms.Visible(ctx, q, ws, me)
+	rs, lastMessages, err := rooms.Visible(ctx, q, pol, ws, me)
 	if err != nil {
 		return nil, err
 	}
@@ -378,7 +382,7 @@ func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, ws sqlc.W
 		Permissions: bits, Categories: pbconv.Categories(cats), Recordings: recordings, Roles: pbconv.Roles(roles),
 		Badges: pbconv.Badges(badges), Backgrounds: pbconv.Backgrounds(backgrounds), Sounds: pbconv.Sounds(sounds),
 		Boards: bs, UnreadTaskIds: unread, SipCalls: sipCalls, SipMissed: uint32(max(sipMissed, 0)), Apps: pbconv.WorkspaceApps(apps), BoardCategories: boardCats, BoardFavoriteFolders: favFolders, //nolint:gosec // ≤ 999
-		RoomLastMessages: lastMessages, Departments: pbconv.Departments(departments), CrrAvailable: crrAvailable(ctx, pl, ws, role, viewerBot)}, nil
+		RoomLastMessages: lastMessages, Departments: pbconv.Departments(departments), CrrAvailable: crrAvailable(ctx, pl, pol, ws, role, viewerBot)}, nil
 }
 
 // crrAvailable: continuous recording can run in the workspace — the deployment allows it
@@ -387,8 +391,8 @@ func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, ws sqlc.W
 // The plan is read through pl, the snapshot's own plans service (the instance whose cache its
 // app invalidates), never the process default: that may be another app's service, whose cache
 // nobody invalidates — it kept a stale plan for the other app's requests (CI shard app-4).
-func crrAvailable(ctx context.Context, pl *plans.Service, ws sqlc.Workspace, role perm.Role, bot bool) bool {
-	if role == perm.RoleGuest || bot || !crr.CurrentGate().Allows(ws.ID) {
+func crrAvailable(ctx context.Context, pl *plans.Service, pol *crr.Policy, ws sqlc.Workspace, role perm.Role, bot bool) bool {
+	if role == perm.RoleGuest || bot || !pol.Gate().Allows(ws.ID) {
 		return false
 	}
 	ok, err := pl.AllowsContinuousRecording(ctx, ws.ID)
@@ -406,12 +410,12 @@ func MemberPB(ctx context.Context, q *sqlc.Queries, m sqlc.WorkspaceMember, u sq
 
 // joined publishes membership events after a user joined a workspace.
 func (h *Handlers) joined(ctx context.Context, ws sqlc.Workspace, m sqlc.WorkspaceMember) {
-	AnnounceJoin(ctx, h.db.Q, h.limits.Plans, h.events, ws, m)
+	AnnounceJoin(ctx, h.db.Q, h.limits.Plans, h.crr, h.events, ws, m)
 }
 
 // AnnounceJoin publishes WORKSPACE_MEMBER_ADD to the workspace and WORKSPACE_CREATE (with a
 // snapshot) to the new member's devices.
-func AnnounceJoin(ctx context.Context, q *sqlc.Queries, pl *plans.Service, pub events.Publisher, ws sqlc.Workspace, m sqlc.WorkspaceMember) {
+func AnnounceJoin(ctx context.Context, q *sqlc.Queries, pl *plans.Service, pol *crr.Policy, pub events.Publisher, ws sqlc.Workspace, m sqlc.WorkspaceMember) {
 	u, err := q.GetUser(ctx, m.UserID)
 	if err == nil {
 		if pb, err := MemberPB(ctx, q, m, u); err == nil {
@@ -427,7 +431,7 @@ func AnnounceJoin(ctx context.Context, q *sqlc.Queries, pl *plans.Service, pub e
 	if err != nil {
 		return
 	}
-	if snap, err := Snapshot(ctx, q, pl, ws, m.UserID, me); err == nil {
+	if snap, err := Snapshot(ctx, q, pl, pol, ws, m.UserID, me); err == nil {
 		isBot := false
 		if u, err := q.GetUser(ctx, m.UserID); err == nil {
 			isBot = u.IsBot
@@ -756,7 +760,7 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 		err = h.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 			if recording {
 				var err error
-				if was, err = applyRecording(r.Context(), q, wsID, uid(r), p, &frozen); err != nil {
+				if was, err = applyRecording(r.Context(), q, h.crr, wsID, uid(r), p, &frozen); err != nil {
 					return err
 				}
 			}
@@ -805,7 +809,7 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 		h.publishRoomMedia(r.Context(), ws)
 	} else if recording {
 		// Room.recording_mode is effective: the voice rooms whose recording changed.
-		evs, err := recordingRoomUpdates(r.Context(), h.db.Q, was, ws, frozen)
+		evs, err := recordingRoomUpdates(r.Context(), h.db.Q, h.crr, was, ws, frozen)
 		if err != nil {
 			return err
 		}
@@ -830,7 +834,7 @@ func (h *Handlers) publishRoomMedia(ctx context.Context, ws sqlc.Workspace) {
 	for _, o := range ovs {
 		byRoom[o.RoomID] = append(byRoom[o.RoomID], o)
 	}
-	defaults, env := pbconv.WorkspaceDefaults(ws), crr.EnvOf(ctx, ws)
+	defaults, env := pbconv.WorkspaceDefaults(ws), h.crr.EnvOf(ctx, ws)
 	var evs []*v1.DispatchEvent
 	for _, room := range rs {
 		if room.Type != "voice" {

@@ -1393,7 +1393,7 @@ func (s *Service) taskResponse(r *http.Request, id uuid.UUID, full bool) (*v1.Ta
 	}
 	room, err := s.db.Q.GetRoom(ctx, t.RoomID)
 	if err == nil {
-		out.Room, err = rooms.Load(ctx, s.db.Q, room)
+		out.Room, err = rooms.Load(ctx, s.db.Q, nil, room) // a task room is never recorded: no rule needed
 	}
 	return out, err
 }

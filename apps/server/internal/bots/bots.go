@@ -24,6 +24,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/events"
@@ -64,11 +65,13 @@ type Service struct {
 	redis   rueidis.Client
 	auth    *auth.Service
 	plans   *plans.Service
-	events  events.Publisher
-	box     *sealbox.Box
-	hooks   hookCache
-	relays  relayCache
-	wh      webhookWorker
+	// CRR: the recording rule's switches for the snapshot of a joined bot (ADR-0181 §10); nil = none.
+	CRR    *crr.Policy
+	events events.Publisher
+	box    *sealbox.Box
+	hooks  hookCache
+	relays relayCache
+	wh     webhookWorker
 	// PublicURL is PUBLIC_APP_URL: links to the bot's DM messages (delegation invitations).
 	PublicURL string
 }
@@ -333,7 +336,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.hooks.invalidate()
-	workspaces.AnnounceJoin(r.Context(), s.db.Q, s.plans, s.events, ws, m)
+	workspaces.AnnounceJoin(r.Context(), s.db.Q, s.plans, s.CRR, s.events, ws, m)
 	pb, err := s.pb(r.Context(), botID, true)
 	if err != nil {
 		return err
@@ -707,7 +710,7 @@ func (s *Service) add(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.hooks.invalidate()
-	workspaces.AnnounceJoin(r.Context(), s.db.Q, s.plans, s.events, ws, m)
+	workspaces.AnnounceJoin(r.Context(), s.db.Q, s.plans, s.CRR, s.events, ws, m)
 	cmds, err := s.db.Q.ListBotCommands(r.Context(), []uuid.UUID{b.UserID})
 	if err != nil {
 		return err

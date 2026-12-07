@@ -650,7 +650,7 @@ func OverrideTargets(rows []sqlc.RoomPermission) []perm.OverrideTarget {
 }
 
 // Room builds the wire room with effective media settings and its overrides. env: the recording
-// environment of the room's workspace (crr.EnvOf): Room.recording_mode is crr.Mode.
+// environment of the room's workspace (crr.Policy.EnvOf): Room.recording_mode is crr.Mode.
 func Room(r sqlc.Room, defaults *v1.RoomMediaSettings, overrides []sqlc.RoomPermission, env crr.Env) *v1.Room {
 	ovs := make([]*v1.RoomPermissionOverride, len(overrides))
 	for i, p := range overrides {

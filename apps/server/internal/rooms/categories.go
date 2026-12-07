@@ -8,7 +8,6 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
-	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
@@ -243,7 +242,7 @@ func (h *Handlers) setOrder(w http.ResponseWriter, r *http.Request) error {
 		for _, o := range ovs {
 			byRoom[o.RoomID] = append(byRoom[o.RoomID], o)
 		}
-		defaults, env := pbconv.WorkspaceDefaults(ws), crr.EnvOf(r.Context(), ws)
+		defaults, env := pbconv.WorkspaceDefaults(ws), h.crr.EnvOf(r.Context(), ws)
 		me, err := perm.FromContext(r.Context()).Member(r.Context(), wsID, auth.MustFromContext(r.Context()).UserID)
 		if err != nil {
 			return err

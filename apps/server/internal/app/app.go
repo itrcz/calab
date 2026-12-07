@@ -292,7 +292,6 @@ func New(d Deps) *App {
 	// behind Room.recording_mode and the workspace key.
 	crrOn, crrWorkspaces := d.Config.CRR()
 	crrPolicy := crr.NewPolicy(crr.NewGate(crrOn, crrWorkspaces), planSvc)
-	crr.Configure(crrPolicy)
 	// Mode A's pipeline (ADR-0181 stage 3b): recorder agents and leases, phrase intake,
 	// recognition, conversations, summaries, retention.
 	convSvc := conversations.New(conversations.Config{
@@ -323,6 +322,7 @@ func New(d Deps) *App {
 			IdentityTransientGrace: d.Config.IdentityTransientGrace,
 		}, d.DB, d.Redis, lk, base)
 		rtcSvc.Plans = planSvc
+		rtcSvc.CRR = crrPolicy
 		rtcSvc.OnVoiceChange = convSvc.VoiceChanged // who heard what (ADR-0181 §6.4)
 		key, secret := d.Config.LiveKitAPIKey, d.Config.LiveKitAPISecret
 		convSvc.Token = func(room, agent string) (string, error) {
@@ -339,6 +339,7 @@ func New(d Deps) *App {
 	}
 	botSvc := bots.New(d.DB, d.Redis, nil, planSvc, []byte(d.Config.JWTSecret), whOpts)
 	botSvc.PublicURL = d.Config.PublicAppURL
+	botSvc.CRR = crrPolicy
 	pub = bots.Publisher{Publisher: pub, S: botSvc}
 	pub = conversations.Publisher{Publisher: pub, S: convSvc} // a recording setting changed: lease now
 	convSvc.Events = pub                                      // ROOM_CONVERSATION (ADR-0181 §11)
@@ -376,7 +377,7 @@ func New(d Deps) *App {
 	botPerSec, botMsgsPerMin := d.Config.BotLimits()
 	authSvc.BotLimiter = redisx.NewRateLimiter(d.Redis, "rl:bot:req:", botPerSec, float64(botPerSec*60))
 	authSvc.OnEmailVerified = func(ctx context.Context, u sqlc.User) []uuid.UUID {
-		return workspaces.AcceptEmailInvites(ctx, d.DB, planSvc, pub, u)
+		return workspaces.AcceptEmailInvites(ctx, d.DB, planSvc, crrPolicy, pub, u)
 	}
 	if rtcSvc != nil {
 		rtcSvc.Revoked = authSvc.IsRevoked
@@ -403,6 +404,7 @@ func New(d Deps) *App {
 	recSvc := recording.New(recCfg, d.DB, d.Redis, egress, gptunnel.New(d.Config.GPTunnelAPIURL), pub)
 	recSvc.KeepAudio = time.Duration(d.Config.RecordingKeepDays) * 24 * time.Hour
 	recSvc.SetSpeakerNames(d.Config.SpeakerNames())
+	recSvc.CRR = crrPolicy
 	recSvc.PlanInactive = func(ctx context.Context, ws uuid.UUID) bool {
 		l, err := planSvc.Lapsed(ctx, ws)
 		return err == nil && l
@@ -431,6 +433,7 @@ func New(d Deps) *App {
 		ShutdownSpread:     5 * time.Second,
 		AllowedOrigins:     d.Config.AllowedOrigins(),
 		Plans:              planSvc,
+		CRR:                crrPolicy,
 		PlanContact:        d.Config.PlanContact(),
 		BillingSelfServe:   d.Config.Billing.Enabled && d.Config.Billing.SelfServe,
 		MaxFileMB:          uint32(d.Config.MaxFileSizeMB), //nolint:gosec // config validates 1..MaxFileSizeCapMB
@@ -498,8 +501,8 @@ func New(d Deps) *App {
 		Mail: mailSvc, PublicURL: d.Config.PublicAppURL,
 		Lookup: redisx.NewRateLimiter(d.Redis, "rl:invite-lookup:", 20, 20), // 20 per minute
 		Send:   redisx.NewRateLimiter(d.Redis, "rl:invite-send:", 20, 0.5),  // 20 at once, 30 per hour
-	}).WithFiles(filesSvc).WithVoice(voice.Store{C: d.Redis}.Rooms).WithEmailGate(authSvc.EmailGate()).WithAuth(authSvc).Routes(mux, private)
-	roomHandlers := rooms.NewHandlers(d.DB, pub).WithPlans(planSvc)
+	}).WithFiles(filesSvc).WithVoice(voice.Store{C: d.Redis}.Rooms).WithEmailGate(authSvc.EmailGate()).WithAuth(authSvc).WithCRR(crrPolicy).Routes(mux, private)
+	roomHandlers := rooms.NewHandlers(d.DB, pub).WithPlans(planSvc).WithCRR(crrPolicy)
 	roomHandlers.PublicURL = d.Config.PublicAppURL
 	roomHandlers.Temp = rooms.TempLimits{
 		MaxTTL:       time.Duration(d.Config.TempRoomMaxTTLDays) * 24 * time.Hour,
@@ -594,6 +597,7 @@ func New(d Deps) *App {
 	guestSvc := guests.NewService(d.DB, authSvc, pub, d.Blob,
 		redisx.NewRateLimiter(d.Redis, "rl:guest:", 5, 5.0/60), d.Config.AllowedOrigins()) // 5 guests/h per IP
 	guestSvc.Plans = planSvc
+	guestSvc.CRR = crrPolicy
 	guestSvc.Present = hub.Present // the guest-membership sweep skips connected users (ADR-0098)
 	guestSvc.Routes(mux, private)
 	admin := plans.NewAdmin(d.DB, planSvc, pub, redisx.NewRateLimiter(d.Redis, "rl:admin:", 60, 60)) // 60 per minute

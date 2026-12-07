@@ -31,6 +31,7 @@ import (
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
 	"github.com/calaba/calaba/server/internal/buildinfo"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/events"
@@ -115,6 +116,9 @@ type Service struct {
 	// amendment 1): its recordings stop (Maintain, StopWorkspace). nil = never. An unreadable
 	// plan keeps recording: the start route is closed by the identity gate anyway.
 	PlanInactive func(ctx context.Context, workspace uuid.UUID) bool
+	// CRR is the deployment's side of the recording rule (CRR_ENABLED, CRR_WORKSPACES) the
+	// meeting autorecord reads (ADR-0181 §2, §10); nil = no autorecord.
+	CRR *crr.Policy
 }
 
 // StopPlanInactive stops the running recordings of a workspace that just entered the restricted

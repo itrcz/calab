@@ -20,6 +20,7 @@ import (
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
 	"github.com/calaba/calaba/server/internal/billing"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/events"
@@ -59,6 +60,8 @@ type Service struct {
 	lk     LiveKit
 	voice  voice.Store
 	events events.Publisher
+	// CRR: the recording rule's switches for Room.recording_mode in ROOM_UPDATE (ADR-0181 §10); nil = none.
+	CRR *crr.Policy
 	// Revoked reports revoked auth sessions (set by the app); joins of revoked devices are kicked.
 	Revoked func(ctx context.Context, sessionID uuid.UUID) (bool, error)
 	// IdentityAccess verifies the exact device principal and target at the DB source.
@@ -580,7 +583,7 @@ func (s *Service) publishCall(ctx context.Context, wsID, rid uuid.UUID) {
 	if err != nil {
 		return // room deleted meanwhile: ROOM_DELETE covers it
 	}
-	room, err := rooms.Load(ctx, s.db.Q, row)
+	room, err := rooms.Load(ctx, s.db.Q, s.CRR, row)
 	if err != nil {
 		slog.WarnContext(ctx, "load room for call update", "room", rid, "err", err)
 		return
@@ -1091,7 +1094,7 @@ func (s *Service) setVoiceStatus(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	pb, err := rooms.Load(r.Context(), s.db.Q, upd)
+	pb, err := rooms.Load(r.Context(), s.db.Q, s.CRR, upd)
 	if err != nil {
 		return err
 	}

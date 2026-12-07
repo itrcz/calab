@@ -18,6 +18,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/events"
@@ -506,7 +507,7 @@ func boundInvite(ctx context.Context, q *sqlc.Queries, inv sqlc.WorkspaceInvite,
 // live email invitation for it (ADR-0023: registering with an invited address and
 // verifying it is enough, the link is not needed). Idempotent; errors are logged. Returns
 // the joined workspaces.
-func AcceptEmailInvites(ctx context.Context, d *db.DB, pl *plans.Service, pub events.Publisher, u sqlc.User) []uuid.UUID {
+func AcceptEmailInvites(ctx context.Context, d *db.DB, pl *plans.Service, pol *crr.Policy, pub events.Publisher, u sqlc.User) []uuid.UUID {
 	// This is a separate, proof-free membership bootstrap after verification; it
 	// acquires sorted workspace locks before user state, never the parent request's
 	// already admitted global-user boundary.
@@ -594,7 +595,7 @@ func AcceptEmailInvites(ctx context.Context, d *db.DB, pl *plans.Service, pub ev
 	}
 	ids := make([]uuid.UUID, 0, len(joins))
 	for _, j := range joins {
-		AnnounceJoin(ctx, d.Q, pl, pub, j.ws, j.m)
+		AnnounceJoin(ctx, d.Q, pl, pol, pub, j.ws, j.m)
 		ids = append(ids, j.ws.ID)
 	}
 	return ids
