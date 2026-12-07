@@ -27,7 +27,9 @@ const (
 	asrLease = 2 * time.Minute
 	// asrTimeout bounds one request (phrases are ≤ 25 s; Grom answers in about a second).
 	asrTimeout = time.Minute
-	// asrMaxAttempts: 5xx and network failures are retried this many times in all (ADR-0181 §5.2).
+	// asrMaxAttempts: 5xx and network failures are retried at least this many times (ADR-0181
+	// §5.2) — and, past them, until the phrase is CRR_ASR_MAX_LAG old: an outage of the
+	// recognizer longer than the attempts' backoff (≈ 20 min) delays the text, it does not lose it.
 	asrMaxAttempts = 8
 	// asrPerWorkspace: phrases one claim takes of a workspace (round robin, ADR-0181 §5.1).
 	asrPerWorkspace = 2
@@ -320,7 +322,9 @@ func (s *Service) recognize(ctx context.Context, p sqlc.CrrPhrase) (ok, overload
 		}
 	}
 	retry := func(why error) {
-		if p.AsrAttempts >= asrMaxAttempts {
+		// Failed for good only when both the attempts and CRR_ASR_MAX_LAG ran out; until then the
+		// phrase stays pending (every 10 min at most) and its conversation's summary waits for it.
+		if p.AsrAttempts >= asrMaxAttempts && time.Since(p.CreatedAt) >= s.cfg.ASRMaxLag {
 			slog.WarnContext(ctx, "crr: recognition failed for good", "phrase", p.ID, "attempts", p.AsrAttempts, "err", why)
 			finish("failed")
 			return
