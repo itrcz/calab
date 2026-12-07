@@ -65,7 +65,7 @@ func zoneOf(ctx context.Context, c *api) (whoAmI, error) {
 	return me, err
 }
 
-// convWindow is [from, to) of the arguments; default the last 7 days to the end of today.
+// convWindow is [from, to) of the arguments; default the 7 days to the end of today (or to `to`).
 func convWindow(a args, loc *time.Location) (time.Time, time.Time, error) {
 	now := time.Now().In(loc)
 	to := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, 1)
@@ -82,6 +82,9 @@ func convWindow(a args, loc *time.Location) (time.Time, time.Time, error) {
 		}
 		if len(strings.TrimSpace(a.To)) == len(time.DateOnly) { // a date: the whole day
 			to = to.AddDate(0, 0, 1)
+		}
+		if a.From == "" { // only to: the 7 days before it, not before today
+			from = to.AddDate(0, 0, -7)
 		}
 	}
 	if !to.After(from) {
