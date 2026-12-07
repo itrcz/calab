@@ -859,6 +859,16 @@ func (h *Handlers) delete(w http.ResponseWriter, r *http.Request) error {
 	err = h.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 		// Keys and deletion in one transaction: an upload committed in between would
 		// otherwise leave its blob behind (uploads after the delete fail on the FK).
+		// The workspace row and its conversations are locked first (ADR-0181 §12.1): a phrase's
+		// intake commits under a KEY SHARE lock of its conversation row (the FK), a new
+		// conversation under one of the workspace row. A commit in flight is waited for, so its
+		// audio is in the key list below; a later one fails on the FK.
+		if _, err := q.GetWorkspaceForUpdate(r.Context(), wsID); err != nil {
+			return err
+		}
+		if err := q.CrrLockWorkspaceConversations(r.Context(), wsID); err != nil {
+			return err
+		}
 		var err error
 		if keys, err = q.ListWorkspaceFileKeys(r.Context(), &wsID); err != nil {
 			return err
