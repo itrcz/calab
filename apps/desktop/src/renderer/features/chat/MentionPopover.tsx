@@ -125,7 +125,7 @@ export function MentionPopover({
                 </li>
               ) : null}
               <li
-                  id={`${id}-${key}`}
+                id={`${id}-${key}`}
                 role="option"
                 aria-selected={active}
                 ref={active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
