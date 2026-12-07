@@ -70,6 +70,23 @@ func TestJoinToken(t *testing.T) {
 		!*v.CanSubscribe || !*v.CanPublish || len(v.CanPublishSources) != 1 || v.CanPublishSources[0] != "microphone" {
 		t.Fatalf("claims: %+v video %+v", c, v)
 	}
+	if c.Attributes != nil {
+		t.Errorf("a person's token has no attributes: %v", c.Attributes)
+	}
+	// A bot's voice connection is marked for LiveKit-side consumers (the recorder, ADR-0181 §3.2).
+	g := Grant(perm.ViewRoom|perm.Connect|perm.Speak, false, false)
+	g.Bot = true
+	tok, err = JoinToken("key", "secret", "room1", "u:s", "Bot", g, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = lkClaims{}
+	if _, err := jwt.ParseWithClaims(tok, &c, func(*jwt.Token) (any, error) { return []byte("secret"), nil }); err != nil {
+		t.Fatal(err)
+	}
+	if c.Attributes[AttrBot] != "1" {
+		t.Errorf("bot attribute: %v", c.Attributes)
+	}
 }
 
 func signedWebhook(t *testing.T, secret string, body []byte, tamper bool) string {
