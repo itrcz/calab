@@ -353,7 +353,11 @@ func (s *Service) authorize(w http.ResponseWriter, r *http.Request) {
 func (s *Service) findRequest(ctx context.Context, q *sqlc.Queries, r *http.Request) (sqlc.OauthAuthorizationRequest, error) {
 	handle := r.PathValue("request")
 	cookie := requestCookie(r, handle)
-	if !tokenShape(handle, "calab_oh_") || cookie == "" || !s.sameOrigin(r) {
+	// Another origin (an alias of the API included) is a cross-site attempt, not a malformed request: 403 (CBF-209).
+	if !s.sameOrigin(r) {
+		return sqlc.OauthAuthorizationRequest{}, httpx.Forbidden("OAuth request from another origin")
+	}
+	if !tokenShape(handle, "calab_oh_") || cookie == "" {
 		return sqlc.OauthAuthorizationRequest{}, oauthError("invalid_request")
 	}
 	req, err := q.FindOAuthRequest(ctx, sqlc.FindOAuthRequestParams{HandleHash: hash(handle), BrowserHash: hash(cookie)})
