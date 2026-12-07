@@ -51,7 +51,7 @@ WITH
     declines AS (DELETE FROM bot_delegation_declines WHERE bot_delegation_declines.user_id = sqlc.arg('user_id')::uuid),
     devices AS (DELETE FROM push_devices WHERE push_devices.user_id = sqlc.arg('user_id')::uuid),
     people_notes AS (DELETE FROM user_notes WHERE user_notes.author_id = sqlc.arg('user_id')::uuid OR user_notes.subject_id = sqlc.arg('user_id')::uuid),
-    owned_bots AS (UPDATE bots SET acts_as_owner = false, acts_as_owner_since = NULL WHERE bots.owner_user_id = sqlc.arg('user_id')::uuid AND bots.acts_as_owner)
+    owned_bots AS (UPDATE bots SET acts_as_owner = false, acts_as_owner_since = NULL, owner_conversations = false WHERE bots.owner_user_id = sqlc.arg('user_id')::uuid AND bots.acts_as_owner)
 SELECT 1;
 
 -- name: DeleteUserNotesRooms :many

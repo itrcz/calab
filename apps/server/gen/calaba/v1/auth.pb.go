@@ -24,18 +24,21 @@ const (
 
 // A login session = one device. Each session has its own rotating refresh token.
 type Session struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	DeviceName    string                 `protobuf:"bytes,2,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	Ip            string                 `protobuf:"bytes,3,opt,name=ip,proto3" json:"ip,omitempty"`
-	UserAgent     string                 `protobuf:"bytes,4,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	LastSeenAt    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_seen_at,json=lastSeenAt,proto3" json:"last_seen_at,omitempty"`
-	ExpiresAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	Authority     *SessionAuthority      `protobuf:"bytes,9,opt,name=authority,proto3" json:"authority,omitempty"`
-	Current       bool                   `protobuf:"varint,8,opt,name=current,proto3" json:"current,omitempty"` // true for the session that made the request
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	DeviceName string                 `protobuf:"bytes,2,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	Ip         string                 `protobuf:"bytes,3,opt,name=ip,proto3" json:"ip,omitempty"`
+	UserAgent  string                 `protobuf:"bytes,4,opt,name=user_agent,json=userAgent,proto3" json:"user_agent,omitempty"`
+	CreatedAt  *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	LastSeenAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_seen_at,json=lastSeenAt,proto3" json:"last_seen_at,omitempty"`
+	ExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	Authority  *SessionAuthority      `protobuf:"bytes,9,opt,name=authority,proto3" json:"authority,omitempty"`
+	Current    bool                   `protobuf:"varint,8,opt,name=current,proto3" json:"current,omitempty"` // true for the session that made the request
+	// An MCP connection (ADR-0158) the person let read their recorded conversations (the
+	// `conversations` scope, ADR-0181 addendum 2026-12-07). Never set for other sessions.
+	McpConversations bool `protobuf:"varint,10,opt,name=mcp_conversations,json=mcpConversations,proto3" json:"mcp_conversations,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -127,6 +130,13 @@ func (x *Session) GetAuthority() *SessionAuthority {
 func (x *Session) GetCurrent() bool {
 	if x != nil {
 		return x.Current
+	}
+	return false
+}
+
+func (x *Session) GetMcpConversations() bool {
+	if x != nil {
+		return x.McpConversations
 	}
 	return false
 }
@@ -900,6 +910,53 @@ func (x *ListSessionsResponse) GetSessions() []*Session {
 	return nil
 }
 
+// PATCH /api/me/sessions/{id} → Session: the `conversations` scope of the caller's own live MCP
+// connection (ADR-0181 addendum 2026-12-07). An app session of the person only (MCP tokens and
+// bots never reach it); another session, an app session or a revoked one: 404.
+type UpdateSessionRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	McpConversations *bool                  `protobuf:"varint,1,opt,name=mcp_conversations,json=mcpConversations,proto3,oneof" json:"mcp_conversations,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *UpdateSessionRequest) Reset() {
+	*x = UpdateSessionRequest{}
+	mi := &file_calaba_v1_auth_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateSessionRequest) ProtoMessage() {}
+
+func (x *UpdateSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_auth_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateSessionRequest.ProtoReflect.Descriptor instead.
+func (*UpdateSessionRequest) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *UpdateSessionRequest) GetMcpConversations() bool {
+	if x != nil && x.McpConversations != nil {
+		return *x.McpConversations
+	}
+	return false
+}
+
 // ---- Email verification and password reset (ADR-0023) ----
 // Codes: 6 digits, valid 10 minutes, 5 attempts, a new one at most every 60 s; at most 3
 // mails per address per hour (429 with Retry-After).
@@ -922,7 +979,7 @@ type VerifyEmailRequest struct {
 
 func (x *VerifyEmailRequest) Reset() {
 	*x = VerifyEmailRequest{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[12]
+	mi := &file_calaba_v1_auth_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -934,7 +991,7 @@ func (x *VerifyEmailRequest) String() string {
 func (*VerifyEmailRequest) ProtoMessage() {}
 
 func (x *VerifyEmailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[12]
+	mi := &file_calaba_v1_auth_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -947,7 +1004,7 @@ func (x *VerifyEmailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyEmailRequest.ProtoReflect.Descriptor instead.
 func (*VerifyEmailRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{12}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *VerifyEmailRequest) GetCode() string {
@@ -969,7 +1026,7 @@ type VerifyEmailResponse struct {
 
 func (x *VerifyEmailResponse) Reset() {
 	*x = VerifyEmailResponse{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[13]
+	mi := &file_calaba_v1_auth_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -981,7 +1038,7 @@ func (x *VerifyEmailResponse) String() string {
 func (*VerifyEmailResponse) ProtoMessage() {}
 
 func (x *VerifyEmailResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[13]
+	mi := &file_calaba_v1_auth_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -994,7 +1051,7 @@ func (x *VerifyEmailResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VerifyEmailResponse.ProtoReflect.Descriptor instead.
 func (*VerifyEmailResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{13}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *VerifyEmailResponse) GetMe() *Me {
@@ -1022,7 +1079,7 @@ type ForgotPasswordRequest struct {
 
 func (x *ForgotPasswordRequest) Reset() {
 	*x = ForgotPasswordRequest{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[14]
+	mi := &file_calaba_v1_auth_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1034,7 +1091,7 @@ func (x *ForgotPasswordRequest) String() string {
 func (*ForgotPasswordRequest) ProtoMessage() {}
 
 func (x *ForgotPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[14]
+	mi := &file_calaba_v1_auth_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1047,7 +1104,7 @@ func (x *ForgotPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgotPasswordRequest.ProtoReflect.Descriptor instead.
 func (*ForgotPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{14}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ForgotPasswordRequest) GetEmail() string {
@@ -1070,7 +1127,7 @@ type ForgotPasswordResponse struct {
 
 func (x *ForgotPasswordResponse) Reset() {
 	*x = ForgotPasswordResponse{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[15]
+	mi := &file_calaba_v1_auth_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1082,7 +1139,7 @@ func (x *ForgotPasswordResponse) String() string {
 func (*ForgotPasswordResponse) ProtoMessage() {}
 
 func (x *ForgotPasswordResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[15]
+	mi := &file_calaba_v1_auth_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1095,7 +1152,7 @@ func (x *ForgotPasswordResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForgotPasswordResponse.ProtoReflect.Descriptor instead.
 func (*ForgotPasswordResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{15}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ForgotPasswordResponse) GetSimilarAccount() bool {
@@ -1120,7 +1177,7 @@ type ResetPasswordRequest struct {
 
 func (x *ResetPasswordRequest) Reset() {
 	*x = ResetPasswordRequest{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[16]
+	mi := &file_calaba_v1_auth_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1132,7 +1189,7 @@ func (x *ResetPasswordRequest) String() string {
 func (*ResetPasswordRequest) ProtoMessage() {}
 
 func (x *ResetPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[16]
+	mi := &file_calaba_v1_auth_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1145,7 +1202,7 @@ func (x *ResetPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetPasswordRequest.ProtoReflect.Descriptor instead.
 func (*ResetPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{16}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ResetPasswordRequest) GetEmail() string {
@@ -1181,7 +1238,7 @@ type SSOFinishResponse struct {
 
 func (x *SSOFinishResponse) Reset() {
 	*x = SSOFinishResponse{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[17]
+	mi := &file_calaba_v1_auth_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1193,7 +1250,7 @@ func (x *SSOFinishResponse) String() string {
 func (*SSOFinishResponse) ProtoMessage() {}
 
 func (x *SSOFinishResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[17]
+	mi := &file_calaba_v1_auth_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1206,7 +1263,7 @@ func (x *SSOFinishResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SSOFinishResponse.ProtoReflect.Descriptor instead.
 func (*SSOFinishResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{17}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SSOFinishResponse) GetTokens() *AuthTokens {
@@ -1245,7 +1302,7 @@ type TwoFactorStatus struct {
 
 func (x *TwoFactorStatus) Reset() {
 	*x = TwoFactorStatus{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[18]
+	mi := &file_calaba_v1_auth_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1257,7 +1314,7 @@ func (x *TwoFactorStatus) String() string {
 func (*TwoFactorStatus) ProtoMessage() {}
 
 func (x *TwoFactorStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[18]
+	mi := &file_calaba_v1_auth_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1270,7 +1327,7 @@ func (x *TwoFactorStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TwoFactorStatus.ProtoReflect.Descriptor instead.
 func (*TwoFactorStatus) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{18}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *TwoFactorStatus) GetEnabled() bool {
@@ -1316,7 +1373,7 @@ type TwoFactorSetupResponse struct {
 
 func (x *TwoFactorSetupResponse) Reset() {
 	*x = TwoFactorSetupResponse{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[19]
+	mi := &file_calaba_v1_auth_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1328,7 +1385,7 @@ func (x *TwoFactorSetupResponse) String() string {
 func (*TwoFactorSetupResponse) ProtoMessage() {}
 
 func (x *TwoFactorSetupResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[19]
+	mi := &file_calaba_v1_auth_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1341,7 +1398,7 @@ func (x *TwoFactorSetupResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TwoFactorSetupResponse.ProtoReflect.Descriptor instead.
 func (*TwoFactorSetupResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{19}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *TwoFactorSetupResponse) GetSecret() string {
@@ -1374,7 +1431,7 @@ type TwoFactorCodeRequest struct {
 
 func (x *TwoFactorCodeRequest) Reset() {
 	*x = TwoFactorCodeRequest{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[20]
+	mi := &file_calaba_v1_auth_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1386,7 +1443,7 @@ func (x *TwoFactorCodeRequest) String() string {
 func (*TwoFactorCodeRequest) ProtoMessage() {}
 
 func (x *TwoFactorCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[20]
+	mi := &file_calaba_v1_auth_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1399,7 +1456,7 @@ func (x *TwoFactorCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TwoFactorCodeRequest.ProtoReflect.Descriptor instead.
 func (*TwoFactorCodeRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{20}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *TwoFactorCodeRequest) GetCode() string {
@@ -1419,7 +1476,7 @@ type TwoFactorConfirmResponse struct {
 
 func (x *TwoFactorConfirmResponse) Reset() {
 	*x = TwoFactorConfirmResponse{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[21]
+	mi := &file_calaba_v1_auth_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1431,7 +1488,7 @@ func (x *TwoFactorConfirmResponse) String() string {
 func (*TwoFactorConfirmResponse) ProtoMessage() {}
 
 func (x *TwoFactorConfirmResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[21]
+	mi := &file_calaba_v1_auth_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1444,7 +1501,7 @@ func (x *TwoFactorConfirmResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TwoFactorConfirmResponse.ProtoReflect.Descriptor instead.
 func (*TwoFactorConfirmResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{21}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *TwoFactorConfirmResponse) GetRecoveryCodes() []string {
@@ -1475,7 +1532,7 @@ type DisableTwoFactorRequest struct {
 
 func (x *DisableTwoFactorRequest) Reset() {
 	*x = DisableTwoFactorRequest{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[22]
+	mi := &file_calaba_v1_auth_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1487,7 +1544,7 @@ func (x *DisableTwoFactorRequest) String() string {
 func (*DisableTwoFactorRequest) ProtoMessage() {}
 
 func (x *DisableTwoFactorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[22]
+	mi := &file_calaba_v1_auth_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1500,7 +1557,7 @@ func (x *DisableTwoFactorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableTwoFactorRequest.ProtoReflect.Descriptor instead.
 func (*DisableTwoFactorRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{22}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *DisableTwoFactorRequest) GetPassword() string {
@@ -1533,7 +1590,7 @@ type LoginTwoFactorRequest struct {
 
 func (x *LoginTwoFactorRequest) Reset() {
 	*x = LoginTwoFactorRequest{}
-	mi := &file_calaba_v1_auth_proto_msgTypes[23]
+	mi := &file_calaba_v1_auth_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1545,7 +1602,7 @@ func (x *LoginTwoFactorRequest) String() string {
 func (*LoginTwoFactorRequest) ProtoMessage() {}
 
 func (x *LoginTwoFactorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_auth_proto_msgTypes[23]
+	mi := &file_calaba_v1_auth_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1558,7 +1615,7 @@ func (x *LoginTwoFactorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginTwoFactorRequest.ProtoReflect.Descriptor instead.
 func (*LoginTwoFactorRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{23}
+	return file_calaba_v1_auth_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *LoginTwoFactorRequest) GetChallenge() string {
@@ -1586,7 +1643,7 @@ var File_calaba_v1_auth_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x14calaba/v1/auth.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14calaba/v1/user.proto\x1a\x18calaba/v1/identity.proto\"\xf2\x02\n" +
+	"\x14calaba/v1/auth.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14calaba/v1/user.proto\x1a\x18calaba/v1/identity.proto\"\x9f\x03\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -1601,7 +1658,9 @@ const file_calaba_v1_auth_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x129\n" +
 	"\tauthority\x18\t \x01(\v2\x1b.calaba.v1.SessionAuthorityR\tauthority\x12\x18\n" +
-	"\acurrent\x18\b \x01(\bR\acurrent\"\xc0\x02\n" +
+	"\acurrent\x18\b \x01(\bR\acurrent\x12+\n" +
+	"\x11mcp_conversations\x18\n" +
+	" \x01(\bR\x10mcpConversations\"\xc0\x02\n" +
 	"\n" +
 	"AuthTokens\x12!\n" +
 	"\faccess_token\x18\x01 \x01(\tR\vaccessToken\x12F\n" +
@@ -1662,7 +1721,10 @@ const file_calaba_v1_auth_proto_rawDesc = "" +
 	"\fall_sessions\x18\x01 \x01(\bR\vallSessions\x12#\n" +
 	"\rrefresh_token\x18\x02 \x01(\tR\frefreshToken\"F\n" +
 	"\x14ListSessionsResponse\x12.\n" +
-	"\bsessions\x18\x01 \x03(\v2\x12.calaba.v1.SessionR\bsessions\"(\n" +
+	"\bsessions\x18\x01 \x03(\v2\x12.calaba.v1.SessionR\bsessions\"^\n" +
+	"\x14UpdateSessionRequest\x120\n" +
+	"\x11mcp_conversations\x18\x01 \x01(\bH\x00R\x10mcpConversations\x88\x01\x01B\x14\n" +
+	"\x12_mcp_conversations\"(\n" +
 	"\x12VerifyEmailRequest\x12\x12\n" +
 	"\x04code\x18\x01 \x01(\tR\x04code\"f\n" +
 	"\x13VerifyEmailResponse\x12\x1d\n" +
@@ -1718,7 +1780,7 @@ func file_calaba_v1_auth_proto_rawDescGZIP() []byte {
 	return file_calaba_v1_auth_proto_rawDescData
 }
 
-var file_calaba_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_calaba_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_calaba_v1_auth_proto_goTypes = []any{
 	(*Session)(nil),                  // 0: calaba.v1.Session
 	(*AuthTokens)(nil),               // 1: calaba.v1.AuthTokens
@@ -1732,47 +1794,48 @@ var file_calaba_v1_auth_proto_goTypes = []any{
 	(*RefreshResponse)(nil),          // 9: calaba.v1.RefreshResponse
 	(*LogoutRequest)(nil),            // 10: calaba.v1.LogoutRequest
 	(*ListSessionsResponse)(nil),     // 11: calaba.v1.ListSessionsResponse
-	(*VerifyEmailRequest)(nil),       // 12: calaba.v1.VerifyEmailRequest
-	(*VerifyEmailResponse)(nil),      // 13: calaba.v1.VerifyEmailResponse
-	(*ForgotPasswordRequest)(nil),    // 14: calaba.v1.ForgotPasswordRequest
-	(*ForgotPasswordResponse)(nil),   // 15: calaba.v1.ForgotPasswordResponse
-	(*ResetPasswordRequest)(nil),     // 16: calaba.v1.ResetPasswordRequest
-	(*SSOFinishResponse)(nil),        // 17: calaba.v1.SSOFinishResponse
-	(*TwoFactorStatus)(nil),          // 18: calaba.v1.TwoFactorStatus
-	(*TwoFactorSetupResponse)(nil),   // 19: calaba.v1.TwoFactorSetupResponse
-	(*TwoFactorCodeRequest)(nil),     // 20: calaba.v1.TwoFactorCodeRequest
-	(*TwoFactorConfirmResponse)(nil), // 21: calaba.v1.TwoFactorConfirmResponse
-	(*DisableTwoFactorRequest)(nil),  // 22: calaba.v1.DisableTwoFactorRequest
-	(*LoginTwoFactorRequest)(nil),    // 23: calaba.v1.LoginTwoFactorRequest
-	(*timestamppb.Timestamp)(nil),    // 24: google.protobuf.Timestamp
-	(*SessionAuthority)(nil),         // 25: calaba.v1.SessionAuthority
-	(*WorkspaceAssurance)(nil),       // 26: calaba.v1.WorkspaceAssurance
-	(*Me)(nil),                       // 27: calaba.v1.Me
-	(*WorkspaceIdentityAccess)(nil),  // 28: calaba.v1.WorkspaceIdentityAccess
+	(*UpdateSessionRequest)(nil),     // 12: calaba.v1.UpdateSessionRequest
+	(*VerifyEmailRequest)(nil),       // 13: calaba.v1.VerifyEmailRequest
+	(*VerifyEmailResponse)(nil),      // 14: calaba.v1.VerifyEmailResponse
+	(*ForgotPasswordRequest)(nil),    // 15: calaba.v1.ForgotPasswordRequest
+	(*ForgotPasswordResponse)(nil),   // 16: calaba.v1.ForgotPasswordResponse
+	(*ResetPasswordRequest)(nil),     // 17: calaba.v1.ResetPasswordRequest
+	(*SSOFinishResponse)(nil),        // 18: calaba.v1.SSOFinishResponse
+	(*TwoFactorStatus)(nil),          // 19: calaba.v1.TwoFactorStatus
+	(*TwoFactorSetupResponse)(nil),   // 20: calaba.v1.TwoFactorSetupResponse
+	(*TwoFactorCodeRequest)(nil),     // 21: calaba.v1.TwoFactorCodeRequest
+	(*TwoFactorConfirmResponse)(nil), // 22: calaba.v1.TwoFactorConfirmResponse
+	(*DisableTwoFactorRequest)(nil),  // 23: calaba.v1.DisableTwoFactorRequest
+	(*LoginTwoFactorRequest)(nil),    // 24: calaba.v1.LoginTwoFactorRequest
+	(*timestamppb.Timestamp)(nil),    // 25: google.protobuf.Timestamp
+	(*SessionAuthority)(nil),         // 26: calaba.v1.SessionAuthority
+	(*WorkspaceAssurance)(nil),       // 27: calaba.v1.WorkspaceAssurance
+	(*Me)(nil),                       // 28: calaba.v1.Me
+	(*WorkspaceIdentityAccess)(nil),  // 29: calaba.v1.WorkspaceIdentityAccess
 }
 var file_calaba_v1_auth_proto_depIdxs = []int32{
-	24, // 0: calaba.v1.Session.created_at:type_name -> google.protobuf.Timestamp
-	24, // 1: calaba.v1.Session.last_seen_at:type_name -> google.protobuf.Timestamp
-	24, // 2: calaba.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
-	25, // 3: calaba.v1.Session.authority:type_name -> calaba.v1.SessionAuthority
-	24, // 4: calaba.v1.AuthTokens.access_expires_at:type_name -> google.protobuf.Timestamp
-	24, // 5: calaba.v1.AuthTokens.refresh_expires_at:type_name -> google.protobuf.Timestamp
-	25, // 6: calaba.v1.AuthTokens.authority:type_name -> calaba.v1.SessionAuthority
+	25, // 0: calaba.v1.Session.created_at:type_name -> google.protobuf.Timestamp
+	25, // 1: calaba.v1.Session.last_seen_at:type_name -> google.protobuf.Timestamp
+	25, // 2: calaba.v1.Session.expires_at:type_name -> google.protobuf.Timestamp
+	26, // 3: calaba.v1.Session.authority:type_name -> calaba.v1.SessionAuthority
+	25, // 4: calaba.v1.AuthTokens.access_expires_at:type_name -> google.protobuf.Timestamp
+	25, // 5: calaba.v1.AuthTokens.refresh_expires_at:type_name -> google.protobuf.Timestamp
+	26, // 6: calaba.v1.AuthTokens.authority:type_name -> calaba.v1.SessionAuthority
 	1,  // 7: calaba.v1.SSOCompleteResponse.tokens:type_name -> calaba.v1.AuthTokens
-	26, // 8: calaba.v1.SSOCompleteResponse.assurance:type_name -> calaba.v1.WorkspaceAssurance
+	27, // 8: calaba.v1.SSOCompleteResponse.assurance:type_name -> calaba.v1.WorkspaceAssurance
 	4,  // 9: calaba.v1.RegisterRequest.attribution:type_name -> calaba.v1.SignupAttribution
 	1,  // 10: calaba.v1.RegisterResponse.tokens:type_name -> calaba.v1.AuthTokens
-	27, // 11: calaba.v1.RegisterResponse.me:type_name -> calaba.v1.Me
+	28, // 11: calaba.v1.RegisterResponse.me:type_name -> calaba.v1.Me
 	1,  // 12: calaba.v1.LoginResponse.tokens:type_name -> calaba.v1.AuthTokens
-	27, // 13: calaba.v1.LoginResponse.me:type_name -> calaba.v1.Me
+	28, // 13: calaba.v1.LoginResponse.me:type_name -> calaba.v1.Me
 	1,  // 14: calaba.v1.RefreshResponse.tokens:type_name -> calaba.v1.AuthTokens
 	0,  // 15: calaba.v1.ListSessionsResponse.sessions:type_name -> calaba.v1.Session
-	27, // 16: calaba.v1.VerifyEmailResponse.me:type_name -> calaba.v1.Me
+	28, // 16: calaba.v1.VerifyEmailResponse.me:type_name -> calaba.v1.Me
 	1,  // 17: calaba.v1.SSOFinishResponse.tokens:type_name -> calaba.v1.AuthTokens
-	28, // 18: calaba.v1.SSOFinishResponse.access:type_name -> calaba.v1.WorkspaceIdentityAccess
-	27, // 19: calaba.v1.SSOFinishResponse.me:type_name -> calaba.v1.Me
-	24, // 20: calaba.v1.TwoFactorStatus.confirmed_at:type_name -> google.protobuf.Timestamp
-	18, // 21: calaba.v1.TwoFactorConfirmResponse.status:type_name -> calaba.v1.TwoFactorStatus
+	29, // 18: calaba.v1.SSOFinishResponse.access:type_name -> calaba.v1.WorkspaceIdentityAccess
+	28, // 19: calaba.v1.SSOFinishResponse.me:type_name -> calaba.v1.Me
+	25, // 20: calaba.v1.TwoFactorStatus.confirmed_at:type_name -> google.protobuf.Timestamp
+	19, // 21: calaba.v1.TwoFactorConfirmResponse.status:type_name -> calaba.v1.TwoFactorStatus
 	22, // [22:22] is the sub-list for method output_type
 	22, // [22:22] is the sub-list for method input_type
 	22, // [22:22] is the sub-list for extension type_name
@@ -1787,13 +1850,14 @@ func file_calaba_v1_auth_proto_init() {
 	}
 	file_calaba_v1_user_proto_init()
 	file_calaba_v1_identity_proto_init()
+	file_calaba_v1_auth_proto_msgTypes[12].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_auth_proto_rawDesc), len(file_calaba_v1_auth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   24,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

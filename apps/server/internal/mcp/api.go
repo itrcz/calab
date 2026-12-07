@@ -26,6 +26,7 @@ var innerRoutes = []string{
 	"DELETE /api/tasks/{id}/relations",
 	"GET /api/boards/{id}",
 	"GET /api/boards/{id}/projects", // project (ADR-0175)
+	"GET /api/conversations/{id}",   // conversation (ADR-0181 addendum): the archive, with the person's grant
 	"GET /api/disk/items/{id}",      // open_link (CBF-196): a Disk file or folder
 	"GET /api/dms",
 	"GET /api/events/{id}",
@@ -37,6 +38,7 @@ var innerRoutes = []string{
 	"GET /api/me/task-notices", // inbox: task notices (ADR-0176)
 	"GET /api/me/tasks",
 	"GET /api/rooms/{id}",
+	"GET /api/rooms/{id}/conversations", // conversations: a room's list (ADR-0181 addendum)
 	"GET /api/rooms/{id}/messages",
 	"GET /api/rooms/{id}/messages/{messageId}",
 	"GET /api/search",

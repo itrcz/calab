@@ -34,7 +34,7 @@ ORDER BY workspace_id FOR SHARE;
 
 -- name: ListBotDelegations :many
 -- The counting consents for a bot in a workspace, oldest first.
-SELECT d.user_id, d.since FROM bot_delegations d
+SELECT d.user_id, d.since, d.conversations FROM bot_delegations d
 JOIN workspace_members m ON m.workspace_id = d.workspace_id AND m.user_id = d.user_id AND m.role <> 'guest' AND d.since >= m.joined_at
 JOIN workspace_members bm ON bm.workspace_id = d.workspace_id AND bm.user_id = d.bot_id AND d.since >= bm.joined_at
 JOIN users u ON u.id = d.user_id AND u.disabled_at IS NULL AND NOT u.is_bot AND NOT u.is_guest
@@ -42,10 +42,11 @@ WHERE d.workspace_id = sqlc.arg('workspace_id') AND d.bot_id = sqlc.arg('bot_id'
 ORDER BY d.since, d.user_id;
 
 -- name: UpsertBotDelegation :one
--- The member's own consent. A row that no longer counts (an older membership) is renewed.
+-- The member's own consent. A row that no longer counts (an older membership) is renewed — without
+-- its `conversations` scope (ADR-0181 addendum): a new consent starts without the archive.
 INSERT INTO bot_delegations (workspace_id, bot_id, user_id)
 VALUES (sqlc.arg('workspace_id'), sqlc.arg('bot_id'), sqlc.arg('user_id'))
-ON CONFLICT (workspace_id, bot_id, user_id) DO UPDATE SET since = now()
+ON CONFLICT (workspace_id, bot_id, user_id) DO UPDATE SET since = now(), conversations = false
 RETURNING *;
 
 -- name: DeleteBotDelegation :execrows
@@ -92,3 +93,16 @@ WHERE workspace_id = sqlc.arg('workspace_id') AND bot_id = sqlc.arg('bot_id') AN
 -- The declines of a bot's invitations in a workspace newer than since.
 SELECT user_id, declined_at FROM bot_delegation_declines
 WHERE workspace_id = sqlc.arg('workspace_id') AND bot_id = sqlc.arg('bot_id') AND declined_at > sqlc.arg('since')::timestamptz;
+
+-- name: SetBotDelegationConversations :execrows
+-- The member's own `conversations` scope on their consent (ADR-0181 addendum); 0 rows = no consent.
+UPDATE bot_delegations SET conversations = sqlc.arg('on')::boolean
+WHERE workspace_id = sqlc.arg('workspace_id') AND bot_id = sqlc.arg('bot_id') AND user_id = sqlc.arg('user_id');
+
+-- name: BotDelegationConversations :one
+-- Whether user_id's counting consent for bot_id in workspace_id carries the `conversations` scope.
+SELECT EXISTS(SELECT FROM bot_delegations d
+    JOIN workspace_members m ON m.workspace_id = d.workspace_id AND m.user_id = d.user_id AND m.role <> 'guest' AND d.since >= m.joined_at
+    JOIN workspace_members bm ON bm.workspace_id = d.workspace_id AND bm.user_id = d.bot_id AND d.since >= bm.joined_at
+    JOIN users u ON u.id = d.user_id AND u.disabled_at IS NULL AND NOT u.is_bot AND NOT u.is_guest
+    WHERE d.workspace_id = sqlc.arg('workspace_id') AND d.bot_id = sqlc.arg('bot_id') AND d.user_id = sqlc.arg('user_id') AND d.conversations)::boolean;

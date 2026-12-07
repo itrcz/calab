@@ -209,9 +209,12 @@ SELECT bot_user_id FROM bot_blocks WHERE user_id = $1 ORDER BY created_at;
 
 -- name: SetBotActsAsOwner :one
 -- ADR-0106: the owner's switch; since = when it was turned on (kept while it stays on).
+-- Turning it off also takes back the `conversations` scope (ADR-0181 addendum): turning it on
+-- again never brings the archive back without the owner's new grant.
 UPDATE bots SET acts_as_owner = sqlc.arg('on')::boolean,
     acts_as_owner_since = CASE WHEN NOT sqlc.arg('on')::boolean THEN NULL
-        WHEN acts_as_owner THEN acts_as_owner_since ELSE now() END
+        WHEN acts_as_owner THEN acts_as_owner_since ELSE now() END,
+    owner_conversations = owner_conversations AND sqlc.arg('on')::boolean
 WHERE user_id = sqlc.arg('user_id')
 RETURNING *;
 
@@ -255,3 +258,15 @@ LEFT JOIN workspace_identity_policies p ON p.workspace_id = w.id
 LEFT JOIN workspace_directories d ON d.workspace_id = w.id
 LEFT JOIN directory_objects o ON o.workspace_id = w.id AND o.directory_id = d.id AND o.user_id = u.id
 WHERE w.id = sqlc.arg('workspace_id');
+
+-- name: SetBotOwnerConversations :one
+-- The owner's `conversations` scope for their bot on their behalf (ADR-0181 addendum): only while
+-- acts_as_owner is on (no row otherwise).
+UPDATE bots SET owner_conversations = sqlc.arg('on')::boolean
+WHERE user_id = sqlc.arg('user_id') AND (acts_as_owner OR NOT sqlc.arg('on')::boolean)
+RETURNING *;
+
+-- name: BotOwnerConversations :one
+-- Whether the bot, acting on behalf of its owner user_id, may read the owner's conversations.
+SELECT coalesce((SELECT acts_as_owner AND owner_conversations FROM bots
+    WHERE user_id = sqlc.arg('bot_id') AND owner_user_id = sqlc.arg('user_id')), false)::boolean;

@@ -114,6 +114,7 @@ func (h *Handlers) Public(mux httpx.Router) {
 func (h *Handlers) Private(mux httpx.Router, wrap func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/me/sessions", wrap(httpx.HandlerFunc(h.listSessions)))
 	mux.Handle("DELETE /api/me/sessions/{id}", wrap(httpx.HandlerFunc(h.revokeSession)))
+	mux.Handle("PATCH /api/me/sessions/{id}", wrap(httpx.HandlerFunc(h.updateSession)))
 	mux.Handle("PATCH /api/me/password", wrap(httpx.HandlerFunc(h.changePassword)))
 	mux.Handle("PATCH /api/me/email", wrap(httpx.HandlerFunc(h.changeEmail)))
 	mux.Handle("POST /api/auth/verify/send", wrap(httpx.HandlerFunc(h.sendVerification)))
@@ -246,6 +247,34 @@ func (h *Handlers) listSessions(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	httpx.Write(w, http.StatusOK, resp)
+	return nil
+}
+
+// updateSession: PATCH /api/me/sessions/{id} (UpdateSessionRequest) — the `conversations` scope
+// of the caller's own live MCP connection (ADR-0181 addendum 2026-12-07). Only the person in the
+// app grants it: a bot or a request on behalf never gets here (botDeny), an MCP token neither
+// (not an MCP inner route) — the check below keeps it so if the tables change.
+func (h *Handlers) updateSession(w http.ResponseWriter, r *http.Request) error {
+	sid, err := httpx.PathUUID(r, "id", "session")
+	if err != nil {
+		return err
+	}
+	id := MustFromContext(r.Context())
+	if id.Machine() || id.MCP {
+		return ErrBotNotAllowed
+	}
+	var req v1.UpdateSessionRequest
+	if err := httpx.Decode(w, r, &req); err != nil {
+		return err
+	}
+	if req.McpConversations == nil {
+		return httpx.Validation("mcp_conversations", "mcp_conversations is required")
+	}
+	sess, err := h.svc.SetMCPConversations(r.Context(), id, sid, req.GetMcpConversations())
+	if err != nil {
+		return err
+	}
+	httpx.Write(w, http.StatusOK, sess)
 	return nil
 }
 

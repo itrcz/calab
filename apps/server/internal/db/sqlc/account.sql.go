@@ -102,7 +102,7 @@ WITH
     declines AS (DELETE FROM bot_delegation_declines WHERE bot_delegation_declines.user_id = $1::uuid),
     devices AS (DELETE FROM push_devices WHERE push_devices.user_id = $1::uuid),
     people_notes AS (DELETE FROM user_notes WHERE user_notes.author_id = $1::uuid OR user_notes.subject_id = $1::uuid),
-    owned_bots AS (UPDATE bots SET acts_as_owner = false, acts_as_owner_since = NULL WHERE bots.owner_user_id = $1::uuid AND bots.acts_as_owner)
+    owned_bots AS (UPDATE bots SET acts_as_owner = false, acts_as_owner_since = NULL, owner_conversations = false WHERE bots.owner_user_id = $1::uuid AND bots.acts_as_owner)
 SELECT 1
 `
 

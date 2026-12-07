@@ -220,9 +220,13 @@ type Conversation struct {
 	// Remarks the caller may read (TIMES: 0).
 	RemarkCount uint32 `protobuf:"varint,13,opt,name=remark_count,json=remarkCount,proto3" json:"remark_count,omitempty"`
 	// ROOM_CONVERSATION only: the conversation was deleted.
-	Deleted       bool `protobuf:"varint,14,opt,name=deleted,proto3" json:"deleted,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Deleted bool `protobuf:"varint,14,opt,name=deleted,proto3" json:"deleted,omitempty"`
+	// The labels of participant_ids, in the same order, as the transcript names people (ADR-0170
+	// §9: the nickname in the workspace, else the display name; «Удалённый аккаунт»). Lists and
+	// GET only, not ROOM_CONVERSATION.
+	ParticipantNames []string `protobuf:"bytes,15,rep,name=participant_names,json=participantNames,proto3" json:"participant_names,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Conversation) Reset() {
@@ -351,6 +355,13 @@ func (x *Conversation) GetDeleted() bool {
 		return x.Deleted
 	}
 	return false
+}
+
+func (x *Conversation) GetParticipantNames() []string {
+	if x != nil {
+		return x.ParticipantNames
+	}
+	return nil
 }
 
 type ConversationRemark struct {
@@ -646,7 +657,7 @@ var File_calaba_v1_conversation_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_conversation_proto_rawDesc = "" +
 	"\n" +
-	"\x1ccalaba/v1/conversation.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9f\x04\n" +
+	"\x1ccalaba/v1/conversation.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xcc\x04\n" +
 	"\fConversation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x17\n" +
@@ -663,7 +674,8 @@ const file_calaba_v1_conversation_proto_rawDesc = "" +
 	"\asummary\x18\v \x01(\tR\asummary\x12#\n" +
 	"\raudio_deleted\x18\f \x01(\bR\faudioDeleted\x12!\n" +
 	"\fremark_count\x18\r \x01(\rR\vremarkCount\x12\x18\n" +
-	"\adeleted\x18\x0e \x01(\bR\adeleted\"\x8f\x02\n" +
+	"\adeleted\x18\x0e \x01(\bR\adeleted\x12+\n" +
+	"\x11participant_names\x18\x0f \x03(\tR\x10participantNames\"\x8f\x02\n" +
 	"\x12ConversationRemark\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x12\n" +

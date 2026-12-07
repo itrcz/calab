@@ -113,9 +113,16 @@ func (s *Service) delegationState(ctx context.Context, ws uuid.UUID, b sqlc.Bot,
 	if err != nil {
 		return nil, err
 	}
+	viewer, _ := auth.FromContext(ctx)
 	for _, d := range ds {
 		out.OnBehalfUserIds = append(out.OnBehalfUserIds, d.UserID.String())
-		out.Delegations = append(out.Delegations, &v1.BotDelegation{UserId: d.UserID.String(), Since: timestamppb.New(d.Since)})
+		bd := &v1.BotDelegation{UserId: d.UserID.String(), Since: timestamppb.New(d.Since)}
+		// The `conversations` scope (ADR-0181 addendum) is the member's own matter: shown to them
+		// and to the bot itself (whose archive reads it decides), not to the other members.
+		if viewer.UserID == d.UserID || viewer.UserID == b.UserID {
+			bd.Conversations = d.Conversations
+		}
+		out.Delegations = append(out.Delegations, bd)
 	}
 	invs, err := s.db.Q.ListBotDelegationInvites(ctx, sqlc.ListBotDelegationInvitesParams{WorkspaceID: ws, BotID: b.UserID})
 	if err != nil {
@@ -165,7 +172,8 @@ func selfOnly(r *http.Request) (uuid.UUID, error) {
 	return id, nil
 }
 
-// grant: PUT …/delegations/{userId}, the caller's own consent.
+// grant: PUT …/delegations/{userId} (GrantBotDelegationRequest), the caller's own consent — and,
+// when conversations is set, its `conversations` scope (ADR-0181 addendum 2026-12-07).
 func (s *Service) grant(w http.ResponseWriter, r *http.Request) error {
 	ws, b, manage, err := s.delegationCaller(r, callerWrite)
 	if err != nil {
@@ -175,17 +183,27 @@ func (s *Service) grant(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	var req v1.GrantBotDelegationRequest
+	if err := httpx.Decode(w, r, &req); err != nil {
+		return err
+	}
 	var inv *sqlc.BotDelegationInvite
 	var ev *v1.DispatchEvent
 	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 		var err error
-		inv, ev, err = delegation.Grant(r.Context(), q, ws, b.UserID, me)
+		if inv, ev, err = delegation.Grant(r.Context(), q, ws, b.UserID, me); err != nil || req.Conversations == nil {
+			return err
+		}
+		_, err = q.SetBotDelegationConversations(r.Context(), sqlc.SetBotDelegationConversationsParams{On: req.GetConversations(), WorkspaceID: ws, BotID: b.UserID, UserID: me})
 		return err
 	})
 	if err != nil {
 		return err
 	}
 	slog.InfoContext(r.Context(), "bot delegation", "workspace_id", ws, "bot_id", b.UserID, "member_id", me, "on", true)
+	if req.Conversations != nil {
+		slog.InfoContext(r.Context(), "bot delegation conversations scope", "workspace_id", ws, "bot_id", b.UserID, "member_id", me, "on", req.GetConversations())
+	}
 	s.publishChange(r.Context(), b.UserID, ev)
 	s.closeInvite(r.Context(), inv, me, delegation.Accepted)
 	return s.writeState(w, r, ws, b, manage)
