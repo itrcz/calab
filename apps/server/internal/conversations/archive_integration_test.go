@@ -270,3 +270,31 @@ func TestArchiveDeleteWithFailingStore(t *testing.T) {
 		t.Fatal("the retention pass left the deleted conversation")
 	}
 }
+
+// TestArchiveQuotaReleasedOnce: two passes over the same phrases (a deleted room's purge and the
+// retention pass, in parallel) give their bytes back to the quota once.
+func TestArchiveQuotaReleasedOnce(t *testing.T) {
+	e := newEnv(t, Config{})
+	f := e.archiveFixture()
+	e.exec(`UPDATE workspaces SET storage_used_bytes = 1000 WHERE id = $1`, e.ws)
+	rows, err := e.d.Q.CrrConversationAudio(e.ctx, []uuid.UUID{f.conv})
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("audio rows: %d %v", len(rows), err)
+	}
+	batch := make([]audioRow, len(rows))
+	for i, r := range rows {
+		batch[i] = audioRow{id: r.ID, conv: r.ConversationID, started: r.StartedAt, key: r.BlobKey}
+	}
+	for range 2 { // both read the rows before either forgot them
+		if err := e.s.deleteAudio(e.ctx, batch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var used int64
+	if err := e.d.Pool.QueryRow(e.ctx, `SELECT storage_used_bytes FROM workspaces WHERE id = $1`, e.ws).Scan(&used); err != nil {
+		t.Fatal(err)
+	}
+	if used != 1000-40 {
+		t.Fatalf("quota after two passes: %d, want %d", used, 1000-40)
+	}
+}

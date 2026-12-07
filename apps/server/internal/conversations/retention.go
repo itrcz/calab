@@ -25,10 +25,9 @@ var partitionName = regexp.MustCompile(`^crr_phrases_[0-9]{6}$`)
 
 // audioRow is a phrase whose audio goes.
 type audioRow struct {
-	id, conv, ws uuid.UUID
-	started      time.Time
-	key          string
-	bytes        int32
+	id, conv uuid.UUID
+	started  time.Time
+	key      string
 }
 
 // Retention is the hourly pass of the archive's terms (ADR-0181 §7), on one replica at a time:
@@ -63,7 +62,7 @@ func (s *Service) retention(ctx context.Context) error {
 		}
 		batch := make([]audioRow, len(rows))
 		for i, r := range rows {
-			batch[i] = audioRow{id: r.ID, conv: r.ConversationID, ws: r.WorkspaceID, started: r.StartedAt, key: r.BlobKey, bytes: r.Bytes}
+			batch[i] = audioRow{id: r.ID, conv: r.ConversationID, started: r.StartedAt, key: r.BlobKey}
 		}
 		if err := s.deleteAudio(ctx, batch); err != nil {
 			return err
@@ -125,7 +124,7 @@ func (s *Service) deleteConversations(ctx context.Context, ids []uuid.UUID) (int
 	}
 	batch := make([]audioRow, len(rows))
 	for i, r := range rows {
-		batch[i] = audioRow{id: r.ID, conv: r.ConversationID, ws: r.WorkspaceID, started: r.StartedAt, key: r.BlobKey, bytes: r.Bytes}
+		batch[i] = audioRow{id: r.ID, conv: r.ConversationID, started: r.StartedAt, key: r.BlobKey}
 	}
 	if err := s.deleteAudio(ctx, batch); err != nil {
 		return 0, err
@@ -141,7 +140,6 @@ func (s *Service) deleteAudio(ctx context.Context, rows []audioRow) error {
 	}
 	ids := make([]uuid.UUID, 0, len(rows))
 	starts := make([]time.Time, 0, len(rows))
-	freed := map[uuid.UUID]int64{}
 	convs := map[uuid.UUID]bool{}
 	for _, r := range rows {
 		if err := s.store.Delete(ctx, r.key); err != nil {
@@ -149,7 +147,6 @@ func (s *Service) deleteAudio(ctx context.Context, rows []audioRow) error {
 			continue
 		}
 		ids, starts = append(ids, r.id), append(starts, r.started)
-		freed[r.ws] += int64(r.bytes)
 		convs[r.conv] = true
 	}
 	if len(ids) == 0 {
@@ -160,8 +157,15 @@ func (s *Service) deleteAudio(ctx context.Context, rows []audioRow) error {
 		conv = append(conv, c)
 	}
 	return s.db.Tx(ctx, func(q *sqlc.Queries) error {
-		if err := q.CrrForgetAudio(ctx, sqlc.CrrForgetAudioParams{Ids: ids, Starts: starts}); err != nil {
+		// The bytes of the keys this pass forgot, not of the rows it read: another pass over the
+		// same phrases (a deleted room's purge and retention) must not release them twice.
+		gone, err := q.CrrForgetAudio(ctx, sqlc.CrrForgetAudioParams{Ids: ids, Starts: starts})
+		if err != nil {
 			return err
+		}
+		freed := map[uuid.UUID]int64{}
+		for _, g := range gone {
+			freed[g.WorkspaceID] += int64(g.Bytes)
 		}
 		for ws, n := range freed {
 			if n == 0 {

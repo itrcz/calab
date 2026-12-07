@@ -1139,13 +1139,6 @@ test('m-home', async ({ page }) => {
   await expect(current).toHaveCount(1);
   await expect(current).toHaveAttribute('data-room', IDS.rooms.call);
   await checkpoint(page, 'm-home-in-voice');
-  // The meeting autorecord found no free slot (ADR-0181 §2): the strip's mark says it is not recording.
-  mock.dispatch({ event: { case: 'roomRecording', value: { workspaceId: IDS.workspaces.main, roomId: IDS.rooms.call, state: RoomRecordingState.NO_SLOT } } });
-  await expect(strip.getByTestId('room-crr-mark')).toHaveAttribute('data-mode', 'no-slot');
-  await expect(strip.getByTestId('room-crr-mark')).toHaveAccessibleName('Без записи: нет свободных слотов');
-  await checkpoint(page, 'm-home-in-voice-no-slot');
-  mock.dispatch({ event: { case: 'roomRecording', value: { workspaceId: IDS.workspaces.main, roomId: IDS.rooms.call, state: RoomRecordingState.STOPPED } } });
-  await expect(strip.getByTestId('room-crr-mark')).toHaveCount(0);
   await page.evaluate(() => {
     const w = window as unknown as { __calabaVoiceRecovery?: (what: string) => void };
     w.__calabaVoiceRecovery?.('recovering');
@@ -1170,6 +1163,13 @@ test('m-home', async ({ page }) => {
   await expect(strip).toContainText('Переподключение…');
   await checkpoint(page, 'm-voice-server-stall');
   await page.evaluate(() => (window as unknown as { __calabaServerDegraded?: (on: boolean) => void }).__calabaServerDegraded?.(false));
+  // The meeting autorecord found no free slot (ADR-0181 §2): the strip's mark says it is not
+  // recording (last: the line stays until a recording starts or 150 s pass).
+  await seat('connected');
+  mock.dispatch({ event: { case: 'roomRecording', value: { workspaceId: IDS.workspaces.main, roomId: IDS.rooms.call, state: RoomRecordingState.NO_SLOT } } });
+  await expect(strip.getByTestId('room-crr-mark')).toHaveAttribute('data-mode', 'no-slot');
+  await expect(strip.getByTestId('room-crr-mark')).toHaveAccessibleName('Без записи: нет свободных слотов');
+  await checkpoint(page, 'm-home-in-voice-no-slot');
 });
 
 // Bug #146: a room with an unread @mention carries the count badge, a plainly unread one only the bold name.

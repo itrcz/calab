@@ -580,10 +580,11 @@ func (q *Queries) CrrExpiredConversations(ctx context.Context, lim int32) ([]uui
 	return items, nil
 }
 
-const crrForgetAudio = `-- name: CrrForgetAudio :exec
+const crrForgetAudio = `-- name: CrrForgetAudio :many
 UPDATE crr_phrases p SET blob_key = NULL
 FROM (SELECT unnest($1::uuid[]) AS id, unnest($2::timestamptz[]) AS started_at) x
-WHERE p.id = x.id AND p.started_at = x.started_at
+WHERE p.id = x.id AND p.started_at = x.started_at AND p.blob_key IS NOT NULL
+RETURNING p.workspace_id, p.bytes
 `
 
 type CrrForgetAudioParams struct {
@@ -591,9 +592,31 @@ type CrrForgetAudioParams struct {
 	Starts []time.Time
 }
 
-func (q *Queries) CrrForgetAudio(ctx context.Context, arg CrrForgetAudioParams) error {
-	_, err := q.db.Exec(ctx, crrForgetAudio, arg.Ids, arg.Starts)
-	return err
+type CrrForgetAudioRow struct {
+	WorkspaceID uuid.UUID
+	Bytes       int32
+}
+
+// Only the keys still set are forgotten and returned: two passes over the same phrases (the purge
+// of a deleted room and the retention pass) give their bytes back to the quota once.
+func (q *Queries) CrrForgetAudio(ctx context.Context, arg CrrForgetAudioParams) ([]CrrForgetAudioRow, error) {
+	rows, err := q.db.Query(ctx, crrForgetAudio, arg.Ids, arg.Starts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CrrForgetAudioRow{}
+	for rows.Next() {
+		var i CrrForgetAudioRow
+		if err := rows.Scan(&i.WorkspaceID, &i.Bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const crrForgetTransientAudio = `-- name: CrrForgetTransientAudio :exec

@@ -112,7 +112,7 @@ describe('recording state from READY and ROOM_RECORDING', () => {
     expect(withEvent({}, rec('r1', '', RoomRecordingState.NO_SLOT))).toEqual({});
     expect(withNoSlot(one, rec('r2', 'b', RoomRecordingState.STOPPED), 2000)).toBe(one);
     expect(withNoSlot(one, rec('r1', 'a', RoomRecordingState.ACTIVE), 2000)).toEqual({});
-    expect(withNoSlot(one, rec('r1', 'a', RoomRecordingState.STOPPED), 2000)).toEqual({});
+    expect(withNoSlot(one, rec('r1', 'a', RoomRecordingState.STOPPED), 2000)).toBe(one);
     expect(withNoSlot(one, rec('r1', '', RoomRecordingState.NO_SLOT), 61_000)).toEqual({ r1: 61_000 + NO_SLOT_MS });
     expect(withoutExpired(one, 1000 + NO_SLOT_MS - 1)).toBe(one);
     expect(withoutExpired(one, 1000 + NO_SLOT_MS)).toEqual({});

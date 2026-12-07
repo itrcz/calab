@@ -295,10 +295,13 @@ SELECT p.id, p.started_at, p.workspace_id, p.conversation_id, p.blob_key::text A
 FROM crr_phrases p
 WHERE p.conversation_id = ANY (sqlc.arg('ids')::uuid[]) AND p.blob_key IS NOT NULL;
 
--- name: CrrForgetAudio :exec
+-- name: CrrForgetAudio :many
+-- Only the keys still set are forgotten and returned: two passes over the same phrases (the purge
+-- of a deleted room and the retention pass) give their bytes back to the quota once.
 UPDATE crr_phrases p SET blob_key = NULL
 FROM (SELECT unnest(sqlc.arg('ids')::uuid[]) AS id, unnest(sqlc.arg('starts')::timestamptz[]) AS started_at) x
-WHERE p.id = x.id AND p.started_at = x.started_at;
+WHERE p.id = x.id AND p.started_at = x.started_at AND p.blob_key IS NOT NULL
+RETURNING p.workspace_id, p.bytes;
 
 -- name: CrrMarkAudioDeleted :exec
 UPDATE crr_conversations c SET audio_deleted_at = now()

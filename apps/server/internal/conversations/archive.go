@@ -513,7 +513,7 @@ func (s *Service) deleteConversation(w http.ResponseWriter, r *http.Request) err
 		}
 		batch := make([]audioRow, len(rows))
 		for i, x := range rows {
-			batch[i] = audioRow{id: x.ID, conv: x.ConversationID, ws: x.WorkspaceID, started: x.StartedAt, key: x.BlobKey, bytes: x.Bytes}
+			batch[i] = audioRow{id: x.ID, conv: x.ConversationID, started: x.StartedAt, key: x.BlobKey}
 		}
 		if err := s.deleteAudio(ctx, batch); err != nil {
 			return err
