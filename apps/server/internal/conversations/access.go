@@ -139,6 +139,25 @@ func (b *Bound) allHeard(c string) string {
 	return "(" + b.someHeard(c) + " AND NOT EXISTS (SELECT 1 FROM crr_phrases ap WHERE ap.conversation_id = " + c + ".id AND NOT " + b.heard("ap") + "))"
 }
 
+// HeardSpan is a LATERAL join (alias hspan) of what a reader who reads only what they heard
+// knows of conversation c (ADR-0181 §6.4): hspan.started — the start of the first remark they
+// heard, hspan.ended — the end of the last, hspan.speech_ms — their duration. The bounds of the
+// whole conversation are not theirs: a partial participant must not learn how long it went on
+// without them. NULL in a room the reader reads in full or whose times they manage (Full,
+// Times) — and for a reader who heard nothing; the caller falls back to the conversation's own
+// columns there (SeenStart, SeenSpeech).
+func (b *Bound) HeardSpan(c string) string {
+	return " LEFT JOIN LATERAL (SELECT min(hs.started_at) AS started, max(hs.started_at + hs.duration_ms * interval '1 millisecond') AS ended," +
+		" sum(hs.duration_ms)::bigint AS speech_ms FROM crr_phrases hs WHERE NOT (" + c + ".room_id = ANY(" + b.F() + ") OR " + c + ".room_id = ANY(" + b.T() + "))" +
+		" AND hs.conversation_id = " + c + ".id AND hs.room_id = ANY(" + b.H() + ") AND " + b.heard("hs") + ") hspan ON true"
+}
+
+// SeenStart is the start of conversation c as the reader may know it (needs HeardSpan).
+func SeenStart(c string) string { return "coalesce(hspan.started, " + c + ".started_at)" }
+
+// SeenSpeech is the speech of conversation c as the reader may know it (needs HeardSpan).
+func SeenSpeech(c string) string { return "coalesce(hspan.speech_ms, " + c + ".speech_ms)" }
+
 // Readable is the condition that the reader may read something of conversation c (crr_conversations) — all of it, or
 // the remarks they heard. Deleted conversations never.
 func (b *Bound) Readable(c string) string {

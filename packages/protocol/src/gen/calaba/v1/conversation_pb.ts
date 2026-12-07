@@ -230,8 +230,8 @@ export const GetConversationResponseSchema: GenMessage<GetConversationResponse> 
  * A conversation of a room was opened, closed, summarized, lost its audio or was deleted
  * (ADR-0181 §11): to those who may see it — VIEW_CONVERSATIONS or MANAGE_RECORDINGS in the room,
  * and its participants (never guests or bots). conversation carries the times and the status
- * only (access TIMES, no people or text): a client that shows it asks
- * GET /api/conversations/{id} again.
+ * only (access TIMES, no people or text) — to a participant without either right the status
+ * only, no times: a client that shows it asks GET /api/conversations/{id} again.
  *
  * @generated from message calaba.v1.RoomConversation
  */
@@ -332,7 +332,8 @@ export enum ConversationAccess {
   FULL = 1,
 
   /**
-   * A participant who heard a part: only those remarks (and their audio), no summary.
+   * A participant who heard a part: only those remarks (and their audio), no summary; the
+   * times (started_at, ended_at, speech_ms) are those of the remarks heard.
    *
    * @generated from enum value: CONVERSATION_ACCESS_PARTIAL = 2;
    */

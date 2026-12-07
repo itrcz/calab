@@ -62,7 +62,7 @@ func (s *Service) conversations(ctx context.Context, tx pgx.Tx, req *request, sc
 	var a boards.Args
 	b := v.Bind(a.Add)
 	tsq := a.Add(req.q.TS)
-	from := " FROM crr_phrases p JOIN crr_conversations c ON c.id = p.conversation_id WHERE " + phraseVector + " @@ " + searchq.TSQuery(tsq) +
+	from := " FROM crr_phrases p JOIN crr_conversations c ON c.id = p.conversation_id" + b.HeardSpan("c") + " WHERE " + phraseVector + " @@ " + searchq.TSQuery(tsq) +
 		" AND p.room_id = ANY(" + a.Add(rooms) + "::uuid[]) AND c.deleted_at IS NULL AND " + b.Remark("p")
 	from += convFilterSQL(req, b, "p.started_at", &a)
 	if req.cur == nil {
@@ -74,7 +74,8 @@ func (s *Service) conversations(ctx context.Context, tx pgx.Tx, req *request, sc
 	}
 	from += newer("p.id", false, req, &a)
 	opts := a.Add(searchq.HeadlineOptions)
-	sql := "SELECT p.id, p.conversation_id, p.room_id, p.workspace_id, p.author_user_id, p.started_at, c.speech_ms, " +
+	// The speech a partial participant heard, not the whole conversation's (ADR-0181 §6.4).
+	sql := "SELECT p.id, p.conversation_id, p.room_id, p.workspace_id, p.author_user_id, p.started_at, " + conversations.SeenSpeech("c") + ", " +
 		searchq.Headline("coalesce(p.text, '')", tsq, opts) + from + " ORDER BY p.id DESC LIMIT " + strconv.Itoa(req.limit+1)
 	type row struct {
 		id, conv, room, ws uuid.UUID
@@ -124,8 +125,8 @@ func convFilterSQL(req *request, b *conversations.Bound, at string, a *boards.Ar
 func (s *Service) conversationList(ctx context.Context, tx pgx.Tx, req *request, sc *scope, v conversations.Viewer, rooms []uuid.UUID, sec *v1.SearchSection) error {
 	var a boards.Args
 	b := v.Bind(a.Add)
-	from := " FROM crr_conversations c WHERE c.workspace_id = ANY(" + a.Add(sc.workspaceIDs()) + "::uuid[]) AND c.room_id = ANY(" + a.Add(rooms) + "::uuid[]) AND " + b.Readable("c")
-	from += convFilterSQL(req, b, "c.started_at", &a)
+	from := " FROM crr_conversations c" + b.HeardSpan("c") + " WHERE c.workspace_id = ANY(" + a.Add(sc.workspaceIDs()) + "::uuid[]) AND c.room_id = ANY(" + a.Add(rooms) + "::uuid[]) AND " + b.Readable("c")
+	from += convFilterSQL(req, b, conversations.SeenStart("c"), &a)
 	if req.cur == nil {
 		var n int64
 		if err := tx.QueryRow(ctx, "SELECT count(*) FROM (SELECT 1"+from+" LIMIT "+strconv.Itoa(candidateCap)+") x", a.Values()...).Scan(&n); err != nil {
@@ -134,7 +135,8 @@ func (s *Service) conversationList(ctx context.Context, tx pgx.Tx, req *request,
 		total(req, sec, n)
 	}
 	from += newer("c.id", false, req, &a)
-	sql := "SELECT c.id, c.room_id, c.workspace_id, c.started_at, c.speech_ms, " + b.Access("c") + ", coalesce(c.summary, '')" + from +
+	// A partial participant's start and speech are those of what they heard (ADR-0181 §6.4).
+	sql := "SELECT c.id, c.room_id, c.workspace_id, " + conversations.SeenStart("c") + ", " + conversations.SeenSpeech("c") + ", " + b.Access("c") + ", coalesce(c.summary, '')" + from +
 		" ORDER BY c.id DESC LIMIT " + strconv.Itoa(req.limit+1)
 	type row struct {
 		id, room, ws uuid.UUID
