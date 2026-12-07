@@ -269,6 +269,7 @@ export const ruBoards = {
   'boards.anyCond': 'Любое условие',
   'boards.anyHint': 'Переключить: все условия / любое',
   'boards.nValues': '{first} и ещё {n}',
+  'boards.moreConds': 'Ещё {n}',
   'boards.textPlaceholder': 'Слова заголовка, описания или ключ',
   'boards.quick.approval': 'Ждут моего согласования',
   'boards.me': 'Я',

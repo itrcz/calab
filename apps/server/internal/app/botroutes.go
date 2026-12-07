@@ -58,9 +58,11 @@ var botRouteGroups = []botRouteGroup{
 		"PUT /api/workspaces/{id}/calendar-subscription",
 		"DELETE /api/workspaces/{id}/calendar-subscription",
 	}},
-	{access: botDeny, why: "the archive of recorded conversations (ADR-0181 §6.4, §12.6): never a bot, as itself or on behalf of its owner — VIEW_CONVERSATIONS is never a bot's, whatever its roles", routes: []string{
+	{access: botDeny, why: "reading the archive of recorded conversations (ADR-0181 §6.4, §12.6): never a bot as itself — VIEW_CONVERSATIONS is never a bot's, whatever its roles; on behalf of a person only with that person's own `conversations` grant (conversations.Granted, ADR-0181 addendum 2026-12-07), read-only", routes: []string{
 		"GET /api/rooms/{id}/conversations",
 		"GET /api/conversations/{id}",
+	}},
+	{access: botDeny, why: "the audio and the deletion of recorded conversations (ADR-0181 §6.3, §6.4): never a bot, as itself or on behalf of anyone — VIEW_CONVERSATIONS and MANAGE_RECORDINGS of the archive are people's, the agents' scope is the text only", routes: []string{
 		"GET /api/conversations/{id}/remarks/{rid}/audio",
 		"DELETE /api/conversations/{id}",
 	}},
@@ -591,6 +593,7 @@ var botRouteGroups = []botRouteGroup{
 	// ---------------------------------------------------------------- deny: people only
 	{access: botDeny, why: "account security: a bot has no password, email, sessions, push devices or nickname of its own; it authenticates with its token only (ADR-0031 §2)", routes: []string{
 		"GET /api/me/sessions",
+		"PATCH /api/me/sessions/{id}",
 		"DELETE /api/me/sessions/{id}",
 		"PATCH /api/me/password",
 		"PATCH /api/me/email",
@@ -973,6 +976,10 @@ const (
 var onBehalfRoutes = withGroupOnBehalf(map[string]onBehalfAccess{
 	// a person's decision (ADR-0049, ADR-0051 §5)
 	"POST /api/tasks/{id}/approval": onBehalfOpen,
+	// the person's archive of recorded conversations, read-only, only with their own
+	// `conversations` grant (conversations.Granted; ADR-0181 addendum 2026-12-07)
+	"GET /api/rooms/{id}/conversations": onBehalfOpen,
+	"GET /api/conversations/{id}":       onBehalfOpen,
 	// the owner's account: the profile and its picture are the person's
 	"PATCH /api/me":       onBehalfClosed,
 	"POST /api/me/avatar": onBehalfClosed,

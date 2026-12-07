@@ -42,7 +42,13 @@ type packet struct {
 	Data          []byte    // the Opus packet (copied by the segmenter)
 	Speech        bool      // passed the gate
 	ActiveSpeaker bool      // LiveKit counted the author as an active speaker around At
+	Resync        bool      // the stream restarted here (reorder): its timestamps start anew
 }
+
+// resyncSamples: a packet whose timestamp is behind the stream by more than the longest Opus
+// packet (120 ms) is not a duplicate but a sender whose clock restarted; the stream resyncs to
+// it instead of dropping every packet as late until the old position is reached again.
+const resyncSamples = 5760
 
 // Close reasons.
 const (
@@ -97,6 +103,7 @@ type segmenter struct {
 
 	Late      int // packets behind the stream position (reordered or duplicated), dropped
 	Malformed int // packets that are not Opus
+	Resyncs   int // timestamp discontinuities taken as a new stream position
 }
 
 func newSegmenter(c segConfig) *segmenter {
@@ -116,9 +123,13 @@ func (s *segmenter) Push(p packet) []phrase {
 		return nil
 	}
 	var out []phrase
-	if s.haveTS {
+	if s.haveTS && p.Resync {
+		s.Resyncs++ // the time between is unknown: no fill; the wall clock closes a long pause
+	} else if s.haveTS {
 		d := int64(int32(p.TS - s.nextTS)) //nolint:gosec // RTP timestamps wrap: the signed distance
 		switch {
+		case d < -resyncSamples:
+			s.Resyncs++
 		case d < 0:
 			s.Late++
 			return nil
@@ -129,9 +140,7 @@ func (s *segmenter) Push(p packet) []phrase {
 		case d > 0 && s.cur == nil && d > int64(s.preroll):
 			s.resetRing()
 		case d > 0:
-			for range d / frameSamples {
-				s.add(frame{data: silenceFrame(s.stereo), samples: frameSamples, filled: true}, p.At, &out)
-			}
+			s.fill(int(d), p.At, &out)
 		}
 	}
 	s.haveTS, s.nextTS = true, p.TS+uint32(n) //nolint:gosec // n ≤ 5760
@@ -139,6 +148,13 @@ func (s *segmenter) Push(p packet) []phrase {
 	f := frame{data: append([]byte(nil), p.Data...), samples: n, speech: p.Speech, as: p.Speech && p.ActiveSpeaker}
 	s.add(f, p.At, &out)
 	return out
+}
+
+// fill adds silence for n samples of lost packets (exactly: 20 ms frames, then shorter ones).
+func (s *segmenter) fill(n int, at time.Time, out *[]phrase) {
+	silenceFill(n, s.stereo, func(data []byte, samples int) {
+		s.add(frame{data: data, samples: samples, filled: true}, at, out)
+	})
 }
 
 func (s *segmenter) add(f frame, at time.Time, out *[]phrase) {

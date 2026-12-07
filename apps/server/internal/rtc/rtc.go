@@ -298,8 +298,10 @@ func (s *Service) join(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	grant := s.grant(r.Context(), room.WorkspaceID, id.UserID, acc.Bits, slot)
+	grant.Bot = id.IsBot
 	tok, err := JoinToken(s.cfg.APIKey, s.cfg.Secret, name, identity,
-		s.displayName(r.Context(), room.WorkspaceID, id.UserID), s.grant(r.Context(), room.WorkspaceID, id.UserID, acc.Bits, slot), TokenTTL)
+		s.displayName(r.Context(), room.WorkspaceID, id.UserID), grant, TokenTTL)
 	if err != nil {
 		return err
 	}

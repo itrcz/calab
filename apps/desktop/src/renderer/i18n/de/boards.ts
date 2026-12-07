@@ -266,6 +266,7 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.anyCond': 'Jeder Zustand',
   'boards.anyHint': 'Umschalten: alle Bedingungen / alle',
   'boards.nValues': '{first} und {n} mehr',
+  'boards.moreConds': '{n} weitere',
   'boards.textPlaceholder': 'Wörter des Titels, der Beschreibung oder des Schlüssels',
   'boards.quick.approval': 'Ich warte auf meine Zustimmung',
   'boards.me': 'Ich',

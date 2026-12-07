@@ -663,6 +663,7 @@ type Bot struct {
 	RevokedAt           *time.Time
 	ActsAsOwner         bool
 	ActsAsOwnerSince    *time.Time
+	OwnerConversations  bool
 }
 
 type BotBlock struct {
@@ -691,10 +692,11 @@ type BotContactShare struct {
 }
 
 type BotDelegation struct {
-	WorkspaceID uuid.UUID
-	BotID       uuid.UUID
-	UserID      uuid.UUID
-	Since       time.Time
+	WorkspaceID   uuid.UUID
+	BotID         uuid.UUID
+	UserID        uuid.UUID
+	Since         time.Time
+	Conversations bool
 }
 
 type BotDelegationDecline struct {
@@ -1794,6 +1796,7 @@ type Session struct {
 	Scope                   *string
 	McpClientID             *string
 	SecondFactorAt          *time.Time
+	McpConversations        bool
 }
 
 type SessionWorkspaceAssurance struct {

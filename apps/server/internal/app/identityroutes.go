@@ -157,6 +157,7 @@ var identityRoutes = map[string]identityScope{
 	"DELETE /api/me/caldav":                                                             scopeGlobal,
 	"DELETE /api/me/external-events":                                                    scopeGlobal,
 	"DELETE /api/me/sessions/{id}":                                                      scopeGlobal,
+	"PATCH /api/me/sessions/{id}":                                                       scopeGlobal, // the `conversations` scope of an MCP connection (ADR-0181 addendum)
 	"DELETE /api/me/sticker-packs/{id}":                                                 scopeGlobal,
 	"DELETE /api/messages/{id}":                                                         scopeMessage,
 	"DELETE /api/messages/{id}/pin":                                                     scopeMessage,

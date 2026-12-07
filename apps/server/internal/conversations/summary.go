@@ -147,11 +147,18 @@ func (s *Service) names(ctx context.Context, ws uuid.UUID, phrases []sqlc.CrrPhr
 			ids = append(ids, *p.AuthorUserID)
 		}
 	}
+	return Names(ctx, s.db.Q, ws, ids)
+}
+
+// Names are the labels of people in workspace ws as transcripts name them (ADR-0170 §9): the
+// nickname in the workspace, else the display name; a deleted account — deletedLabel. An id
+// without a user is missing (the caller says unknownLabel).
+func Names(ctx context.Context, q *sqlc.Queries, ws uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]string, error) {
 	out := make(map[uuid.UUID]string, len(ids))
 	if len(ids) == 0 {
 		return out, nil
 	}
-	rows, err := s.db.Q.CrrAuthorNames(ctx, sqlc.CrrAuthorNamesParams{WorkspaceID: ws, Ids: ids})
+	rows, err := q.CrrAuthorNames(ctx, sqlc.CrrAuthorNamesParams{WorkspaceID: ws, Ids: ids})
 	if err != nil {
 		return nil, err
 	}

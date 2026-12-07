@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/livekit/protocol/livekit"
+
+	"github.com/calaba/calaba/server/internal/rtc"
 )
 
 const (
@@ -100,17 +102,58 @@ func TestConfigPerson(t *testing.T) {
 		{userA, std, false},
 	}
 	for _, x := range cases {
-		if _, ok := c.person(x.id, x.kind); ok != x.want {
+		if _, ok := c.person(x.id, x.kind, nil); ok != x.want {
 			t.Errorf("person(%s, %v) = %v", x.id, x.kind, ok)
 		}
 	}
 	e["RECORDER_RECORD_SIP"] = "1"
 	e["RECORDER_SKIP_USERS"] = userA
 	c, _ = loadConfig(envOf(e))
-	if k, ok := c.person("sip:"+sessA, sip); !ok || k != "sip" {
+	if k, ok := c.person("sip:"+sessA, sip, nil); !ok || k != "sip" {
 		t.Error("RECORDER_RECORD_SIP=1 records phone lines")
 	}
-	if _, ok := c.person(userA+":"+sessA, std); ok {
+	if _, ok := c.person(userA+":"+sessA, std, nil); ok {
 		t.Error("RECORDER_SKIP_USERS")
+	}
+}
+
+// A bot's voice connection carries rtc.AttrBot: never recorded, never keeps the recorder in a
+// room, without RECORDER_SKIP_USERS (ADR-0181 §3.2).
+func TestConfigSkipsBots(t *testing.T) {
+	if attrBot != rtc.AttrBot {
+		t.Fatalf("attrBot %q != rtc.AttrBot %q", attrBot, rtc.AttrBot)
+	}
+	c, _ := loadConfig(envOf(baseEnv()))
+	bot := map[string]string{rtc.AttrBot: "1"}
+	std := livekit.ParticipantInfo_STANDARD
+	if _, ok := c.person(userA+":"+sessA, std, bot); ok {
+		t.Error("a bot is recorded")
+	}
+	if anyone(userA+":"+sessA, std, bot) {
+		t.Error("a bot counts as a person in the room")
+	}
+	if _, ok := c.person(userA+":"+sessA, std, map[string]string{"other": "1"}); !ok {
+		t.Error("other attributes are not a bot")
+	}
+	if !anyone(userA+":"+sessA, std, nil) {
+		t.Error("a person")
+	}
+}
+
+func TestConfigMetricsAddrLoopback(t *testing.T) {
+	for addr, ok := range map[string]bool{
+		"127.0.0.1:9467": true, "localhost:9467": true, "[::1]:9467": true, "": true,
+		":9467": false, "0.0.0.0:9467": false, "10.0.0.5:9467": false, "[::]:9467": false, "9467": false,
+	} {
+		e := baseEnv()
+		e["RECORDER_METRICS_ADDR"] = addr
+		if _, err := loadConfig(envOf(e)); (err == nil) != ok {
+			t.Errorf("RECORDER_METRICS_ADDR=%q: err = %v, want ok=%v", addr, err, ok)
+		}
+	}
+	e := baseEnv()
+	e["RECORDER_METRICS_ADDR"], e["RECORDER_METRICS_PUBLIC"] = ":9467", "1"
+	if c, err := loadConfig(envOf(e)); err != nil || c.metricsAddr != ":9467" {
+		t.Errorf("RECORDER_METRICS_PUBLIC=1: %v", err)
 	}
 }

@@ -27,10 +27,28 @@ func (q *Queries) BlockBot(ctx context.Context, arg BlockBotParams) error {
 	return err
 }
 
+const botOwnerConversations = `-- name: BotOwnerConversations :one
+SELECT coalesce((SELECT acts_as_owner AND owner_conversations FROM bots
+    WHERE user_id = $1 AND owner_user_id = $2), false)::boolean
+`
+
+type BotOwnerConversationsParams struct {
+	BotID  uuid.UUID
+	UserID uuid.UUID
+}
+
+// Whether the bot, acting on behalf of its owner user_id, may read the owner's conversations.
+func (q *Queries) BotOwnerConversations(ctx context.Context, arg BotOwnerConversationsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, botOwnerConversations, arg.BotID, arg.UserID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const botWebhookFailing = `-- name: BotWebhookFailing :one
 UPDATE bots SET webhook_failing_since = coalesce(webhook_failing_since, now()), webhook_last_error = $2
 WHERE user_id = $1
-RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since
+RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations
 `
 
 type BotWebhookFailingParams struct {
@@ -60,6 +78,7 @@ func (q *Queries) BotWebhookFailing(ctx context.Context, arg BotWebhookFailingPa
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }
@@ -126,7 +145,7 @@ const clearBotWebhook = `-- name: ClearBotWebhook :one
 UPDATE bots SET webhook_url = NULL, webhook_secret_enc = NULL, webhook_disabled_at = NULL,
     webhook_failing_since = NULL, webhook_last_error = ''
 WHERE user_id = $1
-RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since
+RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations
 `
 
 func (q *Queries) ClearBotWebhook(ctx context.Context, userID uuid.UUID) (Bot, error) {
@@ -151,6 +170,7 @@ func (q *Queries) ClearBotWebhook(ctx context.Context, userID uuid.UUID) (Bot, e
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }
@@ -192,7 +212,7 @@ func (q *Queries) CountWorkspaceBots(ctx context.Context, workspaceID uuid.UUID)
 const createBot = `-- name: CreateBot :one
 INSERT INTO bots (user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since
+RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations
 `
 
 type CreateBotParams struct {
@@ -237,6 +257,7 @@ func (q *Queries) CreateBot(ctx context.Context, arg CreateBotParams) (Bot, erro
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }
@@ -350,7 +371,7 @@ func (q *Queries) DeleteUserOverridesEverywhere(ctx context.Context, userID stri
 
 const disableBotWebhook = `-- name: DisableBotWebhook :one
 UPDATE bots SET webhook_disabled_at = now() WHERE user_id = $1 AND webhook_disabled_at IS NULL
-RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since
+RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations
 `
 
 func (q *Queries) DisableBotWebhook(ctx context.Context, userID uuid.UUID) (Bot, error) {
@@ -375,6 +396,7 @@ func (q *Queries) DisableBotWebhook(ctx context.Context, userID uuid.UUID) (Bot,
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }
@@ -421,7 +443,7 @@ func (q *Queries) FailPendingWebhookDeliveries(ctx context.Context, arg FailPend
 }
 
 const getBot = `-- name: GetBot :one
-SELECT user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since FROM bots WHERE user_id = $1
+SELECT user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations FROM bots WHERE user_id = $1
 `
 
 func (q *Queries) GetBot(ctx context.Context, userID uuid.UUID) (Bot, error) {
@@ -446,6 +468,7 @@ func (q *Queries) GetBot(ctx context.Context, userID uuid.UUID) (Bot, error) {
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }
@@ -469,7 +492,7 @@ func (q *Queries) GetBotAuth(ctx context.Context, userID uuid.UUID) (GetBotAuthR
 }
 
 const getBotByUsername = `-- name: GetBotByUsername :one
-SELECT b.user_id, b.owner_user_id, b.workspace_id, b.username, b.description, b.token_id, b.token_hash, b.token_prefix, b.webhook_url, b.webhook_secret_enc, b.webhook_disabled_at, b.webhook_failing_since, b.webhook_last_ok_at, b.webhook_last_error, b.created_at, b.revoked_at, b.acts_as_owner, b.acts_as_owner_since, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at, u.board_sidebar_hidden, u.board_sidebar_counted, u.board_sidebar_order FROM bots b JOIN users u ON u.id = b.user_id WHERE b.username = $1
+SELECT b.user_id, b.owner_user_id, b.workspace_id, b.username, b.description, b.token_id, b.token_hash, b.token_prefix, b.webhook_url, b.webhook_secret_enc, b.webhook_disabled_at, b.webhook_failing_since, b.webhook_last_ok_at, b.webhook_last_error, b.created_at, b.revoked_at, b.acts_as_owner, b.acts_as_owner_since, b.owner_conversations, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at, u.board_sidebar_hidden, u.board_sidebar_counted, u.board_sidebar_order FROM bots b JOIN users u ON u.id = b.user_id WHERE b.username = $1
 `
 
 type GetBotByUsernameRow struct {
@@ -499,6 +522,7 @@ func (q *Queries) GetBotByUsername(ctx context.Context, username string) (GetBot
 		&i.Bot.RevokedAt,
 		&i.Bot.ActsAsOwner,
 		&i.Bot.ActsAsOwnerSince,
+		&i.Bot.OwnerConversations,
 		&i.User.ID,
 		&i.User.Email,
 		&i.User.PasswordHash,
@@ -547,7 +571,7 @@ func (q *Queries) GetBotByUsername(ctx context.Context, username string) (GetBot
 }
 
 const getBotForUpdate = `-- name: GetBotForUpdate :one
-SELECT user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since FROM bots WHERE user_id = $1 FOR UPDATE
+SELECT user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations FROM bots WHERE user_id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetBotForUpdate(ctx context.Context, userID uuid.UUID) (Bot, error) {
@@ -572,12 +596,13 @@ func (q *Queries) GetBotForUpdate(ctx context.Context, userID uuid.UUID) (Bot, e
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }
 
 const getBotWithUser = `-- name: GetBotWithUser :one
-SELECT b.user_id, b.owner_user_id, b.workspace_id, b.username, b.description, b.token_id, b.token_hash, b.token_prefix, b.webhook_url, b.webhook_secret_enc, b.webhook_disabled_at, b.webhook_failing_since, b.webhook_last_ok_at, b.webhook_last_error, b.created_at, b.revoked_at, b.acts_as_owner, b.acts_as_owner_since, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at, u.board_sidebar_hidden, u.board_sidebar_counted, u.board_sidebar_order FROM bots b JOIN users u ON u.id = b.user_id WHERE b.user_id = $1
+SELECT b.user_id, b.owner_user_id, b.workspace_id, b.username, b.description, b.token_id, b.token_hash, b.token_prefix, b.webhook_url, b.webhook_secret_enc, b.webhook_disabled_at, b.webhook_failing_since, b.webhook_last_ok_at, b.webhook_last_error, b.created_at, b.revoked_at, b.acts_as_owner, b.acts_as_owner_since, b.owner_conversations, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at, u.board_sidebar_hidden, u.board_sidebar_counted, u.board_sidebar_order FROM bots b JOIN users u ON u.id = b.user_id WHERE b.user_id = $1
 `
 
 type GetBotWithUserRow struct {
@@ -607,6 +632,7 @@ func (q *Queries) GetBotWithUser(ctx context.Context, userID uuid.UUID) (GetBotW
 		&i.Bot.RevokedAt,
 		&i.Bot.ActsAsOwner,
 		&i.Bot.ActsAsOwnerSince,
+		&i.Bot.OwnerConversations,
 		&i.User.ID,
 		&i.User.Email,
 		&i.User.PasswordHash,
@@ -973,7 +999,7 @@ func (q *Queries) ListWorkspaceBotIDs(ctx context.Context, workspaceID uuid.UUID
 }
 
 const listWorkspaceBots = `-- name: ListWorkspaceBots :many
-SELECT b.user_id, b.owner_user_id, b.workspace_id, b.username, b.description, b.token_id, b.token_hash, b.token_prefix, b.webhook_url, b.webhook_secret_enc, b.webhook_disabled_at, b.webhook_failing_since, b.webhook_last_ok_at, b.webhook_last_error, b.created_at, b.revoked_at, b.acts_as_owner, b.acts_as_owner_since, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at, u.board_sidebar_hidden, u.board_sidebar_counted, u.board_sidebar_order FROM workspace_members m
+SELECT b.user_id, b.owner_user_id, b.workspace_id, b.username, b.description, b.token_id, b.token_hash, b.token_prefix, b.webhook_url, b.webhook_secret_enc, b.webhook_disabled_at, b.webhook_failing_since, b.webhook_last_ok_at, b.webhook_last_error, b.created_at, b.revoked_at, b.acts_as_owner, b.acts_as_owner_since, b.owner_conversations, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at, u.board_sidebar_hidden, u.board_sidebar_counted, u.board_sidebar_order FROM workspace_members m
 JOIN bots b ON b.user_id = m.user_id
 JOIN users u ON u.id = b.user_id
 WHERE m.workspace_id = $1
@@ -1014,6 +1040,7 @@ func (q *Queries) ListWorkspaceBots(ctx context.Context, workspaceID uuid.UUID) 
 			&i.Bot.RevokedAt,
 			&i.Bot.ActsAsOwner,
 			&i.Bot.ActsAsOwnerSince,
+			&i.Bot.OwnerConversations,
 			&i.User.ID,
 			&i.User.Email,
 			&i.User.PasswordHash,
@@ -1158,7 +1185,7 @@ func (q *Queries) RemoveUserEverywhere(ctx context.Context, userID uuid.UUID) ([
 const revokeBotToken = `-- name: RevokeBotToken :one
 UPDATE bots SET token_id = NULL, token_hash = NULL, token_prefix = '', revoked_at = now()
 WHERE user_id = $1
-RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since
+RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations
 `
 
 func (q *Queries) RevokeBotToken(ctx context.Context, userID uuid.UUID) (Bot, error) {
@@ -1183,6 +1210,7 @@ func (q *Queries) RevokeBotToken(ctx context.Context, userID uuid.UUID) (Bot, er
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }
@@ -1190,9 +1218,10 @@ func (q *Queries) RevokeBotToken(ctx context.Context, userID uuid.UUID) (Bot, er
 const setBotActsAsOwner = `-- name: SetBotActsAsOwner :one
 UPDATE bots SET acts_as_owner = $1::boolean,
     acts_as_owner_since = CASE WHEN NOT $1::boolean THEN NULL
-        WHEN acts_as_owner THEN acts_as_owner_since ELSE now() END
+        WHEN acts_as_owner THEN acts_as_owner_since ELSE now() END,
+    owner_conversations = owner_conversations AND $1::boolean
 WHERE user_id = $2
-RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since
+RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations
 `
 
 type SetBotActsAsOwnerParams struct {
@@ -1201,6 +1230,8 @@ type SetBotActsAsOwnerParams struct {
 }
 
 // ADR-0106: the owner's switch; since = when it was turned on (kept while it stays on).
+// Turning it off also takes back the `conversations` scope (ADR-0181 addendum): turning it on
+// again never brings the archive back without the owner's new grant.
 func (q *Queries) SetBotActsAsOwner(ctx context.Context, arg SetBotActsAsOwnerParams) (Bot, error) {
 	row := q.db.QueryRow(ctx, setBotActsAsOwner, arg.On, arg.UserID)
 	var i Bot
@@ -1223,6 +1254,47 @@ func (q *Queries) SetBotActsAsOwner(ctx context.Context, arg SetBotActsAsOwnerPa
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
+	)
+	return i, err
+}
+
+const setBotOwnerConversations = `-- name: SetBotOwnerConversations :one
+UPDATE bots SET owner_conversations = $1::boolean
+WHERE user_id = $2 AND (acts_as_owner OR NOT $1::boolean)
+RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations
+`
+
+type SetBotOwnerConversationsParams struct {
+	On     bool
+	UserID uuid.UUID
+}
+
+// The owner's `conversations` scope for their bot on their behalf (ADR-0181 addendum): only while
+// acts_as_owner is on (no row otherwise).
+func (q *Queries) SetBotOwnerConversations(ctx context.Context, arg SetBotOwnerConversationsParams) (Bot, error) {
+	row := q.db.QueryRow(ctx, setBotOwnerConversations, arg.On, arg.UserID)
+	var i Bot
+	err := row.Scan(
+		&i.UserID,
+		&i.OwnerUserID,
+		&i.WorkspaceID,
+		&i.Username,
+		&i.Description,
+		&i.TokenID,
+		&i.TokenHash,
+		&i.TokenPrefix,
+		&i.WebhookUrl,
+		&i.WebhookSecretEnc,
+		&i.WebhookDisabledAt,
+		&i.WebhookFailingSince,
+		&i.WebhookLastOkAt,
+		&i.WebhookLastError,
+		&i.CreatedAt,
+		&i.RevokedAt,
+		&i.ActsAsOwner,
+		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }
@@ -1230,7 +1302,7 @@ func (q *Queries) SetBotActsAsOwner(ctx context.Context, arg SetBotActsAsOwnerPa
 const setBotToken = `-- name: SetBotToken :one
 UPDATE bots SET token_id = $2, token_hash = $3, token_prefix = $4, revoked_at = NULL
 WHERE user_id = $1
-RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since
+RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations
 `
 
 type SetBotTokenParams struct {
@@ -1267,6 +1339,7 @@ func (q *Queries) SetBotToken(ctx context.Context, arg SetBotTokenParams) (Bot, 
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }
@@ -1275,7 +1348,7 @@ const setBotWebhook = `-- name: SetBotWebhook :one
 UPDATE bots SET webhook_url = $2, webhook_secret_enc = $3, webhook_disabled_at = NULL,
     webhook_failing_since = NULL, webhook_last_error = ''
 WHERE user_id = $1
-RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since
+RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations
 `
 
 type SetBotWebhookParams struct {
@@ -1306,6 +1379,7 @@ func (q *Queries) SetBotWebhook(ctx context.Context, arg SetBotWebhookParams) (B
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }
@@ -1364,7 +1438,7 @@ func (q *Queries) UnblockBot(ctx context.Context, arg UnblockBotParams) error {
 
 const updateBotDescription = `-- name: UpdateBotDescription :one
 UPDATE bots SET description = $2 WHERE user_id = $1
-RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since
+RETURNING user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations
 `
 
 type UpdateBotDescriptionParams struct {
@@ -1394,6 +1468,7 @@ func (q *Queries) UpdateBotDescription(ctx context.Context, arg UpdateBotDescrip
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }

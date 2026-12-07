@@ -684,7 +684,7 @@ func (q *Queries) CreateProductAdminGrant(ctx context.Context, arg CreateProduct
 
 const createScopedIdentitySession = `-- name: CreateScopedIdentitySession :one
 INSERT INTO sessions(user_id,refresh_token_hash,device_name,ip,user_agent,expires_at,authority_kind,authority_workspace_id,authority_connection_id,recovery_authenticated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at, mcp_conversations
 `
 
 type CreateScopedIdentitySessionParams struct {
@@ -740,6 +740,7 @@ func (q *Queries) CreateScopedIdentitySession(ctx context.Context, arg CreateSco
 		&i.Scope,
 		&i.McpClientID,
 		&i.SecondFactorAt,
+		&i.McpConversations,
 	)
 	return i, err
 }
@@ -1141,7 +1142,7 @@ func (q *Queries) GetIdentityConnectionForUpdate(ctx context.Context, arg GetIde
 }
 
 const getIdentityGateState = `-- name: GetIdentityGateState :one
-SELECT s.id, s.user_id, s.refresh_token_hash, s.prev_refresh_token_hash, s.rotated_at, s.device_name, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.refresh_gen, s.refresh_used_at, s.replay_seal, s.revoked_reason, s.authority_kind, s.authority_workspace_id, s.authority_connection_id, s.local_authenticated_at, s.recovery_authenticated_at, s.authority_version, s.scope, s.mcp_client_id, s.second_factor_at, u.is_guest, u.is_bot,
+SELECT s.id, s.user_id, s.refresh_token_hash, s.prev_refresh_token_hash, s.rotated_at, s.device_name, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.refresh_gen, s.refresh_used_at, s.replay_seal, s.revoked_reason, s.authority_kind, s.authority_workspace_id, s.authority_connection_id, s.local_authenticated_at, s.recovery_authenticated_at, s.authority_version, s.scope, s.mcp_client_id, s.second_factor_at, s.mcp_conversations, u.is_guest, u.is_bot,
 (u.disabled_at IS NOT NULL OR (u.is_guest AND COALESCE(u.guest_expires_at<=clock_timestamp(),false)))::boolean AS user_disabled,
 w.id AS workspace_id, (w.suspended_at IS NOT NULL)::boolean AS workspace_suspended,
 w.require_two_factor, tf.confirmed_at AS two_factor_confirmed_at,
@@ -1302,6 +1303,7 @@ func (q *Queries) GetIdentityGateState(ctx context.Context, arg GetIdentityGateS
 		&i.Session.Scope,
 		&i.Session.McpClientID,
 		&i.Session.SecondFactorAt,
+		&i.Session.McpConversations,
 		&i.IsGuest,
 		&i.IsBot,
 		&i.UserDisabled,
@@ -1368,7 +1370,7 @@ func (q *Queries) GetIdentityGateState(ctx context.Context, arg GetIdentityGateS
 }
 
 const getIdentityGateStates = `-- name: GetIdentityGateStates :many
-SELECT s.id, s.user_id, s.refresh_token_hash, s.prev_refresh_token_hash, s.rotated_at, s.device_name, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.refresh_gen, s.refresh_used_at, s.replay_seal, s.revoked_reason, s.authority_kind, s.authority_workspace_id, s.authority_connection_id, s.local_authenticated_at, s.recovery_authenticated_at, s.authority_version, s.scope, s.mcp_client_id, s.second_factor_at, u.is_guest, u.is_bot,
+SELECT s.id, s.user_id, s.refresh_token_hash, s.prev_refresh_token_hash, s.rotated_at, s.device_name, s.ip, s.user_agent, s.created_at, s.last_seen_at, s.expires_at, s.revoked_at, s.refresh_gen, s.refresh_used_at, s.replay_seal, s.revoked_reason, s.authority_kind, s.authority_workspace_id, s.authority_connection_id, s.local_authenticated_at, s.recovery_authenticated_at, s.authority_version, s.scope, s.mcp_client_id, s.second_factor_at, s.mcp_conversations, u.is_guest, u.is_bot,
 (u.disabled_at IS NOT NULL OR (u.is_guest AND COALESCE(u.guest_expires_at<=clock_timestamp(),false)))::boolean AS user_disabled,
 w.id AS workspace_id, (w.suspended_at IS NOT NULL)::boolean AS workspace_suspended,
 w.require_two_factor, tf.confirmed_at AS two_factor_confirmed_at,
@@ -1541,6 +1543,7 @@ func (q *Queries) GetIdentityGateStates(ctx context.Context, arg GetIdentityGate
 			&i.Session.Scope,
 			&i.Session.McpClientID,
 			&i.Session.SecondFactorAt,
+			&i.Session.McpConversations,
 			&i.IsGuest,
 			&i.IsBot,
 			&i.UserDisabled,
@@ -2234,7 +2237,7 @@ func (q *Queries) ListIdentityInvalidationsForUpdate(ctx context.Context, limit 
 }
 
 const lockIdentityBotShared = `-- name: LockIdentityBotShared :one
-SELECT user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since FROM bots WHERE user_id=$1 FOR SHARE
+SELECT user_id, owner_user_id, workspace_id, username, description, token_id, token_hash, token_prefix, webhook_url, webhook_secret_enc, webhook_disabled_at, webhook_failing_since, webhook_last_ok_at, webhook_last_error, created_at, revoked_at, acts_as_owner, acts_as_owner_since, owner_conversations FROM bots WHERE user_id=$1 FOR SHARE
 `
 
 func (q *Queries) LockIdentityBotShared(ctx context.Context, userID uuid.UUID) (Bot, error) {
@@ -2259,6 +2262,7 @@ func (q *Queries) LockIdentityBotShared(ctx context.Context, userID uuid.UUID) (
 		&i.RevokedAt,
 		&i.ActsAsOwner,
 		&i.ActsAsOwnerSince,
+		&i.OwnerConversations,
 	)
 	return i, err
 }
@@ -2458,7 +2462,7 @@ func (q *Queries) MarkIdentityInvalidationDelivered(ctx context.Context, id uuid
 const recordLocalAuthentication = `-- name: RecordLocalAuthentication :one
 UPDATE sessions SET local_authenticated_at = $1
 WHERE id = $2 AND user_id = $3 AND authority_kind = 'local_account'
-AND revoked_at IS NULL AND expires_at > clock_timestamp() RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at
+AND revoked_at IS NULL AND expires_at > clock_timestamp() RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at, mcp_conversations
 `
 
 type RecordLocalAuthenticationParams struct {
@@ -2496,6 +2500,7 @@ func (q *Queries) RecordLocalAuthentication(ctx context.Context, arg RecordLocal
 		&i.Scope,
 		&i.McpClientID,
 		&i.SecondFactorAt,
+		&i.McpConversations,
 	)
 	return i, err
 }

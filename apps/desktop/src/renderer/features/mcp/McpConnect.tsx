@@ -120,6 +120,9 @@ function BoundConnect({ handle, sessionId }: { handle: string; sessionId: string
             <p className="text-body text-muted">{t('mcpConnect.selfNamed')}</p>
             <p>{t('mcpConnect.what')}</p>
             <p className="text-body text-muted">{t('mcpConnect.mark')}</p>
+            <p className="text-body text-muted" data-testid="mcp-connect-conversations">
+              {t('mcpConnect.conversations')}
+            </p>
             <p className="text-body">
               {t('mcpConnect.account')}: <span className="font-medium">{consent.displayName}</span>
               {consent.email ? <span className="text-muted"> · {consent.email}</span> : null}

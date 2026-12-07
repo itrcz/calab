@@ -266,6 +266,7 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.anyCond': 'Cualquier condición',
   'boards.anyHint': 'Alternar: todas las condiciones / cualquiera',
   'boards.nValues': '{first} y {n} más',
+  'boards.moreConds': '{n} más',
   'boards.textPlaceholder': 'Palabras del título, la descripción o la clave',
   'boards.quick.approval': 'Esperan mi aprobación',
   'boards.me': 'Yo',

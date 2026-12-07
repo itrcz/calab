@@ -23,7 +23,7 @@ import { safeFileName } from '../shared/fileName';
 import { IPC, type WebAppNavAction, type WebAppNavState, type WebAppSignInAsk } from '../shared/ipc';
 import { apiSession } from './apiTransport';
 import { isAppSession, markAppSession } from './appSessions';
-import { currentServerUrl, getAccessToken } from './auth';
+import { currentServerUrl, getAccess } from './auth';
 import { markFromInternet } from './downloads';
 import { editMenuItems } from './contextMenuModel';
 import { mainStrings } from './strings';
@@ -37,6 +37,8 @@ import {
   mayNavigate,
   mayNavigateFrame,
   consentRequest,
+  errorCode,
+  LogThrottle,
   originOf,
   partitionOf,
   permissionCheck,
@@ -46,6 +48,8 @@ import {
   sameEndpoint,
   signInAllowed,
   signInAnswer,
+  siteSilentAnswer,
+  tokenReceivers,
   touchLru,
   windowOpenDecision,
   type AskKind,
@@ -377,6 +381,17 @@ export function installWebAppGuards(): void {
 // ---------------------------------------------------------------- sign-in with the Calab session
 
 /**
+ * Refusals the site itself can repeat (it keeps sending its view to a sign-in Calab leaves to it):
+ * one line per app and reason a minute, with the count of the lines dropped since (CBF-209).
+ */
+const leftLog = new LogThrottle();
+function logLeft(e: Entry, reason: string, extra: Record<string, unknown> = {}, level: 'info' | 'warn' = 'info'): void {
+  const t = leftLog.take(`${e.appId}:${reason}`, Date.now());
+  if (!t) return;
+  log[level]('[webapp] calab sign-in left to the site', { appId: e.appId, reason, ...extra, ...(t.dropped ? { dropped: t.dropped } : {}) });
+}
+
+/**
  * ADR-0159: the app's site sends the user to «Sign in with Calab» of the app's own workspace.
  * Instead of the Calab sign-in form inside the site's isolated session, main asks the provider
  * with the Calab session it holds: a remembered consent gives a code at once, otherwise the user
@@ -386,19 +401,20 @@ export function installWebAppGuards(): void {
  */
 function interceptSignIn(e: Entry, url: string, prevent: () => void): void {
   const server = currentServerUrl();
-  // The session's server and, for a cloud server, its aliases: a session kept on app.calab.ru
-  // since 1.7 is asked by sites whose issuer is app.calab.io (CBF-209).
+  // Candidates: the session's server and, for a cloud server, its aliases — a session kept on
+  // app.calab.ru since 1.7 is asked by sites whose issuer is app.calab.io. Whether the token may go
+  // there is decided with the token itself (answerSignIn, tokenReceivers; CBF-209).
   const c = classifySignIn(url, server ? ownOrigins([server], APP_ORIGINS) : [], e.workspaceId, e.home);
   if (!c) return;
   // Every refusal is logged with its reason: the site's fallback (the provider's own sign-in form
   // in the view) looks the same whatever the cause (CBF-209).
   if ('skip' in c) {
-    log.info('[webapp] calab sign-in left to the site', { appId: e.appId, reason: c.skip, server: originOf(server), provider: originOf(url) });
+    logLeft(e, c.skip, { server: originOf(server), provider: originOf(url) });
     return;
   }
   const req = c.signIn;
   if (e.signInRefused) {
-    log.info('[webapp] calab sign-in left to the site', { appId: e.appId, reason: 'denied_earlier' });
+    logLeft(e, 'denied_earlier');
     return;
   }
   if (e.signingIn) {
@@ -407,7 +423,7 @@ function interceptSignIn(e: Entry, url: string, prevent: () => void): void {
   }
   const now = Date.now();
   if (!signInAllowed(e.signIns, now)) {
-    log.warn('[webapp] calab sign-in left to the site', { appId: e.appId, reason: 'too_often' });
+    logLeft(e, 'too_often', {}, 'warn');
     return;
   }
   e.signIns = [...e.signIns.filter((t) => now - t < 60_000), now];
@@ -415,7 +431,8 @@ function interceptSignIn(e: Entry, url: string, prevent: () => void): void {
   prevent();
   void answerSignIn(e, req)
     .catch((err: unknown) => {
-      log.warn('[webapp] calab sign-in left to the site', { appId: e.appId, reason: 'error', err: err instanceof Error ? err.message : String(err) });
+      // The kind of error only: a message may carry a URL with the code or state (CBF-209).
+      log.warn('[webapp] calab sign-in left to the site', { appId: e.appId, reason: 'error', error: errorCode(err) });
       return null;
     })
     .then((answer) => {
@@ -427,16 +444,43 @@ function interceptSignIn(e: Entry, url: string, prevent: () => void): void {
 
 const SIGN_IN_TIMEOUT_MS = 15_000;
 
+/** The issuer the session's server names for the workspace (its OIDC discovery document); null if unknown. */
+async function workspaceIssuer(ses: Session, serverUrl: string, workspaceId: string): Promise<string | null> {
+  try {
+    const url = new URL(`/oidc/workspaces/${encodeURIComponent(workspaceId)}/.well-known/openid-configuration`, serverUrl);
+    const res = await ses.fetch(url.toString(), { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(SIGN_IN_TIMEOUT_MS) });
+    if (!res.ok) {
+      await res.arrayBuffer().catch(() => undefined);
+      return null;
+    }
+    const doc = (await res.json()) as unknown;
+    const issuer = doc && typeof doc === 'object' ? (doc as Record<string, unknown>)['issuer'] : null;
+    return typeof issuer === 'string' ? issuer : null;
+  } catch {
+    return null;
+  }
+}
+
 async function answerSignIn(e: Entry, req: WorkspaceSignIn): Promise<string | null> {
   const refused = (reason: string, extra: Record<string, unknown> = {}): null => {
     log.info('[webapp] calab sign-in left to the site', { appId: e.appId, reason, ...extra });
     return null;
   };
-  const token = await getAccessToken();
-  if (!token) return refused('no_session');
-  // Everything goes to the provider's own origin (the site's issuer, ours or an alias of ours).
-  const server = req.provider;
+  // The token and its server in one read: an account switch in between must not send one
+  // account's token where the other account's server sent the site (CBF-209).
+  const access = await getAccess();
+  if (!access) return refused('no_session');
+  const { token } = access;
   const ses = apiSession();
+  // The token goes only to the session's server or to the issuer it names for this workspace —
+  // not to every alias the build knows (CBF-209). The document is public: no token, no cookies.
+  // The document is read only when the site's provider is not the session's server itself.
+  const own = tokenReceivers(access.serverUrl, null, e.workspaceId).includes(req.provider);
+  const issuer = own ? null : await workspaceIssuer(ses, access.serverUrl, e.workspaceId);
+  if (!own && !tokenReceivers(access.serverUrl, issuer, e.workspaceId).includes(req.provider))
+    return refused('other_server', { server: originOf(access.serverUrl), provider: req.provider, issuer: issuer === null ? 'unknown' : originOf(issuer) });
+  // Everything goes to the provider's own origin (the site's issuer: the session's server or the issuer it names).
+  const server = req.provider;
   // net.fetch rejects a manual redirect («Redirect was cancelled»): the provider answers with a
   // 303, so its Location is read from net.request's redirect event and the request is dropped.
   // The session keeps the Set-Cookie of that answer (the consent request's browser binding).
@@ -465,12 +509,24 @@ async function answerSignIn(e: Entry, req: WorkspaceSignIn): Promise<string | nu
       r.on('error', () => done(null));
       r.end();
     });
-  const location = await authorize(req.silent, false);
-  const answer = signInAnswer(location, server, req.redirectUri);
-  log.info('[webapp] calab sign-in', { appId: e.appId, answer: answer.kind });
-  if (answer.kind === 'code') return answer.url;
-  // The provider's error code only (login_required, interaction_required…): the server logs why.
-  if (answer.kind !== 'consent') return refused('provider', { error: providerError(location, server) });
+  if (req.mode === 'silent') {
+    // The site's own prompt=none (OIDC): the provider's answer goes back to the site as it is —
+    // a code or its error (login_required, consent_required…), never a dialog or a form.
+    const location = await authorize(req.silent, false);
+    const back = siteSilentAnswer(location, server, req.redirectUri);
+    const kind = signInAnswer(location, server, req.redirectUri).kind;
+    log.info('[webapp] calab sign-in', { appId: e.appId, mode: req.mode, answer: !back ? 'none' : kind === 'code' ? 'code' : providerError(location, server) });
+    return back;
+  }
+  if (req.mode === 'auto') {
+    const location = await authorize(req.silent, false);
+    const answer = signInAnswer(location, server, req.redirectUri);
+    log.info('[webapp] calab sign-in', { appId: e.appId, answer: answer.kind });
+    if (answer.kind === 'code') return answer.url;
+    // The provider's error code only (login_required, interaction_required…): the server logs why.
+    if (answer.kind !== 'consent') return refused('provider', { error: providerError(location, server) });
+  }
+  // consent_required, or the site's prompt=consent (OIDC: ask even with a remembered consent).
   // A consent is asked only about what the user is looking at.
   if (!inForeground(e.view.webContents, e.appId)) return refused('not_in_foreground');
   // The consent request is bound to the API session's cookie jar (its browser binding).
@@ -492,6 +548,10 @@ async function answerSignIn(e: Entry, req: WorkspaceSignIn): Promise<string | nu
   const shown = await post('bind', { csrfToken: handle });
   const csrf = shown?.['csrfToken'];
   if (!shown || typeof csrf !== 'string') return refused('bind_failed');
+  // The site's prompt=consent from a client with refresh: the dialog decides with allowRefresh
+  // false, which would replace the person's refresh grants of that client on every device. Its
+  // own request goes to the provider's page, where the person can allow refresh (CBF-209 review).
+  if (req.mode === 'consent' && shown['refreshRequested'] === true) return refused('refresh_client');
   const said = await askSignIn(shown, hostOf(req.redirectUri));
   const allow = said === true;
   // Only the person's own «Deny» is remembered. A dialog nobody answered (two minutes away from

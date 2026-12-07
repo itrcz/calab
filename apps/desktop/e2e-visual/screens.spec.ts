@@ -2877,6 +2877,12 @@ SETTINGS_TABS.forEach((id, i) => {
       await win.getByRole('dialog').getByText('Все сеансы и устройства').scrollIntoViewIfNeeded();
       await expect(win.getByRole('dialog').getByText('Claude Code', { exact: true }).last()).toBeVisible();
       await checkpoint(shot, 'settings-mcp-connections');
+      // ADR-0181 addendum: «Записи переговоров» of a connection, off until I turn it on.
+      const scope = win.getByTestId('mcp-connection-conversations').getByRole('switch', { name: 'Записи переговоров' });
+      await expect(scope).not.toBeChecked();
+      await scope.click();
+      await expect(scope).toBeChecked();
+      await checkpoint(shot, 'settings-mcp-conversations');
     }
   });
 });
@@ -4870,15 +4876,26 @@ test('bot-profile', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'bot-profile');
   // ADR-0111: «Делегировать права» from the bot's menu in the members column — my own row
   // («Разрешить»), Борис who allowed it, Вера whom Анна (me) suggested it to (× to cancel).
+  // «Деплой» (Борис's bot): for «Погода», my own bot, the dialog is the owner's switch (ADR-0106).
   await win.keyboard.press('Escape');
   await expect(card).toHaveCount(0);
-  mock.seedBotDelegations(IDS.bots.weather);
-  await members.getByRole('button', { name: /Погода/ }).click({ button: 'right' });
+  mock.seedBotDelegations(IDS.bots.deploy);
+  await members.getByRole('button', { name: /Деплой/ }).click({ button: 'right' });
   await win.getByTestId('member-bot-delegate').click();
   const dlg = win.getByRole('dialog', { name: /Делегировать права/ });
   await expect(dlg.getByTestId('bot-delegation-grant')).toBeVisible();
   await expect(dlg.getByTestId('bot-delegation-row')).toHaveCount(2);
   await checkpoint(shot, 'bot-delegation');
+  // ADR-0181 addendum: once I allow it, «Записи переговоров» — a separate switch, off.
+  await expect(dlg.getByTestId('bot-delegation-conversations')).toHaveCount(0);
+  await dlg.getByTestId('bot-delegation-grant').click();
+  await win.getByTestId('toast').locator('button[aria-label="Закрыть уведомление"]').evaluate((b) => (b as HTMLButtonElement).click());
+  await expect(win.getByTestId('toast')).toHaveCount(0);
+  const scope = dlg.getByTestId('bot-delegation-conversations').getByRole('switch', { name: 'Записи переговоров' });
+  await expect(scope).not.toBeChecked();
+  await scope.click();
+  await expect(scope).toBeChecked();
+  await checkpoint(shot, 'bot-delegation-conversations');
 });
 
 // «/» at the start of the field: the room's bot commands («/cmd — описание · @bot»); a sent

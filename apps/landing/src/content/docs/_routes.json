@@ -450,6 +450,7 @@
 {"method":"DELETE","path":"/api/me/push-devices/{id}","decision":"deny","group":"profile"},
 {"method":"POST","path":"/api/me/push-resolve","decision":"deny","group":"profile"},
 {"method":"GET","path":"/api/me/sessions","decision":"deny","group":"profile"},
+{"method":"PATCH","path":"/api/me/sessions/{id}","decision":"deny","group":"profile"},
 {"method":"DELETE","path":"/api/me/sessions/{id}","decision":"deny","group":"profile"},
 {"method":"PATCH","path":"/api/me/status","decision":"deny","group":"profile"},
 {"method":"GET","path":"/api/me/task-notices","decision":"allow","group":"profile"},
