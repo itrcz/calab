@@ -104,11 +104,15 @@ export type NoSlotMap = Readonly<Record<string, number>>;
 
 export const NO_SLOT_MS = 150_000;
 
-/** ROOM_RECORDING for the no-slot line: NO_SLOT sets the room, ACTIVE / STOPPED clear it. */
+/**
+ * ROOM_RECORDING for the no-slot line: NO_SLOT sets the room, ACTIVE (a recording started)
+ * clears it. A STOPPED does not: it is a late one of an older recording (NO_SLOT comes only
+ * while nothing records the room).
+ */
 export function withNoSlot(map: NoSlotMap, r: RoomRecording, now: number): NoSlotMap {
   if (!r.roomId) return map;
   if (r.state === RoomRecordingState.NO_SLOT) return { ...map, [r.roomId]: now + NO_SLOT_MS };
-  if (!(r.roomId in map)) return map;
+  if (r.state !== RoomRecordingState.ACTIVE || !(r.roomId in map)) return map;
   const { [r.roomId]: _gone, ...rest } = map;
   return rest;
 }
