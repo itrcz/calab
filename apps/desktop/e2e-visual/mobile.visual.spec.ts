@@ -1173,7 +1173,7 @@ test('m-home', async ({ page }) => {
   // The autorecord gave up after failures: its own text, in the danger colour.
   mock.dispatch({ event: { case: 'roomRecording', value: { workspaceId: IDS.workspaces.main, roomId: IDS.rooms.call, state: RoomRecordingState.AUTO_FAILED } } });
   await expect(strip.getByTestId('room-crr-mark')).toHaveAttribute('data-mode', 'auto-failed');
-  await expect(strip.getByTestId('room-crr-mark')).toHaveAccessibleName('Автозапись не удалась: встреча не записывается');
+  await expect(strip.getByTestId('room-crr-mark')).toHaveAccessibleName('Автозапись не удалась');
   await checkpoint(page, 'm-home-in-voice-auto-failed');
 });
 
