@@ -5,6 +5,7 @@ package app_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/conversations"
 )
 
 // aiFakeKey is the only key the fake provider accepts (a fixture, not a real key).
@@ -157,6 +159,19 @@ func TestAIIntegration(t *testing.T) {
 	if c.GetOk() || c.GetError() != "model_not_found" {
 		t.Fatalf("check missing model: %v", &c)
 	}
+	// Conversation summaries (ADR-0181 §5.4) go through a ready GPTunneL integration.
+	o.must(200, "POST", base+"/check", &v1.CheckAiRequest{Provider: gpt, Model: "gpt-6-astra"}, &c)
+	summarize := func() (string, error) {
+		before := aiFakeCalls.Load()
+		out, _, err := testApp.Conversations.Summarize(context.Background(), uuid.MustParse(wid), "system", "[10:00] Анна: привет")
+		if err == nil && aiFakeCalls.Load() == before {
+			t.Fatal("a summary without a model call")
+		}
+		return out, err
+	}
+	if _, err := summarize(); err != nil {
+		t.Fatalf("summary through GPTunneL: %v", err)
+	}
 
 	// The stored key never goes to another provider or base URL without being entered again.
 	compat := aiFake.URL + "/v1/"
@@ -173,6 +188,12 @@ func TestAIIntegration(t *testing.T) {
 	o.must(200, "POST", base+"/check", &v1.CheckAiRequest{Provider: oai, Model: "m", BaseUrl: aiFake.URL + "/v1"}, &c)
 	if !c.GetOk() {
 		t.Fatalf("check compatible: %v", &c)
+	}
+	// A ready OpenAI-compatible provider never gets a transcript (ADR-0181 §5.4, the owner's
+	// decision 07.12.2026): no summary, no call.
+	before := aiFakeCalls.Load()
+	if _, err := summarize(); !errors.Is(err, conversations.ErrNoAI) || aiFakeCalls.Load() != before {
+		t.Fatalf("summary through another provider: %v, %d calls", err, aiFakeCalls.Load()-before)
 	}
 	// Same target, no key field: the key is kept; "" removes it.
 	o.must(200, "PUT", base, &v1.PutAiSettingsRequest{Provider: oai, Model: "m2", BaseUrl: aiFake.URL + "/v1"}, &put)
