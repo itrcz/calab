@@ -137,6 +137,17 @@ export class TokenBroker {
     return still && still.accessToken && still.accessExpiresAt - this.now() > 5_000 ? still.accessToken : null;
   }
 
+  /**
+   * A valid access token with the server it belongs to, read together (CBF-209): a login on
+   * another server while a refresh is in flight must not pair one account's token with another
+   * server. set() changes both at once, so the pair is read in the same tick as the token check.
+   */
+  async getAccess(): Promise<{ token: string; serverUrl: string } | null> {
+    const token = await this.getAccessToken();
+    if (!token || this.tokens?.accessToken !== token) return null;
+    return { token, serverUrl: this.server };
+  }
+
   /** Forced refresh (gateway close 4004 / an API 401). */
   async forceRefresh(): Promise<string | null> {
     if (!this.tokens) return null;

@@ -239,3 +239,28 @@ describe('TokenBroker', () => {
     expect(spy).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('TokenBroker.getAccess (CBF-209)', () => {
+  it('pairs the token with its server', async () => {
+    const t = setup(() => Promise.resolve({ status: 200, tokens: tokensJson(1) }));
+    expect(await t.broker.getAccess()).toEqual({ token: 'a1', serverUrl: 'https://x' });
+  });
+  it('an account switch during the refresh: never one account token with another server', async () => {
+    const d = deferred<RefreshResponse>();
+    const t = setup(() => d.promise);
+    const pending = t.broker.getAccess();
+    // A login on another server while the refresh of the first session is in flight.
+    t.broker.set('https://y', { accessToken: 'y1', accessExpiresAt: NOW + 15 * 60_000, refreshToken: 'ry', sessionId: 's9' });
+    d.resolve({ status: 200, tokens: tokensJson(1) });
+    const got = await pending;
+    expect(got === null || (got.token === 'y1' && got.serverUrl === 'https://y')).toBe(true);
+  });
+  it('a logout during the refresh: nothing', async () => {
+    const d = deferred<RefreshResponse>();
+    const t = setup(() => d.promise);
+    const pending = t.broker.getAccess();
+    t.broker.clear('expired', false);
+    d.resolve({ status: 200, tokens: tokensJson(1) });
+    expect(await pending).toBeNull();
+  });
+});
