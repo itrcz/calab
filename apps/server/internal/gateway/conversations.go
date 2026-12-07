@@ -4,6 +4,7 @@ import (
 	"github.com/google/uuid"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/pbconv"
 	"github.com/calaba/calaba/server/internal/perm"
 )
 
@@ -21,6 +22,11 @@ func (h *Hub) routeConversation(st *wsState, wid, id uuid.UUID, sessions []*Sess
 	enc := newScopedEnc(wid, &v1.DispatchEvent{Event: &v1.DispatchEvent_RoomConversation{RoomConversation: &v1.RoomConversation{
 		WorkspaceId: e.GetWorkspaceId(), RoomId: e.GetRoomId(), Conversation: e.GetConversation(),
 	}}})
+	room := st.rooms[rid]
+	if room == nil {
+		return // not a room of the workspace (the archive has no task or DM rooms)
+	}
+	flags := pbconv.RoomFlags(room)
 	for _, s := range sessions {
 		if s.bot || st.role(s.user) == perm.RoleGuest {
 			continue
@@ -29,7 +35,9 @@ func (h *Hub) routeConversation(st *wsState, wid, id uuid.UUID, sessions []*Sess
 		if !b.Has(perm.ViewRoom) {
 			continue
 		}
-		if b&perm.ViewConversations != 0 || b.Has(perm.ManageRecordings) || audience[s.user] {
+		// MANAGE_RECORDINGS by the one rule of REST (perm.ManagesRecordings): in a private room the
+		// computed bits carry ADMINISTRATOR's bypass, the rule does not.
+		if b&perm.ViewConversations != 0 || perm.ManagesRecordings(st.members[s.user], flags) || audience[s.user] {
 			s.dispatchEnc(id, enc)
 		}
 	}

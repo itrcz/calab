@@ -356,3 +356,17 @@ func ComputeDM(participant bool) Bits {
 
 // Has reports whether all bits of p are set.
 func (b Bits) Has(p Bits) bool { return b&p == p }
+
+// ManagesRecordings is the one rule of who manages a room's recordings (ADR-0025, ADR-0181 §6.3)
+// for every path — REST (rooms.MayManageRecordings) and the gateway's ROOM_CONVERSATION: the
+// workspace's MANAGE_RECORDINGS (ADR-0048), never guests or bots. In a private room ADMINISTRATOR
+// does not reach in (ADR-0078 addendum: workspace-level rights stay outside, unless the owner
+// sees private) — the roles' own bit only. Room overrides do not grant it. The caller checks
+// that m sees the room.
+func ManagesRecordings(m Member, f RoomFlags) bool {
+	ws := m.Workspace()
+	if f.Private && !m.SeesPrivate() {
+		ws = m.Raw()
+	}
+	return ws.Has(ManageRecordings) && m.Role != RoleGuest && !m.Bot
+}

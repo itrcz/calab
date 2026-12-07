@@ -98,6 +98,9 @@ func crrAudio(t *testing.T, u *user, conv, remark uuid.UUID) (int, string) {
 		t.Fatal(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if cc := resp.Header.Get("Cache-Control"); resp.StatusCode == 200 && cc != "private, no-store" {
+		t.Fatalf("remark audio Cache-Control: %q", cc) // never played from a cache after deletion or lost access
+	}
 	b, _ := io.ReadAll(resp.Body)
 	return resp.StatusCode, string(b)
 }
@@ -265,13 +268,22 @@ func TestConversationArchivePrivate(t *testing.T) {
 	crrOn(t)
 	o, bob, ws, _ := setupTeam(t)
 	wid := ws.GetId()
-	aud := register(t, invite(t, o, wid))
-	if st, _ := setMemberRoles(o, wid, aud.id, newRole(t, o, wid, "Аудитор записей", perm.ViewConversations).GetId()); st != 200 {
-		t.Fatalf("auditor role: %d", st)
+	code := invite(t, o, wid)
+	aud, adm, mgr := register(t, code), register(t, code), register(t, code)
+	for _, r := range []struct {
+		u    *user
+		name string
+		bits perm.Bits
+	}{{aud, "Аудитор записей", perm.ViewConversations}, {mgr, "Записи", perm.ManageRecordings}} {
+		if st, _ := setMemberRoles(o, wid, r.u.id, newRole(t, o, wid, r.name, r.bits).GetId()); st != 200 {
+			t.Fatalf("role %s: %d", r.name, st)
+		}
 	}
+	admin := v1.WorkspaceRole_WORKSPACE_ROLE_ADMIN
+	o.must(200, "PATCH", "/api/workspaces/"+wid+"/members/"+adm.id, &v1.UpdateMemberRequest{Role: &admin}, nil)
 	var cr v1.CreateRoomResponse
 	o.must(201, "POST", "/api/workspaces/"+wid+"/rooms", &v1.CreateRoomRequest{Type: v1.RoomType_ROOM_TYPE_VOICE, Name: "secret", IsPrivate: true,
-		MemberIds: []string{bob.id, aud.id}}, &cr)
+		MemberIds: []string{bob.id, aud.id, adm.id, mgr.id}}, &cr)
 	rid := cr.GetRoom().GetId()
 	conv, _ := crrSeed(t, wid, rid, []crrRemark{{bob.id, 1, "секретное"}}, []crrPresence{{bob.id, 0, -1}})
 	if r := crrList(t, bob, rid, ""); len(r.GetConversations()) != 1 || r.GetConversations()[0].GetAccess() != v1.ConversationAccess_CONVERSATION_ACCESS_FULL {
@@ -283,4 +295,23 @@ func TestConversationArchivePrivate(t *testing.T) {
 	if st := o.do("GET", "/api/conversations/"+conv.String(), nil, nil); st != 404 {
 		t.Fatalf("the owner without «Владелец видит приватное»: %d", st)
 	}
+
+	// MANAGE_RECORDINGS in a private room the reader sees (ADR-0181 §6.3, docs/04): the roles' own
+	// bit, ADMINISTRATOR does not reach in — the same for REST and the gateway's ROOM_CONVERSATION.
+	if r := crrList(t, adm, rid, ""); len(r.GetConversations()) != 0 {
+		t.Fatalf("an admin in a private room: %v", r)
+	}
+	adm.must(403, "DELETE", "/api/conversations/"+conv.String()+"?audio_only=1", nil, nil)
+	if r := crrList(t, mgr, rid, ""); len(r.GetConversations()) != 1 || r.GetConversations()[0].GetAccess() != v1.ConversationAccess_CONVERSATION_ACCESS_TIMES {
+		t.Fatalf("MANAGE_RECORDINGS of a role in a private room: %v", r)
+	}
+	gwAdm, gwMgr := dialGW(t), dialGW(t)
+	gwAdm.identify(adm.token)
+	gwMgr.identify(mgr.token)
+	mgr.must(204, "DELETE", "/api/conversations/"+conv.String()+"?audio_only=1", nil, nil)
+	isConv := func(e *v1.DispatchEvent) bool {
+		return e.GetRoomConversation().GetConversation().GetId() == conv.String()
+	}
+	gwMgr.wait("ROOM_CONVERSATION to the manager", isConv)
+	gwAdm.quiet("ROOM_CONVERSATION to an admin of a private room", 500*time.Millisecond, isConv)
 }

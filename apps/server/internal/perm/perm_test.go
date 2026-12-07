@@ -489,3 +489,38 @@ func TestTaskScoped(t *testing.T) {
 		t.Error("CreateOnly: only CREATE_TASKS alone")
 	}
 }
+
+// TestManagesRecordings: the one MANAGE_RECORDINGS rule of REST and the gateway (ADR-0181 §6.3):
+// the workspace's bit, ADMINISTRATOR only outside private rooms (or for the owner who sees
+// private), never guests or bots — and for people it agrees with the bit of the computed room
+// permissions.
+func TestManagesRecordings(t *testing.T) {
+	roles := func(b Bits) []RoleBits { return []RoleBits{{ID: "r", Position: 1, Permissions: b}} }
+	pub, priv := RoomFlags{}, RoomFlags{Private: true}
+	view := []OverrideTarget{{TargetType: "user", TargetID: "u", Override: Override{Allow: ViewRoom}}}
+	for _, c := range []struct {
+		name string
+		m    Member
+		f    RoomFlags
+		want bool
+	}{
+		{"admin, public", Member{UserID: "u", Role: RoleAdmin, Roles: roles(Administrator)}, pub, true},
+		{"admin, private", Member{UserID: "u", Role: RoleAdmin, Roles: roles(Administrator)}, priv, false},
+		{"owner, private", Member{UserID: "u", Role: RoleOwner, Roles: roles(Administrator)}, priv, false},
+		{"owner sees private", Member{UserID: "u", Role: RoleOwner, Roles: roles(Administrator), OwnerSeesPrivate: true}, priv, true},
+		{"role with the bit, private", Member{UserID: "u", Role: RoleMember, Roles: roles(ViewRoom | ManageRecordings)}, priv, true},
+		{"member", Member{UserID: "u", Role: RoleMember, Roles: roles(ViewRoom)}, pub, false},
+		{"guest with the bit", Member{UserID: "u", Role: RoleGuest, Roles: roles(ViewRoom | ManageRecordings)}, pub, false},
+		{"bot with the bit", Member{UserID: "u", Role: RoleMember, Roles: roles(ViewRoom | ManageRecordings), Bot: true}, pub, false},
+	} {
+		if got := ManagesRecordings(c.m, c.f); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+		if c.m.Role == RoleGuest || c.m.Bot {
+			continue
+		}
+		if bits := ComputeIn(c.m, c.f, view); bits.Has(ManageRecordings) != c.want {
+			t.Errorf("%s: the computed room bits disagree", c.name)
+		}
+	}
+}
