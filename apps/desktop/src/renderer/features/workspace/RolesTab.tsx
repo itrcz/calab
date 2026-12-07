@@ -10,10 +10,11 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { BILLING_PERMISSIONS, CONVERSATION_BITS, PERMISSION_BITS, WorkspaceRole, type PermissionBits, type PermissionName, type Role, type WorkspaceMember } from '@calaba/protocol';
-import { AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, GripVertical, Plus, ShieldCheck, Trash2, TriangleAlert, UserRound, X } from 'lucide-react';
+import { AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Crown, Ellipsis, GripVertical, Plus, ShieldCheck, Trash2, TriangleAlert, UserRound, Users, X } from 'lucide-react';
 import { memo, useId, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { confirmAction } from '../../components/Confirm';
+import * as Dropdown from '../../components/radix/dropdown-menu';
 import { Badge, Button, Card, Empty, IconButton, Input, Row, Toggle, cx } from '../../components/ui';
 import { plural, t, type MessageKey } from '../../i18n';
 import { errorText } from '../../lib/api/errors';
@@ -30,14 +31,17 @@ import {
   billingOn,
   botsWithRole,
   conversationsEditable,
+  copyRoleName,
   canAssignRole,
   canCreateRole,
   canDeleteRole,
+  canDuplicateRole,
   canEditRole,
   canRenameRole,
   editableBits,
   isCustomRole,
   isFullRole,
+  orderWithCopy,
   GUEST_BITS,
   parseRoleColor,
   permDefault,
@@ -72,6 +76,8 @@ import { toggleMemberRole } from '../people/actions';
 import { nameOf } from '../people/members';
 import { Choice } from '../../components/Choice';
 import { planHasCRR } from '../../lib/plan';
+import { menuBox, menuItem } from '../shell/menu';
+import { RoleBulkAssignDialog } from './RoleBulkAssign';
 
 /*
  * Workspace settings → «Роли» (ADR-0026, ADR-0048 §3, docs/08 «Роли»): the list (colour, member
@@ -184,7 +190,7 @@ export function RolesTab({ workspaceId }: { workspaceId: string }): ReactNode {
   const list = <RoleList workspaceId={workspaceId} onOpen={setOpen} onCreate={() => setCreating(true)} />;
   // A role deleted meanwhile (here or elsewhere) → back to the list.
   if (open && !role) return list;
-  return role ? <RoleCard workspaceId={workspaceId} role={role} onBack={() => setOpen(null)} /> : list;
+  return role ? <RoleCard workspaceId={workspaceId} role={role} onBack={() => setOpen(null)} onOpen={setOpen} /> : list;
 }
 
 /** The glyph before a role name: crown / shield for owner / admin, @ member, guest icon, a colour dot for a custom role. */
@@ -309,7 +315,7 @@ function RoleRow({ role, count, draggable, onOpen }: { role: Role; count: number
 
 // ---------------------------------------------------------------- the role card
 
-function RoleCard({ workspaceId, role, onBack }: { workspaceId: string; role: Role; onBack: () => void }): ReactNode {
+function RoleCard({ workspaceId, role, onBack, onOpen }: { workspaceId: string; role: Role; onBack: () => void; onOpen: (id: string) => void }): ReactNode {
   const actor = useActor(workspaceId);
   const roles = useWorkspaces((s) => s.byId[workspaceId]?.roles ?? []);
   const [error, setError] = useState<string | null>(null);
@@ -340,6 +346,39 @@ function RoleCard({ workspaceId, role, onBack }: { workspaceId: string; role: Ro
       setError(err(e));
     }
   };
+  /*
+   * «Дублировать роль» (CBF-260): POST …/roles like «Создать роль» (the server's rules of a new
+   * role apply: no bit beyond what I may grant), then PUT …/roles/order puts the copy right below
+   * its source. A refused move takes the copy back (it would sit at the wrong place). Members
+   * are not copied. The copy's card opens.
+   */
+  const duplicate = async (): Promise<void> => {
+    setError(null);
+    const before = useWorkspaces.getState().byId[workspaceId]?.roles ?? [];
+    const copyName = copyRoleName(name, before, (n) => t('roles.copyName', { name: n }));
+    try {
+      const r = await api.roles.create(workspaceId, { name: copyName, color: role.color, permissions: role.permissions, mentionable: role.mentionable });
+      const copy = r.role;
+      if (!copy) return;
+      useWorkspaces.getState().upsertRole(copy);
+      const order = orderWithCopy(before, role.id, copy.id);
+      if (order) {
+        try {
+          const res = await api.roles.order(workspaceId, order);
+          useWorkspaces.getState().setRoles(workspaceId, res.roles);
+        } catch (e) {
+          await api.roles.remove(workspaceId, copy.id).then(
+            () => useWorkspaces.getState().removeRole(workspaceId, copy.id),
+            () => undefined,
+          );
+          throw e;
+        }
+      }
+      onOpen(copy.id);
+    } catch (e) {
+      setError(err(e));
+    }
+  };
 
   return (
     <>
@@ -352,6 +391,22 @@ function RoleCard({ workspaceId, role, onBack }: { workspaceId: string; role: Ro
           {name}
         </h3>
         {!isCustomRole(role) ? <Badge>{t('roles.builtin')}</Badge> : null}
+        {canDuplicateRole(actor, role) ? (
+          <Dropdown.Root modal={false}>
+            <Dropdown.Trigger asChild>
+              <IconButton label={t('roles.actions')} className="ml-auto shrink-0" data-testid="role-actions">
+                <Ellipsis className="size-4" aria-hidden />
+              </IconButton>
+            </Dropdown.Trigger>
+            <Dropdown.Portal>
+              <Dropdown.Content align="end" sideOffset={4} collisionPadding={16} className={menuBox}>
+                <Dropdown.Item className={menuItem} onSelect={() => void duplicate()} data-testid="role-duplicate">
+                  <Copy className="size-4" aria-hidden /> {t('roles.duplicate')}
+                </Dropdown.Item>
+              </Dropdown.Content>
+            </Dropdown.Portal>
+          </Dropdown.Root>
+        ) : null}
       </div>
       {!editable ? <p className="-mt-2 text-caption text-muted">{t('roles.readOnly')}</p> : null}
       {error ? (
@@ -823,6 +878,7 @@ function RoleMembers({ workspaceId, role, actor, onError }: { workspaceId: strin
   const entry = useWorkspaces((s) => s.byId[workspaceId]);
   const me = useSession((s) => s.me?.user?.id ?? '');
   const [adding, setAdding] = useState(false);
+  const [bulk, setBulk] = useState(false);
   const all = entry?.roles;
   const list = useMemo(() => {
     if (!entry || !all) return [];
@@ -882,7 +938,7 @@ function RoleMembers({ workspaceId, role, actor, onError }: { workspaceId: strin
         );
       })}
       {choosable ? (
-        <div className="px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
           <MemberPicker
             open={adding}
             onOpenChange={setAdding}
@@ -896,8 +952,12 @@ function RoleMembers({ workspaceId, role, actor, onError }: { workspaceId: strin
               <Plus className="size-3.5" aria-hidden /> {t('roles.addMember')}
             </Button>
           </MemberPicker>
+          <Button variant="secondary" size="sm" onClick={() => setBulk(true)} data-testid="role-bulk-open">
+            <Users className="size-3.5" aria-hidden /> {t('roles.bulk.open')}
+          </Button>
         </div>
       ) : null}
+      {bulk ? <RoleBulkAssignDialog workspaceId={workspaceId} role={role} items={items} onClose={() => setBulk(false)} /> : null}
     </Card>
   );
 }
