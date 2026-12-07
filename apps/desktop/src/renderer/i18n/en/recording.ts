@@ -28,6 +28,7 @@ export const enRecording: DictShape<typeof ruRecording> = {
   'rec.stop.egress': 'Recording stopped: the call ended',
   'rec.stop.lost': 'Recording interrupted: the recorder stopped responding',
   'rec.stop.alone': 'Auto-recording stopped: one person was alone in the call for 10 minutes',
+  'rec.stop.autoOff': 'Auto-recording stopped: it was switched off in the room settings',
   'rec.stop.other': 'Recording stopped',
   'rec.card.title': 'Meeting recorded',
   'rec.card.label': 'Meeting recording',

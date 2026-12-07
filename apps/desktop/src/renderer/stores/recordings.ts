@@ -1,23 +1,23 @@
 import { create } from 'zustand';
-import type { NoSlotMap, RecordingMap } from '../lib/recording';
+import type { NotRecordedMap, RecordingMap } from '../lib/recording';
 
 /**
  * Rooms being recorded now (ADR-0025), roomId → who / since — the server's state: READY /
  * WORKSPACE_CREATE `recordings[]` and ROOM_RECORDING (services/recording.ts applies them; the
  * pure transitions are lib/recording.ts). The REC indicator of any room reads it; `voice.recording`
- * mirrors the entry of my own room. `noSlot`: rooms whose meeting autorecord could not start for
- * lack of a free slot (ADR-0181 §2), roomId → until (ms).
+ * mirrors the entry of my own room. `notRecorded`: rooms whose meeting autorecord is not recording
+ * although it should (no free slot / gave up after failures, ADR-0181 §2), roomId → which and until (ms).
  */
 interface RecordingsState {
   byRoom: RecordingMap;
-  noSlot: NoSlotMap;
+  notRecorded: NotRecordedMap;
   set: (byRoom: RecordingMap) => void;
-  setNoSlot: (noSlot: NoSlotMap) => void;
+  setNotRecorded: (notRecorded: NotRecordedMap) => void;
 }
 
 export const useRecordings = create<RecordingsState>()((set) => ({
   byRoom: {},
-  noSlot: {},
+  notRecorded: {},
   set: (byRoom) => set({ byRoom }),
-  setNoSlot: (noSlot) => set({ noSlot }),
+  setNotRecorded: (notRecorded) => set({ notRecorded }),
 }));

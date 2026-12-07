@@ -78,7 +78,7 @@ export default function RecordingResult({
 function Lead({ card, roomId, audio, track, when }: { card: RecordingCard; roomId: string; audio: FileMeta | null; track: Track | null; when: string }): ReactNode {
   const workspaceId = useRooms((s) => s.byId[roomId]?.workspaceId || null);
   const by = useMemberName(workspaceId, card.startedBy);
-  const auto = card.startedBy === ''; // a meeting autorecord (ADR-0181 §2)
+  const auto = card.auto; // a meeting autorecord (ADR-0181 §2)
   const status = cardStatus(card);
   const StatusIcon = status.tone === 'error' ? AlertCircle : Loader2;
   return (
