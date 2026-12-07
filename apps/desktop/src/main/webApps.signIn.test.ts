@@ -23,7 +23,7 @@ class Emitter {
 const mocks = vi.hoisted(() => ({
   server: 'https://app.calab.io',
   /** The issuer origin the session's server names in its discovery document (null: no document). */
-  issuer: 'https://app.calab.io' as string | null,
+  issuer: null as string | null,
   /** The session read with the token: the server is read with it (getAccess). */
   access: null as null | (() => Promise<{ token: string; serverUrl: string } | null>),
   discovery: [] as { url: string; credentials: string }[],
