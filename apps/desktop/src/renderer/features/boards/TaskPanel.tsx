@@ -8,6 +8,7 @@ import {
   BellOff,
   Check,
   ChevronRight,
+  Copy,
   CopyPlus,
   Crown,
   Ellipsis,
@@ -42,6 +43,7 @@ import { subscribeRooms } from '../../services/gateway';
 import {
   archiveTask,
   convertTaskToProject,
+  copyTaskKey,
   copyTaskLink,
   createTask,
   duplicateTask,
@@ -220,12 +222,13 @@ function PanelHeader({ task, boardName, perms, scoped, onClose }: { task: Task; 
     <Bar plain className="gap-1 pl-2 pr-2" data-testid="task-panel-header">
       <PhoneBack />
       {/* From a «Все задачи» search (#89) the path starts there; the phone has room for one crumb. */}
-      <button type="button" onClick={onClose} className="min-w-0 truncate rounded-[var(--radius-icon)] px-2 text-caption text-muted hover:bg-hover hover:text-fg mobile:tap-h" title={searchFrom ? t('boards.crumb.back') : undefined} data-testid={searchFrom ? 'panel-crumb-search' : 'panel-crumb-board'}>
+      <button type="button" onClick={onClose} className={cx('min-w-0 truncate rounded-[var(--radius-icon)] px-2 text-caption text-muted hover:bg-hover hover:text-fg mobile:tap-h', parent && 'mobile:hidden')} title={searchFrom ? t('boards.crumb.back') : undefined} data-testid={searchFrom ? 'panel-crumb-search' : 'panel-crumb-board'}>
         {searchFrom ? `${t('boards.myTasks')} › ${t('boards.crumb.search', { q: searchFrom })}` : boardName}
       </button>
+      {/* A subtask on the phone: the parent is the one crumb (the board's would push «✕» off a 375 px screen). */}
       {parent ? (
         <>
-          <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden />
+          <ChevronRight className="size-3.5 shrink-0 text-faint mobile:hidden" aria-hidden />
           <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} {...auxOpenProps(taskPath(parent.key))} className="shrink-0 rounded-[var(--radius-icon)] px-1 text-caption tabular-nums text-muted hover:bg-hover hover:text-fg mobile:tap-h" data-testid="panel-crumb-parent">
             {parent.key}
           </button>
@@ -296,7 +299,7 @@ async function convert(task: Task): Promise<void> {
   if (await confirmAction(t('projects.convertTitle', { title: task.title }), t('projects.convertText'), t('projects.convert'), 'primary')) await convertTaskToProject(task.id);
 }
 
-/** The task's «⋯»: duplicate, move to a board, archive. */
+/** The task's «⋯»: copy the key / link, duplicate, move to a board, archive. */
 export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigint | undefined; scoped: boolean }): ReactNode {
   const boards = useMoveTargets(task);
   const me = myUserId();
@@ -304,10 +307,11 @@ export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigin
   const canMove = boards.length > 0 && !scoped && hasBit(perms, MANAGE_BOARD);
   const canArchive = mayArchiveTask(task, perms, me);
   const canConvert = mayConvertToProject(task, perms, useFeatureOn(task.boardId, BoardFeature.PROJECTS)) && !scoped;
-  // An archived task is read-only: «Восстановить» (the banner) is its one action. With no action
-  // allowed (a card-only viewer on someone else's task, CBF-207) there is no «⋯» at all, not an
-  // empty menu.
-  if (task.archivedAt || !(canDuplicate || canMove || canConvert || canArchive)) return null;
+  // Copying the key and the link is open to every reader, an archived task too; the phone has no
+  // link button in the header. An archived task is otherwise read-only: «Восстановить» (the
+  // banner) is its one action.
+  const live = !task.archivedAt;
+  const edits = live && (canDuplicate || canMove || canConvert);
   return (
     <Dropdown.Root modal={false}>
       <Dropdown.Trigger asChild>
@@ -317,12 +321,19 @@ export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigin
       </Dropdown.Trigger>
       <Dropdown.Portal>
         <Dropdown.Content className={cx(menuBox, 'w-60')} sideOffset={4} align="end" collisionPadding={16}>
-          {canDuplicate ? (
+          <Dropdown.Item className={menuItem} onSelect={() => copyTaskKey(task.key)} data-testid="panel-copy-key">
+            <Copy className="size-4" aria-hidden /> {t('boards.copyKey')}
+          </Dropdown.Item>
+          <Dropdown.Item className={menuItem} onSelect={() => copyTaskLink(task.key)} data-testid="panel-copy-link">
+            <Link2 className="size-4" aria-hidden /> {t('boards.copyLink')}
+          </Dropdown.Item>
+          {edits || (live && canArchive) ? <Dropdown.Separator className={menuSeparator} /> : null}
+          {live && canDuplicate ? (
             <Dropdown.Item className={menuItem} onSelect={() => void duplicateTask(task.id).then((c) => c && useBoardsUi.getState().openTask(c.id))}>
               <CopyPlus className="size-4" aria-hidden /> {t('boards.duplicate')}
             </Dropdown.Item>
           ) : null}
-          {canMove ? (
+          {live && canMove ? (
             <Dropdown.Sub>
               <Dropdown.SubTrigger className={cx(menuItem, 'data-[state=open]:not-data-[highlighted]:bg-hover')}>
                 <FolderInput className="size-4" aria-hidden /> <span className="flex-1">{t('boards.moveToBoard')}</span> <ChevronRight className="size-4" aria-hidden />
@@ -341,14 +352,14 @@ export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigin
               </Dropdown.Portal>
             </Dropdown.Sub>
           ) : null}
-          {canConvert ? (
+          {live && canConvert ? (
             <Dropdown.Item className={menuItem} onSelect={() => void convert(task)} data-testid="panel-convert">
               <FolderKanban className="size-4" aria-hidden /> {t('projects.convert')}
             </Dropdown.Item>
           ) : null}
-          {canArchive ? (
+          {live && canArchive ? (
             <>
-              {canDuplicate || canMove || canConvert ? <Dropdown.Separator className={menuSeparator} /> : null}
+              {edits ? <Dropdown.Separator className={menuSeparator} /> : null}
               <Dropdown.Item className={cx(menuItem, 'text-danger-text')} onSelect={() => void archiveTask(task.id)} data-testid="panel-archive">
                 <Archive className="size-4" aria-hidden /> {t('boards.archive')}
               </Dropdown.Item>
@@ -746,7 +757,8 @@ export function Prop({ label, children, testId }: { label: string; children: Rea
   return (
     <div className="flex min-h-8 items-start gap-3 mobile:flex-col mobile:gap-0.5 mobile:py-1" data-testid={testId}>
       <span data-prop-label className="w-[104px] shrink-0 pt-1.5 text-caption text-muted mobile:w-auto mobile:pt-0">{label}</span>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">{children}</div>
+      {/* Phone: the column's items start, so the value is stretched to the row; without it a long value (a parent's title) widens the screen sideways. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1 mobile:w-full">{children}</div>
     </div>
   );
 }
