@@ -2006,6 +2006,34 @@ test('m-boards-task', async ({ page }) => {
   await checkpoint(page, 'm-boards-task-subtask-of', { axe: false }); // pre-existing axe debt, 09-ui-backlog 02.12
 });
 
+// A subtask whose parent has a long title: the «Родитель» value is cut with «…», the task screen
+// does not scroll sideways; the «⋯» copies the key and the link (the phone has no link button).
+test('m-boards-task-long-parent', async ({ page }) => {
+  mock.setClock(NOW.getTime());
+  const cal3 = mock.boards.taskByKey('CAL-3');
+  if (!cal3) throw new Error('no CAL-3');
+  cal3.task.title = 'Злоупотребления через организации и гостевые методы: исправления, алерты и проверки после выкатки';
+  await signedIn(page);
+  await tab(page, 'boards');
+  await page.getByTestId('phone-boards').getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
+  await page.locator('[data-testid=list-row]:not([data-context])').filter({ hasText: 'CAL-5' }).getByText('Подзадача').tap();
+  const panel = page.getByTestId('task-panel');
+  const parent = panel.getByTestId('prop-parent');
+  await parent.scrollIntoViewIfNeeded();
+  await expect(parent).toContainText('CAL-3');
+  const scroll = panel.getByTestId('task-scroll');
+  const [sw, cw] = await scroll.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+  expect(sw, 'the task screen scrolls sideways').toBeLessThanOrEqual((cw ?? 0) + 1);
+  const box = await parent.boundingBox();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  await checkpoint(page, 'm-boards-task-long-parent', { axe: false }); // pre-existing axe debt, 09-ui-backlog 02.12
+  await panel.getByTestId('panel-more').tap();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByTestId('panel-copy-key')).toBeVisible();
+  await expect(menu.getByTestId('panel-copy-link')).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
 // Board #107: the read view of a description is the editor's own typography — paragraphs, a list, a link, an emoji, bold.
 test('m-boards-task-desc-wysiwyg', async ({ page }) => {
   mock.setClock(NOW.getTime());
