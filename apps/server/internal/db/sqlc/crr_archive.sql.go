@@ -176,3 +176,65 @@ func (q *Queries) CrrMarkConversationDeleted(ctx context.Context, arg CrrMarkCon
 	}
 	return result.RowsAffected(), nil
 }
+
+const crrMarkRoomConversationsDeleted = `-- name: CrrMarkRoomConversationsDeleted :many
+UPDATE crr_conversations SET deleted_at = now(), deleted_by = $1, status = 'done',
+    ended_at = coalesce(ended_at, last_speech_at)
+WHERE room_id = $2 AND deleted_at IS NULL
+RETURNING id
+`
+
+type CrrMarkRoomConversationsDeletedParams struct {
+	Actor  *uuid.UUID
+	RoomID uuid.UUID
+}
+
+// The room is deleted (a permanent room's DELETE hides it for good, ADR-0181 §12.1): its
+// conversations are nobody's from this commit on, like a person's deletion; the rows, the audio
+// and the quota go right after (Service.Purge) or with the retention pass
+// (CrrDeletedConversations).
+func (q *Queries) CrrMarkRoomConversationsDeleted(ctx context.Context, arg CrrMarkRoomConversationsDeletedParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, crrMarkRoomConversationsDeleted, arg.Actor, arg.RoomID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const crrWorkspaceAudioKeys = `-- name: CrrWorkspaceAudioKeys :many
+SELECT blob_key::text AS blob_key FROM crr_phrases WHERE workspace_id = $1 AND blob_key IS NOT NULL
+`
+
+// The audio objects of a workspace being deleted: its rows go by cascade, the objects are removed
+// from the store after the commit (as its files).
+func (q *Queries) CrrWorkspaceAudioKeys(ctx context.Context, workspaceID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, crrWorkspaceAudioKeys, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var blob_key string
+		if err := rows.Scan(&blob_key); err != nil {
+			return nil, err
+		}
+		items = append(items, blob_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
