@@ -332,3 +332,82 @@ func TestConversationArchivePrivate(t *testing.T) {
 	}
 	gwAdm.quiet("ROOM_CONVERSATION to an admin of a private room", 500*time.Millisecond, isConv)
 }
+
+// TestConversationCascade (ADR-0181 §7, §12.1): deleting a room deletes its conversations — the
+// audio leaves the store and the workspace's quota, the rows go —, deleting a workspace removes
+// the audio objects its cascade drops; another room's conversations stay.
+func TestConversationCascade(t *testing.T) {
+	crrOn(t)
+	ctx := context.Background()
+	o, bob, ws, room := setupTeam(t)
+	wid, rid := ws.GetId(), room.GetId()
+	var cr v1.CreateRoomResponse
+	o.must(201, "POST", "/api/workspaces/"+wid+"/rooms", &v1.CreateRoomRequest{Type: v1.RoomType_ROOM_TYPE_VOICE, Name: "other"}, &cr)
+	other := cr.GetRoom().GetId()
+	conv, _ := crrSeed(t, wid, rid, []crrRemark{{bob.id, 1, "раз"}, {bob.id, 2, "два"}}, []crrPresence{{bob.id, 0, -1}})
+	kept, _ := crrSeed(t, wid, other, []crrRemark{{bob.id, 1, "остаётся"}}, []crrPresence{{bob.id, 0, -1}})
+	keys := func(convs ...uuid.UUID) (out []string, bytes int64) {
+		t.Helper()
+		rows, err := testDB.Q.CrrConversationAudio(ctx, convs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			out, bytes = append(out, r.BlobKey), bytes+int64(r.Bytes)
+		}
+		return out, bytes
+	}
+	inStore := func(key string) bool {
+		body, _, err := testStore.Get(ctx, key)
+		if err == nil {
+			_ = body.Close()
+		}
+		return err == nil
+	}
+	used := func() int64 {
+		t.Helper()
+		var n int64
+		if err := testDB.Pool.QueryRow(ctx, `SELECT storage_used_bytes FROM workspaces WHERE id = $1`, wid).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	roomKeys, roomBytes := keys(conv)
+	otherKeys, otherBytes := keys(kept)
+	if len(roomKeys) != 2 || len(otherKeys) != 1 {
+		t.Fatalf("seeded audio: %v %v", roomKeys, otherKeys)
+	}
+	// crrSeed writes rows directly: count their bytes in the quota as the intake does.
+	if _, err := testDB.Pool.Exec(ctx, `UPDATE workspaces SET storage_used_bytes = storage_used_bytes + $2 WHERE id = $1`, wid, roomBytes+otherBytes); err != nil {
+		t.Fatal(err)
+	}
+	before := used()
+
+	// The room: gone at once for every reader, its audio and quota right after.
+	o.must(204, "DELETE", "/api/rooms/"+rid, nil, nil)
+	if _, err := testDB.Q.CrrGetConversation(ctx, conv); err == nil {
+		t.Fatal("a deleted room's conversation is still readable")
+	}
+	waitFor(t, "the deleted room's conversation rows", func() bool {
+		var n int
+		_ = testDB.Pool.QueryRow(ctx, `SELECT count(*) FROM crr_conversations WHERE id = $1`, conv).Scan(&n)
+		return n == 0
+	})
+	for _, k := range roomKeys {
+		if inStore(k) {
+			t.Fatalf("the deleted room's audio %s is still in the store", k)
+		}
+	}
+	if got := used(); got != before-roomBytes {
+		t.Fatalf("quota after the room: %d, want %d", got, before-roomBytes)
+	}
+	if !inStore(otherKeys[0]) {
+		t.Fatal("another room's audio went with it")
+	}
+	var g v1.GetConversationResponse
+	bob.must(200, "GET", "/api/conversations/"+kept.String(), nil, &g)
+
+	// The workspace: its cascade drops the rows, the objects leave the store.
+	o.must(204, "DELETE", "/api/workspaces/"+wid, nil, nil)
+	waitFor(t, "the deleted workspace's audio", func() bool { return !inStore(otherKeys[0]) })
+}

@@ -863,6 +863,14 @@ func (h *Handlers) delete(w http.ResponseWriter, r *http.Request) error {
 		if keys, err = q.ListWorkspaceFileKeys(r.Context(), &wsID); err != nil {
 			return err
 		}
+		// The audio of recorded conversations (ADR-0181 §7, §12.1): its rows cascade too.
+		audio, err := q.CrrWorkspaceAudioKeys(r.Context(), wsID)
+		if err != nil {
+			return err
+		}
+		for _, k := range audio {
+			keys = append(keys, sqlc.ListWorkspaceFileKeysRow{Key: k})
+		}
 		// The billing account closes with the workspace (no further charges, auto-topup
 		// consent revoked); its money history stays (ADR-0080).
 		if err = billingcore.CloseWorkspaceAccount(r.Context(), q, wsID); err != nil {

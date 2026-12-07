@@ -48,6 +48,15 @@ type Handlers struct {
 	System SystemCreated
 	// Temp are the limits of temporary rooms (CBF-38); the zero value means the defaults.
 	Temp TempLimits
+	// Conversations finishes the deletion of a deleted room's recorded conversations (ADR-0181
+	// §12.1: audio, quota, rows); nil = left to the retention pass.
+	Conversations RoomConversations
+}
+
+// RoomConversations is the recording pipeline's side of a room deletion (conversations.Service;
+// an interface because conversations imports rooms).
+type RoomConversations interface {
+	Purge(ctx context.Context, ids []uuid.UUID)
 }
 
 // SystemCreated publishes MESSAGE_CREATE for a system message inserted in a transaction
@@ -784,13 +793,32 @@ func (h *Handlers) delete(w http.ResponseWriter, r *http.Request) error {
 		httpx.NoContent(w)
 		return nil
 	}
-	// A permanent room: archived and hidden for good (unchanged).
-	n, err := db.GuardValue(r.Context(), h.db, func(guarded *sqlc.Queries) (int64, error) { return guarded.ArchiveRoom(r.Context(), roomID) })
+	// A permanent room: archived and hidden for good. Its recorded conversations (ADR-0181) are
+	// deleted with it in the same commit — under the intake's room lock, so no phrase opens a new
+	// one after — and their audio leaves the store and the quota right after (Conversations.Purge;
+	// what fails, the retention pass).
+	var n int64
+	var gone []uuid.UUID
+	actor := auth.MustFromContext(r.Context()).UserID
+	err = h.db.Tx(r.Context(), func(q *sqlc.Queries) error {
+		if err := q.CrrLockRoom(r.Context(), roomID); err != nil {
+			return err
+		}
+		var err error
+		if n, err = q.ArchiveRoom(r.Context(), roomID); err != nil || n == 0 {
+			return err
+		}
+		gone, err = q.CrrMarkRoomConversationsDeleted(r.Context(), sqlc.CrrMarkRoomConversationsDeletedParams{RoomID: roomID, Actor: &actor})
+		return err
+	})
 	if err != nil {
 		return err
 	}
 	if n == 0 {
 		return httpx.NotFound("room")
+	}
+	if len(gone) > 0 && h.Conversations != nil {
+		go h.Conversations.Purge(context.WithoutCancel(r.Context()), gone)
 	}
 	h.events.Workspace(r.Context(), acc.WorkspaceID, &v1.DispatchEvent{Event: &v1.DispatchEvent_RoomDelete{
 		RoomDelete: &v1.RoomDelete{WorkspaceId: acc.WorkspaceID.String(), RoomId: roomID.String()},

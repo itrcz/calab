@@ -222,6 +222,13 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 		if err := q.CrrLockRoom(ctx, p.Room); err != nil {
 			return err
 		}
+		// A room deleted meanwhile (rooms.Handlers.delete archives it under this lock and
+		// deletes its conversations): no new one opens there.
+		if cur, err := q.GetRoom(ctx, p.Room); db.IsNotFound(err) || (err == nil && cur.ArchivedAt != nil) {
+			return ErrStale
+		} else if err != nil {
+			return err
+		}
 		dup, err := q.CrrPhraseExists(ctx, sqlc.CrrPhraseExistsParams{ID: p.ID, StartedAt: p.StartedAt})
 		if err != nil || dup {
 			return err

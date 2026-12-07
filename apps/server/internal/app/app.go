@@ -510,6 +510,7 @@ func New(d Deps) *App {
 	}
 	roomHandlers.EmailGate = authSvc.EmailGate()
 	roomHandlers.System = messages.NewSystem(d.DB, pub) // the room picture's system message (ADR-0092)
+	roomHandlers.Conversations = convSvc                // a deleted room's recorded conversations (ADR-0181 §12.1)
 	roomHandlers.Routes(mux, private)
 	roomHandlers.CategoryRoutes(mux, private)
 	msgHandlers := messages.NewHandlers(d.DB, pub, msgLimiter)

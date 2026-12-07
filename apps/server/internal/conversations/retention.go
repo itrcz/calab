@@ -104,6 +104,19 @@ func (s *Service) DeleteConversations(ctx context.Context, ids []uuid.UUID) erro
 	return err
 }
 
+// Purge deletes conversations already marked deleted (a deleted room's, rooms.Handlers) in
+// batches: their audio leaves the store and the quota, then their rows. What fails stays marked
+// for the retention pass (purgeDeleted). Runs off the request: a 24/7 room has many objects.
+func (s *Service) Purge(ctx context.Context, ids []uuid.UUID) {
+	for len(ids) > 0 && ctx.Err() == nil {
+		n := min(len(ids), textBatch)
+		if err := s.DeleteConversations(ctx, ids[:n]); err != nil {
+			slog.WarnContext(ctx, "crr: purge deleted conversations, left to the retention pass", "err", err)
+		}
+		ids = ids[n:]
+	}
+}
+
 // deleteConversations is DeleteConversations telling how many are gone.
 func (s *Service) deleteConversations(ctx context.Context, ids []uuid.UUID) (int64, error) {
 	rows, err := s.db.Q.CrrConversationAudio(ctx, ids)
