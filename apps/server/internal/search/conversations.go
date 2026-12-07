@@ -125,13 +125,27 @@ func (s *Service) conversationGrants(ctx context.Context, sc *scope) (func(uuid.
 		return nil, nil
 	}
 	open := map[uuid.UUID]bool{}
+	// Only a member's consent is per workspace (ADR-0111); any other grant is the identity's own.
+	id, _ := auth.FromContext(ctx)
+	perWS := id.OnBehalf() && id.ForMember
+	var all *bool
 	for _, sp := range sc.wss {
+		if all != nil {
+			open[sp.id] = *all
+			continue
+		}
 		ok, err := conversations.Granted(ctx, s.db.Q, sp.id)
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			open[sp.id] = true
+		open[sp.id] = ok
+		if !perWS {
+			all = &ok
+		}
+	}
+	for ws, ok := range open {
+		if !ok {
+			delete(open, ws)
 		}
 	}
 	if len(open) == 0 {
