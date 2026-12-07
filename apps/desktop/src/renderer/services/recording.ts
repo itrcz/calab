@@ -4,7 +4,7 @@ import { t, type MessageKey } from '../i18n';
 import { ApiError } from '../lib/api/client';
 import { api } from '../lib/api/endpoints';
 import { mayManageIntegrations } from '../lib/permissions';
-import { retryRefusalKey, stopReasonKey, withEvent, withSnapshot, withoutRooms, type ActiveRecording, type RecordingMap, type RetryAction } from '../lib/recording';
+import { retryRefusalKey, stopReasonKey, withEvent, withNoSlot, withoutExpired, withSnapshot, withoutRooms, type ActiveRecording, type NoSlotMap, type RecordingMap, type RetryAction } from '../lib/recording';
 import { playSound } from '../lib/sounds';
 import { useRecordings } from '../stores/recordings';
 import { myUserId } from '../stores/session';
@@ -40,6 +40,23 @@ export function applySnapshotRecordings(snap: WorkspaceSnapshot): void {
 /** ROOM_RECORDING. */
 export function onRoomRecording(ev: RoomRecording): void {
   commit(withEvent(useRecordings.getState().byRoom, ev), ev);
+  setNoSlot(withNoSlot(useRecordings.getState().noSlot, ev, Date.now()));
+}
+
+let noSlotTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Stores the no-slot lines and arms one timer for the earliest to end (no ticking: a single
+ * timeout per change, none while no line is shown).
+ */
+function setNoSlot(next: NoSlotMap): void {
+  if (next === useRecordings.getState().noSlot) return;
+  useRecordings.getState().setNoSlot(next);
+  clearTimeout(noSlotTimer);
+  noSlotTimer = undefined;
+  const ends = Object.values(next);
+  if (ends.length === 0) return;
+  noSlotTimer = setTimeout(() => setNoSlot(withoutExpired(useRecordings.getState().noSlot, Date.now())), Math.max(0, Math.min(...ends) - Date.now()) + 50);
 }
 
 /** A deleted room / a workspace I left. */

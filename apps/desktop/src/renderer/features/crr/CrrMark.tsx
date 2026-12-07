@@ -1,5 +1,5 @@
 import { RecordingMode } from '@calaba/protocol';
-import { CircleDot } from 'lucide-react';
+import { CircleDot, CircleSlash } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -29,7 +29,18 @@ const LABEL = {
 export function CrrMark({ roomId, className }: { roomId: string; className?: string }): ReactNode {
   const mode = useRecordingMode(roomId);
   const meeting = useRecordings((s) => !!s.byRoom[roomId]);
-  if (mode === RecordingMode.UNSPECIFIED || meeting) return null;
+  const noSlot = useRecordings((s) => roomId in s.noSlot);
+  if (meeting) return null;
+  if (noSlot) {
+    // The meeting autorecord found no free slot (ADR-0181 §2): not recorded, says the glyph.
+    const label = t('crr.mark.noSlot');
+    return (
+      <span role="img" aria-label={label} title={label} data-testid="room-crr-mark" data-mode="no-slot" className={cx('inline-flex shrink-0 items-center', className)}>
+        <CircleSlash className="size-3.5 text-warn" aria-hidden />
+      </span>
+    );
+  }
+  if (mode === RecordingMode.UNSPECIFIED) return null;
   const label = t(LABEL[mode]);
   return (
     <span role="img" aria-label={label} title={label} data-testid="room-crr-mark" data-mode={mode === RecordingMode.CONTINUOUS ? 'continuous' : 'meeting'} className={cx('inline-flex shrink-0 items-center', className)}>
@@ -40,12 +51,25 @@ export function CrrMark({ roomId, className }: { roomId: string; className?: str
 
 /**
  * «ⓞ Комната записывается» in «Голос подключён»: a line under the header like the REC pill (which
- * takes over while a meeting recording runs). Quiet text — the pill is the loud one.
+ * takes over while a meeting recording runs). Quiet text — the pill is the loud one. When the
+ * meeting autorecord could not start for lack of a free slot (ADR-0181 §2), the line says so
+ * instead — those in the call must not think they are recorded.
  */
 export function CrrLine({ roomId, className }: { roomId: string; className?: string }): ReactNode {
   const mode = useRecordingMode(roomId);
   const meeting = useRecordings((s) => !!s.byRoom[roomId]);
-  if (mode === RecordingMode.UNSPECIFIED || meeting) return null;
+  const noSlot = useRecordings((s) => roomId in s.noSlot);
+  if (meeting) return null;
+  if (noSlot)
+    return (
+      <div className={cx('flex', className)}>
+        <span className="inline-flex h-5 min-w-0 items-center gap-1 text-micro font-semibold leading-none" data-testid="voice-crr-line" data-state="no-slot">
+          <CircleSlash className="size-3.5 shrink-0 text-warn" aria-hidden />
+          <span className="truncate text-fg">{t('crr.mark.noSlot')}</span>
+        </span>
+      </div>
+    );
+  if (mode === RecordingMode.UNSPECIFIED) return null;
   const continuous = mode === RecordingMode.CONTINUOUS;
   return (
     <div className={cx('flex', className)}>

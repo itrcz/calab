@@ -89,6 +89,7 @@ export const zhCrr: DictShape<typeof ruCrr> = {
   'crr.room.meetingNotPaired': '需要在空间设置中连接 GPTunneL 集成',
   'crr.mark.continuous': '此房间正在录制',
   'crr.mark.meeting': '会议自动录制',
+  'crr.mark.noSlot': '未开始录制：没有空闲的录制名额',
   'crr.notice.join': '此房间正在录制',
   'crr.notice.on': '此房间现在开始录制',
   'crr.notice.off': '房间的持续录制已关闭',

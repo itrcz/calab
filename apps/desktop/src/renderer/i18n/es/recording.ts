@@ -27,6 +27,7 @@ export const esRecording: DictShape<typeof ruRecording> = {
   'rec.stop.planInactive': 'Grabación detenida: el plan del espacio no está activo',
   'rec.stop.egress': 'Grabación detenida: la llamada terminó',
   'rec.stop.lost': 'Grabación interrumpida: el grabador dejó de responder',
+  'rec.stop.alone': 'Grabación automática detenida: una sola persona estuvo 10 minutos en la llamada',
   'rec.stop.other': 'Grabación detenida',
   'rec.card.title': 'Reunión grabada',
   'rec.card.label': 'Grabación de la reunión',

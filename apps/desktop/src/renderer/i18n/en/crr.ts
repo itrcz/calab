@@ -89,6 +89,7 @@ export const enCrr: DictShape<typeof ruCrr> = {
   'crr.room.meetingNotPaired': 'Needs the GPTunneL integration in the workspace settings',
   'crr.mark.continuous': 'This room is recorded',
   'crr.mark.meeting': 'Meetings are recorded automatically',
+  'crr.mark.noSlot': 'Not recording: no free slots',
   'crr.notice.join': 'This room is recorded',
   'crr.notice.on': 'This room is now recorded',
   'crr.notice.off': 'Continuous recording of the room is off',

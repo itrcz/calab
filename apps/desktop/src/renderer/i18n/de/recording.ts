@@ -27,6 +27,7 @@ export const deRecording: DictShape<typeof ruRecording> = {
   'rec.stop.planInactive': 'Aufzeichnung gestoppt: Der Arbeitsbereichsplan ist nicht aktiv',
   'rec.stop.egress': 'Aufzeichnung gestoppt: Der Anruf wurde beendet',
   'rec.stop.lost': 'Aufnahme unterbrochen: Der Rekorder reagiert nicht mehr',
+  'rec.stop.alone': 'Automatische Aufnahme gestoppt: 10 Minuten lang war nur eine Person im Anruf',
   'rec.stop.other': 'Die Aufnahme wurde gestoppt',
   'rec.card.title': 'Besprechung aufgezeichnet',
   'rec.card.label': 'Besprechungsaufzeichnung',

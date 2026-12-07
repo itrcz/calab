@@ -16,8 +16,11 @@ import {
   retryRefusalKey,
   stopReasonKey,
   systemPreview,
+  NO_SLOT_MS,
   withEvent,
+  withNoSlot,
   withSnapshot,
+  withoutExpired,
   withoutRooms,
   type RecordingMap,
 } from './recording';
@@ -97,10 +100,22 @@ describe('recording state from READY and ROOM_RECORDING', () => {
   });
 
   it('every stop reason has its own text', () => {
-    const reasons = ['user', 'empty', 'max_duration', 'disabled', 'plan_inactive', 'egress', 'lost'];
+    const reasons = ['user', 'empty', 'max_duration', 'disabled', 'plan_inactive', 'egress', 'lost', 'alone'];
     const keys = reasons.map(stopReasonKey);
     expect(new Set(keys).size).toBe(reasons.length);
     expect(stopReasonKey('something-new')).toBe('rec.stop.other');
+  });
+
+  it('no free slot: NO_SLOT shows the line, a start or a stop clears it, it ends by itself', () => {
+    const one = withNoSlot({}, rec('r1', '', RoomRecordingState.NO_SLOT), 1000);
+    expect(one).toEqual({ r1: 1000 + NO_SLOT_MS });
+    expect(withEvent({}, rec('r1', '', RoomRecordingState.NO_SLOT))).toEqual({});
+    expect(withNoSlot(one, rec('r2', 'b', RoomRecordingState.STOPPED), 2000)).toBe(one);
+    expect(withNoSlot(one, rec('r1', 'a', RoomRecordingState.ACTIVE), 2000)).toEqual({});
+    expect(withNoSlot(one, rec('r1', 'a', RoomRecordingState.STOPPED), 2000)).toEqual({});
+    expect(withNoSlot(one, rec('r1', '', RoomRecordingState.NO_SLOT), 61_000)).toEqual({ r1: 61_000 + NO_SLOT_MS });
+    expect(withoutExpired(one, 1000 + NO_SLOT_MS - 1)).toBe(one);
+    expect(withoutExpired(one, 1000 + NO_SLOT_MS)).toEqual({});
   });
 });
 
