@@ -12,6 +12,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const botDelegationConversations = `-- name: BotDelegationConversations :one
+SELECT EXISTS(SELECT FROM bot_delegations d
+    JOIN workspace_members m ON m.workspace_id = d.workspace_id AND m.user_id = d.user_id AND m.role <> 'guest' AND d.since >= m.joined_at
+    JOIN workspace_members bm ON bm.workspace_id = d.workspace_id AND bm.user_id = d.bot_id AND d.since >= bm.joined_at
+    JOIN users u ON u.id = d.user_id AND u.disabled_at IS NULL AND NOT u.is_bot AND NOT u.is_guest
+    WHERE d.workspace_id = $1 AND d.bot_id = $2 AND d.user_id = $3 AND d.conversations)::boolean
+`
+
+type BotDelegationConversationsParams struct {
+	WorkspaceID uuid.UUID
+	BotID       uuid.UUID
+	UserID      uuid.UUID
+}
+
+// Whether user_id's counting consent for bot_id in workspace_id carries the `conversations` scope.
+func (q *Queries) BotDelegationConversations(ctx context.Context, arg BotDelegationConversationsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, botDelegationConversations, arg.WorkspaceID, arg.BotID, arg.UserID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const botDelegationCounts = `-- name: BotDelegationCounts :one
 SELECT EXISTS(SELECT FROM bot_delegations d
     JOIN workspace_members m ON m.workspace_id = d.workspace_id AND m.user_id = d.user_id AND m.role <> 'guest' AND d.since >= m.joined_at
@@ -274,7 +296,7 @@ func (q *Queries) ListBotDelegationInvites(ctx context.Context, arg ListBotDeleg
 }
 
 const listBotDelegations = `-- name: ListBotDelegations :many
-SELECT d.user_id, d.since FROM bot_delegations d
+SELECT d.user_id, d.since, d.conversations FROM bot_delegations d
 JOIN workspace_members m ON m.workspace_id = d.workspace_id AND m.user_id = d.user_id AND m.role <> 'guest' AND d.since >= m.joined_at
 JOIN workspace_members bm ON bm.workspace_id = d.workspace_id AND bm.user_id = d.bot_id AND d.since >= bm.joined_at
 JOIN users u ON u.id = d.user_id AND u.disabled_at IS NULL AND NOT u.is_bot AND NOT u.is_guest
@@ -288,8 +310,9 @@ type ListBotDelegationsParams struct {
 }
 
 type ListBotDelegationsRow struct {
-	UserID uuid.UUID
-	Since  time.Time
+	UserID        uuid.UUID
+	Since         time.Time
+	Conversations bool
 }
 
 // The counting consents for a bot in a workspace, oldest first.
@@ -302,7 +325,7 @@ func (q *Queries) ListBotDelegations(ctx context.Context, arg ListBotDelegations
 	items := []ListBotDelegationsRow{}
 	for rows.Next() {
 		var i ListBotDelegationsRow
-		if err := rows.Scan(&i.UserID, &i.Since); err != nil {
+		if err := rows.Scan(&i.UserID, &i.Since, &i.Conversations); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -347,6 +370,32 @@ func (q *Queries) LockMemberDelegations(ctx context.Context, arg LockMemberDeleg
 	return items, nil
 }
 
+const setBotDelegationConversations = `-- name: SetBotDelegationConversations :execrows
+UPDATE bot_delegations SET conversations = $1::boolean
+WHERE workspace_id = $2 AND bot_id = $3 AND user_id = $4
+`
+
+type SetBotDelegationConversationsParams struct {
+	On          bool
+	WorkspaceID uuid.UUID
+	BotID       uuid.UUID
+	UserID      uuid.UUID
+}
+
+// The member's own `conversations` scope on their consent (ADR-0181 addendum); 0 rows = no consent.
+func (q *Queries) SetBotDelegationConversations(ctx context.Context, arg SetBotDelegationConversationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setBotDelegationConversations,
+		arg.On,
+		arg.WorkspaceID,
+		arg.BotID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setBotDelegationInviteMessage = `-- name: SetBotDelegationInviteMessage :exec
 UPDATE bot_delegation_invites SET message_id = $1, keyboard_revision = $2
 WHERE workspace_id = $3 AND bot_id = $4 AND user_id = $5
@@ -374,8 +423,8 @@ func (q *Queries) SetBotDelegationInviteMessage(ctx context.Context, arg SetBotD
 const upsertBotDelegation = `-- name: UpsertBotDelegation :one
 INSERT INTO bot_delegations (workspace_id, bot_id, user_id)
 VALUES ($1, $2, $3)
-ON CONFLICT (workspace_id, bot_id, user_id) DO UPDATE SET since = now()
-RETURNING workspace_id, bot_id, user_id, since
+ON CONFLICT (workspace_id, bot_id, user_id) DO UPDATE SET since = now(), conversations = false
+RETURNING workspace_id, bot_id, user_id, since, conversations
 `
 
 type UpsertBotDelegationParams struct {
@@ -384,7 +433,8 @@ type UpsertBotDelegationParams struct {
 	UserID      uuid.UUID
 }
 
-// The member's own consent. A row that no longer counts (an older membership) is renewed.
+// The member's own consent. A row that no longer counts (an older membership) is renewed — without
+// its `conversations` scope (ADR-0181 addendum): a new consent starts without the archive.
 func (q *Queries) UpsertBotDelegation(ctx context.Context, arg UpsertBotDelegationParams) (BotDelegation, error) {
 	row := q.db.QueryRow(ctx, upsertBotDelegation, arg.WorkspaceID, arg.BotID, arg.UserID)
 	var i BotDelegation
@@ -393,6 +443,7 @@ func (q *Queries) UpsertBotDelegation(ctx context.Context, arg UpsertBotDelegati
 		&i.BotID,
 		&i.UserID,
 		&i.Since,
+		&i.Conversations,
 	)
 	return i, err
 }

@@ -3,6 +3,7 @@ package calaba.v1;
 
 import "google/protobuf/timestamp.proto";
 import "calaba/v1/boards.proto";
+import "calaba/v1/conversation.proto";
 
 // Unified search (ADR-0062): one endpoint over messages, task comments, tasks, events, files,
 // the caller's notes, meeting transcripts, wiki pages and Disk items. Every section uses the
@@ -231,4 +232,8 @@ message SearchConversationRef {
   string room_id = 2;
   string remark_id = 3;
   int64 speech_ms = 4; // the conversation's speech, ms
+  // The conversation as the room's list shows it (times as the caller may know them, people
+  // with names, the summary for FULL): the list by filters alone (type=conversations without q)
+  // only.
+  Conversation conversation = 5;
 }

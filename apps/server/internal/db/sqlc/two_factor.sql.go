@@ -215,7 +215,7 @@ func (q *Queries) ListAccountSecurityEvents(ctx context.Context, arg ListAccount
 const markSessionSecondFactor = `-- name: MarkSessionSecondFactor :one
 UPDATE sessions SET second_factor_at = now()
 WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND authority_kind = 'local_account'
-RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at
+RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at, mcp_conversations
 `
 
 type MarkSessionSecondFactorParams struct {
@@ -253,6 +253,7 @@ func (q *Queries) MarkSessionSecondFactor(ctx context.Context, arg MarkSessionSe
 		&i.Scope,
 		&i.McpClientID,
 		&i.SecondFactorAt,
+		&i.McpConversations,
 	)
 	return i, err
 }

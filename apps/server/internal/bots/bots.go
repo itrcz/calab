@@ -147,6 +147,7 @@ func BotPB(b sqlc.Bot, u sqlc.User, cmds []sqlc.BotCommand, manage bool) *v1.Bot
 		if b.ActsAsOwnerSince != nil {
 			out.ActsAsOwnerSince = timestamppb.New(*b.ActsAsOwnerSince)
 		}
+		out.OwnerConversations = b.ActsAsOwner && b.OwnerConversations // ADR-0181 addendum
 	}
 	return out
 }
@@ -417,8 +418,9 @@ func (s *Service) homeBot(r *http.Request) (sqlc.Bot, error) {
 	return b, nil
 }
 
-// update: PATCH /api/workspaces/{id}/bots/{botId} (ADR-0106), homeBot rules. acts_as_owner is
-// the owner's own decision: a MANAGE_BOTS member who is not the owner gets 403
+// update: PATCH /api/workspaces/{id}/bots/{botId} (ADR-0106), homeBot rules. acts_as_owner and
+// owner_conversations (the `conversations` scope of the bot on the owner's behalf, ADR-0181
+// addendum) are the owner's own decisions: a MANAGE_BOTS member who is not the owner gets 403
 // ON_BEHALF_OWNER_ONLY (bots never get here: the route is botDeny, and closed on behalf).
 func (s *Service) update(w http.ResponseWriter, r *http.Request) error {
 	b, err := s.homeBot(r)
@@ -430,10 +432,10 @@ func (s *Service) update(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	me := identity(r)
+	if (req.ActsAsOwner != nil || req.OwnerConversations != nil) && (me.Machine() || me.MCP || b.OwnerUserID != me.UserID) {
+		return auth.ErrOnBehalfOwnerOnly
+	}
 	if req.ActsAsOwner != nil {
-		if me.Machine() || b.OwnerUserID != me.UserID {
-			return auth.ErrOnBehalfOwnerOnly
-		}
 		on := req.GetActsAsOwner()
 		_, err := db.GuardValue(r.Context(), s.db, func(guarded *sqlc.Queries) (sqlc.Bot, error) {
 			return guarded.SetBotActsAsOwner(r.Context(), sqlc.SetBotActsAsOwnerParams{UserID: b.UserID, On: on})
@@ -442,6 +444,20 @@ func (s *Service) update(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		slog.InfoContext(r.Context(), "bot acts_as_owner", "bot_id", b.UserID, "owner_id", me.UserID, "on", on)
+		s.announce(r.Context(), b.UserID)
+	}
+	if req.OwnerConversations != nil {
+		on := req.GetOwnerConversations()
+		_, err := db.GuardValue(r.Context(), s.db, func(guarded *sqlc.Queries) (sqlc.Bot, error) {
+			return guarded.SetBotOwnerConversations(r.Context(), sqlc.SetBotOwnerConversationsParams{UserID: b.UserID, On: on})
+		})
+		if db.IsNotFound(err) { // acts_as_owner is off: nothing to read the archive through
+			return httpx.Conflict("the bot does not act on your behalf: turn that on first").WithDetails(auth.ReasonOnBehalfDisabled, 0, 0)
+		}
+		if err != nil {
+			return err
+		}
+		slog.InfoContext(r.Context(), "bot owner conversations scope", "bot_id", b.UserID, "owner_id", me.UserID, "on", on)
 		s.announce(r.Context(), b.UserID)
 	}
 	pb, err := s.pb(r.Context(), b.UserID, true)
@@ -737,6 +753,7 @@ func (s *Service) profile(w http.ResponseWriter, r *http.Request) error {
 	pb.OwnerUserId, pb.WorkspaceId = "", ""
 	if me := identity(r); b.OwnerUserID == me.UserID && !me.Machine() {
 		pb.OwnerUserId, pb.WorkspaceId, pb.ActsAsOwner = me.UserID.String(), b.WorkspaceID.String(), b.ActsAsOwner
+		pb.OwnerConversations = b.ActsAsOwner && b.OwnerConversations
 		if b.ActsAsOwnerSince != nil {
 			pb.ActsAsOwnerSince = timestamppb.New(*b.ActsAsOwnerSince)
 		}

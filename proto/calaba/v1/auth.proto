@@ -16,6 +16,9 @@ message Session {
   google.protobuf.Timestamp expires_at = 7;
   SessionAuthority authority = 9;
   bool current = 8; // true for the session that made the request
+  // An MCP connection (ADR-0158) the person let read their recorded conversations (the
+  // `conversations` scope, ADR-0181 addendum 2026-12-07). Never set for other sessions.
+  bool mcp_conversations = 10;
 }
 
 // Token pair returned by register / login / refresh.
@@ -135,6 +138,13 @@ message LogoutRequest {
 // GET /api/me/sessions
 message ListSessionsResponse {
   repeated Session sessions = 1;
+}
+
+// PATCH /api/me/sessions/{id} → Session: the `conversations` scope of the caller's own live MCP
+// connection (ADR-0181 addendum 2026-12-07). An app session of the person only (MCP tokens and
+// bots never reach it); another session, an app session or a revoked one: 404.
+message UpdateSessionRequest {
+  optional bool mcp_conversations = 1;
 }
 
 // ---- Email verification and password reset (ADR-0023) ----

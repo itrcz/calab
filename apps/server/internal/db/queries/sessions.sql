@@ -62,3 +62,17 @@ ORDER BY last_seen_at DESC;
 UPDATE sessions SET revoked_at = now(), revoked_reason = sqlc.arg(reason)::text, replay_seal = NULL
 WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL
 RETURNING id;
+
+-- name: SetSessionMCPConversations :one
+-- The `conversations` scope of the person's own live MCP connection (ADR-0181 addendum
+-- 2026-12-07): only an MCP session (scope 'mcp') of user_id; no row = not theirs, not MCP, gone.
+UPDATE sessions SET mcp_conversations = sqlc.arg('on')::boolean
+WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id') AND scope = 'mcp'
+    AND revoked_at IS NULL AND expires_at > now()
+RETURNING *;
+
+-- name: SessionMCPConversations :one
+-- Whether the person's MCP session was granted the `conversations` scope (read on every archive
+-- request of the connection: taking it back works at once).
+SELECT coalesce((SELECT mcp_conversations FROM sessions
+    WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id') AND scope = 'mcp' AND revoked_at IS NULL), false)::boolean;

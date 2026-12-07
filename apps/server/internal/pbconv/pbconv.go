@@ -324,6 +324,8 @@ func Session(s sqlc.Session, current uuid.UUID) *v1.Session {
 		ExpiresAt:  ts(s.ExpiresAt),
 		Current:    s.ID == current,
 		Authority:  SessionAuthority(s),
+		// ADR-0181 addendum: the `conversations` scope of an MCP connection.
+		McpConversations: s.McpConversations && s.Scope != nil && *s.Scope == "mcp",
 	}
 }
 

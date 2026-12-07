@@ -88,6 +88,8 @@ type args struct {
 	Reason      string   `json:"reason"`
 	// open_link (CBF-196)
 	URL string `json:"url"`
+	// conversation: a recorded conversation (ADR-0181 addendum)
+	Conversation string `json:"conversation"`
 	// ADR-0175: board projects (create_task, update_task, list_tasks; the project tool)
 	Project *string `json:"project"`
 	Name    string  `json:"name"`
@@ -308,6 +310,21 @@ var toolDefs = []tool{
 		"full":     map[string]any{"type": "boolean", "description": "wiki: all text (else 50000 chars); task: API object"},
 		"comments": map[string]any{"type": "integer", "description": "task: latest comments, 1-50"},
 	})), openLink},
+	// ADR-0181 addendum (2026-12-07): the archive of recorded voice conversations, read-only;
+	// only when the person allowed this agent «conversations» in Calab.
+	{def("conversations", "My recorded voice-room conversations in a period, newest first: room, time, people, the summary's first line. Needs the person's «conversations» permission for this agent.", schema(nil, map[string]any{
+		"from":      str("ISO 8601, default 7 days ago"),
+		"to":        str("default end of today"),
+		"room":      str("voice room id or name"),
+		"workspace": str("workspace id"),
+		"limit":     map[string]any{"type": "integer", "description": "1-20, default 10"},
+		"cursor":    str("next page"),
+	})), listConversations},
+	{def("conversation", "A recorded conversation: summary and remarks (time, who, text) that I may read.", schema([]string{"conversation"}, map[string]any{
+		"conversation": str("conversation id"),
+		"limit":        map[string]any{"type": "integer", "description": "remarks, 1-1000, default 300"},
+		"cursor":       str("next remarks"),
+	})), readConversation},
 }
 
 var (

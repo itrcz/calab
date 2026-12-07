@@ -22,16 +22,20 @@ const phraseVector = "(to_tsvector('russian', coalesce(p.text, '')) || to_tsvect
 
 // conversationViewer is the caller as a reader of the archive over the workspaces of the scope:
 // the rooms' computed bits (rooms.VisibleBits, like every section) through the one visibility
-// rule (conversations.Viewer). Guests, bots and a bot on behalf of its owner read nothing
-// (ADR-0181 §6.4, §12.6). room: the room filter (nil = every room).
-func conversationViewer(ctx context.Context, sc *scope, room *uuid.UUID) (conversations.Viewer, []uuid.UUID) {
+// rule (conversations.Viewer). Guests and bots read nothing (ADR-0181 §6.4, §12.6); an agent of
+// a person (MCP connection, a bot on behalf) only the workspaces its `conversations` grant opens
+// (conversations.Granted; open = nil: none). room: the room filter (nil = every room).
+func conversationViewer(sc *scope, room *uuid.UUID, open func(ws uuid.UUID) bool) (conversations.Viewer, []uuid.UUID) {
 	var v conversations.Viewer
-	if sc.bot || auth.ViaBot(ctx) != nil {
+	if sc.bot || open == nil {
 		return v, nil
 	}
 	v.User = sc.user
 	var rooms []uuid.UUID
 	for _, sp := range sc.wss {
+		if !open(sp.id) {
+			continue
+		}
 		guest := sp.m.Role == perm.RoleGuest || sp.m.Bot
 		for rid, b := range sp.bits {
 			if room != nil && rid != *room {
@@ -52,7 +56,17 @@ func conversationViewer(ctx context.Context, sc *scope, room *uuid.UUID) (conver
 // (§12.3) — newest first; without q (type=conversations with a filter) the readable
 // conversations themselves. Filters: from / to (the start), people, room.
 func (s *Service) conversations(ctx context.Context, tx pgx.Tx, req *request, sc *scope, sec *v1.SearchSection) error {
-	v, rooms := conversationViewer(ctx, sc, req.conv.room)
+	open, err := s.conversationGrants(ctx, sc)
+	if err != nil {
+		return err
+	}
+	if open == nil && conversations.Agent(ctx) && len(req.types) == 1 { // asked for the archive alone: say why it is empty
+		if sc.bot {
+			return auth.ErrBotNotAllowed // never a bot as itself (ADR-0181 §6.4)
+		}
+		return conversations.ErrNotGranted
+	}
+	v, rooms := conversationViewer(sc, req.conv.room, open)
 	if len(rooms) == 0 {
 		return nil
 	}
@@ -104,6 +118,28 @@ func (s *Service) conversations(ctx context.Context, tx pgx.Tx, req *request, sc
 	return nil
 }
 
+// conversationGrants: which workspaces of the scope the caller reads the archive of at all
+// (conversations.Granted per workspace); nil when none.
+func (s *Service) conversationGrants(ctx context.Context, sc *scope) (func(uuid.UUID) bool, error) {
+	if sc.bot {
+		return nil, nil
+	}
+	open := map[uuid.UUID]bool{}
+	for _, sp := range sc.wss {
+		ok, err := conversations.Granted(ctx, s.db.Q, sp.id)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			open[sp.id] = true
+		}
+	}
+	if len(open) == 0 {
+		return nil, nil
+	}
+	return func(ws uuid.UUID) bool { return open[ws] }, nil
+}
+
 // convFilterSQL is the filters' condition over remark p / conversation c (at: the column of the
 // start the dates bound).
 func convFilterSQL(req *request, b *conversations.Bound, at string, a *boards.Args) string {
@@ -135,35 +171,33 @@ func (s *Service) conversationList(ctx context.Context, tx pgx.Tx, req *request,
 		total(req, sec, n)
 	}
 	from += newer("c.id", false, req, &a)
-	// A partial participant's start and speech are those of what they heard (ADR-0181 §6.4).
-	sql := "SELECT c.id, c.room_id, c.workspace_id, " + conversations.SeenStart("c") + ", " + conversations.SeenSpeech("c") + ", " + b.Access("c") + ", coalesce(c.summary, '')" + from +
-		" ORDER BY c.id DESC LIMIT " + strconv.Itoa(req.limit+1)
-	type row struct {
-		id, room, ws uuid.UUID
-		at           time.Time
-		speech       int64
-		access       int32
-		summary      string
-	}
+	// The archive's own columns and presentation (conversations.Row.Proto): a partial participant's
+	// start, end and speech are those of what they heard, their people only those they heard
+	// (ADR-0181 §6.4).
+	sql := "SELECT " + conversations.Columns(b) + from + " ORDER BY c.id DESC LIMIT " + strconv.Itoa(req.limit+1)
 	rows, err := tx.Query(ctx, sql, a.Values()...)
 	if err != nil {
 		return err
 	}
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
-		var x row
-		err := r.Scan(&x.id, &x.room, &x.ws, &x.at, &x.speech, &x.access, &x.summary)
-		return x, err
-	})
+	list, err := pgx.CollectRows(rows, conversations.ScanRow)
 	if err != nil {
 		return err
 	}
-	for _, x := range page(req, sec, list, func(x row) (float64, uuid.UUID) { return 0, x.id }) {
+	shown := page(req, sec, list, func(x conversations.Row) (float64, uuid.UUID) { return 0, x.ID() })
+	convs := make([]*v1.Conversation, len(shown))
+	for i, x := range shown {
+		convs[i] = x.Proto(v.User)
+	}
+	if err := conversations.NamePeople(ctx, s.db.Q, convs...); err != nil {
+		return err
+	}
+	for _, c := range convs {
 		snippet := ""
-		if v1.ConversationAccess(x.access) == v1.ConversationAccess_CONVERSATION_ACCESS_FULL {
-			snippet = firstLine(x.summary)
+		if c.GetAccess() == v1.ConversationAccess_CONVERSATION_ACCESS_FULL {
+			snippet = firstLine(c.GetSummary())
 		}
-		sec.Items = append(sec.Items, &v1.SearchHit{Snippet: snippet, WorkspaceId: x.ws.String(), At: ts(x.at),
-			Ref: &v1.SearchHit_Conversation{Conversation: &v1.SearchConversationRef{ConversationId: x.id.String(), RoomId: x.room.String(), SpeechMs: x.speech}}})
+		sec.Items = append(sec.Items, &v1.SearchHit{Snippet: snippet, WorkspaceId: c.GetWorkspaceId(), At: c.GetStartedAt(),
+			Ref: &v1.SearchHit_Conversation{Conversation: &v1.SearchConversationRef{ConversationId: c.GetId(), RoomId: c.GetRoomId(), SpeechMs: c.GetSpeechMs(), Conversation: c}}})
 	}
 	return nil
 }

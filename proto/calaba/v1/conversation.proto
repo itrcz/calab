@@ -70,6 +70,10 @@ message Conversation {
   uint32 remark_count = 13;
   // ROOM_CONVERSATION only: the conversation was deleted.
   bool deleted = 14;
+  // The labels of participant_ids, in the same order, as the transcript names people (ADR-0170
+  // §9: the nickname in the workspace, else the display name; «Удалённый аккаунт»). Lists and
+  // GET only, not ROOM_CONVERSATION.
+  repeated string participant_names = 15;
 }
 
 message ConversationRemark {

@@ -48,6 +48,10 @@ message Bot {
   // its owner, MANAGE_BOTS of the home workspace); the public card shows it to the owner only.
   bool acts_as_owner = 11;
   google.protobuf.Timestamp acts_as_owner_since = 12;
+  // ADR-0181 addendum (2026-12-07): the owner also let the bot, acting on their behalf, read their
+  // recorded conversations (the `conversations` scope); never without acts_as_owner. Seen like
+  // acts_as_owner.
+  bool owner_conversations = 13;
 }
 
 // POST /api/workspaces/{id}/bots (MANAGE_BOTS, ADR-0048; plan limit `bots`, 409
@@ -89,8 +93,13 @@ message SetBotAvatarResponse {
 // PATCH /api/workspaces/{id}/bots/{botId} (ADR-0106), the bot's home workspace: unset fields
 // stay. acts_as_owner is changed by the bot's owner only: anyone else (MANAGE_BOTS included)
 // gets 403 FORBIDDEN reason ON_BEHALF_OWNER_ONLY. Bots (on behalf or not) get 403.
+//
+// owner_conversations (ADR-0181 addendum): the owner's `conversations` scope for the bot acting
+// on their behalf — the owner only (ON_BEHALF_OWNER_ONLY), true only while acts_as_owner is on
+// (409 CONFLICT reason ON_BEHALF_DISABLED); turning acts_as_owner off clears it.
 message UpdateBotRequest {
   optional bool acts_as_owner = 1;
+  optional bool owner_conversations = 2;
 }
 
 message UpdateBotResponse {
@@ -99,9 +108,18 @@ message UpdateBotResponse {
 
 // ADR-0111: a member's own consent for the bot to act on their behalf in a workspace (REST
 // requests of the bot with the header "Calab-On-Behalf: <user id>"); since = when it was given.
+// conversations (ADR-0181 addendum 2026-12-07): the member also let the bot read their recorded
+// conversations on their behalf in this workspace (the `conversations` scope).
 message BotDelegation {
   string user_id = 1;
   google.protobuf.Timestamp since = 2;
+  bool conversations = 3;
+}
+
+// The body of PUT …/delegations/{userId} (optional): conversations sets the `conversations` scope
+// of the caller's consent (ADR-0181 addendum); unset keeps it (a new consent starts without it).
+message GrantBotDelegationRequest {
+  optional bool conversations = 1;
 }
 
 // ADR-0111: a pending suggestion of invited_by to user_id; the bot's DM to user_id carries the
@@ -118,8 +136,8 @@ message BotDelegationInvite {
 // it may act for in this workspace now (ADR-0111), with their consents and the pending
 // invitations. Also the answer of the delegation routes below.
 //
-// PUT /api/workspaces/{id}/bots/{botId}/delegations/{userId}: the caller's own consent;
-// DELETE: its revocation, effective at once. userId must be the caller (403 FORBIDDEN reason
+// PUT /api/workspaces/{id}/bots/{botId}/delegations/{userId} (GrantBotDelegationRequest): the
+// caller's own consent; DELETE: its revocation, effective at once. userId must be the caller (403 FORBIDDEN reason
 // ON_BEHALF_SELF_ONLY: nobody, admins and the bot's owner included, gives or takes it for
 // another member). People with a non-guest role only; bots and requests on behalf get 403.
 // POST /api/workspaces/{id}/bots/{botId}/delegation-invites (InviteBotDelegationRequest): the

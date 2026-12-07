@@ -190,8 +190,12 @@ type Bot struct {
 	// its owner, MANAGE_BOTS of the home workspace); the public card shows it to the owner only.
 	ActsAsOwner      bool                   `protobuf:"varint,11,opt,name=acts_as_owner,json=actsAsOwner,proto3" json:"acts_as_owner,omitempty"`
 	ActsAsOwnerSince *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=acts_as_owner_since,json=actsAsOwnerSince,proto3" json:"acts_as_owner_since,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// ADR-0181 addendum (2026-12-07): the owner also let the bot, acting on their behalf, read their
+	// recorded conversations (the `conversations` scope); never without acts_as_owner. Seen like
+	// acts_as_owner.
+	OwnerConversations bool `protobuf:"varint,13,opt,name=owner_conversations,json=ownerConversations,proto3" json:"owner_conversations,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Bot) Reset() {
@@ -306,6 +310,13 @@ func (x *Bot) GetActsAsOwnerSince() *timestamppb.Timestamp {
 		return x.ActsAsOwnerSince
 	}
 	return nil
+}
+
+func (x *Bot) GetOwnerConversations() bool {
+	if x != nil {
+		return x.OwnerConversations
+	}
+	return false
 }
 
 // POST /api/workspaces/{id}/bots (MANAGE_BOTS, ADR-0048; plan limit `bots`, 409
@@ -575,11 +586,16 @@ func (x *SetBotAvatarResponse) GetBot() *Bot {
 // PATCH /api/workspaces/{id}/bots/{botId} (ADR-0106), the bot's home workspace: unset fields
 // stay. acts_as_owner is changed by the bot's owner only: anyone else (MANAGE_BOTS included)
 // gets 403 FORBIDDEN reason ON_BEHALF_OWNER_ONLY. Bots (on behalf or not) get 403.
+//
+// owner_conversations (ADR-0181 addendum): the owner's `conversations` scope for the bot acting
+// on their behalf — the owner only (ON_BEHALF_OWNER_ONLY), true only while acts_as_owner is on
+// (409 CONFLICT reason ON_BEHALF_DISABLED); turning acts_as_owner off clears it.
 type UpdateBotRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ActsAsOwner   *bool                  `protobuf:"varint,1,opt,name=acts_as_owner,json=actsAsOwner,proto3,oneof" json:"acts_as_owner,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state              protoimpl.MessageState `protogen:"open.v1"`
+	ActsAsOwner        *bool                  `protobuf:"varint,1,opt,name=acts_as_owner,json=actsAsOwner,proto3,oneof" json:"acts_as_owner,omitempty"`
+	OwnerConversations *bool                  `protobuf:"varint,2,opt,name=owner_conversations,json=ownerConversations,proto3,oneof" json:"owner_conversations,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *UpdateBotRequest) Reset() {
@@ -615,6 +631,13 @@ func (*UpdateBotRequest) Descriptor() ([]byte, []int) {
 func (x *UpdateBotRequest) GetActsAsOwner() bool {
 	if x != nil && x.ActsAsOwner != nil {
 		return *x.ActsAsOwner
+	}
+	return false
+}
+
+func (x *UpdateBotRequest) GetOwnerConversations() bool {
+	if x != nil && x.OwnerConversations != nil {
+		return *x.OwnerConversations
 	}
 	return false
 }
@@ -665,10 +688,13 @@ func (x *UpdateBotResponse) GetBot() *Bot {
 
 // ADR-0111: a member's own consent for the bot to act on their behalf in a workspace (REST
 // requests of the bot with the header "Calab-On-Behalf: <user id>"); since = when it was given.
+// conversations (ADR-0181 addendum 2026-12-07): the member also let the bot read their recorded
+// conversations on their behalf in this workspace (the `conversations` scope).
 type BotDelegation struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	Since         *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=since,proto3" json:"since,omitempty"`
+	Conversations bool                   `protobuf:"varint,3,opt,name=conversations,proto3" json:"conversations,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -717,6 +743,59 @@ func (x *BotDelegation) GetSince() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *BotDelegation) GetConversations() bool {
+	if x != nil {
+		return x.Conversations
+	}
+	return false
+}
+
+// The body of PUT …/delegations/{userId} (optional): conversations sets the `conversations` scope
+// of the caller's consent (ADR-0181 addendum); unset keeps it (a new consent starts without it).
+type GrantBotDelegationRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Conversations *bool                  `protobuf:"varint,1,opt,name=conversations,proto3,oneof" json:"conversations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GrantBotDelegationRequest) Reset() {
+	*x = GrantBotDelegationRequest{}
+	mi := &file_calaba_v1_bot_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantBotDelegationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantBotDelegationRequest) ProtoMessage() {}
+
+func (x *GrantBotDelegationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_bot_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantBotDelegationRequest.ProtoReflect.Descriptor instead.
+func (*GrantBotDelegationRequest) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GrantBotDelegationRequest) GetConversations() bool {
+	if x != nil && x.Conversations != nil {
+		return *x.Conversations
+	}
+	return false
+}
+
 // ADR-0111: a pending suggestion of invited_by to user_id; the bot's DM to user_id carries the
 // buttons «Принять» / «Отказаться» (only the invitee's own click accepts).
 type BotDelegationInvite struct {
@@ -730,7 +809,7 @@ type BotDelegationInvite struct {
 
 func (x *BotDelegationInvite) Reset() {
 	*x = BotDelegationInvite{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[11]
+	mi := &file_calaba_v1_bot_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -742,7 +821,7 @@ func (x *BotDelegationInvite) String() string {
 func (*BotDelegationInvite) ProtoMessage() {}
 
 func (x *BotDelegationInvite) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[11]
+	mi := &file_calaba_v1_bot_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -755,7 +834,7 @@ func (x *BotDelegationInvite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotDelegationInvite.ProtoReflect.Descriptor instead.
 func (*BotDelegationInvite) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{11}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *BotDelegationInvite) GetUserId() string {
@@ -785,8 +864,8 @@ func (x *BotDelegationInvite) GetCreatedAt() *timestamppb.Timestamp {
 // it may act for in this workspace now (ADR-0111), with their consents and the pending
 // invitations. Also the answer of the delegation routes below.
 //
-// PUT /api/workspaces/{id}/bots/{botId}/delegations/{userId}: the caller's own consent;
-// DELETE: its revocation, effective at once. userId must be the caller (403 FORBIDDEN reason
+// PUT /api/workspaces/{id}/bots/{botId}/delegations/{userId} (GrantBotDelegationRequest): the
+// caller's own consent; DELETE: its revocation, effective at once. userId must be the caller (403 FORBIDDEN reason
 // ON_BEHALF_SELF_ONLY: nobody, admins and the bot's owner included, gives or takes it for
 // another member). People with a non-guest role only; bots and requests on behalf get 403.
 // POST /api/workspaces/{id}/bots/{botId}/delegation-invites (InviteBotDelegationRequest): the
@@ -810,7 +889,7 @@ type GetBotResponse struct {
 
 func (x *GetBotResponse) Reset() {
 	*x = GetBotResponse{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[12]
+	mi := &file_calaba_v1_bot_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -822,7 +901,7 @@ func (x *GetBotResponse) String() string {
 func (*GetBotResponse) ProtoMessage() {}
 
 func (x *GetBotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[12]
+	mi := &file_calaba_v1_bot_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -835,7 +914,7 @@ func (x *GetBotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBotResponse.ProtoReflect.Descriptor instead.
 func (*GetBotResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{12}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetBotResponse) GetBot() *Bot {
@@ -890,7 +969,7 @@ type BotDelegationInviteMessage struct {
 
 func (x *BotDelegationInviteMessage) Reset() {
 	*x = BotDelegationInviteMessage{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[13]
+	mi := &file_calaba_v1_bot_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -902,7 +981,7 @@ func (x *BotDelegationInviteMessage) String() string {
 func (*BotDelegationInviteMessage) ProtoMessage() {}
 
 func (x *BotDelegationInviteMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[13]
+	mi := &file_calaba_v1_bot_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -915,7 +994,7 @@ func (x *BotDelegationInviteMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotDelegationInviteMessage.ProtoReflect.Descriptor instead.
 func (*BotDelegationInviteMessage) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{13}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *BotDelegationInviteMessage) GetUserId() string {
@@ -969,7 +1048,7 @@ type InviteBotDelegationRequest struct {
 
 func (x *InviteBotDelegationRequest) Reset() {
 	*x = InviteBotDelegationRequest{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[14]
+	mi := &file_calaba_v1_bot_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -981,7 +1060,7 @@ func (x *InviteBotDelegationRequest) String() string {
 func (*InviteBotDelegationRequest) ProtoMessage() {}
 
 func (x *InviteBotDelegationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[14]
+	mi := &file_calaba_v1_bot_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -994,7 +1073,7 @@ func (x *InviteBotDelegationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InviteBotDelegationRequest.ProtoReflect.Descriptor instead.
 func (*InviteBotDelegationRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{14}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *InviteBotDelegationRequest) GetUserIds() []string {
@@ -1031,7 +1110,7 @@ type BotDelegationChange struct {
 
 func (x *BotDelegationChange) Reset() {
 	*x = BotDelegationChange{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[15]
+	mi := &file_calaba_v1_bot_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1043,7 +1122,7 @@ func (x *BotDelegationChange) String() string {
 func (*BotDelegationChange) ProtoMessage() {}
 
 func (x *BotDelegationChange) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[15]
+	mi := &file_calaba_v1_bot_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1056,7 +1135,7 @@ func (x *BotDelegationChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotDelegationChange.ProtoReflect.Descriptor instead.
 func (*BotDelegationChange) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{15}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *BotDelegationChange) GetId() string {
@@ -1113,7 +1192,7 @@ type AddBotRequest struct {
 
 func (x *AddBotRequest) Reset() {
 	*x = AddBotRequest{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[16]
+	mi := &file_calaba_v1_bot_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1125,7 +1204,7 @@ func (x *AddBotRequest) String() string {
 func (*AddBotRequest) ProtoMessage() {}
 
 func (x *AddBotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[16]
+	mi := &file_calaba_v1_bot_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1138,7 +1217,7 @@ func (x *AddBotRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddBotRequest.ProtoReflect.Descriptor instead.
 func (*AddBotRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{16}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *AddBotRequest) GetBotUserId() string {
@@ -1164,7 +1243,7 @@ type AddBotResponse struct {
 
 func (x *AddBotResponse) Reset() {
 	*x = AddBotResponse{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[17]
+	mi := &file_calaba_v1_bot_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1176,7 +1255,7 @@ func (x *AddBotResponse) String() string {
 func (*AddBotResponse) ProtoMessage() {}
 
 func (x *AddBotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[17]
+	mi := &file_calaba_v1_bot_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1189,7 +1268,7 @@ func (x *AddBotResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddBotResponse.ProtoReflect.Descriptor instead.
 func (*AddBotResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{17}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AddBotResponse) GetBot() *Bot {
@@ -1211,7 +1290,7 @@ type GetBotMeResponse struct {
 
 func (x *GetBotMeResponse) Reset() {
 	*x = GetBotMeResponse{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[18]
+	mi := &file_calaba_v1_bot_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1223,7 +1302,7 @@ func (x *GetBotMeResponse) String() string {
 func (*GetBotMeResponse) ProtoMessage() {}
 
 func (x *GetBotMeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[18]
+	mi := &file_calaba_v1_bot_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1236,7 +1315,7 @@ func (x *GetBotMeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetBotMeResponse.ProtoReflect.Descriptor instead.
 func (*GetBotMeResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{18}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *GetBotMeResponse) GetBot() *Bot {
@@ -1257,7 +1336,7 @@ type UpdateBotMeRequest struct {
 
 func (x *UpdateBotMeRequest) Reset() {
 	*x = UpdateBotMeRequest{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[19]
+	mi := &file_calaba_v1_bot_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1269,7 +1348,7 @@ func (x *UpdateBotMeRequest) String() string {
 func (*UpdateBotMeRequest) ProtoMessage() {}
 
 func (x *UpdateBotMeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[19]
+	mi := &file_calaba_v1_bot_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1282,7 +1361,7 @@ func (x *UpdateBotMeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBotMeRequest.ProtoReflect.Descriptor instead.
 func (*UpdateBotMeRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{19}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *UpdateBotMeRequest) GetDisplayName() string {
@@ -1309,7 +1388,7 @@ type SetBotCommandsRequest struct {
 
 func (x *SetBotCommandsRequest) Reset() {
 	*x = SetBotCommandsRequest{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[20]
+	mi := &file_calaba_v1_bot_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1321,7 +1400,7 @@ func (x *SetBotCommandsRequest) String() string {
 func (*SetBotCommandsRequest) ProtoMessage() {}
 
 func (x *SetBotCommandsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[20]
+	mi := &file_calaba_v1_bot_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1334,7 +1413,7 @@ func (x *SetBotCommandsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetBotCommandsRequest.ProtoReflect.Descriptor instead.
 func (*SetBotCommandsRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{20}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SetBotCommandsRequest) GetCommands() []*BotCommand {
@@ -1353,7 +1432,7 @@ type SetBotCommandsResponse struct {
 
 func (x *SetBotCommandsResponse) Reset() {
 	*x = SetBotCommandsResponse{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[21]
+	mi := &file_calaba_v1_bot_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1365,7 +1444,7 @@ func (x *SetBotCommandsResponse) String() string {
 func (*SetBotCommandsResponse) ProtoMessage() {}
 
 func (x *SetBotCommandsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[21]
+	mi := &file_calaba_v1_bot_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1378,7 +1457,7 @@ func (x *SetBotCommandsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetBotCommandsResponse.ProtoReflect.Descriptor instead.
 func (*SetBotCommandsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{21}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *SetBotCommandsResponse) GetCommands() []*BotCommand {
@@ -1400,7 +1479,7 @@ type SetBotWebhookRequest struct {
 
 func (x *SetBotWebhookRequest) Reset() {
 	*x = SetBotWebhookRequest{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[22]
+	mi := &file_calaba_v1_bot_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1412,7 +1491,7 @@ func (x *SetBotWebhookRequest) String() string {
 func (*SetBotWebhookRequest) ProtoMessage() {}
 
 func (x *SetBotWebhookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[22]
+	mi := &file_calaba_v1_bot_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1425,7 +1504,7 @@ func (x *SetBotWebhookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetBotWebhookRequest.ProtoReflect.Descriptor instead.
 func (*SetBotWebhookRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{22}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SetBotWebhookRequest) GetUrl() string {
@@ -1452,7 +1531,7 @@ type BotWebhookResponse struct {
 
 func (x *BotWebhookResponse) Reset() {
 	*x = BotWebhookResponse{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[23]
+	mi := &file_calaba_v1_bot_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1464,7 +1543,7 @@ func (x *BotWebhookResponse) String() string {
 func (*BotWebhookResponse) ProtoMessage() {}
 
 func (x *BotWebhookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[23]
+	mi := &file_calaba_v1_bot_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1477,7 +1556,7 @@ func (x *BotWebhookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotWebhookResponse.ProtoReflect.Descriptor instead.
 func (*BotWebhookResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{23}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *BotWebhookResponse) GetWebhook() *BotWebhook {
@@ -1499,7 +1578,7 @@ type RoomBotCommands struct {
 
 func (x *RoomBotCommands) Reset() {
 	*x = RoomBotCommands{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[24]
+	mi := &file_calaba_v1_bot_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1511,7 +1590,7 @@ func (x *RoomBotCommands) String() string {
 func (*RoomBotCommands) ProtoMessage() {}
 
 func (x *RoomBotCommands) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[24]
+	mi := &file_calaba_v1_bot_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1524,7 +1603,7 @@ func (x *RoomBotCommands) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomBotCommands.ProtoReflect.Descriptor instead.
 func (*RoomBotCommands) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{24}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *RoomBotCommands) GetBotUserId() string {
@@ -1557,7 +1636,7 @@ type ListRoomBotCommandsResponse struct {
 
 func (x *ListRoomBotCommandsResponse) Reset() {
 	*x = ListRoomBotCommandsResponse{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[25]
+	mi := &file_calaba_v1_bot_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1569,7 +1648,7 @@ func (x *ListRoomBotCommandsResponse) String() string {
 func (*ListRoomBotCommandsResponse) ProtoMessage() {}
 
 func (x *ListRoomBotCommandsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[25]
+	mi := &file_calaba_v1_bot_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1582,7 +1661,7 @@ func (x *ListRoomBotCommandsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRoomBotCommandsResponse.ProtoReflect.Descriptor instead.
 func (*ListRoomBotCommandsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{25}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ListRoomBotCommandsResponse) GetBots() []*RoomBotCommands {
@@ -1603,7 +1682,7 @@ type ListBlockedBotsResponse struct {
 
 func (x *ListBlockedBotsResponse) Reset() {
 	*x = ListBlockedBotsResponse{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[26]
+	mi := &file_calaba_v1_bot_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1615,7 +1694,7 @@ func (x *ListBlockedBotsResponse) String() string {
 func (*ListBlockedBotsResponse) ProtoMessage() {}
 
 func (x *ListBlockedBotsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[26]
+	mi := &file_calaba_v1_bot_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1628,7 +1707,7 @@ func (x *ListBlockedBotsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBlockedBotsResponse.ProtoReflect.Descriptor instead.
 func (*ListBlockedBotsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{26}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ListBlockedBotsResponse) GetBotUserIds() []string {
@@ -1650,7 +1729,7 @@ type BotCreate struct {
 
 func (x *BotCreate) Reset() {
 	*x = BotCreate{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[27]
+	mi := &file_calaba_v1_bot_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1662,7 +1741,7 @@ func (x *BotCreate) String() string {
 func (*BotCreate) ProtoMessage() {}
 
 func (x *BotCreate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[27]
+	mi := &file_calaba_v1_bot_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1675,7 +1754,7 @@ func (x *BotCreate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotCreate.ProtoReflect.Descriptor instead.
 func (*BotCreate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{27}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *BotCreate) GetWorkspaceId() string {
@@ -1702,7 +1781,7 @@ type BotUpdate struct {
 
 func (x *BotUpdate) Reset() {
 	*x = BotUpdate{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[28]
+	mi := &file_calaba_v1_bot_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1714,7 +1793,7 @@ func (x *BotUpdate) String() string {
 func (*BotUpdate) ProtoMessage() {}
 
 func (x *BotUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[28]
+	mi := &file_calaba_v1_bot_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1727,7 +1806,7 @@ func (x *BotUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotUpdate.ProtoReflect.Descriptor instead.
 func (*BotUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{28}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *BotUpdate) GetWorkspaceId() string {
@@ -1755,7 +1834,7 @@ type BotDelete struct {
 
 func (x *BotDelete) Reset() {
 	*x = BotDelete{}
-	mi := &file_calaba_v1_bot_proto_msgTypes[29]
+	mi := &file_calaba_v1_bot_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1767,7 +1846,7 @@ func (x *BotDelete) String() string {
 func (*BotDelete) ProtoMessage() {}
 
 func (x *BotDelete) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_bot_proto_msgTypes[29]
+	mi := &file_calaba_v1_bot_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1780,7 +1859,7 @@ func (x *BotDelete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotDelete.ProtoReflect.Descriptor instead.
 func (*BotDelete) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{29}
+	return file_calaba_v1_bot_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *BotDelete) GetWorkspaceId() string {
@@ -1817,7 +1896,7 @@ const file_calaba_v1_bot_proto_rawDesc = "" +
 	"last_ok_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\blastOkAt\x12\x1d\n" +
 	"\n" +
 	"last_error\x18\x06 \x01(\tR\tlastError\x12\x18\n" +
-	"\apending\x18\a \x01(\rR\apending\"\x9b\x04\n" +
+	"\apending\x18\a \x01(\rR\apending\"\xcc\x04\n" +
 	"\x03Bot\x12#\n" +
 	"\x04user\x18\x01 \x01(\v2\x0f.calaba.v1.UserR\x04user\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12\"\n" +
@@ -1833,7 +1912,8 @@ const file_calaba_v1_bot_proto_rawDesc = "" +
 	"\awebhook\x18\n" +
 	" \x01(\v2\x15.calaba.v1.BotWebhookR\awebhook\x12\"\n" +
 	"\racts_as_owner\x18\v \x01(\bR\vactsAsOwner\x12I\n" +
-	"\x13acts_as_owner_since\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\x10actsAsOwnerSince\"s\n" +
+	"\x13acts_as_owner_since\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\x10actsAsOwnerSince\x12/\n" +
+	"\x13owner_conversations\x18\r \x01(\bR\x12ownerConversations\"s\n" +
 	"\x10CreateBotRequest\x12!\n" +
 	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12 \n" +
@@ -1847,15 +1927,21 @@ const file_calaba_v1_bot_proto_rawDesc = "" +
 	"\x03bot\x18\x01 \x01(\v2\x0e.calaba.v1.BotR\x03bot\x12\x14\n" +
 	"\x05token\x18\x02 \x01(\tR\x05token\"8\n" +
 	"\x14SetBotAvatarResponse\x12 \n" +
-	"\x03bot\x18\x01 \x01(\v2\x0e.calaba.v1.BotR\x03bot\"M\n" +
+	"\x03bot\x18\x01 \x01(\v2\x0e.calaba.v1.BotR\x03bot\"\x9b\x01\n" +
 	"\x10UpdateBotRequest\x12'\n" +
-	"\racts_as_owner\x18\x01 \x01(\bH\x00R\vactsAsOwner\x88\x01\x01B\x10\n" +
-	"\x0e_acts_as_owner\"5\n" +
+	"\racts_as_owner\x18\x01 \x01(\bH\x00R\vactsAsOwner\x88\x01\x01\x124\n" +
+	"\x13owner_conversations\x18\x02 \x01(\bH\x01R\x12ownerConversations\x88\x01\x01B\x10\n" +
+	"\x0e_acts_as_ownerB\x16\n" +
+	"\x14_owner_conversations\"5\n" +
 	"\x11UpdateBotResponse\x12 \n" +
-	"\x03bot\x18\x01 \x01(\v2\x0e.calaba.v1.BotR\x03bot\"Z\n" +
+	"\x03bot\x18\x01 \x01(\v2\x0e.calaba.v1.BotR\x03bot\"\x80\x01\n" +
 	"\rBotDelegation\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x120\n" +
-	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\x88\x01\n" +
+	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12$\n" +
+	"\rconversations\x18\x03 \x01(\bR\rconversations\"X\n" +
+	"\x19GrantBotDelegationRequest\x12)\n" +
+	"\rconversations\x18\x01 \x01(\bH\x00R\rconversations\x88\x01\x01B\x10\n" +
+	"\x0e_conversations\"\x88\x01\n" +
 	"\x13BotDelegationInvite\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1d\n" +
 	"\n" +
@@ -1939,7 +2025,7 @@ func file_calaba_v1_bot_proto_rawDescGZIP() []byte {
 	return file_calaba_v1_bot_proto_rawDescData
 }
 
-var file_calaba_v1_bot_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_calaba_v1_bot_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_calaba_v1_bot_proto_goTypes = []any{
 	(*BotCommand)(nil),                  // 0: calaba.v1.BotCommand
 	(*BotWebhook)(nil),                  // 1: calaba.v1.BotWebhook
@@ -1952,57 +2038,58 @@ var file_calaba_v1_bot_proto_goTypes = []any{
 	(*UpdateBotRequest)(nil),            // 8: calaba.v1.UpdateBotRequest
 	(*UpdateBotResponse)(nil),           // 9: calaba.v1.UpdateBotResponse
 	(*BotDelegation)(nil),               // 10: calaba.v1.BotDelegation
-	(*BotDelegationInvite)(nil),         // 11: calaba.v1.BotDelegationInvite
-	(*GetBotResponse)(nil),              // 12: calaba.v1.GetBotResponse
-	(*BotDelegationInviteMessage)(nil),  // 13: calaba.v1.BotDelegationInviteMessage
-	(*InviteBotDelegationRequest)(nil),  // 14: calaba.v1.InviteBotDelegationRequest
-	(*BotDelegationChange)(nil),         // 15: calaba.v1.BotDelegationChange
-	(*AddBotRequest)(nil),               // 16: calaba.v1.AddBotRequest
-	(*AddBotResponse)(nil),              // 17: calaba.v1.AddBotResponse
-	(*GetBotMeResponse)(nil),            // 18: calaba.v1.GetBotMeResponse
-	(*UpdateBotMeRequest)(nil),          // 19: calaba.v1.UpdateBotMeRequest
-	(*SetBotCommandsRequest)(nil),       // 20: calaba.v1.SetBotCommandsRequest
-	(*SetBotCommandsResponse)(nil),      // 21: calaba.v1.SetBotCommandsResponse
-	(*SetBotWebhookRequest)(nil),        // 22: calaba.v1.SetBotWebhookRequest
-	(*BotWebhookResponse)(nil),          // 23: calaba.v1.BotWebhookResponse
-	(*RoomBotCommands)(nil),             // 24: calaba.v1.RoomBotCommands
-	(*ListRoomBotCommandsResponse)(nil), // 25: calaba.v1.ListRoomBotCommandsResponse
-	(*ListBlockedBotsResponse)(nil),     // 26: calaba.v1.ListBlockedBotsResponse
-	(*BotCreate)(nil),                   // 27: calaba.v1.BotCreate
-	(*BotUpdate)(nil),                   // 28: calaba.v1.BotUpdate
-	(*BotDelete)(nil),                   // 29: calaba.v1.BotDelete
-	(*timestamppb.Timestamp)(nil),       // 30: google.protobuf.Timestamp
-	(*User)(nil),                        // 31: calaba.v1.User
+	(*GrantBotDelegationRequest)(nil),   // 11: calaba.v1.GrantBotDelegationRequest
+	(*BotDelegationInvite)(nil),         // 12: calaba.v1.BotDelegationInvite
+	(*GetBotResponse)(nil),              // 13: calaba.v1.GetBotResponse
+	(*BotDelegationInviteMessage)(nil),  // 14: calaba.v1.BotDelegationInviteMessage
+	(*InviteBotDelegationRequest)(nil),  // 15: calaba.v1.InviteBotDelegationRequest
+	(*BotDelegationChange)(nil),         // 16: calaba.v1.BotDelegationChange
+	(*AddBotRequest)(nil),               // 17: calaba.v1.AddBotRequest
+	(*AddBotResponse)(nil),              // 18: calaba.v1.AddBotResponse
+	(*GetBotMeResponse)(nil),            // 19: calaba.v1.GetBotMeResponse
+	(*UpdateBotMeRequest)(nil),          // 20: calaba.v1.UpdateBotMeRequest
+	(*SetBotCommandsRequest)(nil),       // 21: calaba.v1.SetBotCommandsRequest
+	(*SetBotCommandsResponse)(nil),      // 22: calaba.v1.SetBotCommandsResponse
+	(*SetBotWebhookRequest)(nil),        // 23: calaba.v1.SetBotWebhookRequest
+	(*BotWebhookResponse)(nil),          // 24: calaba.v1.BotWebhookResponse
+	(*RoomBotCommands)(nil),             // 25: calaba.v1.RoomBotCommands
+	(*ListRoomBotCommandsResponse)(nil), // 26: calaba.v1.ListRoomBotCommandsResponse
+	(*ListBlockedBotsResponse)(nil),     // 27: calaba.v1.ListBlockedBotsResponse
+	(*BotCreate)(nil),                   // 28: calaba.v1.BotCreate
+	(*BotUpdate)(nil),                   // 29: calaba.v1.BotUpdate
+	(*BotDelete)(nil),                   // 30: calaba.v1.BotDelete
+	(*timestamppb.Timestamp)(nil),       // 31: google.protobuf.Timestamp
+	(*User)(nil),                        // 32: calaba.v1.User
 }
 var file_calaba_v1_bot_proto_depIdxs = []int32{
-	30, // 0: calaba.v1.BotWebhook.disabled_at:type_name -> google.protobuf.Timestamp
-	30, // 1: calaba.v1.BotWebhook.failing_since:type_name -> google.protobuf.Timestamp
-	30, // 2: calaba.v1.BotWebhook.last_ok_at:type_name -> google.protobuf.Timestamp
-	31, // 3: calaba.v1.Bot.user:type_name -> calaba.v1.User
+	31, // 0: calaba.v1.BotWebhook.disabled_at:type_name -> google.protobuf.Timestamp
+	31, // 1: calaba.v1.BotWebhook.failing_since:type_name -> google.protobuf.Timestamp
+	31, // 2: calaba.v1.BotWebhook.last_ok_at:type_name -> google.protobuf.Timestamp
+	32, // 3: calaba.v1.Bot.user:type_name -> calaba.v1.User
 	0,  // 4: calaba.v1.Bot.commands:type_name -> calaba.v1.BotCommand
-	30, // 5: calaba.v1.Bot.created_at:type_name -> google.protobuf.Timestamp
-	30, // 6: calaba.v1.Bot.revoked_at:type_name -> google.protobuf.Timestamp
+	31, // 5: calaba.v1.Bot.created_at:type_name -> google.protobuf.Timestamp
+	31, // 6: calaba.v1.Bot.revoked_at:type_name -> google.protobuf.Timestamp
 	1,  // 7: calaba.v1.Bot.webhook:type_name -> calaba.v1.BotWebhook
-	30, // 8: calaba.v1.Bot.acts_as_owner_since:type_name -> google.protobuf.Timestamp
+	31, // 8: calaba.v1.Bot.acts_as_owner_since:type_name -> google.protobuf.Timestamp
 	2,  // 9: calaba.v1.CreateBotResponse.bot:type_name -> calaba.v1.Bot
 	2,  // 10: calaba.v1.ListBotsResponse.bots:type_name -> calaba.v1.Bot
 	2,  // 11: calaba.v1.ReissueBotTokenResponse.bot:type_name -> calaba.v1.Bot
 	2,  // 12: calaba.v1.SetBotAvatarResponse.bot:type_name -> calaba.v1.Bot
 	2,  // 13: calaba.v1.UpdateBotResponse.bot:type_name -> calaba.v1.Bot
-	30, // 14: calaba.v1.BotDelegation.since:type_name -> google.protobuf.Timestamp
-	30, // 15: calaba.v1.BotDelegationInvite.created_at:type_name -> google.protobuf.Timestamp
+	31, // 14: calaba.v1.BotDelegation.since:type_name -> google.protobuf.Timestamp
+	31, // 15: calaba.v1.BotDelegationInvite.created_at:type_name -> google.protobuf.Timestamp
 	2,  // 16: calaba.v1.GetBotResponse.bot:type_name -> calaba.v1.Bot
 	10, // 17: calaba.v1.GetBotResponse.delegations:type_name -> calaba.v1.BotDelegation
-	11, // 18: calaba.v1.GetBotResponse.invites:type_name -> calaba.v1.BotDelegationInvite
-	13, // 19: calaba.v1.GetBotResponse.sent:type_name -> calaba.v1.BotDelegationInviteMessage
-	30, // 20: calaba.v1.BotDelegationChange.at:type_name -> google.protobuf.Timestamp
+	12, // 18: calaba.v1.GetBotResponse.invites:type_name -> calaba.v1.BotDelegationInvite
+	14, // 19: calaba.v1.GetBotResponse.sent:type_name -> calaba.v1.BotDelegationInviteMessage
+	31, // 20: calaba.v1.BotDelegationChange.at:type_name -> google.protobuf.Timestamp
 	2,  // 21: calaba.v1.AddBotResponse.bot:type_name -> calaba.v1.Bot
 	2,  // 22: calaba.v1.GetBotMeResponse.bot:type_name -> calaba.v1.Bot
 	0,  // 23: calaba.v1.SetBotCommandsRequest.commands:type_name -> calaba.v1.BotCommand
 	0,  // 24: calaba.v1.SetBotCommandsResponse.commands:type_name -> calaba.v1.BotCommand
 	1,  // 25: calaba.v1.BotWebhookResponse.webhook:type_name -> calaba.v1.BotWebhook
 	0,  // 26: calaba.v1.RoomBotCommands.commands:type_name -> calaba.v1.BotCommand
-	24, // 27: calaba.v1.ListRoomBotCommandsResponse.bots:type_name -> calaba.v1.RoomBotCommands
+	25, // 27: calaba.v1.ListRoomBotCommandsResponse.bots:type_name -> calaba.v1.RoomBotCommands
 	2,  // 28: calaba.v1.BotCreate.bot:type_name -> calaba.v1.Bot
 	2,  // 29: calaba.v1.BotUpdate.bot:type_name -> calaba.v1.Bot
 	30, // [30:30] is the sub-list for method output_type
@@ -2019,14 +2106,15 @@ func file_calaba_v1_bot_proto_init() {
 	}
 	file_calaba_v1_user_proto_init()
 	file_calaba_v1_bot_proto_msgTypes[8].OneofWrappers = []any{}
-	file_calaba_v1_bot_proto_msgTypes[19].OneofWrappers = []any{}
+	file_calaba_v1_bot_proto_msgTypes[11].OneofWrappers = []any{}
+	file_calaba_v1_bot_proto_msgTypes[20].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_bot_proto_rawDesc), len(file_calaba_v1_bot_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   30,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -58,17 +58,26 @@ func (a *args) add(v any) string {
 	return "$" + strconv.Itoa(len(a.vals))
 }
 
-// noArchive: guests, bots and a bot on behalf of its owner read nothing of the archive
-// (ADR-0181 §6.4, §12.6).
-func noArchive(ctx context.Context, acc perm.RoomAccess) bool {
-	id := auth.MustFromContext(ctx)
-	return acc.Role == perm.RoleGuest || acc.Member.Bot || id.IsBot || auth.ViaBot(ctx) != nil
+// open reports whether the caller reads the archive of workspace ws at all (Granted): a bot as
+// itself reads nothing; an agent of a person without the `conversations` grant is refused
+// outright (ErrNotGranted), so that it learns why rather than reading an empty archive.
+func (s *Service) open(ctx context.Context, ws uuid.UUID) (bool, error) {
+	ok, err := Granted(ctx, s.db.Q, ws)
+	if err != nil {
+		return false, err
+	}
+	if !ok && !auth.MustFromContext(ctx).IsBot {
+		return false, ErrNotGranted
+	}
+	return ok, nil
 }
 
 // roomViewer is the caller as a reader of one room's archive; manage = they may delete there.
-func roomViewer(ctx context.Context, roomID uuid.UUID, acc perm.RoomAccess) (Viewer, bool) {
-	shut := noArchive(ctx, acc)
-	manage := !shut && rooms.MayManageRecordings(acc)
+// open: Granted. Guests and bots read nothing (ADR-0181 §6.4, §12.6); an agent with the grant
+// reads what the person reads but never manages (no times-only rows, no deletion).
+func roomViewer(ctx context.Context, roomID uuid.UUID, acc perm.RoomAccess, open bool) (Viewer, bool) {
+	shut := !open || acc.Role == perm.RoleGuest || acc.Member.Bot
+	manage := !shut && !Agent(ctx) && rooms.MayManageRecordings(acc)
 	v := Viewer{}
 	if !shut {
 		v.User = auth.MustFromContext(ctx).UserID
@@ -99,7 +108,11 @@ func (s *Service) conversationRoom(r *http.Request) (sqlc.CrrConversation, Viewe
 		}
 		return c, Viewer{}, false, err
 	}
-	v, manage := roomViewer(r.Context(), c.RoomID, acc)
+	open, err := s.open(r.Context(), c.WorkspaceID)
+	if err != nil {
+		return c, Viewer{}, false, err
+	}
+	v, manage := roomViewer(r.Context(), c.RoomID, acc, open)
 	return c, v, manage, nil
 }
 
@@ -147,9 +160,9 @@ func (b *Bound) PeopleSQL(c, people string) string {
 		c + ".id AND fp.author_user_id = ANY(" + people + "::uuid[]) AND " + b.Remark("fp") + "))"
 }
 
-// convColumns are the columns of a conversation row as listed: the access and what it may show
+// Columns are the columns of a conversation row as listed (ScanRow): the access and what it may show
 // (the FROM joins b.HeardSpan("c")).
-func convColumns(b *Bound) string {
+func Columns(b *Bound) string {
 	return "c.id, c.workspace_id, c.room_id, c.started_at, c.ended_at, c.speech_ms, c.status, c.has_external, c.summary, c.audio_deleted_at IS NOT NULL, c.participant_ids, " +
 		"hspan.started, hspan.ended, hspan.speech_ms, " +
 		b.Access("c") + ", " +
@@ -157,7 +170,8 @@ func convColumns(b *Bound) string {
 		"ARRAY(SELECT DISTINCT rp.author_user_id FROM crr_phrases rp WHERE rp.conversation_id = c.id AND rp.author_user_id IS NOT NULL AND " + b.Remark("rp") + ")"
 }
 
-type convRow struct {
+// Row is a conversation as read with Columns, shown by Proto.
+type Row struct {
 	id, ws, room uuid.UUID
 	started      time.Time
 	ended        *time.Time
@@ -175,8 +189,9 @@ type convRow struct {
 	authors              []uuid.UUID
 }
 
-func scanConv(r pgx.CollectableRow) (convRow, error) {
-	var x convRow
+// ScanRow scans a row of Columns.
+func ScanRow(r pgx.CollectableRow) (Row, error) {
+	var x Row
 	err := r.Scan(&x.id, &x.ws, &x.room, &x.started, &x.ended, &x.speech, &x.status, &x.external, &x.summary, &x.audioGone, &x.people, &x.heardStart, &x.heardEnd, &x.heardSpeech, &x.access, &x.remarks, &x.authors)
 	return x, err
 }
@@ -194,9 +209,12 @@ func StatusOf(s string) v1.ConversationStatus {
 	return v1.ConversationStatus_CONVERSATION_STATUS_PROCESSING
 }
 
-// proto shows a conversation row as its access allows (me: the reader, among a partial
+// ID is the conversation's id (the lists' cursor).
+func (x Row) ID() uuid.UUID { return x.id }
+
+// Proto shows a conversation row as its access allows (me: the reader, among a partial
 // reader's people).
-func (x convRow) proto(me uuid.UUID) *v1.Conversation {
+func (x Row) Proto(me uuid.UUID) *v1.Conversation {
 	access := v1.ConversationAccess(x.access)
 	out := &v1.Conversation{Id: x.id.String(), WorkspaceId: x.ws.String(), RoomId: x.room.String(), StartedAt: timestamppb.New(x.started),
 		SpeechMs: x.speech, Status: StatusOf(x.status), Access: access, AudioDeleted: x.audioGone}
@@ -227,6 +245,49 @@ func (x convRow) proto(me uuid.UUID) *v1.Conversation {
 		out.RemarkCount = uint32(x.remarks) //nolint:gosec // a conversation's remarks
 	}
 	return out
+}
+
+// NamePeople fills participant_names of conversations (participant_ids as shown) with the labels
+// of their workspace (Names; an id without a user — unknownLabel).
+func NamePeople(ctx context.Context, q *sqlc.Queries, convs ...*v1.Conversation) error {
+	byWS := map[uuid.UUID][]uuid.UUID{}
+	for _, c := range convs {
+		ws, err := uuid.Parse(c.GetWorkspaceId())
+		if err != nil {
+			return err
+		}
+		for _, p := range c.GetParticipantIds() {
+			if id, err := uuid.Parse(p); err == nil {
+				byWS[ws] = append(byWS[ws], id)
+			}
+		}
+	}
+	names := make(map[uuid.UUID]map[uuid.UUID]string, len(byWS))
+	for ws, ids := range byWS {
+		m, err := Names(ctx, q, ws, ids)
+		if err != nil {
+			return err
+		}
+		names[ws] = m
+	}
+	for _, c := range convs {
+		if len(c.GetParticipantIds()) == 0 {
+			continue
+		}
+		m := names[uuid.MustParse(c.GetWorkspaceId())]
+		c.ParticipantNames = make([]string, len(c.GetParticipantIds()))
+		for i, p := range c.GetParticipantIds() {
+			n := ""
+			if id, err := uuid.Parse(p); err == nil {
+				n = m[id]
+			}
+			if n == "" {
+				n = unknownLabel
+			}
+			c.ParticipantNames[i] = n
+		}
+	}
+	return nil
 }
 
 func ids(us []uuid.UUID) []string {
@@ -280,7 +341,11 @@ func (s *Service) listRoom(w http.ResponseWriter, r *http.Request) error {
 		}
 		before = &id
 	}
-	v, _ := roomViewer(ctx, roomID, acc)
+	open, err := s.open(ctx, acc.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	v, _ := roomViewer(ctx, roomID, acc, open)
 	out := &v1.ListConversationsResponse{Conversations: []*v1.Conversation{}}
 	if v.Empty() {
 		httpx.Write(w, http.StatusOK, out)
@@ -288,7 +353,7 @@ func (s *Service) listRoom(w http.ResponseWriter, r *http.Request) error {
 	}
 	var a args
 	b := v.Bind(a.add)
-	sql := "SELECT " + convColumns(b) + " FROM crr_conversations c" + b.HeardSpan("c") + " WHERE c.workspace_id = " + a.add(acc.WorkspaceID) +
+	sql := "SELECT " + Columns(b) + " FROM crr_conversations c" + b.HeardSpan("c") + " WHERE c.workspace_id = " + a.add(acc.WorkspaceID) +
 		" AND c.room_id = " + a.add(roomID) + " AND " + b.Listed("c")
 	if f.from != nil {
 		sql += " AND " + SeenStart("c") + " >= " + a.add(*f.from)
@@ -304,13 +369,13 @@ func (s *Service) listRoom(w http.ResponseWriter, r *http.Request) error {
 			" AND bc.room_id = " + a.add(roomID) + ")" // a cursor of this room only: a foreign id must not place another room's conversation in time
 	}
 	sql += " ORDER BY c.started_at DESC, c.id DESC LIMIT " + strconv.Itoa(limit+1)
-	var list []convRow
+	var list []Row
 	err = s.db.ReadTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, sql, a.vals...)
 		if err != nil {
 			return err
 		}
-		list, err = pgx.CollectRows(rows, scanConv)
+		list, err = pgx.CollectRows(rows, ScanRow)
 		return err
 	})
 	if err != nil {
@@ -321,7 +386,10 @@ func (s *Service) listRoom(w http.ResponseWriter, r *http.Request) error {
 		out.NextBefore = list[len(list)-1].id.String()
 	}
 	for _, x := range list {
-		out.Conversations = append(out.Conversations, x.proto(v.User))
+		out.Conversations = append(out.Conversations, x.Proto(v.User))
+	}
+	if err := NamePeople(ctx, s.db.Q, out.Conversations...); err != nil {
+		return err
 	}
 	httpx.Write(w, http.StatusOK, out)
 	return nil
@@ -349,16 +417,16 @@ func (s *Service) getConversation(w http.ResponseWriter, r *http.Request) error 
 	if v.Empty() {
 		return httpx.NotFound("conversation")
 	}
-	var conv convRow
+	var conv Row
 	var remarks []remarkRow
 	err = s.db.ReadTx(ctx, func(tx pgx.Tx) error {
 		var a args
 		b := v.Bind(a.add)
-		rows, err := tx.Query(ctx, "SELECT "+convColumns(b)+" FROM crr_conversations c"+b.HeardSpan("c")+" WHERE c.id = "+a.add(c.ID)+" AND "+b.Listed("c"), a.vals...)
+		rows, err := tx.Query(ctx, "SELECT "+Columns(b)+" FROM crr_conversations c"+b.HeardSpan("c")+" WHERE c.id = "+a.add(c.ID)+" AND "+b.Listed("c"), a.vals...)
 		if err != nil {
 			return err
 		}
-		list, err := pgx.CollectRows(rows, scanConv)
+		list, err := pgx.CollectRows(rows, ScanRow)
 		if err != nil {
 			return err
 		}
@@ -391,7 +459,10 @@ func (s *Service) getConversation(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return err
 	}
-	out := &v1.GetConversationResponse{Conversation: conv.proto(v.User), Remarks: make([]*v1.ConversationRemark, 0, len(remarks))}
+	out := &v1.GetConversationResponse{Conversation: conv.Proto(v.User), Remarks: make([]*v1.ConversationRemark, 0, len(remarks))}
+	if err := NamePeople(ctx, s.db.Q, out.Conversation); err != nil {
+		return err
+	}
 	for _, x := range remarks {
 		rm := &v1.ConversationRemark{Id: x.id.String(), StartedAt: timestamppb.New(x.started), DurationMs: x.duration, Status: remarkStatus(x.status), HasAudio: x.audio}
 		switch {
@@ -450,7 +521,7 @@ func (s *Service) remarkAudio(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if v.Empty() {
+	if v.Empty() || Agent(ctx) { // no audio for agents, the `conversations` scope is text (ADR-0181 addendum)
 		return httpx.NotFound("remark")
 	}
 	var key *string

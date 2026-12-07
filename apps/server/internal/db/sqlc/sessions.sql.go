@@ -15,7 +15,7 @@ import (
 const createSession = `-- name: CreateSession :one
 INSERT INTO sessions (user_id, refresh_token_hash, device_name, ip, user_agent, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at
+RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at, mcp_conversations
 `
 
 type CreateSessionParams struct {
@@ -63,12 +63,13 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) (S
 		&i.Scope,
 		&i.McpClientID,
 		&i.SecondFactorAt,
+		&i.McpConversations,
 	)
 	return i, err
 }
 
 const getSession = `-- name: GetSession :one
-SELECT id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at FROM sessions WHERE id = $1
+SELECT id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at, mcp_conversations FROM sessions WHERE id = $1
 `
 
 func (q *Queries) GetSession(ctx context.Context, id uuid.UUID) (Session, error) {
@@ -100,12 +101,13 @@ func (q *Queries) GetSession(ctx context.Context, id uuid.UUID) (Session, error)
 		&i.Scope,
 		&i.McpClientID,
 		&i.SecondFactorAt,
+		&i.McpConversations,
 	)
 	return i, err
 }
 
 const getSessionForUpdate = `-- name: GetSessionForUpdate :one
-SELECT id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at FROM sessions WHERE id = $1 FOR UPDATE
+SELECT id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at, mcp_conversations FROM sessions WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetSessionForUpdate(ctx context.Context, id uuid.UUID) (Session, error) {
@@ -137,12 +139,13 @@ func (q *Queries) GetSessionForUpdate(ctx context.Context, id uuid.UUID) (Sessio
 		&i.Scope,
 		&i.McpClientID,
 		&i.SecondFactorAt,
+		&i.McpConversations,
 	)
 	return i, err
 }
 
 const listActiveSessions = `-- name: ListActiveSessions :many
-SELECT id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at FROM sessions
+SELECT id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at, mcp_conversations FROM sessions
 WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
 ORDER BY last_seen_at DESC
 `
@@ -182,6 +185,7 @@ func (q *Queries) ListActiveSessions(ctx context.Context, userID uuid.UUID) ([]S
 			&i.Scope,
 			&i.McpClientID,
 			&i.SecondFactorAt,
+			&i.McpConversations,
 		); err != nil {
 			return nil, err
 		}
@@ -194,7 +198,7 @@ func (q *Queries) ListActiveSessions(ctx context.Context, userID uuid.UUID) ([]S
 }
 
 const listSessionsByIDs = `-- name: ListSessionsByIDs :many
-SELECT id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at FROM sessions WHERE id = ANY($1::uuid[])
+SELECT id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at, mcp_conversations FROM sessions WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) ListSessionsByIDs(ctx context.Context, ids []uuid.UUID) ([]Session, error) {
@@ -232,6 +236,7 @@ func (q *Queries) ListSessionsByIDs(ctx context.Context, ids []uuid.UUID) ([]Ses
 			&i.Scope,
 			&i.McpClientID,
 			&i.SecondFactorAt,
+			&i.McpConversations,
 		); err != nil {
 			return nil, err
 		}
@@ -373,7 +378,7 @@ UPDATE sessions SET
     ip                      = $4,
     user_agent              = $5
 WHERE id = $1
-RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at
+RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at, mcp_conversations
 `
 
 type RotateSessionParams struct {
@@ -422,6 +427,75 @@ func (q *Queries) RotateSession(ctx context.Context, arg RotateSessionParams) (S
 		&i.Scope,
 		&i.McpClientID,
 		&i.SecondFactorAt,
+		&i.McpConversations,
+	)
+	return i, err
+}
+
+const sessionMCPConversations = `-- name: SessionMCPConversations :one
+SELECT coalesce((SELECT mcp_conversations FROM sessions
+    WHERE id = $1 AND user_id = $2 AND scope = 'mcp' AND revoked_at IS NULL), false)::boolean
+`
+
+type SessionMCPConversationsParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+// Whether the person's MCP session was granted the `conversations` scope (read on every archive
+// request of the connection: taking it back works at once).
+func (q *Queries) SessionMCPConversations(ctx context.Context, arg SessionMCPConversationsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, sessionMCPConversations, arg.ID, arg.UserID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const setSessionMCPConversations = `-- name: SetSessionMCPConversations :one
+UPDATE sessions SET mcp_conversations = $1::boolean
+WHERE id = $2 AND user_id = $3 AND scope = 'mcp'
+    AND revoked_at IS NULL AND expires_at > now()
+RETURNING id, user_id, refresh_token_hash, prev_refresh_token_hash, rotated_at, device_name, ip, user_agent, created_at, last_seen_at, expires_at, revoked_at, refresh_gen, refresh_used_at, replay_seal, revoked_reason, authority_kind, authority_workspace_id, authority_connection_id, local_authenticated_at, recovery_authenticated_at, authority_version, scope, mcp_client_id, second_factor_at, mcp_conversations
+`
+
+type SetSessionMCPConversationsParams struct {
+	On     bool
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+// The `conversations` scope of the person's own live MCP connection (ADR-0181 addendum
+// 2026-12-07): only an MCP session (scope 'mcp') of user_id; no row = not theirs, not MCP, gone.
+func (q *Queries) SetSessionMCPConversations(ctx context.Context, arg SetSessionMCPConversationsParams) (Session, error) {
+	row := q.db.QueryRow(ctx, setSessionMCPConversations, arg.On, arg.ID, arg.UserID)
+	var i Session
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.RefreshTokenHash,
+		&i.PrevRefreshTokenHash,
+		&i.RotatedAt,
+		&i.DeviceName,
+		&i.Ip,
+		&i.UserAgent,
+		&i.CreatedAt,
+		&i.LastSeenAt,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.RefreshGen,
+		&i.RefreshUsedAt,
+		&i.ReplaySeal,
+		&i.RevokedReason,
+		&i.AuthorityKind,
+		&i.AuthorityWorkspaceID,
+		&i.AuthorityConnectionID,
+		&i.LocalAuthenticatedAt,
+		&i.RecoveryAuthenticatedAt,
+		&i.AuthorityVersion,
+		&i.Scope,
+		&i.McpClientID,
+		&i.SecondFactorAt,
+		&i.McpConversations,
 	)
 	return i, err
 }

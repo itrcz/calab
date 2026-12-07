@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/identitypolicy"
+	"github.com/calaba/calaba/server/internal/pbconv"
 	"github.com/google/uuid"
 )
 
@@ -185,6 +187,23 @@ func (s *Service) RevokeMCPSession(ctx context.Context, sid uuid.UUID) error {
 	}
 	s.afterRevoke(ctx, sid, RevokeMCPCodeReuse)
 	return nil
+}
+
+// SetMCPConversations sets the `conversations` scope of the person's own live MCP session sid
+// (ADR-0181 addendum 2026-12-07) and returns the session; another person's session, an app
+// session, a revoked or expired one: 404. Logged: who, which connection, on/off.
+func (s *Service) SetMCPConversations(ctx context.Context, id Identity, sid uuid.UUID, on bool) (*v1.Session, error) {
+	sess, err := db.GuardValue(ctx, s.db, func(guarded *sqlc.Queries) (sqlc.Session, error) {
+		return guarded.SetSessionMCPConversations(ctx, sqlc.SetSessionMCPConversationsParams{On: on, ID: sid, UserID: id.UserID})
+	})
+	if db.IsNotFound(err) {
+		return nil, httpx.NotFound("session")
+	}
+	if err != nil {
+		return nil, err
+	}
+	slog.InfoContext(ctx, "mcp conversations scope", "user_id", id.UserID, "session_id", sid, "on", on)
+	return pbconv.Session(sess, id.SessionID), nil
 }
 
 // Now is the service clock (tests move it).

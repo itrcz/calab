@@ -1388,8 +1388,12 @@ type SearchConversationRef struct {
 	RoomId         string                 `protobuf:"bytes,2,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	RemarkId       string                 `protobuf:"bytes,3,opt,name=remark_id,json=remarkId,proto3" json:"remark_id,omitempty"`
 	SpeechMs       int64                  `protobuf:"varint,4,opt,name=speech_ms,json=speechMs,proto3" json:"speech_ms,omitempty"` // the conversation's speech, ms
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The conversation as the room's list shows it (times as the caller may know them, people
+	// with names, the summary for FULL): the list by filters alone (type=conversations without q)
+	// only.
+	Conversation  *Conversation `protobuf:"bytes,5,opt,name=conversation,proto3" json:"conversation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SearchConversationRef) Reset() {
@@ -1450,11 +1454,18 @@ func (x *SearchConversationRef) GetSpeechMs() int64 {
 	return 0
 }
 
+func (x *SearchConversationRef) GetConversation() *Conversation {
+	if x != nil {
+		return x.Conversation
+	}
+	return nil
+}
+
 var File_calaba_v1_search_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_search_proto_rawDesc = "" +
 	"\n" +
-	"\x16calaba/v1/search.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\"\xb4\x02\n" +
+	"\x16calaba/v1/search.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\x1a\x1ccalaba/v1/conversation.proto\"\xb4\x02\n" +
 	"\rSearchRequest\x12\f\n" +
 	"\x01q\x18\x01 \x01(\tR\x01q\x12\x14\n" +
 	"\x05scope\x18\x02 \x01(\tR\x05scope\x12+\n" +
@@ -1552,12 +1563,13 @@ const file_calaba_v1_search_proto_rawDesc = "" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x1b\n" +
 	"\tparent_id\x18\x02 \x01(\tR\bparentId\x12\x16\n" +
 	"\x06folder\x18\x03 \x01(\bR\x06folder\x12\x12\n" +
-	"\x04path\x18\x04 \x03(\tR\x04path\"\x93\x01\n" +
+	"\x04path\x18\x04 \x03(\tR\x04path\"\xd0\x01\n" +
 	"\x15SearchConversationRef\x12'\n" +
 	"\x0fconversation_id\x18\x01 \x01(\tR\x0econversationId\x12\x17\n" +
 	"\aroom_id\x18\x02 \x01(\tR\x06roomId\x12\x1b\n" +
 	"\tremark_id\x18\x03 \x01(\tR\bremarkId\x12\x1b\n" +
-	"\tspeech_ms\x18\x04 \x01(\x03R\bspeechMs*\xbf\x02\n" +
+	"\tspeech_ms\x18\x04 \x01(\x03R\bspeechMs\x12;\n" +
+	"\fconversation\x18\x05 \x01(\v2\x17.calaba.v1.ConversationR\fconversation*\xbf\x02\n" +
 	"\n" +
 	"SearchType\x12\x1b\n" +
 	"\x17SEARCH_TYPE_UNSPECIFIED\x10\x00\x12\x18\n" +
@@ -1614,6 +1626,7 @@ var file_calaba_v1_search_proto_goTypes = []any{
 	(*SearchConversationRef)(nil), // 15: calaba.v1.SearchConversationRef
 	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
 	(BoardStatusType)(0),          // 17: calaba.v1.BoardStatusType
+	(*Conversation)(nil),          // 18: calaba.v1.Conversation
 }
 var file_calaba_v1_search_proto_depIdxs = []int32{
 	0,  // 0: calaba.v1.SearchRequest.types:type_name -> calaba.v1.SearchType
@@ -1637,11 +1650,12 @@ var file_calaba_v1_search_proto_depIdxs = []int32{
 	17, // 18: calaba.v1.SearchTaskRef.status_type:type_name -> calaba.v1.BoardStatusType
 	16, // 19: calaba.v1.SearchEventRef.occurrence_start:type_name -> google.protobuf.Timestamp
 	16, // 20: calaba.v1.SearchEventRef.occurrence_end:type_name -> google.protobuf.Timestamp
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	18, // 21: calaba.v1.SearchConversationRef.conversation:type_name -> calaba.v1.Conversation
+	22, // [22:22] is the sub-list for method output_type
+	22, // [22:22] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_search_proto_init() }
@@ -1650,6 +1664,7 @@ func file_calaba_v1_search_proto_init() {
 		return
 	}
 	file_calaba_v1_boards_proto_init()
+	file_calaba_v1_conversation_proto_init()
 	file_calaba_v1_search_proto_msgTypes[3].OneofWrappers = []any{
 		(*SearchHit_Message)(nil),
 		(*SearchHit_TaskComment)(nil),
