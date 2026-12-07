@@ -19,6 +19,7 @@ export function AccessLevelPicker({
   disabled,
   kind,
   workspaceId,
+  readOnly = false,
 }: {
   value: AccessLevel;
   onChange: (v: AccessLevel) => void;
@@ -26,6 +27,8 @@ export function AccessLevelPicker({
   /** A room says «приглашённые», a board «выбранные». */
   kind: 'room' | 'board';
   workspaceId: string;
+  /** CBF-266: the current level as plain text — no radios (a viewer who cannot change access). */
+  readOnly?: boolean;
 }): ReactNode {
   const sees = useOwnerSeesPrivate(workspaceId);
   const privateLabel: MessageKey =
@@ -34,6 +37,20 @@ export function AccessLevelPicker({
     { v: 'all', label: 'access.all', hint: 'access.allHint' },
     { v: 'private', label: privateLabel, hint: 'access.privateHint' },
   ];
+  if (readOnly) {
+    // The private option's hint («…кого вы добавите») speaks to an editor: the card footer explains instead.
+    const o = options.find((x) => x.v === value) ?? options[0];
+    if (!o) return null;
+    return (
+      <div className="flex min-h-11 flex-col justify-center px-3 py-2" data-testid="access-level-read">
+        <span className="flex items-center gap-1.5 text-body">
+          {t(o.label)}
+          {o.v === 'private' ? <Lock className="size-3.5 shrink-0 text-muted" aria-hidden /> : null}
+        </span>
+        {o.v === 'all' ? <span className="text-caption text-muted">{t(o.hint)}</span> : null}
+      </div>
+    );
+  }
   return (
     <div role="radiogroup" aria-label={t('room.accessCard')} className="flex flex-col" data-testid="access-level">
       {options.map((o) => {

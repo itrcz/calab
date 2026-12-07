@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { create } from '@bufbuild/protobuf';
-import { AiState, BoardProjectStatus, BoardStatusType, FormerMemberReason, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, RoomRecordingState, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
+import { AiState, BoardProjectStatus, BoardStatusType, FormerMemberReason, PERMISSION_BITS, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, RoomRecordingState, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
 import { ts } from '../e2e-support/fixtures';
 import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
 import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
@@ -2224,6 +2224,19 @@ test('m-boards-settings-color', async ({ page }) => {
   await page.getByTestId('statuses-editor').locator('[data-settings-row]').first().getByRole('button', { name: /^Цвет/ }).tap();
   await expect(page.getByTestId('status-color-picker').getByRole('radio')).toHaveCount(12);
   await checkpoint(page, 'm-boards-settings-color');
+  // CBF-266: a plain member (no MANAGE_BOARD) reads «Доступ» from the board's «⋯» — no controls.
+  const dev = [...mock.boards.boards.values()].find((r) => r.board.key === 'CAL');
+  if (!dev) throw new Error('board CAL');
+  mock.boards.setViewerBits(dev.board.id, IDS.users.anna, PERMISSION_BITS.VIEW_BOARD | PERMISSION_BITS.CREATE_TASKS);
+  await signedIn(page);
+  await tab(page, 'boards');
+  await page.getByTestId('phone-boards').getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
+  await page.getByTestId('board-more').tap();
+  await page.getByTestId('board-access-item').tap();
+  await expect(page.getByTestId('board-access-who')).toBeVisible();
+  await expect(page.getByTestId('access-level')).toHaveCount(0);
+  await checkpoint(page, 'm-boards-settings-access-read', { axe: false });
+  mock.boards.setViewerBits(dev.board.id, IDS.users.anna, null);
 });
 
 // The composer's «Стикеры» panel as a centred card (ADR-0030, owner 07.10): the pack strip, my pack, «Эмоции»

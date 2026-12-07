@@ -1553,11 +1553,10 @@ const BoardRow = memo(function BoardRow({
             <Settings className="size-4" aria-hidden /> {t('boards.settings')}
           </Item>
         ) : null}
-        {manage ? (
-          <Item className={menuItem} onSelect={() => useBoardsUi.getState().openSettings({ boardId: id, workspaceId, tab: 'access' })}>
-            <Shield className="size-4" aria-hidden /> {t('boards.access')}
-          </Item>
-        ) : null}
+        {/* CBF-266: every viewer reads who has access (read-only without MANAGE_BOARD). */}
+        <Item className={menuItem} onSelect={() => useBoardsUi.getState().openSettings({ boardId: id, workspaceId, tab: 'access' })}>
+          <Shield className="size-4" aria-hidden /> {t('boards.access')}
+        </Item>
         {/* ADR-0180: my column for everyone; the shared category only in «Изменить общий порядок». */}
         {sharedEdit ? manage ? <MoveToCategory kit={kit} id={id} workspaceId={workspaceId} /> : null : !hidden ? <MoveToGroup kit={kit} id={id} workspaceId={workspaceId} /> : null}
         <Item className={menuItem} onSelect={() => copyText(boardLink(id), t('boards.linkCopied'))}>

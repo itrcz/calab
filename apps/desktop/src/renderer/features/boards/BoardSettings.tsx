@@ -18,7 +18,7 @@ import {
   resolveStatusIcon,
   type StatusIconToken,
 } from '@calaba/protocol';
-import { Archive, Check, ChevronDown, ChevronUp, Copy, Diamond, GitBranch, Lock, Plus, Settings2, ShieldCheck, Star, Tag, ToggleRight, Trash2, CircleDot, Webhook, Workflow, X } from 'lucide-react';
+import { Archive, Check, ChevronDown, ChevronUp, Copy, Diamond, GitBranch, Lock, Minus, Plus, Settings2, ShieldCheck, Star, Tag, ToggleRight, Trash2, CircleDot, Webhook, Workflow, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ColorPicker, GridPicker } from '../../components/ColorPicker';
 import { confirmAction } from '../../components/Confirm';
@@ -69,12 +69,12 @@ import { MemberPicker } from '../people/MemberPicker';
 import { memberItems, type PeoplePickItem, type RolePickItem } from '../people/memberPickItems';
 import { CommitInput } from '../settings/CommitInput';
 import { AccessLevelPicker } from '../workspace/AccessLevel';
-import { ChosenList, PrivateFixedRows, TakeOverButton, chosenIds, useOwnerSeesPrivate, type Chosen } from '../people/PrivateAccess';
+import { ChosenList, FixedAccessRow, PrivateFixedRows, TakeOverButton, chosenIds, useOwnerSeesPrivate, type Chosen } from '../people/PrivateAccess';
 import { TriToggle } from '../workspace/RoomDialogs';
 import { GitTab } from './GitSettings';
 import { DeleteStatusDialog } from './Kanban';
 import { RulesTab } from './Rules';
-import { CREATE_TASKS, EDIT_TASKS, MANAGE_BOARD, VIEW_BOARD, accessRowNote, lacksView, settingsTabShown, sortedStatuses } from './model';
+import { CREATE_TASKS, EDIT_TASKS, MANAGE_BOARD, VIEW_BOARD, accessRowNote, lacksView, mayManageAccess, settingsTabShown, sortedStatuses } from './model';
 import { PALETTE, STATUS_TYPES, STATUS_TYPE_LABEL, StatusIcon, colorCss, colorName } from './visuals';
 import { asEnum } from '../../lib/enums';
 
@@ -100,7 +100,8 @@ function BoardSettings({ boardId, tab, onClose }: { boardId: string; tab: string
   // «Вебхук» (ADR-0058 §4): MANAGE_BOARD (this window) and MANAGE_INTEGRATIONS of the workspace.
   const integrations = mayManageIntegrations(useMemberRoles(board?.workspaceId, myUserId()));
   if (!board) return null;
-  // CBF-73: «Статусы», «Лейблы», «Вехи» — EDIT_TASKS; every other section — MANAGE_BOARD.
+  // CBF-73: «Статусы», «Лейблы», «Вехи» — EDIT_TASKS; «Доступ» — every viewer (read-only
+  // without MANAGE_BOARD, CBF-266); every other section — MANAGE_BOARD.
   const all: SettingsSection[] = [
     { id: 'general', label: t('boards.set.general'), icon: Settings2, content: <GeneralTab board={board} /> },
     { id: 'features', label: t('boards.set.features'), icon: ToggleRight, content: <FeaturesTab board={board} /> },
@@ -670,12 +671,47 @@ function TaskScopedCount({ boardId }: { boardId: string }): ReactNode {
   );
 }
 
-/** «Доступ» (the room access UI, ADR-0042 §2): targets on the left, the four board bits on the right. */
+const draftsOf = (b: Board): OverrideDraft[] => b.permissionOverrides.map((o) => ({ targetType: o.targetType, targetId: o.targetId, allow: o.allow, deny: o.deny }));
+
+/** CBF-266: whom to ask — one line under the creator in a read-only «Доступ». */
+function WhoChangesAccess({ restricted }: { restricted: boolean }): ReactNode {
+  return (
+    <p className="flex items-start gap-1.5 pt-1 text-caption text-muted" data-testid="board-access-who">
+      <Lock className="mt-px size-3.5 shrink-0" aria-hidden />
+      <span>{t(restricted ? 'boards.access.whoPrivate' : 'boards.access.whoPublic')}</span>
+    </p>
+  );
+}
+
+/** CBF-266: an override bit as text in the read-only table (the TriToggle's names). */
+function TriValue({ value }: { value: Tri }): ReactNode {
+  const Icon = value === 'allow' ? Check : value === 'deny' ? X : Minus;
+  const tone = value === 'allow' ? 'text-ok' : value === 'deny' ? 'text-danger-text' : 'text-muted';
+  return (
+    <span className={cx('inline-flex items-center gap-1 text-body', tone)} data-testid="board-access-value">
+      <Icon className="size-4 shrink-0" aria-hidden />
+      {t(value === 'allow' ? 'perm.allow' : value === 'deny' ? 'perm.deny' : 'perm.inherit')}
+    </span>
+  );
+}
+
+/**
+ * «Доступ» (the room access UI, ADR-0042 §2): targets on the left, the four board bits on the right.
+ * CBF-266: every viewer of the board opens it. Without MANAGE_BOARD it is read-only — the level as
+ * text, the creator, whom to ask, the targets that have rules with their bits as text; no picker,
+ * ×, take-over or invited count. A task-scoped viewer gets the creator, the owner and whom to ask
+ * only: the server sends them no overrides (boards.ScopedForm).
+ */
 function AccessTab({ board }: { board: Board }): ReactNode {
+  const readOnly = !mayManageAccess(board.permissions);
+  const reduced = board.taskScoped;
   const entry = useWorkspaces((s) => s.byId[board.workspaceId]);
   const roles = useMemo(() => entry?.roles ?? [], [entry?.roles]);
   const members = entry?.members;
-  const [drafts, setDrafts] = useState<OverrideDraft[]>(() => board.permissionOverrides.map((o) => ({ targetType: o.targetType, targetId: o.targetId, allow: o.allow, deny: o.deny })));
+  const [local, setDrafts] = useState<OverrideDraft[]>(() => draftsOf(board));
+  // Read-only follows the board live (BOARD_UPDATE); the editor keeps its own drafts while saving.
+  const live = useMemo(() => draftsOf(board), [board]);
+  const drafts = readOnly ? live : local;
   const memberRole = roles.find((r) => r.builtin === WorkspaceRole.MEMBER)?.id ?? 'member';
   const [selected, setSelected] = useState(`${PermissionTargetType.ROLE}:${memberRole}`);
   const [adding, setAdding] = useState(false);
@@ -689,10 +725,14 @@ function AccessTab({ board }: { board: Board }): ReactNode {
     [ownerFixed, restricted],
   );
   const targets = useMemo(() => {
-    const rs = roles.filter((r) => targetable(r) && r.builtin !== WorkspaceRole.GUEST).map((r) => ({ key: `${PermissionTargetType.ROLE}:${r.id}`, type: PermissionTargetType.ROLE, id: r.id, label: `@${roleName(r)}`, role: r }));
+    // Read-only lists only the roles that have a rule here: the rest is the workspace default.
+    const ruled = (id: string): boolean => drafts.some((d) => d.targetType === PermissionTargetType.ROLE && d.targetId === id && (d.allow !== 0n || d.deny !== 0n));
+    const rs = roles
+      .filter((r) => targetable(r) && r.builtin !== WorkspaceRole.GUEST && (!readOnly || ruled(r.id)))
+      .map((r) => ({ key: `${PermissionTargetType.ROLE}:${r.id}`, type: PermissionTargetType.ROLE, id: r.id, label: `@${roleName(r)}`, role: r }));
     const us = drafts.filter((d) => d.targetType === PermissionTargetType.USER).map((d) => ({ key: key(d), type: d.targetType, id: d.targetId, label: memberName(board.workspaceId, d.targetId), role: undefined }));
     return [...rs, ...us];
-  }, [roles, drafts, board.workspaceId, targetable]);
+  }, [roles, drafts, board.workspaceId, targetable, readOnly]);
   const current = targets.find((x) => x.key === selected) ?? targets[0];
   const draft = drafts.find((d) => current && key(d) === current.key);
   // Without «Видеть доску» (ADR-0115): neutral VIEW_BOARD gives nothing on a private board unless a
@@ -755,54 +795,70 @@ function AccessTab({ board }: { board: Board }): ReactNode {
       { id: 'members', label: t('picker.members'), items: people },
     ];
   }, [drafts, members, roles, targetable]);
-  return (
-    <>
-      {/* ADR-0058 addendum 2026-10-14: «Для всех» / «Только выбранные» (this tab is MANAGE_BOARD's). */}
-      <Card title={t('boards.access')} footer={restricted ? t('boards.set.privateHint') : undefined}>
-        <AccessLevelPicker value={accessLevelOf(board)} disabled={busy} onChange={(to) => setLevel(to)} kind="board" workspaceId={board.workspaceId} />
-        {restricted ? (
-          <div className="flex flex-col gap-1 px-3 pb-2" data-testid="board-access-fixed">
-            <PrivateFixedRows workspaceId={board.workspaceId} creatorId={board.createdBy} isPrivate />
-            <TaskScopedCount boardId={board.id} />
-            <TakeOverButton
-              workspaceId={board.workspaceId}
-              itemOwnerId={board.createdBy}
-              isPrivate
-              name={board.name}
-              run={() => boardsApi.takeOver(board.id).then((r) => r.board && useBoards.getState().upsertBoard(r.board))}
-              testId="board-take-over"
-            />
-          </div>
-        ) : null}
+  const fixed = (
+    <div className="flex flex-col gap-1 px-3 pb-2" data-testid="board-access-fixed">
+      {/* CBF-266: the creator on every board (a private one adds the owner while they see it). */}
+      {restricted ? (
+        <PrivateFixedRows workspaceId={board.workspaceId} creatorId={board.createdBy} isPrivate />
+      ) : board.createdBy ? (
+        <FixedAccessRow workspaceId={board.workspaceId} userId={board.createdBy} kind="creator" />
+      ) : null}
+      {readOnly ? <WhoChangesAccess restricted={restricted} /> : null}
+      {restricted && !readOnly ? (
+        <>
+          <TaskScopedCount boardId={board.id} />
+          <TakeOverButton
+            workspaceId={board.workspaceId}
+            itemOwnerId={board.createdBy}
+            isPrivate
+            name={board.name}
+            run={() => boardsApi.takeOver(board.id).then((r) => r.board && useBoards.getState().upsertBoard(r.board))}
+            testId="board-take-over"
+          />
+        </>
+      ) : null}
+    </div>
+  );
+  // A task-scoped viewer (CBF-266): who made the board and whom to ask, nothing of its rules.
+  if (reduced) {
+    return (
+      <Card title={t('boards.access')}>
+        <div className="pt-2" data-testid="board-access-reduced">
+          {fixed}
+        </div>
       </Card>
-      <div className="flex gap-4 mobile:flex-col" data-testid="board-access">
-        <div className="flex w-52 shrink-0 flex-col gap-0.5 mobile:w-full">
-          {targets.map((x) => {
-            const on = current?.key === x.key;
-            const m = x.type === PermissionTargetType.USER ? members?.[x.id] : undefined;
-            const user = x.type === PermissionTargetType.USER;
-            return (
-              <div key={x.key} className={cx('flex h-8 items-center rounded-[var(--radius-row)]', on ? 'bg-accent-strong text-accent-fg' : 'text-fg hover:bg-hover')} data-testid="board-access-target">
-                <button type="button" aria-pressed={on} onClick={() => setSelected(x.key)} className={cx('flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-body', user && 'pr-0')}>
-                  {m ? <Avatar userId={x.id} name={x.label} {...(m.user?.avatarFileId ? { fileId: m.user.avatarFileId } : {})} size={20} /> : null}
-                  <span className="min-w-0 truncate">{x.label}</span>
-                  {x.role ? <RoleMark role={x.role.builtin} tone={on ? 'inherit' : 'role'} /> : null}
-                </button>
-                {user ? (
-                  <IconButton
-                    size="sm"
-                    label={t('perm.removeTarget', { name: x.label })}
-                    className={cx('mr-0.5', on && 'text-accent-fg hover:text-accent-fg')}
-                    disabled={busy}
-                    onClick={() => removeUser(x.key)}
-                    data-testid="board-access-remove"
-                  >
-                    <X className="size-3.5" aria-hidden />
-                  </IconButton>
-                ) : null}
-              </div>
-            );
-          })}
+    );
+  }
+  const table = (
+    <div className="flex gap-4 mobile:flex-col" data-testid="board-access">
+      <div className="flex w-52 shrink-0 flex-col gap-0.5 mobile:w-full">
+        {targets.map((x) => {
+          const on = current?.key === x.key;
+          const m = x.type === PermissionTargetType.USER ? members?.[x.id] : undefined;
+          const user = x.type === PermissionTargetType.USER;
+          return (
+            <div key={x.key} className={cx('flex h-8 items-center rounded-[var(--radius-row)]', on ? 'bg-accent-strong text-accent-fg' : 'text-fg hover:bg-hover')} data-testid="board-access-target">
+              <button type="button" aria-pressed={on} onClick={() => setSelected(x.key)} className={cx('flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-body', user && !readOnly && 'pr-0')}>
+                {m ? <Avatar userId={x.id} name={x.label} {...(m.user?.avatarFileId ? { fileId: m.user.avatarFileId } : {})} size={20} /> : null}
+                <span className="min-w-0 truncate">{x.label}</span>
+                {x.role ? <RoleMark role={x.role.builtin} tone={on ? 'inherit' : 'role'} /> : null}
+              </button>
+              {user && !readOnly ? (
+                <IconButton
+                  size="sm"
+                  label={t('perm.removeTarget', { name: x.label })}
+                  className={cx('mr-0.5', on && 'text-accent-fg hover:text-accent-fg')}
+                  disabled={busy}
+                  onClick={() => removeUser(x.key)}
+                  data-testid="board-access-remove"
+                >
+                  <X className="size-3.5" aria-hidden />
+                </IconButton>
+              ) : null}
+            </div>
+          );
+        })}
+        {readOnly ? null : (
           <MemberPicker
             open={adding}
             onOpenChange={setAdding}
@@ -825,32 +881,54 @@ function AccessTab({ board }: { board: Board }): ReactNode {
               <Plus className="size-3.5" aria-hidden /> {t('perm.addUser')}
             </Button>
           </MemberPicker>
-        </div>
-        <div className="min-w-0 flex-1">
-          <table className="w-full overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-card)] text-body">
-            <caption className="sr-only">{t('boards.access')}</caption>
-            <tbody>
-              {BITS.map((b) => (
-                <tr key={b.label} className="border-b border-[var(--color-card-line)] last:border-b-0" data-settings-row>
-                  <th scope="row" className="px-3 py-2 text-left font-normal">
-                    <span data-settings-label>{t(b.label)}</span>
-                    <span className="block text-caption text-muted">{t(b.hint)}</span>
-                    <AccessRowNote note={accessRowNote(b.bit, triOf(draft, b.bit), noView)} />
-                  </th>
-                  <td className="w-32 px-3 py-2 text-right">
-                    <TriToggle label={t(b.label)} value={triOf(draft, b.bit)} onChange={(v) => setTri(b.bit, v)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="px-1 pt-2 text-caption text-muted">{t('boards.perm.footer')}</p>
-        </div>
+        )}
       </div>
+      <div className="min-w-0 flex-1">
+        <table className="w-full overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-card)] text-body">
+          <caption className="sr-only">{t('boards.access')}</caption>
+          <tbody>
+            {BITS.map((b) => (
+              <tr key={b.label} className="border-b border-[var(--color-card-line)] last:border-b-0" data-settings-row>
+                <th scope="row" className="px-3 py-2 text-left font-normal">
+                  <span data-settings-label>{t(b.label)}</span>
+                  <span className="block text-caption text-muted">{t(b.hint)}</span>
+                  <AccessRowNote note={accessRowNote(b.bit, triOf(draft, b.bit), noView)} />
+                </th>
+                <td className="w-32 px-3 py-2 text-right">
+                  {readOnly ? <TriValue value={triOf(draft, b.bit)} /> : <TriToggle label={t(b.label)} value={triOf(draft, b.bit)} onChange={(v) => setTri(b.bit, v)} />}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="px-1 pt-2 text-caption text-muted">{t('boards.perm.footer')}</p>
+      </div>
+    </div>
+  );
+  return (
+    <>
+      {/* ADR-0058 addendum 2026-10-14: «Для всех» / «Только выбранные»; read-only without MANAGE_BOARD (CBF-266). */}
+      <Card title={t('boards.access')} footer={restricted ? t('boards.set.privateHint') : undefined}>
+        <AccessLevelPicker value={accessLevelOf(board)} disabled={busy} onChange={(to) => setLevel(to)} kind="board" workspaceId={board.workspaceId} readOnly={readOnly} />
+        {fixed}
+      </Card>
+      {readOnly && !targets.length ? (
+        <p className="px-1 text-body text-muted" data-testid="board-access-no-rules">
+          {t('boards.access.noRules')}
+        </p>
+      ) : (
+        table
+      )}
       {/* CBF-248, ADR-0182: what people without access see of this board's tasks in «Связи». */}
       <Card title={t('boards.relTitles.card')}>
         <Row label={t('boards.relTitles.label')} hint={t('boards.relTitles.hint')}>
-          <Toggle label={t('boards.relTitles.label')} checked={board.relationTitles} onChange={(v) => void patch(board.id, { relationTitles: v })} />
+          {readOnly ? (
+            <span className="text-body text-muted" data-testid="board-rel-titles-read">
+              {t(board.relationTitles ? 'boards.access.on' : 'boards.access.off')}
+            </span>
+          ) : (
+            <Toggle label={t('boards.relTitles.label')} checked={board.relationTitles} onChange={(v) => void patch(board.id, { relationTitles: v })} />
+          )}
         </Row>
       </Card>
     </>

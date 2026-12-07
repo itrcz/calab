@@ -532,7 +532,13 @@ export class BoardsMock {
     if (pl) out.placement = create(BoardPlacementSchema, { boardId: rec.board.id, ...pl });
     out.keyLocked = rec.nextNumber > 1;
     if (!out.estimateScale) out.estimateScale = EstimateScale.FIBONACCI;
-    if (!(p & MANAGE_BOARD)) out.permissionOverrides = [];
+    // As the server (boards.ScopedForm): every VIEW_BOARD viewer gets the overrides (CBF-266, the
+    // read-only «Доступ»); a create-only viewer is task-scoped and gets none.
+    if (!(p & VIEW_BOARD)) {
+      out.permissionOverrides = [];
+      out.taskScoped = true;
+      out.openTasks = 0;
+    }
     if (o.personal) out.views = [...out.views, ...(rec.personal.get(userId) ?? [])];
     return out;
   }

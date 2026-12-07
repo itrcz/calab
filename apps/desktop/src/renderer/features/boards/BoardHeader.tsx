@@ -698,7 +698,7 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
 }
 
 function BoardMoreMenu({ boardId, workspaceId, manage, onDisplay }: { boardId: string; workspaceId: string; manage: boolean; onDisplay?: () => void }): ReactNode {
-  // CBF-73: an editor (EDIT_TASKS) opens the settings on «Статусы»; «Доступ» stays the manager's.
+  // CBF-73: an editor (EDIT_TASKS) opens the settings on «Статусы»; «Доступ» is everyone's (CBF-266).
   const entry = useBoards((s) => settingsEntryTab(s.boards[boardId]?.permissions));
   const ctx = useMatchCtx(boardId);
   const mobile = useMobile();
@@ -726,18 +726,15 @@ function BoardMoreMenu({ boardId, workspaceId, manage, onDisplay }: { boardId: s
         <Dropdown.Portal>
           <Dropdown.Content className={cx(menuBox, 'w-60')} sideOffset={4} align="end" collisionPadding={16}>
             {entry ? (
-              <>
-                <Dropdown.Item className={menuItem} onSelect={() => useBoardsUi.getState().openSettings({ boardId, workspaceId, tab: entry })} data-testid="board-settings">
-                  <Settings className="size-4" aria-hidden /> {t('boards.settings')}
-                </Dropdown.Item>
-                {manage ? (
-                  <Dropdown.Item className={menuItem} onSelect={() => useBoardsUi.getState().openSettings({ boardId, workspaceId, tab: 'access' })}>
-                    <Shield className="size-4" aria-hidden /> {t('boards.access')}
-                  </Dropdown.Item>
-                ) : null}
-                <Dropdown.Separator className={menuSeparator} />
-              </>
+              <Dropdown.Item className={menuItem} onSelect={() => useBoardsUi.getState().openSettings({ boardId, workspaceId, tab: entry })} data-testid="board-settings">
+                <Settings className="size-4" aria-hidden /> {t('boards.settings')}
+              </Dropdown.Item>
             ) : null}
+            {/* CBF-266: every viewer reads who has access (read-only without MANAGE_BOARD). */}
+            <Dropdown.Item className={menuItem} onSelect={() => useBoardsUi.getState().openSettings({ boardId, workspaceId, tab: 'access' })} data-testid="board-access-item">
+              <Shield className="size-4" aria-hidden /> {t('boards.access')}
+            </Dropdown.Item>
+            <Dropdown.Separator className={menuSeparator} />
             {/* Phone: «Отображение» opens here (owner 07.10) — the view switch is its first block. */}
             {mobile ? (
               <>

@@ -25,10 +25,17 @@ export const mayEditBoardItems = (perms: bigint | undefined): boolean => hasBit(
 /** The board-settings sections of statuses, labels and milestones (EDIT_TASKS); the rest is MANAGE_BOARD's. */
 const ITEM_SETTINGS_TABS: readonly string[] = ['statuses', 'labels', 'milestones'];
 
-/** Whether the viewer sees a board-settings section (the server decides; this only hides). */
+/**
+ * Whether the viewer sees a board-settings section (the server decides; this only hides). CBF-266:
+ * «Доступ» is every viewer's — read-only without MANAGE_BOARD (mayManageAccess).
+ */
 export function settingsTabShown(id: string, perms: bigint | undefined): boolean {
+  if (id === 'access') return true;
   return ITEM_SETTINGS_TABS.includes(id) ? mayEditBoardItems(perms) : hasBit(perms, MANAGE_BOARD);
 }
+
+/** CBF-266: whether «Доступ» is editable (MANAGE_BOARD); everyone else who sees the board reads it. */
+export const mayManageAccess = (perms: bigint | undefined): boolean => hasBit(perms, MANAGE_BOARD);
 
 /** Where «Настройки доски» opens: «Основное» for a manager, «Статусы» for an editor only; null — no entry. */
 export function settingsEntryTab(perms: bigint | undefined): 'general' | 'statuses' | null {

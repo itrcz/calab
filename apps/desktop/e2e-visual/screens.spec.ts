@@ -7247,7 +7247,7 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   await relTitles.click();
   await expect(relTitles).toHaveAttribute('aria-checked', 'true');
   // CBF-73: an editor (EDIT_TASKS without MANAGE_BOARD) — «Настройки» opens on «Статусы» with only
-  // the statuses, labels and milestones; no «Доступ» in the menu.
+  // the statuses, labels and milestones, and «Доступ» (read-only, CBF-266) — in the menu too.
   await win.keyboard.press('Escape');
   // The instruction-save toast covers the header's right controls at 960: close it.
   while (await win.getByTestId('toast').count()) await win.getByTestId('toast').first().getByRole('button', { name: 'Закрыть уведомление' }).click();
@@ -7255,9 +7255,9 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   if (!dev) throw new Error('board CAL');
   mock.boards.setViewerBits(dev.board.id, IDS.users.anna, PERMISSION_BITS.VIEW_BOARD | PERMISSION_BITS.CREATE_TASKS | PERMISSION_BITS.EDIT_TASKS);
   await win.getByTestId('board-more').click();
-  await expect(win.getByRole('menuitem', { name: 'Доступ' })).toHaveCount(0);
+  await expect(win.getByRole('menuitem', { name: 'Доступ' })).toHaveCount(1);
   await win.getByTestId('board-settings').click();
-  await expect(win.getByRole('tablist', { name: 'Разработка' }).getByRole('tab')).toHaveText(['Статусы', 'Лейблы', 'Вехи']);
+  await expect(win.getByRole('tablist', { name: 'Разработка' }).getByRole('tab')).toHaveText(['Статусы', 'Лейблы', 'Вехи', 'Доступ']);
   await expect(win.getByRole('tab', { name: 'Статусы' })).toHaveAttribute('aria-selected', 'true');
   await checkpoint(shot, 'boards-settings-editor');
   mock.boards.setViewerBits(dev.board.id, IDS.users.anna, null);
@@ -7278,6 +7278,34 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   // axe off: the level hints in «Доступ» are text-faint on the dialog fill (4.26:1) — the access
   // card's own contrast debt, not this change.
   await checkpoint(shot, 'boards-settings-access', { axe: false });
+  // CBF-266: a plain member (no MANAGE_BOARD, no «Настройки») opens «Доступ» from «⋯» read-only —
+  // the level and the bits as text, the creator (a bot here: its badge), whom to ask; no controls.
+  await win.keyboard.press('Escape');
+  dev.board.createdBy = IDS.bots.deploy;
+  mock.boards.setViewerBits(dev.board.id, IDS.users.anna, PERMISSION_BITS.VIEW_BOARD | PERMISSION_BITS.CREATE_TASKS);
+  await win.getByTestId('board-more').click();
+  await expect(win.getByTestId('board-settings')).toHaveCount(0);
+  await win.getByTestId('board-access-item').click();
+  await expect(win.getByRole('tablist', { name: 'Разработка' }).getByRole('tab')).toHaveText(['Доступ']);
+  await expect(win.getByTestId('access-level-read')).toContainText('Для всех в пространстве');
+  await expect(win.getByTestId('access-fixed-creator')).toContainText('Бот');
+  await expect(win.getByTestId('board-access-who')).toHaveText('Менять доступ могут владелец пространства, администраторы и те, у кого есть право «Управлять доской»');
+  await expect(win.getByTestId('board-access-value')).toHaveText(['запрещено', 'разрешено', 'разрешено', 'как у роли']);
+  await expect(win.getByTestId('board-access-remove')).toHaveCount(0);
+  await expect(win.getByTestId('board-rel-titles-read')).toHaveText('Включено');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-settings-access-read', { axe: false });
+  // A task-scoped viewer (create-only here): the creator and whom to ask only — the server sends no rules.
+  mock.boards.setViewerBits(dev.board.id, IDS.users.anna, PERMISSION_BITS.CREATE_TASKS);
+  await expect(win.getByTestId('board-access-reduced')).toBeVisible();
+  await expect(win.getByTestId('board-access')).toHaveCount(0);
+  await expect(win.getByTestId('board-rel-titles-read')).toHaveCount(0);
+  await checkpoint(shot, 'boards-settings-access-reduced', { axe: false });
+  await win.keyboard.press('Escape');
+  dev.board.createdBy = IDS.users.anna;
+  mock.boards.setViewerBits(dev.board.id, IDS.users.anna, null);
+  await win.getByTestId('board-more').click();
+  await win.getByTestId('board-settings').click();
   // Board task #101: a Git rule — the new events, «Целевая ветка», the Git template variables.
   await win.getByRole('tab', { name: 'Автоматизации' }).click();
   await expect(win.getByTestId('rules-empty')).toBeVisible();

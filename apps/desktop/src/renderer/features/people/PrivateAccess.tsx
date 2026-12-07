@@ -10,7 +10,7 @@ import { useSession } from '../../stores/session';
 import { toast } from '../../stores/toasts';
 import { memberName, useMemberName, useWorkspaces } from '../../stores/workspaces';
 import { MemberAvatar } from '../boards/menus';
-import { RoleMark, roleName } from './MemberBits';
+import { BotBadge, RoleMark, roleName } from './MemberBits';
 import { MemberPicker } from './MemberPicker';
 import { memberItems, type PeoplePickItem, type RolePickItem } from './memberPickItems';
 
@@ -51,10 +51,15 @@ export const FixedAccessRow = memo(function FixedAccessRow({
   className?: string;
 }): ReactNode {
   const name = useMemberName(workspaceId, userId);
+  // CBF-266: a bot creator gets the bot badge.
+  const bot = useWorkspaces((s) => !!s.byId[workspaceId]?.members[userId]?.user?.isBot);
   const row = (
     <div className={cx('flex min-h-9 items-center gap-2.5', className)} data-testid={`access-fixed-${kind}`}>
       <MemberAvatar workspaceId={workspaceId} userId={userId} size={24} />
-      <span className="min-w-0 flex-1 truncate text-body">{name}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="min-w-0 truncate text-body">{name}</span>
+        {bot ? <BotBadge /> : null}
+      </span>
       <span className="shrink-0 text-caption text-muted">{t(kind === 'creator' ? 'access.creator' : 'access.wsOwner')}</span>
       {withRights && kind === 'wsOwner' ? (
         <span className="w-36 shrink-0">
