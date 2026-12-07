@@ -17,6 +17,11 @@ enum RoomRecordingState {
   // apart) while the call goes on: the clients show «нет свободных слотов» where the recording
   // state is, until a recording starts or the attempts stop coming.
   ROOM_RECORDING_STATE_NO_SLOT = 3;
+  // The meeting autorecord gave up: its recorder failed several times in this call
+  // (ADR-0181 §2), so nothing records the room until the call ends. Event only, like NO_SLOT,
+  // repeated about once a minute while the call goes on: the clients say «Автозапись не
+  // удалась» where the recording state is, until a recording starts or the events stop coming.
+  ROOM_RECORDING_STATE_AUTO_FAILED = 4;
 }
 
 // The recording of a voice room. In WorkspaceSnapshot.recordings (active ones, READY /
@@ -32,10 +37,14 @@ message RoomRecording {
   // STOPPED only: why — "user" (POST …/recording/stop), "empty" (nobody in the call for
   // 2 min), "max_duration" (4 h), "disabled" (recording forbidden in the room),
   // "alone" (a meeting autorecord with one person alone in the call for 10 min, ADR-0181 §2),
+  // "autorecord_off" (the room's autorecord was switched off during the call, ADR-0181 §2),
   // "plan_inactive" (the workspace plan stopped being active, ADR-0086 amendment 1), "egress"
   // (the recorder ended by itself, e.g. the call ended), "lost" (the recorder is gone).
   string stop_reason = 7;
   string stopped_by = 8; // "user": who stopped it
+  // Started by the meeting autorecord, not by a person (ADR-0181 §2): by_user_id is empty then
+  // — and also when a person's recording lost its starter (an account deleted), which is not auto.
+  bool auto = 9;
 }
 
 // Life of a recording after it stops (RecordingCard.status).
@@ -90,6 +99,9 @@ message RecordingCard {
   // duration_sec is empty.
   google.protobuf.Timestamp deleted_at = 14;
   string deleted_by = 15;
+  // Started by the meeting autorecord (ADR-0181 §2): the card says «Автозапись». Not the same as
+  // an empty started_by (that is also a recording whose starter's account is gone).
+  bool auto = 16;
 }
 
 // One remark of a transcript (GPTunneL's MeetingTranscriptSegment).

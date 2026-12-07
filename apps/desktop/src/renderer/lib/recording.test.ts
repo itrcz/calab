@@ -16,16 +16,16 @@ import {
   retryRefusalKey,
   stopReasonKey,
   systemPreview,
-  NO_SLOT_MS,
+  NOT_RECORDED_MS,
   withEvent,
-  withNoSlot,
+  withNotRecorded,
   withSnapshot,
   withoutExpired,
   withoutRooms,
   type RecordingMap,
 } from './recording';
 
-const rec = (roomId: string, recordingId: string, state: RoomRecordingState, extra: { ws?: string; by?: string; since?: number; reason?: string } = {}) =>
+const rec = (roomId: string, recordingId: string, state: RoomRecordingState, extra: { ws?: string; by?: string; since?: number; reason?: string; auto?: boolean } = {}) =>
   create(RoomRecordingSchema, {
     workspaceId: extra.ws ?? 'w1',
     roomId,
@@ -34,6 +34,7 @@ const rec = (roomId: string, recordingId: string, state: RoomRecordingState, ext
     byUserId: extra.by ?? 'boris',
     since: timestampFromMs(extra.since ?? 1_000),
     stopReason: extra.reason ?? '',
+    auto: extra.auto ?? false,
   });
 
 describe('pairing code mask', () => {
@@ -70,13 +71,13 @@ describe('pairing code mask', () => {
 describe('recording state from READY and ROOM_RECORDING', () => {
   it('a snapshot replaces its workspace only, ACTIVE entries only', () => {
     const before: RecordingMap = {
-      r1: { workspaceId: 'w1', recordingId: 'old', byUserId: 'x', since: 1 },
-      r9: { workspaceId: 'w2', recordingId: 'other', byUserId: 'y', since: 2 },
+      r1: { workspaceId: 'w1', recordingId: 'old', byUserId: 'x', auto: false, since: 1 },
+      r9: { workspaceId: 'w2', recordingId: 'other', byUserId: 'y', auto: false, since: 2 },
     };
     const next = withSnapshot(before, 'w1', [rec('r2', 'a', RoomRecordingState.ACTIVE, { since: 5_000 }), rec('r3', 'b', RoomRecordingState.STOPPED)]);
     expect(next).toEqual({
       r9: before['r9'],
-      r2: { workspaceId: 'w1', recordingId: 'a', byUserId: 'boris', since: 5_000 },
+      r2: { workspaceId: 'w1', recordingId: 'a', byUserId: 'boris', auto: false, since: 5_000 },
     });
   });
 
@@ -100,22 +101,40 @@ describe('recording state from READY and ROOM_RECORDING', () => {
   });
 
   it('every stop reason has its own text', () => {
-    const reasons = ['user', 'empty', 'max_duration', 'disabled', 'plan_inactive', 'egress', 'lost', 'alone'];
+    const reasons = ['user', 'empty', 'max_duration', 'disabled', 'plan_inactive', 'egress', 'lost', 'alone', 'autorecord_off'];
     const keys = reasons.map(stopReasonKey);
     expect(new Set(keys).size).toBe(reasons.length);
     expect(stopReasonKey('something-new')).toBe('rec.stop.other');
   });
 
-  it('no free slot: NO_SLOT shows the line, a start or a stop clears it, it ends by itself', () => {
-    const one = withNoSlot({}, rec('r1', '', RoomRecordingState.NO_SLOT), 1000);
-    expect(one).toEqual({ r1: 1000 + NO_SLOT_MS });
+  it('the autorecord flag, not an empty starter, says «auto»', () => {
+    const map = withSnapshot({}, 'w1', [
+      rec('r1', 'a', RoomRecordingState.ACTIVE, { by: '', auto: true }),
+      rec('r2', 'b', RoomRecordingState.ACTIVE, { by: '' }), // a manual recording whose starter's account is gone
+    ]);
+    expect(map['r1']?.auto).toBe(true);
+    expect(map['r2']?.auto).toBe(false);
+  });
+
+  it('not recorded: NO_SLOT / AUTO_FAILED show the line, a start clears it, it ends by itself', () => {
+    const one = withNotRecorded({}, rec('r1', '', RoomRecordingState.NO_SLOT), 1000);
+    expect(one).toEqual({ r1: { kind: 'noSlot', workspaceId: 'w1', until: 1000 + NOT_RECORDED_MS } });
     expect(withEvent({}, rec('r1', '', RoomRecordingState.NO_SLOT))).toEqual({});
-    expect(withNoSlot(one, rec('r2', 'b', RoomRecordingState.STOPPED), 2000)).toBe(one);
-    expect(withNoSlot(one, rec('r1', 'a', RoomRecordingState.ACTIVE), 2000)).toEqual({});
-    expect(withNoSlot(one, rec('r1', 'a', RoomRecordingState.STOPPED), 2000)).toBe(one);
-    expect(withNoSlot(one, rec('r1', '', RoomRecordingState.NO_SLOT), 61_000)).toEqual({ r1: 61_000 + NO_SLOT_MS });
-    expect(withoutExpired(one, 1000 + NO_SLOT_MS - 1)).toBe(one);
-    expect(withoutExpired(one, 1000 + NO_SLOT_MS)).toEqual({});
+    expect(withNotRecorded(one, rec('r2', 'b', RoomRecordingState.STOPPED), 2000)).toBe(one);
+    expect(withNotRecorded(one, rec('r1', 'a', RoomRecordingState.ACTIVE), 2000)).toEqual({});
+    expect(withNotRecorded(one, rec('r1', 'a', RoomRecordingState.STOPPED), 2000)).toBe(one);
+    expect(withNotRecorded(one, rec('r1', '', RoomRecordingState.NO_SLOT), 61_000)).toEqual({ r1: { kind: 'noSlot', workspaceId: 'w1', until: 61_000 + NOT_RECORDED_MS } });
+    expect(withoutExpired(one, 1000 + NOT_RECORDED_MS - 1)).toBe(one);
+    expect(withoutExpired(one, 1000 + NOT_RECORDED_MS)).toEqual({});
+    // The autorecord gave up: its own text, replacing a no-slot line of the room.
+    const failed = withNotRecorded(one, rec('r1', '', RoomRecordingState.AUTO_FAILED), 3000);
+    expect(failed['r1']?.kind).toBe('failed');
+  });
+
+  it('a deleted room / a left workspace drops its not-recorded line', () => {
+    const map = withNotRecorded(withNotRecorded({}, rec('r1', '', RoomRecordingState.NO_SLOT), 0), rec('r2', '', RoomRecordingState.AUTO_FAILED, { ws: 'w2' }), 0);
+    expect(Object.keys(withoutRooms(map, (id) => id === 'r1'))).toEqual(['r2']);
+    expect(Object.keys(withoutRooms(map, (_id, r) => r.workspaceId === 'w2'))).toEqual(['r1']);
   });
 });
 

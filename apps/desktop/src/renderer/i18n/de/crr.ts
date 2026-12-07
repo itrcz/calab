@@ -90,6 +90,7 @@ export const deCrr: DictShape<typeof ruCrr> = {
   'crr.mark.continuous': 'Dieser Raum wird aufgezeichnet',
   'crr.mark.meeting': 'Besprechungen werden automatisch aufgezeichnet',
   'crr.mark.noSlot': 'Keine Aufnahme: kein freier Platz',
+  'crr.mark.autoFailed': 'Aufnahme fehlgeschlagen',
   'crr.notice.join': 'Dieser Raum wird aufgezeichnet',
   'crr.notice.on': 'Dieser Raum wird jetzt aufgezeichnet',
   'crr.notice.off': 'Die Daueraufzeichnung des Raums ist aus',

@@ -1170,6 +1170,11 @@ test('m-home', async ({ page }) => {
   await expect(strip.getByTestId('room-crr-mark')).toHaveAttribute('data-mode', 'no-slot');
   await expect(strip.getByTestId('room-crr-mark')).toHaveAccessibleName('Без записи: нет свободных слотов');
   await checkpoint(page, 'm-home-in-voice-no-slot');
+  // The autorecord gave up after failures: its own text, in the danger colour.
+  mock.dispatch({ event: { case: 'roomRecording', value: { workspaceId: IDS.workspaces.main, roomId: IDS.rooms.call, state: RoomRecordingState.AUTO_FAILED } } });
+  await expect(strip.getByTestId('room-crr-mark')).toHaveAttribute('data-mode', 'auto-failed');
+  await expect(strip.getByTestId('room-crr-mark')).toHaveAccessibleName('Автозапись не удалась');
+  await checkpoint(page, 'm-home-in-voice-auto-failed');
 });
 
 // Bug #146: a room with an unread @mention carries the count badge, a plainly unread one only the bold name.

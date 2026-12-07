@@ -16,7 +16,7 @@ func RecordingActive(r sqlc.RoomRecording) bool {
 func RoomRecording(r sqlc.RoomRecording) *v1.RoomRecording {
 	out := &v1.RoomRecording{
 		WorkspaceId: r.WorkspaceID.String(), RoomId: r.RoomID.String(), RecordingId: r.ID.String(),
-		State: v1.RoomRecordingState_ROOM_RECORDING_STATE_STOPPED, ByUserId: idp(r.StartedBy), Since: ts(r.StartedAt),
+		State: v1.RoomRecordingState_ROOM_RECORDING_STATE_STOPPED, ByUserId: idp(r.StartedBy), Since: ts(r.StartedAt), Auto: r.Auto,
 	}
 	if RecordingActive(r) {
 		out.State = v1.RoomRecordingState_ROOM_RECORDING_STATE_ACTIVE
@@ -47,7 +47,7 @@ func RecordingStatus(status string) v1.RecordingStatus {
 // normalized web_url are the recording service's (they depend on its configuration).
 func RecordingCard(r sqlc.RoomRecording) *v1.SystemMessage {
 	c := &v1.RecordingCard{
-		RecordingId: r.ID.String(), StartedBy: idp(r.StartedBy), StartedAt: ts(r.StartedAt),
+		RecordingId: r.ID.String(), StartedBy: idp(r.StartedBy), StartedAt: ts(r.StartedAt), Auto: r.Auto,
 		DurationSec: uint32(max(r.DurationSec, 0)), Status: RecordingStatus(r.Status),
 	}
 	if r.DeletedAt != nil {

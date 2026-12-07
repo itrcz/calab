@@ -34,6 +34,11 @@ const (
 	// apart) while the call goes on: the clients show «нет свободных слотов» where the recording
 	// state is, until a recording starts or the attempts stop coming.
 	RoomRecordingState_ROOM_RECORDING_STATE_NO_SLOT RoomRecordingState = 3
+	// The meeting autorecord gave up: its recorder failed several times in this call
+	// (ADR-0181 §2), so nothing records the room until the call ends. Event only, like NO_SLOT,
+	// repeated about once a minute while the call goes on: the clients say «Автозапись не
+	// удалась» where the recording state is, until a recording starts or the events stop coming.
+	RoomRecordingState_ROOM_RECORDING_STATE_AUTO_FAILED RoomRecordingState = 4
 )
 
 // Enum value maps for RoomRecordingState.
@@ -43,12 +48,14 @@ var (
 		1: "ROOM_RECORDING_STATE_ACTIVE",
 		2: "ROOM_RECORDING_STATE_STOPPED",
 		3: "ROOM_RECORDING_STATE_NO_SLOT",
+		4: "ROOM_RECORDING_STATE_AUTO_FAILED",
 	}
 	RoomRecordingState_value = map[string]int32{
 		"ROOM_RECORDING_STATE_UNSPECIFIED": 0,
 		"ROOM_RECORDING_STATE_ACTIVE":      1,
 		"ROOM_RECORDING_STATE_STOPPED":     2,
 		"ROOM_RECORDING_STATE_NO_SLOT":     3,
+		"ROOM_RECORDING_STATE_AUTO_FAILED": 4,
 	}
 )
 
@@ -152,10 +159,14 @@ type RoomRecording struct {
 	// STOPPED only: why — "user" (POST …/recording/stop), "empty" (nobody in the call for
 	// 2 min), "max_duration" (4 h), "disabled" (recording forbidden in the room),
 	// "alone" (a meeting autorecord with one person alone in the call for 10 min, ADR-0181 §2),
+	// "autorecord_off" (the room's autorecord was switched off during the call, ADR-0181 §2),
 	// "plan_inactive" (the workspace plan stopped being active, ADR-0086 amendment 1), "egress"
 	// (the recorder ended by itself, e.g. the call ended), "lost" (the recorder is gone).
-	StopReason    string `protobuf:"bytes,7,opt,name=stop_reason,json=stopReason,proto3" json:"stop_reason,omitempty"`
-	StoppedBy     string `protobuf:"bytes,8,opt,name=stopped_by,json=stoppedBy,proto3" json:"stopped_by,omitempty"` // "user": who stopped it
+	StopReason string `protobuf:"bytes,7,opt,name=stop_reason,json=stopReason,proto3" json:"stop_reason,omitempty"`
+	StoppedBy  string `protobuf:"bytes,8,opt,name=stopped_by,json=stoppedBy,proto3" json:"stopped_by,omitempty"` // "user": who stopped it
+	// Started by the meeting autorecord, not by a person (ADR-0181 §2): by_user_id is empty then
+	// — and also when a person's recording lost its starter (an account deleted), which is not auto.
+	Auto          bool `protobuf:"varint,9,opt,name=auto,proto3" json:"auto,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -246,6 +257,13 @@ func (x *RoomRecording) GetStoppedBy() string {
 	return ""
 }
 
+func (x *RoomRecording) GetAuto() bool {
+	if x != nil {
+		return x.Auto
+	}
+	return false
+}
+
 // The chat card of a recording (SystemMessage.recording). Posted when the recording stops,
 // updated in place (MESSAGE_UPDATE) as it moves on: UPLOADING → PROCESSING → DONE | FAILED.
 type RecordingCard struct {
@@ -287,8 +305,11 @@ type RecordingCard struct {
 	// The recording was deleted (DELETE /api/rooms/{id}/recordings/{rid}): the card only says
 	// who deleted it and when; every other field but recording_id, started_by, started_at and
 	// duration_sec is empty.
-	DeletedAt     *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=deleted_at,json=deletedAt,proto3" json:"deleted_at,omitempty"`
-	DeletedBy     string                 `protobuf:"bytes,15,opt,name=deleted_by,json=deletedBy,proto3" json:"deleted_by,omitempty"`
+	DeletedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=deleted_at,json=deletedAt,proto3" json:"deleted_at,omitempty"`
+	DeletedBy string                 `protobuf:"bytes,15,opt,name=deleted_by,json=deletedBy,proto3" json:"deleted_by,omitempty"`
+	// Started by the meeting autorecord (ADR-0181 §2): the card says «Автозапись». Not the same as
+	// an empty started_by (that is also a recording whose starter's account is gone).
+	Auto          bool `protobuf:"varint,16,opt,name=auto,proto3" json:"auto,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -426,6 +447,13 @@ func (x *RecordingCard) GetDeletedBy() string {
 		return x.DeletedBy
 	}
 	return ""
+}
+
+func (x *RecordingCard) GetAuto() bool {
+	if x != nil {
+		return x.Auto
+	}
+	return false
 }
 
 // One remark of a transcript (GPTunneL's MeetingTranscriptSegment).
@@ -1017,7 +1045,7 @@ var File_calaba_v1_recording_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_recording_proto_rawDesc = "" +
 	"\n" +
-	"\x19calaba/v1/recording.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb3\x02\n" +
+	"\x19calaba/v1/recording.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xc7\x02\n" +
 	"\rRoomRecording\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x17\n" +
 	"\aroom_id\x18\x02 \x01(\tR\x06roomId\x12!\n" +
@@ -1029,7 +1057,8 @@ const file_calaba_v1_recording_proto_rawDesc = "" +
 	"\vstop_reason\x18\a \x01(\tR\n" +
 	"stopReason\x12\x1d\n" +
 	"\n" +
-	"stopped_by\x18\b \x01(\tR\tstoppedBy\"\xd1\x04\n" +
+	"stopped_by\x18\b \x01(\tR\tstoppedBy\x12\x12\n" +
+	"\x04auto\x18\t \x01(\bR\x04auto\"\xe5\x04\n" +
 	"\rRecordingCard\x12!\n" +
 	"\frecording_id\x18\x01 \x01(\tR\vrecordingId\x12\x1d\n" +
 	"\n" +
@@ -1051,7 +1080,8 @@ const file_calaba_v1_recording_proto_rawDesc = "" +
 	"\n" +
 	"deleted_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tdeletedAt\x12\x1d\n" +
 	"\n" +
-	"deleted_by\x18\x0f \x01(\tR\tdeletedBy\"\x8c\x01\n" +
+	"deleted_by\x18\x0f \x01(\tR\tdeletedBy\x12\x12\n" +
+	"\x04auto\x18\x10 \x01(\bR\x04auto\"\x8c\x01\n" +
 	"\x11TranscriptSegment\x12\x18\n" +
 	"\aspeaker\x18\x01 \x01(\x05R\aspeaker\x12\x19\n" +
 	"\bstart_ms\x18\x02 \x01(\rR\astartMs\x12\x15\n" +
@@ -1086,12 +1116,13 @@ const file_calaba_v1_recording_proto_rawDesc = "" +
 	"\x15StopRecordingResponse\x126\n" +
 	"\trecording\x18\x01 \x01(\v2\x18.calaba.v1.RoomRecordingR\trecording\"P\n" +
 	"\x16RetryRecordingResponse\x126\n" +
-	"\trecording\x18\x01 \x01(\v2\x18.calaba.v1.RecordingCardR\trecording*\x9f\x01\n" +
+	"\trecording\x18\x01 \x01(\v2\x18.calaba.v1.RecordingCardR\trecording*\xc5\x01\n" +
 	"\x12RoomRecordingState\x12$\n" +
 	" ROOM_RECORDING_STATE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bROOM_RECORDING_STATE_ACTIVE\x10\x01\x12 \n" +
 	"\x1cROOM_RECORDING_STATE_STOPPED\x10\x02\x12 \n" +
-	"\x1cROOM_RECORDING_STATE_NO_SLOT\x10\x03*\xcc\x01\n" +
+	"\x1cROOM_RECORDING_STATE_NO_SLOT\x10\x03\x12$\n" +
+	" ROOM_RECORDING_STATE_AUTO_FAILED\x10\x04*\xcc\x01\n" +
 	"\x0fRecordingStatus\x12 \n" +
 	"\x1cRECORDING_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aRECORDING_STATUS_RECORDING\x10\x01\x12\x1e\n" +

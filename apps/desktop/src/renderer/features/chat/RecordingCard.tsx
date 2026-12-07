@@ -39,9 +39,9 @@ const RecordingTranscript = lazy(() => import('./RecordingTranscript'));
  * MESSAGE_UPDATE replaces the message: the card follows.
  */
 export function RecordingCardView({ c, card, workspaceId, perms }: { c: ChatMessage; card: Card; workspaceId: string; perms: PermissionBits }): ReactNode {
-  const by = useMemberName(workspaceId, card.startedBy || c.msg.authorId);
+  const by = useMemberName(workspaceId, card.auto ? c.msg.authorId : card.startedBy);
   // ADR-0181 §2: a meeting autorecord has no starter (the card is posted on the organizer's behalf).
-  const auto = card.startedBy === '';
+  const auto = card.auto;
   const deletedBy = useMemberName(workspaceId, card.deletedBy);
   const started = card.startedAt ? timestampDate(card.startedAt) : toDate(c.msg.createdAt);
   const role = useWorkspaces((s) => s.byId[workspaceId]?.role);

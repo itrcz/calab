@@ -2549,6 +2549,11 @@ test('voice-room-crr', async ({ open, win, mock, shot }) => {
   await expect(win.getByTestId('voice-crr-line')).toHaveText('Без записи: нет свободных слотов');
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'voice-room-crr-no-slot', { axe: false }); // axe: as above
+  // The autorecord gave up after failures (ADR-0181 §2): the line says so, until the call ends.
+  mock.dispatch({ event: { case: 'roomRecording', value: { workspaceId: IDS.workspaces.main, roomId: IDS.rooms.meeting, state: RoomRecordingState.AUTO_FAILED } } });
+  await expect(win.getByTestId('voice-crr-line')).toHaveText('Автозапись не удалась');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'voice-room-crr-auto-failed', { axe: false }); // axe: as above
 });
 
 /**

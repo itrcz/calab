@@ -81,6 +81,8 @@ export interface EchoDiag {
  */
 export interface VoiceRecording {
   byUserId: string;
+  /** The meeting autorecord (ADR-0181 §2). */
+  auto: boolean;
   since: number;
 }
 

@@ -41,6 +41,11 @@ UPDATE crr_conversations SET deleted_at = now(), deleted_by = sqlc.narg('actor')
 WHERE room_id = sqlc.arg('room_id') AND deleted_at IS NULL
 RETURNING id;
 
+-- name: CrrLockWorkspaceConversations :exec
+-- The conversations of a workspace being deleted, locked: a phrase's intake holds a KEY SHARE lock
+-- of its conversation row until it commits, so the deletion waits for it and then sees its audio.
+SELECT id FROM crr_conversations WHERE workspace_id = $1 FOR UPDATE;
+
 -- name: CrrWorkspaceAudioKeys :many
 -- The audio objects of a workspace being deleted: its rows go by cascade, the objects are removed
 -- from the store after the commit (as its files).

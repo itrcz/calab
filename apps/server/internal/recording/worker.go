@@ -546,6 +546,8 @@ func (s *Service) Maintain(ctx context.Context) {
 			reason = "disabled"
 		case s.PlanInactive != nil && s.PlanInactive(ctx, rec.WorkspaceID):
 			reason = StopPlanInactive
+		case rec.Auto && s.autoSwitchedOff(ctx, rec):
+			reason = StopAutoOff
 		case started != nil:
 			if _, busy := started[rec.RoomID]; busy {
 				if rec.EmptySince != nil {
@@ -561,7 +563,7 @@ func (s *Service) Maintain(ctx context.Context) {
 				reason = "empty"
 			}
 		}
-		if _, busy := started[rec.RoomID]; reason == "" && busy && rec.StartedBy == nil {
+		if _, busy := started[rec.RoomID]; reason == "" && busy && rec.Auto {
 			// A meeting autorecord (no starter) with one person alone in the call for
 			// AloneTimeout: the meeting is over (ADR-0181 §2); it starts again with two people.
 			if n, err := s.people(ctx, rec.WorkspaceID, rec.RoomID); err != nil {

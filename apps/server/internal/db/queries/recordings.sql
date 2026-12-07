@@ -27,8 +27,8 @@ SELECT pg_advisory_xact_lock(hashtext('room_recordings.start'));
 SELECT count(*) FROM room_recordings WHERE status IN ('pending', 'recording');
 
 -- name: InsertRecording :one
-INSERT INTO room_recordings (id, workspace_id, room_id, started_by, file)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO room_recordings (id, workspace_id, room_id, started_by, auto, file)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- name: GetRecording :one
@@ -313,12 +313,13 @@ SELECT EXISTS (
 
 -- name: AutoRecordingFailures :one
 -- ADR-0181 §2: the meeting autorecords of the current call (since = its start) that failed — the
--- egress did not start, or it ended by itself within a minute —, and when the last of them began:
--- the backoff of the next attempt.
+-- egress did not start, or it ended by itself (or was lost) while the call went on, at any time
+-- after the start (a call that ended starts a new `since`) —, and when the last of them began: the
+-- backoff of the next attempt.
 SELECT count(*)::int AS failures, coalesce(max(started_at), sqlc.arg('since')::timestamptz)::timestamptz AS last
 FROM room_recordings
-WHERE room_id = $1 AND started_by IS NULL AND started_at >= sqlc.arg('since')::timestamptz
-  AND (error = 'recorder_failed' OR (stop_reason IN ('egress', 'lost') AND stopped_at < started_at + interval '1 minute'));
+WHERE room_id = $1 AND auto AND started_at >= sqlc.arg('since')::timestamptz
+  AND (error = 'recorder_failed' OR stop_reason IN ('egress', 'lost'));
 
 -- name: ListMeetingAutorecordRooms :many
 -- Temporary voice rooms with the meeting autorecord on (their own setting, else the workspace's;

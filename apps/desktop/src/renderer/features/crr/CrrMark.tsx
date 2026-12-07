@@ -25,18 +25,20 @@ const LABEL = {
   [RecordingMode.MEETING_AUTO]: 'crr.mark.meeting',
 } as const;
 
+const NOT_RECORDED = { noSlot: 'crr.mark.noSlot', failed: 'crr.mark.autoFailed' } as const;
+
 /** The glyph alone (a room row, the phone strip), with its meaning as the accessible name / tooltip. */
 export function CrrMark({ roomId, className }: { roomId: string; className?: string }): ReactNode {
   const mode = useRecordingMode(roomId);
   const meeting = useRecordings((s) => !!s.byRoom[roomId]);
-  const noSlot = useRecordings((s) => roomId in s.noSlot);
+  const off = useRecordings((s) => s.notRecorded[roomId]?.kind);
   if (meeting) return null;
-  if (noSlot) {
-    // The meeting autorecord found no free slot (ADR-0181 §2): not recorded, says the glyph.
-    const label = t('crr.mark.noSlot');
+  if (off) {
+    // The meeting autorecord is not recording (no free slot / it gave up, ADR-0181 §2): says the glyph.
+    const label = t(NOT_RECORDED[off]);
     return (
-      <span role="img" aria-label={label} title={label} data-testid="room-crr-mark" data-mode="no-slot" className={cx('inline-flex shrink-0 items-center', className)}>
-        <CircleSlash className="size-3.5 text-warn" aria-hidden />
+      <span role="img" aria-label={label} title={label} data-testid="room-crr-mark" data-mode={off === 'noSlot' ? 'no-slot' : 'auto-failed'} className={cx('inline-flex shrink-0 items-center', className)}>
+        <CircleSlash className={cx('size-3.5', off === 'noSlot' ? 'text-warn' : 'text-danger-text')} aria-hidden />
       </span>
     );
   }
@@ -52,20 +54,20 @@ export function CrrMark({ roomId, className }: { roomId: string; className?: str
 /**
  * «ⓞ Комната записывается» in «Голос подключён»: a line under the header like the REC pill (which
  * takes over while a meeting recording runs). Quiet text — the pill is the loud one. When the
- * meeting autorecord could not start for lack of a free slot (ADR-0181 §2), the line says so
- * instead — those in the call must not think they are recorded.
+ * meeting autorecord is not recording (no free slot, or it gave up after failures; ADR-0181 §2), the
+ * line says so instead — those in the call must not think they are recorded.
  */
 export function CrrLine({ roomId, className }: { roomId: string; className?: string }): ReactNode {
   const mode = useRecordingMode(roomId);
   const meeting = useRecordings((s) => !!s.byRoom[roomId]);
-  const noSlot = useRecordings((s) => roomId in s.noSlot);
+  const off = useRecordings((s) => s.notRecorded[roomId]?.kind);
   if (meeting) return null;
-  if (noSlot)
+  if (off)
     return (
       <div className={cx('flex', className)}>
-        <span className="inline-flex h-5 min-w-0 items-center gap-1 text-micro font-semibold leading-none" data-testid="voice-crr-line" data-state="no-slot">
-          <CircleSlash className="size-3.5 shrink-0 text-warn" aria-hidden />
-          <span className="truncate text-fg">{t('crr.mark.noSlot')}</span>
+        <span className="inline-flex h-5 min-w-0 items-center gap-1 text-micro font-semibold leading-none" data-testid="voice-crr-line" data-state={off === 'noSlot' ? 'no-slot' : 'auto-failed'}>
+          <CircleSlash className={cx('size-3.5 shrink-0', off === 'noSlot' ? 'text-warn' : 'text-danger-text')} aria-hidden />
+          <span className="truncate text-fg">{t(NOT_RECORDED[off])}</span>
         </span>
       </div>
     );

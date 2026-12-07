@@ -61,8 +61,8 @@ function useCanStop(workspaceId: string | null): boolean {
 }
 
 /** The tooltip's «who started it»: a meeting autorecord (ADR-0181 §2) has no starter. */
-function recBy(workspaceId: string | null, byUserId: string): string {
-  return byUserId ? t('rec.by', { name: memberName(workspaceId, byUserId) }) : t('rec.byAuto');
+function recBy(workspaceId: string | null, rec: { byUserId: string; auto: boolean }): string {
+  return rec.auto ? t('rec.byAuto') : t('rec.by', { name: memberName(workspaceId, rec.byUserId) });
 }
 
 /** «● REC 12:34» on the room card (its status line, under the call timer); `compact`: the dot only (a plain row). */
@@ -72,7 +72,7 @@ export function RoomRecBadge({ roomId, className, compact = false }: { roomId: s
   return <RoomRecBadgeOn roomId={roomId} rec={rec} className={className} compact={compact} />;
 }
 
-function RoomRecBadgeOn({ roomId, rec, className, compact }: { roomId: string; rec: { workspaceId: string; byUserId: string; since: number }; className?: string | undefined; compact: boolean }): ReactNode {
+function RoomRecBadgeOn({ roomId, rec, className, compact }: { roomId: string; rec: { workspaceId: string; byUserId: string; auto: boolean; since: number }; className?: string | undefined; compact: boolean }): ReactNode {
   const time = recordingTime(rec.since, useNow());
   // A plain row swaps its right side for the actions on hover / focus, so its dot cannot be
   // clicked: it only says so (the row's «…» has «Остановить запись»).
@@ -82,7 +82,7 @@ function RoomRecBadgeOn({ roomId, rec, className, compact }: { roomId: string; r
         <RecDot since={rec.since} />
       </span>
     );
-  const by = recBy(rec.workspaceId, rec.byUserId);
+  const by = recBy(rec.workspaceId, rec);
   return (
     <RecMenu roomId={roomId} workspaceId={rec.workspaceId} rec={rec} label={`${t('rec.time', { time })}. ${by}`} tip={by} testId="room-rec"
       className={cx('inline-flex h-5 shrink-0 items-center gap-1 rounded-[var(--radius-icon)] tabular-nums leading-none', className ?? 'text-micro')}
@@ -110,7 +110,7 @@ export function RecordingPill({ roomId, workspaceId, className }: { roomId: stri
 
 function RecordingPillOn({ roomId, rec, workspaceId }: { roomId: string; rec: VoiceRecording; workspaceId: string | null }): ReactNode {
   const time = recordingTime(rec.since, useNow());
-  const by = recBy(workspaceId, rec.byUserId);
+  const by = recBy(workspaceId, rec);
   return (
     <RecMenu roomId={roomId} workspaceId={workspaceId} rec={rec} label={`${t('rec.time', { time })}. ${by}`} tip={by} testId="voice-rec-pill"
       className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-danger-fill px-2 text-micro font-semibold tabular-nums leading-none text-white hover:brightness-110 data-[state=open]:brightness-110"
@@ -138,7 +138,7 @@ export function MobileRecDot({ roomId, workspaceId, rec, className }: { roomId: 
 function RecMenu(p: {
   roomId: string;
   workspaceId: string | null;
-  rec: { byUserId: string; since: number };
+  rec: { byUserId: string; auto: boolean; since: number };
   label: string;
   tip?: string;
   testId: string;
@@ -166,7 +166,7 @@ function RecMenu(p: {
   );
 }
 
-function RecMenuBody({ roomId, workspaceId, rec, confirm, onConfirm }: { roomId: string; workspaceId: string | null; rec: { byUserId: string; since: number }; confirm: boolean; onConfirm: () => void }): ReactNode {
+function RecMenuBody({ roomId, workspaceId, rec, confirm, onConfirm }: { roomId: string; workspaceId: string | null; rec: { byUserId: string; auto: boolean; since: number }; confirm: boolean; onConfirm: () => void }): ReactNode {
   const time = recordingTime(rec.since, useNow());
   const canStop = useCanStop(workspaceId);
   const confirmRef = useRef<HTMLDivElement>(null);
@@ -181,7 +181,7 @@ function RecMenuBody({ roomId, workspaceId, rec, confirm, onConfirm }: { roomId:
           <RecDot since={rec.since} />
           {t('rec.menu.title', { time })}
         </span>
-        <span className="truncate text-caption text-muted">{rec.byUserId ? t('rec.menu.by', { name: memberName(workspaceId, rec.byUserId) }) : t('rec.menu.byAuto')}</span>
+        <span className="truncate text-caption text-muted">{rec.auto ? t('rec.menu.byAuto') : t('rec.menu.by', { name: memberName(workspaceId, rec.byUserId) })}</span>
       </Dropdown.Label>
       {canStop ? (
         <>

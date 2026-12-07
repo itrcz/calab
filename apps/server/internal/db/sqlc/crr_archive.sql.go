@@ -154,6 +154,17 @@ func (q *Queries) CrrGetConversation(ctx context.Context, id uuid.UUID) (CrrConv
 	return i, err
 }
 
+const crrLockWorkspaceConversations = `-- name: CrrLockWorkspaceConversations :exec
+SELECT id FROM crr_conversations WHERE workspace_id = $1 FOR UPDATE
+`
+
+// The conversations of a workspace being deleted, locked: a phrase's intake holds a KEY SHARE lock
+// of its conversation row until it commits, so the deletion waits for it and then sees its audio.
+func (q *Queries) CrrLockWorkspaceConversations(ctx context.Context, workspaceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, crrLockWorkspaceConversations, workspaceID)
+	return err
+}
+
 const crrMarkConversationDeleted = `-- name: CrrMarkConversationDeleted :execrows
 UPDATE crr_conversations SET deleted_at = now(), deleted_by = $1, status = 'done',
     ended_at = coalesce(ended_at, last_speech_at)

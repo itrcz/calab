@@ -190,6 +190,7 @@ func TestMeetingAutorecord(t *testing.T) {
 		t.Fatalf("after a manual stop: %q", res)
 	}
 	testApp.Recording.AutoMaintain(context.Background())
+	testApp.Recording.WaitAuto() // the starts run off the worker
 	if _, _, ok := activeRec(t, rid); ok {
 		t.Fatal("autorecord after a manual stop in the same call")
 	}
@@ -285,6 +286,7 @@ func TestMeetingAutorecordLimits(t *testing.T) {
 	// A minute later the worker tries again and starts it.
 	autoAgain(t, rid)
 	testApp.Recording.AutoMaintain(context.Background())
+	testApp.Recording.WaitAuto() // the starts run off the worker
 	if _, by, ok := activeRec(t, rid); !ok || by != "" {
 		t.Fatalf("worker retry: %v %q", ok, by)
 	}
@@ -430,12 +432,12 @@ func TestMeetingAutorecordStops(t *testing.T) {
 	}
 	// Five failures in the call: no more attempts until it ends, even with a working egress.
 	for range 3 {
-		sqlExec(t, `INSERT INTO room_recordings (workspace_id, room_id, status, error, stop_reason, file, started_at)
-			VALUES ($1, $2, 'failed', 'recorder_failed', 'egress', 'x.mp4', now())`, ws.GetId(), rid)
+		sqlExec(t, `INSERT INTO room_recordings (workspace_id, room_id, status, error, stop_reason, file, started_at, auto)
+			VALUES ($1, $2, 'failed', 'recorder_failed', 'egress', 'x.mp4', now(), true)`, ws.GetId(), rid)
 	}
 	ahead(24 * time.Hour)
 	setFail(false)
-	if res := autoStart(t, rid); res != "" || failures() != 5 {
+	if res := autoStart(t, rid); res != recording.AutoGaveUp || failures() != 5 {
 		t.Fatalf("after 5 failures: %q, %d failures", res, failures())
 	}
 	if _, _, ok := activeRec(t, rid); ok {
