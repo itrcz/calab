@@ -35,31 +35,51 @@ export const boardScoped = (b: Pick<Board, 'taskScoped'> | undefined): boolean =
 const VIEW_BOARD = BigInt(Permission.VIEW_BOARD);
 const MANAGE_BOARD = BigInt(Permission.MANAGE_BOARD);
 
+type AccessBoard = Pick<Board, 'permissionOverrides' | 'isPrivate' | 'restricted' | 'workspaceId' | 'createdBy'>;
+type AccessMember = Pick<WorkspaceMember, 'role' | 'roleIds' | 'user'>;
+
+/** A member's effective bits on the board (the shared computePermissions; needs the board's overrides). */
+function memberBoardBits(board: AccessBoard, roles: readonly Role[], m: AccessMember, seesPrivate = ownerSeesPrivate(board.workspaceId)): bigint {
+  return computeMemberBoardPermissions(
+    rolesOfMember(roles, m),
+    m.user?.id ?? '',
+    board.permissionOverrides,
+    board.isPrivate,
+    m.role === WorkspaceRole.GUEST,
+    board.restricted,
+    m.role === WorkspaceRole.OWNER,
+    seesPrivate,
+    board.createdBy,
+  );
+}
+
 /**
  * Whether a member's roles let them view the board (overrides, privacy, owner rules). Shared by the
- * pickers and the task-comment @-mention list. Needs `permissionOverrides`, which the server sends
- * to MANAGE_BOARD viewers only.
+ * pickers and the task-comment @-mention list. Needs `permissionOverrides`, which a task-scoped
+ * viewer does not get (boards.ScopedForm).
  */
-export function memberSeesBoard(
-  board: Pick<Board, 'permissionOverrides' | 'isPrivate' | 'restricted' | 'workspaceId' | 'createdBy'>,
+export function memberSeesBoard(board: AccessBoard, roles: readonly Role[], m: AccessMember): boolean {
+  return (memberBoardBits(board, roles, m) & VIEW_BOARD) !== 0n;
+}
+
+/**
+ * CBF-266 «whom to ask»: the people who can change the board's access — members whose effective
+ * bits hold MANAGE_BOARD, by the same function as the server. Guests never do; bots are left out
+ * (nobody asks a bot). The creator first, then the workspace owner, then by name. Only for a board
+ * that carries its overrides (not task-scoped): without them the answer would be a guess.
+ * `seesPrivate`: Workspace.ownerSeesPrivate (a reactive caller passes its own value).
+ */
+export function boardManagers<M extends AccessMember & Pick<WorkspaceMember, 'nickname'>>(
+  board: AccessBoard,
   roles: readonly Role[],
-  m: Pick<WorkspaceMember, 'role' | 'roleIds' | 'user'>,
-): boolean {
-  return (
-    (computeMemberBoardPermissions(
-      rolesOfMember(roles, m),
-      m.user?.id ?? '',
-      board.permissionOverrides,
-      board.isPrivate,
-      false,
-      board.restricted,
-      m.role === WorkspaceRole.OWNER,
-      ownerSeesPrivate(board.workspaceId),
-      board.createdBy,
-    ) &
-      VIEW_BOARD) !==
-    0n
-  );
+  members: readonly M[],
+  seesPrivate = ownerSeesPrivate(board.workspaceId),
+): M[] {
+  const rank = (m: M): number => (m.user?.id === board.createdBy ? 0 : m.role === WorkspaceRole.OWNER ? 1 : 2);
+  const name = (m: M): string => m.nickname || m.user?.displayName || '';
+  return members
+    .filter((m) => m.user && !m.user.isBot && m.role !== WorkspaceRole.GUEST && (memberBoardBits(board, roles, m, seesPrivate) & MANAGE_BOARD) !== 0n)
+    .sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b)));
 }
 
 /**

@@ -10,7 +10,7 @@ import { useSession } from '../../stores/session';
 import { toast } from '../../stores/toasts';
 import { memberName, useMemberName, useWorkspaces } from '../../stores/workspaces';
 import { MemberAvatar } from '../boards/menus';
-import { BotBadge, RoleMark, roleName } from './MemberBits';
+import { BotBadge, FormerChip, RoleMark, roleName } from './MemberBits';
 import { MemberPicker } from './MemberPicker';
 import { memberItems, type PeoplePickItem, type RolePickItem } from './memberPickItems';
 
@@ -59,6 +59,8 @@ export const FixedAccessRow = memo(function FixedAccessRow({
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <span className="min-w-0 truncate text-body">{name}</span>
         {bot ? <BotBadge /> : null}
+        {/* A creator who left the workspace (ADR-0097): the name by id and «бывший». */}
+        <FormerChip workspaceId={workspaceId} userId={userId} />
       </span>
       <span className="shrink-0 text-caption text-muted">{t(kind === 'creator' ? 'access.creator' : 'access.wsOwner')}</span>
       {withRights && kind === 'wsOwner' ? (

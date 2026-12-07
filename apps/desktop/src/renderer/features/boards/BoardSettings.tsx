@@ -71,6 +71,7 @@ import { CommitInput } from '../settings/CommitInput';
 import { AccessLevelPicker } from '../workspace/AccessLevel';
 import { ChosenList, FixedAccessRow, PrivateFixedRows, TakeOverButton, chosenIds, useOwnerSeesPrivate, type Chosen } from '../people/PrivateAccess';
 import { TriToggle } from '../workspace/RoomDialogs';
+import { boardManagers } from '../../lib/boards/access';
 import { GitTab } from './GitSettings';
 import { DeleteStatusDialog } from './Kanban';
 import { RulesTab } from './Rules';
@@ -673,12 +674,37 @@ function TaskScopedCount({ boardId }: { boardId: string }): ReactNode {
 
 const draftsOf = (b: Board): OverrideDraft[] => b.permissionOverrides.map((o) => ({ targetType: o.targetType, targetId: o.targetId, allow: o.allow, deny: o.deny }));
 
-/** CBF-266: whom to ask — one line under the creator in a read-only «Доступ». */
-function WhoChangesAccess({ restricted }: { restricted: boolean }): ReactNode {
+/** How many managers «whom to ask» names before «и ещё N». */
+const WHO_NAMES = 5;
+
+/**
+ * CBF-266: whom to ask — one line under the creator in a read-only «Доступ». A viewer of the whole
+ * board gets the names (lib/boards/access boardManagers over the overrides they already hold); a
+ * task-scoped viewer has no overrides, so the line stays generic. Its own subscription to the
+ * member list: nothing else re-renders with it.
+ */
+function WhoChangesAccess({ board, restricted }: { board: Board; restricted: boolean }): ReactNode {
+  const members = useWorkspaces((s) => s.byId[board.workspaceId]?.members);
+  const roles = useWorkspaces((s) => s.byId[board.workspaceId]?.roles);
+  // The owner's «видит приватное» decides whether the owner manages a private board.
+  const sees = useOwnerSeesPrivate(board.workspaceId);
+  const text = useMemo(() => {
+    const generic = t(restricted ? 'boards.access.whoPrivate' : 'boards.access.whoPublic');
+    if (board.taskScoped || !members || !roles) return generic;
+    // This viewer is read-only by the server's word: never name them, whatever the local count says.
+    const me = myUserId();
+    const who = boardManagers(board, roles, Object.values(members), sees).filter((m) => m.user?.id !== me);
+    if (!who.length) return generic;
+    const names = who
+      .slice(0, WHO_NAMES)
+      .map((m) => m.nickname || m.user?.displayName || '')
+      .join(', ');
+    return who.length > WHO_NAMES ? t('boards.access.whoNamedMore', { names, n: who.length - WHO_NAMES }) : t('boards.access.whoNamed', { names });
+  }, [board, members, roles, restricted, sees]);
   return (
     <p className="flex items-start gap-1.5 pt-1 text-caption text-muted" data-testid="board-access-who">
       <Lock className="mt-px size-3.5 shrink-0" aria-hidden />
-      <span>{t(restricted ? 'boards.access.whoPrivate' : 'boards.access.whoPublic')}</span>
+      <span>{text}</span>
     </p>
   );
 }
@@ -803,7 +829,7 @@ function AccessTab({ board }: { board: Board }): ReactNode {
       ) : board.createdBy ? (
         <FixedAccessRow workspaceId={board.workspaceId} userId={board.createdBy} kind="creator" />
       ) : null}
-      {readOnly ? <WhoChangesAccess restricted={restricted} /> : null}
+      {readOnly ? <WhoChangesAccess board={board} restricted={restricted} /> : null}
       {restricted && !readOnly ? (
         <>
           <TaskScopedCount boardId={board.id} />

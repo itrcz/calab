@@ -7290,7 +7290,8 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   await expect(win.getByRole('tablist', { name: 'Разработка' }).getByRole('tab')).toHaveText(['Доступ']);
   await expect(win.getByTestId('access-level-read')).toContainText('Для всех в пространстве');
   await expect(win.getByTestId('access-fixed-creator')).toContainText('Бот');
-  await expect(win.getByTestId('board-access-who')).toHaveText('Менять доступ могут владелец пространства, администраторы и те, у кого есть право «Управлять доской»');
+  // The people who hold MANAGE_BOARD by name (the viewer is never among them).
+  await expect(win.getByTestId('board-access-who')).toHaveText('Кто может менять доступ: Борис Петров');
   await expect(win.getByTestId('board-access-value')).toHaveText(['запрещено', 'разрешено', 'разрешено', 'как у роли']);
   await expect(win.getByTestId('board-access-remove')).toHaveCount(0);
   await expect(win.getByTestId('board-rel-titles-read')).toHaveText('Включено');
@@ -7299,6 +7300,8 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   // A task-scoped viewer (create-only here): the creator and whom to ask only — the server sends no rules.
   mock.boards.setViewerBits(dev.board.id, IDS.users.anna, PERMISSION_BITS.CREATE_TASKS);
   await expect(win.getByTestId('board-access-reduced')).toBeVisible();
+  // No overrides — no names: the line stays generic.
+  await expect(win.getByTestId('board-access-who')).toHaveText('Менять доступ могут владелец пространства, администраторы и те, у кого есть право «Управлять доской»');
   await expect(win.getByTestId('board-access')).toHaveCount(0);
   await expect(win.getByTestId('board-rel-titles-read')).toHaveCount(0);
   await checkpoint(shot, 'boards-settings-access-reduced', { axe: false });

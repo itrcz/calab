@@ -1,10 +1,10 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { PERMISSION_BITS, TaskApproverSchema, TaskAssigneeSchema, TaskSchema, UserSchema, WorkspaceMemberSchema, WorkspaceRole, BoardSchema, type Board, type Task } from '@calaba/protocol';
+import { PERMISSION_BITS, PermissionTargetType, RoomPermissionOverrideSchema, TaskApproverSchema, TaskAssigneeSchema, TaskSchema, UserSchema, WorkspaceMemberSchema, WorkspaceRole, BoardSchema, type Board, type Task } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
 import { setOwnerSeesPrivate } from '../permissions';
 import { legacyRoles } from '../roles';
-import { accessChoice, boardScoped, boardVisible, mentionableOnBoard, pickerAccess, taskBits } from './access';
+import { accessChoice, boardManagers, boardScoped, boardVisible, mentionableOnBoard, pickerAccess, taskBits } from './access';
 
 // ADR-0059 §2 / §5, ADR-0076: the client mirrors taskPermissions; the picker follows computeMemberBoardPermissions.
 const VIEW = PERMISSION_BITS.VIEW_BOARD;
@@ -136,5 +136,37 @@ describe('mentionableOnBoard (task comment @-mentions)', () => {
   it('without overrides (no MANAGE_BOARD) everyone but guests', () => {
     expect(mentionableOnBoard(board({ permissions: VIEW }), roles, member(WorkspaceRole.MEMBER))).toBe(true);
     expect(mentionableOnBoard(board({ permissions: VIEW }), roles, member(WorkspaceRole.GUEST))).toBe(false);
+  });
+});
+
+// CBF-266: «whom to ask» in the read-only «Доступ» — the members whose effective bits hold MANAGE_BOARD.
+describe('boardManagers', () => {
+  const roles = legacyRoles('w');
+  const MANAGE = PERMISSION_BITS.MANAGE_BOARD;
+  const m = (id: string, role: WorkspaceRole, p: { isBot?: boolean; nickname?: string } = {}) =>
+    create(WorkspaceMemberSchema, { role, nickname: p.nickname ?? '', user: create(UserSchema, { id, displayName: id, isBot: p.isBot ?? false }) });
+  const ov = (targetId: string, allow: bigint, deny = 0n, targetType = PermissionTargetType.USER) => create(RoomPermissionOverrideSchema, { targetType, targetId, allow, deny });
+  const people = [m('zed', WorkspaceRole.MEMBER), m('own', WorkspaceRole.OWNER), m('adm', WorkspaceRole.ADMIN), m('amy', WorkspaceRole.MEMBER), m('bot', WorkspaceRole.ADMIN, { isBot: true }), m('gst', WorkspaceRole.GUEST)];
+  const ids = (b: Board): string[] => boardManagers(b, roles, people).map((x) => x.user?.id ?? '');
+
+  it('a public board: the owner and admins, plus a member given the bit; no bots, no guests', () => {
+    expect(ids(board())).toEqual(['own', 'adm']);
+    const b = create(BoardSchema, { id: 'b', createdBy: 'zed', permissionOverrides: [ov('zed', VIEW | MANAGE), ov('gst', VIEW | MANAGE), ov('bot', VIEW | MANAGE)] });
+    expect(ids(b)).toEqual(['zed', 'own', 'adm']);
+  });
+  it('a personal allow adds a member; a deny for someone without the bit changes nothing', () => {
+    const b = create(BoardSchema, { id: 'b', permissionOverrides: [ov('amy', MANAGE), ov('zed', 0n, MANAGE)] });
+    expect(ids(b)).toEqual(['own', 'adm', 'amy']);
+  });
+  it('a private board: only those let in with the bit — admins and the owner are plain members', () => {
+    const b = create(BoardSchema, { id: 'b', isPrivate: true, createdBy: 'amy', permissionOverrides: [ov('amy', VIEW | MANAGE), ov('zed', VIEW)] });
+    expect(ids(b)).toEqual(['amy']);
+    const ws = create(BoardSchema, { ...b, workspaceId: 'w-managers-sees' });
+    setOwnerSeesPrivate('w-managers-sees', true);
+    expect(ids(ws)).toEqual(['amy', 'own']);
+    setOwnerSeesPrivate('w-managers-sees', false);
+  });
+  it('nobody left (the creator gone, the owner does not see private): empty — the caller stays generic', () => {
+    expect(ids(create(BoardSchema, { id: 'b', isPrivate: true, createdBy: 'gone', permissionOverrides: [ov('zed', VIEW)] }))).toEqual([]);
   });
 });

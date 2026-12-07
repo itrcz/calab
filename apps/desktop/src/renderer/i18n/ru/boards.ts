@@ -692,6 +692,8 @@ export const ruBoards = {
   'boards.perm.noGuests': 'гостям недоступно',
   'boards.access.whoPublic': 'Менять доступ могут владелец пространства, администраторы и те, у кого есть право «Управлять доской»',
   'boards.access.whoPrivate': 'Менять доступ могут те, кому на этой доске дали право «Управлять доской», — обычно её автор',
+  'boards.access.whoNamed': 'Кто может менять доступ: {names}',
+  'boards.access.whoNamedMore': 'Кто может менять доступ: {names} и ещё {n}',
   'boards.access.noRules': 'Особых правил нет — действуют права ролей пространства',
   'boards.access.on': 'Включено',
   'boards.access.off': 'Выключено',

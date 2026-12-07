@@ -669,6 +669,8 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.perm.noGuests': 'nicht für Gäste',
   'boards.access.whoPublic': 'Den Zugriff ändern der Workspace-Inhaber, Admins und Personen mit «Board verwalten»',
   'boards.access.whoPrivate': 'Den Zugriff ändern Personen mit «Board verwalten» auf diesem Board — meist sein Ersteller',
+  'boards.access.whoNamed': 'Wer den Zugriff ändern kann: {names}',
+  'boards.access.whoNamedMore': 'Wer den Zugriff ändern kann: {names} und {n} weitere',
   'boards.access.noRules': 'Keine besonderen Regeln — es gelten die Rechte der Workspace-Rollen',
   'boards.access.on': 'An',
   'boards.access.off': 'Aus',

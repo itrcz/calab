@@ -682,6 +682,8 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.perm.noGuests': 'not for guests',
   'boards.access.whoPublic': 'Access is changed by the workspace owner, admins and people with «Manage the board»',
   'boards.access.whoPrivate': 'Access is changed by people given «Manage the board» on this board — usually its creator',
+  'boards.access.whoNamed': 'Who can change access: {names}',
+  'boards.access.whoNamedMore': 'Who can change access: {names} and {n} more',
   'boards.access.noRules': 'No special rules — the workspace roles’ rights apply',
   'boards.access.on': 'On',
   'boards.access.off': 'Off',

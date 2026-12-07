@@ -682,6 +682,8 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.perm.noGuests': 'no disponible para invitados',
   'boards.access.whoPublic': 'Cambian el acceso el propietario del espacio, los administradores y quienes tienen «Gestionar el tablero»',
   'boards.access.whoPrivate': 'Cambian el acceso quienes tienen «Gestionar el tablero» en este tablero, normalmente su autor',
+  'boards.access.whoNamed': 'Quién puede cambiar el acceso: {names}',
+  'boards.access.whoNamedMore': 'Quién puede cambiar el acceso: {names} y {n} más',
   'boards.access.noRules': 'Sin reglas especiales: se aplican los derechos de los roles del espacio',
   'boards.access.on': 'Activado',
   'boards.access.off': 'Desactivado',

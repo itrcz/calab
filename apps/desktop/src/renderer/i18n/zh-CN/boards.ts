@@ -682,6 +682,8 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.perm.noGuests': '访客不可用',
   'boards.access.whoPublic': '工作区所有者、管理员和拥有「管理看板」权限的人可以更改访问权限',
   'boards.access.whoPrivate': '在此看板上拥有「管理看板」权限的人可以更改访问权限，通常是其创建者',
+  'boards.access.whoNamed': '可更改访问权限的人：{names}',
+  'boards.access.whoNamedMore': '可更改访问权限的人：{names} 等另外 {n} 人',
   'boards.access.noRules': '没有特殊规则，适用工作区角色的权限',
   'boards.access.on': '开启',
   'boards.access.off': '关闭',
