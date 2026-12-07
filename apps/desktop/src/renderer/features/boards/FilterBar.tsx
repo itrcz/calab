@@ -1,8 +1,8 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import * as Popover from '../../components/radix/popover';
 import { TaskField, TaskOp, WorkspaceRole, type Board, type Task, type WorkspaceMember } from '@calaba/protocol';
-import { ArrowLeft, Check, CircleSlash, Link2, Plus, Rocket, UserX, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, Check, ChevronDown, CircleSlash, Link2, Plus, Rocket, UserX, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Avatar } from '../../components/Avatar';
 import { PickerPanel } from '../../components/picker/Picker';
@@ -13,6 +13,7 @@ import { FORMER, addCond, countConds, quickOn, removeCond, resolveDay, setCond, 
 import { estimateName, fieldOff, scaleValues } from '../../lib/boards/features';
 import { APPROVAL_VALUES, DATE_PRESETS, FILTER_FIELDS, RELATION_VALUES, fieldDef, fieldInScope, opLabel, opNeedsValue, type FieldDef, type FieldScope } from '../../lib/boards/filterFields';
 import { releaseLabel, releasesOf, type ReleaseItem } from '../../lib/boards/releases';
+import { fitLabels } from '../../lib/boards/labelsFit';
 import { sortedProjects } from '../../lib/boards/projects';
 import { ProjectIcon } from './ProjectIcon';
 import { autoFocusAllowed } from '../../lib/mobile';
@@ -572,6 +573,7 @@ export function FilterRow({ boardId, workspaceId, lockedField, children }: { boa
       filter={filter}
       setFilter={setFilter}
       lockedField={lockedField}
+      collapse
       className="min-h-10 shrink-0 items-center border-b border-line px-4 py-1.5"
       add={<AddCondition boardId={boardId} workspaceId={workspaceId} lockedField={lockedField} labelClassName="hidden @[560px]:inline" />}
     >
@@ -592,6 +594,7 @@ export function ConditionChips({
   lockedField,
   hideField,
   add,
+  collapse = false,
   children,
 }: {
   board: Board | undefined;
@@ -608,39 +611,131 @@ export function ConditionChips({
   hideField?: TaskField | undefined;
   /** Right after the chips (the work row's «+ Условие», CBF-263); `null` keeps the plain band. */
   add?: ReactNode;
+  /** One line that never wraps (the board's work row, CBF-269): the chips that do not fit fold into an «Ещё N» chip. */
+  collapse?: boolean;
   children?: ReactNode;
 }): ReactNode {
   const today = useToday();
+  const anyButton = filter.conds.filter((c) => c.field !== hideField).length > 1 ? (
+    <button
+      type="button"
+      onClick={() => setFilter({ ...filter, any: !filter.any })}
+      className="h-6 rounded-full px-2 text-caption text-muted hover:bg-hover hover:text-fg"
+      data-testid="filter-any"
+      title={t('boards.anyHint')}
+    >
+      {filter.any ? t('boards.anyCond') : t('boards.allConds')}
+    </button>
+  ) : null;
+  const resetButton = reset && filter.conds.some((c) => c.field !== lockedField && c.field !== hideField) ? (
+    <button type="button" onClick={() => setFilter({ conds: filter.conds.filter((c) => c.field === lockedField), any: false })} className="h-6 rounded-full px-2 text-caption text-muted hover:bg-hover hover:text-fg" data-testid="filter-reset">
+      {t('common.reset')}
+    </button>
+  ) : null;
+  // The fit pass (CBF-269), after LabelsOverflow's measuring: every chip stays in the DOM (the
+  // hidden ones out of the flow, invisible and inert, still measurable), the «Ещё N» probe holds
+  // its worst-case width, the right end (`add`, «все / любое», «Сбросить», `children`) is a tail
+  // the fit reserves, and `fitLabels` (rows: 1) decides the split — the same math as label pills.
+  const shown = filter.conds.map((c, i) => ({ cond: c, i })).filter(({ cond }) => cond.field !== hideField);
+  const fitKey = (c: Cond): string => `${c.field}|${c.op}|${valueText(c, board, workspaceId, today)}`;
+  const row = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(shown.length);
+  const run = useCallback((): void => {
+    const root = row.current;
+    if (!root) return;
+    const widths: number[] = [];
+    let group = 0;
+    let tail = 0;
+    for (const el of Array.from(root.children) as HTMLElement[]) {
+      const w = el.getBoundingClientRect().width;
+      if (el.dataset.fitKey !== undefined) widths.push(w);
+      else if (el.dataset.overflowProbe !== undefined) group = w;
+      else if (el.dataset.overflowTail !== undefined) tail = w;
+    }
+    if (widths.length !== shown.length) return;
+    const style = getComputedStyle(root);
+    const max = root.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const next = fitLabels({ widths, group, tail, max, gap: 6, rows: 1 });
+    setVisible((cur) => (cur === next ? cur : next));
+  }, [shown]);
+  const sig = shown.map(({ cond }) => fitKey(cond)).join('\u0001');
+  useLayoutEffect(() => {
+    if (!collapse) return;
+    run();
+  }, [collapse, run, sig]);
+  useLayoutEffect(() => {
+    if (!collapse) return;
+    const root = row.current;
+    if (!root) return;
+    const ro = new ResizeObserver(() => run());
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [collapse, run]);
+
+  if (!collapse) {
+    return (
+      <div className={cx('flex min-w-0 flex-wrap items-center gap-1.5', className)} data-testid="filter-chips">
+        {filter.conds.map((c, i) =>
+          c.field === hideField ? null : (
+            <FilterChip key={i} cond={c} board={board} workspaceId={workspaceId} noMe={noMe} text={valueText(c, board, workspaceId, today)} locked={c.field === lockedField} onChange={(n) => setFilter(setCond(filter, i, n))} onRemove={() => setFilter(removeCond(filter, i))} />
+          ),
+        )}
+        {add}
+        {anyButton}
+        {resetButton}
+        {children}
+      </div>
+    );
+  }
+  const n = Math.min(visible, shown.length);
+  const hidden = shown.slice(n);
+  const chip = (entry: { cond: Cond; i: number }, fixed: boolean): ReactNode => (
+    <FilterChip key={entry.i} cond={entry.cond} board={board} workspaceId={workspaceId} noMe={noMe} text={valueText(entry.cond, board, workspaceId, today)} locked={entry.cond.field === lockedField} fitKey={fitKey(entry.cond)} fixed={fixed} onChange={(x) => setFilter(setCond(filter, entry.i, x))} onRemove={() => setFilter(removeCond(filter, entry.i))} />
+  );
   return (
-    <div className={cx('flex min-w-0 flex-wrap items-center gap-1.5', className)} data-testid="filter-chips">
-      {filter.conds.map((c, i) =>
-        c.field === hideField ? null : (
-          <FilterChip key={i} cond={c} board={board} workspaceId={workspaceId} noMe={noMe} text={valueText(c, board, workspaceId, today)} locked={c.field === lockedField} onChange={(n) => setFilter(setCond(filter, i, n))} onRemove={() => setFilter(removeCond(filter, i))} />
-        ),
-      )}
-      {add}
-      {filter.conds.filter((c) => c.field !== hideField).length > 1 ? (
-        <button
-          type="button"
-          onClick={() => setFilter({ ...filter, any: !filter.any })}
-          className="h-6 rounded-full px-2 text-caption text-muted hover:bg-hover hover:text-fg"
-          data-testid="filter-any"
-          title={t('boards.anyHint')}
-        >
-          {filter.any ? t('boards.anyCond') : t('boards.allConds')}
-        </button>
+    <div ref={row} className={cx('relative flex min-w-0 items-center gap-1.5 overflow-hidden', className)} data-testid="filter-chips">
+      {shown.slice(0, n).map((entry) => chip(entry, true))}
+      {hidden.length ? (
+        <Popover.Root modal={false}>
+          <Popover.Trigger asChild>
+            <button type="button" className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-line px-2 text-caption text-muted hover:bg-hover hover:text-fg data-[state=open]:bg-active data-[state=open]:text-fg" data-testid="filter-more">
+              {t('boards.moreConds', { n: hidden.length })}
+              <ChevronDown className="size-3" aria-hidden />
+            </button>
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Content align="start" sideOffset={4} collisionPadding={8} onKeyDown={(e) => e.stopPropagation()} className="mat-popover anim-in z-[var(--z-modal-popover)] flex w-[320px] flex-col items-start gap-1 rounded-[var(--radius-card)] p-1.5" data-testid="filter-more-popover">
+              {hidden.map((entry) => chip(entry, false))}
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
       ) : null}
-      {reset && filter.conds.some((c) => c.field !== lockedField && c.field !== hideField) ? (
-        <button type="button" onClick={() => setFilter({ conds: filter.conds.filter((c) => c.field === lockedField), any: false })} className="h-6 rounded-full px-2 text-caption text-muted hover:bg-hover hover:text-fg" data-testid="filter-reset">
-          {t('common.reset')}
-        </button>
+      <span data-overflow-tail="" className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5">
+        {add}
+        {anyButton}
+        {resetButton}
+        {children}
+      </span>
+      {/* The hidden chips stay measurable: out of the flow, invisible, inert. */}
+      {hidden.map((entry) => (
+        <span key={`off-${entry.i}`} data-fit-key={fitKey(entry.cond)} inert={true} aria-hidden className="pointer-events-none invisible absolute left-0 top-0">
+          {chip(entry, false)}
+        </span>
+      ))}
+      {/* The «Ещё N» chip's worst-case width for the fit pass: never visible, only measured. */}
+      {shown.length > 1 ? (
+        <span data-overflow-probe="" aria-hidden className="pointer-events-none invisible absolute left-0 top-0 inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-line px-2 text-caption">
+          {t('boards.moreConds', { n: Math.max(shown.length - 1, 1) })}
+          <ChevronDown className="size-3" />
+        </span>
       ) : null}
-      {children}
     </div>
   );
 }
 
-function FilterChip({ cond, board, workspaceId, text, locked = false, onChange, onRemove, noMe }: { cond: Cond; board: Board | undefined; workspaceId: string; text: string; locked?: boolean; onChange: (c: Cond) => void; onRemove: () => void; noMe: boolean }): ReactNode {
+
+
+function FilterChip({ cond, board, workspaceId, text, locked = false, fitKey, fixed = false, onChange, onRemove, noMe }: { cond: Cond; board: Board | undefined; workspaceId: string; text: string; locked?: boolean; fitKey?: string; fixed?: boolean; onChange: (c: Cond) => void; onRemove: () => void; noMe: boolean }): ReactNode {
   const def = fieldDef(cond.field);
   const [open, setOpen] = useState(false);
   if (!def) return null;
@@ -651,7 +746,7 @@ function FilterChip({ cond, board, workspaceId, text, locked = false, onChange, 
   if (locked) {
     // Fixed by the screen (the project screen's «Проект», ADR-0184 §B): plain text, not edited here.
     return (
-      <span className="inline-flex h-6 max-w-full items-center overflow-hidden rounded-full border border-line text-caption text-fg" data-testid="filter-chip" data-locked="true">
+      <span className={cx('inline-flex h-6 max-w-full items-center overflow-hidden rounded-full border border-line text-caption text-fg', fixed && 'shrink-0')} data-fit-key={fitKey} data-testid="filter-chip" data-locked="true">
         <span className="inline-flex h-6 items-center gap-1 pl-2 pr-1.5 text-muted">
           <Icon className="size-3.5" aria-hidden />
           {t(def.label)}
@@ -663,7 +758,7 @@ function FilterChip({ cond, board, workspaceId, text, locked = false, onChange, 
     );
   }
   return (
-    <span className={cx('inline-flex h-6 max-w-full items-center overflow-hidden rounded-full border text-caption text-fg', off ? 'border-dashed border-line' : 'border-line')} title={off ? t('boards.feat.chipOffHint') : undefined} data-testid="filter-chip" data-off={off || undefined}>
+    <span className={cx('inline-flex h-6 max-w-full items-center overflow-hidden rounded-full border text-caption text-fg', fixed && 'shrink-0', off ? 'border-dashed border-line' : 'border-line')} title={off ? t('boards.feat.chipOffHint') : undefined} data-fit-key={fitKey} data-testid="filter-chip" data-off={off || undefined}>
       <span className="inline-flex h-6 items-center gap-1 pl-2 pr-1.5 text-muted">
         <Icon className="size-3.5" aria-hidden />
         {t(def.label)}

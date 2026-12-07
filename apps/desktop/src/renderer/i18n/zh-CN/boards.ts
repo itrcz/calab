@@ -266,6 +266,7 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.anyCond': '任一条件',
   'boards.anyHint': '切换：所有条件 / 任一条件',
   'boards.nValues': '{first} 及另外 {n} 个',
+  'boards.moreConds': '还有 {n} 个',
   'boards.textPlaceholder': '标题、描述或标识中的关键词',
   'boards.quick.approval': '待我审批',
   'boards.me': '我',
