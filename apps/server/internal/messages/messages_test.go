@@ -63,6 +63,11 @@ func TestParseMentions(t *testing.T) {
 	if _, all := ParseMentions("@Everyone!"); !all {
 		t.Fatal("@everyone is case-insensitive")
 	}
+	// Role mentions (workspace_roles.mentionable) are not implemented (CBF-260 check): «@Дизайн»
+	// is plain text — no mention row, no notification; only @<user_id> / @everyone / @here count.
+	if users, all := ParseMentions("@Дизайн @design please look"); len(users) != 0 || all {
+		t.Fatalf("a role name parsed as a mention: %v %v", users, all)
+	}
 	var sb strings.Builder
 	for range maxMentions + 10 {
 		sb.WriteString("@" + uuid.NewString() + " ")
