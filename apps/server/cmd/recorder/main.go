@@ -41,10 +41,14 @@
 //	RECORDER_ACTIVE_SPEAKER_GATE  auto (phone lines and tracks without DTX) | always | off (default auto)
 //	RECORDER_RECORD_SIP           prototype only: 1 = record phone lines too (ADR-0181 §3.2: only with ADR-0131
 //	                              on; the API decides it per room)
-//	RECORDER_SKIP_USERS           prototype only: user ids never recorded (the API sends who is recorded)
+//	RECORDER_SKIP_USERS           prototype only: user ids never recorded (the API sends who is recorded); bots are
+//	                              skipped anyway by their connection's attribute (calab.bot)
 //	RECORDER_MAX_ROOMS            default 200
 //	RECORDER_POLL_SEC             prototype only: how often LiveKit is asked for rooms (default 5)
-//	RECORDER_METRICS_ADDR         /metrics and /debug/pprof (default 127.0.0.1:9467; empty = off)
+//	RECORDER_METRICS_ADDR         /metrics and /debug/pprof (default 127.0.0.1:9467; empty = off); loopback only:
+//	                              pprof is unauthenticated
+//	RECORDER_METRICS_PUBLIC       1 = allow a non-loopback RECORDER_METRICS_ADDR (a pod scraped by Prometheus;
+//	                              the network policy must then keep it private)
 //	RECORDER_STATS_SEC            period of the «recorder: stats» log line (default 60)
 package main
 
@@ -122,7 +126,10 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 		agentID: env("RECORDER_AGENT_ID"), spoolDir: env("RECORDER_SPOOL_DIR"), asGate: env("RECORDER_ACTIVE_SPEAKER_GATE"),
 		recordSIP: env("RECORDER_RECORD_SIP") == "1", metricsAddr: "127.0.0.1:9467"}
 	if v, ok := lookup("RECORDER_METRICS_ADDR"); ok {
-		c.metricsAddr = v
+		c.metricsAddr = strings.TrimSpace(v)
+	}
+	if err := checkMetricsAddr(c.metricsAddr, env("RECORDER_METRICS_PUBLIC") == "1"); err != nil {
+		errs = append(errs, err)
 	}
 	var err error
 	if c.apiURL != "" { // the API mode: the API gives rooms, tokens and who is recorded
@@ -208,10 +215,39 @@ func (c *config) match(name string) (ws, rid string, ok bool) {
 	return ws, rid, true
 }
 
+// checkMetricsAddr keeps /metrics and the unauthenticated /debug/pprof on loopback unless
+// RECORDER_METRICS_PUBLIC=1: an empty host (":9467") or a routable one would publish them.
+func checkMetricsAddr(addr string, public bool) error {
+	if addr == "" || public {
+		return nil
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("RECORDER_METRICS_ADDR: %w", err)
+	}
+	if host == "localhost" {
+		return nil
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return nil
+	}
+	return errors.New("RECORDER_METRICS_ADDR must be a loopback address (pprof is open); RECORDER_METRICS_PUBLIC=1 allows others")
+}
+
+// attrBot is rtc.AttrBot (the recorder does not import the API's packages; a test keeps them equal).
+const attrBot = "calab.bot"
+
+// isBot: the participant is a bot's voice connection (its token's attribute, rtc.AttrBot). A bot
+// is never recorded (ADR-0181 §3.2) and does not keep the recorder in a room.
+func isBot(attrs map[string]string) bool { return attrs[attrBot] == "1" }
+
 // person tells a recorded author: a device "<user>:<session>" (or its companion, which never
-// publishes a microphone) of a standard participant, or a phone line with RECORDER_RECORD_SIP.
-// Everything else — egress, agents, the IVR, other recorders — is not a person.
-func (c *config) person(identity string, kind livekit.ParticipantInfo_Kind) (string, bool) {
+// publishes a microphone) of a standard participant that is not a bot, or a phone line with
+// RECORDER_RECORD_SIP. Everything else — egress, agents, the IVR, other recorders — is not a person.
+func (c *config) person(identity string, kind livekit.ParticipantInfo_Kind, attrs map[string]string) (string, bool) {
+	if isBot(attrs) {
+		return "", false
+	}
 	switch kind {
 	case livekit.ParticipantInfo_SIP:
 		return "sip", c.recordSIP
@@ -232,8 +268,12 @@ func (c *config) person(identity string, kind livekit.ParticipantInfo_Kind) (str
 }
 
 // anyone tells a person in the room for leaving it (not for recording): a device, its companion
-// or a phone line — the API's list of identities may lag behind someone who just came.
-func anyone(identity string, kind livekit.ParticipantInfo_Kind) bool {
+// or a phone line — the API's list of identities may lag behind someone who just came. A bot is
+// not a person.
+func anyone(identity string, kind livekit.ParticipantInfo_Kind, attrs map[string]string) bool {
+	if isBot(attrs) {
+		return false
+	}
 	if kind == livekit.ParticipantInfo_SIP {
 		return true
 	}

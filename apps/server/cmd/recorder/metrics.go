@@ -19,18 +19,21 @@ import (
 type metrics struct {
 	reg *prometheus.Registry
 
-	roomsRecording   prometheus.Gauge
-	tracksSubscribed prometheus.Gauge
-	roomSeconds      prometheus.Counter
-	speechSeconds    prometheus.Counter
-	gateSeconds      prometheus.Counter
-	phrases          *prometheus.CounterVec
-	phraseSeconds    prometheus.Histogram
-	phraseBytes      prometheus.Counter
-	packets          *prometheus.CounterVec
-	speakerUpdates   prometheus.Counter
-	spoolBytes       prometheus.Gauge
-	joins            *prometheus.CounterVec
+	roomsRecording                       prometheus.Gauge
+	tracksSubscribed                     prometheus.Gauge
+	roomSeconds                          prometheus.Counter
+	speechSeconds                        prometheus.Counter
+	gateSeconds                          prometheus.Counter
+	phrases                              *prometheus.CounterVec
+	phraseSeconds                        prometheus.Histogram
+	phraseBytes                          prometheus.Counter
+	packets                              *prometheus.CounterVec
+	pSpeech, pSilence, pLate, pMalformed prometheus.Counter // packets' children, resolved once
+	rtpEvents                            *prometheus.CounterVec
+	eReordered, eLost, eResync           prometheus.Counter
+	speakerUpdates                       prometheus.Counter
+	spoolBytes                           prometheus.Gauge
+	joins                                *prometheus.CounterVec
 
 	// mirrors for the periodic log line
 	nPackets, nStored, nShort atomic.Int64
@@ -57,7 +60,9 @@ func newMetrics() *metrics {
 	m.phraseBytes = prometheus.NewCounter(prometheus.CounterOpts{Name: "calaba_crr_phrase_bytes_total",
 		Help: "Bytes of stored Ogg phrases."})
 	m.packets = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_packets_total",
-		Help: "RTP packets read, by gate decision."}, []string{"kind"})
+		Help: "RTP packets read, by gate decision (late: a duplicate, or behind the stream after the reorder buffer's wait)."}, []string{"kind"})
+	m.rtpEvents = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_rtp_events_total",
+		Help: "Reorder buffer: reordered (out-of-order packets put back in order), lost (sequence numbers skipped after the wait), resync (the stream restarted: SSRC, a sequence or timestamp jump)."}, []string{"event"})
 	m.speakerUpdates = prometheus.NewCounter(prometheus.CounterOpts{Name: "calaba_crr_active_speaker_updates_total",
 		Help: "ActiveSpeakersChanged events seen (the hidden participant gets them?)."})
 	m.spoolBytes = prometheus.NewGauge(prometheus.GaugeOpts{Name: "calaba_crr_spool_bytes",
@@ -65,22 +70,41 @@ func newMetrics() *metrics {
 	m.joins = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_room_joins_total",
 		Help: "Room joins by result."}, []string{"result"})
 	for _, c := range []prometheus.Collector{m.roomsRecording, m.tracksSubscribed, m.roomSeconds, m.speechSeconds,
-		m.gateSeconds, m.phrases, m.phraseSeconds, m.phraseBytes, m.packets, m.speakerUpdates, m.spoolBytes, m.joins,
+		m.gateSeconds, m.phrases, m.phraseSeconds, m.phraseBytes, m.packets, m.rtpEvents, m.speakerUpdates, m.spoolBytes, m.joins,
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}), collectors.NewGoCollector()} {
 		f(c)
 	}
 	for _, r := range []string{"stored", "spooled", "short", "spool_full", "stale", "rejected", "error"} {
 		m.phrases.WithLabelValues(r)
 	}
-	for _, k := range []string{"speech", "silence", "late", "malformed"} {
-		m.packets.WithLabelValues(k)
-	}
+	m.pSpeech, m.pSilence = m.packets.WithLabelValues("speech"), m.packets.WithLabelValues("silence")
+	m.pLate, m.pMalformed = m.packets.WithLabelValues("late"), m.packets.WithLabelValues("malformed")
+	m.eReordered, m.eLost = m.rtpEvents.WithLabelValues("reordered"), m.rtpEvents.WithLabelValues("lost")
+	m.eResync = m.rtpEvents.WithLabelValues("resync")
 	return m
 }
 
-func (m *metrics) packet(kind string) {
-	m.packets.WithLabelValues(kind).Inc()
-	m.nPackets.Add(1)
+// path adds a track's packet counts and zeroes them.
+func (m *metrics) path(c *pathCounts) {
+	add := func(ctr prometheus.Counter, n int) {
+		if n > 0 {
+			ctr.Add(float64(n))
+		}
+	}
+	add(m.pSpeech, c.speech)
+	add(m.pSilence, c.silence)
+	add(m.pLate, c.late)
+	add(m.pMalformed, c.malformed)
+	add(m.eReordered, c.reordered)
+	add(m.eLost, c.lost)
+	add(m.eResync, c.resyncs)
+	if c.gateSamples > 0 {
+		m.gateSeconds.Add(durationOf(c.gateSamples).Seconds())
+	}
+	if n := c.speech + c.silence + c.late + c.malformed; n > 0 {
+		m.nPackets.Add(int64(n))
+	}
+	*c = pathCounts{}
 }
 
 func (m *metrics) stored(d time.Duration, bytes int64) {

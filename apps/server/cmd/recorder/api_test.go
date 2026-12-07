@@ -136,11 +136,14 @@ func TestCommands(t *testing.T) {
 		t.Fatalf("leases %+v", ls)
 	}
 	m.command(recorderwire.Command{Op: recorderwire.OpIdentities, Room: "b", Generation: 5, Identities: []string{userA + ":" + sessA}, SIP: true})
-	if k, ok := r.person(userA+":"+sessA, 0); !ok || k != "user" {
+	if k, ok := r.person(userA+":"+sessA, 0, nil); !ok || k != "user" {
 		t.Fatal("identities not applied")
 	}
-	if _, ok := r.person(userA+":"+roomA, 0); ok {
+	if _, ok := r.person(userA+":"+roomA, 0, nil); ok {
 		t.Fatal("an unlisted identity recorded")
+	}
+	if _, ok := r.person(userA+":"+sessA, 0, map[string]string{attrBot: "1"}); ok {
+		t.Fatal("a bot recorded though listed")
 	}
 	m.command(recorderwire.Command{Op: recorderwire.OpAssign, Room: "b", Generation: 6, Identities: []string{"x"}})
 	if r.gen.Load() != 6 {

@@ -7,7 +7,7 @@ package main
 // opusRate is the Opus clock: RTP timestamps and Ogg granules of Opus are 48 kHz.
 const opusRate = 48000
 
-// frameSamples is the length of the silence frames that fill gaps inside a phrase (20 ms).
+// frameSamples is 20 ms, the usual Opus frame of WebRTC.
 const frameSamples = 960
 
 // opusSamples returns the number of 48 kHz samples in an Opus packet, 0 for a malformed one.
@@ -47,11 +47,35 @@ func opusSamples(p []byte) int {
 // opusStereo reports the stereo flag of a packet's TOC byte.
 func opusStereo(p []byte) bool { return len(p) > 0 && p[0]&0x04 != 0 }
 
-// silenceFrame is a 20 ms CELT fullband frame that decodes to digital silence (the well-known
-// 0xF8 0xFF 0xFE; 0xFC for a stereo stream).
-func silenceFrame(stereo bool) []byte {
-	if stereo {
-		return []byte{0xFC, 0xFF, 0xFE}
+// silenceFrames are CELT fullband frames of 20, 10, 5 and 2.5 ms that decode to digital
+// silence: the TOC byte (config 31, 30, 29, 28; one frame) and the well-known 0xFF 0xFE, whose
+// first range-coded symbol is CELT's silence flag whatever the frame size. Index [stereo][size].
+var silenceFrames = [2][4][]byte{
+	{{0xF8, 0xFF, 0xFE}, {0xF0, 0xFF, 0xFE}, {0xE8, 0xFF, 0xFE}, {0xE0, 0xFF, 0xFE}},
+	{{0xFC, 0xFF, 0xFE}, {0xF4, 0xFF, 0xFE}, {0xEC, 0xFF, 0xFE}, {0xE4, 0xFF, 0xFE}},
+}
+
+// silenceSizes are the samples of silenceFrames' sizes, longest first.
+var silenceSizes = [4]int{960, 480, 240, 120}
+
+// silenceFrame is the 20 ms silence frame (0xFC for a stereo stream). Shared: never modified.
+func silenceFrame(stereo bool) []byte { return silenceFrames[b2i(stereo)][0] }
+
+// silenceFill calls add for the silence frames that fill n samples exactly: 20 ms frames, then
+// 10/5/2.5 ms for the rest. Opus timestamps advance in multiples of 2.5 ms (120 samples, the
+// shortest frame), so a remainder below that comes only from a broken sender and is dropped.
+func silenceFill(n int, stereo bool, add func(data []byte, samples int)) {
+	fs := &silenceFrames[b2i(stereo)]
+	for i, size := range silenceSizes {
+		for ; n >= size; n -= size {
+			add(fs[i], size)
+		}
 	}
-	return []byte{0xF8, 0xFF, 0xFE}
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
