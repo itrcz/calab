@@ -2214,9 +2214,22 @@ test('m-boards-labels', async ({ page }) => {
 // The status colour picker on a phone (ADR-0093): the shared menu runtime centres it as a card.
 test('m-boards-settings-color', async ({ page }) => {
   mock.setClock(NOW.getTime());
+  // CBF-266: a plain member (no MANAGE_BOARD) reads «Доступ» from the board's «⋯» — no controls.
+  const dev = [...mock.boards.boards.values()].find((r) => r.board.key === 'CAL');
+  if (!dev) throw new Error('board CAL');
+  mock.boards.setViewerBits(dev.board.id, IDS.users.anna, PERMISSION_BITS.VIEW_BOARD | PERMISSION_BITS.CREATE_TASKS);
   await signedIn(page);
   await tab(page, 'boards');
   const nav = page.getByTestId('phone-boards');
+  await nav.getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
+  await page.getByTestId('board-more').tap();
+  await page.getByTestId('board-access-item').tap();
+  await expect(page.getByTestId('board-access-who')).toBeVisible();
+  await expect(page.getByTestId('access-level')).toHaveCount(0);
+  await checkpoint(page, 'm-boards-settings-access-read', { axe: false });
+  mock.boards.setViewerBits(dev.board.id, IDS.users.anna, null);
+  await toRoot(page);
+  await tab(page, 'boards');
   await nav.getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
   await page.getByTestId('board-more').tap();
   await page.getByTestId('board-settings').tap();
@@ -2224,19 +2237,6 @@ test('m-boards-settings-color', async ({ page }) => {
   await page.getByTestId('statuses-editor').locator('[data-settings-row]').first().getByRole('button', { name: /^Цвет/ }).tap();
   await expect(page.getByTestId('status-color-picker').getByRole('radio')).toHaveCount(12);
   await checkpoint(page, 'm-boards-settings-color');
-  // CBF-266: a plain member (no MANAGE_BOARD) reads «Доступ» from the board's «⋯» — no controls.
-  const dev = [...mock.boards.boards.values()].find((r) => r.board.key === 'CAL');
-  if (!dev) throw new Error('board CAL');
-  mock.boards.setViewerBits(dev.board.id, IDS.users.anna, PERMISSION_BITS.VIEW_BOARD | PERMISSION_BITS.CREATE_TASKS);
-  await signedIn(page);
-  await tab(page, 'boards');
-  await page.getByTestId('phone-boards').getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
-  await page.getByTestId('board-more').tap();
-  await page.getByTestId('board-access-item').tap();
-  await expect(page.getByTestId('board-access-who')).toBeVisible();
-  await expect(page.getByTestId('access-level')).toHaveCount(0);
-  await checkpoint(page, 'm-boards-settings-access-read', { axe: false });
-  mock.boards.setViewerBits(dev.board.id, IDS.users.anna, null);
 });
 
 // The composer's «Стикеры» panel as a centred card (ADR-0030, owner 07.10): the pack strip, my pack, «Эмоции»

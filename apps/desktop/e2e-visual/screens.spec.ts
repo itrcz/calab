@@ -7281,6 +7281,7 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   // CBF-266: a plain member (no MANAGE_BOARD, no «Настройки») opens «Доступ» from «⋯» read-only —
   // the level and the bits as text, the creator (a bot here: its badge), whom to ask; no controls.
   await win.keyboard.press('Escape');
+  mock.seedBots(); // the bots join the workspace (a creator outside it reads «Неизвестный»)
   dev.board.createdBy = IDS.bots.deploy;
   mock.boards.setViewerBits(dev.board.id, IDS.users.anna, PERMISSION_BITS.VIEW_BOARD | PERMISSION_BITS.CREATE_TASKS);
   await win.getByTestId('board-more').click();
