@@ -322,6 +322,15 @@ function mediaUrl(path: string): Promise<string> {
       window.setTimeout(() => URL.revokeObjectURL(u), MEDIA_REVOKE_GRACE_MS);
       return u;
     }
+    if (/\bno-store\b/i.test(res.headers.get('cache-control') ?? '')) {
+      // The server forbids keeping it (a conversation remark's audio, ADR-0181 §6.4): this
+      // caller gets the URL, the next one fetches again (a deleted remark or a lost access
+      // must not keep playing from here).
+      if (mediaCache.get(path) === e) mediaCache.delete(path);
+      e.evicted = true;
+      window.setTimeout(() => URL.revokeObjectURL(u), MEDIA_REVOKE_GRACE_MS);
+      return u;
+    }
     e.objectUrl = u;
     e.bytes = blob.size;
     mediaBytes += blob.size;

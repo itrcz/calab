@@ -463,7 +463,8 @@ func (s *Service) remarkAudio(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer func() { _ = body.Close() }()
 	w.Header().Set("Content-Type", "audio/ogg")
-	w.Header().Set("Cache-Control", "private, max-age=3600")
+	// no-store: a deleted remark or a lost access must not keep playing from a cache (ADR-0181 §6.4).
+	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(w, r, "", meta.ModTime, body)
 	return nil

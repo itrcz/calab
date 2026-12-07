@@ -16,12 +16,9 @@ import (
 // MayManageRecordings reports whether the caller may manage a room's recordings: they are the workspace's call (ADR-0025,
 // ADR-0181 §6.3): MANAGE_RECORDINGS (ADR-0048), never guests. In a private room ADMINISTRATOR does
 // not reach in (ADR-0078 addendum): the roles' own bit — and the caller sees the room (acc).
+// The rule is perm.ManagesRecordings, the gateway's too.
 func MayManageRecordings(acc perm.RoomAccess) bool {
-	ws := acc.Member.Workspace()
-	if acc.NoBypass() {
-		ws = acc.Member.Raw()
-	}
-	return ws.Has(perm.ManageRecordings) && acc.Role != perm.RoleGuest && !acc.Member.Bot
+	return acc.Role != perm.RoleGuest && perm.ManagesRecordings(acc.Member, perm.RoomFlags{Private: acc.Private})
 }
 
 // onlyContinuous reports whether the request changes continuous recording and nothing else.

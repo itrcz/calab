@@ -227,6 +227,19 @@ describe('web media cache (review M10)', () => {
     expect(again).not.toBe(u);
     expect(fetchSpy.mock.calls.filter((c) => c[0] === '/api/files/slow')).toHaveLength(1);
   });
+
+  it('a no-store answer (a remark of a conversation) is never kept: each ask fetches it again', async () => {
+    vi.useFakeTimers();
+    const path = '/api/conversations/c/remarks/r/audio';
+    handler = () => Promise.resolve(new Response(new Blob(['ogg']), { status: 200, headers: { 'Cache-Control': 'private, no-store' } }));
+    const a = await platform.mediaUrl(path);
+    const b = await platform.mediaUrl(path);
+    expect(b).not.toBe(a);
+    expect(fetchSpy.mock.calls.filter((c) => c[0] === path)).toHaveLength(2);
+    expect(revoked).not.toContain(a); // the caller plays it first
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(revoked).toEqual(expect.arrayContaining([a, b]));
+  });
 });
 
 describe('web openExternal (ADR-0045 amendment 1: «Подключиться» of an external event)', () => {
