@@ -474,8 +474,10 @@ async function answerSignIn(e: Entry, req: WorkspaceSignIn): Promise<string | nu
   const ses = apiSession();
   // The token goes only to the session's server or to the issuer it names for this workspace —
   // not to every alias the build knows (CBF-209). The document is public: no token, no cookies.
-  const issuer = await workspaceIssuer(ses, access.serverUrl, e.workspaceId);
-  if (!tokenReceivers(access.serverUrl, issuer, e.workspaceId).includes(req.provider))
+  // The document is read only when the site's provider is not the session's server itself.
+  const own = tokenReceivers(access.serverUrl, null, e.workspaceId).includes(req.provider);
+  const issuer = own ? null : await workspaceIssuer(ses, access.serverUrl, e.workspaceId);
+  if (!own && !tokenReceivers(access.serverUrl, issuer, e.workspaceId).includes(req.provider))
     return refused('other_server', { server: originOf(access.serverUrl), provider: req.provider, issuer: issuer === null ? 'unknown' : originOf(issuer) });
   // Everything goes to the provider's own origin (the site's issuer: the session's server or the issuer it names).
   const server = req.provider;
@@ -546,6 +548,10 @@ async function answerSignIn(e: Entry, req: WorkspaceSignIn): Promise<string | nu
   const shown = await post('bind', { csrfToken: handle });
   const csrf = shown?.['csrfToken'];
   if (!shown || typeof csrf !== 'string') return refused('bind_failed');
+  // The site's prompt=consent from a client with refresh: the dialog decides with allowRefresh
+  // false, which would replace the person's refresh grants of that client on every device. Its
+  // own request goes to the provider's page, where the person can allow refresh (CBF-209 review).
+  if (req.mode === 'consent' && shown['refreshRequested'] === true) return refused('refresh_client');
   const said = await askSignIn(shown, hostOf(req.redirectUri));
   const allow = said === true;
   // Only the person's own «Deny» is remembered. A dialog nobody answered (two minutes away from
