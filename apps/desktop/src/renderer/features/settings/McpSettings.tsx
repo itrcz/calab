@@ -1,10 +1,11 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
+import type { ListSessionsResponse } from '@calaba/protocol';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useSettingsNav } from '../../components/SettingsWindow';
 import { CopyField } from '../../components/CopyField';
-import { Button, Card, IconButton, Row, Spinner } from '../../components/ui';
+import { Button, Card, IconButton, Row, Spinner, Switch } from '../../components/ui';
 import { t } from '../../i18n';
 import { api } from '../../lib/api/endpoints';
 import { errorText } from '../../lib/api/errors';
@@ -67,6 +68,15 @@ function Connections(): ReactNode {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['sessions'] }),
     onError: (e) => toast.fail(e, t('err.ctx.save')),
   });
+  // The `conversations` scope (ADR-0181 addendum): only the person grants the connection the archive.
+  const scope = useMutation({
+    mutationFn: (v: { id: string; on: boolean }) => api.me.updateSession(v.id, { mcpConversations: v.on }),
+    onSuccess: (sess) =>
+      qc.setQueryData<ListSessionsResponse>(['sessions'], (old) =>
+        old ? { ...old, sessions: old.sessions.map((x) => (x.id === sess.id ? { ...x, mcpConversations: sess.mcpConversations } : x)) } : old,
+      ),
+    onError: (e) => toast.fail(e, t('err.ctx.save')),
+  });
   const list = (q.data?.sessions ?? []).flatMap((s) => {
     const client = mcpSessionClient(s.deviceName);
     return client === null ? [] : [{ s, client }];
@@ -81,11 +91,22 @@ function Connections(): ReactNode {
       {q.error ? <p className="px-3 py-2.5 text-body text-danger-text">{errorText(q.error, t('err.ctx.load'))}</p> : null}
       {q.data && list.length === 0 ? <Row label={t('mcpSettings.none')} /> : null}
       {list.map(({ s, client }) => (
-        <Row key={s.id} label={client} hint={`${t('sessions.lastSeen')} ${s.lastSeenAt ? fmt.stamp(timestampDate(s.lastSeenAt)) : '—'}`}>
-          <IconButton label={t('mcpSettings.revoke')} className="text-muted hover:text-danger" disabled={revoke.isPending && revoke.variables === s.id} onClick={() => revoke.mutate(s.id)}>
-            <Trash2 className="size-4" />
-          </IconButton>
-        </Row>
+        <div key={s.id} data-testid="mcp-connection">
+          <Row label={client} hint={`${t('sessions.lastSeen')} ${s.lastSeenAt ? fmt.stamp(timestampDate(s.lastSeenAt)) : '—'}`}>
+            <IconButton label={t('mcpSettings.revoke')} className="text-muted hover:text-danger" disabled={revoke.isPending && revoke.variables === s.id} onClick={() => revoke.mutate(s.id)}>
+              <Trash2 className="size-4" />
+            </IconButton>
+          </Row>
+          <div className="px-3 pb-2" data-testid="mcp-connection-conversations">
+            <Switch
+              checked={scope.isPending && scope.variables.id === s.id ? scope.variables.on : s.mcpConversations}
+              onChange={(on) => scope.mutate({ id: s.id, on })}
+              label={t('mcpSettings.conversations')}
+              hint={t('mcpSettings.conversationsHint')}
+              disabled={scope.isPending}
+            />
+          </div>
+        </div>
       ))}
       {nav ? (
         <Row label={t('mcpSettings.allSessions')}>
