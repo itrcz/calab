@@ -157,6 +157,18 @@ func TestConversationArchive(t *testing.T) {
 			t.Fatalf("%s: %v", c.name, got)
 		}
 	}
+	// Carol learns only the bounds of what she heard (ADR-0181 §6.4): her remark (5 s at minute
+	// 30), not the whole conversation (minutes 1…50, 10 s of speech).
+	whole := crrList(t, bob, rid, "").GetConversations()[0]
+	part := crrList(t, carol, rid, "").GetConversations()[0]
+	heardAt := whole.GetStartedAt().AsTime().Add(29 * time.Minute)
+	if !part.GetStartedAt().AsTime().Equal(heardAt) || !part.GetEndedAt().AsTime().Equal(heardAt.Add(5*time.Second)) || part.GetSpeechMs() != 5000 ||
+		whole.GetSpeechMs() != 10000 {
+		t.Fatalf("a partial participant's bounds: %v (the whole: %v)", part, whole)
+	}
+	if r := crrList(t, carol, rid, "?to="+url.QueryEscape(heardAt.Format(time.RFC3339))); len(r.GetConversations()) != 0 {
+		t.Fatalf("the date filter places carol's conversation by its whole start: %v", r)
+	}
 	if r := crrList(t, dave, rid, ""); len(r.GetConversations()) != 0 {
 		t.Fatalf("a member who was not there: %v", r)
 	}
@@ -197,7 +209,8 @@ func TestConversationArchive(t *testing.T) {
 	}
 
 	// Search: the remarks each may read; without q, the conversations by the filters.
-	if s := crrSearch(t, carol, wid, url.Values{"q": {"релиз"}}); len(s.GetItems()) != 1 || s.GetItems()[0].GetConversation().GetRemarkId() != p[1].String() {
+	if s := crrSearch(t, carol, wid, url.Values{"q": {"релиз"}}); len(s.GetItems()) != 1 || s.GetItems()[0].GetConversation().GetRemarkId() != p[1].String() ||
+		s.GetItems()[0].GetConversation().GetSpeechMs() != 5000 {
 		t.Fatalf("carol searches: %v", s)
 	}
 	if s := crrSearch(t, bob, wid, url.Values{"q": {"релиз"}}); len(s.GetItems()) != 2 || s.GetTotalEstimate() != 2 {
@@ -218,7 +231,8 @@ func TestConversationArchive(t *testing.T) {
 	if s := crrSearch(t, bob, wid, url.Values{"room": {rid}}); len(s.GetItems()) != 1 || s.GetItems()[0].GetSnippet() != "Итог: релиз в пятницу" {
 		t.Fatalf("bob lists by the room: %v", s)
 	}
-	if s := crrSearch(t, carol, wid, url.Values{"room": {rid}}); len(s.GetItems()) != 1 || s.GetItems()[0].GetSnippet() != "" {
+	if s := crrSearch(t, carol, wid, url.Values{"room": {rid}}); len(s.GetItems()) != 1 || s.GetItems()[0].GetSnippet() != "" ||
+		!s.GetItems()[0].GetAt().AsTime().Equal(heardAt) || s.GetItems()[0].GetConversation().GetSpeechMs() != 5000 {
 		t.Fatalf("carol lists by the room: %v", s)
 	}
 	if s := crrSearch(t, dave, wid, url.Values{"room": {rid}}); len(s.GetItems()) != 0 {
@@ -244,8 +258,9 @@ func TestConversationArchive(t *testing.T) {
 	ev := gw.wait("ROOM_CONVERSATION audio deleted", func(e *v1.DispatchEvent) bool {
 		return e.GetRoomConversation().GetConversation().GetAudioDeleted()
 	}).GetRoomConversation()
-	if ev.GetConversation().GetSummary() != "" || len(ev.GetAudience()) != 0 || len(ev.GetConversation().GetParticipantIds()) != 0 {
-		t.Fatalf("the event carries more than the times: %v", ev)
+	if ev.GetConversation().GetSummary() != "" || len(ev.GetAudience()) != 0 || len(ev.GetConversation().GetParticipantIds()) != 0 ||
+		ev.GetConversation().GetStartedAt() != nil || ev.GetConversation().GetSpeechMs() != 0 { // bob gets it as one of its people: no times either
+		t.Fatalf("a participant's event carries more than the status: %v", ev)
 	}
 	if st, _ := crrAudio(t, bob, conv, p[0]); st != 404 {
 		t.Fatalf("audio after its deletion: %d", st)
@@ -312,6 +327,8 @@ func TestConversationArchivePrivate(t *testing.T) {
 	isConv := func(e *v1.DispatchEvent) bool {
 		return e.GetRoomConversation().GetConversation().GetId() == conv.String()
 	}
-	gwMgr.wait("ROOM_CONVERSATION to the manager", isConv)
+	if ev := gwMgr.wait("ROOM_CONVERSATION to the manager", isConv); ev.GetRoomConversation().GetConversation().GetStartedAt() == nil {
+		t.Fatalf("MANAGE_RECORDINGS gets the times: %v", ev)
+	}
 	gwAdm.quiet("ROOM_CONVERSATION to an admin of a private room", 500*time.Millisecond, isConv)
 }

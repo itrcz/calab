@@ -90,7 +90,8 @@ const (
 	// Everything: every remark, the summary, the audio. VIEW_CONVERSATIONS, or a participant who
 	// heard every remark.
 	ConversationAccess_CONVERSATION_ACCESS_FULL ConversationAccess = 1
-	// A participant who heard a part: only those remarks (and their audio), no summary.
+	// A participant who heard a part: only those remarks (and their audio), no summary; the
+	// times (started_at, ended_at, speech_ms) are those of the remarks heard.
 	ConversationAccess_CONVERSATION_ACCESS_PARTIAL ConversationAccess = 2
 	// MANAGE_RECORDINGS without the right to read: the times only (no people, no text).
 	ConversationAccess_CONVERSATION_ACCESS_TIMES ConversationAccess = 3
@@ -570,8 +571,8 @@ func (x *GetConversationResponse) GetRemarks() []*ConversationRemark {
 // A conversation of a room was opened, closed, summarized, lost its audio or was deleted
 // (ADR-0181 §11): to those who may see it — VIEW_CONVERSATIONS or MANAGE_RECORDINGS in the room,
 // and its participants (never guests or bots). conversation carries the times and the status
-// only (access TIMES, no people or text): a client that shows it asks
-// GET /api/conversations/{id} again.
+// only (access TIMES, no people or text) — to a participant without either right the status
+// only, no times: a client that shows it asks GET /api/conversations/{id} again.
 type RoomConversation struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	WorkspaceId  string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`

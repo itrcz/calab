@@ -147,9 +147,11 @@ func (b *Bound) PeopleSQL(c, people string) string {
 		c + ".id AND fp.author_user_id = ANY(" + people + "::uuid[]) AND " + b.Remark("fp") + "))"
 }
 
-// convColumns are the columns of a conversation row as listed: the access and what it may show.
+// convColumns are the columns of a conversation row as listed: the access and what it may show
+// (the FROM joins b.HeardSpan("c")).
 func convColumns(b *Bound) string {
 	return "c.id, c.workspace_id, c.room_id, c.started_at, c.ended_at, c.speech_ms, c.status, c.has_external, c.summary, c.audio_deleted_at IS NOT NULL, c.participant_ids, " +
+		"hspan.started, hspan.ended, hspan.speech_ms, " +
 		b.Access("c") + ", " +
 		"(SELECT count(*) FROM crr_phrases rp WHERE rp.conversation_id = c.id AND " + b.Remark("rp") + "), " +
 		"ARRAY(SELECT DISTINCT rp.author_user_id FROM crr_phrases rp WHERE rp.conversation_id = c.id AND rp.author_user_id IS NOT NULL AND " + b.Remark("rp") + ")"
@@ -165,14 +167,17 @@ type convRow struct {
 	summary      *string
 	audioGone    bool
 	people       []uuid.UUID
-	access       int32
-	remarks      int64
-	authors      []uuid.UUID
+	// heard*: the span of the remarks a partial reader heard (HeardSpan); nil = not one.
+	heardStart, heardEnd *time.Time
+	heardSpeech          *int64
+	access               int32
+	remarks              int64
+	authors              []uuid.UUID
 }
 
 func scanConv(r pgx.CollectableRow) (convRow, error) {
 	var x convRow
-	err := r.Scan(&x.id, &x.ws, &x.room, &x.started, &x.ended, &x.speech, &x.status, &x.external, &x.summary, &x.audioGone, &x.people, &x.access, &x.remarks, &x.authors)
+	err := r.Scan(&x.id, &x.ws, &x.room, &x.started, &x.ended, &x.speech, &x.status, &x.external, &x.summary, &x.audioGone, &x.people, &x.heardStart, &x.heardEnd, &x.heardSpeech, &x.access, &x.remarks, &x.authors)
 	return x, err
 }
 
@@ -207,6 +212,13 @@ func (x convRow) proto(me uuid.UUID) *v1.Conversation {
 		}
 		out.RemarkCount = uint32(x.remarks) //nolint:gosec // a conversation's remarks
 	case v1.ConversationAccess_CONVERSATION_ACCESS_PARTIAL:
+		// Only the bounds of what they heard (ADR-0181 §6.4): not when the whole began or ended.
+		if x.heardStart != nil && x.heardEnd != nil && x.heardSpeech != nil {
+			out.StartedAt, out.SpeechMs = timestamppb.New(*x.heardStart), *x.heardSpeech
+			if out.EndedAt != nil {
+				out.EndedAt = timestamppb.New(*x.heardEnd)
+			}
+		}
 		people := x.authors
 		if me != uuid.Nil && !contains(people, me) {
 			people = append(people, me)
@@ -276,13 +288,13 @@ func (s *Service) listRoom(w http.ResponseWriter, r *http.Request) error {
 	}
 	var a args
 	b := v.Bind(a.add)
-	sql := "SELECT " + convColumns(b) + " FROM crr_conversations c WHERE c.workspace_id = " + a.add(acc.WorkspaceID) +
+	sql := "SELECT " + convColumns(b) + " FROM crr_conversations c" + b.HeardSpan("c") + " WHERE c.workspace_id = " + a.add(acc.WorkspaceID) +
 		" AND c.room_id = " + a.add(roomID) + " AND " + b.Listed("c")
 	if f.from != nil {
-		sql += " AND c.started_at >= " + a.add(*f.from)
+		sql += " AND " + SeenStart("c") + " >= " + a.add(*f.from)
 	}
 	if f.to != nil {
-		sql += " AND c.started_at < " + a.add(*f.to)
+		sql += " AND " + SeenStart("c") + " < " + a.add(*f.to)
 	}
 	if len(f.people) > 0 {
 		sql += " AND " + b.PeopleSQL("c", a.add(f.people))
@@ -342,7 +354,7 @@ func (s *Service) getConversation(w http.ResponseWriter, r *http.Request) error 
 	err = s.db.ReadTx(ctx, func(tx pgx.Tx) error {
 		var a args
 		b := v.Bind(a.add)
-		rows, err := tx.Query(ctx, "SELECT "+convColumns(b)+" FROM crr_conversations c WHERE c.id = "+a.add(c.ID)+" AND "+b.Listed("c"), a.vals...)
+		rows, err := tx.Query(ctx, "SELECT "+convColumns(b)+" FROM crr_conversations c"+b.HeardSpan("c")+" WHERE c.id = "+a.add(c.ID)+" AND "+b.Listed("c"), a.vals...)
 		if err != nil {
 			return err
 		}
