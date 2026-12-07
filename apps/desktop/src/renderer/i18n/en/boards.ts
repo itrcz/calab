@@ -266,6 +266,7 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.anyCond': 'Any condition',
   'boards.anyHint': 'Toggle: all conditions / any',
   'boards.nValues': '{first} and {n} more',
+  'boards.moreConds': '{n} more',
   'boards.textPlaceholder': 'Words of the title, description or the key',
   'boards.quick.approval': 'Awaiting my approval',
   'boards.me': 'Me',
