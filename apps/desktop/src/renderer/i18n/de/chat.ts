@@ -132,6 +132,8 @@ export const deChat: DictShape<typeof ruChat> = {
   'chat.mentionOutsider': "Kein Zugriff – wir öffnen diese Karte",
   'chat.mentionOutsiderHint': 'Kann dieses Board nicht sehen: Durch die Erwähnung wird diese Karte für sie geöffnet',
   'chat.mentionList': 'Erwähnung',
+  'chat.mentionParticipants': 'Beteiligte der Aufgabe',
+  'chat.mentionOthers': 'Weitere',
   // mentions inbox (title bar)
   'chat.inboxLoadMore': 'Mehr anzeigen',
   'chat.inboxUnread': 'Ungelesen',

@@ -132,6 +132,8 @@ export const zhChat: DictShape<typeof enChat> = {
   'chat.mentionOutsider': '无权访问——将向其开放此卡片',
   'chat.mentionOutsiderHint': '无权查看此看板：@提及将向其开放此卡片',
   'chat.mentionList': '提及',
+  'chat.mentionParticipants': '任务参与者',
+  'chat.mentionOthers': '其他人',
   // mentions inbox (title bar)
   'chat.inboxLoadMore': '显示更多',
   'chat.inboxUnread': '未读',

@@ -132,6 +132,8 @@ export const enChat: DictShape<typeof ruChat> = {
   'chat.mentionOutsider': "No access — we'll open this card",
   'chat.mentionOutsiderHint': 'Cannot see this board: the mention opens this card to them',
   'chat.mentionList': 'Mention',
+  'chat.mentionParticipants': 'Task participants',
+  'chat.mentionOthers': 'Everyone else',
   // mentions inbox (title bar)
   'chat.inboxLoadMore': 'Show more',
   'chat.inboxUnread': 'Unread',

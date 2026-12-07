@@ -54,6 +54,8 @@ export function codeRanges(text: string): Array<[number, number]> {
 
 const inRanges = (i: number, ranges: Array<[number, number]>): boolean => ranges.some(([a, b]) => i >= a && i < b);
 const atBoundary = (text: string, i: number): boolean => i === 0 || !BLOCKER.test(text[i - 1] ?? '');
+/** `@` right after one of these is part of a URL (`/@user`, `?a=@b`), not a mention to autocomplete. */
+const URL_GLUE = /[/=?#&%+]/;
 
 /**
  * Field → wire: `@Имя` → `@<user_id>` for the names in `known` (name → user id), longest
@@ -121,7 +123,7 @@ export function mentionQuery(text: string, caret: number): { start: number; quer
     const ch = text[i] ?? '';
     if (ch === '\n' || ch === '`') return null;
     if (ch !== '@') continue;
-    if (!atBoundary(text, i) || inRanges(i, codeRanges(text)) || inOpenCode(text.slice(0, i))) return null;
+    if (!atBoundary(text, i) || URL_GLUE.test(text[i - 1] ?? '') || inRanges(i, codeRanges(text)) || inOpenCode(text.slice(0, i))) return null;
     const query = text.slice(i + 1, caret);
     // Names may contain single spaces («Анна Смирнова»), but not start with one.
     if (/^\s|\s\s|[^\p{L}\p{N}_.\-\s]/u.test(query)) return null;

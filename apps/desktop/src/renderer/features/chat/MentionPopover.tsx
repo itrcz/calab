@@ -1,6 +1,6 @@
 import { RoomType, type Role, type Room, type WorkspaceRole } from '@calaba/protocol';
 import { AtSign, EyeOff } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -13,7 +13,7 @@ import { useBoards } from '../../stores/boards';
 import { isGuest, useWorkspaces } from '../../stores/workspaces';
 import { BotBadge, RoleMark, roleTextClass, roleTextStyle } from '../people/MemberBits';
 
-export type MentionOption = { kind: 'member'; c: MentionCandidate; guest: boolean; outsider?: 'card' | undefined; role?: WorkspaceRole | undefined; custom?: Role | undefined } | { kind: 'special'; v: (typeof SPECIAL)[number] };
+export type MentionOption = { kind: 'member'; c: MentionCandidate; guest: boolean; outsider?: 'card' | undefined; role?: WorkspaceRole | undefined; custom?: Role | undefined; participant?: boolean | undefined } | { kind: 'special'; v: (typeof SPECIAL)[number] };
 
 export const optionKey = (o: MentionOption): string => (o.kind === 'member' ? o.c.id : o.v);
 
@@ -103,6 +103,8 @@ export function MentionPopover({
   onHover: (i: number) => void;
 }): ReactNode {
   const users = useWorkspaces((s) => s.users);
+  // Task comments: participants first, then the rest, with headings; one group alone gets none.
+  const grouped = options.some((o) => o.kind === 'member' && o.participant) && options.some((o) => o.kind === 'member' && !o.participant);
   return (
     // A name list needs no full composer width: ≤ 420 px, anchored to the field's left edge.
     <div className="mat-popover dense anim-in absolute bottom-full left-0 z-[var(--z-popover)] mb-2 w-full max-w-[420px] overflow-hidden rounded-[var(--radius-card)]">
@@ -113,59 +115,67 @@ export function MentionPopover({
         {options.map((o, i) => {
           const active = i === sel;
           const key = optionKey(o);
+          const prev = options[i - 1];
+          const head = grouped && o.kind === 'member' && (!prev || (prev.kind === 'member' && !!prev.participant !== !!o.participant));
           return (
-            <li
-              key={key}
-              id={`${id}-${key}`}
-              role="option"
-              aria-selected={active}
-              ref={active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onPick(o);
-              }}
-              onMouseMove={() => (active ? undefined : onHover(i))}
-              className={cx(
-                'flex h-9 cursor-default items-center gap-2.5 rounded-[5px] px-2 text-body',
-                active ? 'bg-accent-strong text-accent-fg' : 'text-fg',
-              )}
-            >
-              {o.kind === 'member' ? (
-                <>
-                  <Avatar userId={o.c.id} name={o.c.name} fileId={users[o.c.id]?.avatarFileId || undefined} size={24} />
-                  <span
-                    className={cx('min-w-0 truncate font-medium', roleTextClass(o.role, active ? 'inherit' : 'role', o.custom))}
-                    style={roleTextStyle(o.role, active ? 'inherit' : 'role', o.custom)}
-                    title={o.c.name}
-                  >
-                    {o.c.name}
-                  </span>
-                  <RoleMark role={o.role} custom={o.custom} tone={active ? 'inherit' : 'role'} />
-                  {users[o.c.id]?.isBot ? <BotBadge tone={active ? 'inherit' : 'neutral'} /> : null}
-                  {o.c.alt[0] ? <span className={cx('min-w-0 truncate', active ? 'text-accent-fg' : 'text-muted')}>{o.c.alt[0]}</span> : null}
-                  {/* The nickname (ADR-0077): found by it, the name is what gets inserted. */}
-                  {o.c.nick ? <span className={cx('min-w-0 truncate', active ? 'text-accent-fg' : 'text-muted')}>@{o.c.nick}</span> : null}
-                  {o.outsider ? (
-                    <span className={cx('ml-auto flex min-w-0 max-w-[58%] shrink items-center gap-1 text-micro', active ? 'text-accent-fg' : 'text-muted')}>
-                      <EyeOff className="size-3 shrink-0" aria-hidden />
-                      <span className="truncate">{t('chat.mentionOutsider')}</span>
+            <Fragment key={key}>
+              {head ? (
+                <li role="presentation" className="px-2 pb-0.5 pt-1.5 text-micro font-semibold text-muted">
+                  {t(o.participant ? 'chat.mentionParticipants' : 'chat.mentionOthers')}
+                </li>
+              ) : null}
+              <li
+                  id={`${id}-${key}`}
+                role="option"
+                aria-selected={active}
+                ref={active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onPick(o);
+                }}
+                onMouseMove={() => (active ? undefined : onHover(i))}
+                className={cx(
+                  'flex h-9 cursor-default items-center gap-2.5 rounded-[5px] px-2 text-body',
+                  active ? 'bg-accent-strong text-accent-fg' : 'text-fg',
+                )}
+              >
+                {o.kind === 'member' ? (
+                  <>
+                    <Avatar userId={o.c.id} name={o.c.name} fileId={users[o.c.id]?.avatarFileId || undefined} size={24} />
+                    <span
+                      className={cx('min-w-0 truncate font-medium', roleTextClass(o.role, active ? 'inherit' : 'role', o.custom))}
+                      style={roleTextStyle(o.role, active ? 'inherit' : 'role', o.custom)}
+                      title={o.c.name}
+                    >
+                      {o.c.name}
                     </span>
-                  ) : o.guest ? (
-                    <span className={cx('ml-auto shrink-0 text-micro', active ? 'text-accent-fg' : 'text-muted')}>{t('chat.mentionGuest')}</span>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-hover">
-                    <AtSign className="size-3.5" aria-hidden />
-                  </span>
-                  <span className="shrink-0 font-medium">@{o.v}</span>
-                  <span className={cx('min-w-0 truncate', active ? 'text-accent-fg' : 'text-muted')}>
-                    {t(o.v === 'everyone' ? 'chat.mentionEveryone' : 'chat.mentionHere')}
-                  </span>
-                </>
-              )}
-            </li>
+                    <RoleMark role={o.role} custom={o.custom} tone={active ? 'inherit' : 'role'} />
+                    {users[o.c.id]?.isBot ? <BotBadge tone={active ? 'inherit' : 'neutral'} /> : null}
+                    {o.c.alt[0] ? <span className={cx('min-w-0 truncate', active ? 'text-accent-fg' : 'text-muted')}>{o.c.alt[0]}</span> : null}
+                    {/* The nickname (ADR-0077): found by it, the name is what gets inserted. */}
+                    {o.c.nick ? <span className={cx('min-w-0 truncate', active ? 'text-accent-fg' : 'text-muted')}>@{o.c.nick}</span> : null}
+                    {o.outsider ? (
+                      <span className={cx('ml-auto flex min-w-0 max-w-[58%] shrink items-center gap-1 text-micro', active ? 'text-accent-fg' : 'text-muted')}>
+                        <EyeOff className="size-3 shrink-0" aria-hidden />
+                        <span className="truncate">{t('chat.mentionOutsider')}</span>
+                      </span>
+                    ) : o.guest ? (
+                      <span className={cx('ml-auto shrink-0 text-micro', active ? 'text-accent-fg' : 'text-muted')}>{t('chat.mentionGuest')}</span>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <span className="grid size-6 shrink-0 place-items-center rounded-full bg-hover">
+                      <AtSign className="size-3.5" aria-hidden />
+                    </span>
+                    <span className="shrink-0 font-medium">@{o.v}</span>
+                    <span className={cx('min-w-0 truncate', active ? 'text-accent-fg' : 'text-muted')}>
+                      {t(o.v === 'everyone' ? 'chat.mentionEveryone' : 'chat.mentionHere')}
+                    </span>
+                  </>
+                )}
+              </li>
+            </Fragment>
           );
         })}
       </ul>

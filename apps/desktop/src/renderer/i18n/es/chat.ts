@@ -132,6 +132,8 @@ export const esChat: DictShape<typeof enChat> = {
   'chat.mentionOutsider': 'Sin acceso: abriremos esta tarjeta',
   'chat.mentionOutsiderHint': 'No ve este tablero: la mención le abre esta tarjeta',
   'chat.mentionList': 'Mencionar',
+  'chat.mentionParticipants': 'Participantes de la tarea',
+  'chat.mentionOthers': 'Los demás',
   // mentions inbox (title bar)
   'chat.inboxLoadMore': 'Mostrar más',
   'chat.inboxUnread': 'Sin leer',

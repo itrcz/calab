@@ -16,6 +16,8 @@ import { messageById, useMessages } from '../../stores/messages';
 import { myUserId, useSession } from '../../stores/session';
 import { useUi } from '../../stores/ui';
 import { useDms } from '../../stores/dms';
+import { useBoards } from '../../stores/boards';
+import { TASK_MENTION_CAP, groupMentionCandidates, taskParticipantIds } from '../../lib/boards/taskParticipants';
 import { sendSticker } from '../../services/stickers';
 import type { StickerPlace } from '../../lib/stickers';
 import { memberName, useWorkspaces } from '../../stores/workspaces';
@@ -131,11 +133,34 @@ export function Composer({
   const [caret, setCaret] = useState(0);
   // The popover is open (an @query under the caret): the task rooms ask the server who sees the board.
   const mentionables = useMentionables(workspaceId, room, me, mentionQuery(text, caret) !== null);
-  const mention = useMentionPicker(text, caret, (q) => [
-    ...rankOutsidersLast(filterCandidates(q.query, mentionables.candidates, mentionables.outsiders.size ? 100 : 8), mentionables.outsiders).map((c): MentionOption => ({ kind: 'member', c, guest: mentionables.guests.has(c.id), outsider: mentionables.outsiders.get(c.id), role: mentionables.roles.get(c.id)?.role, custom: mentionables.roles.get(c.id)?.custom })),
-    // @everyone / @here only with MENTION_EVERYONE in this room (guests never have it, ADR-0016).
-    ...(!can(perms, 'MENTION_EVERYONE') ? [] : filterSpecial(q.query).map((v): MentionOption => ({ kind: 'special', v }))),
-  ]);
+  const memberOption = (c: MentionCandidate, participant?: boolean): MentionOption => ({
+    kind: 'member',
+    c,
+    guest: mentionables.guests.has(c.id),
+    outsider: mentionables.outsiders.get(c.id),
+    role: mentionables.roles.get(c.id)?.role,
+    custom: mentionables.roles.get(c.id)?.custom,
+    ...(participant === undefined ? {} : { participant }),
+  });
+  const mention = useMentionPicker(text, caret, (q) => {
+    let members: MentionOption[];
+    if (room.type === RoomType.TASK) {
+      // Task comments (CBF-264): people involved in the task first. Read from the stores here, not
+      // subscribed: the list is built only while it is open.
+      const taskId = useBoards.getState().roomTask[room.id];
+      const task = taskId ? useBoards.getState().tasks[taskId] : undefined;
+      const parts = taskParticipantIds(task, useMessages.getState().rooms[room.id]?.items ?? []);
+      const ranked = filterCandidates(q.query, mentionables.candidates, mentionables.candidates.length);
+      members = groupMentionCandidates(ranked, parts, mentionables.outsiders, TASK_MENTION_CAP).map((x) => memberOption(x.c, x.participant));
+    } else {
+      members = rankOutsidersLast(filterCandidates(q.query, mentionables.candidates, mentionables.outsiders.size ? 100 : 8), mentionables.outsiders).map((c) => memberOption(c));
+    }
+    return [
+      ...members,
+      // @everyone / @here only with MENTION_EVERYONE in this room (guests never have it, ADR-0016).
+      ...(!can(perms, 'MENTION_EVERYONE') ? [] : filterSpecial(q.query).map((v): MentionOption => ({ kind: 'special', v }))),
+    ];
+  });
   const mq = mention.query;
   const popover = mention.open;
   const syncCaret = (): void => setCaret(ref.current?.selectionStart ?? 0);
@@ -175,6 +200,8 @@ export function Composer({
     setText(next.text);
     setCaret(next.caret);
     if (o.kind === 'member') setMentions((m) => new Map(m).set(name, o.c.id));
+    // The completed @ stays closed (its query still matches the inserted name and what follows it).
+    mention.dismiss();
     // Placed right after the re-render (not in a frame callback: fast typing would land before it).
     pendingCaret.current = next.caret;
   };

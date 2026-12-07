@@ -5822,6 +5822,19 @@ test('boards-task-comments', async ({ open, win, mock, shot }) => {
   await win.keyboard.press(`${MOD}+Shift+KeyP`);
   await expect(tfield).toHaveValue('Проверить эхо на ||macOS||');
   await tfield.fill('');
+  // CBF-264: «@» in a task comment lists the task's people first, then the rest under headings;
+  // a pick closes the list and the caret stays after the mention.
+  await tfield.pressSequentially('@');
+  const mentionList = composer.getByRole('listbox');
+  await expect(mentionList).toBeVisible();
+  await expect(mentionList.getByRole('option').first()).toBeVisible();
+  await checkpoint(shot, 'boards-task-comment-mention-groups', { axe: false }); // axe: the truncated assignee chips of the panel behind (label-content-name-mismatch, pre-existing on the branch base)
+  await win.keyboard.press('Enter');
+  await expect(mentionList).toHaveCount(0);
+  await expect(tfield).toBeFocused();
+  await tfield.pressSequentially('как дела');
+  await expect(mentionList).toHaveCount(0);
+  await tfield.fill('');
   await tfield.blur();
   // ADR-0140: my comment seen by Борис — ✓✓ in the card's corner opens «Прочитали».
   const cal3 = mock.boards.taskByKey('CAL-3');

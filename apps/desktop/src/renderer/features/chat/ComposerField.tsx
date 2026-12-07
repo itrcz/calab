@@ -67,6 +67,9 @@ export function useMentionPicker(text: string, caret: number, build: (q: { start
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [sel, setSel] = useState(0);
   const query = mentionQuery(text, caret);
+  // The dismissal belongs to one typed `@`: once that character is gone (deleted, replaced) a new
+  // `@` at the same spot opens the list again.
+  if (dismissed !== null && text[dismissed] !== '@') setDismissed(null);
   const options = query && query.start !== dismissed ? build(query) : [];
   const open = options.length > 0;
   const selIdx = Math.min(sel, Math.max(0, options.length - 1));

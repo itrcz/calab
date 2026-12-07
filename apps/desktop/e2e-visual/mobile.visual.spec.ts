@@ -1978,6 +1978,17 @@ test('m-boards-task', async ({ page }) => {
   await checkpoint(page, 'm-boards-task-more', { axe: false }) // pre-existing axe debt, 09-ui-backlog 02.12;
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
+  // CBF-264: «@» in the comment field lists the task's people first (headings), a tap picks and closes.
+  const cfield = panel.getByTestId('task-composer').locator('textarea');
+  await cfield.tap();
+  await cfield.pressSequentially('@');
+  const mlist = panel.getByTestId('task-composer').getByRole('listbox');
+  await expect(mlist.getByRole('option').first()).toBeVisible();
+  await checkpoint(page, 'm-boards-task-mention-groups', { keyboard: true, axe: false });
+  await mlist.getByRole('option').first().tap();
+  await expect(mlist).toHaveCount(0);
+  await cfield.fill('');
+  await cfield.blur();
   // «Скачать» on a description's attachment: always visible on the phone (no hover).
   await expect(panel.getByTestId('task-files-jump')).toContainText('3');
   await panel.getByTestId('task-files-jump').tap();
