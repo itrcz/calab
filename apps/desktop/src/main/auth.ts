@@ -228,6 +228,11 @@ export function getAccessToken(): Promise<string | null> {
   return broker.getAccessToken();
 }
 
+/** A valid access token and its session's server, read atomically (TokenBroker.getAccess). */
+export function getAccess(): Promise<{ token: string; serverUrl: string } | null> {
+  return broker.getAccess();
+}
+
 /**
  * Waits (≤ timeoutMs) for a refresh in flight: quitting for an update in the middle of one
  * would lose its answer — the next start then relies on the server's replay (docs/04 «Auth»).
