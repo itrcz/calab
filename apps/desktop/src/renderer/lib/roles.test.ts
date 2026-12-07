@@ -7,9 +7,12 @@ import {
   canAssignRole,
   canCreateRole,
   canDeleteRole,
+  canDuplicateRole,
   canEditRole,
   colorRole,
   conversationsEditable,
+  copyRoleName,
+  orderWithCopy,
   customLook,
   editableBits,
   GUEST_BITS,
@@ -30,7 +33,7 @@ import {
   withRole,
 } from './roles';
 
-const { STREAM, MUTE_MEMBERS, MANAGE_ROLES, MANAGE_WORKSPACE, MANAGE_ROOM, ADMINISTRATOR } = PERMISSION_BITS;
+const { STREAM, MUTE_MEMBERS, MOVE_MEMBERS, MANAGE_ROLES, MANAGE_WORKSPACE, MANAGE_ROOM, ADMINISTRATOR } = PERMISSION_BITS;
 
 const custom = (id: string, position: number, color = 0, permissions = 0n): Role => create(RoleSchema, { id, name: id, position, color, permissions });
 const builtins = legacyRoles('w');
@@ -146,6 +149,21 @@ describe('who may do what', () => {
     expect(inviteRoleChoices(member, ALL)).toEqual([]);
   });
 
+  it('duplicate (CBF-260): a custom role I may edit, with bits I could put on a new role', () => {
+    expect(canDuplicateRole(owner, design)).toBe(true);
+    expect(canDuplicateRole(admin, mod)).toBe(true);
+    expect(canDuplicateRole(owner, byId('member'))).toBe(false); // built-ins: no
+    expect(canDuplicateRole(moderator, plain)).toBe(true);
+    expect(canDuplicateRole(moderator, mod)).toBe(false); // not below my top role
+    expect(canDuplicateRole(moderator, custom('s', 2, 0, MOVE_MEMBERS))).toBe(false); // a bit I lack
+    expect(canDuplicateRole(moderator, custom('r', 2, 0, MANAGE_ROLES))).toBe(false); // an admin's to give
+    expect(canDuplicateRole(moderator, custom('m', 2, 0, MUTE_MEMBERS))).toBe(true);
+    const auditor = custom('auditor', 2, 0, CONVERSATION_BITS.VIEW);
+    expect(canDuplicateRole(owner, auditor)).toBe(true);
+    expect(canDuplicateRole(admin, auditor)).toBe(false); // the owner's
+    expect(canDuplicateRole(member, plain)).toBe(false);
+  });
+
   it('the complete role set with one role toggled', () => {
     expect(withRole(['member', 'mod'], 'design', true)).toEqual(['member', 'mod', 'design']);
     expect(withRole(['member', 'mod'], 'mod', false)).toEqual(['member']);
@@ -162,6 +180,25 @@ describe('the role form', () => {
     expect(roleNameError('mod', ALL, 'mod')).toBeNull();
     expect(uniqueRoleName('mod', ALL)).toBe('mod 2');
     expect(uniqueRoleName('New role', ALL)).toBe('New role');
+  });
+
+  it('copy name (CBF-260): «… (копия)», numbered while taken, cut to 32 characters', () => {
+    const copyOf = (n: string): string => `${n} (копия)`;
+    expect(copyRoleName('mod', ALL, copyOf)).toBe('mod (копия)');
+    expect(copyRoleName('mod', [...ALL, custom('mod (копия)', 2)], copyOf)).toBe('mod (копия) 2');
+    const long = copyRoleName('я'.repeat(30), ALL, copyOf);
+    expect(Array.from(long)).toHaveLength(32);
+    expect(long.endsWith('… (копия)')).toBe(true);
+    const taken = custom(long, 2);
+    const next = copyRoleName('я'.repeat(30), [...ALL, taken], copyOf);
+    expect(Array.from(next)).toHaveLength(32);
+    expect(next.endsWith('… (копия) 2')).toBe(true);
+  });
+
+  it('copy order (CBF-260): the copy right below its source', () => {
+    expect(orderWithCopy(ALL, 'design', 'c')).toEqual(['design', 'c', 'mod', 'plain']);
+    expect(orderWithCopy(ALL, 'mod', 'c')).toEqual(['design', 'mod', 'c', 'plain']);
+    expect(orderWithCopy(ALL, 'plain', 'c')).toBeNull(); // the copy went to the bottom already
   });
 
   it('order: dragging a custom role onto another', () => {
