@@ -100,7 +100,9 @@ func (tr *trackRec) tick(now time.Time, c *pathCounts) []phrase {
 
 // flush ends the track: the held packets, then the open phrase.
 func (tr *trackRec) flush(c *pathCounts) []phrase {
+	lost := tr.rb.Lost
 	out := tr.feed(tr.rb.Flush(), c)
+	c.lost += tr.rb.Lost - lost
 	return append(out, tr.seg.Flush()...)
 }
 
@@ -114,7 +116,9 @@ func (tr *trackRec) feed(rs []released, c *pathCounts) []phrase {
 		late, bad, resyncs := tr.seg.Late, tr.seg.Malformed, tr.seg.Resyncs
 		out = append(out, tr.seg.Push(packet{TS: x.TS, At: x.At, Data: x.Data, Speech: speech, ActiveSpeaker: as,
 			Resync: x.Resync})...)
-		c.resyncs += tr.seg.Resyncs - resyncs
+		if !x.Resync { // a marked restart is already counted by the reorder buffer
+			c.resyncs += tr.seg.Resyncs - resyncs
+		}
 		switch {
 		case tr.seg.Late > late:
 			c.late++
