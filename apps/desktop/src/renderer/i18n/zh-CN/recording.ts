@@ -27,6 +27,7 @@ export const zhRecording: DictShape<typeof ruRecording> = {
   'rec.stop.planInactive': '录制已停止：工作区套餐未生效',
   'rec.stop.egress': '录制已停止：通话已结束',
   'rec.stop.lost': '录制中断：录制服务无响应',
+  'rec.stop.alone': '自动录制已停止：通话中仅一人已持续 10 分钟',
   'rec.stop.other': '录制已停止',
   'rec.card.title': '会议已录制',
   'rec.card.label': '会议录制',

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { create } from '@bufbuild/protobuf';
-import { AiState, BoardProjectStatus, BoardStatusType, FormerMemberReason, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
+import { AiState, BoardProjectStatus, BoardStatusType, FormerMemberReason, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, RoomRecordingState, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
 import { ts } from '../e2e-support/fixtures';
 import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
 import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
@@ -1139,6 +1139,13 @@ test('m-home', async ({ page }) => {
   await expect(current).toHaveCount(1);
   await expect(current).toHaveAttribute('data-room', IDS.rooms.call);
   await checkpoint(page, 'm-home-in-voice');
+  // The meeting autorecord found no free slot (ADR-0181 §2): the strip's mark says it is not recording.
+  mock.dispatch({ event: { case: 'roomRecording', value: { workspaceId: IDS.workspaces.main, roomId: IDS.rooms.call, state: RoomRecordingState.NO_SLOT } } });
+  await expect(strip.getByTestId('room-crr-mark')).toHaveAttribute('data-mode', 'no-slot');
+  await expect(strip.getByTestId('room-crr-mark')).toHaveAccessibleName('Без записи: нет свободных слотов');
+  await checkpoint(page, 'm-home-in-voice-no-slot');
+  mock.dispatch({ event: { case: 'roomRecording', value: { workspaceId: IDS.workspaces.main, roomId: IDS.rooms.call, state: RoomRecordingState.STOPPED } } });
+  await expect(strip.getByTestId('room-crr-mark')).toHaveCount(0);
   await page.evaluate(() => {
     const w = window as unknown as { __calabaVoiceRecovery?: (what: string) => void };
     w.__calabaVoiceRecovery?.('recovering');

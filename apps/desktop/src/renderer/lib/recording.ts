@@ -95,6 +95,30 @@ export function withEvent(map: RecordingMap, r: RoomRecording): RecordingMap {
   return map;
 }
 
+/**
+ * Rooms whose meeting autorecord found no free slot (ADR-0181 §2, ROOM_RECORDING NO_SLOT) →
+ * until when (ms) to say «нет свободных слотов». The server retries every minute and says it
+ * again while there is none, so the line outlives one missed retry and then goes by itself.
+ */
+export type NoSlotMap = Readonly<Record<string, number>>;
+
+export const NO_SLOT_MS = 150_000;
+
+/** ROOM_RECORDING for the no-slot line: NO_SLOT sets the room, ACTIVE / STOPPED clear it. */
+export function withNoSlot(map: NoSlotMap, r: RoomRecording, now: number): NoSlotMap {
+  if (!r.roomId) return map;
+  if (r.state === RoomRecordingState.NO_SLOT) return { ...map, [r.roomId]: now + NO_SLOT_MS };
+  if (!(r.roomId in map)) return map;
+  const { [r.roomId]: _gone, ...rest } = map;
+  return rest;
+}
+
+/** The no-slot lines still due at `now` (the same map when none ended). */
+export function withoutExpired(map: NoSlotMap, now: number): NoSlotMap {
+  const entries = Object.entries(map).filter(([, until]) => until > now);
+  return entries.length === Object.keys(map).length ? map : Object.fromEntries(entries);
+}
+
 /** Drops rooms (deleted room, left workspace). */
 export function withoutRooms(map: RecordingMap, drop: (roomId: string, r: ActiveRecording) => boolean): RecordingMap {
   const entries = Object.entries(map).filter(([id, r]) => !drop(id, r));
@@ -118,6 +142,8 @@ export function stopReasonKey(reason: string): MessageKey {
       return 'rec.stop.egress';
     case 'lost':
       return 'rec.stop.lost';
+    case 'alone':
+      return 'rec.stop.alone';
     default:
       return 'rec.stop.other';
   }

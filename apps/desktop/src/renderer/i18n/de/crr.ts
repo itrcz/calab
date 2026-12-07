@@ -89,6 +89,7 @@ export const deCrr: DictShape<typeof ruCrr> = {
   'crr.room.meetingNotPaired': 'Erfordert die GPTunneL-Integration in den Workspace-Einstellungen',
   'crr.mark.continuous': 'Dieser Raum wird aufgezeichnet',
   'crr.mark.meeting': 'Besprechungen werden automatisch aufgezeichnet',
+  'crr.mark.noSlot': 'Keine Aufnahme: kein freier Platz',
   'crr.notice.join': 'Dieser Raum wird aufgezeichnet',
   'crr.notice.on': 'Dieser Raum wird jetzt aufgezeichnet',
   'crr.notice.off': 'Die Daueraufzeichnung des Raums ist aus',

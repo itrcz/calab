@@ -89,6 +89,7 @@ export const esCrr: DictShape<typeof ruCrr> = {
   'crr.room.meetingNotPaired': 'Requiere la integración con GPTunneL en los ajustes del espacio',
   'crr.mark.continuous': 'Esta sala se graba',
   'crr.mark.meeting': 'Las reuniones se graban automáticamente',
+  'crr.mark.noSlot': 'Sin grabar: no hay plazas libres',
   'crr.notice.join': 'Esta sala se graba',
   'crr.notice.on': 'Esta sala ahora se graba',
   'crr.notice.off': 'La grabación continua de la sala está desactivada',

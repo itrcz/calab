@@ -1,7 +1,7 @@
 import { seedInlineButtons } from '../e2e-support/inline-buttons';
 import { readFileSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
-import { AiState, BoardProjectStatus, BoardStatusType, BoardTemplate, TaskRelationKind, TaskRelationSchema, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingMode, RecordingStatus, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
+import { AiState, BoardProjectStatus, BoardStatusType, BoardTemplate, TaskRelationKind, TaskRelationSchema, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingMode, RecordingStatus, RoomRecordingState, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
 import type { Locator, Page } from '@playwright/test';
 import { FREE_PLAN_LIMITS, UNFURLS, defaultSettings, mockPdf, ts } from '../e2e-support/fixtures';
 import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, MOCK_UPLOAD_PROXY_413, PASSWORD, RECORDING_FIXTURE, slowWebpAnimation, type MockServer } from '../e2e-support/mock-server';
@@ -2520,6 +2520,14 @@ test('voice-room-crr', async ({ open, win, mock, shot }) => {
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'voice-room-crr', { axe: false }); // axe: label-content-name-mismatch of the room header's topic button and a title-bar trigger (RoomHeader Topic; before this change — checked with axe on, docs/09 04.12)
+  // The meeting autorecord found no free slot (ADR-0181 §2): the line says it is not recording.
+  room.continuousRecording = false;
+  room.recordingMode = RecordingMode.MEETING_AUTO;
+  mock.dispatch({ event: { case: 'roomUpdate', value: { room } } });
+  mock.dispatch({ event: { case: 'roomRecording', value: { workspaceId: IDS.workspaces.main, roomId: IDS.rooms.meeting, state: RoomRecordingState.NO_SLOT } } });
+  await expect(win.getByTestId('voice-crr-line')).toHaveText('Без записи: нет свободных слотов');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'voice-room-crr-no-slot', { axe: false }); // axe: as above
 });
 
 /**
