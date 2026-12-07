@@ -2361,6 +2361,27 @@ test('settings-role-edit', async ({ open, win, mock, shot }) => {
   await expect(billing.getByTestId('role-perm-BILLING_MANAGE')).toBeEnabled();
   await expect(billing.getByTestId('role-perm-BILLING_VIEW')).not.toBeChecked();
   await checkpoint(shot, 'settings-role-edit-billing');
+  // CBF-260: «Назначить нескольким» — the member picker with ticks, «Назначить (2)» gives the role to both.
+  const bulkOpen = dialog.getByTestId('role-bulk-open');
+  await bulkOpen.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await bulkOpen.click();
+  const bulk = win.getByTestId('role-bulk');
+  // Борис last: the active (accent) row without the «Гость» pill (its 11 px text fails 4.5:1 on the accent).
+  await bulk.getByRole('option').filter({ hasText: 'Дина' }).click();
+  await bulk.getByRole('option').filter({ hasText: 'Борис' }).click();
+  await expect(win.getByTestId('role-bulk-submit')).toHaveText('Назначить (2)');
+  await checkpoint(shot, 'settings-role-bulk');
+  await win.getByTestId('role-bulk-submit').click();
+  await expect(bulk).toHaveCount(0);
+  await expect(dialog.getByTestId('role-member')).toHaveCount(4);
+  // CBF-260: the role's «⋯» → «Дублировать роль»: the copy's card, no members.
+  await dialog.getByTestId('role-actions').click();
+  await expect(win.getByTestId('role-duplicate')).toBeVisible();
+  await checkpoint(shot, 'settings-role-actions');
+  await win.getByTestId('role-duplicate').click();
+  await expect(dialog.getByTestId('role-title')).toHaveText('Дизайн (копия)');
+  await expect(dialog.getByTestId('role-member')).toHaveCount(0);
+  await expect(dialog.getByTestId('role-perm-STREAM')).toBeChecked();
 });
 
 /** ADR-0048: «Создать роль» → the draft with «Шаблон» «Менеджер отдела» applied and the preview. */

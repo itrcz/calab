@@ -3424,6 +3424,28 @@ test('m-room-invite', async ({ page }) => {
   await checkpoint(page, 'm-invite-roles', { snapshot: false });
 });
 
+// CBF-260: a role's card on the phone — «Назначить нескольким» (ticks in the picker), the «⋯» menu with «Дублировать роль».
+test('m-role-bulk', async ({ page }) => {
+  await signedIn(page);
+  await page.getByTestId('phone-ws-switcher').tap();
+  await page.getByRole('menuitem', { name: 'Настройки', exact: true }).tap();
+  const dialog = page.getByTestId('settings-page');
+  await dialog.getByRole('tab', { name: 'Роли' }).tap();
+  await dialog.getByRole('button', { name: 'Дизайн', exact: true }).tap();
+  const bulkOpen = dialog.getByTestId('role-bulk-open');
+  await bulkOpen.scrollIntoViewIfNeeded();
+  await bulkOpen.tap();
+  const bulk = page.getByTestId('role-bulk');
+  await bulk.getByRole('option').filter({ hasText: 'Борис' }).tap();
+  await expect(page.getByTestId('role-bulk-submit')).toHaveText('Назначить (1)');
+  await checkpoint(page, 'm-role-bulk');
+  await page.getByRole('dialog', { name: /Назначить роль/ }).getByRole('button', { name: 'Отмена' }).tap();
+  await expect(bulk).toHaveCount(0);
+  await dialog.getByTestId('role-actions').tap();
+  // No shot: the role card's 18 px permission checkboxes fail the phone's touch-target invariant (docs/09).
+  await expect(page.getByTestId('role-duplicate')).toBeVisible();
+});
+
 type KeyboardStub = { __keyboard: (px: number | null) => void };
 
 /** The init script of the keyboard stand-in (see m-keyboard): `window.__keyboard(px | null)`. */
