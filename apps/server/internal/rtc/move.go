@@ -180,8 +180,10 @@ func (s *Service) moveMember(w http.ResponseWriter, r *http.Request) error {
 		if s.noSFUMove.Load() {
 			// App-level move: a token for the target room, the device reconnects itself.
 			// Its streams end with the old connection (the client requests them again).
+			grant := s.grant(ctx, acc.WorkspaceID, target, movedDst.Bits, false)
+			grant.Bot = movedDst.Member.Bot
 			tok, err := JoinToken(s.cfg.APIKey, s.cfg.Secret, dstName, identity,
-				s.displayName(ctx, acc.WorkspaceID, target), s.grant(ctx, acc.WorkspaceID, target, movedDst.Bits, false), moveTokenTTL)
+				s.displayName(ctx, acc.WorkspaceID, target), grant, moveTokenTTL)
 			if err != nil {
 				rollback()
 				return err
