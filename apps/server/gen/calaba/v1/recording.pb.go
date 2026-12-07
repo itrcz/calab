@@ -29,6 +29,11 @@ const (
 	RoomRecordingState_ROOM_RECORDING_STATE_UNSPECIFIED RoomRecordingState = 0
 	RoomRecordingState_ROOM_RECORDING_STATE_ACTIVE      RoomRecordingState = 1 // recording now
 	RoomRecordingState_ROOM_RECORDING_STATE_STOPPED     RoomRecordingState = 2 // stopped: the indicator goes away (upload continues, see the card)
+	// The meeting autorecord could not start: every recording slot of the server is busy
+	// (ADR-0181 §2). Event only (no recording_id), repeated with each attempt (about a minute
+	// apart) while the call goes on: the clients show «нет свободных слотов» where the recording
+	// state is, until a recording starts or the attempts stop coming.
+	RoomRecordingState_ROOM_RECORDING_STATE_NO_SLOT RoomRecordingState = 3
 )
 
 // Enum value maps for RoomRecordingState.
@@ -37,11 +42,13 @@ var (
 		0: "ROOM_RECORDING_STATE_UNSPECIFIED",
 		1: "ROOM_RECORDING_STATE_ACTIVE",
 		2: "ROOM_RECORDING_STATE_STOPPED",
+		3: "ROOM_RECORDING_STATE_NO_SLOT",
 	}
 	RoomRecordingState_value = map[string]int32{
 		"ROOM_RECORDING_STATE_UNSPECIFIED": 0,
 		"ROOM_RECORDING_STATE_ACTIVE":      1,
 		"ROOM_RECORDING_STATE_STOPPED":     2,
+		"ROOM_RECORDING_STATE_NO_SLOT":     3,
 	}
 )
 
@@ -144,6 +151,7 @@ type RoomRecording struct {
 	Since       *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=since,proto3" json:"since,omitempty"`                         // when it started: clients count the REC timer from it
 	// STOPPED only: why — "user" (POST …/recording/stop), "empty" (nobody in the call for
 	// 2 min), "max_duration" (4 h), "disabled" (recording forbidden in the room),
+	// "alone" (a meeting autorecord with one person alone in the call for 10 min, ADR-0181 §2),
 	// "plan_inactive" (the workspace plan stopped being active, ADR-0086 amendment 1), "egress"
 	// (the recorder ended by itself, e.g. the call ended), "lost" (the recorder is gone).
 	StopReason    string `protobuf:"bytes,7,opt,name=stop_reason,json=stopReason,proto3" json:"stop_reason,omitempty"`
@@ -1078,11 +1086,12 @@ const file_calaba_v1_recording_proto_rawDesc = "" +
 	"\x15StopRecordingResponse\x126\n" +
 	"\trecording\x18\x01 \x01(\v2\x18.calaba.v1.RoomRecordingR\trecording\"P\n" +
 	"\x16RetryRecordingResponse\x126\n" +
-	"\trecording\x18\x01 \x01(\v2\x18.calaba.v1.RecordingCardR\trecording*}\n" +
+	"\trecording\x18\x01 \x01(\v2\x18.calaba.v1.RecordingCardR\trecording*\x9f\x01\n" +
 	"\x12RoomRecordingState\x12$\n" +
 	" ROOM_RECORDING_STATE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bROOM_RECORDING_STATE_ACTIVE\x10\x01\x12 \n" +
-	"\x1cROOM_RECORDING_STATE_STOPPED\x10\x02*\xcc\x01\n" +
+	"\x1cROOM_RECORDING_STATE_STOPPED\x10\x02\x12 \n" +
+	"\x1cROOM_RECORDING_STATE_NO_SLOT\x10\x03*\xcc\x01\n" +
 	"\x0fRecordingStatus\x12 \n" +
 	"\x1cRECORDING_STATUS_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aRECORDING_STATUS_RECORDING\x10\x01\x12\x1e\n" +

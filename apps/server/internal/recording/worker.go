@@ -561,6 +561,17 @@ func (s *Service) Maintain(ctx context.Context) {
 				reason = "empty"
 			}
 		}
+		if _, busy := started[rec.RoomID]; reason == "" && busy && rec.StartedBy == nil {
+			// A meeting autorecord (no starter) with one person alone in the call for
+			// AloneTimeout: the meeting is over (ADR-0181 §2); it starts again with two people.
+			if n, err := s.people(ctx, rec.WorkspaceID, rec.RoomID); err != nil {
+				slog.WarnContext(ctx, "recording: people in the call", "recording", rec.ID, "err", err)
+			} else if over, err := s.alone(ctx, rec.ID, n); err != nil {
+				slog.WarnContext(ctx, "recording: alone in the call", "recording", rec.ID, "err", err)
+			} else if over {
+				reason = StopAlone
+			}
+		}
 		if reason != "" {
 			if _, err := s.requestStop(ctx, rec, reason, nil); err != nil {
 				slog.WarnContext(ctx, "recording: auto-stop", "recording", rec.ID, "reason", reason, "err", err)

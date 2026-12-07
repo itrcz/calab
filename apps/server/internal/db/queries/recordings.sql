@@ -311,6 +311,15 @@ SELECT EXISTS (
     WHERE room_id = $1 AND stop_reason = 'user' AND stopped_at >= sqlc.arg('since')::timestamptz
 )::boolean;
 
+-- name: AutoRecordingFailures :one
+-- ADR-0181 §2: the meeting autorecords of the current call (since = its start) that failed — the
+-- egress did not start, or it ended by itself within a minute —, and when the last of them began:
+-- the backoff of the next attempt.
+SELECT count(*)::int AS failures, coalesce(max(started_at), sqlc.arg('since')::timestamptz)::timestamptz AS last
+FROM room_recordings
+WHERE room_id = $1 AND started_by IS NULL AND started_at >= sqlc.arg('since')::timestamptz
+  AND (error = 'recorder_failed' OR (stop_reason IN ('egress', 'lost') AND stopped_at < started_at + interval '1 minute'));
+
 -- name: ListMeetingAutorecordRooms :many
 -- Temporary voice rooms with the meeting autorecord on (their own setting, else the workspace's;
 -- ADR-0181 §2) and no recording in progress: the worker retries their start (no slot, a lost
