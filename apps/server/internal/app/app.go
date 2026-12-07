@@ -722,12 +722,13 @@ func New(d Deps) *App {
 	aiSvc := ai.New(d.DB, d.Redis, []byte(d.Config.JWTSecret), d.Config.GPTunnelAIURL, unfurlPolicy(d))
 	aiSvc.Plans = planSvc // CBF-69: AI features are Business only
 	aiSvc.Routes(mux, private)
-	// Conversation summaries (ADR-0181 §5.4) through the workspace's AI integration; without a
-	// ready one (or AI in the plan) a conversation keeps its transcript only.
+	// Conversation summaries (ADR-0181 §5.4) only through GPTunneL (the owner's decision
+	// 07.12.2026): a workspace whose AI integration is another provider, not ready, or without
+	// AI in the plan keeps the transcript only — a transcript never goes to another provider.
 	convSvc.Summarize = func(ctx context.Context, ws uuid.UUID, system, transcript string) (string, string, error) {
-		out, model, err := aiSvc.CompleteWith(ctx, ws, "crr_summary", d.Config.CRRSummaryModel,
+		out, model, err := aiSvc.CompleteGPTunnel(ctx, ws, "crr_summary", d.Config.CRRSummaryModel,
 			[]ai.Message{{Role: "system", Content: system}, {Role: "user", Content: transcript}})
-		if errors.Is(err, ai.ErrNotReady) || errors.Is(err, ai.ErrPlanRequired) {
+		if errors.Is(err, ai.ErrNotReady) || errors.Is(err, ai.ErrPlanRequired) || errors.Is(err, ai.ErrNotGPTunnel) {
 			return "", "", conversations.ErrNoAI
 		}
 		return out, model, err

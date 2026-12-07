@@ -127,21 +127,33 @@ func (e *CallError) Error() string { return "ai: " + e.Code }
 // returns the answer's text. The key, the messages and the answer are never logged; failures are
 // *CallError.
 func (s *Service) Complete(ctx context.Context, wsID uuid.UUID, purpose string, msgs []Message) (string, error) {
-	reply, _, err := s.CompleteWith(ctx, wsID, purpose, "", msgs)
+	reply, _, err := s.complete(ctx, wsID, purpose, "", false, msgs)
 	return reply, err
 }
 
-// CompleteWith is Complete with the operator's choice of model on GPTunneL: gptunnelModel
-// (non-empty) replaces the workspace's model when its provider is GPTunneL (the server's own
-// configured provider, e.g. CRR_SUMMARY_MODEL); an OpenAI-compatible provider keeps the
-// workspace's model. It also returns the model asked.
-func (s *Service) CompleteWith(ctx context.Context, wsID uuid.UUID, purpose, gptunnelModel string, msgs []Message) (string, string, error) {
+// ErrNotGPTunnel is CompleteGPTunnel's refusal: the workspace's AI is another provider.
+var ErrNotGPTunnel = errors.New("ai: not gptunnel")
+
+// CompleteGPTunnel is Complete for data that may go to GPTunneL only (ADR-0181 §5.4: recorded
+// conversations): a workspace whose AI is another provider gets ErrNotGPTunnel and nothing is
+// sent. model (non-empty) replaces the workspace's model (the operator's choice, e.g.
+// CRR_SUMMARY_MODEL). It also returns the model asked.
+func (s *Service) CompleteGPTunnel(ctx context.Context, wsID uuid.UUID, purpose, model string, msgs []Message) (string, string, error) {
+	return s.complete(ctx, wsID, purpose, model, true, msgs)
+}
+
+// complete sends msgs to the workspace's model; gptunnelModel (non-empty) replaces the model on
+// GPTunneL, onlyGPTunnel refuses every other provider before anything is sent.
+func (s *Service) complete(ctx context.Context, wsID uuid.UUID, purpose, gptunnelModel string, onlyGPTunnel bool, msgs []Message) (string, string, error) {
 	if err := s.PlanAllows(ctx, wsID); err != nil {
 		return "", "", err
 	}
 	cur, err := s.load(ctx, s.db.Q, wsID)
 	if err != nil {
 		return "", "", err
+	}
+	if onlyGPTunnel && cur.row.Provider != providerGPTunnel {
+		return "", "", ErrNotGPTunnel
 	}
 	st, _, err := s.stateOf(ctx, s.db.Q, cur)
 	if err != nil {
