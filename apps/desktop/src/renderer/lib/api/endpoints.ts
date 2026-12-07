@@ -142,6 +142,8 @@ import {
   ListReactionUsersResponseSchema,
   MoveMemberRequestSchema,
   ListSessionsResponseSchema,
+  SessionSchema,
+  UpdateSessionRequestSchema,
   RequestStreamRequestSchema,
   RequestStreamResponseSchema,
   SetRoomPermissionsRequestSchema,
@@ -268,6 +270,7 @@ import {
   UpdateBotResponseSchema,
   GetBotResponseSchema,
   InviteBotDelegationRequestSchema,
+  GrantBotDelegationRequestSchema,
   SetBotAvatarResponseSchema,
   SearchResponseSchema,
   ListConversationsResponseSchema,
@@ -315,6 +318,9 @@ export const api = {
       call('GET', `/api/usernames/${encodeURIComponent(name)}/available`, UsernameAvailabilityResponseSchema),
     sessions: () => call('GET', '/api/me/sessions', ListSessionsResponseSchema),
     revokeSession: (id: string) => callEmpty('DELETE', `/api/me/sessions/${id}`),
+    /** The `conversations` scope of my own MCP connection (ADR-0181 addendum); 404 for anything else. */
+    updateSession: (id: string, init: MessageInitShape<typeof UpdateSessionRequestSchema>) =>
+      call('PATCH', `/api/me/sessions/${id}`, SessionSchema, body(UpdateSessionRequestSchema, init)),
     /** 204; every other session is revoked, this one stays. 403 INVALID_CREDENTIALS = wrong current password. */
     changePassword: (init: MessageInitShape<typeof ChangePasswordRequestSchema>) =>
       callEmpty('PATCH', '/api/me/password', body(ChangePasswordRequestSchema, init)),
@@ -680,15 +686,15 @@ export const api = {
     /** 201 {bot}; 404 no such bot; 409 already a member or PLAN_LIMIT. */
     add: (workspaceId: string, ref: { botUserId?: string; username?: string }) =>
       call('POST', `/api/workspaces/${workspaceId}/bots/add`, AddBotResponseSchema, body(AddBotRequestSchema, ref)),
-    /** {bot}: its home workspace; acts_as_owner (ADR-0106) — the bot's owner only (403 ON_BEHALF_OWNER_ONLY). */
+    /** {bot}: its home workspace; acts_as_owner (ADR-0106) and owner_conversations (ADR-0181 addendum) — the bot's owner only (403 ON_BEHALF_OWNER_ONLY). */
     update: (workspaceId: string, botUserId: string, init: MessageInitShape<typeof UpdateBotRequestSchema>) =>
       call('PATCH', `/api/workspaces/${workspaceId}/bots/${botUserId}`, UpdateBotResponseSchema, body(UpdateBotRequestSchema, init)),
     /** ADR-0111: the bot in this workspace and whom it may act for (consents, pending invitations). */
     delegations: (workspaceId: string, botUserId: string, signal?: AbortSignal) =>
       call('GET', `/api/workspaces/${workspaceId}/bots/${botUserId}`, GetBotResponseSchema, undefined, signal),
-    /** My own consent (403 ON_BEHALF_SELF_ONLY for anyone else's id). */
-    grantDelegation: (workspaceId: string, botUserId: string, me: string) =>
-      call('PUT', `/api/workspaces/${workspaceId}/bots/${botUserId}/delegations/${me}`, GetBotResponseSchema),
+    /** My own consent (403 ON_BEHALF_SELF_ONLY for anyone else's id); conversations — its `conversations` scope (ADR-0181 addendum). */
+    grantDelegation: (workspaceId: string, botUserId: string, me: string, init?: MessageInitShape<typeof GrantBotDelegationRequestSchema>) =>
+      call('PUT', `/api/workspaces/${workspaceId}/bots/${botUserId}/delegations/${me}`, GetBotResponseSchema, init ? body(GrantBotDelegationRequestSchema, init) : undefined),
     /** My own revocation, effective at once. */
     revokeDelegation: (workspaceId: string, botUserId: string, me: string) =>
       call('DELETE', `/api/workspaces/${workspaceId}/bots/${botUserId}/delegations/${me}`, GetBotResponseSchema),

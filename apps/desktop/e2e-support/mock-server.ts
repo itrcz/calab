@@ -459,6 +459,8 @@ import {
   ListRoomInvitesResponseSchema,
   ListRoomsResponseSchema,
   ListSessionsResponseSchema,
+  UpdateSessionRequestSchema,
+  GrantBotDelegationRequestSchema,
   ListWorkspacesResponseSchema,
   LoginRequestSchema,
   LoginResponseSchema,
@@ -3826,6 +3828,17 @@ class MockImpl {
       sendMsg(c.res, 200, ListSessionsResponseSchema, { sessions });
     });
 
+    // ADR-0181 addendum: the `conversations` scope of my own MCP connection.
+    this.route('PATCH', '/api/me/sessions/:id', (c) => {
+      const { user, sessionId } = this.auth(c);
+      const id = c.params[0] ?? '';
+      const sess = (s().sessions.get(user.user.id) ?? []).find((x) => x.id === id);
+      if (!sess || s().revokedSessions.has(id) || !sess.deviceName.startsWith('MCP · ')) throw notFound('session not found');
+      const b = parseBody(c, UpdateSessionRequestSchema);
+      if (b.mcpConversations !== undefined) sess.mcpConversations = b.mcpConversations;
+      sendMsg(c.res, 200, SessionSchema, { ...sess, current: sess.id === sessionId });
+    });
+
     this.route('DELETE', '/api/me/sessions/:id', (c) => {
       const { user } = this.auth(c);
       const id = c.params[0] ?? '';
@@ -5705,7 +5718,8 @@ class MockImpl {
       sendMsg(c.res, status, GetBotResponseSchema, {
         bot: this.botOut(bot, bot.ownerUserId === me),
         onBehalfUserIds: ds.map((d) => d.userId),
-        delegations: ds,
+        // The `conversations` scope is shown only on my own row (the server's rule).
+        delegations: ds.map((d) => ({ ...d, conversations: d.userId === me && !!d.conversations })),
         invites: bot.delegationInvites?.[wsId] ?? [],
       });
     };
@@ -5724,6 +5738,8 @@ class MockImpl {
       selfOnly(me, userId);
       const ds = bot.delegations?.[wsId] ?? [];
       if (!ds.some((d) => d.userId === me)) bot.delegations = { ...bot.delegations, [wsId]: [...ds, { userId: me, since: tick(s()) }] };
+      const b = parseBody(c, GrantBotDelegationRequestSchema);
+      if (b.conversations !== undefined) bot.delegations = { ...bot.delegations, [wsId]: (bot.delegations?.[wsId] ?? []).map((d) => (d.userId === me ? { ...d, conversations: b.conversations } : d)) };
       bot.delegationInvites = { ...bot.delegationInvites, [wsId]: (bot.delegationInvites?.[wsId] ?? []).filter((i) => i.userId !== me) };
       delegationState(c);
     });

@@ -5,7 +5,7 @@ import { UserPlus, X } from 'lucide-react';
 import { memo, useMemo, useState, type ReactNode } from 'react';
 import type { PickerGroup } from '../../components/picker/pickerModel';
 import { confirmAction } from '../../components/Confirm';
-import { Button, IconButton, Modal } from '../../components/ui';
+import { Button, IconButton, Modal, Switch } from '../../components/ui';
 import { t } from '../../i18n';
 import { api } from '../../lib/api/endpoints';
 import { fmt } from '../../lib/format';
@@ -65,6 +65,20 @@ export function BotDelegationDialog({ workspaceId, botUserId, onClose }: { works
     setBusy(true);
     try {
       const r = await api.bots.update(workspaceId, botUserId, { actsAsOwner: on });
+      if (r.bot) useBots.getState().upsert(workspaceId, r.bot);
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  // The `conversations` scope (ADR-0181 addendum): my archive for the bot acting on my behalf — a
+  // separate grant on top of the consent (or the owner's switch), off until I turn it on here.
+  const setOwnerConversations = async (on: boolean): Promise<void> => {
+    if (busy || !card) return;
+    setBusy(true);
+    try {
+      const r = await api.bots.update(workspaceId, botUserId, { ownerConversations: on });
       if (r.bot) useBots.getState().upsert(workspaceId, r.bot);
     } catch (e) {
       toast.fail(e);
@@ -137,6 +151,19 @@ export function BotDelegationDialog({ workspaceId, botUserId, onClose }: { works
             </Button>
           )}
         </section>
+        {(ownerMode ? card.actsAsOwner : !!mine) ? (
+          <section className="-mt-2 pl-[38px]" data-testid="bot-delegation-conversations">
+            <Switch
+              checked={ownerMode ? card.ownerConversations : !!mine?.conversations}
+              onChange={(on) =>
+                ownerMode ? void setOwnerConversations(on) : run(api.bots.grantDelegation(workspaceId, botUserId, me, { conversations: on }))
+              }
+              label={t('bots.delegate.conversations')}
+              hint={t('bots.delegate.conversationsHint')}
+              disabled={busy}
+            />
+          </section>
+        ) : null}
 
         <section className="flex flex-col">
           <h3 className="pb-1 text-caption font-medium text-muted">{t('bots.delegate.allowedList')}</h3>
