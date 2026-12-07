@@ -3,6 +3,8 @@ import {
   classifySignIn,
   consentRequest,
   dropLru,
+  errorCode,
+  LogThrottle,
   mayNavigate,
   mayNavigateFrame,
   originOf,
@@ -17,6 +19,8 @@ import {
   sameSite,
   signInAllowed,
   signInAnswer,
+  siteSilentAnswer,
+  tokenReceivers,
   siteOf,
   touchLru,
   windowOpenDecision,
@@ -247,9 +251,15 @@ describe('workspaceSignIn (ADR-0159)', () => {
     ['redirect to a sibling host', authorize({ redirect_uri: 'https://other.example.com/oauth2/callback' }), 'redirect_elsewhere'],
     ['redirect over http', authorize({ redirect_uri: 'http://support.example.com/cb' }), 'redirect_elsewhere'],
     ['redirect with userinfo', authorize({ redirect_uri: 'https://x@support.example.com/cb' }), 'redirect_elsewhere'],
-    ['the site asks for prompt', authorize({ prompt: 'login' }), 'site_options'],
-    ['the site asks for silence itself', authorize({ prompt: 'none' }), 'site_options'],
-    ['max_age', authorize({ max_age: '0' }), 'site_options'],
+    ['the site asks for a new sign-in', authorize({ prompt: 'login' }), 'fresh_auth'],
+    ['a new sign-in and a consent', authorize({ prompt: 'consent login' }), 'fresh_auth'],
+    ['max_age=0', authorize({ max_age: '0' }), 'fresh_auth'],
+    ['silence with max_age=0', authorize({ prompt: 'none', max_age: '0' }), 'fresh_auth'],
+    ['silence with another prompt', authorize({ prompt: 'none consent' }), 'site_options'],
+    ['an unknown prompt', authorize({ prompt: 'select_account' }), 'site_options'],
+    ['a repeated prompt', authorize({ prompt: 'consent consent' }), 'site_options'],
+    ['a malformed max_age', authorize({ max_age: '-1' }), 'site_options'],
+    ['a max_age that is not a number', authorize({ max_age: '1e3' }), 'site_options'],
     ['a login hint', authorize({ login_hint: 'a@b.c' }), 'site_options'],
     ['a request object', authorize({ request: 'x' }), 'site_options'],
     ['no PKCE', authorize({ code_challenge: null }), 'not_code_flow'],
@@ -267,6 +277,23 @@ describe('workspaceSignIn (ADR-0159)', () => {
     ['the site itself', 'https://support.example.com/login'],
   ])('does not take %s for a sign-in (nothing to log)', (_name, url) => {
     expect(classifySignIn(url, [server], ws, home)).toBeNull();
+  });
+  it.each([
+    ['no prompt', {}, 'auto'],
+    ['an empty prompt', { prompt: '' }, 'auto'],
+    ['max_age', { max_age: '3600' }, 'auto'],
+    ["the site's own silence", { prompt: 'none' }, 'silent'],
+    ['silence with max_age', { prompt: 'none', max_age: '60' }, 'silent'],
+    ['a consent asked again', { prompt: 'consent' }, 'consent'],
+  ])('answers %s (OIDC prompt / max_age, CBF-209)', (_name, over, mode) => {
+    const r = workspaceSignIn(authorize(over), [server], ws, home);
+    expect(r?.mode).toBe(mode);
+    // The silent request is prompt=none with the rest as the site sent it (max_age included);
+    // the interactive one is the site's request as it is.
+    const silent = new URL(r?.silent ?? '');
+    expect(silent.searchParams.getAll('prompt')).toEqual(['none']);
+    expect(silent.searchParams.get('max_age')).toBe(new URL(authorize(over)).searchParams.get('max_age'));
+    expect(r?.interactive).toBe(authorize(over));
   });
   it('needs a known workspace and a valid app address', () => {
     expect(workspaceSignIn(authorize(), [server], '', home)).toBeNull();
@@ -315,10 +342,74 @@ describe('signInAnswer / consentRequest / sameEndpoint (ADR-0159)', () => {
     expect(sameEndpoint('https://support.example.com:8443/oauth2/callback', cb)).toBe(false);
     expect(sameEndpoint(`${cb}#x`, cb)).toBe(false);
   });
+  it("the site's own prompt=none gets the provider's answer at its redirect_uri, code or error", () => {
+    expect(siteSilentAnswer(`${cb}?error=consent_required&state=s`, server, cb)).toBe(`${cb}?error=consent_required&state=s`);
+    expect(siteSilentAnswer(`${cb}?code=a&state=s`, server, cb)).toBe(`${cb}?code=a&state=s`);
+    expect(siteSilentAnswer('https://evil.example.com/oauth2/callback?error=x', server, cb)).toBeNull();
+    expect(siteSilentAnswer('/oauth/consent?request=x', server, cb)).toBeNull();
+    expect(siteSilentAnswer(null, server, cb)).toBeNull();
+  });
   it('limits sign-ins per app per minute', () => {
     const now = 1_000_000;
     expect(signInAllowed([now - 1000, now - 2000], now)).toBe(true);
     expect(signInAllowed([now - 1000, now - 2000, now - 3000], now)).toBe(false);
     expect(signInAllowed([now - 61_000, now - 62_000, now - 63_000], now)).toBe(true);
+  });
+});
+
+describe('tokenReceivers (CBF-209)', () => {
+  const ws = '01a0da5f-326c-7369-a76d-57f9527e8d83';
+  const iss = (origin: string, path = `/oidc/workspaces/${ws}`): string => `${origin}${path}`;
+  it('the session server and the issuer it names', () => {
+    expect(tokenReceivers('https://app.calab.ru', iss('https://app.calab.io'), ws)).toEqual(['https://app.calab.ru', 'https://app.calab.io']);
+    expect(tokenReceivers('https://app.calab.io', iss('https://app.calab.io'), ws)).toEqual(['https://app.calab.io']);
+  });
+  it.each([
+    ['no document', null],
+    ['not a string', 42],
+    ['http', iss('http://app.calab.io')],
+    ['userinfo', iss('https://u@app.calab.io')],
+    ['another workspace', iss('https://app.calab.io', '/oidc/workspaces/11111111-2222-4333-8444-555555555555')],
+    ['another path', iss('https://app.calab.io', '/')],
+    ['a query', `${iss('https://app.calab.io')}?x=1`],
+    ['a fragment', `${iss('https://app.calab.io')}#x`],
+    ['not a URL', 'app.calab.io'],
+  ])('an issuer with %s adds nothing', (_name, issuer) => {
+    expect(tokenReceivers('https://app.calab.io', issuer, ws)).toEqual(['https://app.calab.io']);
+  });
+  it('a session server over http or with userinfo is no receiver', () => {
+    expect(tokenReceivers('http://app.calab.io', null, ws)).toEqual([]);
+    expect(tokenReceivers('https://u:p@app.calab.io', null, ws)).toEqual([]);
+    expect(tokenReceivers('', iss('https://app.calab.io'), ws)).toEqual(['https://app.calab.io']);
+  });
+});
+
+describe('LogThrottle / errorCode (CBF-209)', () => {
+  it('one line per key a window, with the count dropped', () => {
+    const t = new LogThrottle(60_000);
+    expect(t.take('a:other_server', 0)).toEqual({ dropped: 0 });
+    expect(t.take('a:other_server', 1_000)).toBeNull();
+    expect(t.take('a:other_server', 59_999)).toBeNull();
+    expect(t.take('a:denied_earlier', 1_000)).toEqual({ dropped: 0 });
+    expect(t.take('a:other_server', 60_000)).toEqual({ dropped: 2 });
+    expect(t.take('a:other_server', 60_001)).toBeNull();
+  });
+  it('stays bounded: the oldest key goes', () => {
+    const t = new LogThrottle(60_000, 2);
+    t.take('a', 0);
+    t.take('b', 0);
+    t.take('c', 0);
+    expect(t.take('a', 1)).toEqual({ dropped: 0 });
+    expect(t.take('c', 1)).toBeNull();
+  });
+  it('errorCode: the kind, never the message', () => {
+    expect(errorCode(new TypeError('https://x/cb?code=secret'))).toBe('TypeError');
+    expect(errorCode(Object.assign(new Error('connect ECONNRESET 1.2.3.4'), { code: 'ECONNRESET' }))).toBe('Error:ECONNRESET');
+    expect(errorCode(Object.assign(new Error('x'), { code: 'token secret' }))).toBe('Error');
+    const odd = new Error('x');
+    odd.name = 'Bearer calab_at_secret';
+    expect(errorCode(odd)).toBe('Error');
+    expect(errorCode('https://x/cb?code=secret')).toBe('string');
+    expect(errorCode(undefined)).toBe('undefined');
   });
 });
