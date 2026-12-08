@@ -50,6 +50,10 @@ type sweep struct {
 type wanted struct {
 	ws     uuid.UUID
 	humans map[uuid.UUID]*person
+	// audio: mode A — the recorder sends phrases. speech: a recording of ADR-0025 is in progress
+	// and CRR_MEETING_SPEECH is on — the recorder sends speech times (ADR-0181 addendum
+	// 2026-12-08). At least one of them.
+	audio, speech bool
 }
 
 // Sweep is one pass of the sweeper (ADR-0181 §4, §5.4, §6.4, §10): housekeeping of the queue
@@ -126,18 +130,20 @@ func (sw *sweep) run() error {
 	}
 	leases := make(map[uuid.UUID]sqlc.CrrLiveLeasesRow, len(live))
 	for _, l := range live {
-		if _, ok := want[l.RoomID]; ok {
-			leases[l.RoomID] = l
-			continue
-		}
-		on, err := sw.recordable(l.RoomID)
-		if err != nil {
+		audio, speech := false, false
+		if w, ok := want[l.RoomID]; ok {
+			audio, speech = w.audio, w.speech
+		} else if audio, speech, err = sw.recordable(l.RoomID); err != nil {
 			return err
 		}
-		if !on {
+		// Off, or between phrases and speech times only: a new generation (the tails of the
+		// old one are judged by its audio); the room is assigned again at the next pass, so
+		// the tails arrive while the lease still tells what the old generation was.
+		if (!audio && !speech) || audio != l.Audio {
 			if err := sw.revoke(l.RoomID); err != nil {
 				return err
 			}
+			delete(want, l.RoomID)
 			continue
 		}
 		// Recorded, nobody in the voice: the recorder leaves by itself after its last person.
@@ -162,7 +168,7 @@ func (sw *sweep) run() error {
 		if l, ok := leases[rid]; ok {
 			if s.markSent(rid, ids.key()) {
 				sw.cmds = append(sw.cmds, recorderwire.Command{Op: recorderwire.OpIdentities, Agent: l.AgentID, Room: rid.String(),
-					Generation: l.Generation, Identities: ids.list, SIP: ids.sip})
+					Generation: l.Generation, Identities: ids.list, SIP: ids.sip, Speech: ids.speech, NoAudio: ids.noAudio})
 			}
 			continue
 		}
@@ -171,7 +177,8 @@ func (sw *sweep) run() error {
 			unowned = append(unowned, rid)
 			continue
 		}
-		gen, err := q.CrrAssignLease(ctx, sqlc.CrrAssignLeaseParams{RoomID: rid, AgentID: agents[agent].AgentID, TtlSeconds: recorderwire.LeaseTTL})
+		gen, err := q.CrrAssignLease(ctx, sqlc.CrrAssignLeaseParams{RoomID: rid, AgentID: agents[agent].AgentID, TtlSeconds: recorderwire.LeaseTTL,
+			Audio: w.audio})
 		if db.IsNotFound(err) { // taken meanwhile
 			continue
 		}
@@ -184,11 +191,12 @@ func (sw *sweep) run() error {
 			return err
 		}
 		agents[agent].Leased++
-		leases[rid] = sqlc.CrrLiveLeasesRow{RoomID: rid, AgentID: agents[agent].AgentID, Generation: gen}
+		leases[rid] = sqlc.CrrLiveLeasesRow{RoomID: rid, AgentID: agents[agent].AgentID, Generation: gen, Audio: w.audio}
 		s.markSent(rid, ids.key())
 		sw.cmds = append(sw.cmds, recorderwire.Command{Op: recorderwire.OpAssign, Agent: agents[agent].AgentID, Room: rid.String(),
-			Generation: gen, LiveKitRoom: lkRoom, Token: tok, Identities: ids.list, SIP: ids.sip})
-		slog.InfoContext(ctx, "crr: room assigned", "room", rid, "agent", agents[agent].AgentID, "generation", gen)
+			Generation: gen, LiveKitRoom: lkRoom, Token: tok, Identities: ids.list, SIP: ids.sip, Speech: ids.speech, NoAudio: ids.noAudio})
+		slog.InfoContext(ctx, "crr: room assigned", "room", rid, "agent", agents[agent].AgentID, "generation", gen,
+			"audio", w.audio, "speech", w.speech)
 	}
 	metricLeased.Set(float64(len(leases)))
 	s.trackUnowned(unowned)
@@ -269,7 +277,7 @@ func (s *Service) noteCommand(cmd recorderwire.Command) {
 	}
 	switch cmd.Op {
 	case recorderwire.OpAssign, recorderwire.OpIdentities:
-		key := identitySet{list: cmd.Identities, sip: cmd.SIP}.key()
+		key := identitySet{list: cmd.Identities, sip: cmd.SIP, speech: cmd.Speech, noAudio: cmd.NoAudio}.key()
 		s.mu.Lock()
 		s.sent[room] = sentIDs{key: key, at: time.Now()}
 		s.mu.Unlock()
@@ -298,8 +306,10 @@ func (sw *sweep) revoke(room uuid.UUID) error {
 	return nil
 }
 
-// wanted are the rooms to record now: mode A on (crr.Mode) and at least one person (not a bot)
-// connected to the voice.
+// wanted are the rooms to record now, with at least one person (not a bot) connected to the
+// voice: mode A on (crr.Mode) — phrases; a recording of ADR-0025 in progress with
+// CRR_MEETING_SPEECH on — speech times (ADR-0181 addendum 2026-12-08: like mode B, it needs
+// neither the workspace key nor the plan).
 func (sw *sweep) wanted(gate crr.Gate) (map[uuid.UUID]wanted, error) {
 	out := map[uuid.UUID]wanted{}
 	wss, err := sw.s.voice.Workspaces(sw.ctx)
@@ -315,52 +325,65 @@ func (sw *sweep) wanted(gate crr.Gate) (map[uuid.UUID]wanted, error) {
 	if len(allowed) == 0 {
 		return out, nil
 	}
-	// One query tells the workspaces whose key is on; the others (most of those with a call)
-	// cost nothing more.
-	keyed, err := sw.q.CrrKeyedWorkspaces(sw.ctx, allowed)
+	// One query tells the workspaces whose key is on, one the rooms being recorded; the others
+	// (most of those with a call) cost nothing more.
+	keyedList, err := sw.q.CrrKeyedWorkspaces(sw.ctx, allowed)
 	if err != nil {
 		return nil, err
 	}
-	for _, ws := range keyed {
+	keyed := make(map[uuid.UUID]bool, len(keyedList))
+	for _, ws := range keyedList {
+		keyed[ws] = true
+	}
+	recording, recordingWS := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
+	if sw.s.cfg.MeetingSpeech {
+		rows, err := sw.q.CrrRecordingRooms(sw.ctx, allowed)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			recording[r.RoomID], recordingWS[r.WorkspaceID] = true, true
+		}
+	}
+	for _, ws := range allowed {
+		if !keyed[ws] && !recordingWS[ws] {
+			continue
+		}
 		rooms, err := sw.voiceRooms(ws)
 		if err != nil {
 			return nil, err
 		}
-		if len(rooms) == 0 {
-			continue
-		}
-		env, err := sw.env(ws)
-		if err != nil {
-			return nil, err
-		}
-		if env == nil || !env.Workspace.Enabled || !env.PlanAllows {
-			continue
+		modeA := false
+		if keyed[ws] && len(rooms) > 0 {
+			env, err := sw.env(ws)
+			if err != nil {
+				return nil, err
+			}
+			modeA = env != nil && env.Workspace.Enabled && env.PlanAllows
 		}
 		for rid, in := range rooms {
-			room, err := sw.q.GetRoom(sw.ctx, rid)
-			if db.IsNotFound(err) {
+			w := wanted{ws: ws, speech: recording[rid]}
+			if modeA {
+				if w.audio, err = sw.continuous(rid); err != nil {
+					return nil, err
+				}
+			}
+			if !w.audio && !w.speech {
 				continue
 			}
-			if err != nil {
+			if w.humans, err = sw.humans(ws, in); err != nil {
 				return nil, err
 			}
-			if crr.RoomMode(room, *env) != v1.RecordingMode_RECORDING_MODE_CONTINUOUS {
-				continue
-			}
-			humans, err := sw.humans(ws, in)
-			if err != nil {
-				return nil, err
-			}
-			if len(humans) > 0 {
-				out[rid] = wanted{ws: ws, humans: humans}
+			if len(w.humans) > 0 {
+				out[rid] = w
 			}
 		}
 	}
 	return out, nil
 }
 
-// recordable reports whether a room is in mode A now (whoever is in it).
-func (sw *sweep) recordable(rid uuid.UUID) (bool, error) {
+// continuous reports whether a room is in mode A now.
+func (sw *sweep) continuous(rid uuid.UUID) (bool, error) {
 	room, err := sw.q.GetRoom(sw.ctx, rid)
 	if db.IsNotFound(err) || (err == nil && room.WorkspaceID == nil) {
 		return false, nil
@@ -373,6 +396,29 @@ func (sw *sweep) recordable(rid uuid.UUID) (bool, error) {
 		return false, err
 	}
 	return crr.RoomMode(room, *env) == v1.RecordingMode_RECORDING_MODE_CONTINUOUS, nil
+}
+
+// recordable reports what the recorder does in a room now, whoever is in it: phrases (mode A),
+// speech times (a recording in progress, CRR_MEETING_SPEECH on).
+func (sw *sweep) recordable(rid uuid.UUID) (audio, speech bool, err error) {
+	room, err := sw.q.GetRoom(sw.ctx, rid)
+	if db.IsNotFound(err) || (err == nil && room.WorkspaceID == nil) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	env, err := sw.env(*room.WorkspaceID)
+	if err != nil || env == nil {
+		return false, false, err
+	}
+	audio = crr.RoomMode(room, *env) == v1.RecordingMode_RECORDING_MODE_CONTINUOUS
+	if sw.s.cfg.MeetingSpeech && env.Gate.Allows(*room.WorkspaceID) {
+		if speech, err = sw.q.CrrRoomRecording(sw.ctx, rid); err != nil {
+			return false, false, err
+		}
+	}
+	return audio, speech, nil
 }
 
 func (sw *sweep) env(ws uuid.UUID) (*crr.Env, error) {
@@ -472,14 +518,21 @@ func (sw *sweep) humans(ws uuid.UUID, in map[uuid.UUID]*person) (map[uuid.UUID]*
 }
 
 type identitySet struct {
-	list []string
-	sip  bool
+	list            []string
+	sip             bool
+	speech, noAudio bool // the command's mode (recorderwire.Command)
 }
 
 func (i identitySet) key() string {
 	k := strings.Join(i.list, ",")
 	if i.sip {
 		k += ";sip"
+	}
+	if i.speech {
+		k += ";speech"
+	}
+	if i.noAudio {
+		k += ";no_audio"
 	}
 	return k
 }
@@ -499,6 +552,7 @@ func (sw *sweep) identities(w wanted) (identitySet, error) {
 		sw.calls[w.ws] = calls
 	}
 	out.sip = calls
+	out.speech, out.noAudio = w.speech, !w.audio
 	return out, nil
 }
 

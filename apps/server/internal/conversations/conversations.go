@@ -11,7 +11,11 @@
 //     on and people in the voice — to the least loaded live agent, revokes rooms whose recording
 //     went off and keeps presence and conversation statuses.
 //   - Intake (intake.go): PUT /api/internal/recorder/phrases/{id}, idempotent by the recorder's
-//     uuidv7; the audio goes to the files store (in the workspace's quota, not the Disk).
+//     uuidv7; the audio goes to the files store (in the workspace's quota, not the Disk). Only
+//     rooms in mode A give phrases.
+//   - Speech times (speech.go): POST /api/internal/recorder/speech/{batch} — while a recording
+//     of ADR-0025 is in progress the recorder reports who spoke when (CRR_MEETING_SPEECH, ADR-0181
+//     addendum 2026-12-08); the recording pipeline names the transcript's speakers by them.
 //   - Recognition (asr.go): crr_phrases is the queue, an OpenAI-compatible transcription API
 //     (CRR_ASR_URL, Parakeet in Grom Voice), AIMD concurrency per replica.
 //   - Summaries (summary.go) through the workspace's AI integration (ai.Service), retention
@@ -55,6 +59,10 @@ type Config struct {
 	SummaryModel string
 	// Zone is the zone of the [hh:mm] of transcripts (workspaces have none of their own).
 	Zone *time.Location
+	// MeetingSpeech is CRR_MEETING_SPEECH shadow|on (ADR-0181 addendum 2026-12-08): while a
+	// recording of ADR-0025 is in progress the recorder is in the room and reports only speech
+	// times (no phrases outside mode A); false = the recorder never joins for a recording.
+	MeetingSpeech bool
 }
 
 // Summarizer asks the workspace's AI for a summary: the system prompt and the transcript in,

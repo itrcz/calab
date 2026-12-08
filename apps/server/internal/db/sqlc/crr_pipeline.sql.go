@@ -31,10 +31,11 @@ func (q *Queries) CrrASRQueue(ctx context.Context) (CrrASRQueueRow, error) {
 }
 
 const crrAssignLease = `-- name: CrrAssignLease :one
-INSERT INTO crr_room_leases AS l (room_id, agent_id, generation, lease_until, off_at, updated_at)
-VALUES ($1, $2::text, 1, now() + make_interval(secs => $3::float8), NULL, now())
+INSERT INTO crr_room_leases AS l (room_id, agent_id, generation, lease_until, off_at, updated_at, audio)
+VALUES ($1, $2::text, 1, now() + make_interval(secs => $3::float8), NULL, now(),
+    $4::boolean)
 ON CONFLICT (room_id) DO UPDATE SET agent_id = EXCLUDED.agent_id, generation = l.generation + 1,
-    lease_until = EXCLUDED.lease_until, off_at = NULL, updated_at = now()
+    lease_until = EXCLUDED.lease_until, off_at = NULL, updated_at = now(), audio = EXCLUDED.audio
 WHERE l.agent_id IS NULL OR l.lease_until IS NULL OR l.lease_until <= now()
 RETURNING generation
 `
@@ -43,12 +44,19 @@ type CrrAssignLeaseParams struct {
 	RoomID     uuid.UUID
 	AgentID    string
 	TtlSeconds float64
+	Audio      bool
 }
 
 // Gives a room to an agent unless another agent holds a live lease; the generation grows (the
-// fencing token). No row: the room is taken.
+// fencing token). audio: the generation records phrases (mode A); false = speech times only (a
+// meeting recording, ADR-0181 addendum 2026-12-08). No row: the room is taken.
 func (q *Queries) CrrAssignLease(ctx context.Context, arg CrrAssignLeaseParams) (int64, error) {
-	row := q.db.QueryRow(ctx, crrAssignLease, arg.RoomID, arg.AgentID, arg.TtlSeconds)
+	row := q.db.QueryRow(ctx, crrAssignLease,
+		arg.RoomID,
+		arg.AgentID,
+		arg.TtlSeconds,
+		arg.Audio,
+	)
 	var generation int64
 	err := row.Scan(&generation)
 	return generation, err
@@ -775,7 +783,7 @@ func (q *Queries) CrrKeyedWorkspaces(ctx context.Context, ids []uuid.UUID) ([]uu
 }
 
 const crrLease = `-- name: CrrLease :one
-SELECT room_id, agent_id, generation, lease_until, off_at, updated_at FROM crr_room_leases WHERE room_id = $1
+SELECT room_id, agent_id, generation, lease_until, off_at, updated_at, audio FROM crr_room_leases WHERE room_id = $1
 `
 
 func (q *Queries) CrrLease(ctx context.Context, roomID uuid.UUID) (CrrRoomLease, error) {
@@ -788,6 +796,7 @@ func (q *Queries) CrrLease(ctx context.Context, roomID uuid.UUID) (CrrRoomLease,
 		&i.LeaseUntil,
 		&i.OffAt,
 		&i.UpdatedAt,
+		&i.Audio,
 	)
 	return i, err
 }
@@ -828,7 +837,7 @@ func (q *Queries) CrrLiveAgents(ctx context.Context, ttlSeconds float64) ([]CrrL
 }
 
 const crrLiveLeases = `-- name: CrrLiveLeases :many
-SELECT room_id, agent_id::text AS agent_id, generation FROM crr_room_leases
+SELECT room_id, agent_id::text AS agent_id, generation, audio FROM crr_room_leases
 WHERE agent_id IS NOT NULL AND lease_until > now()
 `
 
@@ -836,6 +845,7 @@ type CrrLiveLeasesRow struct {
 	RoomID     uuid.UUID
 	AgentID    string
 	Generation int64
+	Audio      bool
 }
 
 func (q *Queries) CrrLiveLeases(ctx context.Context) ([]CrrLiveLeasesRow, error) {
@@ -847,7 +857,12 @@ func (q *Queries) CrrLiveLeases(ctx context.Context) ([]CrrLiveLeasesRow, error)
 	items := []CrrLiveLeasesRow{}
 	for rows.Next() {
 		var i CrrLiveLeasesRow
-		if err := rows.Scan(&i.RoomID, &i.AgentID, &i.Generation); err != nil {
+		if err := rows.Scan(
+			&i.RoomID,
+			&i.AgentID,
+			&i.Generation,
+			&i.Audio,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1106,6 +1121,38 @@ func (q *Queries) CrrPhraseResult(ctx context.Context, arg CrrPhraseResultParams
 	return err
 }
 
+const crrRecordingRooms = `-- name: CrrRecordingRooms :many
+SELECT workspace_id, room_id FROM room_recordings
+WHERE status = 'recording' AND deleted_at IS NULL AND workspace_id = ANY ($1::uuid[])
+`
+
+type CrrRecordingRoomsRow struct {
+	WorkspaceID uuid.UUID
+	RoomID      uuid.UUID
+}
+
+// The rooms with a recording of ADR-0025 in progress (manual or the meeting autorecord) in the
+// given workspaces: the recorder reports their speech times (ADR-0181 addendum 2026-12-08).
+func (q *Queries) CrrRecordingRooms(ctx context.Context, workspaceIds []uuid.UUID) ([]CrrRecordingRoomsRow, error) {
+	rows, err := q.db.Query(ctx, crrRecordingRooms, workspaceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CrrRecordingRoomsRow{}
+	for rows.Next() {
+		var i CrrRecordingRoomsRow
+		if err := rows.Scan(&i.WorkspaceID, &i.RoomID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const crrRecordsCalls = `-- name: CrrRecordsCalls :one
 SELECT coalesce((SELECT record_inbound OR record_outbound FROM sip_accounts WHERE workspace_id = $1), false)::boolean AS on
 `
@@ -1194,14 +1241,27 @@ type CrrRevokeLeaseRow struct {
 	Generation int64
 }
 
-// Recording of the room is switched off (the room's setting, the workspace key, the kill switch):
-// off_at = now, the generation grows, the agent loses the room. Returns the agent and generation
-// it had. No row: nobody held it.
+// Recording of the room is switched off (the room's setting, the workspace key, the kill switch),
+// or changes between phrases and speech times only: off_at = now, the generation grows, the agent
+// loses the room; audio stays that of the revoked generation (its tails are judged by it). Returns
+// the agent and generation it had. No row: nobody held it.
 func (q *Queries) CrrRevokeLease(ctx context.Context, roomID uuid.UUID) (CrrRevokeLeaseRow, error) {
 	row := q.db.QueryRow(ctx, crrRevokeLease, roomID)
 	var i CrrRevokeLeaseRow
 	err := row.Scan(&i.AgentID, &i.Generation)
 	return i, err
+}
+
+const crrRoomRecording = `-- name: CrrRoomRecording :one
+SELECT EXISTS (SELECT 1 FROM room_recordings WHERE room_id = $1 AND status = 'recording' AND deleted_at IS NULL)::boolean AS recording
+`
+
+// A recording of the room is in progress.
+func (q *Queries) CrrRoomRecording(ctx context.Context, roomID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, crrRoomRecording, roomID)
+	var recording bool
+	err := row.Scan(&recording)
+	return recording, err
 }
 
 const crrSetTranscript = `-- name: CrrSetTranscript :exec

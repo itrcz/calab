@@ -30,6 +30,9 @@ func (c *Config) validateCRR() error {
 			return fmt.Errorf("CRR_WORKSPACES requires comma-separated nonzero workspace UUIDs, got %q", raw)
 		}
 	}
+	if _, ok := c.CRRMeetingSpeechMode(); !ok {
+		return fmt.Errorf("CRR_MEETING_SPEECH must be off, shadow or on, got %q", c.CRRMeetingSpeech)
+	}
 	if _, ok := parseOff(c.CRRASR); !ok {
 		return fmt.Errorf("CRR_ASR must be on/off (or true/false/1/0), got %q", c.CRRASR)
 	}
@@ -51,6 +54,30 @@ func (c *Config) validateCRR() error {
 		return errors.New("CRR_CONVERSATION_GAP must be between 1m and 3h")
 	}
 	return nil
+}
+
+// Modes of CRR_MEETING_SPEECH.
+const (
+	MeetingSpeechOff    = "off"
+	MeetingSpeechShadow = "shadow"
+	MeetingSpeechOn     = "on"
+)
+
+// CRRMeetingSpeechMode reads CRR_MEETING_SPEECH: off (default, also empty/false/0), shadow, on
+// (also true/1); ok is false for anything else.
+func (c *Config) CRRMeetingSpeechMode() (mode string, ok bool) {
+	v := strings.ToLower(strings.TrimSpace(c.CRRMeetingSpeech))
+	if v == MeetingSpeechShadow {
+		return MeetingSpeechShadow, true
+	}
+	on, ok := parseOff(v)
+	if !ok {
+		return MeetingSpeechOff, false
+	}
+	if on {
+		return MeetingSpeechOn, true
+	}
+	return MeetingSpeechOff, true
 }
 
 // CRRASROn reports CRR_ASR (default on).

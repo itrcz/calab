@@ -29,7 +29,7 @@ WHERE l.room_id = r.room_id AND l.generation = r.generation AND l.agent_id = sql
 RETURNING l.room_id;
 
 -- name: CrrLiveLeases :many
-SELECT room_id, agent_id::text AS agent_id, generation FROM crr_room_leases
+SELECT room_id, agent_id::text AS agent_id, generation, audio FROM crr_room_leases
 WHERE agent_id IS NOT NULL AND lease_until > now();
 
 -- name: CrrHeldLeases :many
@@ -38,18 +38,21 @@ SELECT room_id FROM crr_room_leases WHERE agent_id IS NOT NULL;
 
 -- name: CrrAssignLease :one
 -- Gives a room to an agent unless another agent holds a live lease; the generation grows (the
--- fencing token). No row: the room is taken.
-INSERT INTO crr_room_leases AS l (room_id, agent_id, generation, lease_until, off_at, updated_at)
-VALUES (sqlc.arg('room_id'), sqlc.arg('agent_id')::text, 1, now() + make_interval(secs => sqlc.arg('ttl_seconds')::float8), NULL, now())
+-- fencing token). audio: the generation records phrases (mode A); false = speech times only (a
+-- meeting recording, ADR-0181 addendum 2026-12-08). No row: the room is taken.
+INSERT INTO crr_room_leases AS l (room_id, agent_id, generation, lease_until, off_at, updated_at, audio)
+VALUES (sqlc.arg('room_id'), sqlc.arg('agent_id')::text, 1, now() + make_interval(secs => sqlc.arg('ttl_seconds')::float8), NULL, now(),
+    sqlc.arg('audio')::boolean)
 ON CONFLICT (room_id) DO UPDATE SET agent_id = EXCLUDED.agent_id, generation = l.generation + 1,
-    lease_until = EXCLUDED.lease_until, off_at = NULL, updated_at = now()
+    lease_until = EXCLUDED.lease_until, off_at = NULL, updated_at = now(), audio = EXCLUDED.audio
 WHERE l.agent_id IS NULL OR l.lease_until IS NULL OR l.lease_until <= now()
 RETURNING generation;
 
 -- name: CrrRevokeLease :one
--- Recording of the room is switched off (the room's setting, the workspace key, the kill switch):
--- off_at = now, the generation grows, the agent loses the room. Returns the agent and generation
--- it had. No row: nobody held it.
+-- Recording of the room is switched off (the room's setting, the workspace key, the kill switch),
+-- or changes between phrases and speech times only: off_at = now, the generation grows, the agent
+-- loses the room; audio stays that of the revoked generation (its tails are judged by it). Returns
+-- the agent and generation it had. No row: nobody held it.
 WITH old AS (
     SELECT o.room_id AS old_room, o.agent_id AS old_agent, o.generation AS old_generation FROM crr_room_leases o
     WHERE o.room_id = sqlc.arg('room_id') AND o.agent_id IS NOT NULL
@@ -69,6 +72,16 @@ WHERE room_id = sqlc.arg('room_id') AND agent_id = sqlc.arg('agent_id')::text AN
 -- Phone lines in a room are recorded only where the workspace records its calls (ADR-0131: the
 -- same legal decision, ADR-0181 §3.2).
 SELECT coalesce((SELECT record_inbound OR record_outbound FROM sip_accounts WHERE workspace_id = $1), false)::boolean AS on;
+
+-- name: CrrRecordingRooms :many
+-- The rooms with a recording of ADR-0025 in progress (manual or the meeting autorecord) in the
+-- given workspaces: the recorder reports their speech times (ADR-0181 addendum 2026-12-08).
+SELECT workspace_id, room_id FROM room_recordings
+WHERE status = 'recording' AND deleted_at IS NULL AND workspace_id = ANY (sqlc.arg('workspace_ids')::uuid[]);
+
+-- name: CrrRoomRecording :one
+-- A recording of the room is in progress.
+SELECT EXISTS (SELECT 1 FROM room_recordings WHERE room_id = $1 AND status = 'recording' AND deleted_at IS NULL)::boolean AS recording;
 
 -- name: CrrKeyedWorkspaces :many
 -- Which of the given workspaces have the key of continuous recording on: the sweeper reads the
