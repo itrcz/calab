@@ -339,11 +339,21 @@ func TestRecordingFlow(t *testing.T) {
 	if last.GetAudioUntil() == nil || last.GetSummary() != "" || last.GetHasTranscript() {
 		t.Fatalf("card after the result: %v", last)
 	}
-	// The card is in the history and cannot be edited.
+	// The card is in the history, once (the webhook and the worker may both post the first
+	// one), and cannot be edited.
 	var list v1.ListMessagesResponse
 	bob.must(200, "GET", "/api/rooms/"+rid+"/messages", nil, &list)
 	if len(list.GetMessages()) == 0 || list.GetMessages()[0].GetSystem().GetRecording().GetStatus() != v1.RecordingStatus_RECORDING_STATUS_DONE {
 		t.Fatalf("history: %v", list.GetMessages())
+	}
+	cards := 0
+	for _, m := range list.GetMessages() {
+		if m.GetSystem().GetRecording().GetRecordingId() == rec.GetRecordingId() {
+			cards++
+		}
+	}
+	if cards != 1 || list.GetMessages()[0].GetId() != msg.GetId() {
+		t.Fatalf("cards of the recording: %d, latest %s, posted %s", cards, list.GetMessages()[0].GetId(), msg.GetId())
 	}
 	content := "x"
 	bob.must(403, "PATCH", "/api/messages/"+msg.GetId(), &v1.UpdateMessageRequest{Content: content}, nil)

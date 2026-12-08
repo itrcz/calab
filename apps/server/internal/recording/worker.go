@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/redis/rueidis"
+	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
@@ -133,28 +134,54 @@ func (s *Service) author(ctx context.Context, rec sqlc.RoomRecording) (uuid.UUID
 	return ws.OwnerID, true
 }
 
-// card posts the recording's chat card, or updates it.
+// card posts the recording's chat card, or updates it. The first card may be wanted by two
+// writers at once: finish queues the upload (next_at = now) before its card is posted, and the
+// worker may take the job and come here with a copy of the row that has no card yet. The post
+// therefore runs under the row's lock and re-reads it: one card is posted, the other writer
+// updates it with the row as it is then (not with its own older copy).
 func (s *Service) card(ctx context.Context, rec sqlc.RoomRecording) {
 	author, ok := s.author(ctx, rec)
 	if !ok {
 		return // nobody to post it: a system message needs an author
 	}
-	payload := s.cardOf(rec)
-	if rec.MessageID != nil {
-		if err := s.system.Update(ctx, rec.WorkspaceID, *rec.MessageID, payload); err != nil {
-			slog.WarnContext(ctx, "recording: update chat card", "recording", rec.ID, "err", err)
+	if rec.MessageID == nil {
+		var msg sqlc.Message
+		posted := false
+		err := s.db.Tx(ctx, func(q *sqlc.Queries) error {
+			cur, err := q.LockRecording(ctx, rec.ID)
+			if err != nil {
+				return err
+			}
+			rec = cur
+			if cur.MessageID != nil {
+				return nil // posted meanwhile: updated below
+			}
+			raw, err := protojson.Marshal(s.cardOf(cur))
+			if err != nil {
+				return err
+			}
+			if msg, err = q.InsertSystemMessage(ctx, sqlc.InsertSystemMessageParams{RoomID: cur.RoomID, AuthorID: author, Payload: raw}); err != nil {
+				return err
+			}
+			posted = true
+			return q.SetRecordingMessage(ctx, sqlc.SetRecordingMessageParams{ID: cur.ID, MessageID: &msg.ID})
+		})
+		if db.IsNotFound(err) {
+			return // the recording is gone
 		}
-		return
+		if err != nil {
+			slog.WarnContext(ctx, "recording: post chat card", "recording", rec.ID, "err", err)
+			return
+		}
+		if posted {
+			if err := s.system.Created(ctx, rec.WorkspaceID, msg); err != nil {
+				slog.WarnContext(ctx, "recording: publish chat card", "recording", rec.ID, "err", err)
+			}
+			return
+		}
 	}
-	id, err := s.system.Post(ctx, rec.WorkspaceID, rec.RoomID, author, payload)
-	if err != nil {
-		slog.WarnContext(ctx, "recording: post chat card", "recording", rec.ID, "err", err)
-		return
-	}
-	if err := db.GuardExec(ctx, s.db, func(guarded *sqlc.Queries) error {
-		return guarded.SetRecordingMessage(ctx, sqlc.SetRecordingMessageParams{ID: rec.ID, MessageID: &id})
-	}); err != nil {
-		slog.WarnContext(ctx, "recording: remember chat card", "recording", rec.ID, "err", err)
+	if err := s.system.Update(ctx, rec.WorkspaceID, *rec.MessageID, s.cardOf(rec)); err != nil {
+		slog.WarnContext(ctx, "recording: update chat card", "recording", rec.ID, "err", err)
 	}
 }
 

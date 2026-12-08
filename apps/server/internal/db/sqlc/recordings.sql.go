@@ -1150,6 +1150,59 @@ func (q *Queries) ListStalePendingRecordings(ctx context.Context, before time.Ti
 	return items, nil
 }
 
+const lockRecording = `-- name: LockRecording :one
+SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto FROM room_recordings WHERE id = $1 FOR UPDATE
+`
+
+// The row under its lock for the rest of the transaction: the first chat card of a recording is
+// posted once (recording.card).
+func (q *Queries) LockRecording(ctx context.Context, id uuid.UUID) (RoomRecording, error) {
+	row := q.db.QueryRow(ctx, lockRecording, id)
+	var i RoomRecording
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.RoomID,
+		&i.StartedBy,
+		&i.StoppedBy,
+		&i.Status,
+		&i.StopReason,
+		&i.EgressID,
+		&i.File,
+		&i.SizeBytes,
+		&i.DurationSec,
+		&i.StartedAt,
+		&i.StoppedAt,
+		&i.EmptySince,
+		&i.GptunnelID,
+		&i.WebUrl,
+		&i.Error,
+		&i.MessageID,
+		&i.Attempts,
+		&i.NextAt,
+		&i.ProcessingSince,
+		&i.FileDeletedAt,
+		&i.UpdatedAt,
+		&i.Reuploads,
+		&i.ReuploadAt,
+		&i.DoneAt,
+		&i.Summary,
+		&i.Language,
+		&i.TranscriptJson,
+		&i.ResultState,
+		&i.ResultAttempts,
+		&i.ResultNextAt,
+		&i.FileID,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.TranscriptText,
+		&i.FileStartedAt,
+		&i.SpeakersJson,
+		&i.Auto,
+	)
+	return i, err
+}
+
 const lockRecordings = `-- name: LockRecordings :exec
 SELECT pg_advisory_xact_lock(hashtext('room_recordings.start'))
 `

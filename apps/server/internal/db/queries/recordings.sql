@@ -138,6 +138,11 @@ RETURNING *;
 -- name: SetRecordingMessage :exec
 UPDATE room_recordings SET message_id = $2 WHERE id = $1;
 
+-- name: LockRecording :one
+-- The row under its lock for the rest of the transaction: the first chat card of a recording is
+-- posted once (recording.card).
+SELECT * FROM room_recordings WHERE id = $1 FOR UPDATE;
+
 -- name: ListRecordingFilesToDelete :many
 -- Local files no longer needed: done (once its audio was attached or given up), deleted, or
 -- failed / stuck and stopped (or last sent again) before `before` (7 days).
