@@ -328,6 +328,35 @@ func TestTrackPathReorders(t *testing.T) {
 	}
 }
 
+// A muted publication (the client's mute: the track disabled, LiveKit signals it) is never
+// speech, whatever its packets carry; unmuted, the same packets are.
+func TestTrackPathMuted(t *testing.T) {
+	var muted bool
+	tr := &trackRec{seg: newSegmenter(defaultSegConfig()), gate: 12, muted: func() bool { return muted }}
+	var c pathCounts
+	t0 := time.Unix(1_700_000_000, 0)
+	speech := bytes.Repeat([]byte{0x78}, 80)
+	var out []phrase
+	send := func(from, to int) {
+		for n := from; n < to; n++ {
+			out = append(out, tr.push(rtpIn{Seq: uint16(n), TS: uint32(n * frameSamples), SSRC: 7, //nolint:gosec // test numbers
+				At: t0.Add(time.Duration(n) * 20 * time.Millisecond), Payload: speech}, &c)...)
+		}
+	}
+	muted = true
+	send(0, 100)
+	out = append(out, tr.tick(t0.Add(5*time.Second), &c)...)
+	if len(out) != 0 || c.speech != 0 {
+		t.Fatalf("muted: %d phrases, %d speech packets", len(out), c.speech)
+	}
+	muted = false
+	send(100, 150)
+	out = append(out, tr.flush(&c)...)
+	if len(out) != 1 || ms(out[0].SpeechSamples) != 1000 {
+		t.Fatalf("unmuted: %d phrases %+v", len(out), out)
+	}
+}
+
 // BenchmarkPacketPath: the reader's per-packet work besides SRTP (ADR-0181 §9 budgets 10–30 µs
 // per packet in total): RTP parsing into one reused packet, the reorder buffer (with a swapped
 // pair every second), the gate and the segmenter; phrases are not written.

@@ -27,7 +27,7 @@ func (a *author) push(size int, step uint32) {
 	data := make([]byte, size)
 	data[0] = 0x78
 	p := packet{TS: a.ts, At: a.at, Data: data}
-	p.Speech = gateSpeech(size, a.gb, false, false)
+	p.Speech = gateSpeech(size, a.gb, false, false, false)
 	a.out = append(a.out, a.s.Push(p)...)
 	a.ts += step
 	a.at = a.at.Add(durationOf(int(step)))
@@ -51,26 +51,138 @@ func (a *author) dtx(d time.Duration) { // a DTX frame every 400 ms
 	}
 }
 
+// refresh: a disabled (muted) track as it comes in production — a 3-byte frame every 20 ms and
+// a 32-byte DTX refresh frame every 20160 samples (420 ms); the refresh frame is above the
+// 12-byte gate.
+func (a *author) refresh(d time.Duration) {
+	for range d / (20 * time.Millisecond) {
+		size := 3
+		if a.ts%(21*frameSamples) == 0 {
+			size = 32
+		}
+		a.push(size, frameSamples)
+	}
+}
+
 func ms(samples int) int64 { return durationOf(samples).Milliseconds() }
 
 func TestGateSpeech(t *testing.T) {
 	cases := []struct {
-		size        int
-		need, as    bool
-		want        bool
-		description string
+		size            int
+		need, as, muted bool
+		want            bool
+		description     string
 	}{
-		{80, false, false, true, "a speech-sized packet"},
-		{12, false, false, false, "at the gate: not speech"},
-		{13, false, false, true, "just above the gate"},
-		{1, false, true, false, "DTX even while LiveKit hears something"},
-		{80, true, false, false, "no DTX track: size alone is not enough"},
-		{80, true, true, true, "no DTX track with ActiveSpeakers"},
+		{80, false, false, false, true, "a speech-sized packet"},
+		{12, false, false, false, false, "at the gate: not speech"},
+		{13, false, false, false, true, "just above the gate"},
+		{1, false, true, false, false, "DTX even while LiveKit hears something"},
+		{80, true, false, false, false, "no DTX track: size alone is not enough"},
+		{80, true, true, false, true, "no DTX track with ActiveSpeakers"},
+		{80, false, false, true, false, "a muted publication"},
+		{80, true, true, true, false, "a muted publication LiveKit hears"},
 	}
 	for _, c := range cases {
-		if got := gateSpeech(c.size, 12, c.need, c.as); got != c.want {
-			t.Errorf("%s: gateSpeech(%d, need=%v, as=%v) = %v", c.description, c.size, c.need, c.as, got)
+		if got := gateSpeech(c.size, 12, c.need, c.as, c.muted); got != c.want {
+			t.Errorf("%s: gateSpeech(%d, need=%v, as=%v, muted=%v) = %v", c.description, c.size, c.need, c.as, c.muted, got)
 		}
+	}
+}
+
+// A muted track's DTX refresh frames (ADR-0181 §3.4, note of 2026-12-09): 30 s of them make no
+// phrase. Before the run rule every refresh frame was «speech», the 1 s gap never came and the
+// author got an endless chain of 20 s phrases of digital silence.
+func TestDTXRefreshIsNotSpeech(t *testing.T) {
+	a := newAuthor(t)
+	a.ts = 0 // the refresh frames on a 20160-sample grid
+	a.refresh(30 * time.Second)
+	a.out = append(a.out, a.s.Tick(a.at.Add(5*time.Second))...)
+	a.out = append(a.out, a.s.Flush()...)
+	if len(a.out) != 0 {
+		t.Fatalf("%d phrases of DTX refresh frames", len(a.out))
+	}
+
+	// The same stream with the run rule off (RECORDER_SPEECH_RUN=1): the bug reproduces.
+	old := newAuthor(t)
+	old.ts = 0
+	c := defaultSegConfig()
+	c.MinRun = 1
+	old.s = newSegmenter(c)
+	old.refresh(30 * time.Second)
+	kept := 0
+	for _, p := range old.out {
+		if !p.Short {
+			kept++
+		}
+	}
+	if kept == 0 {
+		t.Fatal("without the run rule the refresh frames should make phrases (the reproduction is off)")
+	}
+}
+
+// Speech between the refresh frames is still speech: the phrase starts with the preroll before
+// the first speech packet (the run's first packets are kept), its speech is only the speech,
+// and a refresh frame after it does not hold the phrase open.
+func TestSpeechAmongRefreshFrames(t *testing.T) {
+	a := newAuthor(t)
+	a.ts = 0
+	a.refresh(5 * time.Second)
+	speechAt := a.at
+	a.speak(time.Second)
+	a.refresh(5 * time.Second)
+	if len(a.out) != 1 {
+		t.Fatalf("phrases = %d, want 1", len(a.out))
+	}
+	p := a.out[0]
+	if p.Reason != closeGap || p.Short {
+		t.Fatalf("reason %q short %v", p.Reason, p.Short)
+	}
+	if got := ms(p.SpeechSamples); got != 1000 {
+		t.Errorf("speech = %d ms, want 1000 (refresh frames are not speech)", got)
+	}
+	if d := speechAt.Sub(p.StartedAt); d < 400*time.Millisecond || d > 420*time.Millisecond {
+		t.Errorf("started %v before the first speech packet, want ≈ 400 ms", d)
+	}
+	if got := ms(p.Samples); got < 1700 || got > 1740 { // 400 preroll + 1000 + 300 tail
+		t.Errorf("duration = %d ms, want ≈ 1700", got)
+	}
+}
+
+// The run rule: two packets above the gate are a burst, three are speech; a burst inside a
+// phrase is its silence (it does not hold the gap off).
+func TestSpeechRun(t *testing.T) {
+	a := newAuthor(t)
+	for range 20 { // bursts of two between silence: never a phrase, however many
+		a.quiet(100 * time.Millisecond)
+		a.push(80, frameSamples)
+		a.push(80, frameSamples)
+	}
+	a.quiet(2 * time.Second)
+	if len(a.out) != 0 || a.s.Open() {
+		t.Fatalf("bursts of two made %d phrases (open %v)", len(a.out), a.s.Open())
+	}
+	a.push(80, frameSamples)
+	a.push(80, frameSamples)
+	if a.s.Open() {
+		t.Fatal("a phrase opened before the run was long enough")
+	}
+	a.push(80, frameSamples)
+	if !a.s.Open() {
+		t.Fatal("a run of three did not open a phrase")
+	}
+	a.speak(time.Second)
+	// 800 ms later a burst: not speech, the phrase still closes 1 s after the speech.
+	a.quiet(800 * time.Millisecond)
+	a.push(80, frameSamples)
+	a.quiet(2 * time.Second)
+	if len(a.out) != 1 {
+		t.Fatalf("phrases = %d, want 1", len(a.out))
+	}
+	if got := ms(a.out[0].SpeechSamples); got != 1060 {
+		t.Errorf("speech = %d ms, want 1060 (the run and the second of speech)", got)
+	}
+	if got := ms(a.out[0].Samples); got < 1760 || got > 1780 { // 400 preroll + 1060 + 300 tail
+		t.Errorf("duration = %d ms, want ≈ 1760", got)
 	}
 }
 

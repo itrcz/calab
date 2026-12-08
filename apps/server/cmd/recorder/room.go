@@ -79,6 +79,7 @@ type trackRec struct {
 	gate     int                  // RECORDER_SIZE_GATE_BYTES
 	needAS   bool                 // the gate also needs LiveKit's ActiveSpeakers
 	near     func(time.Time) bool // the author was an active speaker around then (nil: never)
+	muted    func() bool          // the publication is muted now (nil: never)
 	bare     *atomic.Bool         // the room sends no audio: the segmenter keeps only times (nil: never)
 }
 
@@ -119,10 +120,13 @@ func (tr *trackRec) flush(c *pathCounts) []phrase {
 func (tr *trackRec) feed(rs []released, c *pathCounts) []phrase {
 	tr.seg.SetTimesOnly(tr.bare != nil && tr.bare.Load())
 	var out []phrase
+	// A muted publication still sends: the client disables the track and Opus DTX keeps
+	// refreshing the comfort noise with a frame above the gate every ~400 ms.
+	muted := tr.muted != nil && tr.muted()
 	for i := range rs {
 		x := &rs[i]
 		as := tr.near != nil && tr.near(x.At)
-		speech := gateSpeech(len(x.Data), tr.gate, tr.needAS, as)
+		speech := gateSpeech(len(x.Data), tr.gate, tr.needAS, as, muted)
 		late, bad, resyncs := tr.seg.Late, tr.seg.Malformed, tr.seg.Resyncs
 		out = append(out, tr.seg.Push(packet{TS: x.TS, At: x.At, Data: x.Data, Speech: speech, ActiveSpeaker: as,
 			Resync: x.Resync})...)
@@ -423,7 +427,8 @@ func (r *room) read(t *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp
 		meta.UserID = u
 	}
 	tr := &trackRec{sid: pub.SID(), identity: identity, meta: meta, seg: newSegmenter(r.m.cfg.seg),
-		gate: r.m.cfg.sizeGate, needAS: needAS, near: func(at time.Time) bool { return r.activeNear(identity, at) }, bare: &r.bare}
+		gate: r.m.cfg.sizeGate, needAS: needAS, near: func(at time.Time) bool { return r.activeNear(identity, at) },
+		muted: pub.IsMuted, bare: &r.bare}
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
