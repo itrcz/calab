@@ -336,7 +336,8 @@ export type SearchConversationsRequest = Message<"calaba.v1.SearchConversationsR
   to?: Timestamp | undefined;
 
   /**
-   * Chunks where one of them spoke or was in the voice (at most 50 ids).
+   * Chunks where one of them spoke; with VIEW_CONVERSATIONS in the room also where one of them was
+   * in the voice (at most 50 ids).
    *
    * @generated from field: repeated string people = 6;
    */

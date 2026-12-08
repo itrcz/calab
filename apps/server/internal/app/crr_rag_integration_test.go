@@ -121,12 +121,22 @@ func TestConversationRAGSearch(t *testing.T) {
 		t.Fatalf("carol finds unheard remarks: %v", r)
 	}
 
-	// Filters: people (an author or a listener of the chunk), the room, the start.
+	// Filters: people (an author of the chunk; a listener — with the room's bit), the room, the start.
 	if got := ragRemarks(ragSearch(t, bob, &v1.SearchConversationsRequest{Query: q.GetQuery(), People: []string{carol.id}})); !slices.EqualFunc(got, [][]string{{p[1].String()}}, slices.Equal) {
 		t.Errorf("bob by carol: %v", got)
 	}
-	if got := ragRemarks(ragSearch(t, bob, &v1.SearchConversationsRequest{Query: q.GetQuery(), People: []string{gus.id}})); len(got) != 3 {
-		t.Errorf("bob by the guest who listened: %v", got)
+	// A listener who said nothing is found by the room's bit only: readers by presence — bob who
+	// heard everything, carol who heard her remark — learn nobody's silent presence from the filter.
+	if got := ragRemarks(ragSearch(t, o, &v1.SearchConversationsRequest{Query: q.GetQuery(), People: []string{gus.id}})); len(got) != 3 {
+		t.Errorf("the owner by the guest who listened: %v", got)
+	}
+	for name, u := range map[string]*user{"bob": bob, "carol": carol} {
+		if r := ragSearch(t, u, &v1.SearchConversationsRequest{Query: q.GetQuery(), People: []string{gus.id}}); len(r.GetHits()) != 0 {
+			t.Errorf("%s by the guest who listened: %v", name, r)
+		}
+	}
+	if got := ragRemarks(ragSearch(t, carol, &v1.SearchConversationsRequest{Query: q.GetQuery(), People: []string{carol.id}})); !slices.EqualFunc(got, [][]string{{p[1].String()}}, slices.Equal) {
+		t.Errorf("carol by herself: %v", got)
 	}
 	if r := ragSearch(t, bob, &v1.SearchConversationsRequest{Query: q.GetQuery(), RoomId: uuid.NewString()}); len(r.GetHits()) != 0 {
 		t.Errorf("another room: %v", r)

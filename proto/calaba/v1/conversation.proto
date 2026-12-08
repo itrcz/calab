@@ -147,7 +147,8 @@ message SearchConversationsRequest {
   // Bound the start of a chunk (its first remark).
   google.protobuf.Timestamp from = 4;
   google.protobuf.Timestamp to = 5;
-  // Chunks where one of them spoke or was in the voice (at most 50 ids).
+  // Chunks where one of them spoke; with VIEW_CONVERSATIONS in the room also where one of them was
+  // in the voice (at most 50 ids).
   repeated string people = 6;
   // Hits, 1..50; 0 = 12.
   uint32 limit = 7;

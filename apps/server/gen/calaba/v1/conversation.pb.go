@@ -687,7 +687,8 @@ type SearchConversationsRequest struct {
 	// Bound the start of a chunk (its first remark).
 	From *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=from,proto3" json:"from,omitempty"`
 	To   *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=to,proto3" json:"to,omitempty"`
-	// Chunks where one of them spoke or was in the voice (at most 50 ids).
+	// Chunks where one of them spoke; with VIEW_CONVERSATIONS in the room also where one of them was
+	// in the voice (at most 50 ids).
 	People []string `protobuf:"bytes,6,rep,name=people,proto3" json:"people,omitempty"`
 	// Hits, 1..50; 0 = 12.
 	Limit         uint32 `protobuf:"varint,7,opt,name=limit,proto3" json:"limit,omitempty"`
