@@ -7,7 +7,7 @@ import { useRecordings } from '../../stores/recordings';
 import { useRooms } from '../../stores/rooms';
 
 /**
- * The recording mark of a room (ADR-0181 §6.7, §8): what the server says is recorded there
+ * The recording mark of a room (ADR-0181 §6.7, §8; not on sidebar room rows since 08.12 — only the phone voice strip): what the server says is recorded there
  * (Room.recording_mode), not a running meeting recording — that one is the red «● REC» (ADR-0025),
  * and while it shows, this mark steps aside (one recording signal per row). Static: no timers, no
  * animation; a leaf with primitive selectors, so a room update re-renders only it.
@@ -27,7 +27,7 @@ const LABEL = {
 
 const NOT_RECORDED = { noSlot: 'crr.mark.noSlot', failed: 'crr.mark.autoFailed' } as const;
 
-/** The glyph alone (a room row, the phone strip), with its meaning as the accessible name / tooltip. */
+/** The glyph alone (the phone voice strip), with its meaning as the accessible name / tooltip. */
 export function CrrMark({ roomId, className }: { roomId: string; className?: string }): ReactNode {
   const mode = useRecordingMode(roomId);
   const meeting = useRecordings((s) => !!s.byRoom[roomId]);
