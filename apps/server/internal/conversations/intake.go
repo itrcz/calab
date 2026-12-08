@@ -13,6 +13,8 @@ import (
 
 	"github.com/google/uuid"
 
+	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
@@ -61,10 +63,14 @@ var (
 	ErrOff = errors.New("conversations: continuous recording is off")
 	// errBadPhrase: the recorder sent something the API will never take.
 	errBadPhrase = errors.New("conversations: bad phrase")
+	// errModeChanging: a phrase of the lease's generation from a room no longer in mode A — the
+	// sweeper has not revoked the generation yet; sent again later, it is judged as its tail.
+	errModeChanging = errors.New("conversations: the room's recording mode is changing")
 )
 
 func (s *Service) intakeRoutes(mux httpx.Router) {
 	mux.Handle("PUT "+recorderwire.PhrasesPath+"{id}", http.HandlerFunc(s.servePhrase))
+	mux.Handle("POST "+recorderwire.SpeechPath+"{id}", http.HandlerFunc(s.serveSpeech))
 }
 
 // servePhrase: PUT /api/internal/recorder/phrases/{id} (ADR-0181 §3.6) — 201 stored, 200 already
@@ -90,6 +96,9 @@ func (s *Service) servePhrase(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errBadPhrase):
 		metricReceived.WithLabelValues("rejected").Inc()
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+	case errors.Is(err, errModeChanging):
+		metricReceived.WithLabelValues("later").Inc()
+		http.Error(w, "the room's recording mode is changing, try again later", http.StatusServiceUnavailable)
 	case err != nil:
 		metricReceived.WithLabelValues("error").Inc()
 		slog.ErrorContext(r.Context(), "crr: phrase intake", "phrase", p.ID, "room", p.Room, "err", err)
@@ -153,6 +162,21 @@ func PhraseKey(ws, conversation, phrase uuid.UUID, started time.Time) string {
 	return fmt.Sprintf("crr/%s/%s/%s/%s.ogg", ws, started.UTC().Format("2006-01"), conversation, phrase)
 }
 
+// continuous reports whether a room is in mode A now (crr.Mode in its workspace's Env).
+func (s *Service) continuous(ctx context.Context, room sqlc.Room) (bool, error) {
+	if room.WorkspaceID == nil {
+		return false, nil
+	}
+	w, err := s.db.Q.GetWorkspace(ctx, *room.WorkspaceID)
+	if db.IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return crr.RoomMode(room, s.policy.EnvOf(ctx, w)) == v1.RecordingMode_RECORDING_MODE_CONTINUOUS, nil
+}
+
 // Intake stores a phrase (ADR-0181 §3.6, §4, §5.4, §7): fenced by the room's lease, attached to
 // the room's conversation (or one is opened), its audio in the workspace's files store and
 // quota. created=false: the phrase was already stored (idempotent by id).
@@ -177,6 +201,13 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 	if p.Generation > lease.Generation || (p.Generation < lease.Generation && !p.StartedAt.Before(lease.UpdatedAt)) {
 		return false, ErrStale
 	}
+	// Phrases come only from mode A (ADR-0181 addendum 2026-12-08): a meeting's recorder reports
+	// speech times and never audio — a recorder that ignored no_audio would otherwise open a
+	// conversation from a meeting. A lease without audio takes no phrase at all (its tails
+	// included).
+	if !lease.Audio {
+		return false, ErrStale
+	}
 	room, err := s.db.Q.GetRoom(ctx, p.Room)
 	if db.IsNotFound(err) || (err == nil && room.WorkspaceID == nil) {
 		return false, ErrStale
@@ -185,6 +216,17 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 		return false, err
 	}
 	ws := *room.WorkspaceID
+	// The room itself must be in mode A now; a tail of an older generation (started before the
+	// recording was switched off, the lease revoked) is kept as before.
+	if p.Generation == lease.Generation {
+		on, err := s.continuous(ctx, room)
+		if err != nil {
+			return false, err
+		}
+		if !on {
+			return false, errModeChanging
+		}
+	}
 	var author *uuid.UUID
 	kind, external := p.Kind, false
 	if p.Kind == "user" {

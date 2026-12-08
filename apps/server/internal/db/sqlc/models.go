@@ -950,6 +950,7 @@ type CrrRoomLease struct {
 	LeaseUntil *time.Time
 	OffAt      *time.Time
 	UpdatedAt  time.Time
+	Audio      bool
 }
 
 type Department struct {
@@ -1749,6 +1750,8 @@ type RoomRecording struct {
 	FileStartedAt   *time.Time
 	SpeakersJson    []byte
 	Auto            bool
+	SpeechCoveredMs int32
+	SpeechSource    string
 }
 
 type RoomRecordingPolicyLog struct {
@@ -1768,6 +1771,22 @@ type RoomRecordingSpeech struct {
 	StartMs     int32
 	EndMs       int32
 	ReportedAt  time.Time
+}
+
+type RoomRecordingTrackBatch struct {
+	RecordingID uuid.UUID
+	BatchID     uuid.UUID
+	CoveredMs   int32
+}
+
+type RoomRecordingTrackSpeech struct {
+	RecordingID uuid.UUID
+	Identity    string
+	Kind        string
+	UserID      *uuid.UUID
+	SipCallID   *uuid.UUID
+	StartMs     int32
+	EndMs       int32
 }
 
 type Session struct {

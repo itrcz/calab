@@ -19,7 +19,7 @@ var (
 	metricAgents = promauto.NewGauge(prometheus.GaugeOpts{Name: "calaba_crr_agents",
 		Help: "Recorders connected to this replica."})
 	metricReceived = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_phrases_received_total",
-		Help: "Phrase uploads by result: stored, duplicate, no_quota (stored, audio kept only until recognized), stale, rejected, error."},
+		Help: "Phrase uploads by result: stored, duplicate, no_quota (stored, audio kept only until recognized), stale, rejected, later (the room is leaving mode A), error."},
 		[]string{"result"})
 	metricQueueDepth = promauto.NewGauge(prometheus.GaugeOpts{Name: "calaba_crr_asr_queue_depth",
 		Help: "Phrases waiting for recognition (pending or leased)."})
@@ -41,10 +41,13 @@ var (
 		Help: "Conversation summaries by result: ok, short (no summary needed), no_ai, retry, failed."}, []string{"result"})
 	metricConversations = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_conversations_total",
 		Help: "Conversations opened and closed."}, []string{"event"})
+	metricSpans = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_speech_spans_total",
+		Help: "Speech spans of recorded meetings (ADR-0181 addendum 2026-12-08) by result: stored, duplicate, outside (no recording then), unknown (not a person, or a phone line that is not recorded or has no call), stale."},
+		[]string{"result"})
 )
 
 func init() {
-	for _, r := range []string{"stored", "duplicate", "no_quota", "stale", "rejected", "error"} {
+	for _, r := range []string{"stored", "duplicate", "no_quota", "stale", "rejected", "later", "error"} {
 		metricReceived.WithLabelValues(r)
 	}
 	for _, r := range []string{"done", "failed", "skipped", "retry", "suspect"} {
@@ -52,6 +55,9 @@ func init() {
 	}
 	for _, r := range []string{"ok", "short", "no_ai", "retry", "failed"} {
 		metricSummaries.WithLabelValues(r)
+	}
+	for _, r := range []string{"stored", "duplicate", "outside", "unknown", "stale"} {
+		metricSpans.WithLabelValues(r)
 	}
 }
 

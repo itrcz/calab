@@ -24,6 +24,7 @@ func TestValidateCRRPipeline(t *testing.T) {
 		"CRR_ASR_CONCURRENCY":  {CRRASRConcurrency: 65},
 		"CRR_ASR_MAX_LAG":      {CRRASRMaxLag: time.Second},
 		"CRR_CONVERSATION_GAP": {CRRConversationGap: 4 * time.Hour},
+		"CRR_MEETING_SPEECH":   {CRRMeetingSpeech: "maybe"},
 	} {
 		if err := c.validateCRR(); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", name, err)
@@ -31,5 +32,12 @@ func TestValidateCRRPipeline(t *testing.T) {
 	}
 	if (&Config{CRRASR: "off"}).CRRASROn() {
 		t.Error("CRR_ASR=off is on")
+	}
+	// CRR_MEETING_SPEECH (ADR-0181 addendum 2026-12-08): off by default, shadow, on.
+	for in, want := range map[string]string{"": MeetingSpeechOff, "off": MeetingSpeechOff, " Shadow ": MeetingSpeechShadow,
+		"on": MeetingSpeechOn, "true": MeetingSpeechOn} {
+		if got, ok := (&Config{CRRMeetingSpeech: in}).CRRMeetingSpeechMode(); !ok || got != want {
+			t.Errorf("CRR_MEETING_SPEECH=%q: %q %v", in, got, ok)
+		}
 	}
 }

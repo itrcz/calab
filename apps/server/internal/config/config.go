@@ -262,6 +262,12 @@ type Config struct {
 	CRRASRMaxLag       time.Duration `env:"CRR_ASR_MAX_LAG" envDefault:"6h"`
 	CRRConversationGap time.Duration `env:"CRR_CONVERSATION_GAP" envDefault:"10m"`
 	CRRSummaryModel    string        `env:"CRR_SUMMARY_MODEL"`
+	// CRR_MEETING_SPEECH: off (default) | shadow | on — the recorder for recordings of ADR-0025
+	// (ADR-0181 addendum 2026-12-08): while a room is recorded the recorder is in it and reports
+	// only who spoke when (no audio outside mode A). shadow: the times are kept, the speakers are
+	// still named by the clients' reports (both matches are logged and counted); on: by the
+	// recorder's times when they cover the recording. Needs CRR_ENABLED (and CRR_WORKSPACES).
+	CRRMeetingSpeech string `env:"CRR_MEETING_SPEECH" envDefault:"off"`
 	// TasksDueTZ: the IANA zone whose 09:00 the due notices of tasks go out at (ADR-0089).
 	TasksDueTZ             string `env:"TASKS_DUE_TZ" envDefault:"Europe/Moscow"`
 	RecordingMaxConcurrent int    `env:"RECORDING_MAX_CONCURRENT" envDefault:"3"`
