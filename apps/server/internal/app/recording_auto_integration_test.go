@@ -4,7 +4,9 @@ package app_test
 
 import (
 	"context"
+	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -285,6 +287,23 @@ func TestMeetingAutorecordLimits(t *testing.T) {
 		r := e.GetRoomRecording()
 		return r.GetRoomId() == rid && r.GetState() == v1.RoomRecordingState_ROOM_RECORDING_STATE_NO_SLOT && r.GetRecordingId() == ""
 	})
+	// The chat gets one line «Запись не началась» per call: the retry a minute later is silent.
+	skippedLines := func() int {
+		var n int
+		if err := testDB.Pool.QueryRow(context.Background(), `SELECT count(*) FROM messages WHERE room_id = $1 AND kind = 'system' AND payload ? 'autorecordSkipped'`, rid).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := skippedLines(); n != 1 {
+		t.Fatalf("no-slot lines after the first attempt: %d", n)
+	}
+	if res := autoStart(t, rid); res != recording.AutoNoSlot {
+		t.Fatalf("no slot again: %q", res)
+	}
+	if n := skippedLines(); n != 1 {
+		t.Fatalf("no-slot lines after the retry: %d", n)
+	}
 	sqlExec(t, `DELETE FROM room_recordings WHERE id = ANY($1::uuid[])`, others)
 
 	// A minute later the worker tries again and starts it.
@@ -456,5 +475,49 @@ func TestMeetingAutorecordStops(t *testing.T) {
 	}
 	if _, _, ok := activeRec(t, rid); ok {
 		t.Fatal("an autorecord after 5 failures in the call")
+	}
+}
+
+// TestRecordingCardAutoBackfill: migration 00180 puts "auto" on the cards (and forwarded copies)
+// of autorecords posted before the flag, and touches nothing else.
+func TestRecordingCardAutoBackfill(t *testing.T) {
+	o, _, ws, room := setupTeam(t)
+	rid := room.GetId()
+	card := func(nonce string) string {
+		id := send(t, o, rid, "x", nonce).GetId()
+		sqlExec(t, `UPDATE messages SET kind = 'system', content = '', payload = '{"recording":{"recordingId":"r","status":"RECORDING_STATUS_DONE"}}' WHERE id = $1`, id)
+		return id
+	}
+	rec := func(msg string, auto bool) {
+		sqlExec(t, `INSERT INTO room_recordings (workspace_id, room_id, status, file, auto, message_id) VALUES ($1, $2, 'done', 'x.mp4', $3, $4)`, ws.GetId(), rid, auto, msg)
+	}
+	oldAuto, manual, flagged := card("bf1"), card("bf2"), card("bf3")
+	rec(oldAuto, true)
+	rec(manual, false)
+	rec(flagged, true)
+	sqlExec(t, `UPDATE messages SET payload = '{"recording":{"recordingId":"r","auto":true}}' WHERE id = $1`, flagged)
+	copyID := send(t, o, rid, "x", "bf4").GetId()
+	sqlExec(t, `UPDATE messages SET kind = 'system', content = '', payload = '{"recording":{"recordingId":"r"}}', forwarded_from = $2, forward_sent_at = now() WHERE id = $1`, copyID, oldAuto)
+
+	raw, err := os.ReadFile("../db/migrations/00180_recording_card_auto_backfill.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up := strings.SplitN(strings.SplitN(string(raw), "-- +goose Up", 2)[1], "-- +goose Down", 2)[0]
+	sqlExec(t, up)
+	sqlExec(t, up) // idempotent
+
+	auto := func(id string) string {
+		var v *string
+		if err := testDB.Pool.QueryRow(context.Background(), `SELECT payload -> 'recording' ->> 'auto' FROM messages WHERE id = $1`, id).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		if v == nil {
+			return ""
+		}
+		return *v
+	}
+	if auto(oldAuto) != "true" || auto(copyID) != "true" || auto(flagged) != "true" || auto(manual) != "" {
+		t.Fatalf("backfill: old %q copy %q flagged %q manual %q", auto(oldAuto), auto(copyID), auto(flagged), auto(manual))
 	}
 }
