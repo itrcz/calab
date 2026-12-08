@@ -90,6 +90,9 @@ type args struct {
 	URL string `json:"url"`
 	// conversation: a recorded conversation (ADR-0181 addendum)
 	Conversation string `json:"conversation"`
+	// conversations_search (ADR-0186 step 4): the query; people: me, ids, names
+	Query  string   `json:"query"`
+	People []string `json:"people"`
 	// ADR-0175: board projects (create_task, update_task, list_tasks; the project tool)
 	Project *string `json:"project"`
 	Name    string  `json:"name"`
@@ -325,6 +328,16 @@ var toolDefs = []tool{
 		"limit":        map[string]any{"type": "integer", "description": "remarks, 1-1000, default 300"},
 		"cursor":       str("next remarks"),
 	})), readConversation},
+	// ADR-0186 step 4: the archive by words; the agent's own model answers from the remarks found.
+	{def("conversations_search", "Search my recorded voice-room conversations: matching remarks (time, who, text), best first, with the conversation id for conversation. Answer from them yourself. Same permission as conversations.", schema([]string{"query"}, map[string]any{
+		"query":     str("what to find, plain words"),
+		"from":      str("ISO 8601"),
+		"to":        str("ISO 8601"),
+		"room":      str("voice room id or name"),
+		"people":    strs("who spoke or listened: me, ids, names"),
+		"workspace": str("workspace id"),
+		"limit":     map[string]any{"type": "integer", "description": "1-20, default 10"},
+	})), searchConversations},
 }
 
 var (

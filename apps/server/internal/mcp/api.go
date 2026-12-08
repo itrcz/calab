@@ -65,6 +65,7 @@ var innerRoutes = []string{
 	"POST /api/boards/{id}/projects",
 	"POST /api/boards/{id}/tasks",
 	"POST /api/checklists/{id}/items",
+	"POST /api/conversations/search", // conversations_search (ADR-0186 step 4): with the person's grant
 	"POST /api/dms",
 	"POST /api/dms/{id}/files", // upload_attachment: a DM
 	"POST /api/events/{id}/comments",
