@@ -116,6 +116,10 @@ func (s *Service) nameSpeakers(ctx context.Context, rec sqlc.RoomRecording, segs
 	}
 	if out.Source != "" {
 		metricSpeechSource.WithLabelValues(out.Source).Inc()
+	}
+	// With CRR_MEETING_SPEECH off there is only the clients' timeline: speech_source stays ''
+	// (nothing to compare), no write per recording.
+	if out.Source != "" && s.meetingSpeechMode() != meetingSpeechOff {
 		if err := db.GuardExec(ctx, s.db, func(guarded *sqlc.Queries) error {
 			return guarded.SetRecordingSpeechSource(ctx, sqlc.SetRecordingSpeechSourceParams{ID: rec.ID, SpeechSource: out.Source})
 		}); err != nil {

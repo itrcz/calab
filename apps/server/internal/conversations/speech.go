@@ -216,7 +216,9 @@ func (s *Service) IntakeSpeech(ctx context.Context, b speechBatch) (created bool
 		stored, created = 0, false
 		clear(hit)
 		for _, rec := range recs {
-			lo, hi := rec.StartedAt, now
+			// A recording in progress ends «now» — on the recorder's clock too, which may run
+			// ahead of the API's (b.To ≤ now + maxClockAhead): its last spans are not cut off.
+			lo, hi := rec.StartedAt, maxTime(now, b.To)
 			if rec.StoppedAt != nil {
 				hi = *rec.StoppedAt
 			}
