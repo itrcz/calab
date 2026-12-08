@@ -108,14 +108,17 @@ func TestAutorecordGivesUp(t *testing.T) {
 	if err != nil || f.Failures != 5 {
 		t.Fatalf("failures: %d %v", f.Failures, err)
 	}
-	// The worker's own pass may give up first (it runs in the background): forget its notice.
+	// The background passes (the joins' autostarts, the worker) may give up before our call, even
+	// between the Del and the call: they take the notice and ours is silent. Either way the notice
+	// goes out once, so count the metric instead of insisting that the call was ours.
 	if err := testRedis.Do(ctx, testRedis.B().Del().Key(redisx.Key("rec:autofail:"+rid)).Build()).Error(); err != nil {
 		t.Fatal(err)
 	}
 	gaveUp := autostartMetric(t, recording.AutoGaveUp)
-	if res := autoStart(t, rid); res != recording.AutoGaveUp {
+	if res := autoStart(t, rid); res != recording.AutoGaveUp && res != "" {
 		t.Fatalf("5 failures: %q", res)
 	}
+	waitFor(t, "gave_up metric", func() bool { return autostartMetric(t, recording.AutoGaveUp) >= gaveUp+1 })
 	g.wait("ROOM_RECORDING AUTO_FAILED", func(e *v1.DispatchEvent) bool {
 		r := e.GetRoomRecording()
 		return r.GetRoomId() == rid && r.GetState() == v1.RoomRecordingState_ROOM_RECORDING_STATE_AUTO_FAILED && r.GetRecordingId() == ""
