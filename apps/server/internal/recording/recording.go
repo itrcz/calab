@@ -85,8 +85,10 @@ type Service struct {
 	wake   chan struct{}
 	token  string       // this instance's worker lock token
 	phone  *PhoneConfig // phone call recording (ADR-0131, SetPhone); nil = off
-	// autoBusy / autoWG: the autostarts running in this process (auto.go).
-	autoBusy sync.Map
+	// autoMu / autoBusy / autoWG: the autostarts running in this process (auto.go); autoBusy
+	// maps a room to «run once more» (a request came while its start was running).
+	autoMu   sync.Mutex
+	autoBusy map[uuid.UUID]bool
 	autoWG   sync.WaitGroup
 	// journal: the call journal hears of a phone recording's progress (ADR-0137; SetJournal).
 	journal JournalSink
