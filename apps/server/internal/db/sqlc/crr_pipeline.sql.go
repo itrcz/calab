@@ -883,6 +883,17 @@ func (q *Queries) CrrLiveLeases(ctx context.Context) ([]CrrLiveLeasesRow, error)
 	return items, nil
 }
 
+const crrLockQuota = `-- name: CrrLockQuota :exec
+SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// The workspace's quota row, locked before any conversation row an intake writes: the order of
+// Reserve (quota) then the attach (conversation), of retention and of uploads.
+func (q *Queries) CrrLockQuota(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, crrLockQuota, id)
+	return err
+}
+
 const crrLockRoom = `-- name: CrrLockRoom :exec
 
 SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 81))
