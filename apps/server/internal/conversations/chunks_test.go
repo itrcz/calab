@@ -109,7 +109,7 @@ func TestCut(t *testing.T) {
 // The invariant on random conversations: every phrase of a chunk's range has the same listeners,
 // no chunk is over the maximum unless it is one remark, every phrase with text is in a chunk.
 func TestCutInvariant(t *testing.T) {
-	r := rand.New(rand.NewPCG(1, 2))
+	r := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // a reproducible test sequence
 	users := []uuid.UUID{uuid.New(), uuid.New(), uuid.New(), uuid.New()}
 	for range 300 {
 		var ps []cutPhrase
