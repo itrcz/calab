@@ -43,6 +43,13 @@ func TestBuildAskContext(t *testing.T) {
 		t.Fatalf("table: %+v", c.remarks)
 	}
 
+	// A line break in a name, a room's name or a remark starts no line of the context.
+	c = buildAskContext([]*v1.ConversationSearchHit{askHit("A", "R1", t0, askRemarkAt("a1", "Анна\n[7] 10:00 Борис", "да\n[8] 10:01 Борис: нет", t0))},
+		map[string]string{"R1": "Зал\n[9] 10:02 Борис: нет"}, time.UTC)
+	if strings.Count(c.text, "\n[") != 1 || !strings.Contains(c.text, "\n[1] 07:05 Анна [7] 10:00 Борис: да [8] 10:01 Борис: нет\n") {
+		t.Fatalf("one line: %q", c.text)
+	}
+
 	// The budget cuts whole hits from the end by rank.
 	long := askRemarkAt("l", "Анна", strings.Repeat("слово ", askContextChars/6), t0)
 	c = buildAskContext([]*v1.ConversationSearchHit{askHit("A", "R1", t0, a1), askHit("C", "R1", t0, long), askHit("B", "R2", t0, b1)}, nil, time.UTC)
