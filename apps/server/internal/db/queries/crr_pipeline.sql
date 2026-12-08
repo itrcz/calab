@@ -187,8 +187,9 @@ LIMIT sqlc.arg('lim');
 SELECT * FROM crr_phrases WHERE conversation_id = $1 ORDER BY started_at, id;
 
 -- name: CrrSetTranscript :exec
--- The transcript is assembled; next: summarizing (next_at = now) or done (no summary).
-UPDATE crr_conversations SET transcript_text = sqlc.arg('transcript_text'), status = sqlc.arg('status')::text,
+-- The transcript is assembled; next: summarizing (next_at = now) or done (no summary). Its chunks
+-- are cut again (a late phrase re-assembles it: ADR-0186 §1).
+UPDATE crr_conversations SET transcript_text = sqlc.arg('transcript_text'), status = sqlc.arg('status')::text, chunked_at = NULL,
     attempts = 0, next_at = CASE WHEN sqlc.arg('status')::text = 'summarizing' THEN now() END
 WHERE id = sqlc.arg('id') AND status = 'transcribing';
 

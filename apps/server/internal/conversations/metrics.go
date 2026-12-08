@@ -12,6 +12,11 @@ import (
 // The API's metrics of continuous recording (ADR-0181 §11); the recorder exports its own
 // (rooms, tracks, room and speech seconds, phrases by result, spool).
 var (
+	metricChunkPasses = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_chunk_conversations_total",
+		Help: "Conversations cut into RAG chunks (ADR-0186), by result: ok, error."}, []string{"result"})
+	metricChunks = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_chunks_total",
+		Help: "RAG chunks by result of a cut: new, kept (unchanged on a re-cut), gone (replaced or vanished), short (new, under 200 characters)."},
+		[]string{"result"})
 	metricLeased = promauto.NewGauge(prometheus.GaugeOpts{Name: "calaba_crr_leased_rooms",
 		Help: "Rooms a recorder holds a live lease of (the sweeping replica's view)."})
 	metricUnowned = promauto.NewGauge(prometheus.GaugeOpts{Name: "calaba_crr_unowned_rooms",

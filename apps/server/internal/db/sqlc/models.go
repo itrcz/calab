@@ -892,6 +892,22 @@ type CrrAgent struct {
 	NoAudio  bool
 }
 
+type CrrChunk struct {
+	ID             uuid.UUID
+	ConversationID uuid.UUID
+	WorkspaceID    uuid.UUID
+	RoomID         uuid.UUID
+	FirstPhraseID  uuid.UUID
+	LastPhraseID   uuid.UUID
+	StartedAt      time.Time
+	LastStartedAt  time.Time
+	EndedAt        time.Time
+	Remarks        int32
+	Chars          int32
+	TextHash       []byte
+	Tsv            interface{}
+}
+
 type CrrConversation struct {
 	ID             uuid.UUID
 	WorkspaceID    uuid.UUID
@@ -912,6 +928,7 @@ type CrrConversation struct {
 	CreatedAt      time.Time
 	Attempts       int16
 	NextAt         *time.Time
+	ChunkedAt      *time.Time
 }
 
 type CrrPhrase struct {

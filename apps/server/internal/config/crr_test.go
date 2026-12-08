@@ -25,6 +25,7 @@ func TestValidateCRRPipeline(t *testing.T) {
 		"CRR_ASR_MAX_LAG":      {CRRASRMaxLag: time.Second},
 		"CRR_CONVERSATION_GAP": {CRRConversationGap: 4 * time.Hour},
 		"CRR_MEETING_SPEECH":   {CRRMeetingSpeech: "maybe"},
+		"CRR_RAG":              {CRRRAG: "maybe"},
 	} {
 		if err := c.validateCRR(); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", name, err)
@@ -39,5 +40,16 @@ func TestValidateCRRPipeline(t *testing.T) {
 		if got, ok := (&Config{CRRMeetingSpeech: in}).CRRMeetingSpeechMode(); !ok || got != want {
 			t.Errorf("CRR_MEETING_SPEECH=%q: %q %v", in, got, ok)
 		}
+	}
+	// CRR_RAG (ADR-0186 §8): off by default; on only in the workspaces of CRR_WORKSPACES — an
+	// empty list is nowhere.
+	ws := "0193a6a8-7c4b-7000-8000-000000000001"
+	for _, c := range []Config{{CRRWorkspaces: []string{ws}}, {CRRRAG: "on"}, {CRRRAG: "off", CRRWorkspaces: []string{ws}}} {
+		if got := c.CRRRAGWorkspaces(); len(got) != 0 {
+			t.Errorf("CRR_RAG=%q CRR_WORKSPACES=%v: %v", c.CRRRAG, c.CRRWorkspaces, got)
+		}
+	}
+	if got := (&Config{CRRRAG: "on", CRRWorkspaces: []string{ws}}).CRRRAGWorkspaces(); len(got) != 1 || got[0].String() != ws {
+		t.Errorf("CRR_RAG=on: %v", got)
 	}
 }
