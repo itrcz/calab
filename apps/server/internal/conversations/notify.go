@@ -57,15 +57,16 @@ func (s *Service) notify(ctx context.Context, byPerson bool, ids []uuid.UUID) {
 }
 
 // NotifyDeleted publishes ROOM_CONVERSATION {deleted} for a conversation a person deleted (its
-// row as it was). Its presence and remarks go with it: its participant_ids (authors and those
-// present) stand for its people, all without the status — a deletion needs none.
-func (s *Service) NotifyDeleted(ctx context.Context, c sqlc.CrrConversation) {
+// row as it was). people: those who heard any of it (hearers, asked before the deletion — its
+// presence and remarks go with it), all without the status — a deletion needs none. Not its
+// participant_ids: who was in the voice and heard nothing never saw it.
+func (s *Service) NotifyDeleted(ctx context.Context, c sqlc.CrrConversation, people []uuid.UUID) {
 	if s.Events == nil {
 		return
 	}
 	ctx, done := events.Detached(ctx, notifyTimeout)
 	defer done()
-	s.publish(ctx, c, true, nil, c.ParticipantIds)
+	s.publish(ctx, c, true, nil, people)
 }
 
 // hearers splits the people of conversation id by what they heard: every remark (full) or a part

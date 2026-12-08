@@ -241,9 +241,11 @@ func (x Row) Proto(me uuid.UUID) *v1.Conversation {
 	case v1.ConversationAccess_CONVERSATION_ACCESS_PARTIAL:
 		// Only the bounds of what they heard (ADR-0181 §6.4): not when the whole began or ended,
 		// nor whether it still goes on — no status, and the end is that of the last remark heard
-		// whether the conversation is open or not.
-		out.Status, out.EndedAt = v1.ConversationStatus_CONVERSATION_STATUS_UNSPECIFIED, nil
+		// whether the conversation is open or not. Without a heard span (HeardSpan is NULL for a
+		// partial reader only where they manage the room's recordings, Times) the times and the
+		// status of the whole stay: they are that reader's by MANAGE_RECORDINGS.
 		if x.heardStart != nil && x.heardEnd != nil && x.heardSpeech != nil {
+			out.Status = v1.ConversationStatus_CONVERSATION_STATUS_UNSPECIFIED
 			out.StartedAt, out.EndedAt, out.SpeechMs = timestamppb.New(*x.heardStart), timestamppb.New(*x.heardEnd), *x.heardSpeech
 		}
 		people := x.authors
@@ -614,6 +616,12 @@ func (s *Service) deleteConversation(w http.ResponseWriter, r *http.Request) err
 			return httpx.Unavailable(errors.New("crr: some audio could not be deleted"))
 		}
 	} else {
+		// Its people, while its presence and remarks are still there: who heard nothing of it
+		// must not learn that it was (ADR-0181 §6.4).
+		full, partial, herr := s.hearers(ctx, c.ID)
+		if herr != nil { // the bit holders still learn of it; the people reload on open
+			slog.WarnContext(ctx, "crr: conversation event audience", "conversation", c.ID, "err", herr)
+		}
 		gone, err := s.deleteByPerson(ctx, c, actor, what)
 		if err != nil {
 			return err
@@ -621,7 +629,7 @@ func (s *Service) deleteConversation(w http.ResponseWriter, r *http.Request) err
 		if !gone {
 			return httpx.NotFound("conversation") // deleted by someone else meanwhile
 		}
-		s.NotifyDeleted(ctx, c)
+		s.NotifyDeleted(ctx, c, append(full, partial...))
 	}
 	w.WriteHeader(http.StatusNoContent)
 	return nil

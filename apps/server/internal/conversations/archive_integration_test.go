@@ -142,6 +142,34 @@ func TestArchiveVisibility(t *testing.T) {
 		}
 	}
 
+	// What a partial reader is shown (ADR-0181 §6.4): the bounds of what they heard and no status;
+	// one who also manages the room's recordings keeps the times and the status of the whole.
+	shown := func(v Viewer) *v1.Conversation {
+		var a args
+		b := v.Bind(a.add)
+		rows, err := e.d.Pool.Query(e.ctx, "SELECT "+Columns(b)+" FROM crr_conversations c"+b.HeardSpan("c")+" WHERE c.id = "+a.add(f.conv), a.vals...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := pgx.CollectRows(rows, ScanRow)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("rows %d: %v", len(list), err)
+		}
+		return list[0].Proto(v.User)
+	}
+	var started, ended time.Time
+	if err := e.d.Pool.QueryRow(e.ctx, `SELECT started_at, ended_at FROM crr_conversations WHERE id = $1`, f.conv).Scan(&started, &ended); err != nil {
+		t.Fatal(err)
+	}
+	if c := shown(member(e.room, f.carol, view, false, false)); c.GetStatus() != v1.ConversationStatus_CONVERSATION_STATUS_UNSPECIFIED ||
+		!c.GetStartedAt().AsTime().Equal(started.Add(9*time.Minute)) || !c.GetEndedAt().AsTime().Equal(started.Add(29*time.Minute+5*time.Second)) || c.GetSpeechMs() != 10000 {
+		t.Errorf("a partial reader: %v", c)
+	}
+	if c := shown(member(e.room, f.carol, view, false, true)); c.GetAccess() != v1.ConversationAccess_CONVERSATION_ACCESS_PARTIAL ||
+		c.GetStatus() != v1.ConversationStatus_CONVERSATION_STATUS_DONE || !c.GetStartedAt().AsTime().Equal(started) || !c.GetEndedAt().AsTime().Equal(ended) || c.GetSpeechMs() != 20000 {
+		t.Errorf("a partial reader who manages the recordings: %v", c)
+	}
+
 	// A deleted conversation is nobody's, the bit's neither (its remarks are gone with it in
 	// practice: DeleteConversations; the rule does not rely on that).
 	e.exec(`UPDATE crr_conversations SET deleted_at = now() WHERE id = $1`, f.conv)
@@ -234,14 +262,19 @@ func TestArchiveNotify(t *testing.T) {
 	if got, gotP, wantP := sorted(rc.GetAudience()), sorted(rc.GetPartialAudience()), strs(f.carol, f.erin, f.frank); !slices.Equal(got, full) || !slices.Equal(gotP, wantP) {
 		t.Fatalf("by a person: audience %v partial %v, want %v %v", got, gotP, full, wantP)
 	}
-	// A deletion: its participant_ids, all as partial (no status needed).
+	// A deletion: those who heard any of it, all as partial (no status needed); dave, in the voice
+	// and in participant_ids, heard nothing and learns nothing.
 	row, err := e.s.db.Q.CrrGetConversation(e.ctx, f.conv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.s.NotifyDeleted(e.ctx, row)
+	hf, hp, err := e.s.hearers(e.ctx, f.conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.s.NotifyDeleted(e.ctx, row, append(hf, hp...))
 	rc = rec.evs[2].GetRoomConversation()
-	if gotP, wantP := sorted(rc.GetPartialAudience()), strs(e.alice, f.carol, f.dave, f.erin, f.frank, e.bob); len(rc.GetAudience()) != 0 || !slices.Equal(gotP, wantP) || !rc.GetConversation().GetDeleted() {
+	if gotP, wantP := sorted(rc.GetPartialAudience()), strs(e.alice, f.carol, f.erin, f.frank, e.bob); len(rc.GetAudience()) != 0 || !slices.Equal(gotP, wantP) || !rc.GetConversation().GetDeleted() {
 		t.Fatalf("deleted: audience %v partial %v, want none %v", rc.GetAudience(), gotP, wantP)
 	}
 }
