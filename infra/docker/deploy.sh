@@ -53,24 +53,24 @@ elif [[ -n "$(docker compose --profile sip ps -q sip 2>/dev/null)" ]]; then
   docker compose --profile sip rm -sf sip
 fi
 
-# Continuous room recorder (ADR-0181): profile recorder in one of two modes. API (stage 4): API_URL +
+# Continuous room recorder (ADR-0181): profile recorder in one of two modes. API (stage 4): RECORDER_API_URL +
 # RECORDER_AGENT_TOKEN (rooms and phrases go through the API; its own spool volume, so prototype
 # phrases on recorder_spool are never uploaded). Prototype (stage 1): CRR_WORKSPACES + CRR_ROOMS
 # (required: the recorder refuses to start without the room list and would only restart in a loop).
 # Both at once is ambiguous, so it is refused.
-if [[ -n "${API_URL:-}" || -n "${RECORDER_AGENT_TOKEN:-}" ]] && [[ -n "${CRR_WORKSPACES:-}" ]]; then
-  echo "recorder: both API mode (API_URL/RECORDER_AGENT_TOKEN) and prototype mode (CRR_WORKSPACES) are set in .env; keep one" >&2
+if [[ -n "${RECORDER_API_URL:-}" || -n "${RECORDER_AGENT_TOKEN:-}" ]] && [[ -n "${CRR_WORKSPACES:-}" ]]; then
+  echo "recorder: both API mode (RECORDER_API_URL/RECORDER_AGENT_TOKEN) and prototype mode (CRR_WORKSPACES) are set in .env; keep one" >&2
   exit 1
-elif [[ -n "${API_URL:-}" || -n "${RECORDER_AGENT_TOKEN:-}" ]]; then
-  : "${API_URL:?API_URL is not set in .env (the API the recorder connects to; required with RECORDER_AGENT_TOKEN)}"
-  : "${RECORDER_AGENT_TOKEN:?RECORDER_AGENT_TOKEN is not set in .env (required with API_URL)}"
+elif [[ -n "${RECORDER_API_URL:-}" || -n "${RECORDER_AGENT_TOKEN:-}" ]]; then
+  : "${RECORDER_API_URL:?RECORDER_API_URL is not set in .env (the API the recorder connects to; required with RECORDER_AGENT_TOKEN)}"
+  : "${RECORDER_AGENT_TOKEN:?RECORDER_AGENT_TOKEN is not set in .env (required with RECORDER_API_URL)}"
   export RECORDER_SPOOL_VOLUME=recorder_spool_api
   export COMPOSE_PROFILES="${COMPOSE_PROFILES:+${COMPOSE_PROFILES},}recorder"
 elif [[ -n "${CRR_WORKSPACES:-}" ]]; then
   : "${CRR_ROOMS:?CRR_ROOMS is not set in .env (room ids to record; required with CRR_WORKSPACES)}"
   export COMPOSE_PROFILES="${COMPOSE_PROFILES:+${COMPOSE_PROFILES},}recorder"
 elif [[ -n "$(docker compose --profile recorder ps -q recorder 2>/dev/null)" ]]; then
-  echo "API_URL/RECORDER_AGENT_TOKEN and CRR_WORKSPACES are empty -> removing the recorder service"
+  echo "RECORDER_API_URL/RECORDER_AGENT_TOKEN and CRR_WORKSPACES are empty -> removing the recorder service"
   docker compose --profile recorder rm -sf recorder
 fi
 
