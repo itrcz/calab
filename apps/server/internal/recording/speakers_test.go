@@ -159,7 +159,7 @@ func TestMatchSpeakers(t *testing.T) {
 			}
 			if tc.segments != nil {
 				for i, want := range tc.segments {
-					if got.Segments[i] != want {
+					if got.Segments[i].User != want || got.Segments[i].Name != "" {
 						t.Fatalf("segment %d: got %v, want %v", i, got.Segments[i], want)
 					}
 				}

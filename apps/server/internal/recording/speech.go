@@ -2,7 +2,6 @@ package recording
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 	"math"
 	"slices"
@@ -162,75 +161,4 @@ type speakerJSON struct {
 	Speaker int    `json:"speaker"`
 	UserID  string `json:"user_id,omitempty"`
 	Name    string `json:"name,omitempty"`
-}
-
-// nameSpeakers matches the transcript's speaker numbers to people from the on-air reports and
-// the room's phone calls (ADR-0169 §3–5): it sets the segments' user_id and returns
-// speakers_json (nil = nobody identified). Failures leave the transcript numbered.
-func (s *Service) nameSpeakers(ctx context.Context, rec sqlc.RoomRecording, segs []segment) []byte {
-	out, ok, _ := s.matchRecording(ctx, rec, segs) // an error is logged: the transcript stays numbered
-	if !ok {
-		return nil
-	}
-	for i, u := range out.Segments { // one per segment
-		if i < len(segs) && u != uuid.Nil {
-			segs[i].UserID = u.String()
-		}
-	}
-	if len(out.Speakers) == 0 {
-		return nil
-	}
-	list := make([]speakerJSON, 0, len(out.Speakers))
-	for k, m := range out.Speakers {
-		e := speakerJSON{Speaker: k, Name: m.Name}
-		if m.User != uuid.Nil {
-			e.UserID = m.User.String()
-		}
-		list = append(list, e)
-	}
-	slices.SortFunc(list, func(a, b speakerJSON) int { return a.Speaker - b.Speaker })
-	b, err := json.Marshal(list)
-	if err != nil {
-		return nil
-	}
-	slog.InfoContext(ctx, "recording: speakers named", "recording", rec.ID, "named", len(list), "offset_ms", out.OffsetMs)
-	return b
-}
-
-// matchRecording runs matchSpeakers on the recording's on-air reports and phone calls: the one
-// match both the summary's labels (ADR-0170 §10) and the stored transcript use, so they agree.
-// ok = false: nothing to match (switched off, no remarks); err: the database failed — the match
-// is unknown (reports) or partial (phone calls), not empty.
-func (s *Service) matchRecording(ctx context.Context, rec sqlc.RoomRecording, segs []segment) (matchOutput, bool, error) {
-	if len(segs) == 0 || rec.StartedAt.IsZero() || s.namesOff.Load() {
-		return matchOutput{}, false, nil
-	}
-	rows, err := s.db.Q.ListRecordingSpeech(ctx, rec.ID)
-	if err != nil {
-		slog.WarnContext(ctx, "recording: speech for speaker names", "recording", rec.ID, "err", err)
-		return matchOutput{}, false, err
-	}
-	in := matchInput{Segments: make([]matchSegment, len(segs)), Speech: speechInFile(rows, rec.StartedAt, rec.FileStartedAt),
-		DurationMs: int64(rec.DurationSec) * 1000}
-	for i, sg := range segs {
-		k := -1
-		if sg.Speaker != nil {
-			k = *sg.Speaker
-		}
-		in.Segments[i] = matchSegment{Speaker: k, Start: int64(ms(sg.Start)), End: int64(ms(sg.End))}
-	}
-	if in.DurationMs == 0 {
-		in.DurationMs = in.Segments[len(segs)-1].End
-	}
-	if rec.StoppedAt != nil {
-		calls, err := s.db.Q.RecordingPhoneCalls(ctx, sqlc.RecordingPhoneCallsParams{RoomID: rec.RoomID, Since: rec.StartedAt, Until: *rec.StoppedAt})
-		if err != nil {
-			slog.WarnContext(ctx, "recording: phone calls for speaker names", "recording", rec.ID, "err", err)
-			return matchSpeakers(in), true, err // matched without the caller; err: not the whole match
-		}
-		if len(calls) == 1 {
-			in.Clientless = calls[0]
-		}
-	}
-	return matchSpeakers(in), true, nil
 }
