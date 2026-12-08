@@ -34,8 +34,12 @@ func autoRoom(t *testing.T, o *user, wsID string) *v1.TempRoomResponse {
 		t.Fatalf("autorecord: %v", ur.GetRoom())
 	}
 	t.Cleanup(func() {
-		// Free the server-wide slots for the tests that follow.
-		_, _ = testDB.Pool.Exec(context.Background(), `DELETE FROM room_recordings WHERE room_id = $1`, tr.GetRoom().GetId())
+		// Free the server-wide slots for the tests that follow. The people stay in the call, so
+		// the autorecord goes off first: else the app's worker (AutoMaintain) starts it again
+		// and the recording holds a slot for the rest of the run.
+		ctx := context.Background()
+		_, _ = testDB.Pool.Exec(ctx, `UPDATE rooms SET meeting_autorecord = false WHERE id = $1`, tr.GetRoom().GetId())
+		_, _ = testDB.Pool.Exec(ctx, `DELETE FROM room_recordings WHERE room_id = $1`, tr.GetRoom().GetId())
 	})
 	return tr
 }
@@ -337,6 +341,10 @@ func TestMeetingAutorecordLimits(t *testing.T) {
 // (2^n minutes after the last) and after 5 in a call stop them until the call ends.
 func TestMeetingAutorecordStops(t *testing.T) {
 	liveKitUp(t)
+	// The test runs Maintain and AutoStart itself and moves the service's clock: the app's worker
+	// must not run them at the same time (its Maintain or AutoMaintain under the moved clock would
+	// make attempts of their own, and Now would be read while the test sets it).
+	holdRecordingWorker(t)
 	ctx := context.Background()
 	o, bob, ws, _ := setupTeam(t)
 	pairWorkspace(t, o, ws.GetId())
@@ -345,10 +353,15 @@ func TestMeetingAutorecordStops(t *testing.T) {
 	bobID := inCall(t, bob, ws, rid)
 	inCall(t, o, ws, rid) // the second join starts it (off the webhook)
 	var id string
+	// Recording, not just pending: Maintain skips a recording whose egress is still starting.
 	waitFor(t, "the autorecord of two people", func() bool {
 		cur, by, ok := activeRec(t, rid)
+		if !ok || by != "" {
+			return false
+		}
 		id = cur
-		return ok && by == ""
+		st, _, _, _ := recState(t, cur)
+		return st == "recording"
 	})
 	setAlone := func(rec string, d time.Duration) {
 		t.Helper()
@@ -413,6 +426,7 @@ func TestMeetingAutorecordStops(t *testing.T) {
 	autoAgain(t, rid)
 	inCall(t, bob, ws, rid)
 	waitFor(t, "the join's failed attempt", func() bool { return failures() == 1 })
+	testApp.Recording.WaitAuto() // the join's start has returned: it reads Now no more
 	// The rows are of this call (since its start), so the clock moves instead of them.
 	clock := testApp.Recording.Now
 	t.Cleanup(func() { testApp.Recording.Now = clock })
