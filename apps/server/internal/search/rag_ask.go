@@ -98,7 +98,7 @@ type askContext struct {
 // buildAskContext makes the context from hits (best first): whole hits while the remarks fit in
 // askContextChars (the rest is cut by rank), grouped by conversation in the order of their best
 // hit, each conversation's remarks in time order, once each (chunks overlap). Remarks without text
-// are not sent. Times in loc; rooms names the rooms.
+// are not sent. Times in loc; rooms names the rooms. Names and texts go on one line each (oneLine).
 func buildAskContext(hits []*v1.ConversationSearchHit, rooms map[string]string, loc *time.Location) askContext {
 	var out askContext
 	type group struct {
@@ -144,25 +144,28 @@ func buildAskContext(hits []*v1.ConversationSearchHit, rooms map[string]string, 
 		slices.SortStableFunc(g.remarks, func(a, b *v1.ConversationRemark) int {
 			return a.GetStartedAt().AsTime().Compare(b.GetStartedAt().AsTime())
 		})
-		room := rooms[g.c.GetRoomId()]
+		room := oneLine(rooms[g.c.GetRoomId()])
 		if room == "" {
 			room = "комната"
 		}
 		b.WriteString("## Переговор в комнате «" + room + "», " + g.c.GetStartedAt().AsTime().In(loc).Format("02.01.2006") + "\n")
 		for _, r := range g.remarks {
 			out.remarks = append(out.remarks, askRemark{conv: g.c.GetId(), room: g.c.GetRoomId(), r: r})
-			name := r.GetName()
+			name := oneLine(r.GetName())
 			if name == "" {
 				name = "Участник"
 			}
-			b.WriteString("[" + strconv.Itoa(len(out.remarks)) + "] " + r.GetStartedAt().AsTime().In(loc).Format("15:04") + " " + name + ": " +
-				strings.Join(strings.Fields(r.GetText()), " ") + "\n")
+			b.WriteString("[" + strconv.Itoa(len(out.remarks)) + "] " + r.GetStartedAt().AsTime().In(loc).Format("15:04") + " " + name + ": " + oneLine(r.GetText()) + "\n")
 		}
 		b.WriteString("\n")
 	}
 	out.text = b.String()
 	return out
 }
+
+// oneLine is s on one line: a name or a remark with a line break in it must not start a line of
+// the context — a line «[n] time name: text» is the server's alone (names are people's own text).
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // citeMark is a citation mark of the model: [3], [2, 5], [2; 5].
 var citeMark = regexp.MustCompile(`\[\s*\d+(?:\s*[,;]\s*\d+)*\s*\]`)
