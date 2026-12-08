@@ -530,6 +530,7 @@
 {"method":"POST","path":"/api/workspaces/{id}/sounds","decision":"allow","group":"rooms"},
 {"method":"PATCH","path":"/api/workspaces/{id}/sounds/{soundId}","decision":"allow","group":"rooms"},
 {"method":"DELETE","path":"/api/workspaces/{id}/sounds/{soundId}","decision":"allow","group":"rooms"},
+{"method":"POST","path":"/api/conversations/search","decision":"deny","group":"search"},
 {"method":"GET","path":"/api/me/mentions","decision":"allow","group":"search"},
 {"method":"GET","path":"/api/search","decision":"allow","group":"search"},
 {"method":"GET","path":"/api/workspaces/{id}/messages/search","decision":"allow","group":"search"},

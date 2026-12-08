@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/conversation.proto.
  */
 export const file_calaba_v1_conversation: GenFile = /*@__PURE__*/
-  fileDesc("ChxjYWxhYmEvdjEvY29udmVyc2F0aW9uLnByb3RvEgljYWxhYmEudjEiqQMKDENvbnZlcnNhdGlvbhIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDwoHcm9vbV9pZBgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJc3BlZWNoX21zGAYgASgDEi0KBnN0YXR1cxgHIAEoDjIdLmNhbGFiYS52MS5Db252ZXJzYXRpb25TdGF0dXMSLQoGYWNjZXNzGAggASgOMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvbkFjY2VzcxIXCg9wYXJ0aWNpcGFudF9pZHMYCSADKAkSFAoMaGFzX2V4dGVybmFsGAogASgIEg8KB3N1bW1hcnkYCyABKAkSFQoNYXVkaW9fZGVsZXRlZBgMIAEoCBIUCgxyZW1hcmtfY291bnQYDSABKA0SDwoHZGVsZXRlZBgOIAEoCBIZChFwYXJ0aWNpcGFudF9uYW1lcxgPIAMoCSLOAQoSQ29udmVyc2F0aW9uUmVtYXJrEgoKAmlkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtkdXJhdGlvbl9tcxgFIAEoBRIMCgR0ZXh0GAYgASgJEicKBnN0YXR1cxgHIAEoDjIXLmNhbGFiYS52MS5SZW1hcmtTdGF0dXMSEQoJaGFzX2F1ZGlvGAggASgIImAKGUxpc3RDb252ZXJzYXRpb25zUmVzcG9uc2USLgoNY29udmVyc2F0aW9ucxgBIAMoCzIXLmNhbGFiYS52MS5Db252ZXJzYXRpb24SEwoLbmV4dF9iZWZvcmUYAiABKAkieAoXR2V0Q29udmVyc2F0aW9uUmVzcG9uc2USLQoMY29udmVyc2F0aW9uGAEgASgLMhcuY2FsYWJhLnYxLkNvbnZlcnNhdGlvbhIuCgdyZW1hcmtzGAIgAygLMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvblJlbWFyayKUAQoQUm9vbUNvbnZlcnNhdGlvbhIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHcm9vbV9pZBgCIAEoCRItCgxjb252ZXJzYXRpb24YAyABKAsyFy5jYWxhYmEudjEuQ29udmVyc2F0aW9uEhAKCGF1ZGllbmNlGAQgAygJEhgKEHBhcnRpYWxfYXVkaWVuY2UYBSADKAkquQEKEkNvbnZlcnNhdGlvblN0YXR1cxIjCh9DT05WRVJTQVRJT05fU1RBVFVTX1VOU1BFQ0lGSUVEEAASHAoYQ09OVkVSU0FUSU9OX1NUQVRVU19PUEVOEAESIgoeQ09OVkVSU0FUSU9OX1NUQVRVU19QUk9DRVNTSU5HEAISHAoYQ09OVkVSU0FUSU9OX1NUQVRVU19ET05FEAMSHgoaQ09OVkVSU0FUSU9OX1NUQVRVU19GQUlMRUQQBCqXAQoSQ29udmVyc2F0aW9uQWNjZXNzEiMKH0NPTlZFUlNBVElPTl9BQ0NFU1NfVU5TUEVDSUZJRUQQABIcChhDT05WRVJTQVRJT05fQUNDRVNTX0ZVTEwQARIfChtDT05WRVJTQVRJT05fQUNDRVNTX1BBUlRJQUwQAhIdChlDT05WRVJTQVRJT05fQUNDRVNTX1RJTUVTEAMqlQEKDFJlbWFya1N0YXR1cxIdChlSRU1BUktfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGQoVUkVNQVJLX1NUQVRVU19QRU5ESU5HEAESFgoSUkVNQVJLX1NUQVRVU19ET05FEAISGAoUUkVNQVJLX1NUQVRVU19GQUlMRUQQAxIZChVSRU1BUktfU1RBVFVTX1NLSVBQRUQQBEKfAQoNY29tLmNhbGFiYS52MUIRQ29udmVyc2F0aW9uUHJvdG9QAVo2Z2l0aHViLmNvbS9jYWxhYmEvY2FsYWJhL3NlcnZlci9nZW4vY2FsYWJhL3YxO2NhbGFiYXYxogIDQ1hYqgIJQ2FsYWJhLlYxygIJQ2FsYWJhXFYx4gIVQ2FsYWJhXFYxXEdQQk1ldGFkYXRh6gIKQ2FsYWJhOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChxjYWxhYmEvdjEvY29udmVyc2F0aW9uLnByb3RvEgljYWxhYmEudjEiqQMKDENvbnZlcnNhdGlvbhIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDwoHcm9vbV9pZBgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJc3BlZWNoX21zGAYgASgDEi0KBnN0YXR1cxgHIAEoDjIdLmNhbGFiYS52MS5Db252ZXJzYXRpb25TdGF0dXMSLQoGYWNjZXNzGAggASgOMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvbkFjY2VzcxIXCg9wYXJ0aWNpcGFudF9pZHMYCSADKAkSFAoMaGFzX2V4dGVybmFsGAogASgIEg8KB3N1bW1hcnkYCyABKAkSFQoNYXVkaW9fZGVsZXRlZBgMIAEoCBIUCgxyZW1hcmtfY291bnQYDSABKA0SDwoHZGVsZXRlZBgOIAEoCBIZChFwYXJ0aWNpcGFudF9uYW1lcxgPIAMoCSLOAQoSQ29udmVyc2F0aW9uUmVtYXJrEgoKAmlkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtkdXJhdGlvbl9tcxgFIAEoBRIMCgR0ZXh0GAYgASgJEicKBnN0YXR1cxgHIAEoDjIXLmNhbGFiYS52MS5SZW1hcmtTdGF0dXMSEQoJaGFzX2F1ZGlvGAggASgIImAKGUxpc3RDb252ZXJzYXRpb25zUmVzcG9uc2USLgoNY29udmVyc2F0aW9ucxgBIAMoCzIXLmNhbGFiYS52MS5Db252ZXJzYXRpb24SEwoLbmV4dF9iZWZvcmUYAiABKAkieAoXR2V0Q29udmVyc2F0aW9uUmVzcG9uc2USLQoMY29udmVyc2F0aW9uGAEgASgLMhcuY2FsYWJhLnYxLkNvbnZlcnNhdGlvbhIuCgdyZW1hcmtzGAIgAygLMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvblJlbWFyayKUAQoQUm9vbUNvbnZlcnNhdGlvbhIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHcm9vbV9pZBgCIAEoCRItCgxjb252ZXJzYXRpb24YAyABKAsyFy5jYWxhYmEudjEuQ29udmVyc2F0aW9uEhAKCGF1ZGllbmNlGAQgAygJEhgKEHBhcnRpYWxfYXVkaWVuY2UYBSADKAkiwwEKGlNlYXJjaENvbnZlcnNhdGlvbnNSZXF1ZXN0Eg0KBXF1ZXJ5GAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRIPCgdyb29tX2lkGAMgASgJEigKBGZyb20YBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKAnRvGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwZW9wbGUYBiADKAkSDQoFbGltaXQYByABKA0ihQEKFUNvbnZlcnNhdGlvblNlYXJjaEhpdBItCgxjb252ZXJzYXRpb24YASABKAsyFy5jYWxhYmEudjEuQ29udmVyc2F0aW9uEi4KB3JlbWFya3MYAiADKAsyHS5jYWxhYmEudjEuQ29udmVyc2F0aW9uUmVtYXJrEg0KBXNjb3JlGAMgASgBInIKG1NlYXJjaENvbnZlcnNhdGlvbnNSZXNwb25zZRIuCgRoaXRzGAEgAygLMiAuY2FsYWJhLnYxLkNvbnZlcnNhdGlvblNlYXJjaEhpdBIQCghzZW1hbnRpYxgCIAEoCBIRCgl0cnVuY2F0ZWQYAyABKAgquQEKEkNvbnZlcnNhdGlvblN0YXR1cxIjCh9DT05WRVJTQVRJT05fU1RBVFVTX1VOU1BFQ0lGSUVEEAASHAoYQ09OVkVSU0FUSU9OX1NUQVRVU19PUEVOEAESIgoeQ09OVkVSU0FUSU9OX1NUQVRVU19QUk9DRVNTSU5HEAISHAoYQ09OVkVSU0FUSU9OX1NUQVRVU19ET05FEAMSHgoaQ09OVkVSU0FUSU9OX1NUQVRVU19GQUlMRUQQBCqXAQoSQ29udmVyc2F0aW9uQWNjZXNzEiMKH0NPTlZFUlNBVElPTl9BQ0NFU1NfVU5TUEVDSUZJRUQQABIcChhDT05WRVJTQVRJT05fQUNDRVNTX0ZVTEwQARIfChtDT05WRVJTQVRJT05fQUNDRVNTX1BBUlRJQUwQAhIdChlDT05WRVJTQVRJT05fQUNDRVNTX1RJTUVTEAMqlQEKDFJlbWFya1N0YXR1cxIdChlSRU1BUktfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGQoVUkVNQVJLX1NUQVRVU19QRU5ESU5HEAESFgoSUkVNQVJLX1NUQVRVU19ET05FEAISGAoUUkVNQVJLX1NUQVRVU19GQUlMRUQQAxIZChVSRU1BUktfU1RBVFVTX1NLSVBQRUQQBEKfAQoNY29tLmNhbGFiYS52MUIRQ29udmVyc2F0aW9uUHJvdG9QAVo2Z2l0aHViLmNvbS9jYWxhYmEvY2FsYWJhL3NlcnZlci9nZW4vY2FsYWJhL3YxO2NhbGFiYXYxogIDQ1hYqgIJQ2FsYWJhLlYxygIJQ2FsYWJhXFYx4gIVQ2FsYWJhXFYxXEdQQk1ldGFkYXRh6gIKQ2FsYWJhOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message calaba.v1.Conversation
@@ -289,6 +289,137 @@ export type RoomConversation = Message<"calaba.v1.RoomConversation"> & {
  */
 export const RoomConversationSchema: GenMessage<RoomConversation> = /*@__PURE__*/
   messageDesc(file_calaba_v1_conversation, 4);
+
+/**
+ * POST /api/conversations/search (ADR-0186, step 1: by words): chunks of conversations — remarks
+ * heard by the same people — that match the question, best first, only among those the caller
+ * may read whole (VIEW_CONVERSATIONS in the room, or they heard every remark of the chunk): the
+ * visibility rule is in the same query as the match, before the ranking. A person; an agent of a
+ * person (MCP connection, a bot on behalf) only with the `conversations` grant (403
+ * CONVERSATIONS_NOT_GRANTED); never a bot as itself. 404 when RAG is off in the workspace
+ * (CRR_RAG, CRR_WORKSPACES) or, without workspace_id, in every workspace of the caller.
+ *
+ * @generated from message calaba.v1.SearchConversationsRequest
+ */
+export type SearchConversationsRequest = Message<"calaba.v1.SearchConversationsRequest"> & {
+  /**
+   * The question in plain words (at most 500 characters); any of its words matches.
+   *
+   * @generated from field: string query = 1;
+   */
+  query: string;
+
+  /**
+   * Empty: every workspace of the caller where RAG is on.
+   *
+   * @generated from field: string workspace_id = 2;
+   */
+  workspaceId: string;
+
+  /**
+   * Only this room's conversations.
+   *
+   * @generated from field: string room_id = 3;
+   */
+  roomId: string;
+
+  /**
+   * Bound the start of a chunk (its first remark).
+   *
+   * @generated from field: google.protobuf.Timestamp from = 4;
+   */
+  from?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp to = 5;
+   */
+  to?: Timestamp | undefined;
+
+  /**
+   * Chunks where one of them spoke or was in the voice (at most 50 ids).
+   *
+   * @generated from field: repeated string people = 6;
+   */
+  people: string[];
+
+  /**
+   * Hits, 1..50; 0 = 12.
+   *
+   * @generated from field: uint32 limit = 7;
+   */
+  limit: number;
+};
+
+/**
+ * Describes the message calaba.v1.SearchConversationsRequest.
+ * Use `create(SearchConversationsRequestSchema)` to create a new message.
+ */
+export const SearchConversationsRequestSchema: GenMessage<SearchConversationsRequest> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_conversation, 5);
+
+/**
+ * One chunk found: its conversation as the caller sees it (the same as GET
+ * /api/conversations/{id}: a partial participant gets the bounds of what they heard, no status,
+ * no summary) and its remarks, in order.
+ *
+ * @generated from message calaba.v1.ConversationSearchHit
+ */
+export type ConversationSearchHit = Message<"calaba.v1.ConversationSearchHit"> & {
+  /**
+   * @generated from field: calaba.v1.Conversation conversation = 1;
+   */
+  conversation?: Conversation | undefined;
+
+  /**
+   * @generated from field: repeated calaba.v1.ConversationRemark remarks = 2;
+   */
+  remarks: ConversationRemark[];
+
+  /**
+   * The full-text rank of the chunk alone (no corpus statistics: it says nothing of other chunks).
+   *
+   * @generated from field: double score = 3;
+   */
+  score: number;
+};
+
+/**
+ * Describes the message calaba.v1.ConversationSearchHit.
+ * Use `create(ConversationSearchHitSchema)` to create a new message.
+ */
+export const ConversationSearchHitSchema: GenMessage<ConversationSearchHit> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_conversation, 6);
+
+/**
+ * @generated from message calaba.v1.SearchConversationsResponse
+ */
+export type SearchConversationsResponse = Message<"calaba.v1.SearchConversationsResponse"> & {
+  /**
+   * @generated from field: repeated calaba.v1.ConversationSearchHit hits = 1;
+   */
+  hits: ConversationSearchHit[];
+
+  /**
+   * The search by meaning took part (step 3); false: by words only.
+   *
+   * @generated from field: bool semantic = 2;
+   */
+  semantic: boolean;
+
+  /**
+   * The search was cut short (step 3: the cap of conversations of the vector branch).
+   *
+   * @generated from field: bool truncated = 3;
+   */
+  truncated: boolean;
+};
+
+/**
+ * Describes the message calaba.v1.SearchConversationsResponse.
+ * Use `create(SearchConversationsResponseSchema)` to create a new message.
+ */
+export const SearchConversationsResponseSchema: GenMessage<SearchConversationsResponse> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_conversation, 7);
 
 /**
  * Where a conversation is in its pipeline.

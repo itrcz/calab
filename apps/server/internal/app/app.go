@@ -301,6 +301,7 @@ func New(d Deps) *App {
 		ASRConcurrency: d.Config.CRRASRConcurrency, ASRMaxLag: d.Config.CRRASRMaxLag,
 		SummaryModel: d.Config.CRRSummaryModel, Zone: boards.DueZone(d.Config.TasksDueTZ),
 		MeetingSpeech: meetingSpeech != config.MeetingSpeechOff,
+		RAGWorkspaces: d.Config.CRRRAGWorkspaces(),
 	}, d.DB, d.Redis, d.Blob, crrPolicy, voice.Store{C: d.Redis})
 	base := d.Events
 	if base == nil {
@@ -539,6 +540,8 @@ func New(d Deps) *App {
 	boardSvc.Routes(mux, private)
 	searchSvc := search.New(d.DB)
 	searchSvc.Limit = redisx.NewRateLimiter(d.Redis, "rl:search:", 30, 60) // unified search (ADR-0062): 30 at once, one per second
+	// POST /api/conversations/search (ADR-0186 step 1): CRR_RAG, CRR_WORKSPACES.
+	searchSvc.RAG = convSvc.RAGOn
 	searchSvc.Routes(mux, private)
 	dmHandlers := dms.NewHandlers(d.DB, pub, redisx.NewRateLimiter(d.Redis, "rl:dm-create:", 10, 0.5)) // 10 at once, 30 per hour
 	dmHandlers.EmailGate = authSvc.EmailGate()

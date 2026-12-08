@@ -172,17 +172,11 @@ func (s *Service) Chunks(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	rows, err := s.db.Pool.Query(ctx, "SELECT id FROM crr_conversations WHERE workspace_id = ANY($1::uuid[]) AND chunked_at IS NULL"+
-		" AND transcript_text IS NOT NULL AND deleted_at IS NULL LIMIT $2", ws, chunkBatch)
+	ids, err := s.db.Q.CrrConversationsToChunk(ctx, sqlc.CrrConversationsToChunkParams{WorkspaceIds: ws, Lim: chunkBatch})
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.WarnContext(ctx, "crr: conversations to cut into chunks", "err", err)
 		}
-		return
-	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		slog.WarnContext(ctx, "crr: conversations to cut into chunks", "err", err)
 		return
 	}
 	for _, id := range ids {

@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/sync/errgroup"
@@ -55,6 +56,9 @@ type Service struct {
 	// BeforeSection runs in a section's transaction before its queries; tests use it to make a
 	// section slow. nil in production.
 	BeforeSection func(ctx context.Context, tx pgx.Tx, t v1.SearchType) error
+	// RAG reports whether RAG over the archive runs in a workspace (CRR_RAG, CRR_WORKSPACES; ADR-0186);
+	// nil = nowhere: POST /api/conversations/search answers 404.
+	RAG func(ws uuid.UUID) bool
 }
 
 // New creates the service.
@@ -62,9 +66,10 @@ func New(d *db.DB) *Service {
 	return &Service{db: d, slots: make(chan struct{}, MaxSections), Timeout: DefaultTimeout, Now: time.Now}
 }
 
-// Routes registers GET /api/search; wrap applies auth + the permission resolver.
+// Routes registers GET /api/search and POST /api/conversations/search; wrap applies auth + the permission resolver.
 func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/search", wrap(httpx.HandlerFunc(s.search)))
+	mux.Handle("POST /api/conversations/search", wrap(httpx.HandlerFunc(s.searchConversations))) // ADR-0186 step 1
 }
 
 type sectionFn func(ctx context.Context, tx pgx.Tx, req *request, sc *scope, sec *v1.SearchSection) error

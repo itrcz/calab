@@ -345,3 +345,9 @@ LIMIT sqlc.arg('lim');
 -- store with nothing pointing at it.
 DELETE FROM crr_conversations c WHERE c.id = ANY (sqlc.arg('ids')::uuid[])
   AND NOT EXISTS (SELECT 1 FROM crr_phrases p WHERE p.conversation_id = c.id AND p.blob_key IS NOT NULL);
+
+-- name: CrrConversationsToChunk :many
+-- The chunk pass's batch (ADR-0186 §1): assembled, not cut yet, not deleted, in the RAG workspaces.
+SELECT id FROM crr_conversations
+WHERE workspace_id = ANY (sqlc.arg('workspace_ids')::uuid[]) AND chunked_at IS NULL AND transcript_text IS NOT NULL AND deleted_at IS NULL
+LIMIT sqlc.arg('lim');
