@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 // A synthetic author: 20 ms Opus packets (TOC 0x78: hybrid fullband 20 ms), speech = 80 bytes,
@@ -280,5 +282,118 @@ func BenchmarkSegmenterPush(b *testing.B) {
 		}
 		ts += frameSamples
 		at = at.Add(20 * time.Millisecond)
+	}
+}
+
+// The times-only mode (a room without audio) cuts the very same phrases — start, length, speech —
+// without keeping a byte of Opus; leaving it, a phrase that began without data stays Bare.
+func TestSegmenterTimesOnly(t *testing.T) {
+	run := func(timesOnly bool) []phrase {
+		a := newAuthor(t)
+		a.s.SetTimesOnly(timesOnly)
+		a.quiet(time.Second)
+		a.speak(1500 * time.Millisecond)
+		a.quiet(2 * time.Second)
+		a.speak(30 * time.Second) // cut at the hard max
+		a.dtx(2 * time.Second)
+		a.ts += 5 * frameSamples // a lost stretch: filled with silence
+		a.speak(time.Second)
+		a.out = append(a.out, a.s.Flush()...)
+		return a.out
+	}
+	audio, times := run(false), run(true)
+	if len(audio) != len(times) || len(audio) < 3 {
+		t.Fatalf("phrases: %d with audio, %d times only", len(audio), len(times))
+	}
+	for i := range audio {
+		x, y := audio[i], times[i]
+		if !x.StartedAt.Equal(y.StartedAt) || x.Samples != y.Samples || x.SpeechSamples != y.SpeechSamples ||
+			x.Packets != y.Packets || x.Reason != y.Reason || x.Short != y.Short {
+			t.Fatalf("phrase %d differs: %+v / %+v", i, x, y)
+		}
+		if x.Bare || len(x.Frames) == 0 || !y.Bare || y.Frames != nil {
+			t.Fatalf("phrase %d: audio bare=%v frames=%d, times bare=%v frames=%d", i, x.Bare, len(x.Frames), y.Bare, len(y.Frames))
+		}
+	}
+	// Leaving the mode mid-phrase: that phrase has no audio to send; the next one has.
+	a := newAuthor(t)
+	a.s.SetTimesOnly(true)
+	a.quiet(time.Second)
+	a.speak(time.Second)
+	a.s.SetTimesOnly(false)
+	a.speak(time.Second)
+	a.quiet(2 * time.Second)
+	a.speak(time.Second)
+	a.out = append(a.out, a.s.Flush()...)
+	if len(a.out) != 2 || !a.out[0].Bare || a.out[0].Frames != nil || a.out[1].Bare || len(a.out[1].Frames) == 0 {
+		t.Fatalf("switch: %+v", a.out)
+	}
+	for _, f := range a.out[1].Frames {
+		if len(f) == 0 {
+			t.Fatal("an empty frame in a phrase with audio")
+		}
+	}
+}
+
+// BenchmarkSegmenterMode: the segmenter of a track with audio (mode A) and times only (a meeting,
+// no_audio). Speech with pauses, 80-byte packets (32 kbit/s) and 1275-byte ones (510 kbit/s, the
+// musician mode); the closed phrases are dropped (what the writer does is not measured here).
+func BenchmarkSegmenterMode(b *testing.B) {
+	for _, size := range []int{80, 1275} {
+		for _, timesOnly := range []bool{false, true} {
+			name := fmt.Sprintf("audio/%dB", size)
+			if timesOnly {
+				name = fmt.Sprintf("times/%dB", size)
+			}
+			b.Run(name, func(b *testing.B) {
+				s := newSegmenter(defaultSegConfig())
+				s.SetTimesOnly(timesOnly)
+				speech := make([]byte, size)
+				speech[0] = 0x78
+				at, ts := time.Unix(0, 0), uint32(0)
+				b.ReportAllocs()
+				for i := range b.N {
+					p := packet{TS: ts, At: at, Data: speech, Speech: i%250 < 200} // 4 s speech, 1 s pause
+					if !p.Speech {
+						p.Data = speech[:3]
+					}
+					_ = s.Push(p)
+					ts += frameSamples
+					at = at.Add(20 * time.Millisecond)
+				}
+			})
+		}
+	}
+}
+
+// TestSegmenterTimesOnlyHeld: what an open 20 s phrase holds — with audio its Opus, times only
+// the frames' lengths (counted from the segmenter's own buffers: a heap reading is noisy).
+func TestSegmenterTimesOnlyHeld(t *testing.T) {
+	held := func(timesOnly bool, size int) int {
+		s := newSegmenter(defaultSegConfig())
+		s.SetTimesOnly(timesOnly)
+		speech := make([]byte, size)
+		speech[0] = 0x78
+		at, ts := time.Unix(0, 0), uint32(0)
+		for range 1000 { // 20 s of speech: one open phrase
+			s.Push(packet{TS: ts, At: at, Data: speech, Speech: true})
+			ts += frameSamples
+			at = at.Add(20 * time.Millisecond)
+		}
+		if !s.Open() {
+			t.Fatal("the phrase closed")
+		}
+		n := cap(s.cur.frames) * int(unsafe.Sizeof(frame{}))
+		for _, f := range s.cur.frames {
+			n += cap(f.data)
+		}
+		return n
+	}
+	for _, size := range []int{80, 1275} {
+		a, b := held(false, size), held(true, size)
+		t.Logf("an open 20 s phrase, %d-byte packets: %d KB with audio, %d KB times only", size, a>>10, b>>10)
+		if b >= a || b > 64<<10 {
+			t.Fatalf("times only holds %d bytes, with audio %d", b, a)
+		}
 	}
 }

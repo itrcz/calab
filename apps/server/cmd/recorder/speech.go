@@ -24,6 +24,9 @@ import (
 // the recorder heard). With no_audio (a room outside mode A) the phrases themselves are dropped
 // right after the segmenter. A batch the API cannot take now waits in the spool like a phrase.
 
+// speechTimeout bounds one batch upload (≤ 512 KB of JSON; a phrase gets uploadTimeout).
+const speechTimeout = 10 * time.Second
+
 // speechKey is a room under one generation: a batch belongs to one.
 type speechKey struct {
 	rid string
@@ -35,7 +38,13 @@ type speechPending struct {
 	room     string // the LiveKit name (logs, the spool directory)
 	from, to time.Time
 	open     bool // the window runs on (the recorder is in the room with speech on)
-	spans    []recorderwire.Span
+	spans    []timedSpan
+}
+
+// timedSpan is a span with its start as a time (take cuts a long window by it).
+type timedSpan struct {
+	at time.Time
+	recorderwire.Span
 }
 
 type speechBuf struct {
@@ -77,12 +86,21 @@ func (b *speechBuf) close(k speechKey, at time.Time) {
 	}
 }
 
-func (b *speechBuf) add(k speechKey, room string, sp recorderwire.Span) {
+// maxPendingSpans bounds a room's spans between two takes (memory; take cuts them into batches
+// of recorderwire.MaxSpeechSpans): a take is due every SpeechEvery, so this is never reached by
+// speech — only by a stalled sender, whose surplus is dropped.
+const maxPendingSpans = 4 * recorderwire.MaxSpeechSpans
+
+// speechChunk bounds one batch's window, well below the API's 10 min: a window that grew while
+// the sender was stalled (the process paused, a clock jump) goes as several batches.
+const speechChunk = 2 * time.Minute
+
+func (b *speechBuf) add(k speechKey, room string, at time.Time, sp recorderwire.Span) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p := b.get(k, room)
-	if len(p.spans) < recorderwire.MaxSpeechSpans {
-		p.spans = append(p.spans, sp)
+	if len(p.spans) < maxPendingSpans {
+		p.spans = append(p.spans, timedSpan{at: at, Span: sp})
 	}
 }
 
@@ -112,11 +130,14 @@ func (b *speechBuf) take(now time.Time) []speechBatch {
 			}
 		}
 		if len(p.spans) > 0 || to.After(from) {
-			id, err := uuid.NewV7()
-			if err == nil {
+			for _, c := range chunkSpeech(from, to, p.spans) {
+				id, err := uuid.NewV7()
+				if err != nil {
+					continue
+				}
 				out = append(out, speechBatch{ID: id.String(), Room: p.room, Body: recorderwire.SpeechBatch{
-					Room: k.rid, Generation: k.gen, Spans: p.spans,
-					Window: recorderwire.Window{From: from.UTC().Format(time.RFC3339Nano), To: to.UTC().Format(time.RFC3339Nano)}}})
+					Room: k.rid, Generation: k.gen, Spans: c.spans,
+					Window: recorderwire.Window{From: c.from.UTC().Format(time.RFC3339Nano), To: c.to.UTC().Format(time.RFC3339Nano)}}})
 			}
 		}
 		if p.open {
@@ -124,6 +145,53 @@ func (b *speechBuf) take(now time.Time) []speechBatch {
 			continue
 		}
 		delete(b.pending, k)
+	}
+	return out
+}
+
+// speechChunkOf is one batch's part of a window.
+type speechChunkOf struct {
+	from, to time.Time
+	spans    []recorderwire.Span
+}
+
+// chunkSpeech cuts the window [from, to) into windows of ≤ speechChunk, each with the spans that
+// start in it (one before the window goes to the first, one after to the last), and a window's
+// spans into batches of ≤ recorderwire.MaxSpeechSpans (the extra ones with an empty window at
+// its end). The API takes every one of them: no window over its limit, no batch over its spans.
+func chunkSpeech(from, to time.Time, spans []timedSpan) []speechChunkOf {
+	n := 1
+	if d := to.Sub(from); d > speechChunk {
+		n = int((d + speechChunk - 1) / speechChunk)
+	}
+	parts := make([][]recorderwire.Span, n)
+	for _, sp := range spans {
+		i := 0
+		if d := sp.at.Sub(from); d > 0 {
+			i = min(int(d/speechChunk), n-1)
+		}
+		parts[i] = append(parts[i], sp.Span)
+	}
+	out := make([]speechChunkOf, 0, n)
+	for i := range n {
+		f := from.Add(time.Duration(i) * speechChunk)
+		t := to
+		if i < n-1 {
+			t = f.Add(speechChunk)
+		}
+		sps := parts[i]
+		for first := true; first || len(sps) > 0; first = false {
+			k := min(len(sps), recorderwire.MaxSpeechSpans)
+			c := speechChunkOf{from: f, to: t, spans: sps[:k:k]}
+			if !first {
+				c.from = t
+			}
+			if c.spans == nil {
+				c.spans = []recorderwire.Span{}
+			}
+			out = append(out, c)
+			sps = sps[k:]
+		}
 	}
 	return out
 }
@@ -140,12 +208,15 @@ func (r *room) spans(out []phrase, meta phraseMeta) {
 		if kind != recorderwire.KindSIP {
 			kind = recorderwire.KindUser
 		}
-		r.m.speech.add(k, r.name, recorderwire.Span{Identity: meta.Identity, Kind: kind, Track: meta.TrackSID,
+		r.m.speech.add(k, r.name, p.StartedAt, recorderwire.Span{Identity: meta.Identity, Kind: kind, Track: meta.TrackSID,
 			StartedAt: p.StartedAt.UTC().Format(time.RFC3339Nano), DurationMs: max(1, p.Duration().Milliseconds())})
 	}
 }
 
-// runSpeech sends the speech batches every recorderwire.SpeechEvery until ctx ends.
+// runSpeech sends the speech batches every recorderwire.SpeechEvery until ctx ends. Once the API
+// does not take a batch, the rest of the tick goes straight to the spool (its own resend loop
+// sends them): a hung API holds the tick up for one speechTimeout, not one per room, so the next
+// windows stay short.
 func (m *manager) runSpeech(ctx context.Context) {
 	t := time.NewTicker(recorderwire.SpeechEvery * time.Second)
 	defer t.Stop()
@@ -154,10 +225,20 @@ func (m *manager) runSpeech(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-t.C:
-			for _, b := range m.speech.take(now) {
-				m.deliverSpeech(ctx, b)
-			}
+			m.sendSpeech(ctx, now)
 		}
+	}
+}
+
+// sendSpeech is one tick of runSpeech.
+func (m *manager) sendSpeech(ctx context.Context, now time.Time) {
+	away := false
+	for _, b := range m.speech.take(now) {
+		if away {
+			m.spoolSpeech(b)
+			continue
+		}
+		away = !m.deliverSpeech(ctx, b)
 	}
 }
 
@@ -168,19 +249,21 @@ func (m *manager) flushSpeech() {
 	}
 }
 
-func (m *manager) deliverSpeech(ctx context.Context, b speechBatch) {
+// deliverSpeech sends a batch, or spools it; false: the API did not take it (away, or draining).
+func (m *manager) deliverSpeech(ctx context.Context, b speechBatch) bool {
 	body, err := json.Marshal(b.Body)
 	if err != nil {
 		m.met.speechBatches.WithLabelValues("error").Inc()
-		return
+		return true
 	}
 	if !m.draining.Load() {
 		res, err := m.api.postSpeech(ctx, b.ID, body)
 		if m.settleSpeech(res, err, b) {
-			return
+			return true
 		}
 	}
 	m.spoolSpeech(b)
+	return false
 }
 
 func (m *manager) spoolSpeech(b speechBatch) {
@@ -221,6 +304,7 @@ func (m *manager) settleSpeech(res upResult, err error, b speechBatch) bool {
 
 // resendSpeech sends the spooled batches; true when the API did not take something.
 func (m *manager) resendSpeech(ctx context.Context) bool {
+	defer func() { m.met.spoolBytes.Set(float64(m.spool.Size())) }()
 	for _, path := range m.spool.waitingSpeech(resendBatch) {
 		if ctx.Err() != nil {
 			return false
@@ -250,7 +334,7 @@ func (m *manager) resendSpeech(ctx context.Context) bool {
 
 // postSpeech sends one batch: POST /api/internal/recorder/speech/{id}.
 func (a *apiClient) postSpeech(ctx context.Context, id string, body []byte) (upResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, uploadTimeout)
+	ctx, cancel := context.WithTimeout(ctx, speechTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.base+recorderwire.SpeechPath+id, bytes.NewReader(body))
 	if err != nil {
