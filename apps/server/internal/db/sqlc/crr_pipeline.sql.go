@@ -539,6 +539,26 @@ func (q *Queries) CrrDeleteStaleAgents(ctx context.Context) error {
 	return err
 }
 
+const crrDropEmptyConversation = `-- name: CrrDropEmptyConversation :execrows
+UPDATE crr_conversations c SET deleted_at = now(), status = 'done', ended_at = coalesce(c.ended_at, c.last_speech_at)
+WHERE c.id = $1 AND c.status = 'transcribing' AND c.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM crr_phrases p WHERE p.conversation_id = c.id
+                  AND (p.asr_status NOT IN ('done', 'skipped') OR btrim(coalesce(p.text, '')) <> ''))
+`
+
+// A recognized conversation without a word (every phrase empty, or its audio gone before
+// recognition; none failed) is nobody's: marked deleted like a person's deletion (every read of
+// the archive filters deleted_at), its rows and audio go right after. The caller holds the room's
+// intake lock (CrrLockRoom), so a phrase being attached is either in (pending: not dropped) or
+// goes to a new conversation.
+func (q *Queries) CrrDropEmptyConversation(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, crrDropEmptyConversation, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const crrExpireASRLeases = `-- name: CrrExpireASRLeases :exec
 UPDATE crr_phrases SET asr_status = 'pending', asr_lease_until = NULL
 WHERE asr_status = 'leased' AND asr_lease_until < now()
@@ -1323,20 +1343,28 @@ func (q *Queries) CrrRoomRecording(ctx context.Context, roomID uuid.UUID) (bool,
 
 const crrSetTranscript = `-- name: CrrSetTranscript :exec
 UPDATE crr_conversations SET transcript_text = $1, status = $2::text, chunked_at = NULL,
+    speech_ms = $3::bigint,
     attempts = 0, next_at = CASE WHEN $2::text = 'summarizing' THEN now() END
-WHERE id = $3 AND status = 'transcribing'
+WHERE id = $4 AND status = 'transcribing'
 `
 
 type CrrSetTranscriptParams struct {
 	TranscriptText *string
 	Status         string
+	SpeechMs       int64
 	ID             uuid.UUID
 }
 
 // The transcript is assembled; next: summarizing (next_at = now) or done (no summary). Its chunks
-// are cut again (a late phrase re-assembles it: ADR-0186 §1).
+// are cut again (a late phrase re-assembles it: ADR-0186 §1). speech_ms is counted again without
+// the phrases recognized as empty (silence the recorder took for speech).
 func (q *Queries) CrrSetTranscript(ctx context.Context, arg CrrSetTranscriptParams) error {
-	_, err := q.db.Exec(ctx, crrSetTranscript, arg.TranscriptText, arg.Status, arg.ID)
+	_, err := q.db.Exec(ctx, crrSetTranscript,
+		arg.TranscriptText,
+		arg.Status,
+		arg.SpeechMs,
+		arg.ID,
+	)
 	return err
 }
 

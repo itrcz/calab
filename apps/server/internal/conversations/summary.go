@@ -104,9 +104,15 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		return err
 	}
 	var lines []line
-	words := 0
+	words, failed := 0, false
+	var speech int64 // without the phrases recognized as empty: silence the recorder took for speech
 	for _, p := range phrases {
-		if p.AsrStatus != "done" || p.Text == nil || strings.TrimSpace(*p.Text) == "" {
+		empty := p.Text == nil || strings.TrimSpace(*p.Text) == ""
+		if p.AsrStatus != "done" || !empty {
+			speech += int64(p.DurationMs)
+		}
+		failed = failed || p.AsrStatus == "failed"
+		if p.AsrStatus != "done" || empty {
 			continue
 		}
 		name := unknownLabel
@@ -122,18 +128,49 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		words += len(strings.Fields(text))
 		lines = append(lines, line{at: p.StartedAt, name: name, text: text})
 	}
+	if len(lines) == 0 && !failed {
+		return s.dropEmpty(ctx, c)
+	}
 	status := "summarizing"
-	if s.Summarize == nil || time.Duration(c.SpeechMs)*time.Millisecond < minSummarySpeech || words < minSummaryWords {
+	if s.Summarize == nil || time.Duration(speech)*time.Millisecond < minSummarySpeech || words < minSummaryWords {
 		status = "done"
 		metricSummaries.WithLabelValues("short").Inc()
 	}
 	err = s.write(ctx, func(q *sqlc.Queries) error {
-		return q.CrrSetTranscript(ctx, sqlc.CrrSetTranscriptParams{TranscriptText: ptr(Transcript(lines, s.cfg.Zone)), Status: status, ID: c.ID})
+		return q.CrrSetTranscript(ctx, sqlc.CrrSetTranscriptParams{TranscriptText: ptr(Transcript(lines, s.cfg.Zone)), Status: status,
+			SpeechMs: speech, ID: c.ID})
 	})
 	if err == nil && status == "done" {
 		s.Notify(ctx, c.ID)
 	}
 	return err
+}
+
+// dropEmpty deletes a recognized conversation in which nobody said a word (ADR-0181, note of
+// 2026-12-09): silence the recorder took for speech must not show up in «Переговоры», in search
+// or for the agents. Like a person's deletion it is marked first (no read sees it from that
+// commit on) and then purged; who saw it open gets the deletion event. A phrase that failed
+// recognition keeps the conversation (its audio may well be speech).
+func (s *Service) dropEmpty(ctx context.Context, c sqlc.CrrConversation) error {
+	full, partial, herr := s.hearers(ctx, c.ID)
+	if herr != nil {
+		slog.WarnContext(ctx, "crr: conversation event audience", "conversation", c.ID, "err", herr)
+	}
+	var n int64
+	if err := s.db.Tx(ctx, func(q *sqlc.Queries) error {
+		if err := q.CrrLockRoom(ctx, c.RoomID); err != nil { // the intake's lock: no phrase attaches meanwhile
+			return err
+		}
+		var err error
+		n, err = q.CrrDropEmptyConversation(ctx, c.ID)
+		return err
+	}); err != nil || n == 0 { // n == 0: a late phrase came, the conversation goes through again
+		return err
+	}
+	metricConversations.WithLabelValues("empty").Inc()
+	s.NotifyDeleted(ctx, c, append(full, partial...))
+	s.Purge(ctx, []uuid.UUID{c.ID})
+	return nil
 }
 
 // names labels the authors of a transcript: the nickname in the workspace, else the display
