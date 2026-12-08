@@ -478,7 +478,7 @@ func TestMeetingAutorecordStops(t *testing.T) {
 	}
 }
 
-// TestRecordingCardAutoBackfill: migration 00180 puts "auto" on the cards (and forwarded copies)
+// TestRecordingCardAutoBackfill: migration 00181 puts "auto" on the cards (and forwarded copies)
 // of autorecords posted before the flag, and touches nothing else.
 func TestRecordingCardAutoBackfill(t *testing.T) {
 	o, _, ws, room := setupTeam(t)
@@ -499,7 +499,7 @@ func TestRecordingCardAutoBackfill(t *testing.T) {
 	copyID := send(t, o, rid, "x", "bf4").GetId()
 	sqlExec(t, `UPDATE messages SET kind = 'system', content = '', payload = '{"recording":{"recordingId":"r"}}', forwarded_from = $2, forward_sent_at = now() WHERE id = $1`, copyID, oldAuto)
 
-	raw, err := os.ReadFile("../db/migrations/00180_recording_card_auto_backfill.sql")
+	raw, err := os.ReadFile("../db/migrations/00181_recording_card_auto_backfill.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
