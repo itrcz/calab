@@ -104,14 +104,17 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		return err
 	}
 	var lines []line
-	words, failed := 0, false
+	words, keep := 0, false
 	var speech int64 // without the phrases recognized as empty: silence the recorder took for speech
 	for _, p := range phrases {
 		empty := p.Text == nil || strings.TrimSpace(*p.Text) == ""
 		if p.AsrStatus != "done" || !empty {
 			speech += int64(p.DurationMs)
 		}
-		failed = failed || p.AsrStatus == "failed"
+		// The condition of CrrDropEmptyConversation, phrase by phrase: a conversation it would
+		// keep must be assembled here, or it stays in transcribing for good (a skipped phrase
+		// keeps the text of a suspect first answer).
+		keep = keep || (p.AsrStatus != "done" && p.AsrStatus != "skipped") || !empty
 		if p.AsrStatus != "done" || empty {
 			continue
 		}
@@ -128,7 +131,7 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		words += len(strings.Fields(text))
 		lines = append(lines, line{at: p.StartedAt, name: name, text: text})
 	}
-	if len(lines) == 0 && !failed {
+	if !keep {
 		return s.dropEmpty(ctx, c)
 	}
 	status := "summarizing"
@@ -168,6 +171,9 @@ func (s *Service) dropEmpty(ctx context.Context, c sqlc.CrrConversation) error {
 		return err
 	}
 	metricConversations.WithLabelValues("empty").Inc()
+	// No journal entry (not a person's action): this line is the only trace of the deletion.
+	slog.InfoContext(ctx, "crr: empty conversation dropped", "conversation", c.ID, "workspace", c.WorkspaceID, "room", c.RoomID,
+		"started_at", c.StartedAt, "speech_ms", c.SpeechMs)
 	s.NotifyDeleted(ctx, c, append(full, partial...))
 	s.Purge(ctx, []uuid.UUID{c.ID})
 	return nil

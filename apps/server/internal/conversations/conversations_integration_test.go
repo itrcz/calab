@@ -755,6 +755,14 @@ func TestEmptyConversation(t *testing.T) {
 	if u := cs[1]; u.SpeechMs != 3000 || u.TranscriptText == nil || *u.TranscriptText != "" {
 		t.Fatalf("unrecognized: speech %d ms, transcript %v", u.SpeechMs, u.TranscriptText)
 	}
+	// A skipped phrase that kept a suspect first answer (its audio went before the second ask):
+	// the drop query keeps such a conversation, so it must be assembled, not left transcribing.
+	e.exec(`UPDATE crr_phrases SET asr_status = 'skipped', text = 'hello' WHERE id = $1`, unknown[1].ID)
+	e.exec(`UPDATE crr_conversations SET status = 'transcribing' WHERE id = $1`, cs[1].ID)
+	e.s.Transcripts(e.ctx)
+	if u := e.conversations()[1]; u.ID != cs[1].ID || u.Status != "done" || u.DeletedAt != nil {
+		t.Fatalf("a skipped phrase with text: status %s deleted %v", u.Status, u.DeletedAt)
+	}
 }
 
 // TestRecognitionOutage (ADR-0181 §5.2): the recognizer down longer than the attempts' backoff
