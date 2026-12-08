@@ -61,6 +61,9 @@ message PlanLimits {
   // plan kind (PLAN_*_LIMITS) or a custom plan; a superadmin override of Team / Business cannot
   // change it.
   bool continuous_recording = 42;
+  // Live (not archived) tasks per board (ADR-0042 §6, CBF-270): 10000 on every built-in plan and
+  // for an older custom plan without the key. 0 = no plan limit, the hard bound (50000) always.
+  uint32 board_tasks = 43;
   // Removed flags (an older telephony flag, web apps, approvals per plan): never reuse their numbers.
   reserved 24, 25, 26;
 }

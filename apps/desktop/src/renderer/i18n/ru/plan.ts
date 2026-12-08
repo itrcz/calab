@@ -98,6 +98,7 @@ export const ruPlan = {
   'admin.overridesKeep': 'Оставить свои',
   'admin.limit.cameras': 'Камер в комнате',
   'admin.limit.stickers': 'Стикеров всего',
+  'admin.limit.boardTasks': 'Задач на доске',
   'admin.limit.wikiPages': 'Статей в Wiki',
   'admin.limit.canvases': 'Холстов',
   'admin.limit.tempRooms': 'Временных комнат на создателя',

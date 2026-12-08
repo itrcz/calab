@@ -93,6 +93,7 @@ export const esPlan: DictShape<typeof ruPlan> = {
   'admin.overridesKeep': 'Mantener los míos',
   'admin.limit.cameras': 'Cámaras en una sala',
   'admin.limit.stickers': 'Stickers en total',
+  'admin.limit.boardTasks': 'Tareas por tablero',
   'admin.limit.wikiPages': 'Páginas de Wiki',
   'admin.limit.canvases': 'Lienzos',
   'admin.limit.tempRooms': 'Salas temporales por creador',

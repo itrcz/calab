@@ -53,6 +53,8 @@ import { ApiError } from '../lib/api/client';
 import { api } from '../lib/api/endpoints';
 import { approvedCount, blockedStatusIds, quorumOf, rejecters, statusPick } from '../lib/boards/approvals';
 import { planMissing, type PlanField } from '../lib/boards/plan';
+import { MAX_BOARD_TASKS } from '../lib/plan';
+import { fmt } from '../lib/format';
 import { confirmAction } from '../components/Confirm';
 import { draftsOf, type AssigneeDraft } from '../lib/boards/assignees';
 import { toggleWatcher } from '../lib/boards/watchers';
@@ -569,7 +571,13 @@ function noticeDay(day: string): string {
 
 const inflight = new Map<string, Promise<void>>();
 
-/** Loads a board's live tasks (page by page, ≤ 500 each) unless already loaded. */
+/** The server's page of a board's tasks (boards.PageSize). */
+const TASK_PAGE = 500;
+
+/**
+ * Loads a board's live tasks (page by page, ≤ 500 each) unless already loaded. A board holds at
+ * most MAX_BOARD_TASKS live tasks (the plan's board_tasks, CBF-270), so that many pages load it whole.
+ */
 export function ensureBoardTasks(boardId: string, force = false): Promise<void> {
   const s = useBoards.getState();
   if (!force && (s.load[boardId] === 'ready' || s.load[boardId] === 'loading')) return inflight.get(boardId) ?? Promise.resolve();
@@ -578,7 +586,7 @@ export function ensureBoardTasks(boardId: string, force = false): Promise<void> 
     try {
       const all: Task[] = [];
       let cursor = '';
-      for (let page = 0; page < 20; page++) {
+      for (let page = 0; page < MAX_BOARD_TASKS / TASK_PAGE; page++) {
         const r = await boardsApi.tasks.list(boardId, cursor ? { cursor } : {});
         all.push(...r.tasks);
         cursor = r.nextCursor;
@@ -920,9 +928,16 @@ export function reportFeatureError(e: unknown, workspaceId?: string): boolean {
   return false;
 }
 
+/** «Лимит задач на доске — N»: the 409 BOARD_TASK_LIMIT names the workspace plan's limit (CBF-270). */
+function taskLimitText(e: ApiError): string {
+  return t('boards.err.taskLimit', { n: fmt.number(e.extra.limit ?? MAX_BOARD_TASKS) });
+}
+
 function fail(e: unknown, task?: Task): void {
   if (reportFeatureError(e, task?.workspaceId)) return;
-  if (e instanceof ApiError && e.reason === 'PLAN_REQUIRED') toast.error(planText(e.field === 'dueOn' ? 'dueOn' : 'estimate'));
+  // A restore from the archive or a move to another board into a full board.
+  if (e instanceof ApiError && e.reason === 'BOARD_TASK_LIMIT') toast.error(taskLimitText(e));
+  else if (e instanceof ApiError && e.reason === 'PLAN_REQUIRED') toast.error(planText(e.field === 'dueOn' ? 'dueOn' : 'estimate'));
   else if (e instanceof ApiError && e.reason === 'HUMANS_ONLY') toast.error(t('boards.humans.refused'));
   else if (e instanceof ApiError && e.reason === 'TASK_APPROVAL_REQUIRED' && task) toast.error(gateText(task, e.extra.used, e.extra.limit));
   else if (e instanceof ApiError && e.status === 403) toast.error(t('boards.err.forbidden'));
@@ -1121,7 +1136,7 @@ export async function createTask(boardId: string, init: MessageInitShape<typeof 
       return r.task;
     }
   } catch (e) {
-    if (e instanceof ApiError && e.reason === 'BOARD_TASK_LIMIT') toast.error(t('boards.err.taskLimit'));
+    if (e instanceof ApiError && e.reason === 'BOARD_TASK_LIMIT') toast.error(taskLimitText(e));
     else if (e instanceof ApiError && e.reason === 'TASK_APPROVAL_REQUIRED') toast.error(t('boards.err.createApproval'));
     else if (e instanceof ApiError && e.reason === 'PLAN_REQUIRED') toast.error(planText(e.field === 'dueOn' ? 'dueOn' : 'estimate'));
     else if (e instanceof ApiError && e.status === 422 && (e.field?.startsWith('approverIds') || e.field === 'approvalRequired')) toast.error(approversError(e));
@@ -2205,6 +2220,7 @@ export async function convertChecklistItem(taskId: string, itemId: string): Prom
     }
   } catch (e) {
     if (e instanceof ApiError && e.status === 422) toast.error(t('boards.cl.convertNested'));
+    else if (e instanceof ApiError && e.reason === 'BOARD_TASK_LIMIT') toast.error(taskLimitText(e));
     else checklistFail(e, wsOfTask(taskId));
   }
 }

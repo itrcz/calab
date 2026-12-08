@@ -35,6 +35,9 @@ type Limits struct {
 	Boards             uint32 // task boards of the workspace, live and archived (ADR-0042)
 	WikiPages          uint32 // live (not trashed) Wiki pages of the workspace (ADR-0096; owner: Free 10, Team 50, Business 500)
 	Canvases           uint32 // live (not trashed) canvases of the workspace, folders not counted (ADR-0126; owner: Free 3, Team 30, Business 100)
+	// BoardTasks: live (not archived) tasks per board (ADR-0042 §6, CBF-270); DefaultBoardTasks on
+	// every built-in plan. 0 = no plan limit, MaxBoardTasks always (BoardTaskCap).
+	BoardTasks uint32
 	// CalDAVDisabled: CalDAV sync is not part of the plan (Free). A flag, not a count: zero =
 	// allowed, like "0 = no limit" elsewhere. CalDAV is per user, so it works if any of the
 	// user's workspaces allows it (Service.AllowsCalDAV).
@@ -86,17 +89,17 @@ var (
 		RoomMembers: 5, Members: 50, AudioMaxKbps: 16,
 		StreamMaxPreset: v1.ScreenSharePreset_SCREEN_SHARE_PRESET_H720, StreamMaxFPS: 15,
 		CameraMaxPreset: v1.ScreenSharePreset_SCREEN_SHARE_PRESET_H720, CameraMaxFPS: 15,
-		StreamsPerRoom: 1, CamerasPerRoom: 3, StorageMB: 5 << 10, StickerPacks: 1, Stickers: 200, Bots: 1, Boards: 3, WikiPages: 10, Canvases: 3, TempRooms: 3, CalDAVDisabled: true,
+		StreamsPerRoom: 1, CamerasPerRoom: 3, StorageMB: 5 << 10, StickerPacks: 1, Stickers: 200, Bots: 1, Boards: 3, BoardTasks: DefaultBoardTasks, WikiPages: 10, Canvases: 3, TempRooms: 3, CalDAVDisabled: true,
 		MusicianDisabled: true, ChecklistsDisabled: true, BoardWebhooksDisabled: true, TelephonyDisabled: true,
 		AutomationsDisabled: true,
 	}
 	// DefaultTeam (owner, 30.09): 15 in a room, 100 workspace members, 300 GiB of files, 5 bots, 30 boards;
 	// voice and video not limited by the plan; no board webhooks (ADR-0058 §5), no telephony (ADR-0046).
-	DefaultTeam = Limits{BoardFormsPerBoard: 5, RoomMembers: 15, Members: 100, Bots: 5, Boards: 30, WikiPages: 50, Canvases: 30, TempRooms: 10, StorageMB: 300 << 10, StreamsPerRoom: 2, CamerasPerRoom: 10,
+	DefaultTeam = Limits{BoardFormsPerBoard: 5, RoomMembers: 15, Members: 100, Bots: 5, Boards: 30, BoardTasks: DefaultBoardTasks, WikiPages: 50, Canvases: 30, TempRooms: 10, StorageMB: 300 << 10, StreamsPerRoom: 2, CamerasPerRoom: 10,
 		BoardWebhooksDisabled: true, TelephonyDisabled: true}
 	// DefaultBusiness (owner, 30.09) is the cloud tier stored as PLAN_ENTERPRISE: 50 in a room,
 	// 500 members, 20 bots, 50 boards (the hard cap), 5 streams and 25 cameras per room, 1 TiB of files; voice and video quality unlimited.
-	DefaultBusiness = Limits{BoardFormsPerBoard: 20, RoomMembers: 50, Members: 500, Bots: 20, Boards: 50, WikiPages: 500, Canvases: 100, TempRooms: 50, StorageMB: 1 << 20, StreamsPerRoom: 5, CamerasPerRoom: 25,
+	DefaultBusiness = Limits{BoardFormsPerBoard: 20, RoomMembers: 50, Members: 500, Bots: 20, Boards: 50, BoardTasks: DefaultBoardTasks, WikiPages: 500, Canvases: 100, TempRooms: 50, StorageMB: 1 << 20, StreamsPerRoom: 5, CamerasPerRoom: 25,
 		CorporateIdentity: true, AI: true, ContinuousRecording: true}
 )
 
@@ -104,8 +107,35 @@ var (
 // key existed): no limit, except flags that are off unless granted (ADR-0058 §5: board webhooks
 // and ADR-0046: telephony are Business only, so an older Custom row does not gain them silently;
 // checklists default on; ADR-0113: corporate identity, a positive flag, is off unless granted;
-// CBF-69: AI, a positive flag too, is off unless granted).
-var CustomBase = Limits{BoardWebhooksDisabled: true, TelephonyDisabled: true}
+// CBF-69: AI, a positive flag too, is off unless granted). Board tasks are DefaultBoardTasks
+// (CBF-270): a row written before the key existed was held at the old fixed cap, so it must not
+// read as «no plan limit».
+var CustomBase = Limits{BoardWebhooksDisabled: true, TelephonyDisabled: true, BoardTasks: DefaultBoardTasks}
+
+// DefaultBoardTasks is the live-task limit of a board on every built-in plan (CBF-270; before it
+// a fixed 5000 of ADR-0042 §6).
+const DefaultBoardTasks = 10_000
+
+// MaxBoardTasks is the hard bound of live tasks on one board, whatever the plan says (0 = no plan
+// limit means this). The server side would take more: the live count is an index-only count over
+// tasks_board_status_idx (partial, archived_at IS NULL) and the list is paged by number (PageSize
+// 500). The client is the bound: it keeps every live task of an open board in its store
+// (ensureBoardTasks loads them all, sequential pages of 500; kanban columns and the list are
+// virtualized, but filters, grouping and sorting are passes over the whole board). A Task message
+// costs ~7.5 KB of renderer heap whatever its description (measured 08.12 on @calaba/protocol: 10k
+// tasks 77 MB, 50k 385 MB, 100k 769 MB) plus one request per 500. 50 000 (~0.4 GB, 100 pages) is
+// the most a weak computer keeps workable (CLAUDE.md: performance first); 100 000 is not. Going
+// higher needs a board client that does not hold the whole board.
+const MaxBoardTasks = 50_000
+
+// BoardTaskCap is the effective live-task cap of one board: BoardTasks, or MaxBoardTasks when the
+// plan sets none (0) or more.
+func (l Limits) BoardTaskCap() uint32 {
+	if l.BoardTasks == 0 || l.BoardTasks > MaxBoardTasks {
+		return MaxBoardTasks
+	}
+	return l.BoardTasks
+}
 
 // Upper bounds of every limit (validation of env and admin input).
 const (
@@ -165,6 +195,7 @@ type limitsJSON struct {
 	Bots                *uint32 `json:"bots,omitempty"`
 	AudioMaxKbps        *uint32 `json:"audio_tier_max_kbps,omitempty"`
 	Boards              *uint32 `json:"boards,omitempty"`
+	BoardTasks          *uint32 `json:"board_tasks,omitempty"`
 	WikiPages           *uint32 `json:"wiki_pages,omitempty"`
 	Canvases            *uint32 `json:"canvases,omitempty"`
 	CalDAVDisabled      *bool   `json:"caldav_disabled,omitempty"`
@@ -218,6 +249,7 @@ func ParseLimits(raw string, base Limits) (Limits, error) {
 	setU32(&l.Bots, j.Bots)
 	setU32(&l.AudioMaxKbps, j.AudioMaxKbps)
 	setU32(&l.Boards, j.Boards)
+	setU32(&l.BoardTasks, j.BoardTasks)
 	setU32(&l.WikiPages, j.WikiPages)
 	setU32(&l.Canvases, j.Canvases)
 	if j.StorageMB != nil {
@@ -280,7 +312,7 @@ func (l Limits) MarshalJSON() ([]byte, error) {
 		RoomMembers: &l.RoomMembers, StreamMaxPreset: &sp, StreamMaxFPS: &l.StreamMaxFPS,
 		CameraMaxPreset: &cp, CameraMaxFPS: &l.CameraMaxFPS, StreamsPerRoom: &l.StreamsPerRoom, CamerasPerRoom: &l.CamerasPerRoom, TempRooms: &l.TempRooms,
 		StorageMB: &l.StorageMB, Members: &l.Members, StickerPacks: &l.StickerPacks, Stickers: &l.Stickers, Bots: &l.Bots,
-		AudioMaxKbps: &l.AudioMaxKbps, Boards: &l.Boards, WikiPages: &l.WikiPages, Canvases: &l.Canvases, CalDAVDisabled: &l.CalDAVDisabled, MusicianDisabled: &l.MusicianDisabled,
+		AudioMaxKbps: &l.AudioMaxKbps, Boards: &l.Boards, BoardTasks: &l.BoardTasks, WikiPages: &l.WikiPages, Canvases: &l.Canvases, CalDAVDisabled: &l.CalDAVDisabled, MusicianDisabled: &l.MusicianDisabled,
 		Checklists: &l.ChecklistsDisabled, BoardWebhooks: &l.BoardWebhooksDisabled, Telephony: &l.TelephonyDisabled,
 		Automations: &l.AutomationsDisabled, Identity: &l.CorporateIdentity, AI: &l.AI,
 		ContinuousRecording: &l.ContinuousRecording,
@@ -339,6 +371,7 @@ func (l Limits) Validate() error {
 	check(l.Stickers <= maxStickers, "stickers", maxStickers)
 	check(l.Bots <= maxBots, "bots", maxBots)
 	check(l.Boards <= maxBoards, "boards", maxBoards)
+	check(l.BoardTasks <= MaxBoardTasks, "board_tasks", MaxBoardTasks)
 	check(l.WikiPages <= maxWikiPages, "wiki_pages", maxWikiPages)
 	check(l.Canvases <= maxCanvases, "canvases", maxCanvases)
 	if !audioTiers[l.AudioMaxKbps] {
@@ -359,7 +392,7 @@ func (l Limits) Proto() *v1.PlanLimits {
 		RoomMembers: l.RoomMembers, StreamMaxPreset: l.StreamMaxPreset, StreamMaxFps: l.StreamMaxFPS,
 		CameraMaxPreset: l.CameraMaxPreset, CameraMaxFps: l.CameraMaxFPS, StreamsPerRoom: l.StreamsPerRoom, CamerasPerRoom: l.CamerasPerRoom, TempRooms: l.TempRooms,
 		StorageMb: l.StorageMB, Members: l.Members, StickerPacks: l.StickerPacks, Stickers: l.Stickers, Bots: l.Bots,
-		AudioTierMaxKbps: l.AudioMaxKbps, Boards: l.Boards, WikiPages: l.WikiPages, Canvases: l.Canvases, CaldavDisabled: l.CalDAVDisabled, MusicianDisabled: l.MusicianDisabled,
+		AudioTierMaxKbps: l.AudioMaxKbps, Boards: l.Boards, BoardTasks: l.BoardTasks, WikiPages: l.WikiPages, Canvases: l.Canvases, CaldavDisabled: l.CalDAVDisabled, MusicianDisabled: l.MusicianDisabled,
 		ChecklistsDisabled: l.ChecklistsDisabled, BoardWebhooksDisabled: l.BoardWebhooksDisabled, TelephonyDisabled: l.TelephonyDisabled,
 		AutomationsDisabled: l.AutomationsDisabled, CorporateIdentity: l.CorporateIdentity, Ai: l.AI,
 		ContinuousRecording: l.ContinuousRecording,
@@ -372,7 +405,7 @@ func FromProto(p *v1.PlanLimits) Limits {
 		RoomMembers: p.GetRoomMembers(), StreamMaxPreset: p.GetStreamMaxPreset(), StreamMaxFPS: p.GetStreamMaxFps(),
 		CameraMaxPreset: p.GetCameraMaxPreset(), CameraMaxFPS: p.GetCameraMaxFps(), StreamsPerRoom: p.GetStreamsPerRoom(), CamerasPerRoom: p.GetCamerasPerRoom(), TempRooms: p.GetTempRooms(),
 		StorageMB: p.GetStorageMb(), Members: p.GetMembers(), StickerPacks: p.GetStickerPacks(), Stickers: p.GetStickers(), Bots: p.GetBots(),
-		AudioMaxKbps: p.GetAudioTierMaxKbps(), Boards: p.GetBoards(), WikiPages: p.GetWikiPages(), Canvases: p.GetCanvases(), CalDAVDisabled: p.GetCaldavDisabled(), MusicianDisabled: p.GetMusicianDisabled(),
+		AudioMaxKbps: p.GetAudioTierMaxKbps(), Boards: p.GetBoards(), BoardTasks: p.GetBoardTasks(), WikiPages: p.GetWikiPages(), Canvases: p.GetCanvases(), CalDAVDisabled: p.GetCaldavDisabled(), MusicianDisabled: p.GetMusicianDisabled(),
 		ChecklistsDisabled: p.GetChecklistsDisabled(), BoardWebhooksDisabled: p.GetBoardWebhooksDisabled(), BoardFormsDisabled: p.GetBoardFormsDisabled(), BoardFormsPerBoard: p.GetBoardFormsPerBoard(), TelephonyDisabled: p.GetTelephonyDisabled(),
 		AutomationsDisabled: p.GetAutomationsDisabled(), CorporateIdentity: p.GetCorporateIdentity(), AI: p.GetAi(),
 		ContinuousRecording: p.GetContinuousRecording(),

@@ -136,6 +136,21 @@ func (s *Service) CheckAdd(ctx context.Context, q *sqlc.Queries, wsID uuid.UUID,
 	return nil
 }
 
+// BoardTaskLimit is the live-task cap of one board of wsID (ADR-0042 §6, CBF-270): the plan's
+// board_tasks, MaxBoardTasks when the plan sets none. Counted per board, so it is not a Kind:
+// boards counts and refuses with its own BOARD_TASK_LIMIT. A nil service gives the built-in
+// DefaultBoardTasks (a cap always holds; there is no «unlimited» board).
+func (s *Service) BoardTaskLimit(ctx context.Context, wsID uuid.UUID) (uint32, error) {
+	if s == nil {
+		return DefaultBoardTasks, nil
+	}
+	l, err := s.Effective(ctx, wsID)
+	if err != nil {
+		return 0, err
+	}
+	return l.BoardTaskCap(), nil
+}
+
 // CheckAudio refuses setting a room / the workspace default to kbps above the plan's voice
 // tier cap, unless it is the value already stored (rows written before the cap stay editable
 // in their other fields; the effective tier is capped at join anyway).

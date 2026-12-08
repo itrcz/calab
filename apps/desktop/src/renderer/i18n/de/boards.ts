@@ -686,7 +686,7 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.err.forbidden': 'Nicht genügend Berechtigungen für dieses Board',
   'boards.err.notFound': 'Die Aufgabe wurde nicht gefunden oder ist nicht verfügbar',
   'boards.err.boardNotFound': 'Das Board wurde nicht gefunden oder ist nicht verfügbar',
-  'boards.err.taskLimit': 'Das Board hat 5000 Aufgaben – erledigte archivieren',
+  'boards.err.taskLimit': 'Das Board hat sein Limit von {n} Aufgaben erreicht – erledigte archivieren',
   'boards.err.boardLimit': 'Das Board-Limit des Plans ist erreicht',
   'boards.err.keyTaken': 'Ein anderes Board verwendet diesen Schlüssel bereits',
   'boards.err.approvers': 'Ein Genehmiger muss Mitglied des Arbeitsbereichs sein (kein Gast oder Bot), maximal 10',

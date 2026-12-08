@@ -123,8 +123,11 @@ type PlanLimits struct {
 	// plan kind (PLAN_*_LIMITS) or a custom plan; a superadmin override of Team / Business cannot
 	// change it.
 	ContinuousRecording bool `protobuf:"varint,42,opt,name=continuous_recording,json=continuousRecording,proto3" json:"continuous_recording,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// Live (not archived) tasks per board (ADR-0042 §6, CBF-270): 10000 on every built-in plan and
+	// for an older custom plan without the key. 0 = no plan limit, the hard bound (50000) always.
+	BoardTasks    uint32 `protobuf:"varint,43,opt,name=board_tasks,json=boardTasks,proto3" json:"board_tasks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PlanLimits) Reset() {
@@ -353,6 +356,13 @@ func (x *PlanLimits) GetContinuousRecording() bool {
 	return false
 }
 
+func (x *PlanLimits) GetBoardTasks() uint32 {
+	if x != nil {
+		return x.BoardTasks
+	}
+	return 0
+}
+
 // The plan of a workspace as members see it (Workspace.plan).
 type WorkspacePlan struct {
 	state                protoimpl.MessageState         `protogen:"open.v1"`
@@ -453,7 +463,7 @@ var File_calaba_v1_plan_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_plan_proto_rawDesc = "" +
 	"\n" +
-	"\x14calaba/v1/plan.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15calaba/v1/media.proto\x1a\x18calaba/v1/identity.proto\"\x9c\t\n" +
+	"\x14calaba/v1/plan.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x15calaba/v1/media.proto\x1a\x18calaba/v1/identity.proto\"\xbd\t\n" +
 	"\n" +
 	"PlanLimits\x120\n" +
 	"\x14board_forms_disabled\x18! \x01(\bR\x12boardFormsDisabled\x121\n" +
@@ -487,7 +497,9 @@ const file_calaba_v1_plan_proto_rawDesc = "" +
 	"\bcanvases\x18% \x01(\rR\bcanvases\x12-\n" +
 	"\x12corporate_identity\x18( \x01(\bR\x11corporateIdentity\x12\x0e\n" +
 	"\x02ai\x18) \x01(\bR\x02ai\x121\n" +
-	"\x14continuous_recording\x18* \x01(\bR\x13continuousRecordingJ\x04\b\x18\x10\x19J\x04\b\x19\x10\x1aJ\x04\b\x1a\x10\x1b\"\xde\x02\n" +
+	"\x14continuous_recording\x18* \x01(\bR\x13continuousRecording\x12\x1f\n" +
+	"\vboard_tasks\x18+ \x01(\rR\n" +
+	"boardTasksJ\x04\b\x18\x10\x19J\x04\b\x19\x10\x1aJ\x04\b\x1a\x10\x1b\"\xde\x02\n" +
 	"\rWorkspacePlan\x12#\n" +
 	"\x04plan\x18\x01 \x01(\x0e2\x0f.calaba.v1.PlanR\x04plan\x12-\n" +
 	"\x06limits\x18\x02 \x01(\v2\x15.calaba.v1.PlanLimitsR\x06limits\x12;\n" +

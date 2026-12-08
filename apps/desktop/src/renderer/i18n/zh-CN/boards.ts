@@ -699,7 +699,7 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.err.forbidden': '你在此看板中权限不足',
   'boards.err.notFound': '未找到该任务或无法访问',
   'boards.err.boardNotFound': '未找到该看板或无法访问',
-  'boards.err.taskLimit': '看板已有 5000 个任务——请归档已完成的任务',
+  'boards.err.taskLimit': '看板任务已达上限（{n} 个）——请归档已完成的任务',
   'boards.err.boardLimit': '已达到套餐的看板数量上限',
   'boards.err.keyTaken': '该标识已被其他看板使用',
   'boards.err.approvers': '审批人必须是空间成员（非访客、非机器人），最多 10 位',

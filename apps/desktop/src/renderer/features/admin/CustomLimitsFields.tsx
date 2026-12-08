@@ -32,6 +32,7 @@ export const FIELD_LABEL: Record<LimitsField, MessageKey> = {
   camerasPerRoom: 'admin.limit.cameras',
   stickers: 'admin.limit.stickers',
   boards: 'plan.limit.boards',
+  boardTasks: 'admin.limit.boardTasks',
   wikiPages: 'admin.limit.wikiPages',
   canvases: 'admin.limit.canvases',
   tempRooms: 'admin.limit.tempRooms',
@@ -97,6 +98,8 @@ export function CustomLimitsFields({ form, onChange, aiFixed = false }: { form: 
       <NumberField field="stickerPacks" form={form} onChange={onChange} />
       <NumberField field="stickers" form={form} onChange={onChange} />
       <NumberField field="boards" form={form} onChange={onChange} />
+      {/* CBF-270: live tasks per board; 0 = no plan limit, the hard bound still holds. */}
+      <NumberField field="boardTasks" form={form} onChange={onChange} />
       <NumberField field="wikiPages" form={form} onChange={onChange} />
       <NumberField field="canvases" form={form} onChange={onChange} />
       <NumberField field="tempRooms" form={form} onChange={onChange} />

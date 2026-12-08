@@ -699,7 +699,7 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.err.forbidden': 'Not enough permissions on this board',
   'boards.err.notFound': 'The task is not found or not available',
   'boards.err.boardNotFound': 'The board is not found or not available',
-  'boards.err.taskLimit': 'The board has 5000 tasks — archive completed ones',
+  'boards.err.taskLimit': 'The board is at its limit of {n} tasks — archive completed ones',
   'boards.err.boardLimit': 'The plan’s board limit is reached',
   'boards.err.keyTaken': 'Another board already uses this key',
   'boards.err.approvers': 'An approver must be a member of the workspace (not a guest or a bot), 10 at most',
