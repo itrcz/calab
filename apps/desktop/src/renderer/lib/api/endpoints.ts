@@ -275,6 +275,8 @@ import {
   SearchResponseSchema,
   ListConversationsResponseSchema,
   GetConversationResponseSchema,
+  AskConversationsRequestSchema,
+  AskConversationsResponseSchema,
   type StickerPackResponse,
   type UploadStickersResponse,
   type FileMeta,
@@ -964,6 +966,9 @@ export const api = {
     get: (id: string, signal?: AbortSignal) => call('GET', `/api/conversations/${id}`, GetConversationResponseSchema, undefined, signal),
     /** MANAGE_RECORDINGS: the whole conversation, or only its audio (`audioOnly`). */
     remove: (id: string, audioOnly: boolean) => callEmpty('DELETE', `/api/conversations/${id}${audioOnly ? '?audio_only=1' : ''}`),
+    /** ADR-0186 step 2: an answer with citations over what I may read (result OK / NO_ANSWER / NO_AI / LIMITED / FAILED, with the sources); 429 over my rate. */
+    ask: (init: MessageInitShape<typeof AskConversationsRequestSchema>, signal?: AbortSignal) =>
+      call('POST', '/api/conversations/ask', AskConversationsResponseSchema, body(AskConversationsRequestSchema, init), signal),
   },
   recording: {
     integration: (workspaceId: string) => call('GET', `/api/workspaces/${workspaceId}/integrations/gptunnel`, GetGptunnelIntegrationResponseSchema),

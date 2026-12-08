@@ -45,6 +45,8 @@ export interface WorkspaceEntry {
    * deployment and the plan, never for guests): the «Переговоры» section shows only then.
    */
   crrAvailable?: boolean;
+  /** WorkspaceSnapshot.rag_available: «Спросить» in «Переговоры» (ADR-0186). */
+  ragAvailable?: boolean;
 }
 
 /** Why and when a user is no longer a member of one workspace (ADR-0097); `leftAt` in epoch ms, 0 = unknown. */
@@ -201,7 +203,7 @@ export const useWorkspaces = create<WorkspacesState>()((set) => ({
       for (const b of snap.backgrounds) backgrounds[b.id] = b;
       const pending = ws.id in s.pending ? withoutPending(s.pending, ws.id) : s.pending;
       return {
-        byId: { ...s.byId, [ws.id]: { ws, role: snap.role, members, roles, badges, backgrounds, departments: snap.departments, voice, crrAvailable: snap.crrAvailable } },
+        byId: { ...s.byId, [ws.id]: { ws, role: snap.role, members, roles, badges, backgrounds, departments: snap.departments, voice, crrAvailable: snap.crrAvailable, ragAvailable: snap.ragAvailable } },
         order,
         presences,
         users,

@@ -928,6 +928,14 @@ test('m-conversations', async ({ page }) => {
   await expect(sheet.getByTestId('conversation-summary')).toContainText('решили выпустить в пятницу');
   await expect(sheet.getByTestId('conversation-remark').first()).toBeVisible();
   await checkpoint(page, 'm-conversation-detail');
+  // «Спросить» where RAG runs (ADR-0186 §6): the answer with citation chips and its sources.
+  await sheet.getByTestId('conversation-back').tap();
+  mock.seedAsk();
+  mock.reready();
+  await sheet.getByTestId('conversations-q').fill('Когда выпускаем релиз?');
+  await sheet.getByTestId('conversations-ask-button').tap();
+  await expect(sheet.getByTestId('conversations-ask-cite')).toHaveCount(3);
+  await checkpoint(page, 'm-conversations-ask');
 });
 
 // Chat audio player on a phone (docs/08 «Медиа в чате»): the same player, 44 px targets; the web

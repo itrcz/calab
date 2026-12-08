@@ -4,6 +4,9 @@ import { queryClient } from '../../lib/queryClient';
 import { isTempRoom } from '../../lib/tempRooms';
 import { useWorkspaces } from '../../stores/workspaces';
 
+/** WorkspaceSnapshot.rag_available: «Спросить» in «Переговоры» (ADR-0186 §6). */
+export const useRagAvailable = (workspaceId: string): boolean => useWorkspaces((s) => !!s.byId[workspaceId]?.ragAvailable);
+
 /**
  * The «Переговоры» section (ADR-0181 §5.6, stage 3c): the data side — query keys, the rows the
  * list shows (a room's conversations and search hits in one shape), filters → request
@@ -14,6 +17,8 @@ import { useWorkspaces } from '../../stores/workspaces';
 export const conversationsKey = (roomId: string): readonly unknown[] => ['conversations', roomId];
 export const conversationSearchKey = (workspaceId: string): readonly unknown[] => ['conversations-search', workspaceId];
 export const conversationKey = (id: string): readonly unknown[] => ['conversation', id];
+/** An answer of POST /api/conversations/ask (ADR-0186): kept while the dialog lives, never refetched. */
+export const conversationAskKey = (workspaceId: string, ask: AskParams): readonly unknown[] => ['conversations-ask', workspaceId, ask.question, ask.room, ask.from, ask.to, ask.person];
 
 /** A permanent voice room of a workspace where continuous recording can run: it has «Переговоры». */
 export function hasConversations(room: Pick<Room, 'type' | 'expiresAt' | 'workspaceId'> | undefined, crrAvailable: boolean): boolean {
@@ -155,4 +160,33 @@ export function spanLabel(ms: number, units: { h: string; m: string; s: string }
   const min = Math.round(sec / 60);
   if (min < 60) return `${min} ${units.m}`;
   return `${Math.floor(min / 60)} ${units.h} ${String(min % 60).padStart(2, '0')} ${units.m}`;
+}
+
+/** A question asked in «Переговоры» with the filters of the moment (ADR-0186 §6). */
+export interface AskParams {
+  question: string;
+  room: string;
+  from: string;
+  to: string;
+  person: string;
+}
+
+export const askParams = (question: string, f: ConvFilters): AskParams => ({ question: question.trim(), room: f.room, from: f.from, to: f.to, person: f.person });
+
+/** A piece of an answer: text, or a citation mark [n] of a remark the server let through. */
+export type AnswerPart = { kind: 'text'; text: string } | { kind: 'cite'; n: number };
+
+/** The answer's text cut at its marks [n]; a mark the citations do not have stays text. */
+export function answerParts(text: string, cited: ReadonlySet<number>): AnswerPart[] {
+  const out: AnswerPart[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\[(\d+)\]/g)) {
+    const n = Number(m[1]);
+    if (!cited.has(n)) continue;
+    if (m.index > last) out.push({ kind: 'text', text: text.slice(last, m.index) });
+    out.push({ kind: 'cite', n });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ kind: 'text', text: text.slice(last) });
+  return out;
 }

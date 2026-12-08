@@ -2,7 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { ConversationAccess, ConversationSchema, ConversationStatus, RoomSchema, RoomType, SearchConversationRefSchema, SearchHitSchema } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
-import { NO_CONV_FILTERS, filterParams, hasConversations, rowOfConversation, rowOfHit, spanLabel, usesSearch, withDays } from './data';
+import { NO_CONV_FILTERS, answerParts, askParams, filterParams, hasConversations, rowOfConversation, rowOfHit, spanLabel, usesSearch, withDays } from './data';
 
 const units = { h: 'ч', m: 'мин', s: 'с' };
 
@@ -52,5 +52,16 @@ describe('conversations data', () => {
     expect(spanLabel(40_000, units)).toBe('40 с');
     expect(spanLabel(12 * 60_000, units)).toBe('12 мин');
     expect(spanLabel(65 * 60_000, units)).toBe('1 ч 05 мин');
+  });
+
+  it('an answer is cut at the marks the server let through; others stay text (ADR-0186)', () => {
+    expect(answerParts('Релиз в пятницу [1][2]. Бюджет [7].', new Set([1, 2]))).toEqual([
+      { kind: 'text', text: 'Релиз в пятницу ' },
+      { kind: 'cite', n: 1 },
+      { kind: 'cite', n: 2 },
+      { kind: 'text', text: '. Бюджет [7].' },
+    ]);
+    expect(answerParts('[3]', new Set([3]))).toEqual([{ kind: 'cite', n: 3 }]);
+    expect(askParams('  что решили? ', { ...NO_CONV_FILTERS, room: 'r', q: 'x' })).toEqual({ question: 'что решили?', room: 'r', from: '', to: '', person: '' });
   });
 });
