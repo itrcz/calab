@@ -43,14 +43,17 @@ type room struct {
 	gen   atomic.Int64
 	token string
 
-	mu       sync.Mutex
-	allow    map[string]bool
-	sip      bool
-	lk       *lksdk.Room
-	tracks   map[string]*trackRec // by track sid
-	speakers map[string]speaker   // by identity
-	lastSeen time.Time            // a person was in the room
-	closed   bool
+	mu    sync.Mutex
+	allow map[string]bool
+	sip   bool
+	// speech: report the speech times (a recording is in progress); noAudio: no phrases (not
+	// mode A). recorderwire.Command, ADR-0181 addendum 2026-12-08.
+	speech, noAudio bool
+	lk              *lksdk.Room
+	tracks          map[string]*trackRec // by track sid
+	speakers        map[string]speaker   // by identity
+	lastSeen        time.Time            // a person was in the room
+	closed          bool
 }
 
 type speaker struct {
@@ -190,6 +193,9 @@ func (r *room) join() error {
 		return errors.New("left while joining")
 	}
 	r.lk, r.lastSeen = lk, time.Now()
+	if r.speech {
+		r.m.speech.open(speechKey{rid: r.rid, gen: r.gen.Load()}, r.name, r.lastSeen)
+	}
 	r.mu.Unlock()
 	r.subscribeAll(lk)
 	go r.loop()
@@ -241,24 +247,60 @@ func (r *room) person(identity string, kind livekit.ParticipantInfo_Kind, attrs 
 	return "", false
 }
 
-// setPeople replaces who is recorded (the API's identities) and subscribes to the newcomers.
-func (r *room) setPeople(identities []string, sip bool) {
+// setPeople replaces who is recorded (the API's identities) and what is sent of them, and
+// subscribes to the newcomers.
+func (r *room) setPeople(identities []string, sip, speech, noAudio bool) {
 	allow := make(map[string]bool, len(identities))
 	for _, id := range identities {
 		allow[id] = true
 	}
+	now := time.Now()
 	r.mu.Lock()
-	r.allow, r.sip = allow, sip
+	r.allow, r.sip, r.noAudio = allow, sip, noAudio
 	lk := r.lk
+	was := r.speech
+	r.speech = speech
+	if lk != nil && !r.closed && speech != was {
+		k := speechKey{rid: r.rid, gen: r.gen.Load()}
+		if speech {
+			r.m.speech.open(k, r.name, now)
+		} else {
+			r.m.speech.close(k, now)
+		}
+	}
 	r.mu.Unlock()
 	if lk != nil {
 		r.subscribeAll(lk)
 	}
 }
 
-// emit hands closed phrases to the writer under the room's current generation.
+// newGeneration moves the room to a newer generation (an assign while already in it): the speech
+// window of the old one ends, the new one's starts.
+func (r *room) newGeneration(old, gen int64) {
+	now := time.Now()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.gen.Store(gen)
+	if r.speech && r.lk != nil && !r.closed {
+		r.m.speech.close(speechKey{rid: r.rid, gen: old}, now)
+		r.m.speech.open(speechKey{rid: r.rid, gen: gen}, r.name, now)
+	}
+}
+
+// emit hands closed phrases to the writer under the room's current generation — as speech
+// spans too where the room reports speech, and only as spans where it takes no audio.
 func (r *room) emit(out []phrase, meta phraseMeta) {
+	if len(out) == 0 {
+		return
+	}
 	meta.Generation = r.gen.Load()
+	speech, noAudio := r.speechMode()
+	if speech {
+		r.spans(out, meta)
+	}
+	if noAudio {
+		return
+	}
 	r.m.emit(out, meta)
 }
 
@@ -476,6 +518,7 @@ type manager struct {
 	// The API mode (api.go): nil in the prototype.
 	api      *apiClient
 	draining atomic.Bool // shutting down: phrases go to the spool, not the API
+	speech   *speechBuf  // speech times of recorded meetings waiting for their batch (speech.go)
 }
 
 type job struct {
@@ -485,7 +528,7 @@ type job struct {
 
 func newManager(cfg config, sp *spool, met *metrics) *manager {
 	m := &manager{cfg: cfg, identity: "rec:" + cfg.agentID, spool: sp, met: met, rooms: map[string]*room{},
-		phrases: make(chan job, 1024)}
+		phrases: make(chan job, 1024), speech: newSpeechBuf()}
 	if cfg.apiURL != "" {
 		m.api = newAPIClient(cfg.apiURL, cfg.agentToken)
 	} else {
@@ -554,6 +597,9 @@ func (m *manager) forget(r *room, why string) {
 	m.mu.Unlock()
 	r.mu.Lock()
 	r.closed = true
+	if r.speech {
+		m.speech.close(speechKey{rid: r.rid, gen: r.gen.Load()}, time.Now())
+	}
 	r.mu.Unlock()
 	if left && m.api != nil {
 		m.api.event(recorderwire.Event{Op: recorderwire.OpLeft, Room: r.rid, Generation: r.gen.Load(), Why: why})

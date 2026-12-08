@@ -203,6 +203,61 @@ func (s *spool) remove(base string) {
 	s.mu.Unlock()
 }
 
+// speechDir holds the speech batches waiting for the API, <id>.speech (JSON of speechBatch); the
+// phrases' walk (waiting) takes only <uuid>.json, never these.
+const speechDir = "_speech"
+
+// storeSpeech writes a speech batch waiting for the API.
+func (s *spool) storeSpeech(id string, body []byte) error {
+	n := int64(len(body))
+	s.mu.Lock()
+	if s.max > 0 && s.size+n > s.max {
+		s.mu.Unlock()
+		return errSpoolFull
+	}
+	s.size += n
+	s.mu.Unlock()
+	dir := filepath.Join(s.dir, speechDir)
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Join(dir, safeName(id)+".speech"), body)
+}
+
+// waitingSpeech lists the spooled speech batches, oldest first (uuidv7 names sort by time).
+func (s *spool) waitingSpeech(limit int) []string {
+	entries, err := os.ReadDir(filepath.Join(s.dir, speechDir))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range entries { // ReadDir sorts by name
+		if len(out) >= limit {
+			break
+		}
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".speech") {
+			out = append(out, filepath.Join(s.dir, speechDir, e.Name()))
+		}
+	}
+	return out
+}
+
+func (s *spool) loadSpeech(path string) ([]byte, error) {
+	return os.ReadFile(path) //nolint:gosec // our own spool
+}
+
+// removeFile deletes one spooled file and gives its bytes back.
+func (s *spool) removeFile(path string) {
+	var freed int64
+	if st, err := os.Stat(path); err == nil {
+		freed = st.Size()
+	}
+	_ = os.Remove(path)
+	s.mu.Lock()
+	s.size = max(0, s.size-freed)
+	s.mu.Unlock()
+}
+
 func writeAtomic(path string, b []byte) error {
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
