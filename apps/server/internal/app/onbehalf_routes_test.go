@@ -32,7 +32,7 @@ func TestOnBehalfRouteTable(t *testing.T) {
 		}
 	}
 	slices.Sort(open)
-	if want := []string{"GET /api/conversations/{id}", "GET /api/rooms/{id}/conversations", "POST /api/tasks/{id}/approval"}; !slices.Equal(open, want) {
+	if want := []string{"GET /api/conversations/{id}", "GET /api/rooms/{id}/conversations", "POST /api/conversations/search", "POST /api/tasks/{id}/approval"}; !slices.Equal(open, want) {
 		t.Errorf("opened on behalf: %v, want %v (a new one needs ADR-0106 §3 updated)", open, want)
 	}
 

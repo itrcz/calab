@@ -8,6 +8,7 @@ API ботов только расширяется: новые маршруты,
 
 | Версия сервера | Дата | Что появилось |
 |---|---|---|
+| следующая | — | Поиск по словам в архиве переговоров: MCP-инструмент `conversations_search` и `POST /api/conversations/search` (открыт «от имени» владельца и MCP-подключению с разрешением `conversations`, от имени участника закрыт) — см. [MCP-сервер](./mcp#инструменты) |
 | следующая | — | Архив переговоров для агентов, только чтение: MCP-инструменты `conversations` и `conversation`; отдельное разрешение человека (`conversations`): `PATCH /api/me/sessions/{id}` `{mcpConversations}`, `UpdateBotRequest.ownerConversations`, тело `PUT …/delegations/{userId}` `{conversations}`; `GET /api/rooms/{id}/conversations` и `GET /api/conversations/{id}` открыты «от имени» с этим разрешением, без него — `403 CONVERSATIONS_NOT_GRANTED` — см. [MCP-сервер](./mcp#инструменты) |
 | следующая | — | Проекты доски группируют задачи без предела подзадач: `GET/POST /api/boards/{id}/projects`, `PATCH/DELETE …/projects/{sid}`, `Task.projectId`, поле фильтра `TASK_FIELD_PROJECT`, `POST /api/tasks/{id}/convert-to-project`; MCP: инструмент `project` и `project` в `create_task`, `update_task`, `list_tasks`, `read` — см. [Доски](./rest-boards) |
 | следующая | — | Двухфакторная аутентификация: `Workspace.requireTwoFactor`; в пространстве, которое её требует, запрос от имени человека (`Calab-On-Behalf`), у которого её нет, получает `403 TWO_FACTOR_SETUP_REQUIRED` (reason `ON_BEHALF_IDENTITY_POLICY`); собственный токен бота это не затрагивает — см. [Ошибки](../reference/errors) |

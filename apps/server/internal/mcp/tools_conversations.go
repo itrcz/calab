@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
@@ -20,8 +22,9 @@ import (
 
 // The archive of recorded conversations, read-only (ADR-0181 addendum 2026-12-07, before RAG):
 // `conversations` lists what the caller sees for a period, `conversation` reads one with its
-// remarks. Both call the archive's own REST routes (GET /api/rooms/{id}/conversations,
-// GET /api/conversations/{id}, and the archive section of GET /api/search) — the visibility rule
+// remarks; `conversations_search` (ADR-0186 step 4) finds remarks by words. All call the archive's own REST routes (GET /api/rooms/{id}/conversations,
+// GET /api/conversations/{id}, the archive section of GET /api/search, POST
+// /api/conversations/search) — the visibility rule
 // (conversations.Viewer / Bound: VIEW_CONVERSATIONS, presence, the bounds a partial participant
 // heard) and the person's `conversations` grant (conversations.Granted) are theirs; the tools
 // only shape the answer. No audio, no writes.
@@ -309,4 +312,110 @@ func readConversation(ctx context.Context, c *api, a args) (any, error) {
 	}
 	logRead(ctx, "conversation", []string{x.GetId()})
 	return out, nil
+}
+
+// searchConversations: remarks of the caller's archive that match a query
+// (POST /api/conversations/search, ADR-0186 §6, step 4) — the chunks the caller may read whole,
+// best first, each with its conversation (as `conversation` shows it) and its remarks. No LLM on
+// the server: the agent's own model answers from them. Only where RAG is on (CRR_RAG,
+// CRR_WORKSPACES) and with the person's `conversations` grant — the route's own gates.
+func searchConversations(ctx context.Context, c *api, a args) (any, error) {
+	if err := need("query", a.Query); err != nil {
+		return nil, err
+	}
+	me, err := zoneOf(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	req := &v1.SearchConversationsRequest{Query: a.Query, WorkspaceId: strings.TrimSpace(a.Workspace), Limit: uint32(clamp(a.Limit, 10, 20))} //nolint:gosec // 1..20
+	if a.From != "" {
+		from, err := parseWhen(a.From, me.loc)
+		if err != nil {
+			return nil, err
+		}
+		req.From = timestamppb.New(from)
+	}
+	if a.To != "" {
+		to, err := parseWhen(a.To, me.loc)
+		if err != nil {
+			return nil, err
+		}
+		if len(strings.TrimSpace(a.To)) == len(time.DateOnly) { // a date: the whole day
+			to = to.AddDate(0, 0, 1)
+		}
+		if req.From != nil && !to.After(req.From.AsTime()) {
+			return nil, errors.New("to must be after from")
+		}
+		req.To = timestamppb.New(to)
+	}
+	// A room or a person by name is looked up in one workspace (ids need none).
+	room := strings.TrimSpace(a.Room)
+	byName := false
+	if _, perr := uuid.Parse(room); room != "" && perr != nil {
+		byName = true
+	}
+	for _, p := range a.People {
+		if _, perr := uuid.Parse(strings.TrimSpace(p)); perr != nil {
+			byName = true
+		}
+	}
+	ws := req.GetWorkspaceId()
+	if byName {
+		if ws, err = oneWorkspace(ctx, c, ws); err != nil {
+			return nil, err
+		}
+	}
+	if room != "" {
+		if req.RoomId, err = resolveRoom(ctx, c, ws, room, true); err != nil {
+			return nil, err
+		}
+	}
+	if len(a.People) > 0 {
+		if req.People, err = users(ctx, c, ws, a.People); err != nil {
+			return nil, err
+		}
+	}
+	var r v1.SearchConversationsResponse
+	if err := c.call(ctx, http.MethodPost, "/api/conversations/search", nil, req, &r); err != nil {
+		var ae *apiError
+		if errors.As(err, &ae) && ae.status == http.StatusNotFound {
+			return nil, errors.New(ae.Error() + ": search of recorded conversations is not enabled in this workspace (or in any of yours)")
+		}
+		return nil, onBehalfHint(notGrantedHint(err), "on behalf of a member the search is closed: list a room with conversations, then read with conversation")
+	}
+	several := map[string]bool{}
+	for _, h := range r.GetHits() {
+		several[h.GetConversation().GetWorkspaceId()] = true
+	}
+	rooms := roomNames{}
+	hits := make([]map[string]any, 0, len(r.GetHits()))
+	var ids []string
+	for _, h := range r.GetHits() {
+		x := h.GetConversation()
+		hit := map[string]any{"conversation": x.GetId(), "room": rooms.name(ctx, c, x.GetWorkspaceId(), x.GetRoomId())}
+		if x.GetEndedAt() != nil {
+			hit["when"] = span(x.GetStartedAt().AsTime(), x.GetEndedAt().AsTime(), false, me.loc)
+		}
+		if len(several) > 1 {
+			hit["workspace"] = x.GetWorkspaceId()
+		}
+		if x.GetAccess() == v1.ConversationAccess_CONVERSATION_ACCESS_PARTIAL {
+			hit["partial"] = true // the bounds and remarks of what the caller heard (ADR-0181 §6.4)
+		}
+		remarks := make([]map[string]any, 0, len(h.GetRemarks()))
+		for _, rm := range h.GetRemarks() {
+			remarks = append(remarks, map[string]any{
+				"at":   rm.GetStartedAt().AsTime().In(me.loc).Format("2006-01-02 15:04:05"),
+				"who":  rm.GetName(),
+				"text": rm.GetText(),
+			})
+		}
+		hit["remarks"] = remarks
+		hits = append(hits, compact(hit))
+		if !slices.Contains(ids, x.GetId()) {
+			ids = append(ids, x.GetId())
+		}
+	}
+	logRead(ctx, "conversations_search", ids)
+	return map[string]any{"tz": me.zone(), "hits": hits}, nil
 }

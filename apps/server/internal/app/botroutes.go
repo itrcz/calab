@@ -62,7 +62,7 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/rooms/{id}/conversations",
 		"GET /api/conversations/{id}",
 	}},
-	{access: botDeny, why: "RAG over the archive of recorded conversations (ADR-0186 step 1): never a bot as itself; agents of a person (MCP, on behalf, with the `conversations` grant) get it with the MCP tool, step 4", routes: []string{
+	{access: botDeny, why: "RAG over the archive of recorded conversations (ADR-0186): never a bot as itself; on behalf of a person (and through their MCP connection) only with that person's own `conversations` grant, the same visibility rule as theirs, read-only", routes: []string{
 		"POST /api/conversations/search",
 	}},
 	{access: botDeny, why: "the audio and the deletion of recorded conversations (ADR-0181 §6.3, §6.4): never a bot, as itself or on behalf of anyone — VIEW_CONVERSATIONS and MANAGE_RECORDINGS of the archive are people's, the agents' scope is the text only", routes: []string{
@@ -984,6 +984,9 @@ var onBehalfRoutes = withGroupOnBehalf(map[string]onBehalfAccess{
 	// `conversations` grant (conversations.Granted; ADR-0181 addendum 2026-12-07)
 	"GET /api/rooms/{id}/conversations": onBehalfOpen,
 	"GET /api/conversations/{id}":       onBehalfOpen,
+	// and its search by words (ADR-0186 step 4); a member's consent is per workspace and the
+	// search spans the caller's workspaces: closed to it by identityRoutes (scopeAggregate)
+	"POST /api/conversations/search": onBehalfOpen,
 	// the owner's account: the profile and its picture are the person's
 	"PATCH /api/me":       onBehalfClosed,
 	"POST /api/me/avatar": onBehalfClosed,
