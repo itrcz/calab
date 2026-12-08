@@ -209,8 +209,17 @@ func StatusOf(s string) v1.ConversationStatus {
 	return v1.ConversationStatus_CONVERSATION_STATUS_PROCESSING
 }
 
-// ID is the conversation's id (the lists' cursor).
+// ID is the conversation's id: random (v4; older ones uuidv7), never an order in time — the
+// lists' cursor is (start, id).
 func (x Row) ID() uuid.UUID { return x.id }
+
+// SeenStart is the start the reader knows (SeenStart in SQL): what they heard, else the whole's.
+func (x Row) SeenStart() time.Time {
+	if x.heardStart != nil {
+		return *x.heardStart
+	}
+	return x.started
+}
 
 // Proto shows a conversation row as its access allows (me: the reader, among a partial
 // reader's people).
@@ -230,12 +239,12 @@ func (x Row) Proto(me uuid.UUID) *v1.Conversation {
 		}
 		out.RemarkCount = uint32(x.remarks) //nolint:gosec // a conversation's remarks
 	case v1.ConversationAccess_CONVERSATION_ACCESS_PARTIAL:
-		// Only the bounds of what they heard (ADR-0181 §6.4): not when the whole began or ended.
+		// Only the bounds of what they heard (ADR-0181 §6.4): not when the whole began or ended,
+		// nor whether it still goes on — no status, and the end is that of the last remark heard
+		// whether the conversation is open or not.
+		out.Status, out.EndedAt = v1.ConversationStatus_CONVERSATION_STATUS_UNSPECIFIED, nil
 		if x.heardStart != nil && x.heardEnd != nil && x.heardSpeech != nil {
-			out.StartedAt, out.SpeechMs = timestamppb.New(*x.heardStart), *x.heardSpeech
-			if out.EndedAt != nil {
-				out.EndedAt = timestamppb.New(*x.heardEnd)
-			}
+			out.StartedAt, out.EndedAt, out.SpeechMs = timestamppb.New(*x.heardStart), timestamppb.New(*x.heardEnd), *x.heardSpeech
 		}
 		people := x.authors
 		if me != uuid.Nil && !contains(people, me) {
@@ -598,7 +607,7 @@ func (s *Service) deleteConversation(w http.ResponseWriter, r *http.Request) err
 		}); err != nil {
 			return err
 		}
-		s.Notify(ctx, c.ID)
+		s.NotifyByPerson(ctx, c.ID)
 		if len(left) > 0 {
 			// The store refused some objects: their remarks still play. Not a success — the
 			// person asks again (the journal already has the attempt).

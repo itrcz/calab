@@ -202,12 +202,15 @@ type Conversation struct {
 	WorkspaceId string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
 	RoomId      string                 `protobuf:"bytes,3,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	StartedAt   *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
-	// The end of its last remark; unset while OPEN.
+	// The end of its last remark; unset while OPEN. PARTIAL: the end of the last remark the caller
+	// heard, always set.
 	EndedAt *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
 	// Speech of all remarks, ms.
-	SpeechMs int64              `protobuf:"varint,6,opt,name=speech_ms,json=speechMs,proto3" json:"speech_ms,omitempty"`
-	Status   ConversationStatus `protobuf:"varint,7,opt,name=status,proto3,enum=calaba.v1.ConversationStatus" json:"status,omitempty"`
-	Access   ConversationAccess `protobuf:"varint,8,opt,name=access,proto3,enum=calaba.v1.ConversationAccess" json:"access,omitempty"`
+	SpeechMs int64 `protobuf:"varint,6,opt,name=speech_ms,json=speechMs,proto3" json:"speech_ms,omitempty"`
+	// UNSPECIFIED for PARTIAL: whether the conversation goes on is beyond what the caller heard
+	// (ADR-0181 §6.4).
+	Status ConversationStatus `protobuf:"varint,7,opt,name=status,proto3,enum=calaba.v1.ConversationStatus" json:"status,omitempty"`
+	Access ConversationAccess `protobuf:"varint,8,opt,name=access,proto3,enum=calaba.v1.ConversationAccess" json:"access,omitempty"`
 	// People of the conversation (authors and those in the voice): FULL — everyone; PARTIAL — the
 	// authors of the remarks the caller heard and the caller; TIMES — empty.
 	ParticipantIds []string `protobuf:"bytes,9,rep,name=participant_ids,json=participantIds,proto3" json:"participant_ids,omitempty"`
@@ -470,8 +473,8 @@ func (x *ConversationRemark) GetHasAudio() bool {
 
 // GET /api/rooms/{id}/conversations?before=<conversation id>&limit=<1..100, default 30>
 // &from=<RFC 3339>&to=<RFC 3339>&people=<user id,…>: the room's conversations the caller sees,
-// newest first (by started_at). from / to bound started_at; people: a conversation where one of
-// them spoke or was in the voice. 404 without VIEW_ROOM; an empty list for guests and bots.
+// newest first (by started_at, then id: ids are random, not ordered in time). from / to bound
+// started_at; people: a conversation where one of them spoke or was in the voice. 404 without VIEW_ROOM; an empty list for guests and bots.
 type ListConversationsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Conversations []*Conversation        `protobuf:"bytes,1,rep,name=conversations,proto3" json:"conversations,omitempty"`
@@ -582,17 +585,23 @@ func (x *GetConversationResponse) GetRemarks() []*ConversationRemark {
 // A conversation of a room was opened, closed, summarized, lost its audio or was deleted
 // (ADR-0181 §11): to those who may see it — VIEW_CONVERSATIONS or MANAGE_RECORDINGS in the room,
 // and its participants (never guests or bots). conversation carries the times and the status
-// only (access TIMES, no people or text) — to a participant without either right the status
-// only, no times: a client that shows it asks GET /api/conversations/{id} again.
+// only (access TIMES, no people or text) — to a participant without either right who heard every
+// remark the status only, no times; to one who heard a part only a person's deletion, without the
+// status (ADR-0181 §6.4): a client that shows it asks GET /api/conversations/{id} again.
 type RoomConversation struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	WorkspaceId  string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
 	RoomId       string                 `protobuf:"bytes,2,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	Conversation *Conversation          `protobuf:"bytes,3,opt,name=conversation,proto3" json:"conversation,omitempty"`
-	// The participants the event also goes to (the server's routing only; stripped before delivery).
-	Audience      []string `protobuf:"bytes,4,rep,name=audience,proto3" json:"audience,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The participants the event also goes to (the server's routing only; stripped before delivery):
+	// those who heard every remark, with the status.
+	Audience []string `protobuf:"bytes,4,rep,name=audience,proto3" json:"audience,omitempty"`
+	// The participants who heard a part (server's routing only, stripped): neither the status nor
+	// the times, and only for a person's deletion of the conversation or of its audio — never its
+	// opening, closing or summary, which would tell them when it went on without them (ADR-0181 §6.4).
+	PartialAudience []string `protobuf:"bytes,5,rep,name=partial_audience,json=partialAudience,proto3" json:"partial_audience,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RoomConversation) Reset() {
@@ -653,6 +662,13 @@ func (x *RoomConversation) GetAudience() []string {
 	return nil
 }
 
+func (x *RoomConversation) GetPartialAudience() []string {
+	if x != nil {
+		return x.PartialAudience
+	}
+	return nil
+}
+
 var File_calaba_v1_conversation_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_conversation_proto_rawDesc = "" +
@@ -693,12 +709,13 @@ const file_calaba_v1_conversation_proto_rawDesc = "" +
 	"nextBefore\"\x8f\x01\n" +
 	"\x17GetConversationResponse\x12;\n" +
 	"\fconversation\x18\x01 \x01(\v2\x17.calaba.v1.ConversationR\fconversation\x127\n" +
-	"\aremarks\x18\x02 \x03(\v2\x1d.calaba.v1.ConversationRemarkR\aremarks\"\xa7\x01\n" +
+	"\aremarks\x18\x02 \x03(\v2\x1d.calaba.v1.ConversationRemarkR\aremarks\"\xd2\x01\n" +
 	"\x10RoomConversation\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x17\n" +
 	"\aroom_id\x18\x02 \x01(\tR\x06roomId\x12;\n" +
 	"\fconversation\x18\x03 \x01(\v2\x17.calaba.v1.ConversationR\fconversation\x12\x1a\n" +
-	"\baudience\x18\x04 \x03(\tR\baudience*\xb9\x01\n" +
+	"\baudience\x18\x04 \x03(\tR\baudience\x12)\n" +
+	"\x10partial_audience\x18\x05 \x03(\tR\x0fpartialAudience*\xb9\x01\n" +
 	"\x12ConversationStatus\x12#\n" +
 	"\x1fCONVERSATION_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CONVERSATION_STATUS_OPEN\x10\x01\x12\"\n" +

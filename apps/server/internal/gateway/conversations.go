@@ -10,10 +10,11 @@ import (
 
 // routeConversation delivers ROOM_CONVERSATION (ADR-0181 §11) to those who may see the
 // conversation: VIEW_CONVERSATIONS or MANAGE_RECORDINGS in its room — with its times and status —,
-// and its people (the event's audience: whoever was in its voice, a partial participant
-// included) — without the times: a participant knows only the bounds of what they heard
-// (ADR-0181 §6.4), GET /api/conversations/{id} decides what they read. Never guests or bots. The
-// audience is stripped before delivery.
+// and its people without the times: a participant knows only the bounds of what they heard
+// (ADR-0181 §6.4), GET /api/conversations/{id} decides what they read. Of the people, the
+// audience (heard every remark) gets the status; the partial_audience (heard a part) does not —
+// the publisher names it only for a person's deletion, never for the opening, closing or summary.
+// Never guests or bots. Both audiences are stripped before delivery.
 func (h *Hub) routeConversation(st *wsState, wid, id uuid.UUID, sessions []*Session, e *v1.RoomConversation) {
 	rid := parseID(e.GetRoomId())
 	room := st.rooms[rid]
@@ -24,12 +25,16 @@ func (h *Hub) routeConversation(st *wsState, wid, id uuid.UUID, sessions []*Sess
 	for _, u := range e.GetAudience() {
 		audience[parseID(u)] = true
 	}
+	partial := make(map[uuid.UUID]bool, len(e.GetPartialAudience()))
+	for _, u := range e.GetPartialAudience() {
+		partial[parseID(u)] = true
+	}
 	event := func(c *v1.Conversation) *encEvent {
 		return newScopedEnc(wid, &v1.DispatchEvent{Event: &v1.DispatchEvent_RoomConversation{RoomConversation: &v1.RoomConversation{
 			WorkspaceId: e.GetWorkspaceId(), RoomId: e.GetRoomId(), Conversation: c,
 		}}})
 	}
-	var times, bare *encEvent // built on first use
+	var times, bare, blind *encEvent // built on first use
 	flags := pbconv.RoomFlags(room)
 	for _, s := range sessions {
 		if s.bot || st.role(s.user) == perm.RoleGuest {
@@ -53,6 +58,13 @@ func (h *Hub) routeConversation(st *wsState, wid, id uuid.UUID, sessions []*Sess
 					AudioDeleted: c.GetAudioDeleted(), Deleted: c.GetDeleted()})
 			}
 			s.dispatchEnc(id, bare)
+		case partial[s.user]:
+			if blind == nil {
+				c := e.GetConversation()
+				blind = event(&v1.Conversation{Id: c.GetId(), WorkspaceId: c.GetWorkspaceId(), RoomId: c.GetRoomId(),
+					AudioDeleted: c.GetAudioDeleted(), Deleted: c.GetDeleted()})
+			}
+			s.dispatchEnc(id, blind)
 		}
 	}
 }

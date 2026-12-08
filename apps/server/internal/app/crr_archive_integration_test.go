@@ -24,10 +24,15 @@ import (
 // from an hour ago. Returns the conversation and the remarks' ids.
 func crrSeed(t *testing.T, ws, room string, remarks []crrRemark, presence []crrPresence) (uuid.UUID, []uuid.UUID) {
 	t.Helper()
+	return crrSeedID(t, uuid.New(), ws, room, remarks, presence)
+}
+
+// crrSeedID is crrSeed with the conversation's id given.
+func crrSeedID(t *testing.T, conv uuid.UUID, ws, room string, remarks []crrRemark, presence []crrPresence) (uuid.UUID, []uuid.UUID) {
+	t.Helper()
 	ctx := context.Background()
 	t0 := time.Now().Add(-time.Hour).Truncate(time.Minute)
 	at := func(m float64) time.Time { return t0.Add(time.Duration(m * float64(time.Minute))) }
-	conv := uuid.New()
 	var people []uuid.UUID
 	for _, p := range presence {
 		people = append(people, uuid.MustParse(p.user))
@@ -152,8 +157,13 @@ func TestConversationArchive(t *testing.T) {
 		slices.Sort(people)
 		want := slices.Clone(c.people)
 		slices.Sort(want)
+		// A partial participant gets no status: whether it goes on is beyond what they heard (§6.4).
+		status := v1.ConversationStatus_CONVERSATION_STATUS_DONE
+		if c.access == v1.ConversationAccess_CONVERSATION_ACCESS_PARTIAL {
+			status = v1.ConversationStatus_CONVERSATION_STATUS_UNSPECIFIED
+		}
 		if got.GetId() != conv.String() || got.GetAccess() != c.access || got.GetRemarkCount() != c.remarks || got.GetSummary() != c.summary ||
-			!slices.Equal(people, want) || got.GetStatus() != v1.ConversationStatus_CONVERSATION_STATUS_DONE || got.GetEndedAt() == nil {
+			!slices.Equal(people, want) || got.GetStatus() != status || got.GetEndedAt() == nil {
 			t.Fatalf("%s: %v", c.name, got)
 		}
 	}
@@ -244,6 +254,8 @@ func TestConversationArchive(t *testing.T) {
 	setPlan(t, wid, &v1.AdminSetPlanRequest{Plan: v1.Plan_PLAN_ENTERPRISE})
 	gw := dialGW(t)
 	ready := gw.identify(bob.token)
+	cgw := dialGW(t)
+	cgw.identify(carol.token)
 	for _, s := range ready.GetWorkspaces() {
 		if s.GetWorkspace().GetId() == wid && !s.GetCrrAvailable() {
 			t.Fatal("crr_available for a member on Business")
@@ -262,6 +274,16 @@ func TestConversationArchive(t *testing.T) {
 		ev.GetConversation().GetStartedAt() != nil || ev.GetConversation().GetSpeechMs() != 0 { // bob gets it as one of its people: no times either
 		t.Fatalf("a participant's event carries more than the status: %v", ev)
 	}
+	if ev.GetConversation().GetStatus() != v1.ConversationStatus_CONVERSATION_STATUS_DONE {
+		t.Fatalf("bob heard every remark: the status, %v", ev)
+	}
+	// Carol heard a part: a person's deletion reaches her, without the status (ADR-0181 §6.4).
+	cev := cgw.wait("ROOM_CONVERSATION audio deleted (carol)", func(e *v1.DispatchEvent) bool {
+		return e.GetRoomConversation().GetConversation().GetAudioDeleted()
+	}).GetRoomConversation().GetConversation()
+	if cev.GetId() != conv.String() || cev.GetStatus() != v1.ConversationStatus_CONVERSATION_STATUS_UNSPECIFIED || cev.GetStartedAt() != nil || cev.GetEndedAt() != nil {
+		t.Fatalf("a partial participant's event: %v", cev)
+	}
 	if st, _ := crrAudio(t, bob, conv, p[0]); st != 404 {
 		t.Fatalf("audio after its deletion: %d", st)
 	}
@@ -271,6 +293,7 @@ func TestConversationArchive(t *testing.T) {
 	}
 	mgr.must(204, "DELETE", "/api/conversations/"+conv.String(), nil, nil)
 	gw.wait("ROOM_CONVERSATION deleted", func(e *v1.DispatchEvent) bool { return e.GetRoomConversation().GetConversation().GetDeleted() })
+	cgw.wait("ROOM_CONVERSATION deleted (carol)", func(e *v1.DispatchEvent) bool { return e.GetRoomConversation().GetConversation().GetDeleted() })
 	bob.must(404, "GET", "/api/conversations/"+conv.String(), nil, nil)
 	if kinds := crrKinds(crrLog(t, o, wid)); !slices.Contains(kinds, conversations.KindConversationDelete) || !slices.Contains(kinds, conversations.KindConversationAudioDelete) {
 		t.Fatalf("journal: %v", kinds)
@@ -410,4 +433,64 @@ func TestConversationCascade(t *testing.T) {
 	// The workspace: its cascade drops the rows, the objects leave the store.
 	o.must(204, "DELETE", "/api/workspaces/"+wid, nil, nil)
 	waitFor(t, "the deleted workspace's audio", func() bool { return !inStore(otherKeys[0]) })
+}
+
+// TestConversationArchivePages (ADR-0181 §6.4): conversation ids are random, so the lists page by
+// the start, then the id — the room's list by the conversation's start, search by the start the
+// reader knows (a partial participant's: the first remark they heard).
+func TestConversationArchivePages(t *testing.T) {
+	crrOn(t)
+	o, bob, ws, room := setupTeam(t)
+	wid, ra := ws.GetId(), room.GetId()
+	carol := register(t, invite(t, o, wid))
+	var cr v1.CreateRoomResponse
+	o.must(201, "POST", "/api/workspaces/"+wid+"/rooms", &v1.CreateRoomRequest{Type: v1.RoomType_ROOM_TYPE_VOICE, Name: "other"}, &cr)
+	rb := cr.GetRoom().GetId()
+	// An id with its first byte set: the order of the ids is the opposite of the order in time.
+	id := func(first byte) uuid.UUID {
+		u := uuid.New()
+		u[0] = first
+		return u
+	}
+	// Room A: a (minutes 1…25; carol heard only minute 25), then a2 (minute 40, carol absent).
+	// Room B: b (minute 20; carol heard it all). Ids: a2 < a < b.
+	a, _ := crrSeedID(t, id(0x40), wid, ra, []crrRemark{{bob.id, 1, "альфа"}, {bob.id, 25, "бета"}},
+		[]crrPresence{{bob.id, 0, -1}, {carol.id, 24, 26}})
+	a2, _ := crrSeedID(t, id(0x00), wid, ra, []crrRemark{{bob.id, 40, "дельта"}}, []crrPresence{{bob.id, 39, -1}})
+	b, _ := crrSeedID(t, id(0xff), wid, rb, []crrRemark{{bob.id, 20, "гамма"}}, []crrPresence{{bob.id, 0, -1}, {carol.id, 19, -1}})
+
+	// The room's list, one per page: a2 (the later start), then a.
+	p1 := crrList(t, bob, ra, "?limit=1")
+	if len(p1.GetConversations()) != 1 || p1.GetConversations()[0].GetId() != a2.String() || p1.GetNextBefore() != a2.String() {
+		t.Fatalf("room page 1: %v", p1)
+	}
+	p2 := crrList(t, bob, ra, "?limit=1&before="+p1.GetNextBefore())
+	if len(p2.GetConversations()) != 1 || p2.GetConversations()[0].GetId() != a.String() || p2.GetNextBefore() != "" {
+		t.Fatalf("room page 2: %v", p2)
+	}
+
+	// Search without q, as carol: a by the start she knows (minute 25) before b (minute 20) —
+	// though a began first and b has the greater id.
+	from := time.Now().Add(-3 * time.Hour).Format(time.RFC3339)
+	s1 := crrSearch(t, carol, wid, url.Values{"from": {from}, "limit": {"1"}})
+	if len(s1.GetItems()) != 1 || s1.GetItems()[0].GetConversation().GetConversationId() != a.String() || s1.GetNextCursor() == "" {
+		t.Fatalf("search page 1: %v", s1)
+	}
+	if c := s1.GetItems()[0].GetConversation().GetConversation(); c.GetStatus() != v1.ConversationStatus_CONVERSATION_STATUS_UNSPECIFIED ||
+		c.GetAccess() != v1.ConversationAccess_CONVERSATION_ACCESS_PARTIAL || c.GetEndedAt() == nil {
+		t.Fatalf("a partial participant's conversation in search: %v", c)
+	}
+	s2 := crrSearch(t, carol, wid, url.Values{"from": {from}, "limit": {"1"}, "cursor": {s1.GetNextCursor()}})
+	if len(s2.GetItems()) != 1 || s2.GetItems()[0].GetConversation().GetConversationId() != b.String() {
+		t.Fatalf("search page 2: %v", s2)
+	}
+	if c := s2.GetItems()[0].GetConversation().GetConversation(); c.GetStatus() != v1.ConversationStatus_CONVERSATION_STATUS_DONE ||
+		c.GetAccess() != v1.ConversationAccess_CONVERSATION_ACCESS_FULL {
+		t.Fatalf("a full participant's conversation in search: %v", c)
+	}
+	if s2.GetNextCursor() != "" {
+		if s3 := crrSearch(t, carol, wid, url.Values{"from": {from}, "limit": {"1"}, "cursor": {s2.GetNextCursor()}}); len(s3.GetItems()) != 0 {
+			t.Fatalf("search page 3: %v", s3)
+		}
+	}
 }

@@ -15,12 +15,21 @@ import (
 // ROOM_CONVERSATION (ADR-0181 §11): a conversation was opened, closed, finished, lost its audio
 // or was deleted. The event carries the times and the status only (access TIMES): the gateway
 // delivers it to VIEW_CONVERSATIONS and MANAGE_RECORDINGS of the room and to the conversation's
-// people (audience, stripped there), never to guests or bots; a client that shows the
-// conversation asks GET /api/conversations/{id} — the visibility rule decides what it reads.
+// people, never to guests or bots; a client that shows the conversation asks
+// GET /api/conversations/{id} — the visibility rule decides what it reads. Of the people, one who
+// heard every remark (audience) gets the status; one who heard a part (partial_audience) only a
+// person's deletion of it or of its audio, without the status: its opening, closing and summary
+// would tell them when it went on without them (ADR-0181 §6.4). Who heard nothing, nothing.
 
-// Notify publishes ROOM_CONVERSATION for conversations after their change was committed.
-// Best-effort, like every event (the client also reloads on open).
-func (s *Service) Notify(ctx context.Context, ids ...uuid.UUID) {
+// Notify publishes ROOM_CONVERSATION for conversations after the pipeline changed them (opened,
+// closed, summarized). Best-effort, like every event (the client also reloads on open).
+func (s *Service) Notify(ctx context.Context, ids ...uuid.UUID) { s.notify(ctx, false, ids) }
+
+// NotifyByPerson is Notify for a person's change (the audio deleted by hand): it reaches the
+// partial participants too.
+func (s *Service) NotifyByPerson(ctx context.Context, ids ...uuid.UUID) { s.notify(ctx, true, ids) }
+
+func (s *Service) notify(ctx context.Context, byPerson bool, ids []uuid.UUID) {
 	if s.Events == nil || len(ids) == 0 {
 		return
 	}
@@ -35,42 +44,49 @@ func (s *Service) Notify(ctx context.Context, ids ...uuid.UUID) {
 		if c.DeletedAt != nil {
 			continue
 		}
-		s.publish(ctx, c, false)
+		full, partial, err := s.hearers(ctx, c.ID)
+		if err != nil {
+			// The bit holders still learn of it; the people reload on open.
+			slog.WarnContext(ctx, "crr: conversation event audience", "conversation", c.ID, "err", err)
+		}
+		if !byPerson {
+			partial = nil
+		}
+		s.publish(ctx, c, false, full, partial)
 	}
 }
 
-// NotifyDeleted publishes ROOM_CONVERSATION {deleted} for a conversation already gone (its row
-// as it was).
+// NotifyDeleted publishes ROOM_CONVERSATION {deleted} for a conversation a person deleted (its
+// row as it was). Its presence and remarks go with it: its participant_ids (authors and those
+// present) stand for its people, all without the status — a deletion needs none.
 func (s *Service) NotifyDeleted(ctx context.Context, c sqlc.CrrConversation) {
 	if s.Events == nil {
 		return
 	}
 	ctx, done := events.Detached(ctx, notifyTimeout)
 	defer done()
-	s.publish(ctx, c, true)
+	s.publish(ctx, c, true, nil, c.ParticipantIds)
 }
 
-// audienceOf: the people of a conversation; a deleted one's presence is gone with it, its
-// participant_ids (authors and those present) stand for it.
-func (s *Service) audienceOf(ctx context.Context, c sqlc.CrrConversation, deleted bool) []string {
-	people := c.ParticipantIds
-	if !deleted {
-		if ids, err := s.db.Q.CrrConversationAudience(ctx, c.ID); err == nil {
-			people = append(append([]uuid.UUID(nil), people...), ids...)
+// hearers splits the people of conversation id by what they heard: every remark (full) or a part
+// (partial); who heard nothing is in neither.
+func (s *Service) hearers(ctx context.Context, id uuid.UUID) (full, partial []uuid.UUID, err error) {
+	rows, err := s.db.Q.CrrConversationHearers(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, r := range rows {
+		if r.HeardAll {
+			full = append(full, r.UserID)
+		} else {
+			partial = append(partial, r.UserID)
 		}
 	}
-	seen := make(map[uuid.UUID]bool, len(people))
-	out := make([]string, 0, len(people))
-	for _, u := range people {
-		if !seen[u] {
-			seen[u] = true
-			out = append(out, u.String())
-		}
-	}
-	return out
+	return full, partial, nil
 }
 
-func (s *Service) publish(ctx context.Context, c sqlc.CrrConversation, deleted bool) {
+// publish sends the event; full and partial: the people's audience and partial_audience.
+func (s *Service) publish(ctx context.Context, c sqlc.CrrConversation, deleted bool, full, partial []uuid.UUID) {
 	conv := &v1.Conversation{Id: c.ID.String(), WorkspaceId: c.WorkspaceID.String(), RoomId: c.RoomID.String(),
 		StartedAt: timestamppb.New(c.StartedAt), SpeechMs: c.SpeechMs, Status: StatusOf(c.Status),
 		Access: v1.ConversationAccess_CONVERSATION_ACCESS_TIMES, AudioDeleted: c.AudioDeletedAt != nil, Deleted: deleted}
@@ -78,6 +94,19 @@ func (s *Service) publish(ctx context.Context, c sqlc.CrrConversation, deleted b
 		conv.EndedAt = timestamppb.New(*c.EndedAt)
 	}
 	s.Events.Workspace(ctx, c.WorkspaceID, &v1.DispatchEvent{Event: &v1.DispatchEvent_RoomConversation{RoomConversation: &v1.RoomConversation{
-		WorkspaceId: c.WorkspaceID.String(), RoomId: c.RoomID.String(), Conversation: conv, Audience: s.audienceOf(ctx, c, deleted),
+		WorkspaceId: c.WorkspaceID.String(), RoomId: c.RoomID.String(), Conversation: conv,
+		Audience: ids(unique(full)), PartialAudience: ids(unique(partial)),
 	}}})
+}
+
+func unique(us []uuid.UUID) []uuid.UUID {
+	seen := make(map[uuid.UUID]bool, len(us))
+	out := make([]uuid.UUID, 0, len(us))
+	for _, u := range us {
+		if !seen[u] {
+			seen[u] = true
+			out = append(out, u)
+		}
+	}
+	return out
 }

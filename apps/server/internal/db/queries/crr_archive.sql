@@ -9,10 +9,22 @@ SELECT workspace_id FROM crr_conversations WHERE id = $1;
 -- name: CrrGetConversation :one
 SELECT * FROM crr_conversations WHERE id = $1 AND deleted_at IS NULL;
 
--- name: CrrConversationAudience :many
--- The people a conversation's events go to besides the bit holders: whoever was in its voice
--- (guests are filtered by the gateway, which knows the roles).
-SELECT DISTINCT user_id FROM crr_presence WHERE conversation_id = $1;
+-- name: CrrConversationHearers :many
+-- The people a conversation's events go to besides the bit holders (guests are filtered by the
+-- gateway, which knows the roles): who of its voice heard any of its remarks (ADR-0181 §6.4), and
+-- whether every one (heard_all: a full participant; else a partial one). «Heard» is conversations.Bound.heard: a
+-- presence interval overlaps the remark. Those who heard nothing read nothing and are left out.
+SELECT u.user_id, (NOT EXISTS (
+    SELECT 1 FROM crr_phrases ap WHERE ap.conversation_id = sqlc.arg('id')::uuid AND NOT EXISTS (
+        SELECT 1 FROM crr_presence hp WHERE hp.conversation_id = ap.conversation_id AND hp.user_id = u.user_id
+          AND hp.joined_at < ap.started_at + ap.duration_ms * interval '1 millisecond'
+          AND (hp.left_at IS NULL OR hp.left_at > ap.started_at))))::boolean AS heard_all
+FROM (SELECT DISTINCT pr.user_id FROM crr_presence pr WHERE pr.conversation_id = sqlc.arg('id')::uuid) u
+WHERE EXISTS (
+    SELECT 1 FROM crr_phrases sp WHERE sp.conversation_id = sqlc.arg('id')::uuid AND EXISTS (
+        SELECT 1 FROM crr_presence hp WHERE hp.conversation_id = sp.conversation_id AND hp.user_id = u.user_id
+          AND hp.joined_at < sp.started_at + sp.duration_ms * interval '1 millisecond'
+          AND (hp.left_at IS NULL OR hp.left_at > sp.started_at)));
 
 -- name: CrrConversationsByIDs :many
 SELECT * FROM crr_conversations WHERE id = ANY (sqlc.arg('ids')::uuid[]);
