@@ -147,7 +147,8 @@ room_recording_track_speech recording_id → room_recordings ON DELETE CASCADE, 
                     room_recording_track_batches (recording_id, batch_id) — учтённые пачки рекордера (идемпотентность)
                     room_recordings += speech_covered_ms (сколько записи рекордер слышал), speech_source
                     ('' | client | recorder — какой шкалой названы спикеры); crr_room_leases += audio (поколение
-                    принимает фразы — режим A; false — только времена речи встречи)
+                    принимает фразы — режим A; false — только времена речи встречи), audio_from (первое
+                    поколение текущей серии с тем же audio: хвост более старого поколения не принимается)
                     rooms += allow_recording (true);  messages += kind ('user'|'system'), payload? (jsonb SystemMessage)
 
 sticker_packs       id, workspace_id, name (1..64), short_name ([a-z0-9_]{1,32}, UNIQUE среди живых в пространстве),

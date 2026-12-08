@@ -204,8 +204,10 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 	// Phrases come only from mode A (ADR-0181 addendum 2026-12-08): a meeting's recorder reports
 	// speech times and never audio — a recorder that ignored no_audio would otherwise open a
 	// conversation from a meeting. A lease without audio takes no phrase at all (its tails
-	// included).
-	if !lease.Audio {
+	// included), and neither does a generation older than the lease's run of audio generations
+	// (audio_from): once the room is in mode A again, a meeting generation's tail would
+	// otherwise pass as mode A's.
+	if !lease.Audio || p.Generation < lease.AudioFrom {
 		return false, ErrStale
 	}
 	room, err := s.db.Q.GetRoom(ctx, p.Room)
@@ -217,8 +219,12 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 	}
 	ws := *room.WorkspaceID
 	// The room itself must be in mode A now; a tail of an older generation (started before the
-	// recording was switched off, the lease revoked) is kept as before.
-	if p.Generation == lease.Generation {
+	// recording was switched off, the lease revoked) is kept as before. Only while an agent
+	// holds the lease: then the sweeper revokes the generation within a pass and the phrase
+	// comes again as its tail. A lease nobody holds (the recorder left after its last person,
+	// or the lease ran out) is never revoked — «later» would keep the phrase at the head of
+	// the recorder's spool forever, so it is taken as before.
+	if held := lease.AgentID != nil && lease.LeaseUntil != nil && lease.LeaseUntil.After(time.Now()); held && p.Generation == lease.Generation {
 		on, err := s.continuous(ctx, room)
 		if err != nil {
 			return false, err

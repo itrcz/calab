@@ -31,11 +31,12 @@ func (q *Queries) CrrASRQueue(ctx context.Context) (CrrASRQueueRow, error) {
 }
 
 const crrAssignLease = `-- name: CrrAssignLease :one
-INSERT INTO crr_room_leases AS l (room_id, agent_id, generation, lease_until, off_at, updated_at, audio)
+INSERT INTO crr_room_leases AS l (room_id, agent_id, generation, lease_until, off_at, updated_at, audio, audio_from)
 VALUES ($1, $2::text, 1, now() + make_interval(secs => $3::float8), NULL, now(),
-    $4::boolean)
+    $4::boolean, 1)
 ON CONFLICT (room_id) DO UPDATE SET agent_id = EXCLUDED.agent_id, generation = l.generation + 1,
-    lease_until = EXCLUDED.lease_until, off_at = NULL, updated_at = now(), audio = EXCLUDED.audio
+    lease_until = EXCLUDED.lease_until, off_at = NULL, updated_at = now(), audio = EXCLUDED.audio,
+    audio_from = CASE WHEN l.audio = EXCLUDED.audio THEN l.audio_from ELSE l.generation + 1 END
 WHERE l.agent_id IS NULL OR l.lease_until IS NULL OR l.lease_until <= now()
 RETURNING generation
 `
@@ -49,7 +50,9 @@ type CrrAssignLeaseParams struct {
 
 // Gives a room to an agent unless another agent holds a live lease; the generation grows (the
 // fencing token). audio: the generation records phrases (mode A); false = speech times only (a
-// meeting recording, ADR-0181 addendum 2026-12-08). No row: the room is taken.
+// meeting recording, ADR-0181 addendum 2026-12-08); audio_from: the first generation since which
+// audio has not changed — the intake takes no tail of an older one (a meeting's generation must
+// not pass as mode A's once the room is in mode A again). No row: the room is taken.
 func (q *Queries) CrrAssignLease(ctx context.Context, arg CrrAssignLeaseParams) (int64, error) {
 	row := q.db.QueryRow(ctx, crrAssignLease,
 		arg.RoomID,
@@ -783,7 +786,7 @@ func (q *Queries) CrrKeyedWorkspaces(ctx context.Context, ids []uuid.UUID) ([]uu
 }
 
 const crrLease = `-- name: CrrLease :one
-SELECT room_id, agent_id, generation, lease_until, off_at, updated_at, audio FROM crr_room_leases WHERE room_id = $1
+SELECT room_id, agent_id, generation, lease_until, off_at, updated_at, audio, audio_from FROM crr_room_leases WHERE room_id = $1
 `
 
 func (q *Queries) CrrLease(ctx context.Context, roomID uuid.UUID) (CrrRoomLease, error) {
@@ -797,6 +800,7 @@ func (q *Queries) CrrLease(ctx context.Context, roomID uuid.UUID) (CrrRoomLease,
 		&i.OffAt,
 		&i.UpdatedAt,
 		&i.Audio,
+		&i.AudioFrom,
 	)
 	return i, err
 }

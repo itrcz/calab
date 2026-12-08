@@ -228,9 +228,13 @@ RETURNING *;
 -- name: DeleteRecording :one
 -- «Удалить запись» (docs/09 #50): the row stays for its card; the result, the audio link and any
 -- pending work go. An upload / poll in flight is ended as failed ('deleted'). The speech
--- timeline and the matched speakers go too (ADR-0169).
+-- timelines (the clients' and the recorder's, ADR-0181 addendum 2026-12-08) and the matched
+-- speakers go too (ADR-0169).
 WITH speech AS (
     DELETE FROM room_recording_speech WHERE recording_id = $1 AND EXISTS (
+        SELECT 1 FROM room_recordings x WHERE x.id = $1 AND x.deleted_at IS NULL AND x.status NOT IN ('pending', 'recording'))
+), track AS (
+    DELETE FROM room_recording_track_speech WHERE recording_id = $1 AND EXISTS (
         SELECT 1 FROM room_recordings x WHERE x.id = $1 AND x.deleted_at IS NULL AND x.status NOT IN ('pending', 'recording'))
 )
 UPDATE room_recordings SET deleted_at = now(), deleted_by = sqlc.narg('deleted_by')::uuid,
