@@ -148,6 +148,26 @@ func TestSpeechAmongRefreshFrames(t *testing.T) {
 	}
 }
 
+// A phrase carries no long silence: refresh frames between two remarks 2 s apart do not join
+// them, and each phrase is its speech plus the preroll (400 ms) and the tail (300 ms) only.
+func TestRefreshFramesDoNotJoinRemarks(t *testing.T) {
+	a := newAuthor(t)
+	a.ts = 0
+	a.refresh(time.Second)
+	a.speak(time.Second)
+	a.refresh(2 * time.Second)
+	a.speak(time.Second)
+	a.refresh(3 * time.Second)
+	if len(a.out) != 2 {
+		t.Fatalf("phrases = %d, want 2", len(a.out))
+	}
+	for i, p := range a.out {
+		if got := ms(p.Samples); ms(p.SpeechSamples) != 1000 || got < 1700 || got > 1740 {
+			t.Errorf("phrase %d: %d ms with %d ms of speech, want ≈ 1700 with 1000", i, got, ms(p.SpeechSamples))
+		}
+	}
+}
+
 // The run rule: two packets above the gate are a burst, three are speech; a burst inside a
 // phrase is its silence (it does not hold the gap off).
 func TestSpeechRun(t *testing.T) {
