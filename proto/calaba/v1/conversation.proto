@@ -129,3 +129,44 @@ message RoomConversation {
   // opening, closing or summary, which would tell them when it went on without them (ADR-0181 §6.4).
   repeated string partial_audience = 5;
 }
+
+// POST /api/conversations/search (ADR-0186, step 1: by words): chunks of conversations — remarks
+// heard by the same people — that match the question, best first, only among those the caller
+// may read whole (VIEW_CONVERSATIONS in the room, or they heard every remark of the chunk): the
+// visibility rule is in the same query as the match, before the ranking. A person; an agent of a
+// person (MCP connection, a bot on behalf) only with the `conversations` grant (403
+// CONVERSATIONS_NOT_GRANTED); never a bot as itself. 404 when RAG is off in the workspace
+// (CRR_RAG, CRR_WORKSPACES) or, without workspace_id, in every workspace of the caller.
+message SearchConversationsRequest {
+  // The question in plain words (at most 500 characters); any of its words matches.
+  string query = 1;
+  // Empty: every workspace of the caller where RAG is on.
+  string workspace_id = 2;
+  // Only this room's conversations.
+  string room_id = 3;
+  // Bound the start of a chunk (its first remark).
+  google.protobuf.Timestamp from = 4;
+  google.protobuf.Timestamp to = 5;
+  // Chunks where one of them spoke or was in the voice (at most 50 ids).
+  repeated string people = 6;
+  // Hits, 1..50; 0 = 12.
+  uint32 limit = 7;
+}
+
+// One chunk found: its conversation as the caller sees it (the same as GET
+// /api/conversations/{id}: a partial participant gets the bounds of what they heard, no status,
+// no summary) and its remarks, in order.
+message ConversationSearchHit {
+  Conversation conversation = 1;
+  repeated ConversationRemark remarks = 2;
+  // The full-text rank of the chunk alone (no corpus statistics: it says nothing of other chunks).
+  double score = 3;
+}
+
+message SearchConversationsResponse {
+  repeated ConversationSearchHit hits = 1;
+  // The search by meaning took part (step 3); false: by words only.
+  bool semantic = 2;
+  // The search was cut short (step 3: the cap of conversations of the vector branch).
+  bool truncated = 3;
+}

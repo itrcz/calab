@@ -66,7 +66,6 @@ func refused(err error) bool {
 // as in /api/me/tasks), plus DMs and notes when the global policy allows.
 func (s *Service) buildScope(ctx context.Context, req *request, user uuid.UUID, bot bool) (*scope, error) {
 	sc := &scope{user: user, bot: bot}
-	res := perm.FromContext(ctx)
 	var wss []uuid.UUID
 	if req.dms {
 		wss = nil // scope=dms: personal rooms only
@@ -79,44 +78,8 @@ func (s *Service) buildScope(ctx context.Context, req *request, user uuid.UUID, 
 	} else {
 		wss = []uuid.UUID{req.ws}
 	}
-	needBoards := req.has(v1.SearchType_SEARCH_TYPE_TASKS) || req.has(v1.SearchType_SEARCH_TYPE_TASK_COMMENTS) || req.has(v1.SearchType_SEARCH_TYPE_FILES)
-	for _, id := range wss {
-		m, err := res.Member(ctx, id, user)
-		if err != nil {
-			if !req.all {
-				if errors.Is(err, perm.ErrNotMember) {
-					return nil, httpx.NotFound("workspace")
-				}
-				return nil, err
-			}
-			if refused(err) {
-				continue // left meanwhile, or blocked by the workspace's access policy
-			}
-			return nil, err // a dependency failed: the search fails, nothing is skipped silently
-		}
-		ws, err := s.db.Q.GetWorkspace(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		bits, err := rooms.VisibleBits(ctx, s.db.Q, ws, m)
-		if err != nil {
-			return nil, err
-		}
-		sp := space{id: id, m: m, bits: bits, rooms: make([]uuid.UUID, 0, len(bits))}
-		for rid, b := range bits {
-			if b.Has(perm.ViewRoom) {
-				sp.rooms = append(sp.rooms, rid)
-			}
-		}
-		if needBoards {
-			if sp.boards, err = boards.VisibleBoards(ctx, s.db.Q, id, m); err != nil {
-				return nil, err
-			}
-		}
-		if req.has(v1.SearchType_SEARCH_TYPE_EVENTS) {
-			sp.events = calendar.NewSearchViewer(m, user, bot, bits)
-		}
-		sc.wss = append(sc.wss, sp)
+	if err := s.addSpaces(ctx, req, sc, wss); err != nil {
+		return nil, err
 	}
 	notes := req.notesAllowed(bot || auth.ViaBot(ctx) != nil) // notes are never searched by a bot, on behalf included (ADR-0106)
 	if !req.all && !notes {
@@ -141,4 +104,52 @@ func (s *Service) buildScope(ctx context.Context, req *request, user uuid.UUID, 
 		}
 	}
 	return sc, nil
+}
+
+// addSpaces adds what the caller sees in workspaces wss to sc. req.all: a workspace closed to the
+// caller is skipped; else it is 404.
+func (s *Service) addSpaces(ctx context.Context, req *request, sc *scope, wss []uuid.UUID) error {
+	res := perm.FromContext(ctx)
+	user := sc.user
+	bot := sc.bot
+	needBoards := req.has(v1.SearchType_SEARCH_TYPE_TASKS) || req.has(v1.SearchType_SEARCH_TYPE_TASK_COMMENTS) || req.has(v1.SearchType_SEARCH_TYPE_FILES)
+	for _, id := range wss {
+		m, err := res.Member(ctx, id, user)
+		if err != nil {
+			if !req.all {
+				if errors.Is(err, perm.ErrNotMember) {
+					return httpx.NotFound("workspace")
+				}
+				return err
+			}
+			if refused(err) {
+				continue // left meanwhile, or blocked by the workspace's access policy
+			}
+			return err // a dependency failed: the search fails, nothing is skipped silently
+		}
+		ws, err := s.db.Q.GetWorkspace(ctx, id)
+		if err != nil {
+			return err
+		}
+		bits, err := rooms.VisibleBits(ctx, s.db.Q, ws, m)
+		if err != nil {
+			return err
+		}
+		sp := space{id: id, m: m, bits: bits, rooms: make([]uuid.UUID, 0, len(bits))}
+		for rid, b := range bits {
+			if b.Has(perm.ViewRoom) {
+				sp.rooms = append(sp.rooms, rid)
+			}
+		}
+		if needBoards {
+			if sp.boards, err = boards.VisibleBoards(ctx, s.db.Q, id, m); err != nil {
+				return err
+			}
+		}
+		if req.has(v1.SearchType_SEARCH_TYPE_EVENTS) {
+			sp.events = calendar.NewSearchViewer(m, user, bot, bits)
+		}
+		sc.wss = append(sc.wss, sp)
+	}
+	return nil
 }

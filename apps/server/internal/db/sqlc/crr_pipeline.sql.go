@@ -482,6 +482,38 @@ func (q *Queries) CrrConversationPhrases(ctx context.Context, conversationID uui
 	return items, nil
 }
 
+const crrConversationsToChunk = `-- name: CrrConversationsToChunk :many
+SELECT id FROM crr_conversations
+WHERE workspace_id = ANY ($1::uuid[]) AND chunked_at IS NULL AND transcript_text IS NOT NULL AND deleted_at IS NULL
+LIMIT $2
+`
+
+type CrrConversationsToChunkParams struct {
+	WorkspaceIds []uuid.UUID
+	Lim          int32
+}
+
+// The chunk pass's batch (ADR-0186 §1): assembled, not cut yet, not deleted, in the RAG workspaces.
+func (q *Queries) CrrConversationsToChunk(ctx context.Context, arg CrrConversationsToChunkParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, crrConversationsToChunk, arg.WorkspaceIds, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const crrDeleteConversations = `-- name: CrrDeleteConversations :execrows
 DELETE FROM crr_conversations c WHERE c.id = ANY ($1::uuid[])
   AND NOT EXISTS (SELECT 1 FROM crr_phrases p WHERE p.conversation_id = c.id AND p.blob_key IS NOT NULL)

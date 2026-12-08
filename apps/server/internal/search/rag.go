@@ -1,0 +1,304 @@
+package search
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+
+	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/boards"
+	"github.com/calaba/calaba/server/internal/conversations"
+	"github.com/calaba/calaba/server/internal/httpx"
+	"github.com/calaba/calaba/server/internal/searchq"
+)
+
+// RAG over the archive, step 1 (ADR-0186 §8): POST /api/conversations/search finds chunks of
+// conversations (crr_chunks, conversations/chunks.go) by words. The visibility rule of a chunk
+// (conversations.Bound.Chunk) is in the same WHERE as the full-text match, so the ranking and
+// the limit see only what the caller may read whole; the remarks are read from crr_phrases under
+// Bound.Remark. No count of anything is returned.
+
+// Limits of POST /api/conversations/search.
+const (
+	ragDefault = 12
+	ragMax     = 50
+	ragTimeout = 3 * time.Second
+)
+
+var metricRAGSeconds = promauto.NewHistogramVec(prometheus.HistogramOpts{Name: "calaba_crr_rag_search_seconds",
+	Help:    "Time of POST /api/conversations/search by branch (fts: the full-text query and the reading of the hits).",
+	Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5}}, []string{"branch"})
+
+// ragRequest is a validated SearchConversationsRequest.
+type ragRequest struct {
+	tsq      string // searchq.AnyOf
+	ws       *uuid.UUID
+	room     *uuid.UUID
+	from, to *time.Time
+	people   []uuid.UUID
+	limit    int
+}
+
+func parseRAG(in *v1.SearchConversationsRequest) (*ragRequest, error) {
+	r := &ragRequest{limit: ragDefault}
+	var err error
+	if r.tsq, err = searchq.AnyOf(in.GetQuery()); err != nil {
+		return nil, httpx.Validation("query", "query must have a word and at most "+strconv.Itoa(searchq.MaxQuestion)+" characters")
+	}
+	for _, f := range []struct {
+		name, v string
+		dst     **uuid.UUID
+	}{{"workspace_id", in.GetWorkspaceId(), &r.ws}, {"room_id", in.GetRoomId(), &r.room}} {
+		if f.v == "" {
+			continue
+		}
+		id, err := uuid.Parse(f.v)
+		if err != nil {
+			return nil, httpx.Validation(f.name, f.name+" must be a uuid")
+		}
+		*f.dst = &id
+	}
+	if in.GetFrom() != nil {
+		t := in.GetFrom().AsTime()
+		r.from = &t
+	}
+	if in.GetTo() != nil {
+		t := in.GetTo().AsTime()
+		r.to = &t
+	}
+	if len(in.GetPeople()) > 50 {
+		return nil, httpx.Validation("people", "at most 50 people")
+	}
+	for _, p := range in.GetPeople() {
+		id, err := uuid.Parse(p)
+		if err != nil {
+			return nil, httpx.Validation("people", "people must be user ids")
+		}
+		r.people = append(r.people, id)
+	}
+	if n := in.GetLimit(); n > 0 {
+		if n > ragMax {
+			return nil, httpx.Validation("limit", "limit must be 1..50")
+		}
+		r.limit = int(n)
+	}
+	return r, nil
+}
+
+// ragOn reports whether RAG runs in workspace ws.
+func (s *Service) ragOn(ws uuid.UUID) bool { return s.RAG != nil && s.RAG(ws) }
+
+// searchConversations: POST /api/conversations/search (SearchConversationsResponse).
+func (s *Service) searchConversations(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	id := auth.MustFromContext(ctx)
+	var in v1.SearchConversationsRequest
+	if err := httpx.Decode(w, r, &in); err != nil {
+		return err
+	}
+	req, err := parseRAG(&in)
+	if err != nil {
+		return err
+	}
+	if s.Limit != nil {
+		if err := s.Limit.Take(ctx, id.UserID.String()); err != nil {
+			return err
+		}
+	}
+	// The workspaces where RAG runs: the one asked for (404 when off, as when not a member), else
+	// every workspace of the caller where it is on.
+	var wss []uuid.UUID
+	if req.ws != nil {
+		if !s.ragOn(*req.ws) {
+			return httpx.NotFound("workspace")
+		}
+		wss = []uuid.UUID{*req.ws}
+	} else {
+		all, err := s.db.Q.ListUserWorkspaceIDs(ctx, id.UserID)
+		if err != nil {
+			return err
+		}
+		for _, ws := range all {
+			if s.ragOn(ws) {
+				wss = append(wss, ws)
+			}
+		}
+		if len(wss) == 0 {
+			return httpx.NotFound("workspace")
+		}
+	}
+	if id.IsBot {
+		return auth.ErrBotNotAllowed // never a bot as itself (ADR-0181 §6.4, §12.6)
+	}
+	sc := &scope{user: id.UserID, bot: id.IsBot}
+	if err := s.addSpaces(ctx, &request{all: req.ws == nil, types: []v1.SearchType{v1.SearchType_SEARCH_TYPE_CONVERSATIONS}}, sc, wss); err != nil {
+		return err
+	}
+	open, err := s.conversationGrants(ctx, sc)
+	if err != nil {
+		return err
+	}
+	if open == nil && conversations.Agent(ctx) {
+		return conversations.ErrNotGranted
+	}
+	out := &v1.SearchConversationsResponse{Hits: []*v1.ConversationSearchHit{}}
+	v, rooms := conversationViewer(sc, req.room, open)
+	if len(rooms) == 0 {
+		httpx.Write(w, http.StatusOK, out)
+		return nil
+	}
+	started := time.Now()
+	if err := s.ragHits(ctx, req, sc, v, rooms, out); err != nil {
+		return err
+	}
+	metricRAGSeconds.WithLabelValues("fts").Observe(time.Since(started).Seconds())
+	httpx.Write(w, http.StatusOK, out)
+	return nil
+}
+
+// ragHit is a chunk found.
+type ragHit struct {
+	chunk, conv, ws uuid.UUID
+	score           float64
+}
+
+// ragHits finds the chunks and reads what the caller sees of them, in one read-only snapshot.
+func (s *Service) ragHits(ctx context.Context, req *ragRequest, sc *scope, v conversations.Viewer, rooms []uuid.UUID, out *v1.SearchConversationsResponse) error {
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	var hits []ragHit
+	convs := map[uuid.UUID]conversations.Row{}
+	remarks := map[uuid.UUID][]conversations.Remark{}
+	err := s.db.ReadTx(ctx, func(tx pgx.Tx) error {
+		// No sequential scans: the match has the GIN index of crr_chunks (as every search query).
+		if _, err := tx.Exec(ctx, "SELECT set_config('statement_timeout', $1, true), set_config('enable_seqscan', 'off', true)",
+			strconv.FormatInt(ragTimeout.Milliseconds(), 10)); err != nil {
+			return err
+		}
+		var a boards.Args
+		b := v.Bind(a.Add)
+		q := conversations.ChunkQuery(a.Add(req.tsq))
+		// The rule in the same WHERE as the match: what is ranked and limited is only what the
+		// caller may read whole (ADR-0186 §4, ADR-0181 §12.3). The tie-break orders nothing in
+		// time the caller does not see (conversation ids are random, a chunk's start is theirs).
+		sql := "SELECT k.id, k.conversation_id, k.workspace_id, ts_rank(k.tsv, q.q, 1) AS score" +
+			" FROM crr_chunks k JOIN crr_conversations c ON c.id = k.conversation_id, " + q + " AS q(q)" +
+			" WHERE k.tsv @@ q.q AND k.workspace_id = ANY(" + a.Add(sc.workspaceIDs()) + "::uuid[]) AND k.room_id = ANY(" + a.Add(rooms) + "::uuid[])" +
+			" AND c.deleted_at IS NULL AND " + b.Chunk("k")
+		if req.from != nil {
+			sql += " AND k.started_at >= " + a.Add(*req.from)
+		}
+		if req.to != nil {
+			sql += " AND k.started_at < " + a.Add(*req.to)
+		}
+		if len(req.people) > 0 {
+			// An author of a remark of the chunk or one of its listeners: checked on chunks the
+			// caller reads whole only, so it tells nothing of who was there without them.
+			ppl := a.Add(req.people) + "::uuid[]"
+			sql += " AND EXISTS (SELECT 1 FROM crr_phrases kf WHERE " + conversations.ChunkRemarks("k", "kf") + " AND (kf.author_user_id = ANY(" + ppl + ")" +
+				" OR EXISTS (SELECT 1 FROM crr_presence kpp WHERE kpp.conversation_id = kf.conversation_id AND kpp.user_id = ANY(" + ppl + ")" +
+				" AND kpp.joined_at < kf.started_at + kf.duration_ms * interval '1 millisecond' AND (kpp.left_at IS NULL OR kpp.left_at > kf.started_at))))"
+		}
+		sql += " ORDER BY score DESC, k.conversation_id, k.started_at LIMIT " + strconv.Itoa(req.limit)
+		rows, err := tx.Query(ctx, sql, a.Values()...)
+		if err != nil {
+			return err
+		}
+		hits, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (ragHit, error) {
+			var h ragHit
+			return h, r.Scan(&h.chunk, &h.conv, &h.ws, &h.score)
+		})
+		if err != nil || len(hits) == 0 {
+			return err
+		}
+		chunkIDs := make([]uuid.UUID, len(hits))
+		convIDs := make([]uuid.UUID, 0, len(hits))
+		for i, h := range hits {
+			chunkIDs[i] = h.chunk
+			if _, ok := convs[h.conv]; !ok {
+				convs[h.conv] = conversations.Row{}
+				convIDs = append(convIDs, h.conv)
+			}
+		}
+		// The conversations as the archive shows them to this reader (conversations.Row.Proto).
+		var ca boards.Args
+		cb := v.Bind(ca.Add)
+		rows, err = tx.Query(ctx, "SELECT "+conversations.Columns(cb)+" FROM crr_conversations c"+cb.HeardSpan("c")+
+			" WHERE c.id = ANY("+ca.Add(convIDs)+"::uuid[]) AND "+cb.Readable("c"), ca.Values()...)
+		if err != nil {
+			return err
+		}
+		list, err := pgx.CollectRows(rows, conversations.ScanRow)
+		if err != nil {
+			return err
+		}
+		for _, x := range list {
+			convs[x.ID()] = x
+		}
+		// The remarks of the chunks, each under the remark rule as everywhere.
+		var ra boards.Args
+		rb := v.Bind(ra.Add)
+		rows, err = tx.Query(ctx, "SELECT k.id, "+conversations.RemarkColumns+" FROM crr_chunks k JOIN crr_phrases p ON "+conversations.ChunkRemarks("k", "p")+
+			" WHERE k.id = ANY("+ra.Add(chunkIDs)+"::uuid[]) AND "+rb.Remark("p")+" ORDER BY k.id, p.started_at, p.id", ra.Values()...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var k uuid.UUID
+			var x conversations.Remark
+			if err := conversations.ScanChunkRemark(rows, &k, &x); err != nil {
+				return err
+			}
+			remarks[k] = append(remarks[k], x)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return err
+	}
+	shown := map[uuid.UUID]*v1.Conversation{}
+	var list []*v1.Conversation
+	for id, x := range convs {
+		if x.ID() == uuid.Nil {
+			continue // not readable after all (cannot happen within one snapshot)
+		}
+		c := x.Proto(v.User)
+		shown[id] = c
+		list = append(list, c)
+	}
+	if err := conversations.NamePeople(ctx, s.db.Q, list...); err != nil {
+		return err
+	}
+	// The remarks of every hit of a workspace labelled at once (one query of names each).
+	byWS := map[uuid.UUID][]conversations.Remark{}
+	for _, h := range hits {
+		byWS[h.ws] = append(byWS[h.ws], remarks[h.chunk]...)
+	}
+	labelled := map[uuid.UUID][]*v1.ConversationRemark{}
+	for ws, rs := range byWS {
+		if labelled[ws], err = conversations.RemarkProtos(ctx, s.db.Q, ws, rs); err != nil {
+			return err
+		}
+	}
+	for _, h := range hits {
+		n := len(remarks[h.chunk])
+		rs := labelled[h.ws][:n]
+		labelled[h.ws] = labelled[h.ws][n:]
+		if c := shown[h.conv]; c != nil && n > 0 {
+			out.Hits = append(out.Hits, &v1.ConversationSearchHit{Conversation: c, Remarks: rs, Score: h.score})
+		}
+	}
+	return nil
+}
