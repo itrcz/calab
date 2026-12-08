@@ -11,25 +11,42 @@ import (
 	"github.com/google/uuid"
 )
 
-const crrConversationAudience = `-- name: CrrConversationAudience :many
-SELECT DISTINCT user_id FROM crr_presence WHERE conversation_id = $1
+const crrConversationHearers = `-- name: CrrConversationHearers :many
+SELECT u.user_id, (NOT EXISTS (
+    SELECT 1 FROM crr_phrases ap WHERE ap.conversation_id = $1::uuid AND NOT EXISTS (
+        SELECT 1 FROM crr_presence hp WHERE hp.conversation_id = ap.conversation_id AND hp.user_id = u.user_id
+          AND hp.joined_at < ap.started_at + ap.duration_ms * interval '1 millisecond'
+          AND (hp.left_at IS NULL OR hp.left_at > ap.started_at))))::boolean AS heard_all
+FROM (SELECT DISTINCT pr.user_id FROM crr_presence pr WHERE pr.conversation_id = $1::uuid) u
+WHERE EXISTS (
+    SELECT 1 FROM crr_phrases sp WHERE sp.conversation_id = $1::uuid AND EXISTS (
+        SELECT 1 FROM crr_presence hp WHERE hp.conversation_id = sp.conversation_id AND hp.user_id = u.user_id
+          AND hp.joined_at < sp.started_at + sp.duration_ms * interval '1 millisecond'
+          AND (hp.left_at IS NULL OR hp.left_at > sp.started_at)))
 `
 
-// The people a conversation's events go to besides the bit holders: whoever was in its voice
-// (guests are filtered by the gateway, which knows the roles).
-func (q *Queries) CrrConversationAudience(ctx context.Context, conversationID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, crrConversationAudience, conversationID)
+type CrrConversationHearersRow struct {
+	UserID   uuid.UUID
+	HeardAll bool
+}
+
+// The people a conversation's events go to besides the bit holders (guests are filtered by the
+// gateway, which knows the roles): who of its voice heard any of its remarks (ADR-0181 §6.4), and
+// whether every one (heard_all: a full participant; else a partial one). «Heard» is conversations.Bound.heard: a
+// presence interval overlaps the remark. Those who heard nothing read nothing and are left out.
+func (q *Queries) CrrConversationHearers(ctx context.Context, id uuid.UUID) ([]CrrConversationHearersRow, error) {
+	rows, err := q.db.Query(ctx, crrConversationHearers, id)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []CrrConversationHearersRow{}
 	for rows.Next() {
-		var user_id uuid.UUID
-		if err := rows.Scan(&user_id); err != nil {
+		var i CrrConversationHearersRow
+		if err := rows.Scan(&i.UserID, &i.HeardAll); err != nil {
 			return nil, err
 		}
-		items = append(items, user_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

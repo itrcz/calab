@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/conversation.proto.
  */
 export const file_calaba_v1_conversation: GenFile = /*@__PURE__*/
-  fileDesc("ChxjYWxhYmEvdjEvY29udmVyc2F0aW9uLnByb3RvEgljYWxhYmEudjEiqQMKDENvbnZlcnNhdGlvbhIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDwoHcm9vbV9pZBgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJc3BlZWNoX21zGAYgASgDEi0KBnN0YXR1cxgHIAEoDjIdLmNhbGFiYS52MS5Db252ZXJzYXRpb25TdGF0dXMSLQoGYWNjZXNzGAggASgOMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvbkFjY2VzcxIXCg9wYXJ0aWNpcGFudF9pZHMYCSADKAkSFAoMaGFzX2V4dGVybmFsGAogASgIEg8KB3N1bW1hcnkYCyABKAkSFQoNYXVkaW9fZGVsZXRlZBgMIAEoCBIUCgxyZW1hcmtfY291bnQYDSABKA0SDwoHZGVsZXRlZBgOIAEoCBIZChFwYXJ0aWNpcGFudF9uYW1lcxgPIAMoCSLOAQoSQ29udmVyc2F0aW9uUmVtYXJrEgoKAmlkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtkdXJhdGlvbl9tcxgFIAEoBRIMCgR0ZXh0GAYgASgJEicKBnN0YXR1cxgHIAEoDjIXLmNhbGFiYS52MS5SZW1hcmtTdGF0dXMSEQoJaGFzX2F1ZGlvGAggASgIImAKGUxpc3RDb252ZXJzYXRpb25zUmVzcG9uc2USLgoNY29udmVyc2F0aW9ucxgBIAMoCzIXLmNhbGFiYS52MS5Db252ZXJzYXRpb24SEwoLbmV4dF9iZWZvcmUYAiABKAkieAoXR2V0Q29udmVyc2F0aW9uUmVzcG9uc2USLQoMY29udmVyc2F0aW9uGAEgASgLMhcuY2FsYWJhLnYxLkNvbnZlcnNhdGlvbhIuCgdyZW1hcmtzGAIgAygLMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvblJlbWFyayJ6ChBSb29tQ29udmVyc2F0aW9uEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIPCgdyb29tX2lkGAIgASgJEi0KDGNvbnZlcnNhdGlvbhgDIAEoCzIXLmNhbGFiYS52MS5Db252ZXJzYXRpb24SEAoIYXVkaWVuY2UYBCADKAkquQEKEkNvbnZlcnNhdGlvblN0YXR1cxIjCh9DT05WRVJTQVRJT05fU1RBVFVTX1VOU1BFQ0lGSUVEEAASHAoYQ09OVkVSU0FUSU9OX1NUQVRVU19PUEVOEAESIgoeQ09OVkVSU0FUSU9OX1NUQVRVU19QUk9DRVNTSU5HEAISHAoYQ09OVkVSU0FUSU9OX1NUQVRVU19ET05FEAMSHgoaQ09OVkVSU0FUSU9OX1NUQVRVU19GQUlMRUQQBCqXAQoSQ29udmVyc2F0aW9uQWNjZXNzEiMKH0NPTlZFUlNBVElPTl9BQ0NFU1NfVU5TUEVDSUZJRUQQABIcChhDT05WRVJTQVRJT05fQUNDRVNTX0ZVTEwQARIfChtDT05WRVJTQVRJT05fQUNDRVNTX1BBUlRJQUwQAhIdChlDT05WRVJTQVRJT05fQUNDRVNTX1RJTUVTEAMqlQEKDFJlbWFya1N0YXR1cxIdChlSRU1BUktfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGQoVUkVNQVJLX1NUQVRVU19QRU5ESU5HEAESFgoSUkVNQVJLX1NUQVRVU19ET05FEAISGAoUUkVNQVJLX1NUQVRVU19GQUlMRUQQAxIZChVSRU1BUktfU1RBVFVTX1NLSVBQRUQQBEKfAQoNY29tLmNhbGFiYS52MUIRQ29udmVyc2F0aW9uUHJvdG9QAVo2Z2l0aHViLmNvbS9jYWxhYmEvY2FsYWJhL3NlcnZlci9nZW4vY2FsYWJhL3YxO2NhbGFiYXYxogIDQ1hYqgIJQ2FsYWJhLlYxygIJQ2FsYWJhXFYx4gIVQ2FsYWJhXFYxXEdQQk1ldGFkYXRh6gIKQ2FsYWJhOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChxjYWxhYmEvdjEvY29udmVyc2F0aW9uLnByb3RvEgljYWxhYmEudjEiqQMKDENvbnZlcnNhdGlvbhIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSDwoHcm9vbV9pZBgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJc3BlZWNoX21zGAYgASgDEi0KBnN0YXR1cxgHIAEoDjIdLmNhbGFiYS52MS5Db252ZXJzYXRpb25TdGF0dXMSLQoGYWNjZXNzGAggASgOMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvbkFjY2VzcxIXCg9wYXJ0aWNpcGFudF9pZHMYCSADKAkSFAoMaGFzX2V4dGVybmFsGAogASgIEg8KB3N1bW1hcnkYCyABKAkSFQoNYXVkaW9fZGVsZXRlZBgMIAEoCBIUCgxyZW1hcmtfY291bnQYDSABKA0SDwoHZGVsZXRlZBgOIAEoCBIZChFwYXJ0aWNpcGFudF9uYW1lcxgPIAMoCSLOAQoSQ29udmVyc2F0aW9uUmVtYXJrEgoKAmlkGAEgASgJEg8KB3VzZXJfaWQYAiABKAkSDAoEbmFtZRgDIAEoCRIuCgpzdGFydGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtkdXJhdGlvbl9tcxgFIAEoBRIMCgR0ZXh0GAYgASgJEicKBnN0YXR1cxgHIAEoDjIXLmNhbGFiYS52MS5SZW1hcmtTdGF0dXMSEQoJaGFzX2F1ZGlvGAggASgIImAKGUxpc3RDb252ZXJzYXRpb25zUmVzcG9uc2USLgoNY29udmVyc2F0aW9ucxgBIAMoCzIXLmNhbGFiYS52MS5Db252ZXJzYXRpb24SEwoLbmV4dF9iZWZvcmUYAiABKAkieAoXR2V0Q29udmVyc2F0aW9uUmVzcG9uc2USLQoMY29udmVyc2F0aW9uGAEgASgLMhcuY2FsYWJhLnYxLkNvbnZlcnNhdGlvbhIuCgdyZW1hcmtzGAIgAygLMh0uY2FsYWJhLnYxLkNvbnZlcnNhdGlvblJlbWFyayKUAQoQUm9vbUNvbnZlcnNhdGlvbhIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHcm9vbV9pZBgCIAEoCRItCgxjb252ZXJzYXRpb24YAyABKAsyFy5jYWxhYmEudjEuQ29udmVyc2F0aW9uEhAKCGF1ZGllbmNlGAQgAygJEhgKEHBhcnRpYWxfYXVkaWVuY2UYBSADKAkquQEKEkNvbnZlcnNhdGlvblN0YXR1cxIjCh9DT05WRVJTQVRJT05fU1RBVFVTX1VOU1BFQ0lGSUVEEAASHAoYQ09OVkVSU0FUSU9OX1NUQVRVU19PUEVOEAESIgoeQ09OVkVSU0FUSU9OX1NUQVRVU19QUk9DRVNTSU5HEAISHAoYQ09OVkVSU0FUSU9OX1NUQVRVU19ET05FEAMSHgoaQ09OVkVSU0FUSU9OX1NUQVRVU19GQUlMRUQQBCqXAQoSQ29udmVyc2F0aW9uQWNjZXNzEiMKH0NPTlZFUlNBVElPTl9BQ0NFU1NfVU5TUEVDSUZJRUQQABIcChhDT05WRVJTQVRJT05fQUNDRVNTX0ZVTEwQARIfChtDT05WRVJTQVRJT05fQUNDRVNTX1BBUlRJQUwQAhIdChlDT05WRVJTQVRJT05fQUNDRVNTX1RJTUVTEAMqlQEKDFJlbWFya1N0YXR1cxIdChlSRU1BUktfU1RBVFVTX1VOU1BFQ0lGSUVEEAASGQoVUkVNQVJLX1NUQVRVU19QRU5ESU5HEAESFgoSUkVNQVJLX1NUQVRVU19ET05FEAISGAoUUkVNQVJLX1NUQVRVU19GQUlMRUQQAxIZChVSRU1BUktfU1RBVFVTX1NLSVBQRUQQBEKfAQoNY29tLmNhbGFiYS52MUIRQ29udmVyc2F0aW9uUHJvdG9QAVo2Z2l0aHViLmNvbS9jYWxhYmEvY2FsYWJhL3NlcnZlci9nZW4vY2FsYWJhL3YxO2NhbGFiYXYxogIDQ1hYqgIJQ2FsYWJhLlYxygIJQ2FsYWJhXFYx4gIVQ2FsYWJhXFYxXEdQQk1ldGFkYXRh6gIKQ2FsYWJhOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message calaba.v1.Conversation
@@ -39,7 +39,8 @@ export type Conversation = Message<"calaba.v1.Conversation"> & {
   startedAt?: Timestamp | undefined;
 
   /**
-   * The end of its last remark; unset while OPEN.
+   * The end of its last remark; unset while OPEN. PARTIAL: the end of the last remark the caller
+   * heard, always set.
    *
    * @generated from field: google.protobuf.Timestamp ended_at = 5;
    */
@@ -53,6 +54,9 @@ export type Conversation = Message<"calaba.v1.Conversation"> & {
   speechMs: bigint;
 
   /**
+   * UNSPECIFIED for PARTIAL: whether the conversation goes on is beyond what the caller heard
+   * (ADR-0181 §6.4).
+   *
    * @generated from field: calaba.v1.ConversationStatus status = 7;
    */
   status: ConversationStatus;
@@ -184,8 +188,8 @@ export const ConversationRemarkSchema: GenMessage<ConversationRemark> = /*@__PUR
 /**
  * GET /api/rooms/{id}/conversations?before=<conversation id>&limit=<1..100, default 30>
  * &from=<RFC 3339>&to=<RFC 3339>&people=<user id,…>: the room's conversations the caller sees,
- * newest first (by started_at). from / to bound started_at; people: a conversation where one of
- * them spoke or was in the voice. 404 without VIEW_ROOM; an empty list for guests and bots.
+ * newest first (by started_at, then id: ids are random, not ordered in time). from / to bound
+ * started_at; people: a conversation where one of them spoke or was in the voice. 404 without VIEW_ROOM; an empty list for guests and bots.
  *
  * @generated from message calaba.v1.ListConversationsResponse
  */
@@ -239,8 +243,9 @@ export const GetConversationResponseSchema: GenMessage<GetConversationResponse> 
  * A conversation of a room was opened, closed, summarized, lost its audio or was deleted
  * (ADR-0181 §11): to those who may see it — VIEW_CONVERSATIONS or MANAGE_RECORDINGS in the room,
  * and its participants (never guests or bots). conversation carries the times and the status
- * only (access TIMES, no people or text) — to a participant without either right the status
- * only, no times: a client that shows it asks GET /api/conversations/{id} again.
+ * only (access TIMES, no people or text) — to a participant without either right who heard every
+ * remark the status only, no times; to one who heard a part only a person's deletion, without the
+ * status (ADR-0181 §6.4): a client that shows it asks GET /api/conversations/{id} again.
  *
  * @generated from message calaba.v1.RoomConversation
  */
@@ -261,11 +266,21 @@ export type RoomConversation = Message<"calaba.v1.RoomConversation"> & {
   conversation?: Conversation | undefined;
 
   /**
-   * The participants the event also goes to (the server's routing only; stripped before delivery).
+   * The participants the event also goes to (the server's routing only; stripped before delivery):
+   * those who heard every remark, with the status.
    *
    * @generated from field: repeated string audience = 4;
    */
   audience: string[];
+
+  /**
+   * The participants who heard a part (server's routing only, stripped): neither the status nor
+   * the times, and only for a person's deletion of the conversation or of its audio — never its
+   * opening, closing or summary, which would tell them when it went on without them (ADR-0181 §6.4).
+   *
+   * @generated from field: repeated string partial_audience = 5;
+   */
+  partialAudience: string[];
 };
 
 /**

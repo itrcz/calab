@@ -138,7 +138,7 @@ func convBrief(ctx context.Context, c *api, x *v1.Conversation, me whoAmI, rooms
 		out["status"] = "processing"
 	}
 	if x.GetAccess() == v1.ConversationAccess_CONVERSATION_ACCESS_PARTIAL {
-		out["partial"] = true // only what the caller heard: its remarks and times
+		out["partial"] = true // only what the caller heard: its remarks and times, no status (ADR-0181 §6.4)
 	}
 	if names := x.GetParticipantNames(); len(names) > 0 {
 		out["people"] = names

@@ -448,6 +448,10 @@ func TestConversationSegmentation(t *testing.T) {
 		// 50 min ago is beyond the gap: the conversation is born closed (a late spool upload).
 		t.Fatalf("one conversation: %+v", cs)
 	}
+	if v := e.conversations()[0].ID.Version(); v != 4 {
+		// Random: a uuidv7 would tell a partial participant when it began (ADR-0181 §6.4).
+		t.Fatalf("a conversation id of version %d", v)
+	}
 	t1 := now.Add(-2 * time.Minute)
 	in(e.phrase(alice, 1, t1, 4*time.Second, "c"))
 	cs := e.conversations()

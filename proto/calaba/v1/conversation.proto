@@ -51,10 +51,13 @@ message Conversation {
   string workspace_id = 2;
   string room_id = 3;
   google.protobuf.Timestamp started_at = 4;
-  // The end of its last remark; unset while OPEN.
+  // The end of its last remark; unset while OPEN. PARTIAL: the end of the last remark the caller
+  // heard, always set.
   google.protobuf.Timestamp ended_at = 5;
   // Speech of all remarks, ms.
   int64 speech_ms = 6;
+  // UNSPECIFIED for PARTIAL: whether the conversation goes on is beyond what the caller heard
+  // (ADR-0181 §6.4).
   ConversationStatus status = 7;
   ConversationAccess access = 8;
   // People of the conversation (authors and those in the voice): FULL — everyone; PARTIAL — the
@@ -93,8 +96,8 @@ message ConversationRemark {
 
 // GET /api/rooms/{id}/conversations?before=<conversation id>&limit=<1..100, default 30>
 // &from=<RFC 3339>&to=<RFC 3339>&people=<user id,…>: the room's conversations the caller sees,
-// newest first (by started_at). from / to bound started_at; people: a conversation where one of
-// them spoke or was in the voice. 404 without VIEW_ROOM; an empty list for guests and bots.
+// newest first (by started_at, then id: ids are random, not ordered in time). from / to bound
+// started_at; people: a conversation where one of them spoke or was in the voice. 404 without VIEW_ROOM; an empty list for guests and bots.
 message ListConversationsResponse {
   repeated Conversation conversations = 1;
   // before= of the next page; empty = no more.
@@ -111,12 +114,18 @@ message GetConversationResponse {
 // A conversation of a room was opened, closed, summarized, lost its audio or was deleted
 // (ADR-0181 §11): to those who may see it — VIEW_CONVERSATIONS or MANAGE_RECORDINGS in the room,
 // and its participants (never guests or bots). conversation carries the times and the status
-// only (access TIMES, no people or text) — to a participant without either right the status
-// only, no times: a client that shows it asks GET /api/conversations/{id} again.
+// only (access TIMES, no people or text) — to a participant without either right who heard every
+// remark the status only, no times; to one who heard a part only a person's deletion, without the
+// status (ADR-0181 §6.4): a client that shows it asks GET /api/conversations/{id} again.
 message RoomConversation {
   string workspace_id = 1;
   string room_id = 2;
   Conversation conversation = 3;
-  // The participants the event also goes to (the server's routing only; stripped before delivery).
+  // The participants the event also goes to (the server's routing only; stripped before delivery):
+  // those who heard every remark, with the status.
   repeated string audience = 4;
+  // The participants who heard a part (server's routing only, stripped): neither the status nor
+  // the times, and only for a person's deletion of the conversation or of its audio — never its
+  // opening, closing or summary, which would tell them when it went on without them (ADR-0181 §6.4).
+  repeated string partial_audience = 5;
 }

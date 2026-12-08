@@ -209,12 +209,40 @@ func TestArchiveNotify(t *testing.T) {
 		c.GetAccess() != v1.ConversationAccess_CONVERSATION_ACCESS_TIMES || c.GetSummary() != "" || len(c.GetParticipantIds()) != 0 || c.GetEndedAt() == nil {
 		t.Fatalf("event: %v", rc)
 	}
-	got := append([]string(nil), rc.GetAudience()...)
-	sort.Strings(got)
-	want := []string{e.alice.String(), f.carol.String(), f.dave.String(), f.erin.String(), f.frank.String(), e.bob.String()}
-	sort.Strings(want)
-	if !slices.Equal(got, want) {
-		t.Fatalf("audience %v, want %v", got, want)
+	sorted := func(ids []string) []string {
+		out := append([]string(nil), ids...)
+		sort.Strings(out)
+		return out
+	}
+	strs := func(us ...uuid.UUID) []string {
+		out := make([]string, len(us))
+		for i, u := range us {
+			out[i] = u.String()
+		}
+		return sorted(out)
+	}
+	// The pipeline's change (opened, closed, summarized): only those who heard every remark —
+	// the partial participants must not learn when it went on without them (ADR-0181 §6.4);
+	// dave heard nothing. bob is the guest: the gateway drops him by role.
+	full := strs(e.alice, e.bob)
+	if got := sorted(rc.GetAudience()); !slices.Equal(got, full) || len(rc.GetPartialAudience()) != 0 {
+		t.Fatalf("audience %v partial %v, want %v and none", got, rc.GetPartialAudience(), full)
+	}
+	// A person's deletion of the audio reaches the partial participants too.
+	e.s.NotifyByPerson(e.ctx, f.conv)
+	rc = rec.evs[1].GetRoomConversation()
+	if got, gotP, wantP := sorted(rc.GetAudience()), sorted(rc.GetPartialAudience()), strs(f.carol, f.erin, f.frank); !slices.Equal(got, full) || !slices.Equal(gotP, wantP) {
+		t.Fatalf("by a person: audience %v partial %v, want %v %v", got, gotP, full, wantP)
+	}
+	// A deletion: its participant_ids, all as partial (no status needed).
+	row, err := e.s.db.Q.CrrGetConversation(e.ctx, f.conv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.s.NotifyDeleted(e.ctx, row)
+	rc = rec.evs[2].GetRoomConversation()
+	if gotP, wantP := sorted(rc.GetPartialAudience()), strs(e.alice, f.carol, f.dave, f.erin, f.frank, e.bob); len(rc.GetAudience()) != 0 || !slices.Equal(gotP, wantP) || !rc.GetConversation().GetDeleted() {
+		t.Fatalf("deleted: audience %v partial %v, want none %v", rc.GetAudience(), gotP, wantP)
 	}
 }
 

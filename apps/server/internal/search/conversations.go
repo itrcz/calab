@@ -184,11 +184,16 @@ func (s *Service) conversationList(ctx context.Context, tx pgx.Tx, req *request,
 		}
 		total(req, sec, n)
 	}
-	from += newer("c.id", false, req, &a)
+	// Newest first by the start the reader knows, then id (ids are random, ADR-0181 §6.4: nothing
+	// is ordered by them in time); the cursor carries that start (score, µs) and the id.
+	seen := conversations.SeenStart("c")
+	if req.cur != nil {
+		from += " AND (" + seen + ", c.id) < (" + a.Add(time.UnixMicro(int64(req.cur.R))) + "::timestamptz, " + a.Add(req.cur.id()) + "::uuid)"
+	}
 	// The archive's own columns and presentation (conversations.Row.Proto): a partial participant's
 	// start, end and speech are those of what they heard, their people only those they heard
 	// (ADR-0181 §6.4).
-	sql := "SELECT " + conversations.Columns(b) + from + " ORDER BY c.id DESC LIMIT " + strconv.Itoa(req.limit+1)
+	sql := "SELECT " + conversations.Columns(b) + from + " ORDER BY " + seen + " DESC, c.id DESC LIMIT " + strconv.Itoa(req.limit+1)
 	rows, err := tx.Query(ctx, sql, a.Values()...)
 	if err != nil {
 		return err
@@ -197,7 +202,7 @@ func (s *Service) conversationList(ctx context.Context, tx pgx.Tx, req *request,
 	if err != nil {
 		return err
 	}
-	shown := page(req, sec, list, func(x conversations.Row) (float64, uuid.UUID) { return 0, x.ID() })
+	shown := page(req, sec, list, func(x conversations.Row) (float64, uuid.UUID) { return float64(x.SeenStart().UnixMicro()), x.ID() })
 	convs := make([]*v1.Conversation, len(shown))
 	for i, x := range shown {
 		convs[i] = x.Proto(v.User)
