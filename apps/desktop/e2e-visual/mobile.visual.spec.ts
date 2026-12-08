@@ -888,6 +888,10 @@ test('m-chat-recording', async ({ page }) => {
   await feedToBottom(page);
   await expect(page.locator('[data-virtuoso-scroller][data-scrolling]')).toHaveCount(0);
   await page.mouse.move(0, 0);
+  // ADR-0181 §2: the autorecord found no free slot — one centred line under the card.
+  mock.injectAutorecordSkipped(IDS.rooms.general, IDS.users.anna);
+  await feedToBottom(page);
+  await expect(page.getByTestId('autorecord-skipped-line')).toHaveText('Запись не началась: все слоты заняты');
   await expectFeedFits(page);
   await checkpoint(page, 'm-chat-recording', { main: true });
   // The transcript sheet with speakers by name (ADR-0169): avatar + name, a caller's number, «Спикер 3».

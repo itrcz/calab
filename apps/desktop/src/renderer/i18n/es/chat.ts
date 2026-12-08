@@ -37,6 +37,7 @@ export const esChat: DictShape<typeof enChat> = {
   'contact.sharedMine': 'Compartiste tu contacto con {bot}: {fields}',
   'contact.sharedOther': '{name} compartió su contacto con {bot}: {fields}',
   'contact.preview': 'Contacto enviado al bot',
+  'rec.autoSkipped': 'La grabación no empezó: todos los espacios están ocupados',
   // feed
   'chat.today': 'Hoy',
   'chat.yesterday': 'Ayer',

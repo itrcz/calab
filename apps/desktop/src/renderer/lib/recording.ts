@@ -1,5 +1,5 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { MessageKind, RecordingStatus, RoomRecordingState, type AutomationCard, type BirthdayCard, type Message, type RecordingCard, type RoomIconCard, type RoomRecording } from '@calaba/protocol';
+import { MessageKind, RecordingStatus, RoomRecordingState, type AutomationCard, type AutorecordSkippedCard, type BirthdayCard, type Message, type RecordingCard, type RoomIconCard, type RoomRecording } from '@calaba/protocol';
 import { t, type MessageKey } from '../i18n';
 import { stickerPreview } from './stickers';
 import { contactSharedCardOf } from './contactRequest';
@@ -183,6 +183,13 @@ export function roomIconCardOf(m: Pick<Message, 'kind' | 'system'>): RoomIconCar
   return p?.case === 'roomIcon' ? p.value : null;
 }
 
+/** The «autorecord did not start» line of a system message (ADR-0181 §2), if it is one. */
+export function autorecordSkippedCardOf(m: Pick<Message, 'kind' | 'system'>): AutorecordSkippedCard | null {
+  if (m.kind !== MessageKind.SYSTEM) return null;
+  const p = m.system?.payload;
+  return p?.case === 'autorecordSkipped' ? p.value : null;
+}
+
 /** The automation card of a system message (ADR-0060), if it is one. */
 export function automationCardOf(m: Pick<Message, 'kind' | 'system'>): AutomationCard | null {
   if (m.kind !== MessageKind.SYSTEM) return null;
@@ -306,6 +313,7 @@ export function systemPreview(m: Pick<Message, 'kind' | 'system'> & { sticker?: 
     if (authorName) return t(icon.fileId ? 'room.iconChanged' : 'room.iconRemoved', { name: authorName });
     return t(icon.fileId ? 'room.iconPreview' : 'room.iconRemovedPreview');
   }
+  if (autorecordSkippedCardOf(m)) return t('rec.autoSkipped');
   // A contact shared with a bot (ADR-0100): «Контакт отправлен боту».
   if (contactSharedCardOf(m)) return t('contact.preview');
   // A DM call log line (ADR-0034): «Исходящий звонок · 5:12», «Пропущенный звонок»…

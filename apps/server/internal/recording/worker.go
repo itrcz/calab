@@ -123,12 +123,18 @@ func (s *Service) author(ctx context.Context, rec sqlc.RoomRecording) (uuid.UUID
 	if rec.StartedBy != nil {
 		return *rec.StartedBy, true
 	}
-	if room, err := s.db.Q.GetRoom(ctx, rec.RoomID); err == nil && room.CreatedBy != nil {
+	return s.roomAuthor(ctx, rec.RoomID, rec.WorkspaceID)
+}
+
+// roomAuthor is the author of the system lines of a room that nobody wrote: its creator, else
+// the workspace owner.
+func (s *Service) roomAuthor(ctx context.Context, roomID, wsID uuid.UUID) (uuid.UUID, bool) {
+	if room, err := s.db.Q.GetRoom(ctx, roomID); err == nil && room.CreatedBy != nil {
 		return *room.CreatedBy, true
 	}
-	ws, err := s.db.Q.GetWorkspace(ctx, rec.WorkspaceID)
+	ws, err := s.db.Q.GetWorkspace(ctx, wsID)
 	if err != nil {
-		slog.WarnContext(ctx, "recording: the card's author", "recording", rec.ID, "err", err)
+		slog.WarnContext(ctx, "recording: the system line's author", "room", roomID, "err", err)
 		return uuid.Nil, false
 	}
 	return ws.OwnerID, true

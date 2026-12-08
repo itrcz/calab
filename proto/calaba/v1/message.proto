@@ -102,7 +102,21 @@ message SystemMessage {
     AutomationCard automation = 5; // a message of a board automation rule (ADR-0060)
     RoomIconCard room_icon = 6;    // the room's picture was changed (ADR-0092)
     ContactSharedCard contact_shared = 7; // a person shared their contact with a bot (ADR-0100)
+    AutorecordSkippedCard autorecord_skipped = 8; // the meeting autorecord found no free slot (ADR-0181 §2)
   }
+}
+
+// «Запись не началась: все слоты заняты»: posted once per call by the server when the meeting
+// autorecord (ADR-0181 §2, mode B) finds no free recording slot (RECORDING_MAX_CONCURRENT); the
+// retries a minute later stay silent. The author is the room's creator (else the workspace
+// owner). No notification, no sound. Clients that do not know it show nothing.
+message AutorecordSkippedCard {
+  AutorecordSkipReason reason = 1;
+}
+
+enum AutorecordSkipReason {
+  AUTORECORD_SKIP_REASON_UNSPECIFIED = 0;
+  AUTORECORD_SKIP_REASON_NO_SLOT = 1;
 }
 
 // "You shared your contact with @bot: phone, email": posted by the server into the DM of a person

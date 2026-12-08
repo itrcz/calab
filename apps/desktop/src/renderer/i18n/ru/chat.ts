@@ -35,6 +35,7 @@ export const ruChat = {
   'contact.sharedMine': 'Вы поделились контактом с {bot}: {fields}',
   'contact.sharedOther': '{name} поделился(ась) контактом с {bot}: {fields}',
   'contact.preview': 'Контакт отправлен боту',
+  'rec.autoSkipped': 'Запись не началась: все слоты заняты',
   // feed
   'chat.today': 'Сегодня',
   'chat.yesterday': 'Вчера',

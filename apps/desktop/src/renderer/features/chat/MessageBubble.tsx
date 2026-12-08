@@ -43,13 +43,14 @@ import { MessageMenu } from './MessageMenu';
 import { MemberContextMenu } from '../people/MemberContextMenu';
 import { openProfile } from '../people/actions';
 import { ProfileTarget } from '../../components/ProfileTarget';
-import { automationCardOf, birthdayCardOf, recordingCardOf, roomIconCardOf, systemPreview } from '../../lib/recording';
+import { automationCardOf, autorecordSkippedCardOf, birthdayCardOf, recordingCardOf, roomIconCardOf, systemPreview } from '../../lib/recording';
 import { AutomationCardView } from '../boards/AutomationCard';
 import { RecordingCardView } from './RecordingCard';
 import { BirthdayCardView } from './BirthdayCard';
 import { AchievementCardView } from './AchievementCard';
 import { RoomIconLine } from './RoomIconLine';
 import { ContactSharedLine } from './ContactSharedLine';
+import { AutorecordSkippedLine } from './AutorecordSkippedLine';
 import { contactSharedCardOf } from '../../lib/contactRequest';
 import { achievementCardOf } from '../../lib/achievements';
 import { CallLogRow } from '../call/CallBits';
@@ -307,8 +308,10 @@ export const SystemRow = memo(function SystemRow({ c, meta, workspaceId, perms, 
   const icon = roomIconCardOf(c.msg);
   // A contact shared with a bot (ADR-0100): a centred service line in the DM.
   const contact = contactSharedCardOf(c.msg);
+  // The autorecord found no free slot (ADR-0181 §2): a centred service line in the room.
+  const skipped = autorecordSkippedCardOf(c.msg);
   return (
-    <div className={cx('px-4', meta.day || meta.isNew || card || bday || ach || call || auto || icon || contact ? 'pt-2' : '')} data-message-id={c.key} data-day-start={meta.day ? '1' : undefined}>
+    <div className={cx('px-4', meta.day || meta.isNew || card || bday || ach || call || auto || icon || contact || skipped ? 'pt-2' : '')} data-message-id={c.key} data-day-start={meta.day ? '1' : undefined}>
       {meta.day ? <DatePill date={toDate(c.msg.createdAt)} /> : null}
       {meta.isNew ? <NewMessagesPill /> : null}
       {card ? (
@@ -341,6 +344,10 @@ export const SystemRow = memo(function SystemRow({ c, meta, workspaceId, perms, 
       ) : contact ? (
         <div className={cx('rounded-[var(--radius-card)]', highlighted && 'row-highlight')}>
           <ContactSharedLine card={contact} authorId={c.msg.authorId} workspaceId={workspaceId} />
+        </div>
+      ) : skipped ? (
+        <div className={cx('rounded-[var(--radius-card)]', highlighted && 'row-highlight')}>
+          <AutorecordSkippedLine />
         </div>
       ) : (
         <div className="h-px" aria-hidden />

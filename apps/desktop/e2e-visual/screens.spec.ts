@@ -3325,6 +3325,9 @@ test('chat-recording-card', async ({ open, win, mock, shot }) => {
   await expect(win.getByRole('heading', { name: 'Переговорка' })).toBeVisible();
   const cards = win.getByTestId('recording-card');
   await expect(cards).toHaveCount(4);
+  // ADR-0181 §2: the autorecord found no free slot — one centred service line in the feed.
+  mock.injectAutorecordSkipped(IDS.rooms.meeting, IDS.users.anna);
+  await expect(win.getByTestId('autorecord-skipped-line')).toHaveText('Запись не началась: все слоты заняты');
   await expect(cards.nth(0)).toContainText('Встреча записана · 42 мин');
   // No «Готово» row (owner, 28.09, docs/09 #88): the status shows only while it matters.
   await expect(cards.nth(0).getByTestId('recording-card-status')).toHaveCount(0);
