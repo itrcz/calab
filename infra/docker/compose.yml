@@ -164,12 +164,13 @@ services:
     logging: *logging
 
   # Continuous room recorder (ADR-0181 §10), profile "recorder" (deploy.sh), two modes, never both:
-  #  - API (stage 4): API_URL + RECORDER_AGENT_TOKEN in .env. The rooms and the policy come from the
+  #  - API (stage 4): RECORDER_API_URL + RECORDER_AGENT_TOKEN in .env. The rooms and the policy come from the
   #    API over a WebSocket, phrases go to it (ASR and the archive are server-side); the spool is
   #    the recorder_spool_api volume (deploy.sh sets RECORDER_SPOOL_VOLUME).
   #  - Prototype (stage 1): CRR_WORKSPACES + CRR_ROOMS. A hidden subscriber in the listed rooms
   #    (its own token from the LiveKit key); phrases stay in the recorder_spool volume, no API.
-  # The volumes are separate so that prototype phrases are never uploaded by the API mode.
+  # The volumes are separate so that prototype phrases are never uploaded by the API mode; start the
+  # recorder only via deploy.sh (it picks the volume), not by a bare `docker compose up`.
   # Loopback LiveKit. /metrics and pprof on 127.0.0.1:9467 only.
   recorder:
     build:
