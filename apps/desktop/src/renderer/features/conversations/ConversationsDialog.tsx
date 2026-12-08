@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { Search, Sparkles } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import { useShallow } from 'zustand/react/shallow';
@@ -11,17 +11,21 @@ import { fmt } from '../../lib/format';
 import { useRooms } from '../../stores/rooms';
 import { memberName, useMemberName, useWorkspaces } from '../../stores/workspaces';
 import { Snippet } from '../search/hitParts';
+import { AskPanel } from './AskPanel';
 import { ConversationDetail } from './ConversationDetail';
 import {
   NO_CONV_FILTERS,
+  askParams,
   conversationSearchKey,
   conversationsKey,
   filterParams,
   hasConversations,
   rowOfConversation,
   rowOfHit,
+  useRagAvailable,
   usesSearch,
   withDays,
+  type AskParams,
   type ConvFilters,
   type ConvRow,
   type ListItem,
@@ -35,7 +39,10 @@ import { StatusChip, timeLine } from './bits';
  * people, status and the start of the summary; filters — text, dates, a person, the room («Все
  * комнаты» searches the whole workspace). A row opens the conversation (ConversationDetail): its
  * summary and remarks, each playable. What the caller reads is the server's rule (participants
- * see what they heard, VIEW_CONVERSATIONS everything); the list pages as it scrolls.
+ * see what they heard, VIEW_CONVERSATIONS everything); the list pages as it scrolls. Where RAG
+ * runs (rag_available, ADR-0186 §6) «Спросить» asks the workspace's AI the text of the search
+ * field with the same filters: the answer with its citations and sources (AskPanel) takes the
+ * list's place until closed or until the field holds another text.
  */
 export default function ConversationsDialog({
   workspaceId,
@@ -52,6 +59,16 @@ export default function ConversationsDialog({
 }): ReactNode {
   const [filters, setFilters] = useState<ConvFilters>(() => ({ ...NO_CONV_FILTERS, room: roomId ?? '' }));
   const [open, setOpen] = useState<{ id: string; remark: string } | null>(conversationId ? { id: conversationId, remark: remarkId ?? '' } : null);
+  const [ask, setAsk] = useState<AskParams | null>(null);
+  const rag = useRagAvailable(workspaceId);
+  const openAt = useCallback((id: string, remark: string) => setOpen({ id, remark }), []);
+  const onAsk = useCallback((question: string, f: ConvFilters) => setAsk(askParams(question, f)), []);
+  const closeAsk = useCallback(() => setAsk(null), []);
+  // Another text in the field (or another filter) is a search again: the answer gives way to the list.
+  const onFilters = useCallback((f: ConvFilters) => {
+    setFilters(f);
+    setAsk((a) => (a && (f.q.trim() !== a.question || f.room !== a.room || f.from !== a.from || f.to !== a.to || f.person !== a.person) ? null : a));
+  }, []);
   useEffect(() => stopRemark, []); // the remark playing stops with the dialog
   const roomName = useRooms((s) => (filters.room ? (s.byId[filters.room]?.name ?? '') : ''));
   const close = (): void => {
@@ -74,8 +91,12 @@ export default function ConversationsDialog({
           />
         ) : (
           <>
-            <FilterBar workspaceId={workspaceId} filters={filters} onChange={setFilters} />
-            <ConversationList workspaceId={workspaceId} filters={filters} onOpen={(id, remark) => setOpen({ id, remark })} />
+            <FilterBar workspaceId={workspaceId} filters={filters} onChange={onFilters} {...(rag ? { onAsk } : {})} />
+            {rag && ask ? (
+              <AskPanel workspaceId={workspaceId} ask={ask} onOpen={openAt} onClose={closeAsk} />
+            ) : (
+              <ConversationList workspaceId={workspaceId} filters={filters} onOpen={openAt} />
+            )}
           </>
         )}
       </div>
@@ -83,8 +104,18 @@ export default function ConversationsDialog({
   );
 }
 
-/** Text · from · to · person · room. */
-function FilterBar({ workspaceId, filters, onChange }: { workspaceId: string; filters: ConvFilters; onChange: (f: ConvFilters) => void }): ReactNode {
+/** Text · «Спросить» (where RAG runs) · room · person · from · to. */
+function FilterBar({
+  workspaceId,
+  filters,
+  onChange,
+  onAsk,
+}: {
+  workspaceId: string;
+  filters: ConvFilters;
+  onChange: (f: ConvFilters) => void;
+  onAsk?: (question: string, f: ConvFilters) => void;
+}): ReactNode {
   const [q, setQ] = useState(filters.q);
   // The text is debounced: search is one request per pause, not per key.
   useEffect(() => {
@@ -111,11 +142,28 @@ function FilterBar({ workspaceId, filters, onChange }: { workspaceId: string; fi
   const sortedPeople = useMemo(() => [...people].sort((a, b) => memberName(workspaceId, a).localeCompare(memberName(workspaceId, b))), [people, workspaceId]);
   const set = (patch: Partial<ConvFilters>): void => onChange({ ...filters, ...patch });
   const any = filters.q || filters.from || filters.to || filters.person;
+  const question = q.trim();
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="conversations-filters">
       <div className="min-w-[200px] flex-[2_1_260px]">
-        <Input icon={<Search className="size-3.5" aria-hidden />} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('conv.search')} aria-label={t('conv.search')} data-testid="conversations-q" />
+        <Input
+          icon={<Search className="size-3.5" aria-hidden />}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (onAsk && question && e.key === 'Enter' && !e.nativeEvent.isComposing) onAsk(question, filters);
+          }}
+          placeholder={onAsk ? t('conv.searchOrAsk') : t('conv.search')}
+          aria-label={t('conv.search')}
+          data-testid="conversations-q"
+        />
       </div>
+      {onAsk ? (
+        <Button size="md" variant="secondary" disabled={!question} onClick={() => onAsk(question, filters)} title={t('conv.askHint')} data-testid="conversations-ask-button">
+          <Sparkles className="size-4" aria-hidden />
+          {t('conv.ask')}
+        </Button>
+      ) : null}
       <Select value={filters.room} onChange={(e) => set({ room: e.target.value })} aria-label={t('conv.room')} className="min-w-0 flex-[1_1_140px]" data-testid="conversations-room">
         <option value="">{t('conv.allRooms')}</option>
         {rooms.map((id) => (
@@ -183,9 +231,18 @@ function DateField({ value, min, max, onChange, label, testId }: { value: string
 }
 
 const PAGE = 30;
+const LIST = { height: 'min(62vh, 520px)' };
 
 /** The list: the room's own endpoint without text, search otherwise; pages load as it scrolls. */
-function ConversationList({ workspaceId, filters, onOpen }: { workspaceId: string; filters: ConvFilters; onOpen: (id: string, remark: string) => void }): ReactNode {
+function ConversationList({
+  workspaceId,
+  filters,
+  onOpen,
+}: {
+  workspaceId: string;
+  filters: ConvFilters;
+  onOpen: (id: string, remark: string) => void;
+}): ReactNode {
   const search = usesSearch(filters);
   const params = filterParams(filters);
   const q = filters.q.trim();
@@ -240,7 +297,7 @@ function ConversationList({ workspaceId, filters, onOpen }: { workspaceId: strin
   }
   return (
     <Virtuoso
-      style={{ height: 'min(62vh, 520px)' }}
+      style={LIST}
       data={items}
       endReached={more}
       computeItemKey={(_i, it) => it.key}
