@@ -136,6 +136,18 @@ func (b *Bound) Chunk(k string) string {
 		" AND NOT EXISTS (SELECT 1 FROM crr_phrases kr WHERE " + ChunkRemarks(k, "kr") + " AND NOT " + b.heard("kr") + ")))"
 }
 
+// ChunkPeople is the people filter of chunk k (ADR-0186 §4), the rule of PeopleSQL at the level of
+// a chunk: one of people is an author of a remark of the chunk; with VIEW_CONVERSATIONS in the
+// room also one who was in the voice while a remark of it sounded. A reader by presence gets
+// the authors only: who else was listening is not theirs to ask (they learn nobody else's
+// presence, ADR-0181 §6.4). Goes next to Chunk: the remarks it looks at are the reader's.
+func (b *Bound) ChunkPeople(k, people string) string {
+	return "EXISTS (SELECT 1 FROM crr_phrases kf WHERE " + ChunkRemarks(k, "kf") + " AND (kf.author_user_id = ANY(" + people + "::uuid[])" +
+		" OR (" + k + ".room_id = ANY(" + b.F() + ") AND EXISTS (SELECT 1 FROM crr_presence kpp WHERE kpp.conversation_id = kf.conversation_id" +
+		" AND kpp.user_id = ANY(" + people + "::uuid[]) AND kpp.joined_at < kf.started_at + kf.duration_ms * interval '1 millisecond'" +
+		" AND (kpp.left_at IS NULL OR kpp.left_at > kf.started_at)))))"
+}
+
 // someHeard: the reader heard at least one remark of conversation c. The first condition is implied
 // by the second and only makes it cheap: one probe of the presence key says the reader was never
 // in the conversation — without it every remark of every conversation of a room is probed

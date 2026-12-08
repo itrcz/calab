@@ -183,12 +183,9 @@ func ragSQL(req *ragRequest, wss, rooms []uuid.UUID, v conversations.Viewer) (st
 		sql += " AND k.started_at < " + a.Add(*req.to)
 	}
 	if len(req.people) > 0 {
-		// An author of a remark of the chunk or one of its listeners: checked on chunks the
-		// caller reads whole only, so it tells nothing of who was there without them.
-		ppl := a.Add(req.people) + "::uuid[]"
-		sql += " AND EXISTS (SELECT 1 FROM crr_phrases kf WHERE " + conversations.ChunkRemarks("k", "kf") + " AND (kf.author_user_id = ANY(" + ppl + ")" +
-			" OR EXISTS (SELECT 1 FROM crr_presence kpp WHERE kpp.conversation_id = kf.conversation_id AND kpp.user_id = ANY(" + ppl + ")" +
-			" AND kpp.joined_at < kf.started_at + kf.duration_ms * interval '1 millisecond' AND (kpp.left_at IS NULL OR kpp.left_at > kf.started_at))))"
+		// An author of a remark of the chunk; its listeners too only with the room's bit (the
+		// rule's own filter: a reader by presence learns nobody else's presence).
+		sql += " AND " + b.ChunkPeople("k", a.Add(req.people))
 	}
 	sql += " ORDER BY score DESC, k.conversation_id, k.started_at LIMIT " + strconv.Itoa(req.limit)
 	return sql, a.Values()
