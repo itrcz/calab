@@ -163,10 +163,14 @@ services:
       livekit: { condition: service_started }
     logging: *logging
 
-  # Continuous room recorder, stage 1 prototype (ADR-0181 §10): CRR_WORKSPACES in .env adds the
-  # compose profile "recorder" (deploy.sh). A hidden subscriber in the listed workspaces' rooms
-  # (loopback LiveKit, its own token from the LiveKit key); phrases as Ogg/Opus + JSON into the
-  # recorder_spool volume. No API, no ASR. /metrics and pprof on 127.0.0.1:9467 only.
+  # Continuous room recorder (ADR-0181 §10), profile "recorder" (deploy.sh), two modes, never both:
+  #  - API (stage 4): API_URL + RECORDER_AGENT_TOKEN in .env. The rooms and the policy come from the
+  #    API over a WebSocket, phrases go to it (ASR and the archive are server-side); the spool is
+  #    the recorder_spool_api volume (deploy.sh sets RECORDER_SPOOL_VOLUME).
+  #  - Prototype (stage 1): CRR_WORKSPACES + CRR_ROOMS. A hidden subscriber in the listed rooms
+  #    (its own token from the LiveKit key); phrases stay in the recorder_spool volume, no API.
+  # The volumes are separate so that prototype phrases are never uploaded by the API mode.
+  # Loopback LiveKit. /metrics and pprof on 127.0.0.1:9467 only.
   recorder:
     build:
       context: ../..
@@ -179,6 +183,9 @@ services:
       - LIVEKIT_URL=ws://127.0.0.1:7880
       - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
       - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
+      - API_URL=${API_URL:-}
+      - RECORDER_AGENT_TOKEN=${RECORDER_AGENT_TOKEN:-}
+      - RECORDER_AGENT_ID=${RECORDER_AGENT_ID:-}
       - CRR_WORKSPACES=${CRR_WORKSPACES:-}
       - CRR_ROOMS=${CRR_ROOMS:-}
       - RECORDER_SPOOL_MAX_MB=${RECORDER_SPOOL_MAX_MB:-2048}
@@ -191,7 +198,7 @@ services:
       - RECORDER_SKIP_USERS=${RECORDER_SKIP_USERS:-}
       - RECORDER_METRICS_ADDR=127.0.0.1:9467
     volumes:
-      - recorder_spool:/spool
+      - ${RECORDER_SPOOL_VOLUME:-recorder_spool}:/spool
     deploy:
       resources:
         limits: { cpus: "1", memory: 512m }
@@ -417,3 +424,4 @@ volumes:
   files_data:   # uploaded files (API fs driver); back up offsite, see docs/06
   recordings_data:   # meeting recordings until GPTunneL has them (≤ 7 days); not backed up
   recorder_spool:    # continuous recording prototype phrases (ADR-0181 stage 1); not backed up
+  recorder_spool_api:   # recorder spool in API mode (ADR-0181 stage 4): phrases not yet uploaded; not backed up
