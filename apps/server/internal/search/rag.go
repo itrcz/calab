@@ -163,6 +163,37 @@ func (s *Service) searchConversations(w http.ResponseWriter, r *http.Request) er
 	return nil
 }
 
+// ragSQL is the statement of the chunks found for req in rooms of workspaces wss by reader v
+// (id, conversation, workspace, score; best first).
+func ragSQL(req *ragRequest, wss, rooms []uuid.UUID, v conversations.Viewer) (string, []any) {
+	var a boards.Args
+	b := v.Bind(a.Add)
+	q := conversations.ChunkQuery(a.Add(req.tsq))
+	// The rule in the same WHERE as the match: what is ranked and limited is only what the
+	// caller may read whole (ADR-0186 §4, ADR-0181 §12.3). The tie-break orders nothing in
+	// time the caller does not see (conversation ids are random, a chunk's start is theirs).
+	sql := "SELECT k.id, k.conversation_id, k.workspace_id, ts_rank(k.tsv, q.q, 1) AS score" +
+		" FROM crr_chunks k JOIN crr_conversations c ON c.id = k.conversation_id, " + q + " AS q(q)" +
+		" WHERE k.tsv @@ q.q AND k.workspace_id = ANY(" + a.Add(wss) + "::uuid[]) AND k.room_id = ANY(" + a.Add(rooms) + "::uuid[])" +
+		" AND c.deleted_at IS NULL AND " + b.Chunk("k")
+	if req.from != nil {
+		sql += " AND k.started_at >= " + a.Add(*req.from)
+	}
+	if req.to != nil {
+		sql += " AND k.started_at < " + a.Add(*req.to)
+	}
+	if len(req.people) > 0 {
+		// An author of a remark of the chunk or one of its listeners: checked on chunks the
+		// caller reads whole only, so it tells nothing of who was there without them.
+		ppl := a.Add(req.people) + "::uuid[]"
+		sql += " AND EXISTS (SELECT 1 FROM crr_phrases kf WHERE " + conversations.ChunkRemarks("k", "kf") + " AND (kf.author_user_id = ANY(" + ppl + ")" +
+			" OR EXISTS (SELECT 1 FROM crr_presence kpp WHERE kpp.conversation_id = kf.conversation_id AND kpp.user_id = ANY(" + ppl + ")" +
+			" AND kpp.joined_at < kf.started_at + kf.duration_ms * interval '1 millisecond' AND (kpp.left_at IS NULL OR kpp.left_at > kf.started_at))))"
+	}
+	sql += " ORDER BY score DESC, k.conversation_id, k.started_at LIMIT " + strconv.Itoa(req.limit)
+	return sql, a.Values()
+}
+
 // ragHit is a chunk found.
 type ragHit struct {
 	chunk, conv, ws uuid.UUID
@@ -186,32 +217,8 @@ func (s *Service) ragHits(ctx context.Context, req *ragRequest, sc *scope, v con
 			strconv.FormatInt(ragTimeout.Milliseconds(), 10)); err != nil {
 			return err
 		}
-		var a boards.Args
-		b := v.Bind(a.Add)
-		q := conversations.ChunkQuery(a.Add(req.tsq))
-		// The rule in the same WHERE as the match: what is ranked and limited is only what the
-		// caller may read whole (ADR-0186 §4, ADR-0181 §12.3). The tie-break orders nothing in
-		// time the caller does not see (conversation ids are random, a chunk's start is theirs).
-		sql := "SELECT k.id, k.conversation_id, k.workspace_id, ts_rank(k.tsv, q.q, 1) AS score" +
-			" FROM crr_chunks k JOIN crr_conversations c ON c.id = k.conversation_id, " + q + " AS q(q)" +
-			" WHERE k.tsv @@ q.q AND k.workspace_id = ANY(" + a.Add(sc.workspaceIDs()) + "::uuid[]) AND k.room_id = ANY(" + a.Add(rooms) + "::uuid[])" +
-			" AND c.deleted_at IS NULL AND " + b.Chunk("k")
-		if req.from != nil {
-			sql += " AND k.started_at >= " + a.Add(*req.from)
-		}
-		if req.to != nil {
-			sql += " AND k.started_at < " + a.Add(*req.to)
-		}
-		if len(req.people) > 0 {
-			// An author of a remark of the chunk or one of its listeners: checked on chunks the
-			// caller reads whole only, so it tells nothing of who was there without them.
-			ppl := a.Add(req.people) + "::uuid[]"
-			sql += " AND EXISTS (SELECT 1 FROM crr_phrases kf WHERE " + conversations.ChunkRemarks("k", "kf") + " AND (kf.author_user_id = ANY(" + ppl + ")" +
-				" OR EXISTS (SELECT 1 FROM crr_presence kpp WHERE kpp.conversation_id = kf.conversation_id AND kpp.user_id = ANY(" + ppl + ")" +
-				" AND kpp.joined_at < kf.started_at + kf.duration_ms * interval '1 millisecond' AND (kpp.left_at IS NULL OR kpp.left_at > kf.started_at))))"
-		}
-		sql += " ORDER BY score DESC, k.conversation_id, k.started_at LIMIT " + strconv.Itoa(req.limit)
-		rows, err := tx.Query(ctx, sql, a.Values()...)
+		sql, vals := ragSQL(req, sc.workspaceIDs(), rooms, v)
+		rows, err := tx.Query(ctx, sql, vals...)
 		if err != nil {
 			return err
 		}

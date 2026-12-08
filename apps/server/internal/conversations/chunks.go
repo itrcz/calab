@@ -251,11 +251,11 @@ func (s *Service) chunk(ctx context.Context, id uuid.UUID) error {
 		chunks := cut(phrases, presence)
 		kept := map[uuid.UUID]bool{}
 		var (
-			firsts, lasts           []uuid.UUID
+			firsts, lasts            []uuid.UUID
 			starts, lastStarts, ends []time.Time
-			remarks, chars          []int32
-			hashes                  [][]byte
-			texts                   []string
+			remarks, chars           []int32
+			hashes                   [][]byte
+			texts                    []string
 		)
 		for _, c := range chunks {
 			f, l := phrases[c.first], phrases[c.last]
