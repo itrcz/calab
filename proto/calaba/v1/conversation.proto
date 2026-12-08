@@ -171,3 +171,62 @@ message SearchConversationsResponse {
   // The search was cut short (step 3: the cap of conversations of the vector branch).
   bool truncated = 3;
 }
+
+// POST /api/conversations/ask (ADR-0186 §5, step 2): an answer to a question over the
+// conversations the caller may read whole — the chunks of POST /api/conversations/search (the same
+// rule, nothing unheard), numbered remarks sent in one call to the workspace's model through
+// GPTunneL only; every citation of the answer is one of those remarks (the server drops the
+// others). A person in the app only: never a bot, an MCP connection or a bot on behalf (403). 404
+// as search; 429 over the per-person rate. Nothing of the question or the answer is stored.
+message AskConversationsRequest {
+  // At most 500 characters.
+  string question = 1;
+  // The workspace whose archive and AI answer. Empty: the caller's only workspace where RAG is on
+  // (422 when there are several).
+  string workspace_id = 2;
+  string room_id = 3;
+  google.protobuf.Timestamp from = 4;
+  google.protobuf.Timestamp to = 5;
+  // At most 50 user ids, as search.
+  repeated string people = 6;
+  // The IANA zone of the caller's clock: the dates and times of the remarks the model reads (empty
+  // or unknown: UTC).
+  string time_zone = 7;
+}
+
+enum AskConversationsResult {
+  ASK_CONVERSATIONS_RESULT_UNSPECIFIED = 0;
+  // answer with at least one valid citation.
+  ASK_CONVERSATIONS_RESULT_OK = 1;
+  // Nothing found (hits empty), or the model found no support in what it was given (hits are the
+  // sources it read).
+  ASK_CONVERSATIONS_RESULT_NO_ANSWER = 2;
+  // The workspace's AI is not GPTunneL, not ready, or not in the plan: nothing was sent; hits only.
+  ASK_CONVERSATIONS_RESULT_NO_AI = 3;
+  // The workspace's daily cap of questions is reached: nothing was sent; hits only.
+  ASK_CONVERSATIONS_RESULT_LIMITED = 4;
+  // The model's call failed (timeout, provider error, balance); hits only.
+  ASK_CONVERSATIONS_RESULT_FAILED = 5;
+}
+
+// A citation [n] of the answer: a remark the model was given.
+message ConversationCitation {
+  uint32 n = 1;
+  string conversation_id = 2;
+  string remark_id = 3;
+  string room_id = 4;
+  // The remark's start.
+  google.protobuf.Timestamp at = 5;
+}
+
+message AskConversationsResponse {
+  AskConversationsResult result = 1;
+  // OK only: the model's text with the marks [n] of its citations (marks of anything else removed).
+  string answer = 2;
+  // OK only: the citations of the answer, by n.
+  repeated ConversationCitation citations = 3;
+  // The chunks the context was made of (search's hits, best first): the sources.
+  repeated ConversationSearchHit hits = 4;
+  // The model asked (OK, NO_ANSWER after a call, FAILED).
+  string model = 5;
+}

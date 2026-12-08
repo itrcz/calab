@@ -65,6 +65,9 @@ var botRouteGroups = []botRouteGroup{
 	{access: botDeny, why: "RAG over the archive of recorded conversations (ADR-0186): never a bot as itself; on behalf of a person (and through their MCP connection) only with that person's own `conversations` grant, the same visibility rule as theirs, read-only", routes: []string{
 		"POST /api/conversations/search",
 	}},
+	{access: botDeny, why: "answers over recorded conversations (ADR-0186 step 2): a call on the workspace's AI key for a person in the app only — never a bot, as itself or on behalf; an agent has its own model and reads search", routes: []string{
+		"POST /api/conversations/ask",
+	}},
 	{access: botDeny, why: "the audio and the deletion of recorded conversations (ADR-0181 §6.3, §6.4): never a bot, as itself or on behalf of anyone — VIEW_CONVERSATIONS and MANAGE_RECORDINGS of the archive are people's, the agents' scope is the text only", routes: []string{
 		"GET /api/conversations/{id}/remarks/{rid}/audio",
 		"DELETE /api/conversations/{id}",

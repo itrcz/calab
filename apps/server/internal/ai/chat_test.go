@@ -118,6 +118,30 @@ func TestHelloNoRedirect(t *testing.T) {
 	}
 }
 
+// TestSendMaxTokensUsage (ADR-0186 §5): max_tokens goes out only when set; usage comes back.
+func TestSendMaxTokensUsage(t *testing.T) {
+	var got []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		got = append(got, m)
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":812,"completion_tokens":34,"total_tokens":846}}`)
+	}))
+	defer srv.Close()
+	msgs := []Message{{Role: "user", Content: "q"}}
+	res := NewChat(loopback).Send(context.Background(), srv.URL+"/v1", fakeKey, "m", msgs, 700)
+	if !res.OK || res.Usage != (Usage{Prompt: 812, Completion: 34}) {
+		t.Fatalf("got %+v", res)
+	}
+	NewChat(loopback).Send(context.Background(), srv.URL+"/v1", fakeKey, "m", msgs, 0)
+	if len(got) != 2 || got[0]["max_tokens"] != float64(700) {
+		t.Fatalf("requests: %v", got)
+	}
+	if _, ok := got[1]["max_tokens"]; ok {
+		t.Fatalf("max_tokens without a bound: %v", got[1])
+	}
+}
+
 func TestValidate(t *testing.T) {
 	key := func(s string) *string { return &s }
 	ok := []struct {
