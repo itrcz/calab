@@ -235,6 +235,11 @@ func TestMeetingAutorecord(t *testing.T) {
 // starts (two API instances, the worker and a join) leave one recording.
 func TestMeetingAutorecordLimits(t *testing.T) {
 	liveKitUp(t)
+	// The test makes the attempts itself, each right after forgetting the spacing key: the app's
+	// worker (AutoMaintain every Maintain) must not slip an attempt of its own in between — it
+	// would take the key (our attempt returns "") or still be starting the recording when the
+	// test counts the rows. The test runs the worker's pass itself where it matters.
+	holdRecordingWorker(t)
 	o, bob, ws, _ := setupTeam(t)
 	tr := autoRoom(t, o, ws.GetId())
 	rid := tr.GetRoom().GetId()
@@ -248,6 +253,7 @@ func TestMeetingAutorecordLimits(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	testApp.Recording.WaitAuto() // the joins' starts have returned
 	if res := autoStart(t, rid); res != recording.AutoNotPaired {
 		t.Fatalf("not paired: %q", res)
 	}
@@ -318,7 +324,8 @@ func TestMeetingAutorecordLimits(t *testing.T) {
 	sqlExec(t, `DELETE FROM room_recordings WHERE room_id = $1`, rid) // forget the manual stop
 
 	// Racing starts: each forgets the spacing key first (as instances whose attempts are a
-	// minute apart would), still one recording and one egress.
+	// minute apart would), and the worker's pass races them too: still one recording and one
+	// egress.
 	egFake.mu.Lock()
 	before := len(egFake.starts)
 	egFake.mu.Unlock()
@@ -336,7 +343,13 @@ func TestMeetingAutorecordLimits(t *testing.T) {
 			results <- res
 		}()
 	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		testApp.Recording.AutoMaintain(context.Background())
+	}()
 	wg.Wait()
+	testApp.Recording.WaitAuto() // the worker's start runs off it
 	close(results)
 	n := 0
 	for r := range results {
@@ -348,7 +361,7 @@ func TestMeetingAutorecordLimits(t *testing.T) {
 	starts := len(egFake.starts) - before
 	egFake.mu.Unlock()
 	// The worker may win the race too: then no goroutine reports started.
-	if n > 1 || starts > 1 || recordingsOf(t, rid) != 1 {
+	if n > 1 || starts != 1 || recordingsOf(t, rid) != 1 {
 		t.Fatalf("race: %d started, %d egresses, %d rows", n, starts, recordingsOf(t, rid))
 	}
 	bob.must(200, "POST", "/api/rooms/"+rid+"/recording/stop", nil, nil)
