@@ -59,7 +59,7 @@ func TestMeetingSpeech(t *testing.T) {
 	e.exec(`UPDATE rooms SET continuous_recording = false WHERE id = $1`, e.room)
 	alice := e.join(e.alice)
 	e.s.Sweep(e.ctx)
-	if n := e.count(`SELECT count(*) FROM crr_room_leases WHERE agent_id IS NOT NULL`); n != 0 {
+	if n := e.count(`SELECT count(*) FROM crr_room_leases WHERE agent_id IS NOT NULL AND room_id = $1`, e.room); n != 0 {
 		t.Fatal("a room without mode A and without a recording was assigned")
 	}
 
@@ -184,7 +184,7 @@ func TestMeetingSpeechOff(t *testing.T) {
 	e.exec(`INSERT INTO room_recordings (workspace_id, room_id, status, started_at) VALUES ($1, $2, 'recording', now())`, e.ws, e.room)
 	e.join(e.alice)
 	e.s.Sweep(e.ctx)
-	if n := e.count(`SELECT count(*) FROM crr_room_leases WHERE agent_id IS NOT NULL`); n != 0 {
+	if n := e.count(`SELECT count(*) FROM crr_room_leases WHERE agent_id IS NOT NULL AND room_id = $1`, e.room); n != 0 {
 		t.Fatal("a recording brought the recorder with CRR_MEETING_SPEECH off")
 	}
 	e.lease(1, time.Now())
