@@ -42,7 +42,7 @@ export interface ConvRow {
   remarkId: string;
   roomId: string;
   at: Date;
-  /** End of the conversation (room list, closed ones only). */
+  /** End of the conversation (room list, closed ones only; PARTIAL: of the last remark heard, always). */
   endedAt: Date | null;
   speechMs: number;
   status: ConversationStatus;
