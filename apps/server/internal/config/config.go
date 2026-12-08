@@ -268,6 +268,10 @@ type Config struct {
 	// still named by the clients' reports (both matches are logged and counted); on: by the
 	// recorder's times when they cover the recording. Needs CRR_ENABLED (and CRR_WORKSPACES).
 	CRRMeetingSpeech string `env:"CRR_MEETING_SPEECH" envDefault:"off"`
+	// CRR_RAG: off (default) | on — RAG over the archive (ADR-0186 §8): chunks of conversations,
+	// their full-text index and POST /api/conversations/search; only in the workspaces of
+	// CRR_WORKSPACES (an empty list = nowhere, unlike recording itself).
+	CRRRAG string `env:"CRR_RAG" envDefault:"off"`
 	// TasksDueTZ: the IANA zone whose 09:00 the due notices of tasks go out at (ADR-0089).
 	TasksDueTZ             string `env:"TASKS_DUE_TZ" envDefault:"Europe/Moscow"`
 	RecordingMaxConcurrent int    `env:"RECORDING_MAX_CONCURRENT" envDefault:"3"`

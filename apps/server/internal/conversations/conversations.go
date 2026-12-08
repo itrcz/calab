@@ -27,6 +27,7 @@ import (
 	"errors"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -63,6 +64,9 @@ type Config struct {
 	// recording of ADR-0025 is in progress the recorder is in the room and reports only speech
 	// times (no phrases outside mode A); false = the recorder never joins for a recording.
 	MeetingSpeech bool
+	// RAGWorkspaces: where RAG over the archive runs (CRR_RAG on: CRR_WORKSPACES; ADR-0186 §8);
+	// empty = nowhere — no chunks are cut.
+	RAGWorkspaces []uuid.UUID
 }
 
 // Summarizer asks the workspace's AI for a summary: the system prompt and the transcript in,
@@ -106,6 +110,8 @@ type Service struct {
 	unowned map[uuid.UUID]time.Time // room → since when it should be recorded and is not
 	// incapable: meeting rooms waiting for a recorder with no_audio (logged once each).
 	incapable map[uuid.UUID]bool
+	// rag: SetRAGWorkspaces over cfg.RAGWorkspaces.
+	rag atomic.Pointer[[]uuid.UUID]
 }
 
 // New wires the service; deps the app sets afterwards: Reserve/NoRoom, Token, Summarize.
@@ -174,6 +180,9 @@ func (s *Service) Run(ctx context.Context) {
 	go s.loop(ctx, summaryEvery, nil, s.Transcripts)
 	go s.loop(ctx, retentionEvery, nil, s.Retention)
 	go s.loop(ctx, queueMetricsEvery, nil, s.queueMetrics)
+	if len(s.cfg.RAGWorkspaces) > 0 {
+		go s.loop(ctx, chunkEvery, nil, s.Chunks)
+	}
 	if s.asr != nil {
 		go s.asrLoop(ctx)
 	} else {

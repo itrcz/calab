@@ -406,6 +406,67 @@ func (s *Service) listRoom(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// RemarkColumns are the columns of a remark p (crr_phrases) as ScanRemark reads them.
+const RemarkColumns = "p.id, p.author_user_id, p.author_kind, p.started_at, p.duration_ms, p.text, p.asr_status, p.blob_key IS NOT NULL"
+
+// Remark is a remark as read with RemarkColumns.
+type Remark = remarkRow
+
+// ScanRemark scans a row of RemarkColumns.
+func ScanRemark(r pgx.CollectableRow) (Remark, error) {
+	var x remarkRow
+	err := r.Scan(&x.id, &x.author, &x.kind, &x.started, &x.duration, &x.text, &x.status, &x.audio)
+	return x, err
+}
+
+// ScanChunkRemark scans a row of a chunk's id followed by RemarkColumns.
+func ScanChunkRemark(r pgx.Rows, chunk *uuid.UUID, x *Remark) error {
+	return r.Scan(chunk, &x.id, &x.author, &x.kind, &x.started, &x.duration, &x.text, &x.status, &x.audio)
+}
+
+// RemarkProtos shows remarks of workspace ws, their authors labelled as the transcript names
+// them (current names: nothing of a name is kept with a remark).
+func RemarkProtos(ctx context.Context, q *sqlc.Queries, ws uuid.UUID, remarks []Remark) ([]*v1.ConversationRemark, error) {
+	seen := map[uuid.UUID]bool{}
+	var authors []uuid.UUID
+	for _, x := range remarks {
+		if x.author != nil && !seen[*x.author] {
+			seen[*x.author] = true
+			authors = append(authors, *x.author)
+		}
+	}
+	names, err := Names(ctx, q, ws, authors)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*v1.ConversationRemark, 0, len(remarks))
+	for _, x := range remarks {
+		out = append(out, x.proto(names))
+	}
+	return out, nil
+}
+
+// proto shows a remark with its author's label from names.
+func (x remarkRow) proto(names map[uuid.UUID]string) *v1.ConversationRemark {
+	rm := &v1.ConversationRemark{Id: x.id.String(), StartedAt: timestamppb.New(x.started), DurationMs: x.duration, Status: remarkStatus(x.status), HasAudio: x.audio}
+	switch {
+	case x.kind == "sip":
+		rm.Name = phoneLabel
+	case x.author == nil:
+		rm.Name = deletedLabel
+	default:
+		rm.UserId = x.author.String()
+		rm.Name = names[*x.author]
+		if rm.Name == "" {
+			rm.Name = unknownLabel
+		}
+	}
+	if x.text != nil {
+		rm.Text = strings.TrimSpace(*x.text)
+	}
+	return rm
+}
+
 // remarkRow is a remark as read.
 type remarkRow struct {
 	id       uuid.UUID
@@ -450,48 +511,25 @@ func (s *Service) getConversation(w http.ResponseWriter, r *http.Request) error 
 		}
 		var ra args
 		rb := v.Bind(ra.add)
-		rows, err = tx.Query(ctx, "SELECT p.id, p.author_user_id, p.author_kind, p.started_at, p.duration_ms, p.text, p.asr_status, p.blob_key IS NOT NULL"+
+		rows, err = tx.Query(ctx, "SELECT "+RemarkColumns+
 			" FROM crr_phrases p WHERE p.conversation_id = "+ra.add(c.ID)+" AND "+rb.Remark("p")+
 			" ORDER BY p.started_at, p.id LIMIT "+strconv.Itoa(remarksMax), ra.vals...)
 		if err != nil {
 			return err
 		}
-		remarks, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (remarkRow, error) {
-			var x remarkRow
-			err := r.Scan(&x.id, &x.author, &x.kind, &x.started, &x.duration, &x.text, &x.status, &x.audio)
-			return x, err
-		})
+		remarks, err = pgx.CollectRows(rows, ScanRemark)
 		return err
 	})
 	if err != nil {
 		return err
 	}
-	names, err := s.labels(ctx, c.WorkspaceID, remarks)
+	shown, err := RemarkProtos(ctx, s.db.Q, c.WorkspaceID, remarks)
 	if err != nil {
 		return err
 	}
-	out := &v1.GetConversationResponse{Conversation: conv.Proto(v.User), Remarks: make([]*v1.ConversationRemark, 0, len(remarks))}
+	out := &v1.GetConversationResponse{Conversation: conv.Proto(v.User), Remarks: shown}
 	if err := NamePeople(ctx, s.db.Q, out.Conversation); err != nil {
 		return err
-	}
-	for _, x := range remarks {
-		rm := &v1.ConversationRemark{Id: x.id.String(), StartedAt: timestamppb.New(x.started), DurationMs: x.duration, Status: remarkStatus(x.status), HasAudio: x.audio}
-		switch {
-		case x.kind == "sip":
-			rm.Name = phoneLabel
-		case x.author == nil:
-			rm.Name = deletedLabel
-		default:
-			rm.UserId = x.author.String()
-			rm.Name = names[*x.author]
-			if rm.Name == "" {
-				rm.Name = unknownLabel
-			}
-		}
-		if x.text != nil {
-			rm.Text = strings.TrimSpace(*x.text)
-		}
-		out.Remarks = append(out.Remarks, rm)
 	}
 	httpx.Write(w, http.StatusOK, out)
 	return nil
@@ -507,17 +545,6 @@ func remarkStatus(s string) v1.RemarkStatus {
 		return v1.RemarkStatus_REMARK_STATUS_SKIPPED
 	}
 	return v1.RemarkStatus_REMARK_STATUS_PENDING
-}
-
-// labels names the authors of remarks as the transcript does (summary.go names).
-func (s *Service) labels(ctx context.Context, ws uuid.UUID, remarks []remarkRow) (map[uuid.UUID]string, error) {
-	phrases := make([]sqlc.CrrPhrase, 0, len(remarks))
-	for _, x := range remarks {
-		if x.author != nil {
-			phrases = append(phrases, sqlc.CrrPhrase{AuthorUserID: x.author})
-		}
-	}
-	return s.names(ctx, ws, phrases)
 }
 
 // remarkAudio: GET /api/conversations/{id}/remarks/{rid}/audio — the remark's Ogg/Opus for an

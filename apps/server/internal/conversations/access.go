@@ -123,6 +123,19 @@ func (b *Bound) Remark(p string) string {
 	return "(" + p + ".room_id = ANY(" + b.F() + ") OR (" + p + ".room_id = ANY(" + b.H() + ") AND " + b.heard(p) + "))"
 }
 
+// Chunk is the condition that the reader may find chunk k (crr_chunks; ADR-0186 §4): VIEW_CONVERSATIONS
+// in its room, or they heard every remark of it in a room they see — not one remark of the range
+// was spoken while they were out (the chunk is cut so that it is all or nothing, but the rule
+// checks the remarks themselves: a wrong cut or a late phrase makes the chunk unfindable, never
+// leaks it). Times (MANAGE_RECORDINGS without the bit) finds no chunks. The first EXISTS is
+// implied by the NOT EXISTS (save an empty range) and makes a stranger's chunk one probe of the
+// presence key. Goes in the same WHERE as the match: nothing is ranked before it.
+func (b *Bound) Chunk(k string) string {
+	return "(" + k + ".room_id = ANY(" + b.F() + ") OR (" + k + ".room_id = ANY(" + b.H() + ")" +
+		" AND EXISTS (SELECT 1 FROM crr_presence kp WHERE kp.conversation_id = " + k + ".conversation_id AND kp.user_id = " + b.U() + ")" +
+		" AND NOT EXISTS (SELECT 1 FROM crr_phrases kr WHERE " + ChunkRemarks(k, "kr") + " AND NOT " + b.heard("kr") + ")))"
+}
+
 // someHeard: the reader heard at least one remark of conversation c. The first condition is implied
 // by the second and only makes it cheap: one probe of the presence key says the reader was never
 // in the conversation — without it every remark of every conversation of a room is probed

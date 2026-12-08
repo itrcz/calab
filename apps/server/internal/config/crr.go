@@ -33,6 +33,9 @@ func (c *Config) validateCRR() error {
 	if _, ok := c.CRRMeetingSpeechMode(); !ok {
 		return fmt.Errorf("CRR_MEETING_SPEECH must be off, shadow or on, got %q", c.CRRMeetingSpeech)
 	}
+	if _, ok := parseOff(c.CRRRAG); !ok {
+		return fmt.Errorf("CRR_RAG must be on/off (or true/false/1/0), got %q", c.CRRRAG)
+	}
 	if _, ok := parseOff(c.CRRASR); !ok {
 		return fmt.Errorf("CRR_ASR must be on/off (or true/false/1/0), got %q", c.CRRASR)
 	}
@@ -78,6 +81,17 @@ func (c *Config) CRRMeetingSpeechMode() (mode string, ok bool) {
 		return MeetingSpeechOn, true
 	}
 	return MeetingSpeechOff, true
+}
+
+// CRRRAGWorkspaces are the workspaces RAG over the archive runs in (ADR-0186 §8): those of
+// CRR_WORKSPACES when CRR_RAG is on; none when it is off or the list is empty (until the decision
+// about clients, stage 5 of ADR-0181, an empty list does not mean «every workspace» here).
+func (c *Config) CRRRAGWorkspaces() []uuid.UUID {
+	if on, _ := parseOff(c.CRRRAG); !on {
+		return nil
+	}
+	_, ws := c.CRR()
+	return ws
 }
 
 // CRRASROn reports CRR_ASR (default on).

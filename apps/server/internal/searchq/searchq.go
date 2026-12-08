@@ -5,6 +5,7 @@ package searchq
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -222,4 +223,36 @@ func tokenize(q string) []term {
 	// An OR without a following term, or a leading OR, is just ignored above; a term list
 	// starting with OR cannot happen (OR needs a previous term).
 	return terms
+}
+
+// MaxQuestion bounds a question of AnyOf (characters).
+const MaxQuestion = 500
+
+// AnyOf builds a to_tsquery input matching any word of a question asked in plain words (RAG over
+// the archive, ADR-0186): its words OR-ed, lower-cased, each once, at most 2×MaxTerms, without
+// operators of any kind (quotes, minus and OR are plain punctuation here) — the ranking puts the
+// texts with more of them first. ErrEmpty when no word is left or q is longer than MaxQuestion.
+func AnyOf(q string) (string, error) {
+	if utf8.RuneCountInString(q) > MaxQuestion || !utf8.ValidString(q) {
+		return "", ErrEmpty
+	}
+	var words []string
+	for _, w := range strings.FieldsFunc(strings.ToLower(q), func(r rune) bool { return !isWordRune(r) }) {
+		if utf8.RuneCountInString(w) > maxWord {
+			w = string([]rune(w)[:maxWord])
+		}
+		if !slices.Contains(words, w) {
+			words = append(words, w)
+		}
+		if len(words) == 2*MaxTerms {
+			break
+		}
+	}
+	if len(words) == 0 {
+		return "", ErrEmpty
+	}
+	for i, w := range words {
+		words[i] = lexeme(w)
+	}
+	return strings.Join(words, " | "), nil
 }
