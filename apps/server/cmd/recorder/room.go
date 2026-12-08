@@ -49,11 +49,14 @@ type room struct {
 	// speech: report the speech times (a recording is in progress); noAudio: no phrases (not
 	// mode A). recorderwire.Command, ADR-0181 addendum 2026-12-08.
 	speech, noAudio bool
-	lk              *lksdk.Room
-	tracks          map[string]*trackRec // by track sid
-	speakers        map[string]speaker   // by identity
-	lastSeen        time.Time            // a person was in the room
-	closed          bool
+	// audioFrom: when a no_audio room began giving phrases (an assign that changed its mode
+	// while the recorder was in it); phrases that started earlier are never sent.
+	audioFrom time.Time
+	lk        *lksdk.Room
+	tracks    map[string]*trackRec // by track sid
+	speakers  map[string]speaker   // by identity
+	lastSeen  time.Time            // a person was in the room
+	closed    bool
 }
 
 type speaker struct {
@@ -250,40 +253,47 @@ func (r *room) person(identity string, kind livekit.ParticipantInfo_Kind, attrs 
 // setPeople replaces who is recorded (the API's identities) and what is sent of them, and
 // subscribes to the newcomers.
 func (r *room) setPeople(identities []string, sip, speech, noAudio bool) {
+	r.update(0, identities, sip, speech, noAudio)
+}
+
+// update is setPeople under a newer generation too (gen > the room's: an assign while already in
+// the room). The generation and the mode change in one step: a phrase closing meanwhile is sent
+// either as the old generation in its mode or as the new one in its own, never mixed (a phrase
+// under a generation without audio would make the API take the room away). The speech window of
+// the old generation ends, the new one's starts.
+func (r *room) update(gen int64, identities []string, sip, speech, noAudio bool) {
 	allow := make(map[string]bool, len(identities))
 	for _, id := range identities {
 		allow[id] = true
 	}
 	now := time.Now()
 	r.mu.Lock()
+	old := r.gen.Load()
+	if gen > old {
+		r.gen.Store(gen)
+	} else {
+		gen = old
+	}
+	if r.noAudio && !noAudio {
+		// The room starts giving phrases: what was said before this moment was said in a room
+		// that sent no audio (a meeting) and stays unsent — the open phrases too.
+		r.audioFrom = now
+	}
 	r.allow, r.sip, r.noAudio = allow, sip, noAudio
 	lk := r.lk
 	was := r.speech
 	r.speech = speech
-	if lk != nil && !r.closed && speech != was {
-		k := speechKey{rid: r.rid, gen: r.gen.Load()}
-		if speech {
-			r.m.speech.open(k, r.name, now)
-		} else {
-			r.m.speech.close(k, now)
+	if lk != nil && !r.closed {
+		if was && (!speech || gen != old) {
+			r.m.speech.close(speechKey{rid: r.rid, gen: old}, now)
+		}
+		if speech && (!was || gen != old) {
+			r.m.speech.open(speechKey{rid: r.rid, gen: gen}, r.name, now)
 		}
 	}
 	r.mu.Unlock()
 	if lk != nil {
 		r.subscribeAll(lk)
-	}
-}
-
-// newGeneration moves the room to a newer generation (an assign while already in it): the speech
-// window of the old one ends, the new one's starts.
-func (r *room) newGeneration(old, gen int64) {
-	now := time.Now()
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.gen.Store(gen)
-	if r.speech && r.lk != nil && !r.closed {
-		r.m.speech.close(speechKey{rid: r.rid, gen: old}, now)
-		r.m.speech.open(speechKey{rid: r.rid, gen: gen}, r.name, now)
 	}
 }
 
@@ -293,13 +303,26 @@ func (r *room) emit(out []phrase, meta phraseMeta) {
 	if len(out) == 0 {
 		return
 	}
+	r.mu.Lock()
 	meta.Generation = r.gen.Load()
-	speech, noAudio := r.speechMode()
+	speech, noAudio, audioFrom := r.speech, r.noAudio, r.audioFrom
+	r.mu.Unlock()
 	if speech {
 		r.spans(out, meta)
 	}
 	if noAudio {
 		return
+	}
+	if !audioFrom.IsZero() { // was a no_audio room: only what started after it began giving audio
+		kept := out[:0:0]
+		for i := range out {
+			if !out[i].StartedAt.Before(audioFrom) {
+				kept = append(kept, out[i])
+			}
+		}
+		if out = kept; len(out) == 0 {
+			return
+		}
 	}
 	r.m.emit(out, meta)
 }

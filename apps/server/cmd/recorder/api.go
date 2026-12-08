@@ -332,10 +332,7 @@ func (m *manager) command(cmd recorderwire.Command) {
 // assign starts recording a room the API gave (or takes its new generation when already in it).
 func (m *manager) assign(cmd recorderwire.Command) {
 	if r := m.byRoom(cmd.Room); r != nil {
-		if old := r.gen.Load(); cmd.Generation > old {
-			r.newGeneration(old, cmd.Generation)
-		}
-		r.setPeople(cmd.Identities, cmd.SIP, cmd.Speech, cmd.NoAudio)
+		r.update(cmd.Generation, cmd.Identities, cmd.SIP, cmd.Speech, cmd.NoAudio)
 		return
 	}
 	if cmd.LiveKitRoom == "" || cmd.Token == "" {

@@ -951,6 +951,7 @@ type CrrRoomLease struct {
 	OffAt      *time.Time
 	UpdatedAt  time.Time
 	Audio      bool
+	AudioFrom  int64
 }
 
 type Department struct {

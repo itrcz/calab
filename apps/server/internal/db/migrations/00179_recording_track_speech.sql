@@ -17,6 +17,8 @@
 -- crr_room_leases.audio           the lease's agent generation records phrases (mode A); false = a
 --                                 meeting room where the recorder only reports speech times. The
 --                                 phrase intake refuses phrases of a lease without audio.
+-- crr_room_leases.audio_from      the first generation of the run of generations that share audio:
+--                                 an older generation's tail is refused (it may be a meeting's).
 
 -- +goose Up
 SET LOCAL lock_timeout = '10s';
@@ -44,12 +46,14 @@ ALTER TABLE room_recordings
     ADD COLUMN speech_covered_ms integer NOT NULL DEFAULT 0,
     ADD COLUMN speech_source text NOT NULL DEFAULT '' CHECK (speech_source IN ('', 'client', 'recorder'));
 
-ALTER TABLE crr_room_leases ADD COLUMN audio boolean NOT NULL DEFAULT true;
+ALTER TABLE crr_room_leases
+    ADD COLUMN audio boolean NOT NULL DEFAULT true,
+    ADD COLUMN audio_from bigint NOT NULL DEFAULT 0;
 
 -- +goose Down
 SET LOCAL lock_timeout = '10s';
 
-ALTER TABLE crr_room_leases DROP COLUMN audio;
+ALTER TABLE crr_room_leases DROP COLUMN audio_from, DROP COLUMN audio;
 ALTER TABLE room_recordings DROP COLUMN speech_source, DROP COLUMN speech_covered_ms;
 DROP TABLE room_recording_track_batches;
 DROP TABLE room_recording_track_speech;

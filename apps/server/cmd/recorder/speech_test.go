@@ -65,7 +65,14 @@ func TestEmitNoAudio(t *testing.T) {
 		got[0].Body.Spans[0].Kind != recorderwire.KindUser || got[0].Body.Spans[0].Track != "TR_1" {
 		t.Fatalf("spans: %+v", got)
 	}
-	r.setPeople(nil, false, true, false)
+	// The room begins giving audio (an assign of a newer generation while the recorder is in
+	// it): in one step with the generation, and what was said before stays a span only.
+	r.update(3, nil, false, true, false)
+	r.emit(ph, meta)
+	if got := m.speech.take(time.Now()); len(m.phrases) != 0 || len(got) != 1 || got[0].Body.Generation != 3 {
+		t.Fatalf("a meeting's phrase sent once the room gives audio: phrases %d, spans %+v", len(m.phrases), got)
+	}
+	ph[0].StartedAt, ph[1].StartedAt = time.Now(), time.Now()
 	r.emit(ph, meta)
 	if len(m.phrases) != 1 || len(m.speech.take(time.Now())) != 1 {
 		t.Fatalf("mode A with a recording: phrases %d", len(m.phrases))

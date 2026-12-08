@@ -39,12 +39,15 @@ SELECT room_id FROM crr_room_leases WHERE agent_id IS NOT NULL;
 -- name: CrrAssignLease :one
 -- Gives a room to an agent unless another agent holds a live lease; the generation grows (the
 -- fencing token). audio: the generation records phrases (mode A); false = speech times only (a
--- meeting recording, ADR-0181 addendum 2026-12-08). No row: the room is taken.
-INSERT INTO crr_room_leases AS l (room_id, agent_id, generation, lease_until, off_at, updated_at, audio)
+-- meeting recording, ADR-0181 addendum 2026-12-08); audio_from: the first generation since which
+-- audio has not changed — the intake takes no tail of an older one (a meeting's generation must
+-- not pass as mode A's once the room is in mode A again). No row: the room is taken.
+INSERT INTO crr_room_leases AS l (room_id, agent_id, generation, lease_until, off_at, updated_at, audio, audio_from)
 VALUES (sqlc.arg('room_id'), sqlc.arg('agent_id')::text, 1, now() + make_interval(secs => sqlc.arg('ttl_seconds')::float8), NULL, now(),
-    sqlc.arg('audio')::boolean)
+    sqlc.arg('audio')::boolean, 1)
 ON CONFLICT (room_id) DO UPDATE SET agent_id = EXCLUDED.agent_id, generation = l.generation + 1,
-    lease_until = EXCLUDED.lease_until, off_at = NULL, updated_at = now(), audio = EXCLUDED.audio
+    lease_until = EXCLUDED.lease_until, off_at = NULL, updated_at = now(), audio = EXCLUDED.audio,
+    audio_from = CASE WHEN l.audio = EXCLUDED.audio THEN l.audio_from ELSE l.generation + 1 END
 WHERE l.agent_id IS NULL OR l.lease_until IS NULL OR l.lease_until <= now()
 RETURNING generation;
 

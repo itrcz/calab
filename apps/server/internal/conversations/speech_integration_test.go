@@ -147,11 +147,26 @@ func TestMeetingSpeech(t *testing.T) {
 	if st := put(t, srv, e.phrase(alice, 3, time.Now().Add(-2*time.Second), time.Second, "раз"), "agent-token"); st != http.StatusCreated {
 		t.Fatalf("a mode A phrase: %d", st)
 	}
+	// The meeting generation's tail (a recorder that ignored no_audio, its spool): never a mode A
+	// phrase, though the lease takes audio now.
+	if st := put(t, srv, e.phrase(alice, 1, time.Now().Add(-20*time.Second), time.Second, "хвост встречи"), "agent-token"); st != http.StatusConflict {
+		t.Fatalf("a meeting generation's tail in mode A: %d", st)
+	}
+	if n := e.count(`SELECT count(*) FROM crr_phrases WHERE room_id = $1`, e.room); n != 1 {
+		t.Fatalf("phrases: %d", n)
+	}
 	// Mode A off again, the sweeper not there yet: a phrase of the generation waits.
 	e.exec(`UPDATE rooms SET continuous_recording = false WHERE id = $1`, e.room)
 	if st := put(t, srv, e.phrase(alice, 3, time.Now().Add(-time.Second), time.Second, "два"), "agent-token"); st != http.StatusServiceUnavailable {
 		t.Fatalf("a phrase while leaving mode A: %d", st)
 	}
+	// Nobody holds the lease (the recorder left after its last person): no sweep will revoke the
+	// generation, so the phrase is taken as before — «later» would block the spool for good.
+	e.exec(`UPDATE crr_room_leases SET agent_id = NULL, lease_until = NULL WHERE room_id = $1`, e.room)
+	if st := put(t, srv, e.phrase(alice, 3, time.Now().Add(-time.Second), time.Second, "три"), "agent-token"); st != http.StatusCreated {
+		t.Fatalf("a phrase of a released lease after mode A went off: %d", st)
+	}
+	e.exec(`UPDATE crr_room_leases SET agent_id = 'a1', lease_until = now() + interval '30 seconds' WHERE room_id = $1`, e.room)
 
 	// The recording ends: the lease goes; a batch after it is outside any recording.
 	e.exec(`UPDATE room_recordings SET status = 'processing', stopped_at = now() WHERE id = $1`, rec)

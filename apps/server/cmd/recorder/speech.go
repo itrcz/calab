@@ -128,13 +128,6 @@ func (b *speechBuf) take(now time.Time) []speechBatch {
 	return out
 }
 
-// speechMode is what a room's command asked for.
-func (r *room) speechMode() (speech, noAudio bool) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.speech, r.noAudio
-}
-
 // spans hands closed phrases to the speech buffer as spans (the short ones are not speech).
 func (r *room) spans(out []phrase, meta phraseMeta) {
 	k := speechKey{rid: r.rid, gen: meta.Generation}
