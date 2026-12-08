@@ -136,22 +136,48 @@ func (s *Service) PersonJoined(ctx context.Context, room uuid.UUID) {
 
 // autoStartAsync runs AutoStart off the caller with its own timeout (the egress HTTP call may
 // take 30 s; the webhook and the worker, which holds the cluster-wide lock, must not wait for
-// it). One start per room at a time in this process: a repeat while it runs is dropped (the
-// next Maintain tick comes anyway). WaitAuto waits for the running ones.
+// it). One start per room at a time in this process: a request while it runs is not dropped but
+// makes it run once more when it is done — the second person's join may come while the first
+// one's start is still reading the call (one person: nothing to do), and dropping it would leave
+// the meeting unrecorded until the next Maintain tick. WaitAuto waits for the running ones.
 func (s *Service) autoStartAsync(ctx context.Context, room uuid.UUID, what string) {
-	if _, busy := s.autoBusy.LoadOrStore(room, struct{}{}); busy {
+	s.autoMu.Lock()
+	if _, busy := s.autoBusy[room]; busy {
+		s.autoBusy[room] = true
+		s.autoMu.Unlock()
 		return
 	}
+	if s.autoBusy == nil {
+		s.autoBusy = map[uuid.UUID]bool{}
+	}
+	s.autoBusy[room] = false
 	s.autoWG.Add(1)
+	s.autoMu.Unlock()
 	go func() {
 		defer s.autoWG.Done()
-		defer s.autoBusy.Delete(room)
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), autoStartTimeout)
-		defer cancel()
-		if _, err := s.AutoStart(ctx, room); err != nil && ctx.Err() == nil {
-			slog.WarnContext(ctx, "recording: "+what, "room", room, "err", err)
+		for {
+			s.autoStartOnce(ctx, room, what)
+			s.autoMu.Lock()
+			again := s.autoBusy[room]
+			if again {
+				s.autoBusy[room] = false
+			} else {
+				delete(s.autoBusy, room)
+			}
+			s.autoMu.Unlock()
+			if !again {
+				return
+			}
 		}
 	}()
+}
+
+func (s *Service) autoStartOnce(ctx context.Context, room uuid.UUID, what string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), autoStartTimeout)
+	defer cancel()
+	if _, err := s.AutoStart(ctx, room); err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "recording: "+what, "room", room, "err", err)
+	}
 }
 
 // autoStartTimeout bounds one autostart (the egress HTTP timeout is 30 s).
