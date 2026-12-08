@@ -69,12 +69,15 @@ type phrase struct {
 	Stereo        bool
 	Reason        string
 	Short         bool // less than MinSpeech of speech: dropped, only counted
+	// Bare: some frames were taken in the times-only mode (SetTimesOnly) — the bounds are exact,
+	// Frames is nil: the phrase can be a speech span, never audio.
+	Bare bool
 }
 
 func (p *phrase) Duration() time.Duration { return durationOf(p.Samples) }
 
 type frame struct {
-	data    []byte
+	data    []byte // nil in the times-only mode
 	samples int
 	speech  bool
 	as      bool
@@ -100,6 +103,9 @@ type segmenter struct {
 	haveTS bool
 	nextTS uint32
 	stereo bool
+	// timesOnly: keep no Opus data, only the frames' lengths and flags (a room that sends no
+	// audio, ADR-0181 addendum 2026-12-08: only the speech times leave the recorder).
+	timesOnly bool
 
 	Late      int // packets behind the stream position (reordered or duplicated), dropped
 	Malformed int // packets that are not Opus
@@ -110,6 +116,15 @@ func newSegmenter(c segConfig) *segmenter {
 	return &segmenter{preroll: samplesOf(c.Preroll), gap: samplesOf(c.Gap), tail: samplesOf(c.Tail),
 		softMax: samplesOf(c.SoftMax), softPause: samplesOf(c.SoftPause), hardMax: samplesOf(c.HardMax),
 		minSpeech: samplesOf(c.MinSpeech), gapWall: c.Gap}
+}
+
+// SetTimesOnly switches the times-only mode. Leaving it, the preroll without data is dropped
+// (the next phrase starts without it) and an open phrase stays Bare.
+func (s *segmenter) SetTimesOnly(v bool) {
+	if s.timesOnly && !v {
+		s.resetRing()
+	}
+	s.timesOnly = v
 }
 
 // Open reports whether a phrase is being recorded.
@@ -145,7 +160,10 @@ func (s *segmenter) Push(p packet) []phrase {
 	}
 	s.haveTS, s.nextTS = true, p.TS+uint32(n) //nolint:gosec // n ≤ 5760
 	s.stereo = opusStereo(p.Data)
-	f := frame{data: append([]byte(nil), p.Data...), samples: n, speech: p.Speech, as: p.Speech && p.ActiveSpeaker}
+	f := frame{samples: n, speech: p.Speech, as: p.Speech && p.ActiveSpeaker}
+	if !s.timesOnly {
+		f.data = append([]byte(nil), p.Data...)
+	}
 	s.add(f, p.At, &out)
 	return out
 }
@@ -153,6 +171,9 @@ func (s *segmenter) Push(p packet) []phrase {
 // fill adds silence for n samples of lost packets (exactly: 20 ms frames, then shorter ones).
 func (s *segmenter) fill(n int, at time.Time, out *[]phrase) {
 	silenceFill(n, s.stereo, func(data []byte, samples int) {
+		if s.timesOnly {
+			data = nil
+		}
 		s.add(frame{data: data, samples: samples, filled: true}, at, out)
 	})
 }
@@ -216,9 +237,16 @@ func (s *segmenter) close(reason string) phrase {
 			pos += f.samples
 		}
 	}
-	p := phrase{StartedAt: b.startedAt, Reason: reason, Frames: make([][]byte, 0, keep)}
+	p := phrase{StartedAt: b.startedAt, Reason: reason}
+	if !s.timesOnly {
+		p.Frames = make([][]byte, 0, keep)
+	}
 	for _, f := range b.frames[:keep] {
-		p.Frames = append(p.Frames, f.data)
+		if f.data == nil {
+			p.Bare = true
+		} else if !p.Bare {
+			p.Frames = append(p.Frames, f.data)
+		}
 		p.Samples += f.samples
 		if f.speech {
 			p.SpeechSamples += f.samples
@@ -230,6 +258,9 @@ func (s *segmenter) close(reason string) phrase {
 			p.Packets++
 			p.Stereo = p.Stereo || opusStereo(f.data)
 		}
+	}
+	if p.Bare {
+		p.Frames = nil
 	}
 	p.Short = p.SpeechSamples < s.minSpeech
 	s.resetRing()

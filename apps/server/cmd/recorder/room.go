@@ -52,11 +52,13 @@ type room struct {
 	// audioFrom: when a no_audio room began giving phrases (an assign that changed its mode
 	// while the recorder was in it); phrases that started earlier are never sent.
 	audioFrom time.Time
-	lk        *lksdk.Room
-	tracks    map[string]*trackRec // by track sid
-	speakers  map[string]speaker   // by identity
-	lastSeen  time.Time            // a person was in the room
-	closed    bool
+	// bare mirrors noAudio for the packet path (read without mu): the segmenters keep no Opus data.
+	bare     atomic.Bool
+	lk       *lksdk.Room
+	tracks   map[string]*trackRec // by track sid
+	speakers map[string]speaker   // by identity
+	lastSeen time.Time            // a person was in the room
+	closed   bool
 }
 
 type speaker struct {
@@ -77,6 +79,7 @@ type trackRec struct {
 	gate     int                  // RECORDER_SIZE_GATE_BYTES
 	needAS   bool                 // the gate also needs LiveKit's ActiveSpeakers
 	near     func(time.Time) bool // the author was an active speaker around then (nil: never)
+	bare     *atomic.Bool         // the room sends no audio: the segmenter keeps only times (nil: never)
 }
 
 // pathCounts are a track's packet counts since the caller last read them (metrics).
@@ -114,6 +117,7 @@ func (tr *trackRec) flush(c *pathCounts) []phrase {
 
 // feed passes packets in order through the speech gate to the segmenter.
 func (tr *trackRec) feed(rs []released, c *pathCounts) []phrase {
+	tr.seg.SetTimesOnly(tr.bare != nil && tr.bare.Load())
 	var out []phrase
 	for i := range rs {
 		x := &rs[i]
@@ -279,7 +283,9 @@ func (r *room) update(gen int64, identities []string, sip, speech, noAudio bool)
 		// that sent no audio (a meeting) and stays unsent — the open phrases too.
 		r.audioFrom = now
 	}
+	dropSIP := r.sip && !sip
 	r.allow, r.sip, r.noAudio = allow, sip, noAudio
+	r.bare.Store(noAudio)
 	lk := r.lk
 	was := r.speech
 	r.speech = speech
@@ -293,7 +299,27 @@ func (r *room) update(gen int64, identities []string, sip, speech, noAudio bool)
 	}
 	r.mu.Unlock()
 	if lk != nil {
+		if dropSIP {
+			r.unsubscribeSIP(lk)
+		}
 		r.subscribeAll(lk)
+	}
+}
+
+// unsubscribeSIP stops listening to the phone lines (the workspace stopped recording calls,
+// ADR-0181 §3.2): their readers end and flush the open phrase, said while it still recorded.
+func (r *room) unsubscribeSIP(lk *lksdk.Room) {
+	for _, rp := range lk.GetRemoteParticipants() {
+		if kindOf(rp) != livekit.ParticipantInfo_SIP {
+			continue
+		}
+		for _, p := range rp.TrackPublications() {
+			if pub, ok := p.(*lksdk.RemoteTrackPublication); ok && pub.IsSubscribed() {
+				if err := pub.SetSubscribed(false); err != nil {
+					slog.Warn("recorder: unsubscribe a phone line", "room", r.name, "identity", rp.Identity(), "err", err)
+				}
+			}
+		}
 	}
 }
 
@@ -313,10 +339,11 @@ func (r *room) emit(out []phrase, meta phraseMeta) {
 	if noAudio {
 		return
 	}
-	if !audioFrom.IsZero() { // was a no_audio room: only what started after it began giving audio
+	if !audioFrom.IsZero() || slices.ContainsFunc(out, func(p phrase) bool { return p.Bare }) {
+		// Was a no_audio room: only what started after it began giving audio, and with its audio.
 		kept := out[:0:0]
 		for i := range out {
-			if !out[i].StartedAt.Before(audioFrom) {
+			if !out[i].Bare && !out[i].StartedAt.Before(audioFrom) {
 				kept = append(kept, out[i])
 			}
 		}
@@ -396,7 +423,7 @@ func (r *room) read(t *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp
 		meta.UserID = u
 	}
 	tr := &trackRec{sid: pub.SID(), identity: identity, meta: meta, seg: newSegmenter(r.m.cfg.seg),
-		gate: r.m.cfg.sizeGate, needAS: needAS, near: func(at time.Time) bool { return r.activeNear(identity, at) }}
+		gate: r.m.cfg.sizeGate, needAS: needAS, near: func(at time.Time) bool { return r.activeNear(identity, at) }, bare: &r.bare}
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()

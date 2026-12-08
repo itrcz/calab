@@ -22,6 +22,10 @@ import (
 // leases are renewed every recorderwire.RenewEvery) and the phrase upload with the spool behind
 // it.
 
+// capabilities are what this recorder tells the API in its hello (recorderwire.Event): it honours
+// speech and no_audio, so the API may give it meeting rooms.
+var capabilities = []string{recorderwire.CapNoAudio}
+
 const (
 	uploadTimeout = 30 * time.Second
 	eventTimeout  = 5 * time.Second
@@ -176,12 +180,14 @@ func (m *manager) byRoom(rid string) *room {
 	return nil
 }
 
-// resend sends the spooled phrases while the API takes them, backing off while it does not.
-func (m *manager) resend(ctx context.Context) {
+// resend sends what once returns while the API takes it, backing off while it does not. The
+// phrases and the speech batches have a loop each: a batch the API holds up never delays the
+// phrases of mode A, nor the other way round.
+func (m *manager) resend(ctx context.Context, once func(context.Context) bool) {
 	backoff := 5 * time.Second
 	for {
 		wait := resendEvery
-		if m.resendOnce(ctx) {
+		if once(ctx) {
 			wait, backoff = backoff, min(2*backoff, 5*time.Minute)
 		} else {
 			backoff = 5 * time.Second
@@ -194,13 +200,9 @@ func (m *manager) resend(ctx context.Context) {
 	}
 }
 
-// resendOnce sends what waits in the spool (phrases, then speech batches); true when the API did
-// not take something.
+// resendOnce sends the phrases waiting in the spool; true when the API did not take something.
 func (m *manager) resendOnce(ctx context.Context) bool {
 	defer func() { m.met.spoolBytes.Set(float64(m.spool.Size())) }()
-	if m.resendSpeech(ctx) {
-		return true
-	}
 	for _, base := range m.spool.waiting(resendBatch) {
 		if ctx.Err() != nil {
 			return false
@@ -222,7 +224,8 @@ func (m *manager) resendOnce(ctx context.Context) bool {
 // runAgent keeps the agent socket to the API until ctx ends, reconnecting with backoff; the
 // rooms keep recording meanwhile (their leases live LeaseTTL).
 func (m *manager) runAgent(ctx context.Context) {
-	go m.resend(ctx)
+	go m.resend(ctx, m.resendOnce)
+	go m.resend(ctx, m.resendSpeech)
 	go m.runSpeech(ctx)
 	backoff := time.Second
 	for ctx.Err() == nil {
@@ -265,7 +268,8 @@ func (m *manager) agentSession(ctx context.Context) error {
 	c.SetReadLimit(recorderwire.MaxFrame)
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	hello, _ := json.Marshal(recorderwire.Event{Op: recorderwire.OpHello, Agent: m.cfg.agentID, Capacity: m.cfg.maxRooms, Rooms: m.leases()})
+	hello, _ := json.Marshal(recorderwire.Event{Op: recorderwire.OpHello, Agent: m.cfg.agentID, Capacity: m.cfg.maxRooms, Rooms: m.leases(),
+		Capabilities: capabilities})
 	if err := c.Write(sctx, websocket.MessageText, hello); err != nil {
 		return err
 	}
@@ -280,7 +284,8 @@ func (m *manager) agentSession(ctx context.Context) error {
 			case <-sctx.Done():
 				return
 			case <-t.C:
-				m.api.event(recorderwire.Event{Op: recorderwire.OpRenew, Agent: m.cfg.agentID, Capacity: m.cfg.maxRooms, Rooms: m.leases()})
+				m.api.event(recorderwire.Event{Op: recorderwire.OpRenew, Agent: m.cfg.agentID, Capacity: m.cfg.maxRooms, Rooms: m.leases(),
+					Capabilities: capabilities})
 			}
 		}
 	}()
@@ -346,6 +351,7 @@ func (m *manager) assign(cmd recorderwire.Command) {
 		r.allow[id] = true
 	}
 	r.sip, r.speech, r.noAudio = cmd.SIP, cmd.Speech, cmd.NoAudio
+	r.bare.Store(cmd.NoAudio)
 	m.mu.Lock()
 	full := len(m.rooms) >= m.cfg.maxRooms
 	if !full {
