@@ -93,6 +93,7 @@ export const zhPlan: DictShape<typeof ruPlan> = {
   'admin.overridesKeep': '保留自定义',
   'admin.limit.cameras': '每个房间的摄像头',
   'admin.limit.stickers': '贴纸总数',
+  'admin.limit.boardTasks': '每个看板的任务',
   'admin.limit.wikiPages': 'Wiki 页面',
   'admin.limit.canvases': '画布',
   'admin.limit.tempRooms': '每位创建者的临时房间',

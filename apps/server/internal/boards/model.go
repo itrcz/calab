@@ -22,7 +22,6 @@ const (
 	MaxLabels         = 50
 	MaxMilestones     = 50
 	MaxViews          = 30
-	MaxTasks          = 5000 // live tasks per board
 	MaxSubtasks       = 200
 	MaxSubtaskDepth   = 10 // parent links from the root to the deepest subtask
 	MaxAssignees      = 10
@@ -49,7 +48,7 @@ const (
 // Reasons of 409 CONFLICT (ApiError.reason).
 const (
 	ReasonBoardLimit     = "BOARD_LIMIT"      // 50 boards per workspace
-	ReasonBoardTaskLimit = "BOARD_TASK_LIMIT" // 5000 live tasks per board
+	ReasonBoardTaskLimit = "BOARD_TASK_LIMIT" // live tasks per board: the workspace plan's board_tasks (CBF-270)
 	// ReasonFeatureDisabled: a write sets a field of a board feature that is switched off
 	// (ADR-0058 §3); ApiError.field names the field.
 	ReasonFeatureDisabled = "FEATURE_DISABLED"

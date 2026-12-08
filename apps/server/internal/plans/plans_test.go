@@ -28,15 +28,15 @@ func TestParseLimitsEnv(t *testing.T) {
 	if err != nil || free != DefaultFree || team != DefaultTeam || biz != DefaultBusiness {
 		t.Fatalf("defaults: %+v %+v %+v %v", free, team, biz, err)
 	}
-	if team != (Limits{BoardFormsPerBoard: 5, RoomMembers: 15, Members: 100, Bots: 5, Boards: 30, WikiPages: 50, Canvases: 30, TempRooms: 10, StorageMB: 300 * 1024,
+	if team != (Limits{BoardFormsPerBoard: 5, RoomMembers: 15, Members: 100, Bots: 5, Boards: 30, BoardTasks: 10_000, WikiPages: 50, Canvases: 30, TempRooms: 10, StorageMB: 300 * 1024,
 		StreamsPerRoom: 2, CamerasPerRoom: 10, BoardWebhooksDisabled: true, TelephonyDisabled: true}) ||
-		biz != (Limits{BoardFormsPerBoard: 20, RoomMembers: 50, Members: 500, Bots: 20, Boards: 50, WikiPages: 500, Canvases: 100, TempRooms: 50, StorageMB: 1 << 20, StreamsPerRoom: 5, CamerasPerRoom: 25, CorporateIdentity: true, AI: true, ContinuousRecording: true}) {
+		biz != (Limits{BoardFormsPerBoard: 20, RoomMembers: 50, Members: 500, Bots: 20, Boards: 50, BoardTasks: 10_000, WikiPages: 500, Canvases: 100, TempRooms: 50, StorageMB: 1 << 20, StreamsPerRoom: 5, CamerasPerRoom: 25, CorporateIdentity: true, AI: true, ContinuousRecording: true}) {
 		t.Fatalf("team / business defaults: %+v %+v", team, biz)
 	}
 
 	if free.RoomMembers != 5 || free.StreamMaxPreset != h720 || free.StreamMaxFPS != 15 || free.CameraMaxFPS != 15 ||
 		free.StreamsPerRoom != 1 || free.StorageMB != 5120 || team.StorageMB != 300<<10 || free.Members != 50 || free.AudioMaxKbps != 16 ||
-		free.Bots != 1 || free.WikiPages != 10 || free.Canvases != 3 || free.StickerPacks != 1 || !free.ChecklistsDisabled || !free.BoardWebhooksDisabled ||
+		free.Bots != 1 || free.BoardTasks != 10_000 || free.WikiPages != 10 || free.Canvases != 3 || free.StickerPacks != 1 || !free.ChecklistsDisabled || !free.BoardWebhooksDisabled ||
 		!free.TelephonyDisabled || biz.TelephonyDisabled || free.CorporateIdentity || !biz.CorporateIdentity {
 		t.Fatalf("free defaults: %+v", free)
 	}
@@ -107,7 +107,7 @@ func TestOverrides(t *testing.T) {
 
 func TestLimitsJSONRoundTrip(t *testing.T) {
 	l := Limits{BoardFormsDisabled: true, BoardFormsPerBoard: 17, RoomMembers: 7, StreamMaxPreset: orig, StreamMaxFPS: 30, CameraMaxPreset: h1080, CameraMaxFPS: 24,
-		StreamsPerRoom: 2, StorageMB: 5000, Members: 40, StickerPacks: 3, Stickers: 90, Bots: 3, AudioMaxKbps: 32, Boards: 2, WikiPages: 12, Canvases: 7,
+		StreamsPerRoom: 2, StorageMB: 5000, Members: 40, StickerPacks: 3, Stickers: 90, Bots: 3, AudioMaxKbps: 32, Boards: 2, BoardTasks: 1234, WikiPages: 12, Canvases: 7,
 		ChecklistsDisabled: true, BoardWebhooksDisabled: true, TelephonyDisabled: true, CorporateIdentity: true, AI: true}
 	b, err := json.Marshal(l)
 	if err != nil {
@@ -122,7 +122,7 @@ func TestLimitsJSONRoundTrip(t *testing.T) {
 	}
 	// Unlimited limits serialize every key (a stored custom plan is complete).
 	b, _ = json.Marshal(Limits{})
-	if string(b) != `{"board_forms_disabled":false,"board_forms_per_board":0,"room_members":0,"stream_max_preset":"","stream_max_fps":0,"camera_max_preset":"","camera_max_fps":0,"streams_per_room":0,"cameras_per_room":0,"temp_rooms":0,"storage_mb":0,"members":0,"sticker_packs":0,"stickers":0,"bots":0,"audio_tier_max_kbps":0,"boards":0,"wiki_pages":0,"canvases":0,"caldav_disabled":false,"musician_disabled":false,"checklists_disabled":false,"board_webhooks_disabled":false,"telephony_disabled":false,"automations_disabled":false,"corporate_identity":false,"ai":false,"continuous_recording":false}` {
+	if string(b) != `{"board_forms_disabled":false,"board_forms_per_board":0,"room_members":0,"stream_max_preset":"","stream_max_fps":0,"camera_max_preset":"","camera_max_fps":0,"streams_per_room":0,"cameras_per_room":0,"temp_rooms":0,"storage_mb":0,"members":0,"sticker_packs":0,"stickers":0,"bots":0,"audio_tier_max_kbps":0,"boards":0,"board_tasks":0,"wiki_pages":0,"canvases":0,"caldav_disabled":false,"musician_disabled":false,"checklists_disabled":false,"board_webhooks_disabled":false,"telephony_disabled":false,"automations_disabled":false,"corporate_identity":false,"ai":false,"continuous_recording":false}` {
 		t.Fatalf("zero limits: %s", b)
 	}
 }

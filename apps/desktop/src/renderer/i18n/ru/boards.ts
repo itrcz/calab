@@ -710,7 +710,7 @@ export const ruBoards = {
   'boards.err.forbidden': 'Недостаточно прав на этой доске',
   'boards.err.notFound': 'Задача не найдена или недоступна',
   'boards.err.boardNotFound': 'Доска не найдена или недоступна',
-  'boards.err.taskLimit': 'На доске 5000 задач — архивируйте завершённые',
+  'boards.err.taskLimit': 'Лимит задач на доске — {n}: архивируйте завершённые',
   'boards.err.boardLimit': 'Достигнут лимит досок тарифа',
   'boards.err.keyTaken': 'Этот ключ уже занят другой доской',
   'boards.err.approvers': 'Согласующим может быть участник пространства (не гость и не бот), всего не больше 10',

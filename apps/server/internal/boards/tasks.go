@@ -910,8 +910,8 @@ func (s *Service) insertTask(r *http.Request, boardID uuid.UUID, acc perm.BoardA
 		if err != nil {
 			return err
 		}
-		if n >= MaxTasks {
-			return httpx.Conflict("at most 5000 live tasks per board; archive finished ones").WithDetails(ReasonBoardTaskLimit, uint64(max(n, 0)), MaxTasks)
+		if err := s.checkTaskRoom(r.Context(), b.WorkspaceID, n, 1); err != nil {
+			return err
 		}
 		if err := humansOnly(r.Context(), b.HumansOnly, parent); err != nil { // ADR-0171
 			return err
@@ -1993,8 +1993,8 @@ func (s *Service) moveBoard(r *http.Request, q *sqlc.Queries, tx pgx.Tx, t *task
 	}
 	if n, err := q.CountLiveTasks(r.Context(), dstID); err != nil {
 		return err
-	} else if n >= MaxTasks {
-		return httpx.Conflict("at most 5000 live tasks per board").WithDetails(ReasonBoardTaskLimit, uint64(max(n, 0)), MaxTasks)
+	} else if err := s.checkTaskRoom(r.Context(), b.WorkspaceID, n, 1); err != nil {
+		return err
 	}
 	srcItems, err := items(r.Context(), q, t.BoardID)
 	if err != nil {
@@ -2135,8 +2135,8 @@ func (s *Service) setArchived(w http.ResponseWriter, r *http.Request, archived b
 			if err != nil {
 				return err
 			}
-			if n >= MaxTasks {
-				return httpx.Conflict("at most 5000 live tasks per board").WithDetails(ReasonBoardTaskLimit, uint64(max(n, 0)), MaxTasks)
+			if err := s.checkTaskRoom(r.Context(), acc.WorkspaceID, n, 1); err != nil {
+				return err
 			}
 		}
 		if err := q.SetTaskArchived(r.Context(), sqlc.SetTaskArchivedParams{ID: t.ID, Archived: archived}); err != nil {

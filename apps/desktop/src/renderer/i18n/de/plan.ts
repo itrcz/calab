@@ -93,6 +93,7 @@ export const dePlan: DictShape<typeof ruPlan> = {
   'admin.overridesKeep': 'Behalte meins',
   'admin.limit.cameras': 'Kameras in einem Raum',
   'admin.limit.stickers': 'Insgesamt Aufkleber',
+  'admin.limit.boardTasks': 'Aufgaben pro Board',
   'admin.limit.wikiPages': 'Wiki-Seiten',
   'admin.limit.canvases': 'Leinwände',
   'admin.limit.tempRooms': 'Temporäre Räume pro Ersteller',

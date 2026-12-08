@@ -26,10 +26,24 @@ export const FREE_LIMITS = {
   camerasPerRoom: 3,
   stickers: 200,
   boards: 3,
+  boardTasks: 10_000,
   wikiPages: 10,
   canvases: 3,
   tempRooms: 3,
 } as const;
+
+/**
+ * The hard bound of live tasks on one board (the server's plans.MaxBoardTasks, CBF-270): a plan's
+ * board_tasks never goes above it and 0 («no plan limit») means it. The board loads all its live
+ * tasks (services/boards ensureBoardTasks), so it is also how many pages of 500 that load may take.
+ */
+export const MAX_BOARD_TASKS = 50_000;
+
+/** The live-task cap of a board of a workspace with these plan limits (0 / none = the hard bound). */
+export const boardTaskCap = (limits: PlanLimits | undefined): number => {
+  const n = limits?.boardTasks ?? 0;
+  return n > 0 && n < MAX_BOARD_TASKS ? n : MAX_BOARD_TASKS;
+};
 
 /** Voice tiers the admin form offers as the plan cap; 0 = no cap. */
 export const AUDIO_CAP_OPTIONS = [0, 8, 16, 32, 64] as const;
@@ -311,6 +325,7 @@ export interface LimitsForm {
   stickerPacks: string;
   stickers: string;
   boards: string;
+  boardTasks: string;
   wikiPages: string;
   canvases: string;
   tempRooms: string;
@@ -352,6 +367,7 @@ export function limitsFormFrom(plan: Plan, limits: PlanLimits | undefined): Limi
     stickerPacks: String(src ? src.stickerPacks : FREE_LIMITS.stickerPacks),
     stickers: String(src ? src.stickers : FREE_LIMITS.stickers),
     boards: String(src ? src.boards : FREE_LIMITS.boards),
+    boardTasks: String(src ? src.boardTasks : FREE_LIMITS.boardTasks),
     wikiPages: String(src ? src.wikiPages : FREE_LIMITS.wikiPages),
     canvases: String(src ? src.canvases : FREE_LIMITS.canvases),
     tempRooms: String(src ? src.tempRooms : FREE_LIMITS.tempRooms),
@@ -388,7 +404,7 @@ export const CUSTOM_DEFAULT_FLAGS = {
 
 /** Upper bounds of the numeric fields (sanity, the server validates too). */
 const MAX: Record<
-  'boardFormsPerBoard' | 'roomMembers' | 'streamMaxFps' | 'cameraMaxFps' | 'streamsPerRoom' | 'camerasPerRoom' | 'storageMb' | 'members' | 'bots' | 'stickerPacks' | 'stickers' | 'boards' | 'wikiPages' | 'canvases' | 'tempRooms',
+  'boardFormsPerBoard' | 'roomMembers' | 'streamMaxFps' | 'cameraMaxFps' | 'streamsPerRoom' | 'camerasPerRoom' | 'storageMb' | 'members' | 'bots' | 'stickerPacks' | 'stickers' | 'boards' | 'boardTasks' | 'wikiPages' | 'canvases' | 'tempRooms',
   number
 > = {
   boardFormsPerBoard: 1_000_000,
@@ -403,6 +419,7 @@ const MAX: Record<
   stickerPacks: 10_000,
   stickers: 1_000_000,
   boards: 50,
+  boardTasks: MAX_BOARD_TASKS,
   wikiPages: 1_000_000,
   canvases: 1_000_000,
   tempRooms: 1000,
@@ -426,6 +443,7 @@ export interface PlanLimitsInit {
   stickerPacks: number;
   stickers: number;
   boards: number;
+  boardTasks: number;
   wikiPages: number;
   canvases: number;
   tempRooms: number;
@@ -472,6 +490,7 @@ export function limitsFromForm(f: LimitsForm): { limits: PlanLimitsInit } | { er
       stickerPacks: out.stickerPacks ?? 0,
       stickers: out.stickers ?? 0,
       boards: out.boards ?? 0,
+      boardTasks: out.boardTasks ?? 0,
       wikiPages: out.wikiPages ?? 0,
       canvases: out.canvases ?? 0,
       tempRooms: out.tempRooms ?? 0,

@@ -301,3 +301,19 @@ func member(r *http.Request, wsID uuid.UUID) (perm.Member, error) {
 	}
 	return m, nil
 }
+
+// checkTaskRoom refuses adding add live tasks to a board of workspace ws that holds n of them
+// (ADR-0042 §6): 409 CONFLICT, reason BOARD_TASK_LIMIT, with used / limit; the limit is the
+// workspace plan's board_tasks (CBF-270), so the message names no number. Call it after
+// GetBoardForUpdate, which serializes the board's writers.
+func (s *Service) checkTaskRoom(ctx context.Context, ws uuid.UUID, n int32, add int) error {
+	limit, err := s.plans.BoardTaskLimit(ctx, ws)
+	if err != nil {
+		return err
+	}
+	if int64(n)+int64(add) > int64(limit) {
+		return httpx.Conflict("the board has reached its live task limit; archive finished tasks").
+			WithDetails(ReasonBoardTaskLimit, uint64(max(n, 0)), uint64(limit))
+	}
+	return nil
+}

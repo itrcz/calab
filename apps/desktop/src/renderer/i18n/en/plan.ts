@@ -93,6 +93,7 @@ export const enPlan: DictShape<typeof ruPlan> = {
   'admin.overridesKeep': 'Keep mine',
   'admin.limit.cameras': 'Cameras in a room',
   'admin.limit.stickers': 'Stickers in total',
+  'admin.limit.boardTasks': 'Tasks per board',
   'admin.limit.wikiPages': 'Wiki pages',
   'admin.limit.canvases': 'Canvases',
   'admin.limit.tempRooms': 'Temporary rooms per creator',

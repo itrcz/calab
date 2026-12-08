@@ -612,8 +612,8 @@ func (s *Service) convertChecklistItem(w http.ResponseWriter, r *http.Request) e
 		if err != nil {
 			return err
 		}
-		if n >= MaxTasks {
-			return httpx.Conflict("at most 5000 live tasks per board; archive finished ones").WithDetails(ReasonBoardTaskLimit, uint64(max(n, 0)), MaxTasks)
+		if err := s.checkTaskRoom(ctx, b.WorkspaceID, n, 1); err != nil {
+			return err
 		}
 		if err := checkParent(ctx, q, tx, t.BoardID, t.ID, uuid.Nil); err != nil {
 			return err

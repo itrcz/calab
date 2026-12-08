@@ -5,7 +5,9 @@ import { t } from '../i18n';
 import { ApiError, toApiError } from './api/client';
 import {
   FREE_LIMITS,
+  MAX_BOARD_TASKS,
   PLAN_LABEL,
+  boardTaskCap,
   allowedCameraPreset,
   atLimit,
   audioTierLocked,
@@ -238,6 +240,18 @@ describe('admin CUSTOM form', () => {
     expect(limitsFromForm({ ...f, members: '-1' })).toEqual({ error: 'members' });
     expect(limitsFromForm(f)).toMatchObject({ limits: { storageMb: 5120n, cameraMaxPreset: H720, members: 50, bots: 1, stickerPacks: 1, audioTierMaxKbps: 16 } });
     expect(limitsFromForm({ ...f, bots: '1001' })).toEqual({ error: 'bots' });
+  });
+
+  it('CBF-270: live tasks per board — 10 000 by default, editable up to the hard bound', () => {
+    const f = limitsFormFrom(Plan.FREE, undefined);
+    expect(f.boardTasks).toBe('10000');
+    expect(limitsFormFrom(Plan.TEAM, create(PlanLimitsSchema, { boardTasks: 25_000 })).boardTasks).toBe('25000');
+    expect(limitsFromForm({ ...f, boardTasks: '50000' })).toMatchObject({ limits: { boardTasks: MAX_BOARD_TASKS } });
+    expect(limitsFromForm({ ...f, boardTasks: '50001' })).toEqual({ error: 'boardTasks' });
+    // 0 = no plan limit still stops at the hard bound; a client without the field reads the same.
+    expect(boardTaskCap(create(PlanLimitsSchema, { boardTasks: 12_000 }))).toBe(12_000);
+    expect(boardTaskCap(create(PlanLimitsSchema, {}))).toBe(MAX_BOARD_TASKS);
+    expect(boardTaskCap(undefined)).toBe(MAX_BOARD_TASKS);
   });
 
   it('PUT body: limits only with CUSTOM, end of the chosen day, trimmed note', () => {

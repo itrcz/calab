@@ -699,7 +699,7 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.err.forbidden': 'No tienes permisos suficientes en este tablero',
   'boards.err.notFound': 'La tarea no existe o no está disponible',
   'boards.err.boardNotFound': 'El tablero no existe o no está disponible',
-  'boards.err.taskLimit': 'El tablero tiene 5000 tareas — archiva las completadas',
+  'boards.err.taskLimit': 'El tablero llegó a su límite de {n} tareas — archiva las completadas',
   'boards.err.boardLimit': 'Se alcanzó el límite de tableros del plan',
   'boards.err.keyTaken': 'Otro tablero ya usa esta clave',
   'boards.err.approvers': 'Un aprobador debe ser un miembro del espacio (no invitado ni bot), 10 como máximo',

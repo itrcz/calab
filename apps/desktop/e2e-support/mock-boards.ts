@@ -1694,7 +1694,8 @@ export class BoardsMock {
     this.checkApprovers(rec, approverIds, req.approvalRequired ?? 0, 'approverIds', 'approvalRequired');
     const title = req.title.trim();
     if (!title || chars(title) > 200) throw invalid('title', 'title must be 1..200 characters');
-    if ([...this.tasks.values()].filter((t) => t.task.boardId === boardId && !t.task.archivedAt).length >= 5000) throw conflict('too many tasks', '', 'BOARD_TASK_LIMIT');
+    // CBF-270: the built-in plan limit of live tasks per board (the mock has no per-workspace plan here).
+    if ([...this.tasks.values()].filter((t) => t.task.boardId === boardId && !t.task.archivedAt).length >= 10_000) throw conflict('too many tasks', '', 'BOARD_TASK_LIMIT');
     const status = req.statusId ? rec.board.statuses.find((s) => s.id === req.statusId) : rec.board.statuses.find((s) => s.isDefault);
     if (!status) throw invalid('status_id', 'unknown status');
     this.checkAssignees(rec, req.assignees);

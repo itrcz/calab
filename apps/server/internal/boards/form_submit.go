@@ -460,9 +460,9 @@ func (s *Service) submitForm(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if n >= MaxTasks {
-			return httpx.Conflict("board task limit reached").WithDetails(ReasonBoardTaskLimit, uint64(n), MaxTasks)
-		} //nolint:gosec // count nonnegative
+		if err := s.checkTaskRoom(r.Context(), tb.WorkspaceID, n, 1); err != nil {
+			return err
+		}
 		labels, err := labelsOn(r.Context(), q, b.ID, tb.ID, res.labels)
 		if err != nil {
 			return err

@@ -623,8 +623,8 @@ func (a *actx) createSubtasks(x *v1.RuleAction_CreateSubtasks) error {
 	if err != nil {
 		return err
 	}
-	if int(n)+len(titles) > MaxTasks {
-		return httpx.Conflict("at most 5000 live tasks per board").WithDetails(ReasonBoardTaskLimit, uint64(max(n, 0)), MaxTasks)
+	if err := a.e.s.checkTaskRoom(ctx, b.WorkspaceID, n, len(titles)); err != nil {
+		return err
 	}
 	kids, err := a.q.CountLiveSubtasks(ctx, &a.t.ID)
 	if err != nil {
