@@ -188,10 +188,23 @@ SELECT * FROM crr_phrases WHERE conversation_id = $1 ORDER BY started_at, id;
 
 -- name: CrrSetTranscript :exec
 -- The transcript is assembled; next: summarizing (next_at = now) or done (no summary). Its chunks
--- are cut again (a late phrase re-assembles it: ADR-0186 §1).
+-- are cut again (a late phrase re-assembles it: ADR-0186 §1). speech_ms is counted again without
+-- the phrases recognized as empty (silence the recorder took for speech).
 UPDATE crr_conversations SET transcript_text = sqlc.arg('transcript_text'), status = sqlc.arg('status')::text, chunked_at = NULL,
+    speech_ms = sqlc.arg('speech_ms')::bigint,
     attempts = 0, next_at = CASE WHEN sqlc.arg('status')::text = 'summarizing' THEN now() END
 WHERE id = sqlc.arg('id') AND status = 'transcribing';
+
+-- name: CrrDropEmptyConversation :execrows
+-- A recognized conversation without a word (every phrase empty, or its audio gone before
+-- recognition; none failed) is nobody's: marked deleted like a person's deletion (every read of
+-- the archive filters deleted_at), its rows and audio go right after. The caller holds the room's
+-- intake lock (CrrLockRoom), so a phrase being attached is either in (pending: not dropped) or
+-- goes to a new conversation.
+UPDATE crr_conversations c SET deleted_at = now(), status = 'done', ended_at = coalesce(c.ended_at, c.last_speech_at)
+WHERE c.id = sqlc.arg('id') AND c.status = 'transcribing' AND c.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM crr_phrases p WHERE p.conversation_id = c.id
+                  AND (p.asr_status NOT IN ('done', 'skipped') OR btrim(coalesce(p.text, '')) <> ''));
 
 -- name: CrrClaimSummaries :many
 -- Summary jobs due, leased for lease_seconds (a crashed replica's job comes back after it).
