@@ -16,6 +16,8 @@ var (
 		Help: "Rooms a recorder holds a live lease of (the sweeping replica's view)."})
 	metricUnowned = promauto.NewGauge(prometheus.GaugeOpts{Name: "calaba_crr_unowned_rooms",
 		Help: "Rooms that should be recorded and have had no recorder for over a minute."})
+	metricIncapable = promauto.NewGauge(prometheus.GaugeOpts{Name: "calaba_crr_meetings_without_capable_recorder",
+		Help: "Recorded meeting rooms left without a recorder: no live one understands no_audio (older recorders)."})
 	metricAgents = promauto.NewGauge(prometheus.GaugeOpts{Name: "calaba_crr_agents",
 		Help: "Recorders connected to this replica."})
 	metricReceived = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_phrases_received_total",

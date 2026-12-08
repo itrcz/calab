@@ -153,7 +153,7 @@ func (sw *sweep) run() error {
 	if err != nil {
 		return err
 	}
-	var unowned []uuid.UUID
+	var unowned, incapable []uuid.UUID
 	rooms := make([]uuid.UUID, 0, len(want))
 	for id := range want {
 		rooms = append(rooms, id)
@@ -172,9 +172,12 @@ func (sw *sweep) run() error {
 			}
 			continue
 		}
-		agent := pickAgent(agents)
+		agent := pickAgent(agents, w)
 		if agent < 0 || s.Token == nil {
 			unowned = append(unowned, rid)
+			if !w.audio && s.Token != nil && pickAgent(agents, wanted{audio: true}) >= 0 {
+				incapable = append(incapable, rid) // only recorders without no_audio are live
+			}
 			continue
 		}
 		gen, err := q.CrrAssignLease(ctx, sqlc.CrrAssignLeaseParams{RoomID: rid, AgentID: agents[agent].AgentID, TtlSeconds: recorderwire.LeaseTTL,
@@ -200,21 +203,60 @@ func (sw *sweep) run() error {
 	}
 	metricLeased.Set(float64(len(leases)))
 	s.trackUnowned(unowned)
+	s.trackIncapable(incapable)
 	return sw.presence()
 }
 
-// pickAgent is the least loaded live agent with room to spare (capacity 0 = unbounded); -1 none.
-func pickAgent(agents []sqlc.CrrLiveAgentsRow) int {
-	best, load := -1, int32(0)
+// pickAgent is the least loaded live agent with room to spare (capacity 0 = unbounded) that can
+// record w; -1 none. A meeting room (no audio) needs an agent with recorderwire.CapNoAudio — an
+// older one would send its phrases; a mode A room with a recording in progress prefers one (an
+// older one records it as mode A without the speech times).
+func pickAgent(agents []sqlc.CrrLiveAgentsRow, w wanted) int {
+	best, load, able := -1, int32(0), false
 	for i, a := range agents {
 		if a.Capacity > 0 && a.Leased >= a.Capacity {
 			continue
 		}
-		if best < 0 || a.Leased < load {
-			best, load = i, a.Leased
+		if !w.audio && !a.NoAudio {
+			continue
+		}
+		better := best < 0 || a.Leased < load
+		if w.speech && best >= 0 && able != a.NoAudio {
+			better = a.NoAudio
+		}
+		if better {
+			best, load, able = i, a.Leased, a.NoAudio
 		}
 	}
 	return best
+}
+
+// trackIncapable counts the meeting rooms left without a recorder because no live one understands
+// no_audio (a rollout with older recorders: their names stay on the clients' timeline) and logs a
+// room once when it starts waiting.
+func (s *Service) trackIncapable(rooms []uuid.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	seen := make(map[uuid.UUID]bool, len(rooms))
+	for _, r := range rooms {
+		seen[r] = true
+		if !s.incapable[r] {
+			s.incapable[r] = true
+			slog.Warn("crr: a recorded meeting has no recorder with no_audio, left on the clients' timeline", "room", r)
+		}
+	}
+	for r := range s.incapable {
+		if !seen[r] {
+			delete(s.incapable, r)
+		}
+	}
+	metricIncapable.Set(float64(len(rooms)))
+}
+
+func (s *Service) incapableRooms() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.incapable)
 }
 
 func (s *Service) trackUnowned(rooms []uuid.UUID) {

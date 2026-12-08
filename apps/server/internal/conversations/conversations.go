@@ -104,6 +104,8 @@ type Service struct {
 	mu      sync.Mutex
 	sent    map[uuid.UUID]sentIDs   // room → the identities last sent to its agent (any replica: noteCommand)
 	unowned map[uuid.UUID]time.Time // room → since when it should be recorded and is not
+	// incapable: meeting rooms waiting for a recorder with no_audio (logged once each).
+	incapable map[uuid.UUID]bool
 }
 
 // New wires the service; deps the app sets afterwards: Reserve/NoRoom, Token, Summarize.
@@ -122,7 +124,8 @@ func New(cfg Config, d *db.DB, r rueidis.Client, store blob.Store, policy *crr.P
 	}
 	s := &Service{cfg: cfg, db: d, redis: r, store: store, policy: policy, voice: v,
 		kick: make(chan struct{}, 1), wake: make(chan struct{}, 1),
-		sent: map[uuid.UUID]sentIDs{}, unowned: map[uuid.UUID]time.Time{}}
+		sent: map[uuid.UUID]sentIDs{}, unowned: map[uuid.UUID]time.Time{},
+		incapable: map[uuid.UUID]bool{}}
 	s.hub = &hub{s: s, conns: map[string]*agentConn{}}
 	if cfg.ASR && cfg.ASRURL != "" {
 		s.asr = newASRClient(cfg.ASRURL, cfg.ASRModel, cfg.ASRKey)

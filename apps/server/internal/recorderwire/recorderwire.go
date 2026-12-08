@@ -46,7 +46,7 @@ const (
 
 // Events of the recorder.
 const (
-	// OpHello: after connecting — Agent, Capacity and the Rooms it is still in.
+	// OpHello: after connecting — Agent, Capacity, Capabilities and the Rooms it is still in.
 	OpHello = "hello"
 	// OpRenew: every RenewEvery — the Rooms it records; the API renews their leases.
 	OpRenew = "renew"
@@ -89,6 +89,27 @@ type Event struct {
 	Room       string  `json:"room,omitempty"`
 	Generation int64   `json:"generation,omitempty"`
 	Why        string  `json:"why,omitempty"`
+	// Capabilities (hello, renew): what this recorder understands beyond mode A. A recorder
+	// without them (older than the addendum 2026-12-08) ignores Command.Speech and NoAudio — it
+	// would send phrases from a meeting room, so the API never gives it one.
+	Capabilities []string `json:"capabilities,omitempty"`
+}
+
+// Capabilities of a recorder.
+const (
+	// CapNoAudio: the recorder honours Command.Speech and Command.NoAudio (speech times of recorded
+	// meetings, no phrases outside mode A).
+	CapNoAudio = "no_audio"
+)
+
+// Has reports whether an event lists a capability.
+func (e Event) Has(c string) bool {
+	for _, x := range e.Capabilities {
+		if x == c {
+			return true
+		}
+	}
+	return false
 }
 
 // RenewEvery is how often the recorder renews its leases; LeaseTTL is how long a lease lives

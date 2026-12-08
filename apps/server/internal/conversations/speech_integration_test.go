@@ -54,7 +54,8 @@ func TestMeetingSpeech(t *testing.T) {
 	go e.s.hub.run(ctx)
 	time.Sleep(200 * time.Millisecond)
 
-	a := dialAgent(t, srv, recorderwire.Event{Op: recorderwire.OpHello, Agent: "a1", Capacity: 5})
+	a := dialAgent(t, srv, recorderwire.Event{Op: recorderwire.OpHello, Agent: "a1", Capacity: 5,
+		Capabilities: []string{recorderwire.CapNoAudio}})
 	time.Sleep(200 * time.Millisecond)
 	e.exec(`UPDATE rooms SET continuous_recording = false WHERE id = $1`, e.room)
 	alice := e.join(e.alice)
@@ -193,7 +194,8 @@ func TestMeetingSpeechOff(t *testing.T) {
 	defer cancel()
 	go e.s.hub.run(ctx)
 	time.Sleep(200 * time.Millisecond)
-	dialAgent(t, srv, recorderwire.Event{Op: recorderwire.OpHello, Agent: "a1", Capacity: 5})
+	dialAgent(t, srv, recorderwire.Event{Op: recorderwire.OpHello, Agent: "a1", Capacity: 5,
+		Capabilities: []string{recorderwire.CapNoAudio}})
 	time.Sleep(200 * time.Millisecond)
 	e.exec(`UPDATE rooms SET continuous_recording = false WHERE id = $1`, e.room)
 	e.exec(`INSERT INTO room_recordings (workspace_id, room_id, status, started_at) VALUES ($1, $2, 'recording', now())`, e.ws, e.room)
@@ -207,5 +209,54 @@ func TestMeetingSpeechOff(t *testing.T) {
 	if st := postSpeech(t, srv, uuid.Must(uuid.NewV7()), recorderwire.SpeechBatch{Room: e.room.String(), Generation: 1,
 		Window: recorderwire.Window{From: rfc(now.Add(-time.Second)), To: rfc(now)}}); st != http.StatusUnprocessableEntity {
 		t.Fatalf("speech with the switch off: %d", st)
+	}
+}
+
+// TestMeetingSpeechOlderRecorder: a recorder whose hello lists no capabilities (older than the
+// addendum) ignores no_audio — it never gets a meeting room (the room waits, counted and logged,
+// names stay on the clients' timeline) but still gets mode A rooms; a recorder with no_audio that
+// connects takes the meeting.
+func TestMeetingSpeechOlderRecorder(t *testing.T) {
+	e := newEnv(t, Config{MeetingSpeech: true})
+	mux := http.NewServeMux()
+	e.s.Routes(mux)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(e.ctx)
+	defer cancel()
+	go e.s.hub.run(ctx)
+	time.Sleep(200 * time.Millisecond)
+	e.exec(`DELETE FROM crr_agents`) // the recorders of the tests before are still «live»
+	old := dialAgent(t, srv, recorderwire.Event{Op: recorderwire.OpHello, Agent: "old", Capacity: 5})
+	time.Sleep(200 * time.Millisecond)
+	e.exec(`UPDATE rooms SET continuous_recording = false WHERE id = $1`, e.room)
+	e.exec(`INSERT INTO room_recordings (workspace_id, room_id, status, started_at) VALUES ($1, $2, 'recording', now())`, e.ws, e.room)
+	e.join(e.alice)
+	e.s.Sweep(e.ctx)
+	if n := e.count(`SELECT count(*) FROM crr_room_leases WHERE agent_id IS NOT NULL AND room_id = $1`, e.room); n != 0 {
+		t.Fatal("a meeting went to a recorder without no_audio")
+	}
+	if n := e.s.incapableRooms(); n != 1 {
+		t.Fatalf("meetings without a capable recorder: %d", n)
+	}
+	// Mode A stays with the older recorder.
+	e.exec(`UPDATE rooms SET continuous_recording = true WHERE id = $1`, e.room)
+	e.s.Sweep(e.ctx)
+	if as := old.expect(recorderwire.OpAssign); as.NoAudio {
+		t.Fatalf("mode A to the older recorder: %+v", as)
+	}
+	if n := e.s.incapableRooms(); n != 0 {
+		t.Fatalf("meetings without a capable recorder after mode A: %d", n)
+	}
+	// Back to a meeting: a new generation, then a recorder with no_audio takes it.
+	e.exec(`UPDATE rooms SET continuous_recording = false WHERE id = $1`, e.room)
+	e.s.Sweep(e.ctx)
+	old.expect(recorderwire.OpRevoke)
+	nw := dialAgent(t, srv, recorderwire.Event{Op: recorderwire.OpHello, Agent: "new", Capacity: 5,
+		Capabilities: []string{recorderwire.CapNoAudio}})
+	time.Sleep(200 * time.Millisecond)
+	e.s.Sweep(e.ctx)
+	if as := nw.expect(recorderwire.OpAssign); !as.NoAudio || !as.Speech {
+		t.Fatalf("a meeting to the recorder with no_audio: %+v", as)
 	}
 }

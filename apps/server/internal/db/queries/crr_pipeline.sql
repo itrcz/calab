@@ -5,13 +5,14 @@
 -- ---- Agents and leases (§4) ----
 
 -- name: CrrUpsertAgent :exec
-INSERT INTO crr_agents (agent_id, last_seen, rooms, capacity)
-VALUES (sqlc.arg('agent_id'), now(), sqlc.arg('rooms'), sqlc.arg('capacity'))
-ON CONFLICT (agent_id) DO UPDATE SET last_seen = now(), rooms = EXCLUDED.rooms, capacity = EXCLUDED.capacity;
+INSERT INTO crr_agents (agent_id, last_seen, rooms, capacity, no_audio)
+VALUES (sqlc.arg('agent_id'), now(), sqlc.arg('rooms'), sqlc.arg('capacity'), sqlc.arg('no_audio'))
+ON CONFLICT (agent_id) DO UPDATE SET last_seen = now(), rooms = EXCLUDED.rooms, capacity = EXCLUDED.capacity,
+    no_audio = EXCLUDED.no_audio;
 
 -- name: CrrLiveAgents :many
 -- Agents seen within ttl seconds with their live leases, least loaded first.
-SELECT a.agent_id, a.capacity,
+SELECT a.agent_id, a.capacity, a.no_audio,
     (SELECT count(*) FROM crr_room_leases l WHERE l.agent_id = a.agent_id AND l.lease_until > now())::integer AS leased
 FROM crr_agents a
 WHERE a.last_seen > now() - make_interval(secs => sqlc.arg('ttl_seconds')::float8)
