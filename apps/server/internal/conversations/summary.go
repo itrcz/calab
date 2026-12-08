@@ -24,6 +24,10 @@ const (
 	// summaryAttempts: a failing LLM call is tried this many times, then the conversation is
 	// failed (its transcript stays).
 	summaryAttempts = 5
+	// maxEmptyDrop: a conversation recognized as silence is dropped only up to this much audio
+	// (all its phrases). A longer one is kept, audio and all: a recognizer that answers empty
+	// text for real speech must not delete conversations for good.
+	maxEmptyDrop = 60 * time.Second
 	// maxSummaryInput bounds the transcript sent to the LLM (runes): a 3 h conversation is
 	// cut to its beginning rather than refused by the model's context.
 	maxSummaryInput = 120_000
@@ -105,8 +109,9 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 	}
 	var lines []line
 	words, keep := 0, false
-	var speech int64 // without the phrases recognized as empty: silence the recorder took for speech
+	var speech, total int64 // speech: without the phrases recognized as empty (silence the recorder took for speech)
 	for _, p := range phrases {
+		total += int64(p.DurationMs)
 		empty := p.Text == nil || strings.TrimSpace(*p.Text) == ""
 		if p.AsrStatus != "done" || !empty {
 			speech += int64(p.DurationMs)
@@ -131,8 +136,14 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		words += len(strings.Fields(text))
 		lines = append(lines, line{at: p.StartedAt, name: name, text: text})
 	}
-	if !keep {
+	switch long := time.Duration(total)*time.Millisecond > maxEmptyDrop; {
+	case !keep && !long:
 		return s.dropEmpty(ctx, c)
+	case !keep:
+		// Too much audio to be silence the recorder took for speech: maybe the recognizer degraded.
+		metricConversations.WithLabelValues("empty_kept").Inc()
+		slog.WarnContext(ctx, "crr: conversation recognized as empty kept (long), check the recognizer", "conversation", c.ID,
+			"workspace", c.WorkspaceID, "room", c.RoomID, "audio_ms", total, "phrases", len(phrases))
 	}
 	status := "summarizing"
 	if s.Summarize == nil || time.Duration(speech)*time.Millisecond < minSummarySpeech || words < minSummaryWords {

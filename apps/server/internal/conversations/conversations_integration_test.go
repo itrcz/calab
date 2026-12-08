@@ -711,17 +711,22 @@ func TestEmptyConversation(t *testing.T) {
 		e.phrase(alice, 1, t0.Add(80*time.Minute), 20*time.Second, "silence-4"),
 		e.phrase(alice, 1, t0.Add(80*time.Minute+21*time.Second), 3*time.Second, "bad-file"),
 	}
-	all := append(append(append([]Phrase{}, empty...), mixed...), unknown...)
+	long := []Phrase{ // only empty text but over maxEmptyDrop of audio (a degraded recognizer?): kept
+		e.phrase(alice, 1, t0.Add(-40*time.Minute), 25*time.Second, "silence-5"),
+		e.phrase(alice, 1, t0.Add(-40*time.Minute+26*time.Second), 25*time.Second, "silence-6"),
+		e.phrase(alice, 1, t0.Add(-40*time.Minute+52*time.Second), 11*time.Second, "silence-7"),
+	}
+	all := append(append(append(append([]Phrase{}, empty...), mixed...), unknown...), long...)
 	for _, p := range all {
 		if _, err := e.s.Intake(e.ctx, p); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if n := len(e.conversations()); n != 3 {
-		t.Fatalf("conversations: %d, want 3", n)
+	if n := len(e.conversations()); n != 4 {
+		t.Fatalf("conversations: %d, want 4", n)
 	}
 	used := e.count(`SELECT storage_used_bytes FROM workspaces WHERE id = $1`, e.ws)
-	for range 3 {
+	for i := 0; i < 20 && e.count(`SELECT count(*) FROM crr_phrases WHERE room_id = $1 AND asr_status IN ('pending', 'leased')`, e.room) > 0; i++ {
 		if _, err := e.s.RecognizeDue(e.ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -731,9 +736,13 @@ func TestEmptyConversation(t *testing.T) {
 	e.s.Transcripts(e.ctx)
 
 	cs := e.conversations()
-	if len(cs) != 2 {
-		t.Fatalf("conversations after recognition: %d, want 2 (the empty one dropped)", len(cs))
+	if len(cs) != 3 {
+		t.Fatalf("conversations after recognition: %d, want 3 (the short empty one dropped)", len(cs))
 	}
+	if l := cs[0]; l.TranscriptText == nil || *l.TranscriptText != "" || l.SpeechMs != 0 {
+		t.Fatalf("long empty: speech %d ms, status %s, transcript %q", l.SpeechMs, l.Status, *l.TranscriptText)
+	}
+	cs = cs[1:]
 	for _, c := range cs {
 		if c.DeletedAt != nil || c.Status != "done" {
 			t.Fatalf("a kept conversation: status %s deleted %v", c.Status, c.DeletedAt)
@@ -742,8 +751,8 @@ func TestEmptyConversation(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM crr_phrases WHERE id = ANY($1)`, []uuid.UUID{empty[0].ID, empty[1].ID}); n != 0 {
 		t.Fatalf("the empty conversation's phrases stay: %d", n)
 	}
-	if n := e.store.Len(); n != 4 {
-		t.Fatalf("objects in the store: %d, want 4 (the empty conversation's audio gone)", n)
+	if n := e.store.Len(); n != 7 {
+		t.Fatalf("objects in the store: %d, want 7 (the short empty conversation's audio gone)", n)
 	}
 	if got, want := e.count(`SELECT storage_used_bytes FROM workspaces WHERE id = $1`, e.ws), used-len(empty[0].Audio)-len(empty[1].Audio); got != want {
 		t.Fatalf("storage used %d, want %d (the dropped audio is given back)", got, want)
@@ -760,7 +769,7 @@ func TestEmptyConversation(t *testing.T) {
 	e.exec(`UPDATE crr_phrases SET asr_status = 'skipped', text = 'hello' WHERE id = $1`, unknown[1].ID)
 	e.exec(`UPDATE crr_conversations SET status = 'transcribing' WHERE id = $1`, cs[1].ID)
 	e.s.Transcripts(e.ctx)
-	if u := e.conversations()[1]; u.ID != cs[1].ID || u.Status != "done" || u.DeletedAt != nil {
+	if u := e.conversations()[2]; u.ID != cs[1].ID || u.Status != "done" || u.DeletedAt != nil {
 		t.Fatalf("a skipped phrase with text: status %s deleted %v", u.Status, u.DeletedAt)
 	}
 }
