@@ -47,7 +47,7 @@ var (
 	metricSummaries = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_summaries_total",
 		Help: "Conversation summaries by result: ok, short (no summary needed), no_ai, retry, failed."}, []string{"result"})
 	metricConversations = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_conversations_total",
-		Help: "Conversations opened, closed, and dropped as empty (no phrase recognized as words)."}, []string{"event"})
+		Help: "Conversations opened, closed, dropped as empty (no phrase recognized as words), and empty_kept (empty but longer than the drop limit)."}, []string{"event"})
 	metricSpans = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_speech_spans_total",
 		Help: "Speech spans of recorded meetings (ADR-0181 addendum 2026-12-08) by result: stored, duplicate, outside (no recording then), unknown (not a person, or a phone line that is not recorded or has no call), stale."},
 		[]string{"result"})
