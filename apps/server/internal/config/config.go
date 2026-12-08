@@ -272,6 +272,13 @@ type Config struct {
 	// their full-text index and POST /api/conversations/search; only in the workspaces of
 	// CRR_WORKSPACES (an empty list = nowhere, unlike recording itself).
 	CRRRAG string `env:"CRR_RAG" envDefault:"off"`
+	// Answers over the archive, POST /api/conversations/ask (ADR-0186 §5): CRR_ASK_MODEL — the
+	// model on GPTunneL (empty = CRR_SUMMARY_MODEL, then the workspace's model);
+	// CRR_ASK_PER_MINUTE — questions per person a minute (as many at once); CRR_ASK_DAILY —
+	// questions a day per workspace (a bucket refilled over the day).
+	CRRAskModel     string `env:"CRR_ASK_MODEL"`
+	CRRAskPerMinute int    `env:"CRR_ASK_PER_MINUTE" envDefault:"5"`
+	CRRAskDaily     int    `env:"CRR_ASK_DAILY" envDefault:"300"`
 	// TasksDueTZ: the IANA zone whose 09:00 the due notices of tasks go out at (ADR-0089).
 	TasksDueTZ             string `env:"TASKS_DUE_TZ" envDefault:"Europe/Moscow"`
 	RecordingMaxConcurrent int    `env:"RECORDING_MAX_CONCURRENT" envDefault:"3"`

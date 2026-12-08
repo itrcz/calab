@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
@@ -36,7 +37,7 @@ var metricRAGSeconds = promauto.NewHistogramVec(prometheus.HistogramOpts{Name: "
 	Help:    "Time of POST /api/conversations/search by branch (fts: the full-text query and the reading of the hits).",
 	Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5}}, []string{"branch"})
 
-// ragRequest is a validated SearchConversationsRequest.
+// ragRequest is a validated SearchConversationsRequest (or AskConversationsRequest).
 type ragRequest struct {
 	tsq      string // searchq.AnyOf
 	ws       *uuid.UUID
@@ -46,11 +47,21 @@ type ragRequest struct {
 	limit    int
 }
 
-func parseRAG(in *v1.SearchConversationsRequest) (*ragRequest, error) {
+// ragFilters are the filters search and ask share.
+type ragFilters interface {
+	GetWorkspaceId() string
+	GetRoomId() string
+	GetFrom() *timestamppb.Timestamp
+	GetTo() *timestamppb.Timestamp
+	GetPeople() []string
+}
+
+// parseRAG validates the question (field: its name in the request) and the filters.
+func parseRAG(field, query string, in ragFilters, limit uint32) (*ragRequest, error) {
 	r := &ragRequest{limit: ragDefault}
 	var err error
-	if r.tsq, err = searchq.AnyOf(in.GetQuery()); err != nil {
-		return nil, httpx.Validation("query", "query must have a word and at most "+strconv.Itoa(searchq.MaxQuestion)+" characters")
+	if r.tsq, err = searchq.AnyOf(query); err != nil {
+		return nil, httpx.Validation(field, field+" must have a word and at most "+strconv.Itoa(searchq.MaxQuestion)+" characters")
 	}
 	for _, f := range []struct {
 		name, v string
@@ -83,17 +94,61 @@ func parseRAG(in *v1.SearchConversationsRequest) (*ragRequest, error) {
 		}
 		r.people = append(r.people, id)
 	}
-	if n := in.GetLimit(); n > 0 {
-		if n > ragMax {
+	if limit > 0 {
+		if limit > ragMax {
 			return nil, httpx.Validation("limit", "limit must be 1..50")
 		}
-		r.limit = int(n)
+		r.limit = int(limit)
 	}
 	return r, nil
 }
 
 // ragOn reports whether RAG runs in workspace ws.
 func (s *Service) ragOn(ws uuid.UUID) bool { return s.RAG != nil && s.RAG(ws) }
+
+// ragWorkspaces are the workspaces a request runs over: the one asked for (404 when RAG is off
+// there, as when not a member), else every workspace of the caller where it is on (404: none).
+func (s *Service) ragWorkspaces(ctx context.Context, req *ragRequest, user uuid.UUID) ([]uuid.UUID, error) {
+	if req.ws != nil {
+		if !s.ragOn(*req.ws) {
+			return nil, httpx.NotFound("workspace")
+		}
+		return []uuid.UUID{*req.ws}, nil
+	}
+	all, err := s.db.Q.ListUserWorkspaceIDs(ctx, user)
+	if err != nil {
+		return nil, err
+	}
+	var wss []uuid.UUID
+	for _, ws := range all {
+		if s.ragOn(ws) {
+			wss = append(wss, ws)
+		}
+	}
+	if len(wss) == 0 {
+		return nil, httpx.NotFound("workspace")
+	}
+	return wss, nil
+}
+
+// ragReader is the caller as a reader of the archive of workspaces wss (the scope, the rule and
+// the rooms it reads anything in — none: nothing to search).
+func (s *Service) ragReader(ctx context.Context, req *ragRequest, wss []uuid.UUID) (*scope, conversations.Viewer, []uuid.UUID, error) {
+	id := auth.MustFromContext(ctx)
+	sc := &scope{user: id.UserID, bot: id.IsBot}
+	if err := s.addSpaces(ctx, &request{all: req.ws == nil, types: []v1.SearchType{v1.SearchType_SEARCH_TYPE_CONVERSATIONS}}, sc, wss); err != nil {
+		return nil, conversations.Viewer{}, nil, err
+	}
+	open, err := s.conversationGrants(ctx, sc)
+	if err != nil {
+		return nil, conversations.Viewer{}, nil, err
+	}
+	if open == nil && conversations.Agent(ctx) {
+		return nil, conversations.Viewer{}, nil, conversations.ErrNotGranted
+	}
+	v, rooms := conversationViewer(sc, req.room, open)
+	return sc, v, rooms, nil
+}
 
 // searchConversations: POST /api/conversations/search (SearchConversationsResponse).
 func (s *Service) searchConversations(w http.ResponseWriter, r *http.Request) error {
@@ -103,7 +158,7 @@ func (s *Service) searchConversations(w http.ResponseWriter, r *http.Request) er
 	if err := httpx.Decode(w, r, &in); err != nil {
 		return err
 	}
-	req, err := parseRAG(&in)
+	req, err := parseRAG("query", in.GetQuery(), &in, in.GetLimit())
 	if err != nil {
 		return err
 	}
@@ -112,44 +167,18 @@ func (s *Service) searchConversations(w http.ResponseWriter, r *http.Request) er
 			return err
 		}
 	}
-	// The workspaces where RAG runs: the one asked for (404 when off, as when not a member), else
-	// every workspace of the caller where it is on.
-	var wss []uuid.UUID
-	if req.ws != nil {
-		if !s.ragOn(*req.ws) {
-			return httpx.NotFound("workspace")
-		}
-		wss = []uuid.UUID{*req.ws}
-	} else {
-		all, err := s.db.Q.ListUserWorkspaceIDs(ctx, id.UserID)
-		if err != nil {
-			return err
-		}
-		for _, ws := range all {
-			if s.ragOn(ws) {
-				wss = append(wss, ws)
-			}
-		}
-		if len(wss) == 0 {
-			return httpx.NotFound("workspace")
-		}
+	wss, err := s.ragWorkspaces(ctx, req, id.UserID)
+	if err != nil {
+		return err
 	}
 	if id.IsBot {
 		return auth.ErrBotNotAllowed // never a bot as itself (ADR-0181 §6.4, §12.6)
 	}
-	sc := &scope{user: id.UserID, bot: id.IsBot}
-	if err := s.addSpaces(ctx, &request{all: req.ws == nil, types: []v1.SearchType{v1.SearchType_SEARCH_TYPE_CONVERSATIONS}}, sc, wss); err != nil {
-		return err
-	}
-	open, err := s.conversationGrants(ctx, sc)
+	sc, v, rooms, err := s.ragReader(ctx, req, wss)
 	if err != nil {
 		return err
 	}
-	if open == nil && conversations.Agent(ctx) {
-		return conversations.ErrNotGranted
-	}
 	out := &v1.SearchConversationsResponse{Hits: []*v1.ConversationSearchHit{}}
-	v, rooms := conversationViewer(sc, req.room, open)
 	if len(rooms) == 0 {
 		httpx.Write(w, http.StatusOK, out)
 		return nil

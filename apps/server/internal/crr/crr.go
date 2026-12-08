@@ -130,6 +130,7 @@ type Plans interface {
 type Policy struct {
 	gate  atomic.Pointer[Gate]
 	plans Plans
+	rag   atomic.Pointer[func(uuid.UUID) bool]
 }
 
 // NewPolicy builds a Policy; with a nil plans no plan includes continuous recording.
@@ -141,6 +142,19 @@ func NewPolicy(g Gate, p Plans) *Policy {
 
 // SetGate replaces the switches (integration tests flip them on a running app).
 func (p *Policy) SetGate(g Gate) { p.gate.Store(&g) }
+
+// SetRAG gives the policy the switch of RAG over the archive (ADR-0186 §8: CRR_RAG and
+// CRR_WORKSPACES, conversations.Service.RAGOn), for the snapshot's rag_available.
+func (p *Policy) SetRAG(on func(uuid.UUID) bool) { p.rag.Store(&on) }
+
+// RAG reports whether RAG over the archive runs in workspace ws (false without SetRAG).
+func (p *Policy) RAG(ws uuid.UUID) bool {
+	if p == nil {
+		return false
+	}
+	f := p.rag.Load()
+	return f != nil && *f != nil && (*f)(ws)
+}
 
 // Gate returns the deployment switches.
 func (p *Policy) Gate() Gate {

@@ -542,6 +542,12 @@ func New(d Deps) *App {
 	searchSvc.Limit = redisx.NewRateLimiter(d.Redis, "rl:search:", 30, 60) // unified search (ADR-0062): 30 at once, one per second
 	// POST /api/conversations/search (ADR-0186 step 1): CRR_RAG, CRR_WORKSPACES.
 	searchSvc.RAG = convSvc.RAGOn
+	crrPolicy.SetRAG(convSvc.RAGOn) // WorkspaceSnapshot.rag_available
+	// POST /api/conversations/ask (ADR-0186 step 2): per person CRR_ASK_PER_MINUTE (as many at
+	// once), per workspace CRR_ASK_DAILY a day; the model is set with the AI integration below.
+	askPerMinute, askDaily := d.Config.CRRAskLimits()
+	searchSvc.AskLimit = redisx.NewRateLimiter(d.Redis, "rl:crr-ask:", askPerMinute, float64(askPerMinute))
+	searchSvc.AskDaily = redisx.NewRateLimiter(d.Redis, "rl:crr-ask-ws:", askDaily, float64(askDaily)/(24*60))
 	searchSvc.Routes(mux, private)
 	dmHandlers := dms.NewHandlers(d.DB, pub, redisx.NewRateLimiter(d.Redis, "rl:dm-create:", 10, 0.5)) // 10 at once, 30 per hour
 	dmHandlers.EmailGate = authSvc.EmailGate()
@@ -740,6 +746,8 @@ func New(d Deps) *App {
 		}
 		return out, model, err
 	}
+	// Answers over the archive (ADR-0186 §5): the same rule as summaries — GPTunneL only.
+	searchSvc.Ask = crrAsker{ai: aiSvc, model: d.Config.CRRAskModelName()}
 	convSvc.Reserve, convSvc.NoRoom = filesSvc.ReserveWorkspace, files.IsQuotaError
 	convSvc.Routes(mux)
 	convSvc.ArchiveRoutes(mux, private) // reading the archive (ADR-0181 stage 3c)

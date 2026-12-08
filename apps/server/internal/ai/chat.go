@@ -63,6 +63,14 @@ type Result struct {
 	Message string
 	Status  int // the provider's HTTP status, 0 = none
 	Latency time.Duration
+	// Usage is the provider's token count of the call (zero when it gave none).
+	Usage Usage
+}
+
+// Usage is the usage object of a Chat Completions answer.
+type Usage struct {
+	Prompt     int `json:"prompt_tokens"`
+	Completion int `json:"completion_tokens"`
 }
 
 // Chat calls OpenAI-compatible Chat Completions APIs.
@@ -124,8 +132,9 @@ func ImagePart(dataURL string) Part {
 }
 
 type chatRequest struct {
-	Model    string        `json:"model"`
-	Messages []chatMessage `json:"messages"`
+	Model     string        `json:"model"`
+	Messages  []chatMessage `json:"messages"`
+	MaxTokens int           `json:"max_tokens,omitempty"`
 }
 
 type chatResponse struct {
@@ -134,6 +143,7 @@ type chatResponse struct {
 			Content any `json:"content"`
 		} `json:"message"`
 	} `json:"choices"`
+	Usage *Usage         `json:"usage"`
 	Error *providerError `json:"error"`
 }
 
@@ -158,7 +168,7 @@ func (p *providerError) UnmarshalJSON(b []byte) error {
 // Hello sends one user message «hi» to model at baseURL (…/chat/completions is appended) with
 // the Bearer key and reports whether an answer came. It never returns the key in any field.
 func (c *Chat) Hello(ctx context.Context, baseURL, key, model string) Result {
-	out := c.Send(ctx, baseURL, key, model, []Message{{Role: "user", Content: "hi"}})
+	out := c.Send(ctx, baseURL, key, model, []Message{{Role: "user", Content: "hi"}}, 0)
 	out.Reply = clip(out.Reply, maxReply)
 	return out
 }
@@ -168,8 +178,9 @@ type Message = chatMessage
 
 // Send sends messages to model at baseURL with the Bearer key (one call, ≤ CheckTimeout, ≤
 // VisionTimeout with images, ≤ LongTimeout with a long text) and returns the answer's text in
-// Reply (≤ MaxCompletion characters, the key scrubbed).
-func (c *Chat) Send(ctx context.Context, baseURL, key, model string, msgs []Message) Result {
+// Reply (≤ MaxCompletion characters, the key scrubbed) and the provider's token count in Usage.
+// maxTokens > 0 bounds the answer (max_tokens); 0 leaves it to the provider.
+func (c *Chat) Send(ctx context.Context, baseURL, key, model string, msgs []Message, maxTokens int) Result {
 	timeout, text := CheckTimeout, 0
 	for _, m := range msgs {
 		text += len(m.Content)
@@ -182,7 +193,7 @@ func (c *Chat) Send(ctx context.Context, baseURL, key, model string, msgs []Mess
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	body, _ := json.Marshal(chatRequest{Model: model, Messages: msgs})
+	body, _ := json.Marshal(chatRequest{Model: model, Messages: msgs, MaxTokens: maxTokens})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(baseURL, "/")+"/chat/completions", bytes.NewReader(body)) //nolint:gosec // G704: a user URL goes through the SSRF-safe dialer (NewChat)
 	if err != nil {
 		return Result{Error: ErrBadRequest, Message: "invalid base URL"}
@@ -233,6 +244,9 @@ func (c *Chat) Send(ctx context.Context, baseURL, key, model string, msgs []Mess
 		return out
 	}
 	out.OK = true
+	if cr.Usage != nil {
+		out.Usage = *cr.Usage
+	}
 	out.Reply = clip(scrub(strings.TrimSpace(contentText(cr.Choices[0].Message.Content)), key), MaxCompletion)
 	return out
 }

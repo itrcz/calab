@@ -541,6 +541,9 @@ message WorkspaceSnapshot {
   // (CRR_ENABLED, CRR_WORKSPACES) and the plan includes it (Business). Clients show the recording
   // settings and the «Переговоры» section only then, instead of learning it from a 409.
   bool crr_available = 25;
+  // RAG over the archive (ADR-0186 §8) runs in this workspace: crr_available and the deployment's
+  // CRR_RAG with the workspace in CRR_WORKSPACES. Clients show «Спросить» in «Переговоры» only then.
+  bool rag_available = 27;
 }
 
 message Ready {

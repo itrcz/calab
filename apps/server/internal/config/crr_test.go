@@ -26,6 +26,8 @@ func TestValidateCRRPipeline(t *testing.T) {
 		"CRR_CONVERSATION_GAP": {CRRConversationGap: 4 * time.Hour},
 		"CRR_MEETING_SPEECH":   {CRRMeetingSpeech: "maybe"},
 		"CRR_RAG":              {CRRRAG: "maybe"},
+		"CRR_ASK_PER_MINUTE":   {CRRAskPerMinute: -1},
+		"CRR_ASK_DAILY":        {CRRAskDaily: 2_000_000},
 	} {
 		if err := c.validateCRR(); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", name, err)
@@ -51,5 +53,15 @@ func TestValidateCRRPipeline(t *testing.T) {
 	}
 	if got := (&Config{CRRRAG: "on", CRRWorkspaces: []string{ws}}).CRRRAGWorkspaces(); len(got) != 1 || got[0].String() != ws {
 		t.Errorf("CRR_RAG=on: %v", got)
+	}
+	// Answers (ADR-0186 §5): zero limits are the defaults; the model falls back to the summary's.
+	if m, d := (&Config{}).CRRAskLimits(); m != 5 || d != 300 {
+		t.Errorf("ask limits: %d %d", m, d)
+	}
+	if m := (&Config{CRRSummaryModel: "s"}).CRRAskModelName(); m != "s" {
+		t.Errorf("ask model: %q", m)
+	}
+	if m := (&Config{CRRSummaryModel: "s", CRRAskModel: " a "}).CRRAskModelName(); m != "a" {
+		t.Errorf("ask model: %q", m)
 	}
 }

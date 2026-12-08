@@ -36,6 +36,12 @@ func (c *Config) validateCRR() error {
 	if _, ok := parseOff(c.CRRRAG); !ok {
 		return fmt.Errorf("CRR_RAG must be on/off (or true/false/1/0), got %q", c.CRRRAG)
 	}
+	if c.CRRAskPerMinute < 0 || c.CRRAskPerMinute > 600 { // 0 = 5
+		return errors.New("CRR_ASK_PER_MINUTE must be 1..600")
+	}
+	if c.CRRAskDaily < 0 || c.CRRAskDaily > 1_000_000 { // 0 = 300
+		return errors.New("CRR_ASK_DAILY must be 1..1000000")
+	}
 	if _, ok := parseOff(c.CRRASR); !ok {
 		return fmt.Errorf("CRR_ASR must be on/off (or true/false/1/0), got %q", c.CRRASR)
 	}
@@ -81,6 +87,28 @@ func (c *Config) CRRMeetingSpeechMode() (mode string, ok bool) {
 		return MeetingSpeechOn, true
 	}
 	return MeetingSpeechOff, true
+}
+
+// CRRAskLimits are the limits of answers over the archive (ADR-0186 §5): questions a minute per
+// person and a day per workspace (0 = the defaults, 5 and 300).
+func (c *Config) CRRAskLimits() (perMinute, daily int) {
+	perMinute, daily = c.CRRAskPerMinute, c.CRRAskDaily
+	if perMinute <= 0 {
+		perMinute = 5
+	}
+	if daily <= 0 {
+		daily = 300
+	}
+	return perMinute, daily
+}
+
+// CRRAskModelName is the model of answers on GPTunneL: CRR_ASK_MODEL, else CRR_SUMMARY_MODEL
+// (empty: the workspace's model).
+func (c *Config) CRRAskModelName() string {
+	if m := strings.TrimSpace(c.CRRAskModel); m != "" {
+		return m
+	}
+	return c.CRRSummaryModel
 }
 
 // CRRRAGWorkspaces are the workspaces RAG over the archive runs in (ADR-0186 §8): those of

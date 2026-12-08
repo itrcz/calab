@@ -127,8 +127,8 @@ func (e *CallError) Error() string { return "ai: " + e.Code }
 // returns the answer's text. The key, the messages and the answer are never logged; failures are
 // *CallError.
 func (s *Service) Complete(ctx context.Context, wsID uuid.UUID, purpose string, msgs []Message) (string, error) {
-	reply, _, err := s.complete(ctx, wsID, purpose, "", false, msgs)
-	return reply, err
+	out, err := s.complete(ctx, wsID, purpose, "", false, 0, msgs)
+	return out.Text, err
 }
 
 // ErrNotGPTunnel is CompleteGPTunnel's refusal: the workspace's AI is another provider.
@@ -139,28 +139,59 @@ var ErrNotGPTunnel = errors.New("ai: not gptunnel")
 // sent. model (non-empty) replaces the workspace's model (the operator's choice, e.g.
 // CRR_SUMMARY_MODEL). It also returns the model asked.
 func (s *Service) CompleteGPTunnel(ctx context.Context, wsID uuid.UUID, purpose, model string, msgs []Message) (string, string, error) {
-	return s.complete(ctx, wsID, purpose, model, true, msgs)
+	out, err := s.complete(ctx, wsID, purpose, model, true, 0, msgs)
+	return out.Text, out.Model, err
 }
 
-// complete sends msgs to the workspace's model; gptunnelModel (non-empty) replaces the model on
-// GPTunneL, onlyGPTunnel refuses every other provider before anything is sent.
-func (s *Service) complete(ctx context.Context, wsID uuid.UUID, purpose, gptunnelModel string, onlyGPTunnel bool, msgs []Message) (string, string, error) {
+// Completion is the outcome of one model call.
+type Completion struct {
+	Text  string
+	Model string // the model asked
+	Usage Usage
+}
+
+// AskGPTunnel is CompleteGPTunnel with the answer bounded to maxTokens (ADR-0186 §5: answers over
+// the archive) and the provider's token count returned (also of a failed call, when it gave one).
+func (s *Service) AskGPTunnel(ctx context.Context, wsID uuid.UUID, purpose, model string, maxTokens int, msgs []Message) (Completion, error) {
+	return s.complete(ctx, wsID, purpose, model, true, maxTokens, msgs)
+}
+
+// GPTunnelReady reports, without calling the model, whether CompleteGPTunnel would send anything
+// for workspace wsID: nil, or ErrPlanRequired / ErrNotGPTunnel / ErrNotReady.
+func (s *Service) GPTunnelReady(ctx context.Context, wsID uuid.UUID) error {
+	_, err := s.ready(ctx, wsID, true)
+	return err
+}
+
+// ready is the checks of complete before anything is sent: the plan, the provider, READY.
+func (s *Service) ready(ctx context.Context, wsID uuid.UUID, onlyGPTunnel bool) (stored, error) {
 	if err := s.PlanAllows(ctx, wsID); err != nil {
-		return "", "", err
+		return stored{}, err
 	}
 	cur, err := s.load(ctx, s.db.Q, wsID)
 	if err != nil {
-		return "", "", err
+		return stored{}, err
 	}
 	if onlyGPTunnel && cur.row.Provider != providerGPTunnel {
-		return "", "", ErrNotGPTunnel
+		return stored{}, ErrNotGPTunnel
 	}
 	st, _, err := s.stateOf(ctx, s.db.Q, cur)
 	if err != nil {
-		return "", "", err
+		return stored{}, err
 	}
 	if st != v1.AiState_AI_STATE_READY {
-		return "", "", ErrNotReady
+		return stored{}, ErrNotReady
+	}
+	return cur, nil
+}
+
+// complete sends msgs to the workspace's model; gptunnelModel (non-empty) replaces the model on
+// GPTunneL, onlyGPTunnel refuses every other provider before anything is sent; maxTokens > 0
+// bounds the answer.
+func (s *Service) complete(ctx context.Context, wsID uuid.UUID, purpose, gptunnelModel string, onlyGPTunnel bool, maxTokens int, msgs []Message) (Completion, error) {
+	cur, err := s.ready(ctx, wsID, onlyGPTunnel)
+	if err != nil {
+		return Completion{}, err
 	}
 	chat, base, model := s.open, cur.row.BaseUrl, cur.row.Model
 	if cur.row.Provider == providerGPTunnel {
@@ -169,13 +200,14 @@ func (s *Service) complete(ctx context.Context, wsID uuid.UUID, purpose, gptunne
 			model = gptunnelModel
 		}
 	}
-	res := chat.Send(ctx, base, cur.key, model, msgs)
+	res := chat.Send(ctx, base, cur.key, model, msgs, maxTokens)
 	slog.InfoContext(ctx, "ai: call", "request_id", httpx.RequestID(ctx), "workspace", wsID, "purpose", purpose, "provider", cur.row.Provider, "model", model,
-		"ok", res.OK, "error", res.Error, "status", res.Status, "latency_ms", res.Latency.Milliseconds(), "answer_chars", len([]rune(res.Reply)))
+		"ok", res.OK, "error", res.Error, "status", res.Status, "latency_ms", res.Latency.Milliseconds(), "answer_chars", len([]rune(res.Reply)),
+		"prompt_tokens", res.Usage.Prompt, "completion_tokens", res.Usage.Completion)
 	if !res.OK {
-		return "", model, &CallError{Code: res.Error}
+		return Completion{Model: model, Usage: res.Usage}, &CallError{Code: res.Error}
 	}
-	return res.Reply, model, nil
+	return Completion{Text: res.Reply, Model: model, Usage: res.Usage}, nil
 }
 
 // status: GET /api/workspaces/{id}/ai/status — any member but guests, people only; 409

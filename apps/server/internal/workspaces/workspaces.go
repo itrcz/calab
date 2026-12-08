@@ -378,11 +378,12 @@ func Snapshot(ctx context.Context, q *sqlc.Queries, pl *plans.Service, pol *crr.
 	// join here cost a READY of many workspaces its deadline).
 	// active_events (ADR-0038 §6) are filled by the caller with calendar.FillActive: one query
 	// for all the snapshots of a READY.
+	crrOK := crrAvailable(ctx, pl, pol, ws, role, viewerBot)
 	return &v1.WorkspaceSnapshot{Workspace: pbconv.ForViewer(pw, role), Role: role.Proto(), Rooms: rs, Members: members,
 		Permissions: bits, Categories: pbconv.Categories(cats), Recordings: recordings, Roles: pbconv.Roles(roles),
 		Badges: pbconv.Badges(badges), Backgrounds: pbconv.Backgrounds(backgrounds), Sounds: pbconv.Sounds(sounds),
 		Boards: bs, UnreadTaskIds: unread, SipCalls: sipCalls, SipMissed: uint32(max(sipMissed, 0)), Apps: pbconv.WorkspaceApps(apps), BoardCategories: boardCats, BoardFavoriteFolders: favFolders, //nolint:gosec // ≤ 999
-		RoomLastMessages: lastMessages, Departments: pbconv.Departments(departments), CrrAvailable: crrAvailable(ctx, pl, pol, ws, role, viewerBot)}, nil
+		RoomLastMessages: lastMessages, Departments: pbconv.Departments(departments), CrrAvailable: crrOK, RagAvailable: crrOK && pol.RAG(ws.ID)}, nil
 }
 
 // crrAvailable: continuous recording can run in the workspace — the deployment allows it

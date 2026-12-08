@@ -3915,7 +3915,10 @@ type WorkspaceSnapshot struct {
 	// Continuous room recording (ADR-0181) can run in this workspace: the deployment allows it
 	// (CRR_ENABLED, CRR_WORKSPACES) and the plan includes it (Business). Clients show the recording
 	// settings and the «Переговоры» section only then, instead of learning it from a 409.
-	CrrAvailable  bool `protobuf:"varint,25,opt,name=crr_available,json=crrAvailable,proto3" json:"crr_available,omitempty"`
+	CrrAvailable bool `protobuf:"varint,25,opt,name=crr_available,json=crrAvailable,proto3" json:"crr_available,omitempty"`
+	// RAG over the archive (ADR-0186 §8) runs in this workspace: crr_available and the deployment's
+	// CRR_RAG with the workspace in CRR_WORKSPACES. Clients show «Спросить» in «Переговоры» only then.
+	RagAvailable  bool `protobuf:"varint,27,opt,name=rag_available,json=ragAvailable,proto3" json:"rag_available,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4128,6 +4131,13 @@ func (x *WorkspaceSnapshot) GetBoardProjectFavorites() []*BoardProjectFavorite {
 func (x *WorkspaceSnapshot) GetCrrAvailable() bool {
 	if x != nil {
 		return x.CrrAvailable
+	}
+	return false
+}
+
+func (x *WorkspaceSnapshot) GetRagAvailable() bool {
+	if x != nil {
+		return x.RagAvailable
 	}
 	return false
 }
@@ -8225,7 +8235,7 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12/\n" +
 	"\x14last_read_message_id\x18\x02 \x01(\tR\x11lastReadMessageId\x12!\n" +
 	"\funread_count\x18\x03 \x01(\rR\vunreadCount\x12#\n" +
-	"\rmention_count\x18\x04 \x01(\rR\fmentionCount\"\xdb\f\n" +
+	"\rmention_count\x18\x04 \x01(\rR\fmentionCount\"\x80\r\n" +
 	"\x11WorkspaceSnapshot\x122\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x14.calaba.v1.WorkspaceR\tworkspace\x12,\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x18.calaba.v1.WorkspaceRoleR\x04role\x12%\n" +
@@ -8260,7 +8270,8 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\vdepartments\x18\x17 \x03(\v2\x15.calaba.v1.DepartmentR\vdepartments\x12T\n" +
 	"\x16board_favorite_folders\x18\x18 \x03(\v2\x1e.calaba.v1.BoardFavoriteFolderR\x14boardFavoriteFolders\x12W\n" +
 	"\x17board_project_favorites\x18\x1a \x03(\v2\x1f.calaba.v1.BoardProjectFavoriteR\x15boardProjectFavorites\x12#\n" +
-	"\rcrr_available\x18\x19 \x01(\bR\fcrrAvailable\x1a>\n" +
+	"\rcrr_available\x18\x19 \x01(\bR\fcrrAvailable\x12#\n" +
+	"\rrag_available\x18\x1b \x01(\bR\fragAvailable\x1a>\n" +
 	"\x10PermissionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\x1a]\n" +

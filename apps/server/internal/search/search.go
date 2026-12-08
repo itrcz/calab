@@ -59,6 +59,11 @@ type Service struct {
 	// RAG reports whether RAG over the archive runs in a workspace (CRR_RAG, CRR_WORKSPACES; ADR-0186);
 	// nil = nowhere: POST /api/conversations/search answers 404.
 	RAG func(ws uuid.UUID) bool
+	// Ask is the model of POST /api/conversations/ask (ADR-0186 §5; nil = NO_AI everywhere);
+	// AskLimit its per-person budget, AskDaily the per-workspace daily cap (nil = unlimited).
+	Ask      Asker
+	AskLimit Limiter
+	AskDaily Budget
 }
 
 // New creates the service.
@@ -66,10 +71,11 @@ func New(d *db.DB) *Service {
 	return &Service{db: d, slots: make(chan struct{}, MaxSections), Timeout: DefaultTimeout, Now: time.Now}
 }
 
-// Routes registers GET /api/search and POST /api/conversations/search; wrap applies auth + the permission resolver.
+// Routes registers GET /api/search, POST /api/conversations/search and /ask; wrap applies auth + the permission resolver.
 func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler) {
 	mux.Handle("GET /api/search", wrap(httpx.HandlerFunc(s.search)))
 	mux.Handle("POST /api/conversations/search", wrap(httpx.HandlerFunc(s.searchConversations))) // ADR-0186 step 1
+	mux.Handle("POST /api/conversations/ask", wrap(httpx.HandlerFunc(s.askConversations)))       // ADR-0186 step 2
 }
 
 type sectionFn func(ctx context.Context, tx pgx.Tx, req *request, sc *scope, sec *v1.SearchSection) error

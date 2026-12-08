@@ -408,6 +408,7 @@
 {"method":"GET","path":"/api/conversations/{id}","decision":"deny","group":"other"},
 {"method":"DELETE","path":"/api/conversations/{id}","decision":"deny","group":"other"},
 {"method":"GET","path":"/api/conversations/{id}/remarks/{rid}/audio","decision":"deny","group":"other"},
+{"method":"POST","path":"/api/conversations/ask","decision":"deny","group":"other"},
 {"method":"GET","path":"/api/internal/ivr-agent","decision":"public","group":"other"},
 {"method":"GET","path":"/api/internal/recorder-agent","decision":"public","group":"other"},
 {"method":"PUT","path":"/api/internal/recorder/phrases/{id}","decision":"public","group":"other"},

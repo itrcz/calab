@@ -581,6 +581,7 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/conversations/{id}/remarks/{rid}/audio":  scopeConversation,
 	"DELETE /api/conversations/{id}":                   scopeConversation,
 	"POST /api/conversations/search":                   scopeAggregate, // ADR-0186: the RAG workspaces of the caller (workspace_id: one of them)
+	"POST /api/conversations/ask":                      scopeAggregate, // ADR-0186 step 2: the caller's RAG workspace (workspace_id: one of them)
 	"GET /api/workspaces/{id}/disk/settings":           scopeWorkspace,
 	"PUT /api/workspaces/{id}/disk/settings":           scopeWorkspace,
 	"GET /api/disk/items/{id}":                         scopeDiskItem,
