@@ -2482,7 +2482,7 @@ test('settings-recording', async ({ open, win, mock, shot }) => {
 });
 
 /**
- * A continuously recorded room (ADR-0181 §6.7): the static mark on «Переговорка» in the room list;
+ * A continuously recorded room (ADR-0181 §6.7): no mark on «Переговорка» in the room list;
  * its settings → «Голос и стрим» → «Запись встреч» with «Постоянная запись: Записывать» and what
  * applies now; «Права» with «Читать все переговоры» (the owner's tri-toggle).
  */
@@ -2497,9 +2497,9 @@ test('room-recording', async ({ open, win, mock, shot }) => {
   room.continuousRecording = true;
   room.recordingMode = RecordingMode.CONTINUOUS;
   mock.dispatch({ event: { case: 'roomUpdate', value: { room } } });
-  const row = win.locator('aside').getByTestId('room-crr-mark');
-  await expect(row).toHaveCount(1);
-  await expect(row).toHaveAccessibleName('Комната записывается');
+  // No mark on the room row (owner, 08.12: it flickers): the notice is the voice panel line, the toast, the phone strip.
+  await expect(win.locator('aside').getByRole('button', { name: /Переговорка/ }).first()).toBeVisible();
+  await expect(win.locator('aside').getByTestId('room-crr-mark')).toHaveCount(0);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'sidebar-crr-mark', { axe: false }); // axe: label-content-name-mismatch of the room header's topic button and a title-bar trigger (RoomHeader Topic; before this change — checked with axe on, docs/09 04.12)
   await win.locator('aside').getByRole('button', { name: /Переговорка/ }).first().click();
@@ -2520,8 +2520,8 @@ test('room-recording', async ({ open, win, mock, shot }) => {
 
 /**
  * Continuous recording switched on while I am in «Переговорка» (ADR-0181 §6.7, §8): the toast
- * «Комната теперь записывается», «ⓞ Комната записывается» under the «Голос подключён» header and the
- * mark on the room card. Needs the dev LiveKit.
+ * «Комната теперь записывается», «ⓞ Комната записывается» under the «Голос подключён» header (no mark on the
+ * room row). Needs the dev LiveKit.
  */
 test('voice-room-crr', async ({ open, win, mock, shot }) => {
   await open();
