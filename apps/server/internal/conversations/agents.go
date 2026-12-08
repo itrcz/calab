@@ -45,6 +45,8 @@ type agentConn struct {
 	id  string
 	ws  *websocket.Conn
 	out chan []byte
+	// noAudio: the hello listed recorderwire.CapNoAudio — the agent may get meeting rooms.
+	noAudio bool
 }
 
 func (h *hub) routes(mux httpx.Router) {
@@ -102,7 +104,7 @@ func (h *hub) serve(w http.ResponseWriter, r *http.Request) {
 		_ = ws.Close(websocket.StatusPolicyViolation, "hello expected")
 		return
 	}
-	c := &agentConn{id: hello.Agent, ws: ws, out: make(chan []byte, commandBuffer)}
+	c := &agentConn{id: hello.Agent, ws: ws, out: make(chan []byte, commandBuffer), noAudio: hello.Has(recorderwire.CapNoAudio)}
 	h.mu.Lock()
 	old := h.conns[c.id]
 	h.conns[c.id] = c
@@ -111,7 +113,8 @@ func (h *hub) serve(w http.ResponseWriter, r *http.Request) {
 	if old != nil {
 		_ = old.ws.Close(websocket.StatusPolicyViolation, "replaced by a newer connection of the agent")
 	}
-	slog.InfoContext(ctx, "crr: recorder connected", "agent", c.id, "capacity", hello.Capacity, "rooms", len(hello.Rooms))
+	slog.InfoContext(ctx, "crr: recorder connected", "agent", c.id, "capacity", hello.Capacity, "rooms", len(hello.Rooms),
+		"capabilities", hello.Capabilities)
 	go h.writeLoop(ctx, c)
 	go h.keepAlive(ctx, c)
 	h.s.onEvent(ctx, c, hello)
@@ -269,7 +272,8 @@ func (s *Service) renew(ctx context.Context, c *agentConn, ev recorderwire.Event
 	}
 	err := s.write(ctx, func(q *sqlc.Queries) error {
 		return q.CrrUpsertAgent(ctx, sqlc.CrrUpsertAgentParams{AgentID: c.id, Rooms: int32(len(rooms)), //nolint:gosec // ≤ MaxFrame entries
-			Capacity: int32(max(0, min(ev.Capacity, 1<<20)))}) //nolint:gosec // clamped
+			Capacity: int32(max(0, min(ev.Capacity, 1<<20))), //nolint:gosec // clamped
+			NoAudio:  c.noAudio})
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "crr: agent heartbeat", "agent", c.id, "err", err)

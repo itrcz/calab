@@ -889,6 +889,7 @@ type CrrAgent struct {
 	LastSeen time.Time
 	Rooms    int32
 	Capacity int32
+	NoAudio  bool
 }
 
 type CrrConversation struct {

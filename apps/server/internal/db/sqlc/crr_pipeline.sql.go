@@ -806,7 +806,7 @@ func (q *Queries) CrrLease(ctx context.Context, roomID uuid.UUID) (CrrRoomLease,
 }
 
 const crrLiveAgents = `-- name: CrrLiveAgents :many
-SELECT a.agent_id, a.capacity,
+SELECT a.agent_id, a.capacity, a.no_audio,
     (SELECT count(*) FROM crr_room_leases l WHERE l.agent_id = a.agent_id AND l.lease_until > now())::integer AS leased
 FROM crr_agents a
 WHERE a.last_seen > now() - make_interval(secs => $1::float8)
@@ -816,6 +816,7 @@ ORDER BY leased, a.agent_id
 type CrrLiveAgentsRow struct {
 	AgentID  string
 	Capacity int32
+	NoAudio  bool
 	Leased   int32
 }
 
@@ -829,7 +830,12 @@ func (q *Queries) CrrLiveAgents(ctx context.Context, ttlSeconds float64) ([]CrrL
 	items := []CrrLiveAgentsRow{}
 	for rows.Next() {
 		var i CrrLiveAgentsRow
-		if err := rows.Scan(&i.AgentID, &i.Capacity, &i.Leased); err != nil {
+		if err := rows.Scan(
+			&i.AgentID,
+			&i.Capacity,
+			&i.NoAudio,
+			&i.Leased,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1395,15 +1401,17 @@ func (q *Queries) CrrTryLockNamed(ctx context.Context, name string) (bool, error
 const crrUpsertAgent = `-- name: CrrUpsertAgent :exec
 
 
-INSERT INTO crr_agents (agent_id, last_seen, rooms, capacity)
-VALUES ($1, now(), $2, $3)
-ON CONFLICT (agent_id) DO UPDATE SET last_seen = now(), rooms = EXCLUDED.rooms, capacity = EXCLUDED.capacity
+INSERT INTO crr_agents (agent_id, last_seen, rooms, capacity, no_audio)
+VALUES ($1, now(), $2, $3, $4)
+ON CONFLICT (agent_id) DO UPDATE SET last_seen = now(), rooms = EXCLUDED.rooms, capacity = EXCLUDED.capacity,
+    no_audio = EXCLUDED.no_audio
 `
 
 type CrrUpsertAgentParams struct {
 	AgentID  string
 	Rooms    int32
 	Capacity int32
+	NoAudio  bool
 }
 
 // The continuous recording pipeline (ADR-0181 stage 3b, internal/conversations): recorder agents
@@ -1411,6 +1419,11 @@ type CrrUpsertAgentParams struct {
 // queue (§5.1–5.2), summaries and retention (§7).
 // ---- Agents and leases (§4) ----
 func (q *Queries) CrrUpsertAgent(ctx context.Context, arg CrrUpsertAgentParams) error {
-	_, err := q.db.Exec(ctx, crrUpsertAgent, arg.AgentID, arg.Rooms, arg.Capacity)
+	_, err := q.db.Exec(ctx, crrUpsertAgent,
+		arg.AgentID,
+		arg.Rooms,
+		arg.Capacity,
+		arg.NoAudio,
+	)
 	return err
 }

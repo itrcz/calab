@@ -130,15 +130,34 @@ func TestAIMD(t *testing.T) {
 }
 
 func TestPickAgent(t *testing.T) {
+	modeA := wanted{audio: true}
 	agents := []sqlc.CrrLiveAgentsRow{{AgentID: "a", Capacity: 2, Leased: 2}, {AgentID: "b", Capacity: 0, Leased: 5}, {AgentID: "c", Capacity: 10, Leased: 3}}
-	if i := pickAgent(agents); agents[i].AgentID != "c" {
+	if i := pickAgent(agents, modeA); agents[i].AgentID != "c" {
 		t.Fatalf("picked %s", agents[i].AgentID)
 	}
-	if i := pickAgent(agents[:1]); i != -1 {
+	if i := pickAgent(agents[:1], modeA); i != -1 {
 		t.Fatal("a full agent was picked")
 	}
-	if i := pickAgent(agents[1:2]); i != 0 {
+	if i := pickAgent(agents[1:2], modeA); i != 0 {
 		t.Fatal("an unbounded agent was not picked")
+	}
+	// A meeting room goes only to a recorder that understands no_audio; a mode A room with a
+	// recording prefers one, and takes an older one when it is the only one.
+	if i := pickAgent(agents, wanted{speech: true}); i != -1 {
+		t.Fatal("a meeting room went to a recorder without no_audio")
+	}
+	mixed := []sqlc.CrrLiveAgentsRow{{AgentID: "old", Leased: 0}, {AgentID: "new", Leased: 4, NoAudio: true}}
+	if i := pickAgent(mixed, wanted{speech: true}); i != 1 {
+		t.Fatalf("meeting: picked %d", i)
+	}
+	if i := pickAgent(mixed, wanted{audio: true, speech: true}); i != 1 {
+		t.Fatalf("mode A with a recording: picked %d", i)
+	}
+	if i := pickAgent(mixed, modeA); i != 0 {
+		t.Fatalf("mode A: picked %d", i)
+	}
+	if i := pickAgent(mixed[:1], wanted{audio: true, speech: true}); i != 0 {
+		t.Fatal("mode A with a recording was left without the only recorder")
 	}
 }
 
