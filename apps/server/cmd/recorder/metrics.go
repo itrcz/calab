@@ -34,6 +34,7 @@ type metrics struct {
 	speakerUpdates                       prometheus.Counter
 	spoolBytes                           prometheus.Gauge
 	joins                                *prometheus.CounterVec
+	speechBatches                        *prometheus.CounterVec
 
 	// mirrors for the periodic log line
 	nPackets, nStored, nShort atomic.Int64
@@ -69,13 +70,18 @@ func newMetrics() *metrics {
 		Help: "Bytes in RECORDER_SPOOL_DIR."})
 	m.joins = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_room_joins_total",
 		Help: "Room joins by result."}, []string{"result"})
+	m.speechBatches = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_speech_batches_total",
+		Help: "Batches of speech times of recorded meetings (ADR-0181 addendum 2026-12-08) by result: sent, spooled, stale, rejected, spool_full, error."}, []string{"result"})
 	for _, c := range []prometheus.Collector{m.roomsRecording, m.tracksSubscribed, m.roomSeconds, m.speechSeconds,
-		m.gateSeconds, m.phrases, m.phraseSeconds, m.phraseBytes, m.packets, m.rtpEvents, m.speakerUpdates, m.spoolBytes, m.joins,
+		m.gateSeconds, m.phrases, m.phraseSeconds, m.phraseBytes, m.packets, m.rtpEvents, m.speakerUpdates, m.spoolBytes, m.joins, m.speechBatches,
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}), collectors.NewGoCollector()} {
 		f(c)
 	}
 	for _, r := range []string{"stored", "spooled", "short", "spool_full", "stale", "rejected", "error"} {
 		m.phrases.WithLabelValues(r)
+	}
+	for _, r := range []string{"sent", "spooled", "stale", "rejected", "spool_full", "error"} {
+		m.speechBatches.WithLabelValues(r)
 	}
 	m.pSpeech, m.pSilence = m.packets.WithLabelValues("speech"), m.packets.WithLabelValues("silence")
 	m.pLate, m.pMalformed = m.packets.WithLabelValues("late"), m.packets.WithLabelValues("malformed")

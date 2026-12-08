@@ -11,7 +11,10 @@
 //     identities to record) and takes them back; every phrase goes to
 //     PUT /api/internal/recorder/phrases/{id} (a uuidv7, idempotent). A phrase the API cannot
 //     take now waits in RECORDER_SPOOL_DIR and is sent again; 409 (stale) makes the recorder
-//     leave the room. The recorder knows no rights or workspaces.
+//     leave the room. The recorder knows no rights or workspaces. In a room with a recording in
+//     progress (the command's speech, ADR-0181 addendum 2026-12-08) it also reports who spoke when
+//     — POST /api/internal/recorder/speech/{id} every 5 s — and outside mode A (no_audio) only
+//     that: no phrase is sent (speech.go).
 //   - Prototype (stage 1, no API_URL): rooms by their LiveKit names (ws_<workspace>_room_<room>)
 //     from CRR_WORKSPACES / CRR_ROOMS, its own token from the LiveKit key, every phrase to
 //     RECORDER_SPOOL_DIR/<room>/<identity>/<ts>.ogg with a .json beside it — to measure the share
@@ -357,6 +360,9 @@ func (m *manager) shutdown(written <-chan struct{}) {
 	go func() { m.readers.Wait(); close(readers) }()
 	select {
 	case <-readers:
+		if m.api != nil {
+			m.flushSpeech() // the readers' last spans are in: to the spool
+		}
 		m.sendMu.Lock()
 		m.stopped = true
 		close(m.phrases)
