@@ -491,10 +491,14 @@ func TestRecordingCardAutoBackfill(t *testing.T) {
 	rec := func(msg string, auto bool) {
 		sqlExec(t, `INSERT INTO room_recordings (workspace_id, room_id, status, file, auto, message_id) VALUES ($1, $2, 'done', 'x.mp4', $3, $4)`, ws.GetId(), rid, auto, msg)
 	}
-	oldAuto, manual, flagged := card("bf1"), card("bf2"), card("bf3")
+	oldAuto, manual, flagged, orphan := card("bf1"), card("bf2"), card("bf3"), card("bf5")
 	rec(oldAuto, true)
 	rec(manual, false)
 	rec(flagged, true)
+	// A manual recording whose starter's account is gone: 00177 marked the row auto, but the card
+	// still names the starter — it is not an autorecord.
+	rec(orphan, true)
+	sqlExec(t, `UPDATE messages SET payload = '{"recording":{"recordingId":"r","startedBy":"0193a8c0-0000-7000-8000-000000000001"}}' WHERE id = $1`, orphan)
 	sqlExec(t, `UPDATE messages SET payload = '{"recording":{"recordingId":"r","auto":true}}' WHERE id = $1`, flagged)
 	copyID := send(t, o, rid, "x", "bf4").GetId()
 	sqlExec(t, `UPDATE messages SET kind = 'system', content = '', payload = '{"recording":{"recordingId":"r"}}', forwarded_from = $2, forward_sent_at = now() WHERE id = $1`, copyID, oldAuto)
@@ -517,7 +521,7 @@ func TestRecordingCardAutoBackfill(t *testing.T) {
 		}
 		return *v
 	}
-	if auto(oldAuto) != "true" || auto(copyID) != "true" || auto(flagged) != "true" || auto(manual) != "" {
-		t.Fatalf("backfill: old %q copy %q flagged %q manual %q", auto(oldAuto), auto(copyID), auto(flagged), auto(manual))
+	if auto(oldAuto) != "true" || auto(copyID) != "true" || auto(flagged) != "true" || auto(manual) != "" || auto(orphan) != "" {
+		t.Fatalf("backfill: old %q copy %q flagged %q manual %q orphan %q", auto(oldAuto), auto(copyID), auto(flagged), auto(manual), auto(orphan))
 	}
 }
