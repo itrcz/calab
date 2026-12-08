@@ -137,6 +137,7 @@ var botRouteGroups = []botRouteGroup{
 	{access: botPublic, why: "the room recorder (ADR-0181 §3): its own bearer token (RECORDER_AGENT_TOKEN), never a user's or a bot's", routes: []string{
 		"GET /api/internal/recorder-agent",
 		"PUT /api/internal/recorder/phrases/{id}",
+		"POST /api/internal/recorder/speech/{id}",
 	}},
 	{access: botPublic, why: "the SIP registration agent (ADR-0121): its own bearer token (SIPREG_AGENT_TOKEN), never a user's or a bot's", routes: []string{
 		"GET /api/internal/sipreg-agent",

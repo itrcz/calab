@@ -410,6 +410,7 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/internal/sipreg-agent":                                      scopePublic,
 	"GET /api/internal/recorder-agent":                                    scopePublic, // ADR-0181: RECORDER_AGENT_TOKEN
 	"PUT /api/internal/recorder/phrases/{id}":                             scopePublic, // ADR-0181: RECORDER_AGENT_TOKEN
+	"POST /api/internal/recorder/speech/{id}":                             scopePublic, // ADR-0181 addendum 2026-12-08: RECORDER_AGENT_TOKEN
 	"POST /api/rtc/webhook":                                               scopePublic,
 	"POST /api/sticker-packs/{id}/stickers":                               scopePack,
 	"POST /api/tasks/{id}/approval":                                       scopeTask,

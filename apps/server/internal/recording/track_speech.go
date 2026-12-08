@@ -11,6 +11,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
+	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 )
 
@@ -115,7 +116,9 @@ func (s *Service) nameSpeakers(ctx context.Context, rec sqlc.RoomRecording, segs
 	}
 	if out.Source != "" {
 		metricSpeechSource.WithLabelValues(out.Source).Inc()
-		if err := s.db.Q.SetRecordingSpeechSource(ctx, sqlc.SetRecordingSpeechSourceParams{ID: rec.ID, SpeechSource: out.Source}); err != nil {
+		if err := db.GuardExec(ctx, s.db, func(guarded *sqlc.Queries) error {
+			return guarded.SetRecordingSpeechSource(ctx, sqlc.SetRecordingSpeechSourceParams{ID: rec.ID, SpeechSource: out.Source})
+		}); err != nil {
 			slog.WarnContext(ctx, "recording: speech source", "recording", rec.ID, "err", err)
 		}
 	}
