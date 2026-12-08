@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"strconv"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/crr"
@@ -266,7 +268,10 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 	}
 	var key string
 	var opened uuid.UUID // a conversation this phrase opened (ROOM_CONVERSATION)
-	err = s.db.Tx(ctx, func(q *sqlc.Queries) error {
+	intake := func(q *sqlc.Queries) error {
+		// A retry after a deadlock: the previous attempt's object (maybe another conversation's key) goes.
+		s.dropObject(ctx, key)
+		key, created, opened = "", false, uuid.Nil
 		if err := q.CrrLockRoom(ctx, p.Room); err != nil {
 			return err
 		}
@@ -334,13 +339,10 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 		}
 		created = true
 		return nil
-	})
+	}
+	err = retryTx(ctx, func() error { return s.db.Tx(ctx, intake) })
 	if err != nil {
-		if key != "" { // stored, then the transaction failed: the next upload stores it again
-			if derr := s.store.Delete(context.WithoutCancel(ctx), key); derr != nil {
-				slog.WarnContext(ctx, "crr: orphan phrase audio", "key", key, "err", derr)
-			}
-		}
+		s.dropObject(ctx, key) // stored, then the transaction failed: the next upload stores it again
 		return false, err
 	}
 	if created {
@@ -351,6 +353,40 @@ func (s *Service) Intake(ctx context.Context, p Phrase) (created bool, err error
 		s.Notify(ctx, opened)
 	}
 	return created, nil
+}
+
+// dropObject deletes a phrase object whose transaction did not commit.
+func (s *Service) dropObject(ctx context.Context, key string) {
+	if key == "" {
+		return
+	}
+	if err := s.store.Delete(context.WithoutCancel(ctx), key); err != nil {
+		slog.WarnContext(ctx, "crr: orphan phrase audio", "key", key, "err", err)
+	}
+}
+
+// intakeAttempts bounds the tries of the intake transaction.
+var intakeAttempts = 3
+
+// retryTx repeats fn when PostgreSQL aborted its transaction as a deadlock victim (40P01) or on a
+// serialization failure (40001): the other side has committed or rolled back by then. The lock
+// order of Intake (room, then the workspace's quota row, then the conversation rows) avoids the
+// known cycles; the retry covers the ones nobody has met yet. Few tries, a jittered pause.
+func retryTx(ctx context.Context, fn func() error) error {
+	for attempt := 1; ; attempt++ {
+		err := fn()
+		var pg *pgconn.PgError
+		if err == nil || attempt >= intakeAttempts || !errors.As(err, &pg) || (pg.Code != "40P01" && pg.Code != "40001") {
+			return err
+		}
+		metricReceived.WithLabelValues("retried").Inc()
+		slog.WarnContext(ctx, "crr: phrase intake retried", "attempt", attempt, "err", err)
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(time.Duration(20+rand.IntN(80)) * time.Millisecond): //nolint:gosec // jitter
+		}
+	}
 }
 
 // conversationFor finds the room's conversation the phrase belongs to or opens one (ADR-0181 §5.4):
@@ -374,6 +410,12 @@ func (s *Service) conversationFor(ctx context.Context, q *sqlc.Queries, ws uuid.
 		return sqlc.CrrConversation{}, false, err
 	case !p.StartedAt.Before(open.LastSpeechAt) || p.end().Sub(open.StartedAt) > maxConversation:
 		// Newer than the open conversation's speech (beyond the gap, or past its 3 h): it ends.
+		// The workspace's quota row first: Reserve takes it later, then the conversation rows
+		// (attach), and so do retention and uploads; closing before it would hold a conversation
+		// row while waiting for the quota — a cycle with the sweeper's multi-row UPDATE.
+		if err := q.CrrLockQuota(ctx, ws); err != nil {
+			return sqlc.CrrConversation{}, false, err
+		}
 		if err := q.CrrCloseConversation(ctx, open.ID); err != nil {
 			return sqlc.CrrConversation{}, false, err
 		}

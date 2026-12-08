@@ -104,6 +104,11 @@ SELECT * FROM crr_room_leases WHERE room_id = $1;
 -- Serializes the intake of one room's phrases (conversation choice).
 SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg('room_id')::uuid::text, 81));
 
+-- name: CrrLockQuota :exec
+-- The workspace's quota row, locked before any conversation row an intake writes: the order of
+-- Reserve (quota) then the attach (conversation), of retention and of uploads.
+SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE;
+
 -- name: CrrPhraseExists :one
 SELECT EXISTS (SELECT 1 FROM crr_phrases WHERE id = sqlc.arg('id') AND started_at = sqlc.arg('started_at')) AS found;
 
