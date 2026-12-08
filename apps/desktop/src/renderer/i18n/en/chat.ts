@@ -37,6 +37,7 @@ export const enChat: DictShape<typeof ruChat> = {
   'contact.sharedMine': 'You shared your contact with {bot}: {fields}',
   'contact.sharedOther': '{name} shared their contact with {bot}: {fields}',
   'contact.preview': 'Contact sent to bot',
+  'rec.autoSkipped': 'Recording did not start: all slots are busy',
   // feed
   'chat.today': 'Today',
   'chat.yesterday': 'Yesterday',

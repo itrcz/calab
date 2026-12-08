@@ -95,6 +95,35 @@ func autoKey(room uuid.UUID) string { return redisx.Key("rec:auto:" + room.Strin
 // autoFailedKey spaces the «автозапись не удалась» events of a room.
 func autoFailedKey(room uuid.UUID) string { return redisx.Key("rec:autofail:" + room.String()) }
 
+// autoNoSlotKey marks that the chat line «Запись не началась» of this call (its start time keys
+// it, so the next call is a new session) is posted.
+func autoNoSlotKey(room uuid.UUID, call time.Time) string {
+	return redisx.Key("rec:autonoslot:" + room.String() + ":" + strconv.FormatInt(call.UnixMilli(), 10))
+}
+
+// postNoSlot writes the chat line «Запись не началась: все слоты заняты» — once per call: the
+// retries a minute later stay silent. The line is best effort: a failure is only logged.
+func (s *Service) postNoSlot(ctx context.Context, wsID, rid uuid.UUID, call time.Time) {
+	if s.system == nil {
+		return
+	}
+	set := s.redis.B().Set().Key(autoNoSlotKey(rid, call)).Value(s.token).Nx().Ex(24 * time.Hour).Build()
+	if err := s.redis.Do(ctx, set).Error(); rueidis.IsRedisNil(err) {
+		return
+	} else if err != nil {
+		slog.WarnContext(ctx, "recording: no-slot line mark", "room", rid, "err", err)
+		return
+	}
+	author, ok := s.roomAuthor(ctx, rid, wsID)
+	if !ok {
+		return
+	}
+	card := &v1.SystemMessage{Payload: &v1.SystemMessage_AutorecordSkipped{AutorecordSkipped: &v1.AutorecordSkippedCard{Reason: v1.AutorecordSkipReason_AUTORECORD_SKIP_REASON_NO_SLOT}}}
+	if _, err := s.system.Post(ctx, wsID, rid, author, card); err != nil {
+		slog.WarnContext(ctx, "recording: post no-slot line", "room", rid, "err", err)
+	}
+}
+
 // PersonJoined is told that a person entered the call of a room (participant_joined, rtc): a
 // room with the meeting autorecord may start recording now. The start (the egress takes a few
 // seconds) runs off the webhook.
@@ -254,6 +283,7 @@ func (s *Service) AutoStart(ctx context.Context, rid uuid.UUID) (string, error) 
 		// «нет свободных слотов» where the recording state is, until a recording starts or the
 		// attempts stop coming (the next one is a minute away).
 		s.publish(ctx, &v1.RoomRecording{WorkspaceId: wsID.String(), RoomId: rid.String(), State: v1.RoomRecordingState_ROOM_RECORDING_STATE_NO_SLOT})
+		s.postNoSlot(ctx, wsID, rid, since)
 		return AutoNoSlot, nil
 	case err != nil:
 		return "", err

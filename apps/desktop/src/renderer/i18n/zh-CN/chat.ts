@@ -37,6 +37,7 @@ export const zhChat: DictShape<typeof enChat> = {
   'contact.sharedMine': '你已与 {bot} 分享联系方式：{fields}',
   'contact.sharedOther': '{name} 已与 {bot} 分享联系方式：{fields}',
   'contact.preview': '联系方式已发送给机器人',
+  'rec.autoSkipped': '录制未开始：所有名额已占满',
   // feed
   'chat.today': '今天',
   'chat.yesterday': '昨天',

@@ -284,6 +284,7 @@ import {
   RecordingCardSchema,
   ForwardSchema,
   BirthdaySchema,
+  AutorecordSkipReason,
   RecordingStatus,
   RoomRecordingSchema,
   GetSipSettingsResponseSchema,
@@ -966,6 +967,8 @@ export interface MockServer {
     /** A forwarded copy (ADR-0033): posted by `by`, marked «Переслано от» `authorId`. */
     forward?: MockForward & { by: string };
   }): Message;
+  /** ADR-0181 §2: the server's chat line «Запись не началась: все слоты заняты» (SYSTEM message, MESSAGE_CREATE) in `roomId`, by the room's organizer. */
+  injectAutorecordSkipped(roomId: string, byUserId: string): Message;
   /** Moves a card on (MESSAGE_UPDATE), like the server's upload worker. */
   updateRecordingCard(messageId: string, patch: RecordingCardPatch): void;
   /**
@@ -1165,6 +1168,7 @@ export async function startMockServer(opts: MockServerOptions = {}): Promise<Moc
     holdSipContacts: () => impl.holdSipContacts(),
     advanceSipPersonal: (st, r) => impl.advanceSipPersonal(st, r),
     injectRecordingCard: (a) => impl.injectRecordingCard(a),
+    injectAutorecordSkipped: (r, by) => impl.injectAutorecordSkipped(r, by),
     updateRecordingCard: (id, patch) => impl.updateRecordingCard(id, patch),
     setBirthday: (u, b, card) => impl.setBirthday(u, b, card),
     setBirthdayHidden: (u, hidden) => impl.setBirthdayHidden(u, hidden),
@@ -8124,6 +8128,25 @@ class MockImpl {
     list.push(msg);
     this.state.messages.set(room.id, list);
     this.toWorkspace(room.workspaceId, { event: { case: 'messageCreate', value: { workspaceId: room.workspaceId, message: msg } } }, room.id);
+  }
+
+  injectAutorecordSkipped(roomId: string, byUserId: string): Message {
+    const room = this.state.rooms.get(roomId);
+    if (!room) throw notFound('room not found');
+    const list = this.state.messages.get(room.id) ?? [];
+    const msg = create(MessageSchema, {
+      id: nextId(this.state, 'message'),
+      roomId: room.id,
+      authorId: byUserId,
+      content: '',
+      kind: MessageKind.SYSTEM,
+      system: { payload: { case: 'autorecordSkipped', value: { reason: AutorecordSkipReason.NO_SLOT } } },
+      createdAt: tick(this.state),
+    });
+    list.push(msg);
+    this.state.messages.set(room.id, list);
+    this.toWorkspace(room.workspaceId, { event: { case: 'messageCreate', value: { workspaceId: room.workspaceId, message: msg } } }, room.id);
+    return msg;
   }
 
   injectRecordingCard(a: {

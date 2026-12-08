@@ -22,7 +22,7 @@ import type { Message as Message$1 } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/message.proto.
  */
 export const file_calaba_v1_message: GenFile = /*@__PURE__*/
-  fileDesc("ChdjYWxhYmEvdjEvbWVzc2FnZS5wcm90bxIJY2FsYWJhLnYxItkFCgdNZXNzYWdlEgoKAmlkGAEgASgJEg8KB3Jvb21faWQYAiABKAkSEQoJYXV0aG9yX2lkGAMgASgJEg8KB2NvbnRlbnQYBCABKAkSKAoLYXR0YWNobWVudHMYBSADKAsyEy5jYWxhYmEudjEuRmlsZU1ldGESEwoLcmVwbHlfdG9faWQYBiABKAkSDQoFbm9uY2UYByABKAkSLgoKY3JlYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJZWRpdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBImCglyZWFjdGlvbnMYCiADKAsyEy5jYWxhYmEudjEuUmVhY3Rpb24SLQoJcGlubmVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglwaW5uZWRfYnkYDCABKAkSFQoNZW1iZWRzX2hpZGRlbhgNIAEoCBIkCgRraW5kGA4gASgOMhYuY2FsYWJhLnYxLk1lc3NhZ2VLaW5kEigKBnN5c3RlbRgPIAEoCzIYLmNhbGFiYS52MS5TeXN0ZW1NZXNzYWdlEiMKB3N0aWNrZXIYECABKAsyEi5jYWxhYmEudjEuU3RpY2tlchIqCgdjb21tYW5kGB4gASgLMhkuY2FsYWJhLnYxLk1lc3NhZ2VDb21tYW5kEiMKB2ZvcndhcmQYESABKAsyEi5jYWxhYmEudjEuRm9yd2FyZBIyCg9pbmxpbmVfa2V5Ym9hcmQYEiABKAsyGS5jYWxhYmEudjEuSW5saW5lS2V5Ym9hcmQSGQoRa2V5Ym9hcmRfcmV2aXNpb24YEyABKAQSEgoKdmlhX2JvdF9pZBgUIAEoCRILCgN2aWEYFiABKAkSKQoHcmVhZF9ieRgVIAMoCzIYLmNhbGFiYS52MS5NZXNzYWdlUmVhZGVyIk0KDU1lc3NhZ2VSZWFkZXISDwoHdXNlcl9pZBgBIAEoCRIrCgdyZWFkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJHChpMaXN0TWVzc2FnZVJlYWRlcnNSZXNwb25zZRIpCgdyZWFkZXJzGAEgAygLMhguY2FsYWJhLnYxLk1lc3NhZ2VSZWFkZXIibgoHRm9yd2FyZBIRCglhdXRob3JfaWQYASABKAkSDwoHcm9vbV9pZBgCIAEoCRISCgptZXNzYWdlX2lkGAMgASgJEisKB3NlbnRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkEKDk1lc3NhZ2VDb21tYW5kEhMKC2JvdF91c2VyX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEYXJncxgDIAEoCSLlAgoNU3lzdGVtTWVzc2FnZRItCglyZWNvcmRpbmcYASABKAsyGC5jYWxhYmEudjEuUmVjb3JkaW5nQ2FyZEgAEisKCGJpcnRoZGF5GAIgASgLMhcuY2FsYWJhLnYxLkJpcnRoZGF5Q2FyZEgAEiMKBGNhbGwYAyABKAsyEy5jYWxhYmEudjEuQ2FsbENhcmRIABIxCgthY2hpZXZlbWVudBgEIAEoCzIaLmNhbGFiYS52MS5BY2hpZXZlbWVudENhcmRIABIvCgphdXRvbWF0aW9uGAUgASgLMhkuY2FsYWJhLnYxLkF1dG9tYXRpb25DYXJkSAASLAoJcm9vbV9pY29uGAYgASgLMhcuY2FsYWJhLnYxLlJvb21JY29uQ2FyZEgAEjYKDmNvbnRhY3Rfc2hhcmVkGAcgASgLMhwuY2FsYWJhLnYxLkNvbnRhY3RTaGFyZWRDYXJkSABCCQoHcGF5bG9hZCJ4ChFDb250YWN0U2hhcmVkQ2FyZBITCgtib3RfdXNlcl9pZBgBIAEoCRInCgZmaWVsZHMYAiADKA4yFy5jYWxhYmEudjEuQ29udGFjdEZpZWxkEhIKCm1lc3NhZ2VfaWQYAyABKAkSEQoJYnV0dG9uX2lkGAQgASgJIh8KDFJvb21JY29uQ2FyZBIPCgdmaWxlX2lkGAEgASgJImUKDkF1dG9tYXRpb25DYXJkEhAKCGJvYXJkX2lkGAEgASgJEg8KB3Rhc2tfaWQYAiABKAkSDwoHcnVsZV9pZBgDIAEoCRIRCglydWxlX25hbWUYBCABKAkSDAoEdGV4dBgFIAEoCSIqCgxCaXJ0aGRheUNhcmQSCwoDZGF5GAEgASgNEg0KBW1vbnRoGAIgASgNIl0KD0FjaGlldmVtZW50Q2FyZBIWCg5hY2hpZXZlbWVudF9pZBgBIAEoCRIQCghncmFudF9pZBgCIAEoCRIMCgRub3RlGAMgASgJEhIKCmdyYW50ZWRfYnkYBCABKAkiNAoIUmVhY3Rpb24SDQoFZW1vamkYASABKAkSDQoFY291bnQYAiABKA0SCgoCbWUYAyABKAgiTQoZTGlzdFJlYWN0aW9uVXNlcnNSZXNwb25zZRIeCgV1c2VycxgBIAMoCzIPLmNhbGFiYS52MS5Vc2VyEhAKCGhhc19tb3JlGAIgASgIImwKFExpc3RNZXNzYWdlc1Jlc3BvbnNlEiQKCG1lc3NhZ2VzGAEgAygLMhIuY2FsYWJhLnYxLk1lc3NhZ2USEAoIaGFzX21vcmUYAiABKAgSHAoUcGVlcl9yZWFkX21lc3NhZ2VfaWQYAyABKAkiqwEKFENyZWF0ZU1lc3NhZ2VSZXF1ZXN0Eg8KB2NvbnRlbnQYASABKAkSFgoOYXR0YWNobWVudF9pZHMYAiADKAkSEwoLcmVwbHlfdG9faWQYAyABKAkSDQoFbm9uY2UYBCABKAkSEgoKc3RpY2tlcl9pZBgFIAEoCRIyCg9pbmxpbmVfa2V5Ym9hcmQYBiABKAsyGS5jYWxhYmEudjEuSW5saW5lS2V5Ym9hcmQiPAoVQ3JlYXRlTWVzc2FnZVJlc3BvbnNlEiMKB21lc3NhZ2UYASABKAsyEi5jYWxhYmEudjEuTWVzc2FnZSJ1ChRVcGRhdGVNZXNzYWdlUmVxdWVzdBIPCgdjb250ZW50GAEgASgJEjIKD2lubGluZV9rZXlib2FyZBgCIAEoCzIZLmNhbGFiYS52MS5JbmxpbmVLZXlib2FyZBIYChBwcmVzZXJ2ZV9jb250ZW50GAMgASgIIjwKFVVwZGF0ZU1lc3NhZ2VSZXNwb25zZRIjCgdtZXNzYWdlGAEgASgLMhIuY2FsYWJhLnYxLk1lc3NhZ2UiKwoVRm9yd2FyZE1lc3NhZ2VSZXF1ZXN0EhIKCnRvX3Jvb21faWQYASABKAkiPQoWRm9yd2FyZE1lc3NhZ2VSZXNwb25zZRIjCgdtZXNzYWdlGAEgASgLMhIuY2FsYWJhLnYxLk1lc3NhZ2UiKAoWU2V0RW1iZWRzSGlkZGVuUmVxdWVzdBIOCgZoaWRkZW4YASABKAgiOgoWVXBkYXRlUmVhZFN0YXRlUmVxdWVzdBISCgptZXNzYWdlX2lkGAEgASgJEgwKBHNlZW4YAiABKAgiVgoOSW5saW5lS2V5Ym9hcmQSKgoEcm93cxgBIAMoCzIcLmNhbGFiYS52MS5JbmxpbmVLZXlib2FyZFJvdxIYChBhbGxvd2VkX3VzZXJfaWRzGAIgAygJIj0KEUlubGluZUtleWJvYXJkUm93EigKB2J1dHRvbnMYASADKAsyFy5jYWxhYmEudjEuSW5saW5lQnV0dG9uIq0BCgxJbmxpbmVCdXR0b24SCgoCaWQYASABKAkSDQoFbGFiZWwYAiABKAkSDAoEZGF0YRgDIAEoCRIQCghkaXNhYmxlZBgEIAEoCBIpCgRraW5kGAUgASgOMhsuY2FsYWJhLnYxLklubGluZUJ1dHRvbktpbmQSJwoGZmllbGRzGAYgAygOMhcuY2FsYWJhLnYxLkNvbnRhY3RGaWVsZBIOCgZyZWFzb24YByABKAkiXgofQ3JlYXRlTWVzc2FnZUludGVyYWN0aW9uUmVxdWVzdBIRCglidXR0b25faWQYASABKAkSGQoRa2V5Ym9hcmRfcmV2aXNpb24YAiABKAQSDQoFbm9uY2UYAyABKAkiOgogQ3JlYXRlTWVzc2FnZUludGVyYWN0aW9uUmVzcG9uc2USFgoOaW50ZXJhY3Rpb25faWQYASABKAki5gEKC0JvdENhbGxiYWNrEgoKAmlkGAEgASgJEhMKC2JvdF91c2VyX2lkGAIgASgJEg8KB3VzZXJfaWQYAyABKAkSFAoMd29ya3NwYWNlX2lkGAQgASgJEg8KB3Jvb21faWQYBSABKAkSEgoKbWVzc2FnZV9pZBgGIAEoCRIRCglidXR0b25faWQYByABKAkSDAoEZGF0YRgIIAEoCRIZChFrZXlib2FyZF9yZXZpc2lvbhgJIAEoBBIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ2ChRTaGFyZUNvbnRhY3RSZXNwb25zZRIQCghzaGFyZV9pZBgBIAEoCRInCgZmaWVsZHMYAiADKA4yFy5jYWxhYmEudjEuQ29udGFjdEZpZWxkEiMKB21lc3NhZ2UYAyABKAsyEi5jYWxhYmEudjEuTWVzc2FnZSLDAgoNQ29udGFjdFNoYXJlZBIKCgJpZBgBIAEoCRITCgtib3RfdXNlcl9pZBgCIAEoCRIPCgd1c2VyX2lkGAMgASgJEhQKDGRpc3BsYXlfbmFtZRgEIAEoCRINCgVwaG9uZRgFIAEoCRIWCg5waG9uZV92ZXJpZmllZBgGIAEoCBINCgVlbWFpbBgHIAEoCRIWCg5lbWFpbF92ZXJpZmllZBgIIAEoCBItCglzaGFyZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3Jvb21faWQYCiABKAkSEgoKbWVzc2FnZV9pZBgLIAEoCRIRCglidXR0b25faWQYDCABKAkSDAoEZGF0YRgNIAEoCRInCgZmaWVsZHMYDiADKA4yFy5jYWxhYmEudjEuQ29udGFjdEZpZWxkImIKHExpc3RCb3RDb250YWN0U2hhcmVzUmVzcG9uc2USMAoHZW50cmllcxgBIAMoCzIfLmNhbGFiYS52MS5Cb3RDb250YWN0U2hhcmVFbnRyeRIQCghoYXNfbW9yZRgCIAEoCCKgAQoUQm90Q29udGFjdFNoYXJlRW50cnkSCgoCaWQYASABKAkSEwoLYm90X3VzZXJfaWQYAiABKAkSDwoHdXNlcl9pZBgDIAEoCRInCgZmaWVsZHMYBCADKA4yFy5jYWxhYmEudjEuQ29udGFjdEZpZWxkEi0KCXNoYXJlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAqRAoLTWVzc2FnZUtpbmQSHAoYTUVTU0FHRV9LSU5EX1VOU1BFQ0lGSUVEEAASFwoTTUVTU0FHRV9LSU5EX1NZU1RFTRABKl4KEElubGluZUJ1dHRvbktpbmQSIgoeSU5MSU5FX0JVVFRPTl9LSU5EX1VOU1BFQ0lGSUVEEAASJgoiSU5MSU5FX0JVVFRPTl9LSU5EX1JFUVVFU1RfQ09OVEFDVBABKl8KDENvbnRhY3RGaWVsZBIdChlDT05UQUNUX0ZJRUxEX1VOU1BFQ0lGSUVEEAASFwoTQ09OVEFDVF9GSUVMRF9QSE9ORRABEhcKE0NPTlRBQ1RfRklFTERfRU1BSUwQAkKaAQoNY29tLmNhbGFiYS52MUIMTWVzc2FnZVByb3RvUAFaNmdpdGh1Yi5jb20vY2FsYWJhL2NhbGFiYS9zZXJ2ZXIvZ2VuL2NhbGFiYS92MTtjYWxhYmF2MaICA0NYWKoCCUNhbGFiYS5WMcoCCUNhbGFiYVxWMeICFUNhbGFiYVxWMVxHUEJNZXRhZGF0YeoCCkNhbGFiYTo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_calaba_v1_call, file_calaba_v1_file, file_calaba_v1_recording, file_calaba_v1_sticker, file_calaba_v1_user]);
+  fileDesc("ChdjYWxhYmEvdjEvbWVzc2FnZS5wcm90bxIJY2FsYWJhLnYxItkFCgdNZXNzYWdlEgoKAmlkGAEgASgJEg8KB3Jvb21faWQYAiABKAkSEQoJYXV0aG9yX2lkGAMgASgJEg8KB2NvbnRlbnQYBCABKAkSKAoLYXR0YWNobWVudHMYBSADKAsyEy5jYWxhYmEudjEuRmlsZU1ldGESEwoLcmVwbHlfdG9faWQYBiABKAkSDQoFbm9uY2UYByABKAkSLgoKY3JlYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLQoJZWRpdGVkX2F0GAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBImCglyZWFjdGlvbnMYCiADKAsyEy5jYWxhYmEudjEuUmVhY3Rpb24SLQoJcGlubmVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIRCglwaW5uZWRfYnkYDCABKAkSFQoNZW1iZWRzX2hpZGRlbhgNIAEoCBIkCgRraW5kGA4gASgOMhYuY2FsYWJhLnYxLk1lc3NhZ2VLaW5kEigKBnN5c3RlbRgPIAEoCzIYLmNhbGFiYS52MS5TeXN0ZW1NZXNzYWdlEiMKB3N0aWNrZXIYECABKAsyEi5jYWxhYmEudjEuU3RpY2tlchIqCgdjb21tYW5kGB4gASgLMhkuY2FsYWJhLnYxLk1lc3NhZ2VDb21tYW5kEiMKB2ZvcndhcmQYESABKAsyEi5jYWxhYmEudjEuRm9yd2FyZBIyCg9pbmxpbmVfa2V5Ym9hcmQYEiABKAsyGS5jYWxhYmEudjEuSW5saW5lS2V5Ym9hcmQSGQoRa2V5Ym9hcmRfcmV2aXNpb24YEyABKAQSEgoKdmlhX2JvdF9pZBgUIAEoCRILCgN2aWEYFiABKAkSKQoHcmVhZF9ieRgVIAMoCzIYLmNhbGFiYS52MS5NZXNzYWdlUmVhZGVyIk0KDU1lc3NhZ2VSZWFkZXISDwoHdXNlcl9pZBgBIAEoCRIrCgdyZWFkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJHChpMaXN0TWVzc2FnZVJlYWRlcnNSZXNwb25zZRIpCgdyZWFkZXJzGAEgAygLMhguY2FsYWJhLnYxLk1lc3NhZ2VSZWFkZXIibgoHRm9yd2FyZBIRCglhdXRob3JfaWQYASABKAkSDwoHcm9vbV9pZBgCIAEoCRISCgptZXNzYWdlX2lkGAMgASgJEisKB3NlbnRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIkEKDk1lc3NhZ2VDb21tYW5kEhMKC2JvdF91c2VyX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEYXJncxgDIAEoCSKlAwoNU3lzdGVtTWVzc2FnZRItCglyZWNvcmRpbmcYASABKAsyGC5jYWxhYmEudjEuUmVjb3JkaW5nQ2FyZEgAEisKCGJpcnRoZGF5GAIgASgLMhcuY2FsYWJhLnYxLkJpcnRoZGF5Q2FyZEgAEiMKBGNhbGwYAyABKAsyEy5jYWxhYmEudjEuQ2FsbENhcmRIABIxCgthY2hpZXZlbWVudBgEIAEoCzIaLmNhbGFiYS52MS5BY2hpZXZlbWVudENhcmRIABIvCgphdXRvbWF0aW9uGAUgASgLMhkuY2FsYWJhLnYxLkF1dG9tYXRpb25DYXJkSAASLAoJcm9vbV9pY29uGAYgASgLMhcuY2FsYWJhLnYxLlJvb21JY29uQ2FyZEgAEjYKDmNvbnRhY3Rfc2hhcmVkGAcgASgLMhwuY2FsYWJhLnYxLkNvbnRhY3RTaGFyZWRDYXJkSAASPgoSYXV0b3JlY29yZF9za2lwcGVkGAggASgLMiAuY2FsYWJhLnYxLkF1dG9yZWNvcmRTa2lwcGVkQ2FyZEgAQgkKB3BheWxvYWQiSAoVQXV0b3JlY29yZFNraXBwZWRDYXJkEi8KBnJlYXNvbhgBIAEoDjIfLmNhbGFiYS52MS5BdXRvcmVjb3JkU2tpcFJlYXNvbiJ4ChFDb250YWN0U2hhcmVkQ2FyZBITCgtib3RfdXNlcl9pZBgBIAEoCRInCgZmaWVsZHMYAiADKA4yFy5jYWxhYmEudjEuQ29udGFjdEZpZWxkEhIKCm1lc3NhZ2VfaWQYAyABKAkSEQoJYnV0dG9uX2lkGAQgASgJIh8KDFJvb21JY29uQ2FyZBIPCgdmaWxlX2lkGAEgASgJImUKDkF1dG9tYXRpb25DYXJkEhAKCGJvYXJkX2lkGAEgASgJEg8KB3Rhc2tfaWQYAiABKAkSDwoHcnVsZV9pZBgDIAEoCRIRCglydWxlX25hbWUYBCABKAkSDAoEdGV4dBgFIAEoCSIqCgxCaXJ0aGRheUNhcmQSCwoDZGF5GAEgASgNEg0KBW1vbnRoGAIgASgNIl0KD0FjaGlldmVtZW50Q2FyZBIWCg5hY2hpZXZlbWVudF9pZBgBIAEoCRIQCghncmFudF9pZBgCIAEoCRIMCgRub3RlGAMgASgJEhIKCmdyYW50ZWRfYnkYBCABKAkiNAoIUmVhY3Rpb24SDQoFZW1vamkYASABKAkSDQoFY291bnQYAiABKA0SCgoCbWUYAyABKAgiTQoZTGlzdFJlYWN0aW9uVXNlcnNSZXNwb25zZRIeCgV1c2VycxgBIAMoCzIPLmNhbGFiYS52MS5Vc2VyEhAKCGhhc19tb3JlGAIgASgIImwKFExpc3RNZXNzYWdlc1Jlc3BvbnNlEiQKCG1lc3NhZ2VzGAEgAygLMhIuY2FsYWJhLnYxLk1lc3NhZ2USEAoIaGFzX21vcmUYAiABKAgSHAoUcGVlcl9yZWFkX21lc3NhZ2VfaWQYAyABKAkiqwEKFENyZWF0ZU1lc3NhZ2VSZXF1ZXN0Eg8KB2NvbnRlbnQYASABKAkSFgoOYXR0YWNobWVudF9pZHMYAiADKAkSEwoLcmVwbHlfdG9faWQYAyABKAkSDQoFbm9uY2UYBCABKAkSEgoKc3RpY2tlcl9pZBgFIAEoCRIyCg9pbmxpbmVfa2V5Ym9hcmQYBiABKAsyGS5jYWxhYmEudjEuSW5saW5lS2V5Ym9hcmQiPAoVQ3JlYXRlTWVzc2FnZVJlc3BvbnNlEiMKB21lc3NhZ2UYASABKAsyEi5jYWxhYmEudjEuTWVzc2FnZSJ1ChRVcGRhdGVNZXNzYWdlUmVxdWVzdBIPCgdjb250ZW50GAEgASgJEjIKD2lubGluZV9rZXlib2FyZBgCIAEoCzIZLmNhbGFiYS52MS5JbmxpbmVLZXlib2FyZBIYChBwcmVzZXJ2ZV9jb250ZW50GAMgASgIIjwKFVVwZGF0ZU1lc3NhZ2VSZXNwb25zZRIjCgdtZXNzYWdlGAEgASgLMhIuY2FsYWJhLnYxLk1lc3NhZ2UiKwoVRm9yd2FyZE1lc3NhZ2VSZXF1ZXN0EhIKCnRvX3Jvb21faWQYASABKAkiPQoWRm9yd2FyZE1lc3NhZ2VSZXNwb25zZRIjCgdtZXNzYWdlGAEgASgLMhIuY2FsYWJhLnYxLk1lc3NhZ2UiKAoWU2V0RW1iZWRzSGlkZGVuUmVxdWVzdBIOCgZoaWRkZW4YASABKAgiOgoWVXBkYXRlUmVhZFN0YXRlUmVxdWVzdBISCgptZXNzYWdlX2lkGAEgASgJEgwKBHNlZW4YAiABKAgiVgoOSW5saW5lS2V5Ym9hcmQSKgoEcm93cxgBIAMoCzIcLmNhbGFiYS52MS5JbmxpbmVLZXlib2FyZFJvdxIYChBhbGxvd2VkX3VzZXJfaWRzGAIgAygJIj0KEUlubGluZUtleWJvYXJkUm93EigKB2J1dHRvbnMYASADKAsyFy5jYWxhYmEudjEuSW5saW5lQnV0dG9uIq0BCgxJbmxpbmVCdXR0b24SCgoCaWQYASABKAkSDQoFbGFiZWwYAiABKAkSDAoEZGF0YRgDIAEoCRIQCghkaXNhYmxlZBgEIAEoCBIpCgRraW5kGAUgASgOMhsuY2FsYWJhLnYxLklubGluZUJ1dHRvbktpbmQSJwoGZmllbGRzGAYgAygOMhcuY2FsYWJhLnYxLkNvbnRhY3RGaWVsZBIOCgZyZWFzb24YByABKAkiXgofQ3JlYXRlTWVzc2FnZUludGVyYWN0aW9uUmVxdWVzdBIRCglidXR0b25faWQYASABKAkSGQoRa2V5Ym9hcmRfcmV2aXNpb24YAiABKAQSDQoFbm9uY2UYAyABKAkiOgogQ3JlYXRlTWVzc2FnZUludGVyYWN0aW9uUmVzcG9uc2USFgoOaW50ZXJhY3Rpb25faWQYASABKAki5gEKC0JvdENhbGxiYWNrEgoKAmlkGAEgASgJEhMKC2JvdF91c2VyX2lkGAIgASgJEg8KB3VzZXJfaWQYAyABKAkSFAoMd29ya3NwYWNlX2lkGAQgASgJEg8KB3Jvb21faWQYBSABKAkSEgoKbWVzc2FnZV9pZBgGIAEoCRIRCglidXR0b25faWQYByABKAkSDAoEZGF0YRgIIAEoCRIZChFrZXlib2FyZF9yZXZpc2lvbhgJIAEoBBIuCgpjcmVhdGVkX2F0GAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ2ChRTaGFyZUNvbnRhY3RSZXNwb25zZRIQCghzaGFyZV9pZBgBIAEoCRInCgZmaWVsZHMYAiADKA4yFy5jYWxhYmEudjEuQ29udGFjdEZpZWxkEiMKB21lc3NhZ2UYAyABKAsyEi5jYWxhYmEudjEuTWVzc2FnZSLDAgoNQ29udGFjdFNoYXJlZBIKCgJpZBgBIAEoCRITCgtib3RfdXNlcl9pZBgCIAEoCRIPCgd1c2VyX2lkGAMgASgJEhQKDGRpc3BsYXlfbmFtZRgEIAEoCRINCgVwaG9uZRgFIAEoCRIWCg5waG9uZV92ZXJpZmllZBgGIAEoCBINCgVlbWFpbBgHIAEoCRIWCg5lbWFpbF92ZXJpZmllZBgIIAEoCBItCglzaGFyZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3Jvb21faWQYCiABKAkSEgoKbWVzc2FnZV9pZBgLIAEoCRIRCglidXR0b25faWQYDCABKAkSDAoEZGF0YRgNIAEoCRInCgZmaWVsZHMYDiADKA4yFy5jYWxhYmEudjEuQ29udGFjdEZpZWxkImIKHExpc3RCb3RDb250YWN0U2hhcmVzUmVzcG9uc2USMAoHZW50cmllcxgBIAMoCzIfLmNhbGFiYS52MS5Cb3RDb250YWN0U2hhcmVFbnRyeRIQCghoYXNfbW9yZRgCIAEoCCKgAQoUQm90Q29udGFjdFNoYXJlRW50cnkSCgoCaWQYASABKAkSEwoLYm90X3VzZXJfaWQYAiABKAkSDwoHdXNlcl9pZBgDIAEoCRInCgZmaWVsZHMYBCADKA4yFy5jYWxhYmEudjEuQ29udGFjdEZpZWxkEi0KCXNoYXJlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAqRAoLTWVzc2FnZUtpbmQSHAoYTUVTU0FHRV9LSU5EX1VOU1BFQ0lGSUVEEAASFwoTTUVTU0FHRV9LSU5EX1NZU1RFTRABKmIKFEF1dG9yZWNvcmRTa2lwUmVhc29uEiYKIkFVVE9SRUNPUkRfU0tJUF9SRUFTT05fVU5TUEVDSUZJRUQQABIiCh5BVVRPUkVDT1JEX1NLSVBfUkVBU09OX05PX1NMT1QQASpeChBJbmxpbmVCdXR0b25LaW5kEiIKHklOTElORV9CVVRUT05fS0lORF9VTlNQRUNJRklFRBAAEiYKIklOTElORV9CVVRUT05fS0lORF9SRVFVRVNUX0NPTlRBQ1QQASpfCgxDb250YWN0RmllbGQSHQoZQ09OVEFDVF9GSUVMRF9VTlNQRUNJRklFRBAAEhcKE0NPTlRBQ1RfRklFTERfUEhPTkUQARIXChNDT05UQUNUX0ZJRUxEX0VNQUlMEAJCmgEKDWNvbS5jYWxhYmEudjFCDE1lc3NhZ2VQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_calaba_v1_call, file_calaba_v1_file, file_calaba_v1_recording, file_calaba_v1_sticker, file_calaba_v1_user]);
 
 /**
  * @generated from message calaba.v1.Message
@@ -385,6 +385,14 @@ export type SystemMessage = Message$1<"calaba.v1.SystemMessage"> & {
      */
     value: ContactSharedCard;
     case: "contactShared";
+  } | {
+    /**
+     * the meeting autorecord found no free slot (ADR-0181 §2)
+     *
+     * @generated from field: calaba.v1.AutorecordSkippedCard autorecord_skipped = 8;
+     */
+    value: AutorecordSkippedCard;
+    case: "autorecordSkipped";
   } | { case: undefined; value?: undefined };
 };
 
@@ -394,6 +402,28 @@ export type SystemMessage = Message$1<"calaba.v1.SystemMessage"> & {
  */
 export const SystemMessageSchema: GenMessage<SystemMessage> = /*@__PURE__*/
   messageDesc(file_calaba_v1_message, 5);
+
+/**
+ * «Запись не началась: все слоты заняты»: posted once per call by the server when the meeting
+ * autorecord (ADR-0181 §2, mode B) finds no free recording slot (RECORDING_MAX_CONCURRENT); the
+ * retries a minute later stay silent. The author is the room's creator (else the workspace
+ * owner). No notification, no sound. Clients that do not know it show nothing.
+ *
+ * @generated from message calaba.v1.AutorecordSkippedCard
+ */
+export type AutorecordSkippedCard = Message$1<"calaba.v1.AutorecordSkippedCard"> & {
+  /**
+   * @generated from field: calaba.v1.AutorecordSkipReason reason = 1;
+   */
+  reason: AutorecordSkipReason;
+};
+
+/**
+ * Describes the message calaba.v1.AutorecordSkippedCard.
+ * Use `create(AutorecordSkippedCardSchema)` to create a new message.
+ */
+export const AutorecordSkippedCardSchema: GenMessage<AutorecordSkippedCard> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_message, 6);
 
 /**
  * "You shared your contact with @bot: phone, email": posted by the server into the DM of a person
@@ -434,7 +464,7 @@ export type ContactSharedCard = Message$1<"calaba.v1.ContactSharedCard"> & {
  * Use `create(ContactSharedCardSchema)` to create a new message.
  */
 export const ContactSharedCardSchema: GenMessage<ContactSharedCard> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 6);
+  messageDesc(file_calaba_v1_message, 7);
 
 /**
  * "<author> changed the room picture": posted by the server into the room when PATCH
@@ -457,7 +487,7 @@ export type RoomIconCard = Message$1<"calaba.v1.RoomIconCard"> & {
  * Use `create(RoomIconCardSchema)` to create a new message.
  */
 export const RoomIconCardSchema: GenMessage<RoomIconCard> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 7);
+  messageDesc(file_calaba_v1_message, 8);
 
 /**
  * «Автоматизация»: a board automation rule posted into a text room or into the task's comments
@@ -500,7 +530,7 @@ export type AutomationCard = Message$1<"calaba.v1.AutomationCard"> & {
  * Use `create(AutomationCardSchema)` to create a new message.
  */
 export const AutomationCardSchema: GenMessage<AutomationCard> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 8);
+  messageDesc(file_calaba_v1_message, 9);
 
 /**
  * "Today is <author>'s birthday!": posted once a day per workspace by the server at 09:00 of
@@ -525,7 +555,7 @@ export type BirthdayCard = Message$1<"calaba.v1.BirthdayCard"> & {
  * Use `create(BirthdayCardSchema)` to create a new message.
  */
 export const BirthdayCardSchema: GenMessage<BirthdayCard> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 9);
+  messageDesc(file_calaba_v1_message, 10);
 
 /**
  * "<author> receives an achievement": posted by the server when an achievement is granted with
@@ -569,7 +599,7 @@ export type AchievementCard = Message$1<"calaba.v1.AchievementCard"> & {
  * Use `create(AchievementCardSchema)` to create a new message.
  */
 export const AchievementCardSchema: GenMessage<AchievementCard> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 10);
+  messageDesc(file_calaba_v1_message, 11);
 
 /**
  * @generated from message calaba.v1.Reaction
@@ -598,7 +628,7 @@ export type Reaction = Message$1<"calaba.v1.Reaction"> & {
  * Use `create(ReactionSchema)` to create a new message.
  */
 export const ReactionSchema: GenMessage<Reaction> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 11);
+  messageDesc(file_calaba_v1_message, 12);
 
 /**
  * GET /api/messages/{id}/reactions/{emoji}?after=&limit= (VIEW_ROOM): the public profiles of
@@ -626,7 +656,7 @@ export type ListReactionUsersResponse = Message$1<"calaba.v1.ListReactionUsersRe
  * Use `create(ListReactionUsersResponseSchema)` to create a new message.
  */
 export const ListReactionUsersResponseSchema: GenMessage<ListReactionUsersResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 12);
+  messageDesc(file_calaba_v1_message, 13);
 
 /**
  * GET /api/rooms/{id}/messages?before=&after=&limit= (VIEW_ROOM). Newest first for `before`.
@@ -660,7 +690,7 @@ export type ListMessagesResponse = Message$1<"calaba.v1.ListMessagesResponse"> &
  * Use `create(ListMessagesResponseSchema)` to create a new message.
  */
 export const ListMessagesResponseSchema: GenMessage<ListMessagesResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 13);
+  messageDesc(file_calaba_v1_message, 14);
 
 /**
  * POST /api/rooms/{id}/messages (SEND_MESSAGES; ATTACH_FILES if attachments).
@@ -711,7 +741,7 @@ export type CreateMessageRequest = Message$1<"calaba.v1.CreateMessageRequest"> &
  * Use `create(CreateMessageRequestSchema)` to create a new message.
  */
 export const CreateMessageRequestSchema: GenMessage<CreateMessageRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 14);
+  messageDesc(file_calaba_v1_message, 15);
 
 /**
  * @generated from message calaba.v1.CreateMessageResponse
@@ -728,7 +758,7 @@ export type CreateMessageResponse = Message$1<"calaba.v1.CreateMessageResponse">
  * Use `create(CreateMessageResponseSchema)` to create a new message.
  */
 export const CreateMessageResponseSchema: GenMessage<CreateMessageResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 15);
+  messageDesc(file_calaba_v1_message, 16);
 
 /**
  * PATCH /api/messages/{id} (author only; not a sticker message; not a forwarded copy: 422
@@ -764,7 +794,7 @@ export type UpdateMessageRequest = Message$1<"calaba.v1.UpdateMessageRequest"> &
  * Use `create(UpdateMessageRequestSchema)` to create a new message.
  */
 export const UpdateMessageRequestSchema: GenMessage<UpdateMessageRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 16);
+  messageDesc(file_calaba_v1_message, 17);
 
 /**
  * @generated from message calaba.v1.UpdateMessageResponse
@@ -781,7 +811,7 @@ export type UpdateMessageResponse = Message$1<"calaba.v1.UpdateMessageResponse">
  * Use `create(UpdateMessageResponseSchema)` to create a new message.
  */
 export const UpdateMessageResponseSchema: GenMessage<UpdateMessageResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 17);
+  messageDesc(file_calaba_v1_message, 18);
 
 /**
  * POST /api/rooms/{id}/messages/{mid}/forward (ADR-0033): copies the message {mid} of the room
@@ -806,7 +836,7 @@ export type ForwardMessageRequest = Message$1<"calaba.v1.ForwardMessageRequest">
  * Use `create(ForwardMessageRequestSchema)` to create a new message.
  */
 export const ForwardMessageRequestSchema: GenMessage<ForwardMessageRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 18);
+  messageDesc(file_calaba_v1_message, 19);
 
 /**
  * @generated from message calaba.v1.ForwardMessageResponse
@@ -823,7 +853,7 @@ export type ForwardMessageResponse = Message$1<"calaba.v1.ForwardMessageResponse
  * Use `create(ForwardMessageResponseSchema)` to create a new message.
  */
 export const ForwardMessageResponseSchema: GenMessage<ForwardMessageResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 19);
+  messageDesc(file_calaba_v1_message, 20);
 
 /**
  * PUT /api/messages/{id}/embeds-hidden (author, or MANAGE_MESSAGES) → UpdateMessageResponse;
@@ -843,7 +873,7 @@ export type SetEmbedsHiddenRequest = Message$1<"calaba.v1.SetEmbedsHiddenRequest
  * Use `create(SetEmbedsHiddenRequestSchema)` to create a new message.
  */
 export const SetEmbedsHiddenRequestSchema: GenMessage<SetEmbedsHiddenRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 20);
+  messageDesc(file_calaba_v1_message, 21);
 
 /**
  * PUT /api/rooms/{id}/read (VIEW_ROOM). Moves the read marker forward only; 204.
@@ -871,7 +901,7 @@ export type UpdateReadStateRequest = Message$1<"calaba.v1.UpdateReadStateRequest
  * Use `create(UpdateReadStateRequestSchema)` to create a new message.
  */
 export const UpdateReadStateRequestSchema: GenMessage<UpdateReadStateRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 21);
+  messageDesc(file_calaba_v1_message, 22);
 
 /**
  * Callback metadata is public to everyone who can read the message. Never put secrets here.
@@ -898,7 +928,7 @@ export type InlineKeyboard = Message$1<"calaba.v1.InlineKeyboard"> & {
  * Use `create(InlineKeyboardSchema)` to create a new message.
  */
 export const InlineKeyboardSchema: GenMessage<InlineKeyboard> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 22);
+  messageDesc(file_calaba_v1_message, 23);
 
 /**
  * @generated from message calaba.v1.InlineKeyboardRow
@@ -915,7 +945,7 @@ export type InlineKeyboardRow = Message$1<"calaba.v1.InlineKeyboardRow"> & {
  * Use `create(InlineKeyboardRowSchema)` to create a new message.
  */
 export const InlineKeyboardRowSchema: GenMessage<InlineKeyboardRow> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 23);
+  messageDesc(file_calaba_v1_message, 24);
 
 /**
  * @generated from message calaba.v1.InlineButton
@@ -974,7 +1004,7 @@ export type InlineButton = Message$1<"calaba.v1.InlineButton"> & {
  * Use `create(InlineButtonSchema)` to create a new message.
  */
 export const InlineButtonSchema: GenMessage<InlineButton> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 24);
+  messageDesc(file_calaba_v1_message, 25);
 
 /**
  * POST /api/messages/{id}/interactions (people only; VIEW_ROOM and SEND_MESSAGES).
@@ -1006,7 +1036,7 @@ export type CreateMessageInteractionRequest = Message$1<"calaba.v1.CreateMessage
  * Use `create(CreateMessageInteractionRequestSchema)` to create a new message.
  */
 export const CreateMessageInteractionRequestSchema: GenMessage<CreateMessageInteractionRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 25);
+  messageDesc(file_calaba_v1_message, 26);
 
 /**
  * @generated from message calaba.v1.CreateMessageInteractionResponse
@@ -1025,7 +1055,7 @@ export type CreateMessageInteractionResponse = Message$1<"calaba.v1.CreateMessag
  * Use `create(CreateMessageInteractionResponseSchema)` to create a new message.
  */
 export const CreateMessageInteractionResponseSchema: GenMessage<CreateMessageInteractionResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 26);
+  messageDesc(file_calaba_v1_message, 27);
 
 /**
  * Private to the message's author bot, over gateway and configured webhook.
@@ -1097,7 +1127,7 @@ export type BotCallback = Message$1<"calaba.v1.BotCallback"> & {
  * Use `create(BotCallbackSchema)` to create a new message.
  */
 export const BotCallbackSchema: GenMessage<BotCallback> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 27);
+  messageDesc(file_calaba_v1_message, 28);
 
 /**
  * POST /api/messages/{id}/buttons/{buttonId}/contact (people only, no body; ADR-0100): the
@@ -1142,7 +1172,7 @@ export type ShareContactResponse = Message$1<"calaba.v1.ShareContactResponse"> &
  * Use `create(ShareContactResponseSchema)` to create a new message.
  */
 export const ShareContactResponseSchema: GenMessage<ShareContactResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 28);
+  messageDesc(file_calaba_v1_message, 29);
 
 /**
  * A person's contact shared with a bot (ADR-0100). Private to that bot, over gateway
@@ -1248,7 +1278,7 @@ export type ContactShared = Message$1<"calaba.v1.ContactShared"> & {
  * Use `create(ContactSharedSchema)` to create a new message.
  */
 export const ContactSharedSchema: GenMessage<ContactShared> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 29);
+  messageDesc(file_calaba_v1_message, 30);
 
 /**
  * GET /api/workspaces/{id}/bot-contact-shares?before=&limit= (VIEW_JOURNALS; people only;
@@ -1274,7 +1304,7 @@ export type ListBotContactSharesResponse = Message$1<"calaba.v1.ListBotContactSh
  * Use `create(ListBotContactSharesResponseSchema)` to create a new message.
  */
 export const ListBotContactSharesResponseSchema: GenMessage<ListBotContactSharesResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 30);
+  messageDesc(file_calaba_v1_message, 31);
 
 /**
  * @generated from message calaba.v1.BotContactShareEntry
@@ -1311,7 +1341,7 @@ export type BotContactShareEntry = Message$1<"calaba.v1.BotContactShareEntry"> &
  * Use `create(BotContactShareEntrySchema)` to create a new message.
  */
 export const BotContactShareEntrySchema: GenMessage<BotContactShareEntry> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_message, 31);
+  messageDesc(file_calaba_v1_message, 32);
 
 /**
  * @generated from enum calaba.v1.MessageKind
@@ -1335,6 +1365,27 @@ export enum MessageKind {
  */
 export const MessageKindSchema: GenEnum<MessageKind> = /*@__PURE__*/
   enumDesc(file_calaba_v1_message, 0);
+
+/**
+ * @generated from enum calaba.v1.AutorecordSkipReason
+ */
+export enum AutorecordSkipReason {
+  /**
+   * @generated from enum value: AUTORECORD_SKIP_REASON_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: AUTORECORD_SKIP_REASON_NO_SLOT = 1;
+   */
+  NO_SLOT = 1,
+}
+
+/**
+ * Describes the enum calaba.v1.AutorecordSkipReason.
+ */
+export const AutorecordSkipReasonSchema: GenEnum<AutorecordSkipReason> = /*@__PURE__*/
+  enumDesc(file_calaba_v1_message, 1);
 
 /**
  * @generated from enum calaba.v1.InlineButtonKind
@@ -1363,7 +1414,7 @@ export enum InlineButtonKind {
  * Describes the enum calaba.v1.InlineButtonKind.
  */
 export const InlineButtonKindSchema: GenEnum<InlineButtonKind> = /*@__PURE__*/
-  enumDesc(file_calaba_v1_message, 1);
+  enumDesc(file_calaba_v1_message, 2);
 
 /**
  * @generated from enum calaba.v1.ContactField
@@ -1389,5 +1440,5 @@ export enum ContactField {
  * Describes the enum calaba.v1.ContactField.
  */
 export const ContactFieldSchema: GenEnum<ContactField> = /*@__PURE__*/
-  enumDesc(file_calaba_v1_message, 2);
+  enumDesc(file_calaba_v1_message, 3);
 

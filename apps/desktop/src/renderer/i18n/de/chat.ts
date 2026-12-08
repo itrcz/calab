@@ -37,6 +37,7 @@ export const deChat: DictShape<typeof ruChat> = {
   'contact.sharedMine': 'Sie haben Ihren Kontakt mit {bot} geteilt: {fields}',
   'contact.sharedOther': '{name} hat seinen Kontakt mit {bot} geteilt: {fields}',
   'contact.preview': 'Kontakt an Bot gesendet',
+  'rec.autoSkipped': 'Aufzeichnung nicht gestartet: alle Plätze belegt',
   // feed
   'chat.today': 'Heute',
   'chat.yesterday': 'Gestern',

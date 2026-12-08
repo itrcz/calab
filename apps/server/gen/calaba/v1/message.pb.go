@@ -68,6 +68,52 @@ func (MessageKind) EnumDescriptor() ([]byte, []int) {
 	return file_calaba_v1_message_proto_rawDescGZIP(), []int{0}
 }
 
+type AutorecordSkipReason int32
+
+const (
+	AutorecordSkipReason_AUTORECORD_SKIP_REASON_UNSPECIFIED AutorecordSkipReason = 0
+	AutorecordSkipReason_AUTORECORD_SKIP_REASON_NO_SLOT     AutorecordSkipReason = 1
+)
+
+// Enum value maps for AutorecordSkipReason.
+var (
+	AutorecordSkipReason_name = map[int32]string{
+		0: "AUTORECORD_SKIP_REASON_UNSPECIFIED",
+		1: "AUTORECORD_SKIP_REASON_NO_SLOT",
+	}
+	AutorecordSkipReason_value = map[string]int32{
+		"AUTORECORD_SKIP_REASON_UNSPECIFIED": 0,
+		"AUTORECORD_SKIP_REASON_NO_SLOT":     1,
+	}
+)
+
+func (x AutorecordSkipReason) Enum() *AutorecordSkipReason {
+	p := new(AutorecordSkipReason)
+	*p = x
+	return p
+}
+
+func (x AutorecordSkipReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AutorecordSkipReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_calaba_v1_message_proto_enumTypes[1].Descriptor()
+}
+
+func (AutorecordSkipReason) Type() protoreflect.EnumType {
+	return &file_calaba_v1_message_proto_enumTypes[1]
+}
+
+func (x AutorecordSkipReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AutorecordSkipReason.Descriptor instead.
+func (AutorecordSkipReason) EnumDescriptor() ([]byte, []int) {
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{1}
+}
+
 type InlineButtonKind int32
 
 const (
@@ -103,11 +149,11 @@ func (x InlineButtonKind) String() string {
 }
 
 func (InlineButtonKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_calaba_v1_message_proto_enumTypes[1].Descriptor()
+	return file_calaba_v1_message_proto_enumTypes[2].Descriptor()
 }
 
 func (InlineButtonKind) Type() protoreflect.EnumType {
-	return &file_calaba_v1_message_proto_enumTypes[1]
+	return &file_calaba_v1_message_proto_enumTypes[2]
 }
 
 func (x InlineButtonKind) Number() protoreflect.EnumNumber {
@@ -116,7 +162,7 @@ func (x InlineButtonKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use InlineButtonKind.Descriptor instead.
 func (InlineButtonKind) EnumDescriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{1}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{2}
 }
 
 type ContactField int32
@@ -152,11 +198,11 @@ func (x ContactField) String() string {
 }
 
 func (ContactField) Descriptor() protoreflect.EnumDescriptor {
-	return file_calaba_v1_message_proto_enumTypes[2].Descriptor()
+	return file_calaba_v1_message_proto_enumTypes[3].Descriptor()
 }
 
 func (ContactField) Type() protoreflect.EnumType {
-	return &file_calaba_v1_message_proto_enumTypes[2]
+	return &file_calaba_v1_message_proto_enumTypes[3]
 }
 
 func (x ContactField) Number() protoreflect.EnumNumber {
@@ -165,7 +211,7 @@ func (x ContactField) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ContactField.Descriptor instead.
 func (ContactField) EnumDescriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{2}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{3}
 }
 
 type Message struct {
@@ -655,6 +701,7 @@ type SystemMessage struct {
 	//	*SystemMessage_Automation
 	//	*SystemMessage_RoomIcon
 	//	*SystemMessage_ContactShared
+	//	*SystemMessage_AutorecordSkipped
 	Payload       isSystemMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -760,6 +807,15 @@ func (x *SystemMessage) GetContactShared() *ContactSharedCard {
 	return nil
 }
 
+func (x *SystemMessage) GetAutorecordSkipped() *AutorecordSkippedCard {
+	if x != nil {
+		if x, ok := x.Payload.(*SystemMessage_AutorecordSkipped); ok {
+			return x.AutorecordSkipped
+		}
+	}
+	return nil
+}
+
 type isSystemMessage_Payload interface {
 	isSystemMessage_Payload()
 }
@@ -792,6 +848,10 @@ type SystemMessage_ContactShared struct {
 	ContactShared *ContactSharedCard `protobuf:"bytes,7,opt,name=contact_shared,json=contactShared,proto3,oneof"` // a person shared their contact with a bot (ADR-0100)
 }
 
+type SystemMessage_AutorecordSkipped struct {
+	AutorecordSkipped *AutorecordSkippedCard `protobuf:"bytes,8,opt,name=autorecord_skipped,json=autorecordSkipped,proto3,oneof"` // the meeting autorecord found no free slot (ADR-0181 §2)
+}
+
 func (*SystemMessage_Recording) isSystemMessage_Payload() {}
 
 func (*SystemMessage_Birthday) isSystemMessage_Payload() {}
@@ -805,6 +865,56 @@ func (*SystemMessage_Automation) isSystemMessage_Payload() {}
 func (*SystemMessage_RoomIcon) isSystemMessage_Payload() {}
 
 func (*SystemMessage_ContactShared) isSystemMessage_Payload() {}
+
+func (*SystemMessage_AutorecordSkipped) isSystemMessage_Payload() {}
+
+// «Запись не началась: все слоты заняты»: posted once per call by the server when the meeting
+// autorecord (ADR-0181 §2, mode B) finds no free recording slot (RECORDING_MAX_CONCURRENT); the
+// retries a minute later stay silent. The author is the room's creator (else the workspace
+// owner). No notification, no sound. Clients that do not know it show nothing.
+type AutorecordSkippedCard struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Reason        AutorecordSkipReason   `protobuf:"varint,1,opt,name=reason,proto3,enum=calaba.v1.AutorecordSkipReason" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AutorecordSkippedCard) Reset() {
+	*x = AutorecordSkippedCard{}
+	mi := &file_calaba_v1_message_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AutorecordSkippedCard) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AutorecordSkippedCard) ProtoMessage() {}
+
+func (x *AutorecordSkippedCard) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_message_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AutorecordSkippedCard.ProtoReflect.Descriptor instead.
+func (*AutorecordSkippedCard) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *AutorecordSkippedCard) GetReason() AutorecordSkipReason {
+	if x != nil {
+		return x.Reason
+	}
+	return AutorecordSkipReason_AUTORECORD_SKIP_REASON_UNSPECIFIED
+}
 
 // "You shared your contact with @bot: phone, email": posted by the server into the DM of a person
 // and a bot when the person confirms a REQUEST_CONTACT button (ADR-0100); the author is the
@@ -822,7 +932,7 @@ type ContactSharedCard struct {
 
 func (x *ContactSharedCard) Reset() {
 	*x = ContactSharedCard{}
-	mi := &file_calaba_v1_message_proto_msgTypes[6]
+	mi := &file_calaba_v1_message_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -834,7 +944,7 @@ func (x *ContactSharedCard) String() string {
 func (*ContactSharedCard) ProtoMessage() {}
 
 func (x *ContactSharedCard) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[6]
+	mi := &file_calaba_v1_message_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -847,7 +957,7 @@ func (x *ContactSharedCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContactSharedCard.ProtoReflect.Descriptor instead.
 func (*ContactSharedCard) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{6}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ContactSharedCard) GetBotUserId() string {
@@ -890,7 +1000,7 @@ type RoomIconCard struct {
 
 func (x *RoomIconCard) Reset() {
 	*x = RoomIconCard{}
-	mi := &file_calaba_v1_message_proto_msgTypes[7]
+	mi := &file_calaba_v1_message_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -902,7 +1012,7 @@ func (x *RoomIconCard) String() string {
 func (*RoomIconCard) ProtoMessage() {}
 
 func (x *RoomIconCard) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[7]
+	mi := &file_calaba_v1_message_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -915,7 +1025,7 @@ func (x *RoomIconCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomIconCard.ProtoReflect.Descriptor instead.
 func (*RoomIconCard) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{7}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RoomIconCard) GetFileId() string {
@@ -941,7 +1051,7 @@ type AutomationCard struct {
 
 func (x *AutomationCard) Reset() {
 	*x = AutomationCard{}
-	mi := &file_calaba_v1_message_proto_msgTypes[8]
+	mi := &file_calaba_v1_message_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -953,7 +1063,7 @@ func (x *AutomationCard) String() string {
 func (*AutomationCard) ProtoMessage() {}
 
 func (x *AutomationCard) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[8]
+	mi := &file_calaba_v1_message_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -966,7 +1076,7 @@ func (x *AutomationCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutomationCard.ProtoReflect.Descriptor instead.
 func (*AutomationCard) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{8}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *AutomationCard) GetBoardId() string {
@@ -1016,7 +1126,7 @@ type BirthdayCard struct {
 
 func (x *BirthdayCard) Reset() {
 	*x = BirthdayCard{}
-	mi := &file_calaba_v1_message_proto_msgTypes[9]
+	mi := &file_calaba_v1_message_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1028,7 +1138,7 @@ func (x *BirthdayCard) String() string {
 func (*BirthdayCard) ProtoMessage() {}
 
 func (x *BirthdayCard) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[9]
+	mi := &file_calaba_v1_message_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1041,7 +1151,7 @@ func (x *BirthdayCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BirthdayCard.ProtoReflect.Descriptor instead.
 func (*BirthdayCard) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{9}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *BirthdayCard) GetDay() uint32 {
@@ -1073,7 +1183,7 @@ type AchievementCard struct {
 
 func (x *AchievementCard) Reset() {
 	*x = AchievementCard{}
-	mi := &file_calaba_v1_message_proto_msgTypes[10]
+	mi := &file_calaba_v1_message_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1085,7 +1195,7 @@ func (x *AchievementCard) String() string {
 func (*AchievementCard) ProtoMessage() {}
 
 func (x *AchievementCard) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[10]
+	mi := &file_calaba_v1_message_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1098,7 +1208,7 @@ func (x *AchievementCard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AchievementCard.ProtoReflect.Descriptor instead.
 func (*AchievementCard) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{10}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *AchievementCard) GetAchievementId() string {
@@ -1140,7 +1250,7 @@ type Reaction struct {
 
 func (x *Reaction) Reset() {
 	*x = Reaction{}
-	mi := &file_calaba_v1_message_proto_msgTypes[11]
+	mi := &file_calaba_v1_message_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1152,7 +1262,7 @@ func (x *Reaction) String() string {
 func (*Reaction) ProtoMessage() {}
 
 func (x *Reaction) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[11]
+	mi := &file_calaba_v1_message_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1165,7 +1275,7 @@ func (x *Reaction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Reaction.ProtoReflect.Descriptor instead.
 func (*Reaction) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{11}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *Reaction) GetEmoji() string {
@@ -1204,7 +1314,7 @@ type ListReactionUsersResponse struct {
 
 func (x *ListReactionUsersResponse) Reset() {
 	*x = ListReactionUsersResponse{}
-	mi := &file_calaba_v1_message_proto_msgTypes[12]
+	mi := &file_calaba_v1_message_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1216,7 +1326,7 @@ func (x *ListReactionUsersResponse) String() string {
 func (*ListReactionUsersResponse) ProtoMessage() {}
 
 func (x *ListReactionUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[12]
+	mi := &file_calaba_v1_message_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1229,7 +1339,7 @@ func (x *ListReactionUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListReactionUsersResponse.ProtoReflect.Descriptor instead.
 func (*ListReactionUsersResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{12}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListReactionUsersResponse) GetUsers() []*User {
@@ -1262,7 +1372,7 @@ type ListMessagesResponse struct {
 
 func (x *ListMessagesResponse) Reset() {
 	*x = ListMessagesResponse{}
-	mi := &file_calaba_v1_message_proto_msgTypes[13]
+	mi := &file_calaba_v1_message_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1274,7 +1384,7 @@ func (x *ListMessagesResponse) String() string {
 func (*ListMessagesResponse) ProtoMessage() {}
 
 func (x *ListMessagesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[13]
+	mi := &file_calaba_v1_message_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1287,7 +1397,7 @@ func (x *ListMessagesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMessagesResponse.ProtoReflect.Descriptor instead.
 func (*ListMessagesResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{13}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListMessagesResponse) GetMessages() []*Message {
@@ -1330,7 +1440,7 @@ type CreateMessageRequest struct {
 
 func (x *CreateMessageRequest) Reset() {
 	*x = CreateMessageRequest{}
-	mi := &file_calaba_v1_message_proto_msgTypes[14]
+	mi := &file_calaba_v1_message_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1342,7 +1452,7 @@ func (x *CreateMessageRequest) String() string {
 func (*CreateMessageRequest) ProtoMessage() {}
 
 func (x *CreateMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[14]
+	mi := &file_calaba_v1_message_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1355,7 +1465,7 @@ func (x *CreateMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateMessageRequest.ProtoReflect.Descriptor instead.
 func (*CreateMessageRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{14}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CreateMessageRequest) GetContent() string {
@@ -1409,7 +1519,7 @@ type CreateMessageResponse struct {
 
 func (x *CreateMessageResponse) Reset() {
 	*x = CreateMessageResponse{}
-	mi := &file_calaba_v1_message_proto_msgTypes[15]
+	mi := &file_calaba_v1_message_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1421,7 +1531,7 @@ func (x *CreateMessageResponse) String() string {
 func (*CreateMessageResponse) ProtoMessage() {}
 
 func (x *CreateMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[15]
+	mi := &file_calaba_v1_message_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1434,7 +1544,7 @@ func (x *CreateMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateMessageResponse.ProtoReflect.Descriptor instead.
 func (*CreateMessageResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{15}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CreateMessageResponse) GetMessage() *Message {
@@ -1457,7 +1567,7 @@ type UpdateMessageRequest struct {
 
 func (x *UpdateMessageRequest) Reset() {
 	*x = UpdateMessageRequest{}
-	mi := &file_calaba_v1_message_proto_msgTypes[16]
+	mi := &file_calaba_v1_message_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1469,7 +1579,7 @@ func (x *UpdateMessageRequest) String() string {
 func (*UpdateMessageRequest) ProtoMessage() {}
 
 func (x *UpdateMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[16]
+	mi := &file_calaba_v1_message_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1482,7 +1592,7 @@ func (x *UpdateMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMessageRequest.ProtoReflect.Descriptor instead.
 func (*UpdateMessageRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{16}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UpdateMessageRequest) GetContent() string {
@@ -1515,7 +1625,7 @@ type UpdateMessageResponse struct {
 
 func (x *UpdateMessageResponse) Reset() {
 	*x = UpdateMessageResponse{}
-	mi := &file_calaba_v1_message_proto_msgTypes[17]
+	mi := &file_calaba_v1_message_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1527,7 +1637,7 @@ func (x *UpdateMessageResponse) String() string {
 func (*UpdateMessageResponse) ProtoMessage() {}
 
 func (x *UpdateMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[17]
+	mi := &file_calaba_v1_message_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1540,7 +1650,7 @@ func (x *UpdateMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateMessageResponse.ProtoReflect.Descriptor instead.
 func (*UpdateMessageResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{17}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UpdateMessageResponse) GetMessage() *Message {
@@ -1566,7 +1676,7 @@ type ForwardMessageRequest struct {
 
 func (x *ForwardMessageRequest) Reset() {
 	*x = ForwardMessageRequest{}
-	mi := &file_calaba_v1_message_proto_msgTypes[18]
+	mi := &file_calaba_v1_message_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1578,7 +1688,7 @@ func (x *ForwardMessageRequest) String() string {
 func (*ForwardMessageRequest) ProtoMessage() {}
 
 func (x *ForwardMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[18]
+	mi := &file_calaba_v1_message_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1591,7 +1701,7 @@ func (x *ForwardMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForwardMessageRequest.ProtoReflect.Descriptor instead.
 func (*ForwardMessageRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{18}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ForwardMessageRequest) GetToRoomId() string {
@@ -1610,7 +1720,7 @@ type ForwardMessageResponse struct {
 
 func (x *ForwardMessageResponse) Reset() {
 	*x = ForwardMessageResponse{}
-	mi := &file_calaba_v1_message_proto_msgTypes[19]
+	mi := &file_calaba_v1_message_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1622,7 +1732,7 @@ func (x *ForwardMessageResponse) String() string {
 func (*ForwardMessageResponse) ProtoMessage() {}
 
 func (x *ForwardMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[19]
+	mi := &file_calaba_v1_message_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1635,7 +1745,7 @@ func (x *ForwardMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForwardMessageResponse.ProtoReflect.Descriptor instead.
 func (*ForwardMessageResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{19}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ForwardMessageResponse) GetMessage() *Message {
@@ -1656,7 +1766,7 @@ type SetEmbedsHiddenRequest struct {
 
 func (x *SetEmbedsHiddenRequest) Reset() {
 	*x = SetEmbedsHiddenRequest{}
-	mi := &file_calaba_v1_message_proto_msgTypes[20]
+	mi := &file_calaba_v1_message_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1668,7 +1778,7 @@ func (x *SetEmbedsHiddenRequest) String() string {
 func (*SetEmbedsHiddenRequest) ProtoMessage() {}
 
 func (x *SetEmbedsHiddenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[20]
+	mi := &file_calaba_v1_message_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1681,7 +1791,7 @@ func (x *SetEmbedsHiddenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetEmbedsHiddenRequest.ProtoReflect.Descriptor instead.
 func (*SetEmbedsHiddenRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{20}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SetEmbedsHiddenRequest) GetHidden() bool {
@@ -1705,7 +1815,7 @@ type UpdateReadStateRequest struct {
 
 func (x *UpdateReadStateRequest) Reset() {
 	*x = UpdateReadStateRequest{}
-	mi := &file_calaba_v1_message_proto_msgTypes[21]
+	mi := &file_calaba_v1_message_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1717,7 +1827,7 @@ func (x *UpdateReadStateRequest) String() string {
 func (*UpdateReadStateRequest) ProtoMessage() {}
 
 func (x *UpdateReadStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[21]
+	mi := &file_calaba_v1_message_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1730,7 +1840,7 @@ func (x *UpdateReadStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateReadStateRequest.ProtoReflect.Descriptor instead.
 func (*UpdateReadStateRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{21}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UpdateReadStateRequest) GetMessageId() string {
@@ -1759,7 +1869,7 @@ type InlineKeyboard struct {
 
 func (x *InlineKeyboard) Reset() {
 	*x = InlineKeyboard{}
-	mi := &file_calaba_v1_message_proto_msgTypes[22]
+	mi := &file_calaba_v1_message_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1771,7 +1881,7 @@ func (x *InlineKeyboard) String() string {
 func (*InlineKeyboard) ProtoMessage() {}
 
 func (x *InlineKeyboard) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[22]
+	mi := &file_calaba_v1_message_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1784,7 +1894,7 @@ func (x *InlineKeyboard) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InlineKeyboard.ProtoReflect.Descriptor instead.
 func (*InlineKeyboard) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{22}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *InlineKeyboard) GetRows() []*InlineKeyboardRow {
@@ -1810,7 +1920,7 @@ type InlineKeyboardRow struct {
 
 func (x *InlineKeyboardRow) Reset() {
 	*x = InlineKeyboardRow{}
-	mi := &file_calaba_v1_message_proto_msgTypes[23]
+	mi := &file_calaba_v1_message_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1822,7 +1932,7 @@ func (x *InlineKeyboardRow) String() string {
 func (*InlineKeyboardRow) ProtoMessage() {}
 
 func (x *InlineKeyboardRow) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[23]
+	mi := &file_calaba_v1_message_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1835,7 +1945,7 @@ func (x *InlineKeyboardRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InlineKeyboardRow.ProtoReflect.Descriptor instead.
 func (*InlineKeyboardRow) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{23}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *InlineKeyboardRow) GetButtons() []*InlineButton {
@@ -1863,7 +1973,7 @@ type InlineButton struct {
 
 func (x *InlineButton) Reset() {
 	*x = InlineButton{}
-	mi := &file_calaba_v1_message_proto_msgTypes[24]
+	mi := &file_calaba_v1_message_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1875,7 +1985,7 @@ func (x *InlineButton) String() string {
 func (*InlineButton) ProtoMessage() {}
 
 func (x *InlineButton) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[24]
+	mi := &file_calaba_v1_message_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1888,7 +1998,7 @@ func (x *InlineButton) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InlineButton.ProtoReflect.Descriptor instead.
 func (*InlineButton) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{24}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *InlineButton) GetId() string {
@@ -1953,7 +2063,7 @@ type CreateMessageInteractionRequest struct {
 
 func (x *CreateMessageInteractionRequest) Reset() {
 	*x = CreateMessageInteractionRequest{}
-	mi := &file_calaba_v1_message_proto_msgTypes[25]
+	mi := &file_calaba_v1_message_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1965,7 +2075,7 @@ func (x *CreateMessageInteractionRequest) String() string {
 func (*CreateMessageInteractionRequest) ProtoMessage() {}
 
 func (x *CreateMessageInteractionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[25]
+	mi := &file_calaba_v1_message_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1978,7 +2088,7 @@ func (x *CreateMessageInteractionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateMessageInteractionRequest.ProtoReflect.Descriptor instead.
 func (*CreateMessageInteractionRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{25}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CreateMessageInteractionRequest) GetButtonId() string {
@@ -2011,7 +2121,7 @@ type CreateMessageInteractionResponse struct {
 
 func (x *CreateMessageInteractionResponse) Reset() {
 	*x = CreateMessageInteractionResponse{}
-	mi := &file_calaba_v1_message_proto_msgTypes[26]
+	mi := &file_calaba_v1_message_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2023,7 +2133,7 @@ func (x *CreateMessageInteractionResponse) String() string {
 func (*CreateMessageInteractionResponse) ProtoMessage() {}
 
 func (x *CreateMessageInteractionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[26]
+	mi := &file_calaba_v1_message_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2036,7 +2146,7 @@ func (x *CreateMessageInteractionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateMessageInteractionResponse.ProtoReflect.Descriptor instead.
 func (*CreateMessageInteractionResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{26}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *CreateMessageInteractionResponse) GetInteractionId() string {
@@ -2065,7 +2175,7 @@ type BotCallback struct {
 
 func (x *BotCallback) Reset() {
 	*x = BotCallback{}
-	mi := &file_calaba_v1_message_proto_msgTypes[27]
+	mi := &file_calaba_v1_message_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2077,7 +2187,7 @@ func (x *BotCallback) String() string {
 func (*BotCallback) ProtoMessage() {}
 
 func (x *BotCallback) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[27]
+	mi := &file_calaba_v1_message_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2090,7 +2200,7 @@ func (x *BotCallback) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotCallback.ProtoReflect.Descriptor instead.
 func (*BotCallback) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{27}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *BotCallback) GetId() string {
@@ -2185,7 +2295,7 @@ type ShareContactResponse struct {
 
 func (x *ShareContactResponse) Reset() {
 	*x = ShareContactResponse{}
-	mi := &file_calaba_v1_message_proto_msgTypes[28]
+	mi := &file_calaba_v1_message_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2197,7 +2307,7 @@ func (x *ShareContactResponse) String() string {
 func (*ShareContactResponse) ProtoMessage() {}
 
 func (x *ShareContactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[28]
+	mi := &file_calaba_v1_message_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2210,7 +2320,7 @@ func (x *ShareContactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShareContactResponse.ProtoReflect.Descriptor instead.
 func (*ShareContactResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{28}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ShareContactResponse) GetShareId() string {
@@ -2260,7 +2370,7 @@ type ContactShared struct {
 
 func (x *ContactShared) Reset() {
 	*x = ContactShared{}
-	mi := &file_calaba_v1_message_proto_msgTypes[29]
+	mi := &file_calaba_v1_message_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2272,7 +2382,7 @@ func (x *ContactShared) String() string {
 func (*ContactShared) ProtoMessage() {}
 
 func (x *ContactShared) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[29]
+	mi := &file_calaba_v1_message_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2285,7 +2395,7 @@ func (x *ContactShared) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ContactShared.ProtoReflect.Descriptor instead.
 func (*ContactShared) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{29}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ContactShared) GetId() string {
@@ -2399,7 +2509,7 @@ type ListBotContactSharesResponse struct {
 
 func (x *ListBotContactSharesResponse) Reset() {
 	*x = ListBotContactSharesResponse{}
-	mi := &file_calaba_v1_message_proto_msgTypes[30]
+	mi := &file_calaba_v1_message_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2411,7 +2521,7 @@ func (x *ListBotContactSharesResponse) String() string {
 func (*ListBotContactSharesResponse) ProtoMessage() {}
 
 func (x *ListBotContactSharesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[30]
+	mi := &file_calaba_v1_message_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2424,7 +2534,7 @@ func (x *ListBotContactSharesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBotContactSharesResponse.ProtoReflect.Descriptor instead.
 func (*ListBotContactSharesResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{30}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListBotContactSharesResponse) GetEntries() []*BotContactShareEntry {
@@ -2454,7 +2564,7 @@ type BotContactShareEntry struct {
 
 func (x *BotContactShareEntry) Reset() {
 	*x = BotContactShareEntry{}
-	mi := &file_calaba_v1_message_proto_msgTypes[31]
+	mi := &file_calaba_v1_message_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2466,7 +2576,7 @@ func (x *BotContactShareEntry) String() string {
 func (*BotContactShareEntry) ProtoMessage() {}
 
 func (x *BotContactShareEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_message_proto_msgTypes[31]
+	mi := &file_calaba_v1_message_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2479,7 +2589,7 @@ func (x *BotContactShareEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BotContactShareEntry.ProtoReflect.Descriptor instead.
 func (*BotContactShareEntry) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_message_proto_rawDescGZIP(), []int{31}
+	return file_calaba_v1_message_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *BotContactShareEntry) GetId() string {
@@ -2563,7 +2673,7 @@ const file_calaba_v1_message_proto_rawDesc = "" +
 	"\x0eMessageCommand\x12\x1e\n" +
 	"\vbot_user_id\x18\x01 \x01(\tR\tbotUserId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
-	"\x04args\x18\x03 \x01(\tR\x04args\"\xb2\x03\n" +
+	"\x04args\x18\x03 \x01(\tR\x04args\"\x85\x04\n" +
 	"\rSystemMessage\x128\n" +
 	"\trecording\x18\x01 \x01(\v2\x18.calaba.v1.RecordingCardH\x00R\trecording\x125\n" +
 	"\bbirthday\x18\x02 \x01(\v2\x17.calaba.v1.BirthdayCardH\x00R\bbirthday\x12)\n" +
@@ -2573,8 +2683,11 @@ const file_calaba_v1_message_proto_rawDesc = "" +
 	"automation\x18\x05 \x01(\v2\x19.calaba.v1.AutomationCardH\x00R\n" +
 	"automation\x126\n" +
 	"\troom_icon\x18\x06 \x01(\v2\x17.calaba.v1.RoomIconCardH\x00R\broomIcon\x12E\n" +
-	"\x0econtact_shared\x18\a \x01(\v2\x1c.calaba.v1.ContactSharedCardH\x00R\rcontactSharedB\t\n" +
-	"\apayload\"\xa0\x01\n" +
+	"\x0econtact_shared\x18\a \x01(\v2\x1c.calaba.v1.ContactSharedCardH\x00R\rcontactShared\x12Q\n" +
+	"\x12autorecord_skipped\x18\b \x01(\v2 .calaba.v1.AutorecordSkippedCardH\x00R\x11autorecordSkippedB\t\n" +
+	"\apayload\"P\n" +
+	"\x15AutorecordSkippedCard\x127\n" +
+	"\x06reason\x18\x01 \x01(\x0e2\x1f.calaba.v1.AutorecordSkipReasonR\x06reason\"\xa0\x01\n" +
 	"\x11ContactSharedCard\x12\x1e\n" +
 	"\vbot_user_id\x18\x01 \x01(\tR\tbotUserId\x12/\n" +
 	"\x06fields\x18\x02 \x03(\x0e2\x17.calaba.v1.ContactFieldR\x06fields\x12\x1d\n" +
@@ -2701,7 +2814,10 @@ const file_calaba_v1_message_proto_rawDesc = "" +
 	"\tshared_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\bsharedAt*D\n" +
 	"\vMessageKind\x12\x1c\n" +
 	"\x18MESSAGE_KIND_UNSPECIFIED\x10\x00\x12\x17\n" +
-	"\x13MESSAGE_KIND_SYSTEM\x10\x01*^\n" +
+	"\x13MESSAGE_KIND_SYSTEM\x10\x01*b\n" +
+	"\x14AutorecordSkipReason\x12&\n" +
+	"\"AUTORECORD_SKIP_REASON_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eAUTORECORD_SKIP_REASON_NO_SLOT\x10\x01*^\n" +
 	"\x10InlineButtonKind\x12\"\n" +
 	"\x1eINLINE_BUTTON_KIND_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"INLINE_BUTTON_KIND_REQUEST_CONTACT\x10\x01*_\n" +
@@ -2724,99 +2840,103 @@ func file_calaba_v1_message_proto_rawDescGZIP() []byte {
 	return file_calaba_v1_message_proto_rawDescData
 }
 
-var file_calaba_v1_message_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_calaba_v1_message_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_calaba_v1_message_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_calaba_v1_message_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_calaba_v1_message_proto_goTypes = []any{
 	(MessageKind)(0),                         // 0: calaba.v1.MessageKind
-	(InlineButtonKind)(0),                    // 1: calaba.v1.InlineButtonKind
-	(ContactField)(0),                        // 2: calaba.v1.ContactField
-	(*Message)(nil),                          // 3: calaba.v1.Message
-	(*MessageReader)(nil),                    // 4: calaba.v1.MessageReader
-	(*ListMessageReadersResponse)(nil),       // 5: calaba.v1.ListMessageReadersResponse
-	(*Forward)(nil),                          // 6: calaba.v1.Forward
-	(*MessageCommand)(nil),                   // 7: calaba.v1.MessageCommand
-	(*SystemMessage)(nil),                    // 8: calaba.v1.SystemMessage
-	(*ContactSharedCard)(nil),                // 9: calaba.v1.ContactSharedCard
-	(*RoomIconCard)(nil),                     // 10: calaba.v1.RoomIconCard
-	(*AutomationCard)(nil),                   // 11: calaba.v1.AutomationCard
-	(*BirthdayCard)(nil),                     // 12: calaba.v1.BirthdayCard
-	(*AchievementCard)(nil),                  // 13: calaba.v1.AchievementCard
-	(*Reaction)(nil),                         // 14: calaba.v1.Reaction
-	(*ListReactionUsersResponse)(nil),        // 15: calaba.v1.ListReactionUsersResponse
-	(*ListMessagesResponse)(nil),             // 16: calaba.v1.ListMessagesResponse
-	(*CreateMessageRequest)(nil),             // 17: calaba.v1.CreateMessageRequest
-	(*CreateMessageResponse)(nil),            // 18: calaba.v1.CreateMessageResponse
-	(*UpdateMessageRequest)(nil),             // 19: calaba.v1.UpdateMessageRequest
-	(*UpdateMessageResponse)(nil),            // 20: calaba.v1.UpdateMessageResponse
-	(*ForwardMessageRequest)(nil),            // 21: calaba.v1.ForwardMessageRequest
-	(*ForwardMessageResponse)(nil),           // 22: calaba.v1.ForwardMessageResponse
-	(*SetEmbedsHiddenRequest)(nil),           // 23: calaba.v1.SetEmbedsHiddenRequest
-	(*UpdateReadStateRequest)(nil),           // 24: calaba.v1.UpdateReadStateRequest
-	(*InlineKeyboard)(nil),                   // 25: calaba.v1.InlineKeyboard
-	(*InlineKeyboardRow)(nil),                // 26: calaba.v1.InlineKeyboardRow
-	(*InlineButton)(nil),                     // 27: calaba.v1.InlineButton
-	(*CreateMessageInteractionRequest)(nil),  // 28: calaba.v1.CreateMessageInteractionRequest
-	(*CreateMessageInteractionResponse)(nil), // 29: calaba.v1.CreateMessageInteractionResponse
-	(*BotCallback)(nil),                      // 30: calaba.v1.BotCallback
-	(*ShareContactResponse)(nil),             // 31: calaba.v1.ShareContactResponse
-	(*ContactShared)(nil),                    // 32: calaba.v1.ContactShared
-	(*ListBotContactSharesResponse)(nil),     // 33: calaba.v1.ListBotContactSharesResponse
-	(*BotContactShareEntry)(nil),             // 34: calaba.v1.BotContactShareEntry
-	(*FileMeta)(nil),                         // 35: calaba.v1.FileMeta
-	(*timestamppb.Timestamp)(nil),            // 36: google.protobuf.Timestamp
-	(*Sticker)(nil),                          // 37: calaba.v1.Sticker
-	(*RecordingCard)(nil),                    // 38: calaba.v1.RecordingCard
-	(*CallCard)(nil),                         // 39: calaba.v1.CallCard
-	(*User)(nil),                             // 40: calaba.v1.User
+	(AutorecordSkipReason)(0),                // 1: calaba.v1.AutorecordSkipReason
+	(InlineButtonKind)(0),                    // 2: calaba.v1.InlineButtonKind
+	(ContactField)(0),                        // 3: calaba.v1.ContactField
+	(*Message)(nil),                          // 4: calaba.v1.Message
+	(*MessageReader)(nil),                    // 5: calaba.v1.MessageReader
+	(*ListMessageReadersResponse)(nil),       // 6: calaba.v1.ListMessageReadersResponse
+	(*Forward)(nil),                          // 7: calaba.v1.Forward
+	(*MessageCommand)(nil),                   // 8: calaba.v1.MessageCommand
+	(*SystemMessage)(nil),                    // 9: calaba.v1.SystemMessage
+	(*AutorecordSkippedCard)(nil),            // 10: calaba.v1.AutorecordSkippedCard
+	(*ContactSharedCard)(nil),                // 11: calaba.v1.ContactSharedCard
+	(*RoomIconCard)(nil),                     // 12: calaba.v1.RoomIconCard
+	(*AutomationCard)(nil),                   // 13: calaba.v1.AutomationCard
+	(*BirthdayCard)(nil),                     // 14: calaba.v1.BirthdayCard
+	(*AchievementCard)(nil),                  // 15: calaba.v1.AchievementCard
+	(*Reaction)(nil),                         // 16: calaba.v1.Reaction
+	(*ListReactionUsersResponse)(nil),        // 17: calaba.v1.ListReactionUsersResponse
+	(*ListMessagesResponse)(nil),             // 18: calaba.v1.ListMessagesResponse
+	(*CreateMessageRequest)(nil),             // 19: calaba.v1.CreateMessageRequest
+	(*CreateMessageResponse)(nil),            // 20: calaba.v1.CreateMessageResponse
+	(*UpdateMessageRequest)(nil),             // 21: calaba.v1.UpdateMessageRequest
+	(*UpdateMessageResponse)(nil),            // 22: calaba.v1.UpdateMessageResponse
+	(*ForwardMessageRequest)(nil),            // 23: calaba.v1.ForwardMessageRequest
+	(*ForwardMessageResponse)(nil),           // 24: calaba.v1.ForwardMessageResponse
+	(*SetEmbedsHiddenRequest)(nil),           // 25: calaba.v1.SetEmbedsHiddenRequest
+	(*UpdateReadStateRequest)(nil),           // 26: calaba.v1.UpdateReadStateRequest
+	(*InlineKeyboard)(nil),                   // 27: calaba.v1.InlineKeyboard
+	(*InlineKeyboardRow)(nil),                // 28: calaba.v1.InlineKeyboardRow
+	(*InlineButton)(nil),                     // 29: calaba.v1.InlineButton
+	(*CreateMessageInteractionRequest)(nil),  // 30: calaba.v1.CreateMessageInteractionRequest
+	(*CreateMessageInteractionResponse)(nil), // 31: calaba.v1.CreateMessageInteractionResponse
+	(*BotCallback)(nil),                      // 32: calaba.v1.BotCallback
+	(*ShareContactResponse)(nil),             // 33: calaba.v1.ShareContactResponse
+	(*ContactShared)(nil),                    // 34: calaba.v1.ContactShared
+	(*ListBotContactSharesResponse)(nil),     // 35: calaba.v1.ListBotContactSharesResponse
+	(*BotContactShareEntry)(nil),             // 36: calaba.v1.BotContactShareEntry
+	(*FileMeta)(nil),                         // 37: calaba.v1.FileMeta
+	(*timestamppb.Timestamp)(nil),            // 38: google.protobuf.Timestamp
+	(*Sticker)(nil),                          // 39: calaba.v1.Sticker
+	(*RecordingCard)(nil),                    // 40: calaba.v1.RecordingCard
+	(*CallCard)(nil),                         // 41: calaba.v1.CallCard
+	(*User)(nil),                             // 42: calaba.v1.User
 }
 var file_calaba_v1_message_proto_depIdxs = []int32{
-	35, // 0: calaba.v1.Message.attachments:type_name -> calaba.v1.FileMeta
-	36, // 1: calaba.v1.Message.created_at:type_name -> google.protobuf.Timestamp
-	36, // 2: calaba.v1.Message.edited_at:type_name -> google.protobuf.Timestamp
-	14, // 3: calaba.v1.Message.reactions:type_name -> calaba.v1.Reaction
-	36, // 4: calaba.v1.Message.pinned_at:type_name -> google.protobuf.Timestamp
+	37, // 0: calaba.v1.Message.attachments:type_name -> calaba.v1.FileMeta
+	38, // 1: calaba.v1.Message.created_at:type_name -> google.protobuf.Timestamp
+	38, // 2: calaba.v1.Message.edited_at:type_name -> google.protobuf.Timestamp
+	16, // 3: calaba.v1.Message.reactions:type_name -> calaba.v1.Reaction
+	38, // 4: calaba.v1.Message.pinned_at:type_name -> google.protobuf.Timestamp
 	0,  // 5: calaba.v1.Message.kind:type_name -> calaba.v1.MessageKind
-	8,  // 6: calaba.v1.Message.system:type_name -> calaba.v1.SystemMessage
-	37, // 7: calaba.v1.Message.sticker:type_name -> calaba.v1.Sticker
-	7,  // 8: calaba.v1.Message.command:type_name -> calaba.v1.MessageCommand
-	6,  // 9: calaba.v1.Message.forward:type_name -> calaba.v1.Forward
-	25, // 10: calaba.v1.Message.inline_keyboard:type_name -> calaba.v1.InlineKeyboard
-	4,  // 11: calaba.v1.Message.read_by:type_name -> calaba.v1.MessageReader
-	36, // 12: calaba.v1.MessageReader.read_at:type_name -> google.protobuf.Timestamp
-	4,  // 13: calaba.v1.ListMessageReadersResponse.readers:type_name -> calaba.v1.MessageReader
-	36, // 14: calaba.v1.Forward.sent_at:type_name -> google.protobuf.Timestamp
-	38, // 15: calaba.v1.SystemMessage.recording:type_name -> calaba.v1.RecordingCard
-	12, // 16: calaba.v1.SystemMessage.birthday:type_name -> calaba.v1.BirthdayCard
-	39, // 17: calaba.v1.SystemMessage.call:type_name -> calaba.v1.CallCard
-	13, // 18: calaba.v1.SystemMessage.achievement:type_name -> calaba.v1.AchievementCard
-	11, // 19: calaba.v1.SystemMessage.automation:type_name -> calaba.v1.AutomationCard
-	10, // 20: calaba.v1.SystemMessage.room_icon:type_name -> calaba.v1.RoomIconCard
-	9,  // 21: calaba.v1.SystemMessage.contact_shared:type_name -> calaba.v1.ContactSharedCard
-	2,  // 22: calaba.v1.ContactSharedCard.fields:type_name -> calaba.v1.ContactField
-	40, // 23: calaba.v1.ListReactionUsersResponse.users:type_name -> calaba.v1.User
-	3,  // 24: calaba.v1.ListMessagesResponse.messages:type_name -> calaba.v1.Message
-	25, // 25: calaba.v1.CreateMessageRequest.inline_keyboard:type_name -> calaba.v1.InlineKeyboard
-	3,  // 26: calaba.v1.CreateMessageResponse.message:type_name -> calaba.v1.Message
-	25, // 27: calaba.v1.UpdateMessageRequest.inline_keyboard:type_name -> calaba.v1.InlineKeyboard
-	3,  // 28: calaba.v1.UpdateMessageResponse.message:type_name -> calaba.v1.Message
-	3,  // 29: calaba.v1.ForwardMessageResponse.message:type_name -> calaba.v1.Message
-	26, // 30: calaba.v1.InlineKeyboard.rows:type_name -> calaba.v1.InlineKeyboardRow
-	27, // 31: calaba.v1.InlineKeyboardRow.buttons:type_name -> calaba.v1.InlineButton
-	1,  // 32: calaba.v1.InlineButton.kind:type_name -> calaba.v1.InlineButtonKind
-	2,  // 33: calaba.v1.InlineButton.fields:type_name -> calaba.v1.ContactField
-	36, // 34: calaba.v1.BotCallback.created_at:type_name -> google.protobuf.Timestamp
-	2,  // 35: calaba.v1.ShareContactResponse.fields:type_name -> calaba.v1.ContactField
-	3,  // 36: calaba.v1.ShareContactResponse.message:type_name -> calaba.v1.Message
-	36, // 37: calaba.v1.ContactShared.shared_at:type_name -> google.protobuf.Timestamp
-	2,  // 38: calaba.v1.ContactShared.fields:type_name -> calaba.v1.ContactField
-	34, // 39: calaba.v1.ListBotContactSharesResponse.entries:type_name -> calaba.v1.BotContactShareEntry
-	2,  // 40: calaba.v1.BotContactShareEntry.fields:type_name -> calaba.v1.ContactField
-	36, // 41: calaba.v1.BotContactShareEntry.shared_at:type_name -> google.protobuf.Timestamp
-	42, // [42:42] is the sub-list for method output_type
-	42, // [42:42] is the sub-list for method input_type
-	42, // [42:42] is the sub-list for extension type_name
-	42, // [42:42] is the sub-list for extension extendee
-	0,  // [0:42] is the sub-list for field type_name
+	9,  // 6: calaba.v1.Message.system:type_name -> calaba.v1.SystemMessage
+	39, // 7: calaba.v1.Message.sticker:type_name -> calaba.v1.Sticker
+	8,  // 8: calaba.v1.Message.command:type_name -> calaba.v1.MessageCommand
+	7,  // 9: calaba.v1.Message.forward:type_name -> calaba.v1.Forward
+	27, // 10: calaba.v1.Message.inline_keyboard:type_name -> calaba.v1.InlineKeyboard
+	5,  // 11: calaba.v1.Message.read_by:type_name -> calaba.v1.MessageReader
+	38, // 12: calaba.v1.MessageReader.read_at:type_name -> google.protobuf.Timestamp
+	5,  // 13: calaba.v1.ListMessageReadersResponse.readers:type_name -> calaba.v1.MessageReader
+	38, // 14: calaba.v1.Forward.sent_at:type_name -> google.protobuf.Timestamp
+	40, // 15: calaba.v1.SystemMessage.recording:type_name -> calaba.v1.RecordingCard
+	14, // 16: calaba.v1.SystemMessage.birthday:type_name -> calaba.v1.BirthdayCard
+	41, // 17: calaba.v1.SystemMessage.call:type_name -> calaba.v1.CallCard
+	15, // 18: calaba.v1.SystemMessage.achievement:type_name -> calaba.v1.AchievementCard
+	13, // 19: calaba.v1.SystemMessage.automation:type_name -> calaba.v1.AutomationCard
+	12, // 20: calaba.v1.SystemMessage.room_icon:type_name -> calaba.v1.RoomIconCard
+	11, // 21: calaba.v1.SystemMessage.contact_shared:type_name -> calaba.v1.ContactSharedCard
+	10, // 22: calaba.v1.SystemMessage.autorecord_skipped:type_name -> calaba.v1.AutorecordSkippedCard
+	1,  // 23: calaba.v1.AutorecordSkippedCard.reason:type_name -> calaba.v1.AutorecordSkipReason
+	3,  // 24: calaba.v1.ContactSharedCard.fields:type_name -> calaba.v1.ContactField
+	42, // 25: calaba.v1.ListReactionUsersResponse.users:type_name -> calaba.v1.User
+	4,  // 26: calaba.v1.ListMessagesResponse.messages:type_name -> calaba.v1.Message
+	27, // 27: calaba.v1.CreateMessageRequest.inline_keyboard:type_name -> calaba.v1.InlineKeyboard
+	4,  // 28: calaba.v1.CreateMessageResponse.message:type_name -> calaba.v1.Message
+	27, // 29: calaba.v1.UpdateMessageRequest.inline_keyboard:type_name -> calaba.v1.InlineKeyboard
+	4,  // 30: calaba.v1.UpdateMessageResponse.message:type_name -> calaba.v1.Message
+	4,  // 31: calaba.v1.ForwardMessageResponse.message:type_name -> calaba.v1.Message
+	28, // 32: calaba.v1.InlineKeyboard.rows:type_name -> calaba.v1.InlineKeyboardRow
+	29, // 33: calaba.v1.InlineKeyboardRow.buttons:type_name -> calaba.v1.InlineButton
+	2,  // 34: calaba.v1.InlineButton.kind:type_name -> calaba.v1.InlineButtonKind
+	3,  // 35: calaba.v1.InlineButton.fields:type_name -> calaba.v1.ContactField
+	38, // 36: calaba.v1.BotCallback.created_at:type_name -> google.protobuf.Timestamp
+	3,  // 37: calaba.v1.ShareContactResponse.fields:type_name -> calaba.v1.ContactField
+	4,  // 38: calaba.v1.ShareContactResponse.message:type_name -> calaba.v1.Message
+	38, // 39: calaba.v1.ContactShared.shared_at:type_name -> google.protobuf.Timestamp
+	3,  // 40: calaba.v1.ContactShared.fields:type_name -> calaba.v1.ContactField
+	36, // 41: calaba.v1.ListBotContactSharesResponse.entries:type_name -> calaba.v1.BotContactShareEntry
+	3,  // 42: calaba.v1.BotContactShareEntry.fields:type_name -> calaba.v1.ContactField
+	38, // 43: calaba.v1.BotContactShareEntry.shared_at:type_name -> google.protobuf.Timestamp
+	44, // [44:44] is the sub-list for method output_type
+	44, // [44:44] is the sub-list for method input_type
+	44, // [44:44] is the sub-list for extension type_name
+	44, // [44:44] is the sub-list for extension extendee
+	0,  // [0:44] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_message_proto_init() }
@@ -2837,14 +2957,15 @@ func file_calaba_v1_message_proto_init() {
 		(*SystemMessage_Automation)(nil),
 		(*SystemMessage_RoomIcon)(nil),
 		(*SystemMessage_ContactShared)(nil),
+		(*SystemMessage_AutorecordSkipped)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_message_proto_rawDesc), len(file_calaba_v1_message_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   32,
+			NumEnums:      4,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
