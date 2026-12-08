@@ -8,14 +8,21 @@ import (
 )
 
 // Speaker names in transcripts (ADR-0169 §3–4). Recognition numbers the voices of the mixed
-// recording (0, 1, …); every client reports when its own microphone was on air. matchSpeakers
-// maps the numbers to people from those reports alone — a pure function of times.
+// recording (0, 1, …); a timeline tells who spoke when — every client's reports of its own
+// microphone on air, or the room recorder's speech times (ADR-0181 addendum 2026-12-08), where a
+// phone line is a participant like a person. matchSpeakers maps the numbers to participants from
+// the timeline alone — a pure function of times.
 
-// speechSpan is one on-air interval of a participant, in ms of the recording's file.
+// speechSpan is one on-air interval of a participant — a person (User) or a phone line (Phone:
+// its call's number) — in ms of the recording's file.
 type speechSpan struct {
 	User       uuid.UUID
+	Phone      string
 	Start, End int64
 }
+
+// who is the participant of a span.
+func (s speechSpan) who() speakerMatch { return speakerMatch{User: s.User, Name: s.Phone} }
 
 // matchSegment is one remark of the transcript: the recognition's speaker number (-1 = none)
 // and its time in ms of the file.
@@ -31,23 +38,28 @@ type matchInput struct {
 	// DurationMs of the recording (the client-less rule's «≥ 10 % of the recording»).
 	DurationMs int64
 	// Clientless names the one participant without a client who was in the room during the
-	// recording (a phone caller); "" = none, or more than one.
+	// recording (a phone caller); "" = none, or more than one — or a timeline that has the line.
 	Clientless string
 }
 
 // speakerMatch is who a speaker number is: a person (User) or someone named outside the
-// directory (Name).
+// directory (Name: a phone caller's number). The zero value is nobody.
 type speakerMatch struct {
 	User uuid.UUID
 	Name string
 }
 
-// matchOutput: Speakers by number (only the identified ones), and the person of every segment
-// (uuid.Nil = not identified; a Name-only speaker leaves its segments Nil).
+func (m speakerMatch) none() bool { return m.User == uuid.Nil && m.Name == "" }
+
+// matchOutput: Speakers by number (only the identified ones), and the participant of every
+// segment decided by the timeline (zero = not identified; the client-less rule names only a
+// number and leaves its segments zero).
 type matchOutput struct {
 	Speakers map[int]speakerMatch
-	Segments []uuid.UUID
-	OffsetMs int64 // the global shift applied to the reports
+	Segments []speakerMatch
+	OffsetMs int64 // the global shift applied to the timeline
+	// Source is the timeline the match used: SourceClient or SourceRecorder (matchRecording).
+	Source string
 }
 
 const (
@@ -65,14 +77,14 @@ type piece struct {
 }
 
 type timeline struct {
-	users  []uuid.UUID
+	users  []speakerMatch
 	pieces []piece // sorted, non-overlapping, non-empty sets only
 	onAir  []int64 // per user: total on-air ms
 }
 
 // buildTimeline cuts the reports (shifted by off) into pieces.
 func buildTimeline(speech []speechSpan, off int64) *timeline {
-	idx := map[uuid.UUID]int{}
+	idx := map[speakerMatch]int{}
 	tl := &timeline{}
 	type edge struct {
 		at   int64
@@ -84,11 +96,11 @@ func buildTimeline(speech []speechSpan, off int64) *timeline {
 		if s.End <= s.Start {
 			continue
 		}
-		u, ok := idx[s.User]
+		u, ok := idx[s.who()]
 		if !ok {
 			u = len(tl.users)
-			idx[s.User] = u
-			tl.users = append(tl.users, s.User)
+			idx[s.who()] = u
+			tl.users = append(tl.users, s.who())
 		}
 		edges = append(edges, edge{s.Start + off, u, 1}, edge{s.End + off, u, -1})
 	}
@@ -253,7 +265,7 @@ func (sc scores) merged() bool {
 
 // matchSpeakers maps the transcript's speaker numbers to people (ADR-0169 §4).
 func matchSpeakers(in matchInput) matchOutput {
-	out := matchOutput{Speakers: map[int]speakerMatch{}, Segments: make([]uuid.UUID, len(in.Segments))}
+	out := matchOutput{Speakers: map[int]speakerMatch{}, Segments: make([]speakerMatch, len(in.Segments))}
 	byNum := map[int][]int{} // speaker number → its remarks
 	var nums []int
 	for i, s := range in.Segments {
@@ -281,7 +293,7 @@ func matchSpeakers(in matchInput) matchOutput {
 			ids := byNum[n]
 			sc := tl.score(pick(ids))
 			if u := tl.decide(sc, minSoloMs); u >= 0 {
-				out.Speakers[n] = speakerMatch{User: tl.users[u]}
+				out.Speakers[n] = tl.users[u]
 				for _, i := range ids {
 					out.Segments[i] = tl.users[u]
 				}

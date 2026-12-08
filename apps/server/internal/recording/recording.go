@@ -92,6 +92,9 @@ type Service struct {
 	journal JournalSink
 	// namesOff: RECORDING_SPEAKER_NAMES=off (SetSpeakerNames) — transcripts keep speaker numbers.
 	namesOff atomic.Bool
+	// meetingSpeech: CRR_MEETING_SPEECH (SetMeetingSpeech) — off, shadow or on: whether the
+	// recorder's speech times name the speakers (ADR-0181 addendum 2026-12-08).
+	meetingSpeech atomic.Value
 
 	// Tunables (tests shorten them).
 	Tick         time.Duration // worker loop period

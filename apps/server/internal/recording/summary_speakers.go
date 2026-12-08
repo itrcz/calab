@@ -90,11 +90,14 @@ func speakerLabels(segs []segment, out matchOutput, people map[uuid.UUID]string,
 		}
 	}
 	ofRemark := func(i int) person {
-		if i < len(out.Segments) && out.Segments[i] != uuid.Nil {
-			return person{user: out.Segments[i]}
+		if i < len(out.Segments) && !out.Segments[i].none() {
+			if m := out.Segments[i]; m.User != uuid.Nil {
+				return person{user: m.User}
+			}
+			return person{phone: out.Segments[i].Name} // a line on the recorder's timeline
 		}
 		if sp := segs[i].Speaker; sp != nil {
-			return ofNumber(*sp) // a caller's remarks: only their number names them
+			return ofNumber(*sp) // a caller named by the client-less rule: only their number names them
 		}
 		return person{}
 	}
@@ -194,9 +197,11 @@ func (s *Service) summaryLabels(ctx context.Context, rec sqlc.RoomRecording, tok
 			phones = append(phones, m.Name)
 		}
 	}
-	for _, u := range out.Segments {
-		if u != uuid.Nil {
-			users = append(users, u)
+	for _, m := range out.Segments {
+		if m.User != uuid.Nil {
+			users = append(users, m.User)
+		} else if m.Name != "" {
+			phones = append(phones, m.Name)
 		}
 	}
 	people := map[uuid.UUID]string{}

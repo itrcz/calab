@@ -292,6 +292,7 @@ func New(d Deps) *App {
 	// behind Room.recording_mode and the workspace key.
 	crrOn, crrWorkspaces := d.Config.CRR()
 	crrPolicy := crr.NewPolicy(crr.NewGate(crrOn, crrWorkspaces), planSvc)
+	meetingSpeech, _ := d.Config.CRRMeetingSpeechMode() // validated by config.Validate
 	// Mode A's pipeline (ADR-0181 stage 3b): recorder agents and leases, phrase intake,
 	// recognition, conversations, summaries, retention.
 	convSvc := conversations.New(conversations.Config{
@@ -299,6 +300,7 @@ func New(d Deps) *App {
 		ASR: d.Config.CRRASROn(), ASRURL: d.Config.CRRASRURL, ASRModel: d.Config.CRRASRModel, ASRKey: d.Config.CRRASRAPIKey,
 		ASRConcurrency: d.Config.CRRASRConcurrency, ASRMaxLag: d.Config.CRRASRMaxLag,
 		SummaryModel: d.Config.CRRSummaryModel, Zone: boards.DueZone(d.Config.TasksDueTZ),
+		MeetingSpeech: meetingSpeech != config.MeetingSpeechOff,
 	}, d.DB, d.Redis, d.Blob, crrPolicy, voice.Store{C: d.Redis})
 	base := d.Events
 	if base == nil {
@@ -404,6 +406,7 @@ func New(d Deps) *App {
 	recSvc := recording.New(recCfg, d.DB, d.Redis, egress, gptunnel.New(d.Config.GPTunnelAPIURL), pub)
 	recSvc.KeepAudio = time.Duration(d.Config.RecordingKeepDays) * 24 * time.Hour
 	recSvc.SetSpeakerNames(d.Config.SpeakerNames())
+	recSvc.SetMeetingSpeech(meetingSpeech) // the recorder's speech times (ADR-0181 addendum 2026-12-08)
 	recSvc.CRR = crrPolicy
 	recSvc.PlanInactive = func(ctx context.Context, ws uuid.UUID) bool {
 		l, err := planSvc.Lapsed(ctx, ws)

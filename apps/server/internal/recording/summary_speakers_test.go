@@ -54,7 +54,7 @@ func TestSpeakerLabels(t *testing.T) {
 	segs := cleanTranscript(src)
 	out := matchOutput{
 		Speakers: map[int]speakerMatch{0: {User: anna}, 1: {User: boris}, 3: {Name: phone}, 4: {User: gone}},
-		Segments: []uuid.UUID{anna, boris, guest, boris, anna, uuid.Nil, gone, uuid.Nil},
+		Segments: []speakerMatch{{User: anna}, {User: boris}, {User: guest}, {User: boris}, {User: anna}, {}, {User: gone}, {}},
 	}
 
 	t.Run("caller without a contact", func(t *testing.T) {
@@ -80,7 +80,7 @@ func TestSpeakerLabels(t *testing.T) {
 		}
 	})
 	t.Run("nobody identified", func(t *testing.T) {
-		req := speakerLabels(segs, matchOutput{Speakers: map[int]speakerMatch{}, Segments: make([]uuid.UUID, len(segs))}, people, nil)
+		req := speakerLabels(segs, matchOutput{Speakers: map[int]speakerMatch{}, Segments: make([]speakerMatch, len(segs))}, people, nil)
 		got, _ := json.Marshal(req)
 		if string(got) != `{"labels":[],"speakers":[],"remarks":[]}` {
 			t.Fatalf("empty: %s", got)
@@ -88,7 +88,7 @@ func TestSpeakerLabels(t *testing.T) {
 	})
 	t.Run("one person under several numbers: one label", func(t *testing.T) {
 		segs := cleanTranscript([]gptunnel.Segment{{Speaker: num(0), Text: "a"}, {Speaker: num(5), Text: "b"}})
-		req := speakerLabels(segs, matchOutput{Speakers: map[int]speakerMatch{0: {User: anna}, 5: {User: anna}}, Segments: []uuid.UUID{anna, anna}}, people, nil)
+		req := speakerLabels(segs, matchOutput{Speakers: map[int]speakerMatch{0: {User: anna}, 5: {User: anna}}, Segments: []speakerMatch{{User: anna}, {User: anna}}}, people, nil)
 		if len(req.Labels) != 1 || len(req.Speakers) != 2 || req.Speakers[1] != [2]int{5, 0} || len(req.Remarks) != 0 {
 			t.Fatalf("%+v", req)
 		}
@@ -113,7 +113,7 @@ func TestCleanLabel(t *testing.T) {
 	// A suffix keeps the label within 64 runes.
 	segs := cleanTranscript([]gptunnel.Segment{{Speaker: num(0), Text: "a"}, {Speaker: num(1), Text: "b"}})
 	a, b := uuid.New(), uuid.New()
-	req := speakerLabels(segs, matchOutput{Speakers: map[int]speakerMatch{0: {User: a}, 1: {User: b}}, Segments: []uuid.UUID{a, b}},
+	req := speakerLabels(segs, matchOutput{Speakers: map[int]speakerMatch{0: {User: a}, 1: {User: b}}, Segments: []speakerMatch{{User: a}, {User: b}}},
 		map[uuid.UUID]string{a: long, b: long}, nil)
 	if len(req.Labels) != 2 || len([]rune(req.Labels[1])) != 64 || !strings.HasSuffix(req.Labels[1], " (2)") {
 		t.Fatalf("suffixed: %q", req.Labels)
@@ -141,7 +141,7 @@ func TestSpeakerLabelsUnlabelledRemark(t *testing.T) {
 		{Speaker: num(0), Text: "раз"},  // anna by her number
 	})
 	out := matchOutput{Speakers: map[int]speakerMatch{3: {Name: "+79160000000"}, 0: {User: anna}},
-		Segments: []uuid.UUID{gone, uuid.Nil, anna, anna}}
+		Segments: []speakerMatch{{User: gone}, {}, {User: anna}, {User: anna}}}
 	got, _ := json.Marshal(speakerLabels(segs, out, map[uuid.UUID]string{anna: "Анна", gone: "\uFEFF"}, nil))
 	want := `{"labels":["Абонент по телефону","Анна"],"speakers":[[0,1]],"remarks":[[1,0],[2,1]]}`
 	if string(got) != want {
