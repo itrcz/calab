@@ -37,6 +37,8 @@
 //	RECORDER_SPOOL_DIR            phrases (prototype) / phrases waiting for the API (default /spool)
 //	RECORDER_SPOOL_MAX_MB         stop writing above this (default 2048)
 //	RECORDER_SIZE_GATE_BYTES      a packet is speech above this payload size (default 12)
+//	RECORDER_SPEECH_RUN           speech is this many consecutive packets above the gate (default 3 = 60 ms;
+//	                              1 = every packet: a muted track's DTX refresh frames would pass)
 //	RECORDER_PREROLL_MS           packets kept before the first speech packet (default 400)
 //	RECORDER_PHRASE_GAP_MS        a phrase closes after this without speech (default 1000)
 //	RECORDER_PHRASE_MAX_SEC       hard cut (default 25; cut on a 300 ms pause after max-5 s)
@@ -191,6 +193,7 @@ func loadConfig(lookup func(string) (string, bool)) (config, error) {
 	c.seg.HardMax = time.Duration(num("RECORDER_PHRASE_MAX_SEC", 25, 6, 600)) * time.Second
 	c.seg.SoftMax = c.seg.HardMax - 5*time.Second
 	c.seg.MinSpeech = time.Duration(num("RECORDER_PHRASE_MIN_MS", 400, 0, 10000)) * time.Millisecond
+	c.seg.MinRun = num("RECORDER_SPEECH_RUN", 3, 1, 50)
 	c.maxRooms = num("RECORDER_MAX_ROOMS", 200, 1, 10000)
 	c.poll = time.Duration(num("RECORDER_POLL_SEC", 5, 1, 300)) * time.Second
 	c.statsEvery = time.Duration(num("RECORDER_STATS_SEC", 60, 1, 3600)) * time.Second

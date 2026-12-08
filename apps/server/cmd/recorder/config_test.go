@@ -33,7 +33,7 @@ func TestConfigDefaultsAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.sizeGate != 12 || c.seg.Preroll != 400*time.Millisecond || c.seg.Gap != time.Second ||
-		c.seg.HardMax != 25*time.Second || c.seg.SoftMax != 20*time.Second || c.seg.MinSpeech != 400*time.Millisecond ||
+		c.seg.HardMax != 25*time.Second || c.seg.SoftMax != 20*time.Second || c.seg.MinSpeech != 400*time.Millisecond || c.seg.MinRun != 3 ||
 		c.asGate != "auto" || c.spoolMaxMB != 2048 || c.metricsAddr != "127.0.0.1:9467" || c.recordSIP {
 		t.Errorf("defaults %+v", c)
 	}
@@ -51,7 +51,7 @@ func TestConfigDefaultsAndValidation(t *testing.T) {
 		}
 	}
 	for k, v := range map[string]string{"CRR_WORKSPACES": "", "RECORDER_SIZE_GATE_BYTES": "x", "CRR_ROOMS": "nope",
-		"RECORDER_ACTIVE_SPEAKER_GATE": "maybe", "LIVEKIT_API_SECRET": ""} {
+		"RECORDER_ACTIVE_SPEAKER_GATE": "maybe", "LIVEKIT_API_SECRET": "", "RECORDER_SPEECH_RUN": "0"} {
 		e := baseEnv()
 		e[k] = v
 		if _, err := loadConfig(envOf(e)); err == nil || !strings.Contains(err.Error(), strings.Split(k, "_")[0]) {

@@ -16,19 +16,24 @@ type segConfig struct {
 	SoftPause time.Duration
 	HardMax   time.Duration // a phrase is cut here unconditionally (RECORDER_PHRASE_MAX_SEC)
 	MinSpeech time.Duration // a phrase with less speech is dropped (clicks, coughs)
+	// MinRun: speech is a run of this many consecutive packets above the gate
+	// (RECORDER_SPEECH_RUN); a shorter burst between small frames — the DTX refresh frame a
+	// disabled or muted track sends every ~400 ms — is not. 1: every packet above the gate.
+	MinRun int
 }
 
 func defaultSegConfig() segConfig {
 	return segConfig{Preroll: 400 * time.Millisecond, Gap: time.Second, Tail: 300 * time.Millisecond,
 		SoftMax: 20 * time.Second, SoftPause: 300 * time.Millisecond, HardMax: 25 * time.Second,
-		MinSpeech: 400 * time.Millisecond}
+		MinSpeech: 400 * time.Millisecond, MinRun: 3}
 }
 
 // gateSpeech is the speech gate of one packet (ADR-0181 §3.4): a payload above gateBytes (Opus
 // DTX and a disabled track send frames of a few bytes); for a track without the client's gate
-// LiveKit must also count the author as an active speaker.
-func gateSpeech(payload, gateBytes int, needActiveSpeaker, activeSpeaker bool) bool {
-	return payload > gateBytes && (!needActiveSpeaker || activeSpeaker)
+// LiveKit must also count the author as an active speaker; a muted publication is never
+// speech. The segmenter then takes only runs of such packets (segConfig.MinRun).
+func gateSpeech(payload, gateBytes int, needActiveSpeaker, activeSpeaker, muted bool) bool {
+	return !muted && payload > gateBytes && (!needActiveSpeaker || activeSpeaker)
 }
 
 func samplesOf(d time.Duration) int { return int(d * opusRate / time.Second) }
@@ -100,6 +105,13 @@ type segmenter struct {
 	ringSamples int
 	cur         *building
 
+	// The run of speech packets not confirmed yet (shorter than minRun): before a phrase they
+	// wait in pend, inside one they are the last run frames of cur; a frame that is not speech
+	// ends the run and demotes them to silence.
+	minRun int
+	run    int
+	pend   []frame
+
 	haveTS bool
 	nextTS uint32
 	stereo bool
@@ -115,7 +127,7 @@ type segmenter struct {
 func newSegmenter(c segConfig) *segmenter {
 	return &segmenter{preroll: samplesOf(c.Preroll), gap: samplesOf(c.Gap), tail: samplesOf(c.Tail),
 		softMax: samplesOf(c.SoftMax), softPause: samplesOf(c.SoftPause), hardMax: samplesOf(c.HardMax),
-		minSpeech: samplesOf(c.MinSpeech), gapWall: c.Gap}
+		minSpeech: samplesOf(c.MinSpeech), gapWall: c.Gap, minRun: max(c.MinRun, 1)}
 }
 
 // SetTimesOnly switches the times-only mode. Leaving it, the preroll without data is dropped
@@ -179,20 +191,35 @@ func (s *segmenter) fill(n int, at time.Time, out *[]phrase) {
 }
 
 func (s *segmenter) add(f frame, at time.Time, out *[]phrase) {
+	if !f.speech {
+		s.demote()
+	} else {
+		s.run++
+	}
+	confirmed := f.speech && s.run >= s.minRun
 	if s.cur == nil {
-		if !f.speech {
+		switch {
+		case !f.speech:
 			s.pushRing(f)
 			return
+		case !confirmed:
+			s.pend = append(s.pend, f)
+			return
 		}
-		b := &building{startedAt: at.Add(-durationOf(s.ringSamples)), frames: append(make([]frame, 0, 64), s.ring...),
-			samples: s.ringSamples}
+		// The run is speech: the phrase starts with the preroll, then the whole run.
+		lead := s.ringSamples
+		for _, p := range s.pend {
+			lead += p.samples
+		}
+		frames := append(append(make([]frame, 0, 64), s.ring...), s.pend...)
 		s.resetRing()
-		s.cur = b
+		s.cur = &building{startedAt: at.Add(-durationOf(lead)), frames: frames, samples: lead}
+		s.run = s.minRun // resetRing ended it; the run goes on in the phrase
 	}
 	b := s.cur
 	b.frames = append(b.frames, f)
 	b.samples += f.samples
-	if f.speech {
+	if confirmed {
 		b.lastSpeechEnd, b.lastSpeechAt = b.samples, at
 	}
 	silence := b.samples - b.lastSpeechEnd
@@ -223,7 +250,27 @@ func (s *segmenter) Flush() []phrase {
 	return []phrase{s.close(closeEnd)}
 }
 
+// demote ends the run of speech packets: one shorter than minRun is silence after all.
+func (s *segmenter) demote() {
+	if s.run > 0 && s.run < s.minRun {
+		if s.cur == nil {
+			for _, f := range s.pend {
+				f.speech, f.as = false, false
+				s.pushRing(f)
+			}
+			s.pend = s.pend[:0]
+		} else {
+			fs := s.cur.frames[len(s.cur.frames)-s.run:]
+			for i := range fs {
+				fs[i].speech, fs[i].as = false, false
+			}
+		}
+	}
+	s.run = 0
+}
+
 func (s *segmenter) close(reason string) phrase {
+	s.demote() // a run cut by the close starts anew in the next phrase
 	b := s.cur
 	s.cur = nil
 	keep := len(b.frames)
@@ -283,4 +330,8 @@ func (s *segmenter) pushRing(f frame) {
 	}
 }
 
-func (s *segmenter) resetRing() { s.ring, s.ringSamples = s.ring[:0], 0 }
+// resetRing forgets the preroll and a pending run (a hole in the stream, a new phrase).
+func (s *segmenter) resetRing() {
+	s.ring, s.ringSamples = s.ring[:0], 0
+	s.pend, s.run = s.pend[:0], 0
+}
