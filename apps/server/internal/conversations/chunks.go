@@ -89,6 +89,25 @@ func listeners(p cutPhrase, presence []presenceSpan) string {
 	return b.String()
 }
 
+// chunkText is the text of a chunk from the texts of its remarks in order (trimmed, the empty ones
+// skipped), one per line — the input of its vector, never stored — and its hash (text_hash). The
+// cut and the embedding queue both make it here: the queue embeds a chunk only if its remarks
+// still give the hash of the cut.
+func chunkText(texts []string) (string, []byte) {
+	var b strings.Builder
+	for _, t := range texts {
+		if t = strings.TrimSpace(t); t == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(t)
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return b.String(), sum[:]
+}
+
 // cut cuts the phrases of a conversation (in (started_at, id) order) into chunks. A boundary: a
 // different set of listeners (every phrase counts, with text or not — no chunk spans a change),
 // a pause of chunkPause, the size. Only a size boundary overlaps: the next chunk starts with the
@@ -109,24 +128,20 @@ func cut(phrases []cutPhrase, presence []presenceSpan) []cutChunk {
 			return
 		}
 		c := cutChunk{first: -1}
-		var b strings.Builder
+		var texts []string
 		for i := cur.start; i < end; i++ {
 			if phrases[i].text == "" {
 				continue
 			}
 			if c.first < 0 {
 				c.first = i
-			} else {
-				b.WriteByte('\n')
 			}
 			c.last = i
 			c.remarks++
 			c.chars += utf8.RuneCountInString(phrases[i].text)
-			b.WriteString(phrases[i].text)
+			texts = append(texts, phrases[i].text)
 		}
-		c.text = b.String()
-		sum := sha256.Sum256([]byte(c.text))
-		c.hash = sum[:]
+		c.text, c.hash = chunkText(texts)
 		out = append(out, c)
 	}
 	for i, p := range phrases {

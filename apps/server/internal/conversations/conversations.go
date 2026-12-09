@@ -64,6 +64,9 @@ type Config struct {
 	// recording of ADR-0025 is in progress the recorder is in the room and reports only speech
 	// times (no phrases outside mode A); false = the recorder never joins for a recording.
 	MeetingSpeech bool
+	// EmbedConcurrency is CRR_EMBED_CONCURRENCY: embedding requests at once per replica (the AIMD
+	// ceiling).
+	EmbedConcurrency int
 	// RAGWorkspaces: where RAG over the archive runs (CRR_RAG on: CRR_WORKSPACES; ADR-0186 §8);
 	// empty = nowhere — no chunks are cut.
 	RAGWorkspaces []uuid.UUID
@@ -102,8 +105,10 @@ type Service struct {
 	hub  *hub
 	asr  *asrClient
 	aimd *aimd
-	kick chan struct{}
-	wake chan struct{} // new phrases: the ASR loop looks at once
+	// embedAIMD: the concurrency of embedding requests (CRR_EMBED_CONCURRENCY).
+	embedAIMD *aimd
+	kick      chan struct{}
+	wake      chan struct{} // new phrases: the ASR loop looks at once
 
 	mu      sync.Mutex
 	sent    map[uuid.UUID]sentIDs   // room → the identities last sent to its agent (any replica: noteCommand)
@@ -112,6 +117,8 @@ type Service struct {
 	incapable map[uuid.UUID]bool
 	// rag: SetRAGWorkspaces over cfg.RAGWorkspaces.
 	rag atomic.Pointer[[]uuid.UUID]
+	// vec: the vector index of the chunks (SetVectors; vectors.go).
+	vec atomic.Pointer[Index]
 }
 
 // New wires the service; deps the app sets afterwards: Reserve/NoRoom, Token, Summarize.
@@ -121,6 +128,9 @@ func New(cfg Config, d *db.DB, r rueidis.Client, store blob.Store, policy *crr.P
 	}
 	if cfg.ASRConcurrency <= 0 {
 		cfg.ASRConcurrency = 4
+	}
+	if cfg.EmbedConcurrency <= 0 {
+		cfg.EmbedConcurrency = 2
 	}
 	if cfg.ASRMaxLag <= 0 {
 		cfg.ASRMaxLag = 6 * time.Hour
@@ -136,7 +146,8 @@ func New(cfg Config, d *db.DB, r rueidis.Client, store blob.Store, policy *crr.P
 	if cfg.ASR && cfg.ASRURL != "" {
 		s.asr = newASRClient(cfg.ASRURL, cfg.ASRModel, cfg.ASRKey)
 	}
-	s.aimd = newAIMD(cfg.ASRConcurrency)
+	s.aimd = newAIMD(cfg.ASRConcurrency, metricASRLimit)
+	s.embedAIMD = newAIMD(cfg.EmbedConcurrency, metricEmbedLimit)
 	return s
 }
 
@@ -182,6 +193,14 @@ func (s *Service) Run(ctx context.Context) {
 	go s.loop(ctx, queueMetricsEvery, nil, s.queueMetrics)
 	if len(s.cfg.RAGWorkspaces) > 0 {
 		go s.loop(ctx, chunkEvery, nil, s.Chunks)
+		if s.vectors().Semantic() {
+			go s.embedLoop(ctx)
+			go s.loop(ctx, reconcileEvery, nil, s.Reconcile)
+		}
+	}
+	if s.vectors() != nil {
+		// Deletions go on while Qdrant is configured, whatever CRR_RAG says (ADR-0186 §4).
+		go s.loop(ctx, vectorDeleteEvery, nil, s.VectorDeletes)
 	}
 	if s.asr != nil {
 		go s.asrLoop(ctx)

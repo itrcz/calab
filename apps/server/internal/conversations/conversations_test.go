@@ -99,7 +99,7 @@ func TestASRBackoff(t *testing.T) {
 // AIMD (ADR-0181 §5.2): starts at the ceiling, halves on overload (never below 1), +1 on success
 // up to the ceiling.
 func TestAIMD(t *testing.T) {
-	a := newAIMD(4)
+	a := newAIMD(4, metricASRLimit)
 	if a.free() != 4 {
 		t.Fatalf("start: %d", a.free())
 	}
