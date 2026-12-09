@@ -265,14 +265,15 @@ jobs:
         if: matrix.shard == 'rest'   # only internal/blob uses S3
         timeout-minutes: 3   # pull + start take ~3 s; a hung registry must not hold the required job
         run: internal/blob/testdata/garage.sh >> "$GITHUB_ENV"
-      # Vector index of the archive (ADR-0186 §3): the same pinned image as compose.dev.yml; the
-      # vector tests of internal/conversations fail without it in CI (CI=true), they never skip
+      # Vector index of the archive (ADR-0186 §3): the same pinned image as compose.dev.yml — the
+      # oldest Qdrant the client is meant to run against, so a newer API cannot slip in untested;
+      # the vector tests of internal/conversations fail without it in CI (CI=true), they never skip
       - name: start Qdrant
         if: matrix.shard == 'rest'   # only internal/conversations talks to Qdrant
         timeout-minutes: 3
         run: |
           docker run -d --name qdrant -p 6333:6333 -e QDRANT__TELEMETRY_DISABLED=true \
-            qdrant/qdrant:v1.20.3@sha256:688a2aad51c5d5321b475f797ba54d706c712988b80a20d4a56bc70b321f3649
+            qdrant/qdrant:v1.17.0@sha256:f1c7272cdac52b38c1a0e89313922d940ba50afd90d593a1605dbbc214e66ffb
           for _ in $(seq 1 60); do curl -sf http://localhost:6333/readyz >/dev/null && { echo "TEST_QDRANT_URL=http://localhost:6333" >> "$GITHUB_ENV"; exit 0; }; sleep 1; done
           docker logs qdrant; exit 1
       - name: go test (${{ matrix.shard }})

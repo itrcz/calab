@@ -50,6 +50,34 @@ func testQdrant(t *testing.T) (*qdrant.Client, string) {
 	return q, base
 }
 
+// foreignCollection plants a collection of another application in the instance — one point whose
+// payload names workspace ws, so a deletion by a filter sent to it would show — with an alias on
+// it, and returns the check that both are as they were. They go at the end of the test.
+func foreignCollection(t *testing.T, q *qdrant.Client, name, alias string, ws uuid.UUID) (point uuid.UUID, intact func(when string)) {
+	t.Helper()
+	ctx := context.Background()
+	point = uuid.New()
+	if err := q.CreateCollection(ctx, name, len(embedtest.Vector("x"))); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = q.DeleteCollection(context.Background(), name) })
+	if err := q.Upsert(ctx, name, []qdrant.Point{{ID: point, Vector: embedtest.Vector("чужое"), Payload: map[string]any{"workspace_id": ws.String()}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.SetAlias(ctx, alias, name, false); err != nil {
+		t.Fatal(err)
+	}
+	return point, func(when string) {
+		t.Helper()
+		if pts := points(t, q, name); !slices.Equal(pts, []uuid.UUID{point}) {
+			t.Fatalf("%s: the points of the foreign collection %s: %v", when, name, pts)
+		}
+		if al, err := q.Aliases(ctx); err != nil || al[alias] != name {
+			t.Fatalf("%s: the foreign alias %s: %v %v", when, alias, al[alias], err)
+		}
+	}
+}
+
 // embedAll steps through the embedding queue until it is empty.
 func (e *env) embedAll() {
 	e.t.Helper()
@@ -105,10 +133,21 @@ func sortedIDs(ids []uuid.UUID) []uuid.UUID {
 // conversations, workspace, period) narrows in Qdrant; a deletion of any kind empties the points
 // through the outbox; the reconciliation deletes a point without a chunk and queues a chunk
 // without a point; a failing embeddings API retries or fails the chunks; a new model gets a
-// collection of its own and the archive again.
+// collection of its own and the archive again. The instance is shared: collections of another
+// application — one of an unrelated name, one whose name only starts like the index's — and
+// their aliases live through all of it.
 func TestVectorIndex(t *testing.T) {
 	q, base := testQdrant(t)
 	e := newEnv(t, Config{})
+	other := "other_app_" + strings.TrimPrefix(base, "calab_")
+	_, otherIntact := foreignCollection(t, q, other, other+"_alias", e.ws)
+	// Not a model of this index: the name alone does not make it the index's to drop.
+	_, alikeIntact := foreignCollection(t, q, base+"_all_prod", base+"_all", e.ws)
+	foreignIntact := func(when string) {
+		t.Helper()
+		otherIntact(when)
+		alikeIntact(when)
+	}
 	emb := embedtest.New()
 	defer emb.Close()
 	x := NewIndex(embed.New(emb.URL, "fake-1", "", 10*time.Second), q, base)
@@ -261,6 +300,8 @@ func TestVectorIndex(t *testing.T) {
 		t.Fatalf("after the second reconciliation: %v", st)
 	}
 
+	foreignIntact("after the reconciliation")
+
 	// A person's deletion: the chunks go in that commit, their points through the outbox.
 	e.s.VectorDeletes(e.ctx) // conv2's stale chunk, replaced by the re-cut
 	e.exec(`UPDATE crr_conversations SET deleted_at = now() WHERE id = $1`, conv)
@@ -273,12 +314,25 @@ func TestVectorIndex(t *testing.T) {
 		t.Fatalf("points after the deletion: %v", pts)
 	}
 
+	foreignIntact("after a person's deletion")
+
 	// A new model: its own collection, the old one dropped, the archive queued again.
 	conv3, _ := e.seedChunked([]rm{{e.alice, 0, "квартальный отчёт"}}, []pr{{e.alice, 0, -1}})
 	e.s.Chunks(e.ctx)
 	e.embedAll()
+	conv4, _ := e.seedChunked([]rm{{e.alice, 0, "договор с подрядчиком"}}, []pr{{e.alice, 0, -1}})
+	e.s.Chunks(e.ctx)
+	e.embedAll()
+	gone := e.chunkIDs(conv4)
 	x2 := NewIndex(embed.New(emb.URL, "fake/2", "", 10*time.Second), q, base)
 	e.s.SetVectors(x2)
+	// Before the new model has answered once the points are still in the old collection: a
+	// deletion reaches them there (through the alias), it is not lost on the missing new one.
+	e.exec(`UPDATE crr_conversations SET deleted_at = now() WHERE id = $1`, conv4)
+	e.s.VectorDeletes(e.ctx)
+	if pts := points(t, q, coll); len(gone) != 1 || slices.Contains(pts, gone[0]) || len(pts) != 1 || e.count(`SELECT count(*) FROM crr_vector_deletes`) != 0 {
+		t.Fatalf("a deletion between the model's change and its collection: points %v, chunk %v", pts, gone)
+	}
 	if err := e.s.prepareIndex(e.ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -290,6 +344,8 @@ func TestVectorIndex(t *testing.T) {
 	if len(points(t, q, x2.Collection())) != 1 {
 		t.Fatal("the archive is not in the new collection")
 	}
+
+	foreignIntact("after the model switch")
 
 	// The workspace's deletion: one outbox row for all of it, no row per chunk.
 	e.clearVoice()
@@ -304,5 +360,40 @@ func TestVectorIndex(t *testing.T) {
 	e.s.VectorDeletes(e.ctx)
 	if pts := points(t, q, x2.Collection()); len(pts) != 0 {
 		t.Fatalf("points of a deleted workspace: %v", pts)
+	}
+	foreignIntact("after the workspace's deletion")
+}
+
+// TestVectorIndexForeignAlias: the name of the index's alias (CRR_QDRANT_COLLECTION) is taken by
+// another application of a shared instance — an alias on its collection. The index refuses to
+// start and its deletions wait in the outbox: the alias is not moved, the collection is neither
+// dropped nor written to, and not one of its points goes — by id or by the workspace filter.
+func TestVectorIndexForeignAlias(t *testing.T) {
+	q, base := testQdrant(t)
+	e := newEnv(t, Config{})
+	emb := embedtest.New()
+	defer emb.Close()
+	other := "other_app_" + strings.TrimPrefix(base, "calab_")
+	point, intact := foreignCollection(t, q, other, base, e.ws)
+	for name, x := range map[string]*Index{
+		"with the embeddings API": NewIndex(embed.New(emb.URL, "fake-1", "", 10*time.Second), q, base),
+		"Qdrant alone":            NewIndex(nil, q, base),
+	} {
+		e.s.SetVectors(x)
+		if x.Semantic() {
+			if err := e.s.prepareIndex(e.ctx); err == nil {
+				t.Fatalf("%s: the index took an alias that is not its own", name)
+			}
+			if all, _ := q.Collections(e.ctx); slices.Contains(all, x.Collection()) {
+				t.Fatalf("%s: a collection was created next to a foreign alias: %v", name, all)
+			}
+		}
+		e.exec(`INSERT INTO crr_vector_deletes (chunk_id, workspace_id) VALUES ($1, $2), (NULL, $2)`, point, e.ws)
+		e.s.VectorDeletes(e.ctx)
+		if n := e.count(`SELECT count(*) FROM crr_vector_deletes`); n != 2 {
+			t.Fatalf("%s: the outbox was drained into a foreign collection: %d rows left", name, n)
+		}
+		intact(name)
+		e.exec(`DELETE FROM crr_vector_deletes`)
 	}
 }
