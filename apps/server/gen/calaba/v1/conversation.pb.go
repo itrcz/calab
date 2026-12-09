@@ -196,6 +196,61 @@ func (RemarkStatus) EnumDescriptor() ([]byte, []int) {
 	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{2}
 }
 
+// The branches of POST /api/conversations/search (ADR-0186 §4, step 3). By meaning needs the
+// embeddings API and Qdrant (CRR_EMBED_URL, CRR_QDRANT_URL); without them, or when either fails,
+// every mode searches by words and the response says semantic = false.
+type ConversationSearchMode int32
+
+const (
+	// By meaning and by words, merged by reciprocal rank.
+	ConversationSearchMode_CONVERSATION_SEARCH_MODE_UNSPECIFIED ConversationSearchMode = 0
+	// By words only (step 1).
+	ConversationSearchMode_CONVERSATION_SEARCH_MODE_WORDS ConversationSearchMode = 1
+	// By meaning only.
+	ConversationSearchMode_CONVERSATION_SEARCH_MODE_MEANING ConversationSearchMode = 2
+)
+
+// Enum value maps for ConversationSearchMode.
+var (
+	ConversationSearchMode_name = map[int32]string{
+		0: "CONVERSATION_SEARCH_MODE_UNSPECIFIED",
+		1: "CONVERSATION_SEARCH_MODE_WORDS",
+		2: "CONVERSATION_SEARCH_MODE_MEANING",
+	}
+	ConversationSearchMode_value = map[string]int32{
+		"CONVERSATION_SEARCH_MODE_UNSPECIFIED": 0,
+		"CONVERSATION_SEARCH_MODE_WORDS":       1,
+		"CONVERSATION_SEARCH_MODE_MEANING":     2,
+	}
+)
+
+func (x ConversationSearchMode) Enum() *ConversationSearchMode {
+	p := new(ConversationSearchMode)
+	*p = x
+	return p
+}
+
+func (x ConversationSearchMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ConversationSearchMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_calaba_v1_conversation_proto_enumTypes[3].Descriptor()
+}
+
+func (ConversationSearchMode) Type() protoreflect.EnumType {
+	return &file_calaba_v1_conversation_proto_enumTypes[3]
+}
+
+func (x ConversationSearchMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ConversationSearchMode.Descriptor instead.
+func (ConversationSearchMode) EnumDescriptor() ([]byte, []int) {
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{3}
+}
+
 type AskConversationsResult int32
 
 const (
@@ -244,11 +299,11 @@ func (x AskConversationsResult) String() string {
 }
 
 func (AskConversationsResult) Descriptor() protoreflect.EnumDescriptor {
-	return file_calaba_v1_conversation_proto_enumTypes[3].Descriptor()
+	return file_calaba_v1_conversation_proto_enumTypes[4].Descriptor()
 }
 
 func (AskConversationsResult) Type() protoreflect.EnumType {
-	return &file_calaba_v1_conversation_proto_enumTypes[3]
+	return &file_calaba_v1_conversation_proto_enumTypes[4]
 }
 
 func (x AskConversationsResult) Number() protoreflect.EnumNumber {
@@ -257,7 +312,7 @@ func (x AskConversationsResult) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AskConversationsResult.Descriptor instead.
 func (AskConversationsResult) EnumDescriptor() ([]byte, []int) {
-	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{3}
+	return file_calaba_v1_conversation_proto_rawDescGZIP(), []int{4}
 }
 
 type Conversation struct {
@@ -755,7 +810,9 @@ type SearchConversationsRequest struct {
 	// in the voice (at most 50 ids).
 	People []string `protobuf:"bytes,6,rep,name=people,proto3" json:"people,omitempty"`
 	// Hits, 1..50; 0 = 12.
-	Limit         uint32 `protobuf:"varint,7,opt,name=limit,proto3" json:"limit,omitempty"`
+	Limit uint32 `protobuf:"varint,7,opt,name=limit,proto3" json:"limit,omitempty"`
+	// How to match (step 3); UNSPECIFIED: both branches merged when the search by meaning is there.
+	Mode          ConversationSearchMode `protobuf:"varint,8,opt,name=mode,proto3,enum=calaba.v1.ConversationSearchMode" json:"mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -839,6 +896,13 @@ func (x *SearchConversationsRequest) GetLimit() uint32 {
 	return 0
 }
 
+func (x *SearchConversationsRequest) GetMode() ConversationSearchMode {
+	if x != nil {
+		return x.Mode
+	}
+	return ConversationSearchMode_CONVERSATION_SEARCH_MODE_UNSPECIFIED
+}
+
 // One chunk found: its conversation as the caller sees it (the same as GET
 // /api/conversations/{id}: a partial participant gets the bounds of what they heard, no status,
 // no summary) and its remarks, in order.
@@ -846,7 +910,9 @@ type ConversationSearchHit struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Conversation *Conversation          `protobuf:"bytes,1,opt,name=conversation,proto3" json:"conversation,omitempty"`
 	Remarks      []*ConversationRemark  `protobuf:"bytes,2,rep,name=remarks,proto3" json:"remarks,omitempty"`
-	// The full-text rank of the chunk alone (no corpus statistics: it says nothing of other chunks).
+	// By words only (semantic = false): the full-text rank of the chunk alone (no corpus statistics:
+	// it says nothing of other chunks). Otherwise the merged rank — the sum of 1/(60 + its place) in
+	// each branch among the chunks this caller may find — never the vector index's similarity.
 	Score         float64 `protobuf:"fixed64,3,opt,name=score,proto3" json:"score,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -906,9 +972,11 @@ func (x *ConversationSearchHit) GetScore() float64 {
 type SearchConversationsResponse struct {
 	state protoimpl.MessageState   `protogen:"open.v1"`
 	Hits  []*ConversationSearchHit `protobuf:"bytes,1,rep,name=hits,proto3" json:"hits,omitempty"`
-	// The search by meaning took part (step 3); false: by words only.
+	// The search by meaning took part (step 3); false: by words only (asked so, not configured, or
+	// unavailable right now).
 	Semantic bool `protobuf:"varint,2,opt,name=semantic,proto3" json:"semantic,omitempty"`
-	// The search was cut short (step 3: the cap of conversations of the vector branch).
+	// The search by meaning looked only at the caller's 2000 newest conversations of the rooms they
+	// read by presence (narrow the period to reach older ones); the search by words saw everything.
 	Truncated     bool `protobuf:"varint,3,opt,name=truncated,proto3" json:"truncated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1273,7 +1341,7 @@ const file_calaba_v1_conversation_proto_rawDesc = "" +
 	"\aroom_id\x18\x02 \x01(\tR\x06roomId\x12;\n" +
 	"\fconversation\x18\x03 \x01(\v2\x17.calaba.v1.ConversationR\fconversation\x12\x1a\n" +
 	"\baudience\x18\x04 \x03(\tR\baudience\x12)\n" +
-	"\x10partial_audience\x18\x05 \x03(\tR\x0fpartialAudience\"\xf8\x01\n" +
+	"\x10partial_audience\x18\x05 \x03(\tR\x0fpartialAudience\"\xaf\x02\n" +
 	"\x1aSearchConversationsRequest\x12\x14\n" +
 	"\x05query\x18\x01 \x01(\tR\x05query\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x17\n" +
@@ -1281,7 +1349,8 @@ const file_calaba_v1_conversation_proto_rawDesc = "" +
 	"\x04from\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x04from\x12*\n" +
 	"\x02to\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\x02to\x12\x16\n" +
 	"\x06people\x18\x06 \x03(\tR\x06people\x12\x14\n" +
-	"\x05limit\x18\a \x01(\rR\x05limit\"\xa3\x01\n" +
+	"\x05limit\x18\a \x01(\rR\x05limit\x125\n" +
+	"\x04mode\x18\b \x01(\x0e2!.calaba.v1.ConversationSearchModeR\x04mode\"\xa3\x01\n" +
 	"\x15ConversationSearchHit\x12;\n" +
 	"\fconversation\x18\x01 \x01(\v2\x17.calaba.v1.ConversationR\fconversation\x127\n" +
 	"\aremarks\x18\x02 \x03(\v2\x1d.calaba.v1.ConversationRemarkR\aremarks\x12\x14\n" +
@@ -1326,7 +1395,11 @@ const file_calaba_v1_conversation_proto_rawDesc = "" +
 	"\x15REMARK_STATUS_PENDING\x10\x01\x12\x16\n" +
 	"\x12REMARK_STATUS_DONE\x10\x02\x12\x18\n" +
 	"\x14REMARK_STATUS_FAILED\x10\x03\x12\x19\n" +
-	"\x15REMARK_STATUS_SKIPPED\x10\x04*\xfa\x01\n" +
+	"\x15REMARK_STATUS_SKIPPED\x10\x04*\x8c\x01\n" +
+	"\x16ConversationSearchMode\x12(\n" +
+	"$CONVERSATION_SEARCH_MODE_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eCONVERSATION_SEARCH_MODE_WORDS\x10\x01\x12$\n" +
+	" CONVERSATION_SEARCH_MODE_MEANING\x10\x02*\xfa\x01\n" +
 	"\x16AskConversationsResult\x12(\n" +
 	"$ASK_CONVERSATIONS_RESULT_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bASK_CONVERSATIONS_RESULT_OK\x10\x01\x12&\n" +
@@ -1349,53 +1422,55 @@ func file_calaba_v1_conversation_proto_rawDescGZIP() []byte {
 	return file_calaba_v1_conversation_proto_rawDescData
 }
 
-var file_calaba_v1_conversation_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_calaba_v1_conversation_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
 var file_calaba_v1_conversation_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_calaba_v1_conversation_proto_goTypes = []any{
 	(ConversationStatus)(0),             // 0: calaba.v1.ConversationStatus
 	(ConversationAccess)(0),             // 1: calaba.v1.ConversationAccess
 	(RemarkStatus)(0),                   // 2: calaba.v1.RemarkStatus
-	(AskConversationsResult)(0),         // 3: calaba.v1.AskConversationsResult
-	(*Conversation)(nil),                // 4: calaba.v1.Conversation
-	(*ConversationRemark)(nil),          // 5: calaba.v1.ConversationRemark
-	(*ListConversationsResponse)(nil),   // 6: calaba.v1.ListConversationsResponse
-	(*GetConversationResponse)(nil),     // 7: calaba.v1.GetConversationResponse
-	(*RoomConversation)(nil),            // 8: calaba.v1.RoomConversation
-	(*SearchConversationsRequest)(nil),  // 9: calaba.v1.SearchConversationsRequest
-	(*ConversationSearchHit)(nil),       // 10: calaba.v1.ConversationSearchHit
-	(*SearchConversationsResponse)(nil), // 11: calaba.v1.SearchConversationsResponse
-	(*AskConversationsRequest)(nil),     // 12: calaba.v1.AskConversationsRequest
-	(*ConversationCitation)(nil),        // 13: calaba.v1.ConversationCitation
-	(*AskConversationsResponse)(nil),    // 14: calaba.v1.AskConversationsResponse
-	(*timestamppb.Timestamp)(nil),       // 15: google.protobuf.Timestamp
+	(ConversationSearchMode)(0),         // 3: calaba.v1.ConversationSearchMode
+	(AskConversationsResult)(0),         // 4: calaba.v1.AskConversationsResult
+	(*Conversation)(nil),                // 5: calaba.v1.Conversation
+	(*ConversationRemark)(nil),          // 6: calaba.v1.ConversationRemark
+	(*ListConversationsResponse)(nil),   // 7: calaba.v1.ListConversationsResponse
+	(*GetConversationResponse)(nil),     // 8: calaba.v1.GetConversationResponse
+	(*RoomConversation)(nil),            // 9: calaba.v1.RoomConversation
+	(*SearchConversationsRequest)(nil),  // 10: calaba.v1.SearchConversationsRequest
+	(*ConversationSearchHit)(nil),       // 11: calaba.v1.ConversationSearchHit
+	(*SearchConversationsResponse)(nil), // 12: calaba.v1.SearchConversationsResponse
+	(*AskConversationsRequest)(nil),     // 13: calaba.v1.AskConversationsRequest
+	(*ConversationCitation)(nil),        // 14: calaba.v1.ConversationCitation
+	(*AskConversationsResponse)(nil),    // 15: calaba.v1.AskConversationsResponse
+	(*timestamppb.Timestamp)(nil),       // 16: google.protobuf.Timestamp
 }
 var file_calaba_v1_conversation_proto_depIdxs = []int32{
-	15, // 0: calaba.v1.Conversation.started_at:type_name -> google.protobuf.Timestamp
-	15, // 1: calaba.v1.Conversation.ended_at:type_name -> google.protobuf.Timestamp
+	16, // 0: calaba.v1.Conversation.started_at:type_name -> google.protobuf.Timestamp
+	16, // 1: calaba.v1.Conversation.ended_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: calaba.v1.Conversation.status:type_name -> calaba.v1.ConversationStatus
 	1,  // 3: calaba.v1.Conversation.access:type_name -> calaba.v1.ConversationAccess
-	15, // 4: calaba.v1.ConversationRemark.started_at:type_name -> google.protobuf.Timestamp
+	16, // 4: calaba.v1.ConversationRemark.started_at:type_name -> google.protobuf.Timestamp
 	2,  // 5: calaba.v1.ConversationRemark.status:type_name -> calaba.v1.RemarkStatus
-	4,  // 6: calaba.v1.ListConversationsResponse.conversations:type_name -> calaba.v1.Conversation
-	4,  // 7: calaba.v1.GetConversationResponse.conversation:type_name -> calaba.v1.Conversation
-	5,  // 8: calaba.v1.GetConversationResponse.remarks:type_name -> calaba.v1.ConversationRemark
-	4,  // 9: calaba.v1.RoomConversation.conversation:type_name -> calaba.v1.Conversation
-	15, // 10: calaba.v1.SearchConversationsRequest.from:type_name -> google.protobuf.Timestamp
-	15, // 11: calaba.v1.SearchConversationsRequest.to:type_name -> google.protobuf.Timestamp
-	4,  // 12: calaba.v1.ConversationSearchHit.conversation:type_name -> calaba.v1.Conversation
-	5,  // 13: calaba.v1.ConversationSearchHit.remarks:type_name -> calaba.v1.ConversationRemark
-	10, // 14: calaba.v1.SearchConversationsResponse.hits:type_name -> calaba.v1.ConversationSearchHit
-	15, // 15: calaba.v1.AskConversationsRequest.from:type_name -> google.protobuf.Timestamp
-	15, // 16: calaba.v1.AskConversationsRequest.to:type_name -> google.protobuf.Timestamp
-	15, // 17: calaba.v1.ConversationCitation.at:type_name -> google.protobuf.Timestamp
-	3,  // 18: calaba.v1.AskConversationsResponse.result:type_name -> calaba.v1.AskConversationsResult
-	13, // 19: calaba.v1.AskConversationsResponse.citations:type_name -> calaba.v1.ConversationCitation
-	10, // 20: calaba.v1.AskConversationsResponse.hits:type_name -> calaba.v1.ConversationSearchHit
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	5,  // 6: calaba.v1.ListConversationsResponse.conversations:type_name -> calaba.v1.Conversation
+	5,  // 7: calaba.v1.GetConversationResponse.conversation:type_name -> calaba.v1.Conversation
+	6,  // 8: calaba.v1.GetConversationResponse.remarks:type_name -> calaba.v1.ConversationRemark
+	5,  // 9: calaba.v1.RoomConversation.conversation:type_name -> calaba.v1.Conversation
+	16, // 10: calaba.v1.SearchConversationsRequest.from:type_name -> google.protobuf.Timestamp
+	16, // 11: calaba.v1.SearchConversationsRequest.to:type_name -> google.protobuf.Timestamp
+	3,  // 12: calaba.v1.SearchConversationsRequest.mode:type_name -> calaba.v1.ConversationSearchMode
+	5,  // 13: calaba.v1.ConversationSearchHit.conversation:type_name -> calaba.v1.Conversation
+	6,  // 14: calaba.v1.ConversationSearchHit.remarks:type_name -> calaba.v1.ConversationRemark
+	11, // 15: calaba.v1.SearchConversationsResponse.hits:type_name -> calaba.v1.ConversationSearchHit
+	16, // 16: calaba.v1.AskConversationsRequest.from:type_name -> google.protobuf.Timestamp
+	16, // 17: calaba.v1.AskConversationsRequest.to:type_name -> google.protobuf.Timestamp
+	16, // 18: calaba.v1.ConversationCitation.at:type_name -> google.protobuf.Timestamp
+	4,  // 19: calaba.v1.AskConversationsResponse.result:type_name -> calaba.v1.AskConversationsResult
+	14, // 20: calaba.v1.AskConversationsResponse.citations:type_name -> calaba.v1.ConversationCitation
+	11, // 21: calaba.v1.AskConversationsResponse.hits:type_name -> calaba.v1.ConversationSearchHit
+	22, // [22:22] is the sub-list for method output_type
+	22, // [22:22] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_conversation_proto_init() }
@@ -1408,7 +1483,7 @@ func file_calaba_v1_conversation_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_conversation_proto_rawDesc), len(file_calaba_v1_conversation_proto_rawDesc)),
-			NumEnums:      4,
+			NumEnums:      5,
 			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,

@@ -253,11 +253,9 @@ func (s *Service) askConversations(w http.ResponseWriter, r *http.Request) error
 	out := &v1.AskConversationsResponse{Hits: []*v1.ConversationSearchHit{}}
 	found := &v1.SearchConversationsResponse{}
 	if len(rooms) > 0 {
-		started := time.Now()
 		if err := s.ragHits(ctx, req, sc, v, rooms, found); err != nil {
 			return err
 		}
-		metricRAGSeconds.WithLabelValues("fts").Observe(time.Since(started).Seconds())
 	}
 	result := func(res v1.AskConversationsResult) error {
 		metricAskTotal.WithLabelValues(strings.ToLower(strings.TrimPrefix(res.String(), "ASK_CONVERSATIONS_RESULT_"))).Inc()

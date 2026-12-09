@@ -69,7 +69,7 @@ func TestRAGPerf(t *testing.T) {
 		}
 		for _, vw := range viewers {
 			req := &ragRequest{tsq: tsq, limit: ragDefault}
-			sql, args := ragSQL(req, []uuid.UUID{ws}, rooms, vw.v)
+			sql, args := ragSQL(req, []uuid.UUID{ws}, rooms, vw.v, req.limit)
 			var ds []time.Duration
 			hits := 0
 			for range 15 {

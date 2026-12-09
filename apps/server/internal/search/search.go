@@ -12,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,6 +22,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/conversations"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/httpx"
 )
@@ -64,7 +66,14 @@ type Service struct {
 	Ask      Asker
 	AskLimit Limiter
 	AskDaily Budget
+
+	// vec is the vector index of the archive's chunks (SetVectors).
+	vec atomic.Pointer[conversations.Index]
 }
+
+// SetVectors sets the vector index of the archive's chunks (ADR-0186 step 3); nil or without the
+// embeddings API: search by words only (semantic = false).
+func (s *Service) SetVectors(x *conversations.Index) { s.vec.Store(x) }
 
 // New creates the service.
 func New(d *db.DB) *Service {

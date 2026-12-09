@@ -272,6 +272,20 @@ type Config struct {
 	// their full-text index and POST /api/conversations/search; only in the workspaces of
 	// CRR_WORKSPACES (an empty list = nowhere, unlike recording itself).
 	CRRRAG string `env:"CRR_RAG" envDefault:"off"`
+	// Search by meaning over the archive (ADR-0186 step 3, config/crr.go): CRR_EMBED_URL — an
+	// OpenAI-compatible embeddings API (POST {url}/v1/embeddings; our own model or a provider is
+	// configuration), CRR_EMBED_MODEL (required with the URL), CRR_EMBED_API_KEY,
+	// CRR_EMBED_CONCURRENCY requests at once per replica; CRR_QDRANT_URL / _API_KEY — the
+	// instance of the vectors (api-key header), CRR_QDRANT_COLLECTION — the alias, collections are
+	// <alias>_<model>. Without CRR_QDRANT_URL or CRR_EMBED_URL search is by words only; with
+	// CRR_QDRANT_URL alone points of deleted chunks are still deleted.
+	CRREmbedURL         string `env:"CRR_EMBED_URL"`
+	CRREmbedModel       string `env:"CRR_EMBED_MODEL"`
+	CRREmbedAPIKey      string `env:"CRR_EMBED_API_KEY"`
+	CRREmbedConcurrency int    `env:"CRR_EMBED_CONCURRENCY" envDefault:"2"`
+	CRRQdrantURL        string `env:"CRR_QDRANT_URL"`
+	CRRQdrantAPIKey     string `env:"CRR_QDRANT_API_KEY"`
+	CRRQdrantCollection string `env:"CRR_QDRANT_COLLECTION" envDefault:"calab_crr_chunks"`
 	// Answers over the archive, POST /api/conversations/ask (ADR-0186 §5): CRR_ASK_MODEL — the
 	// model on GPTunneL (empty = CRR_SUMMARY_MODEL, then the workspace's model);
 	// CRR_ASK_PER_MINUTE — questions per person a minute (as many at once); CRR_ASK_DAILY —
