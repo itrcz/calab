@@ -5,6 +5,9 @@ name: images
 #
 #   0. notes: the release-notes gate — the tag's CHANGELOG.md section with a non-empty `### Коротко`
 #      (tools/release-announce.py --check, as release.yml preflight); nothing is built without it.
+#      Exception, a rollback: when a published (non-draft) GitHub Release of the tag already exists, the
+#      version shipped before (versions before the gate have no section) and the check is skipped; a
+#      draft, no release or a failed lookup runs the check. A rollback is not announced (step 6).
 #   1. api: build apps/server/Dockerfile at the exact commit `ci` tested.
 #   2. web: build the web client and the landing (as release.sh does) into infra/docker/web-image:
 #      Caddy, its behind-proxy config (infra/docker/caddy) and the static files; the config is validated
@@ -19,11 +22,12 @@ name: images
 #      CBF board (tools/release-record.py, CBF-247) so its tasks go Deployed (CBF-253), and announce the
 #      «Коротко» in the «Что нового? ✨» room (tools/release-announce.py, CBF-271; a failure is a warning).
 #      Skipped without CALAB_RELEASE_BOT_TOKEN; a rollout that does not show up in 30 min is a warning, not
-#      a failure, and then nothing is recorded or announced.
+#      a failure, and then nothing is recorded or announced; a rollback (see 0) records but never announces.
 #
 # The production cluster pulls those deployments itself and rolls the digests out (it accepts only
 # deployments created by this workflow for commits on main). This workflow has no access to the
-# cluster. Rollback: re-run an older successful run of this workflow.
+# cluster. Rollback: re-run an older successful run of this workflow (a re-run keeps the workflow file of
+# the original run; a new run for an old tag, e.g. a re-run of its `ci`, takes the published-release branch of 0).
 #
 # Repository secrets (masked in the public logs): HARBOR_USER / HARBOR_PASSWORD — Harbor robot with push to
 # the calab project of cr.shds.io; CALAB_RELEASE_BOT_TOKEN — a Calab bot with EDIT_TASKS on the CBF board
@@ -51,7 +55,10 @@ env:
 jobs:
   # The release-notes gate (CBF-271), the same rule as release.yml preflight: no image of a version whose
   # CHANGELOG.md section with a non-empty `### Коротко` is missing at the tagged commit — that block is what
-  # `record` announces. Runs first; api/web/agents (and so the deployment) need it.
+  # `record` announces. Runs first; api/web/agents (and so the deployment) need it. A tag whose GitHub Release
+  # is already published is a rollback to a shipped version: no check (4.36.0–4.39.0 predate the gate), and
+  # `record` does not announce it. release.yml preflight refuses a version without notes before its draft
+  # exists, so such a version never gets a published release; a draft or a failed lookup runs the check.
   notes:
     if: >-
       github.repository == 'itrcz/calab' &&
@@ -61,9 +68,27 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: read
+      contents: read   # CHANGELOG.md of the tag; the tag's GitHub Release (rollback)
+    outputs:
+      rollback: ${{ steps.release.outputs.rollback }}
     steps:
+      - name: published release of the tag (rollback)
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release tag: ${TAG//[^0-9A-Za-z.+_-]/?}"; exit 1; }
+          # Only an exact "false" skips the check: a draft, no release or any API error runs it (fail closed).
+          draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          if [ "$draft" = "false" ]; then
+            echo "::notice::$TAG has a published GitHub Release: a rollback to a shipped version, release-notes check skipped, no announcement"
+            echo "rollback=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "$TAG has no published GitHub Release (draft, none or lookup failed): checking the release notes"
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.release.outputs.rollback != '1'
         with:
           ref: ${{ env.SHA }}
           persist-credentials: false
@@ -73,11 +98,11 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: release notes in CHANGELOG.md
+        if: steps.release.outputs.rollback != '1'
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release tag: ${TAG//[^0-9A-Za-z.+_-]/?}"; exit 1; }
           if ! out=$(python3 tools/release-announce.py "${TAG#v}" --check --changelog CHANGELOG.md 2>&1); then
             out="${out//$'\n'/ }"
-            echo "::error::release notes: ${out//::/:}. Write the \`## [X.Y.Z]\` section with \`### Коротко\` on main, then tag a new version"
+            echo "::error::release notes: ${out//::/:}"
             exit 1
           fi
           echo "$out"
@@ -345,7 +370,7 @@ jobs:
   # signal; a newer commit that already contains this one counts as deployed too. While it waits, a newer
   # tag's run of this workflow queues behind it (the `images` concurrency group) — at most 30 minutes.
   record:
-    needs: [deploy]
+    needs: [notes, deploy]
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -364,7 +389,7 @@ jobs:
         id: live
         run: |
           if [ -z "$CALAB_RELEASE_BOT_TOKEN" ]; then echo "record: skipped, no CALAB_RELEASE_BOT_TOKEN"; exit 0; fi
-          for i in $(seq 1 90); do
+          for _ in $(seq 1 90); do
             live="$(curl -fsS -m 10 "$CALAB_API_URL/api/version" | jq -r '.commit // empty' || true)"
             if [ -n "$live" ] && full="$(git rev-parse -q --verify "$live^{commit}")" \
                && git merge-base --is-ancestor "$SHA" "$full"; then
@@ -383,8 +408,9 @@ jobs:
       # only once production serves this release: this workflow runs for release tags alone, and the
       # nonce release-<version> makes a re-run (or a rollback re-run) edit/keep the post, never repeat it.
       # A failure is a warning, not a failed deployment; the manual fallback is the same command.
+      # A rollback (`notes` found a published release of the tag) is not a new release: nothing is posted.
       - name: announce the release
-        if: ${{ !cancelled() && steps.live.outputs.ok == '1' }}
+        if: ${{ !cancelled() && steps.live.outputs.ok == '1' && needs.notes.outputs.rollback != '1' }}
         run: |
           if ! out=$(python3 tools/release-announce.py "${TAG#v}" 2>&1); then
             out="${out//$'\n'/ }"

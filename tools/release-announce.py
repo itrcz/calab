@@ -119,7 +119,8 @@ def render_short(version: str, date: str, bullets: list[str]) -> str:
 
 def summary_bullets(body: list[str]) -> list[str]:
     """The cleaned bullets of the section's «Коротко» block(s); empty when there is none."""
-    return [clean_bullet(b) for t, bs in parse_sections(body) if t == SUMMARY for b in bs if b.strip()]
+    # filtered after cleaning: a bullet of references only («- (#82)») is empty, not a summary
+    return [c for t, bs in parse_sections(body) if t == SUMMARY for c in map(clean_bullet, bs) if c]
 
 
 def check(version: str, changelog: str) -> str:

@@ -203,6 +203,27 @@ class CheckTest(unittest.TestCase):
             with self.assertRaises(ra.AnnounceError, msg=v):
                 ra.check(v, GATE)
 
+    def test_whitespace_subheading_refs_only_fail(self):
+        for short in ("### Коротко\n   \n-   \n\n### Добавлено\n- x\n",
+                      "### Коротко\n#### Подробно\n\n### Добавлено\n- x\n",
+                      "### Коротко\n- (#82)\n"):
+            with self.assertRaisesRegex(ra.AnnounceError, "Коротко", msg=short):
+                ra.check("5.0.0", f"## [5.0.0] — 2026-12-09\n\n{short}")
+
+    def test_crlf_and_prerelease_sections(self):
+        text = "## [5.0.0-rc1] — 2026-12-08\r\n\r\n### Коротко\r\n- rc.\r\n\r\n" \
+               "## [5.0.0] — 2026-12-09\r\n\r\n### Коротко\r\n- Готово.\r\n"
+        self.assertIn("• Готово.", ra.check("5.0.0", text))
+        self.assertNotIn("\r", ra.check("5.0.0", text))
+        self.assertIn("• rc.", ra.check("5.0.0-rc1", text))
+        with self.assertRaises(ra.AnnounceError):
+            ra.check("5.0.0", "## [5.0.0-rc1] — 2026-12-08\n\n### Коротко\n- rc.\n")
+
+    def test_too_long_short_fails_clearly(self):
+        text = "## [5.0.0]\n\n### Коротко\n" + "".join(f"- {'я' * 100} {i}\n" for i in range(50))
+        with self.assertRaisesRegex(ra.AnnounceError, r"limit 4000\): shorten it"):
+            ra.check("5.0.0", text)
+
     def test_unreleased_is_not_a_version(self):
         with self.assertRaises(ra.AnnounceError):
             ra.check("Unreleased", GATE)

@@ -96,7 +96,7 @@ jobs:
           # an invalid version fails here too (`build` explains the expected format)
           if ! out=$(python3 tools/release-announce.py "$v" --check --changelog CHANGELOG.md 2>&1); then
             out="${out//$'\n'/ }"
-            echo "::error::release notes: ${out//::/:}. Write the \`## [X.Y.Z]\` section with \`### Коротко\` on main, then tag a new version"
+            echo "::error::release notes: ${out//::/:}"
             exit 1
           fi
           echo "$out"
