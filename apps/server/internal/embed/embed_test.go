@@ -44,6 +44,9 @@ func TestEmbed(t *testing.T) {
 		{429, "", false, true},
 		{503, "", false, true},
 		{400, `{"error":"too long"}`, true, false},
+		{413, "", true, false},
+		{401, "", false, false}, // configuration, not the texts: retried
+		{404, "", false, false},
 		{500, "", false, false},
 		{200, `{"data":[{"index":0,"embedding":[1]}]}`, false, false}, // one vector for two texts
 		{200, `{"data":[{"index":0,"embedding":[1]},{"index":1,"embedding":[1,2]}]}`, false, false}, // different sizes

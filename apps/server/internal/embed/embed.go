@@ -61,9 +61,12 @@ func (e *Error) Overload() bool {
 	return e.Timeout || e.Status == http.StatusTooManyRequests || e.Status == http.StatusServiceUnavailable
 }
 
-// Permanent reports a 4xx other than 408/429: the same texts will be refused again.
+// Permanent reports that the texts themselves were refused (400, 413, 422): the same texts will be
+// refused again. Other 4xx (a wrong or expired key, a wrong path, a missing model) are
+// configuration, not the texts: they are retried, or one bad key would leave the whole archive
+// failed for good.
 func (e *Error) Permanent() bool {
-	return e.Status >= 400 && e.Status < 500 && e.Status != http.StatusRequestTimeout && e.Status != http.StatusTooManyRequests
+	return e.Status == http.StatusBadRequest || e.Status == http.StatusRequestEntityTooLarge || e.Status == http.StatusUnprocessableEntity
 }
 
 func (e *Error) code() string {

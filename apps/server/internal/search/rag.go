@@ -252,14 +252,9 @@ func scanRAGHit(r pgx.CollectableRow) (ragHit, error) {
 
 // ragHits finds the chunks and reads what the caller sees of them, in one read-only snapshot.
 func (s *Service) ragHits(ctx context.Context, req *ragRequest, sc *scope, v conversations.Viewer, rooms []uuid.UUID, out *v1.SearchConversationsResponse) error {
-	select {
-	case s.slots <- struct{}{}:
-		defer func() { <-s.slots }()
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	// The question's vector before the transaction: the embeddings API is the slow part. Without
-	// it (not configured, down, too slow) the search is by words, as in step 1.
+	// The question's vector before the slot and the transaction: the embeddings API is the slow
+	// part, and a hung one must not hold the slots every search of the process shares. Without it
+	// (not configured, down, too slow) the search is by words, as in step 1.
 	var vec []float32
 	if req.mode != v1.ConversationSearchMode_CONVERSATION_SEARCH_MODE_WORDS && s.vec.Load().Semantic() {
 		var err error
@@ -272,19 +267,52 @@ func (s *Service) ragHits(ctx context.Context, req *ragRequest, sc *scope, v con
 			vec = nil
 		}
 	}
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	var hits []ragHit
 	convs := map[uuid.UUID]conversations.Row{}
 	remarks := map[uuid.UUID][]conversations.Remark{}
-	err := s.db.ReadTx(ctx, func(tx pgx.Tx) error {
+	read := func(vec []float32) error {
+		hits = nil
+		clear(convs)
+		clear(remarks)
+		out.Semantic, out.Truncated = false, false
+		return s.readRAG(ctx, req, sc, v, rooms, vec, out, &hits, convs, remarks)
+	}
+	err := read(vec)
+	if err != nil && vec != nil && ctx.Err() == nil {
+		// A failure with the vector branch in the transaction (its statements ran into the timeout,
+		// say) is not the caller's error either: once more by words alone, as when Qdrant is down
+		// (ADR-0186 §3). A failure that is not the branch's shows again here.
+		metricRAGSemantic.Set(0)
+		slog.WarnContext(ctx, "conversations search: the search by meaning failed, by words only", "err", err)
+		err = read(nil)
+	}
+	if err != nil {
+		return err
+	}
+	return s.showRAG(ctx, v, out, hits, convs, remarks)
+}
+
+// readRAG finds the chunks of req (ragRetrieve) and reads what reader v sees of them — the
+// conversations and the remarks — in one read-only snapshot.
+func (s *Service) readRAG(ctx context.Context, req *ragRequest, sc *scope, v conversations.Viewer, rooms []uuid.UUID, vec []float32,
+	out *v1.SearchConversationsResponse, found *[]ragHit, convs map[uuid.UUID]conversations.Row, remarks map[uuid.UUID][]conversations.Remark) error {
+	return s.db.ReadTx(ctx, func(tx pgx.Tx) error {
 		// No sequential scans: the match has the GIN index of crr_chunks (as every search query).
 		if _, err := tx.Exec(ctx, "SELECT set_config('statement_timeout', $1, true), set_config('enable_seqscan', 'off', true)",
 			strconv.FormatInt(ragTimeout.Milliseconds(), 10)); err != nil {
 			return err
 		}
-		var err error
-		if hits, err = s.ragRetrieve(ctx, tx, req, sc, v, rooms, vec, out); err != nil || len(hits) == 0 {
+		hits, err := s.ragRetrieve(ctx, tx, req, sc, v, rooms, vec, out)
+		if err != nil || len(hits) == 0 {
 			return err
 		}
+		*found = hits
 		chunkIDs := make([]uuid.UUID, len(hits))
 		convIDs := make([]uuid.UUID, 0, len(hits))
 		for i, h := range hits {
@@ -328,9 +356,12 @@ func (s *Service) ragHits(ctx context.Context, req *ragRequest, sc *scope, v con
 		}
 		return rows.Err()
 	})
-	if err != nil {
-		return err
-	}
+}
+
+// showRAG fills out.Hits with the hits as reader v sees them.
+func (s *Service) showRAG(ctx context.Context, v conversations.Viewer, out *v1.SearchConversationsResponse, hits []ragHit,
+	convs map[uuid.UUID]conversations.Row, remarks map[uuid.UUID][]conversations.Remark) error {
+	var err error
 	shown := map[uuid.UUID]*v1.Conversation{}
 	var list []*v1.Conversation
 	for id, x := range convs {
