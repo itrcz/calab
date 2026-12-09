@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -43,11 +44,16 @@ func (s *Service) vectors() *Index { return s.vec.Load() }
 // Index is the vector index: the embeddings API (nil: nothing is embedded, search stays lexical)
 // and Qdrant. Collections are one per model, base + "_" + the model, with the alias base on the
 // current one; searches and writes go to the current model's collection.
+//
+// The instance may hold collections and aliases of other applications, and the key may reach all
+// of them: the index never acts on a list of the instance's collections. It creates, writes,
+// reads and drops only names it derives itself — base + "_" + a model its own chunks name in
+// Postgres — and follows its alias only to such a name (owns); anything else is left untouched.
 type Index struct {
 	embed *embed.Client
 	q     *qdrant.Client
 	alias string
-	coll  string // "" without the embeddings API: only deletions (through the alias)
+	coll  string // "" without the embeddings API: only deletions (they go through the alias)
 
 	mu    sync.Mutex
 	ready bool // the collection, its payload indexes and the alias are there
@@ -85,12 +91,36 @@ func (x *Index) Semantic() bool { return x != nil && x.embed != nil }
 // Collection is the collection searches and writes go to (tests).
 func (x *Index) Collection() string { return x.coll }
 
-// target is where deletions go: the current collection, else the alias.
-func (x *Index) target() string {
-	if x.coll != "" {
-		return x.coll
+// owns reports whether name is a collection of this index: base + "_" + a model.
+func (x *Index) owns(name string) bool {
+	return len(name) > len(x.alias)+1 && strings.HasPrefix(name, x.alias+"_")
+}
+
+// errForeignAlias: the name of the index's alias is taken by something that is not the index's.
+var errForeignAlias = errors.New("qdrant: the alias CRR_QDRANT_COLLECTION points to a collection that is not this index's — nothing is touched; choose another CRR_QDRANT_COLLECTION")
+
+// deleteTarget is the collection the outbox's deletions go to: the one the alias names — after a
+// change of CRR_EMBED_MODEL the points stay in the old model's collection until ensure has run
+// here (the new model must answer first), and a deletion sent to the not yet created collection
+// of the new one would be a 404 taken for "nothing to delete". Once ensure has run it is the
+// current collection (the alias is on it). "" = no collection of the index: nothing to delete.
+// An alias on a collection that is not the index's is an error: the rows wait, nothing is sent.
+func (x *Index) deleteTarget(ctx context.Context) (string, error) {
+	if x.isReady() {
+		return x.coll, nil
 	}
-	return x.alias
+	aliases, err := x.q.Aliases(ctx)
+	if err != nil {
+		return "", err
+	}
+	cur, ok := aliases[x.alias]
+	switch {
+	case !ok:
+		return x.coll, nil
+	case !x.owns(cur):
+		return "", errForeignAlias
+	}
+	return cur, nil
 }
 
 // Timeouts of the request path (ADR-0186 §3): past them search is lexical.
@@ -172,13 +202,24 @@ func (x *Index) Nearest(ctx context.Context, vector []float32, f VectorFilter, l
 }
 
 // ensure makes the current collection of dim-sized vectors, its payload indexes and the alias,
-// once per process; collections of other models under the same base go (their vectors are of no
-// use to a question embedded by this model) and the chunks done by another model are queued again.
+// once per process; the collections of the index's other models go (their vectors are of no use
+// to a question embedded by this model) and the chunks done by another model are queued again.
+// Which collections those are is never read from the instance (it may be shared): they are the
+// one the alias was on and the ones of the models the chunks name in Postgres. The alias is
+// looked at first: on a collection that is not the index's, nothing is created or changed.
 func (x *Index) ensure(ctx context.Context, s *Service, dim int) error {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if x.ready {
 		return nil
+	}
+	aliases, err := x.q.Aliases(ctx)
+	if err != nil {
+		return err
+	}
+	cur, aliased := aliases[x.alias]
+	if aliased && !x.owns(cur) {
+		return errForeignAlias
 	}
 	if err := x.q.CreateCollection(ctx, x.coll, dim); err != nil {
 		return err
@@ -196,25 +237,42 @@ func (x *Index) ensure(ctx context.Context, s *Service, dim int) error {
 			return err
 		}
 	}
-	aliases, err := x.q.Aliases(ctx)
+	// Before the alias moves: a failure here leaves the old collection findable for the next try.
+	var models []string
+	err = s.db.ReadTx(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT DISTINCT embed_model FROM crr_chunks WHERE embed_model IS NOT NULL AND embed_model <> $1", x.embed.Model())
+		if err != nil {
+			return err
+		}
+		models, err = pgx.CollectRows(rows, pgx.RowTo[string])
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	if cur, ok := aliases[x.alias]; !ok || cur != x.coll {
-		if err := x.q.SetAlias(ctx, x.alias, x.coll, ok); err != nil {
+	if cur != x.coll {
+		if err := x.q.SetAlias(ctx, x.alias, x.coll, aliased); err != nil {
 			return err
 		}
 	}
-	all, err := x.q.Collections(ctx)
-	if err != nil {
-		return err
+	var old []string
+	if aliased {
+		old = append(old, cur)
 	}
-	for _, c := range all {
-		if c != x.coll && strings.HasPrefix(c, x.alias+"_") {
+	for _, m := range models {
+		old = append(old, x.alias+"_"+collectionSuffix(m))
+	}
+	slices.Sort(old)
+	for _, c := range slices.Compact(old) {
+		if c == x.coll {
+			continue
+		}
+		switch err := x.q.DeleteCollection(ctx, c); {
+		case qdrant.NotFound(err):
+		case err != nil:
+			return err
+		default:
 			slog.InfoContext(ctx, "crr: vector collection of another model dropped", "collection", c)
-			if err := x.q.DeleteCollection(ctx, c); err != nil && !qdrant.NotFound(err) {
-				return err
-			}
 		}
 	}
 	n, err := s.vexec(ctx, "UPDATE crr_chunks SET embed_status = 'pending', embed_next_at = now()"+
@@ -705,6 +763,10 @@ func (s *Service) drainVectorDeletes(ctx context.Context) (int, error) {
 	if err != nil || len(batch) == 0 {
 		return 0, err
 	}
+	target, err := x.deleteTarget(ctx)
+	if err != nil {
+		return 0, err
+	}
 	var chunks []uuid.UUID
 	var rowIDs []int64
 	for _, r := range batch {
@@ -713,13 +775,16 @@ func (s *Service) drainVectorDeletes(ctx context.Context) (int, error) {
 			chunks = append(chunks, *r.chunk)
 			continue
 		}
+		if target == "" {
+			continue
+		}
 		f := qdrant.Filter{Must: []any{qdrant.Any("workspace_id", []string{r.ws.String()})}}
-		if err := x.q.DeleteWhere(ctx, x.target(), f); err != nil && !qdrant.NotFound(err) {
+		if err := x.q.DeleteWhere(ctx, target, f); err != nil && !qdrant.NotFound(err) {
 			return 0, err
 		}
 	}
-	if len(chunks) > 0 {
-		if err := x.q.Delete(ctx, x.target(), chunks); err != nil && !qdrant.NotFound(err) {
+	if len(chunks) > 0 && target != "" {
+		if err := x.q.Delete(ctx, target, chunks); err != nil && !qdrant.NotFound(err) {
 			return 0, err
 		}
 	}
