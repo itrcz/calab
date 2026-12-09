@@ -89,4 +89,7 @@ func (s *Service) queueMetrics(ctx context.Context) {
 		}
 	}
 	metricLagging.Set(lag)
+	if s.vectors() != nil {
+		s.vectorMetrics(ctx)
+	}
 }

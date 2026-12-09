@@ -17,6 +17,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/calaba/calaba/server/internal/blob"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
@@ -136,11 +138,12 @@ type aimd struct {
 	limit    float64
 	max      float64
 	inflight int
+	gauge    prometheus.Gauge // the limit (recognition, embeddings)
 }
 
-func newAIMD(ceiling int) *aimd {
-	a := &aimd{limit: float64(ceiling), max: float64(ceiling)}
-	metricASRLimit.Set(a.limit)
+func newAIMD(ceiling int, gauge prometheus.Gauge) *aimd {
+	a := &aimd{limit: float64(ceiling), max: float64(ceiling), gauge: gauge}
+	gauge.Set(a.limit)
 	return a
 }
 
@@ -168,7 +171,7 @@ func (a *aimd) done(ok, overload bool) {
 	case ok:
 		a.limit = min(a.max, a.limit+1)
 	}
-	metricASRLimit.Set(a.limit)
+	a.gauge.Set(a.limit)
 }
 
 // Suspect is the guard against Parakeet leaving Russian (ADR-0181 §5.1 (a)): the answer has
