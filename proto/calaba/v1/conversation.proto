@@ -152,6 +152,20 @@ message SearchConversationsRequest {
   repeated string people = 6;
   // Hits, 1..50; 0 = 12.
   uint32 limit = 7;
+  // How to match (step 3); UNSPECIFIED: both branches merged when the search by meaning is there.
+  ConversationSearchMode mode = 8;
+}
+
+// The branches of POST /api/conversations/search (ADR-0186 §4, step 3). By meaning needs the
+// embeddings API and Qdrant (CRR_EMBED_URL, CRR_QDRANT_URL); without them, or when either fails,
+// every mode searches by words and the response says semantic = false.
+enum ConversationSearchMode {
+  // By meaning and by words, merged by reciprocal rank.
+  CONVERSATION_SEARCH_MODE_UNSPECIFIED = 0;
+  // By words only (step 1).
+  CONVERSATION_SEARCH_MODE_WORDS = 1;
+  // By meaning only.
+  CONVERSATION_SEARCH_MODE_MEANING = 2;
 }
 
 // One chunk found: its conversation as the caller sees it (the same as GET
@@ -160,15 +174,19 @@ message SearchConversationsRequest {
 message ConversationSearchHit {
   Conversation conversation = 1;
   repeated ConversationRemark remarks = 2;
-  // The full-text rank of the chunk alone (no corpus statistics: it says nothing of other chunks).
+  // By words only (semantic = false): the full-text rank of the chunk alone (no corpus statistics:
+  // it says nothing of other chunks). Otherwise the merged rank — the sum of 1/(60 + its place) in
+  // each branch among the chunks this caller may find — never the vector index's similarity.
   double score = 3;
 }
 
 message SearchConversationsResponse {
   repeated ConversationSearchHit hits = 1;
-  // The search by meaning took part (step 3); false: by words only.
+  // The search by meaning took part (step 3); false: by words only (asked so, not configured, or
+  // unavailable right now).
   bool semantic = 2;
-  // The search was cut short (step 3: the cap of conversations of the vector branch).
+  // The search by meaning looked only at the caller's 2000 newest conversations of the rooms they
+  // read by presence (narrow the period to reach older ones); the search by words saw everything.
   bool truncated = 3;
 }
 

@@ -2,8 +2,10 @@ package search
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,12 +36,14 @@ const (
 )
 
 var metricRAGSeconds = promauto.NewHistogramVec(prometheus.HistogramOpts{Name: "calaba_crr_rag_search_seconds",
-	Help:    "Time of POST /api/conversations/search by branch (fts: the full-text query and the reading of the hits).",
+	Help:    "Time of the branches of POST /api/conversations/search and /ask: fts (the full-text query), vector (the filter, Qdrant and the check of its points).",
 	Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5}}, []string{"branch"})
 
 // ragRequest is a validated SearchConversationsRequest (or AskConversationsRequest).
 type ragRequest struct {
+	query    string // the question as asked (the vector branch embeds it)
 	tsq      string // searchq.AnyOf
+	mode     v1.ConversationSearchMode
 	ws       *uuid.UUID
 	room     *uuid.UUID
 	from, to *time.Time
@@ -58,7 +62,7 @@ type ragFilters interface {
 
 // parseRAG validates the question (field: its name in the request) and the filters.
 func parseRAG(field, query string, in ragFilters, limit uint32) (*ragRequest, error) {
-	r := &ragRequest{limit: ragDefault}
+	r := &ragRequest{limit: ragDefault, query: strings.TrimSpace(query)}
 	var err error
 	if r.tsq, err = searchq.AnyOf(query); err != nil {
 		return nil, httpx.Validation(field, field+" must have a word and at most "+strconv.Itoa(searchq.MaxQuestion)+" characters")
@@ -162,6 +166,13 @@ func (s *Service) searchConversations(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return err
 	}
+	switch m := in.GetMode(); m {
+	case v1.ConversationSearchMode_CONVERSATION_SEARCH_MODE_UNSPECIFIED, v1.ConversationSearchMode_CONVERSATION_SEARCH_MODE_WORDS,
+		v1.ConversationSearchMode_CONVERSATION_SEARCH_MODE_MEANING:
+		req.mode = m
+	default:
+		return httpx.Validation("mode", "unknown mode")
+	}
 	if s.Limit != nil {
 		if err := s.Limit.Take(ctx, id.UserID.String()); err != nil {
 			return err
@@ -183,27 +194,20 @@ func (s *Service) searchConversations(w http.ResponseWriter, r *http.Request) er
 		httpx.Write(w, http.StatusOK, out)
 		return nil
 	}
-	started := time.Now()
 	if err := s.ragHits(ctx, req, sc, v, rooms, out); err != nil {
 		return err
 	}
-	metricRAGSeconds.WithLabelValues("fts").Observe(time.Since(started).Seconds())
 	httpx.Write(w, http.StatusOK, out)
 	return nil
 }
 
-// ragSQL is the statement of the chunks found for req in rooms of workspaces wss by reader v
-// (id, conversation, workspace, score; best first).
-func ragSQL(req *ragRequest, wss, rooms []uuid.UUID, v conversations.Viewer) (string, []any) {
-	var a boards.Args
+// ragWhere is the condition that chunk k (joined with its conversation c) is one reader v may
+// find with the filters of req in rooms of workspaces wss: the visibility rule of a chunk, the
+// deletion, the period and the people. Both branches go through it — the full-text one in the
+// same WHERE as the match, the vector one on every point Qdrant returned (ADR-0186 §4).
+func ragWhere(req *ragRequest, wss, rooms []uuid.UUID, v conversations.Viewer, a *boards.Args) string {
 	b := v.Bind(a.Add)
-	q := conversations.ChunkQuery(a.Add(req.tsq))
-	// The rule in the same WHERE as the match: what is ranked and limited is only what the
-	// caller may read whole (ADR-0186 §4, ADR-0181 §12.3). The tie-break orders nothing in
-	// time the caller does not see (conversation ids are random, a chunk's start is theirs).
-	sql := "SELECT k.id, k.conversation_id, k.workspace_id, ts_rank(k.tsv, q.q, 1) AS score" +
-		" FROM crr_chunks k JOIN crr_conversations c ON c.id = k.conversation_id, " + q + " AS q(q)" +
-		" WHERE k.tsv @@ q.q AND k.workspace_id = ANY(" + a.Add(wss) + "::uuid[]) AND k.room_id = ANY(" + a.Add(rooms) + "::uuid[])" +
+	sql := "k.workspace_id = ANY(" + a.Add(wss) + "::uuid[]) AND k.room_id = ANY(" + a.Add(rooms) + "::uuid[])" +
 		" AND c.deleted_at IS NULL AND " + b.Chunk("k")
 	if req.from != nil {
 		sql += " AND k.started_at >= " + a.Add(*req.from)
@@ -216,14 +220,34 @@ func ragSQL(req *ragRequest, wss, rooms []uuid.UUID, v conversations.Viewer) (st
 		// rule's own filter: a reader by presence learns nobody else's presence).
 		sql += " AND " + b.ChunkPeople("k", a.Add(req.people))
 	}
-	sql += " ORDER BY score DESC, k.conversation_id, k.started_at LIMIT " + strconv.Itoa(req.limit)
+	return sql
+}
+
+// ragSQL is the statement of the chunks found by words for req in rooms of workspaces wss by
+// reader v (id, conversation, workspace, start, score; best first), at most limit.
+func ragSQL(req *ragRequest, wss, rooms []uuid.UUID, v conversations.Viewer, limit int) (string, []any) {
+	var a boards.Args
+	q := conversations.ChunkQuery(a.Add(req.tsq))
+	// The rule in the same WHERE as the match: what is ranked and limited is only what the
+	// caller may read whole (ADR-0186 §4, ADR-0181 §12.3). The tie-break orders nothing in
+	// time the caller does not see (conversation ids are random, a chunk's start is theirs).
+	sql := "SELECT k.id, k.conversation_id, k.workspace_id, k.started_at, ts_rank(k.tsv, q.q, 1) AS score" +
+		" FROM crr_chunks k JOIN crr_conversations c ON c.id = k.conversation_id, " + q + " AS q(q)" +
+		" WHERE k.tsv @@ q.q AND " + ragWhere(req, wss, rooms, v, &a) +
+		" ORDER BY score DESC, k.conversation_id, k.started_at LIMIT " + strconv.Itoa(limit)
 	return sql, a.Values()
 }
 
 // ragHit is a chunk found.
 type ragHit struct {
 	chunk, conv, ws uuid.UUID
+	started         time.Time
 	score           float64
+}
+
+func scanRAGHit(r pgx.CollectableRow) (ragHit, error) {
+	var h ragHit
+	return h, r.Scan(&h.chunk, &h.conv, &h.ws, &h.started, &h.score)
 }
 
 // ragHits finds the chunks and reads what the caller sees of them, in one read-only snapshot.
@@ -234,6 +258,20 @@ func (s *Service) ragHits(ctx context.Context, req *ragRequest, sc *scope, v con
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	// The question's vector before the transaction: the embeddings API is the slow part. Without
+	// it (not configured, down, too slow) the search is by words, as in step 1.
+	var vec []float32
+	if req.mode != v1.ConversationSearchMode_CONVERSATION_SEARCH_MODE_WORDS && s.vec.Load().Semantic() {
+		var err error
+		if vec, err = s.vec.Load().EmbedQuery(ctx, req.query); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			metricRAGSemantic.Set(0)
+			slog.WarnContext(ctx, "conversations search: the question's vector failed, by words only", "err", err)
+			vec = nil
+		}
+	}
 	var hits []ragHit
 	convs := map[uuid.UUID]conversations.Row{}
 	remarks := map[uuid.UUID][]conversations.Remark{}
@@ -243,16 +281,8 @@ func (s *Service) ragHits(ctx context.Context, req *ragRequest, sc *scope, v con
 			strconv.FormatInt(ragTimeout.Milliseconds(), 10)); err != nil {
 			return err
 		}
-		sql, vals := ragSQL(req, sc.workspaceIDs(), rooms, v)
-		rows, err := tx.Query(ctx, sql, vals...)
-		if err != nil {
-			return err
-		}
-		hits, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (ragHit, error) {
-			var h ragHit
-			return h, r.Scan(&h.chunk, &h.conv, &h.ws, &h.score)
-		})
-		if err != nil || len(hits) == 0 {
+		var err error
+		if hits, err = s.ragRetrieve(ctx, tx, req, sc, v, rooms, vec, out); err != nil || len(hits) == 0 {
 			return err
 		}
 		chunkIDs := make([]uuid.UUID, len(hits))
@@ -267,7 +297,7 @@ func (s *Service) ragHits(ctx context.Context, req *ragRequest, sc *scope, v con
 		// The conversations as the archive shows them to this reader (conversations.Row.Proto).
 		var ca boards.Args
 		cb := v.Bind(ca.Add)
-		rows, err = tx.Query(ctx, "SELECT "+conversations.Columns(cb)+" FROM crr_conversations c"+cb.HeardSpan("c")+
+		rows, err := tx.Query(ctx, "SELECT "+conversations.Columns(cb)+" FROM crr_conversations c"+cb.HeardSpan("c")+
 			" WHERE c.id = ANY("+ca.Add(convIDs)+"::uuid[]) AND "+cb.Readable("c"), ca.Values()...)
 		if err != nil {
 			return err

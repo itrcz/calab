@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -36,6 +37,21 @@ func (c *Config) validateCRR() error {
 	if _, ok := parseOff(c.CRRRAG); !ok {
 		return fmt.Errorf("CRR_RAG must be on/off (or true/false/1/0), got %q", c.CRRRAG)
 	}
+	if c.CRREmbedURL != "" && Origin(c.CRREmbedURL) == "" {
+		return fmt.Errorf("CRR_EMBED_URL must be an absolute http(s) URL, got %q", c.CRREmbedURL)
+	}
+	if c.CRREmbedURL != "" && strings.TrimSpace(c.CRREmbedModel) == "" {
+		return errors.New("CRR_EMBED_MODEL is required with CRR_EMBED_URL (it names the vectors' collection)")
+	}
+	if c.CRREmbedConcurrency < 0 || c.CRREmbedConcurrency > 64 { // 0 = 2
+		return errors.New("CRR_EMBED_CONCURRENCY must be 1..64")
+	}
+	if c.CRRQdrantURL != "" && Origin(c.CRRQdrantURL) == "" {
+		return fmt.Errorf("CRR_QDRANT_URL must be an absolute http(s) URL, got %q", c.CRRQdrantURL)
+	}
+	if n := c.CRRQdrantCollection; n != "" && !qdrantName.MatchString(n) {
+		return fmt.Errorf("CRR_QDRANT_COLLECTION must be 1..64 of a-z, 0-9, _ and -, got %q", n)
+	}
 	if c.CRRAskPerMinute < 0 || c.CRRAskPerMinute > 600 { // 0 = 5
 		return errors.New("CRR_ASK_PER_MINUTE must be 1..600")
 	}
@@ -64,6 +80,8 @@ func (c *Config) validateCRR() error {
 	}
 	return nil
 }
+
+var qdrantName = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
 
 // Modes of CRR_MEETING_SPEECH.
 const (

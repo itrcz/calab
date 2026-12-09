@@ -38,6 +38,7 @@ import (
 	"github.com/calaba/calaba/server/internal/directory"
 	"github.com/calaba/calaba/server/internal/disk"
 	"github.com/calaba/calaba/server/internal/dms"
+	"github.com/calaba/calaba/server/internal/embed"
 	"github.com/calaba/calaba/server/internal/events"
 	"github.com/calaba/calaba/server/internal/files"
 	"github.com/calaba/calaba/server/internal/gateway"
@@ -60,6 +61,7 @@ import (
 	"github.com/calaba/calaba/server/internal/perm"
 	"github.com/calaba/calaba/server/internal/plans"
 	"github.com/calaba/calaba/server/internal/push"
+	"github.com/calaba/calaba/server/internal/qdrant"
 	"github.com/calaba/calaba/server/internal/recording"
 	"github.com/calaba/calaba/server/internal/redisx"
 	"github.com/calaba/calaba/server/internal/reports"
@@ -300,9 +302,21 @@ func New(d Deps) *App {
 		ASR: d.Config.CRRASROn(), ASRURL: d.Config.CRRASRURL, ASRModel: d.Config.CRRASRModel, ASRKey: d.Config.CRRASRAPIKey,
 		ASRConcurrency: d.Config.CRRASRConcurrency, ASRMaxLag: d.Config.CRRASRMaxLag,
 		SummaryModel: d.Config.CRRSummaryModel, Zone: boards.DueZone(d.Config.TasksDueTZ),
-		MeetingSpeech: meetingSpeech != config.MeetingSpeechOff,
-		RAGWorkspaces: d.Config.CRRRAGWorkspaces(),
+		MeetingSpeech:    meetingSpeech != config.MeetingSpeechOff,
+		EmbedConcurrency: d.Config.CRREmbedConcurrency,
+		RAGWorkspaces:    d.Config.CRRRAGWorkspaces(),
 	}, d.DB, d.Redis, d.Blob, crrPolicy, voice.Store{C: d.Redis})
+	// The vector index of the archive (ADR-0186 step 3): Qdrant (deletions go on with it alone)
+	// and the embeddings API (search by meaning needs both).
+	var vecIndex *conversations.Index
+	if d.Config.CRRQdrantURL != "" {
+		var e *embed.Client
+		if d.Config.CRREmbedURL != "" {
+			e = embed.New(d.Config.CRREmbedURL, d.Config.CRREmbedModel, d.Config.CRREmbedAPIKey, time.Minute)
+		}
+		vecIndex = conversations.NewIndex(e, qdrant.New(d.Config.CRRQdrantURL, d.Config.CRRQdrantAPIKey, 30*time.Second), d.Config.CRRQdrantCollection)
+		convSvc.SetVectors(vecIndex)
+	}
 	base := d.Events
 	if base == nil {
 		base = events.Redis{C: d.Redis}
@@ -542,6 +556,7 @@ func New(d Deps) *App {
 	searchSvc.Limit = redisx.NewRateLimiter(d.Redis, "rl:search:", 30, 60) // unified search (ADR-0062): 30 at once, one per second
 	// POST /api/conversations/search (ADR-0186 step 1): CRR_RAG, CRR_WORKSPACES.
 	searchSvc.RAG = convSvc.RAGOn
+	searchSvc.SetVectors(vecIndex)  // step 3: by meaning too (CRR_QDRANT_URL and CRR_EMBED_URL)
 	crrPolicy.SetRAG(convSvc.RAGOn) // WorkspaceSnapshot.rag_available
 	// POST /api/conversations/ask (ADR-0186 step 2): per person CRR_ASK_PER_MINUTE (as many at
 	// once), per workspace CRR_ASK_DAILY a day; the model is set with the AI integration below.
