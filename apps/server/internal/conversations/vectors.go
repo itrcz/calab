@@ -217,13 +217,13 @@ func (x *Index) ensure(ctx context.Context, s *Service, dim int) error {
 			}
 		}
 	}
-	n, err := s.db.Pool.Exec(ctx, "UPDATE crr_chunks SET embed_status = 'pending', embed_next_at = now()"+
+	n, err := s.vexec(ctx, "UPDATE crr_chunks SET embed_status = 'pending', embed_next_at = now()"+
 		" WHERE embed_status = 'done' AND embed_model IS DISTINCT FROM $1", x.embed.Model())
 	if err != nil {
 		return err
 	}
-	if n.RowsAffected() > 0 {
-		slog.InfoContext(ctx, "crr: chunks of another model queued for embedding", "chunks", n.RowsAffected())
+	if n > 0 {
+		slog.InfoContext(ctx, "crr: chunks of another model queued for embedding", "chunks", n)
 	}
 	x.ready = true
 	return nil
@@ -234,6 +234,46 @@ func (x *Index) unready() {
 	x.mu.Lock()
 	x.ready = false
 	x.mu.Unlock()
+}
+
+// vexec runs one statement of the index's bookkeeping in a transaction behind the write
+// boundary (as every write of the pipeline) and returns the rows it changed.
+func (s *Service) vexec(ctx context.Context, sql string, args ...any) (int64, error) {
+	var n int64
+	err := s.db.TxRaw(ctx, func(_ *sqlc.Queries, tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, sql, args...)
+		n = tag.RowsAffected()
+		return err
+	})
+	return n, err
+}
+
+// vwriteIDs runs one writing statement that returns ids (… RETURNING id).
+func (s *Service) vwriteIDs(ctx context.Context, sql string, args ...any) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := s.db.TxRaw(ctx, func(_ *sqlc.Queries, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, sql, args...)
+		if err != nil {
+			return err
+		}
+		ids, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		return err
+	})
+	return ids, err
+}
+
+// vreadIDs reads ids in a read-only transaction.
+func (s *Service) vreadIDs(ctx context.Context, sql string, args ...any) ([]uuid.UUID, error) {
+	var ids []uuid.UUID
+	err := s.db.ReadTx(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, sql, args...)
+		if err != nil {
+			return err
+		}
+		ids, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		return err
+	})
+	return ids, err
 }
 
 // Limits of the queue.
@@ -305,38 +345,46 @@ func (s *Service) claimEmbed(ctx context.Context, n int) ([]embedChunk, error) {
 	if len(ws) == 0 || n <= 0 {
 		return nil, nil
 	}
-	rows, err := s.db.Pool.Query(ctx, "UPDATE crr_chunks k SET embed_status = 'leased', embed_next_at = now() + $1 * interval '1 second', embed_attempts = k.embed_attempts + 1"+
-		" FROM (SELECT id FROM crr_chunks WHERE embed_status IN ('pending', 'leased') AND embed_next_at <= now() AND workspace_id = ANY($2::uuid[])"+
-		" ORDER BY embed_next_at LIMIT $3 FOR UPDATE SKIP LOCKED) d WHERE k.id = d.id"+
-		" RETURNING k.id, k.conversation_id, k.workspace_id, k.room_id, k.started_at, k.text_hash, k.embed_attempts",
-		embedLease.Seconds(), ws, n)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (embedChunk, error) {
-		var c embedChunk
-		return c, r.Scan(&c.id, &c.conv, &c.ws, &c.room, &c.started, &c.hash, &c.attempts)
+	var out []embedChunk
+	err := s.db.TxRaw(ctx, func(_ *sqlc.Queries, tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "UPDATE crr_chunks k SET embed_status = 'leased', embed_next_at = now() + $1 * interval '1 second', embed_attempts = k.embed_attempts + 1"+
+			" FROM (SELECT id FROM crr_chunks WHERE embed_status IN ('pending', 'leased') AND embed_next_at <= now() AND workspace_id = ANY($2::uuid[])"+
+			" ORDER BY embed_next_at LIMIT $3 FOR UPDATE SKIP LOCKED) d WHERE k.id = d.id"+
+			" RETURNING k.id, k.conversation_id, k.workspace_id, k.room_id, k.started_at, k.text_hash, k.embed_attempts",
+			embedLease.Seconds(), ws, n)
+		if err != nil {
+			return err
+		}
+		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (embedChunk, error) {
+			var c embedChunk
+			return c, r.Scan(&c.id, &c.conv, &c.ws, &c.room, &c.started, &c.hash, &c.attempts)
+		})
+		return err
 	})
+	return out, err
 }
 
 // chunkTexts makes the texts of chunks again from their remarks (as the cut did).
 func (s *Service) chunkTexts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]string, map[uuid.UUID][]byte, error) {
-	rows, err := s.db.Pool.Query(ctx, "SELECT k.id, CASE WHEN p.asr_status = 'done' THEN coalesce(p.text, '') ELSE '' END"+
-		" FROM crr_chunks k JOIN crr_phrases p ON "+ChunkRemarks("k", "p")+" WHERE k.id = ANY($1::uuid[]) ORDER BY k.id, p.started_at, p.id", ids)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer rows.Close()
 	parts := map[uuid.UUID][]string{}
-	for rows.Next() {
-		var id uuid.UUID
-		var t string
-		if err := rows.Scan(&id, &t); err != nil {
-			return nil, nil, err
+	err := s.db.ReadTx(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT k.id, CASE WHEN p.asr_status = 'done' THEN coalesce(p.text, '') ELSE '' END"+
+			" FROM crr_chunks k JOIN crr_phrases p ON "+ChunkRemarks("k", "p")+" WHERE k.id = ANY($1::uuid[]) ORDER BY k.id, p.started_at, p.id", ids)
+		if err != nil {
+			return err
 		}
-		parts[id] = append(parts[id], t)
-	}
-	if err := rows.Err(); err != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var id uuid.UUID
+			var t string
+			if err := rows.Scan(&id, &t); err != nil {
+				return err
+			}
+			parts[id] = append(parts[id], t)
+		}
+		return rows.Err()
+	})
+	if err != nil {
 		return nil, nil, err
 	}
 	texts, hashes := map[uuid.UUID]string{}, map[uuid.UUID][]byte{}
@@ -353,7 +401,7 @@ func (s *Service) setEmbed(ctx context.Context, ids []uuid.UUID, status string, 
 	}
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if _, err := s.db.Pool.Exec(wctx, "UPDATE crr_chunks SET embed_status = $2, embed_next_at = $3 WHERE id = ANY($1::uuid[]) AND embed_status = 'leased'",
+	if _, err := s.vexec(wctx, "UPDATE crr_chunks SET embed_status = $2, embed_next_at = $3 WHERE id = ANY($1::uuid[]) AND embed_status = 'leased'",
 		ids, status, next); err != nil {
 		slog.WarnContext(ctx, "crr: store the embedding outcome", "chunks", len(ids), "err", err)
 	}
@@ -470,15 +518,11 @@ func (s *Service) embedBatch(ctx context.Context, cs []embedChunk) (ok, overload
 	}
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	rows, err := s.db.Pool.Query(wctx, "UPDATE crr_chunks SET embed_status = 'done', embed_model = $2, embed_next_at = NULL"+
+	done, err := s.vwriteIDs(wctx, "UPDATE crr_chunks SET embed_status = 'done', embed_model = $2, embed_next_at = NULL"+
 		" WHERE id = ANY($1::uuid[]) AND embed_status = 'leased' RETURNING id", chunkIDs(todo), x.embed.Model())
 	if err != nil {
 		slog.WarnContext(ctx, "crr: store the embedded chunks", "err", err)
 		return true, false // the lease runs out: embedded and upserted again, idempotent
-	}
-	done, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return true, false
 	}
 	metricEmbedChunks.WithLabelValues("done").Add(float64(len(done)))
 	// Deleted (or taken by another replica after the lease ran out) while being embedded: a point
@@ -491,10 +535,8 @@ func (s *Service) embedBatch(ctx context.Context, cs []embedChunk) (ok, overload
 		}
 	}
 	if len(gone) > 0 {
-		var still []uuid.UUID
-		if rows, err := s.db.Pool.Query(wctx, "SELECT id FROM crr_chunks WHERE id = ANY($1::uuid[])", gone); err == nil {
-			still, _ = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-		} else {
+		still, err := s.vreadIDs(wctx, "SELECT id FROM crr_chunks WHERE id = ANY($1::uuid[])", gone)
+		if err != nil {
 			return true, false
 		}
 		var del []uuid.UUID
@@ -643,18 +685,22 @@ func (s *Service) VectorDeletes(ctx context.Context) {
 // drainVectorDeletes deletes one batch of the outbox; returns its size.
 func (s *Service) drainVectorDeletes(ctx context.Context) (int, error) {
 	x := s.vectors()
-	rows, err := s.db.Pool.Query(ctx, "SELECT id, chunk_id, workspace_id FROM crr_vector_deletes ORDER BY id LIMIT $1", vectorDeleteBatch)
-	if err != nil {
-		return 0, err
-	}
 	type row struct {
 		id    int64
 		chunk *uuid.UUID
 		ws    uuid.UUID
 	}
-	batch, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
-		var x row
-		return x, r.Scan(&x.id, &x.chunk, &x.ws)
+	var batch []row
+	err := s.db.ReadTx(ctx, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT id, chunk_id, workspace_id FROM crr_vector_deletes ORDER BY id LIMIT $1", vectorDeleteBatch)
+		if err != nil {
+			return err
+		}
+		batch, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+			var x row
+			return x, r.Scan(&x.id, &x.chunk, &x.ws)
+		})
+		return err
 	})
 	if err != nil || len(batch) == 0 {
 		return 0, err
@@ -677,7 +723,7 @@ func (s *Service) drainVectorDeletes(ctx context.Context) (int, error) {
 			return 0, err
 		}
 	}
-	if _, err := s.db.Pool.Exec(ctx, "DELETE FROM crr_vector_deletes WHERE id = ANY($1::bigint[])", rowIDs); err != nil {
+	if _, err := s.vexec(ctx, "DELETE FROM crr_vector_deletes WHERE id = ANY($1::bigint[])", rowIDs); err != nil {
 		return 0, err
 	}
 	return len(batch), nil
@@ -720,11 +766,7 @@ func (s *Service) ReconcileNow(ctx context.Context) error {
 			return err
 		}
 		if len(ids) > 0 {
-			rows, err := s.db.Pool.Query(ctx, "SELECT id FROM crr_chunks WHERE id = ANY($1::uuid[])", ids)
-			if err != nil {
-				return err
-			}
-			have, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+			have, err := s.vreadIDs(ctx, "SELECT id FROM crr_chunks WHERE id = ANY($1::uuid[])", ids)
 			if err != nil {
 				return err
 			}
@@ -749,11 +791,7 @@ func (s *Service) ReconcileNow(ctx context.Context) error {
 	// Missing: the done chunks, a batch at a time, against the points.
 	after := uuid.Nil
 	for {
-		rows, err := s.db.Pool.Query(ctx, "SELECT id FROM crr_chunks WHERE embed_status = 'done' AND id > $1 ORDER BY id LIMIT $2", after, reconcileBatch)
-		if err != nil {
-			return err
-		}
-		ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		ids, err := s.vreadIDs(ctx, "SELECT id FROM crr_chunks WHERE embed_status = 'done' AND id > $1 ORDER BY id LIMIT $2", after, reconcileBatch)
 		if err != nil || len(ids) == 0 {
 			return err
 		}
@@ -769,7 +807,7 @@ func (s *Service) ReconcileNow(ctx context.Context) error {
 			}
 		}
 		if len(missing) > 0 {
-			if _, err := s.db.Pool.Exec(ctx, "UPDATE crr_chunks SET embed_status = 'pending', embed_next_at = now() WHERE id = ANY($1::uuid[]) AND embed_status = 'done'", missing); err != nil {
+			if _, err := s.vexec(ctx, "UPDATE crr_chunks SET embed_status = 'pending', embed_next_at = now() WHERE id = ANY($1::uuid[]) AND embed_status = 'done'", missing); err != nil {
 				return err
 			}
 			metricReconcile.WithLabelValues("missing").Add(float64(len(missing)))
@@ -784,10 +822,12 @@ func (s *Service) ReconcileNow(ctx context.Context) error {
 func (s *Service) vectorMetrics(ctx context.Context) {
 	var depth int64
 	var oldest, delPending, delOldest float64
-	err := s.db.Pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM crr_chunks WHERE embed_status IN ('pending', 'leased')),"+
-		" coalesce((SELECT extract(epoch FROM now() - min(embed_next_at)) FROM crr_chunks WHERE embed_status IN ('pending', 'leased') AND embed_next_at <= now()), 0)::float8,"+
-		" (SELECT count(*) FROM crr_vector_deletes)::float8,"+
-		" coalesce((SELECT extract(epoch FROM now() - min(at)) FROM crr_vector_deletes), 0)::float8").Scan(&depth, &oldest, &delPending, &delOldest)
+	err := s.db.ReadTx(ctx, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, "SELECT (SELECT count(*) FROM crr_chunks WHERE embed_status IN ('pending', 'leased')),"+
+			" coalesce((SELECT extract(epoch FROM now() - min(embed_next_at)) FROM crr_chunks WHERE embed_status IN ('pending', 'leased') AND embed_next_at <= now()), 0)::float8,"+
+			" (SELECT count(*) FROM crr_vector_deletes)::float8,"+
+			" coalesce((SELECT extract(epoch FROM now() - min(at)) FROM crr_vector_deletes), 0)::float8").Scan(&depth, &oldest, &delPending, &delOldest)
+	})
 	if err != nil {
 		if ctx.Err() == nil {
 			slog.WarnContext(ctx, "crr: vector index metrics", "err", err)
