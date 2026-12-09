@@ -2,6 +2,7 @@
 """Post the release notes of one version into the team's «what's new» room as a bot.
 
     tools/release-announce.py <version> [--dry-run] [--changelog CHANGELOG.md] [--env-file .env]
+    tools/release-announce.py <version> --check [--changelog CHANGELOG.md]
     tools/release-announce.py --all [--purge --yes] [--dry-run]
 
 Env:
@@ -18,7 +19,10 @@ are «• » lines). The post uses nonce `release-<version>`: the server dedups 
 existing post instead when the rendered text changed (see announce()).
 --all posts every released version, oldest first, ~1 s apart (message limiter). --purge --yes first
 deletes every message of the room (others' need MANAGE_MESSAGES; 403s are listed, not worked around).
-Called by the `announce` step of infra/docker/release.sh (one version, never --purge).
+--check is the release gate (release.yml preflight, images.yml notes): exit 1 unless the version has a
+`## [<version>]` section with a non-empty `### Коротко` block that renders within the limit; posts nothing.
+Called after the production rollout by the `record` job of .github/workflows/images.yml and by the
+`announce` step of infra/docker/release.sh (one version, never --purge); a manual run is the fallback.
 Python 3 stdlib only.
 """
 from __future__ import annotations
@@ -113,9 +117,27 @@ def render_short(version: str, date: str, bullets: list[str]) -> str:
     return msg
 
 
+def summary_bullets(body: list[str]) -> list[str]:
+    """The cleaned bullets of the section's «Коротко» block(s); empty when there is none."""
+    return [clean_bullet(b) for t, bs in parse_sections(body) if t == SUMMARY for b in bs if b.strip()]
+
+
+def check(version: str, changelog: str) -> str:
+    """The release gate: the message that will be posted, or AnnounceError when the version has no
+    section or no non-empty «Коротко» (the full-section fallback is for old versions only)."""
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?", version):
+        raise AnnounceError(f"not a release version: {version!r} (expected X.Y.Z)")
+    _, body = changelog_section(changelog, version)
+    if not summary_bullets(body):
+        raise AnnounceError(
+            f"section [{version}] of CHANGELOG.md has no non-empty «### {SUMMARY}» block: add 3-7 one-line "
+            "bullets to it on main, then tag again")
+    return render(version, changelog)
+
+
 def render(version: str, changelog: str) -> str:
     date, body = changelog_section(changelog, version)
-    short = [clean_bullet(b) for t, bs in parse_sections(body) if t == SUMMARY for b in bs if b.strip()]
+    short = summary_bullets(body)
     if short:
         return render_short(version, date, short)
     parsed = [(t, [clean_bullet(b) for b in bs if b.strip()]) for t, bs in parse_sections(body)
@@ -295,17 +317,25 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--purge", action="store_true", help="first delete every message of the room (needs --yes)")
     ap.add_argument("--yes", action="store_true", help="confirm --purge")
     ap.add_argument("--dry-run", action="store_true", help="print the message(s), post nothing")
+    ap.add_argument("--check", action="store_true",
+                    help="release gate: fail unless the version has a section with a non-empty «Коротко»; posts nothing")
     ap.add_argument("--env-file", help="dotenv file to read CALAB_* from (e.g. the repo-root .env)")
     ap.add_argument("--changelog", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "CHANGELOG.md"))
     a = ap.parse_args(argv)
     if bool(a.version) == a.all:
         ap.error("give either <version> or --all")
+    if a.check and (a.all or a.purge):
+        ap.error("--check takes one <version>")
     if a.purge and not a.yes and not a.dry_run:
         ap.error("--purge deletes every message of the room: add --yes")
     try:
         with open(a.changelog, encoding="utf-8") as f:
             changelog = f.read()
         versions = released_versions(changelog) if a.all else [a.version.removeprefix("v")]
+        if a.check:
+            msg = check(versions[0], changelog)
+            print(f"release-announce: [{versions[0]}] ok: «{SUMMARY}» renders to {len(msg)} chars")
+            return 0
         msgs = [(v, render(v, changelog)) for v in versions]
         if a.dry_run:
             print("\n\n----\n\n".join(m for _, m in msgs))

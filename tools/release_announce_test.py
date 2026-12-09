@@ -130,6 +130,96 @@ class VersionsTest(unittest.TestCase):
             self.assertTrue(ra.render(v, CHANGELOG).startswith(f"🚀 **Calab {v}**"))
 
 
+GATE = """## [Unreleased]
+
+### Коротко
+- Ещё не выпущено.
+
+## [4.39.0] — 2026-12-08
+
+### Коротко
+- Звонки стабильнее.
+
+### Исправлено
+- **Звук**: полный текст.
+
+## [4.38.0] — 2026-12-07
+
+### Коротко
+
+### Добавлено
+- **Задачи**: «Коротко» пустой.
+
+## [4.37.0] — 2026-12-06
+
+### Добавлено
+- **Почта**: «Коротко» нет.
+
+## [4.3.0] — 2026-10-01
+
+### Коротко
+- Старая версия.
+"""
+
+
+class CheckTest(unittest.TestCase):
+    """The release gate (--check): a section with a non-empty «Коротко», nothing else passes."""
+
+    def run_main(self, *args):
+        import contextlib
+        import io
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
+            f.write(GATE)
+        self.addCleanup(os.remove, f.name)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ra.main([*args, "--changelog", f.name])
+        return code, out.getvalue() + err.getvalue()
+
+    def test_section_with_short_passes(self):
+        msg = ra.check("4.39.0", GATE)
+        self.assertIn("• Звонки стабильнее.", msg)
+        self.assertNotIn("Звук", msg)
+
+    def test_missing_section_fails(self):
+        with self.assertRaisesRegex(ra.AnnounceError, r"no section \[4\.40\.0\]"):
+            ra.check("4.40.0", GATE)
+
+    def test_empty_short_fails(self):
+        with self.assertRaisesRegex(ra.AnnounceError, "Коротко"):
+            ra.check("4.38.0", GATE)
+
+    def test_missing_short_fails(self):
+        # render() would fall back to the full section; the gate does not
+        self.assertTrue(ra.render("4.37.0", GATE).startswith("🚀 **Calab 4.37.0**"))
+        with self.assertRaisesRegex(ra.AnnounceError, "Коротко"):
+            ra.check("4.37.0", GATE)
+
+    def test_version_prefixes_do_not_match(self):
+        self.assertIn("Старая версия", ra.check("4.3.0", GATE))
+        self.assertIn("Звонки стабильнее", ra.check("4.39.0", GATE))
+        for v in ("4.3", "4.39", "4.3.9", "39.0", "4.390.0"):
+            with self.assertRaises(ra.AnnounceError, msg=v):
+                ra.check(v, GATE)
+
+    def test_unreleased_is_not_a_version(self):
+        with self.assertRaises(ra.AnnounceError):
+            ra.check("Unreleased", GATE)
+
+    def test_cli_exit_codes(self):
+        self.assertEqual(self.run_main("v4.39.0", "--check")[0], 0)
+        code, out = self.run_main("4.37.0", "--check")
+        self.assertEqual(code, 1)
+        self.assertIn("Коротко", out)
+        self.assertEqual(self.run_main("4.40.0", "--check")[0], 1)
+
+    def test_check_needs_no_token(self):
+        old = os.environ.pop("CALAB_RELEASE_BOT_TOKEN", None)
+        self.addCleanup(lambda: old is not None and os.environ.__setitem__("CALAB_RELEASE_BOT_TOKEN", old))
+        self.assertEqual(self.run_main("4.3.0", "--check")[0], 0)
+
+
 class FakeApi:
     """Server side of POST (dedup by nonce, deleted nonce → 409), PATCH, list and DELETE."""
 
