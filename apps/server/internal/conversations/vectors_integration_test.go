@@ -306,4 +306,3 @@ func TestVectorIndex(t *testing.T) {
 		t.Fatalf("points of a deleted workspace: %v", pts)
 	}
 }
-

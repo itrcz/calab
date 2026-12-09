@@ -56,12 +56,12 @@ type Error struct {
 
 func (e *Error) Error() string { return fmt.Sprintf("embed: %d %s", e.Status, e.Msg) }
 
-// Overload: the service asks to slow down (429, 503) or does not answer in time.
+// Overload reports that the service asks to slow down (429, 503) or does not answer in time.
 func (e *Error) Overload() bool {
 	return e.Timeout || e.Status == http.StatusTooManyRequests || e.Status == http.StatusServiceUnavailable
 }
 
-// Permanent: a 4xx other than 408/429 — the same texts will be refused again.
+// Permanent reports a 4xx other than 408/429: the same texts will be refused again.
 func (e *Error) Permanent() bool {
 	return e.Status >= 400 && e.Status < 500 && e.Status != http.StatusRequestTimeout && e.Status != http.StatusTooManyRequests
 }
