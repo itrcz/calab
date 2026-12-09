@@ -22,6 +22,10 @@ func TestRAGEval(t *testing.T) {
 			http.Error(w, "bad", http.StatusBadRequest)
 			return
 		}
+		if req.Mode == "CONVERSATION_SEARCH_MODE_MEANING" { // the vector branch is down: by words
+			_, _ = io.WriteString(w, `{"hits":[],"semantic":false}`)
+			return
+		}
 		switch req.Query {
 		case "релиз": // the expected remark at rank 2, the second expected one nowhere
 			_, _ = io.WriteString(w, `{"hits":[{"conversation":{"id":"c1"},"remarks":[{"id":"r1"}]},{"conversation":{"id":"c2"},"remarks":[{"id":"r2"},{"id":"r3"}]}]}`)
@@ -53,7 +57,7 @@ func TestRAGEval(t *testing.T) {
 	}
 	var rs []result
 	for _, q := range qs {
-		resp, err := search(srv.Client(), srv.URL, "tok-anna", q, 12)
+		resp, err := search(srv.Client(), srv.URL, "tok-anna", q, 12, "hybrid")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -71,10 +75,20 @@ func TestRAGEval(t *testing.T) {
 	var out strings.Builder
 	report(&out, rs, cuts)
 	// all: recall@1 (0+1)/2, hit@1 1/2, recall@12 (0.5+1)/2, hit@12 2/2, MRR (1/2+1)/2, 1 of 1 no-answer empty.
-	if !strings.Contains(out.String(), "all\t3\t2\t0.500\t0.500\t0.750\t1.000\t0.750\t1/1\t0") {
+	if !strings.Contains(out.String(), "all\t3\t2\t0.500\t0.500\t0.750\t1.000\t0.750\t1/1\t0\t0") {
 		t.Fatalf("report:\n%s", out.String())
 	}
-	if _, err := search(srv.Client(), srv.URL, "wrong", qs[0], 12); err == nil || !strings.Contains(err.Error(), "HTTP 400") {
+	// By meaning with the vector branch down: counted as lexical.
+	if resp, err := search(srv.Client(), srv.URL, "tok-anna", qs[0], 12, "meaning"); err != nil || resp.Semantic {
+		t.Fatalf("meaning: %v %v", resp, err)
+	}
+	if ms, err := parseModes("all"); err != nil || len(ms) != 3 {
+		t.Fatalf("modes: %v %v", ms, err)
+	}
+	if _, err := parseModes("words,vectors"); err == nil {
+		t.Fatal("an unknown mode")
+	}
+	if _, err := search(srv.Client(), srv.URL, "wrong", qs[0], 12, "words"); err == nil || !strings.Contains(err.Error(), "HTTP 400") {
 		t.Fatalf("a refused request: %v", err)
 	}
 	if _, err := parseCuts("0,60"); err == nil {

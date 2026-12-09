@@ -1,11 +1,17 @@
 // Command rag-eval measures the search of RAG over recorded conversations (ADR-0186 §7): it asks
 // POST /api/conversations/search every question of a set with the token of the person who wrote
 // it (their rights take part in the measure) and reports recall@k, hit@k and MRR, overall and by
-// question type, plus the latency.
+// question type, plus the latency — for each branch asked: by words, by meaning, or both merged
+// (ADR-0186 step 3).
 //
 // The set holds other people's remarks: it is never kept in the repository. Usage:
 //
-//	go run ./cmd/rag-eval -base https://app.example -questions ~/rag/questions.jsonl -tokens ~/rag/tokens.json [-k 5,12,50] [-out results.jsonl]
+//	go run ./cmd/rag-eval -base https://app.example -questions ~/rag/questions.jsonl -tokens ~/rag/tokens.json [-k 5,12,50] [-mode all] [-out results.jsonl]
+//
+// -mode: hybrid (default: both branches merged, as the app asks), words, meaning, or a comma list
+// (all = words,meaning,hybrid) — one report per mode, the same questions. A mode with meaning
+// whose answer says semantic = false (the vector branch is not configured or failed) is counted
+// in the «lexical» column: its numbers are then those of words.
 //
 // questions.jsonl — one JSON object a line (blank lines and lines starting with # are skipped):
 //
@@ -78,6 +84,27 @@ type searchRequest struct {
 	To          string   `json:"to,omitempty"`
 	People      []string `json:"people,omitempty"`
 	Limit       int      `json:"limit"`
+	Mode        string   `json:"mode,omitempty"`
+}
+
+// modes are the -mode values and their SearchConversationsRequest.mode.
+var modes = map[string]string{"hybrid": "", "words": "CONVERSATION_SEARCH_MODE_WORDS", "meaning": "CONVERSATION_SEARCH_MODE_MEANING"}
+
+func parseModes(s string) ([]string, error) {
+	if s == "all" {
+		return []string{"words", "meaning", "hybrid"}, nil
+	}
+	var out []string
+	for _, f := range strings.Split(s, ",") {
+		f = strings.TrimSpace(f)
+		if _, ok := modes[f]; !ok {
+			return nil, fmt.Errorf("-mode: %q is not hybrid, words, meaning or all", f)
+		}
+		if !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out, nil
 }
 
 type searchResponse struct {
@@ -95,6 +122,7 @@ type searchResponse struct {
 
 // result is one question's outcome (written to -out).
 type result struct {
+	Mode       string             `json:"mode"`
 	ID         string             `json:"id"`
 	Type       string             `json:"type"`
 	Answerable bool               `json:"answerable"`
@@ -103,6 +131,7 @@ type result struct {
 	Hit        map[string]bool    `json:"hit,omitempty"`
 	Rank       int                `json:"rank"` // of the first relevant hit, 0 = none
 	Millis     float64            `json:"ms"`
+	Lexical    bool               `json:"lexical,omitempty"` // asked by meaning, answered by words (semantic = false)
 	Error      string             `json:"error,omitempty"`
 }
 
@@ -113,12 +142,17 @@ func main() {
 	ks := flag.String("k", "5,12,50", "the cut-offs of recall@k and hit@k (at most 50)")
 	out := flag.String("out", "", "write every question's result here (JSON Lines)")
 	timeout := flag.Duration("timeout", 30*time.Second, "time of one request")
+	mode := flag.String("mode", "hybrid", "the branches: hybrid, words, meaning, a comma list, or all")
 	flag.Parse()
 	if *base == "" || *qpath == "" || *tpath == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
 	cuts, err := parseCuts(*ks)
+	if err != nil {
+		fail(err)
+	}
+	ms, err := parseModes(*mode)
 	if err != nil {
 		fail(err)
 	}
@@ -133,27 +167,37 @@ func main() {
 		fail(fmt.Errorf("%s: %w", *tpath, err))
 	}
 	client := &http.Client{Timeout: *timeout}
-	var results []result
-	for _, q := range qs {
-		tok, ok := tokens[q.Asker]
-		if !ok {
-			fail(fmt.Errorf("question %s: no token of asker %q", q.ID, q.Asker))
+	var all []result
+	for i, m := range ms {
+		var results []result
+		for _, q := range qs {
+			tok, ok := tokens[q.Asker]
+			if !ok {
+				fail(fmt.Errorf("question %s: no token of asker %q", q.ID, q.Asker))
+			}
+			start := time.Now()
+			resp, err := search(client, strings.TrimSuffix(*base, "/"), tok, q, cuts[len(cuts)-1], m)
+			r := score(q, resp, cuts)
+			r.Mode = m
+			r.Millis = float64(time.Since(start).Microseconds()) / 1000
+			r.Lexical = resp != nil && m != "words" && !resp.Semantic
+			if err != nil {
+				r.Error = err.Error()
+			}
+			results = append(results, r)
 		}
-		start := time.Now()
-		resp, err := search(client, strings.TrimSuffix(*base, "/"), tok, q, cuts[len(cuts)-1])
-		r := score(q, resp, cuts)
-		r.Millis = float64(time.Since(start).Microseconds()) / 1000
-		if err != nil {
-			r.Error = err.Error()
+		if i > 0 {
+			_, _ = fmt.Fprintln(os.Stdout)
 		}
-		results = append(results, r)
+		_, _ = fmt.Fprintf(os.Stdout, "mode %s\n", m)
+		report(os.Stdout, results, cuts)
+		all = append(all, results...)
 	}
 	if *out != "" {
-		if err := writeResults(*out, results); err != nil {
+		if err := writeResults(*out, all); err != nil {
 			fail(err)
 		}
 	}
-	report(os.Stdout, results, cuts)
 }
 
 func fail(err error) {
@@ -203,8 +247,8 @@ func readQuestions(path string) ([]question, error) {
 	return out, sc.Err()
 }
 
-func search(c *http.Client, base, token string, q question, limit int) (*searchResponse, error) {
-	body, _ := json.Marshal(searchRequest{Query: q.Query, WorkspaceID: q.WorkspaceID, RoomID: q.RoomID, From: q.From, To: q.To, People: q.People, Limit: limit})
+func search(c *http.Client, base, token string, q question, limit int, mode string) (*searchResponse, error) {
+	body, _ := json.Marshal(searchRequest{Query: q.Query, WorkspaceID: q.WorkspaceID, RoomID: q.RoomID, From: q.From, To: q.To, People: q.People, Limit: limit, Mode: modes[mode]})
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, base+"/api/conversations/search", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -306,16 +350,19 @@ func report(w io.Writer, rs []result, cuts []int) {
 	for _, k := range cuts {
 		head += fmt.Sprintf("\trecall@%d\thit@%d", k, k)
 	}
-	_, _ = fmt.Fprintln(w, head+"\tMRR\tno-answer empty\terrors")
+	_, _ = fmt.Fprintln(w, head+"\tMRR\tno-answer empty\terrors\tlexical")
 	for _, g := range append([]string{"all"}, types...) {
 		list := groups[g]
-		var ans, noAns, empty, errs int
+		var ans, noAns, empty, errs, lexical int
 		var mrr float64
 		rec := make([]float64, len(cuts))
 		hit := make([]int, len(cuts))
 		for _, r := range list {
 			if r.Error != "" {
 				errs++
+			}
+			if r.Lexical {
+				lexical++
 			}
 			if !r.Answerable {
 				noAns++
@@ -345,7 +392,7 @@ func report(w io.Writer, rs []result, cuts []int) {
 		} else {
 			line += "\t-"
 		}
-		_, _ = fmt.Fprintf(w, "%s\t%d\n", line, errs)
+		_, _ = fmt.Fprintf(w, "%s\t%d\t%d\n", line, errs, lexical)
 	}
 	var ms []float64
 	for _, r := range rs {
