@@ -906,6 +906,10 @@ type CrrChunk struct {
 	Chars          int32
 	TextHash       []byte
 	Tsv            interface{}
+	EmbedStatus    string
+	EmbedModel     *string
+	EmbedAttempts  int32
+	EmbedNextAt    *time.Time
 }
 
 type CrrConversation struct {
@@ -970,6 +974,13 @@ type CrrRoomLease struct {
 	UpdatedAt  time.Time
 	Audio      bool
 	AudioFrom  int64
+}
+
+type CrrVectorDelete struct {
+	ID          int64
+	ChunkID     *uuid.UUID
+	WorkspaceID uuid.UUID
+	At          time.Time
 }
 
 type Department struct {
