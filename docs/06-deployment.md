@@ -365,8 +365,11 @@ Deployment `calab-prod` с digest обоих образов в payload: API и �
   для коммитов из `main`.
 - История заявок — вкладка Deployments репо. По [операторскому preflight](plans/identity-v2-operator-preflight.md) текущий consumer не публикует GitHub deployment statuses, выкатывает компоненты последовательно и при ошибке может оставить смешанные версии. Требуются Kubernetes readiness и фактические digests API/web плюс version smoke; успешная заявка/CronJob сами по себе не подтверждают выкатку.
 - Откат — только на согласованный identity-aware digest с совместимой БД, ключами и platform config. После активации identity нельзя перезапускать старый успешный `images`, если он возвращает pre-identity бинарник. Down guard миграции не защищает от image-only rollback.
-- `cr.shds.io` публично указывает на внутренний адрес VK, поэтому job'ы прописывают вход VK в `/etc/hosts`;
-  снаружи открыты только проекты calab и gpu.
+- `cr.shds.io` публично указывает на внутренний адрес, поэтому job'ы прописывают адрес входа в `/etc/hosts`;
+  снаружи открыты только проекты calab и gpu. Адреса входа задаёт переменная репозитория `CR_SHDS_IO_ADDRS`
+  (Settings → Secrets and variables → Actions → Variables): IPv4 через пробел, job перебирает их по порядку и берёт
+  первый, через который прошёл `docker login`. Пустая переменная — адреса по умолчанию из `images.yml`. Адреса
+  меняются правкой переменной, без PR.
 - **Образ веба всё ещё несёт свой Caddy-конфиг** — `Caddyfile.behind-proxy` (TLS снимает прокси перед ним, HTTP на
   `BEHIND_PROXY_PORT`, по умолчанию 8080; API — `API_UPSTREAM`; без `rtc.`/`turn.`) и общий с `Caddyfile` стенда
   `sites.caddy`; `images` проверяет его в собранном образе (`caddy validate` на тестовых хостах) до пуша. Но **в проде
