@@ -61,13 +61,46 @@ jobs:
   # build have to answer over valid TLS before anything is built (docs/06 «Домены»). And it must never
   # ship a commit that did not pass ci.yml: on a tag push (and on a dispatch with require_ci) the build
   # waits for a successful push run of ci.yml for this SHA — on main or on the tag itself (a tag on a
-  # SHA verified on main passes ci in about a minute, see ci.yml).
+  # SHA verified on main passes ci in about a minute, see ci.yml). And a release must have its notes:
+  # CHANGELOG.md at the built commit needs a `## [X.Y.Z]` section with a non-empty `### Коротко` — the
+  # block the images.yml `record` job posts to «Что нового? ✨» once production serves the release
+  # (tools/release-announce.py --check; images.yml runs the same gate before building the images).
   preflight:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       actions: read   # ci.yml runs of this SHA
+      contents: read  # CHANGELOG.md of this SHA
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' || inputs.publish
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            CHANGELOG.md
+            tools/release-announce.py
+            apps/desktop/package.json
+          sparse-checkout-cone-mode: false
+
+      - name: release notes in CHANGELOG.md
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          VERSION: ${{ inputs.version }}   # via env, never interpolated into the script
+        run: |
+          v="$VERSION"
+          if [[ -z "$v" && "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF#refs/tags/v}"; fi
+          if [[ -z "$v" ]]; then v="$(jq -r .version apps/desktop/package.json)"; fi
+          if [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.]+$ ]]; then
+            echo "::notice::prerelease $v: no CHANGELOG section required"; exit 0
+          fi
+          # an invalid version fails here too (`build` explains the expected format)
+          if ! out=$(python3 tools/release-announce.py "$v" --check --changelog CHANGELOG.md 2>&1); then
+            out="${out//$'\n'/ }"
+            echo "::error::release notes: ${out//::/:}. Write the \`## [X.Y.Z]\` section with \`### Коротко\` on main, then tag a new version"
+            exit 1
+          fi
+          echo "$out"
+
       - name: update feed and app host answer over TLS
         run: |
           fail=0

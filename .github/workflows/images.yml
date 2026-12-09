@@ -3,6 +3,8 @@ name: images
 # Production images of a release, built after a green `ci` run of a release tag (v*), the same moment
 # release.sh used to update the stand: the server and web version is the tag.
 #
+#   0. notes: the release-notes gate — the tag's CHANGELOG.md section with a non-empty `### Коротко`
+#      (tools/release-announce.py --check, as release.yml preflight); nothing is built without it.
 #   1. api: build apps/server/Dockerfile at the exact commit `ci` tested.
 #   2. web: build the web client and the landing (as release.sh does) into infra/docker/web-image:
 #      Caddy, its behind-proxy config (infra/docker/caddy) and the static files; the config is validated
@@ -14,8 +16,10 @@ name: images
 #   5. agents: build apps/server/Dockerfile.sipreg and Dockerfile.ivr and push them the same way (tag = the
 #      commit SHA, digest in the run summary); not part of the deployment — devops rolls them out.
 #   6. record: wait until production answers this commit on /api/version, then post the release onto the
-#      CBF board (tools/release-record.py, CBF-247) so its tasks go Deployed (CBF-253). Skipped without
-#      CALAB_RELEASE_BOT_TOKEN; a rollout that does not show up in 30 min is a warning, not a failure.
+#      CBF board (tools/release-record.py, CBF-247) so its tasks go Deployed (CBF-253), and announce the
+#      «Коротко» in the «Что нового? ✨» room (tools/release-announce.py, CBF-271; a failure is a warning).
+#      Skipped without CALAB_RELEASE_BOT_TOKEN; a rollout that does not show up in 30 min is a warning, not
+#      a failure, and then nothing is recorded or announced.
 #
 # The production cluster pulls those deployments itself and rolls the digests out (it accepts only
 # deployments created by this workflow for commits on main). This workflow has no access to the
@@ -23,8 +27,8 @@ name: images
 #
 # Repository secrets (masked in the public logs): HARBOR_USER / HARBOR_PASSWORD — Harbor robot with push to
 # the calab project of cr.shds.io; CALAB_RELEASE_BOT_TOKEN — a Calab bot with EDIT_TASKS on the CBF board
-# (optional: without it the record job skips itself). cr.shds.io resolves to a private address publicly; the VK ingress
-# publishes only the calab and gpu projects, so each job pins it in /etc/hosts.
+# and VIEW_ROOM + SEND_MESSAGES in «Что нового? ✨» (optional: without it the record job skips itself).
+# cr.shds.io resolves to a private address publicly; the VK ingress publishes only the calab and gpu projects, so each job pins it in /etc/hosts.
 
 on:
   workflow_run:
@@ -45,7 +49,41 @@ env:
   TAG: ${{ github.event.workflow_run.head_branch }}
 
 jobs:
+  # The release-notes gate (CBF-271), the same rule as release.yml preflight: no image of a version whose
+  # CHANGELOG.md section with a non-empty `### Коротко` is missing at the tagged commit — that block is what
+  # `record` announces. Runs first; api/web/agents (and so the deployment) need it.
+  notes:
+    if: >-
+      github.repository == 'itrcz/calab' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            CHANGELOG.md
+            tools/release-announce.py
+          sparse-checkout-cone-mode: false
+
+      - name: release notes in CHANGELOG.md
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release tag: ${TAG//[^0-9A-Za-z.+_-]/?}"; exit 1; }
+          if ! out=$(python3 tools/release-announce.py "${TAG#v}" --check --changelog CHANGELOG.md 2>&1); then
+            out="${out//$'\n'/ }"
+            echo "::error::release notes: ${out//::/:}. Write the \`## [X.Y.Z]\` section with \`### Коротко\` on main, then tag a new version"
+            exit 1
+          fi
+          echo "$out"
+
   api:
+    needs: [notes]
     if: >-
       github.repository == 'itrcz/calab' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -111,6 +149,7 @@ jobs:
           IMAGE: api
 
   web:
+    needs: [notes]
     if: >-
       github.repository == 'itrcz/calab' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -217,6 +256,7 @@ jobs:
   # deployment: they are single-replica agents outside the api/web rollout, and a failed agent build does
   # not hold back a release.
   agents:
+    needs: [notes]
     if: >-
       github.repository == 'itrcz/calab' &&
       github.event.workflow_run.conclusion == 'success' &&
@@ -333,8 +373,22 @@ jobs:
             fi
             sleep 20
           done
-          echo "::warning::production did not serve ${SHA:0:12} within 30 min; record by hand: tools/release-record.py $SHA ${TAG#v}"
+          echo "::warning::production did not serve ${SHA:0:12} within 30 min; nothing recorded or announced; once it is live: tools/release-record.py $SHA ${TAG#v} and tools/release-announce.py ${TAG#v}"
 
       - name: record the release
         if: steps.live.outputs.ok == '1'
         run: python3 tools/release-record.py "$SHA" "${TAG#v}" --env-file /dev/null
+
+      # The release notes («Коротко» of the version, checked by `notes`) into «Что нового? ✨» (CBF-271),
+      # only once production serves this release: this workflow runs for release tags alone, and the
+      # nonce release-<version> makes a re-run (or a rollback re-run) edit/keep the post, never repeat it.
+      # A failure is a warning, not a failed deployment; the manual fallback is the same command.
+      - name: announce the release
+        if: ${{ !cancelled() && steps.live.outputs.ok == '1' }}
+        run: |
+          if ! out=$(python3 tools/release-announce.py "${TAG#v}" 2>&1); then
+            out="${out//$'\n'/ }"
+            echo "::warning::release announcement failed: ${out//::/:}. Post by hand: tools/release-announce.py ${TAG#v}"
+            exit 0
+          fi
+          echo "$out"

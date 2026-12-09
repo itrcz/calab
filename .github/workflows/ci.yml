@@ -333,6 +333,9 @@ jobs:
       - run: pnpm -F @calaba/mobile export:check:ios
       - run: pnpm -r typecheck
       - run: pnpm -r test
+      # Release tooling (stdlib python): the release-notes gate of release.yml/images.yml and the announcement
+      - name: tools unit tests
+        run: python3 -m unittest tools/release_announce_test.py
       # Bot SDK (ADR-0031): lint and the node bundle the examples run from
       - run: pnpm -F @calaba/bot-sdk lint
       - run: pnpm -F @calaba/bot-sdk build
