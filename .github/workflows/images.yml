@@ -32,7 +32,8 @@ name: images
 # Repository secrets (masked in the public logs): HARBOR_USER / HARBOR_PASSWORD — Harbor robot with push to
 # the calab project of cr.shds.io; CALAB_RELEASE_BOT_TOKEN — a Calab bot with EDIT_TASKS on the CBF board
 # and VIEW_ROOM + SEND_MESSAGES in «Что нового? ✨» (optional: without it the record job skips itself).
-# cr.shds.io resolves to a private address publicly; the VK ingress publishes only the calab and gpu projects, so each job pins it in /etc/hosts.
+# cr.shds.io resolves to a private address publicly; the public ingress publishes only the calab and gpu projects, so each job pins it in /etc/hosts.
+# Ingress addresses come from the repository variable CR_SHDS_IO_ADDRS (space-separated, first answering wins); the list below is the fallback.
 
 on:
   workflow_run:
@@ -139,13 +140,15 @@ jobs:
             -t "$REGISTRY/api:$SHA" .
 
       - name: registry login (Harbor)
+        env:
+          CR_SHDS_IO_ADDRS: ${{ vars.CR_SHDS_IO_ADDRS }}
         run: |
           # GitHub's AWS-hosted runners (Region us-east-1 / us-west-2 in "Set up job") sometimes lose every
-          # packet to the VK ingress on the way, Azure-hosted ones do not: try both public ingress addresses
+          # packet to an ingress on the way, Azure-hosted ones do not: try every public ingress address
           # a few times. The egress address goes to the log for the network ticket.
           echo "runner egress: $(curl -s -m 5 https://api.ipify.org || echo unknown)"
           for round in 1 2 3; do
-            for ip in 138.16.203.140 138.16.202.217; do
+            for ip in ${CR_SHDS_IO_ADDRS:-138.16.203.140 138.16.202.217}; do
               sudo sed -i '/ cr\.shds\.io$/d' /etc/hosts
               echo "$ip cr.shds.io" | sudo tee -a /etc/hosts >/dev/null
               if timeout 8 bash -c "exec 3<>/dev/tcp/$ip/443" 2>/dev/null &&
@@ -242,13 +245,15 @@ jobs:
             "$REGISTRY/web:$SHA" caddy validate --config /etc/caddy/Caddyfile
 
       - name: registry login (Harbor)
+        env:
+          CR_SHDS_IO_ADDRS: ${{ vars.CR_SHDS_IO_ADDRS }}
         run: |
           # GitHub's AWS-hosted runners (Region us-east-1 / us-west-2 in "Set up job") sometimes lose every
-          # packet to the VK ingress on the way, Azure-hosted ones do not: try both public ingress addresses
+          # packet to an ingress on the way, Azure-hosted ones do not: try every public ingress address
           # a few times. The egress address goes to the log for the network ticket.
           echo "runner egress: $(curl -s -m 5 https://api.ipify.org || echo unknown)"
           for round in 1 2 3; do
-            for ip in 138.16.203.140 138.16.202.217; do
+            for ip in ${CR_SHDS_IO_ADDRS:-138.16.203.140 138.16.202.217}; do
               sudo sed -i '/ cr\.shds\.io$/d' /etc/hosts
               echo "$ip cr.shds.io" | sudo tee -a /etc/hosts >/dev/null
               if timeout 8 bash -c "exec 3<>/dev/tcp/$ip/443" 2>/dev/null &&
@@ -313,13 +318,15 @@ jobs:
           docker build -f "apps/server/Dockerfile.$IMAGE" -t "$REGISTRY/$IMAGE:$SHA" .
 
       - name: registry login (Harbor)
+        env:
+          CR_SHDS_IO_ADDRS: ${{ vars.CR_SHDS_IO_ADDRS }}
         run: |
           # GitHub's AWS-hosted runners (Region us-east-1 / us-west-2 in "Set up job") sometimes lose every
-          # packet to the VK ingress on the way, Azure-hosted ones do not: try both public ingress addresses
+          # packet to an ingress on the way, Azure-hosted ones do not: try every public ingress address
           # a few times. The egress address goes to the log for the network ticket.
           echo "runner egress: $(curl -s -m 5 https://api.ipify.org || echo unknown)"
           for round in 1 2 3; do
-            for ip in 138.16.203.140 138.16.202.217; do
+            for ip in ${CR_SHDS_IO_ADDRS:-138.16.203.140 138.16.202.217}; do
               sudo sed -i '/ cr\.shds\.io$/d' /etc/hosts
               echo "$ip cr.shds.io" | sudo tee -a /etc/hosts >/dev/null
               if timeout 8 bash -c "exec 3<>/dev/tcp/$ip/443" 2>/dev/null &&
