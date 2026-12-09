@@ -56,7 +56,7 @@ func TestEmbed(t *testing.T) {
 		}
 	}
 	// No answer in time: an overload (the AIMD halves).
-	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { time.Sleep(200 * time.Millisecond) }))
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { time.Sleep(200 * time.Millisecond) }))
 	defer slow.Close()
 	_, err = New(slow.URL, "m", "", 50*time.Millisecond).Embed(context.Background(), []string{"а"})
 	var e *Error
