@@ -76,6 +76,20 @@ func TestFlows(t *testing.T) {
 			lab("update", false, `{"draft":{"previous":true,"current":false}}`, "root", EventPRReady),
 			lab("update", false, `{"draft":{"previous":true,"current":false}}`, "root", ""),
 		}},
+		{"gitlab update before open (created with an assignee): open still fires, once", []step{
+			lab("update", false, `{"assignees":{"previous":[],"current":[{"username":"root"}]}}`, "root", ""),
+			lab("open", false, `{}`, "root", EventPROpened),
+			lab("open", false, `{}`, "root", ""),
+		}},
+		{"gitlab draft update before open", []step{
+			lab("update", true, `{}`, "root", ""),
+			lab("open", true, `{}`, "root", EventPRDraftOpened),
+		}},
+		{"gitlab closed and reopened after open", []step{
+			lab("open", false, `{}`, "root", EventPROpened),
+			{GitLab, "Merge Request Hook", strings.Replace(labMRBody("close", false, `{}`, "root"), `"state":"opened"`, `"state":"closed"`, 1), EventPRClosed},
+			lab("reopen", false, `{}`, "root", EventPROpened),
+		}},
 		{"gitlab old work_in_progress flag", []step{
 			{GitLab, "Merge Request Hook", wip(labMRBody("open", false, `{}`, "root")), EventPRDraftOpened},
 			{GitLab, "Merge Request Hook", labMRBody("update", false, `{"work_in_progress":{"previous":true,"current":false}}`, "root"), EventPRReady},

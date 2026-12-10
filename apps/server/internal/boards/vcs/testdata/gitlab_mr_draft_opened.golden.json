@@ -22,7 +22,9 @@
       "Target": "preprod",
       "Actor": "root",
       "Users": null,
-      "Once": null,
+      "Once": [
+        "opened"
+      ],
       "Forget": null,
       "SHAs": null
     }
@@ -43,7 +45,9 @@
       "Target": "preprod",
       "Actor": "root",
       "Users": null,
-      "Once": null,
+      "Once": [
+        "opened"
+      ],
       "Forget": null,
       "SHAs": null
     }
