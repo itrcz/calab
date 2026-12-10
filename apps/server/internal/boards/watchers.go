@@ -248,8 +248,8 @@ const maxMentionAccessIDs = 200
 
 // mentionAccess: GET /api/tasks/{id}/mention-access?user_ids=a,b,c — for anyone who sees the
 // task (a board viewer or a task-scoped member). Answers, for the given workspace members, who
-// sees the board (perm.Resolver: roles, overrides, privacy) and who would get only this card if
-// @mentioned (mayMention, ADR-0076 §5). Members in neither list cannot be called. The same facts
+// may open this task (taskBitsOf: the board's viewers and the card's own task-scoped people —
+// the rule of taskOf) and who would get only this card if @mentioned (mayMention, ADR-0076 §5). Members in neither list cannot be called. The same facts
 // the assignee picker implies; the commenters' mention list needs them without MANAGE_BOARD.
 func (s *Service) mentionAccess(w http.ResponseWriter, r *http.Request) error {
 	t, _, err := s.loadTask(r, s.db.Pool, false)
@@ -284,9 +284,18 @@ func (s *Service) mentionAccess(w http.ResponseWriter, r *http.Request) error {
 		if acc.Role == perm.RoleGuest || acc.Role == "" {
 			continue
 		}
-		if acc.Bits.Has(perm.ViewBoard) && !acc.Archived {
-			out.SeeIds = append(out.SeeIds, u.String())
-			continue
+		// Sees = may open this task: the same check as taskOf / sees (taskBitsOf, perm.TaskBits) —
+		// a task-scoped assignee, approver, watcher or create-only author of the card counts, not
+		// only a viewer of the board (CBF-273).
+		if !acc.Archived {
+			bits, err := taskBitsOf(r.Context(), q, acc, t, u)
+			if err != nil {
+				return err
+			}
+			if bits != 0 {
+				out.SeeIds = append(out.SeeIds, u.String())
+				continue
+			}
 		}
 		yes, err := mayMention(r.Context(), q, res, t.BoardID, u)
 		if err != nil {

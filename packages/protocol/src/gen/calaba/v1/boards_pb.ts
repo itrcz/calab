@@ -2102,8 +2102,9 @@ export const SetBoardPermissionsRequestSchema: GenMessage<SetBoardPermissionsReq
 
 /**
  * GET /api/tasks/{id}/mention-access?user_ids=a,b,c (any viewer of the task, ≤ 200 ids) -
- * who of the given members sees the board and who would only get this card if @mentioned
- * (ADR-0076 section 5). Members in neither list cannot be called (guests, bots without access).
+ * who of the given members may open this task (see_ids: the board's viewers and the card's own
+ * task-scoped assignees, approvers, watchers, create-only author) and who would only get this
+ * card if @mentioned (ADR-0076 section 5). Members in neither list cannot be called (guests, bots without access).
  *
  * @generated from message calaba.v1.TaskMentionAccessResponse
  */
