@@ -1,6 +1,6 @@
 import { PresenceStatus, WorkspaceRole } from '@calaba/protocol';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
-import { LocateFixed, MessageCircle, MonitorUp, Pencil, Phone, UserRound, Volume2 } from 'lucide-react';
+import { MessageCircle, MonitorUp, Pencil, Phone, UserRound, Volume2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Button, Toggle } from '../../components/ui';
@@ -158,12 +158,9 @@ export function ProfileCard({
             <dt className="text-muted">{t('people.profile.voice')}</dt>
             <dd className="flex min-w-0 items-center gap-1.5">
               {v.streaming ? <MonitorUp className="size-3.5 shrink-0 text-danger" aria-hidden /> : <Volume2 className="size-3.5 shrink-0 text-ok" aria-hidden />}
-              <span className="min-w-0 truncate" title={roomName}>
-                {v.streaming ? `${t('people.streaming')} · ` : ''}
-                {roomName ?? t('people.inVoice')}
-              </span>
-              {/* «Показать»: the room list scrolls to their room and flashes it (who else sits there). */}
+              {v.streaming ? <span className="shrink-0">{t('people.streaming')} ·</span> : null}
               {roomName ? (
+                // The room name is a link: the room list scrolls to their room and flashes it (who else sits there).
                 <button
                   type="button"
                   onClick={() => {
@@ -171,14 +168,14 @@ export function ProfileCard({
                     showRoom(workspaceId, v.roomId);
                   }}
                   title={t('people.showRoomOf', { room: roomName })}
-                  aria-label={t('people.showRoomOf', { room: roomName })}
                   data-testid="profile-show-room"
-                  className="ml-auto flex shrink-0 items-center gap-1 rounded-[var(--radius-control)] px-1 font-medium text-accent-text hover:underline"
+                  className="min-w-0 truncate rounded-[var(--radius-control)] text-left font-medium text-accent-text hover:underline"
                 >
-                  <LocateFixed className="size-3.5" aria-hidden />
-                  {t('people.showShort')}
+                  {roomName}
                 </button>
-              ) : null}
+              ) : (
+                <span className="truncate">{t('people.inVoice')}</span>
+              )}
             </dd>
           </>
         ) : null}

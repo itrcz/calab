@@ -6,6 +6,7 @@ import { useRooms } from '../../stores/rooms';
 import { useSession } from '../../stores/session';
 import { useUi } from '../../stores/ui';
 import { useVoice } from '../../stores/voice';
+import { useWorkspaces } from '../../stores/workspaces';
 import { jumpDirection, revealScrollTop, type JumpDirection } from './voiceRoomJumpModel';
 
 /** The row of a room in the list: VoiceRoomRow / TextRoomRow carry `data-room-row`. */
@@ -87,7 +88,12 @@ export function useRoomReveal(listRef: RefObject<HTMLElement | null>, workspaceI
  * when the list re-mounts it.
  */
 export function VoiceRoomJump({ listRef, workspaceId, listShown }: { listRef: RefObject<HTMLElement | null>; workspaceId: string; listShown: boolean }): ReactNode {
-  const roomId = useVoice((s) => (s.workspaceId === workspaceId ? s.roomId : null));
+  // My voice room here: this client's call, else the server's voice state of me (in voice from
+  // another device or window).
+  const meId = useSession((s) => s.me?.user?.id ?? '');
+  const localRoom = useVoice((s) => (s.workspaceId === workspaceId ? s.roomId : null));
+  const serverRoom = useWorkspaces((s) => s.byId[workspaceId]?.voice[meId]?.roomId || null);
+  const roomId = localRoom ?? serverRoom;
   const roomName = useRooms((s) => (roomId ? s.byId[roomId]?.name : undefined));
   const me = useSession((s) => s.me?.user);
   // Tagged with the room it was measured for: a new room starts hidden until its row reports.
@@ -142,10 +148,10 @@ export function VoiceRoomJump({ listRef, workspaceId, listShown }: { listRef: Re
         data-testid="voice-room-jump"
         aria-label={t('shell.jumpToVoiceRoom', { room: name })}
         title={t('shell.jumpToVoiceRoom', { room: name })}
-        className="mat-popover anim-in pointer-events-auto flex h-8 min-w-0 max-w-full items-center gap-1.5 rounded-full pl-1 pr-3 text-body font-medium text-fg transition-colors duration-[var(--motion-fast)] hover:bg-[var(--color-fill-hover)]"
+        className="anim-in pointer-events-auto flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-accent-strong pl-1 pr-3.5 text-body font-semibold text-accent-fg shadow-[var(--shadow-popover)] transition-[filter] duration-[var(--motion-fast)] hover:brightness-110"
       >
-        <Avatar userId={me.id} name={me.displayName} fileId={me.avatarFileId || undefined} size={24} />
-        <Arrow className="size-3.5 shrink-0 text-ok" aria-hidden />
+        <Avatar userId={me.id} name={me.displayName} fileId={me.avatarFileId || undefined} size={28} />
+        <Arrow className="size-4 shrink-0" strokeWidth={2.5} aria-hidden />
         <span className="min-w-0 truncate">{name}</span>
       </button>
     </div>

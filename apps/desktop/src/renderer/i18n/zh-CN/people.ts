@@ -10,7 +10,6 @@ export const zhPeople: DictShape<typeof enPeople> = {
   'people.inVoice': '语音中',
   'people.inVoiceRoom': '语音中：{room}',
   'people.showRoom': '显示房间',
-  'people.showShort': '显示',
   'people.showRoomOf': '在列表中显示房间“{room}”',
   'people.streaming': '共享中',
   'people.guest': '访客',
