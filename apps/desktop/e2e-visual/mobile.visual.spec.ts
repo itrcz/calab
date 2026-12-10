@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { create } from '@bufbuild/protobuf';
-import { AiState, BoardProjectStatus, BoardStatusType, FormerMemberReason, PERMISSION_BITS, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, RoomRecordingState, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
+import { AiState, BoardProjectStatus, BoardTemplate, BoardStatusType, FormerMemberReason, PERMISSION_BITS, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, RoomRecordingState, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
 import { ts } from '../e2e-support/fixtures';
 import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
 import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
@@ -1929,6 +1929,16 @@ test('m-boards-create', async ({ page }) => {
 test('m-boards-smart', async ({ page }) => {
   await signedIn(page);
   await tab(page, 'boards');
+  // CBF-272: 24 boards — the «+» menu stays inside the phone window, the bottom actions stay reachable.
+  const extra = Array.from({ length: 24 }, (_, i) => mock.boards.createBoard(IDS.workspaces.main, IDS.users.anna, { name: `Доска для длинного меню ${i + 1}`, key: `LM${i + 1}`, emoji: '', isPrivate: false, description: '', template: BoardTemplate.SIMPLE }).board.id);
+  await page.getByTestId('section-create-board').tap();
+  const longMenu = page.getByTestId('boards-create-menu');
+  await expect(longMenu.getByTestId('boards-create-board')).toBeInViewport();
+  const mb = await longMenu.boundingBox();
+  expect((mb?.y ?? -1) + (mb?.height ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
+  await checkpoint(page, 'm-boards-create-menu-long');
+  await page.keyboard.press('Escape');
+  for (const id of extra) mock.boards.removeBoard(id, IDS.users.anna, true);
   await page.getByTestId('section-create-board').tap();
   // CBF-69: Team (the fixture) — off for the plan; then Business.
   await expect(page.getByTestId('boards-create-smart-hint')).toHaveText('Доступно на тарифе Business');

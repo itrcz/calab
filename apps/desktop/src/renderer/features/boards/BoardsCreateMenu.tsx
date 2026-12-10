@@ -49,11 +49,11 @@ export function BoardsCreateMenu({ workspaceId }: { workspaceId: string }): Reac
           <CreateButton label={t('shell.create')} data-testid="section-create-board" />
         </Dropdown.Trigger>
         <Dropdown.Portal>
-          <Dropdown.Content className={cx(menuBox, 'w-64')} sideOffset={4} align="end" collisionPadding={16} data-testid="boards-create-menu">
+          <Dropdown.Content className={cx(menuBox, 'flex w-64 flex-col overflow-hidden')} sideOffset={4} align="end" collisionPadding={16} data-testid="boards-create-menu">
             {plan.tasks ? (
               <>
                 <Dropdown.Item
-                  className={menuItem}
+                  className={cx(menuItem, 'shrink-0')}
                   onSelect={() => {
                     const ui = useBoardsUi.getState();
                     createTaskOn(workspaceId, pickTaskBoard(taskBoards, ui.lastBoard[workspaceId], ui.boardOf[workspaceId]));
@@ -63,18 +63,21 @@ export function BoardsCreateMenu({ workspaceId }: { workspaceId: string }): Reac
                   <ListPlus className="size-4" aria-hidden /> {t('shell.createTask')}
                 </Dropdown.Item>
                 <SmartItem workspaceId={workspaceId} open={open} />
-                {taskBoards.map((id) => (
-                  <BoardItem key={id} workspaceId={workspaceId} boardId={id} />
-                ))}
+                {/* Only the board list scrolls (CBF-272): «Создать задачу» above and category / board below stay pinned. */}
+                <div className="min-h-0 overflow-y-auto overscroll-contain" data-testid="boards-create-list">
+                  {taskBoards.map((id) => (
+                    <BoardItem key={id} workspaceId={workspaceId} boardId={id} />
+                  ))}
+                </div>
               </>
             ) : null}
-            {plan.separator ? <Dropdown.Separator className={menuSeparator} /> : null}
+            {plan.separator ? <Dropdown.Separator className={cx(menuSeparator, 'shrink-0')} /> : null}
             {plan.manage ? (
               <>
-                <Dropdown.Item className={menuItem} onSelect={() => setNewCat(true)} data-testid="board-category-new">
+                <Dropdown.Item className={cx(menuItem, 'shrink-0')} onSelect={() => setNewCat(true)} data-testid="board-category-new">
                   <FolderPlus className="size-4" aria-hidden /> {t('shell.categoryCreate')}
                 </Dropdown.Item>
-                <Dropdown.Item className={menuItem} onSelect={() => useBoardsUi.getState().openSettings({ boardId: '', workspaceId })} data-testid="boards-create-board">
+                <Dropdown.Item className={cx(menuItem, 'shrink-0')} onSelect={() => useBoardsUi.getState().openSettings({ boardId: '', workspaceId })} data-testid="boards-create-board">
                   <LayoutGrid className="size-4" aria-hidden /> {t('boards.createBoard')}
                 </Dropdown.Item>
               </>
@@ -99,7 +102,7 @@ function SmartItem({ workspaceId, open }: { workspaceId: string; open: boolean }
   const off = smartOffKey(q.isError ? AiState.UNSPECIFIED : q.data?.state, planAI);
   return (
     <Dropdown.Item
-      className={cx(menuItem, off && 'h-auto min-h-8 items-start py-1.5 data-[disabled]:opacity-100')}
+      className={cx(menuItem, 'shrink-0', off && 'h-auto min-h-8 items-start py-1.5 data-[disabled]:opacity-100')}
       disabled={off !== null}
       onSelect={() => useBoardsUi.getState().openSmart(workspaceId)}
       data-testid="boards-create-smart"

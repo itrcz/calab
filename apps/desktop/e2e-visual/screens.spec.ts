@@ -5259,6 +5259,22 @@ async function boardsMode(win: Page, mock: MockServer): Promise<void> {
   await expect(win.getByTestId('task-card').filter({ hasText: 'CAL-3' })).toBeVisible();
 }
 
+
+/** CBF-272: a long menu stays inside the window: its box fits, the list scrolls, the pinned bottom actions are visible. */
+async function expectMenuInWindow(menu: Locator): Promise<void> {
+  const r = await menu.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    const list = el.querySelector<HTMLElement>('[data-testid="boards-create-list"]');
+    const last = el.querySelector<HTMLElement>('[data-testid="boards-create-board"]')?.getBoundingClientRect();
+    return { top: b.top, bottom: b.bottom, view: window.innerHeight, scrolls: !!list && list.scrollHeight > list.clientHeight, lastBottom: last?.bottom ?? 0 };
+  });
+  expect(r.top).toBeGreaterThanOrEqual(0);
+  expect(r.bottom).toBeLessThanOrEqual(r.view);
+  expect(r.scrolls, 'the board list scrolls').toBe(true);
+  expect(r.lastBottom, '«Создать доску» is inside the menu and the window').toBeLessThanOrEqual(Math.min(r.bottom, r.view));
+  await expect(menu.getByTestId('boards-create-board')).toBeInViewport();
+}
+
 /** The kanban: the boards column, statuses with counts, cards with every chip (overdue CAL-3). */
 test('boards-kanban', async ({ open, win, mock, shot }) => {
   await open();
@@ -5330,6 +5346,16 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-create-menu', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   await win.keyboard.press('Escape');
   await expect(createMenu).toHaveCount(0);
+
+  // CBF-272: 24 boards — the menu stays inside the window, only the board list scrolls, the bottom actions stay reachable.
+  const extra = Array.from({ length: 24 }, (_, i) => mock.boards.createBoard(IDS.workspaces.main, IDS.users.anna, { name: `Доска для длинного меню ${i + 1}`, key: `LM${i + 1}`, emoji: '', isPrivate: false, description: '', template: BoardTemplate.SIMPLE }).board.id);
+  await win.getByTestId('section-create-board').click();
+  await expect(createMenu.getByTestId('boards-create-list').getByRole('menuitem')).toHaveCount(extra.length + 2);
+  await expectMenuInWindow(createMenu);
+  await checkpoint(shot, 'boards-create-menu-long', { axe: false });
+  await win.keyboard.press('Escape');
+  await expect(createMenu).toHaveCount(0);
+  for (const id of extra) mock.boards.removeBoard(id, IDS.users.anna, true);
 
   // CBF-240: columns wider than the board — the horizontal bar sits at the bottom of the visible area (no scrolling down to it).
   const board = win.getByTestId('kanban');
