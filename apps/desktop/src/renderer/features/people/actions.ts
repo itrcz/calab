@@ -8,6 +8,7 @@ import { api } from '../../lib/api/endpoints';
 import { useRooms } from '../../stores/rooms';
 import { toast } from '../../stores/toasts';
 import { useUi } from '../../stores/ui';
+import { isMobileNow } from '../../lib/mobile';
 import { withRole } from '../../lib/roles';
 import { memberName, rolesOf, useWorkspaces } from '../../stores/workspaces';
 
@@ -168,4 +169,14 @@ export async function banMember(workspaceId: string, userId: string): Promise<vo
       toast.info(t('ban.done', { name }));
     }),
   );
+}
+
+/**
+ * «Показать комнату» (a member's voice room from the members column / profile): the room list
+ * scrolls to the room and flashes it, the open chat stays. The phone has no side column: it opens
+ * the room.
+ */
+export function showRoom(workspaceId: string, roomId: string): void {
+  if (isMobileNow()) useUi.getState().openRoom(workspaceId, roomId);
+  else useUi.getState().revealRoom(workspaceId, roomId);
 }

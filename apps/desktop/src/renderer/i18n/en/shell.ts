@@ -101,6 +101,7 @@ export const enShell: DictShape<typeof ruShell> = {
 
   // voice panel
   'shell.voiceIn': '{room} / {ws}',
+  'shell.jumpToVoiceRoom': 'To my room: {room}',
   'shell.shareScreen': 'Share screen',
   'shell.stopShare': 'Stop sharing',
   'shell.screenUnsupported': 'Screen sharing is not available in this browser',

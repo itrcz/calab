@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { emptyHistory, type History } from '../lib/navHistory';
 import { emptyPhoneNav, openChat, visibleRoom, type PhoneNav } from '../lib/phoneNav';
 import { HOME } from './dms';
+import { useRooms } from './rooms';
 import type { LightboxImage } from '../lib/lightbox';
 import { useBoardsUi } from './boardsUi';
 import { useWebApps } from './webApps';
@@ -123,6 +124,16 @@ interface UiState {
   setSidebarWidth: (w: number) => void;
   setWorkspace: (id: string | null) => void;
   openRoom: (workspaceId: string, roomId: string) => void;
+  /**
+   * «Показать комнату»: bring the room list of the workspace on screen (leaving boards, calendar,
+   * mail, a web app…), expand the room's category, and ask the list to scroll to the row and flash
+   * it. Unlike openRoom it keeps the open room: looking at who sits where is not reading its chat
+   * (a room hidden by «Скрыть заглушённые» is opened, so that it shows in the list).
+   */
+  revealRoom: (workspaceId: string, roomId: string) => void;
+  /** The pending reveal for the room list (a counter so the same room can be asked twice); not persisted. */
+  roomReveal: { roomId: string; n: number } | null;
+  clearRoomReveal: () => void;
   /** Initial room of a workspace (last or first text room) — not a navigation step. */
   selectDefaultRoom: (workspaceId: string, roomId: string) => void;
   openDialog: (d: Dialog | null) => void;
@@ -253,6 +264,31 @@ export const useUi = create<UiState>()(
           membersOverlay: false,
           // Phone (ADR-0073 §1): the room / DM is pushed over its tab's root.
           phone: s.phone.on ? openChat(s.phone, wsId === HOME ? { kind: 'dm', room: roomId } : { kind: 'room', ws: wsId, room: roomId }) : s.phone,
+          };
+        }),
+      roomReveal: null,
+      clearRoomReveal: () => set({ roomReveal: null }),
+      revealRoom: (wsId, roomId) =>
+        set((s) => {
+          if (useBoardsUi.getState().active) useBoardsUi.getState().setActive(false);
+          if (useWebApps.getState().open) useWebApps.getState().setOpen(null);
+          leaveMail();
+          leaveDisk();
+          leaveWiki();
+          leaveCanvas();
+          leaveTelephony();
+          const cat = useRooms.getState().byId[roomId]?.categoryId;
+          let collapsed = s.collapsed;
+          if (cat && collapsed[cat]) {
+            collapsed = { ...collapsed };
+            delete collapsed[cat];
+          }
+          return {
+            calDay: null,
+            calEvent: null,
+            activeWorkspaceId: wsId,
+            collapsed,
+            roomReveal: { roomId, n: (s.roomReveal?.n ?? 0) + 1 },
           };
         }),
       selectDefaultRoom: (wsId, roomId) => set((s) => ({ lastRoom: { ...s.lastRoom, [wsId]: roomId } })),

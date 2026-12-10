@@ -1,6 +1,6 @@
 import * as ContextMenu from '../../components/radix/context-menu';
 import { WorkspaceRole } from '@calaba/protocol';
-import { ArrowRightLeft, AtSign, Award, Ban, Flag, ShieldCheck, MessageCircle, Phone, Check, ChevronRight, IdCard, KeyRound, LogOut, NotebookPen, Pencil, Shield, UserCheck, UserMinus, UserRound, UserX, VideoOff, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRightLeft, AtSign, Award, Ban, Flag, ShieldCheck, MessageCircle, Phone, Check, ChevronRight, IdCard, KeyRound, LocateFixed, LogOut, NotebookPen, Pencil, Shield, UserCheck, UserMinus, UserRound, UserX, VideoOff, Volume2, VolumeX } from 'lucide-react';
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { Slider, cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -11,7 +11,7 @@ import { useSession } from '../../stores/session';
 import { useVoice } from '../../stores/voice';
 import { useMemberName, useWorkspaces } from '../../stores/workspaces';
 import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
-import { banMember, copyUserId, disconnectFromVoice, moveMember, openProfile, promoteGuest, removeMember, serverMute, serverUnmute, stopMemberCamera, toggleMemberRole } from './actions';
+import { banMember, copyUserId, disconnectFromVoice, moveMember, openProfile, promoteGuest, removeMember, serverMute, serverUnmute, showRoom, stopMemberCamera, toggleMemberRole } from './actions';
 import { roleColorCss } from '../../lib/roles';
 import { USER_VOLUME_MAX, userVolumeCapped } from '../../lib/voiceLogic';
 import { requestMention } from '../chat/mentionRequest';
@@ -199,6 +199,7 @@ function MemberMenuContent({
   const name = useMemberName(workspaceId, userId);
   const self = useSession((s) => s.me?.user?.id) === userId;
   const roomId = useWorkspaces((s) => s.byId[workspaceId]?.voice[userId]?.roomId ?? '');
+  const roomName = useRooms((s) => (roomId ? s.byId[roomId]?.name : undefined));
   // ADR-0111: «Делегировать права» on a bot, for members with a non-guest role.
   const delegate = useWorkspaces((s) => {
     const e = s.byId[workspaceId];
@@ -246,6 +247,15 @@ function MemberMenuContent({
       {!inProfile ? (
         <ContextMenu.Item className={row} onSelect={() => openProfile(workspaceId, userId)}>
           <UserRound className="size-4" aria-hidden /> {t('people.menu.profile')}
+        </ContextMenu.Item>
+      ) : null}
+      {roomId && roomName ? (
+        <ContextMenu.Item className={row} onSelect={() => showRoom(workspaceId, roomId)} data-testid="member-show-room">
+          <LocateFixed className="size-4" aria-hidden />
+          <span className="flex min-w-0 flex-col leading-[18px]">
+            <span className="truncate">{t('people.showRoom')}</span>
+            <span className="truncate text-micro leading-[13px] opacity-75">{roomName}</span>
+          </span>
         </ContextMenu.Item>
       ) : null}
       <ContextMenu.Item className={row} onSelect={() => requestMention(userId, name)}>

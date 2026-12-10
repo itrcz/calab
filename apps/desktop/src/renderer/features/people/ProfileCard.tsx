@@ -20,7 +20,7 @@ import { useCanCall, useCanDm } from '../dm/canDm';
 import { useOnCall } from '../call/CallBits';
 import { startCall } from '../../services/call';
 import { startDm } from '../../services/dms';
-import { openProfile } from './actions';
+import { openProfile, showRoom } from './actions';
 import { LocalTime } from './LocalTime';
 import { BirthdayInfo } from './Birthday';
 import { ProfileCardAchievements } from './ProfileAchievements';
@@ -158,10 +158,24 @@ export function ProfileCard({
             <dt className="text-muted">{t('people.profile.voice')}</dt>
             <dd className="flex min-w-0 items-center gap-1.5">
               {v.streaming ? <MonitorUp className="size-3.5 shrink-0 text-danger" aria-hidden /> : <Volume2 className="size-3.5 shrink-0 text-ok" aria-hidden />}
-              <span className="truncate" title={roomName}>
-                {v.streaming ? `${t('people.streaming')} · ` : ''}
-                {roomName ?? t('people.inVoice')}
-              </span>
+              {v.streaming ? <span className="shrink-0">{t('people.streaming')} ·</span> : null}
+              {roomName ? (
+                // The room name is a link: the room list scrolls to their room and flashes it (who else sits there).
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose?.();
+                    showRoom(workspaceId, v.roomId);
+                  }}
+                  title={t('people.showRoomOf', { room: roomName })}
+                  data-testid="profile-show-room"
+                  className="min-w-0 cursor-pointer truncate rounded-[var(--radius-control)] text-left font-medium text-accent-text hover:underline"
+                >
+                  {roomName}
+                </button>
+              ) : (
+                <span className="truncate">{t('people.inVoice')}</span>
+              )}
             </dd>
           </>
         ) : null}

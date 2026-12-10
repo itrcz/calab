@@ -101,6 +101,7 @@ export const esShell: DictShape<typeof enShell> = {
 
   // voice panel
   'shell.voiceIn': '{room} / {ws}',
+  'shell.jumpToVoiceRoom': 'A mi sala: {room}',
   'shell.shareScreen': 'Compartir pantalla',
   'shell.stopShare': 'Dejar de compartir',
   'shell.screenUnsupported': 'Compartir pantalla no está disponible en este navegador',

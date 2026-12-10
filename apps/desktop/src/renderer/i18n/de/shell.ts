@@ -101,6 +101,7 @@ export const deShell: DictShape<typeof ruShell> = {
 
   // voice panel
   'shell.voiceIn': '{room} / {ws}',
+  'shell.jumpToVoiceRoom': 'Zu meinem Raum: {room}',
   'shell.shareScreen': 'Bildschirm teilen',
   'shell.stopShare': 'Freigabe beenden',
   'shell.screenUnsupported': 'Die Bildschirmfreigabe ist in diesem Browser nicht verfügbar',
