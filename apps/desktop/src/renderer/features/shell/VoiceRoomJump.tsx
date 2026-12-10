@@ -140,7 +140,7 @@ export function VoiceRoomJump({ listRef, workspaceId, listShown }: { listRef: Re
   return (
     <div
       className="pointer-events-none absolute inset-x-0 z-[var(--z-sticky)] flex justify-center px-3"
-      style={dir === 'above' ? { top: top + 6 } : { bottom: 'calc(var(--island-height, 0px) + 10px)' }}
+      style={dir === 'above' ? { top: top + 6 } : { bottom: 'calc(var(--island-height, 0px) + 20px)' }}
     >
       <button
         type="button"
@@ -148,11 +148,11 @@ export function VoiceRoomJump({ listRef, workspaceId, listShown }: { listRef: Re
         data-testid="voice-room-jump"
         aria-label={t('shell.jumpToVoiceRoom', { room: name })}
         title={t('shell.jumpToVoiceRoom', { room: name })}
-        className="anim-in pointer-events-auto flex h-9 min-w-0 max-w-full items-center gap-1.5 rounded-full bg-accent-strong pl-1 pr-3.5 text-body font-semibold text-accent-fg shadow-[var(--shadow-popover)] transition-[filter] duration-[var(--motion-fast)] hover:brightness-110"
+        className="anim-in pointer-events-auto flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full bg-accent-strong pl-1 pr-3 text-body font-semibold text-accent-fg shadow-[var(--shadow-popover)] transition-[filter] duration-[var(--motion-fast)] hover:brightness-110"
       >
         <Avatar userId={me.id} name={me.displayName} fileId={me.avatarFileId || undefined} size={28} />
-        <Arrow className="size-4 shrink-0" strokeWidth={2.5} aria-hidden />
         <span className="min-w-0 truncate">{name}</span>
+        <Arrow className="ml-0.5 size-4 shrink-0" strokeWidth={2.5} aria-hidden />
       </button>
     </div>
   );
