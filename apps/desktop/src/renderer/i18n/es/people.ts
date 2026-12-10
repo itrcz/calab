@@ -9,6 +9,9 @@ export const esPeople: DictShape<typeof enPeople> = {
   // members column
   'people.inVoice': 'En voz',
   'people.inVoiceRoom': 'En voz: {room}',
+  'people.showRoom': 'Mostrar sala',
+  'people.showShort': 'Mostrar',
+  'people.showRoomOf': 'Mostrar la sala «{room}» en la lista',
   'people.streaming': 'Compartiendo',
   'people.guest': 'Invitado',
   'people.owner': 'Propietario',

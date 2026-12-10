@@ -89,6 +89,7 @@ import { joinedAtMs } from '../../lib/justJoined';
 import { moveMember } from '../people/actions';
 import { errorText } from '../../lib/api/errors';
 import { VoiceInviteRow, VoiceStatusLine, useStatusLine } from './VoiceRoomRows';
+import { VoiceRoomJump, useRoomReveal } from './VoiceRoomJump';
 import { MusicianIcon, SelfVoiceStateIcons, VoiceStateIcons } from '../voice/VoiceStateIcons';
 import { isMobileNow, useMobile } from '../../lib/mobile';
 import { useKeepScroll } from '../../lib/keepScroll';
@@ -190,6 +191,9 @@ export function Sidebar({ workspaceId }: { workspaceId: string }): ReactNode {
   // Pointer reordering on the desktop layout only: on a phone a drag would fight the scroll
   // (the room menu's «Переместить вверх/вниз» works everywhere).
   const canDrag = manageRooms && !mobile;
+  // The room list is on screen (not boards / the mini calendar): «Показать комнату» and the jump pill.
+  const listShown = !boards && !(calOpen && !guest);
+  useRoomReveal(listRef, workspaceId, listShown);
   const { groups, temps } = useMemo(() => {
     let rooms = roomsOfWorkspace(roomsById, workspaceId);
     // «Скрыть заглушённые»: the open room and my voice room stay (Discord).
@@ -204,7 +208,7 @@ export function Sidebar({ workspaceId }: { workspaceId: string }): ReactNode {
   const empty = groups.length === 0 && temps.length === 0 && archiveN === 0;
 
   return (
-    <aside className="mat-sidebar mat-sidebar-window island-fade flex w-[var(--sidebar-width)] shrink-0 flex-col" aria-label={t('room.list')}>
+    <aside className="mat-sidebar mat-sidebar-window island-fade relative flex w-[var(--sidebar-width)] shrink-0 flex-col" aria-label={t('room.list')}>
       <WorkspaceHeader workspaceId={workspaceId} onCreateCategory={() => setCatDialog(true)} />
       {calList ? <MiniCalendar workspaceId={workspaceId} /> : null}
       {boards ? <BoardsList workspaceId={workspaceId} /> : null}
@@ -289,6 +293,7 @@ export function Sidebar({ workspaceId }: { workspaceId: string }): ReactNode {
         </SidebarMenu>
       </SidebarDnd>
       )}
+      <VoiceRoomJump listRef={listRef} workspaceId={workspaceId} listShown={listShown && !empty} />
       {catDialog ? <CategoryDialog workspaceId={workspaceId} onClose={() => setCatDialog(false)} /> : null}
     </aside>
   );
@@ -1260,7 +1265,7 @@ const TextRoomRow = memo(function TextRoomRow({
   const { setNodeRef, listeners, isDragging } = useRoomDrag(room, canDrag);
   const [msgOver, msgDrop] = useMessageDrop(room, can(perms, 'SEND_MESSAGES'));
   return (
-    <div ref={setNodeRef} {...(canDrag ? listeners : {})} {...msgDrop} data-room-slot={room.id} data-slot-category={container} className={cx(isDragging && 'opacity-40')}>
+    <div ref={setNodeRef} {...(canDrag ? listeners : {})} {...msgDrop} data-room-row={room.id} data-room-slot={room.id} data-slot-category={container} className={cx(isDragging && 'opacity-40')}>
       <RoomMenu room={room} canManage={can(perms, 'MANAGE_ROOM')} canOrder={canOrder} admin={admin} inviteRoom={mayRoomInvite(perms)} guest={role.some((r) => r.builtin === WorkspaceRole.GUEST)}>
         <div className={cx(rowBox, msgOver ? MSG_DROP : active ? ROW_SELECTED : ROW_HOVER)} data-over={msgOver || undefined}>
           <button
@@ -1371,6 +1376,7 @@ function VoiceRoomRow({
   return (
     <div
       ref={refs}
+      data-room-row={room.id}
       data-room-slot={temp ? undefined : room.id}
       data-slot-category={temp ? undefined : container}
       {...msgDrop}

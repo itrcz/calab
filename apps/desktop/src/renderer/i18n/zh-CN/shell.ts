@@ -101,6 +101,7 @@ export const zhShell: DictShape<typeof enShell> = {
 
   // voice panel
   'shell.voiceIn': '{room} / {ws}',
+  'shell.jumpToVoiceRoom': '回到我的房间：{room}',
   'shell.shareScreen': '共享屏幕',
   'shell.stopShare': '停止共享',
   'shell.screenUnsupported': '此浏览器不支持共享屏幕',

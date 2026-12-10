@@ -665,7 +665,11 @@ export function VoiceBar(): ReactNode {
   const goRoom = (): void => {
     if (phone !== null) return;
     if (call) openDm(roomId);
-    else if (wsId) openRoom(wsId, roomId);
+    else if (wsId) {
+      openRoom(wsId, roomId);
+      // …and the room list scrolls to it and flashes it: where am I among the rooms.
+      useUi.getState().revealRoom(wsId, roomId);
+    }
   };
 
   return (

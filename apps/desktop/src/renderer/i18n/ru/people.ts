@@ -7,6 +7,9 @@ export const ruPeople = {
   // members column
   'people.inVoice': 'В голосе',
   'people.inVoiceRoom': 'В голосе: {room}',
+  'people.showRoom': 'Показать комнату',
+  'people.showShort': 'Показать',
+  'people.showRoomOf': 'Показать комнату «{room}» в списке',
   'people.streaming': 'Стримит',
   'people.guest': 'Гость',
   'people.owner': 'Владелец',

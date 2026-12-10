@@ -99,6 +99,7 @@ export const ruShell = {
 
   // voice panel
   'shell.voiceIn': '{room} / {ws}',
+  'shell.jumpToVoiceRoom': 'К моей комнате: {room}',
   'shell.shareScreen': 'Показать экран',
   'shell.stopShare': 'Остановить показ',
   'shell.screenUnsupported': 'Показ экрана недоступен в этом браузере',

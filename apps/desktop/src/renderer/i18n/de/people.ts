@@ -9,6 +9,9 @@ export const dePeople: DictShape<typeof ruPeople> = {
   // members column
   'people.inVoice': 'Im Sprachraum',
   'people.inVoiceRoom': 'Im Sprachraum: {room}',
+  'people.showRoom': 'Raum zeigen',
+  'people.showShort': 'Zeigen',
+  'people.showRoomOf': 'Raum „{room}“ in der Liste zeigen',
   'people.streaming': 'Teilen',
   'people.guest': 'Gast',
   'people.owner': 'Besitzer',
