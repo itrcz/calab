@@ -368,6 +368,13 @@ func parseLabMR(body []byte) (*Event, error) {
 		if out.Draft {
 			out.Event = EventPRDraftOpened
 		}
+		if a.Action == "open" {
+			// GitLab may deliver the «update» of a merge request created with an assignee or
+			// reviewers before its «open»: the link is then stored without an event, and «open»
+			// changes nothing in the row. The one-shot key fires the first «open» anyway and keeps
+			// its redeliveries silent. A reopen changes the state, so it needs no key.
+			out.Once = []string{OpenedKey}
+		}
 	case "merge":
 		out.Event, out.State = EventPRMerged, StateMerged
 	case "close":

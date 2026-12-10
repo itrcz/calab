@@ -110,8 +110,8 @@ func TestBoardGitEvents(t *testing.T) {
 		t.Fatalf("merged into preprod moved the task: %v", c.GetStatusId())
 	}
 	var stored int
-	if err := testDB.Pool.QueryRow(context.Background(), `SELECT cardinality(seen) FROM task_git_links WHERE task_id = $1`, task.GetId()).Scan(&stored); err != nil || stored != 3 {
-		t.Fatalf("seen keys %d (%v), want review:akey, approved:akey, approved:jo", stored, err)
+	if err := testDB.Pool.QueryRow(context.Background(), `SELECT cardinality(seen) FROM task_git_links WHERE task_id = $1`, task.GetId()).Scan(&stored); err != nil || stored != 4 {
+		t.Fatalf("seen keys %d (%v), want opened, review:akey, approved:akey, approved:jo", stored, err)
 	}
 	other := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "Other", StatusId: todo}, 201)
 	send(labMR(other.GetKey(), "merge", false, "main", "jsmith", `{}`, ""))

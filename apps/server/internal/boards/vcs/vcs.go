@@ -430,6 +430,9 @@ func Apply(p Prior, l Link) (event string, seen []string, changed bool) {
 // OnceKey is the one-shot key of event kind ("approved", "review") by user.
 func OnceKey(kind, user string) string { return kind + ":" + strings.ToLower(clip(user, MaxAuthor)) }
 
+// OpenedKey is the one-shot key of a GitLab merge request's first «open» delivery (parseLabMR).
+const OpenedKey = "opened"
+
 // BranchMatch reports whether branch matches one of patterns (none = any branch): an exact name
 // or a glob where «*» is any run of characters, «/» included («release/*» is release/1.2 and
 // release/1.2/hotfix), and «?» one character. An empty branch matches only no patterns.
