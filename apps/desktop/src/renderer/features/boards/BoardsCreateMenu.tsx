@@ -64,7 +64,8 @@ export function BoardsCreateMenu({ workspaceId }: { workspaceId: string }): Reac
                 </Dropdown.Item>
                 <SmartItem workspaceId={workspaceId} open={open} />
                 {/* Only the board list scrolls (CBF-272): «Создать задачу» above and category / board below stay pinned. */}
-                <div className="min-h-0 overflow-y-auto overscroll-contain" data-testid="boards-create-list">
+                {/* phone-scroll-cue: on the phone the card itself no longer scrolls, so the list carries the edge shade. */}
+                <div className="phone-scroll-cue min-h-0 overflow-y-auto overscroll-contain" data-testid="boards-create-list">
                   {taskBoards.map((id) => (
                     <BoardItem key={id} workspaceId={workspaceId} boardId={id} />
                   ))}
