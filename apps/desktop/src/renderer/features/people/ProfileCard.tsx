@@ -169,7 +169,7 @@ export function ProfileCard({
                   }}
                   title={t('people.showRoomOf', { room: roomName })}
                   data-testid="profile-show-room"
-                  className="min-w-0 truncate rounded-[var(--radius-control)] text-left font-medium text-accent-text hover:underline"
+                  className="min-w-0 cursor-pointer truncate rounded-[var(--radius-control)] text-left font-medium text-accent-text hover:underline"
                 >
                   {roomName}
                 </button>

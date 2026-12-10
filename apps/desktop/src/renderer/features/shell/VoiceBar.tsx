@@ -683,7 +683,7 @@ export function VoiceBar(): ReactNode {
           <div className={cx('truncate text-[14px] font-semibold leading-[18px]', trouble === 'unheard' ? 'text-danger-text' : phase === 'connected' && !dialing && !trouble ? 'text-ok' : 'text-warn')} data-testid="voice-phase">
             {phaseText}
           </div>
-          <button type="button" className="block max-w-full truncate text-left text-[13px] leading-[18px] text-muted hover:text-fg hover:underline" onClick={goRoom} title={full}>
+          <button type="button" className={cx('block max-w-full truncate text-left text-[13px] leading-[18px] text-muted', phone === null && 'cursor-pointer hover:text-fg hover:underline')} onClick={goRoom} title={full}>
             {full}
           </button>
         </div>
