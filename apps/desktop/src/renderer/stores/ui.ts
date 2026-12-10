@@ -127,7 +127,8 @@ interface UiState {
   /**
    * «Показать комнату»: bring the room list of the workspace on screen (leaving boards, calendar,
    * mail, a web app…), expand the room's category, and ask the list to scroll to the row and flash
-   * it. Unlike openRoom it keeps the open room: looking at who sits where is not reading its chat.
+   * it. Unlike openRoom it keeps the open room: looking at who sits where is not reading its chat
+   * (a room hidden by «Скрыть заглушённые» is opened, so that it shows in the list).
    */
   revealRoom: (workspaceId: string, roomId: string) => void;
   /** The pending reveal for the room list (a counter so the same room can be asked twice); not persisted. */

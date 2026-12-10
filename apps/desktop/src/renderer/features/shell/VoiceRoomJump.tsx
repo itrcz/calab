@@ -41,7 +41,14 @@ export function revealRow(list: HTMLElement, row: HTMLElement): void {
   // Restart the animation when the same row is asked twice in a row (a forced reflow).
   row.getBoundingClientRect();
   row.classList.add('row-reveal');
-  window.setTimeout(() => row.classList.remove('row-reveal'), 1900);
+  // Removed when its own animation ends: a second click restarts it without being cut short.
+  // (Children's animationend bubbles here too: only our own ends it.)
+  const done = (e: AnimationEvent): void => {
+    if (e.target !== row || e.animationName !== 'calaba-reveal') return;
+    row.classList.remove('row-reveal');
+    row.removeEventListener('animationend', done);
+  };
+  row.addEventListener('animationend', done);
 }
 
 /**
