@@ -137,6 +137,16 @@ func TestFlows(t *testing.T) {
 			review("dismissed", "dismissed", "hubot", ""),
 			review("submitted", "approved", "hubot", EventPRApproved),
 		}},
+		{"github review requested before opened: opened still fires, once", []step{
+			hub("review_requested", false, `,"requested_reviewer":{"login":"hubot"}`, EventPRReviewRequested),
+			hub("opened", false, "", EventPROpened),
+			hub("opened", false, "", ""),
+		}},
+		{"github closed and reopened fires opened again", []step{
+			hub("opened", false, "", EventPROpened),
+			{GitHub, "pull_request", strings.Replace(hubPRBody("closed", false, ""), `"state":"open"`, `"state":"closed"`, 1), EventPRClosed},
+			hub("reopened", false, "", EventPROpened),
+		}},
 		{"github team review request", []step{
 			hub("review_requested", false, `,"requested_team":{"slug":"core"}`, EventPRReviewRequested),
 		}},
