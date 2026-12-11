@@ -14,8 +14,12 @@ import type { PageCandidate, PageLinkView, PageSource } from '../wiki/editor/typ
 
 const PICK_MAX = 7;
 
-/** A failed ask reads as the plain «unavailable» (the next mount retries after the TTL). */
-const docView = (v: PageLinkInfo): PageLinkView => (v.state === 'error' ? { state: 'unavailable', title: '', icon: '' } : v);
+/**
+ * The cache's view as the chip shows it: a failed ask reads as the plain «unavailable» (the next
+ * mount retries after the TTL), an absent page is «Документ удалён» like a trashed one.
+ */
+const docView = (v: PageLinkInfo): PageLinkView =>
+  v.state === 'error' ? { state: 'unavailable', title: '', icon: '' } : v.state === 'deleted' ? { state: 'trashed', title: '', icon: '' } : v;
 
 /** The pages of `workspaceId` for the description editor's `[[` picker and its page links. */
 export function descriptionPages(workspaceId: string): PageSource {
