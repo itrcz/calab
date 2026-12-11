@@ -143,7 +143,7 @@ describe('my pinned projects (ADR-0184)', () => {
   const pins = (): BoardsData => ({
     ...EMPTY_DATA,
     boards: { a: board('a', { projects: [create(BoardProjectSchema, { id: 'p1', boardId: 'a', name: 'P1' }), create(BoardProjectSchema, { id: 'p2', boardId: 'a', name: 'P2' })] }) },
-    projectFavs: { p1: { projectId: 'p1', workspaceId: 'w1', position: 0 }, p2: { projectId: 'p2', workspaceId: 'w1', position: 1 } },
+    projectFavs: { p1: { projectId: 'p1', workspaceId: 'w1', position: 0, folderId: '' }, p2: { projectId: 'p2', workspaceId: 'w1', position: 1, folderId: '' } },
   });
 
   it('a board refetch after READY (GET /api/boards/{id}) keeps the pins of the projects it still lists', () => {
@@ -158,7 +158,7 @@ describe('my pinned projects (ADR-0184)', () => {
     const shrunk = { ...d, ...upsertBoard(d, next) };
     expect(Object.keys(shrunk.projectFavs)).toEqual(['p1']);
     // A project added later does not touch the pins.
-    const grown = { ...shrunk, ...upsertBoard(shrunk, board('a', { projects: [...next.projects ?? [], create(BoardProjectSchema, { id: 'p3', boardId: 'a', name: 'P3' })] })) };
+    const grown = { ...shrunk, ...upsertBoard(shrunk, board('a', { projects: [...next.projects, create(BoardProjectSchema, { id: 'p3', boardId: 'a', name: 'P3' })] })) };
     expect(Object.keys(grown.projectFavs)).toEqual(['p1']);
   });
 });

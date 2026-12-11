@@ -129,6 +129,8 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.folder.deleteText': 'Los tableros seguirán en Favoritos.',
   'boards.folder.menu': 'Menú de la carpeta «{name}»',
   'boards.folder.limit': 'Favoritos admite como máximo 50 carpetas.',
+  'boards.folder.projectsDeleteText': 'Los proyectos seguirán fijados en Proyectos.',
+  'boards.folder.projectsLimit': 'Proyectos admite como máximo 50 carpetas.',
   'boards.fav.moveTo': 'Mover a carpeta',
   'boards.fav.root': 'Sin carpeta',
   'boards.show.label': 'Mostrar',

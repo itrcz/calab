@@ -27,6 +27,9 @@ import {
   BoardFavoriteFolderResponseSchema,
   CreateBoardFavoriteFolderRequestSchema,
   UpdateBoardFavoriteFolderRequestSchema,
+  BoardProjectFolderResponseSchema,
+  CreateBoardProjectFolderRequestSchema,
+  UpdateBoardProjectFolderRequestSchema,
   SetBoardOrderResponseSchema,
   SetBoardWebhookRequestSchema,
   TaskChecklistResponseSchema,
@@ -133,9 +136,17 @@ export const boardsApi = {
   hidden: (boardId: string, on: boolean) => callEmpty(on ? 'PUT' : 'DELETE', `/api/boards/${boardId}/hidden`),
   /** My own pin of a board project (ADR-0184): PUT pins, DELETE unpins; idempotent, 204. */
   projectFavorite: (boardId: string, projectId: string, on: boolean) => callEmpty(on ? 'PUT' : 'DELETE', `/api/boards/${boardId}/projects/${projectId}/favorite`),
-  /** My whole order of the pinned projects of a workspace (ADR-0184); 204. */
-  projectFavoriteOrder: (workspaceId: string, projectIds: readonly string[]) =>
-    callEmpty('PUT', `/api/workspaces/${workspaceId}/boards/project-favorites`, body(SetBoardProjectFavoritesRequestSchema, { projectIds: [...projectIds] })),
+  /** My whole «Проекты» group of a workspace (ADR-0184 + addendum): root items in order, each a project or a folder with its projects; 204. */
+  projectFavoriteLayout: (workspaceId: string, items: Array<{ projectId: string } | { folderId: string; projectIds: string[] }>) =>
+    callEmpty('PUT', `/api/workspaces/${workspaceId}/boards/project-favorites`, body(SetBoardProjectFavoritesRequestSchema, { items })),
+  /** My folders of the «Проекты» group (ADR-0184 addendum): `projectId` — pin that project into the new folder. */
+  projectFolders: {
+    create: (workspaceId: string, name: string, projectId = '') =>
+      call('POST', `/api/workspaces/${workspaceId}/boards/project-folders`, BoardProjectFolderResponseSchema, body(CreateBoardProjectFolderRequestSchema, { name, projectId })),
+    rename: (workspaceId: string, folderId: string, name: string) =>
+      call('PATCH', `/api/workspaces/${workspaceId}/boards/project-folders/${folderId}`, BoardProjectFolderResponseSchema, body(UpdateBoardProjectFolderRequestSchema, { name })),
+    remove: (workspaceId: string, folderId: string) => callEmpty('DELETE', `/api/workspaces/${workspaceId}/boards/project-folders/${folderId}`),
+  },
   /** `categoryId` set: into that category ('' = none) at `position` there (ADR-0058 §1). */
   move: (boardId: string, position: number, categoryId?: string) =>
     call('PUT', `/api/boards/${boardId}/position`, BoardResponseSchema, body(SetBoardPositionRequestSchema, { position, ...(categoryId !== undefined ? { categoryId } : {}) })),

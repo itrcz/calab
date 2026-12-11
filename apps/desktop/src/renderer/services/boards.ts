@@ -20,6 +20,7 @@ import {
   type Board,
   type BoardCategory,
   type BoardFavoriteFolder,
+  type BoardProjectFolder,
   type BoardPlacement,
   BoardPlacementSchema,
   type BoardProject,
@@ -66,7 +67,7 @@ import { between, byPosition } from '../lib/boards/position';
 import { countItems, itemPosition, toggledItem, withItem } from '../lib/boards/checklists';
 import { milestonePosition, progressOf, withMilestone } from '../lib/boards/milestones';
 import { boardLayout, boardPlacements } from '../lib/boards/categories';
-import { favLayout, favMove, favPlacements, favWire, favWithoutFolder, sameFav, type FavItem } from '../lib/boards/favorites';
+import { favLayout, favMove, favPlacements, favWire, favWithoutFolder, projWire, sameFav, sectionLayout, type FavItem } from '../lib/boards/favorites';
 import { withMode, type ShowMode } from '../lib/boards/sidebarPrefs';
 import { countsUnread } from '../lib/boards/reducers';
 import type { Completion } from '../lib/boards/completion';
@@ -76,7 +77,7 @@ import { log } from '../lib/log';
 import { platform } from '../platform';
 import { useAutomations } from '../stores/automations';
 import { useProjectDocuments } from '../stores/projectDocuments';
-import { checklistsOf, unreadIds, useBoards, workspaceBoards, workspaceCategories, workspaceFavFolders, workspaceProjectFavs, type LastNotice, type RecentEntry, type RecentRef } from '../stores/boards';
+import { checklistsOf, unreadIds, useBoards, workspaceBoards, workspaceCategories, workspaceFavFolders, workspaceProjectFavs, workspaceProjectFolders, type LastNotice, type RecentEntry, type RecentRef } from '../stores/boards';
 import { leaveMail } from '../stores/mailUi';
 import { MY_TASKS, prefsOf, useBoardsUi, type BoardPrefs, type ViewKind } from '../stores/boardsUi';
 import { prefs } from '../stores/prefs';
@@ -156,7 +157,7 @@ export function applySnapshotBoards(snap: WorkspaceSnapshot): void {
   s.setWorkspaceBoards(wsId, snap.boards);
   s.setWorkspaceCategories(wsId, snap.boardCategories);
   s.setWorkspaceFavFolders(wsId, snap.boardFavoriteFolders);
-  s.setWorkspaceProjectFavs(wsId, snap.boardProjectFavorites);
+  s.setWorkspaceProjectFavs(wsId, snap.boardProjectFavorites, snap.boardProjectFolders);
   s.setUnread(wsId, snap.unreadTaskIds);
 }
 
@@ -195,7 +196,7 @@ export function dropWorkspaceBoards(workspaceId: string): void {
   for (const b of Object.values(s.boards)) if (b.workspaceId === workspaceId) s.removeBoard(b.id);
   s.setWorkspaceCategories(workspaceId, []);
   s.setWorkspaceFavFolders(workspaceId, []);
-  s.setWorkspaceProjectFavs(workspaceId, []);
+  s.setWorkspaceProjectFavs(workspaceId, [], []);
   s.setUnread(workspaceId, []);
 }
 
@@ -271,7 +272,7 @@ export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
       s.setPlacements(ev.value.workspaceId, ev.value.placements);
       return true;
     case 'boardProjectFavoriteUpdate':
-      s.setWorkspaceProjectFavs(ev.value.workspaceId, ev.value.favorites);
+      s.setWorkspaceProjectFavs(ev.value.workspaceId, ev.value.favorites, ev.value.folders);
       return true;
     case 'boardProjectDocumentsUpdate':
       // CBF-293: the whole list after the change, the recipient's rows only. A list this session
@@ -1817,9 +1818,42 @@ export async function setBoardHidden(boardId: string, on: boolean): Promise<void
 
 // ------------------------------------------------------------------ my pinned projects (ADR-0184)
 
-/** My pinned projects of a workspace in my order, with getState() (not in a selector: a new array). */
-export function projectFavIdsOf(workspaceId: string): string[] {
-  return workspaceProjectFavs(useBoards.getState().projectFavs, workspaceId).map((f) => f.projectId);
+/**
+ * My «Проекты» group of a workspace (ADR-0184 + addendum): its items in order — root pins and my
+ * folders with their pins — with getState() (not in a selector: new arrays). A `board` item is a
+ * pinned project (the shape of «Избранное», lib/boards/favorites).
+ */
+export function projItemsOf(workspaceId: string): FavItem[] {
+  const s = useBoards.getState();
+  const rows = workspaceProjectFavs(s.projectFavs, workspaceId).map((f) => ({ id: f.projectId, folderId: f.folderId, position: f.position }));
+  return sectionLayout(rows, workspaceProjectFolders(s.projectFolders, workspaceId));
+}
+
+/** A snapshot of my pins and folders of a workspace, to roll an optimistic change back. */
+function pinsOf(workspaceId: string): () => void {
+  const s = useBoards.getState();
+  const favs = workspaceProjectFavs(s.projectFavs, workspaceId);
+  const folders = workspaceProjectFolders(s.projectFolders, workspaceId);
+  return () => useBoards.getState().setWorkspaceProjectFavs(workspaceId, favs, folders);
+}
+
+/** Applies a layout of the group locally (the server stores the same places): `extra` — a folder not in the store yet. */
+function applyProjItems(workspaceId: string, items: readonly FavItem[], extra?: BoardProjectFolder): void {
+  const s = useBoards.getState();
+  const { folders, boards } = favPlacements(items);
+  const list: BoardProjectFolder[] = [];
+  for (const [id, position] of folders) {
+    const f = id === extra?.id ? extra : s.projectFolders[id];
+    if (f) list.push({ ...f, position });
+  }
+  // Pins the layout does not hold (of boards out of sight) keep their place.
+  const rest = workspaceProjectFavs(s.projectFavs, workspaceId).filter((f) => !boards.has(f.projectId));
+  s.setWorkspaceProjectFavs(workspaceId, [...rest, ...[...boards].map(([projectId, p]) => ({ projectId, folderId: p.folderId, position: p.position }))], list);
+}
+
+function projFail(e: unknown): void {
+  if (e instanceof ApiError && e.reason === 'BOARD_FAVORITE_FOLDER_LIMIT') toast.error(t('boards.folder.projectsLimit'));
+  else toast.fail(e, t('boards.err.save'));
 }
 
 /** The pin of one project, a primitive for a leaf selector. */
@@ -1829,7 +1863,7 @@ export function useProjectPinned(projectId: string): boolean {
 
 /**
  * Pins / unpins a project of a board for me — optimistic, rolled back on a failure; a new pin
- * goes to the end of my pins of the workspace. My other devices get
+ * goes to the end of the root of my «Проекты» group (after its folders too). My other devices get
  * BOARD_PROJECT_FAVORITE_UPDATE.
  */
 export async function setProjectFavorite(boardId: string, projectId: string, on: boolean): Promise<void> {
@@ -1839,8 +1873,8 @@ export async function setProjectFavorite(boardId: string, projectId: string, on:
   const was = workspaceProjectFavs(s.projectFavs, b.workspaceId);
   const cur = was.some((f) => f.projectId === projectId);
   if (cur === on) return;
-  const last = was.length ? was[was.length - 1]?.position ?? -1 : -1;
-  const next = on ? [...was, { projectId, position: last + 1 }] : was.filter((f) => f.projectId !== projectId);
+  const last = Math.max(-1, ...was.map((f) => f.position), ...workspaceProjectFolders(s.projectFolders, b.workspaceId).map((f) => f.position));
+  const next = on ? [...was, { projectId, position: last + 1, folderId: '' }] : was.filter((f) => f.projectId !== projectId);
   useBoards.getState().setWorkspaceProjectFavs(b.workspaceId, next);
   try {
     await boardsApi.projectFavorite(boardId, projectId, on);
@@ -1851,19 +1885,62 @@ export async function setProjectFavorite(boardId: string, projectId: string, on:
 }
 
 /**
- * My whole order of the pinned projects of a workspace in one request (ADR-0184): «Выше / Ниже»
- * of a pinned row. A project not pinned yet is pinned at its place — optimistic, rolled back on
+ * My whole «Проекты» group of a workspace in one request (ADR-0184 + addendum): a drop, «Выше /
+ * Ниже», «В папку». A project not pinned yet is pinned at its place — optimistic, rolled back on
  * a failure.
  */
-export async function setProjectFavoriteOrder(workspaceId: string, projectIds: readonly string[]): Promise<void> {
-  const before = workspaceProjectFavs(useBoards.getState().projectFavs, workspaceId);
-  const prevIds = before.map((f) => f.projectId);
-  if (prevIds.length === projectIds.length && prevIds.every((id, i) => id === projectIds[i])) return;
-  useBoards.getState().setWorkspaceProjectFavs(workspaceId, projectIds.map((projectId, position) => ({ projectId, position })));
+export async function setProjectItems(workspaceId: string, items: readonly FavItem[]): Promise<void> {
+  if (sameFav(projItemsOf(workspaceId), items)) return;
+  const undo = pinsOf(workspaceId);
+  applyProjItems(workspaceId, items);
   try {
-    await boardsApi.projectFavoriteOrder(workspaceId, projectIds);
+    await boardsApi.projectFavoriteLayout(workspaceId, projWire(items));
   } catch (e) {
-    useBoards.getState().setWorkspaceProjectFavs(workspaceId, before);
+    undo();
+    projFail(e);
+  }
+}
+
+/** A new folder of my «Проекты» group, at the end of its root (`projectId` — pin that project into it). */
+export async function createProjectFolder(workspaceId: string, name: string, projectId = ''): Promise<boolean> {
+  try {
+    const r = await boardsApi.projectFolders.create(workspaceId, name, projectId);
+    const f = r.folder;
+    if (!f) return false;
+    if (!useBoards.getState().projectFolders[f.id]) {
+      // The server's layout: the new folder last, the project (if any) moved into it; the event follows.
+      const items: FavItem[] = [...projItemsOf(workspaceId), { kind: 'folder', id: f.id, boards: [] }];
+      applyProjItems(workspaceId, projectId ? favMove(items, { board: projectId }, { folder: f.id, index: 0 }) : items, f);
+    }
+    return true;
+  } catch (e) {
+    projFail(e);
+    return false;
+  }
+}
+
+/** Renames my folder of the «Проекты» group — optimistic, rolled back on a failure. */
+export async function renameProjectFolder(workspaceId: string, folderId: string, name: string): Promise<void> {
+  const prev = useBoards.getState().projectFolders[folderId];
+  if (!prev || prev.name === name) return;
+  useBoards.getState().renameProjectFolder(folderId, name);
+  try {
+    await boardsApi.projectFolders.rename(workspaceId, folderId, name);
+  } catch (e) {
+    useBoards.getState().renameProjectFolder(folderId, prev.name);
+    toast.fail(e, t('boards.err.save'));
+  }
+}
+
+/** Deletes my folder of the «Проекты» group: its projects stay pinned, at the end of the root — optimistic, rolled back on a failure. */
+export async function deleteProjectFolder(workspaceId: string, folderId: string): Promise<void> {
+  if (!useBoards.getState().projectFolders[folderId]) return;
+  const undo = pinsOf(workspaceId);
+  applyProjItems(workspaceId, favWithoutFolder(projItemsOf(workspaceId), folderId));
+  try {
+    await boardsApi.projectFolders.remove(workspaceId, folderId);
+  } catch (e) {
+    undo();
     toast.fail(e, t('boards.err.save'));
   }
 }

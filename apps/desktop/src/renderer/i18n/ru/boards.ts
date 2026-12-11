@@ -130,6 +130,8 @@ export const ruBoards = {
   'boards.folder.deleteText': 'Доски останутся в «Избранном».',
   'boards.folder.menu': 'Меню папки «{name}»',
   'boards.folder.limit': 'В «Избранном» не больше 50 папок.',
+  'boards.folder.projectsDeleteText': 'Проекты останутся закреплёнными в «Проектах».',
+  'boards.folder.projectsLimit': 'В «Проектах» не больше 50 папок.',
   'boards.fav.moveTo': 'В папку',
   'boards.fav.root': 'Без папки',
   'boards.show.label': 'Показывать',

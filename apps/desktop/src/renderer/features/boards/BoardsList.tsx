@@ -56,8 +56,8 @@ import { useKeepScroll } from '../../lib/keepScroll';
 import { mayCreateBoards } from '../../lib/permissions';
 import { PROJECT_STATUSES } from '../../lib/boards/projects';
 import { boardLayout, folderKey, personalLayout, placementPlan, sidebarTokens } from '../../lib/boards/categories';
-import { favMove, type FavItem } from '../../lib/boards/favorites';
-import { openProjectScreen, openProjectsView, projectFavIdsOf, setProjectFavorite, setProjectFavoriteOrder } from '../../services/boards';
+import { favMove, sectionLayout, type FavItem } from '../../lib/boards/favorites';
+import { createProjectFolder, deleteProjectFolder, openProjectScreen, openProjectsView, projItemsOf, renameProjectFolder, setProjectFavorite, setProjectItems } from '../../services/boards';
 import { categoryDropAt, moveRoom, roomDropAt, type Layout, type RoomTarget, type Section, type Slot } from '../../lib/roomOrder';
 import {
   boardLink,
@@ -82,7 +82,7 @@ import {
 } from '../../services/boards';
 import { DeleteBoardDialog } from './BoardSettings';
 import { BoardForms } from './BoardForms';
-import { boardHasUnread, unreadCount, useBoards, workspaceBoards, workspaceCategories, workspaceFavFolders, workspaceProjectFavs } from '../../stores/boards';
+import { boardHasUnread, unreadCount, useBoards, workspaceBoards, workspaceCategories, workspaceFavFolders, workspaceProjectFavs, workspaceProjectFolders } from '../../stores/boards';
 import { MY_TASKS, useBoardsUi } from '../../stores/boardsUi';
 import { myUserId, useSession } from '../../stores/session';
 import { useMemberRoles } from '../../stores/workspaces';
@@ -103,11 +103,12 @@ type Press =
   | { kind: 'fav'; id: string; y: number; started: boolean }
   | { kind: 'folder'; id: string; y: number; started: boolean }
   | { kind: 'cat'; id: string; y: number; started: boolean; layout: Layout }
-  | { kind: 'project'; id: string; y: number; started: boolean };
+  | { kind: 'project'; id: string; y: number; started: boolean }
+  | { kind: 'pfolder'; id: string; y: number; started: boolean };
 /** The drop-measure id of the boards without a category (their header is a slot like a category's). */
 const UNCAT = '~none';
 
-type Target = { zone: 'shared'; to: RoomTarget } | { zone: 'mine'; next: Layout; touched: Set<string | null> } | { zone: 'fav'; items: FavItem[] } | { zone: 'cat'; index: number } | { zone: 'project'; ids: string[] };
+type Target = { zone: 'shared'; to: RoomTarget } | { zone: 'mine'; next: Layout; touched: Set<string | null> } | { zone: 'fav'; items: FavItem[] } | { zone: 'cat'; index: number } | { zone: 'project'; items: FavItem[] };
 
 /** The items of a menu: the same for the ⋯ dropdown and the context menu (Radix modules share the names). */
 type MenuKit = {
@@ -165,6 +166,58 @@ function HeaderMore({ label, items, testId, open, onOpenChange }: { label: strin
   );
 }
 
+/** The DOM marks of a section with my folders: «Избранное» or «Проекты» (data-* names in dataset form). */
+type SectionMarks = { folder: 'favFolder' | 'projFolder'; row: 'favRow' | 'projectRow' };
+
+/**
+ * Where a drag in a section with my folders (ADR-0180 «Избранное», ADR-0184 addendum «Проекты»)
+ * drops: `rows` are its folder headers and item rows on screen (a nested row carries
+ * `data-folder`), `items` its layout now. A folder moves among the root items (its block is its
+ * header and its rows); an item goes onto a folder header (into it, last), before / after a row
+ * (in that row's folder or the root), anywhere else in the section — the end of the root.
+ */
+function sectionDrop(rows: readonly HTMLElement[], headBottom: number, items: FavItem[], what: { folder: string } | { board: string }, y: number, m: SectionMarks): { items: FavItem[]; line: number | null; into: string | null } {
+  if ('folder' in what) {
+    const blocks: Array<{ id: string; top: number; bottom: number }> = [];
+    for (const n of rows) {
+      const r = n.getBoundingClientRect();
+      if (n.dataset.folder) {
+        const last = blocks.at(-1);
+        if (last) last.bottom = r.bottom;
+      } else blocks.push({ id: n.dataset[m.folder] ?? n.dataset[m.row] ?? '', top: r.top, bottom: r.bottom });
+    }
+    const others = blocks.filter((b) => b.id !== what.folder);
+    let index = others.findIndex((b) => y < (b.top + b.bottom) / 2);
+    if (index < 0) index = others.length;
+    return { items: favMove(items, what, { folder: null, index }), line: others[index]?.top ?? others.at(-1)?.bottom ?? headBottom, into: null };
+  }
+  const id = what.board;
+  const hit = rows.find((n) => {
+    const r = n.getBoundingClientRect();
+    return y >= r.top && y < r.bottom;
+  });
+  const fid = hit?.dataset[m.folder];
+  if (fid) {
+    // Onto a folder header: into that folder, last.
+    const f = items.find((it) => it.kind === 'folder' && it.id === fid);
+    const n = f?.kind === 'folder' ? f.boards.filter((b) => b !== id).length : 0;
+    return { items: favMove(items, what, { folder: fid, index: n }), line: null, into: fid };
+  }
+  const rid = hit?.dataset[m.row];
+  if (hit && rid) {
+    const r = hit.getBoundingClientRect();
+    const before = y < (r.top + r.bottom) / 2;
+    const folder = hit.dataset.folder || null;
+    const siblings = folder ? (items.find((it) => it.kind === 'folder' && it.id === folder) as Extract<FavItem, { kind: 'folder' }> | undefined)?.boards ?? [] : items.map((it) => it.id);
+    const rest = siblings.filter((x) => x !== id);
+    const at = rest.indexOf(rid);
+    const index = at < 0 ? rest.length : before ? at : at + 1;
+    return { items: favMove(items, what, { folder, index }), line: before ? r.top : r.bottom, into: null };
+  }
+  // Anywhere else in the section (its header, a gap, below the last row): the end of the root.
+  return { items: favMove(items, what, { folder: null, index: items.filter((it) => it.id !== id).length }), line: rows.at(-1)?.getBoundingClientRect().bottom ?? headBottom, into: null };
+}
+
 /**
  * The room column in boards mode (ADR-0042 §5, ADR-0058 §1, ADR-0180), top to bottom: «Мои задачи»
  * and saved searches, «Ещё» (the items I moved out of sight); «Избранное» — my starred boards and
@@ -195,6 +248,8 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
   const sharedEdit = useBoardsUi((s) => s.sharedEdit === workspaceId);
   // A new folder being named: `{ boardId }` — the board to star into it ('' = none).
   const [draft, setDraft] = useState<{ boardId: string } | null>(null);
+  // A new folder of «Проекты» being named (ADR-0184 addendum): `{ projectId }` — the project to pin into it ('' = none).
+  const [projDraft, setProjDraft] = useState<{ projectId: string } | null>(null);
   const tokens = useBoards(
     useShallow((s) =>
       sidebarTokens(workspaceBoards(s.boards, workspaceId), workspaceCategories(s.categories, workspaceId), workspaceFavFolders(s.favFolders, workspaceId), {
@@ -207,7 +262,11 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
         order,
         draft: !!draft,
         sharedEdit,
-        projectFavs: workspaceProjectFavs(s.projectFavs, workspaceId).map((f) => f.projectId),
+        projectItems: sectionLayout(
+          workspaceProjectFavs(s.projectFavs, workspaceId).map((f) => ({ id: f.projectId, folderId: f.folderId, position: f.position })),
+          workspaceProjectFolders(s.projectFolders, workspaceId),
+        ),
+        projectDraft: !!projDraft,
         keep: openProject || activeBoard,
       }),
     ),
@@ -227,6 +286,11 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
     if (useBoardsUi.getState().sidebarSections[k]) useBoardsUi.getState().toggleSidebarSection(k);
     setDraft({ boardId });
   }, [workspaceId]);
+  const onNewProjectFolder = useCallback((projectId: string) => {
+    const k = `projects:${workspaceId}`;
+    if (useBoardsUi.getState().sidebarSections[k]) useBoardsUi.getState().toggleSidebarSection(k);
+    setProjDraft({ projectId });
+  }, [workspaceId]);
 
   const measure = useCallback(
     (y: number): void => {
@@ -236,27 +300,21 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
       const box = el.getBoundingClientRect();
       const lineAt = (at: number | null): void => setLine(at === null ? null : at - box.top + el.scrollTop);
       setInto(null);
-      // The pinned projects of the «Проекты» group (CBF-263 round 4): the drag reorders my pins
-      // within the group — the rows on screen in their order, a drop before/after a row's middle.
-      if (p.kind === 'project') {
-        const rows = [...el.querySelectorAll<HTMLElement>('[data-project-row]')];
-        const hit = rows.find((n) => {
-          const r = n.getBoundingClientRect();
-          return y >= r.top && y < r.bottom;
-        });
-        if (!hit) {
+      // The «Проекты» group (CBF-263 round 4, ADR-0184 addendum): pins and my folders move within
+      // the group exactly as in «Избранное» — its header down to its last row.
+      if (p.kind === 'project' || p.kind === 'pfolder') {
+        const head = el.querySelector<HTMLElement>('[data-proj-header]');
+        const rows = [...el.querySelectorAll<HTMLElement>('[data-proj-folder], [data-project-row]')];
+        const bottom = (rows.at(-1) ?? head)?.getBoundingClientRect().bottom ?? 0;
+        if (!head || y < head.getBoundingClientRect().top || y >= bottom) {
           target.current = null;
           lineAt(null);
           return;
         }
-        const others = rows.filter((n) => n.dataset.projectRow !== p.id);
-        const at = others.indexOf(hit);
-        const before = y < (hit.getBoundingClientRect().top + hit.getBoundingClientRect().bottom) / 2;
-        const ids = others.map((n) => n.dataset.projectRow ?? '');
-        ids.splice(before ? Math.max(at, 0) : at + 1, 0, p.id);
-        target.current = { zone: 'project', ids };
-        const r = hit.getBoundingClientRect();
-        lineAt(before ? r.top : r.bottom);
+        const d = sectionDrop(rows, head.getBoundingClientRect().bottom, projItemsOf(workspaceId), p.kind === 'pfolder' ? { folder: p.id } : { board: p.id }, y, { folder: 'projFolder', row: 'projectRow' });
+        target.current = { zone: 'project', items: d.items };
+        setInto(d.into);
+        lineAt(d.line);
         return;
       }
       // «Избранное»: its header down to its last row — and everything above it while it is the
@@ -273,56 +331,11 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
           lineAt(null);
           return;
         }
-        const items = favItemsOf(workspaceId);
         const rows = [...el.querySelectorAll<HTMLElement>('[data-fav-folder], [data-fav-row]')];
-        if (p.kind === 'folder') {
-          // Folders move among the root items: a folder's block is its header and its rows.
-          const blocks: Array<{ id: string; top: number; bottom: number }> = [];
-          for (const n of rows) {
-            const r = n.getBoundingClientRect();
-            const inner = n.dataset.folder;
-            if (inner) {
-              const last = blocks.at(-1);
-              if (last) last.bottom = r.bottom;
-            } else blocks.push({ id: n.dataset.favFolder ?? n.dataset.favRow ?? '', top: r.top, bottom: r.bottom });
-          }
-          const others = blocks.filter((b) => b.id !== p.id);
-          let index = others.findIndex((b) => y < (b.top + b.bottom) / 2);
-          if (index < 0) index = others.length;
-          target.current = { zone: 'fav', items: favMove(items, { folder: p.id }, { folder: null, index }) };
-          lineAt(others[index]?.top ?? others.at(-1)?.bottom ?? favHead.getBoundingClientRect().bottom);
-          return;
-        }
-        const id = p.id;
-        const hit = rows.find((n) => {
-          const r = n.getBoundingClientRect();
-          return y >= r.top && y < r.bottom;
-        });
-        if (hit?.dataset.favFolder) {
-          // Onto a folder header: into that folder, last.
-          const fid = hit.dataset.favFolder;
-          const f = items.find((it) => it.kind === 'folder' && it.id === fid);
-          const n = f?.kind === 'folder' ? f.boards.filter((b) => b !== id).length : 0;
-          target.current = { zone: 'fav', items: favMove(items, { board: id }, { folder: fid, index: n }) };
-          setInto(fid);
-          lineAt(null);
-          return;
-        }
-        if (hit?.dataset.favRow) {
-          const r = hit.getBoundingClientRect();
-          const before = y < (r.top + r.bottom) / 2;
-          const folder = hit.dataset.folder || null;
-          const siblings = folder ? (items.find((it) => it.kind === 'folder' && it.id === folder) as Extract<FavItem, { kind: 'folder' }> | undefined)?.boards ?? [] : items.map((it) => it.id);
-          const rest = siblings.filter((x) => x !== id);
-          const at = rest.indexOf(hit.dataset.favRow);
-          const index = at < 0 ? rest.length : before ? at : at + 1;
-          target.current = { zone: 'fav', items: favMove(items, { board: id }, { folder, index }) };
-          lineAt(before ? r.top : r.bottom);
-          return;
-        }
-        // Anywhere else in the section (its header, a gap, below the last row): the end of the root.
-        target.current = { zone: 'fav', items: favMove(items, { board: id }, { folder: null, index: items.filter((it) => it.id !== id).length }) };
-        lineAt(rows.at(-1)?.getBoundingClientRect().bottom ?? favHead.getBoundingClientRect().bottom);
+        const d = sectionDrop(rows, favHead.getBoundingClientRect().bottom, favItemsOf(workspaceId), p.kind === 'folder' ? { folder: p.id } : { board: p.id }, y, { folder: 'favFolder', row: 'favRow' });
+        target.current = { zone: 'fav', items: d.items };
+        setInto(d.into);
+        lineAt(d.line);
         return;
       }
       // The boards without a category have a header too (UNCAT): with my order of the groups
@@ -396,7 +409,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
       else if (to.zone === 'mine') void placeBoards(workspaceId, placementPlan(to.next, to.touched));
       else if (to.zone === 'shared' && p.kind === 'board') void moveBoardTo(workspaceId, p.id, to.to);
       else if (to.zone === 'cat' && p.kind === 'cat') void moveBoardCategory(workspaceId, p.id, to.index);
-      else if (to.zone === 'project') void setProjectFavoriteOrder(workspaceId, to.ids);
+      else if (to.zone === 'project') void setProjectItems(workspaceId, to.items);
     };
     const up = (): void => end(true);
     // A scroll took the touch, or a long press opened a menu (lib/phoneMenus): no drag.
@@ -461,6 +474,10 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
     if (!mouseOnly(e, '[data-row-menu]')) return;
     press.current = { kind: 'project', id, y: e.clientY, started: false };
   }, []);
+  const onProjFolderPointerDown = useCallback((e: ReactPointerEvent, id: string) => {
+    if (!mouseOnly(e, 'input, [data-row-menu]')) return;
+    press.current = { kind: 'pfolder', id, y: e.clientY, started: false };
+  }, []);
 
   return (
     <div
@@ -487,11 +504,15 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
         {tokens.map((tok) => {
           const id = tok.slice(2);
           if (tok === 'F') return <FavHeader key={tok} workspaceId={workspaceId} onNewFolder={onNewFolder} />;
-          if (tok === 'P') return <ProjectsHeader key={tok} workspaceId={workspaceId} />;
+          if (tok === 'P') return <ProjectsHeader key={tok} workspaceId={workspaceId} onNewFolder={onNewProjectFolder} />;
           if (tok === 'Q') return <ProjectsHintRow key={tok} workspaceId={workspaceId} />;
-          if (tok.startsWith('p:')) return <ProjectRow key={tok} id={id} workspaceId={workspaceId} dragging={drag === id} onPointerDown={onProjectPointerDown} />;
+          if (tok.startsWith('p:') || tok.startsWith('i:'))
+            return <ProjectRow key={tok} id={id} workspaceId={workspaceId} nested={tok.startsWith('i:')} dragging={drag === id} onPointerDown={onProjectPointerDown} onNewFolder={onNewProjectFolder} />;
+          if (tok.startsWith('k:'))
+            return <FolderHeader key={tok} id={id} workspaceId={workspaceId} kind="projects" dragging={drag === id} target={into === id} onPointerDown={onProjFolderPointerDown} onNewFolder={onNewProjectFolder} />;
+          if (tok === 'm') return projDraft ? <NewFolderRow key={tok} workspaceId={workspaceId} projects itemId={projDraft.projectId} onDone={() => setProjDraft(null)} /> : null;
           if (tok === 'U') return <UncategorizedHeader key={tok} workspaceId={workspaceId} shared={creator || manageAny} />;
-          if (tok === 'n') return draft ? <NewFolderRow key={tok} workspaceId={workspaceId} boardId={draft.boardId} onDone={() => setDraft(null)} /> : null;
+          if (tok === 'n') return draft ? <NewFolderRow key={tok} workspaceId={workspaceId} itemId={draft.boardId} onDone={() => setDraft(null)} /> : null;
           if (tok === 'e')
             return (
               <p key={tok} className="px-3 py-2 text-caption text-muted" data-testid="boards-all-hidden">
@@ -502,7 +523,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
           if (tok.startsWith('h:')) return <CategoryHeader key={tok} id={id} workspaceId={workspaceId} creator={creator} shared={creator || manageAny} dragging={drag === id} onPointerDown={onCategoryPointerDown} />;
           if (tok.startsWith('d:'))
             return <FolderHeader key={tok} id={id} workspaceId={workspaceId} dragging={drag === id} target={into === id} onPointerDown={onFolderPointerDown} onNewFolder={onNewFolder} />;
-          if (tok.startsWith('t:')) return <FolderHeader key={tok} id={id} workspaceId={workspaceId} top dragging={false} target={false} onNewFolder={onNewFolder} />;
+          if (tok.startsWith('t:')) return <FolderHeader key={tok} id={id} workspaceId={workspaceId} kind="top" dragging={false} target={false} onNewFolder={onNewFolder} />;
           const place: RowPlace = tok.startsWith('f:') || tok.startsWith('g:') ? 'fav' : tok.startsWith('x:') ? 'hidden' : 'all';
           return <BoardRow key={tok} id={id} workspaceId={workspaceId} place={place} nested={tok.startsWith('g:')} dragging={drag === id} onPointerDown={onPointerDown} onNewFolder={onNewFolder} />;
         })}
@@ -784,11 +805,6 @@ function FavHeader({ workspaceId, onNewFolder }: { workspaceId: string; onNewFol
 }
 
 /**
- * «Проекты» (ADR-0184): my pinned projects of the workspace in my order, collapsible (mine,
- * boardsUi, per workspace). No section while nothing is pinned. ⋯ / right click: collapse, my
- * order of the groups, «Показывать» — the group has no counter of mine.
- */
-/**
  * The «Открыть проекты…» row of the «Проекты» group (ADR-0184 addendum 2026-12-06): the section
  * stands while the workspace has a project, and this faint row — the only one while nothing is
  * pinned — switches the open board to its «Проекты» view (the first board with projects when the
@@ -818,7 +834,12 @@ const ProjectsHintRow = memo(function ProjectsHintRow({ workspaceId }: { workspa
   );
 });
 
-function ProjectsHeader({ workspaceId }: { workspaceId: string }): ReactNode {
+/**
+ * «Проекты» (ADR-0184): my pinned projects of the workspace in my order and my folders of them
+ * (the addendum), collapsible (mine, boardsUi, per workspace). ⋯ / right click: collapse, «Новая
+ * папка», my order of the groups, «Показывать» — the group has no counter of mine.
+ */
+function ProjectsHeader({ workspaceId, onNewFolder }: { workspaceId: string; onNewFolder: (projectId: string) => void }): ReactNode {
   const key = `projects:${workspaceId}`;
   const collapsed = useBoardsUi((s) => !!s.sidebarSections[key]);
   // Only while collapsed: the number of rows folded away.
@@ -832,6 +853,10 @@ function ProjectsHeader({ workspaceId }: { workspaceId: string }): ReactNode {
   const items = (kit: MenuKit): ReactNode => (
     <>
       <CollapseItem kit={kit} collapsed={collapsed} onToggle={toggle} />
+      {/* ADR-0184 addendum: my folders of the group, as in «Избранное». */}
+      <kit.Item className={menuItem} onSelect={() => onNewFolder('')} data-testid="boards-projects-new-folder">
+        <FolderPlus className="size-4" aria-hidden /> {t('boards.folder.new')}
+      </kit.Item>
       <GroupStepItems kit={kit} workspaceId={workspaceId} itemKey={SB.projects} />
       <kit.Separator className={menuSeparator} />
       <ShowSub kit={kit} itemKey={SB.projects} />
@@ -848,6 +873,7 @@ function ProjectsHeader({ workspaceId }: { workspaceId: string }): ReactNode {
         onToggle={toggle}
         testId="boards-projects-section"
         toggleTestId="boards-projects-toggle"
+        data={{ 'data-proj-header': '' }}
         menu={{ label: t('boards.sectionMenu', { name: label }), items }}
       />
     </WithContext>
@@ -855,11 +881,97 @@ function ProjectsHeader({ workspaceId }: { workspaceId: string }): ReactNode {
 }
 
 /**
- * One pinned project of the column (ADR-0184): the project's status glyph and name; a click opens
- * the project's screen (the board opens under it). ⋯ / right click: «Открыть», «Выше / Ниже» of my
- * order, «Открепить». A project gone from the boards I see is not drawn (its pin stays).
+ * «Выше / Ниже» and «В папку ›» of a pinned project (ADR-0184 addendum; the phone has no drag):
+ * within its folder or the root, and into a folder of mine, the root or a new folder. Rendered
+ * only while the menu is open.
  */
-const ProjectRow = memo(function ProjectRow({ id, workspaceId, dragging, onPointerDown }: { id: string; workspaceId: string; dragging: boolean; onPointerDown: (e: ReactPointerEvent, id: string) => void }): ReactNode {
+function ProjectPlaceItems({ kit: { Item, Separator, Sub, SubTrigger, SubContent, Portal }, id, workspaceId, folderId, onNewFolder }: {
+  kit: MenuKit;
+  id: string;
+  workspaceId: string;
+  folderId: string;
+  onNewFolder: (projectId: string) => void;
+}): ReactNode {
+  const folders = useBoards(
+    useShallow((s) =>
+      workspaceProjectFolders(s.projectFolders, workspaceId)
+        .sort((a, b) => a.position - b.position)
+        .map((f) => `${f.id}\u0000${f.name}`),
+    ),
+  );
+  const items = projItemsOf(workspaceId);
+  const folder = items.find((it): it is Extract<FavItem, { kind: 'folder' }> => it.kind === 'folder' && it.boards.includes(id));
+  const list = folder ? folder.boards : items.map((it) => it.id);
+  const at = list.indexOf(id);
+  const step = (dir: -1 | 1): void => {
+    if (at < 0 || at + dir < 0 || at + dir >= list.length) return;
+    void setProjectItems(workspaceId, favMove(items, { board: id }, { folder: folder?.id ?? null, index: at + dir }));
+  };
+  const put = (to: string | null): void => {
+    const now = projItemsOf(workspaceId);
+    const f = to ? now.find((it) => it.kind === 'folder' && it.id === to) : null;
+    const index = f?.kind === 'folder' ? f.boards.filter((b) => b !== id).length : now.filter((it) => it.id !== id).length;
+    void setProjectItems(workspaceId, favMove(now, { board: id }, { folder: to, index }));
+  };
+  return (
+    <>
+      <Item className={menuItem} disabled={at <= 0} onSelect={() => step(-1)} data-testid="project-row-up">
+        <ArrowUp className="size-4" aria-hidden /> {t('shell.moveUp')}
+      </Item>
+      <Item className={menuItem} disabled={at < 0 || at >= list.length - 1} onSelect={() => step(1)} data-testid="project-row-down">
+        <ArrowDown className="size-4" aria-hidden /> {t('shell.moveDown')}
+      </Item>
+      <Sub>
+        <SubTrigger className={cx(menuItem, 'data-[state=open]:not-data-[highlighted]:bg-hover')} data-testid="project-row-folder-sub">
+          <FolderInput className="size-4" aria-hidden />
+          <span className="flex-1">{t('boards.fav.moveTo')}</span> <ChevronRight className="size-4" aria-hidden />
+        </SubTrigger>
+        <Portal>
+          <SubContent className={cx(menuBox, 'w-56')} sideOffset={4} collisionPadding={16} data-testid="project-row-folder-menu">
+            <Item className={menuItem} disabled={!folderId} onSelect={() => put(null)} data-testid="project-row-folder-root">
+              <FolderKanban className="size-4" aria-hidden /> {t('boards.fav.root')}
+            </Item>
+            {folders.map((x) => {
+              const [fid = '', name = ''] = x.split('\u0000');
+              return (
+                <Item key={fid} className={menuItem} disabled={folderId === fid} onSelect={() => put(fid)}>
+                  <Folder className="size-4 shrink-0" aria-hidden /> <span className="min-w-0 truncate">{name}</span>
+                </Item>
+              );
+            })}
+            <Separator className={menuSeparator} />
+            <Item className={menuItem} onSelect={() => onNewFolder(id)} data-testid="project-row-new-folder">
+              <FolderPlus className="size-4" aria-hidden /> {t('boards.folder.newDots')}
+            </Item>
+          </SubContent>
+        </Portal>
+      </Sub>
+    </>
+  );
+}
+
+/**
+ * One pinned project of the column (ADR-0184): the project's status glyph and name; a click opens
+ * the project's screen (the board opens under it). In a folder of mine (the addendum) the row is
+ * indented, as a board in a folder of «Избранное». ⋯ / right click: «Открыть», «Выше / Ниже» of
+ * my order, «В папку ›», «Открепить». A project gone from the boards I see is not drawn (its pin
+ * stays).
+ */
+const ProjectRow = memo(function ProjectRow({
+  id,
+  workspaceId,
+  nested,
+  dragging,
+  onPointerDown,
+  onNewFolder,
+}: {
+  id: string;
+  workspaceId: string;
+  nested: boolean;
+  dragging: boolean;
+  onPointerDown: (e: ReactPointerEvent, id: string) => void;
+  onNewFolder: (projectId: string) => void;
+}): ReactNode {
   // One primitive: the project's board, name and status (re-renders only when they change).
   const entry = useBoards((s) => {
     for (const b of Object.values(s.boards)) {
@@ -869,21 +981,13 @@ const ProjectRow = memo(function ProjectRow({ id, workspaceId, dragging, onPoint
     return '';
   });
   const [boardId = '', name = '', status = ''] = entry.split('\u0000');
+  const folderId = useBoards((s) => s.projectFavs[id]?.folderId ?? '');
   const active = useBoardsUi((s) => s.projectOf[workspaceId] === id);
   const [menu, setMenu] = useState(false);
   const longPress = useLongPress(useMobile(), () => setMenu(true));
   const open = (): void => {
     if (boardId) openProjectScreen(workspaceId, boardId, id);
   };
-  const step = (dir: -1 | 1): void => {
-    const ids = projectFavIdsOf(workspaceId);
-    const at = ids.indexOf(id);
-    if (at < 0 || at + dir < 0 || at + dir >= ids.length) return;
-    const next = ids.filter((x) => x !== id);
-    next.splice(at + dir, 0, id);
-    void setProjectFavoriteOrder(workspaceId, next);
-  };
-  const at = projectFavIdsOf(workspaceId).indexOf(id);
   const items = (kit: MenuKit): ReactNode => {
     const { Item, Separator } = kit;
     return (
@@ -891,12 +995,7 @@ const ProjectRow = memo(function ProjectRow({ id, workspaceId, dragging, onPoint
         <Item className={menuItem} onSelect={open} data-testid="project-row-open">
           <FolderKanban className="size-4" aria-hidden /> {t('projects.open')}
         </Item>
-        <Item className={menuItem} disabled={at <= 0} onSelect={() => step(-1)} data-testid="project-row-up">
-          <ArrowUp className="size-4" aria-hidden /> {t('shell.moveUp')}
-        </Item>
-        <Item className={menuItem} disabled={at < 0 || at >= projectFavIdsOf(workspaceId).length - 1} onSelect={() => step(1)} data-testid="project-row-down">
-          <ArrowDown className="size-4" aria-hidden /> {t('shell.moveDown')}
-        </Item>
+        <ProjectPlaceItems kit={kit} id={id} workspaceId={workspaceId} folderId={folderId} onNewFolder={onNewFolder} />
         <Separator className={menuSeparator} />
         <Item className={menuItem} onSelect={() => void setProjectFavorite(boardId, id, false)} data-testid="project-row-unpin">
           <PinOff className="size-4" aria-hidden /> {t('projects.unpin')}
@@ -915,11 +1014,12 @@ const ProjectRow = memo(function ProjectRow({ id, workspaceId, dragging, onPoint
         }}
         className={cx(
           'group/board relative flex items-center rounded-[var(--radius-card)] mobile:static mobile:rounded-none',
-          BOARD_ROW,
+          nested ? NESTED_ROW : BOARD_ROW,
           active ? 'bg-active' : cx(ROW_HOVER, ROW_FOCUS),
           dragging && 'opacity-40',
         )}
         data-project-row={id}
+        data-folder={nested ? folderId : ''}
         data-testid="board-project-row"
       >
         <button
@@ -1268,14 +1368,15 @@ function MyTasksRow({ workspaceId }: { workspaceId: string }): ReactNode {
 type RowPlace = 'fav' | 'all' | 'hidden';
 
 /**
- * A folder of mine (ADR-0180), a group header with a folder icon: inside «Избранное» (`top` false)
- * or among the groups of the column (`top`). ⋯ / right click: collapse, rename, a new folder, move
- * up / down, «Показывать» (a top-level one), delete. Only I see it.
+ * A folder of mine (ADR-0180), a group header with a folder icon: inside «Избранное» (`fav`),
+ * among the groups of the column (`top`) or inside «Проекты» (`projects`, ADR-0184 addendum —
+ * the same folder, its items are pinned projects). ⋯ / right click: collapse, rename, a new
+ * folder, move up / down, «Показывать» (a top-level one), delete. Only I see it.
  */
 const FolderHeader = memo(function FolderHeader({
   id,
   workspaceId,
-  top = false,
+  kind = 'fav',
   dragging,
   target,
   onPointerDown,
@@ -1283,16 +1384,23 @@ const FolderHeader = memo(function FolderHeader({
 }: {
   id: string;
   workspaceId: string;
-  top?: boolean;
+  kind?: 'fav' | 'top' | 'projects';
   dragging: boolean;
   target: boolean;
   onPointerDown?: (e: ReactPointerEvent, id: string) => void;
-  onNewFolder: (boardId: string) => void;
+  onNewFolder: (itemId: string) => void;
 }): ReactNode {
-  const name = useBoards((s) => s.favFolders[id]?.name ?? '');
+  const top = kind === 'top';
+  const projects = kind === 'projects';
+  const name = useBoards((s) => (projects ? s.projectFolders[id]?.name : s.favFolders[id]?.name) ?? '');
   const key = `folder:${id}`;
   const collapsed = useBoardsUi((s) => !!s.sidebarSections[key]);
-  const favCount = useBoards((s) => (collapsed && !top ? workspaceBoards(s.boards, workspaceId).filter((b) => b.favorite && !b.hidden && b.favoriteFolderId === id).length : 0));
+  const favCount = useBoards((s) => {
+    if (!collapsed || top) return 0;
+    if (!projects) return workspaceBoards(s.boards, workspaceId).filter((b) => b.favorite && !b.hidden && b.favoriteFolderId === id).length;
+    const known = new Set(workspaceBoards(s.boards, workspaceId).flatMap((b) => b.projects.map((p) => p.id)));
+    return workspaceProjectFavs(s.projectFavs, workspaceId).filter((f) => f.folderId === id && known.has(f.projectId)).length;
+  });
   const topCount = useGroupCount(workspaceId, folderKey(id), collapsed && top);
   const [editing, setEditing] = useState(false);
   const toggle = (): void => useBoardsUi.getState().toggleSidebarSection(key);
@@ -1302,13 +1410,15 @@ const FolderHeader = memo(function FolderHeader({
       stepGroup(workspaceId, folderSbKey(id), dir);
       return;
     }
-    const items = favItemsOf(workspaceId);
+    const items = projects ? projItemsOf(workspaceId) : favItemsOf(workspaceId);
     const at = items.findIndex((it) => it.kind === 'folder' && it.id === id);
     if (at < 0 || at + dir < 0 || at + dir >= items.length) return;
-    void setFavoriteItems(workspaceId, favMove(items, { folder: id }, { folder: null, index: at + dir }));
+    const next = favMove(items, { folder: id }, { folder: null, index: at + dir });
+    void (projects ? setProjectItems(workspaceId, next) : setFavoriteItems(workspaceId, next));
   };
   const remove = async (): Promise<void> => {
-    if (await confirmAction(t('boards.folder.deleteTitle', { name }), t('boards.folder.deleteText'), t('common.delete'))) void deleteFavFolder(workspaceId, id);
+    if (!(await confirmAction(t('boards.folder.deleteTitle', { name }), projects ? t('boards.folder.projectsDeleteText') : t('boards.folder.deleteText'), t('common.delete')))) return;
+    void (projects ? deleteProjectFolder(workspaceId, id) : deleteFavFolder(workspaceId, id));
   };
   const items = (kit: MenuKit): ReactNode => {
     const { Item, Separator } = kit;
@@ -1353,9 +1463,9 @@ const FolderHeader = memo(function FolderHeader({
         onDoubleClick={() => setEditing(true)}
         icon={<Icon className="size-3.5 shrink-0" aria-hidden data-testid="board-folder-icon" />}
         target={target}
-        testId={top ? 'board-top-folder' : 'board-folder'}
+        testId={top ? 'board-top-folder' : projects ? 'board-project-folder' : 'board-folder'}
         toggleTestId="board-folder-toggle"
-        data={top ? { 'data-group': '', 'data-group-header': folderKey(id) } : { 'data-fav-folder': id }}
+        data={top ? { 'data-group': '', 'data-group-header': folderKey(id) } : projects ? { 'data-proj-folder': id } : { 'data-fav-folder': id }}
         onPointerDown={onPointerDown ? (e) => onPointerDown(e, id) : undefined}
         dragging={dragging}
         menu={{ label: t('boards.folder.menu', { name }), items }}
@@ -1367,7 +1477,7 @@ const FolderHeader = memo(function FolderHeader({
             testId="board-folder-name"
             onDone={(v) => {
               setEditing(false);
-              if (v !== null) void renameFavFolder(workspaceId, id, v);
+              if (v !== null) void (projects ? renameProjectFolder(workspaceId, id, v) : renameFavFolder(workspaceId, id, v));
             }}
           />
         ) : undefined}
@@ -1376,10 +1486,13 @@ const FolderHeader = memo(function FolderHeader({
   );
 });
 
-/** The name field of a new folder (ADR-0180), last in «Избранное»: Enter creates it (with the board, if one asked for it), Esc cancels. */
-function NewFolderRow({ workspaceId, boardId, onDone }: { workspaceId: string; boardId: string; onDone: () => void }): ReactNode {
+/**
+ * The name field of a new folder (ADR-0180), last in «Избранное» (or in «Проекты», `projects`):
+ * Enter creates it (with the board / project, if one asked for it), Esc cancels.
+ */
+function NewFolderRow({ workspaceId, itemId, projects = false, onDone }: { workspaceId: string; itemId: string; projects?: boolean; onDone: () => void }): ReactNode {
   return (
-    <div className={cx('flex items-center rounded-[var(--radius-card)] mobile:rounded-none', BOARD_ROW)} data-fav-draft="" data-testid="board-folder-new">
+    <div className={cx('flex items-center rounded-[var(--radius-card)] mobile:rounded-none', BOARD_ROW)} {...(projects ? { 'data-proj-draft': '' } : { 'data-fav-draft': '' })} data-testid={projects ? 'board-project-folder-new' : 'board-folder-new'}>
       <span className="grid w-[18px] shrink-0 place-items-center text-muted mobile:size-10" aria-hidden>
         <FolderPlus className="size-[18px] mobile:size-5" />
       </span>
@@ -1391,7 +1504,7 @@ function NewFolderRow({ workspaceId, boardId, onDone }: { workspaceId: string; b
           testId="board-folder-new-name"
           onDone={(v) => {
             onDone();
-            if (v) void createFavFolder(workspaceId, v, boardId);
+            if (v) void (projects ? createProjectFolder(workspaceId, v, itemId) : createFavFolder(workspaceId, v, itemId));
           }}
         />
       </span>
@@ -1448,7 +1561,7 @@ function FavItems({ kit: { Item, Separator, Sub, SubTrigger, SubContent, Portal 
               const [fid = '', name = ''] = x.split('\u0000');
               return (
                 <Item key={fid} className={menuItem} disabled={favorite && folderId === fid} onSelect={() => put(fid)}>
-                  <Folder className="size-4" aria-hidden /> <span className="min-w-0 truncate">{name}</span>
+                  <Folder className="size-4 shrink-0" aria-hidden /> <span className="min-w-0 truncate">{name}</span>
                 </Item>
               );
             })}
@@ -1701,7 +1814,7 @@ function MoveToGroup({ kit: { Item, Separator, Sub, SubTrigger, SubContent, Port
         <SubContent className={cx(menuBox, 'w-56')} sideOffset={4} collisionPadding={16} data-testid="board-move-group-menu">
           {option(`\u0000${none}`, <SquareKanban className="size-4" aria-hidden />)}
           {cats.map((x) => option(x, <span className="size-4" aria-hidden />))}
-          {folders.map((x) => option(x, <Folder className="size-4" aria-hidden />))}
+          {folders.map((x) => option(x, <Folder className="size-4 shrink-0" aria-hidden />))}
           <Separator className={menuSeparator} />
           <Item className={menuItem} onSelect={() => void newTopFolder(workspaceId, id)} data-testid="board-move-new-folder">
             <FolderPlus className="size-4" aria-hidden /> {t('boards.folder.newDots')}

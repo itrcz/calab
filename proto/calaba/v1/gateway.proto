@@ -540,6 +540,9 @@ message WorkspaceSnapshot {
   // The recipient's own pinned board projects (ADR-0184), their own order; only projects of
   // boards they see, empty for guests and bots. Changes come as BOARD_PROJECT_FAVORITE_UPDATE.
   repeated BoardProjectFavorite board_project_favorites = 26;
+  // The recipient's own folders of the «Проекты» group (ADR-0184 addendum), empty for guests and
+  // bots. Changes come as BOARD_PROJECT_FAVORITE_UPDATE.
+  repeated BoardProjectFolder board_project_folders = 28;
   // Continuous room recording (ADR-0181) can run in this workspace: the deployment allows it
   // (CRR_ENABLED, CRR_WORKSPACES) and the plan includes it (Business). Clients show the recording
   // settings and the «Переговоры» section only then, instead of learning it from a 409.
