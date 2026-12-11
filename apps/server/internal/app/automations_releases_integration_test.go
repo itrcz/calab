@@ -192,11 +192,12 @@ func TestBoardReleases(t *testing.T) {
 	if runs := ruleRuns(t, o, rule.GetId()); len(runs) != 2 {
 		t.Fatalf("rule runs %d, want 2 (a condition miss is not a run)", len(runs))
 	}
-	// A later prod release with the same commits adds nothing (once per environment); stage is
-	// another environment — the tasks enter it, the prod-only rule stays quiet.
+	// A later prod release with the same commits moves no commit-matched task (nothing of theirs
+	// is new to prod, CBF-285); the key it names again moves its task. Stage is another
+	// environment — the tasks enter it, the prod-only rule stays quiet.
 	req.Sha, req.Name = sha('2'), "next"
 	bt.must(200, "POST", path, req, &again)
-	if !again.GetCreated() || len(again.GetAddedKeys()) != 0 {
+	if !again.GetCreated() || !slices.Equal(again.GetAddedKeys(), []string{named.GetKey()}) {
 		t.Fatalf("second prod release: %v", &again)
 	}
 	req.Environment = "stage"
@@ -210,8 +211,8 @@ func TestBoardReleases(t *testing.T) {
 
 	// The RELEASE filter and the list.
 	f := &v1.TaskFilter{Conditions: []*v1.TaskCondition{{Field: v1.TaskField_TASK_FIELD_RELEASE, Op: v1.TaskOp_TASK_OP_IS, Values: []string{relID}}}}
-	if got := taskKeys(listTasks(t, bob, b.GetId(), f)); len(got) != 3 || !got[named.GetKey()] {
-		t.Fatalf("filter: %v", got)
+	if got := taskKeys(listTasks(t, bob, b.GetId(), f)); len(got) != 2 || !got[viaMR.GetKey()] || got[named.GetKey()] {
+		t.Fatalf("filter: %v", got) // named moved on to «next»
 	}
 	f.Conditions[0].Op = v1.TaskOp_TASK_OP_EMPTY
 	if got := taskKeys(listTasks(t, bob, b.GetId(), f)); !got[notShipped.GetKey()] || got[viaMR.GetKey()] {
@@ -219,7 +220,8 @@ func TestBoardReleases(t *testing.T) {
 	}
 	var list v1.ListBoardReleasesResponse
 	bob.must(200, "GET", path+"?environment=prod", nil, &list)
-	if len(list.GetReleases()) != 2 || list.GetReleases()[1].GetId() != relID {
+	if len(list.GetReleases()) != 2 || list.GetReleases()[1].GetId() != relID || list.GetReleases()[1].GetTasksCount() != 2 ||
+		list.GetReleases()[0].GetTasksCount() != 1 {
 		t.Fatalf("list: %v", list.GetReleases())
 	}
 	guest.must(404, "GET", path, nil, nil)
@@ -238,6 +240,155 @@ func TestBoardReleases(t *testing.T) {
 	if n := len(envList.GetReleases()); n != boards.MaxBoardEnvs+1 {
 		t.Fatalf("releases %d, want %d (the refused one rolled back)", n, boards.MaxBoardEnvs+1)
 	}
+}
+
+// CBF-285: a task deployed in one release, then more of its work merged, enters the next
+// release of the environment — once, never back into an older release, not for commits already
+// deployed, independently per environment.
+func TestBoardReleaseAgain(t *testing.T) {
+	o, _, ws, _ := setupTeam(t)
+	wid := ws.GetId()
+	setPlan(t, wid, &v1.AdminSetPlanRequest{Plan: v1.Plan_PLAN_ENTERPRISE})
+	b := createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Dev", Key: "DEV"}, 201)
+	ready := statusOf(b, v1.BoardStatusType_BOARD_STATUS_TYPE_STARTED)
+	deployed := statusOf(b, v1.BoardStatusType_BOARD_STATUS_TYPE_COMPLETED)
+	o.must(200, "PUT", "/api/boards/"+b.GetId()+"/git", &v1.SetBoardGitRequest{Provider: v1.GitProvider_GIT_PROVIDER_GITLAB, Secret: "gitlab-token-0123456789"}, nil)
+	send := gitlabHook(t, b.GetId(), "gitlab-token-0123456789")
+	rule := createRule(t, o, b.GetId(), &v1.CreateBoardRuleRequest{Name: "prod → deployed",
+		Trigger:   &v1.RuleTrigger{Kind: &v1.RuleTrigger_Release_{Release: &v1.RuleTrigger_Release{Environments: []string{"prod"}}}},
+		Condition: &v1.TaskFilter{Conditions: []*v1.TaskCondition{{Field: v1.TaskField_TASK_FIELD_STATUS, Op: v1.TaskOp_TASK_OP_IS, Values: []string{ready}}}},
+		Actions:   []*v1.RuleAction{doStatus(deployed), doComment("Deployed in {release}")}}, 201)
+	task := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "Twice", StatusId: ready}, 201)
+	other := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "Other", StatusId: ready}, 201)
+	bt := createBot(t, o, wid, "ci")
+	setBoardPerms(o, b.GetId(), 200, userOv(bt.id, perm.ViewBoard|perm.EditTasks, 0))
+	path := "/api/boards/" + b.GetId() + "/releases"
+	post := func(r *v1.CreateBoardReleaseRequest) *v1.BoardReleaseResponse {
+		t.Helper()
+		var out v1.BoardReleaseResponse
+		bt.must(200, "POST", path, r, &out)
+		return &out
+	}
+	releaseEntries := func(id string) []string {
+		t.Helper()
+		var page v1.TaskActivityPage
+		o.must(200, "GET", "/api/tasks/"+id+"/activity?limit=100", nil, &page)
+		var out []string
+		for _, it := range page.GetItems() {
+			if a := it.GetActivity(); a.GetKind() == "release" {
+				out = append(out, a.GetAfter().GetFields()["name"].GetStringValue())
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	state := func(what string, id string, status string, rels ...string) {
+		t.Helper()
+		got := getTask(t, o, id).GetTask()
+		var names []string
+		for _, r := range got.GetReleases() {
+			names = append(names, r.GetEnvironment()+":"+r.GetName())
+		}
+		slices.Sort(names)
+		if got.GetStatusId() != status || !slices.Equal(names, rels) {
+			t.Fatalf("%s: status %s, releases %q; want %s %q", what, got.GetStatusId(), names, status, rels)
+		}
+	}
+	counts := func(what string, want map[string]uint32) {
+		t.Helper()
+		var list v1.ListBoardReleasesResponse
+		o.must(200, "GET", path+"?environment=prod", nil, &list)
+		for _, r := range list.GetReleases() {
+			if w, ok := want[r.GetName()]; ok && r.GetTasksCount() != w {
+				t.Fatalf("%s: %s has %d tasks, want %d", what, r.GetName(), r.GetTasksCount(), w)
+			}
+		}
+	}
+
+	// Release A: the first merge request.
+	send("Merge Request Hook", labMerged("https://git.example", task.GetKey(), 10, sha('a'), sha('b')))
+	relA := &v1.CreateBoardReleaseRequest{Name: "A", Sha: sha('d'), Commits: []string{sha('a'), sha('7')}}
+	if r := post(relA); !r.GetCreated() || !slices.Equal(r.GetAddedKeys(), []string{task.GetKey()}) {
+		t.Fatalf("A: %v", r)
+	}
+	state("after A", task.GetId(), deployed, "prod:A")
+
+	// More work: back to Ready to Deploy, a second merge request merged.
+	patchTask(t, o, task.GetId(), &v1.UpdateTaskRequest{StatusId: &ready}, 200)
+	send("Merge Request Hook", labMerged("https://git.example", task.GetKey(), 11, sha('e'), sha('f')))
+
+	// Release B with the new merge: the task moves to B, the rule runs again, A loses it.
+	relB := &v1.CreateBoardReleaseRequest{Name: "B", Sha: sha('2'), Commits: []string{sha('e'), sha('3')}}
+	rb := post(relB)
+	if !rb.GetCreated() || !slices.Equal(rb.GetAddedKeys(), []string{task.GetKey()}) || rb.GetRelease().GetTasksCount() != 1 {
+		t.Fatalf("B: %v", rb)
+	}
+	state("after B", task.GetId(), deployed, "prod:B")
+	counts("after B", map[string]uint32{"A": 0, "B": 1})
+	if e := releaseEntries(task.GetId()); !slices.Equal(e, []string{"A", "B"}) {
+		t.Fatalf("journal release entries: %q", e)
+	}
+	wantCards := []string{"Deployed in A", "Deployed in B"}
+	otherRuns := 0 // runs of the rule for the other task
+	cards := func(what string) {
+		t.Helper()
+		c := automationCards(t, o, task.GetId())
+		slices.Sort(c)
+		if runs := len(ruleRuns(t, o, rule.GetId())); !slices.Equal(c, wantCards) || runs != len(wantCards)+otherRuns {
+			t.Fatalf("%s: cards %q, runs %d", what, c, runs)
+		}
+	}
+	cards("after B")
+
+	// A repeat of B: idempotent — nothing added, no journal entry, the rule stays quiet.
+	if r := post(relB); r.GetCreated() || len(r.GetAddedKeys()) != 0 || r.GetRelease().GetId() != rb.GetRelease().GetId() || r.GetRelease().GetTasksCount() != 1 {
+		t.Fatalf("B again: %v", r)
+	}
+	// A repeat of the older A, even naming the key: the task stays in B.
+	relA.TaskKeys = []string{task.GetKey()}
+	if r := post(relA); r.GetCreated() || len(r.GetAddedKeys()) != 0 {
+		t.Fatalf("A again: %v", r)
+	}
+	state("after A again", task.GetId(), deployed, "prod:B")
+	if e := releaseEntries(task.GetId()); len(e) != 2 {
+		t.Fatalf("journal release entries after repeats: %q", e)
+	}
+	cards("after repeats")
+
+	// Release C with only commits the task already shipped (an overlapping range, or a whole
+	// history): the task is not moved; a never released task in it enters.
+	send("Push Hook", labPush(other.GetKey(), sha('c')))
+	rc := post(&v1.CreateBoardReleaseRequest{Name: "C", Sha: sha('4'), Commits: []string{sha('a'), sha('e'), sha('f'), sha('c')}})
+	if !slices.Equal(rc.GetAddedKeys(), []string{other.GetKey()}) {
+		t.Fatalf("C: %v", rc)
+	}
+	state("after C", task.GetId(), deployed, "prod:B")
+	state("other after C", other.GetId(), deployed, "prod:C")
+	otherRuns++
+
+	// Another environment is independent: stage takes the task with any of its commits, prod stays.
+	rs := post(&v1.CreateBoardReleaseRequest{Name: "S", Sha: sha('5'), Environment: "stage", Commits: []string{sha('a')}})
+	if !slices.Equal(rs.GetAddedKeys(), []string{task.GetKey()}) {
+		t.Fatalf("stage: %v", rs)
+	}
+	state("after stage", task.GetId(), deployed, "prod:B", "stage:S")
+	cards("after stage") // the prod rule does not run for stage
+
+	// A named key moves the task to a newer release like a new commit does (CI says so).
+	patchTask(t, o, task.GetId(), &v1.UpdateTaskRequest{StatusId: &ready}, 200)
+	rd := post(&v1.CreateBoardReleaseRequest{Name: "D", Sha: sha('6'), TaskKeys: []string{task.GetKey()}})
+	if !slices.Equal(rd.GetAddedKeys(), []string{task.GetKey()}) {
+		t.Fatalf("D: %v", rd)
+	}
+	state("after D", task.GetId(), deployed, "prod:D", "stage:S")
+	counts("after D", map[string]uint32{"A": 0, "B": 0, "C": 1, "D": 1})
+	wantCards = append(wantCards, "Deployed in D")
+	cards("after D")
+	// A commit of B merged again later in a release E: already deployed to prod, the task stays in D.
+	if r := post(&v1.CreateBoardReleaseRequest{Name: "E", Sha: sha('8'), Commits: []string{sha('e')}}); len(r.GetAddedKeys()) != 0 {
+		t.Fatalf("E: %v", r)
+	}
+	state("after E", task.GetId(), deployed, "prod:D", "stage:S")
 }
 
 // gitlabStub is a TLS GitLab answering notes with status.

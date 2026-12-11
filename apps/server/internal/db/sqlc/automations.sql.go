@@ -13,23 +13,42 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const addTaskRelease = `-- name: AddTaskRelease :execrows
-INSERT INTO task_releases (task_id, environment, release_id) VALUES ($1, $2, $3)
-ON CONFLICT (task_id, environment) DO NOTHING
+const addTaskRelease = `-- name: AddTaskRelease :one
+WITH prev AS (
+    SELECT release_id FROM task_releases WHERE task_id = $1 AND environment = $2
+)
+INSERT INTO task_releases AS tr (task_id, environment, release_id, shas)
+VALUES ($1, $2, $3, coalesce($4::text[], '{}'))
+ON CONFLICT (task_id, environment) DO UPDATE SET release_id = excluded.release_id, created_at = now(),
+    shas = (SELECT a[greatest(cardinality(a) - 499, 1):] FROM (
+        SELECT tr.shas || ARRAY(SELECT unnest(excluded.shas) EXCEPT SELECT unnest(tr.shas)) AS a) z)
+WHERE tr.release_id <> excluded.release_id
+  AND EXISTS (SELECT 1 FROM board_releases o, board_releases n WHERE o.id = tr.release_id AND n.id = excluded.release_id
+      AND (o.created_at, o.id) < (n.created_at, n.id))
+RETURNING coalesce((SELECT p.release_id FROM prev p), '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS prev_release_id
 `
 
 type AddTaskReleaseParams struct {
 	TaskID      uuid.UUID
 	Environment string
 	ReleaseID   uuid.UUID
+	Shas        []string
 }
 
-func (q *Queries) AddTaskRelease(ctx context.Context, arg AddTaskReleaseParams) (int64, error) {
-	result, err := q.db.Exec(ctx, addTaskRelease, arg.TaskID, arg.Environment, arg.ReleaseID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+// The task enters the release of its environment, or moves to it from an older one (first posted
+// earlier; CBF-285): entered again now, shas = the deployed commits so far plus the new ones (the
+// newest 500). No row: the task is already in this release or a newer one. prev_release_id: the
+// release it left (the nil uuid for a first entry).
+func (q *Queries) AddTaskRelease(ctx context.Context, arg AddTaskReleaseParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, addTaskRelease,
+		arg.TaskID,
+		arg.Environment,
+		arg.ReleaseID,
+		arg.Shas,
+	)
+	var prev_release_id uuid.UUID
+	err := row.Scan(&prev_release_id)
+	return prev_release_id, err
 }
 
 const boardReleaseEnvironments = `-- name: BoardReleaseEnvironments :many
@@ -718,15 +737,19 @@ func (q *Queries) ListTaskReleases(ctx context.Context, taskIds []uuid.UUID) ([]
 
 const liveTasksByNumbers = `-- name: LiveTasksByNumbers :many
 SELECT t.id, t.number,
-    EXISTS (SELECT 1 FROM task_releases r WHERE r.task_id = t.id AND r.environment = $1)::boolean AS released
+    EXISTS (SELECT 1 FROM task_releases r JOIN board_releases cur ON cur.id = r.release_id
+        WHERE r.task_id = t.id AND r.environment = $1
+          AND (cur.created_at, cur.id) >= ($2::timestamptz, $3::uuid))::boolean AS released
 FROM tasks t
-WHERE t.board_id = $2 AND t.number = ANY($3::int[]) AND t.archived_at IS NULL
+WHERE t.board_id = $4 AND t.number = ANY($5::int[]) AND t.archived_at IS NULL
 `
 
 type LiveTasksByNumbersParams struct {
-	Environment string
-	BoardID     uuid.UUID
-	Numbers     []int32
+	Environment      string
+	ReleaseCreatedAt time.Time
+	ReleaseID        uuid.UUID
+	BoardID          uuid.UUID
+	Numbers          []int32
 }
 
 type LiveTasksByNumbersRow struct {
@@ -735,9 +758,16 @@ type LiveTasksByNumbersRow struct {
 	Released bool
 }
 
-// released: the task is already in a release of the environment.
+// released: the task is already in this release (release_id, release_created_at) of the
+// environment or in a newer one (first posted later): a named key does not move it (CBF-285).
 func (q *Queries) LiveTasksByNumbers(ctx context.Context, arg LiveTasksByNumbersParams) ([]LiveTasksByNumbersRow, error) {
-	rows, err := q.db.Query(ctx, liveTasksByNumbers, arg.Environment, arg.BoardID, arg.Numbers)
+	rows, err := q.db.Query(ctx, liveTasksByNumbers,
+		arg.Environment,
+		arg.ReleaseCreatedAt,
+		arg.ReleaseID,
+		arg.BoardID,
+		arg.Numbers,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -810,40 +840,60 @@ func (q *Queries) RecordBoardRuleRuns(ctx context.Context, arg RecordBoardRuleRu
 }
 
 const releaseTasksByCommits = `-- name: ReleaseTasksByCommits :many
-SELECT t.id, t.number FROM tasks t
-WHERE t.board_id = $1 AND t.archived_at IS NULL
-  AND t.id IN (
-    SELECT x.task_id FROM unnest($2::text[]) s(sha) CROSS JOIN LATERAL (
-      SELECT l.task_id FROM task_git_links l WHERE l.kind = 'commit' AND l.ref = s.sha
-      UNION ALL
-      SELECT l.task_id FROM task_git_links l WHERE l.kind = 'pr' AND l.merge_shas @> ARRAY[s.sha]) x)
-  AND NOT EXISTS (SELECT 1 FROM task_releases r WHERE r.task_id = t.id AND r.environment = $3)
+WITH m AS MATERIALIZED (
+    SELECT x.task_id, array_agg(DISTINCT y.sha ORDER BY y.sha)::text[] AS shas
+    FROM unnest($6::text[]) s(sha) CROSS JOIN LATERAL (
+        SELECT l.task_id, ARRAY[l.ref] AS shas FROM task_git_links l WHERE l.kind = 'commit' AND l.ref = s.sha
+        UNION ALL
+        SELECT l.task_id, l.merge_shas FROM task_git_links l WHERE l.kind = 'pr' AND l.merge_shas @> ARRAY[s.sha]) x
+    CROSS JOIN LATERAL unnest(x.shas) y(sha)
+    GROUP BY x.task_id
+)
+SELECT t.id, t.number, m.shas FROM m
+JOIN tasks t ON t.id = m.task_id
+LEFT JOIN task_releases r ON r.task_id = t.id AND r.environment = $1
+LEFT JOIN board_releases cur ON cur.id = r.release_id
+WHERE t.board_id = $2 AND t.archived_at IS NULL
+  AND (r.task_id IS NULL OR ((cur.created_at, cur.id) < ($3::timestamptz, $4::uuid)
+      AND NOT m.shas <@ r.shas))
 ORDER BY t.number
-LIMIT $4
+LIMIT $5
 `
 
 type ReleaseTasksByCommitsParams struct {
-	BoardID     uuid.UUID
-	Shas        []string
-	Environment string
-	Lim         int32
+	Environment      string
+	BoardID          uuid.UUID
+	ReleaseCreatedAt time.Time
+	ReleaseID        uuid.UUID
+	Lim              int32
+	Shas             []string
 }
 
 type ReleaseTasksByCommitsRow struct {
 	ID     uuid.UUID
 	Number int32
+	Shas   []string
 }
 
 // Live tasks of the board linked to a commit of shas, or to a pull request whose merge / squash /
-// head commit is one of them, not yet in a release of the environment; by number, at most lim.
+// head commit is one of them, with the SHAs of the matched links (shas: a commit, or every merge /
+// squash / head SHA of the pull request — one of them deployed means the pull request is); by
+// number, at most lim. Only tasks the release (release_id, release_created_at) moves (CBF-285): not
+// yet in a release of the environment, or in an older one (first posted earlier) with a matched
+// SHA not deployed there yet (task_releases.shas). A task in this release or a newer one is left
+// out, so «truncated → call again» moves forward and an older release never pulls a task back.
 // One index probe per SHA (migration 00137): LATERAL keeps the plan off a walk of every link of
-// the board compared with the whole list (`&&` / `= ANY` with 5000 SHAs: seconds).
+// the board compared with the whole list (`&&` / `= ANY` with 5000 SHAs: seconds). MATERIALIZED:
+// the probes run once, never again for every task of the board (a nested-loop semi join on stale
+// statistics: 3025 tasks × 52 SHAs took 72 s, CBF-285).
 func (q *Queries) ReleaseTasksByCommits(ctx context.Context, arg ReleaseTasksByCommitsParams) ([]ReleaseTasksByCommitsRow, error) {
 	rows, err := q.db.Query(ctx, releaseTasksByCommits,
-		arg.BoardID,
-		arg.Shas,
 		arg.Environment,
+		arg.BoardID,
+		arg.ReleaseCreatedAt,
+		arg.ReleaseID,
 		arg.Lim,
+		arg.Shas,
 	)
 	if err != nil {
 		return nil, err
@@ -852,7 +902,7 @@ func (q *Queries) ReleaseTasksByCommits(ctx context.Context, arg ReleaseTasksByC
 	items := []ReleaseTasksByCommitsRow{}
 	for rows.Next() {
 		var i ReleaseTasksByCommitsRow
-		if err := rows.Scan(&i.ID, &i.Number); err != nil {
+		if err := rows.Scan(&i.ID, &i.Number, &i.Shas); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

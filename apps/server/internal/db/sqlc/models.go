@@ -2277,6 +2277,7 @@ type TaskRelease struct {
 	Environment string
 	ReleaseID   uuid.UUID
 	CreatedAt   time.Time
+	Shas        []string
 }
 
 type TaskSearch struct {
