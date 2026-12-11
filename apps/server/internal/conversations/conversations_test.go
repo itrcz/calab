@@ -128,6 +128,25 @@ func TestNoise(t *testing.T) {
 	}
 }
 
+func TestAuthorKey(t *testing.T) {
+	u1, u2 := uuid.New(), uuid.New()
+	key := func(u *uuid.UUID, kind, track string) string {
+		return authorKey(sqlc.CrrPhrase{AuthorUserID: u, AuthorKind: kind, TrackSid: track})
+	}
+	if key(&u1, "user", "TR_a") != key(&u1, "guest", "TR_b") {
+		t.Error("one user on two tracks must be one author")
+	}
+	if key(&u1, "user", "TR_a") == key(&u2, "user", "TR_a") {
+		t.Error("two users must be two authors")
+	}
+	if key(nil, "sip", "TR_a") == key(nil, "sip", "TR_b") {
+		t.Error("two phone lines must be two authors")
+	}
+	if key(nil, "user", "TR_a") == key(nil, "user", "TR_b") {
+		t.Error("two deleted accounts must be two authors")
+	}
+}
+
 func TestASRBackoff(t *testing.T) {
 	want := []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second, 80 * time.Second, 160 * time.Second,
 		320 * time.Second, 10 * time.Minute, 10 * time.Minute}
