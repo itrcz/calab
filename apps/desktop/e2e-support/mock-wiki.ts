@@ -689,6 +689,7 @@ export class WikiMock {
       const parent = this.commentById(b.parentId);
       return this.seedComment(pageId, uid, b.body, { parentId: parent.parentId || parent.id });
     }
+    // A root carries the client's own anchor (what the real server stores as is).
     if (!b.anchor) throw invalid('anchor', 'a new thread needs the anchor of its range');
     const c = create(WikiPageCommentSchema, {
       id: this.d.nextId(), pageId, authorId: uid, body: b.body, anchor: b.anchor,
