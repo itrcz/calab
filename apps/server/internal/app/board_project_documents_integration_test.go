@@ -80,7 +80,10 @@ func TestBoardProjectDocuments(t *testing.T) {
 	if d := r.GetDocuments()[1]; d.GetTitle() != "С иконкой" || d.GetIcon() != "📄" || d.GetPosition() != 1 || d.GetUpdatedAt() == nil {
 		t.Fatalf("row metadata: %v", d)
 	}
-	editor.must(201, "POST", base, &v1.AddBoardProjectDocumentRequest{WikiPageId: secret.GetId()}, &r)
+	// A page the caller has no WIKI_VIEW on may not be named by a change (403, not 422: the
+	// answer must not tell them the page exists); the owner attaches it.
+	editor.must(403, "POST", base, &v1.AddBoardProjectDocumentRequest{WikiPageId: secret.GetId()}, nil)
+	o.must(201, "POST", base, &v1.AddBoardProjectDocumentRequest{WikiPageId: secret.GetId()}, &r)
 	bob.must(403, "POST", base, &v1.AddBoardProjectDocumentRequest{WikiPageId: open.GetId()}, nil)
 	// A repeated attach is a no-op; a bad page is 422; a page of another workspace is 422.
 	editor.must(200, "POST", base, &v1.AddBoardProjectDocumentRequest{WikiPageId: ic.GetId()}, &r)
@@ -117,16 +120,17 @@ func TestBoardProjectDocuments(t *testing.T) {
 	}
 
 	// Order: the listed ones in this order, the unmentioned follow; a foreign page or a
-	// duplicate is 422; a non-editor is 403.
+	// duplicate is 422; a page the editor cannot see is 403; a non-editor is 403.
 	bob.must(403, "PUT", base+"/order", &v1.SetBoardProjectDocumentsOrderRequest{WikiPageIds: []string{open.GetId()}}, nil)
-	editor.must(200, "PUT", base+"/order", &v1.SetBoardProjectDocumentsOrderRequest{WikiPageIds: []string{secret.GetId(), open.GetId()}}, &r)
-	if ids := docIDs(listDocs(t, o, bid, proj.GetId())); !slices.Equal(ids, []string{secret.GetId(), open.GetId(), ic.GetId()}) {
+	editor.must(403, "PUT", base+"/order", &v1.SetBoardProjectDocumentsOrderRequest{WikiPageIds: []string{secret.GetId(), open.GetId()}}, nil)
+	editor.must(200, "PUT", base+"/order", &v1.SetBoardProjectDocumentsOrderRequest{WikiPageIds: []string{ic.GetId(), open.GetId()}}, &r)
+	if ids := docIDs(listDocs(t, o, bid, proj.GetId())); !slices.Equal(ids, []string{ic.GetId(), open.GetId(), secret.GetId()}) {
 		t.Fatalf("reordered: %v", ids)
 	}
-	if ids := docIDs(r.GetDocuments()); !slices.Equal(ids, []string{open.GetId(), ic.GetId()}) {
+	if ids := docIDs(r.GetDocuments()); !slices.Equal(ids, []string{ic.GetId(), open.GetId()}) {
 		t.Fatalf("the editor's own rows: %v", ids)
 	}
-	if ids := docIDs(listDocs(t, bob, bid, proj.GetId())); !slices.Equal(ids, []string{open.GetId(), ic.GetId()}) {
+	if ids := docIDs(listDocs(t, bob, bid, proj.GetId())); !slices.Equal(ids, []string{ic.GetId(), open.GetId()}) {
 		t.Fatalf("bob's order keeps his rows only: %v", ids)
 	}
 	editor.must(422, "PUT", base+"/order", &v1.SetBoardProjectDocumentsOrderRequest{WikiPageIds: []string{foreign.GetId()}}, nil)
@@ -134,9 +138,11 @@ func TestBoardProjectDocuments(t *testing.T) {
 	// A new page can be attached at a position.
 	last := newWikiPage(t, o, wid, "В начало")
 	editor.must(201, "POST", base, &v1.AddBoardProjectDocumentRequest{WikiPageId: last.GetId(), Position: proto.Int32(0)}, &r)
-	if ids := docIDs(listDocs(t, o, bid, proj.GetId())); !slices.Equal(ids, []string{last.GetId(), secret.GetId(), open.GetId(), ic.GetId()}) {
+	if ids := docIDs(listDocs(t, o, bid, proj.GetId())); !slices.Equal(ids, []string{last.GetId(), ic.GetId(), open.GetId(), secret.GetId()}) {
 		t.Fatalf("inserted at position: %v", ids)
 	}
+	// Detaching a page the editor cannot see is 403 as well.
+	editor.must(403, "DELETE", base+"/"+secret.GetId(), nil, nil)
 
 	// A trashed page is not listed until restored.
 	o.must(200, "POST", "/api/wiki/pages/"+ic.GetId()+"/trash", nil, nil)

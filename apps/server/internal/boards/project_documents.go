@@ -18,11 +18,13 @@ import (
 
 // Documents of a board project (CBF-293): wiki pages attached to a project (ADR-0096) as its
 // documents, in an order. The link is board data (ADR-0175): whoever sees the board reads the
-// list, EDIT_TASKS changes it (like the project's own fields); every reader's rows are filtered
-// by the page's WIKI_VIEW (no right, no row - not even the title), in the REST answers and in the
-// BOARD_PROJECT_DOCUMENTS_UPDATE event alike (the gateway filters it per recipient from the
-// access chains the event carries). A page in the trash is not listed until restored; writes run
-// under the board row lock (the count limit and the positions of one board, like project writes).
+// list, EDIT_TASKS changes it (like the project's own fields) — but a change may name a page
+// only the caller has WIKI_VIEW on (attach, reorder by id, detach): no right, no row, not even
+// an answer that the page exists. Every reader's rows are filtered by the page's WIKI_VIEW the
+// same way, in the REST answers and in the BOARD_PROJECT_DOCUMENTS_UPDATE event alike (the
+// gateway filters it per recipient from the access chains the event carries). A page in the
+// trash is not listed until restored; writes run under the board row lock (the count limit and
+// the positions of one board, like project writes).
 
 // Limits and reasons of project documents.
 const (
@@ -137,6 +139,25 @@ func attachablePage(ctx context.Context, q *sqlc.Queries, raw string, wsID uuid.
 	return page, nil
 }
 
+// errPageHidden: a page the caller has no WIKI_VIEW on. Managing the list may reference a page
+// only as far as reading its row goes (no right, no row): attaching, reordering by id or
+// detaching a page the caller cannot see is 403, so the answer never tells them the page exists.
+var errPageHidden = httpx.Forbidden("WIKI_VIEW on the page required")
+
+// maySeePages: every one of ids (existing pages) is one the member has WIKI_VIEW on.
+func maySeePages(ctx context.Context, q *sqlc.Queries, m perm.Member, ids []uuid.UUID) (bool, error) {
+	chains, err := wikiacl.Load(ctx, q, ids)
+	if err != nil {
+		return false, err
+	}
+	for _, id := range ids {
+		if !chains.Bits(m, &id).Has(perm.WikiView) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // listProjectDocuments: GET /api/boards/{id}/projects/{sid}/documents (whoever sees the board)
 // → ListBoardProjectDocumentsResponse: the rows of the pages the caller has WIKI_VIEW on.
 func (s *Service) listProjectDocuments(w http.ResponseWriter, r *http.Request) error {
@@ -162,7 +183,8 @@ func (s *Service) listProjectDocuments(w http.ResponseWriter, r *http.Request) e
 
 // addProjectDocument: POST /api/boards/{id}/projects/{sid}/documents (EDIT_TASKS) → 201 (200
 // when the page was attached already) BoardProjectDocumentsResponse. The page must be a live one
-// of the board's workspace; the board feature PROJECTS off is 409 FEATURE_DISABLED.
+// of the board's workspace the caller has WIKI_VIEW on (403 otherwise); the board feature
+// PROJECTS off is 409 FEATURE_DISABLED.
 func (s *Service) addProjectDocument(w http.ResponseWriter, r *http.Request) error {
 	id, acc, err := editBoard(r)
 	if err != nil {
@@ -191,6 +213,13 @@ func (s *Service) addProjectDocument(w http.ResponseWriter, r *http.Request) err
 		page, err := attachablePage(r.Context(), q, req.GetWikiPageId(), acc.WorkspaceID)
 		if err != nil {
 			return err
+		}
+		sees, err := maySeePages(r.Context(), q, acc.Member, []uuid.UUID{page})
+		if err != nil {
+			return err
+		}
+		if !sees {
+			return errPageHidden
 		}
 		ids, err := q.ListBoardProjectDocumentIDs(r.Context(), sqlc.ListBoardProjectDocumentIDsParams{BoardID: id, ProjectID: pid})
 		if err != nil {
@@ -226,8 +255,8 @@ func (s *Service) addProjectDocument(w http.ResponseWriter, r *http.Request) err
 }
 
 // removeProjectDocument: DELETE /api/boards/{id}/projects/{sid}/documents/{did} (EDIT_TASKS) →
-// 204: detach the page from the project (the page itself is untouched). The feature PROJECTS off
-// passes (deleting always is, ADR-0058 §3).
+// 204: detach the page from the project (the page itself is untouched), a page the caller has
+// WIKI_VIEW on. The feature PROJECTS off passes (deleting always is, ADR-0058 §3).
 func (s *Service) removeProjectDocument(w http.ResponseWriter, r *http.Request) error {
 	id, acc, err := editBoard(r)
 	if err != nil {
@@ -245,6 +274,13 @@ func (s *Service) removeProjectDocument(w http.ResponseWriter, r *http.Request) 
 	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 		if err := projectFor(r.Context(), q, id, pid); err != nil {
 			return err
+		}
+		sees, err := maySeePages(r.Context(), q, acc.Member, []uuid.UUID{page})
+		if err != nil {
+			return err
+		}
+		if !sees {
+			return errPageHidden
 		}
 		n, err := q.RemoveBoardProjectDocument(r.Context(), sqlc.RemoveBoardProjectDocumentParams{
 			BoardID: id, ProjectID: pid, WikiPageID: page})
@@ -266,7 +302,8 @@ func (s *Service) removeProjectDocument(w http.ResponseWriter, r *http.Request) 
 
 // orderProjectDocuments: PUT /api/boards/{id}/projects/{sid}/documents/order (EDIT_TASKS) → 200
 // BoardProjectDocumentsResponse: the listed documents stand in this order, the unmentioned ones
-// (pages the editor does not see, trashed pages) follow in their previous order.
+// (pages the editor does not see, trashed pages) follow in their previous order. A listed page
+// must be one the caller has WIKI_VIEW on (403 otherwise): the editor reorders the rows they see.
 func (s *Service) orderProjectDocuments(w http.ResponseWriter, r *http.Request) error {
 	id, acc, err := editBoard(r)
 	if err != nil {
@@ -315,6 +352,15 @@ func (s *Service) orderProjectDocuments(w http.ResponseWriter, r *http.Request) 
 			if !slices.Contains(cur, x) {
 				return httpx.Validation("wiki_page_ids", "not a document of this project")
 			}
+		}
+		// The listed rows are the ones the editor drags: they may name only pages they see
+		// (WIKI_VIEW); the unmentioned ones — visible or not — keep their relative order.
+		sees, err := maySeePages(r.Context(), q, acc.Member, want)
+		if err != nil {
+			return err
+		}
+		if !sees {
+			return errPageHidden
 		}
 		// The listed ones in this order, then the unmentioned rows in their previous order.
 		next := make([]uuid.UUID, 0, len(cur))

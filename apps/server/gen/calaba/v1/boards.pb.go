@@ -5654,8 +5654,8 @@ func (x *ListBoardProjectDocumentsResponse) GetDocuments() []*BoardProjectDocume
 
 // POST /api/boards/{id}/projects/{project_id}/documents → 201 BoardProjectDocumentsResponse
 // (200 when the page was attached already). wiki_page_id: a live page (not in the trash) of the
-// board's workspace (422 otherwise). ≤ 200 per project (409 CONFLICT, reason
-// BOARD_PROJECT_DOCUMENT_LIMIT).
+// board's workspace (422 otherwise) the caller has WIKI_VIEW on (403 otherwise). ≤ 200 per
+// project (409 CONFLICT, reason BOARD_PROJECT_DOCUMENT_LIMIT).
 type AddBoardProjectDocumentRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WikiPageId    string                 `protobuf:"bytes,1,opt,name=wiki_page_id,json=wikiPageId,proto3" json:"wiki_page_id,omitempty"`
@@ -5711,7 +5711,8 @@ func (x *AddBoardProjectDocumentRequest) GetPosition() int32 {
 // PUT /api/boards/{id}/projects/{project_id}/documents/order → BoardProjectDocumentsResponse:
 // the listed documents stand in this order, the unmentioned ones follow in their previous order
 // (an editor may reorder the rows they see while pages they do not see stay put). 422
-// wiki_page_ids on a page that is not a document of this project or listed twice.
+// wiki_page_ids on a page that is not a document of this project or listed twice; 403 on a
+// listed page the caller has no WIKI_VIEW on.
 type SetBoardProjectDocumentsOrderRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WikiPageIds   []string               `protobuf:"bytes,1,rep,name=wiki_page_ids,json=wikiPageIds,proto3" json:"wiki_page_ids,omitempty"`
