@@ -546,6 +546,16 @@ type BoardProjectFavorite struct {
 	ProjectID uuid.UUID
 	Position  int32
 	CreatedAt time.Time
+	FolderID  *uuid.UUID
+}
+
+type BoardProjectFolder struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+	Name        string
+	Position    int32
+	CreatedAt   time.Time
 }
 
 type BoardRelease struct {

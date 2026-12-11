@@ -234,7 +234,22 @@ message BoardProject {
 // name, status and the rest come from Board.projects of the snapshot.
 message BoardProjectFavorite {
   string project_id = 1;
-  int32 position = 2; // ascending; compare within one workspace only
+  // Ascending; compare within one workspace only. At the group root: the place among the root's
+  // items (root pins and BoardProjectFolder.position share one order); in a folder: the place there.
+  int32 position = 2;
+  // ADR-0184 addendum: the person's folder holding the pin; "" = the group root.
+  string folder_id = 3;
+}
+
+// ADR-0184 addendum: a person's own folder in the «Проекты» group of the boards column of a
+// workspace (board_project_folders); nobody else ever sees it. Its projects are the pins with
+// BoardProjectFavorite.folder_id = id.
+message BoardProjectFolder {
+  string id = 1;
+  string workspace_id = 2;
+  string name = 3; // 1..100 characters
+  // The place among the group root's items: folders and root pins share one order, smaller first.
+  int32 position = 4;
 }
 
 // A saved view (ADR-0042 §3): shared ones are seen by everyone who sees the board and edited
@@ -685,6 +700,8 @@ message ListBoardsResponse {
   // ADR-0184: the caller's own pinned projects of the workspace (not with ?archived=1): only
   // projects of boards they see; the client drops the ones no longer in Board.projects.
   repeated BoardProjectFavorite board_project_favorites = 3;
+  // ADR-0184 addendum: the caller's own folders of the «Проекты» group (not with ?archived=1).
+  repeated BoardProjectFolder board_project_folders = 4;
 }
 
 // POST /api/workspaces/{id}/boards → 201 BoardResponse (CREATE_BOARDS, ADR-0048). The creator gets a
@@ -1636,8 +1653,19 @@ message BoardHiddenUpdate {
 // stand in this order, a not yet pinned one is pinned there; my other pins of the workspace keep
 // theirs and follow the listed ones. 422 on a project I cannot see, of another workspace, or
 // listed twice. 204; my sessions get one BOARD_PROJECT_FAVORITE_UPDATE with the whole list.
+// With folders (the addendum): `items` — the group root's items in this order, each a project or
+// a folder of mine in this workspace with its projects in order (an item is never both; 422 on a
+// folder not mine). My other pins and folders keep their folder and follow the listed ones.
+// `project_ids` (clients before folders) is read only while `items` is empty: each listed
+// project then stands at the root.
 message SetBoardProjectFavoritesRequest {
+  message Item {
+    string project_id = 1;
+    string folder_id = 2;
+    repeated string project_ids = 3; // the folder's projects, in order
+  }
   repeated string project_ids = 1;
+  repeated Item items = 2;
 }
 
 // ADR-0184: all my pinned projects of a workspace after a change (only projects of boards I
@@ -1645,6 +1673,29 @@ message SetBoardProjectFavoritesRequest {
 message BoardProjectFavoriteUpdate {
   string workspace_id = 1;
   repeated BoardProjectFavorite favorites = 2;
+  // ADR-0184 addendum: all my folders of the group in the workspace (places as in `favorites`).
+  repeated BoardProjectFolder folders = 3;
+}
+
+// ADR-0184 addendum: POST /api/workspaces/{id}/boards/project-folders → 201
+// BoardProjectFolderResponse: a new folder of mine at the end of the root of the «Проекты» group
+// (≤ 50 per workspace: 409 CONFLICT, reason "BOARD_FAVORITE_FOLDER_LIMIT"). project_id set: that
+// project (of a live board of the workspace I see, else 422) is pinned into the folder in the same
+// request. PATCH /api/workspaces/{id}/boards/project-folders/{fid} renames it
+// (UpdateBoardProjectFolderRequest → BoardProjectFolderResponse); DELETE removes it (204): its
+// projects stay pinned at the end of the root. Not mine or another workspace: 404. People only
+// (guests and bots 403). Each sends BOARD_PROJECT_FAVORITE_UPDATE with the whole group to my sessions.
+message CreateBoardProjectFolderRequest {
+  string name = 1;
+  string project_id = 2;
+}
+
+message UpdateBoardProjectFolderRequest {
+  string name = 1;
+}
+
+message BoardProjectFolderResponse {
+  BoardProjectFolder folder = 1;
 }
 
 message TaskCreate {

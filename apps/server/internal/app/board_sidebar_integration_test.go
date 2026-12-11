@@ -578,3 +578,179 @@ func TestBoardPlacements(t *testing.T) {
 		t.Fatal("READY: no placement")
 	}
 }
+
+// projLayout: the caller's «Проекты» group of the workspace as "<project>" root items and
+// "<folder>:[<project> …]" folders, in order (the REST list; the server's merge of root pins and
+// folders by position, a folder first on a tie).
+func projLayout(t *testing.T, u musty, wsID string) []string {
+	t.Helper()
+	var r v1.ListBoardsResponse
+	u.must(200, "GET", "/api/workspaces/"+wsID+"/boards", nil, &r)
+	return projLayoutOf(r.GetBoardProjectFavorites(), r.GetBoardProjectFolders())
+}
+
+func projLayoutOf(favs []*v1.BoardProjectFavorite, folders []*v1.BoardProjectFolder) []string {
+	type item struct {
+		pos    int32
+		folder bool
+		text   string
+	}
+	var items []item
+	for _, f := range folders {
+		var in []*v1.BoardProjectFavorite
+		for _, p := range favs {
+			if p.GetFolderId() == f.GetId() {
+				in = append(in, p)
+			}
+		}
+		items = append(items, item{f.GetPosition(), true, f.GetName() + ":" + strings.Join(favIDs(in), ",")})
+	}
+	for _, p := range favs {
+		if p.GetFolderId() == "" {
+			items = append(items, item{p.GetPosition(), false, p.GetProjectId()})
+		}
+	}
+	slices.SortStableFunc(items, func(a, b item) int {
+		if a.pos != b.pos {
+			return int(a.pos - b.pos)
+		}
+		if a.folder != b.folder {
+			if a.folder {
+				return -1
+			}
+			return 1
+		}
+		return 0
+	})
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = it.text
+	}
+	return out
+}
+
+// TestBoardProjectFolders (ADR-0184 addendum): my folders of the «Проекты» group repeat the
+// folders of «Избранное» — created at the end of the root (with a project pinned into it in the
+// same request), renamed, moved with the whole-group PUT (projects into and out of a folder,
+// folders among root pins), deleted (its projects stay pinned at the end of the root). Personal:
+// another member neither sees them nor can touch them (404), the events go to my sessions only,
+// READY carries them; the legacy flat order still works; bots and guests get 403.
+func TestBoardProjectFolders(t *testing.T) {
+	o, bob, ws, _ := setupTeam(t)
+	wid := ws.GetId()
+	b := createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Проекты", Key: "PJF"}, 201)
+	var r v1.BoardResponse
+	pid := map[string]string{}
+	for _, n := range []string{"A", "B", "C"} {
+		o.must(201, "POST", "/api/boards/"+b.GetId()+"/projects", &v1.CreateBoardProjectRequest{Name: n}, &r)
+		pid[n] = projectByName(r.GetBoard(), n).GetId()
+	}
+	pa, pb, pc := pid["A"], pid["B"], pid["C"]
+	base := "/api/boards/" + b.GetId() + "/projects/"
+	folders := "/api/workspaces/" + wid + "/boards/project-folders"
+	put := "/api/workspaces/" + wid + "/boards/project-favorites"
+
+	gb := dialGW(t)
+	gb.identify(bob.token)
+	gOwner := dialGW(t)
+	gOwner.identify(o.token)
+
+	bob.must(204, "PUT", base+pa+"/favorite", nil, nil)
+	bob.must(204, "PUT", base+pb+"/favorite", nil, nil)
+
+	// A new folder: trimmed name, at the end of the root; the event carries pins and folders.
+	var f1 v1.BoardProjectFolderResponse
+	bob.must(201, "POST", folders, &v1.CreateBoardProjectFolderRequest{Name: "  Работа "}, &f1)
+	k1 := f1.GetFolder().GetId()
+	if f1.GetFolder().GetName() != "Работа" || f1.GetFolder().GetWorkspaceId() != wid {
+		t.Fatalf("created: %v", f1.GetFolder())
+	}
+	gb.wait("the group with the folder", func(e *v1.DispatchEvent) bool {
+		u := e.GetBoardProjectFavoriteUpdate()
+		return u != nil && len(u.GetFolders()) == 1 && u.GetFolders()[0].GetId() == k1
+	})
+	gOwner.quiet("another user's project folders", 300*time.Millisecond, func(e *v1.DispatchEvent) bool { return e.GetBoardProjectFavoriteUpdate() != nil })
+	if got := projLayout(t, bob, wid); !slices.Equal(got, []string{pa, pb, "Работа:"}) {
+		t.Fatalf("after the folder: %v", got)
+	}
+
+	// A folder made with a project: pinned into it (C was not pinned yet).
+	var f2 v1.BoardProjectFolderResponse
+	bob.must(201, "POST", folders, &v1.CreateBoardProjectFolderRequest{Name: "Личное", ProjectId: pc}, &f2)
+	k2 := f2.GetFolder().GetId()
+	if got := projLayout(t, bob, wid); !slices.Equal(got, []string{pa, pb, "Работа:", "Личное:" + pc}) {
+		t.Fatalf("after the folder with a project: %v", got)
+	}
+
+	// A new pin goes to the end of the root — after the folders too.
+	bob.must(204, "DELETE", base+pb+"/favorite", nil, nil)
+	bob.must(204, "PUT", base+pb+"/favorite", nil, nil)
+	if got := projLayout(t, bob, wid); !slices.Equal(got, []string{pa, "Работа:", "Личное:" + pc, pb}) {
+		t.Fatalf("a new pin after the folders: %v", got)
+	}
+
+	// The whole group in one request: a folder first with two projects, the unmentioned follow.
+	bob.must(204, "PUT", put, &v1.SetBoardProjectFavoritesRequest{Items: []*v1.SetBoardProjectFavoritesRequest_Item{
+		{FolderId: k1, ProjectIds: []string{pb, pa}},
+	}}, nil)
+	if got := projLayout(t, bob, wid); !slices.Equal(got, []string{"Работа:" + pb + "," + pa, "Личное:" + pc}) {
+		t.Fatalf("after PUT items: %v", got)
+	}
+	// Out of a folder and a folder among root pins.
+	bob.must(204, "PUT", put, &v1.SetBoardProjectFavoritesRequest{Items: []*v1.SetBoardProjectFavoritesRequest_Item{
+		{ProjectId: pa}, {FolderId: k2}, {FolderId: k1},
+	}}, nil)
+	if got := projLayout(t, bob, wid); !slices.Equal(got, []string{pa, "Личное:" + pc, "Работа:" + pb}) {
+		t.Fatalf("after moving out: %v", got)
+	}
+
+	// Rename; another member's folder is not theirs (404), nor can they use it in a PUT (422).
+	var rn v1.BoardProjectFolderResponse
+	bob.must(200, "PATCH", folders+"/"+k1, &v1.UpdateBoardProjectFolderRequest{Name: "Дела"}, &rn)
+	if rn.GetFolder().GetName() != "Дела" {
+		t.Fatalf("renamed: %v", rn.GetFolder())
+	}
+	bob.must(422, "PATCH", folders+"/"+k1, &v1.UpdateBoardProjectFolderRequest{Name: "  "}, nil)
+	o.must(404, "PATCH", folders+"/"+k1, &v1.UpdateBoardProjectFolderRequest{Name: "Моё"}, nil)
+	o.must(404, "DELETE", folders+"/"+k1, nil, nil)
+	o.must(422, "PUT", put, &v1.SetBoardProjectFavoritesRequest{Items: []*v1.SetBoardProjectFavoritesRequest_Item{{FolderId: k1}}}, nil)
+	bob.must(422, "PUT", put, &v1.SetBoardProjectFavoritesRequest{Items: []*v1.SetBoardProjectFavoritesRequest_Item{{ProjectId: pa, FolderId: k1}}}, nil)
+	bob.must(422, "PUT", put, &v1.SetBoardProjectFavoritesRequest{Items: []*v1.SetBoardProjectFavoritesRequest_Item{{ProjectId: pa}, {FolderId: k1, ProjectIds: []string{pa}}}}, nil)
+	if got := projLayout(t, o, wid); len(got) != 0 {
+		t.Fatalf("the owner sees bob's group: %v", got)
+	}
+
+	// READY carries the folders and the pins with their folders.
+	ready := dialGW(t).identify(bob.token)
+	for _, s := range ready.GetWorkspaces() {
+		if s.GetWorkspace().GetId() != wid {
+			continue
+		}
+		if got := projLayoutOf(s.GetBoardProjectFavorites(), s.GetBoardProjectFolders()); !slices.Equal(got, []string{pa, "Личное:" + pc, "Дела:" + pb}) {
+			t.Fatalf("READY group: %v", got)
+		}
+	}
+
+	// Delete: its projects stay pinned at the end of the root.
+	bob.must(204, "DELETE", folders+"/"+k2, nil, nil)
+	if got := projLayout(t, bob, wid); !slices.Equal(got, []string{pa, "Дела:" + pb, pc}) {
+		t.Fatalf("after delete: %v", got)
+	}
+	bob.must(404, "DELETE", folders+"/"+k2, nil, nil)
+
+	// The flat order of clients before folders: each listed project at the root, the rest after.
+	bob.must(204, "PUT", put, pinReq(pc, pb), nil)
+	if got := projLayout(t, bob, wid); !slices.Equal(got, []string{pc, pb, pa, "Дела:"}) {
+		t.Fatalf("after the legacy order: %v", got)
+	}
+
+	// Bots and guests: 403.
+	bt := createBot(t, o, wid, "pfbot")
+	bt.must(403, "POST", folders, &v1.CreateBoardProjectFolderRequest{Name: "X"}, nil)
+	bt.must(403, "PATCH", folders+"/"+k1, &v1.UpdateBoardProjectFolderRequest{Name: "X"}, nil)
+	bt.must(403, "DELETE", folders+"/"+k1, nil, nil)
+	gus := register(t, invite(t, o, wid))
+	guestRole := v1.WorkspaceRole_WORKSPACE_ROLE_GUEST
+	o.must(200, "PATCH", "/api/workspaces/"+wid+"/members/"+gus.id, &v1.UpdateMemberRequest{Role: &guestRole}, nil)
+	gus.must(403, "POST", folders, &v1.CreateBoardProjectFolderRequest{Name: "X"}, nil)
+}

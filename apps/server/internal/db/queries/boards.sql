@@ -482,7 +482,7 @@ SELECT pg_advisory_xact_lock(hashtextextended('calaba.board_project_favorites:' 
 -- The user's pinned projects of a workspace (ADR-0184), in the user's order; archived boards'
 -- projects are not listed (the pin stays and comes back when the board does). board_id names the
 -- project's board, to keep only the boards the reader sees.
-SELECT f.project_id, p.board_id, f.position FROM board_project_favorites f
+SELECT f.project_id, p.board_id, f.folder_id, f.position FROM board_project_favorites f
 JOIN board_projects p ON p.id = f.project_id
 JOIN boards b ON b.id = p.board_id
 WHERE f.user_id = sqlc.arg('user_id') AND b.workspace_id = sqlc.arg('workspace_id') AND b.archived_at IS NULL
@@ -493,23 +493,26 @@ ORDER BY f.position, f.created_at, f.project_id;
 -- query instead of a per-workspace join on every snapshot. board_id and workspace_id let the
 -- caller keep only the boards the snapshot itself lists (its visibility already applied);
 -- archived boards drop out here, the pin stays and comes back when the board does.
-SELECT f.project_id, p.board_id, b.workspace_id, f.position FROM board_project_favorites f
+SELECT f.project_id, p.board_id, b.workspace_id, f.folder_id, f.position FROM board_project_favorites f
 JOIN board_projects p ON p.id = f.project_id
 JOIN boards b ON b.id = p.board_id AND b.archived_at IS NULL
 WHERE f.user_id = sqlc.arg('user_id')
 ORDER BY b.workspace_id, f.position, f.created_at, f.project_id;
 
 -- name: AddBoardProjectFavorite :one
--- Pins a project at the end of the user's pins of the workspace (ADR-0184); already pinned:
--- unchanged. Returns its place.
+-- Pins a project at the end of the root of the user's pins of the workspace (ADR-0184): after
+-- every root pin and every folder of theirs; already pinned: unchanged. Returns its place.
 WITH ins AS (
     INSERT INTO board_project_favorites (user_id, project_id, position)
-    SELECT sqlc.arg('user_id')::uuid, sqlc.arg('project_id')::uuid, coalesce((
+    SELECT sqlc.arg('user_id')::uuid, sqlc.arg('project_id')::uuid, coalesce(greatest((
         SELECT max(f.position) FROM board_project_favorites f
         JOIN board_projects p ON p.id = f.project_id
         JOIN boards b ON b.id = p.board_id
         WHERE f.user_id = sqlc.arg('user_id')::uuid AND b.workspace_id = sqlc.arg('workspace_id')::uuid
-    ) + 1, 0)::integer
+    ), (
+        SELECT max(d.position) FROM board_project_folders d
+        WHERE d.user_id = sqlc.arg('user_id')::uuid AND d.workspace_id = sqlc.arg('workspace_id')::uuid
+    )) + 1, 0)::integer
     ON CONFLICT DO NOTHING
     RETURNING position
 )
@@ -522,10 +525,48 @@ LIMIT 1;
 DELETE FROM board_project_favorites WHERE user_id = sqlc.arg('user_id') AND project_id = sqlc.arg('project_id');
 
 -- name: PutBoardProjectFavorite :exec
--- One place of the user's pinned projects (ADR-0184); not pinned yet: pinned there.
-INSERT INTO board_project_favorites (user_id, project_id, position)
-VALUES (sqlc.arg('user_id'), sqlc.arg('project_id'), sqlc.arg('position'))
-ON CONFLICT (user_id, project_id) DO UPDATE SET position = EXCLUDED.position;
+-- One place of the user's pinned projects (ADR-0184): the folder (NULL = the group root) and the
+-- place in it; not pinned yet: pinned there.
+INSERT INTO board_project_favorites (user_id, project_id, position, folder_id)
+VALUES (sqlc.arg('user_id'), sqlc.arg('project_id'), sqlc.arg('position'), sqlc.narg('folder_id'))
+ON CONFLICT (user_id, project_id) DO UPDATE SET position = EXCLUDED.position, folder_id = EXCLUDED.folder_id;
+
+-- name: ListProjectFolders :many
+-- The user's folders of the «Проекты» group of a workspace (ADR-0184 addendum), in order.
+SELECT * FROM board_project_folders
+WHERE user_id = sqlc.arg('user_id') AND workspace_id = sqlc.arg('workspace_id')
+ORDER BY position, created_at, id;
+
+-- name: ListUserProjectFolders :many
+-- All the user's folders of the «Проекты» group, every workspace at once (the READY batch fill).
+SELECT * FROM board_project_folders
+WHERE user_id = sqlc.arg('user_id')
+ORDER BY workspace_id, position, created_at, id;
+
+-- name: GetProjectFolder :one
+SELECT * FROM board_project_folders
+WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id') AND workspace_id = sqlc.arg('workspace_id');
+
+-- name: CountProjectFolders :one
+SELECT count(*)::integer FROM board_project_folders
+WHERE user_id = sqlc.arg('user_id') AND workspace_id = sqlc.arg('workspace_id');
+
+-- name: CreateProjectFolder :one
+INSERT INTO board_project_folders (user_id, workspace_id, name, position)
+VALUES (sqlc.arg('user_id'), sqlc.arg('workspace_id'), sqlc.arg('name'), sqlc.arg('position'))
+RETURNING *;
+
+-- name: RenameProjectFolder :one
+UPDATE board_project_folders SET name = sqlc.arg('name')
+WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id')
+RETURNING *;
+
+-- name: SetProjectFolderPosition :exec
+UPDATE board_project_folders SET position = sqlc.arg('position')
+WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id');
+
+-- name: DeleteProjectFolder :execrows
+DELETE FROM board_project_folders WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id');
 
 -- name: PutBoardPlacement :exec
 INSERT INTO board_placements (user_id, board_id, category_id, folder_id, position)

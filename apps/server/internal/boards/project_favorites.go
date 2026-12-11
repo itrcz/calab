@@ -43,12 +43,35 @@ func ProjectFavorites(ctx context.Context, q *sqlc.Queries, wsID uuid.UUID, m pe
 		if _, ok := vis.Full[f.BoardID]; !ok && !vis.Scoped[f.BoardID] {
 			continue
 		}
-		out = append(out, &v1.BoardProjectFavorite{ProjectId: f.ProjectID.String(), Position: f.Position})
+		out = append(out, projectFav(f.ProjectID, f.FolderID, f.Position))
 	}
 	return out, nil
 }
 
-// FillProjectFavorites sets BoardProjectFavorites of the user's snapshots (the READY batch, in
+// projectFav converts a stored pin.
+func projectFav(project uuid.UUID, folder *uuid.UUID, pos int32) *v1.BoardProjectFavorite {
+	f := &v1.BoardProjectFavorite{ProjectId: project.String(), Position: pos}
+	if folder != nil {
+		f.FolderId = folder.String()
+	}
+	return f
+}
+
+// ProjectFolder converts a folder row of the «Проекты» group.
+func ProjectFolder(f sqlc.BoardProjectFolder) *v1.BoardProjectFolder {
+	return &v1.BoardProjectFolder{Id: f.ID.String(), WorkspaceId: f.WorkspaceID.String(), Name: f.Name, Position: f.Position}
+}
+
+// ProjectFolders converts folder rows.
+func ProjectFolders(rows []sqlc.BoardProjectFolder) []*v1.BoardProjectFolder {
+	out := make([]*v1.BoardProjectFolder, len(rows))
+	for i, f := range rows {
+		out[i] = ProjectFolder(f)
+	}
+	return out
+}
+
+// FillProjectFavorites sets BoardProjectFavorites and BoardProjectFolders of the user's snapshots (the READY batch, in
 // the shape of calendar.FillActive): one query for every workspace — the per-snapshot join of
 // the first version cost a READY of many workspaces its deadline (256+ memberships). Visibility
 // needs no query of its own: a pin is kept only when its board is among the snapshot's Boards
@@ -65,6 +88,14 @@ func FillProjectFavorites(ctx context.Context, q *sqlc.Queries, user uuid.UUID, 
 	for _, f := range rows {
 		byWS[f.WorkspaceID] = append(byWS[f.WorkspaceID], f)
 	}
+	folders, err := q.ListUserProjectFolders(ctx, user)
+	if err != nil {
+		return err
+	}
+	foldersOf := make(map[uuid.UUID][]sqlc.BoardProjectFolder, len(snaps))
+	for _, f := range folders {
+		foldersOf[f.WorkspaceID] = append(foldersOf[f.WorkspaceID], f)
+	}
 	for _, snap := range snaps {
 		if snap.GetRole() == v1.WorkspaceRole_WORKSPACE_ROLE_GUEST {
 			continue
@@ -80,10 +111,11 @@ func FillProjectFavorites(ctx context.Context, q *sqlc.Queries, user uuid.UUID, 
 		favs := make([]*v1.BoardProjectFavorite, 0, len(byWS[ws]))
 		for _, f := range byWS[ws] {
 			if _, ok := boardsOf[f.BoardID.String()]; ok {
-				favs = append(favs, &v1.BoardProjectFavorite{ProjectId: f.ProjectID.String(), Position: f.Position})
+				favs = append(favs, projectFav(f.ProjectID, f.FolderID, f.Position))
 			}
 		}
 		snap.BoardProjectFavorites = favs
+		snap.BoardProjectFolders = ProjectFolders(foldersOf[ws])
 	}
 	return nil
 }
@@ -95,10 +127,50 @@ func (s *Service) sendProjectFavorites(ctx context.Context, me, wsID uuid.UUID, 
 	if err != nil {
 		return err
 	}
+	folders, err := s.db.Q.ListProjectFolders(ctx, sqlc.ListProjectFoldersParams{UserID: me, WorkspaceID: wsID})
+	if err != nil {
+		return err
+	}
 	s.ev.User(ctx, me, &v1.DispatchEvent{Event: &v1.DispatchEvent_BoardProjectFavoriteUpdate{BoardProjectFavoriteUpdate: &v1.BoardProjectFavoriteUpdate{
-		WorkspaceId: wsID.String(), Favorites: list,
+		WorkspaceId: wsID.String(), Favorites: list, Folders: ProjectFolders(folders),
 	}}})
 	return nil
+}
+
+// loadProjLayout reads the current layout of the caller's «Проекты» group of a workspace (lock
+// held): their folders and root pins merged by position, each folder's pins by their place —
+// the same shape as «Избранное» (mergeLayout). Pins of archived boards are not in it (they keep
+// their stored place). Also returns the folders.
+func loadProjLayout(ctx context.Context, q *sqlc.Queries, me, wsID uuid.UUID) (favLayout, []sqlc.BoardProjectFolder, error) {
+	all, err := q.ListProjectFolders(ctx, sqlc.ListProjectFoldersParams{UserID: me, WorkspaceID: wsID})
+	if err != nil {
+		return nil, nil, err
+	}
+	folders := make([]folderPos, len(all))
+	for i, f := range all {
+		folders[i] = folderPos{f.ID, f.Position}
+	}
+	pins, err := q.ListWorkspaceProjectFavorites(ctx, sqlc.ListWorkspaceProjectFavoritesParams{UserID: me, WorkspaceID: wsID})
+	if err != nil {
+		return nil, nil, err
+	}
+	rows := make([]layoutRow, len(pins))
+	for i, f := range pins {
+		rows[i] = layoutRow{f.ProjectID, f.FolderID, f.Position}
+	}
+	return mergeLayout(folders, rows), all, nil
+}
+
+// writeProj stores the layout of the «Проекты» group with positions 0..n (lock held).
+func writeProj(ctx context.Context, q *sqlc.Queries, me uuid.UUID, l favLayout) error {
+	return l.writeWith(
+		func(id uuid.UUID, folder *uuid.UUID, pos int32) error {
+			return q.PutBoardProjectFavorite(ctx, sqlc.PutBoardProjectFavoriteParams{UserID: me, ProjectID: id, Position: pos, FolderID: folder})
+		},
+		func(id uuid.UUID, pos int32) error {
+			return q.SetProjectFolderPosition(ctx, sqlc.SetProjectFolderPositionParams{ID: id, UserID: me, Position: pos})
+		},
+	)
 }
 
 // setProjectFavorite: PUT / DELETE /api/boards/{id}/projects/{sid}/favorite (ADR-0184) — the
@@ -173,10 +245,11 @@ func pinnedProject(r *http.Request, q *sqlc.Queries, raw, field string, wsID, me
 }
 
 // setProjectFavorites: PUT /api/workspaces/{id}/boards/project-favorites (ADR-0184) — the
-// caller's whole order of their pinned projects of the workspace in one request
-// (SetBoardProjectFavoritesRequest). A listed project not pinned yet is pinned at its place; the
-// ones the request does not name keep their pin and follow the listed ones in their previous
-// order. People only (guests and bots 403).
+// caller's whole «Проекты» group of the workspace in one request (SetBoardProjectFavoritesRequest):
+// the root's items, each a project or a folder of theirs with its projects. A listed project not
+// pinned yet is pinned at its place; what the request does not name keeps its pin and folder and
+// follows the listed ones in its previous order. `project_ids` of clients before folders: each a
+// root item. People only (guests and bots 403).
 func (s *Service) setProjectFavorites(w http.ResponseWriter, r *http.Request) error {
 	wsID, err := httpx.PathUUID(r, "id", "workspace")
 	if err != nil {
@@ -190,45 +263,209 @@ func (s *Service) setProjectFavorites(w http.ResponseWriter, r *http.Request) er
 	if err := httpx.Decode(w, r, &req); err != nil {
 		return err
 	}
-	me := uid(r)
-	if len(req.GetProjectIds()) > MaxProjects {
-		return httpx.Validation("project_ids", "too many project ids")
+	items := make([]layoutReq, 0, len(req.GetItems())+len(req.GetProjectIds()))
+	field, idsField := "projectId", "projectIds"
+	if len(req.GetItems()) > 0 {
+		for _, it := range req.GetItems() {
+			items = append(items, layoutReq{id: it.GetProjectId(), folder: it.GetFolderId(), ids: it.GetProjectIds()})
+		}
+	} else {
+		for _, raw := range req.GetProjectIds() {
+			items = append(items, layoutReq{id: raw})
+		}
 	}
-	seen := make(map[uuid.UUID]bool, len(req.GetProjectIds()))
-	want := make([]uuid.UUID, 0, len(req.GetProjectIds()))
-	for i, raw := range req.GetProjectIds() {
-		id, err := pinnedProject(r, s.db.Q, raw, "project_ids["+strconv.Itoa(i)+"]", wsID, me)
+	if len(items) > MaxProjects+MaxFavoriteFolders {
+		return httpx.Validation("items", "too many items")
+	}
+	me := uid(r)
+	seen := map[uuid.UUID]bool{}
+	add := func(raw, f string) (uuid.UUID, error) {
+		if len(seen) >= MaxProjects {
+			return uuid.Nil, httpx.Validation(f, "too many project ids")
+		}
+		id, err := pinnedProject(r, s.db.Q, raw, f, wsID, me)
 		if err != nil {
-			return err
+			return uuid.Nil, err
 		}
 		if seen[id] {
-			return httpx.Validation("project_ids["+strconv.Itoa(i)+"]", "duplicate project id")
+			return uuid.Nil, httpx.Validation(f, "duplicate project id")
 		}
 		seen[id] = true
-		want = append(want, id)
+		return id, nil
+	}
+	if len(req.GetItems()) == 0 {
+		// The legacy shape names its errors as before: project_ids[i].
+		for i := range items {
+			items[i].id = req.GetProjectIds()[i]
+		}
+		field = ""
+	}
+	var want favLayout
+	var folders map[uuid.UUID]bool
+	if field == "" {
+		folders = map[uuid.UUID]bool{}
+		for i, raw := range req.GetProjectIds() {
+			id, err := add(raw, "project_ids["+strconv.Itoa(i)+"]")
+			if err != nil {
+				return err
+			}
+			want = append(want, favItem{board: id})
+		}
+	} else if want, folders, err = parseLayoutReq(items, field, idsField, add); err != nil {
+		return err
 	}
 	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 		if err := q.LockBoardProjectFavorites(r.Context(), me); err != nil {
 			return err
 		}
-		cur, err := q.ListWorkspaceProjectFavorites(r.Context(), sqlc.ListWorkspaceProjectFavoritesParams{UserID: me, WorkspaceID: wsID})
+		cur, rows, err := loadProjLayout(r.Context(), q, me, wsID)
 		if err != nil {
 			return err
 		}
-		// The listed ones in this order, then the unmentioned pins in their previous order.
-		next := make([]uuid.UUID, 0, len(cur))
-		next = append(next, want...)
-		for _, f := range cur {
-			if !seen[f.ProjectID] {
-				next = append(next, f.ProjectID)
+		mine := make(map[uuid.UUID]bool, len(rows))
+		for _, f := range rows {
+			mine[f.ID] = true
+		}
+		for fid := range folders {
+			if !mine[fid] {
+				return httpx.Validation("items", "folder not found")
 			}
 		}
-		for i, id := range next {
-			if err := q.PutBoardProjectFavorite(r.Context(), sqlc.PutBoardProjectFavoriteParams{UserID: me, ProjectID: id, Position: int32(i)}); err != nil { //nolint:gosec // ≤ MaxProjects per board
-				return err
-			}
+		return writeProj(r.Context(), q, me, cur.withRequest(want, seen, folders))
+	})
+	if err != nil {
+		return err
+	}
+	if err := s.sendProjectFavorites(r.Context(), me, wsID, m); err != nil {
+		return err
+	}
+	httpx.NoContent(w)
+	return nil
+}
+
+// createProjectFolder: POST /api/workspaces/{id}/boards/project-folders (ADR-0184 addendum) — a
+// new folder of mine at the end of the group root; project_id: that project pinned into it.
+func (s *Service) createProjectFolder(w http.ResponseWriter, r *http.Request) error {
+	wsID, err := httpx.PathUUID(r, "id", "workspace")
+	if err != nil {
+		return err
+	}
+	m, err := member(r, wsID)
+	if err != nil {
+		return err
+	}
+	var req v1.CreateBoardProjectFolderRequest
+	if err := httpx.Decode(w, r, &req); err != nil {
+		return err
+	}
+	name, err := folderName(req.GetName())
+	if err != nil {
+		return err
+	}
+	me := uid(r)
+	var project uuid.UUID
+	if req.GetProjectId() != "" {
+		if project, err = pinnedProject(r, s.db.Q, req.GetProjectId(), "projectId", wsID, me); err != nil {
+			return err
 		}
-		return nil
+	}
+	var f sqlc.BoardProjectFolder
+	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
+		if err := q.LockBoardProjectFavorites(r.Context(), me); err != nil {
+			return err
+		}
+		n, err := q.CountProjectFolders(r.Context(), sqlc.CountProjectFoldersParams{UserID: me, WorkspaceID: wsID})
+		if err != nil {
+			return err
+		}
+		if n >= MaxFavoriteFolders {
+			return httpx.Conflict("at most 50 project folders per workspace").WithDetails(ReasonFavoriteFolderLimit, uint64(max(n, 0)), MaxFavoriteFolders)
+		}
+		cur, _, err := loadProjLayout(r.Context(), q, me, wsID)
+		if err != nil {
+			return err
+		}
+		if project != uuid.Nil {
+			cur = cur.without(map[uuid.UUID]bool{project: true})
+		}
+		if f, err = q.CreateProjectFolder(r.Context(), sqlc.CreateProjectFolderParams{UserID: me, WorkspaceID: wsID, Name: name, Position: int32(len(cur))}); err != nil { //nolint:gosec // ≤ MaxFavoriteFolders + live projects
+			return err
+		}
+		item := favItem{folder: f.ID}
+		if project != uuid.Nil {
+			item.boards = []uuid.UUID{project}
+		}
+		return writeProj(r.Context(), q, me, append(cur, item))
+	})
+	if err != nil {
+		return err
+	}
+	if err := s.sendProjectFavorites(r.Context(), me, wsID, m); err != nil {
+		return err
+	}
+	httpx.Write(w, http.StatusCreated, &v1.BoardProjectFolderResponse{Folder: ProjectFolder(f)})
+	return nil
+}
+
+// updateProjectFolder: PATCH /api/workspaces/{id}/boards/project-folders/{fid} — rename.
+func (s *Service) updateProjectFolder(w http.ResponseWriter, r *http.Request) error {
+	wsID, fid, m, err := favoriteFolderPath(r)
+	if err != nil {
+		return err
+	}
+	var req v1.UpdateBoardProjectFolderRequest
+	if err := httpx.Decode(w, r, &req); err != nil {
+		return err
+	}
+	name, err := folderName(req.GetName())
+	if err != nil {
+		return err
+	}
+	me := uid(r)
+	var f sqlc.BoardProjectFolder
+	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
+		if err := q.LockBoardProjectFavorites(r.Context(), me); err != nil {
+			return err
+		}
+		if _, err := q.GetProjectFolder(r.Context(), sqlc.GetProjectFolderParams{ID: fid, UserID: me, WorkspaceID: wsID}); err != nil {
+			return notFoundOr(err, "folder")
+		}
+		f, err = q.RenameProjectFolder(r.Context(), sqlc.RenameProjectFolderParams{ID: fid, UserID: me, Name: name})
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if err := s.sendProjectFavorites(r.Context(), me, wsID, m); err != nil {
+		return err
+	}
+	httpx.Write(w, http.StatusOK, &v1.BoardProjectFolderResponse{Folder: ProjectFolder(f)})
+	return nil
+}
+
+// deleteProjectFolder: DELETE /api/workspaces/{id}/boards/project-folders/{fid} — its projects
+// stay pinned, at the end of the group root in the folder's order.
+func (s *Service) deleteProjectFolder(w http.ResponseWriter, r *http.Request) error {
+	wsID, fid, m, err := favoriteFolderPath(r)
+	if err != nil {
+		return err
+	}
+	me := uid(r)
+	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
+		if err := q.LockBoardProjectFavorites(r.Context(), me); err != nil {
+			return err
+		}
+		if _, err := q.GetProjectFolder(r.Context(), sqlc.GetProjectFolderParams{ID: fid, UserID: me, WorkspaceID: wsID}); err != nil {
+			return notFoundOr(err, "folder")
+		}
+		cur, _, err := loadProjLayout(r.Context(), q, me, wsID)
+		if err != nil {
+			return err
+		}
+		if _, err := q.DeleteProjectFolder(r.Context(), sqlc.DeleteProjectFolderParams{ID: fid, UserID: me}); err != nil {
+			return err
+		}
+		return writeProj(r.Context(), q, me, cur.withoutFolder(fid))
 	})
 	if err != nil {
 		return err
