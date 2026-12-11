@@ -1820,6 +1820,17 @@ test('chat-mention-popover', async ({ open, win, mock, shot }) => {
   await expect(list).toBeVisible();
   await expect(list.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
   await checkpoint(shot, 'chat-mention-popover');
+  // CBF-268 (ADR-0188): a mentionable role («Дизайн») is found by name after the people.
+  await composer.pressSequentially('Диз');
+  await expect(list.getByRole('option', { name: /@Дизайн/ })).toBeVisible();
+  await checkpoint(shot, 'chat-mention-role');
+  // Picked, the field reads «@Дизайн »; the feed renders a role mention as a chip with the role's dot.
+  await list.getByRole('option', { name: /@Дизайн/ }).click();
+  await expect(composer).toHaveValue('@Дизайн ');
+  await composer.fill('');
+  mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.boris, content: `@&${IDS.roles.design} посмотрите макеты к пятнице` });
+  await expect(win.locator(`[data-mention="&${IDS.roles.design}"]`).last()).toHaveText('@Дизайн');
+  await checkpoint(shot, 'chat-role-mention');
 });
 
 // The room bell (docs/09 item 22): «Как в пространстве (Только упоминания)» by default, the

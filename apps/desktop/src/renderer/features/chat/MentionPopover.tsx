@@ -133,7 +133,16 @@ export function MentionPopover({
       <div className="px-3 pb-1 pt-2 text-micro font-semibold text-muted" aria-hidden>
         {t('chat.mentionList')}
       </div>
-      <ul id={id} role="listbox" aria-label={t('chat.mentionList')} className="max-h-[min(320px,40vh)] overflow-y-auto p-1 pt-0">
+      {/* A long list scrolls: it is in the tab order (axe scrollable-region-focusable) yet a press
+          on it, the scrollbar included, keeps the focus in the field (Tab there picks, ComposerField). */}
+      <ul
+        id={id}
+        role="listbox"
+        aria-label={t('chat.mentionList')}
+        tabIndex={0}
+        onMouseDown={(e) => e.preventDefault()}
+        className="max-h-[min(320px,40vh)] overflow-y-auto p-1 pt-0"
+      >
         {options.map((o, i) => {
           const active = i === sel;
           const key = optionKey(o);
@@ -212,7 +221,8 @@ export function MentionPopover({
  * is carried by a mark, the name stays text-fg for contrast), `@Name`, then «Роль · N участников».
  */
 function RoleOptionBody({ o, active }: { o: Extract<MentionOption, { kind: 'role' }>; active: boolean }): ReactNode {
-  const color = o.role.color ? roleColorCss(o.role.color) : undefined;
+  // The highlighted row drops the role colour, as member names do (tone «inherit»).
+  const color = o.role.color && !active ? roleColorCss(o.role.color) : undefined;
   return (
     <>
       <span className="relative grid size-6 shrink-0 place-items-center rounded-full bg-hover" data-role-mention-option={o.role.id}>
