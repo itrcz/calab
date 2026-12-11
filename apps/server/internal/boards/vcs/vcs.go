@@ -430,11 +430,14 @@ func Apply(p Prior, l Link) (event string, seen []string, changed bool) {
 	case event == "" && p.Found && p.Draft && !l.Draft && l.State == StateOpen:
 		event = EventPRReady
 	}
-	changed = !p.Found || p.State != l.State || p.Title != l.Title || p.URL != l.URL || p.Draft != l.Draft || !slices.Equal(seen, p.Seen) ||
-		(len(l.SHAs) > 0 && !slices.Equal(l.SHAs, p.SHAs)) || (l.Diff != nil && (p.Diff == nil || *p.Diff != *l.Diff))
-	if !changed || l.Mention {
+	core := !p.Found || p.State != l.State || p.Title != l.Title || p.URL != l.URL || p.Draft != l.Draft || !slices.Equal(seen, p.Seen) ||
+		(len(l.SHAs) > 0 && !slices.Equal(l.SHAs, p.SHAs))
+	// A new size alone rewrites the row but fires nothing: a redelivered «closed» / «reopened»
+	// (no one-shot key) whose size differs from the stored one is still a repeat.
+	if !core || l.Mention {
 		event = ""
 	}
+	changed = core || (l.Diff != nil && (p.Diff == nil || *p.Diff != *l.Diff))
 	return event, seen, changed
 }
 
