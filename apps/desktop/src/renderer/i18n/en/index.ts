@@ -853,6 +853,9 @@ export const en: Dict = {
   'main.webAppOpenLink': 'Open link in browser',
   'main.webAppCopyLink': 'Copy link address',
   'main.webAppOpenPage': 'Open page in browser',
+  'main.menuCopyImage': 'Copy image',
+  'main.menuCopyAddress': 'Copy email address',
+  'main.menuWriteTo': 'New message',
   'main.checkoutTitle': 'Payment',
   'main.checkoutCancel': 'Cancel',
 };

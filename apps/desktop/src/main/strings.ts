@@ -85,6 +85,9 @@ let strings: MainStrings = {
   webAppOpenLink: 'Открыть ссылку в браузере',
   webAppCopyLink: 'Копировать адрес ссылки',
   webAppOpenPage: 'Открыть страницу в браузере',
+  menuCopyImage: 'Копировать изображение',
+  menuCopyAddress: 'Копировать адрес почты',
+  menuWriteTo: 'Написать письмо',
   checkoutTitle: 'Оплата',
   checkoutCancel: 'Отмена',
 };

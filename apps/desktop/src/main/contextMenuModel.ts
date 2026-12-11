@@ -39,6 +39,60 @@ export function editMenuItems(
   return [];
 }
 
+/** The slice of Electron's ContextMenuParams the link / image part reads. */
+export interface LinkMenuParams {
+  linkURL: string;
+  mediaType: string;
+  hasImageContents: boolean;
+}
+
+export interface LinkMenuActions {
+  open: (url: string) => void;
+  copy: (text: string) => void;
+  /** A new message to a `mailto:` link (null = malformed: the item is left out). */
+  compose: ((mailto: string) => void) | null;
+  copyImage: () => void;
+}
+
+/** The address part of a `mailto:` link, decoded; '' when there is none. */
+export function mailtoAddress(url: string): string {
+  const path = url.replace(/^mailto:/i, '').split('?')[0] ?? '';
+  try {
+    return decodeURIComponent(path).trim();
+  } catch {
+    return path.trim();
+  }
+}
+
+/**
+ * Native «link / image» part of the window's menu, for what no in-app menu covers — a mail body
+ * above all (a sandboxed frame without scripts: the page cannot show its own menu there). An
+ * http(s) link → open in the browser / copy its address; `mailto:` → write to it / copy the
+ * address; a loaded image → copy it. Other schemes get nothing.
+ */
+export function linkMenuItems(
+  p: LinkMenuParams,
+  s: Pick<MainStrings, 'webAppOpenLink' | 'webAppCopyLink' | 'menuCopyImage' | 'menuCopyAddress' | 'menuWriteTo'>,
+  act: LinkMenuActions,
+): MenuItemConstructorOptions[] {
+  const items: MenuItemConstructorOptions[] = [];
+  const link = p.linkURL.trim();
+  if (/^https?:\/\//i.test(link)) {
+    items.push({ label: s.webAppOpenLink, click: () => act.open(link) });
+    items.push({ label: s.webAppCopyLink, click: () => act.copy(link) });
+  } else if (/^mailto:/i.test(link)) {
+    const compose = act.compose;
+    if (compose) items.push({ label: s.menuWriteTo, click: () => compose(link) });
+    const address = mailtoAddress(link);
+    if (address) items.push({ label: s.menuCopyAddress, click: () => act.copy(address) });
+  }
+  if (p.mediaType === 'image' && p.hasImageContents) {
+    if (items.length) items.push({ type: 'separator' });
+    items.push({ label: s.menuCopyImage, click: () => act.copyImage() });
+  }
+  return items;
+}
+
 /**
  * A composer field's menu over a selection (the renderer asks for it instead of the native one):
  * Cut/Copy/Paste/Select All, then «Форматирование» with the field's formatting and its hotkeys
