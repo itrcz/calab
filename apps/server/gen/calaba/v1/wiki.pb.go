@@ -155,6 +155,109 @@ func (WikiNoticeKind) EnumDescriptor() ([]byte, []int) {
 	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{1}
 }
 
+// What happened to a thread (WIKI_PAGE_COMMENTS_UPDATE).
+type WikiPageCommentAction int32
+
+const (
+	WikiPageCommentAction_WIKI_PAGE_COMMENT_ACTION_UNSPECIFIED WikiPageCommentAction = 0
+	WikiPageCommentAction_WIKI_PAGE_COMMENT_ACTION_UPSERT      WikiPageCommentAction = 1 // written, edited, resolved or reopened: thread follows
+	WikiPageCommentAction_WIKI_PAGE_COMMENT_ACTION_DELETE      WikiPageCommentAction = 2 // the thread is gone (its root was deleted)
+)
+
+// Enum value maps for WikiPageCommentAction.
+var (
+	WikiPageCommentAction_name = map[int32]string{
+		0: "WIKI_PAGE_COMMENT_ACTION_UNSPECIFIED",
+		1: "WIKI_PAGE_COMMENT_ACTION_UPSERT",
+		2: "WIKI_PAGE_COMMENT_ACTION_DELETE",
+	}
+	WikiPageCommentAction_value = map[string]int32{
+		"WIKI_PAGE_COMMENT_ACTION_UNSPECIFIED": 0,
+		"WIKI_PAGE_COMMENT_ACTION_UPSERT":      1,
+		"WIKI_PAGE_COMMENT_ACTION_DELETE":      2,
+	}
+)
+
+func (x WikiPageCommentAction) Enum() *WikiPageCommentAction {
+	p := new(WikiPageCommentAction)
+	*p = x
+	return p
+}
+
+func (x WikiPageCommentAction) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WikiPageCommentAction) Descriptor() protoreflect.EnumDescriptor {
+	return file_calaba_v1_wiki_proto_enumTypes[2].Descriptor()
+}
+
+func (WikiPageCommentAction) Type() protoreflect.EnumType {
+	return &file_calaba_v1_wiki_proto_enumTypes[2]
+}
+
+func (x WikiPageCommentAction) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WikiPageCommentAction.Descriptor instead.
+func (WikiPageCommentAction) EnumDescriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{2}
+}
+
+// Why the notice came (WIKI_PAGE_COMMENT_NOTICE).
+type WikiPageCommentNoticeKind int32
+
+const (
+	WikiPageCommentNoticeKind_WIKI_PAGE_COMMENT_NOTICE_KIND_UNSPECIFIED WikiPageCommentNoticeKind = 0
+	WikiPageCommentNoticeKind_WIKI_PAGE_COMMENT_NOTICE_KIND_MENTION     WikiPageCommentNoticeKind = 1 // the recipient was @mentioned in the comment
+	WikiPageCommentNoticeKind_WIKI_PAGE_COMMENT_NOTICE_KIND_REPLY       WikiPageCommentNoticeKind = 2 // a reply in the recipient's own thread
+	WikiPageCommentNoticeKind_WIKI_PAGE_COMMENT_NOTICE_KIND_RESOLVED    WikiPageCommentNoticeKind = 3 // the recipient's thread was resolved
+)
+
+// Enum value maps for WikiPageCommentNoticeKind.
+var (
+	WikiPageCommentNoticeKind_name = map[int32]string{
+		0: "WIKI_PAGE_COMMENT_NOTICE_KIND_UNSPECIFIED",
+		1: "WIKI_PAGE_COMMENT_NOTICE_KIND_MENTION",
+		2: "WIKI_PAGE_COMMENT_NOTICE_KIND_REPLY",
+		3: "WIKI_PAGE_COMMENT_NOTICE_KIND_RESOLVED",
+	}
+	WikiPageCommentNoticeKind_value = map[string]int32{
+		"WIKI_PAGE_COMMENT_NOTICE_KIND_UNSPECIFIED": 0,
+		"WIKI_PAGE_COMMENT_NOTICE_KIND_MENTION":     1,
+		"WIKI_PAGE_COMMENT_NOTICE_KIND_REPLY":       2,
+		"WIKI_PAGE_COMMENT_NOTICE_KIND_RESOLVED":    3,
+	}
+)
+
+func (x WikiPageCommentNoticeKind) Enum() *WikiPageCommentNoticeKind {
+	p := new(WikiPageCommentNoticeKind)
+	*p = x
+	return p
+}
+
+func (x WikiPageCommentNoticeKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WikiPageCommentNoticeKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_calaba_v1_wiki_proto_enumTypes[3].Descriptor()
+}
+
+func (WikiPageCommentNoticeKind) Type() protoreflect.EnumType {
+	return &file_calaba_v1_wiki_proto_enumTypes[3]
+}
+
+func (x WikiPageCommentNoticeKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WikiPageCommentNoticeKind.Descriptor instead.
+func (WikiPageCommentNoticeKind) EnumDescriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{3}
+}
+
 // The public link of a page (ADR-0096 §6). Anyone with the code reads the page without signing
 // in at /w/{code}: GET /api/public/wiki/{code} (PublicWikiPage).
 type WikiLink struct {
@@ -2448,6 +2551,697 @@ func (x *WikiPageNotice) GetEntry() *WikiNoticeEntry {
 	return nil
 }
 
+// A comment. A root carries the anchor and the resolution; a reply has parent_id.
+type WikiPageComment struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Id       string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	PageId   string                 `protobuf:"bytes,2,opt,name=page_id,json=pageId,proto3" json:"page_id,omitempty"`
+	AuthorId string                 `protobuf:"bytes,3,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"` // empty after the account is gone
+	ParentId string                 `protobuf:"bytes,4,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"` // the root of the thread; empty for a root
+	Body     string                 `protobuf:"bytes,5,opt,name=body,proto3" json:"body,omitempty"`                         // markdown-lite, mentions as "@<user_id>"
+	Mentions []string               `protobuf:"bytes,6,rep,name=mentions,proto3" json:"mentions,omitempty"`                 // the mentioned members the server accepted
+	// Roots only: {v: "1", start: "<base64 Yjs RelativePosition>", end: "<...>"} — what the
+	// commenting client serialized (lib/wiki/commentAnchor.ts); the server stores it as is.
+	Anchor        *structpb.Struct       `protobuf:"bytes,7,opt,name=anchor,proto3" json:"anchor,omitempty"`
+	Resolved      bool                   `protobuf:"varint,8,opt,name=resolved,proto3" json:"resolved,omitempty"` // roots only
+	ResolvedBy    string                 `protobuf:"bytes,9,opt,name=resolved_by,json=resolvedBy,proto3" json:"resolved_by,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	EditedAt      *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=edited_at,json=editedAt,proto3" json:"edited_at,omitempty"` // set after an edit of the body
+	ResolvedAt    *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=resolved_at,json=resolvedAt,proto3" json:"resolved_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WikiPageComment) Reset() {
+	*x = WikiPageComment{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WikiPageComment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WikiPageComment) ProtoMessage() {}
+
+func (x *WikiPageComment) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WikiPageComment.ProtoReflect.Descriptor instead.
+func (*WikiPageComment) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *WikiPageComment) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *WikiPageComment) GetPageId() string {
+	if x != nil {
+		return x.PageId
+	}
+	return ""
+}
+
+func (x *WikiPageComment) GetAuthorId() string {
+	if x != nil {
+		return x.AuthorId
+	}
+	return ""
+}
+
+func (x *WikiPageComment) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
+}
+
+func (x *WikiPageComment) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *WikiPageComment) GetMentions() []string {
+	if x != nil {
+		return x.Mentions
+	}
+	return nil
+}
+
+func (x *WikiPageComment) GetAnchor() *structpb.Struct {
+	if x != nil {
+		return x.Anchor
+	}
+	return nil
+}
+
+func (x *WikiPageComment) GetResolved() bool {
+	if x != nil {
+		return x.Resolved
+	}
+	return false
+}
+
+func (x *WikiPageComment) GetResolvedBy() string {
+	if x != nil {
+		return x.ResolvedBy
+	}
+	return ""
+}
+
+func (x *WikiPageComment) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *WikiPageComment) GetEditedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EditedAt
+	}
+	return nil
+}
+
+func (x *WikiPageComment) GetResolvedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ResolvedAt
+	}
+	return nil
+}
+
+// GET /api/wiki/pages/{id}/comments?resolved=all|open&cursor=&limit= — a page of threads, the
+// oldest first: up to limit roots (1..100, default 50; resolved=open leaves the resolved ones
+// out), each root followed by all its replies. open_threads counts the page's open threads.
+type ListWikiPageCommentsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Comments      []*WikiPageComment     `protobuf:"bytes,1,rep,name=comments,proto3" json:"comments,omitempty"`
+	NextCursor    string                 `protobuf:"bytes,2,opt,name=next_cursor,json=nextCursor,proto3" json:"next_cursor,omitempty"`
+	OpenThreads   uint32                 `protobuf:"varint,3,opt,name=open_threads,json=openThreads,proto3" json:"open_threads,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListWikiPageCommentsResponse) Reset() {
+	*x = ListWikiPageCommentsResponse{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListWikiPageCommentsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListWikiPageCommentsResponse) ProtoMessage() {}
+
+func (x *ListWikiPageCommentsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListWikiPageCommentsResponse.ProtoReflect.Descriptor instead.
+func (*ListWikiPageCommentsResponse) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *ListWikiPageCommentsResponse) GetComments() []*WikiPageComment {
+	if x != nil {
+		return x.Comments
+	}
+	return nil
+}
+
+func (x *ListWikiPageCommentsResponse) GetNextCursor() string {
+	if x != nil {
+		return x.NextCursor
+	}
+	return ""
+}
+
+func (x *ListWikiPageCommentsResponse) GetOpenThreads() uint32 {
+	if x != nil {
+		return x.OpenThreads
+	}
+	return 0
+}
+
+// POST /api/wiki/pages/{id}/comments — a root (anchor set) or a reply (parent_id set; a reply to
+// a reply goes to the root).
+type CreateWikiPageCommentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Body          string                 `protobuf:"bytes,1,opt,name=body,proto3" json:"body,omitempty"`
+	ParentId      string                 `protobuf:"bytes,2,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
+	Anchor        *structpb.Struct       `protobuf:"bytes,3,opt,name=anchor,proto3" json:"anchor,omitempty"` // roots only, required
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateWikiPageCommentRequest) Reset() {
+	*x = CreateWikiPageCommentRequest{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateWikiPageCommentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateWikiPageCommentRequest) ProtoMessage() {}
+
+func (x *CreateWikiPageCommentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateWikiPageCommentRequest.ProtoReflect.Descriptor instead.
+func (*CreateWikiPageCommentRequest) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *CreateWikiPageCommentRequest) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *CreateWikiPageCommentRequest) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
+}
+
+func (x *CreateWikiPageCommentRequest) GetAnchor() *structpb.Struct {
+	if x != nil {
+		return x.Anchor
+	}
+	return nil
+}
+
+// PATCH /api/wiki/pages/{id}/comments/{cid} — the body of one's own comment (no time window);
+// new mentions are notified.
+type UpdateWikiPageCommentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Body          *string                `protobuf:"bytes,1,opt,name=body,proto3,oneof" json:"body,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateWikiPageCommentRequest) Reset() {
+	*x = UpdateWikiPageCommentRequest{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateWikiPageCommentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateWikiPageCommentRequest) ProtoMessage() {}
+
+func (x *UpdateWikiPageCommentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateWikiPageCommentRequest.ProtoReflect.Descriptor instead.
+func (*UpdateWikiPageCommentRequest) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *UpdateWikiPageCommentRequest) GetBody() string {
+	if x != nil && x.Body != nil {
+		return *x.Body
+	}
+	return ""
+}
+
+// The answer of create / update / resolve / unresolve.
+type WikiPageCommentResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Comment       *WikiPageComment       `protobuf:"bytes,1,opt,name=comment,proto3" json:"comment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WikiPageCommentResponse) Reset() {
+	*x = WikiPageCommentResponse{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WikiPageCommentResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WikiPageCommentResponse) ProtoMessage() {}
+
+func (x *WikiPageCommentResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WikiPageCommentResponse.ProtoReflect.Descriptor instead.
+func (*WikiPageCommentResponse) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *WikiPageCommentResponse) GetComment() *WikiPageComment {
+	if x != nil {
+		return x.Comment
+	}
+	return nil
+}
+
+// GET /api/public/wiki/{code}/comments[?page=] — the threads of a public page (anonymous,
+// read-only, X-Robots-Tag: noindex): the same threads members see, with the authors' display
+// names instead of ids (an anonymous reader has no member directory). Resolved ones included.
+type PublicWikiComment struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	ParentId      string                 `protobuf:"bytes,2,opt,name=parent_id,json=parentId,proto3" json:"parent_id,omitempty"`
+	AuthorName    string                 `protobuf:"bytes,3,opt,name=author_name,json=authorName,proto3" json:"author_name,omitempty"` // the display name at read time; «» after the account is gone
+	Body          string                 `protobuf:"bytes,4,opt,name=body,proto3" json:"body,omitempty"`
+	Resolved      bool                   `protobuf:"varint,5,opt,name=resolved,proto3" json:"resolved,omitempty"`
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Anchor        *structpb.Struct       `protobuf:"bytes,7,opt,name=anchor,proto3" json:"anchor,omitempty"` // the root's anchor, as everywhere (resolved client-side)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublicWikiComment) Reset() {
+	*x = PublicWikiComment{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublicWikiComment) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublicWikiComment) ProtoMessage() {}
+
+func (x *PublicWikiComment) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublicWikiComment.ProtoReflect.Descriptor instead.
+func (*PublicWikiComment) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *PublicWikiComment) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PublicWikiComment) GetParentId() string {
+	if x != nil {
+		return x.ParentId
+	}
+	return ""
+}
+
+func (x *PublicWikiComment) GetAuthorName() string {
+	if x != nil {
+		return x.AuthorName
+	}
+	return ""
+}
+
+func (x *PublicWikiComment) GetBody() string {
+	if x != nil {
+		return x.Body
+	}
+	return ""
+}
+
+func (x *PublicWikiComment) GetResolved() bool {
+	if x != nil {
+		return x.Resolved
+	}
+	return false
+}
+
+func (x *PublicWikiComment) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *PublicWikiComment) GetAnchor() *structpb.Struct {
+	if x != nil {
+		return x.Anchor
+	}
+	return nil
+}
+
+type PublicWikiCommentsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Comments      []*PublicWikiComment   `protobuf:"bytes,1,rep,name=comments,proto3" json:"comments,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PublicWikiCommentsResponse) Reset() {
+	*x = PublicWikiCommentsResponse{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PublicWikiCommentsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PublicWikiCommentsResponse) ProtoMessage() {}
+
+func (x *PublicWikiCommentsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PublicWikiCommentsResponse.ProtoReflect.Descriptor instead.
+func (*PublicWikiCommentsResponse) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *PublicWikiCommentsResponse) GetComments() []*PublicWikiComment {
+	if x != nil {
+		return x.Comments
+	}
+	return nil
+}
+
+// WIKI_PAGE_COMMENTS_UPDATE: a thread changed — the whole thread travels (the root with all its
+// replies), the recipient replaces what it holds; to members with WIKI_VIEW on the page.
+type WikiPageCommentsUpdate struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	PageId      string                 `protobuf:"bytes,2,opt,name=page_id,json=pageId,proto3" json:"page_id,omitempty"`
+	Action      WikiPageCommentAction  `protobuf:"varint,3,opt,name=action,proto3,enum=calaba.v1.WikiPageCommentAction" json:"action,omitempty"`
+	Root        *WikiPageComment       `protobuf:"bytes,4,opt,name=root,proto3" json:"root,omitempty"`                   // UPSERT: the thread's root
+	Replies     []*WikiPageComment     `protobuf:"bytes,5,rep,name=replies,proto3" json:"replies,omitempty"`             // UPSERT: the root's replies, the oldest first
+	RootId      string                 `protobuf:"bytes,6,opt,name=root_id,json=rootId,proto3" json:"root_id,omitempty"` // DELETE: the thread that is gone
+	// Server-internal routing, always empty for clients: the page's access chain.
+	Access        []*WikiAccessLevel `protobuf:"bytes,7,rep,name=access,proto3" json:"access,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WikiPageCommentsUpdate) Reset() {
+	*x = WikiPageCommentsUpdate{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WikiPageCommentsUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WikiPageCommentsUpdate) ProtoMessage() {}
+
+func (x *WikiPageCommentsUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WikiPageCommentsUpdate.ProtoReflect.Descriptor instead.
+func (*WikiPageCommentsUpdate) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *WikiPageCommentsUpdate) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *WikiPageCommentsUpdate) GetPageId() string {
+	if x != nil {
+		return x.PageId
+	}
+	return ""
+}
+
+func (x *WikiPageCommentsUpdate) GetAction() WikiPageCommentAction {
+	if x != nil {
+		return x.Action
+	}
+	return WikiPageCommentAction_WIKI_PAGE_COMMENT_ACTION_UNSPECIFIED
+}
+
+func (x *WikiPageCommentsUpdate) GetRoot() *WikiPageComment {
+	if x != nil {
+		return x.Root
+	}
+	return nil
+}
+
+func (x *WikiPageCommentsUpdate) GetReplies() []*WikiPageComment {
+	if x != nil {
+		return x.Replies
+	}
+	return nil
+}
+
+func (x *WikiPageCommentsUpdate) GetRootId() string {
+	if x != nil {
+		return x.RootId
+	}
+	return ""
+}
+
+func (x *WikiPageCommentsUpdate) GetAccess() []*WikiAccessLevel {
+	if x != nil {
+		return x.Access
+	}
+	return nil
+}
+
+// WIKI_PAGE_COMMENT_NOTICE: a comment addressed the recipient (user channel; a mention once per
+// comment and person, never to the actor; by the recipient's workspace notification level and
+// mute, like a canvas mention — notifications.CanvasMentionNotifies). text is the start of the
+// comment (≤ 200 characters), empty when the recipient hides message text in notifications or
+// the page is private (restricted somewhere on its chain). The client opens the page and the
+// thread (scrolling to the anchor when it still resolves).
+type WikiPageCommentNotice struct {
+	state         protoimpl.MessageState    `protogen:"open.v1"`
+	WorkspaceId   string                    `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	PageId        string                    `protobuf:"bytes,2,opt,name=page_id,json=pageId,proto3" json:"page_id,omitempty"`
+	PageTitle     string                    `protobuf:"bytes,3,opt,name=page_title,json=pageTitle,proto3" json:"page_title,omitempty"`
+	CommentId     string                    `protobuf:"bytes,4,opt,name=comment_id,json=commentId,proto3" json:"comment_id,omitempty"`
+	ThreadId      string                    `protobuf:"bytes,5,opt,name=thread_id,json=threadId,proto3" json:"thread_id,omitempty"` // the root (= comment_id for a root)
+	ActorId       string                    `protobuf:"bytes,6,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	Text          string                    `protobuf:"bytes,7,opt,name=text,proto3" json:"text,omitempty"`
+	Kind          WikiPageCommentNoticeKind `protobuf:"varint,8,opt,name=kind,proto3,enum=calaba.v1.WikiPageCommentNoticeKind" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WikiPageCommentNotice) Reset() {
+	*x = WikiPageCommentNotice{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WikiPageCommentNotice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WikiPageCommentNotice) ProtoMessage() {}
+
+func (x *WikiPageCommentNotice) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WikiPageCommentNotice.ProtoReflect.Descriptor instead.
+func (*WikiPageCommentNotice) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *WikiPageCommentNotice) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *WikiPageCommentNotice) GetPageId() string {
+	if x != nil {
+		return x.PageId
+	}
+	return ""
+}
+
+func (x *WikiPageCommentNotice) GetPageTitle() string {
+	if x != nil {
+		return x.PageTitle
+	}
+	return ""
+}
+
+func (x *WikiPageCommentNotice) GetCommentId() string {
+	if x != nil {
+		return x.CommentId
+	}
+	return ""
+}
+
+func (x *WikiPageCommentNotice) GetThreadId() string {
+	if x != nil {
+		return x.ThreadId
+	}
+	return ""
+}
+
+func (x *WikiPageCommentNotice) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *WikiPageCommentNotice) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *WikiPageCommentNotice) GetKind() WikiPageCommentNoticeKind {
+	if x != nil {
+		return x.Kind
+	}
+	return WikiPageCommentNoticeKind_WIKI_PAGE_COMMENT_NOTICE_KIND_UNSPECIFIED
+}
+
 var File_calaba_v1_wiki_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_wiki_proto_rawDesc = "" +
@@ -2663,7 +3457,69 @@ const file_calaba_v1_wiki_proto_rawDesc = "" +
 	"\x0esubscriber_ids\x18\x03 \x03(\tR\rsubscriberIds\x122\n" +
 	"\x06access\x18\x04 \x03(\v2\x1a.calaba.v1.WikiAccessLevelR\x06access\"B\n" +
 	"\x0eWikiPageNotice\x120\n" +
-	"\x05entry\x18\x01 \x01(\v2\x1a.calaba.v1.WikiNoticeEntryR\x05entry*\xa8\x03\n" +
+	"\x05entry\x18\x01 \x01(\v2\x1a.calaba.v1.WikiNoticeEntryR\x05entry\"\xc3\x03\n" +
+	"\x0fWikiPageComment\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
+	"\apage_id\x18\x02 \x01(\tR\x06pageId\x12\x1b\n" +
+	"\tauthor_id\x18\x03 \x01(\tR\bauthorId\x12\x1b\n" +
+	"\tparent_id\x18\x04 \x01(\tR\bparentId\x12\x12\n" +
+	"\x04body\x18\x05 \x01(\tR\x04body\x12\x1a\n" +
+	"\bmentions\x18\x06 \x03(\tR\bmentions\x12/\n" +
+	"\x06anchor\x18\a \x01(\v2\x17.google.protobuf.StructR\x06anchor\x12\x1a\n" +
+	"\bresolved\x18\b \x01(\bR\bresolved\x12\x1f\n" +
+	"\vresolved_by\x18\t \x01(\tR\n" +
+	"resolvedBy\x129\n" +
+	"\n" +
+	"created_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x127\n" +
+	"\tedited_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\beditedAt\x12;\n" +
+	"\vresolved_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"resolvedAt\"\x9a\x01\n" +
+	"\x1cListWikiPageCommentsResponse\x126\n" +
+	"\bcomments\x18\x01 \x03(\v2\x1a.calaba.v1.WikiPageCommentR\bcomments\x12\x1f\n" +
+	"\vnext_cursor\x18\x02 \x01(\tR\n" +
+	"nextCursor\x12!\n" +
+	"\fopen_threads\x18\x03 \x01(\rR\vopenThreads\"\x80\x01\n" +
+	"\x1cCreateWikiPageCommentRequest\x12\x12\n" +
+	"\x04body\x18\x01 \x01(\tR\x04body\x12\x1b\n" +
+	"\tparent_id\x18\x02 \x01(\tR\bparentId\x12/\n" +
+	"\x06anchor\x18\x03 \x01(\v2\x17.google.protobuf.StructR\x06anchor\"@\n" +
+	"\x1cUpdateWikiPageCommentRequest\x12\x17\n" +
+	"\x04body\x18\x01 \x01(\tH\x00R\x04body\x88\x01\x01B\a\n" +
+	"\x05_body\"O\n" +
+	"\x17WikiPageCommentResponse\x124\n" +
+	"\acomment\x18\x01 \x01(\v2\x1a.calaba.v1.WikiPageCommentR\acomment\"\xfd\x01\n" +
+	"\x11PublicWikiComment\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
+	"\tparent_id\x18\x02 \x01(\tR\bparentId\x12\x1f\n" +
+	"\vauthor_name\x18\x03 \x01(\tR\n" +
+	"authorName\x12\x12\n" +
+	"\x04body\x18\x04 \x01(\tR\x04body\x12\x1a\n" +
+	"\bresolved\x18\x05 \x01(\bR\bresolved\x129\n" +
+	"\n" +
+	"created_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12/\n" +
+	"\x06anchor\x18\a \x01(\v2\x17.google.protobuf.StructR\x06anchor\"V\n" +
+	"\x1aPublicWikiCommentsResponse\x128\n" +
+	"\bcomments\x18\x01 \x03(\v2\x1c.calaba.v1.PublicWikiCommentR\bcomments\"\xc1\x02\n" +
+	"\x16WikiPageCommentsUpdate\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x17\n" +
+	"\apage_id\x18\x02 \x01(\tR\x06pageId\x128\n" +
+	"\x06action\x18\x03 \x01(\x0e2 .calaba.v1.WikiPageCommentActionR\x06action\x12.\n" +
+	"\x04root\x18\x04 \x01(\v2\x1a.calaba.v1.WikiPageCommentR\x04root\x124\n" +
+	"\areplies\x18\x05 \x03(\v2\x1a.calaba.v1.WikiPageCommentR\areplies\x12\x17\n" +
+	"\aroot_id\x18\x06 \x01(\tR\x06rootId\x122\n" +
+	"\x06access\x18\a \x03(\v2\x1a.calaba.v1.WikiAccessLevelR\x06access\"\x97\x02\n" +
+	"\x15WikiPageCommentNotice\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x17\n" +
+	"\apage_id\x18\x02 \x01(\tR\x06pageId\x12\x1d\n" +
+	"\n" +
+	"page_title\x18\x03 \x01(\tR\tpageTitle\x12\x1d\n" +
+	"\n" +
+	"comment_id\x18\x04 \x01(\tR\tcommentId\x12\x1b\n" +
+	"\tthread_id\x18\x05 \x01(\tR\bthreadId\x12\x19\n" +
+	"\bactor_id\x18\x06 \x01(\tR\aactorId\x12\x12\n" +
+	"\x04text\x18\a \x01(\tR\x04text\x128\n" +
+	"\x04kind\x18\b \x01(\x0e2$.calaba.v1.WikiPageCommentNoticeKindR\x04kind*\xa8\x03\n" +
 	"\x10WikiActivityKind\x12\"\n" +
 	"\x1eWIKI_ACTIVITY_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19WIKI_ACTIVITY_KIND_CREATE\x10\x01\x12\x1d\n" +
@@ -2683,7 +3539,16 @@ const file_calaba_v1_wiki_proto_rawDesc = "" +
 	"\x1cWIKI_NOTICE_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18WIKI_NOTICE_KIND_CHANGED\x10\x01\x12\x1c\n" +
 	"\x18WIKI_NOTICE_KIND_DELETED\x10\x02\x12\x1f\n" +
-	"\x1bWIKI_NOTICE_KIND_SUBSCRIBED\x10\x03B\x97\x01\n" +
+	"\x1bWIKI_NOTICE_KIND_SUBSCRIBED\x10\x03*\x8b\x01\n" +
+	"\x15WikiPageCommentAction\x12(\n" +
+	"$WIKI_PAGE_COMMENT_ACTION_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fWIKI_PAGE_COMMENT_ACTION_UPSERT\x10\x01\x12#\n" +
+	"\x1fWIKI_PAGE_COMMENT_ACTION_DELETE\x10\x02*\xca\x01\n" +
+	"\x19WikiPageCommentNoticeKind\x12-\n" +
+	")WIKI_PAGE_COMMENT_NOTICE_KIND_UNSPECIFIED\x10\x00\x12)\n" +
+	"%WIKI_PAGE_COMMENT_NOTICE_KIND_MENTION\x10\x01\x12'\n" +
+	"#WIKI_PAGE_COMMENT_NOTICE_KIND_REPLY\x10\x02\x12*\n" +
+	"&WIKI_PAGE_COMMENT_NOTICE_KIND_RESOLVED\x10\x03B\x97\x01\n" +
 	"\rcom.calaba.v1B\tWikiProtoP\x01Z6github.com/calaba/calaba/server/gen/calaba/v1;calabav1\xa2\x02\x03CXX\xaa\x02\tCalaba.V1\xca\x02\tCalaba\\V1\xe2\x02\x15Calaba\\V1\\GPBMetadata\xea\x02\n" +
 	"Calaba::V1b\x06proto3"
 
@@ -2699,95 +3564,121 @@ func file_calaba_v1_wiki_proto_rawDescGZIP() []byte {
 	return file_calaba_v1_wiki_proto_rawDescData
 }
 
-var file_calaba_v1_wiki_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_calaba_v1_wiki_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_calaba_v1_wiki_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_calaba_v1_wiki_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
 var file_calaba_v1_wiki_proto_goTypes = []any{
 	(WikiActivityKind)(0),                // 0: calaba.v1.WikiActivityKind
 	(WikiNoticeKind)(0),                  // 1: calaba.v1.WikiNoticeKind
-	(*WikiLink)(nil),                     // 2: calaba.v1.WikiLink
-	(*WikiPage)(nil),                     // 3: calaba.v1.WikiPage
-	(*WikiPermissionEntry)(nil),          // 4: calaba.v1.WikiPermissionEntry
-	(*WikiVersion)(nil),                  // 5: calaba.v1.WikiVersion
-	(*WikiActivity)(nil),                 // 6: calaba.v1.WikiActivity
-	(*ListWikiPagesResponse)(nil),        // 7: calaba.v1.ListWikiPagesResponse
-	(*CreateWikiPageRequest)(nil),        // 8: calaba.v1.CreateWikiPageRequest
-	(*WikiPageResponse)(nil),             // 9: calaba.v1.WikiPageResponse
-	(*WikiPageContentResponse)(nil),      // 10: calaba.v1.WikiPageContentResponse
-	(*UpdateWikiPageRequest)(nil),        // 11: calaba.v1.UpdateWikiPageRequest
-	(*WikiPathResponse)(nil),             // 12: calaba.v1.WikiPathResponse
-	(*WikiPageInfo)(nil),                 // 13: calaba.v1.WikiPageInfo
-	(*WikiPageInfoResponse)(nil),         // 14: calaba.v1.WikiPageInfoResponse
-	(*EmptyWikiTrashResponse)(nil),       // 15: calaba.v1.EmptyWikiTrashResponse
-	(*WikiPermissionsResponse)(nil),      // 16: calaba.v1.WikiPermissionsResponse
-	(*UpdateWikiPermissionsRequest)(nil), // 17: calaba.v1.UpdateWikiPermissionsRequest
-	(*CreateWikiLinkRequest)(nil),        // 18: calaba.v1.CreateWikiLinkRequest
-	(*WikiLinkResponse)(nil),             // 19: calaba.v1.WikiLinkResponse
-	(*WikiVersionsResponse)(nil),         // 20: calaba.v1.WikiVersionsResponse
-	(*WikiActivityPage)(nil),             // 21: calaba.v1.WikiActivityPage
-	(*WikiSettings)(nil),                 // 22: calaba.v1.WikiSettings
-	(*PublicWikiPageRef)(nil),            // 23: calaba.v1.PublicWikiPageRef
-	(*PublicWikiPage)(nil),               // 24: calaba.v1.PublicWikiPage
-	(*WikiAccessLevel)(nil),              // 25: calaba.v1.WikiAccessLevel
-	(*WikiAccessLevels)(nil),             // 26: calaba.v1.WikiAccessLevels
-	(*WikiPageUpsert)(nil),               // 27: calaba.v1.WikiPageUpsert
-	(*WikiPageRemove)(nil),               // 28: calaba.v1.WikiPageRemove
-	(*WikiSubscriber)(nil),               // 29: calaba.v1.WikiSubscriber
-	(*WikiSubscribersResponse)(nil),      // 30: calaba.v1.WikiSubscribersResponse
-	(*WikiNoticeEntry)(nil),              // 31: calaba.v1.WikiNoticeEntry
-	(*ListWikiNoticesResponse)(nil),      // 32: calaba.v1.ListWikiNoticesResponse
-	(*WikiPageSubscribersUpdate)(nil),    // 33: calaba.v1.WikiPageSubscribersUpdate
-	(*WikiPageNotice)(nil),               // 34: calaba.v1.WikiPageNotice
-	(*timestamppb.Timestamp)(nil),        // 35: google.protobuf.Timestamp
-	(*FileMeta)(nil),                     // 36: calaba.v1.FileMeta
-	(PermissionTargetType)(0),            // 37: calaba.v1.PermissionTargetType
-	(*structpb.Struct)(nil),              // 38: google.protobuf.Struct
+	(WikiPageCommentAction)(0),           // 2: calaba.v1.WikiPageCommentAction
+	(WikiPageCommentNoticeKind)(0),       // 3: calaba.v1.WikiPageCommentNoticeKind
+	(*WikiLink)(nil),                     // 4: calaba.v1.WikiLink
+	(*WikiPage)(nil),                     // 5: calaba.v1.WikiPage
+	(*WikiPermissionEntry)(nil),          // 6: calaba.v1.WikiPermissionEntry
+	(*WikiVersion)(nil),                  // 7: calaba.v1.WikiVersion
+	(*WikiActivity)(nil),                 // 8: calaba.v1.WikiActivity
+	(*ListWikiPagesResponse)(nil),        // 9: calaba.v1.ListWikiPagesResponse
+	(*CreateWikiPageRequest)(nil),        // 10: calaba.v1.CreateWikiPageRequest
+	(*WikiPageResponse)(nil),             // 11: calaba.v1.WikiPageResponse
+	(*WikiPageContentResponse)(nil),      // 12: calaba.v1.WikiPageContentResponse
+	(*UpdateWikiPageRequest)(nil),        // 13: calaba.v1.UpdateWikiPageRequest
+	(*WikiPathResponse)(nil),             // 14: calaba.v1.WikiPathResponse
+	(*WikiPageInfo)(nil),                 // 15: calaba.v1.WikiPageInfo
+	(*WikiPageInfoResponse)(nil),         // 16: calaba.v1.WikiPageInfoResponse
+	(*EmptyWikiTrashResponse)(nil),       // 17: calaba.v1.EmptyWikiTrashResponse
+	(*WikiPermissionsResponse)(nil),      // 18: calaba.v1.WikiPermissionsResponse
+	(*UpdateWikiPermissionsRequest)(nil), // 19: calaba.v1.UpdateWikiPermissionsRequest
+	(*CreateWikiLinkRequest)(nil),        // 20: calaba.v1.CreateWikiLinkRequest
+	(*WikiLinkResponse)(nil),             // 21: calaba.v1.WikiLinkResponse
+	(*WikiVersionsResponse)(nil),         // 22: calaba.v1.WikiVersionsResponse
+	(*WikiActivityPage)(nil),             // 23: calaba.v1.WikiActivityPage
+	(*WikiSettings)(nil),                 // 24: calaba.v1.WikiSettings
+	(*PublicWikiPageRef)(nil),            // 25: calaba.v1.PublicWikiPageRef
+	(*PublicWikiPage)(nil),               // 26: calaba.v1.PublicWikiPage
+	(*WikiAccessLevel)(nil),              // 27: calaba.v1.WikiAccessLevel
+	(*WikiAccessLevels)(nil),             // 28: calaba.v1.WikiAccessLevels
+	(*WikiPageUpsert)(nil),               // 29: calaba.v1.WikiPageUpsert
+	(*WikiPageRemove)(nil),               // 30: calaba.v1.WikiPageRemove
+	(*WikiSubscriber)(nil),               // 31: calaba.v1.WikiSubscriber
+	(*WikiSubscribersResponse)(nil),      // 32: calaba.v1.WikiSubscribersResponse
+	(*WikiNoticeEntry)(nil),              // 33: calaba.v1.WikiNoticeEntry
+	(*ListWikiNoticesResponse)(nil),      // 34: calaba.v1.ListWikiNoticesResponse
+	(*WikiPageSubscribersUpdate)(nil),    // 35: calaba.v1.WikiPageSubscribersUpdate
+	(*WikiPageNotice)(nil),               // 36: calaba.v1.WikiPageNotice
+	(*WikiPageComment)(nil),              // 37: calaba.v1.WikiPageComment
+	(*ListWikiPageCommentsResponse)(nil), // 38: calaba.v1.ListWikiPageCommentsResponse
+	(*CreateWikiPageCommentRequest)(nil), // 39: calaba.v1.CreateWikiPageCommentRequest
+	(*UpdateWikiPageCommentRequest)(nil), // 40: calaba.v1.UpdateWikiPageCommentRequest
+	(*WikiPageCommentResponse)(nil),      // 41: calaba.v1.WikiPageCommentResponse
+	(*PublicWikiComment)(nil),            // 42: calaba.v1.PublicWikiComment
+	(*PublicWikiCommentsResponse)(nil),   // 43: calaba.v1.PublicWikiCommentsResponse
+	(*WikiPageCommentsUpdate)(nil),       // 44: calaba.v1.WikiPageCommentsUpdate
+	(*WikiPageCommentNotice)(nil),        // 45: calaba.v1.WikiPageCommentNotice
+	(*timestamppb.Timestamp)(nil),        // 46: google.protobuf.Timestamp
+	(*FileMeta)(nil),                     // 47: calaba.v1.FileMeta
+	(PermissionTargetType)(0),            // 48: calaba.v1.PermissionTargetType
+	(*structpb.Struct)(nil),              // 49: google.protobuf.Struct
 }
 var file_calaba_v1_wiki_proto_depIdxs = []int32{
-	35, // 0: calaba.v1.WikiLink.expires_at:type_name -> google.protobuf.Timestamp
-	35, // 1: calaba.v1.WikiLink.created_at:type_name -> google.protobuf.Timestamp
-	36, // 2: calaba.v1.WikiPage.cover:type_name -> calaba.v1.FileMeta
-	2,  // 3: calaba.v1.WikiPage.link:type_name -> calaba.v1.WikiLink
-	35, // 4: calaba.v1.WikiPage.updated_at:type_name -> google.protobuf.Timestamp
-	35, // 5: calaba.v1.WikiPage.trashed_at:type_name -> google.protobuf.Timestamp
-	35, // 6: calaba.v1.WikiPage.created_at:type_name -> google.protobuf.Timestamp
-	37, // 7: calaba.v1.WikiPermissionEntry.target_type:type_name -> calaba.v1.PermissionTargetType
-	35, // 8: calaba.v1.WikiVersion.created_at:type_name -> google.protobuf.Timestamp
+	46, // 0: calaba.v1.WikiLink.expires_at:type_name -> google.protobuf.Timestamp
+	46, // 1: calaba.v1.WikiLink.created_at:type_name -> google.protobuf.Timestamp
+	47, // 2: calaba.v1.WikiPage.cover:type_name -> calaba.v1.FileMeta
+	4,  // 3: calaba.v1.WikiPage.link:type_name -> calaba.v1.WikiLink
+	46, // 4: calaba.v1.WikiPage.updated_at:type_name -> google.protobuf.Timestamp
+	46, // 5: calaba.v1.WikiPage.trashed_at:type_name -> google.protobuf.Timestamp
+	46, // 6: calaba.v1.WikiPage.created_at:type_name -> google.protobuf.Timestamp
+	48, // 7: calaba.v1.WikiPermissionEntry.target_type:type_name -> calaba.v1.PermissionTargetType
+	46, // 8: calaba.v1.WikiVersion.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 9: calaba.v1.WikiActivity.kind:type_name -> calaba.v1.WikiActivityKind
-	38, // 10: calaba.v1.WikiActivity.before:type_name -> google.protobuf.Struct
-	38, // 11: calaba.v1.WikiActivity.after:type_name -> google.protobuf.Struct
-	35, // 12: calaba.v1.WikiActivity.created_at:type_name -> google.protobuf.Timestamp
-	3,  // 13: calaba.v1.ListWikiPagesResponse.pages:type_name -> calaba.v1.WikiPage
-	3,  // 14: calaba.v1.WikiPageResponse.page:type_name -> calaba.v1.WikiPage
-	3,  // 15: calaba.v1.WikiPageContentResponse.page:type_name -> calaba.v1.WikiPage
-	3,  // 16: calaba.v1.WikiPathResponse.pages:type_name -> calaba.v1.WikiPage
-	13, // 17: calaba.v1.WikiPageInfoResponse.pages:type_name -> calaba.v1.WikiPageInfo
-	4,  // 18: calaba.v1.WikiPermissionsResponse.entries:type_name -> calaba.v1.WikiPermissionEntry
-	4,  // 19: calaba.v1.UpdateWikiPermissionsRequest.entries:type_name -> calaba.v1.WikiPermissionEntry
-	35, // 20: calaba.v1.CreateWikiLinkRequest.expires_at:type_name -> google.protobuf.Timestamp
-	2,  // 21: calaba.v1.WikiLinkResponse.link:type_name -> calaba.v1.WikiLink
-	5,  // 22: calaba.v1.WikiVersionsResponse.versions:type_name -> calaba.v1.WikiVersion
-	6,  // 23: calaba.v1.WikiActivityPage.activities:type_name -> calaba.v1.WikiActivity
-	35, // 24: calaba.v1.PublicWikiPage.updated_at:type_name -> google.protobuf.Timestamp
-	23, // 25: calaba.v1.PublicWikiPage.children:type_name -> calaba.v1.PublicWikiPageRef
-	35, // 26: calaba.v1.PublicWikiPage.expires_at:type_name -> google.protobuf.Timestamp
-	4,  // 27: calaba.v1.WikiAccessLevel.overrides:type_name -> calaba.v1.WikiPermissionEntry
-	25, // 28: calaba.v1.WikiAccessLevels.levels:type_name -> calaba.v1.WikiAccessLevel
-	3,  // 29: calaba.v1.WikiPageUpsert.page:type_name -> calaba.v1.WikiPage
-	25, // 30: calaba.v1.WikiPageUpsert.access:type_name -> calaba.v1.WikiAccessLevel
-	25, // 31: calaba.v1.WikiPageUpsert.access_before:type_name -> calaba.v1.WikiAccessLevel
-	25, // 32: calaba.v1.WikiPageRemove.access:type_name -> calaba.v1.WikiAccessLevel
-	35, // 33: calaba.v1.WikiSubscriber.created_at:type_name -> google.protobuf.Timestamp
-	29, // 34: calaba.v1.WikiSubscribersResponse.subscribers:type_name -> calaba.v1.WikiSubscriber
+	49, // 10: calaba.v1.WikiActivity.before:type_name -> google.protobuf.Struct
+	49, // 11: calaba.v1.WikiActivity.after:type_name -> google.protobuf.Struct
+	46, // 12: calaba.v1.WikiActivity.created_at:type_name -> google.protobuf.Timestamp
+	5,  // 13: calaba.v1.ListWikiPagesResponse.pages:type_name -> calaba.v1.WikiPage
+	5,  // 14: calaba.v1.WikiPageResponse.page:type_name -> calaba.v1.WikiPage
+	5,  // 15: calaba.v1.WikiPageContentResponse.page:type_name -> calaba.v1.WikiPage
+	5,  // 16: calaba.v1.WikiPathResponse.pages:type_name -> calaba.v1.WikiPage
+	15, // 17: calaba.v1.WikiPageInfoResponse.pages:type_name -> calaba.v1.WikiPageInfo
+	6,  // 18: calaba.v1.WikiPermissionsResponse.entries:type_name -> calaba.v1.WikiPermissionEntry
+	6,  // 19: calaba.v1.UpdateWikiPermissionsRequest.entries:type_name -> calaba.v1.WikiPermissionEntry
+	46, // 20: calaba.v1.CreateWikiLinkRequest.expires_at:type_name -> google.protobuf.Timestamp
+	4,  // 21: calaba.v1.WikiLinkResponse.link:type_name -> calaba.v1.WikiLink
+	7,  // 22: calaba.v1.WikiVersionsResponse.versions:type_name -> calaba.v1.WikiVersion
+	8,  // 23: calaba.v1.WikiActivityPage.activities:type_name -> calaba.v1.WikiActivity
+	46, // 24: calaba.v1.PublicWikiPage.updated_at:type_name -> google.protobuf.Timestamp
+	25, // 25: calaba.v1.PublicWikiPage.children:type_name -> calaba.v1.PublicWikiPageRef
+	46, // 26: calaba.v1.PublicWikiPage.expires_at:type_name -> google.protobuf.Timestamp
+	6,  // 27: calaba.v1.WikiAccessLevel.overrides:type_name -> calaba.v1.WikiPermissionEntry
+	27, // 28: calaba.v1.WikiAccessLevels.levels:type_name -> calaba.v1.WikiAccessLevel
+	5,  // 29: calaba.v1.WikiPageUpsert.page:type_name -> calaba.v1.WikiPage
+	27, // 30: calaba.v1.WikiPageUpsert.access:type_name -> calaba.v1.WikiAccessLevel
+	27, // 31: calaba.v1.WikiPageUpsert.access_before:type_name -> calaba.v1.WikiAccessLevel
+	27, // 32: calaba.v1.WikiPageRemove.access:type_name -> calaba.v1.WikiAccessLevel
+	46, // 33: calaba.v1.WikiSubscriber.created_at:type_name -> google.protobuf.Timestamp
+	31, // 34: calaba.v1.WikiSubscribersResponse.subscribers:type_name -> calaba.v1.WikiSubscriber
 	1,  // 35: calaba.v1.WikiNoticeEntry.kind:type_name -> calaba.v1.WikiNoticeKind
-	35, // 36: calaba.v1.WikiNoticeEntry.created_at:type_name -> google.protobuf.Timestamp
-	31, // 37: calaba.v1.ListWikiNoticesResponse.entries:type_name -> calaba.v1.WikiNoticeEntry
-	25, // 38: calaba.v1.WikiPageSubscribersUpdate.access:type_name -> calaba.v1.WikiAccessLevel
-	31, // 39: calaba.v1.WikiPageNotice.entry:type_name -> calaba.v1.WikiNoticeEntry
-	40, // [40:40] is the sub-list for method output_type
-	40, // [40:40] is the sub-list for method input_type
-	40, // [40:40] is the sub-list for extension type_name
-	40, // [40:40] is the sub-list for extension extendee
-	0,  // [0:40] is the sub-list for field type_name
+	46, // 36: calaba.v1.WikiNoticeEntry.created_at:type_name -> google.protobuf.Timestamp
+	33, // 37: calaba.v1.ListWikiNoticesResponse.entries:type_name -> calaba.v1.WikiNoticeEntry
+	27, // 38: calaba.v1.WikiPageSubscribersUpdate.access:type_name -> calaba.v1.WikiAccessLevel
+	33, // 39: calaba.v1.WikiPageNotice.entry:type_name -> calaba.v1.WikiNoticeEntry
+	49, // 40: calaba.v1.WikiPageComment.anchor:type_name -> google.protobuf.Struct
+	46, // 41: calaba.v1.WikiPageComment.created_at:type_name -> google.protobuf.Timestamp
+	46, // 42: calaba.v1.WikiPageComment.edited_at:type_name -> google.protobuf.Timestamp
+	46, // 43: calaba.v1.WikiPageComment.resolved_at:type_name -> google.protobuf.Timestamp
+	37, // 44: calaba.v1.ListWikiPageCommentsResponse.comments:type_name -> calaba.v1.WikiPageComment
+	49, // 45: calaba.v1.CreateWikiPageCommentRequest.anchor:type_name -> google.protobuf.Struct
+	37, // 46: calaba.v1.WikiPageCommentResponse.comment:type_name -> calaba.v1.WikiPageComment
+	46, // 47: calaba.v1.PublicWikiComment.created_at:type_name -> google.protobuf.Timestamp
+	49, // 48: calaba.v1.PublicWikiComment.anchor:type_name -> google.protobuf.Struct
+	42, // 49: calaba.v1.PublicWikiCommentsResponse.comments:type_name -> calaba.v1.PublicWikiComment
+	2,  // 50: calaba.v1.WikiPageCommentsUpdate.action:type_name -> calaba.v1.WikiPageCommentAction
+	37, // 51: calaba.v1.WikiPageCommentsUpdate.root:type_name -> calaba.v1.WikiPageComment
+	37, // 52: calaba.v1.WikiPageCommentsUpdate.replies:type_name -> calaba.v1.WikiPageComment
+	27, // 53: calaba.v1.WikiPageCommentsUpdate.access:type_name -> calaba.v1.WikiAccessLevel
+	3,  // 54: calaba.v1.WikiPageCommentNotice.kind:type_name -> calaba.v1.WikiPageCommentNoticeKind
+	55, // [55:55] is the sub-list for method output_type
+	55, // [55:55] is the sub-list for method input_type
+	55, // [55:55] is the sub-list for extension type_name
+	55, // [55:55] is the sub-list for extension extendee
+	0,  // [0:55] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_wiki_proto_init() }
@@ -2800,13 +3691,14 @@ func file_calaba_v1_wiki_proto_init() {
 	file_calaba_v1_wiki_proto_msgTypes[8].OneofWrappers = []any{}
 	file_calaba_v1_wiki_proto_msgTypes[9].OneofWrappers = []any{}
 	file_calaba_v1_wiki_proto_msgTypes[15].OneofWrappers = []any{}
+	file_calaba_v1_wiki_proto_msgTypes[36].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_wiki_proto_rawDesc), len(file_calaba_v1_wiki_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   33,
+			NumEnums:      4,
+			NumMessages:   42,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

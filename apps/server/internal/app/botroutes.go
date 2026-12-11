@@ -463,6 +463,15 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/me/wiki-notices",
 	}},
 
+	{access: botDeny, why: "wiki page comments (CBF-302), like the canvas comments (ADR-0127 wave 4): people only — a comment is conversational, the bot SDK has nothing for it yet and a bot is never @mentioned in a comment; the page itself and its content stay botAllow above", routes: []string{
+		"GET /api/wiki/pages/{id}/comments",
+		"POST /api/wiki/pages/{id}/comments",
+		"PATCH /api/wiki/pages/{id}/comments/{cid}",
+		"DELETE /api/wiki/pages/{id}/comments/{cid}",
+		"POST /api/wiki/pages/{id}/comments/{cid}/resolve",
+		"POST /api/wiki/pages/{id}/comments/{cid}/unresolve",
+	}},
+
 	// ---------------------------------------------------------------- allow: opened by ADR-0109
 	// Closed on behalf of the owner (ADR-0106 §3 is not widened by ADR-0109).
 	{access: botDeny, why: "Canvas v1 (ADR-0126), its comments (ADR-0127 wave 4) and its public link (wave 5): people only — there is no bot SDK for it yet, the sync socket refuses bot tokens (4003) and a bot is never @mentioned on a canvas; the group becomes botAllow by the canvas bits like the Disk and the Wiki (ADR-0109) when bots get the Canvas", routes: []string{

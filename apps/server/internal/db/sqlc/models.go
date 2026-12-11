@@ -2490,6 +2490,22 @@ type WikiPage struct {
 	NotifiedSeq int64
 }
 
+type WikiPageComment struct {
+	ID         uuid.UUID
+	PageID     uuid.UUID
+	ParentID   *uuid.UUID
+	AuthorID   *uuid.UUID
+	Body       string
+	Anchor     []byte
+	Mentions   []uuid.UUID
+	Notified   []uuid.UUID
+	ResolvedAt *time.Time
+	ResolvedBy *uuid.UUID
+	CreatedAt  time.Time
+	EditedAt   *time.Time
+	UpdatedAt  time.Time
+}
+
 type WikiPageFile struct {
 	PageID    uuid.UUID
 	FileID    uuid.UUID

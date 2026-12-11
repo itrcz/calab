@@ -607,6 +607,7 @@ func New(d Deps) *App {
 	wikiSvc.PublicURL = d.Config.PublicAppURL
 	wikiSvc.LinkReadLimit = redisx.NewRateLimiter(d.Redis, "rl:wiki-link:", 60, 60)     // public page + state: 60 per minute per IP
 	wikiSvc.LinkFileLimit = redisx.NewRateLimiter(d.Redis, "rl:wiki-link-f:", 120, 120) // public pictures: 120 per minute per IP
+	wikiSvc.CommentLimit = redisx.NewRateLimiter(d.Redis, "rl:wiki-comment:", 20, 20)   // CBF-302: 20 at once, 20 per minute
 	allowed := d.Config.AllowedOrigins()
 	wikiSvc.EnableSync(d.Redis, authSvc, func(origin string, cookie bool) bool { return gateway.OriginAllowed(origin, cookie, allowed) }, wiki.SyncConfig{})
 	wikiSvc.Routes(mux, private)

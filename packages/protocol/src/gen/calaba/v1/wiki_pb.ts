@@ -16,7 +16,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/wiki.proto.
  */
 export const file_calaba_v1_wiki: GenFile = /*@__PURE__*/
-  fileDesc("ChRjYWxhYmEvdjEvd2lraS5wcm90bxIJY2FsYWJhLnYxIsYBCghXaWtpTGluaxIMCgRjb2RlGAEgASgJEhgKEGluY2x1ZGVfY2hpbGRyZW4YAiABKAgSLgoKZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKY3JlYXRlZF9ieRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgV2aWV3cxgGIAEoDRIPCgdwYWdlX2lkGAcgASgJIoMECghXaWtpUGFnZRIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSEQoJcGFyZW50X2lkGAMgASgJEg0KBXRpdGxlGAQgASgJEgwKBGljb24YBSABKAkSIgoFY292ZXIYBiABKAsyEy5jYWxhYmEudjEuRmlsZU1ldGESEAoIb3duZXJfaWQYByABKAkSEgoKcmVzdHJpY3RlZBgIIAEoCBIOCgZzaGFyZWQYCSABKAgSIQoEbGluaxgKIAEoCzITLmNhbGFiYS52MS5XaWtpTGluaxIPCgdwcmV2aWV3GAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnVwZGF0ZWRfYnkYDSABKAkSLgoKdHJhc2hlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHbXlfYml0cxgPIAEoBBIUCgxoYXNfY2hpbGRyZW4YECABKAgSLgoKY3JlYXRlZF9hdBgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcG9zaXRpb24YEiABKAUSEgoKdHJhc2hlZF9ieRgTIAEoCRIUCgx0cmFzaGVkX3Jvb3QYFCABKAgSEAoIZG9jX3NpemUYFSABKA0iewoTV2lraVBlcm1pc3Npb25FbnRyeRI0Cgt0YXJnZXRfdHlwZRgBIAEoDjIfLmNhbGFiYS52MS5QZXJtaXNzaW9uVGFyZ2V0VHlwZRIRCgl0YXJnZXRfaWQYAiABKAkSDQoFYWxsb3cYAyABKAQSDAoEZGVueRgEIAEoBCKfAQoLV2lraVZlcnNpb24SCgoCaWQYASABKAkSDwoHcGFnZV9pZBgCIAEoCRINCgV0aXRsZRgDIAEoCRISCgpwbGFpbl90ZXh0GAQgASgJEhIKCmF1dGhvcl9pZHMYBSADKAkSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEc2l6ZRgHIAEoDSKTAgoMV2lraUFjdGl2aXR5EgoKAmlkGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRIPCgdwYWdlX2lkGAMgASgJEhAKCGFjdG9yX2lkGAQgASgJEikKBGtpbmQYBSABKA4yGy5jYWxhYmEudjEuV2lraUFjdGl2aXR5S2luZBInCgZiZWZvcmUYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EiYKBWFmdGVyGAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpwYWdlX3RpdGxlGAkgASgJIlAKFUxpc3RXaWtpUGFnZXNSZXNwb25zZRIiCgVwYWdlcxgBIAMoCzITLmNhbGFiYS52MS5XaWtpUGFnZRITCgtuZXh0X2N1cnNvchgCIAEoCSJHChVDcmVhdGVXaWtpUGFnZVJlcXVlc3QSEQoJcGFyZW50X2lkGAEgASgJEg0KBXRpdGxlGAIgASgJEgwKBGljb24YAyABKAkiNQoQV2lraVBhZ2VSZXNwb25zZRIhCgRwYWdlGAEgASgLMhMuY2FsYWJhLnYxLldpa2lQYWdlInQKF1dpa2lQYWdlQ29udGVudFJlc3BvbnNlEiEKBHBhZ2UYASABKAsyEy5jYWxhYmEudjEuV2lraVBhZ2USFQoIbWFya2Rvd24YAiABKAlIAIgBARISCgpwbGFpbl90ZXh0GAMgASgJQgsKCV9tYXJrZG93biLxAQoVVXBkYXRlV2lraVBhZ2VSZXF1ZXN0EhIKBXRpdGxlGAEgASgJSACIAQESEQoEaWNvbhgCIAEoCUgBiAEBEhoKDWNvdmVyX2ZpbGVfaWQYAyABKAlIAogBARIWCglwYXJlbnRfaWQYBCABKAlIA4gBARIVCghwb3NpdGlvbhgFIAEoBUgEiAEBEhcKCnJlc3RyaWN0ZWQYBiABKAhIBYgBAUIICgZfdGl0bGVCBwoFX2ljb25CEAoOX2NvdmVyX2ZpbGVfaWRCDAoKX3BhcmVudF9pZEILCglfcG9zaXRpb25CDQoLX3Jlc3RyaWN0ZWQiNgoQV2lraVBhdGhSZXNwb25zZRIiCgVwYWdlcxgBIAMoCzITLmNhbGFiYS52MS5XaWtpUGFnZSJZCgxXaWtpUGFnZUluZm8SCgoCaWQYASABKAkSDwoHY2FuX3NlZRgCIAEoCBIPCgd0cmFzaGVkGAMgASgIEg0KBXRpdGxlGAQgASgJEgwKBGljb24YBSABKAkiPgoUV2lraVBhZ2VJbmZvUmVzcG9uc2USJgoFcGFnZXMYASADKAsyFy5jYWxhYmEudjEuV2lraVBhZ2VJbmZvIj4KFkVtcHR5V2lraVRyYXNoUmVzcG9uc2USDwoHZGVsZXRlZBgBIAEoDRITCgtmcmVlZF9ieXRlcxgCIAEoBCJeChdXaWtpUGVybWlzc2lvbnNSZXNwb25zZRIvCgdlbnRyaWVzGAEgAygLMh4uY2FsYWJhLnYxLldpa2lQZXJtaXNzaW9uRW50cnkSEgoKcmVzdHJpY3RlZBgCIAEoCCJ3ChxVcGRhdGVXaWtpUGVybWlzc2lvbnNSZXF1ZXN0Ei8KB2VudHJpZXMYASADKAsyHi5jYWxhYmEudjEuV2lraVBlcm1pc3Npb25FbnRyeRIXCgpyZXN0cmljdGVkGAIgASgISACIAQFCDQoLX3Jlc3RyaWN0ZWQiYQoVQ3JlYXRlV2lraUxpbmtSZXF1ZXN0Ei4KCmV4cGlyZXNfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhgKEGluY2x1ZGVfY2hpbGRyZW4YAiABKAgiQgoQV2lraUxpbmtSZXNwb25zZRIhCgRsaW5rGAEgASgLMhMuY2FsYWJhLnYxLldpa2lMaW5rEgsKA3VybBgCIAEoCSJVChRXaWtpVmVyc2lvbnNSZXNwb25zZRIoCgh2ZXJzaW9ucxgBIAMoCzIWLmNhbGFiYS52MS5XaWtpVmVyc2lvbhITCgtuZXh0X2N1cnNvchgCIAEoCSJUChBXaWtpQWN0aXZpdHlQYWdlEisKCmFjdGl2aXRpZXMYASADKAsyFy5jYWxhYmEudjEuV2lraUFjdGl2aXR5EhMKC25leHRfY3Vyc29yGAIgASgJIiIKDFdpa2lTZXR0aW5ncxISCgp0cmFzaF9kYXlzGAEgASgNIk8KEVB1YmxpY1dpa2lQYWdlUmVmEgoKAmlkGAEgASgJEhEKCXBhcmVudF9pZBgCIAEoCRINCgV0aXRsZRgDIAEoCRIMCgRpY29uGAQgASgJIvEBCg5QdWJsaWNXaWtpUGFnZRIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIMCgRpY29uGAMgASgJEhUKDWNvdmVyX2ZpbGVfaWQYBCABKAkSLgoKdXBkYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoIY2hpbGRyZW4YBiADKAsyHC5jYWxhYmEudjEuUHVibGljV2lraVBhZ2VSZWYSLgoKZXhwaXJlc19hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHcm9vdF9pZBgIIAEoCSJqCg9XaWtpQWNjZXNzTGV2ZWwSEgoKcmVzdHJpY3RlZBgBIAEoCBIQCghvd25lcl9pZBgCIAEoCRIxCglvdmVycmlkZXMYAyADKAsyHi5jYWxhYmEudjEuV2lraVBlcm1pc3Npb25FbnRyeSI+ChBXaWtpQWNjZXNzTGV2ZWxzEioKBmxldmVscxgBIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwiqAEKDldpa2lQYWdlVXBzZXJ0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIhCgRwYWdlGAIgASgLMhMuY2FsYWJhLnYxLldpa2lQYWdlEioKBmFjY2VzcxgDIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwSMQoNYWNjZXNzX2JlZm9yZRgEIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwidgoOV2lraVBhZ2VSZW1vdmUSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3BhZ2VfaWQYAiABKAkSEQoJcGFyZW50X2lkGAMgASgJEioKBmFjY2VzcxgEIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwiYwoOV2lraVN1YnNjcmliZXISDwoHdXNlcl9pZBgBIAEoCRIQCghhZGRlZF9ieRgCIAEoCRIuCgpjcmVhdGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJJChdXaWtpU3Vic2NyaWJlcnNSZXNwb25zZRIuCgtzdWJzY3JpYmVycxgBIAMoCzIZLmNhbGFiYS52MS5XaWtpU3Vic2NyaWJlciLTAQoPV2lraU5vdGljZUVudHJ5EgoKAmlkGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRIPCgdwYWdlX2lkGAMgASgJEhIKCnBhZ2VfdGl0bGUYBCABKAkSJwoEa2luZBgFIAEoDjIZLmNhbGFiYS52MS5XaWtpTm90aWNlS2luZBIQCghhY3Rvcl9pZBgGIAEoCRIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZ1bnJlYWQYCCABKAgibQoXTGlzdFdpa2lOb3RpY2VzUmVzcG9uc2USKwoHZW50cmllcxgBIAMoCzIaLmNhbGFiYS52MS5XaWtpTm90aWNlRW50cnkSEwoLbmV4dF9iZWZvcmUYAiABKAkSEAoIaGFzX21vcmUYAyABKAgihgEKGVdpa2lQYWdlU3Vic2NyaWJlcnNVcGRhdGUSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3BhZ2VfaWQYAiABKAkSFgoOc3Vic2NyaWJlcl9pZHMYAyADKAkSKgoGYWNjZXNzGAQgAygLMhouY2FsYWJhLnYxLldpa2lBY2Nlc3NMZXZlbCI7Cg5XaWtpUGFnZU5vdGljZRIpCgVlbnRyeRgBIAEoCzIaLmNhbGFiYS52MS5XaWtpTm90aWNlRW50cnkqqAMKEFdpa2lBY3Rpdml0eUtpbmQSIgoeV0lLSV9BQ1RJVklUWV9LSU5EX1VOU1BFQ0lGSUVEEAASHQoZV0lLSV9BQ1RJVklUWV9LSU5EX0NSRUFURRABEh0KGVdJS0lfQUNUSVZJVFlfS0lORF9SRU5BTUUQAhIbChdXSUtJX0FDVElWSVRZX0tJTkRfTU9WRRADEhwKGFdJS0lfQUNUSVZJVFlfS0lORF9TSEFSRRAEEh4KGldJS0lfQUNUSVZJVFlfS0lORF9MSU5LX09OEAUSHwobV0lLSV9BQ1RJVklUWV9LSU5EX0xJTktfT0ZGEAYSHAoYV0lLSV9BQ1RJVklUWV9LSU5EX1RSQVNIEAcSHgoaV0lLSV9BQ1RJVklUWV9LSU5EX1JFU1RPUkUQCBIdChlXSUtJX0FDVElWSVRZX0tJTkRfREVMRVRFEAkSGwoXV0lLSV9BQ1RJVklUWV9LSU5EX0lDT04QChIcChhXSUtJX0FDVElWSVRZX0tJTkRfQ09WRVIQCxIeChpXSUtJX0FDVElWSVRZX0tJTkRfVkVSU0lPThAMKo8BCg5XaWtpTm90aWNlS2luZBIgChxXSUtJX05PVElDRV9LSU5EX1VOU1BFQ0lGSUVEEAASHAoYV0lLSV9OT1RJQ0VfS0lORF9DSEFOR0VEEAESHAoYV0lLSV9OT1RJQ0VfS0lORF9ERUxFVEVEEAISHwobV0lLSV9OT1RJQ0VfS0lORF9TVUJTQ1JJQkVEEANClwEKDWNvbS5jYWxhYmEudjFCCVdpa2lQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp, file_calaba_v1_file, file_calaba_v1_room]);
+  fileDesc("ChRjYWxhYmEvdjEvd2lraS5wcm90bxIJY2FsYWJhLnYxIsYBCghXaWtpTGluaxIMCgRjb2RlGAEgASgJEhgKEGluY2x1ZGVfY2hpbGRyZW4YAiABKAgSLgoKZXhwaXJlc19hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEgoKY3JlYXRlZF9ieRgEIAEoCRIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgV2aWV3cxgGIAEoDRIPCgdwYWdlX2lkGAcgASgJIoMECghXaWtpUGFnZRIKCgJpZBgBIAEoCRIUCgx3b3Jrc3BhY2VfaWQYAiABKAkSEQoJcGFyZW50X2lkGAMgASgJEg0KBXRpdGxlGAQgASgJEgwKBGljb24YBSABKAkSIgoFY292ZXIYBiABKAsyEy5jYWxhYmEudjEuRmlsZU1ldGESEAoIb3duZXJfaWQYByABKAkSEgoKcmVzdHJpY3RlZBgIIAEoCBIOCgZzaGFyZWQYCSABKAgSIQoEbGluaxgKIAEoCzITLmNhbGFiYS52MS5XaWtpTGluaxIPCgdwcmV2aWV3GAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCnVwZGF0ZWRfYnkYDSABKAkSLgoKdHJhc2hlZF9hdBgOIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHbXlfYml0cxgPIAEoBBIUCgxoYXNfY2hpbGRyZW4YECABKAgSLgoKY3JlYXRlZF9hdBgRIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcG9zaXRpb24YEiABKAUSEgoKdHJhc2hlZF9ieRgTIAEoCRIUCgx0cmFzaGVkX3Jvb3QYFCABKAgSEAoIZG9jX3NpemUYFSABKA0iewoTV2lraVBlcm1pc3Npb25FbnRyeRI0Cgt0YXJnZXRfdHlwZRgBIAEoDjIfLmNhbGFiYS52MS5QZXJtaXNzaW9uVGFyZ2V0VHlwZRIRCgl0YXJnZXRfaWQYAiABKAkSDQoFYWxsb3cYAyABKAQSDAoEZGVueRgEIAEoBCKfAQoLV2lraVZlcnNpb24SCgoCaWQYASABKAkSDwoHcGFnZV9pZBgCIAEoCRINCgV0aXRsZRgDIAEoCRISCgpwbGFpbl90ZXh0GAQgASgJEhIKCmF1dGhvcl9pZHMYBSADKAkSLgoKY3JlYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEc2l6ZRgHIAEoDSKTAgoMV2lraUFjdGl2aXR5EgoKAmlkGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRIPCgdwYWdlX2lkGAMgASgJEhAKCGFjdG9yX2lkGAQgASgJEikKBGtpbmQYBSABKA4yGy5jYWxhYmEudjEuV2lraUFjdGl2aXR5S2luZBInCgZiZWZvcmUYBiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EiYKBWFmdGVyGAcgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIuCgpjcmVhdGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBISCgpwYWdlX3RpdGxlGAkgASgJIlAKFUxpc3RXaWtpUGFnZXNSZXNwb25zZRIiCgVwYWdlcxgBIAMoCzITLmNhbGFiYS52MS5XaWtpUGFnZRITCgtuZXh0X2N1cnNvchgCIAEoCSJHChVDcmVhdGVXaWtpUGFnZVJlcXVlc3QSEQoJcGFyZW50X2lkGAEgASgJEg0KBXRpdGxlGAIgASgJEgwKBGljb24YAyABKAkiNQoQV2lraVBhZ2VSZXNwb25zZRIhCgRwYWdlGAEgASgLMhMuY2FsYWJhLnYxLldpa2lQYWdlInQKF1dpa2lQYWdlQ29udGVudFJlc3BvbnNlEiEKBHBhZ2UYASABKAsyEy5jYWxhYmEudjEuV2lraVBhZ2USFQoIbWFya2Rvd24YAiABKAlIAIgBARISCgpwbGFpbl90ZXh0GAMgASgJQgsKCV9tYXJrZG93biLxAQoVVXBkYXRlV2lraVBhZ2VSZXF1ZXN0EhIKBXRpdGxlGAEgASgJSACIAQESEQoEaWNvbhgCIAEoCUgBiAEBEhoKDWNvdmVyX2ZpbGVfaWQYAyABKAlIAogBARIWCglwYXJlbnRfaWQYBCABKAlIA4gBARIVCghwb3NpdGlvbhgFIAEoBUgEiAEBEhcKCnJlc3RyaWN0ZWQYBiABKAhIBYgBAUIICgZfdGl0bGVCBwoFX2ljb25CEAoOX2NvdmVyX2ZpbGVfaWRCDAoKX3BhcmVudF9pZEILCglfcG9zaXRpb25CDQoLX3Jlc3RyaWN0ZWQiNgoQV2lraVBhdGhSZXNwb25zZRIiCgVwYWdlcxgBIAMoCzITLmNhbGFiYS52MS5XaWtpUGFnZSJZCgxXaWtpUGFnZUluZm8SCgoCaWQYASABKAkSDwoHY2FuX3NlZRgCIAEoCBIPCgd0cmFzaGVkGAMgASgIEg0KBXRpdGxlGAQgASgJEgwKBGljb24YBSABKAkiPgoUV2lraVBhZ2VJbmZvUmVzcG9uc2USJgoFcGFnZXMYASADKAsyFy5jYWxhYmEudjEuV2lraVBhZ2VJbmZvIj4KFkVtcHR5V2lraVRyYXNoUmVzcG9uc2USDwoHZGVsZXRlZBgBIAEoDRITCgtmcmVlZF9ieXRlcxgCIAEoBCJeChdXaWtpUGVybWlzc2lvbnNSZXNwb25zZRIvCgdlbnRyaWVzGAEgAygLMh4uY2FsYWJhLnYxLldpa2lQZXJtaXNzaW9uRW50cnkSEgoKcmVzdHJpY3RlZBgCIAEoCCJ3ChxVcGRhdGVXaWtpUGVybWlzc2lvbnNSZXF1ZXN0Ei8KB2VudHJpZXMYASADKAsyHi5jYWxhYmEudjEuV2lraVBlcm1pc3Npb25FbnRyeRIXCgpyZXN0cmljdGVkGAIgASgISACIAQFCDQoLX3Jlc3RyaWN0ZWQiYQoVQ3JlYXRlV2lraUxpbmtSZXF1ZXN0Ei4KCmV4cGlyZXNfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhgKEGluY2x1ZGVfY2hpbGRyZW4YAiABKAgiQgoQV2lraUxpbmtSZXNwb25zZRIhCgRsaW5rGAEgASgLMhMuY2FsYWJhLnYxLldpa2lMaW5rEgsKA3VybBgCIAEoCSJVChRXaWtpVmVyc2lvbnNSZXNwb25zZRIoCgh2ZXJzaW9ucxgBIAMoCzIWLmNhbGFiYS52MS5XaWtpVmVyc2lvbhITCgtuZXh0X2N1cnNvchgCIAEoCSJUChBXaWtpQWN0aXZpdHlQYWdlEisKCmFjdGl2aXRpZXMYASADKAsyFy5jYWxhYmEudjEuV2lraUFjdGl2aXR5EhMKC25leHRfY3Vyc29yGAIgASgJIiIKDFdpa2lTZXR0aW5ncxISCgp0cmFzaF9kYXlzGAEgASgNIk8KEVB1YmxpY1dpa2lQYWdlUmVmEgoKAmlkGAEgASgJEhEKCXBhcmVudF9pZBgCIAEoCRINCgV0aXRsZRgDIAEoCRIMCgRpY29uGAQgASgJIvEBCg5QdWJsaWNXaWtpUGFnZRIKCgJpZBgBIAEoCRINCgV0aXRsZRgCIAEoCRIMCgRpY29uGAMgASgJEhUKDWNvdmVyX2ZpbGVfaWQYBCABKAkSLgoKdXBkYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoIY2hpbGRyZW4YBiADKAsyHC5jYWxhYmEudjEuUHVibGljV2lraVBhZ2VSZWYSLgoKZXhwaXJlc19hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHcm9vdF9pZBgIIAEoCSJqCg9XaWtpQWNjZXNzTGV2ZWwSEgoKcmVzdHJpY3RlZBgBIAEoCBIQCghvd25lcl9pZBgCIAEoCRIxCglvdmVycmlkZXMYAyADKAsyHi5jYWxhYmEudjEuV2lraVBlcm1pc3Npb25FbnRyeSI+ChBXaWtpQWNjZXNzTGV2ZWxzEioKBmxldmVscxgBIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwiqAEKDldpa2lQYWdlVXBzZXJ0EhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIhCgRwYWdlGAIgASgLMhMuY2FsYWJhLnYxLldpa2lQYWdlEioKBmFjY2VzcxgDIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwSMQoNYWNjZXNzX2JlZm9yZRgEIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwidgoOV2lraVBhZ2VSZW1vdmUSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3BhZ2VfaWQYAiABKAkSEQoJcGFyZW50X2lkGAMgASgJEioKBmFjY2VzcxgEIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwiYwoOV2lraVN1YnNjcmliZXISDwoHdXNlcl9pZBgBIAEoCRIQCghhZGRlZF9ieRgCIAEoCRIuCgpjcmVhdGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJJChdXaWtpU3Vic2NyaWJlcnNSZXNwb25zZRIuCgtzdWJzY3JpYmVycxgBIAMoCzIZLmNhbGFiYS52MS5XaWtpU3Vic2NyaWJlciLTAQoPV2lraU5vdGljZUVudHJ5EgoKAmlkGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRIPCgdwYWdlX2lkGAMgASgJEhIKCnBhZ2VfdGl0bGUYBCABKAkSJwoEa2luZBgFIAEoDjIZLmNhbGFiYS52MS5XaWtpTm90aWNlS2luZBIQCghhY3Rvcl9pZBgGIAEoCRIuCgpjcmVhdGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZ1bnJlYWQYCCABKAgibQoXTGlzdFdpa2lOb3RpY2VzUmVzcG9uc2USKwoHZW50cmllcxgBIAMoCzIaLmNhbGFiYS52MS5XaWtpTm90aWNlRW50cnkSEwoLbmV4dF9iZWZvcmUYAiABKAkSEAoIaGFzX21vcmUYAyABKAgihgEKGVdpa2lQYWdlU3Vic2NyaWJlcnNVcGRhdGUSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3BhZ2VfaWQYAiABKAkSFgoOc3Vic2NyaWJlcl9pZHMYAyADKAkSKgoGYWNjZXNzGAQgAygLMhouY2FsYWJhLnYxLldpa2lBY2Nlc3NMZXZlbCI7Cg5XaWtpUGFnZU5vdGljZRIpCgVlbnRyeRgBIAEoCzIaLmNhbGFiYS52MS5XaWtpTm90aWNlRW50cnki1AIKD1dpa2lQYWdlQ29tbWVudBIKCgJpZBgBIAEoCRIPCgdwYWdlX2lkGAIgASgJEhEKCWF1dGhvcl9pZBgDIAEoCRIRCglwYXJlbnRfaWQYBCABKAkSDAoEYm9keRgFIAEoCRIQCghtZW50aW9ucxgGIAMoCRInCgZhbmNob3IYByABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhAKCHJlc29sdmVkGAggASgIEhMKC3Jlc29sdmVkX2J5GAkgASgJEi4KCmNyZWF0ZWRfYXQYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi0KCWVkaXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLcmVzb2x2ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIncKHExpc3RXaWtpUGFnZUNvbW1lbnRzUmVzcG9uc2USLAoIY29tbWVudHMYASADKAsyGi5jYWxhYmEudjEuV2lraVBhZ2VDb21tZW50EhMKC25leHRfY3Vyc29yGAIgASgJEhQKDG9wZW5fdGhyZWFkcxgDIAEoDSJoChxDcmVhdGVXaWtpUGFnZUNvbW1lbnRSZXF1ZXN0EgwKBGJvZHkYASABKAkSEQoJcGFyZW50X2lkGAIgASgJEicKBmFuY2hvchgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiOgocVXBkYXRlV2lraVBhZ2VDb21tZW50UmVxdWVzdBIRCgRib2R5GAEgASgJSACIAQFCBwoFX2JvZHkiRgoXV2lraVBhZ2VDb21tZW50UmVzcG9uc2USKwoHY29tbWVudBgBIAEoCzIaLmNhbGFiYS52MS5XaWtpUGFnZUNvbW1lbnQiwAEKEVB1YmxpY1dpa2lDb21tZW50EgoKAmlkGAEgASgJEhEKCXBhcmVudF9pZBgCIAEoCRITCgthdXRob3JfbmFtZRgDIAEoCRIMCgRib2R5GAQgASgJEhAKCHJlc29sdmVkGAUgASgIEi4KCmNyZWF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEicKBmFuY2hvchgHIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiTAoaUHVibGljV2lraUNvbW1lbnRzUmVzcG9uc2USLgoIY29tbWVudHMYASADKAsyHC5jYWxhYmEudjEuUHVibGljV2lraUNvbW1lbnQihQIKFldpa2lQYWdlQ29tbWVudHNVcGRhdGUSFAoMd29ya3NwYWNlX2lkGAEgASgJEg8KB3BhZ2VfaWQYAiABKAkSMAoGYWN0aW9uGAMgASgOMiAuY2FsYWJhLnYxLldpa2lQYWdlQ29tbWVudEFjdGlvbhIoCgRyb290GAQgASgLMhouY2FsYWJhLnYxLldpa2lQYWdlQ29tbWVudBIrCgdyZXBsaWVzGAUgAygLMhouY2FsYWJhLnYxLldpa2lQYWdlQ29tbWVudBIPCgdyb290X2lkGAYgASgJEioKBmFjY2VzcxgHIAMoCzIaLmNhbGFiYS52MS5XaWtpQWNjZXNzTGV2ZWwizQEKFVdpa2lQYWdlQ29tbWVudE5vdGljZRIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHcGFnZV9pZBgCIAEoCRISCgpwYWdlX3RpdGxlGAMgASgJEhIKCmNvbW1lbnRfaWQYBCABKAkSEQoJdGhyZWFkX2lkGAUgASgJEhAKCGFjdG9yX2lkGAYgASgJEgwKBHRleHQYByABKAkSMgoEa2luZBgIIAEoDjIkLmNhbGFiYS52MS5XaWtpUGFnZUNvbW1lbnROb3RpY2VLaW5kKqgDChBXaWtpQWN0aXZpdHlLaW5kEiIKHldJS0lfQUNUSVZJVFlfS0lORF9VTlNQRUNJRklFRBAAEh0KGVdJS0lfQUNUSVZJVFlfS0lORF9DUkVBVEUQARIdChlXSUtJX0FDVElWSVRZX0tJTkRfUkVOQU1FEAISGwoXV0lLSV9BQ1RJVklUWV9LSU5EX01PVkUQAxIcChhXSUtJX0FDVElWSVRZX0tJTkRfU0hBUkUQBBIeChpXSUtJX0FDVElWSVRZX0tJTkRfTElOS19PThAFEh8KG1dJS0lfQUNUSVZJVFlfS0lORF9MSU5LX09GRhAGEhwKGFdJS0lfQUNUSVZJVFlfS0lORF9UUkFTSBAHEh4KGldJS0lfQUNUSVZJVFlfS0lORF9SRVNUT1JFEAgSHQoZV0lLSV9BQ1RJVklUWV9LSU5EX0RFTEVURRAJEhsKF1dJS0lfQUNUSVZJVFlfS0lORF9JQ09OEAoSHAoYV0lLSV9BQ1RJVklUWV9LSU5EX0NPVkVSEAsSHgoaV0lLSV9BQ1RJVklUWV9LSU5EX1ZFUlNJT04QDCqPAQoOV2lraU5vdGljZUtpbmQSIAocV0lLSV9OT1RJQ0VfS0lORF9VTlNQRUNJRklFRBAAEhwKGFdJS0lfTk9USUNFX0tJTkRfQ0hBTkdFRBABEhwKGFdJS0lfTk9USUNFX0tJTkRfREVMRVRFRBACEh8KG1dJS0lfTk9USUNFX0tJTkRfU1VCU0NSSUJFRBADKosBChVXaWtpUGFnZUNvbW1lbnRBY3Rpb24SKAokV0lLSV9QQUdFX0NPTU1FTlRfQUNUSU9OX1VOU1BFQ0lGSUVEEAASIwofV0lLSV9QQUdFX0NPTU1FTlRfQUNUSU9OX1VQU0VSVBABEiMKH1dJS0lfUEFHRV9DT01NRU5UX0FDVElPTl9ERUxFVEUQAirKAQoZV2lraVBhZ2VDb21tZW50Tm90aWNlS2luZBItCilXSUtJX1BBR0VfQ09NTUVOVF9OT1RJQ0VfS0lORF9VTlNQRUNJRklFRBAAEikKJVdJS0lfUEFHRV9DT01NRU5UX05PVElDRV9LSU5EX01FTlRJT04QARInCiNXSUtJX1BBR0VfQ09NTUVOVF9OT1RJQ0VfS0lORF9SRVBMWRACEioKJldJS0lfUEFHRV9DT01NRU5UX05PVElDRV9LSU5EX1JFU09MVkVEEANClwEKDWNvbS5jYWxhYmEudjFCCVdpa2lQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp, file_calaba_v1_file, file_calaba_v1_room]);
 
 /**
  * The public link of a page (ADR-0096 §6). Anyone with the code reads the page without signing
@@ -1256,6 +1256,388 @@ export const WikiPageNoticeSchema: GenMessage<WikiPageNotice> = /*@__PURE__*/
   messageDesc(file_calaba_v1_wiki, 32);
 
 /**
+ * A comment. A root carries the anchor and the resolution; a reply has parent_id.
+ *
+ * @generated from message calaba.v1.WikiPageComment
+ */
+export type WikiPageComment = Message<"calaba.v1.WikiPageComment"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string page_id = 2;
+   */
+  pageId: string;
+
+  /**
+   * empty after the account is gone
+   *
+   * @generated from field: string author_id = 3;
+   */
+  authorId: string;
+
+  /**
+   * the root of the thread; empty for a root
+   *
+   * @generated from field: string parent_id = 4;
+   */
+  parentId: string;
+
+  /**
+   * markdown-lite, mentions as "@<user_id>"
+   *
+   * @generated from field: string body = 5;
+   */
+  body: string;
+
+  /**
+   * the mentioned members the server accepted
+   *
+   * @generated from field: repeated string mentions = 6;
+   */
+  mentions: string[];
+
+  /**
+   * Roots only: {v: "1", start: "<base64 Yjs RelativePosition>", end: "<...>"} — what the
+   * commenting client serialized (lib/wiki/commentAnchor.ts); the server stores it as is.
+   *
+   * @generated from field: google.protobuf.Struct anchor = 7;
+   */
+  anchor?: JsonObject | undefined;
+
+  /**
+   * roots only
+   *
+   * @generated from field: bool resolved = 8;
+   */
+  resolved: boolean;
+
+  /**
+   * @generated from field: string resolved_by = 9;
+   */
+  resolvedBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 10;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * set after an edit of the body
+   *
+   * @generated from field: google.protobuf.Timestamp edited_at = 11;
+   */
+  editedAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp resolved_at = 12;
+   */
+  resolvedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message calaba.v1.WikiPageComment.
+ * Use `create(WikiPageCommentSchema)` to create a new message.
+ */
+export const WikiPageCommentSchema: GenMessage<WikiPageComment> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_wiki, 33);
+
+/**
+ * GET /api/wiki/pages/{id}/comments?resolved=all|open&cursor=&limit= — a page of threads, the
+ * oldest first: up to limit roots (1..100, default 50; resolved=open leaves the resolved ones
+ * out), each root followed by all its replies. open_threads counts the page's open threads.
+ *
+ * @generated from message calaba.v1.ListWikiPageCommentsResponse
+ */
+export type ListWikiPageCommentsResponse = Message<"calaba.v1.ListWikiPageCommentsResponse"> & {
+  /**
+   * @generated from field: repeated calaba.v1.WikiPageComment comments = 1;
+   */
+  comments: WikiPageComment[];
+
+  /**
+   * @generated from field: string next_cursor = 2;
+   */
+  nextCursor: string;
+
+  /**
+   * @generated from field: uint32 open_threads = 3;
+   */
+  openThreads: number;
+};
+
+/**
+ * Describes the message calaba.v1.ListWikiPageCommentsResponse.
+ * Use `create(ListWikiPageCommentsResponseSchema)` to create a new message.
+ */
+export const ListWikiPageCommentsResponseSchema: GenMessage<ListWikiPageCommentsResponse> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_wiki, 34);
+
+/**
+ * POST /api/wiki/pages/{id}/comments — a root (anchor set) or a reply (parent_id set; a reply to
+ * a reply goes to the root).
+ *
+ * @generated from message calaba.v1.CreateWikiPageCommentRequest
+ */
+export type CreateWikiPageCommentRequest = Message<"calaba.v1.CreateWikiPageCommentRequest"> & {
+  /**
+   * @generated from field: string body = 1;
+   */
+  body: string;
+
+  /**
+   * @generated from field: string parent_id = 2;
+   */
+  parentId: string;
+
+  /**
+   * roots only, required
+   *
+   * @generated from field: google.protobuf.Struct anchor = 3;
+   */
+  anchor?: JsonObject | undefined;
+};
+
+/**
+ * Describes the message calaba.v1.CreateWikiPageCommentRequest.
+ * Use `create(CreateWikiPageCommentRequestSchema)` to create a new message.
+ */
+export const CreateWikiPageCommentRequestSchema: GenMessage<CreateWikiPageCommentRequest> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_wiki, 35);
+
+/**
+ * PATCH /api/wiki/pages/{id}/comments/{cid} — the body of one's own comment (no time window);
+ * new mentions are notified.
+ *
+ * @generated from message calaba.v1.UpdateWikiPageCommentRequest
+ */
+export type UpdateWikiPageCommentRequest = Message<"calaba.v1.UpdateWikiPageCommentRequest"> & {
+  /**
+   * @generated from field: optional string body = 1;
+   */
+  body?: string | undefined;
+};
+
+/**
+ * Describes the message calaba.v1.UpdateWikiPageCommentRequest.
+ * Use `create(UpdateWikiPageCommentRequestSchema)` to create a new message.
+ */
+export const UpdateWikiPageCommentRequestSchema: GenMessage<UpdateWikiPageCommentRequest> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_wiki, 36);
+
+/**
+ * The answer of create / update / resolve / unresolve.
+ *
+ * @generated from message calaba.v1.WikiPageCommentResponse
+ */
+export type WikiPageCommentResponse = Message<"calaba.v1.WikiPageCommentResponse"> & {
+  /**
+   * @generated from field: calaba.v1.WikiPageComment comment = 1;
+   */
+  comment?: WikiPageComment | undefined;
+};
+
+/**
+ * Describes the message calaba.v1.WikiPageCommentResponse.
+ * Use `create(WikiPageCommentResponseSchema)` to create a new message.
+ */
+export const WikiPageCommentResponseSchema: GenMessage<WikiPageCommentResponse> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_wiki, 37);
+
+/**
+ * GET /api/public/wiki/{code}/comments[?page=] — the threads of a public page (anonymous,
+ * read-only, X-Robots-Tag: noindex): the same threads members see, with the authors' display
+ * names instead of ids (an anonymous reader has no member directory). Resolved ones included.
+ *
+ * @generated from message calaba.v1.PublicWikiComment
+ */
+export type PublicWikiComment = Message<"calaba.v1.PublicWikiComment"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string parent_id = 2;
+   */
+  parentId: string;
+
+  /**
+   * the display name at read time; «» after the account is gone
+   *
+   * @generated from field: string author_name = 3;
+   */
+  authorName: string;
+
+  /**
+   * @generated from field: string body = 4;
+   */
+  body: string;
+
+  /**
+   * @generated from field: bool resolved = 5;
+   */
+  resolved: boolean;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 6;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * the root's anchor, as everywhere (resolved client-side)
+   *
+   * @generated from field: google.protobuf.Struct anchor = 7;
+   */
+  anchor?: JsonObject | undefined;
+};
+
+/**
+ * Describes the message calaba.v1.PublicWikiComment.
+ * Use `create(PublicWikiCommentSchema)` to create a new message.
+ */
+export const PublicWikiCommentSchema: GenMessage<PublicWikiComment> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_wiki, 38);
+
+/**
+ * @generated from message calaba.v1.PublicWikiCommentsResponse
+ */
+export type PublicWikiCommentsResponse = Message<"calaba.v1.PublicWikiCommentsResponse"> & {
+  /**
+   * @generated from field: repeated calaba.v1.PublicWikiComment comments = 1;
+   */
+  comments: PublicWikiComment[];
+};
+
+/**
+ * Describes the message calaba.v1.PublicWikiCommentsResponse.
+ * Use `create(PublicWikiCommentsResponseSchema)` to create a new message.
+ */
+export const PublicWikiCommentsResponseSchema: GenMessage<PublicWikiCommentsResponse> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_wiki, 39);
+
+/**
+ * WIKI_PAGE_COMMENTS_UPDATE: a thread changed — the whole thread travels (the root with all its
+ * replies), the recipient replaces what it holds; to members with WIKI_VIEW on the page.
+ *
+ * @generated from message calaba.v1.WikiPageCommentsUpdate
+ */
+export type WikiPageCommentsUpdate = Message<"calaba.v1.WikiPageCommentsUpdate"> & {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: string page_id = 2;
+   */
+  pageId: string;
+
+  /**
+   * @generated from field: calaba.v1.WikiPageCommentAction action = 3;
+   */
+  action: WikiPageCommentAction;
+
+  /**
+   * UPSERT: the thread's root
+   *
+   * @generated from field: calaba.v1.WikiPageComment root = 4;
+   */
+  root?: WikiPageComment | undefined;
+
+  /**
+   * UPSERT: the root's replies, the oldest first
+   *
+   * @generated from field: repeated calaba.v1.WikiPageComment replies = 5;
+   */
+  replies: WikiPageComment[];
+
+  /**
+   * DELETE: the thread that is gone
+   *
+   * @generated from field: string root_id = 6;
+   */
+  rootId: string;
+
+  /**
+   * Server-internal routing, always empty for clients: the page's access chain.
+   *
+   * @generated from field: repeated calaba.v1.WikiAccessLevel access = 7;
+   */
+  access: WikiAccessLevel[];
+};
+
+/**
+ * Describes the message calaba.v1.WikiPageCommentsUpdate.
+ * Use `create(WikiPageCommentsUpdateSchema)` to create a new message.
+ */
+export const WikiPageCommentsUpdateSchema: GenMessage<WikiPageCommentsUpdate> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_wiki, 40);
+
+/**
+ * WIKI_PAGE_COMMENT_NOTICE: a comment addressed the recipient (user channel; a mention once per
+ * comment and person, never to the actor; by the recipient's workspace notification level and
+ * mute, like a canvas mention — notifications.CanvasMentionNotifies). text is the start of the
+ * comment (≤ 200 characters), empty when the recipient hides message text in notifications or
+ * the page is private (restricted somewhere on its chain). The client opens the page and the
+ * thread (scrolling to the anchor when it still resolves).
+ *
+ * @generated from message calaba.v1.WikiPageCommentNotice
+ */
+export type WikiPageCommentNotice = Message<"calaba.v1.WikiPageCommentNotice"> & {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: string page_id = 2;
+   */
+  pageId: string;
+
+  /**
+   * @generated from field: string page_title = 3;
+   */
+  pageTitle: string;
+
+  /**
+   * @generated from field: string comment_id = 4;
+   */
+  commentId: string;
+
+  /**
+   * the root (= comment_id for a root)
+   *
+   * @generated from field: string thread_id = 5;
+   */
+  threadId: string;
+
+  /**
+   * @generated from field: string actor_id = 6;
+   */
+  actorId: string;
+
+  /**
+   * @generated from field: string text = 7;
+   */
+  text: string;
+
+  /**
+   * @generated from field: calaba.v1.WikiPageCommentNoticeKind kind = 8;
+   */
+  kind: WikiPageCommentNoticeKind;
+};
+
+/**
+ * Describes the message calaba.v1.WikiPageCommentNotice.
+ * Use `create(WikiPageCommentNoticeSchema)` to create a new message.
+ */
+export const WikiPageCommentNoticeSchema: GenMessage<WikiPageCommentNotice> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_wiki, 41);
+
+/**
  * @generated from enum calaba.v1.WikiActivityKind
  */
 export enum WikiActivityKind {
@@ -1375,4 +1757,75 @@ export enum WikiNoticeKind {
  */
 export const WikiNoticeKindSchema: GenEnum<WikiNoticeKind> = /*@__PURE__*/
   enumDesc(file_calaba_v1_wiki, 1);
+
+/**
+ * What happened to a thread (WIKI_PAGE_COMMENTS_UPDATE).
+ *
+ * @generated from enum calaba.v1.WikiPageCommentAction
+ */
+export enum WikiPageCommentAction {
+  /**
+   * @generated from enum value: WIKI_PAGE_COMMENT_ACTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * written, edited, resolved or reopened: thread follows
+   *
+   * @generated from enum value: WIKI_PAGE_COMMENT_ACTION_UPSERT = 1;
+   */
+  UPSERT = 1,
+
+  /**
+   * the thread is gone (its root was deleted)
+   *
+   * @generated from enum value: WIKI_PAGE_COMMENT_ACTION_DELETE = 2;
+   */
+  DELETE = 2,
+}
+
+/**
+ * Describes the enum calaba.v1.WikiPageCommentAction.
+ */
+export const WikiPageCommentActionSchema: GenEnum<WikiPageCommentAction> = /*@__PURE__*/
+  enumDesc(file_calaba_v1_wiki, 2);
+
+/**
+ * Why the notice came (WIKI_PAGE_COMMENT_NOTICE).
+ *
+ * @generated from enum calaba.v1.WikiPageCommentNoticeKind
+ */
+export enum WikiPageCommentNoticeKind {
+  /**
+   * @generated from enum value: WIKI_PAGE_COMMENT_NOTICE_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * the recipient was @mentioned in the comment
+   *
+   * @generated from enum value: WIKI_PAGE_COMMENT_NOTICE_KIND_MENTION = 1;
+   */
+  MENTION = 1,
+
+  /**
+   * a reply in the recipient's own thread
+   *
+   * @generated from enum value: WIKI_PAGE_COMMENT_NOTICE_KIND_REPLY = 2;
+   */
+  REPLY = 2,
+
+  /**
+   * the recipient's thread was resolved
+   *
+   * @generated from enum value: WIKI_PAGE_COMMENT_NOTICE_KIND_RESOLVED = 3;
+   */
+  RESOLVED = 3,
+}
+
+/**
+ * Describes the enum calaba.v1.WikiPageCommentNoticeKind.
+ */
+export const WikiPageCommentNoticeKindSchema: GenEnum<WikiPageCommentNoticeKind> = /*@__PURE__*/
+  enumDesc(file_calaba_v1_wiki, 3);
 

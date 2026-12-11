@@ -63,6 +63,8 @@ type Service struct {
 	// LinkReadLimit: anonymous page metadata and state per client IP; LinkFileLimit: anonymous
 	// pictures per client IP. nil = none.
 	LinkReadLimit, LinkFileLimit Limiter
+	// CommentLimit: a per-user budget of comment writes (CBF-302); nil = unlimited.
+	CommentLimit Limiter
 	// Now is the clock (tests move it).
 	Now func() time.Time
 
@@ -114,6 +116,12 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	h("GET /api/wiki/pages/{id}/versions", s.versions)
 	h("GET /api/wiki/pages/{id}/versions/{vid}", s.version)
 	h("POST /api/wiki/pages/{id}/files", s.upload)
+	h("GET /api/wiki/pages/{id}/comments", s.listComments)
+	h("POST /api/wiki/pages/{id}/comments", s.createComment)
+	h("PATCH /api/wiki/pages/{id}/comments/{cid}", s.updateComment)
+	h("DELETE /api/wiki/pages/{id}/comments/{cid}", s.deleteComment)
+	h("POST /api/wiki/pages/{id}/comments/{cid}/resolve", s.resolveOn)
+	h("POST /api/wiki/pages/{id}/comments/{cid}/unresolve", s.resolveOff)
 	h("GET /api/wiki/pages/{id}/subscribers", s.listSubscribers)
 	h("PUT /api/wiki/pages/{id}/subscribers/{uid}", s.addSubscriber)
 	h("DELETE /api/wiki/pages/{id}/subscribers/{uid}", s.removeSubscriber)
@@ -125,6 +133,7 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	mux.Handle("GET /api/public/wiki/{code}", httpx.HandlerFunc(s.publicPage))
 	mux.Handle("GET /api/public/wiki/{code}/state", httpx.HandlerFunc(s.publicState))
 	mux.Handle("GET /api/public/wiki/{code}/files/{fileId}", httpx.HandlerFunc(s.publicFile))
+	mux.Handle("GET /api/public/wiki/{code}/comments", httpx.HandlerFunc(s.publicComments))
 }
 
 // ---- callers and access ----
