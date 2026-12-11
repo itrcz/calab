@@ -1,5 +1,5 @@
 import type { Board, BoardCategory, BoardFavoriteFolder } from '@calaba/protocol';
-import { favLayout } from './favorites';
+import { favLayout, type FavItem } from './favorites';
 import { applyOrder } from './sidebarPrefs';
 import type { Layout, RoomPlacement } from '../roomOrder';
 
@@ -150,10 +150,12 @@ export interface SidebarOptions {
   countedKeys: readonly string[];
   /** My order of the column's items (UserSettings.board_sidebar_order, lib/boards/sidebarPrefs). */
   order: readonly string[];
-  /** My pinned projects of the workspace (ADR-0184), their ids in my order. */
-  projectFavs: readonly string[];
+  /** My «Проекты» group of the workspace (ADR-0184 + addendum): root pins and my folders with their pins, in my order. */
+  projectItems: readonly FavItem[];
   /** A new folder of «Избранное» is being named: the section shows (even empty) with the name field last. */
   draft: boolean;
+  /** A new folder of «Проекты» is being named: the group shows (even empty) with the name field last. */
+  projectDraft?: boolean;
   /** «Изменить общий порядок» (ADR-0180): the shared layout and order without my placements, folders and «Избранное». */
   sharedEdit: boolean;
   /**
@@ -172,9 +174,10 @@ export interface SidebarOptions {
  *   - `F` «Избранное» header (once something is starred or a folder of it exists), then its root
  *     items in my order: `d:<folder>` a folder header with `g:<board>` its boards, `f:<board>` a
  *     root board; `n` the new folder's name field;
- *   - `P` «Проекты» header with `p:<project>` rows — my pinned projects of the workspace in my
- *     order; the section stands while any visible board has a project, with the `Q` hint row
- *     («Закрепить проект…») while none is pinned;
+ *   - `P` «Проекты» header, then its root items in my order: `p:<project>` a root pin,
+ *     `k:<folder>` a folder of mine with `i:<project>` its pins; `m` the new folder's name field;
+ *     the section stands while any visible board has a project (or I have a pin or a folder),
+ *     with the `Q` hint row («Открыть проекты…») while nothing is pinned and there is no folder;
  *   - `U` the boards without a category, `h:<category>` a shared category, `t:<folder>` a
  *     top-level folder of mine — each followed by `b:<board>` rows (my own placement over the
  *     shared layout);
@@ -216,17 +219,32 @@ export function sidebarTokens(boards: readonly SidebarBoard[], categories: reado
   // a project at all (the entrances were impossible to find) — with my pins in my order, only the
   // ones still on a board I see (a deleted project, or one of an archived board, is not drawn; the
   // pin itself stays), and with the «Закрепить проект…» hint row while nothing is pinned.
+  // My folders of the group (the addendum) repeat the folders of «Избранное»: a folder header,
+  // its pins under it unless it is collapsed (then only the open project stays).
   if (!o.sharedEdit && !off('projects')) {
     const known = new Set(boards.flatMap((b) => b.projects.map((p) => p.id)));
-    const pins = o.projectFavs.filter((id) => known.has(id));
-    if (pins.length || known.size) {
+    const folders = o.projectItems.filter((it) => it.kind === 'folder');
+    const pins = o.projectItems.flatMap((it) => (it.kind === 'board' ? [it.id] : it.boards)).filter((id) => known.has(id));
+    if (pins.length || folders.length || known.size || o.projectDraft) {
       const out = ['P'];
       const shut = sec('projects');
-      for (const id of pins) {
-        if (!shut) out.push(`p:${id}`);
-        else if (id === o.keep) out.push(`${KEPT}p:${id}`);
+      for (const it of o.projectItems) {
+        if (it.kind === 'board') {
+          if (!known.has(it.id)) continue;
+          if (!shut) out.push(`p:${it.id}`);
+          else if (it.id === o.keep) out.push(`${KEPT}p:${it.id}`);
+          continue;
+        }
+        const closed = shut || !!o.sections[`folder:${it.id}`];
+        if (!shut) out.push(`k:${it.id}`);
+        for (const id of it.boards) {
+          if (!known.has(id)) continue;
+          if (!closed) out.push(`i:${id}`);
+          else if (id === o.keep) out.push(`${KEPT}${shut ? 'p' : 'i'}:${id}`);
+        }
       }
-      if (!pins.length && !shut) out.push('Q');
+      if (!shut && o.projectDraft) out.push('m');
+      if (!pins.length && !folders.length && !shut && !o.projectDraft) out.push('Q');
       blocks.set('projects', out);
     }
   }
@@ -263,7 +281,7 @@ const KEPT = '~';
  */
 function keepOnce(tokens: string[], keep: string): string[] {
   if (!keep) return tokens;
-  const row = (t: string): boolean => /^[bfgxp]:/.test(t) && t.slice(2) === keep;
+  const row = (t: string): boolean => /^[bfgxpi]:/.test(t) && t.slice(2) === keep;
   let seen = tokens.some(row);
   return tokens.flatMap((t) => {
     if (!t.startsWith(KEPT)) return [t];

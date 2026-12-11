@@ -129,6 +129,8 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.folder.deleteText': '其中的看板仍保留在收藏中。',
   'boards.folder.menu': '文件夹“{name}”菜单',
   'boards.folder.limit': '收藏中最多 50 个文件夹。',
+  'boards.folder.projectsDeleteText': '其中的项目仍固定在“项目”中。',
+  'boards.folder.projectsLimit': '“项目”中最多 50 个文件夹。',
   'boards.fav.moveTo': '移到文件夹',
   'boards.fav.root': '不放入文件夹',
   'boards.show.label': '显示',

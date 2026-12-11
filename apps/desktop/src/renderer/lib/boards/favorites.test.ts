@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { favBoardIds, favLayout, favMove, favPlacements, favWire, favWithoutFolder, sameFav, type FavItem } from './favorites';
+import { favBoardIds, favLayout, favMove, favPlacements, favWire, favWithoutFolder, projWire, sameFav, sectionLayout, type FavItem } from './favorites';
 
 const b = (id: string, favoritePosition: number, favoriteFolderId = '', more: { favorite?: boolean; hidden?: boolean } = {}) => ({ id, favorite: true, hidden: false, favoritePosition, favoriteFolderId, ...more });
 
@@ -42,5 +42,27 @@ describe('«Избранное» with folders (ADR-0180)', () => {
     expect(p.boards.get('d')).toEqual({ folderId: '', position: 2 });
     expect(p.boards.get('b')).toEqual({ folderId: 'f1', position: 1 });
     expect(favWire(items)).toEqual([{ boardId: 'a' }, { folderId: 'f1', boardIds: ['c', 'b'] }, { boardId: 'd' }, { folderId: 'f2', boardIds: [] }]);
+  });
+});
+
+describe('«Проекты» with folders (ADR-0184 addendum)', () => {
+  it('merges root pins and folders by position, a folder first on a tie; an unknown folder counts as the root', () => {
+    const rows = [
+      { id: 'p1', folderId: '', position: 0 },
+      { id: 'p2', folderId: 'k1', position: 1 },
+      { id: 'p3', folderId: 'k1', position: 0 },
+      { id: 'p4', folderId: '', position: 1 },
+      { id: 'p5', folderId: 'gone', position: 3 },
+    ];
+    expect(sectionLayout(rows, [{ id: 'k1', position: 1 }])).toEqual([
+      { kind: 'board', id: 'p1' },
+      { kind: 'folder', id: 'k1', boards: ['p3', 'p2'] },
+      { kind: 'board', id: 'p4' },
+      { kind: 'board', id: 'p5' },
+    ]);
+  });
+
+  it('the wire names projects', () => {
+    expect(projWire([{ kind: 'board', id: 'p1' }, { kind: 'folder', id: 'k1', boards: ['p2'] }])).toEqual([{ projectId: 'p1' }, { folderId: 'k1', projectIds: ['p2'] }]);
   });
 });
