@@ -169,6 +169,10 @@ import {
   CreateWikiLinkRequestSchema,
   CreateWikiPageRequestSchema,
   EmptyWikiTrashResponseSchema,
+  ListWikiPageCommentsResponseSchema,
+  CreateWikiPageCommentRequestSchema,
+  UpdateWikiPageCommentRequestSchema,
+  WikiPageCommentResponseSchema,
   ListWikiPagesResponseSchema,
   PublicWikiPageSchema,
   PublicDiskFileSchema,
@@ -10270,6 +10274,12 @@ class MockImpl {
     ].join('\n\n');
     const handbook = w.put({ workspaceId: ws, title: 'Справочник команды', icon: '📘', cover: coverMeta, ownerId: U.anna, createdAt: at('2026-01-05T09:00:00Z'), updatedAt: at('2026-01-14T16:20:00Z'), updatedBy: U.vera, preview: 'Здесь собрано всё, что нужно знать новому человеку в команде' }, handbookMd);
     w.seedLink(handbook.id, WIKI_PUBLIC_CODE, true);
+    // Comments of the handbook (CBF-302): an open thread with a reply (anna's), a resolved one
+    // (boris's) and one whose anchor points at a phrase no longer in the text («фрагмент удалён»).
+    const openRoot = w.seedComment(handbook.id, U.anna, 'Здесь стоит сослаться на онбординг-чеклист, он уже есть ниже.', { phrase: 'новому человеку', atMs: Date.parse('2026-01-12T11:00:00Z') });
+    w.seedComment(handbook.id, U.boris, 'Да, и добавить ответственных за первый день.', { parentId: openRoot.id, atMs: Date.parse('2026-01-12T11:20:00Z') });
+    w.seedComment(handbook.id, U.boris, 'Спорно: чек-лист ниже уже закрывает это.', { phrase: 'Не бойтесь задавать вопросы', resolved: true, atMs: Date.parse('2026-01-13T09:00:00Z') });
+    w.seedComment(handbook.id, U.vera, 'Старое замечание к удалённому абзацу.', { phrase: 'этого текста давно нет', atMs: Date.parse('2026-01-10T15:00:00Z') });
     const onboarding = w.put({ workspaceId: ws, parentId: handbook.id, title: 'Онбординг', icon: '🚀', ownerId: U.anna }, '## Добро пожаловать\n\nПервые шаги в команде.');
     w.put({ workspaceId: ws, parentId: onboarding.id, title: 'Первый день', ownerId: U.anna }, 'Что сделать в первый день.');
     const processes = w.put({ workspaceId: ws, parentId: handbook.id, title: 'Процессы', icon: '⚙️', ownerId: U.boris, preview: 'Как мы выпускаем релизы и смотрим код' }, 'Как мы выпускаем релизы и смотрим код.');
@@ -10447,6 +10457,29 @@ class MockImpl {
         send(c.res, 200, f.bytes, f.meta.mime, { 'Cache-Control': 'no-store' });
       }),
     );
+    // Comments of a page (CBF-302, ADR-0189). Shapes as the server's; no event fan-out — the writer's client applies its own answer.
+    this.wikiRoute('GET', '/api/wiki/pages/:id/comments', (c, me) => {
+      const r = w().listComments(p0(c), me, q(c, 'resolved') !== 'all');
+      sendMsg(c.res, 200, ListWikiPageCommentsResponseSchema, { comments: r.comments, openThreads: r.openThreads });
+    });
+    this.wikiRoute('POST', '/api/wiki/pages/:id/comments', (c, me) => {
+      const b = parseBody(c, CreateWikiPageCommentRequestSchema);
+      sendMsg(c.res, 201, WikiPageCommentResponseSchema, { comment: w().addComment(p0(c), me, { body: b.body, parentId: b.parentId, anchor: b.anchor }) });
+    });
+    this.wikiRoute('PATCH', '/api/wiki/pages/:id/comments/:cid', (c, me) => {
+      const b = parseBody(c, UpdateWikiPageCommentRequestSchema);
+      sendMsg(c.res, 200, WikiPageCommentResponseSchema, { comment: w().updateComment(c.params[1] ?? '', me, { body: b.body }) });
+    });
+    this.wikiRoute('DELETE', '/api/wiki/pages/:id/comments/:cid', (c, me) => {
+      w().removeComment(c.params[1] ?? '', me);
+      c.res.writeHead(204).end();
+    });
+    this.wikiRoute('POST', '/api/wiki/pages/:id/comments/:cid/resolve', (c, me) => {
+      sendMsg(c.res, 200, WikiPageCommentResponseSchema, { comment: w().resolveComment(c.params[1] ?? '', me, true, () => false) });
+    });
+    this.wikiRoute('POST', '/api/wiki/pages/:id/comments/:cid/unresolve', (c, me) => {
+      sendMsg(c.res, 200, WikiPageCommentResponseSchema, { comment: w().resolveComment(c.params[1] ?? '', me, false, () => false) });
+    });
     this.wikiRoute('POST', '/api/wiki/pages/:id/files', async (c, me) => {
       const page = w().get(p0(c), me);
       w().canUpload(page.id, me);
