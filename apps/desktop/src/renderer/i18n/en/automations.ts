@@ -254,6 +254,8 @@ export const enAutomations: DictShape<typeof ruAutomations> = {
   'git.openLink': 'Open in the browser: {url}',
   'git.draft': 'draft',
   'git.prSection': 'PR / MR',
+  'git.prMore': '{n} more',
+  'git.prCollapse': 'Collapse',
   'git.openedAgo': 'opened {when}',
   'git.mergedAgo': 'merged {when}',
   'git.closedAgo': 'closed {when}',

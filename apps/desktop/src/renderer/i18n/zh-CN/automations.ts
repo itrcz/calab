@@ -254,6 +254,8 @@ export const zhAutomations: DictShape<typeof ruAutomations> = {
   'git.openLink': '在浏览器中打开：{url}',
   'git.draft': '草稿',
   'git.prSection': 'PR / MR',
+  'git.prMore': '还有 {n} 条',
+  'git.prCollapse': '收起',
   'git.openedAgo': '{when}打开',
   'git.mergedAgo': '{when}合并',
   'git.closedAgo': '{when}关闭',

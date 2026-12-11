@@ -266,6 +266,8 @@ export const ruAutomations = {
   'git.openLink': 'Открыть в браузере: {url}',
   'git.draft': 'черновик',
   'git.prSection': 'PR / MR',
+  'git.prMore': 'Ещё {n}',
+  'git.prCollapse': 'Свернуть',
   'git.openedAgo': 'открыт {when}',
   'git.mergedAgo': 'смержен {when}',
   'git.closedAgo': 'закрыт {when}',

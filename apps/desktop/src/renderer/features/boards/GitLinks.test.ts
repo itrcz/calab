@@ -5,7 +5,7 @@ import { GitProvider, TaskGitLinkKind, TaskGitLinkSchema, TaskGitLinkState, type
 import { act, createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The task panel's «Git» section (ADR-0060 §4): row content per link kind and the safe open path.
 const openExternal = vi.fn((_url: string) => Promise.resolve());
@@ -178,6 +178,82 @@ describe('GitSection', () => {
     expect(html).not.toContain('feature/design-doc');
     useAutomations.setState({ gitLinks: { t1: links.filter((l) => l.kind !== TaskGitLinkKind.PR) } });
     expect(renderDom(createElement(PrSection, { taskId: 't1' }))).toBe('');
+  });
+});
+
+describe('PrSection fold (CBF-305)', () => {
+  // Six pull requests of one task in the incoming (newest first) order: two merged, a draft, an
+  // open one, a closed one and another open one — prIds unfolds them open, open, draft, merged,
+  // merged, closed, so a folded block keeps the live ones and hides the settled ones.
+  const prs = [
+    link({ id: 'm1', kind: TaskGitLinkKind.PR, ref: '51', state: TaskGitLinkState.MERGED, title: 'Merged one' }),
+    link({ id: 'd1', kind: TaskGitLinkKind.PR, ref: '52', state: TaskGitLinkState.OPEN, draft: true, title: 'Draft' }),
+    link({ id: 'o1', kind: TaskGitLinkKind.PR, ref: '53', state: TaskGitLinkState.OPEN, title: 'Open one' }),
+    link({ id: 'm2', kind: TaskGitLinkKind.PR, ref: '54', state: TaskGitLinkState.MERGED, title: 'Merged two' }),
+    link({ id: 'c1', kind: TaskGitLinkKind.PR, ref: '55', state: TaskGitLinkState.CLOSED, title: 'Closed' }),
+    link({ id: 'o2', kind: TaskGitLinkKind.PR, ref: '56', state: TaskGitLinkState.OPEN, title: 'Open two' }),
+  ];
+  let host: HTMLElement;
+  let root: Root;
+
+  const mount = (taskId: string): void => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => root.render(createElement(PrSection, { taskId })));
+  };
+  const rows = (): string[] => [...host.querySelectorAll('[data-testid="pr-link"]')].map((el) => el.getAttribute('data-glyph') ?? '');
+  const toggle = (): HTMLElement => host.querySelector('[data-testid="pr-toggle"]') as HTMLElement;
+
+  beforeEach(() => {
+    useAutomations.setState({ gitLinks: { t1: prs } });
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it('more than three fold to the first three (open, open, draft) with «Ещё 3»', () => {
+    mount('t1');
+    expect(rows()).toEqual(['pr-open', 'pr-open', 'pr-draft']);
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
+    expect(host.textContent).toContain('Ещё 3');
+    expect(host.textContent).not.toContain('Merged one');
+    expect(host.textContent).not.toContain('Closed');
+  });
+
+  it('unfolds in place: every row in rank order and «Свернуть» under them', () => {
+    mount('t1');
+    act(() => toggle().click());
+    expect(rows()).toEqual(['pr-open', 'pr-open', 'pr-draft', 'pr-merged', 'pr-merged', 'pr-closed']);
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    expect(host.textContent).toContain('Свернуть');
+  });
+
+  it('folds back on the second click', () => {
+    mount('t1');
+    act(() => toggle().click());
+    act(() => toggle().click());
+    expect(rows()).toEqual(['pr-open', 'pr-open', 'pr-draft']);
+    expect(toggle().textContent).toContain('Ещё 3');
+  });
+
+  it('three pull requests show as before, without a toggle', () => {
+    useAutomations.setState({ gitLinks: { t1: prs.slice(0, 3) } });
+    mount('t1');
+    expect(rows()).toHaveLength(3);
+    expect(toggle()).toBeNull();
+  });
+
+  it('another task starts folded again', () => {
+    useAutomations.setState({ gitLinks: { t1: prs, t2: prs.slice(1) } });
+    mount('t1');
+    act(() => toggle().click());
+    expect(rows()).toHaveLength(6);
+    act(() => root.render(createElement(PrSection, { taskId: 't2' })));
+    expect(rows()).toEqual(['pr-open', 'pr-open', 'pr-draft']);
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
   });
 });
 
