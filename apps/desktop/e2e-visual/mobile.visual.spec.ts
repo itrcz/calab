@@ -6,7 +6,7 @@ import { create } from '@bufbuild/protobuf';
 import { AiState, BoardProjectStatus, BoardTemplate, BoardStatusType, FormerMemberReason, PERMISSION_BITS, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, RoomRecordingState, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
 import { ts } from '../e2e-support/fixtures';
 import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
-import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskDocs, seedTaskFiles, seedViaMcp, settle } from './harness';
+import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskDocs, seedTaskFiles, seedTaskPrs, seedViaMcp, settle } from './harness';
 import { seedDay } from './calendarWeb';
 
 /**
@@ -1926,6 +1926,36 @@ test('m-boards-list', async ({ page }) => {
   await convert.getByRole('button', { name: 'Превратить в проект' }).tap();
   await expect(page.getByTestId('task-panel')).toHaveCount(0);
   await expect(page.getByTestId('list-row').filter({ hasText: 'CAL-3' })).toHaveCount(0);
+});
+
+// CBF-305: the «PR / MR» block folds to three rows with «Ещё N» on a phone too.
+test('m-boards-task-prs', async ({ page }) => {
+  mock.setClock(NOW.getTime());
+  seedTaskPrs(mock); // CAL-2 with six pull requests
+  await signedIn(page);
+  await tab(page, 'boards');
+  const nav = page.getByTestId('phone-boards');
+  await nav.getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
+  await expect(page.getByTestId('list-view')).toBeVisible();
+  await page.getByTestId('list-row').filter({ hasText: 'CAL-2' }).getByText('Тёмная тема').tap();
+  const panel = page.getByTestId('task-panel');
+  const prs = panel.getByTestId('task-prs');
+  // Folded by default: two open and the draft, the merged and the closed under «Ещё 3».
+  await expect(prs.getByTestId('pr-link')).toHaveCount(3);
+  await expect(prs.getByTestId('pr-toggle')).toContainText('Ещё 3');
+  await prs.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await checkpoint(page, 'm-boards-task-prs-folded', { axe: false }); // the shell's axe debt (#373)
+  // Unfolding in place: every row in the rank order (open, open, draft, merged, merged, closed).
+  await prs.getByTestId('pr-toggle').tap();
+  await expect(prs.getByTestId('pr-link')).toHaveCount(6);
+  await expect(prs.getByTestId('pr-toggle')).toContainText('Свернуть');
+  const glyphs = await prs.getByTestId('pr-link').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.glyph));
+  expect(glyphs).toEqual(['pr-open', 'pr-open', 'pr-draft', 'pr-merged', 'pr-merged', 'pr-closed']);
+  await prs.getByTestId('pr-toggle').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await checkpoint(page, 'm-boards-task-prs-open', { axe: false }); // the shell's axe debt (#373)
+  await prs.getByTestId('pr-toggle').tap();
+  await expect(prs.getByTestId('pr-link')).toHaveCount(3);
+  await expect(prs.getByTestId('pr-toggle')).toContainText('Ещё 3');
 });
 
 // Board #115: the bot's «act on your behalf» request in the task screen and its window.
