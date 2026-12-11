@@ -136,8 +136,13 @@ export function CommentsHeaderButton({ workspaceId, pageId }: { workspaceId: str
   }, []);
   useEffect(() => {
     if (!open) return undefined;
+    // The panel itself lives in a portal at <body>: a click inside it is not «outside» either.
     const outside = (e: PointerEvent): void => {
-      if (ref.current && e.target instanceof Node && !ref.current.contains(e.target)) setOpen(false);
+      const t = e.target;
+      if (!(t instanceof Node)) return;
+      const within = (ref.current?.contains(t)) ?? false;
+      const inPanel = t instanceof Element && !!t.closest('[data-testid="wiki-comments-panel"]');
+      if (!within && !inPanel) setOpen(false);
     };
     window.addEventListener('pointerdown', outside, true);
     return () => window.removeEventListener('pointerdown', outside, true);
