@@ -635,6 +635,7 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/workspaces/{id}/wiki/activity":     scopeWorkspace,
 	"GET /api/workspaces/{id}/wiki/settings":     scopeWorkspace,
 	"PUT /api/workspaces/{id}/wiki/settings":     scopeWorkspace,
+	"GET /api/workspaces/{id}/wiki/page-info":    scopeWorkspace,
 	"GET /api/wiki/pages/{id}":                   scopeWikiPage,
 	"PATCH /api/wiki/pages/{id}":                 scopeWikiPage,
 	"DELETE /api/wiki/pages/{id}":                scopeWikiPage,
