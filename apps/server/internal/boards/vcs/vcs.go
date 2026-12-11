@@ -178,6 +178,14 @@ type PullRequest struct {
 	// SHAs: the merge, squash and head commits of a merged pull request (SHAs form), matched
 	// against the commits of a board release.
 	SHAs []string
+	// Diff: the size the payload states (GitHub / Gitea pull_request); nil when it has none.
+	Diff *Diff
+}
+
+// Diff is a pull request's size as the host's payload states it: files changed, lines added and
+// removed. Never fetched from the provider's API.
+type Diff struct {
+	Files, Additions, Deletions int32
 }
 
 // keyRE: a task key anywhere in a text (ADR-0060 §4). Letters of any case are matched here;
@@ -307,6 +315,7 @@ type Link struct {
 	Once    []string
 	Forget  []string
 	SHAs    []string // a merged pull request's commits (PullRequest.SHAs)
+	Diff    *Diff    // a pull request's size (PullRequest.Diff); nil = keep the stored one
 }
 
 // Links turns an event into the links of the board's tasks (key boardKey): a new branch whose
@@ -341,7 +350,8 @@ func Links(ev *Event, boardKey string) []Link {
 			actor = pr.Author
 		}
 		base := Link{Kind: KindPR, Ref: strconv.FormatInt(pr.Number, 10), Title: pr.Title, URL: pr.URL, State: pr.State,
-			Author: pr.Author, Draft: pr.Draft, Branch: clip(pr.Branch, MaxRef), Target: clip(pr.Target, MaxRef), Actor: clip(actor, MaxAuthor)}
+			Author: pr.Author, Draft: pr.Draft, Branch: clip(pr.Branch, MaxRef), Target: clip(pr.Target, MaxRef), Actor: clip(actor, MaxAuthor),
+			Diff: pr.Diff}
 		for _, n := range drive {
 			l := base
 			l.Number, l.Event, l.Users, l.Once, l.Forget, l.SHAs = n, pr.Event, pr.Users, pr.Once, pr.Forget, pr.SHAs
@@ -379,6 +389,7 @@ type Prior struct {
 	Draft             bool
 	Seen              []string
 	SHAs              []string
+	Diff              *Diff
 }
 
 // Apply decides what link l of a delivery does to its stored row p: the rule event it fires
@@ -420,7 +431,7 @@ func Apply(p Prior, l Link) (event string, seen []string, changed bool) {
 		event = EventPRReady
 	}
 	changed = !p.Found || p.State != l.State || p.Title != l.Title || p.URL != l.URL || p.Draft != l.Draft || !slices.Equal(seen, p.Seen) ||
-		(len(l.SHAs) > 0 && !slices.Equal(l.SHAs, p.SHAs))
+		(len(l.SHAs) > 0 && !slices.Equal(l.SHAs, p.SHAs)) || (l.Diff != nil && (p.Diff == nil || *p.Diff != *l.Diff))
 	if !changed || l.Mention {
 		event = ""
 	}

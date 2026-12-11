@@ -28,7 +28,8 @@
         "approved:hubot"
       ],
       "Forget": null,
-      "SHAs": null
+      "SHAs": null,
+      "Diff": null
     }
   },
   "Links": [
@@ -53,7 +54,8 @@
         "approved:hubot"
       ],
       "Forget": null,
-      "SHAs": null
+      "SHAs": null,
+      "Diff": null
     }
   ]
 }

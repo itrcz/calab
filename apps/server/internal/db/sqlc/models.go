@@ -2231,21 +2231,24 @@ type TaskDueNotice struct {
 }
 
 type TaskGitLink struct {
-	ID        uuid.UUID
-	TaskID    uuid.UUID
-	Kind      string
-	Provider  string
-	Repo      string
-	Ref       string
-	Title     string
-	Url       string
-	State     string
-	Author    string
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	Draft     bool
-	Seen      []string
-	MergeShas []string
+	ID           uuid.UUID
+	TaskID       uuid.UUID
+	Kind         string
+	Provider     string
+	Repo         string
+	Ref          string
+	Title        string
+	Url          string
+	State        string
+	Author       string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	Draft        bool
+	Seen         []string
+	MergeShas    []string
+	ChangedFiles *int32
+	Additions    *int32
+	Deletions    *int32
 }
 
 type TaskLabel struct {

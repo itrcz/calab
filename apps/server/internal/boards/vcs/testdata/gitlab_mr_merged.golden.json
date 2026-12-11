@@ -27,7 +27,8 @@
       "SHAs": [
         "4929cf3a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-      ]
+      ],
+      "Diff": null
     }
   },
   "Links": [
@@ -51,7 +52,8 @@
       "SHAs": [
         "4929cf3a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e",
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-      ]
+      ],
+      "Diff": null
     },
     {
       "Number": 6,
@@ -70,7 +72,8 @@
       "Users": null,
       "Once": null,
       "Forget": null,
-      "SHAs": null
+      "SHAs": null,
+      "Diff": null
     }
   ]
 }

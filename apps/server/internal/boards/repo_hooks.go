@@ -409,7 +409,7 @@ func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *
 			return false, err
 		}
 		event, seen, differs := vcs.Apply(vcs.Prior{Found: existed, State: prev.State, Title: prev.Title, URL: prev.Url, Draft: prev.Draft,
-			Seen: prev.Seen, SHAs: prev.MergeShas}, l)
+			Seen: prev.Seen, SHAs: prev.MergeShas, Diff: storedDiff(prev)}, l)
 		if !differs {
 			continue // a repeat (or a commit seen on another branch)
 		}
@@ -419,13 +419,22 @@ func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *
 			}
 			*notes = append(*notes, backlinkNote{key: TaskKey(t.BoardKey, t.Number), title: t.Title, iid: l.Ref, mr: l.URL, repo: ev.Repo})
 		}
-		link, err := q.UpsertTaskGitLink(ctx, sqlc.UpsertTaskGitLinkParams{TaskID: t.ID, Kind: l.Kind, Provider: ev.Provider, Repo: ev.Repo,
-			Ref: l.Ref, Title: l.Title, Url: l.URL, State: l.State, Author: l.Author, Draft: l.Draft, Seen: seen, MergeShas: l.SHAs})
+		up := sqlc.UpsertTaskGitLinkParams{TaskID: t.ID, Kind: l.Kind, Provider: ev.Provider, Repo: ev.Repo,
+			Ref: l.Ref, Title: l.Title, Url: l.URL, State: l.State, Author: l.Author, Draft: l.Draft, Seen: seen, MergeShas: l.SHAs}
+		if d := l.Diff; d != nil {
+			up.ChangedFiles, up.Additions, up.Deletions = &d.Files, &d.Additions, &d.Deletions
+		}
+		link, err := q.UpsertTaskGitLink(ctx, up)
 		if err != nil {
 			return false, err
 		}
 		if existed && event == "" && prev.State == l.State && prev.Title == l.Title && prev.Url == l.URL && prev.Draft == l.Draft {
-			continue // only the one-shot keys changed (an approval withdrawn, a reviewer removed): nothing to show
+			// Only the one-shot keys changed (an approval withdrawn, a reviewer removed): nothing to
+			// show. A new size is shown (the links go out again) but not journaled.
+			if l.Diff != nil && !sameDiff(storedDiff(prev), l.Diff) {
+				changed = true
+			}
+			continue
 		}
 		changed = true
 		if l.Kind == vcs.KindCommit {
@@ -485,7 +494,22 @@ func gitLinks(ls []sqlc.TaskGitLink) []*v1.TaskGitLink {
 	for i, l := range ls {
 		out[i] = &v1.TaskGitLink{Id: l.ID.String(), TaskId: l.TaskID.String(), Kind: linkKinds[l.Kind], Provider: providerProto(l.Provider),
 			Repo: l.Repo, Ref: l.Ref, Title: l.Title, Url: l.Url, State: linkStates[l.State], Author: l.Author,
-			CreatedAt: timestamppb.New(l.CreatedAt), UpdatedAt: timestamppb.New(l.UpdatedAt)}
+			CreatedAt: timestamppb.New(l.CreatedAt), UpdatedAt: timestamppb.New(l.UpdatedAt), Draft: l.Draft && l.Kind == vcs.KindPR}
+		if d := storedDiff(l); d != nil {
+			out[i].Diff = &v1.TaskGitLinkDiff{Files: d.Files, Additions: d.Additions, Deletions: d.Deletions}
+		}
 	}
 	return out
+}
+
+// storedDiff is a stored link's pull request size; nil until a delivery carried all three numbers.
+func storedDiff(l sqlc.TaskGitLink) *vcs.Diff {
+	if l.ChangedFiles == nil || l.Additions == nil || l.Deletions == nil {
+		return nil
+	}
+	return &vcs.Diff{Files: *l.ChangedFiles, Additions: *l.Additions, Deletions: *l.Deletions}
+}
+
+func sameDiff(a, b *vcs.Diff) bool {
+	return (a == nil) == (b == nil) && (a == nil || *a == *b)
 }

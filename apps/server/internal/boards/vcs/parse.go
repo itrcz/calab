@@ -3,6 +3,7 @@ package vcs
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"slices"
 	"strings"
 )
@@ -129,6 +130,10 @@ type hubPR struct {
 		Base           struct {
 			Ref string `json:"ref"`
 		} `json:"base"`
+		// The size: in GitHub's and Gitea's pull_request events, not in GitHub's review events.
+		ChangedFiles *int64 `json:"changed_files"`
+		Additions    *int64 `json:"additions"`
+		Deletions    *int64 `json:"deletions"`
 	} `json:"pull_request"`
 	RequestedReviewer *hubUser `json:"requested_reviewer"`
 	RequestedTeam     *struct {
@@ -182,6 +187,9 @@ func parseHubPR(provider, name string, body []byte) (*Event, error) {
 	}
 	out := &PullRequest{Number: n, Title: pr.Title, Body: pr.Body, URL: pr.HTMLURL, Branch: pr.Head.Ref, Author: pr.User.handle(),
 		State: StateOpen, Draft: pr.Draft || (provider == Gitea && wipTitle(pr.Title)), Target: pr.Base.Ref, Actor: p.Sender.handle()}
+	if pr.ChangedFiles != nil && pr.Additions != nil && pr.Deletions != nil {
+		out.Diff = &Diff{Files: count32(*pr.ChangedFiles), Additions: count32(*pr.Additions), Deletions: count32(*pr.Deletions)}
+	}
 	switch {
 	case pr.Merged:
 		out.State = StateMerged
@@ -247,6 +255,11 @@ func parseHubPR(provider, name string, body []byte) (*Event, error) {
 		}
 	}
 	return &Event{Provider: provider, Repo: clip(p.Repository.FullName, MaxRepo), RepoURL: p.Repository.HTMLURL, Author: out.Author, PR: out}, nil
+}
+
+// count32 clamps a payload's count to 0..MaxInt32 (a hostile or broken payload stays storable).
+func count32(n int64) int32 {
+	return int32(min(max(n, 0), math.MaxInt32)) //nolint:gosec // clamped above
 }
 
 // ---- GitLab ----
