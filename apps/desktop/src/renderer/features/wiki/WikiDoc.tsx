@@ -67,6 +67,7 @@ function pageSource(workspaceId: string, selfId: string): PageSource {
     remote: async (q, signal) => (await searchPages(workspaceId, q, signal)).filter((p) => p.id !== selfId),
     view: (id) => {
       const p = useWiki.getState().pages[id];
+      if (p?.trashedAt) return { state: 'trashed', title: '', icon: '' };
       return { state: refView(!!p, useWikiRefs.getState().state[id]), title: p?.title ?? '', icon: p?.icon ?? '' };
     },
     subscribe: (cb) => {

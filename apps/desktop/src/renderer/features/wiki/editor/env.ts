@@ -10,6 +10,8 @@ export interface EditorEnv {
   upload: ((file: File) => Promise<UploadedImage>) | null;
   mentions: MentionSource | null;
   pages: PageSource | null;
+  /** The `@` popover also offers wiki pages («Документы», below people — task descriptions). */
+  mentionDocs: boolean;
   imagePath: (fileId: string) => string;
   onError: (message: string) => void;
   menu: MenuStore;
@@ -31,6 +33,7 @@ export function createEnv(): EditorEnv {
     upload: null,
     mentions: null,
     pages: null,
+    mentionDocs: false,
     imagePath: (id) => `/api/files/${id}`,
     onError: (m) => console.warn(m),
     menu: new MenuStore(),
