@@ -39,7 +39,9 @@ const K = (id: string, cid: string): string => `/api/wiki/pages/${id}/comments/$
 const MAX_PAGES = 5;
 
 export const wikiCommentsApi = {
-  list: (pageId: string, cursor?: string) => call('GET', `${C(pageId)}${qs({ cursor, limit: 100 })}`, ListWikiPageCommentsResponseSchema),
+  /** Everything: the resolved threads keep their dimmed marks in the text (CBF-302); the header's
+   *  list is the one that filters by «Показать решённые». */
+  list: (pageId: string, cursor?: string) => call('GET', `${C(pageId)}${qs({ cursor, limit: 100, resolved: 'all' })}`, ListWikiPageCommentsResponseSchema),
   create: (pageId: string, init: MessageInitShape<typeof CreateWikiPageCommentRequestSchema>) =>
     call('POST', C(pageId), WikiPageCommentResponseSchema, body(CreateWikiPageCommentRequestSchema, init)),
   update: (pageId: string, cid: string, text: string) =>
