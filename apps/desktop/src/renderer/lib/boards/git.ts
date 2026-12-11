@@ -6,11 +6,11 @@ import type { MessageKey } from '../../i18n';
  * tone (branch; PR open green / merged purple / closed grey; commit), the reference «repo#123» /
  * the branch / the short SHA — and the providers of the board's Git tab. Pure.
  */
-export type GitGlyph = 'branch' | 'pr-open' | 'pr-merged' | 'pr-closed' | 'commit';
+export type GitGlyph = 'branch' | 'pr-open' | 'pr-draft' | 'pr-merged' | 'pr-closed' | 'commit';
 
 export interface GitLinkView {
   glyph: GitGlyph;
-  /** «org/app#42», «org/app · feature/FNG-12-login», «org/app@1a2b3c4». */
+  /** «org/app#42» (GitLab «org/app!42»), «org/app · feature/FNG-12-login», «org/app@1a2b3c4». */
   ref: string;
   title: string;
   /** The kind / state word for screen readers and the tooltip. */
@@ -18,12 +18,31 @@ export interface GitLinkView {
   state: MessageKey | null;
 }
 
-export function gitLinkView(l: Pick<TaskGitLink, 'kind' | 'state' | 'repo' | 'ref' | 'title'>): GitLinkView {
+const PR_STATE: Record<'pr-open' | 'pr-draft' | 'pr-merged' | 'pr-closed', MessageKey> = { 'pr-open': 'git.open', 'pr-draft': 'git.draft', 'pr-merged': 'git.merged', 'pr-closed': 'git.closed' };
+
+/** A pull / merge request's glyph: merged and closed win over the draft flag (a closed draft is closed). */
+function prGlyph(l: Pick<TaskGitLink, 'state' | 'draft'>): 'pr-open' | 'pr-draft' | 'pr-merged' | 'pr-closed' {
+  if (l.state === TaskGitLinkState.MERGED) return 'pr-merged';
+  if (l.state === TaskGitLinkState.CLOSED) return 'pr-closed';
+  return l.draft ? 'pr-draft' : 'pr-open';
+}
+
+/** «org/app#42»; a GitLab merge request is «org/app!42», as GitLab writes it. */
+export const prRef = (l: Pick<TaskGitLink, 'provider' | 'repo' | 'ref'>): string => `${l.repo}${l.provider === GitProvider.GITLAB ? '!' : '#'}${l.ref}`;
+
+/**
+ * A pull request's reference split for a narrow row: the repository's own name (the owner / group
+ * path dropped — the hover card has the full one) and «#42» / «!42», which never truncates. Pure.
+ */
+export function prRefParts(l: Pick<TaskGitLink, 'provider' | 'repo' | 'ref'>): { repo: string; num: string } {
+  return { repo: l.repo.slice(l.repo.lastIndexOf('/') + 1), num: `${l.provider === GitProvider.GITLAB ? '!' : '#'}${l.ref}` };
+}
+
+export function gitLinkView(l: Pick<TaskGitLink, 'kind' | 'state' | 'repo' | 'ref' | 'title'> & Partial<Pick<TaskGitLink, 'provider' | 'draft'>>): GitLinkView {
   switch (l.kind) {
     case TaskGitLinkKind.PR: {
-      const glyph: GitGlyph = l.state === TaskGitLinkState.MERGED ? 'pr-merged' : l.state === TaskGitLinkState.CLOSED ? 'pr-closed' : 'pr-open';
-      const state: MessageKey = glyph === 'pr-merged' ? 'git.merged' : glyph === 'pr-closed' ? 'git.closed' : 'git.open';
-      return { glyph, ref: `${l.repo}#${l.ref}`, title: l.title, kind: 'git.pr', state };
+      const glyph = prGlyph({ state: l.state, draft: l.draft ?? false });
+      return { glyph, ref: prRef({ provider: l.provider ?? GitProvider.UNSPECIFIED, repo: l.repo, ref: l.ref }), title: l.title, kind: 'git.pr', state: PR_STATE[glyph] };
     }
     case TaskGitLinkKind.COMMIT:
       return { glyph: 'commit', ref: `${l.repo}@${l.ref.slice(0, 7)}`, title: l.title, kind: 'git.commit', state: null };
@@ -50,6 +69,36 @@ export function splitGitLinks(flat: readonly (number | string)[]): { prs: string
     else branches.push(id);
   }
   return { prs, branches, commits };
+}
+
+/** The «PR / MR» block's order: open, drafts, merged, closed (newest first inside each, as the links come). */
+const PR_RANK: Record<string, number> = { 'pr-open': 0, 'pr-draft': 1, 'pr-merged': 2, 'pr-closed': 3 };
+
+/**
+ * The ids of a task's pull / merge requests for the «PR / MR» block of the properties column, in
+ * PR_RANK order; branches and commits stay in the «Git» section. A new array of primitives: the
+ * caller's `useShallow` selector compares it element-wise. Pure.
+ */
+export function prIds(links: readonly Pick<TaskGitLink, 'id' | 'kind' | 'state' | 'draft'>[]): string[] {
+  return links
+    .filter((l) => l.kind === TaskGitLinkKind.PR)
+    .map((l, i) => ({ id: l.id, rank: PR_RANK[prGlyph(l)] ?? 0, i }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map((x) => x.id);
+}
+
+/**
+ * The hover card's time line of a pull request: «смержен / закрыт N назад» by the link's last
+ * change (the delivery that merged or closed it), «открыт N назад» by its first. Null without a
+ * time. Pure.
+ */
+export function prWhen(l: Pick<TaskGitLink, 'state' | 'createdAt' | 'updatedAt'>): { key: MessageKey; at: NonNullable<TaskGitLink['createdAt']> } | null {
+  if (l.state === TaskGitLinkState.MERGED || l.state === TaskGitLinkState.CLOSED) {
+    const at = l.updatedAt ?? l.createdAt;
+    return at ? { key: l.state === TaskGitLinkState.MERGED ? 'git.mergedAgo' : 'git.closedAgo', at } : null;
+  }
+  const at = l.createdAt ?? l.updatedAt;
+  return at ? { key: 'git.openedAgo', at } : null;
 }
 
 /** Only web pages open from a link row (the server stores what the provider sent). */
