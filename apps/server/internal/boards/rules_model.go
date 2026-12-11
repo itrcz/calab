@@ -145,10 +145,32 @@ func ActionKind(a *v1.RuleAction) string { return oneofName(a) }
 // scheduled reports a trigger of the sweeper (no journal entry fires it).
 func scheduled(kind string) bool { return kind == "due_in" || kind == "overdue" || kind == "stale" }
 
+// kindSubtasks is the event kind of the subtasks_reached trigger (CBF-299): not a journal kind —
+// the engine derives it, in the same transaction, from the "status" entry of a live subtask, and
+// the event's task is the subtask's live parent, on which the rule and its actions then act.
+const kindSubtasks = "subtasks"
+
+// statusTypeRank is the level of a status type: backlog < unstarted < started < completed
+// (CBF-299). Cancelled counts nowhere; 0 for the types that cannot be a trigger level.
+func statusTypeRank(t v1.BoardStatusType) int32 {
+	switch t {
+	case v1.BoardStatusType_BOARD_STATUS_TYPE_BACKLOG:
+		return 1
+	case v1.BoardStatusType_BOARD_STATUS_TYPE_UNSTARTED:
+		return 2
+	case v1.BoardStatusType_BOARD_STATUS_TYPE_STARTED:
+		return 3
+	case v1.BoardStatusType_BOARD_STATUS_TYPE_COMPLETED:
+		return 4
+	}
+	return 0
+}
+
 // ---- trigger matching ----
 
-// ruleEvent is one thing that happened to a task in a transaction: a journal entry, or a
-// posted comment (kind "comment").
+// ruleEvent is one thing that happened to a task in a transaction: a journal entry, a posted
+// comment (kind "comment"), or the synthetic kindSubtasks event the engine derives from a
+// subtask's status change (CBF-299).
 type ruleEvent struct {
 	task, board   uuid.UUID
 	kind          string
@@ -209,8 +231,10 @@ func strList(m map[string]any, k string) []string {
 var checklistCompletes = []string{"item_done", "item_removed", "converted", "deleted"}
 
 // matchTrigger reports whether ev fires trigger t. complete reports whether every item of every
-// checklist of the task is done (asked only for checklist entries).
-func matchTrigger(t *v1.RuleTrigger, ev ruleEvent, complete func() bool) bool {
+// checklist of the task is done (asked only for checklist entries); reached reports whether every
+// live subtask of the task that is not of a cancelled type has reached a status type level (asked
+// only for kindSubtasks events with a level set).
+func matchTrigger(t *v1.RuleTrigger, ev ruleEvent, complete func() bool, reached func(v1.BoardStatusType) bool) bool {
 	switch k := t.GetKind().(type) {
 	case *v1.RuleTrigger_TaskCreated_:
 		return ev.kind == "created"
@@ -297,6 +321,14 @@ func matchTrigger(t *v1.RuleTrigger, ev ruleEvent, complete func() bool) bool {
 	case *v1.RuleTrigger_Release_:
 		envs := k.Release.GetEnvironments()
 		return ev.kind == kindRelease && (len(envs) == 0 || slices.Contains(envs, str(ev.after, "environment")))
+	case *v1.RuleTrigger_SubtasksReached_:
+		if ev.kind != kindSubtasks {
+			return false
+		}
+		if ty := k.SubtasksReached.GetStatusType(); ty != v1.BoardStatusType_BOARD_STATUS_TYPE_UNSPECIFIED {
+			return reached(ty)
+		}
+		return true // no level: any status change of a live subtask
 	}
 	return false // scheduled triggers never match a change
 }

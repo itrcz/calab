@@ -102,6 +102,13 @@ message RuleTrigger {
   message Release {
     repeated string environments = 1;
   }
+  // The status of a live subtask of the task changed (CBF-299): fires on the parent task, in the
+  // same transaction. status_type: every live subtask that is not of a cancelled type has
+  // reached the level (backlog < unstarted < started < completed); UNSPECIFIED = any status
+  // change of a live subtask. Needs SUBTASKS.
+  message SubtasksReached {
+    BoardStatusType status_type = 1; // UNSPECIFIED = any status change of a live subtask
+  }
   oneof kind {
     TaskCreated task_created = 1;
     StatusChanged status_changed = 2;
@@ -116,6 +123,7 @@ message RuleTrigger {
     Overdue overdue = 11;
     Stale stale = 12;
     Release release = 13;
+    SubtasksReached subtasks_reached = 14;
   }
 }
 
