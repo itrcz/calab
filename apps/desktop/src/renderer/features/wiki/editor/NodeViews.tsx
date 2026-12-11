@@ -132,7 +132,7 @@ export const AudioView = memo(function AudioView(p: ReactNodeViewProps): ReactNo
       <div
         role="group"
         tabIndex={0}
-        aria-label={`${title || t('wiki.audio.note')}, ${known > 0 ? formatTime(known) : t('wiki.audio.recording')}`}
+        aria-label={known > 0 ? `${title || t('wiki.audio.note')}, ${formatTime(known)}` : title || t('wiki.audio.note')}
         data-testid="wiki-audio-player"
         data-playing={playing || undefined}
         className="wiki-audio-pill"
