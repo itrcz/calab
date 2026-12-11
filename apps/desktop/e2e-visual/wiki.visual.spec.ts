@@ -58,7 +58,8 @@ test('wiki-page', async ({ open, win, shot }) => {
   await win.mouse.move(5, 5);
   await checkpoint(shot, 'wiki-audio-file');
 
-  // Edit mode: the same pills inside the editor, selectable like images.
+  // Edit mode: the same pills inside the editor, selectable like images (back to the page top).
+  await win.mouse.wheel(0, -10000);
   await win.getByTestId('wiki-edit-toggle').click();
   await expect(win.locator('.wiki-editor[data-editable]')).toBeVisible();
   await win.mouse.move(5, 5);
