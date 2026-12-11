@@ -3854,16 +3854,17 @@ test('m-wiki-comments', async ({ page }) => {
   await page.evaluate((h) => (window as unknown as KeyboardStub).__keyboard(h), 300);
   await page.evaluate(() => {
     const el = document.querySelector('.wiki-prose');
-    const node = [...(el?.querySelectorAll('*') ?? [])].find((n) => n.textContent?.includes('онбординг'));
-    if (!node) throw new Error('no prose node');
+    if (!(el instanceof HTMLElement)) throw new Error('no prose');
+    el.focus();
+    const node = [...el.querySelectorAll('*')].find((n) => n.textContent?.includes('онбординг'));
+    if (!node || !node.firstChild) throw new Error('no prose node');
     const range = document.createRange();
-    const text = node.firstChild ?? node;
-    range.setStart(text, (node.textContent ?? '').indexOf('онбординг'));
-    range.setEnd(text, (node.textContent ?? '').indexOf('онбординг') + 'онбординг'.length);
+    const at = (node.textContent ?? '').indexOf('онбординг');
+    range.setStart(node.firstChild, at);
+    range.setEnd(node.firstChild, at + 'онбординг'.length);
     const sel = window.getSelection();
     sel?.removeAllRanges();
     sel?.addRange(range);
-    el?.dispatchEvent(new FocusEvent('focus'));
   });
   const bar = page.getByTestId('wiki-phone-toolbar');
   await expect(bar.getByTestId('wiki-tool-comment')).toBeVisible();
