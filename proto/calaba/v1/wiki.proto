@@ -158,6 +158,24 @@ message WikiPathResponse {
   repeated WikiPage pages = 1;
 }
 
+// GET /api/workspaces/{id}/wiki/page-info?ids=a,b,c (any member of the workspace, ≤ 200 ids) —
+// a batch resolve for page links outside the Wiki (a document chip in a task description): what
+// each linked page shows the caller now, in one request. Only pages that exist answer (a deleted
+// or never-existing id is absent from the list); a page the caller has no WIKI_VIEW on reports
+// just the fact it exists (can_see false — no title, no icon), which includes pages of other
+// workspaces linked by a pasted address; trashed says the page sits in the trash.
+message WikiPageInfo {
+  string id = 1;
+  bool can_see = 2;
+  bool trashed = 3;
+  string title = 4; // only with can_see
+  string icon = 5; // only with can_see
+}
+
+message WikiPageInfoResponse {
+  repeated WikiPageInfo pages = 1;
+}
+
 // POST /api/workspaces/{id}/wiki/trash/empty — deletes forever every trashed page the caller
 // may delete (their own; everything with WIKI_MANAGE).
 message EmptyWikiTrashResponse {

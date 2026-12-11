@@ -1,10 +1,10 @@
 /**
  * A task description being written (docs/08 «Доски»; owner 23.10: «как в Wiki редакторе»): the
  * wiki's editor in its standalone mode (no Yjs) — `/` blocks, the selection bar, markdown
- * shortcuts and paste, `@` people of the workspace, pictures by paste / drop / «/Картинка». The
- * editor's chunk loads when editing starts (`fallback` meanwhile); only one exists while editing.
- * The text stays markdown-lite: descriptionDoc.ts converts in and out, the menus offer only blocks
- * the task view shows.
+ * shortcuts and paste, `@` people of the workspace with the «Документы» pages below them, `[[`
+ * page links, pictures by paste / drop / «/Картинка». The editor's chunk loads when editing
+ * starts (`fallback` meanwhile); only one exists while editing. The text stays markdown-lite:
+ * descriptionDoc.ts converts in and out, the menus offer only blocks the task view shows.
  */
 import { memo, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { t } from '../../i18n';
@@ -16,9 +16,10 @@ import { toast } from '../../stores/toasts';
 import { memberName } from '../../stores/workspaces';
 import { WikiEditor, type BlockId, type UploadedImage, type WikiEditorApi } from '../wiki/editor';
 import { workspaceMentions } from '../wiki/workspaceMentions';
+import { descriptionPages } from './descriptionPages';
 import { descriptionToDoc } from './descriptionDoc';
 
-/** Blocks a description offers: what the markdown-lite view shows as it was written (no headings, quotes, tables, callouts, toggles, page links). */
+/** Blocks a description offers: what the markdown-lite view shows as it was written (no headings, quotes, tables, callouts, toggles). */
 export const TASK_BLOCKS: readonly BlockId[] = ['text', 'bullet', 'ordered', 'task', 'code', 'image'];
 
 /** Pictures through the thumbnail the read view shows (CBF-59), not the original. */
@@ -45,6 +46,7 @@ export const RichDescription = memo(function RichDescription({ workspaceId, init
   const [content] = useState(() => descriptionToDoc(initial, (id) => memberName(workspaceId, id)));
   const user = useMemo(() => ({ id: me, name: '' }), [me]);
   const mentions = useMemo(() => workspaceMentions(workspaceId, me), [workspaceId, me]);
+  const pages = useMemo(() => descriptionPages(workspaceId), [workspaceId]);
   return (
     <Suspense fallback={fallback}>
       <WikiEditor
@@ -54,6 +56,8 @@ export const RichDescription = memo(function RichDescription({ workspaceId, init
         me={user}
         onUploadImage={onUploadImage}
         mentionSource={mentions}
+        pageSource={pages}
+        mentionDocs
         imagePath={imagePath}
         onError={onError}
         onReady={onReady}

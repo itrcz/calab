@@ -1,6 +1,7 @@
 import type { Editor, FocusPosition } from '@tiptap/core';
 import type { Awareness } from 'y-protocols/awareness';
 import type * as Y from 'yjs';
+import { t } from '../../../i18n';
 import type { MentionCandidate } from '../../../lib/mentions';
 import type { BlockId } from './blocks';
 
@@ -19,11 +20,29 @@ export interface PageCandidate {
   icon: string;
 }
 
-/** What a page link shows now: the page, a placeholder while it resolves, or «unavailable» (deleted / no access — no title). */
+/**
+ * What a page link shows now: the page, a placeholder while it resolves, or a degraded state —
+ * «unavailable» (the single-page GET could not tell why), `closed` (exists, no WIKI_VIEW: the
+ * batch resolve of a task description's chip) and `trashed` (in the trash / deleted). No title
+ * in any degraded state.
+ */
 export interface PageLinkView {
-  state: 'page' | 'loading' | 'unavailable';
+  state: 'page' | 'loading' | 'unavailable' | 'closed' | 'trashed';
   title: string;
   icon: string;
+}
+
+/** The label a page link shows in this state — the one mapping of the editor's view and the task description's read chip. */
+export function pageLinkLabel(v: PageLinkView): string {
+  return v.state === 'page'
+    ? v.title || t('wiki.untitled')
+    : v.state === 'loading'
+      ? t('wiki.pageLink.loading')
+      : v.state === 'closed'
+        ? t('wiki.pageLink.closed')
+        : v.state === 'trashed'
+          ? t('wiki.pageLink.trashed')
+          : t('wiki.pageLink.unavailable');
 }
 
 /**
@@ -75,6 +94,8 @@ export interface WikiEditorProps {
   mentionSource?: MentionSource | null;
   /** Wiki page links: the `[[` picker and the links' titles (omit: the public page). */
   pageSource?: PageSource | null;
+  /** The `@` popover offers wiki pages below people too (task descriptions: the «Документы» section). */
+  mentionDocs?: boolean;
   /** API path of an image file (default `/api/files/{id}`; the public page passes its own route). */
   imagePath?: (fileId: string) => string;
   /** Upload failed (toast); default: console. */

@@ -19,7 +19,7 @@ import type { WikiEditorProps } from './types';
 import './prose.css';
 import './wiki.css';
 
-type EnvProps = Pick<WikiEditorProps, 'onUploadImage' | 'mentionSource' | 'pageSource' | 'imagePath' | 'onError' | 'blocks' | 'highlight' | 'onKey'>;
+type EnvProps = Pick<WikiEditorProps, 'onUploadImage' | 'mentionSource' | 'pageSource' | 'mentionDocs' | 'imagePath' | 'onError' | 'blocks' | 'highlight' | 'onKey'>;
 
 function assignEnv(env: EditorEnv, p: EnvProps): EditorEnv {
   env.upload = p.onUploadImage ?? null;
@@ -30,6 +30,7 @@ function assignEnv(env: EditorEnv, p: EnvProps): EditorEnv {
   env.onKey = p.onKey ?? null;
   env.mentions = p.mentionSource ?? null;
   env.pages = p.pageSource ?? null;
+  env.mentionDocs = p.mentionDocs === true;
   env.imagePath = p.imagePath ?? ((id) => `/api/files/${id}`);
   env.onError = p.onError ?? ((m) => console.warn(m));
   return env;
@@ -51,8 +52,8 @@ function focusAt(editor: Editor, at: FocusPosition = null): void {
   editor.view.focus();
 }
 
-export default function WikiEditor({ doc, content, awareness, editable, me, onUploadImage, mentionSource, pageSource, imagePath, onError, onReady, phone, blocks, highlight, placeholder, label, onKey, compact, className }: WikiEditorProps): ReactNode {
-  const props: EnvProps = { onUploadImage, mentionSource, pageSource, imagePath, onError, blocks, highlight, onKey };
+export default function WikiEditor({ doc, content, awareness, editable, me, onUploadImage, mentionSource, pageSource, mentionDocs, imagePath, onError, onReady, phone, blocks, highlight, placeholder, label, onKey, compact, className }: WikiEditorProps): ReactNode {
+  const props: EnvProps = { onUploadImage, mentionSource, pageSource, mentionDocs, imagePath, onError, blocks, highlight, onKey };
   // Filled from the first props (node views read it while the editor is created), then kept fresh
   // without rebuilding the editor: the extensions read it at event time.
   const [env] = useState<EditorEnv>(() => assignEnv(createEnv(), props));

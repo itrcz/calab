@@ -124,8 +124,18 @@ export async function settle(page: Page, keepPointer = false): Promise<void> {
   if (!keepPointer) await page.mouse.move(0, 0);
   await page.evaluate(async () => {
     await document.fonts.ready;
+    // Only images that started loading (currentSrc) and are on screen: a `loading=lazy` tile
+    // below the fold of a long description never starts by design — on WebKit it still reports
+    // the blob src in currentSrc, and waiting for its load would hang forever (a paragraph more
+    // in the text shifts the fold enough to expose one). Failed loads settle through 'error'.
+    const onScreen = (i: HTMLImageElement): boolean => {
+      const r = i.getBoundingClientRect();
+      return r.bottom >= 0 && r.top <= innerHeight;
+    };
     await Promise.all(
-      [...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => i.addEventListener('load', r, { once: true }))),
+      [...document.images]
+        .filter((i) => !i.complete && i.currentSrc && (i.getAttribute('loading') !== 'lazy' || onScreen(i)))
+        .map((i) => new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); })),
     );
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     // The virtualized feed measures rows and loads previews asynchronously: wait until every
@@ -455,6 +465,25 @@ export function seedTaskFiles(mock: MockServer): void {
     f(IDS.files.portrait, 'IMG_2041.png', 'image/png', 1_048_576, true),
   ];
   t.task.attachmentCount = 3;
+}
+
+/**
+ * Document chips in CAL-3's description (CBF-295): a wiki page the reader sees, a restricted page
+ * of somebody else's («Закрытый документ») and a trashed one («Документ удалён»), as a first
+ * paragraph over the long CBF-208 text. Written straight into the mock before the task is opened.
+ */
+export function seedTaskDocs(mock: MockServer): void {
+  const t = mock.boards.taskByKey('CAL-3');
+  if (!t) throw new Error('no CAL-3');
+  const ws = IDS.workspaces.main;
+  const byTitle = (title: string) => [...mock.wiki.pages.values()].find((p) => p.title === title);
+  const handbook = byTitle('Справочник команды');
+  const old = byTitle('Старый регламент');
+  if (!handbook || !old) throw new Error('no wiki seed');
+  // Restricted and owned by Борис, not shared with the logged-in owner: existence only.
+  const closed = mock.wiki.put({ workspaceId: ws, title: 'Личные заметки Бориса', icon: '🔒', ownerId: IDS.users.boris, restricted: true }, 'Не для чужих глаз.');
+  const link = (id: string): string => `[/wiki/${id}](/wiki/${id})`;
+  t.task.description = [`Документы: ${link(handbook.id)} и ${link(closed.id)}, плюс удалённый ${link(old.id)}.`, t.task.description].join('\n\n');
 }
 
 /**

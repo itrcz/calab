@@ -8,7 +8,7 @@ import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY
 import { MEMBER_BOARD_BITS } from '../e2e-support/mock-boards';
 import { encodePng } from '../e2e-support/png';
 import { expect, test } from './app';
-import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedStatusSpans, seedTaskFiles, seedViaMcp, settle } from './harness';
+import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedStatusSpans, seedTaskDocs, seedTaskFiles, seedViaMcp, settle } from './harness';
 import { DAY, seedDay } from './calendarWeb';
 import { startPublisher } from './publisher';
 
@@ -5535,6 +5535,7 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await open();
   await mainWindow(win, mock);
   seedTaskFiles(mock); // CBF-208: a long description and three files
+  seedTaskDocs(mock); // CBF-295: document chips over the long text
   seedStatusSpans(mock); // the status history of CAL-3 for the «время в статусе» hover
   await boardsMode(win, mock);
   await win.getByTestId('task-card').filter({ hasText: 'CAL-3' }).getByTestId('card-title').click();
@@ -5642,6 +5643,26 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('task-description-img')).toBeVisible();
   await expect(panel.getByTestId('task-description')).toContainText('Проверить экспорт');
   await checkpoint(shot, 'boards-task-inline-image', { axe: false }); // pre-existing axe debt, 09-ui-backlog 02.12
+
+  // CBF-295: `@` in the description offers the wiki's pages («Документы») below the people — the
+  // server's hits join after their pause; the pick leaves a live chip in the text.
+  await panel.getByTestId('task-description').click();
+  await expect(prose).toBeFocused();
+  await win.keyboard.type('@спр');
+  const atList = win.getByRole('listbox', { name: 'Упомянуть' });
+  await expect(atList).toContainText('Документы');
+  await expect(atList.getByRole('option', { name: 'Справочник команды' })).toBeVisible();
+  await checkpoint(shot, 'boards-task-at-docs', { axe: false }); // pre-existing axe debt, 09-ui-backlog 02.12
+  await win.keyboard.press('Enter');
+  // The seeded chips are still in the text — the picked page lands after them (the last link); the
+  // long text has it below the fold, so it scrolls into view for the shot.
+  const picked = prose.locator('a.wiki-page-link').last();
+  await expect(picked).toContainText('Справочник команды');
+  await picked.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await checkpoint(shot, 'boards-task-doc-chip', { axe: false }); // pre-existing axe debt, 09-ui-backlog 02.12
+  await win.keyboard.press('Escape');
+  await win.getByTestId('task-description-discard').click();
+  await expect(editor).toHaveCount(0);
 
   // Board #107: reading and editing the description look the same — one text with a heading, paragraphs,
   // a list, a link and an emoji is shot in both modes and the blocks must sit on the same pixels.

@@ -232,6 +232,19 @@ export class WikiMock {
     return { title: p.title, icon: p.icon, updatedAt: p.updatedAt };
   }
 
+  /** `GET /api/workspaces/{id}/wiki/page-info?ids=`: the batch resolve of a document chip. */
+  pageInfo(wsId: string, uid: string, ids: string[]): Array<{ id: string; canSee: boolean; trashed: boolean; title: string; icon: string }> {
+    if (!this.d.member(wsId, uid)) throw notFound();
+    const out: Array<{ id: string; canSee: boolean; trashed: boolean; title: string; icon: string }> = [];
+    for (const id of ids) {
+      const p = this.pages.get(id);
+      if (!p) continue; // deleted / never existed: absent
+      const canSee = p.workspaceId === wsId && !!(this.bitsOf(p, wsId, uid) & V);
+      out.push({ id, canSee, trashed: !!p.trashedAt, title: canSee ? p.title : '', icon: canSee ? p.icon : '' });
+    }
+    return out;
+  }
+
   path(id: string, uid: string): WikiPage[] {
     return this.chainOf(this.visible(id, uid)).map((x) => this.out(x, uid));
   }
