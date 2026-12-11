@@ -100,7 +100,9 @@ export const CommentsLayer = memo(function CommentsLayer({ editor, pageId, works
         <SheetCard onClose={close}>
           {publicCode ? <PublicThread code={publicCode} id={active} onClose={close} /> : root ? (
             <ThreadCard pageId={pageId} workspaceId={workspaceId} id={root.id} rights={rightsOf(root.authorId)} onClose={close} scroll autoFocus reply />
-          ) : null}
+          ) : (
+            <GoneThread onClose={close} />
+          )}
         </SheetCard>
       </div>,
       document.body,
