@@ -3,7 +3,8 @@ import { cx } from './ui';
 
 /**
  * The draggable edge between two panes: drag, ←/→ (8 px), optional double-click reset. Zero layout
- * width: the 6 px grab area overlaps both panes, so they touch and the 1 px line is the border.
+ * width: the 6 px grab area overlaps both panes, so they touch and the 1 px line is the border
+ * (`.resize-handle` in styles.css: hovered, focused or dragged, an accent line fading toward both ends).
  * `edge="right"` is the right edge of the column on the left of the handle (drag right grows it);
  * `edge="left"` the left edge of a column on the right (drag left grows it).
  *
@@ -73,7 +74,7 @@ export function ResizeHandle({
       }}
       onDoubleClick={onReset}
       className={cx(
-        'relative z-[var(--z-sticky)] -ml-[3px] -mr-[3px] w-[6px] shrink-0 cursor-col-resize after:absolute after:inset-y-0 after:left-[2.5px] after:w-px after:bg-line hover:after:bg-accent focus-visible:after:bg-accent',
+        'resize-handle relative z-[var(--z-sticky)] -ml-[3px] -mr-[3px] w-[6px] shrink-0 cursor-col-resize',
       )}
       data-testid={testId}
     />
