@@ -241,6 +241,12 @@ message WikiAccessLevel {
   repeated WikiPermissionEntry overrides = 3;
 }
 
+// A page's whole access chain as one field of another message (server-internal routing; a single
+// page's event carries it flat, WikiPageUpsert.access — a list of pages needs one chain per row).
+message WikiAccessLevels {
+  repeated WikiAccessLevel levels = 1;
+}
+
 // WIKI_PAGE_UPSERT: a page was created or changed structurally (title, icon, cover, moved,
 // shared, link, trashed, restored, a new snapshot's preview). To members with WIKI_VIEW on the
 // page; page.my_bits is the recipient's own bits (filled by the gateway). A member who saw the page
