@@ -8,7 +8,7 @@
  */
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { Check, MessageSquare } from 'lucide-react';
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, Toggle, cx } from '../../../components/ui';
 import { plural, t, useLocale } from '../../../i18n';
@@ -85,7 +85,11 @@ export function CommentsList({ workspaceId, pageId, onOpen, phone = false }: Com
   const showResolved = useWikiComments((s) => s.showResolved);
   const loaded = useWikiComments((s) => !!s.loaded[pageId]);
   const failed = useWikiComments((s) => !!s.failed[pageId]);
-  const ids = useWikiComments((s) => (s.threads[pageId] ?? EMPTY).filter((id) => showResolved || !s.byId[id]?.resolved));
+  // The selector's result must be stable (a fresh array per call would loop useSyncExternalStore):
+  // two stable slices, the filter in a memo.
+  const threads = useWikiComments((s) => s.threads[pageId] ?? EMPTY);
+  const byId = useWikiComments((s) => s.byId);
+  const ids = useMemo(() => threads.filter((id) => showResolved || !byId[id]?.resolved), [threads, byId, showResolved]);
   const retry = useCallback(() => void loadComments(pageId), [pageId]);
   return (
     <>
