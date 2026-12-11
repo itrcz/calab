@@ -83,7 +83,8 @@ import { relationRows, removeArgs, type RelationGroup } from '../../lib/boards/r
 import { useLinkChoices } from './MarkAsMenu';
 import { ApprovalsSection } from './Approvals';
 import { WatchersSection } from './Watchers';
-import { GitSection, ReleaseValues } from './GitLinks';
+import { GitSection, PrSection, ReleaseValues } from './GitLinks';
+import { ProjectProp, openProjectFrom } from './ProjectProp';
 import { AttachmentTile } from './AttachmentTile';
 import { SectionHeading } from './SectionHeading';
 import { DescriptionView } from './DescriptionView';
@@ -99,9 +100,8 @@ import { Checklists } from './Checklists';
 import { MilestoneDiamond, TaskMilestones } from './TaskMilestones';
 import { TaskHistory } from './TaskHistory';
 import { LabelsOverflow } from './LabelsOverflow';
-import { AssigneeMenu, ChoiceMenu, DateMenu, EstimateMenu, LabelMenu, MemberAvatar, MilestoneMenu, PriorityMenu, ProjectMenu, StatusMenu, estimateLabel, useToday, type Choice } from './menus';
+import { AssigneeMenu, ChoiceMenu, DateMenu, EstimateMenu, LabelMenu, MemberAvatar, MilestoneMenu, PriorityMenu, StatusMenu, estimateLabel, useToday, type Choice } from './menus';
 import { StatusSpansTip } from './StatusSpansTip';
-import { ProjectIcon } from './ProjectIcon';
 import { taskChoices } from './taskChoices';
 import { doneType, editLockKey, hasBit, mayArchiveTask, mayConvertToProject, mayEditTask, mayRestoreTask, CREATE_TASKS, MANAGE_BOARD } from './model';
 import { useDisabledFeatures, useEstimateScale, useFeatureOn } from './useBoardView';
@@ -196,6 +196,7 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
           <DescriptionEditor task={task} canEdit={canEdit} attachments={on(BoardFeature.ATTACHMENTS)} />
           {on(BoardFeature.ATTACHMENTS) ? <TaskFiles task={task} canEdit={canEdit} /> : null}
           {/* Git links (ADR-0060 §4): under the files; its own subscriber, nothing when none. */}
+          {on(BoardFeature.GIT_LINKS) ? <PrSection taskId={task.id} /> : null}
           {on(BoardFeature.GIT_LINKS) ? <GitSection taskId={task.id} /> : null}
           <Properties task={task} canEdit={canEdit} perms={perms} scoped={scoped} disabled={disabled} />
           {/* Watchers (ADR-0076): their own collapsible section, collapsed by default. */}
@@ -312,6 +313,8 @@ export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigin
   // banner) is its one action.
   const live = !task.archivedAt;
   const edits = live && (canDuplicate || canMove || canConvert);
+  // «Открыть проект» (ADR-0184 §B): while the task's project is on its board.
+  const hasProject = useBoards((s) => !!task.projectId && !!s.boards[task.boardId]?.projects.some((p) => p.id === task.projectId));
   return (
     <Dropdown.Root modal={false}>
       <Dropdown.Trigger asChild>
@@ -327,6 +330,11 @@ export function TaskMoreMenu({ task, perms, scoped }: { task: Task; perms: bigin
           <Dropdown.Item className={menuItem} onSelect={() => copyTaskLink(task.key)} data-testid="panel-copy-link">
             <Link2 className="size-4" aria-hidden /> {t('boards.copyLink')}
           </Dropdown.Item>
+          {hasProject ? (
+            <Dropdown.Item className={menuItem} onSelect={() => openProjectFrom(task.workspaceId, task.boardId, task.projectId)} data-testid="panel-open-project">
+              <FolderKanban className="size-4" aria-hidden /> {t('projects.openProject')}
+            </Dropdown.Item>
+          ) : null}
           {edits || (live && canArchive) ? <Dropdown.Separator className={menuSeparator} /> : null}
           {live && canDuplicate ? (
             <Dropdown.Item className={menuItem} onSelect={() => void duplicateTask(task.id).then((c) => c && useBoardsUi.getState().openTask(c.id))}>
@@ -800,7 +808,6 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
   const labels = useBoards((s) => s.boards[task.boardId]?.labels);
   const milestone = useBoards((s) => s.boards[task.boardId]?.milestones.find((m) => m.id === task.milestoneId));
   // ADR-0175: the row shows while the board has projects (or the task still has one).
-  const project = useBoards((s) => (task.projectId ? s.boards[task.boardId]?.projects.find((p) => p.id === task.projectId) : undefined));
   const hasProjects = useBoards((s) => (s.boards[task.boardId]?.projects.length ?? 0) > 0);
   const parent = useBoards((s) => (task.parentId ? s.tasks[task.parentId] : undefined));
   const today = useToday();
@@ -898,17 +905,7 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
       {on(BoardFeature.MILESTONES) && task.parentId ? <ParentMilestone task={task} canEdit={canEdit} /> : null}
       {on(BoardFeature.PROJECTS) && (hasProjects || task.projectId) ? (
         <Prop label={t('boards.f.project')}>
-          <ProjectMenu boardId={task.boardId} value={task.projectId} onPick={(p) => p !== task.projectId && void updateTask(task.id, { projectId: p })} {...req('project')}>
-            <button type="button" disabled={!canEdit} className={cx(valueBtn, !project && 'text-muted')} data-testid="prop-project">
-              {project ? (
-                <>
-                  <ProjectIcon status={project.status} /> <span className="truncate">{project.name}</span>
-                </>
-              ) : (
-                t('boards.noProject')
-              )}
-            </button>
-          </ProjectMenu>
+          <ProjectProp task={task} canEdit={canEdit} />
         </Prop>
       ) : null}
       {on(BoardFeature.SUBTASKS) ? (

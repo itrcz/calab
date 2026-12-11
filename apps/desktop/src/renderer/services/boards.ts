@@ -828,11 +828,14 @@ export function copyText(text: string, done: string): void {
 export const copyTaskLink = (key: string): void => copyText(taskLink(key), t('boards.linkCopied'));
 export const copyTaskKey = (key: string): void => copyText(key, t('boards.keyCopied', { key }));
 
-let pending: { kind: 'board' | 'task'; id: string } | null = null;
+let pending: { kind: 'board' | 'task'; id: string; project: string | undefined } | null = null;
 
-/** `/b/<id>` and `/t/<KEY-N>` (web path, calab:// deep link): opened once READY is in. */
-export function openBoardLink(kind: 'board' | 'task', id: string): void {
-  pending = { kind, id };
+/**
+ * `/b/<id>` and `/t/<KEY-N>` (web path, calab:// deep link): opened once READY is in. A board link
+ * with `project` (`/b/<id>?project=<id>`) opens that project's screen while the board still has it.
+ */
+export function openBoardLink(kind: 'board' | 'task', id: string, project?: string): void {
+  pending = { kind, id, project };
   // The web address (/b/…, /t/…) stays while the link is opened; the address sync takes over after.
   if (import.meta.env.VITE_PLATFORM === 'web') holdBoardsAddress(true);
   if (useSession.getState().ready) takePendingLink();
@@ -851,7 +854,8 @@ function takePendingLink(): void {
     }
     const ui = useUi.getState();
     if (ui.activeWorkspaceId !== b.workspaceId) ui.setWorkspace(b.workspaceId);
-    openBoard(b.workspaceId, b.id);
+    if (p.project && b.projects.some((x) => x.id === p.project)) openProjectScreen(b.workspaceId, b.id, p.project);
+    else openBoard(b.workspaceId, b.id);
     holdBoardsAddress(false);
     return;
   }

@@ -1,4 +1,4 @@
-import { boardsPath, isManagedPath } from '../lib/boards/address';
+import { boardsPath, isManagedPath, withoutProjectParam } from '../lib/boards/address';
 import { useBoards } from '../stores/boards';
 import { useBoardsUi } from '../stores/boardsUi';
 import { useSession } from '../stores/session';
@@ -29,9 +29,11 @@ export function syncBoardsAddress(): void {
     boardId: ws ? bu.boardOf[ws] : undefined,
     taskKey: bu.taskId ? useBoards.getState().tasks[bu.taskId]?.key : undefined,
   });
-  if (path === location.pathname) return;
+  // A project link's `?project=` (lib/newTab.ts projectPath) has served once the link is open.
+  const search = withoutProjectParam(location.search);
+  if (path === location.pathname && search === location.search) return;
   try {
-    history.replaceState(history.state, '', path + location.search);
+    history.replaceState(history.state, '', path + search);
   } catch {
     // not fatal: the address is a convenience
   }

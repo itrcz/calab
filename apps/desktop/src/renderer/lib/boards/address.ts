@@ -16,3 +16,15 @@ export function boardsPath(o: { active: boolean; boardId: string | undefined; ta
 export function isManagedPath(pathname: string): boolean {
   return pathname === '/' || /^\/(b|t)\/[^/]+\/?$/.test(pathname);
 }
+
+/**
+ * `search` without the `project` parameter of a project link (lib/newTab.ts projectPath), '' when
+ * nothing else is left: once the link has opened the project, the address bar drops it. Pure.
+ */
+export function withoutProjectParam(search: string): string {
+  if (!/[?&]project=/.test(search)) return search;
+  const q = new URLSearchParams(search);
+  q.delete('project');
+  const rest = q.toString();
+  return rest ? `?${rest}` : '';
+}
