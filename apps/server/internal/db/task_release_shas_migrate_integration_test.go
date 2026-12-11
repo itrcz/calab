@@ -17,8 +17,8 @@ import (
 
 // TestTaskReleaseShasBackfill (CBF-285, migration 00184) on a populated database: a task's
 // release row gets the SHAs of its commit links and merged pull requests known when it entered
-// the release; a pull request merged after it (the stuck case) is left out; a task without links
-// keeps an empty list.
+// the release; a pull request merged after it (the stuck case) is left out, one merged before it
+// and touched after (the journal knows the merge) is in; a task without links keeps an empty list.
 func TestTaskReleaseShasBackfill(t *testing.T) {
 	ctx := context.Background()
 	adminURL := envOr("TEST_PG_URL", envOr("TEST_DATABASE_URL", "postgres://calaba:calaba@localhost:55432/calaba"))
@@ -80,11 +80,24 @@ func TestTaskReleaseShasBackfill(t *testing.T) {
 		must(`INSERT INTO task_git_links (task_id, kind, provider, repo, ref, merge_shas, created_at, updated_at)
 			VALUES ($1, $2, 'gitlab', 'g/r', $3, $4, $5, $5)`, task, kind, ref, merge, at)
 	}
-	stuck, bare := task(1), task(2)
+	stuck, bare, touched := task(1), task(2), task(3)
 	link(stuck, "pr", "10", []string{sha('a'), sha('b')}, t0.Add(-time.Hour)) // shipped in A
 	link(stuck, "commit", sha('c'), []string{}, t0.Add(-time.Minute))         // shipped in A
 	link(stuck, "pr", "11", []string{sha('e'), sha('f')}, t0.Add(time.Hour))  // merged after A
 	link(stuck, "branch", "feature/bb-1", []string{}, t0.Add(-time.Hour))
+	// Merged before A (the journal says so), touched after it (an approval after the merge moves
+	// updated_at): shipped in A, so a whole history sent later does not move the task.
+	link(touched, "pr", "12", []string{sha('1'), sha('2')}, t0.Add(48*time.Hour))
+	journal := func(task uuid.UUID, ref, state string, at time.Time) {
+		t.Helper()
+		must(`INSERT INTO task_activity (task_id, board_id, kind, after, created_at) VALUES ($1, $2, 'git',
+			jsonb_build_object('event', 'PR_MERGED', 'kind', 'pr', 'provider', 'gitlab', 'repo', 'g/r', 'ref', $3::text, 'state', $4::text), $5)`,
+			task, board, ref, state, at)
+	}
+	journal(touched, "12", "open", t0.Add(-3*time.Hour))
+	journal(touched, "12", "merged", t0.Add(-2*time.Hour))
+	journal(touched, "12", "merged", t0.Add(47*time.Hour)) // a title edit after the merge
+	journal(stuck, "11", "merged", t0.Add(time.Hour))
 
 	if err := d.MigrateTo(ctx, 184); err != nil {
 		t.Fatal(err)
@@ -99,6 +112,9 @@ func TestTaskReleaseShasBackfill(t *testing.T) {
 	}
 	if got, want := shas(stuck), []string{sha('a'), sha('b'), sha('c')}; !slices.Equal(got, want) {
 		t.Fatalf("stuck: %q, want %q", got, want)
+	}
+	if got, want := shas(touched), []string{sha('1'), sha('2')}; !slices.Equal(got, want) {
+		t.Fatalf("touched after the merge: %q, want %q", got, want)
 	}
 	if got := shas(bare); len(got) != 0 {
 		t.Fatalf("no links: %q", got)
