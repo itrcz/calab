@@ -83,6 +83,19 @@ describe('toMarkdown', () => {
       ].join('\n'),
     );
   });
+
+  it('writes audio: a voice note keeps its duration and waveform, a file its name (CBF-301)', () => {
+    const md = toMarkdown(
+      doc(
+        { type: 'audio', attrs: { fileId: 'f2', title: '', durationMs: 5010, waveform: 'AAEC' } },
+        { type: 'audio', attrs: { fileId: 'f3', title: 'Джингл' } },
+        { type: 'audio', attrs: { fileId: 'f4' } },
+      ),
+    );
+    expect(md).toBe('![audio](calaba-audio:f2 "=5010 AAEC")\n\n![Джингл](calaba-audio:f3)\n\n![audio](calaba-audio:f4)\n');
+    // A caller may point the URL somewhere real (export); the rest of the line is the same.
+    expect(toMarkdown(doc({ type: 'audio', attrs: { fileId: 'f3', title: 'Джингл' } }), { audioUrl: (id) => `/api/files/${id}` })).toBe('![Джингл](/api/files/f3)\n');
+  });
 });
 
 describe('fromMarkdown', () => {
@@ -159,6 +172,24 @@ describe('fromMarkdown', () => {
       { type: 'codeBlock', attrs: { language: 'js' }, content: [t('x()')] },
     );
     expect(fromMarkdown(toMarkdown(src))).toEqual(src);
+  });
+
+  it('parses audio lines of our scheme and round-trips audio nodes (CBF-301)', () => {
+    const d = fromMarkdown('Before\n\n![audio](calaba-audio:f2 "=5010 AAEC")\n\n![Джингл](calaba-audio:f3)\n\nAfter');
+    expect(d.content).toEqual([
+      p(t('Before')),
+      { type: 'audio', attrs: { fileId: 'f2', title: '', durationMs: 5010, waveform: 'AAEC' } },
+      { type: 'audio', attrs: { fileId: 'f3', title: 'Джингл' } },
+      p(t('After')),
+    ]);
+    // The whole node survives export → import unchanged (defaults; no options needed).
+    expect(fromMarkdown(toMarkdown(d))).toEqual(d);
+    // Not ours: any other scheme stays out of the doc (old documents never grow audio).
+    expect(JSON.stringify(fromMarkdown('![a](https://x.io/note.mp3)'))).not.toContain('"audio"');
+    // An audio line inside a list item opens the schema's paragraph first (like images).
+    const list = fromMarkdown('- ![audio](calaba-audio:f9)');
+    expect(list.content?.[0]).toMatchObject({ type: 'bulletList' });
+    expect(JSON.stringify(list)).toContain('"audio"');
   });
 
   it('returns one empty paragraph for empty input', () => {
