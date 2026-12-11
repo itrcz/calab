@@ -91,3 +91,17 @@ DELETE FROM workspace_notification_settings WHERE user_id = $1 AND workspace_id 
 SELECT s.* FROM workspace_notification_settings s
 JOIN workspace_members m ON m.workspace_id = s.workspace_id AND m.user_id = s.user_id
 WHERE s.user_id = $1;
+
+-- name: ListRoleMentionHolders :many
+-- Role mentions (ADR-0188): the distinct holders of the given roles of this workspace that are
+-- mentionable (any of them with any_role: the author has MENTION_EVERYONE in the room), but the
+-- author; lowest ids first, at most lim. member_roles_role_idx (workspace_id, role_id).
+SELECT DISTINCT x.user_id::uuid AS user_id
+FROM member_roles x
+JOIN workspace_roles wr ON wr.id = x.role_id AND wr.workspace_id = x.workspace_id
+WHERE x.workspace_id = sqlc.arg('workspace_id')::uuid
+  AND x.role_id = ANY(sqlc.arg('role_ids')::uuid[])
+  AND (wr.mentionable OR sqlc.arg('any_role')::boolean)
+  AND x.user_id <> sqlc.arg('author_id')::uuid
+ORDER BY 1
+LIMIT sqlc.arg('lim');

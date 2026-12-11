@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -19,11 +20,21 @@ import (
 // maxMentions caps the direct mentions stored per message.
 const maxMentions = 50
 
+// Role mentions (ADR-0188): at most maxRoleMentions distinct roles per message, expanded at
+// send time to at most maxRoleRecipients members (lowest user ids first; more than any plan's
+// workspace holds today, a bound for the single insert, not a product limit).
+const (
+	maxRoleMentions   = 10
+	maxRoleRecipients = 2000
+)
+
 var (
 	// A mention starts at a non-word boundary: "mail@x" is not one.
 	mentionRE   = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}_.@-])@([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|everyone|here)\b`)
 	codeBlockRE = regexp.MustCompile("(?s)```.*?```")
 	codeSpanRE  = regexp.MustCompile("`[^`\n]*`")
+	// A role mention (ADR-0188): "@&<role_id>", same boundaries as a user mention.
+	roleMentionRE = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}_.@-])@&([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b`)
 )
 
 // ParseMentions extracts mentions from message text: @<user_id> tokens (the client
@@ -47,9 +58,56 @@ func ParseMentions(content string) (users []uuid.UUID, everyone bool) {
 	return users, everyone
 }
 
+// ParseRoleMentions extracts the distinct role ids of "@&<role_id>" tokens (ADR-0188), at most
+// maxRoleMentions, outside code blocks and spans. Whether a role counts is the server's call
+// (saveMentions): the token alone notifies nobody.
+func ParseRoleMentions(content string) []uuid.UUID {
+	if !strings.Contains(content, "@&") {
+		return nil
+	}
+	text := codeSpanRE.ReplaceAllString(codeBlockRE.ReplaceAllString(content, " "), " ")
+	var out []uuid.UUID
+	for _, m := range roleMentionRE.FindAllStringSubmatch(text, -1) {
+		id, err := uuid.Parse(m[1])
+		if err != nil || slices.Contains(out, id) {
+			continue
+		}
+		if len(out) >= maxRoleMentions {
+			break
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+// roleRecipients expands the role mentions of msg (ADR-0188) to the members who get a mention
+// row: roles of the room's workspace that are mentionable, or any of its roles when the author
+// has MENTION_EVERYONE in the room; only their holders who see the room now, never the author.
+// Two statements whatever the role size (the holders, then their access to the room). Task
+// comment rooms are left out: their access derives from the board per member and the «mention
+// opens the card» rule (ADR-0076 §5) has no answer for a role.
+func roleRecipients(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc perm.RoomAccess) ([]uuid.UUID, error) {
+	if acc.DM || acc.Task || acc.WorkspaceID == uuid.Nil {
+		return nil, nil
+	}
+	roles := ParseRoleMentions(msg.Content)
+	if len(roles) == 0 {
+		return nil, nil
+	}
+	holders, err := q.ListRoleMentionHolders(ctx, sqlc.ListRoleMentionHoldersParams{
+		WorkspaceID: acc.WorkspaceID, RoleIds: roles, AnyRole: acc.Bits.Has(perm.MentionEveryone),
+		AuthorID: msg.AuthorID, Lim: maxRoleRecipients,
+	})
+	if err != nil || len(holders) == 0 {
+		return nil, err
+	}
+	return perm.NewResolver(q).Viewers(ctx, msg.RoomID, holders)
+}
+
 // saveMentions (re)writes a message's mention rows inside the create/edit transaction.
 // @everyone / @here count only with MENTION_EVERYONE in the room (owner/admin by default,
-// others via overrides); without it they stay plain text.
+// others via overrides); without it they stay plain text. Role mentions become direct rows of
+// the role's holders (roleRecipients): the inbox, counters and push read them like @<user_id>.
 func saveMentions(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc perm.RoomAccess, replace bool) error {
 	if replace {
 		if err := clearMentions(ctx, q, msg.ID); err != nil {
@@ -60,6 +118,15 @@ func saveMentions(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc pe
 		return nil // every DM message notifies its recipient like a mention (ADR-0020): no rows
 	}
 	users, everyone := ParseMentions(msg.Content)
+	byRole, err := roleRecipients(ctx, q, msg, acc)
+	if err != nil {
+		return err
+	}
+	for _, u := range byRole {
+		if !slices.Contains(users, u) {
+			users = append(users, u)
+		}
+	}
 	if len(users) > 0 {
 		if err := q.InsertMentions(ctx, sqlc.InsertMentionsParams{
 			MessageID: msg.ID, RoomID: msg.RoomID, UserIds: users, WorkspaceID: acc.WorkspaceID, AuthorID: msg.AuthorID,
