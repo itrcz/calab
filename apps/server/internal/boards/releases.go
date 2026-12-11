@@ -26,8 +26,12 @@ import (
 
 // Releases (board task #101, ADR-0060 §4): CI posts a deploy of the board's repository; the live
 // tasks whose Git links are among the deployed commits — and the keys it names — enter the
-// release once per environment: a journal entry "release", the rule trigger `release` (e.g.
-// «вошла в релиз prod → Deployed») and TASK_UPDATE with Task.releases.
+// release: a journal entry "release", the rule trigger `release` (e.g. «вошла в релиз prod →
+// Deployed») and TASK_UPDATE with Task.releases. A task is in one release per environment, its
+// latest (CBF-285): a later release moves it there when the release has a commit of the task not
+// deployed to that environment before (task_releases.shas) or names its key — never back into an
+// older release (one first posted earlier: board_releases.created_at, kept by a repeat), never
+// twice into the same one.
 //
 // Calab keeps no Git history: «a commit of the release» is decided only from the list CI sends
 // (git log <previous release>..<sha>) and the release sha itself, against the commit SHAs of a
@@ -232,17 +236,18 @@ func (s *Service) createRelease(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		byCommit, err := q.ReleaseTasksByCommits(ctx, sqlc.ReleaseTasksByCommitsParams{BoardID: id, Shas: in.shas, Environment: in.env,
-			Lim: MaxReleaseTasks + 1})
+			ReleaseID: up.ID, ReleaseCreatedAt: up.CreatedAt, Lim: MaxReleaseTasks + 1})
 		if err != nil {
 			return err
 		}
 		// The candidates in task-number order: concurrent releases lock tasks in one order (no
-		// deadlock), and the 500 taken are the lowest numbers — each not yet in the environment, so
+		// deadlock), and the 500 taken are the lowest numbers — each not yet in this release, so
 		// «truncated → call again» always makes progress.
 		cands := make([]sqlc.ReleaseTasksByCommitsRow, 0, len(byCommit)+len(in.numbers))
 		cands = append(cands, byCommit...)
 		if len(in.numbers) > 0 {
-			named, err := q.LiveTasksByNumbers(ctx, sqlc.LiveTasksByNumbersParams{BoardID: id, Numbers: in.numbers, Environment: in.env})
+			named, err := q.LiveTasksByNumbers(ctx, sqlc.LiveTasksByNumbersParams{BoardID: id, Numbers: in.numbers, Environment: in.env,
+				ReleaseID: up.ID, ReleaseCreatedAt: up.CreatedAt})
 			if err != nil {
 				return err
 			}
@@ -264,6 +269,7 @@ func (s *Service) createRelease(w http.ResponseWriter, r *http.Request) error {
 			cands, truncated = cands[:MaxReleaseTasks], true
 		}
 		after := map[string]any{"release_id": up.ID.String(), "name": up.Name, "environment": up.Environment, "sha": up.Sha, "url": up.Url}
+		var left []uuid.UUID // the older releases tasks moved out of (their tasks_count)
 		for _, cand := range cands {
 			t, ok, err := taskByID(ctx, tx, cand.ID, true)
 			if err != nil {
@@ -272,12 +278,16 @@ func (s *Service) createRelease(w http.ResponseWriter, r *http.Request) error {
 			if !ok || t.BoardID != id || t.ArchivedAt != nil {
 				continue
 			}
-			n, err := q.AddTaskRelease(ctx, sqlc.AddTaskReleaseParams{TaskID: t.ID, Environment: in.env, ReleaseID: up.ID})
+			prev, err := q.AddTaskRelease(ctx, sqlc.AddTaskReleaseParams{TaskID: t.ID, Environment: in.env, ReleaseID: up.ID,
+				Shas: cand.Shas})
+			if db.IsNotFound(err) {
+				continue // meanwhile in this release or a newer one of the environment
+			}
 			if err != nil {
 				return err
 			}
-			if n == 0 {
-				continue // already in a release of this environment
+			if prev != uuid.Nil && !slices.Contains(left, prev) {
+				left = append(left, prev)
 			}
 			if err := c.recordAs(ctx, q, t, &me, kindRelease, nil, after); err != nil {
 				return err
@@ -288,8 +298,12 @@ func (s *Service) createRelease(w http.ResponseWriter, r *http.Request) error {
 			added = append(added, TaskKey(t.BoardKey, t.Number))
 			ids = append(ids, t.ID)
 		}
-		if err := q.CountReleaseTasks(ctx, up.ID); err != nil {
-			return err
+		// left holds only releases older than up, so two concurrent releases never wait on each
+		// other's rows in a cycle.
+		for _, rid := range append(left, up.ID) {
+			if err := q.CountReleaseTasks(ctx, rid); err != nil {
+				return err
+			}
 		}
 		rel, err = q.GetBoardRelease(ctx, up.ID)
 		return err

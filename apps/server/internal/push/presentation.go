@@ -81,16 +81,20 @@ func (s *Service) presentation(ctx context.Context, q *sqlc.Queries, recipient s
 	return nil
 }
 
-var wireMention = regexp.MustCompile(`(?i)@[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
+// A user mention, or a role mention "@&<role_id>" (ADR-0188), which reads as a generic «@role».
+var wireMention = regexp.MustCompile(`(?i)@&?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
 
 func messagePreview(content string, recipient sqlc.User) string {
 	// Never turn arbitrary IDs in user-authored text into an unrestricted profile lookup.
-	mention := "@member"
+	mention, role := "@member", "@role"
 	if recipient.Locale != nil && strings.HasPrefix(strings.ToLower(*recipient.Locale), "ru") {
-		mention = "@участник"
+		mention, role = "@участник", "@роль"
 	}
 	// Markup first: a spoiler hides its mentions too, and a display name is never read as markup.
 	content = wireMention.ReplaceAllStringFunc(plainMarkup(content), func(raw string) string {
+		if strings.HasPrefix(raw, "@&") {
+			return role
+		}
 		if strings.EqualFold(raw[1:], recipient.ID.String()) && recipient.DisplayName != "" {
 			return "@" + previewLine(recipient.DisplayName, 80)
 		}

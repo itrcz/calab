@@ -10,6 +10,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core';
 import { BILLING_PERMISSIONS, CONVERSATION_BITS, PERMISSION_BITS, WorkspaceRole, type PermissionBits, type PermissionName, type Role, type WorkspaceMember } from '@calaba/protocol';
+import { roleOpenToMention } from '../../lib/mentions';
 import { AtSign, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Crown, Ellipsis, GripVertical, Plus, ShieldCheck, Trash2, TriangleAlert, UserRound, Users, X } from 'lucide-react';
 import { memo, useId, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
@@ -305,7 +306,7 @@ function RoleRow({ role, count, draggable, onOpen }: { role: Role; count: number
           {name}
         </span>
         {!isCustomRole(role) ? <Badge>{t('roles.builtin')}</Badge> : null}
-        {role.mentionable ? <AtSign className="size-3.5 shrink-0 text-faint" aria-label={t('roles.mentionable')} /> : null}
+        {roleOpenToMention(role) ? <AtSign className="size-3.5 shrink-0 text-faint" aria-label={t('roles.mentionable')} /> : null}
         <span className="ml-auto shrink-0 text-caption text-muted">{plural('roles.nMembers', count)}</span>
         <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden />
       </button>
@@ -425,9 +426,16 @@ function RoleCard({ workspaceId, role, onBack, onOpen }: { workspaceId: string; 
           </span>
           <ColorPicker value={role.color} disabled={!editable} onChange={(c) => void patch({ color: c })} />
         </div>
-        <Row label={t('roles.mentionable')} hint={t('roles.mentionableHint')}>
-          <Toggle label={t('roles.mentionable')} checked={role.mentionable} disabled={!editable} onChange={(v) => void patch({ mentionable: v })} />
-        </Row>
+        {/* The built-in member role is everybody: mentioning it is @everyone, the flag never opens it. */}
+        {role.builtin === WorkspaceRole.MEMBER ? (
+          <Row label={t('roles.mentionable')} hint={t('roles.mentionableBase')}>
+            <Toggle label={t('roles.mentionable')} checked={false} disabled onChange={() => undefined} />
+          </Row>
+        ) : (
+          <Row label={t('roles.mentionable')} hint={t('roles.mentionableHint')}>
+            <Toggle label={t('roles.mentionable')} checked={role.mentionable} disabled={!editable} onChange={(v) => void patch({ mentionable: v })} />
+          </Row>
+        )}
       </Card>
 
       {full ? (

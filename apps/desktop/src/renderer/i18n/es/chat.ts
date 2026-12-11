@@ -127,6 +127,8 @@ export const esChat: DictShape<typeof enChat> = {
   'chat.notifyFailed': 'No se pudo guardar la configuración de notificaciones',
   // mentions
   'chat.mentionUnknown': 'desconocido',
+  'chat.mentionRoleGone': 'rol eliminado',
+  'chat.mentionRole': 'Rol',
   'chat.mentionEveryone': 'Notificar a todos en la sala',
   'chat.mentionHere': 'Notificar a todos los conectados',
   'chat.mentionGuest': 'Invitado',

@@ -1225,7 +1225,7 @@ test('main-members-toggled', async ({ open, win, mock, shot }) => {
   await win.getByRole('button', { name: 'Участники' }).click();
   await checkpoint(shot, 'main-members-toggled');
   // ADR-0150: Вера's connection is lost (the seat is kept): dimmed, a crossed wifi instead of her
-  // other icons, in the sidebar voice row and the members list; next to Борис (muted). Server-side state only, no LiveKit.
+  // other icons, in the sidebar voice row and the members list (which never shows mute icons, CBF-290); next to Борис (muted). Server-side state only, no LiveKit.
   mock.setVoiceState({ userId: IDS.users.vera, roomId: IDS.rooms.meeting, streaming: false, connectionLost: true });
   const sidebar = win.locator('aside').first();
   await expect(sidebar.getByRole('listitem', { name: /Вера/ }).locator('[data-voice-icon="connection-lost"]')).toHaveCount(1);
@@ -1244,19 +1244,17 @@ test('main-members-toggled', async ({ open, win, mock, shot }) => {
   }
   [IDS.users.vera, IDS.users.grigory, IDS.users.dina].forEach((uid, i) => mock.setMemberRoles(IDS.workspaces.main, uid, roleIds.slice(i, i + 1)));
   await checkpoint(shot, 'main-members-roles');
-  // #326: mic + sound muted and a text status — the state icons must stay fully
-  // visible (the status and the room name ellipsize first).
+  // CBF-290 (was #326): mic + sound muted and a text status — the members column shows no mic /
+  // deafen icons at all, the status and the room name use the freed width.
   const boris = await fetch(`${mock.url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'boris@calaba.test', password: PASSWORD }) });
   const borisToken = ((await boris.json()) as { tokens: { accessToken: string } }).tokens.accessToken;
   const statusRes = await fetch(`${mock.url}/api/me/status`, { method: 'PATCH', headers: { 'content-type': 'application/json', authorization: `Bearer ${borisToken}` }, body: JSON.stringify({ text: 'Отошёл на обед', emoji: '' }) });
   expect(statusRes.status).toBe(200);
   mock.setVoiceState({ userId: IDS.users.boris, roomId: IDS.rooms.meeting, streaming: false, muted: true, deafened: true });
   const borisRow = win.getByRole('complementary', { name: 'Участники' }).getByRole('button', { name: /Борис Петров/ });
-  await expect(borisRow.locator('[data-voice-icon="deafened"]')).toHaveCount(1);
+  await expect(borisRow.getByTestId('member-voice-room')).toBeVisible();
   await expect(borisRow.getByTestId('member-custom-status')).toContainText('Отошёл');
-  const panelBox = await win.getByRole('complementary', { name: 'Участники' }).boundingBox();
-  const iconBox = await borisRow.locator('[data-voice-icon="deafened"]').boundingBox();
-  expect(iconBox && panelBox && iconBox.x + iconBox.width <= panelBox.x + panelBox.width).toBe(true);
+  await expect(borisRow.locator('[data-voice-icon="deafened"], [data-voice-icon="muted"], [data-voice-icon="server-muted"], [data-voice-icon="ptt-idle"]')).toHaveCount(0);
   await checkpoint(shot, 'main-members-icons-clip');
   // ADR-0174: departments — a section per department by name (the empty «Бухгалтерия» is not
   // shown), «Продажи» folded, «Без отдела» last; presence stays the avatar dot.
@@ -1822,6 +1820,17 @@ test('chat-mention-popover', async ({ open, win, mock, shot }) => {
   await expect(list).toBeVisible();
   await expect(list.getByRole('option').first()).toHaveAttribute('aria-selected', 'true');
   await checkpoint(shot, 'chat-mention-popover');
+  // CBF-268 (ADR-0188): a mentionable role («Дизайн») is found by name after the people.
+  await composer.pressSequentially('Диз');
+  await expect(list.getByRole('option', { name: /@Дизайн/ })).toBeVisible();
+  await checkpoint(shot, 'chat-mention-role');
+  // Picked, the field reads «@Дизайн »; the feed renders a role mention as a chip with the role's dot.
+  await list.getByRole('option', { name: /@Дизайн/ }).click();
+  await expect(composer).toHaveValue('@Дизайн ');
+  await composer.fill('');
+  mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.boris, content: `@&${IDS.roles.design} посмотрите макеты к пятнице` });
+  await expect(win.locator(`[data-mention="&${IDS.roles.design}"]`).last()).toHaveText('@Дизайн');
+  await checkpoint(shot, 'chat-role-mention');
 });
 
 // The room bell (docs/09 item 22): «Как в пространстве (Только упоминания)» by default, the
@@ -2327,6 +2336,11 @@ test('settings-roles', async ({ open, win, mock, shot }) => {
   await expect(dialog.getByTestId('role-row')).toHaveCount(6);
   await expect(dialog.getByTestId('role-row').filter({ hasText: 'Дизайн' })).toContainText('2 участника');
   await checkpoint(shot, 'settings-roles');
+  // CBF-268 (ADR-0188): everybody holds «Участник», so its «Упоминаемая» is off and says why.
+  await dialog.getByRole('button', { name: 'Участник', exact: true }).click();
+  await expect(dialog.getByTestId('role-title')).toHaveText('Участник');
+  await expect(dialog.getByRole('switch', { name: 'Упоминаемая' })).toBeDisabled();
+  await checkpoint(shot, 'settings-role-base');
 });
 
 /** The role card of «Дизайн»: name, palette (blue picked), «Упоминаемая», the permission matrix, members. */

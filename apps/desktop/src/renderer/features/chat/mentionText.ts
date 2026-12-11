@@ -3,12 +3,18 @@ import { t } from '../../i18n';
 import { mentionTargets, parseMarkdown, previewParts, toPlainText, type PreviewPart } from '../../lib/markdown/parse';
 import { flattenTables } from '../../lib/markdown/table';
 import { useWorkspaces } from '../../stores/workspaces';
+import { roleName } from '../people/MemberBits';
 
 type WsState = ReturnType<typeof useWorkspaces.getState>;
 
 /** The label of one mention from a store snapshot (pure: selectors call it with their state). */
 function labelIn(st: WsState, wsId: string | null, v: string): string {
   if (v === 'everyone' || v === 'here') return `@${v}`;
+  if (v.startsWith('&')) {
+    // A role (ADR-0188): its current name; a deleted one (or another workspace's) reads as such.
+    const r = wsId ? st.byId[wsId]?.roles.find((x) => x.id === v.slice(1)) : undefined;
+    return `@${r ? roleName(r) : t('chat.mentionRoleGone')}`;
+  }
   const m = wsId ? st.byId[wsId]?.members[v] : undefined;
   const name = m?.nickname || m?.user?.displayName || st.users[v]?.displayName;
   return name ? `@${name}` : `@${t('chat.mentionUnknown')}`;
@@ -16,7 +22,8 @@ function labelIn(st: WsState, wsId: string | null, v: string): string {
 
 /**
  * How a mention reads (docs/05, «Упоминания»): `@everyone` / `@here` as such, a user id as
- * `@<nickname-aware name>`, an id nobody here knows as «@неизвестный».
+ * `@<nickname-aware name>`, an id nobody here knows as «@неизвестный», a role (`&<id>`) as
+ * `@<role name>` or «@удалённая роль».
  */
 export function mentionLabel(wsId: string | null, v: string): string {
   return labelIn(useWorkspaces.getState(), wsId, v);
@@ -47,7 +54,10 @@ export function previewPartsOf(wsId: string | null, content: string, max?: numbe
  */
 export function usePreviewParts(wsId: string | null, content: string): PreviewPart[] {
   const nodes = useMemo(() => parseMarkdown(flattenTables(content)), [content]);
-  const ids = useMemo(() => mentionTargets(nodes).users, [nodes]);
+  const ids = useMemo(() => {
+    const { users, roles } = mentionTargets(nodes);
+    return roles.length ? [...users, ...roles.map((r) => `&${r}`)] : users;
+  }, [nodes]);
   const labels = useWorkspaces((st) => ids.map((v) => labelIn(st, wsId, v)).join('\u0000'));
   return useMemo(() => {
     const byId = new Map(ids.map((v, i) => [v, labels.split('\u0000')[i] ?? '']));

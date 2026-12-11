@@ -63,10 +63,10 @@ func TestParseMentions(t *testing.T) {
 	if _, all := ParseMentions("@Everyone!"); !all {
 		t.Fatal("@everyone is case-insensitive")
 	}
-	// Role mentions (workspace_roles.mentionable) are not implemented (CBF-260 check): «@Дизайн»
-	// is plain text — no mention row, no notification; only @<user_id> / @everyone / @here count.
-	if users, all := ParseMentions("@Дизайн @design please look"); len(users) != 0 || all {
-		t.Fatalf("a role name parsed as a mention: %v %v", users, all)
+	// A role is mentioned only by its token @&<role_id> (ADR-0188): a typed role name is plain
+	// text, and the role token is not a user mention.
+	if users, all := ParseMentions("@Дизайн @design please look @&" + a.String()); len(users) != 0 || all {
+		t.Fatalf("a role parsed as a user mention: %v %v", users, all)
 	}
 	var sb strings.Builder
 	for range maxMentions + 10 {
@@ -74,5 +74,27 @@ func TestParseMentions(t *testing.T) {
 	}
 	if users, _ := ParseMentions(sb.String()); len(users) != maxMentions {
 		t.Fatalf("cap: %d", len(users))
+	}
+}
+
+func TestParseRoleMentions(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	got := ParseRoleMentions("hi @&" + a.String() + " and @&" + strings.ToUpper(b.String()) + ", again @&" + a.String() +
+		" mail@&" + b.String() + " `@&" + a.String() + "` @" + a.String())
+	if len(got) != 2 || got[0] != a || got[1] != b {
+		t.Fatalf("roles %v", got)
+	}
+	if got := ParseRoleMentions("```\n@&" + a.String() + "\n```"); len(got) != 0 {
+		t.Fatalf("role in a code block: %v", got)
+	}
+	if got := ParseRoleMentions("@& " + a.String() + " @&" + a.String() + "x"); len(got) != 0 {
+		t.Fatalf("broken tokens: %v", got)
+	}
+	var sb strings.Builder
+	for range maxRoleMentions + 5 {
+		sb.WriteString("@&" + uuid.NewString() + " ")
+	}
+	if got := ParseRoleMentions(sb.String()); len(got) != maxRoleMentions {
+		t.Fatalf("cap: %d", len(got))
 	}
 }
