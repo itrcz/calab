@@ -240,7 +240,7 @@ func (q *Queries) ListWikiNoticeLog(ctx context.Context, arg ListWikiNoticeLogPa
 }
 
 const listWikiNotifyDue = `-- name: ListWikiNotifyDue :many
-SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq FROM wiki_pages
+SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template FROM wiki_pages
 WHERE trashed_at IS NULL AND notified_seq < next_seq - 1 AND edited_at < $1
 ORDER BY edited_at
 LIMIT $2
@@ -285,6 +285,7 @@ func (q *Queries) ListWikiNotifyDue(ctx context.Context, arg ListWikiNotifyDuePa
 			&i.Markdown,
 			&i.EditedAt,
 			&i.NotifiedSeq,
+			&i.Template,
 		); err != nil {
 			return nil, err
 		}

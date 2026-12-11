@@ -54,6 +54,7 @@ message WikiPage {
   string trashed_by = 19;
   bool trashed_root = 20; // the page the deletion started at (the trash lists only these)
   uint32 doc_size = 21; // bytes of the last snapshot (the client warns near 2 MiB)
+  bool template = 22; // a document template (CBF-304): hidden from the tree, offered at creation
 }
 
 // One override of a page (wiki_permissions): «Просмотр» = WIKI_VIEW, «Правка» = WIKI_VIEW |
@@ -93,6 +94,8 @@ enum WikiActivityKind {
   WIKI_ACTIVITY_KIND_ICON = 10;
   WIKI_ACTIVITY_KIND_COVER = 11;
   WIKI_ACTIVITY_KIND_VERSION = 12; // a version was saved (text edits themselves are not journaled)
+  WIKI_ACTIVITY_KIND_TEMPLATE_ON = 13; // the page became a document template (CBF-304)
+  WIKI_ACTIVITY_KIND_TEMPLATE_OFF = 14; // it stopped being one
 }
 
 // A journal entry (wiki_activity). before / after carry snapshots (the old and new title, the
@@ -123,6 +126,28 @@ message CreateWikiPageRequest {
   string parent_id = 1; // empty = the top level
   string title = 2;
   string icon = 3;
+  string template_of = 4; // create as a copy of this template (CBF-304): its content, files, icon and cover
+}
+
+// GET /api/workspaces/{id}/wiki/templates (WIKI_VIEW on the Wiki) — the live document templates
+// the caller sees (CBF-304), the freshest first: what creation offers. ≤ 50 per workspace.
+message WikiTemplate {
+  string id = 1;
+  string title = 2;
+  string icon = 3; // one emoji, "" = none
+  google.protobuf.Timestamp updated_at = 4;
+}
+
+message ListWikiTemplatesResponse {
+  repeated WikiTemplate templates = 1;
+}
+
+// POST /api/wiki/pages/{id}/template (WIKI_WRITE on the page): make the page a document template
+// or stop it being one (CBF-304). A template is an ordinary page: it keeps its access, content and
+// versions, opens by its link and is found by search, but never shows in the section's tree. At
+// most 50 live templates per workspace (409 CONFLICT, reason WIKI_TEMPLATE_LIMIT).
+message SetWikiPageTemplateRequest {
+  bool template = 1;
 }
 
 // The response of create / update / trash / restore and GET /api/wiki/pages/{id}.
