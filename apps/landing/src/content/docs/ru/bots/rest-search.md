@@ -13,7 +13,7 @@ order: 13
 |---|---|---|
 | `GET` | `/api/search` | Единый поиск: `?q=&scope=<id пространства>\|all&types=&type=&limit=&cursor=&sort=` → `{sections}` |
 | `GET` | `/api/workspaces/{id}/messages/search` | Полнотекстовый поиск по сообщениям пространства: `?q=&room_id=&author_id=&before=&limit=` (≤ 50) → `{messages, hasMore}` |
-| `GET` | `/api/me/mentions` | Сообщения, где упомянут бот (`@<id>`, `@everyone`, `@here`): `?before=&limit=&workspace_id=` → `{messages, hasMore}` |
+| `GET` | `/api/me/mentions` | Сообщения, где упомянут бот (`@<id>`, `@&<role_id>` роли бота, `@everyone`, `@here`): `?before=&limit=&workspace_id=` → `{messages, hasMore}` |
 <!-- /routes -->
 
 Поиск внутри одной комнаты — `GET /api/rooms/{id}/messages?q=`, см. [Сообщения](./rest-messages). Поиск задач по ключу — `GET /api/workspaces/{id}/tasks/search`, см. [Доски и задачи](./rest-boards).
