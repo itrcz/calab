@@ -1673,3 +1673,20 @@ svg.lucide {
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }
+
+/*
+ * The draggable edge between two panes (components/ResizeHandle.tsx): a 1 px border line; hovered,
+ * focused or dragged, an accent line that fades out toward both ends, so it never meets the title
+ * bar or the bottom edge with a hard cut. A static gradient: a hover costs one repaint.
+ */
+.resize-handle::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 2.5px;
+  width: 1px;
+  background: var(--color-line);
+}
+.resize-handle:is(:hover, :active, :focus-visible)::after {
+  background: linear-gradient(to bottom, transparent, var(--color-accent) 30%, var(--color-accent) 70%, transparent);
+}
