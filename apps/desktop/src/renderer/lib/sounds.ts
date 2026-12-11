@@ -326,12 +326,15 @@ let floorEl: HTMLAudioElement | null = null;
 export function cuesAsleep(): void {
   floor.sleep();
 }
+// The floor's clock is monotonic (performance.now): a wall-clock jump (NTP after a wake, a manual
+// change) must not hold others' cues for its size. Every hold starts after the wake, so the
+// monotonic clock pausing through a sleep (macOS) does not matter here.
 export function cuesAwake(): void {
-  floor.wake(Date.now());
+  floor.wake(performance.now());
 }
 /** My voice link's phase (services/voice.ts): the resync after a (re)connect is not voiced. */
 export function cuesLink(phase: CueLink): void {
-  floor.link(phase, Date.now());
+  floor.link(phase, performance.now());
 }
 /** After «moved», the new room's participants and streams arrive as joins/leaves: not worth a sound each. */
 const SUPPRESS: Partial<Record<SoundName, { names: SoundName[]; ms: number }>> = {
@@ -370,7 +373,7 @@ export const nativeCue = (): typeof cueRoute => cueRoute;
 /** Plays an event sound if enabled, through a plain <audio> element on the output device (or the native room). */
 export function playSound(name: SoundName, opts: PlayOptions = {}): void {
   const now = performance.now();
-  // Wall clock: it runs on through a sleep (macOS stops performance.now() then).
+  // Wall clock for the late start only: it runs on through a sleep (macOS stops performance.now() then).
   const wall = Date.now();
   const room = ROOM_CUES.has(name);
   if (!opts.force) {
@@ -378,7 +381,7 @@ export function playSound(name: SoundName, opts: PlayOptions = {}): void {
     if (sup) for (const n of sup.names) suppressedUntil.set(n, now + sup.ms);
     if (!soundEnabled(name)) return;
     if (now < (suppressedUntil.get(name) ?? 0)) return;
-    if (room && !floor.take(opts.own === true, wall)) return;
+    if (room && !floor.take(opts.own === true, now)) return;
     if (!gate.allow(name, now)) return;
   } else gate.mark(name, now);
   const p = prefs();

@@ -174,6 +174,17 @@ describe('playSound after sleep and reconnect (CBF-291)', () => {
     expect(names()).toEqual(['join', 'join', 'leave']);
   });
 
+  it('a wall-clock jump back does not silence the room cues of others', async () => {
+    const s = await import('./sounds');
+    s.cuesLink('connected');
+    vi.advanceTimersByTime(10_000);
+    s.playSound('join');
+    vi.setSystemTime(Date.now() - 3_600_000); // the clock set back an hour (performance.now runs on)
+    vi.advanceTimersByTime(5_000);
+    s.playSound('leave');
+    expect(names()).toEqual(['join', 'leave']);
+  });
+
   it('my own cue cuts a room cue still playing: never two over each other', async () => {
     const s = await import('./sounds');
     vi.advanceTimersByTime(10_000);
