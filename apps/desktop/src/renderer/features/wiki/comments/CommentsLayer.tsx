@@ -8,6 +8,7 @@
  */
 import type { Editor } from '@tiptap/core';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
+import type { PublicWikiComment } from '@calaba/protocol';
 import { Check, RotateCcw } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -37,6 +38,7 @@ export interface CommentsLayerProps {
 }
 
 const POPOVER_W = 360;
+const NO_THREADS: readonly PublicWikiComment[] = [];
 
 export const CommentsLayer = memo(function CommentsLayer({ editor, pageId, workspaceId, phone = false, canComment, canManage = false, publicCode }: CommentsLayerProps): ReactNode {
   const active = useWikiComments((s) => s.active);
@@ -179,7 +181,7 @@ const ThreadCard = memo(function ThreadCard({ pageId, workspaceId, id, rights, o
 
 /** The public page's thread: names instead of the directory, no field, no resolving. */
 const PublicThread = memo(function PublicThread({ code, id, onClose }: { code: string; id: string; onClose: () => void }): ReactNode {
-  const rows = useWikiComments((s) => s.publicThreads[code] ?? []);
+  const rows = useWikiComments((s) => s.publicThreads[code] ?? NO_THREADS);
   const root = rows.find((r) => r.id === id);
   if (!root) {
     return <GoneThread onClose={onClose} />;
