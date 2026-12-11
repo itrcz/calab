@@ -106,6 +106,8 @@ test('wiki-audio-record', async ({ open, win, shot, theme }) => {
     (window as unknown as { __calabaVoiceElapsedMs?: number }).__calabaVoiceElapsedMs = 7400;
   });
   await expect(win.getByTestId('wiki-audio-timer')).toHaveText('0:07,4');
+  // The caret scroll may leave the card half-clipped at the pane's top edge: show it whole.
+  await win.getByTestId('wiki-audio-recording').scrollIntoViewIfNeeded();
   await win.mouse.move(5, 5);
   await checkpoint(shot, 'wiki-audio-record');
   await win.waitForTimeout(1200); // ≥ VOICE_MIN_MS of real (fake mic) audio
