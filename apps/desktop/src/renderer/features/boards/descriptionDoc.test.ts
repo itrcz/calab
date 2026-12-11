@@ -134,3 +134,72 @@ describe('task description ↔ editor doc', () => {
     expect(pass('')).toBe('');
   });
 });
+
+/** A description the way bots and agents write it over REST (CBF-300): every block kind at once. */
+const BOT = [
+  'Интро с **жирным**, _курсивом_ и инлайн `кодом`: https://example.com/very/long/path.',
+  '## Заголовок',
+  '### Подзаголовок',
+  '- пункт с **жирным**',
+  '- пункт с `код`',
+  '  - вложенный',
+  '1. первый',
+  '2. второй',
+  '- [ ] открытая',
+  '- [x] закрытая',
+  '| Колонка А | Колонка Б |',
+  '| --- | --- |',
+  '| ячейка | **жирная** |',
+  'Таблица без пустой строки перед ней:',
+  '| X | Y |',
+  '| --- | --- |',
+  '| 1 | 2 |',
+  '```',
+  'код-блок',
+  '```',
+  '> Цитата',
+  '> вторая строка',
+  'Финал со snake_case_словом и file_name.txt.',
+].join('\n');
+
+describe('bot-written descriptions (CBF-300)', () => {
+  it('parses every block of the bot sample', () => {
+    const d = descriptionToDoc(BOT);
+    expect(d.content?.map((n) => n.type)).toEqual([
+      'paragraph', 'heading', 'heading', 'bulletList', 'orderedList', 'taskList', 'table',
+      'paragraph', 'table', 'codeBlock', 'blockquote', 'paragraph',
+    ]);
+  });
+
+  it('survives the editor: the first save normalizes the lite style, the second changes nothing', () => {
+    const once = pass(BOT);
+    expect(pass(once)).toBe(once);
+    // The blocks are the same after the roundtrip (only lite styling normalized: `*`, blank lines).
+    expect(descriptionToDoc(once).content?.map((n) => n.type)).toEqual(descriptionToDoc(BOT).content?.map((n) => n.type));
+    // The table kept its header and cells; `_` inside words stayed literal.
+    expect(once).toContain('| Колонка А | Колонка Б |');
+    expect(once).toContain('snake_case_словом и file_name.txt.');
+  });
+
+  it.each([
+    ['colons left', '| А | Б |\n|:-|:-|\n| 1 | 2 |'],
+    ['colons both', '| А | Б |\n|:-:|:-:|\n| 1 | 2 |'],
+    ['single dash', '| А | Б |\n| - | - |\n| 1 | 2 |'],
+    ['no blank line before', 'Текст:\n| А | Б |\n| --- | --- |\n| 1 | 2 |'],
+  ])('reads a GFM table (%s)', (_name, md) => {
+    const d = descriptionToDoc(md);
+    expect(d.content?.at(-1)?.type).toBe('table');
+    expect(pass(md)).toContain('| --- | --- |');
+  });
+
+  it('reads a setext `=` heading as H1 and keeps it through a save', () => {
+    const d = descriptionToDoc('Текст выше.\nЗаголовок\n=====\nТекст ниже.');
+    expect(d.content?.[1]).toEqual({ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Заголовок' }] });
+    expect(pass('Заголовок\n=====\nтекст')).toBe('# Заголовок\nтекст');
+  });
+
+  it('reads a table indented inside a list item', () => {
+    const d = descriptionToDoc('- пункт\n  | А | Б |\n  | - | - |\n  | 1 | 2 |');
+    expect(d.content?.[0]?.content?.[0]?.content?.[1]?.type).toBe('table');
+  });
+});
