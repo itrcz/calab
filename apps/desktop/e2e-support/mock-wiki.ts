@@ -225,6 +225,13 @@ export class WikiMock {
     return this.out(this.visible(id, uid), uid);
   }
 
+  /** The live page's bits for the project documents (CBF-293): null when it is gone or in the trash. */
+  liveBits(wsId: string, pageId: string): { title: string; icon: string; updatedAt: Timestamp } | null {
+    const p = this.pages.get(pageId);
+    if (!p || p.workspaceId !== wsId || p.trashedAt) return null;
+    return { title: p.title, icon: p.icon, updatedAt: p.updatedAt };
+  }
+
   path(id: string, uid: string): WikiPage[] {
     return this.chainOf(this.visible(id, uid)).map((x) => this.out(x, uid));
   }

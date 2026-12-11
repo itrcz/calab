@@ -1769,6 +1769,10 @@ test('m-boards-pins', async ({ page }) => {
   }
   mock.boards.setProjectFavorite(dev.board.id, boards?.id ?? '', anna, true);
   mock.boards.setProjectFavorite(dev.board.id, calls?.id ?? '', anna, true);
+  // CBF-293: two wiki pages as «Доски задач»'s documents (its screen is the one opened below).
+  const docId = (title: string): string => [...mock.wiki.pages.values()].find((p) => p.title === title && !p.trashedAt)?.id ?? '';
+  mock.boards.addProjectDocument(dev.board.id, boards?.id ?? '', anna, docId('Справочник команды'));
+  mock.boards.addProjectDocument(dev.board.id, boards?.id ?? '', anna, docId('Встречи'));
   await signedIn(page);
   await tab(page, 'boards');
   const nav = page.getByTestId('phone-boards');
@@ -1790,6 +1794,11 @@ test('m-boards-pins', async ({ page }) => {
   await expect(page.getByTestId('filter-chip')).toHaveCount(0);
   await expect(page.getByTestId('list-view')).toBeVisible();
   await checkpoint(page, 'm-boards-project-screen', { axe: false }); // the shell's axe debt (#373)
+  // CBF-293: the documents band on a phone — the two attached pages above the list, 44 px rows.
+  const docs = page.getByTestId('project-docs');
+  await expect(docs).toHaveAttribute('data-count', '2');
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(2);
+  await checkpoint(page, 'm-boards-project-docs', { axe: false }); // the shell's axe debt (#373)
   // Nothing pinned: the section stays with the «Открыть проекты…» hint (the page rows' ⋯ unpins
   // the two pinned ones; the third row's ⋯ would PIN it — only the pinned names here).
   await page.getByTestId('board-tab-projects').tap();
