@@ -3,8 +3,9 @@
  * markdown-lite on the server (bots, the phone, search, notifications and AI read it); the editor
  * gets a ProseMirror doc of the wiki schema converted here on entering edit and back on save.
  * Pictures are the task's own `![name](calaba-file:<id>)` lines (inlineImages.ts); wiki page
- * addresses stay plain links (no page links outside the wiki). Pure: unit-tested in
- * descriptionDoc.test.ts.
+ * addresses are page links (`[<address>](/wiki/<id>)`, any origin parses): the label on the wire
+ * is the bare address, never a title — the chip resolves it live (and a page the reader may not
+ * see must not leak its name into the raw text). Pure: unit-tested in descriptionDoc.test.ts.
  */
 import { fromMarkdown, toMarkdown, type PmNode } from '@calaba/wiki-doc/markdown';
 
@@ -13,7 +14,7 @@ const FILE_URL_RE = /^calaba-file:([A-Za-z0-9-]{1,64})$/;
 export function descriptionToDoc(md: string, mentionLabel?: (id: string) => string): PmNode {
   return fromMarkdown(md, {
     imageFileId: (url) => FILE_URL_RE.exec(url)?.[1] ?? null,
-    pageLinks: false,
+    pageLinks: true,
     emptyParagraphs: true,
     ...(mentionLabel ? { mentionLabel } : {}),
   });
