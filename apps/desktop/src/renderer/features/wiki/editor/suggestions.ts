@@ -60,7 +60,13 @@ export function mentionSuggestion(env: EditorEnv): Omit<SuggestionOptions<Mentio
 
 /** The blocks the `/` menu offers for a query: the env's set, an image only with an upload, page links only with pages. */
 export function offeredBlocks(env: EditorEnv, query: string, editable: boolean): BlockDef[] {
-  return filterBlocks(query).filter((b) => (!env.blocks || env.blocks.has(b.id)) && (b.id !== 'image' || (!!env.upload && editable)) && (b.id !== 'pageLink' || !!env.pages));
+  return filterBlocks(query).filter(
+    (b) =>
+      (!env.blocks || env.blocks.has(b.id)) &&
+      (b.id !== 'image' || (!!env.upload && editable)) &&
+      (b.id !== 'audio' || (!!env.uploadAudio && editable)) &&
+      (b.id !== 'pageLink' || !!env.pages),
+  );
 }
 
 function runBlock(editor: Editor, range: Range, b: BlockDef): void {

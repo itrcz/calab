@@ -11,6 +11,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { t } from '../../../i18n';
 import { fromMarkdown, looksLikeMarkdown } from '../../../lib/wiki/markdown';
+import { isAudioFile, startAudioUpload } from './audio';
 import type { EditorEnv } from './env';
 
 const uploadKey = new PluginKey<DecorationSet>('wikiUpload');
@@ -121,12 +122,22 @@ export function wikiPaste(env: EditorEnv) {
               if (!view.editable) return false;
               const data = event.clipboardData;
               if (!data) return false;
-              const images = Array.from(data.files).filter(isImage);
+              const files = Array.from(data.files);
+              const images = files.filter(isImage);
               if (images.length) {
                 if (!env.upload) return true; // never fall back to a base64 paste
                 const pos = view.state.selection.from;
                 if (!view.state.selection.empty) view.dispatch(view.state.tr.deleteSelection());
                 for (const f of images) startUpload(view, env, f, pos);
+                return true;
+              }
+              // Audio pastes like an image (CBF-301): upload into the page, insert the node.
+              const audio = files.filter(isAudioFile);
+              if (audio.length) {
+                if (!env.uploadAudio) return true;
+                const pos = view.state.selection.from;
+                if (!view.state.selection.empty) view.dispatch(view.state.tr.deleteSelection());
+                for (const f of audio) startAudioUpload(view, env, f, pos);
                 return true;
               }
               const text = data.getData('text/plain');
@@ -153,12 +164,14 @@ export function wikiPaste(env: EditorEnv) {
             },
             handleDrop: (view, event, _slice, moved) => {
               if (moved || !view.editable) return false;
-              const files = Array.from(event.dataTransfer?.files ?? []).filter(isImage);
-              if (!files.length) return false;
+              const all = Array.from(event.dataTransfer?.files ?? []);
+              const files = all.filter(isImage);
+              const audio = all.filter(isAudioFile);
+              if (!files.length && !audio.length) return false;
               event.preventDefault();
-              if (!env.upload) return true;
               const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.from;
-              for (const f of files) startUpload(view, env, f, at);
+              if (files.length && env.upload) for (const f of files) startUpload(view, env, f, at);
+              if (audio.length && env.uploadAudio) for (const f of audio) startAudioUpload(view, env, f, at);
               return true;
             },
           },

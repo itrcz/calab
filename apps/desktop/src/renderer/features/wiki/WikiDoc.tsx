@@ -19,10 +19,11 @@ import { fmt } from '../../lib/format';
 import { setDocHandle } from '../../lib/wiki/docHandle';
 import { toMarkdown, type PmNode } from '../../lib/wiki/markdown';
 import { docPlainText, WIKI_FIELD } from '../../lib/wiki/plainText';
+import type { VoiceMeta } from '../../lib/voiceNote';
 import { createWikiSync, type WikiSyncProvider } from '../../lib/wikiSync';
 import { platform } from '../../platform';
 import { ownWikiPageId, wikiPageUrl } from '../../services/links';
-import { ensureWikiPage, loadPage, openWikiLink, searchPages, uploadImage } from '../../services/wiki';
+import { ensureWikiPage, loadPage, openWikiLink, searchPages, uploadAudio as wikiUploadAudio, uploadImage } from '../../services/wiki';
 import { refView, useWikiRefs } from '../../stores/wikiRefs';
 import { useSession } from '../../stores/session';
 import { toast } from '../../stores/toasts';
@@ -184,12 +185,26 @@ export default function WikiDoc({ workspaceId, pageId, editable, editing, phone 
   const mentions = useMemo(() => workspaceMentions(workspaceId, me), [workspaceId, me]);
   const pages = useMemo(() => pageSource(workspaceId, pageId), [workspaceId, pageId]);
   const upload = useCallback((f: File) => uploadImage(pageId, f), [pageId]);
+  const uploadAudio = useCallback((f: File, voice: VoiceMeta | null) => wikiUploadAudio(pageId, f, voice), [pageId]);
   const onError = useCallback((m: string) => toast.error(m), []);
 
   return (
     <>
       {phone ? <PeersReporter awareness={awareness} me={me} /> : <MetaLine workspaceId={workspaceId} pageId={pageId} awareness={awareness} me={me} />}
-      <WikiEditor doc={doc} awareness={awareness} editable={editable && editing} me={user} onUploadImage={upload} mentionSource={mentions} pageSource={pages} onError={onError} onReady={onReady} phone={phone} className={phone ? 'mt-2' : 'mt-4'} />
+      <WikiEditor
+        doc={doc}
+        awareness={awareness}
+        editable={editable && editing}
+        me={user}
+        onUploadImage={upload}
+        onUploadAudio={uploadAudio}
+        mentionSource={mentions}
+        pageSource={pages}
+        onError={onError}
+        onReady={onReady}
+        phone={phone}
+        className={phone ? 'mt-2' : 'mt-4'}
+      />
       {phone && editable && editing && toolbarHost && phoneApi ? createPortal(<PhoneToolbar pages={pages} editor={phoneApi.editor} onBlocks={() => phoneApi.openBlocks()} />, toolbarHost) : null}
     </>
   );

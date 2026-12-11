@@ -36,6 +36,9 @@ export default function PublicDoc({ code, body, onError }: { code: string; body:
     return () => doc.destroy();
   }, [doc, onError]);
   const imagePath = useCallback((fileId: string) => wikiPublic.filePath(code, fileId), [code]);
+  // Audio plays from the public files route (no session): the shared player's default app file
+  // URL would 401 here, so the pill resolves its own source (CBF-301).
+  const audioSrc = useCallback((fileId: string) => Promise.resolve(new URL(wikiPublic.filePath(code, fileId), window.location.origin).href), [code]);
   if (!doc) return null;
-  return <WikiEditor doc={doc} editable={false} me={NOBODY} imagePath={imagePath} className="mt-4" />;
+  return <WikiEditor doc={doc} editable={false} me={NOBODY} imagePath={imagePath} audioSrc={audioSrc} className="mt-4" />;
 }

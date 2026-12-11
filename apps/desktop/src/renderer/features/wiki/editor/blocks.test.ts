@@ -11,6 +11,12 @@ describe('filterBlocks', () => {
     expect(filterBlocks('табл').map((b) => b.id)).toEqual(['table']);
     expect(filterBlocks('zzz')).toEqual([]);
   });
+
+  it('finds the audio block by its label and English keys (CBF-301)', () => {
+    expect(filterBlocks('ауд').map((b) => b.id)).toEqual(['audio']);
+    expect(filterBlocks('voice').map((b) => b.id)).toEqual(['audio']);
+    expect(filterBlocks('mic').map((b) => b.id)).toEqual(['audio']);
+  });
 });
 
 describe('MenuStore keys', () => {

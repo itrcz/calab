@@ -40,13 +40,12 @@ function createDriver(ev: DriverEvents): MediaDriver {
   });
 
   return {
-    load(fileId, startAt, rate) {
+    load(fileId, startAt, rate, src) {
       const my = ++seq;
       el.pause();
       el.defaultPlaybackRate = rate;
       el.playbackRate = rate;
-      ready = platform
-        .mediaUrl(filePath(fileId))
+      ready = (src ? src() : platform.mediaUrl(filePath(fileId)))
         .then(async (url) => {
           if (my !== seq) return;
           await applySink();
