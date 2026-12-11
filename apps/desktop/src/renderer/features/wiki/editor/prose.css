@@ -221,6 +221,11 @@
 .wiki-editor[data-phone] .wiki-audio-pill {
   width: 100%;
 }
+/* Phone touch targets are 44 px (docs/08): the pill's play and the recording card's buttons. */
+.wiki-editor[data-phone] .wiki-audio-play {
+  width: 44px;
+  height: 44px;
+}
 
 /* Compact (task description, docs/08 «Доски»): the wiki's visual language in the card's size —
    body text 14/20, a clear heading ladder (22/18/16 over 14) with room to breathe between blocks

@@ -308,6 +308,11 @@
   background: var(--color-selection);
   color: var(--color-label);
 }
+.wiki-editor[data-phone] .wiki-audio-rec-stop,
+.wiki-editor[data-phone] .wiki-audio-rec-cancel {
+  height: 44px;
+  min-width: 44px;
+}
 .wiki-audio-uploading {
   color: var(--color-label-secondary);
 }
