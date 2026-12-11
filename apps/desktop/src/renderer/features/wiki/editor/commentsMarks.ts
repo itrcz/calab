@@ -77,6 +77,19 @@ export function wikiCommentsMarks(src: CommentMarkSource): Extension {
             for (const d of at) if (typeof d.spec.threadId === 'string') src.open(d.spec.threadId);
             return false; // the caret lands where it was clicked: editing a marked phrase stays possible
           },
+          // A tap on the phone: ProseMirror drops mouse events within 500 ms of a touch, so the
+          // handleClick above never runs there — the DOM click on the mark's own element does
+          // (read mode included; opening twice is harmless, it is the same thread).
+          handleDOMEvents: {
+            click: (_view, event) => {
+              const t = event.target;
+              if (!(t instanceof Element)) return false;
+              const mark = t.closest('.wiki-comment-mark');
+              const id = mark?.getAttribute('data-thread-id');
+              if (id) src.open(id);
+              return false;
+            },
+          },
         },
         view: () => {
           const unsubscribe = useWikiComments.subscribe(() => {
