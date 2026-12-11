@@ -86,6 +86,8 @@ export function triggerText(tr: RuleTrigger | undefined, ctx: SummaryCtx): strin
       return t('rules.sum.checklist');
     case 'commentCreated':
       return t('rules.sum.comment');
+    case 'subtasksReached':
+      return k.value.statusType ? t('rules.sum.subtasksReachedType', { type: t(STATUS_TYPE[k.value.statusType] ?? 'boards.type.unstarted') }) : t('rules.sum.subtasksReached');
     case 'git': {
       const what = t(GIT[k.value.event] ?? 'rules.sum.git');
       return k.value.targetBranches.length ? t('rules.sum.gitTarget', { what, branches: k.value.targetBranches.join(', ') }) : what;

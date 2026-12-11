@@ -35,6 +35,7 @@ export const TRIGGER_KINDS: readonly TriggerKind[] = [
   'priorityChanged',
   'checklistCompleted',
   'commentCreated',
+  'subtasksReached',
   'git',
   'release',
   'dueIn',
@@ -59,6 +60,9 @@ export const ACTION_KINDS: readonly ActionKind[] = [
 
 /** Scheduled triggers that need the board's due dates (409 FEATURE_DISABLED otherwise). */
 export const DUE_TRIGGERS: ReadonlySet<TriggerKind> = new Set(['dueIn', 'overdue']);
+
+/** Triggers that need the board's subtasks (CBF-299). */
+export const SUBTASK_TRIGGERS: ReadonlySet<TriggerKind> = new Set(['subtasksReached']);
 
 export const MAX_ACTIONS = 5;
 export const MAX_RULES = 20;
@@ -137,6 +141,8 @@ export function blankTrigger(kind: TriggerKind): RuleTrigger {
       return create(RuleTriggerSchema, { kind: { case: kind, value: { days: 14 } } });
     case 'release':
       return create(RuleTriggerSchema, { kind: { case: kind, value: { environments: ['prod'] } } });
+    case 'subtasksReached':
+      return create(RuleTriggerSchema, { kind: { case: kind, value: { statusType: BoardStatusType.COMPLETED } } });
     default:
       return create(RuleTriggerSchema, { kind: { case: kind, value: {} } });
   }
