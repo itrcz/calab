@@ -3837,7 +3837,7 @@ test('m-wiki-comments', async ({ page }) => {
   await expect(sheet).toHaveCount(0);
   // The pushed list screen: rows, the gone range marked, «Показать решённые» adds the resolved one.
   await screen.getByTestId('phone-wiki-comments').tap();
-  const list = page.getByTestId('phone-wiki-comments');
+  const list = page.getByTestId('phone-wiki-comments-screen');
   await expect(list).toBeVisible();
   await expect(list.getByTestId('wiki-comments-row')).toHaveCount(2);
   await expect(list.getByTestId('wiki-comments-row').filter({ hasText: 'фрагмент удалён' })).toHaveCount(1);

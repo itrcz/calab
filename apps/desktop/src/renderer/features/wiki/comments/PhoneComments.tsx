@@ -25,7 +25,7 @@ export const PhoneComments = memo(function PhoneComments({ workspaceId, pageId }
     [pageId],
   );
   return (
-    <section className="mat-content relative flex min-h-0 flex-1 flex-col" aria-label={t('wikiComments.screen')} data-testid="phone-wiki-comments">
+    <section className="mat-content relative flex min-h-0 flex-1 flex-col" aria-label={t('wikiComments.screen')} data-testid="phone-wiki-comments-screen">
       <PhoneHeader title={t('wikiComments.screen')}>
         <label className="flex items-center gap-2">
           <span className="text-caption text-muted">{t('wikiComments.showResolved')}</span>
