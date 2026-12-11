@@ -286,17 +286,34 @@ function PopoverAt({ editor, range, children, testId }: { editor: Editor; range:
     };
   }, [place]);
   // A click outside closes (a click on another mark reopens with that thread: pointerdown runs
-  // first, closes; the mark's click then sets its own active).
+  // first, closes; the mark's click then sets its own active). Esc too — the focus may well stay
+  // in the editor, so the popover's own onKeyDown is not enough.
   useEffect(() => {
+    const close = (): void => {
+      const st = useWikiComments.getState();
+      st.setActive(null);
+      st.setDraft(null);
+    };
     const outside = (e: PointerEvent): void => {
-      if (ref.current && e.target instanceof Node && !ref.current.contains(e.target)) {
-        const st = useWikiComments.getState();
-        st.setActive(null);
-        st.setDraft(null);
+      if (ref.current && e.target instanceof Node && !ref.current.contains(e.target)) close();
+    };
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      const t = e.target;
+      if (t instanceof Node && ref.current?.contains(t)) {
+        close();
+        return;
       }
+      // Another open dialog (the delete confirm, the expanded editor) owns this Esc.
+      if (t instanceof Element && t.closest('[role="dialog"]')) return;
+      close();
     };
     window.addEventListener('pointerdown', outside, true);
-    return () => window.removeEventListener('pointerdown', outside, true);
+    window.addEventListener('keydown', esc, true);
+    return () => {
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('keydown', esc, true);
+    };
   }, []);
   return (
     <div

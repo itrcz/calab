@@ -183,7 +183,8 @@ test('wiki-comments', async ({ open, win, shot }) => {
   await checkpoint(shot, 'wiki-comments-panel');
   await panel.getByRole('switch', { name: 'Показать решённые' }).click();
   await expect(panel.getByTestId('wiki-comments-row')).toHaveCount(3);
-  await win.keyboard.press('Escape');
+  await win.getByTestId('wiki-comments-button').click();
+  await expect(panel).toHaveCount(0);
   // A new thread: select a word, the bubble bar offers «Комментировать» (⌘⌥M).
   await win.locator('.wiki-prose').getByText('онбординг').first().dblclick();
   await expect(win.getByTestId('wiki-comment-add')).toBeVisible();
