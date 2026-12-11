@@ -1225,7 +1225,7 @@ test('main-members-toggled', async ({ open, win, mock, shot }) => {
   await win.getByRole('button', { name: 'Участники' }).click();
   await checkpoint(shot, 'main-members-toggled');
   // ADR-0150: Вера's connection is lost (the seat is kept): dimmed, a crossed wifi instead of her
-  // other icons, in the sidebar voice row and the members list; next to Борис (muted). Server-side state only, no LiveKit.
+  // other icons, in the sidebar voice row and the members list (which never shows mute icons, CBF-290); next to Борис (muted). Server-side state only, no LiveKit.
   mock.setVoiceState({ userId: IDS.users.vera, roomId: IDS.rooms.meeting, streaming: false, connectionLost: true });
   const sidebar = win.locator('aside').first();
   await expect(sidebar.getByRole('listitem', { name: /Вера/ }).locator('[data-voice-icon="connection-lost"]')).toHaveCount(1);
@@ -1244,19 +1244,17 @@ test('main-members-toggled', async ({ open, win, mock, shot }) => {
   }
   [IDS.users.vera, IDS.users.grigory, IDS.users.dina].forEach((uid, i) => mock.setMemberRoles(IDS.workspaces.main, uid, roleIds.slice(i, i + 1)));
   await checkpoint(shot, 'main-members-roles');
-  // #326: mic + sound muted and a text status — the state icons must stay fully
-  // visible (the status and the room name ellipsize first).
+  // CBF-290 (was #326): mic + sound muted and a text status — the members column shows no mic /
+  // deafen icons at all, the status and the room name use the freed width.
   const boris = await fetch(`${mock.url}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'boris@calaba.test', password: PASSWORD }) });
   const borisToken = ((await boris.json()) as { tokens: { accessToken: string } }).tokens.accessToken;
   const statusRes = await fetch(`${mock.url}/api/me/status`, { method: 'PATCH', headers: { 'content-type': 'application/json', authorization: `Bearer ${borisToken}` }, body: JSON.stringify({ text: 'Отошёл на обед', emoji: '' }) });
   expect(statusRes.status).toBe(200);
   mock.setVoiceState({ userId: IDS.users.boris, roomId: IDS.rooms.meeting, streaming: false, muted: true, deafened: true });
   const borisRow = win.getByRole('complementary', { name: 'Участники' }).getByRole('button', { name: /Борис Петров/ });
-  await expect(borisRow.locator('[data-voice-icon="deafened"]')).toHaveCount(1);
+  await expect(borisRow.getByTestId('member-voice-room')).toBeVisible();
   await expect(borisRow.getByTestId('member-custom-status')).toContainText('Отошёл');
-  const panelBox = await win.getByRole('complementary', { name: 'Участники' }).boundingBox();
-  const iconBox = await borisRow.locator('[data-voice-icon="deafened"]').boundingBox();
-  expect(iconBox && panelBox && iconBox.x + iconBox.width <= panelBox.x + panelBox.width).toBe(true);
+  await expect(borisRow.locator('[data-voice-icon="deafened"], [data-voice-icon="muted"], [data-voice-icon="server-muted"], [data-voice-icon="ptt-idle"]')).toHaveCount(0);
   await checkpoint(shot, 'main-members-icons-clip');
   // ADR-0174: departments — a section per department by name (the empty «Бухгалтерия» is not
   // shown), «Продажи» folded, «Без отдела» last; presence stays the avatar dot.

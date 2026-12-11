@@ -120,9 +120,9 @@ export function MusicianIcon({ className }: { className?: string }): ReactNode {
  * device's intent, and with another device of mine in the call it is not what the panel showed.
  * Primitive subscriptions: a key press redraws only this icon, never the row.
  */
-export function SelfVoiceStateIcons({ onPhone = false, pttWait = true }: { onPhone?: boolean; /** False: a list that shows nobody's PTT wait (the members column). */ pttWait?: boolean }): ReactNode {
+export function SelfVoiceStateIcons({ onPhone = false }: { onPhone?: boolean }): ReactNode {
   const m = useSelfMic();
   const pttDown = useVoice((s) => s.pttDown);
-  const pttIdle = pttWait && selfMicGlyph(m, pttDown) === 'ptt-idle';
+  const pttIdle = selfMicGlyph(m, pttDown) === 'ptt-idle';
   return <VoiceStateIcons muted={m.muted} deafened={m.deafened} serverMuted={m.serverMuted} pttIdle={pttIdle} onPhone={onPhone} />;
 }
