@@ -160,10 +160,17 @@ function CrumbButton({ workspaceId, id }: { workspaceId: string; id: string }): 
 function CrumbTitle({ id }: { id: string }): ReactNode {
   const title = useWiki((s) => s.pages[id]?.title ?? '');
   const icon = useWiki((s) => s.pages[id]?.icon ?? '');
+  // A template says so in the header (CBF-304): it looks like a page everywhere else.
+  const template = useWiki((s) => !!s.pages[id]?.template);
   return (
     <h1 className="flex min-w-0 items-center gap-1.5 truncate px-1.5 text-body font-semibold" aria-current="page">
       {icon ? <span aria-hidden>{icon}</span> : null}
       <span className="truncate">{title || t('wiki.untitled')}</span>
+      {template ? (
+        <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-[var(--color-fill)] px-2 text-caption font-normal text-muted" data-testid="wiki-template-badge">
+          {t('wiki.template.badge')}
+        </span>
+      ) : null}
     </h1>
   );
 }

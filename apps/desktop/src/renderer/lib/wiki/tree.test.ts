@@ -23,6 +23,16 @@ describe('wiki tree reducers', () => {
     expect(s.lists[childKey(WS, '')]).toEqual(['a', 'a21', 'b']);
   });
 
+  it('a live template stays in pages but belongs to no list (CBF-304)', () => {
+    let s = applyList(tree(), childKey(WS, ''), [page('a', '', { hasChildren: true }), page('b'), page('t', '', { template: true })]);
+    expect(s.lists[childKey(WS, '')]).toEqual(['a', 'b', 't']); // a stale list keeps it until the next read
+    s = applyUpsert(s, page('t', '', { template: true }));
+    expect(s.lists[childKey(WS, '')]).toEqual(['a', 'b']); // the event (the flag toggle) drops it
+    expect(s.pages['t']?.template).toBe(true); // it still opens by its link
+    s = applyUpsert(s, page('t', '', { position: 2 }));
+    expect(s.lists[childKey(WS, '')]).toEqual(['a', 'b', 't']); // unflagged: back in the tree
+  });
+
   it('a trashed root leaves its list and goes to the front of a loaded trash', () => {
     let s = applyList(tree(), trashKey(WS), [page('old', '', { trashedAt: timestampFromMs(1), trashedRoot: true })]);
     s = applyUpsert(s, page('a1', 'a', { trashedAt: timestampFromMs(2), trashedRoot: true }));

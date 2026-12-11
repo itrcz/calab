@@ -1,5 +1,5 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { ChevronDown, ChevronRight, Ellipsis, FileText, Link2, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Ellipsis, FileStack, FileText, Link2, Plus, Trash2 } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
@@ -12,13 +12,14 @@ import { ageOf } from '../../lib/boards/age';
 import { fmt } from '../../lib/format';
 import { TOP, childKey } from '../../lib/wiki/tree';
 import { addProjectDocument, listProjectDocuments, removeProjectDocument } from '../../services/boards';
-import { copyPageLink, loadChildren, openWikiHit, searchPages, wikiApi } from '../../services/wiki';
+import { copyPageLink, loadChildren, loadTemplates, openWikiHit, searchPages, wikiApi } from '../../services/wiki';
 import { reportPlanError } from '../../services/plan';
 import { useBoards } from '../../stores/boards';
 import { useBoardsUi } from '../../stores/boardsUi';
 import { useProjectDocuments } from '../../stores/projectDocuments';
 import { toast } from '../../stores/toasts';
 import { useWiki } from '../../stores/wiki';
+import { useWikiTemplates } from '../../stores/wikiTemplates';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { mayEditBoardItems } from './model';
 import { useFeatureOn } from './useBoardView';
@@ -35,6 +36,8 @@ interface PageChoice extends PickerItem {
   icon: string;
   /** The row creates a new page from the query instead of picking one. */
   create?: boolean;
+  /** The row creates a new page as a copy of this template (CBF-304). */
+  templateOf?: string;
 }
 
 /**
@@ -142,9 +145,16 @@ export function DocsAddButton({ boardId, workspaceId, projectId, docs }: { board
   // Empty query: the workspace's top-level pages (loaded by the wiki section; a viewer who never
   // opened it gets them on the picker's first open — the wiki service dedupes the inflight load).
   const rootIds = useWiki(useShallow((s) => s.lists[childKey(workspaceId, TOP)] ?? []));
+  // The workspace's document templates (CBF-304): creating from one copies its content. Read with
+  // the picker's first open, cached in the store.
+  const tplState = useWikiTemplates((s) => s.load[workspaceId]);
+  const templates = useWikiTemplates((s) => s.templates[workspaceId]);
   useEffect(() => {
-    if (open) void loadChildren(workspaceId, TOP);
-  }, [open, workspaceId]);
+    if (open) {
+      void loadChildren(workspaceId, TOP);
+      if (!tplState) void loadTemplates(workspaceId);
+    }
+  }, [open, workspaceId, tplState]);
   const known = useMemo((): readonly PageChoice[] => {
     const pages = useWiki.getState().pages;
     const out: PageChoice[] = [];
@@ -158,13 +168,22 @@ export function DocsAddButton({ boardId, workspaceId, projectId, docs }: { board
   const groups = useMemo((): ReadonlyArray<PickerGroup<PageChoice>> => {
     const q = text.trim();
     const list = (q ? results : known).filter((p) => !attached.has(p.pageId));
+    // Templates stand above the pages: creating from one is the picker's shortcut for a document
+    // that starts filled (a query filters them by title like everything else).
+    const tpls: PageChoice[] =
+      tplState === 'ready'
+        ? (templates ?? [])
+            .filter((x) => !q || (x.title || t('wiki.untitled')).toLocaleLowerCase().includes(q.toLocaleLowerCase()))
+            .map((x) => ({ id: `tpl:${x.id}`, pageId: '', templateOf: x.id, search: [x.title], label: x.title || t('wiki.untitled'), icon: x.icon }))
+        : [];
     // The creation row stands last, as «Создать лейбл «…»» does; the picker is mounted for editors only.
     const create: PageChoice[] = [{ id: '__create', pageId: '', search: [q], label: q ? t('projects.docs.createNamed', { name: q }) : t('projects.docs.create'), icon: '', create: true }];
     return [
+      ...(tpls.length ? [{ id: 'tpl', label: t('wiki.template.section'), items: tpls }] : []),
       { id: 'p', label: '', items: list },
       { id: 'c', label: '', items: create },
     ];
-  }, [text, results, known, attached]);
+  }, [text, results, known, attached, templates, tplState]);
   const search = useCallback(
     (query: string) => {
       pending.current?.abort();
@@ -192,10 +211,14 @@ export function DocsAddButton({ boardId, workspaceId, projectId, docs }: { board
   const onPick = useCallback(
     (c: PageChoice) => {
       setOpen(false);
-      if (c.create) void createAndAttach(boardId, workspaceId, projectId, text.trim());
+      if (c.templateOf) {
+        const tpl = (templates ?? []).find((x) => x.id === c.templateOf);
+        const title = text.trim() || (tpl ? t('wiki.template.copyOf', { name: tpl.title || t('wiki.untitled') }) : '');
+        void createAndAttach(boardId, workspaceId, projectId, title, c.templateOf);
+      } else if (c.create) void createAndAttach(boardId, workspaceId, projectId, text.trim());
       else void addProjectDocument(boardId, projectId, c.pageId);
     },
-    [boardId, workspaceId, projectId, text],
+    [boardId, workspaceId, projectId, text, templates],
   );
   return (
     <PickerPopover
@@ -216,6 +239,10 @@ export function DocsAddButton({ boardId, workspaceId, projectId, docs }: { board
         <>
           {c.create ? (
             <Plus className="size-4 shrink-0 text-muted" aria-hidden />
+          ) : c.templateOf ? (
+            <span className="grid size-5 shrink-0 place-items-center text-body" aria-hidden>
+              {c.icon || <FileStack className="size-4 text-muted" aria-hidden />}
+            </span>
           ) : (
             <span className="grid size-5 shrink-0 place-items-center text-body" aria-hidden>
               {c.icon || <FileText className="size-4 text-muted" />}
@@ -239,13 +266,14 @@ export function DocsAddButton({ boardId, workspaceId, projectId, docs }: { board
 }
 
 /**
- * «Создать документ»: a wiki page (a new top-level one, the title from the query) attached to the
- * project at once; the page itself stays in the wiki's tree. A plan limit (the page cap) goes to
- * its own toast; a failure to attach (no WIKI_VIEW, the plan cap on documents) — the generic text.
+ * «Создать документ»: a wiki page (a new top-level one, the title from the query; from a template
+ * — with its content copied, CBF-304) attached to the project at once; the page itself stays in
+ * the wiki's tree. A plan limit (the page cap) goes to its own toast; a failure to attach (no
+ * WIKI_VIEW, the plan cap on documents) — the generic text.
  */
-async function createAndAttach(boardId: string, workspaceId: string, projectId: string, title: string): Promise<void> {
+async function createAndAttach(boardId: string, workspaceId: string, projectId: string, title: string, templateOf = ''): Promise<void> {
   try {
-    const r = await wikiApi.create(workspaceId, '', title.slice(0, 200), '');
+    const r = await wikiApi.create(workspaceId, '', title.slice(0, 200), '', templateOf);
     if (!r.page) return;
     useWiki.getState().upsert(r.page);
     await addProjectDocument(boardId, projectId, r.page.id);

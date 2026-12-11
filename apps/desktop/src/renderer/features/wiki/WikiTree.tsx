@@ -4,7 +4,6 @@ import { ArrowLeft, ChevronRight, FileText, Plus, RotateCcw, Search, Trash2 } fr
 import { memo, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
-import { CreateButton } from '../../components/CreateButton';
 import { BarContext, Button, IconButton, Input, Spinner, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { fmt } from '../../lib/format';
@@ -14,6 +13,7 @@ import { myUserId } from '../../stores/session';
 import { useWiki } from '../../stores/wiki';
 import { useWikiUi } from '../../stores/wikiUi';
 import { preloadWikiDoc } from './lazy';
+import { NewPageMenu } from './NewPageMenu';
 import { PageContextMenu, RenameField } from './PageMenu';
 
 /**
@@ -67,9 +67,7 @@ function TreeColumn({ workspaceId, canCreate }: { workspaceId: string; canCreate
             data-testid="wiki-search"
           />
         </span>
-        {canCreate ? (
-          <CreateButton label={t('wiki.newPage')} onClick={() => void createPage(workspaceId, TOP)} data-testid="wiki-new-page" />
-        ) : null}
+        {canCreate ? <NewPageMenu workspaceId={workspaceId} parentId={TOP} testId="wiki-new-page" /> : null}
       </div>
       </BarContext.Provider>
       <nav className="scrollbar-thin flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 py-1.5" aria-label={t('wiki.tree')} data-testid="wiki-tree" onPointerEnter={preloadWikiDoc}>

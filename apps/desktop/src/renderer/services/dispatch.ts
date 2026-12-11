@@ -93,6 +93,7 @@ import { restoreSectionOnBoot } from '../features/shell/sectionNav';
 import { armNavHistory } from './navHistory';
 import { useCanvas } from '../stores/canvas';
 import { useWiki } from '../stores/wiki';
+import { useWikiTemplates } from '../stores/wikiTemplates';
 import { applyAutomationEvent } from './automations';
 import { isTaskRoom } from '../stores/rooms';
 import { onRoomArchived } from '../lib/api/client';
@@ -473,6 +474,7 @@ export function applyDispatch(ev: DispatchEvent): void {
       dropWorkspaceBoards(id);
       useDisk.getState().dropWorkspace(id);
       useWiki.getState().dropWorkspace(id);
+      useWikiTemplates.getState().dropWorkspace(id);
       useCanvas.getState().dropWorkspace(id);
       if (useVoice.getState().workspaceId === id) void voice.leave();
       if (useVoice.getState().parked?.workspaceId === id) voice.leaveParked(); // ADR-0133
