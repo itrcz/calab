@@ -218,6 +218,12 @@ func parseHubPR(provider, name string, body []byte) (*Event, error) {
 			if out.Draft {
 				out.Event = EventPRDraftOpened
 			}
+			if p.Action == "opened" {
+				// GitHub may deliver «review_requested» of a pull request opened with reviewers
+				// (CODEOWNERS) before its «opened»: as with GitLab's «open» above, the one-shot key
+				// fires the first «opened» anyway and keeps its redeliveries silent.
+				out.Once = []string{OpenedKey}
+			}
 		case "closed":
 			out.Event = EventPRClosed
 			if pr.Merged {
