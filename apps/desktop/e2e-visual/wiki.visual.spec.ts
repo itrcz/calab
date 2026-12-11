@@ -46,7 +46,22 @@ test('wiki-page', async ({ open, win, shot }) => {
   await expect(win.getByTestId('wiki-subs-off')).toBeVisible();
   await win.keyboard.press('Escape');
 
+  // Audio (CBF-301): the voice note pill (waveform + duration) and the titled file pill, in read mode.
+  const pills = win.getByTestId('wiki-audio-player');
+  await expect(pills).toHaveCount(2);
+  await expect(pills.first()).toContainText('0:05');
+  await expect(pills.nth(1)).toContainText('Джингл релиза');
+  await win.mouse.move(5, 5);
+  await checkpoint(shot, 'wiki-audio');
+
+  // Edit mode: the same pills inside the editor, selectable like images.
+  await win.getByTestId('wiki-edit-toggle').click();
+  await expect(win.locator('.wiki-editor[data-editable]')).toBeVisible();
+  await win.mouse.move(5, 5);
+  await checkpoint(shot, 'wiki-audio-edit');
+
   // In a call: the island folded into my avatar with the call mark (ADR-0146).
+  await win.getByTestId('wiki-edit-toggle').click();
   await joinVoice(win);
   await win.getByTestId('section-wiki').click();
   await expect(win.getByTestId('wiki-title')).toHaveValue('Справочник команды');
@@ -63,6 +78,36 @@ test('wiki-tree-trash', async ({ open, win, shot, theme }) => {
   await win.getByTestId('wiki-trash-row').first().click();
   await expect(win.getByTestId('wiki-trashed')).toBeVisible();
   await checkpoint(shot, 'wiki-tree-trash');
+});
+
+// CBF-301: «/Аудио» → «Записать с микрофона»: the recording card in place of the future node, then
+// «Готово» uploads the note and inserts it (a third pill; its real-mic waveform is not shot).
+test('wiki-audio-record', async ({ open, win, shot, theme }) => {
+  test.skip(ONLY_DARK(theme), 'dark only');
+  await open();
+  await win.getByTestId('section-wiki').click();
+  await win.getByTestId('wiki-edit-toggle').click();
+  const prose = win.locator('.wiki-prose');
+  await expect(prose).toHaveAttribute('contenteditable', 'true');
+  await prose.getByText('Не бойтесь задавать вопросы').click();
+  await win.keyboard.press('End');
+  await win.keyboard.type(' /ауд');
+  await expect(win.getByRole('listbox')).toContainText('Аудио');
+  await win.keyboard.press('Enter');
+  await expect(win.getByRole('listbox')).toContainText('Записать с микрофона');
+  await win.keyboard.press('Enter');
+  await expect(win.getByTestId('wiki-audio-recording')).toBeVisible();
+  await win.evaluate(() => {
+    (window as unknown as { __calabaVoiceElapsedMs?: number }).__calabaVoiceElapsedMs = 7400;
+  });
+  await expect(win.getByTestId('wiki-audio-timer')).toHaveText('0:07,4');
+  await win.mouse.move(5, 5);
+  await checkpoint(shot, 'wiki-audio-record');
+  await win.waitForTimeout(1200); // ≥ VOICE_MIN_MS of real (fake mic) audio
+  await win.getByTestId('wiki-audio-done').click();
+  await expect(win.getByTestId('wiki-audio-uploading')).toBeVisible();
+  await expect(win.getByTestId('wiki-audio-player')).toHaveCount(3);
+  await expect(win.getByTestId('wiki-audio-player').nth(1)).toContainText(/0:0[12]/);
 });
 
 test('wiki-share', async ({ open, win, shot, theme }) => {

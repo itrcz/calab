@@ -99,7 +99,8 @@ function fillFragment(parent: Y.XmlFragment | Y.XmlElement, nodes: readonly PmNo
     text = null;
     const el = new Y.XmlElement(n.type);
     parent.push([el]);
-    for (const [k, v] of Object.entries(n.attrs ?? {})) if (v !== null && v !== undefined) el.setAttribute(k, v as string);
+    // Values as they are (numbers stay numbers) — the editor's binding writes them the same way.
+    for (const [k, v] of Object.entries(n.attrs ?? {})) if (v !== null && v !== undefined) el.setAttribute(k, v);
     fillFragment(el, n.content ?? []);
   }
 }

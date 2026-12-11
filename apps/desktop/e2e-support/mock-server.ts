@@ -643,6 +643,7 @@ import {
   PASSWORD,
   RECORDING_RESULT,
   RECORDING_SPEAKERS,
+  VOICE_WAVEFORM,
   buildState,
   builtinRoles,
   defaultSettings,
@@ -735,6 +736,7 @@ export {
   RECORDING_FIXTURE,
   RECORDING_RESULT,
   CODE_FIXTURE,
+  VOICE_WAVEFORM,
   mockId,
   type Scenario,
 } from './fixtures';
@@ -10239,17 +10241,30 @@ class MockImpl {
     const coverId = nextId(this.state, 'file');
     const coverMeta = create(FileMetaSchema, fileMeta(coverId, ws, U.anna, 'cover.png', 'image/png', coverBytes, at('2026-01-10T10:00:00Z'), { width: 960, height: 240 }));
     this.state.files.set(coverId, { meta: coverMeta, bytes: coverBytes, thumbnail: { bytes: coverBytes, mime: 'image/png' } });
+    // A voice note of the page (CBF-301): the shared voice-note.ogg fixture with its waveform,
+    // and the jingle as an uploaded (titled, no waveform) audio file.
+    const voiceBytes = readFileSync(new URL('./fixtures/voice-note.ogg', import.meta.url));
+    const voiceId = this.storeFile(ws, U.anna, { name: 'voice-2026-01-14-16-00-00.ogg', mime: 'audio/ogg', bytes: voiceBytes }, { durationMs: 5010, waveform: VOICE_WAVEFORM });
+    const jingleBytes = readFileSync(new URL('./fixtures/release-jingle.mp3', import.meta.url));
+    const jingleId = this.storeFile(ws, U.anna, { name: 'Команда Calab - Джингл релиза.mp3', mime: 'audio/mpeg', bytes: jingleBytes });
+    const waveB64 = (() => {
+      let s = '';
+      for (const b of VOICE_WAVEFORM) s += String.fromCharCode(b);
+      return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    })();
     const handbookMd = [
       '## Зачем этот раздел',
       'Здесь собрано всё, что нужно знать новому человеку в команде: как мы работаем, где что лежит и к кому идти с вопросами. Страницы правят все — если видите неточность, исправьте **сразу**.',
+      `![audio](calaba-audio:${voiceId} "=5010 ${waveB64}")`,
       '## Первая неделя',
-      '- [x] Получить доступ к Calab и рабочей почте',
+      '- [x] Получить доступ к Calab и рабочую почту',
       '- [x] Познакомиться с командой на утренней планёрке',
       '- [ ] Пройти онбординг по продукту',
       '- [ ] Выбрать первую задачу с меткой `good first issue`',
       '> Не бойтесь задавать вопросы — лучше спросить дважды, чем гадать.',
       '## Полезные команды',
       '```bash\npnpm install && make gen\npnpm dev:desktop\n```',
+      `![Джингл релиза](calaba-audio:${jingleId})`,
       '## Кто за что отвечает',
       '| Область | Ответственный |\n| --- | --- |\n| Голос и видео | Борис |\n| Дизайн | Вера |\n| Релизы | Анна |',
     ].join('\n\n');
