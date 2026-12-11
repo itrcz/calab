@@ -128,6 +128,7 @@ function recordingCard(env: EditorEnv, view: EditorView, id: object): HTMLElemen
     }
     root.replaceChildren();
     root.classList.add('wiki-audio-uploading');
+    root.dataset['testid'] = 'wiki-audio-uploading';
     root.append(el('spinner', 'span'));
     root.append(Object.assign(el('wiki-audio-rec-label', 'span'), { textContent: t('wiki.audio.uploading') }));
     void finishVoice(true).then((note) => {

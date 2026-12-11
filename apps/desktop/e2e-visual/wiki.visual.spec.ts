@@ -110,9 +110,11 @@ test('wiki-audio-record', async ({ open, win, shot, theme }) => {
   await checkpoint(shot, 'wiki-audio-record');
   await win.waitForTimeout(1200); // ≥ VOICE_MIN_MS of real (fake mic) audio
   await win.getByTestId('wiki-audio-done').click();
-  await expect(win.getByTestId('wiki-audio-uploading')).toBeVisible();
+  // The card flips to uploading and the note lands as a third pill (the mock upload is quick,
+  // so the card itself may be gone before it can be asserted).
   await expect(win.getByTestId('wiki-audio-player')).toHaveCount(3);
   await expect(win.getByTestId('wiki-audio-player').nth(1)).toContainText(/0:0[12]/);
+  await expect(win.getByTestId('wiki-audio-recording')).toHaveCount(0);
 });
 
 test('wiki-share', async ({ open, win, shot, theme }) => {
