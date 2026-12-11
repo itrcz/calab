@@ -53,9 +53,9 @@ License audit: no GPL / LGPL / AGPL / SSPL / RSAL / BUSL (the generator fails on
   github.com/stripe/stripe-go/v86          v86.4.2                MIT
   github.com/tetratelabs/wazero            v1.12.0                Apache-2.0
   go.uber.org/multierr                     v1.11.0                MIT
-  golang.org/x/crypto                      v0.59.0                BSD-3-Clause
+  golang.org/x/crypto                      v0.60.0                BSD-3-Clause
   golang.org/x/image                       v0.48.0                BSD-3-Clause
-  golang.org/x/net                         v0.63.0                BSD-3-Clause
+  golang.org/x/net                         v0.64.0                BSD-3-Clause
   golang.org/x/oauth2                      v0.38.0                BSD-3-Clause
   golang.org/x/sync                        v0.25.0                BSD-3-Clause
   golang.org/x/sys                         v0.50.0                BSD-3-Clause
@@ -7508,7 +7508,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
-golang.org/x/crypto v0.59.0 — BSD-3-Clause
+golang.org/x/crypto v0.60.0 — BSD-3-Clause
 ================================================================================
 
 --- LICENSE ---
@@ -7574,7 +7574,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-golang.org/x/net v0.63.0 — BSD-3-Clause
+golang.org/x/net v0.64.0 — BSD-3-Clause
 ================================================================================
 
 --- LICENSE ---
