@@ -2336,6 +2336,11 @@ test('settings-roles', async ({ open, win, mock, shot }) => {
   await expect(dialog.getByTestId('role-row')).toHaveCount(6);
   await expect(dialog.getByTestId('role-row').filter({ hasText: 'Дизайн' })).toContainText('2 участника');
   await checkpoint(shot, 'settings-roles');
+  // CBF-268 (ADR-0188): everybody holds «Участник», so its «Упоминаемая» is off and says why.
+  await dialog.getByRole('button', { name: 'Участник', exact: true }).click();
+  await expect(dialog.getByTestId('role-title')).toHaveText('Участник');
+  await expect(dialog.getByRole('switch', { name: 'Упоминаемая' })).toBeDisabled();
+  await checkpoint(shot, 'settings-role-base');
 });
 
 /** The role card of «Дизайн»: name, palette (blue picked), «Упоминаемая», the permission matrix, members. */

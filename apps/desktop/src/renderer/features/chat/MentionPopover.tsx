@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { cx } from '../../components/ui';
 import { plural, t } from '../../i18n';
-import { SPECIAL, type MentionCandidate } from '../../lib/mentions';
+import { SPECIAL, roleOpenToMention, type MentionCandidate } from '../../lib/mentions';
 import { mentionableOnBoard, pickerAccess } from '../../lib/boards/access';
 import { cachedMentionAccess, loadMentionAccess, type MentionAccess } from '../../lib/boards/mentionAccess';
 import { can, roomPerms } from '../../lib/permissions';
@@ -78,7 +78,8 @@ export function useMentionables(workspaceId: string, room: Room, me: string, act
   const acc = (fetched && fetched.taskId === taskId ? fetched.v : undefined) ?? (active && taskId ? cachedMentionAccess(taskId) : undefined);
   return useMemo(() => {
     const out: Mentionables = { candidates: [], guests: new Set(), outsiders: new Map(), roles: new Map(), all: [], mentionRoles: [] };
-    const mentionable = !isTask && wsRoles ? wsRoles.filter((r) => r.mentionable) : [];
+    // The server's rule (roleOpenToMention); a guest's role token stays text, so a guest gets none.
+    const mentionable = !isTask && wsRoles && !isGuest(members?.[me]) ? wsRoles.filter(roleOpenToMention) : [];
     const holders = new Map<string, number>();
     for (const m of Object.values(members ?? {})) {
       const u = m.user;
@@ -86,7 +87,7 @@ export function useMentionables(workspaceId: string, room: Room, me: string, act
       const name = m.nickname || u.displayName;
       out.all.push({ id: u.id, name });
       const roles = wsRoles ? rolesOfMember(wsRoles, m) : [];
-      if (mentionable.length) for (const r of roles) if (r.mentionable) holders.set(r.id, (holders.get(r.id) ?? 0) + 1);
+      if (mentionable.length) for (const r of roles) if (roleOpenToMention(r)) holders.set(r.id, (holders.get(r.id) ?? 0) + 1);
       if (u.id === me) continue;
       // The server's answer wins for the members it was asked about (guests keep the local rule).
       const known = isTask && acc && acc.asked.has(u.id) && !isGuest(m);

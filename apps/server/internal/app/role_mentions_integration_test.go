@@ -14,6 +14,7 @@ import (
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/notifications"
+	"github.com/calaba/calaba/server/internal/perm"
 )
 
 // TestRoleMentions (CBF-268, ADR-0188): "@&<role_id>" mentions the holders of a mentionable role
@@ -138,6 +139,22 @@ func TestRoleMentions(t *testing.T) {
 		}
 	}
 
+	// The built-in member role is everybody: flagged or not, only MENTION_EVERYONE mentions it
+	// (it would be @everyone for a rank-and-file member otherwise).
+	base1 := builtinRole(t, o, wid, v1.WorkspaceRole_WORKSPACE_ROLE_MEMBER)
+	o.must(200, "PATCH", base+"/"+base1.GetId(), &v1.UpdateRoleRequest{Mentionable: &on}, nil)
+	want("built-in member role, member", sendRetry(t, bob, general, "@&"+base1.GetId()))
+	want("built-in member role, owner", sendRetry(t, o, general, "@&"+base1.GetId()), ann, bob, carl, dave, &user{id: b.id})
+
+	// A guest's role token is plain text: a guest sees only the people of its rooms.
+	guestRole := v1.WorkspaceRole_WORKSPACE_ROLE_GUEST
+	o.must(200, "PATCH", "/api/workspaces/"+wid+"/members/"+dave.id, &v1.UpdateMemberRequest{Role: &guestRole}, nil)
+	o.must(200, "PUT", "/api/rooms/"+general+"/permissions", &v1.SetRoomPermissionsRequest{Overrides: []*v1.RoomPermissionOverride{
+		userOv(dave.id, perm.ViewRoom|perm.SendMessages, 0),
+	}}, nil)
+	want("guest sender", send(t, dave, general, "@&"+design.GetId(), ""))
+	want("guest sender, direct", send(t, dave, general, "@"+ann.id, ""), ann)
+
 	// An edit recomputes (like @<user_id>): the token gone, the rows go; back, they return.
 	bob.must(200, "PATCH", "/api/messages/"+m1.GetId(), &v1.UpdateMessageRequest{Content: "never mind"}, nil)
 	want("edited away", m1)
@@ -147,13 +164,13 @@ func TestRoleMentions(t *testing.T) {
 	// Turning the flag off: new mentions by a member are plain text, sent ones stay.
 	off := false
 	o.must(200, "PATCH", base+"/"+design.GetId(), &v1.UpdateRoleRequest{Mentionable: &off}, nil)
-	want("flag off", send(t, bob, general, "@&"+design.GetId(), ""))
+	want("flag off", sendRetry(t, bob, general, "@&"+design.GetId()))
 	want("sent before the flag went off", m1, ann, carl)
 
 	// A deleted role: the sent message keeps its text and its mentions; new ones notify nobody.
 	o.must(204, "DELETE", base+"/"+design.GetId(), nil, nil)
 	want("after the role is deleted", m1, ann, carl)
-	want("deleted role", send(t, o, general, "@&"+design.GetId(), ""))
+	want("deleted role", sendRetry(t, o, general, "@&"+design.GetId()))
 	var got v1.ListMessagesResponse
 	ann.must(200, "GET", "/api/me/mentions?workspace_id="+wid, nil, &got)
 	if !slices.ContainsFunc(got.GetMessages(), func(m *v1.Message) bool {

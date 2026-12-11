@@ -13,7 +13,7 @@ import { HOME, isDm } from '../stores/dms';
 import { effectiveNotify, useRooms } from '../stores/rooms';
 import { useSession } from '../stores/session';
 import { useUi } from '../stores/ui';
-import { memberName, rolesOf, useWorkspaces } from '../stores/workspaces';
+import { isGuest, memberName, rolesOf, useWorkspaces } from '../stores/workspaces';
 import { platform } from '../platform';
 import { onceAcrossTabs, type CrossTabDeps } from '../lib/crossTab';
 import { previewText } from '../features/chat/mentionText';
@@ -56,7 +56,7 @@ export function shouldNotify(m: Message, workspaceId: string, now = Date.now()):
   const ws = useWorkspaces.getState().byId[workspaceId];
   const authorAll = mayMentionAll(rolesOf(ws, m.authorId), m.authorId, room);
   // A role mention (ADR-0188) counts when I hold the role, as the server expands it.
-  const mention = dm || mentionsMe(m, myId, authorAll, mentionRolesOfMe(rolesOf(ws, myId), authorAll, room));
+  const mention = dm || mentionsMe(m, myId, authorAll, mentionRolesOfMe(rolesOf(ws, myId), authorAll, room, isGuest(ws?.members[m.authorId])));
   const eff = effectiveNotify(m.roomId, rooms, now);
   const notify = levelNotifies({
     dm,

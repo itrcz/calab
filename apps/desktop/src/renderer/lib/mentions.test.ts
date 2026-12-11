@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { MessageKind, MessageSchema, RoomType } from '@calaba/protocol';
+import { MessageKind, MessageSchema, RoomType, WorkspaceRole } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
 import {
   applyMention,
@@ -199,8 +199,8 @@ describe('mentionsMe', () => {
 
   it('mentionRolesOfMe mirrors the server: mentionable, or any with MENTION_EVERYONE; not in tasks / DMs', () => {
     const roles = [
-      { id: DESIGN.toUpperCase(), mentionable: true },
-      { id: QA, mentionable: false },
+      { id: DESIGN.toUpperCase(), mentionable: true, builtin: WorkspaceRole.UNSPECIFIED },
+      { id: QA, mentionable: false, builtin: WorkspaceRole.UNSPECIFIED },
     ];
     const text = { type: RoomType.TEXT };
     expect([...mentionRolesOfMe(roles, false, text)]).toEqual([DESIGN]);
@@ -208,6 +208,13 @@ describe('mentionsMe', () => {
     expect(mentionRolesOfMe(roles, true, { type: RoomType.TASK }).size).toBe(0);
     expect(mentionRolesOfMe(roles, true, { type: RoomType.DM }).size).toBe(0);
     expect(mentionRolesOfMe(roles, true, undefined).size).toBe(0);
+    // A guest's role token is plain text, whatever the guest holds.
+    expect(mentionRolesOfMe(roles, false, text, true).size).toBe(0);
+    expect(mentionRolesOfMe(roles, true, text, true).size).toBe(0);
+    // The built-in member role is everybody: its flag never opens it, MENTION_EVERYONE does.
+    const base = [{ id: QA, mentionable: true, builtin: WorkspaceRole.MEMBER }];
+    expect(mentionRolesOfMe(base, false, text).size).toBe(0);
+    expect([...mentionRolesOfMe(base, true, text)]).toEqual([QA]);
   });
 
   it('never for a forwarded copy (ADR-0033: someone else’s text notifies nobody)', () => {

@@ -28,7 +28,7 @@ import { myUserId, useSession } from '../stores/session';
 import { activeRoomId, followVoiceChat, useUi } from '../stores/ui';
 import { streamCoversChat, useVoice } from '../stores/voice';
 import { useStreamFullscreen } from '../features/voice/fullscreen';
-import { rolesOf, useWorkspaces } from '../stores/workspaces';
+import { isGuest, rolesOf, useWorkspaces } from '../stores/workspaces';
 import { resyncLoadedRooms, resyncPins, retryFailedLoads } from './chat';
 import { resyncGateway } from './gateway';
 import { queryClient } from '../lib/queryClient';
@@ -856,7 +856,7 @@ function onMessageEdited(m: Message, workspaceId: string): void {
   const ws = useWorkspaces.getState().byId[workspaceId];
   const room = useRooms.getState().byId[m.roomId];
   const authorAll = mayMentionAll(rolesOf(ws, m.authorId), m.authorId, room);
-  useInbox.getState().update(m, mentionsMe(m, myUserId(), authorAll, mentionRolesOfMe(rolesOf(ws, myUserId()), authorAll, room)));
+  useInbox.getState().update(m, mentionsMe(m, myUserId(), authorAll, mentionRolesOfMe(rolesOf(ws, myUserId()), authorAll, room, isGuest(ws?.members[m.authorId]))));
 }
 
 /** Snapshot data beyond rooms/members: categories. */

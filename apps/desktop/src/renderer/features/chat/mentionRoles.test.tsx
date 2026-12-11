@@ -73,6 +73,17 @@ describe('role mentions', () => {
     expect(text.mentionRoles.map((r) => [r.role.id, r.name, r.members])).toEqual([[DESIGN, 'Дизайн', 2]]);
     const task = mentionables(create(RoomSchema, { id: 'r2', workspaceId: WS, type: RoomType.TASK }));
     expect(task.mentionRoles).toEqual([]);
+    // The built-in member role is never offered, flagged or not; a guest is offered no role.
+    const room = create(RoomSchema, { id: 'r1', workspaceId: WS, type: RoomType.TEXT });
+    act(() => useWorkspaces.setState((s) => ({ byId: { [WS]: { ...(s.byId[WS] as WorkspaceEntry), roles: roles.map((r) => (r.id === MEMBER ? { ...r, mentionable: true } : r)) } } })));
+    expect(mentionables(room).mentionRoles.map((r) => r.role.id)).toEqual([DESIGN]);
+    act(() =>
+      useWorkspaces.setState((s) => {
+        const ws = s.byId[WS] as WorkspaceEntry;
+        return { byId: { [WS]: { ...ws, members: { ...ws.members, [ME]: create(WorkspaceMemberSchema, { user: { id: ME, displayName: 'Я' }, role: WorkspaceRole.GUEST, roleIds: [DESIGN] }) } } } };
+      }),
+    );
+    expect(mentionables(room).mentionRoles).toEqual([]);
   });
 
   it('the picker shows a role row by name and holders', () => {

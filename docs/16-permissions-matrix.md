@@ -68,7 +68,7 @@
 | Читать, писать, реакции | `VIEW_ROOM`, `SEND_MESSAGES` room | `messages` | Composer, MessageActions |
 | Вложения | `ATTACH_FILES` room | `messages.create`, `files` | `canAttach` |
 | @everyone / @here | `MENTION_EVERYONE` room | `saveMentions` | Composer |
-| @роль (`@&<role_id>`, ADR-0188) | роль с `mentionable` или любая при `MENTION_EVERYONE` room; получают держатели с `VIEW_ROOM` | `saveMentions` / `roleRecipients`, `perm.Resolver.Viewers` | Composer (`mentionRoles`), `mentionRolesOfMe` |
+| @роль (`@&<role_id>`, ADR-0188) | роль с `mentionable` (не встроенная «Участник») или любая при `MENTION_EVERYONE` room; гость — никогда; получают держатели с `VIEW_ROOM` | `saveMentions` / `roleRecipients`, `perm.Resolver.Viewers` | Composer (`mentionRoles`), `mentionRolesOfMe` |
 | Переслать сообщение / карточку записи (ADR-0033) | `VIEW_ROOM` в источнике (закрытая — можно), `SEND_MESSAGES` в цели (+ `ATTACH_FILES`); копия даёт читателям цели файлы и транскрипт | `messages.forward`, `files.CanRead`, `recording.visibleRecording` | MessageMenu, ForwardDialog |
 | «Заметки» (ADR-0039) | владелец полки; чужая — 404; боты и гости — 403; личная квота (`413 PERSONAL_QUOTA`) | `notes.*`, `perm.Resolver` (`Notes`), `files.uploadDM` | `NotesSection`, ForwardDialog |
 | Звонок DM (ADR-0034): позвонить / принять / отклонить / отменить / завершить | участник DM, не гость; собеседник — человек с общим пространством; бот-токен — 403; `409 BUSY` / `IN_CALL` | `calls.start` (`mayCall`), `calls.action` | `useCanDm` |

@@ -8,7 +8,7 @@ import { getLocale } from '../i18n';
 import { foldQuery } from './memberSearch';
 import { mentionTargets, parseMarkdown } from './markdown/parse';
 import { achievementForMe } from './achievements';
-import { RoomType, type Message, type Role, type Room } from '@calaba/protocol';
+import { RoomType, WorkspaceRole, type Message, type Role, type Room } from '@calaba/protocol';
 
 /**
  * True when a message mentions me (docs/05, «Упоминания»): `@<my id>`, or `@everyone` /
@@ -33,14 +33,29 @@ export function mentionsMe(
 const NO_ROLES: ReadonlySet<string> = new Set();
 
 /**
- * The roles whose `@&<role_id>` mentions me in a room (ADR-0188, mirrors the server): my roles
- * that are mentionable, or all of them when the author holds MENTION_EVERYONE there. None in a
- * task's comments or a DM (the server does not expand roles there).
+ * May anyone mention this role (ADR-0188, mirrors the server's ListRoleMentionHolders)? Its
+ * «mentionable» flag, but never for the built-in member role: everybody holds it, so mentioning
+ * it is @everyone and takes MENTION_EVERYONE whatever the flag says.
  */
-export function mentionRolesOfMe(myRoles: readonly Pick<Role, 'id' | 'mentionable'>[], authorMayMentionAll: boolean, room: Pick<Room, 'type'> | undefined): ReadonlySet<string> {
-  if (!room || room.type === RoomType.TASK || room.type === RoomType.DM || room.type === RoomType.NOTES) return NO_ROLES;
+export function roleOpenToMention(r: Pick<Role, 'mentionable' | 'builtin'>): boolean {
+  return r.mentionable && r.builtin !== WorkspaceRole.MEMBER;
+}
+
+/**
+ * The roles whose `@&<role_id>` mentions me in a room (ADR-0188, mirrors the server): my roles
+ * that are open to mention, or all of them when the author holds MENTION_EVERYONE there. None in
+ * a task's comments or a DM (the server does not expand roles there), none from a guest author
+ * (a guest's role token is plain text).
+ */
+export function mentionRolesOfMe(
+  myRoles: readonly Pick<Role, 'id' | 'mentionable' | 'builtin'>[],
+  authorMayMentionAll: boolean,
+  room: Pick<Room, 'type'> | undefined,
+  authorIsGuest = false,
+): ReadonlySet<string> {
+  if (authorIsGuest || !room || room.type === RoomType.TASK || room.type === RoomType.DM || room.type === RoomType.NOTES) return NO_ROLES;
   const out = new Set<string>();
-  for (const r of myRoles) if (r.mentionable || authorMayMentionAll) out.add(r.id.toLowerCase());
+  for (const r of myRoles) if (roleOpenToMention(r) || authorMayMentionAll) out.add(r.id.toLowerCase());
   return out.size ? out : NO_ROLES;
 }
 

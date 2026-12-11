@@ -83,11 +83,14 @@ func ParseRoleMentions(content string) []uuid.UUID {
 // roleRecipients expands the role mentions of msg (ADR-0188) to the members who get a mention
 // row: roles of the room's workspace that are mentionable, or any of its roles when the author
 // has MENTION_EVERYONE in the room; only their holders who see the room now, never the author.
+// The built-in member role (everybody but guests) counts only with MENTION_EVERYONE whatever its
+// flag: mentioning it is @everyone. A guest's role tokens stay text: a guest sees only the people
+// of its rooms (perm.GuestVisible) and must not call a whole role it cannot see.
 // Two statements whatever the role size (the holders, then their access to the room). Task
 // comment rooms are left out: their access derives from the board per member and the «mention
 // opens the card» rule (ADR-0076 §5) has no answer for a role.
 func roleRecipients(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc perm.RoomAccess) ([]uuid.UUID, error) {
-	if acc.DM || acc.Task || acc.WorkspaceID == uuid.Nil {
+	if acc.DM || acc.Task || acc.WorkspaceID == uuid.Nil || acc.Role == perm.RoleGuest {
 		return nil, nil
 	}
 	roles := ParseRoleMentions(msg.Content)

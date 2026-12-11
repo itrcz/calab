@@ -240,7 +240,7 @@ FROM member_roles x
 JOIN workspace_roles wr ON wr.id = x.role_id AND wr.workspace_id = x.workspace_id
 WHERE x.workspace_id = $1::uuid
   AND x.role_id = ANY($2::uuid[])
-  AND (wr.mentionable OR $3::boolean)
+  AND ((wr.mentionable AND wr.builtin IS DISTINCT FROM 'member') OR $3::boolean)
   AND x.user_id <> $4::uuid
 ORDER BY 1
 LIMIT $5
@@ -257,6 +257,8 @@ type ListRoleMentionHoldersParams struct {
 // Role mentions (ADR-0188): the distinct holders of the given roles of this workspace that are
 // mentionable (any of them with any_role: the author has MENTION_EVERYONE in the room), but the
 // author; lowest ids first, at most lim. member_roles_role_idx (workspace_id, role_id).
+// The built-in member role is held by every non-guest member: its flag never opens it, a mention
+// of it is @everyone and needs the same right.
 func (q *Queries) ListRoleMentionHolders(ctx context.Context, arg ListRoleMentionHoldersParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listRoleMentionHolders,
 		arg.WorkspaceID,
