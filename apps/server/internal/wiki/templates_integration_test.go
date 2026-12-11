@@ -57,7 +57,7 @@ func TestWikiTemplateFlag(t *testing.T) {
 	e.must(201, e.alice, "POST", "/api/workspaces/"+e.ws.String()+"/wiki/pages", &v1.CreateWikiPageRequest{Title: "Quiet"}, &restricted)
 	e.must(200, e.alice, "PUT", page(restricted.GetPage().GetId())+"/permissions",
 		&v1.UpdateWikiPermissionsRequest{Restricted: proto.Bool(true), Entries: []*v1.WikiPermissionEntry{
-			{TargetType: user, TargetId: e.bob.String(), Allow: uint64(perm.WikiView)}}, }, nil)
+			{TargetType: user, TargetId: e.bob.String(), Allow: uint64(perm.WikiView)}}}, nil)
 	e.must(403, e.bob, "POST", page(restricted.GetPage().GetId())+"/template", &v1.SetWikiPageTemplateRequest{Template: true}, nil)
 	e.must(404, e.outsider, "POST", page(restricted.GetPage().GetId())+"/template", &v1.SetWikiPageTemplateRequest{Template: true}, nil)
 
