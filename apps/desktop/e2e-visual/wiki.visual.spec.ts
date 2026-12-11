@@ -162,8 +162,9 @@ test('wiki-comments', async ({ open, win, shot }) => {
   await win.getByTestId('section-wiki').click();
   await win.getByTestId('wiki-node').first().click();
   await expect(win.locator('.wiki-prose')).toContainText('Первая неделя');
-  // The seeded threads: one open (with a reply), one resolved, one without an anchor.
-  await expect(win.getByTestId('wiki-comments-button')).toContainText('Комментарии: 1');
+  // The seeded threads: one open (with a reply), one resolved, one without an anchor — the gone
+  // thread is open too (nothing anchors it, but it is not resolved): two open of three.
+  await expect(win.getByTestId('wiki-comments-button')).toContainText('Комментарии: 2');
   await expect(win.locator('.wiki-comment-mark')).toHaveCount(2);
   await expect(win.locator('.wiki-comment-mark[data-resolved]')).toHaveCount(1);
   // A click on the open mark opens the thread at its range.
