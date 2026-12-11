@@ -186,8 +186,9 @@ test('wiki-comments', async ({ open, win, shot }) => {
   await expect(panel.getByTestId('wiki-comments-row')).toHaveCount(3);
   await win.getByTestId('wiki-comments-button').click();
   await expect(panel).toHaveCount(0);
-  // A new thread: select a word, the bubble bar offers «Комментировать» (⌘⌥M).
-  await win.locator('.wiki-prose').getByText('онбординг').first().dblclick();
+  // A new thread: select a word of plain prose (a checklist label's checkbox would eat the click),
+  // the bubble bar offers «Комментировать» (⌘⌥M).
+  await win.locator('.wiki-prose').getByText('неточность').first().dblclick();
   await expect(win.getByTestId('wiki-comment-add')).toBeVisible();
   await win.getByTestId('wiki-comment-add').click();
   const draft = win.getByTestId('wiki-comment-popover');
