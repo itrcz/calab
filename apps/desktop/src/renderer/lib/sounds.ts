@@ -259,8 +259,80 @@ export function createGate(gaps: Partial<Record<SoundName, number>> = GAP_MS, mi
   };
 }
 
+/**
+ * Room cues: others coming and going, their streams, a move, my link going and coming back. They
+ * share one «floor» (CueFloor): never two at once, and none replayed by a resync (CBF-291).
+ */
+export const ROOM_CUES: ReadonlySet<SoundName> = new Set<SoundName>(['join', 'leave', 'streamStart', 'streamEnd', 'moved', 'disconnect', 'reconnect']);
+/** A room cue holds the floor this long (the audible part of the ~1.2 s MP3s); another one meanwhile is dropped. */
+export const ROOM_CUE_GAP_MS = 800;
+/** After a wake from sleep, room cues of others stay quiet this long unless my voice link comes back sooner. */
+export const WAKE_HOLD_MS = 20_000;
+/** After my voice link is (back) up, the events of the resync (LiveKit's buffered ones, the gateway's) stay quiet this long. */
+export const LINK_SETTLE_MS = 2_000;
+/** An <audio> that starts playing this long after its playSound (a stalled output after sleep) is stopped, never heard late. */
+export const LATE_START_MS = 2_000;
+
+/** What the floor needs of the voice link: whether it is up. */
+export type CueLink = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'blocked';
+
+/**
+ * The one rule for room cues (CBF-291, docs/02 «Звуки событий»). Pure (clock passed in): used by tests.
+ * - **Stale**: while asleep, while my voice link is down, for WAKE_HOLD_MS after a wake and for
+ *   LINK_SETTLE_MS after the link is up, room cues are not voiced — what arrives then is what
+ *   happened while I was away (LiveKit's buffered participant events, the gateway's resync).
+ *   My own cues (`own`: my join, my leave, «reconnect» — I am back) are never stale.
+ * - **One at a time**: a room cue holds the floor ROOM_CUE_GAP_MS; another one meanwhile is dropped,
+ *   except my own, which takes the floor over (the caller stops the cue that held it).
+ * No timers: every check compares the clock on the next cue.
+ */
+export class CueFloor {
+  /** Room cues of others are stale until this time (ms). */
+  private quietUntil = 0;
+  private heldAt = -Infinity;
+
+  /** The system goes to sleep: nothing until the wake. */
+  sleep(): void {
+    this.quietUntil = Infinity;
+  }
+
+  /** The system woke up: the resync of the next moments is not voiced. */
+  wake(now: number): void {
+    this.quietUntil = now + WAKE_HOLD_MS;
+  }
+
+  /** My voice link changed: down → quiet; up → quiet for the settle (it also ends a wake hold early); out of voice → nothing held. */
+  link(phase: CueLink, now: number): void {
+    if (phase === 'connecting' || phase === 'reconnecting') this.quietUntil = Infinity;
+    else if (phase === 'connected') this.quietUntil = now + LINK_SETTLE_MS;
+    else this.quietUntil = 0;
+  }
+
+  /** Whether a room cue may play at `now`; a «yes» takes the floor. */
+  take(own: boolean, now: number): boolean {
+    if (!own && (now < this.quietUntil || now - this.heldAt < ROOM_CUE_GAP_MS)) return false;
+    this.heldAt = now;
+    return true;
+  }
+}
+
 const cache = new Map<SoundName, string>();
 const gate = createGate();
+const floor = new CueFloor();
+/** The room cue holding the floor (stopped when my own cue takes it over). */
+let floorEl: HTMLAudioElement | null = null;
+
+/** Power events (services/session.ts): asleep → room cues quiet; awake → the resync is not voiced. */
+export function cuesAsleep(): void {
+  floor.sleep();
+}
+export function cuesAwake(): void {
+  floor.wake(Date.now());
+}
+/** My voice link's phase (services/voice.ts): the resync after a (re)connect is not voiced. */
+export function cuesLink(phase: CueLink): void {
+  floor.link(phase, Date.now());
+}
 /** After «moved», the new room's participants and streams arrive as joins/leaves: not worth a sound each. */
 const SUPPRESS: Partial<Record<SoundName, { names: SoundName[]; ms: number }>> = {
   moved: { names: ['join', 'leave', 'streamStart', 'streamEnd'], ms: 1500 },
@@ -281,6 +353,8 @@ export interface PlayOptions {
   force?: boolean;
   /** Multiplier on the user's sound volume (the quieter cue in the open chat). */
   volume?: number;
+  /** My own room cue (my join / leave, «reconnect»): never stale, takes the floor over (CueFloor). */
+  own?: boolean;
 }
 
 /**
@@ -296,11 +370,15 @@ export const nativeCue = (): typeof cueRoute => cueRoute;
 /** Plays an event sound if enabled, through a plain <audio> element on the output device (or the native room). */
 export function playSound(name: SoundName, opts: PlayOptions = {}): void {
   const now = performance.now();
+  // Wall clock: it runs on through a sleep (macOS stops performance.now() then).
+  const wall = Date.now();
+  const room = ROOM_CUES.has(name);
   if (!opts.force) {
     const sup = SUPPRESS[name];
     if (sup) for (const n of sup.names) suppressedUntil.set(n, now + sup.ms);
     if (!soundEnabled(name)) return;
     if (now < (suppressedUntil.get(name) ?? 0)) return;
+    if (room && !floor.take(opts.own === true, wall)) return;
     if (!gate.allow(name, now)) return;
   } else gate.mark(name, now);
   const p = prefs();
@@ -312,6 +390,15 @@ export function playSound(name: SoundName, opts: PlayOptions = {}): void {
   const file = FILE_SOUNDS[name];
   const el = new Audio(file);
   el.volume = volume;
+  if (room && !opts.force) {
+    // Never two room cues over each other: my own cue cuts the one that held the floor.
+    floorEl?.pause();
+    floorEl = el;
+  }
+  // A start long after the call (the output stalled through a sleep) is stale: stopped unheard.
+  el.addEventListener('playing', () => {
+    if (Date.now() - wall > LATE_START_MS) el.pause();
+  }, { once: true });
   // A bundled file that cannot be loaded falls back to its synthesised stand-in (once).
   el.onerror = () => {
     el.onerror = null;

@@ -54,7 +54,7 @@ import { VoiceGate, rmsToDb } from '../lib/media/vad';
 import { denoiseMode, wakeDbFor } from '../lib/media/denoiseSleep';
 import { rnnoiseSupported } from '../lib/media/rnnoiseSupport';
 import { isMobileNow } from '../lib/mobile';
-import { playSound, routeCues } from '../lib/sounds';
+import { cuesLink, playSound, routeCues } from '../lib/sounds';
 import { SeatCues, joinLeaveCue, joinLeaveSoundMax, type SeatVerdict } from '../lib/media/joinLeaveSound';
 import { PttRelease } from '../lib/pttRelease';
 import { SpeakingDebouncer, speakingUserIds } from '../lib/speaking';
@@ -904,7 +904,7 @@ class VoiceEngine {
       }
       // Back in after a lost connection (the rejoin cycle) or a reload: «reconnect», else «join».
       const cue = quiet || this.resumedJoin ? 'reconnect' : 'join';
-      if (cue === 'join' || !this.cuesQuiet()) playSound(cue);
+      if (cue === 'join' || !this.cuesQuiet()) playSound(cue, { own: true });
       this.resumedJoin = false;
       this.syncTray();
       this.afterLinkBack(quiet ? 'rejoined' : 'connected');
@@ -1194,7 +1194,7 @@ class VoiceEngine {
     this.camerasPrimed = !this.companionNeeded(roomId);
     this.syncCompanion();
     const cue = quiet || this.resumedJoin ? 'reconnect' : 'join';
-    if (cue === 'join' || !this.cuesQuiet()) playSound(cue);
+    if (cue === 'join' || !this.cuesQuiet()) playSound(cue, { own: true });
     this.resumedJoin = false;
     this.pushNativeControls();
     this.syncTray();
@@ -1262,7 +1262,7 @@ class VoiceEngine {
       patch.phase = phase;
       if (phase === 'reconnecting' && v.phase === 'connected' && !this.cuesQuiet()) playSound('disconnect');
       if (phase === 'connected' && v.phase === 'reconnecting') {
-        if (!this.cuesQuiet()) playSound('reconnect');
+        if (!this.cuesQuiet()) playSound('reconnect', { own: true });
         setLink({ attempts: 0, blockedHost: null });
       }
     }
@@ -2099,7 +2099,7 @@ class VoiceEngine {
     this.refreshStreams();
     this.refreshCameras();
     this.camerasPrimed = true;
-    playSound('reconnect');
+    playSound('reconnect', { own: true });
     this.syncTray();
   }
 
@@ -2317,7 +2317,7 @@ class VoiceEngine {
     // My own leave / hang-up: the heavier «disconnect» cue (others leaving play «leave»).
     // A native-audio join has no web cue after it (ADR-0149 §5): native is releasing the session,
     // and a WebKit <audio> now would take it; v1 skips the cue there.
-    if (sound && room && !this.cuesQuiet()) playSound('disconnect');
+    if (sound && room && !this.cuesQuiet()) playSound('disconnect', { own: true });
     this.syncTray();
   }
 
@@ -2343,7 +2343,7 @@ class VoiceEngine {
           setVoice({ phase: 'reconnecting' });
         } else if (st === ConnectionState.Connected) {
           this.lkReconnectingSince = null;
-          if (was === 'reconnecting' && !this.cuesQuiet()) playSound('reconnect');
+          if (was === 'reconnecting' && !this.cuesQuiet()) playSound('reconnect', { own: true });
           setVoice({ phase: 'connected' });
           setLink({ attempts: 0, blockedHost: null });
         }
@@ -3889,7 +3889,7 @@ class VoiceEngine {
     const wasCamera = useVoice.getState().camera === 'on';
     const serverMuted = useVoice.getState().serverMuted;
     log.info('voice: moved by a moderator, reconnecting to the target room');
-    playSound('moved');
+    playSound('moved', { own: true });
     this.announceMove(ev, wasStreaming, wasCamera);
     // Like a join: the latest intent, stops a pending rejoin. mute / deafen / PTT stay in the
     // voice store (teardown keeps them) and are applied to the new mic; the stream is not
@@ -3936,7 +3936,7 @@ class VoiceEngine {
     if (this.nativeRoom && this.roomId === fromRoomId && fromRoomId !== toRoomId) {
       this.roomId = toRoomId;
       setVoice({ roomId: toRoomId, workspaceId });
-      playSound('moved');
+      playSound('moved', { own: true });
       // The server took the companion out of the old room: a new one for the new room.
       this.syncCompanion();
       this.syncTray();
@@ -3945,7 +3945,7 @@ class VoiceEngine {
     if (!this.room || this.roomId !== fromRoomId || fromRoomId === toRoomId) return;
     this.roomId = toRoomId;
     setVoice({ roomId: toRoomId, workspaceId });
-    playSound('moved');
+    playSound('moved', { own: true });
     this.syncTray();
     this.clearMoveTimer();
     const room = this.room;
@@ -4207,7 +4207,7 @@ class VoiceEngine {
             annot.presenting(null);
             setVoice({ myStream: null });
             this.refreshStreams();
-            playSound('streamEnd');
+            playSound('streamEnd', { own: true });
           }
         },
         captured,
@@ -4238,7 +4238,7 @@ class VoiceEngine {
         myStream: { sourceName: share.sourceName, preset, hasAudio: share.audio !== null, audioError: audio?.text ?? null, viewers: 0 },
       });
       this.refreshStreams();
-      playSound('streamStart');
+      playSound('streamStart', { own: true });
       if (preset !== opts.preset) toast.info(t('mediaErr.stream.limited'));
     } catch (err) {
       log.error('stream start failed', err);
@@ -4292,7 +4292,7 @@ class VoiceEngine {
     if (s) annot.presenting(null);
     setVoice({ myStream: null });
     if (s) this.refreshStreams();
-    if (s && sound) playSound('streamEnd');
+    if (s && sound) playSound('streamEnd', { own: true });
     if (s) await s.stop();
   }
 
@@ -4537,6 +4537,8 @@ class VoiceEngine {
 
   /** The voice link's outage (connected → reconnecting → connected) is logged once it is back; no toast (#255). */
   private onPhaseChange(phase: VoicePhase, was: VoicePhase): void {
+    // The room cues follow the link: the resync after a (re)connect is not voiced (CBF-291).
+    cuesLink(phase);
     if (phase === 'reconnecting' && was === 'connected') {
       this.linkDownAt ??= Date.now();
       return;
