@@ -11,10 +11,11 @@ import { t } from '../../i18n';
 import { ageOf } from '../../lib/boards/age';
 import { fmt } from '../../lib/format';
 import { TOP, childKey } from '../../lib/wiki/tree';
-import { addProjectDocument, listProjectDocuments, removeProjectDocument, reorderProjectDocuments } from '../../services/boards';
+import { addProjectDocument, listProjectDocuments, removeProjectDocument } from '../../services/boards';
 import { copyPageLink, loadChildren, openWikiHit, searchPages, wikiApi } from '../../services/wiki';
 import { reportPlanError } from '../../services/plan';
 import { useBoards } from '../../stores/boards';
+import { useBoardsUi } from '../../stores/boardsUi';
 import { useProjectDocuments } from '../../stores/projectDocuments';
 import { toast } from '../../stores/toasts';
 import { useWiki } from '../../stores/wiki';
@@ -24,6 +25,8 @@ import { useFeatureOn } from './useBoardView';
 import { useBoardScoped } from './useTaskPerms';
 
 const NO_DOCS: readonly BoardProjectDocument[] = [];
+/** The summary shows the first rows only; the full order lives on the documents list screen. */
+const SUMMARY_ROWS = 3;
 
 /** One picker row of «+ Добавить»: a page of the workspace's wiki. */
 interface PageChoice extends PickerItem {
@@ -35,14 +38,14 @@ interface PageChoice extends PickerItem {
 }
 
 /**
- * The project's documents section (CBF-293): the wiki pages attached to the project, by position.
- * One collapsible band above the board's own content, like the task's «Вехи»: a 40 px head with
- * the count and the one action («+ Добавить», editors only), 36 px rows below (44 on the phone) —
- * the page's emoji or a quiet page glyph, the title («Без названия» dimmed), the page's age at the
- * right and, under a hover, the row menu (open, copy the link, detach; a detach never touches the
- * page itself). A row opens the page in the wiki section; a drag reorders the visible rows (PUT
- * …/documents/order — the server keeps the rows I do not see). The list loads with the screen
- * (GET …/documents) and stays current by BOARD_PROJECT_DOCUMENTS_UPDATE.
+ * The project's documents summary (CBF-294): a compact band above the board's own content that
+ * never grows past a few rows — the head («Документы · N», the fold chevron, «+ Добавить» for
+ * editors), the first rows in the project's order and, when there are more, the «Показать все»
+ * row that opens the full documents list (the board's content stays under it, the board search
+ * hides the band). The rows read like the list's: the page's emoji or a quiet glyph, the title
+ * («Без названия» dimmed), the page's age, the hover menu; no drag here — the order changes on
+ * the list screen only. The list loads with the screen (GET …/documents) and stays current by
+ * BOARD_PROJECT_DOCUMENTS_UPDATE.
  */
 export const ProjectDocuments = memo(function ProjectDocuments({ boardId, workspaceId, projectId }: { boardId: string; workspaceId: string; projectId: string }): ReactNode {
   const perms = useBoards((s) => s.boards[boardId]?.permissions);
@@ -60,17 +63,29 @@ export const ProjectDocuments = memo(function ProjectDocuments({ boardId, worksp
     });
     return () => ac.abort();
   }, [boardId, projectId]);
+  const shown = open ? docs.slice(0, SUMMARY_ROWS) : [];
+  const more = docs.length > SUMMARY_ROWS;
+  const openAll = useCallback((): void => useBoardsUi.getState().setProjectDocsOf(boardId), [boardId]);
   return (
     <section className="shrink-0 border-b border-line" data-testid="project-docs" data-count={docs.length}>
-      <div className="flex h-10 items-center gap-2 pl-4 pr-2">
+      <div className="flex h-10 items-center gap-1 pl-2 pr-2">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
-          className="flex h-7 min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-caption font-medium text-muted hover:text-fg"
+          aria-label={t('projects.docs.foldLabel')}
+          className="grid h-7 w-6 shrink-0 place-items-center rounded-[var(--radius-row)] text-muted hover:bg-hover hover:text-fg"
           data-testid="project-docs-toggle"
         >
-          <ChevronDown className={cx('size-3.5 shrink-0 transition-transform duration-[var(--motion-fast)]', !open && '-rotate-90')} strokeWidth={2.25} aria-hidden />
+          <ChevronDown className={cx('size-3.5 transition-transform duration-[var(--motion-fast)]', !open && '-rotate-90')} strokeWidth={2.25} aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={openAll}
+          className="flex h-7 min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-1.5 text-caption font-medium text-muted hover:text-fg"
+          data-testid="project-docs-title"
+          title={t('projects.docs.openAll')}
+        >
           <span>{t('projects.docs.title')}</span>
           <span className="tabular-nums text-faint" data-testid="project-docs-count">
             {docs.length}
@@ -79,13 +94,36 @@ export const ProjectDocuments = memo(function ProjectDocuments({ boardId, worksp
         <span className="min-w-0 flex-1" />
         {canEdit ? <DocsAddButton boardId={boardId} workspaceId={workspaceId} projectId={projectId} docs={docs} /> : null}
       </div>
-      {open ? <DocsRows boardId={boardId} workspaceId={workspaceId} projectId={projectId} docs={docs} loaded={loaded} canEdit={canEdit} /> : null}
+      {open ? (
+        <>
+          {!loaded ? <Spinner className="mx-auto my-3" /> : null}
+          {loaded && !docs.length ? (
+            <p className="px-6 pb-3 text-caption text-muted" data-testid="project-docs-empty">
+              {t(canEdit ? 'projects.docs.empty' : 'projects.docs.none')}
+            </p>
+          ) : null}
+          {shown.map((d) => (
+            <DocRow key={d.wikiPageId} boardId={boardId} workspaceId={workspaceId} projectId={projectId} doc={d} canEdit={canEdit} />
+          ))}
+          {more ? (
+            <button
+              type="button"
+              onClick={openAll}
+              className="mx-2 mb-1 flex h-8 items-center gap-1 rounded-[var(--radius-row)] px-2 text-caption text-accent-text hover:bg-hover"
+              data-testid="project-docs-show-all"
+            >
+              {t('projects.docs.showAll', { n: docs.length })}
+              <ChevronRight className="size-3.5" aria-hidden />
+            </button>
+          ) : null}
+        </>
+      ) : null}
     </section>
   );
 });
 
 /** «+ Добавить»: the wiki picker (the search of `GET /api/search?type=wiki`) with a «Создать документ» row. */
-function DocsAddButton({ boardId, workspaceId, projectId, docs }: { boardId: string; workspaceId: string; projectId: string; docs: readonly BoardProjectDocument[] }): ReactNode {
+export function DocsAddButton({ boardId, workspaceId, projectId, docs }: { boardId: string; workspaceId: string; projectId: string; docs: readonly BoardProjectDocument[] }): ReactNode {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [results, setResults] = useState<readonly PageChoice[]>([]);
@@ -217,101 +255,8 @@ async function createAndAttach(boardId: string, workspaceId: string, projectId: 
   }
 }
 
-/** The rows: the loading spinner, the empty hint or the rows with the drag and the row menu. */
-function DocsRows({ boardId, workspaceId, projectId, docs, loaded, canEdit }: { boardId: string; workspaceId: string; projectId: string; docs: readonly BoardProjectDocument[]; loaded: boolean; canEdit: boolean }): ReactNode {
-  // The drag (the projects page's mechanic): a press that moves past 5 px, an accent line at the
-  // drop, the drop writes the whole visible order (the server keeps the hidden rows put).
-  const list = useRef<HTMLDivElement>(null);
-  const press = useRef<{ id: string; x: number; y: number } | null>(null);
-  const [drag, setDrag] = useState<string | null>(null);
-  const [line, setLine] = useState<number | null>(null);
-  const dropAt = useCallback(
-    (clientY: number): { id: string; before: boolean } | null => {
-      const el = list.current;
-      if (!el) return null;
-      for (const row of [...el.querySelectorAll<HTMLElement>('[data-doc-row]')]) {
-        const r = row.getBoundingClientRect();
-        if (clientY >= r.top && clientY <= r.bottom) return { id: row.dataset.docRow ?? '', before: clientY < r.top + r.height / 2 };
-      }
-      return null;
-    },
-    [],
-  );
-  const onRowPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>, id: string) => {
-    // The drag is a mouse gesture only: on a touch the band scrolls (touch-action: pan-y), and a
-    // scroll started on a row must never turn into a reorder.
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    press.current = { id, x: e.clientX, y: e.clientY };
-  }, []);
-  useEffect(() => {
-    const move = (e: PointerEvent): void => {
-      const p = press.current;
-      if (!p) return;
-      if (!drag && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5) return;
-      if (!drag) setDrag(p.id);
-      const at = dropAt(e.clientY);
-      const el = list.current;
-      if (!el || !at) {
-        setLine(null);
-        return;
-      }
-      const row = el.querySelector<HTMLElement>(`[data-doc-row="${at.id}"]`);
-      if (!row) {
-        setLine(null);
-        return;
-      }
-      const r = row.getBoundingClientRect();
-      const box = el.getBoundingClientRect();
-      setLine((at.before ? r.top : r.bottom) - box.top + el.scrollTop - 1);
-    };
-    const up = (e: PointerEvent): void => {
-      const p = press.current;
-      press.current = null;
-      if (!p || !drag) return;
-      const at = dropAt(e.clientY);
-      setDrag(null);
-      setLine(null);
-      if (!at || at.id === p.id) return;
-      const ids = docs.map((d) => d.wikiPageId);
-      const target = ids.indexOf(at.id);
-      const from = ids.indexOf(p.id);
-      if (target < 0 || from < 0) return;
-      // The drop line is the truth: above the target's middle inserts before it, below — after
-      // it. `raw` is the slot in the current order; after the dragged row leaves, the slots
-      // right of `from` shift left by one.
-      const raw = at.before ? target : target + 1;
-      const index = raw > from ? raw - 1 : raw;
-      if (index === from) return; // the row returned to its own place
-      const next = ids.filter((x) => x !== p.id);
-      next.splice(index, 0, p.id);
-      void reorderProjectDocuments(boardId, projectId, next);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    return () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-    };
-  }, [drag, dropAt, docs, boardId, projectId]);
-  if (!loaded) return <Spinner className="mx-auto my-3" />;
-  if (!docs.length)
-    return (
-      <p className="px-6 pb-3 text-caption text-muted" data-testid="project-docs-empty">
-        {t('projects.docs.empty')}
-      </p>
-    );
-  return (
-    <div ref={list} className="relative flex flex-col pb-1" data-testid="project-docs-list">
-      {docs.map((d) => (
-        <DocRow key={d.wikiPageId} boardId={boardId} workspaceId={workspaceId} projectId={projectId} doc={d} canEdit={canEdit} dragging={drag === d.wikiPageId} onPointerDown={canEdit ? onRowPointerDown : undefined} />
-      ))}
-      {line !== null ? <div aria-hidden className="pointer-events-none absolute inset-x-4 z-10 h-0.5 rounded-full bg-accent" style={{ top: line }} /> : null}
-    </div>
-  );
-}
-
 /** One document row: emoji or the page glyph, the title, the age, the hover menu. A click opens the page. */
-const DocRow = memo(function DocRow({
+export const DocRow = memo(function DocRow({
   boardId,
   workspaceId,
   projectId,
@@ -325,7 +270,7 @@ const DocRow = memo(function DocRow({
   projectId: string;
   doc: BoardProjectDocument;
   canEdit: boolean;
-  dragging: boolean;
+  dragging?: boolean;
   onPointerDown?: ((e: ReactPointerEvent<HTMLDivElement>, id: string) => void) | undefined;
 }): ReactNode {
   const [menu, setMenu] = useState(false);
@@ -339,7 +284,11 @@ const DocRow = memo(function DocRow({
   return (
     <div
       onPointerDown={onPointerDown ? (e) => onPointerDown(e, doc.wikiPageId) : undefined}
-      className={cx('group/doc mx-2 flex h-9 touch-pan-y items-center gap-2 rounded-[var(--radius-row)] px-2 hover:bg-hover mobile:h-11', dragging && 'opacity-40', onPointerDown && 'cursor-grab')}
+      className={cx(
+        'group/doc flex h-9 touch-pan-y items-center gap-2 rounded-[var(--radius-row)] px-2 hover:bg-hover mobile:h-11',
+        dragging && 'opacity-40',
+        onPointerDown && 'cursor-grab',
+      )}
       data-doc-row={doc.wikiPageId}
       data-testid="project-docs-row"
     >

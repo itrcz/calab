@@ -70,5 +70,13 @@ export const ruProjects = {
   'projects.docs.copyLink': 'Скопировать ссылку',
   'projects.docs.remove': 'Удалить из списка',
   'projects.docs.rowMenu': 'Меню документа «{name}»',
+  'projects.docs.showAll': 'Показать все',
+  'projects.docs.foldLabel': 'Свернуть или развернуть документы',
+  'projects.docs.openAll': 'Открыть все документы',
+  'projects.docs.back': 'К проекту',
+  'projects.docs.listTitle': 'Все документы',
+  'projects.docs.listSearch': 'Поиск по названию',
+  'projects.docs.listNoMatch': 'Под это название документов нет',
+  'projects.docs.none': 'Документов нет',
   'projects.docs.updatedTip': 'Обновлена: {when}',
 } as const;

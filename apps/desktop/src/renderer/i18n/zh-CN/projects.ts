@@ -73,5 +73,13 @@ export const zhProjects: DictShape<typeof ruProjects> = {
   'projects.docs.copyLink': '复制链接',
   'projects.docs.remove': '从列表中移除',
   'projects.docs.rowMenu': '文档“{name}”的菜单',
+  'projects.docs.showAll': '显示全部',
+  'projects.docs.foldLabel': '折叠或展开文档',
+  'projects.docs.openAll': '打开全部文档',
+  'projects.docs.back': '返回项目',
+  'projects.docs.listTitle': '全部文档',
+  'projects.docs.listSearch': '按标题搜索',
+  'projects.docs.listNoMatch': '没有匹配此标题的文档',
+  'projects.docs.none': '暂无文档',
   'projects.docs.updatedTip': '更新于：{when}',
 };

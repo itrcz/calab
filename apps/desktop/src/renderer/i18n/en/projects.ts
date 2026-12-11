@@ -73,5 +73,13 @@ export const enProjects: DictShape<typeof ruProjects> = {
   'projects.docs.copyLink': 'Copy link',
   'projects.docs.remove': 'Remove from the list',
   'projects.docs.rowMenu': 'Menu of the document “{name}”',
+  'projects.docs.showAll': 'Show all',
+  'projects.docs.foldLabel': 'Fold or unfold the documents',
+  'projects.docs.openAll': 'Open all documents',
+  'projects.docs.back': 'Back to the project',
+  'projects.docs.listTitle': 'All documents',
+  'projects.docs.listSearch': 'Search by title',
+  'projects.docs.listNoMatch': 'No documents under this title',
+  'projects.docs.none': 'No documents',
   'projects.docs.updatedTip': 'Updated: {when}',
 };

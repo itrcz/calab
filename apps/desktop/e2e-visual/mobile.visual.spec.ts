@@ -1773,6 +1773,8 @@ test('m-boards-pins', async ({ page }) => {
   const docId = (title: string): string => [...mock.wiki.pages.values()].find((p) => p.title === title && !p.trashedAt)?.id ?? '';
   mock.boards.addProjectDocument(dev.board.id, boards?.id ?? '', anna, docId('Справочник команды'));
   mock.boards.addProjectDocument(dev.board.id, boards?.id ?? '', anna, docId('Встречи'));
+  mock.boards.addProjectDocument(dev.board.id, boards?.id ?? '', anna, docId('Глоссарий'));
+  mock.boards.addProjectDocument(dev.board.id, boards?.id ?? '', anna, docId('Процессы'));
   await signedIn(page);
   await tab(page, 'boards');
   const nav = page.getByTestId('phone-boards');
@@ -1794,11 +1796,20 @@ test('m-boards-pins', async ({ page }) => {
   await expect(page.getByTestId('filter-chip')).toHaveCount(0);
   await expect(page.getByTestId('list-view')).toBeVisible();
   await checkpoint(page, 'm-boards-project-screen', { axe: false }); // the shell's axe debt (#373)
-  // CBF-293: the documents band on a phone — the two attached pages above the list, 44 px rows.
+  // CBF-294: the documents summary on a phone — the first rows of the four attached pages, the
+  // «Показать все» row; the full documents list replaces the board, «К проекту» returns.
   const docs = page.getByTestId('project-docs');
-  await expect(docs).toHaveAttribute('data-count', '2');
-  await expect(docs.getByTestId('project-docs-row')).toHaveCount(2);
+  await expect(docs).toHaveAttribute('data-count', '4');
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(3);
   await checkpoint(page, 'm-boards-project-docs', { axe: false }); // the shell's axe debt (#373)
+  await docs.getByTestId('project-docs-show-all').tap();
+  const list = page.getByTestId('project-docs-list-screen');
+  await expect(list).toBeVisible();
+  await expect(list.getByTestId('project-docs-row')).toHaveCount(4);
+  await checkpoint(page, 'm-boards-project-docs-list', { axe: false }); // the shell's axe debt (#373)
+  await list.getByTestId('project-docs-back').tap();
+  await expect(list).toHaveCount(0);
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(3);
   // Nothing pinned: the section stays with the «Открыть проекты…» hint (the page rows' ⋯ unpins
   // the two pinned ones; the third row's ⋯ would PIN it — only the pinned names here).
   await page.getByTestId('board-tab-projects').tap();
