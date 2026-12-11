@@ -602,6 +602,7 @@
 {"method":"GET","path":"/api/wiki/pages/{id}/versions","decision":"allow","group":"wiki"},
 {"method":"GET","path":"/api/wiki/pages/{id}/versions/{vid}","decision":"allow","group":"wiki"},
 {"method":"GET","path":"/api/workspaces/{id}/wiki/activity","decision":"allow","group":"wiki"},
+{"method":"GET","path":"/api/workspaces/{id}/wiki/page-info","decision":"allow","group":"wiki"},
 {"method":"GET","path":"/api/workspaces/{id}/wiki/pages","decision":"allow","group":"wiki"},
 {"method":"POST","path":"/api/workspaces/{id}/wiki/pages","decision":"allow","group":"wiki"},
 {"method":"GET","path":"/api/workspaces/{id}/wiki/settings","decision":"allow","group":"wiki"},
