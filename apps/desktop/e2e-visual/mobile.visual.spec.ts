@@ -1021,6 +1021,19 @@ test('m-chat-code', async ({ page }) => {
   await editor.getByTestId('editor-collapse').tap();
   await expect(editor).toHaveCount(0);
   await expect(field).toHaveValue(draft);
+
+  // CBF-268 (ADR-0188): a role mention in the feed, and the role in the @ list.
+  await field.fill('');
+  await field.blur();
+  mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.vera, content: `@&${IDS.roles.design} посмотрите макеты к пятнице` });
+  await feedToBottom(page);
+  await expect(page.locator(`[data-mention="&${IDS.roles.design}"]`).last()).toHaveText('@Дизайн');
+  await checkpoint(page, 'm-chat-role-mention', { main: true });
+  await field.tap();
+  await field.pressSequentially('@Диз');
+  const roleList = page.getByRole('listbox', { name: 'Упомянуть' });
+  await expect(roleList.getByRole('option', { name: /@Дизайн/ })).toBeVisible();
+  await checkpoint(page, 'm-chat-mention-role', { keyboard: true });
 });
 
 // Voice message on a phone (docs/08 «Голосовые сообщения»): the bubble with 44 px targets and

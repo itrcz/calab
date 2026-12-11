@@ -16,7 +16,7 @@ import { BadgeOrRoleMark } from '../people/MemberBadge';
 import { MemberContextMenu } from '../people/MemberContextMenu';
 import { BirthdayMark } from '../people/Birthday';
 import { MutedByMe } from '../../components/SpeakerIdentity';
-import { MusicianIcon, SelfVoiceStateIcons, VoiceStateIcons } from '../voice/VoiceStateIcons';
+import { MusicianIcon, OnPhoneIcon } from '../voice/VoiceStateIcons';
 import { JustJoinedDot } from '../voice/JustJoinedDot';
 import { joinedAtMs } from '../../lib/justJoined';
 import { useMobile } from '../../lib/mobile';
@@ -493,7 +493,7 @@ const MemberRow = memo(function MemberRow({
   const line = memberSecondLine(customStatusLine(u), memberActivity(v, onCall));
   let activity: ReactNode = null;
   let activityLabel = '';
-  // State icons live outside the truncating activity span: they never shrink, the texts ellipsize first (#326).
+  // Camera / musician / handset live outside the truncating activity span: they never shrink, the texts ellipsize first (#326).
   let trailing: ReactNode = null;
   if (line.activity === 'stream') {
     activityLabel = t('people.streaming');
@@ -545,8 +545,8 @@ const MemberRow = memo(function MemberRow({
       <>
         {v.camera ? <Video className="size-3.5 shrink-0" aria-label={t('video.stateOn')} role="img" /> : null}
         {v.musician ? <MusicianIcon className="size-3.5" /> : null}
-        {/* #96: my own line draws the self panel's view, not the server copy. */}
-        {isMe ? <SelfVoiceStateIcons onPhone={v.onPhone} pttWait={false} /> : <VoiceStateIcons muted={v.muted} deafened={v.deafened} serverMuted={v.serverMuted} onPhone={v.onPhone} />}
+        {/* CBF-290: no mic / deafen / server-mute / PTT icons in this column — the voice room shows them. */}
+        {v.onPhone ? <OnPhoneIcon /> : null}
       </>
     );
   } else if (line.activity === 'call') {

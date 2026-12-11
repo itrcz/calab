@@ -127,6 +127,8 @@ export const zhChat: DictShape<typeof enChat> = {
   'chat.notifyFailed': '通知设置保存失败',
   // mentions
   'chat.mentionUnknown': '未知用户',
+  'chat.mentionRoleGone': '已删除的角色',
+  'chat.mentionRole': '角色',
   'chat.mentionEveryone': '通知房间内所有人',
   'chat.mentionHere': '通知所有在线成员',
   'chat.mentionGuest': '访客',

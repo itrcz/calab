@@ -250,6 +250,45 @@ func (r *Resolver) PrimeRoom(ctx context.Context, roomID uuid.UUID, userIDs []uu
 	return nil
 }
 
+// Viewers returns the users of userIDs who have VIEW_ROOM in a live workspace room, in their
+// order: one statement for all of them (PrimeRoom's), however many. They are recipients being
+// inspected, not the caller, so no session gate applies (CheckAccess guards the caller). A task
+// room is refused (ErrTaskRoom: its access loads per user from the board); a DM, an archived or
+// a missing room has no viewers here.
+func (r *Resolver) Viewers(ctx context.Context, roomID uuid.UUID, userIDs []uuid.UUID) ([]uuid.UUID, error) {
+	if len(userIDs) == 0 {
+		return nil, nil
+	}
+	rows, err := r.store.GetRoomAccesses(ctx, sqlc.GetRoomAccessesParams{RoomID: roomID, UserIds: userIDs})
+	if err != nil {
+		return nil, fmt.Errorf("perm: load room access: %w", err)
+	}
+	if len(rows) != len(userIDs) {
+		return nil, nil // no such room (or a row count PrimeRoom would refuse too)
+	}
+	out := make([]uuid.UUID, 0, len(userIDs))
+	for i, userID := range userIDs {
+		switch rows[i].Type {
+		case "task":
+			return nil, ErrTaskRoom
+		case "dm", "notes":
+			return nil, nil
+		}
+		row := sqlc.GetRoomAccessRow(rows[i])
+		acc, err := r.cacheRoom(ctx, roomID, userID, &row)
+		if err != nil {
+			return nil, err
+		}
+		if acc.ok() && !acc.Archived && acc.Bits.Has(ViewRoom) {
+			out = append(out, userID)
+		}
+	}
+	return out, nil
+}
+
+// ErrTaskRoom is Viewers' error for a task's comment room.
+var ErrTaskRoom = errors.New("perm: task room access is per user")
+
 // cacheRoom maps a user's GetRoomAccess row (nil: the room was not found) to RoomAccess and
 // caches it.
 func (r *Resolver) cacheRoom(ctx context.Context, roomID, userID uuid.UUID, row *sqlc.GetRoomAccessRow) (RoomAccess, error) {

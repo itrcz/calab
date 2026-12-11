@@ -1,7 +1,7 @@
 /**
  * markdown-lite: **bold**, *italic* / _italic_, ~~strike~~, ++underline++, ||spoiler||, `code`,
  * ```code blocks```, `> ` quote lines, [text](https://…), bare http(s) links, mentions
- * (@<user_id>, @everyone, @here), line breaks (docs/08 «Разметка сообщений», ADR-0172).
+ * (@<user_id>, @&<role_id>, @everyone, @here), line breaks (docs/08 «Разметка сообщений», ADR-0172).
  * Produces an AST rendered by React (text is always escaped; no HTML is ever interpreted).
  */
 export type MdNode =
@@ -12,7 +12,7 @@ export type MdNode =
   /** Consecutive `> ` lines: a block of inline content. */
   | { t: 'quote'; c: MdNode[] }
   | { t: 'link'; href: string; c: MdNode[] }
-  /** v: a lower-case user id, 'everyone' or 'here' (docs/05, «Упоминания»). */
+  /** v: a lower-case user id, '&' + a role id (ADR-0188), 'everyone' or 'here' (docs/05, «Упоминания»). */
   | { t: 'mention'; v: string }
   | { t: 'br' };
 
@@ -20,7 +20,7 @@ export type MdNode =
  * Mirrors the server (apps/server/internal/messages/mentions.go): the token starts at a
  * non-word boundary ("mail@x" is not a mention) and ends at an ASCII word boundary.
  */
-const MENTION_RE = /^@([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|everyone|here)(?![A-Za-z0-9_])/i;
+const MENTION_RE = /^@(&?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|everyone|here)(?![A-Za-z0-9_])/i;
 const MENTION_BLOCKER = /[\p{L}\p{N}_.@-]/u;
 /** A bare http(s) address as the parser links it (anchored at the start). */
 export const URL_RE = /^https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]/;
@@ -394,20 +394,25 @@ export function previewParts(nodes: MdNode[], mention: (v: string) => string = (
   return res;
 }
 
-/** Mentions of a message: user ids (lower case, unique) and whether it mentions everyone (@everyone / @here). */
-export function mentionTargets(nodes: MdNode[]): { users: string[]; everyone: boolean } {
+/**
+ * Mentions of a message: user ids and role ids (lower case, unique; roles without their `&`) and
+ * whether it mentions everyone (@everyone / @here).
+ */
+export function mentionTargets(nodes: MdNode[]): { users: string[]; roles: string[]; everyone: boolean } {
   const users = new Set<string>();
+  const roles = new Set<string>();
   let everyone = false;
   const walk = (ns: MdNode[]): void => {
     for (const n of ns) {
       if (n.t === 'mention') {
         if (n.v === 'everyone' || n.v === 'here') everyone = true;
+        else if (n.v.startsWith('&')) roles.add(n.v.slice(1));
         else users.add(n.v);
       } else if (hasChildren(n)) walk(n.c);
     }
   };
   walk(nodes);
-  return { users: [...users], everyone };
+  return { users: [...users], roles: [...roles], everyone };
 }
 
 /**

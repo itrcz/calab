@@ -13,7 +13,7 @@ A bot searches by the same rules as a person: results include only what its role
 |---|---|---|
 | `GET` | `/api/search` | Unified search: `?q=&scope=<workspace id>\|all&types=&type=&limit=&cursor=&sort=` → `{sections}` |
 | `GET` | `/api/workspaces/{id}/messages/search` | Full-text search over the workspace's messages: `?q=&room_id=&author_id=&before=&limit=` (≤ 50) → `{messages, hasMore}` |
-| `GET` | `/api/me/mentions` | Messages that mention the bot (`@<id>`, `@everyone`, `@here`): `?before=&limit=&workspace_id=` → `{messages, hasMore}` |
+| `GET` | `/api/me/mentions` | Messages that mention the bot (`@<id>`, `@&<role_id>` of a role the bot holds, `@everyone`, `@here`): `?before=&limit=&workspace_id=` → `{messages, hasMore}` |
 <!-- /routes -->
 
 Search within one room is `GET /api/rooms/{id}/messages?q=`, see [Messages](./rest-messages). Task search by key is `GET /api/workspaces/{id}/tasks/search`, see [Boards and tasks](./rest-boards).

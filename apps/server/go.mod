@@ -1,6 +1,6 @@
 module github.com/calaba/calaba/server
 
-go 1.26.11
+go 1.26.12
 
 tool google.golang.org/protobuf/cmd/protoc-gen-go
 
@@ -33,9 +33,9 @@ require (
 	github.com/stripe/stripe-go/v86 v86.4.2
 	github.com/tetratelabs/wazero v1.12.0
 	github.com/twitchtv/twirp v8.1.3+incompatible
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.48.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/text v0.44.0

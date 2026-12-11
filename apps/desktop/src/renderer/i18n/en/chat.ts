@@ -127,6 +127,8 @@ export const enChat: DictShape<typeof ruChat> = {
   'chat.notifyFailed': 'Couldn’t save notification settings',
   // mentions
   'chat.mentionUnknown': 'unknown',
+  'chat.mentionRoleGone': 'deleted role',
+  'chat.mentionRole': 'Role',
   'chat.mentionEveryone': 'Notify everyone in the room',
   'chat.mentionHere': 'Notify everyone online',
   'chat.mentionGuest': 'Guest',

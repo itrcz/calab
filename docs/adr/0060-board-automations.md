@@ -131,7 +131,7 @@ task_git_links     id uuidv7, task_id → tasks CASCADE, kind ('branch'|'pr'|'co
 - **Релизы** (доска #101, этап B, 2026-10-29; миграция **00136**, индексы сопоставления по SHA — **00137**). `board_releases (id, board_id, environment
   [a-z0-9._-] ≤ 32, sha — полный 40/64 hex, name ≤ 64, url, created_by, created_at, updated_at, tasks_count,
   UNIQUE (board_id, environment, sha))` и `task_releases (task_id, environment, release_id, created_at, PK (task_id,
-  environment))` — задача входит в релиз окружения **один раз**. `POST /api/boards/{id}/releases {name, sha, commits[],
+  environment))` — у задачи в окружении один, **последний** релиз (поправка CBF-285, ниже). `POST /api/boards/{id}/releases {name, sha, commits[],
   url, environment = prod, task_keys[]}` — для CI с токеном бота; право — `EDIT_TASKS` доски (бот по тем же битам,
   ADR-0109; гость, чужое пространство, бот без бита на этой доске — 404/403), тариф `automations`, тело ≤ 1 МБ, `commits`
   ≤ 5000 полных SHA, `task_keys` ≤ 500 ключей **этой** доски (иначе 422), 30 вызовов в минуту на доску, ≤ 20 окружений на доску (21-е — 409), ≤ 500 задач за
@@ -147,6 +147,17 @@ task_git_links     id uuidv7, task_id → tasks CASCADE, kind ('branch'|'pr'|'co
   обычный `TaskFilter` (DEV: «вошла в релиз prod → Deployed» при «статус = Ready to Deploy»); переменная шаблона
   `{release}` — имя релиза по правилам Git-переменных. Фильтр `TaskField.RELEASE` (id релизов; EMPTY / NOT_EMPTY),
   группировка списка по последнему релизу задачи; `GET /api/boards/{id}/releases?environment=&limit=` (`VIEW_BOARD`).
+  **Поправка CBF-285 (2026-12-11, миграция 00184)**: «один раз на окружение» оставлял навсегда в Ready to Deploy задачу,
+  у которой после релиза влили ещё MR. Теперь задача, уже бывшая в релизе окружения, **переходит** в новый релиз того же
+  окружения, если в нём есть её коммит, ещё не выкатывавшийся туда (`task_releases.shas` — SHA её связей, совпавших во
+  всех её релизах окружения: коммит или все merge/squash/head SHA PR, ≤ 500 последних; у строк до 00184 — SHA связей,
+  выкатившихся к моменту входа в релиз: коммит, увиденный до него, PR, влитый до него — время влития по журналу, не по `updated_at`), или её ключ есть в `task_keys`. **Порядок**: только в более новый релиз — по
+  времени первого POST (`board_releases.created_at`, повтор его не меняет; затем `id`); повтор старого релиза задачу не
+  возвращает. Строка `task_releases` перенаправляется на новый релиз (`created_at` — время перехода), `tasks_count`
+  старого пересчитывается; фильтр `RELEASE` и `Task.releases` видят текущий релиз, прежние — в журнале (запись `release`
+  на каждый переход, правила и уведомления срабатывают заново — один раз на релиз). Повтор того же релиза ничего не
+  добавляет; пересекающийся диапазон или вся история (`PREV` не найден в клоне CI) не двигают задачи без новых коммитов;
+  окружения независимы. GIN-индекс `merge_shas` — без `fastupdate` (каждая проба читала весь pending-list: 5000 SHA — десятки секунд).
 - **Обратная ссылка в GitLab** (там же, по желанию доски). `board_git.backlink` (по умолчанию выкл.),
   `api_token_enc` (sealbox `calaba/board-git-token/v1`, наружу никогда), `gitlab_url` (https-origin), `backlink_error`;
   `PATCH /api/boards/{id}/git {backlink?, api_token? ("" — удалить), gitlab_url?}` — права как у Git-настройки; токен привязан к адресу: новый `gitlab_url` без нового токена стирает сохранённый. При

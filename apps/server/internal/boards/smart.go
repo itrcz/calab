@@ -435,8 +435,9 @@ func contains(xs []string, x string) bool {
 	return false
 }
 
-// mentionRE matches the @mentions of messages.ParseMentions (a user id, @everyone, @here).
-var mentionRE = regexp.MustCompile(`(?i)@([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|everyone|here)\b`)
+// mentionRE matches the @mentions of messages.ParseMentions (a user id, @everyone, @here) and
+// of ParseRoleMentions (@&<role_id>, ADR-0188).
+var mentionRE = regexp.MustCompile(`(?i)@(&?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|everyone|here)\b`)
 
 // stripMentions drops the @ of mentions a model wrote: only the person's own text may call
 // people to a card (ADR-0076 §5). Repeated until none is left: dropping one @ of "@@everyone"

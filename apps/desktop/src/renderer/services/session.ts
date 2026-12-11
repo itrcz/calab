@@ -8,6 +8,7 @@ import { MeSchema, SessionAuthoritySchema } from '@calaba/protocol';
 import type { AuthSession, LogoutReason } from '../../shared/ipc';
 import { log } from '../lib/log';
 import { gatewayOnPower } from '../lib/powerGateway';
+import { cuesAsleep, cuesAwake } from '../lib/sounds';
 import { useDms } from '../stores/dms';
 import { useNotes } from '../stores/notes';
 import { useRoomPreviews } from '../stores/roomPreviews';
@@ -72,6 +73,9 @@ export async function bootstrap(): Promise<void> {
   platform.app.onPower((ev) => {
     // A key-up lost during sleep / lock must not leave PTT transmitting (review M6).
     voice.resetPtt();
+    // Room cues: nothing that happened while asleep is voiced on the wake (CBF-291, lib/sounds CueFloor).
+    if (ev === 'suspend') cuesAsleep();
+    if (ev === 'resume') cuesAwake();
     if (ev === 'resume' || ev === 'unlock-screen') {
       // After sleep the socket is usually dead but not closed: reconnect right away. A screen
       // lock alone — or the web's `online`, a network switch — keeps the session: reconnect only
