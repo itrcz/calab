@@ -85,9 +85,10 @@ function mount(): Editor {
 describe('commentsMarks', () => {
   it('draws a thread over its anchored range, opens it on a click, dims resolved, drops gone', () => {
     const ed = mount();
-    // Select "paragraph" and serialize the anchor the way the app does.
+    // Select "paragraph" and focus (the bubble bar shows on a focused selection) the way the app does.
     act(() => {
       ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(ed.state.doc, FROM, TO)));
+      ed.view.focus();
     });
     const wire = anchorToStruct(anchorOfPositions(ed, ed.state.selection.from, ed.state.selection.to)!);
     // The comments arrive after the editor (the live path): a store change makes it recompute.
@@ -96,6 +97,9 @@ describe('commentsMarks', () => {
     });
     const set = wikiCommentsKey.getState(ed.state);
     expect(set?.find().map((d) => ({ from: d.from, to: d.to }))).toEqual([{ from: FROM, to: TO }]);
+    // The bubble bar offers «Комментировать» on a selection (env.comments is wired).
+    const add = document.querySelector('[data-testid="wiki-comment-add"]');
+    expect(add).not.toBeNull();
     const mark = ed.view.dom.querySelector('.wiki-comment-mark');
     expect(mark).not.toBeNull();
     expect(mark?.getAttribute('data-thread-id')).toBe('th1');
