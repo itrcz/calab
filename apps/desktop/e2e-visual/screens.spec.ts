@@ -5654,7 +5654,11 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await expect(atList.getByRole('option', { name: 'Справочник команды' })).toBeVisible();
   await checkpoint(shot, 'boards-task-at-docs', { axe: false }); // pre-existing axe debt, 09-ui-backlog 02.12
   await win.keyboard.press('Enter');
-  await expect(prose.locator('a.wiki-page-link')).toContainText('Справочник команды');
+  // The seeded chips are still in the text — the picked page lands after them (the last link); the
+  // long text has it below the fold, so it scrolls into view for the shot.
+  const picked = prose.locator('a.wiki-page-link').last();
+  await expect(picked).toContainText('Справочник команды');
+  await picked.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await checkpoint(shot, 'boards-task-doc-chip', { axe: false }); // pre-existing axe debt, 09-ui-backlog 02.12
   await win.keyboard.press('Escape');
   await win.getByTestId('task-description-discard').click();
