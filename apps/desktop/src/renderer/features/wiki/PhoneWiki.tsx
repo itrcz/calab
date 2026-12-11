@@ -342,15 +342,16 @@ function PageHeader({ workspaceId, pageId, canAdd }: { workspaceId: string; page
   return (
     <PhoneHeader
       title={
-        <>
-          {icon ? <span aria-hidden>{icon} </span> : null}
-          {title || t('wiki.untitled')}
+        // The badge must not fall under the title's truncation: the text truncates, the pill does not.
+        <span className="flex min-w-0 items-center gap-1">
+          {icon ? <span aria-hidden>{icon}</span> : null}
+          <span className="min-w-0 truncate">{title || t('wiki.untitled')}</span>
           {template ? (
-            <span className="ml-1 inline-flex h-5 shrink-0 items-center rounded-full bg-[var(--color-fill)] px-2 text-caption font-normal text-muted" data-testid="wiki-template-badge">
+            <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-[var(--color-fill)] px-2 text-caption font-normal text-muted" data-testid="wiki-template-badge">
               {t('wiki.template.badge')}
             </span>
           ) : null}
-        </>
+        </span>
       }
       {...(subtitle ? { subtitle } : {})}
     >
