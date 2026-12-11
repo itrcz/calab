@@ -8,6 +8,9 @@
     "html_url": "https://github.com/acme/app/pull/42",
     "state": "closed",
     "merged": true,
+    "changed_files": 5,
+    "additions": 120,
+    "deletions": 30,
     "user": {"login": "octocat"},
     "head": {"ref": "feature/FNG-12-login", "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
     "merge_commit_sha": "cccccccccccccccccccccccccccccccccccccccc"

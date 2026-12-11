@@ -27,7 +27,12 @@
       "SHAs": [
         "cccccccccccccccccccccccccccccccccccccccc",
         "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-      ]
+      ],
+      "Diff": {
+        "Files": 5,
+        "Additions": 120,
+        "Deletions": 30
+      }
     }
   },
   "Links": [
@@ -51,7 +56,12 @@
       "SHAs": [
         "cccccccccccccccccccccccccccccccccccccccc",
         "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-      ]
+      ],
+      "Diff": {
+        "Files": 5,
+        "Additions": 120,
+        "Deletions": 30
+      }
     }
   ]
 }

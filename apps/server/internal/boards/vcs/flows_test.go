@@ -203,6 +203,30 @@ func TestApplyBounds(t *testing.T) {
 	}
 }
 
+func TestApplyDiff(t *testing.T) {
+	// A new size alone rewrites the row (no event); a delivery without one (a review) or with the
+	// same one changes nothing.
+	p := Prior{Found: true, State: StateOpen, Title: "x", Seen: []string{}, Diff: &Diff{Files: 2, Additions: 10, Deletions: 1}}
+	l := Link{Kind: KindPR, Ref: "1", State: StateOpen, Title: "x", Diff: &Diff{Files: 3, Additions: 12, Deletions: 1}}
+	if ev, _, changed := Apply(p, l); ev != "" || !changed {
+		t.Fatalf("new size: %q %v", ev, changed)
+	}
+	// A redelivered «closed» with another size than the stored one: the row changes, no event.
+	c := Prior{Found: true, State: StateClosed, Title: "x", Seen: []string{}, Diff: &Diff{Files: 2, Additions: 10, Deletions: 1}}
+	lc := Link{Kind: KindPR, Ref: "1", State: StateClosed, Title: "x", Event: EventPRClosed, Diff: &Diff{Files: 3, Additions: 12, Deletions: 1}}
+	if ev, _, changed := Apply(c, lc); ev != "" || !changed {
+		t.Fatalf("redelivered closed with a new size: %q %v", ev, changed)
+	}
+	l.Diff = &Diff{Files: 2, Additions: 10, Deletions: 1}
+	if _, _, changed := Apply(p, l); changed {
+		t.Fatal("same size changed the row")
+	}
+	l.Diff = nil
+	if _, _, changed := Apply(p, l); changed {
+		t.Fatal("no size changed the row")
+	}
+}
+
 func TestBranchMatch(t *testing.T) {
 	cases := []struct {
 		patterns []string

@@ -119,16 +119,23 @@ export function parseEventLink(input: string): string | null {
   return m?.[1]?.toLowerCase() ?? null;
 }
 
+/** lib/newTab.ts PROJECT_PARAM, kept literal: links.ts stays free of the boards store graph. */
+const PROJECT_PARAM = 'project';
+
 /**
  * Board and task links (ADR-0042 §5): `https://<server>/b/<board id>`, `/t/<KEY-N>` and the
- * `calab://` forms.
+ * `calab://` forms. A board's web address may name a project of it (`?project=<id>`,
+ * lib/newTab.ts projectPath): its screen opens instead of the board.
  */
-export function parseBoardLink(input: string): { kind: 'board' | 'task'; id: string } | null {
+export function parseBoardLink(input: string): { kind: 'board' | 'task'; id: string; project?: string } | null {
   const s = input.trim();
   const ID = '([0-9a-fA-F-]{36})';
   const KEY = '([A-Za-z][A-Za-z0-9]{1,5}-[0-9]{1,9})';
   const b = new RegExp(`^${SCHEME}://b/${ID}/?$`).exec(s) ?? new RegExp(`^https?://[^/\\s]+/b/${ID}/?(?:[?#].*)?$`).exec(s);
-  if (b?.[1]) return { kind: 'board', id: b[1].toLowerCase() };
+  if (b?.[1]) {
+    const project = new RegExp(`[?&]${PROJECT_PARAM}=${ID}(?:[&#]|$)`).exec(s)?.[1];
+    return project ? { kind: 'board', id: b[1].toLowerCase(), project: project.toLowerCase() } : { kind: 'board', id: b[1].toLowerCase() };
+  }
   const k = new RegExp(`^${SCHEME}://t/${KEY}/?$`).exec(s) ?? new RegExp(`^https?://[^/\\s]+/t/${KEY}/?(?:[?#].*)?$`).exec(s);
   if (k?.[1]) return { kind: 'task', id: k[1].toUpperCase() };
   return null;
@@ -280,7 +287,7 @@ export function handleDeepLink(url: string): void {
   const board = parseBoardLink(url);
   if (board) {
     // Loaded lazily, like the calendar: links.ts stays free of the API / platform graph.
-    void import('./boards').then((m) => m.openBoardLink(board.kind, board.id)).catch(() => undefined);
+    void import('./boards').then((m) => m.openBoardLink(board.kind, board.id, board.project)).catch(() => undefined);
     return;
   }
   const ev = parseEventLink(url);

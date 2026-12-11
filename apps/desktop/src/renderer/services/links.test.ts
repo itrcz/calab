@@ -169,6 +169,10 @@ describe('board, task and message links (ADR-0042)', () => {
     expect(parseBoardLink('calab://t/cal-12')).toEqual({ kind: 'task', id: 'CAL-12' });
     expect(parseBoardLink('https://app.calab.io/t/FNG-98?x=1')).toEqual({ kind: 'task', id: 'FNG-98' });
     expect(parseBoardLink('https://app.calab.io/t/9X-1')).toBeNull();
+    // A project of the board (its screen): the parameter anywhere in the query, a bad id ignored.
+    expect(parseBoardLink(`https://app.calab.io/b/${B}?project=${M.toUpperCase()}`)).toEqual({ kind: 'board', id: B, project: M });
+    expect(parseBoardLink(`https://app.calab.io/b/${B}?x=1&project=${M}#y`)).toEqual({ kind: 'board', id: B, project: M });
+    expect(parseBoardLink(`https://app.calab.io/b/${B}?project=nope`)).toStrictEqual({ kind: 'board', id: B });
     expect(parseMessageLink(`https://app.calab.io/m/${B}/${M}`)).toEqual({ roomId: B, messageId: M });
     expect(parseMessageLink(`calab://m/${B}/${M}`)).toEqual({ roomId: B, messageId: M });
     expect(parseMessageLink(`https://app.calab.io/m/${B}`)).toBeNull();

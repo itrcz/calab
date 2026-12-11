@@ -42,7 +42,8 @@ func prBody(action, title, body string, merged bool) []byte {
 	}
 	m := "false"
 	if merged {
-		m = "true"
+		// The merged delivery also states the size (GitHub's pull_request payload).
+		m = `true,"changed_files":3,"additions":40,"deletions":2`
 	}
 	return []byte(`{"action":"` + action + `","number":7,"pull_request":{"number":7,"title":"` + title + `","body":"` + body +
 		`","html_url":"https://github.com/acme/app/pull/7","state":"` + state + `","merged":` + m +
@@ -172,6 +173,9 @@ func TestBoardGit(t *testing.T) {
 	if len(full.GetGitLinks()) != 1 || full.GetGitLinks()[0].GetState() != v1.TaskGitLinkState_TASK_GIT_LINK_STATE_MERGED || full.GetStatusId() != done {
 		t.Fatalf("after merge: %v", full)
 	}
+	if d := full.GetGitLinks()[0].GetDiff(); d.GetFiles() != 3 || d.GetAdditions() != 40 || d.GetDeletions() != 2 {
+		t.Fatalf("diff after merge: %v", d)
+	}
 	if n := countGit(); n != 2 {
 		t.Fatalf("git entries %d", n)
 	}
@@ -184,7 +188,9 @@ func TestBoardGit(t *testing.T) {
 			t.Fatalf("replay: %d", st)
 		}
 		full = getTask(t, o, task.GetId()).GetTask()
-		if full.GetGitLinks()[0].GetState() != v1.TaskGitLinkState_TASK_GIT_LINK_STATE_MERGED || full.GetStatusId() != done || countGit() != 2 {
+		// The replay carries no size: the stored one stays.
+		if full.GetGitLinks()[0].GetState() != v1.TaskGitLinkState_TASK_GIT_LINK_STATE_MERGED || full.GetStatusId() != done || countGit() != 2 ||
+			full.GetGitLinks()[0].GetDiff().GetFiles() != 3 {
 			t.Fatalf("a replay applied: %v", full)
 		}
 	}

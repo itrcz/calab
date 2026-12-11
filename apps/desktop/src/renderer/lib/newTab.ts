@@ -24,6 +24,10 @@ export function leaveToBrowser(e: ClickLike): boolean {
 
 export const taskPath = (key: string): string => boardsPath({ active: true, boardId: undefined, taskKey: key });
 export const boardPath = (id: string): string => boardsPath({ active: true, boardId: id, taskKey: undefined });
+/** The query parameter of a project's screen on its board's address. */
+export const PROJECT_PARAM = 'project';
+/** A project's screen (ADR-0184 §B): its board's address with `?project=<id>` (services/links parseBoardLink). */
+export const projectPath = (boardId: string, projectId: string): string => `${boardPath(boardId)}?${PROJECT_PARAM}=${encodeURIComponent(projectId)}`;
 
 /** `window.open` of an app path in a new tab, without `opener`. */
 export function openInBrowserTab(path: string): void {

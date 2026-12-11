@@ -370,7 +370,7 @@ func (q *Queries) GetBoardRuleWorkspace(ctx context.Context, id uuid.UUID) (uuid
 }
 
 const getTaskGitLink = `-- name: GetTaskGitLink :one
-SELECT id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas FROM task_git_links
+SELECT id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas, changed_files, additions, deletions FROM task_git_links
 WHERE task_id = $1 AND kind = $2 AND provider = $3 AND repo = $4 AND ref = $5
 `
 
@@ -407,6 +407,9 @@ func (q *Queries) GetTaskGitLink(ctx context.Context, arg GetTaskGitLinkParams) 
 		&i.Draft,
 		&i.Seen,
 		&i.MergeShas,
+		&i.ChangedFiles,
+		&i.Additions,
+		&i.Deletions,
 	)
 	return i, err
 }
@@ -653,7 +656,7 @@ func (q *Queries) ListScheduledRules(ctx context.Context) ([]BoardRule, error) {
 }
 
 const listTaskGitLinks = `-- name: ListTaskGitLinks :many
-SELECT id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas FROM task_git_links WHERE task_id = $1 ORDER BY updated_at DESC, id DESC
+SELECT id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas, changed_files, additions, deletions FROM task_git_links WHERE task_id = $1 ORDER BY updated_at DESC, id DESC
 `
 
 func (q *Queries) ListTaskGitLinks(ctx context.Context, taskID uuid.UUID) ([]TaskGitLink, error) {
@@ -681,6 +684,9 @@ func (q *Queries) ListTaskGitLinks(ctx context.Context, taskID uuid.UUID) ([]Tas
 			&i.Draft,
 			&i.Seen,
 			&i.MergeShas,
+			&i.ChangedFiles,
+			&i.Additions,
+			&i.Deletions,
 		); err != nil {
 			return nil, err
 		}
@@ -1174,33 +1180,41 @@ func (q *Queries) UpsertBoardRelease(ctx context.Context, arg UpsertBoardRelease
 }
 
 const upsertTaskGitLink = `-- name: UpsertTaskGitLink :one
-INSERT INTO task_git_links (task_id, kind, provider, repo, ref, title, url, state, author, draft, seen, merge_shas)
+INSERT INTO task_git_links (task_id, kind, provider, repo, ref, title, url, state, author, draft, seen, merge_shas,
+    changed_files, additions, deletions)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11::text[], '{}'),
-    coalesce($12::text[], '{}'))
+    coalesce($12::text[], '{}'), $13, $14, $15)
 ON CONFLICT (task_id, kind, provider, repo, ref) DO UPDATE SET title = excluded.title, url = excluded.url,
     state = excluded.state, author = CASE WHEN excluded.author = '' THEN task_git_links.author ELSE excluded.author END,
     draft = excluded.draft, seen = excluded.seen,
     merge_shas = CASE WHEN cardinality(excluded.merge_shas) > 0 THEN excluded.merge_shas ELSE task_git_links.merge_shas END,
+    changed_files = coalesce(excluded.changed_files, task_git_links.changed_files),
+    additions = coalesce(excluded.additions, task_git_links.additions),
+    deletions = coalesce(excluded.deletions, task_git_links.deletions),
     updated_at = now()
-RETURNING id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas
+RETURNING id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas, changed_files, additions, deletions
 `
 
 type UpsertTaskGitLinkParams struct {
-	TaskID    uuid.UUID
-	Kind      string
-	Provider  string
-	Repo      string
-	Ref       string
-	Title     string
-	Url       string
-	State     string
-	Author    string
-	Draft     bool
-	Seen      []string
-	MergeShas []string
+	TaskID       uuid.UUID
+	Kind         string
+	Provider     string
+	Repo         string
+	Ref          string
+	Title        string
+	Url          string
+	State        string
+	Author       string
+	Draft        bool
+	Seen         []string
+	MergeShas    []string
+	ChangedFiles *int32
+	Additions    *int32
+	Deletions    *int32
 }
 
-// merge_shas: an event without them (an edit) keeps the stored ones.
+// merge_shas: an event without them (an edit) keeps the stored ones; so does one without the
+// diff size (NULL: GitLab, a review event).
 func (q *Queries) UpsertTaskGitLink(ctx context.Context, arg UpsertTaskGitLinkParams) (TaskGitLink, error) {
 	row := q.db.QueryRow(ctx, upsertTaskGitLink,
 		arg.TaskID,
@@ -1215,6 +1229,9 @@ func (q *Queries) UpsertTaskGitLink(ctx context.Context, arg UpsertTaskGitLinkPa
 		arg.Draft,
 		arg.Seen,
 		arg.MergeShas,
+		arg.ChangedFiles,
+		arg.Additions,
+		arg.Deletions,
 	)
 	var i TaskGitLink
 	err := row.Scan(
@@ -1233,6 +1250,9 @@ func (q *Queries) UpsertTaskGitLink(ctx context.Context, arg UpsertTaskGitLinkPa
 		&i.Draft,
 		&i.Seen,
 		&i.MergeShas,
+		&i.ChangedFiles,
+		&i.Additions,
+		&i.Deletions,
 	)
 	return i, err
 }

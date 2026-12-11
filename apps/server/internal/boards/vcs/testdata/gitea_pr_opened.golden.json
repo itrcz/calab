@@ -26,7 +26,12 @@
         "opened"
       ],
       "Forget": null,
-      "SHAs": null
+      "SHAs": null,
+      "Diff": {
+        "Files": 2,
+        "Additions": 14,
+        "Deletions": 0
+      }
     }
   },
   "Links": [
@@ -49,7 +54,12 @@
         "opened"
       ],
       "Forget": null,
-      "SHAs": null
+      "SHAs": null,
+      "Diff": {
+        "Files": 2,
+        "Additions": 14,
+        "Deletions": 0
+      }
     }
   ]
 }

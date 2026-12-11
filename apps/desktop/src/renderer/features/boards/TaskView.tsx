@@ -18,7 +18,7 @@ import { useRooms } from '../../stores/rooms';
 import { myUserId } from '../../stores/session';
 import { menuBox, menuItem } from '../shell/menu';
 import { Checklists } from './Checklists';
-import { GitSection } from './GitLinks';
+import { GitSection, PrSection } from './GitLinks';
 import { MemberAvatar } from './menus';
 import { hasBit, mayEditTask, CREATE_TASKS, MANAGE_BOARD } from './model';
 import { Activity, ArchivedBanner, CommentBox, DescriptionEditor, FilesJump, Prop, SubtaskOfLine, TaskFiles, Properties, Relations, Subtasks, TaskMoreMenu, TitleEditor, lacksFiles, useMoveTargets, useRefetchLostFiles, valueBtn } from './TaskPanel';
@@ -334,6 +334,8 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
             <Link2 className="size-3.5" aria-hidden />
           </IconButton>
         </div>
+        {/* PR / MR first (docs/08): their own subscriber, nothing when the task has none. */}
+        {on(BoardFeature.GIT_LINKS) ? <PrSection taskId={task.id} /> : null}
         <div className="flex flex-col gap-0.5">
           <Properties task={task} canEdit={canEdit} perms={perms} scoped={scoped} disabled={disabled} bare />
           <BoardProp task={task} perms={perms} scoped={scoped} />

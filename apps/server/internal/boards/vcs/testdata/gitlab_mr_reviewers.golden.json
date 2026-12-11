@@ -30,7 +30,8 @@
       "Forget": [
         "review:old"
       ],
-      "SHAs": null
+      "SHAs": null,
+      "Diff": null
     }
   },
   "Links": [
@@ -57,7 +58,8 @@
       "Forget": [
         "review:old"
       ],
-      "SHAs": null
+      "SHAs": null,
+      "Diff": null
     }
   ]
 }

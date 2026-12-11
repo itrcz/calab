@@ -1,11 +1,11 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { TaskGitLink, TaskRelease } from '@calaba/protocol';
-import { ChevronRight, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, Rocket } from 'lucide-react';
+import { ChevronRight, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Rocket } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { cx } from '../../components/ui';
-import { t } from '../../i18n';
-import { gitLinkView, isWebUrl, splitGitLinks, type GitGlyph } from '../../lib/boards/git';
+import { Tip, cx } from '../../components/ui';
+import { plural, t } from '../../i18n';
+import { gitLinkView, isWebUrl, prIds, prRefParts, prWhen, splitGitLinks, type GitGlyph } from '../../lib/boards/git';
 import { pipelineUrl, releaseLabel } from '../../lib/boards/releases';
 import { fmt } from '../../lib/format';
 import { isSafeHref } from '../../lib/markdown/parse';
@@ -16,14 +16,15 @@ import { useBoardsUi } from '../../stores/boardsUi';
 
 /**
  * Git links of a task (ADR-0060 §4, docs/08 «Доски»): the panel's «Git» section under the
- * attachments — one row per branch / pull request / commit that mentions the task key, newest
- * first; a click opens it in the browser (the same safe path as links in messages: http(s) only,
- * through the main process). The kanban card shows the counter `⎇ N` as its own leaf.
+ * attachments — one row per branch / commit that mentions the task key, newest first (pull
+ * requests have their own «PR / MR» block, PrSection); a click opens it in the browser (the same
+ * safe path as links in messages: http(s) only, through the main process). The kanban card shows
+ * the counter `⎇ N` as its own leaf.
  */
 export function GitSection({ taskId }: { taskId: string }): ReactNode {
   const flat = useAutomations(useShallow((s) => gitLinksOf(s, taskId).flatMap((l) => [l.kind, l.id] as const)));
   const g = splitGitLinks(flat);
-  const n = g.prs.length + g.branches.length + g.commits.length;
+  const n = g.branches.length + g.commits.length;
   if (n === 0) return null;
   return (
     <section className="flex flex-col gap-0.5" aria-label={t('git.section')} data-testid="task-git">
@@ -31,9 +32,6 @@ export function GitSection({ taskId }: { taskId: string }): ReactNode {
         <GitBranch className="size-3.5" aria-hidden /> {t('git.section')}
         <span className="font-normal tabular-nums">{n}</span>
       </h3>
-      {g.prs.map((id) => (
-        <GitLinkLine key={id} taskId={taskId} id={id} />
-      ))}
       {g.branches.map((id) => (
         <GitLinkLine key={id} taskId={taskId} id={id} />
       ))}
@@ -82,6 +80,7 @@ function CommitsGroup({ taskId, ids }: { taskId: string; ids: readonly string[] 
 const GLYPH: Record<GitGlyph, { Icon: typeof GitBranch; className: string }> = {
   branch: { Icon: GitBranch, className: 'text-muted' },
   'pr-open': { Icon: GitPullRequest, className: 'text-[var(--color-green-text)]' },
+  'pr-draft': { Icon: GitPullRequestDraft, className: 'text-muted' },
   'pr-merged': { Icon: GitMerge, className: 'text-[#bf5af2]' },
   'pr-closed': { Icon: GitPullRequestClosed, className: 'text-faint' },
   commit: { Icon: GitCommitHorizontal, className: 'text-muted' },
@@ -162,3 +161,91 @@ export const GitBadge = memo(function GitBadge({ id }: { id: string }): ReactNod
     </span>
   );
 });
+
+/**
+ * «PR / MR» (docs/08 «Доски»): the task's pull / merge requests as the first block of the
+ * properties column — open, drafts, merged, closed (prIds). Nothing without them. Each row is a
+ * leaf with its own selector; its hover card mounts only on hover (the lazy Tip).
+ */
+export const PrSection = memo(function PrSection({ taskId }: { taskId: string }): ReactNode {
+  const ids = useAutomations(useShallow((s) => prIds(gitLinksOf(s, taskId))));
+  if (ids.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-0.5" aria-label={t('git.prSection')} data-testid="task-prs">
+      <h3 className="flex items-center gap-1.5 px-2 pb-0.5 text-caption font-semibold text-muted mobile:px-0 mobile:pb-1">
+        <GitPullRequest className="size-3.5" aria-hidden /> {t('git.prSection')}
+        <span className="font-normal tabular-nums">{ids.length}</span>
+      </h3>
+      {ids.map((id) => (
+        <PrLine key={id} taskId={taskId} id={id} />
+      ))}
+    </section>
+  );
+});
+
+const PrLine = memo(function PrLine({ taskId, id }: { taskId: string; id: string }): ReactNode {
+  const link = useAutomations((s) => gitLinksOf(s, taskId).find((l) => l.id === id));
+  return link ? <PrRow link={link} /> : null;
+});
+
+/** One pull request: state glyph, «repo#N» and the title, truncated; a click opens it outside. */
+export function PrRow({ link }: { link: TaskGitLink }): ReactNode {
+  const v = gitLinkView(link);
+  const parts = prRefParts(link);
+  const g = GLYPH[v.glyph];
+  return (
+    <Tip label={<PrCard link={link} />} side="left" block>
+      <button
+        type="button"
+        onClick={() => openGitLink(link.url)}
+        aria-label={`${v.ref} ${v.title} · ${t(v.state ?? v.kind)}`}
+        className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover mobile:tap-h"
+        data-testid="pr-link"
+        data-glyph={v.glyph}
+      >
+        <g.Icon className={`size-4 shrink-0 ${g.className}`} aria-hidden />
+        <span className="flex min-w-0 max-w-[45%] shrink-0 font-mono text-caption text-muted">
+          <span className="min-w-0 truncate">{parts.repo}</span>
+          <span className="shrink-0">{parts.num}</span>
+        </span>
+        <span className="min-w-0 flex-1 truncate">{v.title}</span>
+      </button>
+    </Tip>
+  );
+}
+
+/**
+ * The hover card of a pull request: the title (two lines), the reference, the state, the
+ * author, when it was opened / merged / closed, and — when the host's webhook stated it (GitHub,
+ * Gitea) — the files changed and lines added / removed. Mounted only while shown.
+ */
+export function PrCard({ link, now }: { link: TaskGitLink; now?: Date }): ReactNode {
+  const v = gitLinkView(link);
+  const g = GLYPH[v.glyph];
+  const when = prWhen(link);
+  const d = link.diff;
+  return (
+    <div className="flex w-64 max-w-full flex-col gap-1 px-1 py-0.5 text-caption" data-testid="pr-card">
+      <span className="line-clamp-2 break-words text-control font-medium text-fg">{v.title || v.ref}</span>
+      <span className="truncate font-mono text-muted">{v.ref}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-muted">
+        <g.Icon className={`size-3.5 shrink-0 ${g.className}`} aria-hidden />
+        <span className="shrink-0">{v.state ? t(v.state) : t(v.kind)}</span>
+        {link.author ? (
+          <>
+            <span aria-hidden>·</span>
+            <span className="min-w-0 truncate">{link.author}</span>
+          </>
+        ) : null}
+      </span>
+      {when ? <span className="text-muted">{t(when.key, { when: fmt.relative(timestampDate(when.at), now) })}</span> : null}
+      {d ? (
+        <span className="flex items-center gap-2 tabular-nums text-muted" title={t('git.lines', { add: d.additions, del: d.deletions })} data-testid="pr-diff">
+          <span>{plural('git.files', d.files)}</span>
+          <span className="text-[var(--color-green-text)]">+{d.additions}</span>
+          <span className="text-danger-text">−{d.deletions}</span>
+        </span>
+      ) : null}
+    </div>
+  );
+}

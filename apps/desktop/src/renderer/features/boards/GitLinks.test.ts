@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { TaskGitLinkKind, TaskGitLinkSchema, TaskGitLinkState, type TaskGitLink } from '@calaba/protocol';
+import { GitProvider, TaskGitLinkKind, TaskGitLinkSchema, TaskGitLinkState, type TaskGitLink } from '@calaba/protocol';
 import { act, createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -12,8 +12,8 @@ const openExternal = vi.fn((_url: string) => Promise.resolve());
 vi.mock('../../platform', () => ({ platform: { kind: 'web', app: { openExternal: (u: string) => openExternal(u), log: () => undefined } } }));
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
 
-const { GitLinkRow, GitSection, openGitLink } = await import('./GitLinks');
-const { gitLinkView, splitGitLinks } = await import('../../lib/boards/git');
+const { GitLinkRow, GitSection, PrCard, PrSection, openGitLink } = await import('./GitLinks');
+const { gitLinkView, prIds, prRefParts, prWhen, splitGitLinks } = await import('../../lib/boards/git');
 const { useAutomations } = await import('../../stores/automations');
 const { useBoardsUi } = await import('../../stores/boardsUi');
 
@@ -32,6 +32,13 @@ describe('gitLinkView', () => {
     expect(gitLinkView(link({ kind: TaskGitLinkKind.PR, ref: '42', state: TaskGitLinkState.CLOSED })).glyph).toBe('pr-closed');
   });
 
+  it('PR: a draft is its own glyph while open; GitLab writes «repo!N»', () => {
+    expect(gitLinkView(link({ kind: TaskGitLinkKind.PR, ref: '42', state: TaskGitLinkState.OPEN, draft: true }))).toMatchObject({ glyph: 'pr-draft', state: 'git.draft' });
+    expect(gitLinkView(link({ kind: TaskGitLinkKind.PR, ref: '42', state: TaskGitLinkState.MERGED, draft: true })).glyph).toBe('pr-merged');
+    expect(gitLinkView(link({ kind: TaskGitLinkKind.PR, ref: '7', state: TaskGitLinkState.OPEN, provider: GitProvider.GITLAB })).ref).toBe('org/app!7');
+    expect(gitLinkView(link({ kind: TaskGitLinkKind.PR, ref: '7', state: TaskGitLinkState.OPEN, provider: GitProvider.GITEA })).ref).toBe('org/app#7');
+  });
+
   it('commit: the short SHA; branch: its name, no title repeating it', () => {
     expect(gitLinkView(link({ kind: TaskGitLinkKind.COMMIT, ref: '1a2b3c4d5e6f', title: 'fix' }))).toMatchObject({ glyph: 'commit', ref: 'org/app@1a2b3c4' });
     expect(gitLinkView(link({ kind: TaskGitLinkKind.BRANCH, ref: 'feature/FNG-12', title: 'feature/FNG-12' }))).toMatchObject({ glyph: 'branch', ref: 'org/app · feature/FNG-12', title: '' });
@@ -47,6 +54,60 @@ describe('GitLinkRow', () => {
     expect(html).toContain('octocat');
     expect(html).toContain('aria-label="Pull request · смержен"');
     expect(html).toMatch(/3 часа назад|3 ч/);
+  });
+});
+
+describe('prIds', () => {
+  it('pull requests only: open, drafts, merged, closed — the incoming order inside each', () => {
+    const ls = [
+      link({ id: 'm1', kind: TaskGitLinkKind.PR, state: TaskGitLinkState.MERGED }),
+      link({ id: 'b', kind: TaskGitLinkKind.BRANCH }),
+      link({ id: 'c1', kind: TaskGitLinkKind.PR, state: TaskGitLinkState.CLOSED }),
+      link({ id: 'd1', kind: TaskGitLinkKind.PR, state: TaskGitLinkState.OPEN, draft: true }),
+      link({ id: 'o1', kind: TaskGitLinkKind.PR, state: TaskGitLinkState.OPEN }),
+      link({ id: 'x', kind: TaskGitLinkKind.COMMIT }),
+      link({ id: 'o2', kind: TaskGitLinkKind.PR, state: TaskGitLinkState.OPEN }),
+      link({ id: 'm2', kind: TaskGitLinkKind.PR, state: TaskGitLinkState.MERGED }),
+    ];
+    expect(prIds(ls)).toEqual(['o1', 'o2', 'd1', 'm1', 'm2', 'c1']);
+    expect(prIds([])).toEqual([]);
+  });
+});
+
+describe('prRefParts', () => {
+  it('the repository\u2019s own name and the number with the host\u2019s sign', () => {
+    expect(prRefParts({ provider: GitProvider.GITHUB, repo: 'org/app', ref: '42' })).toEqual({ repo: 'app', num: '#42' });
+    expect(prRefParts({ provider: GitProvider.GITLAB, repo: 'group/sub/api', ref: '7' })).toEqual({ repo: 'api', num: '!7' });
+    expect(prRefParts({ provider: GitProvider.GITEA, repo: 'solo', ref: '1' })).toEqual({ repo: 'solo', num: '#1' });
+  });
+});
+
+describe('prWhen', () => {
+  it('open: since the first delivery; merged / closed: since the last', () => {
+    const createdAt = timestampFromMs(NOW - 5 * 86400_000);
+    const updatedAt = timestampFromMs(NOW - 3600_000);
+    expect(prWhen(link({ kind: TaskGitLinkKind.PR, state: TaskGitLinkState.OPEN, createdAt, updatedAt }))).toEqual({ key: 'git.openedAgo', at: createdAt });
+    expect(prWhen(link({ kind: TaskGitLinkKind.PR, state: TaskGitLinkState.MERGED, createdAt, updatedAt }))).toEqual({ key: 'git.mergedAgo', at: updatedAt });
+    expect(prWhen(link({ kind: TaskGitLinkKind.PR, state: TaskGitLinkState.CLOSED, createdAt, updatedAt }))?.key).toBe('git.closedAgo');
+    expect(prWhen(link({ kind: TaskGitLinkKind.PR, state: TaskGitLinkState.OPEN, updatedAt: undefined }))).toBeNull();
+  });
+});
+
+describe('PrCard', () => {
+  it('shows the title, the reference, the state, the author and the time; the size when stated', () => {
+    const merged = link({ kind: TaskGitLinkKind.PR, ref: '42', state: TaskGitLinkState.MERGED, title: 'FNG-12 Login', createdAt: timestampFromMs(NOW - 86400_000), diff: { files: 5, additions: 120, deletions: 30 } });
+    const html = renderToStaticMarkup(createElement(PrCard, { link: merged, now: new Date(NOW) }));
+    expect(html).toContain('FNG-12 Login');
+    expect(html).toContain('org/app#42');
+    expect(html).toContain('смержен');
+    expect(html).toContain('octocat');
+    expect(html).toMatch(/смержен 3 часа назад/);
+    expect(html).toContain('5 файлов');
+    expect(html).toContain('+120');
+    expect(html).toContain('−30');
+    const bare = renderToStaticMarkup(createElement(PrCard, { link: link({ kind: TaskGitLinkKind.PR, ref: '7', state: TaskGitLinkState.OPEN, provider: GitProvider.GITLAB }), now: new Date(NOW) }));
+    expect(bare).toContain('org/app!7');
+    expect(bare).not.toContain('data-testid="pr-diff"');
   });
 });
 
@@ -84,13 +145,13 @@ describe('GitSection', () => {
     useAutomations.setState({ gitLinks: { t1: links } });
   });
 
-  it('shows pull requests and branches, folds the commits into one row', () => {
+  it('shows the branches, folds the commits into one row; pull requests are not here', () => {
     useBoardsUi.setState({ gitCommitsOpen: false });
     const html = renderDom(createElement(GitSection, { taskId: 't1' }));
     expect(html).toContain('data-testid="git-commits-toggle"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('>4</span>'); // the heading\u2019s total counter
-    expect(html).toContain('org/app#1858');
+    expect(html).toContain('>3</span>'); // the heading\u2019s total counter: a branch and two commits
+    expect(html).not.toContain('org/app#1858');
     expect(html).toContain('feature/design-doc');
     expect(html).not.toContain('803cec6'); // commits hidden
     expect(html).not.toContain('7ccb62c');
@@ -107,6 +168,16 @@ describe('GitSection', () => {
   it('renders nothing without links', () => {
     useAutomations.setState({ gitLinks: { t1: [] } });
     expect(renderDom(createElement(GitSection, { taskId: 't1' }))).toBe('');
+  });
+
+  it('PrSection: the pull requests only, as their own block; nothing without them', () => {
+    const html = renderDom(createElement(PrSection, { taskId: 't1' }));
+    expect(html).toContain('data-testid="task-prs"');
+    expect(html).toContain('#1858');
+    expect(html).toContain('data-glyph="pr-merged"');
+    expect(html).not.toContain('feature/design-doc');
+    useAutomations.setState({ gitLinks: { t1: links.filter((l) => l.kind !== TaskGitLinkKind.PR) } });
+    expect(renderDom(createElement(PrSection, { taskId: 't1' }))).toBe('');
   });
 });
 

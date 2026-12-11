@@ -2042,6 +2042,17 @@ message TaskGitLink {
   string author = 10; // the provider's login, ≤ 100 characters
   google.protobuf.Timestamp created_at = 11;
   google.protobuf.Timestamp updated_at = 12;
+  bool draft = 13; // a pull / merge request marked as a draft (kind PR only)
+  // The size of a pull request as the host's last pull_request delivery stated it (GitHub,
+  // Gitea); unset when no delivery carried it (GitLab, older rows). No provider API calls.
+  TaskGitLinkDiff diff = 14;
+}
+
+// TaskGitLink.diff: files changed and lines added / removed by a pull request.
+message TaskGitLinkDiff {
+  int32 files = 1;
+  int32 additions = 2;
+  int32 deletions = 3;
 }
 
 // TASK_GIT_LINKS_UPDATE (ADR-0060): the Git links of a task changed; to the board's viewers and

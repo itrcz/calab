@@ -11678,19 +11678,23 @@ func (x *TaskRelease) GetCreatedAt() *timestamppb.Timestamp {
 // key (FNG-12). Unique per (task, kind, provider, repo, ref); ≤ 50 per task (old commits go
 // first). Links are written only by the board's Git webhook.
 type TaskGitLink struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	TaskId        string                 `protobuf:"bytes,2,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
-	Kind          TaskGitLinkKind        `protobuf:"varint,3,opt,name=kind,proto3,enum=calaba.v1.TaskGitLinkKind" json:"kind,omitempty"`
-	Provider      GitProvider            `protobuf:"varint,4,opt,name=provider,proto3,enum=calaba.v1.GitProvider" json:"provider,omitempty"`
-	Repo          string                 `protobuf:"bytes,5,opt,name=repo,proto3" json:"repo,omitempty"` // owner/name (GitLab: the project path)
-	Ref           string                 `protobuf:"bytes,6,opt,name=ref,proto3" json:"ref,omitempty"`
-	Title         string                 `protobuf:"bytes,7,opt,name=title,proto3" json:"title,omitempty"` // ≤ 200 characters: the PR title, the first line of a commit, the branch
-	Url           string                 `protobuf:"bytes,8,opt,name=url,proto3" json:"url,omitempty"`     // ≤ 2048 characters, opened in the browser
-	State         TaskGitLinkState       `protobuf:"varint,9,opt,name=state,proto3,enum=calaba.v1.TaskGitLinkState" json:"state,omitempty"`
-	Author        string                 `protobuf:"bytes,10,opt,name=author,proto3" json:"author,omitempty"` // the provider's login, ≤ 100 characters
-	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt     *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	TaskId    string                 `protobuf:"bytes,2,opt,name=task_id,json=taskId,proto3" json:"task_id,omitempty"`
+	Kind      TaskGitLinkKind        `protobuf:"varint,3,opt,name=kind,proto3,enum=calaba.v1.TaskGitLinkKind" json:"kind,omitempty"`
+	Provider  GitProvider            `protobuf:"varint,4,opt,name=provider,proto3,enum=calaba.v1.GitProvider" json:"provider,omitempty"`
+	Repo      string                 `protobuf:"bytes,5,opt,name=repo,proto3" json:"repo,omitempty"` // owner/name (GitLab: the project path)
+	Ref       string                 `protobuf:"bytes,6,opt,name=ref,proto3" json:"ref,omitempty"`
+	Title     string                 `protobuf:"bytes,7,opt,name=title,proto3" json:"title,omitempty"` // ≤ 200 characters: the PR title, the first line of a commit, the branch
+	Url       string                 `protobuf:"bytes,8,opt,name=url,proto3" json:"url,omitempty"`     // ≤ 2048 characters, opened in the browser
+	State     TaskGitLinkState       `protobuf:"varint,9,opt,name=state,proto3,enum=calaba.v1.TaskGitLinkState" json:"state,omitempty"`
+	Author    string                 `protobuf:"bytes,10,opt,name=author,proto3" json:"author,omitempty"` // the provider's login, ≤ 100 characters
+	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	Draft     bool                   `protobuf:"varint,13,opt,name=draft,proto3" json:"draft,omitempty"` // a pull / merge request marked as a draft (kind PR only)
+	// The size of a pull request as the host's last pull_request delivery stated it (GitHub,
+	// Gitea); unset when no delivery carried it (GitLab, older rows). No provider API calls.
+	Diff          *TaskGitLinkDiff `protobuf:"bytes,14,opt,name=diff,proto3" json:"diff,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11809,6 +11813,81 @@ func (x *TaskGitLink) GetUpdatedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *TaskGitLink) GetDraft() bool {
+	if x != nil {
+		return x.Draft
+	}
+	return false
+}
+
+func (x *TaskGitLink) GetDiff() *TaskGitLinkDiff {
+	if x != nil {
+		return x.Diff
+	}
+	return nil
+}
+
+// TaskGitLink.diff: files changed and lines added / removed by a pull request.
+type TaskGitLinkDiff struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Files         int32                  `protobuf:"varint,1,opt,name=files,proto3" json:"files,omitempty"`
+	Additions     int32                  `protobuf:"varint,2,opt,name=additions,proto3" json:"additions,omitempty"`
+	Deletions     int32                  `protobuf:"varint,3,opt,name=deletions,proto3" json:"deletions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TaskGitLinkDiff) Reset() {
+	*x = TaskGitLinkDiff{}
+	mi := &file_calaba_v1_boards_proto_msgTypes[135]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TaskGitLinkDiff) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TaskGitLinkDiff) ProtoMessage() {}
+
+func (x *TaskGitLinkDiff) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_boards_proto_msgTypes[135]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TaskGitLinkDiff.ProtoReflect.Descriptor instead.
+func (*TaskGitLinkDiff) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_boards_proto_rawDescGZIP(), []int{135}
+}
+
+func (x *TaskGitLinkDiff) GetFiles() int32 {
+	if x != nil {
+		return x.Files
+	}
+	return 0
+}
+
+func (x *TaskGitLinkDiff) GetAdditions() int32 {
+	if x != nil {
+		return x.Additions
+	}
+	return 0
+}
+
+func (x *TaskGitLinkDiff) GetDeletions() int32 {
+	if x != nil {
+		return x.Deletions
+	}
+	return 0
+}
+
 // TASK_GIT_LINKS_UPDATE (ADR-0060): the Git links of a task changed; to the board's viewers and
 // to the task's invitees (ADR-0059). links = every link of the task (≤ 50), count = their
 // number (Task.git_links_count). TASK_UPDATE follows with the new counter.
@@ -11825,7 +11904,7 @@ type TaskGitLinksUpdate struct {
 
 func (x *TaskGitLinksUpdate) Reset() {
 	*x = TaskGitLinksUpdate{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[135]
+	mi := &file_calaba_v1_boards_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11837,7 +11916,7 @@ func (x *TaskGitLinksUpdate) String() string {
 func (*TaskGitLinksUpdate) ProtoMessage() {}
 
 func (x *TaskGitLinksUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[135]
+	mi := &file_calaba_v1_boards_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11850,7 +11929,7 @@ func (x *TaskGitLinksUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TaskGitLinksUpdate.ProtoReflect.Descriptor instead.
 func (*TaskGitLinksUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_boards_proto_rawDescGZIP(), []int{135}
+	return file_calaba_v1_boards_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *TaskGitLinksUpdate) GetWorkspaceId() string {
@@ -11899,7 +11978,7 @@ type SetBoardOrderRequest_BoardPosition struct {
 
 func (x *SetBoardOrderRequest_BoardPosition) Reset() {
 	*x = SetBoardOrderRequest_BoardPosition{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[136]
+	mi := &file_calaba_v1_boards_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11911,7 +11990,7 @@ func (x *SetBoardOrderRequest_BoardPosition) String() string {
 func (*SetBoardOrderRequest_BoardPosition) ProtoMessage() {}
 
 func (x *SetBoardOrderRequest_BoardPosition) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[136]
+	mi := &file_calaba_v1_boards_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11958,7 +12037,7 @@ type SetBoardOrderRequest_CategoryPosition struct {
 
 func (x *SetBoardOrderRequest_CategoryPosition) Reset() {
 	*x = SetBoardOrderRequest_CategoryPosition{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[137]
+	mi := &file_calaba_v1_boards_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11970,7 +12049,7 @@ func (x *SetBoardOrderRequest_CategoryPosition) String() string {
 func (*SetBoardOrderRequest_CategoryPosition) ProtoMessage() {}
 
 func (x *SetBoardOrderRequest_CategoryPosition) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[137]
+	mi := &file_calaba_v1_boards_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12012,7 +12091,7 @@ type BoardWebhookEvent_BoardRef struct {
 
 func (x *BoardWebhookEvent_BoardRef) Reset() {
 	*x = BoardWebhookEvent_BoardRef{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[138]
+	mi := &file_calaba_v1_boards_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12024,7 +12103,7 @@ func (x *BoardWebhookEvent_BoardRef) String() string {
 func (*BoardWebhookEvent_BoardRef) ProtoMessage() {}
 
 func (x *BoardWebhookEvent_BoardRef) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[138]
+	mi := &file_calaba_v1_boards_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12074,7 +12153,7 @@ type BoardWebhookEvent_Actor struct {
 
 func (x *BoardWebhookEvent_Actor) Reset() {
 	*x = BoardWebhookEvent_Actor{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[139]
+	mi := &file_calaba_v1_boards_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12086,7 +12165,7 @@ func (x *BoardWebhookEvent_Actor) String() string {
 func (*BoardWebhookEvent_Actor) ProtoMessage() {}
 
 func (x *BoardWebhookEvent_Actor) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[139]
+	mi := &file_calaba_v1_boards_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12135,7 +12214,7 @@ type BoardWebhookEvent_Change struct {
 
 func (x *BoardWebhookEvent_Change) Reset() {
 	*x = BoardWebhookEvent_Change{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[140]
+	mi := &file_calaba_v1_boards_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12147,7 +12226,7 @@ func (x *BoardWebhookEvent_Change) String() string {
 func (*BoardWebhookEvent_Change) ProtoMessage() {}
 
 func (x *BoardWebhookEvent_Change) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[140]
+	mi := &file_calaba_v1_boards_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12195,7 +12274,7 @@ type BoardWebhookEvent_CommentAttachment struct {
 
 func (x *BoardWebhookEvent_CommentAttachment) Reset() {
 	*x = BoardWebhookEvent_CommentAttachment{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[141]
+	mi := &file_calaba_v1_boards_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12207,7 +12286,7 @@ func (x *BoardWebhookEvent_CommentAttachment) String() string {
 func (*BoardWebhookEvent_CommentAttachment) ProtoMessage() {}
 
 func (x *BoardWebhookEvent_CommentAttachment) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[141]
+	mi := &file_calaba_v1_boards_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12259,7 +12338,7 @@ type BoardWebhookEvent_Comment struct {
 
 func (x *BoardWebhookEvent_Comment) Reset() {
 	*x = BoardWebhookEvent_Comment{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[142]
+	mi := &file_calaba_v1_boards_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12271,7 +12350,7 @@ func (x *BoardWebhookEvent_Comment) String() string {
 func (*BoardWebhookEvent_Comment) ProtoMessage() {}
 
 func (x *BoardWebhookEvent_Comment) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[142]
+	mi := &file_calaba_v1_boards_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12340,7 +12419,7 @@ type BoardWebhookEvent_Rule struct {
 
 func (x *BoardWebhookEvent_Rule) Reset() {
 	*x = BoardWebhookEvent_Rule{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[143]
+	mi := &file_calaba_v1_boards_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12352,7 +12431,7 @@ func (x *BoardWebhookEvent_Rule) String() string {
 func (*BoardWebhookEvent_Rule) ProtoMessage() {}
 
 func (x *BoardWebhookEvent_Rule) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[143]
+	mi := &file_calaba_v1_boards_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12393,7 +12472,7 @@ type BoardFavoriteLayout_Placement struct {
 
 func (x *BoardFavoriteLayout_Placement) Reset() {
 	*x = BoardFavoriteLayout_Placement{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[144]
+	mi := &file_calaba_v1_boards_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12405,7 +12484,7 @@ func (x *BoardFavoriteLayout_Placement) String() string {
 func (*BoardFavoriteLayout_Placement) ProtoMessage() {}
 
 func (x *BoardFavoriteLayout_Placement) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[144]
+	mi := &file_calaba_v1_boards_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12453,7 +12532,7 @@ type SetBoardFavoritesRequest_Item struct {
 
 func (x *SetBoardFavoritesRequest_Item) Reset() {
 	*x = SetBoardFavoritesRequest_Item{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[145]
+	mi := &file_calaba_v1_boards_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12465,7 +12544,7 @@ func (x *SetBoardFavoritesRequest_Item) String() string {
 func (*SetBoardFavoritesRequest_Item) ProtoMessage() {}
 
 func (x *SetBoardFavoritesRequest_Item) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[145]
+	mi := &file_calaba_v1_boards_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12512,7 +12591,7 @@ type SetBoardPlacementsRequest_FolderPosition struct {
 
 func (x *SetBoardPlacementsRequest_FolderPosition) Reset() {
 	*x = SetBoardPlacementsRequest_FolderPosition{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[146]
+	mi := &file_calaba_v1_boards_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12524,7 +12603,7 @@ func (x *SetBoardPlacementsRequest_FolderPosition) String() string {
 func (*SetBoardPlacementsRequest_FolderPosition) ProtoMessage() {}
 
 func (x *SetBoardPlacementsRequest_FolderPosition) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[146]
+	mi := &file_calaba_v1_boards_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12565,7 +12644,7 @@ type SetBoardProjectFavoritesRequest_Item struct {
 
 func (x *SetBoardProjectFavoritesRequest_Item) Reset() {
 	*x = SetBoardProjectFavoritesRequest_Item{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[147]
+	mi := &file_calaba_v1_boards_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12577,7 +12656,7 @@ func (x *SetBoardProjectFavoritesRequest_Item) String() string {
 func (*SetBoardProjectFavoritesRequest_Item) ProtoMessage() {}
 
 func (x *SetBoardProjectFavoritesRequest_Item) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[147]
+	mi := &file_calaba_v1_boards_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13645,7 +13724,7 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\venvironment\x18\x03 \x01(\tR\venvironment\x12\x10\n" +
 	"\x03url\x18\x04 \x01(\tR\x03url\x129\n" +
 	"\n" +
-	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xa9\x03\n" +
+	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xef\x03\n" +
 	"\vTaskGitLink\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12.\n" +
@@ -13661,7 +13740,13 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\"\xaf\x01\n" +
+	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x14\n" +
+	"\x05draft\x18\r \x01(\bR\x05draft\x12.\n" +
+	"\x04diff\x18\x0e \x01(\v2\x1a.calaba.v1.TaskGitLinkDiffR\x04diff\"c\n" +
+	"\x0fTaskGitLinkDiff\x12\x14\n" +
+	"\x05files\x18\x01 \x01(\x05R\x05files\x12\x1c\n" +
+	"\tadditions\x18\x02 \x01(\x05R\tadditions\x12\x1c\n" +
+	"\tdeletions\x18\x03 \x01(\x05R\tdeletions\"\xaf\x01\n" +
 	"\x12TaskGitLinksUpdate\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x19\n" +
 	"\bboard_id\x18\x02 \x01(\tR\aboardId\x12\x17\n" +
@@ -13851,7 +13936,7 @@ func file_calaba_v1_boards_proto_rawDescGZIP() []byte {
 }
 
 var file_calaba_v1_boards_proto_enumTypes = make([]protoimpl.EnumInfo, 19)
-var file_calaba_v1_boards_proto_msgTypes = make([]protoimpl.MessageInfo, 148)
+var file_calaba_v1_boards_proto_msgTypes = make([]protoimpl.MessageInfo, 149)
 var file_calaba_v1_boards_proto_goTypes = []any{
 	(BoardStatusType)(0),                             // 0: calaba.v1.BoardStatusType
 	(TaskPriority)(0),                                // 1: calaba.v1.TaskPriority
@@ -14007,69 +14092,70 @@ var file_calaba_v1_boards_proto_goTypes = []any{
 	(*TaskChecklistDelete)(nil),                      // 151: calaba.v1.TaskChecklistDelete
 	(*TaskRelease)(nil),                              // 152: calaba.v1.TaskRelease
 	(*TaskGitLink)(nil),                              // 153: calaba.v1.TaskGitLink
-	(*TaskGitLinksUpdate)(nil),                       // 154: calaba.v1.TaskGitLinksUpdate
-	(*SetBoardOrderRequest_BoardPosition)(nil),       // 155: calaba.v1.SetBoardOrderRequest.BoardPosition
-	(*SetBoardOrderRequest_CategoryPosition)(nil),    // 156: calaba.v1.SetBoardOrderRequest.CategoryPosition
-	(*BoardWebhookEvent_BoardRef)(nil),               // 157: calaba.v1.BoardWebhookEvent.BoardRef
-	(*BoardWebhookEvent_Actor)(nil),                  // 158: calaba.v1.BoardWebhookEvent.Actor
-	(*BoardWebhookEvent_Change)(nil),                 // 159: calaba.v1.BoardWebhookEvent.Change
-	(*BoardWebhookEvent_CommentAttachment)(nil),      // 160: calaba.v1.BoardWebhookEvent.CommentAttachment
-	(*BoardWebhookEvent_Comment)(nil),                // 161: calaba.v1.BoardWebhookEvent.Comment
-	(*BoardWebhookEvent_Rule)(nil),                   // 162: calaba.v1.BoardWebhookEvent.Rule
-	(*BoardFavoriteLayout_Placement)(nil),            // 163: calaba.v1.BoardFavoriteLayout.Placement
-	(*SetBoardFavoritesRequest_Item)(nil),            // 164: calaba.v1.SetBoardFavoritesRequest.Item
-	(*SetBoardPlacementsRequest_FolderPosition)(nil), // 165: calaba.v1.SetBoardPlacementsRequest.FolderPosition
-	(*SetBoardProjectFavoritesRequest_Item)(nil),     // 166: calaba.v1.SetBoardProjectFavoritesRequest.Item
-	(*timestamppb.Timestamp)(nil),                    // 167: google.protobuf.Timestamp
-	(*RoomPermissionOverride)(nil),                   // 168: calaba.v1.RoomPermissionOverride
-	(*FileMeta)(nil),                                 // 169: calaba.v1.FileMeta
-	(*structpb.Struct)(nil),                          // 170: google.protobuf.Struct
-	(*Message)(nil),                                  // 171: calaba.v1.Message
-	(*Room)(nil),                                     // 172: calaba.v1.Room
-	(*WikiAccessLevels)(nil),                         // 173: calaba.v1.WikiAccessLevels
+	(*TaskGitLinkDiff)(nil),                          // 154: calaba.v1.TaskGitLinkDiff
+	(*TaskGitLinksUpdate)(nil),                       // 155: calaba.v1.TaskGitLinksUpdate
+	(*SetBoardOrderRequest_BoardPosition)(nil),       // 156: calaba.v1.SetBoardOrderRequest.BoardPosition
+	(*SetBoardOrderRequest_CategoryPosition)(nil),    // 157: calaba.v1.SetBoardOrderRequest.CategoryPosition
+	(*BoardWebhookEvent_BoardRef)(nil),               // 158: calaba.v1.BoardWebhookEvent.BoardRef
+	(*BoardWebhookEvent_Actor)(nil),                  // 159: calaba.v1.BoardWebhookEvent.Actor
+	(*BoardWebhookEvent_Change)(nil),                 // 160: calaba.v1.BoardWebhookEvent.Change
+	(*BoardWebhookEvent_CommentAttachment)(nil),      // 161: calaba.v1.BoardWebhookEvent.CommentAttachment
+	(*BoardWebhookEvent_Comment)(nil),                // 162: calaba.v1.BoardWebhookEvent.Comment
+	(*BoardWebhookEvent_Rule)(nil),                   // 163: calaba.v1.BoardWebhookEvent.Rule
+	(*BoardFavoriteLayout_Placement)(nil),            // 164: calaba.v1.BoardFavoriteLayout.Placement
+	(*SetBoardFavoritesRequest_Item)(nil),            // 165: calaba.v1.SetBoardFavoritesRequest.Item
+	(*SetBoardPlacementsRequest_FolderPosition)(nil), // 166: calaba.v1.SetBoardPlacementsRequest.FolderPosition
+	(*SetBoardProjectFavoritesRequest_Item)(nil),     // 167: calaba.v1.SetBoardProjectFavoritesRequest.Item
+	(*timestamppb.Timestamp)(nil),                    // 168: google.protobuf.Timestamp
+	(*RoomPermissionOverride)(nil),                   // 169: calaba.v1.RoomPermissionOverride
+	(*FileMeta)(nil),                                 // 170: calaba.v1.FileMeta
+	(*structpb.Struct)(nil),                          // 171: google.protobuf.Struct
+	(*Message)(nil),                                  // 172: calaba.v1.Message
+	(*Room)(nil),                                     // 173: calaba.v1.Room
+	(*WikiAccessLevels)(nil),                         // 174: calaba.v1.WikiAccessLevels
 }
 var file_calaba_v1_boards_proto_depIdxs = []int32{
-	167, // 0: calaba.v1.TaskChecklistItem.done_at:type_name -> google.protobuf.Timestamp
-	167, // 1: calaba.v1.TaskChecklistItem.created_at:type_name -> google.protobuf.Timestamp
+	168, // 0: calaba.v1.TaskChecklistItem.done_at:type_name -> google.protobuf.Timestamp
+	168, // 1: calaba.v1.TaskChecklistItem.created_at:type_name -> google.protobuf.Timestamp
 	20,  // 2: calaba.v1.TaskChecklist.items:type_name -> calaba.v1.TaskChecklistItem
-	167, // 3: calaba.v1.TaskChecklist.created_at:type_name -> google.protobuf.Timestamp
-	167, // 4: calaba.v1.TaskMilestone.completed_at:type_name -> google.protobuf.Timestamp
-	167, // 5: calaba.v1.TaskMilestone.created_at:type_name -> google.protobuf.Timestamp
-	167, // 6: calaba.v1.TaskMilestone.updated_at:type_name -> google.protobuf.Timestamp
+	168, // 3: calaba.v1.TaskChecklist.created_at:type_name -> google.protobuf.Timestamp
+	168, // 4: calaba.v1.TaskMilestone.completed_at:type_name -> google.protobuf.Timestamp
+	168, // 5: calaba.v1.TaskMilestone.created_at:type_name -> google.protobuf.Timestamp
+	168, // 6: calaba.v1.TaskMilestone.updated_at:type_name -> google.protobuf.Timestamp
 	0,   // 7: calaba.v1.BoardStatus.type:type_name -> calaba.v1.BoardStatusType
 	7,   // 8: calaba.v1.BoardProject.status:type_name -> calaba.v1.BoardProjectStatus
 	27,  // 9: calaba.v1.BoardProject.progress:type_name -> calaba.v1.BoardProjectProgress
-	167, // 10: calaba.v1.BoardProject.created_at:type_name -> google.protobuf.Timestamp
-	167, // 11: calaba.v1.BoardProject.updated_at:type_name -> google.protobuf.Timestamp
-	167, // 12: calaba.v1.BoardProjectDocument.updated_at:type_name -> google.protobuf.Timestamp
+	168, // 10: calaba.v1.BoardProject.created_at:type_name -> google.protobuf.Timestamp
+	168, // 11: calaba.v1.BoardProject.updated_at:type_name -> google.protobuf.Timestamp
+	168, // 12: calaba.v1.BoardProjectDocument.updated_at:type_name -> google.protobuf.Timestamp
 	2,   // 13: calaba.v1.BoardView.kind:type_name -> calaba.v1.BoardViewKind
 	44,  // 14: calaba.v1.BoardView.filter:type_name -> calaba.v1.TaskFilter
-	167, // 15: calaba.v1.Board.created_at:type_name -> google.protobuf.Timestamp
-	167, // 16: calaba.v1.Board.archived_at:type_name -> google.protobuf.Timestamp
+	168, // 15: calaba.v1.Board.created_at:type_name -> google.protobuf.Timestamp
+	168, // 16: calaba.v1.Board.archived_at:type_name -> google.protobuf.Timestamp
 	24,  // 17: calaba.v1.Board.statuses:type_name -> calaba.v1.BoardStatus
 	25,  // 18: calaba.v1.Board.labels:type_name -> calaba.v1.BoardLabel
 	26,  // 19: calaba.v1.Board.milestones:type_name -> calaba.v1.BoardMilestone
 	32,  // 20: calaba.v1.Board.views:type_name -> calaba.v1.BoardView
-	168, // 21: calaba.v1.Board.permission_overrides:type_name -> calaba.v1.RoomPermissionOverride
+	169, // 21: calaba.v1.Board.permission_overrides:type_name -> calaba.v1.RoomPermissionOverride
 	5,   // 22: calaba.v1.Board.disabled_features:type_name -> calaba.v1.BoardFeature
 	6,   // 23: calaba.v1.Board.estimate_scale:type_name -> calaba.v1.EstimateScale
 	8,   // 24: calaba.v1.Board.approval_gate:type_name -> calaba.v1.ApprovalGate
 	28,  // 25: calaba.v1.Board.projects:type_name -> calaba.v1.BoardProject
 	34,  // 26: calaba.v1.Board.placement:type_name -> calaba.v1.BoardPlacement
-	167, // 27: calaba.v1.TaskAssignee.assigned_at:type_name -> google.protobuf.Timestamp
+	168, // 27: calaba.v1.TaskAssignee.assigned_at:type_name -> google.protobuf.Timestamp
 	10,  // 28: calaba.v1.TaskApprover.state:type_name -> calaba.v1.ApproverState
-	167, // 29: calaba.v1.TaskApprover.decided_at:type_name -> google.protobuf.Timestamp
-	167, // 30: calaba.v1.TaskApprover.added_at:type_name -> google.protobuf.Timestamp
+	168, // 29: calaba.v1.TaskApprover.decided_at:type_name -> google.protobuf.Timestamp
+	168, // 30: calaba.v1.TaskApprover.added_at:type_name -> google.protobuf.Timestamp
 	3,   // 31: calaba.v1.TaskRelation.kind:type_name -> calaba.v1.TaskRelationKind
 	1,   // 32: calaba.v1.Task.priority:type_name -> calaba.v1.TaskPriority
 	36,  // 33: calaba.v1.Task.assignees:type_name -> calaba.v1.TaskAssignee
 	39,  // 34: calaba.v1.Task.relations:type_name -> calaba.v1.TaskRelation
-	167, // 35: calaba.v1.Task.created_at:type_name -> google.protobuf.Timestamp
-	167, // 36: calaba.v1.Task.updated_at:type_name -> google.protobuf.Timestamp
-	167, // 37: calaba.v1.Task.started_at:type_name -> google.protobuf.Timestamp
-	167, // 38: calaba.v1.Task.completed_at:type_name -> google.protobuf.Timestamp
-	167, // 39: calaba.v1.Task.archived_at:type_name -> google.protobuf.Timestamp
-	169, // 40: calaba.v1.Task.attachments:type_name -> calaba.v1.FileMeta
+	168, // 35: calaba.v1.Task.created_at:type_name -> google.protobuf.Timestamp
+	168, // 36: calaba.v1.Task.updated_at:type_name -> google.protobuf.Timestamp
+	168, // 37: calaba.v1.Task.started_at:type_name -> google.protobuf.Timestamp
+	168, // 38: calaba.v1.Task.completed_at:type_name -> google.protobuf.Timestamp
+	168, // 39: calaba.v1.Task.archived_at:type_name -> google.protobuf.Timestamp
+	170, // 40: calaba.v1.Task.attachments:type_name -> calaba.v1.FileMeta
 	38,  // 41: calaba.v1.Task.approvers:type_name -> calaba.v1.TaskApprover
 	9,   // 42: calaba.v1.Task.approval_state:type_name -> calaba.v1.TaskApprovalState
 	21,  // 43: calaba.v1.Task.checklists:type_name -> calaba.v1.TaskChecklist
@@ -14077,15 +14163,15 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	22,  // 45: calaba.v1.Task.milestones:type_name -> calaba.v1.TaskMilestone
 	23,  // 46: calaba.v1.Task.milestone_progress:type_name -> calaba.v1.TaskMilestoneProgress
 	152, // 47: calaba.v1.Task.releases:type_name -> calaba.v1.TaskRelease
-	170, // 48: calaba.v1.TaskActivity.before:type_name -> google.protobuf.Struct
-	170, // 49: calaba.v1.TaskActivity.after:type_name -> google.protobuf.Struct
-	167, // 50: calaba.v1.TaskActivity.created_at:type_name -> google.protobuf.Timestamp
-	171, // 51: calaba.v1.TaskActivityItem.message:type_name -> calaba.v1.Message
+	171, // 48: calaba.v1.TaskActivity.before:type_name -> google.protobuf.Struct
+	171, // 49: calaba.v1.TaskActivity.after:type_name -> google.protobuf.Struct
+	168, // 50: calaba.v1.TaskActivity.created_at:type_name -> google.protobuf.Timestamp
+	172, // 51: calaba.v1.TaskActivityItem.message:type_name -> calaba.v1.Message
 	41,  // 52: calaba.v1.TaskActivityItem.activity:type_name -> calaba.v1.TaskActivity
 	11,  // 53: calaba.v1.TaskCondition.field:type_name -> calaba.v1.TaskField
 	12,  // 54: calaba.v1.TaskCondition.op:type_name -> calaba.v1.TaskOp
-	167, // 55: calaba.v1.TaskCondition.from:type_name -> google.protobuf.Timestamp
-	167, // 56: calaba.v1.TaskCondition.to:type_name -> google.protobuf.Timestamp
+	168, // 55: calaba.v1.TaskCondition.from:type_name -> google.protobuf.Timestamp
+	168, // 56: calaba.v1.TaskCondition.to:type_name -> google.protobuf.Timestamp
 	43,  // 57: calaba.v1.TaskFilter.conditions:type_name -> calaba.v1.TaskCondition
 	33,  // 58: calaba.v1.ListBoardsResponse.boards:type_name -> calaba.v1.Board
 	35,  // 59: calaba.v1.ListBoardsResponse.favorite_folders:type_name -> calaba.v1.BoardFavoriteFolder
@@ -14096,8 +14182,8 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	5,   // 64: calaba.v1.UpdateBoardRequest.disabled_features:type_name -> calaba.v1.BoardFeature
 	6,   // 65: calaba.v1.UpdateBoardRequest.estimate_scale:type_name -> calaba.v1.EstimateScale
 	8,   // 66: calaba.v1.UpdateBoardRequest.approval_gate:type_name -> calaba.v1.ApprovalGate
-	168, // 67: calaba.v1.SetBoardPermissionsRequest.overrides:type_name -> calaba.v1.RoomPermissionOverride
-	168, // 68: calaba.v1.BoardPermissionsResponse.overrides:type_name -> calaba.v1.RoomPermissionOverride
+	169, // 67: calaba.v1.SetBoardPermissionsRequest.overrides:type_name -> calaba.v1.RoomPermissionOverride
+	169, // 68: calaba.v1.BoardPermissionsResponse.overrides:type_name -> calaba.v1.RoomPermissionOverride
 	33,  // 69: calaba.v1.BoardPermissionsResponse.board:type_name -> calaba.v1.Board
 	0,   // 70: calaba.v1.CreateBoardStatusRequest.type:type_name -> calaba.v1.BoardStatusType
 	0,   // 71: calaba.v1.UpdateBoardStatusRequest.type:type_name -> calaba.v1.BoardStatusType
@@ -14120,7 +14206,7 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	40,  // 88: calaba.v1.TaskResponse.related:type_name -> calaba.v1.Task
 	40,  // 89: calaba.v1.TaskResponse.parent:type_name -> calaba.v1.Task
 	33,  // 90: calaba.v1.TaskResponse.board:type_name -> calaba.v1.Board
-	172, // 91: calaba.v1.TaskResponse.room:type_name -> calaba.v1.Room
+	173, // 91: calaba.v1.TaskResponse.room:type_name -> calaba.v1.Room
 	74,  // 92: calaba.v1.TaskResponse.locked_related:type_name -> calaba.v1.LockedTask
 	0,   // 93: calaba.v1.LockedTask.status_type:type_name -> calaba.v1.BoardStatusType
 	1,   // 94: calaba.v1.UpdateTaskRequest.priority:type_name -> calaba.v1.TaskPriority
@@ -14129,8 +14215,8 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	3,   // 97: calaba.v1.SetTaskRelationRequest.kind:type_name -> calaba.v1.TaskRelationKind
 	42,  // 98: calaba.v1.TaskActivityPage.items:type_name -> calaba.v1.TaskActivityItem
 	84,  // 99: calaba.v1.TaskStatusSpansResponse.spans:type_name -> calaba.v1.TaskStatusSpan
-	167, // 100: calaba.v1.TaskStatusSpan.from:type_name -> google.protobuf.Timestamp
-	167, // 101: calaba.v1.TaskStatusSpan.to:type_name -> google.protobuf.Timestamp
+	168, // 100: calaba.v1.TaskStatusSpan.from:type_name -> google.protobuf.Timestamp
+	168, // 101: calaba.v1.TaskStatusSpan.to:type_name -> google.protobuf.Timestamp
 	41,  // 102: calaba.v1.BoardActivityResponse.activities:type_name -> calaba.v1.TaskActivity
 	40,  // 103: calaba.v1.MyTasksResponse.tasks:type_name -> calaba.v1.Task
 	40,  // 104: calaba.v1.SearchTasksResponse.tasks:type_name -> calaba.v1.Task
@@ -14150,8 +14236,8 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	32,  // 118: calaba.v1.BoardViewResponse.view:type_name -> calaba.v1.BoardView
 	19,  // 119: calaba.v1.ListBoardCategoriesResponse.categories:type_name -> calaba.v1.BoardCategory
 	19,  // 120: calaba.v1.BoardCategoryResponse.category:type_name -> calaba.v1.BoardCategory
-	155, // 121: calaba.v1.SetBoardOrderRequest.boards:type_name -> calaba.v1.SetBoardOrderRequest.BoardPosition
-	156, // 122: calaba.v1.SetBoardOrderRequest.categories:type_name -> calaba.v1.SetBoardOrderRequest.CategoryPosition
+	156, // 121: calaba.v1.SetBoardOrderRequest.boards:type_name -> calaba.v1.SetBoardOrderRequest.BoardPosition
+	157, // 122: calaba.v1.SetBoardOrderRequest.categories:type_name -> calaba.v1.SetBoardOrderRequest.CategoryPosition
 	33,  // 123: calaba.v1.SetBoardOrderResponse.boards:type_name -> calaba.v1.Board
 	19,  // 124: calaba.v1.SetBoardOrderResponse.categories:type_name -> calaba.v1.BoardCategory
 	21,  // 125: calaba.v1.TaskChecklistResponse.checklist:type_name -> calaba.v1.TaskChecklist
@@ -14159,36 +14245,36 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	21,  // 127: calaba.v1.ConvertChecklistItemResponse.checklist:type_name -> calaba.v1.TaskChecklist
 	22,  // 128: calaba.v1.TaskMilestoneResponse.milestone:type_name -> calaba.v1.TaskMilestone
 	40,  // 129: calaba.v1.TaskMilestoneResponse.task:type_name -> calaba.v1.Task
-	167, // 130: calaba.v1.BoardWebhook.disabled_at:type_name -> google.protobuf.Timestamp
-	167, // 131: calaba.v1.BoardWebhook.failing_since:type_name -> google.protobuf.Timestamp
-	167, // 132: calaba.v1.BoardWebhook.last_ok_at:type_name -> google.protobuf.Timestamp
-	167, // 133: calaba.v1.BoardWebhook.created_at:type_name -> google.protobuf.Timestamp
-	167, // 134: calaba.v1.BoardWebhook.updated_at:type_name -> google.protobuf.Timestamp
+	168, // 130: calaba.v1.BoardWebhook.disabled_at:type_name -> google.protobuf.Timestamp
+	168, // 131: calaba.v1.BoardWebhook.failing_since:type_name -> google.protobuf.Timestamp
+	168, // 132: calaba.v1.BoardWebhook.last_ok_at:type_name -> google.protobuf.Timestamp
+	168, // 133: calaba.v1.BoardWebhook.created_at:type_name -> google.protobuf.Timestamp
+	168, // 134: calaba.v1.BoardWebhook.updated_at:type_name -> google.protobuf.Timestamp
 	14,  // 135: calaba.v1.BoardWebhook.paused_reason:type_name -> calaba.v1.BoardWebhookPauseReason
 	114, // 136: calaba.v1.BoardWebhookResponse.webhook:type_name -> calaba.v1.BoardWebhook
-	167, // 137: calaba.v1.BoardWebhookEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	157, // 138: calaba.v1.BoardWebhookEvent.board:type_name -> calaba.v1.BoardWebhookEvent.BoardRef
-	158, // 139: calaba.v1.BoardWebhookEvent.actor:type_name -> calaba.v1.BoardWebhookEvent.Actor
+	168, // 137: calaba.v1.BoardWebhookEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	158, // 138: calaba.v1.BoardWebhookEvent.board:type_name -> calaba.v1.BoardWebhookEvent.BoardRef
+	159, // 139: calaba.v1.BoardWebhookEvent.actor:type_name -> calaba.v1.BoardWebhookEvent.Actor
 	40,  // 140: calaba.v1.BoardWebhookEvent.task:type_name -> calaba.v1.Task
-	159, // 141: calaba.v1.BoardWebhookEvent.changes:type_name -> calaba.v1.BoardWebhookEvent.Change
-	161, // 142: calaba.v1.BoardWebhookEvent.comment:type_name -> calaba.v1.BoardWebhookEvent.Comment
-	162, // 143: calaba.v1.BoardWebhookEvent.rule:type_name -> calaba.v1.BoardWebhookEvent.Rule
+	160, // 141: calaba.v1.BoardWebhookEvent.changes:type_name -> calaba.v1.BoardWebhookEvent.Change
+	162, // 142: calaba.v1.BoardWebhookEvent.comment:type_name -> calaba.v1.BoardWebhookEvent.Comment
+	163, // 143: calaba.v1.BoardWebhookEvent.rule:type_name -> calaba.v1.BoardWebhookEvent.Rule
 	33,  // 144: calaba.v1.BoardCreate.board:type_name -> calaba.v1.Board
 	33,  // 145: calaba.v1.BoardUpdate.board:type_name -> calaba.v1.Board
 	123, // 146: calaba.v1.BoardFavoriteUpdate.layout:type_name -> calaba.v1.BoardFavoriteLayout
 	35,  // 147: calaba.v1.BoardFavoriteLayout.folders:type_name -> calaba.v1.BoardFavoriteFolder
-	163, // 148: calaba.v1.BoardFavoriteLayout.boards:type_name -> calaba.v1.BoardFavoriteLayout.Placement
-	164, // 149: calaba.v1.SetBoardFavoritesRequest.items:type_name -> calaba.v1.SetBoardFavoritesRequest.Item
+	164, // 148: calaba.v1.BoardFavoriteLayout.boards:type_name -> calaba.v1.BoardFavoriteLayout.Placement
+	165, // 149: calaba.v1.SetBoardFavoritesRequest.items:type_name -> calaba.v1.SetBoardFavoritesRequest.Item
 	34,  // 150: calaba.v1.SetBoardPlacementsRequest.boards:type_name -> calaba.v1.BoardPlacement
-	165, // 151: calaba.v1.SetBoardPlacementsRequest.folders:type_name -> calaba.v1.SetBoardPlacementsRequest.FolderPosition
+	166, // 151: calaba.v1.SetBoardPlacementsRequest.folders:type_name -> calaba.v1.SetBoardPlacementsRequest.FolderPosition
 	34,  // 152: calaba.v1.BoardPlacementUpdate.placements:type_name -> calaba.v1.BoardPlacement
 	35,  // 153: calaba.v1.BoardFavoriteFolderResponse.folder:type_name -> calaba.v1.BoardFavoriteFolder
-	166, // 154: calaba.v1.SetBoardProjectFavoritesRequest.items:type_name -> calaba.v1.SetBoardProjectFavoritesRequest.Item
+	167, // 154: calaba.v1.SetBoardProjectFavoritesRequest.items:type_name -> calaba.v1.SetBoardProjectFavoritesRequest.Item
 	29,  // 155: calaba.v1.BoardProjectFavoriteUpdate.favorites:type_name -> calaba.v1.BoardProjectFavorite
 	30,  // 156: calaba.v1.BoardProjectFavoriteUpdate.folders:type_name -> calaba.v1.BoardProjectFolder
 	30,  // 157: calaba.v1.BoardProjectFolderResponse.folder:type_name -> calaba.v1.BoardProjectFolder
 	31,  // 158: calaba.v1.BoardProjectDocumentsUpdate.documents:type_name -> calaba.v1.BoardProjectDocument
-	173, // 159: calaba.v1.BoardProjectDocumentsUpdate.access:type_name -> calaba.v1.WikiAccessLevels
+	174, // 159: calaba.v1.BoardProjectDocumentsUpdate.access:type_name -> calaba.v1.WikiAccessLevels
 	40,  // 160: calaba.v1.TaskCreate.task:type_name -> calaba.v1.Task
 	40,  // 161: calaba.v1.TaskUpdate.task:type_name -> calaba.v1.Task
 	140, // 162: calaba.v1.TaskUpdate.notice:type_name -> calaba.v1.TaskNotice
@@ -14196,30 +14282,31 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	140, // 164: calaba.v1.TaskNoticeRelay.notice:type_name -> calaba.v1.TaskNotice
 	15,  // 165: calaba.v1.TaskNotice.kind:type_name -> calaba.v1.TaskNoticeKind
 	140, // 166: calaba.v1.TaskNoticeEntry.notice:type_name -> calaba.v1.TaskNotice
-	167, // 167: calaba.v1.TaskNoticeEntry.created_at:type_name -> google.protobuf.Timestamp
-	167, // 168: calaba.v1.TaskNoticeEntry.opened_at:type_name -> google.protobuf.Timestamp
+	168, // 167: calaba.v1.TaskNoticeEntry.created_at:type_name -> google.protobuf.Timestamp
+	168, // 168: calaba.v1.TaskNoticeEntry.opened_at:type_name -> google.protobuf.Timestamp
 	141, // 169: calaba.v1.ListTaskNoticesResponse.entries:type_name -> calaba.v1.TaskNoticeEntry
 	41,  // 170: calaba.v1.TaskActivityAppend.activity:type_name -> calaba.v1.TaskActivity
 	19,  // 171: calaba.v1.BoardCategoryCreate.category:type_name -> calaba.v1.BoardCategory
 	19,  // 172: calaba.v1.BoardCategoryUpdate.category:type_name -> calaba.v1.BoardCategory
 	21,  // 173: calaba.v1.TaskChecklistUpdate.checklist:type_name -> calaba.v1.TaskChecklist
-	167, // 174: calaba.v1.TaskRelease.created_at:type_name -> google.protobuf.Timestamp
+	168, // 174: calaba.v1.TaskRelease.created_at:type_name -> google.protobuf.Timestamp
 	17,  // 175: calaba.v1.TaskGitLink.kind:type_name -> calaba.v1.TaskGitLinkKind
 	16,  // 176: calaba.v1.TaskGitLink.provider:type_name -> calaba.v1.GitProvider
 	18,  // 177: calaba.v1.TaskGitLink.state:type_name -> calaba.v1.TaskGitLinkState
-	167, // 178: calaba.v1.TaskGitLink.created_at:type_name -> google.protobuf.Timestamp
-	167, // 179: calaba.v1.TaskGitLink.updated_at:type_name -> google.protobuf.Timestamp
-	153, // 180: calaba.v1.TaskGitLinksUpdate.links:type_name -> calaba.v1.TaskGitLink
-	170, // 181: calaba.v1.BoardWebhookEvent.Change.before:type_name -> google.protobuf.Struct
-	170, // 182: calaba.v1.BoardWebhookEvent.Change.after:type_name -> google.protobuf.Struct
-	160, // 183: calaba.v1.BoardWebhookEvent.Comment.attachments:type_name -> calaba.v1.BoardWebhookEvent.CommentAttachment
-	167, // 184: calaba.v1.BoardWebhookEvent.Comment.created_at:type_name -> google.protobuf.Timestamp
-	167, // 185: calaba.v1.BoardWebhookEvent.Comment.edited_at:type_name -> google.protobuf.Timestamp
-	186, // [186:186] is the sub-list for method output_type
-	186, // [186:186] is the sub-list for method input_type
-	186, // [186:186] is the sub-list for extension type_name
-	186, // [186:186] is the sub-list for extension extendee
-	0,   // [0:186] is the sub-list for field type_name
+	168, // 178: calaba.v1.TaskGitLink.created_at:type_name -> google.protobuf.Timestamp
+	168, // 179: calaba.v1.TaskGitLink.updated_at:type_name -> google.protobuf.Timestamp
+	154, // 180: calaba.v1.TaskGitLink.diff:type_name -> calaba.v1.TaskGitLinkDiff
+	153, // 181: calaba.v1.TaskGitLinksUpdate.links:type_name -> calaba.v1.TaskGitLink
+	171, // 182: calaba.v1.BoardWebhookEvent.Change.before:type_name -> google.protobuf.Struct
+	171, // 183: calaba.v1.BoardWebhookEvent.Change.after:type_name -> google.protobuf.Struct
+	161, // 184: calaba.v1.BoardWebhookEvent.Comment.attachments:type_name -> calaba.v1.BoardWebhookEvent.CommentAttachment
+	168, // 185: calaba.v1.BoardWebhookEvent.Comment.created_at:type_name -> google.protobuf.Timestamp
+	168, // 186: calaba.v1.BoardWebhookEvent.Comment.edited_at:type_name -> google.protobuf.Timestamp
+	187, // [187:187] is the sub-list for method output_type
+	187, // [187:187] is the sub-list for method input_type
+	187, // [187:187] is the sub-list for extension type_name
+	187, // [187:187] is the sub-list for extension extendee
+	0,   // [0:187] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_boards_proto_init() }
@@ -14264,7 +14351,7 @@ func file_calaba_v1_boards_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_boards_proto_rawDesc), len(file_calaba_v1_boards_proto_rawDesc)),
 			NumEnums:      19,
-			NumMessages:   148,
+			NumMessages:   149,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
