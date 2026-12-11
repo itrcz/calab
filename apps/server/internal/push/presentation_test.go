@@ -50,4 +50,8 @@ func TestPreviewMentionsDoNotExposeWireIDsOrLookupForeignProfiles(t *testing.T) 
 	if got != "Привет @Данис и @участник" {
 		t.Fatalf("preview: %q", got)
 	}
+	// A role mention (ADR-0188) reads as a generic «@роль», never its id or a lookup.
+	if got := messagePreview("Внимание @&"+foreign+"!", recipient); got != "Внимание @роль!" {
+		t.Fatalf("role preview: %q", got)
+	}
 }

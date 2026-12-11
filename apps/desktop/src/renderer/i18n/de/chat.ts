@@ -127,6 +127,8 @@ export const deChat: DictShape<typeof ruChat> = {
   'chat.notifyFailed': 'Benachrichtigungseinstellungen konnten nicht gespeichert werden',
   // mentions
   'chat.mentionUnknown': 'unbekannt',
+  'chat.mentionRoleGone': 'gelöschte Rolle',
+  'chat.mentionRole': 'Rolle',
   'chat.mentionEveryone': 'Alle im Raum benachrichtigen',
   'chat.mentionHere': 'Alle Online-Mitglieder benachrichtigen',
   'chat.mentionGuest': 'Gast',

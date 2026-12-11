@@ -349,6 +349,7 @@ const cues = vi.hoisted(() => ({ route: null as ((cue: string, volume: number) =
 vi.mock('../lib/sounds', () => ({
   playSound: (name: string) => (cues.route ? cues.route(name, 1) : playSound(name)),
   routeCues: (route: ((cue: string, volume: number) => void) | null) => { cues.route = route; },
+  cuesLink: () => undefined,
 }));
 /** The toast store stand-in: what is on screen (ids), so «raised once while shown» can be told. */
 const shown = vi.hoisted(() => ({ ids: [] as number[], next: 1 }));
