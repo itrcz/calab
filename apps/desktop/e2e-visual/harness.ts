@@ -458,6 +458,25 @@ export function seedTaskFiles(mock: MockServer): void {
 }
 
 /**
+ * Document chips in CAL-3's description (CBF-295): a wiki page the reader sees, a restricted page
+ * of somebody else's («Закрытый документ») and a trashed one («Документ удалён»), as a first
+ * paragraph over the long CBF-208 text. Written straight into the mock before the task is opened.
+ */
+export function seedTaskDocs(mock: MockServer): void {
+  const t = mock.boards.taskByKey('CAL-3');
+  if (!t) throw new Error('no CAL-3');
+  const ws = IDS.workspaces.main;
+  const byTitle = (title: string) => [...mock.wiki.pages.values()].find((p) => p.title === title);
+  const handbook = byTitle('Справочник команды');
+  const old = byTitle('Старый регламент');
+  if (!handbook || !old) throw new Error('no wiki seed');
+  // Restricted and owned by Борис, not shared with the logged-in owner: existence only.
+  const closed = mock.wiki.put({ workspaceId: ws, title: 'Личные заметки Бориса', icon: '🔒', ownerId: IDS.users.boris, restricted: true }, 'Не для чужих глаз.');
+  const link = (id: string): string => `[/wiki/${id}](/wiki/${id})`;
+  t.task.description = [`Документы: ${link(handbook.id)} и ${link(closed.id)}, плюс удалённый ${link(old.id)}.`, t.task.description].join('\n\n');
+}
+
+/**
  * Labels past the card width (docs/08 «Лейблы»): CAL-1 two (one row), CAL-2 five (two rows),
  * CAL-4 all eleven (the «+N» group). Written straight into the mock, after open().
  */
