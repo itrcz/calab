@@ -9853,8 +9853,8 @@ func (x *BoardHiddenUpdate) GetHidden() bool {
 // With folders (the addendum): `items` — the group root's items in this order, each a project or
 // a folder of mine in this workspace with its projects in order (an item is never both; 422 on a
 // folder not mine). My other pins and folders keep their folder and follow the listed ones.
-// `project_ids` (clients before folders) is read only while `items` is empty: each listed
-// project then stands at the root.
+// `project_ids` (clients before folders) is read only while `items` is empty: it orders the
+// root pins; a listed project now in a folder stays there, a new one is pinned at the root.
 type SetBoardProjectFavoritesRequest struct {
 	state         protoimpl.MessageState                  `protogen:"open.v1"`
 	ProjectIds    []string                                `protobuf:"bytes,1,rep,name=project_ids,json=projectIds,proto3" json:"project_ids,omitempty"`

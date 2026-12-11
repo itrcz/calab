@@ -3,6 +3,7 @@ package boards
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -248,8 +249,8 @@ func pinnedProject(r *http.Request, q *sqlc.Queries, raw, field string, wsID, me
 // caller's whole «Проекты» group of the workspace in one request (SetBoardProjectFavoritesRequest):
 // the root's items, each a project or a folder of theirs with its projects. A listed project not
 // pinned yet is pinned at its place; what the request does not name keeps its pin and folder and
-// follows the listed ones in its previous order. `project_ids` of clients before folders: each a
-// root item. People only (guests and bots 403).
+// follows the listed ones in its previous order. `project_ids` of clients before folders orders the
+// root pins only (a pin in a folder stays there). People only (guests and bots 403).
 func (s *Service) setProjectFavorites(w http.ResponseWriter, r *http.Request) error {
 	wsID, err := httpx.PathUUID(r, "id", "workspace")
 	if err != nil {
@@ -263,18 +264,8 @@ func (s *Service) setProjectFavorites(w http.ResponseWriter, r *http.Request) er
 	if err := httpx.Decode(w, r, &req); err != nil {
 		return err
 	}
-	items := make([]layoutReq, 0, len(req.GetItems())+len(req.GetProjectIds()))
-	field, idsField := "projectId", "projectIds"
-	if len(req.GetItems()) > 0 {
-		for _, it := range req.GetItems() {
-			items = append(items, layoutReq{id: it.GetProjectId(), folder: it.GetFolderId(), ids: it.GetProjectIds()})
-		}
-	} else {
-		for _, raw := range req.GetProjectIds() {
-			items = append(items, layoutReq{id: raw})
-		}
-	}
-	if len(items) > MaxProjects+MaxFavoriteFolders {
+	legacy := len(req.GetItems()) == 0
+	if len(req.GetItems())+len(req.GetProjectIds()) > MaxProjects+MaxFavoriteFolders {
 		return httpx.Validation("items", "too many items")
 	}
 	me := uid(r)
@@ -293,17 +284,10 @@ func (s *Service) setProjectFavorites(w http.ResponseWriter, r *http.Request) er
 		seen[id] = true
 		return id, nil
 	}
-	if len(req.GetItems()) == 0 {
-		// The legacy shape names its errors as before: project_ids[i].
-		for i := range items {
-			items[i].id = req.GetProjectIds()[i]
-		}
-		field = ""
-	}
 	var want favLayout
-	var folders map[uuid.UUID]bool
-	if field == "" {
-		folders = map[uuid.UUID]bool{}
+	folders := map[uuid.UUID]bool{}
+	if legacy {
+		// The flat shape names its errors as before: project_ids[i].
 		for i, raw := range req.GetProjectIds() {
 			id, err := add(raw, "project_ids["+strconv.Itoa(i)+"]")
 			if err != nil {
@@ -311,8 +295,14 @@ func (s *Service) setProjectFavorites(w http.ResponseWriter, r *http.Request) er
 			}
 			want = append(want, favItem{board: id})
 		}
-	} else if want, folders, err = parseLayoutReq(items, field, idsField, add); err != nil {
-		return err
+	} else {
+		items := make([]layoutReq, len(req.GetItems()))
+		for i, it := range req.GetItems() {
+			items[i] = layoutReq{id: it.GetProjectId(), folder: it.GetFolderId(), ids: it.GetProjectIds()}
+		}
+		if want, folders, err = parseLayoutReq(items, "projectId", "projectIds", add); err != nil {
+			return err
+		}
 	}
 	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 		if err := q.LockBoardProjectFavorites(r.Context(), me); err != nil {
@@ -329,6 +319,20 @@ func (s *Service) setProjectFavorites(w http.ResponseWriter, r *http.Request) er
 		for fid := range folders {
 			if !mine[fid] {
 				return httpx.Validation("items", "folder not found")
+			}
+		}
+		if legacy {
+			// A client before folders sees every pin flat: a pin now in a folder stays there (in
+			// its place), the flat order only reorders the root — a reorder must not empty folders.
+			inFolder := map[uuid.UUID]bool{}
+			for _, it := range cur {
+				for _, id := range it.boards {
+					inFolder[id] = true
+				}
+			}
+			want = slices.DeleteFunc(want, func(it favItem) bool { return inFolder[it.board] })
+			for id := range inFolder {
+				delete(seen, id)
 			}
 		}
 		return writeProj(r.Context(), q, me, cur.withRequest(want, seen, folders))

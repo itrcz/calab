@@ -634,7 +634,7 @@ func projLayoutOf(favs []*v1.BoardProjectFavorite, folders []*v1.BoardProjectFol
 // same request), renamed, moved with the whole-group PUT (projects into and out of a folder,
 // folders among root pins), deleted (its projects stay pinned at the end of the root). Personal:
 // another member neither sees them nor can touch them (404), the events go to my sessions only,
-// READY carries them; the legacy flat order still works; bots and guests get 403.
+// READY carries them; the legacy flat order reorders the root and keeps folders; bots and guests get 403.
 func TestBoardProjectFolders(t *testing.T) {
 	o, bob, ws, _ := setupTeam(t)
 	wid := ws.GetId()
@@ -738,9 +738,9 @@ func TestBoardProjectFolders(t *testing.T) {
 	}
 	bob.must(404, "DELETE", folders+"/"+k2, nil, nil)
 
-	// The flat order of clients before folders: each listed project at the root, the rest after.
+	// The flat order of clients before folders orders the root pins; a pin in a folder stays there.
 	bob.must(204, "PUT", put, pinReq(pc, pb), nil)
-	if got := projLayout(t, bob, wid); !slices.Equal(got, []string{pc, pb, pa, "Дела:"}) {
+	if got := projLayout(t, bob, wid); !slices.Equal(got, []string{pc, pa, "Дела:" + pb}) {
 		t.Fatalf("after the legacy order: %v", got)
 	}
 
