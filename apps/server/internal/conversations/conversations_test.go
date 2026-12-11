@@ -86,6 +86,48 @@ func TestSuspect(t *testing.T) {
 	}
 }
 
+func TestNoise(t *testing.T) {
+	s := time.Second
+	for _, c := range []struct {
+		text    string
+		dur     time.Duration
+		suspect bool
+		want    bool
+	}{
+		{"Yeah.", 2 * s, false, true},
+		{"Yeah.", 18 * s, false, true},
+		{"Okay.", 1 * s, false, true},
+		{"Great.", 2 * s, false, true},
+		{"Hello?", 2 * s, false, true},
+		{"Mm-hmm.", 1 * s, false, true},
+		{"Thank you.", 5 * s, false, true},
+		{"Ha ha ha ha ha.", 2 * s, false, true},
+		{"Oh yeah.", 15 * s, false, true},
+		{"sedm", 1 * s, false, true},
+		{"pět", 1 * s, false, true},
+		{"šest", 2 * s, false, true},
+		{"to", 1 * s, false, true},
+		{"Ya los", 2 * s, false, true},
+		{"Que so.", 2 * s, false, true},
+		{"Давай поміря", 2 * s, true, true},
+		{"Глядіт такого", 2 * s, true, true},
+		{"Давай поміря", 5 * s, true, false},
+		{"Да.", 1 * s, false, false},
+		{"Ага", 1 * s, false, false},
+		{"Привет", 2 * s, false, false},
+		{"задеплоил в k8s через API", 4 * s, false, false},
+		{"задеплоил в k8s", 2 * s, false, false},
+		{"123", 1 * s, false, false},
+		{"", 1 * s, false, false},
+		{"so we need to discuss the release next week", 10 * s, true, false},
+		{"Thank you very much for watching", 10 * s, false, false},
+	} {
+		if got := Noise(c.text, c.dur, c.suspect); got != c.want {
+			t.Errorf("Noise(%q, %v, %v) = %v, want %v", c.text, c.dur, c.suspect, got, c.want)
+		}
+	}
+}
+
 func TestASRBackoff(t *testing.T) {
 	want := []time.Duration{10 * time.Second, 20 * time.Second, 40 * time.Second, 80 * time.Second, 160 * time.Second,
 		320 * time.Second, 10 * time.Minute, 10 * time.Minute}

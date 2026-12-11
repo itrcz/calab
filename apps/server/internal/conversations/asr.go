@@ -199,6 +199,46 @@ func Suspect(text string) bool {
 
 const suspectMinLetters = 8
 
+const (
+	// noiseShortDur: a phrase shorter than this with a non-Russian (or still suspect) answer is
+	// breath, keyboard or a clipped «ага», not speech.
+	noiseShortDur = 3 * time.Second
+	// noiseMaxWords: a foreign-language answer of this many words or fewer is noise whatever the
+	// phrase length (15-20 s of keyboard noise comes back as a lone «Yeah.»).
+	noiseMaxWords = 3
+	// noiseMaxCyrillic: Cyrillic share of letters below which an answer counts as non-Russian.
+	noiseMaxCyrillic = 0.3
+)
+
+// Noise tells that a recognized phrase is not speech (ADR-0181 §5.1): on non-speech snippets
+// Parakeet (language=ru) invents English fillers («Yeah.», «Okay.»), Czech numerals or Ukrainian
+// words. Such text is stored as empty, like silence. finalSuspect: this is the answer of the
+// second ask and it is still suspect. Text without letters is not judged; long multi-word
+// foreign text stays as it is (a real foreign-language remark).
+func Noise(text string, dur time.Duration, finalSuspect bool) bool {
+	if finalSuspect && dur < noiseShortDur {
+		return true
+	}
+	letters, ru := 0, 0
+	for _, r := range text {
+		if !unicode.IsLetter(r) {
+			continue
+		}
+		letters++
+		switch r {
+		case 'і', 'ї', 'є', 'ґ', 'І', 'Ї', 'Є', 'Ґ':
+			continue
+		}
+		if unicode.Is(unicode.Cyrillic, r) {
+			ru++
+		}
+	}
+	if letters == 0 || float64(ru) >= noiseMaxCyrillic*float64(letters) {
+		return false
+	}
+	return dur < noiseShortDur || len(strings.Fields(text)) <= noiseMaxWords
+}
+
 // cyrillicShare is the share of Cyrillic among letters (1 without letters).
 func cyrillicShare(text string) float64 {
 	letters, cyr := 0, 0
@@ -377,7 +417,8 @@ func (s *Service) recognize(ctx context.Context, p sqlc.CrrPhrase) (ok, overload
 	}
 	model := s.asr.model
 	res.AsrModel = &model
-	switch sus := Suspect(text); {
+	sus := Suspect(text)
+	switch {
 	case sus && !second:
 		// The first answer looks like another language: kept, asked once more (ADR-0181 §5.1).
 		metricASRPhrases.WithLabelValues("suspect").Inc()
@@ -388,6 +429,11 @@ func (s *Service) recognize(ctx context.Context, p sqlc.CrrPhrase) (ok, overload
 		res.Text = p.Text // the first answer was the better of two suspect ones
 	default:
 		res.Text = &text
+	}
+	if Noise(*res.Text, time.Duration(p.DurationMs)*time.Millisecond, second && sus) {
+		metricASRPhrases.WithLabelValues("noise").Inc()
+		empty := ""
+		res.Text = &empty
 	}
 	finish("done")
 	return true, false

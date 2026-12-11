@@ -40,7 +40,7 @@ var (
 	metricASRRequests = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_asr_requests_total",
 		Help: "Recognition requests by HTTP status (network = no answer)."}, []string{"code"})
 	metricASRPhrases = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_asr_phrases_total",
-		Help: "Recognized phrases by outcome: done, failed, skipped, retry, suspect (the answer looked like another language)."},
+		Help: "Recognized phrases by outcome: done, failed, skipped, retry, suspect (the answer looked like another language), noise (non-speech garbage stored as empty)."},
 		[]string{"result"})
 	metricASRLimit = promauto.NewGauge(prometheus.GaugeOpts{Name: "calaba_crr_asr_concurrency",
 		Help: "The AIMD limit of recognition requests at once on this replica."})
