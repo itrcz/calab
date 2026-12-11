@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { app, BrowserWindow, Menu, nativeTheme, screen, type Rectangle, type TitleBarOverlayOptions, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, Menu, nativeTheme, screen, type Rectangle, type TitleBarOverlayOptions, type WebContents } from 'electron';
 import { API_SCHEME, IPC } from '../shared/ipc';
 import { vibrancyWanted } from '../shared/windowMaterial';
 import { isAppSession, isCheckoutSession } from './appSessions';
@@ -11,7 +11,8 @@ import { windowIconPath } from './icons';
 import { officeFrameAllowed } from './officeFrame';
 import { isPdfViewerFrame } from './pdfFrame';
 import { openLink } from './ownLink';
-import { editMenuItems } from './contextMenuModel';
+import { editMenuItems, linkMenuItems } from './contextMenuModel';
+import { parseMailto } from './mail/frameGuard';
 import { mainStrings } from './strings';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -203,8 +204,22 @@ export function createMainWindow(): BrowserWindow {
 
   // Native fallback menu for text no in-app menu covers (transcript, wiki, plain inputs): Radix
   // menus preventDefault the page's contextmenu event, so Chromium emits this only for the rest.
+  // Links and images too: a mail body is a sandboxed frame without scripts, its menu is this one.
   win.webContents.on('context-menu', (_e, params) => {
-    const items = editMenuItems(params, mainStrings(), (w) => win.webContents.replaceMisspelling(w));
+    const wc = win.webContents;
+    const link = isOwnPage(params.linkURL) ? [] : linkMenuItems(params, mainStrings(), {
+      open: openLink,
+      copy: (text) => void clipboard.writeText(text),
+      compose: (url) => {
+        const deepLink = parseMailto(url);
+        if (deepLink) wc.send(IPC.appDeepLink, deepLink);
+      },
+      copyImage: () => {
+        wc.copyImageAt(params.x, params.y);
+      },
+    });
+    const edit = editMenuItems(params, mainStrings(), (w) => wc.replaceMisspelling(w));
+    const items = [...link, ...(link.length && edit.length ? [{ type: 'separator' as const }] : []), ...edit];
     if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
   });
 

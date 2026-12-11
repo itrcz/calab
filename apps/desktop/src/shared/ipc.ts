@@ -498,6 +498,11 @@ export interface MainStrings {
   webAppOpenLink: string;
   webAppCopyLink: string;
   webAppOpenPage: string;
+  /** The window's native menu over an image (a mail body). */
+  menuCopyImage: string;
+  /** …over a mailto: link: the address alone, and a new message to it. */
+  menuCopyAddress: string;
+  menuWriteTo: string;
   /** The checkout window's title (ADR-0084). */
   checkoutTitle: string;
   /** Its title bar's cancel button. */
@@ -584,6 +589,9 @@ export const MAIN_STRING_KEYS = [
   'webAppOpenLink',
   'webAppCopyLink',
   'webAppOpenPage',
+  'menuCopyImage',
+  'menuCopyAddress',
+  'menuWriteTo',
   'checkoutTitle',
   'checkoutCancel',
 ] as const satisfies ReadonlyArray<keyof MainStrings>;

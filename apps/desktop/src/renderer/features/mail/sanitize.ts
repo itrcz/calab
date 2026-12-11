@@ -146,6 +146,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions, purify: Pu
   try {
     // WHOLE_DOCUMENT + RETURN_DOM: the <html> element of DOMPurify's own document.
     const root = purify.sanitize(html, CONFIG) as unknown as HTMLElement;
+    for (const img of Array.from(root.querySelectorAll('img:not([src])'))) placeholderFor(img);
     const body = root.querySelector('body');
     const styles = Array.from(root.querySelectorAll('head style'))
       .map((s) => `<style>${s.textContent.replace(/<\/style/gi, '')}</style>`)
@@ -158,6 +159,54 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions, purify: Pu
   } finally {
     purify.removeAllHooks();
   }
+}
+
+/** A size in CSS px from `width="120"` / `style="width:120px"`; null when not given in px. */
+function pxSize(img: Element, dim: 'width' | 'height'): number | null {
+  const attr = img.getAttribute(dim)?.trim() ?? '';
+  const style = new RegExp(`(?:^|;)\\s*${dim}\\s*:\\s*([0-9.]+)px`, 'i').exec(img.getAttribute('style') ?? '')?.[1];
+  const v = Number(/^[0-9.]+$/.test(attr) ? attr : (style ?? NaN));
+  return Number.isFinite(v) && v > 0 ? Math.min(v, 4000) : null;
+}
+
+/**
+ * An image without a source (a remote one not allowed yet, an unknown `cid:`) would be drawn as
+ * Chromium's broken-image frame with its icon. Instead: a quiet box of the image's own size with its
+ * `alt` text (the layout of the letter stays as designed), just the `alt` text when no size is
+ * given, nothing for a pixel or an image with neither.
+ */
+function placeholderFor(img: Element): void {
+  const w = pxSize(img, 'width');
+  const h = pxSize(img, 'height');
+  const alt = (img.getAttribute('alt') ?? '').trim().slice(0, 200);
+  if ((w !== null && w <= 2) || (h !== null && h <= 2) || (!alt && (w === null || h === null))) {
+    img.remove();
+    return;
+  }
+  const box = img.ownerDocument.createElement('span');
+  box.setAttribute('data-calab-img-off', '');
+  // The letter's own style stays (margins, alignment), but its `display` picks only block or inline:
+  // the box lays its text out itself.
+  let display = 'inline-flex';
+  const keep = (img.getAttribute('style') ?? '').replace(/(?:^|;)\s*display\s*:\s*([a-z-]+)[^;]*/gi, (_m, v: string) => {
+    const d = v.toLowerCase();
+    if (d === 'block' || d === 'none') display = d === 'block' ? 'flex' : 'none';
+    return '';
+  }).replace(/^;+/, '');
+  // The attributes' size; a size given in the style is already in `keep`.
+  const size = [img.hasAttribute('width') && w !== null ? `width:${w}px` : '', img.hasAttribute('height') && h !== null ? `height:${h}px` : ''].filter(Boolean).join(';');
+  const style = [`display:${display}`, keep, size].filter(Boolean).join(';');
+  if (style) box.setAttribute('style', style);
+  const align = img.getAttribute('align');
+  if (align && /^(left|right)$/i.test(align)) box.style.cssFloat = align.toLowerCase();
+  // A small icon (a social link) keeps its text in the tooltip only: it would not fit.
+  if (alt && (w === null || w >= 48) && (h === null || h >= 18)) {
+    const text = img.ownerDocument.createElement('span');
+    text.textContent = alt;
+    box.appendChild(text);
+  }
+  if (alt) box.setAttribute('title', alt);
+  img.replaceWith(box);
 }
 
 const escapeAttr = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -190,7 +239,7 @@ export interface MailTheme {
 }
 
 const LAYOUT_CSS =
-  'body{margin:0;padding:16px 20px;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;overflow-wrap:anywhere;overflow-y:auto;overflow-x:auto}img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}blockquote{margin:0 0 0 4px;padding-left:12px;border-left:2px solid}';
+  'body{margin:0;padding:16px 20px;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;overflow-wrap:anywhere;overflow-y:auto;overflow-x:auto}img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}[data-calab-img-off]{align-items:center;justify-content:center;box-sizing:border-box;max-width:100%;overflow:hidden;vertical-align:middle;padding:0 6px;border-radius:6px;background:rgba(128,128,128,.12);color:rgba(128,128,128,.95);font-size:12px;line-height:1.3;text-align:center;text-decoration:none}[data-calab-img-off]>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}blockquote{margin:0 0 0 4px;padding-left:12px;border-left:2px solid}';
 
 /** A styled message: Apple Mail's white page whatever the app theme (its own colours assume it). */
 const PAPER_CSS = 'html{color-scheme:light}body{color:#1d1d1f;background:#fff}a{color:#0066cc}blockquote{border-left-color:#c7c7cc;color:#555}';

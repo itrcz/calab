@@ -845,6 +845,9 @@ export const ru = {
   'main.webAppOpenLink': 'Открыть ссылку в браузере',
   'main.webAppCopyLink': 'Копировать адрес ссылки',
   'main.webAppOpenPage': 'Открыть страницу в браузере',
+  'main.menuCopyImage': 'Копировать изображение',
+  'main.menuCopyAddress': 'Копировать адрес почты',
+  'main.menuWriteTo': 'Написать письмо',
   'main.checkoutTitle': 'Оплата',
   'main.checkoutCancel': 'Отмена',
 } as const;

@@ -23,6 +23,25 @@ describe('sanitizeMailHtml (ADR-0088 §10)', () => {
     expect(html).not.toContain('cid:');
   });
 
+  it('draws a blocked image as a box of its size with its alt text, never a broken-image frame', () => {
+    const { html } = clean(
+      '<img src="https://x.example/logo.png" alt="Claude" width="120" height="32" style="display:block;margin:0 auto">' +
+        '<img src="https://x.example/hero.png" style="width:560px;height:200px" alt="">' +
+        '<img src="https://x.example/icon.png" alt="Twitter">' +
+        '<img src="https://track.example/p.gif" width="1" height="1" alt="">' +
+        '<img src="https://x.example/nosize.png">',
+    );
+    expect(html).not.toContain('<img');
+    expect(html).toContain('<span data-calab-img-off="" style="display:flex;margin:0 auto;width:120px;height:32px" title="Claude"><span>Claude</span></span>');
+    expect(html).toContain('style="display:inline-flex;width:560px;height:200px"></span>');
+    expect(html).toContain('title="Twitter"><span>Twitter</span></span>');
+    // A 24 px social icon: the name in the tooltip only.
+    expect(clean('<img src="https://x.example/in.png" width="24" height="24" alt="LinkedIn">').html).toContain('title="LinkedIn"></span>');
+    expect(html.match(/data-calab-img-off/g)).toHaveLength(3);
+    // Shown: the images themselves.
+    expect(clean('<img src="https://x.example/logo.png" alt="Claude" width="120">', true).html).toContain('<img');
+  });
+
   it('blocks remote images and CSS url() unless allowed, and counts them', () => {
     const src = '<img src="https://track.example/p.gif"><div style="background:url(https://x.example/bg.png);color:red">t</div><table background="http://x.example/t.png"></table>';
     const off = clean(src);
