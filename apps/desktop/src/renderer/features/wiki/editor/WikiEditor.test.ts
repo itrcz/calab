@@ -91,8 +91,9 @@ function seeded(md: string): Y.Doc {
 function toXml(n: PmNode): Y.XmlElement | Y.XmlText {
   if (n.type === 'text') return texts([n]);
   const el = new Y.XmlElement(n.type);
-  // Values as they are (numbers stay numbers) — the editor's binding writes them the same way.
-  for (const [k, v] of Object.entries(n.attrs ?? {})) el.setAttribute(k, v as string | number);
+  // Values as they are (numbers stay numbers — the editor's binding writes them the same way);
+  // Yjs types say string but the store keeps any JSON value.
+  for (const [k, v] of Object.entries(n.attrs ?? {})) el.setAttribute(k, v as unknown as string);
   // Consecutive text nodes are one XmlText with formatted runs (as y-prosemirror writes them).
   const kids: Array<Y.XmlElement | Y.XmlText> = [];
   let run: PmNode[] = [];
