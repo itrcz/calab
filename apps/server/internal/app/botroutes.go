@@ -440,6 +440,7 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/workspaces/{id}/wiki/activity",
 		"GET /api/workspaces/{id}/wiki/settings",
 		"PUT /api/workspaces/{id}/wiki/settings",
+		"GET /api/workspaces/{id}/wiki/page-info",
 		"GET /api/wiki/pages/{id}",
 		"PATCH /api/wiki/pages/{id}",
 		"DELETE /api/wiki/pages/{id}",
