@@ -23,6 +23,7 @@ import {
   type BoardPlacement,
   BoardPlacementSchema,
   type BoardProject,
+  type BoardProjectDocument,
   type BoardFeature,
   type BoardStatus,
   type BoardView,
@@ -74,6 +75,7 @@ import { reportPlanError } from './plan';
 import { log } from '../lib/log';
 import { platform } from '../platform';
 import { useAutomations } from '../stores/automations';
+import { useProjectDocuments } from '../stores/projectDocuments';
 import { checklistsOf, unreadIds, useBoards, workspaceBoards, workspaceCategories, workspaceFavFolders, workspaceProjectFavs, type LastNotice, type RecentEntry, type RecentRef } from '../stores/boards';
 import { leaveMail } from '../stores/mailUi';
 import { MY_TASKS, prefsOf, useBoardsUi, type BoardPrefs, type ViewKind } from '../stores/boardsUi';
@@ -210,6 +212,7 @@ export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
       const ui = useBoardsUi.getState();
       const open = ui.taskId ? s.tasks[ui.taskId] : undefined;
       s.removeBoard(ev.value.boardId);
+      useProjectDocuments.getState().dropBoard(ev.value.boardId);
       // Archived, closed, or I lost access: its tasks leave «Недавние» (the server lists none of them).
       s.dropRecentBoard(ev.value.boardId);
       if (open?.boardId === ev.value.boardId) ui.openTask(null);
@@ -269,6 +272,11 @@ export function applyBoardEvent(ev: DispatchEvent['event']): boolean {
       return true;
     case 'boardProjectFavoriteUpdate':
       s.setWorkspaceProjectFavs(ev.value.workspaceId, ev.value.favorites);
+      return true;
+    case 'boardProjectDocumentsUpdate':
+      // CBF-293: the whole list after the change, the recipient's rows only. A list this session
+      // never loaded (the project's screen never mounted) stays so: its GET runs when it opens.
+      useProjectDocuments.getState().applyUpdate(ev.value.boardId, ev.value.projectId, ev.value.documents);
       return true;
     case 'boardCategoryCreate':
     case 'boardCategoryUpdate':
@@ -1429,6 +1437,68 @@ export const createProject = (boardId: string, init: Parameters<typeof boardsApi
 export const updateProject = (boardId: string, id: string, init: Parameters<typeof boardsApi.projects.update>[2]): Promise<Board | null> =>
   projectCall(boardsApi.projects.update(boardId, id, init));
 export const deleteProject = (boardId: string, id: string): Promise<boolean> => projectCall(boardsApi.projects.remove(boardId, id)).then((b) => !!b);
+
+// ------------------------------------------------------------------ project documents (CBF-293)
+
+function documentFail(e: unknown): void {
+  if (e instanceof ApiError && e.reason === 'BOARD_PROJECT_DOCUMENT_LIMIT') toast.error(t('projects.err.docLimit'));
+  else if (e instanceof ApiError && e.status === 403) toast.error(t('boards.err.forbidden'));
+  // 422: the page is not a live page of this workspace (a stale picker row); the rest — the generic text.
+  else if (e instanceof ApiError && e.status === 422) toast.error(t('projects.err.docPage'));
+  else boardFail(e);
+}
+
+/**
+ * GET …/projects/{pid}/documents: the project's documents by position, only the rows of pages I
+ * see. The list lands in stores/projectDocuments; null on a failure (no toast).
+ */
+export async function listProjectDocuments(boardId: string, projectId: string, signal?: AbortSignal): Promise<readonly BoardProjectDocument[] | null> {
+  try {
+    const docs = (await boardsApi.projects.documents.list(boardId, projectId, signal)).documents;
+    useProjectDocuments.getState().setDocuments(boardId, projectId, docs);
+    return docs;
+  } catch (e) {
+    if (!signal?.aborted) log.warn('project documents failed', e);
+    return null;
+  }
+}
+
+/** POST …/documents: attach a wiki page at the end (a page attached already — a no-op). */
+export async function addProjectDocument(boardId: string, projectId: string, wikiPageId: string): Promise<boolean> {
+  try {
+    const r = await boardsApi.projects.documents.add(boardId, projectId, { wikiPageId });
+    useProjectDocuments.getState().setDocuments(boardId, projectId, r.documents);
+    return true;
+  } catch (e) {
+    documentFail(e);
+    return false;
+  }
+}
+
+/** PUT …/documents/order: the visible rows in the dropped order (the server keeps the hidden ones put). */
+export async function reorderProjectDocuments(boardId: string, projectId: string, wikiPageIds: readonly string[]): Promise<boolean> {
+  if (wikiPageIds.length === 0) return true;
+  try {
+    const r = await boardsApi.projects.documents.order(boardId, projectId, { wikiPageIds: [...wikiPageIds] });
+    useProjectDocuments.getState().setDocuments(boardId, projectId, r.documents);
+    return true;
+  } catch (e) {
+    documentFail(e);
+    return false;
+  }
+}
+
+/** DELETE …/documents/{page_id}: the row leaves the list; the page itself is untouched. */
+export async function removeProjectDocument(boardId: string, projectId: string, pageId: string): Promise<boolean> {
+  try {
+    await boardsApi.projects.documents.remove(boardId, projectId, pageId);
+    useProjectDocuments.getState().removeDocument(boardId, projectId, pageId);
+    return true;
+  } catch (e) {
+    documentFail(e);
+    return false;
+  }
+}
 
 const converting = new Set<string>();
 

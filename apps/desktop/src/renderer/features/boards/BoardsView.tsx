@@ -35,6 +35,7 @@ import { Kanban } from './Kanban';
 import { EmptyBoard, GroupHeader, ListRow, ListView, nestRows, toggleGroup, type FocusGroup, type NestCtx, type Row } from './ListView';
 import { myFocusGroups } from './myFocus';
 import { ProjectsPage } from './ProjectsPage';
+import { ProjectDocuments } from './ProjectDocuments';
 import { doneType, hasBit, CREATE_TASKS } from './model';
 import { TaskPanel } from './TaskPanel';
 import { useTaskTabs } from '../../stores/taskTabs';
@@ -113,6 +114,9 @@ function Board({ boardId, workspaceId }: { boardId: string; workspaceId: string 
     <>
       {/* The whole head — the title row, the project strip, the work row (CBF-263, ADR-0185). */}
       <BoardHeader boardId={boardId} workspaceId={workspaceId} project={project} />
+      {/* The project screen's documents (CBF-293): the attached wiki pages, over the board's own
+          content; the board search hides it, as it replaces the content with its list. */}
+      {project && !searching ? <ProjectDocuments boardId={boardId} workspaceId={workspaceId} projectId={project.id} /> : null}
       {searching ? (
         <BoardSearchResults boardId={boardId} workspaceId={workspaceId} />
       ) : kind === 'projects' ? (
