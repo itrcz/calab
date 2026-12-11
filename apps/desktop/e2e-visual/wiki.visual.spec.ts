@@ -190,7 +190,7 @@ test('wiki-comments', async ({ open, win, shot }) => {
   await expect(win.getByTestId('wiki-comment-add')).toBeVisible();
   await win.getByTestId('wiki-comment-add').click();
   const draft = win.getByTestId('wiki-comment-popover');
-  await draft.getByTestId('wiki-comment-input').locator('textarea').fill('Новое замечание из теста');
+  await draft.getByTestId('wiki-comment-input').fill('Новое замечание из теста');
   await draft.getByTestId('wiki-comment-send').click();
   await expect(win.locator('.wiki-comment-mark')).toHaveCount(3);
   await expect(win.getByTestId('wiki-comment-popover').getByTestId('wiki-comment').first()).toContainText('Новое замечание из теста');
