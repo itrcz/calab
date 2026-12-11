@@ -48,6 +48,7 @@ import {
   MAX_TEMPLATE,
   RECIPIENTS,
   SPECIAL_USERS,
+  SUBTASK_TRIGGERS,
   TRIGGER_KINDS,
   blankAction,
   blankTrigger,
@@ -115,6 +116,7 @@ export function RuleEditor({ board, rule, initial, readOnly, onClose }: { board:
     if (r.error) setServer(r.error);
   };
   const dueOff = !featureOn(board.disabledFeatures, BoardFeature.DUE_DATE);
+  const subtasksOff = !featureOn(board.disabledFeatures, BoardFeature.SUBTASKS);
   const footer = (
     <div className="flex w-full flex-wrap items-center gap-2">
       <TestButton board={board} ruleId={savedId} dirty={dirty} onResult={setTest} />
@@ -153,7 +155,7 @@ export function RuleEditor({ board, rule, initial, readOnly, onClose }: { board:
             data-testid="rule-trigger"
           >
             {TRIGGER_KINDS.map((k) => (
-              <option key={k} value={k} disabled={dueOff && DUE_TRIGGERS.has(k) && d.trigger.kind.case !== k}>
+              <option key={k} value={k} disabled={(dueOff && DUE_TRIGGERS.has(k) || subtasksOff && SUBTASK_TRIGGERS.has(k)) && d.trigger.kind.case !== k}>
                 {t(`rules.k.${k}` as MessageKey)}
               </option>
             ))}
@@ -484,6 +486,25 @@ function TriggerParams({ board, trigger, onChange }: { board: Board; trigger: Ru
       return (
         <Labeled label={t('rules.environments')}>
           <EnvironmentsInput value={k.value.environments} onChange={(environments) => onChange(withTrigger(trigger, 'release', { environments }))} />
+        </Labeled>
+      );
+    case 'subtasksReached':
+      return (
+        <Labeled label={t('rules.reachedLevel')}>
+          <Select
+            className="w-48"
+            value={String(k.value.statusType)}
+            onChange={(e) => onChange(withTrigger(trigger, 'subtasksReached', { statusType: asEnum(BoardStatusType, Number(e.target.value)) }))}
+            aria-label={t('rules.reachedLevel')}
+            data-testid="rule-subtasks-level"
+          >
+            <option value={BoardStatusType.UNSPECIFIED}>{t('rules.anySubtaskChange')}</option>
+            {STATUS_TYPES.filter((ty) => ty !== BoardStatusType.CANCELLED).map((ty) => (
+              <option key={ty} value={ty}>
+                {t(STATUS_TYPE_LABEL[ty] ?? 'boards.type.unstarted')}
+              </option>
+            ))}
+          </Select>
         </Labeled>
       );
     case 'dueIn':

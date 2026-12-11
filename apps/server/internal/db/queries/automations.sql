@@ -59,6 +59,27 @@ INSERT INTO board_rule_runs (rule_id, task_id, trigger_kind, ok, error, actions_
 VALUES (sqlc.arg('rule_id'), sqlc.narg('task_id'), sqlc.arg('trigger_kind'), sqlc.arg('ok'), sqlc.arg('error'),
         sqlc.arg('actions_applied'), sqlc.narg('sched_key'));
 
+-- name: SubtaskParents :many
+-- The live parents of these live subtasks (the subtasks_reached trigger, CBF-299): the parent's
+-- rules see an event of the subtask's status change.
+SELECT s.id AS subtask_id, p.id AS parent_id, p.board_id
+FROM tasks s JOIN tasks p ON p.id = s.parent_id
+WHERE s.id = ANY(sqlc.arg('task_ids')::uuid[]) AND s.archived_at IS NULL AND p.archived_at IS NULL;
+
+-- name: SubtasksReachedLevel :one
+-- Whether the task has at least one live subtask that is not of a cancelled type, and every such
+-- subtask is at or above the status type rank (1 backlog, 2 unstarted, 3 started, 4 completed) —
+-- the level check of the subtasks_reached trigger (CBF-299).
+SELECT EXISTS (
+    SELECT 1 FROM tasks s JOIN board_statuses st ON st.id = s.status_id
+    WHERE s.parent_id = sqlc.arg('task_id')::uuid AND s.archived_at IS NULL AND st.type <> 'cancelled'
+) AND NOT EXISTS (
+    SELECT 1 FROM tasks s JOIN board_statuses st ON st.id = s.status_id
+    WHERE s.parent_id = sqlc.arg('task_id')::uuid AND s.archived_at IS NULL AND st.type <> 'cancelled'
+      AND CASE st.type WHEN 'backlog' THEN 1 WHEN 'unstarted' THEN 2 WHEN 'started' THEN 3 ELSE 4 END
+          < sqlc.arg('rank')::integer
+) AS ok;
+
 -- name: ClaimScheduledRuleRun :execrows
 -- A scheduled trigger fires once per (rule, task, key date): the claim row is the run itself,
 -- updated with the outcome in the same transaction.

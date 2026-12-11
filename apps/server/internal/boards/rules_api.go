@@ -158,6 +158,17 @@ func (s *Service) validateRule(r *http.Request, q *sqlc.Queries, b sqlc.Board, n
 			return in, err
 		}
 		k.Release.Environments = envs
+	case *v1.RuleTrigger_SubtasksReached_:
+		switch k.SubtasksReached.GetStatusType() {
+		case v1.BoardStatusType_BOARD_STATUS_TYPE_UNSPECIFIED, v1.BoardStatusType_BOARD_STATUS_TYPE_BACKLOG,
+			v1.BoardStatusType_BOARD_STATUS_TYPE_UNSTARTED, v1.BoardStatusType_BOARD_STATUS_TYPE_STARTED,
+			v1.BoardStatusType_BOARD_STATUS_TYPE_COMPLETED:
+		default:
+			return in, httpx.Validation("trigger.subtasksReached.statusType", "status type must be BACKLOG, UNSTARTED, STARTED or COMPLETED")
+		}
+		if err := requireFeature(b.DisabledFeatures, v1.BoardFeature_BOARD_FEATURE_SUBTASKS, "trigger", true); err != nil {
+			return in, err
+		}
 	case *v1.RuleTrigger_DueIn_, *v1.RuleTrigger_Overdue_:
 		if tr.GetDueIn().GetDays() > MaxRuleTriggerDay || tr.GetOverdue().GetDays() > MaxRuleTriggerDay {
 			return in, httpx.Validation("trigger", "days must be 0..30")

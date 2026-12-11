@@ -86,7 +86,7 @@ func TestMatchReleaseTrigger(t *testing.T) {
 		{rel(), prod, true}, {rel(), stage, true}, {rel("prod"), prod, true}, {rel("prod"), stage, false},
 		{rel("prod", "stage"), stage, true}, {rel(), act("git", "", `{"event":"PR_MERGED"}`), false},
 	} {
-		if got := matchTrigger(c.tr, c.ev, no); got != c.want {
+		if got := matchTrigger(c.tr, c.ev, no, func(v1.BoardStatusType) bool { return false }); got != c.want {
 			t.Errorf("%v on %s: %v", c.tr, c.ev.after, got)
 		}
 	}

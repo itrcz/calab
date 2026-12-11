@@ -7560,6 +7560,16 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   await win.getByTestId('rule-when').scrollIntoViewIfNeeded();
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-rules-release');
+  // CBF-299: «Изменён статус подзадачи» — the level every live subtask must reach; without one,
+  // any status change of a live subtask fires.
+  await win.getByTestId('rule-name').fill('Все подзадачи готовы → родителю Ready to Deploy');
+  await win.getByTestId('rule-trigger').selectOption('subtasksReached');
+  const level = win.getByTestId('rule-subtasks-level');
+  await expect(level.locator('option')).toHaveText(['Любой перевод подзадачи', 'Бэклог', 'К выполнению', 'В работе', 'Готово']);
+  await level.selectOption({ label: 'Готово' });
+  await win.getByTestId('rule-when').scrollIntoViewIfNeeded();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-rules-subtasks');
   await win.getByRole('dialog').getByRole('button', { name: 'Отмена' }).click();
   // The GitLab backlink: off by default, the title-visibility help, the address and a write-only token.
   await win.getByRole('tab', { name: 'Git' }).click();

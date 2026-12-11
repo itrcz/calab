@@ -20,6 +20,7 @@ func gitEntry(event, kind, target string) ruleEvent {
 
 func TestMatchGitTrigger(t *testing.T) {
 	no := func() bool { t.Fatal("checklist asked"); return false }
+	noLevel := func(v1.BoardStatusType) bool { t.Fatal("subtasks level asked"); return false }
 	const (
 		anyEv    = v1.RuleGitEvent_RULE_GIT_EVENT_UNSPECIFIED
 		opened   = v1.RuleGitEvent_RULE_GIT_EVENT_PR_OPENED
@@ -59,7 +60,7 @@ func TestMatchGitTrigger(t *testing.T) {
 		{"a branch without a filter", gitTrigger(branch), gitEntry("BRANCH_CREATED", "branch", ""), true},
 	}
 	for _, c := range cases {
-		if got := matchTrigger(c.trigger, c.ev, no); got != c.want {
+		if got := matchTrigger(c.trigger, c.ev, no, noLevel); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}

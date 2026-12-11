@@ -228,9 +228,15 @@ func (e *engine) board(id uuid.UUID) (*boardRules, error) {
 }
 
 // chain matches the events against the rules level by level: the events of depth d fire rules
-// whose changes are the events of depth d + 1.
+// whose changes are the events of depth d + 1. A "status" event of a live subtask also carries an
+// event for its live parent (kindSubtasks, CBF-299) at the same level.
 func (e *engine) chain(events []ruleEvent, depth int) error {
 	for ; len(events) > 0; depth++ {
+		parents, err := e.parentEvents(events)
+		if err != nil {
+			return err
+		}
+		events = append(events, parents...)
 		var next []ruleEvent
 		var order []uuid.UUID
 		by := map[uuid.UUID][]ruleEvent{}
@@ -250,9 +256,12 @@ func (e *engine) chain(events []ruleEvent, depth int) error {
 				continue
 			}
 			complete := e.checklistsDone(tid)
+			reached := e.subtasksReached(tid)
 			for i := range br.rules {
 				r := &br.rules[i]
-				j := slices.IndexFunc(evs, func(ev ruleEvent) bool { return ev.board == r.row.BoardID && matchTrigger(r.trigger, ev, complete) })
+				j := slices.IndexFunc(evs, func(ev ruleEvent) bool {
+					return ev.board == r.row.BoardID && matchTrigger(r.trigger, ev, complete, reached)
+				})
 				if j < 0 {
 					continue
 				}
@@ -290,6 +299,57 @@ func (e *engine) checklistsDone(task uuid.UUID) func() bool {
 			done = &ok
 		}
 		return *done
+	}
+}
+
+// parentEvents derives the kindSubtasks events (CBF-299) of one chain level: for every "status"
+// event of a live subtask with a live parent, the parent gets an event of the same change (the
+// actor is who changed the subtask). One query per level with a status change.
+func (e *engine) parentEvents(events []ruleEvent) ([]ruleEvent, error) {
+	by := map[uuid.UUID]ruleEvent{}
+	for _, ev := range events {
+		if ev.kind == "status" {
+			by[ev.task] = ev
+		}
+	}
+	if len(by) == 0 {
+		return nil, nil
+	}
+	ids := make([]uuid.UUID, 0, len(by))
+	for id := range by {
+		ids = append(ids, id)
+	}
+	rows, err := e.q.SubtaskParents(e.ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ruleEvent, 0, len(rows))
+	for _, r := range rows {
+		ev := by[r.SubtaskID]
+		out = append(out, ruleEvent{task: r.ParentID, board: r.BoardID, kind: kindSubtasks, actor: ev.actor,
+			after: map[string]any{"subtask_id": r.SubtaskID.String(), "status_id": str(ev.after, "status_id"),
+				"status_type": str(ev.after, "status_type")}})
+	}
+	return out, nil
+}
+
+// subtasksReached answers (once per level) whether every live subtask of the task that is not of
+// a cancelled type has reached the status type level, with at least one such subtask (CBF-299).
+func (e *engine) subtasksReached(task uuid.UUID) func(v1.BoardStatusType) bool {
+	cache := map[v1.BoardStatusType]bool{}
+	return func(level v1.BoardStatusType) bool {
+		if v, ok := cache[level]; ok {
+			return v
+		}
+		ok := false
+		if res, err := e.q.SubtasksReachedLevel(e.ctx, sqlc.SubtasksReachedLevelParams{TaskID: task,
+			Rank: statusTypeRank(level)}); err != nil {
+			slog.WarnContext(e.ctx, "boards: subtasks level check", "task", task, "err", err)
+		} else {
+			ok = res != nil && *res
+		}
+		cache[level] = ok
+		return ok
 	}
 }
 

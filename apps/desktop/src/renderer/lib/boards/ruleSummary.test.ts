@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import {
   BoardRuleSchema,
+  BoardStatusType,
   RuleActionSchema,
   RuleAssigneesMode,
   RuleGitEvent,
@@ -43,6 +44,8 @@ describe('triggerText', () => {
     expect(triggerText(trg({ case: 'dueIn', value: { days: 0 } } as RuleTrigger['kind']), ctx)).toBe('срок сегодня');
     expect(triggerText(trg({ case: 'overdue', value: { days: 3 } } as RuleTrigger['kind']), ctx)).toBe('просрочена на 3 дн.');
     expect(triggerText(trg({ case: 'stale', value: { days: 14 } } as RuleTrigger['kind']), ctx)).toBe('без движения 14 дн.');
+    expect(triggerText(trg({ case: 'subtasksReached', value: { statusType: BoardStatusType.COMPLETED } } as RuleTrigger['kind']), ctx)).toBe('все подзадачи достигли «Готово»');
+    expect(triggerText(trg({ case: 'subtasksReached', value: {} } as RuleTrigger['kind']), ctx)).toBe('изменён статус подзадачи');
     expect(triggerText(undefined, ctx)).toBe('—');
   });
 

@@ -279,6 +279,7 @@ type RuleTrigger struct {
 	//	*RuleTrigger_Overdue_
 	//	*RuleTrigger_Stale_
 	//	*RuleTrigger_Release_
+	//	*RuleTrigger_SubtasksReached_
 	Kind          isRuleTrigger_Kind `protobuf_oneof:"kind"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -438,6 +439,15 @@ func (x *RuleTrigger) GetRelease() *RuleTrigger_Release {
 	return nil
 }
 
+func (x *RuleTrigger) GetSubtasksReached() *RuleTrigger_SubtasksReached {
+	if x != nil {
+		if x, ok := x.Kind.(*RuleTrigger_SubtasksReached_); ok {
+			return x.SubtasksReached
+		}
+	}
+	return nil
+}
+
 type isRuleTrigger_Kind interface {
 	isRuleTrigger_Kind()
 }
@@ -494,6 +504,10 @@ type RuleTrigger_Release_ struct {
 	Release *RuleTrigger_Release `protobuf:"bytes,13,opt,name=release,proto3,oneof"`
 }
 
+type RuleTrigger_SubtasksReached_ struct {
+	SubtasksReached *RuleTrigger_SubtasksReached `protobuf:"bytes,14,opt,name=subtasks_reached,json=subtasksReached,proto3,oneof"`
+}
+
 func (*RuleTrigger_TaskCreated_) isRuleTrigger_Kind() {}
 
 func (*RuleTrigger_StatusChanged_) isRuleTrigger_Kind() {}
@@ -519,6 +533,8 @@ func (*RuleTrigger_Overdue_) isRuleTrigger_Kind() {}
 func (*RuleTrigger_Stale_) isRuleTrigger_Kind() {}
 
 func (*RuleTrigger_Release_) isRuleTrigger_Kind() {}
+
+func (*RuleTrigger_SubtasksReached_) isRuleTrigger_Kind() {}
 
 // What a rule does. Templates (≤ 2000 characters) may use {key} {title} {status} {actor}
 // {assignees} {due} {url}; a Git trigger adds {pr_url} {pr_number} {pr_title} {branch}
@@ -2804,6 +2820,54 @@ func (x *RuleTrigger_Release) GetEnvironments() []string {
 	return nil
 }
 
+// The status of a live subtask of the task changed (CBF-299): fires on the parent task, in the
+// same transaction. status_type: every live subtask that is not of a cancelled type has
+// reached the level (backlog < unstarted < started < completed); UNSPECIFIED = any status
+// change of a live subtask. Needs SUBTASKS.
+type RuleTrigger_SubtasksReached struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StatusType    BoardStatusType        `protobuf:"varint,1,opt,name=status_type,json=statusType,proto3,enum=calaba.v1.BoardStatusType" json:"status_type,omitempty"` // UNSPECIFIED = any status change of a live subtask
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RuleTrigger_SubtasksReached) Reset() {
+	*x = RuleTrigger_SubtasksReached{}
+	mi := &file_calaba_v1_automations_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RuleTrigger_SubtasksReached) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RuleTrigger_SubtasksReached) ProtoMessage() {}
+
+func (x *RuleTrigger_SubtasksReached) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_automations_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RuleTrigger_SubtasksReached.ProtoReflect.Descriptor instead.
+func (*RuleTrigger_SubtasksReached) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_automations_proto_rawDescGZIP(), []int{0, 13}
+}
+
+func (x *RuleTrigger_SubtasksReached) GetStatusType() BoardStatusType {
+	if x != nil {
+		return x.StatusType
+	}
+	return BoardStatusType_BOARD_STATUS_TYPE_UNSPECIFIED
+}
+
 // Through the same path as PATCH /tasks/{id}: the approval gate applies.
 type RuleAction_SetStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2814,7 +2878,7 @@ type RuleAction_SetStatus struct {
 
 func (x *RuleAction_SetStatus) Reset() {
 	*x = RuleAction_SetStatus{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[34]
+	mi := &file_calaba_v1_automations_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2826,7 +2890,7 @@ func (x *RuleAction_SetStatus) String() string {
 func (*RuleAction_SetStatus) ProtoMessage() {}
 
 func (x *RuleAction_SetStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[34]
+	mi := &file_calaba_v1_automations_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2861,7 +2925,7 @@ type RuleAction_SetAssignees struct {
 
 func (x *RuleAction_SetAssignees) Reset() {
 	*x = RuleAction_SetAssignees{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[35]
+	mi := &file_calaba_v1_automations_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2873,7 +2937,7 @@ func (x *RuleAction_SetAssignees) String() string {
 func (*RuleAction_SetAssignees) ProtoMessage() {}
 
 func (x *RuleAction_SetAssignees) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[35]
+	mi := &file_calaba_v1_automations_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2927,7 +2991,7 @@ type RuleAction_SetLabels struct {
 
 func (x *RuleAction_SetLabels) Reset() {
 	*x = RuleAction_SetLabels{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[36]
+	mi := &file_calaba_v1_automations_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2939,7 +3003,7 @@ func (x *RuleAction_SetLabels) String() string {
 func (*RuleAction_SetLabels) ProtoMessage() {}
 
 func (x *RuleAction_SetLabels) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[36]
+	mi := &file_calaba_v1_automations_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2978,7 +3042,7 @@ type RuleAction_SetPriority struct {
 
 func (x *RuleAction_SetPriority) Reset() {
 	*x = RuleAction_SetPriority{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[37]
+	mi := &file_calaba_v1_automations_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2990,7 +3054,7 @@ func (x *RuleAction_SetPriority) String() string {
 func (*RuleAction_SetPriority) ProtoMessage() {}
 
 func (x *RuleAction_SetPriority) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[37]
+	mi := &file_calaba_v1_automations_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3024,7 +3088,7 @@ type RuleAction_SetDue struct {
 
 func (x *RuleAction_SetDue) Reset() {
 	*x = RuleAction_SetDue{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[38]
+	mi := &file_calaba_v1_automations_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3036,7 +3100,7 @@ func (x *RuleAction_SetDue) String() string {
 func (*RuleAction_SetDue) ProtoMessage() {}
 
 func (x *RuleAction_SetDue) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[38]
+	mi := &file_calaba_v1_automations_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3077,7 +3141,7 @@ type RuleAction_SetApprovers struct {
 
 func (x *RuleAction_SetApprovers) Reset() {
 	*x = RuleAction_SetApprovers{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[39]
+	mi := &file_calaba_v1_automations_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3089,7 +3153,7 @@ func (x *RuleAction_SetApprovers) String() string {
 func (*RuleAction_SetApprovers) ProtoMessage() {}
 
 func (x *RuleAction_SetApprovers) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[39]
+	mi := &file_calaba_v1_automations_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3129,7 +3193,7 @@ type RuleAction_AddChecklist struct {
 
 func (x *RuleAction_AddChecklist) Reset() {
 	*x = RuleAction_AddChecklist{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[40]
+	mi := &file_calaba_v1_automations_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3141,7 +3205,7 @@ func (x *RuleAction_AddChecklist) String() string {
 func (*RuleAction_AddChecklist) ProtoMessage() {}
 
 func (x *RuleAction_AddChecklist) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[40]
+	mi := &file_calaba_v1_automations_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3181,7 +3245,7 @@ type RuleAction_Comment struct {
 
 func (x *RuleAction_Comment) Reset() {
 	*x = RuleAction_Comment{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[41]
+	mi := &file_calaba_v1_automations_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3193,7 +3257,7 @@ func (x *RuleAction_Comment) String() string {
 func (*RuleAction_Comment) ProtoMessage() {}
 
 func (x *RuleAction_Comment) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[41]
+	mi := &file_calaba_v1_automations_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3228,7 +3292,7 @@ type RuleAction_NotifyRoom struct {
 
 func (x *RuleAction_NotifyRoom) Reset() {
 	*x = RuleAction_NotifyRoom{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[42]
+	mi := &file_calaba_v1_automations_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3240,7 +3304,7 @@ func (x *RuleAction_NotifyRoom) String() string {
 func (*RuleAction_NotifyRoom) ProtoMessage() {}
 
 func (x *RuleAction_NotifyRoom) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[42]
+	mi := &file_calaba_v1_automations_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3281,7 +3345,7 @@ type RuleAction_NotifyDm struct {
 
 func (x *RuleAction_NotifyDm) Reset() {
 	*x = RuleAction_NotifyDm{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[43]
+	mi := &file_calaba_v1_automations_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3293,7 +3357,7 @@ func (x *RuleAction_NotifyDm) String() string {
 func (*RuleAction_NotifyDm) ProtoMessage() {}
 
 func (x *RuleAction_NotifyDm) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[43]
+	mi := &file_calaba_v1_automations_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3333,7 +3397,7 @@ type RuleAction_CreateSubtasks struct {
 
 func (x *RuleAction_CreateSubtasks) Reset() {
 	*x = RuleAction_CreateSubtasks{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[44]
+	mi := &file_calaba_v1_automations_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3345,7 +3409,7 @@ func (x *RuleAction_CreateSubtasks) String() string {
 func (*RuleAction_CreateSubtasks) ProtoMessage() {}
 
 func (x *RuleAction_CreateSubtasks) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[44]
+	mi := &file_calaba_v1_automations_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3376,7 +3440,7 @@ type RuleAction_Archive struct {
 
 func (x *RuleAction_Archive) Reset() {
 	*x = RuleAction_Archive{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[45]
+	mi := &file_calaba_v1_automations_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3388,7 +3452,7 @@ func (x *RuleAction_Archive) String() string {
 func (*RuleAction_Archive) ProtoMessage() {}
 
 func (x *RuleAction_Archive) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[45]
+	mi := &file_calaba_v1_automations_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3415,7 +3479,7 @@ type RuleTestResponse_Action struct {
 
 func (x *RuleTestResponse_Action) Reset() {
 	*x = RuleTestResponse_Action{}
-	mi := &file_calaba_v1_automations_proto_msgTypes[46]
+	mi := &file_calaba_v1_automations_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3427,7 +3491,7 @@ func (x *RuleTestResponse_Action) String() string {
 func (*RuleTestResponse_Action) ProtoMessage() {}
 
 func (x *RuleTestResponse_Action) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_automations_proto_msgTypes[46]
+	mi := &file_calaba_v1_automations_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3468,7 +3532,7 @@ var File_calaba_v1_automations_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_automations_proto_rawDesc = "" +
 	"\n" +
-	"\x1bcalaba/v1/automations.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\"\xaf\r\n" +
+	"\x1bcalaba/v1/automations.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\"\xd4\x0e\n" +
 	"\vRuleTrigger\x12G\n" +
 	"\ftask_created\x18\x01 \x01(\v2\".calaba.v1.RuleTrigger.TaskCreatedH\x00R\vtaskCreated\x12M\n" +
 	"\x0estatus_changed\x18\x02 \x01(\v2$.calaba.v1.RuleTrigger.StatusChangedH\x00R\rstatusChanged\x12S\n" +
@@ -3483,7 +3547,8 @@ const file_calaba_v1_automations_proto_rawDesc = "" +
 	" \x01(\v2\x1c.calaba.v1.RuleTrigger.DueInH\x00R\x05dueIn\x12:\n" +
 	"\aoverdue\x18\v \x01(\v2\x1e.calaba.v1.RuleTrigger.OverdueH\x00R\aoverdue\x124\n" +
 	"\x05stale\x18\f \x01(\v2\x1c.calaba.v1.RuleTrigger.StaleH\x00R\x05stale\x12:\n" +
-	"\arelease\x18\r \x01(\v2\x1e.calaba.v1.RuleTrigger.ReleaseH\x00R\arelease\x1a\r\n" +
+	"\arelease\x18\r \x01(\v2\x1e.calaba.v1.RuleTrigger.ReleaseH\x00R\arelease\x12S\n" +
+	"\x10subtasks_reached\x18\x0e \x01(\v2&.calaba.v1.RuleTrigger.SubtasksReachedH\x00R\x0fsubtasksReached\x1a\r\n" +
 	"\vTaskCreated\x1a\x8c\x01\n" +
 	"\rStatusChanged\x12 \n" +
 	"\fto_status_id\x18\x01 \x01(\tR\n" +
@@ -3515,7 +3580,10 @@ const file_calaba_v1_automations_proto_rawDesc = "" +
 	"\x05Stale\x12\x12\n" +
 	"\x04days\x18\x01 \x01(\rR\x04days\x1a-\n" +
 	"\aRelease\x12\"\n" +
-	"\fenvironments\x18\x01 \x03(\tR\fenvironmentsB\x06\n" +
+	"\fenvironments\x18\x01 \x03(\tR\fenvironments\x1aN\n" +
+	"\x0fSubtasksReached\x12;\n" +
+	"\vstatus_type\x18\x01 \x01(\x0e2\x1a.calaba.v1.BoardStatusTypeR\n" +
+	"statusTypeB\x06\n" +
 	"\x04kind\"\xe5\f\n" +
 	"\n" +
 	"RuleAction\x12@\n" +
@@ -3757,7 +3825,7 @@ func file_calaba_v1_automations_proto_rawDescGZIP() []byte {
 }
 
 var file_calaba_v1_automations_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_calaba_v1_automations_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
+var file_calaba_v1_automations_proto_msgTypes = make([]protoimpl.MessageInfo, 48)
 var file_calaba_v1_automations_proto_goTypes = []any{
 	(RuleGitEvent)(0),                      // 0: calaba.v1.RuleGitEvent
 	(RuleAssigneesMode)(0),                 // 1: calaba.v1.RuleAssigneesMode
@@ -3797,25 +3865,26 @@ var file_calaba_v1_automations_proto_goTypes = []any{
 	(*RuleTrigger_Overdue)(nil),            // 35: calaba.v1.RuleTrigger.Overdue
 	(*RuleTrigger_Stale)(nil),              // 36: calaba.v1.RuleTrigger.Stale
 	(*RuleTrigger_Release)(nil),            // 37: calaba.v1.RuleTrigger.Release
-	(*RuleAction_SetStatus)(nil),           // 38: calaba.v1.RuleAction.SetStatus
-	(*RuleAction_SetAssignees)(nil),        // 39: calaba.v1.RuleAction.SetAssignees
-	(*RuleAction_SetLabels)(nil),           // 40: calaba.v1.RuleAction.SetLabels
-	(*RuleAction_SetPriority)(nil),         // 41: calaba.v1.RuleAction.SetPriority
-	(*RuleAction_SetDue)(nil),              // 42: calaba.v1.RuleAction.SetDue
-	(*RuleAction_SetApprovers)(nil),        // 43: calaba.v1.RuleAction.SetApprovers
-	(*RuleAction_AddChecklist)(nil),        // 44: calaba.v1.RuleAction.AddChecklist
-	(*RuleAction_Comment)(nil),             // 45: calaba.v1.RuleAction.Comment
-	(*RuleAction_NotifyRoom)(nil),          // 46: calaba.v1.RuleAction.NotifyRoom
-	(*RuleAction_NotifyDm)(nil),            // 47: calaba.v1.RuleAction.NotifyDm
-	(*RuleAction_CreateSubtasks)(nil),      // 48: calaba.v1.RuleAction.CreateSubtasks
-	(*RuleAction_Archive)(nil),             // 49: calaba.v1.RuleAction.Archive
-	(*RuleTestResponse_Action)(nil),        // 50: calaba.v1.RuleTestResponse.Action
-	(*TaskFilter)(nil),                     // 51: calaba.v1.TaskFilter
-	(*timestamppb.Timestamp)(nil),          // 52: google.protobuf.Timestamp
-	(GitProvider)(0),                       // 53: calaba.v1.GitProvider
-	(BoardStatusType)(0),                   // 54: calaba.v1.BoardStatusType
-	(TaskApprovalState)(0),                 // 55: calaba.v1.TaskApprovalState
-	(TaskPriority)(0),                      // 56: calaba.v1.TaskPriority
+	(*RuleTrigger_SubtasksReached)(nil),    // 38: calaba.v1.RuleTrigger.SubtasksReached
+	(*RuleAction_SetStatus)(nil),           // 39: calaba.v1.RuleAction.SetStatus
+	(*RuleAction_SetAssignees)(nil),        // 40: calaba.v1.RuleAction.SetAssignees
+	(*RuleAction_SetLabels)(nil),           // 41: calaba.v1.RuleAction.SetLabels
+	(*RuleAction_SetPriority)(nil),         // 42: calaba.v1.RuleAction.SetPriority
+	(*RuleAction_SetDue)(nil),              // 43: calaba.v1.RuleAction.SetDue
+	(*RuleAction_SetApprovers)(nil),        // 44: calaba.v1.RuleAction.SetApprovers
+	(*RuleAction_AddChecklist)(nil),        // 45: calaba.v1.RuleAction.AddChecklist
+	(*RuleAction_Comment)(nil),             // 46: calaba.v1.RuleAction.Comment
+	(*RuleAction_NotifyRoom)(nil),          // 47: calaba.v1.RuleAction.NotifyRoom
+	(*RuleAction_NotifyDm)(nil),            // 48: calaba.v1.RuleAction.NotifyDm
+	(*RuleAction_CreateSubtasks)(nil),      // 49: calaba.v1.RuleAction.CreateSubtasks
+	(*RuleAction_Archive)(nil),             // 50: calaba.v1.RuleAction.Archive
+	(*RuleTestResponse_Action)(nil),        // 51: calaba.v1.RuleTestResponse.Action
+	(*TaskFilter)(nil),                     // 52: calaba.v1.TaskFilter
+	(*timestamppb.Timestamp)(nil),          // 53: google.protobuf.Timestamp
+	(GitProvider)(0),                       // 54: calaba.v1.GitProvider
+	(BoardStatusType)(0),                   // 55: calaba.v1.BoardStatusType
+	(TaskApprovalState)(0),                 // 56: calaba.v1.TaskApprovalState
+	(TaskPriority)(0),                      // 57: calaba.v1.TaskPriority
 }
 var file_calaba_v1_automations_proto_depIdxs = []int32{
 	25, // 0: calaba.v1.RuleTrigger.task_created:type_name -> calaba.v1.RuleTrigger.TaskCreated
@@ -3831,58 +3900,60 @@ var file_calaba_v1_automations_proto_depIdxs = []int32{
 	35, // 10: calaba.v1.RuleTrigger.overdue:type_name -> calaba.v1.RuleTrigger.Overdue
 	36, // 11: calaba.v1.RuleTrigger.stale:type_name -> calaba.v1.RuleTrigger.Stale
 	37, // 12: calaba.v1.RuleTrigger.release:type_name -> calaba.v1.RuleTrigger.Release
-	38, // 13: calaba.v1.RuleAction.set_status:type_name -> calaba.v1.RuleAction.SetStatus
-	39, // 14: calaba.v1.RuleAction.set_assignees:type_name -> calaba.v1.RuleAction.SetAssignees
-	40, // 15: calaba.v1.RuleAction.set_labels:type_name -> calaba.v1.RuleAction.SetLabels
-	41, // 16: calaba.v1.RuleAction.set_priority:type_name -> calaba.v1.RuleAction.SetPriority
-	42, // 17: calaba.v1.RuleAction.set_due:type_name -> calaba.v1.RuleAction.SetDue
-	43, // 18: calaba.v1.RuleAction.set_approvers:type_name -> calaba.v1.RuleAction.SetApprovers
-	44, // 19: calaba.v1.RuleAction.add_checklist:type_name -> calaba.v1.RuleAction.AddChecklist
-	45, // 20: calaba.v1.RuleAction.comment:type_name -> calaba.v1.RuleAction.Comment
-	46, // 21: calaba.v1.RuleAction.notify_room:type_name -> calaba.v1.RuleAction.NotifyRoom
-	47, // 22: calaba.v1.RuleAction.notify_dm:type_name -> calaba.v1.RuleAction.NotifyDm
-	48, // 23: calaba.v1.RuleAction.create_subtasks:type_name -> calaba.v1.RuleAction.CreateSubtasks
-	49, // 24: calaba.v1.RuleAction.archive:type_name -> calaba.v1.RuleAction.Archive
-	4,  // 25: calaba.v1.BoardRule.trigger:type_name -> calaba.v1.RuleTrigger
-	51, // 26: calaba.v1.BoardRule.condition:type_name -> calaba.v1.TaskFilter
-	5,  // 27: calaba.v1.BoardRule.actions:type_name -> calaba.v1.RuleAction
-	52, // 28: calaba.v1.BoardRule.created_at:type_name -> google.protobuf.Timestamp
-	52, // 29: calaba.v1.BoardRule.updated_at:type_name -> google.protobuf.Timestamp
-	52, // 30: calaba.v1.BoardRule.last_run_at:type_name -> google.protobuf.Timestamp
-	6,  // 31: calaba.v1.ListBoardRulesResponse.rules:type_name -> calaba.v1.BoardRule
-	4,  // 32: calaba.v1.CreateBoardRuleRequest.trigger:type_name -> calaba.v1.RuleTrigger
-	51, // 33: calaba.v1.CreateBoardRuleRequest.condition:type_name -> calaba.v1.TaskFilter
-	5,  // 34: calaba.v1.CreateBoardRuleRequest.actions:type_name -> calaba.v1.RuleAction
-	4,  // 35: calaba.v1.UpdateBoardRuleRequest.trigger:type_name -> calaba.v1.RuleTrigger
-	51, // 36: calaba.v1.UpdateBoardRuleRequest.condition:type_name -> calaba.v1.TaskFilter
-	5,  // 37: calaba.v1.UpdateBoardRuleRequest.actions:type_name -> calaba.v1.RuleAction
-	6,  // 38: calaba.v1.BoardRuleResponse.rule:type_name -> calaba.v1.BoardRule
-	50, // 39: calaba.v1.RuleTestResponse.actions:type_name -> calaba.v1.RuleTestResponse.Action
-	52, // 40: calaba.v1.RuleRun.created_at:type_name -> google.protobuf.Timestamp
-	13, // 41: calaba.v1.ListRuleRunsResponse.runs:type_name -> calaba.v1.RuleRun
-	53, // 42: calaba.v1.BoardGit.provider:type_name -> calaba.v1.GitProvider
-	52, // 43: calaba.v1.BoardGit.last_event_at:type_name -> google.protobuf.Timestamp
-	52, // 44: calaba.v1.BoardGit.created_at:type_name -> google.protobuf.Timestamp
-	53, // 45: calaba.v1.SetBoardGitRequest.provider:type_name -> calaba.v1.GitProvider
-	15, // 46: calaba.v1.BoardGitResponse.git:type_name -> calaba.v1.BoardGit
-	52, // 47: calaba.v1.BoardRelease.created_at:type_name -> google.protobuf.Timestamp
-	52, // 48: calaba.v1.BoardRelease.updated_at:type_name -> google.protobuf.Timestamp
-	19, // 49: calaba.v1.BoardReleaseResponse.release:type_name -> calaba.v1.BoardRelease
-	19, // 50: calaba.v1.ListBoardReleasesResponse.releases:type_name -> calaba.v1.BoardRelease
-	6,  // 51: calaba.v1.BoardRuleUpdate.rule:type_name -> calaba.v1.BoardRule
-	54, // 52: calaba.v1.RuleTrigger.StatusChanged.to_type:type_name -> calaba.v1.BoardStatusType
-	55, // 53: calaba.v1.RuleTrigger.ApprovalChanged.state:type_name -> calaba.v1.TaskApprovalState
-	56, // 54: calaba.v1.RuleTrigger.PriorityChanged.to_priority:type_name -> calaba.v1.TaskPriority
-	0,  // 55: calaba.v1.RuleTrigger.Git.event:type_name -> calaba.v1.RuleGitEvent
-	1,  // 56: calaba.v1.RuleAction.SetAssignees.mode:type_name -> calaba.v1.RuleAssigneesMode
-	2,  // 57: calaba.v1.RuleAction.SetAssignees.special:type_name -> calaba.v1.RuleSpecialUser
-	56, // 58: calaba.v1.RuleAction.SetPriority.priority:type_name -> calaba.v1.TaskPriority
-	3,  // 59: calaba.v1.RuleAction.NotifyDm.to:type_name -> calaba.v1.RuleRecipients
-	60, // [60:60] is the sub-list for method output_type
-	60, // [60:60] is the sub-list for method input_type
-	60, // [60:60] is the sub-list for extension type_name
-	60, // [60:60] is the sub-list for extension extendee
-	0,  // [0:60] is the sub-list for field type_name
+	38, // 13: calaba.v1.RuleTrigger.subtasks_reached:type_name -> calaba.v1.RuleTrigger.SubtasksReached
+	39, // 14: calaba.v1.RuleAction.set_status:type_name -> calaba.v1.RuleAction.SetStatus
+	40, // 15: calaba.v1.RuleAction.set_assignees:type_name -> calaba.v1.RuleAction.SetAssignees
+	41, // 16: calaba.v1.RuleAction.set_labels:type_name -> calaba.v1.RuleAction.SetLabels
+	42, // 17: calaba.v1.RuleAction.set_priority:type_name -> calaba.v1.RuleAction.SetPriority
+	43, // 18: calaba.v1.RuleAction.set_due:type_name -> calaba.v1.RuleAction.SetDue
+	44, // 19: calaba.v1.RuleAction.set_approvers:type_name -> calaba.v1.RuleAction.SetApprovers
+	45, // 20: calaba.v1.RuleAction.add_checklist:type_name -> calaba.v1.RuleAction.AddChecklist
+	46, // 21: calaba.v1.RuleAction.comment:type_name -> calaba.v1.RuleAction.Comment
+	47, // 22: calaba.v1.RuleAction.notify_room:type_name -> calaba.v1.RuleAction.NotifyRoom
+	48, // 23: calaba.v1.RuleAction.notify_dm:type_name -> calaba.v1.RuleAction.NotifyDm
+	49, // 24: calaba.v1.RuleAction.create_subtasks:type_name -> calaba.v1.RuleAction.CreateSubtasks
+	50, // 25: calaba.v1.RuleAction.archive:type_name -> calaba.v1.RuleAction.Archive
+	4,  // 26: calaba.v1.BoardRule.trigger:type_name -> calaba.v1.RuleTrigger
+	52, // 27: calaba.v1.BoardRule.condition:type_name -> calaba.v1.TaskFilter
+	5,  // 28: calaba.v1.BoardRule.actions:type_name -> calaba.v1.RuleAction
+	53, // 29: calaba.v1.BoardRule.created_at:type_name -> google.protobuf.Timestamp
+	53, // 30: calaba.v1.BoardRule.updated_at:type_name -> google.protobuf.Timestamp
+	53, // 31: calaba.v1.BoardRule.last_run_at:type_name -> google.protobuf.Timestamp
+	6,  // 32: calaba.v1.ListBoardRulesResponse.rules:type_name -> calaba.v1.BoardRule
+	4,  // 33: calaba.v1.CreateBoardRuleRequest.trigger:type_name -> calaba.v1.RuleTrigger
+	52, // 34: calaba.v1.CreateBoardRuleRequest.condition:type_name -> calaba.v1.TaskFilter
+	5,  // 35: calaba.v1.CreateBoardRuleRequest.actions:type_name -> calaba.v1.RuleAction
+	4,  // 36: calaba.v1.UpdateBoardRuleRequest.trigger:type_name -> calaba.v1.RuleTrigger
+	52, // 37: calaba.v1.UpdateBoardRuleRequest.condition:type_name -> calaba.v1.TaskFilter
+	5,  // 38: calaba.v1.UpdateBoardRuleRequest.actions:type_name -> calaba.v1.RuleAction
+	6,  // 39: calaba.v1.BoardRuleResponse.rule:type_name -> calaba.v1.BoardRule
+	51, // 40: calaba.v1.RuleTestResponse.actions:type_name -> calaba.v1.RuleTestResponse.Action
+	53, // 41: calaba.v1.RuleRun.created_at:type_name -> google.protobuf.Timestamp
+	13, // 42: calaba.v1.ListRuleRunsResponse.runs:type_name -> calaba.v1.RuleRun
+	54, // 43: calaba.v1.BoardGit.provider:type_name -> calaba.v1.GitProvider
+	53, // 44: calaba.v1.BoardGit.last_event_at:type_name -> google.protobuf.Timestamp
+	53, // 45: calaba.v1.BoardGit.created_at:type_name -> google.protobuf.Timestamp
+	54, // 46: calaba.v1.SetBoardGitRequest.provider:type_name -> calaba.v1.GitProvider
+	15, // 47: calaba.v1.BoardGitResponse.git:type_name -> calaba.v1.BoardGit
+	53, // 48: calaba.v1.BoardRelease.created_at:type_name -> google.protobuf.Timestamp
+	53, // 49: calaba.v1.BoardRelease.updated_at:type_name -> google.protobuf.Timestamp
+	19, // 50: calaba.v1.BoardReleaseResponse.release:type_name -> calaba.v1.BoardRelease
+	19, // 51: calaba.v1.ListBoardReleasesResponse.releases:type_name -> calaba.v1.BoardRelease
+	6,  // 52: calaba.v1.BoardRuleUpdate.rule:type_name -> calaba.v1.BoardRule
+	55, // 53: calaba.v1.RuleTrigger.StatusChanged.to_type:type_name -> calaba.v1.BoardStatusType
+	56, // 54: calaba.v1.RuleTrigger.ApprovalChanged.state:type_name -> calaba.v1.TaskApprovalState
+	57, // 55: calaba.v1.RuleTrigger.PriorityChanged.to_priority:type_name -> calaba.v1.TaskPriority
+	0,  // 56: calaba.v1.RuleTrigger.Git.event:type_name -> calaba.v1.RuleGitEvent
+	55, // 57: calaba.v1.RuleTrigger.SubtasksReached.status_type:type_name -> calaba.v1.BoardStatusType
+	1,  // 58: calaba.v1.RuleAction.SetAssignees.mode:type_name -> calaba.v1.RuleAssigneesMode
+	2,  // 59: calaba.v1.RuleAction.SetAssignees.special:type_name -> calaba.v1.RuleSpecialUser
+	57, // 60: calaba.v1.RuleAction.SetPriority.priority:type_name -> calaba.v1.TaskPriority
+	3,  // 61: calaba.v1.RuleAction.NotifyDm.to:type_name -> calaba.v1.RuleRecipients
+	62, // [62:62] is the sub-list for method output_type
+	62, // [62:62] is the sub-list for method input_type
+	62, // [62:62] is the sub-list for extension type_name
+	62, // [62:62] is the sub-list for extension extendee
+	0,  // [0:62] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_automations_proto_init() }
@@ -3905,6 +3976,7 @@ func file_calaba_v1_automations_proto_init() {
 		(*RuleTrigger_Overdue_)(nil),
 		(*RuleTrigger_Stale_)(nil),
 		(*RuleTrigger_Release_)(nil),
+		(*RuleTrigger_SubtasksReached_)(nil),
 	}
 	file_calaba_v1_automations_proto_msgTypes[1].OneofWrappers = []any{
 		(*RuleAction_SetStatus_)(nil),
@@ -3930,7 +4002,7 @@ func file_calaba_v1_automations_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_automations_proto_rawDesc), len(file_calaba_v1_automations_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   47,
+			NumMessages:   48,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

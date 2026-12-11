@@ -948,6 +948,67 @@ func (q *Queries) SetBoardRulePosition(ctx context.Context, arg SetBoardRulePosi
 	return err
 }
 
+const subtaskParents = `-- name: SubtaskParents :many
+SELECT s.id AS subtask_id, p.id AS parent_id, p.board_id
+FROM tasks s JOIN tasks p ON p.id = s.parent_id
+WHERE s.id = ANY($1::uuid[]) AND s.archived_at IS NULL AND p.archived_at IS NULL
+`
+
+type SubtaskParentsRow struct {
+	SubtaskID uuid.UUID
+	ParentID  uuid.UUID
+	BoardID   uuid.UUID
+}
+
+// The live parents of these live subtasks (the subtasks_reached trigger, CBF-299): the parent's
+// rules see an event of the subtask's status change.
+func (q *Queries) SubtaskParents(ctx context.Context, taskIds []uuid.UUID) ([]SubtaskParentsRow, error) {
+	rows, err := q.db.Query(ctx, subtaskParents, taskIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SubtaskParentsRow{}
+	for rows.Next() {
+		var i SubtaskParentsRow
+		if err := rows.Scan(&i.SubtaskID, &i.ParentID, &i.BoardID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const subtasksReachedLevel = `-- name: SubtasksReachedLevel :one
+SELECT EXISTS (
+    SELECT 1 FROM tasks s JOIN board_statuses st ON st.id = s.status_id
+    WHERE s.parent_id = $1::uuid AND s.archived_at IS NULL AND st.type <> 'cancelled'
+) AND NOT EXISTS (
+    SELECT 1 FROM tasks s JOIN board_statuses st ON st.id = s.status_id
+    WHERE s.parent_id = $1::uuid AND s.archived_at IS NULL AND st.type <> 'cancelled'
+      AND CASE st.type WHEN 'backlog' THEN 1 WHEN 'unstarted' THEN 2 WHEN 'started' THEN 3 ELSE 4 END
+          < $2::integer
+) AS ok
+`
+
+type SubtasksReachedLevelParams struct {
+	TaskID uuid.UUID
+	Rank   int32
+}
+
+// Whether the task has at least one live subtask that is not of a cancelled type, and every such
+// subtask is at or above the status type rank (1 backlog, 2 unstarted, 3 started, 4 completed) —
+// the level check of the subtasks_reached trigger (CBF-299).
+func (q *Queries) SubtasksReachedLevel(ctx context.Context, arg SubtasksReachedLevelParams) (*bool, error) {
+	row := q.db.QueryRow(ctx, subtasksReachedLevel, arg.TaskID, arg.Rank)
+	var ok *bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
 const trimRuleRuns = `-- name: TrimRuleRuns :execrows
 DELETE FROM board_rule_runs WHERE id IN (
     SELECT x.id FROM (
