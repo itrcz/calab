@@ -1,0 +1,37 @@
+import type { ruWikiComments } from '../ru/wikiComments';
+import type { DictShape } from '../types';
+
+/** 维基页面内联评论（CBF-302）。键与占位符与 ru/wikiComments.ts 相同。 */
+export const zhCNWikiComments: DictShape<typeof ruWikiComments> = {
+  'wikiComments.add': '评论',
+  'wikiComments.header': { other: '评论：{n}' },
+  'wikiComments.screen': '页面评论',
+  'wikiComments.thread': '评论话题',
+  'wikiComments.showResolved': '显示已解决',
+  'wikiComments.loading': '加载中…',
+  'wikiComments.loadFailed': '无法加载评论',
+  'wikiComments.empty': '暂无评论 — 选中文字并点击「评论」',
+  'wikiComments.emptyBody': '（空）',
+  'wikiComments.replies': { other: '{n} 条回复' },
+  'wikiComments.rangeGone': '原文已删除',
+  'wikiComments.me': '我',
+  'wikiComments.formerAuthor': '已注销用户',
+  'wikiComments.newThread': '评论',
+  'wikiComments.newPlaceholder': '新评论 — @ 提及',
+  'wikiComments.replyPlaceholder': '回复 — @ 提及',
+  'wikiComments.resolved': '已解决',
+  'wikiComments.resolve': '解决',
+  'wikiComments.reopen': '重新打开',
+  'wikiComments.deleteTitle': '删除评论？',
+  'wikiComments.deleteText': '评论将对所有人消失。',
+  'wikiComments.gone': '评论已删除或不可用',
+  'wikiComments.tooManyMentions': '最多 {n} 个提及',
+  'wikiComments.err.create': '无法发送评论',
+  'wikiComments.err.edit': '无法编辑评论',
+  'wikiComments.err.resolve': '无法更改话题状态',
+  'wikiComments.err.delete': '无法删除评论',
+  'wikiComments.notice.title': '维基「{page}」',
+  'wikiComments.notice.mentioned': '{name} 在评论中提到了你',
+  'wikiComments.notice.reply': '{name} 回复了你的话题',
+  'wikiComments.notice.resolved': '{name} 解决了你的话题',
+};

@@ -87,6 +87,7 @@ import { onDiskItemRemove, onDiskItemUpsert, onWorkspaceStorage } from './disk';
 import { useDisk } from '../stores/disk';
 import { onWikiPageNotice, onWikiPageRemove, onWikiSubscribersUpdate, onWikiPageUpsert } from './wiki';
 import { onCanvasItemRemove, onCanvasItemUpsert, resyncCanvasTree } from './canvas';
+import { forgetWikiComments, onWikiPageCommentNotice, onWikiPageCommentsUpdate, resyncWikiComments } from './wikiComments';
 import { onCanvasCommentDelete, onCanvasCommentMention, onCanvasCommentUpsert, resyncCanvasComments } from './canvasComments';
 import { restoreSectionOnBoot } from '../features/shell/sectionNav';
 import { armNavHistory } from './navHistory';
@@ -226,6 +227,8 @@ export function applyDispatch(ev: DispatchEvent): void {
       useEventComments.getState().reset();
       // Canvas comments missed while away (ADR-0127 wave 4): the held canvases read theirs again.
       resyncCanvasComments();
+      // Wiki comments missed while away (CBF-302): the held pages read theirs again.
+      resyncWikiComments();
       // The canvas tree and the open canvas' bits likewise (docs/09, 2026-10-21 (б)).
       resyncCanvasTree();
       // Read receipts (docs/09 #92): workspace rooms here, DMs with their summaries (applyDm).
@@ -419,6 +422,14 @@ export function applyDispatch(ev: DispatchEvent): void {
       return;
     case 'wikiPageRemove':
       onWikiPageRemove(e.value);
+      forgetWikiComments(e.value.pageId);
+      return;
+    // Wiki comments (CBF-302): only for pages whose comments are held; the notice to me.
+    case 'wikiPageCommentsUpdate':
+      onWikiPageCommentsUpdate(e.value);
+      return;
+    case 'wikiPageCommentNotice':
+      onWikiPageCommentNotice(e.value);
       return;
     // CBF-303: the subscribers of an open page changed; my wiki notice (live).
     case 'wikiPageSubscribersUpdate':

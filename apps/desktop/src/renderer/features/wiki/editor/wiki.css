@@ -383,6 +383,24 @@
   background: color-mix(in srgb, var(--caret) 22%, transparent);
 }
 
+/* Inline comment marks (CBF-302): an accent underline over the anchored range — a decoration,
+   not a mark; the document is never touched. Resolved threads dim, the open thread tints. */
+.wiki-prose .wiki-comment-mark {
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--color-accent);
+  cursor: pointer;
+}
+.wiki-prose .wiki-comment-mark[data-resolved] {
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+.wiki-prose .wiki-comment-mark[data-active] {
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+/* The underline belongs to the text, not to a pointer hover: no hover growth, no animations. */
+
 /* The phone shows a counter instead of collaborators' carets (ADR-0096 §7). */
 .wiki-editor[data-phone] .wiki-caret {
   border-left: 0;

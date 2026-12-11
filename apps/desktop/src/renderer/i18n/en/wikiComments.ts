@@ -1,0 +1,37 @@
+import type { ruWikiComments } from '../ru/wikiComments';
+import type { DictShape } from '../types';
+
+/** Inline comments of a wiki page (CBF-302). Same keys and placeholders as ru/wikiComments.ts. */
+export const enWikiComments: DictShape<typeof ruWikiComments> = {
+  'wikiComments.add': 'Comment',
+  'wikiComments.header': { one: 'Comments: {n}', other: 'Comments: {n}' },
+  'wikiComments.screen': 'Page comments',
+  'wikiComments.thread': 'Comment thread',
+  'wikiComments.showResolved': 'Show resolved',
+  'wikiComments.loading': 'Loading…',
+  'wikiComments.loadFailed': "Couldn't load comments",
+  'wikiComments.empty': 'No comments — select text and press “Comment”',
+  'wikiComments.emptyBody': '(empty)',
+  'wikiComments.replies': { one: '{n} reply', other: '{n} replies' },
+  'wikiComments.rangeGone': 'text deleted',
+  'wikiComments.me': 'Me',
+  'wikiComments.formerAuthor': 'Deleted user',
+  'wikiComments.newThread': 'Comment',
+  'wikiComments.newPlaceholder': 'New comment — @ to mention',
+  'wikiComments.replyPlaceholder': 'Reply — @ to mention',
+  'wikiComments.resolved': 'Resolved',
+  'wikiComments.resolve': 'Resolve',
+  'wikiComments.reopen': 'Reopen',
+  'wikiComments.deleteTitle': 'Delete the comment?',
+  'wikiComments.deleteText': 'The comment disappears for everyone.',
+  'wikiComments.gone': 'The comment was deleted or is unavailable',
+  'wikiComments.tooManyMentions': 'At most {n} mentions',
+  'wikiComments.err.create': "Couldn't send the comment",
+  'wikiComments.err.edit': "Couldn't edit the comment",
+  'wikiComments.err.resolve': "Couldn't change the thread's status",
+  'wikiComments.err.delete': "Couldn't delete the comment",
+  'wikiComments.notice.title': 'Wiki “{page}”',
+  'wikiComments.notice.mentioned': '{name} mentions you in a comment',
+  'wikiComments.notice.reply': '{name} replies in your thread',
+  'wikiComments.notice.resolved': '{name} resolved your thread',
+};

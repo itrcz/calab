@@ -1,4 +1,4 @@
-import { PublicWikiPageSchema } from '@calaba/protocol';
+import { PublicWikiCommentsResponseSchema, PublicWikiPageSchema } from '@calaba/protocol';
 import { call, callBytes, qs } from '../lib/api/client';
 
 /**
@@ -12,6 +12,8 @@ export const wikiPublic = {
   page: (code: string, page?: string, signal?: AbortSignal) => call('GET', `${base(code)}${qs({ page })}`, PublicWikiPageSchema, undefined, signal),
   state: (code: string, page?: string, signal?: AbortSignal): Promise<Uint8Array> => callBytes(`${base(code)}/state${qs({ page })}`, signal),
   filePath: (code: string, fileId: string): string => `${base(code)}/files/${encodeURIComponent(fileId)}`,
+  /** The page's comment threads, read-only (CBF-302): marks resolve against the state stream. */
+  comments: (code: string, page?: string) => call('GET', `${base(code)}/comments${qs({ page })}`, PublicWikiCommentsResponseSchema),
 };
 
 /** The code of a `/w/{code}` page in the web build (null elsewhere). */

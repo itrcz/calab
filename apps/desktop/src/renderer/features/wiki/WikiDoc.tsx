@@ -7,6 +7,8 @@
  * «Экспорт в Markdown» and «Восстановить» (lib/wiki/docHandle).
  */
 import { timestampMs } from '@bufbuild/protobuf/wkt';
+import { WIKI_BITS } from '@calaba/protocol';
+import type { Editor } from '@tiptap/core';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Awareness } from 'y-protocols/awareness';
@@ -21,6 +23,9 @@ import { toMarkdown, type PmNode } from '../../lib/wiki/markdown';
 import { docPlainText, WIKI_FIELD } from '../../lib/wiki/plainText';
 import type { VoiceMeta } from '../../lib/voiceNote';
 import { createWikiSync, type WikiSyncProvider } from '../../lib/wikiSync';
+import { anchorOfPositions, anchorToStruct } from '../../lib/wiki/commentAnchor';
+import { loadComments } from '../../services/wikiComments';
+import { useWikiComments } from '../../stores/wikiComments';
 import { platform } from '../../platform';
 import { ownWikiPageId, wikiPageUrl } from '../../services/links';
 import { ensureWikiPage, loadPage, openWikiLink, searchPages, uploadAudio as wikiUploadAudio, uploadImage } from '../../services/wiki';
@@ -33,6 +38,8 @@ import { memberName, useWorkspaces } from '../../stores/workspaces';
 import { MemberAvatar } from '../boards/menus';
 import WikiEditor from './editor/WikiEditor';
 import { PhoneToolbar } from './editor/PhoneToolbar';
+import type { CommentMarkSource } from './editor/commentsMarks';
+import { CommentsLayer } from './comments/CommentsLayer';
 import type { PageCandidate, PageSource, WikiEditorApi } from './editor/types';
 import { workspaceMentions } from './workspaceMentions';
 
@@ -148,12 +155,19 @@ export default function WikiDoc({ workspaceId, pageId, editable, editing, phone 
     };
   }, [doc, awareness, pageId, workspaceId, editable]);
 
+  // The page's comment threads (CBF-302): read once per open page, kept fresh by the events.
+  useEffect(() => {
+    void loadComments(pageId);
+  }, [pageId]);
+
   // The handle for the main chunk (export, restore).
   const api = useRef<WikiEditorApi | null>(null);
   const [phoneApi, setPhoneApi] = useState<WikiEditorApi | null>(null);
+  const [ed, setEd] = useState<Editor | null>(null);
   const onReady = useCallback(
     (a: WikiEditorApi | null) => {
       api.current = a;
+      setEd(a?.editor ?? null);
       if (phone) setPhoneApi(a);
     },
     [phone],
@@ -188,6 +202,55 @@ export default function WikiDoc({ workspaceId, pageId, editable, editing, phone 
   const uploadAudio = useCallback((f: File, voice: VoiceMeta | null) => wikiUploadAudio(pageId, f, voice), [pageId]);
   const onError = useCallback((m: string) => toast.error(m), []);
 
+  // The comments of this page (CBF-302): what the marks decorate, what a click opens, how a new
+  // thread captures the selection. The editor instance arrives later — the closures read a ref.
+  const edRef = useRef<Editor | null>(null);
+  const comments = useMemo<CommentMarkSource>(
+    () => ({
+      anchors: () => {
+        const st = useWikiComments.getState();
+        return (st.threads[pageId] ?? []).flatMap((id) => {
+          const c = st.byId[id];
+          return c ? [{ id, anchor: c.anchor, resolved: c.resolved }] : [];
+        });
+      },
+      open: (id) => useWikiComments.getState().setActive(id),
+      draft: () => {
+        const ed = edRef.current;
+        if (!ed || ed.isDestroyed || !ed.isEditable) return;
+        const sel = ed.state.selection;
+        if (sel.empty) return;
+        const a = anchorOfPositions(ed, sel.from, sel.to);
+        if (a) useWikiComments.getState().setDraft({ pageId, anchor: anchorToStruct(a) });
+      },
+    }),
+    [pageId],
+  );
+  edRef.current = ed;
+
+  // A notice / a list click asked for a thread: once its range is resolved, open it there. The
+  // plugin writes `ranges` a moment after the document mounts — `resolved` re-runs this then.
+  const focus = useWikiComments((s) => s.focus);
+  const resolved = useWikiComments((s) => (focus ? s.ranges[focus.threadId] !== undefined : false));
+  useEffect(() => {
+    if (!focus || focus.pageId !== pageId || !ed || ed.isDestroyed) return;
+    const range = useWikiComments.getState().ranges[focus.threadId];
+    if (range === undefined) return; // not resolved against the document yet
+    useWikiComments.getState().setFocus(null);
+    useWikiComments.getState().setActive(focus.threadId);
+    if (range) {
+      try {
+        const at = ed.view.domAtPos(range.from);
+        (at.node instanceof HTMLElement ? at.node : (at.node.parentElement ?? null))?.scrollIntoView({ block: 'center' });
+      } catch {
+        // the position left the document meanwhile
+      }
+    }
+  }, [focus, resolved, pageId, ed]);
+
+  const canManage = useWiki((s) => ((s.pages[pageId]?.myBits ?? 0n) & WIKI_BITS.MANAGE) !== 0n);
+  const trashed = useWiki((s) => !!s.pages[pageId]?.trashedAt);
+
   return (
     <>
       {phone ? <PeersReporter awareness={awareness} me={me} /> : <MetaLine workspaceId={workspaceId} pageId={pageId} awareness={awareness} me={me} />}
@@ -203,9 +266,11 @@ export default function WikiDoc({ workspaceId, pageId, editable, editing, phone 
         onError={onError}
         onReady={onReady}
         phone={phone}
+        comments={comments}
         className={phone ? 'mt-2' : 'mt-4'}
       />
-      {phone && editable && editing && toolbarHost && phoneApi ? createPortal(<PhoneToolbar pages={pages} editor={phoneApi.editor} onBlocks={() => phoneApi.openBlocks()} />, toolbarHost) : null}
+      {phone && editable && editing && toolbarHost && phoneApi ? createPortal(<PhoneToolbar pages={pages} editor={phoneApi.editor} onComment={comments.draft} onBlocks={() => phoneApi.openBlocks()} />, toolbarHost) : null}
+      {ed ? <CommentsLayer editor={ed} pageId={pageId} workspaceId={workspaceId} phone={phone} canComment={!trashed} canManage={canManage} /> : null}
     </>
   );
 }

@@ -6,6 +6,7 @@ import { Spinner, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { outlineRows, type OutlineRow } from '../../lib/wiki/publicOutline';
 import { wikiPublic } from '../../services/wikiPublic';
+import { loadPublicComments } from '../../services/wikiComments';
 
 /** Yjs + Tiptap in their own chunk (lazy.ts rule): the public page loads it after the meta. */
 const PublicDoc = lazy(() => import('./PublicDoc'));
@@ -49,6 +50,7 @@ export function WikiPublicPage({ code }: { code: string }): ReactNode {
 
   useEffect(() => {
     const ctl = new AbortController();
+    void loadPublicComments(code, pageId);
     void Promise.all([wikiPublic.page(code, pageId, ctl.signal), wikiPublic.state(code, pageId, ctl.signal)]).then(
       ([meta, bytes]) => {
         // The outline is the whole branch and the same for every page of it: read from the first answer.

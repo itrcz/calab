@@ -93,6 +93,8 @@ export type PhoneScreen =
   | { kind: 'disk'; folderId: string; trash?: boolean }
   /** A page of «Вики» (ADR-0096 §7), or with `trash` its trash (pageId ''); the workspace is the open one. */
   | { kind: 'wiki'; pageId: string; trash?: boolean }
+  /** The comments of that page (CBF-302): the pushed list of its threads. */
+  | { kind: 'wikiComments'; pageId: string }
   /** A folder or a canvas of «Холст» (ADR-0126 §5, view only on the phone); the workspace is the open one. */
   | { kind: 'canvas'; itemId: string }
   /** A call of «Телефония → Недавние» (ADR-0137 §7): its detail; the workspace is the open one. */
@@ -161,6 +163,8 @@ export function sameScreen(a: PhoneScreen, b: PhoneScreen): boolean {
       return a.folderId === (b as typeof a).folderId && !!a.trash === !!(b as typeof a).trash;
     case 'wiki':
       return a.pageId === (b as typeof a).pageId && !!a.trash === !!(b as typeof a).trash;
+    case 'wikiComments':
+      return a.pageId === (b as typeof a).pageId;
     case 'canvas':
       return a.itemId === (b as typeof a).itemId;
     case 'telCall':
