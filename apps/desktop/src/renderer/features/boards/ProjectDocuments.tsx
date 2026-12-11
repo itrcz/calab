@@ -12,7 +12,7 @@ import { ageOf } from '../../lib/boards/age';
 import { fmt } from '../../lib/format';
 import { TOP, childKey } from '../../lib/wiki/tree';
 import { addProjectDocument, listProjectDocuments, removeProjectDocument, reorderProjectDocuments } from '../../services/boards';
-import { copyPageLink, openWikiHit, searchPages, wikiApi } from '../../services/wiki';
+import { copyPageLink, loadChildren, openWikiHit, searchPages, wikiApi } from '../../services/wiki';
 import { reportPlanError } from '../../services/plan';
 import { useBoards } from '../../stores/boards';
 import { useProjectDocuments } from '../../stores/projectDocuments';
@@ -101,9 +101,12 @@ function DocsAddButton({ boardId, workspaceId, projectId, docs }: { boardId: str
     }
   }
   const attached = useMemo(() => new Set(docs.map((d) => d.wikiPageId)), [docs]);
-  // Empty query: the workspace's top-level pages already loaded (the wiki section's usual first
-  // screen); a query: the server's search — the same the page-link menu and ⌘K walk.
+  // Empty query: the workspace's top-level pages (loaded by the wiki section; a viewer who never
+  // opened it gets them on the picker's first open — the wiki service dedupes the inflight load).
   const rootIds = useWiki(useShallow((s) => s.lists[childKey(workspaceId, TOP)] ?? []));
+  useEffect(() => {
+    if (open) void loadChildren(workspaceId, TOP);
+  }, [open, workspaceId]);
   const known = useMemo((): readonly PageChoice[] => {
     const pages = useWiki.getState().pages;
     const out: PageChoice[] = [];
@@ -235,7 +238,9 @@ function DocsRows({ boardId, workspaceId, projectId, docs, loaded, canEdit }: { 
     [],
   );
   const onRowPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>, id: string) => {
-    if (e.button !== 0) return;
+    // The drag is a mouse gesture only: on a touch the band scrolls (touch-action: pan-y), and a
+    // scroll started on a row must never turn into a reorder.
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
     press.current = { id, x: e.clientX, y: e.clientY };
   }, []);
   useEffect(() => {
@@ -271,10 +276,14 @@ function DocsRows({ boardId, workspaceId, projectId, docs, loaded, canEdit }: { 
       const target = ids.indexOf(at.id);
       const from = ids.indexOf(p.id);
       if (target < 0 || from < 0) return;
-      const index = target + (at.before || from < target ? 0 : 1);
-      if (index === from || index === from + 1) return; // a no-op drop
+      // The drop line is the truth: above the target's middle inserts before it, below — after
+      // it. `raw` is the slot in the current order; after the dragged row leaves, the slots
+      // right of `from` shift left by one.
+      const raw = at.before ? target : target + 1;
+      const index = raw > from ? raw - 1 : raw;
+      if (index === from) return; // the row returned to its own place
       const next = ids.filter((x) => x !== p.id);
-      next.splice(index > from ? index - 1 : index, 0, p.id);
+      next.splice(index, 0, p.id);
       void reorderProjectDocuments(boardId, projectId, next);
     };
     window.addEventListener('pointermove', move);
@@ -330,7 +339,7 @@ const DocRow = memo(function DocRow({
   return (
     <div
       onPointerDown={onPointerDown ? (e) => onPointerDown(e, doc.wikiPageId) : undefined}
-      className={cx('group/doc mx-2 flex h-9 items-center gap-2 rounded-[var(--radius-row)] px-2 hover:bg-hover mobile:h-11', dragging && 'opacity-40', onPointerDown && 'cursor-grab touch-none')}
+      className={cx('group/doc mx-2 flex h-9 touch-pan-y items-center gap-2 rounded-[var(--radius-row)] px-2 hover:bg-hover mobile:h-11', dragging && 'opacity-40', onPointerDown && 'cursor-grab')}
       data-doc-row={doc.wikiPageId}
       data-testid="project-docs-row"
     >

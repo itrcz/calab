@@ -7194,7 +7194,10 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
     await win.mouse.down();
     for (let i = 1; i <= 8; i++) await win.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2 + ((db.y + 4 - sb.y - sb.height / 2) * i) / 8);
     await win.mouse.up();
-    expect((await reorder).postDataJSON()).toMatchObject({ projectIds: expect.any(Array) });
+    // CBF-296: the PUT carries the whole «Проекты» group as items (projects and folders).
+    const body = (await reorder).postDataJSON() as { items?: Array<{ projectId?: string }> };
+    expect(body.items?.map((x) => x.projectId)).toEqual(expect.any(Array));
+    expect(body.items).toHaveLength(3);
     await expect(pins.first()).toContainText('Звонки 2.0');
     await expect(pins.nth(1)).toContainText('Доски задач');
   }
@@ -7261,6 +7264,37 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await detach;
   await expect(docs.getByTestId('project-docs-row')).toHaveCount(2);
   await expect(docs.getByTestId('project-docs-row').first()).toContainText('Справочник команды');
+  // The drag down works too: «Справочник» onto the lower half of «Встречи» (the last row) —
+  // the whole order is sent with it last; then «Встречи» onto the lower half of «Справочник»
+  // moves it one position down and back.
+  {
+    const src = docs.getByTestId('project-docs-row').filter({ hasText: 'Справочник' });
+    const dst = docs.getByTestId('project-docs-row').filter({ hasText: 'Встречи' });
+    const sb = await src.boundingBox();
+    const db = await dst.boundingBox();
+    if (!sb || !db) throw new Error('no doc rows to drag down');
+    const order = win.waitForRequest((r) => r.method() === 'PUT' && /\/documents\/order$/.test(r.url()));
+    await src.hover();
+    await win.mouse.down();
+    for (let i = 1; i <= 8; i++) await win.mouse.move(sb.x + sb.width / 2, sb.y + 6 + ((db.y + db.height - 4 - sb.y - 6) * i) / 8);
+    await win.mouse.up();
+    const ids = (await order).postDataJSON() as { wikiPageIds: string[] };
+    expect(ids.wikiPageIds).toEqual([await dst.getAttribute('data-doc-row'), await src.getAttribute('data-doc-row')]);
+    await expect(docs.getByTestId('project-docs-row').first()).toContainText('Встречи');
+    const back = win.waitForRequest((r) => r.method() === 'PUT' && /\/documents\/order$/.test(r.url()));
+    const up = docs.getByTestId('project-docs-row').filter({ hasText: 'Встречи' });
+    const down = docs.getByTestId('project-docs-row').filter({ hasText: 'Справочник' });
+    const ub = await up.boundingBox();
+    const db2 = await down.boundingBox();
+    if (!ub || !db2) throw new Error('no doc rows to drag one down');
+    await up.hover();
+    await win.mouse.down();
+    for (let i = 1; i <= 8; i++) await win.mouse.move(ub.x + ub.width / 2, ub.y + 6 + ((db2.y + db2.height - 4 - ub.y - 6) * i) / 8);
+    await win.mouse.up();
+    const ids2 = (await back).postDataJSON() as { wikiPageIds: string[] };
+    expect(ids2.wikiPageIds[0]).toBe(await down.getAttribute('data-doc-row'));
+    await expect(docs.getByTestId('project-docs-row').first()).toContainText('Справочник');
+  }
   // The head folds the band away and unfolds it back.
   await win.getByTestId('project-docs-toggle').click();
   await expect(win.getByTestId('project-docs-list')).toHaveCount(0);
