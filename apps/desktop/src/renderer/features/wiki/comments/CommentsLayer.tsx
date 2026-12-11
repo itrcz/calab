@@ -76,37 +76,33 @@ export const CommentsLayer = memo(function CommentsLayer({ editor, pageId, works
   if (phone || publicCode) {
     if (draft) {
       return createPortal(
-        <div className="fixed inset-x-0 bottom-0 z-[var(--z-popover)]" data-testid="wiki-comment-sheet">
-          <SheetCard onClose={close}>
-            <DraftBar onClose={close} />
-            <CommentComposer
-              workspaceId={workspaceId}
-              maxLength={4000}
-              mentionLimit={MENTION_LIMIT}
-              placeholder={t('wikiComments.newPlaceholder')}
-              autoFocus
-              onEscape={close}
-              onSubmit={submitDraft}
-              testId="wiki-comment-input"
-              sendTestId="wiki-comment-send"
-              className="px-2 pb-2 pt-2"
-            />
-          </SheetCard>
-        </div>,
+        <SheetCard onClose={close} testId="wiki-comment-sheet">
+          <DraftBar onClose={close} />
+          <CommentComposer
+            workspaceId={workspaceId}
+            maxLength={4000}
+            mentionLimit={MENTION_LIMIT}
+            placeholder={t('wikiComments.newPlaceholder')}
+            autoFocus
+            onEscape={close}
+            onSubmit={submitDraft}
+            testId="wiki-comment-input"
+            sendTestId="wiki-comment-send"
+            className="px-2 pb-2 pt-2"
+          />
+        </SheetCard>,
         document.body,
       );
     }
     if (!active) return null;
     return createPortal(
-      <div className="fixed inset-x-0 bottom-0 z-[var(--z-popover)]" data-testid="wiki-comment-sheet">
-        <SheetCard onClose={close}>
-          {publicCode ? <PublicThread code={publicCode} id={active} onClose={close} /> : root ? (
-            <ThreadCard pageId={pageId} workspaceId={workspaceId} id={root.id} rights={rightsOf(root.authorId)} onClose={close} scroll autoFocus reply />
-          ) : (
-            <GoneThread onClose={close} />
-          )}
-        </SheetCard>
-      </div>,
+      <SheetCard onClose={close} testId="wiki-comment-sheet">
+        {publicCode ? <PublicThread code={publicCode} id={active} onClose={close} /> : root ? (
+          <ThreadCard pageId={pageId} workspaceId={workspaceId} id={root.id} rights={rightsOf(root.authorId)} onClose={close} scroll autoFocus reply />
+        ) : (
+          <GoneThread onClose={close} />
+        )}
+      </SheetCard>,
       document.body,
     );
   }
@@ -234,8 +230,8 @@ function GoneThread({ onClose }: { onClose: () => void }): ReactNode {
   );
 }
 
-/** The phone / public sheet: a card at the bottom; a tap on the backdrop or Esc closes. */
-function SheetCard({ children, onClose }: { children: ReactNode; onClose: () => void }): ReactNode {
+/** The phone / public sheet: a full-height backdrop with the card at the bottom; a tap on the backdrop or Esc closes. */
+function SheetCard({ children, onClose, testId }: { children: ReactNode; onClose: () => void; testId?: string }): ReactNode {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') onClose();
@@ -246,6 +242,7 @@ function SheetCard({ children, onClose }: { children: ReactNode; onClose: () => 
   return (
     <div
       className="fixed inset-0 z-[var(--z-popover)] flex flex-col justify-end"
+      {...(testId ? { 'data-testid': testId } : {})}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
