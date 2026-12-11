@@ -43,6 +43,7 @@ import { applyShelf, applyShelves, dropShelf } from './notes';
 import { useNotes } from '../stores/notes';
 import { loadMentions } from './mentions';
 import { mentionsMe, onIncomingMessage } from './notify';
+import { mentionRolesOfMe } from '../lib/mentions';
 import { achievementForMe } from '../lib/achievements';
 import { invalidateCatalog, invalidateMemberAchievements } from '../lib/achievementCatalog';
 import { applyUserSettings } from './profile';
@@ -852,8 +853,10 @@ function previewUnknown(roomId: string): boolean {
 /** An edit can add or remove a mention of me: keep the inbox in step (badges stay as they are). */
 function onMessageEdited(m: Message, workspaceId: string): void {
   if (!workspaceId) return; // a DM: never in the mentions inbox
-  const author = rolesOf(useWorkspaces.getState().byId[workspaceId], m.authorId);
-  useInbox.getState().update(m, mentionsMe(m, myUserId(), mayMentionAll(author, m.authorId, useRooms.getState().byId[m.roomId])));
+  const ws = useWorkspaces.getState().byId[workspaceId];
+  const room = useRooms.getState().byId[m.roomId];
+  const authorAll = mayMentionAll(rolesOf(ws, m.authorId), m.authorId, room);
+  useInbox.getState().update(m, mentionsMe(m, myUserId(), authorAll, mentionRolesOfMe(rolesOf(ws, myUserId()), authorAll, room)));
 }
 
 /** Snapshot data beyond rooms/members: categories. */

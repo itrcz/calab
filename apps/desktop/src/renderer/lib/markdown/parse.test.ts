@@ -84,8 +84,11 @@ describe('markdown-lite', () => {
   });
 
   it('mentionTargets', () => {
-    expect(mentionTargets(parseMarkdown(`*@${A}* @${A} [@here](https://x.test) \`@everyone\``))).toEqual({ users: [A], everyone: true });
-    expect(mentionTargets(parseMarkdown('нет упоминаний'))).toEqual({ users: [], everyone: false });
+    expect(mentionTargets(parseMarkdown(`*@${A}* @${A} [@here](https://x.test) \`@everyone\``))).toEqual({ users: [A], roles: [], everyone: true });
+    expect(mentionTargets(parseMarkdown('нет упоминаний'))).toEqual({ users: [], roles: [], everyone: false });
+    // A role mention (ADR-0188): `@&<role_id>`, its id without the `&`; not a user, not in code.
+    expect(mentionTargets(parseMarkdown(`@&${A.toUpperCase()} @&${A} mail@&${A} \`@&${A}\``))).toEqual({ users: [], roles: [A], everyone: false });
+    expect(parseMarkdown(`hi @&${A}!`)).toEqual([{ t: 'text', v: 'hi ' }, { t: 'mention', v: `&${A}` }, { t: 'text', v: '!' }]);
   });
 
   it('escapes', () => {
@@ -180,7 +183,7 @@ describe('markdown-lite: underline, spoiler, quote (ADR-0172)', () => {
 
   it('mentions count inside quotes and spoilers; link cards skip spoilers', () => {
     const A = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
-    expect(mentionTargets(parseMarkdown(`> @${A}\n||@here||`))).toEqual({ users: [A], everyone: true });
+    expect(mentionTargets(parseMarkdown(`> @${A}\n||@here||`))).toEqual({ users: [A], roles: [], everyone: true });
     expect(firstLink(parseMarkdown('||https://secret.test|| https://open.test'))).toBe('https://open.test');
     expect(firstLink(parseMarkdown('> см. https://q.test'))).toBe('https://q.test');
   });

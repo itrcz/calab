@@ -1,11 +1,26 @@
 import { create } from '@bufbuild/protobuf';
-import { MessageKind, MessageSchema } from '@calaba/protocol';
+import { MessageKind, MessageSchema, RoomType } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
-import { applyMention, codeRanges, exactNames, filterCandidates, filterSpecial, fromWire, layoutSwap, mentionQuery, mentionsMe, toWire } from './mentions';
+import {
+  applyMention,
+  codeRanges,
+  exactNames,
+  exactRoleNames,
+  filterCandidates,
+  filterSpecial,
+  fromWire,
+  layoutSwap,
+  mentionQuery,
+  mentionRolesOfMe,
+  mentionsMe,
+  toWire,
+} from './mentions';
 
 const ANNA = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a01';
 const ANNA2 = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a02';
 const BORIS = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a03';
+const DESIGN = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b01';
+const QA = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b02';
 
 describe('toWire', () => {
   const known = new Map([
@@ -48,6 +63,33 @@ describe('fromWire', () => {
 
   it('ignores ids glued to a word', () => {
     expect(fromWire(`x@${BORIS}`, (id) => names[id]).text).toBe(`x@${BORIS}`);
+  });
+
+  it('roles (ADR-0188): by their name when known, the token round-trips; unknown roles stay tokens', () => {
+    const roles: Record<string, string> = { [DESIGN]: 'Дизайн' };
+    const r = fromWire(`@&${DESIGN.toUpperCase()} и @&${QA} @${BORIS}`, (id) => names[id], (id) => roles[id]);
+    expect(r.text).toBe(`@Дизайн и @&${QA} @Борис`);
+    expect(r.mentions.get('Дизайн')).toBe(`&${DESIGN}`);
+    expect(toWire(r.text, r.mentions)).toBe(`@&${DESIGN} и @&${QA} @${BORIS}`);
+    // Without a role lookup (canvas comments) a role token is left as it is.
+    expect(fromWire(`@&${DESIGN}`, (id) => names[id]).text).toBe(`@&${DESIGN}`);
+  });
+});
+
+describe('exactRoleNames', () => {
+  it('unique role names that no member has, never @everyone / @here', () => {
+    const m = exactRoleNames(
+      [
+        { id: DESIGN, name: 'Дизайн' },
+        { id: QA, name: 'Борис' }, // a member's name: the member wins
+        { id: 'r3', name: 'here' },
+        { id: 'r4', name: 'Тест' },
+        { id: 'r5', name: 'Тест' },
+      ],
+      [{ name: 'Борис' }],
+    );
+    expect([...m]).toEqual([['Дизайн', `&${DESIGN}`]]);
+    expect(toWire('@Дизайн посмотрите', m)).toBe(`@&${DESIGN} посмотрите`);
   });
 });
 
@@ -144,6 +186,28 @@ describe('mentionsMe', () => {
     expect(mentionsMe({ content: `@${ME}`, authorId: OTHER }, ME, false)).toBe(true);
     expect(mentionsMe({ content: `\`@${ME}\` \`\`\`\n@here\n\`\`\``, authorId: OTHER }, ME)).toBe(false);
     expect(mentionsMe({ content: `mail@${ME}`, authorId: OTHER }, ME)).toBe(false);
+  });
+
+  it('a role I hold that counts (ADR-0188); not mine, not in code, not my own message', () => {
+    const mine = new Set([DESIGN]);
+    expect(mentionsMe({ content: `ревью @&${DESIGN.toUpperCase()}`, authorId: OTHER }, ME, false, mine)).toBe(true);
+    expect(mentionsMe({ content: `@&${QA}`, authorId: OTHER }, ME, true, mine)).toBe(false);
+    expect(mentionsMe({ content: `\`@&${DESIGN}\``, authorId: OTHER }, ME, true, mine)).toBe(false);
+    expect(mentionsMe({ content: `@&${DESIGN}`, authorId: ME }, ME, true, mine)).toBe(false);
+    expect(mentionsMe({ content: `@&${DESIGN}`, authorId: OTHER }, ME)).toBe(false); // no roles known
+  });
+
+  it('mentionRolesOfMe mirrors the server: mentionable, or any with MENTION_EVERYONE; not in tasks / DMs', () => {
+    const roles = [
+      { id: DESIGN.toUpperCase(), mentionable: true },
+      { id: QA, mentionable: false },
+    ];
+    const text = { type: RoomType.TEXT };
+    expect([...mentionRolesOfMe(roles, false, text)]).toEqual([DESIGN]);
+    expect([...mentionRolesOfMe(roles, true, text)]).toEqual([DESIGN, QA]);
+    expect(mentionRolesOfMe(roles, true, { type: RoomType.TASK }).size).toBe(0);
+    expect(mentionRolesOfMe(roles, true, { type: RoomType.DM }).size).toBe(0);
+    expect(mentionRolesOfMe(roles, true, undefined).size).toBe(0);
   });
 
   it('never for a forwarded copy (ADR-0033: someone else’s text notifies nobody)', () => {

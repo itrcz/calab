@@ -1,21 +1,34 @@
 import { RoomType, type Role, type Room, type WorkspaceRole } from '@calaba/protocol';
-import { AtSign, EyeOff } from 'lucide-react';
+import { AtSign, EyeOff, Users } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { cx } from '../../components/ui';
-import { t } from '../../i18n';
+import { plural, t } from '../../i18n';
 import { SPECIAL, type MentionCandidate } from '../../lib/mentions';
 import { mentionableOnBoard, pickerAccess } from '../../lib/boards/access';
 import { cachedMentionAccess, loadMentionAccess, type MentionAccess } from '../../lib/boards/mentionAccess';
 import { can, roomPerms } from '../../lib/permissions';
-import { customLook, rolesOfMember } from '../../lib/roles';
+import { customLook, roleColorCss, rolesOfMember } from '../../lib/roles';
 import { useBoards } from '../../stores/boards';
 import { isGuest, useWorkspaces } from '../../stores/workspaces';
-import { BotBadge, RoleMark, roleTextClass, roleTextStyle } from '../people/MemberBits';
+import { BotBadge, RoleMark, roleName, roleTextClass, roleTextStyle } from '../people/MemberBits';
 
-export type MentionOption = { kind: 'member'; c: MentionCandidate; guest: boolean; outsider?: 'card' | undefined; role?: WorkspaceRole | undefined; custom?: Role | undefined; participant?: boolean | undefined } | { kind: 'special'; v: (typeof SPECIAL)[number] };
+export type MentionOption =
+  | { kind: 'member'; c: MentionCandidate; guest: boolean; outsider?: 'card' | undefined; role?: WorkspaceRole | undefined; custom?: Role | undefined; participant?: boolean | undefined }
+  /** A mentionable role (ADR-0188): inserted as `@<name>`, sent as `@&<role_id>`. */
+  | { kind: 'role'; role: Role; name: string; members: number }
+  | { kind: 'special'; v: (typeof SPECIAL)[number] };
 
-export const optionKey = (o: MentionOption): string => (o.kind === 'member' ? o.c.id : o.v);
+export const optionKey = (o: MentionOption): string => (o.kind === 'member' ? o.c.id : o.kind === 'role' ? `&${o.role.id}` : o.v);
+
+/** A mentionable role of the composer's workspace (ADR-0188). */
+export interface MentionRole {
+  role: Role;
+  /** Shown and inserted (the localized name of a built-in). */
+  name: string;
+  /** Members holding it (the server notifies those of them who see the room). */
+  members: number;
+}
 
 export interface Mentionables {
   /** Members who can see the room, except me (popover candidates). */
@@ -30,6 +43,11 @@ export interface Mentionables {
   roles: Map<string, { role: WorkspaceRole; custom: Role | undefined }>;
   /** Every member of the workspace with the name shown in the field (typed-name conversion). */
   all: Array<{ id: string; name: string }>;
+  /**
+   * Mentionable roles (ADR-0188), highest first; none in a task's comments, where the server
+   * does not expand roles (the «mention opens the card» rule has no answer for a role).
+   */
+  mentionRoles: MentionRole[];
 }
 
 /** Members of the workspace for the composer: names are nickname-aware (like memberName()). */
@@ -59,13 +77,16 @@ export function useMentionables(workspaceId: string, room: Room, me: string, act
   }, [active, taskId, members, me]);
   const acc = (fetched && fetched.taskId === taskId ? fetched.v : undefined) ?? (active && taskId ? cachedMentionAccess(taskId) : undefined);
   return useMemo(() => {
-    const out: Mentionables = { candidates: [], guests: new Set(), outsiders: new Map(), roles: new Map(), all: [] };
+    const out: Mentionables = { candidates: [], guests: new Set(), outsiders: new Map(), roles: new Map(), all: [], mentionRoles: [] };
+    const mentionable = !isTask && wsRoles ? wsRoles.filter((r) => r.mentionable) : [];
+    const holders = new Map<string, number>();
     for (const m of Object.values(members ?? {})) {
       const u = m.user;
       if (!u) continue;
       const name = m.nickname || u.displayName;
       out.all.push({ id: u.id, name });
       const roles = wsRoles ? rolesOfMember(wsRoles, m) : [];
+      if (mentionable.length) for (const r of roles) if (r.mentionable) holders.set(r.id, (holders.get(r.id) ?? 0) + 1);
       if (u.id === me) continue;
       // The server's answer wins for the members it was asked about (guests keep the local rule).
       const known = isTask && acc && acc.asked.has(u.id) && !isGuest(m);
@@ -81,6 +102,7 @@ export function useMentionables(workspaceId: string, room: Room, me: string, act
       out.roles.set(u.id, { role: m.role, custom: customLook(roles) });
       out.candidates.push({ id: u.id, name, alt: m.nickname && m.nickname !== u.displayName ? [u.displayName] : [], ...(u.username ? { nick: u.username } : {}) });
     }
+    out.mentionRoles = mentionable.map((r) => ({ role: r, name: roleName(r), members: holders.get(r.id) ?? 0 }));
     return out;
   }, [members, wsRoles, me, room, isTask, board, acc]);
 }
@@ -163,6 +185,8 @@ export function MentionPopover({
                       <span className={cx('ml-auto shrink-0 text-micro', active ? 'text-accent-fg' : 'text-muted')}>{t('chat.mentionGuest')}</span>
                     ) : null}
                   </>
+                ) : o.kind === 'role' ? (
+                  <RoleOptionBody o={o} active={active} />
                 ) : (
                   <>
                     <span className="grid size-6 shrink-0 place-items-center rounded-full bg-hover">
@@ -180,5 +204,27 @@ export function MentionPopover({
         })}
       </ul>
     </div>
+  );
+}
+
+/**
+ * A role in the @ list (ADR-0188): a group glyph in the role's colour (docs/08 «Роли»: the colour
+ * is carried by a mark, the name stays text-fg for contrast), `@Name`, then «Роль · N участников».
+ */
+function RoleOptionBody({ o, active }: { o: Extract<MentionOption, { kind: 'role' }>; active: boolean }): ReactNode {
+  const color = o.role.color ? roleColorCss(o.role.color) : undefined;
+  return (
+    <>
+      <span className="relative grid size-6 shrink-0 place-items-center rounded-full bg-hover" data-role-mention-option={o.role.id}>
+        <Users className="size-3.5" aria-hidden />
+        {color ? <span className="absolute -bottom-px -right-px size-2.5 rounded-full ring-2 ring-[var(--color-popover)]" style={{ background: color }} aria-hidden /> : null}
+      </span>
+      <span className="min-w-0 truncate font-medium" title={o.name}>
+        @{o.name}
+      </span>
+      <span className={cx('ml-auto shrink-0 text-micro', active ? 'text-accent-fg' : 'text-muted')}>
+        {t('chat.mentionRole')} · {plural('roles.nMembers', o.members)}
+      </span>
+    </>
   );
 }

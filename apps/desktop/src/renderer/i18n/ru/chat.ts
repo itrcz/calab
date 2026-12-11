@@ -125,6 +125,8 @@ export const ruChat = {
   'chat.notifyFailed': 'Не удалось сохранить настройки уведомлений',
   // mentions
   'chat.mentionUnknown': 'неизвестный',
+  'chat.mentionRoleGone': 'удалённая роль',
+  'chat.mentionRole': 'Роль',
   'chat.mentionEveryone': 'Уведомить всех в комнате',
   'chat.mentionHere': 'Уведомить всех, кто в сети',
   'chat.mentionGuest': 'Гость',

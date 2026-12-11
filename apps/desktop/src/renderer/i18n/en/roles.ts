@@ -18,7 +18,7 @@ export const enRoles: DictShape<typeof ruRoles> = {
   'roles.color': 'Colour',
   'roles.colorCustom': 'Custom colour',
   'roles.mentionable': 'Mentionable',
-  'roles.mentionableHint': 'Marks the role with @ in the list; roles cannot be mentioned in messages yet',
+  'roles.mentionableHint': 'Anyone can mention the role with @ in room chats: its members who see the room are notified. Unmarked, only those allowed to use @everyone can mention it. Task comments do not support role mentions',
   'roles.perms': 'Permissions',
   'roles.fullAccess': 'Full access: this role has every permission, it cannot be changed.',
   'roles.guestNote': 'Guests can only get room and voice permissions.',
