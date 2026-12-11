@@ -124,8 +124,18 @@ export async function settle(page: Page, keepPointer = false): Promise<void> {
   if (!keepPointer) await page.mouse.move(0, 0);
   await page.evaluate(async () => {
     await document.fonts.ready;
+    // Only images that started loading (currentSrc) and are on screen: a `loading=lazy` tile
+    // below the fold of a long description never starts by design — on WebKit it still reports
+    // the blob src in currentSrc, and waiting for its load would hang forever (a paragraph more
+    // in the text shifts the fold enough to expose one). Failed loads settle through 'error'.
+    const onScreen = (i: HTMLImageElement): boolean => {
+      const r = i.getBoundingClientRect();
+      return r.bottom >= 0 && r.top <= innerHeight;
+    };
     await Promise.all(
-      [...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => i.addEventListener('load', r, { once: true }))),
+      [...document.images]
+        .filter((i) => !i.complete && i.currentSrc && (i.getAttribute('loading') !== 'lazy' || onScreen(i)))
+        .map((i) => new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); })),
     );
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     // The virtualized feed measures rows and loads previews asynchronously: wait until every

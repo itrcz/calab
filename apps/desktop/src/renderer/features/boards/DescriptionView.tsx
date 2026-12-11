@@ -41,6 +41,9 @@ const DescriptionPageChip = memo(function DescriptionPageChip({ workspaceId, pag
       data-state={v.state}
       data-page-id={pageId}
       data-testid="task-description-doc"
+      // Inline in a sentence of the body text (like the links around it): the tap target rules of
+      // the phone exempt it (e2e-visual mobile ALLOW), the description itself opens the editor.
+      data-inline-target={live ? '' : undefined}
       {...(live ? { href: wikiPageUrl(pageId) ?? `/wiki/${pageId}`, title: v.title } : {})}
       onClick={(e) => {
         // The description around it is itself a button («edit»): the chip never starts it.
