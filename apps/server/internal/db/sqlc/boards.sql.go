@@ -61,6 +61,33 @@ func (q *Queries) AddBoardHidden(ctx context.Context, arg AddBoardHiddenParams) 
 	return result.RowsAffected(), nil
 }
 
+const addBoardProjectDocument = `-- name: AddBoardProjectDocument :execrows
+INSERT INTO board_project_documents (board_id, project_id, wiki_page_id, position)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (project_id, wiki_page_id) DO NOTHING
+`
+
+type AddBoardProjectDocumentParams struct {
+	BoardID    uuid.UUID
+	ProjectID  uuid.UUID
+	WikiPageID uuid.UUID
+	Position   int32
+}
+
+// Idempotent: attaching a page again is a no-op (execrows 0).
+func (q *Queries) AddBoardProjectDocument(ctx context.Context, arg AddBoardProjectDocumentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addBoardProjectDocument,
+		arg.BoardID,
+		arg.ProjectID,
+		arg.WikiPageID,
+		arg.Position,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const addBoardProjectFavorite = `-- name: AddBoardProjectFavorite :one
 WITH ins AS (
     INSERT INTO board_project_favorites (user_id, project_id, position)
@@ -2526,6 +2553,92 @@ func (q *Queries) ListBoardPlacements(ctx context.Context, arg ListBoardPlacemen
 	return items, nil
 }
 
+const listBoardProjectDocumentIDs = `-- name: ListBoardProjectDocumentIDs :many
+SELECT wiki_page_id FROM board_project_documents
+WHERE board_id = $1 AND project_id = $2
+ORDER BY position, wiki_page_id
+`
+
+type ListBoardProjectDocumentIDsParams struct {
+	BoardID   uuid.UUID
+	ProjectID uuid.UUID
+}
+
+// Every row of a project (a trashed page's too): the count limit and the reorder.
+func (q *Queries) ListBoardProjectDocumentIDs(ctx context.Context, arg ListBoardProjectDocumentIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listBoardProjectDocumentIDs, arg.BoardID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var wiki_page_id uuid.UUID
+		if err := rows.Scan(&wiki_page_id); err != nil {
+			return nil, err
+		}
+		items = append(items, wiki_page_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBoardProjectDocuments = `-- name: ListBoardProjectDocuments :many
+
+SELECT d.project_id, d.wiki_page_id, d.position, wp.title, wp.icon, wp.updated_at
+FROM board_project_documents d
+JOIN wiki_page_heads wp ON wp.id = d.wiki_page_id
+WHERE d.board_id = $1 AND d.project_id = $2 AND wp.trashed_at IS NULL
+ORDER BY d.position, d.wiki_page_id
+`
+
+type ListBoardProjectDocumentsParams struct {
+	BoardID   uuid.UUID
+	ProjectID uuid.UUID
+}
+
+type ListBoardProjectDocumentsRow struct {
+	ProjectID  uuid.UUID
+	WikiPageID uuid.UUID
+	Position   int32
+	Title      string
+	Icon       *string
+	UpdatedAt  time.Time
+}
+
+// ---- project documents (CBF-293) ----
+// The documents of a project with the page's metadata (title, icon, updated_at: the client never
+// loads the pages themselves), live pages only: a page in the trash keeps its row but is not
+// listed until restored. Access (WIKI_VIEW) is filtered in internal/boards over the chains.
+func (q *Queries) ListBoardProjectDocuments(ctx context.Context, arg ListBoardProjectDocumentsParams) ([]ListBoardProjectDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, listBoardProjectDocuments, arg.BoardID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBoardProjectDocumentsRow{}
+	for rows.Next() {
+		var i ListBoardProjectDocumentsRow
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.WikiPageID,
+			&i.Position,
+			&i.Title,
+			&i.Icon,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBoardProjects = `-- name: ListBoardProjects :many
 
 SELECT id, board_id, name, ''::text AS description, status, lead_id, start_on, target_on, position, created_by, created_at, updated_at
@@ -4066,6 +4179,25 @@ func (q *Queries) RemoveBoardHidden(ctx context.Context, arg RemoveBoardHiddenPa
 	return result.RowsAffected(), nil
 }
 
+const removeBoardProjectDocument = `-- name: RemoveBoardProjectDocument :execrows
+DELETE FROM board_project_documents
+WHERE board_id = $1 AND project_id = $2 AND wiki_page_id = $3
+`
+
+type RemoveBoardProjectDocumentParams struct {
+	BoardID    uuid.UUID
+	ProjectID  uuid.UUID
+	WikiPageID uuid.UUID
+}
+
+func (q *Queries) RemoveBoardProjectDocument(ctx context.Context, arg RemoveBoardProjectDocumentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeBoardProjectDocument, arg.BoardID, arg.ProjectID, arg.WikiPageID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const removeBoardProjectFavorite = `-- name: RemoveBoardProjectFavorite :execrows
 DELETE FROM board_project_favorites WHERE user_id = $1 AND project_id = $2
 `
@@ -4404,6 +4536,28 @@ type SetBoardPositionParams struct {
 
 func (q *Queries) SetBoardPosition(ctx context.Context, arg SetBoardPositionParams) error {
 	_, err := q.db.Exec(ctx, setBoardPosition, arg.ID, arg.Position)
+	return err
+}
+
+const setBoardProjectDocumentPosition = `-- name: SetBoardProjectDocumentPosition :exec
+UPDATE board_project_documents SET position = $4
+WHERE board_id = $1 AND project_id = $2 AND wiki_page_id = $3
+`
+
+type SetBoardProjectDocumentPositionParams struct {
+	BoardID    uuid.UUID
+	ProjectID  uuid.UUID
+	WikiPageID uuid.UUID
+	Position   int32
+}
+
+func (q *Queries) SetBoardProjectDocumentPosition(ctx context.Context, arg SetBoardProjectDocumentPositionParams) error {
+	_, err := q.db.Exec(ctx, setBoardProjectDocumentPosition,
+		arg.BoardID,
+		arg.ProjectID,
+		arg.WikiPageID,
+		arg.Position,
+	)
 	return err
 }
 

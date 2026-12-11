@@ -12,6 +12,7 @@ import (
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/pbconv"
 	"github.com/calaba/calaba/server/internal/perm"
+	"github.com/calaba/calaba/server/internal/wikiacl"
 )
 
 // Task boards in the workspace state (ADR-0042 §4): the live boards with their overrides and
@@ -465,6 +466,38 @@ func (h *Hub) routeBoards(st *wsState, wid, id uuid.UUID, sessions []*Session, e
 			if st.role(s.user) != perm.RoleGuest {
 				s.dispatchEnc(id, shared)
 			}
+		}
+	case *v1.DispatchEvent_BoardProjectDocumentsUpdate:
+		// Documents of a project (CBF-293): to whoever sees the board, like BOARD_UPDATE; each
+		// recipient keeps only the rows of the pages they see (WIKI_VIEW, from the per-row access
+		// chain, which the delivered copy never carries).
+		x := e.BoardProjectDocumentsUpdate
+		bid := parseID(x.GetBoardId())
+		chains := make([][]perm.TreeNode, len(x.GetAccess()))
+		for i, c := range x.GetAccess() {
+			chains[i] = wikiacl.FromLevels(c.GetLevels())
+		}
+		byRows := map[string]*encEvent{}
+		for _, s := range sessions {
+			if !st.boardView(bid, s.user).visible() {
+				continue
+			}
+			var key []byte
+			rows := make([]*v1.BoardProjectDocument, 0, len(x.GetDocuments()))
+			for i, d := range x.GetDocuments() {
+				if i < len(chains) && st.wikiSees(s.user, chains[i]) {
+					rows = append(rows, d)
+					key = append(key, ',')
+					key = append(key, d.GetWikiPageId()...)
+				}
+			}
+			enc := byRows[string(key)]
+			if enc == nil {
+				enc = newScopedEnc(wid, &v1.DispatchEvent{Event: &v1.DispatchEvent_BoardProjectDocumentsUpdate{BoardProjectDocumentsUpdate: &v1.BoardProjectDocumentsUpdate{
+					WorkspaceId: x.GetWorkspaceId(), BoardId: x.GetBoardId(), ProjectId: x.GetProjectId(), Documents: rows}}})
+				byRows[string(key)] = enc
+			}
+			s.dispatchEnc(id, enc)
 		}
 	default:
 		return false

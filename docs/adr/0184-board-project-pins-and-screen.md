@@ -79,7 +79,7 @@
 С десятком закрепов группа «Проекты» превращалась в длинный плоский список, а в «Избранном» досок
 свои папки уже есть (ADR-0180 п. 7). Решение — те же папки, тем же видом и поведением:
 10. **`board_project_folders (id, user_id, workspace_id, name 1..100, position, created_at)`** и
-    `board_project_favorites.folder_id → board_project_folders ON DELETE SET NULL` (миграция 00185:
+    `board_project_favorites.folder_id → board_project_folders ON DELETE SET NULL` (миграция 00186:
     новая пустая таблица и nullable-столбец — только метаданные, `lock_timeout`). Папки и закрепы
     корня — в одном порядке (`position`, папка первой при равенстве), закрепы папки — внутри неё.
     Личные, в каждом пространстве свои, ≤ 50 (`409 BOARD_FAVORITE_FOLDER_LIMIT`).

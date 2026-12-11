@@ -376,6 +376,38 @@ UPDATE tasks SET project_id = sqlc.arg('project_id'), parent_id = NULL, task_mil
 WHERE parent_id = sqlc.arg('parent_id')
 RETURNING id, board_id, archived_at;
 
+-- ---- project documents (CBF-293) ----
+
+-- name: ListBoardProjectDocuments :many
+-- The documents of a project with the page's metadata (title, icon, updated_at: the client never
+-- loads the pages themselves), live pages only: a page in the trash keeps its row but is not
+-- listed until restored. Access (WIKI_VIEW) is filtered in internal/boards over the chains.
+SELECT d.project_id, d.wiki_page_id, d.position, wp.title, wp.icon, wp.updated_at
+FROM board_project_documents d
+JOIN wiki_page_heads wp ON wp.id = d.wiki_page_id
+WHERE d.board_id = $1 AND d.project_id = $2 AND wp.trashed_at IS NULL
+ORDER BY d.position, d.wiki_page_id;
+
+-- name: ListBoardProjectDocumentIDs :many
+-- Every row of a project (a trashed page's too): the count limit and the reorder.
+SELECT wiki_page_id FROM board_project_documents
+WHERE board_id = $1 AND project_id = $2
+ORDER BY position, wiki_page_id;
+
+-- name: AddBoardProjectDocument :execrows
+-- Idempotent: attaching a page again is a no-op (execrows 0).
+INSERT INTO board_project_documents (board_id, project_id, wiki_page_id, position)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (project_id, wiki_page_id) DO NOTHING;
+
+-- name: RemoveBoardProjectDocument :execrows
+DELETE FROM board_project_documents
+WHERE board_id = $1 AND project_id = $2 AND wiki_page_id = $3;
+
+-- name: SetBoardProjectDocumentPosition :exec
+UPDATE board_project_documents SET position = $4
+WHERE board_id = $1 AND project_id = $2 AND wiki_page_id = $3;
+
 -- ---- views ----
 
 -- name: ListBoardViews :many

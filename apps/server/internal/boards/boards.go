@@ -132,6 +132,10 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	h("DELETE /api/boards/{id}/projects/{sid}", s.deleteProject)
 	h("PUT /api/boards/{id}/projects/{sid}/favorite", s.setProjectFavorite(true))     // ADR-0184
 	h("DELETE /api/boards/{id}/projects/{sid}/favorite", s.setProjectFavorite(false)) // ADR-0184
+	h("GET /api/boards/{id}/projects/{sid}/documents", s.listProjectDocuments)        // CBF-293
+	h("POST /api/boards/{id}/projects/{sid}/documents", s.addProjectDocument)         // CBF-293
+	h("PUT /api/boards/{id}/projects/{sid}/documents/order", s.orderProjectDocuments) // CBF-293
+	h("DELETE /api/boards/{id}/projects/{sid}/documents/{did}", s.removeProjectDocument)
 	h("GET /api/boards/{id}/views", s.listViews)
 	h("POST /api/boards/{id}/views", s.createView)
 	h("PATCH /api/boards/{id}/views/{sid}", s.updateView)

@@ -1461,6 +1461,7 @@ type DispatchEvent struct {
 	//	*DispatchEvent_BoardPlacementUpdate
 	//	*DispatchEvent_RoomConversation
 	//	*DispatchEvent_BoardProjectFavoriteUpdate
+	//	*DispatchEvent_BoardProjectDocumentsUpdate
 	Event         isDispatchEvent_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2601,6 +2602,15 @@ func (x *DispatchEvent) GetBoardProjectFavoriteUpdate() *BoardProjectFavoriteUpd
 	return nil
 }
 
+func (x *DispatchEvent) GetBoardProjectDocumentsUpdate() *BoardProjectDocumentsUpdate {
+	if x != nil {
+		if x, ok := x.Event.(*DispatchEvent_BoardProjectDocumentsUpdate); ok {
+			return x.BoardProjectDocumentsUpdate
+		}
+	}
+	return nil
+}
+
 type isDispatchEvent_Event interface {
 	isDispatchEvent_Event()
 }
@@ -3165,6 +3175,12 @@ type DispatchEvent_BoardProjectFavoriteUpdate struct {
 	BoardProjectFavoriteUpdate *BoardProjectFavoriteUpdate `protobuf:"bytes,130,opt,name=board_project_favorite_update,json=boardProjectFavoriteUpdate,proto3,oneof"`
 }
 
+type DispatchEvent_BoardProjectDocumentsUpdate struct {
+	// CBF-293: the documents of a project changed (the whole list); to whoever sees the board,
+	// each recipient's rows filtered by WIKI_VIEW on the page (routeBoards).
+	BoardProjectDocumentsUpdate *BoardProjectDocumentsUpdate `protobuf:"bytes,131,opt,name=board_project_documents_update,json=boardProjectDocumentsUpdate,proto3,oneof"`
+}
+
 func (*DispatchEvent_Ready) isDispatchEvent_Event() {}
 
 func (*DispatchEvent_WorkspaceCreate) isDispatchEvent_Event() {}
@@ -3408,6 +3424,8 @@ func (*DispatchEvent_BoardPlacementUpdate) isDispatchEvent_Event() {}
 func (*DispatchEvent_RoomConversation) isDispatchEvent_Event() {}
 
 func (*DispatchEvent_BoardProjectFavoriteUpdate) isDispatchEvent_Event() {}
+
+func (*DispatchEvent_BoardProjectDocumentsUpdate) isDispatchEvent_Event() {}
 
 // Body of a bot webhook delivery (ADR-0031), JSON (protojson): POST to the bot's webhook URL
 // with X-Calab-Signature: sha256=<hex HMAC-SHA256(secret, body)> and X-Calab-Delivery: <id>.
@@ -8060,7 +8078,7 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\fHeartbeatAck\"\v\n" +
 	"\tReconnect\".\n" +
 	"\x0eInvalidSession\x12\x1c\n" +
-	"\tresumable\x18\x01 \x01(\bR\tresumable\"\xedE\n" +
+	"\tresumable\x18\x01 \x01(\bR\tresumable\"\xddF\n" +
 	"\rDispatchEvent\x12(\n" +
 	"\x05ready\x18\x01 \x01(\v2\x10.calaba.v1.ReadyH\x00R\x05ready\x12G\n" +
 	"\x10workspace_create\x18\x02 \x01(\v2\x1a.calaba.v1.WorkspaceCreateH\x00R\x0fworkspaceCreate\x12G\n" +
@@ -8203,7 +8221,8 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\x13board_hidden_update\x18\x7f \x01(\v2\x1c.calaba.v1.BoardHiddenUpdateH\x00R\x11boardHiddenUpdate\x12X\n" +
 	"\x16board_placement_update\x18\x80\x01 \x01(\v2\x1f.calaba.v1.BoardPlacementUpdateH\x00R\x14boardPlacementUpdate\x12K\n" +
 	"\x11room_conversation\x18\x81\x01 \x01(\v2\x1b.calaba.v1.RoomConversationH\x00R\x10roomConversation\x12k\n" +
-	"\x1dboard_project_favorite_update\x18\x82\x01 \x01(\v2%.calaba.v1.BoardProjectFavoriteUpdateH\x00R\x1aboardProjectFavoriteUpdateB\a\n" +
+	"\x1dboard_project_favorite_update\x18\x82\x01 \x01(\v2%.calaba.v1.BoardProjectFavoriteUpdateH\x00R\x1aboardProjectFavoriteUpdate\x12n\n" +
+	"\x1eboard_project_documents_update\x18\x83\x01 \x01(\v2&.calaba.v1.BoardProjectDocumentsUpdateH\x00R\x1bboardProjectDocumentsUpdateB\a\n" +
 	"\x05event\"\xad\x01\n" +
 	"\x10BotWebhookUpdate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1e\n" +
@@ -8773,38 +8792,39 @@ var file_calaba_v1_gateway_proto_goTypes = []any{
 	(*BoardPlacementUpdate)(nil),          // 151: calaba.v1.BoardPlacementUpdate
 	(*RoomConversation)(nil),              // 152: calaba.v1.RoomConversation
 	(*BoardProjectFavoriteUpdate)(nil),    // 153: calaba.v1.BoardProjectFavoriteUpdate
-	(*Workspace)(nil),                     // 154: calaba.v1.Workspace
-	(WorkspaceRole)(0),                    // 155: calaba.v1.WorkspaceRole
-	(*Room)(nil),                          // 156: calaba.v1.Room
-	(*WorkspaceMember)(nil),               // 157: calaba.v1.WorkspaceMember
-	(*RoomCategory)(nil),                  // 158: calaba.v1.RoomCategory
-	(*Role)(nil),                          // 159: calaba.v1.Role
-	(*Badge)(nil),                         // 160: calaba.v1.Badge
-	(*WorkspaceBackground)(nil),           // 161: calaba.v1.WorkspaceBackground
-	(*Sound)(nil),                         // 162: calaba.v1.Sound
-	(*CalendarEvent)(nil),                 // 163: calaba.v1.CalendarEvent
-	(*RoomAdmission)(nil),                 // 164: calaba.v1.RoomAdmission
-	(*Board)(nil),                         // 165: calaba.v1.Board
-	(*SipCall)(nil),                       // 166: calaba.v1.SipCall
-	(*WorkspaceApp)(nil),                  // 167: calaba.v1.WorkspaceApp
-	(*BoardCategory)(nil),                 // 168: calaba.v1.BoardCategory
-	(*Department)(nil),                    // 169: calaba.v1.Department
-	(*BoardFavoriteFolder)(nil),           // 170: calaba.v1.BoardFavoriteFolder
-	(*BoardProjectFavorite)(nil),          // 171: calaba.v1.BoardProjectFavorite
-	(*BoardProjectFolder)(nil),            // 172: calaba.v1.BoardProjectFolder
-	(*Me)(nil),                            // 173: calaba.v1.Me
-	(*RoomNotificationSettings)(nil),      // 174: calaba.v1.RoomNotificationSettings
-	(*WorkspaceNotificationSettings)(nil), // 175: calaba.v1.WorkspaceNotificationSettings
-	(*Call)(nil),                          // 176: calaba.v1.Call
-	(*WorkspaceIdentityAccess)(nil),       // 177: calaba.v1.WorkspaceIdentityAccess
-	(*User)(nil),                          // 178: calaba.v1.User
-	(*SystemMessage)(nil),                 // 179: calaba.v1.SystemMessage
-	(*StickerPack)(nil),                   // 180: calaba.v1.StickerPack
-	(*FormerMemberInfo)(nil),              // 181: calaba.v1.FormerMemberInfo
-	(*WorkspaceBan)(nil),                  // 182: calaba.v1.WorkspaceBan
-	(*RoomPermissionOverride)(nil),        // 183: calaba.v1.RoomPermissionOverride
-	(*Message)(nil),                       // 184: calaba.v1.Message
-	(ScreenSharePreset)(0),                // 185: calaba.v1.ScreenSharePreset
+	(*BoardProjectDocumentsUpdate)(nil),   // 154: calaba.v1.BoardProjectDocumentsUpdate
+	(*Workspace)(nil),                     // 155: calaba.v1.Workspace
+	(WorkspaceRole)(0),                    // 156: calaba.v1.WorkspaceRole
+	(*Room)(nil),                          // 157: calaba.v1.Room
+	(*WorkspaceMember)(nil),               // 158: calaba.v1.WorkspaceMember
+	(*RoomCategory)(nil),                  // 159: calaba.v1.RoomCategory
+	(*Role)(nil),                          // 160: calaba.v1.Role
+	(*Badge)(nil),                         // 161: calaba.v1.Badge
+	(*WorkspaceBackground)(nil),           // 162: calaba.v1.WorkspaceBackground
+	(*Sound)(nil),                         // 163: calaba.v1.Sound
+	(*CalendarEvent)(nil),                 // 164: calaba.v1.CalendarEvent
+	(*RoomAdmission)(nil),                 // 165: calaba.v1.RoomAdmission
+	(*Board)(nil),                         // 166: calaba.v1.Board
+	(*SipCall)(nil),                       // 167: calaba.v1.SipCall
+	(*WorkspaceApp)(nil),                  // 168: calaba.v1.WorkspaceApp
+	(*BoardCategory)(nil),                 // 169: calaba.v1.BoardCategory
+	(*Department)(nil),                    // 170: calaba.v1.Department
+	(*BoardFavoriteFolder)(nil),           // 171: calaba.v1.BoardFavoriteFolder
+	(*BoardProjectFavorite)(nil),          // 172: calaba.v1.BoardProjectFavorite
+	(*BoardProjectFolder)(nil),            // 173: calaba.v1.BoardProjectFolder
+	(*Me)(nil),                            // 174: calaba.v1.Me
+	(*RoomNotificationSettings)(nil),      // 175: calaba.v1.RoomNotificationSettings
+	(*WorkspaceNotificationSettings)(nil), // 176: calaba.v1.WorkspaceNotificationSettings
+	(*Call)(nil),                          // 177: calaba.v1.Call
+	(*WorkspaceIdentityAccess)(nil),       // 178: calaba.v1.WorkspaceIdentityAccess
+	(*User)(nil),                          // 179: calaba.v1.User
+	(*SystemMessage)(nil),                 // 180: calaba.v1.SystemMessage
+	(*StickerPack)(nil),                   // 181: calaba.v1.StickerPack
+	(*FormerMemberInfo)(nil),              // 182: calaba.v1.FormerMemberInfo
+	(*WorkspaceBan)(nil),                  // 183: calaba.v1.WorkspaceBan
+	(*RoomPermissionOverride)(nil),        // 184: calaba.v1.RoomPermissionOverride
+	(*Message)(nil),                       // 185: calaba.v1.Message
+	(ScreenSharePreset)(0),                // 186: calaba.v1.ScreenSharePreset
 }
 var file_calaba_v1_gateway_proto_depIdxs = []int32{
 	0,   // 0: calaba.v1.GatewayFrame.op:type_name -> calaba.v1.GatewayOpcode
@@ -8946,114 +8966,115 @@ var file_calaba_v1_gateway_proto_depIdxs = []int32{
 	151, // 136: calaba.v1.DispatchEvent.board_placement_update:type_name -> calaba.v1.BoardPlacementUpdate
 	152, // 137: calaba.v1.DispatchEvent.room_conversation:type_name -> calaba.v1.RoomConversation
 	153, // 138: calaba.v1.DispatchEvent.board_project_favorite_update:type_name -> calaba.v1.BoardProjectFavoriteUpdate
-	95,  // 139: calaba.v1.BotWebhookUpdate.created_at:type_name -> google.protobuf.Timestamp
-	20,  // 140: calaba.v1.BotWebhookUpdate.event:type_name -> calaba.v1.DispatchEvent
-	95,  // 141: calaba.v1.VoiceState.joined_at:type_name -> google.protobuf.Timestamp
-	2,   // 142: calaba.v1.Presence.status:type_name -> calaba.v1.PresenceStatus
-	95,  // 143: calaba.v1.Presence.last_seen:type_name -> google.protobuf.Timestamp
-	95,  // 144: calaba.v1.Presence.status_expires_at:type_name -> google.protobuf.Timestamp
-	95,  // 145: calaba.v1.Presence.until:type_name -> google.protobuf.Timestamp
-	154, // 146: calaba.v1.WorkspaceSnapshot.workspace:type_name -> calaba.v1.Workspace
-	155, // 147: calaba.v1.WorkspaceSnapshot.role:type_name -> calaba.v1.WorkspaceRole
-	156, // 148: calaba.v1.WorkspaceSnapshot.rooms:type_name -> calaba.v1.Room
-	157, // 149: calaba.v1.WorkspaceSnapshot.members:type_name -> calaba.v1.WorkspaceMember
-	22,  // 150: calaba.v1.WorkspaceSnapshot.voice_states:type_name -> calaba.v1.VoiceState
-	23,  // 151: calaba.v1.WorkspaceSnapshot.presences:type_name -> calaba.v1.Presence
-	93,  // 152: calaba.v1.WorkspaceSnapshot.permissions:type_name -> calaba.v1.WorkspaceSnapshot.PermissionsEntry
-	158, // 153: calaba.v1.WorkspaceSnapshot.categories:type_name -> calaba.v1.RoomCategory
-	96,  // 154: calaba.v1.WorkspaceSnapshot.recordings:type_name -> calaba.v1.RoomRecording
-	159, // 155: calaba.v1.WorkspaceSnapshot.roles:type_name -> calaba.v1.Role
-	160, // 156: calaba.v1.WorkspaceSnapshot.badges:type_name -> calaba.v1.Badge
-	161, // 157: calaba.v1.WorkspaceSnapshot.backgrounds:type_name -> calaba.v1.WorkspaceBackground
-	162, // 158: calaba.v1.WorkspaceSnapshot.sounds:type_name -> calaba.v1.Sound
-	163, // 159: calaba.v1.WorkspaceSnapshot.active_events:type_name -> calaba.v1.CalendarEvent
-	164, // 160: calaba.v1.WorkspaceSnapshot.admissions:type_name -> calaba.v1.RoomAdmission
-	165, // 161: calaba.v1.WorkspaceSnapshot.boards:type_name -> calaba.v1.Board
-	166, // 162: calaba.v1.WorkspaceSnapshot.sip_calls:type_name -> calaba.v1.SipCall
-	167, // 163: calaba.v1.WorkspaceSnapshot.apps:type_name -> calaba.v1.WorkspaceApp
-	168, // 164: calaba.v1.WorkspaceSnapshot.board_categories:type_name -> calaba.v1.BoardCategory
-	94,  // 165: calaba.v1.WorkspaceSnapshot.room_last_messages:type_name -> calaba.v1.WorkspaceSnapshot.RoomLastMessagesEntry
-	169, // 166: calaba.v1.WorkspaceSnapshot.departments:type_name -> calaba.v1.Department
-	170, // 167: calaba.v1.WorkspaceSnapshot.board_favorite_folders:type_name -> calaba.v1.BoardFavoriteFolder
-	171, // 168: calaba.v1.WorkspaceSnapshot.board_project_favorites:type_name -> calaba.v1.BoardProjectFavorite
-	172, // 169: calaba.v1.WorkspaceSnapshot.board_project_folders:type_name -> calaba.v1.BoardProjectFolder
-	173, // 170: calaba.v1.Ready.me:type_name -> calaba.v1.Me
-	25,  // 171: calaba.v1.Ready.workspaces:type_name -> calaba.v1.WorkspaceSnapshot
-	24,  // 172: calaba.v1.Ready.read_states:type_name -> calaba.v1.ReadState
-	174, // 173: calaba.v1.Ready.notification_settings:type_name -> calaba.v1.RoomNotificationSettings
-	30,  // 174: calaba.v1.Ready.dms:type_name -> calaba.v1.DmSummary
-	175, // 175: calaba.v1.Ready.workspace_notification_settings:type_name -> calaba.v1.WorkspaceNotificationSettings
-	23,  // 176: calaba.v1.Ready.presence:type_name -> calaba.v1.Presence
-	176, // 177: calaba.v1.Ready.call:type_name -> calaba.v1.Call
-	29,  // 178: calaba.v1.Ready.peer_reads:type_name -> calaba.v1.PeerRead
-	164, // 179: calaba.v1.Ready.pending_admissions:type_name -> calaba.v1.RoomAdmission
-	31,  // 180: calaba.v1.Ready.notes:type_name -> calaba.v1.NotesShelf
-	177, // 181: calaba.v1.Ready.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
-	164, // 182: calaba.v1.RoomAdmissionRequest.admission:type_name -> calaba.v1.RoomAdmission
-	164, // 183: calaba.v1.RoomAdmissionDecided.admission:type_name -> calaba.v1.RoomAdmission
-	156, // 184: calaba.v1.DmSummary.room:type_name -> calaba.v1.Room
-	178, // 185: calaba.v1.DmSummary.peer:type_name -> calaba.v1.User
-	24,  // 186: calaba.v1.DmSummary.read_state:type_name -> calaba.v1.ReadState
-	95,  // 187: calaba.v1.DmSummary.last_message_at:type_name -> google.protobuf.Timestamp
-	32,  // 188: calaba.v1.DmSummary.last_message:type_name -> calaba.v1.DmLastMessage
-	95,  // 189: calaba.v1.DmSummary.archived_at:type_name -> google.protobuf.Timestamp
-	156, // 190: calaba.v1.NotesShelf.room:type_name -> calaba.v1.Room
-	32,  // 191: calaba.v1.NotesShelf.last_message:type_name -> calaba.v1.DmLastMessage
-	95,  // 192: calaba.v1.DmLastMessage.created_at:type_name -> google.protobuf.Timestamp
-	179, // 193: calaba.v1.DmLastMessage.system:type_name -> calaba.v1.SystemMessage
-	158, // 194: calaba.v1.CategoryCreate.category:type_name -> calaba.v1.RoomCategory
-	158, // 195: calaba.v1.CategoryUpdate.category:type_name -> calaba.v1.RoomCategory
-	4,   // 196: calaba.v1.VoiceDisconnected.reason:type_name -> calaba.v1.VoiceDisconnectReason
-	25,  // 197: calaba.v1.WorkspaceCreate.snapshot:type_name -> calaba.v1.WorkspaceSnapshot
-	154, // 198: calaba.v1.WorkspaceUpdate.workspace:type_name -> calaba.v1.Workspace
-	157, // 199: calaba.v1.WorkspaceMemberAdd.member:type_name -> calaba.v1.WorkspaceMember
-	157, // 200: calaba.v1.WorkspaceMemberUpdate.member:type_name -> calaba.v1.WorkspaceMember
-	159, // 201: calaba.v1.RoleCreate.role:type_name -> calaba.v1.Role
-	159, // 202: calaba.v1.RoleUpdate.role:type_name -> calaba.v1.Role
-	180, // 203: calaba.v1.StickerPackCreate.pack:type_name -> calaba.v1.StickerPack
-	180, // 204: calaba.v1.StickerPackUpdate.pack:type_name -> calaba.v1.StickerPack
-	160, // 205: calaba.v1.BadgeCreate.badge:type_name -> calaba.v1.Badge
-	160, // 206: calaba.v1.BadgeUpdate.badge:type_name -> calaba.v1.Badge
-	169, // 207: calaba.v1.WorkspaceDepartmentsUpdate.departments:type_name -> calaba.v1.Department
-	161, // 208: calaba.v1.BackgroundCreate.background:type_name -> calaba.v1.WorkspaceBackground
-	161, // 209: calaba.v1.BackgroundUpdate.background:type_name -> calaba.v1.WorkspaceBackground
-	167, // 210: calaba.v1.WorkspaceAppUpsert.app:type_name -> calaba.v1.WorkspaceApp
-	162, // 211: calaba.v1.SoundCreate.sound:type_name -> calaba.v1.Sound
-	162, // 212: calaba.v1.SoundUpdate.sound:type_name -> calaba.v1.Sound
-	95,  // 213: calaba.v1.SoundPlay.at:type_name -> google.protobuf.Timestamp
-	181, // 214: calaba.v1.WorkspaceMemberRemove.former:type_name -> calaba.v1.FormerMemberInfo
-	182, // 215: calaba.v1.WorkspaceBanAdd.ban:type_name -> calaba.v1.WorkspaceBan
-	156, // 216: calaba.v1.RoomCreate.room:type_name -> calaba.v1.Room
-	156, // 217: calaba.v1.RoomUpdate.room:type_name -> calaba.v1.Room
-	183, // 218: calaba.v1.RoomPermissionsUpdate.permissions:type_name -> calaba.v1.RoomPermissionOverride
-	184, // 219: calaba.v1.MessageCreate.message:type_name -> calaba.v1.Message
-	184, // 220: calaba.v1.MessageUpdate.message:type_name -> calaba.v1.Message
-	95,  // 221: calaba.v1.TypingStart.timestamp:type_name -> google.protobuf.Timestamp
-	23,  // 222: calaba.v1.PresenceUpdate.presence:type_name -> calaba.v1.Presence
-	22,  // 223: calaba.v1.VoiceStateUpdate.state:type_name -> calaba.v1.VoiceState
-	185, // 224: calaba.v1.VoiceStreamStart.preset:type_name -> calaba.v1.ScreenSharePreset
-	5,   // 225: calaba.v1.VoiceStreamStop.reason:type_name -> calaba.v1.VoiceStreamStopReason
-	5,   // 226: calaba.v1.VoiceCameraStop.reason:type_name -> calaba.v1.VoiceStreamStopReason
-	24,  // 227: calaba.v1.ReadStateUpdate.read_state:type_name -> calaba.v1.ReadState
-	30,  // 228: calaba.v1.DmCreate.dm:type_name -> calaba.v1.DmSummary
-	31,  // 229: calaba.v1.NotesCreate.shelf:type_name -> calaba.v1.NotesShelf
-	31,  // 230: calaba.v1.NotesUpdate.shelf:type_name -> calaba.v1.NotesShelf
-	95,  // 231: calaba.v1.DmStateUpdate.archived_at:type_name -> google.protobuf.Timestamp
-	176, // 232: calaba.v1.CallRing.call:type_name -> calaba.v1.Call
-	178, // 233: calaba.v1.CallRing.caller:type_name -> calaba.v1.User
-	176, // 234: calaba.v1.CallStateUpdate.call:type_name -> calaba.v1.Call
-	174, // 235: calaba.v1.RoomNotificationUpdate.settings:type_name -> calaba.v1.RoomNotificationSettings
-	175, // 236: calaba.v1.WorkspaceNotificationUpdate.settings:type_name -> calaba.v1.WorkspaceNotificationSettings
-	173, // 237: calaba.v1.UserUpdate.me:type_name -> calaba.v1.Me
-	178, // 238: calaba.v1.UserUpdate.user:type_name -> calaba.v1.User
-	23,  // 239: calaba.v1.UserUpdate.presence:type_name -> calaba.v1.Presence
-	177, // 240: calaba.v1.WorkspaceIdentityAccessUpdate.access:type_name -> calaba.v1.WorkspaceIdentityAccess
-	32,  // 241: calaba.v1.WorkspaceSnapshot.RoomLastMessagesEntry.value:type_name -> calaba.v1.DmLastMessage
-	242, // [242:242] is the sub-list for method output_type
-	242, // [242:242] is the sub-list for method input_type
-	242, // [242:242] is the sub-list for extension type_name
-	242, // [242:242] is the sub-list for extension extendee
-	0,   // [0:242] is the sub-list for field type_name
+	154, // 139: calaba.v1.DispatchEvent.board_project_documents_update:type_name -> calaba.v1.BoardProjectDocumentsUpdate
+	95,  // 140: calaba.v1.BotWebhookUpdate.created_at:type_name -> google.protobuf.Timestamp
+	20,  // 141: calaba.v1.BotWebhookUpdate.event:type_name -> calaba.v1.DispatchEvent
+	95,  // 142: calaba.v1.VoiceState.joined_at:type_name -> google.protobuf.Timestamp
+	2,   // 143: calaba.v1.Presence.status:type_name -> calaba.v1.PresenceStatus
+	95,  // 144: calaba.v1.Presence.last_seen:type_name -> google.protobuf.Timestamp
+	95,  // 145: calaba.v1.Presence.status_expires_at:type_name -> google.protobuf.Timestamp
+	95,  // 146: calaba.v1.Presence.until:type_name -> google.protobuf.Timestamp
+	155, // 147: calaba.v1.WorkspaceSnapshot.workspace:type_name -> calaba.v1.Workspace
+	156, // 148: calaba.v1.WorkspaceSnapshot.role:type_name -> calaba.v1.WorkspaceRole
+	157, // 149: calaba.v1.WorkspaceSnapshot.rooms:type_name -> calaba.v1.Room
+	158, // 150: calaba.v1.WorkspaceSnapshot.members:type_name -> calaba.v1.WorkspaceMember
+	22,  // 151: calaba.v1.WorkspaceSnapshot.voice_states:type_name -> calaba.v1.VoiceState
+	23,  // 152: calaba.v1.WorkspaceSnapshot.presences:type_name -> calaba.v1.Presence
+	93,  // 153: calaba.v1.WorkspaceSnapshot.permissions:type_name -> calaba.v1.WorkspaceSnapshot.PermissionsEntry
+	159, // 154: calaba.v1.WorkspaceSnapshot.categories:type_name -> calaba.v1.RoomCategory
+	96,  // 155: calaba.v1.WorkspaceSnapshot.recordings:type_name -> calaba.v1.RoomRecording
+	160, // 156: calaba.v1.WorkspaceSnapshot.roles:type_name -> calaba.v1.Role
+	161, // 157: calaba.v1.WorkspaceSnapshot.badges:type_name -> calaba.v1.Badge
+	162, // 158: calaba.v1.WorkspaceSnapshot.backgrounds:type_name -> calaba.v1.WorkspaceBackground
+	163, // 159: calaba.v1.WorkspaceSnapshot.sounds:type_name -> calaba.v1.Sound
+	164, // 160: calaba.v1.WorkspaceSnapshot.active_events:type_name -> calaba.v1.CalendarEvent
+	165, // 161: calaba.v1.WorkspaceSnapshot.admissions:type_name -> calaba.v1.RoomAdmission
+	166, // 162: calaba.v1.WorkspaceSnapshot.boards:type_name -> calaba.v1.Board
+	167, // 163: calaba.v1.WorkspaceSnapshot.sip_calls:type_name -> calaba.v1.SipCall
+	168, // 164: calaba.v1.WorkspaceSnapshot.apps:type_name -> calaba.v1.WorkspaceApp
+	169, // 165: calaba.v1.WorkspaceSnapshot.board_categories:type_name -> calaba.v1.BoardCategory
+	94,  // 166: calaba.v1.WorkspaceSnapshot.room_last_messages:type_name -> calaba.v1.WorkspaceSnapshot.RoomLastMessagesEntry
+	170, // 167: calaba.v1.WorkspaceSnapshot.departments:type_name -> calaba.v1.Department
+	171, // 168: calaba.v1.WorkspaceSnapshot.board_favorite_folders:type_name -> calaba.v1.BoardFavoriteFolder
+	172, // 169: calaba.v1.WorkspaceSnapshot.board_project_favorites:type_name -> calaba.v1.BoardProjectFavorite
+	173, // 170: calaba.v1.WorkspaceSnapshot.board_project_folders:type_name -> calaba.v1.BoardProjectFolder
+	174, // 171: calaba.v1.Ready.me:type_name -> calaba.v1.Me
+	25,  // 172: calaba.v1.Ready.workspaces:type_name -> calaba.v1.WorkspaceSnapshot
+	24,  // 173: calaba.v1.Ready.read_states:type_name -> calaba.v1.ReadState
+	175, // 174: calaba.v1.Ready.notification_settings:type_name -> calaba.v1.RoomNotificationSettings
+	30,  // 175: calaba.v1.Ready.dms:type_name -> calaba.v1.DmSummary
+	176, // 176: calaba.v1.Ready.workspace_notification_settings:type_name -> calaba.v1.WorkspaceNotificationSettings
+	23,  // 177: calaba.v1.Ready.presence:type_name -> calaba.v1.Presence
+	177, // 178: calaba.v1.Ready.call:type_name -> calaba.v1.Call
+	29,  // 179: calaba.v1.Ready.peer_reads:type_name -> calaba.v1.PeerRead
+	165, // 180: calaba.v1.Ready.pending_admissions:type_name -> calaba.v1.RoomAdmission
+	31,  // 181: calaba.v1.Ready.notes:type_name -> calaba.v1.NotesShelf
+	178, // 182: calaba.v1.Ready.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
+	165, // 183: calaba.v1.RoomAdmissionRequest.admission:type_name -> calaba.v1.RoomAdmission
+	165, // 184: calaba.v1.RoomAdmissionDecided.admission:type_name -> calaba.v1.RoomAdmission
+	157, // 185: calaba.v1.DmSummary.room:type_name -> calaba.v1.Room
+	179, // 186: calaba.v1.DmSummary.peer:type_name -> calaba.v1.User
+	24,  // 187: calaba.v1.DmSummary.read_state:type_name -> calaba.v1.ReadState
+	95,  // 188: calaba.v1.DmSummary.last_message_at:type_name -> google.protobuf.Timestamp
+	32,  // 189: calaba.v1.DmSummary.last_message:type_name -> calaba.v1.DmLastMessage
+	95,  // 190: calaba.v1.DmSummary.archived_at:type_name -> google.protobuf.Timestamp
+	157, // 191: calaba.v1.NotesShelf.room:type_name -> calaba.v1.Room
+	32,  // 192: calaba.v1.NotesShelf.last_message:type_name -> calaba.v1.DmLastMessage
+	95,  // 193: calaba.v1.DmLastMessage.created_at:type_name -> google.protobuf.Timestamp
+	180, // 194: calaba.v1.DmLastMessage.system:type_name -> calaba.v1.SystemMessage
+	159, // 195: calaba.v1.CategoryCreate.category:type_name -> calaba.v1.RoomCategory
+	159, // 196: calaba.v1.CategoryUpdate.category:type_name -> calaba.v1.RoomCategory
+	4,   // 197: calaba.v1.VoiceDisconnected.reason:type_name -> calaba.v1.VoiceDisconnectReason
+	25,  // 198: calaba.v1.WorkspaceCreate.snapshot:type_name -> calaba.v1.WorkspaceSnapshot
+	155, // 199: calaba.v1.WorkspaceUpdate.workspace:type_name -> calaba.v1.Workspace
+	158, // 200: calaba.v1.WorkspaceMemberAdd.member:type_name -> calaba.v1.WorkspaceMember
+	158, // 201: calaba.v1.WorkspaceMemberUpdate.member:type_name -> calaba.v1.WorkspaceMember
+	160, // 202: calaba.v1.RoleCreate.role:type_name -> calaba.v1.Role
+	160, // 203: calaba.v1.RoleUpdate.role:type_name -> calaba.v1.Role
+	181, // 204: calaba.v1.StickerPackCreate.pack:type_name -> calaba.v1.StickerPack
+	181, // 205: calaba.v1.StickerPackUpdate.pack:type_name -> calaba.v1.StickerPack
+	161, // 206: calaba.v1.BadgeCreate.badge:type_name -> calaba.v1.Badge
+	161, // 207: calaba.v1.BadgeUpdate.badge:type_name -> calaba.v1.Badge
+	170, // 208: calaba.v1.WorkspaceDepartmentsUpdate.departments:type_name -> calaba.v1.Department
+	162, // 209: calaba.v1.BackgroundCreate.background:type_name -> calaba.v1.WorkspaceBackground
+	162, // 210: calaba.v1.BackgroundUpdate.background:type_name -> calaba.v1.WorkspaceBackground
+	168, // 211: calaba.v1.WorkspaceAppUpsert.app:type_name -> calaba.v1.WorkspaceApp
+	163, // 212: calaba.v1.SoundCreate.sound:type_name -> calaba.v1.Sound
+	163, // 213: calaba.v1.SoundUpdate.sound:type_name -> calaba.v1.Sound
+	95,  // 214: calaba.v1.SoundPlay.at:type_name -> google.protobuf.Timestamp
+	182, // 215: calaba.v1.WorkspaceMemberRemove.former:type_name -> calaba.v1.FormerMemberInfo
+	183, // 216: calaba.v1.WorkspaceBanAdd.ban:type_name -> calaba.v1.WorkspaceBan
+	157, // 217: calaba.v1.RoomCreate.room:type_name -> calaba.v1.Room
+	157, // 218: calaba.v1.RoomUpdate.room:type_name -> calaba.v1.Room
+	184, // 219: calaba.v1.RoomPermissionsUpdate.permissions:type_name -> calaba.v1.RoomPermissionOverride
+	185, // 220: calaba.v1.MessageCreate.message:type_name -> calaba.v1.Message
+	185, // 221: calaba.v1.MessageUpdate.message:type_name -> calaba.v1.Message
+	95,  // 222: calaba.v1.TypingStart.timestamp:type_name -> google.protobuf.Timestamp
+	23,  // 223: calaba.v1.PresenceUpdate.presence:type_name -> calaba.v1.Presence
+	22,  // 224: calaba.v1.VoiceStateUpdate.state:type_name -> calaba.v1.VoiceState
+	186, // 225: calaba.v1.VoiceStreamStart.preset:type_name -> calaba.v1.ScreenSharePreset
+	5,   // 226: calaba.v1.VoiceStreamStop.reason:type_name -> calaba.v1.VoiceStreamStopReason
+	5,   // 227: calaba.v1.VoiceCameraStop.reason:type_name -> calaba.v1.VoiceStreamStopReason
+	24,  // 228: calaba.v1.ReadStateUpdate.read_state:type_name -> calaba.v1.ReadState
+	30,  // 229: calaba.v1.DmCreate.dm:type_name -> calaba.v1.DmSummary
+	31,  // 230: calaba.v1.NotesCreate.shelf:type_name -> calaba.v1.NotesShelf
+	31,  // 231: calaba.v1.NotesUpdate.shelf:type_name -> calaba.v1.NotesShelf
+	95,  // 232: calaba.v1.DmStateUpdate.archived_at:type_name -> google.protobuf.Timestamp
+	177, // 233: calaba.v1.CallRing.call:type_name -> calaba.v1.Call
+	179, // 234: calaba.v1.CallRing.caller:type_name -> calaba.v1.User
+	177, // 235: calaba.v1.CallStateUpdate.call:type_name -> calaba.v1.Call
+	175, // 236: calaba.v1.RoomNotificationUpdate.settings:type_name -> calaba.v1.RoomNotificationSettings
+	176, // 237: calaba.v1.WorkspaceNotificationUpdate.settings:type_name -> calaba.v1.WorkspaceNotificationSettings
+	174, // 238: calaba.v1.UserUpdate.me:type_name -> calaba.v1.Me
+	179, // 239: calaba.v1.UserUpdate.user:type_name -> calaba.v1.User
+	23,  // 240: calaba.v1.UserUpdate.presence:type_name -> calaba.v1.Presence
+	178, // 241: calaba.v1.WorkspaceIdentityAccessUpdate.access:type_name -> calaba.v1.WorkspaceIdentityAccess
+	32,  // 242: calaba.v1.WorkspaceSnapshot.RoomLastMessagesEntry.value:type_name -> calaba.v1.DmLastMessage
+	243, // [243:243] is the sub-list for method output_type
+	243, // [243:243] is the sub-list for method input_type
+	243, // [243:243] is the sub-list for extension type_name
+	243, // [243:243] is the sub-list for extension extendee
+	0,   // [0:243] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_gateway_proto_init() }
@@ -9222,6 +9243,7 @@ func file_calaba_v1_gateway_proto_init() {
 		(*DispatchEvent_BoardPlacementUpdate)(nil),
 		(*DispatchEvent_RoomConversation)(nil),
 		(*DispatchEvent_BoardProjectFavoriteUpdate)(nil),
+		(*DispatchEvent_BoardProjectDocumentsUpdate)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
