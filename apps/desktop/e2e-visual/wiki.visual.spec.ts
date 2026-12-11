@@ -186,8 +186,10 @@ test('wiki-comments', async ({ open, win, shot }) => {
   await expect(panel.getByTestId('wiki-comments-row')).toHaveCount(3);
   await win.getByTestId('wiki-comments-button').click();
   await expect(panel).toHaveCount(0);
-  // A new thread: select a word of plain prose (a checklist label's checkbox would eat the click),
-  // the bubble bar offers «Комментировать» (⌘⌥M).
+  // A new thread: the pencil first (pages open for reading), then select a word of plain prose
+  // (a checklist label's checkbox would eat the click) — the bubble bar offers «Комментировать» (⌘⌥M).
+  await win.getByTestId('wiki-edit-toggle').click();
+  await expect(win.locator('.wiki-prose')).toHaveAttribute('contenteditable', 'true');
   await win.locator('.wiki-prose').getByText('неточность').first().dblclick();
   await expect(win.getByTestId('wiki-comment-add')).toBeVisible();
   await win.getByTestId('wiki-comment-add').click();
