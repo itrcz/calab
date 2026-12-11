@@ -81,6 +81,7 @@ function recordingCard(env: EditorEnv, view: EditorView, id: object): HTMLElemen
   const timer = el('wiki-audio-rec-time tabular-nums', 'span');
   timer.dataset['testid'] = 'wiki-audio-timer';
   const bars = el('wiki-audio-rec-bars');
+  bars.setAttribute('aria-hidden', 'true');
   const barEls = Array.from({ length: LIVE_BARS }, () => {
     const b = el('wiki-audio-rec-bar', 'span');
     bars.append(b);
