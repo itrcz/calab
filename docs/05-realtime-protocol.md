@@ -159,8 +159,11 @@ SIP_CALLS_CHANGED             { workspace_id } — (107) живые звонки
 SIP_JOURNAL_ENTRY             { entry: SipJournalEntry } — (113) строка журнала звонков: звонок появился, ответили / перевели, закончился (ADR-0137 §1); канал пространства, сессиям с `VIEW_JOURNALS` (комната звонка, если есть, видна) и участникам звонка (`entry.parties`), каждой один раз; не гостям, не ботам (они читают `GET …/sip/journal`)
 SIP_MISSED_CHANGED            { workspace_id, count } — (114) бейдж пропущенных звонков участника (≤ 999): пропущен звонок, который ему звонил, или он открыл «Недавние» на другом устройстве (`POST …/sip/journal/seen`); канал пользователя; в READY — WorkspaceSnapshot.sip_missed
 BOARD_PROJECT_DOCUMENTS_UPDATE { workspace_id, board_id, project_id, documents[] } — (131, CBF-293) документы проекта (прикреплённые вики-страницы) изменились: весь список после изменения, по position; зрителям доски, как `BOARD_UPDATE`, но строки у каждого свои — только страницы с `WIKI_VIEW` (цепочку доступа событие несёт внутри, шлюз срезает); в READY не приходит — список грузится `GET …/documents`
+WIKI_PAGE_COMMENTS_UPDATE     { workspace_id, page_id, action, root, replies[], root_id? } — (132, CBF-302/ADR-0189) комментарий страницы вики написан / изменён / тред решён или открыт снова (`action` upsert — едет тред целиком: корень со всеми ответами, получатель заменяет свой) или тред удалён (`delete`, `root_id`); каналу пространства, участникам с `WIKI_VIEW` на страницу (цепочка внутри, шлюз срезает); в READY не приходит — список грузится `GET …/comments`
+WIKI_PAGE_COMMENT_NOTICE      { workspace_id, page_id, page_title, comment_id, thread_id, actor_id, text?, kind } — (133, CBF-302) канал пользователя: `@упоминание` в комментарии (раз на комментарий и человека, не автору), ответ в его треде или резолв его треда (kind mention/reply/resolved); уровень — как упоминание на холсте (ALL/MENTIONS рабочего пространства, мьют — нет); `text` (≤ 200 символов) пуст, когда получатель прячет текст сообщений или страница restricted по цепочке; клик открывает страницу и тред
 WIKI_PAGE_SUBSCRIBERS_UPDATE  { workspace_id, page_id, subscriber_ids[] } — (134, CBF-303) подписчики страницы изменились (подписка, отписка, лимит): весь список после изменения; участникам с `WIKI_VIEW` на страницу, как `WIKI_PAGE_UPSERT` (цепочка доступа внутри, шлюз срезает); клиент открытой страницы обновляет колокольчик
 WIKI_PAGE_NOTICE              { entry } — (135, CBF-303) уведомление о странице подписчику (CHANGED — изменения после окна тишины, DELETED — удалена навсегда, SUBSCRIBED — «вас подписали»): только в user:<id>, как уведомление задачи; entry — та же запись, что в `GET /api/me/wiki-notices`
+
 WORKSPACE_APP_UPSERT          { app: WorkspaceApp } — веб-приложение пространства добавлено / изменено / перенесено (ADR-0050; перенумерация — по событию на каждое); в READY — WorkspaceSnapshot.apps
 WORKSPACE_APP_DELETE          { workspace_id, app_id } — приложение удалено: клиент убирает иконку, десктоп закрывает вид и чистит данные сайта
 ```
@@ -440,6 +443,17 @@ GET    /api/me/blocked-bots                      ListBlockedBotsResponse; POST /
 | 4404 | страницы нет или она в корзине (у Холста — холста; у публичной ссылки — ссылка отозвана, истекла, холст в корзине, приватный или удалён) |
 
 Публичное чтение без сокета: `GET /api/public/wiki/{code}/state[?page=]` — тело `application/octet-stream` из записей `u32 BE длина | кадр`: сначала `SNAPSHOT`, затем `UPDATE` после него (снимок и обновления читаются в одной repeatable-read транзакции).
+
+**Комментарии страниц (CBF-302, ADR-0189)** — REST рядом с сокетом (`internal/wiki/comments.go`; scope `wiki_page`, боты — `botDeny`, как у холста):
+```
+GET    /api/wiki/pages/{id}/comments?resolved=all|open&cursor=&limit=   треды страницы (WIKI_VIEW): корни по возрастанию ≤ 100, за каждым его ответы → { comments, next_cursor, open_threads }; resolved=open (по умолчанию) прячет решённые
+POST   /api/wiki/pages/{id}/comments               { body, anchor?, parent_id? } → 201 { comment }; WIKI_VIEW; корень — с якорем (jsonb ≤ 2 КиБ, выделение как пара Yjs RelativePosition, сервер не разбирает), ответ — без (422); ответ на ответ уходит корню; body 1..4000 как сообщение, ≤ 10 упоминаний; ≤ 500 живых корней (409), 20 сразу / 20 в минуту (429)
+PATCH  /api/wiki/pages/{id}/comments/{cid}         { body } → 200 { comment }; только автор своего (без окна); новые упоминания уведомляются
+DELETE /api/wiki/pages/{id}/comments/{cid}          204; только автор своего; корень с ответами — 409
+POST   /api/wiki/pages/{id}/comments/{cid}/resolve  200 { comment }; корень, автор корня или WIKI_MANAGE; …/unresolve — открыть снова
+GET    /api/public/wiki/{code}/comments[?page=]     анонимно: те же треды → { comments[] } c author_name вместо id; только чтение, лимиты публичных маршрутов
+```
+Без `WIKI_VIEW` на страницу — `404` и на маршрутах комментариев; страница в корзине — `409`, подвешенное пространство — `403`. Изменение — событие `WIKI_PAGE_COMMENTS_UPDATE` (132), адресованные — `WIKI_PAGE_COMMENT_NOTICE` (133).
 
 **Холст: публичная ссылка только для чтения** (ADR-0127 волна 5, `internal/canvas/link.go`, `internal/ysync` `Hub.ServeViewer`):
 - **Управление** (люди, scope `canvas_item`, боты — `botDeny`): `GET /api/canvas/items/{id}/link` → `CanvasLinkResponse` (`link` не задан — ссылки нет), `POST …/link` `CreateCanvasLinkRequest {expires_in_days: 0 | 1 | 7 | 30}` → `201` новая / `200` срок живой изменён (код тот же), `DELETE …/link` → `204` / `404`. Владелец холста или `CANVAS_MANAGE`; без `CANVAS_VIEW` — `404`; папка, корзина — `409`; приватный холст (сам или папка выше) — `409` с `reason: CANVAS_RESTRICTED`; приостановленное пространство — `403`; политика идентичности без публичного — `403`. Журнал — `link_on` (`after: {expires_in_days}`, без кода) / `link_off`. Включение `restricted`, перенос в приватную папку и корзина отзывают ссылки поддерева.
