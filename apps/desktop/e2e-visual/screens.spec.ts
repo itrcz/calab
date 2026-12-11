@@ -7078,6 +7078,10 @@ function seedProjects(mock: MockServer): void {
   for (const k of ['CAL-3', 'CAL-5', 'CAL-7']) put(k, calls?.id ?? '');
   for (const k of ['CAL-1', 'CAL-4']) put(k, boards?.id ?? '');
   put('CAL-8', old?.id ?? '');
+  // CBF-293: two wiki pages of the workspace are «Звонки 2.0»'s documents (the screen's band).
+  const pageId = (title: string): string => [...mock.wiki.pages.values()].find((p) => p.title === title && !p.trashedAt)?.id ?? '';
+  mock.boards.addProjectDocument(dev.board.id, calls?.id ?? '', IDS.users.anna, pageId('Справочник команды'));
+  mock.boards.addProjectDocument(dev.board.id, calls?.id ?? '', IDS.users.anna, pageId('Встречи'));
 }
 
 /** ADR-0175 + ADR-0184: the «Проекты» page (the fourth board view), the ⋯ dialog, the project screen, the column group. */
@@ -7190,7 +7194,10 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
     await win.mouse.down();
     for (let i = 1; i <= 8; i++) await win.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2 + ((db.y + 4 - sb.y - sb.height / 2) * i) / 8);
     await win.mouse.up();
-    expect((await reorder).postDataJSON()).toMatchObject({ projectIds: expect.any(Array) });
+    // CBF-296: the PUT carries the whole «Проекты» group as items (projects and folders).
+    const body = (await reorder).postDataJSON() as { items?: Array<{ projectId?: string }> };
+    expect(body.items?.map((x) => x.projectId)).toEqual(expect.any(Array));
+    expect(body.items).toHaveLength(3);
     await expect(pins.first()).toContainText('Звонки 2.0');
     await expect(pins.nth(1)).toContainText('Доски задач');
   }
@@ -7214,6 +7221,131 @@ test('boards-projects', async ({ open, win, mock, shot }) => {
   await expect(pins).toHaveCount(3);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-projects-screen', { axe: false }); // axe: label-content-name-mismatch on the title-bar buttons, as boards-projects-kanban
+  // CBF-293: the documents band — the two attached pages of the screen above; the picker with the
+  // wiki search and the «Создать документ» row, an attach, a drag (PUT order), a detach (DELETE).
+  const docs = win.getByTestId('project-docs');
+  await expect(docs).toHaveAttribute('data-count', '2');
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(2);
+  await expect(docs.getByTestId('project-docs-row').first()).toContainText('Справочник команды');
+  await win.getByTestId('project-docs-add').click();
+  const picker = win.getByTestId('project-docs-picker');
+  await expect(picker).toBeVisible();
+  await picker.getByRole('combobox').fill('глоссарий');
+  await expect(picker.getByTestId('picker-option')).toHaveCount(2); // «Глоссарий» + «Создать документ «глоссарий»»
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-docs-picker', { axe: false });
+  const attach = win.waitForRequest((r) => r.method() === 'POST' && /\/api\/boards\/[^/]+\/projects\/[^/]+\/documents$/.test(r.url()));
+  await picker.getByTestId('picker-option').first().click();
+  expect((await attach).postDataJSON()).toMatchObject({ wikiPageId: expect.any(String) });
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(3);
+  // Three rows read without «Показать все»; a fourth document (attached from the picker) makes
+  // the summary cap its rows and grow the «Показать все» row.
+  await expect(win.getByTestId('project-docs-show-all')).toHaveCount(0);
+  await win.getByTestId('project-docs-add').click();
+  await win.getByTestId('project-docs-picker').getByRole('combobox').fill('процессы');
+  const attach2 = win.waitForRequest((r) => r.method() === 'POST' && /\/api\/boards\/[^/]+\/projects\/[^/]+\/documents$/.test(r.url()));
+  await win.getByTestId('project-docs-picker').getByTestId('picker-option').first().click();
+  await attach2;
+  await expect(docs).toHaveAttribute('data-count', '4');
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(3); // the cap: the first rows only
+  await expect(win.getByTestId('project-docs-show-all')).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-docs-summary', { axe: false });
+  // «Показать все» opens the full documents list in place of the board's content: every row,
+  // the title filter, the order drag (the band's rows don't drag).
+  await win.getByTestId('project-docs-show-all').click();
+  const list = win.getByTestId('project-docs-list-screen');
+  await expect(list).toBeVisible();
+  await expect(list.getByTestId('project-docs-row')).toHaveCount(4);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-docs-list', { axe: false });
+  // The drag up: «Глоссарий» above «Справочник команды» — PUT with the whole visible order.
+  {
+    const src = list.getByTestId('project-docs-row').filter({ hasText: 'Глоссарий' });
+    const dst = list.getByTestId('project-docs-row').first();
+    const sb = await src.boundingBox();
+    const db = await dst.boundingBox();
+    if (!sb || !db) throw new Error('no doc rows to drag');
+    const order = win.waitForRequest((r) => r.method() === 'PUT' && /\/documents\/order$/.test(r.url()));
+    await src.hover();
+    await win.mouse.down();
+    for (let i = 1; i <= 8; i++) await win.mouse.move(sb.x + sb.width / 2, sb.y + 6 + ((db.y + 3 - sb.y - 6) * i) / 8);
+    await win.mouse.up();
+    const ids = (await order).postDataJSON() as { wikiPageIds: string[] };
+    expect(ids.wikiPageIds).toHaveLength(4);
+    expect(ids.wikiPageIds[0]).toBe(await src.getAttribute('data-doc-row'));
+    await expect(list.getByTestId('project-docs-row').first()).toContainText('Глоссарий');
+  }
+  // The drag down: «Справочник» onto the lower half of the last row — after it; then «Глоссарий»
+  // onto the lower half of «Встречи» — one position down and back.
+  {
+    const src = list.getByTestId('project-docs-row').filter({ hasText: 'Справочник' });
+    const dst = list.getByTestId('project-docs-row').filter({ hasText: 'Процессы' });
+    const sb = await src.boundingBox();
+    const db = await dst.boundingBox();
+    if (!sb || !db) throw new Error('no doc rows to drag down');
+    const order = win.waitForRequest((r) => r.method() === 'PUT' && /\/documents\/order$/.test(r.url()));
+    await src.hover();
+    await win.mouse.down();
+    for (let i = 1; i <= 8; i++) await win.mouse.move(sb.x + sb.width / 2, sb.y + 6 + ((db.y + db.height - 4 - sb.y - 6) * i) / 8);
+    await win.mouse.up();
+    const ids = (await order).postDataJSON() as { wikiPageIds: string[] };
+    expect(ids.wikiPageIds[ids.wikiPageIds.length - 1]).toBe(await src.getAttribute('data-doc-row'));
+    await expect(list.getByTestId('project-docs-row').last()).toContainText('Справочник');
+    const one = win.waitForRequest((r) => r.method() === 'PUT' && /\/documents\/order$/.test(r.url()));
+    const src2 = list.getByTestId('project-docs-row').filter({ hasText: 'Глоссарий' });
+    const dst2 = list.getByTestId('project-docs-row').filter({ hasText: 'Встречи' });
+    const s2 = await src2.boundingBox();
+    const d2 = await dst2.boundingBox();
+    if (!s2 || !d2) throw new Error('no doc rows to drag one down');
+    await src2.hover();
+    await win.mouse.down();
+    for (let i = 1; i <= 8; i++) await win.mouse.move(s2.x + s2.width / 2, s2.y + 6 + ((d2.y + d2.height - 4 - s2.y - 6) * i) / 8);
+    await win.mouse.up();
+    const ids2 = (await one).postDataJSON() as { wikiPageIds: string[] };
+    expect(ids2.wikiPageIds[1]).toBe(await src2.getAttribute('data-doc-row'));
+    await expect(list.getByTestId('project-docs-row').first()).toContainText('Встречи');
+  }
+  // The local title filter narrows the list and clears back to all four.
+  await win.getByTestId('project-docs-filter').fill('глоссарий');
+  await expect(list.getByTestId('project-docs-row')).toHaveCount(1);
+  await win.getByTestId('project-docs-filter').fill('');
+  await expect(list.getByTestId('project-docs-row')).toHaveCount(4);
+  // Esc returns to the project screen (from the filter field it blurs the field and closes the
+  // list at once); the summary keeps the live order.
+  await win.keyboard.press('Escape');
+  await expect(win.getByTestId('project-docs-list-screen')).toHaveCount(0);
+  await expect(docs).toHaveAttribute('data-count', '4');
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(3);
+  // ⋯ → «Удалить из списка» on a summary row: the row leaves, the page itself stays in the wiki.
+  const gone = docs.getByTestId('project-docs-row').filter({ hasText: 'Глоссарий' });
+  await gone.hover();
+  const detach = win.waitForRequest((r) => r.method() === 'DELETE' && /\/documents\/[^/]+$/.test(r.url()));
+  await gone.getByTestId('project-docs-more').click();
+  await win.getByTestId('project-docs-remove').click();
+  await detach;
+  await expect(docs).toHaveAttribute('data-count', '3');
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(3);
+  // The head folds the band away and unfolds it back (three rows after the detach).
+  await win.getByTestId('project-docs-toggle').click();
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(0);
+  await expect(win.getByTestId('project-docs-show-all')).toHaveCount(0);
+  await win.getByTestId('project-docs-toggle').click();
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(3);
+  // An empty band on «Доски задач» (nothing attached): the hint alone; back to «Звонки 2.0» — the
+  // list is on screen again (the following pin checks expect its row).
+  await win.getByTestId('project-back').click();
+  await expect(page.getByTestId('project-page-row')).toHaveCount(3);
+  await page.getByTestId('project-page-row').filter({ hasText: 'Доски задач' }).getByTestId('project-page-open').click();
+  await expect(win.getByTestId('project-bar')).toBeVisible();
+  await expect(win.getByTestId('project-docs')).toHaveAttribute('data-count', '0');
+  await expect(win.getByTestId('project-docs-empty')).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-projects-docs-empty', { axe: false });
+  await win.getByTestId('project-back').click();
+  await page.getByTestId('project-page-row').filter({ hasText: 'Звонки 2.0' }).getByTestId('project-page-open').click();
+  await expect(win.getByTestId('project-bar')).toBeVisible();
+  await expect(win.getByTestId('project-docs-row')).toHaveCount(3);
   // The kept pin of a collapsed «Проекты» follows the viewer (round 3 fix): with the project
   // open its row stays under the collapsed header; switching the board clears it at once —
   // not after a manual expand→collapse, the owner's repro.
