@@ -70,6 +70,8 @@ export function wikiCommentsMarks(src: CommentMarkSource): Extension {
           },
         },
         props: {
+          // What the view draws: without this the set is just state.
+          decorations: (state: EditorState) => wikiCommentsKey.getState(state),
           handleClick(view, pos) {
             const at = wikiCommentsKey.getState(view.state)?.find(pos, pos) ?? [];
             for (const d of at) if (typeof d.spec.threadId === 'string') src.open(d.spec.threadId);
