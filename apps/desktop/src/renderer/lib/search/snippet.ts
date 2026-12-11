@@ -48,3 +48,39 @@ export function snippetText(s: string): string {
 export function snippetHasHit(s: string): boolean {
   return snippetParts(s).some((p) => p.hit);
 }
+
+// Inline emphasis the chat's markdown writes (ADR-0172) — the markers never reach a snippet row.
+// `(?<!\\)`: an escaped marker (`\*`) is literal text, not emphasis.
+const EMPHASIS = [/(?<!\\)\*\*([^*\n]+)\*\*/g, /(?<!\\)__([^_\n]+)__/g, /(?<!\\)~~([^~\n]+)~~/g, /(?<!\\)\+\+([^+\n]+)\+\+/g, /(?<!\\)\|\|([^|\n]+)\|\|/g, /(?<!\\)`([^`\n]+)`/g, /(?<!\\)\*([^*\n]+)\*/g];
+// A line that opens a block: heading, quote, list item (with a checkbox), ordered item.
+const BLOCK_PREFIX = /^(\s{0,3})(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+)/;
+// A GFM delimiter row (`| --- |`, `|:-:|`): nothing to show.
+const DELIMITER_ROW = /^\s*\|?(?:\s*:?-{1,}:?\s*\|?)+\s*$/;
+
+/** One snippet line without markdown: block markers and emphasis pairs go, the words stay. */
+function plainLine(line: string): string {
+  let s = line.replace(BLOCK_PREFIX, '$1');
+  if (DELIMITER_ROW.test(line)) return '';
+  // A table row (starts with a pipe) reads as its cells with a separator dot.
+  if (/^\s*\|/.test(s) && s.includes('|', 1)) {
+    const cells = s.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim()).filter(Boolean);
+    if (cells.length) s = cells.join(' · ');
+  }
+  for (const re of EMPHASIS) s = s.replace(re, '$1');
+  return s.replace(/\\([*_~`[\]])/g, '$1');
+}
+
+/**
+ * A snippet shown as one plain line (CBF-300): task descriptions and messages are markdown, and
+ * the one-line context must read as text — `##`, list markers, table pipes and emphasis pairs
+ * (`**`, `_`, `~~`, backticks) never show raw. The hit markers pass through untouched, so a pair
+ * straddling a marked word loses both halves.
+ */
+export function plainSnippet(s: string): string {
+  return s
+    .split('\n')
+    .map((l) => plainLine(l).trimEnd())
+    .filter((l, i, all) => l !== '' || (i > 0 && i < all.length - 1))
+    .join('\n')
+    .trim();
+}

@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { HL_END as E, HL_START as S, snippetHasHit, snippetParts, snippetText } from './snippet';
+import { HL_END as E, HL_START as S, plainSnippet, snippetHasHit, snippetParts, snippetText } from './snippet';
 import { snippetNodes } from './snippetNodes';
 
 const html = (s: string): string => renderToStaticMarkup(createElement('span', null, snippetNodes(s, 'm')));
@@ -58,5 +58,38 @@ describe('snippetNodes', () => {
     expect(html(`<script>alert(1)</script> ${S}<b>x</b>${E}`)).toBe('<span>&lt;script&gt;alert(1)&lt;/script&gt; <mark class="m">&lt;b&gt;x&lt;/b&gt;</mark></span>');
     expect(html('plain & "quoted"')).toBe('<span>plain &amp; &quot;quoted&quot;</span>');
     expect(html('')).toBe('<span></span>');
+  });
+});
+
+describe('plainSnippet (CBF-300: no raw markdown in a one-line context)', () => {
+  it('strips block markers of every kind, keeps the words', () => {
+    expect(plainSnippet('## Заголовок раздела')).toBe('Заголовок раздела');
+    expect(plainSnippet('### Подзаголовок')).toBe('Подзаголовок');
+    expect(plainSnippet('- пункт списка')).toBe('пункт списка');
+    expect(plainSnippet('- [ ] незакрытая задача')).toBe('незакрытая задача');
+    expect(plainSnippet('- [x] закрытая задача')).toBe('закрытая задача');
+    expect(plainSnippet('3. нумерованный')).toBe('нумерованный');
+    expect(plainSnippet('> Цитата целиком')).toBe('Цитата целиком');
+  });
+
+  it('strips inline emphasis pairs and backticks, keeps literal escapes', () => {
+    expect(plainSnippet('связь **проект ↔ вики**:')).toBe('связь проект ↔ вики:');
+    expect(plainSnippet('вот `inline code` в тексте')).toBe('вот inline code в тексте');
+    expect(plainSnippet('*курсив* и ~~зачёркнутый~~')).toBe('курсив и зачёркнутый');
+    expect(plainSnippet('экранированный \\*звёздочки\\*')).toBe('экранированный *звёздочки*');
+    expect(plainSnippet('snake_case_слово и file_name.txt')).toBe('snake_case_слово и file_name.txt');
+    expect(plainSnippet('язык C++ остаётся')).toBe('язык C++ остаётся');
+  });
+
+  it('reads a table row as cells, drops the delimiter row', () => {
+    expect(plainSnippet('| Колонка А | Колонка Б |')).toBe('Колонка А · Колонка Б');
+    expect(plainSnippet('| --- | --- |')).toBe('');
+    expect(plainSnippet('|:-:|:-:|')).toBe('');
+    // A pipe mid-text is not a row.
+    expect(plainSnippet('цена | количество')).toBe('цена | количество');
+  });
+
+  it('keeps the hit markers so a pair straddling a marked word loses both halves', () => {
+    expect(plainSnippet(`**${S}миграцию${E}** дописать`)).toBe(`${S}миграцию${E} дописать`);
   });
 });
