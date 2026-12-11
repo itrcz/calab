@@ -53,6 +53,10 @@ test('wiki-page', async ({ open, win, shot }) => {
   await expect(pills.nth(1)).toContainText('Джингл релиза');
   await win.mouse.move(5, 5);
   await checkpoint(shot, 'wiki-audio');
+  // The titled variant (an uploaded file: name, no waveform) further down the page.
+  await pills.nth(1).scrollIntoViewIfNeeded();
+  await win.mouse.move(5, 5);
+  await checkpoint(shot, 'wiki-audio-file');
 
   // Edit mode: the same pills inside the editor, selectable like images.
   await win.getByTestId('wiki-edit-toggle').click();
