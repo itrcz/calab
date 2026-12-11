@@ -618,6 +618,9 @@ func (s *Service) publishCommentRemove(ctx context.Context, a access, root uuid.
 // workspace level and mute (notifications.WikiCommentNotifies); the text only where
 // notifications.WikiCommentText allows it. Best effort, after the commit.
 func (s *Service) notifyComment(ctx context.Context, a access, c, root sqlc.WikiPageComment, users []uuid.UUID, resolved *sqlc.WikiPageComment) {
+	// The freshly @mentioned of this comment (the first slice): they keep the mention's kind even
+	// when they are also the root's author (a reply in their thread) or the resolved thread's.
+	mentioned := slices.Clone(users)
 	// A reply in the root author's own thread notices them too (once; a mention of them already did).
 	if resolved == nil && c.ParentID != nil && root.AuthorID != nil {
 		if !slices.Contains(users, *root.AuthorID) && *root.AuthorID != a.c.uid {
@@ -644,9 +647,9 @@ func (s *Service) notifyComment(ctx context.Context, a access, c, root sqlc.Wiki
 			continue
 		}
 		kind := v1.WikiPageCommentNoticeKind_WIKI_PAGE_COMMENT_NOTICE_KIND_MENTION
-		if resolved != nil && resolved.AuthorID != nil && f.UserID == *resolved.AuthorID {
+		if !slices.Contains(mentioned, f.UserID) && resolved != nil && resolved.AuthorID != nil && f.UserID == *resolved.AuthorID {
 			kind = v1.WikiPageCommentNoticeKind_WIKI_PAGE_COMMENT_NOTICE_KIND_RESOLVED
-		} else if resolved == nil && c.ParentID != nil && rootAuthor != nil && f.UserID == *rootAuthor {
+		} else if !slices.Contains(mentioned, f.UserID) && resolved == nil && c.ParentID != nil && rootAuthor != nil && f.UserID == *rootAuthor {
 			kind = v1.WikiPageCommentNoticeKind_WIKI_PAGE_COMMENT_NOTICE_KIND_REPLY
 		}
 		n := &v1.WikiPageCommentNotice{WorkspaceId: a.page.WorkspaceID.String(), PageId: a.page.ID.String(), PageTitle: a.page.Title,
