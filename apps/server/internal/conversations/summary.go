@@ -114,11 +114,7 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 	var speech, total int64 // speech: without the phrases recognized as empty (silence the recorder took for speech)
 	for _, p := range phrases {
 		total += int64(p.DurationMs)
-		author := p.AuthorKind
-		if p.AuthorUserID != nil {
-			author += "/" + p.AuthorUserID.String()
-		}
-		authors[author] = struct{}{}
+		authors[authorKey(p)] = struct{}{}
 		empty := p.Text == nil || strings.TrimSpace(*p.Text) == ""
 		if p.AsrStatus != "done" || !empty {
 			speech += int64(p.DurationMs)
@@ -166,6 +162,18 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		s.Notify(ctx, c.ID)
 	}
 	return err
+}
+
+// authorKey tells the authors of a conversation's phrases apart for the single-author rule of
+// maxEmptyDrop. A phrase without a user (a phone line, a deleted account: author_user_id SET
+// NULL) is told apart by its track: two phone lines or two deleted accounts must not pass as
+// one open mic. A reconnect of such an author then counts as two — the conversation falls back
+// to the 60 s rule, which only keeps more.
+func authorKey(p sqlc.CrrPhrase) string {
+	if p.AuthorUserID != nil {
+		return p.AuthorUserID.String()
+	}
+	return p.AuthorKind + "/" + p.TrackSid
 }
 
 // dropEmpty deletes a recognized conversation in which nobody said a word (ADR-0181, note of
