@@ -19,7 +19,9 @@ const PICK_MAX = 7;
  * mount retries after the TTL), an absent page is «Документ удалён» like a trashed one.
  */
 const docView = (v: PageLinkInfo): PageLinkView =>
-  v.state === 'error' ? { state: 'unavailable', title: '', icon: '' } : v.state === 'deleted' ? { state: 'trashed', title: '', icon: '' } : v;
+  v.state === 'error' || v.state === 'deleted'
+    ? { state: v.state === 'deleted' ? 'trashed' : 'unavailable', title: '', icon: '' }
+    : { state: v.state, title: v.title, icon: v.icon };
 
 /** The pages of `workspaceId` for the description editor's `[[` picker and its page links. */
 export function descriptionPages(workspaceId: string): PageSource {
