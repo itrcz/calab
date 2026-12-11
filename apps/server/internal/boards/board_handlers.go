@@ -146,7 +146,11 @@ func (s *Service) listBoards(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		httpx.Write(w, http.StatusOK, &v1.ListBoardsResponse{Boards: out, FavoriteFolders: FavoriteFolders(folders), BoardProjectFavorites: projectFavs})
+		projectFolders, err := s.db.Q.ListProjectFolders(r.Context(), sqlc.ListProjectFoldersParams{UserID: uid(r), WorkspaceID: wsID})
+		if err != nil {
+			return err
+		}
+		httpx.Write(w, http.StatusOK, &v1.ListBoardsResponse{Boards: out, FavoriteFolders: FavoriteFolders(folders), BoardProjectFavorites: projectFavs, BoardProjectFolders: ProjectFolders(projectFolders)})
 		return nil
 	}
 	rows, err := s.db.Q.ListBoards(r.Context(), sqlc.ListBoardsParams{WorkspaceID: wsID, Archived: true})

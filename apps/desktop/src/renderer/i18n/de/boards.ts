@@ -129,6 +129,8 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.folder.deleteText': 'Die Boards bleiben in den Favoriten.',
   'boards.folder.menu': 'Menü des Ordners „{name}“',
   'boards.folder.limit': 'Höchstens 50 Ordner in den Favoriten.',
+  'boards.folder.projectsDeleteText': 'Die Projekte bleiben unter „Projekte“ angeheftet.',
+  'boards.folder.projectsLimit': 'Höchstens 50 Ordner unter „Projekte“.',
   'boards.fav.moveTo': 'In Ordner',
   'boards.fav.root': 'Ohne Ordner',
   'boards.show.label': 'Anzeigen',

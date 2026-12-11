@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -37,69 +38,96 @@ type favItem struct {
 // favLayout is a person's «Избранное» of a workspace: the root's items in order.
 type favLayout []favItem
 
-// loadFavLayout reads the current layout of «Избранное» (lock held): its folders and root boards
-// merged by position (a folder first on a tie), each folder's boards by their place. A star whose
-// folder is gone, top-level or of another workspace counts as a root board. Also returns every
-// folder of the person in the workspace (the top-level ones too).
+// layoutRow is a stored place of a starred board or a pinned project: its folder (nil = the
+// section root) and its position there.
+type layoutRow struct {
+	id     uuid.UUID
+	folder *uuid.UUID
+	pos    int32
+}
+
+// folderPos is a folder of a section and its place among the root's items.
+type folderPos struct {
+	id  uuid.UUID
+	pos int32
+}
+
+// mergeLayout builds a section's layout: the folders (by position) and the root items merged by
+// position (a folder first on a tie), each folder's items by their place (rows by position
+// already). A row whose folder is not among `folders` counts as a root item. Shared by
+// «Избранное» (ADR-0180) and the «Проекты» group (ADR-0184 addendum).
+func mergeLayout(folders []folderPos, rows []layoutRow) favLayout {
+	in := make(map[uuid.UUID][]uuid.UUID, len(folders))
+	for _, f := range folders {
+		in[f.id] = nil
+	}
+	var roots []layoutRow
+	for _, r := range rows {
+		if r.folder != nil {
+			if _, ok := in[*r.folder]; ok {
+				in[*r.folder] = append(in[*r.folder], r.id)
+				continue
+			}
+		}
+		roots = append(roots, r)
+	}
+	out := make(favLayout, 0, len(folders)+len(roots))
+	i := 0
+	for _, f := range folders {
+		for i < len(roots) && roots[i].pos < f.pos {
+			out = append(out, favItem{board: roots[i].id})
+			i++
+		}
+		out = append(out, favItem{folder: f.id, boards: in[f.id]})
+	}
+	for ; i < len(roots); i++ {
+		out = append(out, favItem{board: roots[i].id})
+	}
+	return out
+}
+
+// loadFavLayout reads the current layout of «Избранное» (lock held). A star whose folder is gone,
+// top-level or of another workspace counts as a root board. Also returns every folder of the
+// person in the workspace (the top-level ones too).
 func loadFavLayout(ctx context.Context, q *sqlc.Queries, me, wsID uuid.UUID) (favLayout, []sqlc.BoardFavoriteFolder, error) {
 	all, err := q.ListFavoriteFolders(ctx, sqlc.ListFavoriteFoldersParams{UserID: me, WorkspaceID: wsID})
 	if err != nil {
 		return nil, nil, err
 	}
-	folders := slices.DeleteFunc(slices.Clone(all), func(f sqlc.BoardFavoriteFolder) bool { return f.TopLevel })
+	folders := make([]folderPos, 0, len(all))
+	for _, f := range all {
+		if !f.TopLevel {
+			folders = append(folders, folderPos{f.ID, f.Position})
+		}
+	}
 	favs, err := q.ListWorkspaceFavorites(ctx, sqlc.ListWorkspaceFavoritesParams{UserID: me, WorkspaceID: wsID})
 	if err != nil {
 		return nil, nil, err
 	}
-	in := make(map[uuid.UUID][]uuid.UUID, len(folders))
-	for _, f := range folders {
-		in[f.ID] = nil
+	rows := make([]layoutRow, len(favs))
+	for i, f := range favs {
+		rows[i] = layoutRow{f.BoardID, f.FolderID, f.Position}
 	}
-	type rootBoard struct {
-		id  uuid.UUID
-		pos int32
-	}
-	var roots []rootBoard
-	for _, f := range favs { // by position already
-		if f.FolderID != nil {
-			if _, ok := in[*f.FolderID]; ok {
-				in[*f.FolderID] = append(in[*f.FolderID], f.BoardID)
-				continue
-			}
-		}
-		roots = append(roots, rootBoard{f.BoardID, f.Position})
-	}
-	out := make(favLayout, 0, len(folders)+len(roots))
-	i := 0
-	for _, f := range folders {
-		for i < len(roots) && roots[i].pos < f.Position {
-			out = append(out, favItem{board: roots[i].id})
-			i++
-		}
-		out = append(out, favItem{folder: f.ID, boards: in[f.ID]})
-	}
-	for ; i < len(roots); i++ {
-		out = append(out, favItem{board: roots[i].id})
-	}
-	return out, all, nil
+	return mergeLayout(folders, rows), all, nil
 }
 
-// write stores the layout with positions 0..n (lock held).
-func (l favLayout) write(ctx context.Context, q *sqlc.Queries, me uuid.UUID) error {
+// writeWith stores the layout with positions 0..n (lock held): put stores one item (a board or a
+// project) in its folder (nil = the root), folder one folder's place.
+func (l favLayout) writeWith(put func(id uuid.UUID, folder *uuid.UUID, pos int32) error, folder func(id uuid.UUID, pos int32) error) error {
 	for i, it := range l {
-		pos := int32(i) //nolint:gosec // ≤ MaxFavoriteFolders + live boards
+		pos := int32(i) //nolint:gosec // ≤ MaxFavoriteFolders + live boards / projects
 		if it.folder == uuid.Nil {
-			if err := q.PutBoardFavorite(ctx, sqlc.PutBoardFavoriteParams{UserID: me, BoardID: it.board, Position: pos}); err != nil {
+			if err := put(it.board, nil, pos); err != nil {
 				return err
 			}
 			continue
 		}
-		if err := q.SetFavoriteFolderPosition(ctx, sqlc.SetFavoriteFolderPositionParams{ID: it.folder, UserID: me, Position: pos}); err != nil {
+		if err := folder(it.folder, pos); err != nil {
 			return err
 		}
-		folder := it.folder
-		for j, b := range it.boards {
-			if err := q.PutBoardFavorite(ctx, sqlc.PutBoardFavoriteParams{UserID: me, BoardID: b, Position: int32(j), FolderID: &folder}); err != nil { //nolint:gosec // ≤ live boards
+		fid := it.folder
+		for j, id := range it.boards {
+			if err := put(id, &fid, int32(j)); err != nil { //nolint:gosec // ≤ live boards / projects
 				return err
 			}
 		}
@@ -107,7 +135,19 @@ func (l favLayout) write(ctx context.Context, q *sqlc.Queries, me uuid.UUID) err
 	return nil
 }
 
-// without drops the given boards from wherever they are (root or a folder).
+// write stores the layout of «Избранное» with positions 0..n (lock held).
+func (l favLayout) write(ctx context.Context, q *sqlc.Queries, me uuid.UUID) error {
+	return l.writeWith(
+		func(id uuid.UUID, folder *uuid.UUID, pos int32) error {
+			return q.PutBoardFavorite(ctx, sqlc.PutBoardFavoriteParams{UserID: me, BoardID: id, Position: pos, FolderID: folder})
+		},
+		func(id uuid.UUID, pos int32) error {
+			return q.SetFavoriteFolderPosition(ctx, sqlc.SetFavoriteFolderPositionParams{ID: id, UserID: me, Position: pos})
+		},
+	)
+}
+
+// without drops the given items from wherever they are (root or a folder).
 func (l favLayout) without(drop map[uuid.UUID]bool) favLayout {
 	out := make(favLayout, 0, len(l))
 	for _, it := range l {
@@ -121,6 +161,93 @@ func (l favLayout) without(drop map[uuid.UUID]bool) favLayout {
 		out = append(out, it)
 	}
 	return out
+}
+
+// withRequest is the layout after a whole-section request: the requested items (`want`, naming
+// the `listed` items and the `folders`) in their order; what the request does not mention keeps
+// its folder and follows — a listed folder's other items after its listed ones, the unlisted root
+// items and folders after the listed ones in their previous order.
+func (l favLayout) withRequest(want favLayout, listed, folders map[uuid.UUID]bool) favLayout {
+	rest := l.without(listed)
+	next := make(favLayout, 0, len(want)+len(rest))
+	for _, it := range want {
+		if it.folder != uuid.Nil {
+			for _, x := range rest {
+				if x.folder == it.folder {
+					it.boards = append(it.boards, x.boards...)
+				}
+			}
+		}
+		next = append(next, it)
+	}
+	for _, x := range rest {
+		if x.folder == uuid.Nil || !folders[x.folder] {
+			next = append(next, x)
+		}
+	}
+	return next
+}
+
+// withoutFolder is the layout without a folder: its items at the end of the root, in its order.
+func (l favLayout) withoutFolder(fid uuid.UUID) favLayout {
+	next := make(favLayout, 0, len(l))
+	var freed []uuid.UUID
+	for _, it := range l {
+		if it.folder == fid {
+			freed = it.boards
+			continue
+		}
+		next = append(next, it)
+	}
+	for _, id := range freed {
+		next = append(next, favItem{board: id})
+	}
+	return next
+}
+
+// layoutReq is an item of a whole-section request: an id (a board or a project) or a folder with
+// its ids in order.
+type layoutReq struct {
+	id     string
+	folder string
+	ids    []string
+}
+
+// parseLayoutReq reads a whole-section request (validation errors name `items[i].<idField>`,
+// `.folderId`, `.<idsField>[j]`); add checks one id (and rejects a duplicate). Returns the wanted
+// layout and the listed folders (their ownership is checked under the lock).
+func parseLayoutReq(items []layoutReq, idField, idsField string, add func(raw, field string) (uuid.UUID, error)) (favLayout, map[uuid.UUID]bool, error) {
+	want := make(favLayout, 0, len(items))
+	folders := map[uuid.UUID]bool{}
+	for i, it := range items {
+		field := "items[" + strconv.Itoa(i) + "]"
+		switch {
+		case it.id != "" && it.folder == "" && len(it.ids) == 0:
+			id, err := add(it.id, field+"."+idField)
+			if err != nil {
+				return nil, nil, err
+			}
+			want = append(want, favItem{board: id})
+		case it.folder != "" && it.id == "":
+			fid, err := uuid.Parse(it.folder)
+			if err != nil || folders[fid] {
+				return nil, nil, httpx.Validation(field+".folderId", "invalid or duplicate folder id")
+			}
+			folders[fid] = true
+			item := favItem{folder: fid, boards: make([]uuid.UUID, 0, len(it.ids))}
+			for j, raw := range it.ids {
+				id, err := add(raw, field+"."+idsField+"["+strconv.Itoa(j)+"]")
+				if err != nil {
+					return nil, nil, err
+				}
+				item.boards = append(item.boards, id)
+			}
+			want = append(want, item)
+		default:
+			return nil, nil, httpx.Validation(field, "an item is a "+strings.TrimSuffix(idField, "Id")+" or a folder")
+		}
+	}
+	return want, folders, nil
 }
 
 // favoriteBoard checks that a board may be starred by the caller in this workspace: a live board
@@ -239,9 +366,7 @@ func (s *Service) setFavorites(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Validation("items", "too many items")
 	}
 	me := uid(r)
-	want := make(favLayout, 0, len(req.GetItems()))
 	boards := map[uuid.UUID]bool{}
-	folders := map[uuid.UUID]bool{}
 	var listed []uuid.UUID
 	addBoard := func(raw, field string) (uuid.UUID, error) {
 		if len(boards) >= MaxBoards {
@@ -258,33 +383,13 @@ func (s *Service) setFavorites(w http.ResponseWriter, r *http.Request) error {
 		listed = append(listed, id)
 		return id, nil
 	}
+	items := make([]layoutReq, len(req.GetItems()))
 	for i, it := range req.GetItems() {
-		field := "items[" + strconv.Itoa(i) + "]"
-		switch {
-		case it.GetBoardId() != "" && it.GetFolderId() == "" && len(it.GetBoardIds()) == 0:
-			id, err := addBoard(it.GetBoardId(), field+".boardId")
-			if err != nil {
-				return err
-			}
-			want = append(want, favItem{board: id})
-		case it.GetFolderId() != "" && it.GetBoardId() == "":
-			fid, err := uuid.Parse(it.GetFolderId())
-			if err != nil || folders[fid] {
-				return httpx.Validation(field+".folderId", "invalid or duplicate folder id")
-			}
-			folders[fid] = true
-			item := favItem{folder: fid, boards: make([]uuid.UUID, 0, len(it.GetBoardIds()))}
-			for j, raw := range it.GetBoardIds() {
-				id, err := addBoard(raw, field+".boardIds["+strconv.Itoa(j)+"]")
-				if err != nil {
-					return err
-				}
-				item.boards = append(item.boards, id)
-			}
-			want = append(want, item)
-		default:
-			return httpx.Validation(field, "an item is a board or a folder")
-		}
+		items[i] = layoutReq{id: it.GetBoardId(), folder: it.GetFolderId(), ids: it.GetBoardIds()}
+	}
+	want, folders, err := parseLayoutReq(items, "boardId", "boardIds", addBoard)
+	if err != nil {
+		return err
 	}
 	var unhid []uuid.UUID
 	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
@@ -305,24 +410,7 @@ func (s *Service) setFavorites(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		// What the request does not mention keeps its star and folder, after the listed ones.
-		rest := cur.without(boards)
-		next := make(favLayout, 0, len(want)+len(rest))
-		for _, it := range want {
-			if it.folder != uuid.Nil {
-				for _, x := range rest {
-					if x.folder == it.folder {
-						it.boards = append(it.boards, x.boards...)
-					}
-				}
-			}
-			next = append(next, it)
-		}
-		for _, x := range rest {
-			if x.folder == uuid.Nil || !folders[x.folder] {
-				next = append(next, x)
-			}
-		}
-		if err := next.write(r.Context(), q, me); err != nil {
+		if err := cur.withRequest(want, boards, folders).write(r.Context(), q, me); err != nil {
 			return err
 		}
 		unhid, err = unhide(r.Context(), q, me, listed)
@@ -506,22 +594,10 @@ func (s *Service) deleteFavoriteFolder(w http.ResponseWriter, r *http.Request) e
 		if err != nil {
 			return err
 		}
-		next := make(favLayout, 0, len(cur))
-		var freed []uuid.UUID
-		for _, it := range cur {
-			if it.folder == fid {
-				freed = it.boards
-				continue
-			}
-			next = append(next, it)
-		}
-		for _, b := range freed {
-			next = append(next, favItem{board: b})
-		}
 		if _, err := q.DeleteFavoriteFolder(r.Context(), sqlc.DeleteFavoriteFolderParams{ID: fid, UserID: me}); err != nil {
 			return err
 		}
-		return next.write(r.Context(), q, me)
+		return cur.withoutFolder(fid).write(r.Context(), q, me)
 	})
 	if err != nil {
 		return err

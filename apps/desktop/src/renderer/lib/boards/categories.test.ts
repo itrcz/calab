@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { BoardCategorySchema, BoardSchema } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
 import { moveRoom, planRoomMove } from '../roomOrder';
+import type { FavItem } from './favorites';
 import { boardLayout, boardPlacements, folderKey, groupCounts, groupKeys, layoutTokens, personalLayout, placementPlan, sidebarTokens } from './categories';
 
 const board = (id: string, position: number, categoryId = '') => create(BoardSchema, { id, position, categoryId, name: id, workspaceId: 'w' });
@@ -46,8 +47,9 @@ describe('the boards sidebar groups (ADR-0180)', () => {
   const b = (id: string, position: number, more: { categoryId?: string; favorite?: boolean; favoritePosition?: number; favoriteFolderId?: string; hidden?: boolean; placement?: P; myOpenTasks?: number; projects?: Array<{ id: string }> } = {}) =>
     ({ id, position, name: id, categoryId: '', favorite: false, favoritePosition: 0, favoriteFolderId: '', hidden: false, myOpenTasks: 0, projects: [], ...more }) as Parameters<typeof sidebarTokens>[0][number];
   const cats = [cat('c1', 0)];
-  const base = { showEmpty: false, collapsedCats: {}, sections: {}, workspaceId: 'w', hiddenKeys: [] as string[], countedKeys: [] as string[], order: [] as string[], draft: false, sharedEdit: false, projectFavs: [] as string[], keep: '' };
+  const base = { showEmpty: false, collapsedCats: {}, sections: {}, workspaceId: 'w', hiddenKeys: [] as string[], countedKeys: [] as string[], order: [] as string[], draft: false, sharedEdit: false, projectItems: [] as FavItem[], projectDraft: false, keep: '' };
   type F = { id: string; position: number; topLevel?: boolean };
+  const pins = (...ids: string[]): FavItem[] => ids.map((id) => ({ kind: 'board', id }));
   const tok = (list: ReturnType<typeof b>[], c: typeof cats, o: Partial<typeof base> = {}, folders: F[] = []) =>
     sidebarTokens(list, c, folders.map((f) => ({ topLevel: false, ...f })), { ...base, ...o });
 
@@ -70,20 +72,34 @@ describe('the boards sidebar groups (ADR-0180)', () => {
     // No projects anywhere and nothing pinned: no group at all.
     expect(tok([b('a', 0), b('m', 1, { categoryId: 'c1' })], cats)).toEqual(['U', 'b:a', 'h:c1', 'b:m']);
     // My order over the boards' projects; a pin of a project no board lists is not drawn.
-    expect(tok(list, cats, { projectFavs: ['p3', 'gone', 'p1'] })).toEqual(['P', 'p:p3', 'p:p1', 'U', 'b:a', 'h:c1', 'b:m']);
+    expect(tok(list, cats, { projectItems: pins('p3', 'gone', 'p1') })).toEqual(['P', 'p:p3', 'p:p1', 'U', 'b:a', 'h:c1', 'b:m']);
     // Collapsed: the open project's row alone; «Не показывать»: no group.
-    expect(tok(list, cats, { projectFavs: ['p3', 'p1'], sections: { 'projects:w': true }, keep: 'p1' })).toEqual(['P', 'p:p1', 'U', 'b:a', 'h:c1', 'b:m']);
+    expect(tok(list, cats, { projectItems: pins('p3', 'p1'), sections: { 'projects:w': true }, keep: 'p1' })).toEqual(['P', 'p:p1', 'U', 'b:a', 'h:c1', 'b:m']);
     // Collapsed with nothing pinned: the hint folds away with the rows.
     expect(tok(list, cats, { sections: { 'projects:w': true } })).toEqual(['P', 'U', 'b:a', 'h:c1', 'b:m']);
-    expect(tok(list, cats, { projectFavs: ['p1'], hiddenKeys: ['projects'] })).toEqual(['U', 'b:a', 'h:c1', 'b:m']);
+    expect(tok(list, cats, { projectItems: pins('p1'), hiddenKeys: ['projects'] })).toEqual(['U', 'b:a', 'h:c1', 'b:m']);
     // The kept pin follows the viewer, not the last project (CBF-263 round 3): the project closed
     // or another board opened — `keep` moves off the project, no pin row stays under the header.
-    expect(tok(list, cats, { projectFavs: ['p3', 'p1'], sections: { 'projects:w': true }, keep: 'a' })).toEqual(['P', 'U', 'b:a', 'h:c1', 'b:m']);
-    expect(tok(list, cats, { projectFavs: ['p3', 'p1'], sections: { 'projects:w': true }, keep: '' })).toEqual(['P', 'U', 'b:a', 'h:c1', 'b:m']);
+    expect(tok(list, cats, { projectItems: pins('p3', 'p1'), sections: { 'projects:w': true }, keep: 'a' })).toEqual(['P', 'U', 'b:a', 'h:c1', 'b:m']);
+    expect(tok(list, cats, { projectItems: pins('p3', 'p1'), sections: { 'projects:w': true }, keep: '' })).toEqual(['P', 'U', 'b:a', 'h:c1', 'b:m']);
     // …and the row reappears exactly once when that project is open again.
-    expect(tok(list, cats, { projectFavs: ['p3', 'p1'], sections: { 'projects:w': true }, keep: 'p3' })).toEqual(['P', 'p:p3', 'U', 'b:a', 'h:c1', 'b:m']);
+    expect(tok(list, cats, { projectItems: pins('p3', 'p1'), sections: { 'projects:w': true }, keep: 'p3' })).toEqual(['P', 'p:p3', 'U', 'b:a', 'h:c1', 'b:m']);
     // The shared layout edit shows the shared layout only.
-    expect(tok(list, cats, { projectFavs: ['p1'], sharedEdit: true })).toEqual(['U', 'b:a', 'h:c1', 'b:m']);
+    expect(tok(list, cats, { projectItems: pins('p1'), sharedEdit: true })).toEqual(['U', 'b:a', 'h:c1', 'b:m']);
+  });
+
+  it('folders of «Проекты» repeat the folders of «Избранное» (ADR-0184 addendum)', () => {
+    const list = [b('a', 0, { projects: [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }] })];
+    const items: FavItem[] = [{ kind: 'board', id: 'p1' }, { kind: 'folder', id: 'k1', boards: ['p2', 'gone', 'p3'] }, { kind: 'folder', id: 'k2', boards: [] }];
+    // Folders and root pins in one order; a pin of a project no board lists is not drawn; an empty folder stands.
+    expect(tok(list, [], { projectItems: items })).toEqual(['P', 'p:p1', 'k:k1', 'i:p2', 'i:p3', 'k:k2', 'U', 'b:a']);
+    // A collapsed folder keeps only the open project.
+    expect(tok(list, [], { projectItems: items, sections: { 'folder:k1': true }, keep: 'p3' })).toEqual(['P', 'p:p1', 'k:k1', 'i:p3', 'k:k2', 'U', 'b:a']);
+    // The collapsed group keeps the open project of a folder as a plain row.
+    expect(tok(list, [], { projectItems: items, sections: { 'projects:w': true }, keep: 'p3' })).toEqual(['P', 'p:p3', 'U', 'b:a']);
+    // A folder alone: no hint row; the new folder's field goes last.
+    expect(tok(list, [], { projectItems: [{ kind: 'folder', id: 'k1', boards: [] }] })).toEqual(['P', 'k:k1', 'U', 'b:a']);
+    expect(tok(list, [], { projectDraft: true })).toEqual(['P', 'm', 'U', 'b:a']);
   });
 
   it('folders of «Избранное» share the root order; a collapsed folder keeps only the open board; the draft goes last', () => {

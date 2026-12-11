@@ -129,6 +129,8 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.folder.deleteText': 'Its boards stay in Favorites.',
   'boards.folder.menu': '“{name}” folder menu',
   'boards.folder.limit': 'Favorites hold at most 50 folders.',
+  'boards.folder.projectsDeleteText': 'Its projects stay pinned in Projects.',
+  'boards.folder.projectsLimit': 'Projects hold at most 50 folders.',
   'boards.fav.moveTo': 'Move to folder',
   'boards.fav.root': 'No folder',
   'boards.show.label': 'Show',

@@ -4,7 +4,8 @@ import type { Board, BoardFavoriteFolder } from '@calaba/protocol';
  * A person's own «Избранное» of the boards column (ADR-0180): starred boards at the section root
  * or in the person's folders. The root's items — folders and root boards — share one order
  * (Board.favoritePosition / BoardFavoriteFolder.position, a folder first on a tie, as the server
- * merges them); a folder's boards are ordered by favoritePosition inside it. Pure.
+ * merges them); a folder's boards are ordered by favoritePosition inside it. The «Проекты» group
+ * (ADR-0184 addendum) has the same shape: its `board` items are pinned projects. Pure.
  */
 export type FavItem = { kind: 'board'; id: string } | { kind: 'folder'; id: string; boards: string[] };
 
@@ -13,28 +14,46 @@ type Folder = Pick<BoardFavoriteFolder, 'id' | 'position'> & { topLevel?: boolea
 
 const byPos = <T extends { id: string }>(pos: (x: T) => number) => (a: T, b: T): number => pos(a) - pos(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/** A stored place of an item of a section: its folder ('' = the root) and position there. */
+export interface SectionRow {
+  id: string;
+  folderId: string;
+  position: number;
+}
+
+/**
+ * A section's items in order (the server's mergeLayout): the folders by position and the root
+ * items merged with them by position (a folder first on a tie), each folder's items by position.
+ * An item in an unknown folder (not here yet) counts as a root item. Shared by «Избранное»
+ * (ADR-0180) and the «Проекты» group (ADR-0184 addendum).
+ */
+export function sectionLayout(rows: readonly SectionRow[], folders: readonly Pick<BoardFavoriteFolder, 'id' | 'position'>[]): FavItem[] {
+  const fs = [...folders].sort(byPos((f) => f.position));
+  const known = new Set(fs.map((f) => f.id));
+  const sorted = [...rows].sort(byPos((r) => r.position));
+  const inside = new Map<string, string[]>();
+  const roots: SectionRow[] = [];
+  for (const r of sorted) {
+    if (r.folderId && known.has(r.folderId)) inside.set(r.folderId, [...(inside.get(r.folderId) ?? []), r.id]);
+    else roots.push(r);
+  }
+  const out: FavItem[] = [];
+  let i = 0;
+  for (const f of fs) {
+    for (; i < roots.length && (roots[i] as SectionRow).position < f.position; i++) out.push({ kind: 'board', id: (roots[i] as SectionRow).id });
+    out.push({ kind: 'folder', id: f.id, boards: inside.get(f.id) ?? [] });
+  }
+  for (; i < roots.length; i++) out.push({ kind: 'board', id: (roots[i] as SectionRow).id });
+  return out;
+}
+
 /**
  * The section's items in order. A star in an unknown folder (not here yet) counts as a root board.
  * My top-level folders are groups of the column, not folders of the section: left out.
  */
 export function favLayout(boards: readonly FavBoard[], folders: readonly Folder[]): FavItem[] {
-  const fs = folders.filter((f) => !f.topLevel).sort(byPos((f) => f.position));
-  const known = new Set(fs.map((f) => f.id));
-  const favs = boards.filter((b) => b.favorite && !b.hidden).sort(byPos((b) => b.favoritePosition));
-  const inside = new Map<string, string[]>();
-  const roots: FavBoard[] = [];
-  for (const b of favs) {
-    if (b.favoriteFolderId && known.has(b.favoriteFolderId)) inside.set(b.favoriteFolderId, [...(inside.get(b.favoriteFolderId) ?? []), b.id]);
-    else roots.push(b);
-  }
-  const out: FavItem[] = [];
-  let i = 0;
-  for (const f of fs) {
-    for (; i < roots.length && (roots[i] as FavBoard).favoritePosition < f.position; i++) out.push({ kind: 'board', id: (roots[i] as FavBoard).id });
-    out.push({ kind: 'folder', id: f.id, boards: inside.get(f.id) ?? [] });
-  }
-  for (; i < roots.length; i++) out.push({ kind: 'board', id: (roots[i] as FavBoard).id });
-  return out;
+  const rows = boards.filter((b) => b.favorite && !b.hidden).map((b) => ({ id: b.id, folderId: b.favoriteFolderId, position: b.favoritePosition }));
+  return sectionLayout(rows, folders.filter((f) => !f.topLevel));
 }
 
 /** Every starred board of the layout, in reading order. */
@@ -89,6 +108,11 @@ export function sameFav(a: readonly FavItem[], b: readonly FavItem[]): boolean {
     const y = b[i] as FavItem;
     return x.kind === y.kind && x.id === y.id && (x.kind === 'board' || (y.kind === 'folder' && x.boards.length === y.boards.length && x.boards.every((id, j) => id === y.boards[j])));
   });
+}
+
+/** The wire shape of SetBoardProjectFavoritesRequest.items (the «Проекты» group: an item's id is a project). */
+export function projWire(items: readonly FavItem[]): Array<{ projectId: string } | { folderId: string; projectIds: string[] }> {
+  return items.map((it) => (it.kind === 'board' ? { projectId: it.id } : { folderId: it.id, projectIds: [...it.boards] }));
 }
 
 /** The wire shape of SetBoardFavoritesRequest.items. */
