@@ -128,6 +128,29 @@ describe('fromMarkdown', () => {
     expect(JSON.stringify(d)).not.toContain('"image"');
   });
 
+  it('parses tables with any GFM delimiter row (one dash, colons) and setext `=` headings', () => {
+    // Bots write `|:-|`, `|:-:|` and single-dash rows as often as `|---|` (CBF-300).
+    for (const sep of ['|:-|:-|', '|:-:|:-:|', '| - | - |', '| --- | --- |']) {
+      const d = fromMarkdown(`Текст:\n| А | Б |\n${sep}\n| 1 | 2 |`);
+      expect(d.content?.[0]?.type, sep).toBe('paragraph');
+      expect(d.content?.[1]?.type, sep).toBe('table');
+    }
+    // A dash line with text after it is a list item, not a delimiter row.
+    expect(fromMarkdown('Цена | количество\n- подробнее').content?.map((n) => n.type)).toEqual(['paragraph', 'bulletList']);
+    // Setext: the last paragraph line becomes an H1, the rest of the paragraph stays.
+    const s = fromMarkdown('первая\nЗаголовок\n=====\nтекст');
+    expect(s.content?.map((n) => n.type)).toEqual(['paragraph', 'heading', 'paragraph']);
+    expect(s.content?.[1]).toEqual({ type: 'heading', attrs: { level: 1 }, content: [t('Заголовок')] });
+  });
+
+  it('parses a table inside a list item (an indented row after the text)', () => {
+    const d = fromMarkdown('- пункт\n  | А | Б |\n  | - | - |\n  | 1 | 2 |');
+    const item = d.content?.[0]?.content?.[0];
+    expect(d.content?.[0]?.type).toBe('bulletList');
+    expect(item?.content?.[0]).toEqual(p(t('пункт')));
+    expect(item?.content?.[1]?.type).toBe('table');
+  });
+
   it('round-trips the serializer output', () => {
     const src = doc(
       { type: 'heading', attrs: { level: 2 }, content: [t('H')] },
