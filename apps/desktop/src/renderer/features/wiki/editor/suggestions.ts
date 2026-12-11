@@ -29,23 +29,32 @@ function renderInto<T>(env: EditorEnv, kind: 'slash' | 'mention' | 'page'): Sugg
   };
 }
 
-export function mentionSuggestion(env: EditorEnv): Omit<SuggestionOptions<MentionCandidate, MentionCandidate>, 'editor'> {
+/** The `@` popover offers people and, in a task description, wiki pages as a «Документы» section below them. */
+export type MentionItem = MentionCandidate | { kind: 'page'; page: PageCandidate };
+
+export const isPageItem = (x: unknown): x is { kind: 'page'; page: PageCandidate } => typeof x === 'object' && x !== null && (x as { kind?: string }).kind === 'page';
+
+export function mentionSuggestion(env: EditorEnv): Omit<SuggestionOptions<MentionItem, MentionItem>, 'editor'> {
+  const docs = (): boolean => env.mentionDocs && !!env.pages;
   return {
     char: '@',
     pluginKey: new PluginKey('wikiMention'),
-    allow: ({ editor }) => !editor.isActive('codeBlock') && !!env.mentions,
-    items: ({ query }) => env.mentions?.search(query) ?? [],
+    allow: ({ editor }) => !editor.isActive('codeBlock') && (!!env.mentions || docs()),
+    items: ({ query }) => [
+      ...(env.mentions?.search(query) ?? []),
+      ...(docs() ? env.pages?.search(query).map((page) => ({ kind: 'page' as const, page })) ?? [] : []),
+    ],
     command: ({ editor, range, props }) => {
+      const insert = isPageItem(props)
+        ? [{ type: 'wikiPageLink', attrs: { pageId: props.page.id } }, { type: 'text', text: ' ' }]
+        : [{ type: 'mention', attrs: { id: props.id, label: props.name } }, { type: 'text', text: ' ' }];
       editor
         .chain()
         .focus()
-        .insertContentAt(range, [
-          { type: 'mention', attrs: { id: props.id, label: props.name } },
-          { type: 'text', text: ' ' },
-        ])
+        .insertContentAt(range, insert)
         .run();
     },
-    render: renderInto<MentionCandidate>(env, 'mention'),
+    render: docs() ? remotePages(env, renderInto<MentionItem>(env, 'mention'), 'mention') : renderInto<MentionItem>(env, 'mention'),
   };
 }
 
@@ -79,9 +88,87 @@ export function slashCommands(env: EditorEnv) {
   });
 }
 
-/** How long the `[[` picker waits after a keystroke before asking the server. */
+/** How long a picker waits after a keystroke before asking the server. */
 const REMOTE_DELAY_MS = 200;
 const PAGE_ROWS = 10;
+/** The `@` popover's «Документы» section stays this short (the `[[` picker is the deep search). */
+const DOC_ROWS = 7;
+
+/**
+ * Wraps a render with the server search (`type=wiki`): after a pause in typing, the hits join the
+ * still-open list of `kind` — deduplicated, as whole rows (`page`) or below the people
+ * (`mention`, capped at DOC_ROWS). The local list keeps working while the request flies and when
+ * it fails.
+ */
+function remotePages<T>(env: EditorEnv, base: SuggestionOptions<T, T>['render'], kind: 'page' | 'mention'): SuggestionOptions<T, T>['render'] {
+  return () => {
+    const r = base?.() ?? {};
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let ctl: AbortController | null = null;
+    let query = '';
+    /** The server's hits for `query` (kept so a re-render of the local list keeps them). */
+    let found: PageCandidate[] = [];
+    const stop = (): void => {
+      clearTimeout(timer);
+      ctl?.abort();
+      ctl = null;
+    };
+    const merge = (): void => {
+      const st = env.menu.get();
+      if (st?.kind !== kind || !found.length) return;
+      if (kind === 'page') {
+        const have = st.items as PageCandidate[];
+        const ids = new Set(have.map((p) => p.id));
+        const extra = found.filter((p) => !ids.has(p.id));
+        if (extra.length) env.menu.set({ ...st, items: [...have, ...extra].slice(0, PAGE_ROWS) });
+        return;
+      }
+      const have = st.items as MentionItem[];
+      const ids = new Set(have.filter(isPageItem).map((x) => x.page.id));
+      const extra = found
+        .filter((p) => !ids.has(p.id))
+        .slice(0, Math.max(0, DOC_ROWS - ids.size))
+        .map((page) => ({ kind: 'page' as const, page }));
+      if (extra.length) env.menu.set({ ...st, items: [...have, ...extra] });
+    };
+    // The server's hits for this query join the list (deduplicated) while it is still open on it.
+    const remote = (q: string): void => {
+      stop();
+      query = q;
+      found = [];
+      const src = env.pages;
+      if (!src || !q.trim()) return;
+      timer = setTimeout(() => {
+        const c = new AbortController();
+        ctl = c;
+        src.remote(q, c.signal).then(
+          (hits) => {
+            if (c.signal.aborted || query !== q) return;
+            found = hits;
+            merge();
+          },
+          () => undefined,
+        );
+      }, REMOTE_DELAY_MS);
+    };
+    return {
+      ...r,
+      onStart: (p: SuggestionProps<T, T>) => {
+        r.onStart?.(p);
+        remote(p.query);
+      },
+      onUpdate: (p: SuggestionProps<T, T>) => {
+        r.onUpdate?.(p);
+        if (p.query !== query) remote(p.query);
+        else merge();
+      },
+      onExit: (p: SuggestionProps<T, T>) => {
+        stop();
+        r.onExit?.(p);
+      },
+    };
+  };
+}
 
 /**
  * `[[` opens the page picker (owner 14.10): loaded pages at once, the server search (`type=wiki`)
@@ -91,7 +178,6 @@ export function pageLinks(env: EditorEnv) {
   return Extension.create({
     name: 'wikiPageLinks',
     addProseMirrorPlugins() {
-      const base = renderInto<PageCandidate>(env, 'page');
       return [
         Suggestion<PageCandidate, PageCandidate>({
           editor: this.editor,
@@ -111,63 +197,7 @@ export function pageLinks(env: EditorEnv) {
               ])
               .run();
           },
-          render: () => {
-            const r = base?.() ?? {};
-            let timer: ReturnType<typeof setTimeout> | undefined;
-            let ctl: AbortController | null = null;
-            let query = '';
-            /** The server's hits for `query` (kept so a re-render of the local list keeps them). */
-            let found: PageCandidate[] = [];
-            const stop = (): void => {
-              clearTimeout(timer);
-              ctl?.abort();
-              ctl = null;
-            };
-            const merge = (): void => {
-              const st = env.menu.get();
-              if (st?.kind !== 'page' || !found.length) return;
-              const have = st.items as PageCandidate[];
-              const ids = new Set(have.map((p) => p.id));
-              const extra = found.filter((p) => !ids.has(p.id));
-              if (extra.length) env.menu.set({ ...st, items: [...have, ...extra].slice(0, PAGE_ROWS) });
-            };
-            // The server's hits for this query join the list (deduplicated) while it is still open on it.
-            const remote = (q: string): void => {
-              stop();
-              query = q;
-              found = [];
-              const src = env.pages;
-              if (!src || !q.trim()) return;
-              timer = setTimeout(() => {
-                const c = new AbortController();
-                ctl = c;
-                src.remote(q, c.signal).then(
-                  (hits) => {
-                    if (c.signal.aborted || query !== q) return;
-                    found = hits;
-                    merge();
-                  },
-                  () => undefined,
-                );
-              }, REMOTE_DELAY_MS);
-            };
-            return {
-              ...r,
-              onStart: (p: SuggestionProps<PageCandidate, PageCandidate>) => {
-                r.onStart?.(p);
-                remote(p.query);
-              },
-              onUpdate: (p: SuggestionProps<PageCandidate, PageCandidate>) => {
-                r.onUpdate?.(p);
-                if (p.query !== query) remote(p.query);
-                else merge();
-              },
-              onExit: (p: SuggestionProps<PageCandidate, PageCandidate>) => {
-                stop();
-                r.onExit?.(p);
-              },
-            };
-          },
+          render: remotePages(env, renderInto<PageCandidate>(env, 'page'), 'page'),
         }),
       ];
     },

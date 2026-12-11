@@ -82,14 +82,20 @@
   color: var(--color-muted);
 }
 .wiki-prose a.wiki-page-link[data-state='loading'] .wiki-page-link-title,
-.wiki-prose a.wiki-page-link[data-state='unavailable'] .wiki-page-link-title {
+.wiki-prose a.wiki-page-link[data-state='unavailable'] .wiki-page-link-title,
+.wiki-prose a.wiki-page-link[data-state='closed'] .wiki-page-link-title,
+.wiki-prose a.wiki-page-link[data-state='trashed'] .wiki-page-link-title {
   color: var(--color-faint);
   font-weight: 400;
 }
-.wiki-prose a.wiki-page-link[data-state='unavailable'] {
+.wiki-prose a.wiki-page-link[data-state='unavailable'],
+.wiki-prose a.wiki-page-link[data-state='closed'],
+.wiki-prose a.wiki-page-link[data-state='trashed'] {
   cursor: default;
 }
-.wiki-prose a.wiki-page-link[data-state='unavailable']:hover {
+.wiki-prose a.wiki-page-link[data-state='unavailable']:hover,
+.wiki-prose a.wiki-page-link[data-state='closed']:hover,
+.wiki-prose a.wiki-page-link[data-state='trashed']:hover {
   background: none;
 }
 .wiki-prose a.wiki-page-link.ProseMirror-selectednode {

@@ -62,7 +62,11 @@ import {
   CreateBoardMilestoneRequestSchema,
   ConvertTaskToProjectResponseSchema,
   CreateBoardProjectRequestSchema,
+  AddBoardProjectDocumentRequestSchema,
+  BoardProjectDocumentsResponseSchema,
+  ListBoardProjectDocumentsResponseSchema,
   ListBoardProjectsResponseSchema,
+  SetBoardProjectDocumentsOrderRequestSchema,
   UpdateBoardProjectRequestSchema,
   CreateBoardRequestSchema,
   CreateBoardStatusRequestSchema,
@@ -178,6 +182,7 @@ import {
   WikiPermissionEntrySchema,
   WikiPermissionsResponseSchema,
   WikiSettingsSchema,
+  WikiPageInfoResponseSchema,
   WikiVersionsResponseSchema,
 } from '@calaba/protocol';
 import {
@@ -9560,6 +9565,22 @@ class MockImpl {
       sendMsg(c.res, 200, BoardResponseSchema, { board: b().updateProject(c.params[0] ?? '', me, c.params[1] ?? '', r) });
     });
     this.boardRoute('DELETE', '/api/boards/:id/projects/:pid', (c, me) => sendMsg(c.res, 200, BoardResponseSchema, { board: b().deleteProject(c.params[0] ?? '', me, c.params[1] ?? '') }));
+    // project documents (CBF-293): the wiki pages attached to a project
+    this.boardRoute('GET', '/api/boards/:id/projects/:pid/documents', (c, me) =>
+      sendMsg(c.res, 200, ListBoardProjectDocumentsResponseSchema, { documents: b().listProjectDocuments(c.params[0] ?? '', c.params[1] ?? '', me) }),
+    );
+    this.boardRoute('POST', '/api/boards/:id/projects/:pid/documents', (c, me) => {
+      const r = parseBody(c, AddBoardProjectDocumentRequestSchema);
+      sendMsg(c.res, 201, BoardProjectDocumentsResponseSchema, { documents: b().addProjectDocument(c.params[0] ?? '', c.params[1] ?? '', me, r.wikiPageId) });
+    });
+    this.boardRoute('PUT', '/api/boards/:id/projects/:pid/documents/order', (c, me) => {
+      const r = parseBody(c, SetBoardProjectDocumentsOrderRequestSchema);
+      sendMsg(c.res, 200, BoardProjectDocumentsResponseSchema, { documents: b().setProjectDocumentsOrder(c.params[0] ?? '', c.params[1] ?? '', me, r.wikiPageIds) });
+    });
+    this.boardRoute('DELETE', '/api/boards/:id/projects/:pid/documents/:page', (c, me) => {
+      b().removeProjectDocument(c.params[0] ?? '', c.params[1] ?? '', me, c.params[2] ?? '');
+      noContent(c.res);
+    });
     this.boardRoute('POST', '/api/tasks/:id/convert-to-project', (c, me) => sendMsg(c.res, 201, ConvertTaskToProjectResponseSchema, b().convertToProject(c.params[0] ?? '', me)));
     // views
     this.boardRoute('GET', '/api/boards/:id/views', (c, me) => sendMsg(c.res, 200, ListBoardViewsResponseSchema, { views: b().getBoard(c.params[0] ?? '', me).views }));
@@ -10309,6 +10330,13 @@ class MockImpl {
     });
     this.wikiRoute('POST', '/api/workspaces/:id/wiki/trash/empty', (c, me) => sendMsg(c.res, 200, EmptyWikiTrashResponseSchema, { deleted: w().emptyTrash(p0(c), me) }));
     this.wikiRoute('GET', '/api/workspaces/:id/wiki/settings', (c, me) => sendMsg(c.res, 200, WikiSettingsSchema, { trashDays: w().settings(p0(c), me) }));
+    // The batch resolve of a document chip in a task description (mock-wiki.ts pageInfo).
+    this.wikiRoute('GET', '/api/workspaces/:id/wiki/page-info', (c, me) => {
+      const raw = q(c, 'ids');
+      const ids = raw.split(',').map((x) => x.trim()).filter(Boolean);
+      if (!ids.length || ids.some((x) => !/^[0-9a-f-]{36}$/i.test(x)) || ids.length > 200) throw invalid('ids', 'invalid page ids');
+      sendMsg(c.res, 200, WikiPageInfoResponseSchema, { pages: w().pageInfo(p0(c), me, ids) });
+    });
     this.wikiRoute('PUT', '/api/workspaces/:id/wiki/settings', (c, me) => {
       const b = parseBody(c, WikiSettingsSchema);
       w().setSettings(p0(c), me, b.trashDays);
@@ -10591,6 +10619,7 @@ class MockImpl {
       ownerOf: (w) => this.state.workspaces.get(w)?.ownerId ?? '',
       fanout: (pick) => this.fanout(pick),
       tick: () => tick(this.state),
+      wikiPage: (ws, id) => this.wiki.liveBits(ws, id),
     });
   }
 

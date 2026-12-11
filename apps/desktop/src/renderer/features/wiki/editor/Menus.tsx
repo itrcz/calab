@@ -42,7 +42,7 @@ import {
   Unlink,
   type LucideIcon,
 } from 'lucide-react';
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { memo, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Avatar } from '../../../components/Avatar';
 import { cx } from '../../../components/ui';
@@ -54,6 +54,7 @@ import type { EditorEnv } from './env';
 import { contentHref, openContentLink } from '../../../services/contentLink';
 import { isAllowedHref } from './extensions';
 import type { MenuState } from './menuStore';
+import { isPageItem, type MentionItem } from './suggestions';
 import type { PageCandidate } from './types';
 import { HIGHLIGHT_COLORS, type HighlightColor } from './nodes';
 
@@ -204,7 +205,21 @@ export function SuggestionMenu({ editor, env, phone = false }: { editor: Editor;
         ? (s as MenuState<BlockDef>).items.map((b, i) => <SlashRow key={b.id} b={b} i={i} active={i === s.index} onPick={pick} onHover={hover} />)
         : s.kind === 'page'
           ? (s as MenuState<PageCandidate>).items.map((p, i) => <PageRow key={p.id} p={p} i={i} active={i === s.index} onPick={pick} onHover={hover} />)
-          : (s as MenuState<MentionCandidate>).items.map((c, i) => <MentionRow key={c.id} c={c} i={i} active={i === s.index} onPick={pick} onHover={hover} />)}
+          : (s as MenuState<MentionItem>).items.map((item, i) => {
+              if (!isPageItem(item)) return <MentionRow key={item.id} c={item} i={i} active={i === s.index} onPick={pick} onHover={hover} />;
+              // The pages sit below the people, under their own heading (a lone docs list needs it too).
+              const prev = (s as MenuState<MentionItem>).items[i - 1];
+              return (
+                <Fragment key={`doc-${item.page.id}`}>
+                  {isPageItem(prev) ? null : (
+                    <li role="presentation" className="px-2 pb-0.5 pt-1.5 text-micro font-semibold text-muted">
+                      {t('wiki.pageLink.docs')}
+                    </li>
+                  )}
+                  <PageRow p={item.page} i={i} active={i === s.index} onPick={pick} onHover={hover} />
+                </Fragment>
+              );
+            })}
     </ul>
   ) : (
     <div className="px-3 pb-3 pt-1 text-body text-muted">{t(s.kind === 'page' ? 'wiki.pageLink.empty' : 'wiki.slash.empty')}</div>

@@ -35,6 +35,8 @@ import { Kanban } from './Kanban';
 import { EmptyBoard, GroupHeader, ListRow, ListView, nestRows, toggleGroup, type FocusGroup, type NestCtx, type Row } from './ListView';
 import { myFocusGroups } from './myFocus';
 import { ProjectsPage } from './ProjectsPage';
+import { ProjectDocuments } from './ProjectDocuments';
+import { ProjectDocsList } from './ProjectDocsList';
 import { doneType, hasBit, CREATE_TASKS } from './model';
 import { TaskPanel } from './TaskPanel';
 import { useTaskTabs } from '../../stores/taskTabs';
@@ -108,11 +110,19 @@ function Board({ boardId, workspaceId }: { boardId: string; workspaceId: string 
   const project = useBoards((s) => (openProject ? s.boards[boardId]?.projects.find((p) => p.id === openProject) : undefined));
   // Text in the board's search field: the search over the board instead of the view (ADR-0139).
   const searching = useTaskSearch((s) => !!s.boardText[boardId]?.trim());
+  // The full documents list of the open project replaces the board's content in place of it
+  // (the task archive's mechanic); it lives only while that project is on screen.
+  const projectDocs = useBoardsUi((s) => s.projectDocsOf);
   if (archive) return <BoardArchive boardId={boardId} />;
+  if (projectDocs === boardId && project) return <ProjectDocsList boardId={boardId} workspaceId={workspaceId} projectId={project.id} />;
   return (
     <>
       {/* The whole head — the title row, the project strip, the work row (CBF-263, ADR-0185). */}
       <BoardHeader boardId={boardId} workspaceId={workspaceId} project={project} />
+      {/* The project screen's documents (CBF-293): the attached wiki pages as a compact band over
+          the board's own content (≤ 3 rows + «Показать все»); the board search hides it, as it
+          replaces the content with its list. */}
+      {project && !searching ? <ProjectDocuments boardId={boardId} workspaceId={workspaceId} projectId={project.id} /> : null}
       {searching ? (
         <BoardSearchResults boardId={boardId} workspaceId={workspaceId} />
       ) : kind === 'projects' ? (

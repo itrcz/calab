@@ -45,6 +45,7 @@ const STABLE: Array<[string, string]> = [
   ['three typed empty lines', 'a\n\n\n\n\nb'],
   ['empty lines around a list and a heading', '# Цель\n\n\nТекст\n\n\n- a\n- b\n\n\nКонец'],
   ['link in list', '- [макет](https://figma.com/file/x)\n- https://example.com'],
+  ['document chip', `Смотрите [/wiki/${UID}](/wiki/${UID}) перед стартом.`],
 ];
 
 /** Shapes the editor normalizes on the first save (same look in the task view, then stable). */
@@ -53,6 +54,10 @@ const NORMALIZED: Array<[string, string, string]> = [
   ['underscore emphasis', '__жирный__ и _курсив_', '**жирный** и *курсив*'],
   ['ordered with parens', '1) раз\n2) два', '1. раз\n2. два'],
   ['link to itself', '[https://x.io/a](https://x.io/a)', 'https://x.io/a'],
+  // A page link written by hand or by a bot (any origin) becomes the chip's own wire shape: the
+  // bare path, the label the address (never a title — the chip resolves it live, and a page the
+  // reader may not see must not leak its name into the raw text).
+  ['wiki page link', `[Отчёт](https://app.calab.io/wiki/${UID})`, `[/wiki/${UID}](/wiki/${UID})`],
 ];
 
 describe('task description ↔ editor doc', () => {
@@ -67,7 +72,8 @@ describe('task description ↔ editor doc', () => {
 
   it.each([...STABLE.map(([n, md]) => [n, md]), ...NORMALIZED.map(([n, md]) => [n, md])])('keeps what the task view shows: %s', (_name, md) => {
     // «1)» → «1.» is the one visible change; `[url](url)` drew a link inside a link — now one link, same text.
-    if (_name === 'ordered with parens' || _name === 'link to itself') return;
+    // A page link becomes the document chip (its own view, not the markdown renderer's link).
+    if (_name === 'ordered with parens' || _name === 'link to itself' || _name === 'wiki page link') return;
     expect(view(pass(md))).toEqual(view(md));
   });
 
@@ -84,12 +90,17 @@ describe('task description ↔ editor doc', () => {
     expect(pass(md)).toBe('| A | B |\n| --- | --- |\n| 1 |  |');
   });
 
-  it('reads pictures as image blocks and mentions with labels; wiki addresses stay links', () => {
+  it('reads pictures as image blocks, mentions with labels, wiki addresses as page links', () => {
     const doc = descriptionToDoc(`@${UID} [стр](https://app.calab.io/wiki/${UID})\n![a.png](calaba-file:${FILE})`, () => 'Анна');
     expect(doc.content?.[0]?.content?.[0]).toEqual({ type: 'mention', attrs: { id: UID, label: 'Анна' } });
-    expect(doc.content?.[0]?.content?.some((n) => n.type === 'wikiPageLink')).toBe(false);
+    expect(doc.content?.[0]?.content?.some((n) => n.type === 'wikiPageLink' && n.attrs?.['pageId'] === UID)).toBe(true);
     expect(doc.content?.[1]).toEqual({ type: 'image', attrs: { fileId: FILE, alt: 'a.png' } });
     expect(docImageIds(doc)).toEqual([FILE]);
+  });
+
+  it('writes a page link with the bare address as its label (no title on the wire)', () => {
+    const doc = descriptionToDoc(`Текст [/wiki/${UID}](/wiki/${UID}) и [чужой](https://other.example/wiki/${UID})`);
+    expect(docToDescription(doc)).toBe(`Текст [/wiki/${UID}](/wiki/${UID}) и [/wiki/${UID}](/wiki/${UID})`);
   });
 
   it('writes what the editor makes: picture names without brackets, links, marks after an address', () => {

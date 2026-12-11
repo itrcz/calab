@@ -11,6 +11,7 @@ import {
   UploadFileResponseSchema,
   WikiLinkResponseSchema,
   WikiPageResponseSchema,
+  WikiPageInfoResponseSchema,
   WikiPathResponseSchema,
   WikiPermissionsResponseSchema,
   WikiSettingsSchema,
@@ -90,6 +91,12 @@ export const wikiApi = {
   /** GET / PUT …/wiki/settings — `WikiSettings { trash_days }` (0 = never; PUT needs WIKI_MANAGE). */
   trashDays: async (ws: string): Promise<number> => (await call('GET', `${W(ws)}/settings`, WikiSettingsSchema)).trashDays,
   setTrashDays: (ws: string, days: number) => callEmpty('PUT', `${W(ws)}/settings`, body(WikiSettingsSchema, { trashDays: days })),
+  /**
+   * GET …/wiki/page-info?ids= — the batch resolve for page links outside the Wiki (a document
+   * chip in a task description): titles / icons of the pages the caller sees, the bare existence
+   * of the rest, `trashed` for the trash. Deleted ids are absent from the answer.
+   */
+  pageInfo: (ws: string, ids: string[]) => call('GET', `${W(ws)}/page-info${qs({ ids: ids.join(',') })}`, WikiPageInfoResponseSchema),
   /** A picture into the page (`wiki_page_files`): the editor's images and the cover. */
   upload: (id: string, file: File, onProgress: (f: number) => void = () => undefined) => uploadInto(`${P(id)}/files`, UploadFileResponseSchema, (r) => r.file, file, file.name, onProgress),
 };

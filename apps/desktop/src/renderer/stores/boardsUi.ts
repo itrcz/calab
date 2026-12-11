@@ -110,6 +110,9 @@ interface BoardsUiState {
   /** The board whose task archive is shown in place of the board (not persisted). */
   archiveOf: string | null;
   setArchiveOf: (boardId: string | null) => void;
+  /** The board whose project's full documents list is shown in place of the board (CBF-294; not persisted). */
+  projectDocsOf: string | null;
+  setProjectDocsOf: (boardId: string | null) => void;
   prefs: Record<string, BoardPrefs>;
   /** Keyboard focus of the board (a card / row), multi-selection (X, Shift/⌘-click). */
   focused: string | null;
@@ -237,6 +240,8 @@ export const useBoardsUi = create<BoardsUiState>()(
       searchFrom: '',
       archiveOf: null,
       setArchiveOf: (archiveOf) => set((s) => (s.archiveOf === archiveOf ? {} : { archiveOf, selected: {}, filterOpen: false })),
+      projectDocsOf: null,
+      setProjectDocsOf: (projectDocsOf) => set((s) => (s.projectDocsOf === projectDocsOf ? {} : { projectDocsOf })),
       prefs: {},
       focused: null,
       selected: {},
@@ -300,13 +305,13 @@ export const useBoardsUi = create<BoardsUiState>()(
         set((s) => {
           // A click on a board row leaves the project screen of the workspace (ADR-0184 §B).
           if (s.boardOf[wsId] === boardId && s.active) return s.projectOf[wsId] ? { projectOf: { ...s.projectOf, [wsId]: '' } } : {};
-          return { active: true, boardOf: { ...s.boardOf, [wsId]: boardId }, projectOf: { ...s.projectOf, [wsId]: '' }, taskId: null, searchFrom: '', archiveOf: s.archiveOf === boardId ? s.archiveOf : null, selected: {}, focused: null, filterOpen: false };
+          return { active: true, boardOf: { ...s.boardOf, [wsId]: boardId }, projectOf: { ...s.projectOf, [wsId]: '' }, taskId: null, searchFrom: '', archiveOf: s.archiveOf === boardId ? s.archiveOf : null, projectDocsOf: null, selected: {}, focused: null, filterOpen: false };
         }),
       openProject: (wsId, boardId, projectId) =>
         set((s) =>
           s.boardOf[wsId] === boardId && s.projectOf[wsId] === projectId && s.active
             ? {}
-            : { active: true, boardOf: { ...s.boardOf, [wsId]: boardId }, projectOf: { ...s.projectOf, [wsId]: projectId }, taskId: null, searchFrom: '', archiveOf: null, selected: {}, focused: null, filterOpen: false },
+            : { active: true, boardOf: { ...s.boardOf, [wsId]: boardId }, projectOf: { ...s.projectOf, [wsId]: projectId }, taskId: null, searchFrom: '', archiveOf: null, projectDocsOf: null, selected: {}, focused: null, filterOpen: false },
         ),
       closeProject: (wsId) => set((s) => (s.projectOf[wsId] ? { projectOf: { ...s.projectOf, [wsId]: '' } } : {})),
       openTask: (taskId, from) =>

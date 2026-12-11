@@ -6,7 +6,7 @@ import { create } from '@bufbuild/protobuf';
 import { AiState, BoardProjectStatus, BoardTemplate, BoardStatusType, FormerMemberReason, PERMISSION_BITS, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, RoomRecordingState, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
 import { ts } from '../e2e-support/fixtures';
 import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
-import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskFiles, seedViaMcp, settle } from './harness';
+import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskDocs, seedTaskFiles, seedViaMcp, settle } from './harness';
 import { seedDay } from './calendarWeb';
 
 /**
@@ -1769,6 +1769,12 @@ test('m-boards-pins', async ({ page }) => {
   }
   mock.boards.setProjectFavorite(dev.board.id, boards?.id ?? '', anna, true);
   mock.boards.setProjectFavorite(dev.board.id, calls?.id ?? '', anna, true);
+  // CBF-293: two wiki pages as «Доски задач»'s documents (its screen is the one opened below).
+  const docId = (title: string): string => [...mock.wiki.pages.values()].find((p) => p.title === title && !p.trashedAt)?.id ?? '';
+  mock.boards.addProjectDocument(dev.board.id, boards?.id ?? '', anna, docId('Справочник команды'));
+  mock.boards.addProjectDocument(dev.board.id, boards?.id ?? '', anna, docId('Встречи'));
+  mock.boards.addProjectDocument(dev.board.id, boards?.id ?? '', anna, docId('Глоссарий'));
+  mock.boards.addProjectDocument(dev.board.id, boards?.id ?? '', anna, docId('Процессы'));
   await signedIn(page);
   await tab(page, 'boards');
   const nav = page.getByTestId('phone-boards');
@@ -1790,6 +1796,20 @@ test('m-boards-pins', async ({ page }) => {
   await expect(page.getByTestId('filter-chip')).toHaveCount(0);
   await expect(page.getByTestId('list-view')).toBeVisible();
   await checkpoint(page, 'm-boards-project-screen', { axe: false }); // the shell's axe debt (#373)
+  // CBF-294: the documents summary on a phone — the first rows of the four attached pages, the
+  // «Показать все» row; the full documents list replaces the board, «К проекту» returns.
+  const docs = page.getByTestId('project-docs');
+  await expect(docs).toHaveAttribute('data-count', '4');
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(3);
+  await checkpoint(page, 'm-boards-project-docs', { axe: false }); // the shell's axe debt (#373)
+  await docs.getByTestId('project-docs-show-all').tap();
+  const list = page.getByTestId('project-docs-list-screen');
+  await expect(list).toBeVisible();
+  await expect(list.getByTestId('project-docs-row')).toHaveCount(4);
+  await checkpoint(page, 'm-boards-project-docs-list', { axe: false }); // the shell's axe debt (#373)
+  await list.getByTestId('project-docs-back').tap();
+  await expect(list).toHaveCount(0);
+  await expect(docs.getByTestId('project-docs-row')).toHaveCount(3);
   // Nothing pinned: the section stays with the «Открыть проекты…» hint (the page rows' ⋯ unpins
   // the two pinned ones; the third row's ⋯ would PIN it — only the pinned names here).
   await page.getByTestId('board-tab-projects').tap();
@@ -1986,6 +2006,7 @@ test('m-boards-task', async ({ page }) => {
   const cal4 = mock.boards.taskByKey('CAL-4');
   if (cal4) seedDays(mock, cal4.task.roomId); // #87: CAL-4's comments over several days
   seedTaskFiles(mock); // CBF-208: a long description and three files
+  seedTaskDocs(mock); // CBF-295: document chips over the long text
   await signedIn(page);
   // The «Доски» tab (ADR-0073, owner 06.10): the list of the open workspace, a board is pushed.
   await tab(page, 'boards');
@@ -2012,6 +2033,10 @@ test('m-boards-task', async ({ page }) => {
   const panel = page.getByTestId('task-panel');
   await expect(panel.getByTestId('assignee-row')).toHaveCount(2);
   await checkpoint(page, 'm-boards-task', { axe: false }) // pre-existing axe debt, 09-ui-backlog 02.12;
+  // CBF-295: the description's document chips — a live page, a closed one, a deleted one.
+  await expect(panel.getByTestId('task-description-doc')).toHaveCount(3);
+  await panel.getByTestId('task-description').scrollIntoViewIfNeeded();
+  await checkpoint(page, 'm-boards-task-docs', { axe: false });
   // CBF-207: the header «⋯» opens above the full-screen task panel, every item visible.
   await panel.getByTestId('panel-more').tap();
   await expect(page.getByRole('menu').getByTestId('panel-archive')).toBeVisible();

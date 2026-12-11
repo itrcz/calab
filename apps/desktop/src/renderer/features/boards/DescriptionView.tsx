@@ -3,22 +3,67 @@
  * The markdown-lite text goes through the same converter the editor starts from (descriptionDoc)
  * and is drawn as the plain DOM the compact wiki editor produces — `.wiki-editor[data-compact]
  * .wiki-prose` with the shared rules of wiki/editor/prose.css — so paragraphs, lists, headings, tables,
- * links, emoji and pictures sit where they sit while editing. No editor is mounted in read mode
- * (task panels and lists stay light); only the doc → React mapping is here.
+ * links, emoji, pictures and document chips sit where they sit while editing. No editor is mounted
+ * in read mode (task panels and lists stay light); only the doc → React mapping is here.
  */
 import { memo, useMemo, type ReactNode } from 'react';
+import { FileText } from 'lucide-react';
 import type { PmMark, PmNode } from '@calaba/wiki-doc/markdown';
 import { CodeBlock } from '../../lib/markdown/CodeBlock';
 import { t } from '../../i18n';
 import { leaveToBrowser } from '../../lib/newTab';
+import { openWikiLink } from '../../services/wiki';
+import { wikiPageUrl } from '../../services/links';
 import { openContentLink } from '../../services/contentLink';
 import { memberName } from '../../stores/workspaces';
+import { pageLinkLabel } from '../wiki/editor/types';
 import '../wiki/editor/prose.css';
+import '../wiki/editor/wiki.css';
 import { descriptionToDoc } from './descriptionDoc';
+import { useDocPageView } from './descriptionPages';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
 export type DescriptionImageRenderer = (id: string, alt: string) => ReactNode;
+
+/**
+ * A document chip (a wiki page linked in the text): the page's icon and live title — resolved by
+ * the batch page-info ask with the wiki store as the fresher source — over the same DOM and CSS
+ * as the editor's link. Degraded states carry no title and do not open; a live page opens the
+ * wiki (the section on desktop, a pushed screen on the phone), ⌘/middle-click goes to the browser.
+ */
+const DescriptionPageChip = memo(function DescriptionPageChip({ workspaceId, pageId }: { workspaceId: string; pageId: string }): ReactNode {
+  const v = useDocPageView(workspaceId, pageId);
+  const live = v.state === 'page';
+  return (
+    <a
+      className="wiki-page-link"
+      data-state={v.state}
+      data-page-id={pageId}
+      data-testid="task-description-doc"
+      // Inline in a sentence of the body text (like the links around it): the tap target rules of
+      // the phone exempt it (e2e-visual mobile ALLOW), the description itself opens the editor.
+      data-inline-target={live ? '' : undefined}
+      {...(live ? { href: wikiPageUrl(pageId) ?? `/wiki/${pageId}`, title: v.title } : {})}
+      onClick={(e) => {
+        // The description around it is itself a button («edit»): the chip never starts it.
+        e.stopPropagation();
+        if (!live) {
+          e.preventDefault();
+          return;
+        }
+        if (leaveToBrowser(e)) return;
+        e.preventDefault();
+        openWikiLink(pageId);
+      }}
+    >
+      <span className="wiki-page-link-icon" aria-hidden>
+        {live && v.icon ? v.icon : <FileText className="size-4" strokeWidth={1.75} aria-hidden />}
+      </span>
+      <span className="wiki-page-link-title">{pageLinkLabel(v)}</span>
+    </a>
+  );
+});
 
 function marked(n: PmNode, k: string): ReactNode {
   let out: ReactNode = n.text ?? '';
@@ -66,6 +111,8 @@ function inline(nodes: readonly PmNode[] | undefined, ws: string, k: string): Re
         </span>
       );
     }
+    const pageId = n.type === 'wikiPageLink' ? str(n.attrs?.['pageId']) : '';
+    if (pageId) return <DescriptionPageChip key={key} workspaceId={ws} pageId={pageId} />;
     return inline(n.content, ws, key);
   });
 }

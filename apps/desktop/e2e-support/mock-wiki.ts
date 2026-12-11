@@ -225,6 +225,26 @@ export class WikiMock {
     return this.out(this.visible(id, uid), uid);
   }
 
+  /** The live page's bits for the project documents (CBF-293): null when it is gone or in the trash. */
+  liveBits(wsId: string, pageId: string): { title: string; icon: string; updatedAt: Timestamp } | null {
+    const p = this.pages.get(pageId);
+    if (!p || p.workspaceId !== wsId || p.trashedAt) return null;
+    return { title: p.title, icon: p.icon, updatedAt: p.updatedAt };
+  }
+
+  /** `GET /api/workspaces/{id}/wiki/page-info?ids=`: the batch resolve of a document chip. */
+  pageInfo(wsId: string, uid: string, ids: string[]): Array<{ id: string; canSee: boolean; trashed: boolean; title: string; icon: string }> {
+    if (!this.d.member(wsId, uid)) throw notFound();
+    const out: Array<{ id: string; canSee: boolean; trashed: boolean; title: string; icon: string }> = [];
+    for (const id of ids) {
+      const p = this.pages.get(id);
+      if (!p) continue; // deleted / never existed: absent
+      const canSee = p.workspaceId === wsId && !!(this.bitsOf(p, wsId, uid) & V);
+      out.push({ id, canSee, trashed: !!p.trashedAt, title: canSee ? p.title : '', icon: canSee ? p.icon : '' });
+    }
+    return out;
+  }
+
   path(id: string, uid: string): WikiPage[] {
     return this.chainOf(this.visible(id, uid)).map((x) => this.out(x, uid));
   }

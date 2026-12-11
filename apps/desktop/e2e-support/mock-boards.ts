@@ -18,6 +18,7 @@ import {
   LockedTaskSchema,
   type LockedTask,
   BoardFavoriteFolderSchema,
+  BoardProjectDocumentSchema,
   BoardProjectFavoriteSchema,
   BoardPlacementSchema,
   BoardFeature,
@@ -66,6 +67,7 @@ import {
   type BoardCategory,
   type BoardFavoriteFolder,
   type BoardProjectFavorite,
+  type BoardProjectDocument,
   type BoardProject,
   type BoardView,
   type BoardWebhook,
@@ -167,6 +169,12 @@ export interface BoardsHost {
   fanout(pick: (userId: string) => EventInit | null): void;
   /** The next mutation time (deterministic clock). */
   tick(): Timestamp;
+  /**
+   * The wiki page's bits for the project documents (CBF-293): null = no such live page (deleted
+   * or in the trash — its row hides until a restore). The mock skips the WIKI_VIEW row filter:
+   * every viewer of the board sees every row, its pages are shared.
+   */
+  wikiPage(wsId: string, pageId: string): { title: string; icon: string; updatedAt: Timestamp } | null;
 }
 
 export interface BoardRec {
@@ -392,6 +400,8 @@ export class BoardsMock {
   readonly favFolders = new Map<string, { folder: BoardFavoriteFolder; userId: string }>();
   /** ADR-0184: my pinned projects — project id → user id → my place in the workspace's order. */
   readonly projectFavs = new Map<string, Map<string, number>>();
+  /** CBF-293: a project's documents — projectId → pageId → position. */
+  readonly projectDocs = new Map<string, Map<string, number>>();
   /** Task id → its checklists (ADR-0058 §2). */
   readonly checklists = new Map<string, TaskChecklist[]>();
   /** Board id → its webhook and secret (ADR-0058 §4). */
@@ -909,6 +919,7 @@ export class BoardsMock {
         this.host.state.rooms.delete(t.task.roomId);
         this.host.state.messages.delete(t.task.roomId);
       }
+      for (const p of rec.board.projects) this.projectDocs.delete(p.id); // the rows cascade with the board
     } else rec.board.archivedAt = this.host.tick();
     this.host.fanout((u) => (seen.has(u) ? { event: { case: 'boardDelete', value: { workspaceId: rec.board.workspaceId, boardId: id, purged: purge } } } : null));
   }
@@ -1529,6 +1540,7 @@ export class BoardsMock {
     rec.board.projects = rec.board.projects.filter((x) => x.id !== pid);
     this.projectText.delete(pid);
     this.projectFavs.delete(pid); // the server drops the pins by cascade, without an event
+    this.projectDocs.delete(pid); // the rows go with the project (CASCADE), each viewer told by the event below
     for (const t of this.tasks.values()) {
       if (t.task.boardId === id && t.task.projectId === pid) {
         t.task.projectId = '';
@@ -1537,6 +1549,97 @@ export class BoardsMock {
     }
     this.emitBoard(rec, 'boardUpdate');
     return this.boardOut(rec, userId, { personal: true });
+  }
+
+  // -------------------------------------------------------------- project documents (CBF-293)
+
+  /** The rows of one project's list: the wiki page's title / icon / age joined, live pages only. */
+  private docRecs(wsId: string, projectId: string): BoardProjectDocument[] {
+    const m = this.projectDocs.get(projectId);
+    if (!m) return [];
+    const out: BoardProjectDocument[] = [];
+    for (const [pageId, position] of m) {
+      const p = this.host.wikiPage(wsId, pageId);
+      if (!p) continue;
+      out.push(create(BoardProjectDocumentSchema, { wikiPageId: pageId, title: p.title, icon: p.icon, position, updatedAt: p.updatedAt }));
+    }
+    return out.sort((a, b) => a.position - b.position || (a.wikiPageId < b.wikiPageId ? -1 : 1));
+  }
+
+  /** BOARD_PROJECT_DOCUMENTS_UPDATE to every viewer of the board, the whole list after the change. */
+  private emitProjectDocs(rec: BoardRec, projectId: string): void {
+    const ws = rec.board.workspaceId;
+    this.host.fanout((u) =>
+      this.perms(rec.board, u) === 0n || rec.board.archivedAt
+        ? null
+        : { event: { case: 'boardProjectDocumentsUpdate', value: { workspaceId: ws, boardId: rec.board.id, projectId, documents: this.docRecs(ws, projectId) } } },
+    );
+  }
+
+  /** GET …/documents: the list by position (the caller sees the board — boardFor checked that). */
+  listProjectDocuments(boardId: string, projectId: string, userId: string): BoardProjectDocument[] {
+    const rec = this.boardFor(boardId, userId);
+    if (!rec.board.projects.some((p) => p.id === projectId)) throw notFound('project not found');
+    return this.docRecs(rec.board.workspaceId, projectId);
+  }
+
+  /** POST …/documents: attach a live page of the workspace at the end; a page attached already — a no-op. */
+  addProjectDocument(boardId: string, projectId: string, userId: string, pageId: string): BoardProjectDocument[] {
+    const rec = this.boardFor(boardId, userId);
+    this.need(rec, userId, EDIT_TASKS);
+    this.requireFeature(rec.board, BoardFeature.PROJECTS, 'projects', true);
+    if (!rec.board.projects.some((p) => p.id === projectId)) throw notFound('project not found');
+    const ws = rec.board.workspaceId;
+    let m = this.projectDocs.get(projectId);
+    if (m?.has(pageId)) return this.docRecs(ws, projectId); // 200: attached already
+    if (!this.host.wikiPage(ws, pageId)) throw invalid('wiki_page_id', 'not a live page of this workspace');
+    if ((m?.size ?? 0) >= 200) throw conflict('too many documents', '', 'BOARD_PROJECT_DOCUMENT_LIMIT');
+    if (!m) {
+      m = new Map();
+      this.projectDocs.set(projectId, m);
+    }
+    let max = -1;
+    for (const p of m.values()) max = Math.max(max, p);
+    m.set(pageId, max + 1);
+    this.emitProjectDocs(rec, projectId);
+    return this.docRecs(ws, projectId);
+  }
+
+  /** PUT …/documents/order: the listed pages in this order, the unmentioned ones after, in their order. */
+  setProjectDocumentsOrder(boardId: string, projectId: string, userId: string, pageIds: readonly string[]): BoardProjectDocument[] {
+    const rec = this.boardFor(boardId, userId);
+    this.need(rec, userId, EDIT_TASKS);
+    this.requireFeature(rec.board, BoardFeature.PROJECTS, 'projects', true);
+    if (!rec.board.projects.some((p) => p.id === projectId)) throw notFound('project not found');
+    const ws = rec.board.workspaceId;
+    const m = this.projectDocs.get(projectId);
+    const seen = new Set<string>();
+    for (const id of pageIds) {
+      if (seen.has(id)) throw invalid('wiki_page_ids', 'duplicate page id');
+      seen.add(id);
+      if (!m?.has(id)) throw invalid('wiki_page_ids', 'not a document of this project');
+    }
+    const rest = [...(m ?? new Map<string, number>())]
+      .filter(([id]) => !seen.has(id))
+      .sort((a, b) => a[1] - b[1])
+      .map(([id]) => id);
+    const next = [...pageIds, ...rest];
+    const map = m ?? new Map<string, number>();
+    this.projectDocs.set(projectId, map);
+    map.clear();
+    next.forEach((id, position) => map.set(id, position));
+    this.emitProjectDocs(rec, projectId);
+    return this.docRecs(ws, projectId);
+  }
+
+  /** DELETE …/documents/{page_id}: the row leaves the list, the page itself is untouched. */
+  removeProjectDocument(boardId: string, projectId: string, userId: string, pageId: string): void {
+    const rec = this.boardFor(boardId, userId);
+    this.need(rec, userId, EDIT_TASKS);
+    // Removing passes even with the projects feature off (the rest of the list stays readable).
+    if (!rec.board.projects.some((p) => p.id === projectId)) throw notFound('project not found');
+    if (!this.projectDocs.get(projectId)?.delete(pageId)) throw notFound('document not found');
+    this.emitProjectDocs(rec, projectId);
   }
 
   /** POST /api/tasks/{id}/convert-to-project (ADR-0175 §7): a project from the task, its subtasks move in, the task is archived. */
