@@ -345,6 +345,10 @@ var botRouteGroups = []botRouteGroup{
 		"PATCH /api/boards/{id}/projects/{sid}",
 		"DELETE /api/boards/{id}/projects/{sid}",
 		"POST /api/tasks/{id}/convert-to-project",
+		"GET /api/boards/{id}/projects/{sid}/documents", // CBF-293
+		"POST /api/boards/{id}/projects/{sid}/documents",
+		"PUT /api/boards/{id}/projects/{sid}/documents/order",
+		"DELETE /api/boards/{id}/projects/{sid}/documents/{did}",
 		"GET /api/boards/{id}/views",
 		"POST /api/boards/{id}/views",
 		"PATCH /api/boards/{id}/views/{sid}",

@@ -388,6 +388,9 @@ message DispatchEvent {
     // ADR-0184: my pinned board projects of a workspace changed (the whole list, my order) —
     // the recipient's user channel only.
     BoardProjectFavoriteUpdate board_project_favorite_update = 130;
+    // CBF-293: the documents of a project changed (the whole list); to whoever sees the board,
+    // each recipient's rows filtered by WIKI_VIEW on the page (routeBoards).
+    BoardProjectDocumentsUpdate board_project_documents_update = 131;
   }
 }
 

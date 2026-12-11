@@ -332,6 +332,9 @@ var eventScope = map[protoreflect.Name]bool{
 	// The caller's own pinned board projects of a workspace changed (ADR-0184): like
 	// board_favorite_update — the user channel only, gated by that workspace.
 	"board_project_favorite_update": true, "room_conversation": true,
+	// The documents of a project changed (CBF-293): workspace channel; routed by routeBoards to
+	// the board's viewers, rows filtered per recipient by WIKI_VIEW.
+	"board_project_documents_update": true,
 }
 
 // knownScopedEvent: the variant is explicitly classified as workspace-scoped; an absent

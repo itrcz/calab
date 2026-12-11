@@ -6,6 +6,7 @@ import "google/protobuf/timestamp.proto";
 import "calaba/v1/file.proto";
 import "calaba/v1/message.proto";
 import "calaba/v1/room.proto";
+import "calaba/v1/wiki.proto";
 
 // Task boards (ADR-0042, docs/04 «Доски задач»): kanban / list / timeline of a workspace.
 //
@@ -235,6 +236,18 @@ message BoardProject {
 message BoardProjectFavorite {
   string project_id = 1;
   int32 position = 2; // ascending; compare within one workspace only
+}
+
+// CBF-293: a wiki page attached to a project as its document (board_project_documents), with the
+// page's metadata so the client does not load the page itself. Only members with WIKI_VIEW on
+// the page ever get the row: the server filters row by row (REST answers and the event alike);
+// no right, no row - not even its title.
+message BoardProjectDocument {
+  string wiki_page_id = 1;
+  string title = 2; // the page's title; "" = «Без названия»
+  string icon = 3;  // the page's emoji; "" = none
+  int32 position = 4; // order in the project's list, ascending
+  google.protobuf.Timestamp updated_at = 5; // the page's own (its last change)
 }
 
 // A saved view (ADR-0042 §3): shared ones are seen by everyone who sees the board and edited
@@ -882,6 +895,49 @@ message ConvertTaskToProjectResponse {
   BoardProject project = 1; // with description and progress
   uint32 moved = 2;         // subtasks moved into the project
   Board board = 3;
+}
+
+// ---- project documents (CBF-293) ----
+// Wiki pages attached to a project as its documents, in an order (board_project_documents): the
+// interface of a project shows the list, the Wiki shows where a page is used. Reading: whoever
+// sees the board (VIEW_BOARD or task-scoped, otherwise 404), each row only with WIKI_VIEW on its
+// page; managing: EDIT_TASKS, like the project's own fields, and a change may name a page only
+// the caller has WIKI_VIEW on (403). A page in the trash is not listed (its row returns with a
+// restore); the board feature PROJECTS off refuses adding and reordering (409 FEATURE_DISABLED),
+// removing passes.
+
+// GET /api/boards/{id}/projects/{project_id}/documents: the documents of the project by
+// position, only the rows of pages the caller sees.
+message ListBoardProjectDocumentsResponse {
+  repeated BoardProjectDocument documents = 1;
+}
+
+// POST /api/boards/{id}/projects/{project_id}/documents → 201 BoardProjectDocumentsResponse
+// (200 when the page was attached already). wiki_page_id: a live page (not in the trash) of the
+// board's workspace (422 otherwise) the caller has WIKI_VIEW on (403 otherwise). ≤ 200 per
+// project (409 CONFLICT, reason BOARD_PROJECT_DOCUMENT_LIMIT).
+message AddBoardProjectDocumentRequest {
+  string wiki_page_id = 1;
+  optional int32 position = 2; // unset = last
+}
+
+// PUT /api/boards/{id}/projects/{project_id}/documents/order → BoardProjectDocumentsResponse:
+// the listed documents stand in this order, the unmentioned ones follow in their previous order
+// (an editor may reorder the rows they see while pages they do not see stay put). 422
+// wiki_page_ids on a page that is not a document of this project or listed twice; 403 on a
+// listed page the caller has no WIKI_VIEW on.
+message SetBoardProjectDocumentsOrderRequest {
+  repeated string wiki_page_ids = 1;
+}
+
+// DELETE /api/boards/{id}/projects/{project_id}/documents/{page_id} → 204, a page the caller
+// has WIKI_VIEW on. The page itself is untouched (detach it in the Wiki, not here); unknown →
+// 404.
+
+// Answer of the document routes that change the list: the project's whole list after the change,
+// the caller's rows only.
+message BoardProjectDocumentsResponse {
+  repeated BoardProjectDocument documents = 1;
 }
 
 // ---- tasks ----
@@ -1645,6 +1701,21 @@ message SetBoardProjectFavoritesRequest {
 message BoardProjectFavoriteUpdate {
   string workspace_id = 1;
   repeated BoardProjectFavorite favorites = 2;
+}
+
+// CBF-293: the documents of a project changed (a page attached, detached or the order moved):
+// the whole list after the change, by position. To whoever sees the board, like BOARD_UPDATE;
+// each recipient gets only the rows of the pages they see (WIKI_VIEW), which the gateway
+// computes from access and strips. Not in READY: the list loads with the project
+// (GET …/documents).
+message BoardProjectDocumentsUpdate {
+  string workspace_id = 1;
+  string board_id = 2;
+  string project_id = 3;
+  repeated BoardProjectDocument documents = 4;
+  // Server-internal routing, always empty for clients: the access chain of each row, in the
+  // documents' order.
+  repeated WikiAccessLevels access = 5;
 }
 
 message TaskCreate {
