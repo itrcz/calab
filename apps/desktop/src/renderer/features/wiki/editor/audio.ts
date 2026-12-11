@@ -108,7 +108,7 @@ function recordingCard(env: EditorEnv, view: EditorView, id: object): HTMLElemen
     const recent = visualTest ? TEST_LEVELS : s.recent.slice(-LIVE_BARS);
     barEls.forEach((b, i) => {
       const v = recent[i - (LIVE_BARS - recent.length)] ?? 0;
-      b.style.height = String(Math.max(2, Math.round(v * 24)));
+      b.style.height = `${Math.max(2, Math.round(v * 24))}px`;
     });
   };
   const unsubscribe = useVoiceRec.subscribe(paint);
