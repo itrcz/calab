@@ -24,6 +24,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/botowner"
 	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
@@ -620,6 +621,12 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		old = cur.TokenID
+		// ADR-0190 (CBF-267): everything the bot still owns goes to its author (or the workspace
+		// owner) before the bots row — the only place the author is recorded — disappears.
+		author := cur.OwnerUserID
+		if err := botowner.HandOver(r.Context(), q, b.UserID, &author, auth.MustFromContext(r.Context()).UserID); err != nil {
+			return err
+		}
 		if wids, err = q.RemoveUserEverywhere(r.Context(), b.UserID); err != nil {
 			return err
 		}
