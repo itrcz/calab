@@ -26,6 +26,7 @@ import { useWikiUi } from '../../stores/wikiUi';
 import { EmojiPicker } from '../chat/EmojiPicker';
 import { menuBox } from '../shell/menu';
 import { EditToggle, useEditMode } from './EditToggle';
+import { CommentsHeaderButton } from './comments/CommentsPanel';
 import { DROP, PageMenuEntries, focusTitle } from './PageMenu';
 import { SubscriberBell } from './Subscribers';
 import { WikiDocLazy } from './lazy';
@@ -108,6 +109,7 @@ function WikiBar({ workspaceId, pageId }: { workspaceId: string; pageId: string 
       ) : null}
       {pageId ? (
         <span className={BAR_GROUP}>
+          <CommentsHeaderButton workspaceId={workspaceId} pageId={pageId} />
           {!trashed ? <SubscriberBell pageId={pageId} /> : null}
           <EditToggle pageId={pageId} />
           {structure && !trashed ? (

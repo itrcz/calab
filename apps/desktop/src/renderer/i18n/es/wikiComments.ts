@@ -1,0 +1,37 @@
+import type { ruWikiComments } from '../ru/wikiComments';
+import type { DictShape } from '../types';
+
+/** Comentarios en línea de una página wiki (CBF-302). Mismas claves y marcadores que ru/wikiComments.ts. */
+export const esWikiComments: DictShape<typeof ruWikiComments> = {
+  'wikiComments.add': 'Comentar',
+  'wikiComments.header': { one: 'Comentarios: {n}', many: 'Comentarios: {n}', other: 'Comentarios: {n}' },
+  'wikiComments.screen': 'Comentarios de la página',
+  'wikiComments.thread': 'Hilo de comentario',
+  'wikiComments.showResolved': 'Mostrar resueltos',
+  'wikiComments.loading': 'Cargando…',
+  'wikiComments.loadFailed': 'No se pudieron cargar los comentarios',
+  'wikiComments.empty': 'Sin comentarios: seleccione texto y pulse «Comentar»',
+  'wikiComments.emptyBody': '(vacío)',
+  'wikiComments.replies': { one: '{n} respuesta', many: '{n} respuestas', other: '{n} respuestas' },
+  'wikiComments.rangeGone': 'texto eliminado',
+  'wikiComments.me': 'Yo',
+  'wikiComments.formerAuthor': 'Usuario eliminado',
+  'wikiComments.newThread': 'Comentario',
+  'wikiComments.newPlaceholder': 'Comentario nuevo — @ para mencionar',
+  'wikiComments.replyPlaceholder': 'Responder — @ para mencionar',
+  'wikiComments.resolved': 'Resuelto',
+  'wikiComments.resolve': 'Resolver',
+  'wikiComments.reopen': 'Reabrir',
+  'wikiComments.deleteTitle': '¿Eliminar el comentario?',
+  'wikiComments.deleteText': 'El comentario desaparece para todos.',
+  'wikiComments.gone': 'El comentario fue eliminado o no está disponible',
+  'wikiComments.tooManyMentions': 'Máximo {n} menciones',
+  'wikiComments.err.create': 'No se pudo enviar el comentario',
+  'wikiComments.err.edit': 'No se pudo editar el comentario',
+  'wikiComments.err.resolve': 'No se pudo cambiar el estado del hilo',
+  'wikiComments.err.delete': 'No se pudo eliminar el comentario',
+  'wikiComments.notice.title': 'Wiki «{page}»',
+  'wikiComments.notice.mentioned': '{name} te menciona en un comentario',
+  'wikiComments.notice.reply': '{name} responde en tu hilo',
+  'wikiComments.notice.resolved': '{name} resolvió tu hilo',
+};

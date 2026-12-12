@@ -18,6 +18,7 @@ import { timestampMs, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
   ErrorCode,
   WIKI_BITS,
+  WikiPageCommentSchema,
   PublicWikiPageRefSchema,
   PublicWikiPageSchema,
   WikiLinkSchema,
@@ -34,10 +35,13 @@ import {
   type Role,
   type WikiLink,
   type WikiPage,
+  type WikiPageComment,
   type WikiSubscriber,
   type WikiPermissionEntry,
   type WikiVersion,
 } from '@calaba/protocol';
+import type { JsonObject } from '@bufbuild/protobuf';
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import type { WebSocket } from 'ws';
 import * as Y from 'yjs';
 import { decodeFrame, encodeCompactRequest, encodeSnapshot, encodeUpdate, encodeAwareness, FRAME_AWARENESS, FRAME_SNAPSHOT_POST, FRAME_UPDATE } from '../src/renderer/lib/wiki/frames';
@@ -57,6 +61,7 @@ export class WikiError extends Error {
 
 const notFound = (): WikiError => new WikiError(404, ErrorCode.NOT_FOUND, 'wiki page not found');
 const forbidden = (what: string): WikiError => new WikiError(403, ErrorCode.FORBIDDEN, what);
+const invalid = (field: string, what: string): WikiError => new WikiError(422, ErrorCode.ERROR_CODE_VALIDATION, what, field);
 
 export interface WikiDeps {
   state: MockState;
@@ -600,6 +605,131 @@ export class WikiMock {
     ws.on('close', () => {
       if (sock) this.docs.get(pageId)?.sockets.delete(sock);
     });
+  }
+
+  // ---------------------------------------------------------------- comments (CBF-302, ADR-0189)
+
+  /** Page → its comments in writing order (roots and replies). No WIKI_PAGE_COMMENTS_UPDATE fan-out: the writer's client applies its own answer. */
+  readonly comments = new Map<string, WikiPageComment[]>();
+
+  private commentById(id: string): WikiPageComment {
+    for (const list of this.comments.values()) {
+      const c = list.find((x) => x.id === id);
+      if (c) return c;
+    }
+    throw notFound();
+  }
+
+  /**
+   * A thread's anchor for the page's current document: the phrase's first occurrence as a pair of
+   * Yjs RelativePositions (what the commenting client would serialize). `phrase` absent from the
+   * text — the anchor is garbage, the thread reads «фрагмент удалён».
+   */
+  anchorOf(pageId: string, phrase: string): JsonObject {
+    const room = this.room(pageId);
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, room.state);
+    for (const u of room.updates) Y.applyUpdate(doc, u.update);
+    const b64 = (b: Uint8Array): string => Buffer.from(b).toString('base64');
+    const find = (t: unknown): { start: string; end: string } | null => {
+      if (t instanceof Y.XmlText) {
+        const text = t.toString();
+        const at = text.indexOf(phrase);
+        if (at >= 0) {
+          return {
+            start: b64(Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(t, at, -1))),
+            end: b64(Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(t, at + phrase.length, 1))),
+          };
+        }
+      }
+      if (t instanceof Y.XmlElement || t instanceof Y.XmlFragment) {
+        for (const child of t.toArray()) {
+          const hit = find(child);
+          if (hit) return hit;
+        }
+      }
+      return null;
+    };
+    const found = find(doc.getXmlFragment('default'));
+    doc.destroy();
+    return { v: '1', start: found?.start ?? '!', end: found?.end ?? '!' };
+  }
+
+  /** A comment as a fixture: `phrase` anchors a root to the page's document. */
+  seedComment(pageId: string, authorId: string, body: string, opts: { parentId?: string; phrase?: string; resolved?: boolean; atMs?: number } = {}): WikiPageComment {
+    const c = create(WikiPageCommentSchema, {
+      id: this.d.nextId(),
+      pageId,
+      authorId,
+      body,
+      parentId: opts.parentId ?? '',
+      anchor: opts.parentId ? undefined : this.anchorOf(pageId, opts.phrase ?? body),
+      resolved: opts.resolved ?? false,
+      mentions: [...body.matchAll(/@([0-9a-f-]{36})/gi)].map((m) => (m[1] ?? '').toLowerCase()),
+      createdAt: opts.atMs !== undefined ? timestampFromMs(opts.atMs) : this.d.tick(),
+    });
+    const list = this.comments.get(pageId) ?? [];
+    list.push(c);
+    this.comments.set(pageId, list);
+    return c;
+  }
+
+  /** Roots in order, each followed by its replies (the server's page shape); `open` leaves resolved roots out. */
+  listComments(pageId: string, uid: string, open: boolean): { comments: WikiPageComment[]; openThreads: number } {
+    this.visible(pageId, uid);
+    const list = this.comments.get(pageId) ?? [];
+    const roots = list.filter((c) => !c.parentId).filter((c) => !open || !c.resolved);
+    return { comments: roots.flatMap((r) => [r, ...list.filter((c) => c.parentId === r.id)]), openThreads: list.filter((c) => !c.parentId && !c.resolved).length };
+  }
+
+  addComment(pageId: string, uid: string, b: { body: string; parentId: string; anchor?: JsonObject | undefined }): WikiPageComment {
+    const p = this.visible(pageId, uid);
+    if ((this.bitsOf(p, p.workspaceId, uid) & WIKI_BITS.VIEW) === 0n) throw forbidden('WIKI_VIEW required');
+    if (b.parentId) {
+      const parent = this.commentById(b.parentId);
+      return this.seedComment(pageId, uid, b.body, { parentId: parent.parentId || parent.id });
+    }
+    // A root carries the client's own anchor (what the real server stores as is).
+    if (!b.anchor) throw invalid('anchor', 'a new thread needs the anchor of its range');
+    const c = create(WikiPageCommentSchema, {
+      id: this.d.nextId(), pageId, authorId: uid, body: b.body, anchor: b.anchor,
+      mentions: [...b.body.matchAll(/@([0-9a-f-]{36})/gi)].map((m) => (m[1] ?? '').toLowerCase()),
+      createdAt: this.d.tick(),
+    });
+    const list = this.comments.get(pageId) ?? [];
+    list.push(c);
+    this.comments.set(pageId, list);
+    return c;
+  }
+
+  updateComment(id: string, uid: string, b: { body?: string | undefined }): WikiPageComment {
+    const c = this.commentById(id);
+    this.visible(c.pageId, uid);
+    if (b.body !== undefined) {
+      if (c.authorId !== uid) throw forbidden('not the author');
+      c.body = b.body;
+      c.editedAt = this.d.tick();
+    }
+    return c;
+  }
+
+  removeComment(id: string, uid: string): void {
+    const c = this.commentById(id);
+    this.visible(c.pageId, uid);
+    if (c.authorId !== uid) throw forbidden('not the author');
+    const list = this.comments.get(c.pageId) ?? [];
+    this.comments.set(c.pageId, list.filter((x) => x.id !== id && x.parentId !== id));
+  }
+
+  resolveComment(id: string, uid: string, on: boolean, manageOf: (pageId: string, uid: string) => boolean): WikiPageComment {
+    const c = this.commentById(id);
+    const p = this.visible(c.pageId, uid);
+    if (c.parentId) throw invalid('resolved', 'only a thread (its first comment) is resolved');
+    const manage = manageOf(c.pageId, uid) || (this.bitsOf(p, p.workspaceId, uid) & WIKI_BITS.MANAGE) !== 0n;
+    if (c.authorId !== uid && !manage) throw forbidden('only the author of the thread or WIKI_MANAGE may resolve it');
+    c.resolved = on;
+    c.resolvedBy = on ? uid : '';
+    return c;
   }
 
   private room(pageId: string): DocRoom {

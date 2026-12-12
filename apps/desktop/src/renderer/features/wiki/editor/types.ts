@@ -5,6 +5,7 @@ import { t } from '../../../i18n';
 import type { MentionCandidate } from '../../../lib/mentions';
 import type { VoiceMeta } from '../../../lib/voiceNote';
 import type { BlockId } from './blocks';
+import type { CommentMarkSource } from './commentsMarks';
 
 /** People the `@` popover offers and how a mention reads (the page's workspace members). */
 export interface MentionSource {
@@ -136,6 +137,8 @@ export interface WikiEditorProps {
   onKey?: (event: KeyboardEvent) => boolean;
   /** Smaller type for an editor inside a panel (task description: body text, tighter blocks). */
   compact?: boolean;
+  /** The page's inline comments (CBF-302): the marks and their clicks; omit — none (task descriptions). */
+  comments?: CommentMarkSource | null;
   className?: string;
 }
 

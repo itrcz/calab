@@ -349,3 +349,127 @@ message WikiPageSubscribersUpdate {
 message WikiPageNotice {
   WikiNoticeEntry entry = 1;
 }
+
+// Inline comments of a wiki page (CBF-302): a separate server entity next to the Yjs document,
+// like the canvas comments (ADR-0127 wave 4) — a page is not a room, task comments would not fit.
+// A thread is a root (with the anchor) and its replies (one level). The anchor is the selection
+// as the client serialized it — a pair of Yjs RelativePositions — opaque to the server (jsonb);
+// every client resolves it against the document it holds. The range it pointed at may be gone
+// (the text deleted): the comment lives on «without an anchor» (no highlight, the list marks it).
+//
+// Rights: reading comments takes WIKI_VIEW on the page (without it the answer is 404, for a
+// comment's routes too — its id says nothing); commenting (a root, a reply), editing one's own
+// body and deleting one's own comment take WIKI_VIEW; resolving / reopening a thread takes the
+// authorship of its root or WIKI_MANAGE. No writes on a page in the trash (409) or in a
+// suspended workspace. The body is markdown-lite with mentions "@<user_id>" (like a chat
+// message): the server keeps the mentions of members who see the page and notifies each kept
+// one once per comment. Limits: body 1..4000 characters, ≤ 10 mentions, ≤ 10 notified, ≤ 500
+// threads (live roots) per page (409), a per-user rate of writes (429).
+
+// A comment. A root carries the anchor and the resolution; a reply has parent_id.
+message WikiPageComment {
+  string id = 1;
+  string page_id = 2;
+  string author_id = 3; // empty after the account is gone
+  string parent_id = 4; // the root of the thread; empty for a root
+  string body = 5; // markdown-lite, mentions as "@<user_id>"
+  repeated string mentions = 6; // the mentioned members the server accepted
+  // Roots only: {v: "1", start: "<base64 Yjs RelativePosition>", end: "<...>"} — what the
+  // commenting client serialized (lib/wiki/commentAnchor.ts); the server stores it as is.
+  google.protobuf.Struct anchor = 7;
+  bool resolved = 8; // roots only
+  string resolved_by = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp edited_at = 11; // set after an edit of the body
+  google.protobuf.Timestamp resolved_at = 12;
+}
+
+// GET /api/wiki/pages/{id}/comments?resolved=all|open&cursor=&limit= — a page of threads, the
+// oldest first: up to limit roots (1..100, default 50; resolved=open leaves the resolved ones
+// out), each root followed by all its replies. open_threads counts the page's open threads.
+message ListWikiPageCommentsResponse {
+  repeated WikiPageComment comments = 1;
+  string next_cursor = 2;
+  uint32 open_threads = 3;
+}
+
+// POST /api/wiki/pages/{id}/comments — a root (anchor set) or a reply (parent_id set; a reply to
+// a reply goes to the root).
+message CreateWikiPageCommentRequest {
+  string body = 1;
+  string parent_id = 2;
+  google.protobuf.Struct anchor = 3; // roots only, required
+}
+
+// PATCH /api/wiki/pages/{id}/comments/{cid} — the body of one's own comment (no time window);
+// new mentions are notified.
+message UpdateWikiPageCommentRequest {
+  optional string body = 1;
+}
+
+// The answer of create / update / resolve / unresolve.
+message WikiPageCommentResponse {
+  WikiPageComment comment = 1;
+}
+
+// GET /api/public/wiki/{code}/comments[?page=] — the threads of a public page (anonymous,
+// read-only, X-Robots-Tag: noindex): the same threads members see, with the authors' display
+// names instead of ids (an anonymous reader has no member directory). Resolved ones included.
+message PublicWikiComment {
+  string id = 1;
+  string parent_id = 2;
+  string author_name = 3; // the display name at read time; «» after the account is gone
+  string body = 4;
+  bool resolved = 5;
+  google.protobuf.Timestamp created_at = 6;
+  google.protobuf.Struct anchor = 7; // the root's anchor, as everywhere (resolved client-side)
+}
+
+message PublicWikiCommentsResponse {
+  repeated PublicWikiComment comments = 1;
+}
+
+// What happened to a thread (WIKI_PAGE_COMMENTS_UPDATE).
+enum WikiPageCommentAction {
+  WIKI_PAGE_COMMENT_ACTION_UNSPECIFIED = 0;
+  WIKI_PAGE_COMMENT_ACTION_UPSERT = 1; // written, edited, resolved or reopened: thread follows
+  WIKI_PAGE_COMMENT_ACTION_DELETE = 2; // the thread is gone (its root was deleted)
+}
+
+// WIKI_PAGE_COMMENTS_UPDATE: a thread changed — the whole thread travels (the root with all its
+// replies), the recipient replaces what it holds; to members with WIKI_VIEW on the page.
+message WikiPageCommentsUpdate {
+  string workspace_id = 1;
+  string page_id = 2;
+  WikiPageCommentAction action = 3;
+  WikiPageComment root = 4; // UPSERT: the thread's root
+  repeated WikiPageComment replies = 5; // UPSERT: the root's replies, the oldest first
+  string root_id = 6; // DELETE: the thread that is gone
+  // Server-internal routing, always empty for clients: the page's access chain.
+  repeated WikiAccessLevel access = 7;
+}
+
+// Why the notice came (WIKI_PAGE_COMMENT_NOTICE).
+enum WikiPageCommentNoticeKind {
+  WIKI_PAGE_COMMENT_NOTICE_KIND_UNSPECIFIED = 0;
+  WIKI_PAGE_COMMENT_NOTICE_KIND_MENTION = 1; // the recipient was @mentioned in the comment
+  WIKI_PAGE_COMMENT_NOTICE_KIND_REPLY = 2; // a reply in the recipient's own thread
+  WIKI_PAGE_COMMENT_NOTICE_KIND_RESOLVED = 3; // the recipient's thread was resolved
+}
+
+// WIKI_PAGE_COMMENT_NOTICE: a comment addressed the recipient (user channel; a mention once per
+// comment and person, never to the actor; by the recipient's workspace notification level and
+// mute, like a canvas mention — notifications.CanvasMentionNotifies). text is the start of the
+// comment (≤ 200 characters), empty when the recipient hides message text in notifications or
+// the page is private (restricted somewhere on its chain). The client opens the page and the
+// thread (scrolling to the anchor when it still resolves).
+message WikiPageCommentNotice {
+  string workspace_id = 1;
+  string page_id = 2;
+  string page_title = 3;
+  string comment_id = 4;
+  string thread_id = 5; // the root (= comment_id for a root)
+  string actor_id = 6;
+  string text = 7;
+  WikiPageCommentNoticeKind kind = 8;
+}

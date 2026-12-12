@@ -1,5 +1,6 @@
 import type { VoiceMeta } from '../../../lib/voiceNote';
 import type { BlockId } from './blocks';
+import type { CommentMarkSource } from './commentsMarks';
 import type { MentionSource, PageSource, UploadedAudio, UploadedImage } from './types';
 import { MenuStore } from './menuStore';
 
@@ -26,6 +27,8 @@ export interface EditorEnv {
   highlight: boolean;
   /** A key the page handles first (⌘↩ save, Esc cancel); not called while a suggestion popover is open. */
   onKey: ((event: KeyboardEvent) => boolean) | null;
+  /** The comments of this page (CBF-302): marks in the text, ⌘⌥M / the bubble bar start a thread; null — no comments here (task descriptions, plain embeds). */
+  comments: CommentMarkSource | null;
   /** ⌘K: asks the bubble bar to open its link field. */
   openLink: () => void;
   /** The bubble bar listens for openLink(); returns the unsubscribe. */
@@ -47,6 +50,7 @@ export function createEnv(): EditorEnv {
     blocks: null,
     highlight: true,
     onKey: null,
+    comments: null,
     openLink: () => {
       for (const cb of linkSubs) cb();
     },

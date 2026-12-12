@@ -32,6 +32,7 @@ import { zhCanvas } from './canvas';
 import { zhCanvasBoard } from './canvasBoard';
 import { zhCanvasPhone } from './canvasPhone';
 import { zhCanvasComments } from './canvasComments';
+import { zhCNWikiComments } from './wikiComments';
 import { zhCanvasShare } from './canvasShare';
 import { zhBoards } from './boards';
 import { zhBoards2 } from './boards2';
@@ -120,6 +121,8 @@ export const zhCN: Dict = {
   ...zhCanvasBoard,
   ...zhCanvasPhone,
   ...zhCanvasComments,
+
+  ...zhCNWikiComments,
   ...zhCanvasShare,
   ...zhBoards,
   ...zhBoards2,

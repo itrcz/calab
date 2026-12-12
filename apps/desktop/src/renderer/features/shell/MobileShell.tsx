@@ -37,6 +37,7 @@ import { BoardsView } from '../boards/BoardsView';
 import { PhoneCanvas, PhoneCanvasScreen } from '../canvas/PhoneCanvas';
 import { PhoneDisk } from '../disk/PhoneDisk';
 import { PhoneWiki, PhoneWikiPage, PhoneWikiTrash } from '../wiki/PhoneWiki';
+import { PhoneComments } from '../wiki/comments/PhoneComments';
 import { PhoneTelephony } from '../telephony/PhoneTelephony';
 import { PhoneCallDetail } from '../telephony/CallDetail';
 import { PhoneTelSettings } from '../telephony/settings/PhoneSettings';
@@ -349,6 +350,8 @@ function PushedScreen({ screen }: { screen: PhoneScreen }): ReactNode {
       return <ActiveWorkspace>{(ws) => <PhoneDial ws={ws} />}</ActiveWorkspace>;
     case 'wiki':
       return <ActiveWorkspace>{(ws) => (screen.trash ? <PhoneWikiTrash workspaceId={ws} /> : <PhoneWikiPage key={screen.pageId} workspaceId={ws} pageId={screen.pageId} />)}</ActiveWorkspace>;
+    case 'wikiComments':
+      return <ActiveWorkspace>{(ws) => <PhoneComments key={screen.pageId} workspaceId={ws} pageId={screen.pageId} />}</ActiveWorkspace>;
   }
 }
 

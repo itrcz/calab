@@ -133,6 +133,7 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/public/wiki/{code}",
 		"GET /api/public/wiki/{code}/state",
 		"GET /api/public/wiki/{code}/files/{fileId}",
+		"GET /api/public/wiki/{code}/comments", // CBF-302: the page's threads, read-only, no token read at all
 		"GET /api/wiki/pages/{id}/sync",
 		"GET /api/canvas/items/{id}/sync",
 		"GET /api/public/canvas/{code}",
@@ -461,6 +462,15 @@ var botRouteGroups = []botRouteGroup{
 		"DELETE /api/wiki/pages/{id}/subscribers/{uid}",
 		"PUT /api/wiki/pages/{id}/read",
 		"GET /api/me/wiki-notices",
+	}},
+
+	{access: botDeny, why: "wiki page comments (CBF-302), like the canvas comments (ADR-0127 wave 4): people only — a comment is conversational, the bot SDK has nothing for it yet and a bot is never @mentioned in a comment; the page itself and its content stay botAllow above", routes: []string{
+		"GET /api/wiki/pages/{id}/comments",
+		"POST /api/wiki/pages/{id}/comments",
+		"PATCH /api/wiki/pages/{id}/comments/{cid}",
+		"DELETE /api/wiki/pages/{id}/comments/{cid}",
+		"POST /api/wiki/pages/{id}/comments/{cid}/resolve",
+		"POST /api/wiki/pages/{id}/comments/{cid}/unresolve",
 	}},
 
 	// ---------------------------------------------------------------- allow: opened by ADR-0109

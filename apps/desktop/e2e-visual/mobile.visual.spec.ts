@@ -3817,6 +3817,65 @@ test('m-wiki-page', async ({ page }) => {
   await checkpoint(page, 'm-wiki-share-link', { snapshot: false });
 });
 
+// CBF-302 (ADR-0189): the page's comments on the phone — a tap on a mark opens the thread sheet,
+// the header's button pushes the list screen, a new thread starts from a selection in edit mode.
+test('m-wiki-comments', async ({ page }) => {
+  await page.addInitScript(KEYBOARD_STUB);
+  await signedIn(page);
+  await tab(page, 'wiki');
+  await page.getByTestId('phone-wiki-row').filter({ hasText: 'Справочник команды' }).getByRole('button').tap();
+  const screen = page.getByTestId('phone-wiki-page');
+  await expect(screen.locator('.wiki-prose')).toContainText('Первая неделя');
+  // Two anchored threads mark the text; a tap opens the thread sheet.
+  await expect(screen.locator('.wiki-comment-mark')).toHaveCount(2);
+  await screen.locator('.wiki-comment-mark').filter({ hasText: 'новому человеку' }).tap();
+  const sheet = page.getByTestId('wiki-comment-sheet');
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByTestId('wiki-comment')).toHaveCount(2);
+  await checkpoint(page, 'm-wiki-thread');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  // The pushed list screen: rows, the gone range marked, «Показать решённые» adds the resolved one.
+  await screen.getByTestId('phone-wiki-comments').tap();
+  const list = page.getByTestId('phone-wiki-comments-screen');
+  await expect(list).toBeVisible();
+  await expect(list.getByTestId('wiki-comments-row')).toHaveCount(2);
+  await expect(list.getByTestId('wiki-comments-row').filter({ hasText: 'фрагмент удалён' })).toHaveCount(1);
+  await checkpoint(page, 'm-wiki-comments');
+  await list.getByRole('switch', { name: 'Показать решённые' }).click();
+  await expect(list.getByTestId('wiki-comments-row')).toHaveCount(3);
+  // A row goes back to the page and opens its thread at the anchor.
+  await list.getByTestId('wiki-comments-row').filter({ hasText: 'чек-лист ниже' }).tap();
+  await expect(page.getByTestId('phone-wiki-page')).toBeVisible();
+  await expect(page.getByTestId('wiki-comment-sheet').getByTestId('wiki-comment').first()).toContainText('чек-лист ниже');
+});
+
+// CBF-302: a new thread on the phone starts from edit mode — select a word, «Комментировать»
+// in the keyboard bar, the draft sheet above it. Kept apart: with the two screens and the sync
+// reconnect the walk above needs most of the test timeout on its own.
+test('m-wiki-comment-new', async ({ page }) => {
+  await page.addInitScript(KEYBOARD_STUB);
+  await signedIn(page);
+  await tab(page, 'wiki');
+  await page.getByTestId('phone-wiki-row').filter({ hasText: 'Справочник команды' }).getByRole('button').tap();
+  const screen = page.getByTestId('phone-wiki-page');
+  const prose = screen.locator('.wiki-prose');
+  await expect(prose).toContainText('Первая неделя');
+  await screen.getByTestId('wiki-edit-toggle').tap();
+  await expect(prose).toHaveAttribute('contenteditable', 'true');
+  await page.evaluate((h) => (window as unknown as KeyboardStub).__keyboard(h), 300);
+  // Select by the keyboard (a synthetic DOM range does not reach ProseMirror's state): a tap
+  // places the caret, Shift+→ widens the selection — any range anchors a thread.
+  await prose.getByText('Пройти онбординг', { exact: false }).last().tap();
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowRight');
+  const bar = page.getByTestId('wiki-phone-toolbar');
+  await expect(bar.getByTestId('wiki-tool-comment')).toBeVisible();
+  await bar.getByTestId('wiki-tool-comment').tap();
+  const draft = page.getByTestId('wiki-comment-sheet');
+  await expect(draft).toBeVisible();
+  await checkpoint(page, 'm-wiki-comment-new', { keyboard: true });
+});
+
 test('m-wiki-toolbar', async ({ page }) => {
   await page.addInitScript(KEYBOARD_STUB);
   await signedIn(page);

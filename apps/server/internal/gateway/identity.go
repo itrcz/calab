@@ -286,6 +286,9 @@ var eventScope = map[protoreflect.Name]bool{
 	"disk_item_upsert": true, "disk_item_remove": true,
 	// Wiki (ADR-0096 §8): workspace channel; routed to the page's viewers (WIKI_VIEW) by routeWiki.
 	"wiki_page_upsert": true, "wiki_page_remove": true,
+	// Comments of a wiki page (CBF-302): workspace channel, routed by routeWiki to members with
+	// WIKI_VIEW on the page; the notice is the addressed member's user channel only.
+	"wiki_page_comments_update": true, "wiki_page_comment_notice": false,
 	// CBF-303: the subscribers of a wiki page changed; workspace channel, routed like the other
 	// wiki events. WIKI_PAGE_NOTICE goes on the recipient's user channel (like a task notice).
 	"wiki_page_subscribers_update": true,

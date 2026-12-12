@@ -25,6 +25,7 @@ import {
   Image,
   Italic,
   Lightbulb,
+  MessageSquarePlus,
   ExternalLink,
   FileText,
   Link,
@@ -261,7 +262,7 @@ export function SuggestionMenu({ editor, env, phone = false }: { editor: Editor;
 
 // ---------------------------------------------------------------- bubble bar
 
-function BarButton({ label, active, onClick, children }: { label: string; active?: boolean; onClick: () => void; children: ReactNode }): ReactNode {
+function BarButton({ label, active, onClick, children, testId }: { label: string; active?: boolean; onClick: () => void; children: ReactNode; testId?: string }): ReactNode {
   return (
     <button
       type="button"
@@ -270,6 +271,7 @@ function BarButton({ label, active, onClick, children }: { label: string; active
       aria-pressed={active}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
+      {...(testId ? { 'data-testid': testId } : {})}
       className={cx('grid size-7 place-items-center rounded-[var(--radius-icon)] mobile:tap-size', active ? 'bg-hover text-accent' : 'text-fg hover:bg-hover')}
     >
       {children}
@@ -410,6 +412,11 @@ export function BubbleBar({ editor, env }: { editor: Editor; env: EditorEnv }): 
         <BarButton label={t('wiki.link')} active={!!s.link || panel === 'link'} onClick={() => setPanel(panel === 'link' ? null : 'link')}>
           <Link className="size-4" strokeWidth={1.75} aria-hidden />
         </BarButton>
+        {env.comments ? (
+          <BarButton label={`${t('wikiComments.add')} (⌘⌥M)`} onClick={() => env.comments?.draft()} testId="wiki-comment-add">
+            <MessageSquarePlus className="size-4" strokeWidth={1.75} aria-hidden />
+          </BarButton>
+        ) : null}
       </div>
       {panel === 'turn' ? <TurnInto editor={editor} env={env} current={s.block} onDone={() => setPanel(null)} /> : null}
       {panel === 'color' ? <Colors editor={editor} current={s.highlight} onDone={() => setPanel(null)} /> : null}

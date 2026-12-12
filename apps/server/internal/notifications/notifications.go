@@ -406,3 +406,14 @@ func CanvasMentionNotifies(f CanvasFacts) bool {
 // CanvasMentionText reports whether the notice may carry the start of the comment: not when
 // the recipient hides message text in notifications, and never for a private canvas.
 func CanvasMentionText(f CanvasFacts) bool { return !f.HideText && !f.Private }
+
+// WikiCommentFacts are one notice about a wiki page comment (CBF-302) as seen by the recipient —
+// a mention, a reply in their thread, a resolution: the same rules as a canvas comment mention
+// (ADR-0127 wave 4), a chat mention in a room that follows the workspace.
+type WikiCommentFacts = CanvasFacts
+
+// WikiCommentNotifies reports whether a wiki comment notice notifies the recipient.
+func WikiCommentNotifies(f WikiCommentFacts) bool { return CanvasMentionNotifies(f) }
+
+// WikiCommentText reports whether the notice may carry the start of the comment.
+func WikiCommentText(f WikiCommentFacts) bool { return CanvasMentionText(f) }

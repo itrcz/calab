@@ -1,0 +1,37 @@
+import type { ruWikiComments } from '../ru/wikiComments';
+import type { DictShape } from '../types';
+
+/** Inline-Kommentare einer Wiki-Seite (CBF-302). Gleiche Keys und Platzhalter wie ru/wikiComments.ts. */
+export const deWikiComments: DictShape<typeof ruWikiComments> = {
+  'wikiComments.add': 'Kommentieren',
+  'wikiComments.header': { one: 'Kommentare: {n}', other: 'Kommentare: {n}' },
+  'wikiComments.screen': 'Seitenkommentare',
+  'wikiComments.thread': 'Kommentarthread',
+  'wikiComments.showResolved': 'Gelöste anzeigen',
+  'wikiComments.loading': 'Lädt…',
+  'wikiComments.loadFailed': 'Kommentare konnten nicht geladen werden',
+  'wikiComments.empty': 'Keine Kommentare — Text auswählen und „Kommentieren“ drücken',
+  'wikiComments.emptyBody': '(leer)',
+  'wikiComments.replies': { one: '{n} Antwort', other: '{n} Antworten' },
+  'wikiComments.rangeGone': 'Text gelöscht',
+  'wikiComments.me': 'Ich',
+  'wikiComments.formerAuthor': 'Gelöschter Benutzer',
+  'wikiComments.newThread': 'Kommentar',
+  'wikiComments.newPlaceholder': 'Neuer Kommentar — @ zum Erwähnen',
+  'wikiComments.replyPlaceholder': 'Antworten — @ zum Erwähnen',
+  'wikiComments.resolved': 'Gelöst',
+  'wikiComments.resolve': 'Lösen',
+  'wikiComments.reopen': 'Wieder öffnen',
+  'wikiComments.deleteTitle': 'Kommentar löschen?',
+  'wikiComments.deleteText': 'Der Kommentar verschwindet für alle.',
+  'wikiComments.gone': 'Der Kommentar wurde gelöscht oder ist nicht verfügbar',
+  'wikiComments.tooManyMentions': 'Höchstens {n} Erwähnungen',
+  'wikiComments.err.create': 'Kommentar konnte nicht gesendet werden',
+  'wikiComments.err.edit': 'Kommentar konnte nicht bearbeitet werden',
+  'wikiComments.err.resolve': 'Status des Threads konnte nicht geändert werden',
+  'wikiComments.err.delete': 'Kommentar konnte nicht gelöscht werden',
+  'wikiComments.notice.title': 'Wiki „{page}“',
+  'wikiComments.notice.mentioned': '{name} erwähnt Sie in einem Kommentar',
+  'wikiComments.notice.reply': '{name} antwortet in Ihrem Thread',
+  'wikiComments.notice.resolved': '{name} hat Ihren Thread gelöst',
+};

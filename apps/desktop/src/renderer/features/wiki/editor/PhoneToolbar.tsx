@@ -1,14 +1,15 @@
 /**
  * The phone's formatting bar (ADR-0096 §7, docs/08 «Вики: телефон»): a strip right above the
- * keyboard — bold / italic / strike, H1 / H2, bullet / numbered / check list, quote, code, and a
- * fixed «+» that opens the block menu as a card. Targets are 44 px, a tap gives the `tap` haptic;
+ * keyboard — bold / italic / strike, H1 / H2, bullet / numbered / check list, quote, code, a
+ * fixed «+» that opens the block menu as a card and, with a selection, «Комментировать» (CBF-302).
+ * Targets are 44 px, a tap gives the `tap` haptic;
  * the editor keeps the focus (mousedown is not default-handled), so the keyboard stays up. Shown
  * only while the editor has the focus; it subscribes to booleans, so a keystroke re-renders it
  * only when a mark flips. Lives in the editor chunk (portalled into the page's slot).
  */
 import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
-import { Bold, CheckSquare, Code2, ExternalLink, Heading1, Heading2, Italic, List, ListOrdered, Plus, Quote, Strikethrough, type LucideIcon } from 'lucide-react';
+import { Bold, CheckSquare, Code2, ExternalLink, Heading1, Heading2, Italic, List, ListOrdered, MessageSquarePlus, Plus, Quote, Strikethrough, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cx } from '../../../components/ui';
 import { t, type MessageKey } from '../../../i18n';
@@ -37,12 +38,13 @@ const TOOLS: readonly Tool[] = [
   { id: 'code', label: 'wiki.block.code', Icon: Code2, active: (e) => e.isActive('codeBlock'), run: (e) => void e.chain().focus().toggleCodeBlock().run() },
 ];
 
-export function PhoneToolbar({ editor, onBlocks, pages }: { editor: Editor; onBlocks: () => void; pages?: PageSource }): ReactNode {
+export function PhoneToolbar({ editor, onBlocks, pages, onComment }: { editor: Editor; onBlocks: () => void; pages?: PageSource; onComment?: () => void }): ReactNode {
   const st = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
       focused: e.isFocused,
       link: (e.getAttributes('link')['href'] as string | undefined) ?? '',
+      selected: !e.state.selection.empty,
       on: TOOLS.map((tool) => (tool.active(e) ? '1' : '0')).join(''),
     }),
   });
@@ -72,6 +74,21 @@ export function PhoneToolbar({ editor, onBlocks, pages }: { editor: Editor; onBl
           );
         })}
       </div>
+      {onComment && st.selected ? (
+        <button
+          type="button"
+          aria-label={t('wikiComments.add')}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            haptics.tap();
+            onComment();
+          }}
+          className="grid h-11 w-11 shrink-0 place-items-center border-l border-line text-accent-text"
+          data-testid="wiki-tool-comment"
+        >
+          <MessageSquarePlus className="size-5" strokeWidth={1.75} aria-hidden />
+        </button>
+      ) : null}
       {st.link && contentHref(st.link) ? (
         <button
           type="button"

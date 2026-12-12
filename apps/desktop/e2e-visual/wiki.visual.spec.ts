@@ -154,6 +154,54 @@ test('wiki-share-link', async ({ open, win, shot }) => {
   await checkpoint(shot, 'wiki-share-link-public');
 });
 
+// CBF-302 (ADR-0189): inline comments — the marks over the anchored ranges (open and resolved;
+// the third thread's range is gone: no mark, the list marks «фрагмент удалён»), the thread popover
+// at the range, the header's «Комментарии N» with its list, and a new thread from a selection.
+test('wiki-comments', async ({ open, win, shot }) => {
+  await open();
+  await win.getByTestId('section-wiki').click();
+  await win.getByTestId('wiki-node').first().click();
+  await expect(win.locator('.wiki-prose')).toContainText('Первая неделя');
+  // The seeded threads: one open (with a reply), one resolved, one without an anchor — the gone
+  // thread is open too (nothing anchors it, but it is not resolved): two open of three.
+  await expect(win.getByTestId('wiki-comments-button')).toContainText('Комментарии: 2');
+  await expect(win.locator('.wiki-comment-mark')).toHaveCount(2);
+  await expect(win.locator('.wiki-comment-mark[data-resolved]')).toHaveCount(1);
+  // A click on the open mark opens the thread at its range.
+  await win.locator('.wiki-comment-mark').filter({ hasText: 'новому человеку' }).click();
+  const thread = win.getByTestId('wiki-comment-popover');
+  await expect(thread).toBeVisible();
+  await expect(thread.getByTestId('wiki-comment')).toHaveCount(2);
+  await expect(thread.getByTestId('wiki-comment-resolve')).toBeVisible();
+  await checkpoint(shot, 'wiki-comments-thread');
+  await win.keyboard.press('Escape');
+  await expect(thread).toHaveCount(0);
+  // The header's list: rows with «Показать решённые» off hide the resolved one.
+  await win.getByTestId('wiki-comments-button').click();
+  const panel = win.getByTestId('wiki-comments-panel');
+  await expect(panel.getByTestId('wiki-comments-row')).toHaveCount(2);
+  await expect(panel.getByTestId('wiki-comments-row').filter({ hasText: 'фрагмент удалён' })).toHaveCount(1);
+  await checkpoint(shot, 'wiki-comments-panel');
+  await panel.getByRole('switch', { name: 'Показать решённые' }).click();
+  await expect(panel.getByTestId('wiki-comments-row')).toHaveCount(3);
+  await win.getByTestId('wiki-comments-button').click();
+  await expect(panel).toHaveCount(0);
+  // A new thread: the pencil first (pages open for reading), then select a word of plain prose
+  // (a checklist label's checkbox would eat the click) — the bubble bar offers «Комментировать» (⌘⌥M).
+  await win.getByTestId('wiki-edit-toggle').click();
+  await expect(win.locator('.wiki-prose')).toHaveAttribute('contenteditable', 'true');
+  await win.locator('.wiki-prose').getByText('неточность').first().dblclick();
+  await expect(win.getByTestId('wiki-comment-add')).toBeVisible();
+  await win.getByTestId('wiki-comment-add').click();
+  const draft = win.getByTestId('wiki-comment-popover');
+  await draft.getByTestId('wiki-comment-input').fill('Новое замечание из теста');
+  await draft.getByTestId('wiki-comment-send').click();
+  await expect(win.locator('.wiki-comment-mark')).toHaveCount(3);
+  await expect(win.getByTestId('wiki-comment-popover').getByTestId('wiki-comment').first()).toContainText('Новое замечание из теста');
+  await win.mouse.move(5, 5);
+  await checkpoint(shot, 'wiki-comments-new');
+});
+
 test('wiki-versions', async ({ open, win, shot, theme }) => {
   test.skip(ONLY_DARK(theme), 'dark only');
   await open();

@@ -14,6 +14,7 @@ import { avatarColor } from '../../../components/Avatar';
 import { t } from '../../../i18n';
 import { WIKI_FIELD } from '../../../lib/wiki/plainText';
 import type { EditorEnv } from './env';
+import { wikiCommentsMarks, type CommentMarkSource } from './commentsMarks';
 import { Callout, Toggle, WikiAudio, WikiCodeBlock, WikiHighlight, WikiImage, wikiMention, wikiPageLink } from './nodes';
 import { pageLinks, slashCommands } from './suggestions';
 import { wikiPaste } from './upload';
@@ -45,6 +46,12 @@ const shortcuts = (env: EditorEnv) =>
           return true;
         },
         'Mod-Shift-h': () => this.editor.chain().focus().toggleHighlight({ color: 'yellow' }).run(),
+        // CBF-302: ⌘⌥M comments the selection (a page editor with comments only).
+        'Mod-Alt-m': () => {
+          if (!env.comments || !this.editor.isEditable || this.editor.state.selection.empty) return false;
+          env.comments.draft?.();
+          return true;
+        },
       };
     },
     addProseMirrorPlugins() {
@@ -77,7 +84,7 @@ const shortcuts = (env: EditorEnv) =>
  * `doc`: the page's Y.Doc (collaboration, Yjs undo); null — a standalone editor over `content`
  * (task descriptions): ProseMirror's own undo history, no carets.
  */
-export function buildExtensions(o: { doc: Y.Doc | null; awareness: Awareness | null; me: WikiEditorUser; env: EditorEnv; placeholder?: string | undefined }): AnyExtension[] {
+export function buildExtensions(o: { doc: Y.Doc | null; awareness: Awareness | null; me: WikiEditorUser; env: EditorEnv; placeholder?: string | undefined; comments?: CommentMarkSource | null }): AnyExtension[] {
   const exts: AnyExtension[] = [
     wikiStarterKit(),
     WikiCodeBlock.configure({ defaultLanguage: null, enableTabIndentation: true }),
@@ -98,6 +105,7 @@ export function buildExtensions(o: { doc: Y.Doc | null; awareness: Awareness | n
     pageLinks(o.env),
     wikiPaste(o.env),
     shortcuts(o.env),
+    ...(o.doc && o.comments ? [wikiCommentsMarks(o.comments)] : []),
     Placeholder.configure({ placeholder: o.placeholder ?? t('wiki.editor.placeholder'), showOnlyWhenEditable: true }),
     o.doc ? Collaboration.configure({ document: o.doc, field: WIKI_FIELD }) : UndoRedo,
   ];

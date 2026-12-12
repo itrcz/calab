@@ -76,6 +76,18 @@ func (h *Hub) routeWiki(st *wsState, wid, id uuid.UUID, sessions []*Session, ev 
 				s.dispatchEnc(id, remove)
 			}
 		}
+	case *v1.DispatchEvent_WikiPageCommentsUpdate:
+		// The comments of a page (CBF-302): one encoding for every recipient — a comment carries
+		// nothing of the recipient's own (no my_bits to fill in).
+		x := e.WikiPageCommentsUpdate
+		chain := wikiacl.FromLevels(x.GetAccess())
+		out := newScopedEnc(wid, &v1.DispatchEvent{Event: &v1.DispatchEvent_WikiPageCommentsUpdate{WikiPageCommentsUpdate: &v1.WikiPageCommentsUpdate{
+			WorkspaceId: x.GetWorkspaceId(), PageId: x.GetPageId(), Action: x.GetAction(), Root: x.GetRoot(), Replies: x.GetReplies(), RootId: x.GetRootId()}}})
+		for _, s := range sessions {
+			if st.wikiSees(s.user, chain) {
+				s.dispatchEnc(id, out)
+			}
+		}
 	case *v1.DispatchEvent_WikiPageSubscribersUpdate:
 		// CBF-303: the subscribers of a page, to its viewers; the chain is stripped.
 		x := e.WikiPageSubscribersUpdate
