@@ -12,24 +12,24 @@ License audit: no GPL / LGPL / AGPL / SSPL / RSAL / BUSL (the generator fails on
 
   MODULE                                   VERSION                LICENSE
   github.com/Azure/go-ntlmssp              v0.1.1                 MIT
-  github.com/aws/aws-sdk-go-v2             v1.49.0                Apache-2.0
-  github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.29                Apache-2.0
-  github.com/aws/aws-sdk-go-v2/credentials v1.21.7                Apache-2.0
-  github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.33               Apache-2.0
-  github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15                Apache-2.0
-  github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15                Apache-2.0
-  github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.15                Apache-2.0
-  github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27               Apache-2.0
-  github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.16               Apache-2.0
-  github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.15               Apache-2.0
-  github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.15               Apache-2.0
-  github.com/aws/aws-sdk-go-v2/service/s3  v1.117.1               Apache-2.0
-  github.com/aws/smithy-go                 v1.28.11               Apache-2.0
+  github.com/aws/aws-sdk-go-v2             v1.49.1                Apache-2.0
+  github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.30                Apache-2.0
+  github.com/aws/aws-sdk-go-v2/credentials v1.21.9                Apache-2.0
+  github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.36               Apache-2.0
+  github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.16                Apache-2.0
+  github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.16                Apache-2.0
+  github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.16                Apache-2.0
+  github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.28               Apache-2.0
+  github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.17               Apache-2.0
+  github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16               Apache-2.0
+  github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.16               Apache-2.0
+  github.com/aws/aws-sdk-go-v2/service/s3  v1.117.2               Apache-2.0
+  github.com/aws/smithy-go                 v1.29.0                Apache-2.0
   github.com/beorn7/perks                  v1.0.1                 MIT
   github.com/caarlos0/env/v11              v11.4.2                MIT
   github.com/cespare/xxhash/v2             v2.3.0                 MIT
-  github.com/coder/websocket               v1.8.15                ISC
-  github.com/coreos/go-oidc/v3             v3.21.0                Apache-2.0
+  github.com/coder/websocket               v1.8.16                ISC
+  github.com/coreos/go-oidc/v3             v3.22.0                Apache-2.0
   github.com/gen2brain/webp                v0.6.4                 MIT
   github.com/go-asn1-ber/asn1-ber          v1.5.8                 MIT
   github.com/go-jose/go-jose/v4            v4.1.9                 Apache-2.0
@@ -41,7 +41,7 @@ License audit: no GPL / LGPL / AGPL / SSPL / RSAL / BUSL (the generator fails on
   github.com/jackc/pgx/v5                  v5.13.0                MIT
   github.com/jackc/puddle/v2               v2.2.3                 MIT
   github.com/jolestar/go-commons-pool/v2   v2.1.2                 Apache-2.0
-  github.com/klippa-app/go-pdfium          v1.21.5                MIT
+  github.com/klippa-app/go-pdfium          v1.21.6                MIT
   github.com/mfridman/interpolate          v0.2.0                 MIT
   github.com/munnerz/goautoneg             v0.0.0-20191010083416-a7dc8b61c822 BSD-3-Clause
   github.com/pressly/goose/v3              v3.30.2                MIT
@@ -90,7 +90,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2 v1.49.0 — Apache-2.0
+github.com/aws/aws-sdk-go-v2 v1.49.1 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -302,7 +302,7 @@ Copyright 2015 Amazon.com, Inc. or its affiliates. All Rights Reserved.
 Copyright 2014-2015 Stripe, Inc.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.29 — Apache-2.0
+github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.30 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -509,7 +509,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2/credentials v1.21.7 — Apache-2.0
+github.com/aws/aws-sdk-go-v2/credentials v1.21.9 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -716,7 +716,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.33 — Apache-2.0
+github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.36 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -923,7 +923,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15 — Apache-2.0
+github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.16 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -1130,7 +1130,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15 — Apache-2.0
+github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.16 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -1337,7 +1337,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.15 — Apache-2.0
+github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.16 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -1544,7 +1544,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27 — Apache-2.0
+github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.28 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -1751,7 +1751,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.16 — Apache-2.0
+github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.17 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -1958,7 +1958,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.15 — Apache-2.0
+github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -2165,7 +2165,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.15 — Apache-2.0
+github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.16 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -2372,7 +2372,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1 — Apache-2.0
+github.com/aws/aws-sdk-go-v2/service/s3 v1.117.2 — Apache-2.0
 ================================================================================
 
 --- LICENSE.txt ---
@@ -2579,7 +2579,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/aws/smithy-go v1.28.11 — Apache-2.0
+github.com/aws/smithy-go v1.29.0 — Apache-2.0
 ================================================================================
 
 --- LICENSE ---
@@ -2843,7 +2843,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-github.com/coder/websocket v1.8.15 — ISC
+github.com/coder/websocket v1.8.16 — ISC
 ================================================================================
 
 --- LICENSE.txt ---
@@ -2862,7 +2862,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ================================================================================
-github.com/coreos/go-oidc/v3 v3.21.0 — Apache-2.0
+github.com/coreos/go-oidc/v3 v3.22.0 — Apache-2.0
 ================================================================================
 
 --- LICENSE ---
@@ -3792,7 +3792,7 @@ Apache License
    limitations under the License.
 
 ================================================================================
-github.com/klippa-app/go-pdfium v1.21.5 — MIT
+github.com/klippa-app/go-pdfium v1.21.6 — MIT
 ================================================================================
 
 --- LICENSE ---
