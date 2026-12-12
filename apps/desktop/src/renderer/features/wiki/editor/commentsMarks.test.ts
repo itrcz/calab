@@ -8,10 +8,14 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { create } from '@bufbuild/protobuf';
+import { WikiPageCommentSchema } from '@calaba/protocol';
 import * as Y from 'yjs';
 import type { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { anchorOfPositions, anchorToStruct } from '../../../lib/wiki/commentAnchor';
+import type { JsonObject } from '@bufbuild/protobuf';
+import type { WikiPageComment } from '@calaba/protocol';
 import { useWikiComments } from '../../../stores/wikiComments';
 import WikiEditor from './WikiEditor';
 import { wikiCommentsKey } from './commentsMarks';
@@ -82,6 +86,11 @@ function mount(): Editor {
   return editor;
 }
 
+/** A comment row for the store, the wire way. */
+function comment(id: string, anchor: JsonObject, resolved = false): WikiPageComment {
+  return create(WikiPageCommentSchema, { id, pageId: 'p1', authorId: '', parentId: '', body: 'x', mentions: [], resolved, resolvedBy: '', anchor });
+}
+
 describe('commentsMarks', () => {
   it('draws a thread over its anchored range, opens it on a click, dims resolved, drops gone', () => {
     const ed = mount();
@@ -93,7 +102,7 @@ describe('commentsMarks', () => {
     const wire = anchorToStruct(anchorOfPositions(ed, ed.state.selection.from, ed.state.selection.to)!);
     // The comments arrive after the editor (the live path): a store change makes it recompute.
     act(() => {
-      useWikiComments.getState().setPage('p1', [{ id: 'th1', pageId: 'p1', authorId: '', parentId: '', body: 'x', mentions: [], resolved: false, resolvedBy: '', anchor: wire }]);
+      useWikiComments.getState().setPage('p1', [comment('th1', wire)]);
     });
     const set = wikiCommentsKey.getState(ed.state);
     expect(set?.find().map((d) => ({ from: d.from, to: d.to }))).toEqual([{ from: FROM, to: TO }]);
@@ -113,8 +122,8 @@ describe('commentsMarks', () => {
     // a deleted range: no mark, the list will say «фрагмент удалён».
     act(() => {
       useWikiComments.getState().setPage('p1', [
-        { id: 'th1', pageId: 'p1', authorId: '', parentId: '', body: 'x', mentions: [], resolved: true, resolvedBy: '', anchor: wire },
-        { id: 'th2', pageId: 'p1', authorId: '', parentId: '', body: 'y', mentions: [], resolved: false, resolvedBy: '', anchor: { v: '1', start: '!', end: '!' } },
+        comment('th1', wire, true),
+        comment('th2', { v: '1', start: '!', end: '!' }),
       ]);
     });
     expect(ed.view.dom.querySelectorAll('.wiki-comment-mark').length).toBe(1);
