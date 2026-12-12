@@ -33,8 +33,9 @@ func strp(s *string) string {
 func head(p sqlc.WikiPage) sqlc.WikiPageHead {
 	return sqlc.WikiPageHead{ID: p.ID, WorkspaceID: p.WorkspaceID, ParentID: p.ParentID, Title: p.Title, Icon: p.Icon,
 		CoverFileID: p.CoverFileID, Position: p.Position, OwnerID: p.OwnerID, Restricted: p.Restricted, Preview: p.Preview,
-		DocSize: p.DocSize, NextSeq: p.NextSeq, EditedAt: p.EditedAt, NotifiedSeq: p.NotifiedSeq, UpdatedBy: p.UpdatedBy,
-		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, TrashedAt: p.TrashedAt, TrashedBy: p.TrashedBy, TrashedRoot: p.TrashedRoot, Template: p.Template}
+		DocSize: p.DocSize, NextSeq: p.NextSeq, ContentRev: p.ContentRev, EditedAt: p.EditedAt, NotifiedSeq: p.NotifiedSeq,
+		UpdatedBy: p.UpdatedBy, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, TrashedAt: p.TrashedAt, TrashedBy: p.TrashedBy,
+		TrashedRoot: p.TrashedRoot, Template: p.Template}
 }
 
 // pageProto converts a page; cover is its cover's files row, link its live link (shown only to
@@ -46,7 +47,7 @@ func pageProto(p sqlc.WikiPageHead, cover *sqlc.File, shared, children bool, lin
 		UpdatedAt: timestamppb.New(p.UpdatedAt), UpdatedBy: idp(p.UpdatedBy), MyBits: uint64(bits & perm.Wiki),
 		HasChildren: children, CreatedAt: timestamppb.New(p.CreatedAt), Position: p.Position, TrashedBy: idp(p.TrashedBy),
 		TrashedRoot: p.TrashedRoot, DocSize: uint32(max(p.DocSize, 0)), //nolint:gosec // ≤ 2 MiB
-		Template: p.Template,
+		Template: p.Template, ContentRev: uint32(max(p.ContentRev, 0)), //nolint:gosec // a counter
 	}
 	if p.TrashedAt != nil {
 		out.TrashedAt = timestamppb.New(*p.TrashedAt)
@@ -169,6 +170,7 @@ var activityKinds = map[string]v1.WikiActivityKind{
 	"delete": v1.WikiActivityKind_WIKI_ACTIVITY_KIND_DELETE, "icon": v1.WikiActivityKind_WIKI_ACTIVITY_KIND_ICON,
 	"cover": v1.WikiActivityKind_WIKI_ACTIVITY_KIND_COVER, "version": v1.WikiActivityKind_WIKI_ACTIVITY_KIND_VERSION,
 	"template_on": v1.WikiActivityKind_WIKI_ACTIVITY_KIND_TEMPLATE_ON, "template_off": v1.WikiActivityKind_WIKI_ACTIVITY_KIND_TEMPLATE_OFF,
+	"content": v1.WikiActivityKind_WIKI_ACTIVITY_KIND_CONTENT,
 }
 
 func activityProto(a sqlc.WikiActivity) *v1.WikiActivity {
