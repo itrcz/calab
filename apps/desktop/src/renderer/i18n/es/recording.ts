@@ -63,6 +63,14 @@ export const esRecording: DictShape<typeof ruRecording> = {
   'rec.retry.fileGone': 'El archivo de la grabación ya se eliminó del servidor — no se puede volver a enviar',
   'rec.retry.alreadyUploaded': 'La grabación ya está en GPTunneL — usa «Comprobar de nuevo»',
   'rec.retry.changed': 'El estado de la grabación ya ha cambiado',
+  // descarga y repetición del resultado (CBF-280)
+  'rec.card.download': 'Descargar audio',
+  'rec.card.retranscribe': 'Repetir transcripción',
+  'rec.retranscribe.title': '¿Repetir la transcripción y el resumen?',
+  'rec.retranscribe.text': 'La grabación vuelve a GPTunneL: la transcripción y el resumen se recalculan y sustituyen a los actuales en cuanto llegue el nuevo resultado. El reconocimiento se factura como una grabación nueva.',
+  'rec.retranscribe.confirm': 'Repetir',
+  'rec.retranscribe.busy': 'La grabación todavía se está procesando o su estado ya ha cambiado',
+  'rec.retranscribe.failed': 'No se pudo repetir la transcripción',
   // meeting result (docs/09 #47) and deletion (#50)
   'rec.card.fetching': 'Listo — obteniendo el resumen y la grabación…',
   'rec.card.deleted': 'Grabación de la reunión eliminada',

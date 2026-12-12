@@ -213,6 +213,11 @@ func (s *Service) retryResult(ctx context.Context, rec sqlc.RoomRecording, cause
 }
 
 func (s *Service) finishResult(ctx context.Context, rec sqlc.RoomRecording, summary, lang string, transcript, speakers []byte, state string) {
+	if state == "unavailable" && (rec.Summary != "" || rec.TranscriptJson != nil) {
+		// A re-run gave up fetching its new result (CBF-280): the previous summary / transcript
+		// stay — a result is only replaced by one that arrived.
+		summary, lang, transcript, speakers = rec.Summary, rec.Language, rec.TranscriptJson, rec.SpeakersJson
+	}
 	upd, err := db.GuardValue(ctx, s.db, func(guarded *sqlc.Queries) (sqlc.RoomRecording, error) {
 		return guarded.SetRecordingResult(ctx, sqlc.SetRecordingResultParams{
 			ID: rec.ID, Summary: summary, Language: lang, TranscriptJson: transcript, SpeakersJson: speakers, ResultState: state,
@@ -228,6 +233,13 @@ func (s *Service) finishResult(ctx context.Context, rec sqlc.RoomRecording, summ
 	slog.InfoContext(ctx, "recording result", "recording", rec.ID, "state", state, "summary", summary != "", "transcript", transcript != nil)
 	s.removeFile(ctx, upd) // kept as the attachment now (or not kept): the recording's file goes
 	s.card(ctx, upd)
+	if rec.PrevGptunnelID != "" {
+		// The result of a re-run superseded this GPTunneL recording (CBF-280): only now, with the
+		// new result stored, does it go there.
+		old := rec
+		old.GptunnelID = rec.PrevGptunnelID
+		s.deleteRemote(context.WithoutCancel(ctx), old)
+	}
 }
 
 // forgetToken drops a device token GPTunneL no longer accepts (revoked there).
@@ -486,6 +498,11 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request) error {
 	}
 	if upd.GptunnelID != "" {
 		s.deleteRemote(bg, upd)
+	}
+	if upd.PrevGptunnelID != "" { // a re-run in flight leaves nothing behind in GPTunneL (CBF-280)
+		old := upd
+		old.GptunnelID = upd.PrevGptunnelID
+		s.deleteRemote(bg, old)
 	}
 	slog.InfoContext(ctx, "recording deleted", "recording", upd.ID, "by", me)
 	s.card(bg, upd)

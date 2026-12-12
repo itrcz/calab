@@ -197,6 +197,7 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	mux.Handle("POST /api/rooms/{id}/recording/stop", wrap(httpx.HandlerFunc(s.stop)))
 	mux.Handle("POST /api/rooms/{id}/recordings/{rid}/recheck", wrap(httpx.HandlerFunc(s.recheck)))
 	mux.Handle("POST /api/rooms/{id}/recordings/{rid}/reupload", wrap(httpx.HandlerFunc(s.reupload)))
+	mux.Handle("POST /api/rooms/{id}/recordings/{rid}/retranscribe", wrap(httpx.HandlerFunc(s.retranscribe)))
 	mux.Handle("GET /api/rooms/{id}/recordings/{rid}/transcript", wrap(httpx.HandlerFunc(s.transcript)))
 	mux.Handle("DELETE /api/rooms/{id}/recordings/{rid}", wrap(httpx.HandlerFunc(s.remove)))
 }

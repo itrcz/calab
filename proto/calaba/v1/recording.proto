@@ -198,6 +198,19 @@ message StopRecordingResponse {
 // polled again by gptunnel id, the 2 h window starts anew.
 // POST /api/rooms/{id}/recordings/{rid}/reupload (upload did not complete, file kept):
 // FAILED → UPLOADING; the local file is sent to GPTunneL again as a new recording there.
+//
+// POST /api/rooms/{id}/recordings/{rid}/retranscribe — «Перезапустить транскрибацию и саммари»
+// (CBF-280): who started the recording, the owner, MANAGE_MESSAGES in the room or
+// MANAGE_RECORDINGS (the re-run is billed in GPTunneL like a new recording, so it is not a plain
+// participant action; bots need MANAGE_RECORDINGS). DONE (with its audio still kept:
+// audio_until), or FAILED after the file reached GPTunneL (not_uploaded = false, file_gone =
+// false) → UPLOADING: the audio — the kept attachment, else the local file — is sent to GPTunneL
+// again as a new recording there (the device API has no re-run method, docs/17 §3), then the
+// card follows the run as the first one did. The summary and transcript stored here stay until
+// the new result replaces them; the superseded GPTunneL recording is deleted there once it does.
+// Errors: 403 FORBIDDEN, 404 NOT_FOUND, 409 NOT_PAIRED, 409 CONFLICT (still recording /
+// uploading / processing, or the state changed meanwhile), 409 FILE_GONE (no audio left to
+// send). The answer and MESSAGE_UPDATE are as for the retries above.
 message RetryRecordingResponse {
   RecordingCard recording = 1;
 }

@@ -1,7 +1,7 @@
 import { WorkspaceRole, type PermissionBits, type RecordingCard as Card } from '@calaba/protocol';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { AlertCircle, Copy, CornerUpLeft, FileText, Forward, Loader2, MoreHorizontal, Pause, Play, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { AlertCircle, Copy, CornerUpLeft, Download, FileText, Forward, Loader2, MoreHorizontal, Pause, Play, RefreshCw, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, IconButton, cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -11,9 +11,10 @@ import { Markdown } from '../../lib/markdown/Markdown';
 import { SUMMARY_FOLD_LINES, mayDeleteRecording, recordingAudio, summaryBlocks, summaryFoldsUpfront, summaryPlainText } from '../../lib/meetingResult';
 import { useDisclosure } from '../../lib/disclosure';
 import { can, mayManageRecordings } from '../../lib/permissions';
-import { cardStatus, durationText, retryActions, type RetryAction } from '../../lib/recording';
+import { cardStatus, durationText, mayRetranscribe, retryActions, type RetryAction } from '../../lib/recording';
+import { downloadFile } from '../../services/files';
 import { openForward } from '../../services/forward';
-import { deleteRecording, retryRecording } from '../../services/recording';
+import { deleteRecording, retranscribeRecording, retryRecording } from '../../services/recording';
 import { usePlayer, type Track } from '../../stores/player';
 import { toast } from '../../stores/toasts';
 import { useSession } from '../../stores/session';
@@ -31,10 +32,13 @@ const RecordingTranscript = lazy(() => import('./RecordingTranscript'));
  * who started it and when, the status only while it matters (Загрузка… / Обработка… / Ошибка: …;
  * no «Готово» row: owner, 28.09, #88); once done — GPTunneL's summary (6 lines, «Показать всё») and
  * «Полный транскрипт» (no «Открыть в GPTunneL»: owner, 28.09, #80). With audio the REC circle is
- * the play / pause control (the chat's player, #88; no inline player in the card). A failed
- * card offers a retry (#40, not to guests); «…» → «Переслать» (ADR-0033), «Копировать самари»
+ * the play / pause control (the chat's player, #88; no inline player in the card), and «Скачать
+ * аудиозапись» saves the attachment (CBF-280). A failed
+ * card offers a retry (#40, not to guests); «Перезапустить транскрибацию и саммари» (CBF-280) —
+ * the rights of «Удалить запись», with a confirmation (the stored result is replaced only when
+ * the new one arrives); «…» → «Переслать» (ADR-0033), «Копировать самари»
  * (#80) and «Удалить запись» (who started it, the owner, MANAGE_MESSAGES, MANAGE_RECORDINGS). A forwarded copy
- * (Message.forward) is the same card without the retry and delete actions: they belong to the
+ * (Message.forward) is the same card without the retry, retranscribe and delete actions: they belong to the
  * recording's own room.
  * MESSAGE_UPDATE replaces the message: the card follows.
  */
@@ -50,6 +54,7 @@ export function RecordingCardView({ c, card, workspaceId, perms }: { c: ChatMess
   // ADR-0048: MANAGE_RECORDINGS of the workspace deletes any recording of a room I see (a boolean selector).
   const manageRecordings = useWorkspaces((s) => mayManageRecordings(rolesOf(s.byId[workspaceId], me)));
   const [busy, setBusy] = useState<RetryAction | null>(null);
+  const [restarting, setRestarting] = useState(false);
   const [transcript, setTranscript] = useState(false);
   const title = `${t('rec.card.title')} · ${durationText(card.durationSec)}`;
   const reply = useCallback(() => useUi.getState().setReply(c.msg.roomId, c.msg.id), [c.msg.roomId, c.msg.id]);
@@ -81,10 +86,18 @@ export function RecordingCardView({ c, card, workspaceId, perms }: { c: ChatMess
     setBusy(action);
     void retryRecording(c.msg.roomId, card.recordingId, action, workspaceId).finally(() => setBusy(null));
   };
+  // «Перезапустить транскрибацию и саммари» (CBF-280): the rights of «Удалить запись» (mayDelete;
+  // the re-run is billed in GPTunneL like a new recording), on a card whose audio the server can
+  // still send (mayRetranscribe).
+  const mayRestart = mayRetranscribe(card) && mayDelete;
+  const restart = (): void => {
+    setRestarting(true);
+    void retranscribeRecording(c.msg.roomId, card.recordingId, workspaceId).finally(() => setRestarting(false));
+  };
   const track: Track | null = audio
     ? { fileId: audio.id, messageId: c.msg.id, roomId: c.msg.roomId, name: audio.name, title: t('rec.card.label'), subtitle: when }
     : null;
-  const hasActions = mayReply || card.hasTranscript || retries.length > 0;
+  const hasActions = mayReply || card.hasTranscript || retries.length > 0 || !!audio || mayRestart;
 
   return (
     <article
@@ -146,11 +159,25 @@ export function RecordingCardView({ c, card, workspaceId, perms }: { c: ChatMess
             </Button>
           ) : null}
           {retries.map((a) => (
-            <Button key={a} size="sm" variant="secondary" busy={busy === a} disabled={busy !== null} onClick={() => retry(a)} data-testid={`recording-card-${a}`}>
+            <Button key={a} size="sm" variant="secondary" busy={busy === a} disabled={busy !== null || restarting} onClick={() => retry(a)} data-testid={`recording-card-${a}`}>
               {busy === a ? null : a === 'recheck' ? <RefreshCw className="size-3" aria-hidden /> : <Upload className="size-3" aria-hidden />}
               {t(a === 'recheck' ? 'rec.card.recheck' : 'rec.card.reupload')}
             </Button>
           ))}
+          {/* «Скачать аудиозапись» (CBF-280): the card's kept audio attachment («Комната · дата.m4a»),
+              saved the one way every attachment is; whoever hears the recording may take it. */}
+          {audio ? (
+            <Button size="sm" variant="secondary" onClick={() => downloadFile(audio)} data-testid="recording-card-download">
+              <Download className="size-3" aria-hidden />
+              {t('rec.card.download')}
+            </Button>
+          ) : null}
+          {mayRestart ? (
+            <Button size="sm" variant="secondary" busy={restarting} disabled={busy !== null || restarting} onClick={restart} data-testid="recording-card-retranscribe">
+              {restarting ? null : <RotateCcw className="size-3" aria-hidden />}
+              {t('rec.card.retranscribe')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

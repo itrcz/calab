@@ -1800,6 +1800,7 @@ type RoomRecording struct {
 	Auto            bool
 	SpeechCoveredMs int32
 	SpeechSource    string
+	PrevGptunnelID  string
 }
 
 type RoomRecordingPolicyLog struct {

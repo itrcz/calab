@@ -518,7 +518,7 @@ function Topic({ topic }: { topic: string }): ReactNode {
         •
       </span>
       <Popover.Trigger asChild>
-        <button data-header-fill type="button" className="no-drag min-w-0 flex-1 truncate text-left text-body text-muted hover:text-fg" title={topic} aria-label={t('chat.topic')}>
+        <button data-header-fill type="button" className="no-drag min-w-0 flex-1 truncate text-left text-body text-muted hover:text-fg" title={topic} aria-label={`${t('chat.topic')}: ${topic}`}>
           {topic}
         </button>
       </Popover.Trigger>

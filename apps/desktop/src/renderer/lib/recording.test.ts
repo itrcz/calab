@@ -1,6 +1,6 @@
-import { create } from '@bufbuild/protobuf';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { MessageKind, MessageSchema, RecordingStatus, RoomRecordingSchema, RoomRecordingState } from '@calaba/protocol';
+import { MessageKind, MessageSchema, RecordingCardSchema, RecordingStatus, RoomRecordingSchema, RoomRecordingState } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n';
 import {
@@ -8,10 +8,12 @@ import {
   cardStatus,
   durationText,
   formatPairCode,
+  mayRetranscribe,
   pairCodeComplete,
   pairErrorKey,
   recPulseDelay,
   recordingCardOf,
+  retranscribeRefusalKey,
   retryActions,
   retryRefusalKey,
   stopReasonKey,
@@ -183,6 +185,29 @@ describe('chat card', () => {
     expect(retryRefusalKey('ERROR_CODE_ALREADY_UPLOADED')).toBe('rec.retry.alreadyUploaded');
     expect(retryRefusalKey('ERROR_CODE_CONFLICT')).toBe('rec.retry.changed');
     expect(retryRefusalKey('ERROR_CODE_INTERNAL')).toBeNull();
+  });
+
+  it('«Перезапустить расшифровку» (CBF-280): a done card with its audio, or a failed one whose audio we still have', () => {
+    const may = (card: MessageInitShape<typeof RecordingCardSchema>) =>
+      mayRetranscribe(create(RecordingCardSchema, { status: RecordingStatus.DONE, notUploaded: true, fileGone: true, ...card }));
+    // Done: only while the audio attachment is kept (it is what the re-run sends).
+    expect(may({ audioUntil: timestampFromMs(Date.now() + 86_400_000) })).toBe(true);
+    expect(may({})).toBe(false);
+    // Failed after the file reached GPTunneL, our copy still here.
+    expect(may({ status: RecordingStatus.FAILED, notUploaded: false, fileGone: false })).toBe(true);
+    // Failed, no audio left to send (never delivered, or the local file is gone).
+    expect(may({ status: RecordingStatus.FAILED, notUploaded: true, fileGone: false })).toBe(false);
+    expect(may({ status: RecordingStatus.FAILED, notUploaded: false, fileGone: true })).toBe(false);
+    // Working states and deleted cards never re-run.
+    for (const s of [RecordingStatus.RECORDING, RecordingStatus.UPLOADING, RecordingStatus.PROCESSING]) expect(may({ status: s, audioUntil: timestampFromMs(1) })).toBe(false);
+    expect(may({ deletedAt: timestampFromMs(1) })).toBe(false);
+  });
+
+  it('a refused re-run says why', () => {
+    expect(retranscribeRefusalKey('ERROR_CODE_FILE_GONE')).toBe('rec.retry.fileGone');
+    expect(retranscribeRefusalKey('ERROR_CODE_CONFLICT')).toBe('rec.retranscribe.busy');
+    expect(retranscribeRefusalKey('ERROR_CODE_NOT_FOUND')).toBe('rec.retranscribe.busy');
+    expect(retranscribeRefusalKey('ERROR_CODE_INTERNAL')).toBeNull();
   });
 
   it('a user message is not a card', () => {

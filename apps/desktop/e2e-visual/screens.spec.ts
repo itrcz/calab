@@ -3321,16 +3321,17 @@ test('voice-room-chat-preview', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'voice-room-chat-preview');
 });
 
-// Meeting recording cards (ADR-0025) in «Переговорка»'s chat: done (42 мин; no «Открыть в GPTunneL», #80),
+// Meeting recording cards (ADR-0025) in «Переговорка»'s chat: done with its result (42 мин; no
+// «Открыть в GPTunneL», #80; «Скачать аудиозапись» and «Перезапустить расшифровку», CBF-280),
 // still processing, failed for lack of balance before the upload («Отправить снова»), failed on
-// GPTunneL's side after it («Проверить снова», docs/09 #40) — system messages across the whole
-// feed (docs/09 #47), no bubble; «…» (the owner may delete, #50).
+// GPTunneL's side after it («Проверить снова», docs/09 #40, and the re-run) — system messages
+// across the whole feed (docs/09 #47), no bubble; «…» (the owner may delete, #50).
 test('chat-recording-card', async ({ open, win, mock, shot }) => {
   await open();
   await mainWindow(win, mock);
   mock.injectMessage({ roomId: IDS.rooms.meeting, authorId: IDS.users.boris, content: 'Спасибо всем, запись будет в чате' });
   const web = `${MOCK_GPTUNNEL_WEB}/meetings/1`;
-  mock.injectRecordingCard({ roomId: IDS.rooms.meeting, byUserId: IDS.users.boris, durationSec: 42 * 60 + 10, status: RecordingStatus.DONE, webUrl: web });
+  mock.injectRecordingCard({ roomId: IDS.rooms.meeting, byUserId: IDS.users.boris, durationSec: 42 * 60 + 10, status: RecordingStatus.DONE, webUrl: web, result: true });
   mock.injectRecordingCard({ roomId: IDS.rooms.meeting, byUserId: IDS.users.vera, durationSec: 65 * 60, status: RecordingStatus.PROCESSING, webUrl: web });
   mock.injectRecordingCard({ roomId: IDS.rooms.meeting, byUserId: IDS.users.anna, durationSec: 18 * 60, status: RecordingStatus.FAILED, error: 'insufficient_balance', notUploaded: true });
   mock.injectRecordingCard({ roomId: IDS.rooms.meeting, byUserId: IDS.users.boris, durationSec: 27 * 60, status: RecordingStatus.FAILED, error: 'internal', webUrl: web });
@@ -3358,11 +3359,32 @@ test('chat-recording-card', async ({ open, win, mock, shot }) => {
   await expect(cards.nth(3)).toContainText('Ошибка: сбой на стороне GPTunneL');
   await expect(cards.nth(3).getByRole('button', { name: 'Проверить снова' })).toBeVisible();
   await expect(cards.nth(3).getByRole('button', { name: 'Отправить снова' })).toHaveCount(0);
+  // CBF-280: the audio of a done card downloads («Скачать аудиозапись»); a failed card that
+  // reached GPTunneL offers the re-run alongside the recheck — the owner may both (the rights of
+  // «Удалить запись»); a failed card whose upload never completed does not (nothing to send but
+  // the local file, which «Отправить снова» already covers); neither shows on a working card.
+  await expect(cards.nth(0).getByRole('button', { name: 'Скачать аудиозапись' })).toBeVisible();
+  await expect(cards.nth(0).getByRole('button', { name: 'Перезапустить расшифровку' })).toBeVisible();
+  await expect(cards.nth(3).getByRole('button', { name: 'Перезапустить расшифровку' })).toBeVisible();
+  await expect(cards.nth(2).getByRole('button', { name: 'Перезапустить расшифровку' })).toHaveCount(0);
+  for (const n of [1, 2]) await expect(cards.nth(n).getByRole('button', { name: 'Скачать аудиозапись' })).toHaveCount(0);
+  await expect(cards.nth(1).getByRole('button', { name: 'Перезапустить расшифровку' })).toHaveCount(0);
   await settle(win);
   await win.locator('[data-virtuoso-scroller]').first().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await win.mouse.move(0, 0);
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await checkpoint(shot, 'chat-recording-card');
+  // The confirmation says what a re-run does (the current transcript is replaced, the run is
+  // billed in GPTunneL); the card follows the re-run as it did the first time (UPLOADING).
+  await cards.nth(0).getByTestId('recording-card-retranscribe').click();
+  const confirm = win.getByRole('dialog', { name: 'Перезапустить расшифровку и саммари?' });
+  await expect(confirm).toContainText('транскрипт и саммари пересчитают и заменят текущие');
+  await expect(confirm).toContainText('Распознавание оплачивается как новая запись');
+  await settle(win);
+  await checkpoint(shot, 'chat-recording-restart');
+  await confirm.getByRole('button', { name: 'Перезапустить', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(cards.nth(0)).toContainText('Загрузка в GPTunneL…');
 });
 
 // docs/09 #76, #100: the birthday plate at the top of the members panel — Борис today (avatar,

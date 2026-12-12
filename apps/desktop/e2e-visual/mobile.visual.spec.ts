@@ -881,6 +881,10 @@ test('m-chat-recording', async ({ page }) => {
   await expect(card).toContainText('Релиз 0.7');
   await expect(card.getByRole('button', { name: 'Слушать запись' })).toBeVisible();
   await expect(card.getByTestId('recording-card-status')).toHaveCount(0);
+  // CBF-280: «Скачать аудиозапись» and «Перезапустить расшифровку» wrap with the rest of the
+  // actions (the owner may re-run: the rights of «Удалить запись»).
+  await expect(card.getByRole('button', { name: 'Скачать аудиозапись' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Перезапустить расшифровку' })).toBeVisible();
   for (const b of await card.getByRole('button').all()) {
     const box = await b.boundingBox();
     expect(box && box.height, `${await b.textContent()}: tall enough to tap`).toBeGreaterThanOrEqual(32);

@@ -93,7 +93,7 @@ WHERE id IN (
     LIMIT $2
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type ClaimRecordingJobsParams struct {
@@ -154,6 +154,7 @@ func (q *Queries) ClaimRecordingJobs(ctx context.Context, arg ClaimRecordingJobs
 			&i.Auto,
 			&i.SpeechCoveredMs,
 			&i.SpeechSource,
+			&i.PrevGptunnelID,
 		); err != nil {
 			return nil, err
 		}
@@ -174,7 +175,7 @@ WHERE id IN (
     LIMIT $2
     FOR UPDATE SKIP LOCKED
 )
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type ClaimRecordingResultsParams struct {
@@ -235,6 +236,7 @@ func (q *Queries) ClaimRecordingResults(ctx context.Context, arg ClaimRecordingR
 			&i.Auto,
 			&i.SpeechCoveredMs,
 			&i.SpeechSource,
+			&i.PrevGptunnelID,
 		); err != nil {
 			return nil, err
 		}
@@ -249,7 +251,7 @@ func (q *Queries) ClaimRecordingResults(ctx context.Context, arg ClaimRecordingR
 const clearRecordingAudio = `-- name: ClearRecordingAudio :one
 UPDATE room_recordings SET file_id = NULL, updated_at = now()
 WHERE id = $1 AND file_id = $2
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type ClearRecordingAudioParams struct {
@@ -302,6 +304,7 @@ func (q *Queries) ClearRecordingAudio(ctx context.Context, arg ClearRecordingAud
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -332,7 +335,7 @@ UPDATE room_recordings SET deleted_at = now(), deleted_by = $2::uuid,
     result_state = CASE WHEN result_state = 'pending' THEN 'unavailable' ELSE result_state END,
     result_next_at = NULL, file_id = NULL, updated_at = now()
 WHERE room_recordings.id = $1 AND room_recordings.deleted_at IS NULL AND room_recordings.status NOT IN ('pending', 'recording')
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type DeleteRecordingParams struct {
@@ -389,12 +392,13 @@ func (q *Queries) DeleteRecording(ctx context.Context, arg DeleteRecordingParams
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
 
 const getActiveRecording = `-- name: GetActiveRecording :one
-SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source FROM room_recordings WHERE room_id = $1 AND status IN ('pending', 'recording')
+SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id FROM room_recordings WHERE room_id = $1 AND status IN ('pending', 'recording')
 `
 
 func (q *Queries) GetActiveRecording(ctx context.Context, roomID uuid.UUID) (RoomRecording, error) {
@@ -442,6 +446,7 @@ func (q *Queries) GetActiveRecording(ctx context.Context, roomID uuid.UUID) (Roo
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -476,7 +481,7 @@ func (q *Queries) GetIntegration(ctx context.Context, arg GetIntegrationParams) 
 }
 
 const getRecording = `-- name: GetRecording :one
-SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source FROM room_recordings WHERE id = $1
+SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id FROM room_recordings WHERE id = $1
 `
 
 func (q *Queries) GetRecording(ctx context.Context, id uuid.UUID) (RoomRecording, error) {
@@ -524,12 +529,13 @@ func (q *Queries) GetRecording(ctx context.Context, id uuid.UUID) (RoomRecording
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
 
 const getRecordingByEgress = `-- name: GetRecordingByEgress :one
-SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source FROM room_recordings WHERE egress_id = $1
+SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id FROM room_recordings WHERE egress_id = $1
 `
 
 func (q *Queries) GetRecordingByEgress(ctx context.Context, egressID *string) (RoomRecording, error) {
@@ -577,13 +583,14 @@ func (q *Queries) GetRecordingByEgress(ctx context.Context, egressID *string) (R
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
 
 const getRecordingForSpeech = `-- name: GetRecordingForSpeech :one
 
-SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source FROM room_recordings
+SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id FROM room_recordings
 WHERE id = $1 AND room_id = $2 AND deleted_at IS NULL AND started_at IS NOT NULL
   AND (status = 'recording' OR (status IN ('uploading', 'processing', 'failed') AND stopped_at > now() - interval '1 minute'))
 `
@@ -641,6 +648,7 @@ func (q *Queries) GetRecordingForSpeech(ctx context.Context, arg GetRecordingFor
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -671,7 +679,7 @@ func (q *Queries) GetRecordingTranscript(ctx context.Context, arg GetRecordingTr
 const insertRecording = `-- name: InsertRecording :one
 INSERT INTO room_recordings (id, workspace_id, room_id, started_by, auto, file)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type InsertRecordingParams struct {
@@ -735,6 +743,7 @@ func (q *Queries) InsertRecording(ctx context.Context, arg InsertRecordingParams
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -832,7 +841,7 @@ func (q *Queries) LastRecordingSpeechAt(ctx context.Context, arg LastRecordingSp
 }
 
 const listActiveRecordings = `-- name: ListActiveRecordings :many
-SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source FROM room_recordings
+SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id FROM room_recordings
 WHERE status IN ('pending', 'recording')
   AND ($1::uuid IS NULL OR workspace_id = $1::uuid)
 ORDER BY id
@@ -890,6 +899,7 @@ func (q *Queries) ListActiveRecordings(ctx context.Context, workspaceID *uuid.UU
 			&i.Auto,
 			&i.SpeechCoveredMs,
 			&i.SpeechSource,
+			&i.PrevGptunnelID,
 		); err != nil {
 			return nil, err
 		}
@@ -902,13 +912,14 @@ func (q *Queries) ListActiveRecordings(ctx context.Context, workspaceID *uuid.UU
 }
 
 const listExpiredRecordingAudio = `-- name: ListExpiredRecordingAudio :many
-SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source FROM room_recordings
-WHERE file_id IS NOT NULL AND done_at < $1
+SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id FROM room_recordings
+WHERE file_id IS NOT NULL AND done_at < $1 AND status IN ('done', 'failed')
 ORDER BY done_at
 LIMIT 100
 `
 
-// Audio attachments of done recordings older than RECORDING_KEEP_DAYS.
+// Audio attachments of done recordings older than RECORDING_KEEP_DAYS. Not one being re-run
+// (CBF-280): while it uploads / processes, the attachment is the audio the re-run sends.
 func (q *Queries) ListExpiredRecordingAudio(ctx context.Context, before *time.Time) ([]RoomRecording, error) {
 	rows, err := q.db.Query(ctx, listExpiredRecordingAudio, before)
 	if err != nil {
@@ -960,6 +971,7 @@ func (q *Queries) ListExpiredRecordingAudio(ctx context.Context, before *time.Ti
 			&i.Auto,
 			&i.SpeechCoveredMs,
 			&i.SpeechSource,
+			&i.PrevGptunnelID,
 		); err != nil {
 			return nil, err
 		}
@@ -1011,7 +1023,7 @@ func (q *Queries) ListMeetingAutorecordRooms(ctx context.Context) ([]ListMeeting
 }
 
 const listRecordingFilesToDelete = `-- name: ListRecordingFilesToDelete :many
-SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source FROM room_recordings
+SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id FROM room_recordings
 WHERE file <> '' AND file_deleted_at IS NULL
   AND ((status = 'done' AND result_state <> 'pending') OR deleted_at IS NOT NULL
        OR (status NOT IN ('pending', 'recording') AND coalesce(reupload_at, stopped_at) < $1))
@@ -1072,6 +1084,7 @@ func (q *Queries) ListRecordingFilesToDelete(ctx context.Context, before *time.T
 			&i.Auto,
 			&i.SpeechCoveredMs,
 			&i.SpeechSource,
+			&i.PrevGptunnelID,
 		); err != nil {
 			return nil, err
 		}
@@ -1114,7 +1127,7 @@ func (q *Queries) ListRecordingSpeech(ctx context.Context, recordingID uuid.UUID
 }
 
 const listStalePendingRecordings = `-- name: ListStalePendingRecordings :many
-SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source FROM room_recordings WHERE status = 'pending' AND started_at < $1
+SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id FROM room_recordings WHERE status = 'pending' AND started_at < $1
 `
 
 // Rows whose recorder never started (the server died between insert and StartEgress).
@@ -1169,6 +1182,7 @@ func (q *Queries) ListStalePendingRecordings(ctx context.Context, before time.Ti
 			&i.Auto,
 			&i.SpeechCoveredMs,
 			&i.SpeechSource,
+			&i.PrevGptunnelID,
 		); err != nil {
 			return nil, err
 		}
@@ -1181,7 +1195,7 @@ func (q *Queries) ListStalePendingRecordings(ctx context.Context, before time.Ti
 }
 
 const lockRecording = `-- name: LockRecording :one
-SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source FROM room_recordings WHERE id = $1 FOR UPDATE
+SELECT id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id FROM room_recordings WHERE id = $1 FOR UPDATE
 `
 
 // The row under its lock for the rest of the transaction: the first chat card of a recording is
@@ -1231,6 +1245,7 @@ func (q *Queries) LockRecording(ctx context.Context, id uuid.UUID) (RoomRecordin
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -1250,7 +1265,7 @@ UPDATE room_recordings SET status = 'done', web_url = CASE WHEN $1::text <> '' T
     next_at = NULL, error = '', done_at = now(), result_state = 'pending', result_attempts = 0, result_next_at = now(),
     updated_at = now()
 WHERE id = $2 AND status = 'processing'
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type MarkRecordingDoneParams struct {
@@ -1304,6 +1319,7 @@ func (q *Queries) MarkRecordingDone(ctx context.Context, arg MarkRecordingDonePa
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -1314,7 +1330,7 @@ UPDATE room_recordings SET status = 'uploading', size_bytes = $2, duration_sec =
     file_started_at = $5::timestamptz,
     next_at = now(), attempts = 0, error = '', updated_at = now()
 WHERE id = $1 AND status IN ('pending', 'recording')
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type MarkRecordingEndedParams struct {
@@ -1377,6 +1393,7 @@ func (q *Queries) MarkRecordingEnded(ctx context.Context, arg MarkRecordingEnded
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -1386,7 +1403,7 @@ UPDATE room_recordings SET status = 'failed', error = $2, next_at = NULL,
     stopped_at = coalesce(stopped_at, now()), stop_reason = CASE WHEN stop_reason = '' THEN $3::text ELSE stop_reason END,
     updated_at = now()
 WHERE id = $1 AND status NOT IN ('done', 'failed')
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type MarkRecordingFailedParams struct {
@@ -1441,6 +1458,7 @@ func (q *Queries) MarkRecordingFailed(ctx context.Context, arg MarkRecordingFail
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -1458,7 +1476,7 @@ const markRecordingProcessing = `-- name: MarkRecordingProcessing :one
 UPDATE room_recordings SET status = 'processing', gptunnel_id = $2, web_url = $3, next_at = $4,
     attempts = 0, error = '', processing_since = now(), updated_at = now()
 WHERE id = $1 AND status = 'uploading'
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type MarkRecordingProcessingParams struct {
@@ -1518,6 +1536,7 @@ func (q *Queries) MarkRecordingProcessing(ctx context.Context, arg MarkRecording
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -1525,7 +1544,7 @@ func (q *Queries) MarkRecordingProcessing(ctx context.Context, arg MarkRecording
 const markRecordingStarted = `-- name: MarkRecordingStarted :one
 UPDATE room_recordings SET status = 'recording', egress_id = $2, started_at = now(), updated_at = now()
 WHERE id = $1 AND status = 'pending'
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type MarkRecordingStartedParams struct {
@@ -1578,6 +1597,7 @@ func (q *Queries) MarkRecordingStarted(ctx context.Context, arg MarkRecordingSta
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -1586,7 +1606,7 @@ const markRecordingStopRequested = `-- name: MarkRecordingStopRequested :one
 UPDATE room_recordings SET stopped_at = coalesce(stopped_at, now()), stop_reason = CASE WHEN stop_reason = '' THEN $2 ELSE stop_reason END,
     stopped_by = coalesce(stopped_by, $3::uuid), updated_at = now()
 WHERE id = $1 AND status IN ('pending', 'recording')
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type MarkRecordingStopRequestedParams struct {
@@ -1642,6 +1662,7 @@ func (q *Queries) MarkRecordingStopRequested(ctx context.Context, arg MarkRecord
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -1714,7 +1735,7 @@ const recheckRecording = `-- name: RecheckRecording :one
 UPDATE room_recordings SET status = 'processing', processing_since = now(), next_at = now(),
     attempts = 0, error = '', updated_at = now()
 WHERE id = $1 AND status = 'failed' AND gptunnel_id <> '' AND processing_since IS NOT NULL AND deleted_at IS NULL
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 // «Проверить снова»: a failed recording that reached GPTunneL's processing is polled again,
@@ -1764,6 +1785,7 @@ func (q *Queries) RecheckRecording(ctx context.Context, id uuid.UUID) (RoomRecor
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -1824,6 +1846,73 @@ func (q *Queries) RecordingStoppedByUserSince(ctx context.Context, arg Recording
 	return column_1, err
 }
 
+const retranscribeRecording = `-- name: RetranscribeRecording :one
+UPDATE room_recordings SET status = 'uploading', prev_gptunnel_id = gptunnel_id, gptunnel_id = '',
+    next_at = now(), attempts = 0, error = '', reuploads = reuploads + 1, reupload_at = now(),
+    result_state = 'unavailable', result_next_at = NULL, updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL AND status IN ('done', 'failed')
+  AND (file_id IS NOT NULL OR (file <> '' AND file_deleted_at IS NULL AND size_bytes > 0))
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
+`
+
+// «Перезапустить транскрибацию и саммари» (CBF-280): a finished recording (done, or failed after
+// GPTunneL saw the file) is sent to GPTunneL again as a new recording there — a new client_id,
+// like ReuploadRecording, so the create does not return the old one. The audio may come from the
+// kept attachment (file_id: a done recording's only copy) or the local file; the summary and
+// transcript stored here stay until the new run's result replaces them (SetRecordingResult). The
+// superseded GPTunneL recording is remembered in prev_gptunnel_id and deleted there once the new
+// result is in; web_url keeps pointing at it until the new recording replaces it. A pending
+// result job is cancelled (result_state leaves 'pending', so it no longer claims the row).
+func (q *Queries) RetranscribeRecording(ctx context.Context, id uuid.UUID) (RoomRecording, error) {
+	row := q.db.QueryRow(ctx, retranscribeRecording, id)
+	var i RoomRecording
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.RoomID,
+		&i.StartedBy,
+		&i.StoppedBy,
+		&i.Status,
+		&i.StopReason,
+		&i.EgressID,
+		&i.File,
+		&i.SizeBytes,
+		&i.DurationSec,
+		&i.StartedAt,
+		&i.StoppedAt,
+		&i.EmptySince,
+		&i.GptunnelID,
+		&i.WebUrl,
+		&i.Error,
+		&i.MessageID,
+		&i.Attempts,
+		&i.NextAt,
+		&i.ProcessingSince,
+		&i.FileDeletedAt,
+		&i.UpdatedAt,
+		&i.Reuploads,
+		&i.ReuploadAt,
+		&i.DoneAt,
+		&i.Summary,
+		&i.Language,
+		&i.TranscriptJson,
+		&i.ResultState,
+		&i.ResultAttempts,
+		&i.ResultNextAt,
+		&i.FileID,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.TranscriptText,
+		&i.FileStartedAt,
+		&i.SpeakersJson,
+		&i.Auto,
+		&i.SpeechCoveredMs,
+		&i.SpeechSource,
+		&i.PrevGptunnelID,
+	)
+	return i, err
+}
+
 const retryRecording = `-- name: RetryRecording :exec
 UPDATE room_recordings SET attempts = attempts + 1, next_at = $2, error = $3, updated_at = now()
 WHERE id = $1 AND status IN ('uploading', 'processing')
@@ -1860,7 +1949,7 @@ UPDATE room_recordings SET status = 'uploading', gptunnel_id = '', web_url = '',
     next_at = now(), attempts = 0, error = '', reuploads = reuploads + 1, reupload_at = now(), updated_at = now()
 WHERE id = $1 AND status = 'failed' AND processing_since IS NULL
   AND file <> '' AND file_deleted_at IS NULL AND size_bytes > 0 AND deleted_at IS NULL
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 // «Отправить снова»: a failed recording whose upload did not complete and whose file is still
@@ -1910,6 +1999,7 @@ func (q *Queries) ReuploadRecording(ctx context.Context, id uuid.UUID) (RoomReco
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -1959,7 +2049,7 @@ func (q *Queries) RoomAudience(ctx context.Context, id uuid.UUID) (RoomAudienceR
 const setRecordingAudio = `-- name: SetRecordingAudio :one
 UPDATE room_recordings SET file_id = $2, updated_at = now()
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type SetRecordingAudioParams struct {
@@ -2012,6 +2102,7 @@ func (q *Queries) SetRecordingAudio(ctx context.Context, arg SetRecordingAudioPa
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }
@@ -2066,9 +2157,9 @@ UPDATE room_recordings SET summary = $1, language = $2,
         FROM jsonb_array_elements(CASE WHEN jsonb_typeof($3::jsonb) = 'array'
                                        THEN $3::jsonb ELSE '[]'::jsonb END)
              WITH ORDINALITY AS s (seg, ord)), '') END,
-    result_state = $5, result_next_at = NULL, updated_at = now()
+    result_state = $5, result_next_at = NULL, prev_gptunnel_id = '', updated_at = now()
 WHERE id = $6 AND result_state = 'pending' AND deleted_at IS NULL
-RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source
+RETURNING id, workspace_id, room_id, started_by, stopped_by, status, stop_reason, egress_id, file, size_bytes, duration_sec, started_at, stopped_at, empty_since, gptunnel_id, web_url, error, message_id, attempts, next_at, processing_since, file_deleted_at, updated_at, reuploads, reupload_at, done_at, summary, language, transcript_json, result_state, result_attempts, result_next_at, file_id, deleted_at, deleted_by, transcript_text, file_started_at, speakers_json, auto, speech_covered_ms, speech_source, prev_gptunnel_id
 `
 
 type SetRecordingResultParams struct {
@@ -2082,7 +2173,8 @@ type SetRecordingResultParams struct {
 
 // The result job ended: ready (with whatever GPTunneL gave) or unavailable. transcript_text is
 // the segments' texts one per line (unified search, ADR-0062; same expression as
-// BackfillTranscriptText); NULL without a transcript.
+// BackfillTranscriptText); NULL without a transcript. A GPTunneL recording the result supersedes
+// (prev_gptunnel_id of a re-run, CBF-280) is no longer needed: the handler deletes it there.
 func (q *Queries) SetRecordingResult(ctx context.Context, arg SetRecordingResultParams) (RoomRecording, error) {
 	row := q.db.QueryRow(ctx, setRecordingResult,
 		arg.Summary,
@@ -2135,6 +2227,7 @@ func (q *Queries) SetRecordingResult(ctx context.Context, arg SetRecordingResult
 		&i.Auto,
 		&i.SpeechCoveredMs,
 		&i.SpeechSource,
+		&i.PrevGptunnelID,
 	)
 	return i, err
 }

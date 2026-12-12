@@ -63,6 +63,14 @@ export const deRecording: DictShape<typeof ruRecording> = {
   'rec.retry.fileGone': 'Die Aufnahmedatei wurde vom Server gelöscht – sie kann nicht erneut gesendet werden',
   'rec.retry.alreadyUploaded': 'Die Aufnahme befindet sich bereits in GPTunneL – verwenden Sie „Erneut prüfen“',
   'rec.retry.changed': 'Der Status der Aufnahme hat sich bereits geändert',
+  // Download und erneuter Durchlauf des Ergebnisses (CBF-280)
+  'rec.card.download': 'Audio herunterladen',
+  'rec.card.retranscribe': 'Transkription neu starten',
+  'rec.retranscribe.title': 'Transkription und Zusammenfassung neu starten?',
+  'rec.retranscribe.text': 'Die Aufnahme geht erneut an GPTunneL: Transkript und Zusammenfassung werden neu berechnet und ersetzen die aktuellen, sobald das neue Ergebnis da ist. Die Erkennung wird wie eine neue Aufnahme abgerechnet.',
+  'rec.retranscribe.confirm': 'Neu starten',
+  'rec.retranscribe.busy': 'Die Aufnahme wird noch verarbeitet, oder ihr Status hat sich bereits geändert',
+  'rec.retranscribe.failed': 'Transkription konnte nicht neu gestartet werden',
   // meeting result (docs/09 #47) and deletion (#50)
   'rec.card.fetching': 'Fertig – Zusammenfassung und Aufzeichnung werden abgerufen …',
   'rec.card.deleted': 'Besprechungsaufzeichnung gelöscht',

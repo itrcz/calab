@@ -63,6 +63,14 @@ export const enRecording: DictShape<typeof ruRecording> = {
   'rec.retry.fileGone': 'The recording file has been deleted from the server — it can’t be sent again',
   'rec.retry.alreadyUploaded': 'The recording is already in GPTunneL — use “Check again”',
   'rec.retry.changed': 'The recording’s state has already changed',
+  // download and re-run of the result (CBF-280)
+  'rec.card.download': 'Download audio',
+  'rec.card.retranscribe': 'Re-run transcription',
+  'rec.retranscribe.title': 'Re-run transcription and summary?',
+  'rec.retranscribe.text': 'The recording goes to GPTunneL again: the transcript and the summary are recalculated and replace the current ones as soon as the new result arrives. Recognition is billed like a new recording.',
+  'rec.retranscribe.confirm': 'Re-run',
+  'rec.retranscribe.busy': 'The recording is still being processed, or its state has already changed',
+  'rec.retranscribe.failed': 'Couldn’t re-run the transcription',
   // meeting result (docs/09 #47) and deletion (#50)
   'rec.card.fetching': 'Done — fetching the summary and the recording…',
   'rec.card.deleted': 'Meeting recording deleted',

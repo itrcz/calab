@@ -604,10 +604,11 @@ var botRouteGroups = []botRouteGroup{
 		"POST /api/workspaces/{id}/members/{userId}/achievements",
 		"DELETE /api/workspaces/{id}/members/{userId}/achievements/{grantId}",
 	}},
-	{access: botAllow, onBehalf: onBehalfClosed, why: "ADR-0109: rooms and meetings — a temporary room made permanent (MANAGE_ROOM of the workspace), recordings (who started it, MANAGE_MESSAGES of the room or MANAGE_RECORDINGS; recheck and resend also need MANAGE_RECORDINGS of a bot), meeting comments (whoever sees the meeting; edit — the author; delete — the author or who may change the meeting)", routes: []string{
+	{access: botAllow, onBehalf: onBehalfClosed, why: "ADR-0109: rooms and meetings — a temporary room made permanent (MANAGE_ROOM of the workspace), recordings (who started it, MANAGE_MESSAGES of the room or MANAGE_RECORDINGS; recheck, resend and retranscribe also need MANAGE_RECORDINGS of a bot), meeting comments (whoever sees the meeting; edit — the author; delete — the author or who may change the meeting)", routes: []string{
 		"POST /api/rooms/{id}/make-permanent",
 		"POST /api/rooms/{id}/recordings/{rid}/recheck",
 		"POST /api/rooms/{id}/recordings/{rid}/reupload",
+		"POST /api/rooms/{id}/recordings/{rid}/retranscribe",
 		"DELETE /api/rooms/{id}/recordings/{rid}",
 		"GET /api/events/{id}/comments",
 		"POST /api/events/{id}/comments",
@@ -982,6 +983,7 @@ var botAudited = map[string]bool{
 	"POST /api/workspaces/{id}/members/{userId}/achievements":             true,
 	"DELETE /api/workspaces/{id}/members/{userId}/achievements/{grantId}": true,
 	"POST /api/rooms/{id}/make-permanent":                                 true,
+	"POST /api/rooms/{id}/recordings/{rid}/retranscribe":                  true, // billed in GPTunneL like a new recording (CBF-280)
 	"DELETE /api/rooms/{id}/recordings/{rid}":                             true,
 }
 
