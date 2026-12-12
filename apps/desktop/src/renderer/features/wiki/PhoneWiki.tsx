@@ -1,7 +1,7 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { timestampDate, timestampMs } from '@bufbuild/protobuf/wkt';
 import { WorkspaceRole, wikiPermissions } from '@calaba/protocol';
-import { Bell, ChevronRight, Ellipsis, FileText, MessageSquare, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ChevronRight, Ellipsis, FileText, MessageSquare, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { memo, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { WikiIdleIcon } from '../../assets/nav/icons';

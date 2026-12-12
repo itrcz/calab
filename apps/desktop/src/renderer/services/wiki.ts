@@ -454,7 +454,7 @@ export async function setPageTemplate(id: string, template: boolean): Promise<vo
       useWiki.getState().upsert(r.page);
       useWikiTemplates.getState().toggle(
         r.page.workspaceId,
-        create(WikiTemplateSchema, { id: r.page.id, title: r.page.title, icon: r.page.icon, ...(r.page.updatedAt ? { updatedAt: r.page.updatedAt } : {}) }),
+        create(WikiTemplateSchema, { id: r.page.id, title: r.page.title, icon: r.page.icon, updatedAt: r.page.updatedAt }),
         r.page.template,
       );
       toast.success(t(r.page.template ? 'wiki.template.made' : 'wiki.template.unmade', { name: r.page.title || t('wiki.untitled') }));
