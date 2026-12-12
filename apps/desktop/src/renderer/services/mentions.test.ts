@@ -10,7 +10,7 @@ vi.stubGlobal('localStorage', {
 });
 vi.stubGlobal('document', { hasFocus: () => true });
 
-const api = vi.hoisted(() => ({ mentions: vi.fn(), taskNotices: vi.fn(), dismissInbox: vi.fn(), readInbox: vi.fn() }));
+const api = vi.hoisted(() => ({ mentions: vi.fn(), taskNotices: vi.fn(), wikiNotices: vi.fn(), dismissInbox: vi.fn(), readInbox: vi.fn() }));
 const messagesApi = vi.hoisted(() => ({ markRead: vi.fn() }));
 const boards = vi.hoisted(() => ({ markTaskReadById: vi.fn(), applyTasksRead: vi.fn() }));
 const toasts = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), fail: vi.fn() }));
@@ -36,6 +36,8 @@ beforeEach(() => {
   api.mentions.mockReset();
   api.taskNotices.mockReset();
   api.taskNotices.mockResolvedValue({ entries: [], hasMore: false });
+  api.wikiNotices.mockReset();
+  api.wikiNotices.mockResolvedValue({ entries: [], hasMore: false });
 });
 
 describe('loadMentions (review N7)', () => {

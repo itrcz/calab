@@ -27,6 +27,7 @@ import { EmojiPicker } from '../chat/EmojiPicker';
 import { menuBox } from '../shell/menu';
 import { EditToggle, useEditMode } from './EditToggle';
 import { DROP, PageMenuEntries, focusTitle } from './PageMenu';
+import { SubscriberBell } from './Subscribers';
 import { WikiDocLazy } from './lazy';
 
 /**
@@ -107,6 +108,7 @@ function WikiBar({ workspaceId, pageId }: { workspaceId: string; pageId: string 
       ) : null}
       {pageId ? (
         <span className={BAR_GROUP}>
+          {!trashed ? <SubscriberBell pageId={pageId} /> : null}
           <EditToggle pageId={pageId} />
           {structure && !trashed ? (
             <Button variant="secondary" size="sm" onClick={() => useWikiUi.getState().openDialog({ kind: 'share', pageId, tab: 'access' })} data-testid="wiki-share">
