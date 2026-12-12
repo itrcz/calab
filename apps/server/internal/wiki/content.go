@@ -16,7 +16,7 @@ import (
 
 // Content writes without Yjs (CBF-276): an API writer — the MCP tools — puts a page's content as
 // Markdown. The server still never executes Yjs: the write stores markdown / plain_text / preview
-// and bumps content_rev (migration 00191); the page's editors import the Markdown into the
+// and bumps content_rev (migration 00193); the page's editors import the Markdown into the
 // document when they see the flag (the client, @calaba/wiki-doc setDocMarkdown), and their next
 // SNAPSHOT_POST absorbs it — SetWikiPageContent resets the counter, so the document becomes the
 // Markdown's home again. Readers without Yjs (open_link, search) read the columns either way.
