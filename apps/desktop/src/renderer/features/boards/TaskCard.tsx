@@ -1,15 +1,17 @@
 import * as ContextMenu from '../../components/radix/context-menu';
 import { BoardFeature, BoardProjectStatus, type Task, BoardStatusType, TaskApprovalState } from '@calaba/protocol';
-import { AppWindow, CalendarClock, ChevronRight, Copy, CopyPlus, Diamond, GitFork, Link2, ListChecks, MessageSquare, Paperclip, Archive, UserPlus, SquareArrowOutUpRight, UserRound } from 'lucide-react';
+import { AppWindow, CalendarClock, ChevronDown, ChevronRight, Copy, CopyPlus, Diamond, GitFork, Link2, ListChecks, MessageSquare, Paperclip, Archive, UserPlus, SquareArrowOutUpRight, UserRound } from 'lucide-react';
 import { memo, useCallback, useMemo, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { blockedStatusIds } from '../../lib/boards/approvals';
 import { addAssignee, draftsOf, toggleAssignee } from '../../lib/boards/assignees';
+import { matchTask, type FilterState, type MatchCtx } from '../../lib/boards/filter';
 import { archiveTask, copyTaskKey, copyTaskLink, duplicateTask, openProjectScreen, pickStatus, setAssignees, updateTask } from '../../services/boards';
 import { featureOn } from '../../lib/boards/features';
 import { checklistProgress, milestoneChipOf, useBoards } from '../../stores/boards';
-import { useBoardsUi, type CardMenu } from '../../stores/boardsUi';
+import { prefsOf, useBoardsUi, type CardMenu } from '../../stores/boardsUi';
 import { myUserId } from '../../stores/session';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { DRAG_USER, dragKind } from '../calendar/dragState';
@@ -21,13 +23,13 @@ import { LabelsOverflow, stopClick } from './LabelsOverflow';
 import { MARK_KINDS, MarkAsPicker, type MarkKind } from './MarkAsMenu';
 import { useTaskAux } from '../../lib/newTab';
 import { openInTab, tabClick } from './TaskTabs';
-import { AssigneeMenu, DateMenu, LabelMenu, PriorityMenu, StatusMenu, useToday } from './menus';
+import { AssigneeMenu, DateMenu, LabelMenu, MemberAvatar, PriorityMenu, StatusMenu, useToday } from './menus';
 import { StatusSpansTip } from './StatusSpansTip';
-import { doneType, hasBit, mayArchiveTask, mayEditTask, CREATE_TASKS, MANAGE_BOARD } from './model';
+import { doneType, hasBit, mayArchiveTask, mayEditTask, subtaskIdsOf, CREATE_TASKS, MANAGE_BOARD } from './model';
 import { PRIORITY_LABEL, PriorityIcon, StatusIcon, formatDue, isOverdue, PRIORITIES } from './visuals';
 import { chordLabel, BOARD_HOTKEYS, type BoardHotkeyId } from './hotkeys';
 import { IS_MAC } from '../../services/hotkeys';
-import { useDisabledFeatures, useFeatureOn } from './useBoardView';
+import { useDisabledFeatures, useFeatureOn, useMatchCtx } from './useBoardView';
 import { UnreadDot } from './UnreadDot';
 import { useBoardScoped, useTaskPerms } from './useTaskPerms';
 import { asEnum } from '../../lib/enums';
@@ -43,9 +45,10 @@ const keyOf = (id: BoardHotkeyId): string => {
 /**
  * A kanban card (ADR-0042 §5, owner: «элементы разные кликабельные»): key, status glyph,
  * title (2 lines), labels, priority, due date (red when overdue), assignees (lead first, with a
- * dot; tooltip «Имя — за что отвечает»), subtask / comment counters. Every element opens its
- * menu in place without opening the task; a click elsewhere opens the task panel. Memo, selects
- * its own task by id: a TASK_UPDATE re-renders this card only.
+ * dot; tooltip «Имя — за что отвечает»), subtask / comment counters. The subtask counter opens
+ * the subtasks' list inside the card (CBF-277: subtask cards are not drawn on the kanban).
+ * Every element opens its menu in place without opening the task; a click elsewhere opens the
+ * task panel. Memo, selects its own task by id: a TASK_UPDATE re-renders this card only.
  */
 export const TaskCard = memo(function TaskCard({
   id,
@@ -77,6 +80,9 @@ export const TaskCard = memo(function TaskCard({
   // Board features (ADR-0058 §3): the board's array, stable until BOARD_UPDATE.
   const disabled = useDisabledFeatures(boardId);
   const [dropOver, setDropOver] = useState(false);
+  // CBF-277: the subtask list expands inside the card; local state — a card remembers it while
+  // it stays mounted (a hidden column or a filter change unmounts it and it starts folded).
+  const [subsOpen, setSubsOpen] = useState(false);
   const me = myUserId();
 
   const onClick = useCallback(
@@ -220,10 +226,29 @@ export const TaskCard = memo(function TaskCard({
         ) : null}
         {on(BoardFeature.APPROVALS) ? <ApprovalTag id={id} /> : null}
         {on(BoardFeature.SUBTASKS) && task.subtaskCount > 0 ? (
-          <span className="inline-flex h-5 items-center gap-1 px-1 text-micro tabular-nums text-muted" title={t('boards.subtasks')}>
+          // CBF-277: the counter opens the subtasks' list inside the card (no subtask cards on the
+          // kanban). It stays tappable inside the one-target card on a phone; a 20 px chip — the
+          // compact-target marker keeps the phone invariant quiet (docs/08 «Размеры контролов»).
+          <button
+            type="button"
+            onClick={(e) => {
+              stop(e);
+              setSubsOpen((v) => !v);
+            }}
+            aria-expanded={subsOpen}
+            aria-label={t('boards.subtasks')}
+            title={t('boards.subtaskProgress', { done: String(task.subtaskDone), total: String(task.subtaskCount) })}
+            className={cx(chip, 'px-1.5 hover:bg-hover')}
+            data-tap-live
+            data-allow-small-target
+            data-testid="card-subtasks"
+          >
             <GitFork className="size-3" aria-hidden />
-            {task.subtaskDone}/{task.subtaskCount}
-          </span>
+            <span className="tabular-nums">
+              {task.subtaskDone}/{task.subtaskCount}
+            </span>
+            <ChevronDown className={cx('size-3 transition-transform duration-[var(--motion-fast)] motion-reduce:transition-none', subsOpen && 'rotate-180')} aria-hidden />
+          </button>
         ) : null}
         {on(BoardFeature.CHECKLISTS) ? <ChecklistBadge id={id} /> : null}
         {on(BoardFeature.MILESTONES) ? <MilestoneBadge id={id} /> : null}
@@ -242,6 +267,7 @@ export const TaskCard = memo(function TaskCard({
           </span>
         ) : null}
       </div>
+      {subsOpen && on(BoardFeature.SUBTASKS) && task.subtaskCount > 0 ? <CardSubtasks id={id} boardId={boardId} workspaceId={workspaceId} /> : null}
     </article>
   );
 
@@ -255,6 +281,67 @@ export const TaskCard = memo(function TaskCard({
     >
       {card}
     </TaskContextMenu>
+  );
+});
+
+/**
+ * The parent card's expanded subtasks (CBF-277): the loaded subtasks in board order, a compact
+ * row each (status glyph, key, title, assignee), a click opens the subtask. With a filter on, a
+ * subtask that matches stays bright and the rest dim — a parent kept by a matching subtask shows
+ * which one kept it. Mounted only while the card is open, so its subscriptions live with it.
+ */
+const CardSubtasks = memo(function CardSubtasks({ id, boardId, workspaceId }: { id: string; boardId: string; workspaceId: string }): ReactNode {
+  const kids = useBoards(useShallow((s) => subtaskIdsOf(s, boardId, id)));
+  const filter = useBoardsUi((s) => prefsOf(s, boardId).filter);
+  const ctx = useMatchCtx(boardId);
+  if (kids.length === 0) return null;
+  return (
+    <ul className="-mx-1 flex flex-col gap-px border-t border-line pb-0.5 pt-1" data-testid="card-subtasks-list" data-allow-small-target>
+      {kids.map((k) => (
+        <CardSubtaskRow key={k} id={k} boardId={boardId} workspaceId={workspaceId} filter={filter} ctx={ctx} />
+      ))}
+    </ul>
+  );
+});
+
+/** One subtask row of the expanded list: 28 px, opens the subtask; memo — reads its own task. */
+const CardSubtaskRow = memo(function CardSubtaskRow({ id, boardId, workspaceId, filter, ctx }: { id: string; boardId: string; workspaceId: string; filter: FilterState; ctx: MatchCtx }): ReactNode {
+  const task = useBoards((s) => s.tasks[id]);
+  const status = useBoards((s) => (task ? s.boards[boardId]?.statuses.find((x) => x.id === task.statusId) : undefined));
+  if (!task) return null;
+  const done = doneType(status?.type);
+  const matched = matchTask(task, filter, ctx);
+  const dimmed = filter.conds.length > 0 && !matched;
+  const assignee = task.assignees[0]?.userId ?? '';
+  const open = (e: MouseEvent): void => {
+    // The card underneath must not open too (the click stops at the row).
+    e.stopPropagation();
+    const ui = useBoardsUi.getState();
+    ui.clearSelection();
+    ui.setFocused(id);
+    ui.openTask(id);
+  };
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={open}
+        title={`${task.key} ${task.title}`}
+        data-tap-live
+        data-testid="card-subtask"
+        data-key={task.key}
+        data-matched={filter.conds.length > 0 ? matched || undefined : undefined}
+        className={cx(
+          'flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--radius-row)] px-1.5 text-left transition-opacity duration-[var(--motion-fast)] hover:bg-hover',
+          dimmed && 'opacity-45 hover:opacity-80',
+        )}
+      >
+        <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
+        <span className="shrink-0 text-caption tabular-nums text-muted">{task.key}</span>
+        <span className={cx('min-w-0 flex-1 truncate text-caption', done ? 'text-muted' : 'text-fg')}>{task.title}</span>
+        {assignee ? <MemberAvatar workspaceId={workspaceId} userId={assignee} size={18} /> : null}
+      </button>
+    </li>
   );
 });
 

@@ -1,9 +1,9 @@
-import { BoardStatusType, type BoardStatus, type Task } from '@calaba/protocol';
+import { BoardStatusType, TaskField, TaskOp, type BoardStatus, type Task } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_FILTER } from '../../lib/boards/filter';
+import { EMPTY_FILTER, type FilterState } from '../../lib/boards/filter';
 import type { BoardsData } from '../../lib/boards/reducers';
 import { migratePrefs } from '../../stores/boardsUi';
-import { columnTaskIds, columnsOf, kanbanColumns } from './model';
+import { columnTaskIds, columnsOf, kanbanColumns, matchingParents, subtaskIdsOf } from './model';
 
 const st = (id: string, type = BoardStatusType.UNSTARTED, position = 0): BoardStatus => ({ id, type, position }) as BoardStatus;
 const A = st('a', BoardStatusType.UNSTARTED, 1);
@@ -38,7 +38,7 @@ describe('«Скрывать пустые столбцы» (CBF-236): kanbanColu
 });
 
 describe('columnTaskIds: what makes a column empty', () => {
-  const task = (id: string, statusId: string, parentId = ''): Task => ({ id, statusId, parentId }) as Task;
+  const task = (id: string, statusId: string, parentId = ''): Task => ({ id, statusId, parentId, assignees: parentId ? [{ userId: 'u' }] : [] }) as Task;
   const s = {
     columns: { b1: { a: ['t1', 't2'], b: ['t3'], c: [] } },
     tasks: { t1: task('t1', 'a'), t2: task('t2', 'a'), t3: task('t3', 'b', 't1') },
@@ -48,8 +48,38 @@ describe('columnTaskIds: what makes a column empty', () => {
   it('counts the tasks of each status', () => {
     expect([A, B, C].map((x) => columnTaskIds(s, 'b1', x, p, ctx, false).length)).toEqual([2, 1, 0]);
   });
-  it('subtasks switched off: a column of subtasks only is empty', () => {
+  it('subtask cards are not drawn: a column of subtasks only is empty', () => {
     expect(columnTaskIds(s, 'b1', B, p, ctx, true)).toEqual([]);
+  });
+  // CBF-277: a parent whose subtask matches the filter counts like a matching one, in the column
+  // and for the drop index; the subtask itself stays out (it lives in the parent's card).
+  it('a parent kept by a matching subtask stays in its column', () => {
+    const mine: FilterState = { conds: [{ field: TaskField.ASSIGNEE, op: TaskOp.IS, values: ['u'] }], any: false };
+    const pm = { filter: mine, completion: 'all' as const };
+    const parents = matchingParents(s, 'b1', mine, ctx);
+    expect(parents).toEqual(['t1']);
+    expect(columnTaskIds(s, 'b1', A, pm, ctx, true, parents)).toEqual(['t1']);
+    expect(columnTaskIds(s, 'b1', B, pm, ctx, true, parents)).toEqual([]);
+  });
+  it('without a filter no parent is kept, the lists are as without the set', () => {
+    expect(matchingParents(s, 'b1', EMPTY_FILTER, ctx)).toEqual([]);
+    expect(columnTaskIds(s, 'b1', A, p, ctx, true, [])).toEqual(['t1', 't2']);
+  });
+});
+
+describe('subtaskIdsOf: the parent card\'s expanded list (CBF-277)', () => {
+  const task = (id: string, statusId: string, parentId = ''): Task => ({ id, statusId, parentId }) as Task;
+  const s = {
+    boards: { b1: { statuses: ALL } },
+    columns: { b1: { a: ['t1', 's2', 't2'], b: ['s1'], c: ['s3', 't3'] } },
+    tasks: { t1: task('t1', 'a'), t2: task('t2', 'a'), t3: task('t3', 'c'), s1: task('s1', 'b', 't1'), s2: task('s2', 'a', 't1'), s3: task('s3', 'c', 't1') },
+  } as unknown as BoardsData;
+  it('every loaded subtask in board order, whatever column it sits in', () => {
+    expect(subtaskIdsOf(s, 'b1', 't1')).toEqual(['s2', 's1', 's3']);
+  });
+  it('a parent without subtasks, an unknown board', () => {
+    expect(subtaskIdsOf(s, 'b1', 't2')).toEqual([]);
+    expect(subtaskIdsOf(s, 'nope', 't1')).toEqual([]);
   });
 });
 

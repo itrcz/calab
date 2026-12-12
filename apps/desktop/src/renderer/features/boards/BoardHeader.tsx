@@ -664,10 +664,11 @@ function DisplayMenu({ boardId, open, onOpenChange }: { boardId: string; open?: 
               {focusOff ? <span className="text-caption text-faint" data-testid="sort-focus-off">{t('boards.sortFocusOff')}</span> : null}
             </div>
           ) : null}
-          {subsOn && kind !== 'timeline' ? (
+          {/* CBF-277: the kanban keeps subtasks inside the parent card — the switch is the list's tree. */}
+          {subsOn && kind === 'list' ? (
             <div className="flex flex-col gap-2 border-t border-line pt-2">
               <Switch checked={subtasksShown(prefs)} onChange={(v) => set({ subtasks: v })} label={t('boards.showSubtasks')} />
-              {kind === 'list' && subtasksShown(prefs) ? (
+              {subtasksShown(prefs) ? (
                 <label className="flex items-center justify-between gap-3" data-testid="nesting">
                   <span className="text-muted">{t('boards.nesting.label')}</span>
                   <select className={sel} value={prefs.nesting ?? 'matching'} onChange={(e) => set({ nesting: e.target.value as Nesting })} data-testid="nesting-mode">

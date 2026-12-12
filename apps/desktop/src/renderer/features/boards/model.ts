@@ -122,13 +122,18 @@ export function columnsOf(b: Board | undefined, prefs: Pick<BoardPrefs, 'hidden'
 
 const EMPTY: readonly string[] = [];
 
-/** A status column after the filter (ids in board order); `noSubs`: «Показывать подзадачи» off. */
-export function visibleColumn(s: BoardsData, boardId: string, statusId: string, filter: FilterState, ctx: MatchCtx, noSubs = false): readonly string[] {
+/**
+ * A status column as the kanban shows it (ids in board order); `noSubs`: subtask cards are not
+ * drawn (CBF-277: the kanban keeps them inside the parent card); `parents` — the parents shown
+ * for a matching subtask's sake even though they do not match themselves.
+ */
+export function visibleColumn(s: BoardsData, boardId: string, statusId: string, filter: FilterState, ctx: MatchCtx, noSubs = false, parents?: readonly string[]): readonly string[] {
   const ids = s.columns[boardId]?.[statusId] ?? EMPTY;
   if (filter.conds.length === 0 && !noSubs) return ids;
   return ids.filter((id) => {
     const t = s.tasks[id];
-    return !!t && !(noSubs && t.parentId) && matchTask(t, filter, ctx);
+    if (!t || (noSubs && t.parentId)) return false;
+    return matchTask(t, filter, ctx) || (!t.parentId && parents?.includes(id) === true);
   });
 }
 
@@ -136,8 +141,8 @@ export function visibleColumn(s: BoardsData, boardId: string, statusId: string, 
  * The task ids of a status column as the kanban shows them (before the sort): the filter, the
  * subtask switch and, for a done column, the «Завершённые за день / неделю / месяц» window (CBF-229).
  */
-export function columnTaskIds(s: BoardsData, boardId: string, status: Pick<BoardStatus, 'id' | 'type'>, prefs: Pick<BoardPrefs, 'filter' | 'completion'>, ctx: MatchCtx, noSubs: boolean): readonly string[] {
-  const list = visibleColumn(s, boardId, status.id, prefs.filter, ctx, noSubs);
+export function columnTaskIds(s: BoardsData, boardId: string, status: Pick<BoardStatus, 'id' | 'type'>, prefs: Pick<BoardPrefs, 'filter' | 'completion'>, ctx: MatchCtx, noSubs: boolean, parents?: readonly string[]): readonly string[] {
+  const list = visibleColumn(s, boardId, status.id, prefs.filter, ctx, noSubs, parents);
   if (!isRecentCompletion(prefs.completion) || !doneType(status.type)) return list;
   const now = Date.now();
   return list.filter((id) => {
@@ -158,6 +163,41 @@ export function kanbanColumns(shown: readonly BoardStatus[], filled: ReadonlySet
   const full = shown.filter((s) => filled.has(s.id));
   if (full.length === 0) return shown;
   return dragging ? [...full, ...shown.filter((s) => !filled.has(s.id))] : full;
+}
+
+const NO_PARENTS: readonly string[] = [];
+
+/**
+ * Parents whose loaded subtask matches the filter (CBF-277): the kanban keeps such a parent on
+ * the board even though the parent itself does not match — the subtask lives in the parent's
+ * expanded list and is highlighted there. Empty without a filter; the subtask may sit in any
+ * column (a hidden one included — the parent's list shows its subtasks regardless). Sorted, so a
+ * store selector (useShallow) keeps the array stable while nothing moved.
+ */
+export function matchingParents(s: BoardsData, boardId: string, filter: FilterState, ctx: MatchCtx): readonly string[] {
+  if (filter.conds.length === 0) return NO_PARENTS;
+  const out = new Set<string>();
+  for (const ids of Object.values(s.columns[boardId] ?? {})) {
+    for (const id of ids) {
+      const t = s.tasks[id];
+      if (t?.parentId && matchTask(t, filter, ctx)) out.add(t.parentId);
+    }
+  }
+  return out.size ? [...out].sort() : NO_PARENTS;
+}
+
+/**
+ * The loaded subtasks of a parent (any status, board order) — the parent card's expanded list
+ * (CBF-277). Pure: used inside a store selector (useShallow over the id list).
+ */
+export function subtaskIdsOf(s: BoardsData, boardId: string, parentId: string): readonly string[] {
+  const out: string[] = [];
+  for (const st of sortedStatuses(s.boards[boardId])) {
+    for (const id of s.columns[boardId]?.[st.id] ?? EMPTY) {
+      if (s.tasks[id]?.parentId === parentId) out.push(id);
+    }
+  }
+  return out;
 }
 
 /** Every visible task of the board (list view, keyboard navigation), status by status. */

@@ -6,7 +6,7 @@ import { create } from '@bufbuild/protobuf';
 import { AiState, BoardProjectStatus, BoardTemplate, BoardStatusType, FormerMemberReason, PERMISSION_BITS, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, RoomRecordingState, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
 import { ts } from '../e2e-support/fixtures';
 import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
-import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedTaskDocs, seedTaskFiles, seedTaskPrs, seedViaMcp, settle } from './harness';
+import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedSubtasks, seedTaskDocs, seedTaskFiles, seedTaskPrs, seedViaMcp, settle } from './harness';
 import { seedDay } from './calendarWeb';
 
 /**
@@ -2270,6 +2270,21 @@ test('m-boards-kanban', async ({ page }) => {
   await expect(kanban.getByTestId('kanban-column').first()).toBeVisible();
   await expect(kanban).toHaveCSS('scroll-snap-type', /x mandatory/);
   await checkpoint(page, 'm-boards-kanban');
+  // CBF-277: subtask cards are not drawn on the phone either; the parent card's chip unfolds the
+  // list (the card is otherwise one tap target — the chip and the rows stay live) and a row opens
+  // the subtask. CAL-3 gets two more subtasks (three in total, one done): the chip «1/3».
+  seedSubtasks(mock);
+  const cal3 = kanban.getByTestId('task-card').filter({ hasText: 'CAL-3' });
+  await cal3.scrollIntoViewIfNeeded();
+  await expect(cal3.getByTestId('card-subtasks')).toContainText('1/3');
+  await cal3.getByTestId('card-subtasks').tap();
+  const subs = cal3.getByTestId('card-subtasks-list');
+  await expect(subs.getByTestId('card-subtask')).toHaveCount(3);
+  await checkpoint(page, 'm-boards-kanban-subtasks', { axe: false }); // dimmed chips behind the open card, the #373 debt
+  await subs.getByTestId('card-subtask').first().tap();
+  await expect(page.getByTestId('task-panel').getByTestId('subtask-of')).toContainText('CAL-3');
+  await page.getByTestId('task-close').tap();
+  await expect(page.getByTestId('task-panel')).toHaveCount(0);
   // A long press on a card: the task menu; no drag starts, the task does not open.
   await longPress(kanban.getByTestId('task-card').first());
   await expect(page.getByTestId('task-context-menu')).toBeVisible();

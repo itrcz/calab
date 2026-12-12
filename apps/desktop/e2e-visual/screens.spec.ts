@@ -8,7 +8,7 @@ import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY
 import { MEMBER_BOARD_BITS } from '../e2e-support/mock-boards';
 import { encodePng } from '../e2e-support/png';
 import { expect, test } from './app';
-import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedStatusSpans, seedTaskDocs, seedTaskFiles, seedTaskPrs, seedViaMcp, settle } from './harness';
+import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedStatusSpans, seedSubtasks, seedTaskDocs, seedTaskFiles, seedTaskPrs, seedViaMcp, settle } from './harness';
 import { DAY, seedDay } from './calendarWeb';
 import { startPublisher } from './publisher';
 
@@ -5360,6 +5360,42 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await expect(win.getByTestId('task-card').filter({ hasText: 'Карточки задач' })).toBeVisible();
   await expectAssigneeStacks(win);
   await checkpoint(shot, 'boards-kanban-assignees', { axe: false });
+
+  // CBF-277: subtask cards are not drawn; the parent card holds them behind its counter chip.
+  // CAL-3 gets two more subtasks (three in total, one done) — the chip «1/3», folded by default.
+  seedSubtasks(mock);
+  const cal3 = win.getByTestId('task-card').filter({ hasText: 'CAL-3' });
+  await expect(cal3.getByTestId('card-subtasks')).toContainText('1/3');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-kanban-subtasks', { axe: false });
+  // The chip unfolds the list inside the card; a row opens the subtask, the parent stays closed.
+  await cal3.getByTestId('card-subtasks').click();
+  const subs = cal3.getByTestId('card-subtasks-list');
+  await expect(subs.getByTestId('card-subtask')).toHaveCount(3);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-kanban-subtasks-open', { axe: false });
+  await subs.getByTestId('card-subtask').first().click();
+  await expect(win.getByTestId('task-panel')).toBeVisible();
+  await expect(win.getByTestId('task-panel').getByTestId('subtask-of')).toContainText('CAL-3');
+  await win.getByTestId('task-close').click();
+  await expect(win.getByTestId('task-panel')).toHaveCount(0);
+  // A filter only a subtask matches keeps the parent on the board (Вера is on one of them, not on CAL-3 itself):
+  // the matching row stays bright in the open list, the rest dim.
+  await win.getByTestId('filter-button').click();
+  await win.getByTestId('filter-fields').getByRole('option', { name: 'Исполнитель' }).click();
+  await win.getByTestId('filter-values').getByRole('option', { name: /Вера/ }).click();
+  await win.keyboard.press('Escape');
+  await expect(win.getByTestId('filter-chip')).toHaveCount(1);
+  await expect(win.getByTestId('task-card')).toHaveCount(2); // CAL-4 (her task) and CAL-3 (kept by the subtask)
+  await expect(cal3.getByTestId('card-subtasks-list').getByTestId('card-subtask')).toHaveCount(3);
+  await expect(cal3.getByTestId('card-subtasks-list').getByTestId('card-subtask').filter({ hasText: 'Собрать логи' })).toHaveAttribute('data-matched', 'true');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-kanban-subtasks-filter', { axe: false });
+  await win.getByTestId('filter-chip').getByTestId('filter-chip-remove').click();
+  await expect(win.getByTestId('filter-chip')).toHaveCount(0);
+  // Folded again before the rest of the run (the column heights must not carry over).
+  await cal3.getByTestId('card-subtasks').click();
+  await expect(cal3.getByTestId('card-subtasks-list')).toHaveCount(0);
 
   // CBF-167: I am an approver of CAL-6 and have voted «за» (1/2): the tag is outlined green, no fill, no ✓.
   const reviewTag = win.getByTestId('task-card').filter({ hasText: 'Ревью: права досок' }).getByTestId('approval-badge');

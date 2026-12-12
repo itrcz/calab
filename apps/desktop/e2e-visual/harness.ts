@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { create } from '@bufbuild/protobuf';
 import { TimestampSchema } from '@bufbuild/protobuf/wkt';
-import { FileMetaSchema, GitProvider, TaskActivitySchema, TaskAssigneeSchema, TaskGitLinkKind, TaskGitLinkSchema, TaskGitLinkState, TaskNoticeKind, TaskReleaseSchema } from '@calaba/protocol';
+import { FileMetaSchema, GitProvider, TaskActivitySchema, TaskAssigneeSchema, TaskGitLinkKind, TaskGitLinkSchema, TaskGitLinkState, TaskNoticeKind, TaskPriority, TaskReleaseSchema } from '@calaba/protocol';
 import AxeBuilder from '@axe-core/playwright';
 import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { IDS, startMockServer, type MockServer } from '../e2e-support/mock-server';
@@ -385,6 +385,35 @@ export function seedAssigneeCounts(mock: MockServer): void {
   set('CAL-1', [u.anna]);
   set('CAL-2', [u.anna, u.boris]);
   set('CAL-4', [u.anna, u.boris, u.vera, u.grigory, u.dina]);
+}
+
+/**
+ * CBF-277: CAL-3 gets two more subtasks — three in total, one done («1/3» on the card), one of
+ * them Вера's, so a filter by her keeps the parent through the subtask. Call after open(): it
+ * resets the mock; `afterTaskId` '' puts the new ones after the seed's CAL-5.
+ */
+export function seedSubtasks(mock: MockServer): void {
+  const cal3 = mock.boards.taskByKey('CAL-3');
+  if (!cal3) throw new Error('no CAL-3');
+  const board = [...mock.boards.boards.values()].find((r) => r.board.id === cal3.task.boardId);
+  const st = (name: string): string => board?.board.statuses.find((s) => s.name === name)?.id ?? '';
+  const sub = (title: string, statusId: string, userId?: string): void =>
+    void mock.boards.createTask(cal3.task.boardId, IDS.users.anna, {
+      title,
+      description: '',
+      statusId,
+      priority: TaskPriority.NONE,
+      assignees: userId ? [{ userId, isLead: true, note: '' }] : [],
+      labelIds: [],
+      startOn: '',
+      dueOn: '',
+      estimate: 0,
+      parentId: cal3.task.id,
+      milestoneId: '',
+      afterTaskId: '',
+    });
+  sub('Собрать логи колонок', st('Todo'), IDS.users.vera);
+  sub('Проверить на macOS', st('Готово'), IDS.users.boris);
 }
 
 /**

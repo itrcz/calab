@@ -18,10 +18,10 @@ import { wheelToScrollX } from '../../lib/boards/wheelX';
 import { createStatus, deleteStatus, gateText, moveStatus, moveTask, updateStatus } from '../../services/boards';
 import { taskPermsOf, useBoards } from '../../stores/boards';
 import { myUserId } from '../../stores/session';
-import { prefsOf, subtasksShown, useBoardsUi, type BoardPrefs } from '../../stores/boardsUi';
+import { prefsOf, useBoardsUi, type BoardPrefs } from '../../stores/boardsUi';
 import { toast } from '../../stores/toasts';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
-import { columnsOf, columnTaskIds, hasBit, kanbanColumns, mayEditBoardItems, visibleColumn, CREATE_TASKS } from './model';
+import { columnsOf, columnTaskIds, hasBit, kanbanColumns, matchingParents, mayEditBoardItems, visibleColumn, CREATE_TASKS } from './model';
 import { PointsBadge } from './PointsBadge';
 import { TaskCard } from './TaskCard';
 import { sortColumnIds } from './columnSort';
@@ -69,8 +69,10 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
   const ctx = useMatchCtx(boardId);
   const mobile = useMobile();
   const disabled = useDisabledFeatures(boardId);
-  // «Показывать подзадачи» off: cards of subtasks are not shown (SUBTASKS off: the pref is ignored).
-  const noSubs = featureOn(disabled, BoardFeature.SUBTASKS) && !subtasksShown(prefs);
+  // CBF-277: subtask cards are not drawn at all (they expand inside the parent card); a parent
+  // whose subtask matches the filter stays for the subtask's sake. SUBTASKS off: plain cards.
+  const noSubs = featureOn(disabled, BoardFeature.SUBTASKS);
+  const subParents = useBoards(useShallow((s) => (noSubs ? matchingParents(s, boardId, prefs.filter, ctx) : NO_IDS)));
   // A non-manual view sort orders the columns: cards keep status drag, but no in-column reorder.
   const sort = sortOn(prefs.sort, disabled) ? prefs.sort : 'manual';
   const sorted = sort !== 'manual';
@@ -92,7 +94,7 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
     useShallow((s) => {
       if (!hideEmpty) return NO_IDS;
       const p = { filter: prefs.filter, completion: prefs.completion };
-      return cols.shown.filter((st) => columnTaskIds(s, boardId, st, p, ctx, noSubs).length > 0).map((st) => st.id);
+      return cols.shown.filter((st) => columnTaskIds(s, boardId, st, p, ctx, noSubs, subParents).length > 0).map((st) => st.id);
     }),
   );
   const cardDragging = drag?.kind === 'card';
@@ -140,11 +142,12 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
 
   const dropCard = (id: string, tgt: CardTarget): void => {
     const s = useBoards.getState();
-    const p = prefsOf(useBoardsUi.getState(), boardId);
-    const f = p.filter;
-    // Read at drop time (the drag effect keeps its first closure).
-    const ns = featureOn(s.boards[boardId]?.disabledFeatures, BoardFeature.SUBTASKS) && !subtasksShown(p);
-    const visible = visibleColumn(s, boardId, tgt.statusId, f, ctx, ns).filter((x) => x !== id);
+    const f = prefsOf(useBoardsUi.getState(), boardId).filter;
+    // Read at drop time (the drag effect keeps its first closure). CBF-277: subtask cards are not
+    // drawn; a parent kept by a matching subtask counts for the drop index like a matching one.
+    const ns = featureOn(s.boards[boardId]?.disabledFeatures, BoardFeature.SUBTASKS);
+    const parents = matchingParents(s, boardId, f, ctx);
+    const visible = visibleColumn(s, boardId, tgt.statusId, f, ctx, ns, parents).filter((x) => x !== id);
     const afterId = visible[tgt.index - 1] ?? '';
     const beforeId = visible[tgt.index] ?? '';
     const task = s.tasks[id];
@@ -155,7 +158,7 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
     }
     // Dropped where it was: nothing to send.
     if (task.statusId === tgt.statusId) {
-      const all = visibleColumn(s, boardId, tgt.statusId, f, ctx, ns);
+      const all = visibleColumn(s, boardId, tgt.statusId, f, ctx, ns, parents);
       const at = all.indexOf(id);
       if (at >= 0 && (all[at - 1] ?? '') === afterId && (all[at + 1] ?? '') === beforeId) return;
     }
@@ -346,6 +349,7 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
           status={s}
           filter={prefs.filter}
           noSubs={noSubs}
+          subParents={subParents}
           sort={sort}
           ctx={ctx}
           manage={manage}
@@ -361,7 +365,7 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
       ))}
       {sorted ? <SortHint /> : null}
       {manage ? <AddColumn boardId={boardId} /> : null}
-      {cols.hidden.length ? <HiddenColumns boardId={boardId} list={cols.hidden} filter={prefs.filter} noSubs={noSubs} ctx={ctx} /> : null}
+      {cols.hidden.length ? <HiddenColumns boardId={boardId} list={cols.hidden} filter={prefs.filter} noSubs={noSubs} subParents={subParents} ctx={ctx} /> : null}
       {colLine !== null && colTarget !== null ? <div aria-hidden className="pointer-events-none absolute inset-y-3 z-10 w-0.5 rounded-full bg-accent" style={{ left: colLine }} data-testid="column-drop-line" /> : null}
       {drag
         ? createPortal(
@@ -414,6 +418,7 @@ const KanbanColumn = memo(function KanbanColumn({
   status,
   filter,
   noSubs,
+  subParents,
   sort,
   ctx,
   manage,
@@ -431,6 +436,8 @@ const KanbanColumn = memo(function KanbanColumn({
   status: BoardStatus;
   filter: FilterState;
   noSubs: boolean;
+  /** Parents kept by a matching subtask (CBF-277); empty without a filter. */
+  subParents: readonly string[];
   sort: BoardPrefs['sort'];
   ctx: MatchCtx;
   manage: boolean;
@@ -447,7 +454,7 @@ const KanbanColumn = memo(function KanbanColumn({
   const completion = useBoardsUi((s) => prefsOf(s, boardId).completion);
   const ids = useBoards(
     useShallow((s) => {
-      const list = columnTaskIds(s, boardId, status, { filter, completion }, ctx, noSubs);
+      const list = columnTaskIds(s, boardId, status, { filter, completion }, ctx, noSubs, subParents);
       return sortColumnIds(list, s.tasks, sort);
     }),
   );
@@ -739,7 +746,7 @@ function AddColumn({ boardId }: { boardId: string }): ReactNode {
 }
 
 /** «Скрытые» (Linear): hidden columns with their counts; a click shows the column again. */
-function HiddenColumns({ boardId, list, filter, noSubs, ctx }: { boardId: string; list: BoardStatus[]; filter: FilterState; noSubs: boolean; ctx: MatchCtx }): ReactNode {
+function HiddenColumns({ boardId, list, filter, noSubs, subParents, ctx }: { boardId: string; list: BoardStatus[]; filter: FilterState; noSubs: boolean; subParents: readonly string[]; ctx: MatchCtx }): ReactNode {
   const [open, setOpen] = useState(true);
   return (
     <div className="flex w-[220px] shrink-0 flex-col gap-1.5 pt-1" data-testid="hidden-columns">
@@ -748,16 +755,16 @@ function HiddenColumns({ boardId, list, filter, noSubs, ctx }: { boardId: string
         {t('boards.hiddenColumns')}
       </button>
       {open
-        ? list.map((s) => <HiddenColumn key={s.id} boardId={boardId} status={s} filter={filter} noSubs={noSubs} ctx={ctx} />)
+        ? list.map((s) => <HiddenColumn key={s.id} boardId={boardId} status={s} filter={filter} noSubs={noSubs} subParents={subParents} ctx={ctx} />)
         : null}
     </div>
   );
 }
 
-function HiddenColumn({ boardId, status, filter, noSubs, ctx }: { boardId: string; status: BoardStatus; filter: FilterState; noSubs: boolean; ctx: MatchCtx }): ReactNode {
+function HiddenColumn({ boardId, status, filter, noSubs, subParents, ctx }: { boardId: string; status: BoardStatus; filter: FilterState; noSubs: boolean; subParents: readonly string[]; ctx: MatchCtx }): ReactNode {
   const completion = useBoardsUi((s) => prefsOf(s, boardId).completion);
   // The same recency window as the column itself, so the strip's count matches its cards.
-  const n = useBoards((s) => columnTaskIds(s, boardId, status, { filter, completion }, ctx, noSubs).length);
+  const n = useBoards((s) => columnTaskIds(s, boardId, status, { filter, completion }, ctx, noSubs, subParents).length);
   const show = (): void => {
     const p = prefsOf(useBoardsUi.getState(), boardId);
     // A column hidden by the completion filter: showing it switches the filter to «Все».
