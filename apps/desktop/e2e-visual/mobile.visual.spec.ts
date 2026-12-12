@@ -3778,11 +3778,9 @@ test('m-wiki-root', async ({ page }) => {
   await expect(root.getByTestId('phone-wiki-row')).toHaveCount(3);
   await expect(root.getByTestId('phone-wiki-row').first()).toContainText('Справочник команды');
   await checkpoint(page, 'm-wiki-root');
-  await root.getByTestId('phone-wiki-more').tap();
-  await expect(page.getByTestId('phone-wiki-more-menu')).toBeVisible();
-  await checkpoint(page, 'm-wiki-root-menu', { snapshot: false });
   // CBF-304: the «+» offers the workspace's templates above «Новая страница»; the copy opens
-  // with the template's document (and no badge — the copy is an ordinary page).
+  // with the template's document (and no badge — the copy is an ordinary page). Before the
+  // «⋯» menu: an open menu would swallow the tap and just close.
   await root.getByTestId('phone-wiki-create').tap();
   const create = page.getByTestId('phone-wiki-create-menu');
   await expect(create.getByTestId('wiki-template-row')).toHaveCount(2);
@@ -3793,6 +3791,11 @@ test('m-wiki-root', async ({ page }) => {
   await expect(screen.getByTestId('wiki-title')).toHaveValue('Копия «Протокол встречи»');
   await expect(screen.locator('.wiki-prose')).toContainText('Повестка');
   await checkpoint(page, 'm-wiki-template-copy');
+  await page.getByTestId('phone-back').first().tap();
+  await expect(root.getByTestId('phone-wiki-row')).toHaveCount(4); // the copy joined the root
+  await root.getByTestId('phone-wiki-more').tap();
+  await expect(page.getByTestId('phone-wiki-more-menu')).toBeVisible();
+  await checkpoint(page, 'm-wiki-root-menu', { snapshot: false });
 });
 
 test('m-wiki-page', async ({ page }) => {
