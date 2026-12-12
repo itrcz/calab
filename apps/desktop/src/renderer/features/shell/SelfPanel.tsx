@@ -54,7 +54,7 @@ export function SelfPanel(): ReactNode {
       <StatusMenu>
         <button
           type="button"
-          aria-label={`${t('shell.profile')}: ${user.displayName}, ${statusName}`}
+          aria-label={`${t('shell.profile')}: ${user.displayName}, ${inVoice ? t('shell.inVoiceStatus') : custom || statusName}`}
           className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-card)] px-1 text-left transition-colors duration-[var(--motion-fast)] hover:bg-hover data-[state=open]:bg-active"
         >
           {/* A flex box, not an inline span: no line-box descender space pushing the avatar up. */}
@@ -65,6 +65,10 @@ export function SelfPanel(): ReactNode {
             <span className="fade-end block overflow-hidden whitespace-nowrap text-[14px] font-semibold leading-[18px] text-fg" title={user.displayName}>
               {user.displayName}
             </span>
+            {/* A whitespace node between the lines: the label-in-name check (axe) joins the
+                button's text nodes without separators, and the aria-label's words must cover
+                what is read — this space keeps «Смирнова» and «В» apart. Collapses in layout. */}
+            {' '}
             {/* Secondary line: a long status fades out at the right edge (Discord) instead of «…»
                 in the middle of its meaning; the row is full width, so short text is untouched. */}
             <span className="fade-end flex min-w-0 items-center gap-1 text-[13px] leading-[18px] text-muted" title={second}>

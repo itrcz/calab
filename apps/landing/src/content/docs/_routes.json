@@ -501,6 +501,7 @@
 {"method":"POST","path":"/api/rooms/{id}/recording/stop","decision":"allow","group":"rooms"},
 {"method":"DELETE","path":"/api/rooms/{id}/recordings/{rid}","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/rooms/{id}/recordings/{rid}/recheck","decision":"allow","group":"rooms"},
+{"method":"POST","path":"/api/rooms/{id}/recordings/{rid}/retranscribe","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/rooms/{id}/recordings/{rid}/reupload","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/rooms/{id}/restore","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/rooms/{id}/sounds/play","decision":"allow","group":"rooms"},

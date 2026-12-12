@@ -56,17 +56,18 @@ var blocked = map[string]scope{
 	// check the suspension themselves
 	"POST /api/workspaces/{id}/achievements": scopeWorkspace,
 	// voice, streams, cameras, recording
-	"POST /api/rooms/{id}/join":                        scopeRoom,
-	"POST /api/rooms/{id}/voice/{userId}/move":         scopeRoom,
-	"POST /api/rooms/{id}/stream/request":              scopeRoom,
-	"POST /api/rooms/{id}/camera/request":              scopeRoom,
-	"POST /api/rooms/{id}/sounds/play":                 scopeRoom,
-	"POST /api/rooms/{id}/voice/{userId}/allow-camera": scopeRoom,
-	"POST /api/rooms/{id}/recording/start":             scopeRoom,
-	"POST /api/rooms/{id}/calls":                       scopeRoom, // telephony (ADR-0046)
-	"POST /api/workspaces/{id}/sip/test":               scopeWorkspace,
-	"POST /api/rooms/{id}/recordings/{rid}/recheck":    scopeRoom,
-	"POST /api/rooms/{id}/recordings/{rid}/reupload":   scopeRoom,
+	"POST /api/rooms/{id}/join":                          scopeRoom,
+	"POST /api/rooms/{id}/voice/{userId}/move":           scopeRoom,
+	"POST /api/rooms/{id}/stream/request":                scopeRoom,
+	"POST /api/rooms/{id}/camera/request":                scopeRoom,
+	"POST /api/rooms/{id}/sounds/play":                   scopeRoom,
+	"POST /api/rooms/{id}/voice/{userId}/allow-camera":   scopeRoom,
+	"POST /api/rooms/{id}/recording/start":               scopeRoom,
+	"POST /api/rooms/{id}/calls":                         scopeRoom, // telephony (ADR-0046)
+	"POST /api/workspaces/{id}/sip/test":                 scopeWorkspace,
+	"POST /api/rooms/{id}/recordings/{rid}/recheck":      scopeRoom,
+	"POST /api/rooms/{id}/recordings/{rid}/retranscribe": scopeRoom,
+	"POST /api/rooms/{id}/recordings/{rid}/reupload":     scopeRoom,
 	// invitations and joining
 	"POST /api/rooms/{id}/invites":            scopeRoom,
 	"POST /api/workspaces/{id}/invites":       scopeWorkspace,

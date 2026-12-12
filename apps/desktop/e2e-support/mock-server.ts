@@ -8430,6 +8430,23 @@ class MockImpl {
       });
     }
 
+    // «Перезапустить транскрибацию и саммари» (CBF-280): DONE with its audio kept, or FAILED
+    // after the file reached GPTunneL while our copy is here → UPLOADING (a new recording in
+    // GPTunneL); the card follows the re-run by MESSAGE_UPDATE.
+    this.route('POST', '/api/rooms/:id/recordings/:rid/retranscribe', (c) => {
+      const { room } = this.recordingRoom(c);
+      const msg = (s().messages.get(room.id) ?? []).find((m) => m.system?.payload.case === 'recording' && m.system.payload.value.recordingId === c.params[1]);
+      const p = msg?.system?.payload;
+      if (!msg || p?.case !== 'recording') throw notFound('recording not found');
+      const card = p.value;
+      const busy = card.status === RecordingStatus.RECORDING || card.status === RecordingStatus.UPLOADING || card.status === RecordingStatus.PROCESSING;
+      const noAudio = (card.status === RecordingStatus.DONE && !card.audioUntil) || (card.status === RecordingStatus.FAILED && (card.notUploaded || card.fileGone));
+      if (busy) throw conflict('the recording is still being processed');
+      if (noAudio) throw new HttpError(409, ErrorCode.FILE_GONE, 'no audio left to send');
+      this.updateRecordingCard(msg.id, { status: RecordingStatus.UPLOADING, error: '' });
+      sendMsg(c.res, 200, RetryRecordingResponseSchema, { recording: card });
+    });
+
     // The transcript kept on the server (docs/09 #47): VIEW_ROOM; 404 without one.
     this.route('GET', '/api/rooms/:id/recordings/:rid/transcript', (c) => {
       const room = this.roomFor(c.params[0] ?? '', this.uid(c));

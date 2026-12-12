@@ -256,6 +256,35 @@ export function retryActions(card: Pick<RecordingCard, 'status' | 'notUploaded' 
 }
 
 /**
+ * «Перезапустить транскрибацию и саммари» (CBF-280): a DONE card whose audio is still kept (the
+ * re-run sends that attachment), or a FAILED one that reached GPTunneL while our copy of the
+ * audio is here (not_uploaded = false, file_gone = false) — a re-run is a new upload there, so
+ * it needs the audio. The rights are checked apart (as for «Удалить запись»); the server
+ * rechecks both.
+ */
+export function mayRetranscribe(card: Pick<RecordingCard, 'status' | 'notUploaded' | 'fileGone' | 'audioUntil' | 'deletedAt'>): boolean {
+  if (card.deletedAt) return false;
+  if (card.status === RecordingStatus.DONE) return !!card.audioUntil;
+  return card.status === RecordingStatus.FAILED && !card.notUploaded && !card.fileGone;
+}
+
+/**
+ * A refused re-run → an info toast text (the card is refreshed by the server at the same time);
+ * null = not a known refusal (a generic error toast; NOT_PAIRED is handled like start).
+ */
+export function retranscribeRefusalKey(code: string): MessageKey | null {
+  switch (code) {
+    case 'ERROR_CODE_FILE_GONE':
+      return 'rec.retry.fileGone';
+    case 'ERROR_CODE_CONFLICT':
+    case 'ERROR_CODE_NOT_FOUND':
+      return 'rec.retranscribe.busy';
+    default:
+      return null;
+  }
+}
+
+/**
  * A refused retry → an info toast text (the card is refreshed by the server at the same time);
  * null = not a known refusal (a generic error toast; NOT_PAIRED is handled like start).
  */

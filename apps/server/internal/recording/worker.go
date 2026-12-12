@@ -377,7 +377,7 @@ func (s *Service) upload(ctx context.Context, rec sqlc.RoomRecording) {
 		s.fail(ctx, rec, "not_paired")
 		return
 	}
-	f, size, err := s.store.open(ctx, rec.File)
+	f, size, err := s.openUploadAudio(ctx, rec) // the kept attachment of a re-run (CBF-280), else the file
 	if errors.Is(err, errUnavailable) {
 		s.retry(ctx, rec, err)
 		return

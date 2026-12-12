@@ -146,11 +146,13 @@ export function Avatar({
       ) : (
         <span
           data-speaking={outsetSpeaking}
-          className={cx(!ringInside && 'speak-ring', 'grid size-full place-items-center rounded-full font-semibold text-white', former && 'grayscale')}
-          style={{ background: avatarColor(userId), fontSize: Math.round(size * 0.42) }}
-        >
-          {(name.trim()[0] ?? '?').toUpperCase()}
-        </span>
+          aria-hidden
+          // The initial is CSS content, not a text node: the label-in-name rule (axe) joins the
+          // visible text nodes of a labelled button without separators, so a text initial merged
+          // the first two words of every such button («ААнна Смирнова») and broke its label.
+          className={cx(!ringInside && 'speak-ring', 'avatar-initial grid size-full place-items-center rounded-full font-semibold text-white', former && 'grayscale')}
+          style={{ background: avatarColor(userId), fontSize: Math.round(size * 0.42), '--initial': `'${(name.trim()[0] ?? '?').toUpperCase()}'` } as CSSProperties}
+        />
       )}
       {former ? <FormerGlyph size={size} ring={ring} /> : null}
       {!former && (presence || status !== undefined) ? <PresenceDot status={status ?? stored} size={size} ring={ring} /> : null}
