@@ -661,15 +661,15 @@ var identityRoutes = map[string]identityScope{
 	"POST /api/wiki/pages/{id}/comments/{cid}/resolve":   scopeWikiPage,
 	"POST /api/wiki/pages/{id}/comments/{cid}/unresolve": scopeWikiPage,
 	// CBF-303: the page's subscriptions and its read mark.
-	"GET /api/wiki/pages/{id}/subscribers":               scopeWikiPage,
-	"PUT /api/wiki/pages/{id}/subscribers/{uid}":         scopeWikiPage,
-	"DELETE /api/wiki/pages/{id}/subscribers/{uid}":      scopeWikiPage,
-	"PUT /api/wiki/pages/{id}/read":                      scopeWikiPage,
-	"GET /api/wiki/pages/{id}/sync":                      scopePublic,
-	"GET /api/public/wiki/{code}":                        scopePublic,
-	"GET /api/public/wiki/{code}/state":                  scopePublic,
-	"GET /api/public/wiki/{code}/files/{fileId}":         scopePublic,
-	"GET /api/public/wiki/{code}/comments":               scopePublic, // CBF-302: anonymous, the link is the credential
+	"GET /api/wiki/pages/{id}/subscribers":          scopeWikiPage,
+	"PUT /api/wiki/pages/{id}/subscribers/{uid}":    scopeWikiPage,
+	"DELETE /api/wiki/pages/{id}/subscribers/{uid}": scopeWikiPage,
+	"PUT /api/wiki/pages/{id}/read":                 scopeWikiPage,
+	"GET /api/wiki/pages/{id}/sync":                 scopePublic,
+	"GET /api/public/wiki/{code}":                   scopePublic,
+	"GET /api/public/wiki/{code}/state":             scopePublic,
+	"GET /api/public/wiki/{code}/files/{fileId}":    scopePublic,
+	"GET /api/public/wiki/{code}/comments":          scopePublic, // CBF-302: anonymous, the link is the credential
 	// Canvas (ADR-0126 §7). The sync socket authenticates in-band like the Wiki's.
 	"GET /api/workspaces/{id}/canvas/items":        scopeWorkspace,
 	"POST /api/workspaces/{id}/canvas/items":       scopeWorkspace,
