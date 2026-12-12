@@ -3873,7 +3873,7 @@ test('m-wiki-comment-new', async ({ page }) => {
   await bar.getByTestId('wiki-tool-comment').tap();
   const draft = page.getByTestId('wiki-comment-sheet');
   await expect(draft).toBeVisible();
-  await checkpoint(page, 'm-wiki-comment-new');
+  await checkpoint(page, 'm-wiki-comment-new', { keyboard: true });
 });
 
 test('m-wiki-toolbar', async ({ page }) => {
