@@ -7,7 +7,8 @@ import { checkpoint, joinVoice } from './harness';
  * «Поделиться» dialog. Fixture (e2e-support mock-server seedWiki): «Команда Calab» —
  * «Справочник команды» (cover, 📘, headings, checklist, quote, code, table; «Онбординг»,
  * «Процессы», «Глоссарий» inside), «Встречи», «Черновики» (restricted, Борис — правка); two pages
- * in the trash. Projects `wiki-dark-960` (all three) and `wiki-light-960` (`wiki-page` only);
+ * in the trash. Projects `wiki-dark-960` and `wiki-light-960` (the `wiki-page` test, with the
+ * subscription bell); the rest are dark-only;
  * run with -g:
  *
  *   CALABA_VISUAL_MOCK_PORT=4319 MOCK_LIVEKIT_ROOM_PREFIX=wiki_ \
@@ -29,6 +30,21 @@ test('wiki-page', async ({ open, win, shot }) => {
   await expect(win.getByTestId('wiki-node')).toHaveCount(6);
   await win.mouse.move(5, 5);
   await checkpoint(shot, 'wiki-page');
+
+  // CBF-303: the subscription bell and its popover. The signed-in Анна created the handbook, so
+  // she is subscribed: the popover lists her and Борис with «Отписаться»; unsubscribing flips the
+  // button to «Подписаться» and drops her chip.
+  await win.getByTestId('wiki-subs-bell').click();
+  await expect(win.getByTestId('wiki-subs')).toBeVisible();
+  await expect(win.getByTestId('wiki-subs-chip')).toHaveCount(2);
+  await checkpoint(shot, 'wiki-subs');
+  await win.getByTestId('wiki-subs-off').click();
+  await expect(win.getByTestId('wiki-subs-on')).toBeVisible();
+  await expect(win.getByTestId('wiki-subs-chip')).toHaveCount(1);
+  await checkpoint(shot, 'wiki-subs-off');
+  await win.getByTestId('wiki-subs-on').click();
+  await expect(win.getByTestId('wiki-subs-off')).toBeVisible();
+  await win.keyboard.press('Escape');
 
   // In a call: the island folded into my avatar with the call mark (ADR-0146).
   await joinVoice(win);
@@ -101,3 +117,6 @@ test('wiki-versions', async ({ open, win, shot, theme }) => {
   await expect(win.getByTestId('wiki-version-after').locator('[data-changed]').first()).toBeVisible();
   await checkpoint(shot, 'wiki-versions-changes');
 });
+
+
+

@@ -3794,6 +3794,13 @@ test('m-wiki-page', async ({ page }) => {
   await expect(screen.getByTestId('wiki-subpages').getByTestId('phone-wiki-row')).toHaveCount(3);
   await expectNoFieldFocus(page, 'wiki page');
   await checkpoint(page, 'm-wiki-page');
+  // CBF-303: the bell opens the notifications sheet with the subscribers (the desktop's panel).
+  await screen.getByTestId('phone-wiki-subs-bell').tap();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByTestId('wiki-subs-chip')).toHaveCount(2);
+  await checkpoint(page, 'm-wiki-subs', { snapshot: false });
+  await page.getByRole('dialog').getByRole('button', { name: 'Закрыть' }).tap();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   // «⋯»: the desktop's actions as a centred card; «Доступ» is the desktop's dialog.
   await screen.getByTestId('phone-wiki-page-more').tap();
   await expect(page.getByTestId('phone-wiki-page-menu')).toBeVisible();

@@ -564,7 +564,7 @@ function SubscribersDialog({ pageId, onClose }: { pageId: string; onClose: () =>
   useLocale();
   const title = useWiki((s) => s.pages[pageId]?.title ?? '');
   return (
-    <Modal open onClose={onClose} initialFocus="body" title={t('wiki.subs.title', { name: title || t('wiki.untitled') })} footer={<Button variant="secondary" onClick={onClose}>{t('common.close')}</Button>}>
+    <Modal open onClose={onClose} initialFocus="body" title={t('wiki.subs.title', { name: title || t('wiki.untitled') })}>
       <SubscribersPanel pageId={pageId} />
     </Modal>
   );

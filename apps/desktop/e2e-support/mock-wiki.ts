@@ -22,6 +22,7 @@ import {
   PublicWikiPageSchema,
   WikiLinkSchema,
   WikiPageSchema,
+  WikiSubscriberSchema,
   WikiPermissionEntrySchema,
   WikiVersionSchema,
   WorkspaceRole,
@@ -33,6 +34,7 @@ import {
   type Role,
   type WikiLink,
   type WikiPage,
+  type WikiSubscriber,
   type WikiPermissionEntry,
   type WikiVersion,
 } from '@calaba/protocol';
@@ -64,6 +66,8 @@ export interface WikiDeps {
   nextId: () => string;
   /** `bitsOf(userId)`: the recipient's wiki bits on the page (0 = not delivered); the gateway puts them in my_bits. */
   emit: (wsId: string, page: WikiPage, removed: boolean, bitsOf: (userId: string) => bigint) => void;
+  /** The subscribers of a page changed (CBF-303): WIKI_PAGE_SUBSCRIBERS_UPDATE to its viewers. */
+  emitSubs: (wsId: string, page: WikiPage, ids: readonly string[], bitsOf: (userId: string) => bigint) => void;
 }
 
 /** One page's live document: the snapshot, the updates after it, the open sockets. */
@@ -399,6 +403,53 @@ export class WikiMock {
   /** An upload into the page needs WRITE on it. */
   canUpload(id: string, uid: string): void {
     this.writable(id, uid);
+  }
+
+  // ---------------------------------------------------------------- subscribers (CBF-303)
+
+  readonly subscribers = new Map<string, WikiSubscriber[]>();
+  /** The cap of the real server (409 beyond). */
+  static readonly MAX_SUBSCRIBERS = 50;
+
+  /** A fixture subscription (no rights, no events). */
+  seedSubscriber(pageId: string, userId: string, addedBy: string): void {
+    const p = this.pages.get(pageId);
+    const at = p?.createdAt ?? this.d.tick();
+    const row = create(WikiSubscriberSchema, { userId, addedBy, createdAt: at });
+    this.subscribers.set(pageId, [...(this.subscribers.get(pageId) ?? []).filter((x) => x.userId !== userId), row]);
+  }
+
+  listSubscribers(id: string, uid: string): WikiSubscriber[] {
+    this.visible(id, uid);
+    return this.subscribers.get(id) ?? [];
+  }
+
+  setSubscriber(id: string, uid: string, by: string): WikiSubscriber[] {
+    const p = this.visible(id, uid);
+    if (p.trashedAt) throw new WikiError(409, ErrorCode.CONFLICT, 'the page is in the trash');
+    if (uid !== by && !(this.bitsOf(p, p.workspaceId, uid) & V)) throw new WikiError(409, ErrorCode.CONFLICT, 'the user does not see this page');
+    const cur = this.subscribers.get(id) ?? [];
+    if (!cur.some((x) => x.userId === uid)) {
+      if (cur.length >= WikiMock.MAX_SUBSCRIBERS) throw new WikiError(409, ErrorCode.CONFLICT, 'at most 50 subscribers');
+      this.subscribers.set(id, [...cur, create(WikiSubscriberSchema, { userId: uid, addedBy: by, createdAt: this.d.tick() })]);
+    }
+    this.emitSubscribers(p);
+    return this.subscribers.get(id) ?? [];
+  }
+
+  removeSubscriber(id: string, uid: string, by: string): WikiSubscriber[] {
+    const p = this.visible(id, uid);
+    if (uid !== by && !wikiStructureAllowed(this.bitsOf(p, p.workspaceId, by), p.ownerId === by)) throw forbidden('the owner or WIKI_MANAGE');
+    const cur = this.subscribers.get(id) ?? [];
+    if (!cur.some((x) => x.userId === uid)) throw notFound();
+    this.subscribers.set(id, cur.filter((x) => x.userId !== uid));
+    this.emitSubscribers(p);
+    return this.subscribers.get(id) ?? [];
+  }
+
+  private emitSubscribers(p: WikiPage): void {
+    const ids = (this.subscribers.get(p.id) ?? []).map((x) => x.userId);
+    this.d.emitSubs(p.workspaceId, p, ids, (u) => this.bitsOf(p, p.workspaceId, u));
   }
 
   // ---------------------------------------------------------------- public pages (/w/{code})

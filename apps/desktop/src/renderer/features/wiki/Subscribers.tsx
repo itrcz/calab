@@ -118,12 +118,10 @@ const SubscriberChip = memo(function SubscriberChip({ workspaceId, pageId, userI
   const name = useMemberName(workspaceId, userId);
   return (
     <span className="group/w inline-flex h-7 max-w-[240px] items-center gap-1.5 rounded-full border border-line pl-0.5 pr-2 mobile:h-8 mobile:max-w-full" data-testid="wiki-subs-chip" data-user={userId}>
-      <ProfileTarget userId={userId} name={name} workspaceId={workspaceId} tabbable className="inline-flex min-w-0 items-center gap-1.5 rounded-full text-left">
-        {/* The avatar's fallback initial is decoration: the button's name is «Открыть профиль …»
-            and must contain all its visible text (axe label-content-name-mismatch). */}
-        <span aria-hidden className="inline-flex shrink-0">
-          <MemberAvatar workspaceId={workspaceId} userId={userId} size={22} />
-        </span>
+      {/* The avatar sits beside the profile button: its fallback initial would not be part of the
+          button's «Открыть профиль …» name (axe label-content-name-mismatch). */}
+      <MemberAvatar workspaceId={workspaceId} userId={userId} size={22} />
+      <ProfileTarget userId={userId} name={name} workspaceId={workspaceId} tabbable className="inline-flex min-w-0 items-center rounded-full text-left">
         <span className="min-w-0 truncate text-control">{name}</span>
       </ProfileTarget>
       {removable ? (
