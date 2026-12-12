@@ -45,6 +45,11 @@ var innerRoutes = []string{
 	"GET /api/t/{key}",
 	"GET /api/tasks/{id}",
 	"GET /api/wiki/pages/{id}/content", // open_link: a wiki page
+	"GET /api/wiki/pages/{id}",         // wiki_page: update / trash / restore
+	"PATCH /api/wiki/pages/{id}",       // wiki_page: title, icon, move
+	"POST /api/wiki/pages/{id}/trash",  // wiki_page (CBF-276)
+	"POST /api/wiki/pages/{id}/restore",
+	"PUT /api/wiki/pages/{id}/content", // wiki_page: the content as Markdown
 	"GET /api/workspaces",
 	"GET /api/workspaces/{id}/boards",
 	"GET /api/workspaces/{id}/disk/items", // open_link: a folder's contents
@@ -75,7 +80,8 @@ var innerRoutes = []string{
 	"POST /api/tasks/{id}/checklists",
 	"POST /api/tasks/{id}/convert-to-project",
 	"POST /api/workspaces/{id}/events",
-	"POST /api/workspaces/{id}/files", // upload_attachment: a room of a workspace
+	"POST /api/workspaces/{id}/files",      // upload_attachment: a room of a workspace
+	"POST /api/workspaces/{id}/wiki/pages", // wiki_page: create (CBF-276)
 	"POST /api/workspaces/{id}/freebusy/suggest",
 	"PUT /api/messages/{id}/reactions/{emoji}",
 	"PUT /api/tasks/{id}/assignees",

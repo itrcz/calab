@@ -97,6 +97,11 @@ type args struct {
 	Project *string `json:"project"`
 	Name    string  `json:"name"`
 	Target  *string `json:"target"`
+	// CBF-276: the Wiki (wiki, wiki_page)
+	Page     string `json:"page"`
+	Icon     string `json:"icon"`
+	Trashed  bool   `json:"trashed"`
+	Markdown string `json:"markdown"`
 }
 
 type tool struct {
@@ -338,6 +343,27 @@ var toolDefs = []tool{
 		"workspace": str("workspace id"),
 		"limit":     map[string]any{"type": "integer", "description": "1-20, default 10"},
 	})), searchConversations},
+	// CBF-276: the Wiki as Markdown.
+	{def("wiki", "The Wiki: pages by words, one level of a tree (or the trash), or one page as Markdown.", schema(nil, map[string]any{
+		"page":      str("id or …/wiki/<id> link: that page as Markdown"),
+		"q":         str("words: matching pages"),
+		"workspace": str("workspace id (its tree; search: only it, else all)"),
+		"parent":    str("the level's page id or link; default the top"),
+		"trashed":   map[string]any{"type": "boolean", "description": "the trash instead of a level"},
+		"full":      map[string]any{"type": "boolean", "description": "page: all text (else 50000 chars)"},
+		"limit":     map[string]any{"type": "integer", "description": "1-20 search, 1-200 list"},
+		"cursor":    str("list: next page"),
+	})), wikiTool},
+	{def("wiki_page", "Create or change a wiki page: create (title, parent, icon, Markdown), update the title / icon / parent / content (replace or append), trash, restore. Content lands as the page's Markdown; its editors' apps import it as they open it — last write wins.", schema(nil, map[string]any{
+		"action":    map[string]any{"type": "string", "enum": []string{"create", "update", "trash", "restore"}, "description": "default update"},
+		"workspace": str("create: workspace id"),
+		"page":      str("id or …/wiki/<id> link"),
+		"title":     str("0-200 chars"),
+		"parent":    str("the parent page; create: a subpage, update: move (empty = the top)"),
+		"icon":      str("one emoji"),
+		"markdown":  str("the content; page links as /wiki/<id>"),
+		"mode":      map[string]any{"type": "string", "enum": []string{"replace", "append"}, "description": "markdown: replace (default) or append"},
+	})), wikiPage},
 }
 
 var (
