@@ -90,7 +90,7 @@ UPDATE wiki_pages SET
     doc_size      = $6,
     next_seq      = $7
 WHERE id = $8 AND NOT template
-RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template
+RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template, content_rev
 `
 
 type CopyWikiPageFromParams struct {
@@ -144,6 +144,7 @@ func (q *Queries) CopyWikiPageFrom(ctx context.Context, arg CopyWikiPageFromPara
 		&i.EditedAt,
 		&i.NotifiedSeq,
 		&i.Template,
+		&i.ContentRev,
 	)
 	return i, err
 }
@@ -206,7 +207,7 @@ VALUES ($1, $2, $3, $4, $5,
         (SELECT coalesce(max(s.position) + 1, 0) FROM wiki_pages s
          WHERE s.workspace_id = $1::uuid AND s.trashed_at IS NULL
            AND (s.parent_id = $2::uuid OR ($2::uuid IS NULL AND s.parent_id IS NULL))))
-RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template
+RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template, content_rev
 `
 
 type CreateWikiPageParams struct {
@@ -251,6 +252,7 @@ func (q *Queries) CreateWikiPage(ctx context.Context, arg CreateWikiPageParams) 
 		&i.EditedAt,
 		&i.NotifiedSeq,
 		&i.Template,
+		&i.ContentRev,
 	)
 	return i, err
 }
@@ -425,7 +427,7 @@ func (q *Queries) GetWikiFilesBytes(ctx context.Context, workspaceID *uuid.UUID)
 }
 
 const getWikiLinkByCode = `-- name: GetWikiLinkByCode :one
-SELECT l.id, l.page_id, l.code, l.include_children, l.created_by, l.created_at, l.expires_at, l.revoked_at, l.views, wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template
+SELECT l.id, l.page_id, l.code, l.include_children, l.created_by, l.created_at, l.expires_at, l.revoked_at, l.views, wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template, wp.content_rev
 FROM wiki_links l
 JOIN wiki_page_heads wp ON wp.id = l.page_id
 WHERE l.code = $1 AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now())
@@ -471,6 +473,7 @@ func (q *Queries) GetWikiLinkByCode(ctx context.Context, code string) (GetWikiLi
 		&i.WikiPageHead.TrashedBy,
 		&i.WikiPageHead.TrashedRoot,
 		&i.WikiPageHead.Template,
+		&i.WikiPageHead.ContentRev,
 	)
 	return i, err
 }
@@ -498,7 +501,7 @@ func (q *Queries) GetWikiLinkByPage(ctx context.Context, pageID uuid.UUID) (Wiki
 }
 
 const getWikiPage = `-- name: GetWikiPage :one
-SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template FROM wiki_page_heads WHERE id = $1
+SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template, content_rev FROM wiki_page_heads WHERE id = $1
 `
 
 func (q *Queries) GetWikiPage(ctx context.Context, id uuid.UUID) (WikiPageHead, error) {
@@ -526,6 +529,7 @@ func (q *Queries) GetWikiPage(ctx context.Context, id uuid.UUID) (WikiPageHead, 
 		&i.TrashedBy,
 		&i.TrashedRoot,
 		&i.Template,
+		&i.ContentRev,
 	)
 	return i, err
 }
@@ -543,7 +547,7 @@ func (q *Queries) GetWikiPageFile(ctx context.Context, fileID uuid.UUID) (WikiPa
 }
 
 const getWikiPageForUpdate = `-- name: GetWikiPageForUpdate :one
-SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template FROM wiki_page_heads WHERE id = $1 FOR UPDATE
+SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template, content_rev FROM wiki_page_heads WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetWikiPageForUpdate(ctx context.Context, id uuid.UUID) (WikiPageHead, error) {
@@ -571,12 +575,13 @@ func (q *Queries) GetWikiPageForUpdate(ctx context.Context, id uuid.UUID) (WikiP
 		&i.TrashedBy,
 		&i.TrashedRoot,
 		&i.Template,
+		&i.ContentRev,
 	)
 	return i, err
 }
 
 const getWikiPageText = `-- name: GetWikiPageText :one
-SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template FROM wiki_pages WHERE id = $1
+SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template, content_rev FROM wiki_pages WHERE id = $1
 `
 
 // The page with its text and Markdown (a version's «text changed» check, GET …/content).
@@ -607,6 +612,7 @@ func (q *Queries) GetWikiPageText(ctx context.Context, id uuid.UUID) (WikiPage, 
 		&i.EditedAt,
 		&i.NotifiedSeq,
 		&i.Template,
+		&i.ContentRev,
 	)
 	return i, err
 }
@@ -896,7 +902,7 @@ WITH RECURSIVE down (id, depth) AS (
     SELECT c.id, down.depth + 1 FROM wiki_pages c JOIN down ON c.parent_id = down.id
     WHERE c.trashed_at IS NULL AND down.depth < 64
 )
-SELECT wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template, down.depth::int AS depth
+SELECT wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template, wp.content_rev, down.depth::int AS depth
 FROM down JOIN wiki_page_heads wp ON wp.id = down.id
 ORDER BY down.depth, wp.position, wp.id
 `
@@ -940,6 +946,7 @@ func (q *Queries) ListWikiBranch(ctx context.Context, id uuid.UUID) ([]ListWikiB
 			&i.WikiPageHead.TrashedBy,
 			&i.WikiPageHead.TrashedRoot,
 			&i.WikiPageHead.Template,
+			&i.WikiPageHead.ContentRev,
 			&i.Depth,
 		); err != nil {
 			return nil, err
@@ -955,7 +962,7 @@ func (q *Queries) ListWikiBranch(ctx context.Context, id uuid.UUID) ([]ListWikiB
 const listWikiChildren = `-- name: ListWikiChildren :many
 
 
-SELECT p.id, p.workspace_id, p.parent_id, p.title, p.icon, p.cover_file_id, p.position, p.owner_id, p.restricted, p.preview, p.doc_size, p.next_seq, p.edited_at, p.notified_seq, p.updated_by, p.created_at, p.updated_at, p.trashed_at, p.trashed_by, p.trashed_root, p.template,
+SELECT p.id, p.workspace_id, p.parent_id, p.title, p.icon, p.cover_file_id, p.position, p.owner_id, p.restricted, p.preview, p.doc_size, p.next_seq, p.edited_at, p.notified_seq, p.updated_by, p.created_at, p.updated_at, p.trashed_at, p.trashed_by, p.trashed_root, p.template, p.content_rev,
     EXISTS (SELECT 1 FROM wiki_pages c WHERE c.parent_id = p.id AND c.trashed_at IS NULL AND NOT c.template)::boolean AS has_children
 FROM wiki_page_heads p
 WHERE p.workspace_id = $1::uuid
@@ -1027,6 +1034,7 @@ func (q *Queries) ListWikiChildren(ctx context.Context, arg ListWikiChildrenPara
 			&i.WikiPageHead.TrashedBy,
 			&i.WikiPageHead.TrashedRoot,
 			&i.WikiPageHead.Template,
+			&i.WikiPageHead.ContentRev,
 			&i.HasChildren,
 		); err != nil {
 			return nil, err
@@ -1163,7 +1171,7 @@ func (q *Queries) ListWikiPageFiles(ctx context.Context, pageID uuid.UUID) ([]Fi
 }
 
 const listWikiPagesByIDs = `-- name: ListWikiPagesByIDs :many
-SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template FROM wiki_page_heads WHERE id = ANY($1::uuid[])
+SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template, content_rev FROM wiki_page_heads WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) ListWikiPagesByIDs(ctx context.Context, ids []uuid.UUID) ([]WikiPageHead, error) {
@@ -1197,6 +1205,7 @@ func (q *Queries) ListWikiPagesByIDs(ctx context.Context, ids []uuid.UUID) ([]Wi
 			&i.TrashedBy,
 			&i.TrashedRoot,
 			&i.Template,
+			&i.ContentRev,
 		); err != nil {
 			return nil, err
 		}
@@ -1304,7 +1313,7 @@ WITH RECURSIVE down (id, depth) AS (
     UNION ALL
     SELECT c.id, down.depth + 1 FROM wiki_pages c JOIN down ON c.parent_id = down.id WHERE down.depth < 64
 )
-SELECT wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template, down.depth::int AS depth
+SELECT wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template, wp.content_rev, down.depth::int AS depth
 FROM down JOIN wiki_page_heads wp ON wp.id = down.id
 ORDER BY down.depth, wp.id
 `
@@ -1348,6 +1357,7 @@ func (q *Queries) ListWikiSubtree(ctx context.Context, id uuid.UUID) ([]ListWiki
 			&i.WikiPageHead.TrashedBy,
 			&i.WikiPageHead.TrashedRoot,
 			&i.WikiPageHead.Template,
+			&i.WikiPageHead.ContentRev,
 			&i.Depth,
 		); err != nil {
 			return nil, err
@@ -1436,7 +1446,7 @@ func (q *Queries) ListWikiTemplates(ctx context.Context, workspaceID uuid.UUID) 
 }
 
 const listWikiTrash = `-- name: ListWikiTrash :many
-SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template FROM wiki_page_heads
+SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template, content_rev FROM wiki_page_heads
 WHERE workspace_id = $1::uuid AND trashed_root
   AND ($2::uuid IS NULL
        OR (trashed_at, id) < ($3::timestamptz, $2::uuid))
@@ -1488,6 +1498,7 @@ func (q *Queries) ListWikiTrash(ctx context.Context, arg ListWikiTrashParams) ([
 			&i.TrashedBy,
 			&i.TrashedRoot,
 			&i.Template,
+			&i.ContentRev,
 		); err != nil {
 			return nil, err
 		}
@@ -1500,7 +1511,7 @@ func (q *Queries) ListWikiTrash(ctx context.Context, arg ListWikiTrashParams) ([
 }
 
 const listWikiTrashRootsAll = `-- name: ListWikiTrashRootsAll :many
-SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template FROM wiki_page_heads WHERE workspace_id = $1 AND trashed_root ORDER BY trashed_at, id
+SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template, content_rev FROM wiki_page_heads WHERE workspace_id = $1 AND trashed_root ORDER BY trashed_at, id
 `
 
 // Every trash root of a workspace («Очистить корзину»: the caller deletes those they may).
@@ -1535,6 +1546,7 @@ func (q *Queries) ListWikiTrashRootsAll(ctx context.Context, workspaceID uuid.UU
 			&i.TrashedBy,
 			&i.TrashedRoot,
 			&i.Template,
+			&i.ContentRev,
 		); err != nil {
 			return nil, err
 		}
@@ -1547,7 +1559,7 @@ func (q *Queries) ListWikiTrashRootsAll(ctx context.Context, workspaceID uuid.UU
 }
 
 const listWikiTrashRootsBefore = `-- name: ListWikiTrashRootsBefore :many
-SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template FROM wiki_page_heads
+SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview, doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template, content_rev FROM wiki_page_heads
 WHERE workspace_id = $1 AND trashed_root AND trashed_at < $2::timestamptz
 ORDER BY trashed_at, id
 LIMIT $3
@@ -1591,6 +1603,7 @@ func (q *Queries) ListWikiTrashRootsBefore(ctx context.Context, arg ListWikiTras
 			&i.TrashedBy,
 			&i.TrashedRoot,
 			&i.Template,
+			&i.ContentRev,
 		); err != nil {
 			return nil, err
 		}
@@ -1788,7 +1801,7 @@ func (q *Queries) ListWorkspaceWikiActivity(ctx context.Context, arg ListWorkspa
 }
 
 const listWorkspaceWikiLinks = `-- name: ListWorkspaceWikiLinks :many
-SELECT l.id, l.page_id, l.code, l.include_children, l.created_by, l.created_at, l.expires_at, l.revoked_at, l.views, wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template
+SELECT l.id, l.page_id, l.code, l.include_children, l.created_by, l.created_at, l.expires_at, l.revoked_at, l.views, wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template, wp.content_rev
 FROM wiki_links l JOIN wiki_page_heads wp ON wp.id = l.page_id
 WHERE wp.workspace_id = $1 AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now())
 ORDER BY l.created_at DESC
@@ -1840,6 +1853,7 @@ func (q *Queries) ListWorkspaceWikiLinks(ctx context.Context, workspaceID uuid.U
 			&i.WikiPageHead.TrashedBy,
 			&i.WikiPageHead.TrashedRoot,
 			&i.WikiPageHead.Template,
+			&i.WikiPageHead.ContentRev,
 		); err != nil {
 			return nil, err
 		}
@@ -1892,7 +1906,7 @@ UPDATE wiki_pages SET
     updated_by = $3,
     updated_at = now()
 WHERE id = $4
-RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template
+RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template, content_rev
 `
 
 type MoveWikiPageParams struct {
@@ -1936,6 +1950,7 @@ func (q *Queries) MoveWikiPage(ctx context.Context, arg MoveWikiPageParams) (Wik
 		&i.EditedAt,
 		&i.NotifiedSeq,
 		&i.Template,
+		&i.ContentRev,
 	)
 	return i, err
 }
@@ -2167,15 +2182,16 @@ func (q *Queries) SearchWikiPages(ctx context.Context, arg SearchWikiPagesParams
 
 const setWikiPageContent = `-- name: SetWikiPageContent :one
 UPDATE wiki_pages SET
-    plain_text = $1,
-    markdown   = $2,
-    preview    = $3,
-    doc_size   = $4,
-    updated_by = $5,
-    updated_at = now(),
-    edited_at  = now()
+    plain_text  = $1,
+    markdown    = $2,
+    preview     = $3,
+    doc_size    = $4,
+    content_rev = 0,
+    updated_by  = $5,
+    updated_at  = now(),
+    edited_at   = now()
 WHERE id = $6
-RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template
+RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template, content_rev
 `
 
 type SetWikiPageContentParams struct {
@@ -2189,7 +2205,8 @@ type SetWikiPageContentParams struct {
 
 // After a snapshot (ADR-0096 §4 SNAPSHOT_POST): the text for search and versions, the Markdown
 // (CBF-196; NULL when the post carried none), the preview and the size; the server caps
-// plain_text and markdown at 256 KiB and preview at 200 characters.
+// plain_text and markdown at 256 KiB and preview at 200 characters. The post's document is the
+// API-written Markdown's home too (CBF-276): whatever it carries, nothing is left to import.
 func (q *Queries) SetWikiPageContent(ctx context.Context, arg SetWikiPageContentParams) (WikiPage, error) {
 	row := q.db.QueryRow(ctx, setWikiPageContent,
 		arg.PlainText,
@@ -2224,6 +2241,7 @@ func (q *Queries) SetWikiPageContent(ctx context.Context, arg SetWikiPageContent
 		&i.EditedAt,
 		&i.NotifiedSeq,
 		&i.Template,
+		&i.ContentRev,
 	)
 	return i, err
 }
@@ -2250,7 +2268,7 @@ UPDATE wiki_pages SET
     updated_by = $2,
     updated_at = now()
 WHERE id = $3
-RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template
+RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template, content_rev
 `
 
 type SetWikiPageTemplateParams struct {
@@ -2287,6 +2305,7 @@ func (q *Queries) SetWikiPageTemplate(ctx context.Context, arg SetWikiPageTempla
 		&i.EditedAt,
 		&i.NotifiedSeq,
 		&i.Template,
+		&i.ContentRev,
 	)
 	return i, err
 }
@@ -2373,7 +2392,7 @@ UPDATE wiki_pages SET
     updated_by    = $7,
     updated_at    = now()
 WHERE id = $8
-RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template
+RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template, content_rev
 `
 
 type UpdateWikiPageParams struct {
@@ -2424,6 +2443,7 @@ func (q *Queries) UpdateWikiPage(ctx context.Context, arg UpdateWikiPageParams) 
 		&i.EditedAt,
 		&i.NotifiedSeq,
 		&i.Template,
+		&i.ContentRev,
 	)
 	return i, err
 }
@@ -2550,7 +2570,7 @@ WITH RECURSIVE up (id, parent_id, depth) AS (
     UNION ALL
     SELECT p.id, p.parent_id, up.depth + 1 FROM wiki_pages p JOIN up ON p.id = up.parent_id WHERE up.depth < 64
 )
-SELECT wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template, up.depth::int AS depth
+SELECT wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template, wp.content_rev, up.depth::int AS depth
 FROM up JOIN wiki_page_heads wp ON wp.id = up.id
 ORDER BY up.depth DESC
 `
@@ -2593,6 +2613,7 @@ func (q *Queries) WikiPagePath(ctx context.Context, id uuid.UUID) ([]WikiPagePat
 			&i.WikiPageHead.TrashedBy,
 			&i.WikiPageHead.TrashedRoot,
 			&i.WikiPageHead.Template,
+			&i.WikiPageHead.ContentRev,
 			&i.Depth,
 		); err != nil {
 			return nil, err
@@ -2611,7 +2632,7 @@ WITH RECURSIVE up (leaf, id, parent_id, depth) AS (
     UNION ALL
     SELECT up.leaf, p.id, p.parent_id, up.depth + 1 FROM wiki_pages p JOIN up ON p.id = up.parent_id WHERE up.depth < 64
 )
-SELECT up.leaf::uuid AS leaf, wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template, up.depth::int AS depth
+SELECT up.leaf::uuid AS leaf, wp.id, wp.workspace_id, wp.parent_id, wp.title, wp.icon, wp.cover_file_id, wp.position, wp.owner_id, wp.restricted, wp.preview, wp.doc_size, wp.next_seq, wp.edited_at, wp.notified_seq, wp.updated_by, wp.created_at, wp.updated_at, wp.trashed_at, wp.trashed_by, wp.trashed_root, wp.template, wp.content_rev, up.depth::int AS depth
 FROM up JOIN wiki_page_heads wp ON wp.id = up.id
 ORDER BY up.leaf, up.depth DESC
 `
@@ -2656,6 +2677,7 @@ func (q *Queries) WikiPagePaths(ctx context.Context, ids []uuid.UUID) ([]WikiPag
 			&i.WikiPageHead.TrashedBy,
 			&i.WikiPageHead.TrashedRoot,
 			&i.WikiPageHead.Template,
+			&i.WikiPageHead.ContentRev,
 			&i.Depth,
 		); err != nil {
 			return nil, err
@@ -2732,5 +2754,68 @@ func (q *Queries) WikiUpdatesSince(ctx context.Context, arg WikiUpdatesSincePara
 	row := q.db.QueryRow(ctx, wikiUpdatesSince, arg.PageID, arg.AfterSeq)
 	var i WikiUpdatesSinceRow
 	err := row.Scan(&i.Updates, &i.Bytes, &i.Authors)
+	return i, err
+}
+
+const writeWikiPageContent = `-- name: WriteWikiPageContent :one
+UPDATE wiki_pages SET
+    plain_text  = $1,
+    markdown    = $2,
+    preview     = $3,
+    content_rev = content_rev + 1,
+    updated_by  = $4,
+    updated_at  = now(),
+    edited_at   = now()
+WHERE id = $5::uuid AND trashed_at IS NULL
+RETURNING id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, plain_text, preview, doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, markdown, edited_at, notified_seq, template, content_rev
+`
+
+type WriteWikiPageContentParams struct {
+	PlainText string
+	Markdown  *string
+	Preview   string
+	UpdatedBy *uuid.UUID
+	ID        uuid.UUID
+}
+
+// A content write without Yjs (CBF-276, PUT /api/wiki/pages/{id}/content): the Markdown, the
+// text for search and the preview, the writer and content_rev + 1 — the flag the page's editors
+// import the Markdown by. doc_size stays (the Yjs document did not change). No row when the page
+// is gone or in the trash.
+func (q *Queries) WriteWikiPageContent(ctx context.Context, arg WriteWikiPageContentParams) (WikiPage, error) {
+	row := q.db.QueryRow(ctx, writeWikiPageContent,
+		arg.PlainText,
+		arg.Markdown,
+		arg.Preview,
+		arg.UpdatedBy,
+		arg.ID,
+	)
+	var i WikiPage
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.ParentID,
+		&i.Title,
+		&i.Icon,
+		&i.CoverFileID,
+		&i.Position,
+		&i.OwnerID,
+		&i.Restricted,
+		&i.PlainText,
+		&i.Preview,
+		&i.DocSize,
+		&i.NextSeq,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.TrashedAt,
+		&i.TrashedBy,
+		&i.TrashedRoot,
+		&i.Markdown,
+		&i.EditedAt,
+		&i.NotifiedSeq,
+		&i.Template,
+		&i.ContentRev,
+	)
 	return i, err
 }

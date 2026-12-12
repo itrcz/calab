@@ -212,16 +212,34 @@ FROM ordered WHERE w.id = ordered.id AND w.position <> ordered.pos;
 -- name: SetWikiPageContent :one
 -- After a snapshot (ADR-0096 §4 SNAPSHOT_POST): the text for search and versions, the Markdown
 -- (CBF-196; NULL when the post carried none), the preview and the size; the server caps
--- plain_text and markdown at 256 KiB and preview at 200 characters.
+-- plain_text and markdown at 256 KiB and preview at 200 characters. The post's document is the
+-- API-written Markdown's home too (CBF-276): whatever it carries, nothing is left to import.
 UPDATE wiki_pages SET
-    plain_text = sqlc.arg('plain_text'),
-    markdown   = sqlc.narg('markdown'),
-    preview    = sqlc.arg('preview'),
-    doc_size   = sqlc.arg('doc_size'),
-    updated_by = sqlc.narg('updated_by'),
-    updated_at = now(),
-    edited_at  = now()
+    plain_text  = sqlc.arg('plain_text'),
+    markdown    = sqlc.narg('markdown'),
+    preview     = sqlc.arg('preview'),
+    doc_size    = sqlc.arg('doc_size'),
+    content_rev = 0,
+    updated_by  = sqlc.narg('updated_by'),
+    updated_at  = now(),
+    edited_at   = now()
 WHERE id = sqlc.arg('id')
+RETURNING *;
+
+-- name: WriteWikiPageContent :one
+-- A content write without Yjs (CBF-276, PUT /api/wiki/pages/{id}/content): the Markdown, the
+-- text for search and the preview, the writer and content_rev + 1 — the flag the page's editors
+-- import the Markdown by. doc_size stays (the Yjs document did not change). No row when the page
+-- is gone or in the trash.
+UPDATE wiki_pages SET
+    plain_text  = sqlc.arg('plain_text'),
+    markdown    = sqlc.arg('markdown'),
+    preview     = sqlc.arg('preview'),
+    content_rev = content_rev + 1,
+    updated_by  = sqlc.narg('updated_by'),
+    updated_at  = now(),
+    edited_at   = now()
+WHERE id = sqlc.arg('id')::uuid AND trashed_at IS NULL
 RETURNING *;
 
 -- name: TrashWikiSubtree :many

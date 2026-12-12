@@ -2489,6 +2489,7 @@ type WikiPage struct {
 	EditedAt    time.Time
 	NotifiedSeq int64
 	Template    bool
+	ContentRev  int32
 }
 
 type WikiPageComment struct {
@@ -2535,6 +2536,7 @@ type WikiPageHead struct {
 	TrashedBy   *uuid.UUID
 	TrashedRoot bool
 	Template    bool
+	ContentRev  int32
 }
 
 type WikiPageSnapshot struct {
