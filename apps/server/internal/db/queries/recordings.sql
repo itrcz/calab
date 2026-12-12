@@ -135,6 +135,22 @@ WHERE id = $1 AND status = 'failed' AND processing_since IS NULL
   AND file <> '' AND file_deleted_at IS NULL AND size_bytes > 0 AND deleted_at IS NULL
 RETURNING *;
 
+-- name: RetranscribeRecording :one
+-- «Перезапустить транскрибацию и саммари» (CBF-280): a finished recording (done, or failed after
+-- GPTunneL saw the file) is sent to GPTunneL again as a new recording there — a new client_id,
+-- like ReuploadRecording, so the create does not return the old one. The audio may come from the
+-- kept attachment (file_id: a done recording's only copy) or the local file; the summary and
+-- transcript stored here stay until the new run's result replaces them (SetRecordingResult). The
+-- superseded GPTunneL recording is remembered in prev_gptunnel_id and deleted there once the new
+-- result is in; web_url keeps pointing at it until the new recording replaces it. A pending
+-- result job is cancelled (result_state leaves 'pending', so it no longer claims the row).
+UPDATE room_recordings SET status = 'uploading', prev_gptunnel_id = gptunnel_id, gptunnel_id = '',
+    next_at = now(), attempts = 0, error = '', reuploads = reuploads + 1, reupload_at = now(),
+    result_state = 'unavailable', result_next_at = NULL, updated_at = now()
+WHERE id = $1 AND deleted_at IS NULL AND status IN ('done', 'failed')
+  AND (file_id IS NOT NULL OR (file <> '' AND file_deleted_at IS NULL AND size_bytes > 0))
+RETURNING *;
+
 -- name: SetRecordingMessage :exec
 UPDATE room_recordings SET message_id = $2 WHERE id = $1;
 
@@ -177,7 +193,8 @@ RETURNING *;
 -- name: SetRecordingResult :one
 -- The result job ended: ready (with whatever GPTunneL gave) or unavailable. transcript_text is
 -- the segments' texts one per line (unified search, ADR-0062; same expression as
--- BackfillTranscriptText); NULL without a transcript.
+-- BackfillTranscriptText); NULL without a transcript. A GPTunneL recording the result supersedes
+-- (prev_gptunnel_id of a re-run, CBF-280) is no longer needed: the handler deletes it there.
 UPDATE room_recordings SET summary = sqlc.arg('summary'), language = sqlc.arg('language'),
     transcript_json = sqlc.narg('transcript_json')::jsonb, speakers_json = sqlc.narg('speakers_json')::jsonb,
     transcript_text = CASE WHEN sqlc.narg('transcript_json')::jsonb IS NULL THEN NULL ELSE coalesce((
@@ -185,7 +202,7 @@ UPDATE room_recordings SET summary = sqlc.arg('summary'), language = sqlc.arg('l
         FROM jsonb_array_elements(CASE WHEN jsonb_typeof(sqlc.narg('transcript_json')::jsonb) = 'array'
                                        THEN sqlc.narg('transcript_json')::jsonb ELSE '[]'::jsonb END)
              WITH ORDINALITY AS s (seg, ord)), '') END,
-    result_state = sqlc.arg('result_state'), result_next_at = NULL, updated_at = now()
+    result_state = sqlc.arg('result_state'), result_next_at = NULL, prev_gptunnel_id = '', updated_at = now()
 WHERE id = sqlc.arg('id') AND result_state = 'pending' AND deleted_at IS NULL
 RETURNING *;
 
@@ -214,9 +231,10 @@ SELECT language, transcript_json, speakers_json FROM room_recordings
 WHERE id = $1 AND room_id = $2 AND deleted_at IS NULL AND transcript_json IS NOT NULL;
 
 -- name: ListExpiredRecordingAudio :many
--- Audio attachments of done recordings older than RECORDING_KEEP_DAYS.
+-- Audio attachments of done recordings older than RECORDING_KEEP_DAYS. Not one being re-run
+-- (CBF-280): while it uploads / processes, the attachment is the audio the re-run sends.
 SELECT * FROM room_recordings
-WHERE file_id IS NOT NULL AND done_at < sqlc.arg('before')
+WHERE file_id IS NOT NULL AND done_at < sqlc.arg('before') AND status IN ('done', 'failed')
 ORDER BY done_at
 LIMIT 100;
 

@@ -397,6 +397,7 @@ var identityRoutes = map[string]identityScope{
 	"POST /api/rooms/{id}/restore":                                        scopeRoom,
 	"POST /api/rooms/{id}/recording/stop":                                 scopeRoom,
 	"POST /api/rooms/{id}/recordings/{rid}/recheck":                       scopeRoom,
+	"POST /api/rooms/{id}/recordings/{rid}/retranscribe":                  scopeRoom,
 	"POST /api/rooms/{id}/recordings/{rid}/reupload":                      scopeRoom,
 	"POST /api/rooms/{id}/sounds/play":                                    scopeRoom,
 	"POST /api/rooms/{id}/stream/request":                                 scopeRoom,
