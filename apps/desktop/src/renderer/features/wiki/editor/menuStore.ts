@@ -4,7 +4,7 @@
  * popover out of the editor's React tree (no re-render of the editor while typing a query).
  */
 export interface MenuState<T = unknown> {
-  kind: 'slash' | 'mention' | 'page';
+  kind: 'slash' | 'audio' | 'mention' | 'page';
   items: T[];
   index: number;
   /** Caret rectangle (viewport coordinates) the popover hangs from. */

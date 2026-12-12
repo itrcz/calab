@@ -77,6 +77,42 @@ export const ImageNode = Node.create({
   renderHTML: ({ HTMLAttributes }) => ['img', mergeAttributes(HTMLAttributes, { class: 'wiki-image' })],
 });
 
+/**
+ * Audio: a voice note or an uploaded audio file of the page (CBF-301). Like the image, only the
+ * file id is stored — never a URL or bytes. `durationMs` and `waveform` (≤ 100 bars, base64url —
+ * the recorder's VoiceMeta) come from the recording; an uploaded file may have neither and the
+ * player learns the duration as it loads.
+ */
+export const AudioNode = Node.create({
+  name: 'audio',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      fileId: { default: null, parseHTML: (el) => el.getAttribute('data-file-id'), renderHTML: (a) => ({ 'data-file-id': str(a['fileId']) }) },
+      // The name an uploaded file shows; a recorded voice note keeps it empty (the pill shows the wave).
+      title: { default: '', parseHTML: (el) => (el.getAttribute('data-title') ?? '').slice(0, 300), renderHTML: (a) => ({ 'data-title': str(a['title'], '') }) },
+      durationMs: {
+        default: null,
+        parseHTML: (el) => {
+          const v = Number.parseInt(el.getAttribute('data-duration') ?? '', 10);
+          return Number.isFinite(v) && v > 0 ? v : null;
+        },
+        renderHTML: (a) => {
+          const v = Number(a['durationMs']);
+          return Number.isFinite(v) && v > 0 ? { 'data-duration': String(Math.round(v)) } : {};
+        },
+      },
+      waveform: { default: null, parseHTML: (el) => el.getAttribute('data-waveform'), renderHTML: (a) => ({ 'data-waveform': str(a['waveform']) }) },
+    };
+  },
+  // Only our own audio (copied between wiki pages) parses; foreign <audio>/<source> are dropped.
+  parseHTML: () => [{ tag: 'div[data-audio]' }],
+  renderHTML: ({ HTMLAttributes }) => ['div', mergeAttributes(HTMLAttributes, { 'data-audio': '', class: 'wiki-audio' })],
+});
+
 const PAGE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -165,6 +201,7 @@ export function wikiDocExtensions(): AnyExtension[] {
     TableCell,
     HighlightMark,
     ImageNode,
+    AudioNode,
     CalloutNode,
     ToggleNode,
     Mention,

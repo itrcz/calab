@@ -19,10 +19,11 @@ import type { WikiEditorProps } from './types';
 import './prose.css';
 import './wiki.css';
 
-type EnvProps = Pick<WikiEditorProps, 'onUploadImage' | 'mentionSource' | 'pageSource' | 'mentionDocs' | 'imagePath' | 'onError' | 'blocks' | 'highlight' | 'onKey'>;
+type EnvProps = Pick<WikiEditorProps, 'onUploadImage' | 'onUploadAudio' | 'mentionSource' | 'pageSource' | 'mentionDocs' | 'imagePath' | 'audioSrc' | 'onError' | 'blocks' | 'highlight' | 'onKey'>;
 
 function assignEnv(env: EditorEnv, p: EnvProps): EditorEnv {
   env.upload = p.onUploadImage ?? null;
+  env.uploadAudio = p.onUploadAudio ?? null;
   // A new array each render is fine: the set is rebuilt only when the ids change.
   const ids = p.blocks?.join(',') ?? null;
   if (ids !== (env.blocks ? [...env.blocks].join(',') : null)) env.blocks = p.blocks ? new Set(p.blocks) : null;
@@ -32,6 +33,7 @@ function assignEnv(env: EditorEnv, p: EnvProps): EditorEnv {
   env.pages = p.pageSource ?? null;
   env.mentionDocs = p.mentionDocs === true;
   env.imagePath = p.imagePath ?? ((id) => `/api/files/${id}`);
+  env.audioSrc = p.audioSrc ?? null;
   env.onError = p.onError ?? ((m) => console.warn(m));
   return env;
 }
@@ -52,8 +54,8 @@ function focusAt(editor: Editor, at: FocusPosition = null): void {
   editor.view.focus();
 }
 
-export default function WikiEditor({ doc, content, awareness, editable, me, onUploadImage, mentionSource, pageSource, mentionDocs, imagePath, onError, onReady, phone, blocks, highlight, placeholder, label, onKey, compact, className }: WikiEditorProps): ReactNode {
-  const props: EnvProps = { onUploadImage, mentionSource, pageSource, mentionDocs, imagePath, onError, blocks, highlight, onKey };
+export default function WikiEditor({ doc, content, awareness, editable, me, onUploadImage, onUploadAudio, mentionSource, pageSource, mentionDocs, imagePath, audioSrc, onError, onReady, phone, blocks, highlight, placeholder, label, onKey, compact, className }: WikiEditorProps): ReactNode {
+  const props: EnvProps = { onUploadImage, onUploadAudio, mentionSource, pageSource, mentionDocs, imagePath, audioSrc, onError, blocks, highlight, onKey };
   // Filled from the first props (node views read it while the editor is created), then kept fresh
   // without rebuilding the editor: the extensions read it at event time.
   const [env] = useState<EditorEnv>(() => assignEnv(createEnv(), props));

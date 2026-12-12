@@ -6,14 +6,16 @@
 import { mergeAttributes } from '@tiptap/core';
 import { str } from '../../../lib/wiki/markdown';
 import { CodeBlock } from '@tiptap/extension-code-block';
-import { CalloutNode, HighlightMark, ImageNode, ToggleNode, WikiPageLinkNode } from '@calaba/wiki-doc/schema';
+import { AudioNode, CalloutNode, HighlightMark, ImageNode, ToggleNode, WikiPageLinkNode } from '@calaba/wiki-doc/schema';
 import { Mention } from '@tiptap/extension-mention';
 import type { SuggestionOptions } from '@tiptap/suggestion';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import { t } from '../../../i18n';
 import { CalloutView, ImageView } from './NodeViews';
+import { AudioView } from './NodeViews';
 import type { EditorEnv } from './env';
+import { audioPlugin, openAudioChooser } from './audio';
 import { prismPlugin } from './prismPlugin';
 import { mentionSuggestion } from './suggestions';
 import { pageLinkLabel } from './types';
@@ -25,6 +27,7 @@ declare module '@tiptap/core' {
       setCallout: () => ReturnType;
       setToggle: () => ReturnType;
       pickImage: () => ReturnType;
+      pickAudio: () => ReturnType;
     };
   }
 }
@@ -187,6 +190,33 @@ export const WikiImage = ImageNode.extend<{ env: EditorEnv | null }>({
   },
   addNodeView() {
     return ReactNodeViewRenderer(ImageView);
+  },
+});
+
+/**
+ * Audio (schema: @calaba/wiki-doc, CBF-301): a recorded voice note or an uploaded file of the
+ * page. «/Аудио» opens the record / upload chooser; the pill node view plays through the shared
+ * player (one `<audio>` for the whole app — docs/02, echo rule 1).
+ */
+export const WikiAudio = AudioNode.extend<{ env: EditorEnv | null }>({
+  addOptions: () => ({ env: null }),
+  addCommands() {
+    return {
+      pickAudio:
+        () =>
+        ({ editor }) => {
+          const env = this.options.env;
+          if (!env?.uploadAudio || !editor.isEditable) return false;
+          openAudioChooser(editor, env);
+          return true;
+        },
+    };
+  },
+  addProseMirrorPlugins() {
+    return [audioPlugin()];
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(AudioView);
   },
 });
 

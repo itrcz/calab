@@ -91,7 +91,9 @@ function seeded(md: string): Y.Doc {
 function toXml(n: PmNode): Y.XmlElement | Y.XmlText {
   if (n.type === 'text') return texts([n]);
   const el = new Y.XmlElement(n.type);
-  for (const [k, v] of Object.entries(n.attrs ?? {})) el.setAttribute(k, v as string);
+  // Values as they are (numbers stay numbers — the editor's binding writes them the same way);
+  // Yjs types say string but the store keeps any JSON value.
+  for (const [k, v] of Object.entries(n.attrs ?? {})) el.setAttribute(k, v as unknown as string);
   // Consecutive text nodes are one XmlText with formatted runs (as y-prosemirror writes them).
   const kids: Array<Y.XmlElement | Y.XmlText> = [];
   let run: PmNode[] = [];
@@ -311,6 +313,73 @@ describe('WikiEditor', () => {
     expect(json).toContain('"fileId":"file-9"');
     expect(json).not.toContain('blob:');
     expect(docPlainText(doc)).toBe('text');
+  });
+
+  it('uploads a pasted audio file into an audio node and renders the pill (CBF-301)', async () => {
+    let resolve: (v: { fileId: string }) => void = () => undefined;
+    const upload = vi.fn(() => new Promise<{ fileId: string }>((r) => (resolve = r)));
+    const doc = seeded('text');
+    const { editor, el } = mount(doc, true, { onUploadAudio: upload });
+    const file = new File([new Uint8Array([1, 2, 3])], 'Джингл релиза.mp3', { type: 'audio/mpeg' });
+    act(() => {
+      editor().commands.focus('end');
+    });
+    expect(paste(editor(), clipboard('', [file]))).toBe(true);
+    expect(upload).toHaveBeenCalledWith(file, null);
+    expect(el.querySelector('[data-testid="wiki-audio-uploading"]')).not.toBeNull();
+    expect(JSON.stringify(editor().getJSON())).not.toContain('"audio"');
+    await act(async () => {
+      resolve({ fileId: 'file-a' });
+      await Promise.resolve();
+    });
+    expect(el.querySelector('[data-testid="wiki-audio-uploading"]')).toBeNull();
+    expect(editor().getJSON().content?.[1]).toMatchObject({ type: 'audio', attrs: { fileId: 'file-a', title: 'Джингл релиза' } });
+    // The pill: play button, the title, the duration line.
+    const pill = el.querySelector('[data-testid="wiki-audio-player"]');
+    expect(pill).not.toBeNull();
+    expect(pill?.querySelector('button')?.getAttribute('aria-label')).toBe(t('media.play'));
+    expect(pill?.textContent).toContain('Джингл релиза');
+  });
+
+  it('renders a recorded voice note pill: no title, the duration and the waveform', async () => {
+    const doc = new Y.Doc();
+    doc.getXmlFragment('default').push([toXml({ type: 'audio', attrs: { fileId: 'f-2', title: '', durationMs: 5010, waveform: 'AAEC_p' } })]);
+    const { el } = mount(doc, false);
+    // The React node view mounts on its own scheduler tick.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const pill = el.querySelector('[data-testid="wiki-audio-player"]');
+    expect(pill).not.toBeNull();
+    expect(pill?.textContent).toContain('0:05');
+    expect(pill?.textContent).not.toContain('Голосовая заметка'); // the name goes to the player's track, not the pill
+    expect(pill?.querySelectorAll('[role="slider"] > div > span').length).toBeGreaterThan(0); // waveform bars
+    expect(el.querySelector('.wiki-prose .wiki-audio')).not.toBeNull();
+  });
+
+  it('«/Аудио» opens the record / upload chooser after the slash menu closes (CBF-301)', async () => {
+    const upload = vi.fn(() => new Promise<{ fileId: string }>(() => undefined));
+    const { editor } = mount(seeded(''), true, { onUploadAudio: upload });
+    await act(async () => {
+      editor().chain().focus('end').insertContent('/ауд').run();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    const slash = [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((r) => r.textContent);
+    expect(slash).toEqual([t('wiki.block.audio')]);
+    await act(async () => {
+      document.querySelector<HTMLElement>('[role="listbox"] [role="option"]')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    const rows = [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((r) => r.textContent);
+    expect(rows).toEqual([t('wiki.audio.record'), t('wiki.audio.upload')]);
+    // Enter picks the first row: recording starts (the mic is unsupported in jsdom → a toast, no card).
+    const err = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    err.mockRestore();
   });
 
   it('standalone (no Yjs): edits its content with local undo, offers only its blocks, lets the page take keys', () => {

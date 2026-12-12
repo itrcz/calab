@@ -14,7 +14,7 @@ import { avatarColor } from '../../../components/Avatar';
 import { t } from '../../../i18n';
 import { WIKI_FIELD } from '../../../lib/wiki/plainText';
 import type { EditorEnv } from './env';
-import { Callout, Toggle, WikiCodeBlock, WikiHighlight, WikiImage, wikiMention, wikiPageLink } from './nodes';
+import { Callout, Toggle, WikiAudio, WikiCodeBlock, WikiHighlight, WikiImage, wikiMention, wikiPageLink } from './nodes';
 import { pageLinks, slashCommands } from './suggestions';
 import { wikiPaste } from './upload';
 import type { WikiEditorUser } from './types';
@@ -89,6 +89,7 @@ export function buildExtensions(o: { doc: Y.Doc | null; awareness: Awareness | n
     TableCell,
     WikiHighlight,
     WikiImage.configure({ env: o.env }),
+    WikiAudio.configure({ env: o.env }),
     Callout.configure({ env: o.env }),
     Toggle,
     wikiMention(o.env),

@@ -3,6 +3,7 @@ import type { Awareness } from 'y-protocols/awareness';
 import type * as Y from 'yjs';
 import { t } from '../../../i18n';
 import type { MentionCandidate } from '../../../lib/mentions';
+import type { VoiceMeta } from '../../../lib/voiceNote';
 import type { BlockId } from './blocks';
 
 /** People the `@` popover offers and how a mention reads (the page's workspace members). */
@@ -73,6 +74,11 @@ export interface UploadedImage {
   height: number;
 }
 
+/** An audio file uploaded into the page (CBF-301): the doc keeps the file id (and its own attrs). */
+export interface UploadedAudio {
+  fileId: string;
+}
+
 export interface WikiEditorUser {
   id: string;
   name: string;
@@ -91,6 +97,11 @@ export interface WikiEditorProps {
   me: WikiEditorUser;
   /** Uploads a pasted / dropped / picked image into the page (`POST /api/wiki/pages/{id}/files`). */
   onUploadImage?: (file: File) => Promise<UploadedImage>;
+  /**
+   * Uploads an audio file into the page (CBF-301): a picked / dropped file (`voice` null) or the
+   * recorder's Ogg/Opus note with its duration and waveform (also sent as the upload's voice meta).
+   */
+  onUploadAudio?: (file: File, voice: VoiceMeta | null) => Promise<UploadedAudio>;
   mentionSource?: MentionSource | null;
   /** Wiki page links: the `[[` picker and the links' titles (omit: the public page). */
   pageSource?: PageSource | null;
@@ -98,6 +109,11 @@ export interface WikiEditorProps {
   mentionDocs?: boolean;
   /** API path of an image file (default `/api/files/{id}`; the public page passes its own route). */
   imagePath?: (fileId: string) => string;
+  /**
+   * Resolves the playable URL of an audio file (default: the app's authenticated file URL; the
+   * public page passes its own unauthenticated route — CBF-301).
+   */
+  audioSrc?: (fileId: string) => Promise<string>;
   /** Upload failed (toast); default: console. */
   onError?: (message: string) => void;
   /** Receives the editor API once it exists (export, focus); null on unmount. */

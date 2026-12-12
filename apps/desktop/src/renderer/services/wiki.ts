@@ -41,6 +41,7 @@ import { ancestorsOf, childKey, exportName, TOP, trashKey } from '../lib/wiki/tr
 import { platform } from '../platform';
 import { memberName } from '../stores/workspaces';
 import { prefs } from '../stores/prefs';
+import { voiceQuery, type VoiceMeta } from '../lib/voiceNote';
 import { useWiki } from '../stores/wiki';
 import { pageOf, useWikiUi } from '../stores/wikiUi';
 import { toast, useToasts } from '../stores/toasts';
@@ -109,7 +110,8 @@ export const wikiApi = {
    */
   pageInfo: (ws: string, ids: string[]) => call('GET', `${W(ws)}/page-info${qs({ ids: ids.join(',') })}`, WikiPageInfoResponseSchema),
   /** A picture into the page (`wiki_page_files`): the editor's images and the cover. */
-  upload: (id: string, file: File, onProgress: (f: number) => void = () => undefined) => uploadInto(`${P(id)}/files`, UploadFileResponseSchema, (r) => r.file, file, file.name, onProgress),
+  upload: (id: string, file: File, onProgress: (f: number) => void = () => undefined, query = '') =>
+    uploadInto(`${P(id)}/files${query}`, UploadFileResponseSchema, (r) => r.file, file, file.name, onProgress),
   /** The subscribers of a page (CBF-303), oldest first; PUT subscribes uid (oneself or a member who
    *  sees the page), DELETE unsubscribes (oneself, or anyone for the owner / WIKI_MANAGE). */
   subscribers: (id: string) => call('GET', `${P(id)}/subscribers`, WikiSubscribersResponseSchema),
@@ -552,6 +554,15 @@ export async function restoreVersion(pageId: string, versionId: string): Promise
 export async function uploadImage(pageId: string, file: File): Promise<{ fileId: string; width: number; height: number }> {
   const meta: FileMeta = await wikiApi.upload(pageId, file).promise;
   return { fileId: meta.id, width: meta.width, height: meta.height };
+}
+
+/**
+ * Audio into the page (CBF-301): a recorded note (its voice meta rides the upload query — the
+ * server marks VoiceInfo and caps it like a chat voice message) or a picked audio file.
+ */
+export async function uploadAudio(pageId: string, file: File, voice: VoiceMeta | null): Promise<{ fileId: string }> {
+  const meta: FileMeta = await wikiApi.upload(pageId, file, () => undefined, voice ? voiceQuery(voice) : '').promise;
+  return { fileId: meta.id };
 }
 
 /** Server search of page titles and text (ADR-0096 §7, `GET /api/search?type=wiki`): the tree's filter for pages not loaded yet. */

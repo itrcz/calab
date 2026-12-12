@@ -12,6 +12,7 @@ import {
   ArrowLeftToLine,
   ArrowRightToLine,
   ArrowUpToLine,
+  AudioLines,
   Bold,
   Check,
   ChevronRight,
@@ -71,6 +72,7 @@ export const BLOCK_ICONS: Record<BlockId, LucideIcon> = {
   code: SquareCode,
   table: Table,
   image: Image,
+  audio: AudioLines,
   callout: Lightbulb,
   toggle: ListCollapse,
   pageLink: FileText,
@@ -104,7 +106,7 @@ function clampX(x: number, w: number): number {
 // ---------------------------------------------------------------- suggestion popover
 
 const SlashRow = memo(function SlashRow({ b, active, onPick, onHover, i }: { b: BlockDef; active: boolean; i: number; onPick: (i: number) => void; onHover: (i: number) => void }): ReactNode {
-  const Icon = BLOCK_ICONS[b.id];
+  const Icon = b.icon ?? BLOCK_ICONS[b.id];
   return (
     <li
       role="option"
@@ -188,7 +190,7 @@ export function SuggestionMenu({ editor, env, phone = false }: { editor: Editor;
   const below = s.rect.bottom + 320 < window.innerHeight;
   const left = clampX(s.rect.left, MENU_W) - host.x;
   const style = below ? { left, top: s.rect.bottom + GAP - host.y } : { left, bottom: host.y + host.h - s.rect.top + GAP };
-  const label = s.kind === 'slash' ? t('wiki.slash.title') : s.kind === 'page' ? t('wiki.pageLink.title') : t('chat.mentionList');
+  const label = s.kind === 'slash' ? t('wiki.slash.title') : s.kind === 'audio' ? t('wiki.block.audio') : s.kind === 'page' ? t('wiki.pageLink.title') : t('chat.mentionList');
   if (s.kind === 'mention' && !s.items.length) return null;
   const rows = s.items.length ? (
     <ul
@@ -197,12 +199,12 @@ export function SuggestionMenu({ editor, env, phone = false }: { editor: Editor;
       className={cx(
         'overflow-y-auto p-1 pt-0',
         // Phone card: the list scrolls inside the card; the last 20 px fade out as the «more below» cue (padding keeps the end row clear).
-        phone && s.kind === 'slash' ? 'min-h-0 flex-1 pb-5 [mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]' : 'max-h-[min(320px,40vh)]',
+        phone && (s.kind === 'slash' || s.kind === 'audio') ? 'min-h-0 flex-1 pb-5 [mask-image:linear-gradient(to_bottom,#000_calc(100%-20px),transparent)]' : 'max-h-[min(320px,40vh)]',
       )}
       {...(phone ? { tabIndex: 0, onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault() } : {})}
     >
-      {s.kind === 'slash'
-        ? (s as MenuState<BlockDef>).items.map((b, i) => <SlashRow key={b.id} b={b} i={i} active={i === s.index} onPick={pick} onHover={hover} />)
+      {s.kind === 'slash' || s.kind === 'audio'
+        ? (s as MenuState<BlockDef>).items.map((b, i) => <SlashRow key={`${b.id}-${i}`} b={b} i={i} active={i === s.index} onPick={pick} onHover={hover} />)
         : s.kind === 'page'
           ? (s as MenuState<PageCandidate>).items.map((p, i) => <PageRow key={p.id} p={p} i={i} active={i === s.index} onPick={pick} onHover={hover} />)
           : (s as MenuState<MentionItem>).items.map((item, i) => {
@@ -224,7 +226,7 @@ export function SuggestionMenu({ editor, env, phone = false }: { editor: Editor;
   ) : (
     <div className="px-3 pb-3 pt-1 text-body text-muted">{t(s.kind === 'page' ? 'wiki.pageLink.empty' : 'wiki.slash.empty')}</div>
   );
-  if (phone && s.kind === 'slash') {
+  if (phone && (s.kind === 'slash' || s.kind === 'audio')) {
     return createPortal(
       <div
         className="fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)] z-[var(--z-popover)] box-border grid place-items-center px-4 pb-[calc(44px+var(--space-4))] pt-4"

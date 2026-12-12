@@ -3793,6 +3793,10 @@ test('m-wiki-page', async ({ page }) => {
   await expect(screen.locator('.wiki-prose')).toContainText('Первая неделя');
   await expect(screen.getByTestId('wiki-subpages').getByTestId('phone-wiki-row')).toHaveCount(3);
   await expectNoFieldFocus(page, 'wiki page');
+  // Audio (CBF-301): the voice pill and the titled file pill on the phone.
+  const pills = screen.getByTestId('wiki-audio-player');
+  await expect(pills).toHaveCount(2);
+  await expect(pills.first()).toContainText('0:05');
   await checkpoint(page, 'm-wiki-page');
   // CBF-303: the bell opens the notifications sheet with the subscribers (the desktop's panel).
   await screen.getByTestId('phone-wiki-subs-bell').tap();

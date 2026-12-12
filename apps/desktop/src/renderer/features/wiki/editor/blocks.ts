@@ -1,8 +1,9 @@
 import type { ChainedCommands, Editor } from '@tiptap/core';
+import type { LucideIcon } from 'lucide-react';
 import type { MessageKey } from '../../../i18n';
 import { t } from '../../../i18n';
 
-export type BlockId = 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'ordered' | 'task' | 'quote' | 'divider' | 'code' | 'table' | 'image' | 'callout' | 'toggle' | 'pageLink';
+export type BlockId = 'text' | 'h1' | 'h2' | 'h3' | 'bullet' | 'ordered' | 'task' | 'quote' | 'divider' | 'code' | 'table' | 'image' | 'audio' | 'callout' | 'toggle' | 'pageLink';
 
 export interface BlockDef {
   id: BlockId;
@@ -14,6 +15,8 @@ export interface BlockDef {
   /** Can turn the current text block into this (bubble menu «Превратить в»). */
   turnInto: boolean;
   run: (c: ChainedCommands) => ChainedCommands;
+  /** Icon override (the audio chooser's rows share the `audio` id with different icons). */
+  icon?: LucideIcon;
 }
 
 export const BLOCKS: readonly BlockDef[] = [
@@ -31,6 +34,8 @@ export const BLOCKS: readonly BlockDef[] = [
   { id: 'divider', label: 'wiki.block.divider', keys: 'divider hr rule line', hint: '---', turnInto: false, run: (c) => c.setHorizontalRule() },
   { id: 'table', label: 'wiki.block.table', keys: 'table grid', turnInto: false, run: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
   { id: 'image', label: 'wiki.block.image', keys: 'image picture photo img', turnInto: false, run: (c) => c.pickImage() },
+  // «/Аудио» opens the record / upload chooser (audio.ts) instead of a direct picker.
+  { id: 'audio', label: 'wiki.block.audio', keys: 'audio voice record sound mic mp3', turnInto: false, run: (c) => c.pickAudio() },
   // Types `[[`: the page picker opens where the caret is (owner 14.10).
   { id: 'pageLink', label: 'wiki.pageLink.title', keys: 'page link wiki mention [[', hint: '[[', turnInto: false, run: (c) => c.insertContent('[[') },
 ];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { decodeFrame, encodeSnapshotPost, encodeUpdate, FRAME_SNAPSHOT_POST, FRAME_UPDATE } from './frames';
-import { docMeta, WIKI_FIELD } from './plainText';
+import { docMeta, docPlainText, WIKI_FIELD } from './plainText';
 import { wikiSchema } from './schema';
 import { appendDocMarkdown, clipUtf8, docSnapshotMeta, MAX_TEXT_BYTES, docToJSON, docToMarkdown, setDocMarkdown } from './ydoc';
 
@@ -24,10 +24,42 @@ fmt.Println("hi")
 describe('wiki schema', () => {
   it('has the editor node set', () => {
     const s = wikiSchema();
-    for (const n of ['doc', 'paragraph', 'heading', 'codeBlock', 'taskList', 'taskItem', 'table', 'tableRow', 'tableHeader', 'tableCell', 'image', 'callout', 'toggle', 'mention', 'bulletList', 'orderedList', 'blockquote', 'horizontalRule', 'hardBreak']) {
+    for (const n of ['doc', 'paragraph', 'heading', 'codeBlock', 'taskList', 'taskItem', 'table', 'tableRow', 'tableHeader', 'tableCell', 'image', 'audio', 'callout', 'toggle', 'mention', 'bulletList', 'orderedList', 'blockquote', 'horizontalRule', 'hardBreak']) {
       expect(s.nodes[n], n).toBeDefined();
     }
     for (const m of ['bold', 'italic', 'strike', 'code', 'link', 'highlight']) expect(s.marks[m], m).toBeDefined();
+  });
+});
+
+describe('audio in a Y doc (CBF-301)', () => {
+  const AUDIO_MD = 'Intro\n\n![audio](calaba-audio:0193a6b2-0000-7000-8000-00000000000a "=5010 AAEC_p")\n\nOutro';
+
+  it('holds an audio node with its number attr and syncs it to a peer as an update', () => {
+    const a = new Y.Doc();
+    setDocMarkdown(a, AUDIO_MD);
+    const json = docToJSON(a);
+    expect(json.content?.[1]).toEqual({ type: 'audio', attrs: { fileId: '0193a6b2-0000-7000-8000-00000000000a', title: '', durationMs: 5010, waveform: 'AAEC_p' } });
+    // The attr survives as a number in Yjs (what the editor's binding itself writes).
+    const el = a.getXmlFragment(WIKI_FIELD).toArray()[1] as Y.XmlElement;
+    expect(el.nodeName).toBe('audio');
+    expect(el.getAttributes()).toMatchObject({ durationMs: 5010 });
+    const b = new Y.Doc();
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    expect(docToJSON(b)).toEqual(json);
+    expect(docToMarkdown(b).trim()).toBe(docToMarkdown(a).trim());
+  });
+
+  it('keeps the audio block while a peer edits the text around it', () => {
+    const a = new Y.Doc();
+    setDocMarkdown(a, AUDIO_MD);
+    const b = new Y.Doc();
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a));
+    // A peer types after the intro; the diff must not rebuild the audio element.
+    const before = Y.encodeStateVector(a);
+    setDocMarkdown(a, 'Intro plus more\n\n![audio](calaba-audio:0193a6b2-0000-7000-8000-00000000000a "=5010 AAEC_p")\n\nOutro');
+    Y.applyUpdate(b, Y.encodeStateAsUpdate(a, before));
+    expect(JSON.stringify(docToJSON(b))).toContain('"fileId":"0193a6b2-0000-7000-8000-00000000000a"');
+    expect(docPlainText(b)).toBe('Intro plus more\nOutro');
   });
 });
 
