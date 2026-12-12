@@ -5545,6 +5545,17 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('task-files-jump')).toContainText('3');
   // axe off (02.12): pre-existing label-content-name-mismatch in the shell / comments (09-ui-backlog).
   await checkpoint(shot, 'boards-task', { axe: false });
+  // CBF-300: the description's markdown — headings, lists, checkboxes, a table, a quote and code
+  // blocks render as the document they are (the typography pass, both themes via the projects).
+  const desc = panel.getByTestId('task-description');
+  await expect(desc.locator('h2')).toHaveCount(2);
+  await expect(desc.locator('h3')).toHaveCount(1);
+  await expect(desc.locator('li[data-checked="true"]')).toHaveCount(1);
+  await expect(desc.locator('table.wiki-table th')).toHaveCount(3);
+  await desc.scrollIntoViewIfNeeded();
+  await checkpoint(shot, 'boards-task-description', { axe: false });
+  await desc.locator('pre').scrollIntoViewIfNeeded();
+  await checkpoint(shot, 'boards-task-description-code', { axe: false });
   // «Время в статусе»: hovering the status plate — every status the task went through with its
   // time, the current one first, the «Сменить статус · S» hint below.
   await panel.getByTestId('prop-status').hover();

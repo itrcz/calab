@@ -181,8 +181,10 @@
   background: var(--color-fill);
 }
 
-/* Compact (task description, docs/08 «Доски»): body text 14/20 like the read view, tighter blocks,
-   pictures left-aligned and capped like the description's own (420 px); no keyboard-bar room. */
+/* Compact (task description, docs/08 «Доски»): the wiki's visual language in the card's size —
+   body text 14/20, a clear heading ladder (22/18/16 over 14) with room to breathe between blocks
+   (CBF-300: a bot-written description reads as a document, not a wall of text); pictures
+   left-aligned and capped like the description's own (420 px); no keyboard-bar room. */
 .wiki-editor[data-compact] .wiki-prose {
   font-size: var(--text-body);
   line-height: var(--text-body--line-height);
@@ -192,18 +194,43 @@
   min-height: var(--text-body--line-height);
 }
 .wiki-editor[data-compact] .wiki-prose > * + * {
-  margin-top: var(--space-1);
+  margin-top: 6px;
 }
 .wiki-editor[data-compact] .wiki-prose h1,
 .wiki-editor[data-compact] .wiki-prose h2,
 .wiki-editor[data-compact] .wiki-prose h3 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.wiki-editor[data-compact] .wiki-prose h1 {
+  font-size: 22px;
+  line-height: 28px;
+  margin-top: var(--space-5);
+}
+.wiki-editor[data-compact] .wiki-prose h2 {
+  font-size: 18px;
+  line-height: 24px;
+  margin-top: var(--space-4);
+}
+.wiki-editor[data-compact] .wiki-prose h3 {
+  font-size: var(--text-headline);
+  line-height: var(--text-headline--line-height);
   margin-top: var(--space-3);
 }
 .wiki-editor[data-compact] .wiki-prose > :first-child {
   margin-top: 0;
 }
+.wiki-editor[data-compact] .wiki-prose > h1 + *,
+.wiki-editor[data-compact] .wiki-prose > h2 + *,
+.wiki-editor[data-compact] .wiki-prose > h3 + * {
+  margin-top: 4px;
+}
 .wiki-editor[data-compact] .wiki-prose ul[data-type='taskList'] > li > label {
   height: var(--text-body--line-height);
+}
+.wiki-editor[data-compact] .wiki-prose th,
+.wiki-editor[data-compact] .wiki-prose td {
+  padding: 4px 8px;
 }
 .wiki-editor[data-compact] .wiki-image {
   justify-content: flex-start;

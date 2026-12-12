@@ -456,7 +456,39 @@ export function seedStatusSpans(mock: MockServer): void {
 export function seedTaskFiles(mock: MockServer): void {
   const t = mock.boards.taskByKey('CAL-3');
   if (!t) throw new Error('no CAL-3');
-  t.task.description = Array.from({ length: 7 }, (_, i) => `Абзац ${i + 1}. Эхо появляется, когда собеседник говорит громче обычного: воспроизведите на двух машинах, приложите лог звонка и запись экрана, сравните с версией 4.2.`).join('\n\n');
+  // CBF-300: the rich markdown bots write — every block the read view draws (headings, lists,
+  // checkboxes, a GFM table, a quote, a code block, inline marks) over the long CBF-208 text.
+  t.task.description = [
+    'Воспроизводится на двух машинах: **собеседник слышит себя**, когда говорит громче обычного. Инлайн-метки: *курсив*, `echo_canceller: on` и ссылка https://example.com/docs/echo.',
+    '',
+    '## Что собрать',
+    '',
+    '### Замеры',
+    '- записать звонок с двух сторон;',
+    '- приложить **лог звонка** и запись экрана;',
+    '  - сравнить с версией 4.2.',
+    '',
+    '1. включить APM-режим;',
+    '2. повторить эхо на пиковой громкости.',
+    '',
+    '- [ ] лог звонка приложен;',
+    '- [x] запись экрана есть.',
+    '',
+    '## Матрица сборок',
+    '',
+    '| Сборка | Эхо | Задержка |',
+    '| --- | --- | --- |',
+    '| 4.41.0 | да | 120 мс |',
+    '| 4.40.2 | нет | 118 мс |',
+    '',
+    '> Из дефекта: «эхо появляется, когда собеседник говорит громче обычного» — воспроизвести на двух машинах и приложить оба лога.',
+    '',
+    '```',
+    'apm --trace webrtc',
+    '```',
+    '',
+    'Эхо появляется, когда собеседник говорит громче обычного: воспроизведите на двух машинах, приложите лог звонка и запись экрана, сравните с версией 4.2 — длинная строка, которая переносится по ширине колонки задачи.',
+  ].join('\n');
   const f = (id: string, name: string, mime: string, size: number, image = false) =>
     create(FileMetaSchema, { id, workspaceId: IDS.workspaces.main, name, mime, size: BigInt(size), ...(image ? { width: 720, height: 1280, thumbnailUrl: `/api/files/${id}/thumbnail` } : {}) });
   t.task.attachments = [
