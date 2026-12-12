@@ -29,12 +29,15 @@ ALTER TABLE wiki_activity ADD CONSTRAINT wiki_activity_kind_check CHECK (kind IN
 -- +goose Down
 SET LOCAL lock_timeout = '10s';
 
-ALTER TABLE wiki_pages DROP COLUMN content_rev;
-
-CREATE OR REPLACE VIEW wiki_page_heads AS
+-- The view first, rebuilt whole: CREATE OR REPLACE cannot drop a column, and while the view
+-- selects content_rev the column below cannot be dropped either.
+DROP VIEW wiki_page_heads;
+CREATE VIEW wiki_page_heads AS
     SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview,
            doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template
     FROM wiki_pages;
+
+ALTER TABLE wiki_pages DROP COLUMN content_rev;
 
 ALTER TABLE wiki_activity DROP CONSTRAINT wiki_activity_kind_check;
 ALTER TABLE wiki_activity ADD CONSTRAINT wiki_activity_kind_check CHECK (kind IN (

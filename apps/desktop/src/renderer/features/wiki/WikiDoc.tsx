@@ -151,7 +151,7 @@ export default function WikiDoc({ workspaceId, pageId, editable, editing, phone 
     ui.setSync(p.getStatus());
     const unsub = p.subscribe((s) => {
       useWikiUi.getState().setSync(s);
-      setSynced((was) => was || p.synced);
+      setSynced((was) => was || p.isSynced);
     });
     return () => {
       unsub();
