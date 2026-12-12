@@ -19,7 +19,7 @@
 
 ### 1. Модель
 
-`wiki_page_comments` (миграция 00188): `id uuidv7, page_id → wiki_pages ON DELETE CASCADE,
+`wiki_page_comments` (миграция 00189): `id uuidv7, page_id → wiki_pages ON DELETE CASCADE,
 parent_id → wiki_page_comments (ответы; один уровень — тред = корень + ответы), author_id, body
 text ≤ 4000` (markdown-lite, как сообщение чата: валидация та же — обрезка пробелов, без
 управляющих символов, кроме `\n`/`\t`), `anchor jsonb ≤ 2 КиБ` (только у корня), `mentions uuid[]
