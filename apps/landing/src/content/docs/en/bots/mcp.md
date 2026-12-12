@@ -1,12 +1,12 @@
 ---
 title: MCP server for LLM clients
-description: https://app.calab.io/mcp (the same as POST /api/mcp) — a Model Context Protocol endpoint — personal sign-in through OAuth without a bot, or a bot token — nineteen tools, the «via MCP» mark, JSON-RPC examples, errors, limits and what is not supported.
+description: https://app.calab.io/mcp (the same as POST /api/mcp) — a Model Context Protocol endpoint — personal sign-in through OAuth without a bot, or a bot token — twenty-six tools, the «via MCP» mark, JSON-RPC examples, errors, limits and what is not supported.
 order: 21
 ---
 
 ## What it is
 
-`https://app.calab.io/mcp` (the same server as `POST /api/mcp`) is a [Model Context Protocol](https://modelcontextprotocol.io) server built into the Calab API. An LLM client (Claude Code, Codex, Cursor, Claude Desktop) connects to it **with your own account through OAuth** — no bot, no token in the config — or with a bot token, to find tasks and rooms, read them, create and edit tasks, assign people, comment, get task files, write to rooms and people, keep the calendar, tick checklists, link tasks and vote on approvals.
+`https://app.calab.io/mcp` (the same server as `POST /api/mcp`) is a [Model Context Protocol](https://modelcontextprotocol.io) server built into the Calab API. An LLM client (Claude Code, Codex, Cursor, Claude Desktop) connects to it **with your own account through OAuth** — no bot, no token in the config — or with a bot token, to find tasks and rooms, read them, create and edit tasks, assign people, comment, get task files, write to rooms and people, keep the calendar, tick checklists, link tasks, vote on approvals and keep wiki pages.
 
 Every tool calls the ordinary REST routes of the server **with the same identity**, so a tool gives nothing beyond what you (or the bot) already have in the app: roles, route table, limits and moderation apply exactly as to the bot's own REST call. A refusal is final: the tool returns it as an error and does not look for a way around.
 
@@ -107,6 +107,8 @@ The transport is Streamable HTTP: a JSON-RPC 2.0 request in the `POST` body, one
 | `conversations` | `from` / `to` (ISO 8601; default the last 7 days), `room` (a voice room: id or name), `workspace`, `limit` (1–20, default 10), `cursor` | The recorded conversations you see, newest first: `id`, `room`, `when`, `duration`, `speech`, `people` (names as the archive shows them), `summary` (its first line), `remarks`, `partial` (you heard a part: the times and remarks of what you heard), `status`; `cursor` — the next page. **Needs the person's own «Recorded conversations» permission** (an MCP connection: Settings → MCP; a bot on behalf: «Delegate rights»), else `403 CONVERSATIONS_NOT_GRANTED`; a bot as itself never. On behalf of a member — with `room` only |
 | `conversation` | **`conversation`** (id), `limit` (remarks, 1–1000, default 300), `cursor` | The conversation as in `conversations`, the whole summary (when you heard all of it), `remarks`: `at`, `dur`, `who`, `text` (only the remarks you may read). No audio, read-only; the same permission |
 | `conversations_search` | **`query`** (words), `from` / `to` (ISO 8601; default the whole archive), `room` (a voice room: id or name), `people` (who spoke or listened: `me`, ids, names), `workspace`, `limit` (1–20, default 10) | A search by words in the recorded conversations you see, best first: `hits` — `conversation` (the id for `conversation`), `room`, `when`, `partial`, `remarks` (`at`, `who`, `text`) — only the passages where you heard every remark. The agent's own model writes the answer from them; the server calls no AI. Works only where the search of recordings is on in the workspace (else `404`); the same «Recorded conversations» permission. Closed on behalf of a member (`ON_BEHALF_ROUTE`) — use `conversations` with `room` |
+| `wiki` | `page` (id or its `…/wiki/<id>` link: that page as Markdown), `q` (words: a search of pages), `workspace` (a level of the tree; in a search: that workspace only, else all), `parent` (the level's page id or link; default the top), `trashed` (`true` — the trash), `full` (the whole text, else up to 50,000 characters), `limit` (search 1–20, list 1–200), `cursor` | The pages you see: `pages` (id, `title`, `icon`, `path`, `snippet`, `url`) or one page — `markdown` (page links as full addresses), `updated`, `url`. A page last saved before Markdown was kept gives `text` and `note`. Rights are the wiki bits of your roles |
+| `wiki_page` | `action` (`create` · `update` by default · `trash` · `restore`), `workspace` (create), `page` (id or its `…/wiki/<id>` link), `title`, `parent` (the parent page; create — a subpage, update — a move, an empty string — the top level), `icon` (an emoji), `markdown` (the content; page links as `/wiki/<id>`), `mode` (`replace` by default · `append` — after the current content) | The page after the change: `id`, `title`, `url`, `content` (the mode and size). The content lands as the page's Markdown, and the editors' apps import it as they open it — with a person editing at the same time, whoever wrote last wins; the change goes into the version history and the journal with its author. Creating and content take `WIKI_WRITE` on the parent / the page; moving and the trash take the owner or `WIKI_MANAGE` |
 
 Answers are compact: empty fields are left out. The usual flow: `find` → ids → `read` → an action.
 
@@ -172,6 +174,19 @@ For a repeating meeting `calendar` gives each occurrence's `occurrence`: pass it
 {"name":"approve","arguments":{"task":"DEV-12","decision":"reject","reason":"No tests for the migration"}}
 ```
 
+### Wiki
+
+Pages as Markdown: an agent keeps documentation — finds a page, reads it, creates one with content, appends sections. The content is written as the page's Markdown (up to 256 KiB), and the apps of whoever opens the page import it into the document; with a person editing at the same time, whoever wrote last wins.
+
+```json
+{"name":"wiki","arguments":{"q":"runbook","workspace":"<id>"}}
+{"name":"wiki_page","arguments":{"action":"create","workspace":"<id>","title":"Runbook","markdown":"# Runbook\n\n1. Freeze the release\n2. Check the metrics"}}
+{"name":"wiki_page","arguments":{"page":"<id>","markdown":"## Incidents\n\nThe list…","mode":"append"}}
+{"name":"wiki_page","arguments":{"page":"<id>","title":"Deploy runbook","parent":""}}
+```
+
+Links to other pages in the Markdown go as `/wiki/<id>` (as the page's snapshots keep them). `wiki_page` with `action: "trash"` moves the page (with its subpages) to the trash; `restore` brings it back.
+
 ### What a bot cannot do without "on behalf"
 
 - **Vote on an approval.** The vote is a person's decision: `approve` by the bot itself answers `403 BOT_NOT_ALLOWED` with a hint. Through OAuth or with `Calab-On-Behalf` the vote counts as the person's it acts for.
@@ -232,6 +247,6 @@ call '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
 call '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"find","arguments":{"q":"","kind":"boards"}}}'
 ```
 
-Expected: `initialize` returns `serverInfo.name = "calab"`, `tools/list` nineteen tools, `find` a `boards` list (or `{"found":0}` if the bot sees no boards). Check the refusals: without the header — `401`; with a person's token — `403`.
+Expected: `initialize` returns `serverInfo.name = "calab"`, `tools/list` twenty-six tools, `find` a `boards` list (or `{"found":0}` if the bot sees no boards). Check the refusals: without the header — `401`; with a person's token — `403`.
 
-To connect an MCP client (MCP Inspector, Claude Desktop or another one), choose the Streamable HTTP transport (the setting is named differently in different clients), set the URL `https://<host>/api/mcp` and the header `Authorization: Bearer <bot token>`; after connecting, the client must show nineteen tools. Where exactly a client keeps its settings is in that client's own documentation.
+To connect an MCP client (MCP Inspector, Claude Desktop or another one), choose the Streamable HTTP transport (the setting is named differently in different clients), set the URL `https://<host>/api/mcp` and the header `Authorization: Bearer <bot token>`; after connecting, the client must show twenty-six tools. Where exactly a client keeps its settings is in that client's own documentation.
