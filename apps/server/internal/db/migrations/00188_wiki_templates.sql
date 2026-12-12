@@ -38,7 +38,9 @@ ALTER TABLE wiki_activity ADD CONSTRAINT wiki_activity_kind_check CHECK (kind IN
     'create', 'rename', 'move', 'share', 'link_on', 'link_off', 'trash', 'restore', 'delete', 'icon', 'cover',
     'version'));
 
-CREATE OR REPLACE VIEW wiki_page_heads AS
+-- CREATE OR REPLACE cannot drop a view column: the view is rebuilt whole (the form of 00090).
+DROP VIEW wiki_page_heads;
+CREATE VIEW wiki_page_heads AS
     SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview,
            doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root
     FROM wiki_pages;
