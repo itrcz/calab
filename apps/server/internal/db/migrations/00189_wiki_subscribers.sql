@@ -71,7 +71,9 @@ ALTER TABLE workspace_notification_settings
 
 -- +goose Down
 SET LOCAL lock_timeout = '10s';
-CREATE OR REPLACE VIEW wiki_page_heads AS
+-- The view loses the two columns: recreated (Postgres cannot replace a view dropping columns).
+DROP VIEW wiki_page_heads;
+CREATE VIEW wiki_page_heads AS
     SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview,
            doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root
     FROM wiki_pages;
