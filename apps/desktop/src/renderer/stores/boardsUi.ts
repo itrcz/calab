@@ -50,7 +50,7 @@ export interface BoardPrefs {
   /** Timeline: the scale and the grouping (older stored prefs lack them: see DEFAULT_PREFS). */
   zoom?: Zoom;
   tlGroup?: TimelineGroup;
-  /** «Показывать подзадачи» (list and kanban; older stored prefs lack it: read as on, see subtasksShown). */
+  /** «Показывать подзадачи» (the list's tree; the kanban keeps subtasks in the parent card, CBF-277; older stored prefs lack it: read as on, see subtasksShown). */
   subtasks?: boolean;
   /** List groups collapsed by the viewer: `<groupBy>:<group key>` (older stored prefs lack it). */
   collapsed?: string[];

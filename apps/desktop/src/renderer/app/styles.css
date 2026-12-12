@@ -1648,8 +1648,10 @@ svg.lucide {
     transform: translate(-50%, -50%);
   }
   /* A kanban card is one target (it opens the task); its quick-edit chips are not separate targets on a
-     phone — a 20 px avatar stack inside a card only invites mis-taps. The fields are edited in the task. */
-  :root.web .tap-inert :is(button, a) {
+     phone — a 20 px avatar stack inside a card only invites mis-taps. The fields are edited in the task.
+     The subtasks' expander and its rows stay live (CBF-277): the chip unfolds the list, a row opens
+     the subtask — the card body around them remains the one target. */
+  :root.web .tap-inert :is(button, a):not([data-tap-live]) {
     pointer-events: none;
   }
   /* Touch targets: menu rows 44 px (HIG, --control-h-phone). */
