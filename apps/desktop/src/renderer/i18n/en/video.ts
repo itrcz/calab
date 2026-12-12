@@ -137,6 +137,8 @@ export const enVideo: DictShape<typeof ruVideo> = {
   'video.saveTrafficHint': 'Receive only the speaker’s video, up to 360p',
   'video.screenCard': 'Screen sharing',
   'video.streamCodec': 'Stream codec',
+  'video.streamFrame': 'Frame while presenting',
+  'video.streamFrameHint': 'Show a frame around the screen while sharing; viewers never see it',
   'video.codecAuto': 'Auto (by hardware)',
   'video.codecAv1': 'Text quality (AV1)',
   'video.codecH264': 'Compatibility (H.264)',

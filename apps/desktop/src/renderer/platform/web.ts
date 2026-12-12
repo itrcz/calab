@@ -805,6 +805,12 @@ export function createWebPlatform(): Platform {
       send: () => undefined,
       close: () => undefined,
     },
+    // No frame over the screen in a browser either (CBF-275): the LIVE state stays in the app.
+    frameOverlay: {
+      show: () => Promise.resolve(false),
+      hide: () => undefined,
+      status: () => Promise.resolve({ open: false, bounds: null, protection: false, shown: false }),
+    },
     // The Fullscreen API on the whole page (the stream stage puts its own video container in full
     // screen instead: features/voice/fullscreen.ts).
     window: {

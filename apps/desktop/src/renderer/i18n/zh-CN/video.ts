@@ -134,6 +134,8 @@ export const zhVideo: DictShape<typeof enVideo> = {
   'video.saveTrafficHint': '仅接收发言者的视频，最高 360p',
   'video.screenCard': '屏幕共享',
   'video.streamCodec': '直播编码',
+  'video.streamFrame': '共享时显示边框',
+  'video.streamFrameHint': '共享屏幕时在其周围显示边框；观看者看不到它',
   'video.codecAuto': '自动（按硬件）',
   'video.codecAv1': '文字画质（AV1）',
   'video.codecH264': '兼容性（H.264）',

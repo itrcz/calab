@@ -5,6 +5,7 @@ import { IDS } from '../e2e-support/mock-server';
 import { expect, test } from './app';
 import { checkpoint, settle } from './harness';
 import { qualitySummary, startPublisher, type Publisher } from './publisher';
+import { FRAME_VISUAL_BOUNDS, type FrameOverlayStatus } from '../src/shared/screenFrame';
 
 /**
  * Stream UX (docs/09 #17, #18): the source picker with one screen and my own stream on the stage.
@@ -50,6 +51,13 @@ async function openPicker(page: Page, oneScreen: boolean): Promise<void> {
   await expect(page.getByRole('radio', { name: 'Весь экран' })).toHaveAttribute('aria-checked', 'true');
 }
 
+/** The frame overlay's state in main (CBF-275), read through the preload bridge. */
+function frameStatus(page: Page): Promise<FrameOverlayStatus> {
+  return page.evaluate(() =>
+    (window as unknown as { calaba: { frameOverlay: { status(): Promise<FrameOverlayStatus> } } }).calaba.frameOverlay.status(),
+  );
+}
+
 test('stream-picker-screen', async ({ open, win, shot }) => {
   await open();
   await inVoice(win);
@@ -85,6 +93,13 @@ test('voice-stream-self', async ({ open, win, shot }) => {
   }
   await expect(win.getByTestId('stream-stage')).toBeVisible();
   await expect(win.getByTestId('stream-stage').getByTestId('stream-self-badge')).toHaveText('Вы стримите');
+  // CBF-275: main opens the frame overlay for a whole-screen source — protected (out of the
+  // capture) and, in visual tests, hidden at the fixed rectangle (nothing on this machine's
+  // screen). Only the size is asserted: a host-side test hook may move windows off-screen.
+  await expect.poll(() => frameStatus(win), { timeout: 15_000 }).toMatchObject({ open: true, protection: true, shown: false });
+  const frame = await frameStatus(win);
+  expect(frame.bounds?.width).toBe(FRAME_VISUAL_BOUNDS.width);
+  expect(frame.bounds?.height).toBe(FRAME_VISUAL_BOUNDS.height);
   // The captured page (a synthetic source) changes every run: hide the pixels, keep the chrome.
   await win.addStyleTag({ content: 'video { visibility: hidden !important; }' });
   try {
@@ -100,6 +115,8 @@ test('voice-stream-self', async ({ open, win, shot }) => {
     await win.getByRole('button', { name: 'Остановить показ' }).first().click().catch(() => undefined);
   }
   await expect(win.getByTestId('stream-stage').or(win.getByTestId('stream-pip'))).toHaveCount(0, { timeout: 15_000 });
+  // The stream ended: the frame goes with it.
+  await expect.poll(() => frameStatus(win)).toMatchObject({ open: false });
 });
 
 // ---------------------------------------------------------------- annotations (ADR-0028)

@@ -88,6 +88,8 @@ export interface Prefs {
   contentHint: ScreenShareContentHint;
   /** «Кодек стрима» (ADR-0032): auto = by hardware (H.264 unless AV1/VP9 is the hardware encoder). */
   streamCodec: CodecPref;
+  /** «Рамка при демонстрации» (CBF-275): a frame around the shared screen, out of the capture. */
+  streamFrame: boolean;
   notifyMentions: boolean;
   notifyAll: boolean;
   /** Master switch for event sounds (docs/09 #29, «Звуки»). */
@@ -191,6 +193,7 @@ const DEFAULTS: Prefs = {
   streamPreset: ScreenSharePreset.H1080,
   contentHint: 'detail',
   streamCodec: 'auto',
+  streamFrame: true,
   notifyMentions: true,
   notifyAll: false,
   voiceSounds: true,

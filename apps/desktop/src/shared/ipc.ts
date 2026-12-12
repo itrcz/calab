@@ -131,6 +131,13 @@ export const IPC = {
   // main → overlay page: ANNOT_OVERLAY_CHANNEL in shared/annot.ts (the overlay preload must not
   // share a module with this one: a shared chunk cannot be required by a sandboxed preload).
   /**
+   * Presenter's frame overlay (CBF-275): show the frame window over the shared screen (false:
+   * not a whole screen / no content protection here), hide it, read its state (diagnostics, e2e).
+   */
+  frameOverlayShow: 'frame:overlay-show',
+  frameOverlayHide: 'frame:overlay-hide',
+  frameOverlayStatus: 'frame:overlay-status',
+  /**
    * The window is on screen (shown and not minimized). Needed because `backgroundThrottling: false`
    * also pins the Page Visibility API to «visible» (lib/windowVisibility.ts, docs/14-energy.md).
    */

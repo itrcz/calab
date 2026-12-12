@@ -112,6 +112,8 @@ export interface DesktopSource {
   name: string;
   /** A whole screen's display id (desktop): the presenter's annotation overlay covers it (ADR-0028). */
   displayId?: string;
+  /** 'screen' or 'window': whole screens get the presenter-side overlays (ADR-0028, CBF-275). */
+  kind?: 'screen' | 'window';
 }
 
 export interface ScreenShareOptions {

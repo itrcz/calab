@@ -36,6 +36,7 @@ import type { ThumbRequest } from '../shared/captureThumb';
 import type { ResumeVoice, ResumeVoiceSeat } from '../shared/resumeVoice';
 import type { FormatMenuKind, FormatMenuRequest, MenuAction, MenuState } from '../shared/menu';
 import type { AnnotOverlayEvent, AnnotOverlayTarget } from '../shared/annot';
+import type { FrameOverlayStatus, FrameOverlayTarget } from '../shared/screenFrame';
 import type { MailCall, MailEvent, MailReply } from '../shared/mail';
 
 type Unsubscribe = () => void;
@@ -204,6 +205,17 @@ export interface CalabaApi {
     open(target: AnnotOverlayTarget): Promise<boolean>;
     send(ev: AnnotOverlayEvent): void;
     close(): void;
+  };
+  /**
+   * Presenter's frame over the shared screen (CBF-275): a thin always-on-top frame marking what
+   * goes on air, out of the capture itself. Web: no overlay (show → false, the rest no-ops).
+   */
+  frameOverlay: {
+    /** Shows (or re-targets) the frame; false when this source / OS gets none. */
+    show(target: FrameOverlayTarget): Promise<boolean>;
+    hide(): void;
+    /** The overlay's state in main (diagnostics, e2e). */
+    status(): Promise<FrameOverlayStatus>;
   };
   /** This window (the caller's own BrowserWindow: the main window or a stream pop-out). */
   window: {

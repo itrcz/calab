@@ -101,6 +101,7 @@ import { SilentVoiceWatch, type SilentStep, type VoiceFlow } from '../lib/silent
 import { SELF_SYNC_LAG_MS, SelfStateSync, type SelfFlags } from '../lib/selfStateSync';
 import { CONNECT_STUCK_MS, ConnectWatchdog, DISCONNECT_WAIT_MS, RECONNECT_STUCK_MS, STOP_STREAM_WAIT_MS, TEARDOWN_WAIT_MS, reconnectVerdict, rejectAfter, settleWithin, type ConnectStage, type StuckKind } from '../lib/voiceWatchdog';
 import { annot } from './annot';
+import { presentFrameOverlay } from './streamFrame';
 import { VoiceCompanion, WATCH_TOPIC, isSoleConnection, type CompanionDetach } from './voiceCompanion';
 import { ANNOT_TOPIC } from '../lib/annot/codec';
 import { CameraController, cameraGrantMissing } from './camera';
@@ -4205,6 +4206,7 @@ class VoiceEngine {
             // Ended outside the app (the OS «Stop sharing», the window closed).
             this.screen = null;
             annot.presenting(null);
+            presentFrameOverlay(null);
             setVoice({ myStream: null });
             this.refreshStreams();
             playSound('streamEnd', { own: true });
@@ -4227,10 +4229,13 @@ class VoiceEngine {
         if (line) log.info(line);
       });
       this.viewers.set(share.video.sid ?? '', new Set());
-      // Whole screen: the annotation overlay may cover it (ADR-0028); a window: preview only. An
-      // empty display id (Windows, issue #102) still goes: main resolves a single display itself.
+      // Whole screen: the annotation overlay may cover it (ADR-0028) and the frame marks what is
+      // on air (CBF-275); a window: preview only. An empty display id (Windows, issue #102) still
+      // goes: main resolves a single display itself.
       const src = opts.source;
-      annot.presenting(share.video.sid ?? null, src.id.startsWith('screen:') ? { sourceId: src.id, displayId: src.displayId ?? '' } : null);
+      const screenTarget = src.kind === 'screen' ? { sourceId: src.id, displayId: src.displayId ?? '' } : null;
+      annot.presenting(share.video.sid ?? null, screenTarget);
+      presentFrameOverlay(screenTarget);
       const audio = share.audioProblem
         ? reportMediaError(share.audioProblem.raw, 'streamAudio', share.audioProblem.code === 'no-loopback' ? 'no-loopback' : undefined)
         : null;
@@ -4290,6 +4295,7 @@ class VoiceEngine {
     this.screen = null;
     if (s) this.viewers.delete(s.video.sid ?? '');
     if (s) annot.presenting(null);
+    if (s) presentFrameOverlay(null);
     setVoice({ myStream: null });
     if (s) this.refreshStreams();
     if (s && sound) playSound('streamEnd', { own: true });

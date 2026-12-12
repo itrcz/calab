@@ -101,6 +101,11 @@ const api: CalabaApi = {
     send: (ev) => void ipcRenderer.invoke(IPC.annotOverlaySend, ev),
     close: () => void ipcRenderer.invoke(IPC.annotOverlayClose),
   },
+  frameOverlay: {
+    show: (target) => ipcRenderer.invoke(IPC.frameOverlayShow, target),
+    hide: () => void ipcRenderer.invoke(IPC.frameOverlayHide),
+    status: () => ipcRenderer.invoke(IPC.frameOverlayStatus),
+  },
   window: {
     setFullScreen: (on) => ipcRenderer.invoke(IPC.windowSetFullScreen, on),
     isFullScreen: () => ipcRenderer.invoke(IPC.windowIsFullScreen),

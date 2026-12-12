@@ -134,6 +134,8 @@ export const ruVideo = {
   'video.saveTrafficHint': 'Принимать только видео говорящего, не выше 360p',
   'video.screenCard': 'Показ экрана',
   'video.streamCodec': 'Кодек стрима',
+  'video.streamFrame': 'Рамка при демонстрации',
+  'video.streamFrameHint': 'Показывать рамку вокруг экрана, пока идёт демонстрация; зрители её не видят',
   'video.codecAuto': 'Авто (по железу)',
   'video.codecAv1': 'Качество текста (AV1)',
   'video.codecH264': 'Совместимость (H.264)',

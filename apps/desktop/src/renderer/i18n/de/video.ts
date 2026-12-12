@@ -137,6 +137,8 @@ export const deVideo: DictShape<typeof ruVideo> = {
   'video.saveTrafficHint': 'Empfangen Sie nur das Video des Sprechers, bis zu 360p',
   'video.screenCard': 'Bildschirmfreigabe',
   'video.streamCodec': 'Stream-Codec',
+  'video.streamFrame': 'Rahmen bei der Freigabe',
+  'video.streamFrameHint': 'Während der Freigabe einen Rahmen um den Bildschirm zeigen; Zuschauer sehen ihn nie',
   'video.codecAuto': 'Automatisch (durch Hardware)',
   'video.codecAv1': 'Textqualität (AV1)',
   'video.codecH264': 'Kompatibilität (H.264)',
