@@ -2526,6 +2526,8 @@ type WikiPageHead struct {
 	Preview     string
 	DocSize     int32
 	NextSeq     int64
+	EditedAt    time.Time
+	NotifiedSeq int64
 	UpdatedBy   *uuid.UUID
 	CreatedAt   time.Time
 	UpdatedAt   time.Time

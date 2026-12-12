@@ -220,10 +220,7 @@ test('wiki-versions', async ({ open, win, shot, theme }) => {
   await checkpoint(shot, 'wiki-versions-changes');
 });
 
-<<<<<<< HEAD
 
-
-=======
 // CBF-304: creation from a template. The fixture seeds «Протокол встречи» and «Отчёт по неделе» —
 // never tree rows, but the «+» offers them above «Новая страница»; the copy carries the template's
 // document; «Сделать шаблоном» turns a page into one (the badge, the tree row gone).
@@ -253,4 +250,3 @@ test('wiki-templates', async ({ open, win, shot }) => {
   await win.mouse.move(5, 5);
   await checkpoint(shot, 'wiki-template-page');
 });
->>>>>>> ad4ebfd92 (test(wiki): CBF-304 mock, units and visual checkpoints)

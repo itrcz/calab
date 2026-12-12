@@ -20,9 +20,11 @@ ALTER TABLE wiki_pages ADD COLUMN template boolean NOT NULL DEFAULT false;
 CREATE INDEX wiki_pages_templates_idx ON wiki_pages (workspace_id, updated_at DESC, id)
     WHERE template AND trashed_at IS NULL;
 
+-- The view grows the column (lists, paths and access checks keep ignoring it); CREATE OR REPLACE
+-- may only append at the end, which is exactly what the flag is.
 CREATE OR REPLACE VIEW wiki_page_heads AS
     SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview,
-           doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template
+           doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root, template
     FROM wiki_pages;
 
 ALTER TABLE wiki_activity DROP CONSTRAINT wiki_activity_kind_check;
@@ -38,11 +40,12 @@ ALTER TABLE wiki_activity ADD CONSTRAINT wiki_activity_kind_check CHECK (kind IN
     'create', 'rename', 'move', 'share', 'link_on', 'link_off', 'trash', 'restore', 'delete', 'icon', 'cover',
     'version'));
 
--- CREATE OR REPLACE cannot drop a view column: the view is rebuilt whole (the form of 00090).
+-- CREATE OR REPLACE cannot drop a view column: the view is rebuilt whole, in its form after
+-- 00188 (the subscribers' edited_at / notified_seq stay).
 DROP VIEW wiki_page_heads;
 CREATE VIEW wiki_page_heads AS
     SELECT id, workspace_id, parent_id, title, icon, cover_file_id, position, owner_id, restricted, preview,
-           doc_size, next_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root
+           doc_size, next_seq, edited_at, notified_seq, updated_by, created_at, updated_at, trashed_at, trashed_by, trashed_root
     FROM wiki_pages;
 
 DROP INDEX wiki_pages_templates_idx;
