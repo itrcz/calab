@@ -3868,12 +3868,20 @@ test('m-wiki-comment-new', async ({ page }) => {
     const el = document.querySelector('.wiki-prose');
     if (!(el instanceof HTMLElement)) throw new Error('no prose');
     el.focus();
-    const node = [...el.querySelectorAll('*')].find((n) => n.textContent.includes('онбординг'));
-    if (!node || !node.firstChild) throw new Error('no prose node');
+    // The word's own text node (an element's first child may hold only part of its text).
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
-    const at = node.textContent.indexOf('онбординг');
-    range.setStart(node.firstChild, at);
-    range.setEnd(node.firstChild, at + 'онбординг'.length);
+    let hit = false;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const text = n.textContent ?? '';
+      const at = text.indexOf('онбординг');
+      if (at < 0) continue;
+      range.setStart(n, at);
+      range.setEnd(n, at + 'онбординг'.length);
+      hit = true;
+      break;
+    }
+    if (!hit) throw new Error('no prose text with the word');
     const sel = window.getSelection();
     if (!sel) throw new Error('no selection');
     sel.removeAllRanges();
