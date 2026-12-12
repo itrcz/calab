@@ -3866,7 +3866,7 @@ test('m-wiki-comment-new', async ({ page }) => {
   await page.evaluate((h) => (window as unknown as KeyboardStub).__keyboard(h), 300);
   // Select by the keyboard (a synthetic DOM range does not reach ProseMirror's state): a tap
   // places the caret, Shift+→ widens the selection — any range anchors a thread.
-  await prose.getByText('онбординг').tap();
+  await prose.getByText('Пройти онбординг', { exact: false }).last().tap();
   for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowRight');
   const bar = page.getByTestId('wiki-phone-toolbar');
   await expect(bar.getByTestId('wiki-tool-comment')).toBeVisible();
