@@ -82,8 +82,15 @@ export default defineConfig({
       // never fetches them and they are not shipped (electron-builder.yml excludes **/*.map);
       // a stack from a production log is decoded against the maps of the same commit's build.
       sourcemap: 'hidden',
-      // overlay.html: the presenter's annotation overlay window (ADR-0028).
-      rollupOptions: { input: { index: resolve(__dirname, 'src/renderer/index.html'), overlay: resolve(__dirname, 'src/renderer/overlay.html') } },
+      // overlay.html: the presenter's annotation overlay window (ADR-0028); frame.html: the
+      // presenter's frame over the shared screen (CBF-275).
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          overlay: resolve(__dirname, 'src/renderer/overlay.html'),
+          frame: resolve(__dirname, 'src/renderer/frame.html'),
+        },
+      },
     },
     // Pre-bundle the worklet's deps at startup: otherwise Vite discovers them on
     // the first mic start and force-reloads the page in the middle of connect().

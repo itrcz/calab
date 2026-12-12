@@ -2883,6 +2883,11 @@ SETTINGS_TABS.forEach((id, i) => {
       await quit.scrollIntoViewIfNeeded();
       await expect(quit).toBeChecked();
       await checkpoint(shot, 'settings-voice-quit');
+      // CBF-275: «Рамка при демонстрации» in the «Показ экрана» card (below the fold at 960×600).
+      const frame = win.getByRole('dialog').getByRole('switch', { name: 'Рамка при демонстрации' });
+      await frame.scrollIntoViewIfNeeded();
+      await expect(frame).toBeChecked();
+      await checkpoint(shot, 'settings-voice-frame');
     }
     if (id === 'sessions') {
       // CBF-183: «MCP» next to «Сеансы» — the server address, per-client commands, connections.
