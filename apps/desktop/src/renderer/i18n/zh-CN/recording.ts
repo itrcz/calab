@@ -63,6 +63,14 @@ export const zhRecording: DictShape<typeof ruRecording> = {
   'rec.retry.fileGone': '录音文件已从服务器删除，无法重新发送',
   'rec.retry.alreadyUploaded': '录音已在 GPTunneL 中，请使用“重新检查”',
   'rec.retry.changed': '录音状态已发生变化',
+  // 下载音频与重新生成结果（CBF-280）
+  'rec.card.download': '下载音频',
+  'rec.card.retranscribe': '重新转写',
+  'rec.retranscribe.title': '重新转写并生成摘要？',
+  'rec.retranscribe.text': '录音将再次发送到 GPTunneL：转写和摘要会重新计算，新结果一到位就替换当前的。识别按新录音计费。',
+  'rec.retranscribe.confirm': '重新转写',
+  'rec.retranscribe.busy': '录音仍在处理中，或其状态已发生变化',
+  'rec.retranscribe.failed': '无法重新开始转写',
   // meeting result (docs/09 #47) and deletion (#50)
   'rec.card.fetching': '完成 — 正在获取摘要和录音…',
   'rec.card.deleted': '会议录音已删除',

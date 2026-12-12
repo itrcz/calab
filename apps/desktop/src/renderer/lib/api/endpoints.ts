@@ -990,6 +990,14 @@ export const api = {
       call('POST', `/api/rooms/${roomId}/recordings/${recordingId}/recheck`, RetryRecordingResponseSchema),
     reupload: (roomId: string, recordingId: string) =>
       call('POST', `/api/rooms/${roomId}/recordings/${recordingId}/reupload`, RetryRecordingResponseSchema),
+    /**
+     * «Перезапустить транскрибацию и саммари» (CBF-280): the starter, the owner, MANAGE_MESSAGES
+     * or MANAGE_RECORDINGS; the audio is sent to GPTunneL again as a new recording, the new result
+     * replaces the stored one once it arrives. 409 CONFLICT (still processing / changed) |
+     * FILE_GONE (no audio left) | NOT_PAIRED; the card follows by MESSAGE_UPDATE.
+     */
+    retranscribe: (roomId: string, recordingId: string) =>
+      call('POST', `/api/rooms/${roomId}/recordings/${recordingId}/retranscribe`, RetryRecordingResponseSchema),
     /** The transcript kept on the server (docs/09 #47): VIEW_ROOM; 404 when there is none / deleted. */
     transcript: (roomId: string, recordingId: string, signal?: AbortSignal) =>
       call('GET', `/api/rooms/${roomId}/recordings/${recordingId}/transcript`, GetRecordingTranscriptResponseSchema, undefined, signal),

@@ -4,7 +4,7 @@ import { t, type MessageKey } from '../i18n';
 import { ApiError } from '../lib/api/client';
 import { api } from '../lib/api/endpoints';
 import { mayManageIntegrations } from '../lib/permissions';
-import { retryRefusalKey, stopReasonKey, withEvent, withNotRecorded, withoutExpired, withSnapshot, withoutRooms, type NotRecordedMap, type RecordingMap, type RetryAction } from '../lib/recording';
+import { retranscribeRefusalKey, retryRefusalKey, stopReasonKey, withEvent, withNotRecorded, withoutExpired, withSnapshot, withoutRooms, type NotRecordedMap, type RecordingMap, type RetryAction } from '../lib/recording';
 import { playSound } from '../lib/sounds';
 import { useRecordings } from '../stores/recordings';
 import { myUserId } from '../stores/session';
@@ -181,6 +181,26 @@ export async function retryRecording(roomId: string, recordingId: string, action
     else if (key) toast.info(t(key));
     else toast.fail(e, t('rec.retry.failed'));
   }
+}
+
+/**
+ * «Перезапустить транскрибацию и саммари» (CBF-280): asks first (the current transcript and
+ * summary are replaced, the run is billed in GPTunneL like a new recording); the card follows the
+ * re-run by MESSAGE_UPDATE, as it did the first time. A refusal (still processing, no audio) is
+ * an info toast.
+ */
+export async function retranscribeRecording(roomId: string, recordingId: string, workspaceId: string): Promise<boolean> {
+  if (!(await confirmAction(t('rec.retranscribe.title'), t('rec.retranscribe.text'), t('rec.retranscribe.confirm')))) return false;
+  try {
+    await api.recording.retranscribe(roomId, recordingId);
+  } catch (e) {
+    const code = e instanceof ApiError ? e.code : '';
+    const key = retranscribeRefusalKey(code);
+    if (code === 'ERROR_CODE_NOT_PAIRED') notPaired(workspaceId);
+    else if (key) toast.info(t(key));
+    else toast.fail(e, t('rec.retranscribe.failed'));
+  }
+  return true;
 }
 
 /**

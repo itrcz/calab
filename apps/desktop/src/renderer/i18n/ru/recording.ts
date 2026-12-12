@@ -68,6 +68,14 @@ export const ruRecording = {
   'rec.retry.fileGone': 'Файл записи уже удалён с сервера — отправить снова нельзя',
   'rec.retry.alreadyUploaded': 'Запись уже в GPTunneL — нажмите «Проверить снова»',
   'rec.retry.changed': 'Состояние записи уже изменилось',
+  // download and re-run of the result (CBF-280)
+  'rec.card.download': 'Скачать аудиозапись',
+  'rec.card.retranscribe': 'Перезапустить расшифровку',
+  'rec.retranscribe.title': 'Перезапустить расшифровку и саммари?',
+  'rec.retranscribe.text': 'Запись снова уйдёт в GPTunneL: транскрипт и саммари пересчитают и заменят текущие, как только новые будут готовы. Распознавание оплачивается как новая запись.',
+  'rec.retranscribe.confirm': 'Перезапустить',
+  'rec.retranscribe.busy': 'Запись ещё обрабатывается или её состояние уже изменилось',
+  'rec.retranscribe.failed': 'Не удалось перезапустить расшифровку',
   // meeting result (docs/09 #47) and deletion (#50)
   'rec.card.fetching': 'Готово — забираем саммари и запись…',
   'rec.card.deleted': 'Запись встречи удалена',
