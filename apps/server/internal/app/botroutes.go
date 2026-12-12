@@ -456,6 +456,11 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/wiki/pages/{id}/versions",
 		"GET /api/wiki/pages/{id}/versions/{vid}",
 		"POST /api/wiki/pages/{id}/files",
+		"GET /api/wiki/pages/{id}/subscribers",
+		"PUT /api/wiki/pages/{id}/subscribers/{uid}",
+		"DELETE /api/wiki/pages/{id}/subscribers/{uid}",
+		"PUT /api/wiki/pages/{id}/read",
+		"GET /api/me/wiki-notices",
 	}},
 
 	// ---------------------------------------------------------------- allow: opened by ADR-0109

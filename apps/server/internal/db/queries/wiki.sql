@@ -163,7 +163,8 @@ UPDATE wiki_pages SET
     preview    = sqlc.arg('preview'),
     doc_size   = sqlc.arg('doc_size'),
     updated_by = sqlc.narg('updated_by'),
-    updated_at = now()
+    updated_at = now(),
+    edited_at  = now()
 WHERE id = sqlc.arg('id')
 RETURNING *;
 
@@ -422,7 +423,7 @@ WHERE d.id = r.id
 -- bumped in the same statement (the row lock orders concurrent appends of the page). No row
 -- when the page is gone or in the trash.
 WITH s AS (
-    UPDATE wiki_pages SET next_seq = next_seq + 1
+    UPDATE wiki_pages SET next_seq = next_seq + 1, edited_at = now()
     WHERE id = sqlc.arg('page_id')::uuid AND trashed_at IS NULL
     RETURNING id, next_seq - 1 AS seq
 )

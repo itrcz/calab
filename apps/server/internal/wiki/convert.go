@@ -33,8 +33,8 @@ func strp(s *string) string {
 func head(p sqlc.WikiPage) sqlc.WikiPageHead {
 	return sqlc.WikiPageHead{ID: p.ID, WorkspaceID: p.WorkspaceID, ParentID: p.ParentID, Title: p.Title, Icon: p.Icon,
 		CoverFileID: p.CoverFileID, Position: p.Position, OwnerID: p.OwnerID, Restricted: p.Restricted, Preview: p.Preview,
-		DocSize: p.DocSize, NextSeq: p.NextSeq, UpdatedBy: p.UpdatedBy, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
-		TrashedAt: p.TrashedAt, TrashedBy: p.TrashedBy, TrashedRoot: p.TrashedRoot}
+		DocSize: p.DocSize, NextSeq: p.NextSeq, EditedAt: p.EditedAt, NotifiedSeq: p.NotifiedSeq, UpdatedBy: p.UpdatedBy,
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, TrashedAt: p.TrashedAt, TrashedBy: p.TrashedBy, TrashedRoot: p.TrashedRoot}
 }
 
 // pageProto converts a page; cover is its cover's files row, link its live link (shown only to

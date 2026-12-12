@@ -8,10 +8,10 @@ import { t } from '../../i18n';
 import { api } from '../../lib/api/endpoints';
 import { errorText } from '../../lib/api/errors';
 import { mayInviteMembers, mayOpenWorkspaceSettings } from '../../lib/permissions';
-import { setWorkspaceNotifications, setWorkspaceTaskLevel } from '../../services/mentions';
+import { setWorkspaceNotifications, setWorkspaceTaskLevel, setWorkspaceWikiLevel } from '../../services/mentions';
 import { boardVisible } from '../../lib/boards/access';
 import { useBoards } from '../../stores/boards';
-import { useRooms, workspaceNotify, workspaceTaskLevel } from '../../stores/rooms';
+import { useRooms, workspaceNotify, workspaceTaskLevel, workspaceWikiLevel } from '../../stores/rooms';
 import { useSession } from '../../stores/session';
 import { toast } from '../../stores/toasts';
 import { useUi } from '../../stores/ui';
@@ -110,6 +110,7 @@ function WorkspaceNotifyMenu({ workspaceId }: { workspaceId: string }): ReactNod
             onChange={(level, until) => void setWorkspaceNotifications(workspaceId, level, until)}
           />
           <TaskNotifyItems workspaceId={workspaceId} />
+          <WikiNotifyItems workspaceId={workspaceId} />
         </Dropdown.SubContent>
       </Dropdown.Portal>
     </Dropdown.Sub>
@@ -152,6 +153,37 @@ function TaskNotifyItems({ workspaceId }: { workspaceId: string }): ReactNode {
             ) : (
               <span className="truncate">{t(o.label)}</span>
             )}
+          </Dropdown.RadioItem>
+        ))}
+      </Dropdown.RadioGroup>
+    </>
+  );
+}
+
+/**
+ * «Вики» (CBF-303) under the workspace's levels: change notices of the pages I subscribed to —
+ * everything (changes, deletions, «вас подписали»), only «вас подписали», or nothing.
+ */
+function WikiNotifyItems({ workspaceId }: { workspaceId: string }): ReactNode {
+  const level = useRooms((s) => workspaceWikiLevel(s.wsNotify[workspaceId]));
+  const options: ReadonlyArray<{ level: NotificationLevel; label: string }> = [
+    { level: NotificationLevel.ALL, label: t('boards.notifyAll') },
+    { level: NotificationLevel.MENTIONS, label: t('wiki.notifySubscribedOnly') },
+    { level: NotificationLevel.NONE, label: t('boards.notifyNone') },
+  ];
+  return (
+    <>
+      <Dropdown.Separator className={menuSeparator} />
+      <Dropdown.Label className={menuLabel}>{t('wiki.notify')}</Dropdown.Label>
+      <Dropdown.RadioGroup value={String(level)} onValueChange={(v) => void setWorkspaceWikiLevel(workspaceId, asEnum(NotificationLevel, Number(v)))}>
+        {options.map((o) => (
+          <Dropdown.RadioItem key={o.level} value={String(o.level)} className={menuItem} data-testid={`wiki-level-${o.level}`}>
+            <span className="grid w-4 place-items-center">
+              <Dropdown.ItemIndicator>
+                <Check className="size-4" aria-hidden />
+              </Dropdown.ItemIndicator>
+            </span>
+            <span className="truncate">{o.label}</span>
           </Dropdown.RadioItem>
         ))}
       </Dropdown.RadioGroup>

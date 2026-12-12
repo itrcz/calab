@@ -1,7 +1,7 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { timestampDate, timestampMs } from '@bufbuild/protobuf/wkt';
 import { WorkspaceRole, wikiPermissions } from '@calaba/protocol';
-import { ChevronRight, Ellipsis, FileText, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Bell, ChevronRight, Ellipsis, FileText, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { memo, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { WikiIdleIcon } from '../../assets/nav/icons';
@@ -25,6 +25,7 @@ import { useMemberRoles, useWorkspaces } from '../../stores/workspaces';
 import { EmojiPicker } from '../chat/EmojiPicker';
 import { menuBox, menuItem } from '../shell/menu';
 import { EditToggle, useEditMode } from './EditToggle';
+import { SubscriberBellButton } from './Subscribers';
 import { DROP, PageContextMenu, PageMenuEntries, RenameField, focusTitle } from './PageMenu';
 import { WikiDialogs } from './Dialogs';
 import { WikiDocLazy } from './lazy';
@@ -329,6 +330,7 @@ export function PhoneWikiPage({ workspaceId, pageId }: { workspaceId: string; pa
 function PageHeader({ workspaceId, pageId, canAdd }: { workspaceId: string; pageId: string; canAdd: boolean }): ReactNode {
   const title = useWiki((s) => s.pages[pageId]?.title ?? '');
   const icon = useWiki((s) => s.pages[pageId]?.icon ?? '');
+  const trashed = useWiki((s) => !!s.pages[pageId]?.trashedAt);
   const updated = useWiki((s) => {
     const at = s.pages[pageId]?.updatedAt;
     return at ? timestampMs(at) : 0;
@@ -345,6 +347,7 @@ function PageHeader({ workspaceId, pageId, canAdd }: { workspaceId: string; page
       }
       {...(subtitle ? { subtitle } : {})}
     >
+      {!trashed ? <SubscriberBellButton pageId={pageId} /> : null}
       <EditToggle pageId={pageId} phone />
       {canAdd ? (
         <IconButton tip={false} bar label={t('wiki.addSubpage')} onClick={() => void createPage(workspaceId, pageId)} data-testid="phone-wiki-add-subpage">

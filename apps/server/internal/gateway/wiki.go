@@ -76,6 +76,17 @@ func (h *Hub) routeWiki(st *wsState, wid, id uuid.UUID, sessions []*Session, ev 
 				s.dispatchEnc(id, remove)
 			}
 		}
+	case *v1.DispatchEvent_WikiPageSubscribersUpdate:
+		// CBF-303: the subscribers of a page, to its viewers; the chain is stripped.
+		x := e.WikiPageSubscribersUpdate
+		chain := wikiacl.FromLevels(x.GetAccess())
+		upd := newScopedEnc(wid, &v1.DispatchEvent{Event: &v1.DispatchEvent_WikiPageSubscribersUpdate{WikiPageSubscribersUpdate: &v1.WikiPageSubscribersUpdate{
+			WorkspaceId: x.GetWorkspaceId(), PageId: x.GetPageId(), SubscriberIds: x.GetSubscriberIds()}}})
+		for _, s := range sessions {
+			if st.wikiSees(s.user, chain) {
+				s.dispatchEnc(id, upd)
+			}
+		}
 	default:
 		return false
 	}

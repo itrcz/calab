@@ -14,7 +14,7 @@ import { useDiskUi } from './diskUi';
  * turn it off (below); a room, a day or history travel turn it off in stores/ui.ts (leaveWiki);
  * the rail's sections go through features/shell/sectionNav.ts showMode.
  */
-export type WikiDialog = { kind: 'share'; pageId: string; tab: 'access' | 'link' } | { kind: 'versions'; pageId: string } | { kind: 'move'; pageId: string };
+export type WikiDialog = { kind: 'share'; pageId: string; tab: 'access' | 'link' } | { kind: 'versions'; pageId: string } | { kind: 'move'; pageId: string } | { kind: 'subscribers'; pageId: string };
 
 export const TREE_MIN = 220;
 export const TREE_MAX = 360;

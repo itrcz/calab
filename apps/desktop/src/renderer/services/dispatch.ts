@@ -85,7 +85,7 @@ import { applyReadyAdmissions, onAdmissionEvent } from '../features/guests/servi
 import { applyBoardEvent, applySnapshotBoards, applyTasksRead, dropWorkspaceBoards, onBoardsReady, restoreTaskRooms } from './boards';
 import { onDiskItemRemove, onDiskItemUpsert, onWorkspaceStorage } from './disk';
 import { useDisk } from '../stores/disk';
-import { onWikiPageRemove, onWikiPageUpsert } from './wiki';
+import { onWikiPageNotice, onWikiPageRemove, onWikiSubscribersUpdate, onWikiPageUpsert } from './wiki';
 import { onCanvasItemRemove, onCanvasItemUpsert, resyncCanvasTree } from './canvas';
 import { onCanvasCommentDelete, onCanvasCommentMention, onCanvasCommentUpsert, resyncCanvasComments } from './canvasComments';
 import { restoreSectionOnBoot } from '../features/shell/sectionNav';
@@ -420,6 +420,13 @@ export function applyDispatch(ev: DispatchEvent): void {
     case 'wikiPageRemove':
       onWikiPageRemove(e.value);
       return;
+    // CBF-303: the subscribers of an open page changed; my wiki notice (live).
+    case 'wikiPageSubscribersUpdate':
+      onWikiSubscribersUpdate(e.value);
+      return;
+    case 'wikiPageNotice':
+      onWikiPageNotice(e.value);
+      return;
     // Canvas (ADR-0126 §6): the tree's structure follows; the content only through /sync.
     case 'canvasItemUpsert':
       onCanvasItemUpsert(e.value);
@@ -552,11 +559,13 @@ export function applyDispatch(ev: DispatchEvent): void {
       return;
     // The inbox ✕ on any of my devices (CBF-155, ADR-0163).
     // Tasks read on any of my devices (ADR-0176): «Прочитать всё», MCP inbox read=.
+    // Wiki notices read with them (CBF-303).
     case 'inboxRead':
       applyTasksRead(e.value.taskIds);
+      useInbox.getState().readWiki(e.value.all ? 'all' : e.value.wikiPageIds);
       return;
     case 'inboxDismiss':
-      useInbox.getState().dismiss([...e.value.messageIds, ...e.value.noticeIds]);
+      useInbox.getState().dismiss([...e.value.messageIds, ...e.value.noticeIds, ...e.value.wikiNoticeIds]);
       // The ✕ of a «Недавние» row: the task's notices are gone for good (CBF-179).
       for (const id of e.value.taskIds) {
         useInbox.getState().removeTask(id);

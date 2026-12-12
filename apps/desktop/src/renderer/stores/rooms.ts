@@ -204,11 +204,17 @@ const isDefaultNotify = (n: RoomNotificationSettings): boolean =>
 const isDefaultWsNotify = (n: WorkspaceNotificationSettings): boolean =>
   (n.level === NotificationLevel.MENTIONS || n.level === NotificationLevel.UNSPECIFIED) &&
   !n.mutedUntil &&
-  (n.taskLevel === NotificationLevel.ALL || n.taskLevel === NotificationLevel.UNSPECIFIED);
+  (n.taskLevel === NotificationLevel.ALL || n.taskLevel === NotificationLevel.UNSPECIFIED) &&
+  (n.wikiLevel === NotificationLevel.ALL || n.wikiLevel === NotificationLevel.UNSPECIFIED);
 
 /** The workspace's «Задачи» level (ADR-0042 §4): ALL unless set. */
 export function workspaceTaskLevel(n: WorkspaceNotificationSettings | undefined): NotificationLevel {
   return !n || n.taskLevel === NotificationLevel.UNSPECIFIED ? NotificationLevel.ALL : n.taskLevel;
+}
+
+/** The workspace's «Вики» level (CBF-303): ALL unless set. */
+export function workspaceWikiLevel(n: WorkspaceNotificationSettings | undefined): NotificationLevel {
+  return !n || n.wikiLevel === NotificationLevel.UNSPECIFIED ? NotificationLevel.ALL : n.wikiLevel;
 }
 
 export interface RoomNotify {

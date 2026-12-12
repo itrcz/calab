@@ -22,12 +22,20 @@ interface WikiState extends WikiData {
   dropWorkspace: (wsId: string) => void;
   /** The lists of a workspace are stale (events while the section was closed): reloaded on the next open. */
   forgetLists: (wsId: string) => void;
+  /**
+   * The subscribers of a page (CBF-303): user ids, oldest first; the field appears once fetched
+   * (undefined = not loaded, the bell shows its quiet state). WIKI_PAGE_SUBSCRIBERS_UPDATE keeps
+   * it live; a page gone drops it.
+   */
+  subscribers: Readonly<Record<string, readonly string[]>>;
+  setSubscribers: (pageId: string, ids: readonly string[]) => void;
 }
 
 export const useWiki = create<WikiState>()((set) => ({
   pages: {},
   lists: {},
   load: {},
+  subscribers: {},
   setLoad: (key, v) => set((s) => (s.load[key] === v ? s : { load: { ...s.load, [key]: v } })),
   setList: (key, pages) =>
     set((s) => ({
@@ -42,13 +50,24 @@ export const useWiki = create<WikiState>()((set) => ({
       for (const p of list) pages[p.id] = p;
       return { pages };
     }),
-  remove: (id) => set((s) => applyRemove(s, id)),
+  remove: (id) =>
+    set((s) => {
+      if (s.subscribers[id] === undefined) return applyRemove(s, id);
+      const { [id]: _drop, ...subscribers } = s.subscribers;
+      return { ...applyRemove(s, id), subscribers };
+    }),
   dropWorkspace: (wsId) => set((s) => ({ ...dropWorkspace(s, wsId), load: dropKeys(s.load, wsId) })),
   forgetLists: (wsId) =>
     set((s) => ({
       lists: dropKeys(s.lists, wsId),
       load: dropKeys(s.load, wsId),
     })),
+  setSubscribers: (pageId, ids) =>
+    set((s) => {
+      const cur = s.subscribers[pageId];
+      if (cur && cur.length === ids.length && cur.every((v, i) => v === ids[i])) return s;
+      return { subscribers: { ...s.subscribers, [pageId]: ids } };
+    }),
 }));
 
 function dropKeys<T>(m: Readonly<Record<string, T>>, wsId: string): Record<string, T> {

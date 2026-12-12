@@ -2453,6 +2453,18 @@ type WikiLink struct {
 	Views           int32
 }
 
+type WikiNoticeLog struct {
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+	PageID      uuid.UUID
+	Kind        int16
+	ActorID     *uuid.UUID
+	PageTitle   string
+	CreatedAt   time.Time
+	Dismissed   bool
+}
+
 type WikiPage struct {
 	ID          uuid.UUID
 	WorkspaceID uuid.UUID
@@ -2474,6 +2486,8 @@ type WikiPage struct {
 	TrashedBy   *uuid.UUID
 	TrashedRoot bool
 	Markdown    *string
+	EditedAt    time.Time
+	NotifiedSeq int64
 }
 
 type WikiPageFile struct {
@@ -2495,6 +2509,8 @@ type WikiPageHead struct {
 	Preview     string
 	DocSize     int32
 	NextSeq     int64
+	EditedAt    time.Time
+	NotifiedSeq int64
 	UpdatedBy   *uuid.UUID
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
@@ -2509,6 +2525,15 @@ type WikiPageSnapshot struct {
 	ThroughSeq int64
 	SavedBy    *uuid.UUID
 	SavedAt    time.Time
+}
+
+type WikiPageSubscriber struct {
+	PageID     uuid.UUID
+	UserID     uuid.UUID
+	AddedBy    *uuid.UUID
+	CreatedAt  time.Time
+	NotifiedAt *time.Time
+	SeenAt     *time.Time
 }
 
 type WikiPageUpdate struct {
@@ -2815,6 +2840,7 @@ type WorkspaceNotificationSetting struct {
 	Level       string
 	MutedUntil  *time.Time
 	TaskLevel   string
+	WikiLevel   string
 }
 
 type WorkspacePlan struct {

@@ -850,6 +850,7 @@ func WorkspaceNotificationSettings(s sqlc.WorkspaceNotificationSetting) *v1.Work
 		WorkspaceId: s.WorkspaceID.String(), MutedUntil: tsp(s.MutedUntil),
 		Level:     notifications.LevelFromDB(s.Level, v1.NotificationLevel_NOTIFICATION_LEVEL_MENTIONS),
 		TaskLevel: notifications.LevelFromDB(s.TaskLevel, v1.NotificationLevel_NOTIFICATION_LEVEL_ALL),
+		WikiLevel: notifications.LevelFromDB(s.WikiLevel, v1.NotificationLevel_NOTIFICATION_LEVEL_ALL),
 	}
 }
 

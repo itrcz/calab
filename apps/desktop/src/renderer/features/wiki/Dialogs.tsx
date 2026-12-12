@@ -17,6 +17,7 @@ import { useWiki } from '../../stores/wiki';
 import { useWikiUi, type WikiDialog } from '../../stores/wikiUi';
 import { MemberAvatar } from '../boards/menus';
 import { entryOf, TreeAccessEditor, useTreeAccess } from '../people/TreeAccess';
+import { SubscribersPanel } from './Subscribers';
 
 /**
  * The wiki's dialogs (ADR-0096 §5, §6): «Поделиться» (Доступ + Ссылка as tabs), «История версий»
@@ -39,6 +40,8 @@ function DialogBody({ dialog, workspaceId, onClose }: { dialog: WikiDialog; work
       return <VersionsDialog workspaceId={workspaceId} pageId={dialog.pageId} onClose={onClose} />;
     case 'move':
       return <MoveDialog workspaceId={workspaceId} pageId={dialog.pageId} onClose={onClose} />;
+    case 'subscribers':
+      return <SubscribersDialog pageId={dialog.pageId} onClose={onClose} />;
   }
 }
 
@@ -552,5 +555,17 @@ function MoveRow({ id, onOpen }: { id: string; onOpen: (id: string) => void }): 
       <span className="min-w-0 flex-1 truncate">{title || t('wiki.untitled')}</span>
       <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden />
     </button>
+  );
+}
+
+
+/** The phone's «Уведомления об изменениях» (CBF-303): the shared panel in a modal. */
+function SubscribersDialog({ pageId, onClose }: { pageId: string; onClose: () => void }): ReactNode {
+  useLocale();
+  const title = useWiki((s) => s.pages[pageId]?.title ?? '');
+  return (
+    <Modal open onClose={onClose} initialFocus="body" title={t('wiki.subs.title', { name: title || t('wiki.untitled') })}>
+      <SubscribersPanel pageId={pageId} />
+    </Modal>
   );
 }

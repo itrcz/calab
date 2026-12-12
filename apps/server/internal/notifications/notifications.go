@@ -132,6 +132,12 @@ func TaskLevelToDB(l v1.NotificationLevel) (string, bool) {
 	return s, ok
 }
 
+// WikiLevelToDB maps a requested «Вики» level (CBF-303) to its DB text; like the task one,
+// UNSPECIFIED is the default ALL, INHERIT has nothing to inherit from.
+func WikiLevelToDB(l v1.NotificationLevel) (string, bool) {
+	return TaskLevelToDB(l)
+}
+
 // TaskKind is what happened in a task, as far as notifications are concerned.
 type TaskKind string
 
@@ -258,6 +264,62 @@ func TaskNotifies(f TaskFacts) bool {
 		return level == v1.NotificationLevel_NOTIFICATION_LEVEL_ALL || level == v1.NotificationLevel_NOTIFICATION_LEVEL_MENTIONS
 	}
 	return level == v1.NotificationLevel_NOTIFICATION_LEVEL_ALL && f.Subscribed && !f.Muted
+}
+
+// WikiKind is what happened to a wiki page, as far as notifications are concerned (CBF-303).
+type WikiKind string
+
+// Wiki notification kinds.
+const (
+	WikiChanged    WikiKind = "changed"    // the page's content changed (the quiet window closed)
+	WikiDeleted    WikiKind = "deleted"    // deleted forever
+	WikiSubscribed WikiKind = "subscribed" // the recipient was subscribed by someone else
+)
+
+// wikiKinds maps every kind to its wire value (WikiNoticeKind).
+var wikiKinds = map[WikiKind]v1.WikiNoticeKind{
+	WikiChanged:    v1.WikiNoticeKind_WIKI_NOTICE_KIND_CHANGED,
+	WikiDeleted:    v1.WikiNoticeKind_WIKI_NOTICE_KIND_DELETED,
+	WikiSubscribed: v1.WikiNoticeKind_WIKI_NOTICE_KIND_SUBSCRIBED,
+}
+
+// Notice is the wire value of k (UNSPECIFIED for an unknown kind).
+func (k WikiKind) Notice() v1.WikiNoticeKind { return wikiKinds[k] }
+
+// WikiKindOf is the kind of a wire value; false for UNSPECIFIED and unknown values.
+func WikiKindOf(n v1.WikiNoticeKind) (WikiKind, bool) {
+	for k, v := range wikiKinds {
+		if v == n {
+			return k, true
+		}
+	}
+	return "", false
+}
+
+// WikiFacts are one wiki page change by someone else, as seen by one recipient (like TaskFacts).
+type WikiFacts struct {
+	Kind       WikiKind
+	Level      v1.NotificationLevel // the workspace's wiki level; UNSPECIFIED = ALL
+	Subscribed bool                 // the recipient has a subscription row (the history lists them; the fact is in the sweep's hands)
+	Muted      bool                 // the workspace is muted (muted_until in the future)
+}
+
+// WikiNotifies reports whether a wiki page change notifies the recipient (the inbox badge and a
+// system notification). «Вас подписали» is addressed to the recipient: with ALL and MENTIONS.
+// A change or a deletion of a subscribed page — with ALL only; never with NONE or a muted
+// workspace.
+func WikiNotifies(f WikiFacts) bool {
+	level := orDefault(f.Level, v1.NotificationLevel_NOTIFICATION_LEVEL_ALL)
+	if f.Muted || level == v1.NotificationLevel_NOTIFICATION_LEVEL_NONE {
+		return false
+	}
+	if _, known := wikiKinds[f.Kind]; !known {
+		return false
+	}
+	if f.Kind == WikiSubscribed {
+		return level == v1.NotificationLevel_NOTIFICATION_LEVEL_ALL || level == v1.NotificationLevel_NOTIFICATION_LEVEL_MENTIONS
+	}
+	return level == v1.NotificationLevel_NOTIFICATION_LEVEL_ALL && f.Subscribed
 }
 
 // MaxTaskNotifyOff bounds users.task_notify_off.

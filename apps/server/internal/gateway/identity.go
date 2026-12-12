@@ -286,6 +286,9 @@ var eventScope = map[protoreflect.Name]bool{
 	"disk_item_upsert": true, "disk_item_remove": true,
 	// Wiki (ADR-0096 §8): workspace channel; routed to the page's viewers (WIKI_VIEW) by routeWiki.
 	"wiki_page_upsert": true, "wiki_page_remove": true,
+	// CBF-303: the subscribers of a wiki page changed; workspace channel, routed like the other
+	// wiki events. WIKI_PAGE_NOTICE goes on the recipient's user channel (like a task notice).
+	"wiki_page_subscribers_update": true,
 	// A contact shared with a bot (ADR-0100): the bot's user channel only; routeUser drops it
 	// for people's sessions.
 	"contact_shared": false,
@@ -321,6 +324,8 @@ var eventScope = map[protoreflect.Name]bool{
 	"inbox_dismiss": false,
 	// The caller read inbox tasks on another device (ADR-0176): their user channel only.
 	"inbox_read": false,
+	// CBF-303: a wiki notice to its recipient, like the task notices' user channel.
+	"wiki_page_notice": false,
 	// The caller starred or unstarred a board (CBF-242): their user channel only; carries the
 	// workspace and the board, so it is lease-gated by that workspace like every scoped event.
 	"board_favorite_update": true,

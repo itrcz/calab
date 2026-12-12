@@ -184,6 +184,8 @@ import {
   WikiSettingsSchema,
   WikiPageInfoResponseSchema,
   WikiVersionsResponseSchema,
+  WikiSubscribersResponseSchema,
+  ListWikiNoticesResponseSchema,
 } from '@calaba/protocol';
 import {
   AdminGetWorkspaceResponseSchema,
@@ -10210,6 +10212,13 @@ class MockImpl {
             ? { event: { case: 'wikiPageRemove', value: { workspaceId: wsId, pageId: page.id, parentId: page.parentId } } }
             : { event: { case: 'wikiPageUpsert', value: { workspaceId: wsId, page: { ...page, myBits: bits, shared: false, link: undefined } } } };
         }),
+      // CBF-303: the subscribers of a page, to its viewers (the access chain is server-internal).
+      emitSubs: (wsId, page, ids, bitsOf) =>
+        this.fanout((u) => {
+          const bits = this.member(wsId, u) ? bitsOf(u) : 0n;
+          if (!(bits & WIKI_BITS.VIEW)) return null;
+          return { event: { case: 'wikiPageSubscribersUpdate', value: { workspaceId: wsId, pageId: page.id, subscriberIds: [...ids] } } };
+        }),
     });
   }
 
@@ -10258,6 +10267,11 @@ class MockImpl {
     w.perms.set(drafts.id, [create(WikiPermissionEntrySchema, { targetType: PermissionTargetType.USER, targetId: U.boris, allow: WIKI_BITS.VIEW | WIKI_BITS.WRITE })]);
     w.put({ workspaceId: ws, title: 'Старый регламент', icon: '📄', ownerId: U.anna, trashedAt: at('2026-01-14T10:00:00Z'), trashedBy: U.anna, trashedRoot: true }, 'Устарело.');
     w.put({ workspaceId: ws, title: 'Заметки Q3', ownerId: U.vera, trashedAt: at('2026-01-13T09:00:00Z'), trashedBy: U.vera, trashedRoot: true }, 'Заметки.');
+    // CBF-303: the handbook's subscribers (its author and Борис); «Встречи» — only Анна, so the
+    // logged-in owner meets the quiet bell.
+    w.seedSubscriber(handbook.id, U.anna, U.anna);
+    w.seedSubscriber(handbook.id, U.boris, U.anna);
+    w.seedSubscriber(meetings.id, U.anna, U.boris);
     w.addVersion(handbook.id, '## Зачем этот раздел\n\nЗдесь собрано всё, что нужно знать новому человеку.\n\n## Первая неделя\n\n- [ ] Получить доступ к Calab\n- [ ] Пройти онбординг', [U.anna], at('2026-01-12T11:00:00Z'));
     w.addVersion(handbook.id, handbookMd.replace('**сразу**', 'сразу').replace('- [x] Познакомиться', '- [ ] Познакомиться'), [U.anna, U.vera], at('2026-01-14T15:40:00Z'));
   }
@@ -10374,6 +10388,12 @@ class MockImpl {
       c.res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(state.length) });
       c.res.end(Buffer.from(state));
     });
+    // Subscriptions (CBF-303): list / subscribe / unsubscribe, the read mark, the notice history.
+    this.wikiRoute('GET', '/api/wiki/pages/:id/subscribers', (c, me) => sendMsg(c.res, 200, WikiSubscribersResponseSchema, { subscribers: w().listSubscribers(p0(c), me) }));
+    this.wikiRoute('PUT', '/api/wiki/pages/:id/subscribers/:uid', (c, me) => sendMsg(c.res, 200, WikiSubscribersResponseSchema, { subscribers: w().setSubscriber(p0(c), c.params[1] ?? '', me) }));
+    this.wikiRoute('DELETE', '/api/wiki/pages/:id/subscribers/:uid', (c, me) => sendMsg(c.res, 200, WikiSubscribersResponseSchema, { subscribers: w().removeSubscriber(p0(c), c.params[1] ?? '', me) }));
+    this.wikiRoute('PUT', '/api/wiki/pages/:id/read', (c) => noContent(c.res));
+    this.route('GET', '/api/me/wiki-notices', (c) => sendMsg(c.res, 200, ListWikiNoticesResponseSchema, { entries: [] }));
     // Public pages (ADR-0096 §6): anonymous, no sockets.
     const pub = (h: (c: Ctx) => void): ((c: Ctx) => void) => (c) => {
       try {

@@ -168,6 +168,10 @@ message WorkspaceNotificationSettings {
   // Task notifications of the workspace's boards (ADR-0042 §4, «Задачи»): ALL (default) |
   // MENTIONS (assigned to me, @me) | NONE. The workspace mute silences them too.
   NotificationLevel task_level = 4;
+  // Wiki change notices of the workspace (CBF-303, «Вики»): ALL (default) — page changes of the
+  // subscribed pages and «вас подписали»; MENTIONS — only «вас подписали»; NONE. The workspace
+  // mute silences them too.
+  NotificationLevel wiki_level = 5;
 }
 
 // PUT /api/workspaces/{id}/notifications (member). Replaces the caller's settings for the
@@ -178,6 +182,8 @@ message UpdateWorkspaceNotificationSettingsRequest {
   google.protobuf.Timestamp muted_until = 2; // at most 1 year ahead
   // ALL | MENTIONS | NONE; unset = keep the stored task level (older clients).
   optional NotificationLevel task_level = 3;
+  // ALL | MENTIONS | NONE; unset = keep the stored wiki level (older clients).
+  optional NotificationLevel wiki_level = 4;
 }
 
 message UpdateWorkspaceNotificationSettingsResponse {

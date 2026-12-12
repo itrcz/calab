@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { NotificationLevel } from './gen/calaba/v1/room_pb.js';
-import { canvasMentionNotifies, canvasMentionText, effectiveNotificationLevel, levelNotifies, taskNotifies, type TaskNotifyKind } from './notifications.js';
+import { canvasMentionNotifies, canvasMentionText, effectiveNotificationLevel, levelNotifies, taskNotifies, wikiNotifies, type TaskNotifyKind, type WikiNotifyKind } from './notifications.js';
 
 type Lvl = 'all' | 'mentions' | 'none' | 'inherit' | '';
 interface Vector {
@@ -26,6 +26,8 @@ interface Vector {
   };
   // ADR-0127 wave 4: a canvas @mention vector; text = the notice may carry the comment.
   canvas?: { level: Lvl; workspaceMuted: boolean; hideText: boolean; private: boolean };
+  // CBF-303: a wiki notice vector.
+  wiki?: { kind: WikiNotifyKind; level: Lvl; subscribed: boolean; workspaceMuted: boolean };
   text?: boolean;
 }
 
@@ -45,6 +47,7 @@ describe('notification levels (shared vectors with Go internal/notifications)', 
   it('has the full matrix', () => expect(vectors.length).toBeGreaterThan(50));
   it('has the task matrix', () => expect(vectors.filter((v) => v.task).length).toBeGreaterThan(50));
   it('has the canvas matrix', () => expect(vectors.filter((v) => v.canvas).length).toBeGreaterThanOrEqual(32));
+  it('has the wiki matrix', () => expect(vectors.filter((v) => v.wiki).length).toBeGreaterThanOrEqual(48));
   for (const v of vectors) {
     it(v.name, () => {
       if (v.canvas) {
@@ -55,6 +58,10 @@ describe('notification levels (shared vectors with Go internal/notifications)', 
       }
       if (v.task) {
         expect(taskNotifies({ ...v.task, level: levels[v.task.level] })).toBe(v.notifies);
+        return;
+      }
+      if (v.wiki) {
+        expect(wikiNotifies({ ...v.wiki, level: levels[v.wiki.level] })).toBe(v.notifies);
         return;
       }
       expect(effectiveNotificationLevel(levels[v.room], levels[v.workspace], v.dm)).toBe(levels[v.effective]);

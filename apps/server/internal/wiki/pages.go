@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/files"
 	"github.com/calaba/calaba/server/internal/httpx"
+	"github.com/calaba/calaba/server/internal/notifications"
 	"github.com/calaba/calaba/server/internal/perm"
 	"github.com/calaba/calaba/server/internal/plans"
 	"github.com/calaba/calaba/server/internal/wikiacl"
@@ -210,6 +212,14 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		pg = head(row)
+		// The creator is the page's first subscriber (CBF-303); seen now, so only later changes
+		// count as unread.
+		if _, err := q.AddWikiSubscriber(ctx, sqlc.AddWikiSubscriberParams{PageID: pg.ID, UserID: c.uid, AddedBy: &c.uid}); err != nil {
+			return err
+		}
+		if err := q.SeenWikiPage(ctx, sqlc.SeenWikiPageParams{PageID: pg.ID, UserID: c.uid}); err != nil {
+			return err
+		}
 		if err := ch.AddChildren(ctx, q, parent, []sqlc.WikiPageHead{pg}); err != nil {
 			return err
 		}
@@ -680,7 +690,9 @@ type deleted struct {
 	chain []perm.TreeNode
 	files []sqlc.File
 	bytes int64
-	moved []moved // detached from the subtree first
+	moved []moved                              // detached from the subtree first
+	subs  []sqlc.ListWikiSubtreeSubscribersRow // the subscribers of the subtree's pages, notified after
+	actor *uuid.UUID                           // who deleted; nil = the trash sweeper
 }
 
 // deleteTree deletes page p and its subtree forever in q's transaction, in the Disk's order
@@ -694,7 +706,7 @@ type deleted struct {
 // operation (m: the actor as a member), or by the sweeper (v: what the trash root's deleter saw;
 // retrash: the detached trash gets a time of its own).
 func (s *Service) deleteTree(ctx context.Context, q *sqlc.Queries, p sqlc.WikiPageHead, chain []perm.TreeNode, actor *uuid.UUID, v viewer, m *perm.Member, retrash *time.Time) (deleted, error) {
-	d := deleted{page: p, chain: chain}
+	d := deleted{page: p, chain: chain, actor: actor}
 	var err error
 	if d.moved, err = s.detachHidden(ctx, q, p, v, m, retrash); err != nil {
 		return d, err
@@ -713,6 +725,11 @@ func (s *Service) deleteTree(ctx context.Context, q *sqlc.Queries, p sqlc.WikiPa
 		return d, err
 	}
 	d.files = fs
+	// Who subscribed to the pages of the subtree: they learn the pages are gone (CBF-303), before
+	// the CASCADE takes their rows.
+	if d.subs, err = q.ListWikiSubtreeSubscribers(ctx, p.ID); err != nil {
+		return d, err
+	}
 	for _, f := range fs {
 		d.bytes += f.Size
 	}
@@ -731,7 +748,8 @@ func (s *Service) deleteTree(ctx context.Context, q *sqlc.Queries, p sqlc.WikiPa
 	return d, nil
 }
 
-// finish removes the blobs of committed deletions and announces them.
+// finish removes the blobs of committed deletions, announces them and notifies the subscribers
+// of the deleted pages (CBF-303): one DELETED notice per page, everyone but the deleter.
 func (s *Service) finish(ctx context.Context, ds []deleted) {
 	if len(ds) == 0 {
 		return
@@ -744,11 +762,67 @@ func (s *Service) finish(ctx context.Context, ds []deleted) {
 			keys = append(keys, sqlc.ListWorkspaceFileKeysRow{Key: f.Key, ThumbnailKey: f.ThumbnailKey})
 		}
 		evs = append(evs, removeEvent(d.page, d.chain))
+		s.notifyDeleted(ctx, d)
 	}
 	s.publish(ctx, ds[0].page.WorkspaceID, evs)
 	if s.files != nil && len(keys) > 0 {
 		files.DeleteBlobs(context.WithoutCancel(ctx), s.files.Store(), keys)
 	}
+}
+
+// notifyDeleted writes and sends the DELETED notices of one deleted subtree: per page, its
+// subscribers by their «Вики» level, except the deleter (the sweep's actor is nil: everyone).
+func (s *Service) notifyDeleted(ctx context.Context, d deleted) {
+	if len(d.subs) == 0 {
+		return
+	}
+	byPage := map[uuid.UUID][]uuid.UUID{}
+	titles := map[uuid.UUID]string{}
+	for _, x := range d.subs {
+		if d.actor != nil && x.UserID == *d.actor {
+			continue
+		}
+		byPage[x.PageID] = append(byPage[x.PageID], x.UserID)
+		titles[x.PageID] = x.Title
+	}
+	if len(byPage) == 0 {
+		return
+	}
+	levels, err := s.db.Q.GetWikiLevel(ctx, sqlc.GetWikiLevelParams{UserIds: uniqueUsers(byPage), WorkspaceID: d.page.WorkspaceID})
+	if err != nil {
+		slog.WarnContext(ctx, "wiki: deletion notice levels", "page", d.page.ID, "err", err)
+		return
+	}
+	notify := map[uuid.UUID]bool{}
+	for _, l := range levels {
+		if notifications.WikiNotifies(wikiFacts(l, notifications.WikiDeleted, true)) {
+			notify[l.UserID] = true
+		}
+	}
+	for page, users := range byPage {
+		var hit []uuid.UUID
+		for _, u := range users {
+			if notify[u] {
+				hit = append(hit, u)
+			}
+		}
+		s.noticeOf(ctx, d.page.WorkspaceID, page, titles[page], notifications.WikiDeleted, d.actor, hit, nil)
+	}
+}
+
+// uniqueUsers flattens the per-page user lists into distinct ids.
+func uniqueUsers(byPage map[uuid.UUID][]uuid.UUID) []uuid.UUID {
+	seen := map[uuid.UUID]bool{}
+	out := make([]uuid.UUID, 0, len(byPage))
+	for _, users := range byPage {
+		for _, u := range users {
+			if !seen[u] {
+				seen[u] = true
+				out = append(out, u)
+			}
+		}
+	}
+	return out
 }
 
 // deleteForever: DELETE /api/wiki/pages/{id} — a page in the trash (a root or a part of one),

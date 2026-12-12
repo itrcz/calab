@@ -33,6 +33,13 @@ type vector struct {
 		Mandatory      bool   `json:"mandatory"`
 		Off            bool   `json:"off"`
 	} `json:"task"`
+	// CBF-303: a wiki notice vector.
+	Wiki *struct {
+		Kind           string `json:"kind"`
+		Level          string `json:"level"`
+		Subscribed     bool   `json:"subscribed"`
+		WorkspaceMuted bool   `json:"workspaceMuted"`
+	} `json:"wiki"`
 	// ADR-0127 wave 4: a canvas @mention vector; text = the notice may carry the comment.
 	Canvas *struct {
 		Level          string `json:"level"`
@@ -58,8 +65,16 @@ func TestVectors(t *testing.T) {
 	lvl := func(s string) v1.NotificationLevel {
 		return LevelFromDB(s, v1.NotificationLevel_NOTIFICATION_LEVEL_UNSPECIFIED)
 	}
-	tasks, canvases := 0, 0
+	tasks, canvases, wikis := 0, 0, 0
 	for _, v := range vs {
+		if wv := v.Wiki; wv != nil {
+			wikis++
+			f := WikiFacts{Kind: WikiKind(wv.Kind), Level: lvl(wv.Level), Subscribed: wv.Subscribed, Muted: wv.WorkspaceMuted}
+			if got := WikiNotifies(f); got != v.Notifies {
+				t.Errorf("%s: wiki notifies %v, want %v", v.Name, got, v.Notifies)
+			}
+			continue
+		}
 		if cv := v.Canvas; cv != nil {
 			canvases++
 			f := CanvasFacts{Level: lvl(cv.Level), Muted: cv.WorkspaceMuted, HideText: cv.HideText, Private: cv.Private}
@@ -92,6 +107,9 @@ func TestVectors(t *testing.T) {
 	}
 	if canvases < 32 {
 		t.Fatalf("only %d canvas vectors", canvases)
+	}
+	if wikis < 48 {
+		t.Fatalf("only %d wiki vectors", wikis)
 	}
 }
 

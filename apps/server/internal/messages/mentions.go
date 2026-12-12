@@ -218,9 +218,9 @@ func (h *Handlers) listMentions(w http.ResponseWriter, r *http.Request) error {
 const maxDismiss = 100
 
 // dismissInbox: POST /api/me/inbox/dismiss (CBF-155, ADR-0163) — the ✕ on «Упоминания» cards.
-// Chat mentions get a dismissal row (the list skips them for good); task notices leave the
-// caller's own history (hidden, «Недавние» still names the task); task_ids (the ✕ of a «Недавние»
-// row) deletes every notice of those tasks. All are the caller's own rows: an unknown or foreign id changes
+// Chat mentions get a dismissal row (the list skips them for good); task and wiki notices leave
+// the caller's own history (hidden, «Недавние» still names the task); task_ids (the ✕ of a
+// «Недавние» row) deletes every notice of those tasks. All are the caller's own rows: an unknown or foreign id changes
 // nothing and is not reported. INBOX_DISMISS then goes to the caller's sessions.
 func (h *Handlers) dismissInbox(w http.ResponseWriter, r *http.Request) error {
 	var req v1.InboxDismiss
@@ -239,7 +239,11 @@ func (h *Handlers) dismissInbox(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if len(msgs) == 0 && len(notices) == 0 && len(tasks) == 0 {
+	wiki, err := dismissIDs(req.GetWikiNoticeIds(), "wikiNoticeIds")
+	if err != nil {
+		return err
+	}
+	if len(msgs) == 0 && len(notices) == 0 && len(tasks) == 0 && len(wiki) == 0 {
 		return httpx.Validation("messageIds", "nothing to dismiss")
 	}
 	me := uid(r)
@@ -255,13 +259,20 @@ func (h *Handlers) dismissInbox(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		if len(tasks) > 0 {
-			return guarded.DismissRecentTasks(r.Context(), sqlc.DismissRecentTasksParams{UserID: me, TaskIds: tasks})
+			if err := guarded.DismissRecentTasks(r.Context(), sqlc.DismissRecentTasksParams{UserID: me, TaskIds: tasks}); err != nil {
+				return err
+			}
+		}
+		if len(wiki) > 0 {
+			if err := guarded.DismissWikiNotices(r.Context(), sqlc.DismissWikiNoticesParams{UserID: me, Ids: wiki}); err != nil {
+				return err
+			}
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
-	ev := &v1.InboxDismiss{MessageIds: make([]string, len(msgs)), NoticeIds: make([]string, len(notices)), TaskIds: make([]string, len(tasks))}
+	ev := &v1.InboxDismiss{MessageIds: make([]string, len(msgs)), NoticeIds: make([]string, len(notices)), TaskIds: make([]string, len(tasks)), WikiNoticeIds: make([]string, len(wiki))}
 	for i, id := range msgs {
 		ev.MessageIds[i] = id.String()
 	}
@@ -270,6 +281,9 @@ func (h *Handlers) dismissInbox(w http.ResponseWriter, r *http.Request) error {
 	}
 	for i, id := range tasks {
 		ev.TaskIds[i] = id.String()
+	}
+	for i, id := range wiki {
+		ev.WikiNoticeIds[i] = id.String()
 	}
 	h.events.User(context.WithoutCancel(r.Context()), me, &v1.DispatchEvent{Event: &v1.DispatchEvent_InboxDismiss{InboxDismiss: ev}})
 	httpx.NoContent(w)

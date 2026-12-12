@@ -211,6 +211,7 @@ func (a *App) Run(ctx context.Context) {
 	go a.Disk.RunTrashSweep(ctx, disk.SweepInterval)
 	go a.Office.RunSweep(ctx, office.SweepInterval)
 	go a.Wiki.RunTrashSweep(ctx, wiki.SweepInterval)
+	go a.Wiki.RunNotifySweep(ctx, wiki.NotifySweepInterval) // CBF-303: the wiki change-notice window
 	go a.Canvas.RunTrashSweep(ctx, canvas.SweepInterval)
 	go a.Files.RunStorageMetrics(ctx, time.Minute)
 	go a.Guests.RunCleanup(ctx, time.Hour)

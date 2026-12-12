@@ -110,6 +110,32 @@ export function levelNotifies(f: NotifyFacts): boolean {
   }
 }
 
+/** What happened to a wiki page, as far as notifications are concerned (CBF-303). */
+export type WikiNotifyKind = 'changed' | 'deleted' | 'subscribed';
+
+/** One wiki page change by someone else, as seen by one recipient (Go notifications.WikiFacts). */
+export interface WikiNotifyFacts {
+  kind: WikiNotifyKind;
+  /** The workspace's «Вики» level (WorkspaceNotificationSettings.wikiLevel); unset = ALL. */
+  level?: NotificationLevel;
+  /** The recipient has a subscription (the history lists only subscribers). */
+  subscribed: boolean;
+  /** The workspace's muted_until is in the future. */
+  workspaceMuted: boolean;
+}
+
+/**
+ * Whether a wiki page change notifies the recipient (Go notifications.WikiNotifies). «Вас
+ * подписали» is addressed to the recipient: ALL and MENTIONS. A change or a deletion of a
+ * subscribed page — ALL only; never NONE or a muted workspace.
+ */
+export function wikiNotifies(f: WikiNotifyFacts): boolean {
+  const level = !f.level ? NotificationLevel.ALL : f.level;
+  if (f.workspaceMuted || level === NotificationLevel.NONE) return false;
+  if (f.kind === 'subscribed') return level === NotificationLevel.ALL || level === NotificationLevel.MENTIONS;
+  return level === NotificationLevel.ALL && f.subscribed;
+}
+
 /** One @mention in a canvas comment by someone else (ADR-0127 wave 4), as seen by the mentioned member. */
 export interface CanvasMentionFacts {
   /** The workspace's level; unset = MENTIONS. */
