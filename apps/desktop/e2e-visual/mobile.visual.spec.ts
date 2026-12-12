@@ -2292,9 +2292,33 @@ test('m-boards-kanban', async ({ page }) => {
   await expect(page.getByTestId('task-panel')).toHaveCount(0);
 });
 
-// Labels past the card width collapse into «+N» (docs/08 «Лейблы»); a tap opens the hidden ones, the task panel does the same.
-test('m-boards-labels', async ({ page }) => {
+// The calendar on a phone (CBF-274): read-only compact cells (the day's tasks as status dots), no
+// drag; a tap on a day opens its list, a row of it the task.
+test('m-boards-calendar', async ({ page }) => {
   mock.setClock(NOW.getTime());
+  await signedIn(page);
+  await tab(page, 'boards');
+  await page.getByTestId('phone-boards').getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
+  await page.getByTestId('board-more').tap();
+  await page.getByTestId('display-menu').tap();
+  await page.getByTestId('view-calendar').tap();
+  await page.keyboard.press('Escape');
+  const cal = page.getByTestId('calendar');
+  await expect(cal.locator('[data-cal-day="2026-01-15"]')).toBeVisible();
+  await expect(cal.getByTestId('calendar-day-dots')).toHaveCount(6); // 12–15, 20, 22
+  await expect(cal.getByTestId('calendar-chip')).toHaveCount(0); // read-only: dots, no chips
+  await expect(cal.getByTestId('undated-task')).toHaveCount(2); // CAL-1, CAL-5 — a tap opens
+  // axe off: the shell's axe debt (#373) the other m-boards shots carry.
+  await checkpoint(page, 'm-boards-calendar', { axe: false });
+  await cal.locator('[data-cal-day="2026-01-13"]').getByTestId('calendar-day-dots').tap();
+  await expect(page.getByTestId('calendar-day-list').getByTestId('calendar-list-row')).toHaveCount(2);
+  await checkpoint(page, 'm-boards-calendar-day', { axe: false, snapshot: false });
+  await page.getByTestId('calendar-day-list').getByTestId('calendar-list-row').filter({ hasText: 'CAL-3' }).tap();
+  await expect(page.getByTestId('task-panel').getByTestId('task-title')).toHaveValue('Эхо в звонке при включённых колонках');
+});
+
+// Labels past the card width collapse into «+N» (docs/08 «Лейблы»); a tap opens the hidden ones, the task panel does the same.
+test('m-boards-labels', async ({ page }) => {  mock.setClock(NOW.getTime());
   seedLabelOverflow(mock);
   await signedIn(page);
   await tab(page, 'boards');
