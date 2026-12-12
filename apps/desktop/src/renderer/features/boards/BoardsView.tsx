@@ -29,6 +29,7 @@ import { useMemberRoles } from '../../stores/workspaces';
 import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
 import { BoardArchive } from './BoardArchive';
 import { BoardHeader } from './BoardHeader';
+import { Calendar } from './Calendar';
 import { BoardSettingsHost } from './BoardSettings';
 import { HotkeysSheet } from './HotkeysSheet';
 import { Kanban } from './Kanban';
@@ -132,6 +133,8 @@ function Board({ boardId, workspaceId }: { boardId: string; workspaceId: string 
           <Kanban boardId={boardId} workspaceId={workspaceId} />
         ) : kind === 'list' ? (
           <ListView boardId={boardId} workspaceId={workspaceId} />
+        ) : kind === 'calendar' ? (
+          <Calendar boardId={boardId} workspaceId={workspaceId} />
         ) : (
           <Timeline boardId={boardId} workspaceId={workspaceId} />
         )
