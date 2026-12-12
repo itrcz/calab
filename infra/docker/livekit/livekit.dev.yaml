@@ -10,6 +10,11 @@ rtc:
   udp_port: 7882          # UDP mux, published by compose
   node_ip: 127.0.0.1      # Docker Desktop has no host network: clients on this machine only
   use_external_ip: false
+  # Same as production (CBF-283, ADR-0187): SFU-side TWCC bandwidth estimation instead of
+  # viewer REMB, which collapses on static screen shares. Keep in sync with livekit.yaml.tpl.
+  congestion_control:
+    enabled: true
+    use_send_side_bwe: true
 
 keys:
   devkey: secret

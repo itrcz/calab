@@ -16,6 +16,20 @@ rtc:
   ips:
     excludes:
       - 172.16.0.0/12
+  # Downlink bandwidth estimation per subscriber (CBF-283, ADR-0187). By default the SFU trusts
+  # the viewer's REMB reports, and a browser REMB collapses to a few kbit/s on a static screen
+  # share (contentHint=detail encodes frames only on changes, so there is no traffic to measure):
+  # the first burst after a pause then reads as "channel congestion", the stream allocator drops
+  # to DEFICIENT / low layer and climbs back only through padding probes (~1 min). With
+  # use_send_side_bwe the SFU estimates the channel itself from TWCC arrival-time feedback and
+  # stops stamping abs-send-time (livekit-server v1.13 pkg/sfu/downtrack.go), so a quiet stream
+  # no longer erodes the estimate. enabled/allow_pause repeat the defaults (allocator on, track
+  # pausing off); the pacer stays no-queue (default). Requires the viewer to send transport-cc
+  # feedback: Electron/Chromium and Firefox always do. Changing this needs a LiveKit restart
+  # (deploy.sh does it when the rendered config changes).
+  congestion_control:
+    enabled: true
+    use_send_side_bwe: true
   # on bad UDP the SDK falls back to TCP / TURN by itself
 
 # Redis (Valkey): the egress service (meeting recording, ADR-0025) is reached only through it;
