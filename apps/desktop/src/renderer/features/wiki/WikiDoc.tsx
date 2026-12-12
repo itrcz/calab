@@ -13,7 +13,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExterna
 import { createPortal } from 'react-dom';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
-import { docSnapshotMeta } from '@calaba/wiki-doc/ydoc';
+import { docSnapshotMeta, setDocMarkdown } from '@calaba/wiki-doc/ydoc';
 import { avatarColor } from '../../components/Avatar';
 import { Tip } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
@@ -28,7 +28,7 @@ import { loadComments } from '../../services/wikiComments';
 import { useWikiComments } from '../../stores/wikiComments';
 import { platform } from '../../platform';
 import { ownWikiPageId, wikiPageUrl } from '../../services/links';
-import { ensureWikiPage, loadPage, openWikiLink, searchPages, uploadAudio as wikiUploadAudio, uploadImage } from '../../services/wiki';
+import { ensureWikiPage, fetchPageMarkdown, loadPage, openWikiLink, searchPages, uploadAudio as wikiUploadAudio, uploadImage } from '../../services/wiki';
 import { refView, useWikiRefs } from '../../stores/wikiRefs';
 import { useSession } from '../../stores/session';
 import { toast } from '../../stores/toasts';
@@ -127,6 +127,9 @@ export default function WikiDoc({ workspaceId, pageId, editable, editing, phone 
   );
 
   const provider = useRef<WikiSyncProvider | null>(null);
+  // True once this page's catch-up has arrived (the first SNAPSHOT): only then may an API-written
+  // Markdown be imported — before it the server's state and the import would merge into a double.
+  const [synced, setSynced] = useState(false);
   useEffect(() => {
     const p = createWikiSync(doc, awareness, {
       url: () => syncUrl(pageId),
@@ -146,14 +149,41 @@ export default function WikiDoc({ workspaceId, pageId, editable, editing, phone 
     provider.current = p;
     const ui = useWikiUi.getState();
     ui.setSync(p.getStatus());
-    const unsub = p.subscribe((s) => useWikiUi.getState().setSync(s));
+    const unsub = p.subscribe((s) => {
+      useWikiUi.getState().setSync(s);
+      setSynced((was) => was || p.isSynced);
+    });
     return () => {
       unsub();
       p.destroy();
       provider.current = null;
+      setSynced(false);
       useWikiUi.getState().setSync('online');
     };
   }, [doc, awareness, pageId, workspaceId, editable]);
+
+  // An API write (the MCP tools, CBF-276) put the page's Markdown ahead of the document
+  // (content_rev): import it with the editor's own conversion (@calaba/wiki-doc setDocMarkdown —
+  // a diff, unchanged blocks keep their identity, so it is also how an append lands). With
+  // WIKI_WRITE the provider then carries the result to the server as any edit; a read-only viewer
+  // keeps it locally. Last writes win: typing in flight at the moment of the import is overwritten.
+  const contentRev = useWiki((s) => s.pages[pageId]?.contentRev ?? 0);
+  const importedRev = useRef(0);
+  useEffect(() => {
+    if (!synced || contentRev <= importedRev.current) return;
+    let dead = false;
+    void fetchPageMarkdown(pageId).then(
+      (md) => {
+        if (dead || md === null) return;
+        setDocMarkdown(doc, md, { mentionLabel: (id) => memberName(workspaceId, id) });
+        importedRev.current = contentRev;
+      },
+      () => undefined,
+    );
+    return () => {
+      dead = true;
+    };
+  }, [synced, contentRev, doc, pageId, workspaceId]);
 
   // The page's comment threads (CBF-302): read once per open page, kept fresh by the events.
   useEffect(() => {

@@ -598,6 +598,7 @@
 {"method":"POST","path":"/api/wiki/pages/{id}/comments/{cid}/resolve","decision":"deny","group":"wiki"},
 {"method":"POST","path":"/api/wiki/pages/{id}/comments/{cid}/unresolve","decision":"deny","group":"wiki"},
 {"method":"GET","path":"/api/wiki/pages/{id}/content","decision":"allow","group":"wiki"},
+{"method":"PUT","path":"/api/wiki/pages/{id}/content","decision":"allow","group":"wiki"},
 {"method":"POST","path":"/api/wiki/pages/{id}/files","decision":"allow","group":"wiki"},
 {"method":"POST","path":"/api/wiki/pages/{id}/link","decision":"allow","group":"wiki"},
 {"method":"DELETE","path":"/api/wiki/pages/{id}/link","decision":"allow","group":"wiki"},

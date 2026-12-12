@@ -450,6 +450,7 @@ var botRouteGroups = []botRouteGroup{
 		"POST /api/wiki/pages/{id}/restore",
 		"POST /api/wiki/pages/{id}/template",
 		"GET /api/wiki/pages/{id}/content",
+		"PUT /api/wiki/pages/{id}/content", // CBF-276: a content write as Markdown
 		"GET /api/wiki/pages/{id}/path",
 		"GET /api/wiki/pages/{id}/activity",
 		"GET /api/wiki/pages/{id}/permissions",

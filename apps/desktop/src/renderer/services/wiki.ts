@@ -14,6 +14,7 @@ import {
   UpdateWikiPermissionsRequestSchema,
   UploadFileResponseSchema,
   WikiLinkResponseSchema,
+  WikiPageContentResponseSchema,
   WikiNoticeKind,
   WikiPageResponseSchema,
   WikiPageInfoResponseSchema,
@@ -27,6 +28,7 @@ import {
   type WikiLinkResponse,
   type ListWikiTemplatesResponse,
   type WikiPage,
+  type WikiPageContentResponse,
   type WikiPageNotice,
   type WikiPageRemove,
   type WikiPageSubscribersUpdate,
@@ -81,6 +83,9 @@ export const wikiApi = {
   list: (ws: string, p: { parent?: string; trashed?: boolean; cursor?: string }) =>
     call('GET', `${W(ws)}/pages${qs({ parent: p.parent || undefined, trashed: p.trashed ? 1 : undefined, cursor: p.cursor })}`, ListWikiPagesResponseSchema),
   get: (id: string) => call('GET', P(id), WikiPageResponseSchema),
+  /** The page's stored text and Markdown (CBF-196): what open_link reads; content_rev (CBF-276)
+   *  says an API write is ahead of the document and is imported into it (features/wiki/WikiDoc). */
+  content: (id: string): Promise<WikiPageContentResponse> => call('GET', `${P(id)}/content`, WikiPageContentResponseSchema),
   path: (id: string) => call('GET', `${P(id)}/path`, WikiPathResponseSchema),
   create: (ws: string, parentId: string, title: string, icon = '', templateOf = '') =>
     call('POST', `${W(ws)}/pages`, WikiPageResponseSchema, body(CreateWikiPageRequestSchema, { parentId, title, icon, templateOf })),
@@ -204,6 +209,20 @@ export async function loadPage(ws: string, id: string): Promise<void> {
       useWiki.getState().remove(id);
       if (pageOf(useWikiUi.getState(), ws) === id) useWikiUi.getState().openPage(ws, '');
     }
+  }
+}
+
+/**
+ * The page's Markdown of an API write (CBF-276, content_rev): what the document imports. Null
+ * when the page has none stored (nothing to import — a snapshot that carried no Markdown).
+ */
+export async function fetchPageMarkdown(id: string): Promise<string | null> {
+  try {
+    const r = await wikiApi.content(id);
+    return r.markdown ?? null;
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null; // gone or hidden: nothing to import
+    throw e;
   }
 }
 

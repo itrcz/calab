@@ -2622,3 +2622,9 @@ Expected: the task / board / room / wiki / Disk / meeting opens in the app (anot
 5. Выключить Wi-Fi на 10 с и включить: «отключение», затем одно «переподключение»; вошедшие за это время не озвучиваются.
 6. Свой вход в комнату кнопкой — один звук «вошёл»; свой выход — «отключение».
 7. Автотесты: `pnpm -F @calaba/desktop test -- sounds`.
+
+## MCP: страницы Вики как Markdown (CBF-276)
+1. Автотесты: `make test-integration` → `TestWikiContent*` (internal/wiki: replace/append, права, версия и журнал, поглощение снапшотом, поиск) и `TestMCPWiki*` (internal/app: create с контентом, append, replace, корзина, on-behalf, OAuth).
+2. Клиент: `pnpm -F @calaba/desktop exec vitest run src/renderer/lib/wiki/apiImport.test.ts` — импорт API-Markdown в документ (посев пустой, замена без удвоения, идентичность блоков).
+3. Вручную: `wiki_page {action:create, workspace, title, markdown}` → открыть страницу в приложении — текст на месте, автор в «изменено» — написавший; `mode:append` при открытой странице — раздел появляется без перезагрузки.
+4. Правка человеком открытой страницы, затем MCP-`replace` — документ становится MCP-версией (последний победил), старый текст — в истории версий.

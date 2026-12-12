@@ -646,6 +646,7 @@ var identityRoutes = map[string]identityScope{
 	"POST /api/wiki/pages/{id}/restore":          scopeWikiPage,
 	"POST /api/wiki/pages/{id}/template":         scopeWikiPage,
 	"GET /api/wiki/pages/{id}/content":           scopeWikiPage,
+	"PUT /api/wiki/pages/{id}/content":           scopeWikiPage,
 	"GET /api/wiki/pages/{id}/path":              scopeWikiPage,
 	"GET /api/wiki/pages/{id}/activity":          scopeWikiPage,
 	"GET /api/wiki/pages/{id}/permissions":       scopeWikiPage,

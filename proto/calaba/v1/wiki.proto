@@ -55,6 +55,7 @@ message WikiPage {
   bool trashed_root = 20; // the page the deletion started at (the trash lists only these)
   uint32 doc_size = 21; // bytes of the last snapshot (the client warns near 2 MiB)
   bool template = 22; // a document template (CBF-304): hidden from the tree, offered at creation
+  uint32 content_rev = 23; // > 0: the Markdown was written through the API (CBF-276) and no editor snapshot absorbed it yet — the client imports it into the document
 }
 
 // One override of a page (wiki_permissions): «Просмотр» = WIKI_VIEW, «Правка» = WIKI_VIEW |
@@ -96,6 +97,7 @@ enum WikiActivityKind {
   WIKI_ACTIVITY_KIND_VERSION = 12; // a version was saved (text edits themselves are not journaled)
   WIKI_ACTIVITY_KIND_TEMPLATE_ON = 13; // the page became a document template (CBF-304)
   WIKI_ACTIVITY_KIND_TEMPLATE_OFF = 14; // it stopped being one
+  WIKI_ACTIVITY_KIND_CONTENT = 15; // the content was written through the API as Markdown (CBF-276)
 }
 
 // A journal entry (wiki_activity). before / after carry snapshots (the old and new title, the
@@ -158,6 +160,7 @@ message WikiPageResponse {
 // GET /api/wiki/pages/{id}/content (WIKI_VIEW on the page; CBF-196): the page's text as the last
 // snapshot left it, for readers that do not run Yjs (the MCP tool open_link). Both texts come
 // from the client that posted the snapshot (ADR-0096 §4 addendum); edits after it are not here.
+// PUT (CBF-276) answers the same with the text as written.
 message WikiPageContentResponse {
   WikiPage page = 1;
   // The page as Markdown (@calaba/wiki-doc toMarkdown, ≤ 256 KiB): links to pages as the bare
@@ -177,6 +180,22 @@ message UpdateWikiPageRequest {
   optional int32 position = 5;
   optional bool restricted = 6;
 }
+
+// How PUT /api/wiki/pages/{id}/content (WIKI_WRITE; CBF-276) takes the Markdown: replace the
+// page or append after its current content. The write does not touch the stored Yjs document —
+// it bumps content_rev, and the page's editors import the Markdown into the document when they
+// see it; until then readers without Yjs (open_link, search) still read the new text.
+enum WikiContentMode {
+  WIKI_CONTENT_MODE_UNSPECIFIED = 0;
+  WIKI_CONTENT_MODE_REPLACE = 1;
+  WIKI_CONTENT_MODE_APPEND = 2;
+}
+
+message UpdateWikiPageContentRequest {
+  string markdown = 1; // ≤ 256 KiB; page links as the bare /wiki/<id> path, like the snapshots'
+  WikiContentMode mode = 2; // default REPLACE; APPEND needs the page's stored Markdown
+}
+
 
 // GET /api/wiki/pages/{id}/path — the ancestors, the top-level page first, then the page.
 message WikiPathResponse {

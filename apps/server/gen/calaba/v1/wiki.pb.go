@@ -41,6 +41,7 @@ const (
 	WikiActivityKind_WIKI_ACTIVITY_KIND_VERSION      WikiActivityKind = 12 // a version was saved (text edits themselves are not journaled)
 	WikiActivityKind_WIKI_ACTIVITY_KIND_TEMPLATE_ON  WikiActivityKind = 13 // the page became a document template (CBF-304)
 	WikiActivityKind_WIKI_ACTIVITY_KIND_TEMPLATE_OFF WikiActivityKind = 14 // it stopped being one
+	WikiActivityKind_WIKI_ACTIVITY_KIND_CONTENT      WikiActivityKind = 15 // the content was written through the API as Markdown (CBF-276)
 )
 
 // Enum value maps for WikiActivityKind.
@@ -61,6 +62,7 @@ var (
 		12: "WIKI_ACTIVITY_KIND_VERSION",
 		13: "WIKI_ACTIVITY_KIND_TEMPLATE_ON",
 		14: "WIKI_ACTIVITY_KIND_TEMPLATE_OFF",
+		15: "WIKI_ACTIVITY_KIND_CONTENT",
 	}
 	WikiActivityKind_value = map[string]int32{
 		"WIKI_ACTIVITY_KIND_UNSPECIFIED":  0,
@@ -78,6 +80,7 @@ var (
 		"WIKI_ACTIVITY_KIND_VERSION":      12,
 		"WIKI_ACTIVITY_KIND_TEMPLATE_ON":  13,
 		"WIKI_ACTIVITY_KIND_TEMPLATE_OFF": 14,
+		"WIKI_ACTIVITY_KIND_CONTENT":      15,
 	}
 )
 
@@ -106,6 +109,59 @@ func (x WikiActivityKind) Number() protoreflect.EnumNumber {
 // Deprecated: Use WikiActivityKind.Descriptor instead.
 func (WikiActivityKind) EnumDescriptor() ([]byte, []int) {
 	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{0}
+}
+
+// How PUT /api/wiki/pages/{id}/content (WIKI_WRITE; CBF-276) takes the Markdown: replace the
+// page or append after its current content. The write does not touch the stored Yjs document —
+// it bumps content_rev, and the page's editors import the Markdown into the document when they
+// see it; until then readers without Yjs (open_link, search) still read the new text.
+type WikiContentMode int32
+
+const (
+	WikiContentMode_WIKI_CONTENT_MODE_UNSPECIFIED WikiContentMode = 0
+	WikiContentMode_WIKI_CONTENT_MODE_REPLACE     WikiContentMode = 1
+	WikiContentMode_WIKI_CONTENT_MODE_APPEND      WikiContentMode = 2
+)
+
+// Enum value maps for WikiContentMode.
+var (
+	WikiContentMode_name = map[int32]string{
+		0: "WIKI_CONTENT_MODE_UNSPECIFIED",
+		1: "WIKI_CONTENT_MODE_REPLACE",
+		2: "WIKI_CONTENT_MODE_APPEND",
+	}
+	WikiContentMode_value = map[string]int32{
+		"WIKI_CONTENT_MODE_UNSPECIFIED": 0,
+		"WIKI_CONTENT_MODE_REPLACE":     1,
+		"WIKI_CONTENT_MODE_APPEND":      2,
+	}
+)
+
+func (x WikiContentMode) Enum() *WikiContentMode {
+	p := new(WikiContentMode)
+	*p = x
+	return p
+}
+
+func (x WikiContentMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WikiContentMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_calaba_v1_wiki_proto_enumTypes[1].Descriptor()
+}
+
+func (WikiContentMode) Type() protoreflect.EnumType {
+	return &file_calaba_v1_wiki_proto_enumTypes[1]
+}
+
+func (x WikiContentMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WikiContentMode.Descriptor instead.
+func (WikiContentMode) EnumDescriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{1}
 }
 
 // What happened to a page the recipient subscribed to (wiki_notice_log).
@@ -145,11 +201,11 @@ func (x WikiNoticeKind) String() string {
 }
 
 func (WikiNoticeKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_calaba_v1_wiki_proto_enumTypes[1].Descriptor()
+	return file_calaba_v1_wiki_proto_enumTypes[2].Descriptor()
 }
 
 func (WikiNoticeKind) Type() protoreflect.EnumType {
-	return &file_calaba_v1_wiki_proto_enumTypes[1]
+	return &file_calaba_v1_wiki_proto_enumTypes[2]
 }
 
 func (x WikiNoticeKind) Number() protoreflect.EnumNumber {
@@ -158,7 +214,7 @@ func (x WikiNoticeKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WikiNoticeKind.Descriptor instead.
 func (WikiNoticeKind) EnumDescriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{1}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{2}
 }
 
 // What happened to a thread (WIKI_PAGE_COMMENTS_UPDATE).
@@ -195,11 +251,11 @@ func (x WikiPageCommentAction) String() string {
 }
 
 func (WikiPageCommentAction) Descriptor() protoreflect.EnumDescriptor {
-	return file_calaba_v1_wiki_proto_enumTypes[2].Descriptor()
+	return file_calaba_v1_wiki_proto_enumTypes[3].Descriptor()
 }
 
 func (WikiPageCommentAction) Type() protoreflect.EnumType {
-	return &file_calaba_v1_wiki_proto_enumTypes[2]
+	return &file_calaba_v1_wiki_proto_enumTypes[3]
 }
 
 func (x WikiPageCommentAction) Number() protoreflect.EnumNumber {
@@ -208,7 +264,7 @@ func (x WikiPageCommentAction) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WikiPageCommentAction.Descriptor instead.
 func (WikiPageCommentAction) EnumDescriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{2}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{3}
 }
 
 // Why the notice came (WIKI_PAGE_COMMENT_NOTICE).
@@ -248,11 +304,11 @@ func (x WikiPageCommentNoticeKind) String() string {
 }
 
 func (WikiPageCommentNoticeKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_calaba_v1_wiki_proto_enumTypes[3].Descriptor()
+	return file_calaba_v1_wiki_proto_enumTypes[4].Descriptor()
 }
 
 func (WikiPageCommentNoticeKind) Type() protoreflect.EnumType {
-	return &file_calaba_v1_wiki_proto_enumTypes[3]
+	return &file_calaba_v1_wiki_proto_enumTypes[4]
 }
 
 func (x WikiPageCommentNoticeKind) Number() protoreflect.EnumNumber {
@@ -261,7 +317,7 @@ func (x WikiPageCommentNoticeKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use WikiPageCommentNoticeKind.Descriptor instead.
 func (WikiPageCommentNoticeKind) EnumDescriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{3}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{4}
 }
 
 // The public link of a page (ADR-0096 §6). Anyone with the code reads the page without signing
@@ -383,6 +439,7 @@ type WikiPage struct {
 	TrashedRoot   bool                   `protobuf:"varint,20,opt,name=trashed_root,json=trashedRoot,proto3" json:"trashed_root,omitempty"` // the page the deletion started at (the trash lists only these)
 	DocSize       uint32                 `protobuf:"varint,21,opt,name=doc_size,json=docSize,proto3" json:"doc_size,omitempty"`             // bytes of the last snapshot (the client warns near 2 MiB)
 	Template      bool                   `protobuf:"varint,22,opt,name=template,proto3" json:"template,omitempty"`                          // a document template (CBF-304): hidden from the tree, offered at creation
+	ContentRev    uint32                 `protobuf:"varint,23,opt,name=content_rev,json=contentRev,proto3" json:"content_rev,omitempty"`    // > 0: the Markdown was written through the API (CBF-276) and no editor snapshot absorbed it yet — the client imports it into the document
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -569,6 +626,13 @@ func (x *WikiPage) GetTemplate() bool {
 		return x.Template
 	}
 	return false
+}
+
+func (x *WikiPage) GetContentRev() uint32 {
+	if x != nil {
+		return x.ContentRev
+	}
+	return 0
 }
 
 // One override of a page (wiki_permissions): «Просмотр» = WIKI_VIEW, «Правка» = WIKI_VIEW |
@@ -1182,6 +1246,7 @@ func (x *WikiPageResponse) GetPage() *WikiPage {
 // GET /api/wiki/pages/{id}/content (WIKI_VIEW on the page; CBF-196): the page's text as the last
 // snapshot left it, for readers that do not run Yjs (the MCP tool open_link). Both texts come
 // from the client that posted the snapshot (ADR-0096 §4 addendum); edits after it are not here.
+// PUT (CBF-276) answers the same with the text as written.
 type WikiPageContentResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Page  *WikiPage              `protobuf:"bytes,1,opt,name=page,proto3" json:"page,omitempty"`
@@ -1331,6 +1396,58 @@ func (x *UpdateWikiPageRequest) GetRestricted() bool {
 	return false
 }
 
+type UpdateWikiPageContentRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Markdown      string                 `protobuf:"bytes,1,opt,name=markdown,proto3" json:"markdown,omitempty"`                         // ≤ 256 KiB; page links as the bare /wiki/<id> path, like the snapshots'
+	Mode          WikiContentMode        `protobuf:"varint,2,opt,name=mode,proto3,enum=calaba.v1.WikiContentMode" json:"mode,omitempty"` // default REPLACE; APPEND needs the page's stored Markdown
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateWikiPageContentRequest) Reset() {
+	*x = UpdateWikiPageContentRequest{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateWikiPageContentRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateWikiPageContentRequest) ProtoMessage() {}
+
+func (x *UpdateWikiPageContentRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateWikiPageContentRequest.ProtoReflect.Descriptor instead.
+func (*UpdateWikiPageContentRequest) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *UpdateWikiPageContentRequest) GetMarkdown() string {
+	if x != nil {
+		return x.Markdown
+	}
+	return ""
+}
+
+func (x *UpdateWikiPageContentRequest) GetMode() WikiContentMode {
+	if x != nil {
+		return x.Mode
+	}
+	return WikiContentMode_WIKI_CONTENT_MODE_UNSPECIFIED
+}
+
 // GET /api/wiki/pages/{id}/path — the ancestors, the top-level page first, then the page.
 type WikiPathResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1341,7 +1458,7 @@ type WikiPathResponse struct {
 
 func (x *WikiPathResponse) Reset() {
 	*x = WikiPathResponse{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[13]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1353,7 +1470,7 @@ func (x *WikiPathResponse) String() string {
 func (*WikiPathResponse) ProtoMessage() {}
 
 func (x *WikiPathResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[13]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1366,7 +1483,7 @@ func (x *WikiPathResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPathResponse.ProtoReflect.Descriptor instead.
 func (*WikiPathResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{13}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *WikiPathResponse) GetPages() []*WikiPage {
@@ -1395,7 +1512,7 @@ type WikiPageInfo struct {
 
 func (x *WikiPageInfo) Reset() {
 	*x = WikiPageInfo{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[14]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1407,7 +1524,7 @@ func (x *WikiPageInfo) String() string {
 func (*WikiPageInfo) ProtoMessage() {}
 
 func (x *WikiPageInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[14]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1420,7 +1537,7 @@ func (x *WikiPageInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPageInfo.ProtoReflect.Descriptor instead.
 func (*WikiPageInfo) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{14}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *WikiPageInfo) GetId() string {
@@ -1467,7 +1584,7 @@ type WikiPageInfoResponse struct {
 
 func (x *WikiPageInfoResponse) Reset() {
 	*x = WikiPageInfoResponse{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[15]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1479,7 +1596,7 @@ func (x *WikiPageInfoResponse) String() string {
 func (*WikiPageInfoResponse) ProtoMessage() {}
 
 func (x *WikiPageInfoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[15]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1492,7 +1609,7 @@ func (x *WikiPageInfoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPageInfoResponse.ProtoReflect.Descriptor instead.
 func (*WikiPageInfoResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{15}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *WikiPageInfoResponse) GetPages() []*WikiPageInfo {
@@ -1514,7 +1631,7 @@ type EmptyWikiTrashResponse struct {
 
 func (x *EmptyWikiTrashResponse) Reset() {
 	*x = EmptyWikiTrashResponse{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[16]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1526,7 +1643,7 @@ func (x *EmptyWikiTrashResponse) String() string {
 func (*EmptyWikiTrashResponse) ProtoMessage() {}
 
 func (x *EmptyWikiTrashResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[16]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1539,7 +1656,7 @@ func (x *EmptyWikiTrashResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmptyWikiTrashResponse.ProtoReflect.Descriptor instead.
 func (*EmptyWikiTrashResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{16}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *EmptyWikiTrashResponse) GetDeleted() uint32 {
@@ -1567,7 +1684,7 @@ type WikiPermissionsResponse struct {
 
 func (x *WikiPermissionsResponse) Reset() {
 	*x = WikiPermissionsResponse{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[17]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1579,7 +1696,7 @@ func (x *WikiPermissionsResponse) String() string {
 func (*WikiPermissionsResponse) ProtoMessage() {}
 
 func (x *WikiPermissionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[17]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1592,7 +1709,7 @@ func (x *WikiPermissionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPermissionsResponse.ProtoReflect.Descriptor instead.
 func (*WikiPermissionsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{17}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *WikiPermissionsResponse) GetEntries() []*WikiPermissionEntry {
@@ -1621,7 +1738,7 @@ type UpdateWikiPermissionsRequest struct {
 
 func (x *UpdateWikiPermissionsRequest) Reset() {
 	*x = UpdateWikiPermissionsRequest{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[18]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1633,7 +1750,7 @@ func (x *UpdateWikiPermissionsRequest) String() string {
 func (*UpdateWikiPermissionsRequest) ProtoMessage() {}
 
 func (x *UpdateWikiPermissionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[18]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1646,7 +1763,7 @@ func (x *UpdateWikiPermissionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateWikiPermissionsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateWikiPermissionsRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{18}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *UpdateWikiPermissionsRequest) GetEntries() []*WikiPermissionEntry {
@@ -1675,7 +1792,7 @@ type CreateWikiLinkRequest struct {
 
 func (x *CreateWikiLinkRequest) Reset() {
 	*x = CreateWikiLinkRequest{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[19]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1687,7 +1804,7 @@ func (x *CreateWikiLinkRequest) String() string {
 func (*CreateWikiLinkRequest) ProtoMessage() {}
 
 func (x *CreateWikiLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[19]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1700,7 +1817,7 @@ func (x *CreateWikiLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWikiLinkRequest.ProtoReflect.Descriptor instead.
 func (*CreateWikiLinkRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{19}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CreateWikiLinkRequest) GetExpiresAt() *timestamppb.Timestamp {
@@ -1727,7 +1844,7 @@ type WikiLinkResponse struct {
 
 func (x *WikiLinkResponse) Reset() {
 	*x = WikiLinkResponse{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[20]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1739,7 +1856,7 @@ func (x *WikiLinkResponse) String() string {
 func (*WikiLinkResponse) ProtoMessage() {}
 
 func (x *WikiLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[20]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1752,7 +1869,7 @@ func (x *WikiLinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiLinkResponse.ProtoReflect.Descriptor instead.
 func (*WikiLinkResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{20}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *WikiLinkResponse) GetLink() *WikiLink {
@@ -1780,7 +1897,7 @@ type WikiVersionsResponse struct {
 
 func (x *WikiVersionsResponse) Reset() {
 	*x = WikiVersionsResponse{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[21]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1792,7 +1909,7 @@ func (x *WikiVersionsResponse) String() string {
 func (*WikiVersionsResponse) ProtoMessage() {}
 
 func (x *WikiVersionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[21]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1805,7 +1922,7 @@ func (x *WikiVersionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiVersionsResponse.ProtoReflect.Descriptor instead.
 func (*WikiVersionsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{21}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *WikiVersionsResponse) GetVersions() []*WikiVersion {
@@ -1834,7 +1951,7 @@ type WikiActivityPage struct {
 
 func (x *WikiActivityPage) Reset() {
 	*x = WikiActivityPage{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[22]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1846,7 +1963,7 @@ func (x *WikiActivityPage) String() string {
 func (*WikiActivityPage) ProtoMessage() {}
 
 func (x *WikiActivityPage) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[22]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1859,7 +1976,7 @@ func (x *WikiActivityPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiActivityPage.ProtoReflect.Descriptor instead.
 func (*WikiActivityPage) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{22}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *WikiActivityPage) GetActivities() []*WikiActivity {
@@ -1886,7 +2003,7 @@ type WikiSettings struct {
 
 func (x *WikiSettings) Reset() {
 	*x = WikiSettings{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[23]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1898,7 +2015,7 @@ func (x *WikiSettings) String() string {
 func (*WikiSettings) ProtoMessage() {}
 
 func (x *WikiSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[23]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1911,7 +2028,7 @@ func (x *WikiSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiSettings.ProtoReflect.Descriptor instead.
 func (*WikiSettings) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{23}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *WikiSettings) GetTrashDays() uint32 {
@@ -1934,7 +2051,7 @@ type PublicWikiPageRef struct {
 
 func (x *PublicWikiPageRef) Reset() {
 	*x = PublicWikiPageRef{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[24]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1946,7 +2063,7 @@ func (x *PublicWikiPageRef) String() string {
 func (*PublicWikiPageRef) ProtoMessage() {}
 
 func (x *PublicWikiPageRef) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[24]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1959,7 +2076,7 @@ func (x *PublicWikiPageRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicWikiPageRef.ProtoReflect.Descriptor instead.
 func (*PublicWikiPageRef) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{24}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *PublicWikiPageRef) GetId() string {
@@ -2011,7 +2128,7 @@ type PublicWikiPage struct {
 
 func (x *PublicWikiPage) Reset() {
 	*x = PublicWikiPage{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[25]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2023,7 +2140,7 @@ func (x *PublicWikiPage) String() string {
 func (*PublicWikiPage) ProtoMessage() {}
 
 func (x *PublicWikiPage) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[25]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2036,7 +2153,7 @@ func (x *PublicWikiPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicWikiPage.ProtoReflect.Descriptor instead.
 func (*PublicWikiPage) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{25}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *PublicWikiPage) GetId() string {
@@ -2109,7 +2226,7 @@ type WikiAccessLevel struct {
 
 func (x *WikiAccessLevel) Reset() {
 	*x = WikiAccessLevel{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[26]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2121,7 +2238,7 @@ func (x *WikiAccessLevel) String() string {
 func (*WikiAccessLevel) ProtoMessage() {}
 
 func (x *WikiAccessLevel) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[26]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2134,7 +2251,7 @@ func (x *WikiAccessLevel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiAccessLevel.ProtoReflect.Descriptor instead.
 func (*WikiAccessLevel) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{26}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *WikiAccessLevel) GetRestricted() bool {
@@ -2169,7 +2286,7 @@ type WikiAccessLevels struct {
 
 func (x *WikiAccessLevels) Reset() {
 	*x = WikiAccessLevels{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[27]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2181,7 +2298,7 @@ func (x *WikiAccessLevels) String() string {
 func (*WikiAccessLevels) ProtoMessage() {}
 
 func (x *WikiAccessLevels) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[27]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2194,7 +2311,7 @@ func (x *WikiAccessLevels) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiAccessLevels.ProtoReflect.Descriptor instead.
 func (*WikiAccessLevels) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{27}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *WikiAccessLevels) GetLevels() []*WikiAccessLevel {
@@ -2222,7 +2339,7 @@ type WikiPageUpsert struct {
 
 func (x *WikiPageUpsert) Reset() {
 	*x = WikiPageUpsert{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[28]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2234,7 +2351,7 @@ func (x *WikiPageUpsert) String() string {
 func (*WikiPageUpsert) ProtoMessage() {}
 
 func (x *WikiPageUpsert) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[28]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2247,7 +2364,7 @@ func (x *WikiPageUpsert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPageUpsert.ProtoReflect.Descriptor instead.
 func (*WikiPageUpsert) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{28}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *WikiPageUpsert) GetWorkspaceId() string {
@@ -2293,7 +2410,7 @@ type WikiPageRemove struct {
 
 func (x *WikiPageRemove) Reset() {
 	*x = WikiPageRemove{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[29]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2305,7 +2422,7 @@ func (x *WikiPageRemove) String() string {
 func (*WikiPageRemove) ProtoMessage() {}
 
 func (x *WikiPageRemove) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[29]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2318,7 +2435,7 @@ func (x *WikiPageRemove) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPageRemove.ProtoReflect.Descriptor instead.
 func (*WikiPageRemove) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{29}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *WikiPageRemove) GetWorkspaceId() string {
@@ -2361,7 +2478,7 @@ type WikiSubscriber struct {
 
 func (x *WikiSubscriber) Reset() {
 	*x = WikiSubscriber{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[30]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2373,7 +2490,7 @@ func (x *WikiSubscriber) String() string {
 func (*WikiSubscriber) ProtoMessage() {}
 
 func (x *WikiSubscriber) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[30]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2386,7 +2503,7 @@ func (x *WikiSubscriber) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiSubscriber.ProtoReflect.Descriptor instead.
 func (*WikiSubscriber) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{30}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *WikiSubscriber) GetUserId() string {
@@ -2420,7 +2537,7 @@ type WikiSubscribersResponse struct {
 
 func (x *WikiSubscribersResponse) Reset() {
 	*x = WikiSubscribersResponse{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[31]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2432,7 +2549,7 @@ func (x *WikiSubscribersResponse) String() string {
 func (*WikiSubscribersResponse) ProtoMessage() {}
 
 func (x *WikiSubscribersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[31]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2445,7 +2562,7 @@ func (x *WikiSubscribersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiSubscribersResponse.ProtoReflect.Descriptor instead.
 func (*WikiSubscribersResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{31}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *WikiSubscribersResponse) GetSubscribers() []*WikiSubscriber {
@@ -2472,7 +2589,7 @@ type WikiNoticeEntry struct {
 
 func (x *WikiNoticeEntry) Reset() {
 	*x = WikiNoticeEntry{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[32]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2484,7 +2601,7 @@ func (x *WikiNoticeEntry) String() string {
 func (*WikiNoticeEntry) ProtoMessage() {}
 
 func (x *WikiNoticeEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[32]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2497,7 +2614,7 @@ func (x *WikiNoticeEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiNoticeEntry.ProtoReflect.Descriptor instead.
 func (*WikiNoticeEntry) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{32}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *WikiNoticeEntry) GetId() string {
@@ -2569,7 +2686,7 @@ type ListWikiNoticesResponse struct {
 
 func (x *ListWikiNoticesResponse) Reset() {
 	*x = ListWikiNoticesResponse{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[33]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2581,7 +2698,7 @@ func (x *ListWikiNoticesResponse) String() string {
 func (*ListWikiNoticesResponse) ProtoMessage() {}
 
 func (x *ListWikiNoticesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[33]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2594,7 +2711,7 @@ func (x *ListWikiNoticesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWikiNoticesResponse.ProtoReflect.Descriptor instead.
 func (*ListWikiNoticesResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{33}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListWikiNoticesResponse) GetEntries() []*WikiNoticeEntry {
@@ -2633,7 +2750,7 @@ type WikiPageSubscribersUpdate struct {
 
 func (x *WikiPageSubscribersUpdate) Reset() {
 	*x = WikiPageSubscribersUpdate{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[34]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2645,7 +2762,7 @@ func (x *WikiPageSubscribersUpdate) String() string {
 func (*WikiPageSubscribersUpdate) ProtoMessage() {}
 
 func (x *WikiPageSubscribersUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[34]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2658,7 +2775,7 @@ func (x *WikiPageSubscribersUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPageSubscribersUpdate.ProtoReflect.Descriptor instead.
 func (*WikiPageSubscribersUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{34}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *WikiPageSubscribersUpdate) GetWorkspaceId() string {
@@ -2700,7 +2817,7 @@ type WikiPageNotice struct {
 
 func (x *WikiPageNotice) Reset() {
 	*x = WikiPageNotice{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[35]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2712,7 +2829,7 @@ func (x *WikiPageNotice) String() string {
 func (*WikiPageNotice) ProtoMessage() {}
 
 func (x *WikiPageNotice) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[35]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2725,7 +2842,7 @@ func (x *WikiPageNotice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPageNotice.ProtoReflect.Descriptor instead.
 func (*WikiPageNotice) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{35}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *WikiPageNotice) GetEntry() *WikiNoticeEntry {
@@ -2758,7 +2875,7 @@ type WikiPageComment struct {
 
 func (x *WikiPageComment) Reset() {
 	*x = WikiPageComment{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[36]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2770,7 +2887,7 @@ func (x *WikiPageComment) String() string {
 func (*WikiPageComment) ProtoMessage() {}
 
 func (x *WikiPageComment) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[36]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2783,7 +2900,7 @@ func (x *WikiPageComment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPageComment.ProtoReflect.Descriptor instead.
 func (*WikiPageComment) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{36}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *WikiPageComment) GetId() string {
@@ -2884,7 +3001,7 @@ type ListWikiPageCommentsResponse struct {
 
 func (x *ListWikiPageCommentsResponse) Reset() {
 	*x = ListWikiPageCommentsResponse{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[37]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2896,7 +3013,7 @@ func (x *ListWikiPageCommentsResponse) String() string {
 func (*ListWikiPageCommentsResponse) ProtoMessage() {}
 
 func (x *ListWikiPageCommentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[37]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2909,7 +3026,7 @@ func (x *ListWikiPageCommentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWikiPageCommentsResponse.ProtoReflect.Descriptor instead.
 func (*ListWikiPageCommentsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{37}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListWikiPageCommentsResponse) GetComments() []*WikiPageComment {
@@ -2946,7 +3063,7 @@ type CreateWikiPageCommentRequest struct {
 
 func (x *CreateWikiPageCommentRequest) Reset() {
 	*x = CreateWikiPageCommentRequest{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[38]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2958,7 +3075,7 @@ func (x *CreateWikiPageCommentRequest) String() string {
 func (*CreateWikiPageCommentRequest) ProtoMessage() {}
 
 func (x *CreateWikiPageCommentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[38]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2971,7 +3088,7 @@ func (x *CreateWikiPageCommentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWikiPageCommentRequest.ProtoReflect.Descriptor instead.
 func (*CreateWikiPageCommentRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{38}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *CreateWikiPageCommentRequest) GetBody() string {
@@ -3006,7 +3123,7 @@ type UpdateWikiPageCommentRequest struct {
 
 func (x *UpdateWikiPageCommentRequest) Reset() {
 	*x = UpdateWikiPageCommentRequest{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[39]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3018,7 +3135,7 @@ func (x *UpdateWikiPageCommentRequest) String() string {
 func (*UpdateWikiPageCommentRequest) ProtoMessage() {}
 
 func (x *UpdateWikiPageCommentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[39]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3031,7 +3148,7 @@ func (x *UpdateWikiPageCommentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateWikiPageCommentRequest.ProtoReflect.Descriptor instead.
 func (*UpdateWikiPageCommentRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{39}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *UpdateWikiPageCommentRequest) GetBody() string {
@@ -3051,7 +3168,7 @@ type WikiPageCommentResponse struct {
 
 func (x *WikiPageCommentResponse) Reset() {
 	*x = WikiPageCommentResponse{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[40]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3063,7 +3180,7 @@ func (x *WikiPageCommentResponse) String() string {
 func (*WikiPageCommentResponse) ProtoMessage() {}
 
 func (x *WikiPageCommentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[40]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3076,7 +3193,7 @@ func (x *WikiPageCommentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPageCommentResponse.ProtoReflect.Descriptor instead.
 func (*WikiPageCommentResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{40}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *WikiPageCommentResponse) GetComment() *WikiPageComment {
@@ -3104,7 +3221,7 @@ type PublicWikiComment struct {
 
 func (x *PublicWikiComment) Reset() {
 	*x = PublicWikiComment{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[41]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3116,7 +3233,7 @@ func (x *PublicWikiComment) String() string {
 func (*PublicWikiComment) ProtoMessage() {}
 
 func (x *PublicWikiComment) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[41]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3129,7 +3246,7 @@ func (x *PublicWikiComment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicWikiComment.ProtoReflect.Descriptor instead.
 func (*PublicWikiComment) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{41}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *PublicWikiComment) GetId() string {
@@ -3190,7 +3307,7 @@ type PublicWikiCommentsResponse struct {
 
 func (x *PublicWikiCommentsResponse) Reset() {
 	*x = PublicWikiCommentsResponse{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[42]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3202,7 +3319,7 @@ func (x *PublicWikiCommentsResponse) String() string {
 func (*PublicWikiCommentsResponse) ProtoMessage() {}
 
 func (x *PublicWikiCommentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[42]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3215,7 +3332,7 @@ func (x *PublicWikiCommentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicWikiCommentsResponse.ProtoReflect.Descriptor instead.
 func (*PublicWikiCommentsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{42}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *PublicWikiCommentsResponse) GetComments() []*PublicWikiComment {
@@ -3243,7 +3360,7 @@ type WikiPageCommentsUpdate struct {
 
 func (x *WikiPageCommentsUpdate) Reset() {
 	*x = WikiPageCommentsUpdate{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[43]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3255,7 +3372,7 @@ func (x *WikiPageCommentsUpdate) String() string {
 func (*WikiPageCommentsUpdate) ProtoMessage() {}
 
 func (x *WikiPageCommentsUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[43]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3268,7 +3385,7 @@ func (x *WikiPageCommentsUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPageCommentsUpdate.ProtoReflect.Descriptor instead.
 func (*WikiPageCommentsUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{43}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *WikiPageCommentsUpdate) GetWorkspaceId() string {
@@ -3342,7 +3459,7 @@ type WikiPageCommentNotice struct {
 
 func (x *WikiPageCommentNotice) Reset() {
 	*x = WikiPageCommentNotice{}
-	mi := &file_calaba_v1_wiki_proto_msgTypes[44]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3354,7 +3471,7 @@ func (x *WikiPageCommentNotice) String() string {
 func (*WikiPageCommentNotice) ProtoMessage() {}
 
 func (x *WikiPageCommentNotice) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_wiki_proto_msgTypes[44]
+	mi := &file_calaba_v1_wiki_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3367,7 +3484,7 @@ func (x *WikiPageCommentNotice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WikiPageCommentNotice.ProtoReflect.Descriptor instead.
 func (*WikiPageCommentNotice) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{44}
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *WikiPageCommentNotice) GetWorkspaceId() string {
@@ -3441,7 +3558,7 @@ const file_calaba_v1_wiki_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x14\n" +
 	"\x05views\x18\x06 \x01(\rR\x05views\x12\x17\n" +
-	"\apage_id\x18\a \x01(\tR\x06pageId\"\xe6\x05\n" +
+	"\apage_id\x18\a \x01(\tR\x06pageId\"\x87\x06\n" +
 	"\bWikiPage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x1b\n" +
@@ -3472,7 +3589,9 @@ const file_calaba_v1_wiki_proto_rawDesc = "" +
 	"trashed_by\x18\x13 \x01(\tR\ttrashedBy\x12!\n" +
 	"\ftrashed_root\x18\x14 \x01(\bR\vtrashedRoot\x12\x19\n" +
 	"\bdoc_size\x18\x15 \x01(\rR\adocSize\x12\x1a\n" +
-	"\btemplate\x18\x16 \x01(\bR\btemplate\"\x9e\x01\n" +
+	"\btemplate\x18\x16 \x01(\bR\btemplate\x12\x1f\n" +
+	"\vcontent_rev\x18\x17 \x01(\rR\n" +
+	"contentRev\"\x9e\x01\n" +
 	"\x13WikiPermissionEntry\x12@\n" +
 	"\vtarget_type\x18\x01 \x01(\x0e2\x1f.calaba.v1.PermissionTargetTypeR\n" +
 	"targetType\x12\x1b\n" +
@@ -3545,7 +3664,10 @@ const file_calaba_v1_wiki_proto_rawDesc = "" +
 	"\n" +
 	"_parent_idB\v\n" +
 	"\t_positionB\r\n" +
-	"\v_restricted\"=\n" +
+	"\v_restricted\"j\n" +
+	"\x1cUpdateWikiPageContentRequest\x12\x1a\n" +
+	"\bmarkdown\x18\x01 \x01(\tR\bmarkdown\x12.\n" +
+	"\x04mode\x18\x02 \x01(\x0e2\x1a.calaba.v1.WikiContentModeR\x04mode\"=\n" +
 	"\x10WikiPathResponse\x12)\n" +
 	"\x05pages\x18\x01 \x03(\v2\x13.calaba.v1.WikiPageR\x05pages\"{\n" +
 	"\fWikiPageInfo\x12\x0e\n" +
@@ -3716,7 +3838,7 @@ const file_calaba_v1_wiki_proto_rawDesc = "" +
 	"\tthread_id\x18\x05 \x01(\tR\bthreadId\x12\x19\n" +
 	"\bactor_id\x18\x06 \x01(\tR\aactorId\x12\x12\n" +
 	"\x04text\x18\a \x01(\tR\x04text\x128\n" +
-	"\x04kind\x18\b \x01(\x0e2$.calaba.v1.WikiPageCommentNoticeKindR\x04kind*\xf1\x03\n" +
+	"\x04kind\x18\b \x01(\x0e2$.calaba.v1.WikiPageCommentNoticeKindR\x04kind*\x91\x04\n" +
 	"\x10WikiActivityKind\x12\"\n" +
 	"\x1eWIKI_ACTIVITY_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19WIKI_ACTIVITY_KIND_CREATE\x10\x01\x12\x1d\n" +
@@ -3733,7 +3855,12 @@ const file_calaba_v1_wiki_proto_rawDesc = "" +
 	"\x18WIKI_ACTIVITY_KIND_COVER\x10\v\x12\x1e\n" +
 	"\x1aWIKI_ACTIVITY_KIND_VERSION\x10\f\x12\"\n" +
 	"\x1eWIKI_ACTIVITY_KIND_TEMPLATE_ON\x10\r\x12#\n" +
-	"\x1fWIKI_ACTIVITY_KIND_TEMPLATE_OFF\x10\x0e*\x8f\x01\n" +
+	"\x1fWIKI_ACTIVITY_KIND_TEMPLATE_OFF\x10\x0e\x12\x1e\n" +
+	"\x1aWIKI_ACTIVITY_KIND_CONTENT\x10\x0f*q\n" +
+	"\x0fWikiContentMode\x12!\n" +
+	"\x1dWIKI_CONTENT_MODE_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19WIKI_CONTENT_MODE_REPLACE\x10\x01\x12\x1c\n" +
+	"\x18WIKI_CONTENT_MODE_APPEND\x10\x02*\x8f\x01\n" +
 	"\x0eWikiNoticeKind\x12 \n" +
 	"\x1cWIKI_NOTICE_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18WIKI_NOTICE_KIND_CHANGED\x10\x01\x12\x1c\n" +
@@ -3763,126 +3890,129 @@ func file_calaba_v1_wiki_proto_rawDescGZIP() []byte {
 	return file_calaba_v1_wiki_proto_rawDescData
 }
 
-var file_calaba_v1_wiki_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_calaba_v1_wiki_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_calaba_v1_wiki_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_calaba_v1_wiki_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
 var file_calaba_v1_wiki_proto_goTypes = []any{
 	(WikiActivityKind)(0),                // 0: calaba.v1.WikiActivityKind
-	(WikiNoticeKind)(0),                  // 1: calaba.v1.WikiNoticeKind
-	(WikiPageCommentAction)(0),           // 2: calaba.v1.WikiPageCommentAction
-	(WikiPageCommentNoticeKind)(0),       // 3: calaba.v1.WikiPageCommentNoticeKind
-	(*WikiLink)(nil),                     // 4: calaba.v1.WikiLink
-	(*WikiPage)(nil),                     // 5: calaba.v1.WikiPage
-	(*WikiPermissionEntry)(nil),          // 6: calaba.v1.WikiPermissionEntry
-	(*WikiVersion)(nil),                  // 7: calaba.v1.WikiVersion
-	(*WikiActivity)(nil),                 // 8: calaba.v1.WikiActivity
-	(*ListWikiPagesResponse)(nil),        // 9: calaba.v1.ListWikiPagesResponse
-	(*CreateWikiPageRequest)(nil),        // 10: calaba.v1.CreateWikiPageRequest
-	(*WikiTemplate)(nil),                 // 11: calaba.v1.WikiTemplate
-	(*ListWikiTemplatesResponse)(nil),    // 12: calaba.v1.ListWikiTemplatesResponse
-	(*SetWikiPageTemplateRequest)(nil),   // 13: calaba.v1.SetWikiPageTemplateRequest
-	(*WikiPageResponse)(nil),             // 14: calaba.v1.WikiPageResponse
-	(*WikiPageContentResponse)(nil),      // 15: calaba.v1.WikiPageContentResponse
-	(*UpdateWikiPageRequest)(nil),        // 16: calaba.v1.UpdateWikiPageRequest
-	(*WikiPathResponse)(nil),             // 17: calaba.v1.WikiPathResponse
-	(*WikiPageInfo)(nil),                 // 18: calaba.v1.WikiPageInfo
-	(*WikiPageInfoResponse)(nil),         // 19: calaba.v1.WikiPageInfoResponse
-	(*EmptyWikiTrashResponse)(nil),       // 20: calaba.v1.EmptyWikiTrashResponse
-	(*WikiPermissionsResponse)(nil),      // 21: calaba.v1.WikiPermissionsResponse
-	(*UpdateWikiPermissionsRequest)(nil), // 22: calaba.v1.UpdateWikiPermissionsRequest
-	(*CreateWikiLinkRequest)(nil),        // 23: calaba.v1.CreateWikiLinkRequest
-	(*WikiLinkResponse)(nil),             // 24: calaba.v1.WikiLinkResponse
-	(*WikiVersionsResponse)(nil),         // 25: calaba.v1.WikiVersionsResponse
-	(*WikiActivityPage)(nil),             // 26: calaba.v1.WikiActivityPage
-	(*WikiSettings)(nil),                 // 27: calaba.v1.WikiSettings
-	(*PublicWikiPageRef)(nil),            // 28: calaba.v1.PublicWikiPageRef
-	(*PublicWikiPage)(nil),               // 29: calaba.v1.PublicWikiPage
-	(*WikiAccessLevel)(nil),              // 30: calaba.v1.WikiAccessLevel
-	(*WikiAccessLevels)(nil),             // 31: calaba.v1.WikiAccessLevels
-	(*WikiPageUpsert)(nil),               // 32: calaba.v1.WikiPageUpsert
-	(*WikiPageRemove)(nil),               // 33: calaba.v1.WikiPageRemove
-	(*WikiSubscriber)(nil),               // 34: calaba.v1.WikiSubscriber
-	(*WikiSubscribersResponse)(nil),      // 35: calaba.v1.WikiSubscribersResponse
-	(*WikiNoticeEntry)(nil),              // 36: calaba.v1.WikiNoticeEntry
-	(*ListWikiNoticesResponse)(nil),      // 37: calaba.v1.ListWikiNoticesResponse
-	(*WikiPageSubscribersUpdate)(nil),    // 38: calaba.v1.WikiPageSubscribersUpdate
-	(*WikiPageNotice)(nil),               // 39: calaba.v1.WikiPageNotice
-	(*WikiPageComment)(nil),              // 40: calaba.v1.WikiPageComment
-	(*ListWikiPageCommentsResponse)(nil), // 41: calaba.v1.ListWikiPageCommentsResponse
-	(*CreateWikiPageCommentRequest)(nil), // 42: calaba.v1.CreateWikiPageCommentRequest
-	(*UpdateWikiPageCommentRequest)(nil), // 43: calaba.v1.UpdateWikiPageCommentRequest
-	(*WikiPageCommentResponse)(nil),      // 44: calaba.v1.WikiPageCommentResponse
-	(*PublicWikiComment)(nil),            // 45: calaba.v1.PublicWikiComment
-	(*PublicWikiCommentsResponse)(nil),   // 46: calaba.v1.PublicWikiCommentsResponse
-	(*WikiPageCommentsUpdate)(nil),       // 47: calaba.v1.WikiPageCommentsUpdate
-	(*WikiPageCommentNotice)(nil),        // 48: calaba.v1.WikiPageCommentNotice
-	(*timestamppb.Timestamp)(nil),        // 49: google.protobuf.Timestamp
-	(*FileMeta)(nil),                     // 50: calaba.v1.FileMeta
-	(PermissionTargetType)(0),            // 51: calaba.v1.PermissionTargetType
-	(*structpb.Struct)(nil),              // 52: google.protobuf.Struct
+	(WikiContentMode)(0),                 // 1: calaba.v1.WikiContentMode
+	(WikiNoticeKind)(0),                  // 2: calaba.v1.WikiNoticeKind
+	(WikiPageCommentAction)(0),           // 3: calaba.v1.WikiPageCommentAction
+	(WikiPageCommentNoticeKind)(0),       // 4: calaba.v1.WikiPageCommentNoticeKind
+	(*WikiLink)(nil),                     // 5: calaba.v1.WikiLink
+	(*WikiPage)(nil),                     // 6: calaba.v1.WikiPage
+	(*WikiPermissionEntry)(nil),          // 7: calaba.v1.WikiPermissionEntry
+	(*WikiVersion)(nil),                  // 8: calaba.v1.WikiVersion
+	(*WikiActivity)(nil),                 // 9: calaba.v1.WikiActivity
+	(*ListWikiPagesResponse)(nil),        // 10: calaba.v1.ListWikiPagesResponse
+	(*CreateWikiPageRequest)(nil),        // 11: calaba.v1.CreateWikiPageRequest
+	(*WikiTemplate)(nil),                 // 12: calaba.v1.WikiTemplate
+	(*ListWikiTemplatesResponse)(nil),    // 13: calaba.v1.ListWikiTemplatesResponse
+	(*SetWikiPageTemplateRequest)(nil),   // 14: calaba.v1.SetWikiPageTemplateRequest
+	(*WikiPageResponse)(nil),             // 15: calaba.v1.WikiPageResponse
+	(*WikiPageContentResponse)(nil),      // 16: calaba.v1.WikiPageContentResponse
+	(*UpdateWikiPageRequest)(nil),        // 17: calaba.v1.UpdateWikiPageRequest
+	(*UpdateWikiPageContentRequest)(nil), // 18: calaba.v1.UpdateWikiPageContentRequest
+	(*WikiPathResponse)(nil),             // 19: calaba.v1.WikiPathResponse
+	(*WikiPageInfo)(nil),                 // 20: calaba.v1.WikiPageInfo
+	(*WikiPageInfoResponse)(nil),         // 21: calaba.v1.WikiPageInfoResponse
+	(*EmptyWikiTrashResponse)(nil),       // 22: calaba.v1.EmptyWikiTrashResponse
+	(*WikiPermissionsResponse)(nil),      // 23: calaba.v1.WikiPermissionsResponse
+	(*UpdateWikiPermissionsRequest)(nil), // 24: calaba.v1.UpdateWikiPermissionsRequest
+	(*CreateWikiLinkRequest)(nil),        // 25: calaba.v1.CreateWikiLinkRequest
+	(*WikiLinkResponse)(nil),             // 26: calaba.v1.WikiLinkResponse
+	(*WikiVersionsResponse)(nil),         // 27: calaba.v1.WikiVersionsResponse
+	(*WikiActivityPage)(nil),             // 28: calaba.v1.WikiActivityPage
+	(*WikiSettings)(nil),                 // 29: calaba.v1.WikiSettings
+	(*PublicWikiPageRef)(nil),            // 30: calaba.v1.PublicWikiPageRef
+	(*PublicWikiPage)(nil),               // 31: calaba.v1.PublicWikiPage
+	(*WikiAccessLevel)(nil),              // 32: calaba.v1.WikiAccessLevel
+	(*WikiAccessLevels)(nil),             // 33: calaba.v1.WikiAccessLevels
+	(*WikiPageUpsert)(nil),               // 34: calaba.v1.WikiPageUpsert
+	(*WikiPageRemove)(nil),               // 35: calaba.v1.WikiPageRemove
+	(*WikiSubscriber)(nil),               // 36: calaba.v1.WikiSubscriber
+	(*WikiSubscribersResponse)(nil),      // 37: calaba.v1.WikiSubscribersResponse
+	(*WikiNoticeEntry)(nil),              // 38: calaba.v1.WikiNoticeEntry
+	(*ListWikiNoticesResponse)(nil),      // 39: calaba.v1.ListWikiNoticesResponse
+	(*WikiPageSubscribersUpdate)(nil),    // 40: calaba.v1.WikiPageSubscribersUpdate
+	(*WikiPageNotice)(nil),               // 41: calaba.v1.WikiPageNotice
+	(*WikiPageComment)(nil),              // 42: calaba.v1.WikiPageComment
+	(*ListWikiPageCommentsResponse)(nil), // 43: calaba.v1.ListWikiPageCommentsResponse
+	(*CreateWikiPageCommentRequest)(nil), // 44: calaba.v1.CreateWikiPageCommentRequest
+	(*UpdateWikiPageCommentRequest)(nil), // 45: calaba.v1.UpdateWikiPageCommentRequest
+	(*WikiPageCommentResponse)(nil),      // 46: calaba.v1.WikiPageCommentResponse
+	(*PublicWikiComment)(nil),            // 47: calaba.v1.PublicWikiComment
+	(*PublicWikiCommentsResponse)(nil),   // 48: calaba.v1.PublicWikiCommentsResponse
+	(*WikiPageCommentsUpdate)(nil),       // 49: calaba.v1.WikiPageCommentsUpdate
+	(*WikiPageCommentNotice)(nil),        // 50: calaba.v1.WikiPageCommentNotice
+	(*timestamppb.Timestamp)(nil),        // 51: google.protobuf.Timestamp
+	(*FileMeta)(nil),                     // 52: calaba.v1.FileMeta
+	(PermissionTargetType)(0),            // 53: calaba.v1.PermissionTargetType
+	(*structpb.Struct)(nil),              // 54: google.protobuf.Struct
 }
 var file_calaba_v1_wiki_proto_depIdxs = []int32{
-	49, // 0: calaba.v1.WikiLink.expires_at:type_name -> google.protobuf.Timestamp
-	49, // 1: calaba.v1.WikiLink.created_at:type_name -> google.protobuf.Timestamp
-	50, // 2: calaba.v1.WikiPage.cover:type_name -> calaba.v1.FileMeta
-	4,  // 3: calaba.v1.WikiPage.link:type_name -> calaba.v1.WikiLink
-	49, // 4: calaba.v1.WikiPage.updated_at:type_name -> google.protobuf.Timestamp
-	49, // 5: calaba.v1.WikiPage.trashed_at:type_name -> google.protobuf.Timestamp
-	49, // 6: calaba.v1.WikiPage.created_at:type_name -> google.protobuf.Timestamp
-	51, // 7: calaba.v1.WikiPermissionEntry.target_type:type_name -> calaba.v1.PermissionTargetType
-	49, // 8: calaba.v1.WikiVersion.created_at:type_name -> google.protobuf.Timestamp
+	51, // 0: calaba.v1.WikiLink.expires_at:type_name -> google.protobuf.Timestamp
+	51, // 1: calaba.v1.WikiLink.created_at:type_name -> google.protobuf.Timestamp
+	52, // 2: calaba.v1.WikiPage.cover:type_name -> calaba.v1.FileMeta
+	5,  // 3: calaba.v1.WikiPage.link:type_name -> calaba.v1.WikiLink
+	51, // 4: calaba.v1.WikiPage.updated_at:type_name -> google.protobuf.Timestamp
+	51, // 5: calaba.v1.WikiPage.trashed_at:type_name -> google.protobuf.Timestamp
+	51, // 6: calaba.v1.WikiPage.created_at:type_name -> google.protobuf.Timestamp
+	53, // 7: calaba.v1.WikiPermissionEntry.target_type:type_name -> calaba.v1.PermissionTargetType
+	51, // 8: calaba.v1.WikiVersion.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 9: calaba.v1.WikiActivity.kind:type_name -> calaba.v1.WikiActivityKind
-	52, // 10: calaba.v1.WikiActivity.before:type_name -> google.protobuf.Struct
-	52, // 11: calaba.v1.WikiActivity.after:type_name -> google.protobuf.Struct
-	49, // 12: calaba.v1.WikiActivity.created_at:type_name -> google.protobuf.Timestamp
-	5,  // 13: calaba.v1.ListWikiPagesResponse.pages:type_name -> calaba.v1.WikiPage
-	49, // 14: calaba.v1.WikiTemplate.updated_at:type_name -> google.protobuf.Timestamp
-	11, // 15: calaba.v1.ListWikiTemplatesResponse.templates:type_name -> calaba.v1.WikiTemplate
-	5,  // 16: calaba.v1.WikiPageResponse.page:type_name -> calaba.v1.WikiPage
-	5,  // 17: calaba.v1.WikiPageContentResponse.page:type_name -> calaba.v1.WikiPage
-	5,  // 18: calaba.v1.WikiPathResponse.pages:type_name -> calaba.v1.WikiPage
-	18, // 19: calaba.v1.WikiPageInfoResponse.pages:type_name -> calaba.v1.WikiPageInfo
-	6,  // 20: calaba.v1.WikiPermissionsResponse.entries:type_name -> calaba.v1.WikiPermissionEntry
-	6,  // 21: calaba.v1.UpdateWikiPermissionsRequest.entries:type_name -> calaba.v1.WikiPermissionEntry
-	49, // 22: calaba.v1.CreateWikiLinkRequest.expires_at:type_name -> google.protobuf.Timestamp
-	4,  // 23: calaba.v1.WikiLinkResponse.link:type_name -> calaba.v1.WikiLink
-	7,  // 24: calaba.v1.WikiVersionsResponse.versions:type_name -> calaba.v1.WikiVersion
-	8,  // 25: calaba.v1.WikiActivityPage.activities:type_name -> calaba.v1.WikiActivity
-	49, // 26: calaba.v1.PublicWikiPage.updated_at:type_name -> google.protobuf.Timestamp
-	28, // 27: calaba.v1.PublicWikiPage.children:type_name -> calaba.v1.PublicWikiPageRef
-	49, // 28: calaba.v1.PublicWikiPage.expires_at:type_name -> google.protobuf.Timestamp
-	6,  // 29: calaba.v1.WikiAccessLevel.overrides:type_name -> calaba.v1.WikiPermissionEntry
-	30, // 30: calaba.v1.WikiAccessLevels.levels:type_name -> calaba.v1.WikiAccessLevel
-	5,  // 31: calaba.v1.WikiPageUpsert.page:type_name -> calaba.v1.WikiPage
-	30, // 32: calaba.v1.WikiPageUpsert.access:type_name -> calaba.v1.WikiAccessLevel
-	30, // 33: calaba.v1.WikiPageUpsert.access_before:type_name -> calaba.v1.WikiAccessLevel
-	30, // 34: calaba.v1.WikiPageRemove.access:type_name -> calaba.v1.WikiAccessLevel
-	49, // 35: calaba.v1.WikiSubscriber.created_at:type_name -> google.protobuf.Timestamp
-	34, // 36: calaba.v1.WikiSubscribersResponse.subscribers:type_name -> calaba.v1.WikiSubscriber
-	1,  // 37: calaba.v1.WikiNoticeEntry.kind:type_name -> calaba.v1.WikiNoticeKind
-	49, // 38: calaba.v1.WikiNoticeEntry.created_at:type_name -> google.protobuf.Timestamp
-	36, // 39: calaba.v1.ListWikiNoticesResponse.entries:type_name -> calaba.v1.WikiNoticeEntry
-	30, // 40: calaba.v1.WikiPageSubscribersUpdate.access:type_name -> calaba.v1.WikiAccessLevel
-	36, // 41: calaba.v1.WikiPageNotice.entry:type_name -> calaba.v1.WikiNoticeEntry
-	52, // 42: calaba.v1.WikiPageComment.anchor:type_name -> google.protobuf.Struct
-	49, // 43: calaba.v1.WikiPageComment.created_at:type_name -> google.protobuf.Timestamp
-	49, // 44: calaba.v1.WikiPageComment.edited_at:type_name -> google.protobuf.Timestamp
-	49, // 45: calaba.v1.WikiPageComment.resolved_at:type_name -> google.protobuf.Timestamp
-	40, // 46: calaba.v1.ListWikiPageCommentsResponse.comments:type_name -> calaba.v1.WikiPageComment
-	52, // 47: calaba.v1.CreateWikiPageCommentRequest.anchor:type_name -> google.protobuf.Struct
-	40, // 48: calaba.v1.WikiPageCommentResponse.comment:type_name -> calaba.v1.WikiPageComment
-	49, // 49: calaba.v1.PublicWikiComment.created_at:type_name -> google.protobuf.Timestamp
-	52, // 50: calaba.v1.PublicWikiComment.anchor:type_name -> google.protobuf.Struct
-	45, // 51: calaba.v1.PublicWikiCommentsResponse.comments:type_name -> calaba.v1.PublicWikiComment
-	2,  // 52: calaba.v1.WikiPageCommentsUpdate.action:type_name -> calaba.v1.WikiPageCommentAction
-	40, // 53: calaba.v1.WikiPageCommentsUpdate.root:type_name -> calaba.v1.WikiPageComment
-	40, // 54: calaba.v1.WikiPageCommentsUpdate.replies:type_name -> calaba.v1.WikiPageComment
-	30, // 55: calaba.v1.WikiPageCommentsUpdate.access:type_name -> calaba.v1.WikiAccessLevel
-	3,  // 56: calaba.v1.WikiPageCommentNotice.kind:type_name -> calaba.v1.WikiPageCommentNoticeKind
-	57, // [57:57] is the sub-list for method output_type
-	57, // [57:57] is the sub-list for method input_type
-	57, // [57:57] is the sub-list for extension type_name
-	57, // [57:57] is the sub-list for extension extendee
-	0,  // [0:57] is the sub-list for field type_name
+	54, // 10: calaba.v1.WikiActivity.before:type_name -> google.protobuf.Struct
+	54, // 11: calaba.v1.WikiActivity.after:type_name -> google.protobuf.Struct
+	51, // 12: calaba.v1.WikiActivity.created_at:type_name -> google.protobuf.Timestamp
+	6,  // 13: calaba.v1.ListWikiPagesResponse.pages:type_name -> calaba.v1.WikiPage
+	51, // 14: calaba.v1.WikiTemplate.updated_at:type_name -> google.protobuf.Timestamp
+	12, // 15: calaba.v1.ListWikiTemplatesResponse.templates:type_name -> calaba.v1.WikiTemplate
+	6,  // 16: calaba.v1.WikiPageResponse.page:type_name -> calaba.v1.WikiPage
+	6,  // 17: calaba.v1.WikiPageContentResponse.page:type_name -> calaba.v1.WikiPage
+	1,  // 18: calaba.v1.UpdateWikiPageContentRequest.mode:type_name -> calaba.v1.WikiContentMode
+	6,  // 19: calaba.v1.WikiPathResponse.pages:type_name -> calaba.v1.WikiPage
+	20, // 20: calaba.v1.WikiPageInfoResponse.pages:type_name -> calaba.v1.WikiPageInfo
+	7,  // 21: calaba.v1.WikiPermissionsResponse.entries:type_name -> calaba.v1.WikiPermissionEntry
+	7,  // 22: calaba.v1.UpdateWikiPermissionsRequest.entries:type_name -> calaba.v1.WikiPermissionEntry
+	51, // 23: calaba.v1.CreateWikiLinkRequest.expires_at:type_name -> google.protobuf.Timestamp
+	5,  // 24: calaba.v1.WikiLinkResponse.link:type_name -> calaba.v1.WikiLink
+	8,  // 25: calaba.v1.WikiVersionsResponse.versions:type_name -> calaba.v1.WikiVersion
+	9,  // 26: calaba.v1.WikiActivityPage.activities:type_name -> calaba.v1.WikiActivity
+	51, // 27: calaba.v1.PublicWikiPage.updated_at:type_name -> google.protobuf.Timestamp
+	30, // 28: calaba.v1.PublicWikiPage.children:type_name -> calaba.v1.PublicWikiPageRef
+	51, // 29: calaba.v1.PublicWikiPage.expires_at:type_name -> google.protobuf.Timestamp
+	7,  // 30: calaba.v1.WikiAccessLevel.overrides:type_name -> calaba.v1.WikiPermissionEntry
+	32, // 31: calaba.v1.WikiAccessLevels.levels:type_name -> calaba.v1.WikiAccessLevel
+	6,  // 32: calaba.v1.WikiPageUpsert.page:type_name -> calaba.v1.WikiPage
+	32, // 33: calaba.v1.WikiPageUpsert.access:type_name -> calaba.v1.WikiAccessLevel
+	32, // 34: calaba.v1.WikiPageUpsert.access_before:type_name -> calaba.v1.WikiAccessLevel
+	32, // 35: calaba.v1.WikiPageRemove.access:type_name -> calaba.v1.WikiAccessLevel
+	51, // 36: calaba.v1.WikiSubscriber.created_at:type_name -> google.protobuf.Timestamp
+	36, // 37: calaba.v1.WikiSubscribersResponse.subscribers:type_name -> calaba.v1.WikiSubscriber
+	2,  // 38: calaba.v1.WikiNoticeEntry.kind:type_name -> calaba.v1.WikiNoticeKind
+	51, // 39: calaba.v1.WikiNoticeEntry.created_at:type_name -> google.protobuf.Timestamp
+	38, // 40: calaba.v1.ListWikiNoticesResponse.entries:type_name -> calaba.v1.WikiNoticeEntry
+	32, // 41: calaba.v1.WikiPageSubscribersUpdate.access:type_name -> calaba.v1.WikiAccessLevel
+	38, // 42: calaba.v1.WikiPageNotice.entry:type_name -> calaba.v1.WikiNoticeEntry
+	54, // 43: calaba.v1.WikiPageComment.anchor:type_name -> google.protobuf.Struct
+	51, // 44: calaba.v1.WikiPageComment.created_at:type_name -> google.protobuf.Timestamp
+	51, // 45: calaba.v1.WikiPageComment.edited_at:type_name -> google.protobuf.Timestamp
+	51, // 46: calaba.v1.WikiPageComment.resolved_at:type_name -> google.protobuf.Timestamp
+	42, // 47: calaba.v1.ListWikiPageCommentsResponse.comments:type_name -> calaba.v1.WikiPageComment
+	54, // 48: calaba.v1.CreateWikiPageCommentRequest.anchor:type_name -> google.protobuf.Struct
+	42, // 49: calaba.v1.WikiPageCommentResponse.comment:type_name -> calaba.v1.WikiPageComment
+	51, // 50: calaba.v1.PublicWikiComment.created_at:type_name -> google.protobuf.Timestamp
+	54, // 51: calaba.v1.PublicWikiComment.anchor:type_name -> google.protobuf.Struct
+	47, // 52: calaba.v1.PublicWikiCommentsResponse.comments:type_name -> calaba.v1.PublicWikiComment
+	3,  // 53: calaba.v1.WikiPageCommentsUpdate.action:type_name -> calaba.v1.WikiPageCommentAction
+	42, // 54: calaba.v1.WikiPageCommentsUpdate.root:type_name -> calaba.v1.WikiPageComment
+	42, // 55: calaba.v1.WikiPageCommentsUpdate.replies:type_name -> calaba.v1.WikiPageComment
+	32, // 56: calaba.v1.WikiPageCommentsUpdate.access:type_name -> calaba.v1.WikiAccessLevel
+	4,  // 57: calaba.v1.WikiPageCommentNotice.kind:type_name -> calaba.v1.WikiPageCommentNoticeKind
+	58, // [58:58] is the sub-list for method output_type
+	58, // [58:58] is the sub-list for method input_type
+	58, // [58:58] is the sub-list for extension type_name
+	58, // [58:58] is the sub-list for extension extendee
+	0,  // [0:58] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_wiki_proto_init() }
@@ -3894,15 +4024,15 @@ func file_calaba_v1_wiki_proto_init() {
 	file_calaba_v1_room_proto_init()
 	file_calaba_v1_wiki_proto_msgTypes[11].OneofWrappers = []any{}
 	file_calaba_v1_wiki_proto_msgTypes[12].OneofWrappers = []any{}
-	file_calaba_v1_wiki_proto_msgTypes[18].OneofWrappers = []any{}
-	file_calaba_v1_wiki_proto_msgTypes[39].OneofWrappers = []any{}
+	file_calaba_v1_wiki_proto_msgTypes[19].OneofWrappers = []any{}
+	file_calaba_v1_wiki_proto_msgTypes[40].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_wiki_proto_rawDesc), len(file_calaba_v1_wiki_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   45,
+			NumEnums:      5,
+			NumMessages:   46,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
