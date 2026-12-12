@@ -1453,9 +1453,13 @@ svg.lucide {
   :root.web .selectable {
     -webkit-touch-callout: default;
   }
-  /* Tooltips are a pointer affordance: tapping a button would only leave one hanging. */
-  :root.web .tip {
-    display: none;
+  /* Tooltips are a pointer affordance: tapping a button would only leave one hanging. Touch only
+     (CBF-261): a narrow window of the desktop web with a mouse keeps them, as the Electron app does
+     at the same width — touch never wakes a Tip anyway, this is only the belt-and-suspenders hide. */
+  @media (hover: none) {
+    :root.web .tip {
+      display: none;
+    }
   }
   /* Menus, context menus, popovers and small pickers are centred cards (owner 07.10: «отказался бы от
      панелей снизу, а сделал их по центру»; docs/08 «Мобильный веб»). The popper wrapper spans the
