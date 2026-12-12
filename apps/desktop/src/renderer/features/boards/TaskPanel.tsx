@@ -1,13 +1,16 @@
 import { confirmAction } from '../../components/Confirm';
+import * as ContextMenu from '../../components/radix/context-menu';
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { BoardFeature, MessageKind, Permission, TaskPriority, TaskRelationKind, WorkspaceRole, taskRoomPermissions, type Board, type FileMeta, type Room, type Task, type LockedTask, BoardStatusType } from '@calaba/protocol';
+import { BoardFeature, MessageKind, Permission, TaskPriority, TaskRelationKind, WorkspaceRole, taskRoomPermissions, type Board, type BoardMilestone, type FileMeta, type Room, type Task, type LockedTask, BoardStatusType } from '@calaba/protocol';
 import {
   Archive,
   ArchiveRestore,
+  ArrowRight,
   Bell,
   BellOff,
   Check,
   ChevronRight,
+  CircleSlash,
   Copy,
   CopyPlus,
   Crown,
@@ -35,6 +38,7 @@ import { Choice as ChoiceSwitch } from '../../components/Choice';
 import { t, type MessageKey } from '../../i18n';
 import type { ActivityTab } from '../../lib/boards/activity';
 import { approvalsWouldReset, blockedStatusIds, decidedApprovers, gateReason } from '../../lib/boards/approvals';
+import { useMobile } from '../../lib/mobile';
 import { addAssignee, draftsOf, removeAssignee, replaceAssignee, setLead, setNote, toggleAssignee, MAX_NOTE } from '../../lib/boards/assignees';
 import { thumbnailPath, uploadFile } from '../../lib/api/endpoints';
 import { loadOlder, markRead, openRoom, revealOlder, type OutgoingFile } from '../../services/chat';
@@ -858,7 +862,13 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
                 onToggle={(l) => void updateTask(task.id, { labelIds: task.labelIds.includes(l) ? task.labelIds.filter((x) => x !== l) : [...task.labelIds, l] })}
                 {...req('label')}
               >
-                <button type="button" disabled={!canEdit} aria-label={t('boards.addLabel')} className={cx(valueBtn, 'text-muted')} data-testid="prop-labels">
+                <button
+                  type="button"
+                  disabled={!canEdit}
+                  aria-label={t('boards.addLabel')}
+                  className="inline-flex h-6 min-w-0 shrink-0 items-center gap-1.5 rounded-full border border-line px-2 text-caption text-muted hover:border-[var(--color-fill-hover)] hover:bg-hover hover:text-fg disabled:opacity-40 disabled:hover:border-line disabled:hover:bg-transparent mobile:h-8"
+                  data-testid="prop-labels"
+                >
                   <Plus className="size-3.5" aria-hidden /> {mine.length ? null : t('boards.addLabel')}
                 </button>
               </LabelMenu>
@@ -895,11 +905,17 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
       ) : null}
       {on(BoardFeature.MILESTONES) ? (
         <Prop label={t('boards.f.milestone')}>
-          <MilestoneMenu boardId={task.boardId} value={task.milestoneId} onPick={(m) => void updateTask(task.id, { milestoneId: m })} {...req('milestone')}>
-            <button type="button" disabled={!canEdit} className={cx(valueBtn, !milestone && 'text-muted')} data-testid="prop-milestone">
-              {milestone ? milestone.name : t('boards.noMilestone')}
-            </button>
-          </MilestoneMenu>
+          {/* CBF-306: hovering the value shows the milestone whole — the name (the row truncates
+              it) with its date and state; the picker's own popover trigger stays under the span. */}
+          {milestone && menu !== 'milestone' ? (
+            <Tip label={<MilestoneCard milestone={milestone} />} side="left" block>
+              <span className="inline-flex min-w-0 max-w-full">
+                <MilestoneRowValue task={task} canEdit={canEdit} milestone={milestone} req={req('milestone')} />
+              </span>
+            </Tip>
+          ) : (
+            <MilestoneRowValue task={task} canEdit={canEdit} milestone={milestone} req={req('milestone')} />
+          )}
         </Prop>
       ) : null}
       {on(BoardFeature.MILESTONES) && task.parentId ? <ParentMilestone task={task} canEdit={canEdit} /> : null}
@@ -910,22 +926,7 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
       ) : null}
       {on(BoardFeature.SUBTASKS) ? (
         <Prop label={t('boards.f.parent')}>
-          <ParentMenu task={task}>
-            <button type="button" disabled={!canEdit} className={cx(valueBtn, !parent && 'text-muted')} data-testid="prop-parent">
-              {parent ? (
-                <>
-                  <span className="shrink-0 whitespace-nowrap tabular-nums text-muted">{parent.key}</span> <span className="min-w-0 truncate">{parent.title}</span>
-                </>
-              ) : (
-                t('boards.noParent')
-              )}
-            </button>
-          </ParentMenu>
-          {parent ? (
-            <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} {...auxOpenProps(taskPath(parent.key))} className="text-caption text-accent-text hover:underline">
-              {t('boards.open')}
-            </button>
-          ) : null}
+          <ParentValue task={task} parent={parent} canEdit={canEdit} />
         </Prop>
       ) : null}
       {on(BoardFeature.GIT_LINKS) && task.releases.length ? (
@@ -936,6 +937,40 @@ export function Properties({ task, canEdit, perms, scoped, disabled, bare = fals
       {/* Approvals last (docs/08): the state band closes the block. */}
       {on(BoardFeature.APPROVALS) ? <ApprovalsSection task={task} canEdit={canEdit} perms={perms} /> : null}
     </section>
+  );
+}
+
+/** The «Веха» value: the picker on the milestone's name (split out for the hover card wrapper). */
+function MilestoneRowValue({ task, canEdit, milestone, req }: { task: Task; canEdit: boolean; milestone: { id: string; name: string } | undefined; req: { open?: boolean; onOpenChange?: (v: boolean) => void } }): ReactNode {
+  return (
+    <MilestoneMenu boardId={task.boardId} value={task.milestoneId} onPick={(m) => void updateTask(task.id, { milestoneId: m })} {...req}>
+      <button type="button" disabled={!canEdit} className={cx(valueBtn, !milestone && 'text-muted')} data-testid="prop-milestone">
+        {milestone ? milestone.name : t('boards.noMilestone')}
+      </button>
+    </MilestoneMenu>
+  );
+}
+
+/**
+ * The hover card of the task's milestone (CBF-306): the diamond of its state, the whole name, the
+ * target date and the state word — the row itself truncates the name and carries no date.
+ */
+function MilestoneCard({ milestone }: { milestone: BoardMilestone }): ReactNode {
+  const today = useToday();
+  const state = milestoneState(milestone, today);
+  return (
+    <div className="flex w-56 max-w-full flex-col gap-1 px-1 py-0.5 text-caption" data-testid="milestone-card">
+      <span className="flex min-w-0 items-center gap-1.5 text-control font-medium text-fg">
+        <MilestoneDiamond state={state} />
+        <span className="min-w-0 break-words">{milestone.name}</span>
+      </span>
+      {milestone.dueOn ? (
+        <span className={cx('flex items-center gap-1.5 text-muted', state === 'overdue' && 'text-danger-text')}>
+          <span className="text-faint">{t('boards.ms.targetDate')}</span> {formatDue(milestone.dueOn, today)}
+        </span>
+      ) : null}
+      {state !== 'open' ? <span className="text-muted">{t(state === 'done' ? 'boards.ms.done' : 'boards.ms.overdue')}</span> : null}
+    </div>
   );
 }
 
@@ -997,14 +1032,128 @@ function useTaskChoices(boardId: string, exclude: string, open: boolean): Choice
   return useMemo(() => taskChoices(tasks, boardId, exclude, true), [tasks, boardId, exclude]);
 }
 
-function ParentMenu({ task, children }: { task: Task; children: ReactNode }): ReactNode {
-  const [open, setOpen] = useState(false);
+function ParentMenu({ task, open, onOpenChange, children }: { task: Task; open: boolean; onOpenChange: (v: boolean) => void; children: ReactNode }): ReactNode {
   const choices = useTaskChoices(task.boardId, task.id, open);
   const groups = useMemo(() => [{ id: 'n', label: '', items: [{ id: '', search: [t('boards.noParent')], label: t('boards.noParent'), checked: !task.parentId }] }, { id: 't', label: '', items: choices.map((c) => ({ ...c, checked: c.id === task.parentId })) }], [choices, task.parentId]);
   return (
-    <ChoiceMenu open={open} onOpenChange={setOpen} groups={groups} width={320} onPick={(c) => c.id !== task.parentId && void updateTask(task.id, { parentId: c.id })} placeholder={t('boards.menu.task')} label={t('boards.f.parent')}>
+    <ChoiceMenu open={open} onOpenChange={onOpenChange} groups={groups} width={320} onPick={(c) => c.id !== task.parentId && void updateTask(task.id, { parentId: c.id })} placeholder={t('boards.menu.task')} label={t('boards.f.parent')}>
       {children}
     </ChoiceMenu>
+  );
+}
+
+/**
+ * The «Родитель» value (CBF-306): the pill opens the picker; the arrow beside it opens the parent
+ * task — the same quiet glyph the project's row has (CBF-297) instead of the accent «Открыть»
+ * line that took a row of its own. Hovering the pill shows the parent's card; a right click (a
+ * long press on the phone) — «Открыть», «Копировать ссылку», «Убрать родителя». Without a parent
+ * only the picker remains. While the picker is open there is no card (it would hang over the menu
+ * and take the first Esc — the ProjectProp pattern).
+ */
+function ParentValue({ task, parent, canEdit }: { task: Task; parent: Task | undefined; canEdit: boolean }): ReactNode {
+  const mobile = useMobile();
+  const [picking, setPicking] = useState(false);
+  const pick = (id: string): void => {
+    if (id !== task.parentId) void updateTask(task.id, { parentId: id });
+  };
+  if (!parent) {
+    return (
+      <ParentMenu task={task} open={picking} onOpenChange={setPicking}>
+        <button type="button" disabled={!canEdit} className={cx(valueBtn, 'text-muted')} data-testid="prop-parent">
+          {t('boards.noParent')}
+        </button>
+      </ParentMenu>
+    );
+  }
+  const open = (): void => useBoardsUi.getState().openTask(parent.id);
+  const pill = (
+    <ParentMenu task={task} open={picking} onOpenChange={setPicking}>
+      <button type="button" disabled={!canEdit} aria-label={`${t('boards.f.parent')}: ${parent.key}`} className={valueBtn} data-testid="prop-parent">
+        <span className="shrink-0 whitespace-nowrap tabular-nums text-muted">{parent.key}</span> <span className="min-w-0 truncate">{parent.title}</span>
+      </button>
+    </ParentMenu>
+  );
+  // The span is the Tip's trigger: the picker inside keeps its own popover trigger.
+  const plate = <span className="inline-flex min-w-0 max-w-full">{pill}</span>;
+  return (
+    <div className="flex min-w-0 max-w-full items-center gap-0.5">
+      <ContextMenu.Root modal={false}>
+        <ContextMenu.Trigger asChild>
+          <span className="inline-flex min-w-0 max-w-full" data-testid="prop-parent-target">
+            {picking || mobile ? (
+              plate
+            ) : (
+              <Tip label={<ParentCard task={parent} />} side="left" block>
+                {plate}
+              </Tip>
+            )}
+          </span>
+        </ContextMenu.Trigger>
+        <ContextMenu.Portal>
+          <ContextMenu.Content className={cx(menuBox, 'min-w-52')} data-testid="parent-context">
+            <ContextMenu.Item className={menuItem} onSelect={open} data-testid="parent-context-open">
+              <ArrowRight className="size-4" aria-hidden /> {t('boards.open')}
+            </ContextMenu.Item>
+            <ContextMenu.Item className={menuItem} onSelect={() => copyTaskLink(parent.key)} data-testid="parent-context-copy">
+              <Link2 className="size-4" aria-hidden /> {t('boards.copyLink')}
+            </ContextMenu.Item>
+            {canEdit ? (
+              <ContextMenu.Item className={menuItem} onSelect={() => pick('')} data-testid="parent-context-remove">
+                <CircleSlash className="size-4" aria-hidden /> {t('boards.removeParent')}
+              </ContextMenu.Item>
+            ) : null}
+          </ContextMenu.Content>
+        </ContextMenu.Portal>
+      </ContextMenu.Root>
+      <IconButton size="sm" label={t('boards.open')} onClick={open} {...auxOpenProps(taskPath(parent.key))} className="shrink-0 text-muted" data-testid="prop-parent-open">
+        <ArrowRight className="size-3.5" aria-hidden />
+      </IconButton>
+    </div>
+  );
+}
+
+/**
+ * The hover card of the task's parent (CBF-306): the status glyph with the key, the title (two
+ * lines), the status and the subtask progress — what the «Подзадача от …» line and a board card
+ * already carry — so the parent's point matches the project's (CBF-297).
+ */
+export function ParentCard({ task }: { task: Task }): ReactNode {
+  const status = useBoards((s) => s.boards[task.boardId]?.statuses.find((st) => st.id === task.statusId));
+  const today = useToday();
+  const total = task.subtaskCount;
+  const done = Math.min(task.subtaskDone, total);
+  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+  return (
+    <div className="flex w-64 max-w-full flex-col gap-1.5 px-1 py-0.5 text-caption" data-testid="parent-card">
+      <span className="flex min-w-0 items-center gap-1.5 text-control font-medium text-fg">
+        <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
+        <span className="shrink-0 tabular-nums">{task.key}</span>
+      </span>
+      <span className="line-clamp-2 break-words text-fg">{task.title}</span>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+        <dt className="text-faint">{t('boards.f.status')}</dt>
+        <dd className="truncate text-fg">{status?.name ?? '—'}</dd>
+        {total > 0 ? (
+          <>
+            <dt className="text-faint">{t('projects.progress')}</dt>
+            <dd className="flex min-w-0 items-center gap-2">
+              <span role="progressbar" aria-label={t('projects.progress')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="relative h-1 w-12 shrink-0 overflow-hidden rounded-full bg-[var(--color-fill)]">
+                <span className="absolute inset-y-0 left-0 rounded-full bg-accent-strong" style={{ width: `${percent}%` }} />
+              </span>
+              <span className="whitespace-nowrap tabular-nums text-fg" data-testid="parent-card-progress">
+                {t('projects.progressValue', { percent, done, total })}
+              </span>
+            </dd>
+          </>
+        ) : null}
+        {task.dueOn ? (
+          <>
+            <dt className="text-faint">{t('boards.f.dueOn')}</dt>
+            <dd className={cx('truncate', isOverdue(task.dueOn, today, doneType(status?.type)) && 'text-danger-text')}>{formatDue(task.dueOn, today)}</dd>
+          </>
+        ) : null}
+      </dl>
+    </div>
   );
 }
 
@@ -1050,7 +1199,13 @@ function Assignees({ task, canEdit, cardOnly, req, stacked = false }: { task: Ta
   );
 }
 
-/** `stacked` (the full-screen task's properties column, 300 px): the name on its own line, «за что отвечает» under it. */
+/**
+ * `stacked` (the full-screen task's properties column, 300 px): the name and the row's actions on
+ * one line — the crown and «✕» in flow at its end (CBF-306: the absolutely placed plates over the
+ * name's wrap layered over each other and the note's plate), «за что отвечает» as a quiet line
+ * under it (click — the field itself, the phone's rest state): a long note truncates instead of
+ * stretching into a text wall. Not stacked — the phone's grid (the «✕», the crown, the note row).
+ */
 const AssigneeRow = memo(function AssigneeRow({ task, userId, lead, note, canEdit, stacked = false }: { task: Task; userId: string; lead: boolean; note: string; canEdit: boolean; stacked?: boolean }): ReactNode {
   const name = useMemberName(task.workspaceId, userId);
   const former = !!useFormerInfo(task.workspaceId, userId);
@@ -1064,43 +1219,59 @@ const AssigneeRow = memo(function AssigneeRow({ task, userId, lead, note, canEdi
   const saveNote = (): void => {
     if (v.trim() !== note) void setAssignees(task.id, setNote(drafts, userId, v));
   };
-  return (
-    <div className={cx('group/as flex min-h-8 flex-wrap items-center gap-x-2 rounded-[var(--radius-row)] px-1 hover:bg-[color-mix(in_srgb,var(--color-fill)_40%,transparent)] mobile:grid mobile:grid-cols-[minmax(0,1fr)_auto_auto] mobile:gap-x-1 mobile:px-0', stacked && 'relative')} data-testid="assignee-row" data-user={userId}>
-      <ProfileTarget userId={userId} name={name} workspaceId={task.workspaceId} tabbable className={cx('inline-flex min-w-0 shrink items-center gap-2 rounded-[var(--radius-control)] text-left mobile:max-w-full', stacked ? 'flex-1' : 'max-w-full')}>
-        <MemberAvatar workspaceId={task.workspaceId} userId={userId} size={20} />
-        <span className="min-w-0 truncate text-control font-medium mobile:text-[15px] mobile:font-semibold">{name}</span>
-        <FormerChip workspaceId={task.workspaceId} userId={userId} />
-      </ProfileTarget>
-      {former && canEdit ? (
-        // ADR-0097 §4: a task of someone who left is not reassigned automatically — the usual picker, one tap.
-        <AssigneeMenu
-          workspaceId={task.workspaceId}
-          boardId={task.boardId}
-          value={task.assignees.map((a) => a.userId)}
-          onToggle={(u) => void setAssignees(task.id, replaceAssignee(drafts, userId, u))}
-          onNone={() => void setAssignees(task.id, removeAssignee(drafts, userId))}
-        >
-          <button type="button" className="inline-flex h-6 shrink-0 items-center rounded-full border border-line px-2 text-caption text-accent-text hover:bg-hover" data-testid="assignee-reassign">
-            {t('former.reassign')}
-          </button>
-        </AssigneeMenu>
-      ) : null}
-      <Tip label={lead ? t('boards.lead') : t('boards.makeLead')}>
-        <button
-          type="button"
-          disabled={!canEdit || lead}
-          aria-pressed={lead}
-          aria-label={lead ? t('boards.lead') : t('boards.makeLead')}
-          onClick={() => void setAssignees(task.id, setLead(drafts, userId))}
-          className={cx('grid size-6 shrink-0 place-items-center rounded-full mobile:col-start-3 mobile:row-start-1 mobile:justify-self-end', lead ? 'text-[var(--color-role-owner)]' : cx('text-faint opacity-0 hover:text-fg group-hover/as:opacity-100 focus-visible:opacity-100', stacked && 'absolute right-7 top-1 bg-elev'))}
-          data-testid="assignee-lead"
-        >
-          <Crown className="size-3.5" aria-hidden />
+  const profile = (
+    <ProfileTarget userId={userId} name={name} workspaceId={task.workspaceId} tabbable className={cx('inline-flex min-w-0 items-center gap-2 rounded-[var(--radius-control)] text-left mobile:max-w-full', stacked ? 'flex-1' : 'max-w-full')}>
+      <MemberAvatar workspaceId={task.workspaceId} userId={userId} size={20} />
+      <span className="min-w-0 truncate text-control font-medium mobile:text-[15px] mobile:font-semibold">{name}</span>
+      <FormerChip workspaceId={task.workspaceId} userId={userId} />
+    </ProfileTarget>
+  );
+  const reassign =
+    former && canEdit ? (
+      // ADR-0097 §4: a task of someone who left is not reassigned automatically — the usual picker, one tap.
+      <AssigneeMenu
+        workspaceId={task.workspaceId}
+        boardId={task.boardId}
+        value={task.assignees.map((a) => a.userId)}
+        onToggle={(u) => void setAssignees(task.id, replaceAssignee(drafts, userId, u))}
+        onNone={() => void setAssignees(task.id, removeAssignee(drafts, userId))}
+      >
+        <button type="button" className="inline-flex h-6 shrink-0 items-center rounded-full border border-line px-2 text-caption text-accent-text hover:bg-hover" data-testid="assignee-reassign">
+          {t('former.reassign')}
         </button>
-      </Tip>
-      {/* Phone: the field must be 16 px (iOS zooms into smaller ones), so at rest a 13 px secondary
-          text of the same value is drawn over it; focusing shows the real field. */}
-      <div className="contents mobile:relative mobile:order-last mobile:col-span-3 mobile:ml-7 mobile:block">
+      </AssigneeMenu>
+    ) : null;
+  const crown = (
+    <Tip label={lead ? t('boards.lead') : t('boards.makeLead')}>
+      <button
+        type="button"
+        disabled={!canEdit || lead}
+        aria-pressed={lead}
+        aria-label={lead ? t('boards.lead') : t('boards.makeLead')}
+        onClick={() => void setAssignees(task.id, setLead(drafts, userId))}
+        className={cx('grid size-6 shrink-0 place-items-center rounded-full mobile:col-start-3 mobile:row-start-1 mobile:justify-self-end', lead ? 'text-[var(--color-role-owner)]' : 'text-faint opacity-0 hover:text-fg group-hover/as:opacity-100 focus-visible:opacity-100')}
+        data-testid="assignee-lead"
+      >
+        <Crown className="size-3.5" aria-hidden />
+      </button>
+    </Tip>
+  );
+  const remove = canEdit ? (
+    <button
+      type="button"
+      aria-label={t('boards.removeAssignee', { name })}
+      onClick={() => void setAssignees(task.id, removeAssignee(drafts, userId))}
+      className={cx('grid size-6 shrink-0 place-items-center rounded-full text-muted opacity-0 hover:bg-hover mobile:col-start-2 mobile:row-start-1 hover:text-fg group-hover/as:opacity-100 focus-visible:opacity-100')}
+      data-testid="assignee-remove"
+    >
+      <X className="size-3.5" aria-hidden />
+    </button>
+  ) : null;
+  // The field keeps its 16 px (iOS zooms into smaller ones); at rest a 13 px secondary text of
+  // the same value is drawn over it (the phone always, the stacked column too — CBF-306), so the
+  // note reads as one quiet line; focusing shows the real field.
+  const noteField = (
+    <div className={cx('contents mobile:relative mobile:order-last mobile:col-span-3 mobile:ml-7 mobile:block', stacked && 'relative ml-6 block w-auto')}>
       <input
         value={v}
         readOnly={!canEdit}
@@ -1117,18 +1288,44 @@ const AssigneeRow = memo(function AssigneeRow({ task, userId, lead, note, canEdi
         }}
         placeholder={canEdit ? t('boards.notePlaceholder') : ''}
         aria-label={t('boards.noteOf', { name })}
-        className={cx(stacked ? 'order-last -mt-1 ml-6 min-w-0 basis-full' : 'min-w-[140px] flex-1', 'selectable peer h-7 rounded-[var(--radius-row)] bg-transparent px-1.5 text-caption text-muted outline-none placeholder:text-faint focus:bg-elev focus:text-fg mobile:h-8 mobile:w-full mobile:min-w-0 mobile:px-0 mobile:text-transparent mobile:caret-[var(--color-label-secondary)] mobile:placeholder:text-transparent mobile:focus:text-fg')}
+        className={cx(
+          'selectable peer h-7 rounded-[var(--radius-row)] bg-transparent px-1.5 text-caption text-muted outline-none placeholder:text-faint focus:bg-elev focus:text-fg mobile:h-8 mobile:w-full mobile:min-w-0 mobile:px-0 mobile:text-transparent mobile:caret-[var(--color-label-secondary)] mobile:placeholder:text-transparent mobile:focus:text-fg',
+          stacked ? 'w-full min-w-0 text-transparent caret-[var(--color-label-secondary)] placeholder:text-transparent' : 'min-w-[140px] flex-1',
+        )}
         data-testid="assignee-note"
       />
-      <span aria-hidden className="pointer-events-none absolute inset-0 hidden items-center truncate text-[13px] leading-8 text-muted mobile:flex mobile:peer-focus:hidden">
+      <span
+        aria-hidden
+        className={cx(
+          'pointer-events-none absolute inset-0 items-center truncate text-[13px] leading-8 text-muted peer-focus:hidden',
+          stacked ? 'flex' : 'hidden',
+          'mobile:flex mobile:peer-focus:hidden',
+        )}
+      >
         {v || (canEdit ? <span className="text-faint">{t('boards.notePlaceholder')}</span> : null)}
       </span>
+    </div>
+  );
+  if (stacked) {
+    return (
+      <div className="group/as flex min-h-8 flex-col gap-0.5 rounded-[var(--radius-row)] px-1 py-0.5 hover:bg-[color-mix(in_srgb,var(--color-fill)_40%,transparent)]" data-testid="assignee-row" data-user={userId}>
+        <div className="flex min-w-0 items-center gap-0.5">
+          {profile}
+          {reassign}
+          {crown}
+          {remove}
+        </div>
+        {noteField}
       </div>
-      {canEdit ? (
-        <button type="button" aria-label={t('boards.removeAssignee', { name })} onClick={() => void setAssignees(task.id, removeAssignee(drafts, userId))} className={cx('grid size-6 shrink-0 place-items-center rounded-full text-muted opacity-0 hover:bg-hover mobile:col-start-2 mobile:row-start-1 hover:text-fg group-hover/as:opacity-100 focus-visible:opacity-100', stacked && 'absolute right-1 top-1 bg-elev')}>
-          <X className="size-3.5" aria-hidden />
-        </button>
-      ) : null}
+    );
+  }
+  return (
+    <div className="group/as flex min-h-8 flex-wrap items-center gap-x-2 rounded-[var(--radius-row)] px-1 hover:bg-[color-mix(in_srgb,var(--color-fill)_40%,transparent)] mobile:grid mobile:grid-cols-[minmax(0,1fr)_auto_auto] mobile:gap-x-1 mobile:px-0" data-testid="assignee-row" data-user={userId}>
+      {profile}
+      {reassign}
+      {crown}
+      {noteField}
+      {remove}
     </div>
   );
 });

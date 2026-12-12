@@ -481,13 +481,13 @@ const SORTS: ReadonlyArray<{ v: SortBy; label: 'boards.sort.manual' | 'boards.so
 
 /**
  * `Доска | Список | Таймлайн | Календарь` (1 / 2 / 3 / 5) — the first block of «Отображение»
- * (CBF-263): the display kind lives inside the popover, not in the header. Compact per the owner
- * (round 4, the card-like tiles read too big): icon inline with the label, a 32 px segment in a
- * 44 px track, the same visual weight as the popover's other rows (never taller than ~1.2× of
- * them); equal widths (flex-1), a small radius, the selected segment clearly brighter (bg-active +
- * text-fg), the rest text-muted; each segment's hotkey lives in its Tip. TIMELINE off (ADR-0058
- * §3) hides «Таймлайн», DUE_DATE off hides «Календарь»; a saved view of a hidden kind still opens
- * as the list (`useViewKind`).
+ * (CBF-263): the display kind lives inside the popover, not in the header. CBF-306: four kinds
+ * stopped fitting one row (the labels truncated to «До…», «Сп…»), so the segments lay out as a
+ * two-column grid of the popover's own width — the icon inline with the whole label, a 32 px
+ * segment in the same `fill` track, the same visual weight as the popover's other rows; the
+ * selected segment clearly brighter (bg-active + text-fg), the rest text-muted; each segment's
+ * hotkey lives in its Tip. TIMELINE off (ADR-0058 §3) hides «Таймлайн», DUE_DATE off hides
+ * «Календарь»; a saved view of a hidden kind still opens as the list (`useViewKind`).
  */
 function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
   const kind = useViewKind(boardId);
@@ -498,10 +498,10 @@ function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
     <div
       role="radiogroup"
       aria-label={t('boards.view.label')}
-      className="flex h-11 w-full shrink-0 items-center gap-0.5 overflow-hidden rounded-[10px] bg-fill p-1"
+      className="grid w-full shrink-0 grid-cols-2 gap-0.5 rounded-[10px] bg-fill p-1"
       data-testid="view-switch"
     >
-      {KINDS.filter((k) => (timeline || k.kind !== 'timeline') && (due || k.kind !== 'calendar')).map((k, i) => (
+      {KINDS.filter((k) => (timeline || k.kind !== 'timeline') && (due || k.kind !== 'calendar')).map((k) => (
         <Tip key={k.kind} label={t(k.label)} shortcut={k.key}>
           <button
             type="button"
@@ -510,8 +510,7 @@ function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
             aria-label={t(k.label)}
             onClick={() => setPrefs(boardId, { kind: k.kind })}
             className={cx(
-              'inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-2 text-[13px] font-medium transition-colors duration-[var(--motion-fast)]',
-              i > 0 && 'ml-0.5',
+              'inline-flex h-8 min-w-0 items-center justify-start gap-1.5 rounded-[8px] px-2 text-[13px] font-medium transition-colors duration-[var(--motion-fast)]',
               kind === k.kind ? 'bg-active text-fg' : 'text-muted hover:bg-[var(--color-fill-hover)] hover:text-fg',
             )}
             data-testid={`view-${k.kind}`}

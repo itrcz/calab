@@ -1,8 +1,9 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { TaskGitLink, TaskRelease } from '@calaba/protocol';
-import { ChevronRight, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Rocket } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Link2, Rocket } from 'lucide-react';
 import { memo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import * as ContextMenu from '../../components/radix/context-menu';
 import { Tip, cx } from '../../components/ui';
 import { plural, t } from '../../i18n';
 import { gitLinkView, isWebUrl, prIds, prRefParts, prWhen, splitGitLinks, type GitGlyph } from '../../lib/boards/git';
@@ -10,9 +11,11 @@ import { pipelineUrl, releaseLabel } from '../../lib/boards/releases';
 import { fmt } from '../../lib/format';
 import { isSafeHref } from '../../lib/markdown/parse';
 import { platform } from '../../platform';
+import { copyText } from '../../services/boards';
 import { gitLinksOf, useAutomations } from '../../stores/automations';
 import { useBoards } from '../../stores/boards';
 import { useBoardsUi } from '../../stores/boardsUi';
+import { menuBox, menuItem } from '../shell/menu';
 
 /**
  * Git links of a task (ADR-0060 §4, docs/08 «Доски»): the panel's «Git» section under the
@@ -91,6 +94,31 @@ export function openGitLink(url: string): void {
 }
 
 /**
+ * The right-click menu of a git row (CBF-306): «Открыть» (what a click does) and «Копировать
+ * ссылку» — the address is long and awkward to read out of the row; on the phone the menu is the
+ * long press. `children` is the row itself (a span around it keeps the row's own Tip intact).
+ */
+function GitRowMenu({ url, children, testId }: { url: string; children: ReactNode; testId: string }): ReactNode {
+  return (
+    <ContextMenu.Root modal={false}>
+      <ContextMenu.Trigger asChild>
+        <span className="flex min-w-0 max-w-full flex-1">{children}</span>
+      </ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Content className={cx(menuBox, 'min-w-52')} data-testid={testId}>
+          <ContextMenu.Item className={menuItem} onSelect={() => openGitLink(url)} data-testid={`${testId}-open`}>
+            <ArrowUpRight className="size-4" aria-hidden /> {t('git.openExternal')}
+          </ContextMenu.Item>
+          <ContextMenu.Item className={menuItem} onSelect={() => copyText(url, t('boards.linkCopied'))} data-testid={`${testId}-copy`}>
+            <Link2 className="size-4" aria-hidden /> {t('boards.copyLink')}
+          </ContextMenu.Item>
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  );
+}
+
+/**
  * The task panel's «Релиз» (board task #101): one per environment, newest first — «prod ·
  * 4929cf3»; with a pipeline address the value opens it in the browser (the same safe path).
  */
@@ -103,9 +131,11 @@ export function ReleaseValues({ releases, className }: { releases: readonly Task
       </>
     );
     return url ? (
-      <button key={r.releaseId} type="button" onClick={() => openGitLink(url)} title={t('git.openLink', { url })} className={className} data-testid="prop-release">
-        {body}
-      </button>
+      <GitRowMenu key={r.releaseId} url={url} testId="release-context">
+        <button type="button" onClick={() => openGitLink(url)} title={t('git.openLink', { url })} className={className} data-testid="prop-release">
+          {body}
+        </button>
+      </GitRowMenu>
     ) : (
       <span key={r.releaseId} className={className} data-testid="prop-release">
         {body}
@@ -122,26 +152,28 @@ export function GitLinkRow({ link, now }: { link: TaskGitLink; now?: Date }): Re
   const when = at ? timestampDate(at) : null;
   const kind = v.state ? `${t(v.kind)} · ${t(v.state)}` : t(v.kind);
   return (
-    <button
-      type="button"
-      onClick={() => openGitLink(link.url)}
-      title={t('git.openLink', { url: link.url })}
-      className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover"
-      data-testid="git-link"
-      data-glyph={v.glyph}
-    >
-      <g.Icon className={`size-4 shrink-0 ${g.className}`} aria-label={kind} />
-      <span className="shrink-0 truncate font-mono text-caption text-muted" style={{ maxWidth: '45%' }}>
-        {v.ref}
-      </span>
-      <span className="min-w-0 flex-1 truncate">{v.title}</span>
-      {link.author ? <span className="max-w-24 shrink-0 truncate text-caption text-muted">{link.author}</span> : null}
-      {when ? (
-        <span className="shrink-0 text-caption tabular-nums text-faint" title={fmt.full(when)}>
-          {fmt.relative(when, now)}
+    <GitRowMenu url={link.url} testId="git-link-context">
+      <button
+        type="button"
+        onClick={() => openGitLink(link.url)}
+        title={t('git.openLink', { url: link.url })}
+        className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover"
+        data-testid="git-link"
+        data-glyph={v.glyph}
+      >
+        <g.Icon className={`size-4 shrink-0 ${g.className}`} aria-label={kind} />
+        <span className="shrink-0 truncate font-mono text-caption text-muted" style={{ maxWidth: '45%' }}>
+          {v.ref}
         </span>
-      ) : null}
-    </button>
+        <span className="min-w-0 flex-1 truncate">{v.title}</span>
+        {link.author ? <span className="max-w-24 shrink-0 truncate text-caption text-muted">{link.author}</span> : null}
+        {when ? (
+          <span className="shrink-0 text-caption tabular-nums text-faint" title={fmt.full(when)}>
+            {fmt.relative(when, now)}
+          </span>
+        ) : null}
+      </button>
+    </GitRowMenu>
   );
 }
 
@@ -171,50 +203,51 @@ export const GitBadge = memo(function GitBadge({ id }: { id: string }): ReactNod
 export const PrSection = memo(function PrSection({ taskId }: { taskId: string }): ReactNode {
   const ids = useAutomations(useShallow((s) => prIds(gitLinksOf(s, taskId))));
   if (ids.length === 0) return null;
-  return (
-    <section className="flex flex-col gap-0.5" aria-label={t('git.prSection')} data-testid="task-prs">
-      <h3 className="flex items-center gap-1.5 px-2 pb-0.5 text-caption font-semibold text-muted mobile:px-0 mobile:pb-1">
-        <GitPullRequest className="size-3.5" aria-hidden /> {t('git.prSection')}
-        <span className="font-normal tabular-nums">{ids.length}</span>
-      </h3>
-      {/* The fold is the view's own state, and a new task starts folded again: the key remounts
-          PrRows when the task changes; closing the task unmounts it. */}
-      <PrRows key={taskId} taskId={taskId} ids={ids} />
-    </section>
-  );
+  // The fold is the view's own state, and a new task starts folded again: the key remounts
+  // the block when the task changes; closing the task unmounts it.
+  return <PrBlock key={taskId} taskId={taskId} ids={ids} />;
 });
 
 /** The folded «PR / MR» shows this many rows; «Ещё N» unfolds them (CBF-305). */
 const PR_VISIBLE = 3;
 
 /**
- * The rows of «PR / MR» and, when folded, the «Ещё N» row under the first PR_VISIBLE of them —
- * unfolding in place (rows appear below; the column's scroll stays). An unfolded list ends with
- * «Свернуть». prIds already put the open ones and drafts first, so a folded block hides the
- * merged and closed ones.
+ * The block of «PR / MR»: the title row carries its own fold — «PR / MR · 5 …… Ещё 2» (CBF-306:
+ * the toggle left its full-width row under the list, so the fold costs no vertical of its own);
+ * unfolding in place (rows appear below; the column's scroll stays). prIds already put the open
+ * ones and drafts first, so a folded block hides the merged and closed ones.
  */
-function PrRows({ taskId, ids }: { taskId: string; ids: readonly string[] }): ReactNode {
+function PrBlock({ taskId, ids }: { taskId: string; ids: readonly string[] }): ReactNode {
   const [expanded, setExpanded] = useState(false);
   const hidden = ids.length - PR_VISIBLE;
   const shown = expanded || hidden <= 0 ? ids : ids.slice(0, PR_VISIBLE);
   return (
-    <>
+    <section className="flex flex-col gap-0.5" aria-label={t('git.prSection')} data-testid="task-prs">
+      <div className="flex min-h-6 items-center gap-1 px-2 pb-0.5 mobile:px-0 mobile:pb-1">
+        <h3 className="flex items-center gap-1.5 text-caption font-semibold text-muted">
+          <GitPullRequest className="size-3.5" aria-hidden /> {t('git.prSection')}
+          <span className="font-normal tabular-nums">{ids.length}</span>
+        </h3>
+        {hidden > 0 ? (
+          <>
+            <span className="min-w-2 flex-1" />
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded((v) => !v)}
+              className="flex h-6 shrink-0 items-center gap-0.5 rounded-[var(--radius-control)] px-1.5 text-caption font-normal text-muted hover:bg-hover hover:text-fg mobile:tap-h"
+              data-testid="pr-toggle"
+            >
+              <ChevronRight className={cx('size-3.5 shrink-0 text-faint transition-transform duration-[var(--motion-fast)]', expanded && 'rotate-90')} aria-hidden />
+              <span className="min-w-0 whitespace-nowrap">{expanded ? t('git.prCollapse') : t('git.prMore', { n: hidden })}</span>
+            </button>
+          </>
+        ) : null}
+      </div>
       {shown.map((id) => (
         <PrLine key={id} taskId={taskId} id={id} />
       ))}
-      {hidden > 0 ? (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((v) => !v)}
-          className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-caption text-muted hover:bg-hover hover:text-fg mobile:tap-h"
-          data-testid="pr-toggle"
-        >
-          <ChevronRight className={cx('size-3.5 shrink-0 text-faint transition-transform duration-[var(--motion-fast)]', expanded && 'rotate-90')} aria-hidden />
-          <span className="min-w-0 flex-1 truncate">{expanded ? t('git.prCollapse') : t('git.prMore', { n: hidden })}</span>
-        </button>
-      ) : null}
-    </>
+    </section>
   );
 }
 
@@ -229,23 +262,25 @@ export function PrRow({ link }: { link: TaskGitLink }): ReactNode {
   const parts = prRefParts(link);
   const g = GLYPH[v.glyph];
   return (
-    <Tip label={<PrCard link={link} />} side="left" block>
-      <button
-        type="button"
-        onClick={() => openGitLink(link.url)}
-        aria-label={`${v.ref} ${v.title} · ${t(v.state ?? v.kind)}`}
-        className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover mobile:tap-h"
-        data-testid="pr-link"
-        data-glyph={v.glyph}
-      >
-        <g.Icon className={`size-4 shrink-0 ${g.className}`} aria-hidden />
-        <span className="flex min-w-0 max-w-[45%] shrink-0 font-mono text-caption text-muted">
-          <span className="min-w-0 truncate">{parts.repo}</span>
-          <span className="shrink-0">{parts.num}</span>
-        </span>
-        <span className="min-w-0 flex-1 truncate">{v.title}</span>
-      </button>
-    </Tip>
+    <GitRowMenu url={link.url} testId="pr-link-context">
+      <Tip label={<PrCard link={link} />} side="left" block>
+        <button
+          type="button"
+          onClick={() => openGitLink(link.url)}
+          aria-label={`${v.ref} ${v.title} · ${t(v.state ?? v.kind)}`}
+          className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover mobile:tap-h"
+          data-testid="pr-link"
+          data-glyph={v.glyph}
+        >
+          <g.Icon className={`size-4 shrink-0 ${g.className}`} aria-hidden />
+          <span className="flex min-w-0 max-w-[45%] shrink-0 font-mono text-caption text-muted">
+            <span className="min-w-0 truncate">{parts.repo}</span>
+            <span className="shrink-0">{parts.num}</span>
+          </span>
+          <span className="min-w-0 flex-1 truncate">{v.title}</span>
+        </button>
+      </Tip>
+    </GitRowMenu>
   );
 }
 

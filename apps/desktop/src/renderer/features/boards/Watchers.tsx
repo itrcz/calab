@@ -93,7 +93,8 @@ export function WatchersHeader({ n, open, onToggle }: { n: number; open: boolean
   );
 }
 
-const valueBtn = 'inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-[var(--radius-row)] px-2 text-control text-fg hover:bg-hover mobile:h-8';
+// CBF-306: the section's rows are round chips, so its own buttons take the pill form too.
+const valueBtn = 'inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 rounded-full px-2 text-control text-fg hover:bg-hover mobile:h-8';
 
 /** One watcher: memo on primitives, so a TASK_UPDATE re-renders only the chips that changed. */
 const WatcherChip = memo(function WatcherChip({ workspaceId, taskId, userId, removable }: { workspaceId: string; taskId: string; userId: string; removable: boolean }): ReactNode {

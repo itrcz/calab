@@ -424,6 +424,7 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.noRelease': 'Keine Veröffentlichung',
   'boards.noEstimate': 'Keine Schätzung',
   'boards.noParent': 'Kein Elternteil',
+  'boards.removeParent': 'Übergeordnete Aufgabe entfernen',
   'boards.points': '{n} pt',
   'boards.open': 'Öffnen',
   'boards.assignMe': 'Mir zuweisen',

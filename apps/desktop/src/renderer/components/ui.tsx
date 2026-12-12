@@ -308,7 +308,11 @@ function LiveTip({ label, shortcut, children, side = 'top', block = false, wake 
     });
   }, []);
   return (
-    <TooltipP.Root delayDuration={150} disableHoverableContent={appOpen}>
+    // CBF-306: no per-Root delay — the app's one Provider (App.tsx, 400 ms open / 300 ms skip)
+    // rules every tip alike: a deliberate pause before the first card, and moving to a
+    // neighbouring row flips it at once instead of paying the pause again. The old 150 ms
+    // override is what made the previews pop mid-sweep.
+    <TooltipP.Root disableHoverableContent={appOpen}>
       <TooltipP.Trigger asChild ref={trigger}>
         {children}
       </TooltipP.Trigger>
