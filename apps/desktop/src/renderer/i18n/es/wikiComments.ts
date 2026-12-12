@@ -4,7 +4,7 @@ import type { DictShape } from '../types';
 /** Comentarios en línea de una página wiki (CBF-302). Mismas claves y marcadores que ru/wikiComments.ts. */
 export const esWikiComments: DictShape<typeof ruWikiComments> = {
   'wikiComments.add': 'Comentar',
-  'wikiComments.header': { one: 'Comentarios: {n}', other: 'Comentarios: {n}' },
+  'wikiComments.header': { one: 'Comentarios: {n}', many: 'Comentarios: {n}', other: 'Comentarios: {n}' },
   'wikiComments.screen': 'Comentarios de la página',
   'wikiComments.thread': 'Hilo de comentario',
   'wikiComments.showResolved': 'Mostrar resueltos',
@@ -12,7 +12,7 @@ export const esWikiComments: DictShape<typeof ruWikiComments> = {
   'wikiComments.loadFailed': 'No se pudieron cargar los comentarios',
   'wikiComments.empty': 'Sin comentarios: seleccione texto y pulse «Comentar»',
   'wikiComments.emptyBody': '(vacío)',
-  'wikiComments.replies': { one: '{n} respuesta', other: '{n} respuestas' },
+  'wikiComments.replies': { one: '{n} respuesta', many: '{n} respuestas', other: '{n} respuestas' },
   'wikiComments.rangeGone': 'texto eliminado',
   'wikiComments.me': 'Yo',
   'wikiComments.formerAuthor': 'Usuario eliminado',
