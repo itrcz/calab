@@ -133,6 +133,7 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/public/wiki/{code}",
 		"GET /api/public/wiki/{code}/state",
 		"GET /api/public/wiki/{code}/files/{fileId}",
+		"GET /api/public/wiki/{code}/comments", // CBF-302: the page's threads, read-only, no token read at all
 		"GET /api/wiki/pages/{id}/sync",
 		"GET /api/canvas/items/{id}/sync",
 		"GET /api/public/canvas/{code}",
