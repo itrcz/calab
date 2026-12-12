@@ -3848,9 +3848,21 @@ test('m-wiki-comments', async ({ page }) => {
   await list.getByTestId('wiki-comments-row').filter({ hasText: 'чек-лист ниже' }).tap();
   await expect(page.getByTestId('phone-wiki-page')).toBeVisible();
   await expect(page.getByTestId('wiki-comment-sheet').getByTestId('wiki-comment').first()).toContainText('чек-лист ниже');
-  // A new thread from edit mode: the pencil first (pages open for reading), then select a word.
+});
+
+// CBF-302: a new thread on the phone starts from edit mode — select a word, «Комментировать»
+// in the keyboard bar, the draft sheet above it. Kept apart: with the two screens and the sync
+// reconnect the walk above needs most of the test timeout on its own.
+test('m-wiki-comment-new', async ({ page }) => {
+  await page.addInitScript(KEYBOARD_STUB);
+  await signedIn(page);
+  await tab(page, 'wiki');
+  await page.getByTestId('phone-wiki-row').filter({ hasText: 'Справочник команды' }).getByRole('button').tap();
+  const screen = page.getByTestId('phone-wiki-page');
+  const prose = screen.locator('.wiki-prose');
+  await expect(prose).toContainText('Первая неделя');
   await screen.getByTestId('wiki-edit-toggle').tap();
-  await expect(screen.locator('.wiki-prose')).toHaveAttribute('contenteditable', 'true');
+  await expect(prose).toHaveAttribute('contenteditable', 'true');
   await page.evaluate((h) => (window as unknown as KeyboardStub).__keyboard(h), 300);
   await page.evaluate(() => {
     const el = document.querySelector('.wiki-prose');
