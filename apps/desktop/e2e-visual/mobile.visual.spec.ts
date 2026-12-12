@@ -2292,9 +2292,47 @@ test('m-boards-kanban', async ({ page }) => {
   await expect(page.getByTestId('task-panel')).toHaveCount(0);
 });
 
-// Labels past the card width collapse into «+N» (docs/08 «Лейблы»); a tap opens the hidden ones, the task panel does the same.
-test('m-boards-labels', async ({ page }) => {
+// The calendar on a phone (CBF-274): read-only compact cells (the day's tasks as status dots), no
+// drag; a tap on a day opens its list, a row of it the task. The kind comes from the remembered
+// prefs («Отображение»'s phone flow is the pre-existing WebKit trouble of m-boards-kanban).
+test('m-boards-calendar', async ({ page }) => {
   mock.setClock(NOW.getTime());
+  await signedIn(page);
+  await tab(page, 'boards');
+  await page.getByTestId('phone-boards').getByTestId('board-row').filter({ hasText: 'Разработка' }).getByRole('button').first().tap();
+  await expect(page.getByTestId('list-view')).toBeVisible();
+  // The calendar as the remembered view of the open board, then back in.
+  const boardId = await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem('calaba-boards-ui') ?? '{}') as { state?: { boardOf?: Record<string, string> } };
+    return Object.values(raw.state?.boardOf ?? {})[0] ?? '';
+  });
+  await page.evaluate((id) => {
+    const raw = JSON.parse(localStorage.getItem('calaba-boards-ui') ?? '{}') as { state?: { prefs?: Record<string, { kind?: string }> } };
+    raw.state = raw.state ?? {};
+    raw.state.prefs = { ...(raw.state.prefs ?? {}), [id]: { kind: 'calendar' } };
+    localStorage.setItem('calaba-boards-ui', JSON.stringify(raw));
+  }, boardId);
+  await page.reload();
+  // The web client may ask to move into the desktop app after a reload of a board screen.
+  const stay = page.getByRole('button', { name: 'Остаться в браузере' });
+  await stay.or(page.getByTestId('calendar')).first().waitFor({ timeout: 20000 });
+  if (await stay.count()) await stay.tap();
+  const cal = page.getByTestId('calendar');
+  await expect(cal.locator('[data-cal-day="2026-01-15"]')).toBeVisible();
+  await expect(cal.getByTestId('calendar-day-dots')).toHaveCount(6); // 12–15, 20, 22
+  await expect(cal.getByTestId('calendar-chip')).toHaveCount(0); // read-only: dots, no chips
+  await expect(cal.getByTestId('undated-task')).toHaveCount(2); // CAL-1, CAL-5 — a tap opens
+  // axe off: the shell's axe debt (#373) the other m-boards shots carry.
+  await checkpoint(page, 'm-boards-calendar', { axe: false });
+  await cal.locator('[data-cal-day="2026-01-13"]').getByTestId('calendar-day-dots').tap();
+  await expect(page.getByTestId('calendar-day-list').getByTestId('calendar-list-row')).toHaveCount(2);
+  await checkpoint(page, 'm-boards-calendar-day', { axe: false, snapshot: false });
+  await page.getByTestId('calendar-day-list').getByTestId('calendar-list-row').filter({ hasText: 'CAL-3' }).tap();
+  await expect(page.getByTestId('task-panel').getByTestId('task-title')).toHaveValue('Эхо в звонке при включённых колонках');
+});
+
+// Labels past the card width collapse into «+N» (docs/08 «Лейблы»); a tap opens the hidden ones, the task panel does the same.
+test('m-boards-labels', async ({ page }) => {  mock.setClock(NOW.getTime());
   seedLabelOverflow(mock);
   await signedIn(page);
   await tab(page, 'boards');

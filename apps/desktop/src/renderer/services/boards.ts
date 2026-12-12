@@ -1572,8 +1572,9 @@ export async function removeBoard(boardId: string, purge: boolean): Promise<bool
 
 // ------------------------------------------------------------------ views
 
-// A view saved while on the «Проекты» page opens as the kanban (a saved view is a task view).
-const KIND: Record<ViewKind, BoardViewKind> = { kanban: BoardViewKind.KANBAN, list: BoardViewKind.LIST, timeline: BoardViewKind.TIMELINE, projects: BoardViewKind.KANBAN };
+// A view saved while on the «Проекты» page or the calendar opens as the kanban (a saved view is a
+// task view; the view contract has no calendar kind — the server is untouched, CBF-274).
+const KIND: Record<ViewKind, BoardViewKind> = { kanban: BoardViewKind.KANBAN, list: BoardViewKind.LIST, timeline: BoardViewKind.TIMELINE, calendar: BoardViewKind.KANBAN, projects: BoardViewKind.KANBAN };
 const KIND_BACK: Record<number, ViewKind> = { [BoardViewKind.KANBAN]: 'kanban', [BoardViewKind.LIST]: 'list', [BoardViewKind.TIMELINE]: 'timeline' };
 
 /** «Сохранить как вид»: the current filter, view, grouping and sort under a name. */

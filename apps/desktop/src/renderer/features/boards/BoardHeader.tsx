@@ -2,7 +2,7 @@ import { BoardForms } from './BoardForms';
 import { ProjectEditor, ProjectsDialog } from './ProjectsDialog';
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import * as Popover from '../../components/radix/popover';
-import { Archive, ArchiveRestore, ArrowLeft, Check, ChevronDown, Columns3, Download, Ellipsis, FileText, FolderKanban, GanttChart, Layers, Link2, List, Pin, PinOff, Plus, Search, Settings, Shield, SlidersHorizontal, Trash2, UserRound } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, CalendarDays, Check, ChevronDown, Columns3, Download, Ellipsis, FileText, FolderKanban, GanttChart, Layers, Link2, List, Pin, PinOff, Plus, Search, Settings, Shield, SlidersHorizontal, Trash2, UserRound } from 'lucide-react';
 import { BoardFeature, TaskField, type BoardProject } from '@calaba/protocol';
 import { memo, useRef, useState, type ReactNode } from 'react';
 import { COMPLETION_CHOICES, completionLabel } from '../../lib/boards/completion';
@@ -30,10 +30,11 @@ import { NavButton } from '../../components/PhoneHeader';
 import { useMobile } from '../../lib/mobile';
 import { ProjectStatusButton, ProjectWorkRow } from './ProjectScreen';
 
-const KINDS: ReadonlyArray<{ kind: ViewKind; label: 'boards.view.kanban' | 'boards.view.list' | 'boards.view.timeline'; icon: typeof Columns3; key: string }> = [
+const KINDS: ReadonlyArray<{ kind: ViewKind; label: 'boards.view.kanban' | 'boards.view.list' | 'boards.view.timeline' | 'boards.view.calendar'; icon: typeof Columns3; key: string }> = [
   { kind: 'kanban', label: 'boards.view.kanban', icon: Columns3, key: '1' },
   { kind: 'list', label: 'boards.view.list', icon: List, key: '2' },
   { kind: 'timeline', label: 'boards.view.timeline', icon: GanttChart, key: '3' },
+  { kind: 'calendar', label: 'boards.view.calendar', icon: CalendarDays, key: '5' },
 ];
 
 /**
@@ -479,18 +480,20 @@ const SORTS: ReadonlyArray<{ v: SortBy; label: 'boards.sort.manual' | 'boards.so
 ];
 
 /**
- * `Доска | Список | Таймлайн` (1 / 2 / 3) — the first block of «Отображение» (CBF-263): the
- * display kind lives inside the popover, not in the header. Compact per the owner (round 4, the
- * card-like tiles read too big): icon inline with the label, a 32 px segment in a 44 px track,
- * the same visual weight as the popover's other rows (never taller than ~1.2× of them); equal
- * widths (flex-1), a small radius, the selected segment clearly brighter (bg-active + text-fg),
- * the rest text-muted; each segment's hotkey lives in its Tip. TIMELINE off (ADR-0058 §3) hides
- * «Таймлайн»; a saved timeline view still opens as the list (`useViewKind`).
+ * `Доска | Список | Таймлайн | Календарь` (1 / 2 / 3 / 5) — the first block of «Отображение»
+ * (CBF-263): the display kind lives inside the popover, not in the header. Compact per the owner
+ * (round 4, the card-like tiles read too big): icon inline with the label, a 32 px segment in a
+ * 44 px track, the same visual weight as the popover's other rows (never taller than ~1.2× of
+ * them); equal widths (flex-1), a small radius, the selected segment clearly brighter (bg-active +
+ * text-fg), the rest text-muted; each segment's hotkey lives in its Tip. TIMELINE off (ADR-0058
+ * §3) hides «Таймлайн», DUE_DATE off hides «Календарь»; a saved view of a hidden kind still opens
+ * as the list (`useViewKind`).
  */
 function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
   const kind = useViewKind(boardId);
   const setPrefs = useBoardsUi((s) => s.setPrefs);
   const timeline = useFeatureOn(boardId, BoardFeature.TIMELINE);
+  const due = useFeatureOn(boardId, BoardFeature.DUE_DATE);
   return (
     <div
       role="radiogroup"
@@ -498,7 +501,7 @@ function ViewSwitch({ boardId }: { boardId: string }): ReactNode {
       className="flex h-11 w-full shrink-0 items-center gap-0.5 overflow-hidden rounded-[10px] bg-fill p-1"
       data-testid="view-switch"
     >
-      {KINDS.filter((k) => timeline || k.kind !== 'timeline').map((k, i) => (
+      {KINDS.filter((k) => (timeline || k.kind !== 'timeline') && (due || k.kind !== 'calendar')).map((k, i) => (
         <Tip key={k.kind} label={t(k.label)} shortcut={k.key}>
           <button
             type="button"

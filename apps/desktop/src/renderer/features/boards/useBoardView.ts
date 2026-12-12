@@ -34,14 +34,18 @@ export function useMatchCtx(boardId: string): MatchCtx {
 
 /**
  * The board's view: the viewer's choice, else kanban (a phone: the list, ADR-0042 §5). The
- * timeline with the TIMELINE feature off opens as the list (ADR-0058 §3); the choice is kept.
+ * timeline with the TIMELINE feature off opens as the list, the calendar with DUE_DATE off the
+ * same (ADR-0058 §3); the choice is kept.
  */
 export function useViewKind(boardId: string): ViewKind {
   const mobile = useMobile();
   const kind = useBoardsUi((s) => s.prefs[boardId]?.kind);
   const timeline = useFeatureOn(boardId, BoardFeature.TIMELINE);
+  const due = useFeatureOn(boardId, BoardFeature.DUE_DATE);
   const k = kind ?? (mobile ? 'list' : 'kanban');
-  return k === 'timeline' && !timeline ? 'list' : k;
+  if (k === 'timeline' && !timeline) return 'list';
+  if (k === 'calendar' && !due) return 'list';
+  return k;
 }
 
 const NO_FEATURES: readonly BoardFeature[] = [];

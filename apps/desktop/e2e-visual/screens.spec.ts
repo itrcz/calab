@@ -216,6 +216,8 @@ const KEY = new Set([
   'boards-settings-icon',
   // Timeline and task cards in chat (ADR-0042 §5, 1.1.0).
   'boards-timeline',
+  // The board's calendar view (CBF-274).
+  'boards-calendar',
   'chat-task-card',
   // Temporary rooms (ADR-0044).
   'sidebar-temp-room',
@@ -7811,6 +7813,33 @@ test('boards-timeline', async ({ open, win, mock, shot }) => {
   await expect(tl.locator('[data-testid=timeline-row]').filter({ hasText: 'CAL-4' }).getByTestId('bar-blocked')).toBeVisible();
   await expect(tl.getByTestId('timeline-today-line')).toBeVisible();
   await checkpoint(shot, 'boards-timeline');
+});
+
+/**
+ * The calendar view (5, CBF-274): the January grid — CAL-3 (12–14) and CAL-4 (13–15) as chips
+ * with ‹ › continuation marks, the today circle on the 15th, «+1» on the 13th (CAL-1 and CAL-5
+ * moved there), «Без дат» under the grid; then the «+N» popover with the day's list.
+ */
+test('boards-calendar', async ({ open, win, mock, shot }) => {
+  await open();
+  await mainWindow(win, mock);
+  await boardsMode(win, mock);
+  // Four open tasks on the 13th (CAL-1 and CAL-6 moved there): three chips + «+1»; CAL-5 stays
+  // in «Без дат».
+  for (const key of ['CAL-1', 'CAL-6']) {
+    const t = mock.boards.taskByKey(key);
+    if (t) mock.boards.updateAs(IDS.users.anna, t.task.id, { dueOn: '2026-01-13' });
+  }
+  await win.keyboard.press('5');
+  const cal = win.getByTestId('calendar');
+  await expect(cal).toBeVisible();
+  await expect(cal.locator('[data-testid=calendar-chip]')).toHaveCount(8);
+  await expect(cal.locator('[data-cal-day="2026-01-13"] [data-testid=calendar-more]')).toHaveText('+1');
+  await expect(cal.getByTestId('calendar-undated')).toContainText('CAL-5');
+  await checkpoint(shot, 'boards-calendar');
+  await cal.locator('[data-cal-day="2026-01-13"] [data-testid=calendar-more]').click();
+  await expect(win.getByTestId('calendar-day-list').getByTestId('calendar-list-row')).toHaveCount(4);
+  await checkpoint(shot, 'boards-calendar-more', { axe: false });
 });
 
 /** A /t/CAL-3 link in chat: the task card (key, title, status, assignees, overdue due date). */
