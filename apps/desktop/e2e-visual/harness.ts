@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { create } from '@bufbuild/protobuf';
 import { TimestampSchema } from '@bufbuild/protobuf/wkt';
-import { FileMetaSchema, TaskActivitySchema, TaskAssigneeSchema, TaskNoticeKind, TaskReleaseSchema } from '@calaba/protocol';
+import { FileMetaSchema, GitProvider, TaskActivitySchema, TaskAssigneeSchema, TaskGitLinkKind, TaskGitLinkSchema, TaskGitLinkState, TaskNoticeKind, TaskReleaseSchema } from '@calaba/protocol';
 import AxeBuilder from '@axe-core/playwright';
 import { _electron as electron, expect, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { IDS, startMockServer, type MockServer } from '../e2e-support/mock-server';
@@ -403,6 +403,52 @@ export function seedReleases(mock: MockServer): void {
   set('CAL-1', [rel('rel-prod-2', '4929cf3', 'prod', 2)]);
   set('CAL-2', [rel('rel-prod-1', '4a1b2c3', 'prod', 26)]);
   set('CAL-3', [rel('rel-stage-3', '1288', 'stage', 1), rel('rel-prod-2', '4929cf3', 'prod', 2)]);
+}
+
+/**
+ * The «PR / MR» block of CAL-2 with six pull requests (CBF-305) — two open, one draft, two
+ * merged, one closed, newest first as the webhook delivers them — so the block folds to three
+ * rows with «Ещё 3»; CAL-1 gets four (one of each kind) for «Ещё 1» and switching the task.
+ * Written straight into the mock, after open().
+ */
+export function seedTaskPrs(mock: MockServer): void {
+  const at = (h: number) => create(TimestampSchema, { seconds: BigInt(Math.floor(NOW.getTime() / 1000) - h * 3600) });
+  const pr = (id: string, ref: string, state: TaskGitLinkState, title: string, h: number, draft = false) =>
+    create(TaskGitLinkSchema, {
+      id,
+      taskId: '',
+      kind: TaskGitLinkKind.PR,
+      provider: GitProvider.GITHUB,
+      repo: 'calaba/app',
+      ref,
+      title,
+      url: `https://github.com/calaba/app/pull/${ref}`,
+      state,
+      author: 'octocat',
+      createdAt: at(h + 24),
+      updatedAt: at(h),
+      ...(draft ? { draft: true } : {}),
+    });
+  const set = (key: string, list: ReturnType<typeof pr>[]): void => {
+    const t = mock.boards.taskByKey(key);
+    if (!t) throw new Error(`no ${key}`);
+    t.task.gitLinks = list;
+    t.task.gitLinksCount = list.length;
+  };
+  set('CAL-2', [
+    pr('prs-c1', '61', TaskGitLinkState.CLOSED, 'Убрать дубль загрузки канваса', 9),
+    pr('prs-o2', '62', TaskGitLinkState.OPEN, 'Экспорт доски: второй формат', 7),
+    pr('prs-m2', '63', TaskGitLinkState.MERGED, 'Тёмная тема в настройках', 6),
+    pr('prs-o1', '64', TaskGitLinkState.OPEN, 'Карточки задач: счётчики связей', 5),
+    pr('prs-d1', '65', TaskGitLinkState.OPEN, 'Черновик: подписки на задачи', 4, true),
+    pr('prs-m1', '66', TaskGitLinkState.MERGED, 'Горячие клавиши доски', 2),
+  ]);
+  set('CAL-1', [
+    pr('prq-c1', '71', TaskGitLinkState.CLOSED, 'Лента: закрепы наверху', 10),
+    pr('prq-m1', '72', TaskGitLinkState.MERGED, 'Список: группировка по статусу', 8),
+    pr('prq-o1', '73', TaskGitLinkState.OPEN, 'Сайдбар: счётчики непрочитанного', 3),
+    pr('prq-d1', '74', TaskGitLinkState.OPEN, 'Черновик: поиск по связям', 1, true),
+  ]);
 }
 
 /**

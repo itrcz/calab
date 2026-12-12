@@ -8,7 +8,7 @@ import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY
 import { MEMBER_BOARD_BITS } from '../e2e-support/mock-boards';
 import { encodePng } from '../e2e-support/png';
 import { expect, test } from './app';
-import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedStatusSpans, seedTaskDocs, seedTaskFiles, seedViaMcp, settle } from './harness';
+import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedStatusSpans, seedTaskDocs, seedTaskFiles, seedTaskPrs, seedViaMcp, settle } from './harness';
 import { DAY, seedDay } from './calendarWeb';
 import { startPublisher } from './publisher';
 
@@ -195,6 +195,7 @@ const KEY = new Set([
   'boards-status-menu',
   'boards-create-menu',
   'boards-task',
+  'boards-task-prs',
   'boards-bot-consent',
   // «Комментарии | История» of the task panel (ADR-0091).
   'boards-task-comments',
@@ -6041,6 +6042,48 @@ test('boards-task-comments-rich', async ({ open, win, mock, shot }) => {
   expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   // axe off: light theme flags aria-labels of the panel's avatars / mention button (label-content-name-mismatch), none of this change; dark ran with it on.
   await checkpoint(shot, 'boards-task-comments-rich', { axe: false });
+});
+
+// CBF-305: the «PR / MR» block folds to three rows with «Ещё N» when a task has more.
+test('boards-task-prs', async ({ open, win, mock, shot }) => {
+  await open();
+  await mainWindow(win, mock);
+  seedTaskPrs(mock); // CAL-2 with six pull requests, CAL-1 with four
+  await boardsMode(win, mock);
+  await win.getByTestId('task-card').filter({ hasText: 'CAL-2' }).getByTestId('card-title').click();
+  const panel = win.getByTestId('task-panel');
+  const prs = panel.getByTestId('task-prs');
+  // Folded by default: the first three — two open and the draft (prIds put the live ones first);
+  // the merged and the closed stay under «Ещё 3».
+  await expect(prs.getByTestId('pr-link')).toHaveCount(3);
+  const toggle = prs.getByTestId('pr-toggle');
+  await expect(toggle).toContainText('Ещё 3');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await win.mouse.move(0, 0);
+  // axe off: pre-existing label-content-name-mismatch in the shell (09-ui-backlog, 02.12).
+  await checkpoint(shot, 'boards-task-prs-folded', { axe: false });
+  // Unfolding in place: every row in the rank order, the column's scroll stays where it was.
+  const column = win.getByTestId('task-props-column');
+  const before = await column.evaluate((el) => el.scrollTop);
+  await toggle.click();
+  await expect(prs.getByTestId('pr-link')).toHaveCount(6);
+  await expect(toggle).toContainText('Свернуть');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const glyphs = await prs.getByTestId('pr-link').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.glyph));
+  expect(glyphs).toEqual(['pr-open', 'pr-open', 'pr-draft', 'pr-merged', 'pr-merged', 'pr-closed']);
+  expect(await column.evaluate((el) => el.scrollTop)).toBe(before);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-task-prs-open', { axe: false });
+  // The second click folds back to three.
+  await toggle.click();
+  await expect(prs.getByTestId('pr-link')).toHaveCount(3);
+  await expect(toggle).toContainText('Ещё 3');
+  // Another task starts folded again: CAL-1 has four — three rows and «Ещё 1».
+  await panel.getByTestId('task-close').click();
+  await win.getByTestId('task-card').filter({ hasText: 'CAL-1' }).getByTestId('card-title').click();
+  const prs1 = win.getByTestId('task-panel').getByTestId('task-prs');
+  await expect(prs1.getByTestId('pr-link')).toHaveCount(3);
+  await expect(prs1.getByTestId('pr-toggle')).toContainText('Ещё 1');
 });
 
 /** The list grouped by status, two rows selected: the bulk actions bar. */

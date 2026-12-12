@@ -1,7 +1,7 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { TaskGitLink, TaskRelease } from '@calaba/protocol';
 import { ChevronRight, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Rocket } from 'lucide-react';
-import { memo, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Tip, cx } from '../../components/ui';
 import { plural, t } from '../../i18n';
@@ -164,8 +164,9 @@ export const GitBadge = memo(function GitBadge({ id }: { id: string }): ReactNod
 
 /**
  * «PR / MR» (docs/08 «Доски»): the task's pull / merge requests as the first block of the
- * properties column — open, drafts, merged, closed (prIds). Nothing without them. Each row is a
- * leaf with its own selector; its hover card mounts only on hover (the lazy Tip).
+ * properties column — open, drafts, merged, closed (prIds). Nothing without them. More than
+ * PR_VISIBLE rows fold to the first three (CBF-305) so the properties below stay in sight; each
+ * row is a leaf with its own selector; its hover card mounts only on hover (the lazy Tip).
  */
 export const PrSection = memo(function PrSection({ taskId }: { taskId: string }): ReactNode {
   const ids = useAutomations(useShallow((s) => prIds(gitLinksOf(s, taskId))));
@@ -176,12 +177,46 @@ export const PrSection = memo(function PrSection({ taskId }: { taskId: string })
         <GitPullRequest className="size-3.5" aria-hidden /> {t('git.prSection')}
         <span className="font-normal tabular-nums">{ids.length}</span>
       </h3>
-      {ids.map((id) => (
-        <PrLine key={id} taskId={taskId} id={id} />
-      ))}
+      {/* The fold is the view's own state, and a new task starts folded again: the key remounts
+          PrRows when the task changes; closing the task unmounts it. */}
+      <PrRows key={taskId} taskId={taskId} ids={ids} />
     </section>
   );
 });
+
+/** The folded «PR / MR» shows this many rows; «Ещё N» unfolds them (CBF-305). */
+const PR_VISIBLE = 3;
+
+/**
+ * The rows of «PR / MR» and, when folded, the «Ещё N» row under the first PR_VISIBLE of them —
+ * unfolding in place (rows appear below; the column's scroll stays). An unfolded list ends with
+ * «Свернуть». prIds already put the open ones and drafts first, so a folded block hides the
+ * merged and closed ones.
+ */
+function PrRows({ taskId, ids }: { taskId: string; ids: readonly string[] }): ReactNode {
+  const [expanded, setExpanded] = useState(false);
+  const hidden = ids.length - PR_VISIBLE;
+  const shown = expanded || hidden <= 0 ? ids : ids.slice(0, PR_VISIBLE);
+  return (
+    <>
+      {shown.map((id) => (
+        <PrLine key={id} taskId={taskId} id={id} />
+      ))}
+      {hidden > 0 ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-caption text-muted hover:bg-hover hover:text-fg mobile:tap-h"
+          data-testid="pr-toggle"
+        >
+          <ChevronRight className={cx('size-3.5 shrink-0 text-faint transition-transform duration-[var(--motion-fast)]', expanded && 'rotate-90')} aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{expanded ? t('git.prCollapse') : t('git.prMore', { n: hidden })}</span>
+        </button>
+      ) : null}
+    </>
+  );
+}
 
 const PrLine = memo(function PrLine({ taskId, id }: { taskId: string; id: string }): ReactNode {
   const link = useAutomations((s) => gitLinksOf(s, taskId).find((l) => l.id === id));
