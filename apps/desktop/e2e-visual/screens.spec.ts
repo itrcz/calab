@@ -5895,6 +5895,26 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('task-position')).toHaveText('3 / 4');
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-task-subtask-of', { axe: false });
+  // CBF-306: the parent's point in the column — the quiet arrow opens it (the accent «Открыть»
+  // line is gone); hovering shows the card (key, status, subtask progress); the right click —
+  // «Открыть» / «Копировать ссылку» / «Убрать родителя».
+  await panel.getByTestId('prop-parent').scrollIntoViewIfNeeded();
+  await expect(panel.getByTestId('prop-parent')).toContainText('CAL-3');
+  await expect(panel.getByTestId('prop-parent-open')).toBeVisible();
+  await panel.getByTestId('prop-parent-target').hover();
+  await expect(win.getByTestId('parent-card')).toContainText('CAL-3');
+  await expect(win.getByTestId('parent-card')).toContainText('В работе');
+  await expect(win.getByTestId('parent-card-progress')).toContainText('1 из 4');
+  await checkpoint(shot, 'boards-task-parent-card', { keepPointer: true, axe: false });
+  await win.mouse.move(0, 0);
+  await panel.getByTestId('prop-parent-target').click({ button: 'right' });
+  await expect(win.getByTestId('parent-context')).toBeVisible();
+  await expect(win.getByTestId('parent-context-open')).toBeVisible();
+  await expect(win.getByTestId('parent-context-copy')).toBeVisible();
+  await expect(win.getByTestId('parent-context-remove')).toBeVisible();
+  await checkpoint(shot, 'boards-task-parent-context', { axe: false });
+  await win.keyboard.press('Escape');
+  await expect(win.getByTestId('parent-context')).toHaveCount(0);
   await panel.getByTestId('task-close').click();
   await expect(panel).toBeHidden();
   // The row context menu: «Создать связанную» and «Отметить как». CAL-3 (a root with subtasks)
@@ -6127,6 +6147,14 @@ test('boards-task-prs', async ({ open, win, mock, shot }) => {
   await win.mouse.move(0, 0);
   // axe off: pre-existing label-content-name-mismatch in the shell (09-ui-backlog, 02.12).
   await checkpoint(shot, 'boards-task-prs-folded', { axe: false });
+  // CBF-306: the row's right click — «Открыть» / «Копировать ссылку» (the phone: long press).
+  await prs.getByTestId('pr-link').first().click({ button: 'right' });
+  await expect(win.getByTestId('pr-link-context')).toBeVisible();
+  await expect(win.getByTestId('pr-link-context-open')).toBeVisible();
+  await expect(win.getByTestId('pr-link-context-copy')).toBeVisible();
+  await checkpoint(shot, 'boards-task-pr-context', { axe: false });
+  await win.keyboard.press('Escape');
+  await expect(win.getByTestId('pr-link-context')).toHaveCount(0);
   // Unfolding in place: every row in the rank order, the column's scroll stays where it was.
   const column = win.getByTestId('task-props-column');
   const before = await column.evaluate((el) => el.scrollTop);
@@ -7171,6 +7199,8 @@ test('boards-header', async ({ open, win, mock, shot }) => {
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-header-workrow', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   // «Отображение»: the display kind first, then the display choices (grouping, sort, completion).
+  // CBF-306: the four kinds fit whole — a 2×2 grid of the popover's width (boards-kanban-display
+  // / boards-list-display carry the open popover's shot).
   await win.getByTestId('display-menu').click();
   await expect(win.getByTestId('display-popover').getByTestId('view-switch')).toBeVisible();
   await win.getByTestId('view-list').click();
@@ -7872,3 +7902,4 @@ test('chat-inline-buttons', async ({ open, win, mock, shot }) => {
   await settle(win);
   await checkpoint(shot, 'chat-inline-buttons');
 });
+

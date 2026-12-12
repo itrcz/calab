@@ -96,13 +96,15 @@ export function openGitLink(url: string): void {
 /**
  * The right-click menu of a git row (CBF-306): «Открыть» (what a click does) and «Копировать
  * ссылку» — the address is long and awkward to read out of the row; on the phone the menu is the
- * long press. `children` is the row itself (a span around it keeps the row's own Tip intact).
+ * long press. `children` is the row itself (a span around it keeps the row's own Tip intact);
+ * `block` stretches the span to its line — the full-row plates of «PR / MR» and «Git», while a
+ * release value keeps its own inline width inside the properties row.
  */
-function GitRowMenu({ url, children, testId }: { url: string; children: ReactNode; testId: string }): ReactNode {
+function GitRowMenu({ url, children, testId, block = true }: { url: string; children: ReactNode; testId: string; block?: boolean }): ReactNode {
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild>
-        <span className="flex min-w-0 max-w-full flex-1">{children}</span>
+        <span className={cx('inline-flex min-w-0 max-w-full', block && 'w-full')}>{children}</span>
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content className={cx(menuBox, 'min-w-52')} data-testid={testId}>
@@ -131,7 +133,7 @@ export function ReleaseValues({ releases, className }: { releases: readonly Task
       </>
     );
     return url ? (
-      <GitRowMenu key={r.releaseId} url={url} testId="release-context">
+      <GitRowMenu key={r.releaseId} url={url} testId="release-context" block={false}>
         <button type="button" onClick={() => openGitLink(url)} title={t('git.openLink', { url })} className={className} data-testid="prop-release">
           {body}
         </button>

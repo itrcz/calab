@@ -1241,6 +1241,9 @@ const AssigneeRow = memo(function AssigneeRow({ task, userId, lead, note, canEdi
         </button>
       </AssigneeMenu>
     ) : null;
+  // Stacked (the 300 px column, at its 240 px minimum): the line's actions are 20 px, so the name
+  // keeps what the absolute plates used to give it; the phone's grid keeps the 24 px cells.
+  const act = stacked ? 'size-5' : 'size-6';
   const crown = (
     <Tip label={lead ? t('boards.lead') : t('boards.makeLead')}>
       <button
@@ -1249,10 +1252,10 @@ const AssigneeRow = memo(function AssigneeRow({ task, userId, lead, note, canEdi
         aria-pressed={lead}
         aria-label={lead ? t('boards.lead') : t('boards.makeLead')}
         onClick={() => void setAssignees(task.id, setLead(drafts, userId))}
-        className={cx('grid size-6 shrink-0 place-items-center rounded-full mobile:col-start-3 mobile:row-start-1 mobile:justify-self-end', lead ? 'text-[var(--color-role-owner)]' : 'text-faint opacity-0 hover:text-fg group-hover/as:opacity-100 focus-visible:opacity-100')}
+        className={cx('grid shrink-0 place-items-center rounded-full', act, 'mobile:col-start-3 mobile:row-start-1 mobile:justify-self-end', lead ? 'text-[var(--color-role-owner)]' : 'text-faint opacity-0 hover:text-fg group-hover/as:opacity-100 focus-visible:opacity-100')}
         data-testid="assignee-lead"
       >
-        <Crown className="size-3.5" aria-hidden />
+        <Crown className={stacked ? 'size-3' : 'size-3.5'} aria-hidden />
       </button>
     </Tip>
   );
@@ -1261,10 +1264,10 @@ const AssigneeRow = memo(function AssigneeRow({ task, userId, lead, note, canEdi
       type="button"
       aria-label={t('boards.removeAssignee', { name })}
       onClick={() => void setAssignees(task.id, removeAssignee(drafts, userId))}
-      className={cx('grid size-6 shrink-0 place-items-center rounded-full text-muted opacity-0 hover:bg-hover mobile:col-start-2 mobile:row-start-1 hover:text-fg group-hover/as:opacity-100 focus-visible:opacity-100')}
+      className={cx('grid shrink-0 place-items-center rounded-full text-muted opacity-0 hover:bg-hover', act, 'mobile:col-start-2 mobile:row-start-1 hover:text-fg group-hover/as:opacity-100 focus-visible:opacity-100')}
       data-testid="assignee-remove"
     >
-      <X className="size-3.5" aria-hidden />
+      <X className={stacked ? 'size-3' : 'size-3.5'} aria-hidden />
     </button>
   ) : null;
   // The field keeps its 16 px (iOS zooms into smaller ones); at rest a 13 px secondary text of
