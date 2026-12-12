@@ -45,9 +45,21 @@ func (h *Handlers) setNotifications(w http.ResponseWriter, r *http.Request) erro
 		}
 		taskLevel = tl
 	}
+	// «Вики» (CBF-303): the same rule.
+	wikiLevel, err := h.db.Q.GetWorkspaceWikiLevel(r.Context(), sqlc.GetWorkspaceWikiLevelParams{UserID: userID, WorkspaceID: wsID})
+	if err != nil {
+		return err
+	}
+	if req.WikiLevel != nil {
+		wl, ok := notifications.WikiLevelToDB(req.GetWikiLevel())
+		if !ok {
+			return httpx.Validation("wikiLevel", "wiki level must be ALL, MENTIONS or NONE")
+		}
+		wikiLevel = wl
+	}
 	out := &v1.WorkspaceNotificationSettings{WorkspaceId: wsID.String(), Level: v1.NotificationLevel_NOTIFICATION_LEVEL_MENTIONS,
-		TaskLevel: v1.NotificationLevel_NOTIFICATION_LEVEL_ALL}
-	if level == notifications.DBMentions && until == nil && taskLevel == notifications.DBAll {
+		TaskLevel: v1.NotificationLevel_NOTIFICATION_LEVEL_ALL, WikiLevel: v1.NotificationLevel_NOTIFICATION_LEVEL_ALL}
+	if level == notifications.DBMentions && until == nil && taskLevel == notifications.DBAll && wikiLevel == notifications.DBAll {
 		if err := db.GuardExec(r.Context(), h.db, func(guarded *sqlc.Queries) error {
 			return guarded.DeleteWorkspaceNotificationSettings(r.Context(), sqlc.DeleteWorkspaceNotificationSettingsParams{UserID: userID, WorkspaceID: wsID})
 		}); err != nil {
@@ -56,7 +68,7 @@ func (h *Handlers) setNotifications(w http.ResponseWriter, r *http.Request) erro
 	} else {
 		row, err := db.GuardValue(r.Context(), h.db, func(guarded *sqlc.Queries) (sqlc.WorkspaceNotificationSetting, error) {
 			return guarded.UpsertWorkspaceNotificationSettings(r.Context(), sqlc.UpsertWorkspaceNotificationSettingsParams{
-				UserID: userID, WorkspaceID: wsID, Level: level, MutedUntil: until, TaskLevel: taskLevel,
+				UserID: userID, WorkspaceID: wsID, Level: level, MutedUntil: until, TaskLevel: taskLevel, WikiLevel: wikiLevel,
 			})
 		})
 		if err != nil {

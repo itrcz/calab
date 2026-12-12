@@ -114,6 +114,11 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	h("GET /api/wiki/pages/{id}/versions", s.versions)
 	h("GET /api/wiki/pages/{id}/versions/{vid}", s.version)
 	h("POST /api/wiki/pages/{id}/files", s.upload)
+	h("GET /api/wiki/pages/{id}/subscribers", s.listSubscribers)
+	h("PUT /api/wiki/pages/{id}/subscribers/{uid}", s.addSubscriber)
+	h("DELETE /api/wiki/pages/{id}/subscribers/{uid}", s.removeSubscriber)
+	h("PUT /api/wiki/pages/{id}/read", s.seenPage)
+	h("GET /api/me/wiki-notices", s.listWikiNotices)
 	if s.sync != nil {
 		mux.Handle("GET /api/wiki/pages/{id}/sync", http.HandlerFunc(s.sync.Serve))
 	}

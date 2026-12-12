@@ -102,6 +102,59 @@ func (WikiActivityKind) EnumDescriptor() ([]byte, []int) {
 	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{0}
 }
 
+// What happened to a page the recipient subscribed to (wiki_notice_log).
+type WikiNoticeKind int32
+
+const (
+	WikiNoticeKind_WIKI_NOTICE_KIND_UNSPECIFIED WikiNoticeKind = 0
+	WikiNoticeKind_WIKI_NOTICE_KIND_CHANGED     WikiNoticeKind = 1 // the content changed (the quiet window after the edits closed)
+	WikiNoticeKind_WIKI_NOTICE_KIND_DELETED     WikiNoticeKind = 2 // deleted forever
+	WikiNoticeKind_WIKI_NOTICE_KIND_SUBSCRIBED  WikiNoticeKind = 3 // the recipient was subscribed by someone else
+)
+
+// Enum value maps for WikiNoticeKind.
+var (
+	WikiNoticeKind_name = map[int32]string{
+		0: "WIKI_NOTICE_KIND_UNSPECIFIED",
+		1: "WIKI_NOTICE_KIND_CHANGED",
+		2: "WIKI_NOTICE_KIND_DELETED",
+		3: "WIKI_NOTICE_KIND_SUBSCRIBED",
+	}
+	WikiNoticeKind_value = map[string]int32{
+		"WIKI_NOTICE_KIND_UNSPECIFIED": 0,
+		"WIKI_NOTICE_KIND_CHANGED":     1,
+		"WIKI_NOTICE_KIND_DELETED":     2,
+		"WIKI_NOTICE_KIND_SUBSCRIBED":  3,
+	}
+)
+
+func (x WikiNoticeKind) Enum() *WikiNoticeKind {
+	p := new(WikiNoticeKind)
+	*p = x
+	return p
+}
+
+func (x WikiNoticeKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WikiNoticeKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_calaba_v1_wiki_proto_enumTypes[1].Descriptor()
+}
+
+func (WikiNoticeKind) Type() protoreflect.EnumType {
+	return &file_calaba_v1_wiki_proto_enumTypes[1]
+}
+
+func (x WikiNoticeKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WikiNoticeKind.Descriptor instead.
+func (WikiNoticeKind) EnumDescriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{1}
+}
+
 // The public link of a page (ADR-0096 §6). Anyone with the code reads the page without signing
 // in at /w/{code}: GET /api/public/wiki/{code} (PublicWikiPage).
 type WikiLink struct {
@@ -2009,6 +2062,392 @@ func (x *WikiPageRemove) GetAccess() []*WikiAccessLevel {
 	return nil
 }
 
+// One subscriber of a page (wiki_page_subscribers): who reads its change notices.
+type WikiSubscriber struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	AddedBy       string                 `protobuf:"bytes,2,opt,name=added_by,json=addedBy,proto3" json:"added_by,omitempty"` // who subscribed them; empty after the account is gone or the self-subscribe
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WikiSubscriber) Reset() {
+	*x = WikiSubscriber{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WikiSubscriber) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WikiSubscriber) ProtoMessage() {}
+
+func (x *WikiSubscriber) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WikiSubscriber.ProtoReflect.Descriptor instead.
+func (*WikiSubscriber) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *WikiSubscriber) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *WikiSubscriber) GetAddedBy() string {
+	if x != nil {
+		return x.AddedBy
+	}
+	return ""
+}
+
+func (x *WikiSubscriber) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+// GET /api/wiki/pages/{id}/subscribers (WIKI_VIEW on the page): the subscribers, oldest first.
+type WikiSubscribersResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Subscribers   []*WikiSubscriber      `protobuf:"bytes,1,rep,name=subscribers,proto3" json:"subscribers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WikiSubscribersResponse) Reset() {
+	*x = WikiSubscribersResponse{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WikiSubscribersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WikiSubscribersResponse) ProtoMessage() {}
+
+func (x *WikiSubscribersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WikiSubscribersResponse.ProtoReflect.Descriptor instead.
+func (*WikiSubscribersResponse) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *WikiSubscribersResponse) GetSubscribers() []*WikiSubscriber {
+	if x != nil {
+		return x.Subscribers
+	}
+	return nil
+}
+
+// One entry of the wiki notice history, as the inbox lists it (like TaskNoticeEntry).
+type WikiNoticeEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	WorkspaceId   string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	PageId        string                 `protobuf:"bytes,3,opt,name=page_id,json=pageId,proto3" json:"page_id,omitempty"` // the page as it was; a deleted page is gone, the title stays
+	PageTitle     string                 `protobuf:"bytes,4,opt,name=page_title,json=pageTitle,proto3" json:"page_title,omitempty"`
+	Kind          WikiNoticeKind         `protobuf:"varint,5,opt,name=kind,proto3,enum=calaba.v1.WikiNoticeKind" json:"kind,omitempty"`
+	ActorId       string                 `protobuf:"bytes,6,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"` // who changed / deleted / subscribed; empty for the sweep
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	Unread        bool                   `protobuf:"varint,8,opt,name=unread,proto3" json:"unread,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WikiNoticeEntry) Reset() {
+	*x = WikiNoticeEntry{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WikiNoticeEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WikiNoticeEntry) ProtoMessage() {}
+
+func (x *WikiNoticeEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WikiNoticeEntry.ProtoReflect.Descriptor instead.
+func (*WikiNoticeEntry) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *WikiNoticeEntry) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *WikiNoticeEntry) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *WikiNoticeEntry) GetPageId() string {
+	if x != nil {
+		return x.PageId
+	}
+	return ""
+}
+
+func (x *WikiNoticeEntry) GetPageTitle() string {
+	if x != nil {
+		return x.PageTitle
+	}
+	return ""
+}
+
+func (x *WikiNoticeEntry) GetKind() WikiNoticeKind {
+	if x != nil {
+		return x.Kind
+	}
+	return WikiNoticeKind_WIKI_NOTICE_KIND_UNSPECIFIED
+}
+
+func (x *WikiNoticeEntry) GetActorId() string {
+	if x != nil {
+		return x.ActorId
+	}
+	return ""
+}
+
+func (x *WikiNoticeEntry) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+func (x *WikiNoticeEntry) GetUnread() bool {
+	if x != nil {
+		return x.Unread
+	}
+	return false
+}
+
+// GET /api/me/wiki-notices?before=&limit=&unread=1 — the caller's wiki notices, newest first,
+// of pages the caller still sees (a deleted page's DELETED entry stays: nothing to check).
+type ListWikiNoticesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entries       []*WikiNoticeEntry     `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	NextBefore    string                 `protobuf:"bytes,2,opt,name=next_before,json=nextBefore,proto3" json:"next_before,omitempty"` // the last scanned row, not the last listed one (like task notices)
+	HasMore       bool                   `protobuf:"varint,3,opt,name=has_more,json=hasMore,proto3" json:"has_more,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListWikiNoticesResponse) Reset() {
+	*x = ListWikiNoticesResponse{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListWikiNoticesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListWikiNoticesResponse) ProtoMessage() {}
+
+func (x *ListWikiNoticesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListWikiNoticesResponse.ProtoReflect.Descriptor instead.
+func (*ListWikiNoticesResponse) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *ListWikiNoticesResponse) GetEntries() []*WikiNoticeEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *ListWikiNoticesResponse) GetNextBefore() string {
+	if x != nil {
+		return x.NextBefore
+	}
+	return ""
+}
+
+func (x *ListWikiNoticesResponse) GetHasMore() bool {
+	if x != nil {
+		return x.HasMore
+	}
+	return false
+}
+
+// WIKI_PAGE_SUBSCRIBERS_UPDATE: the subscribers of a page changed (subscribed, unsubscribed, the
+// 50 cap). To members with WIKI_VIEW on the page, like WIKI_PAGE_UPSERT.
+type WikiPageSubscribersUpdate struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	PageId        string                 `protobuf:"bytes,2,opt,name=page_id,json=pageId,proto3" json:"page_id,omitempty"`
+	SubscriberIds []string               `protobuf:"bytes,3,rep,name=subscriber_ids,json=subscriberIds,proto3" json:"subscriber_ids,omitempty"` // user ids, oldest subscription first
+	// Server-internal routing, always empty for clients: the page's access chain.
+	Access        []*WikiAccessLevel `protobuf:"bytes,4,rep,name=access,proto3" json:"access,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WikiPageSubscribersUpdate) Reset() {
+	*x = WikiPageSubscribersUpdate{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WikiPageSubscribersUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WikiPageSubscribersUpdate) ProtoMessage() {}
+
+func (x *WikiPageSubscribersUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WikiPageSubscribersUpdate.ProtoReflect.Descriptor instead.
+func (*WikiPageSubscribersUpdate) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *WikiPageSubscribersUpdate) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *WikiPageSubscribersUpdate) GetPageId() string {
+	if x != nil {
+		return x.PageId
+	}
+	return ""
+}
+
+func (x *WikiPageSubscribersUpdate) GetSubscriberIds() []string {
+	if x != nil {
+		return x.SubscriberIds
+	}
+	return nil
+}
+
+func (x *WikiPageSubscribersUpdate) GetAccess() []*WikiAccessLevel {
+	if x != nil {
+		return x.Access
+	}
+	return nil
+}
+
+// WIKI_PAGE_NOTICE: one wiki notice to its recipient (their user channel only, like a task
+// notice): the same entry GET /api/me/wiki-notices lists.
+type WikiPageNotice struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Entry         *WikiNoticeEntry       `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WikiPageNotice) Reset() {
+	*x = WikiPageNotice{}
+	mi := &file_calaba_v1_wiki_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WikiPageNotice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WikiPageNotice) ProtoMessage() {}
+
+func (x *WikiPageNotice) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_wiki_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WikiPageNotice.ProtoReflect.Descriptor instead.
+func (*WikiPageNotice) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_wiki_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *WikiPageNotice) GetEntry() *WikiNoticeEntry {
+	if x != nil {
+		return x.Entry
+	}
+	return nil
+}
+
 var File_calaba_v1_wiki_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_wiki_proto_rawDesc = "" +
@@ -2194,7 +2633,37 @@ const file_calaba_v1_wiki_proto_rawDesc = "" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x17\n" +
 	"\apage_id\x18\x02 \x01(\tR\x06pageId\x12\x1b\n" +
 	"\tparent_id\x18\x03 \x01(\tR\bparentId\x122\n" +
-	"\x06access\x18\x04 \x03(\v2\x1a.calaba.v1.WikiAccessLevelR\x06access*\xa8\x03\n" +
+	"\x06access\x18\x04 \x03(\v2\x1a.calaba.v1.WikiAccessLevelR\x06access\"\x7f\n" +
+	"\x0eWikiSubscriber\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x19\n" +
+	"\badded_by\x18\x02 \x01(\tR\aaddedBy\x129\n" +
+	"\n" +
+	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"V\n" +
+	"\x17WikiSubscribersResponse\x12;\n" +
+	"\vsubscribers\x18\x01 \x03(\v2\x19.calaba.v1.WikiSubscriberR\vsubscribers\"\x99\x02\n" +
+	"\x0fWikiNoticeEntry\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
+	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x17\n" +
+	"\apage_id\x18\x03 \x01(\tR\x06pageId\x12\x1d\n" +
+	"\n" +
+	"page_title\x18\x04 \x01(\tR\tpageTitle\x12-\n" +
+	"\x04kind\x18\x05 \x01(\x0e2\x19.calaba.v1.WikiNoticeKindR\x04kind\x12\x19\n" +
+	"\bactor_id\x18\x06 \x01(\tR\aactorId\x129\n" +
+	"\n" +
+	"created_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x12\x16\n" +
+	"\x06unread\x18\b \x01(\bR\x06unread\"\x8b\x01\n" +
+	"\x17ListWikiNoticesResponse\x124\n" +
+	"\aentries\x18\x01 \x03(\v2\x1a.calaba.v1.WikiNoticeEntryR\aentries\x12\x1f\n" +
+	"\vnext_before\x18\x02 \x01(\tR\n" +
+	"nextBefore\x12\x19\n" +
+	"\bhas_more\x18\x03 \x01(\bR\ahasMore\"\xb2\x01\n" +
+	"\x19WikiPageSubscribersUpdate\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x17\n" +
+	"\apage_id\x18\x02 \x01(\tR\x06pageId\x12%\n" +
+	"\x0esubscriber_ids\x18\x03 \x03(\tR\rsubscriberIds\x122\n" +
+	"\x06access\x18\x04 \x03(\v2\x1a.calaba.v1.WikiAccessLevelR\x06access\"B\n" +
+	"\x0eWikiPageNotice\x120\n" +
+	"\x05entry\x18\x01 \x01(\v2\x1a.calaba.v1.WikiNoticeEntryR\x05entry*\xa8\x03\n" +
 	"\x10WikiActivityKind\x12\"\n" +
 	"\x1eWIKI_ACTIVITY_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19WIKI_ACTIVITY_KIND_CREATE\x10\x01\x12\x1d\n" +
@@ -2209,7 +2678,12 @@ const file_calaba_v1_wiki_proto_rawDesc = "" +
 	"\x17WIKI_ACTIVITY_KIND_ICON\x10\n" +
 	"\x12\x1c\n" +
 	"\x18WIKI_ACTIVITY_KIND_COVER\x10\v\x12\x1e\n" +
-	"\x1aWIKI_ACTIVITY_KIND_VERSION\x10\fB\x97\x01\n" +
+	"\x1aWIKI_ACTIVITY_KIND_VERSION\x10\f*\x8f\x01\n" +
+	"\x0eWikiNoticeKind\x12 \n" +
+	"\x1cWIKI_NOTICE_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18WIKI_NOTICE_KIND_CHANGED\x10\x01\x12\x1c\n" +
+	"\x18WIKI_NOTICE_KIND_DELETED\x10\x02\x12\x1f\n" +
+	"\x1bWIKI_NOTICE_KIND_SUBSCRIBED\x10\x03B\x97\x01\n" +
 	"\rcom.calaba.v1B\tWikiProtoP\x01Z6github.com/calaba/calaba/server/gen/calaba/v1;calabav1\xa2\x02\x03CXX\xaa\x02\tCalaba.V1\xca\x02\tCalaba\\V1\xe2\x02\x15Calaba\\V1\\GPBMetadata\xea\x02\n" +
 	"Calaba::V1b\x06proto3"
 
@@ -2225,81 +2699,95 @@ func file_calaba_v1_wiki_proto_rawDescGZIP() []byte {
 	return file_calaba_v1_wiki_proto_rawDescData
 }
 
-var file_calaba_v1_wiki_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_calaba_v1_wiki_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_calaba_v1_wiki_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_calaba_v1_wiki_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_calaba_v1_wiki_proto_goTypes = []any{
 	(WikiActivityKind)(0),                // 0: calaba.v1.WikiActivityKind
-	(*WikiLink)(nil),                     // 1: calaba.v1.WikiLink
-	(*WikiPage)(nil),                     // 2: calaba.v1.WikiPage
-	(*WikiPermissionEntry)(nil),          // 3: calaba.v1.WikiPermissionEntry
-	(*WikiVersion)(nil),                  // 4: calaba.v1.WikiVersion
-	(*WikiActivity)(nil),                 // 5: calaba.v1.WikiActivity
-	(*ListWikiPagesResponse)(nil),        // 6: calaba.v1.ListWikiPagesResponse
-	(*CreateWikiPageRequest)(nil),        // 7: calaba.v1.CreateWikiPageRequest
-	(*WikiPageResponse)(nil),             // 8: calaba.v1.WikiPageResponse
-	(*WikiPageContentResponse)(nil),      // 9: calaba.v1.WikiPageContentResponse
-	(*UpdateWikiPageRequest)(nil),        // 10: calaba.v1.UpdateWikiPageRequest
-	(*WikiPathResponse)(nil),             // 11: calaba.v1.WikiPathResponse
-	(*WikiPageInfo)(nil),                 // 12: calaba.v1.WikiPageInfo
-	(*WikiPageInfoResponse)(nil),         // 13: calaba.v1.WikiPageInfoResponse
-	(*EmptyWikiTrashResponse)(nil),       // 14: calaba.v1.EmptyWikiTrashResponse
-	(*WikiPermissionsResponse)(nil),      // 15: calaba.v1.WikiPermissionsResponse
-	(*UpdateWikiPermissionsRequest)(nil), // 16: calaba.v1.UpdateWikiPermissionsRequest
-	(*CreateWikiLinkRequest)(nil),        // 17: calaba.v1.CreateWikiLinkRequest
-	(*WikiLinkResponse)(nil),             // 18: calaba.v1.WikiLinkResponse
-	(*WikiVersionsResponse)(nil),         // 19: calaba.v1.WikiVersionsResponse
-	(*WikiActivityPage)(nil),             // 20: calaba.v1.WikiActivityPage
-	(*WikiSettings)(nil),                 // 21: calaba.v1.WikiSettings
-	(*PublicWikiPageRef)(nil),            // 22: calaba.v1.PublicWikiPageRef
-	(*PublicWikiPage)(nil),               // 23: calaba.v1.PublicWikiPage
-	(*WikiAccessLevel)(nil),              // 24: calaba.v1.WikiAccessLevel
-	(*WikiAccessLevels)(nil),             // 25: calaba.v1.WikiAccessLevels
-	(*WikiPageUpsert)(nil),               // 26: calaba.v1.WikiPageUpsert
-	(*WikiPageRemove)(nil),               // 27: calaba.v1.WikiPageRemove
-	(*timestamppb.Timestamp)(nil),        // 28: google.protobuf.Timestamp
-	(*FileMeta)(nil),                     // 29: calaba.v1.FileMeta
-	(PermissionTargetType)(0),            // 30: calaba.v1.PermissionTargetType
-	(*structpb.Struct)(nil),              // 31: google.protobuf.Struct
+	(WikiNoticeKind)(0),                  // 1: calaba.v1.WikiNoticeKind
+	(*WikiLink)(nil),                     // 2: calaba.v1.WikiLink
+	(*WikiPage)(nil),                     // 3: calaba.v1.WikiPage
+	(*WikiPermissionEntry)(nil),          // 4: calaba.v1.WikiPermissionEntry
+	(*WikiVersion)(nil),                  // 5: calaba.v1.WikiVersion
+	(*WikiActivity)(nil),                 // 6: calaba.v1.WikiActivity
+	(*ListWikiPagesResponse)(nil),        // 7: calaba.v1.ListWikiPagesResponse
+	(*CreateWikiPageRequest)(nil),        // 8: calaba.v1.CreateWikiPageRequest
+	(*WikiPageResponse)(nil),             // 9: calaba.v1.WikiPageResponse
+	(*WikiPageContentResponse)(nil),      // 10: calaba.v1.WikiPageContentResponse
+	(*UpdateWikiPageRequest)(nil),        // 11: calaba.v1.UpdateWikiPageRequest
+	(*WikiPathResponse)(nil),             // 12: calaba.v1.WikiPathResponse
+	(*WikiPageInfo)(nil),                 // 13: calaba.v1.WikiPageInfo
+	(*WikiPageInfoResponse)(nil),         // 14: calaba.v1.WikiPageInfoResponse
+	(*EmptyWikiTrashResponse)(nil),       // 15: calaba.v1.EmptyWikiTrashResponse
+	(*WikiPermissionsResponse)(nil),      // 16: calaba.v1.WikiPermissionsResponse
+	(*UpdateWikiPermissionsRequest)(nil), // 17: calaba.v1.UpdateWikiPermissionsRequest
+	(*CreateWikiLinkRequest)(nil),        // 18: calaba.v1.CreateWikiLinkRequest
+	(*WikiLinkResponse)(nil),             // 19: calaba.v1.WikiLinkResponse
+	(*WikiVersionsResponse)(nil),         // 20: calaba.v1.WikiVersionsResponse
+	(*WikiActivityPage)(nil),             // 21: calaba.v1.WikiActivityPage
+	(*WikiSettings)(nil),                 // 22: calaba.v1.WikiSettings
+	(*PublicWikiPageRef)(nil),            // 23: calaba.v1.PublicWikiPageRef
+	(*PublicWikiPage)(nil),               // 24: calaba.v1.PublicWikiPage
+	(*WikiAccessLevel)(nil),              // 25: calaba.v1.WikiAccessLevel
+	(*WikiAccessLevels)(nil),             // 26: calaba.v1.WikiAccessLevels
+	(*WikiPageUpsert)(nil),               // 27: calaba.v1.WikiPageUpsert
+	(*WikiPageRemove)(nil),               // 28: calaba.v1.WikiPageRemove
+	(*WikiSubscriber)(nil),               // 29: calaba.v1.WikiSubscriber
+	(*WikiSubscribersResponse)(nil),      // 30: calaba.v1.WikiSubscribersResponse
+	(*WikiNoticeEntry)(nil),              // 31: calaba.v1.WikiNoticeEntry
+	(*ListWikiNoticesResponse)(nil),      // 32: calaba.v1.ListWikiNoticesResponse
+	(*WikiPageSubscribersUpdate)(nil),    // 33: calaba.v1.WikiPageSubscribersUpdate
+	(*WikiPageNotice)(nil),               // 34: calaba.v1.WikiPageNotice
+	(*timestamppb.Timestamp)(nil),        // 35: google.protobuf.Timestamp
+	(*FileMeta)(nil),                     // 36: calaba.v1.FileMeta
+	(PermissionTargetType)(0),            // 37: calaba.v1.PermissionTargetType
+	(*structpb.Struct)(nil),              // 38: google.protobuf.Struct
 }
 var file_calaba_v1_wiki_proto_depIdxs = []int32{
-	28, // 0: calaba.v1.WikiLink.expires_at:type_name -> google.protobuf.Timestamp
-	28, // 1: calaba.v1.WikiLink.created_at:type_name -> google.protobuf.Timestamp
-	29, // 2: calaba.v1.WikiPage.cover:type_name -> calaba.v1.FileMeta
-	1,  // 3: calaba.v1.WikiPage.link:type_name -> calaba.v1.WikiLink
-	28, // 4: calaba.v1.WikiPage.updated_at:type_name -> google.protobuf.Timestamp
-	28, // 5: calaba.v1.WikiPage.trashed_at:type_name -> google.protobuf.Timestamp
-	28, // 6: calaba.v1.WikiPage.created_at:type_name -> google.protobuf.Timestamp
-	30, // 7: calaba.v1.WikiPermissionEntry.target_type:type_name -> calaba.v1.PermissionTargetType
-	28, // 8: calaba.v1.WikiVersion.created_at:type_name -> google.protobuf.Timestamp
+	35, // 0: calaba.v1.WikiLink.expires_at:type_name -> google.protobuf.Timestamp
+	35, // 1: calaba.v1.WikiLink.created_at:type_name -> google.protobuf.Timestamp
+	36, // 2: calaba.v1.WikiPage.cover:type_name -> calaba.v1.FileMeta
+	2,  // 3: calaba.v1.WikiPage.link:type_name -> calaba.v1.WikiLink
+	35, // 4: calaba.v1.WikiPage.updated_at:type_name -> google.protobuf.Timestamp
+	35, // 5: calaba.v1.WikiPage.trashed_at:type_name -> google.protobuf.Timestamp
+	35, // 6: calaba.v1.WikiPage.created_at:type_name -> google.protobuf.Timestamp
+	37, // 7: calaba.v1.WikiPermissionEntry.target_type:type_name -> calaba.v1.PermissionTargetType
+	35, // 8: calaba.v1.WikiVersion.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 9: calaba.v1.WikiActivity.kind:type_name -> calaba.v1.WikiActivityKind
-	31, // 10: calaba.v1.WikiActivity.before:type_name -> google.protobuf.Struct
-	31, // 11: calaba.v1.WikiActivity.after:type_name -> google.protobuf.Struct
-	28, // 12: calaba.v1.WikiActivity.created_at:type_name -> google.protobuf.Timestamp
-	2,  // 13: calaba.v1.ListWikiPagesResponse.pages:type_name -> calaba.v1.WikiPage
-	2,  // 14: calaba.v1.WikiPageResponse.page:type_name -> calaba.v1.WikiPage
-	2,  // 15: calaba.v1.WikiPageContentResponse.page:type_name -> calaba.v1.WikiPage
-	2,  // 16: calaba.v1.WikiPathResponse.pages:type_name -> calaba.v1.WikiPage
-	12, // 17: calaba.v1.WikiPageInfoResponse.pages:type_name -> calaba.v1.WikiPageInfo
-	3,  // 18: calaba.v1.WikiPermissionsResponse.entries:type_name -> calaba.v1.WikiPermissionEntry
-	3,  // 19: calaba.v1.UpdateWikiPermissionsRequest.entries:type_name -> calaba.v1.WikiPermissionEntry
-	28, // 20: calaba.v1.CreateWikiLinkRequest.expires_at:type_name -> google.protobuf.Timestamp
-	1,  // 21: calaba.v1.WikiLinkResponse.link:type_name -> calaba.v1.WikiLink
-	4,  // 22: calaba.v1.WikiVersionsResponse.versions:type_name -> calaba.v1.WikiVersion
-	5,  // 23: calaba.v1.WikiActivityPage.activities:type_name -> calaba.v1.WikiActivity
-	28, // 24: calaba.v1.PublicWikiPage.updated_at:type_name -> google.protobuf.Timestamp
-	22, // 25: calaba.v1.PublicWikiPage.children:type_name -> calaba.v1.PublicWikiPageRef
-	28, // 26: calaba.v1.PublicWikiPage.expires_at:type_name -> google.protobuf.Timestamp
-	3,  // 27: calaba.v1.WikiAccessLevel.overrides:type_name -> calaba.v1.WikiPermissionEntry
-	24, // 28: calaba.v1.WikiAccessLevels.levels:type_name -> calaba.v1.WikiAccessLevel
-	2,  // 29: calaba.v1.WikiPageUpsert.page:type_name -> calaba.v1.WikiPage
-	24, // 30: calaba.v1.WikiPageUpsert.access:type_name -> calaba.v1.WikiAccessLevel
-	24, // 31: calaba.v1.WikiPageUpsert.access_before:type_name -> calaba.v1.WikiAccessLevel
-	24, // 32: calaba.v1.WikiPageRemove.access:type_name -> calaba.v1.WikiAccessLevel
-	33, // [33:33] is the sub-list for method output_type
-	33, // [33:33] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	38, // 10: calaba.v1.WikiActivity.before:type_name -> google.protobuf.Struct
+	38, // 11: calaba.v1.WikiActivity.after:type_name -> google.protobuf.Struct
+	35, // 12: calaba.v1.WikiActivity.created_at:type_name -> google.protobuf.Timestamp
+	3,  // 13: calaba.v1.ListWikiPagesResponse.pages:type_name -> calaba.v1.WikiPage
+	3,  // 14: calaba.v1.WikiPageResponse.page:type_name -> calaba.v1.WikiPage
+	3,  // 15: calaba.v1.WikiPageContentResponse.page:type_name -> calaba.v1.WikiPage
+	3,  // 16: calaba.v1.WikiPathResponse.pages:type_name -> calaba.v1.WikiPage
+	13, // 17: calaba.v1.WikiPageInfoResponse.pages:type_name -> calaba.v1.WikiPageInfo
+	4,  // 18: calaba.v1.WikiPermissionsResponse.entries:type_name -> calaba.v1.WikiPermissionEntry
+	4,  // 19: calaba.v1.UpdateWikiPermissionsRequest.entries:type_name -> calaba.v1.WikiPermissionEntry
+	35, // 20: calaba.v1.CreateWikiLinkRequest.expires_at:type_name -> google.protobuf.Timestamp
+	2,  // 21: calaba.v1.WikiLinkResponse.link:type_name -> calaba.v1.WikiLink
+	5,  // 22: calaba.v1.WikiVersionsResponse.versions:type_name -> calaba.v1.WikiVersion
+	6,  // 23: calaba.v1.WikiActivityPage.activities:type_name -> calaba.v1.WikiActivity
+	35, // 24: calaba.v1.PublicWikiPage.updated_at:type_name -> google.protobuf.Timestamp
+	23, // 25: calaba.v1.PublicWikiPage.children:type_name -> calaba.v1.PublicWikiPageRef
+	35, // 26: calaba.v1.PublicWikiPage.expires_at:type_name -> google.protobuf.Timestamp
+	4,  // 27: calaba.v1.WikiAccessLevel.overrides:type_name -> calaba.v1.WikiPermissionEntry
+	25, // 28: calaba.v1.WikiAccessLevels.levels:type_name -> calaba.v1.WikiAccessLevel
+	3,  // 29: calaba.v1.WikiPageUpsert.page:type_name -> calaba.v1.WikiPage
+	25, // 30: calaba.v1.WikiPageUpsert.access:type_name -> calaba.v1.WikiAccessLevel
+	25, // 31: calaba.v1.WikiPageUpsert.access_before:type_name -> calaba.v1.WikiAccessLevel
+	25, // 32: calaba.v1.WikiPageRemove.access:type_name -> calaba.v1.WikiAccessLevel
+	35, // 33: calaba.v1.WikiSubscriber.created_at:type_name -> google.protobuf.Timestamp
+	29, // 34: calaba.v1.WikiSubscribersResponse.subscribers:type_name -> calaba.v1.WikiSubscriber
+	1,  // 35: calaba.v1.WikiNoticeEntry.kind:type_name -> calaba.v1.WikiNoticeKind
+	35, // 36: calaba.v1.WikiNoticeEntry.created_at:type_name -> google.protobuf.Timestamp
+	31, // 37: calaba.v1.ListWikiNoticesResponse.entries:type_name -> calaba.v1.WikiNoticeEntry
+	25, // 38: calaba.v1.WikiPageSubscribersUpdate.access:type_name -> calaba.v1.WikiAccessLevel
+	31, // 39: calaba.v1.WikiPageNotice.entry:type_name -> calaba.v1.WikiNoticeEntry
+	40, // [40:40] is the sub-list for method output_type
+	40, // [40:40] is the sub-list for method input_type
+	40, // [40:40] is the sub-list for extension type_name
+	40, // [40:40] is the sub-list for extension extendee
+	0,  // [0:40] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_wiki_proto_init() }
@@ -2317,8 +2805,8 @@ func file_calaba_v1_wiki_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_wiki_proto_rawDesc), len(file_calaba_v1_wiki_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   27,
+			NumEnums:      2,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -11018,9 +11018,10 @@ func (x *ListTaskNoticesResponse) GetNextBefore() string {
 // leaves the inbox and «Недавние» alike (until the next notice about it).
 type InboxDismiss struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	MessageIds    []string               `protobuf:"bytes,1,rep,name=message_ids,json=messageIds,proto3" json:"message_ids,omitempty"` // chat mentions: the message ids
-	NoticeIds     []string               `protobuf:"bytes,2,rep,name=notice_ids,json=noticeIds,proto3" json:"notice_ids,omitempty"`    // task notices: TaskNoticeEntry.id
-	TaskIds       []string               `protobuf:"bytes,3,rep,name=task_ids,json=taskIds,proto3" json:"task_ids,omitempty"`          // «Недавние» rows: the task ids
+	MessageIds    []string               `protobuf:"bytes,1,rep,name=message_ids,json=messageIds,proto3" json:"message_ids,omitempty"`            // chat mentions: the message ids
+	NoticeIds     []string               `protobuf:"bytes,2,rep,name=notice_ids,json=noticeIds,proto3" json:"notice_ids,omitempty"`               // task notices: TaskNoticeEntry.id
+	TaskIds       []string               `protobuf:"bytes,3,rep,name=task_ids,json=taskIds,proto3" json:"task_ids,omitempty"`                     // «Недавние» rows: the task ids
+	WikiNoticeIds []string               `protobuf:"bytes,4,rep,name=wiki_notice_ids,json=wikiNoticeIds,proto3" json:"wiki_notice_ids,omitempty"` // wiki notices: WikiNoticeEntry.id (CBF-303)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11076,15 +11077,25 @@ func (x *InboxDismiss) GetTaskIds() []string {
 	return nil
 }
 
+func (x *InboxDismiss) GetWikiNoticeIds() []string {
+	if x != nil {
+		return x.WikiNoticeIds
+	}
+	return nil
+}
+
 // «Прочитать всё» of the task inbox (ADR-0176). Body of POST /api/me/inbox/read: the caller's
 // unread tasks among task_ids (up to 100), or all of them with all (up to 1000 a call, closed
 // and archived ones too), become read (task_subscribers.seen_at = now(); only the caller's own
 // rows, unknown or foreign ids are ignored). The response and the INBOX_READ event to the
 // caller's own sessions carry the task ids that were unread (all is then false).
 type InboxRead struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TaskIds       []string               `protobuf:"bytes,1,rep,name=task_ids,json=taskIds,proto3" json:"task_ids,omitempty"`
-	All           bool                   `protobuf:"varint,2,opt,name=all,proto3" json:"all,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	TaskIds []string               `protobuf:"bytes,1,rep,name=task_ids,json=taskIds,proto3" json:"task_ids,omitempty"`
+	All     bool                   `protobuf:"varint,2,opt,name=all,proto3" json:"all,omitempty"`
+	// With all: the wiki pages whose notices became read too (wiki_page_subscribers.seen_at,
+	// CBF-303); the same pages go to the caller's sessions in INBOX_READ.
+	WikiPageIds   []string `protobuf:"bytes,3,rep,name=wiki_page_ids,json=wikiPageIds,proto3" json:"wiki_page_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11131,6 +11142,13 @@ func (x *InboxRead) GetAll() bool {
 		return x.All
 	}
 	return false
+}
+
+func (x *InboxRead) GetWikiPageIds() []string {
+	if x != nil {
+		return x.WikiPageIds
+	}
+	return nil
 }
 
 // The task was archived (purged false) or deleted with its board.
@@ -13672,16 +13690,18 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\aentries\x18\x01 \x03(\v2\x1a.calaba.v1.TaskNoticeEntryR\aentries\x12\x19\n" +
 	"\bhas_more\x18\x02 \x01(\bR\ahasMore\x12\x1f\n" +
 	"\vnext_before\x18\x03 \x01(\tR\n" +
-	"nextBefore\"i\n" +
+	"nextBefore\"\x91\x01\n" +
 	"\fInboxDismiss\x12\x1f\n" +
 	"\vmessage_ids\x18\x01 \x03(\tR\n" +
 	"messageIds\x12\x1d\n" +
 	"\n" +
 	"notice_ids\x18\x02 \x03(\tR\tnoticeIds\x12\x19\n" +
-	"\btask_ids\x18\x03 \x03(\tR\ataskIds\"8\n" +
+	"\btask_ids\x18\x03 \x03(\tR\ataskIds\x12&\n" +
+	"\x0fwiki_notice_ids\x18\x04 \x03(\tR\rwikiNoticeIds\"\\\n" +
 	"\tInboxRead\x12\x19\n" +
 	"\btask_ids\x18\x01 \x03(\tR\ataskIds\x12\x10\n" +
-	"\x03all\x18\x02 \x01(\bR\x03all\"{\n" +
+	"\x03all\x18\x02 \x01(\bR\x03all\x12\"\n" +
+	"\rwiki_page_ids\x18\x03 \x03(\tR\vwikiPageIds\"{\n" +
 	"\n" +
 	"TaskDelete\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x19\n" +

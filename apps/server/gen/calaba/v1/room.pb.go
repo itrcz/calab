@@ -911,7 +911,11 @@ type WorkspaceNotificationSettings struct {
 	MutedUntil  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=muted_until,json=mutedUntil,proto3" json:"muted_until,omitempty"`       // unset = not muted; in the past = no longer muted
 	// Task notifications of the workspace's boards (ADR-0042 §4, «Задачи»): ALL (default) |
 	// MENTIONS (assigned to me, @me) | NONE. The workspace mute silences them too.
-	TaskLevel     NotificationLevel `protobuf:"varint,4,opt,name=task_level,json=taskLevel,proto3,enum=calaba.v1.NotificationLevel" json:"task_level,omitempty"`
+	TaskLevel NotificationLevel `protobuf:"varint,4,opt,name=task_level,json=taskLevel,proto3,enum=calaba.v1.NotificationLevel" json:"task_level,omitempty"`
+	// Wiki change notices of the workspace (CBF-303, «Вики»): ALL (default) — page changes of the
+	// subscribed pages and «вас подписали»; MENTIONS — only «вас подписали»; NONE. The workspace
+	// mute silences them too.
+	WikiLevel     NotificationLevel `protobuf:"varint,5,opt,name=wiki_level,json=wikiLevel,proto3,enum=calaba.v1.NotificationLevel" json:"wiki_level,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -974,6 +978,13 @@ func (x *WorkspaceNotificationSettings) GetTaskLevel() NotificationLevel {
 	return NotificationLevel_NOTIFICATION_LEVEL_UNSPECIFIED
 }
 
+func (x *WorkspaceNotificationSettings) GetWikiLevel() NotificationLevel {
+	if x != nil {
+		return x.WikiLevel
+	}
+	return NotificationLevel_NOTIFICATION_LEVEL_UNSPECIFIED
+}
+
 // PUT /api/workspaces/{id}/notifications (member). Replaces the caller's settings for the
 // workspace; level MENTIONS (or UNSPECIFIED) without muted_until resets to the default.
 // INHERIT is rejected (422).
@@ -982,7 +993,9 @@ type UpdateWorkspaceNotificationSettingsRequest struct {
 	Level      NotificationLevel      `protobuf:"varint,1,opt,name=level,proto3,enum=calaba.v1.NotificationLevel" json:"level,omitempty"`
 	MutedUntil *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=muted_until,json=mutedUntil,proto3" json:"muted_until,omitempty"` // at most 1 year ahead
 	// ALL | MENTIONS | NONE; unset = keep the stored task level (older clients).
-	TaskLevel     *NotificationLevel `protobuf:"varint,3,opt,name=task_level,json=taskLevel,proto3,enum=calaba.v1.NotificationLevel,oneof" json:"task_level,omitempty"`
+	TaskLevel *NotificationLevel `protobuf:"varint,3,opt,name=task_level,json=taskLevel,proto3,enum=calaba.v1.NotificationLevel,oneof" json:"task_level,omitempty"`
+	// ALL | MENTIONS | NONE; unset = keep the stored wiki level (older clients).
+	WikiLevel     *NotificationLevel `protobuf:"varint,4,opt,name=wiki_level,json=wikiLevel,proto3,enum=calaba.v1.NotificationLevel,oneof" json:"wiki_level,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1034,6 +1047,13 @@ func (x *UpdateWorkspaceNotificationSettingsRequest) GetMutedUntil() *timestampp
 func (x *UpdateWorkspaceNotificationSettingsRequest) GetTaskLevel() NotificationLevel {
 	if x != nil && x.TaskLevel != nil {
 		return *x.TaskLevel
+	}
+	return NotificationLevel_NOTIFICATION_LEVEL_UNSPECIFIED
+}
+
+func (x *UpdateWorkspaceNotificationSettingsRequest) GetWikiLevel() NotificationLevel {
+	if x != nil && x.WikiLevel != nil {
+		return *x.WikiLevel
 	}
 	return NotificationLevel_NOTIFICATION_LEVEL_UNSPECIFIED
 }
@@ -2585,21 +2605,26 @@ const file_calaba_v1_room_proto_rawDesc = "" +
 	"\vmuted_until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"mutedUntil\"i\n" +
 	"&UpdateRoomNotificationSettingsResponse\x12?\n" +
-	"\bsettings\x18\x01 \x01(\v2#.calaba.v1.RoomNotificationSettingsR\bsettings\"\xf0\x01\n" +
+	"\bsettings\x18\x01 \x01(\v2#.calaba.v1.RoomNotificationSettingsR\bsettings\"\xad\x02\n" +
 	"\x1dWorkspaceNotificationSettings\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x122\n" +
 	"\x05level\x18\x02 \x01(\x0e2\x1c.calaba.v1.NotificationLevelR\x05level\x12;\n" +
 	"\vmuted_until\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"mutedUntil\x12;\n" +
 	"\n" +
-	"task_level\x18\x04 \x01(\x0e2\x1c.calaba.v1.NotificationLevelR\ttaskLevel\"\xee\x01\n" +
+	"task_level\x18\x04 \x01(\x0e2\x1c.calaba.v1.NotificationLevelR\ttaskLevel\x12;\n" +
+	"\n" +
+	"wiki_level\x18\x05 \x01(\x0e2\x1c.calaba.v1.NotificationLevelR\twikiLevel\"\xbf\x02\n" +
 	"*UpdateWorkspaceNotificationSettingsRequest\x122\n" +
 	"\x05level\x18\x01 \x01(\x0e2\x1c.calaba.v1.NotificationLevelR\x05level\x12;\n" +
 	"\vmuted_until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"mutedUntil\x12@\n" +
 	"\n" +
-	"task_level\x18\x03 \x01(\x0e2\x1c.calaba.v1.NotificationLevelH\x00R\ttaskLevel\x88\x01\x01B\r\n" +
-	"\v_task_level\"s\n" +
+	"task_level\x18\x03 \x01(\x0e2\x1c.calaba.v1.NotificationLevelH\x00R\ttaskLevel\x88\x01\x01\x12@\n" +
+	"\n" +
+	"wiki_level\x18\x04 \x01(\x0e2\x1c.calaba.v1.NotificationLevelH\x01R\twikiLevel\x88\x01\x01B\r\n" +
+	"\v_task_levelB\r\n" +
+	"\v_wiki_level\"s\n" +
 	"+UpdateWorkspaceNotificationSettingsResponse\x12D\n" +
 	"\bsettings\x18\x01 \x01(\v2(.calaba.v1.WorkspaceNotificationSettingsR\bsettings\"q\n" +
 	"\fRoomCategory\x12\x0e\n" +
@@ -2840,38 +2865,40 @@ var file_calaba_v1_room_proto_depIdxs = []int32{
 	4,  // 17: calaba.v1.WorkspaceNotificationSettings.level:type_name -> calaba.v1.NotificationLevel
 	39, // 18: calaba.v1.WorkspaceNotificationSettings.muted_until:type_name -> google.protobuf.Timestamp
 	4,  // 19: calaba.v1.WorkspaceNotificationSettings.task_level:type_name -> calaba.v1.NotificationLevel
-	4,  // 20: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.level:type_name -> calaba.v1.NotificationLevel
-	39, // 21: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.muted_until:type_name -> google.protobuf.Timestamp
-	4,  // 22: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.task_level:type_name -> calaba.v1.NotificationLevel
-	11, // 23: calaba.v1.UpdateWorkspaceNotificationSettingsResponse.settings:type_name -> calaba.v1.WorkspaceNotificationSettings
-	14, // 24: calaba.v1.CreateCategoryResponse.category:type_name -> calaba.v1.RoomCategory
-	14, // 25: calaba.v1.ListCategoriesResponse.categories:type_name -> calaba.v1.RoomCategory
-	14, // 26: calaba.v1.UpdateCategoryResponse.category:type_name -> calaba.v1.RoomCategory
-	35, // 27: calaba.v1.SetRoomOrderRequest.rooms:type_name -> calaba.v1.SetRoomOrderRequest.RoomPosition
-	36, // 28: calaba.v1.SetRoomOrderRequest.categories:type_name -> calaba.v1.SetRoomOrderRequest.CategoryPosition
-	7,  // 29: calaba.v1.SetRoomOrderResponse.rooms:type_name -> calaba.v1.Room
-	14, // 30: calaba.v1.SetRoomOrderResponse.categories:type_name -> calaba.v1.RoomCategory
-	0,  // 31: calaba.v1.CreateRoomRequest.type:type_name -> calaba.v1.RoomType
-	6,  // 32: calaba.v1.CreateRoomRequest.media_override:type_name -> calaba.v1.RoomMediaOverride
-	7,  // 33: calaba.v1.CreateRoomResponse.room:type_name -> calaba.v1.Room
-	7,  // 34: calaba.v1.ListRoomsResponse.rooms:type_name -> calaba.v1.Room
-	7,  // 35: calaba.v1.GetRoomResponse.room:type_name -> calaba.v1.Room
-	6,  // 36: calaba.v1.UpdateRoomRequest.media_override:type_name -> calaba.v1.RoomMediaOverride
-	39, // 37: calaba.v1.UpdateRoomRequest.expires_at:type_name -> google.protobuf.Timestamp
-	3,  // 38: calaba.v1.UpdateRoomRequest.continuous_recording:type_name -> calaba.v1.RecordingSetting
-	3,  // 39: calaba.v1.UpdateRoomRequest.meeting_autorecord:type_name -> calaba.v1.RecordingSetting
-	7,  // 40: calaba.v1.UpdateRoomResponse.room:type_name -> calaba.v1.Room
-	5,  // 41: calaba.v1.SetRoomPermissionsRequest.overrides:type_name -> calaba.v1.RoomPermissionOverride
-	7,  // 42: calaba.v1.SetRoomPermissionsResponse.room:type_name -> calaba.v1.Room
-	7,  // 43: calaba.v1.RestoreTempRoomResponse.room:type_name -> calaba.v1.Room
-	7,  // 44: calaba.v1.MakeRoomPermanentResponse.room:type_name -> calaba.v1.Room
-	7,  // 45: calaba.v1.TempRoomResponse.room:type_name -> calaba.v1.Room
-	40, // 46: calaba.v1.TempRoomResponse.event:type_name -> calaba.v1.CalendarEvent
-	47, // [47:47] is the sub-list for method output_type
-	47, // [47:47] is the sub-list for method input_type
-	47, // [47:47] is the sub-list for extension type_name
-	47, // [47:47] is the sub-list for extension extendee
-	0,  // [0:47] is the sub-list for field type_name
+	4,  // 20: calaba.v1.WorkspaceNotificationSettings.wiki_level:type_name -> calaba.v1.NotificationLevel
+	4,  // 21: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.level:type_name -> calaba.v1.NotificationLevel
+	39, // 22: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.muted_until:type_name -> google.protobuf.Timestamp
+	4,  // 23: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.task_level:type_name -> calaba.v1.NotificationLevel
+	4,  // 24: calaba.v1.UpdateWorkspaceNotificationSettingsRequest.wiki_level:type_name -> calaba.v1.NotificationLevel
+	11, // 25: calaba.v1.UpdateWorkspaceNotificationSettingsResponse.settings:type_name -> calaba.v1.WorkspaceNotificationSettings
+	14, // 26: calaba.v1.CreateCategoryResponse.category:type_name -> calaba.v1.RoomCategory
+	14, // 27: calaba.v1.ListCategoriesResponse.categories:type_name -> calaba.v1.RoomCategory
+	14, // 28: calaba.v1.UpdateCategoryResponse.category:type_name -> calaba.v1.RoomCategory
+	35, // 29: calaba.v1.SetRoomOrderRequest.rooms:type_name -> calaba.v1.SetRoomOrderRequest.RoomPosition
+	36, // 30: calaba.v1.SetRoomOrderRequest.categories:type_name -> calaba.v1.SetRoomOrderRequest.CategoryPosition
+	7,  // 31: calaba.v1.SetRoomOrderResponse.rooms:type_name -> calaba.v1.Room
+	14, // 32: calaba.v1.SetRoomOrderResponse.categories:type_name -> calaba.v1.RoomCategory
+	0,  // 33: calaba.v1.CreateRoomRequest.type:type_name -> calaba.v1.RoomType
+	6,  // 34: calaba.v1.CreateRoomRequest.media_override:type_name -> calaba.v1.RoomMediaOverride
+	7,  // 35: calaba.v1.CreateRoomResponse.room:type_name -> calaba.v1.Room
+	7,  // 36: calaba.v1.ListRoomsResponse.rooms:type_name -> calaba.v1.Room
+	7,  // 37: calaba.v1.GetRoomResponse.room:type_name -> calaba.v1.Room
+	6,  // 38: calaba.v1.UpdateRoomRequest.media_override:type_name -> calaba.v1.RoomMediaOverride
+	39, // 39: calaba.v1.UpdateRoomRequest.expires_at:type_name -> google.protobuf.Timestamp
+	3,  // 40: calaba.v1.UpdateRoomRequest.continuous_recording:type_name -> calaba.v1.RecordingSetting
+	3,  // 41: calaba.v1.UpdateRoomRequest.meeting_autorecord:type_name -> calaba.v1.RecordingSetting
+	7,  // 42: calaba.v1.UpdateRoomResponse.room:type_name -> calaba.v1.Room
+	5,  // 43: calaba.v1.SetRoomPermissionsRequest.overrides:type_name -> calaba.v1.RoomPermissionOverride
+	7,  // 44: calaba.v1.SetRoomPermissionsResponse.room:type_name -> calaba.v1.Room
+	7,  // 45: calaba.v1.RestoreTempRoomResponse.room:type_name -> calaba.v1.Room
+	7,  // 46: calaba.v1.MakeRoomPermanentResponse.room:type_name -> calaba.v1.Room
+	7,  // 47: calaba.v1.TempRoomResponse.room:type_name -> calaba.v1.Room
+	40, // 48: calaba.v1.TempRoomResponse.event:type_name -> calaba.v1.CalendarEvent
+	49, // [49:49] is the sub-list for method output_type
+	49, // [49:49] is the sub-list for method input_type
+	49, // [49:49] is the sub-list for extension type_name
+	49, // [49:49] is the sub-list for extension extendee
+	0,  // [0:49] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_room_proto_init() }

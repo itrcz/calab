@@ -240,6 +240,7 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/me/sessions":                                                scopeGlobal,
 	"GET /api/me/sticker-packs":                                           scopeAggregate,
 	"GET /api/me/task-notices":                                            scopeAggregate,
+	"GET /api/me/wiki-notices":                                            scopeAggregate, // CBF-303
 	"GET /api/me/tasks":                                                   scopeAggregate,
 	"GET /api/search":                                                     scopeAggregate,
 	"GET /api/messages/{id}/reactions/{emoji}":                            scopeMessage,
@@ -652,10 +653,15 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/wiki/pages/{id}/versions":          scopeWikiPage,
 	"GET /api/wiki/pages/{id}/versions/{vid}":    scopeWikiPage,
 	"POST /api/wiki/pages/{id}/files":            scopeWikiPage,
-	"GET /api/wiki/pages/{id}/sync":              scopePublic,
-	"GET /api/public/wiki/{code}":                scopePublic,
-	"GET /api/public/wiki/{code}/state":          scopePublic,
-	"GET /api/public/wiki/{code}/files/{fileId}": scopePublic,
+	// CBF-303: the page's subscriptions and its read mark.
+	"GET /api/wiki/pages/{id}/subscribers":          scopeWikiPage,
+	"PUT /api/wiki/pages/{id}/subscribers/{uid}":    scopeWikiPage,
+	"DELETE /api/wiki/pages/{id}/subscribers/{uid}": scopeWikiPage,
+	"PUT /api/wiki/pages/{id}/read":                 scopeWikiPage,
+	"GET /api/wiki/pages/{id}/sync":                 scopePublic,
+	"GET /api/public/wiki/{code}":                   scopePublic,
+	"GET /api/public/wiki/{code}/state":             scopePublic,
+	"GET /api/public/wiki/{code}/files/{fileId}":    scopePublic,
 	// Canvas (ADR-0126 §7). The sync socket authenticates in-band like the Wiki's.
 	"GET /api/workspaces/{id}/canvas/items":        scopeWorkspace,
 	"POST /api/workspaces/{id}/canvas/items":       scopeWorkspace,

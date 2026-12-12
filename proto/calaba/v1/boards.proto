@@ -1868,6 +1868,7 @@ message InboxDismiss {
   repeated string message_ids = 1; // chat mentions: the message ids
   repeated string notice_ids = 2;  // task notices: TaskNoticeEntry.id
   repeated string task_ids = 3;    // «Недавние» rows: the task ids
+  repeated string wiki_notice_ids = 4; // wiki notices: WikiNoticeEntry.id (CBF-303)
 }
 
 // «Прочитать всё» of the task inbox (ADR-0176). Body of POST /api/me/inbox/read: the caller's
@@ -1878,6 +1879,9 @@ message InboxDismiss {
 message InboxRead {
   repeated string task_ids = 1;
   bool all = 2;
+  // With all: the wiki pages whose notices became read too (wiki_page_subscribers.seen_at,
+  // CBF-303); the same pages go to the caller's sessions in INBOX_READ.
+  repeated string wiki_page_ids = 3;
 }
 
 enum TaskNoticeKind {

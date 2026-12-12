@@ -391,6 +391,12 @@ message DispatchEvent {
     // CBF-293: the documents of a project changed (the whole list); to whoever sees the board,
     // each recipient's rows filtered by WIKI_VIEW on the page (routeBoards).
     BoardProjectDocumentsUpdate board_project_documents_update = 131;
+    // CBF-303: the subscribers of a wiki page changed; workspace channel, routed per recipient
+    // like the Wiki's other events (WIKI_VIEW on the page).
+    WikiPageSubscribersUpdate wiki_page_subscribers_update = 132;
+    // CBF-303: a wiki notice (the page changed / was deleted / the recipient was subscribed);
+    // the recipient's user channel only, like a task notice.
+    WikiPageNotice wiki_page_notice = 133;
   }
 }
 

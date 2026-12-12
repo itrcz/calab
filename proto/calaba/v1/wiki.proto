@@ -287,3 +287,65 @@ message WikiPageRemove {
   // it gets the event).
   repeated WikiAccessLevel access = 4;
 }
+
+// ---- subscriptions and change notices (CBF-303) ----
+
+// One subscriber of a page (wiki_page_subscribers): who reads its change notices.
+message WikiSubscriber {
+  string user_id = 1;
+  string added_by = 2; // who subscribed them; empty after the account is gone or the self-subscribe
+  google.protobuf.Timestamp created_at = 3;
+}
+
+// GET /api/wiki/pages/{id}/subscribers (WIKI_VIEW on the page): the subscribers, oldest first.
+message WikiSubscribersResponse {
+  repeated WikiSubscriber subscribers = 1;
+}
+
+// PUT /api/wiki/pages/{id}/subscribers/{uid} — subscribe uid (oneself or a member who sees the
+// page); DELETE unsubscribes (oneself always, someone else with the owner's / WIKI_MANAGE rights).
+// At most 50 subscribers a page (409 beyond).
+
+// What happened to a page the recipient subscribed to (wiki_notice_log).
+enum WikiNoticeKind {
+  WIKI_NOTICE_KIND_UNSPECIFIED = 0;
+  WIKI_NOTICE_KIND_CHANGED = 1;    // the content changed (the quiet window after the edits closed)
+  WIKI_NOTICE_KIND_DELETED = 2;    // deleted forever
+  WIKI_NOTICE_KIND_SUBSCRIBED = 3; // the recipient was subscribed by someone else
+}
+
+// One entry of the wiki notice history, as the inbox lists it (like TaskNoticeEntry).
+message WikiNoticeEntry {
+  string id = 1;
+  string workspace_id = 2;
+  string page_id = 3; // the page as it was; a deleted page is gone, the title stays
+  string page_title = 4;
+  WikiNoticeKind kind = 5;
+  string actor_id = 6; // who changed / deleted / subscribed; empty for the sweep
+  google.protobuf.Timestamp created_at = 7;
+  bool unread = 8;
+}
+
+// GET /api/me/wiki-notices?before=&limit=&unread=1 — the caller's wiki notices, newest first,
+// of pages the caller still sees (a deleted page's DELETED entry stays: nothing to check).
+message ListWikiNoticesResponse {
+  repeated WikiNoticeEntry entries = 1;
+  string next_before = 2; // the last scanned row, not the last listed one (like task notices)
+  bool has_more = 3;
+}
+
+// WIKI_PAGE_SUBSCRIBERS_UPDATE: the subscribers of a page changed (subscribed, unsubscribed, the
+// 50 cap). To members with WIKI_VIEW on the page, like WIKI_PAGE_UPSERT.
+message WikiPageSubscribersUpdate {
+  string workspace_id = 1;
+  string page_id = 2;
+  repeated string subscriber_ids = 3; // user ids, oldest subscription first
+  // Server-internal routing, always empty for clients: the page's access chain.
+  repeated WikiAccessLevel access = 4;
+}
+
+// WIKI_PAGE_NOTICE: one wiki notice to its recipient (their user channel only, like a task
+// notice): the same entry GET /api/me/wiki-notices lists.
+message WikiPageNotice {
+  WikiNoticeEntry entry = 1;
+}

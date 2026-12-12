@@ -54,6 +54,11 @@ func TestWikiEventsPerRecipient(t *testing.T) {
 						t.Fatal("access chain leaked to a client")
 					}
 					out[s.user] += "R"
+				case *v1.DispatchEvent_WikiPageSubscribersUpdate:
+					if len(x.WikiPageSubscribersUpdate.GetAccess()) > 0 {
+						t.Fatal("access chain leaked to a client")
+					}
+					out[s.user] += "S"
 				}
 			}
 		}
@@ -83,6 +88,14 @@ func TestWikiEventsPerRecipient(t *testing.T) {
 	check("deleted forever", deliver(&v1.DispatchEvent{Event: &v1.DispatchEvent_WikiPageRemove{WikiPageRemove: &v1.WikiPageRemove{
 		WorkspaceId: wid.String(), PageId: page.GetId(), Access: wikiacl.Levels(closed)}}}),
 		map[uuid.UUID]string{alice: "R", guest: "R"})
+	// CBF-303: the subscribers of a page reach its viewers only, the chain stripped.
+	subs := func(chain []perm.TreeNode) *v1.DispatchEvent {
+		return &v1.DispatchEvent{Event: &v1.DispatchEvent_WikiPageSubscribersUpdate{WikiPageSubscribersUpdate: &v1.WikiPageSubscribersUpdate{
+			WorkspaceId: wid.String(), PageId: page.GetId(), SubscriberIds: []string{alice.String()},
+			Access: wikiacl.Levels(chain)}}}
+	}
+	check("subscribers of an open page", deliver(subs(open)), map[uuid.UUID]string{alice: "S", bob: "S", admin: "S", bot: "S"})
+	check("subscribers of a restricted page", deliver(subs(closed)), map[uuid.UUID]string{alice: "S", guest: "S"})
 	if h.routeWiki(st, wid, uuid.New(), nil, &v1.DispatchEvent{Event: &v1.DispatchEvent_BoardDelete{}}) {
 		t.Fatal("a board event taken as a wiki event")
 	}
