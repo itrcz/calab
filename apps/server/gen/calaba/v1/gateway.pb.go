@@ -3204,13 +3204,13 @@ type DispatchEvent_BoardProjectDocumentsUpdate struct {
 type DispatchEvent_WikiPageSubscribersUpdate struct {
 	// CBF-303: the subscribers of a wiki page changed; workspace channel, routed per recipient
 	// like the Wiki's other events (WIKI_VIEW on the page).
-	WikiPageSubscribersUpdate *WikiPageSubscribersUpdate `protobuf:"bytes,132,opt,name=wiki_page_subscribers_update,json=wikiPageSubscribersUpdate,proto3,oneof"`
+	WikiPageSubscribersUpdate *WikiPageSubscribersUpdate `protobuf:"bytes,134,opt,name=wiki_page_subscribers_update,json=wikiPageSubscribersUpdate,proto3,oneof"`
 }
 
 type DispatchEvent_WikiPageNotice struct {
 	// CBF-303: a wiki notice (the page changed / was deleted / the recipient was subscribed);
 	// the recipient's user channel only, like a task notice.
-	WikiPageNotice *WikiPageNotice `protobuf:"bytes,133,opt,name=wiki_page_notice,json=wikiPageNotice,proto3,oneof"`
+	WikiPageNotice *WikiPageNotice `protobuf:"bytes,135,opt,name=wiki_page_notice,json=wikiPageNotice,proto3,oneof"`
 }
 
 func (*DispatchEvent_Ready) isDispatchEvent_Event() {}
@@ -8259,8 +8259,8 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\x11room_conversation\x18\x81\x01 \x01(\v2\x1b.calaba.v1.RoomConversationH\x00R\x10roomConversation\x12k\n" +
 	"\x1dboard_project_favorite_update\x18\x82\x01 \x01(\v2%.calaba.v1.BoardProjectFavoriteUpdateH\x00R\x1aboardProjectFavoriteUpdate\x12n\n" +
 	"\x1eboard_project_documents_update\x18\x83\x01 \x01(\v2&.calaba.v1.BoardProjectDocumentsUpdateH\x00R\x1bboardProjectDocumentsUpdate\x12h\n" +
-	"\x1cwiki_page_subscribers_update\x18\x84\x01 \x01(\v2$.calaba.v1.WikiPageSubscribersUpdateH\x00R\x19wikiPageSubscribersUpdate\x12F\n" +
-	"\x10wiki_page_notice\x18\x85\x01 \x01(\v2\x19.calaba.v1.WikiPageNoticeH\x00R\x0ewikiPageNoticeB\a\n" +
+	"\x1cwiki_page_subscribers_update\x18\x86\x01 \x01(\v2$.calaba.v1.WikiPageSubscribersUpdateH\x00R\x19wikiPageSubscribersUpdate\x12F\n" +
+	"\x10wiki_page_notice\x18\x87\x01 \x01(\v2\x19.calaba.v1.WikiPageNoticeH\x00R\x0ewikiPageNoticeB\a\n" +
 	"\x05event\"\xad\x01\n" +
 	"\x10BotWebhookUpdate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1e\n" +
