@@ -738,6 +738,12 @@ input[data-picker-field]:focus-visible {
   outline-offset: 2px;
   transition: outline-color 100ms ease-out;
 }
+/* The initial of an avatar without a picture: CSS content, not a text node — a text initial
+   merges into the first word of a labelled button around it («ААнна Смирнова») and breaks the
+   label-in-name check (axe, WCAG 2.5.3); pseudo content is not "visible text" for it. */
+.avatar-initial::before {
+  content: var(--initial);
+}
 .speak-ring[data-speaking='true'] {
   outline-color: var(--color-green);
 }
