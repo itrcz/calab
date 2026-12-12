@@ -403,7 +403,7 @@ export function seedSubtasks(mock: MockServer): void {
       description: '',
       statusId,
       priority: TaskPriority.NONE,
-      assignees: userId ? [{ userId, isLead: true }] : [],
+      assignees: userId ? [{ userId, isLead: true, note: '' }] : [],
       labelIds: [],
       startOn: '',
       dueOn: '',

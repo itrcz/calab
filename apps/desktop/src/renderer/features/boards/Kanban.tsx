@@ -72,7 +72,7 @@ export function Kanban({ boardId, workspaceId }: { boardId: string; workspaceId:
   // CBF-277: subtask cards are not drawn at all (they expand inside the parent card); a parent
   // whose subtask matches the filter stays for the subtask's sake. SUBTASKS off: plain cards.
   const noSubs = featureOn(disabled, BoardFeature.SUBTASKS);
-  const subParents = useBoards(useShallow((s) => matchingParents(s, boardId, prefs.filter, ctx)));
+  const subParents = useBoards(useShallow((s) => (noSubs ? matchingParents(s, boardId, prefs.filter, ctx) : NO_IDS)));
   // A non-manual view sort orders the columns: cards keep status drag, but no in-column reorder.
   const sort = sortOn(prefs.sort, disabled) ? prefs.sort : 'manual';
   const sorted = sort !== 'manual';

@@ -226,7 +226,9 @@ export const TaskCard = memo(function TaskCard({
         ) : null}
         {on(BoardFeature.APPROVALS) ? <ApprovalTag id={id} /> : null}
         {on(BoardFeature.SUBTASKS) && task.subtaskCount > 0 ? (
-          // CBF-277: the counter opens the subtasks' list inside the card (no subtask cards on the kanban).
+          // CBF-277: the counter opens the subtasks' list inside the card (no subtask cards on the
+          // kanban). It stays tappable inside the one-target card on a phone; a 20 px chip — the
+          // compact-target marker keeps the phone invariant quiet (docs/08 «Размеры контролов»).
           <button
             type="button"
             onClick={(e) => {
@@ -238,6 +240,7 @@ export const TaskCard = memo(function TaskCard({
             title={t('boards.subtaskProgress', { done: String(task.subtaskDone), total: String(task.subtaskCount) })}
             className={cx(chip, 'px-1.5 hover:bg-hover')}
             data-tap-live
+            data-allow-small-target
             data-testid="card-subtasks"
           >
             <GitFork className="size-3" aria-hidden />
@@ -293,7 +296,7 @@ const CardSubtasks = memo(function CardSubtasks({ id, boardId, workspaceId }: { 
   const ctx = useMatchCtx(boardId);
   if (kids.length === 0) return null;
   return (
-    <ul className="-mx-1 flex flex-col gap-px border-t border-line pb-0.5 pt-1" data-testid="card-subtasks" data-allow-small-target>
+    <ul className="-mx-1 flex flex-col gap-px border-t border-line pb-0.5 pt-1" data-testid="card-subtasks-list" data-allow-small-target>
       {kids.map((k) => (
         <CardSubtaskRow key={k} id={k} boardId={boardId} workspaceId={workspaceId} filter={filter} ctx={ctx} />
       ))}

@@ -5359,7 +5359,7 @@ test('boards-kanban', async ({ open, win, mock, shot }) => {
   await win.getByTestId('filter-values').getByRole('option', { name: /Вера/ }).click();
   await win.keyboard.press('Escape');
   await expect(win.getByTestId('filter-chip')).toHaveCount(1);
-  await expect(win.getByTestId('task-card')).toHaveCount(2); // CAL-2 (her task) and CAL-3 (kept by the subtask)
+  await expect(win.getByTestId('task-card')).toHaveCount(2); // CAL-4 (her task) and CAL-3 (kept by the subtask)
   await expect(cal3.getByTestId('card-subtasks-list').getByTestId('card-subtask')).toHaveCount(3);
   await expect(cal3.getByTestId('card-subtasks-list').getByTestId('card-subtask').filter({ hasText: 'Собрать логи' })).toHaveAttribute('data-matched', 'true');
   await win.mouse.move(0, 0);
