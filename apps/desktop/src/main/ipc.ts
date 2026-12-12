@@ -40,6 +40,8 @@ import {
 import { apiSession, apiTransportWake } from './apiTransport';
 import { parseOverlayEvent, parseOverlayTarget } from '../shared/annot';
 import { closeOverlay, closeOverlayWith, openOverlay, refitOverlay, sendOverlay } from './annotOverlay';
+import { parseFrameTarget } from '../shared/screenFrame';
+import { closeFrameOverlay, closeFrameOverlayWith, frameOverlayStatus, openFrameOverlay, refitFrameOverlay } from './screenFrameOverlay';
 import { captureFlow, listSources, requestScreenAccess, screenAccess, selectSource, systemAudioSupport } from './capture';
 import { parseThumbRequest } from '../shared/captureThumb';
 import { extraStartHosts, parseCheckoutStart } from './checkoutPolicy';
@@ -445,6 +447,14 @@ export function registerIpc(): void {
   handle(IPC.annotOverlayClose, () => closeOverlay());
   screen.on('display-metrics-changed', refitOverlay);
   screen.on('display-removed', refitOverlay);
+  handle(IPC.frameOverlayShow, (e, target) => {
+    closeFrameOverlayWith(e.sender);
+    return openFrameOverlay(parseFrameTarget(target));
+  });
+  handle(IPC.frameOverlayHide, () => closeFrameOverlay());
+  handle(IPC.frameOverlayStatus, () => frameOverlayStatus());
+  screen.on('display-metrics-changed', refitFrameOverlay);
+  screen.on('display-removed', refitFrameOverlay);
   handle(IPC.captureSelectSource, (e, sel) => selectSource(e.sender, parseSelection(sel)));
   handle(IPC.pttSetBinding, (e, b) => setBinding(e.sender, parseBinding(b)));
   handle(IPC.pttCaptureNext, (e, id) => captureNext(e.sender, parseCaptureId(id)));
