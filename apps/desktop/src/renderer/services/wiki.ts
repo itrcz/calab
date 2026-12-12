@@ -1,12 +1,15 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
+import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import {
   CreateWikiLinkRequestSchema,
   CreateWikiPageRequestSchema,
   EmptyWikiTrashResponseSchema,
   ListWikiPagesResponseSchema,
+  ListWikiTemplatesResponseSchema,
   PresenceStatus,
   SearchType,
+  SetWikiPageTemplateRequestSchema,
   UpdateWikiPageRequestSchema,
   UpdateWikiPermissionsRequestSchema,
   UploadFileResponseSchema,
@@ -18,15 +21,18 @@ import {
   WikiPermissionsResponseSchema,
   WikiSettingsSchema,
   WikiSubscribersResponseSchema,
+  WikiTemplateSchema,
   WikiVersionsResponseSchema,
   type FileMeta,
   type WikiLinkResponse,
+  type ListWikiTemplatesResponse,
   type WikiPage,
   type WikiPageNotice,
   type WikiPageRemove,
   type WikiPageSubscribersUpdate,
   type WikiPageUpsert,
   type WikiPermissionsResponse,
+  type WikiTemplate,
   type WikiVersionsResponse,
 } from '@calaba/protocol';
 import { confirmAction } from '../components/Confirm';
@@ -43,6 +49,7 @@ import { memberName } from '../stores/workspaces';
 import { prefs } from '../stores/prefs';
 import { voiceQuery, type VoiceMeta } from '../lib/voiceNote';
 import { useWiki } from '../stores/wiki';
+import { useWikiTemplates } from '../stores/wikiTemplates';
 import { pageOf, useWikiUi } from '../stores/wikiUi';
 import { toast, useToasts } from '../stores/toasts';
 import { useUi } from '../stores/ui';
@@ -75,7 +82,12 @@ export const wikiApi = {
     call('GET', `${W(ws)}/pages${qs({ parent: p.parent || undefined, trashed: p.trashed ? 1 : undefined, cursor: p.cursor })}`, ListWikiPagesResponseSchema),
   get: (id: string) => call('GET', P(id), WikiPageResponseSchema),
   path: (id: string) => call('GET', `${P(id)}/path`, WikiPathResponseSchema),
-  create: (ws: string, parentId: string, title: string, icon = '') => call('POST', `${W(ws)}/pages`, WikiPageResponseSchema, body(CreateWikiPageRequestSchema, { parentId, title, icon })),
+  create: (ws: string, parentId: string, title: string, icon = '', templateOf = '') =>
+    call('POST', `${W(ws)}/pages`, WikiPageResponseSchema, body(CreateWikiPageRequestSchema, { parentId, title, icon, templateOf })),
+  /** The workspace's live document templates (CBF-304): what creation offers. */
+  templates: (ws: string): Promise<ListWikiTemplatesResponse> => call('GET', `${W(ws)}/templates`, ListWikiTemplatesResponseSchema),
+  /** «Сделать шаблоном» / «Убрать из шаблонов» (WIKI_WRITE on the page). */
+  setTemplate: (id: string, template: boolean) => call('POST', `${P(id)}/template`, WikiPageResponseSchema, body(SetWikiPageTemplateRequestSchema, { template })),
   update: (id: string, init: MessageInitShape<typeof UpdateWikiPageRequestSchema>) => call('PATCH', P(id), WikiPageResponseSchema, body(UpdateWikiPageRequestSchema, init)),
   trash: (id: string) => call('POST', `${P(id)}/trash`, WikiPageResponseSchema),
   restore: (id: string) => call('POST', `${P(id)}/restore`, WikiPageResponseSchema),
@@ -386,6 +398,74 @@ export async function createPage(ws: string, parentId: string): Promise<void> {
     // 409 PLAN_LIMIT: the plan's page cap (Free 10, Team 50, Business 500) -> the plan toast.
     if (reportPlanError(e, ws)) return;
     fail(e, t('wiki.err.create'));
+  }
+}
+
+/**
+ * Creation from a template (CBF-304): the server copies the template's content into a new page;
+ * the client only names it («Копия …») and opens it for reading — the copy has its text, the
+ * title needs no focus. The parent's node expands like for any new page.
+ */
+export async function createPageFromTemplate(ws: string, parentId: string, tpl: WikiTemplate): Promise<void> {
+  const title = t('wiki.template.copyOf', { name: tpl.title || t('wiki.untitled') }).slice(0, 200);
+  try {
+    const r = await wikiApi.create(ws, parentId, title, '', tpl.id);
+    if (!r.page) return;
+    useWiki.getState().upsert(r.page);
+    if (parentId) useWikiUi.getState().setExpanded(parentId, true);
+    openWikiPage(ws, r.page.id);
+  } catch (e) {
+    if (reportPlanError(e, ws)) return;
+    fail(e, t('wiki.err.create'));
+  }
+}
+
+/** The workspace's templates for creation offers; reads once per burst, the store caches. */
+const templatesInflight = new Map<string, Promise<void>>();
+
+export function loadTemplates(ws: string): Promise<void> {
+  const running = templatesInflight.get(ws);
+  if (running) return running;
+  const st = useWikiTemplates.getState();
+  if (!st.load[ws]) st.setLoad(ws, 'loading');
+  const p = wikiApi
+    .templates(ws)
+    .then(
+      (r) => useWikiTemplates.getState().setList(ws, r.templates),
+      () => useWikiTemplates.getState().setLoad(ws, 'error'),
+    )
+    .finally(() => templatesInflight.delete(ws));
+  templatesInflight.set(ws, p);
+  return p;
+}
+
+/**
+ * «Сделать шаблоном» / «Убрать из шаблонов» (WIKI_WRITE on the page): the flag rides the page
+ * (the event updates everyone), the template list follows at once, the page leaves or re-enters
+ * the tree through applyUpsert. The 51st template (409 WIKI_TEMPLATE_LIMIT) has its own text.
+ */
+export async function setPageTemplate(id: string, template: boolean): Promise<void> {
+  const prev = useWiki.getState().pages[id];
+  if (!prev) return;
+  useWiki.getState().upsert({ ...prev, template });
+  try {
+    const r = await wikiApi.setTemplate(id, template);
+    if (r.page) {
+      useWiki.getState().upsert(r.page);
+      useWikiTemplates.getState().toggle(
+        r.page.workspaceId,
+        create(WikiTemplateSchema, { id: r.page.id, title: r.page.title, icon: r.page.icon, updatedAt: r.page.updatedAt }),
+        r.page.template,
+      );
+      toast.success(t(r.page.template ? 'wiki.template.made' : 'wiki.template.unmade', { name: r.page.title || t('wiki.untitled') }));
+    }
+  } catch (e) {
+    useWiki.getState().upsert(prev);
+    if (e instanceof ApiError && e.reason === 'WIKI_TEMPLATE_LIMIT') {
+      toast.error(t('wiki.template.limit'));
+      return;
+    }
+    fail(e, t('wiki.err.update'));
   }
 }
 

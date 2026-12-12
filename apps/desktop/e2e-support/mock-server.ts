@@ -174,6 +174,8 @@ import {
   UpdateWikiPageCommentRequestSchema,
   WikiPageCommentResponseSchema,
   ListWikiPagesResponseSchema,
+  ListWikiTemplatesResponseSchema,
+  SetWikiPageTemplateRequestSchema,
   PublicWikiPageSchema,
   PublicDiskFileSchema,
   PublicDiskFolderSchema,
@@ -10290,6 +10292,10 @@ class MockImpl {
     w.put({ workspaceId: ws, parentId: meetings.id, title: 'Ретро 14.01', ownerId: U.boris }, 'Что получилось, что нет.');
     const drafts = w.put({ workspaceId: ws, title: 'Черновики', icon: '📝', ownerId: U.anna, restricted: true }, 'Наброски.');
     w.perms.set(drafts.id, [create(WikiPermissionEntrySchema, { targetType: PermissionTargetType.USER, targetId: U.boris, allow: WIKI_BITS.VIEW | WIKI_BITS.WRITE })]);
+    // Document templates (CBF-304): ordinary pages with the flag — never tree rows, offered at
+    // creation. «Протокол встречи» carries a filled document; «Отчёт по неделе» a skeleton one.
+    w.put({ workspaceId: ws, title: 'Протокол встречи', icon: '📄', ownerId: U.vera, template: true, updatedAt: at('2026-01-15T09:30:00Z') }, '## Участники\n\n- \n\n## Повестка\n\n1. \n\n## Решения\n\n| Решение | Ответственный | Срок |\n| --- | --- | --- |\n| | | |\n\n## Задачи\n\n- [ ] ');
+    w.put({ workspaceId: ws, title: 'Отчёт по неделе', icon: '📊', ownerId: U.boris, template: true, updatedAt: at('2026-01-11T17:00:00Z') }, '## Что сделано\n\n- \n\n## Цифры недели\n\n| Метрика | Значение |\n| --- | --- |\n| | |\n\n## Планы на следующую неделю\n\n1. ');
     w.put({ workspaceId: ws, title: 'Старый регламент', icon: '📄', ownerId: U.anna, trashedAt: at('2026-01-14T10:00:00Z'), trashedBy: U.anna, trashedRoot: true }, 'Устарело.');
     w.put({ workspaceId: ws, title: 'Заметки Q3', ownerId: U.vera, trashedAt: at('2026-01-13T09:00:00Z'), trashedBy: U.vera, trashedRoot: true }, 'Заметки.');
     // CBF-303: the handbook's subscribers (its author and Борис); «Встречи» — only Анна, so the
@@ -10324,6 +10330,10 @@ class MockImpl {
     this.wikiRoute('POST', '/api/workspaces/:id/wiki/pages', (c, me) => {
       const b = parseBody(c, CreateWikiPageRequestSchema);
       sendMsg(c.res, 201, WikiPageResponseSchema, { page: w().create(p0(c), me, b) });
+    });
+    // The workspace's document templates (CBF-304): what creation offers.
+    this.wikiRoute('GET', '/api/workspaces/:id/wiki/templates', (c, me) => {
+      sendMsg(c.res, 200, ListWikiTemplatesResponseSchema, { templates: w().templates(p0(c), me) });
     });
     // Search of the wiki / canvas section only (the one the section's tree uses): the shape of the real server's answer.
     this.wikiRoute('GET', '/api/search', (c, me) => {
@@ -10391,6 +10401,10 @@ class MockImpl {
       noContent(c.res);
     });
     this.wikiRoute('GET', '/api/wiki/pages/:id/path', (c, me) => sendMsg(c.res, 200, WikiPathResponseSchema, { pages: w().path(p0(c), me) }));
+    this.wikiRoute('POST', '/api/wiki/pages/:id/template', (c, me) => {
+      const b = parseBody(c, SetWikiPageTemplateRequestSchema);
+      sendMsg(c.res, 200, WikiPageResponseSchema, { page: w().setTemplate(p0(c), me, b.template) });
+    });
     this.wikiRoute('POST', '/api/wiki/pages/:id/trash', (c, me) => sendMsg(c.res, 200, WikiPageResponseSchema, { page: w().trash(p0(c), me) }));
     this.wikiRoute('POST', '/api/wiki/pages/:id/restore', (c, me) => sendMsg(c.res, 200, WikiPageResponseSchema, { page: w().restore(p0(c), me) }));
     this.wikiRoute('GET', '/api/wiki/pages/:id/permissions', (c, me) => sendMsg(c.res, 200, WikiPermissionsResponseSchema, w().permissions(p0(c), me)));

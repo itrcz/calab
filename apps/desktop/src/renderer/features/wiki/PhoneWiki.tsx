@@ -1,12 +1,11 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { timestampDate, timestampMs } from '@bufbuild/protobuf/wkt';
 import { WorkspaceRole, wikiPermissions } from '@calaba/protocol';
-import { Bell, ChevronRight, Ellipsis, FileText, MessageSquare, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ChevronRight, Ellipsis, FileText, MessageSquare, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { memo, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { WikiIdleIcon } from '../../assets/nav/icons';
 import { Bar, BAR_GROUP } from '../../components/Bar';
-import { CreateButton } from '../../components/CreateButton';
 import { MediaImg } from '../../components/MediaImg';
 import { CreateSlot, HeaderIcon, PhoneHeader, PhoneSearchButton } from '../../components/PhoneHeader';
 import { Button, IconButton, Input, Spinner, cx } from '../../components/ui';
@@ -25,6 +24,7 @@ import { useMemberRoles, useWorkspaces } from '../../stores/workspaces';
 import { EmojiPicker } from '../chat/EmojiPicker';
 import { menuBox, menuItem } from '../shell/menu';
 import { EditToggle, useEditMode } from './EditToggle';
+import { NewPageMenu } from './NewPageMenu';
 import { SubscriberBellButton } from './Subscribers';
 import { DROP, PageContextMenu, PageMenuEntries, RenameField, focusTitle } from './PageMenu';
 import { WikiDialogs } from './Dialogs';
@@ -84,7 +84,7 @@ export function PhoneWiki({ workspaceId }: { workspaceId: string }): ReactNode {
         <div className={BAR_GROUP}>
           <RootMenu />
           <PhoneSearchButton onClick={toggleSearch} active={searching} label={t('wiki.search')} />
-          {canCreate ? <CreateButton tip={false} label={t('wiki.newPage')} onClick={() => void createPage(workspaceId, '')} data-testid="phone-wiki-create" /> : <CreateSlot />}
+          {canCreate ? <NewPageMenu workspaceId={workspaceId} parentId={TOP} testId="phone-wiki-create" tip={false} /> : <CreateSlot />}
         </div>
       </Bar>
       {searching ? <SearchField onClose={() => setSearching(false)} /> : null}
@@ -331,6 +331,8 @@ function PageHeader({ workspaceId, pageId, canAdd }: { workspaceId: string; page
   const title = useWiki((s) => s.pages[pageId]?.title ?? '');
   const icon = useWiki((s) => s.pages[pageId]?.icon ?? '');
   const trashed = useWiki((s) => !!s.pages[pageId]?.trashedAt);
+  // The same «Шаблон» mark as the desktop's header (CBF-304).
+  const template = useWiki((s) => !!s.pages[pageId]?.template);
   const updated = useWiki((s) => {
     const at = s.pages[pageId]?.updatedAt;
     return at ? timestampMs(at) : 0;
@@ -340,10 +342,16 @@ function PageHeader({ workspaceId, pageId, canAdd }: { workspaceId: string; page
   return (
     <PhoneHeader
       title={
-        <>
-          {icon ? <span aria-hidden>{icon} </span> : null}
-          {title || t('wiki.untitled')}
-        </>
+        // The badge must not fall under the title's truncation: the text truncates, the pill does not.
+        <span className="flex min-w-0 items-center gap-1">
+          {icon ? <span aria-hidden>{icon}</span> : null}
+          <span className="min-w-0 truncate">{title || t('wiki.untitled')}</span>
+          {template ? (
+            <span className="inline-flex h-5 shrink-0 items-center rounded-full bg-[var(--color-fill)] px-2 text-caption font-normal text-muted" data-testid="wiki-template-badge">
+              {t('wiki.template.badge')}
+            </span>
+          ) : null}
+        </span>
       }
       {...(subtitle ? { subtitle } : {})}
     >

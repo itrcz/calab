@@ -632,6 +632,7 @@ var identityRoutes = map[string]identityScope{
 	// routes are anonymous like the Disk's, with auth.CheckPublicCapability in the handler.
 	"GET /api/workspaces/{id}/wiki/pages":        scopeWorkspace,
 	"POST /api/workspaces/{id}/wiki/pages":       scopeWorkspace,
+	"GET /api/workspaces/{id}/wiki/templates":    scopeWorkspace,
 	"POST /api/workspaces/{id}/wiki/trash/empty": scopeWorkspace,
 	"GET /api/workspaces/{id}/wiki/activity":     scopeWorkspace,
 	"GET /api/workspaces/{id}/wiki/settings":     scopeWorkspace,
@@ -642,6 +643,7 @@ var identityRoutes = map[string]identityScope{
 	"DELETE /api/wiki/pages/{id}":                scopeWikiPage,
 	"POST /api/wiki/pages/{id}/trash":            scopeWikiPage,
 	"POST /api/wiki/pages/{id}/restore":          scopeWikiPage,
+	"POST /api/wiki/pages/{id}/template":         scopeWikiPage,
 	"GET /api/wiki/pages/{id}/content":           scopeWikiPage,
 	"GET /api/wiki/pages/{id}/path":              scopeWikiPage,
 	"GET /api/wiki/pages/{id}/activity":          scopeWikiPage,

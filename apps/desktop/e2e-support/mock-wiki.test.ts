@@ -33,6 +33,7 @@ const api = (token: string, path: string, init: { method?: string; body?: unknow
   });
 
 type Page = { id: string; title: string; parentId?: string; hasChildren?: boolean; restricted?: boolean; position?: number };
+type FullPage = Page & { icon?: string; template?: boolean };
 const W = `/api/workspaces/${IDS.workspaces.main}/wiki`;
 
 /** A sync socket that collects decoded frames. */
@@ -120,6 +121,45 @@ describe('wiki (ADR-0096)', () => {
     const s = await sync(drafts.id, grigory);
     const code = await new Promise<number>((r) => s.ws.on('close', (c) => r(c)));
     expect(code).toBe(4003);
+  });
+
+  it('templates (CBF-304): hidden from the tree, listed, the copy carries the document', async () => {
+    const anna = await login('owner@calaba.test');
+    const grigory = await login('grigory@calaba.test');
+    // The seeded templates are not tree rows...
+    const top = ((await (await api(anna, `${W}/pages`)).json()) as { pages: Page[] }).pages;
+    expect(top.some((p) => p.title === 'Протокол встречи')).toBe(false);
+    // ...but the list offers them, freshest first, with icon and title.
+    const tpls = ((await (await api(anna, `${W}/templates`)).json()) as { templates: Array<{ id: string; title: string; icon: string }> }).templates;
+    expect(tpls.map((x) => x.title)).toEqual(['Протокол встречи', 'Отчёт по неделе']);
+    expect(tpls[0]?.icon).toBe('📄');
+    // A member makes a template of his page; a guest without the wiki bit gets the section's 404.
+    const made = ((await (await api(grigory, `${W}/pages`, { method: 'POST', body: { title: 'Заметки шаблона' } })).json()) as { page: Page }).page;
+    const flagged = ((await (await api(grigory, `/api/wiki/pages/${made.id}/template`, { method: 'POST', body: { template: true } })).json()) as { page: FullPage }).page;
+    expect(flagged.template).toBe(true);
+    const again = ((await (await api(anna, `${W}/templates`)).json()) as { templates: Array<{ id: string; title: string }> }).templates;
+    expect(again.map((x) => x.title)).toEqual(['Заметки шаблона', 'Протокол встречи', 'Отчёт по неделе']);
+    const off = ((await (await api(grigory, `/api/wiki/pages/${made.id}/template`, { method: 'POST', body: { template: false } })).json()) as { page: FullPage }).page;
+    expect(off.template).toBe(false);
+    // Creating from a template copies title fallback, icon and the document; the two diverge after.
+    const proto = tpls[0] as { id: string };
+    const copy = ((await (await api(grigory, `${W}/pages`, { method: 'POST', body: { templateOf: proto.id, title: 'Копия' } })).json()) as { page: FullPage }).page;
+    expect(copy.icon).toBe('📄');
+    expect(copy.template).toBe(false);
+    const noTitle = ((await (await api(grigory, `${W}/pages`, { method: 'POST', body: { templateOf: proto.id } })).json()) as { page: FullPage }).page;
+    expect(noTitle.title).toBe('Протокол встречи'); // the fallback
+    const a = await sync(proto.id, anna);
+    const b = await sync(noTitle.id, anna);
+    const sa = await a.next();
+    const sb = await b.next();
+    expect(sa.type).toBe(FRAME_SNAPSHOT);
+    expect(sb.type).toBe(FRAME_SNAPSHOT);
+    if (sa.type === FRAME_SNAPSHOT && sb.type === FRAME_SNAPSHOT) expect(Buffer.from(sb.state).equals(Buffer.from(sa.state))).toBe(true);
+    a.ws.close();
+    b.ws.close();
+    // template_of must name a template: an ordinary page is a 404.
+    const plain = ((await (await api(anna, `${W}/pages`, { method: 'POST', body: { title: 'Обычная' } })).json()) as { page: Page }).page;
+    expect((await api(grigory, `${W}/pages`, { method: 'POST', body: { templateOf: plain.id } })).status).toBe(404);
   });
 
   it('versions list and their binary state', async () => {

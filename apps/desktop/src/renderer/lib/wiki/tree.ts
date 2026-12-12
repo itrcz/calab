@@ -47,13 +47,15 @@ const without = (ids: readonly string[], id: string): readonly string[] => (ids.
 /**
  * WIKI_PAGE_UPSERT or a local answer: the page is stored and moved between the loaded lists of
  * its workspace — out of every list it no longer belongs to, into its parent's list at its
- * position (or the trash's front, for a trash root). The parent learns it has children.
+ * position (or the trash's front, for a trash root). A live template is no tree row (CBF-304): it
+ * stays in `pages` (it opens by its link) but belongs to no list, so the flag toggling removes it
+ * from the tree without any refetch. The parent learns it has children.
  */
 export function applyUpsert(s: WikiData, page: WikiPage, fromEvent = false): WikiData {
   const prev = s.pages[page.id];
   const stored = keepBits(prev, page, fromEvent);
   const ws = page.workspaceId;
-  const home = page.trashedAt ? (page.trashedRoot ? trashKey(ws) : null) : childKey(ws, page.parentId);
+  const home = page.trashedAt ? (page.trashedRoot ? trashKey(ws) : null) : page.template ? null : childKey(ws, page.parentId);
   const lists: Record<string, readonly string[]> = {};
   let changed = false;
   for (const [key, ids] of Object.entries(s.lists)) {

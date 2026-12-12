@@ -221,4 +221,32 @@ test('wiki-versions', async ({ open, win, shot, theme }) => {
 });
 
 
-
+// CBF-304: creation from a template. The fixture seeds «Протокол встречи» and «Отчёт по неделе» —
+// never tree rows, but the «+» offers them above «Новая страница»; the copy carries the template's
+// document; «Сделать шаблоном» turns a page into one (the badge, the tree row gone).
+test('wiki-templates', async ({ open, win, shot }) => {
+  await open();
+  await win.getByTestId('section-wiki').click();
+  await expect(win.getByTestId('wiki-node')).toHaveCount(3); // the templates are not tree rows
+  await win.getByTestId('wiki-new-page').click();
+  const menu = win.getByTestId('wiki-new-page-menu');
+  await expect(menu.getByTestId('wiki-template-row')).toHaveCount(2);
+  await expect(menu.getByTestId('wiki-template-row').first()).toContainText('Протокол встречи');
+  await expect(menu.getByTestId('wiki-new-plain')).toContainText('Новая страница');
+  await win.mouse.move(5, 5);
+  await checkpoint(shot, 'wiki-new-menu');
+  await menu.getByTestId('wiki-template-row').first().click();
+  await expect(win.getByTestId('wiki-title')).toHaveValue('Копия «Протокол встречи»');
+  await expect(win.locator('.wiki-prose')).toContainText('Повестка');
+  await expect(win.getByTestId('wiki-template-badge')).toHaveCount(0); // the copy is no template
+  await expect(win.getByTestId('wiki-node')).toHaveCount(4); // the copy joined the tree
+  await win.mouse.move(5, 5);
+  await checkpoint(shot, 'wiki-template-copy');
+  // «Сделать шаблоном» of the copy: the badge in the header, the row leaves the tree.
+  await win.getByTestId('wiki-more').click();
+  await win.getByTestId('wiki-menu-template-on').click();
+  await expect(win.getByTestId('wiki-template-badge')).toBeVisible();
+  await expect(win.getByTestId('wiki-node')).toHaveCount(3);
+  await win.mouse.move(5, 5);
+  await checkpoint(shot, 'wiki-template-page');
+});

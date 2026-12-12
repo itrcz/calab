@@ -437,6 +437,7 @@ var botRouteGroups = []botRouteGroup{
 	{access: botAllow, why: "Wiki (ADR-0096 §2 addendum): the wiki bits of the roles and the page overrides", routes: []string{
 		"GET /api/workspaces/{id}/wiki/pages",
 		"POST /api/workspaces/{id}/wiki/pages",
+		"GET /api/workspaces/{id}/wiki/templates",
 		"POST /api/workspaces/{id}/wiki/trash/empty",
 		"GET /api/workspaces/{id}/wiki/activity",
 		"GET /api/workspaces/{id}/wiki/settings",
@@ -447,6 +448,7 @@ var botRouteGroups = []botRouteGroup{
 		"DELETE /api/wiki/pages/{id}",
 		"POST /api/wiki/pages/{id}/trash",
 		"POST /api/wiki/pages/{id}/restore",
+		"POST /api/wiki/pages/{id}/template",
 		"GET /api/wiki/pages/{id}/content",
 		"GET /api/wiki/pages/{id}/path",
 		"GET /api/wiki/pages/{id}/activity",

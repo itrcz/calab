@@ -25,6 +25,7 @@ import {
   WikiPageSchema,
   WikiSubscriberSchema,
   WikiPermissionEntrySchema,
+  WikiTemplateSchema,
   WikiVersionSchema,
   WorkspaceRole,
   treeLevel,
@@ -38,6 +39,7 @@ import {
   type WikiPageComment,
   type WikiSubscriber,
   type WikiPermissionEntry,
+  type WikiTemplate,
   type WikiVersion,
 } from '@calaba/protocol';
 import type { JsonObject } from '@bufbuild/protobuf';
@@ -149,7 +151,8 @@ export class WikiMock {
 
   private out(p: WikiPage, uid: string): WikiPage {
     const link = this.links.get(p.id);
-    const hasChildren = [...this.pages.values()].some((c) => c.parentId === p.id && !c.trashedAt && this.bitsOf(c, c.workspaceId, uid) & V);
+    // A template child is no tree row (CBF-304): it does not make the expander appear either.
+    const hasChildren = [...this.pages.values()].some((c) => c.parentId === p.id && !c.trashedAt && !c.template && this.bitsOf(c, c.workspaceId, uid) & V);
     return create(WikiPageSchema, { ...p, myBits: this.bitsOf(p, p.workspaceId, uid), shared: (this.perms.get(p.id)?.length ?? 0) > 0, hasChildren, ...(link ? { link } : {}) });
   }
 
@@ -217,7 +220,33 @@ export class WikiMock {
     const all = p.trashed
       ? [...this.pages.values()].filter((x) => x.workspaceId === wsId && !!x.trashedAt && x.trashedRoot).sort((a, b) => ms(b.trashedAt) - ms(a.trashedAt))
       : this.siblings(wsId, p.parent);
-    return all.filter((x) => this.bitsOf(x, wsId, uid) & V).map((x) => this.out(x, uid));
+    // Templates never show in the tree (CBF-304); the trash lists them like any trashed page.
+    return all.filter((x) => (p.trashed || !x.template) && this.bitsOf(x, wsId, uid) & V).map((x) => this.out(x, uid));
+  }
+
+  /** `GET /api/workspaces/{id}/wiki/templates` (CBF-304): the live templates I see, freshest first. */
+  templates(wsId: string, uid: string, limit = 50): WikiTemplate[] {
+    if (!(this.bitsOf(null, wsId, uid) & V)) throw notFound();
+    const ms = (t?: Timestamp): number => (t ? timestampMs(t) : 0);
+    return [...this.pages.values()]
+      .filter((x) => x.workspaceId === wsId && x.template && !x.trashedAt && this.bitsOf(x, wsId, uid) & V)
+      .sort((a, b) => ms(b.updatedAt) - ms(a.updatedAt))
+      .slice(0, limit)
+      .map((x) => create(WikiTemplateSchema, { id: x.id, title: x.title, icon: x.icon, updatedAt: x.updatedAt }));
+  }
+
+  /** `POST /api/wiki/pages/{id}/template` (CBF-304): WIKI_WRITE on the page; ≤ 50 live per workspace. */
+  setTemplate(id: string, uid: string, template: boolean): WikiPage {
+    const p = this.writable(id, uid);
+    if (p.trashedAt) throw new WikiError(409, ErrorCode.CONFLICT, 'the page is in the trash');
+    if (template && !p.template) {
+      const n = [...this.pages.values()].filter((x) => x.workspaceId === p.workspaceId && x.template && !x.trashedAt).length;
+      if (n >= 50) throw new WikiError(409, ErrorCode.CONFLICT, 'at most 50 templates per workspace');
+    }
+    const next = { ...p, template, updatedAt: this.d.tick(), updatedBy: uid };
+    this.pages.set(id, next);
+    this.emit(next);
+    return this.out(next, uid);
   }
 
   /** `GET /api/search?type=wiki&scope=<ws>&q=`: live pages whose title or text (the preview) contain q, that I see. */
@@ -259,12 +288,35 @@ export class WikiMock {
     return this.chainOf(this.visible(id, uid)).map((x) => this.out(x, uid));
   }
 
-  create(wsId: string, uid: string, b: { parentId: string; title: string; icon: string }): WikiPage {
+  create(wsId: string, uid: string, b: { parentId: string; title: string; icon: string; templateOf?: string | undefined }): WikiPage {
     if (b.parentId) {
       const parent = this.writable(b.parentId, uid);
       if (parent.workspaceId !== wsId || parent.trashedAt) throw notFound();
     } else if (!(this.bitsOf(null, wsId, uid) & (WIKI_BITS.WRITE | WIKI_BITS.MANAGE))) throw forbidden('WIKI_WRITE required');
-    const p = this.put({ workspaceId: wsId, parentId: b.parentId, title: b.title.slice(0, 200), icon: b.icon, ownerId: uid });
+    // A creation from a template (CBF-304): a live template of this workspace I see; the copy
+    // takes its title (when the request has none), icon, cover, meta and its whole document.
+    let tpl: WikiPage | undefined;
+    if (b.templateOf) {
+      tpl = this.pages.get(b.templateOf);
+      if (!tpl || tpl.workspaceId !== wsId || !tpl.template || !(this.bitsOf(tpl, wsId, uid) & V)) throw notFound();
+      if (tpl.trashedAt) throw new WikiError(409, ErrorCode.CONFLICT, 'the template page is in the trash');
+    }
+    const p = this.put(
+      {
+        workspaceId: wsId,
+        parentId: b.parentId,
+        title: (b.title || tpl?.title || '').slice(0, 200),
+        icon: b.icon || tpl?.icon || '',
+        ...(tpl?.cover ? { cover: tpl.cover } : {}),
+        ...(tpl ? { preview: tpl.preview, docSize: tpl.docSize } : {}),
+        ownerId: uid,
+      },
+      undefined,
+    );
+    if (tpl) {
+      const room = this.docs.get(tpl.id);
+      if (room) this.docs.set(p.id, { state: room.state.slice(), throughSeq: room.throughSeq, seq: room.seq, updates: room.updates.map((u) => ({ seq: u.seq, update: u.update.slice() })), sockets: new Set() });
+    }
     this.emit(p);
     return this.out(p, uid);
   }

@@ -1,11 +1,11 @@
 import * as ContextMenu from '../../components/radix/context-menu';
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { Download, FileText, FolderInput, History, Link, Link2, Pencil, Plus, RotateCcw, Send, Trash2, Users } from 'lucide-react';
+import { Download, FileText, FolderInput, History, LayoutTemplate, Link, Link2, Pencil, Plus, RotateCcw, Send, Trash2, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { canStructure, canWrite } from '../../lib/wiki/tree';
-import { copyPageLink, createPage, deleteForever, exportMarkdown, openWikiPage, renamePage, restorePage, trashPage } from '../../services/wiki';
+import { copyPageLink, createPage, deleteForever, exportMarkdown, openWikiPage, renamePage, restorePage, setPageTemplate, trashPage } from '../../services/wiki';
 import { useUi } from '../../stores/ui';
 import { myUserId } from '../../stores/session';
 import { useWiki } from '../../stores/wiki';
@@ -15,10 +15,11 @@ import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
 /**
  * The page's menu (ADR-0096, owner 14.10): ONE list of entries on a right click / long press of a
  * tree row, on the «⋯» of the page header and on the phone's rows. Open, Rename (inline in the row;
- * from the page header the title field), Add subpage, Move…, Access…, Link…, Copy link, Send to chat…, Version history,
- * Export to Markdown, To the trash; in the trash — Restore and Delete forever. Entries follow the
- * page's bits: rename / subpage need WRITE, the rest of the structure (move, access, link, trash,
- * restore) `canStructure` (= wikiStructureAllowed). The body mounts only while the menu is open.
+ * from the page header the title field), Add subpage, Make/Remove a template (CBF-304), Move…,
+ * Access…, Link…, Copy link, Send to chat…, Version history, Export to Markdown, To the trash; in the
+ * trash — Restore and Delete forever. Entries follow the page's bits: rename / subpage / template need
+ * WRITE, the rest of the structure (move, access, link, trash, restore) `canStructure` (=
+ * wikiStructureAllowed). The body mounts only while the menu is open.
  */
 interface Parts {
   Item: ComponentType<{ className?: string; onSelect?: (e: Event) => void; children?: ReactNode; 'data-testid'?: string }>;
@@ -72,6 +73,10 @@ export function PageMenuEntries({
       {row(ic(FileText), t('wiki.open'), () => openWikiPage(ws, pageId), 'wiki-menu-open')}
       {write && !trashed ? row(ic(Pencil), t('wiki.rename'), onRename, 'wiki-menu-rename') : null}
       {write && !trashed ? row(ic(Plus), t('wiki.addSubpage'), () => void createPage(ws, pageId), 'wiki-menu-add') : null}
+      {/* A template is an ordinary page anyone with WRITE may offer at creation (CBF-304). */}
+      {write && !trashed
+        ? row(ic(LayoutTemplate), page.template ? t('wiki.template.remove') : t('wiki.template.make'), () => void setPageTemplate(pageId, !page.template), page.template ? 'wiki-menu-template-off' : 'wiki-menu-template-on')
+        : null}
       {structure && !trashed ? row(ic(FolderInput), t('wiki.move'), () => ui.openDialog({ kind: 'move', pageId }), 'wiki-menu-move') : null}
       {structure && !trashed ? row(ic(Users), t('wiki.access'), () => ui.openDialog({ kind: 'share', pageId, tab: 'access' }), 'wiki-menu-access') : null}
       {structure && !trashed ? row(ic(Link2), t('wiki.linkMenu'), () => ui.openDialog({ kind: 'share', pageId, tab: 'link' }), 'wiki-menu-link') : null}

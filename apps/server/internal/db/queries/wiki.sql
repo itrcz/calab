@@ -6,14 +6,17 @@
 
 -- name: ListWikiChildren :many
 -- The live children of a page (parent_id NULL = the top level) in order, with whether each has
--- live children of its own (the tree expands lazily). Cursor: the last row's (position, id);
--- cursor_id NULL = the first page.
+-- live children of its own (the tree expands lazily). Templates are not tree rows (CBF-304): a
+-- template opens by its link and is found by search, but never shows here — nor does it make the
+-- expander appear for a parent whose only live children are templates. Cursor: the last row's
+-- (position, id); cursor_id NULL = the first page.
 SELECT sqlc.embed(p),
-    EXISTS (SELECT 1 FROM wiki_pages c WHERE c.parent_id = p.id AND c.trashed_at IS NULL)::boolean AS has_children
+    EXISTS (SELECT 1 FROM wiki_pages c WHERE c.parent_id = p.id AND c.trashed_at IS NULL AND NOT c.template)::boolean AS has_children
 FROM wiki_page_heads p
 WHERE p.workspace_id = sqlc.arg('workspace_id')::uuid
   AND (p.parent_id = sqlc.narg('parent_id')::uuid OR (sqlc.narg('parent_id')::uuid IS NULL AND p.parent_id IS NULL))
   AND p.trashed_at IS NULL
+  AND NOT p.template
   AND (sqlc.narg('cursor_id')::uuid IS NULL
        OR (p.position, p.id) > (sqlc.arg('cursor_position')::int, sqlc.narg('cursor_id')::uuid))
 ORDER BY p.position, p.id
@@ -46,9 +49,10 @@ SELECT * FROM wiki_pages WHERE id = $1;
 SELECT * FROM wiki_page_heads WHERE id = ANY(sqlc.arg('ids')::uuid[]);
 
 -- name: ListWikiPagesWithChildren :many
--- Which of the pages have live children (WikiPage.has_children outside a listing).
+-- Which of the pages have live children (WikiPage.has_children outside a listing); a template
+-- child does not count (it is not a tree row).
 SELECT DISTINCT parent_id::uuid FROM wiki_pages
-WHERE parent_id = ANY(sqlc.arg('ids')::uuid[]) AND trashed_at IS NULL;
+WHERE parent_id = ANY(sqlc.arg('ids')::uuid[]) AND trashed_at IS NULL AND NOT template;
 
 -- name: WikiPagePath :many
 -- The page and its ancestors, the top-level page first (depth = distance from the page).
@@ -129,6 +133,58 @@ UPDATE wiki_pages SET
     updated_at    = now()
 WHERE id = sqlc.arg('id')
 RETURNING *;
+
+-- name: SetWikiPageTemplate :one
+-- The template flag of a page (CBF-304): on or off, a structural change like the icon.
+UPDATE wiki_pages SET
+    template   = sqlc.arg('template')::boolean,
+    updated_by = sqlc.narg('updated_by'),
+    updated_at = now()
+WHERE id = sqlc.arg('id')
+RETURNING *;
+
+-- name: ListWikiTemplates :many
+-- The live templates of a workspace (CBF-304), the freshest first: what creation offers. The
+-- caller drops the ones the requester has no WIKI_VIEW on.
+SELECT id, title, icon, updated_at FROM wiki_page_heads
+WHERE workspace_id = sqlc.arg('workspace_id')::uuid AND template AND trashed_at IS NULL
+ORDER BY updated_at DESC, id DESC;
+
+-- name: CountWikiTemplates :one
+-- Live templates of a workspace: the fixed cap of 50 (409 WIKI_TEMPLATE_LIMIT).
+SELECT count(*) FROM wiki_pages WHERE workspace_id = $1 AND template AND trashed_at IS NULL;
+
+-- name: CopyWikiPageFrom :one
+-- Creation from a template (CBF-304): the new page takes the template's text (search, readers
+-- without Yjs), its meta and its update counter — the snapshot and the updates after it are
+-- copied by the caller (their seqs keep fitting under next_seq). The copy owns nothing yet: its
+-- owner and dates stay those the creation wrote.
+UPDATE wiki_pages SET
+    icon          = coalesce(sqlc.narg('icon')::text, icon),
+    cover_file_id = sqlc.narg('cover_file_id')::uuid,
+    plain_text    = sqlc.arg('plain_text'),
+    markdown      = sqlc.narg('markdown'),
+    preview       = sqlc.arg('preview'),
+    doc_size      = sqlc.arg('doc_size'),
+    next_seq      = sqlc.arg('next_seq')
+WHERE id = sqlc.arg('id') AND NOT template
+RETURNING *;
+
+-- name: ListWikiUpdatesAll :many
+-- Every stored update of a page, in order: the tail a template copy takes along.
+SELECT seq, data, author_id FROM wiki_page_updates WHERE page_id = sqlc.arg('page_id')::uuid ORDER BY seq;
+
+-- name: InsertWikiUpdate :exec
+-- A copied update under its original seq (the copy's next_seq covers it).
+INSERT INTO wiki_page_updates (page_id, seq, data, author_id)
+VALUES (sqlc.arg('page_id'), sqlc.arg('seq'), sqlc.arg('data'), sqlc.narg('author_id'));
+
+-- name: CopyWikiPageFiles :exec
+-- The template's pictures and attachments (its cover among them) become the copy's too: shared
+-- files rows, like any page's picture referenced twice.
+INSERT INTO wiki_page_files (page_id, file_id)
+SELECT sqlc.arg('to_id')::uuid, file_id FROM wiki_page_files WHERE page_id = sqlc.arg('from_id')::uuid
+ON CONFLICT DO NOTHING;
 
 -- name: MoveWikiPage :one
 -- A move (under LockWikiTree): the page goes under parent_id (NULL = the top level) at

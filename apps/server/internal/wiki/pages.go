@@ -167,7 +167,11 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request) error {
 }
 
 // create: POST /api/workspaces/{id}/wiki/pages (WIKI_WRITE on the parent, on the Wiki for the
-// top level). The page goes last among its siblings; the caller owns it.
+// top level). The page goes last among its siblings; the caller owns it. template_of (CBF-304)
+// names a live template of this workspace the caller sees: the new page is a copy — the
+// template's text, icon, cover, files and Yjs content (snapshot + updates, never shared: later
+// edits of either page stay its own). The title defaults to the template's when the request has
+// none; the client sends its localized «Копия …».
 func (s *Service) create(w http.ResponseWriter, r *http.Request) error {
 	ws, c, err := pathWorkspace(r)
 	if err != nil {
@@ -189,6 +193,10 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	templateOf, err := optUUID(req.GetTemplateOf(), "template_of")
+	if err != nil {
+		return err
+	}
 	ctx := r.Context()
 	var pg sqlc.WikiPageHead
 	var chain []perm.TreeNode
@@ -203,6 +211,20 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		// The template comes first: its title, icon and content seed the new page.
+		var tpl *sqlc.WikiPage
+		if templateOf != nil {
+			tpl, err = templateOfFor(r, q, ws, c, *templateOf)
+			if err != nil {
+				return err
+			}
+			if title == "" {
+				title = tpl.Title
+			}
+			if icon == nil {
+				icon = tpl.Icon
+			}
+		}
 		// The plan caps the live pages (owner: Free 10, Team 50, Business 500); the tree lock is held.
 		if err := s.plans.Check(ctx, q, ws, plans.KindWikiPages, true); err != nil {
 			return err
@@ -212,6 +234,14 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		pg = head(row)
+		// A copy from a template takes its content before the subscriber machinery sees it.
+		if tpl != nil {
+			row, err = copyTemplate(ctx, q, pg.ID, *tpl, &c.uid)
+			if err != nil {
+				return err
+			}
+			pg = head(row)
+		}
 		// The creator is the page's first subscriber (CBF-303); seen now, so only later changes
 		// count as unread.
 		if _, err := q.AddWikiSubscriber(ctx, sqlc.AddWikiSubscriberParams{PageID: pg.ID, UserID: c.uid, AddedBy: &c.uid}); err != nil {
@@ -229,6 +259,9 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		pl["title"] = pg.Title
+		if tpl != nil {
+			pl["template"] = tpl.Title
+		}
 		return s.journal(ctx, q, pg, &c.uid, "create", nil, pl)
 	})
 	if err != nil {
@@ -237,6 +270,70 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) error {
 	s.publish(ctx, ws, []*v1.DispatchEvent{s.upsertEvent(ctx, pg, chain, nil)})
 	httpx.Write(w, http.StatusCreated, &v1.WikiPageResponse{Page: pageProto(pg, nil, false, false, nil, perm.ComputeWikiPageIn(c.m, chain))})
 	return nil
+}
+
+// templateOfFor loads the template a creation copies from: a live template of this workspace the
+// caller sees (404 otherwise, like an unknown parent; a trashed one is a 409). Returns the full
+// row — the copy takes its text fields too.
+func templateOfFor(r *http.Request, q *sqlc.Queries, ws uuid.UUID, c caller, id uuid.UUID) (*sqlc.WikiPage, error) {
+	tpl, err := q.GetWikiPageText(r.Context(), id)
+	if db.IsNotFound(err) {
+		return nil, httpx.NotFound("template page")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if tpl.WorkspaceID != ws || !tpl.Template {
+		return nil, httpx.NotFound("template page")
+	}
+	ch, err := wikiacl.Load(r.Context(), q, []uuid.UUID{id})
+	if err != nil {
+		return nil, err
+	}
+	if !ch.Has(id) || !ch.Bits(c.m, &id).Has(perm.WikiView) {
+		return nil, httpx.NotFound("template page")
+	}
+	if tpl.TrashedAt != nil {
+		return nil, httpx.Conflict("the template page is in the trash")
+	}
+	return &tpl, nil
+}
+
+// copyTemplate duplicates a template's content into the just-created page id: the text (search
+// and readers without Yjs), the icon and cover, the files (pictures, attachments — shared files
+// rows, like any picture referenced by two pages) and the Yjs document as stored: the snapshot
+// plus every update after it, under their original seqs with the template's next_seq. Nothing is
+// shared going forward — the two documents simply start from the same bytes, the fork a Yjs
+// document allows without the server ever parsing it.
+func copyTemplate(ctx context.Context, q *sqlc.Queries, to uuid.UUID, tpl sqlc.WikiPage, by *uuid.UUID) (sqlc.WikiPage, error) {
+	row, err := q.CopyWikiPageFrom(ctx, sqlc.CopyWikiPageFromParams{
+		ID: to, Icon: nil, CoverFileID: tpl.CoverFileID, PlainText: tpl.PlainText, Markdown: tpl.Markdown,
+		Preview: tpl.Preview, DocSize: tpl.DocSize, NextSeq: tpl.NextSeq})
+	if err != nil {
+		return sqlc.WikiPage{}, err
+	}
+	snap, err := q.GetWikiSnapshot(ctx, tpl.ID)
+	if err != nil && !db.IsNotFound(err) {
+		return sqlc.WikiPage{}, err
+	}
+	if err == nil {
+		if _, err := q.UpsertWikiSnapshot(ctx, sqlc.UpsertWikiSnapshotParams{PageID: to, State: snap.State, ThroughSeq: snap.ThroughSeq, SavedBy: by}); err != nil {
+			return sqlc.WikiPage{}, err
+		}
+	}
+	ups, err := q.ListWikiUpdatesAll(ctx, tpl.ID)
+	if err != nil {
+		return sqlc.WikiPage{}, err
+	}
+	for _, u := range ups {
+		if err := q.InsertWikiUpdate(ctx, sqlc.InsertWikiUpdateParams{PageID: to, Seq: u.Seq, Data: u.Data, AuthorID: u.AuthorID}); err != nil {
+			return sqlc.WikiPage{}, err
+		}
+	}
+	if err := q.CopyWikiPageFiles(ctx, sqlc.CopyWikiPageFilesParams{FromID: tpl.ID, ToID: to}); err != nil {
+		return sqlc.WikiPage{}, err
+	}
+	return row, nil
 }
 
 // get: GET /api/wiki/pages/{id}.
