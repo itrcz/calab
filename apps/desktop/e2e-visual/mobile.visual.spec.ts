@@ -3864,29 +3864,10 @@ test('m-wiki-comment-new', async ({ page }) => {
   await screen.getByTestId('wiki-edit-toggle').tap();
   await expect(prose).toHaveAttribute('contenteditable', 'true');
   await page.evaluate((h) => (window as unknown as KeyboardStub).__keyboard(h), 300);
-  await page.evaluate(() => {
-    const el = document.querySelector('.wiki-prose');
-    if (!(el instanceof HTMLElement)) throw new Error('no prose');
-    el.focus();
-    // The word's own text node (an element's first child may hold only part of its text).
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    const range = document.createRange();
-    let hit = false;
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const text = n.textContent ?? '';
-      const at = text.indexOf('онбординг');
-      if (at < 0) continue;
-      range.setStart(n, at);
-      range.setEnd(n, at + 'онбординг'.length);
-      hit = true;
-      break;
-    }
-    if (!hit) throw new Error('no prose text with the word');
-    const sel = window.getSelection();
-    if (!sel) throw new Error('no selection');
-    sel.removeAllRanges();
-    sel.addRange(range);
-  });
+  // Select by the keyboard (a synthetic DOM range does not reach ProseMirror's state): a tap
+  // places the caret, Shift+→ widens the selection — any range anchors a thread.
+  await prose.getByText('онбординг').tap();
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Shift+ArrowRight');
   const bar = page.getByTestId('wiki-phone-toolbar');
   await expect(bar.getByTestId('wiki-tool-comment')).toBeVisible();
   await bar.getByTestId('wiki-tool-comment').tap();
