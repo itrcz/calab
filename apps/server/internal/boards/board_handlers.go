@@ -15,6 +15,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/botowner"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
@@ -279,10 +280,17 @@ func (s *Service) createBoard(w http.ResponseWriter, r *http.Request) error {
 		tmpl = templates[v1.BoardTemplate_BOARD_TEMPLATE_SIMPLE]
 	}
 	me := uid(r)
+	recorder := me // ADR-0190 §3: a bot's board is recorded to the bot's author (or the ws owner).
 	var b sqlc.Board
 	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 		if err := q.LockBoards(r.Context(), wsID.String()); err != nil {
 			return err
+		}
+		if isBot(r) {
+			recorder, _, err = botowner.Recorder(r.Context(), q, wsID, me, perm.CreateBoards)
+			if err != nil {
+				return err
+			}
 		}
 		n, err := q.CountAllBoards(r.Context(), wsID)
 		if err != nil {
@@ -299,7 +307,7 @@ func (s *Service) createBoard(w http.ResponseWriter, r *http.Request) error {
 		}
 		b, err = q.CreateBoard(r.Context(), sqlc.CreateBoardParams{
 			WorkspaceID: wsID, Name: name, Key: key, Emoji: emoji, IconFileID: icon, Description: desc,
-			IsPrivate: req.GetIsPrivate(), CreatedBy: &me,
+			IsPrivate: req.GetIsPrivate(), CreatedBy: &recorder,
 		})
 		if err != nil {
 			if db.UniqueViolation(err) != "" {
@@ -315,11 +323,19 @@ func (s *Service) createBoard(w http.ResponseWriter, r *http.Request) error {
 		}
 		// The creator manages the board (ADR-0042 §2), and sees it when it is private.
 		if err := q.InsertBoardOverride(r.Context(), sqlc.InsertBoardOverrideParams{
-			BoardID: b.ID, TargetType: "user", TargetID: me.String(), Allow: int64(perm.BoardOnly),
+			BoardID: b.ID, TargetType: "user", TargetID: recorder.String(), Allow: int64(perm.BoardOnly),
 		}); err != nil {
 			return err
 		}
-		return addInvited(r.Context(), q, wsID, b.ID, me, req.GetIsPrivate(), req.GetMemberIds(), req.GetRoleIds())
+		if recorder != me {
+			// The bot keeps every right of the creator it would have had (ADR-0190 §3).
+			if err := q.InsertBoardOverride(r.Context(), sqlc.InsertBoardOverrideParams{
+				BoardID: b.ID, TargetType: "user", TargetID: me.String(), Allow: int64(perm.BoardOnly),
+			}); err != nil {
+				return err
+			}
+		}
+		return addInvited(r.Context(), q, wsID, b.ID, recorder, req.GetIsPrivate(), req.GetMemberIds(), req.GetRoleIds())
 	})
 	if err != nil {
 		return err
