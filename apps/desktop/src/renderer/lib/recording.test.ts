@@ -1,6 +1,6 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
-import { MessageKind, MessageSchema, RecordingCardSchema, RecordingStatus, RoomRecordingSchema, RoomRecordingState, type RecordingCard } from '@calaba/protocol';
+import { MessageKind, MessageSchema, RecordingCardSchema, RecordingStatus, RoomRecordingSchema, RoomRecordingState } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n';
 import {
