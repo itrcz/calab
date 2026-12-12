@@ -459,6 +459,9 @@ function VoiceTab(): ReactNode {
         <Row label={t('video.streamCodec')} hint={streamCodecHint(p.streamCodec)}>
           <StreamCodecSelect />
         </Row>
+        <Row label={t('video.streamFrame')} hint={t('video.streamFrameHint')}>
+          <Toggle label={t('video.streamFrame')} checked={p.streamFrame} onChange={(v) => p.setPrefs({ streamFrame: v })} />
+        </Row>
       </Card>
 
       <Card title={t('voice.mode')}>

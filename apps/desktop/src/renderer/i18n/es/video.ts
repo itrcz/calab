@@ -137,6 +137,8 @@ export const esVideo: DictShape<typeof enVideo> = {
   'video.saveTrafficHint': 'Recibir solo el video de quien habla, hasta 360p',
   'video.screenCard': 'Compartir pantalla',
   'video.streamCodec': 'Códec de la transmisión',
+  'video.streamFrame': 'Marco al compartir',
+  'video.streamFrameHint': 'Mostrar un marco alrededor de la pantalla mientras se comparte; los espectadores no lo ven',
   'video.codecAuto': 'Automático (según el hardware)',
   'video.codecAv1': 'Calidad del texto (AV1)',
   'video.codecH264': 'Compatibilidad (H.264)',
