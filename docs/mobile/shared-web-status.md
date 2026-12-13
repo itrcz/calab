@@ -64,6 +64,31 @@ carries the message title/subtitle/body (ADR-0072 privacy applies). Web: registe
 + `assembleDebug`. **Not verified on a device**; needs the Firebase project, `PUSH_FCM_*` on the
 server and a new Android build. ADR-0070/0071 «Android», push-deployment «FCM».
 
+## 2026-10-29: links confirmed on devices — iOS 1.0.0 (22), Android 1.0.0 (3)
+
+Store builds of the shell with app links (ADR-0142) are in both internal
+tracks, verified on real devices:
+
+- **iOS 1.0.0 (22)** uploaded to App Store Connect on 2026-10-28 13:50 UTC
+  (Apple Distribution, `aps-environment: production`, associated domains
+  app.calab.io / app.calab.ru, schemes `calab`/`calaba`). The operator added
+  `/.well-known/apple-app-site-association` to the cluster web Caddy the same
+  day: both app hosts answer `application/json`, and the Apple CDN serves the
+  same body (docs/06, «Universal links / App Links»). Verified on an iPhone
+  (TestFlight 1.0.0 (22), internal group): a `https://app.calab.io/t/<KEY>`
+  link from Telegram opens the app. iOS part done.
+- **Android 1.0.0 (1)** (AAB) published to Play internal testing, signed by
+  Google Play App Signing; the cluster web Caddy serves `assetlinks.json` with
+  the Play app-signing SHA-256 (docs/06). Build (2) exposed the entry-link
+  regression from #263 (route dropped right after load, entry below); the fix
+  from #270 (`entryLoaded`) ships in **1.0.0 (3)**: on a phone, task and room
+  links from Telegram open the right screen. Build 22 predates #263 and is
+  unaffected. Android links work for the internal track.
+
+Still for a public release (owner): App Review and the Play public listing.
+The ops-console redirect for bot links stays until everyone runs
+1.0.0 (22)+ / 1.0.0 (3)+.
+
 ## 2026-10-29: Android native origin guard and launch-intent reset (DEV-5032, ADR-0067)
 
 The patched react-native-webview now decides main-frame navigations natively: only the exact
