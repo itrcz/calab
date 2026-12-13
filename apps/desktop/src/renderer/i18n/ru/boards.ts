@@ -429,6 +429,7 @@ export const ruBoards = {
   'boards.noRelease': 'Без релиза',
   'boards.noEstimate': 'Без оценки',
   'boards.noParent': 'Без родителя',
+  'boards.removeParent': 'Убрать родителя',
   'boards.points': '{n} б.',
   'boards.open': 'Открыть',
   'boards.assignMe': 'Назначить на меня',

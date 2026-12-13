@@ -424,6 +424,7 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.noRelease': '无发布',
   'boards.noEstimate': '无预估',
   'boards.noParent': '无父任务',
+  'boards.removeParent': '移除父任务',
   'boards.points': '{n} 点',
   'boards.open': '打开',
   'boards.assignMe': '指派给我',

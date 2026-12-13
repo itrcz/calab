@@ -424,6 +424,7 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.noRelease': 'Sin versión',
   'boards.noEstimate': 'Sin estimación',
   'boards.noParent': 'Sin tarea principal',
+  'boards.removeParent': 'Quitar tarea principal',
   'boards.points': '{n} pts',
   'boards.open': 'Abrir',
   'boards.assignMe': 'Asignarme',

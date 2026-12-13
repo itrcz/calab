@@ -424,6 +424,7 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.noRelease': 'No release',
   'boards.noEstimate': 'No estimate',
   'boards.noParent': 'No parent',
+  'boards.removeParent': 'Remove parent',
   'boards.points': '{n} pt',
   'boards.open': 'Open',
   'boards.assignMe': 'Assign to me',

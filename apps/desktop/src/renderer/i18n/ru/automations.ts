@@ -264,6 +264,7 @@ export const ruAutomations = {
   'git.closed': 'закрыт',
   'git.chip': 'Git-связи: {n}',
   'git.openLink': 'Открыть в браузере: {url}',
+  'git.openExternal': 'Открыть',
   'git.draft': 'черновик',
   'git.prSection': 'PR / MR',
   'git.prMore': 'Ещё {n}',

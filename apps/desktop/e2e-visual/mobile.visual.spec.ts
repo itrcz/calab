@@ -4209,3 +4209,4 @@ test('m-toasts', async ({ page }) => {
   await expect(page.getByTestId('toast')).toHaveCount(2);
   await checkpoint(page, 'm-toasts', { main: true });
 });
+

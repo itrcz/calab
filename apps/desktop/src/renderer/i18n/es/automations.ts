@@ -252,6 +252,7 @@ export const esAutomations: DictShape<typeof ruAutomations> = {
   'git.closed': 'cerrado',
   'git.chip': 'Vínculos de Git: {n}',
   'git.openLink': 'Abrir en el navegador: {url}',
+  'git.openExternal': 'Abrir',
   'git.draft': 'borrador',
   'git.prSection': 'PR / MR',
   'git.prMore': '{n} más',
