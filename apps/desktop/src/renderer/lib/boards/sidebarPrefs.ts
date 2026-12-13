@@ -4,9 +4,11 @@
  * `board_sidebar_hidden` («Не показывать»), `board_sidebar_counted` («Когда есть счётчик») and
  * `board_sidebar_order` — the same on every device.
  *
- * Item keys: `my_tasks`, `search:<id>` (the top items), `favorites`, `boards` (the boards without
- * a category), `cat:<id>`, `folder:<id>` (the groups), `hidden`, `archive` (the bins, always last).
- * The visibility keys are shared by every workspace (a category / folder / search id is unique);
+ * Item keys: `my_tasks`, `search:<id>` (the top items), `favorites`, `projects`, `boards` (the
+ * boards without a category), `cat:<id>`, `hidden`, `archive` (the bins, always last). Folders are
+ * not items (CBF-265: they live inside «Избранное», without settings), and a stored `folder:<id>`
+ * key of the old column groups reads as stale and drops on the next write.
+ * The visibility keys are shared by every workspace (a category / search id is unique);
  * the order keys carry the workspace (`<workspace id>/<key>`): «Избранное» may stand first in one
  * workspace and last in another.
  */

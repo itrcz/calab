@@ -67,7 +67,7 @@ import { between, byPosition } from '../lib/boards/position';
 import { countItems, itemPosition, toggledItem, withItem } from '../lib/boards/checklists';
 import { milestonePosition, progressOf, withMilestone } from '../lib/boards/milestones';
 import { boardLayout, boardPlacements } from '../lib/boards/categories';
-import { favLayout, favMove, favPlacements, favWire, favWithoutFolder, projWire, sameFav, sectionLayout, type FavItem } from '../lib/boards/favorites';
+import { favLayout, favMove, favPlacements, favStarOff, favStarOn, favWire, favWithoutFolder, projWire, sameFav, sectionLayout, type FavItem } from '../lib/boards/favorites';
 import { withMode, type ShowMode } from '../lib/boards/sidebarPrefs';
 import { countsUnread } from '../lib/boards/reducers';
 import type { Completion } from '../lib/boards/completion';
@@ -1692,8 +1692,6 @@ function applyFavItems(workspaceId: string, items: readonly FavItem[], extra?: B
     const f = id === extra?.id ? extra : s.favFolders[id];
     if (f) list.push({ ...f, position });
   }
-  // My top-level folders are not part of «Избранное»: they stay as they are.
-  list.push(...workspaceFavFolders(s.favFolders, workspaceId).filter((f) => f.topLevel));
   s.setFavoriteLayout(workspaceId, list, boards);
   for (const id of boards.keys()) s.setHidden(id, false);
 }
@@ -1704,22 +1702,20 @@ function favFail(e: unknown): void {
 }
 
 /**
- * Stars / unstars a board for me — optimistic, rolled back on a failure; a new star goes to the
- * end of the root of «Избранное» and shows a hidden board again (ADR-0180). My other devices get
+ * Stars / unstars a board for me — optimistic, rolled back on a failure. The optimistic view is
+ * the one pure layout the column draws (CBF-265): a star puts the board at the end of the root of
+ * «Избранное» (and shows it again if hidden, ADR-0180), an unstar removes it from its folder or
+ * the root — the star is what holds a board in a folder. The single-board request persists it
+ * (the whole-layout PUT never unstars an unlisted board); my other devices get
  * BOARD_FAVORITE_UPDATE.
  */
 export async function setBoardFavorite(boardId: string, on: boolean): Promise<void> {
   const s = useBoards.getState();
   const b = s.boards[boardId];
   if (!b || b.favorite === on) return;
-  const undo = marksOf(b.workspaceId);
-  const last = Math.max(
-    -1,
-    ...workspaceBoards(s.boards, b.workspaceId).map((x) => (x.favorite ? x.favoritePosition : -1)),
-    ...workspaceFavFolders(s.favFolders, b.workspaceId).map((f) => f.position),
-  );
-  s.setFavorite(boardId, on, on ? last + 1 : undefined);
-  if (on) s.setHidden(boardId, false);
+  const ws = b.workspaceId;
+  const undo = marksOf(ws);
+  applyFavItems(ws, on ? favStarOn(favItemsOf(ws), boardId) : favStarOff(favItemsOf(ws), boardId));
   try {
     await boardsApi.favorite(boardId, on);
   } catch (e) {
@@ -1746,20 +1742,15 @@ export async function setFavoriteItems(workspaceId: string, items: readonly FavI
 }
 
 /**
- * A new folder of mine (ADR-0180): at the end of «Избранное» (`boardId` — star that board into it),
- * or `topLevel` — a group of the column after the categories (`boardId` — put that board into it).
+ * A new folder of mine (ADR-0180): at the end of «Избранное» (`boardId` — star that board into it,
+ * CBF-265: a folder holds starred boards only).
  */
-export async function createFavFolder(workspaceId: string, name: string, boardId = '', topLevel = false): Promise<boolean> {
+export async function createFavFolder(workspaceId: string, name: string, boardId = ''): Promise<boolean> {
   try {
-    const r = await boardsApi.favoriteFolders.create(workspaceId, name, boardId, topLevel);
+    const r = await boardsApi.favoriteFolders.create(workspaceId, name, boardId);
     const f = r.folder;
     if (!f) return false;
-    if (topLevel) {
-      // The events follow; show it at once.
-      const s = useBoards.getState();
-      if (!s.favFolders[f.id]) s.setWorkspaceFavFolders(workspaceId, [...workspaceFavFolders(s.favFolders, workspaceId), f]);
-      if (boardId) s.setPlacements(workspaceId, [...placementsOf(workspaceId).filter((p) => p.boardId !== boardId), createMsg(BoardPlacementSchema, { boardId, folderId: f.id, position: 0 })]);
-    } else if (!useBoards.getState().favFolders[f.id]) {
+    if (!useBoards.getState().favFolders[f.id]) {
       // The server's layout: the new folder last, the board (if any) moved into it.
       const items: FavItem[] = [...favItemsOf(workspaceId), { kind: 'folder', id: f.id, boards: [] }];
       applyFavItems(workspaceId, boardId ? favMove(items, { board: boardId }, { folder: f.id, index: 0 }) : items, f);
@@ -1786,21 +1777,13 @@ export async function renameFavFolder(workspaceId: string, folderId: string, nam
 
 /** Deletes my folder: its boards stay starred, at the end of the root — optimistic, rolled back on a failure. */
 export async function deleteFavFolder(workspaceId: string, folderId: string): Promise<void> {
-  const folder = useBoards.getState().favFolders[folderId];
-  if (!folder) return;
+  if (!useBoards.getState().favFolders[folderId]) return;
   const undo = marksOf(workspaceId);
-  const placedBefore = placementsOf(workspaceId);
-  if (folder.topLevel) {
-    // Its boards follow the shared layout again (the server drops their placements).
-    const s = useBoards.getState();
-    s.setWorkspaceFavFolders(workspaceId, workspaceFavFolders(s.favFolders, workspaceId).filter((f) => f.id !== folderId));
-    s.setPlacements(workspaceId, placedBefore.filter((p) => p.folderId !== folderId));
-  } else applyFavItems(workspaceId, favWithoutFolder(favItemsOf(workspaceId), folderId));
+  applyFavItems(workspaceId, favWithoutFolder(favItemsOf(workspaceId), folderId));
   try {
     await boardsApi.favoriteFolders.remove(workspaceId, folderId);
   } catch (e) {
     undo();
-    useBoards.getState().setPlacements(workspaceId, placedBefore);
     toast.fail(e, t('boards.err.save'));
   }
 }
@@ -2000,30 +1983,23 @@ function placementsOf(workspaceId: string): BoardPlacement[] {
 
 /**
  * Where I put boards in my own column — a drop (every board of the touched groups at its new
- * place), top-level folder places, or `reset` («Сбросить к общему виду») — optimistic, rolled back
- * on a failure; one request.
+ * place) or `reset` («Сбросить к общему виду») — optimistic, rolled back on a failure; one
+ * request. The groups are the shared categories and the boards without a category (CBF-265:
+ * folders are not groups, a board follows its star into a folder of «Избранное»).
  */
 export async function placeBoards(
   workspaceId: string,
-  boards: ReadonlyArray<{ boardId: string; categoryId: string; folderId: string; position: number }>,
-  o: { folders?: ReadonlyArray<{ folderId: string; position: number }>; reset?: boolean } = {},
+  boards: ReadonlyArray<{ boardId: string; categoryId: string; position: number }>,
+  o: { reset?: boolean } = {},
 ): Promise<void> {
-  const s = useBoards.getState();
   const before = placementsOf(workspaceId);
-  const foldersBefore = workspaceFavFolders(s.favFolders, workspaceId);
   const at = new Map((o.reset ? [] : before).map((p) => [p.boardId, p]));
   for (const p of boards) at.set(p.boardId, createMsg(BoardPlacementSchema, p));
-  s.setPlacements(workspaceId, [...at.values()]);
-  if (o.folders?.length) {
-    const pos = new Map(o.folders.map((f) => [f.folderId, f.position]));
-    s.setWorkspaceFavFolders(workspaceId, foldersBefore.map((f) => (pos.has(f.id) ? { ...f, position: pos.get(f.id) ?? f.position } : f)));
-  }
+  useBoards.getState().setPlacements(workspaceId, [...at.values()]);
   try {
-    await boardsApi.placements(workspaceId, { boards: [...boards], folders: [...(o.folders ?? [])], resetToShared: !!o.reset });
+    await boardsApi.placements(workspaceId, { boards: [...boards], resetToShared: !!o.reset });
   } catch (e) {
-    const after = useBoards.getState();
-    after.setPlacements(workspaceId, before);
-    after.setWorkspaceFavFolders(workspaceId, foldersBefore);
+    useBoards.getState().setPlacements(workspaceId, before);
     toast.fail(e, t('boards.err.save'));
   }
 }

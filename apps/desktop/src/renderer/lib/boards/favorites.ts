@@ -10,7 +10,7 @@ import type { Board, BoardFavoriteFolder } from '@calaba/protocol';
 export type FavItem = { kind: 'board'; id: string } | { kind: 'folder'; id: string; boards: string[] };
 
 type FavBoard = Pick<Board, 'id' | 'favorite' | 'favoritePosition' | 'favoriteFolderId' | 'hidden'>;
-type Folder = Pick<BoardFavoriteFolder, 'id' | 'position'> & { topLevel?: boolean };
+type Folder = Pick<BoardFavoriteFolder, 'id' | 'position'>;
 
 const byPos = <T extends { id: string }>(pos: (x: T) => number) => (a: T, b: T): number => pos(a) - pos(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -49,11 +49,10 @@ export function sectionLayout(rows: readonly SectionRow[], folders: readonly Pic
 
 /**
  * The section's items in order. A star in an unknown folder (not here yet) counts as a root board.
- * My top-level folders are groups of the column, not folders of the section: left out.
  */
 export function favLayout(boards: readonly FavBoard[], folders: readonly Folder[]): FavItem[] {
   const rows = boards.filter((b) => b.favorite && !b.hidden).map((b) => ({ id: b.id, folderId: b.favoriteFolderId, position: b.favoritePosition }));
-  return sectionLayout(rows, folders.filter((f) => !f.topLevel));
+  return sectionLayout(rows, folders);
 }
 
 /** Every starred board of the layout, in reading order. */
@@ -94,6 +93,21 @@ export function favMove(items: readonly FavItem[], what: { board: string } | { f
   }
   rest.splice(Math.max(0, Math.min(to.index, rest.length)), 0, { kind: 'board', id });
   return rest;
+}
+
+/**
+ * The layout with a board starred (CBF-265): it joins at the end of the root, out of any folder —
+ * a star does not remember an old folder. The one place «put it in favorites» comes from (the star
+ * toggle, «В избранное», a drop on the section).
+ */
+export function favStarOn(items: readonly FavItem[], id: string): FavItem[] {
+  if (items.some((it) => it.kind === 'board' && it.id === id)) return [...items];
+  return favMove(items, { board: id }, { folder: null, index: items.filter((it) => it.id !== id).length });
+}
+
+/** The layout without a board (the star went, CBF-265): out of its folder or the root, everywhere. */
+export function favStarOff(items: readonly FavItem[], id: string): FavItem[] {
+  return items.flatMap((it): FavItem[] => (it.kind === 'board' ? (it.id === id ? [] : [it]) : it.boards.includes(id) ? [{ ...it, boards: it.boards.filter((b) => b !== id) }] : [it]));
 }
 
 /** The layout without a folder: its boards go to the end of the root in their order (as the server does). */

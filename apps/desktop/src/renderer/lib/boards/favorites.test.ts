@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { favBoardIds, favLayout, favMove, favPlacements, favWire, favWithoutFolder, projWire, sameFav, sectionLayout, type FavItem } from './favorites';
+import { favBoardIds, favLayout, favMove, favPlacements, favStarOff, favStarOn, favWire, favWithoutFolder, projWire, sameFav, sectionLayout, type FavItem } from './favorites';
 
 const b = (id: string, favoritePosition: number, favoriteFolderId = '', more: { favorite?: boolean; hidden?: boolean } = {}) => ({ id, favorite: true, hidden: false, favoritePosition, favoriteFolderId, ...more });
 
@@ -16,8 +16,6 @@ describe('«Избранное» with folders (ADR-0180)', () => {
     expect(favLayout(boards, [{ id: 'f2', position: 3 }, { id: 'f1', position: 1 }])).toEqual(items);
     expect(favLayout([b('a', 1), b('z', 0, 'nope')], [{ id: 'f', position: 1 }])).toEqual([{ kind: 'board', id: 'z' }, { kind: 'folder', id: 'f', boards: [] }, { kind: 'board', id: 'a' }]);
     expect(favBoardIds(items)).toEqual(['a', 'c', 'b', 'd']);
-    // A top-level folder is a group of the column, never an item of «Избранное» (the server refuses it there).
-    expect(favLayout([b('a', 0)], [{ id: 't', position: 0, topLevel: true }])).toEqual([{ kind: 'board', id: 'a' }]);
   });
 
   it('moves boards into, out of and between folders, and stars a new one in place', () => {
@@ -34,6 +32,25 @@ describe('«Избранное» with folders (ADR-0180)', () => {
 
   it('a deleted folder leaves its boards at the end of the root', () => {
     expect(favWithoutFolder(items, 'f1').map((x) => x.id)).toEqual(['a', 'd', 'f2', 'c', 'b']);
+  });
+
+  it('a star joins at the end of the root, out of any folder; the starred keep their place (CBF-265)', () => {
+    // A new star: the end of the root.
+    expect(favStarOn(items, 'new').map((x) => x.id)).toEqual(['a', 'f1', 'd', 'f2', 'new']);
+    // A board of a folder: out of it, to the end of the root.
+    expect(favStarOn(items, 'b').map((x) => x.id)).toEqual(['a', 'f1', 'd', 'f2', 'b']);
+    expect(favStarOn(items, 'b')).toEqual([{ kind: 'board', id: 'a' }, { kind: 'folder', id: 'f1', boards: ['c'] }, { kind: 'board', id: 'd' }, { kind: 'folder', id: 'f2', boards: [] }, { kind: 'board', id: 'b' }]);
+    // Starring an already starred board again changes nothing.
+    expect(sameFav(favStarOn(items, 'a'), items)).toBe(true);
+  });
+
+  it('an unstar removes the board from its folder or the root, everywhere (CBF-265)', () => {
+    // Out of a folder: the folder keeps its others.
+    expect(favStarOff(items, 'c')).toEqual([items[0], { kind: 'folder', id: 'f1', boards: ['b'] }, items[2], items[3]]);
+    // Out of the root.
+    expect(favStarOff(items, 'd')).toEqual([items[0], items[1], items[3]]);
+    // An unknown board changes nothing.
+    expect(sameFav(favStarOff(items, 'nope'), items)).toBe(true);
   });
 
   it('places and the wire shape follow the server', () => {
