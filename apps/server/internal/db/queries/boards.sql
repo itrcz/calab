@@ -478,8 +478,8 @@ SELECT count(*)::integer FROM board_favorite_folders
 WHERE user_id = sqlc.arg('user_id') AND workspace_id = sqlc.arg('workspace_id');
 
 -- name: CreateFavoriteFolder :one
-INSERT INTO board_favorite_folders (user_id, workspace_id, name, position, top_level)
-VALUES (sqlc.arg('user_id'), sqlc.arg('workspace_id'), sqlc.arg('name'), sqlc.arg('position'), sqlc.arg('top_level'))
+INSERT INTO board_favorite_folders (user_id, workspace_id, name, position)
+VALUES (sqlc.arg('user_id'), sqlc.arg('workspace_id'), sqlc.arg('name'), sqlc.arg('position'))
 RETURNING *;
 
 -- name: RenameFavoriteFolder :one
@@ -495,13 +495,14 @@ WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id');
 DELETE FROM board_favorite_folders WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id');
 
 -- name: ListBoardPlacements :many
--- Where the user put the given boards in their own column (ADR-0180): a category, a top-level
--- folder of theirs or neither, and the place there. A board without a row follows the shared layout.
-SELECT board_id, category_id, folder_id, position FROM board_placements
+-- Where the user put the given boards in their own column (ADR-0180): a shared category or
+-- neither (the boards without a category), and the place there. A board without a row follows
+-- the shared layout.
+SELECT board_id, category_id, position FROM board_placements
 WHERE user_id = sqlc.arg('user_id') AND board_id = ANY(sqlc.arg('board_ids')::uuid[]);
 
 -- name: ListWorkspacePlacements :many
-SELECT p.board_id, p.category_id, p.folder_id, p.position FROM board_placements p JOIN boards b ON b.id = p.board_id
+SELECT p.board_id, p.category_id, p.position FROM board_placements p JOIN boards b ON b.id = p.board_id
 WHERE p.user_id = sqlc.arg('user_id') AND b.workspace_id = sqlc.arg('workspace_id') AND b.archived_at IS NULL
 ORDER BY p.position, p.board_id;
 
@@ -601,9 +602,9 @@ WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id');
 DELETE FROM board_project_folders WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id');
 
 -- name: PutBoardPlacement :exec
-INSERT INTO board_placements (user_id, board_id, category_id, folder_id, position)
-VALUES (sqlc.arg('user_id'), sqlc.arg('board_id'), sqlc.narg('category_id'), sqlc.narg('folder_id'), sqlc.arg('position'))
-ON CONFLICT (user_id, board_id) DO UPDATE SET category_id = EXCLUDED.category_id, folder_id = EXCLUDED.folder_id, position = EXCLUDED.position;
+INSERT INTO board_placements (user_id, board_id, category_id, position)
+VALUES (sqlc.arg('user_id'), sqlc.arg('board_id'), sqlc.narg('category_id'), sqlc.arg('position'))
+ON CONFLICT (user_id, board_id) DO UPDATE SET category_id = EXCLUDED.category_id, position = EXCLUDED.position;
 
 -- name: DeleteWorkspacePlacements :exec
 -- «Сбросить к общему виду» (ADR-0180): every board of the workspace follows the shared layout again.

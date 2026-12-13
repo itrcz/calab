@@ -86,9 +86,9 @@ func mergeLayout(folders []folderPos, rows []layoutRow) favLayout {
 	return out
 }
 
-// loadFavLayout reads the current layout of «Избранное» (lock held). A star whose folder is gone,
-// top-level or of another workspace counts as a root board. Also returns every folder of the
-// person in the workspace (the top-level ones too).
+// loadFavLayout reads the current layout of «Избранное» (lock held). A star whose folder is gone
+// or of another workspace counts as a root board. Also returns every folder of the person in the
+// workspace.
 func loadFavLayout(ctx context.Context, q *sqlc.Queries, me, wsID uuid.UUID) (favLayout, []sqlc.BoardFavoriteFolder, error) {
 	all, err := q.ListFavoriteFolders(ctx, sqlc.ListFavoriteFoldersParams{UserID: me, WorkspaceID: wsID})
 	if err != nil {
@@ -96,9 +96,7 @@ func loadFavLayout(ctx context.Context, q *sqlc.Queries, me, wsID uuid.UUID) (fa
 	}
 	folders := make([]folderPos, 0, len(all))
 	for _, f := range all {
-		if !f.TopLevel {
-			folders = append(folders, folderPos{f.ID, f.Position})
-		}
+		folders = append(folders, folderPos{f.ID, f.Position})
 	}
 	favs, err := q.ListWorkspaceFavorites(ctx, sqlc.ListWorkspaceFavoritesParams{UserID: me, WorkspaceID: wsID})
 	if err != nil {
@@ -284,7 +282,7 @@ func unhide(ctx context.Context, q *sqlc.Queries, me uuid.UUID, ids []uuid.UUID)
 
 // FavoriteFolder converts a folder row.
 func FavoriteFolder(f sqlc.BoardFavoriteFolder) *v1.BoardFavoriteFolder {
-	return &v1.BoardFavoriteFolder{Id: f.ID.String(), WorkspaceId: f.WorkspaceID.String(), Name: f.Name, Position: f.Position, TopLevel: f.TopLevel}
+	return &v1.BoardFavoriteFolder{Id: f.ID.String(), WorkspaceId: f.WorkspaceID.String(), Name: f.Name, Position: f.Position}
 }
 
 // FavoriteFolders converts folder rows.
@@ -330,11 +328,6 @@ func (s *Service) sendFavLayout(ctx context.Context, me, wsID uuid.UUID, m perm.
 			if seen(b) {
 				out.Boards = append(out.Boards, &v1.BoardFavoriteLayout_Placement{BoardId: b.String(), FolderId: it.folder.String(), Position: int32(j)}) //nolint:gosec // ≤ live boards
 			}
-		}
-	}
-	for _, f := range folders {
-		if f.TopLevel {
-			out.Folders = append(out.Folders, FavoriteFolder(f))
 		}
 	}
 	ws := wsID.String()
@@ -402,7 +395,7 @@ func (s *Service) setFavorites(w http.ResponseWriter, r *http.Request) error {
 		}
 		mine := make(map[uuid.UUID]bool, len(rows))
 		for _, f := range rows {
-			mine[f.ID] = !f.TopLevel // a top-level folder is not a folder of «Избранное»
+			mine[f.ID] = true
 		}
 		for fid := range folders {
 			if !mine[fid] {
@@ -467,23 +460,9 @@ func (s *Service) createFavoriteFolder(w http.ResponseWriter, r *http.Request) e
 		if n >= MaxFavoriteFolders {
 			return httpx.Conflict("at most 50 folders in favourites per workspace").WithDetails(ReasonFavoriteFolderLimit, uint64(max(n, 0)), MaxFavoriteFolders)
 		}
-		cur, all, err := loadFavLayout(r.Context(), q, me, wsID)
+		cur, _, err := loadFavLayout(r.Context(), q, me, wsID)
 		if err != nil {
 			return err
-		}
-		if req.GetTopLevel() {
-			// A group of the column: last among my top-level folders; the board is placed into it.
-			n := 0
-			for _, x := range all {
-				if x.TopLevel {
-					n++
-				}
-			}
-			if f, err = q.CreateFavoriteFolder(r.Context(), sqlc.CreateFavoriteFolderParams{UserID: me, WorkspaceID: wsID, Name: name, Position: int32(n), TopLevel: true}); err != nil || board == uuid.Nil { //nolint:gosec // ≤ MaxFavoriteFolders
-				return err
-			}
-			folder := f.ID
-			return q.PutBoardPlacement(r.Context(), sqlc.PutBoardPlacementParams{UserID: me, BoardID: board, FolderID: &folder})
 		}
 		if f, err = q.CreateFavoriteFolder(r.Context(), sqlc.CreateFavoriteFolderParams{UserID: me, WorkspaceID: wsID, Name: name, Position: int32(len(cur))}); err != nil { //nolint:gosec // ≤ MaxFavoriteFolders + live boards
 			return err
@@ -507,11 +486,6 @@ func (s *Service) createFavoriteFolder(w http.ResponseWriter, r *http.Request) e
 	}
 	if err := s.sendFavLayout(r.Context(), me, wsID, m, unhid); err != nil {
 		return err
-	}
-	if f.TopLevel && board != uuid.Nil {
-		if err := s.sendPlacements(r.Context(), me, wsID, m); err != nil {
-			return err
-		}
 	}
 	httpx.Write(w, http.StatusCreated, &v1.BoardFavoriteFolderResponse{Folder: FavoriteFolder(f)})
 	return nil
@@ -576,19 +550,12 @@ func (s *Service) deleteFavoriteFolder(w http.ResponseWriter, r *http.Request) e
 		return err
 	}
 	me := uid(r)
-	var top bool
 	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 		if err := q.LockBoardFavorites(r.Context(), me); err != nil {
 			return err
 		}
-		f, err := q.GetFavoriteFolder(r.Context(), sqlc.GetFavoriteFolderParams{ID: fid, UserID: me, WorkspaceID: wsID})
-		if err != nil {
+		if _, err := q.GetFavoriteFolder(r.Context(), sqlc.GetFavoriteFolderParams{ID: fid, UserID: me, WorkspaceID: wsID}); err != nil {
 			return notFoundOr(err, "folder")
-		}
-		if top = f.TopLevel; top {
-			// Its placements go with it (ON DELETE CASCADE): the boards follow the shared layout.
-			_, err := q.DeleteFavoriteFolder(r.Context(), sqlc.DeleteFavoriteFolderParams{ID: fid, UserID: me})
-			return err
 		}
 		cur, _, err := loadFavLayout(r.Context(), q, me, wsID)
 		if err != nil {
@@ -604,11 +571,6 @@ func (s *Service) deleteFavoriteFolder(w http.ResponseWriter, r *http.Request) e
 	}
 	if err := s.sendFavLayout(r.Context(), me, wsID, m, nil); err != nil {
 		return err
-	}
-	if top {
-		if err := s.sendPlacements(r.Context(), me, wsID, m); err != nil {
-			return err
-		}
 	}
 	httpx.NoContent(w)
 	return nil

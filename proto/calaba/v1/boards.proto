@@ -389,27 +389,29 @@ message Board {
 }
 
 // ADR-0180: a person's own place of a board in the column, over the shared layout: a shared
-// category, a top-level folder of theirs, or neither (the boards without a category), and the
-// place there (smaller first; boards the person never moved keep their shared position).
+// category of the workspace or neither (the boards without a category), and the place there
+// (smaller first; boards the person never moved keep their shared position). Folders exist only
+// inside «Избранное» (CBF-265): a board follows its star there, not a placement.
 message BoardPlacement {
+  reserved 3;
+  reserved "folder_id"; // was a top-level folder of the person (ADR-0180, until CBF-265)
   string board_id = 1;
-  string category_id = 2; // "" with folder_id "" = the boards without a category
-  string folder_id = 3;   // a top-level BoardFavoriteFolder of the person
+  string category_id = 2; // "" = the boards without a category
   int32 position = 4;
 }
 
 // ADR-0180: a person's own folder in «Избранное» of the boards sidebar of a workspace; nobody
-// else ever sees it. Its boards are the starred ones with Board.favorite_folder_id = id.
+// else ever sees it. Its boards are the starred ones with Board.favorite_folder_id = id; a board
+// of the folder is always starred — it leaves the folder when the star goes (CBF-265).
 message BoardFavoriteFolder {
+  reserved 5;
+  reserved "top_level"; // was a group of the column next to the categories (ADR-0180, until CBF-265)
   string id = 1;
   string workspace_id = 2;
   string name = 3; // 1..100 characters
   // The place among the section root's items: folders and root boards (favorite_position) share
-  // one order, smaller first; a top-level folder: its place among the top-level folders.
+  // one order, smaller first.
   int32 position = 4;
-  // ADR-0180: a group of the column next to the shared categories (boards come into it by
-  // BoardPlacement), not a folder inside «Избранное».
-  bool top_level = 5;
 }
 
 // Whether the approval holds the status changes of a board's tasks (ADR-0160).
@@ -1619,8 +1621,8 @@ message BoardFavoriteUpdate {
   BoardFavoriteLayout layout = 5;
 }
 
-// ADR-0180: the whole «Избранное» of one person in one workspace and all their folders (the
-// top-level ones too, with their own positions). A board of the workspace not listed is not starred.
+// ADR-0180: the whole «Избранное» of one person in one workspace and all their folders. A board
+// of the workspace not listed is not starred.
 message BoardFavoriteLayout {
   message Placement {
     string board_id = 1;
@@ -1656,26 +1658,22 @@ message SetBoardFavoritesRequest {
 // the end of the root. Not mine or another workspace: 404. Each sends BOARD_FAVORITE_UPDATE with
 // the whole layout to my sessions.
 message CreateBoardFavoriteFolderRequest {
+  reserved 3;
+  reserved "top_level"; // was a group of the column next to the categories (until CBF-265)
   string name = 1;
   string board_id = 2;
-  // A group of the column next to the categories (last among my top-level folders); board_id is
-  // then placed into it instead of being starred.
-  bool top_level = 3;
 }
 
 // ADR-0180: PUT /api/workspaces/{id}/boards/placements — where I put boards in my own column, one
 // request per drop: each listed board (a live board of the workspace I see) goes to the given
-// category of the workspace, top-level folder of mine or neither, at the given place; listed
-// top-level folders of mine get the given place. `reset_to_shared` first drops all my placements of the
-// workspace («Сбросить к общему виду»). Unlisted boards are unchanged; 422 on anything else.
-// 204; my sessions get BOARD_PLACEMENT_UPDATE (and BOARD_FAVORITE_UPDATE when folders moved).
+// category of the workspace or neither (the boards without a category), at the given place.
+// `reset_to_shared` first drops all my placements of the workspace («Сбросить к общему виду»).
+// Unlisted boards are unchanged; 422 on anything else. 204; my sessions get
+// BOARD_PLACEMENT_UPDATE.
 message SetBoardPlacementsRequest {
-  message FolderPosition {
-    string folder_id = 1;
-    int32 position = 2;
-  }
+  reserved 2;
+  reserved "folders"; // was top-level folders' places (until CBF-265)
   repeated BoardPlacement boards = 1;
-  repeated FolderPosition folders = 2;
   bool reset_to_shared = 3;
 }
 

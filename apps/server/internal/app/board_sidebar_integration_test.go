@@ -389,7 +389,7 @@ func TestBoardFavoriteFolders(t *testing.T) {
 // TestBoardSidebarHidden (ADR-0180): the sidebar items moved into «Ещё» are a person's own
 // setting (PATCH /api/me), the same on every device; validated.
 func TestBoardSidebarHidden(t *testing.T) {
-	_, bob, ws, _ := setupTeam(t)
+	o, bob, ws, _ := setupTeam(t)
 	var me v1.UpdateMeResponse
 	var ss v1.SavedTaskSearchResponse
 	bob.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/task-searches", &v1.CreateSavedTaskSearchRequest{Name: "Мои", Query: &v1.TaskSearchQuery{Q: "x", State: "open"}}, &ss)
@@ -421,10 +421,8 @@ func TestBoardSidebarHidden(t *testing.T) {
 
 	// «Когда есть счётчик» and my order: set together in one PATCH, each list on its own (an unset
 	// list stays), validated like the hidden one; the order takes longer "<workspace>/<key>" keys.
-	var fr v1.BoardFavoriteFolderResponse
-	bob.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Папка"}, &fr)
-	folder := fr.GetFolder().GetId()
-	order := []string{"w1/folder:" + folder, "w1/favorites", "w1/my_tasks"}
+	cat := createCategory(t, o, ws.GetId(), &v1.CreateBoardCategoryRequest{Name: "Внутреннее"}, 201)
+	order := []string{"w1/cat:" + cat.GetId(), "w1/favorites", "w1/my_tasks"}
 	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{
 		BoardSidebarHidden:  &v1.BoardSidebarKeys{Items: []string{"archive"}},
 		BoardSidebarCounted: &v1.BoardSidebarKeys{Items: []string{"my_tasks", "favorites", "my_tasks"}},
@@ -452,54 +450,52 @@ func TestBoardSidebarHidden(t *testing.T) {
 	}
 }
 
-// TestBoardSidebarStaleKeys (ADR-0180): the keys of a removed folder, saved search or category
-// are dropped when the lists are written, so they never fill the 100-key limit.
+// TestBoardSidebarStaleKeys (ADR-0180, CBF-265): the keys of a removed category or saved search —
+// and every «folder:<id>» key, since folders stopped being sidebar items — are dropped when the
+// lists are written, so they never fill the 100-key limit.
 func TestBoardSidebarStaleKeys(t *testing.T) {
 	o, bob, ws, _ := setupTeam(t)
-	var fr v1.BoardFavoriteFolderResponse
-	bob.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Папка"}, &fr)
-	folder := fr.GetFolder().GetId()
+	removed := uuid.NewString()
 	var me v1.UpdateMeResponse
-	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarKeys{Items: []string{"folder:" + folder, "archive"}}}, &me)
-	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"folder:" + folder, "archive"}) {
-		t.Fatalf("live folder: %v", got)
+	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarKeys{Items: []string{"folder:" + uuid.NewString(), "archive"}}}, &me)
+	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"archive"}) {
+		t.Fatalf("a folder key is stale (CBF-265): %v", got)
 	}
-	bob.must(204, "DELETE", "/api/workspaces/"+ws.GetId()+"/boards/favorite-folders/"+folder, nil, nil)
 	// 100 keys of removed entities plus one real: the list is not refused, only the real one stays.
 	stale := make([]string, 0, 101)
 	for i := 0; i < 50; i++ {
 		stale = append(stale, "cat:"+uuid.NewString(), "folder:"+uuid.NewString())
 	}
-	stale = append(stale, "folder:"+folder, "my_tasks")
+	stale = append(stale, "cat:"+removed, "my_tasks")
 	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{
 		BoardSidebarHidden:  &v1.BoardSidebarKeys{Items: append(stale, "search:"+uuid.NewString())},
 		BoardSidebarCounted: &v1.BoardSidebarKeys{Items: []string{"cat:" + uuid.NewString(), "favorites"}},
-		BoardSidebarOrder:   &v1.BoardSidebarKeys{Items: []string{ws.GetId() + "/folder:" + folder, ws.GetId() + "/favorites"}},
+		BoardSidebarOrder:   &v1.BoardSidebarKeys{Items: []string{ws.GetId() + "/cat:" + removed, ws.GetId() + "/favorites"}},
 	}, &me)
 	st := me.GetMe().GetSettings()
 	if !slices.Equal(st.GetBoardSidebarHidden(), []string{"my_tasks"}) || !slices.Equal(st.GetBoardSidebarCounted(), []string{"favorites"}) || !slices.Equal(st.GetBoardSidebarOrder(), []string{ws.GetId() + "/favorites"}) {
 		t.Fatalf("stale keys kept: %v / %v / %v", st.GetBoardSidebarHidden(), st.GetBoardSidebarCounted(), st.GetBoardSidebarOrder())
 	}
 
-	// Somebody else's entities read as removed ones (no existence oracle): a category of a
-	// workspace bob is not in, another member's folder. A category of his own workspace stays.
+	// Somebody else's entity reads as a removed one (no existence oracle): a category of a
+	// workspace bob is not in. A category of his own workspace stays.
 	ws2 := createWorkspace(t, o, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE)
 	var foreign, own v1.BoardCategoryResponse
 	o.must(201, "POST", "/api/workspaces/"+ws2.GetId()+"/board-categories", &v1.CreateBoardCategoryRequest{Name: "Чужая"}, &foreign)
 	o.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/board-categories", &v1.CreateBoardCategoryRequest{Name: "Своя"}, &own)
-	o.must(201, "POST", "/api/workspaces/"+ws.GetId()+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Не его"}, &fr)
 	bob.must(200, "PATCH", "/api/me", &v1.UpdateMeRequest{BoardSidebarHidden: &v1.BoardSidebarKeys{Items: []string{
-		"cat:" + foreign.GetCategory().GetId(), "cat:" + own.GetCategory().GetId(), "folder:" + fr.GetFolder().GetId(),
+		"cat:" + foreign.GetCategory().GetId(), "cat:" + own.GetCategory().GetId(),
 	}}}, &me)
 	if got := me.GetMe().GetSettings().GetBoardSidebarHidden(); !slices.Equal(got, []string{"cat:" + own.GetCategory().GetId()}) {
 		t.Fatalf("foreign keys: %v", got)
 	}
 }
 
-// TestBoardPlacements (ADR-0180): a plain member puts boards where they like in their own column —
-// a shared category, a top-level folder of theirs, the boards without a category — one request per
-// drop; nobody else sees it; deleting the category or the folder, or «Сбросить к общему виду»,
-// gives the board back to the shared layout.
+// TestBoardPlacements (ADR-0180, CBF-265): a plain member puts boards where they like in their own
+// column — a shared category or the boards without a category — one request per drop; nobody else
+// sees it; deleting the category, or «Сбросить к общему виду», gives the board back to the shared
+// layout. Folders are not groups any more: a board follows its star into a folder of «Избранное»,
+// and a placement never touches the star.
 func TestBoardPlacements(t *testing.T) {
 	o, bob, ws, _ := setupTeam(t)
 	wid := ws.GetId()
@@ -527,28 +523,27 @@ func TestBoardPlacements(t *testing.T) {
 		t.Fatalf("the shared layout changed or the owner sees bob's placement: %v %q", p.GetPlacement(), p.GetCategoryId())
 	}
 
-	// A top-level folder with Бета in it.
+	// A folder of «Избранное» is not a group of the column (CBF-265): «В папку» stars the board
+	// into it, no placement appears, the star of a placed board keeps its folder.
 	var f v1.BoardFavoriteFolderResponse
-	bob.must(201, "POST", "/api/workspaces/"+wid+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Мои", BoardId: b.GetId(), TopLevel: true}, &f)
-	if !f.GetFolder().GetTopLevel() {
-		t.Fatal("not a top-level folder")
+	bob.must(201, "POST", "/api/workspaces/"+wid+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Мои", BoardId: b.GetId()}, &f)
+	if p := listBoards(t, bob, wid)[b.GetId()]; !p.GetFavorite() || p.GetFavoriteFolderId() != f.GetFolder().GetId() || p.GetPlacement() != nil {
+		t.Fatalf("a board into a folder of «Избранное»: %v fav %v folder %q", p.GetPlacement(), p.GetFavorite(), p.GetFavoriteFolderId())
 	}
-	if p := listBoards(t, bob, wid)[b.GetId()]; p.GetPlacement().GetFolderId() != f.GetFolder().GetId() || p.GetFavorite() {
-		t.Fatalf("a board into a top-level folder: %v fav %v", p.GetPlacement(), p.GetFavorite())
+	// A placement into a category leaves the star of a folder board alone: Бета stays in «Мои».
+	bob.must(204, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: b.GetId(), CategoryId: cat.GetId(), Position: 5}}}, nil)
+	if p := listBoards(t, bob, wid)[b.GetId()]; !p.GetFavorite() || p.GetFavoriteFolderId() != f.GetFolder().GetId() || p.GetPlacement().GetCategoryId() != cat.GetId() {
+		t.Fatalf("a placed folder board: fav %v folder %q placement %v", p.GetFavorite(), p.GetFavoriteFolderId(), p.GetPlacement())
 	}
-	// A top-level folder is not a folder of «Избранное»; a folder of «Избранное» takes no placement.
-	bob.must(422, "PUT", "/api/workspaces/"+wid+"/boards/favorites", &v1.SetBoardFavoritesRequest{Items: []*v1.SetBoardFavoritesRequest_Item{{FolderId: f.GetFolder().GetId()}}}, nil)
-	var fav v1.BoardFavoriteFolderResponse
-	bob.must(201, "POST", "/api/workspaces/"+wid+"/boards/favorite-folders", &v1.CreateBoardFavoriteFolderRequest{Name: "Избранная"}, &fav)
-	bob.must(422, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: a.GetId(), FolderId: fav.GetFolder().GetId()}}}, nil)
-	bob.must(422, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: a.GetId(), CategoryId: cat.GetId(), FolderId: f.GetFolder().GetId()}}}, nil)
+	// The whole-section PUT names the folder: it is a folder of «Избранное» like any other.
+	bob.must(204, "PUT", "/api/workspaces/"+wid+"/boards/favorites", &v1.SetBoardFavoritesRequest{Items: []*v1.SetBoardFavoritesRequest_Item{{FolderId: f.GetFolder().GetId(), BoardIds: []string{b.GetId()}}}}, nil)
+	// An unknown category: 422.
 	bob.must(422, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: a.GetId(), CategoryId: "0190a3b4-0000-7000-8000-000000000000"}}}, nil)
-	o.must(422, "PUT", put, &v1.SetBoardPlacementsRequest{Folders: []*v1.SetBoardPlacementsRequest_FolderPosition{{FolderId: f.GetFolder().GetId()}}}, nil)
 
-	// The folder goes: Бета follows the shared layout again.
+	// The folder goes: Бета stays starred, at the end of the root (CBF-265).
 	bob.must(204, "DELETE", "/api/workspaces/"+wid+"/boards/favorite-folders/"+f.GetFolder().GetId(), nil, nil)
-	if p := listBoards(t, bob, wid)[b.GetId()].GetPlacement(); p != nil {
-		t.Fatalf("a placement into a deleted folder: %v", p)
+	if p := listBoards(t, bob, wid)[b.GetId()]; !p.GetFavorite() || p.GetFavoriteFolderId() != "" {
+		t.Fatalf("a board of a deleted folder: fav %v folder %q", p.GetFavorite(), p.GetFavoriteFolderId())
 	}
 	// «Сбросить к общему виду».
 	bob.must(204, "PUT", put, &v1.SetBoardPlacementsRequest{Boards: []*v1.BoardPlacement{{BoardId: b.GetId(), Position: 3}}}, nil)
