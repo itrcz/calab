@@ -198,12 +198,11 @@ RETURNING *;
 -- name: LiveBoardSidebarKeys :many
 -- Which of the boards sidebar keys' entities (ADR-0180) still exist for the user: «cat:<id>» (a
 -- category of a workspace the user is a member of — a foreign id reads as a removed one, so the
--- answer is no existence oracle), «folder:<id>» and «search:<id>» (the user's own). Dropped keys
--- are never stored again.
+-- answer is no existence oracle) and «search:<id>» (the user's own). Dropped keys are never stored
+-- again. «folder:<id>» is not a sidebar item any more (CBF-265: folders live only inside
+-- «Избранное», without settings), so such a key always reads as stale.
 SELECT ('cat:' || c.id::text)::text AS key FROM board_categories c
 WHERE c.id = ANY(sqlc.arg('ids')::uuid[])
   AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = c.workspace_id AND m.user_id = sqlc.arg('user_id'))
-UNION ALL
-SELECT ('folder:' || f.id::text)::text FROM board_favorite_folders f WHERE f.id = ANY(sqlc.arg('ids')::uuid[]) AND f.user_id = sqlc.arg('user_id')
 UNION ALL
 SELECT ('search:' || s.id::text)::text FROM task_searches s WHERE s.id = ANY(sqlc.arg('ids')::uuid[]) AND s.user_id = sqlc.arg('user_id');

@@ -9,7 +9,7 @@ import { t } from '../../i18n';
 import { groupCounts, groupKeys } from '../../lib/boards/categories';
 import { applyOrder, clearOrder, isShown, moveKey, saveOrder, showMode, stepKey, type ShowMode } from '../../lib/boards/sidebarPrefs';
 import { openBoard, placeBoards, setSidebarHidden, setSidebarMode, setSidebarPrefs } from '../../services/boards';
-import { unreadCount, useBoards, workspaceBoards, workspaceCategories, workspaceFavFolders } from '../../stores/boards';
+import { unreadCount, useBoards, workspaceBoards, workspaceCategories } from '../../stores/boards';
 import { openSavedSearch } from '../../services/taskSearch';
 import { MY_TASKS, useBoardsUi } from '../../stores/boardsUi';
 import { useSession } from '../../stores/session';
@@ -18,20 +18,19 @@ import { ROW_HOVER } from '../shell/ColumnHeader';
 import { menuItem, menuSeparator, popoverBox } from '../shell/menu';
 import { BOARD_ROW } from './sidebarRow';
 
-/**
- * Items of the boards column a person may arrange (ADR-0180): «Мои задачи», each saved search and
- * the groups. «Не показывать» keys are stored in UserSettings.board_sidebar_hidden, «Когда есть
- * счётчик» in board_sidebar_counted (the same on every device and in every workspace; a saved
- * search / category / folder id is unique anyway), my order in board_sidebar_order
- * (lib/boards/sidebarPrefs).
+/** Items of the boards column a person may arrange (ADR-0180, CBF-265): «Мои задачи», each saved
+ * search and the groups — «Избранное», «Проекты», the boards without a category, the categories
+ * (folders are not groups: they live inside «Избранное», without settings). «Не показывать» keys
+ * are stored in UserSettings.board_sidebar_hidden, «Когда есть счётчик» in board_sidebar_counted
+ * (the same on every device and in every workspace; a saved search / category id is unique
+ * anyway), my order in board_sidebar_order (lib/boards/sidebarPrefs).
  */
 export const SB = { myTasks: 'my_tasks', favorites: 'favorites', projects: 'projects', boards: 'boards', hidden: 'hidden', archive: 'archive' } as const;
 export const searchKey = (id: string): string => `search:${id}`;
 export const catKey = (id: string): string => `cat:${id}`;
-export const folderSbKey = (id: string): string => `folder:${id}`;
 
 /** Items that have a count of mine (my unread tasks, my open tasks on a group's boards): «Когда есть счётчик» is offered. */
-export const hasCount = (key: string): boolean => key === SB.myTasks || key === SB.favorites || key === SB.boards || key.startsWith('cat:') || key.startsWith('folder:');
+export const hasCount = (key: string): boolean => key === SB.myTasks || key === SB.favorites || key === SB.boards || key.startsWith('cat:');
 
 const NONE: readonly string[] = [];
 
@@ -105,23 +104,14 @@ export function useUncategorizedLabel(workspaceId: string): string {
 
 type SbItem = { key: string; label: string; search?: string };
 
-/**
- * The column's items in my order (ADR-0180), by zone: `top` — «Мои задачи» and the saved searches;
- * `groups` — «Избранное», the boards without a category, the categories, my top-level folders;
- * `bins` — «Скрытые» and «Архив», always last.
- */
+/** The column's items in my order (ADR-0180), by zone: `top` — «Мои задачи» and the saved
+ *  searches; `groups` — «Избранное», «Проекты», the boards without a category, the categories;
+ *  `bins` — «Скрытые» and «Архив», always last. */
 function useZones(workspaceId: string): { top: SbItem[]; groups: SbItem[]; bins: SbItem[] } {
   const order = useSbOrder();
   const searches = useTaskSearch(useShallow((s) => (s.saved[workspaceId] ?? []).map((x) => `${x.id}\u0000${x.name}`)));
   const cats = useBoards(useShallow((s) => workspaceCategories(s.categories, workspaceId).map((c) => `${c.id}\u0000${c.name}`)));
-  const groups = useBoards(useShallow((s) => groupKeys(workspaceCategories(s.categories, workspaceId), workspaceFavFolders(s.favFolders, workspaceId))));
-  const folders = useBoards(
-    useShallow((s) =>
-      workspaceFavFolders(s.favFolders, workspaceId)
-        .filter((f) => f.topLevel)
-        .map((f) => `${f.id}\u0000${f.name}`),
-    ),
-  );
+  const groups = useBoards(useShallow((s) => groupKeys(workspaceCategories(s.categories, workspaceId))));
   const uncategorized = useUncategorizedLabel(workspaceId);
   const names = new Map<string, SbItem>([
     [SB.myTasks, { key: SB.myTasks, label: t('boards.myTasks') }],
@@ -136,10 +126,6 @@ function useZones(workspaceId: string): { top: SbItem[]; groups: SbItem[]; bins:
   for (const x of cats) {
     const [id, name] = split(x);
     names.set(catKey(id), { key: catKey(id), label: name });
-  }
-  for (const x of folders) {
-    const [id, name] = split(x);
-    names.set(folderSbKey(id), { key: folderSbKey(id), label: name });
   }
   const pick = (keys: readonly string[]): SbItem[] => keys.flatMap((k) => names.get(k) ?? []);
   const topKeys = [SB.myTasks, ...searches.map((x) => searchKey(split(x)[0]))];
@@ -163,7 +149,7 @@ function useOffKeys(workspaceId: string): readonly string[] {
   const zero = useBoards(
     useShallow((s) => {
       if (!counted.length) return NONE;
-      const counts = groupCounts(workspaceBoards(s.boards, workspaceId), workspaceCategories(s.categories, workspaceId), workspaceFavFolders(s.favFolders, workspaceId));
+      const counts = groupCounts(workspaceBoards(s.boards, workspaceId), workspaceCategories(s.categories, workspaceId));
       counts.set(SB.myTasks, unreadCount(s, workspaceId));
       return counted.filter((k) => !hidden.includes(k) && !isShown('count', counts.get(k) ?? 0));
     }),
@@ -263,7 +249,7 @@ function saveZones(workspaceId: string, top: readonly string[], groups: readonly
 export function stepGroup(workspaceId: string, key: string, dir: -1 | 1): boolean {
   const s = useBoards.getState();
   const order = useSession.getState().me?.settings?.boardSidebarOrder ?? [];
-  const groups = applyOrder(groupKeys(workspaceCategories(s.categories, workspaceId), workspaceFavFolders(s.favFolders, workspaceId)), order, workspaceId);
+  const groups = applyOrder(groupKeys(workspaceCategories(s.categories, workspaceId)), order, workspaceId);
   const next = stepKey(groups, key, dir);
   if (!next) return false;
   const searches = (useTaskSearch.getState().saved[workspaceId] ?? []).map((x) => searchKey(x.id));

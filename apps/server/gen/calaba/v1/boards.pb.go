@@ -2975,13 +2975,13 @@ func (x *Board) GetRelationTitles() bool {
 }
 
 // ADR-0180: a person's own place of a board in the column, over the shared layout: a shared
-// category, a top-level folder of theirs, or neither (the boards without a category), and the
-// place there (smaller first; boards the person never moved keep their shared position).
+// category of the workspace or neither (the boards without a category), and the place there
+// (smaller first; boards the person never moved keep their shared position). Folders exist only
+// inside «Избранное» (CBF-265): a board follows its star there, not a placement.
 type BoardPlacement struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	BoardId       string                 `protobuf:"bytes,1,opt,name=board_id,json=boardId,proto3" json:"board_id,omitempty"`
-	CategoryId    string                 `protobuf:"bytes,2,opt,name=category_id,json=categoryId,proto3" json:"category_id,omitempty"` // "" with folder_id "" = the boards without a category
-	FolderId      string                 `protobuf:"bytes,3,opt,name=folder_id,json=folderId,proto3" json:"folder_id,omitempty"`       // a top-level BoardFavoriteFolder of the person
+	CategoryId    string                 `protobuf:"bytes,2,opt,name=category_id,json=categoryId,proto3" json:"category_id,omitempty"` // "" = the boards without a category
 	Position      int32                  `protobuf:"varint,4,opt,name=position,proto3" json:"position,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3031,13 +3031,6 @@ func (x *BoardPlacement) GetCategoryId() string {
 	return ""
 }
 
-func (x *BoardPlacement) GetFolderId() string {
-	if x != nil {
-		return x.FolderId
-	}
-	return ""
-}
-
 func (x *BoardPlacement) GetPosition() int32 {
 	if x != nil {
 		return x.Position
@@ -3046,18 +3039,16 @@ func (x *BoardPlacement) GetPosition() int32 {
 }
 
 // ADR-0180: a person's own folder in «Избранное» of the boards sidebar of a workspace; nobody
-// else ever sees it. Its boards are the starred ones with Board.favorite_folder_id = id.
+// else ever sees it. Its boards are the starred ones with Board.favorite_folder_id = id; a board
+// of the folder is always starred — it leaves the folder when the star goes (CBF-265).
 type BoardFavoriteFolder struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	Id          string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	WorkspaceId string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
 	Name        string                 `protobuf:"bytes,3,opt,name=name,proto3" json:"name,omitempty"` // 1..100 characters
 	// The place among the section root's items: folders and root boards (favorite_position) share
-	// one order, smaller first; a top-level folder: its place among the top-level folders.
-	Position int32 `protobuf:"varint,4,opt,name=position,proto3" json:"position,omitempty"`
-	// ADR-0180: a group of the column next to the shared categories (boards come into it by
-	// BoardPlacement), not a folder inside «Избранное».
-	TopLevel      bool `protobuf:"varint,5,opt,name=top_level,json=topLevel,proto3" json:"top_level,omitempty"`
+	// one order, smaller first.
+	Position      int32 `protobuf:"varint,4,opt,name=position,proto3" json:"position,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3118,13 +3109,6 @@ func (x *BoardFavoriteFolder) GetPosition() int32 {
 		return x.Position
 	}
 	return 0
-}
-
-func (x *BoardFavoriteFolder) GetTopLevel() bool {
-	if x != nil {
-		return x.TopLevel
-	}
-	return false
 }
 
 type TaskAssignee struct {
@@ -9675,8 +9659,8 @@ func (x *BoardFavoriteUpdate) GetLayout() *BoardFavoriteLayout {
 	return nil
 }
 
-// ADR-0180: the whole «Избранное» of one person in one workspace and all their folders (the
-// top-level ones too, with their own positions). A board of the workspace not listed is not starred.
+// ADR-0180: the whole «Избранное» of one person in one workspace and all their folders. A board
+// of the workspace not listed is not starred.
 type BoardFavoriteLayout struct {
 	state         protoimpl.MessageState           `protogen:"open.v1"`
 	Folders       []*BoardFavoriteFolder           `protobuf:"bytes,1,rep,name=folders,proto3" json:"folders,omitempty"`
@@ -9789,12 +9773,9 @@ func (x *SetBoardFavoritesRequest) GetItems() []*SetBoardFavoritesRequest_Item {
 // the end of the root. Not mine or another workspace: 404. Each sends BOARD_FAVORITE_UPDATE with
 // the whole layout to my sessions.
 type CreateBoardFavoriteFolderRequest struct {
-	state   protoimpl.MessageState `protogen:"open.v1"`
-	Name    string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	BoardId string                 `protobuf:"bytes,2,opt,name=board_id,json=boardId,proto3" json:"board_id,omitempty"`
-	// A group of the column next to the categories (last among my top-level folders); board_id is
-	// then placed into it instead of being starred.
-	TopLevel      bool `protobuf:"varint,3,opt,name=top_level,json=topLevel,proto3" json:"top_level,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	BoardId       string                 `protobuf:"bytes,2,opt,name=board_id,json=boardId,proto3" json:"board_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9843,24 +9824,16 @@ func (x *CreateBoardFavoriteFolderRequest) GetBoardId() string {
 	return ""
 }
 
-func (x *CreateBoardFavoriteFolderRequest) GetTopLevel() bool {
-	if x != nil {
-		return x.TopLevel
-	}
-	return false
-}
-
 // ADR-0180: PUT /api/workspaces/{id}/boards/placements — where I put boards in my own column, one
 // request per drop: each listed board (a live board of the workspace I see) goes to the given
-// category of the workspace, top-level folder of mine or neither, at the given place; listed
-// top-level folders of mine get the given place. `reset_to_shared` first drops all my placements of the
-// workspace («Сбросить к общему виду»). Unlisted boards are unchanged; 422 on anything else.
-// 204; my sessions get BOARD_PLACEMENT_UPDATE (and BOARD_FAVORITE_UPDATE when folders moved).
+// category of the workspace or neither (the boards without a category), at the given place.
+// `reset_to_shared` first drops all my placements of the workspace («Сбросить к общему виду»).
+// Unlisted boards are unchanged; 422 on anything else. 204; my sessions get
+// BOARD_PLACEMENT_UPDATE.
 type SetBoardPlacementsRequest struct {
-	state         protoimpl.MessageState                      `protogen:"open.v1"`
-	Boards        []*BoardPlacement                           `protobuf:"bytes,1,rep,name=boards,proto3" json:"boards,omitempty"`
-	Folders       []*SetBoardPlacementsRequest_FolderPosition `protobuf:"bytes,2,rep,name=folders,proto3" json:"folders,omitempty"`
-	ResetToShared bool                                        `protobuf:"varint,3,opt,name=reset_to_shared,json=resetToShared,proto3" json:"reset_to_shared,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Boards        []*BoardPlacement      `protobuf:"bytes,1,rep,name=boards,proto3" json:"boards,omitempty"`
+	ResetToShared bool                   `protobuf:"varint,3,opt,name=reset_to_shared,json=resetToShared,proto3" json:"reset_to_shared,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9898,13 +9871,6 @@ func (*SetBoardPlacementsRequest) Descriptor() ([]byte, []int) {
 func (x *SetBoardPlacementsRequest) GetBoards() []*BoardPlacement {
 	if x != nil {
 		return x.Boards
-	}
-	return nil
-}
-
-func (x *SetBoardPlacementsRequest) GetFolders() []*SetBoardPlacementsRequest_FolderPosition {
-	if x != nil {
-		return x.Folders
 	}
 	return nil
 }
@@ -12599,58 +12565,6 @@ func (x *SetBoardFavoritesRequest_Item) GetBoardIds() []string {
 	return nil
 }
 
-type SetBoardPlacementsRequest_FolderPosition struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	FolderId      string                 `protobuf:"bytes,1,opt,name=folder_id,json=folderId,proto3" json:"folder_id,omitempty"`
-	Position      int32                  `protobuf:"varint,2,opt,name=position,proto3" json:"position,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SetBoardPlacementsRequest_FolderPosition) Reset() {
-	*x = SetBoardPlacementsRequest_FolderPosition{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[147]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SetBoardPlacementsRequest_FolderPosition) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SetBoardPlacementsRequest_FolderPosition) ProtoMessage() {}
-
-func (x *SetBoardPlacementsRequest_FolderPosition) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[147]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SetBoardPlacementsRequest_FolderPosition.ProtoReflect.Descriptor instead.
-func (*SetBoardPlacementsRequest_FolderPosition) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_boards_proto_rawDescGZIP(), []int{107, 0}
-}
-
-func (x *SetBoardPlacementsRequest_FolderPosition) GetFolderId() string {
-	if x != nil {
-		return x.FolderId
-	}
-	return ""
-}
-
-func (x *SetBoardPlacementsRequest_FolderPosition) GetPosition() int32 {
-	if x != nil {
-		return x.Position
-	}
-	return 0
-}
-
 type SetBoardProjectFavoritesRequest_Item struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ProjectId     string                 `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
@@ -12662,7 +12576,7 @@ type SetBoardProjectFavoritesRequest_Item struct {
 
 func (x *SetBoardProjectFavoritesRequest_Item) Reset() {
 	*x = SetBoardProjectFavoritesRequest_Item{}
-	mi := &file_calaba_v1_boards_proto_msgTypes[148]
+	mi := &file_calaba_v1_boards_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12674,7 +12588,7 @@ func (x *SetBoardProjectFavoritesRequest_Item) String() string {
 func (*SetBoardProjectFavoritesRequest_Item) ProtoMessage() {}
 
 func (x *SetBoardProjectFavoritesRequest_Item) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_boards_proto_msgTypes[148]
+	mi := &file_calaba_v1_boards_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12898,19 +12812,17 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\x06hidden\x18' \x01(\bR\x06hidden\x12,\n" +
 	"\x12favorite_folder_id\x18( \x01(\tR\x10favoriteFolderId\x127\n" +
 	"\tplacement\x18) \x01(\v2\x19.calaba.v1.BoardPlacementR\tplacement\x12'\n" +
-	"\x0frelation_titles\x18* \x01(\bR\x0erelationTitles\"\x85\x01\n" +
+	"\x0frelation_titles\x18* \x01(\bR\x0erelationTitles\"y\n" +
 	"\x0eBoardPlacement\x12\x19\n" +
 	"\bboard_id\x18\x01 \x01(\tR\aboardId\x12\x1f\n" +
 	"\vcategory_id\x18\x02 \x01(\tR\n" +
-	"categoryId\x12\x1b\n" +
-	"\tfolder_id\x18\x03 \x01(\tR\bfolderId\x12\x1a\n" +
-	"\bposition\x18\x04 \x01(\x05R\bposition\"\x95\x01\n" +
+	"categoryId\x12\x1a\n" +
+	"\bposition\x18\x04 \x01(\x05R\bpositionJ\x04\b\x03\x10\x04R\tfolder_id\"\x89\x01\n" +
 	"\x13BoardFavoriteFolder\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1a\n" +
-	"\bposition\x18\x04 \x01(\x05R\bposition\x12\x1b\n" +
-	"\ttop_level\x18\x05 \x01(\bR\btopLevel\"\xb2\x01\n" +
+	"\bposition\x18\x04 \x01(\x05R\bpositionJ\x04\b\x05\x10\x06R\ttop_level\"\xb2\x01\n" +
 	"\fTaskAssignee\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x17\n" +
 	"\ais_lead\x18\x02 \x01(\bR\x06isLead\x12\x12\n" +
@@ -13584,18 +13496,13 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\x04Item\x12\x19\n" +
 	"\bboard_id\x18\x01 \x01(\tR\aboardId\x12\x1b\n" +
 	"\tfolder_id\x18\x02 \x01(\tR\bfolderId\x12\x1b\n" +
-	"\tboard_ids\x18\x03 \x03(\tR\bboardIds\"n\n" +
+	"\tboard_ids\x18\x03 \x03(\tR\bboardIds\"b\n" +
 	" CreateBoardFavoriteFolderRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x19\n" +
-	"\bboard_id\x18\x02 \x01(\tR\aboardId\x12\x1b\n" +
-	"\ttop_level\x18\x03 \x01(\bR\btopLevel\"\x90\x02\n" +
+	"\bboard_id\x18\x02 \x01(\tR\aboardIdJ\x04\b\x03\x10\x04R\ttop_level\"\x85\x01\n" +
 	"\x19SetBoardPlacementsRequest\x121\n" +
-	"\x06boards\x18\x01 \x03(\v2\x19.calaba.v1.BoardPlacementR\x06boards\x12M\n" +
-	"\afolders\x18\x02 \x03(\v23.calaba.v1.SetBoardPlacementsRequest.FolderPositionR\afolders\x12&\n" +
-	"\x0freset_to_shared\x18\x03 \x01(\bR\rresetToShared\x1aI\n" +
-	"\x0eFolderPosition\x12\x1b\n" +
-	"\tfolder_id\x18\x01 \x01(\tR\bfolderId\x12\x1a\n" +
-	"\bposition\x18\x02 \x01(\x05R\bposition\"t\n" +
+	"\x06boards\x18\x01 \x03(\v2\x19.calaba.v1.BoardPlacementR\x06boards\x12&\n" +
+	"\x0freset_to_shared\x18\x03 \x01(\bR\rresetToSharedJ\x04\b\x02\x10\x03R\afolders\"t\n" +
 	"\x14BoardPlacementUpdate\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x129\n" +
 	"\n" +
@@ -13956,226 +13863,225 @@ func file_calaba_v1_boards_proto_rawDescGZIP() []byte {
 }
 
 var file_calaba_v1_boards_proto_enumTypes = make([]protoimpl.EnumInfo, 19)
-var file_calaba_v1_boards_proto_msgTypes = make([]protoimpl.MessageInfo, 149)
+var file_calaba_v1_boards_proto_msgTypes = make([]protoimpl.MessageInfo, 148)
 var file_calaba_v1_boards_proto_goTypes = []any{
-	(BoardStatusType)(0),                             // 0: calaba.v1.BoardStatusType
-	(TaskPriority)(0),                                // 1: calaba.v1.TaskPriority
-	(BoardViewKind)(0),                               // 2: calaba.v1.BoardViewKind
-	(TaskRelationKind)(0),                            // 3: calaba.v1.TaskRelationKind
-	(BoardTemplate)(0),                               // 4: calaba.v1.BoardTemplate
-	(BoardFeature)(0),                                // 5: calaba.v1.BoardFeature
-	(EstimateScale)(0),                               // 6: calaba.v1.EstimateScale
-	(BoardProjectStatus)(0),                          // 7: calaba.v1.BoardProjectStatus
-	(ApprovalGate)(0),                                // 8: calaba.v1.ApprovalGate
-	(TaskApprovalState)(0),                           // 9: calaba.v1.TaskApprovalState
-	(ApproverState)(0),                               // 10: calaba.v1.ApproverState
-	(TaskField)(0),                                   // 11: calaba.v1.TaskField
-	(TaskOp)(0),                                      // 12: calaba.v1.TaskOp
-	(TaskApprovalDecision)(0),                        // 13: calaba.v1.TaskApprovalDecision
-	(BoardWebhookPauseReason)(0),                     // 14: calaba.v1.BoardWebhookPauseReason
-	(TaskNoticeKind)(0),                              // 15: calaba.v1.TaskNoticeKind
-	(GitProvider)(0),                                 // 16: calaba.v1.GitProvider
-	(TaskGitLinkKind)(0),                             // 17: calaba.v1.TaskGitLinkKind
-	(TaskGitLinkState)(0),                            // 18: calaba.v1.TaskGitLinkState
-	(*BoardCategory)(nil),                            // 19: calaba.v1.BoardCategory
-	(*TaskChecklistItem)(nil),                        // 20: calaba.v1.TaskChecklistItem
-	(*TaskChecklist)(nil),                            // 21: calaba.v1.TaskChecklist
-	(*TaskMilestone)(nil),                            // 22: calaba.v1.TaskMilestone
-	(*TaskMilestoneProgress)(nil),                    // 23: calaba.v1.TaskMilestoneProgress
-	(*BoardStatus)(nil),                              // 24: calaba.v1.BoardStatus
-	(*BoardLabel)(nil),                               // 25: calaba.v1.BoardLabel
-	(*BoardMilestone)(nil),                           // 26: calaba.v1.BoardMilestone
-	(*BoardProjectProgress)(nil),                     // 27: calaba.v1.BoardProjectProgress
-	(*BoardProject)(nil),                             // 28: calaba.v1.BoardProject
-	(*BoardProjectFavorite)(nil),                     // 29: calaba.v1.BoardProjectFavorite
-	(*BoardProjectFolder)(nil),                       // 30: calaba.v1.BoardProjectFolder
-	(*BoardProjectDocument)(nil),                     // 31: calaba.v1.BoardProjectDocument
-	(*BoardView)(nil),                                // 32: calaba.v1.BoardView
-	(*Board)(nil),                                    // 33: calaba.v1.Board
-	(*BoardPlacement)(nil),                           // 34: calaba.v1.BoardPlacement
-	(*BoardFavoriteFolder)(nil),                      // 35: calaba.v1.BoardFavoriteFolder
-	(*TaskAssignee)(nil),                             // 36: calaba.v1.TaskAssignee
-	(*TaskAssigneeInput)(nil),                        // 37: calaba.v1.TaskAssigneeInput
-	(*TaskApprover)(nil),                             // 38: calaba.v1.TaskApprover
-	(*TaskRelation)(nil),                             // 39: calaba.v1.TaskRelation
-	(*Task)(nil),                                     // 40: calaba.v1.Task
-	(*TaskActivity)(nil),                             // 41: calaba.v1.TaskActivity
-	(*TaskActivityItem)(nil),                         // 42: calaba.v1.TaskActivityItem
-	(*TaskCondition)(nil),                            // 43: calaba.v1.TaskCondition
-	(*TaskFilter)(nil),                               // 44: calaba.v1.TaskFilter
-	(*ListBoardsResponse)(nil),                       // 45: calaba.v1.ListBoardsResponse
-	(*CreateBoardRequest)(nil),                       // 46: calaba.v1.CreateBoardRequest
-	(*BoardResponse)(nil),                            // 47: calaba.v1.BoardResponse
-	(*UpdateBoardRequest)(nil),                       // 48: calaba.v1.UpdateBoardRequest
-	(*SetBoardPositionRequest)(nil),                  // 49: calaba.v1.SetBoardPositionRequest
-	(*SetBoardPermissionsRequest)(nil),               // 50: calaba.v1.SetBoardPermissionsRequest
-	(*TaskMentionAccessResponse)(nil),                // 51: calaba.v1.TaskMentionAccessResponse
-	(*BoardPermissionsResponse)(nil),                 // 52: calaba.v1.BoardPermissionsResponse
-	(*CreateBoardStatusRequest)(nil),                 // 53: calaba.v1.CreateBoardStatusRequest
-	(*UpdateBoardStatusRequest)(nil),                 // 54: calaba.v1.UpdateBoardStatusRequest
-	(*CreateBoardLabelRequest)(nil),                  // 55: calaba.v1.CreateBoardLabelRequest
-	(*UpdateBoardLabelRequest)(nil),                  // 56: calaba.v1.UpdateBoardLabelRequest
-	(*CreateBoardMilestoneRequest)(nil),              // 57: calaba.v1.CreateBoardMilestoneRequest
-	(*UpdateBoardMilestoneRequest)(nil),              // 58: calaba.v1.UpdateBoardMilestoneRequest
-	(*ListBoardProjectsResponse)(nil),                // 59: calaba.v1.ListBoardProjectsResponse
-	(*CreateBoardProjectRequest)(nil),                // 60: calaba.v1.CreateBoardProjectRequest
-	(*UpdateBoardProjectRequest)(nil),                // 61: calaba.v1.UpdateBoardProjectRequest
-	(*ConvertTaskToProjectRequest)(nil),              // 62: calaba.v1.ConvertTaskToProjectRequest
-	(*ConvertTaskToProjectResponse)(nil),             // 63: calaba.v1.ConvertTaskToProjectResponse
-	(*ListBoardProjectDocumentsResponse)(nil),        // 64: calaba.v1.ListBoardProjectDocumentsResponse
-	(*AddBoardProjectDocumentRequest)(nil),           // 65: calaba.v1.AddBoardProjectDocumentRequest
-	(*SetBoardProjectDocumentsOrderRequest)(nil),     // 66: calaba.v1.SetBoardProjectDocumentsOrderRequest
-	(*BoardProjectDocumentsResponse)(nil),            // 67: calaba.v1.BoardProjectDocumentsResponse
-	(*ListTasksResponse)(nil),                        // 68: calaba.v1.ListTasksResponse
-	(*CreateTaskRequest)(nil),                        // 69: calaba.v1.CreateTaskRequest
-	(*CreateSmartTaskRequest)(nil),                   // 70: calaba.v1.CreateSmartTaskRequest
-	(*CreateSmartTaskResponse)(nil),                  // 71: calaba.v1.CreateSmartTaskResponse
-	(*SmartTaskRefusal)(nil),                         // 72: calaba.v1.SmartTaskRefusal
-	(*TaskResponse)(nil),                             // 73: calaba.v1.TaskResponse
-	(*LockedTask)(nil),                               // 74: calaba.v1.LockedTask
-	(*UpdateTaskRequest)(nil),                        // 75: calaba.v1.UpdateTaskRequest
-	(*SetAssigneesRequest)(nil),                      // 76: calaba.v1.SetAssigneesRequest
-	(*SetTaskApproversRequest)(nil),                  // 77: calaba.v1.SetTaskApproversRequest
-	(*TaskApprovalRequest)(nil),                      // 78: calaba.v1.TaskApprovalRequest
-	(*SetTaskRelationRequest)(nil),                   // 79: calaba.v1.SetTaskRelationRequest
-	(*SetTaskWatcherRequest)(nil),                    // 80: calaba.v1.SetTaskWatcherRequest
-	(*SetTaskSubscriptionRequest)(nil),               // 81: calaba.v1.SetTaskSubscriptionRequest
-	(*TaskActivityPage)(nil),                         // 82: calaba.v1.TaskActivityPage
-	(*TaskStatusSpansResponse)(nil),                  // 83: calaba.v1.TaskStatusSpansResponse
-	(*TaskStatusSpan)(nil),                           // 84: calaba.v1.TaskStatusSpan
-	(*BoardActivityResponse)(nil),                    // 85: calaba.v1.BoardActivityResponse
-	(*MyTasksResponse)(nil),                          // 86: calaba.v1.MyTasksResponse
-	(*SearchTasksResponse)(nil),                      // 87: calaba.v1.SearchTasksResponse
-	(*TaskSearchSnippet)(nil),                        // 88: calaba.v1.TaskSearchSnippet
-	(*TaskSearchQuery)(nil),                          // 89: calaba.v1.TaskSearchQuery
-	(*SavedTaskSearch)(nil),                          // 90: calaba.v1.SavedTaskSearch
-	(*ListSavedTaskSearchesResponse)(nil),            // 91: calaba.v1.ListSavedTaskSearchesResponse
-	(*CreateSavedTaskSearchRequest)(nil),             // 92: calaba.v1.CreateSavedTaskSearchRequest
-	(*UpdateSavedTaskSearchRequest)(nil),             // 93: calaba.v1.UpdateSavedTaskSearchRequest
-	(*SavedTaskSearchResponse)(nil),                  // 94: calaba.v1.SavedTaskSearchResponse
-	(*ListBoardViewsResponse)(nil),                   // 95: calaba.v1.ListBoardViewsResponse
-	(*CreateBoardViewRequest)(nil),                   // 96: calaba.v1.CreateBoardViewRequest
-	(*UpdateBoardViewRequest)(nil),                   // 97: calaba.v1.UpdateBoardViewRequest
-	(*BoardViewResponse)(nil),                        // 98: calaba.v1.BoardViewResponse
-	(*ListBoardCategoriesResponse)(nil),              // 99: calaba.v1.ListBoardCategoriesResponse
-	(*CreateBoardCategoryRequest)(nil),               // 100: calaba.v1.CreateBoardCategoryRequest
-	(*UpdateBoardCategoryRequest)(nil),               // 101: calaba.v1.UpdateBoardCategoryRequest
-	(*BoardCategoryResponse)(nil),                    // 102: calaba.v1.BoardCategoryResponse
-	(*SetBoardOrderRequest)(nil),                     // 103: calaba.v1.SetBoardOrderRequest
-	(*SetBoardOrderResponse)(nil),                    // 104: calaba.v1.SetBoardOrderResponse
-	(*CreateTaskChecklistRequest)(nil),               // 105: calaba.v1.CreateTaskChecklistRequest
-	(*UpdateTaskChecklistRequest)(nil),               // 106: calaba.v1.UpdateTaskChecklistRequest
-	(*CreateTaskChecklistItemRequest)(nil),           // 107: calaba.v1.CreateTaskChecklistItemRequest
-	(*UpdateTaskChecklistItemRequest)(nil),           // 108: calaba.v1.UpdateTaskChecklistItemRequest
-	(*TaskChecklistResponse)(nil),                    // 109: calaba.v1.TaskChecklistResponse
-	(*ConvertChecklistItemResponse)(nil),             // 110: calaba.v1.ConvertChecklistItemResponse
-	(*CreateTaskMilestoneRequest)(nil),               // 111: calaba.v1.CreateTaskMilestoneRequest
-	(*UpdateTaskMilestoneRequest)(nil),               // 112: calaba.v1.UpdateTaskMilestoneRequest
-	(*TaskMilestoneResponse)(nil),                    // 113: calaba.v1.TaskMilestoneResponse
-	(*BoardWebhook)(nil),                             // 114: calaba.v1.BoardWebhook
-	(*SetBoardWebhookRequest)(nil),                   // 115: calaba.v1.SetBoardWebhookRequest
-	(*BoardWebhookResponse)(nil),                     // 116: calaba.v1.BoardWebhookResponse
-	(*BoardWebhookPingResponse)(nil),                 // 117: calaba.v1.BoardWebhookPingResponse
-	(*BoardWebhookEvent)(nil),                        // 118: calaba.v1.BoardWebhookEvent
-	(*BoardCreate)(nil),                              // 119: calaba.v1.BoardCreate
-	(*BoardUpdate)(nil),                              // 120: calaba.v1.BoardUpdate
-	(*BoardDelete)(nil),                              // 121: calaba.v1.BoardDelete
-	(*BoardFavoriteUpdate)(nil),                      // 122: calaba.v1.BoardFavoriteUpdate
-	(*BoardFavoriteLayout)(nil),                      // 123: calaba.v1.BoardFavoriteLayout
-	(*SetBoardFavoritesRequest)(nil),                 // 124: calaba.v1.SetBoardFavoritesRequest
-	(*CreateBoardFavoriteFolderRequest)(nil),         // 125: calaba.v1.CreateBoardFavoriteFolderRequest
-	(*SetBoardPlacementsRequest)(nil),                // 126: calaba.v1.SetBoardPlacementsRequest
-	(*BoardPlacementUpdate)(nil),                     // 127: calaba.v1.BoardPlacementUpdate
-	(*UpdateBoardFavoriteFolderRequest)(nil),         // 128: calaba.v1.UpdateBoardFavoriteFolderRequest
-	(*BoardFavoriteFolderResponse)(nil),              // 129: calaba.v1.BoardFavoriteFolderResponse
-	(*BoardHiddenUpdate)(nil),                        // 130: calaba.v1.BoardHiddenUpdate
-	(*SetBoardProjectFavoritesRequest)(nil),          // 131: calaba.v1.SetBoardProjectFavoritesRequest
-	(*BoardProjectFavoriteUpdate)(nil),               // 132: calaba.v1.BoardProjectFavoriteUpdate
-	(*CreateBoardProjectFolderRequest)(nil),          // 133: calaba.v1.CreateBoardProjectFolderRequest
-	(*UpdateBoardProjectFolderRequest)(nil),          // 134: calaba.v1.UpdateBoardProjectFolderRequest
-	(*BoardProjectFolderResponse)(nil),               // 135: calaba.v1.BoardProjectFolderResponse
-	(*BoardProjectDocumentsUpdate)(nil),              // 136: calaba.v1.BoardProjectDocumentsUpdate
-	(*TaskCreate)(nil),                               // 137: calaba.v1.TaskCreate
-	(*TaskUpdate)(nil),                               // 138: calaba.v1.TaskUpdate
-	(*TaskNoticeRelay)(nil),                          // 139: calaba.v1.TaskNoticeRelay
-	(*TaskNotice)(nil),                               // 140: calaba.v1.TaskNotice
-	(*TaskNoticeEntry)(nil),                          // 141: calaba.v1.TaskNoticeEntry
-	(*ListTaskNoticesResponse)(nil),                  // 142: calaba.v1.ListTaskNoticesResponse
-	(*InboxDismiss)(nil),                             // 143: calaba.v1.InboxDismiss
-	(*InboxRead)(nil),                                // 144: calaba.v1.InboxRead
-	(*TaskDelete)(nil),                               // 145: calaba.v1.TaskDelete
-	(*TaskActivityAppend)(nil),                       // 146: calaba.v1.TaskActivityAppend
-	(*BoardCategoryCreate)(nil),                      // 147: calaba.v1.BoardCategoryCreate
-	(*BoardCategoryUpdate)(nil),                      // 148: calaba.v1.BoardCategoryUpdate
-	(*BoardCategoryDelete)(nil),                      // 149: calaba.v1.BoardCategoryDelete
-	(*TaskChecklistUpdate)(nil),                      // 150: calaba.v1.TaskChecklistUpdate
-	(*TaskChecklistDelete)(nil),                      // 151: calaba.v1.TaskChecklistDelete
-	(*TaskRelease)(nil),                              // 152: calaba.v1.TaskRelease
-	(*TaskGitLink)(nil),                              // 153: calaba.v1.TaskGitLink
-	(*TaskGitLinkDiff)(nil),                          // 154: calaba.v1.TaskGitLinkDiff
-	(*TaskGitLinksUpdate)(nil),                       // 155: calaba.v1.TaskGitLinksUpdate
-	(*SetBoardOrderRequest_BoardPosition)(nil),       // 156: calaba.v1.SetBoardOrderRequest.BoardPosition
-	(*SetBoardOrderRequest_CategoryPosition)(nil),    // 157: calaba.v1.SetBoardOrderRequest.CategoryPosition
-	(*BoardWebhookEvent_BoardRef)(nil),               // 158: calaba.v1.BoardWebhookEvent.BoardRef
-	(*BoardWebhookEvent_Actor)(nil),                  // 159: calaba.v1.BoardWebhookEvent.Actor
-	(*BoardWebhookEvent_Change)(nil),                 // 160: calaba.v1.BoardWebhookEvent.Change
-	(*BoardWebhookEvent_CommentAttachment)(nil),      // 161: calaba.v1.BoardWebhookEvent.CommentAttachment
-	(*BoardWebhookEvent_Comment)(nil),                // 162: calaba.v1.BoardWebhookEvent.Comment
-	(*BoardWebhookEvent_Rule)(nil),                   // 163: calaba.v1.BoardWebhookEvent.Rule
-	(*BoardFavoriteLayout_Placement)(nil),            // 164: calaba.v1.BoardFavoriteLayout.Placement
-	(*SetBoardFavoritesRequest_Item)(nil),            // 165: calaba.v1.SetBoardFavoritesRequest.Item
-	(*SetBoardPlacementsRequest_FolderPosition)(nil), // 166: calaba.v1.SetBoardPlacementsRequest.FolderPosition
-	(*SetBoardProjectFavoritesRequest_Item)(nil),     // 167: calaba.v1.SetBoardProjectFavoritesRequest.Item
-	(*timestamppb.Timestamp)(nil),                    // 168: google.protobuf.Timestamp
-	(*RoomPermissionOverride)(nil),                   // 169: calaba.v1.RoomPermissionOverride
-	(*FileMeta)(nil),                                 // 170: calaba.v1.FileMeta
-	(*structpb.Struct)(nil),                          // 171: google.protobuf.Struct
-	(*Message)(nil),                                  // 172: calaba.v1.Message
-	(*Room)(nil),                                     // 173: calaba.v1.Room
-	(*WikiAccessLevels)(nil),                         // 174: calaba.v1.WikiAccessLevels
+	(BoardStatusType)(0),                          // 0: calaba.v1.BoardStatusType
+	(TaskPriority)(0),                             // 1: calaba.v1.TaskPriority
+	(BoardViewKind)(0),                            // 2: calaba.v1.BoardViewKind
+	(TaskRelationKind)(0),                         // 3: calaba.v1.TaskRelationKind
+	(BoardTemplate)(0),                            // 4: calaba.v1.BoardTemplate
+	(BoardFeature)(0),                             // 5: calaba.v1.BoardFeature
+	(EstimateScale)(0),                            // 6: calaba.v1.EstimateScale
+	(BoardProjectStatus)(0),                       // 7: calaba.v1.BoardProjectStatus
+	(ApprovalGate)(0),                             // 8: calaba.v1.ApprovalGate
+	(TaskApprovalState)(0),                        // 9: calaba.v1.TaskApprovalState
+	(ApproverState)(0),                            // 10: calaba.v1.ApproverState
+	(TaskField)(0),                                // 11: calaba.v1.TaskField
+	(TaskOp)(0),                                   // 12: calaba.v1.TaskOp
+	(TaskApprovalDecision)(0),                     // 13: calaba.v1.TaskApprovalDecision
+	(BoardWebhookPauseReason)(0),                  // 14: calaba.v1.BoardWebhookPauseReason
+	(TaskNoticeKind)(0),                           // 15: calaba.v1.TaskNoticeKind
+	(GitProvider)(0),                              // 16: calaba.v1.GitProvider
+	(TaskGitLinkKind)(0),                          // 17: calaba.v1.TaskGitLinkKind
+	(TaskGitLinkState)(0),                         // 18: calaba.v1.TaskGitLinkState
+	(*BoardCategory)(nil),                         // 19: calaba.v1.BoardCategory
+	(*TaskChecklistItem)(nil),                     // 20: calaba.v1.TaskChecklistItem
+	(*TaskChecklist)(nil),                         // 21: calaba.v1.TaskChecklist
+	(*TaskMilestone)(nil),                         // 22: calaba.v1.TaskMilestone
+	(*TaskMilestoneProgress)(nil),                 // 23: calaba.v1.TaskMilestoneProgress
+	(*BoardStatus)(nil),                           // 24: calaba.v1.BoardStatus
+	(*BoardLabel)(nil),                            // 25: calaba.v1.BoardLabel
+	(*BoardMilestone)(nil),                        // 26: calaba.v1.BoardMilestone
+	(*BoardProjectProgress)(nil),                  // 27: calaba.v1.BoardProjectProgress
+	(*BoardProject)(nil),                          // 28: calaba.v1.BoardProject
+	(*BoardProjectFavorite)(nil),                  // 29: calaba.v1.BoardProjectFavorite
+	(*BoardProjectFolder)(nil),                    // 30: calaba.v1.BoardProjectFolder
+	(*BoardProjectDocument)(nil),                  // 31: calaba.v1.BoardProjectDocument
+	(*BoardView)(nil),                             // 32: calaba.v1.BoardView
+	(*Board)(nil),                                 // 33: calaba.v1.Board
+	(*BoardPlacement)(nil),                        // 34: calaba.v1.BoardPlacement
+	(*BoardFavoriteFolder)(nil),                   // 35: calaba.v1.BoardFavoriteFolder
+	(*TaskAssignee)(nil),                          // 36: calaba.v1.TaskAssignee
+	(*TaskAssigneeInput)(nil),                     // 37: calaba.v1.TaskAssigneeInput
+	(*TaskApprover)(nil),                          // 38: calaba.v1.TaskApprover
+	(*TaskRelation)(nil),                          // 39: calaba.v1.TaskRelation
+	(*Task)(nil),                                  // 40: calaba.v1.Task
+	(*TaskActivity)(nil),                          // 41: calaba.v1.TaskActivity
+	(*TaskActivityItem)(nil),                      // 42: calaba.v1.TaskActivityItem
+	(*TaskCondition)(nil),                         // 43: calaba.v1.TaskCondition
+	(*TaskFilter)(nil),                            // 44: calaba.v1.TaskFilter
+	(*ListBoardsResponse)(nil),                    // 45: calaba.v1.ListBoardsResponse
+	(*CreateBoardRequest)(nil),                    // 46: calaba.v1.CreateBoardRequest
+	(*BoardResponse)(nil),                         // 47: calaba.v1.BoardResponse
+	(*UpdateBoardRequest)(nil),                    // 48: calaba.v1.UpdateBoardRequest
+	(*SetBoardPositionRequest)(nil),               // 49: calaba.v1.SetBoardPositionRequest
+	(*SetBoardPermissionsRequest)(nil),            // 50: calaba.v1.SetBoardPermissionsRequest
+	(*TaskMentionAccessResponse)(nil),             // 51: calaba.v1.TaskMentionAccessResponse
+	(*BoardPermissionsResponse)(nil),              // 52: calaba.v1.BoardPermissionsResponse
+	(*CreateBoardStatusRequest)(nil),              // 53: calaba.v1.CreateBoardStatusRequest
+	(*UpdateBoardStatusRequest)(nil),              // 54: calaba.v1.UpdateBoardStatusRequest
+	(*CreateBoardLabelRequest)(nil),               // 55: calaba.v1.CreateBoardLabelRequest
+	(*UpdateBoardLabelRequest)(nil),               // 56: calaba.v1.UpdateBoardLabelRequest
+	(*CreateBoardMilestoneRequest)(nil),           // 57: calaba.v1.CreateBoardMilestoneRequest
+	(*UpdateBoardMilestoneRequest)(nil),           // 58: calaba.v1.UpdateBoardMilestoneRequest
+	(*ListBoardProjectsResponse)(nil),             // 59: calaba.v1.ListBoardProjectsResponse
+	(*CreateBoardProjectRequest)(nil),             // 60: calaba.v1.CreateBoardProjectRequest
+	(*UpdateBoardProjectRequest)(nil),             // 61: calaba.v1.UpdateBoardProjectRequest
+	(*ConvertTaskToProjectRequest)(nil),           // 62: calaba.v1.ConvertTaskToProjectRequest
+	(*ConvertTaskToProjectResponse)(nil),          // 63: calaba.v1.ConvertTaskToProjectResponse
+	(*ListBoardProjectDocumentsResponse)(nil),     // 64: calaba.v1.ListBoardProjectDocumentsResponse
+	(*AddBoardProjectDocumentRequest)(nil),        // 65: calaba.v1.AddBoardProjectDocumentRequest
+	(*SetBoardProjectDocumentsOrderRequest)(nil),  // 66: calaba.v1.SetBoardProjectDocumentsOrderRequest
+	(*BoardProjectDocumentsResponse)(nil),         // 67: calaba.v1.BoardProjectDocumentsResponse
+	(*ListTasksResponse)(nil),                     // 68: calaba.v1.ListTasksResponse
+	(*CreateTaskRequest)(nil),                     // 69: calaba.v1.CreateTaskRequest
+	(*CreateSmartTaskRequest)(nil),                // 70: calaba.v1.CreateSmartTaskRequest
+	(*CreateSmartTaskResponse)(nil),               // 71: calaba.v1.CreateSmartTaskResponse
+	(*SmartTaskRefusal)(nil),                      // 72: calaba.v1.SmartTaskRefusal
+	(*TaskResponse)(nil),                          // 73: calaba.v1.TaskResponse
+	(*LockedTask)(nil),                            // 74: calaba.v1.LockedTask
+	(*UpdateTaskRequest)(nil),                     // 75: calaba.v1.UpdateTaskRequest
+	(*SetAssigneesRequest)(nil),                   // 76: calaba.v1.SetAssigneesRequest
+	(*SetTaskApproversRequest)(nil),               // 77: calaba.v1.SetTaskApproversRequest
+	(*TaskApprovalRequest)(nil),                   // 78: calaba.v1.TaskApprovalRequest
+	(*SetTaskRelationRequest)(nil),                // 79: calaba.v1.SetTaskRelationRequest
+	(*SetTaskWatcherRequest)(nil),                 // 80: calaba.v1.SetTaskWatcherRequest
+	(*SetTaskSubscriptionRequest)(nil),            // 81: calaba.v1.SetTaskSubscriptionRequest
+	(*TaskActivityPage)(nil),                      // 82: calaba.v1.TaskActivityPage
+	(*TaskStatusSpansResponse)(nil),               // 83: calaba.v1.TaskStatusSpansResponse
+	(*TaskStatusSpan)(nil),                        // 84: calaba.v1.TaskStatusSpan
+	(*BoardActivityResponse)(nil),                 // 85: calaba.v1.BoardActivityResponse
+	(*MyTasksResponse)(nil),                       // 86: calaba.v1.MyTasksResponse
+	(*SearchTasksResponse)(nil),                   // 87: calaba.v1.SearchTasksResponse
+	(*TaskSearchSnippet)(nil),                     // 88: calaba.v1.TaskSearchSnippet
+	(*TaskSearchQuery)(nil),                       // 89: calaba.v1.TaskSearchQuery
+	(*SavedTaskSearch)(nil),                       // 90: calaba.v1.SavedTaskSearch
+	(*ListSavedTaskSearchesResponse)(nil),         // 91: calaba.v1.ListSavedTaskSearchesResponse
+	(*CreateSavedTaskSearchRequest)(nil),          // 92: calaba.v1.CreateSavedTaskSearchRequest
+	(*UpdateSavedTaskSearchRequest)(nil),          // 93: calaba.v1.UpdateSavedTaskSearchRequest
+	(*SavedTaskSearchResponse)(nil),               // 94: calaba.v1.SavedTaskSearchResponse
+	(*ListBoardViewsResponse)(nil),                // 95: calaba.v1.ListBoardViewsResponse
+	(*CreateBoardViewRequest)(nil),                // 96: calaba.v1.CreateBoardViewRequest
+	(*UpdateBoardViewRequest)(nil),                // 97: calaba.v1.UpdateBoardViewRequest
+	(*BoardViewResponse)(nil),                     // 98: calaba.v1.BoardViewResponse
+	(*ListBoardCategoriesResponse)(nil),           // 99: calaba.v1.ListBoardCategoriesResponse
+	(*CreateBoardCategoryRequest)(nil),            // 100: calaba.v1.CreateBoardCategoryRequest
+	(*UpdateBoardCategoryRequest)(nil),            // 101: calaba.v1.UpdateBoardCategoryRequest
+	(*BoardCategoryResponse)(nil),                 // 102: calaba.v1.BoardCategoryResponse
+	(*SetBoardOrderRequest)(nil),                  // 103: calaba.v1.SetBoardOrderRequest
+	(*SetBoardOrderResponse)(nil),                 // 104: calaba.v1.SetBoardOrderResponse
+	(*CreateTaskChecklistRequest)(nil),            // 105: calaba.v1.CreateTaskChecklistRequest
+	(*UpdateTaskChecklistRequest)(nil),            // 106: calaba.v1.UpdateTaskChecklistRequest
+	(*CreateTaskChecklistItemRequest)(nil),        // 107: calaba.v1.CreateTaskChecklistItemRequest
+	(*UpdateTaskChecklistItemRequest)(nil),        // 108: calaba.v1.UpdateTaskChecklistItemRequest
+	(*TaskChecklistResponse)(nil),                 // 109: calaba.v1.TaskChecklistResponse
+	(*ConvertChecklistItemResponse)(nil),          // 110: calaba.v1.ConvertChecklistItemResponse
+	(*CreateTaskMilestoneRequest)(nil),            // 111: calaba.v1.CreateTaskMilestoneRequest
+	(*UpdateTaskMilestoneRequest)(nil),            // 112: calaba.v1.UpdateTaskMilestoneRequest
+	(*TaskMilestoneResponse)(nil),                 // 113: calaba.v1.TaskMilestoneResponse
+	(*BoardWebhook)(nil),                          // 114: calaba.v1.BoardWebhook
+	(*SetBoardWebhookRequest)(nil),                // 115: calaba.v1.SetBoardWebhookRequest
+	(*BoardWebhookResponse)(nil),                  // 116: calaba.v1.BoardWebhookResponse
+	(*BoardWebhookPingResponse)(nil),              // 117: calaba.v1.BoardWebhookPingResponse
+	(*BoardWebhookEvent)(nil),                     // 118: calaba.v1.BoardWebhookEvent
+	(*BoardCreate)(nil),                           // 119: calaba.v1.BoardCreate
+	(*BoardUpdate)(nil),                           // 120: calaba.v1.BoardUpdate
+	(*BoardDelete)(nil),                           // 121: calaba.v1.BoardDelete
+	(*BoardFavoriteUpdate)(nil),                   // 122: calaba.v1.BoardFavoriteUpdate
+	(*BoardFavoriteLayout)(nil),                   // 123: calaba.v1.BoardFavoriteLayout
+	(*SetBoardFavoritesRequest)(nil),              // 124: calaba.v1.SetBoardFavoritesRequest
+	(*CreateBoardFavoriteFolderRequest)(nil),      // 125: calaba.v1.CreateBoardFavoriteFolderRequest
+	(*SetBoardPlacementsRequest)(nil),             // 126: calaba.v1.SetBoardPlacementsRequest
+	(*BoardPlacementUpdate)(nil),                  // 127: calaba.v1.BoardPlacementUpdate
+	(*UpdateBoardFavoriteFolderRequest)(nil),      // 128: calaba.v1.UpdateBoardFavoriteFolderRequest
+	(*BoardFavoriteFolderResponse)(nil),           // 129: calaba.v1.BoardFavoriteFolderResponse
+	(*BoardHiddenUpdate)(nil),                     // 130: calaba.v1.BoardHiddenUpdate
+	(*SetBoardProjectFavoritesRequest)(nil),       // 131: calaba.v1.SetBoardProjectFavoritesRequest
+	(*BoardProjectFavoriteUpdate)(nil),            // 132: calaba.v1.BoardProjectFavoriteUpdate
+	(*CreateBoardProjectFolderRequest)(nil),       // 133: calaba.v1.CreateBoardProjectFolderRequest
+	(*UpdateBoardProjectFolderRequest)(nil),       // 134: calaba.v1.UpdateBoardProjectFolderRequest
+	(*BoardProjectFolderResponse)(nil),            // 135: calaba.v1.BoardProjectFolderResponse
+	(*BoardProjectDocumentsUpdate)(nil),           // 136: calaba.v1.BoardProjectDocumentsUpdate
+	(*TaskCreate)(nil),                            // 137: calaba.v1.TaskCreate
+	(*TaskUpdate)(nil),                            // 138: calaba.v1.TaskUpdate
+	(*TaskNoticeRelay)(nil),                       // 139: calaba.v1.TaskNoticeRelay
+	(*TaskNotice)(nil),                            // 140: calaba.v1.TaskNotice
+	(*TaskNoticeEntry)(nil),                       // 141: calaba.v1.TaskNoticeEntry
+	(*ListTaskNoticesResponse)(nil),               // 142: calaba.v1.ListTaskNoticesResponse
+	(*InboxDismiss)(nil),                          // 143: calaba.v1.InboxDismiss
+	(*InboxRead)(nil),                             // 144: calaba.v1.InboxRead
+	(*TaskDelete)(nil),                            // 145: calaba.v1.TaskDelete
+	(*TaskActivityAppend)(nil),                    // 146: calaba.v1.TaskActivityAppend
+	(*BoardCategoryCreate)(nil),                   // 147: calaba.v1.BoardCategoryCreate
+	(*BoardCategoryUpdate)(nil),                   // 148: calaba.v1.BoardCategoryUpdate
+	(*BoardCategoryDelete)(nil),                   // 149: calaba.v1.BoardCategoryDelete
+	(*TaskChecklistUpdate)(nil),                   // 150: calaba.v1.TaskChecklistUpdate
+	(*TaskChecklistDelete)(nil),                   // 151: calaba.v1.TaskChecklistDelete
+	(*TaskRelease)(nil),                           // 152: calaba.v1.TaskRelease
+	(*TaskGitLink)(nil),                           // 153: calaba.v1.TaskGitLink
+	(*TaskGitLinkDiff)(nil),                       // 154: calaba.v1.TaskGitLinkDiff
+	(*TaskGitLinksUpdate)(nil),                    // 155: calaba.v1.TaskGitLinksUpdate
+	(*SetBoardOrderRequest_BoardPosition)(nil),    // 156: calaba.v1.SetBoardOrderRequest.BoardPosition
+	(*SetBoardOrderRequest_CategoryPosition)(nil), // 157: calaba.v1.SetBoardOrderRequest.CategoryPosition
+	(*BoardWebhookEvent_BoardRef)(nil),            // 158: calaba.v1.BoardWebhookEvent.BoardRef
+	(*BoardWebhookEvent_Actor)(nil),               // 159: calaba.v1.BoardWebhookEvent.Actor
+	(*BoardWebhookEvent_Change)(nil),              // 160: calaba.v1.BoardWebhookEvent.Change
+	(*BoardWebhookEvent_CommentAttachment)(nil),   // 161: calaba.v1.BoardWebhookEvent.CommentAttachment
+	(*BoardWebhookEvent_Comment)(nil),             // 162: calaba.v1.BoardWebhookEvent.Comment
+	(*BoardWebhookEvent_Rule)(nil),                // 163: calaba.v1.BoardWebhookEvent.Rule
+	(*BoardFavoriteLayout_Placement)(nil),         // 164: calaba.v1.BoardFavoriteLayout.Placement
+	(*SetBoardFavoritesRequest_Item)(nil),         // 165: calaba.v1.SetBoardFavoritesRequest.Item
+	(*SetBoardProjectFavoritesRequest_Item)(nil),  // 166: calaba.v1.SetBoardProjectFavoritesRequest.Item
+	(*timestamppb.Timestamp)(nil),                 // 167: google.protobuf.Timestamp
+	(*RoomPermissionOverride)(nil),                // 168: calaba.v1.RoomPermissionOverride
+	(*FileMeta)(nil),                              // 169: calaba.v1.FileMeta
+	(*structpb.Struct)(nil),                       // 170: google.protobuf.Struct
+	(*Message)(nil),                               // 171: calaba.v1.Message
+	(*Room)(nil),                                  // 172: calaba.v1.Room
+	(*WikiAccessLevels)(nil),                      // 173: calaba.v1.WikiAccessLevels
 }
 var file_calaba_v1_boards_proto_depIdxs = []int32{
-	168, // 0: calaba.v1.TaskChecklistItem.done_at:type_name -> google.protobuf.Timestamp
-	168, // 1: calaba.v1.TaskChecklistItem.created_at:type_name -> google.protobuf.Timestamp
+	167, // 0: calaba.v1.TaskChecklistItem.done_at:type_name -> google.protobuf.Timestamp
+	167, // 1: calaba.v1.TaskChecklistItem.created_at:type_name -> google.protobuf.Timestamp
 	20,  // 2: calaba.v1.TaskChecklist.items:type_name -> calaba.v1.TaskChecklistItem
-	168, // 3: calaba.v1.TaskChecklist.created_at:type_name -> google.protobuf.Timestamp
-	168, // 4: calaba.v1.TaskMilestone.completed_at:type_name -> google.protobuf.Timestamp
-	168, // 5: calaba.v1.TaskMilestone.created_at:type_name -> google.protobuf.Timestamp
-	168, // 6: calaba.v1.TaskMilestone.updated_at:type_name -> google.protobuf.Timestamp
+	167, // 3: calaba.v1.TaskChecklist.created_at:type_name -> google.protobuf.Timestamp
+	167, // 4: calaba.v1.TaskMilestone.completed_at:type_name -> google.protobuf.Timestamp
+	167, // 5: calaba.v1.TaskMilestone.created_at:type_name -> google.protobuf.Timestamp
+	167, // 6: calaba.v1.TaskMilestone.updated_at:type_name -> google.protobuf.Timestamp
 	0,   // 7: calaba.v1.BoardStatus.type:type_name -> calaba.v1.BoardStatusType
 	7,   // 8: calaba.v1.BoardProject.status:type_name -> calaba.v1.BoardProjectStatus
 	27,  // 9: calaba.v1.BoardProject.progress:type_name -> calaba.v1.BoardProjectProgress
-	168, // 10: calaba.v1.BoardProject.created_at:type_name -> google.protobuf.Timestamp
-	168, // 11: calaba.v1.BoardProject.updated_at:type_name -> google.protobuf.Timestamp
-	168, // 12: calaba.v1.BoardProjectDocument.updated_at:type_name -> google.protobuf.Timestamp
+	167, // 10: calaba.v1.BoardProject.created_at:type_name -> google.protobuf.Timestamp
+	167, // 11: calaba.v1.BoardProject.updated_at:type_name -> google.protobuf.Timestamp
+	167, // 12: calaba.v1.BoardProjectDocument.updated_at:type_name -> google.protobuf.Timestamp
 	2,   // 13: calaba.v1.BoardView.kind:type_name -> calaba.v1.BoardViewKind
 	44,  // 14: calaba.v1.BoardView.filter:type_name -> calaba.v1.TaskFilter
-	168, // 15: calaba.v1.Board.created_at:type_name -> google.protobuf.Timestamp
-	168, // 16: calaba.v1.Board.archived_at:type_name -> google.protobuf.Timestamp
+	167, // 15: calaba.v1.Board.created_at:type_name -> google.protobuf.Timestamp
+	167, // 16: calaba.v1.Board.archived_at:type_name -> google.protobuf.Timestamp
 	24,  // 17: calaba.v1.Board.statuses:type_name -> calaba.v1.BoardStatus
 	25,  // 18: calaba.v1.Board.labels:type_name -> calaba.v1.BoardLabel
 	26,  // 19: calaba.v1.Board.milestones:type_name -> calaba.v1.BoardMilestone
 	32,  // 20: calaba.v1.Board.views:type_name -> calaba.v1.BoardView
-	169, // 21: calaba.v1.Board.permission_overrides:type_name -> calaba.v1.RoomPermissionOverride
+	168, // 21: calaba.v1.Board.permission_overrides:type_name -> calaba.v1.RoomPermissionOverride
 	5,   // 22: calaba.v1.Board.disabled_features:type_name -> calaba.v1.BoardFeature
 	6,   // 23: calaba.v1.Board.estimate_scale:type_name -> calaba.v1.EstimateScale
 	8,   // 24: calaba.v1.Board.approval_gate:type_name -> calaba.v1.ApprovalGate
 	28,  // 25: calaba.v1.Board.projects:type_name -> calaba.v1.BoardProject
 	34,  // 26: calaba.v1.Board.placement:type_name -> calaba.v1.BoardPlacement
-	168, // 27: calaba.v1.TaskAssignee.assigned_at:type_name -> google.protobuf.Timestamp
+	167, // 27: calaba.v1.TaskAssignee.assigned_at:type_name -> google.protobuf.Timestamp
 	10,  // 28: calaba.v1.TaskApprover.state:type_name -> calaba.v1.ApproverState
-	168, // 29: calaba.v1.TaskApprover.decided_at:type_name -> google.protobuf.Timestamp
-	168, // 30: calaba.v1.TaskApprover.added_at:type_name -> google.protobuf.Timestamp
+	167, // 29: calaba.v1.TaskApprover.decided_at:type_name -> google.protobuf.Timestamp
+	167, // 30: calaba.v1.TaskApprover.added_at:type_name -> google.protobuf.Timestamp
 	3,   // 31: calaba.v1.TaskRelation.kind:type_name -> calaba.v1.TaskRelationKind
 	1,   // 32: calaba.v1.Task.priority:type_name -> calaba.v1.TaskPriority
 	36,  // 33: calaba.v1.Task.assignees:type_name -> calaba.v1.TaskAssignee
 	39,  // 34: calaba.v1.Task.relations:type_name -> calaba.v1.TaskRelation
-	168, // 35: calaba.v1.Task.created_at:type_name -> google.protobuf.Timestamp
-	168, // 36: calaba.v1.Task.updated_at:type_name -> google.protobuf.Timestamp
-	168, // 37: calaba.v1.Task.started_at:type_name -> google.protobuf.Timestamp
-	168, // 38: calaba.v1.Task.completed_at:type_name -> google.protobuf.Timestamp
-	168, // 39: calaba.v1.Task.archived_at:type_name -> google.protobuf.Timestamp
-	170, // 40: calaba.v1.Task.attachments:type_name -> calaba.v1.FileMeta
+	167, // 35: calaba.v1.Task.created_at:type_name -> google.protobuf.Timestamp
+	167, // 36: calaba.v1.Task.updated_at:type_name -> google.protobuf.Timestamp
+	167, // 37: calaba.v1.Task.started_at:type_name -> google.protobuf.Timestamp
+	167, // 38: calaba.v1.Task.completed_at:type_name -> google.protobuf.Timestamp
+	167, // 39: calaba.v1.Task.archived_at:type_name -> google.protobuf.Timestamp
+	169, // 40: calaba.v1.Task.attachments:type_name -> calaba.v1.FileMeta
 	38,  // 41: calaba.v1.Task.approvers:type_name -> calaba.v1.TaskApprover
 	9,   // 42: calaba.v1.Task.approval_state:type_name -> calaba.v1.TaskApprovalState
 	21,  // 43: calaba.v1.Task.checklists:type_name -> calaba.v1.TaskChecklist
@@ -14183,15 +14089,15 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	22,  // 45: calaba.v1.Task.milestones:type_name -> calaba.v1.TaskMilestone
 	23,  // 46: calaba.v1.Task.milestone_progress:type_name -> calaba.v1.TaskMilestoneProgress
 	152, // 47: calaba.v1.Task.releases:type_name -> calaba.v1.TaskRelease
-	171, // 48: calaba.v1.TaskActivity.before:type_name -> google.protobuf.Struct
-	171, // 49: calaba.v1.TaskActivity.after:type_name -> google.protobuf.Struct
-	168, // 50: calaba.v1.TaskActivity.created_at:type_name -> google.protobuf.Timestamp
-	172, // 51: calaba.v1.TaskActivityItem.message:type_name -> calaba.v1.Message
+	170, // 48: calaba.v1.TaskActivity.before:type_name -> google.protobuf.Struct
+	170, // 49: calaba.v1.TaskActivity.after:type_name -> google.protobuf.Struct
+	167, // 50: calaba.v1.TaskActivity.created_at:type_name -> google.protobuf.Timestamp
+	171, // 51: calaba.v1.TaskActivityItem.message:type_name -> calaba.v1.Message
 	41,  // 52: calaba.v1.TaskActivityItem.activity:type_name -> calaba.v1.TaskActivity
 	11,  // 53: calaba.v1.TaskCondition.field:type_name -> calaba.v1.TaskField
 	12,  // 54: calaba.v1.TaskCondition.op:type_name -> calaba.v1.TaskOp
-	168, // 55: calaba.v1.TaskCondition.from:type_name -> google.protobuf.Timestamp
-	168, // 56: calaba.v1.TaskCondition.to:type_name -> google.protobuf.Timestamp
+	167, // 55: calaba.v1.TaskCondition.from:type_name -> google.protobuf.Timestamp
+	167, // 56: calaba.v1.TaskCondition.to:type_name -> google.protobuf.Timestamp
 	43,  // 57: calaba.v1.TaskFilter.conditions:type_name -> calaba.v1.TaskCondition
 	33,  // 58: calaba.v1.ListBoardsResponse.boards:type_name -> calaba.v1.Board
 	35,  // 59: calaba.v1.ListBoardsResponse.favorite_folders:type_name -> calaba.v1.BoardFavoriteFolder
@@ -14202,8 +14108,8 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	5,   // 64: calaba.v1.UpdateBoardRequest.disabled_features:type_name -> calaba.v1.BoardFeature
 	6,   // 65: calaba.v1.UpdateBoardRequest.estimate_scale:type_name -> calaba.v1.EstimateScale
 	8,   // 66: calaba.v1.UpdateBoardRequest.approval_gate:type_name -> calaba.v1.ApprovalGate
-	169, // 67: calaba.v1.SetBoardPermissionsRequest.overrides:type_name -> calaba.v1.RoomPermissionOverride
-	169, // 68: calaba.v1.BoardPermissionsResponse.overrides:type_name -> calaba.v1.RoomPermissionOverride
+	168, // 67: calaba.v1.SetBoardPermissionsRequest.overrides:type_name -> calaba.v1.RoomPermissionOverride
+	168, // 68: calaba.v1.BoardPermissionsResponse.overrides:type_name -> calaba.v1.RoomPermissionOverride
 	33,  // 69: calaba.v1.BoardPermissionsResponse.board:type_name -> calaba.v1.Board
 	0,   // 70: calaba.v1.CreateBoardStatusRequest.type:type_name -> calaba.v1.BoardStatusType
 	0,   // 71: calaba.v1.UpdateBoardStatusRequest.type:type_name -> calaba.v1.BoardStatusType
@@ -14226,7 +14132,7 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	40,  // 88: calaba.v1.TaskResponse.related:type_name -> calaba.v1.Task
 	40,  // 89: calaba.v1.TaskResponse.parent:type_name -> calaba.v1.Task
 	33,  // 90: calaba.v1.TaskResponse.board:type_name -> calaba.v1.Board
-	173, // 91: calaba.v1.TaskResponse.room:type_name -> calaba.v1.Room
+	172, // 91: calaba.v1.TaskResponse.room:type_name -> calaba.v1.Room
 	74,  // 92: calaba.v1.TaskResponse.locked_related:type_name -> calaba.v1.LockedTask
 	0,   // 93: calaba.v1.LockedTask.status_type:type_name -> calaba.v1.BoardStatusType
 	1,   // 94: calaba.v1.UpdateTaskRequest.priority:type_name -> calaba.v1.TaskPriority
@@ -14235,8 +14141,8 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	3,   // 97: calaba.v1.SetTaskRelationRequest.kind:type_name -> calaba.v1.TaskRelationKind
 	42,  // 98: calaba.v1.TaskActivityPage.items:type_name -> calaba.v1.TaskActivityItem
 	84,  // 99: calaba.v1.TaskStatusSpansResponse.spans:type_name -> calaba.v1.TaskStatusSpan
-	168, // 100: calaba.v1.TaskStatusSpan.from:type_name -> google.protobuf.Timestamp
-	168, // 101: calaba.v1.TaskStatusSpan.to:type_name -> google.protobuf.Timestamp
+	167, // 100: calaba.v1.TaskStatusSpan.from:type_name -> google.protobuf.Timestamp
+	167, // 101: calaba.v1.TaskStatusSpan.to:type_name -> google.protobuf.Timestamp
 	41,  // 102: calaba.v1.BoardActivityResponse.activities:type_name -> calaba.v1.TaskActivity
 	40,  // 103: calaba.v1.MyTasksResponse.tasks:type_name -> calaba.v1.Task
 	40,  // 104: calaba.v1.SearchTasksResponse.tasks:type_name -> calaba.v1.Task
@@ -14265,14 +14171,14 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	21,  // 127: calaba.v1.ConvertChecklistItemResponse.checklist:type_name -> calaba.v1.TaskChecklist
 	22,  // 128: calaba.v1.TaskMilestoneResponse.milestone:type_name -> calaba.v1.TaskMilestone
 	40,  // 129: calaba.v1.TaskMilestoneResponse.task:type_name -> calaba.v1.Task
-	168, // 130: calaba.v1.BoardWebhook.disabled_at:type_name -> google.protobuf.Timestamp
-	168, // 131: calaba.v1.BoardWebhook.failing_since:type_name -> google.protobuf.Timestamp
-	168, // 132: calaba.v1.BoardWebhook.last_ok_at:type_name -> google.protobuf.Timestamp
-	168, // 133: calaba.v1.BoardWebhook.created_at:type_name -> google.protobuf.Timestamp
-	168, // 134: calaba.v1.BoardWebhook.updated_at:type_name -> google.protobuf.Timestamp
+	167, // 130: calaba.v1.BoardWebhook.disabled_at:type_name -> google.protobuf.Timestamp
+	167, // 131: calaba.v1.BoardWebhook.failing_since:type_name -> google.protobuf.Timestamp
+	167, // 132: calaba.v1.BoardWebhook.last_ok_at:type_name -> google.protobuf.Timestamp
+	167, // 133: calaba.v1.BoardWebhook.created_at:type_name -> google.protobuf.Timestamp
+	167, // 134: calaba.v1.BoardWebhook.updated_at:type_name -> google.protobuf.Timestamp
 	14,  // 135: calaba.v1.BoardWebhook.paused_reason:type_name -> calaba.v1.BoardWebhookPauseReason
 	114, // 136: calaba.v1.BoardWebhookResponse.webhook:type_name -> calaba.v1.BoardWebhook
-	168, // 137: calaba.v1.BoardWebhookEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	167, // 137: calaba.v1.BoardWebhookEvent.occurred_at:type_name -> google.protobuf.Timestamp
 	158, // 138: calaba.v1.BoardWebhookEvent.board:type_name -> calaba.v1.BoardWebhookEvent.BoardRef
 	159, // 139: calaba.v1.BoardWebhookEvent.actor:type_name -> calaba.v1.BoardWebhookEvent.Actor
 	40,  // 140: calaba.v1.BoardWebhookEvent.task:type_name -> calaba.v1.Task
@@ -14286,47 +14192,46 @@ var file_calaba_v1_boards_proto_depIdxs = []int32{
 	164, // 148: calaba.v1.BoardFavoriteLayout.boards:type_name -> calaba.v1.BoardFavoriteLayout.Placement
 	165, // 149: calaba.v1.SetBoardFavoritesRequest.items:type_name -> calaba.v1.SetBoardFavoritesRequest.Item
 	34,  // 150: calaba.v1.SetBoardPlacementsRequest.boards:type_name -> calaba.v1.BoardPlacement
-	166, // 151: calaba.v1.SetBoardPlacementsRequest.folders:type_name -> calaba.v1.SetBoardPlacementsRequest.FolderPosition
-	34,  // 152: calaba.v1.BoardPlacementUpdate.placements:type_name -> calaba.v1.BoardPlacement
-	35,  // 153: calaba.v1.BoardFavoriteFolderResponse.folder:type_name -> calaba.v1.BoardFavoriteFolder
-	167, // 154: calaba.v1.SetBoardProjectFavoritesRequest.items:type_name -> calaba.v1.SetBoardProjectFavoritesRequest.Item
-	29,  // 155: calaba.v1.BoardProjectFavoriteUpdate.favorites:type_name -> calaba.v1.BoardProjectFavorite
-	30,  // 156: calaba.v1.BoardProjectFavoriteUpdate.folders:type_name -> calaba.v1.BoardProjectFolder
-	30,  // 157: calaba.v1.BoardProjectFolderResponse.folder:type_name -> calaba.v1.BoardProjectFolder
-	31,  // 158: calaba.v1.BoardProjectDocumentsUpdate.documents:type_name -> calaba.v1.BoardProjectDocument
-	174, // 159: calaba.v1.BoardProjectDocumentsUpdate.access:type_name -> calaba.v1.WikiAccessLevels
-	40,  // 160: calaba.v1.TaskCreate.task:type_name -> calaba.v1.Task
-	40,  // 161: calaba.v1.TaskUpdate.task:type_name -> calaba.v1.Task
-	140, // 162: calaba.v1.TaskUpdate.notice:type_name -> calaba.v1.TaskNotice
-	40,  // 163: calaba.v1.TaskNoticeRelay.task:type_name -> calaba.v1.Task
-	140, // 164: calaba.v1.TaskNoticeRelay.notice:type_name -> calaba.v1.TaskNotice
-	15,  // 165: calaba.v1.TaskNotice.kind:type_name -> calaba.v1.TaskNoticeKind
-	140, // 166: calaba.v1.TaskNoticeEntry.notice:type_name -> calaba.v1.TaskNotice
-	168, // 167: calaba.v1.TaskNoticeEntry.created_at:type_name -> google.protobuf.Timestamp
-	168, // 168: calaba.v1.TaskNoticeEntry.opened_at:type_name -> google.protobuf.Timestamp
-	141, // 169: calaba.v1.ListTaskNoticesResponse.entries:type_name -> calaba.v1.TaskNoticeEntry
-	41,  // 170: calaba.v1.TaskActivityAppend.activity:type_name -> calaba.v1.TaskActivity
-	19,  // 171: calaba.v1.BoardCategoryCreate.category:type_name -> calaba.v1.BoardCategory
-	19,  // 172: calaba.v1.BoardCategoryUpdate.category:type_name -> calaba.v1.BoardCategory
-	21,  // 173: calaba.v1.TaskChecklistUpdate.checklist:type_name -> calaba.v1.TaskChecklist
-	168, // 174: calaba.v1.TaskRelease.created_at:type_name -> google.protobuf.Timestamp
-	17,  // 175: calaba.v1.TaskGitLink.kind:type_name -> calaba.v1.TaskGitLinkKind
-	16,  // 176: calaba.v1.TaskGitLink.provider:type_name -> calaba.v1.GitProvider
-	18,  // 177: calaba.v1.TaskGitLink.state:type_name -> calaba.v1.TaskGitLinkState
-	168, // 178: calaba.v1.TaskGitLink.created_at:type_name -> google.protobuf.Timestamp
-	168, // 179: calaba.v1.TaskGitLink.updated_at:type_name -> google.protobuf.Timestamp
-	154, // 180: calaba.v1.TaskGitLink.diff:type_name -> calaba.v1.TaskGitLinkDiff
-	153, // 181: calaba.v1.TaskGitLinksUpdate.links:type_name -> calaba.v1.TaskGitLink
-	171, // 182: calaba.v1.BoardWebhookEvent.Change.before:type_name -> google.protobuf.Struct
-	171, // 183: calaba.v1.BoardWebhookEvent.Change.after:type_name -> google.protobuf.Struct
-	161, // 184: calaba.v1.BoardWebhookEvent.Comment.attachments:type_name -> calaba.v1.BoardWebhookEvent.CommentAttachment
-	168, // 185: calaba.v1.BoardWebhookEvent.Comment.created_at:type_name -> google.protobuf.Timestamp
-	168, // 186: calaba.v1.BoardWebhookEvent.Comment.edited_at:type_name -> google.protobuf.Timestamp
-	187, // [187:187] is the sub-list for method output_type
-	187, // [187:187] is the sub-list for method input_type
-	187, // [187:187] is the sub-list for extension type_name
-	187, // [187:187] is the sub-list for extension extendee
-	0,   // [0:187] is the sub-list for field type_name
+	34,  // 151: calaba.v1.BoardPlacementUpdate.placements:type_name -> calaba.v1.BoardPlacement
+	35,  // 152: calaba.v1.BoardFavoriteFolderResponse.folder:type_name -> calaba.v1.BoardFavoriteFolder
+	166, // 153: calaba.v1.SetBoardProjectFavoritesRequest.items:type_name -> calaba.v1.SetBoardProjectFavoritesRequest.Item
+	29,  // 154: calaba.v1.BoardProjectFavoriteUpdate.favorites:type_name -> calaba.v1.BoardProjectFavorite
+	30,  // 155: calaba.v1.BoardProjectFavoriteUpdate.folders:type_name -> calaba.v1.BoardProjectFolder
+	30,  // 156: calaba.v1.BoardProjectFolderResponse.folder:type_name -> calaba.v1.BoardProjectFolder
+	31,  // 157: calaba.v1.BoardProjectDocumentsUpdate.documents:type_name -> calaba.v1.BoardProjectDocument
+	173, // 158: calaba.v1.BoardProjectDocumentsUpdate.access:type_name -> calaba.v1.WikiAccessLevels
+	40,  // 159: calaba.v1.TaskCreate.task:type_name -> calaba.v1.Task
+	40,  // 160: calaba.v1.TaskUpdate.task:type_name -> calaba.v1.Task
+	140, // 161: calaba.v1.TaskUpdate.notice:type_name -> calaba.v1.TaskNotice
+	40,  // 162: calaba.v1.TaskNoticeRelay.task:type_name -> calaba.v1.Task
+	140, // 163: calaba.v1.TaskNoticeRelay.notice:type_name -> calaba.v1.TaskNotice
+	15,  // 164: calaba.v1.TaskNotice.kind:type_name -> calaba.v1.TaskNoticeKind
+	140, // 165: calaba.v1.TaskNoticeEntry.notice:type_name -> calaba.v1.TaskNotice
+	167, // 166: calaba.v1.TaskNoticeEntry.created_at:type_name -> google.protobuf.Timestamp
+	167, // 167: calaba.v1.TaskNoticeEntry.opened_at:type_name -> google.protobuf.Timestamp
+	141, // 168: calaba.v1.ListTaskNoticesResponse.entries:type_name -> calaba.v1.TaskNoticeEntry
+	41,  // 169: calaba.v1.TaskActivityAppend.activity:type_name -> calaba.v1.TaskActivity
+	19,  // 170: calaba.v1.BoardCategoryCreate.category:type_name -> calaba.v1.BoardCategory
+	19,  // 171: calaba.v1.BoardCategoryUpdate.category:type_name -> calaba.v1.BoardCategory
+	21,  // 172: calaba.v1.TaskChecklistUpdate.checklist:type_name -> calaba.v1.TaskChecklist
+	167, // 173: calaba.v1.TaskRelease.created_at:type_name -> google.protobuf.Timestamp
+	17,  // 174: calaba.v1.TaskGitLink.kind:type_name -> calaba.v1.TaskGitLinkKind
+	16,  // 175: calaba.v1.TaskGitLink.provider:type_name -> calaba.v1.GitProvider
+	18,  // 176: calaba.v1.TaskGitLink.state:type_name -> calaba.v1.TaskGitLinkState
+	167, // 177: calaba.v1.TaskGitLink.created_at:type_name -> google.protobuf.Timestamp
+	167, // 178: calaba.v1.TaskGitLink.updated_at:type_name -> google.protobuf.Timestamp
+	154, // 179: calaba.v1.TaskGitLink.diff:type_name -> calaba.v1.TaskGitLinkDiff
+	153, // 180: calaba.v1.TaskGitLinksUpdate.links:type_name -> calaba.v1.TaskGitLink
+	170, // 181: calaba.v1.BoardWebhookEvent.Change.before:type_name -> google.protobuf.Struct
+	170, // 182: calaba.v1.BoardWebhookEvent.Change.after:type_name -> google.protobuf.Struct
+	161, // 183: calaba.v1.BoardWebhookEvent.Comment.attachments:type_name -> calaba.v1.BoardWebhookEvent.CommentAttachment
+	167, // 184: calaba.v1.BoardWebhookEvent.Comment.created_at:type_name -> google.protobuf.Timestamp
+	167, // 185: calaba.v1.BoardWebhookEvent.Comment.edited_at:type_name -> google.protobuf.Timestamp
+	186, // [186:186] is the sub-list for method output_type
+	186, // [186:186] is the sub-list for method input_type
+	186, // [186:186] is the sub-list for extension type_name
+	186, // [186:186] is the sub-list for extension extendee
+	0,   // [0:186] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_boards_proto_init() }
@@ -14371,7 +14276,7 @@ func file_calaba_v1_boards_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_boards_proto_rawDesc), len(file_calaba_v1_boards_proto_rawDesc)),
 			NumEnums:      19,
-			NumMessages:   149,
+			NumMessages:   148,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

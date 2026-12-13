@@ -544,8 +544,6 @@ SELECT ('cat:' || c.id::text)::text AS key FROM board_categories c
 WHERE c.id = ANY($1::uuid[])
   AND EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = c.workspace_id AND m.user_id = $2)
 UNION ALL
-SELECT ('folder:' || f.id::text)::text FROM board_favorite_folders f WHERE f.id = ANY($1::uuid[]) AND f.user_id = $2
-UNION ALL
 SELECT ('search:' || s.id::text)::text FROM task_searches s WHERE s.id = ANY($1::uuid[]) AND s.user_id = $2
 `
 
@@ -556,8 +554,9 @@ type LiveBoardSidebarKeysParams struct {
 
 // Which of the boards sidebar keys' entities (ADR-0180) still exist for the user: «cat:<id>» (a
 // category of a workspace the user is a member of — a foreign id reads as a removed one, so the
-// answer is no existence oracle), «folder:<id>» and «search:<id>» (the user's own). Dropped keys
-// are never stored again.
+// answer is no existence oracle) and «search:<id>» (the user's own). Dropped keys are never stored
+// again. «folder:<id>» is not a sidebar item any more (CBF-265: folders live only inside
+// «Избранное», without settings), so such a key always reads as stale.
 func (q *Queries) LiveBoardSidebarKeys(ctx context.Context, arg LiveBoardSidebarKeysParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, liveBoardSidebarKeys, arg.Ids, arg.UserID)
 	if err != nil {

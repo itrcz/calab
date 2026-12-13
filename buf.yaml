@@ -12,3 +12,10 @@ lint:
       - proto/calaba/v1/boards.proto
 breaking:
   use: [FILE]
+  ignore_only:
+    # CBF-265 (ADR-0191): the two kinds of personal folders became one (folders live only inside
+    # «Избранное»); the top-level folder fields are reserved in boards.proto. One-off, do not grow.
+    FIELD_NO_DELETE:
+      - proto/calaba/v1/boards.proto
+    MESSAGE_NO_DELETE:
+      - proto/calaba/v1/boards.proto

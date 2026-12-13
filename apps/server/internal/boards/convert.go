@@ -204,7 +204,7 @@ func loadParts(ctx context.Context, q *sqlc.Queries, ids []uuid.UUID, viewer uui
 			return p, err
 		}
 		for _, x := range pls {
-			p.placed[x.BoardID] = placement(x.BoardID, x.CategoryID, x.FolderID, x.Position)
+			p.placed[x.BoardID] = placement(x.BoardID, x.CategoryID, x.Position)
 		}
 		hid, err := q.ListBoardHidden(ctx, sqlc.ListBoardHiddenParams{UserID: viewer, BoardIds: ids})
 		if err != nil {

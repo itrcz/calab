@@ -135,12 +135,16 @@ export function upsertBoard(d: BoardsData, board: Board, event = false): Partial
 
 /**
  * My star on a board (CBF-242); `position` — its place at the root of my «Избранное» (ADR-0180),
- * kept when omitted; a star or unstar takes the board out of a folder. Unknown board or no change: nothing.
+ * kept when omitted; a star or unstar takes the board out of a folder. Unknown board or no change:
+ * nothing. A star-on of an already starred board changes nothing (CBF-265): its folder and place
+ * live in the layout events, and a single-star event that races one must not move the board to the
+ * root until the next layout.
  */
 export function setFavorite(d: BoardsData, boardId: string, on: boolean, position?: number): Partial<BoardsData> {
   const b = d.boards[boardId];
-  const pos = position ?? b?.favoritePosition ?? 0;
-  if (!b || (b.favorite === on && b.favoritePosition === pos && !b.favoriteFolderId)) return {};
+  if (!b || (on && b.favorite)) return {};
+  const pos = position ?? b.favoritePosition;
+  if (b.favorite === on && b.favoritePosition === pos && !b.favoriteFolderId) return {};
   return { boards: { ...d.boards, [boardId]: { ...b, favorite: on, favoritePosition: pos, favoriteFolderId: '' } } };
 }
 
@@ -194,7 +198,7 @@ export function setPlacements(d: BoardsData, workspaceId: string, list: readonly
     const p = at.get(b.id);
     const cur = b.placement;
     if (!p && !cur) continue;
-    if (p && cur && p.categoryId === cur.categoryId && p.folderId === cur.folderId && p.position === cur.position) continue;
+    if (p && cur && p.categoryId === cur.categoryId && p.position === cur.position) continue;
     boards ??= { ...d.boards };
     const { placement: _old, ...rest } = b;
     boards[b.id] = p ? { ...rest, placement: p } : rest;

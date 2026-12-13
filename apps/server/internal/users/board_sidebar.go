@@ -63,6 +63,8 @@ func boardSidebarOrder(in []string, keep func(string) bool) ([]string, error) {
 
 // sidebarEntityKey is the «cat:<id>» / «folder:<id>» / «search:<id>» part of a stored key
 // (an order key is «<workspace id>/<key>»); ok is false for the fixed keys («my_tasks»…).
+// «folder:<id>» names no sidebar item any more (CBF-265), and liveBoardSidebarKeys never lists
+// one as alive: such a stored key drops on the next PATCH.
 func sidebarEntityKey(k string) (key string, id uuid.UUID, ok bool) {
 	if i := strings.IndexByte(k, '/'); i >= 0 {
 		k = k[i+1:]

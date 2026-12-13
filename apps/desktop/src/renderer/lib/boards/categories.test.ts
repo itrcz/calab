@@ -3,7 +3,7 @@ import { BoardCategorySchema, BoardSchema } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
 import { moveRoom, planRoomMove } from '../roomOrder';
 import type { FavItem } from './favorites';
-import { boardLayout, boardPlacements, folderKey, groupCounts, groupKeys, layoutTokens, personalLayout, placementPlan, sidebarTokens } from './categories';
+import { boardLayout, boardPlacements, groupCounts, groupKeys, layoutTokens, personalLayout, placementPlan, sidebarTokens } from './categories';
 
 const board = (id: string, position: number, categoryId = '') => create(BoardSchema, { id, position, categoryId, name: id, workspaceId: 'w' });
 const cat = (id: string, position: number) => create(BoardCategorySchema, { id, position, name: id, workspaceId: 'w' });
@@ -48,10 +48,9 @@ describe('the boards sidebar groups (ADR-0180)', () => {
     ({ id, position, name: id, categoryId: '', favorite: false, favoritePosition: 0, favoriteFolderId: '', hidden: false, myOpenTasks: 0, projects: [], ...more }) as Parameters<typeof sidebarTokens>[0][number];
   const cats = [cat('c1', 0)];
   const base = { showEmpty: false, collapsedCats: {}, sections: {}, workspaceId: 'w', hiddenKeys: [] as string[], countedKeys: [] as string[], order: [] as string[], draft: false, sharedEdit: false, projectItems: [] as FavItem[], projectDraft: false, keep: '' };
-  type F = { id: string; position: number; topLevel?: boolean };
   const pins = (...ids: string[]): FavItem[] => ids.map((id) => ({ kind: 'board', id }));
-  const tok = (list: ReturnType<typeof b>[], c: typeof cats, o: Partial<typeof base> = {}, folders: F[] = []) =>
-    sidebarTokens(list, c, folders.map((f) => ({ topLevel: false, ...f })), { ...base, ...o });
+  const tok = (list: ReturnType<typeof b>[], c: typeof cats, o: Partial<typeof base> = {}, folders: { id: string; position: number }[] = []) =>
+    sidebarTokens(list, c, folders, { ...base, ...o });
 
   it('the boards without a category are a group like every category', () => {
     expect(tok([b('a', 0), b('m', 1, { categoryId: 'c1' })], cats)).toEqual(['U', 'b:a', 'h:c1', 'b:m']);
@@ -117,11 +116,10 @@ describe('the boards sidebar groups (ADR-0180)', () => {
   });
 
   it('a group moved into «Ещё» disappears with its header; the others stay (C2)', () => {
-    const list = [b('a', 0, { favorite: true }), b('m', 1, { categoryId: 'c1' }), b('h', 2, { hidden: true }), b('t', 3, { placement: { categoryId: '', folderId: 't1', position: 0 } })];
-    const top = [{ id: 't1', position: 0, topLevel: true }];
-    expect(tok(list, cats, {}, top)).toEqual(['F', 'f:a', 'U', 'b:a', 'h:c1', 'b:m', 't:t1', 'b:t', 'H:1']);
-    expect(tok(list, cats, { hiddenKeys: ['boards'] }, top)).toEqual(['F', 'f:a', 'h:c1', 'b:m', 't:t1', 'b:t', 'H:1']);
-    expect(tok(list, cats, { hiddenKeys: ['favorites', 'cat:c1', 'folder:t1', 'hidden'] }, top)).toEqual(['U', 'b:a']);
+    const list = [b('a', 0, { favorite: true }), b('m', 1, { categoryId: 'c1' }), b('h', 2, { hidden: true })];
+    expect(tok(list, cats)).toEqual(['F', 'f:a', 'U', 'b:a', 'h:c1', 'b:m', 'H:1']);
+    expect(tok(list, cats, { hiddenKeys: ['boards'] })).toEqual(['F', 'f:a', 'h:c1', 'b:m', 'H:1']);
+    expect(tok(list, cats, { hiddenKeys: ['favorites', 'cat:c1', 'hidden'] })).toEqual(['U', 'b:a']);
   });
 
   it('collapsing the boards without a category folds only them', () => {
@@ -185,56 +183,50 @@ describe('the boards sidebar groups (ADR-0180)', () => {
     expect(tok(list, cats, { countedKeys: counted })).toEqual(['H:1']);
     const busy = [b('a', 0, { favorite: true, myOpenTasks: 2 }), b('m', 1, { categoryId: 'c1', myOpenTasks: 1 })];
     expect(tok(busy, cats, { countedKeys: counted })).toEqual(['F', 'f:a', 'U', 'b:a', 'h:c1', 'b:m']);
-    expect(groupCounts(busy, cats, [{ id: 't', position: 0, topLevel: true }])).toEqual(
+    expect(groupCounts(busy, cats)).toEqual(
       new Map([
         ['favorites', 2],
         ['boards', 2],
         ['cat:c1', 1],
-        ['folder:t', 0],
       ]),
     );
-    expect(groupKeys(cats, [{ id: 't', position: 0, topLevel: true }, { id: 'f', position: 0, topLevel: false }])).toEqual(['favorites', 'projects', 'boards', 'cat:c1', 'folder:t']);
+    expect(groupKeys(cats)).toEqual(['favorites', 'projects', 'boards', 'cat:c1']);
   });
 
   it('my placement wins over the shared layout; «Изменить общий порядок» shows the shared one', () => {
     const list = [b('a', 0), b('b', 1), b('m', 0, { categoryId: 'c1', placement: { categoryId: '', folderId: '', position: 5 } }), b('n', 1, { categoryId: 'c1' }), b('x', 2, { placement: { categoryId: 'c1', folderId: '', position: 0 } })];
     expect(tok(list, cats)).toEqual(['U', 'b:a', 'b:b', 'b:m', 'h:c1', 'b:x', 'b:n']);
     expect(tok(list, cats, { sharedEdit: true })).toEqual(['U', 'b:a', 'b:b', 'b:x', 'h:c1', 'b:m', 'b:n']);
-    // Edit mode: no «Избранное», no folders of mine.
-    expect(tok([b('a', 0, { favorite: true })], [], { sharedEdit: true }, [{ id: 't', position: 0, topLevel: true }])).toEqual(['U', 'b:a']);
+    // Edit mode: no «Избранное»; folders live only inside it (CBF-265).
+    expect(tok([b('a', 0, { favorite: true })], [], { sharedEdit: true }, [{ id: 't', position: 0 }])).toEqual(['U', 'b:a']);
   });
 });
 
 describe('my placements (ADR-0180)', () => {
-  it('a placement into a category or folder that is gone falls back to the shared layout', () => {
+  it('a placement into a category that is gone falls back to the shared layout', () => {
     const list = [
       { ...board('a', 0), placement: { categoryId: 'gone', folderId: '', position: 0 } },
-      { ...board('b', 1, 'c1'), placement: { categoryId: '', folderId: 'f9', position: 0 } },
-      { ...board('c', 2), placement: { categoryId: '', folderId: 'f1', position: 0 } },
+      { ...board('b', 1, 'c1'), placement: { categoryId: '', folderId: '', position: 0 } },
     ] as unknown as Parameters<typeof personalLayout>[0];
-    expect(personalLayout(list, [cat('c1', 0)], [{ id: 'f1', position: 0 }], false)).toEqual([
-      { categoryId: null, rooms: ['a'] },
-      { categoryId: 'c1', rooms: ['b'] },
-      { categoryId: folderKey('f1'), rooms: ['c'] },
-    ]);
+    expect(personalLayout(list, [cat('c1', 0)], false)).toEqual([{ categoryId: null, rooms: ['a', 'b'] }]);
   });
 
   it('a drop writes every board of the touched groups at its new place (one request)', () => {
     const layout = [
       { categoryId: null, rooms: ['a', 'b'] },
       { categoryId: 'c1', rooms: ['m'] },
-      { categoryId: folderKey('f1'), rooms: [] },
     ];
-    const next = moveRoom(layout, 'a', { categoryId: folderKey('f1'), index: 0 });
-    expect(placementPlan(next, new Set([null, folderKey('f1')]))).toEqual([
-      { boardId: 'b', categoryId: '', folderId: '', position: 0 },
-      { boardId: 'a', categoryId: '', folderId: 'f1', position: 0 },
+    const next = moveRoom(layout, 'a', { categoryId: 'c1', index: 0 });
+    expect(placementPlan(next, new Set([null, 'c1']))).toEqual([
+      { boardId: 'b', categoryId: '', position: 0 },
+      { boardId: 'a', categoryId: 'c1', position: 0 },
+      { boardId: 'm', categoryId: 'c1', position: 1 },
     ]);
     const into = moveRoom(layout, 'b', { categoryId: 'c1', index: 0 });
     expect(placementPlan(into, new Set([null, 'c1']))).toEqual([
-      { boardId: 'a', categoryId: '', folderId: '', position: 0 },
-      { boardId: 'b', categoryId: 'c1', folderId: '', position: 0 },
-      { boardId: 'm', categoryId: 'c1', folderId: '', position: 1 },
+      { boardId: 'a', categoryId: '', position: 0 },
+      { boardId: 'b', categoryId: 'c1', position: 0 },
+      { boardId: 'm', categoryId: 'c1', position: 1 },
     ]);
   });
 });

@@ -14,17 +14,15 @@ import (
 )
 
 // A person's own placement of boards in the column over the shared layout (ADR-0180): a board the
-// person moved sits in the chosen group (a shared category, a top-level folder of theirs or the
-// boards without a category) at the chosen place; every other board follows the shared layout.
+// person moved sits in the chosen group (a shared category or the boards without a category) at
+// the chosen place; every other board follows the shared layout. Folders are not groups (CBF-265):
+// they live only inside «Избранное», where the star holds the board.
 
 // placement converts a placement row.
-func placement(boardID uuid.UUID, category, folder *uuid.UUID, pos int32) *v1.BoardPlacement {
+func placement(boardID uuid.UUID, category *uuid.UUID, pos int32) *v1.BoardPlacement {
 	p := &v1.BoardPlacement{BoardId: boardID.String(), Position: pos}
 	if category != nil {
 		p.CategoryId = category.String()
-	}
-	if folder != nil {
-		p.FolderId = folder.String()
 	}
 	return p
 }
@@ -43,7 +41,7 @@ func (s *Service) sendPlacements(ctx context.Context, me, wsID uuid.UUID, m perm
 	out := &v1.BoardPlacementUpdate{WorkspaceId: wsID.String(), Placements: []*v1.BoardPlacement{}}
 	for _, r := range rows {
 		if _, ok := vis.Full[r.BoardID]; ok || vis.Scoped[r.BoardID] {
-			out.Placements = append(out.Placements, placement(r.BoardID, r.CategoryID, r.FolderID, r.Position))
+			out.Placements = append(out.Placements, placement(r.BoardID, r.CategoryID, r.Position))
 		}
 	}
 	s.ev.User(ctx, me, &v1.DispatchEvent{Event: &v1.DispatchEvent_BoardPlacementUpdate{BoardPlacementUpdate: out}})
@@ -64,14 +62,14 @@ func (s *Service) setPlacements(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(w, r, &req); err != nil {
 		return err
 	}
-	if len(req.GetBoards()) > MaxBoards || len(req.GetFolders()) > MaxFavoriteFolders {
+	if len(req.GetBoards()) > MaxBoards {
 		return httpx.Validation("boards", "too many items")
 	}
 	me := uid(r)
 	type put struct {
-		board            uuid.UUID
-		category, folder *uuid.UUID
-		pos              int32
+		board    uuid.UUID
+		category *uuid.UUID
+		pos      int32
 	}
 	puts := make([]put, 0, len(req.GetBoards()))
 	seen := map[uuid.UUID]bool{}
@@ -99,29 +97,11 @@ func (s *Service) setPlacements(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		folder, err := optID(p.GetFolderId(), field+".folderId")
-		if err != nil {
-			return err
-		}
-		if cat != nil && folder != nil {
-			return httpx.Validation(field, "a category or a folder, not both")
-		}
-		puts = append(puts, put{board: id, category: cat, folder: folder, pos: max(p.GetPosition(), 0)})
+		puts = append(puts, put{board: id, category: cat, pos: max(p.GetPosition(), 0)})
 	}
-	var foldersMoved bool
 	err = s.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 		if err := q.LockBoardFavorites(r.Context(), me); err != nil {
 			return err
-		}
-		folders, err := q.ListFavoriteFolders(r.Context(), sqlc.ListFavoriteFoldersParams{UserID: me, WorkspaceID: wsID})
-		if err != nil {
-			return err
-		}
-		top := map[uuid.UUID]bool{}
-		for _, f := range folders {
-			if f.TopLevel {
-				top[f.ID] = true
-			}
 		}
 		cats, err := q.ListBoardCategories(r.Context(), wsID)
 		if err != nil {
@@ -137,22 +117,12 @@ func (s *Service) setPlacements(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		for i, p := range puts {
-			if (p.category != nil && !known[*p.category]) || (p.folder != nil && !top[*p.folder]) {
-				return httpx.Validation("boards["+strconv.Itoa(i)+"]", "category or folder not found")
+			if p.category != nil && !known[*p.category] {
+				return httpx.Validation("boards["+strconv.Itoa(i)+"]", "category not found")
 			}
-			if err := q.PutBoardPlacement(r.Context(), sqlc.PutBoardPlacementParams{UserID: me, BoardID: p.board, CategoryID: p.category, FolderID: p.folder, Position: p.pos}); err != nil {
+			if err := q.PutBoardPlacement(r.Context(), sqlc.PutBoardPlacementParams{UserID: me, BoardID: p.board, CategoryID: p.category, Position: p.pos}); err != nil {
 				return err
 			}
-		}
-		for i, f := range req.GetFolders() {
-			id, err := uuid.Parse(f.GetFolderId())
-			if err != nil || !top[id] {
-				return httpx.Validation("folders["+strconv.Itoa(i)+"]", "folder not found")
-			}
-			if err := q.SetFavoriteFolderPosition(r.Context(), sqlc.SetFavoriteFolderPositionParams{ID: id, UserID: me, Position: max(f.GetPosition(), 0)}); err != nil {
-				return err
-			}
-			foldersMoved = true
 		}
 		return nil
 	})
@@ -161,11 +131,6 @@ func (s *Service) setPlacements(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := s.sendPlacements(r.Context(), me, wsID, m); err != nil {
 		return err
-	}
-	if foldersMoved {
-		if err := s.sendFavLayout(r.Context(), me, wsID, m, nil); err != nil {
-			return err
-		}
 	}
 	httpx.NoContent(w)
 	return nil
