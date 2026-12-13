@@ -67,7 +67,7 @@ import { between, byPosition } from '../lib/boards/position';
 import { countItems, itemPosition, toggledItem, withItem } from '../lib/boards/checklists';
 import { milestonePosition, progressOf, withMilestone } from '../lib/boards/milestones';
 import { boardLayout, boardPlacements } from '../lib/boards/categories';
-import { favLayout, favMove, favPlacements, favStarOff, favStarOn, favWire, favWithoutFolder, projWire, sameFav, sectionLayout, type FavItem } from '../lib/boards/favorites';
+import { favLayout, favMove, favPlacements, favWire, favWithoutFolder, projWire, sameFav, sectionLayout, type FavItem } from '../lib/boards/favorites';
 import { withMode, type ShowMode } from '../lib/boards/sidebarPrefs';
 import { countsUnread } from '../lib/boards/reducers';
 import type { Completion } from '../lib/boards/completion';
@@ -1702,20 +1702,25 @@ function favFail(e: unknown): void {
 }
 
 /**
- * Stars / unstars a board for me — optimistic, rolled back on a failure. The optimistic view is
- * the one pure layout the column draws (CBF-265): a star puts the board at the end of the root of
- * «Избранное» (and shows it again if hidden, ADR-0180), an unstar removes it from its folder or
- * the root — the star is what holds a board in a folder. The single-board request persists it
- * (the whole-layout PUT never unstars an unlisted board); my other devices get
- * BOARD_FAVORITE_UPDATE.
+ * Stars / unstars a board for me — optimistic, rolled back on a failure; a new star goes to the
+ * end of the root of «Избранное» (favStarOn, ADR-0180) and shows a hidden board again, an unstar
+ * takes the board out of its folder or the root (favStarOff, CBF-265: the star is what holds a
+ * board in a folder). One board only: the whole-layout apply would rewrite boards whose folder
+ * this client does not know yet, and the request persists the toggle alone (the layout PUT never
+ * unstars an unlisted board). My other devices get BOARD_FAVORITE_UPDATE.
  */
 export async function setBoardFavorite(boardId: string, on: boolean): Promise<void> {
   const s = useBoards.getState();
   const b = s.boards[boardId];
   if (!b || b.favorite === on) return;
-  const ws = b.workspaceId;
-  const undo = marksOf(ws);
-  applyFavItems(ws, on ? favStarOn(favItemsOf(ws), boardId) : favStarOff(favItemsOf(ws), boardId));
+  const undo = marksOf(b.workspaceId);
+  const last = Math.max(
+    -1,
+    ...workspaceBoards(s.boards, b.workspaceId).map((x) => (x.favorite ? x.favoritePosition : -1)),
+    ...workspaceFavFolders(s.favFolders, b.workspaceId).map((f) => f.position),
+  );
+  s.setFavorite(boardId, on, on ? last + 1 : undefined);
+  if (on) s.setHidden(boardId, false);
   try {
     await boardsApi.favorite(boardId, on);
   } catch (e) {

@@ -6429,12 +6429,15 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await win.getByTestId('boards-more').click();
   await win.getByTestId('boards-more-item').filter({ hasText: 'Без категории' }).click();
   await expect(uncategorized).toHaveCount(1);
-  // The folder goes (its boards stay starred at the root), then the stars.
-  await folder.hover();
-  await folder.getByTestId('board-folder-more').click();
-  await win.getByTestId('board-folder-menu').getByText('Удалить папку').click();
-  await win.getByRole('button', { name: 'Удалить' }).click();
-  await expect(folder).toHaveCount(0);
+  // The folders go (their boards stay starred at the root), then the stars.
+  for (const name of ['Мои проекты', 'Моё']) {
+    const f = list.getByTestId('board-folder').filter({ hasText: name });
+    await f.hover();
+    await f.getByTestId('board-folder-more').click();
+    await win.getByTestId('board-folder-menu').getByText('Удалить папку').click();
+    await win.getByRole('button', { name: 'Удалить' }).click();
+    await expect(f).toHaveCount(0);
+  }
   await expect(favRows).toHaveCount(2);
   for (const row of [favRows.first(), favRows.first()]) {
     await row.hover();
@@ -6832,7 +6835,8 @@ test('boards-list-interactions', async ({ open, win, mock }) => {
   await expect(favFolder).toHaveCount(1);
   await expect(favRow('Операции')).toHaveCount(1);
   await expect.poll(() => rec('Операции')?.favorites?.get(anna)).toBeGreaterThanOrEqual(0);
-  await expect(placedIn('Операции')).toBeUndefined();
+  // The star does not touch my placements (CBF-265): «Операции» is still without a category.
+  await expect.poll(() => placedIn('Операции')?.categoryId ?? 'x').toBe('');
   // The folder keeps the board while it is starred; unstar removes it from the folder too.
   const fid = await favFolder.getAttribute('data-fav-folder');
   await expect.poll(() => rec('Операции')?.favFolder?.get(anna)).toBe(fid);
