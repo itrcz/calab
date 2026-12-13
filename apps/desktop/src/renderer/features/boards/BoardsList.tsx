@@ -93,7 +93,7 @@ import { ProjectIcon } from './ProjectIcon';
 import { useFeatureOn } from './useBoardView';
 import { SavedRow, useSavedSearchesLoad } from './SavedSearches';
 import { MoreRow, SB, ShowSub, catKey, openCustomize, stepGroup, useSbCountedKeys, useSbHidden, useSbHiddenKeys, useSbOrder, useTopKeys, useUncategorizedLabel } from './SidebarMore';
-import { ACT, BOARD_ROW, DROP_INTO, NESTED_ROW, NO_RING, REST, ROW_FOCUS, ROW_MORE, ROW_TRAIL, STAR_TOGGLE, TRAIL_CELL, TRAIL_COUNT } from './sidebarRow';
+import { ACT, BOARD_ROW, DROP_INTO, NESTED_ROW, NO_RING, REST, ROW_FOCUS, ROW_MORE, ROW_TRAIL, STAR_CELL, STAR_TOGGLE, TRAIL_CELL, TRAIL_COUNT } from './sidebarRow';
 import { useTaskSearch } from '../../stores/taskSearch';
 
 export { BOARD_ROW, ROW_TRAIL } from './sidebarRow';
@@ -1569,20 +1569,16 @@ function FavStepItems({ kit: { Item }, id, workspaceId }: { kit: MenuKit; id: st
   );
 }
 
-/** The resting mark of a favourite (CBF-265): a small star at rest, on every copy of the row — in
- * the star cell on the desktop (the hover toggle takes the cell over, CBF-256), in the trail on
- * the phone (no hover there; the star toggle lives in the ⋯ menu). Decorative: the row's menu and
- * the toggle carry the state. */
+/** The resting mark of a favourite (CBF-265): a small star at rest, on every copy of the row, in the
+ * row's star cell (CBF-307: in the flow, before the count cell — a wide count pushes the cell left
+ * instead of running under the star; the hover toggle takes the same cell over, CBF-256). The phone
+ * has it in the trail too (no hover there; the star toggle lives in the ⋯ menu). Decorative: the
+ * row's menu and the toggle carry the state. */
 function StarRest(): ReactNode {
   return (
-    <>
-      <span className={cx('absolute right-[34px] top-1/2 grid size-6 -translate-y-1/2 place-items-center text-warn mobile:hidden', REST)} aria-hidden data-testid="board-fav-mark">
-        <Star className="size-3.5" fill="currentColor" aria-hidden />
-      </span>
-      <span className="mr-1.5 hidden size-4 shrink-0 place-items-center text-warn mobile:grid" aria-hidden>
-        <Star className="size-3.5" fill="currentColor" aria-hidden />
-      </span>
-    </>
+    <span className={cx(STAR_CELL, 'text-warn', REST)} aria-hidden data-testid="board-fav-mark">
+      <Star className="size-3.5" fill="currentColor" aria-hidden />
+    </span>
   );
 }
 

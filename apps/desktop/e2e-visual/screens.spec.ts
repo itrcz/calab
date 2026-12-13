@@ -204,6 +204,7 @@ const KEY = new Set([
   'boards-task-history',
   'boards-list',
   'boards-list-interactions',
+  'boards-sidebar-narrow',
   'boards-sidebar',
   'boards-labels-overflow',
   'boards-filter',
@@ -6221,7 +6222,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   const tb = await toggleBtn.boundingBox();
   const mb = await menuBtn.boundingBox();
   if (!tb || !mb) throw new Error('no star / ⋯');
-  expect(Math.abs(mb.x - (tb.x + tb.width) - 4)).toBeLessThanOrEqual(1); // CBF-256: the star sits 4 px left of the ⋯
+  expect(Math.abs(mb.x - (tb.x + tb.width) - 10)).toBeLessThanOrEqual(1); // CBF-256/307: the star sits in the star cell, 10 px left of the ⋯
   await even('category header', list.getByTestId('board-category').first(), list.getByTestId('board-category').first().getByTestId('board-category-more'), false);
   // ADR-0180: stars from the row's hover action build «Избранное» above «Доски»; the starred rows
   // stay in «Доски».
@@ -6641,6 +6642,77 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   expect(Math.abs(iconLeft - pillRight)).toBeLessThan(1);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-sidebar-mytasks', { axe: false }); // the rail's badges: the axe debt of docs/09 (label-content-name-mismatch)
+});
+
+// CBF-307 probe: «Избранное» at the column's minimum width with long names, folders and counters.
+test('boards-sidebar-narrow', async ({ open, win, mock, shot }) => {
+  await open({ ui: { sidebarWidth: 200 } });
+  const list = win.getByTestId('boards-list');
+  const anna = IDS.users.anna;
+  const lead = (u: string): { userId: string; isLead: boolean; note: string } => ({ userId: u, isLead: true, note: '' });
+  const mk = (name: string, key: string, tasks: number, priv = false): string => {
+    const rec = mock.boards.createBoard(IDS.workspaces.main, anna, { name, key, emoji: '', isPrivate: priv, description: '', template: BoardTemplate.SIMPLE });
+    for (let i = 0; i < tasks; i++)
+      mock.boards.createTask(rec.board.id, anna, { title: `Задача ${i}`, description: '', statusId: '', priority: TaskPriority.MEDIUM, assignees: [lead(anna)], labelIds: [], startOn: '', dueOn: '', estimate: 0, parentId: '', milestoneId: '', afterTaskId: '' });
+    return rec.board.id;
+  };
+  const longRoot = mk('Длинное название доски для проверки наложения в колонке', 'LONGA', 2);
+  const longNested = mk('Приватная доска с ещё более длинным названием для обрезки', 'LONGP', 2, true);
+  const pill99 = mk('Доска со сотней открытых задач для широкой пилюли', 'LONGC', 100);
+  mock.boards.createFavFolder(IDS.workspaces.main, anna, 'Очень длинное название папки избранного', longNested);
+  mock.boards.setFavorite(longRoot, anna, true);
+  mock.boards.setFavorite(pill99, anna, true);
+  const cal = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка');
+  if (!cal) throw new Error('no CAL board');
+  mock.boards.setFavorite(cal.board.id, anna, true);
+  // An unread task of the 100-task board (a status change by a teammate): the row's count turns
+  // into the accent pill, the widest thing the trail carries.
+  const pillRec = mock.boards.taskByKey('LONGC-1');
+  if (!pillRec) throw new Error('no LONGC-1');
+  const pillBoard = [...mock.boards.boards.values()].find((r) => r.board.id === pillRec.task.boardId);
+  const next = pillBoard?.board.statuses.find((s) => s.id !== pillRec.task.statusId);
+  if (!next) throw new Error('no second status');
+  mock.boards.updateAs(IDS.users.boris, pillRec.task.id, { statusId: next.id });
+  // The counters and the unread set live in the snapshot: reload before measuring.
+  await win.reload();
+  await expect(win.locator('aside').first()).toBeVisible({ timeout: 30_000 });
+  await win.getByTestId('section-boards').click();
+  await expect(list.getByTestId('board-fav-row')).toHaveCount(4);
+  // The accent pill needs the board's tasks in the store: open the 100-task board by its row.
+  const pillRow = list.getByTestId('board-fav-row').filter({ hasText: 'Доска со сотней' });
+  await pillRow.click();
+  await expect(pillRow.locator('[data-count-badge]')).toHaveText('99+');
+  await win.mouse.move(900, 550); // pointer away from the rows: everything at rest
+  await settle(win);
+  const probe = await win.evaluate(() => {
+    const box = (el: Element | null) => {
+      if (!el) return null;
+      const b = el.getBoundingClientRect();
+      return { x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, w: Math.round(b.width * 10) / 10, h: Math.round(b.height * 10) / 10 };
+    };
+    // The boxes' overlap width on x (0 or negative: disjoint).
+    const ox = (a: ReturnType<typeof box>, b: ReturnType<typeof box>) => (a && b ? Math.round((Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * 10) / 10 : 0);
+    return [...document.querySelectorAll('[data-testid="board-fav-row"], [data-testid="board-row"]')].map((r) => {
+      const star = r.querySelector('[data-testid="board-fav-mark"]');
+      const pill = r.querySelector('[data-count-badge]');
+      const num = [...r.querySelectorAll('span')].find((s) => typeof s.className === 'string' && s.className.includes('tabular-nums') && !s.querySelector('*'));
+      return {
+        label: (r.querySelector('.truncate')?.textContent ?? '').slice(0, 22),
+        fav: !!star,
+        starVsName: ox(box(star), box(r.querySelector('.truncate'))),
+        starVsPill: ox(box(star), box(pill)),
+        starVsNum: ox(box(star), box(num ?? null)),
+      };
+    });
+  });
+  await checkpoint(shot, 'boards-sidebar-narrow', { axe: false });
+  // CBF-307: at no width, name length or counter may the resting star overlap the name or the count.
+  for (const r of probe) {
+    if (!r.fav) continue;
+    expect(r.starVsName, `star vs name on «${r.label}»`).toBeLessThanOrEqual(0);
+    expect(r.starVsPill, `star vs pill on «${r.label}»`).toBeLessThanOrEqual(0);
+    expect(r.starVsNum, `star vs count on «${r.label}»`).toBeLessThanOrEqual(0);
+  }
 });
 
 /**
