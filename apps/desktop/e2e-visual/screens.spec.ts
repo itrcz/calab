@@ -6224,22 +6224,28 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   expect(Math.abs(mb.x - (tb.x + tb.width) - 4)).toBeLessThanOrEqual(1); // CBF-256: the star sits 4 px left of the ⋯
   await even('category header', list.getByTestId('board-category').first(), list.getByTestId('board-category').first().getByTestId('board-category-more'), false);
   // ADR-0180: stars from the row's hover action build «Избранное» above «Доски»; the starred rows
-  // stay in «Доски» (CBF-256: no star at rest).
-  // CBF-256: no star at rest for a plain board; on hover the toggle fades in (opacity only).
+  // stay in «Доски».
+  // CBF-256: a plain board has no star at rest; on hover the toggle fades in (opacity only).
   await win.mouse.move(0, 0);
   await expect(toggleBtn).toHaveCSS('opacity', '0');
   await firstBoard.hover();
   await expect(toggleBtn).toHaveCSS('opacity', '1');
   await toggleBtn.click();
   await expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
-  // No star at rest, also for a favourite: no mark in the row, the toggle is transparent.
+  // CBF-265: a favourite is marked at rest — a small star in the star cell (both copies of the
+  // row); on hover the mark yields to the toggle in the same cell (visibility, no reflow).
   await win.mouse.move(0, 0);
-  await expect(firstBoard.getByTestId('board-fav-mark')).toHaveCount(0);
+  await expect(firstBoard.getByTestId('board-fav-mark')).toBeVisible();
+  const nameBeforeFav = await firstBoard.locator('.truncate').first().boundingBox();
+  await firstBoard.hover();
+  await expect(firstBoard.getByTestId('board-fav-mark')).toBeHidden();
+  await expect(toggleBtn).toHaveCSS('opacity', '1');
+  expect((await firstBoard.locator('.truncate').first().boundingBox())?.width).toBe(nameBeforeFav?.width);
+  await checkpoint(shot, 'boards-sidebar-row-fav-hover', { keepPointer: true });
+  await win.mouse.move(0, 0);
+  await expect(firstBoard.getByTestId('board-fav-mark')).toBeVisible();
   await expect(toggleBtn).toHaveCSS('opacity', '0');
   await checkpoint(shot, 'boards-sidebar-row-fav');
-  await firstBoard.hover();
-  await expect(toggleBtn).toHaveCSS('opacity', '1');
-  await checkpoint(shot, 'boards-sidebar-row-fav-hover', { keepPointer: true });
   const marketing = list.getByTestId('board-row').filter({ hasText: 'Маркетинг' });
   await marketing.hover();
   await marketing.getByTestId('board-fav-toggle').click();
@@ -6333,6 +6339,10 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await win.mouse.move(head.x + 60, head.y + head.height / 2, { steps: 6 });
   await win.mouse.up();
   await expect(inFolder).toHaveCount(2);
+  // CBF-265: the dropped board is starred (that is what «into a folder» means), and its nested row
+  // carries the resting star like every favourite.
+  await expect.poll(() => [...mock.boards.boards.values()].find((r) => r.board.name === 'Маркетинг')?.favorites?.get(IDS.users.anna)).toBeGreaterThanOrEqual(0);
+  await expect(marketing.getByTestId('board-fav-mark')).toHaveCount(1);
   await even('folder header', folder, folder.getByTestId('board-folder-more'), false);
   await folder.hover();
   await checkpoint(shot, 'boards-sidebar-folders-hover', { keepPointer: true });
@@ -6360,33 +6370,35 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   const devRec = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка');
   await expect.poll(() => devRec?.placed?.get(IDS.users.anna)?.categoryId ?? '').not.toBe('');
   expect(devRec?.board.categoryId ?? '').toBe('');
-  // A folder of mine among the groups: «В группу › Новая папка…» names it and puts the board there.
+  // «В группу ›» has no folders (CBF-265: a folder is not a group) — the last item stars the board
+  // into a new folder of «Избранное».
   await marketing.hover();
   await marketing.getByTestId('board-row-more').click();
   await win.getByTestId('board-move-group').click();
-  await win.getByTestId('board-move-new-folder').click();
-  await win.getByTestId('prompt-field').fill('Моё');
-  await win.getByTestId('prompt-field').press('Enter');
-  const topFolder = list.getByTestId('board-top-folder');
-  await expect(topFolder).toContainText('Моё');
-  await expect(topFolder.getByTestId('board-folder-icon')).toHaveCount(1);
-  await expect(marketing).toHaveCount(1);
+  await expect(win.getByTestId('board-move-group-menu').getByText('Мои проекты')).toHaveCount(0);
+  await win.getByTestId('board-move-new-fav-folder').click();
+  await win.getByTestId('board-folder-new-name').fill('Моё');
+  await win.getByTestId('board-folder-new-name').press('Enter');
+  const favFolder = list.getByTestId('board-folder').filter({ hasText: 'Моё' });
+  await expect(favFolder).toHaveCount(1);
+  await expect(list.locator('[data-fav-row]:not([data-folder=""])').filter({ hasText: 'Маркетинг' })).toHaveCount(1);
+  await expect(marketing.getByTestId('board-fav-mark')).toHaveCount(1);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-sidebar-mine');
   // «Изменить общий порядок»: a thin banner on top, the shared layout (no placements of mine, no
-  // «Избранное», no folders of mine); «Готово» goes back to my column.
+  // «Избранное»); «Готово» goes back to my column.
   await promoHead.hover();
   await promoHead.getByTestId('board-category-more').click();
   await win.getByTestId('boards-edit-shared').click();
   await expect(win.getByTestId('boards-shared-edit')).toContainText('Вы меняете порядок для всех');
   await expect(uncategorized).toHaveCount(1);
-  await expect(topFolder).toHaveCount(0);
+  await expect(favFolder).toHaveCount(0);
   await expect(list.getByTestId('boards-fav-section')).toHaveCount(0);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-sidebar-shared-edit');
   await win.getByTestId('boards-shared-edit-done').click();
   await expect(win.getByTestId('boards-shared-edit')).toHaveCount(0);
-  await expect(topFolder).toHaveCount(1);
+  await expect(favFolder).toHaveCount(1);
   // «Мои задачи» → «Показывать › Не показывать» (C1): it leaves the column for «Ещё»; the popover and «Настроить колонку…».
   await win.getByTestId('my-tasks').click({ button: 'right' });
   await win.getByTestId('my-tasks-context').getByText('Показывать').click();
@@ -6406,11 +6418,6 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await win.keyboard.press('Escape');
   await expect(win.getByTestId('my-tasks')).toHaveCount(1);
   await expect(uncategorized).toHaveCount(1);
-  await topFolder.hover();
-  await topFolder.getByTestId('board-top-folder-more').click();
-  await win.getByTestId('board-top-folder-menu').getByText('Удалить папку').click();
-  await win.getByRole('button', { name: 'Удалить' }).click();
-  await expect(topFolder).toHaveCount(0);
   // C2: «Не показывать» on «Без категории» takes away the header and its rows (the categories
   // stay) and lists it in «Ещё»; a click there shows it again.
   await uncategorized.click({ button: 'right' });
@@ -6797,37 +6804,52 @@ test('boards-list-interactions', async ({ open, win, mock }) => {
   await expect(list.getByTestId('board-fav-row')).toHaveCount(3);
   await expect(inFolder('Операции')).toHaveCount(0);
 
-  // ---- My folders among the groups: create, into, between, out of.
-  const newTop = async (name: string): Promise<void> => {
-    await more(list.getByTestId('boards-all-section'), 'boards-all-section-more');
-    await win.getByTestId('boards-new-top-folder').click();
-    await win.getByTestId('prompt-field').fill(name);
-    await win.getByTestId('prompt-field').press('Enter');
-    await expect(list.getByTestId('board-top-folder').filter({ hasText: name })).toHaveCount(1);
-  };
-  await newTop('Моё 1');
-  await newTop('Моё 2');
-  const top1 = list.getByTestId('board-top-folder').filter({ hasText: 'Моё 1' });
-  const top2 = list.getByTestId('board-top-folder').filter({ hasText: 'Моё 2' });
+  // ---- Groups, no folder groups (CBF-265): placements among them, a drag never touches the star.
   const placedIn = (name: string) => rec(name)?.placed?.get(anna);
-  await drag(row('Операции'), top1, 'bottom');
-  await expect.poll(() => placedIn('Операции')?.folderId ?? '').not.toBe('');
-  const t1 = placedIn('Операции')?.folderId;
-  await drag(row('Операции'), top2, 'bottom');
-  await expect.poll(() => placedIn('Операции')?.folderId).not.toBe(t1);
-  await drag(row('Операции'), list.getByTestId('boards-all-section'), 'bottom');
-  await expect.poll(() => placedIn('Операции')?.folderId ?? 'x').toBe('');
-  await expect.poll(() => placedIn('Операции')?.categoryId ?? 'x').toBe('');
-  // Personal drag of the admin outside the mode: into the shared category for me only.
+  // The resting mark of a favourite stands in its group too; a plain board has none.
+  await row('Операции').hover();
+  await expect(row('Операции').getByTestId('board-fav-mark')).toHaveCount(1);
+  await row('Маркетинг').hover();
+  await expect(row('Маркетинг').getByTestId('board-fav-mark')).toHaveCount(0);
+  // Personal drag of the admin outside the mode: into the shared category for me only. The
+  // placement leaves the star alone (CBF-265): «Операции» stays in «Избранное».
   await drag(row('Операции'), cat('Продвижение'), 'bottom');
   await expect.poll(() => placedIn('Операции')?.categoryId).toBe(promo.id);
   expect(rec('Операции')?.board.categoryId ?? '').toBe('');
+  await expect(favRow('Операции')).toHaveCount(1);
+  // Back to the boards without a category.
+  await drag(row('Операции'), list.getByTestId('boards-all-section'), 'bottom');
+  await expect.poll(() => placedIn('Операции')?.categoryId ?? 'x').toBe('');
+  // «В группу ›» names no folder: the menu holds the boards without a category, the categories
+  // and the star into a new folder of «Избранное» — that one stars the board (CBF-265).
+  await more(row('Операции'));
+  await win.getByTestId('board-move-group').click();
+  await expect(win.getByTestId('board-move-group-menu').locator('[role=menuitem]')).toHaveText([/Без категории/, /Продвижение/, /Пустая/, /В новую папку избранного/]);
+  await win.getByTestId('board-move-new-fav-folder').click();
+  await win.getByTestId('board-folder-new-name').fill('Моё');
+  await win.getByTestId('board-folder-new-name').press('Enter');
+  const favFolder = list.getByTestId('board-folder').filter({ hasText: 'Моё' });
+  await expect(favFolder).toHaveCount(1);
+  await expect(favRow('Операции')).toHaveCount(1);
+  await expect.poll(() => rec('Операции')?.favorites?.get(anna)).toBeGreaterThanOrEqual(0);
+  await expect(placedIn('Операции')).toBeUndefined();
+  // The folder keeps the board while it is starred; unstar removes it from the folder too.
+  const fid = await favFolder.getAttribute('data-fav-folder');
+  await expect.poll(() => rec('Операции')?.favFolder?.get(anna)).toBe(fid);
+  await favRow('Операции').click({ button: 'right' });
+  await win.getByTestId('board-context').getByTestId('board-fav-item').click();
+  await expect(favRow('Операции')).toHaveCount(0);
+  await expect.poll(() => rec('Операции')?.favFolder?.get(anna)).toBeUndefined();
+  await more(favFolder, 'board-folder-more');
+  await win.getByTestId('folder-delete').click();
+  await win.getByRole('button', { name: 'Удалить' }).click();
+  await expect(favFolder).toHaveCount(0);
+  await away();
 
   // ---- «Изменить общий порядок»: the banner, a drag changes the shared layout, «Готово» leaves.
   await more(cat('Продвижение'), 'board-category-more');
   await win.getByTestId('boards-edit-shared').click();
   await expect(win.getByTestId('boards-shared-edit')).toBeVisible();
-  await expect(list.getByTestId('board-top-folder')).toHaveCount(0);
   await expect(list.getByTestId('boards-fav-section')).toHaveCount(0);
   await drag(row('Тихая'), cat('Продвижение'), 'bottom');
   await expect.poll(() => rec('Тихая')?.board.categoryId).toBe(promo.id);
@@ -6840,7 +6862,6 @@ test('boards-list-interactions', async ({ open, win, mock }) => {
   await expect.poll(() => mock.boards.categoriesOf(ws).map((c) => c.name).join()).not.toBe(posBefore.join());
   await win.getByTestId('boards-shared-edit-done').click();
   await expect(win.getByTestId('boards-shared-edit')).toHaveCount(0);
-  await expect(list.getByTestId('board-top-folder')).toHaveCount(2);
   await more(cat('Пустая'), 'board-category-more');
   await expect(win.getByTestId('category-up')).toHaveCount(0); // outside the mode «Выше / Ниже» is mine (group-up)
   await expect(win.getByTestId('board-category-menu').getByTestId('group-up')).toBeVisible();
@@ -6880,7 +6901,6 @@ test('boards-list-interactions', async ({ open, win, mock }) => {
   await parity(list.getByTestId('boards-fav-section'), 'boards-fav-section-more', 'boards-fav-section-menu', 'boards-fav-section-context');
   await parity(list.getByTestId('boards-all-section'), 'boards-all-section-more', 'boards-all-section-menu', 'boards-all-section-context');
   await parity(cat('Продвижение'), 'board-category-more', 'board-category-menu', 'board-category-context');
-  await parity(top1, 'board-top-folder-more', 'board-top-folder-menu', 'board-folder-context');
   await more(list.getByTestId('boards-fav-section'), 'boards-fav-section-more');
   await win.getByTestId('boards-fav-new-folder').click();
   await list.getByTestId('board-folder-new-name').fill('Папка В');
@@ -6900,7 +6920,6 @@ test('boards-list-interactions', async ({ open, win, mock }) => {
     [list.getByTestId('boards-fav-section'), 'boards-fav-toggle'],
     [list.getByTestId('boards-all-section'), 'boards-all-toggle'],
     [cat('Продвижение'), 'board-category-toggle'],
-    [top1, 'board-folder-toggle'],
   ];
   for (const [g, toggle] of groups) {
     await g.getByTestId(toggle).click();
