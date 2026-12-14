@@ -20,6 +20,7 @@ import { useEventComments } from '../stores/eventComments';
 import { useFreeBusy } from '../stores/freebusy';
 import { useInbox } from '../stores/inbox';
 import { useMessages } from '../stores/messages';
+import { useThreads } from '../stores/threads';
 import { useTyping } from '../stores/typing';
 import { useRooms } from '../stores/rooms';
 import { useSession } from '../stores/session';
@@ -257,6 +258,7 @@ async function endSession(reason: LogoutReason): Promise<void> {
   useWorkspaces.getState().reset();
   useRooms.getState().reset();
   useMessages.getState().reset();
+  useThreads.getState().reset();
   useTyping.getState().reset();
   useReadReceipts.getState().reset();
   useInbox.getState().reset();
@@ -291,6 +293,7 @@ async function endSession(reason: LogoutReason): Promise<void> {
       emailVerificationOptional: false,
       emailInvitePending: false,
       billingSelfServe: false,
+      threadsEnabled: false,
     });
   const notice = logoutToastKey(reason);
   if (notice) toast.info(t(notice));

@@ -4,8 +4,7 @@ import { MessageSchema, type DispatchEvent, type Sticker, type StickerPack } fro
 import { t } from '../i18n';
 import { api } from '../lib/api/endpoints';
 import { log } from '../lib/log';
-import { useMessages } from '../stores/messages';
-import { useRooms } from '../stores/rooms';
+import { pendingTarget, type ThreadSend } from './chat';
 import { myUserId } from '../stores/session';
 import { useStickers } from '../stores/stickers';
 import { toast } from '../stores/toasts';
@@ -73,9 +72,11 @@ export async function orderPacks(packIds: readonly string[]): Promise<void> {
 }
 
 /** Sends a sticker message (optimistic like text; a retry keeps the nonce). */
-export async function sendSticker(workspaceId: string, roomId: string, sticker: Sticker, replyToId: string | undefined, nonce = newNonce()): Promise<void> {
+export async function sendSticker(workspaceId: string, roomId: string, sticker: Sticker, replyToId: string | undefined, nonce = newNonce(), thread?: ThreadSend): Promise<void> {
   useStickers.getState().pushRecent(sticker.id);
   const key = `local:${nonce}`;
+  // The room's window, or a thread's for a reply in it (ADR-0192).
+  const target = pendingTarget(roomId, thread?.rootId);
   const msg = create(MessageSchema, {
     id: '',
     roomId,
@@ -85,20 +86,17 @@ export async function sendSticker(workspaceId: string, roomId: string, sticker: 
     replyToId: replyToId ?? '',
     createdAt: timestampNow(),
     sticker,
+    threadRootId: thread?.rootId ?? '',
+    threadBroadcast: !!thread?.broadcast,
   });
-  const existing = useMessages.getState().rooms[roomId]?.items.find((c) => c.key === key);
-  if (existing) useMessages.getState().patchPending(roomId, key, { status: 'pending', error: '' });
-  else useMessages.getState().addPending(roomId, { key, msg, status: 'pending' });
+  if (target.find(key)) target.patch(key, { status: 'pending', error: '' });
+  else target.add({ key, msg, status: 'pending' });
   try {
-    const res = await api.messages.create(roomId, { stickerId: sticker.id, replyToId: replyToId ?? '', nonce });
-    if (res.message) {
-      useMessages.getState().upsert(res.message, { rest: true });
-      useRooms.getState().setLastMessage(roomId, res.message.id);
-      useRooms.getState().setRead(roomId, res.message.id);
-    }
+    const res = await api.messages.create(roomId, { stickerId: sticker.id, replyToId: replyToId ?? '', nonce, ...(thread ? { threadRootId: thread.rootId, threadBroadcast: thread.broadcast } : {}) });
+    if (res.message) target.sent(res.message);
   } catch (e) {
     log.warn('sticker send failed', e);
-    useMessages.getState().patchPending(roomId, key, { status: 'failed', error: e instanceof Error ? e.message : String(e) });
+    target.patch(key, { status: 'failed', error: e instanceof Error ? e.message : String(e) });
     reportPlanError(e, workspaceId);
   }
 }

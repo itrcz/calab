@@ -17,7 +17,8 @@ import { useRooms } from '../stores/rooms';
 import { useReadReceipts } from '../stores/readReceipts';
 import { NO_MARKS, addMark, afterFlush, planFlush, type Marks } from './readMarker';
 import { useBoards } from '../stores/boards';
-import { myUserId } from '../stores/session';
+import { myUserId, useSession } from '../stores/session';
+import { threadMessageById, threadOfMessage, useThreads } from '../stores/threads';
 import { toast } from '../stores/toasts';
 import { sendTyping } from './gateway';
 
@@ -64,7 +65,8 @@ async function listPage(roomId: string, p: { before?: string; after?: string; li
       rej(new LoadTimeout());
     }, LOAD_TIMEOUT_MS);
   });
-  const req = api.messages.list(roomId, p, ctl.signal);
+  // ADR-0192: with threads on, the pages also carry placeholders of deleted roots whose thread lives.
+  const req = api.messages.list(roomId, useSession.getState().threadsEnabled ? { ...p, threads: 1 } : p, ctl.signal);
   req.catch(() => undefined); // when it loses the race, its AbortError is not an unhandled rejection
   try {
     const page = await Promise.race([req, timeout]);
@@ -102,7 +104,7 @@ function endLoad(roomId: string, gen: number): void {
   if (isCurrent(roomId, gen)) loads.delete(roomId);
 }
 
-function loadErrText(e: unknown): string {
+export function loadErrText(e: unknown): string {
   return e instanceof LoadTimeout || (e instanceof DOMException && e.name === 'AbortError') ? t('err.ctx.loadMessages') : errText(e);
 }
 
@@ -278,22 +280,39 @@ export async function loadPresent(roomId: string): Promise<void> {
  * server's 409 REACTION_LIMIT (a stale view, another device) shows the same hint.
  */
 export async function toggleReaction(roomId: string, m: Message, emoji: string): Promise<void> {
-  // The store's copy: the caller's may be a render old.
-  const cur = messageById(useMessages.getState(), roomId, m.id) ?? m;
+  // The store's copy: the caller's may be a render old. A thread's reply or root (ADR-0192) may be
+  // only in the thread window; a root or a broadcast reply in both — each copy takes the change.
+  const th = useThreads.getState();
+  const inThread = threadOfMessage(th.byRoot, m.id);
+  const cur = messageById(useMessages.getState(), roomId, m.id) ?? (inThread ? threadMessageById(th, inThread, m.id) : undefined) ?? m;
   const mine = cur.reactions.find((r) => r.emoji === emoji)?.me ?? false;
   const add = !mine;
   if (add && !canToggleReaction(cur.reactions, emoji)) {
     toast.info(t('chat.reactionLimit'));
     return;
   }
-  useMessages.getState().applyReaction(roomId, m.id, emoji, add, true);
+  const apply = (on: boolean): void => {
+    useMessages.getState().applyReaction(roomId, m.id, emoji, on, true);
+    if (inThread) useThreads.getState().applyReaction(m.id, emoji, on, true);
+  };
+  apply(add);
   try {
     await (add ? api.messages.addReaction(m.id, emoji) : api.messages.removeReaction(m.id, emoji));
   } catch (e) {
-    useMessages.getState().applyReaction(roomId, m.id, emoji, !add, true);
+    apply(!add);
     if (e instanceof ApiError && e.reason === 'REACTION_LIMIT') toast.info(t('chat.reactionLimit'));
     else toast.fail(e, t('err.ctx.react'));
   }
+}
+
+/**
+ * A message from a REST answer into every window that shows it: the room's (a reply outside the
+ * feed never goes there) and, for a thread's reply or root, the thread's (ADR-0192).
+ */
+export function upsertAnswer(m: Message): void {
+  useMessages.getState().upsert(m, { rest: true });
+  if (m.threadRootId) useThreads.getState().upsert(m, { rest: true });
+  else useThreads.getState().updateRoot(m);
 }
 
 export async function setPinned(m: Message, pin: boolean): Promise<void> {
@@ -311,13 +330,13 @@ export async function setPinned(m: Message, pin: boolean): Promise<void> {
  */
 export async function setEmbedsHidden(m: Message, hidden: boolean): Promise<void> {
   const apply = (v: boolean): void => {
-    const cur = messageById(useMessages.getState(), m.roomId, m.id) ?? m;
-    if (cur.embedsHidden !== v) useMessages.getState().upsert({ ...cur, embedsHidden: v }, { rest: true });
+    const cur = messageById(useMessages.getState(), m.roomId, m.id) ?? (m.threadRootId ? threadMessageById(useThreads.getState(), m.threadRootId, m.id) : undefined) ?? m;
+    if (cur.embedsHidden !== v) upsertAnswer({ ...cur, embedsHidden: v });
   };
   apply(hidden);
   try {
     const r = await api.messages.setEmbedsHidden(m.id, hidden);
-    if (r.message) useMessages.getState().upsert(r.message, { rest: true });
+    if (r.message) upsertAnswer(r.message);
   } catch (e) {
     apply(!hidden);
     toast.fail(e, hidden ? t('chat.embedHideFailed') : t('chat.embedShowFailed'));
@@ -441,6 +460,58 @@ function attachmentPath(workspaceId: string, roomId: string): string {
  * with progress, then POSTs with a `nonce` — retries are idempotent on the
  * server (docs/04, "Сообщения: порядок и идемпотентность").
  */
+/** A reply in a thread (ADR-0192): its root and «Также отправить в комнату / ЛС». */
+export interface ThreadSend {
+  rootId: string;
+  broadcast: boolean;
+}
+
+/**
+ * Where an optimistic message lives until the server answers: the room's window, or for a thread
+ * reply the thread's (a broadcast reply reaches the room by the server's answer and MESSAGE_CREATE).
+ */
+export interface PendingTarget {
+  find: (key: string) => ChatMessage | undefined;
+  add: (c: ChatMessage) => void;
+  patch: (key: string, patch: Partial<ChatMessage>) => void;
+  drop: (key: string) => void;
+  /** The server's message: into the windows, the room's marker moved for a feed message. */
+  sent: (m: Message) => void;
+}
+
+export function pendingTarget(roomId: string, threadRootId = ''): PendingTarget {
+  if (threadRootId) {
+    const th = (): ReturnType<typeof useThreads.getState> => useThreads.getState();
+    return {
+      find: (key) => findByKey(th().byRoot[threadRootId]?.items ?? [], key),
+      add: (c) => th().addPending(threadRootId, c),
+      patch: (key, p) => th().patchPending(threadRootId, key, p),
+      drop: (key) => th().dropPending(threadRootId, key),
+      sent: (m) => {
+        th().upsert(m, { rest: true });
+        // A broadcast reply is a feed message: the room shows it and it is read (my own).
+        if (m.threadBroadcast) {
+          useMessages.getState().upsert(m, { rest: true });
+          useRooms.getState().setLastMessage(roomId, m.id);
+          useRooms.getState().setRead(roomId, m.id);
+        }
+      },
+    };
+  }
+  const st = (): ReturnType<typeof useMessages.getState> => useMessages.getState();
+  return {
+    find: (key) => findMessage(roomId, key),
+    add: (c) => st().addPending(roomId, c),
+    patch: (key, p) => st().patchPending(roomId, key, p),
+    drop: (key) => st().dropPending(roomId, key),
+    sent: (m) => {
+      st().upsert(m, { rest: true });
+      useRooms.getState().setLastMessage(roomId, m.id);
+      useRooms.getState().setRead(roomId, m.id);
+    },
+  };
+}
+
 export async function sendMessage(
   workspaceId: string,
   roomId: string,
@@ -448,8 +519,10 @@ export async function sendMessage(
   files: OutgoingFile[],
   replyToId: string | undefined,
   nonce = newNonce(),
+  thread?: ThreadSend,
 ): Promise<void> {
   const key = `local:${nonce}`;
+  const target = pendingTarget(roomId, thread?.rootId);
   const uploads: PendingUpload[] = files.map((f, i) => ({
     key: `${nonce}:${i}`,
     name: f.name,
@@ -465,10 +538,12 @@ export async function sendMessage(
     nonce,
     replyToId: replyToId ?? '',
     createdAt: timestampNow(),
+    threadRootId: thread?.rootId ?? '',
+    threadBroadcast: !!thread?.broadcast,
   });
-  const existing = findMessage(roomId, key);
-  if (existing) useMessages.getState().patchPending(roomId, key, { status: 'pending', uploads, error: '', final: false });
-  else useMessages.getState().addPending(roomId, { key, msg, status: 'pending', uploads } satisfies ChatMessage);
+  const existing = target.find(key);
+  if (existing) target.patch(key, { status: 'pending', uploads, error: '', final: false });
+  else target.add({ key, msg, status: 'pending', uploads } satisfies ChatMessage);
 
   try {
     // A file above the known limit is refused here, not after uploading it (CBF-191).
@@ -483,17 +558,17 @@ export async function sendMessage(
       // HEIC (iPhone photos) → JPEG `.jpg` that every client shows (docs/02 «Изображения»).
       const out = f.voice ? { blob: f.file, name: f.name } : await attachmentFile(f.file, f.name);
       if (out.blob !== f.file) {
-        const cur = findMessage(roomId, key);
+        const cur = target.find(key);
         if (cur?.uploads) {
-          useMessages.getState().patchPending(roomId, key, {
+          target.patch(key, {
             uploads: cur.uploads.map((u, j) => (j === i ? { ...u, name: out.name, size: out.blob.size } : u)),
           });
         }
       }
       const h = uploadFile(path, out.blob, out.name, (p) => {
-        const cur = findMessage(roomId, key);
+        const cur = target.find(key);
         if (!cur?.uploads) return;
-        useMessages.getState().patchPending(roomId, key, {
+        target.patch(key, {
           uploads: cur.uploads.map((u, j) => (j === i ? { ...u, progress: p } : u)),
         });
       });
@@ -505,18 +580,15 @@ export async function sendMessage(
       attachmentIds: metas.map((m) => m.id),
       replyToId: replyToId ?? '',
       nonce,
+      ...(thread ? { threadRootId: thread.rootId, threadBroadcast: thread.broadcast } : {}),
     });
-    if (res.message) {
-      useMessages.getState().upsert(res.message, { rest: true });
-      useRooms.getState().setLastMessage(roomId, res.message.id);
-      useRooms.getState().setRead(roomId, res.message.id);
-    }
+    if (res.message) target.sent(res.message);
     failedFiles.delete(key);
   } catch (e) {
     log.warn('send failed', e);
     // «Повторить» uploads the same files again; a file too large for the limit cannot succeed.
     if (files.length > 0) failedFiles.set(key, files);
-    useMessages.getState().patchPending(roomId, key, { status: 'failed', error: errText(e), final: fileTooLarge(e) });
+    target.patch(key, { status: 'failed', error: errText(e), final: fileTooLarge(e) });
     // 413 FILE_QUOTA_EXCEEDED: how full the storage is, and «Связаться» when the plan is the cause (ADR-0024).
     reportPlanError(e, workspaceId);
   }
@@ -526,30 +598,45 @@ export async function sendMessage(
 const failedFiles = new Map<string, OutgoingFile[]>();
 
 /** «Удалить» on a failed message: it goes, and so do its files kept for a retry. */
-export function dropFailed(roomId: string, key: string): void {
+export function dropFailed(roomId: string, key: string, threadRootId = ''): void {
   failedFiles.delete(key);
-  useMessages.getState().dropPending(roomId, key);
+  pendingTarget(roomId, threadRootId).drop(key);
 }
 
 /** Retry keeps the same nonce, so the server never creates a duplicate; it uploads the same files again. */
 export function retrySend(workspaceId: string, roomId: string, c: ChatMessage, files: OutgoingFile[] = failedFiles.get(c.key) ?? []): Promise<void> {
-  if (c.msg.sticker) return sendSticker(workspaceId, roomId, c.msg.sticker, c.msg.replyToId || undefined, c.msg.nonce);
-  return sendMessage(workspaceId, roomId, c.msg.content, files, c.msg.replyToId || undefined, c.msg.nonce);
+  // A thread reply (ADR-0192) carries its root and the broadcast choice in the optimistic copy.
+  const thread = c.msg.threadRootId ? { rootId: c.msg.threadRootId, broadcast: c.msg.threadBroadcast } : undefined;
+  if (c.msg.sticker) return sendSticker(workspaceId, roomId, c.msg.sticker, c.msg.replyToId || undefined, c.msg.nonce, thread);
+  return sendMessage(workspaceId, roomId, c.msg.content, files, c.msg.replyToId || undefined, c.msg.nonce, thread);
 }
 
 export async function editMessage(id: string, content: string): Promise<void> {
   try {
     const r = await api.messages.update(id, content);
-    if (r.message) useMessages.getState().upsert(r.message, { rest: true });
+    if (r.message) upsertAnswer(r.message);
   } catch (e) {
     toast.fail(e, t('err.ctx.edit'));
   }
 }
 
-export async function deleteMessage(roomId: string, id: string): Promise<void> {
+/**
+ * Deletes a message. A thread's reply goes from its window (THREAD_MESSAGE_DELETE confirms); the
+ * root of a live thread stays as its placeholder (MESSAGE_DELETE with `thread_kept`, ADR-0192 §1).
+ */
+export async function deleteMessage(roomId: string, id: string, threadRootId = ''): Promise<void> {
   try {
     await api.messages.remove(id);
-    useMessages.getState().remove(roomId, id);
+    if (threadRootId) {
+      useThreads.getState().remove(threadRootId, id);
+      useMessages.getState().markGone(id);
+    }
+    const row = messageById(useMessages.getState(), roomId, id);
+    const root = row ?? (useThreads.getState().byRoot[id]?.root || undefined);
+    if (root?.thread) {
+      useMessages.getState().tombstone(roomId, id);
+      useThreads.getState().tombstoneRoot(id);
+    } else useMessages.getState().remove(roomId, id);
   } catch (e) {
     toast.fail(e, t('err.ctx.delete'));
   }
@@ -594,11 +681,13 @@ export function markRead(roomId: string, messageId: string, seen = false): void 
 
 const lastTyping = new Map<string, number>();
 
-export function notifyTyping(roomId: string): void {
+/** `threadRootId` (ADR-0192): typing in that thread — its own 3 s budget, like the server's key. */
+export function notifyTyping(roomId: string, threadRootId = ''): void {
   const now = Date.now();
-  if (now - (lastTyping.get(roomId) ?? 0) < 3000) return;
-  lastTyping.set(roomId, now);
-  sendTyping(roomId);
+  const key = threadRootId ? `${roomId}:${threadRootId}` : roomId;
+  if (now - (lastTyping.get(key) ?? 0) < 3000) return;
+  lastTyping.set(key, now);
+  sendTyping(roomId, threadRootId);
 }
 
 export function resetChatCaches(): void {
@@ -627,6 +716,7 @@ export function clearChatRooms(ids: ReadonlySet<string>): void {
     if (timer) window.clearTimeout(timer);
     readTimers.delete(id);
   }
+  useThreads.getState().dropRooms(ids);
   unfurlCache.clear();
   unfurlDone.clear();
 }

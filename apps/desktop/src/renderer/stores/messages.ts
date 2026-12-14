@@ -1,4 +1,5 @@
-import type { Message, Reaction } from '@calaba/protocol';
+import { create as createMsg } from '@bufbuild/protobuf';
+import { MessageSchema, type Message, type Reaction, type ThreadSummary } from '@calaba/protocol';
 import { create } from 'zustand';
 
 export type SendStatus = 'sent' | 'pending' | 'failed';
@@ -166,7 +167,7 @@ function capNewest(r: RoomMessages): RoomMessages {
 }
 
 /** Cuts the oldest sent rows so that at most `keep` remain (a newer page came in); pending rows stay. */
-export function capOldest(r: RoomMessages, keep = WINDOW_CAP): RoomMessages {
+export function capOldest<W extends RoomMessages>(r: W, keep = WINDOW_CAP): W {
   const n = sentCount(r.items);
   if (n <= keep) return r;
   return { ...r, items: r.items.slice(n - keep), hasMoreBefore: true };
@@ -224,6 +225,13 @@ interface MessagesState {
   setWindow: (roomId: string, asc: Message[], hasMoreBefore: boolean, hasMoreAfter: boolean) => void;
   /** Server message (MESSAGE_CREATE/UPDATE or a REST response): replaces the optimistic copy by nonce. */
   upsert: (m: Message, opts?: UpsertOptions) => void;
+  /**
+   * THREAD_UPDATE (ADR-0192 §8): the root's summary (undefined = the thread is gone; a deleted
+   * root's placeholder then goes too). A room not loaded is not touched at all.
+   */
+  patchThread: (roomId: string, rootId: string, thread: ThreadSummary | undefined) => void;
+  /** MESSAGE_DELETE with `thread_kept`: the row becomes the placeholder «Сообщение удалено» with its strip. */
+  tombstone: (roomId: string, id: string) => void;
   addPending: (roomId: string, c: ChatMessage) => void;
   patchPending: (roomId: string, key: string, patch: Partial<ChatMessage>) => void;
   dropPending: (roomId: string, key: string) => void;
@@ -247,7 +255,7 @@ function room(s: MessagesState, id: string): RoomMessages {
   return s.rooms[id] ?? EMPTY;
 }
 
-function insertSorted(items: ChatMessage[], c: ChatMessage): ChatMessage[] {
+export function insertSorted(items: ChatMessage[], c: ChatMessage): ChatMessage[] {
   // Pending messages stay at the end until the server assigns an id.
   const out = items.slice();
   let i = out.length;
@@ -313,7 +321,7 @@ function updatePins(pins: Message[] | undefined, m: Message): Message[] | undefi
  *   becomes the page, so the list never shows a hole.
  * A window browsing old history (hasMoreAfter) is left alone — it reloads when it reaches the end.
  */
-export function mergeLatest(r: RoomMessages, latestDesc: Message[], hasMore: boolean): RoomMessages {
+export function mergeLatest<W extends RoomMessages>(r: W, latestDesc: Message[], hasMore: boolean): W {
   if (r.hasMoreAfter || latestDesc.length === 0) return r;
   const page = [...latestDesc].reverse();
   const oldest = page[0]?.id ?? '';
@@ -355,7 +363,58 @@ export function opensAwayFromPresent(r: RoomMessages | undefined, savedPlace: bo
   return !!r?.loaded && r.hasMoreAfter && !savedPlace;
 }
 
-export const useMessages = create<MessagesState>()((rawSet) => {
+/**
+ * A deleted root whose thread lives on (ADR-0192 §1): only id, room, time and the summary are
+ * kept — the shape GET …/messages?threads=1 gives it.
+ */
+export function tombstoneOf(m: Message): Message {
+  return createMsg(MessageSchema, { id: m.id, roomId: m.roomId, createdAt: m.createdAt, deleted: true, ...(m.thread ? { thread: m.thread } : {}) });
+}
+
+/** `m` with this thread summary (none: the field cleared). */
+export function withThread(m: Message, thread: ThreadSummary | undefined): Message {
+  const next = { ...m };
+  if (thread) next.thread = thread;
+  else delete next.thread;
+  return next;
+}
+
+/**
+ * A server message into a window (MESSAGE_CREATE / UPDATE, THREAD_MESSAGE_*, a REST answer):
+ * replaces the optimistic copy by nonce, keeps the window sorted. Events never carry
+ * `Reaction.me` nor `Message.thread` (ADR-0192 §3): the window's values stay. Returns `r` itself
+ * when the message is not taken (a window browsing older history).
+ */
+export function upsertWindow<W extends RoomMessages>(r: W, m: Message, opts: UpsertOptions = {}): W {
+  let idx = keyIndex(r.items).get(m.id) ?? -1;
+  // The optimistic copy (pending / failed rows are at the end).
+  for (let i = r.items.length - 1; idx < 0 && m.nonce !== '' && i >= 0; i--) {
+    const c = r.items[i];
+    if (!c || c.status === 'sent') break;
+    if (c.msg.nonce === m.nonce) idx = i;
+  }
+  const old = r.items[idx];
+  let msg = opts.rest ? m : { ...m, reactions: mergeReactions(m.reactions, old?.msg.reactions) };
+  if (!opts.rest && !m.thread && old?.msg.thread) msg = withThread(msg, old.msg.thread);
+  let items: ChatMessage[];
+  if (idx >= 0) {
+    items = r.items.slice();
+    if (old?.key === m.id) {
+      items[idx] = { key: m.id, msg, status: 'sent' };
+    } else {
+      items.splice(idx, 1);
+      items = insertSorted(items, { key: m.id, msg, status: 'sent' });
+    }
+  } else {
+    // Viewing an older window: newer messages arrive when the user scrolls down / jumps to present.
+    const newest = lastSentId(r.items);
+    if (r.hasMoreAfter && (!newest || m.id > newest)) return r;
+    items = insertSorted(r.items, { key: m.id, msg, status: 'sent' });
+  }
+  return { ...r, items };
+}
+
+export const useMessages = create<MessagesState>()((rawSet, get) => {
   const set = (fn: (s: MessagesState) => Partial<MessagesState>): void => rawSet((s) => anchored(s, fn(s)));
   return {
     rooms: {},
@@ -392,37 +451,47 @@ export const useMessages = create<MessagesState>()((rawSet) => {
           },
         };
       }),
-    upsert: (m, opts = {}) =>
+    upsert: (m, opts = {}) => {
+      // A reply outside the feed (ADR-0192) never enters a room window (REST answers carry it too).
+      if (m.threadRootId && !m.threadBroadcast) return;
       set((s) => {
         const pins = updatePins(s.pins[m.roomId], m);
         const pinsPatch = pins !== s.pins[m.roomId] ? { pins: { ...s.pins, [m.roomId]: pins } } : {};
         const r = s.rooms[m.roomId];
         if (!r?.loaded) return pinsPatch; // not open: fetched fresh when opened
-        let idx = keyIndex(r.items).get(m.id) ?? -1;
-        // The optimistic copy (pending / failed rows are at the end).
-        for (let i = r.items.length - 1; idx < 0 && m.nonce !== '' && i >= 0; i--) {
-          const c = r.items[i];
-          if (!c || c.status === 'sent') break;
-          if (c.msg.nonce === m.nonce) idx = i;
-        }
-        const old = r.items[idx];
-        const msg = opts.rest ? m : { ...m, reactions: mergeReactions(m.reactions, old?.msg.reactions) };
-        let items: ChatMessage[];
-        if (idx >= 0) {
-          items = r.items.slice();
-          if (old?.key === m.id) {
-            items[idx] = { key: m.id, msg, status: 'sent' };
-          } else {
-            items.splice(idx, 1);
-            items = insertSorted(items, { key: m.id, msg, status: 'sent' });
-          }
-        } else {
-          // Viewing an older window: newer messages arrive when the user scrolls down / jumps to present.
-          const newest = lastSentId(r.items);
-          if (r.hasMoreAfter && (!newest || m.id > newest)) return pinsPatch;
-          items = insertSorted(r.items, { key: m.id, msg, status: 'sent' });
-        }
-        return { ...pinsPatch, rooms: { ...s.rooms, [m.roomId]: { ...r, items } } };
+        const next = upsertWindow(r, m, opts);
+        return next === r ? pinsPatch : { ...pinsPatch, rooms: { ...s.rooms, [m.roomId]: next } };
+      });
+    },
+    patchThread: (roomId, rootId, thread) => {
+      // ADR-0192 §8: one row replaced (O(1) by keyIndex); a room not loaded costs a Map lookup and no store write.
+      const r = get().rooms[roomId];
+      const at = r ? keyIndex(r.items).get(rootId) : undefined;
+      const row = at === undefined ? undefined : r?.items[at];
+      if (!r || at === undefined || !row || row.msg.thread === thread) return;
+      set((s) => {
+        const cur = s.rooms[roomId];
+        if (!cur) return {};
+        // The placeholder of a deleted root existed only for its thread.
+        if (!thread && row.msg.deleted) return { rooms: { ...s.rooms, [roomId]: { ...cur, items: cur.items.filter((x) => x.key !== rootId) } } };
+        const i = keyIndex(cur.items).get(rootId);
+        const c = i === undefined ? undefined : cur.items[i];
+        if (i === undefined || !c) return {};
+        const items = cur.items.slice();
+        items[i] = { ...c, msg: withThread(c.msg, thread) };
+        return { rooms: { ...s.rooms, [roomId]: { ...cur, items } } };
+      });
+    },
+    tombstone: (roomId, id) =>
+      set((s) => {
+        const gonePatch = { gone: { ...s.gone, [id]: true as const } };
+        const r = s.rooms[roomId];
+        const at = r ? keyIndex(r.items).get(id) : undefined;
+        const row = at === undefined ? undefined : r?.items[at];
+        if (!r || at === undefined || !row) return gonePatch;
+        const items = r.items.slice();
+        items[at] = { key: id, status: 'sent', msg: tombstoneOf(row.msg) };
+        return { ...gonePatch, rooms: { ...s.rooms, [roomId]: { ...r, items } } };
       }),
     addPending: (roomId, c) =>
       set((s) => {

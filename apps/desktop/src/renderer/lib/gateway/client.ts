@@ -278,8 +278,8 @@ export class GatewayClient {
   // ---- outgoing ops ----
 
   /** Best effort: dropped when over the rate limit (the next keystroke sends it again). */
-  sendTyping(roomId: string): void {
-    if (this.takeToken()) this.sendFrame(GatewayOpcode.TYPING, { case: 'typing', value: create(TypingSchema, { roomId }) });
+  sendTyping(roomId: string, threadRootId = ''): void {
+    if (this.takeToken()) this.sendFrame(GatewayOpcode.TYPING, { case: 'typing', value: create(TypingSchema, { roomId, threadRootId }) });
   }
 
   /**
@@ -308,8 +308,9 @@ export class GatewayClient {
     return (this.serverCaps & BigInt(cap)) !== 0n;
   }
 
-  subscribe(roomIds: string[]): void {
-    this.sendLimited(GatewayOpcode.SUBSCRIBE, { case: 'subscribe', value: create(SubscribeSchema, { roomIds }) });
+  /** `threads` (ADR-0192): the open threads (≤ 4), replaced together with the rooms. */
+  subscribe(roomIds: string[], threads: ReadonlyArray<{ roomId: string; rootId: string }> = []): void {
+    this.sendLimited(GatewayOpcode.SUBSCRIBE, { case: 'subscribe', value: create(SubscribeSchema, { roomIds, threads: threads.map((x) => ({ roomId: x.roomId, rootId: x.rootId })) }) });
   }
 
   // ---- outgoing rate limit ----

@@ -23,6 +23,8 @@ export interface SessionState {
   emailInvitePending: boolean;
   /** READY.billing_self_serve (ADR-0080): owners may start billing — the plan badge asks the server only then. */
   billingSelfServe: boolean;
+  /** READY.threads_enabled (ADR-0192): message threads are on; false = no thread UI at all (an older server, THREADS_ENABLED off). */
+  threadsEnabled: boolean;
   /** READY.max_file_mb (MAX_FILE_SIZE_MB): one file's limit in DMs, notes and workspaces without their own; 0 = unknown. */
   maxFileMb: number;
   gateway: GatewayStatus;
@@ -53,6 +55,7 @@ export const useSession = create<SessionState>()((set) => ({
   emailVerificationOptional: false,
   emailInvitePending: false,
   billingSelfServe: false,
+  threadsEnabled: false,
   maxFileMb: 0,
   gateway: 'idle',
   reconnectBanner: false,

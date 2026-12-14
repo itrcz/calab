@@ -13,6 +13,13 @@ import type { LogoutReason } from '../../shared/ipc';
 let client: GatewayClient | null = null;
 /** Rooms we want typing/read-state for (SUBSCRIBE replaces the set; resent after READY/RESUMED). */
 let subscribed: string[] = [];
+/** The open threads (ADR-0192, Subscribe.threads ≤ 4): their replies, reactions and typing reach this session. */
+let subscribedThreads: ThreadRef[] = [];
+
+export interface ThreadRef {
+  roomId: string;
+  rootId: string;
+}
 /** «переподключаемся…» banner: only after a real drop > 3 s, gone at once on READY/RESUMED. */
 const banner = new ReconnectBanner((reconnectBanner) => useSession.getState().set({ reconnectBanner }));
 let wakeInstalled = false;
@@ -71,7 +78,7 @@ export function startGateway(onFatal: (kind: GatewayFatal, reason?: LogoutReason
         if (ev.event.case === 'ready') applyServerPresence(ev.event.value.presence, true);
         if (ev.event.case === 'userUpdate' && ev.event.value.presence) applyServerPresence(ev.event.value.presence, false);
         if (ev.event.case === 'ready' || ev.event.case === 'resumed') {
-          if (subscribed.length) client?.subscribe(subscribed);
+          if (subscribed.length || subscribedThreads.length) client?.subscribe(subscribed, subscribedThreads);
           if (isAway()) client?.setPresence(PresenceStatus.IDLE); // a new session starts online
         }
       } catch (e) {
@@ -105,6 +112,7 @@ export function stopGateway(): void {
 /** Logout: forget the previous account's room subscriptions (review L9). */
 export function resetGatewaySubscriptions(): void {
   subscribed = [];
+  subscribedThreads = [];
 }
 
 export function reconnectGateway(): void {
@@ -124,11 +132,23 @@ export function wakeGateway(reason: 'visibility' | 'incoming-call' = 'visibility
 /** Fine-grained subscription (docs/05, SUBSCRIBE): the server sends TYPING_START only for these rooms. */
 export function subscribeRooms(roomIds: string[]): void {
   subscribed = roomIds;
-  client?.subscribe(roomIds);
+  client?.subscribe(roomIds, subscribedThreads);
 }
 
-export function sendTyping(roomId: string): void {
-  client?.sendTyping(roomId);
+/**
+ * The open threads (ADR-0192 §3, Subscribe.threads): sent with the rooms (the set is replaced as
+ * a whole) and before any typing in them; [] when the panel closes.
+ */
+export function subscribeThreads(threads: ThreadRef[]): void {
+  const next = threads.slice(0, 4);
+  if (next.length === subscribedThreads.length && next.every((x, i) => x.roomId === subscribedThreads[i]?.roomId && x.rootId === subscribedThreads[i]?.rootId)) return;
+  subscribedThreads = next;
+  client?.subscribe(subscribed, subscribedThreads);
+}
+
+/** `threadRootId`: typing in that thread (shown only to sessions with it open). */
+export function sendTyping(roomId: string, threadRootId = ''): void {
+  client?.sendTyping(roomId, threadRootId);
 }
 
 /**
@@ -156,5 +176,6 @@ export function setPresence(status: PresenceStatus, untilMs?: number): void {
 }
 
 export function pruneGatewaySubscriptions(ids: ReadonlySet<string>): void {
+  subscribedThreads = subscribedThreads.filter((x) => !ids.has(x.roomId));
   subscribeRooms(subscribed.filter((id) => !ids.has(id)));
 }

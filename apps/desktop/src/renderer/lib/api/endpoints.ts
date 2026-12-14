@@ -136,6 +136,8 @@ import {
   ListMembersResponseSchema,
   ListMessageReadersResponseSchema,
   ListMessagesResponseSchema,
+  GetThreadResponseSchema,
+  UpdateThreadReadRequestSchema,
   ListTaskNoticesResponseSchema,
   ListWikiNoticesResponseSchema,
   InboxDismissSchema,
@@ -740,7 +742,8 @@ export const api = {
     /** Confirms a REQUEST_CONTACT button (ADR-0100): the server sends my contact from the profile. */
     shareContact: (id: string, buttonId: string) =>
       call('POST', `/api/messages/${id}/buttons/${encodeURIComponent(buttonId)}/contact`, ShareContactResponseSchema),
-    list: (roomId: string, p: { before?: string; after?: string; limit?: number }, signal?: AbortSignal) =>
+    /** `threads: 1` (ADR-0192): the page also holds placeholders of deleted roots whose thread lives on. */
+    list: (roomId: string, p: { before?: string; after?: string; limit?: number; threads?: 1 }, signal?: AbortSignal) =>
       call('GET', `/api/rooms/${roomId}/messages${qs(p)}`, ListMessagesResponseSchema, undefined, signal),
     create: (roomId: string, init: MessageInitShape<typeof CreateMessageRequestSchema>) =>
       call('POST', `/api/rooms/${roomId}/messages`, CreateMessageResponseSchema, body(CreateMessageRequestSchema, init)),
@@ -776,6 +779,15 @@ export const api = {
     setEmbedsHidden: (id: string, hidden: boolean) =>
       call('PUT', `/api/messages/${id}/embeds-hidden`, UpdateMessageResponseSchema, body(SetEmbedsHiddenRequestSchema, { hidden })),
     pins: (roomId: string) => call('GET', `/api/rooms/${roomId}/pins`, ListMessagesResponseSchema),
+  },
+  /** Message threads (ADR-0192 §3); replies are sent by messages.create with `threadRootId`. */
+  threads: {
+    /** The root (a placeholder when deleted) and a page of replies: newest first without a cursor / with `before`, ascending with `after`. */
+    get: (roomId: string, rootId: string, p: { before?: string; after?: string; limit?: number }, signal?: AbortSignal) =>
+      call('GET', `/api/rooms/${roomId}/threads/${rootId}${qs(p)}`, GetThreadResponseSchema, undefined, signal),
+    /** Moves my thread read marker forward (a no-op without a subscription); 204. */
+    read: (roomId: string, rootId: string, replyId: string) =>
+      callEmpty('PUT', `/api/rooms/${roomId}/threads/${rootId}/read`, body(UpdateThreadReadRequestSchema, { replyId })),
   },
   /** Direct messages (ADR-0020); their messages use the room endpoints above. */
   dms: {

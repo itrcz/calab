@@ -83,6 +83,8 @@ export type PhoneScreen =
   | { kind: 'room'; ws: string; room: string }
   | { kind: 'dm'; room: string }
   | { kind: 'members'; ws: string; room: string }
+  /** A message thread (ADR-0192 §8) over its chat; mirrors `useUi.thread`. */
+  | { kind: 'thread'; room: string; root: string }
   | { kind: 'search' }
   | { kind: 'event'; key: string }
   | { kind: 'findTime' }
@@ -151,6 +153,8 @@ export function sameScreen(a: PhoneScreen, b: PhoneScreen): boolean {
     case 'dm':
     case 'archived':
       return a.room === (b as typeof a).room;
+    case 'thread':
+      return a.room === (b as typeof a).room && a.root === (b as typeof a).root;
     case 'event':
       return a.key === (b as typeof a).key;
     case 'board':

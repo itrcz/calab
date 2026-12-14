@@ -15,7 +15,9 @@ import { log } from '../lib/log';
 import { HOME, isDm, useDms } from '../stores/dms';
 import { useBoards } from '../stores/boards';
 import { useInbox } from '../stores/inbox';
-import { useMessages } from '../stores/messages';
+import { messageById, useMessages } from '../stores/messages';
+import { useThreads } from '../stores/threads';
+import { closeThread, resyncOpenThread } from './threads';
 import { useArchiveView } from '../stores/archiveView';
 import { toast } from '../stores/toasts';
 import { mayMentionAll } from '../lib/permissions';
@@ -25,7 +27,7 @@ import { useRooms } from '../stores/rooms';
 import { useTempArchive } from '../stores/tempArchive';
 import { useTyping } from '../stores/typing';
 import { myUserId, useSession } from '../stores/session';
-import { activeRoomId, followVoiceChat, useUi } from '../stores/ui';
+import { activeRoomId, followVoiceChat, threadDraftKey, useUi } from '../stores/ui';
 import { streamCoversChat, useVoice } from '../stores/voice';
 import { useStreamFullscreen } from '../features/voice/fullscreen';
 import { isGuest, rolesOf, useWorkspaces } from '../stores/workspaces';
@@ -274,6 +276,10 @@ export function applyDispatch(ev: DispatchEvent): void {
       useRooms.setState((st) => ({ unread: { ...carry(prevUnread), ...st.unread }, mentions: { ...carry(prevMentions), ...st.mentions } }));
       void loadMentions(); // the inbox list: mentions missed while disconnected
       void loadBlockedUsers(); // ADR-0154: blocks made on another device while away
+      // Threads (ADR-0192) before the loaded rooms are read again: their pages ask for `threads=1`.
+      if (useSession.getState().threadsEnabled !== r.threadsEnabled) useSession.getState().set({ threadsEnabled: r.threadsEnabled });
+      useThreads.getState().setStates(r.threadStates);
+      resyncOpenThread();
       const msgs = useMessages.getState();
       // The history of an archived temporary room (ADR-0044) is read outside the live store: it
       // stays open and is resynced like any loaded window (#48).
@@ -617,6 +623,9 @@ export function applyDispatch(ev: DispatchEvent): void {
     case 'messageUpdate':
       if (e.value.message) {
         useMessages.getState().upsert(e.value.message);
+        // A root's or a broadcast reply's edit also reaches its thread window (one object by id).
+        if (e.value.message.threadRootId) useThreads.getState().upsert(e.value.message);
+        else useThreads.getState().updateRoot(e.value.message);
         useDms.getState().onChanged(e.value.message.roomId, e.value.message.id, e.value.message);
         useNotes.getState().onChanged(e.value.message.roomId, e.value.message.id, e.value.message);
         useRoomPreviews.getState().onChanged(e.value.message.roomId, e.value.message.id, e.value.message);
@@ -630,7 +639,14 @@ export function applyDispatch(ev: DispatchEvent): void {
       // Every DM message counts as a mention (docs/05, «Личные сообщения»).
       const mention = isDm(useRooms.getState().byId[roomId]) || useInbox.getState().items.some((m) => m.id === messageId);
       useRooms.getState().removeUnread(roomId, messageId, mention);
-      useMessages.getState().remove(roomId, messageId);
+      // ADR-0192: a deleted root whose thread lives on stays as its placeholder.
+      if (e.value.threadKept) {
+        useMessages.getState().tombstone(roomId, messageId);
+        useThreads.getState().tombstoneRoot(messageId);
+      } else {
+        useMessages.getState().remove(roomId, messageId);
+        onThreadGone(messageId);
+      }
       useInbox.getState().remove(messageId);
       useDms.getState().onChanged(roomId, messageId, null);
       useNotes.getState().onChanged(roomId, messageId, null);
@@ -645,19 +661,46 @@ export function applyDispatch(ev: DispatchEvent): void {
     case 'messageReactionAdd':
     case 'messageReactionRemove': {
       const r = e.value;
-      useMessages.getState().applyReaction(r.roomId, r.messageId, r.emoji, e.case === 'messageReactionAdd', r.userId === myUserId());
+      const add = e.case === 'messageReactionAdd';
+      // A reply outside the feed (thread_root_id set) is only in its thread's window (ADR-0192 §3).
+      if (!r.threadRootId) useMessages.getState().applyReaction(r.roomId, r.messageId, r.emoji, add, r.userId === myUserId());
+      useThreads.getState().applyReaction(r.messageId, r.emoji, add, r.userId === myUserId());
       return;
     }
     case 'typingStart': {
-      const { roomId, userId } = e.value;
+      const { roomId, userId, threadRootId } = e.value;
       if (userId === myUserId()) return;
+      // Typing in a thread is kept under `room:root` (threadDraftKey), apart from the room's.
+      const key = threadRootId ? threadDraftKey(roomId, threadRootId) : roomId;
       // Local receive time, not the server timestamp: with the server clock ahead, `until` was
       // later than the local timer and the entry was never dropped (review N8).
       const until = Date.now() + TYPING_MS;
-      useTyping.getState().set(roomId, userId, until);
-      window.setTimeout(() => useTyping.getState().expire(roomId, userId), until - Date.now() + 50);
+      useTyping.getState().set(key, userId, until);
+      window.setTimeout(() => useTyping.getState().expire(key, userId), until - Date.now() + 50);
       return;
     }
+    case 'threadUpdate': {
+      // ADR-0192 §8: one parent row of the feed (if loaded) and the thread window's root; nothing else.
+      const { roomId, rootId, thread } = e.value;
+      const th = useThreads.getState();
+      const known = th.byRoot[rootId]?.root?.thread ?? messageById(useMessages.getState(), roomId, rootId)?.thread;
+      // `subscribed` is relative to me and false in events: the known value stays.
+      const summary = thread && known?.subscribed ? { ...thread, subscribed: true } : thread;
+      useMessages.getState().patchThread(roomId, rootId, summary);
+      th.patchSummary(rootId, summary);
+      if (!thread) onThreadGone(rootId);
+      return;
+    }
+    case 'threadMessageCreate':
+    case 'threadMessageUpdate':
+      if (e.value.message) onThreadMessage(e.value.message, e.case === 'threadMessageCreate');
+      return;
+    case 'threadMessageDelete':
+      useThreads.getState().remove(e.value.rootId, e.value.messageId);
+      return;
+    case 'threadStateUpdate':
+      if (e.value.state) useThreads.getState().setState(e.value.state);
+      return;
     case 'presenceUpdate':
       if (e.value.presence) useWorkspaces.getState().setPresence(e.value.presence);
       return;
@@ -832,8 +875,29 @@ export function firstSeen(id: string): boolean {
   return true;
 }
 
+/**
+ * THREAD_MESSAGE_CREATE / UPDATE (ADR-0192 §3): the thread's window only — the feed never re-renders
+ * for a reply outside it (a broadcast one comes again as MESSAGE_CREATE, deduped by id). A reply of
+ * someone else in a thread I follow and am not reading marks it unread (S4 counts them).
+ */
+function onThreadMessage(m: Message, created: boolean): void {
+  const th = useThreads.getState();
+  th.upsert(m);
+  if (!created || m.authorId === myUserId()) return;
+  const st = th.state[m.threadRootId];
+  const open = useUi.getState().thread?.rootId === m.threadRootId && !document.hidden;
+  if (st?.subscribed && !st.unread && !open) th.setState({ ...st, unread: true });
+}
+
+/** A thread is gone (THREAD_UPDATE without a summary, its root deleted outright): its panel closes. */
+function onThreadGone(rootId: string): void {
+  if (useUi.getState().thread?.rootId === rootId) closeThread();
+}
+
 function onMessage(m: Message, workspaceId: string): void {
   useMessages.getState().upsert(m);
+  // A broadcast reply (ADR-0192) is also its thread's reply: the same message by id in both.
+  if (m.threadRootId) useThreads.getState().upsert(m);
   // A message of a DM we have not heard of (its DM_CREATE got lost): fetch the list.
   if (!workspaceId && !useRooms.getState().byId[m.roomId]) void refreshDms();
   useDms.getState().onMessage(m);

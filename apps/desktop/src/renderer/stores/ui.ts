@@ -116,9 +116,21 @@ interface UiState {
    */
   phone: PhoneNav;
   setPhone: (update: (nav: PhoneNav) => PhoneNav) => void;
-  /** Reply target per room. */
+  /** Reply target per composer: a room id, or `room:root` of a thread's composer (threadDraftKey). */
   replyTo: Record<string, string | undefined>;
   editing: string | null;
+  /**
+   * The composer that edits `editing`: a room id or `room:root` (a root and a broadcast reply are in
+   * both the feed and the thread); null = the room's own composer, whichever room holds it.
+   */
+  editPlace: string | null;
+  /**
+   * The open thread panel (ADR-0192 §8; desktop: the right slot, phone: a pushed screen); not
+   * persisted. `jumpTo`: a reply to scroll to and highlight ('' = the newest). Opened through
+   * services/threads.ts `openThread`.
+   */
+  thread: OpenThread | null;
+  setThread: (thread: OpenThread | null) => void;
   /** Room column width (docs/08: 256 px by default, 200–320, resizable). */
   sidebarWidth: number;
   setSidebarWidth: (w: number) => void;
@@ -139,7 +151,8 @@ interface UiState {
   openDialog: (d: Dialog | null) => void;
   toggleMembers: () => void;
   setReply: (roomId: string, messageId: string | undefined) => void;
-  setEditing: (id: string | null) => void;
+  /** `place`: the composer that edits it (a room id or `room:root`); omitted = the room's. */
+  setEditing: (id: string | null, place?: string | null) => void;
   /**
    * Navigation history (title bar ‹ ›, board #113): recorded and replayed by services/navHistory.ts
    * from the section stores; not persisted.
@@ -183,6 +196,19 @@ interface UiState {
 
 export type CalView = 'day' | 'week';
 
+/** The open thread: its room and root; `jumpTo` a reply to show ('' = the newest). */
+export interface OpenThread {
+  roomId: string;
+  rootId: string;
+  jumpTo: string;
+}
+
+/** The draft / reply / edit key of a thread's composer (ADR-0192 §8): never a room's. */
+export const threadDraftKey = (roomId: string, rootId: string): string => `${roomId}:${rootId}`;
+
+/** Window width from which the thread panel is a 380 px column next to the chat; narrower it floats (ADR-0192 §8). */
+export const THREAD_COLUMN_MIN = 1280;
+
 /** Window width from which the members list is a column instead of a floating panel (docs/08: chat keeps ≥ ~600 px). */
 export const MEMBERS_COLUMN_MIN = 1200;
 
@@ -205,6 +231,9 @@ export const useUi = create<UiState>()(
         }),
       replyTo: {},
       editing: null,
+      editPlace: null,
+      thread: null,
+      setThread: (thread) => set({ thread }),
       sidebarWidth: SIDEBAR_DEFAULT,
       setSidebarWidth: (w) => set({ sidebarWidth: Math.round(Math.max(200, Math.min(320, w))) }),
       history: emptyHistory(),
@@ -261,7 +290,10 @@ export const useUi = create<UiState>()(
           activeWorkspaceId: wsId,
           lastRoom: { ...s.lastRoom, [wsId]: roomId },
           editing: null,
+          editPlace: null,
           membersOverlay: false,
+          // A thread belongs to its room (openThread sets it again after opening the room).
+          thread: null,
           // Phone (ADR-0073 §1): the room / DM is pushed over its tab's root.
           phone: s.phone.on ? openChat(s.phone, wsId === HOME ? { kind: 'dm', room: roomId } : { kind: 'room', ws: wsId, room: roomId }) : s.phone,
           };
@@ -303,7 +335,7 @@ export const useUi = create<UiState>()(
       toggleMembers: () => set((s) => ({ membersPanel: !s.membersPanel })),
       setMembersOverlay: (membersOverlay) => set({ membersOverlay }),
       setReply: (roomId, messageId) => set((s) => ({ replyTo: { ...s.replyTo, [roomId]: messageId } })),
-      setEditing: (editing) => set({ editing }),
+      setEditing: (editing, place = null) => set({ editing, editPlace: editing ? place : null }),
     }),
     {
       name: 'calaba-ui',
