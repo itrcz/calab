@@ -716,6 +716,27 @@ test('m-chat-swipe-reply', async ({ page }) => {
   await checkpoint(page, 'm-search-thread-jump');
   await panel.getByTestId('phone-back').tap();
   await expect(page.getByTestId('composer')).toBeVisible();
+  // CBF-258 S4: a direct mention in that thread lights «Треды» on top of the room list; the
+  // «Треды» screen; a row pushes the thread over it (as a tapped push does: the thread's page).
+  mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.vera, content: `@${IDS.users.anna} глянешь макет?`, threadRootId: ask.id });
+  await page.getByTestId('phone-back').first().tap();
+  const list = page.getByTestId('phone-room-list');
+  await expect(list).toBeVisible();
+  const row = list.getByTestId('threads-row');
+  await expect(row).toHaveAccessibleName(/1 тред с новыми ответами/);
+  await checkpoint(page, 'm-threads-row');
+  await row.tap();
+  const items = page.getByTestId('threads-item');
+  await expect(items).toHaveCount(1);
+  await expect(items.first().getByTestId('threads-item-mention')).toBeVisible();
+  await checkpoint(page, 'm-threads');
+  await items.first().tap();
+  await expect(panel).toHaveAttribute('data-variant', 'page');
+  // The root and three replies (Бориса, Дины from the search step, Веры's mention).
+  await expect(panel.locator('[data-message-id]')).toHaveCount(4);
+  await checkpoint(page, 'm-thread-opened');
+  await panel.getByTestId('phone-back').tap();
+  await expect(page.getByTestId('threads-list')).toBeVisible();
 });
 
 /**

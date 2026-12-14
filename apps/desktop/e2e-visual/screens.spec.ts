@@ -1750,6 +1750,19 @@ async function focusDoneBubble(page: Page): Promise<void> {
 async function threadSteps(win: Page, mock: MockServer, shot: Shot): Promise<void> {
   const u = IDS.users;
   const roomId = IDS.rooms.general;
+  // CBF-258 S4: «Треды» on top of the room list, calm; the list while it loads, then empty.
+  const threadsRow = win.getByTestId('threads-row');
+  await expect(threadsRow).toBeVisible();
+  mock.holdThreadsList();
+  await threadsRow.click();
+  await expect(win.getByTestId('threads-loading')).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'threads-loading');
+  mock.releaseThreadsList();
+  await expect(win.getByTestId('threads-empty')).toBeVisible();
+  await checkpoint(shot, 'threads-empty');
+  await win.locator('aside').getByRole('button', { name: /общий/ }).first().click();
+  await expect(win.getByRole('heading', { name: 'общий' })).toBeVisible();
   const root = mock.injectMessage({ roomId, authorId: u.vera, content: 'Кто посмотрит макет новой ленты до пятницы?' });
   const replies: Array<[string, string]> = [
     [u.boris, 'Я гляну сегодня вечером'],
@@ -1803,6 +1816,38 @@ async function threadSteps(win: Page, mock: MockServer, shot: Shot): Promise<voi
   await expect(win.getByTestId('thread-deleted-root')).toHaveCount(2);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'thread-deleted-root');
+  await panel.getByRole('button', { name: 'Закрыть тред' }).click();
+
+  // CBF-258 S4: replies addressed to me light «Треды» (the room's own badge stays as it was): a
+  // reply in a thread I wrote in (Анна's «Итог»), a direct mention in Веры's other thread.
+  const other = mock.injectMessage({ roomId, authorId: u.vera, content: 'Где лежит свежий бриф по лендингу?' });
+  mock.injectMessage({ roomId, authorId: u.dina, content: 'Вроде в папке маркетинга', threadRootId: other.id });
+  mock.injectMessage({ roomId, authorId: u.boris, content: 'Отлично, тогда беру карточки на себя', threadRootId: root.id });
+  mock.injectMessage({ roomId, authorId: u.vera, content: `@${u.anna} подскажешь, где бриф?`, threadRootId: other.id });
+  await expect(threadsRow).toHaveAccessibleName(/2 треда с новыми ответами/);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'threads-row-badge');
+
+  // The panel's «…»: follow / unfollow.
+  await strip.first().click();
+  await panel.getByTestId('thread-menu').click();
+  await expect(win.getByTestId('thread-follow')).toHaveText(/Выключить уведомления об ответах/);
+  await checkpoint(shot, 'thread-menu');
+  await win.keyboard.press('Escape');
+  await panel.getByRole('button', { name: 'Закрыть тред' }).click();
+
+  // The list: the newest last reply first, bold while unread, «@» for the mention.
+  await threadsRow.click();
+  const items = win.getByTestId('threads-item');
+  await expect(items).toHaveCount(3);
+  await expect(items.first()).toContainText('подскажешь, где бриф?');
+  await expect(items.first().getByTestId('threads-item-mention')).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'threads-list');
+  // A row opens its room and the thread's panel.
+  await items.first().click();
+  await expect(panel.locator('[data-message-id]')).toHaveCount(3);
+  await expect(win.getByRole('heading', { name: 'общий' })).toBeVisible();
   await panel.getByRole('button', { name: 'Закрыть тред' }).click();
 }
 
