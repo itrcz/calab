@@ -18,6 +18,13 @@ describe('unreadInboxItems', () => {
   it('reading exactly to the message marks it read', () => {
     expect(unreadInboxItems([m('05', 'a')], { a: '05' })).toEqual([]);
   });
+  it('ADR-0192: a mention in a reply outside the feed is read by its thread marker too; a broadcast one by the room only', () => {
+    const inThread = { id: '06', roomId: 'a', threadRootId: 'root' };
+    const broadcast = { id: '07', roomId: 'a', threadRootId: 'root', threadBroadcast: true };
+    expect(unreadInboxItems([inThread, broadcast], { a: '03' }).map((x) => x.id)).toEqual(['06', '07']);
+    expect(unreadInboxItems([inThread, broadcast], { a: '03' }, undefined, { root: { lastReadReplyId: '07' } }).map((x) => x.id)).toEqual(['07']);
+    expect(inboxBadgeCount({ items: [inThread], loaded: true, hasMore: false }, { a: '03' }, {}, byId, { root: { lastReadReplyId: '06' } })).toBe(0);
+  });
   it('drops unknown rooms', () => {
     expect(unreadInboxItems(items, {}, (id) => id === 'b')).toEqual([m('04', 'b')]);
   });

@@ -121,6 +121,14 @@ describe('threads: feed re-renders (ADR-0192 §8)', () => {
     expect(commits).toBe(0);
   });
 
+  it('a reply addressed to me (S4: «Треды» unread) re-renders no feed row; only the root\'s strip turns bold', async () => {
+    const host = await mount(true);
+    renders.clear();
+    await dispatch({ case: 'threadMessageCreate', value: { workspaceId: 'w1', message: msg('t4', 201, { threadRootId: ROOT }), subscribed: true } });
+    expect(total()).toBe(0);
+    expect(host.querySelector('[data-testid="thread-strip"]')?.getAttribute('data-unread')).toBe('true');
+  });
+
   it('THREAD_UPDATE re-renders exactly the root row, once', async () => {
     const host = await mount(true);
     renders.clear();

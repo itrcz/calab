@@ -38,7 +38,9 @@ const played = vi.hoisted((): Array<[string, unknown]> => []);
 vi.mock('../lib/sounds', () => ({ playSound: (name: string, opts: unknown) => void played.push([name, opts]) }));
 vi.mock('../platform', () => ({ platform: { kind: 'web', app: { log: () => undefined, attention: () => undefined, showWindow } } }));
 
-const { messageNoticeTitle, onIncomingMessage, shouldNotify } = await import('./notify');
+const { mentionsMe, messageNoticeTitle, onIncomingMessage, onThreadReply, shouldNotify, threadReplyNotifies } = await import('./notify');
+const { usePrefs } = await import('../stores/prefs');
+const { PresenceStatus } = await import('@calaba/protocol');
 const { useUi } = await import('../stores/ui');
 const { useWorkspaces } = await import('../stores/workspaces');
 const { useChatView } = await import('../features/chat/chatView');
@@ -203,5 +205,96 @@ describe('system notification of a message (ADR-0141, #99)', () => {
     shown[0]?.n.onclick?.();
     expect(openRoom).toHaveBeenCalledWith(HOME, 'd');
     expect(useChatView.getState().jump).toMatchObject({ roomId: 'd', messageId: m.id });
+  });
+});
+
+describe('thread replies (ADR-0192 §5)', () => {
+  let n = 9000;
+  const reply = (content = '', extra: Partial<{ threadBroadcast: boolean }> = {}) =>
+    create(MessageSchema, { id: id(++n), roomId: 'a', authorId: 'other', content, threadRootId: id(8999), ...extra });
+  const level = (room?: NotificationLevel, ws?: NotificationLevel, muted = false): void => {
+    const s = useRooms.getState();
+    s.upsert(create(RoomSchema, { id: 'a', workspaceId: 'ws', type: RoomType.TEXT, name: 'общий' }));
+    s.setNotifyAll(room || muted ? [create(RoomNotificationSettingsSchema, { roomId: 'a', level: room ?? NotificationLevel.INHERIT, ...(muted ? { mutedUntil: timestampFromMs(Date.now() + 60_000) } : {}) })] : []);
+    s.setWsNotifyAll(ws ? [create(WorkspaceNotificationSettingsSchema, { workspaceId: 'ws', level: ws })] : []);
+  };
+  beforeEach(() => {
+    played.length = 0;
+    shown.length = 0;
+    usePrefs.getState().setPrefs({ presence: PresenceStatus.ONLINE });
+    useInbox.getState().reset();
+    useWorkspaces.setState({ byId: { ws: { ws: { name: 'Команда' }, members: {}, roles: [] } } } as never);
+  });
+
+  it('an addressee is notified by the rules of a mention: «Все» and «Упоминания» pass, «Ничего» and a mute silence', () => {
+    level(NotificationLevel.ALL);
+    expect(threadReplyNotifies(reply(), 'ws', true).notify).toBe(true);
+    level(); // the workspace default: «Только упоминания»
+    expect(threadReplyNotifies(reply(), 'ws', true).notify).toBe(true);
+    level(NotificationLevel.NONE, NotificationLevel.ALL);
+    expect(threadReplyNotifies(reply(), 'ws', true).notify).toBe(false);
+    level(NotificationLevel.ALL, undefined, true);
+    expect(threadReplyNotifies(reply(), 'ws', true).notify).toBe(false);
+    level(undefined, NotificationLevel.NONE);
+    expect(threadReplyNotifies(reply(), 'ws', true).notify).toBe(false);
+  });
+
+  it('someone not addressed is never notified, even at «Все сообщения»', () => {
+    level(NotificationLevel.ALL);
+    expect(threadReplyNotifies(reply(), 'ws', false).notify).toBe(false);
+    onThreadReply(reply('всем привет'), 'ws', false, false);
+    expect(played).toHaveLength(0);
+  });
+
+  it('an addressee hears the mention sound and gets «… · тред»; «Не беспокоить» silences both', async () => {
+    level();
+    onThreadReply(reply('ответ'), 'ws', true, false);
+    expect(played).toEqual([['mention', { volume: 1 }]]);
+    await vi.waitFor(() => expect(shown).toHaveLength(1));
+    expect(shown[0]?.title).toMatch(/^#общий · .* · тред$/);
+    played.length = 0;
+    shown.length = 0;
+    usePrefs.getState().setPrefs({ presence: PresenceStatus.DND });
+    onThreadReply(reply('ответ'), 'ws', true, false);
+    expect(played).toHaveLength(0);
+    expect(shown).toHaveLength(0);
+  });
+
+  it('@everyone in a reply outside the feed is not a mention; with «Также отправить» it is; a direct one joins «Входящие»', () => {
+    level();
+    expect(mentionsMe(reply('@everyone смотрите'), ME, true)).toBe(false);
+    expect(mentionsMe(reply('@everyone смотрите', { threadBroadcast: true }), ME, true)).toBe(true);
+    expect(mentionsMe(reply(`@${ME} глянь`), ME, true)).toBe(true);
+    onThreadReply(reply(`@${ME} глянь`), 'ws', true, false);
+    expect(useInbox.getState().items).toHaveLength(1);
+  });
+
+  it('a reply also sent to the room: one sound and one notification, whichever event comes first; the room counts it', async () => {
+    level(); // «Только упоминания»: the room alone stays quiet, the thread's addressee does not
+    const before = useRooms.getState().unread['a'] ?? 0;
+    const a = reply('итог', { threadBroadcast: true });
+    onThreadReply(a, 'ws', true, false);
+    onIncomingMessage(a, 'ws', false);
+    const b = reply('итог', { threadBroadcast: true });
+    onIncomingMessage(b, 'ws', false);
+    onThreadReply(b, 'ws', true, false);
+    expect(played).toHaveLength(2);
+    await vi.waitFor(() => expect(shown).toHaveLength(2));
+    expect(shown.every((x) => x.title.endsWith('· тред'))).toBe(true);
+    // At «Все сообщения» the room decides first in this order: still one.
+    level(NotificationLevel.ALL);
+    played.length = 0;
+    const c = reply('итог', { threadBroadcast: true });
+    onIncomingMessage(c, 'ws', false);
+    onThreadReply(c, 'ws', true, false);
+    expect(played).toHaveLength(1);
+    expect(useRooms.getState().unread['a']).toBe(before + 3);
+  });
+
+  it('the thread on screen in a focused window: no notification (the open-chat cue only, off by default)', () => {
+    level();
+    onThreadReply(reply('ответ'), 'ws', true, true);
+    expect(shown).toHaveLength(0);
+    expect(played).toHaveLength(0);
   });
 });

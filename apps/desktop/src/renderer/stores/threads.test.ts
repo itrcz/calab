@@ -1,8 +1,10 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
-import { MessageSchema, ThreadSummarySchema, type Message } from '@calaba/protocol';
+import { MessageSchema, RoomSchema, RoomType, ThreadStateSchema, ThreadSummarySchema, type Message } from '@calaba/protocol';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { HOME } from './dms';
 import { useMessages } from './messages';
-import { MAX_KEPT_THREADS, keepThread, useThreads, type ThreadWindow } from './threads';
+import { useRooms } from './rooms';
+import { MAX_KEPT_THREADS, keepThread, stateSeq, unreadThreadsTotal, useThreads, type ThreadWindow } from './threads';
 
 const msg = (id: string, extra: MessageInitShape<typeof MessageSchema> = {}): Message => create(MessageSchema, { id, roomId: 'r', authorId: 'u', content: id, ...extra });
 const summary = (n: number, last = 'r9') => create(ThreadSummarySchema, { replyCount: n, lastReplyId: last, participantIds: ['u'] });
@@ -126,5 +128,62 @@ describe('kept windows (ADR-0192 §8: the open one and three closed)', () => {
     }
     expect(Object.keys(useThreads.getState().byRoot).sort()).toEqual(['b', 'c', 'd', 'e', 'm2']);
     expect(useThreads.getState().kept).toEqual(['b', 'c', 'd', 'e']);
+  });
+});
+
+describe('ADR-0192 §8: «Треды» counts', () => {
+  const st = (rootId: string, roomId: string, unread: boolean, extra: Partial<{ subscribed: boolean; lastReadReplyId: string; mentioned: boolean }> = {}) =>
+    create(ThreadStateSchema, { rootId, roomId, subscribed: true, unread, lastReadReplyId: '', ...extra });
+  beforeEach(() => {
+    useRooms.getState().reset();
+    useRooms.getState().upsertMany([
+      create(RoomSchema, { id: 'w1r', workspaceId: 'w1', type: RoomType.TEXT }),
+      create(RoomSchema, { id: 'w2r', workspaceId: 'w2', type: RoomType.VOICE }),
+      create(RoomSchema, { id: 'dm', workspaceId: '', type: RoomType.DM }),
+    ]);
+  });
+
+  it('READY: unread followed threads per scope — a workspace, HOME for a DM; read, unfollowed and unknown rooms do not count', () => {
+    useThreads.getState().setStates([st('a', 'w1r', true), st('b', 'w1r', true), st('c', 'w2r', false), st('d', 'dm', true), st('e', 'w2r', true, { subscribed: false }), st('f', 'gone', true)]);
+    expect(useThreads.getState().unreadByScope).toEqual({ w1: 2, [HOME]: 1 });
+    expect(unreadThreadsTotal(useThreads.getState())).toBe(3);
+  });
+
+  it('a state change moves the count; THREAD_STATE_UPDATE read → 0; a thread gone drops its state', () => {
+    useThreads.getState().setStates([st('a', 'w1r', true)]);
+    useThreads.getState().setState(st('a', 'w1r', false, { lastReadReplyId: 'x' }));
+    expect(useThreads.getState().unreadByScope).toEqual({});
+    useThreads.getState().setState(st('a', 'w1r', true));
+    useThreads.getState().dropState('a');
+    expect(useThreads.getState().state['a']).toBeUndefined();
+    expect(useThreads.getState().unreadByScope).toEqual({});
+  });
+
+  it('a room known later (a DM created after READY) is counted then', () => {
+    useThreads.getState().setStates([st('a', 'late', true)]);
+    expect(useThreads.getState().unreadByScope).toEqual({});
+    useRooms.getState().upsert(create(RoomSchema, { id: 'late', workspaceId: 'w2', type: RoomType.TEXT }));
+    expect(useThreads.getState().unreadByScope).toEqual({ w2: 1 });
+  });
+
+  it('an unchanged state, an unchanged count and an empty patch wake nobody', () => {
+    useThreads.getState().setStates([st('a', 'w1r', true)]);
+    let calls = 0;
+    const off = useThreads.subscribe(() => (calls += 1));
+    useThreads.getState().setState(st('a', 'w1r', true));
+    useThreads.getState().recount();
+    useThreads.getState().patchSummary('nope', undefined);
+    useThreads.getState().applyReaction('nope', '👍', true, true);
+    off();
+    expect(calls).toBe(0);
+  });
+
+  it('a REST state never overwrites one an event brought while the request was out', () => {
+    const since = stateSeq();
+    useThreads.getState().setState(st('a', 'w1r', false, { lastReadReplyId: 'r9' })); // THREAD_STATE_UPDATE meanwhile
+    useThreads.getState().setStateIfFresh(st('a', 'w1r', true), since);
+    expect(useThreads.getState().state['a']?.unread).toBe(false);
+    useThreads.getState().setStateIfFresh(st('b', 'w1r', true), since); // untouched since: applied
+    expect(useThreads.getState().unreadByScope).toEqual({ w1: 1 });
   });
 });
