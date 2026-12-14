@@ -280,4 +280,6 @@ MCP: `read` (`thread`), `send_message` (`thread`, `also_to_room`), `find` и `in
 **Визуально**: нет нового интерфейса; перед включением — один прогон спек экранов S3–S5 и осмотр
 PNG (ничего не съехало после мержей).
 
+**В день включения на проде**: `git apply --3way docs/plans/cbf-258-bot-docs-threads.patch` (разделы о тредах в документации ботов на сайте, ru и en; сайт выкатывается релизным тегом), `pnpm -F @calaba/landing test`, удалить patch-файл.
+
 **После включения**: строка в CHANGELOG версии («Коротко»), задача CBF-258 — в Ready to Deploy.
