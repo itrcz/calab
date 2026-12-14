@@ -73,7 +73,7 @@ export function NodeCard({
       <Icon className={cx('size-4 shrink-0', warn ? 'text-[var(--color-yellow)]' : 'text-muted')} strokeWidth={1.75} aria-hidden />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-x-3 gap-y-0.5 mobile:flex-col mobile:items-start">
-          <span className="min-w-0 truncate text-body font-medium mobile:max-w-full mobile:text-list" data-flow-title>
+          <span className="line-clamp-2 min-w-0 text-body font-medium [overflow-wrap:anywhere] mobile:max-w-full mobile:text-list" data-flow-title>
             {title}
           </span>
           {meta ? <span className="flex min-w-0 shrink-0 items-center gap-1.5 text-caption text-muted mobile:shrink">{meta}</span> : null}
@@ -84,17 +84,20 @@ export function NodeCard({
   if (phone) {
     return (
       <div className="overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-card)]" data-flow-key={anchor} data-testid={testId}>
-        <button type="button" onClick={onOpenScreen} disabled={!editable} className="flex min-h-14 w-full min-w-0 items-center gap-3 px-4 py-2 text-left active:bg-[var(--color-fill-hover)] disabled:active:bg-transparent">
-          {head}
-          {editable ? <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden /> : null}
+        {/* The whole card is the target (its lines hold no controls on a phone). */}
+        <button type="button" onClick={onOpenScreen} disabled={!editable} className="flex w-full min-w-0 flex-col text-left active:bg-[var(--color-fill-hover)] disabled:active:bg-transparent">
+          <span className={cx('flex w-full min-w-0 items-center gap-3 px-4', lines ? 'min-h-12 pb-1 pt-2' : 'min-h-14 py-2')}>
+            {head}
+            {editable ? <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden /> : null}
+          </span>
+          {lines ? <span className="flex w-full flex-col pb-2.5 pl-11 pr-4">{lines}</span> : null}
         </button>
-        {lines ? <div className="flex flex-col pb-2 pl-11 pr-4">{lines}</div> : null}
       </div>
     );
   }
   return (
     <div className="rounded-[var(--radius-card)] bg-[var(--color-card)]" data-flow-key={anchor} data-open={open || undefined} data-testid={testId}>
-      <div className="flex min-h-14 min-w-0 items-center gap-3 py-2 pl-3 pr-2">
+      <div className={cx('flex min-w-0 items-center gap-3 pl-3 pr-2', lines ? 'min-h-12 pb-1 pt-2' : 'min-h-14 py-2')}>
         {head}
         {editable ? (
           <Button variant="ghost" size="sm" onClick={onToggle} aria-expanded={open} data-testid="tel-flow-edit">
@@ -103,7 +106,7 @@ export function NodeCard({
           </Button>
         ) : null}
       </div>
-      {lines ? <div className="flex flex-col pb-2 pl-10 pr-2">{lines}</div> : null}
+      {lines ? <div className="flex flex-col pb-2.5 pl-10 pr-2">{lines}</div> : null}
       {form ? (
         <div hidden={!open} className={cx('border-t border-[var(--color-card-line)]', well && 'rounded-b-[var(--radius-card)] bg-[var(--color-sheet-pane)] px-3 pb-3 pt-3')} data-testid="tel-flow-form">
           {well ? <div className="flex flex-col gap-6">{form}</div> : form}
@@ -116,12 +119,13 @@ export function NodeCard({
 /** A line of a card: «1 → Группа «Отдел продаж»», «Ничего не нажал → …», a warning with «Выбрать…». */
 export function Line({ lead, children, warn = false, action, testId }: { lead?: ReactNode; children: ReactNode; warn?: boolean; action?: ReactNode; testId?: string }): ReactNode {
   return (
-    <div className={cx('flex min-h-8 min-w-0 items-center gap-2 text-body mobile:min-h-7 mobile:text-caption', warn ? 'text-fg' : 'text-muted')} data-testid={testId} data-warn={warn || undefined}>
-      {warn ? <TriangleAlert className="size-3.5 shrink-0 text-[var(--color-yellow)]" aria-hidden /> : null}
+    <span className={cx('relative flex min-h-8 min-w-0 items-center gap-2 text-body mobile:min-h-7 mobile:text-caption', warn ? 'text-fg' : 'text-muted')} data-testid={testId} data-warn={warn || undefined}>
+      {/* In the gutter left of the lines: the keys and texts stay on one edge. */}
+      {warn ? <TriangleAlert className="absolute -left-5 size-3.5 shrink-0 text-[var(--color-yellow)]" aria-hidden /> : null}
       {lead}
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{children}</span>
       {action}
-    </div>
+    </span>
   );
 }
 
@@ -199,12 +203,14 @@ export const MenuNode = memo(function MenuNode({ node, open, kept, env }: { node
         ))}
       {simple.length ? (
         <Line testId="tel-flow-keys-simple">
-          {simple.map((k, i) => (
-            <span key={k.digit} className="inline-flex items-center gap-1.5">
-              {i ? <span aria-hidden>·</span> : null}
-              <Key digit={k.digit} /> → <LinkLabel link={k.to} env={env} />
-            </span>
-          ))}
+          {/* Spaced apart, no separator: a wrapped line never starts with a dot. */}
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {simple.map((k) => (
+              <span key={k.digit} className="inline-flex items-center gap-1.5">
+                <Key digit={k.digit} /> → <LinkLabel link={k.to} env={env} />
+              </span>
+            ))}
+          </span>
         </Line>
       ) : null}
       <Line warn={node.noInput.kind === 'missing'} action={node.noInput.kind === 'missing' ? pick : undefined} testId="tel-flow-no-input">

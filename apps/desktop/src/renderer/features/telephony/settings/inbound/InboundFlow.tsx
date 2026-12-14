@@ -112,7 +112,7 @@ function childrenOf(node: FlowNode): FlowNode[] {
  * parent's icon and a tick into each child's head; the last child's line stops at its tick.
  */
 const CHILD =
-  "relative pl-6 pt-2 before:absolute before:left-0 before:top-0 before:h-full before:w-px before:bg-line before:content-[''] last:before:h-9 after:absolute after:left-0 after:top-9 after:h-px after:w-6 after:bg-line after:content-[''] mobile:pl-3 mobile:after:w-3";
+  "relative pl-6 pt-2 before:absolute before:left-0 before:top-0 before:h-full before:w-px before:bg-line before:content-[''] last:before:h-[34px] after:absolute after:left-0 after:top-[34px] after:h-px after:w-6 after:bg-line after:content-[''] mobile:pl-3 mobile:after:w-3";
 
 function Subtree({ node, env, open, kept }: { node: FlowNode; env: NodeEnv; open: string | null; kept: readonly string[] }): ReactNode {
   const children = childrenOf(node);

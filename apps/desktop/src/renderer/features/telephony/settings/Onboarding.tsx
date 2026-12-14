@@ -129,7 +129,8 @@ export function SetupLeft({ workspaceId, phone = false }: { workspaceId: string;
       className={cx('flex min-w-0 items-center gap-2 rounded-[8px] text-left', phone ? 'min-h-11 px-1' : 'h-7 px-1.5 hover:bg-[var(--color-fill)]', done && 'text-muted')}
       data-testid={`tel-setup-left-${n}`}
     >
-      <StepMark n={n} active={!done} done={done} />
+      {/* The text carries the step's number; a done step gets a small check (the 28 px marks are the setup card's). */}
+      {done ? <Check className="size-4 shrink-0 text-ok" aria-hidden /> : null}
       <span className={cx('min-w-0 truncate text-body', done ? 'line-through' : 'font-medium text-accent-text')}>{t(n === 2 ? 'tset.setup.step2' : 'tset.setup.step3')}</span>
       {done ? null : <ChevronRight className="size-3.5 shrink-0 text-accent-text" aria-hidden />}
     </button>

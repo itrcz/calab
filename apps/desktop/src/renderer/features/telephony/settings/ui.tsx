@@ -130,7 +130,7 @@ export function DrillRow({ icon: Icon, label, value, sub, onOpen, testId, lead }
         {lead}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="min-w-0 truncate">{label}</span>
-          {sub ? <span className="min-w-0 break-words text-body text-muted">{sub}</span> : null}
+          {sub ? <span className="line-clamp-2 min-w-0 break-words text-body text-muted">{sub}</span> : null}
         </span>
         {value !== undefined && value !== null && value !== '' ? <span className="flex min-w-0 max-w-[45%] shrink-0 items-center gap-1.5 truncate text-muted">{value}</span> : null}
         <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden />
