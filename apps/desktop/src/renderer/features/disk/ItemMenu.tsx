@@ -16,8 +16,9 @@ import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
  * The item's menu (ADR-0094 §8): the same entries on a right click (ContextMenu) and on the «⋯»
  * of a tile / row (Dropdown). Open, Download, Rename (in place), Move…, Access…, Link…, History,
  * To the trash; in the trash — Restore and Delete forever. Entries follow the item's bits
- * (DiskItem.my_bits; the server decides): no WRITE — no rename / move / trash; access and the
- * public link (files and folders, ADR-0165) — the owner or MANAGE. The menu body mounts only while open.
+ * (DiskItem.my_bits; the server decides): no WRITE — no rename / move / trash; changing access and the
+ * public link (files and folders, ADR-0165) — the owner or MANAGE; «Доступ…» opens read-only for
+ * every viewer (CBF-309). The menu body mounts only while open.
  */
 interface Parts {
   Item: ComponentType<{ className?: string; onSelect?: (e: Event) => void; disabled?: boolean; children?: ReactNode; 'data-testid'?: string }>;
@@ -69,7 +70,8 @@ function Entries({ id, parts }: { id: string; parts: Parts }): ReactNode {
       {write ? row(ic(Pencil), t('disk.rename'), () => ui.setRenaming(id), { testId: 'disk-menu-rename' }) : null}
       {write ? row(ic(FolderInput), t('disk.moveTo'), () => ui.openDialog({ kind: 'move', itemIds: [id] }), { testId: 'disk-menu-move' }) : null}
       <Separator className={menuSeparator} />
-      {share ? row(ic(Users), t('disk.access'), () => ui.openDialog({ kind: 'access', itemId: id }), { testId: 'disk-menu-access' }) : null}
+      {/* «Доступ…» for every viewer (CBF-309: read-only without the right to change it); «Ссылка…» stays the sharer's. */}
+      {row(ic(Users), t('disk.access'), () => ui.openDialog({ kind: 'access', itemId: id }), { testId: 'disk-menu-access' })}
       {folder ? row(ic(Link2), t('disk.card.copyLink'), () => copyDiskItemAddress(id, 'disk.folder.linkCopied'), { testId: 'disk-menu-copy-link' }) : null}
       {share ? row(ic(Globe), t('disk.link'), () => ui.openDialog({ kind: 'link', itemId: id }), { testId: 'disk-menu-link' }) : null}
       {!share && item.link ? row(ic(Globe), t(folder ? 'disk.card.copyPublic' : 'disk.link.copy'), () => void copyItemLink(id)) : null}

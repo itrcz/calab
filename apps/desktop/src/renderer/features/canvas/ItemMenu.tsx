@@ -23,7 +23,8 @@ import { getCanvasViewHandle } from './view/handle';
  * and on the «⋯» of the canvas header. Open, Rename (inline in the row), New canvas / New folder
  * (folders), Move…, Access…, Version history (canvases), To the trash; in the trash — Restore and
  * Delete forever. Entries follow the item's bits: adding needs WRITE, the structure (rename, move,
- * access, trash, restore) `canStructure` (= canvasStructureAllowed). The body mounts only while the
+ * changing access, trash, restore) `canStructure` (= canvasStructureAllowed); «Доступ» opens
+ * read-only for every viewer (CBF-309). The body mounts only while the
  * menu is open.
  */
 interface Parts {
@@ -87,7 +88,8 @@ export function ItemMenuEntries({
         : null}
       {structure && !trashed && item.emoji ? row(ic(X), t('canvas.emojiClear'), () => void setItemEmoji(itemId, ''), 'canvas-menu-emoji-clear') : null}
       {structure && !trashed ? row(ic(FolderInput), t('canvas.move'), () => ui.openDialog({ kind: 'move', itemId }), 'canvas-menu-move') : null}
-      {structure && !trashed ? row(ic(Users), t('canvas.access'), () => ui.openDialog({ kind: 'share', itemId }), 'canvas-menu-access') : null}
+      {/* «Доступ» for every viewer (CBF-309: read-only without the right to change it). */}
+      {!trashed ? row(ic(Users), t('canvas.access'), () => ui.openDialog({ kind: 'share', itemId }), 'canvas-menu-access') : null}
       {!folder && !trashed ? row(ic(Send), t('canvas.sendToChat'), () => useUi.getState().openDialog({ kind: 'canvas-send', itemId }), 'canvas-menu-send') : null}
       {link ? row(ic(Link2), t('canvas.copyLink'), () => copyLink(link), 'canvas-menu-copy-link') : null}
       {!folder && !trashed ? row(ic(History), t('canvas.versions'), () => ui.openDialog({ kind: 'versions', itemId }), 'canvas-menu-versions') : null}

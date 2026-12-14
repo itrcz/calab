@@ -18,8 +18,9 @@ import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
  * from the page header the title field), Add subpage, Make/Remove a template (CBF-304), Move…,
  * Access…, Link…, Copy link, Send to chat…, Version history, Export to Markdown, To the trash; in the
  * trash — Restore and Delete forever. Entries follow the page's bits: rename / subpage / template need
- * WRITE, the rest of the structure (move, access, link, trash, restore) `canStructure` (=
- * wikiStructureAllowed). The body mounts only while the menu is open.
+ * WRITE, the rest of the structure (move, changing access, link, trash, restore) `canStructure` (=
+ * wikiStructureAllowed); «Доступ» opens read-only for every viewer (CBF-309). The body mounts only
+ * while the menu is open.
  */
 interface Parts {
   Item: ComponentType<{ className?: string; onSelect?: (e: Event) => void; children?: ReactNode; 'data-testid'?: string }>;
@@ -78,7 +79,8 @@ export function PageMenuEntries({
         ? row(ic(LayoutTemplate), page.template ? t('wiki.template.remove') : t('wiki.template.make'), () => void setPageTemplate(pageId, !page.template), page.template ? 'wiki-menu-template-off' : 'wiki-menu-template-on')
         : null}
       {structure && !trashed ? row(ic(FolderInput), t('wiki.move'), () => ui.openDialog({ kind: 'move', pageId }), 'wiki-menu-move') : null}
-      {structure && !trashed ? row(ic(Users), t('wiki.access'), () => ui.openDialog({ kind: 'share', pageId, tab: 'access' }), 'wiki-menu-access') : null}
+      {/* «Доступ» for every viewer (CBF-309: read-only without the right to change it); «Ссылка» stays structural. */}
+      {!trashed ? row(ic(Users), t('wiki.access'), () => ui.openDialog({ kind: 'share', pageId, tab: 'access' }), 'wiki-menu-access') : null}
       {structure && !trashed ? row(ic(Link2), t('wiki.linkMenu'), () => ui.openDialog({ kind: 'share', pageId, tab: 'link' }), 'wiki-menu-link') : null}
       {!trashed ? row(ic(Link), t('wiki.copyLink'), () => copyPageLink(pageId), 'wiki-menu-copy-link') : null}
       {!trashed ? row(ic(Send), t('wiki.sendToChat'), () => useUi.getState().openDialog({ kind: 'wiki-send', pageId }), 'wiki-menu-send') : null}

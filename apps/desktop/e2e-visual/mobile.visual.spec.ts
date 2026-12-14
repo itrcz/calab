@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { create } from '@bufbuild/protobuf';
-import { AiState, BoardProjectStatus, BoardTemplate, BoardStatusType, FormerMemberReason, PERMISSION_BITS, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, RoomRecordingState, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
+import { AiState, BoardProjectStatus, BoardTemplate, BoardStatusType, DISK_BITS, DiskPermissionEntrySchema, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, TaskRelationKind, TaskRelationSchema, Plan, RecordingMode, RecordingStatus, RoomRecordingState, SipCallStatus, TaskPriority, WorkspaceRole, ReportReason } from '@calaba/protocol';
 import { ts } from '../e2e-support/fixtures';
 import { CANVAS_PUBLIC_CODE, CODE_FIXTURE, IDS, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, WIKI_PUBLIC_CODE, startMockServer, type MockServer } from '../e2e-support/mock-server';
 import { expectAccessible, expectAssigneeStacks, layoutProblems, NOW, PASSWORD, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedSubtasks, seedTaskDocs, seedTaskFiles, seedTaskPrs, seedViaMcp, settle } from './harness';
@@ -3828,6 +3828,22 @@ test('m-disk-item-menu', async ({ page }) => {
   await boris.selectOption('manage');
   await expect(boris).toHaveValue('manage');
   await checkpoint(page, 'm-disk-share-levels', { snapshot: false });
+  // CBF-309: a viewer who cannot change the access reads it — «Договоры» made Вера's, Анна with
+  // «Просмотр»: the level and the rows as text, whom to ask, «Закрыть» only.
+  const contracts = [...mock.disk.items.values()].find((i) => i.name === 'Договоры');
+  if (!contracts) throw new Error('no «Договоры»');
+  contracts.ownerId = IDS.users.vera;
+  const person = (id: string, allow: bigint) => create(DiskPermissionEntrySchema, { targetType: PermissionTargetType.USER, targetId: id, allow });
+  mock.disk.perms.set(contracts.id, [person(IDS.users.anna, DISK_BITS.VIEW), person(IDS.users.boris, DISK_BITS.VIEW | DISK_BITS.WRITE)]);
+  await signedIn(page, { diskView: 'list' });
+  await tab(page, 'disk');
+  await page.getByTestId('disk-row').filter({ hasText: 'Договоры' }).getByTestId('disk-item-more').tap();
+  await expect(page.getByTestId('disk-item-menu').getByTestId('disk-menu-link')).toHaveCount(0);
+  await page.getByTestId('disk-item-menu').getByTestId('disk-menu-access').tap();
+  await expect(page.getByTestId('disk-access')).toHaveAttribute('data-readonly', '');
+  await expect(page.getByTestId('disk-access-level-text')).toHaveText(['Просмотр', 'Правка']);
+  await expect(page.getByTestId('disk-access-save')).toHaveCount(0);
+  await checkpoint(page, 'm-disk-share-read', { snapshot: false });
 });
 
 test('m-disk-trash', async ({ page }) => {

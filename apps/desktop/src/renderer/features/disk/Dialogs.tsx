@@ -6,12 +6,13 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, Modal, Spinner, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
-import { activityDays, canMoveInto, describeActivity, folderKey, isFolder, ROOT, visibleIds } from '../../lib/disk';
+import { activityDays, canMoveInto, canShare, describeActivity, folderKey, isFolder, ROOT, visibleIds } from '../../lib/disk';
 import { fmt } from '../../lib/format';
 import { collator, diskApi, loadListing, loadPath, moveItems, openSendToChat, refreshDisk } from '../../services/disk';
 import { useDisk } from '../../stores/disk';
 import { useDiskUi, type DiskDialog } from '../../stores/diskUi';
 import { toast } from '../../stores/toasts';
+import { myUserId } from '../../stores/session';
 import { useMemberName } from '../../stores/workspaces';
 import { VideoAttachment } from '../chat/MediaPlayer';
 import { MemberAvatar } from '../boards/menus';
@@ -59,17 +60,27 @@ const DISK_TREE = { VIEW: DISK_BITS.VIEW, WRITE: DISK_BITS.WRITE, MANAGE: DISK_B
 
 /**
  * «Доступ» (ADR-0094 §2): the shared tree access editor (features/people/TreeAccess) in a sheet;
- * saved at once with PUT (the whole list), like the board's access.
+ * saved at once with PUT (the whole list), like the board's access. Every viewer opens it
+ * (CBF-309): without the right to change it, a read view with «Закрыть» only.
  */
 function AccessDialog({ itemId, onClose }: { itemId: string; onClose: () => void }): ReactNode {
   const item = useDisk((s) => s.items[itemId]);
+  const guess = useDisk((s) => {
+    const it = s.items[itemId];
+    return !!it && canShare(it, myUserId());
+  });
   const ws = item?.workspaceId ?? '';
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => diskApi.permissions(itemId), [itemId]);
-  const access = useTreeAccess(load, DISK_TREE, (e) => {
-    toast.fail(e, t('disk.err.access'));
-    onClose();
-  });
+  const access = useTreeAccess(
+    load,
+    DISK_TREE,
+    (e) => {
+      toast.fail(e, t('treeAccess.loadFailed'));
+      onClose();
+    },
+    guess,
+  );
   if (!item) return null;
   const { drafts, restricted } = access;
   const save = (): void => {
@@ -95,14 +106,20 @@ function AccessDialog({ itemId, onClose }: { itemId: string; onClose: () => void
       initialFocus="body"
       title={t('disk.accessTitle', { name: item.name })}
       footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            {t('common.cancel')}
+        access.canManage ? (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <Button onClick={save} busy={busy} disabled={!drafts} data-testid="disk-access-save">
+              {t('common.save')}
+            </Button>
+          </>
+        ) : (
+          <Button variant="secondary" onClick={onClose} data-testid="disk-access-close">
+            {t('common.close')}
           </Button>
-          <Button onClick={save} busy={busy} disabled={!drafts} data-testid="disk-access-save">
-            {t('common.save')}
-          </Button>
-        </>
+        )
       }
     >
       <TreeAccessEditor

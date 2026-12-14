@@ -180,8 +180,12 @@ export const canView = (bits: bigint): boolean => (bits & DISK_BITS.VIEW) !== 0n
 export const canWrite = (bits: bigint): boolean => (bits & (DISK_BITS.WRITE | DISK_BITS.MANAGE)) !== 0n;
 export const canManage = (bits: bigint): boolean => (bits & DISK_BITS.MANAGE) !== 0n;
 
-/** Access and the public link: the item's owner or DISK_MANAGE (ADR-0094 §2, §3). */
-export const canShare = (item: Pick<DiskItem, 'ownerId' | 'myBits'>, me: string): boolean => (item.ownerId !== '' && item.ownerId === me) || canManage(item.myBits);
+/**
+ * Changing access and the public link: DISK_MANAGE, or the item's owner with DISK_WRITE on it
+ * (ADR-0094 §2, §3; the server's disk access.mayChange, CBF-309). Reading the access is every viewer's.
+ */
+export const canShare = (item: Pick<DiskItem, 'ownerId' | 'myBits'>, me: string): boolean =>
+  canManage(item.myBits) || (item.ownerId !== '' && item.ownerId === me && (item.myBits & DISK_BITS.WRITE) !== 0n);
 
 // ---------------------------------------------------------------- the storage meter
 

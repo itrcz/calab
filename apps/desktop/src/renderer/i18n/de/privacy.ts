@@ -38,4 +38,16 @@ export const dePrivacy: DictShape<typeof ruPrivacy> = {
   'temp.visSelectedHintOwner': 'Nur Sie, die von Ihnen ausgewählten Personen und der Workspace-Inhaber können den Raum sehen – nicht Administratoren',
   'boards.taskUnavailable': 'Aufgabe nicht verfügbar',
   'boards.boardUnavailable': 'Board nicht verfügbar',
+  // CBF-309: the read-only «Доступ» of a disk item, wiki page, canvas item.
+  'treeAccess.title': 'Zugriff auf „{name}“',
+  'treeAccess.loadFailed': 'Zugriff konnte nicht geladen werden',
+  'treeAccess.allHint': 'Mitglieder des Arbeitsbereichs sehen es gemäß ihren Rollen',
+  'treeAccess.privateAbove': 'Weiter oben ist „Nur ausgewählte Personen“ aktiv — Admins sehen es nicht',
+  'treeAccess.whoPublic': 'Den Zugriff ändern der Besitzer, Admins des Arbeitsbereichs und Personen, die den Bereich verwalten',
+  'treeAccess.whoPrivate': 'Den Zugriff ändert der Besitzer',
+  'treeAccess.whoPrivateManage': 'Den Zugriff ändern der Besitzer und Personen mit „Verwalten“',
+  'treeAccess.whoNamed': 'Wer den Zugriff ändern kann: {names}',
+  'treeAccess.whoNamedPublic': 'Wer den Zugriff ändern kann: {names}, außerdem Admins des Arbeitsbereichs und Personen, die den Bereich verwalten',
+  'treeAccess.whoNamedAbove': 'Wer den Zugriff ändern kann: {names}, außerdem Personen mit „Verwalten“ auf einem Ordner darüber',
+  'treeAccess.andMore': '{names} und {n} weitere',
 };

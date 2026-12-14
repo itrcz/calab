@@ -1,3 +1,5 @@
+import { create } from '@bufbuild/protobuf';
+import { DISK_BITS, DiskItemKind, DiskPermissionEntrySchema, PermissionTargetType } from '@calaba/protocol';
 import { expect, test } from './app';
 import { IDS, MOCK_UPLOAD_RATE_LIMITED } from '../e2e-support/mock-server';
 import { checkpoint, expectToolbarHeights, joinVoice } from './harness';
@@ -148,7 +150,7 @@ test('disk-trash', async ({ open, win, shot, theme }) => {
   await checkpoint(shot, 'disk-trash');
 });
 
-test('disk-share', async ({ open, win, shot }) => {
+test('disk-share', async ({ open, win, mock, shot }) => {
   await open();
   await win.getByTestId('section-disk').click();
   await win.getByTestId('disk-tile').filter({ hasText: 'Договоры' }).click({ button: 'right' });
@@ -220,6 +222,36 @@ test('disk-share', async ({ open, win, shot }) => {
   await checkpoint(shot, 'disk-link-protection');
   await win.keyboard.press('Escape');
   await expect(win.getByTestId('disk-tile').filter({ hasText: 'Проекты' }).getByTestId('disk-badges')).toBeVisible();
+  // CBF-309: «Доступ…» for a viewer who cannot change it — a folder in Вера's private folder
+  // (Анна — «Просмотр»): the level («как у папки выше», private above), the owner, whom to ask;
+  // no switch, select, picker, «Ссылка…» or «Сохранить».
+  await open();
+  const U = IDS.users;
+  const person = (id: string, allow: bigint) => create(DiskPermissionEntrySchema, { targetType: PermissionTargetType.USER, targetId: id, allow });
+  const hr = mock.disk.put({ workspaceId: IDS.workspaces.main, kind: DiskItemKind.FOLDER, name: 'Кадры', ownerId: U.vera, restricted: true });
+  mock.disk.perms.set(hr.id, [person(U.anna, DISK_BITS.VIEW), person(U.grigory, DISK_BITS.VIEW | DISK_BITS.WRITE | DISK_BITS.MANAGE)]);
+  mock.disk.put({ workspaceId: IDS.workspaces.main, kind: DiskItemKind.FOLDER, parentId: hr.id, name: 'Отпуска', ownerId: U.vera });
+  await win.getByTestId('section-disk').click();
+  await win.getByTestId('disk-tile').filter({ hasText: 'Кадры' }).dblclick();
+  await win.getByTestId('disk-tile').filter({ hasText: 'Отпуска' }).click({ button: 'right' });
+  await expect(win.getByTestId('disk-menu-link')).toHaveCount(0);
+  await win.getByTestId('disk-menu-access').click();
+  const read = win.getByTestId('disk-access');
+  await expect(read).toHaveAttribute('data-readonly', '');
+  await expect(read.getByTestId('tree-access-level')).toContainText('Доступ как у папки выше');
+  await expect(read.getByRole('switch')).toHaveCount(0);
+  await expect(read.getByTestId('disk-access-add')).toHaveCount(0);
+  await expect(win.getByTestId('disk-access-save')).toHaveCount(0);
+  await expect(read.getByTestId('disk-access-who')).toContainText('«Управление» на папке выше');
+  await checkpoint(shot, 'disk-share-read');
+  // The folder itself: its rows with their level as text.
+  await win.keyboard.press('Escape');
+  await win.getByTestId('disk-crumb').first().click();
+  await win.getByTestId('disk-tile').filter({ hasText: 'Кадры' }).click({ button: 'right' });
+  await win.getByTestId('disk-menu-access').click();
+  await expect(read.getByTestId('disk-access-level-text')).toHaveText(['Просмотр', 'Управление']);
+  await expect(read.getByTestId('disk-access-who')).toHaveText(/^Кто может менять доступ: .+, .+$/);
+  await checkpoint(shot, 'disk-share-read-folder');
 });
 
 /**

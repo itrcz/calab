@@ -1,3 +1,6 @@
+import { create } from '@bufbuild/protobuf';
+import { PermissionTargetType, WIKI_BITS, WikiPermissionEntrySchema } from '@calaba/protocol';
+import { IDS } from '../e2e-support/fixtures';
 import { expect, test } from './app';
 import { checkpoint, joinVoice } from './harness';
 
@@ -136,7 +139,7 @@ test('wiki-share', async ({ open, win, shot, theme }) => {
 
 // CBF-194: the «Ссылка» tab — the organization-only link first (the «Скопировать ссылку» address),
 // public access without signing in only through the explicit switch (off by default).
-test('wiki-share-link', async ({ open, win, shot }) => {
+test('wiki-share-link', async ({ open, win, mock, shot }) => {
   await open();
   await win.getByTestId('section-wiki').click();
   // «Встречи» has no public link in the fixture (the handbook has one).
@@ -152,6 +155,29 @@ test('wiki-share-link', async ({ open, win, shot }) => {
   await dialog.getByRole('switch', { name: 'Доступ по ссылке' }).click();
   await expect(dialog.getByTestId('wiki-link-url')).toHaveValue(/\/w\//);
   await checkpoint(shot, 'wiki-share-link-public');
+  // CBF-309: «Доступ» for a viewer who cannot change it, from the page's «⋯» — Вера's private
+  // page, Анна with «Просмотр»: the level and the rows as text, whom to ask; no «Ссылка» tab, no
+  // «Поделиться» button, no «Сохранить».
+  await open();
+  const U = IDS.users;
+  const person = (id: string, allow: bigint) => create(WikiPermissionEntrySchema, { targetType: PermissionTargetType.USER, targetId: id, allow });
+  const hr = mock.wiki.put({ workspaceId: IDS.workspaces.main, title: 'Кадры', icon: '🗂️', ownerId: U.vera, restricted: true }, 'Кадровые документы.');
+  mock.wiki.perms.set(hr.id, [person(U.anna, WIKI_BITS.VIEW), person(U.boris, WIKI_BITS.VIEW | WIKI_BITS.WRITE)]);
+  await win.getByTestId('section-wiki').click();
+  await win.getByTestId('wiki-node').filter({ hasText: 'Кадры' }).click();
+  await expect(win.getByTestId('wiki-title')).toHaveValue('Кадры');
+  await expect(win.getByTestId('wiki-share')).toHaveCount(0);
+  await win.getByTestId('wiki-more').click();
+  await expect(win.getByTestId('wiki-menu-link')).toHaveCount(0);
+  await win.getByTestId('wiki-menu-access').click();
+  const read = win.getByTestId('wiki-access');
+  await expect(read).toHaveAttribute('data-readonly', '');
+  await expect(win.getByTestId('wiki-share-tabs')).toHaveCount(0);
+  await expect(read.getByTestId('wiki-access-level-text')).toHaveText(['Просмотр', 'Правка']);
+  await expect(read.getByRole('switch')).toHaveCount(0);
+  await expect(win.getByTestId('wiki-access-save')).toHaveCount(0);
+  await expect(read.getByTestId('wiki-access-who')).toHaveText(/^Кто может менять доступ: /);
+  await checkpoint(shot, 'wiki-share-read');
 });
 
 // CBF-302 (ADR-0189): inline comments — the marks over the anchored ranges (open and resolved;

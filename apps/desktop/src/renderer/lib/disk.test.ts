@@ -178,11 +178,12 @@ describe('moving', () => {
 });
 
 describe('rights (UI only)', () => {
-  it('write with WRITE or MANAGE; share for the owner or MANAGE', () => {
+  it('write with WRITE or MANAGE; share for MANAGE or the owner with WRITE (as the server, CBF-309)', () => {
     expect(canWrite(DISK_BITS.VIEW)).toBe(false);
     expect(canWrite(DISK_BITS.VIEW | DISK_BITS.WRITE)).toBe(true);
     expect(canWrite(DISK_BITS.MANAGE)).toBe(true);
-    expect(canShare({ ownerId: 'me', myBits: DISK_BITS.VIEW }, 'me')).toBe(true);
+    expect(canShare({ ownerId: 'me', myBits: DISK_BITS.VIEW | DISK_BITS.WRITE }, 'me')).toBe(true);
+    expect(canShare({ ownerId: 'me', myBits: DISK_BITS.VIEW }, 'me')).toBe(false);
     expect(canShare({ ownerId: '', myBits: DISK_BITS.VIEW }, '')).toBe(false);
     expect(canShare({ ownerId: 'x', myBits: DISK_BITS.MANAGE }, 'me')).toBe(true);
   });

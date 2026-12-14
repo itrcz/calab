@@ -210,7 +210,7 @@ const MoreMenu = memo(function MoreMenu({
                 ))}
               </Dropdown.RadioGroup>
               <Dropdown.Separator className={menuSeparator} />
-              {folderId && shareFolder ? item(ic(Users), t('disk.access'), () => ui().openDialog({ kind: 'access', itemId: folderId }), 'disk-open-access') : null}
+              {folderId ? item(ic(Users), t('disk.access'), () => ui().openDialog({ kind: 'access', itemId: folderId }), 'disk-open-access') : null}
               {folderId && shareFolder ? item(ic(Link2), t('disk.link'), () => ui().openDialog({ kind: 'link', itemId: folderId }), 'disk-open-link') : null}
               {item(ic(Trash2), t('disk.trash'), () => openPhoneDisk({ kind: 'disk', folderId: '', trash: true }), 'disk-open-trash')}
               {manage ? item(ic(History), t('disk.diskHistory'), () => ui().openDialog({ kind: 'disk-history', wsId: workspaceId }), 'disk-open-history') : null}

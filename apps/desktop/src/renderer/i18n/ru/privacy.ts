@@ -35,4 +35,16 @@ export const ruPrivacy = {
   'temp.visSelectedHintOwner': 'Комнату увидят только вы, выбранные люди и владелец пространства — администраторы не увидят',
   'boards.taskUnavailable': 'Задача недоступна',
   'boards.boardUnavailable': 'Доска недоступна',
+  // CBF-309: the read-only «Доступ» of a disk item, wiki page, canvas item.
+  'treeAccess.title': 'Доступ к «{name}»',
+  'treeAccess.loadFailed': 'Не удалось загрузить доступ',
+  'treeAccess.allHint': 'Видят участники пространства — по правам своих ролей',
+  'treeAccess.privateAbove': 'Выше включено «Только выбранные» — администраторы не видят',
+  'treeAccess.whoPublic': 'Менять доступ могут владелец, администраторы пространства и те, у кого есть право управлять разделом',
+  'treeAccess.whoPrivate': 'Менять доступ может владелец',
+  'treeAccess.whoPrivateManage': 'Менять доступ могут владелец и те, кому дали «Управление»',
+  'treeAccess.whoNamed': 'Кто может менять доступ: {names}',
+  'treeAccess.whoNamedPublic': 'Кто может менять доступ: {names}, а также администраторы пространства и те, у кого есть право управлять разделом',
+  'treeAccess.whoNamedAbove': 'Кто может менять доступ: {names}, а также те, у кого «Управление» на папке выше',
+  'treeAccess.andMore': '{names} и ещё {n}',
 } as const;

@@ -394,9 +394,19 @@ export class WikiMock {
     return n;
   }
 
-  permissions(id: string, uid: string): { entries: WikiPermissionEntry[]; restricted: boolean } {
-    const p = this.structural(id, uid);
-    return { entries: this.perms.get(id) ?? [], restricted: p.restricted };
+  permissions(id: string, uid: string): { entries: WikiPermissionEntry[]; restricted: boolean; canManage: boolean; inherited: boolean; privateChain: boolean } {
+    const p = this.visible(id, uid);
+    const canManage = wikiStructureAllowed(this.bitsOf(p, p.workspaceId, uid), p.ownerId === uid);
+    // As the server (CBF-309): every viewer reads it; can_manage is the old condition; a guest
+    // who cannot change it gets no overrides; inherited / private_chain without naming the parent.
+    const guest = this.d.member(p.workspaceId, uid)?.role === WorkspaceRole.GUEST;
+    return {
+      entries: canManage || !guest ? (this.perms.get(id) ?? []) : [],
+      restricted: p.restricted,
+      canManage,
+      inherited: !!p.parentId && !p.restricted,
+      privateChain: this.chainOf(p).some((x) => x.restricted),
+    };
   }
 
   setPermissions(id: string, uid: string, entries: readonly WikiPermissionEntry[], restricted?: boolean): void {

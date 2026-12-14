@@ -264,6 +264,32 @@ test('canvas-screen', async ({ open, win, mock, shot, theme }) => {
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'canvas-chat-card');
 
+  // 6c. CBF-309: «Доступ» for a viewer who cannot change it, from the in-canvas menu (it used to
+  // answer «Не удалось сохранить доступ») — Борис's private canvas, Анна with «Просмотр»: the
+  // level and the rows as text, whom to ask; no «Ссылка» tab, no «Сохранить» (dark and light).
+  await open();
+  const minutes = mock.canvas.put({ workspaceId: IDS.workspaces.main, name: 'Протокол планёрки', ownerId: IDS.users.boris, restricted: true });
+  mock.canvas.perms.set(minutes.id, [
+    create(CanvasPermissionEntrySchema, { targetType: PermissionTargetType.USER, targetId: IDS.users.anna, allow: CANVAS_BITS.VIEW }),
+    create(CanvasPermissionEntrySchema, { targetType: PermissionTargetType.USER, targetId: IDS.users.vera, allow: CANVAS_BITS.VIEW | CANVAS_BITS.WRITE }),
+  ]);
+  await win.getByTestId('section-canvas').click();
+  await win.getByTestId('canvas-node').filter({ hasText: 'Протокол планёрки' }).getByTestId('canvas-node-open').click();
+  await expect(win.getByTestId('canvas-view-only')).toBeVisible();
+  await expect(win.getByTestId('canvas-share')).toHaveCount(0);
+  await win.getByTestId('canvas-surface').click({ button: 'right' });
+  await win.getByTestId('canvas-menu-share').click();
+  const read = win.getByTestId('canvas-access');
+  await expect(read).toHaveAttribute('data-readonly', '');
+  await expect(win.getByTestId('canvas-share-tabs')).toHaveCount(0);
+  await expect(read.getByTestId('canvas-access-level-text')).toHaveText(['Просмотр', 'Правка']);
+  await expect(win.getByTestId('canvas-access-save')).toHaveCount(0);
+  await expect(read.getByTestId('canvas-access-who')).toHaveText(/^Кто может менять доступ: /);
+  await expect(win.getByTestId('toast')).toHaveCount(0);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'canvas-share-read');
+  await win.keyboard.press('Escape');
+
   if (theme === 'dark') {
     // 6a. «Ссылка» of a canvas that can have one: turned on, the address, the term and the views.
     await open();

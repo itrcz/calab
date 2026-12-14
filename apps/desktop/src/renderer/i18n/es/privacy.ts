@@ -38,4 +38,16 @@ export const esPrivacy: DictShape<typeof ruPrivacy> = {
   'temp.visSelectedHintOwner': 'Solo tú, las personas elegidas y el propietario del espacio verán la sala, no los administradores',
   'boards.taskUnavailable': 'Tarea no disponible',
   'boards.boardUnavailable': 'Tablero no disponible',
+  // CBF-309: the read-only «Доступ» of a disk item, wiki page, canvas item.
+  'treeAccess.title': 'Acceso a «{name}»',
+  'treeAccess.loadFailed': 'No se pudo cargar el acceso',
+  'treeAccess.allHint': 'Los miembros del espacio lo ven según sus roles',
+  'treeAccess.privateAbove': 'Más arriba está activado «Solo personas seleccionadas»: los administradores no lo ven',
+  'treeAccess.whoPublic': 'Cambian el acceso el propietario, los administradores del espacio y quienes gestionan la sección',
+  'treeAccess.whoPrivate': 'Cambia el acceso el propietario',
+  'treeAccess.whoPrivateManage': 'Cambian el acceso el propietario y quienes tienen «Gestionar»',
+  'treeAccess.whoNamed': 'Quién puede cambiar el acceso: {names}',
+  'treeAccess.whoNamedPublic': 'Quién puede cambiar el acceso: {names}, además de los administradores del espacio y quienes gestionan la sección',
+  'treeAccess.whoNamedAbove': 'Quién puede cambiar el acceso: {names}, además de quienes tienen «Gestionar» en una carpeta superior',
+  'treeAccess.andMore': '{names} y {n} más',
 };

@@ -128,9 +128,15 @@ export class DiskMock {
     return it;
   }
 
+  /** The server's access.mayChange: DISK_MANAGE, or the owner with DISK_WRITE. */
+  private mayShare(it: DiskItem, uid: string): boolean {
+    const bits = this.bitsOf(it, it.workspaceId, uid);
+    return !!(bits & DISK_BITS.MANAGE) || (it.ownerId === uid && !!(bits & DISK_BITS.WRITE));
+  }
+
   private sharer(id: string, uid: string): DiskItem {
     const it = this.visible(id, uid);
-    if (it.ownerId !== uid && !(this.bitsOf(it, it.workspaceId, uid) & DISK_BITS.MANAGE)) throw forbidden('the owner or DISK_MANAGE');
+    if (!this.mayShare(it, uid)) throw forbidden('the owner or DISK_MANAGE');
     return it;
   }
 
@@ -387,9 +393,19 @@ export class DiskMock {
 
   // ---------------------------------------------------------------- access and links
 
-  permissions(id: string, uid: string): { entries: DiskPermissionEntry[]; restricted: boolean } {
-    const it = this.sharer(id, uid);
-    return { entries: this.perms.get(id) ?? [], restricted: it.restricted };
+  permissions(id: string, uid: string): { entries: DiskPermissionEntry[]; restricted: boolean; canManage: boolean; inherited: boolean; privateChain: boolean } {
+    const it = this.visible(id, uid);
+    const canManage = this.mayShare(it, uid);
+    // As the server (CBF-309): every viewer reads it; can_manage is the old condition; a guest
+    // who cannot change it gets no overrides; inherited / private_chain without naming the parent.
+    const guest = this.d.member(it.workspaceId, uid)?.role === WorkspaceRole.GUEST;
+    return {
+      entries: canManage || !guest ? (this.perms.get(id) ?? []) : [],
+      restricted: it.restricted,
+      canManage,
+      inherited: !!it.parentId && !it.restricted,
+      privateChain: this.chainOf(it).some((x) => x.restricted),
+    };
   }
 
   setPermissions(id: string, uid: string, entries: readonly DiskPermissionEntry[], restricted?: boolean): void {

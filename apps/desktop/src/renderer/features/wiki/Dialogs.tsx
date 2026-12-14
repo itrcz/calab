@@ -8,10 +8,10 @@ import { t, useLocale } from '../../i18n';
 import { fmt } from '../../lib/format';
 import { diffable, diffBlocks, type DiffBlock } from '../../lib/textDiff';
 import { docHandle } from '../../lib/wiki/docHandle';
-import { ancestorsOf, childKey, isInSubtree, TOP } from '../../lib/wiki/tree';
+import { ancestorsOf, canStructure, childKey, isInSubtree, TOP } from '../../lib/wiki/tree';
 import { copyPageLink, loadChildren, movePage, restoreVersion, wikiApi } from '../../services/wiki';
 import { wikiPageUrl } from '../../services/links';
-import { useSession } from '../../stores/session';
+import { myUserId, useSession } from '../../stores/session';
 import { toast } from '../../stores/toasts';
 import { useWiki } from '../../stores/wiki';
 import { useWikiUi, type WikiDialog } from '../../stores/wikiUi';
@@ -54,15 +54,27 @@ type ShareTab = 'access' | 'link';
 function ShareDialog({ pageId, tab: initial, onClose }: { pageId: string; tab: ShareTab; onClose: () => void }): ReactNode {
   useLocale();
   const page = useWiki((s) => s.pages[pageId]);
-  const [tab, setTab] = useState<ShareTab>(initial);
+  const guess = useWiki((s) => {
+    const p = s.pages[pageId];
+    return !!p && canStructure(p, myUserId());
+  });
+  const [picked, setTab] = useState<ShareTab>(initial);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => wikiApi.permissions(pageId), [pageId]);
-  const access = useTreeAccess(load, WIKI_TREE, (e) => {
-    toast.fail(e, t('wiki.err.access'));
-    onClose();
-  });
+  const access = useTreeAccess(
+    load,
+    WIKI_TREE,
+    (e) => {
+      toast.fail(e, t('treeAccess.loadFailed'));
+      onClose();
+    },
+    guess,
+  );
   if (!page) return null;
-  const { drafts, restricted } = access;
+  const { drafts, restricted, canManage } = access;
+  // CBF-309: a viewer reads «Доступ» only — «Ссылка» stays the owner's or WIKI_MANAGE's.
+  const tab: ShareTab = canManage ? picked : 'access';
+  const name = page.title || t('wiki.untitled');
   const save = (): void => {
     if (!drafts) return;
     setBusy(true);
@@ -89,9 +101,9 @@ function ShareDialog({ pageId, tab: initial, onClose }: { pageId: string; tab: S
       onClose={onClose}
       medium
       initialFocus="body"
-      title={t('wiki.shareTitle', { name: page.title || t('wiki.untitled') })}
+      title={canManage ? t('wiki.shareTitle', { name }) : t('treeAccess.title', { name })}
       footer={
-        tab === 'access' ? (
+        tab === 'access' && canManage ? (
           <>
             <Button variant="secondary" onClick={onClose}>
               {t('common.cancel')}
@@ -101,24 +113,26 @@ function ShareDialog({ pageId, tab: initial, onClose }: { pageId: string; tab: S
             </Button>
           </>
         ) : (
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" onClick={onClose} data-testid="wiki-share-close">
             {t('common.close')}
           </Button>
         )
       }
     >
-      <div className="flex min-h-[340px] flex-col gap-4" data-testid="wiki-share-dialog">
-        <Segmented<ShareTab>
-          value={tab}
-          label={t('wiki.share')}
-          fill
-          options={[
-            { value: 'access', label: t('wiki.access') },
-            { value: 'link', label: t('wiki.link') },
-          ]}
-          onChange={setTab}
-          testId="wiki-share-tabs"
-        />
+      <div className={cx('flex flex-col gap-4', canManage && 'min-h-[340px]')} data-testid="wiki-share-dialog">
+        {canManage ? (
+          <Segmented<ShareTab>
+            value={tab}
+            label={t('wiki.share')}
+            fill
+            options={[
+              { value: 'access', label: t('wiki.access') },
+              { value: 'link', label: t('wiki.link') },
+            ]}
+            onChange={setTab}
+            testId="wiki-share-tabs"
+          />
+        ) : null}
         {tab === 'access' ? (
           <TreeAccessEditor
             workspaceId={page.workspaceId}
@@ -126,7 +140,7 @@ function ShareDialog({ pageId, tab: initial, onClose }: { pageId: string; tab: S
             access={access}
             hint={t('wiki.restrictedHint')}
             hintOwner={t('wiki.restrictedHintOwner')}
-            itemName={page.title || t('wiki.untitled')}
+            itemName={name}
             onTakeOver={() => wikiApi.takeOver(pageId).then((r) => r.page && useWiki.getState().upsert(r.page))}
             inherited={t('wiki.accessInherited')}
             footer={t('wiki.accessFooter')}

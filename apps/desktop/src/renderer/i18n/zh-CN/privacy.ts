@@ -38,4 +38,16 @@ export const zhPrivacy: DictShape<typeof ruPrivacy> = {
   'temp.visSelectedHintOwner': '只有你、所选成员和空间所有者能看到此房间——管理员看不到',
   'boards.taskUnavailable': '任务不可用',
   'boards.boardUnavailable': '看板不可用',
+  // CBF-309: the read-only «Доступ» of a disk item, wiki page, canvas item.
+  'treeAccess.title': '“{name}”的访问权限',
+  'treeAccess.loadFailed': '无法加载访问权限',
+  'treeAccess.allHint': '空间成员按各自角色的权限查看',
+  'treeAccess.privateAbove': '上级已开启“仅限指定成员”——管理员看不到',
+  'treeAccess.whoPublic': '所有者、空间管理员和有权管理此板块的人可以更改访问权限',
+  'treeAccess.whoPrivate': '所有者可以更改访问权限',
+  'treeAccess.whoPrivateManage': '所有者和被授予“管理”的人可以更改访问权限',
+  'treeAccess.whoNamed': '可更改访问权限的人：{names}',
+  'treeAccess.whoNamedPublic': '可更改访问权限的人：{names}，以及空间管理员和有权管理此板块的人',
+  'treeAccess.whoNamedAbove': '可更改访问权限的人：{names}，以及在上级文件夹拥有“管理”的人',
+  'treeAccess.andMore': '{names} 等 {n} 人',
 };

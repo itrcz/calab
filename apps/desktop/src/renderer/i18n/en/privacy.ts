@@ -38,4 +38,16 @@ export const enPrivacy: DictShape<typeof ruPrivacy> = {
   'temp.visSelectedHintOwner': 'Only you, the people you pick and the workspace owner will see the room — not admins',
   'boards.taskUnavailable': 'Task unavailable',
   'boards.boardUnavailable': 'Board unavailable',
+  // CBF-309: the read-only «Доступ» of a disk item, wiki page, canvas item.
+  'treeAccess.title': 'Access to “{name}”',
+  'treeAccess.loadFailed': 'Couldn’t load access',
+  'treeAccess.allHint': 'Workspace members see it by their roles',
+  'treeAccess.privateAbove': '“Selected people only” is on above — admins don’t see it',
+  'treeAccess.whoPublic': 'Access is changed by the owner, workspace admins and people who manage the section',
+  'treeAccess.whoPrivate': 'Access is changed by the owner',
+  'treeAccess.whoPrivateManage': 'Access is changed by the owner and people given “Manage”',
+  'treeAccess.whoNamed': 'Who can change access: {names}',
+  'treeAccess.whoNamedPublic': 'Who can change access: {names}, plus workspace admins and people who manage the section',
+  'treeAccess.whoNamedAbove': 'Who can change access: {names}, plus people with “Manage” on a folder above',
+  'treeAccess.andMore': '{names} and {n} more',
 };

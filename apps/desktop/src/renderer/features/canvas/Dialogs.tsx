@@ -7,8 +7,9 @@ import { Button, MOD, Modal, Segmented, Spinner, cx } from '../../components/ui'
 import { t, useLocale } from '../../i18n';
 import { fmt } from '../../lib/format';
 import { canvasDocHandle, subscribeCanvasDocHandle } from '../../lib/canvas/docHandle';
-import { ancestorsOf, childKey, isInSubtree, mergeById, TOP } from '../../lib/canvas/tree';
+import { ancestorsOf, canStructure, childKey, isInSubtree, mergeById, TOP } from '../../lib/canvas/tree';
 import { canvasApi, loadChildren, moveItem, restoreVersion } from '../../services/canvas';
+import { myUserId } from '../../stores/session';
 import { toast } from '../../stores/toasts';
 import { useUi } from '../../stores/ui';
 import { useCanvas } from '../../stores/canvas';
@@ -54,16 +55,28 @@ function ShareDialog({ itemId, onClose }: { itemId: string; onClose: () => void 
   const item = useCanvas((s) => s.items[itemId]);
   // A private canvas: restricted itself or below a restricted folder (the server refuses a link then).
   const privateChain = useCanvas((s) => !!s.items[itemId]?.restricted || ancestorsOf(s.items, itemId).some((id) => !!s.items[id]?.restricted));
-  const [tab, setTab] = useState<ShareTab>('access');
+  const guess = useCanvas((s) => {
+    const i = s.items[itemId];
+    return !!i && canStructure(i, myUserId());
+  });
+  const [picked, setTab] = useState<ShareTab>('access');
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => canvasApi.permissions(itemId), [itemId]);
-  const access = useTreeAccess(load, CANVAS_TREE, (e) => {
-    toast.fail(e, t('canvas.err.access'));
-    onClose();
-  });
+  const access = useTreeAccess(
+    load,
+    CANVAS_TREE,
+    (e) => {
+      toast.fail(e, t('treeAccess.loadFailed'));
+      onClose();
+    },
+    guess,
+  );
   if (!item) return null;
+  const { drafts, restricted, canManage } = access;
+  // CBF-309: a viewer reads «Доступ» only — «Ссылка» stays the owner's or CANVAS_MANAGE's.
   const isCanvas = item.kind === CanvasItemKind.CANVAS;
-  const { drafts, restricted } = access;
+  const tabs = isCanvas && canManage;
+  const tab: ShareTab = tabs ? picked : 'access';
   const save = (): void => {
     if (!drafts) return;
     setBusy(true);
@@ -107,7 +120,7 @@ function ShareDialog({ itemId, onClose }: { itemId: string; onClose: () => void 
       initialFocus="body"
       title={t('canvas.shareTitle', { name: item.name || t('canvas.untitled') })}
       footer={
-        tab === 'access' ? (
+        tab === 'access' && canManage ? (
           <>
             {sendBtn}
             <Button variant="secondary" onClick={onClose}>
@@ -120,16 +133,16 @@ function ShareDialog({ itemId, onClose }: { itemId: string; onClose: () => void 
         ) : (
           <>
             {sendBtn}
-            <Button variant="secondary" onClick={onClose}>
+            <Button variant="secondary" onClick={onClose} data-testid="canvas-share-close">
               {t('common.close')}
             </Button>
           </>
         )
       }
     >
-      {/* A canvas keeps one height across its two tabs (no jump); a folder has one tab and fits its list. */}
-      <div className={cx('flex flex-col gap-4', isCanvas && 'min-h-[300px]')} data-testid="canvas-share-dialog">
-        {isCanvas ? (
+      {/* A canvas keeps one height across its two tabs (no jump); a folder and a read view have one and fit the list. */}
+      <div className={cx('flex flex-col gap-4', tabs && 'min-h-[300px]')} data-testid="canvas-share-dialog">
+        {tabs ? (
           <Segmented<ShareTab>
             value={tab}
             label={t('canvasShare.tabs')}
@@ -142,7 +155,7 @@ function ShareDialog({ itemId, onClose }: { itemId: string; onClose: () => void 
             testId="canvas-share-tabs"
           />
         ) : null}
-        {tab === 'link' && isCanvas ? (
+        {tab === 'link' ? (
           <LinkPanel itemId={itemId} restricted={privateChain} />
         ) : (
           <TreeAccessEditor
