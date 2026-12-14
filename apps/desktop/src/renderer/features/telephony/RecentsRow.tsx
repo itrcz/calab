@@ -20,7 +20,7 @@ import { memberName, useWorkspaces } from '../../stores/workspaces';
 import { useShallow } from 'zustand/react/shallow';
 import { menuBox, menuItem } from '../shell/menu';
 import { formatDuration, useNow } from '../shell/voiceFormat';
-import { useMayManageTelephony, usePlaceCalls } from './access';
+import { useMayWatchLive, usePlaceCalls } from './access';
 import { callBack, copyNumber, internalPeer, openCallDetail, openOrAddContact, writeTo } from './actions';
 import { gridTemplate, type JournalLayout } from './journalColumns';
 import { toggleRecording } from './RecordingPlayer';
@@ -334,7 +334,7 @@ function LiveTimer({ since, className = 'text-caption' }: { since: number; class
   );
 }
 
-/** A live call's step: the exchange's own (ADR-0128) for MANAGE_INTEGRATIONS, else what the call says. */
+/** A live call's step: the exchange's own (ADR-0128) for those who watch the live calls, else what the call says. */
 function LiveStep({ e, ws }: { e: SipJournalEntry; ws: string }): ReactNode {
   return <>{liveText(ws, e, useLiveStep(e, ws))}</>;
 }
@@ -361,14 +361,14 @@ function LiveStateWord({ e, ws }: { e: SipJournalEntry; ws: string }): ReactNode
   return <>{liveStateLabel(liveParts(ws, e, step).state)}</>;
 }
 
-/** The exchange's step of a live call (ADR-0128, MANAGE_INTEGRATIONS only; the shared «Сейчас» query). */
+/** The exchange's step of a live call (ADR-0128 as amended by CBF-314 R3: who watches the live calls; the shared «Сейчас» query). */
 function useLiveStep(e: SipJournalEntry, ws: string): { step: SipActiveStep; name: string } | null {
-  const manage = useMayManageTelephony(ws);
+  const watches = useMayWatchLive(ws);
   const id = e.call?.id ?? '';
   const q = useQuery({
     queryKey: activeCallsKey(ws),
     queryFn: ({ signal }) => api.sip.activeCalls(ws, signal),
-    enabled: manage,
+    enabled: watches,
     select: (d) => {
       const a = d.calls.find((c) => c.call?.id === id);
       return a ? `${a.step}|${a.stepName}` : '';

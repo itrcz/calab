@@ -1,4 +1,4 @@
-import { Phone, PhoneMissed, PhoneOff, Radio, SearchX } from 'lucide-react';
+import { Phone, PhoneMissed, PhoneOff, SearchX } from 'lucide-react';
 import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode, type RefObject } from 'react';
 import { GroupedVirtuoso, type GroupedVirtuosoHandle } from 'react-virtuoso';
 import { Bar } from '../../components/Bar';
@@ -8,7 +8,7 @@ import { usePageVisible } from '../../lib/pageVisible';
 import { dropJournal, loadJournal, loadMoreJournal, markJournalSeen } from '../../services/sipJournal';
 import { groupIds, liveKey, queryDigits, useSipJournal } from '../../stores/sipJournal';
 import { myUserId } from '../../stores/session';
-import { DEFAULT_FILTER, useTelephonyUi, type JournalFilter } from '../../stores/telephonyUi';
+import { useTelephonyUi, type JournalFilter } from '../../stores/telephonyUi';
 import { GROUP_LABEL } from '../shell/ColumnHeader';
 import { callBack } from './actions';
 import { gridTemplate, journalColumns, journalLayout, RIGHT_ALIGNED, stepCursor, type JournalColumn, type JournalLayout } from './journalColumns';
@@ -35,12 +35,6 @@ export function Recents({ workspaceId, floating = false }: { workspaceId: string
 
 /** A changed search waits this long before the request (typing a number digit by digit). */
 const SEARCH_DEBOUNCE_MS = 300;
-
-/**
- * The filters of «Сейчас» (ADR-0193; the board comes with R3 of CBF-314): today's calls of the
- * workspace (`VIEW_JOURNALS`), else mine — the live ones of them are the page.
- */
-export const liveFilter = (all: boolean): JournalFilter => ({ ...DEFAULT_FILTER, scope: all ? 'all' : 'mine', period: 'today' });
 
 /**
  * The list's layout by its own width (journalColumns): a state that changes only when the width
@@ -70,31 +64,26 @@ function useJournalLayout(ref: RefObject<HTMLElement | null>, on: boolean): Jour
  * the list's width; the keyboard: ↑/↓ move the cursor (the open detail follows it), Enter opens
  * the detail, ⌘Enter calls, «/» goes to the search (Esc closes the detail — CallDetailPanel).
  *
- * `live` (ADR-0193, the «Сейчас» page): the same list loaded with `live` filters shows only the
- * calls going on now, without headers. In «Звонки» the «Сейчас» group keeps only my own live
- * calls; the others' are in their day — the «Сейчас» page is where they are watched.
+ * The «Сейчас» group keeps only my own live calls; the others' are in their day — the «Сейчас»
+ * page (live/LivePage, CBF-314 R3) is where they are watched.
  */
-export function JournalList({ ws, phone, header, live: liveFilters }: { ws: string; phone: boolean; header?: ReactNode; live?: JournalFilter }): ReactNode {
+export function JournalList({ ws, phone, header }: { ws: string; phone: boolean; header?: ReactNode }): ReactNode {
   useLocale();
-  const journal = useTelephonyUi((s) => s.filter);
-  const filter = liveFilters ?? journal;
+  const filter = useTelephonyUi((s) => s.filter);
   const qKey = filter.q.trim();
-  const mode = liveFilters ? 'live' : 'calls';
   useEffect(() => {
-    const f = (): JournalFilter => liveFilters ?? useTelephonyUi.getState().filter;
+    const f = (): JournalFilter => useTelephonyUi.getState().filter;
     if (!qKey) {
       loadJournal(ws, f());
       return;
     }
     const timer = window.setTimeout(() => loadJournal(ws, f()), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-    // liveFilters: its fields are the deps (a new object per render of the page must not reload).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ws, filter.segment, filter.direction, filter.scope, filter.period, qKey]);
   useEffect(() => () => dropJournal(), []);
 
   // «Звонки» looked at: the missed badge goes (ADR-0137 §1 sip_seen_at), also when a new one comes in meanwhile.
-  const missed = useSipJournal((s) => (mode === 'calls' ? (s.missed[ws] ?? 0) : 0));
+  const missed = useSipJournal((s) => s.missed[ws] ?? 0);
   const visible = usePageVisible();
   useEffect(() => {
     if (missed > 0 && visible) markJournalSeen(ws);
@@ -107,12 +96,11 @@ export function JournalList({ ws, phone, header, live: liveFilters }: { ws: stri
   const groups = useMemo(() => {
     const entries = useSipJournal.getState().entries;
     const set = new Set(live ? live.split(',') : []);
-    if (mode === 'live') return [{ key: 'now' as const, ids: (ids ?? []).filter((id) => set.has(id)) }].filter((g) => g.ids.length > 0);
     // «Звонки»: only my live calls stay on top; somebody else's goes into its day.
     const me = myUserId();
     const mine = new Set([...set].filter((id) => entries[id]?.parties.some((p) => p.userId === me)));
     return groupIds(ids ?? [], mine, entries);
-  }, [ids, live, mode]);
+  }, [ids, live]);
   const flat = useMemo(() => groups.flatMap((g) => g.ids), [groups]);
   const counts = useMemo(() => groups.map((g) => g.ids.length), [groups]);
   // GroupedVirtuoso keys by the absolute index (group headers counted): a row keeps its fiber by
@@ -126,10 +114,9 @@ export function JournalList({ ws, phone, header, live: liveFilters }: { ws: stri
   useJournalKeys(ws, !phone, flat, list);
 
   const empty = flat.length === 0;
-  // «Сейчас»: the live calls are on the first page (today's, newest first) — no more pages, no skeleton flash of a long list.
   const body = useMemo(
-    () => (status === 'error' ? <ErrorState ws={ws} filter={liveFilters} /> : status === 'loading' && empty ? <Skeleton phone={phone} /> : empty ? mode === 'live' ? <LiveEmpty /> : <EmptyState phone={phone} /> : null),
-    [status, empty, phone, ws, mode, liveFilters],
+    () => (status === 'error' ? <ErrorState ws={ws} /> : status === 'loading' && empty ? <Skeleton phone={phone} /> : empty ? <EmptyState phone={phone} /> : null),
+    [status, empty, phone, ws],
   );
 
   // One scroller in every state: the phone's search pill lives in its header, so it must never
@@ -150,10 +137,10 @@ export function JournalList({ ws, phone, header, live: liveFilters }: { ws: stri
         aria-label={phone ? undefined : t('tel.table')}
         context={context}
         groupCounts={body ? EMPTY : counts}
-        groupContent={(i) => (mode === 'live' ? <div className="h-1" aria-hidden /> : <GroupHeader group={groups[i]?.key ?? 'now'} phone={phone} />)}
+        groupContent={(i) => <GroupHeader group={groups[i]?.key ?? 'now'} phone={phone} />}
         itemContent={(i) => <RecentsRow id={flat[i] ?? ''} ws={ws} phone={phone} layout={layout} />}
         computeItemKey={(i) => keys[i] ?? i}
-        endReached={mode === 'live' ? undefined : endReached}
+        endReached={endReached}
         increaseViewportBy={{ top: 200, bottom: 400 }}
         components={components}
       />
@@ -333,24 +320,11 @@ function EmptyState({ phone }: { phone: boolean }): ReactNode {
   );
 }
 
-/** «Сейчас» with nobody on the line: the place does not jump, the empty state answers «кто-нибудь говорит?». */
-function LiveEmpty(): ReactNode {
-  return (
-    <div className="flex flex-col items-center gap-2 px-6 pb-8 pt-16 text-center" data-testid="tel-live-empty">
-      <span className="grid size-14 place-items-center rounded-full bg-[var(--color-fill)] text-muted" aria-hidden>
-        <Radio className="size-7" strokeWidth={1.5} />
-      </span>
-      <p className="mt-1 text-headline font-semibold text-fg">{t('tel.live.empty')}</p>
-      <p className="max-w-xs text-body text-muted">{t('tel.live.emptyHint')}</p>
-    </div>
-  );
-}
-
-function ErrorState({ ws, filter }: { ws: string; filter: JournalFilter | undefined }): ReactNode {
+function ErrorState({ ws }: { ws: string }): ReactNode {
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3" role="alert" data-testid="tel-error">
       <span className="text-body text-danger-text">{t('tel.loadFailed')}</span>
-      <Button variant="secondary" size="sm" onClick={() => loadJournal(ws, filter ?? useTelephonyUi.getState().filter, true)}>
+      <Button variant="secondary" size="sm" onClick={() => loadJournal(ws, useTelephonyUi.getState().filter, true)}>
         {t('common.retry')}
       </Button>
     </div>
