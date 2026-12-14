@@ -701,7 +701,7 @@ import { conversationFixtures, readableRemarks, searchConversations, type MockCo
 import { checkContact, exportCsv, importCsv, listContacts, makeContact, numberOwner } from './mock-contacts';
 import { asEnum } from '../src/renderer/lib/enums';
 import { normalizeContactNumber } from '../src/renderer/lib/phoneNumber';
-import { MOCK_SIP_RATE_NUMBER, MOCK_SIP_REFUSED_HOST, MOCK_SIP_UNREACHABLE_HOST, defaultSipSettings, isLiveSipStatus, normalizeCallee, numberAllowed, sipSettingsError } from './mock-sip';
+import { MOCK_SIP_RATE_NUMBER, MOCK_SIP_REFUSED_HOST, MOCK_SIP_UNREACHABLE_HOST, defaultSipSettings, isLiveSipStatus, maskSipNumber, normalizeCallee, numberAllowed, sipSettingsError } from './mock-sip';
 import {
   ACTIVE_BEFORE_MS,
   DEFAULT_WORK_HOURS,
@@ -949,11 +949,14 @@ export interface MockServer {
    */
   ringSipInbound(toUserId: string, number: string, via: string): SipCall;
   /**
-   * ADR-0128: live calls of «Команда Calab» for «Активные звонки» — inbound in «Главное меню»,
-   * inbound ringing «Отдел продаж» (Борис, Вера), inbound answered by Вера, outbound talking in
-   * «Созвон» → SIP_CALLS_CHANGED.
+   * ADR-0128: live calls of «Команда Calab» for «Сейчас» — inbound in «Главное меню» (Анна Петрова's
+   * number), inbound ringing «Отдел продаж» (Борис, Вера), inbound from the long-named contact
+   * answered by Вера, outbound talking in «Созвон» → SIP_CALLS_CHANGED; `empty` — every live call
+   * ends instead.
    */
-  seedSipActiveCalls(): void;
+  seedSipActiveCalls(opts?: { empty?: boolean }): void;
+  /** CBF-314 R3: GET …/sip/calls answers as to a reader without VIEW_JOURNALS (numbers masked, no names). */
+  setSipLiveMasked(on: boolean): void;
   /**
    * ADR-0137 «Недавние»: the call journal of «Команда Calab» (mock-journal.ts seedJournal, around
    * the visual tests' NOW or `base`) with telephony on (seedSipExchange first); `empty` — none.
@@ -1205,7 +1208,8 @@ export async function startMockServer(opts: MockServerOptions = {}): Promise<Moc
     seedSipSchedule: () => impl.seedSipSchedule(),
     holdSipPrompt: () => impl.holdSipPrompt(),
     ringSipInbound: (to, number, via) => impl.ringSipInbound(to, number, via),
-    seedSipActiveCalls: () => impl.seedSipActiveCalls(),
+    seedSipActiveCalls: (o) => impl.seedSipActiveCalls(o),
+    setSipLiveMasked: (on) => impl.setSipLiveMasked(on),
     seedSipJournal: (o) => impl.seedSipJournal(o),
     holdSipJournal: () => impl.holdSipJournal(),
     advanceSipJournal: (id, by) => impl.advanceSipJournal(id, by),
@@ -7509,12 +7513,23 @@ class MockImpl {
   }
 
   /**
-   * «Активные звонки» (ADR-0128): an inbound call in «Главное меню», one ringing «Отдел продаж»
-   * (Борис, Вера), one Вера answered 2 min ago and an outbound one talking in «Созвон» →
-   * SIP_CALLS_CHANGED.
+   * «Сейчас» (ADR-0128): an inbound call in «Главное меню», one ringing «Отдел продаж» (Борис, Вера),
+   * one Вера answered 2 min ago and an outbound one talking in «Созвон» → SIP_CALLS_CHANGED;
+   * `empty` — the live calls end (one SIP_CALLS_CHANGED).
    */
-  seedSipActiveCalls(): void {
+  seedSipActiveCalls(opts: { empty?: boolean } = {}): void {
     const ws = IDS.workspaces.main;
+    this.sipLiveMasked = false;
+    if (opts.empty) {
+      for (const c of this.state.sipCalls.values()) {
+        if (c.workspaceId !== ws || !isLiveSipStatus(c.status)) continue;
+        c.status = SipCallStatus.ENDED;
+        c.reason = 'remote';
+        c.endedAt = timestampFromMs(Date.now());
+      }
+      this.toWorkspace(ws, { event: { case: 'sipCallsChanged', value: { workspaceId: ws } } });
+      return;
+    }
     const inbound = (number: string, agoMs: number, extra: Partial<SipCall>): void => {
       const id = nextId(this.state, 'file');
       this.state.sipCalls.set(
@@ -7533,8 +7548,15 @@ class MockImpl {
     };
     inbound('+79161234567', 8_000, { route: 'menu', via: 'Главное меню' });
     inbound('+79035550142', 21_000, { route: 'group', via: 'Отдел продаж', ringingUserIds: [IDS.users.boris, IDS.users.vera] });
-    inbound('+74957001122', 134_000, { status: SipCallStatus.ACTIVE, answeredBy: IDS.users.vera, answeredAt: timestampFromMs(Date.now() - 120_000), route: 'ext' });
+    inbound('+78123334455', 134_000, { status: SipCallStatus.ACTIVE, answeredBy: IDS.users.vera, answeredAt: timestampFromMs(Date.now() - 120_000), route: 'ext' });
     this.placeSipCall(IDS.rooms.call, IDS.users.anna, '+79262223344', SipCallStatus.ACTIVE, 300_000);
+  }
+
+  private sipLiveMasked = false;
+
+  setSipLiveMasked(on: boolean): void {
+    this.sipLiveMasked = on;
+    this.toWorkspace(IDS.workspaces.main, { event: { case: 'sipCallsChanged', value: { workspaceId: IDS.workspaces.main } } });
   }
 
   placeSipCall(roomId: string, byUserId: string, number: string, status = SipCallStatus.DIALING, answeredAgoMs?: number, extension = ''): string {
@@ -8100,18 +8122,29 @@ class MockImpl {
       sendMsg(c.res, 200, TestSipResponseSchema, { ok, message, sipStatus: 0 });
     });
 
-    // ADR-0128: the live calls with their step (sip/active.go). The mock keeps the step in the
-    // call's `route` («menu» / «group» / «ext») and its name in `via`.
+    // ADR-0128 (CBF-314 R3): the live calls with their step (sip/active.go) — MANAGE_INTEGRATIONS or
+    // VIEW_JOURNALS, never a guest; the number whole and the caller ID with VIEW_JOURNALS, else
+    // masked (setSipLiveMasked forces the masked answer). The mock keeps the step in the call's
+    // `route` («menu» / «group» / «ext») and its name in `via`.
     this.route('GET', '/api/workspaces/:id/sip/calls', (c) => {
-      const { wsId } = this.sipAdmin(c);
+      const me = this.uid(c);
+      const { ws, m } = this.workspaceFor(c.params[0] ?? '', me);
+      const perms = workspacePermissions(this.memberRoles(m));
+      if (m.role === WorkspaceRole.GUEST || !(has(perms, PERMISSION_BITS.MANAGE_INTEGRATIONS) || has(perms, PERMISSION_BITS.VIEW_JOURNALS))) {
+        throw forbidden('MANAGE_INTEGRATIONS or VIEW_JOURNALS required');
+      }
+      const full = has(perms, PERMISSION_BITS.VIEW_JOURNALS) && !this.sipLiveMasked;
       const calls = [...this.state.sipCalls.values()]
-        .filter((x) => x.workspaceId === wsId && isLiveSipStatus(x.status))
+        .filter((x) => x.workspaceId === ws.id && isLiveSipStatus(x.status))
         .map((x) => {
           const call = clone(SipCallSchema, x);
-          if (x.status === SipCallStatus.ACTIVE) return { call, step: SipActiveStep.CONNECTED };
-          if (x.direction === SipCallDirection.OUT) return { call, step: SipActiveStep.DIALING };
-          if (x.route === 'menu') return { call, step: SipActiveStep.MENU, stepName: x.via };
-          return { call, step: SipActiveStep.RINGING, stepName: x.route === 'group' ? x.via : '' };
+          if (full && (call.direction === SipCallDirection.IN || call.origin === SipCallOrigin.PERSONAL)) Object.assign(call, this.callerIdOf(ws.id, call.number));
+          if (!full) Object.assign(call, { number: maskSipNumber(call.number), participantIdentity: '', providerCallId: '', callerName: '', callerCompany: '', contactId: '', callerUserId: '' });
+          const base = { call, numberMasked: !full };
+          if (x.status === SipCallStatus.ACTIVE) return { ...base, step: SipActiveStep.CONNECTED };
+          if (x.direction === SipCallDirection.OUT) return { ...base, step: SipActiveStep.DIALING };
+          if (x.route === 'menu') return { ...base, step: SipActiveStep.MENU, stepName: x.via };
+          return { ...base, step: SipActiveStep.RINGING, stepName: x.route === 'group' ? x.via : '' };
         });
       sendMsg(c.res, 200, ListSipActiveCallsResponseSchema, { calls });
     });

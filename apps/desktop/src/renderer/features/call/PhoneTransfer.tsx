@@ -85,8 +85,12 @@ function memberTargets(members: Record<string, WorkspaceMember> | undefined, ext
   return memberItems(list, { decorate: (m) => ({ note: numberOf.get(m.user?.id ?? '') ?? '' }) }).map((it) => (it.note ? { ...it, search: [...it.search, it.note] } : it));
 }
 
-/** The picker over its trigger: who to transfer the call to. */
-function TransferPicker({
+/**
+ * The picker over its trigger: who to transfer the call to. My own answered call by default;
+ * «Сейчас» (CBF-314 R3) passes `onTransfer` for somebody else's call (MANAGE_INTEGRATIONS) and
+ * `exclude` — the colleague on it, not me.
+ */
+export function TransferPicker({
   callId,
   workspaceId,
   open,
@@ -94,9 +98,13 @@ function TransferPicker({
   side,
   align,
   onPending,
+  onTransfer,
+  exclude,
   children,
 }: {
   onPending?: (pending: boolean) => void;
+  onTransfer?: (to: TransferTarget) => Promise<unknown>;
+  exclude?: string;
   callId: string;
   workspaceId: string;
   open: boolean;
@@ -116,7 +124,7 @@ function TransferPicker({
   const members = useWorkspaces((s) => (open ? s.byId[workspaceId]?.members : undefined));
   const exts = useQuery({ queryKey: extensionsKey(workspaceId), queryFn: () => api.sip.extensions(workspaceId), enabled: open && !!workspaceId, staleTime: 60_000 });
   const list = exts.data?.extensions ?? NO_EXTS;
-  const people = useMemo(() => memberTargets(members, list, myUserId()), [members, list]);
+  const people = useMemo(() => memberTargets(members, list, exclude ?? myUserId()), [members, list, exclude]);
   const groups = useMemo(
     (): GroupItem[] =>
       list
@@ -137,7 +145,7 @@ function TransferPicker({
     const to: TransferTarget = it.kind === 'member' ? { userId: it.userId } : it.kind === 'group' ? { extensionId: it.extensionId } : { number: it.number };
     onOpenChange(false);
     onPending?.(true);
-    void transferInbound(callId, to).finally(() => onPending?.(false));
+    void (onTransfer ? onTransfer(to) : transferInbound(callId, to)).finally(() => onPending?.(false));
   };
   return (
     <PickerPopover<TransferItem>

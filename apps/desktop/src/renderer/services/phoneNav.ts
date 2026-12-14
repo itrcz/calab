@@ -163,6 +163,7 @@ function closeFlag(s: PhoneScreen, next: PhoneScreen | undefined): void {
     case 'telSettings':
     case 'telContact':
     case 'telDial':
+    case 'telLive':
       break;
     case 'telContactEdit':
       // The form's prefill goes with its screen.

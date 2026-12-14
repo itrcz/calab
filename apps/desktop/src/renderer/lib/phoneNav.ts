@@ -109,6 +109,8 @@ export type PhoneScreen =
   | { kind: 'telContactEdit'; contactId: string }
   /** «Набор»: the dial pad (the FAB). */
   | { kind: 'telDial' }
+  /** «Сейчас» (CBF-314 R3): the board of live calls, from «Звонки» → «Сейчас: N»; the workspace is the open one. */
+  | { kind: 'telLive' }
   /**
    * «Телефония → Настройки» (ADR-0137 §7, T5): `page` 'list' = the drill-down list, a settings page
    * id (features/telephony/settings/pages.ts), or a form: 'ext:<id>' / 'group:<id>' / 'menu:<id>' ('new' = a new one).
@@ -182,6 +184,7 @@ export function sameScreen(a: PhoneScreen, b: PhoneScreen): boolean {
     case 'telContactEdit':
       return a.contactId === (b as typeof a).contactId;
     case 'telDial':
+    case 'telLive':
       return true;
     case 'search':
     case 'findTime':

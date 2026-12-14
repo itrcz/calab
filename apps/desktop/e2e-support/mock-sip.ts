@@ -47,3 +47,16 @@ export function sipSettingsError(b: { enabled: boolean; host: string; callerId: 
 }
 
 export const isLiveSipStatus = (s: SipCallStatus): boolean => s === SipCallStatus.DIALING || s === SipCallStatus.RINGING || s === SipCallStatus.ACTIVE;
+
+/**
+ * The server's mask for a reader without VIEW_JOURNALS (sip/active.go maskNumber): the country and
+ * operator code and the last two digits stay («+7916*****67»); anything else, or too short, starred whole.
+ */
+export function maskSipNumber(n: string): string {
+  if (!/^\+?\d+$/.test(n)) return '*'.repeat(Array.from(n).length);
+  const digits = n.replace(/\D/g, '').length;
+  if (digits < 7) return '*'.repeat(n.length);
+  const keepHead = Math.min(4, digits - 5);
+  let i = 0;
+  return n.replace(/\d/g, (d) => (i++ < keepHead || i > digits - 2 ? d : '*'));
+}

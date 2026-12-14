@@ -11,7 +11,7 @@ import { dialableNumber } from './call/callMatches';
  * (the query is a whole number the trunk can dial — never a short one, PLACE_CALLS), «Позвонить: <коллега> · вн. 101» (the query is exactly a
  * colleague's internal number — the app's own call), «Позвонить…» (the query reads as «позвонить»:
  * the column's field takes the focus; desktop) and the pages «Телефония: Сотрудники» /
- * «Телефония: Сейчас» (MANAGE_INTEGRATIONS; desktop). Pure: the caller checks that the section is
+ * «Телефония: Сейчас» (MANAGE_INTEGRATIONS or VIEW_JOURNALS; desktop). Pure: the caller checks that the section is
  * mine and passes the rights.
  */
 
@@ -29,7 +29,8 @@ export interface TelQuickInput {
   needle: string;
   phone: boolean;
   connected: boolean;
-  manage: boolean;
+  /** Watches the live calls (MANAGE_INTEGRATIONS or VIEW_JOURNALS): «Телефония: Сейчас». */
+  live: boolean;
   place: boolean;
   members: readonly WorkspaceMember[];
   /** Whom I may call (canCallNow). */
@@ -61,6 +62,6 @@ export function telQuickItems(i: TelQuickInput): TelQuickItem[] {
   if (hits(words(t('tel.qsCallWords')), i.needle)) out.push({ id: 't-focus', name: t('tel.qs.callField'), act: { focus: true } });
   const section = hits([t('tel.section').toLowerCase(), ...words(t('tel.qsWords'))], i.needle);
   if (section || hits([t('tel.people').toLowerCase(), ...words(t('tel.qsPeopleWords'))], i.needle)) out.push({ id: 't-people', name: t('tel.qs.page', { page: t('tel.people') }), act: { page: 'people' } });
-  if (i.manage && (section || (i.needle.length >= 3 && t('tel.now').toLowerCase().startsWith(i.needle)))) out.push({ id: 't-now', name: t('tel.qs.page', { page: t('tel.now') }), act: { page: 'now' } });
+  if (i.live && (section || (i.needle.length >= 3 && t('tel.now').toLowerCase().startsWith(i.needle)))) out.push({ id: 't-now', name: t('tel.qs.page', { page: t('tel.now') }), act: { page: 'now' } });
   return out;
 }

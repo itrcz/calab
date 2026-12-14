@@ -24,6 +24,9 @@ describe('«Телефония» pages (ADR-0193)', () => {
     expect(sectionPage('settings', true, false)).toBe('calls');
     expect(sectionPage('now', true, true)).toBe('now');
     expect(sectionPage('people', true, false)).toBe('people');
+    // CBF-314 R3: «Сейчас» for VIEW_JOURNALS without MANAGE_INTEGRATIONS; the settings still not.
+    expect(sectionPage('now', true, false, true)).toBe('now');
+    expect(sectionPage('settings', true, false, true)).toBe('calls');
   });
 
   it('a focus request of the «Позвонить» field counts up and carries the text', () => {

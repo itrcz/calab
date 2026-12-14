@@ -12,7 +12,7 @@ import { translitIncludes } from '../../lib/mentions';
 import { parseQuery } from '../../lib/memberSearch';
 import { matchMember } from '../people/memberPickItems';
 import { voice } from '../../services/voice';
-import { can, isOwnerRoles, roomPerms, workspacePerms } from '../../lib/permissions';
+import { can, isOwnerRoles, roomPerms } from '../../lib/permissions';
 import { joinOutcome } from '../../lib/voiceEntry';
 import { useSession } from '../../stores/session';
 import { toast } from '../../stores/toasts';
@@ -42,7 +42,7 @@ import { HitIcon, HitTitle, hitPlace, sectionTitle, totalText } from '../search/
 import { openHit, openHitInTab, openMessage } from '../../services/searchNav';
 import type { TabClickEvent } from '../../services/taskTab';
 import { useSearchPanel } from '../../stores/searchPanel';
-import { placeCallsNow, telephonyVisibleNow } from '../telephony/access';
+import { mayWatchLiveNow, placeCallsNow, telephonyVisibleNow } from '../telephony/access';
 import { telQuickItems, type TelQuickAct } from '../telephony/quickActions';
 import { useTelephonyUi } from '../../stores/telephonyUi';
 import { placePersonalCall } from '../../services/sipOutbound';
@@ -177,7 +177,7 @@ export function QuickSwitcher({ onClose, initialQuery = '' }: { onClose: () => v
       needle,
       phone: useUi.getState().phone.on,
       connected: !!entry?.ws.sipEnabled,
-      manage: can(workspacePerms(rolesOf(entry, me)), 'MANAGE_INTEGRATIONS'),
+      live: mayWatchLiveNow(activeWs),
       place: placeCallsNow(activeWs),
       members: Object.values(entry?.members ?? {}),
       callable: (u) => canCallNow(u, activeWs),

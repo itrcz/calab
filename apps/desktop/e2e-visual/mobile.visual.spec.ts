@@ -3039,7 +3039,21 @@ async function phoneRecents(page: Page): Promise<void> {
   await expect(root.getByTestId('tel-row').filter({ hasText: '+7 495 765-43-21' }).getByTestId('tel-row-outcome')).toHaveText('Пропущен · ждал 1:15 · Отдел продаж');
   await expect(root.getByTestId('tel-row').filter({ hasText: 'Анна Петрова' }).getByTestId('tel-row-outcome')).toHaveText('Принят · Борис Петров · 6:24');
   await expect(root.getByTestId('tel-row').filter({ hasText: 'ООО Лютик' }).getByTestId('tel-row-outcome')).toHaveText('Вы · 2:03');
+  // CBF-314 R3: «Сейчас: 4 звонка ›» over the chips (MANAGE_INTEGRATIONS or VIEW_JOURNALS).
+  await expect(root.getByTestId('tel-live-entry')).toContainText('Сейчас: 4 звонка');
   await checkpoint(page, 'm-tel-recents');
+  // → the board: two lines a row, the timer on the right; a tap — the card of actions.
+  await root.getByTestId('tel-live-entry').tap();
+  const live = page.getByTestId('tel-live');
+  await expect(live.getByTestId('tel-live-row')).toHaveCount(4);
+  await expect(live.getByTestId('tel-live-group-waiting')).toContainText('Ждут ответа');
+  await expectNoFieldFocus(page, 'telephony live');
+  await checkpoint(page, 'm-tel-live');
+  await live.getByTestId('tel-live-row').filter({ hasText: 'Константин' }).getByTestId('tel-live-tap').tap();
+  await expect(page.getByTestId('tel-live-hangup')).toBeVisible();
+  await expectMenuCard(page, 'm-tel-live-actions', true);
+  await page.getByTestId('phone-back').tap();
+  await expect(root.getByTestId('tel-live-entry')).toBeVisible();
   const segment = (name: string): Locator => root.getByTestId(name === 'Пропущенные' ? 'tel-chip-seg-missed' : 'tel-chip-seg-all');
 
   // «Пропущенные»: the six static rows while the page loads, then the two missed calls.
@@ -3399,6 +3413,8 @@ test('m-telephony-recents', async ({ page }) => {
   await signedIn(page);
   mock.seedSipExchange();
   mock.seedSipJournal();
+  mock.seedSipContacts();
+  mock.seedSipActiveCalls();
   await phoneRecents(page);
   mock.seedSipJournal();
   mock.seedSipContacts();

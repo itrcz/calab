@@ -43,10 +43,27 @@ export function useMayReadAll(ws: string): boolean {
   return useWorkspaces((s) => rights(s.byId[ws], me).viewJournals);
 }
 
-/** The live calls' steps of everyone (ADR-0128): MANAGE_INTEGRATIONS. */
+/** The station's settings, others' live calls' transfer and end (ADR-0128): MANAGE_INTEGRATIONS. */
 export function useMayManageTelephony(ws: string): boolean {
   const me = useSession((s) => s.me?.user?.id ?? '');
   return useWorkspaces((s) => rights(s.byId[ws], me).manage);
+}
+
+/**
+ * «Сейчас» — the live calls of the workspace (ADR-0128 as amended by CBF-314 R3): as the server's
+ * GET …/sip/calls and SIP_CALLS_CHANGED — MANAGE_INTEGRATIONS or VIEW_JOURNALS, never a guest (the
+ * section itself is never a guest's). Without VIEW_JOURNALS the server masks the numbers.
+ */
+const watchesLive = (r: { visible: boolean; viewJournals: boolean; manage: boolean }): boolean => r.visible && (r.manage || r.viewJournals);
+
+export function useMayWatchLive(ws: string): boolean {
+  const me = useSession((s) => s.me?.user?.id ?? '');
+  return useWorkspaces((s) => watchesLive(rights(s.byId[ws], me)));
+}
+
+/** Outside React (⌘K). */
+export function mayWatchLiveNow(ws: string): boolean {
+  return watchesLive(rights(useWorkspaces.getState().byId[ws], myUserId()));
 }
 
 /** Telephony is connected (Workspace.sip_enabled): the journal and calling make sense; else the administrator sets it up. */

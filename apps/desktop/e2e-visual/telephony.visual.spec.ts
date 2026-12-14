@@ -601,6 +601,38 @@ test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
   await expect(nav.getByTestId('tel-live-count')).toHaveText(/^\d+$/);
   if (DARK(theme)) await checkpoint(shot, 'telephony-column');
 
+  // CBF-314 R3 «Сейчас»: the board — «Ждут ответа» (the group ringing Борис and Вера, Анна Петрова in
+  // the main menu) over «Разговаривают» (the long-named contact with Вера, the room's call), each with
+  // its timer; at 960 «Перевести» is in «⋯». Dark: the row's menu, the masked board of a reader
+  // without VIEW_JOURNALS, the empty board (the count goes, the page stays).
+  await nav.getByTestId('tel-nav-now').click();
+  const board = win.getByTestId('tel-live');
+  await expect(board.getByTestId('tel-live-group-waiting').getByTestId('tel-live-row')).toHaveCount(2);
+  await expect(board.getByTestId('tel-live-group-talking').getByTestId('tel-live-row')).toHaveCount(2);
+  await expect(board.getByTestId('tel-live-row').filter({ hasText: 'Анна Петрова' }).getByTestId('tel-live-what')).toHaveText('Слушает меню «Главное меню»');
+  const longRow = board.getByTestId('tel-live-row').filter({ hasText: 'Константин' });
+  await expect(longRow.getByTestId('tel-live-what')).toContainText('Вера Ким');
+  await expect(board.getByTestId('tel-live-total')).toHaveText('4 звонка');
+  await expect(nav.getByTestId('tel-live-count')).toHaveText('4');
+  await checkpoint(shot, 'telephony-live');
+  if (DARK(theme)) {
+    await longRow.getByTestId('tel-live-more').click();
+    const menu = win.getByTestId('tel-live-menu');
+    await expect(menu.getByTestId('tel-live-transfer-item')).toBeVisible();
+    await expect(menu.getByTestId('tel-live-hangup')).toHaveText('Завершить звонок');
+    await checkpoint(shot, 'telephony-live-menu');
+    await win.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    mock.setSipLiveMasked(true);
+    await expect(board.getByTestId('tel-live-who').first()).toContainText('*****');
+    await expect(board.getByText('Анна Петрова')).toHaveCount(0);
+    await checkpoint(shot, 'telephony-live-masked');
+    mock.seedSipActiveCalls({ empty: true });
+    await expect(board.getByTestId('tel-live-empty')).toContainText('Сейчас никто не разговаривает');
+    await expect(nav.getByTestId('tel-live-count')).toHaveCount(0);
+    await checkpoint(shot, 'telephony-live-empty');
+  }
+
   const field = win.getByTestId('tel-call-field');
   await field.click();
   await win.keyboard.type('102');

@@ -17,7 +17,7 @@ import { useWikiUi } from './wikiUi';
 
 /**
  * The pages of the section (ADR-0193, CBF-314): «Звонки» (the journal), «Сейчас» (the live calls,
- * MANAGE_INTEGRATIONS), «Сотрудники», «Контакты» and the settings mode of the column
+ * MANAGE_INTEGRATIONS or VIEW_JOURNALS), «Сотрудники», «Контакты» and the settings mode of the column
  * (features/telephony/pages.ts lists them).
  */
 export type TelPage = 'calls' | 'now' | 'people' | 'contacts' | 'settings';
@@ -36,11 +36,12 @@ export function telPageOf(v: unknown): TelPage {
 
 /**
  * The page shown for the chosen one (CBF-314 plan B1/B3, rights as they are): nothing connected —
- * the settings; the settings and «Сейчас» — MANAGE_INTEGRATIONS only, else «Звонки».
+ * the settings; the settings — MANAGE_INTEGRATIONS only; «Сейчас» — `live` (MANAGE_INTEGRATIONS or
+ * VIEW_JOURNALS, CBF-314 R3); else «Звонки».
  */
-export function sectionPage(chosen: TelPage, connected: boolean, manage: boolean): TelPage {
+export function sectionPage(chosen: TelPage, connected: boolean, manage: boolean, live = manage): TelPage {
   if (!connected) return 'settings';
-  if ((chosen === 'settings' || chosen === 'now') && !manage) return 'calls';
+  if ((chosen === 'settings' && !manage) || (chosen === 'now' && !live)) return 'calls';
   return chosen;
 }
 

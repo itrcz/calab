@@ -1,27 +1,22 @@
-import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
-import { memo, useCallback, useEffect, type ReactNode } from 'react';
-import type { ListSipActiveCallsResponse } from '@calaba/protocol';
+import { memo, useEffect, type ReactNode } from 'react';
 import { CreateButton } from '../../components/CreateButton';
 import { ResizeHandle } from '../../components/ResizeHandle';
 import { CountBadge, cx } from '../../components/ui';
 import { plural, t, useLocale } from '../../i18n';
-import { api } from '../../lib/api/endpoints';
-import { activeCallsKey } from '../../lib/sipPbx';
 import { useMediaQuery } from '../../lib/useMediaQuery';
-import { useSession } from '../../stores/session';
 import { useSipJournal } from '../../stores/sipJournal';
 import { sectionPage, useTelephonyUi, type TelPage } from '../../stores/telephonyUi';
 import { MEMBERS_COLUMN_MIN, useUi } from '../../stores/ui';
 import { ColumnHeader, ColumnTitle, GROUP_LABEL, ROW_HOVER, ROW_SELECTED } from '../shell/ColumnHeader';
 import { showMode } from '../shell/sectionNav';
-import { useMayManageTelephony, useMayReadAll, useTelephonyConnected, useTelephonyVisible } from './access';
+import { useMayManageTelephony, useMayWatchLive, useTelephonyConnected, useTelephonyVisible } from './access';
 import { CallField } from './call/CallField';
 import { CallDetailPanel } from './CallDetail';
-import { liveCount } from './liveCount';
 import { ContactFormModal } from './contacts/ContactForm';
 import { editContact } from './contacts/data';
 import { ImportDialog } from './contacts/ImportDialog';
+import { useLiveCount } from './live/LivePage';
 import { TEL_PAGES, type TelPageDef } from './pages';
 import { Recents } from './Recents';
 import { BrokenBar, Onboarding, SetupLeft } from './settings/Onboarding';
@@ -31,7 +26,7 @@ import { TelSettingsDoor, TelSettingsNav, TelSettingsPage } from './settings/Set
 /**
  * «Телефония» on the desktop (ADR-0137 §5–§6, ADR-0193 — CBF-314 R1): the column — the title with
  * «+» (a new contact), the «Позвонить» field (call/CallField: colleagues, contacts, numbers, the
- * keypad popover), the working pages «Звонки» (my missed count) · «Сейчас» (MANAGE_INTEGRATIONS;
+ * keypad popover), the working pages «Звонки» (my missed count) · «Сейчас» (MANAGE_INTEGRATIONS or VIEW_JOURNALS;
  * grey count of the live calls) · «Сотрудники» · «Контакты», and under a hairline one row
  * «Настройки телефонии» with the connection's state (MANAGE_INTEGRATIONS) that turns the column
  * into its settings mode: «‹ Телефония», the title «Настройки телефонии» and the station's pages.
@@ -50,8 +45,9 @@ export function TelephonySection({ workspaceId }: { workspaceId: string }): Reac
   }, [visible]);
   const connected = useTelephonyConnected(workspaceId);
   const manage = useMayManageTelephony(workspaceId);
+  const live = useMayWatchLive(workspaceId);
   const chosen = useTelephonyUi((s) => s.page);
-  const page = sectionPage(chosen, connected, manage);
+  const page = sectionPage(chosen, connected, manage, live);
   // Nothing connected and the settings not chosen: the setup steps (only an administrator sees the section then).
   const onboarding = !connected && chosen !== 'settings';
   const setPage = useTelSettingsUi((s) => s.page);
@@ -59,7 +55,7 @@ export function TelephonySection({ workspaceId }: { workspaceId: string }): Reac
   if (!visible) return null;
   return (
     <>
-      <TelNav workspaceId={workspaceId} page={page} manage={manage} onboarding={onboarding} />
+      <TelNav workspaceId={workspaceId} page={page} manage={manage} live={live} onboarding={onboarding} />
       <ResizeHandle width={() => useUi.getState().sidebarWidth} min={200} max={320} label={t('shell.resize')} onChange={(w) => useUi.getState().setSidebarWidth(w)} />
       <div className="mat-content flex min-w-0 flex-1 flex-col" data-testid="telephony">
         {manage && connected ? <BrokenBar workspaceId={workspaceId} hideOn={page === 'settings' ? setPage : null} /> : null}
@@ -101,7 +97,7 @@ function PageCenter({ page, workspaceId, floating }: { page: TelPage; workspaceI
   );
 }
 
-function TelNav({ workspaceId, page, manage, onboarding }: { workspaceId: string; page: TelPage; manage: boolean; onboarding: boolean }): ReactNode {
+function TelNav({ workspaceId, page, manage, live, onboarding }: { workspaceId: string; page: TelPage; manage: boolean; live: boolean; onboarding: boolean }): ReactNode {
   useLocale();
   const settings = page === 'settings' && !onboarding;
   return (
@@ -128,7 +124,7 @@ function TelNav({ workspaceId, page, manage, onboarding }: { workspaceId: string
             <TelSettingsDoor workspaceId={workspaceId} />
           ) : (
             <>
-              {TEL_PAGES.map((p) => (p.manage && !manage ? null : <NavRow key={p.id} def={p} workspaceId={workspaceId} active={p.id === page} />))}
+              {TEL_PAGES.map((p) => (p.live && !live ? null : <NavRow key={p.id} def={p} workspaceId={workspaceId} active={p.id === page} />))}
               {manage ? (
                 <>
                   <li role="presentation" aria-hidden className="mx-2 my-2 h-px bg-line" />
@@ -192,16 +188,13 @@ const NavRow = memo(function NavRow({ def, workspaceId, active }: { def: TelPage
 });
 
 /**
- * The grey count of «Сейчас» (a live call is not an alarm): GET …/sip/calls (MANAGE_INTEGRATIONS),
- * re-read on SIP_CALLS_CHANGED (services/dispatch, coalesced) — only while the section is open
- * (this row is mounted only then) — counted as the page shows them (liveCount: without
- * VIEW_JOURNALS only my calls). A leaf: the column does not re-render.
+ * The grey count of «Сейчас» (a live call is not an alarm): how many rows the board shows — the same
+ * GET …/sip/calls (live/liveGroups liveCount), re-read on SIP_CALLS_CHANGED (services/dispatch,
+ * coalesced) only while the section is open (this row is mounted only then). A leaf: the column
+ * does not re-render.
  */
 function LiveCount({ workspaceId }: { workspaceId: string }): ReactNode {
-  const me = useSession((s) => s.me?.user?.id ?? '');
-  const all = useMayReadAll(workspaceId);
-  const select = useCallback((d: ListSipActiveCallsResponse) => liveCount(d.calls, me, all, Date.now()), [me, all]);
-  const n = useQuery({ queryKey: activeCallsKey(workspaceId), queryFn: ({ signal }) => api.sip.activeCalls(workspaceId, signal), select }).data ?? 0;
+  const n = useLiveCount(workspaceId) ?? 0;
   if (!n) return null;
   return <CountBadge count={n} tone="neutral" aria-label={plural('tel.liveCount', n)} data-testid="tel-live-count" />;
 }

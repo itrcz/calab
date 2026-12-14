@@ -46,6 +46,7 @@ import { PhoneTelSettings } from '../telephony/settings/PhoneSettings';
 import { PhoneContactCard } from '../telephony/contacts/ContactCard';
 import { PhoneContactEdit } from '../telephony/contacts/ContactForm';
 import { PhoneDial } from '../telephony/keypad/DialPage';
+import { PhoneLivePage } from '../telephony/live/LivePage';
 import { SearchResultsPanel } from '../search/SearchResultsPanel';
 import { MembersPanel } from './MembersPanel';
 import { MobileVoiceStrip } from './MobileVoiceStrip';
@@ -354,6 +355,8 @@ function PushedScreen({ screen }: { screen: PhoneScreen }): ReactNode {
       return <ActiveWorkspace>{(ws) => <PhoneContactEdit key={screen.contactId || 'new'} ws={ws} id={screen.contactId} />}</ActiveWorkspace>;
     case 'telDial':
       return <ActiveWorkspace>{(ws) => <PhoneDial ws={ws} />}</ActiveWorkspace>;
+    case 'telLive':
+      return <ActiveWorkspace>{(ws) => <PhoneLivePage ws={ws} />}</ActiveWorkspace>;
     case 'wiki':
       return <ActiveWorkspace>{(ws) => (screen.trash ? <PhoneWikiTrash workspaceId={ws} /> : <PhoneWikiPage key={screen.pageId} workspaceId={ws} pageId={screen.pageId} />)}</ActiveWorkspace>;
     case 'wikiComments':

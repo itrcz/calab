@@ -16,6 +16,7 @@ import { ContactSearch, ContactsList } from './contacts/ContactsList';
 import { editContact, openDial } from './contacts/data';
 import { ImportDialog } from './contacts/ImportDialog';
 import { PeopleList } from './people/PeoplePage';
+import { PhoneLiveEntry } from './live/LivePage';
 import { JournalList } from './Recents';
 import { FilterButton, FilterCard, PhoneCallsChips, PhoneSetChips } from './RecentsFilters';
 import { BrokenBar, Onboarding, SetupLeft } from './settings/Onboarding';
@@ -28,7 +29,7 @@ import { pushTelSettings } from './settings/pages';
  * under them the search that doubles as the dialer (call/PhoneDialSearch: colleagues, contacts,
  * «Позвонить на …» over the list, «Искать в звонках» last); «Звонки» — the chips «Все» ·
  * «Пропущенные» and the funnel (a centred card with the rest; the set filters as chips) over the
- * journal; «Сотрудники» — everyone with the internal number and the state, a round green call
+ * journal, above them «Сейчас: N ›» to the board of live calls (MANAGE_INTEGRATIONS or VIEW_JOURNALS); «Сотрудники» — everyone with the internal number and the state, a round green call
  * button at the thumb; «Контакты» — the book with its own search. The FAB «Набор» stays at the
  * thumb. Before telephony is connected the root is «Подключите телефонию» with the three steps;
  * the administrator sees a broken connection as a bar under the title and the steps left over
@@ -94,7 +95,7 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
         <ContactsList ws={workspaceId} phone header={<ContactsHeader />} />
       ) : (
         <PhoneDialSearch ws={workspaceId}>
-          {segment === 'people' ? <PeopleList ws={workspaceId} phone /> : <JournalList ws={workspaceId} phone header={<CallsChips ws={workspaceId} onFilters={() => setFilters(true)} />} />}
+          {segment === 'people' ? <PeopleList ws={workspaceId} phone /> : <JournalList ws={workspaceId} phone header={<CallsHeader ws={workspaceId} onFilters={() => setFilters(true)} />} />}
         </PhoneDialSearch>
       )}
       {/* «Звонки» and «Контакты»: the FAB «Набор» (ADR-0193 §9: the same place in both segments);
@@ -103,6 +104,16 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
       <FilterCard ws={workspaceId} open={filters} onClose={() => setFilters(false)} />
       <ImportDialog ws={workspaceId} />
     </section>
+  );
+}
+
+/** «Звонки»' head: «Сейчас: N ›» (who watches the live calls, CBF-314 R3) over the chips. */
+function CallsHeader({ ws, onFilters }: { ws: string; onFilters: () => void }): ReactNode {
+  return (
+    <>
+      <PhoneLiveEntry ws={ws} />
+      <CallsChips ws={ws} onFilters={onFilters} />
+    </>
   );
 }
 
