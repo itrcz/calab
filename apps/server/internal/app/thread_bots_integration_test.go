@@ -48,7 +48,7 @@ type threadHook struct {
 func newThreadHook(t *testing.T, b *bot) *threadHook {
 	t.Helper()
 	s := &threadHook{}
-	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		var u v1.BotWebhookUpdate
 		if err := protojson.Unmarshal(body, &u); err != nil {
