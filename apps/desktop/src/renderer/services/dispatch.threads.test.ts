@@ -114,18 +114,23 @@ describe('THREAD_MESSAGE_CREATE (ADR-0192 §5)', () => {
     expect(unread()).toBe(1);
   });
 
-  it('mentioned while the thread was turned off: no «Треды» unread (the server keeps none), the state is asked once', async () => {
+  it('mentioned while not known to follow: the server\'s state decides — turned off stays dark, a mention that subscribed lights', async () => {
+    // Turned off: the server keeps no unread.
     useThreads.getState().setState(create(ThreadStateSchema, { roomId: ROOM, rootId: ROOT, subscribed: false }));
-    created(reply({ content: `@${ME} глянь` }), true);
-    expect(unread()).toBe(0);
-    expect(threadsGet).not.toHaveBeenCalled();
-    // Unknown state + mentioned: follower or turned off — the server's state decides.
-    useThreads.getState().reset();
     threadsGet.mockResolvedValue({ replies: [], state: create(ThreadStateSchema, { roomId: ROOM, rootId: ROOT, subscribed: false }) });
     created(reply({ content: `@${ME} глянь` }), true);
     await vi.waitFor(() => expect(threadsGet).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(useThreads.getState().state[ROOT]?.subscribed).toBe(false));
     expect(unread()).toBe(0);
+    // Only viewed before (cached «not following»): the mention subscribed me — unread.
+    threadsGet.mockResolvedValue({ replies: [], state: create(ThreadStateSchema, { roomId: ROOM, rootId: ROOT, subscribed: true, unread: true, mentioned: true }) });
+    created(reply({ content: `@${ME} глянь` }), true);
+    await vi.waitFor(() => expect(unread()).toBe(1));
+    // Unknown state, not mentioned: a follower at once, no request.
+    useThreads.getState().reset();
+    threadsGet.mockClear();
+    created(reply(), true);
+    expect(unread()).toBe(1);
+    expect(threadsGet).not.toHaveBeenCalled();
   });
 
   it('a DM thread counts in «Личные» (HOME)', () => {

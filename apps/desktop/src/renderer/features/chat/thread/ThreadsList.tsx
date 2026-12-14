@@ -53,7 +53,7 @@ export function ThreadsList({ scope }: { scope: string }): ReactNode {
       </Bar>
       <div className="min-h-0 flex-1 overflow-y-auto bg-feed" data-testid="threads-scroll">
         {list.isPending ? (
-          <div className="grid place-items-center py-10">
+          <div className="grid place-items-center py-10" data-testid="threads-loading">
             <Spinner />
           </div>
         ) : list.isError && items.length === 0 ? (
@@ -120,7 +120,6 @@ const ThreadRow = memo(function ThreadRow({ item, phone }: { item: ThreadListIte
         onClick={() => openThread(root.roomId, rootId, '', { inPlace: phone })}
         data-testid="threads-item"
         data-unread={unread || undefined}
-        aria-label={[where, unread && count > 0 ? plural('threads.newReplies', count) : '', mentioned && unread ? t('threads.mentioned') : ''].filter(Boolean).join(', ') || undefined}
         className={cx(
           'flex w-full min-w-0 items-start gap-3 rounded-[var(--radius-card)] px-3 py-2.5 text-left transition-colors duration-[var(--motion-fast)] hover:bg-row-hover',
           'mobile:rounded-none mobile:active:bg-hover',
@@ -149,6 +148,10 @@ const ThreadRow = memo(function ThreadRow({ item, phone }: { item: ThreadListIte
             {count > 0 ? <CountBadge count={count} tone={mentioned ? 'danger' : 'accent'} aria-hidden /> : null}
           </span>
           <span className="text-caption leading-4 text-faint">{plural('thread.replies', root.thread?.replyCount ?? 0)}</span>
+          {/* The badges are pictures: their meaning for a screen reader, inside the name (no aria-label over the text). */}
+          {count > 0 || (unread && mentioned) ? (
+            <span className="sr-only">{[count > 0 ? plural('threads.newReplies', count) : '', unread && mentioned ? t('threads.mentioned') : ''].filter(Boolean).join(', ')}</span>
+          ) : null}
         </span>
       </button>
     </li>

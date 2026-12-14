@@ -5521,8 +5521,13 @@ class MockImpl {
       if (msg.authorId !== me) this.requireRoomPerm(room, me, MANAGE_MESSAGES);
       // ADR-0192 section 1: a root with live replies stays as its placeholder (`thread_kept`).
       const kept = !msg.threadRootId && !!this.threadSummaryOf(room.id, msg.id);
-      if (kept) list[index] = create(MessageSchema, { id: msg.id, roomId: room.id, ...(msg.createdAt ? { createdAt: msg.createdAt } : {}), deleted: true });
-      else list.splice(index, 1);
+      if (kept) {
+        list[index] = create(MessageSchema, { id: msg.id, roomId: room.id, ...(msg.createdAt ? { createdAt: msg.createdAt } : {}), deleted: true });
+        // S2 keeps subscriptions in their own table: the placeholder has no author, the root's author still follows.
+        const subs = this.threadSubs.get(msg.authorId) ?? new Map<string, boolean>();
+        if (!subs.has(msg.id)) subs.set(msg.id, true);
+        this.threadSubs.set(msg.authorId, subs);
+      } else list.splice(index, 1);
       if (msg.threadRootId) this.toThread(room, msg.threadRootId, { event: { case: 'threadMessageDelete', value: { workspaceId: room.workspaceId, roomId: room.id, rootId: msg.threadRootId, messageId: msg.id } } });
       if (!msg.threadRootId || msg.threadBroadcast)
         this.toWorkspace(

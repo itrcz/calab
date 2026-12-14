@@ -908,12 +908,12 @@ function onThreadMessage(m: Message, workspaceId: string, addressed: boolean): v
   if (addressed) {
     const st = th.state[m.threadRootId];
     const mentioned = mentionsMe(m, me);
-    // Unknown state: not mentioned ⇒ a follower (the server addresses no one else); mentioned may
-    // also be «turned off» — the server's state says which.
-    const follows = st ? st.subscribed : !mentioned;
-    if (follows && !open) {
-      th.setState(create(ThreadStateSchema, { roomId: m.roomId, rootId: m.threadRootId, subscribed: true, lastReadReplyId: st?.lastReadReplyId ?? '', unread: true, mentioned: (st?.mentioned ?? false) || mentioned }));
-    } else if (!st && mentioned) void probeThreadState(m.roomId, m.threadRootId);
+    // Not mentioned ⇒ a follower (the server addresses no one else). Mentioned while not known to
+    // follow: the mention subscribes me unless I turned the thread off, and a cached «not
+    // following» cannot tell those apart — the server's state says which.
+    if (st?.subscribed || (!st && !mentioned)) {
+      if (!open) th.setState(create(ThreadStateSchema, { roomId: m.roomId, rootId: m.threadRootId, subscribed: true, lastReadReplyId: st?.lastReadReplyId ?? '', unread: true, mentioned: (st?.mentioned ?? false) || mentioned }));
+    } else if (mentioned) void probeThreadState(m.roomId, m.threadRootId);
     // An open «Треды» list shows the new last reply (only a mounted list refetches).
     refreshThreadsList();
   }
