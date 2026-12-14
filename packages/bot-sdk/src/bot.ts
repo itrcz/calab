@@ -196,6 +196,10 @@ export interface SendOptions {
   files?: (FileInput | string)[];
   /** Id of the message this one answers. */
   replyTo?: string;
+  /** Id of a thread's root: the message is a reply in that thread (ADR-0192; the server's threads must be on). */
+  threadRootId?: string;
+  /** With `threadRootId`: the reply also goes to the room's feed. */
+  alsoToRoom?: boolean;
   /** Idempotency key (≤ 64 chars); generated when omitted. */
   nonce?: string;
   /** Public callback metadata; never include secrets. */
@@ -299,7 +303,10 @@ export interface BotEvents {
   ready: Ready;
   /** The connection came back and missed events were replayed. */
   resumed: Resumed;
-  /** A new message from someone else (a command addressed to this bot comes as `command` instead). */
+  /**
+   * A new message from someone else (a command addressed to this bot comes as `command` instead); a reply
+   * in a thread only when the bot is its addressee — `threadRootId` set, `bot.reply` answers in the thread.
+   */
   message: Message;
   messageUpdate: Message;
   messageDelete: MessageDeleteEvent;
@@ -516,6 +523,8 @@ export class Bot extends Emitter<BotEvents> {
         content: o.text ?? '',
         attachmentIds,
         replyToId: o.replyTo ?? '',
+        threadRootId: o.threadRootId ?? '',
+        threadBroadcast: o.alsoToRoom ?? false,
         inlineKeyboard: keyboardOf(o),
         stickerId: o.stickerId ?? '',
         nonce: o.nonce ?? randomUUID(),
@@ -525,11 +534,12 @@ export class Bot extends Emitter<BotEvents> {
     return r.message;
   }
 
-  /** Answers a message (or a command) in its room, as a reply to it. */
+  /** Answers a message (or a command) in its room, as a reply to it; a reply in a thread is answered in the same thread. */
   reply(to: Message | { message: Message }, content: SendContent): Promise<Message> {
     const m = 'message' in to && typeof to.message === 'object' ? to.message : (to as Message);
     const o: SendOptions = typeof content === 'string' ? { text: content } : content;
-    return this.send(m.roomId, { ...o, replyTo: o.replyTo ?? m.id });
+    const threadRootId = o.threadRootId ?? m.threadRootId;
+    return this.send(m.roomId, { ...o, replyTo: o.replyTo ?? m.id, ...(threadRootId ? { threadRootId } : {}) });
   }
 
   /**
@@ -1152,6 +1162,19 @@ export class Bot extends Emitter<BotEvents> {
       case 'messageCreate': {
         const m = e.value.message;
         if (!m || this.isOwn(m.authorId)) return;
+        const cmd = m.command;
+        if (cmd && (cmd.botUserId === this.botUserId || !this.botUserId)) {
+          this.emit('command', { name: cmd.name, args: cmd.args, message: m, workspaceId: e.value.workspaceId });
+          return;
+        }
+        this.emit('message', m);
+        return;
+      }
+      case 'threadMessageCreate': {
+        // ADR-0192 §7: a reply in a thread the bot is an addressee of. A reply also sent to the room
+        // comes as messageCreate too (with its command there): handled once, there.
+        const m = e.value.message;
+        if (!m || this.isOwn(m.authorId) || m.threadBroadcast) return;
         const cmd = m.command;
         if (cmd && (cmd.botUserId === this.botUserId || !this.botUserId)) {
           this.emit('command', { name: cmd.name, args: cmd.args, message: m, workspaceId: e.value.workspaceId });

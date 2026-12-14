@@ -117,6 +117,34 @@ describe('events', () => {
     expect(reactions).toEqual([{ type: 'add', workspaceId: WS_ID, roomId: TEXT_ROOM, messageId: 'm1', userId: 'u-alice', emoji: '👍' }]);
   });
 
+  it('routes thread replies (ADR-0192): commands, messages, once for a reply also in the room', async () => {
+    const bot = newBot();
+    const msgs: Message[] = [];
+    const cmds: CommandEvent[] = [];
+    bot.on('message', (m) => void msgs.push(m));
+    bot.on('command', (c) => void cmds.push(c));
+    await bot.start();
+    const reply = (m: { id: string; authorId?: string; content?: string; threadBroadcast?: boolean; command?: { botUserId: string; name: string; args: string } }) => ({ event: { case: 'threadMessageCreate' as const, value: { workspaceId: WS_ID, subscribed: true,
+      message: { roomId: TEXT_ROOM, authorId: 'u-alice', threadRootId: 'root', ...m } } } });
+    srv.dispatch(reply({ id: 'own', authorId: BOT_ID }));
+    srv.dispatch(reply({ id: 'b1', threadBroadcast: true }));
+    srv.dispatch(reply({ id: 'c1', content: '/echo x', command: { botUserId: BOT_ID, name: 'echo', args: 'x' } }));
+    srv.dispatch(reply({ id: 't1', content: 'in the thread' }));
+    await waitFor(() => msgs.length === 1 && cmds.length === 1);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(msgs.map((m) => m.id)).toEqual(['t1']);
+    expect(cmds[0]?.message.threadRootId).toBe('root');
+
+    srv.route(`POST /api/rooms/${TEXT_ROOM}/messages`, (r) => ({ status: 201, json: messageJson('new', (r.json as { content: string }).content) }));
+    const cmd = cmds[0];
+    if (!cmd) throw new Error('no command');
+    await bot.reply(cmd, 'pong');
+    await bot.reply({ id: 'plain', roomId: TEXT_ROOM } as Message, 'pong');
+    const [inThread, inRoom] = srv.requests.filter((r) => r.method === 'POST');
+    expect(inThread?.json).toMatchObject({ replyToId: 'c1', threadRootId: 'root' });
+    expect(inRoom?.json).not.toHaveProperty('threadRootId');
+  });
+
   it('reports a throwing listener as an error event', async () => {
     const bot = newBot();
     const errors: Error[] = [];
