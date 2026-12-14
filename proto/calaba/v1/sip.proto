@@ -2,6 +2,7 @@ syntax = "proto3";
 package calaba.v1;
 
 import "google/protobuf/timestamp.proto";
+import "calaba/v1/disk.proto";
 import "calaba/v1/rtc.proto";
 
 // Telephony: outbound calls to phone numbers from a voice room over SIP (ADR-0046). The
@@ -759,11 +760,14 @@ message SipCallsChanged {
 // transferred); VIEW_JOURNALS sees all calls of the workspace (scope=all; calls of rooms the
 // reader cannot view are left out). Bots by the same rules, REST only.
 //
-// GET /api/workspaces/{id}/sip/journal?scope=mine|all&filter=missed|in|out&user=<user id>
+// GET /api/workspaces/{id}/sip/journal?scope=mine|all&filter=missed|in|out|recorded&user=<user id>
 // &q=<text or digits>&from=<RFC 3339>&to=<RFC 3339>&cursor=<next_cursor>&limit=<1..100, 50>
 // (not a guest) → 200 ListSipJournalResponse, newest first. scope defaults to mine; all without
 // VIEW_JOURNALS → 403; user (an employee's calls) only with scope=all. filter=missed: missed
 // calls (SipJournalEntry.missed; with scope=mine or user: missed calls that rang that person).
+// filter=recorded: only calls whose has_recording is true for this reader — a recording the
+// reader may not open is never a match, and pages and cursors are the same as if those calls
+// had none (CBF-314 R6).
 // q: its digits match a part of the number; a text without digits matches contacts by name or
 // company (their numbers). 422 VALIDATION for a bad scope / filter / user / time /
 // cursor / limit. A page may hold fewer entries than limit while next_cursor is set (calls of
@@ -887,6 +891,10 @@ message SipJournalEntry {
   bool missed = 8;
   repeated SipCallParty parties = 9;
   bool has_events = 10; // false: a call from before the journal (the detail parses its route)
+  // The reader can play the call's recording: true exactly when the detail gives this reader its
+  // recording (stored, its Disk file not in the trash, DISK_VIEW on it — ADR-0131); false says
+  // nothing about whether a recording exists. SIP_JOURNAL_ENTRY sets it per recipient.
+  bool has_recording = 11;
 }
 
 message ListSipJournalResponse {
@@ -936,13 +944,17 @@ message PutSipPolicyResponse {
   SipSettings settings = 1;
 }
 
-// SIP_JOURNAL_ENTRY: a call appeared, was answered / transferred, or ended (ADR-0137 §1). On the
-// workspace channel to the sessions of members with VIEW_JOURNALS who can view the call's room
-// (if any) and of the call's parties — once per session; never guests, never bots (they read
-// REST). Clients put the entry into a loaded first page when their filters let it in, and
-// re-read an open detail of that call.
+// SIP_JOURNAL_ENTRY: a call appeared, was answered / transferred, or ended, or its recording
+// was stored (ADR-0137 §1, CBF-314 R6). On the workspace channel to the sessions of members with
+// VIEW_JOURNALS who can view the call's room (if any) and of the call's parties — once per
+// session; never guests, never bots (they read REST). entry.has_recording is set per recipient:
+// true only for those with DISK_VIEW on the recording's file. Clients put the entry into a loaded
+// first page when their filters let it in, and re-read an open detail of that call.
 message SipJournalChange {
   SipJournalEntry entry = 1;
+  // Server-internal routing, always empty for clients: the access chain of the call's stored
+  // recording (empty = none, or in the trash).
+  repeated DiskAccessLevel recording_access = 2;
 }
 
 // SIP_MISSED_CHANGED: the member's missed badge of the workspace changed (a call that rang them

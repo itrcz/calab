@@ -41,11 +41,20 @@ WHERE c.id = $1 AND c.direction = 'in' AND c.status = 'ended' AND c.answered_at 
 
 -- name: ListSipJournal :many
 -- The workspace's journal, newest first, page key (started_at, id). digits: a substring of the
--- number; peers: the numbers of contacts that matched a text query (T2).
+-- number; peers: the numbers of contacts that matched a text query (T2). recorded (CBF-314 R6):
+-- calls with a stored recording the reader may view — its Disk item is one of rec_items, or a
+-- «plain» item (not restricted, no overrides of its own) whose class «<parent>/<owner>» is one of
+-- rec_classes the reader views (ListSipRecordingAccessClasses).
 SELECT c.* FROM sip_calls c
 WHERE c.workspace_id = sqlc.arg('workspace_id')
   AND (sqlc.arg('direction')::text = '' OR c.direction = sqlc.arg('direction')::text)
   AND (NOT sqlc.arg('missed')::bool OR c.missed)
+  AND (NOT sqlc.arg('recorded')::bool OR EXISTS (
+      SELECT 1 FROM sip_call_recordings r JOIN disk_items di ON di.id = r.disk_item_id
+      WHERE r.call_id = c.id AND r.status = 'stored' AND r.file_id IS NOT NULL AND di.trashed_at IS NULL
+        AND (di.id = ANY (sqlc.arg('rec_items')::uuid[])
+             OR (NOT di.restricted AND NOT EXISTS (SELECT 1 FROM disk_permissions dp WHERE dp.item_id = di.id)
+                 AND coalesce(di.parent_id::text, '') || '/' || coalesce(di.owner_id::text, '') = ANY (sqlc.arg('rec_classes')::text[])))))
   AND (sqlc.arg('digits')::text = '' OR strpos(c.peer_e164, sqlc.arg('digits')::text) > 0 OR strpos(c.number, sqlc.arg('digits')::text) > 0)
   AND (NOT sqlc.arg('by_peers')::bool OR c.peer_e164 = ANY (sqlc.arg('peers')::text[]))
   AND (sqlc.narg('from')::timestamptz IS NULL OR c.started_at >= sqlc.narg('from')::timestamptz)
@@ -60,6 +69,12 @@ SELECT c.* FROM sip_call_parties p JOIN sip_calls c ON c.id = p.call_id
 WHERE p.workspace_id = sqlc.arg('workspace_id') AND p.user_id = sqlc.arg('user_id')
   AND (sqlc.arg('direction')::text = '' OR c.direction = sqlc.arg('direction')::text)
   AND (NOT sqlc.arg('missed')::bool OR (c.missed AND p.rang))
+  AND (NOT sqlc.arg('recorded')::bool OR EXISTS (
+      SELECT 1 FROM sip_call_recordings r JOIN disk_items di ON di.id = r.disk_item_id
+      WHERE r.call_id = c.id AND r.status = 'stored' AND r.file_id IS NOT NULL AND di.trashed_at IS NULL
+        AND (di.id = ANY (sqlc.arg('rec_items')::uuid[])
+             OR (NOT di.restricted AND NOT EXISTS (SELECT 1 FROM disk_permissions dp WHERE dp.item_id = di.id)
+                 AND coalesce(di.parent_id::text, '') || '/' || coalesce(di.owner_id::text, '') = ANY (sqlc.arg('rec_classes')::text[])))))
   AND (sqlc.arg('digits')::text = '' OR strpos(c.peer_e164, sqlc.arg('digits')::text) > 0 OR strpos(c.number, sqlc.arg('digits')::text) > 0)
   AND (NOT sqlc.arg('by_peers')::bool OR c.peer_e164 = ANY (sqlc.arg('peers')::text[]))
   AND (sqlc.narg('from')::timestamptz IS NULL OR p.started_at >= sqlc.narg('from')::timestamptz)
@@ -78,8 +93,29 @@ WHERE EXISTS (SELECT 1 FROM sip_call_events e WHERE e.call_id = id);
 -- name: ListSipCallEvents :many
 SELECT * FROM sip_call_events WHERE call_id = $1 ORDER BY at, seq LIMIT 1000;
 
--- name: GetSipCallRecordingByCall :one
-SELECT * FROM sip_call_recordings WHERE call_id = $1;
+-- name: ListSipCallRecordingsByCalls :many
+-- The stored recordings of a journal page's calls (CBF-314 R6: SipJournalEntry.has_recording).
+SELECT * FROM sip_call_recordings
+WHERE call_id = ANY (sqlc.arg('call_ids')::uuid[]) AND status = 'stored' AND file_id IS NOT NULL AND disk_item_id IS NOT NULL;
+
+-- name: ListSipRecordingAccessClasses :many
+-- filter=recorded (CBF-314 R6): the Disk items of the workspace's stored recordings (not in the
+-- trash) by access class. A «plain» item — not restricted, no overrides of its own — has the
+-- bits of every plain item with the same parent and owner (perm.ComputeDiskItemIn reads only the
+-- chain, the leaf's restricted flag, owner and overrides), so one representative per class
+-- «<parent>/<owner>» stands for them; any other item is its own class. Recordings are grouped per day, so the
+-- classes are the day folders (and the rare file shared on its own).
+WITH rec AS (
+    SELECT di.id, coalesce(di.parent_id::text, '') || '/' || coalesce(di.owner_id::text, '') AS class,
+           (NOT di.restricted AND NOT EXISTS (SELECT 1 FROM disk_permissions dp WHERE dp.item_id = di.id)) AS plain
+    FROM sip_call_recordings r JOIN disk_items di ON di.id = r.disk_item_id
+    WHERE r.workspace_id = sqlc.arg('workspace_id') AND r.status = 'stored' AND r.file_id IS NOT NULL
+      AND di.trashed_at IS NULL
+)
+SELECT (array_agg(rec.id))[1]::uuid AS item_id, rec.class::text AS class, true AS plain
+FROM rec WHERE rec.plain GROUP BY rec.class
+UNION ALL
+SELECT rec.id::uuid, rec.class::text, false FROM rec WHERE NOT rec.plain;
 
 -- name: CountSipMissed :one
 -- The missed badge: the member's missed calls (it rang them, nobody answered) since they last

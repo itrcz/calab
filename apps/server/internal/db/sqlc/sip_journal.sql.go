@@ -63,34 +63,6 @@ func (q *Queries) DeleteOldSipCalls(ctx context.Context, arg DeleteOldSipCallsPa
 	return result.RowsAffected(), nil
 }
 
-const getSipCallRecordingByCall = `-- name: GetSipCallRecordingByCall :one
-SELECT id, workspace_id, call_id, direction, number, lk_room, egress_id, file, status, error, started_at, stopped_at, ended_at, size_bytes, file_id, disk_item_id FROM sip_call_recordings WHERE call_id = $1
-`
-
-func (q *Queries) GetSipCallRecordingByCall(ctx context.Context, callID uuid.UUID) (SipCallRecording, error) {
-	row := q.db.QueryRow(ctx, getSipCallRecordingByCall, callID)
-	var i SipCallRecording
-	err := row.Scan(
-		&i.ID,
-		&i.WorkspaceID,
-		&i.CallID,
-		&i.Direction,
-		&i.Number,
-		&i.LkRoom,
-		&i.EgressID,
-		&i.File,
-		&i.Status,
-		&i.Error,
-		&i.StartedAt,
-		&i.StoppedAt,
-		&i.EndedAt,
-		&i.SizeBytes,
-		&i.FileID,
-		&i.DiskItemID,
-	)
-	return i, err
-}
-
 const insertSipCallEvents = `-- name: InsertSipCallEvents :exec
 
 INSERT INTO sip_call_events (call_id, seq, at, kind, user_id, peer_user_id, target_kind, target_id, target_name, digits, reason)
@@ -186,24 +158,76 @@ func (q *Queries) ListSipCallParties(ctx context.Context, callIds []uuid.UUID) (
 	return items, nil
 }
 
+const listSipCallRecordingsByCalls = `-- name: ListSipCallRecordingsByCalls :many
+SELECT id, workspace_id, call_id, direction, number, lk_room, egress_id, file, status, error, started_at, stopped_at, ended_at, size_bytes, file_id, disk_item_id FROM sip_call_recordings
+WHERE call_id = ANY ($1::uuid[]) AND status = 'stored' AND file_id IS NOT NULL AND disk_item_id IS NOT NULL
+`
+
+// The stored recordings of a journal page's calls (CBF-314 R6: SipJournalEntry.has_recording).
+func (q *Queries) ListSipCallRecordingsByCalls(ctx context.Context, callIds []uuid.UUID) ([]SipCallRecording, error) {
+	rows, err := q.db.Query(ctx, listSipCallRecordingsByCalls, callIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SipCallRecording{}
+	for rows.Next() {
+		var i SipCallRecording
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.CallID,
+			&i.Direction,
+			&i.Number,
+			&i.LkRoom,
+			&i.EgressID,
+			&i.File,
+			&i.Status,
+			&i.Error,
+			&i.StartedAt,
+			&i.StoppedAt,
+			&i.EndedAt,
+			&i.SizeBytes,
+			&i.FileID,
+			&i.DiskItemID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSipJournal = `-- name: ListSipJournal :many
 SELECT c.id, c.workspace_id, c.room_id, c.number, c.direction, c.started_by, c.participant_identity, c.sip_call_id, c.status, c.reason, c.ended_by, c.started_at, c.answered_at, c.ended_at, c.lk_room, c.answered_by, c.route, c.ringing_user_ids, c.via, c.provider_call_id, c.origin, c.peer_e164, c.missed, c.extension FROM sip_calls c
 WHERE c.workspace_id = $1
   AND ($2::text = '' OR c.direction = $2::text)
   AND (NOT $3::bool OR c.missed)
-  AND ($4::text = '' OR strpos(c.peer_e164, $4::text) > 0 OR strpos(c.number, $4::text) > 0)
-  AND (NOT $5::bool OR c.peer_e164 = ANY ($6::text[]))
-  AND ($7::timestamptz IS NULL OR c.started_at >= $7::timestamptz)
-  AND ($8::timestamptz IS NULL OR c.started_at < $8::timestamptz)
-  AND ($9::timestamptz IS NULL OR (c.started_at, c.id) < ($9::timestamptz, $10::uuid))
+  AND (NOT $4::bool OR EXISTS (
+      SELECT 1 FROM sip_call_recordings r JOIN disk_items di ON di.id = r.disk_item_id
+      WHERE r.call_id = c.id AND r.status = 'stored' AND r.file_id IS NOT NULL AND di.trashed_at IS NULL
+        AND (di.id = ANY ($5::uuid[])
+             OR (NOT di.restricted AND NOT EXISTS (SELECT 1 FROM disk_permissions dp WHERE dp.item_id = di.id)
+                 AND coalesce(di.parent_id::text, '') || '/' || coalesce(di.owner_id::text, '') = ANY ($6::text[])))))
+  AND ($7::text = '' OR strpos(c.peer_e164, $7::text) > 0 OR strpos(c.number, $7::text) > 0)
+  AND (NOT $8::bool OR c.peer_e164 = ANY ($9::text[]))
+  AND ($10::timestamptz IS NULL OR c.started_at >= $10::timestamptz)
+  AND ($11::timestamptz IS NULL OR c.started_at < $11::timestamptz)
+  AND ($12::timestamptz IS NULL OR (c.started_at, c.id) < ($12::timestamptz, $13::uuid))
 ORDER BY c.started_at DESC, c.id DESC
-LIMIT $11
+LIMIT $14
 `
 
 type ListSipJournalParams struct {
 	WorkspaceID uuid.UUID
 	Direction   string
 	Missed      bool
+	Recorded    bool
+	RecItems    []uuid.UUID
+	RecClasses  []string
 	Digits      string
 	ByPeers     bool
 	Peers       []string
@@ -215,12 +239,18 @@ type ListSipJournalParams struct {
 }
 
 // The workspace's journal, newest first, page key (started_at, id). digits: a substring of the
-// number; peers: the numbers of contacts that matched a text query (T2).
+// number; peers: the numbers of contacts that matched a text query (T2). recorded (CBF-314 R6):
+// calls with a stored recording the reader may view — its Disk item is one of rec_items, or a
+// «plain» item (not restricted, no overrides of its own) whose class «<parent>/<owner>» is one of
+// rec_classes the reader views (ListSipRecordingAccessClasses).
 func (q *Queries) ListSipJournal(ctx context.Context, arg ListSipJournalParams) ([]SipCall, error) {
 	rows, err := q.db.Query(ctx, listSipJournal,
 		arg.WorkspaceID,
 		arg.Direction,
 		arg.Missed,
+		arg.Recorded,
+		arg.RecItems,
+		arg.RecClasses,
 		arg.Digits,
 		arg.ByPeers,
 		arg.Peers,
@@ -278,13 +308,19 @@ SELECT c.id, c.workspace_id, c.room_id, c.number, c.direction, c.started_by, c.p
 WHERE p.workspace_id = $1 AND p.user_id = $2
   AND ($3::text = '' OR c.direction = $3::text)
   AND (NOT $4::bool OR (c.missed AND p.rang))
-  AND ($5::text = '' OR strpos(c.peer_e164, $5::text) > 0 OR strpos(c.number, $5::text) > 0)
-  AND (NOT $6::bool OR c.peer_e164 = ANY ($7::text[]))
-  AND ($8::timestamptz IS NULL OR p.started_at >= $8::timestamptz)
-  AND ($9::timestamptz IS NULL OR p.started_at < $9::timestamptz)
-  AND ($10::timestamptz IS NULL OR (p.started_at, p.call_id) < ($10::timestamptz, $11::uuid))
+  AND (NOT $5::bool OR EXISTS (
+      SELECT 1 FROM sip_call_recordings r JOIN disk_items di ON di.id = r.disk_item_id
+      WHERE r.call_id = c.id AND r.status = 'stored' AND r.file_id IS NOT NULL AND di.trashed_at IS NULL
+        AND (di.id = ANY ($6::uuid[])
+             OR (NOT di.restricted AND NOT EXISTS (SELECT 1 FROM disk_permissions dp WHERE dp.item_id = di.id)
+                 AND coalesce(di.parent_id::text, '') || '/' || coalesce(di.owner_id::text, '') = ANY ($7::text[])))))
+  AND ($8::text = '' OR strpos(c.peer_e164, $8::text) > 0 OR strpos(c.number, $8::text) > 0)
+  AND (NOT $9::bool OR c.peer_e164 = ANY ($10::text[]))
+  AND ($11::timestamptz IS NULL OR p.started_at >= $11::timestamptz)
+  AND ($12::timestamptz IS NULL OR p.started_at < $12::timestamptz)
+  AND ($13::timestamptz IS NULL OR (p.started_at, p.call_id) < ($13::timestamptz, $14::uuid))
 ORDER BY p.started_at DESC, p.call_id DESC
-LIMIT $12
+LIMIT $15
 `
 
 type ListSipJournalForUserParams struct {
@@ -292,6 +328,9 @@ type ListSipJournalForUserParams struct {
 	UserID      uuid.UUID
 	Direction   string
 	Missed      bool
+	Recorded    bool
+	RecItems    []uuid.UUID
+	RecClasses  []string
 	Digits      string
 	ByPeers     bool
 	Peers       []string
@@ -309,6 +348,9 @@ func (q *Queries) ListSipJournalForUser(ctx context.Context, arg ListSipJournalF
 		arg.UserID,
 		arg.Direction,
 		arg.Missed,
+		arg.Recorded,
+		arg.RecItems,
+		arg.RecClasses,
 		arg.Digits,
 		arg.ByPeers,
 		arg.Peers,
@@ -351,6 +393,52 @@ func (q *Queries) ListSipJournalForUser(ctx context.Context, arg ListSipJournalF
 			&i.Missed,
 			&i.Extension,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSipRecordingAccessClasses = `-- name: ListSipRecordingAccessClasses :many
+WITH rec AS (
+    SELECT di.id, coalesce(di.parent_id::text, '') || '/' || coalesce(di.owner_id::text, '') AS class,
+           (NOT di.restricted AND NOT EXISTS (SELECT 1 FROM disk_permissions dp WHERE dp.item_id = di.id)) AS plain
+    FROM sip_call_recordings r JOIN disk_items di ON di.id = r.disk_item_id
+    WHERE r.workspace_id = $1 AND r.status = 'stored' AND r.file_id IS NOT NULL
+      AND di.trashed_at IS NULL
+)
+SELECT (array_agg(rec.id))[1]::uuid AS item_id, rec.class::text AS class, true AS plain
+FROM rec WHERE rec.plain GROUP BY rec.class
+UNION ALL
+SELECT rec.id::uuid, rec.class::text, false FROM rec WHERE NOT rec.plain
+`
+
+type ListSipRecordingAccessClassesRow struct {
+	ItemID uuid.UUID
+	Class  string
+	Plain  bool
+}
+
+// filter=recorded (CBF-314 R6): the Disk items of the workspace's stored recordings (not in the
+// trash) by access class. A «plain» item — not restricted, no overrides of its own — has the
+// bits of every plain item with the same parent and owner (perm.ComputeDiskItemIn reads only the
+// chain, the leaf's restricted flag, owner and overrides), so one representative per class
+// «<parent>/<owner>» stands for them; any other item is its own class. Recordings are grouped per day, so the
+// classes are the day folders (and the rare file shared on its own).
+func (q *Queries) ListSipRecordingAccessClasses(ctx context.Context, workspaceID uuid.UUID) ([]ListSipRecordingAccessClassesRow, error) {
+	rows, err := q.db.Query(ctx, listSipRecordingAccessClasses, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSipRecordingAccessClassesRow{}
+	for rows.Next() {
+		var i ListSipRecordingAccessClassesRow
+		if err := rows.Scan(&i.ItemID, &i.Class, &i.Plain); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

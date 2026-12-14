@@ -450,6 +450,9 @@ func (s *Service) contactCalls(ctx context.Context, u sectionUser, numbers []str
 	if err != nil {
 		return nil, err
 	}
+	if err := s.markRecordings(ctx, u.ws, u.user, out); err != nil {
+		return nil, err
+	}
 	if auth.MustFromContext(ctx).IsBot {
 		hideMembers(out)
 	}

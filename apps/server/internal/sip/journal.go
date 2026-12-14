@@ -145,6 +145,19 @@ func (s *Service) RecordingEvent(ctx context.Context, call uuid.UUID, status str
 	if _, err := s.journalOutside(ctx, call, nil, Event{Kind: EvRecording, Reason: status}); err != nil && !db.IsNotFound(err) {
 		slog.WarnContext(ctx, "sip: journal the recording", "call", call, "status", status, "err", err)
 	}
+	if status != "stored" {
+		return
+	}
+	// The recording is on the Disk now (after the call ended): the row gets its ▶ live for those
+	// who may play it (CBF-314 R6).
+	row, err := s.db.Q.GetSipCall(ctx, call)
+	if err != nil {
+		if !db.IsNotFound(err) {
+			slog.WarnContext(ctx, "sip: journal the recording", "call", call, "err", err)
+		}
+		return
+	}
+	s.announceEntry(ctx, row)
 }
 
 // journalChanged announces a call that appeared, was answered or transferred, or ended
@@ -165,14 +178,8 @@ func (s *Service) journalChanged(ctx context.Context, row sqlc.SipCall, evs []Ev
 	if !announce {
 		return
 	}
-	entries, err := s.entries(ctx, []sqlc.SipCall{row})
-	if err != nil || len(entries) == 0 {
-		slog.WarnContext(ctx, "sip: journal entry", "call", row.ID, "err", err)
-		return
-	}
-	s.events.Workspace(ctx, row.WorkspaceID, &v1.DispatchEvent{Event: &v1.DispatchEvent_SipJournalEntry{
-		SipJournalEntry: &v1.SipJournalChange{Entry: entries[0]}}})
-	if !ended || !row.Missed {
+	entries, ok := s.announceEntry(ctx, row)
+	if !ok || !ended || !row.Missed {
 		return
 	}
 	for _, p := range entries[0].GetParties() {
@@ -180,6 +187,23 @@ func (s *Service) journalChanged(ctx context.Context, row sqlc.SipCall, evs []Ev
 			s.missedChanged(ctx, row.WorkspaceID, u)
 		}
 	}
+}
+
+// announceEntry sends SIP_JOURNAL_ENTRY of the call; has_recording is left to the gateway, per
+// recipient, from the recording's access chain the event carries (stripped there).
+func (s *Service) announceEntry(ctx context.Context, row sqlc.SipCall) ([]*v1.SipJournalEntry, bool) {
+	entries, err := s.entries(ctx, []sqlc.SipCall{row})
+	if err != nil || len(entries) == 0 {
+		slog.WarnContext(ctx, "sip: journal entry", "call", row.ID, "err", err)
+		return nil, false
+	}
+	access, err := s.recordingAccess(ctx, row.ID)
+	if err != nil { // the row goes without the flag; a page read brings it
+		slog.WarnContext(ctx, "sip: journal entry recording", "call", row.ID, "err", err)
+	}
+	s.events.Workspace(ctx, row.WorkspaceID, &v1.DispatchEvent{Event: &v1.DispatchEvent_SipJournalEntry{
+		SipJournalEntry: &v1.SipJournalChange{Entry: entries[0], RecordingAccess: access}}})
+	return entries, true
 }
 
 // missedChanged sends the member's missed badge of the workspace to their devices.
@@ -393,6 +417,7 @@ type journalQuery struct {
 	user      *uuid.UUID
 	direction string
 	missed    bool
+	recorded  bool
 	digits    string
 	text      string
 	byPeers   bool
@@ -419,10 +444,12 @@ func parseJournalQuery(r *http.Request, bits perm.Bits) (journalQuery, error) {
 	case "":
 	case "missed":
 		out.missed = true
+	case "recorded":
+		out.recorded = true
 	case "in", "out":
 		out.direction = qv.Get("filter")
 	default:
-		return out, httpx.Validation("filter", "filter is missed, in or out")
+		return out, httpx.Validation("filter", "filter is missed, in, out or recorded")
 	}
 	if v := qv.Get("user"); v != "" {
 		if !out.all {
@@ -493,6 +520,18 @@ func (s *Service) listJournal(w http.ResponseWriter, r *http.Request) error {
 	if jq.all {
 		user = jq.user
 	}
+	// filter=recorded matches only recordings this reader may play (recordedClasses): none — an
+	// empty page, without reading the journal.
+	recItems, recClasses := []uuid.UUID{}, []string{}
+	if jq.recorded {
+		if recItems, recClasses, err = s.recordedClasses(ctx, wsID, me); err != nil {
+			return err
+		}
+		if len(recItems) == 0 && len(recClasses) == 0 {
+			httpx.Write(w, http.StatusOK, &v1.ListSipJournalResponse{Entries: []*v1.SipJournalEntry{}})
+			return nil
+		}
+	}
 	peers := []string{}
 	if jq.byPeers {
 		if peers, err = s.db.Q.SipContactNumbersByText(ctx, sqlc.SipContactNumbersByTextParams{WorkspaceID: wsID, Text: jq.text}); err != nil {
@@ -501,11 +540,13 @@ func (s *Service) listJournal(w http.ResponseWriter, r *http.Request) error {
 	}
 	if user != nil {
 		rows, err = s.db.Q.ListSipJournalForUser(ctx, sqlc.ListSipJournalForUserParams{WorkspaceID: wsID, UserID: *user,
-			Direction: jq.direction, Missed: jq.missed, Digits: jq.digits, ByPeers: jq.byPeers, Peers: peers,
+			Direction: jq.direction, Missed: jq.missed, Recorded: jq.recorded, RecItems: recItems, RecClasses: recClasses,
+			Digits: jq.digits, ByPeers: jq.byPeers, Peers: peers,
 			From: jq.from, To: jq.to, CursorAt: jq.cursorAt, CursorID: jq.cursorID, Lim: lim})
 	} else {
 		rows, err = s.db.Q.ListSipJournal(ctx, sqlc.ListSipJournalParams{WorkspaceID: wsID,
-			Direction: jq.direction, Missed: jq.missed, Digits: jq.digits, ByPeers: jq.byPeers, Peers: peers,
+			Direction: jq.direction, Missed: jq.missed, Recorded: jq.recorded, RecItems: recItems, RecClasses: recClasses,
+			Digits: jq.digits, ByPeers: jq.byPeers, Peers: peers,
 			From: jq.from, To: jq.to, CursorAt: jq.cursorAt, CursorID: jq.cursorID, Lim: lim})
 	}
 	if err != nil {
@@ -534,6 +575,12 @@ func (s *Service) listJournal(w http.ResponseWriter, r *http.Request) error {
 	if len(visible) > 0 {
 		if out.Entries, err = s.entries(ctx, visible); err != nil {
 			return err
+		}
+		if err := s.markRecordings(ctx, wsID, me, out.Entries); err != nil {
+			return err
+		}
+		if jq.recorded { // a file trashed or unshared since recordedClasses: no match after all
+			out.Entries = slices.DeleteFunc(out.Entries, func(e *v1.SipJournalEntry) bool { return !e.GetHasRecording() })
 		}
 		if auth.MustFromContext(ctx).IsBot {
 			hideMembers(out.Entries)
@@ -596,42 +643,131 @@ func (s *Service) journalEntry(w http.ResponseWriter, r *http.Request) error {
 	for _, ev := range evs {
 		out.Events = append(out.Events, eventPB(ev))
 	}
-	if out.Recording, err = s.recordingFor(ctx, wsID, cid, me); err != nil {
+	recs, err := s.recordingsFor(ctx, wsID, []uuid.UUID{cid}, me)
+	if err != nil {
 		return err
 	}
+	out.Recording = recs[cid]
+	entry.HasRecording = out.Recording != nil
 	httpx.Write(w, http.StatusOK, out)
 	return nil
 }
 
-// recordingFor is the stored recording of a call when the reader may view its Disk file
-// (DISK_VIEW, ADR-0094) and it is not in the trash; nil otherwise.
-func (s *Service) recordingFor(ctx context.Context, wsID, call, user uuid.UUID) (*v1.SipJournalRecording, error) {
-	rec, err := s.db.Q.GetSipCallRecordingByCall(ctx, call)
-	if db.IsNotFound(err) {
-		return nil, nil
+// recordingVisible is the one rule of «the reader can play this recording» (ADR-0131, ADR-0137
+// §1): its Disk file exists, is not in the trash and gives the member DISK_VIEW. The detail's
+// recording, SipJournalEntry.has_recording on pages and the classes of filter=recorded all
+// decide with it (SIP_JOURNAL_ENTRY: the gateway's diskSees over the same chain).
+func recordingVisible(ch *diskacl.Chains, m perm.Member, item uuid.UUID) bool {
+	return ch.Has(item) && ch.Item(item).TrashedAt == nil && ch.Bits(m, &item).Has(perm.DiskView)
+}
+
+// recordingsFor are the stored recordings of calls the reader may play, by call: one query for
+// the recordings and one chain load (diskacl.Load: two queries) for their files, whatever the
+// number of calls.
+func (s *Service) recordingsFor(ctx context.Context, wsID uuid.UUID, calls []uuid.UUID, user uuid.UUID) (map[uuid.UUID]*v1.SipJournalRecording, error) {
+	out := map[uuid.UUID]*v1.SipJournalRecording{}
+	if len(calls) == 0 {
+		return out, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	if rec.Status != "stored" || rec.DiskItemID == nil || rec.FileID == nil {
-		return nil, nil
+	recs, err := s.db.Q.ListSipCallRecordingsByCalls(ctx, calls)
+	if err != nil || len(recs) == 0 {
+		return out, err
 	}
 	m, err := perm.FromContext(ctx).Member(ctx, wsID, user)
 	if err != nil {
-		return nil, nil //nolint:nilerr // not a member: no recording
+		return out, nil //nolint:nilerr // not a member: no recording
 	}
-	ch, err := diskacl.Load(ctx, s.db.Q, []uuid.UUID{*rec.DiskItemID})
+	items := make([]uuid.UUID, 0, len(recs))
+	for _, rec := range recs {
+		items = append(items, *rec.DiskItemID)
+	}
+	ch, err := diskacl.Load(ctx, s.db.Q, items)
 	if err != nil {
 		return nil, err
 	}
-	if !ch.Has(*rec.DiskItemID) || ch.Item(*rec.DiskItemID).TrashedAt != nil || !ch.Bits(m, rec.DiskItemID).Has(perm.DiskView) {
-		return nil, nil
-	}
-	out := &v1.SipJournalRecording{FileId: rec.FileID.String(), DiskItemId: rec.DiskItemID.String()}
-	if rec.StoppedAt != nil {
-		out.DurationMs = msBetween(rec.StartedAt, rec.StoppedAt)
+	for _, rec := range recs {
+		if !recordingVisible(ch, m, *rec.DiskItemID) {
+			continue
+		}
+		r := &v1.SipJournalRecording{FileId: rec.FileID.String(), DiskItemId: rec.DiskItemID.String()}
+		if rec.StoppedAt != nil {
+			r.DurationMs = msBetween(rec.StartedAt, rec.StoppedAt)
+		}
+		out[rec.CallID] = r
 	}
 	return out, nil
+}
+
+// markRecordings sets has_recording of a page's entries for the reader (recordingsFor).
+func (s *Service) markRecordings(ctx context.Context, wsID, user uuid.UUID, entries []*v1.SipJournalEntry) error {
+	ids := make([]uuid.UUID, 0, len(entries))
+	for _, e := range entries {
+		if id, err := uuid.Parse(e.GetCall().GetId()); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	recs, err := s.recordingsFor(ctx, wsID, ids, user)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		id, _ := uuid.Parse(e.GetCall().GetId())
+		e.HasRecording = recs[id] != nil
+	}
+	return nil
+}
+
+// recordedClasses are what filter=recorded matches for the reader (ListSipJournal): the
+// recording items with their own access and the «<parent>/<owner>» classes of plain items whose
+// representative the reader may play (recordingVisible). One query for the classes (their
+// number is that of the day folders) and one chain load for the representatives. Both empty:
+// the reader may play no recording at all.
+func (s *Service) recordedClasses(ctx context.Context, wsID, user uuid.UUID) ([]uuid.UUID, []string, error) {
+	rows, err := s.db.Q.ListSipRecordingAccessClasses(ctx, wsID)
+	if err != nil || len(rows) == 0 {
+		return nil, nil, err
+	}
+	m, err := perm.FromContext(ctx).Member(ctx, wsID, user)
+	if err != nil {
+		return nil, nil, nil //nolint:nilerr // not a member: no recording
+	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ItemID
+	}
+	ch, err := diskacl.Load(ctx, s.db.Q, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	items, classes := []uuid.UUID{}, []string{}
+	for _, r := range rows {
+		switch {
+		case !recordingVisible(ch, m, r.ItemID):
+		case r.Plain:
+			classes = append(classes, r.Class)
+		default:
+			items = append(items, r.ItemID)
+		}
+	}
+	return items, classes, nil
+}
+
+// recordingAccess is the access chain of a call's stored recording for the per-recipient
+// has_recording of SIP_JOURNAL_ENTRY (empty: none, or its file is in the trash).
+func (s *Service) recordingAccess(ctx context.Context, call uuid.UUID) ([]*v1.DiskAccessLevel, error) {
+	recs, err := s.db.Q.ListSipCallRecordingsByCalls(ctx, []uuid.UUID{call})
+	if err != nil || len(recs) == 0 {
+		return nil, err
+	}
+	item := *recs[0].DiskItemID
+	ch, err := diskacl.Load(ctx, s.db.Q, []uuid.UUID{item})
+	if err != nil {
+		return nil, err
+	}
+	if !ch.Has(item) || ch.Item(item).TrashedAt != nil {
+		return nil, nil
+	}
+	return diskacl.Levels(ch.Nodes(item)), nil
 }
 
 // journalSeen: POST /api/workspaces/{id}/sip/journal/seen (sip.proto).

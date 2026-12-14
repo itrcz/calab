@@ -26,6 +26,7 @@ import (
 	"github.com/calaba/calaba/server/internal/crr"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
+	"github.com/calaba/calaba/server/internal/diskacl"
 	"github.com/calaba/calaba/server/internal/events"
 	"github.com/calaba/calaba/server/internal/identitypolicy"
 	"github.com/calaba/calaba/server/internal/pbconv"
@@ -703,14 +704,29 @@ func (h *Hub) routeLocked(st *wsState, wid, id uuid.UUID, ev *v1.DispatchEvent) 
 			parties[parseID(p.GetUserId())] = true
 		}
 		rid := parseID(entry.GetCall().GetRoomId())
+		// has_recording per recipient (CBF-314 R6): true only with DISK_VIEW on the recording's
+		// file, from its chain (server-internal, stripped), as REST decides it.
+		chain := diskacl.FromLevels(e.SipJournalEntry.GetRecordingAccess())
+		var plain, played *encEvent
 		for _, s := range sessions {
 			if s.bot || st.role(s.user) == perm.RoleGuest {
 				continue
 			}
 			journal := st.members[s.user].Workspace().Has(perm.ViewJournals) && (rid == uuid.Nil || st.bits(rid, s.user).Has(perm.ViewRoom))
-			if journal || parties[s.user] {
-				s.dispatchEnc(id, shared)
+			if !journal && !parties[s.user] {
+				continue
 			}
+			rec := st.diskSees(s.user, chain)
+			enc := &plain
+			if rec {
+				enc = &played
+			}
+			if *enc == nil {
+				x := proto.CloneOf(entry)
+				x.HasRecording = rec
+				*enc = newScopedEnc(wid, &v1.DispatchEvent{Event: &v1.DispatchEvent_SipJournalEntry{SipJournalEntry: &v1.SipJournalChange{Entry: x}}})
+			}
+			s.dispatchEnc(id, *enc)
 		}
 	case *v1.DispatchEvent_WorkspaceBanAdd, *v1.DispatchEvent_WorkspaceBanRemove,
 		*v1.DispatchEvent_WorkspaceReportCreate, *v1.DispatchEvent_WorkspaceReportUpdate:

@@ -4739,9 +4739,13 @@ type SipJournalEntry struct {
 	TalkMs uint32 `protobuf:"varint,7,opt,name=talk_ms,json=talkMs,proto3" json:"talk_ms,omitempty"`
 	// An inbound call nobody answered after it rang somebody, or that ended in a menu (no input,
 	// a route to «hang up»). A call a colleague answered is not missed.
-	Missed        bool            `protobuf:"varint,8,opt,name=missed,proto3" json:"missed,omitempty"`
-	Parties       []*SipCallParty `protobuf:"bytes,9,rep,name=parties,proto3" json:"parties,omitempty"`
-	HasEvents     bool            `protobuf:"varint,10,opt,name=has_events,json=hasEvents,proto3" json:"has_events,omitempty"` // false: a call from before the journal (the detail parses its route)
+	Missed    bool            `protobuf:"varint,8,opt,name=missed,proto3" json:"missed,omitempty"`
+	Parties   []*SipCallParty `protobuf:"bytes,9,rep,name=parties,proto3" json:"parties,omitempty"`
+	HasEvents bool            `protobuf:"varint,10,opt,name=has_events,json=hasEvents,proto3" json:"has_events,omitempty"` // false: a call from before the journal (the detail parses its route)
+	// The reader can play the call's recording: true exactly when the detail gives this reader its
+	// recording (stored, its Disk file not in the trash, DISK_VIEW on it — ADR-0131); false says
+	// nothing about whether a recording exists. SIP_JOURNAL_ENTRY sets it per recipient.
+	HasRecording  bool `protobuf:"varint,11,opt,name=has_recording,json=hasRecording,proto3" json:"has_recording,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4842,6 +4846,13 @@ func (x *SipJournalEntry) GetParties() []*SipCallParty {
 func (x *SipJournalEntry) GetHasEvents() bool {
 	if x != nil {
 		return x.HasEvents
+	}
+	return false
+}
+
+func (x *SipJournalEntry) GetHasRecording() bool {
+	if x != nil {
+		return x.HasRecording
 	}
 	return false
 }
@@ -5229,16 +5240,20 @@ func (x *PutSipPolicyResponse) GetSettings() *SipSettings {
 	return nil
 }
 
-// SIP_JOURNAL_ENTRY: a call appeared, was answered / transferred, or ended (ADR-0137 §1). On the
-// workspace channel to the sessions of members with VIEW_JOURNALS who can view the call's room
-// (if any) and of the call's parties — once per session; never guests, never bots (they read
-// REST). Clients put the entry into a loaded first page when their filters let it in, and
-// re-read an open detail of that call.
+// SIP_JOURNAL_ENTRY: a call appeared, was answered / transferred, or ended, or its recording
+// was stored (ADR-0137 §1, CBF-314 R6). On the workspace channel to the sessions of members with
+// VIEW_JOURNALS who can view the call's room (if any) and of the call's parties — once per
+// session; never guests, never bots (they read REST). entry.has_recording is set per recipient:
+// true only for those with DISK_VIEW on the recording's file. Clients put the entry into a loaded
+// first page when their filters let it in, and re-read an open detail of that call.
 type SipJournalChange struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Entry         *SipJournalEntry       `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Entry *SipJournalEntry       `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`
+	// Server-internal routing, always empty for clients: the access chain of the call's stored
+	// recording (empty = none, or in the trash).
+	RecordingAccess []*DiskAccessLevel `protobuf:"bytes,2,rep,name=recording_access,json=recordingAccess,proto3" json:"recording_access,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *SipJournalChange) Reset() {
@@ -5274,6 +5289,13 @@ func (*SipJournalChange) Descriptor() ([]byte, []int) {
 func (x *SipJournalChange) GetEntry() *SipJournalEntry {
 	if x != nil {
 		return x.Entry
+	}
+	return nil
+}
+
+func (x *SipJournalChange) GetRecordingAccess() []*DiskAccessLevel {
+	if x != nil {
+		return x.RecordingAccess
 	}
 	return nil
 }
@@ -6124,7 +6146,7 @@ var File_calaba_v1_sip_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_sip_proto_rawDesc = "" +
 	"\n" +
-	"\x13calaba/v1/sip.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13calaba/v1/rtc.proto\"\xe4\t\n" +
+	"\x13calaba/v1/sip.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14calaba/v1/disk.proto\x1a\x13calaba/v1/rtc.proto\"\xe4\t\n" +
 	"\vSipSettings\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x1a\n" +
 	"\bprovider\x18\x02 \x01(\tR\bprovider\x12\x12\n" +
@@ -6466,7 +6488,7 @@ const file_calaba_v1_sip_proto_rawDesc = "" +
 	"\rSipContactRef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
-	"\acompany\x18\x03 \x01(\tR\acompany\"\xfe\x02\n" +
+	"\acompany\x18\x03 \x01(\tR\acompany\"\xa3\x03\n" +
 	"\x0fSipJournalEntry\x12&\n" +
 	"\x04call\x18\x01 \x01(\v2\x12.calaba.v1.SipCallR\x04call\x120\n" +
 	"\x06origin\x18\x02 \x01(\x0e2\x18.calaba.v1.SipCallOriginR\x06origin\x12\x1b\n" +
@@ -6479,7 +6501,8 @@ const file_calaba_v1_sip_proto_rawDesc = "" +
 	"\aparties\x18\t \x03(\v2\x17.calaba.v1.SipCallPartyR\aparties\x12\x1d\n" +
 	"\n" +
 	"has_events\x18\n" +
-	" \x01(\bR\thasEvents\"o\n" +
+	" \x01(\bR\thasEvents\x12#\n" +
+	"\rhas_recording\x18\v \x01(\bR\fhasRecording\"o\n" +
 	"\x16ListSipJournalResponse\x124\n" +
 	"\aentries\x18\x01 \x03(\v2\x1a.calaba.v1.SipJournalEntryR\aentries\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
@@ -6506,9 +6529,10 @@ const file_calaba_v1_sip_proto_rawDesc = "" +
 	"outPerHour\x12)\n" +
 	"\x11out_per_user_hour\x18\x03 \x01(\rR\x0eoutPerUserHour\"J\n" +
 	"\x14PutSipPolicyResponse\x122\n" +
-	"\bsettings\x18\x01 \x01(\v2\x16.calaba.v1.SipSettingsR\bsettings\"D\n" +
+	"\bsettings\x18\x01 \x01(\v2\x16.calaba.v1.SipSettingsR\bsettings\"\x8b\x01\n" +
 	"\x10SipJournalChange\x120\n" +
-	"\x05entry\x18\x01 \x01(\v2\x1a.calaba.v1.SipJournalEntryR\x05entry\"K\n" +
+	"\x05entry\x18\x01 \x01(\v2\x1a.calaba.v1.SipJournalEntryR\x05entry\x12E\n" +
+	"\x10recording_access\x18\x02 \x03(\v2\x1a.calaba.v1.DiskAccessLevelR\x0frecordingAccess\"K\n" +
 	"\x10SipMissedChanged\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\rR\x05count\"Y\n" +
@@ -6772,6 +6796,7 @@ var file_calaba_v1_sip_proto_goTypes = []any{
 	(*PlaceSipPersonalCallResponse)(nil), // 82: calaba.v1.PlaceSipPersonalCallResponse
 	(*timestamppb.Timestamp)(nil),        // 83: google.protobuf.Timestamp
 	(*JoinVoiceResponse)(nil),            // 84: calaba.v1.JoinVoiceResponse
+	(*DiskAccessLevel)(nil),              // 85: calaba.v1.DiskAccessLevel
 }
 var file_calaba_v1_sip_proto_depIdxs = []int32{
 	0,  // 0: calaba.v1.SipSettings.transport:type_name -> calaba.v1.SipTransport
@@ -6853,25 +6878,26 @@ var file_calaba_v1_sip_proto_depIdxs = []int32{
 	14, // 76: calaba.v1.PutSipScheduleResponse.settings:type_name -> calaba.v1.SipSettings
 	14, // 77: calaba.v1.PutSipPolicyResponse.settings:type_name -> calaba.v1.SipSettings
 	61, // 78: calaba.v1.SipJournalChange.entry:type_name -> calaba.v1.SipJournalEntry
-	13, // 79: calaba.v1.SipContactPhone.label:type_name -> calaba.v1.SipPhoneLabel
-	71, // 80: calaba.v1.SipContact.phones:type_name -> calaba.v1.SipContactPhone
-	83, // 81: calaba.v1.SipContact.created_at:type_name -> google.protobuf.Timestamp
-	83, // 82: calaba.v1.SipContact.updated_at:type_name -> google.protobuf.Timestamp
-	72, // 83: calaba.v1.ListSipContactsResponse.contacts:type_name -> calaba.v1.SipContact
-	72, // 84: calaba.v1.GetSipContactResponse.contact:type_name -> calaba.v1.SipContact
-	61, // 85: calaba.v1.GetSipContactResponse.calls:type_name -> calaba.v1.SipJournalEntry
-	71, // 86: calaba.v1.SipContactInput.phones:type_name -> calaba.v1.SipContactPhone
-	77, // 87: calaba.v1.UpdateSipContactRequest.phones:type_name -> calaba.v1.SipContactPhones
-	71, // 88: calaba.v1.SipContactPhones.phones:type_name -> calaba.v1.SipContactPhone
-	72, // 89: calaba.v1.SipContactResponse.contact:type_name -> calaba.v1.SipContact
-	80, // 90: calaba.v1.ImportSipContactsResponse.skipped:type_name -> calaba.v1.SipContactImportSkip
-	25, // 91: calaba.v1.PlaceSipPersonalCallResponse.call:type_name -> calaba.v1.SipCall
-	84, // 92: calaba.v1.PlaceSipPersonalCallResponse.join:type_name -> calaba.v1.JoinVoiceResponse
-	93, // [93:93] is the sub-list for method output_type
-	93, // [93:93] is the sub-list for method input_type
-	93, // [93:93] is the sub-list for extension type_name
-	93, // [93:93] is the sub-list for extension extendee
-	0,  // [0:93] is the sub-list for field type_name
+	85, // 79: calaba.v1.SipJournalChange.recording_access:type_name -> calaba.v1.DiskAccessLevel
+	13, // 80: calaba.v1.SipContactPhone.label:type_name -> calaba.v1.SipPhoneLabel
+	71, // 81: calaba.v1.SipContact.phones:type_name -> calaba.v1.SipContactPhone
+	83, // 82: calaba.v1.SipContact.created_at:type_name -> google.protobuf.Timestamp
+	83, // 83: calaba.v1.SipContact.updated_at:type_name -> google.protobuf.Timestamp
+	72, // 84: calaba.v1.ListSipContactsResponse.contacts:type_name -> calaba.v1.SipContact
+	72, // 85: calaba.v1.GetSipContactResponse.contact:type_name -> calaba.v1.SipContact
+	61, // 86: calaba.v1.GetSipContactResponse.calls:type_name -> calaba.v1.SipJournalEntry
+	71, // 87: calaba.v1.SipContactInput.phones:type_name -> calaba.v1.SipContactPhone
+	77, // 88: calaba.v1.UpdateSipContactRequest.phones:type_name -> calaba.v1.SipContactPhones
+	71, // 89: calaba.v1.SipContactPhones.phones:type_name -> calaba.v1.SipContactPhone
+	72, // 90: calaba.v1.SipContactResponse.contact:type_name -> calaba.v1.SipContact
+	80, // 91: calaba.v1.ImportSipContactsResponse.skipped:type_name -> calaba.v1.SipContactImportSkip
+	25, // 92: calaba.v1.PlaceSipPersonalCallResponse.call:type_name -> calaba.v1.SipCall
+	84, // 93: calaba.v1.PlaceSipPersonalCallResponse.join:type_name -> calaba.v1.JoinVoiceResponse
+	94, // [94:94] is the sub-list for method output_type
+	94, // [94:94] is the sub-list for method input_type
+	94, // [94:94] is the sub-list for extension type_name
+	94, // [94:94] is the sub-list for extension extendee
+	0,  // [0:94] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_sip_proto_init() }
@@ -6879,6 +6905,7 @@ func file_calaba_v1_sip_proto_init() {
 	if File_calaba_v1_sip_proto != nil {
 		return
 	}
+	file_calaba_v1_disk_proto_init()
 	file_calaba_v1_rtc_proto_init()
 	file_calaba_v1_sip_proto_msgTypes[4].OneofWrappers = []any{}
 	file_calaba_v1_sip_proto_msgTypes[6].OneofWrappers = []any{}
