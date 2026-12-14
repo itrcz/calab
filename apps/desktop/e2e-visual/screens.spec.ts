@@ -127,6 +127,7 @@ const KEY = new Set([
   'update-bar',
   'room-settings-1',
   'room-settings-restricted',
+  'room-settings-access-read',
   'room-settings-picture',
   'chat-room-icon-system',
   'sidebar-room-picture',
@@ -2831,6 +2832,39 @@ test('room-settings-restricted', async ({ open, win, mock, shot }) => {
   await expect(win.getByTestId('room-who-sees-row')).toHaveCount(1);
   await win.getByTestId('room-who-sees').scrollIntoViewIfNeeded();
   await checkpoint(shot, 'room-settings-restricted');
+});
+
+// CBF-309: a plain member (no MANAGE_ROOM, no settings) opens «Доступ» of a room read-only from the
+// room menu and the header — the level as text, the creator, whom to ask, the roles with rules.
+test('room-settings-access-read', async ({ open, win, mock, shot }) => {
+  await open();
+  await mainWindow(win, mock);
+  const ws = IDS.workspaces.main;
+  const space = mock.state.workspaces.get(ws);
+  const me = mock.state.members.find((m) => m.workspaceId === ws && m.userId === IDS.users.anna);
+  const room = mock.state.rooms.get(IDS.rooms.general);
+  if (!space || !me || !room) throw new Error('no workspace');
+  space.ownerId = IDS.users.boris;
+  me.role = WorkspaceRole.MEMBER;
+  room.createdBy = IDS.users.boris;
+  await win.reload();
+  await expect(win.getByRole('heading', { name: 'общий' })).toBeVisible({ timeout: 30_000 });
+  // No settings icon, the access one instead; the room menu offers «Доступ» where managers have «Настройки».
+  await expect(win.getByRole('button', { name: 'Настройки комнаты' })).toHaveCount(0);
+  await win.locator('aside').getByRole('button', { name: /общий/ }).first().click({ button: 'right' });
+  await expect(win.getByTestId('room-menu-access')).toBeVisible();
+  await win.keyboard.press('Escape');
+  await win.getByTestId('room-access-open').click();
+  await expect(win.getByRole('dialog').getByRole('tablist').getByRole('tab')).toHaveText(['Доступ']);
+  await expect(win.getByTestId('access-level-read')).toContainText('Для всех в пространстве');
+  await expect(win.getByTestId('access-fixed-creator')).toContainText('Борис Петров');
+  await expect(win.getByTestId('room-access-who')).toContainText('Кто может менять доступ: ');
+  await expect(win.getByTestId('room-access-target').first()).toBeVisible();
+  await expect(win.getByTestId('room-access-value').first()).toBeVisible();
+  await expect(win.getByRole('radio')).toHaveCount(0);
+  await expect(win.getByTestId('room-who-sees-picker')).toHaveCount(0);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'room-settings-access-read', { axe: false });
 });
 
 // ADR-0092: «Основное» of the room settings with a picture — the 44 px preview, «Загрузить картинку» and «Убрать».
