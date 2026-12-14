@@ -413,10 +413,14 @@ func (x *UnregisterPushDeviceRequest) GetVersion() uint64 {
 }
 
 // POST /api/me/push-resolve. Native only supplies opaque references; current web auth resolves them.
+// ADR-0192: a push about a reply outside the feed resolves, without threads, to its root
+// (message_id = the root: an older client opens the parent message); with threads,
+// thread_root_id and thread_message_id are set and message_id is the reply.
 type ResolvePushRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Binding       string                 `protobuf:"bytes,1,opt,name=binding,proto3" json:"binding,omitempty"`
 	EventId       string                 `protobuf:"bytes,2,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
+	Threads       bool                   `protobuf:"varint,3,opt,name=threads,proto3" json:"threads,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -465,14 +469,23 @@ func (x *ResolvePushRequest) GetEventId() string {
 	return ""
 }
 
+func (x *ResolvePushRequest) GetThreads() bool {
+	if x != nil {
+		return x.Threads
+	}
+	return false
+}
+
 type ResolvePushResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	WorkspaceId   string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	MessageId     string                 `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	Call          *Call                  `protobuf:"bytes,4,opt,name=call,proto3" json:"call,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RoomId          string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	WorkspaceId     string                 `protobuf:"bytes,2,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	MessageId       string                 `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	Call            *Call                  `protobuf:"bytes,4,opt,name=call,proto3" json:"call,omitempty"`
+	ThreadRootId    string                 `protobuf:"bytes,5,opt,name=thread_root_id,json=threadRootId,proto3" json:"thread_root_id,omitempty"`
+	ThreadMessageId string                 `protobuf:"bytes,6,opt,name=thread_message_id,json=threadMessageId,proto3" json:"thread_message_id,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ResolvePushResponse) Reset() {
@@ -533,6 +546,20 @@ func (x *ResolvePushResponse) GetCall() *Call {
 	return nil
 }
 
+func (x *ResolvePushResponse) GetThreadRootId() string {
+	if x != nil {
+		return x.ThreadRootId
+	}
+	return ""
+}
+
+func (x *ResolvePushResponse) GetThreadMessageId() string {
+	if x != nil {
+		return x.ThreadMessageId
+	}
+	return ""
+}
+
 var File_calaba_v1_push_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_push_proto_rawDesc = "" +
@@ -566,16 +593,19 @@ const file_calaba_v1_push_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\"7\n" +
 	"\x1bUnregisterPushDeviceRequest\x12\x18\n" +
-	"\aversion\x18\x01 \x01(\x04R\aversion\"I\n" +
+	"\aversion\x18\x01 \x01(\x04R\aversion\"c\n" +
 	"\x12ResolvePushRequest\x12\x18\n" +
 	"\abinding\x18\x01 \x01(\tR\abinding\x12\x19\n" +
-	"\bevent_id\x18\x02 \x01(\tR\aeventId\"\x95\x01\n" +
+	"\bevent_id\x18\x02 \x01(\tR\aeventId\x12\x18\n" +
+	"\athreads\x18\x03 \x01(\bR\athreads\"\xe7\x01\n" +
 	"\x13ResolvePushResponse\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x03 \x01(\tR\tmessageId\x12#\n" +
-	"\x04call\x18\x04 \x01(\v2\x0f.calaba.v1.CallR\x04call*\x8b\x01\n" +
+	"\x04call\x18\x04 \x01(\v2\x0f.calaba.v1.CallR\x04call\x12$\n" +
+	"\x0ethread_root_id\x18\x05 \x01(\tR\fthreadRootId\x12*\n" +
+	"\x11thread_message_id\x18\x06 \x01(\tR\x0fthreadMessageId*\x8b\x01\n" +
 	"\fPushProvider\x12\x1d\n" +
 	"\x19PUSH_PROVIDER_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12PUSH_PROVIDER_APNS\x10\x01\x12\x16\n" +

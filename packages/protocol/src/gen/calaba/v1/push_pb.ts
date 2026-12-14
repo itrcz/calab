@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/push.proto.
  */
 export const file_calaba_v1_push: GenFile = /*@__PURE__*/
-  fileDesc("ChRjYWxhYmEvdjEvcHVzaC5wcm90bxIJY2FsYWJhLnYxInQKDlB1c2hDYXBhYmlsaXR5EikKCHByb3ZpZGVyGAEgASgOMhcuY2FsYWJhLnYxLlB1c2hQcm92aWRlchITCgtlbnZpcm9ubWVudBgCIAEoCRIOCgZhcHBfaWQYAyABKAkSEgoKcHVibGljX2tleRgEIAEoCSJIChhQdXNoQ2FwYWJpbGl0aWVzUmVzcG9uc2USLAoJcHJvdmlkZXJzGAEgAygLMhkuY2FsYWJhLnYxLlB1c2hDYXBhYmlsaXR5IrgCChlSZWdpc3RlclB1c2hEZXZpY2VSZXF1ZXN0EikKCHByb3ZpZGVyGAEgASgOMhcuY2FsYWJhLnYxLlB1c2hQcm92aWRlchITCgtlbnZpcm9ubWVudBgCIAEoCRIOCgZhcHBfaWQYAyABKAkSFwoPaW5zdGFsbGF0aW9uX2lkGAQgASgJEg0KBXRva2VuGAUgASgJEh0KFW5vdGlmaWNhdGlvbnNfZW5hYmxlZBgGIAEoCBIVCg1jYWxsc19lbmFibGVkGAcgASgIEh0KEG1lbnRpb25zX2VuYWJsZWQYCCABKAhIAIgBARITCgthbGxfZW5hYmxlZBgJIAEoCBISCgp3ZWJfcDI1NmRoGAogASgJEhAKCHdlYl9hdXRoGAsgASgJQhMKEV9tZW50aW9uc19lbmFibGVkIjkKGlJlZ2lzdGVyUHVzaERldmljZVJlc3BvbnNlEgoKAmlkGAEgASgJEg8KB3ZlcnNpb24YAiABKAQiLgobVW5yZWdpc3RlclB1c2hEZXZpY2VSZXF1ZXN0Eg8KB3ZlcnNpb24YASABKAQiNwoSUmVzb2x2ZVB1c2hSZXF1ZXN0Eg8KB2JpbmRpbmcYASABKAkSEAoIZXZlbnRfaWQYAiABKAkibwoTUmVzb2x2ZVB1c2hSZXNwb25zZRIPCgdyb29tX2lkGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRISCgptZXNzYWdlX2lkGAMgASgJEh0KBGNhbGwYBCABKAsyDy5jYWxhYmEudjEuQ2FsbCqLAQoMUHVzaFByb3ZpZGVyEh0KGVBVU0hfUFJPVklERVJfVU5TUEVDSUZJRUQQABIWChJQVVNIX1BST1ZJREVSX0FQTlMQARIWChJQVVNIX1BST1ZJREVSX1ZPSVAQAhIVChFQVVNIX1BST1ZJREVSX0ZDTRADEhUKEVBVU0hfUFJPVklERVJfV0VCEARClwEKDWNvbS5jYWxhYmEudjFCCVB1c2hQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_calaba_v1_call]);
+  fileDesc("ChRjYWxhYmEvdjEvcHVzaC5wcm90bxIJY2FsYWJhLnYxInQKDlB1c2hDYXBhYmlsaXR5EikKCHByb3ZpZGVyGAEgASgOMhcuY2FsYWJhLnYxLlB1c2hQcm92aWRlchITCgtlbnZpcm9ubWVudBgCIAEoCRIOCgZhcHBfaWQYAyABKAkSEgoKcHVibGljX2tleRgEIAEoCSJIChhQdXNoQ2FwYWJpbGl0aWVzUmVzcG9uc2USLAoJcHJvdmlkZXJzGAEgAygLMhkuY2FsYWJhLnYxLlB1c2hDYXBhYmlsaXR5IrgCChlSZWdpc3RlclB1c2hEZXZpY2VSZXF1ZXN0EikKCHByb3ZpZGVyGAEgASgOMhcuY2FsYWJhLnYxLlB1c2hQcm92aWRlchITCgtlbnZpcm9ubWVudBgCIAEoCRIOCgZhcHBfaWQYAyABKAkSFwoPaW5zdGFsbGF0aW9uX2lkGAQgASgJEg0KBXRva2VuGAUgASgJEh0KFW5vdGlmaWNhdGlvbnNfZW5hYmxlZBgGIAEoCBIVCg1jYWxsc19lbmFibGVkGAcgASgIEh0KEG1lbnRpb25zX2VuYWJsZWQYCCABKAhIAIgBARITCgthbGxfZW5hYmxlZBgJIAEoCBISCgp3ZWJfcDI1NmRoGAogASgJEhAKCHdlYl9hdXRoGAsgASgJQhMKEV9tZW50aW9uc19lbmFibGVkIjkKGlJlZ2lzdGVyUHVzaERldmljZVJlc3BvbnNlEgoKAmlkGAEgASgJEg8KB3ZlcnNpb24YAiABKAQiLgobVW5yZWdpc3RlclB1c2hEZXZpY2VSZXF1ZXN0Eg8KB3ZlcnNpb24YASABKAQiSAoSUmVzb2x2ZVB1c2hSZXF1ZXN0Eg8KB2JpbmRpbmcYASABKAkSEAoIZXZlbnRfaWQYAiABKAkSDwoHdGhyZWFkcxgDIAEoCCKiAQoTUmVzb2x2ZVB1c2hSZXNwb25zZRIPCgdyb29tX2lkGAEgASgJEhQKDHdvcmtzcGFjZV9pZBgCIAEoCRISCgptZXNzYWdlX2lkGAMgASgJEh0KBGNhbGwYBCABKAsyDy5jYWxhYmEudjEuQ2FsbBIWCg50aHJlYWRfcm9vdF9pZBgFIAEoCRIZChF0aHJlYWRfbWVzc2FnZV9pZBgGIAEoCSqLAQoMUHVzaFByb3ZpZGVyEh0KGVBVU0hfUFJPVklERVJfVU5TUEVDSUZJRUQQABIWChJQVVNIX1BST1ZJREVSX0FQTlMQARIWChJQVVNIX1BST1ZJREVSX1ZPSVAQAhIVChFQVVNIX1BST1ZJREVSX0ZDTRADEhUKEVBVU0hfUFJPVklERVJfV0VCEARClwEKDWNvbS5jYWxhYmEudjFCCVB1c2hQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_calaba_v1_call]);
 
 /**
  * @generated from message calaba.v1.PushCapability
@@ -193,6 +193,9 @@ export const UnregisterPushDeviceRequestSchema: GenMessage<UnregisterPushDeviceR
 
 /**
  * POST /api/me/push-resolve. Native only supplies opaque references; current web auth resolves them.
+ * ADR-0192: a push about a reply outside the feed resolves, without threads, to its root
+ * (message_id = the root: an older client opens the parent message); with threads,
+ * thread_root_id and thread_message_id are set and message_id is the reply.
  *
  * @generated from message calaba.v1.ResolvePushRequest
  */
@@ -206,6 +209,11 @@ export type ResolvePushRequest = Message<"calaba.v1.ResolvePushRequest"> & {
    * @generated from field: string event_id = 2;
    */
   eventId: string;
+
+  /**
+   * @generated from field: bool threads = 3;
+   */
+  threads: boolean;
 };
 
 /**
@@ -238,6 +246,16 @@ export type ResolvePushResponse = Message<"calaba.v1.ResolvePushResponse"> & {
    * @generated from field: calaba.v1.Call call = 4;
    */
   call?: Call | undefined;
+
+  /**
+   * @generated from field: string thread_root_id = 5;
+   */
+  threadRootId: string;
+
+  /**
+   * @generated from field: string thread_message_id = 6;
+   */
+  threadMessageId: string;
 };
 
 /**

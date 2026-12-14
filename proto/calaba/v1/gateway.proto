@@ -140,10 +140,23 @@ message SetPresence {
 
 message Typing {
   string room_id = 1;
+  // ADR-0192: typing in the thread of this root; TYPING_START then goes only to the sessions
+  // with this thread open (Subscribe.threads).
+  string thread_root_id = 2;
 }
 
 message Subscribe {
   repeated string room_ids = 1; // replaces the previous subscription set
+  // ADR-0192: the threads open on this session (at most 4, the rest ignored), replaced together
+  // with room_ids. Replies outside the feed, their reactions and typing in them reach a session
+  // only through this set (or as an addressee of THREAD_MESSAGE_*).
+  repeated ThreadRef threads = 2;
+}
+
+// ADR-0192: a thread, by its room and root message.
+message ThreadRef {
+  string room_id = 1;
+  string root_id = 2;
 }
 
 // While a voice room is being recorded, the client reports when its own microphone was on air
@@ -403,6 +416,18 @@ message DispatchEvent {
     // CBF-303: a wiki notice (the page changed / was deleted / the recipient was subscribed);
     // the recipient's user channel only, like a task notice.
     WikiPageNotice wiki_page_notice = 135;
+    // ADR-0192: a thread's summary changed (a reply, a deletion); to everyone with VIEW_ROOM.
+    // thread unset = the thread is gone (drop the strip and the placeholder of a deleted root).
+    ThreadUpdate thread_update = 136;
+    // ADR-0192: a reply in a thread — to the sessions with the thread open (Subscribe.threads) and
+    // to the addressees (subscribers, the mentioned), with VIEW_ROOM. A reply outside the feed
+    // comes only this way; a reply with thread_broadcast also as MESSAGE_CREATE, after this one.
+    ThreadMessageCreate thread_message_create = 137;
+    ThreadMessageUpdate thread_message_update = 138; // routed as THREAD_MESSAGE_CREATE
+    ThreadMessageDelete thread_message_delete = 139; // routed as THREAD_MESSAGE_CREATE
+    // ADR-0192: the recipient's own thread state changed on another device (the read marker, the
+    // subscription); the user channel only.
+    ThreadStateUpdate thread_state_update = 140;
   }
 }
 
@@ -627,6 +652,12 @@ message Ready {
   // The server's size limit of one file, MB (MAX_FILE_SIZE_MB, ADR-0155): DMs, notes and the
   // workspaces without Workspace.max_file_mb. 0 = unknown (servers before CBF-191): no client check.
   uint32 max_file_mb = 21;
+  // ADR-0192: message threads are on (THREADS_ENABLED); false = clients show no thread UI.
+  bool threads_enabled = 22;
+  // ADR-0192: the recipient's followed threads with unread replies in the rooms and DMs listed
+  // here, the newest first, at most 50; empty for bots and with threads off.
+  repeated ThreadState thread_states = 23;
+  bool thread_states_truncated = 24; // more than 50: the count shows «50+»
 }
 
 // A guest knocks on a room (ADR-0040); to the room's deciders.
@@ -722,6 +753,9 @@ message MessageReactionAdd {
   string message_id = 3;
   string user_id = 4;
   string emoji = 5;
+  // ADR-0192: set for a reply outside the feed — the event then goes only to the sessions with
+  // that thread open.
+  string thread_root_id = 6;
 }
 
 message MessageReactionRemove {
@@ -730,6 +764,7 @@ message MessageReactionRemove {
   string message_id = 3;
   string user_id = 4;
   string emoji = 5;
+  string thread_root_id = 6; // as MessageReactionAdd.thread_root_id
 }
 
 // To the moved user's devices: a moderator moved them to another voice room. LiveKit
@@ -953,12 +988,59 @@ message MessageDelete {
   string workspace_id = 1;
   string room_id = 2;
   string message_id = 3;
+  // ADR-0192: the deleted message is the root of a live thread: show a placeholder with the
+  // thread strip instead of removing the row (older clients remove it).
+  bool thread_kept = 4;
 }
 
 message TypingStart {
   string room_id = 1;
   string user_id = 2;
   google.protobuf.Timestamp timestamp = 3;
+  string thread_root_id = 4; // ADR-0192: typing in this thread (only to sessions with it open)
+}
+
+// ADR-0192 (THREAD_UPDATE): the summary of the thread under root_id.
+message ThreadUpdate {
+  string workspace_id = 1; // empty for a DM
+  string room_id = 2;
+  string root_id = 3;
+  ThreadSummary thread = 4; // unset = the thread is gone; subscribed is always false here
+}
+
+// ADR-0192 (THREAD_MESSAGE_CREATE).
+message ThreadMessageCreate {
+  string workspace_id = 1; // empty for a DM
+  Message message = 2;     // thread_root_id set; thread never set
+  // Server-internal routing, always empty for clients: the addressees (subscribers without
+  // those who blocked the author, the mentioned). The gateway strips it.
+  repeated string notify_user_ids = 3;
+  // The recipient is an addressee (follows the thread or is mentioned): notify by the rules of
+  // a mention. False for a session that only has the thread open.
+  bool subscribed = 4;
+}
+
+// ADR-0192 (THREAD_MESSAGE_UPDATE): an edit of a reply.
+message ThreadMessageUpdate {
+  string workspace_id = 1;
+  Message message = 2;
+  repeated string notify_user_ids = 3; // as ThreadMessageCreate
+  bool subscribed = 4;
+}
+
+// ADR-0192 (THREAD_MESSAGE_DELETE): a reply was deleted.
+message ThreadMessageDelete {
+  string workspace_id = 1;
+  string room_id = 2;
+  string root_id = 3;
+  string message_id = 4;
+  repeated string notify_user_ids = 5; // as ThreadMessageCreate
+  bool subscribed = 6;
+}
+
+// ADR-0192 (THREAD_STATE_UPDATE).
+message ThreadStateUpdate {
+  ThreadState state = 1;
 }
 
 message PresenceUpdate {

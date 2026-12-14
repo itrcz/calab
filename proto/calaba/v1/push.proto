@@ -40,5 +40,15 @@ message RegisterPushDeviceResponse {
 message UnregisterPushDeviceRequest { uint64 version = 1; }
 
 // POST /api/me/push-resolve. Native only supplies opaque references; current web auth resolves them.
-message ResolvePushRequest { string binding = 1; string event_id = 2; }
-message ResolvePushResponse { string room_id = 1; string workspace_id = 2; string message_id = 3; Call call = 4; }
+// ADR-0192: a push about a reply outside the feed resolves, without threads, to its root
+// (message_id = the root: an older client opens the parent message); with threads,
+// thread_root_id and thread_message_id are set and message_id is the reply.
+message ResolvePushRequest { string binding = 1; string event_id = 2; bool threads = 3; }
+message ResolvePushResponse {
+  string room_id = 1;
+  string workspace_id = 2;
+  string message_id = 3;
+  Call call = 4;
+  string thread_root_id = 5;
+  string thread_message_id = 6;
+}

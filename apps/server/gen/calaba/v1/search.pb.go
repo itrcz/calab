@@ -186,10 +186,13 @@ type SearchRequest struct {
 	// without q); people: comma-separated user ids — the remark's author or a person in the voice of
 	// its conversation; room: one room id. With type=conversations q may be empty: the section
 	// lists the conversations by the filters, newest first.
-	From          string `protobuf:"bytes,8,opt,name=from,proto3" json:"from,omitempty"`
-	To            string `protobuf:"bytes,9,opt,name=to,proto3" json:"to,omitempty"`
-	People        string `protobuf:"bytes,10,opt,name=people,proto3" json:"people,omitempty"`
-	Room          string `protobuf:"bytes,11,opt,name=room,proto3" json:"room,omitempty"`
+	From   string `protobuf:"bytes,8,opt,name=from,proto3" json:"from,omitempty"`
+	To     string `protobuf:"bytes,9,opt,name=to,proto3" json:"to,omitempty"`
+	People string `protobuf:"bytes,10,opt,name=people,proto3" json:"people,omitempty"`
+	Room   string `protobuf:"bytes,11,opt,name=room,proto3" json:"room,omitempty"`
+	// ADR-0192: include replies outside the feed (SearchMessageRef.thread_root_id tells them);
+	// without it the messages and files sections hold the feed only.
+	Threads       bool `protobuf:"varint,12,opt,name=threads,proto3" json:"threads,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -299,6 +302,13 @@ func (x *SearchRequest) GetRoom() string {
 		return x.Room
 	}
 	return ""
+}
+
+func (x *SearchRequest) GetThreads() bool {
+	if x != nil {
+		return x.Threads
+	}
+	return false
 }
 
 // GET /api/search response: the requested sections in the order of SearchType, each present
@@ -713,6 +723,7 @@ type SearchMessageRef struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MessageId     string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	RoomId        string                 `protobuf:"bytes,2,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	ThreadRootId  string                 `protobuf:"bytes,3,opt,name=thread_root_id,json=threadRootId,proto3" json:"thread_root_id,omitempty"` // ADR-0192: a reply outside the feed — open it in its thread
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -757,6 +768,13 @@ func (x *SearchMessageRef) GetMessageId() string {
 func (x *SearchMessageRef) GetRoomId() string {
 	if x != nil {
 		return x.RoomId
+	}
+	return ""
+}
+
+func (x *SearchMessageRef) GetThreadRootId() string {
+	if x != nil {
+		return x.ThreadRootId
 	}
 	return ""
 }
@@ -1465,7 +1483,7 @@ var File_calaba_v1_search_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_search_proto_rawDesc = "" +
 	"\n" +
-	"\x16calaba/v1/search.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\x1a\x1ccalaba/v1/conversation.proto\"\xb4\x02\n" +
+	"\x16calaba/v1/search.proto\x12\tcalaba.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\x1a\x1ccalaba/v1/conversation.proto\"\xce\x02\n" +
 	"\rSearchRequest\x12\f\n" +
 	"\x01q\x18\x01 \x01(\tR\x01q\x12\x14\n" +
 	"\x05scope\x18\x02 \x01(\tR\x05scope\x12+\n" +
@@ -1478,7 +1496,8 @@ const file_calaba_v1_search_proto_rawDesc = "" +
 	"\x02to\x18\t \x01(\tR\x02to\x12\x16\n" +
 	"\x06people\x18\n" +
 	" \x01(\tR\x06people\x12\x12\n" +
-	"\x04room\x18\v \x01(\tR\x04room\"F\n" +
+	"\x04room\x18\v \x01(\tR\x04room\x12\x18\n" +
+	"\athreads\x18\f \x01(\bR\athreads\"F\n" +
 	"\x0eSearchResponse\x124\n" +
 	"\bsections\x18\x01 \x03(\v2\x18.calaba.v1.SearchSectionR\bsections\"\xcb\x01\n" +
 	"\rSearchSection\x12)\n" +
@@ -1508,11 +1527,12 @@ const file_calaba_v1_search_proto_rawDesc = "" +
 	"\x04disk\x18\x12 \x01(\v2\x18.calaba.v1.SearchDiskRefH\x00R\x04disk\x124\n" +
 	"\x06canvas\x18\x13 \x01(\v2\x1a.calaba.v1.SearchCanvasRefH\x00R\x06canvas\x12F\n" +
 	"\fconversation\x18\x14 \x01(\v2 .calaba.v1.SearchConversationRefH\x00R\fconversationB\x05\n" +
-	"\x03ref\"J\n" +
+	"\x03ref\"p\n" +
 	"\x10SearchMessageRef\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x17\n" +
-	"\aroom_id\x18\x02 \x01(\tR\x06roomId\"\xa1\x01\n" +
+	"\aroom_id\x18\x02 \x01(\tR\x06roomId\x12$\n" +
+	"\x0ethread_root_id\x18\x03 \x01(\tR\fthreadRootId\"\xa1\x01\n" +
 	"\x14SearchTaskCommentRef\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x17\n" +

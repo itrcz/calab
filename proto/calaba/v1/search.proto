@@ -74,6 +74,9 @@ message SearchRequest {
   string to = 9;
   string people = 10;
   string room = 11;
+  // ADR-0192: include replies outside the feed (SearchMessageRef.thread_root_id tells them);
+  // without it the messages and files sections hold the feed only.
+  bool threads = 12;
 }
 
 // GET /api/search response: the requested sections in the order of SearchType, each present
@@ -134,6 +137,7 @@ message SearchHit {
 message SearchMessageRef {
   string message_id = 1;
   string room_id = 2;
+  string thread_root_id = 3; // ADR-0192: a reply outside the feed — open it in its thread
 }
 
 // A comment of a task: the message in the task's room and the task it belongs to.

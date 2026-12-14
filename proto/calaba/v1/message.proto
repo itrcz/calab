@@ -56,6 +56,84 @@ message Message {
   // in GET /api/rooms/{id}/messages for bot callers), never in events. Empty before the feature
   // started (READY.read_receipts_from).
   repeated MessageReader read_by = 21;
+  // ADR-0192: the root of the thread this message replies in; empty for an ordinary message. A
+  // reply outside the feed (thread_broadcast false) never comes as MESSAGE_CREATE / UPDATE /
+  // DELETE and is not in the room's history pages, unread counts, previews, pins or searches
+  // without threads=1; it travels as THREAD_MESSAGE_* instead.
+  string thread_root_id = 23;
+  // ADR-0192: «Также отправить в комнату / ЛС» — the reply is also a message of the feed: one row,
+  // seen in the room and in the thread (MESSAGE_* and THREAD_MESSAGE_*). Set only with
+  // thread_root_id.
+  bool thread_broadcast = 24;
+  // ADR-0192: the thread under this message while it has live replies; unset = no thread. Filled
+  // in REST answers only; events never carry it (clients keep their own and apply THREAD_UPDATE).
+  ThreadSummary thread = 25;
+  // ADR-0192: a placeholder of a deleted root whose thread lives on (GET …/messages with threads=1,
+  // GET …/threads/{rootId}): only id, room_id, created_at, deleted and thread are set.
+  bool deleted = 26;
+}
+
+// ADR-0192: the thread under a root message.
+message ThreadSummary {
+  uint32 reply_count = 1; // live replies, ≥ 1
+  string last_reply_id = 2;
+  google.protobuf.Timestamp last_reply_at = 3;
+  // Authors of the latest replies, the most recent first, no repeats, at most 5.
+  repeated string participant_ids = 4;
+  // The caller follows the thread. Relative to the caller and filled only in REST answers (as
+  // Reaction.me); false in events.
+  bool subscribed = 5;
+}
+
+// ADR-0192: one user's state of one thread (GET …/threads/{rootId}, PUT …/subscription, READY
+// thread_states, THREAD_STATE_UPDATE).
+message ThreadState {
+  string room_id = 1;
+  string root_id = 2;
+  bool subscribed = 3;
+  string last_read_reply_id = 4; // empty = nothing read yet
+  bool unread = 5;    // replies of others after last_read_reply_id
+  bool mentioned = 6; // one of them mentions the user directly
+}
+
+// GET /api/rooms/{id}/threads/{rootId}?before=&after=&limit= (VIEW_ROOM, the room's history
+// rules: archived temporary rooms too, a cleared DM's mark): the root (a placeholder with deleted
+// when the root is gone and the thread lives on) and a page of live replies — cursors and limits
+// as GET /api/rooms/{id}/messages (limit ≤ 100, default 50; without a cursor the newest; before:
+// newest first, after: oldest first). 404: no such root in the room, a reply as the root, a
+// deleted root without a thread, THREADS_ENABLED off, a task or notes room.
+message GetThreadResponse {
+  Message root = 1;
+  repeated Message replies = 2;
+  bool has_more = 3;
+  ThreadState state = 4;
+}
+
+// GET /api/me/threads?workspace_id=<id> | ?dm=1 &before=&limit=: the threads the caller follows in
+// the scope (rooms the caller sees now), the latest reply first; limit ≤ 50, default 30; before =
+// ThreadListItem.root.thread.last_reply_id of the last item of the previous page.
+message ListThreadsResponse {
+  repeated ThreadListItem items = 1;
+  bool has_more = 2;
+}
+
+message ThreadListItem {
+  Message root = 1;       // with thread; a placeholder when deleted
+  Message last_reply = 2;
+  ThreadState state = 3;
+  uint32 unread_count = 4; // replies after the read marker, capped at 99
+}
+
+// PUT /api/rooms/{id}/threads/{rootId}/read (VIEW_ROOM): moves the caller's thread read marker
+// forward only; 204. Without a subscription: a no-op 204.
+message UpdateThreadReadRequest {
+  string reply_id = 1;
+}
+
+// PUT /api/rooms/{id}/threads/{rootId}/subscription (VIEW_ROOM of a live room) → ThreadState.
+// Only for an existing thread (404 otherwise).
+message UpdateThreadSubscriptionRequest {
+  bool subscribed = 1;
 }
 
 // ADR-0140: a person who saw a message (Message.read_by, GET …/messages/{messageId}/readers).
@@ -191,6 +269,10 @@ message ListReactionUsersResponse {
 // GET /api/rooms/{id}/messages?before=&after=&limit= (VIEW_ROOM). Newest first for `before`.
 // Also the response of GET /api/me/mentions?before=&limit=&workspace_id= : messages that
 // mention the caller (@<user_id>, @everyone, @here) in rooms the caller can view, newest first.
+// ADR-0192: these reads (and the searches) return the feed only — replies outside the feed are
+// left out. With threads=1 the history page also holds placeholders of deleted roots whose
+// thread lives on (Message.deleted), and the searches and mentions include replies outside the
+// feed.
 message ListMessagesResponse {
   repeated Message messages = 1;
   bool has_more = 2;
@@ -211,6 +293,15 @@ message CreateMessageRequest {
   // are both non-guest members of it; the sender must not be a guest there.
   string sticker_id = 5;
   InlineKeyboard inline_keyboard = 6;
+  // ADR-0192: reply in the thread of this root message of the room (the same validation, limits,
+  // nonce, stickers, attachments and keyboards). 422 reasons: THREADS_DISABLED (THREADS_ENABLED
+  // off), THREADS_NOT_HERE (a task or notes room), THREAD_NESTED (the root is a reply itself),
+  // THREAD_ROOT_KIND (a system message other than a recording card), THREAD_FULL (10 000 live
+  // replies); VALIDATION threadRootId: no such message in the room (a deleted root only while its
+  // thread lives). reply_to_id of a reply outside the feed: the root or a reply of the same thread;
+  // of a feed message (thread_broadcast too): a feed message, else 422 QUOTE_NOT_IN_FEED.
+  string thread_root_id = 7;
+  bool thread_broadcast = 8; // also post it into the room / DM; requires thread_root_id
 }
 
 message CreateMessageResponse {
@@ -250,7 +341,8 @@ message SetEmbedsHiddenRequest {
   bool hidden = 1;
 }
 
-// PUT /api/rooms/{id}/read (VIEW_ROOM). Moves the read marker forward only; 204.
+// PUT /api/rooms/{id}/read (VIEW_ROOM). Moves the read marker forward only; 204. A reply outside
+// the feed (ADR-0192) is not a marker: 422 VALIDATION messageId.
 message UpdateReadStateRequest {
   string message_id = 1;
   // ADR-0140: the message was on screen (the feed's bottom, a card's last comment): the seen
