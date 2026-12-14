@@ -15,6 +15,7 @@ import { useUi } from '../../../stores/ui';
 import { menuBox, menuItem } from '../../shell/menu';
 import { useMayDeleteContact, usePlaceCalls } from '../access';
 import { openCallDetail } from '../actions';
+import { DetailBack } from '../CallDetail';
 import { outcomeText } from '../texts';
 import { directionOf, outcomeOf, startOf } from '../timeline';
 import { ContactAvatar, confirmDelete } from './ContactsList';
@@ -29,8 +30,13 @@ import { contactSubtitle, contactTitle, labelKey } from './model';
  * «Позвонить» full width (several numbers: a card to pick one) and the round «Изменить», «Ещё».
  */
 
-/** Desktop: the right panel (a column from 1200 px, a floating panel below; Esc closes it). */
+/**
+ * Desktop: the same place as the call's detail (CBF-314 C2) — a column of 360 px from a 1200 px
+ * window; narrower (`floating`) the card takes the centre's place with «‹ Контакты» (the list stays
+ * mounted under it, its scroll kept). Esc closes it.
+ */
 export function ContactPanel({ ws, floating }: { ws: string; floating: boolean }): ReactNode {
+  useLocale();
   const id = useTelContacts((s) => s.selected);
   useEffect(() => {
     if (!id) return;
@@ -42,16 +48,18 @@ export function ContactPanel({ ws, floating }: { ws: string; floating: boolean }
     return () => window.removeEventListener('keydown', onKey);
   }, [id]);
   if (!id) return null;
+  if (floating) {
+    return (
+      <section aria-label={t('telc.card')} data-testid="telc-card" data-placement="replace" className="mat-content absolute inset-0 z-[4] flex flex-col">
+        <DetailBack label={t('telc.contacts')} onBack={() => useTelContacts.getState().select(null)} />
+        <div className="mx-auto flex min-h-0 w-full max-w-[560px] flex-1 flex-col">
+          <CardBody key={id} ws={ws} id={id} phone={false} />
+        </div>
+      </section>
+    );
+  }
   return (
-    <aside
-      aria-label={t('telc.card')}
-      data-testid="telc-card"
-      className={
-        floating
-          ? 'mat-popover anim-in absolute bottom-3 right-3 top-[60px] z-[var(--z-popover)] flex w-[360px] flex-col overflow-hidden rounded-[var(--radius-panel)]'
-          : 'mat-sidebar flex w-[360px] shrink-0 flex-col border-l border-line'
-      }
-    >
+    <aside aria-label={t('telc.card')} data-testid="telc-card" data-placement="column" className="mat-sidebar flex w-[360px] shrink-0 flex-col border-l border-line">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-4 pr-2">
         <h2 className="min-w-0 flex-1 truncate text-headline font-semibold">{t('telc.card')}</h2>
         <CloseButton onClick={() => useTelContacts.getState().select(null)} data-testid="telc-card-close" />

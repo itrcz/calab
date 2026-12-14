@@ -6,7 +6,7 @@ import { myUserId } from '../../stores/session';
 import { useRooms } from '../../stores/rooms';
 import { memberName } from '../../stores/workspaces';
 import { formatDuration } from '../shell/voiceFormat';
-import { numberOf, type Outcome, type RingAttempt, type Step } from './timeline';
+import { numberOf, resultOf, type Outcome, type Result, type RingAttempt, type Step } from './timeline';
 
 /*
  * «Телефония» texts (ADR-0137 §6–§7): a row's name and outcome line, the day headers, the
@@ -61,6 +61,78 @@ export function outcomeText(ws: string, o: Outcome, e: SipJournalEntry): string 
     }
     case 'live':
       return liveText(ws, e, null);
+  }
+}
+
+// ---------------------------------------------------------------- «Звонки» as a table (CBF-314 R2)
+
+const RESULT_KEY: Record<Result, MessageKey> = {
+  answered: 'tel.res.answered',
+  missed: 'tel.res.missed',
+  talked: 'tel.res.talked',
+  busy: 'tel.res.busy',
+  noAnswer: 'tel.res.noAnswer',
+  failed: 'tel.res.failed',
+  refused: 'tel.res.refused',
+  test: 'tel.res.test',
+  live: 'tel.res.live',
+};
+
+/** «Итог» of a row: one word («Принят», «Пропущен», «Состоялся», «Занято», «Не ответили», …). */
+export const resultLabel = (r: Result): string => t(RESULT_KEY[r]);
+
+/**
+ * «Сотрудник» of a row — who of us was on it: inbound — who answered, else where it rang (the
+ * group / menu it came through, or the one person rung); outbound — who called («Вы» for me).
+ * `userId` '' — no avatar (a group, a menu, nobody).
+ */
+export function employeeOf(ws: string, e: SipJournalEntry): { userId: string; text: string } {
+  const c = e.call;
+  if (!c) return { userId: '', text: '' };
+  if (c.direction === SipCallDirection.IN) {
+    if (c.answeredBy) return { userId: c.answeredBy, text: person(ws, c.answeredBy) };
+    if (c.via) return { userId: '', text: c.via };
+    const rang = e.parties.filter((p) => p.rang);
+    const only = rang.length === 1 ? (rang[0]?.userId ?? '') : '';
+    return only ? { userId: only, text: person(ws, only) } : { userId: '', text: '' };
+  }
+  return c.startedBy ? { userId: c.startedBy, text: person(ws, c.startedBy) } : { userId: '', text: '' };
+}
+
+/** A first name for the phone's short line («Принял Борис»); «Вы» stays. */
+const firstName = (s: string): string => s.split(/\s+/)[0] ?? s;
+
+/**
+ * The phone row's second line (CBF-314 C2 «Телефон»): the result first — «Пропущен · ждал 1:15 ·
+ * Отдел продаж», «Принял Борис · 6:24», «Вы · 2:03», «Занято · Борис», «Не ответили»; a room call
+ * adds «из «Созвон»». Live calls show their step (RecentsRow's LiveStep), not this.
+ */
+export function phoneLine(ws: string, e: SipJournalEntry): string {
+  const r = resultOf(e);
+  const c = e.call;
+  const me = myUserId();
+  const talk = e.talkMs > 0 ? dur(e.talkMs) : '';
+  const room = c?.roomId && e.origin === SipCallOrigin.ROOM ? (useRooms.getState().byId[c.roomId]?.name ?? '') : '';
+  const from = room ? t('tel.line.fromRoom', { room }) : '';
+  switch (r) {
+    case 'missed':
+      return [resultLabel(r), e.waitMs > 0 ? t('tel.o.wait', { d: dur(e.waitMs) }) : '', c?.via ?? ''].filter(Boolean).join(' · ');
+    case 'answered': {
+      const by = c?.answeredBy ?? '';
+      return [by === me ? t('tel.you') : by ? t('tel.line.took', { name: firstName(memberName(ws, by)) }) : resultLabel(r), talk].filter(Boolean).join(' · ');
+    }
+    case 'talked': {
+      const by = c?.startedBy ?? '';
+      return [by === me ? t('tel.you') : by ? firstName(memberName(ws, by)) : resultLabel(r), talk, from].filter(Boolean).join(' · ');
+    }
+    case 'busy':
+    case 'noAnswer':
+    case 'failed': {
+      const by = c?.startedBy ?? '';
+      return [resultLabel(r), by && by !== me && c?.direction === SipCallDirection.OUT ? firstName(memberName(ws, by)) : '', from].filter(Boolean).join(' · ');
+    }
+    default:
+      return resultLabel(r);
   }
 }
 

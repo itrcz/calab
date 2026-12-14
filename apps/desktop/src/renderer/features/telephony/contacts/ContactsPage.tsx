@@ -13,15 +13,17 @@ import { editContact, exportContacts } from './data';
 
 /**
  * «Контакты» on the desktop (ADR-0137 §6): the bar (search, «Новый контакт», import / export for
- * MANAGE_INTEGRATIONS) over the list; the card in the right panel (a column from 1200 px, a
- * floating panel below — the rule of the call detail).
+ * MANAGE_INTEGRATIONS) over the list; the card in the right column from 1200 px, below it in the
+ * list's place — the rule of the call detail (CBF-314 C2).
  */
 export function ContactsPage({ workspaceId, floating }: { workspaceId: string; floating: boolean }): ReactNode {
   useLocale();
   const manage = useMayManageTelephony(workspaceId);
+  // Under 1200 px the card takes the list's place: the list stays mounted (its scroll) but inert.
+  const covered = useTelContacts((s) => floating && !!s.selected);
   return (
     <>
-      <section className="flex min-w-0 flex-1 flex-col" aria-label={t('telc.contacts')} data-testid="telc-page">
+      <section className="flex min-w-0 flex-1 flex-col" aria-label={t('telc.contacts')} data-testid="telc-page" inert={covered || undefined}>
         <Bar className="gap-2 pr-3">
           <ContactSearch phone={false} className="w-[320px] min-w-0 shrink pl-3" />
           <span className="min-w-0 flex-1" />

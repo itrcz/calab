@@ -1,0 +1,87 @@
+import { create } from '@bufbuild/protobuf';
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
+import { SipCallDirection, SipCallOrigin, SipCallSchema, SipCallStatus, SipJournalEntrySchema } from '@calaba/protocol';
+import { describe, expect, it } from 'vitest';
+import { COLUMN_WIDTH, WHO_MIN, detailPlacement, gridTemplate, journalColumns, journalLayout, stepCursor } from './journalColumns';
+import { resultOf } from './timeline';
+
+describe('journalLayout (CBF-314 C2 «Сужение»)', () => {
+  it('the full table from 760, without «Ждал» from 640, the two-line row below', () => {
+    expect(journalLayout(1100)).toBe('full');
+    expect(journalLayout(760)).toBe('full');
+    expect(journalLayout(759)).toBe('noWait');
+    expect(journalLayout(648)).toBe('noWait'); // a 960 window with the 240 column
+    expect(journalLayout(640)).toBe('noWait');
+    expect(journalLayout(639)).toBe('compact');
+    expect(journalLayout(0)).toBe('compact');
+  });
+
+  it('the columns of each layout; «Ждал» is the first to go', () => {
+    expect(journalColumns('full')).toEqual(['dir', 'who', 'employee', 'when', 'wait', 'talk', 'result', 'call']);
+    expect(journalColumns('noWait')).not.toContain('wait');
+    expect(journalColumns('noWait')).toHaveLength(7);
+    expect(journalColumns('compact')).toEqual([]);
+  });
+
+  it('the fixed columns leave «Кто» its minimum at each threshold (the row has 32 px of padding)', () => {
+    const fixed = (l: 'full' | 'noWait'): number => journalColumns(l).reduce((n, c) => n + (c === 'who' ? 0 : COLUMN_WIDTH[c]), 0);
+    expect(760 - 32 - fixed('full')).toBeGreaterThanOrEqual(WHO_MIN);
+    expect(640 - 32 - fixed('noWait')).toBeGreaterThanOrEqual(WHO_MIN);
+    expect(gridTemplate('full')).toBe(`28px minmax(${WHO_MIN}px, 1fr) 150px 64px 52px 56px 116px 32px`);
+  });
+
+  it('the detail: a column from a 1200 px window, the list’s place below (also at 960)', () => {
+    expect(detailPlacement(1440)).toBe('column');
+    expect(detailPlacement(1200)).toBe('column');
+    expect(detailPlacement(1199)).toBe('replace');
+    expect(detailPlacement(960)).toBe('replace');
+  });
+
+  it('↑/↓: from nothing to the first / last, then step by step, stopping at the ends', () => {
+    const ids = ['a', 'b', 'c'];
+    expect(stepCursor(ids, null, 1)).toBe('a');
+    expect(stepCursor(ids, null, -1)).toBe('c');
+    expect(stepCursor(ids, 'a', 1)).toBe('b');
+    expect(stepCursor(ids, 'c', 1)).toBe('c');
+    expect(stepCursor(ids, 'a', -1)).toBe('a');
+    expect(stepCursor(ids, 'gone', 1)).toBe('a');
+    expect(stepCursor([], null, 1)).toBeNull();
+  });
+});
+
+const T0 = Date.parse('2026-01-15T10:00:00Z');
+const call = (f: { dir?: SipCallDirection; status?: SipCallStatus; reason?: string; answered?: boolean; origin?: SipCallOrigin; missed?: boolean }) =>
+  create(SipJournalEntrySchema, {
+    call: create(SipCallSchema, {
+      id: 'c',
+      direction: f.dir ?? SipCallDirection.IN,
+      status: f.status ?? SipCallStatus.ENDED,
+      reason: f.reason ?? '',
+      startedAt: timestampFromMs(T0),
+      ...(f.answered ? { answeredAt: timestampFromMs(T0 + 5000) } : {}),
+    }),
+    origin: f.origin ?? SipCallOrigin.INBOUND,
+    missed: f.missed ?? false,
+  });
+
+describe('resultOf — «Итог» of a row (Принят · Пропущен · Состоялся · Занято · Не ответили · Сбой связи · Проверка связи · Идёт сейчас)', () => {
+  const OUT = SipCallDirection.OUT;
+  it('inbound', () => {
+    expect(resultOf(call({ answered: true }))).toBe('answered');
+    expect(resultOf(call({ missed: true }))).toBe('missed');
+    expect(resultOf(call({ status: SipCallStatus.FAILED, reason: 'unavailable' }))).toBe('failed');
+    expect(resultOf(call({ reason: 'hangup' }))).toBe('refused');
+  });
+  it('outbound', () => {
+    expect(resultOf(call({ dir: OUT, origin: SipCallOrigin.PERSONAL, answered: true }))).toBe('talked');
+    expect(resultOf(call({ dir: OUT, origin: SipCallOrigin.PERSONAL, status: SipCallStatus.FAILED, reason: 'busy' }))).toBe('busy');
+    expect(resultOf(call({ dir: OUT, origin: SipCallOrigin.PERSONAL, reason: 'no_answer' }))).toBe('noAnswer');
+    expect(resultOf(call({ dir: OUT, origin: SipCallOrigin.PERSONAL, reason: 'declined' }))).toBe('noAnswer');
+    expect(resultOf(call({ dir: OUT, origin: SipCallOrigin.PERSONAL, status: SipCallStatus.FAILED, reason: 'error: 503' }))).toBe('failed');
+  });
+  it('the connection test and a live call', () => {
+    expect(resultOf(call({ dir: OUT, origin: SipCallOrigin.TEST }))).toBe('test');
+    expect(resultOf(call({ status: SipCallStatus.RINGING }))).toBe('live');
+    expect(resultOf(call({ dir: OUT, status: SipCallStatus.ACTIVE, answered: true }))).toBe('live');
+  });
+});

@@ -33,8 +33,8 @@ import { TelSettingsDoor, TelSettingsNav, TelSettingsPage } from './settings/Set
  * grey count of the live calls) · «Сотрудники» · «Контакты», and under a hairline one row
  * «Настройки телефонии» with the connection's state (MANAGE_INTEGRATIONS) that turns the column
  * into its settings mode: «‹ Телефония», the title «Настройки телефонии» and the station's pages.
- * The page fills the centre; the call's / contact's detail is on the right (a column from 1200 px,
- * a floating panel below). Before telephony is connected the section is only the settings (no
+ * The page fills the centre; the call's / contact's detail is a column on the right from 1200 px,
+ * in the list's place below, CBF-314 C2). Before telephony is connected the section is only the settings (no
  * way back to pages that have nothing yet). Mounted only while the section is open: a hidden
  * section holds no list, no subscriptions, no timers, no requests. When the section stops being
  * mine (telephony off, a right taken away) it gives way to «Команда».
@@ -70,7 +70,7 @@ function PageCenter({ page, workspaceId, floating }: { page: TelPage; workspaceI
   if (Center) return <Center workspaceId={workspaceId} floating={floating} />;
   return (
     <>
-      <Recents workspaceId={workspaceId} />
+      <Recents workspaceId={workspaceId} floating={floating} />
       <CallDetailPanel ws={workspaceId} floating={floating} />
     </>
   );

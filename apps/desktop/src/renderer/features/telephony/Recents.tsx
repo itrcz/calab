@@ -1,6 +1,6 @@
-import { PhoneMissed, PhoneOff, Radio, SearchX } from 'lucide-react';
-import { forwardRef, memo, useCallback, useEffect, useMemo, type HTMLAttributes, type ReactNode } from 'react';
-import { GroupedVirtuoso } from 'react-virtuoso';
+import { Phone, PhoneMissed, PhoneOff, Radio, SearchX } from 'lucide-react';
+import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode, type RefObject } from 'react';
+import { GroupedVirtuoso, type GroupedVirtuosoHandle } from 'react-virtuoso';
 import { Bar } from '../../components/Bar';
 import { Button, Spinner, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
@@ -10,16 +10,21 @@ import { groupIds, liveKey, queryDigits, useSipJournal } from '../../stores/sipJ
 import { myUserId } from '../../stores/session';
 import { DEFAULT_FILTER, useTelephonyUi, type JournalFilter } from '../../stores/telephonyUi';
 import { GROUP_LABEL } from '../shell/ColumnHeader';
-import { DesktopFilters } from './RecentsFilters';
-import { RecentsRow } from './RecentsRow';
+import { callBack } from './actions';
+import { gridTemplate, journalColumns, journalLayout, RIGHT_ALIGNED, stepCursor, type JournalColumn, type JournalLayout } from './journalColumns';
+import { DesktopFilters, focusJournalSearch } from './RecentsFilters';
+import { RecentsRow, useJournalCursor } from './RecentsRow';
 import { dayHeader } from './texts';
 
 /**
- * «Звонки» on the desktop (ADR-0137 §6, ADR-0193): the filters bar over the journal list.
+ * «Звонки» on the desktop (ADR-0137 §6, ADR-0193, CBF-314 C2): the filters bar over the journal
+ * table. `floating` (a window under 1200 px): the call's detail takes the centre over the list —
+ * the list stays mounted under it (its scroll position kept for «‹» / Esc) but inert.
  */
-export function Recents({ workspaceId }: { workspaceId: string }): ReactNode {
+export function Recents({ workspaceId, floating = false }: { workspaceId: string; floating?: boolean }): ReactNode {
+  const covered = useTelephonyUi((s) => floating && !!s.detail);
   return (
-    <section className="flex min-w-0 flex-1 flex-col" aria-label={t('tel.calls')} data-testid="tel-recents">
+    <section className="flex min-w-0 flex-1 flex-col" aria-label={t('tel.calls')} data-testid="tel-recents" inert={covered || undefined}>
       <Bar className="pr-3">
         <DesktopFilters ws={workspaceId} />
       </Bar>
@@ -38,10 +43,32 @@ const SEARCH_DEBOUNCE_MS = 300;
 export const liveFilter = (all: boolean): JournalFilter => ({ ...DEFAULT_FILTER, scope: all ? 'all' : 'mine', period: 'today' });
 
 /**
+ * The list's layout by its own width (journalColumns): a state that changes only when the width
+ * crosses a threshold — the rows re-render then, not on every pixel of a resize.
+ */
+function useJournalLayout(ref: RefObject<HTMLElement | null>, on: boolean): JournalLayout {
+  const [layout, setLayout] = useState<JournalLayout>('noWait');
+  useEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    const apply = (): void => setLayout(journalLayout(el.clientWidth));
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, on]);
+  return layout;
+}
+
+/**
  * The journal list (desktop and phone): the first page when it opens and when the filters change,
  * the next ones near the end, «Сейчас» and the day headers sticky (28 px), the loading / empty /
  * error states. While on screen in a visible window it marks the missed calls as seen (the badge).
  * Unmounted — the loaded entries go (no updates for a list nobody sees).
+ *
+ * Desktop: a table — the header row over the scroller (the same grid as the rows), the layout by
+ * the list's width; the keyboard: ↑/↓ move the cursor (the open detail follows it), Enter opens
+ * the detail, ⌘Enter calls, «/» goes to the search (Esc closes the detail — CallDetailPanel).
  *
  * `live` (ADR-0193, the «Сейчас» page): the same list loaded with `live` filters shows only the
  * calls going on now, without headers. In «Звонки» the «Сейчас» group keeps only my own live
@@ -93,10 +120,15 @@ export function JournalList({ ws, phone, header, live: liveFilters }: { ws: stri
   const keys = useMemo(() => groups.flatMap((g) => [`g:${g.key}`, ...g.ids]), [groups]);
   const endReached = useCallback(() => loadMoreJournal(), []);
 
+  const box = useRef<HTMLDivElement>(null);
+  const layout = useJournalLayout(box, !phone);
+  const list = useRef<GroupedVirtuosoHandle>(null);
+  useJournalKeys(ws, !phone, flat, list);
+
   const empty = flat.length === 0;
   // «Сейчас»: the live calls are on the first page (today's, newest first) — no more pages, no skeleton flash of a long list.
   const body = useMemo(
-    () => (status === 'error' ? <ErrorState ws={ws} filter={liveFilters} /> : status === 'loading' && empty ? <Skeleton phone={phone} /> : empty ? mode === 'live' ? <LiveEmpty /> : <EmptyState /> : null),
+    () => (status === 'error' ? <ErrorState ws={ws} filter={liveFilters} /> : status === 'loading' && empty ? <Skeleton phone={phone} /> : empty ? mode === 'live' ? <LiveEmpty /> : <EmptyState phone={phone} /> : null),
     [status, empty, phone, ws, mode, liveFilters],
   );
 
@@ -109,19 +141,105 @@ export function JournalList({ ws, phone, header, live: liveFilters }: { ws: stri
   );
   const context = useMemo<ListContext>(() => ({ header, body }), [header, body]);
   return (
-    <GroupedVirtuoso<unknown, ListContext>
-      className="scrollbar-none min-h-0 flex-1"
-      data-testid="tel-list"
-      context={context}
-      groupCounts={body ? EMPTY : counts}
-      groupContent={(i) => (mode === 'live' ? <div className="h-1" aria-hidden /> : <GroupHeader group={groups[i]?.key ?? 'now'} phone={phone} />)}
-      itemContent={(i) => <RecentsRow id={flat[i] ?? ''} ws={ws} phone={phone} />}
-      computeItemKey={(i) => keys[i] ?? i}
-      endReached={mode === 'live' ? undefined : endReached}
-      increaseViewportBy={{ top: 200, bottom: 400 }}
-      components={components}
-    />
+    <div ref={box} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {!phone && layout !== 'compact' && !body ? <TableHeader layout={layout} /> : null}
+      <GroupedVirtuoso<unknown, ListContext>
+        ref={list}
+        className="scrollbar-none min-h-0 flex-1"
+        data-testid="tel-list"
+        aria-label={phone ? undefined : t('tel.table')}
+        context={context}
+        groupCounts={body ? EMPTY : counts}
+        groupContent={(i) => (mode === 'live' ? <div className="h-1" aria-hidden /> : <GroupHeader group={groups[i]?.key ?? 'now'} phone={phone} />)}
+        itemContent={(i) => <RecentsRow id={flat[i] ?? ''} ws={ws} phone={phone} layout={layout} />}
+        computeItemKey={(i) => keys[i] ?? i}
+        endReached={mode === 'live' ? undefined : endReached}
+        increaseViewportBy={{ top: 200, bottom: 400 }}
+        components={components}
+      />
+    </div>
   );
+}
+
+const HEADER_KEY: Record<JournalColumn, Parameters<typeof t>[0]> = {
+  dir: 'tel.col.dir',
+  who: 'tel.col.who',
+  employee: 'tel.col.employee',
+  when: 'tel.col.when',
+  wait: 'tel.col.wait',
+  talk: 'tel.col.talk',
+  result: 'tel.col.result',
+  call: 'tel.col.call',
+};
+
+/**
+ * The table's header (28 px, 12/500 muted) on the rows' grid, outside the scroller — it stays while
+ * the day headers stick under it. The direction and the handset columns have no visible title.
+ */
+const TableHeader = memo(function TableHeader({ layout }: { layout: JournalLayout }): ReactNode {
+  useLocale();
+  return (
+    <div className="mx-2 grid h-7 shrink-0 items-center border-b border-line px-2 text-caption font-medium text-muted" style={{ gridTemplateColumns: gridTemplate(layout) }} aria-hidden data-testid="tel-table-head">
+      {journalColumns(layout).map((c) => (
+        <span key={c} className={cx('min-w-0 truncate', RIGHT_ALIGNED.has(c) && 'text-right', c === 'result' && 'pl-4', (c === 'dir' || c === 'call') && 'sr-only')}>
+          {t(HEADER_KEY[c])}
+        </span>
+      ))}
+    </div>
+  );
+});
+
+/** Inputs, menus and dialogs keep their keys (the journal only takes the keyboard when nothing else wants it). */
+function foreignTarget(e: KeyboardEvent): boolean {
+  const el = e.target;
+  if (el instanceof Element && el.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], [role="listbox"]')) return true;
+  return !!document.querySelector('[role="menu"],[role="dialog"]');
+}
+
+/**
+ * The journal's keys (desktop): ↑/↓ move the cursor (from the open detail, else from the last
+ * cursor) and the open detail follows it; Enter opens the cursor's detail, ⌘Enter calls it back,
+ * «/» focuses the search. The cursor scrolls into view.
+ */
+function useJournalKeys(ws: string, on: boolean, ids: readonly string[], list: RefObject<GroupedVirtuosoHandle | null>): void {
+  const idsRef = useRef(ids);
+  useEffect(() => {
+    idsRef.current = ids;
+  }, [ids]);
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.defaultPrevented || e.altKey || foreignTarget(e)) return;
+      const ui = useTelephonyUi.getState();
+      const cur = useJournalCursor.getState().id ?? ui.detail;
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.metaKey && !e.ctrlKey) {
+        const next = stepCursor(idsRef.current, cur, e.key === 'ArrowDown' ? 1 : -1);
+        if (!next) return;
+        e.preventDefault();
+        useJournalCursor.setState({ id: next });
+        if (ui.detail) ui.openDetail(next);
+        const index = idsRef.current.indexOf(next);
+        if (index >= 0) list.current?.scrollIntoView({ index });
+        return;
+      }
+      if (e.key === 'Enter' && cur) {
+        e.preventDefault();
+        if (e.metaKey || e.ctrlKey) {
+          const entry = useSipJournal.getState().entries[cur];
+          if (entry) callBack(entry, ws);
+        } else ui.openDetail(cur);
+        return;
+      }
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        focusJournalSearch();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ws, on, list]);
+  // Leaving the list forgets the cursor.
+  useEffect(() => () => useJournalCursor.setState({ id: null }), []);
 }
 
 const EMPTY: number[] = [];
@@ -154,8 +272,8 @@ const MoreFooter = (): ReactNode => (
     <Spinner className="size-4" />
   </div>
 );
-// The phone's FAB «Набор» floats over the list's end: the last row stays above it (56 + 32, ADR-0137 §7).
-const PhoneFooter = (): ReactNode => <div className="h-[88px]" />;
+// The phone's «Набор» sits in the strip under the list (PhoneTelephony), nothing floats over the rows.
+const PhoneFooter = (): ReactNode => <div className="h-3" />;
 const DesktopFooter = (): ReactNode => <div className="h-3" />;
 
 /** Six static rows while the first page loads (no endless shimmer: docs/08). */
@@ -163,11 +281,11 @@ function Skeleton({ phone }: { phone: boolean }): ReactNode {
   return (
     <div className="pt-1" role="status" aria-label={t('common.loading')} data-testid="tel-skeleton">
       {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className={cx('flex items-center gap-3', phone ? 'h-16 px-3' : 'mx-2 h-[52px] px-2')} aria-hidden>
-          <span className={cx('shrink-0 rounded-full bg-[var(--color-fill)]', phone ? 'size-10' : 'size-8')} />
+        <div key={i} className={cx('flex items-center gap-3', phone ? 'h-16 px-3' : 'mx-2 h-10 px-2')} aria-hidden>
+          <span className={cx('shrink-0 rounded-full bg-[var(--color-fill)]', phone ? 'size-10' : 'size-4')} />
           <span className="flex min-w-0 flex-1 flex-col gap-2">
             <span className="h-3 rounded-full bg-[var(--color-fill)]" style={{ width: `${[52, 38, 64, 45, 58, 34][i]}%` }} />
-            <span className="h-2.5 rounded-full bg-[var(--color-fill)] opacity-70" style={{ width: `${[70, 55, 48, 62, 40, 66][i]}%` }} />
+            {phone ? <span className="h-2.5 rounded-full bg-[var(--color-fill)] opacity-70" style={{ width: `${[70, 55, 48, 62, 40, 66][i]}%` }} /> : null}
           </span>
           <span className="h-2.5 w-10 shrink-0 rounded-full bg-[var(--color-fill)]" />
         </div>
@@ -176,8 +294,12 @@ function Skeleton({ phone }: { phone: boolean }): ReactNode {
   );
 }
 
-/** Nothing (yet), nothing missed, nothing found by the search. */
-function EmptyState(): ReactNode {
+/**
+ * Nothing (yet), nothing missed, nothing found by the search. Desktop: «Позвонить» puts the focus
+ * into the column's field; a search that looks like a number offers «Позвонить на …» (the field
+ * with it).
+ */
+function EmptyState({ phone }: { phone: boolean }): ReactNode {
   const segment = useTelephonyUi((s) => s.filter.segment);
   const q = useTelephonyUi((s) => s.filter.q.trim());
   const narrowed = useTelephonyUi((s) => s.filter.direction !== 'all' || s.filter.period !== 'any' || s.filter.scope.startsWith('user:'));
@@ -196,6 +318,17 @@ function EmptyState(): ReactNode {
           {t('tel.filters.reset')}
         </Button>
       ) : null}
+      {phone || narrowed || segment === 'missed' ? null : q ? (
+        queryDigits(q).length >= 3 ? (
+          <Button variant="secondary" className="mt-2" onClick={() => useTelephonyUi.getState().focusCall(q)} data-testid="tel-empty-call">
+            <Phone className="size-3.5" aria-hidden /> {t('tel.field.callNumber', { number: q })}
+          </Button>
+        ) : null
+      ) : (
+        <Button className="mt-2" onClick={() => useTelephonyUi.getState().focusCall()} data-testid="tel-empty-call">
+          <Phone className="size-3.5" aria-hidden /> {t('tel.call')}
+        </Button>
+      )}
     </div>
   );
 }

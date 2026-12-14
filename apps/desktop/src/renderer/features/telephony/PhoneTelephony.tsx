@@ -3,13 +3,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Bar } from '../../components/Bar';
 import { CreateButton } from '../../components/CreateButton';
 import { HeaderIcon } from '../../components/PhoneHeader';
-import { IconButton, Segmented, cx } from '../../components/ui';
+import { IconButton, Segmented } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
-import { haptics } from '../../lib/haptics';
 import { openTab } from '../../services/phoneNav';
 import { usePersonalCallOn } from '../../stores/sipOutbound';
 import { useTelContacts } from '../../stores/telContacts';
-import { useTelephonyUi, type Segment } from '../../stores/telephonyUi';
+import { useTelephonyUi } from '../../stores/telephonyUi';
 import { useVoice } from '../../stores/voice';
 import { useHasExtensions, useMayManageTelephony, usePlaceCalls, useTelephonyConnected, useTelephonyVisible } from './access';
 import { PhoneDialSearch } from './call/PhoneDialSearch';
@@ -18,7 +17,7 @@ import { editContact, openDial } from './contacts/data';
 import { ImportDialog } from './contacts/ImportDialog';
 import { PeopleList } from './people/PeoplePage';
 import { JournalList } from './Recents';
-import { FilterButton, FilterCard, FilterChips, setFilter } from './RecentsFilters';
+import { FilterCard, PhoneCallsChips } from './RecentsFilters';
 import { NotConnected } from './settings/Connection';
 import { pushTelSettings } from './settings/pages';
 
@@ -91,11 +90,13 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
         <ContactsList ws={workspaceId} phone header={<ContactsHeader />} />
       ) : (
         <PhoneDialSearch ws={workspaceId}>
-          {segment === 'people' ? <PeopleList ws={workspaceId} phone /> : <JournalList ws={workspaceId} phone header={<CallsChips ws={workspaceId} onFilters={() => setFilters(true)} />} />}
+          {segment === 'people' ? <PeopleList ws={workspaceId} phone /> : <JournalList ws={workspaceId} phone />}
         </PhoneDialSearch>
       )}
-      {/* «Сотрудники»: the green call buttons are the column under the thumb — the FAB would sit on them. */}
-      {segment === 'people' ? null : <DialFab ws={workspaceId} />}
+      {/* «Звонки»: the chips and «Набор» in a strip under the list (nothing floats over a row's time
+          and ⓘ); «Контакты»: the FAB; «Сотрудники»: the green call buttons are the column under the
+          thumb — no FAB. */}
+      {segment === 'calls' ? <CallsStrip ws={workspaceId} onFilters={() => setFilters(true)} /> : segment === 'contacts' ? <DialFab ws={workspaceId} /> : null}
       <FilterCard ws={workspaceId} open={filters} onClose={() => setFilters(false)} />
       <ImportDialog ws={workspaceId} />
     </section>
@@ -103,43 +104,36 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
 }
 
 /**
- * «Звонки»' chips (they scroll with the list): «Все» · «Пропущенные» (one of them) and the funnel at
- * the right end; under them the set filters as removable chips. No count on «Пропущенные»: the
- * journal on screen marks the missed calls seen, so a count there would only flash — the tab's
- * badge (and the desktop's «Звонки» row) carries it, ADR-0193.
+ * «Звонки»' bottom strip (CBF-314 R2): the chips at the thumb (RecentsFilters PhoneCallsChips — «Все»
+ * · «Пропущенные» · «Мои ▾» · the funnel · the set filters) and «Набор» at its right end. The list
+ * ends above it, so the button never covers a row's time or ⓘ (the FAB did, mid-scroll).
  */
-function CallsChips({ ws, onFilters }: { ws: string; onFilters: () => void }): ReactNode {
-  const segment = useTelephonyUi((s) => s.filter.segment);
-  const chip = (v: Segment, label: string): ReactNode => (
+function CallsStrip({ ws, onFilters }: { ws: string; onFilters: () => void }): ReactNode {
+  return (
+    <div className="mat-toolbar flex shrink-0 items-center gap-1 border-t border-line pr-3" data-testid="tel-calls-strip">
+      <PhoneCallsChips ws={ws} onFilters={onFilters} />
+      <DialButton ws={ws} />
+    </div>
+  );
+}
+
+/** «Набор» in the strip: a 48 px accent circle; hidden in a call and without PLACE_CALLS and numbers to dial. */
+function DialButton({ ws }: { ws: string }): ReactNode {
+  const place = usePlaceCalls(ws);
+  const exts = useHasExtensions(ws);
+  const inCall = useVoice((s) => s.roomId !== null);
+  const personal = usePersonalCallOn();
+  if ((!place && !exts) || inCall || personal) return null;
+  return (
     <button
       type="button"
-      role="radio"
-      aria-checked={segment === v}
-      onClick={() => {
-        if (segment !== v) haptics.select();
-        setFilter({ segment: v });
-      }}
-      className={cx(
-        'tap-hit flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-control font-medium',
-        segment === v ? 'bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] text-accent-text' : 'bg-hover text-fg',
-      )}
-      data-testid={`tel-chip-seg-${v}`}
+      onClick={() => openDial()}
+      aria-label={t('telc.dial')}
+      className="my-1.5 grid size-12 shrink-0 place-items-center rounded-full bg-accent-strong text-accent-fg transition-[filter] duration-[var(--motion-fast)] active:brightness-90"
+      data-testid="tel-fab"
     >
-      {label}
+      <Grid3x3 className="size-6" aria-hidden />
     </button>
-  );
-  return (
-    <div className="pt-0.5">
-      <div className="flex items-center gap-2 pb-2 pl-3 pr-1.5">
-        <div role="radiogroup" aria-label={t('tel.seg.label')} className="flex min-w-0 items-center gap-2">
-          {chip('all', t('tel.seg.all'))}
-          {chip('missed', t('tel.seg.missed'))}
-        </div>
-        <span className="flex-1" />
-        <FilterButton onOpen={onFilters} />
-      </div>
-      <FilterChips ws={ws} />
-    </div>
   );
 }
 

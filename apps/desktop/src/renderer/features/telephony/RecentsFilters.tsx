@@ -1,23 +1,26 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { WorkspaceRole } from '@calaba/protocol';
-import { Check, ChevronDown, ListFilter, Search, X } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { Check, ChevronDown, Ellipsis, ListFilter, Search, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Button, IconButton, Input, Modal, Segmented, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { haptics } from '../../lib/haptics';
-import { menuBox, menuItem, menuLabel } from '../shell/menu';
+import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
 import { MemberPicker } from '../people/MemberPicker';
 import { memberItems } from '../people/memberPickItems';
 import { activeChips, useTelephonyUi, type Direction, type JournalFilter, type Period, type Scope } from '../../stores/telephonyUi';
 import { memberName, useWorkspaces } from '../../stores/workspaces';
 import { useMayReadAll } from './access';
+import { JOURNAL_BAR_SEARCH_MIN } from './journalColumns';
 
 /*
- * The filters of «Недавние» (ADR-0137 §6–§7). Desktop: one bar — «Все | Пропущенные», the
- * direction, whose calls (VIEW_JOURNALS: «Мои / Все звонки / Сотрудник…»), the search pill and the
- * period, each a pill with ▾. Phone: the segments sit under the title (PhoneTelephony), the search
- * pill scrolls with the list and carries a funnel → a centred card with the rest; what is set shows
- * as removable chips under the search.
+ * The filters of «Звонки» (ADR-0137 §6–§7, CBF-314 C2). Desktop — one bar: the chips «Все ·
+ * Пропущенные · Входящие · Исходящие» (one of them), then the set employee / period as chips with ×;
+ * on the right «Мои | Все звонки» (VIEW_JOURNALS), the search pill (under 720 px of the bar — its
+ * icon, the field opens on a click or «/») and «⋯»: «Сотрудник…» (VIEW_JOURNALS), «Период»,
+ * «Сбросить фильтры». Phone — a strip under the list (PhoneTelephony): «Все» · «Пропущенные» ·
+ * «Мои ▾» (VIEW_JOURNALS) · the funnel (a centred card: direction, period), the set ones as chips
+ * with ×. The requests are the same as before: the chips only map onto segment + direction.
  */
 
 const DIRECTIONS: Direction[] = ['all', 'in', 'out'];
@@ -33,89 +36,170 @@ function useScopeLabel(ws: string, scope: Scope): string {
 
 export const setFilter = (patch: Partial<JournalFilter>): void => useTelephonyUi.getState().setFilter(patch);
 
+/** The desktop chips: one kind of calls — the segment and the direction of the same request. */
+type Kind = 'all' | 'missed' | 'in' | 'out';
+const KINDS: Kind[] = ['all', 'missed', 'in', 'out'];
+const kindOf = (f: JournalFilter): Kind => (f.segment === 'missed' ? 'missed' : f.direction);
+const KIND_PATCH: Record<Kind, Partial<JournalFilter>> = {
+  all: { segment: 'all', direction: 'all' },
+  missed: { segment: 'missed', direction: 'all' },
+  in: { segment: 'all', direction: 'in' },
+  out: { segment: 'all', direction: 'out' },
+};
+const kindLabel = (k: Kind): string => (k === 'missed' ? t('tel.seg.missed') : k === 'all' ? t('tel.seg.all') : dirLabel(k));
+
+/**
+ * A filter pill (desktop 28 px, phone 36 px with a 44 px target): `on` — the accent tint; `remove` —
+ * a set filter, its × clears it (the whole pill is the target).
+ */
+function Pill({ on, phone, onClick, children, testId, label, role, remove = false }: { on: boolean; phone: boolean; onClick: () => void; children: ReactNode; testId: string; label?: string; role?: 'radio'; remove?: boolean }): ReactNode {
+  return (
+    <button
+      type="button"
+      role={role}
+      aria-checked={role === 'radio' ? on : undefined}
+      aria-label={label}
+      onClick={() => {
+        if (phone) haptics.select();
+        onClick();
+      }}
+      className={cx(
+        'flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium transition-colors duration-[var(--motion-fast)]',
+        phone ? 'tap-hit h-9 px-3.5 text-control' : 'h-7 px-3 text-control',
+        remove && (phone ? 'max-w-[220px] pr-2' : 'max-w-[200px] pr-1.5'),
+        on ? 'bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] text-accent-text' : 'bg-hover text-fg hover:bg-[var(--color-fill)]',
+      )}
+      data-testid={testId}
+    >
+      {remove ? <span className="min-w-0 truncate">{children}</span> : children}
+      {remove ? <X className={cx('shrink-0', phone ? 'size-4' : 'size-3.5')} aria-hidden /> : null}
+    </button>
+  );
+}
+
+let focusSearch: (() => void) | null = null;
+/** «/» in the journal: the search pill (opened first when folded). */
+export const focusJournalSearch = (): void => focusSearch?.();
+
 /** The desktop bar's controls (inside `<Bar>`: every control 28 px). */
 export function DesktopFilters({ ws }: { ws: string }): ReactNode {
   useLocale();
-  const segment = useTelephonyUi((s) => s.filter.segment);
-  const direction = useTelephonyUi((s) => s.filter.direction);
-  const period = useTelephonyUi((s) => s.filter.period);
-  const all = useMayReadAll(ws);
-  return (
-    <div className="flex min-w-0 flex-1 items-center gap-2 px-3" data-testid="tel-filters">
-      <Segmented
-        value={segment}
-        onChange={(v) => setFilter({ segment: v })}
-        label={t('tel.seg.label')}
-        options={[
-          { value: 'all', label: t('tel.seg.all') },
-          { value: 'missed', label: t('tel.seg.missed') },
-        ]}
-        testId="tel-segment"
-      />
-      {/* Missed calls are inbound: no direction to choose there. */}
-      {segment === 'all' ? <PillMenu label={t('tel.dir.label')} value={direction} options={DIRECTIONS.map((d) => ({ value: d, label: dirLabel(d) }))} onChange={(v) => setFilter({ direction: v })} placeholder={t('tel.dir.label')} neutral="all" testId="tel-dir" /> : null}
-      {all ? <ScopeMenu ws={ws} /> : null}
-      <SearchField className="ml-auto w-56 min-w-28 shrink" />
-      <PillMenu label={t('tel.period.label')} value={period} options={PERIODS.map((p) => ({ value: p, label: periodLabel(p) }))} onChange={(v) => setFilter({ period: v })} placeholder={t('tel.period.label')} neutral="any" testId="tel-period" />
-    </div>
-  );
-}
-
-/**
- * A pill with ▾ and a radio menu. At its neutral value it reads as the filter's name («Период»),
- * set — as the value («7 дней»), tinted.
- */
-function PillMenu<T extends string>({ label, value, options, onChange, placeholder, neutral, testId }: { label: string; value: T; options: Array<{ value: T; label: string }>; onChange: (v: T) => void; placeholder: string; neutral: T; testId: string }): ReactNode {
-  const set = value !== neutral;
-  const current = options.find((o) => o.value === value)?.label ?? '';
-  return (
-    <Dropdown.Root modal={false}>
-      <Dropdown.Trigger asChild>
-        <Button variant="secondary" size="sm" aria-label={`${label}: ${current}`} className={cx('max-w-44 gap-1 pr-2', set && 'text-accent-text')} data-testid={testId}>
-          <span className="min-w-0 truncate">{set ? current : placeholder}</span>
-          <ChevronDown className="size-3.5 shrink-0 text-muted" aria-hidden />
-        </Button>
-      </Dropdown.Trigger>
-      <Dropdown.Portal>
-        <Dropdown.Content className={cx(menuBox, 'w-52')} sideOffset={4} align="start" collisionPadding={16}>
-          <Dropdown.Label className={menuLabel}>{label}</Dropdown.Label>
-          <Dropdown.RadioGroup value={value} onValueChange={(v) => onChange(v as T)}>
-            {options.map((o) => (
-              <Dropdown.RadioItem key={o.value} value={o.value} className={menuItem} data-testid={`${testId}-${o.value}`}>
-                <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                {o.value === value ? <Check className="size-4 shrink-0" aria-hidden /> : null}
-              </Dropdown.RadioItem>
-            ))}
-          </Dropdown.RadioGroup>
-        </Dropdown.Content>
-      </Dropdown.Portal>
-    </Dropdown.Root>
-  );
-}
-
-/** «Мои / Все звонки / Сотрудник…» (VIEW_JOURNALS): «Сотрудник…» opens the member picker at the pill. */
-function ScopeMenu({ ws }: { ws: string }): ReactNode {
+  const kind = useTelephonyUi((s) => kindOf(s.filter));
   const scope = useTelephonyUi((s) => s.filter.scope);
-  const label = useScopeLabel(ws, scope);
+  const period = useTelephonyUi((s) => s.filter.period);
+  const q = useTelephonyUi((s) => s.filter.q);
+  const all = useMayReadAll(ws);
+  const scopeLabel = useScopeLabel(ws, scope);
   const [picking, setPicking] = useState(false);
+
+  // The bar's width decides whether the search is a field or its icon (the chips keep their room).
+  const box = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const apply = (): void => setNarrow(el.clientWidth < JOURNAL_BAR_SEARCH_MIN);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    focusSearch = () => {
+      setOpen(true);
+      requestAnimationFrame(() => input.current?.focus());
+    };
+    return () => {
+      focusSearch = null;
+    };
+  }, []);
+  const field = !narrow || open || !!q;
+
   return (
-    <span className="relative flex">
-      <Dropdown.Root modal={false}>
-        <Dropdown.Trigger asChild>
-          <Button variant="secondary" size="sm" aria-label={`${t('tel.scope.label')}: ${label}`} className={cx('max-w-48 gap-1 pr-2', scope !== 'mine' && 'text-accent-text')} data-testid="tel-scope">
-            <span className="min-w-0 truncate">{label}</span>
-            <ChevronDown className="size-3.5 shrink-0 text-muted" aria-hidden />
-          </Button>
-        </Dropdown.Trigger>
-        <Dropdown.Portal>
-          <Dropdown.Content className={cx(menuBox, 'w-52')} sideOffset={4} align="start" collisionPadding={16}>
-            <Dropdown.Label className={menuLabel}>{t('tel.scope.label')}</Dropdown.Label>
-            <ScopeItems scope={scope} onPick={() => setPicking(true)} />
-          </Dropdown.Content>
-        </Dropdown.Portal>
-      </Dropdown.Root>
-      <EmployeePicker ws={ws} open={picking} onOpenChange={setPicking} />
-    </span>
+    <div ref={box} className="flex min-w-0 flex-1 items-center gap-2 px-3" data-testid="tel-filters">
+      <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+        <div role="radiogroup" aria-label={t('tel.seg.label')} className="flex shrink-0 items-center gap-1.5" data-testid="tel-kinds">
+          {KINDS.map((k) => (
+            <Pill key={k} role="radio" on={kind === k} phone={false} onClick={() => setFilter(KIND_PATCH[k])} testId={`tel-chip-kind-${k}`}>
+              {kindLabel(k)}
+            </Pill>
+          ))}
+        </div>
+        {scope.startsWith('user:') ? (
+          <Pill on remove phone={false} onClick={() => setFilter({ scope: 'all' })} label={t('tel.chip.remove', { name: scopeLabel })} testId="tel-chip-scope">
+            {scopeLabel}
+          </Pill>
+        ) : null}
+        {period !== 'any' ? (
+          <Pill on remove phone={false} onClick={() => setFilter({ period: 'any' })} label={t('tel.chip.remove', { name: periodLabel(period) })} testId="tel-chip-period">
+            {periodLabel(period)}
+          </Pill>
+        ) : null}
+      </div>
+      {all ? (
+        <Segmented
+          value={scope === 'mine' ? 'mine' : 'all'}
+          onChange={(v) => setFilter({ scope: v })}
+          label={t('tel.scope.label')}
+          options={[
+            { value: 'mine', label: t('tel.scope.mine') },
+            { value: 'all', label: t('tel.scope.all') },
+          ]}
+          testId="tel-scope"
+        />
+      ) : null}
+      {field ? (
+        <SearchField
+          className={narrow ? 'w-44 shrink-0' : 'w-56 min-w-36 shrink'}
+          inputRef={input}
+          onBlur={() => {
+            if (!useTelephonyUi.getState().filter.q) setOpen(false);
+          }}
+        />
+      ) : (
+        <IconButton label={t('tel.search')} shortcut="/" onClick={() => focusJournalSearch()} data-testid="tel-search-open">
+          <Search className="size-4" aria-hidden />
+        </IconButton>
+      )}
+      <span className="relative flex">
+        <Dropdown.Root modal={false}>
+          <Dropdown.Trigger asChild>
+            <IconButton label={t('tel.filters.more')} className="data-[state=open]:bg-hover" data-testid="tel-more">
+              <Ellipsis className="size-4" aria-hidden />
+            </IconButton>
+          </Dropdown.Trigger>
+          <Dropdown.Portal>
+            <Dropdown.Content className={cx(menuBox, 'w-56')} sideOffset={4} align="end" collisionPadding={16} data-testid="tel-more-menu">
+              {all ? (
+                <>
+                  <Dropdown.Item className={menuItem} onSelect={() => setPicking(true)} data-testid="tel-scope-user">
+                    <span className="min-w-0 flex-1 truncate">{t('tel.filters.employee')}</span>
+                    {scope.startsWith('user:') ? <Check className="size-4 shrink-0" aria-hidden /> : null}
+                  </Dropdown.Item>
+                  <Dropdown.Separator className={menuSeparator} />
+                </>
+              ) : null}
+              <Dropdown.Label className={menuLabel}>{t('tel.period.label')}</Dropdown.Label>
+              <Dropdown.RadioGroup value={period} onValueChange={(v) => setFilter({ period: v as Period })}>
+                {PERIODS.map((p) => (
+                  <Dropdown.RadioItem key={p} value={p} className={menuItem} data-testid={`tel-period-${p}`}>
+                    <span className="min-w-0 flex-1 truncate">{periodLabel(p)}</span>
+                    {p === period ? <Check className="size-4 shrink-0" aria-hidden /> : null}
+                  </Dropdown.RadioItem>
+                ))}
+              </Dropdown.RadioGroup>
+              <Dropdown.Separator className={menuSeparator} />
+              <Dropdown.Item className={menuItem} onSelect={() => useTelephonyUi.getState().resetFilter()} data-testid="tel-filters-reset">
+                {t('tel.filters.reset')}
+              </Dropdown.Item>
+            </Dropdown.Content>
+          </Dropdown.Portal>
+        </Dropdown.Root>
+        {all ? <EmployeePicker ws={ws} open={picking} onOpenChange={setPicking} /> : null}
+      </span>
+    </div>
   );
 }
 
@@ -138,7 +222,7 @@ function ScopeItems({ scope, onPick }: { scope: Scope; onPick: () => void }): Re
   );
 }
 
-/** «Сотрудник…»: the members of the workspace (no guests, no bots). The anchor sits under the scope pill. */
+/** «Сотрудник…»: the members of the workspace (no guests, no bots). The anchor sits under its trigger. */
 function EmployeePicker({ ws, open, onOpenChange }: { ws: string; open: boolean; onOpenChange: (o: boolean) => void }): ReactNode {
   const members = useWorkspaces((s) => s.byId[ws]?.members);
   const roles = useWorkspaces((s) => s.byId[ws]?.roles);
@@ -160,22 +244,31 @@ function EmployeePicker({ ws, open, onOpenChange }: { ws: string; open: boolean;
       label={t('tel.scope.user')}
       testId="tel-scope-picker"
     >
-      <span aria-hidden className="pointer-events-none absolute bottom-0 left-0 size-px" />
+      <span aria-hidden className="pointer-events-none absolute bottom-0 right-0 size-px" />
     </MemberPicker>
   );
 }
 
-/** The search pill: digits of a number now; names and companies with the contacts (T4). */
-export function SearchField({ className, phone = false, trailing }: { className?: string; phone?: boolean; trailing?: ReactNode }): ReactNode {
+/** The search pill: digits of a number, names and companies of contacts. */
+export function SearchField({ className, phone = false, trailing, inputRef, onBlur }: { className?: string; phone?: boolean; trailing?: ReactNode; inputRef?: Ref<HTMLInputElement>; onBlur?: () => void }): ReactNode {
   const q = useTelephonyUi((s) => s.filter.q);
   return (
     <div className={cx('relative flex min-w-0 items-center', className)}>
       <Input
+        ref={inputRef}
         type="search"
         inputMode="search"
         value={q}
         onChange={(e) => setFilter({ q: e.target.value })}
-        placeholder={phone ? t('tel.search') : t('tel.searchShort')}
+        onBlur={onBlur}
+        onKeyDown={(e) => {
+          // Esc in the field: out of it (the list takes the keys again), the text stays.
+          if (e.key === 'Escape' && !phone) {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+        }}
+        placeholder={t('tel.search')}
         aria-label={t('tel.search')}
         icon={<Search aria-hidden />}
         className={cx(phone && 'bg-hover shadow-none border-transparent', trailing ? 'pr-12' : q ? 'pr-8' : undefined)}
@@ -193,22 +286,95 @@ export function SearchField({ className, phone = false, trailing }: { className?
 
 // ---------------------------------------------------------------- phone
 
-/** The funnel at the right end of the phone's search pill (at the thumb when the list is scrolled up). */
-export function FilterButton({ onOpen }: { onOpen: () => void }): ReactNode {
-  const count = useTelephonyUi((s) => activeChips(s.filter).length);
+/** The phone's set filters (the scope is on «Мои ▾» itself, not a chip). */
+const phoneChips = (f: JournalFilter): Array<'direction' | 'period'> => activeChips(f).filter((c): c is 'direction' | 'period' => c !== 'scope');
+
+/**
+ * The phone's chips of «Звонки» (CBF-314 C2 «Телефон»), one row that scrolls sideways: «Все» ·
+ * «Пропущенные» (one of them; no count — the journal on screen marks the missed calls seen, the
+ * tab's badge carries it, ADR-0193) · «Мои ▾» (VIEW_JOURNALS: Мои / Все звонки / Сотрудник…) · the
+ * funnel (the card) · the set direction and period with ×.
+ */
+export function PhoneCallsChips({ ws, onFilters }: { ws: string; onFilters: () => void }): ReactNode {
+  useLocale();
+  const segment = useTelephonyUi((s) => s.filter.segment);
+  const f = useTelephonyUi((s) => s.filter);
+  const all = useMayReadAll(ws);
+  const set = phoneChips(f);
   return (
-    <IconButton tip={false} label={count ? t('tel.filtersOn', { n: count }) : t('tel.filters')} onClick={onOpen} className={cx('size-11 rounded-full', count ? 'text-accent-text' : 'text-muted')} data-testid="tel-filter-open">
+    <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1 pl-3 pr-1" data-testid="tel-chips-row">
+      <div role="radiogroup" aria-label={t('tel.seg.label')} className="flex shrink-0 items-center gap-2">
+        <Pill role="radio" phone on={segment === 'all'} onClick={() => setFilter({ segment: 'all' })} testId="tel-chip-seg-all">
+          {t('tel.seg.all')}
+        </Pill>
+        <Pill role="radio" phone on={segment === 'missed'} onClick={() => setFilter({ segment: 'missed' })} testId="tel-chip-seg-missed">
+          {t('tel.seg.missed')}
+        </Pill>
+      </div>
+      {all ? <PhoneScopeChip ws={ws} /> : null}
+      <FilterButton onOpen={onFilters} />
+      {set.length ? (
+        <ul className="flex shrink-0 items-center gap-2" aria-label={t('tel.filters')} data-testid="tel-chips">
+          {set.map((c) => (
+            <li key={c} className="flex shrink-0">
+              <Pill on remove phone onClick={() => setFilter(c === 'direction' ? { direction: 'all' } : { period: 'any' })} label={t('tel.chip.remove', { name: c === 'direction' ? dirLabel(f.direction) : periodLabel(f.period) })} testId={`tel-chip-${c}`}>
+                {c === 'direction' ? dirLabel(f.direction) : periodLabel(f.period)}
+              </Pill>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+/** «Мои ▾» on the phone: Мои / Все звонки / Сотрудник… (a centred card, lib/phoneMenus). */
+function PhoneScopeChip({ ws }: { ws: string }): ReactNode {
+  const scope = useTelephonyUi((s) => s.filter.scope);
+  const label = useScopeLabel(ws, scope);
+  const [picking, setPicking] = useState(false);
+  return (
+    <span className="relative flex shrink-0">
+      <Dropdown.Root modal={false}>
+        <Dropdown.Trigger asChild>
+          <button
+            type="button"
+            aria-label={`${t('tel.scope.label')}: ${label}`}
+            className={cx(
+              'tap-hit flex h-9 max-w-[200px] shrink-0 items-center gap-1 rounded-full pl-3.5 pr-2.5 text-control font-medium',
+              scope !== 'mine' ? 'bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] text-accent-text' : 'bg-hover text-fg',
+            )}
+            data-testid="tel-chip-scope"
+          >
+            <span className="min-w-0 truncate">{label}</span>
+            <ChevronDown className="size-4 shrink-0 opacity-70" aria-hidden />
+          </button>
+        </Dropdown.Trigger>
+        <Dropdown.Portal>
+          <Dropdown.Content className={cx(menuBox, 'w-60')} sideOffset={4} align="start" collisionPadding={16}>
+            <Dropdown.Label className={menuLabel}>{t('tel.scope.label')}</Dropdown.Label>
+            <ScopeItems scope={scope} onPick={() => setPicking(true)} />
+          </Dropdown.Content>
+        </Dropdown.Portal>
+      </Dropdown.Root>
+      <EmployeePicker ws={ws} open={picking} onOpenChange={setPicking} />
+    </span>
+  );
+}
+
+/** The funnel: the card with the direction and the period (the count of those set). */
+export function FilterButton({ onOpen }: { onOpen: () => void }): ReactNode {
+  const count = useTelephonyUi((s) => phoneChips(s.filter).length);
+  return (
+    <IconButton tip={false} label={count ? t('tel.filtersOn', { n: count }) : t('tel.filters')} onClick={onOpen} className={cx('size-11 shrink-0 rounded-full', count ? 'text-accent-text' : 'text-muted')} data-testid="tel-filter-open">
       <ListFilter className="size-5" aria-hidden />
     </IconButton>
   );
 }
 
-/** The centred card of the phone's filters: direction, whose calls, period; «Сбросить» at the bottom. */
-export function FilterCard({ ws, open, onClose }: { ws: string; open: boolean; onClose: () => void }): ReactNode {
+/** The centred card of the phone's filters: direction, period; «Сбросить» at the bottom. */
+export function FilterCard({ open, onClose }: { ws: string; open: boolean; onClose: () => void }): ReactNode {
   const f = useTelephonyUi((s) => s.filter);
-  const all = useMayReadAll(ws);
-  const [picking, setPicking] = useState(false);
-  const userLabel = useScopeLabel(ws, f.scope);
   return (
     <Modal
       open={open}
@@ -222,9 +388,9 @@ export function FilterCard({ ws, open, onClose }: { ws: string; open: boolean; o
           <Button
             variant="secondary"
             className="w-full"
-            disabled={activeChips(f).length === 0}
+            disabled={phoneChips(f).length === 0}
             onClick={() => {
-              useTelephonyUi.getState().resetFilter();
+              setFilter({ direction: 'all', period: 'any' });
               haptics.select();
             }}
             data-testid="tel-filter-reset"
@@ -236,24 +402,7 @@ export function FilterCard({ ws, open, onClose }: { ws: string; open: boolean; o
     >
       <div className="flex flex-col gap-4" data-testid="tel-filter-card">
         {f.segment === 'all' ? <Radio label={t('tel.dir.label')} value={f.direction} options={DIRECTIONS.map((d) => ({ value: d, label: dirLabel(d) }))} onChange={(v) => setFilter({ direction: v })} /> : null}
-        {all ? (
-          <Radio
-            label={t('tel.scope.label')}
-            value={f.scope.startsWith('user:') ? 'user' : f.scope}
-            options={[
-              { value: 'mine', label: t('tel.scope.mine') },
-              { value: 'all', label: t('tel.scope.all') },
-              { value: 'user', label: f.scope.startsWith('user:') ? userLabel : t('tel.scope.user') },
-            ]}
-            onChange={(v) => (v === 'user' ? setPicking(true) : setFilter({ scope: v }))}
-          />
-        ) : null}
         <Radio label={t('tel.period.label')} value={f.period} options={PERIODS.map((p) => ({ value: p, label: periodLabel(p) }))} onChange={(v) => setFilter({ period: v })} />
-        {all ? (
-          <div className="relative">
-            <EmployeePicker ws={ws} open={picking} onOpenChange={setPicking} />
-          </div>
-        ) : null}
       </div>
     </Modal>
   );
@@ -283,36 +432,5 @@ function Radio<T extends string>({ label, value, options, onChange }: { label: s
         ))}
       </div>
     </fieldset>
-  );
-}
-
-/** The chips of the set filters under the phone's search (each × clears its filter). */
-export function FilterChips({ ws }: { ws: string }): ReactNode {
-  useLocale();
-  const f = useTelephonyUi((s) => s.filter);
-  const scopeLabel = useScopeLabel(ws, f.scope);
-  const chips = activeChips(f);
-  if (!chips.length) return null;
-  const chip = (key: string, text: string, clear: Partial<JournalFilter>): ReactNode => (
-    <li key={key} className="flex shrink-0">
-      <button
-        type="button"
-        className="flex h-9 max-w-[220px] items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] pl-3 pr-2 text-control font-medium text-accent-text tap-hit"
-        aria-label={t('tel.chip.remove', { name: text })}
-        onClick={() => {
-          haptics.select();
-          setFilter(clear);
-        }}
-        data-testid={`tel-chip-${key}`}
-      >
-        <span className="min-w-0 truncate">{text}</span>
-        <X className="size-4 shrink-0" aria-hidden />
-      </button>
-    </li>
-  );
-  return (
-    <ul className="scrollbar-none flex gap-2 overflow-x-auto px-3 pb-2" aria-label={t('tel.filters')} data-testid="tel-chips">
-      {chips.map((c) => (c === 'direction' ? chip(c, dirLabel(f.direction), { direction: 'all' }) : c === 'scope' ? chip(c, scopeLabel, { scope: 'mine' }) : chip(c, periodLabel(f.period), { period: 'any' })))}
-    </ul>
   );
 }

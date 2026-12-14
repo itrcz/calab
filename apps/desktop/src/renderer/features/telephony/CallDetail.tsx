@@ -1,7 +1,7 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { SipCallDirection, SipCallEventKind, SipCallOrigin, type SipCallEvent, type SipJournalEntry, type SipJournalRecording } from '@calaba/protocol';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, MessageCircle, Pause, Phone, Play, UserRound, UserRoundPlus } from 'lucide-react';
+import { ChevronLeft, Copy, MessageCircle, Pause, Phone, Play, UserRound, UserRoundPlus } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Avatar } from '../../components/Avatar';
@@ -41,35 +41,68 @@ function useDetail(ws: string, callId: string): { entry: SipJournalEntry | undef
   return { entry: q.data?.entry ?? listed, events: q.data?.events ?? NO_EVENTS, recording: q.data?.recording, loading: q.isPending, failed: q.isError, retry: () => void q.refetch() };
 }
 
-/** Desktop: the right panel — a column from 1200 px, a floating panel over the list below (Esc closes it). */
-export function CallDetailPanel({ ws, floating }: { ws: string; floating: boolean }): ReactNode {
+/** Closes the desktop detail and gives the focus back to its row (the list is where the keys go on). */
+function closeDetail(callId: string): void {
+  useTelephonyUi.getState().openDetail(null);
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="tel-row"][data-call="${CSS.escape(callId)}"] [data-testid="tel-row-open"]`)?.focus({ preventScroll: true }));
+}
+
+/**
+ * Desktop (CBF-314 C2, ADR-0193): the detail never floats over the rows it is compared with. A
+ * window from 1200 px — a column of 360 px beside the list; narrower (`floating`, the name kept for
+ * the pages' shared prop) — it takes the centre's place: «‹ Звонки» on top, the same content ≤ 560 px
+ * wide in the middle; the list stays mounted under it, so «‹» / Esc return to the same scroll position.
+ */
+export function CallDetailPanel({ ws, floating, back }: { ws: string; floating: boolean; back?: string }): ReactNode {
+  useLocale();
   const callId = useTelephonyUi((s) => s.detail);
   useEffect(() => {
     if (!callId) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="menu"],[role="dialog"]')) return;
-      useTelephonyUi.getState().openDetail(null);
+      closeDetail(callId);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [callId]);
   if (!callId) return null;
+  if (floating) {
+    return (
+      <section aria-label={t('tel.detail')} data-testid="tel-detail" data-placement="replace" className="mat-content absolute inset-0 z-[4] flex flex-col">
+        <DetailBack label={back ?? t('tel.calls')} onBack={() => closeDetail(callId)} />
+        <div className="mx-auto flex min-h-0 w-full max-w-[560px] flex-1 flex-col">
+          <DetailBody key={callId} ws={ws} callId={callId} phone={false} />
+        </div>
+      </section>
+    );
+  }
   return (
-    <aside
-      aria-label={t('tel.detail')}
-      data-testid="tel-detail"
-      className={
-        floating
-          ? 'mat-popover anim-in absolute bottom-3 right-3 top-[60px] z-[var(--z-popover)] flex w-[360px] flex-col overflow-hidden rounded-[var(--radius-panel)]'
-          : 'mat-sidebar flex w-[360px] shrink-0 flex-col border-l border-line'
-      }
-    >
+    <aside aria-label={t('tel.detail')} data-testid="tel-detail" data-placement="column" className="mat-sidebar flex w-[360px] shrink-0 flex-col border-l border-line">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-4 pr-2">
         <h2 className="min-w-0 flex-1 truncate text-headline font-semibold">{t('tel.detail')}</h2>
-        <CloseButton onClick={() => useTelephonyUi.getState().openDetail(null)} data-testid="tel-detail-close" />
+        <CloseButton onClick={() => closeDetail(callId)} data-testid="tel-detail-close" />
       </div>
       <DetailBody key={callId} ws={ws} callId={callId} phone={false} />
     </aside>
+  );
+}
+
+/** «‹ Звонки» / «‹ Контакты»: the bar of a detail that took the list's place (Esc does the same). */
+export function DetailBack({ label, onBack }: { label: string; onBack: () => void }): ReactNode {
+  return (
+    <div className="flex h-12 shrink-0 items-center border-b border-line px-2">
+      <button
+        type="button"
+        onClick={onBack}
+        aria-label={`${t('tel.back')}: ${label}`}
+        title={`${t('tel.back')} (Esc)`}
+        className="flex h-8 min-w-0 items-center gap-0.5 rounded-[8px] pl-0.5 pr-2.5 text-headline font-semibold text-fg hover:bg-hover"
+        data-testid="tel-detail-back"
+      >
+        <ChevronLeft className="size-5 shrink-0 text-muted" strokeWidth={2} aria-hidden />
+        <span className="min-w-0 truncate">{label}</span>
+      </button>
+    </div>
   );
 }
 
@@ -159,8 +192,10 @@ function DetailBody({ ws, callId, phone }: { ws: string; callId: string; phone: 
             ) : null}
           </div>
         ) : null}
+        {/* The phone puts the summary first: «Итог / Ждал / Разговор» on the first screen (CBF-314 C2). */}
+        {phone ? <Summary ws={ws} e={e} events={d.events} phone /> : null}
         {d.recording ? <RecordingPlayer ws={ws} callId={callId} rec={d.recording} subtitle={party.name} phone={phone} /> : null}
-        <Summary ws={ws} e={e} events={d.events} phone={phone} />
+        {phone ? null : <Summary ws={ws} e={e} events={d.events} phone={false} />}
         <h4 className={cx('mb-1 mt-5 font-semibold', phone ? 'text-micro uppercase tracking-[0.04em] text-muted' : 'text-caption text-muted')}>{t('tel.route')}</h4>
         {d.loading && !d.events.length ? (
           <div className="flex justify-center py-4">

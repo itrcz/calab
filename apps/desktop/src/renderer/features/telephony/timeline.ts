@@ -223,6 +223,36 @@ export function outcomeOf(e: SipJournalEntry): Outcome {
   return { kind: 'outbound', by: c.startedBy, roomId: e.origin === SipCallOrigin.ROOM ? c.roomId : '', talkMs: e.talkMs, failed };
 }
 
+/**
+ * The «Итог» of a journal row (CBF-314 C2, one word to scan a column by): taken / missed / talked
+ * / busy / no answer / a line failure / refused / the connection test / going on now. The reason
+ * in detail stays in the detail («Маршрут», the summary's «Итог»).
+ */
+export type Result = 'answered' | 'missed' | 'talked' | 'busy' | 'noAnswer' | 'failed' | 'refused' | 'test' | 'live';
+
+/** Ends where the other side did not pick up (not the line's fault). */
+const NO_ANSWER = new Set(['no_answer', 'declined', 'cancelled', 'hangup', 'remote', '']);
+
+export function resultOf(e: SipJournalEntry): Result {
+  const o = outcomeOf(e);
+  switch (o.kind) {
+    case 'test':
+      return 'test';
+    case 'live':
+      return 'live';
+    case 'answered':
+      return 'answered';
+    case 'missed':
+      return 'missed';
+    case 'refused':
+      return isSystemFailure(o.reason) ? 'failed' : 'refused';
+    case 'outbound':
+      if (!o.failed) return 'talked';
+      if (o.failed === 'busy') return 'busy';
+      return NO_ANSWER.has(o.failed) ? 'noAnswer' : 'failed';
+  }
+}
+
 /** The direction glyph of a row: ↙ inbound, ↗ outbound, the missed-call one for a missed call. */
 export function directionOf(e: SipJournalEntry): 'in' | 'out' | 'missed' {
   if (e.missed) return 'missed';
