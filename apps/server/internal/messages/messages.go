@@ -4,6 +4,7 @@ package messages
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -470,6 +471,10 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	forced, err := h.forceBroadcast(r.Context(), thread, acc, roomID, uid(r)) // a cleared DM (ADR-0192, S6 addendum)
+	if err != nil {
+		return err
+	}
 	fileIDs, err := parseAttachments(req.GetAttachmentIds())
 	if err != nil {
 		return err
@@ -536,10 +541,15 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if err := quoteAllowed(ref, thread); err != nil {
+		switch err := quoteAllowed(ref, thread); {
+		case forced && errors.Is(err, errQuoteNotInFeed):
+			// The quote of a reply outside the feed stays in the thread: the forced copy in the feed
+			// goes without it (an older client never gets a quote it cannot open).
+		case err != nil:
 			return err
+		default:
+			replyTo = &id
 		}
-		replyTo = &id
 	}
 	var since *uuid.UUID // a cleared DM's mark: a thread before it is gone for the author
 	if thread != nil {
@@ -644,13 +654,24 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	if sticker != nil {
 		pb.Sticker = pbconv.Sticker(sticker.Sticker, sticker.FileSize)
 	}
+	// A bot command (ADR-0031): the event carries it; the gateway and the webhook outbox keep
+	// it only for the addressed bot. The author's response is the plain message.
+	cmd := resolveCommand(r.Context(), h.db.Q, acc, roomID, uid(r), isBot, msg.Content)
 	if thread != nil {
 		// ADR-0192 §3: THREAD_MESSAGE_CREATE first (one channel keeps the order: a broadcast
 		// reply's MESSAGE_CREATE comes after it), to the sessions with the thread open and to its
 		// addressees (notify_user_ids: the gateway strips the list, the push service addresses
 		// them — the room-wide intent of a broadcast reply has the same event key).
+		tev := pb
+		if cmd != nil && !InFeed(msg) {
+			// §7: a command in a thread makes its bot an addressee of this reply; a broadcast
+			// reply's command rides its MESSAGE_CREATE, as any room message's (never twice).
+			tev = proto.CloneOf(pb)
+			tev.Command = cmd
+			notify = withCommandBot(notify, cmd)
+		}
 		rooms.Publish(r.Context(), h.events, acc, &v1.DispatchEvent{Event: &v1.DispatchEvent_ThreadMessageCreate{
-			ThreadMessageCreate: &v1.ThreadMessageCreate{WorkspaceId: rooms.WorkspaceIDString(acc), Message: pb, NotifyUserIds: idStrings(notify)},
+			ThreadMessageCreate: &v1.ThreadMessageCreate{WorkspaceId: rooms.WorkspaceIDString(acc), Message: tev, NotifyUserIds: idStrings(notify)},
 		}})
 		if own != nil {
 			// The reply subscribed its author (again) or cleared their unread: the author is no
@@ -676,9 +697,7 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	ev := pb
-	// A bot command (ADR-0031): the event carries it; the gateway and the webhook outbox keep
-	// it only for the addressed bot. The author's response is the plain message.
-	if cmd := resolveCommand(r.Context(), h.db.Q, acc, roomID, uid(r), isBot, msg.Content); cmd != nil {
+	if cmd != nil {
 		ev = proto.CloneOf(pb)
 		ev.Command = cmd
 	}

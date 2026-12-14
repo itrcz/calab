@@ -3,6 +3,7 @@ package messages
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -15,7 +16,8 @@ import (
 
 // Bot commands (ADR-0031 §6). A message that starts with "/name" or "/name@username" is a
 // command: everyone gets it as a plain message, the addressed bot's MESSAGE_CREATE (gateway
-// and webhook) carries Message.command.
+// and webhook) carries Message.command — in a thread (ADR-0192 §7) its THREAD_MESSAGE_CREATE,
+// the bot being an addressee of that reply.
 
 const (
 	maxCommandName = 32
@@ -130,6 +132,17 @@ func resolveCommand(ctx context.Context, q *sqlc.Queries, acc perm.RoomAccess, r
 		return nil
 	}
 	return &v1.MessageCommand{BotUserId: target.String(), Name: name, Args: args}
+}
+
+// withCommandBot adds the bot a command in a thread addresses to the reply's addressees
+// (ADR-0192 §7): THREAD_MESSAGE_CREATE reaches it — by gateway and webhook — even when it does
+// not follow the thread. Not a subscription: the bot follows once it answers.
+func withCommandBot(notify []uuid.UUID, cmd *v1.MessageCommand) []uuid.UUID {
+	bot, err := uuid.Parse(cmd.GetBotUserId())
+	if err != nil || slices.Contains(notify, bot) {
+		return notify
+	}
+	return append(notify, bot)
 }
 
 // commandCandidates: the live bots of the room's workspace, or the other participant of a DM

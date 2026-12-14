@@ -91,6 +91,30 @@ func (h *Handlers) parseThread(req *v1.CreateMessageRequest, acc perm.RoomAccess
 	return &threadReq{root: root, broadcast: req.GetThreadBroadcast()}, nil
 }
 
+// forceBroadcast: in a DM, a reply only in a thread whose root is not after the other person's
+// «Удалить чат» mark would reach nobody — the thread is gone for them (404, no addressee, ADR-0192
+// §4). Such a reply is sent to the DM too (thread_broadcast forced, the request's tr changed): the
+// person sees it in the feed and is notified as for any DM message. Reports whether it forced.
+func (h *Handlers) forceBroadcast(ctx context.Context, tr *threadReq, acc perm.RoomAccess, roomID, author uuid.UUID) (bool, error) {
+	if tr == nil || tr.broadcast || !acc.DM || acc.Notes {
+		return false, nil
+	}
+	for _, u := range acc.Members {
+		if u == author {
+			continue
+		}
+		mark, err := h.db.Q.GetDMClearedBefore(ctx, sqlc.GetDMClearedBeforeParams{UserID: u, RoomID: roomID})
+		if err != nil {
+			return false, err
+		}
+		if mark != uuid.Nil && bytes.Compare(tr.root[:], mark[:]) <= 0 {
+			tr.broadcast = true
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // quoteAllowed: a reply outside the feed quotes its root or a reply of the same thread; a feed
 // message (a broadcast reply too) quotes a feed message only — an older client never gets a
 // quote of a message it cannot open.

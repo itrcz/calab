@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -26,8 +27,9 @@ import (
 )
 
 // Webhooks (ADR-0031 §4). Events a bot would get from the gateway — messages and reactions
-// of rooms it can view and of its DMs, task events of boards it views, meetings, member
-// updates (ADR-0051, workspaceView) — are also queued for bots with a webhook, as rows
+// of rooms it can view and of its DMs, replies in threads it is an addressee of (ADR-0192 §7),
+// task events of boards it views, meetings, member updates (ADR-0051, workspaceView) — are
+// also queued for bots with a webhook, as rows
 // of bot_webhook_deliveries, after the change committed (Publisher). One worker in the
 // cluster (Valkey lock) POSTs them with an HMAC signature; failures are retried with
 // backoff 1 min → 1 h for up to a day; a webhook failing for a day is disabled and the bot's
@@ -135,13 +137,42 @@ func deliverable(ev *v1.DispatchEvent) (room, actor uuid.UUID, ok bool) {
 	case *v1.DispatchEvent_MessageDelete:
 		return parse(e.MessageDelete.GetRoomId()), uuid.Nil, true
 	// A reaction on a reply outside the feed (thread_root_id, ADR-0192) is not a room event: bots
-	// get thread events only as addressees (CBF-258 S6).
+	// get thread events only as addressees (threadDeliverable).
 	case *v1.DispatchEvent_MessageReactionAdd:
 		return parse(e.MessageReactionAdd.GetRoomId()), parse(e.MessageReactionAdd.GetUserId()), e.MessageReactionAdd.GetThreadRootId() == ""
 	case *v1.DispatchEvent_MessageReactionRemove:
 		return parse(e.MessageReactionRemove.GetRoomId()), parse(e.MessageReactionRemove.GetUserId()), e.MessageReactionRemove.GetThreadRootId() == ""
 	}
 	return uuid.Nil, uuid.Nil, false
+}
+
+// threadDeliverable: the room, author (Nil for a deletion) and addressees of a THREAD_MESSAGE_*
+// event (ADR-0192 §7). A bot gets a reply in a thread only as its addressee — it follows the thread
+// (answered in it, its message is the root, mentioned) or a command in it addresses the bot —
+// never the stream of every thread of a room.
+func threadDeliverable(ev *v1.DispatchEvent) (room, actor uuid.UUID, notify []string, ok bool) {
+	parse := func(s string) uuid.UUID { id, _ := uuid.Parse(s); return id }
+	switch e := ev.GetEvent().(type) {
+	case *v1.DispatchEvent_ThreadMessageCreate:
+		m := e.ThreadMessageCreate.GetMessage()
+		return parse(m.GetRoomId()), parse(m.GetAuthorId()), e.ThreadMessageCreate.GetNotifyUserIds(), true
+	case *v1.DispatchEvent_ThreadMessageUpdate:
+		m := e.ThreadMessageUpdate.GetMessage()
+		return parse(m.GetRoomId()), parse(m.GetAuthorId()), e.ThreadMessageUpdate.GetNotifyUserIds(), true
+	case *v1.DispatchEvent_ThreadMessageDelete:
+		return parse(e.ThreadMessageDelete.GetRoomId()), uuid.Nil, e.ThreadMessageDelete.GetNotifyUserIds(), true
+	}
+	return uuid.Nil, uuid.Nil, nil, false
+}
+
+// threadFor is a THREAD_MESSAGE_* event as an addressed bot gets it: notify_user_ids never leaves
+// the server, subscribed = true, a command only for its bot; nil when bot is no addressee or the
+// author.
+func threadFor(ev *v1.DispatchEvent, actor uuid.UUID, notify []string, bot uuid.UUID) *v1.DispatchEvent {
+	if bot == actor || !slices.Contains(notify, bot.String()) {
+		return nil
+	}
+	return pbconv.ThreadMessageFor(ev, true, bot.String())
 }
 
 // queueCtx bounds the post-commit queueing work of one event.
@@ -157,6 +188,18 @@ type botView func(ctx context.Context, res *perm.Resolver, bot uuid.UUID) *v1.Di
 // VIEW_BOARD, meetings as calendar.viewer / gateway.routeCalendar see them, member updates for
 // all. nil = not delivered by webhook.
 func workspaceView(wsID uuid.UUID, ev *v1.DispatchEvent) botView {
+	if room, actor, notify, ok := threadDeliverable(ev); ok { // ADR-0192 §7: addressees only
+		return func(ctx context.Context, res *perm.Resolver, bot uuid.UUID) *v1.DispatchEvent {
+			out := threadFor(ev, actor, notify, bot)
+			if out == nil {
+				return nil
+			}
+			if acc, err := res.Room(ctx, room, bot); err == nil && acc.Bits.Has(perm.ViewRoom) {
+				return out
+			}
+			return nil
+		}
+	}
 	if room, actor, ok := deliverable(ev); ok {
 		return func(ctx context.Context, res *perm.Resolver, bot uuid.UUID) *v1.DispatchEvent {
 			if bot == actor {
@@ -284,8 +327,11 @@ func (s *Service) onUserEvent(ctx context.Context, userID uuid.UUID, ev *v1.Disp
 		}
 		return
 	}
-	_, actor, ok := deliverable(ev)
-	if !ok || actor == userID {
+	if _, actor, notify, ok := threadDeliverable(ev); ok { // a DM's thread (ADR-0192 §7)
+		if ev = threadFor(ev, actor, notify, userID); ev == nil {
+			return
+		}
+	} else if _, actor, ok := deliverable(ev); !ok || actor == userID {
 		return
 	}
 	ctx, cancel := queueCtx(ctx)

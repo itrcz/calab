@@ -77,3 +77,35 @@ func EventForGuest(ev *v1.CalendarEvent) *v1.CalendarEvent {
 	}
 	return out
 }
+
+// ThreadMessageFor is a THREAD_MESSAGE_* event (ADR-0192 §3) as one recipient gets it — a client
+// session, a bot's gateway session or its webhook: never the internal notify_user_ids; subscribed
+// tells whether the recipient is an addressee of the reply; Message.command (a command in a
+// thread, ADR-0031 §6) stays only for the bot it addresses (recipient). Other events: ev itself.
+func ThreadMessageFor(ev *v1.DispatchEvent, subscribed bool, recipient string) *v1.DispatchEvent {
+	switch e := ev.GetEvent().(type) {
+	case *v1.DispatchEvent_ThreadMessageCreate:
+		c := e.ThreadMessageCreate
+		m := c.GetMessage()
+		if cmd := m.GetCommand(); cmd != nil && cmd.GetBotUserId() != recipient {
+			m = proto.CloneOf(m)
+			m.Command = nil
+		}
+		return &v1.DispatchEvent{Event: &v1.DispatchEvent_ThreadMessageCreate{ThreadMessageCreate: &v1.ThreadMessageCreate{
+			WorkspaceId: c.GetWorkspaceId(), Message: m, Subscribed: subscribed}}}
+	case *v1.DispatchEvent_ThreadMessageUpdate:
+		c := e.ThreadMessageUpdate
+		return &v1.DispatchEvent{Event: &v1.DispatchEvent_ThreadMessageUpdate{ThreadMessageUpdate: &v1.ThreadMessageUpdate{
+			WorkspaceId: c.GetWorkspaceId(), Message: c.GetMessage(), Subscribed: subscribed}}}
+	case *v1.DispatchEvent_ThreadMessageDelete:
+		c := e.ThreadMessageDelete
+		return &v1.DispatchEvent{Event: &v1.DispatchEvent_ThreadMessageDelete{ThreadMessageDelete: &v1.ThreadMessageDelete{
+			WorkspaceId: c.GetWorkspaceId(), RoomId: c.GetRoomId(), RootId: c.GetRootId(), MessageId: c.GetMessageId(), Subscribed: subscribed}}}
+	}
+	return ev
+}
+
+// ThreadCommandBot is the bot a THREAD_MESSAGE_CREATE's command addresses ("" = none).
+func ThreadCommandBot(ev *v1.DispatchEvent) string {
+	return ev.GetThreadMessageCreate().GetMessage().GetCommand().GetBotUserId()
+}

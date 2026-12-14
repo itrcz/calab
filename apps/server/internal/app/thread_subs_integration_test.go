@@ -605,7 +605,7 @@ func TestMyThreadsBudget(t *testing.T) {
 // other sessions hear THREAD_STATE_UPDATE — once, a second reply in a row changes nothing. In a DM,
 // a thread whose root is not after a participant's «Удалить чат» mark is 404 for them: it is not in
 // READY's thread states, not counted by the badge's query, and a new reply of the peer does not
-// address them.
+// address them as a thread reply: it goes to the DM too (S6).
 func TestThreadAuthorStateAndClearedDM(t *testing.T) {
 	o, bob, ws, _ := setupTeam(t)
 	room := textRoom(t, o, ws.GetId(), uniq("own"), false)
@@ -671,8 +671,19 @@ func TestThreadAuthorStateAndClearedDM(t *testing.T) {
 			t.Fatalf("«Треды» shows a thread before the cleared mark: %v", it)
 		}
 	}
-	d2 := threadReply(t, bob, dm, droot.GetId(), "dm second", false) // bob still sees the thread
-	cg.quiet("a reply in a thread before the cleared mark", 400*time.Millisecond, func(e *v1.DispatchEvent) bool { return aboutMessage(e, d2.GetId()) })
+	// bob still sees the thread; a reply only in it would never reach o, so it goes to the DM too
+	// (S6): o gets it as a DM message, never as a thread event.
+	var cr v1.CreateMessageResponse
+	if st, reason := postMessage(t, bob, dm, &v1.CreateMessageRequest{Content: "dm second", ThreadRootId: droot.GetId()}, &cr); st != 201 || !cr.GetMessage().GetThreadBroadcast() {
+		t.Fatalf("the peer's reply in a thread before the cleared mark: %d %s %v", st, reason, cr.GetMessage())
+	}
+	d2 := cr.GetMessage()
+	cg.wait("the forced reply in the DM", func(e *v1.DispatchEvent) bool {
+		if e.GetThreadMessageCreate().GetMessage().GetId() == d2.GetId() {
+			t.Fatalf("a thread event of a thread before the cleared mark: %v", e)
+		}
+		return e.GetMessageCreate().GetMessage().GetId() == d2.GetId()
+	})
 	if ready := dialGW(t).identifyTab(o.token, "r4"); stateIn(ready.GetThreadStates(), droot.GetId()) != nil {
 		t.Fatalf("READY shows the thread after the peer's reply: %v", ready.GetThreadStates())
 	}

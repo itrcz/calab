@@ -997,18 +997,26 @@ func (h *Hub) routeThreadMessage(st *wsState, wid, id uuid.UUID, sessions []*Ses
 	for _, u := range tm.notify {
 		notify[parseID(u)] = true
 	}
-	var plain, addressed *encEvent
+	// A command in the thread (ADR-0192 §7): its bot is an addressee and the only one that gets
+	// Message.command — a third encoding, for that bot's sessions.
+	cmdBot := parseID(pbconv.ThreadCommandBot(ev))
+	var plain, addressed, commanded *encEvent
 	for _, s := range sessions {
 		switch {
 		case !view(tm.room, s.user):
+		case notify[s.user] && cmdBot != uuid.Nil && s.user == cmdBot:
+			if commanded == nil {
+				commanded = newScopedEnc(wid, threadMessageFor(ev, true, cmdBot))
+			}
+			s.dispatchEnc(id, commanded)
 		case notify[s.user]:
 			if addressed == nil {
-				addressed = newScopedEnc(wid, threadMessageFor(ev, true))
+				addressed = newScopedEnc(wid, threadMessageFor(ev, true, uuid.Nil))
 			}
 			s.dispatchEnc(id, addressed)
 		case s.threadOpen(tm.room, tm.root):
 			if plain == nil {
-				plain = newScopedEnc(wid, threadMessageFor(ev, false))
+				plain = newScopedEnc(wid, threadMessageFor(ev, false, uuid.Nil))
 			}
 			s.dispatchEnc(id, plain)
 		}
@@ -1037,23 +1045,10 @@ func threadMessageOf(ev *v1.DispatchEvent) (threadMessage, bool) {
 }
 
 // threadMessageFor is a THREAD_MESSAGE_* event as one recipient gets it: without the internal
-// notify_user_ids, with subscribed telling whether the recipient is an addressee.
-func threadMessageFor(ev *v1.DispatchEvent, subscribed bool) *v1.DispatchEvent {
-	switch e := ev.GetEvent().(type) {
-	case *v1.DispatchEvent_ThreadMessageCreate:
-		c := e.ThreadMessageCreate
-		return &v1.DispatchEvent{Event: &v1.DispatchEvent_ThreadMessageCreate{ThreadMessageCreate: &v1.ThreadMessageCreate{
-			WorkspaceId: c.GetWorkspaceId(), Message: c.GetMessage(), Subscribed: subscribed}}}
-	case *v1.DispatchEvent_ThreadMessageUpdate:
-		c := e.ThreadMessageUpdate
-		return &v1.DispatchEvent{Event: &v1.DispatchEvent_ThreadMessageUpdate{ThreadMessageUpdate: &v1.ThreadMessageUpdate{
-			WorkspaceId: c.GetWorkspaceId(), Message: c.GetMessage(), Subscribed: subscribed}}}
-	case *v1.DispatchEvent_ThreadMessageDelete:
-		c := e.ThreadMessageDelete
-		return &v1.DispatchEvent{Event: &v1.DispatchEvent_ThreadMessageDelete{ThreadMessageDelete: &v1.ThreadMessageDelete{
-			WorkspaceId: c.GetWorkspaceId(), RoomId: c.GetRoomId(), RootId: c.GetRootId(), MessageId: c.GetMessageId(), Subscribed: subscribed}}}
-	}
-	return ev
+// notify_user_ids, with subscribed telling whether the recipient is an addressee, with a command
+// in the thread only for the bot it addresses (ADR-0192 §7).
+func threadMessageFor(ev *v1.DispatchEvent, subscribed bool, recipient uuid.UUID) *v1.DispatchEvent {
+	return pbconv.ThreadMessageFor(ev, subscribed, recipient.String())
 }
 
 // reactionThread is the thread root of a reaction on a reply outside the feed (ADR-0192), else
@@ -1143,7 +1138,7 @@ func (h *Hub) routeUser(uid, id uuid.UUID, ev *v1.DispatchEvent) {
 	room, root := reactionThread(ev)
 	if tm, ok := threadMessageOf(ev); ok {
 		addressed := slices.Contains(tm.notify, uid.String())
-		ev = threadMessageFor(ev, addressed)
+		ev = threadMessageFor(ev, addressed, uid) // a command only to the bot it addresses
 		if !addressed {
 			room, root = tm.room, tm.root
 		}
