@@ -36,7 +36,7 @@ export const zhPbx = {
   'pbx.group.strategy': '呼叫方式',
   'pbx.group.ringAll': '同时呼叫',
   'pbx.group.roundRobin': '依次呼叫',
-  'pbx.group.ringAllHint': '同时呼叫所有人，包括不在线的成员（推送到手机）。先接听者接通；空闲下来的成员会加入呼叫。',
+  'pbx.group.ringAllHint': '同时呼叫所有打开了 Calab 的成员（电脑或手机上；应用关闭时不会推送）。先接听者接通；空闲下来的成员会加入呼叫。',
   'pbx.group.roundRobinHint': '按此顺序逐个呼叫，从上次接听者的下一位开始。不在线或忙碌的成员会被跳过；一轮结束后重复。',
   'pbx.group.memberSec': '每人',
   'pbx.group.order': '成员顺序',

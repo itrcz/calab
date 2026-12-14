@@ -36,7 +36,7 @@ export const enPbx = {
   'pbx.group.strategy': 'How to ring',
   'pbx.group.ringAll': 'All at once',
   'pbx.group.roundRobin': 'One by one',
-  'pbx.group.ringAllHint': 'Rings everyone at once, offline members too (push to the phone). The first to answer takes the call; members who become free join in.',
+  'pbx.group.ringAllHint': 'Rings everyone at once who has Calab open, on a computer or a phone (no push to a closed app). The first to answer takes the call; members who become free join in.',
   'pbx.group.roundRobinHint': 'Rings one member at a time in this order, starting after the one who answered last. Offline or busy members are skipped; the round repeats.',
   'pbx.group.memberSec': 'Each for',
   'pbx.group.order': 'Members in order',

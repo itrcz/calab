@@ -1,32 +1,34 @@
-import type { SipSettings } from '@calaba/protocol';
-import { ChevronRight, Settings } from 'lucide-react';
+import { SipInboundMode, SipRegistrationStatus, type SipSettings } from '@calaba/protocol';
+import { Settings } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
 import { Bar } from '../../../components/Bar';
 import { PlanLock } from '../../../components/PlanLock';
-import { Button, Card, Row, Spinner, cx } from '../../../components/ui';
+import { Button, Card, Spinner, cx } from '../../../components/ui';
 import { t, useLocale } from '../../../i18n';
 import { planHas } from '../../../lib/plan';
 import { useTelephonyUi } from '../../../stores/telephonyUi';
 import { useWorkspaces } from '../../../stores/workspaces';
 import { ROW_HOVER, ROW_SELECTED } from '../../shell/ColumnHeader';
 import { ConnectionPage, useSipSettings } from './Connection';
-import { Exchange, WithExchange } from './Exchange';
+import { Exchange } from './Exchange';
+import { InboundFlow } from './inbound/InboundFlow';
 import { SET_PAGES, useTelSettingsUi, type SetPage, type SetPageDef } from './pages';
 import { PolicyPage } from './Policy';
 import { RecordingCard } from './Recording';
-import { SchedulePage, useScheduleSummary } from './Schedule';
-import { StateDot, usePhoneSettings } from './ui';
+import { StateDot } from './ui';
 
 /*
- * The station's settings on the desktop (ADR-0137 §5–§6, ADR-0193; MANAGE_INTEGRATIONS): the door
- * «Настройки телефонии» under the column's pages, the column's settings mode (rows 36 px,
- * «Подключение» with its state dot) and the open page in the
- * centre (≤ 720 px wide, the existing cards). Below the telephony plan every page is under PlanLock
- * — a saved account stays readable. The account is read once per section visit; «Входящие» over a
+ * The station's settings on the desktop (ADR-0137 §5–§6, ADR-0193, CBF-314 R4; MANAGE_INTEGRATIONS):
+ * the door «Настройки телефонии» under the column's pages, the column's settings mode (rows 36 px:
+ * «Подключение» with its state dot, «Входящие звонки» with a red one while the registration
+ * fails, «Запись звонков», «Хранение и лимиты», until R5 «Внутренние номера») and the open page
+ * in the centre (≤ 720 px wide, the existing cards; «Входящие звонки» — the call's path,
+ * inbound/InboundFlow). Below the telephony plan every page is under PlanLock — a saved account
+ * stays readable. The account is read once per section visit; «Входящие звонки» over a
  * registration re-reads it every 15 s while the window is seen (ADR-0121).
  */
 
-/** The connection's state for the dot and the phone's list: works, an error, or off. */
+/** The provider connection's state for its dot and the phone's list: works, an error, or off. */
 export function connectionTone(s: SipSettings | undefined): 'ok' | 'error' | 'off' {
   if (!s) return 'off';
   if (s.lastError) return 'error';
@@ -36,6 +38,31 @@ export function connectionTone(s: SipSettings | undefined): 'ok' | 'error' | 'of
 export function connectionText(s: SipSettings | undefined): string {
   const tone = connectionTone(s);
   return t(tone === 'ok' ? 'sip.state.on' : tone === 'error' ? 'tset.state.error' : s?.updatedAt ? 'sip.state.off' : 'tset.state.none');
+}
+
+/** The inbound calls over a registration that the provider refuses (or its registrar is gone). */
+export function registrationFailed(s: SipSettings | undefined): boolean {
+  if (!s?.inboundEnabled || s.inboundMode !== SipInboundMode.REGISTER) return false;
+  const st = s.registration?.status;
+  return st === SipRegistrationStatus.FAILED || st === SipRegistrationStatus.UNAVAILABLE;
+}
+
+/** The door's state: the connection's, red too while the inbound registration fails. */
+export function doorTone(s: SipSettings | undefined): 'ok' | 'error' | 'off' {
+  return registrationFailed(s) ? 'error' : connectionTone(s);
+}
+
+/**
+ * Why telephony does not work (CBF-314 C7, the broken bar): the provider's last error, else the
+ * inbound registration's failure — and the page that fixes it; null — nothing broken.
+ */
+export function brokenReason(s: SipSettings | undefined): { reason: string; page: 'connection' | 'inbound' } | null {
+  if (!s) return null;
+  if (s.lastError) return { reason: s.lastError, page: 'connection' };
+  if (!registrationFailed(s)) return null;
+  const r = s.registration;
+  if (r?.status === SipRegistrationStatus.UNAVAILABLE) return { reason: t('tset.broken.regUnavailable'), page: 'inbound' };
+  return { reason: t('tset.broken.reg', { error: r?.error.startsWith('auth') ? t('pbx.in.reg.failedAuth') : r?.error || '—' }), page: 'inbound' };
 }
 
 /** The words of the door's state (ADR-0193): «Работает» · «Нет связи» · «Не подключена». */
@@ -50,7 +77,7 @@ export function doorStateText(tone: 'ok' | 'error' | 'off'): string {
  */
 export const TelSettingsDoor = memo(function TelSettingsDoor({ workspaceId }: { workspaceId: string }): ReactNode {
   useLocale();
-  const tone = connectionTone(useSipSettings(workspaceId).data?.settings);
+  const tone = doorTone(useSipSettings(workspaceId).data?.settings);
   const state = doorStateText(tone);
   return (
     <li data-testid="tel-nav-settings">
@@ -73,15 +100,17 @@ export const TelSettingsDoor = memo(function TelSettingsDoor({ workspaceId }: { 
   );
 });
 
-/** The column in its settings mode (ADR-0193): the station's pages — today's eight; CBF-314 R4 regroups them. */
+/** The column in its settings mode (ADR-0193, CBF-314 R4): the station's four pages (and «Внутренние номера» until R5). */
 export function TelSettingsNav({ workspaceId }: { workspaceId: string }): ReactNode {
   useLocale();
   const page = useTelSettingsUi((s) => s.page);
-  const tone = connectionTone(useSipSettings(workspaceId).data?.settings);
+  const settings = useSipSettings(workspaceId).data?.settings;
+  const tone = connectionTone(settings);
+  const inbound = registrationFailed(settings) ? 'error' : null;
   return (
     <>
       {SET_PAGES.map((p) => (
-        <SetNavRow key={p.id} def={p} active={p.id === page} tone={p.id === 'connection' ? tone : null} />
+        <SetNavRow key={p.id} def={p} active={p.id === page} tone={p.id === 'connection' ? tone : p.id === 'inbound' ? inbound : null} />
       ))}
     </>
   );
@@ -170,57 +199,16 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }): ReactNode {
 
 /** One settings page's content (the desktop centre and a phone screen). */
 export function PageBody({ workspaceId, page, settings }: { workspaceId: string; page: SetPage; settings: SipSettings }): ReactNode {
-  const phone = usePhoneSettings();
   switch (page) {
     case 'connection':
       return <ConnectionPage workspaceId={workspaceId} settings={settings} />;
     case 'inbound':
-      return (
-        <>
-          <Exchange workspaceId={workspaceId} settings={settings} part="inbound" />
-          {phone ? null : <ScheduleLink workspaceId={workspaceId} settings={settings} />}
-        </>
-      );
-    case 'schedule':
-      return <WithExchange workspaceId={workspaceId}>{(lists) => <SchedulePage key={scheduleKey(settings)} workspaceId={workspaceId} settings={settings} lists={lists} />}</WithExchange>;
+      return <InboundFlow workspaceId={workspaceId} settings={settings} />;
     case 'numbers':
-    case 'groups':
-    case 'ivr':
-      return <Exchange workspaceId={workspaceId} settings={settings} part={page} />;
+      return <Exchange workspaceId={workspaceId} settings={settings} part="numbers" />;
     case 'recording':
       return <RecordingCard workspaceId={workspaceId} settings={settings} />;
     case 'policy':
       return <PolicyPage key={`${settings.retentionMonths}:${settings.outPerHour}:${settings.outPerUserHour}`} workspaceId={workspaceId} settings={settings} />;
   }
-}
-
-/** The saved schedule (not the notice): a save from elsewhere re-mounts the form on it. */
-const scheduleKey = (s: SipSettings): string => {
-  const x = s.schedule;
-  return x ? `${x.enabled}|${x.timeZone}|${x.productionCalendarRu}|${x.offHours?.kind ?? ''}:${x.offHours?.id ?? ''}|${x.hours.map((h) => `${h.weekday}.${h.startMin}.${h.endMin}`).join(',')}` : '';
-};
-
-/** Desktop «Входящие»: the working hours in one line with a way to them (the phone's list has its own row). */
-function ScheduleLink({ workspaceId, settings }: { workspaceId: string; settings: SipSettings }): ReactNode {
-  return (
-    <WithExchange workspaceId={workspaceId}>
-      {(lists) => (
-        <Card>
-          <ScheduleLinkRow settings={settings} lists={lists} />
-        </Card>
-      )}
-    </WithExchange>
-  );
-}
-
-function ScheduleLinkRow({ settings, lists }: { settings: SipSettings; lists: Parameters<typeof useScheduleSummary>[1] }): ReactNode {
-  const summary = useScheduleSummary(settings.schedule, lists);
-  return (
-    <Row label={t('tset.page.schedule')} hint={summary}>
-      <Button variant="secondary" size="sm" onClick={() => useTelSettingsUi.getState().setPage('schedule')} data-testid="tset-schedule-open">
-        {t('tset.sched.open')}
-        <ChevronRight className="size-3.5" aria-hidden />
-      </Button>
-    </Row>
-  );
 }

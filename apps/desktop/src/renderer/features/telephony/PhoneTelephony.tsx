@@ -18,7 +18,7 @@ import { ImportDialog } from './contacts/ImportDialog';
 import { PeopleList } from './people/PeoplePage';
 import { JournalList } from './Recents';
 import { FilterButton, FilterCard, PhoneCallsChips, PhoneSetChips } from './RecentsFilters';
-import { NotConnected } from './settings/Connection';
+import { BrokenBar, Onboarding, SetupLeft } from './settings/Onboarding';
 import { pushTelSettings } from './settings/pages';
 
 /**
@@ -30,7 +30,9 @@ import { pushTelSettings } from './settings/pages';
  * «Пропущенные» and the funnel (a centred card with the rest; the set filters as chips) over the
  * journal; «Сотрудники» — everyone with the internal number and the state, a round green call
  * button at the thumb; «Контакты» — the book with its own search. The FAB «Набор» stays at the
- * thumb. Before telephony is connected the root is the empty state with its one action.
+ * thumb. Before telephony is connected the root is «Подключите телефонию» with the three steps;
+ * the administrator sees a broken connection as a bar under the title and the steps left over
+ * «Звонки» (CBF-314 C7).
  */
 type PhoneSegment = 'calls' | 'people' | 'contacts';
 
@@ -64,7 +66,7 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
       <section className="mat-content flex min-h-0 flex-1 flex-col" data-testid="phone-telephony">
         {header}
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <NotConnected onStart={() => pushTelSettings('connection')} />
+          <Onboarding workspaceId={workspaceId} phone onStart={() => pushTelSettings('connection')} />
         </div>
       </section>
     );
@@ -72,6 +74,8 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
   return (
     <section className="mat-content relative flex min-h-0 flex-1 flex-col" data-testid="phone-telephony">
       {header}
+      {manage ? <BrokenBar workspaceId={workspaceId} phone /> : null}
+      {manage && segment === 'calls' ? <SetupLeft workspaceId={workspaceId} phone /> : null}
       <div className="shrink-0 px-3 pb-2 pt-1">
         <Segmented
           value={segment}

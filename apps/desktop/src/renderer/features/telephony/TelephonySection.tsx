@@ -24,6 +24,8 @@ import { editContact } from './contacts/data';
 import { ImportDialog } from './contacts/ImportDialog';
 import { TEL_PAGES, type TelPageDef } from './pages';
 import { Recents } from './Recents';
+import { BrokenBar, Onboarding, SetupLeft } from './settings/Onboarding';
+import { useTelSettingsUi } from './settings/pages';
 import { TelSettingsDoor, TelSettingsNav, TelSettingsPage } from './settings/SettingsSection';
 
 /**
@@ -34,8 +36,10 @@ import { TelSettingsDoor, TelSettingsNav, TelSettingsPage } from './settings/Set
  * «Настройки телефонии» with the connection's state (MANAGE_INTEGRATIONS) that turns the column
  * into its settings mode: «‹ Телефония», the title «Настройки телефонии» and the station's pages.
  * The page fills the centre; the call's / contact's detail is a column on the right from 1200 px,
- * in the list's place below, CBF-314 C2). Before telephony is connected the section is only the settings (no
- * way back to pages that have nothing yet). Mounted only while the section is open: a hidden
+ * in the list's place below (CBF-314 C2). Before telephony is connected the section is «Подключите
+ * телефонию» (settings/Onboarding: three steps) with only the settings' door in the column (CBF-314
+ * C7); a broken connection puts a bar over every page, steps left — «Осталось настроить» over
+ * «Звонки» (MANAGE_INTEGRATIONS: the account is the administrator's). Mounted only while the section is open: a hidden
  * section holds no list, no subscriptions, no timers, no requests. When the section stops being
  * mine (telephony off, a right taken away) it gives way to «Команда».
  */
@@ -48,20 +52,41 @@ export function TelephonySection({ workspaceId }: { workspaceId: string }): Reac
   const manage = useMayManageTelephony(workspaceId);
   const chosen = useTelephonyUi((s) => s.page);
   const page = sectionPage(chosen, connected, manage);
+  // Nothing connected and the settings not chosen: the setup steps (only an administrator sees the section then).
+  const onboarding = !connected && chosen !== 'settings';
+  const setPage = useTelSettingsUi((s) => s.page);
   const wide = useMediaQuery(`(min-width: ${MEMBERS_COLUMN_MIN}px)`);
   if (!visible) return null;
   return (
     <>
-      <TelNav workspaceId={workspaceId} page={page} connected={connected} manage={manage} />
+      <TelNav workspaceId={workspaceId} page={page} manage={manage} onboarding={onboarding} />
       <ResizeHandle width={() => useUi.getState().sidebarWidth} min={200} max={320} label={t('shell.resize')} onChange={(w) => useUi.getState().setSidebarWidth(w)} />
-      <div className="mat-content relative flex min-w-0 flex-1" data-testid="telephony">
-        {page === 'settings' ? <TelSettingsPage workspaceId={workspaceId} /> : <PageCenter page={page} workspaceId={workspaceId} floating={!wide} />}
+      <div className="mat-content flex min-w-0 flex-1 flex-col" data-testid="telephony">
+        {manage && connected ? <BrokenBar workspaceId={workspaceId} hideOn={page === 'settings' && setPage === 'connection' ? 'connection' : null} /> : null}
+        {manage && connected && page === 'calls' ? <SetupLeft workspaceId={workspaceId} /> : null}
+        <div className="relative flex min-h-0 min-w-0 flex-1">
+          {onboarding ? (
+            <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--color-sheet-pane)]">
+              <Onboarding workspaceId={workspaceId} onStart={() => openSetup()} />
+            </div>
+          ) : page === 'settings' ? (
+            <TelSettingsPage workspaceId={workspaceId} />
+          ) : (
+            <PageCenter page={page} workspaceId={workspaceId} floating={!wide} />
+          )}
+        </div>
       </div>
       {/* T4: the contact form and the CSV import (Modals over the section). */}
       <ContactFormModal ws={workspaceId} />
       <ImportDialog ws={workspaceId} />
     </>
   );
+}
+
+/** «Начать» of the setup: the column's settings mode on «Подключение» (the form). */
+function openSetup(): void {
+  useTelSettingsUi.getState().setPage('connection');
+  useTelephonyUi.getState().setPage('settings');
 }
 
 /** The page's centre: its own (pages.ts `Center`), else «Звонки» with the call's detail. */
@@ -76,13 +101,15 @@ function PageCenter({ page, workspaceId, floating }: { page: TelPage; workspaceI
   );
 }
 
-function TelNav({ workspaceId, page, connected, manage }: { workspaceId: string; page: TelPage; connected: boolean; manage: boolean }): ReactNode {
+function TelNav({ workspaceId, page, manage, onboarding }: { workspaceId: string; page: TelPage; manage: boolean; onboarding: boolean }): ReactNode {
   useLocale();
-  const settings = page === 'settings';
+  const settings = page === 'settings' && !onboarding;
   return (
     <aside className="island-fade mat-sidebar mat-sidebar-window flex w-[var(--sidebar-width)] shrink-0 flex-col" aria-label={t('tel.section')} data-testid="tel-nav" data-mode={settings ? 'settings' : 'pages'}>
       {settings ? (
-        <SettingsHeader back={connected} />
+        <SettingsHeader />
+      ) : onboarding ? (
+        <ColumnHeader title={<ColumnTitle>{t('tel.section')}</ColumnTitle>} />
       ) : (
         <>
           <ColumnHeader title={<ColumnTitle>{t('tel.section')}</ColumnTitle>}>
@@ -96,6 +123,9 @@ function TelNav({ workspaceId, page, connected, manage }: { workspaceId: string;
         <ul className="flex flex-col gap-px">
           {settings ? (
             <TelSettingsNav workspaceId={workspaceId} />
+          ) : onboarding ? (
+            // Before the provider: only the door («Не подключена»); the pages have nothing yet.
+            <TelSettingsDoor workspaceId={workspaceId} />
           ) : (
             <>
               {TEL_PAGES.map((p) => (p.manage && !manage ? null : <NavRow key={p.id} def={p} workspaceId={workspaceId} active={p.id === page} />))}
@@ -113,14 +143,13 @@ function TelNav({ workspaceId, page, connected, manage }: { workspaceId: string;
   );
 }
 
-/** The column in its settings mode: «‹ Телефония» back to the pages, then the title of the mode. */
-function SettingsHeader({ back }: { back: boolean }): ReactNode {
+/** The column in its settings mode: «‹ Телефония» back to the pages (before the provider — to the setup steps), then the title of the mode. */
+function SettingsHeader(): ReactNode {
   return (
     <>
       <ColumnHeader
         title={
-          back ? (
-            <button
+          <button
               type="button"
               onClick={() => useTelephonyUi.getState().setPage('calls')}
               className={cx('flex h-8 min-w-0 items-center gap-0.5 rounded-[8px] pl-0.5 pr-2 text-[17px] font-semibold leading-[22px] tracking-[-0.01em] text-fg', ROW_HOVER)}
@@ -129,9 +158,6 @@ function SettingsHeader({ back }: { back: boolean }): ReactNode {
               <ChevronLeft className="size-5 shrink-0 text-muted" strokeWidth={2} aria-hidden />
               <span className="min-w-0 truncate">{t('tel.section')}</span>
             </button>
-          ) : (
-            <ColumnTitle>{t('tel.section')}</ColumnTitle>
-          )
         }
       />
       <div className="flex h-7 shrink-0 items-end px-4 pb-1">

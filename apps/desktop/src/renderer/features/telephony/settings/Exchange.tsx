@@ -850,12 +850,13 @@ function RegistrationStatus({ reg }: { reg: SipRegistration | undefined }): Reac
 
 // ---------------------------------------------------------------- groups
 
-function GroupsCard({ workspaceId, exts, groups, menus }: { workspaceId: string; exts: SipExtension[]; groups: SipGroup[]; menus: SipIvrMenu[] }): ReactNode {
+/** The groups' list; `title` — «Все группы» under the inbound call's path (CBF-314 R4). */
+export function GroupsCard({ workspaceId, exts, groups, menus, title = t('pbx.group.title') }: { workspaceId: string; exts: SipExtension[]; groups: SipGroup[]; menus: SipIvrMenu[]; title?: string }): ReactNode {
   const [editing, setEditing] = useState<string | null>(null);
   if (usePhoneSettings()) {
     return (
       <PhoneList
-        title={t('pbx.group.title')}
+        title={title}
         footer={t('pbx.group.footer')}
         empty={groups.length === 0 ? t('pbx.group.empty') : null}
         emptyTestId="sip-group-empty"
@@ -879,7 +880,7 @@ function GroupsCard({ workspaceId, exts, groups, menus }: { workspaceId: string;
     );
   }
   return (
-    <Card title={t('pbx.group.title')} footer={t('pbx.group.footer')}>
+    <Card title={title} footer={t('pbx.group.footer')}>
       {groups.length === 0 && editing !== 'new' ? (
         <p className="px-3 py-3 text-body text-muted" data-testid="sip-group-empty">
           {t('pbx.group.empty')}
@@ -940,12 +941,12 @@ const GroupRow = memo(function GroupRow({
   onEdit: (id: string) => void;
 }): ReactNode {
   return (
-    <li className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2" data-testid="sip-group-row">
+    <li className="flex min-h-11 items-center gap-3 px-3 py-2" data-testid="sip-group-row">
       <NumberPill number={number} />
-      <span className="min-w-24 flex-1 truncate text-body font-medium" title={name}>
+      <span className="min-w-16 flex-1 truncate text-body font-medium" title={name}>
         {name}
       </span>
-      <span className="shrink-0 text-body text-muted">{groupSummary(roundRobin, members, fallbackSec)}</span>
+      <span className="min-w-0 shrink truncate text-body text-muted">{groupSummary(roundRobin, members, fallbackSec)}</span>
       {warn ? <TriangleAlert className="size-4 shrink-0 text-[var(--color-yellow)]" aria-label={t('pbx.target.missingHint')} /> : null}
       <IconButton size="sm" label={t('pbx.edit')} onClick={() => onEdit(id)}>
         <Pencil className="size-3.5" aria-hidden />
@@ -1334,7 +1335,8 @@ export function menuCreated(qc: QueryClient, workspaceId: string, m: SipIvrMenu,
   })();
 }
 
-function MenusCard({ workspaceId, exts, groups, menus }: { workspaceId: string; exts: SipExtension[]; groups: SipGroup[]; menus: SipIvrMenu[] }): ReactNode {
+/** The voice menus' list; `title` — «Все меню» under the inbound call's path (CBF-314 R4). */
+export function MenusCard({ workspaceId, exts, groups, menus, title = t('pbx.menu.title') }: { workspaceId: string; exts: SipExtension[]; groups: SipGroup[]; menus: SipIvrMenu[]; title?: string }): ReactNode {
   const [editing, setEditing] = useState<string | null>(null);
   const qc = useQueryClient();
   // A new menu stays open after «Сохранить» as its edit form; the greeting chosen in the new
@@ -1363,7 +1365,7 @@ function MenusCard({ workspaceId, exts, groups, menus }: { workspaceId: string; 
   if (usePhoneSettings()) {
     return (
       <PhoneList
-        title={t('pbx.menu.title')}
+        title={title}
         footer={t('pbx.menu.footer')}
         empty={menus.length === 0 ? t('pbx.menu.empty') : null}
         emptyTestId="sip-menu-empty"
@@ -1387,7 +1389,7 @@ function MenusCard({ workspaceId, exts, groups, menus }: { workspaceId: string; 
     );
   }
   return (
-    <Card title={t('pbx.menu.title')} footer={t('pbx.menu.footer')}>
+    <Card title={title} footer={t('pbx.menu.footer')}>
       {menus.length === 0 && editing !== 'new' ? (
         <p className="px-3 py-3 text-body text-muted" data-testid="sip-menu-empty">
           {t('pbx.menu.empty')}

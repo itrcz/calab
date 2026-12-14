@@ -29,7 +29,7 @@ import { ErrLine, FormShell, usePhoneSettings } from './ui';
  */
 
 /** The weekday names, Monday first: short (the summary, the phone) and full (the desktop rows). */
-const DAY_SHORT: readonly MessageKey[] = ['tset.wd.1', 'tset.wd.2', 'tset.wd.3', 'tset.wd.4', 'tset.wd.5', 'tset.wd.6', 'tset.wd.7'];
+export const DAY_SHORT: readonly MessageKey[] = ['tset.wd.1', 'tset.wd.2', 'tset.wd.3', 'tset.wd.4', 'tset.wd.5', 'tset.wd.6', 'tset.wd.7'];
 const DAY_LONG: readonly MessageKey[] = ['tset.wdl.1', 'tset.wdl.2', 'tset.wdl.3', 'tset.wdl.4', 'tset.wdl.5', 'tset.wdl.6', 'tset.wdl.7'];
 
 export const DEFAULT_TZ = 'Europe/Moscow';
@@ -83,7 +83,13 @@ export function useScheduleSummary(s: SipSchedule | undefined, lists: ExchangeLi
   return [week || t('tset.sched.noHours'), s.productionCalendarRu ? t('tset.sched.ruShort') : ''].filter(Boolean).join(' · ') + ` → ${target}`;
 }
 
-const hoursOf = (s: SipSchedule | undefined): Hours[] => (s?.hours ?? []).map((h) => ({ weekday: h.weekday, start: h.startMin, end: h.endMin }));
+export const hoursOf = (s: SipSchedule | undefined): Hours[] => (s?.hours ?? []).map((h) => ({ weekday: h.weekday, start: h.startMin, end: h.endMin }));
+
+/** The saved schedule (not the notice): a save from elsewhere re-mounts the form on it. */
+export const scheduleKey = (s: SipSettings): string => {
+  const x = s.schedule;
+  return x ? `${x.enabled}|${x.timeZone}|${x.productionCalendarRu}|${x.offHours?.kind ?? ''}:${x.offHours?.id ?? ''}|${x.hours.map((h) => `${h.weekday}.${h.startMin}.${h.endMin}`).join(',')}` : '';
+};
 
 /** The saved schedule as a request (the notice's own PUT keeps everything else as it is). */
 export function scheduleInit(s: SipSchedule | undefined): MessageInitShape<typeof SipScheduleSchema> {

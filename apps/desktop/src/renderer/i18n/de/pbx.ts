@@ -36,7 +36,7 @@ export const dePbx = {
   'pbx.group.strategy': 'So klingeln Sie',
   'pbx.group.ringAll': 'Alles auf einmal',
   'pbx.group.roundRobin': 'Einer nach dem anderen',
-  'pbx.group.ringAllHint': 'Ruft alle gleichzeitig an, auch Offline-Mitglieder (Push-to-the-Phone). Der erste, der antwortet, nimmt den Anruf entgegen; Mitglieder, die frei werden, machen mit.',
+  'pbx.group.ringAllHint': 'Klingelt gleichzeitig bei allen, die Calab geöffnet haben — am Computer oder Telefon (kein Push an eine geschlossene App). Der erste, der antwortet, nimmt den Anruf entgegen; Mitglieder, die frei werden, machen mit.',
   'pbx.group.roundRobinHint': 'Ruft jeweils ein Mitglied in dieser Reihenfolge an, beginnend nach demjenigen, der zuletzt geantwortet hat. Offline- oder beschäftigte Mitglieder werden übersprungen; die Runde wiederholt sich.',
   'pbx.group.memberSec': 'Jeder für',
   'pbx.group.order': 'Mitglieder in der Reihenfolge',

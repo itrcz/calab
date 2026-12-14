@@ -36,7 +36,7 @@ export const esPbx = {
   'pbx.group.strategy': 'Cómo llamar',
   'pbx.group.ringAll': 'A todos a la vez',
   'pbx.group.roundRobin': 'Por turnos',
-  'pbx.group.ringAllHint': 'Llama a todos a la vez, también a quienes no están conectados (push al teléfono). Atiende el primero; quienes quedan libres se suman.',
+  'pbx.group.ringAllHint': 'Suena a la vez para todos los que tienen Calab abierto, en el ordenador o el teléfono (sin push a una app cerrada). Atiende el primero; quienes quedan libres se suman.',
   'pbx.group.roundRobinHint': 'Llama de uno en uno en este orden, empezando por el siguiente al que atendió la última vez. Se salta a quien no está conectado u ocupado; la ronda se repite.',
   'pbx.group.memberSec': 'A cada uno',
   'pbx.group.order': 'Miembros en orden',

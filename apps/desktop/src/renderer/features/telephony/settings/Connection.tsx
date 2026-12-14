@@ -10,7 +10,7 @@ import {
   type TestSipResponse,
 } from '@calaba/protocol';
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { PhoneCall, TriangleAlert, X } from 'lucide-react';
+import { TriangleAlert, X } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { Button, Card, Input, PasswordInput, Row, Select, Switch, cx } from '../../../components/ui';
 import { t, type MessageKey } from '../../../i18n';
@@ -19,14 +19,14 @@ import { describeError } from '../../../lib/api/errors';
 import { api } from '../../../lib/api/endpoints';
 import { normalizePrefix } from '../../../lib/sip';
 import { toast } from '../../../stores/toasts';
-import { FormShell, usePhoneSettings } from './ui';
+import { FormShell } from './ui';
 import { asEnum } from '../../../lib/enums';
 
 /*
  * «Телефония → Настройки → Подключение» (ADR-0046, ADR-0137 §5; MANAGE_INTEGRATIONS): the SIP
  * provider account as one form saved with PUT (the password is write-only: empty keeps the stored
  * one), «Проверить подключение» (a real short call to the Caller ID); the last provider error above
- * them. Never saved — the empty state «Подключите SIP-провайдера» with its one action. Moved from
+ * them. Never saved — the section shows the setup steps instead (Onboarding.tsx). Moved from
  * the workspace settings window (T5) without changing the form, its checks or the API.
  */
 
@@ -68,33 +68,16 @@ export function useSipSettings(workspaceId: string, poll = false): UseQueryResul
   });
 }
 
-/** The connection page: the empty state until the account is first saved, else the form and the test. */
+/**
+ * The connection page: the form and the test. Before the account is first saved the section's
+ * centre is the setup steps (Onboarding.tsx, CBF-314 C7) whose «Начать» opens this form.
+ */
 export function ConnectionPage({ workspaceId, settings }: { workspaceId: string; settings: SipSettings }): ReactNode {
-  const [setup, setSetup] = useState(false);
-  // The phone shows the empty state on the section's root; its action opens this form directly.
-  const phone = usePhoneSettings();
-  if (!phone && !settings.updatedAt && !setup) return <NotConnected onStart={() => setSetup(true)} />;
   return (
     // Re-mounted when the server's copy changes: the form starts from what is saved.
     <SettingsForm key={settings.updatedAt ? String(timestampMs(settings.updatedAt)) : 'new'} workspaceId={workspaceId} settings={settings} lead={settings.lastError ? <LastError text={settings.lastError} /> : null}>
       <TestCard workspaceId={workspaceId} settings={settings} />
     </SettingsForm>
-  );
-}
-
-/** Nothing connected yet (ADR-0137 §5): what the section needs, one action. */
-export function NotConnected({ onStart }: { onStart: () => void }): ReactNode {
-  return (
-    <div className="flex flex-col items-center gap-3 px-6 py-16 text-center mobile:py-12" data-testid="tel-not-connected">
-      <span className="grid size-14 place-items-center rounded-full bg-[var(--color-fill)] text-muted" aria-hidden>
-        <PhoneCall className="size-7" strokeWidth={1.75} />
-      </span>
-      <h2 className="text-headline font-semibold">{t('tset.notConnected')}</h2>
-      <p className="max-w-sm text-body text-muted">{t('tset.notConnectedText')}</p>
-      <Button size="lg" onClick={onStart} data-testid="tel-connect">
-        {t('tset.connect')}
-      </Button>
-    </div>
   );
 }
 
