@@ -623,6 +623,8 @@ test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
     await checkpoint(shot, 'telephony-live-menu');
     await win.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
+    await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await win.mouse.move(400, 560);
     mock.setSipLiveMasked(true);
     await expect(board.getByTestId('tel-live-who').first()).toContainText('*****');
     await expect(board.getByText('Анна Петрова')).toHaveCount(0);
@@ -632,6 +634,10 @@ test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
     await expect(nav.getByTestId('tel-live-count')).toHaveCount(0);
     await checkpoint(shot, 'telephony-live-empty');
   }
+  // Back to the R1 frames as they were: the calls live again, «Звонки» open.
+  mock.seedSipActiveCalls();
+  await nav.getByTestId('tel-nav-calls').click();
+  await expect(nav.getByTestId('tel-live-count')).toHaveText('4');
 
   const field = win.getByTestId('tel-call-field');
   await field.click();

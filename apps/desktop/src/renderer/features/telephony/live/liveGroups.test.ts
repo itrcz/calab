@@ -74,7 +74,8 @@ describe('«Сейчас»: who', () => {
   const fmt = (n: string): string => `F${n}`;
   const base = liveModel(at(0));
   it('the contact with company and number; the employee whose phone it is; the number; hidden', () => {
-    expect(liveWho({ ...base, callerName: 'Анна Петрова', callerCompany: 'ООО Ромашка' }, name, fmt, 'Скрытый')).toEqual({ name: 'Анна Петрова', sub: 'ООО Ромашка · F+79167001122' });
+    expect(liveWho({ ...base, callerName: 'Анна Петрова', callerCompany: 'ООО Ромашка' }, name, fmt, 'Скрытый')).toEqual({ name: 'Анна Петрова', sub: 'ООО Ромашка' });
+    expect(liveWho({ ...base, callerName: 'Игорь Савельев' }, name, fmt, 'Скрытый')).toEqual({ name: 'Игорь Савельев', sub: 'F+79167001122' });
     expect(liveWho({ ...base, callerCompany: 'ООО Лютик' }, name, fmt, 'Скрытый')).toEqual({ name: 'ООО Лютик', sub: 'F+79167001122' });
     expect(liveWho({ ...base, callerUserId: 'boris' }, name, fmt, 'Скрытый')).toEqual({ name: 'Борис Петров', sub: 'F+79167001122' });
     expect(liveWho(base, name, fmt, 'Скрытый')).toEqual({ name: 'F+79167001122', sub: '' });

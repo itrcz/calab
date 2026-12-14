@@ -1,13 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ListSipActiveCallsResponse } from '@calaba/protocol';
 import { ChevronRight, Radio } from 'lucide-react';
-import { memo, type ReactNode } from 'react';
+import { memo, useEffect, type ReactNode } from 'react';
 import { Bar } from '../../../components/Bar';
 import { PhoneHeader } from '../../../components/PhoneHeader';
 import { Button, Spinner, cx } from '../../../components/ui';
 import { plural, t, useLocale } from '../../../i18n';
 import { api } from '../../../lib/api/endpoints';
+import { usePageVisible } from '../../../lib/pageVisible';
 import { pushOnTab } from '../../../lib/phoneNav';
+import { queryClient } from '../../../lib/queryClient';
 import { activeCallsKey } from '../../../lib/sipPbx';
 import { useMediaQuery } from '../../../lib/useMediaQuery';
 import { MEMBERS_COLUMN_MIN, useUi } from '../../../stores/ui';
@@ -35,6 +37,12 @@ const selectIds = (d: ListSipActiveCallsResponse): LiveIds => liveIds(d.calls);
 
 /** How many calls the board shows (null while not loaded): the column's count and the phone's row. */
 export function useLiveCount(ws: string, enabled = true): number | null {
+  const visible = usePageVisible();
+  useEffect(() => {
+    // SIP_CALLS_CHANGED in a hidden window only marks the list stale (services/dispatch): back on
+    // screen, the board catches up at once (refetchOnWindowFocus is off app-wide).
+    if (visible && enabled) void queryClient.refetchQueries({ queryKey: activeCallsKey(ws), type: 'active', stale: true });
+  }, [visible, enabled, ws]);
   return useQuery({ ...query(ws), select: liveCount, enabled }).data ?? null;
 }
 

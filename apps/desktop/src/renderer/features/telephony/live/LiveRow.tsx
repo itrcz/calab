@@ -57,7 +57,7 @@ function DesktopRow({ m, ws, name, sub, wide }: { m: LiveModel; ws: string; name
   return (
     <div className="mx-2 flex h-[52px] items-center gap-3 rounded-[8px] px-2 hover:bg-row-hover" data-testid="tel-live-row" data-call={m.id} data-step={m.step}>
       <PartyCircle m={m} ws={ws} name={name} size={32} />
-      <span className="flex w-[34%] min-w-0 max-w-[280px] shrink-0 flex-col justify-center gap-0.5">
+      <span className="flex w-[30%] min-w-0 max-w-[280px] shrink-0 flex-col justify-center gap-0.5">
         <span className="truncate text-body font-medium tabular-nums text-fg" data-testid="tel-live-who">
           {name}
         </span>
@@ -98,7 +98,7 @@ function PhoneRow({ m, ws, name }: { m: LiveModel; ws: string; name: string }): 
             {name}
           </span>
           <span className="truncate text-caption leading-4 text-muted">
-            <WhatText m={m} ws={ws} compact />
+            <WhatText m={m} ws={ws} />
           </span>
         </span>
         <LiveDuration since={m.since} waiting={m.step === 'menu' || m.step === 'ringing'} />
@@ -210,28 +210,34 @@ function PartyCircle({ m, ws, name, size }: { m: LiveModel; ws: string; name: st
   );
 }
 
-/** What happens now, desktop: the text and, wide, the people's avatars. */
+/** What happens now, desktop: the text (it truncates first), the people's count or, wide, their avatars. */
 function LiveWhat({ m, ws, avatars }: { m: LiveModel; ws: string; avatars: boolean }): ReactNode {
   const talking = m.step === 'connected' || m.step === 'dialing';
   const roomCall = m.dir === 'out' && !m.personal;
   const peer = talking && !roomCall ? memberOf(m) : '';
+  const what = useWhat(m, ws, !avatars);
   return (
     <span className="flex min-w-0 flex-1 items-center gap-1.5 text-body text-fg" data-testid="tel-live-what">
       {talking ? <ArrowLeftRight className="size-4 shrink-0 text-muted" aria-hidden /> : null}
       {peer ? <PersonAvatar ws={ws} userId={peer} size={20} /> : null}
-      <span className="min-w-0 truncate">
-        <WhatText m={m} ws={ws} compact={!avatars} />
-      </span>
+      <span className="min-w-0 truncate">{what.text}</span>
+      {what.extra ? <span className="shrink-0 text-muted">· {what.extra}</span> : null}
       {avatars && m.step === 'ringing' && m.ringing.length > 0 ? <Ringing ws={ws} ids={m.ringing} /> : null}
     </span>
   );
 }
 
+/** The phone's second line: the same words in one line. */
+function WhatText({ m, ws }: { m: LiveModel; ws: string }): ReactNode {
+  const what = useWhat(m, ws, true);
+  return <>{what.extra ? `${what.text} · ${what.extra}` : what.text}</>;
+}
+
 /**
- * The words of what happens: «Слушает меню «…»» · «Звонит: Отдел продаж» (compact: «· 3 сотрудника»
- * in place of the avatars) · «Борис Петров» / «комната «…»» (+ « · набирает…»).
+ * The words of what happens: «Слушает меню «…»» · «Звонит: Отдел продаж» (compact: «3 сотрудника»
+ * as `extra`, in place of the avatars) · «Борис Петров» / «комната «…»» (`extra` «набирает…»).
  */
-function WhatText({ m, ws, compact }: { m: LiveModel; ws: string; compact: boolean }): ReactNode {
+function useWhat(m: LiveModel, ws: string, compact: boolean): { text: string; extra: string } {
   const names = useWorkspaces(useShallow(() => m.ringing.map((u) => person(ws, u))));
   const peer = useWorkspaces(() => {
     const u = memberOf(m);
@@ -240,15 +246,15 @@ function WhatText({ m, ws, compact }: { m: LiveModel; ws: string; compact: boole
   const room = useRooms((s) => (m.roomId ? (s.byId[m.roomId]?.name ?? '') : ''));
   switch (m.step) {
     case 'menu':
-      return <>{m.stepName ? t('tel.live.menu', { name: m.stepName }) : t('tel.live.menuAny')}</>;
+      return { text: m.stepName ? t('tel.live.menu', { name: m.stepName }) : t('tel.live.menuAny'), extra: '' };
     case 'ringing': {
-      if (names.length === 0) return <>{m.stepName ? t('tel.live.rings', { name: m.stepName }) : t('tel.live.ringsNobody')}</>;
-      const head = t('tel.live.rings', { name: m.stepName || (names.length === 1 ? (names[0] ?? '') : names.join(', ')) });
-      return <>{compact && (m.stepName || names.length > 1) ? `${head} · ${plural('tel.live.ringsPeople', names.length)}` : head}</>;
+      if (names.length === 0) return { text: m.stepName ? t('tel.live.rings', { name: m.stepName }) : t('tel.live.ringsNobody'), extra: '' };
+      const text = t('tel.live.rings', { name: m.stepName || (names.length === 1 ? (names[0] ?? '') : names.join(', ')) });
+      return { text, extra: compact && (m.stepName || names.length > 1) ? plural('tel.live.ringsPeople', names.length) : '' };
     }
     default: {
       const who = m.dir === 'out' && !m.personal ? (room ? t('tel.live.room', { name: room }) : t('tel.live.roomGone')) : peer || '—';
-      return <>{m.step === 'dialing' ? `${who} · ${t('tel.live.dialing')}` : who}</>;
+      return { text: who, extra: m.step === 'dialing' ? t('tel.live.dialing') : '' };
     }
   }
 }

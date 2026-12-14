@@ -951,10 +951,10 @@ export interface MockServer {
   /**
    * ADR-0128: live calls of «Команда Calab» for «Сейчас» — inbound in «Главное меню» (Анна Петрова's
    * number), inbound ringing «Отдел продаж» (Борис, Вера), inbound from the long-named contact
-   * answered by Вера, outbound talking in «Созвон» → SIP_CALLS_CHANGED; `empty` — every live call
-   * ends instead.
+   * answered by Вера, outbound talking in «Созвон» → SIP_CALLS_CHANGED, timed around the visual
+   * tests' frozen clock (or `base`); `empty` — every live call ends instead.
    */
-  seedSipActiveCalls(opts?: { empty?: boolean }): void;
+  seedSipActiveCalls(opts?: { empty?: boolean; base?: number }): void;
   /** CBF-314 R3: GET …/sip/calls answers as to a reader without VIEW_JOURNALS (numbers masked, no names). */
   setSipLiveMasked(on: boolean): void;
   /**
@@ -7517,9 +7517,10 @@ class MockImpl {
    * one Вера answered 2 min ago and an outbound one talking in «Созвон» → SIP_CALLS_CHANGED;
    * `empty` — the live calls end (one SIP_CALLS_CHANGED).
    */
-  seedSipActiveCalls(opts: { empty?: boolean } = {}): void {
+  seedSipActiveCalls(opts: { empty?: boolean; base?: number } = {}): void {
     const ws = IDS.workspaces.main;
     this.sipLiveMasked = false;
+    const now = opts.base ?? Date.parse('2026-01-15T13:30:00+03:00');
     if (opts.empty) {
       for (const c of this.state.sipCalls.values()) {
         if (c.workspaceId !== ws || !isLiveSipStatus(c.status)) continue;
@@ -7540,16 +7541,17 @@ class MockImpl {
           number,
           direction: SipCallDirection.IN,
           status: SipCallStatus.RINGING,
-          startedAt: timestampFromMs(Date.now() - agoMs),
+          startedAt: timestampFromMs(now - agoMs),
           participantIdentity: `sip_${number}`,
           ...extra,
         }),
       );
     };
     inbound('+79161234567', 8_000, { route: 'menu', via: 'Главное меню' });
-    inbound('+79035550142', 21_000, { route: 'group', via: 'Отдел продаж', ringingUserIds: [IDS.users.boris, IDS.users.vera] });
-    inbound('+78123334455', 134_000, { status: SipCallStatus.ACTIVE, answeredBy: IDS.users.vera, answeredAt: timestampFromMs(Date.now() - 120_000), route: 'ext' });
-    this.placeSipCall(IDS.rooms.call, IDS.users.anna, '+79262223344', SipCallStatus.ACTIVE, 300_000);
+    inbound('+79035550142', 42_000, { route: 'group', via: 'Отдел продаж', ringingUserIds: [IDS.users.boris, IDS.users.vera] });
+    inbound('+78123334455', 404_000, { status: SipCallStatus.ACTIVE, answeredBy: IDS.users.vera, answeredAt: timestampFromMs(now - 384_000), route: 'ext' });
+    const room = this.state.sipCalls.get(this.placeSipCall(IDS.rooms.call, IDS.users.anna, '+79262223344', SipCallStatus.ACTIVE, 300_000));
+    if (room) Object.assign(room, { startedAt: timestampFromMs(now - 765_000), answeredAt: timestampFromMs(now - 760_000) });
   }
 
   private sipLiveMasked = false;

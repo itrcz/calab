@@ -121,13 +121,14 @@ export function liveRights(m: LiveModel, me: string, r: { manage: boolean; journ
 }
 
 /**
- * Who calls (inbound) / is called (outbound): the contact («Анна Петрова», under it «ООО Ромашка ·
- * +7 916 …»), the employee whose phone it is, else the number — masked as the server sent it —
+ * Who calls (inbound) / is called (outbound): the contact («Анна Петрова», under it «ООО Ромашка»,
+ * or the number without a company), the employee whose phone it is, else the number — masked as the server sent it —
  * or «Скрытый номер».
  */
 export function liveWho(m: LiveModel, personName: (userId: string) => string, format: (e164: string) => string, hidden: string): { name: string; sub: string } {
   const number = m.number ? (m.masked ? m.number : format(m.number)) : '';
-  if (m.callerName || m.callerCompany) return { name: m.callerName || m.callerCompany, sub: [m.callerName ? m.callerCompany : '', number].filter(Boolean).join(' · ') };
+  // Under a contact's name: the company, else the number — one short line, never cut mid-number.
+  if (m.callerName || m.callerCompany) return { name: m.callerName || m.callerCompany, sub: (m.callerName ? m.callerCompany : '') || number };
   if (m.callerUserId) return { name: personName(m.callerUserId), sub: number };
   return { name: number || hidden, sub: '' };
 }
