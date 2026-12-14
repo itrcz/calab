@@ -133,6 +133,21 @@ describe('THREAD_MESSAGE_CREATE (ADR-0192 §5)', () => {
     expect(threadsGet).not.toHaveBeenCalled();
   });
 
+  it('addressed, not mentioned: a follower whatever a stale cached «not following» says; mentions while a probe is out ask once', async () => {
+    useThreads.getState().setState(create(ThreadStateSchema, { roomId: ROOM, rootId: ROOT, subscribed: false }));
+    created(reply(), true);
+    expect(unread()).toBe(1);
+    expect(threadsGet).not.toHaveBeenCalled();
+    useThreads.getState().reset();
+    useThreads.getState().setState(create(ThreadStateSchema, { roomId: ROOM, rootId: ROOT, subscribed: false }));
+    let answer: (v: unknown) => void = () => undefined;
+    threadsGet.mockReturnValue(new Promise((r) => (answer = r)));
+    for (let i = 0; i < 5; i++) created(reply({ content: `@${ME} глянь` }), true);
+    expect(threadsGet).toHaveBeenCalledTimes(1);
+    answer({ replies: [], state: create(ThreadStateSchema, { roomId: ROOM, rootId: ROOT, subscribed: true, unread: true, mentioned: true }) });
+    await vi.waitFor(() => expect(unread()).toBe(1));
+  });
+
   it('a DM thread counts in «Личные» (HOME)', () => {
     send({ case: 'threadMessageCreate', value: { workspaceId: '', message: reply({ roomId: 'dm1' }), subscribed: true } });
     expect(useThreads.getState().unreadByScope).toEqual({ [HOME]: 1 });

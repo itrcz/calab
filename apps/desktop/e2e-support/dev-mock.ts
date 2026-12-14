@@ -22,7 +22,7 @@ const port = Number(arg('port') ?? process.env['CALABA_DEV_MOCK_PORT'] ?? 39380)
 const theme = arg('theme') === 'light' ? 'light' : 'dark';
 const voice = argv.includes('--voice');
 
-const mock = await startMockServer({ port, scenario: 'data' });
+const mock = await startMockServer({ port, scenario: 'data', threads: true });
 const userData = mkdtempSync(join(tmpdir(), 'calaba-dev-mock-'));
 const app = await electron.launch({
   args: ['.', '--lang=ru', '--mute-audio'],

@@ -655,6 +655,8 @@ test('m-chat', async ({ page }) => {
 // docs/08 «Свайпы и долгое нажатие» (Telegram iOS): a message swiped left shows «Ответить» past
 // 48 px; the release puts the reply into the composer (as the menu's «Ответить»), no menu opens.
 test('m-chat-swipe-reply', async ({ page }) => {
+  // Threads on (ADR-0192, read at READY): the thread steps at the end.
+  mock.setThreads(true);
   await signedInRoom(page);
   await feedToBottom(page);
   const bubble = page.getByTestId('message-bubble').filter({ hasText: 'Готово, выдал.' });

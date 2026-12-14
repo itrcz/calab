@@ -783,6 +783,12 @@ export interface MockServerOptions {
   staticDir?: string;
   /** Request log sink (default: silent). */
   log?: (line: string) => void;
+  /**
+   * READY.threads_enabled (ADR-0192) after every reset: off by default — as prod until the flag is
+   * enabled, so screens without threads keep their baselines; dev-mock turns it on, a visual test
+   * with threads calls `setThreads(true)` (Seed.threads).
+   */
+  threads?: boolean;
 }
 
 type EventInit = MessageInitShape<typeof DispatchEventSchema>;
@@ -1143,6 +1149,8 @@ export interface MockServer {
   setOfficeFault(fault: '' | 'config' | 'token' | 'stuck'): void;
   /** The office editor on / off (GET /api/office/capabilities, ADR-0143); off after every reset. */
   setOffice(on: boolean): void;
+  /** Message threads on / off (READY.threads_enabled, ADR-0192; read at READY); back to the start option after every reset. */
+  setThreads(on: boolean): void;
   /** Wiki (ADR-0096, mock-wiki.ts): the live pages, documents and sync sockets (marketing scenes replace the fixture). */
   readonly wiki: WikiMock;
   /** Canvas (ADR-0126, mock-canvas.ts): the live tree, documents and sync sockets. */
@@ -1267,6 +1275,9 @@ export async function startMockServer(opts: MockServerOptions = {}): Promise<Moc
     },
     setOffice: (on) => {
       impl.officeEnabled = on;
+    },
+    setThreads: (on) => {
+      impl.threadsEnabled = on;
     },
     get wiki() {
       return impl.wiki;
@@ -1637,6 +1648,9 @@ class MockImpl {
   officeFault = '';
   /** The office editor (ADR-0143): off unless a test turns it on (the other screens keep their Disk menus). */
   officeEnabled = false;
+  /** READY.threads_enabled (ADR-0192): `threadsDefault` after every reset, a test may turn it on. */
+  threadsEnabled = false;
+  private readonly threadsDefault: boolean;
   /** Wiki (ADR-0096); rebuilt with the state. */
   wiki: WikiMock;
   /** The wiki sync sockets (snapshots up to 2 MiB: not the gateway's 64 KiB limit). */
@@ -1656,6 +1670,8 @@ class MockImpl {
   readonly failMessages = new Map<string, number>();
 
   constructor(opts: MockServerOptions) {
+    this.threadsDefault = opts.threads ?? false;
+    this.threadsEnabled = this.threadsDefault;
     this.state = buildState(opts.scenario ?? 'data');
     this.boards = this.newBoards();
     this.disk = this.newDisk();
@@ -1743,6 +1759,7 @@ class MockImpl {
   reset(scenario: Scenario): void {
     this.officeFault = '';
     this.officeEnabled = false;
+    this.threadsEnabled = this.threadsDefault;
     for (const t of this.timers) clearTimeout(t);
     this.aiState.clear();
     this.timers.clear();
@@ -2261,9 +2278,9 @@ class MockImpl {
           me: this.me(u),
           planContact: MOCK_PLAN_CONTACT,
           maxFileMb: MOCK_MAX_FILE_MB,
-          // ADR-0192: the mock models S1 + S2 threads (dev and e2e see the thread UI).
-          threadsEnabled: true,
-          ...this.readyThreadStates(
+          // ADR-0192: the mock models S1 + S2 threads; the flag is off unless dev or a test turns it on.
+          threadsEnabled: this.threadsEnabled,
+          ...this.readyThreadStatesIfOn(
             u.user.id,
             [...this.state.rooms.values()].filter((r) => r.type !== RoomType.TASK && (wsIds.includes(r.workspaceId) || r.type === RoomType.DM) && this.canView(r, u.user.id)).map((r) => r.id),
           ),
@@ -3301,6 +3318,10 @@ class MockImpl {
   }
 
   /** READY.thread_states (S2): followed threads with unread replies, the newest first, at most 50. */
+  private readyThreadStatesIfOn(userId: string, roomIds: readonly string[]): { threadStates: ThreadState[]; threadStatesTruncated: boolean } {
+    return this.threadsEnabled ? this.readyThreadStates(userId, roomIds) : { threadStates: [], threadStatesTruncated: false };
+  }
+
   private readyThreadStates(userId: string, roomIds: readonly string[]): { threadStates: ThreadState[]; threadStatesTruncated: boolean } {
     const all: { st: ThreadState; at: string }[] = [];
     for (const id of roomIds) {

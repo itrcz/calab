@@ -1049,7 +1049,8 @@ test('dm-delete-confirm', async ({ open, win, shot }) => {
 });
 
 test('dm-chat', async ({ open, win, mock, shot }) => {
-  await open(DM_SEED);
+  // Threads on (ADR-0192): the DM's thread step at the end.
+  await open({ ...DM_SEED, threads: true });
   const list = await dmHome(win);
   // docs/09 #92: Борис read «Да, после обеда.» (✓✓), not the answer below (✓).
   mock.injectMessage({ roomId: IDS.dms.boris, authorId: IDS.users.anna, content: 'Посмотрела, пара замечаний в PR.' });
@@ -1608,7 +1609,8 @@ test('quick-switcher-filtered', async ({ open, win, mock, shot }) => {
 });
 
 test('chat-context-menu', async ({ open, win, mock, shot }) => {
-  await open();
+  // Threads on (ADR-0192): «Ответить в треде» in the menu.
+  await open({ threads: true });
   await mainWindow(win, mock);
   await win.getByTestId('message-bubble').filter({ hasText: 'Готово, выдал' }).click({ button: 'right' });
   await expect(win.getByRole('menu')).toBeVisible();
@@ -1852,7 +1854,8 @@ async function threadSteps(win: Page, mock: MockServer, shot: Shot): Promise<voi
 }
 
 test('chat-hover-actions', async ({ open, win, mock, shot }) => {
-  await open();
+  // Threads on (ADR-0192): the thread action in the bar, then the thread steps.
+  await open({ threads: true });
   await mainWindow(win, mock);
   await focusDoneBubble(win);
   await checkpoint(shot, 'chat-hover-actions');
@@ -2411,7 +2414,8 @@ test('temp-room-menu', async ({ open, win, mock, shot }) => {
 
 /** Workspace settings → «Общие»: the members' temporary-room switch and the archive of closed rooms. */
 test('settings-temp-archive', async ({ open, win, mock, shot }) => {
-  await open();
+  // Threads on (ADR-0192): the archived room's thread at the end.
+  await open({ threads: true });
   await mainWindow(win, mock);
   const nowMs = await win.evaluate(() => Date.now());
   mock.setClock(nowMs - 2 * 3_600_000);

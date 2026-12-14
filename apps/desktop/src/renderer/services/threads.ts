@@ -262,17 +262,25 @@ export async function setThreadSubscription(roomId: string, rootId: string, subs
   }
 }
 
+/** Threads whose state is being asked for (probeThreadState). */
+const probing = new Set<string>();
+
 /**
  * A reply mentions me in a thread whose state I do not know (ADR-0192 §2): I may follow it, or have
  * turned it off — one page of one reply brings the server's state (only that, never over a fresher one).
  */
 export async function probeThreadState(roomId: string, rootId: string): Promise<void> {
+  // One request per thread at a time: mentions in a busy thread do not pile up requests.
+  if (probing.has(rootId)) return;
+  probing.add(rootId);
   const since = stateSeq();
   try {
     const r = await api.threads.get(roomId, rootId, { limit: 1 });
     if (r.state) useThreads.getState().setStateIfFresh(r.state, since);
   } catch (e) {
     log.warn('thread state failed', e);
+  } finally {
+    probing.delete(rootId);
   }
 }
 

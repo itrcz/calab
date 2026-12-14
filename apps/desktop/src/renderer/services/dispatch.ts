@@ -908,22 +908,27 @@ function onThreadMessage(m: Message, workspaceId: string, addressed: boolean): v
   if (addressed) {
     const st = th.state[m.threadRootId];
     const mentioned = mentionsMe(m, me);
-    // Not mentioned ⇒ a follower (the server addresses no one else). Mentioned while not known to
-    // follow: the mention subscribes me unless I turned the thread off, and a cached «not
-    // following» cannot tell those apart — the server's state says which.
-    if (st?.subscribed || (!st && !mentioned)) {
+    // Not mentioned ⇒ a follower (the server addresses no one else), whatever a cached state says.
+    // Mentioned while not known to follow: the mention subscribes me unless I turned the thread
+    // off, and a cached «not following» cannot tell those apart — the server's state says which.
+    if (st?.subscribed || !mentioned) {
       if (!open) th.setState(create(ThreadStateSchema, { roomId: m.roomId, rootId: m.threadRootId, subscribed: true, lastReadReplyId: st?.lastReadReplyId ?? '', unread: true, mentioned: (st?.mentioned ?? false) || mentioned }));
-    } else if (mentioned) void probeThreadState(m.roomId, m.threadRootId);
+    } else void probeThreadState(m.roomId, m.threadRootId);
     // An open «Треды» list shows the new last reply (only a mounted list refetches).
     refreshThreadsList();
   }
   onThreadReply(m, workspaceId, addressed, open);
 }
 
-/** «Треды» lists on screen read again; the others are only marked stale (react-query). */
-function refreshThreadsList(): void {
-  void queryClient.invalidateQueries({ queryKey: ['threads-list'] });
-}
+/**
+ * «Треды» lists on screen read again, at most once a second (a busy thread's replies coalesce); a
+ * hidden window only marks them stale (refetched when it is seen again or the list remounts) —
+ * ADR-0192 §8: a hidden window does nothing beyond the store write.
+ */
+const threadsListChanged = coalescer(() => {
+  void queryClient.invalidateQueries({ queryKey: ['threads-list'], refetchType: document.hidden ? 'none' : 'active' });
+}, 1000);
+const refreshThreadsList = (): void => threadsListChanged('');
 
 /** A thread is gone (THREAD_UPDATE without a summary, its root deleted outright): its panel closes. */
 function onThreadGone(rootId: string): void {

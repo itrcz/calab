@@ -35,8 +35,11 @@ export function ThreadsList({ scope }: { scope: string }): ReactNode {
     initialPageParam: '',
     queryFn: ({ pageParam, signal }) => fetchThreadsPage(scope, pageParam, signal),
     getNextPageParam: (page) => threadsCursor(page) || undefined,
-    refetchOnWindowFocus: false,
-    staleTime: 0,
+    // Fresh on every mount; afterwards kept fresh by events (services/dispatch): a hidden window only
+    // marks it stale, and it is read again when the window is seen (stale = invalidated only).
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    staleTime: Infinity,
   });
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const more = useCallback(() => void list.fetchNextPage(), [list]);

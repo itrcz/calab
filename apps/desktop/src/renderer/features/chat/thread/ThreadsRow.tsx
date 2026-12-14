@@ -37,7 +37,16 @@ function Row({ scope, phone }: { scope: string; phone: boolean }): ReactNode {
       active={active}
       strong={n > 0}
       className={phone ? undefined : 'mb-px'}
-      trailing={phone ? n > 0 ? <CountBadge count={n} aria-hidden /> : null : <MentionBadge n={n} edge keep label={plural('threads.unread', n)} />}
+      trailing={
+        phone ? (
+          n > 0 ? <CountBadge count={n} aria-hidden /> : null
+        ) : n > 0 ? (
+          // The room row's trailing slot (Sidebar TextRoomRow): the badge lands exactly under the rooms' badges.
+          <span className="flex shrink-0 items-center gap-1 pr-2.5">
+            <MentionBadge n={n} edge keep label={plural('threads.unread', n)} />
+          </span>
+        ) : null
+      }
       testId="threads-row"
     />
   );
