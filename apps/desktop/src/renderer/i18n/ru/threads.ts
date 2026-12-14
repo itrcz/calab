@@ -8,7 +8,7 @@ export const ruThreads = {
   'thread.open': 'Открыть тред',
   'thread.reply': 'Ответить в треде',
   'thread.close': 'Закрыть тред',
-  'thread.alsoRoom': 'Также отправить в #{room}',
+  'thread.alsoRoom': 'Также отправить в {room}',
   'thread.alsoDm': 'Также отправить в ЛС',
   'thread.alsoQuoteBlocked': 'Цитата из треда не уходит в комнату',
   'thread.empty': 'Ответов пока нет',

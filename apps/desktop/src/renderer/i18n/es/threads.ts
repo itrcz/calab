@@ -8,7 +8,7 @@ export const esThreads: DictShape<typeof ruThreads> = {
   'thread.open': 'Abrir hilo',
   'thread.reply': 'Responder en el hilo',
   'thread.close': 'Cerrar hilo',
-  'thread.alsoRoom': 'Enviar también a #{room}',
+  'thread.alsoRoom': 'Enviar también a {room}',
   'thread.alsoDm': 'Enviar también al chat',
   'thread.alsoQuoteBlocked': 'Una cita del hilo no puede ir a la sala',
   'thread.empty': 'Aún no hay respuestas',

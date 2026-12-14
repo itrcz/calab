@@ -9,9 +9,7 @@ import { plural, t } from '../../../i18n';
 import { can } from '../../../lib/permissions';
 import { closeThread, loadNewerReplies, loadOlderReplies, loadThread, markThreadRead } from '../../../services/threads';
 import { useArchiveView } from '../../../stores/archiveView';
-import { isDm } from '../../../stores/dms';
 import { keyIndex, lastSentId as lastSentOf, messageById, useMessages, type ChatMessage } from '../../../stores/messages';
-import { isNotes } from '../../../stores/notes';
 import { useRooms } from '../../../stores/rooms';
 import { useSession } from '../../../stores/session';
 import { EMPTY_THREAD_WINDOW, useThreads } from '../../../stores/threads';
@@ -20,7 +18,7 @@ import { BlockedComposer, useDmBlockedPeer } from '../../dm/BlockedComposer';
 import { useChatView } from '../chatView';
 import { useRoomPerms, useStagedFiles } from '../ChatPane';
 import { Composer } from '../Composer';
-import { createMetaBuilder, type RowMeta } from '../grouping';
+import { createMetaBuilder, dayKey, type RowMeta } from '../grouping';
 import { FALLBACK_META, FeedRow } from '../MessageList';
 import { roomLabel } from '../roomLabel';
 import { TypingDots, useTypingText } from '../TypingIndicator';
@@ -61,9 +59,8 @@ function Panel({ workspaceId, room, rootId, readOnly, variant }: { workspaceId: 
   const { files, setFiles, addFiles } = useStagedFiles(workspaceId, canAttach);
   const [dragging, dropHandlers] = useFileDrop(canAttach, addFiles);
   const blockedPeer = useDmBlockedPeer(room.id);
-  const dm = isDm(room) || isNotes(room);
   const page = variant === 'page';
-  const title = dm ? roomLabel(room) : `#${roomLabel(room)}`;
+  const title = roomLabel(room);
   return (
     <aside
       aria-label={t('thread.title')}
@@ -230,7 +227,10 @@ function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string;
   const virtuoso = useRef<VirtuosoHandle>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [metaBuilder] = useState(createMetaBuilder);
-  const metas = useMemo(() => metaBuilder(items, '', me), [metaBuilder, items, me]);
+  const built = useMemo(() => metaBuilder(items, '', me), [metaBuilder, items, me]);
+  // The first reply of the root's day needs no second day pill under the divider.
+  const firstReplySameDay = !w.hasMoreBefore && !!root && !!items[0] && dayKey(items[0]) === dayKey({ key: root.id, status: 'sent', msg: root });
+  const metas = useMemo(() => (firstReplySameDay && built[0]?.day ? [{ ...built[0], day: false }, ...built.slice(1)] : built), [built, firstReplySameDay]);
   const firstIndex = START_INDEX + w.base;
   const lastSent = useMemo(() => lastSentOf(items), [items]);
   const replies = root?.thread?.replyCount ?? items.filter((c) => c.status === 'sent').length;
@@ -270,12 +270,12 @@ function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string;
     },
     [rootId],
   );
-  const [shown, setShown] = useState('');
+  const shown = useRef('');
   useEffect(() => {
-    if (!jumpTo || !w.loaded || shown === jumpTo) return;
-    setShown(jumpTo);
+    if (!jumpTo || !w.loaded || shown.current === jumpTo) return;
+    shown.current = jumpTo;
     scrollTo(jumpTo);
-  }, [jumpTo, w.loaded, shown, scrollTo]);
+  }, [jumpTo, w.loaded, scrollTo]);
   useEffect(() => {
     if (!jump || jump.roomId !== threadDraftKey(roomId, rootId)) return;
     useChatView.getState().clearJump();

@@ -141,7 +141,8 @@ export function subscribeRooms(roomIds: string[]): void {
  */
 export function subscribeThreads(threads: ThreadRef[]): void {
   const next = threads.slice(0, 4);
-  if (next.length === subscribedThreads.length && next.every((x, i) => x.roomId === subscribedThreads[i]?.roomId && x.rootId === subscribedThreads[i]?.rootId)) return;
+  const key = (list: ThreadRef[]): string => list.map((x) => `${x.roomId}:${x.rootId}`).join(',');
+  if (key(next) === key(subscribedThreads)) return;
   subscribedThreads = next;
   client?.subscribe(subscribed, subscribedThreads);
 }
