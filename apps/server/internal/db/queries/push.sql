@@ -125,7 +125,12 @@ SELECT coalesce(r.level, 'inherit')::text AS room_level, coalesce(w.level, 'ment
  coalesce(r.muted_until > now(),false)::boolean AS room_muted, coalesce(w.muted_until > now(),false)::boolean AS workspace_muted,
  (EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id=sqlc.arg('message_id') AND mm.user_id=sqlc.arg('user_id'))
  OR EXISTS (SELECT 1 FROM message_everyone_mentions em WHERE em.message_id=sqlc.arg('message_id')))::boolean AS mentioned,
- EXISTS (SELECT 1 FROM bot_blocks b JOIN messages msg ON msg.author_id=b.bot_user_id WHERE b.user_id=sqlc.arg('user_id') AND msg.id=sqlc.arg('message_id'))::boolean AS blocked
+ EXISTS (SELECT 1 FROM bot_blocks b JOIN messages msg ON msg.author_id=b.bot_user_id WHERE b.user_id=sqlc.arg('user_id') AND msg.id=sqlc.arg('message_id'))::boolean AS blocked,
+ -- ADR-0192 §5: a reply outside the feed notifies its addressees only — the followers of its
+ -- thread and the directly mentioned (mentioned above: its mention rows are direct only).
+ EXISTS (SELECT 1 FROM messages tm WHERE tm.id=sqlc.arg('message_id') AND tm.thread_root_id IS NOT NULL AND NOT tm.thread_broadcast)::boolean AS thread_only,
+ EXISTS (SELECT 1 FROM messages tm JOIN thread_subscriptions ts ON ts.root_id=tm.thread_root_id AND ts.user_id=sqlc.arg('user_id') AND ts.subscribed
+  WHERE tm.id=sqlc.arg('message_id'))::boolean AS thread_subscribed
 FROM (SELECT 1) one LEFT JOIN room_notification_settings r ON r.user_id=sqlc.arg('user_id') AND r.room_id=sqlc.arg('room_id')
 LEFT JOIN workspace_notification_settings w ON w.user_id=sqlc.arg('user_id') AND w.workspace_id=sqlc.narg('workspace_id')::uuid;
 
@@ -168,6 +173,18 @@ SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11
 WHERE CASE WHEN $3::smallint=2 THEN (SELECT count(*) FROM push_intents WHERE kind=2 AND completed_at IS NULL)<4096
 ELSE (SELECT count(*) FROM push_intents WHERE kind<>2 AND completed_at IS NULL)<8192 END
 ON CONFLICT(recipient_id,event_key) DO NOTHING;
+
+-- name: QueuePushIntentsFor :execrows
+-- ADR-0192 §5: the addressed intents of a reply in a thread (THREAD_MESSAGE_CREATE.notify_user_ids)
+-- in one insert, under the same bound as QueuePushIntent (all of them or none).
+INSERT INTO push_intents(recipient_id,event_key,kind,reference_id,room_id,expires_at)
+SELECT r,sqlc.arg('event_key'),sqlc.arg('kind'),sqlc.arg('reference_id'),sqlc.narg('room_id'),sqlc.arg('expires_at')
+FROM unnest(sqlc.arg('recipients')::uuid[]) AS r
+WHERE (SELECT count(*) FROM push_intents WHERE kind<>2 AND completed_at IS NULL)+cardinality(sqlc.arg('recipients')::uuid[])<=8192
+ON CONFLICT(recipient_id,event_key) DO NOTHING;
+
+-- name: CountPushIntentsFor :one
+SELECT count(*)::integer FROM push_intents WHERE event_key=sqlc.arg('event_key') AND recipient_id=ANY(sqlc.arg('recipients')::uuid[]);
 
 -- name: ClaimPushIntents :many
 WITH live_calls AS MATERIALIZED (

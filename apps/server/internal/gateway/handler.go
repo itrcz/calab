@@ -38,7 +38,9 @@ const (
 	// maxOpenThreads bounds Subscribe.threads (ADR-0192 §3): the panel shows one, the rest is
 	// slack for windows of one session.
 	maxOpenThreads = 4
-	typingInterval = 3 * time.Second
+	// maxThreadStates bounds Ready.thread_states (ADR-0192 §3); one more row says «50+».
+	maxThreadStates = 50
+	typingInterval  = 3 * time.Second
 )
 
 func statusCode(c int) websocket.StatusCode { return websocket.StatusCode(c) } //nolint:gosec // close codes
@@ -579,6 +581,23 @@ func (h *Hub) buildReady(ctx context.Context, s *Session, uid uuid.UUID) (*v1.Re
 			RoomId: r.RoomID.String(), LastReadMessageId: marker,
 			UnreadCount: uint32(max(r.UnreadCount, 0)), MentionCount: uint32(max(r.MentionCount, 0)), //nolint:gosec // 0..999
 		})
+	}
+	// ADR-0192 §2: the followed threads with unread replies in the rooms and DMs listed here —
+	// one read of the partial thread_subscriptions_unread_idx, at most 50 (51 = «50+»). People
+	// only; nothing with threads off.
+	if h.threadsOn() && !s.bot {
+		ts, err := h.db.Q.ListUnreadThreadStates(ctx, sqlc.ListUnreadThreadStatesParams{
+			UserID: uid, RoomIds: append(slices.Clone(visible), dmRooms...), Lim: maxThreadStates + 1,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if ready.ThreadStatesTruncated = len(ts) > maxThreadStates; ready.ThreadStatesTruncated {
+			ts = ts[:maxThreadStates]
+		}
+		for _, t := range ts {
+			ready.ThreadStates = append(ready.ThreadStates, pbconv.ThreadState(t))
+		}
 	}
 	// Read receipts of workspace rooms (docs/09 #92); DMs have theirs in dms[].
 	prs, err := h.db.Q.ListPeerReads(ctx, sqlc.ListPeerReadsParams{UserID: uid, RoomIds: visible})

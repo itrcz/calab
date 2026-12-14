@@ -252,6 +252,22 @@ func (q *Queries) CountPushDevicesByProvider(ctx context.Context, arg CountPushD
 	return count, err
 }
 
+const countPushIntentsFor = `-- name: CountPushIntentsFor :one
+SELECT count(*)::integer FROM push_intents WHERE event_key=$1 AND recipient_id=ANY($2::uuid[])
+`
+
+type CountPushIntentsForParams struct {
+	EventKey   string
+	Recipients []uuid.UUID
+}
+
+func (q *Queries) CountPushIntentsFor(ctx context.Context, arg CountPushIntentsForParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countPushIntentsFor, arg.EventKey, arg.Recipients)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createPushDevice = `-- name: CreatePushDevice :one
 INSERT INTO push_devices (user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, web_p256dh, web_auth, user_agent)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id, user_id, session_id, installation_id, provider, environment, app_id, token, token_hash, version, notifications_enabled, calls_enabled, mentions_enabled, all_enabled, created_at, updated_at, expires_at, web_p256dh, web_auth, user_agent, last_success_at
@@ -995,7 +1011,12 @@ SELECT coalesce(r.level, 'inherit')::text AS room_level, coalesce(w.level, 'ment
  coalesce(r.muted_until > now(),false)::boolean AS room_muted, coalesce(w.muted_until > now(),false)::boolean AS workspace_muted,
  (EXISTS (SELECT 1 FROM message_mentions mm WHERE mm.message_id=$1 AND mm.user_id=$2)
  OR EXISTS (SELECT 1 FROM message_everyone_mentions em WHERE em.message_id=$1))::boolean AS mentioned,
- EXISTS (SELECT 1 FROM bot_blocks b JOIN messages msg ON msg.author_id=b.bot_user_id WHERE b.user_id=$2 AND msg.id=$1)::boolean AS blocked
+ EXISTS (SELECT 1 FROM bot_blocks b JOIN messages msg ON msg.author_id=b.bot_user_id WHERE b.user_id=$2 AND msg.id=$1)::boolean AS blocked,
+ -- ADR-0192 §5: a reply outside the feed notifies its addressees only — the followers of its
+ -- thread and the directly mentioned (mentioned above: its mention rows are direct only).
+ EXISTS (SELECT 1 FROM messages tm WHERE tm.id=$1 AND tm.thread_root_id IS NOT NULL AND NOT tm.thread_broadcast)::boolean AS thread_only,
+ EXISTS (SELECT 1 FROM messages tm JOIN thread_subscriptions ts ON ts.root_id=tm.thread_root_id AND ts.user_id=$2 AND ts.subscribed
+  WHERE tm.id=$1)::boolean AS thread_subscribed
 FROM (SELECT 1) one LEFT JOIN room_notification_settings r ON r.user_id=$2 AND r.room_id=$3
 LEFT JOIN workspace_notification_settings w ON w.user_id=$2 AND w.workspace_id=$4::uuid
 `
@@ -1008,12 +1029,14 @@ type PushMessageFactsParams struct {
 }
 
 type PushMessageFactsRow struct {
-	RoomLevel      string
-	WorkspaceLevel string
-	RoomMuted      bool
-	WorkspaceMuted bool
-	Mentioned      bool
-	Blocked        bool
+	RoomLevel        string
+	WorkspaceLevel   string
+	RoomMuted        bool
+	WorkspaceMuted   bool
+	Mentioned        bool
+	Blocked          bool
+	ThreadOnly       bool
+	ThreadSubscribed bool
 }
 
 func (q *Queries) PushMessageFacts(ctx context.Context, arg PushMessageFactsParams) (PushMessageFactsRow, error) {
@@ -1031,6 +1054,8 @@ func (q *Queries) PushMessageFacts(ctx context.Context, arg PushMessageFactsPara
 		&i.WorkspaceMuted,
 		&i.Mentioned,
 		&i.Blocked,
+		&i.ThreadOnly,
+		&i.ThreadSubscribed,
 	)
 	return i, err
 }
@@ -1121,6 +1146,40 @@ func (q *Queries) QueuePushIntent(ctx context.Context, arg QueuePushIntentParams
 		arg.OccurrenceAt,
 		arg.ReminderMinutes,
 		arg.ExpiresAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const queuePushIntentsFor = `-- name: QueuePushIntentsFor :execrows
+INSERT INTO push_intents(recipient_id,event_key,kind,reference_id,room_id,expires_at)
+SELECT r,$1,$2,$3,$4,$5
+FROM unnest($6::uuid[]) AS r
+WHERE (SELECT count(*) FROM push_intents WHERE kind<>2 AND completed_at IS NULL)+cardinality($6::uuid[])<=8192
+ON CONFLICT(recipient_id,event_key) DO NOTHING
+`
+
+type QueuePushIntentsForParams struct {
+	EventKey    string
+	Kind        int16
+	ReferenceID uuid.UUID
+	RoomID      *uuid.UUID
+	ExpiresAt   time.Time
+	Recipients  []uuid.UUID
+}
+
+// ADR-0192 §5: the addressed intents of a reply in a thread (THREAD_MESSAGE_CREATE.notify_user_ids)
+// in one insert, under the same bound as QueuePushIntent (all of them or none).
+func (q *Queries) QueuePushIntentsFor(ctx context.Context, arg QueuePushIntentsForParams) (int64, error) {
+	result, err := q.db.Exec(ctx, queuePushIntentsFor,
+		arg.EventKey,
+		arg.Kind,
+		arg.ReferenceID,
+		arg.RoomID,
+		arg.ExpiresAt,
+		arg.Recipients,
 	)
 	if err != nil {
 		return 0, err

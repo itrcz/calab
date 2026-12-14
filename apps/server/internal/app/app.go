@@ -450,6 +450,7 @@ func New(d Deps) *App {
 	recSvc.SetFiles(filesSvc)
 	threads := new(messages.Flag) // THREADS_ENABLED (ADR-0192), shared by the messages and the gateway
 	threads.Store(d.Config.ThreadsEnabled)
+	pushSvc.Threads = threads // addressed pushes of replies, the badge's unread threads (ADR-0192 §5)
 	hub := gateway.New(gateway.Config{
 		HeartbeatInterval:  d.Config.HeartbeatInterval,
 		MaxSessionsPerUser: d.Config.MaxDevicesPerUser,

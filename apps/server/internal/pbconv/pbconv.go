@@ -813,6 +813,15 @@ func ThreadSummary(t sqlc.MessageThread) *v1.ThreadSummary {
 	}
 }
 
+// ThreadState is one user's state of a thread (ADR-0192 §2): a subscription row.
+func ThreadState(s sqlc.ThreadSubscription) *v1.ThreadState {
+	st := &v1.ThreadState{RoomId: s.RoomID.String(), RootId: s.RootID.String(), Subscribed: s.Subscribed, Unread: s.Unread, Mentioned: s.Mentioned}
+	if s.LastReadID != nil {
+		st.LastReadReplyId = s.LastReadID.String()
+	}
+	return st
+}
+
 // DeletedRoot is the placeholder of a deleted root whose thread lives on (ADR-0192 §1): no
 // author, no text — only where it stood and the thread.
 func DeletedRoot(t sqlc.MessageThread, createdAt time.Time) *v1.Message {

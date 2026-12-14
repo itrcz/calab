@@ -141,9 +141,10 @@ func TestThreadReplyInvisibleToOldRoutes(t *testing.T) {
 		t.Fatalf("reply: %v", r)
 	}
 
-	// The room hears THREAD_UPDATE only: no MESSAGE_* and no THREAD_MESSAGE_* (no thread open).
+	// The room hears THREAD_UPDATE only: no MESSAGE_*; bob, mentioned, gets THREAD_MESSAGE_CREATE
+	// as an addressee (CBF-258 S2) without the thread open.
 	ev := g.wait("THREAD_UPDATE", func(e *v1.DispatchEvent) bool {
-		if aboutMessage(e, r.GetId()) {
+		if aboutMessage(e, r.GetId()) && !e.GetThreadMessageCreate().GetSubscribed() {
 			t.Fatalf("the reply reached a session without the thread open: %v", e)
 		}
 		return e.GetThreadUpdate().GetRootId() == root.GetId()
@@ -151,7 +152,9 @@ func TestThreadReplyInvisibleToOldRoutes(t *testing.T) {
 	if s := ev.GetThread(); s.GetReplyCount() != 1 || s.GetLastReplyId() != r.GetId() || !slices.Equal(s.GetParticipantIds(), []string{o.id}) || ev.GetWorkspaceId() != wid {
 		t.Fatalf("THREAD_UPDATE: %v", ev)
 	}
-	g.quiet("the reply as a room event", 300*time.Millisecond, func(e *v1.DispatchEvent) bool { return aboutMessage(e, r.GetId()) })
+	g.quiet("the reply as a room event", 300*time.Millisecond, func(e *v1.DispatchEvent) bool {
+		return aboutMessage(e, r.GetId()) && e.GetThreadMessageCreate() == nil
+	})
 
 	// History pages, with and without threads=1.
 	for _, q := range []string{"", "?threads=1", "?after=" + root.GetId(), "?after=" + root.GetId() + "&threads=1", "?before=" + r.GetId()} {
@@ -694,13 +697,29 @@ func TestThreadGateway(t *testing.T) {
 		return aboutMessage(e, r.GetId()) || e.GetTypingStart().GetThreadRootId() != ""
 	})
 
-	// A DM: the same rules on the user channels.
+	// A DM: the same rules on the user channels. Both people follow a new DM thread (CBF-258 S2):
+	// bob's every session gets the first reply as an addressee; switched off, only the open one.
 	dm := openDM(t, o, bob.id, 201).GetRoom().GetId()
 	droot := sendRetry(t, o, dm, "dm root")
 	openThread(open, dm, droot.GetId())
 	openThread(closed, dm, "")
+	first := threadReply(t, o, dm, droot.GetId(), "dm first", false)
+	if e := closed.wait("DM THREAD_MESSAGE_CREATE to a follower", func(e *v1.DispatchEvent) bool {
+		return e.GetThreadMessageCreate().GetMessage().GetId() == first.GetId()
+	}); !e.GetThreadMessageCreate().GetSubscribed() || len(e.GetThreadMessageCreate().GetNotifyUserIds()) != 0 {
+		t.Fatalf("DM follower's THREAD_MESSAGE_CREATE: %v", e)
+	}
+	bob.must(200, "PUT", "/api/rooms/"+dm+"/threads/"+droot.GetId()+"/subscription", &v1.UpdateThreadSubscriptionRequest{Subscribed: false}, nil)
 	dr := threadReply(t, o, dm, droot.GetId(), "dm reply", false)
-	open.wait("DM THREAD_MESSAGE_CREATE", func(e *v1.DispatchEvent) bool { return e.GetThreadMessageCreate().GetMessage().GetId() == dr.GetId() })
+	open.wait("DM THREAD_MESSAGE_CREATE", func(e *v1.DispatchEvent) bool {
+		if m := e.GetThreadMessageCreate(); m.GetMessage().GetId() == dr.GetId() {
+			if m.GetSubscribed() {
+				t.Fatalf("subscribed after switching off: %v", e)
+			}
+			return true
+		}
+		return false
+	})
 	closed.wait("DM THREAD_UPDATE", func(e *v1.DispatchEvent) bool {
 		if aboutMessage(e, dr.GetId()) {
 			t.Fatalf("a DM reply on a session without the thread: %v", e)

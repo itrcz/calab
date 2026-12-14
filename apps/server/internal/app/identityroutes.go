@@ -254,7 +254,10 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/rooms/{id}/messages/{messageId}":                            scopeRoom,
 	"GET /api/rooms/{id}/messages/{messageId}/readers":                    scopeRoom,
 	"GET /api/rooms/{id}/pins":                                            scopeRoom,
-	"GET /api/rooms/{id}/threads/{rootId}":                                scopeRoom, // ADR-0192
+	"GET /api/rooms/{id}/threads/{rootId}":                                scopeRoom,      // ADR-0192
+	"PUT /api/rooms/{id}/threads/{rootId}/read":                           scopeRoom,      // ADR-0192 §2
+	"PUT /api/rooms/{id}/threads/{rootId}/subscription":                   scopeRoom,      // ADR-0192 §2
+	"GET /api/me/threads":                                                 scopeAggregate, // ADR-0192 §2: rooms seen now
 	"GET /api/rooms/{id}/recordings/{rid}/transcript":                     scopeRoom,
 	"GET /api/sticker-packs/{id}":                                         scopePack,
 	"GET /api/t/{key}":                                                    scopeAggregate,

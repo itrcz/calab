@@ -195,14 +195,19 @@ func (h *Handlers) publishThread(ctx context.Context, acc perm.RoomAccess, roomI
 }
 
 // publishUpdate sends an edited message (forEvent copy): MESSAGE_UPDATE for the feed, and
-// THREAD_MESSAGE_UPDATE for a reply (first: a broadcast reply goes both ways). The addressees
-// (notify_user_ids) are filled by the subscriptions (CBF-258 S2); meanwhile the gateway delivers
-// it to the sessions with the thread open.
+// THREAD_MESSAGE_UPDATE for a reply (first: a broadcast reply goes both ways) to the sessions with
+// the thread open and to its followers (notify_user_ids, ADR-0192 §3).
 func (h *Handlers) publishUpdate(ctx context.Context, acc perm.RoomAccess, m *v1.Message) {
 	ws := rooms.WorkspaceIDString(acc)
 	if m.GetThreadRootId() != "" {
+		root, _ := uuid.Parse(m.GetThreadRootId())
+		author, _ := uuid.Parse(m.GetAuthorId())
+		notify, err := threadAddressees(ctx, h.db.Q, sqlc.Message{ThreadRootID: &root, AuthorID: author})
+		if err != nil { // the open panels still get it; the followers read it with the thread
+			notify = nil
+		}
 		rooms.Publish(ctx, h.events, acc, &v1.DispatchEvent{Event: &v1.DispatchEvent_ThreadMessageUpdate{
-			ThreadMessageUpdate: &v1.ThreadMessageUpdate{WorkspaceId: ws, Message: m},
+			ThreadMessageUpdate: &v1.ThreadMessageUpdate{WorkspaceId: ws, Message: m, NotifyUserIds: idStrings(notify)},
 		}})
 		if !m.GetThreadBroadcast() {
 			return
@@ -216,8 +221,8 @@ func (h *Handlers) publishUpdate(ctx context.Context, acc perm.RoomAccess, m *v1
 // ---- REST ----
 
 // withThreads fills Message.thread of the roots among out (THREADS_ENABLED only; one query of
-// primary-key probes).
-func (h *Handlers) withThreads(ctx context.Context, out []*v1.Message) error {
+// primary-key probes), subscribed relative to me (a second one, only when a thread is there).
+func (h *Handlers) withThreads(ctx context.Context, me uuid.UUID, out []*v1.Message) error {
 	if !h.threadsOn() || len(out) == 0 {
 		return nil
 	}
@@ -234,9 +239,19 @@ func (h *Handlers) withThreads(ctx context.Context, out []*v1.Message) error {
 	if err != nil || len(ts) == 0 {
 		return err
 	}
+	roots := make([]uuid.UUID, len(ts))
+	for i, t := range ts {
+		roots[i] = t.RootID
+	}
+	subscribed, err := h.subscribedRoots(ctx, me, roots)
+	if err != nil {
+		return err
+	}
 	by := make(map[string]*v1.ThreadSummary, len(ts))
 	for _, t := range ts {
-		by[t.RootID.String()] = pbconv.ThreadSummary(t)
+		s := pbconv.ThreadSummary(t)
+		s.Subscribed = subscribed[t.RootID]
+		by[t.RootID.String()] = s
 	}
 	for _, m := range out {
 		if s := by[m.GetId()]; s != nil {
@@ -340,13 +355,18 @@ func (h *Handlers) getThread(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		rootPB = pbconv.DeletedRoot(t, root.CreatedAt)
+		subscribed, err := h.subscribedRoots(r.Context(), uid(r), []uuid.UUID{rootID})
+		if err != nil {
+			return err
+		}
+		rootPB.Thread.Subscribed = subscribed[rootID]
 	} else {
 		out, err := h.withDetails(r, []sqlc.Message{root})
 		if err != nil {
 			return err
 		}
 		rootPB = out[0]
-		if err := h.withThreads(r.Context(), out); err != nil {
+		if err := h.withThreads(r.Context(), uid(r), out); err != nil {
 			return err
 		}
 	}
@@ -371,8 +391,10 @@ func (h *Handlers) getThread(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	// The caller's subscription and read marker come with CBF-258 S2 (thread_subscriptions).
-	state := &v1.ThreadState{RoomId: roomID.String(), RootId: rootID.String()}
+	state, err := h.callerState(r.Context(), uid(r), roomID, rootID) // ADR-0192 §2
+	if err != nil {
+		return err
+	}
 	httpx.Write(w, http.StatusOK, &v1.GetThreadResponse{Root: rootPB, Replies: replies, HasMore: more, State: state})
 	return nil
 }
