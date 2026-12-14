@@ -414,6 +414,19 @@ test('telephony-section', async ({ open, win, mock, shot, theme }) => {
   await open();
   mock.seedSipExchange();
   mock.seedSipJournal();
+  if (shot.viewport.width >= 1440) {
+    // CBF-314 R2, the wide window (project telephony-dark-1440, this step only): the full table —
+    // «Ждал» too — with the detail docked as a column beside it, nothing over the rows.
+    await win.getByTestId('section-telephony').click();
+    const wide = win.getByTestId('tel-recents');
+    await wide.getByRole('button', { name: 'Звонок: Анна Петрова' }).click();
+    await expect(win.getByTestId('tel-detail')).toHaveAttribute('data-placement', 'column');
+    await expect(wide.getByTestId('tel-table-head')).toContainText('Ждал');
+    await expect(wide.getByTestId('tel-row').filter({ hasText: 'Анна Петрова' })).toHaveAttribute('data-selected', 'true');
+    await expect(win.getByTestId('tel-detail').getByTestId('tel-recording')).toContainText('6:20');
+    await checkpoint(shot, 'telephony-recents-wide');
+    return;
+  }
   const tile = win.getByTestId('section-telephony');
   await expect(tile.getByTestId('section-telephony-count')).toHaveText('2');
   // The frame is about the rail: the room feed behind it settles its scroll on its own time.
@@ -424,14 +437,33 @@ test('telephony-section', async ({ open, win, mock, shot, theme }) => {
   await expect(recents.getByTestId('tel-row').first()).toContainText('+7 916 700-11-22');
   // Looking at «Недавние» clears the badge (journal/seen).
   await expect(tile.getByTestId('section-telephony-count')).toHaveCount(0);
+  // CBF-314 R2: a table — who, whom, direction, result, when, how long in one glance; at 960 (the
+  // centre 648) without «Ждал»; the green handset on every row that can be called back.
   const missed = recents.getByTestId('tel-row').filter({ hasText: '+7 495 765-43-21' });
-  await expect(missed.getByTestId('tel-row-outcome')).toHaveText('Пропущенный · ждал 1:15 · «Отдел продаж»');
-  await expect(recents.getByTestId('tel-row').filter({ hasText: 'ООО Лютик' }).getByTestId('tel-row-outcome')).toHaveText('Исходящий · Вы · 2:03');
-  if (DARK(theme)) await checkpoint(shot, 'telephony-recents');
+  await expect(missed.getByTestId('tel-row-result')).toHaveText('Пропущен');
+  await expect(missed.getByTestId('tel-row-employee')).toHaveText('Отдел продаж');
+  const lutik = recents.getByTestId('tel-row').filter({ hasText: 'ООО Лютик' });
+  await expect(lutik.getByTestId('tel-row-result')).toHaveText('Состоялся');
+  await expect(lutik.getByTestId('tel-row-employee')).toHaveText('Вы');
+  await expect(lutik.getByTestId('tel-row-talk')).toHaveText('2:03');
+  await expect(lutik.getByTestId('tel-row-call')).toBeVisible();
+  await expect(recents.getByTestId('tel-table-head')).not.toContainText('Ждал');
+  await checkpoint(shot, 'telephony-recents');
+
+  // The keyboard: ↓ puts the cursor on the first row, Enter opens its detail (in the list's place
+  // at 960, «‹ Звонки»), Esc returns to the list.
+  await win.locator('body').press('ArrowDown');
+  await expect(recents.getByTestId('tel-row').first()).toHaveAttribute('data-cursor', 'true');
+  await win.locator('body').press('Enter');
+  await expect(win.getByTestId('tel-detail')).toHaveAttribute('data-placement', 'replace');
+  await win.keyboard.press('Escape');
+  await expect(win.getByTestId('tel-detail')).toHaveCount(0);
 
   // The detail: menu → key → «Отдел продаж» one by one → Анна answers → transfers to Борис.
   await recents.getByRole('button', { name: 'Звонок: Анна Петрова' }).click();
   const detail = win.getByTestId('tel-detail');
+  await expect(detail).toHaveAttribute('data-placement', 'replace');
+  await expect(detail.getByTestId('tel-detail-back')).toContainText('Звонки');
   await expect(detail.getByTestId('tel-detail-name')).toHaveText('Анна Петрова');
   // The recording (ADR-0131): the player card and «Открыть в Диске».
   await expect(detail.getByTestId('tel-recording')).toContainText('6:20');
@@ -447,7 +479,7 @@ test('telephony-section', async ({ open, win, mock, shot, theme }) => {
 
   // SIP_JOURNAL_ENTRY: the ringing call is answered (still «Сейчас»), then ends — it joins «Сегодня».
   mock.advanceSipJournal(undefined, IDS.users.boris);
-  await expect(recents.getByTestId('tel-row').first().getByTestId('tel-row-outcome')).toHaveText('Разговор: Борис Петров');
+  await expect(recents.getByTestId('tel-row').first().getByTestId('tel-row-employee')).toHaveText('Разговор: Борис Петров');
   mock.advanceSipJournal();
   await expect(recents.getByTestId('tel-group').first()).toHaveText('Сегодня');
 
@@ -457,6 +489,7 @@ test('telephony-section', async ({ open, win, mock, shot, theme }) => {
   mock.seedSipJournal({ empty: true });
   await win.getByTestId('section-telephony').click();
   await expect(win.getByTestId('tel-empty')).toContainText('Звонков пока нет');
+  await expect(win.getByTestId('tel-empty-call')).toBeVisible();
   await checkpoint(shot, 'telephony-recents-empty');
 });
 

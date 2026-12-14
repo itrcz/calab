@@ -3035,6 +3035,13 @@ async function phoneRecents(page: Page): Promise<void> {
   // ADR-0193: the segments «Звонки | Сотрудники | Контакты», the search-dialer, the chips «Все» · «Пропущенные»
   // (its count is gone: looking at «Звонки» marked the missed calls seen).
   await expect(root.getByTestId('tel-chip-seg-missed')).toBeVisible();
+  // CBF-314 R2: the row's second line — the result first; the chips and «Набор» in the strip under
+  // the list: «Набор» never lies over a row (its time and ⓘ), wherever the list is scrolled.
+  await expect(root.getByTestId('tel-row').filter({ hasText: '+7 495 765-43-21' }).getByTestId('tel-row-outcome')).toHaveText('Пропущен · ждал 1:15 · Отдел продаж');
+  await expect(root.getByTestId('tel-row').filter({ hasText: 'ООО Лютик' }).getByTestId('tel-row-outcome')).toHaveText('Вы · 2:03');
+  const fabBox = await root.getByTestId('tel-fab').boundingBox();
+  const listBox = await root.getByTestId('tel-list').boundingBox();
+  expect(fabBox && listBox && fabBox.y >= listBox.y + listBox.height - 1).toBe(true);
   await checkpoint(page, 'm-tel-recents');
   const segment = (name: string): Locator => root.getByTestId(name === 'Пропущенные' ? 'tel-chip-seg-missed' : 'tel-chip-seg-all');
 
@@ -3063,6 +3070,9 @@ async function phoneRecents(page: Page): Promise<void> {
   await root.getByTestId('tel-chip-direction').tap();
   await root.getByTestId('tel-chip-period').tap();
   await expect(root.getByTestId('tel-chips')).toHaveCount(0);
+  // «Мои ▾» (VIEW_JOURNALS): Мои / Все звонки / Сотрудник… as a centred card.
+  await root.getByTestId('tel-chip-scope').tap();
+  await expectMenuCard(page, 'm-tel-scope-menu');
 
   // A row: the left swipe («Подробнее» · «Копировать»), the long-press menu.
   const lutik = root.getByTestId('tel-row').filter({ hasText: 'ООО Лютик' });
