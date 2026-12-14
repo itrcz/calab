@@ -293,4 +293,11 @@ export const ruTelephony = {
   'tel.num.addTitle': 'Новый номер',
   'tel.num.done': 'Готово',
   'tel.num.stop': 'Остановить',
+  // CBF-314 R6: recordings in the journal list
+  'tel.col.rec': 'Запись',
+  'tel.seg.recorded': 'С записью',
+  'tel.filters.recorded': 'Только с записью',
+  'tel.emptyRecorded': 'Звонков с записью нет',
+  'tel.emptyRecordedHint': 'Здесь будут звонки, запись которых вам доступна',
+  'tel.recording.playOf': 'Прослушать запись: {name}',
 };

@@ -1,4 +1,4 @@
-import { Phone, PhoneMissed, PhoneOff, SearchX } from 'lucide-react';
+import { Phone, PhoneMissed, PhoneOff, Play, SearchX } from 'lucide-react';
 import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type ReactNode, type RefObject } from 'react';
 import { GroupedVirtuoso, type GroupedVirtuosoHandle } from 'react-virtuoso';
 import { Bar } from '../../components/Bar';
@@ -156,6 +156,7 @@ const HEADER_KEY: Record<JournalColumn, Parameters<typeof t>[0]> = {
   wait: 'tel.col.wait',
   talk: 'tel.col.talk',
   result: 'tel.col.result',
+  rec: 'tel.col.rec',
   call: 'tel.col.call',
 };
 
@@ -169,7 +170,7 @@ const TableHeader = memo(function TableHeader({ layout }: { layout: JournalLayou
     <div className="mx-2 grid h-7 shrink-0 items-center border-b border-line px-2 text-caption font-medium text-muted" style={{ gridTemplateColumns: gridTemplate(layout) }} aria-hidden data-testid="tel-table-head">
       {journalColumns(layout).map((c) => (
         <span key={c} className={cx('min-w-0 truncate', RIGHT_ALIGNED.has(c) && 'text-right', c === 'result' && 'pl-4', c === 'wait' && 'pr-3')}>
-          {c === 'dir' || c === 'call' ? '' : t(HEADER_KEY[c])}
+          {c === 'dir' || c === 'rec' || c === 'call' ? '' : t(HEADER_KEY[c])}
         </span>
       ))}
     </div>
@@ -290,9 +291,9 @@ function EmptyState({ phone }: { phone: boolean }): ReactNode {
   const segment = useTelephonyUi((s) => s.filter.segment);
   const q = useTelephonyUi((s) => s.filter.q.trim());
   const narrowed = useTelephonyUi((s) => s.filter.direction !== 'all' || s.filter.period !== 'any' || s.filter.scope.startsWith('user:'));
-  const Icon = q ? SearchX : segment === 'missed' ? PhoneMissed : PhoneOff;
-  const title = q ? t('tel.emptySearch', { q }) : segment === 'missed' ? t('tel.emptyMissed') : narrowed ? t('tel.emptyFiltered') : t('tel.empty');
-  const hint = q ? (queryDigits(q) ? t('tel.emptySearchHint') : t('tel.emptySearchNames')) : segment === 'missed' ? t('tel.emptyMissedHint') : narrowed ? '' : t('tel.emptyHint');
+  const Icon = q ? SearchX : segment === 'missed' ? PhoneMissed : segment === 'recorded' ? Play : PhoneOff;
+  const title = q ? t('tel.emptySearch', { q }) : segment === 'missed' ? t('tel.emptyMissed') : segment === 'recorded' ? t('tel.emptyRecorded') : narrowed ? t('tel.emptyFiltered') : t('tel.empty');
+  const hint = q ? (queryDigits(q) ? t('tel.emptySearchHint') : t('tel.emptySearchNames')) : segment === 'missed' ? t('tel.emptyMissedHint') : segment === 'recorded' ? t('tel.emptyRecordedHint') : narrowed ? '' : t('tel.emptyHint');
   return (
     <div className="flex flex-col items-center gap-2 px-6 pb-8 pt-16 text-center" data-testid="tel-empty">
       <span className="grid size-14 place-items-center rounded-full bg-[var(--color-fill)] text-muted" aria-hidden>
@@ -305,7 +306,7 @@ function EmptyState({ phone }: { phone: boolean }): ReactNode {
           {t('tel.filters.reset')}
         </Button>
       ) : null}
-      {phone || narrowed || segment === 'missed' ? null : q ? (
+      {phone || narrowed || segment !== 'all' ? null : q ? (
         queryDigits(q).length >= 3 ? (
           <Button variant="secondary" className="mt-2" onClick={() => useTelephonyUi.getState().focusCall(q)} data-testid="tel-empty-call">
             <Phone className="size-3.5" aria-hidden /> {t('tel.field.callNumber', { number: q })}

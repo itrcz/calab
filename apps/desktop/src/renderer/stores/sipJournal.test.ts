@@ -44,6 +44,12 @@ describe('journal filters (ADR-0137 §1 ListSipJournal)', () => {
     expect(entryMatches(entry('a'), f({ q: 'Ромашка' }), 'me', NOW)).toBe(false);
     expect(entryMatches(entry('a', { at: NOW - 30 * H }), f({ period: 'today' }), 'me', NOW)).toBe(false);
   });
+
+  it('«С записью» (CBF-314 R6): filter=recorded; an event joins the list only with has_recording', () => {
+    expect(journalParams(f({ segment: 'recorded' }), NOW)).toEqual({ scope: 'mine', filter: 'recorded' });
+    expect(entryMatches(entry('a'), f({ segment: 'recorded' }), 'me', NOW)).toBe(false);
+    expect(entryMatches({ ...entry('a'), hasRecording: true }, f({ segment: 'recorded' }), 'me', NOW)).toBe(true);
+  });
 });
 
 describe('the open list', () => {

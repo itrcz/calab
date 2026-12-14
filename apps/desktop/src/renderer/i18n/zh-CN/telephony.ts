@@ -289,4 +289,11 @@ export const zhTelephony = {
   'tel.num.addTitle': '新号码',
   'tel.num.done': '完成',
   'tel.num.stop': '停止',
+  // CBF-314 R6: recordings in the journal list
+  'tel.col.rec': '录音',
+  'tel.seg.recorded': '有录音',
+  'tel.filters.recorded': '仅显示有录音的',
+  'tel.emptyRecorded': '没有录音的通话',
+  'tel.emptyRecordedHint': '你可以收听录音的通话会显示在这里',
+  'tel.recording.playOf': '收听录音：{name}',
 };

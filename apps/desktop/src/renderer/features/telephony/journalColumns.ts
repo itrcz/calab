@@ -5,8 +5,8 @@
  * only when the layout crosses a threshold.
  */
 
-/** A column of the table, left to right. «rec» (▶ the recording) comes with CBF-314 R6. */
-export type JournalColumn = 'dir' | 'who' | 'employee' | 'when' | 'wait' | 'talk' | 'result' | 'call';
+/** A column of the table, left to right; «rec» — ▶ of a recording I may play (CBF-314 R6). */
+export type JournalColumn = 'dir' | 'who' | 'employee' | 'when' | 'wait' | 'talk' | 'result' | 'rec' | 'call';
 
 /**
  * full — every column; noWait — «Ждал» goes into the detail (the centre < 740); compact — the
@@ -21,10 +21,11 @@ export type JournalLayout = 'full' | 'noWait' | 'compact';
  */
 export const JOURNAL_FULL_MIN = 740;
 /**
- * The centre's width from which the journal is a table (narrower — the two-line row). 620, not the
- * plan's 640: a 960 window with the default 256 px column leaves the centre 632 px — the table there.
+ * The centre's width from which the journal is a table (narrower — the two-line row). 632, not the
+ * plan's 640: a 960 window with the default 256 px column leaves the centre 632 px — the table there
+ * (R2 had 620; the ▶ column of R6 took 12 of it and the employee's column the rest).
  */
-export const JOURNAL_TABLE_MIN = 620;
+export const JOURNAL_TABLE_MIN = 632;
 /** The bar's width under which the search pill folds into its icon (the chips keep their room). */
 export const JOURNAL_BAR_SEARCH_MIN = 820;
 /**
@@ -44,21 +45,22 @@ export const detailPlacement = (windowWidth: number): 'column' | 'replace' => (w
 
 /**
  * Widths in px, the cells' own padding included (the grid has no gaps: the header and the rows share
- * it exactly); «who» is flexible. 150 and the employee 136 (the plan: 180 and 150): at the 620
- * threshold the rest leaves «who» 156 px, in a 960 window (632) 168.
+ * it exactly); «who» is flexible. 150 and the employee 122 (the plan: 180 and 150): at the 632
+ * threshold — a 960 window — the rest leaves «who» exactly 150 px, at 740 (the full table) 194.
  */
 export const COLUMN_WIDTH: Readonly<Record<Exclude<JournalColumn, 'who'>, number>> = {
   dir: 28,
-  employee: 136,
+  employee: 122,
   when: 64,
   wait: 64, // 52 of figures + pr-3, so «Ждал» does not run into «Разговор»
   talk: 56,
   result: 116,
+  rec: 32,
   call: 32,
 };
 export const WHO_MIN = 150;
 
-const FULL: readonly JournalColumn[] = ['dir', 'who', 'employee', 'when', 'wait', 'talk', 'result', 'call'];
+const FULL: readonly JournalColumn[] = ['dir', 'who', 'employee', 'when', 'wait', 'talk', 'result', 'rec', 'call'];
 const NO_WAIT: readonly JournalColumn[] = FULL.filter((c) => c !== 'wait');
 
 /** The columns of a table layout (compact has none: it is a two-line row). */

@@ -1,7 +1,7 @@
 import * as ContextMenu from '../../components/radix/context-menu';
 import { SipCallStatus, type SipJournalEntry, SipActiveStep } from '@calaba/protocol';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownLeft, ArrowUpRight, Copy, Info, MessageCircle, Phone, PhoneMissed, Play, UserRound, UserRoundPlus } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Copy, Info, MessageCircle, Pause, Phone, PhoneMissed, Play, UserRound, UserRoundPlus } from 'lucide-react';
 import { memo, useMemo, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { Avatar, avatarColor } from '../../components/Avatar';
@@ -23,8 +23,7 @@ import { formatDuration, useNow } from '../shell/voiceFormat';
 import { useMayWatchLive, usePlaceCalls } from './access';
 import { callBack, copyNumber, internalPeer, openCallDetail, openOrAddContact, writeTo } from './actions';
 import { gridTemplate, type JournalLayout } from './journalColumns';
-import { toggleRecording } from './RecordingPlayer';
-import { journalEntryKey } from '../../services/sipJournal';
+import { playCallRecording, useRecordingPlaying } from './RecordingPlayer';
 import { dur, employeeOf, liveParts, liveStateLabel, liveText, partyName, phoneLine, resultLabel, rowTime } from './texts';
 import { directionOf, isLiveCall, numberOf, resultOf, startOf, type Result } from './timeline';
 import { asEnum } from '../../lib/enums';
@@ -33,11 +32,12 @@ import { asEnum } from '../../lib/enums';
  * A row of «Звонки» (CBF-314 C2, ADR-0193). Desktop — a table row of 40 px on the grid of
  * journalColumns (the header and every row share it, so the columns line up): ↙ / ↗ / the red
  * missed glyph · «Кто» (the name, a missed call in red, «· компания») · «Сотрудник» (who answered
- * or called, else where it rang) · «Когда» · «Ждал» · «Разговор» · «Итог» · the green handset,
- * always visible. Under 620 px of the centre — the two-line row of 52 px. A click opens the
- * detail; ↑/↓ move the keyboard cursor (Recents). Phone — 64 px: the party's circle with the
- * direction badge, the name and the time with ⓘ on the first line, the result first on the
- * second («Пропущен · ждал 1:15», «Принят · Борис Петров · 6:24», «Вы · 2:03»); a tap calls back (iPhone
+ * or called, else where it rang) · «Когда» · «Ждал» · «Разговор» · «Итог» · ▶ of a recording I may
+ * play (has_recording, R6) · the green handset, always visible. Under 632 px of the centre — the
+ * two-line row of 52 px. A click opens the detail; ↑/↓ move the keyboard cursor (Recents). Phone —
+ * 64 px: the party's circle with the direction badge, the name and the time with ⓘ on the first
+ * line, the result first on the second («Пропущен · ждал 1:15», «Принят · Борис Петров · 6:24 ▶»,
+ * «Вы · 2:03»); a tap calls back (iPhone
  * «Недавние») or, when it cannot, opens the detail; a left swipe offers «Контакт» · «Копировать», a
  * long press the row's menu.
  *
@@ -127,13 +127,14 @@ function TableRow({ e, ws, name, company, layout }: { e: SipJournalEntry; ws: st
         <span className={cx('pointer-events-none relative truncate pl-4 text-body', RESULT_TONE[result])} data-testid="tel-row-result">
           {live ? <LiveStateWord e={e} ws={ws} /> : resultLabel(result)}
         </span>
+        {e.hasRecording ? <RecButton id={id} ws={ws} name={name} /> : <span aria-hidden />}
         <CallCell e={e} ws={ws} name={name} />
       </div>
     </RowMenu>
   );
 }
 
-/** Under 620 px of the centre: «Кто» over «Итог · Сотрудник», on the right «Разговор», «Когда», the handset. */
+/** Under 632 px of the centre: «Кто» over «Итог · Сотрудник», on the right «Разговор», «Когда», the handset. */
 function CompactRow({ e, ws, name, company }: { e: SipJournalEntry; ws: string; name: string; company: string }): ReactNode {
   const id = e.call?.id ?? '';
   const { selected, cursor } = useRowState(id);
@@ -165,9 +166,37 @@ function CompactRow({ e, ws, name, company }: { e: SipJournalEntry; ws: string; 
         <span className="pointer-events-none relative w-14 shrink-0 truncate text-right text-caption tabular-nums text-muted" data-testid="tel-row-time">
           {at ? rowTime(at) : ''}
         </span>
+        {e.hasRecording ? <RecButton id={id} ws={ws} name={name} /> : <span className="size-7 shrink-0" aria-hidden />}
         <CallCell e={e} ws={ws} name={name} />
       </div>
     </RowMenu>
+  );
+}
+
+/**
+ * ▶ of a recording I may play (SipJournalEntry.has_recording, CBF-314 R6): the detail opens and
+ * plays it (one player for the app); ⏸ while it plays. Mounted only on rows with a recording; its
+ * «playing» is a boolean leaf, so the player's ticks re-render no row.
+ */
+function RecButton({ id, ws, name, phone = false }: { id: string; ws: string; name: string; phone?: boolean }): ReactNode {
+  const playing = useRecordingPlaying(id);
+  const Icon = playing ? Pause : Play;
+  return (
+    <span className={cx('relative grid shrink-0 place-items-center', phone && 'pointer-events-auto')}>
+      <button
+        type="button"
+        onClick={() => playCallRecording(ws, id, name)}
+        aria-label={playing ? t('tel.recording.pause') : t('tel.recording.playOf', { name })}
+        aria-pressed={playing}
+        className={cx(
+          'grid place-items-center rounded-full text-accent-text transition-colors duration-[var(--motion-fast)]',
+          phone ? 'tap-hit size-5' : 'size-7 bg-[color-mix(in_srgb,var(--color-accent)_14%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-accent)_24%,transparent)]',
+        )}
+        data-testid="tel-row-rec"
+      >
+        <Icon className={cx('size-3.5', !playing && 'ml-px')} fill="currentColor" strokeWidth={1.5} aria-hidden />
+      </button>
+    </span>
   );
 }
 
@@ -316,8 +345,11 @@ function PhoneText({ e, ws, name, company }: { e: SipJournalEntry; ws: string; n
           </span>
         )}
       </span>
-      <span className={cx('truncate text-caption leading-4', e.missed ? 'text-danger-text' : 'text-muted')} data-testid="tel-row-outcome">
-        {live ? <LiveStep e={e} ws={ws} /> : line}
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className={cx('min-w-0 truncate text-caption leading-4', e.missed ? 'text-danger-text' : 'text-muted')} data-testid="tel-row-outcome">
+          {live ? <LiveStep e={e} ws={ws} /> : line}
+        </span>
+        {e.hasRecording && !live ? <RecButton id={e.call?.id ?? ''} ws={ws} name={name} phone /> : null}
       </span>
     </span>
   );
@@ -430,9 +462,6 @@ function RowMenuItems({ e, ws }: { e: SipJournalEntry; ws: string }): ReactNode 
   const id = e.call?.id ?? '';
   const callable = useCallable(e, ws);
   const hasContact = !!e.contact?.id;
-  // «Прослушать запись»: the list entry does not say whether a recording exists (and I may hear
-  // it) — the menu (mounted only while open) asks the detail, cached for the detail screen too.
-  const rec = useQuery({ queryKey: journalEntryKey(ws, id), queryFn: ({ signal }) => api.sip.journalEntry(ws, id, signal), enabled: !!id, select: (d) => d.recording }).data;
   return (
     <>
       {callable ? (
@@ -448,15 +477,8 @@ function RowMenuItems({ e, ws }: { e: SipJournalEntry; ws: string }): ReactNode 
           {hasContact ? <UserRound className="size-4" aria-hidden /> : <UserRoundPlus className="size-4" aria-hidden />} {hasContact ? t('telc.openContact') : t('telc.addContact')}
         </ContextMenu.Item>
       ) : null}
-      {rec ? (
-        <ContextMenu.Item
-          className={menuItem}
-          onSelect={() => {
-            openCallDetail(id);
-            toggleRecording(id, rec, partyName(ws, e).name);
-          }}
-          data-testid="tel-menu-recording"
-        >
+      {e.hasRecording ? (
+        <ContextMenu.Item className={menuItem} onSelect={() => playCallRecording(ws, id, partyName(ws, e).name)} data-testid="tel-menu-recording">
           <Play className="size-4" aria-hidden /> {t('tel.recording.play')}
         </ContextMenu.Item>
       ) : null}

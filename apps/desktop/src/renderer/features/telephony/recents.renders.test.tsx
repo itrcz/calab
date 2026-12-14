@@ -168,6 +168,17 @@ describe('«Звонки»: re-renders (CBF-314 R2)', () => {
     console.info(`[renders] SIP_JOURNAL_ENTRY: rows=${total()} list=${listRenders} commits=${commits}`);
   });
 
+  it('the stored recording (R6: SIP_JOURNAL_ENTRY with has_recording) puts ▶ on that row only', async () => {
+    await mount();
+    expect(document.querySelectorAll('[data-testid="tel-row-rec"]').length).toBe(0);
+    reset();
+    const { applyDispatch } = await import('../../services/dispatch');
+    act(() => applyDispatch(create(DispatchEventSchema, { event: { case: 'sipJournalEntry', value: { entry: { ...entry(2), hasRecording: true } } } })));
+    expect([...rowRenders.keys()]).toEqual(['c2']);
+    expect(listRenders).toBe(0);
+    expect([...document.querySelectorAll('[data-testid="tel-row-rec"]')].map((b) => b.closest('[data-call]')?.getAttribute('data-call'))).toEqual(['c2']);
+  });
+
   it('↓ moves the cursor: the row it leaves and the one it enters, nothing else', async () => {
     await mount();
     act(() => {

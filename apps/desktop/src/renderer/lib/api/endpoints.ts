@@ -865,13 +865,13 @@ export const api = {
     /**
      * «Телефония → Недавние» (ADR-0137 §1): a page of the journal, newest first — my calls
      * (scope mine) or the workspace's (scope all, VIEW_JOURNALS; `user` = one employee's); `filter`
-     * missed / in / out; `q` digits of a number (names with T2); `from`/`to` RFC 3339; 403 for all
+     * missed / in / out / recorded (a recording I may play, `hasRecording`); `q` digits of a number (names with T2); `from`/`to` RFC 3339; 403 for all
      * without VIEW_JOURNALS. The detail adds the call's events and its recording (if I may hear it);
      * `seen` zeroes my missed badge (SIP_MISSED_CHANGED to my other devices).
      */
     journalList: (
       workspaceId: string,
-      p: { scope: 'mine' | 'all'; filter?: 'missed' | 'in' | 'out'; user?: string; q?: string; from?: string; to?: string; cursor?: string; limit?: number },
+      p: { scope: 'mine' | 'all'; filter?: 'missed' | 'recorded' | 'in' | 'out'; user?: string; q?: string; from?: string; to?: string; cursor?: string; limit?: number },
       signal?: AbortSignal,
     ) => call('GET', `/api/workspaces/${workspaceId}/sip/journal${qs(p)}`, ListSipJournalResponseSchema, undefined, signal),
     journalEntry: (workspaceId: string, callId: string, signal?: AbortSignal) =>

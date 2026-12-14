@@ -20,7 +20,8 @@ import {
 /**
  * The call journal of the mock API (ADR-0137 §1, sip.proto ListSipJournal / GetSipJournalEntry):
  * rows (the entry, its events, the recording) in memory and the server's list rules — scope
- * mine / all / user, filter missed / in / out, digits of the number, the period, newest first,
+ * mine / all / user, filter missed / in / out / recorded (has_recording: every reader of the mock
+ * may hear a recording), digits of the number, the period, newest first,
  * an index cursor; the missed badge since a member's «seen». Contacts and employees' phones are
  * already filled in the fixture (they arrive with T2 on the server), so the screens show the
  * final look. Wired into mock-server.ts (`sipJournalRoutes`).
@@ -36,7 +37,7 @@ export interface JournalQuery {
   ws: string;
   me: string;
   scope: 'mine' | 'all';
-  filter: '' | 'missed' | 'in' | 'out';
+  filter: '' | 'missed' | 'in' | 'out' | 'recorded';
   user: string;
   q: string;
   from: number | null;
@@ -61,6 +62,7 @@ export function listJournal(rows: Iterable<JournalRow>, q: JournalQuery): { entr
       if (q.filter === 'missed' && (!e.missed || (who && !party?.rang))) return false;
       if (q.filter === 'in' && c.direction !== SipCallDirection.IN) return false;
       if (q.filter === 'out' && c.direction !== SipCallDirection.OUT) return false;
+      if (q.filter === 'recorded' && !e.hasRecording) return false;
       if (q.q.trim()) {
         if (digits) {
           if (![e.peerE164, c.number].some((n) => n.replace(/\D/g, '').includes(digits))) return false;
@@ -183,6 +185,7 @@ export function seedJournal(base: number, p: JournalPeople): JournalRow[] {
       missed: o.missed ?? false,
       parties: o.parties.map((x) => create(SipCallPartySchema, { userId: x.user, placed: !!x.placed, rang: !!x.rang, answered: !!x.answered, transferred: !!x.transferred })),
       hasEvents: !o.legacy,
+      hasRecording: !!o.recording,
     });
     rows.push({ entry, events, ...(o.recording ? { recording: create(SipJournalRecordingSchema, { fileId: `mock-rec-${n}`, diskItemId: `mock-rec-item-${n}`, durationMs: o.recording }) } : {}) });
     return id;
@@ -270,7 +273,7 @@ export function seedJournal(base: number, p: JournalPeople): JournalRow[] {
       [K.ENDED, 132, { reason: 'hangup', userId: p.anna }],
     ],
   });
-  // 11:20: a long name with a long company, I answered.
+  // 11:20: a long name with a long company, I answered. Recorded (R6: ▶ beside a cut name).
   row({
     at: today(11, 20),
     dir: IN,
@@ -280,6 +283,7 @@ export function seedJournal(base: number, p: JournalPeople): JournalRow[] {
     answeredBy: p.anna,
     answeredAfter: 12 * S,
     talk: 12 * M + 40 * S,
+    recording: 12 * M + 36 * S,
     reason: 'hangup',
     parties: [{ user: p.anna, rang: true, answered: true }],
     events: [

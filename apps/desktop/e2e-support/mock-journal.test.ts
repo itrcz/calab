@@ -31,6 +31,13 @@ describe('mock journal (ADR-0137 §1)', () => {
     expect(listJournal(rows, q({ filter: 'out' })).entries.every((e) => e.call?.startedBy === 'anna')).toBe(true);
   });
 
+  it('recorded (CBF-314 R6): the calls with a recording, flagged has_recording', () => {
+    const rec = listJournal(rows, q({ filter: 'recorded' })).entries;
+    expect(rec.map((e) => e.contact?.name)).toEqual(['Анна Петрова', 'Константин Константинович Константинопольский-Длинноимённый']);
+    expect(rec.every((e) => e.hasRecording)).toBe(true);
+    expect(rows.filter((r) => r.entry.hasRecording !== !!r.recording)).toHaveLength(0);
+  });
+
   it('the period and the cursor', () => {
     const today = new Date(NOW);
     today.setHours(0, 0, 0, 0);

@@ -7925,7 +7925,7 @@ class MockImpl {
       if (scope !== 'mine' && scope !== 'all') throw invalid('scope', 'scope: mine | all');
       if (scope === 'all' && !all) throw forbidden('VIEW_JOURNALS required');
       const filter = sp.get('filter') ?? '';
-      if (filter && filter !== 'missed' && filter !== 'in' && filter !== 'out') throw invalid('filter', 'filter: missed | in | out');
+      if (filter && filter !== 'missed' && filter !== 'in' && filter !== 'out' && filter !== 'recorded') throw invalid('filter', 'filter: missed | in | out | recorded');
       const user = sp.get('user') ?? '';
       if (user && scope !== 'all') throw invalid('user', 'user: with scope=all only');
       const limit = Number(sp.get('limit') || '50');
@@ -7935,7 +7935,7 @@ class MockImpl {
         ws,
         me,
         scope,
-        filter: filter as '' | 'missed' | 'in' | 'out',
+        filter: filter as '' | 'missed' | 'in' | 'out' | 'recorded',
         user,
         q: sp.get('q') ?? '',
         from: time(sp.get('from'), 'from'),

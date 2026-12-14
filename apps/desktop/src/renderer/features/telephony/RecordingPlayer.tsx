@@ -5,9 +5,14 @@ import { IconButton, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { formatTime } from '../../lib/chatMedia';
 import { haptics } from '../../lib/haptics';
+import { api } from '../../lib/api/endpoints';
+import { log } from '../../lib/log';
+import { queryClient } from '../../lib/queryClient';
 import { openDiskHit } from '../../services/disk';
+import { journalEntryKey } from '../../services/sipJournal';
 import { usePlayer, type Track } from '../../stores/player';
 import { SeekBar } from '../chat/MediaPlayer';
+import { openCallDetail } from './actions';
 
 /*
  * The recording of a call (ADR-0131, ADR-0137 §6–§7: only when GET journal/{cid} returns it — I may
@@ -26,6 +31,31 @@ export function toggleRecording(callId: string, rec: SipJournalRecording, subtit
   haptics.tap();
   usePlayer.getState().toggle(recordingTrack(callId, rec, subtitle));
 }
+
+/**
+ * ▶ of a journal row (CBF-314 R6, SipJournalEntry.has_recording): the call's detail opens and its
+ * recording plays there — the same track in the app's one player, the detail's card shows it; a
+ * press on a row already playing pauses it. The recording's file comes with the detail (the
+ * react-query entry the detail on screen reads, so nothing is fetched twice).
+ */
+export function playCallRecording(ws: string, callId: string, subtitle: string): void {
+  const p = usePlayer.getState();
+  if (p.track?.messageId === `sip-call:${callId}`) {
+    haptics.tap();
+    p.toggle(p.track);
+    return;
+  }
+  openCallDetail(callId);
+  queryClient
+    .query({ queryKey: journalEntryKey(ws, callId), queryFn: ({ signal }) => api.sip.journalEntry(ws, callId, signal), staleTime: 10_000 })
+    .then((d) => {
+      if (d.recording) toggleRecording(callId, d.recording, subtitle);
+    })
+    .catch((e: unknown) => log.warn('sip recording: the detail failed', e));
+}
+
+/** Is this call's recording the one playing now (a boolean for a row's ▶ / ⏸). */
+export const useRecordingPlaying = (callId: string): boolean => usePlayer((s) => s.playing && s.track?.messageId === `sip-call:${callId}`);
 
 const mine = (callId: string) => (s: ReturnType<typeof usePlayer.getState>): boolean => s.track?.messageId === `sip-call:${callId}`;
 

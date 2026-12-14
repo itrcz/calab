@@ -73,10 +73,10 @@ export function periodRange(p: Period, now: number): { from: number | null; to: 
 export const queryDigits = (q: string): string => q.replace(/\D/g, '');
 
 /** The request of a filter (sip.proto ListSipJournal): scope, filter, user, q, from, to. */
-export function journalParams(f: JournalFilter, now: number): { scope: 'mine' | 'all'; filter?: 'missed' | 'in' | 'out'; user?: string; q?: string; from?: string; to?: string } {
+export function journalParams(f: JournalFilter, now: number): { scope: 'mine' | 'all'; filter?: 'missed' | 'recorded' | 'in' | 'out'; user?: string; q?: string; from?: string; to?: string } {
   const user = f.scope.startsWith('user:') ? f.scope.slice(5) : '';
   const { from, to } = periodRange(f.period, now);
-  const filter = f.segment === 'missed' ? 'missed' : f.direction === 'all' ? undefined : f.direction;
+  const filter = f.segment !== 'all' ? f.segment : f.direction === 'all' ? undefined : f.direction;
   return {
     scope: f.scope === 'mine' ? 'mine' : 'all',
     ...(filter ? { filter } : {}),
@@ -93,7 +93,7 @@ export const listKey = (ws: string, f: JournalFilter): string => `${ws}|${f.segm
 /**
  * Would the server's list hold this entry (a live event decides whether to put it in)? The same
  * rules as ListSipJournal: scope mine / user — a party; missed — missed (with mine / user: they
- * were rung); direction; digits of the number; the period. A text query (names, T2) is never
+ * were rung); recorded — has_recording; direction; digits of the number; the period. A text query (names, T2) is never
  * matched here: the event waits for the next load.
  */
 export function entryMatches(e: SipJournalEntry, f: JournalFilter, me: string, now: number): boolean {
@@ -105,6 +105,10 @@ export function entryMatches(e: SipJournalEntry, f: JournalFilter, me: string, n
   if (f.segment === 'missed') {
     if (!e.missed) return false;
     if (who && !party?.rang) return false;
+  } else if (f.segment === 'recorded') {
+    // The server sets has_recording for me (per recipient on the event): the stored recording's
+    // SIP_JOURNAL_ENTRY brings the row in.
+    if (!e.hasRecording) return false;
   } else if (f.direction !== 'all') {
     if ((c.direction === SipCallDirection.IN) !== (f.direction === 'in')) return false;
   }

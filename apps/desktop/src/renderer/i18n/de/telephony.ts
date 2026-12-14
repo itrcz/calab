@@ -289,4 +289,11 @@ export const deTelephony = {
   'tel.num.addTitle': 'Neue Nummer',
   'tel.num.done': 'Fertig',
   'tel.num.stop': 'Anhalten',
+  // CBF-314 R6: recordings in the journal list
+  'tel.col.rec': 'Aufnahme',
+  'tel.seg.recorded': 'Mit Aufnahme',
+  'tel.filters.recorded': 'Nur mit Aufnahme',
+  'tel.emptyRecorded': 'Keine aufgezeichneten Anrufe',
+  'tel.emptyRecordedHint': 'Hier erscheinen Anrufe, deren Aufnahme Sie anhören können',
+  'tel.recording.playOf': 'Aufnahme anhören: {name}',
 };

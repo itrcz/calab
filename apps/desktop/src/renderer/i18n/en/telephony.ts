@@ -289,4 +289,11 @@ export const enTelephony = {
   'tel.num.addTitle': 'New number',
   'tel.num.done': 'Done',
   'tel.num.stop': 'Stop',
+  // CBF-314 R6: recordings in the journal list
+  'tel.col.rec': 'Recording',
+  'tel.seg.recorded': 'Recorded',
+  'tel.filters.recorded': 'Recorded only',
+  'tel.emptyRecorded': 'No recorded calls',
+  'tel.emptyRecordedHint': 'Calls whose recording you can play will be here',
+  'tel.recording.playOf': 'Play the recording: {name}',
 };

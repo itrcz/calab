@@ -45,8 +45,11 @@ export function sectionPage(chosen: TelPage, connected: boolean, manage: boolean
   return chosen;
 }
 
-/** «Все | Пропущенные» (desktop) / «Недавние | Пропущенные» (phone). */
-export type Segment = 'all' | 'missed';
+/**
+ * Which calls (one request filter): all · missed · with a recording I may play (CBF-314 R6,
+ * `filter=recorded`; direction is then «all»: the request takes one filter).
+ */
+export type Segment = 'all' | 'missed' | 'recorded';
 export type Direction = 'all' | 'in' | 'out';
 export type Period = 'any' | 'today' | 'yesterday' | 'week' | 'month';
 /** Whose calls: mine, the workspace's (VIEW_JOURNALS), or one employee's (`user:<id>`, VIEW_JOURNALS). */
@@ -134,8 +137,9 @@ export const useTelephonyUi = create<TelephonyUiState>()(
 );
 
 /** The filters a phone shows as chips (the segment and the scope «Мои» are not narrowing chips). */
-export function activeChips(f: JournalFilter): Array<'direction' | 'scope' | 'period'> {
-  const out: Array<'direction' | 'scope' | 'period'> = [];
+export function activeChips(f: JournalFilter): Array<'recorded' | 'direction' | 'scope' | 'period'> {
+  const out: Array<'recorded' | 'direction' | 'scope' | 'period'> = [];
+  if (f.segment === 'recorded') out.push('recorded');
   if (f.direction !== 'all') out.push('direction');
   if (f.scope !== 'mine') out.push('scope');
   if (f.period !== 'any') out.push('period');

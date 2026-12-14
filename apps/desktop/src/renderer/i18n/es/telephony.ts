@@ -289,4 +289,11 @@ export const esTelephony = {
   'tel.num.addTitle': 'Nuevo número',
   'tel.num.done': 'Listo',
   'tel.num.stop': 'Detener',
+  // CBF-314 R6: recordings in the journal list
+  'tel.col.rec': 'Grabación',
+  'tel.seg.recorded': 'Con grabación',
+  'tel.filters.recorded': 'Solo con grabación',
+  'tel.emptyRecorded': 'No hay llamadas grabadas',
+  'tel.emptyRecordedHint': 'Aquí estarán las llamadas cuya grabación puedes escuchar',
+  'tel.recording.playOf': 'Escuchar la grabación: {name}',
 };

@@ -2,7 +2,7 @@ import * as Dropdown from '../../components/radix/dropdown-menu';
 import { WorkspaceRole } from '@calaba/protocol';
 import { Check, ChevronDown, Ellipsis, ListFilter, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Button, IconButton, Input, Modal, Segmented, cx } from '../../components/ui';
+import { Button, IconButton, Input, Modal, Segmented, Switch, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { haptics } from '../../lib/haptics';
 import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
@@ -15,12 +15,12 @@ import { JOURNAL_BAR_SEARCH_MIN } from './journalColumns';
 
 /*
  * The filters of «Звонки» (ADR-0137 §6–§7, CBF-314 C2). Desktop — one bar: the chips «Все ·
- * Пропущенные · Входящие · Исходящие» (one of them), then the set employee / period as chips with ×;
+ * Пропущенные · Входящие · Исходящие · С записью» (one of them; R6), then the set employee / period as chips with ×;
  * on the right «Мои | Все звонки» (VIEW_JOURNALS), the search pill (under 820 px of the bar — its
  * icon, the field opens on a click or «/») and «⋯»: «Сотрудник…» (VIEW_JOURNALS), «Период»,
  * «Сбросить фильтры». Phone — chips under the search (PhoneTelephony): «Все» · «Пропущенные» ·
- * «Мои ▾» (VIEW_JOURNALS) · the funnel (a centred card: direction, period), the set ones as chips
- * with ×. The requests are the same as before: the chips only map onto segment + direction.
+ * «Мои ▾» (VIEW_JOURNALS) · the funnel (a centred card: «С записью», direction, period), the set
+ * ones as chips with ×. The chips map onto segment + direction — one `filter` of the request.
  */
 
 const DIRECTIONS: Direction[] = ['all', 'in', 'out'];
@@ -37,16 +37,17 @@ function useScopeLabel(ws: string, scope: Scope): string {
 export const setFilter = (patch: Partial<JournalFilter>): void => useTelephonyUi.getState().setFilter(patch);
 
 /** The desktop chips: one kind of calls — the segment and the direction of the same request. */
-type Kind = 'all' | 'missed' | 'in' | 'out';
-const KINDS: Kind[] = ['all', 'missed', 'in', 'out'];
-const kindOf = (f: JournalFilter): Kind => (f.segment === 'missed' ? 'missed' : f.direction);
+type Kind = 'all' | 'missed' | 'in' | 'out' | 'recorded';
+const KINDS: Kind[] = ['all', 'missed', 'in', 'out', 'recorded'];
+const kindOf = (f: JournalFilter): Kind => (f.segment !== 'all' ? f.segment : f.direction);
 const KIND_PATCH: Record<Kind, Partial<JournalFilter>> = {
   all: { segment: 'all', direction: 'all' },
   missed: { segment: 'missed', direction: 'all' },
   in: { segment: 'all', direction: 'in' },
   out: { segment: 'all', direction: 'out' },
+  recorded: { segment: 'recorded', direction: 'all' },
 };
-const kindLabel = (k: Kind): string => (k === 'missed' ? t('tel.seg.missed') : k === 'all' ? t('tel.seg.all') : dirLabel(k));
+const kindLabel = (k: Kind): string => (k === 'missed' ? t('tel.seg.missed') : k === 'recorded' ? t('tel.seg.recorded') : k === 'all' ? t('tel.seg.all') : dirLabel(k));
 
 /**
  * A filter pill (desktop 28 px, phone 36 px with a 44 px target): `on` — the accent tint; `remove` —
@@ -286,8 +287,11 @@ export function SearchField({ className, phone = false, trailing, inputRef, onBl
 
 // ---------------------------------------------------------------- phone
 
+type PhoneChip = 'recorded' | 'direction' | 'period';
 /** The phone's set filters (the scope is on «Мои ▾» itself, not a chip). */
-const phoneChips = (f: JournalFilter): Array<'direction' | 'period'> => activeChips(f).filter((c): c is 'direction' | 'period' => c !== 'scope');
+const phoneChips = (f: JournalFilter): PhoneChip[] => activeChips(f).filter((c): c is PhoneChip => c !== 'scope');
+const phoneChipLabel = (c: PhoneChip, f: JournalFilter): string => (c === 'recorded' ? t('tel.seg.recorded') : c === 'direction' ? dirLabel(f.direction) : periodLabel(f.period));
+const PHONE_CHIP_CLEAR: Record<PhoneChip, Partial<JournalFilter>> = { recorded: { segment: 'all' }, direction: { direction: 'all' }, period: { period: 'any' } };
 
 /**
  * The phone's chips of «Звонки» (CBF-314 C2 «Телефон») under the search, scrolling
@@ -327,8 +331,8 @@ export function PhoneSetChips(): ReactNode {
     <ul className="scrollbar-none flex shrink-0 gap-2 overflow-x-auto px-3 pb-2" aria-label={t('tel.filters')} data-testid="tel-chips">
       {set.map((c) => (
         <li key={c} className="flex shrink-0">
-          <Pill on remove phone onClick={() => setFilter(c === 'direction' ? { direction: 'all' } : { period: 'any' })} label={t('tel.chip.remove', { name: c === 'direction' ? dirLabel(f.direction) : periodLabel(f.period) })} testId={`tel-chip-${c}`}>
-            {c === 'direction' ? dirLabel(f.direction) : periodLabel(f.period)}
+          <Pill on remove phone onClick={() => setFilter(PHONE_CHIP_CLEAR[c])} label={t('tel.chip.remove', { name: phoneChipLabel(c, f) })} testId={`tel-chip-${c}`}>
+            {phoneChipLabel(c, f)}
           </Pill>
         </li>
       ))}
@@ -370,7 +374,7 @@ function PhoneScopeChip({ ws }: { ws: string }): ReactNode {
   );
 }
 
-/** The funnel: the card with the direction and the period (the count of those set). */
+/** The funnel: the card with «С записью», the direction and the period (the count of those set). */
 export function FilterButton({ onOpen }: { onOpen: () => void }): ReactNode {
   const count = useTelephonyUi((s) => phoneChips(s.filter).length);
   return (
@@ -380,7 +384,10 @@ export function FilterButton({ onOpen }: { onOpen: () => void }): ReactNode {
   );
 }
 
-/** The centred card of the phone's filters: direction, period; «Сбросить» at the bottom. */
+/**
+ * The centred card of the phone's filters: «С записью» (one filter of the request with «Пропущенные»
+ * and the direction: it takes the place of either), direction, period; «Сбросить» at the bottom.
+ */
 export function FilterCard({ open, onClose }: { ws: string; open: boolean; onClose: () => void }): ReactNode {
   const f = useTelephonyUi((s) => s.filter);
   return (
@@ -398,7 +405,7 @@ export function FilterCard({ open, onClose }: { ws: string; open: boolean; onClo
             className="w-full"
             disabled={phoneChips(f).length === 0}
             onClick={() => {
-              setFilter({ direction: 'all', period: 'any' });
+              setFilter({ segment: f.segment === 'recorded' ? 'all' : f.segment, direction: 'all', period: 'any' });
               haptics.select();
             }}
             data-testid="tel-filter-reset"
@@ -409,6 +416,9 @@ export function FilterCard({ open, onClose }: { ws: string; open: boolean; onClo
       }
     >
       <div className="flex flex-col gap-4" data-testid="tel-filter-card">
+        <div className="rounded-[var(--radius-card)] bg-[var(--color-card)] px-3" data-testid="tel-filter-recorded">
+          <Switch checked={f.segment === 'recorded'} onChange={(on) => setFilter({ segment: on ? 'recorded' : 'all', direction: 'all' })} label={t('tel.filters.recorded')} />
+        </div>
         {f.segment === 'all' ? <Radio label={t('tel.dir.label')} value={f.direction} options={DIRECTIONS.map((d) => ({ value: d, label: dirLabel(d) }))} onChange={(v) => setFilter({ direction: v })} /> : null}
         <Radio label={t('tel.period.label')} value={f.period} options={PERIODS.map((p) => ({ value: p, label: periodLabel(p) }))} onChange={(v) => setFilter({ period: v })} />
       </div>
