@@ -173,6 +173,49 @@ func TestFeedReadsOnFeedIndex(t *testing.T) {
 	}
 }
 
+// TestThreadPageOnThreadIndex (ADR-0192 §1): a thread's page of replies, both directions, under a
+// generic plan is one range scan of messages_thread_idx. The index is partial and a row
+// comparison does not prove its predicate: without "thread_root_id IS NOT NULL" in the query's
+// text the page was a sequential scan of messages (review of CBF-258 S1, 40 ms at 900 000 rows).
+func TestThreadPageOnThreadIndex(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.Connect(t)
+	room, _ := seedRoom(ctx, t, d.Pool, 20000, 400)
+	seedThreads(ctx, t, d.Pool, room, 100, 2000)
+	var root uuid.UUID
+	if err := d.Pool.QueryRow(ctx, `SELECT thread_root_id FROM messages WHERE room_id = $1 AND thread_root_id IS NOT NULL LIMIT 1`, room).Scan(&root); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := d.Pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SET plan_cache_mode = force_generic_plan`); err != nil {
+		t.Fatal(err)
+	}
+	q := sqlc.New(conn)
+	newest, err := q.ListThreadRepliesBefore(ctx, sqlc.ListThreadRepliesBeforeParams{RootID: root, Lim: 51})
+	if err != nil || len(newest) != 51 {
+		t.Fatalf("newest replies: %d %v", len(newest), err)
+	}
+	oldest, err := q.ListThreadRepliesAfter(ctx, sqlc.ListThreadRepliesAfterParams{RootID: root, After: uuid.Nil, Lim: 51})
+	if err != nil || len(oldest) != 51 {
+		t.Fatalf("oldest replies: %d %v", len(oldest), err)
+	}
+	for _, c := range []struct{ query, args string }{
+		{"ListThreadRepliesBefore", fmt.Sprintf("'%s', NULL, NULL, 51", root)},
+		{"ListThreadRepliesAfter", fmt.Sprintf("'%s', '%s', 51", root, uuid.Nil)},
+	} {
+		plan, ms := explainPrepared(ctx, t, conn, preparedStatement(ctx, t, conn, "name", c.query), c.args)
+		scans := plan.scans()
+		if len(scans) != 1 || scans[0].IndexName != "messages_thread_idx" || scans[0].RowsRemoved != 0 {
+			t.Fatalf("%s: not one range scan of messages_thread_idx: %+v", c.query, scans)
+		}
+		t.Logf("%-24s %.3f ms", c.query, ms)
+	}
+}
+
 func joinIDs(ids []uuid.UUID) string {
 	s := make([]string, len(ids))
 	for i, id := range ids {

@@ -412,6 +412,28 @@ func TestThreadDeletes(t *testing.T) {
 		t.Fatalf("an edit changed the summary: %v", s)
 	}
 
+	// Forwarding out of a thread works (ADR-0192 §9): the copy is an ordinary message of the
+	// target's feed — never a reply — pointing at the reply it came from.
+	var fw v1.ForwardMessageResponse
+	o.must(201, "POST", "/api/rooms/"+room+"/messages/"+r1.GetId()+"/forward", &v1.ForwardMessageRequest{ToRoomId: other}, &fw)
+	if c := fw.GetMessage(); c.GetThreadRootId() != "" || c.GetThreadBroadcast() || c.GetContent() != "one" || c.GetForward().GetMessageId() != r1.GetId() ||
+		messageByID(feed(t, bob, other, ""), c.GetId()) == nil {
+		t.Fatalf("forwarded copy of a reply: %v", fw.GetMessage())
+	}
+	// A reply outside the feed has no readers: the room's read markers pass over it (§9).
+	bob.must(204, "PUT", "/api/rooms/"+room+"/read", &v1.UpdateReadStateRequest{MessageId: root.GetId(), Seen: true}, nil)
+	var rd v1.ListMessageReadersResponse
+	o.must(200, "GET", "/api/rooms/"+room+"/messages/"+root.GetId()+"/readers", nil, &rd)
+	if len(rd.GetReaders()) != 1 {
+		t.Fatalf("readers of the root: %v", rd.GetReaders())
+	}
+	late := sendRetry(t, o, room, "after the replies")
+	bob.must(204, "PUT", "/api/rooms/"+room+"/read", &v1.UpdateReadStateRequest{MessageId: late.GetId(), Seen: true}, nil)
+	o.must(200, "GET", "/api/rooms/"+room+"/messages/"+r1.GetId()+"/readers", nil, &rd)
+	if len(rd.GetReaders()) != 0 {
+		t.Fatalf("readers of a reply outside the feed: %v", rd.GetReaders())
+	}
+
 	// The root goes; its thread stays.
 	o.must(204, "DELETE", "/api/messages/"+root.GetId(), nil, nil)
 	del := g.wait("MESSAGE_DELETE of the root", func(e *v1.DispatchEvent) bool { return e.GetMessageDelete().GetMessageId() == root.GetId() })

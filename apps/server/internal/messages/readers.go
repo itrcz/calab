@@ -42,7 +42,8 @@ func (h *Handlers) readersOf(ctx context.Context, acc perm.RoomAccess, room, aut
 	}
 	var mine []sqlc.Message
 	for _, m := range ms {
-		if m.AuthorID == author && m.RoomID == room && bytes.Compare(m.ID[:], from[:]) >= 0 {
+		// A reply outside the feed has no readers (ADR-0192 §9): the room's markers pass over it.
+		if m.AuthorID == author && m.RoomID == room && InFeed(m) && bytes.Compare(m.ID[:], from[:]) >= 0 {
 			mine = append(mine, m)
 		}
 	}

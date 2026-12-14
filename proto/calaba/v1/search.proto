@@ -174,6 +174,7 @@ message SearchFileRef {
   string room_id = 3;
   string mime = 4;
   int64 size = 5;
+  string thread_root_id = 6; // ADR-0192: the message is a reply outside the feed — open its thread
 }
 
 // A recording's transcript: open the recording at offset_ms (the first matching segment).

@@ -213,7 +213,7 @@ func (q *Queries) ListDeletedRootsBefore(ctx context.Context, arg ListDeletedRoo
 
 const listThreadRepliesAfter = `-- name: ListThreadRepliesAfter :many
 SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast FROM messages
-WHERE deleted_at IS NULL
+WHERE deleted_at IS NULL AND thread_root_id IS NOT NULL
   AND (thread_root_id, id) > ($1::uuid, $2::uuid)
   AND (thread_root_id, id) <= ($1::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
 ORDER BY thread_root_id, id
@@ -226,7 +226,7 @@ type ListThreadRepliesAfterParams struct {
 	Lim    int32
 }
 
-// Oldest first, as ListMessagesAfter.
+// Oldest first, as ListMessagesAfter (and the index predicate, as ListThreadRepliesBefore).
 func (q *Queries) ListThreadRepliesAfter(ctx context.Context, arg ListThreadRepliesAfterParams) ([]Message, error) {
 	rows, err := q.db.Query(ctx, listThreadRepliesAfter, arg.RootID, arg.After, arg.Lim)
 	if err != nil {
@@ -274,7 +274,7 @@ func (q *Queries) ListThreadRepliesAfter(ctx context.Context, arg ListThreadRepl
 
 const listThreadRepliesBefore = `-- name: ListThreadRepliesBefore :many
 SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast FROM messages
-WHERE deleted_at IS NULL
+WHERE deleted_at IS NULL AND thread_root_id IS NOT NULL
   AND (thread_root_id, id) < ($1::uuid, coalesce($2::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
   AND (thread_root_id, id) > ($1::uuid, coalesce($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid))
 ORDER BY thread_root_id DESC, id DESC
@@ -290,7 +290,9 @@ type ListThreadRepliesBeforeParams struct {
 
 // A thread's live replies, newest first; NULL before = from the newest, since = only after this
 // id (a cleared DM). Row comparisons bound the scan to this thread's slice of
-// messages_thread_idx on both ends (the plan-proof shape of ListMessagesBefore).
+// messages_thread_idx on both ends (the plan-proof shape of ListMessagesBefore). The index is
+// partial: its predicate is repeated word for word — a row comparison does not prove it, and
+// without it the page is a sequential scan of messages.
 func (q *Queries) ListThreadRepliesBefore(ctx context.Context, arg ListThreadRepliesBeforeParams) ([]Message, error) {
 	rows, err := q.db.Query(ctx, listThreadRepliesBefore,
 		arg.RootID,

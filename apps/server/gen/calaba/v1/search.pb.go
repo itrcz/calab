@@ -1018,6 +1018,7 @@ type SearchFileRef struct {
 	RoomId        string                 `protobuf:"bytes,3,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	Mime          string                 `protobuf:"bytes,4,opt,name=mime,proto3" json:"mime,omitempty"`
 	Size          int64                  `protobuf:"varint,5,opt,name=size,proto3" json:"size,omitempty"`
+	ThreadRootId  string                 `protobuf:"bytes,6,opt,name=thread_root_id,json=threadRootId,proto3" json:"thread_root_id,omitempty"` // ADR-0192: the message is a reply outside the feed — open its thread
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1085,6 +1086,13 @@ func (x *SearchFileRef) GetSize() int64 {
 		return x.Size
 	}
 	return 0
+}
+
+func (x *SearchFileRef) GetThreadRootId() string {
+	if x != nil {
+		return x.ThreadRootId
+	}
+	return ""
 }
 
 // A recording's transcript: open the recording at offset_ms (the first matching segment).
@@ -1553,14 +1561,15 @@ const file_calaba_v1_search_proto_rawDesc = "" +
 	"\x10occurrence_start\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x0foccurrenceStart\x12A\n" +
 	"\x0eoccurrence_end\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\roccurrenceEnd\x12\x17\n" +
 	"\aroom_id\x18\x04 \x01(\tR\x06roomId\x12\x1c\n" +
-	"\trecurring\x18\x05 \x01(\bR\trecurring\"\x88\x01\n" +
+	"\trecurring\x18\x05 \x01(\bR\trecurring\"\xae\x01\n" +
 	"\rSearchFileRef\x12\x17\n" +
 	"\afile_id\x18\x01 \x01(\tR\x06fileId\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x02 \x01(\tR\tmessageId\x12\x17\n" +
 	"\aroom_id\x18\x03 \x01(\tR\x06roomId\x12\x12\n" +
 	"\x04mime\x18\x04 \x01(\tR\x04mime\x12\x12\n" +
-	"\x04size\x18\x05 \x01(\x03R\x04size\"\x8d\x01\n" +
+	"\x04size\x18\x05 \x01(\x03R\x04size\x12$\n" +
+	"\x0ethread_root_id\x18\x06 \x01(\tR\fthreadRootId\"\x8d\x01\n" +
 	"\x13SearchTranscriptRef\x12!\n" +
 	"\frecording_id\x18\x01 \x01(\tR\vrecordingId\x12\x17\n" +
 	"\aroom_id\x18\x02 \x01(\tR\x06roomId\x12\x1b\n" +

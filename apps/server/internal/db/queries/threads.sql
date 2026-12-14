@@ -69,18 +69,20 @@ SELECT * FROM messages WHERE id = $1;
 -- name: ListThreadRepliesBefore :many
 -- A thread's live replies, newest first; NULL before = from the newest, since = only after this
 -- id (a cleared DM). Row comparisons bound the scan to this thread's slice of
--- messages_thread_idx on both ends (the plan-proof shape of ListMessagesBefore).
+-- messages_thread_idx on both ends (the plan-proof shape of ListMessagesBefore). The index is
+-- partial: its predicate is repeated word for word — a row comparison does not prove it, and
+-- without it the page is a sequential scan of messages.
 SELECT * FROM messages
-WHERE deleted_at IS NULL
+WHERE deleted_at IS NULL AND thread_root_id IS NOT NULL
   AND (thread_root_id, id) < (sqlc.arg('root_id')::uuid, coalesce(sqlc.narg('before')::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
   AND (thread_root_id, id) > (sqlc.arg('root_id')::uuid, coalesce(sqlc.narg('since')::uuid, '00000000-0000-0000-0000-000000000000'::uuid))
 ORDER BY thread_root_id DESC, id DESC
 LIMIT sqlc.arg('lim');
 
 -- name: ListThreadRepliesAfter :many
--- Oldest first, as ListMessagesAfter.
+-- Oldest first, as ListMessagesAfter (and the index predicate, as ListThreadRepliesBefore).
 SELECT * FROM messages
-WHERE deleted_at IS NULL
+WHERE deleted_at IS NULL AND thread_root_id IS NOT NULL
   AND (thread_root_id, id) > (sqlc.arg('root_id')::uuid, sqlc.arg('after')::uuid)
   AND (thread_root_id, id) <= (sqlc.arg('root_id')::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
 ORDER BY thread_root_id, id
