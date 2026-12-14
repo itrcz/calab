@@ -229,6 +229,9 @@ func inbox(ctx context.Context, c *api, a args) (any, error) {
 	if a.Workspace != "" {
 		qs.Set("workspace_id", strings.TrimSpace(a.Workspace))
 	}
+	if c.m.threadsOn() {
+		qs.Set("threads", "1") // mentions in thread replies too: message() names the thread (ADR-0192 §7)
+	}
 	var ms v1.ListMessagesResponse
 	if err := c.call(ctx, http.MethodGet, "/api/me/mentions", qs, nil, &ms); err != nil {
 		return nil, err

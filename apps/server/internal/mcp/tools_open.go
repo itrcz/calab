@@ -28,6 +28,9 @@ type calabLink struct {
 	kind string // "wiki", "task", "message", "disk"
 	id   string // the page / item / room id (lower case) or the task key (upper case)
 	msg  string // message: the message id
+	// message: ?thread=<id> (ADR-0192 §3) — the path names the thread's root, thread its reply
+	// (or the root itself: the whole thread)
+	thread string
 }
 
 // path is the link's canonical path on any of the app origins.
@@ -122,7 +125,11 @@ func parseLink(raw string, hosts []string) (calabLink, error) {
 			room, ok1 := id(segs[1])
 			msg, ok2 := id(segs[2])
 			if ok1 && ok2 {
-				return calabLink{kind: "message", id: room, msg: msg}, nil
+				l := calabLink{kind: "message", id: room, msg: msg}
+				if t, ok := id(u.Query().Get("thread")); ok { // a malformed ?thread= reads as the root's link
+					l.thread = t
+				}
+				return l, nil
 			}
 		}
 	}
@@ -283,6 +290,9 @@ func openMessage(ctx context.Context, c *api, l calabLink, u string) (any, error
 	if err := c.call(ctx, http.MethodGet, "/api/rooms/"+seg(l.id), nil, nil, &room); err != nil {
 		return nil, err
 	}
+	if l.thread != "" && c.m.threadsOn() {
+		return openThreadLink(ctx, c, l, u+"?thread="+l.thread, room.GetRoom())
+	}
 	var m v1.Message
 	if err := c.call(ctx, http.MethodGet, "/api/rooms/"+seg(l.id)+"/messages/"+seg(l.msg), nil, nil, &m); err != nil {
 		return nil, err
@@ -291,6 +301,32 @@ func openMessage(ctx context.Context, c *api, l calabLink, u string) (any, error
 	return compact(map[string]any{"kind": "message", "url": u,
 		"room":    compact(map[string]any{"id": r.GetId(), "name": r.GetName(), "type": enum(r.GetType().String(), "ROOM_TYPE_"), "workspace": r.GetWorkspaceId()}),
 		"message": message(&m), "edited": ts(m.GetEditedAt())}), nil
+}
+
+// openThreadLink opens /m/<room>/<root>?thread=<reply> (ADR-0192 §3): the thread with its latest
+// replies and, when the link names a reply, that reply — the room's read rights, as in the app.
+// Threads off: the link opens its root, as an older app does.
+func openThreadLink(ctx context.Context, c *api, l calabLink, u string, r *v1.Room) (any, error) {
+	th, err := readThread(ctx, c, args{Room: l.id, Thread: l.msg})
+	if err != nil {
+		return nil, err
+	}
+	out, _ := th.(map[string]any)
+	out["kind"], out["url"] = "thread", u
+	out["room"] = compact(map[string]any{"id": r.GetId(), "name": r.GetName(), "type": enum(r.GetType().String(), "ROOM_TYPE_"), "workspace": r.GetWorkspaceId()})
+	if l.thread == l.msg {
+		return out, nil
+	}
+	var m v1.Message
+	switch err := c.call(ctx, http.MethodGet, "/api/rooms/"+seg(l.id)+"/messages/"+seg(l.thread), nil, nil, &m); {
+	case refused(err):
+		out["note"] = "the linked reply is deleted or not here: the thread is shown"
+	case err != nil:
+		return nil, err
+	case m.GetThreadRootId() == l.msg:
+		out["message"] = message(&m)
+	}
+	return out, nil
 }
 
 func openDisk(ctx context.Context, c *api, l calabLink, origin string) (any, error) {

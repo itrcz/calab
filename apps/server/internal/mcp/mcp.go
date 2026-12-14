@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/redis/rueidis"
@@ -77,7 +78,13 @@ type Handler struct {
 	Redis   rueidis.Client
 	Origins []string
 	Now     func() time.Time
+	// Threads is THREADS_ENABLED (ADR-0192 §7): the thread arguments of the tools, threads=1 of
+	// their searches and ?thread= of open_link; nil = off (nothing about threads shows).
+	Threads *atomic.Bool
 }
+
+// threadsOn reports THREADS_ENABLED.
+func (h *Handler) threadsOn() bool { return h.Threads != nil && h.Threads.Load() }
 
 // New returns a handler; API is set later.
 func New(version string) *Handler { return &Handler{Version: version} }
@@ -171,7 +178,7 @@ func (h *Handler) dispatch(r *http.Request, req rpcRequest) (any, *rpcError) {
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": toolList}, nil
+		return map[string]any{"tools": h.listTools()}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
