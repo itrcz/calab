@@ -99,7 +99,9 @@ asyncio.run(main())
 |---|---|
 | `ready` · `resumed` | после `IDENTIFY` · после успешного `RESUME` |
 | `messageCreate` · `messageUpdate` · `messageDelete` | сообщения комнат и личных сообщений бота (свои тоже) |
-| `messageReactionAdd` · `messageReactionRemove` | реакции |
+| `messageReactionAdd` · `messageReactionRemove` | реакции (на ответ только в треде — если тред открыт через `SUBSCRIBE`) |
+| `threadMessageCreate` · `threadMessageUpdate` · `threadMessageDelete` | ответы в тредах — только когда бот адресат (следит за тредом, упомянут, команда ему) или тред открыт через `SUBSCRIBE`; свои не приходят, см. [Треды](./rest-messages#треды) |
+| `threadUpdate` · `threadStateUpdate` | сводка треда под корнем (число ответов, последний) · своя подписка и прочтение треда |
 | `botCallback` | человек нажал кнопку под сообщением бота — только этому боту, см. [Команды и кнопки](./commands-buttons) |
 | `contactShared` | человек поделился контактом по кнопке запроса — только этому боту, см. [Команды и кнопки](./commands-buttons#запрос-контакта) |
 | `botDelegation` | участник разрешил, отозвал или отклонил действия бота от своего имени — только этому боту, см. [Авторизация](./auth#от-имени-участника) |
@@ -125,7 +127,7 @@ asyncio.run(main())
 |---|---|---|
 | `HEARTBEAT { lastSeq }` | держит соединение | каждые `heartbeatIntervalMs` |
 | `TYPING { roomId }` | «бот печатает» в комнате | не чаще раза в 3 с на комнату |
-| `SUBSCRIBE { roomIds }` | подписка на `typingStart` этих комнат; заменяет прежний набор | до 100 комнат |
+| `SUBSCRIBE { roomIds, threads }` | подписка на `typingStart` этих комнат; `threads [{roomId, rootId}]` — открытые треды: все их ответы, реакции и «печатает»; заменяет прежний набор | до 100 комнат, до 4 тредов |
 | `PRESENCE_UPDATE { status }` | статус присутствия (`PRESENCE_STATUS_ONLINE`, `…_IDLE`, `…_DND`, `…_INVISIBLE`) | — |
 
 `TYPING`, `SUBSCRIBE` и `PRESENCE_UPDATE` вместе — не больше 10 подряд и 2 в секунду; лишние молча отбрасываются. Больше 50 кадров в секунду устойчиво — сокет закрывается с `4008`.

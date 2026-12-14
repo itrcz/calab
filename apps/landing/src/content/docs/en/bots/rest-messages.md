@@ -37,6 +37,10 @@ Permissions are checked per room, exactly as for a person:
 | `PUT` | `/api/rooms/{id}/read` | Move the read marker `{messageId}` → `204` |
 | `PUT` | `/api/messages/{id}/embeds-hidden` | Hide / show link previews `{hidden}` (author or `MANAGE_MESSAGES`) → `{message}` |
 | `GET` | `/api/rooms/{id}/recordings/{rid}/transcript` | The full transcript of a meeting recording (`VIEW_ROOM`) |
+| `GET` | `/api/rooms/{id}/threads/{rootId}` | A thread: its root and a page of replies `?before=&after=&limit=` → `{root, replies, hasMore, state}` (`VIEW_ROOM`), see [Threads](#threads) |
+| `PUT` | `/api/rooms/{id}/threads/{rootId}/read` | The bot's own read marker of a thread `{replyId}` → `204` |
+| `PUT` | `/api/rooms/{id}/threads/{rootId}/subscription` | Follow a thread or not `{subscribed}` → `ThreadState` |
+| `GET` | `/api/me/threads` | Threads the bot follows: `?workspace_id=` or `?dm=1`, `&before=&limit=` |
 <!-- /routes -->
 
 ### Not available to bots
@@ -228,6 +232,28 @@ A command replying to a card has `replyToId` set to the card's **message** id.
 ## Read marker
 
 `PUT /api/rooms/{id}/read {messageId}` only moves the marker forward. A bot never gives people's messages the “read” ✓✓ mark and gets no read receipts itself.
+
+## Threads
+
+A thread is a branch of replies under a message of a room or a DM (as in Slack), one level deep. It works when threads are on on the server (`ready.threadsEnabled`); otherwise a reply in a thread is `422 THREADS_DISABLED` and the thread routes are `404`. Rights are the room's, there are no new bits.
+
+- **A reply** is an ordinary message with `threadRootId` (the root's id). Without a flag it is **only in the thread**: not in the room's history, unread counts or `messageCreate` events. With `threadBroadcast: true` ("also send to the room") the same single message is in the feed and in the thread.
+- **Reply in a thread**: `POST /api/rooms/{id}/messages {content, threadRootId, threadBroadcast?}`. The root is a message of this room, not a reply (a reply to a reply is `422 THREAD_NESTED`); `replyToId` of a reply only in the thread is the root or a reply of the same thread (`QUOTE_NOT_IN_THREAD`).
+- **Read a thread**: `GET /api/rooms/{id}/threads/{rootId}` → `{root, replies, hasMore, state}`; replies newest first, as the history. A root in the history has the summary `thread {replyCount, lastReplyAt, participantIds, subscribed}`; every reply has `threadRootId` and `threadBroadcast`.
+- **Who gets replies.** A bot gets `threadMessageCreate` / `threadMessageUpdate` / `threadMessageDelete` (gateway and webhook) **only as an addressee**: it follows the thread (the root is its message, it replied, it was mentioned `<@bot id>`, or `PUT …/subscription {subscribed: true}`) or a command in the thread addresses it (see [Commands and buttons](./commands-buttons#addressing)). `subscribed: true` in the event means "this reply is addressed to me". A bot never gets its own replies; there is no stream of every reply of every thread.
+- **In a DM** a new thread is followed by both people. If the other person cleared the chat ("Delete chat") and the root is older than their mark, a reply only in the thread goes to the DM's feed too (`threadBroadcast: true` in the server's answer) — otherwise they would never see it.
+- Search (`/api/search`, `?q=` in the history) and `GET /api/me/mentions` find replies only in a thread with `threads=1`; a result has `threadRootId`. A link to a reply: `/m/<room>/<root>?thread=<reply>`.
+
+```sh tab="curl"
+curl -s -X POST $CALAB/api/rooms/$ROOM/messages -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"content":"Done","threadRootId":"'$ROOT'"}'
+curl -s "$CALAB/api/rooms/$ROOM/threads/$ROOT?limit=50" -H "Authorization: Bearer $TOKEN"
+```
+
+```js tab="JavaScript"
+bot.on('message', (m) => { if (m.threadRootId) bot.reply(m, 'got it'); }); // reply answers in the same thread
+await bot.send(roomId, { text: 'summary', threadRootId: rootId, alsoToRoom: true });
+```
 
 ## Meeting transcript
 

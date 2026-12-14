@@ -38,6 +38,7 @@ await bot.webhook.set('https://bot.example.com/calab', process.env.WEBHOOK_SECRE
 ### Какие события приходят
 
 - `messageCreate`, `messageUpdate`, `messageDelete`, `messageReactionAdd`, `messageReactionRemove` — комнат, которые бот видит, и его DM. **Кроме** собственных сообщений и реакций бота. Команды — как в gateway, в `message.command`.
+- `threadMessageCreate`, `threadMessageUpdate`, `threadMessageDelete` — ответы в тредах, где бот адресат: следит за тредом, упомянут или ему адресована команда в треде (`message.command`); `subscribed: true`. Свои ответы и ответы комнат, которых бот не видит, не приходят; реакции на ответы только в треде и `threadUpdate` вебхуком не идут. Ответ «также в комнату» приходит и как `messageCreate` — дедуплицируйте по `message.id`. См. [Треды](./rest-messages#треды).
 - `taskCreate`, `taskUpdate`, `taskDelete`, `taskActivity` — досок, которые бот видит.
 - `eventCreate`, `eventUpdate`, `eventDelete`, `eventRsvp` — как в gateway: внешние адреса только боту, который может менять встречу.
 - `workspaceMemberUpdate`.

@@ -99,7 +99,9 @@ An event is the `dispatch` field of a `DISPATCH` frame (exactly one per frame). 
 |---|---|
 | `ready` · `resumed` | after `IDENTIFY` · after a successful `RESUME` |
 | `messageCreate` · `messageUpdate` · `messageDelete` | messages in rooms and the bot's DMs (its own included) |
-| `messageReactionAdd` · `messageReactionRemove` | reactions |
+| `messageReactionAdd` · `messageReactionRemove` | reactions (on a reply only in a thread — when the thread is open through `SUBSCRIBE`) |
+| `threadMessageCreate` · `threadMessageUpdate` · `threadMessageDelete` | replies in threads — only when the bot is an addressee (follows the thread, is mentioned, a command for it) or the thread is open through `SUBSCRIBE`; never its own, see [Threads](./rest-messages#threads) |
+| `threadUpdate` · `threadStateUpdate` | a thread's summary under its root (reply count, last reply) · the bot's own subscription and read marker of a thread |
 | `botCallback` | a person pressed a button under the bot's message — to that bot only; see [Commands and buttons](./commands-buttons) |
 | `contactShared` | a person shared their contact through a contact request button — to that bot only; see [Commands and buttons](./commands-buttons#contact-request) |
 | `botDelegation` | a member allowed, revoked or declined the bot acting on their behalf — to that bot only; see [Authorization](./auth#on-behalf-of-a-member) |
@@ -125,7 +127,7 @@ The full table of every protocol event, marked with which ones reach bots, is in
 |---|---|---|
 | `HEARTBEAT { lastSeq }` | keeps the connection alive | every `heartbeatIntervalMs` |
 | `TYPING { roomId }` | “bot is typing” in a room | at most once per 3 s per room |
-| `SUBSCRIBE { roomIds }` | subscribes to `typingStart` of these rooms; replaces the previous set | up to 100 rooms |
+| `SUBSCRIBE { roomIds, threads }` | subscribes to `typingStart` of these rooms; `threads [{roomId, rootId}]` — open threads: all their replies, reactions and typing; replaces the previous set | up to 100 rooms, up to 4 threads |
 | `PRESENCE_UPDATE { status }` | presence status (`PRESENCE_STATUS_ONLINE`, `…_IDLE`, `…_DND`, `…_INVISIBLE`) | — |
 
 `TYPING`, `SUBSCRIBE` and `PRESENCE_UPDATE` together: at most 10 in a row and 2 per second; extras are silently dropped. More than 50 frames per second sustained closes the socket with `4008`.
