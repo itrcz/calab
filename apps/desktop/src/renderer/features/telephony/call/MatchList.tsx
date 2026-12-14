@@ -107,7 +107,9 @@ const MatchRow = memo(function MatchRow({
       onMouseMove={onHover && !selected && !m.disabled ? () => onHover(index) : undefined}
       className={cx(
         'flex min-w-0 select-none items-center',
-        phone ? 'h-14 gap-3 px-4 active:bg-hover' : 'h-10 gap-2.5 rounded-[var(--radius-row)] px-2',
+        phone ? 'gap-3 px-4 active:bg-hover' : 'gap-2.5 rounded-[var(--radius-row)] px-2',
+        // The hint («Укажите номер с кодом страны…») wraps: the row grows instead of cutting the example.
+        m.kind === 'number' && m.hint ? (phone ? 'min-h-14 py-2' : 'min-h-10 py-1.5') : phone ? 'h-14' : 'h-10',
         m.disabled ? 'cursor-default' : 'cursor-pointer',
         selected && !phone && 'bg-active',
       )}
@@ -161,8 +163,8 @@ function NumberBody({ m, size, phone }: { m: Extract<CallMatch, { kind: 'number'
         <span className="grid shrink-0 place-items-center rounded-full bg-[var(--color-fill)] text-muted" style={{ width: size, height: size }} aria-hidden>
           <Phone className={phone ? 'size-5' : 'size-3.5'} aria-hidden />
         </span>
-        <span className="min-w-0 flex-1 truncate text-caption text-muted" data-testid="tel-match-no-place">
-          {t('tel.field.noPlace')}
+        <span className={cx('min-w-0 flex-1 text-caption text-muted', m.hint ? '' : 'truncate')} data-testid={m.hint ? 'tel-match-partial' : 'tel-match-no-place'}>
+          {t(m.hint ? 'telc.err.number' : 'tel.field.noPlace')}
         </span>
       </>
     );
@@ -188,5 +190,15 @@ export function SearchCallsRow({ q, onPick }: { q: string; onPick: () => void })
         <span className="min-w-0 flex-1 truncate">{t('tel.field.searchCalls', { q })}</span>
       </button>
     </div>
+  );
+}
+
+/** The refused call's line under the field (role=alert: said once by the screen reader). */
+export function CallErrorLine({ id, text }: { id: string; text: string }): ReactNode {
+  if (!text) return null;
+  return (
+    <p id={id} role="alert" className="px-1 pt-1.5 text-caption text-danger-text" data-testid="tel-call-error">
+      {text}
+    </p>
   );
 }

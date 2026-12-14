@@ -104,11 +104,19 @@ export function placeErrorKey(e: unknown): MessageKey {
 
 /**
  * «Позвонить» a number from the section (a row, the detail, a contact, the dial pad). Returns
- * whether the call was placed (its voice session then connects; the band follows it).
+ * whether the call was placed (its voice session then connects; the band follows it). A refusal
+ * is a toast — or, with `onError`, handed to the caller (the column's «Позвонить» field says it
+ * under itself, ADR-0193); the texts are the same.
  */
-export async function placePersonalCall(target: PersonalTarget): Promise<boolean> {
+export async function placePersonalCall(target: PersonalTarget, onError?: (key: MessageKey) => void): Promise<boolean> {
+  const refuse =
+    onError ??
+    ((key: MessageKey): void => {
+      if (key === 'telc.err.inCall') toast.info(t(key));
+      else toast.error(t(key));
+    });
   if (phoneBusyHere()) {
-    toast.info(t('telc.err.inCall'));
+    refuse('telc.err.inCall');
     return false;
   }
   haptics.impact();
@@ -132,7 +140,7 @@ export async function placePersonalCall(target: PersonalTarget): Promise<boolean
     return true;
   } catch (e) {
     log.warn('sip outbound: place failed', e);
-    toast.error(t(placeErrorKey(e)));
+    refuse(placeErrorKey(e));
     useSipOutbound.setState({ placing: false, name: '' });
     return false;
   }

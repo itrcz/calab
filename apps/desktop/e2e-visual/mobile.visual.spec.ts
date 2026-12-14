@@ -3117,8 +3117,8 @@ async function phoneRecents(page: Page): Promise<void> {
 /**
  * ADR-0193 (CBF-314 R1) on a phone: «Сотрудники» — me first, the numbers and states, a round green
  * call button at the thumb; the very long name (Григорий, no number); a row's long-press menu; the
- * search that doubles as the dialer — «102»: Вера by her number, the contact with it, «Позвонить
- * на 102», «Искать «102» в звонках» last.
+ * search that doubles as the dialer — «102»: Вера by her number, the contact with it (no trunk
+ * row for a short number), «Искать «102» в звонках» last.
  */
 async function phonePeople(page: Page): Promise<void> {
   const root = page.getByTestId('phone-telephony');
@@ -3139,7 +3139,7 @@ async function phonePeople(page: Page): Promise<void> {
   await root.getByTestId('tel-dial-search').fill('102');
   const results = root.getByTestId('tel-dial-results');
   await expect(results.getByTestId('tel-match-person').first()).toContainText('Вера');
-  await expect(results.getByTestId('tel-match-number')).toBeVisible();
+  await expect(results.getByTestId('tel-match-number')).toHaveCount(0);
   await expect(results.getByTestId('tel-match-search-calls')).toContainText('102');
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await checkpoint(page, 'm-tel-search-results');

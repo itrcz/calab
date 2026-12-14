@@ -1,6 +1,6 @@
 import type { SipContact, WorkspaceMember } from '@calaba/protocol';
 import { parseQuery } from '../../../lib/memberSearch';
-import { dialKey, digitsOf, isExtensionLike } from '../../../lib/phoneNumber';
+import { dialKey, digitsOf, isExtensionLike, normalizeContactNumber } from '../../../lib/phoneNumber';
 import { matchMember } from '../../people/memberPickItems';
 import { nameOf } from '../../people/members';
 
@@ -11,21 +11,28 @@ import { nameOf } from '../../people/members';
  *      Calling one is the app's own one-to-one call (ADR-0034), not telephony.
  *   2. «Контакты» — the phone book's search result for the text (by the server), each with its
  *      first number; calling one goes over the trunk (PLACE_CALLS).
- *   3. «Позвонить на <number>» — 3+ digits typed: the trunk call to them; without PLACE_CALLS the
- *      row stays, disabled, saying why.
+ *   3. «Позвонить на <number>» — only for a text the server can dial (`dialableNumber`: E.164, «8…»
+ *      of 11 digits, a 9… mobile of 10): the trunk call; without PLACE_CALLS the row stays,
+ *      disabled, saying why. A short number (2–6 digits) is never offered over the trunk: it is an
+ *      internal number's shape (and 102 / 103 / 112 are emergency numbers outside), the server
+ *      refuses it anyway, and Enter must never ring the city for a mistyped extension. A digit
+ *      text that is not a whole number yet and found nobody says how to type one (disabled).
  * A text with «*» / «#» is a tone string, not a search: nothing is offered. The first enabled row is
  * selected; Enter calls the selected one.
  */
 
 export const MAX_PEOPLE = 5;
 export const MAX_CONTACTS = 4;
-/** Fewest digits that make the text a number to call (an internal number is 2–6 but is a person row). */
+/** Fewest digits that make the text a digit search (the book by number). */
 export const MIN_NUMBER_DIGITS = 3;
+/** The caller ID the client assumes for a 9… mobile without its prefix (the server knows the real one). */
+const ASSUMED_CALLER_ID = '+7';
 
 export type CallMatch =
   | { kind: 'person'; id: string; userId: string; name: string; ext: string; disabled: false }
   | { kind: 'contact'; id: string; contactId: string; name: string; company: string; number: string; disabled: boolean }
-  | { kind: 'number'; id: 'number'; number: string; disabled: boolean };
+  /** `hint`: the digits are not a whole number yet — the row says how to type one (always disabled). */
+  | { kind: 'number'; id: 'number'; number: string; disabled: boolean; hint: boolean };
 
 export interface CallMatches {
   people: CallMatch[];
@@ -39,11 +46,21 @@ export const NO_MATCHES: CallMatches = { people: [], contacts: [], number: null 
 /** A tone string («*21#»): the field calls nothing by it and searches nothing. */
 export const isToneString = (q: string): boolean => /[*#]/.test(q);
 
-/** The text reads as a phone number to call: digits with the usual separators, maybe a leading «+». */
+/** The text reads as digits to search by: digits with the usual separators, maybe a leading «+», 3+ digits. */
 export function numberOfQuery(q: string): string {
   const s = q.trim();
   if (!s || isToneString(s) || !/^\+?[\d\s()\-.]+$/.test(s)) return '';
   return digitsOf(s).length >= MIN_NUMBER_DIGITS ? s : '';
+}
+
+/**
+ * The text as a number the trunk call can take (lib/phoneNumber — the server's normalisation):
+ * the text itself, or '' — a short number, an internal number, a half-typed one.
+ */
+export function dialableNumber(q: string): string {
+  const s = q.trim();
+  if (!numberOfQuery(s)) return '';
+  return normalizeContactNumber(s, ASSUMED_CALLER_ID) ? s : '';
 }
 
 export interface MatchInput {
@@ -95,8 +112,12 @@ export function callMatches({ q, members, me, callable, contacts, place }: Match
     if (out.length >= MAX_CONTACTS) break;
   }
 
-  const n = numberOfQuery(text);
-  return { people, contacts: out, number: n ? { kind: 'number', id: 'number', number: n, disabled: !place } : null };
+  const n = dialableNumber(text);
+  if (n) return { people, contacts: out, number: { kind: 'number', id: 'number', number: n, disabled: !place, hint: false } };
+  // Digits that found nobody and are no whole number yet: how to type one (not for those who may not
+  // call out, not for somebody's internal number — mine, a bot's: that is no half-typed city number).
+  const hint = place && !people.length && !out.length && !!numberOfQuery(text) && !(exactExt && members.some((m) => m.extension === exactExt));
+  return { people, contacts: out, number: hint ? { kind: 'number', id: 'number', number: text, disabled: true, hint: true } : null };
 }
 
 /** The rows in their order: people, contacts, the number. */

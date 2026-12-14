@@ -462,8 +462,8 @@ test('telephony-section', async ({ open, win, mock, shot, theme }) => {
 
 // ADR-0193 «Телефония» (CBF-314 R1): the working column — «Позвонить», «Звонки» · «Сейчас» ·
 // «Сотрудники» · «Контакты», the settings door with its state; the field's matches in three groups
-// («102»: Вера by her internal number, a contact whose number has it, «Позвонить на 102»), the
-// keypad popover beside the column; «Сотрудники» (me first, number pills, states; a search with
+// («102»: Вера by her internal number first, a contact whose number has it — no trunk row for a
+// short number), the keypad popover beside the column, a refused call's line under the field; «Сотрудники» (me first, number pills, states; a search with
 // nothing found); Вера without PLACE_CALLS — the number row is off. Light: the field and the list.
 test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
   await open();
@@ -484,7 +484,9 @@ test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
   const matches = win.getByTestId('tel-call-matches');
   await expect(matches.getByTestId('tel-match-person').first()).toContainText('Вера');
   await expect(matches.getByTestId('tel-match-contact').first()).toBeVisible();
-  await expect(matches.getByTestId('tel-match-number')).toContainText('102');
+  // 102 is Вера's internal number (and an emergency number outside): no trunk row for it.
+  await expect(matches.getByTestId('tel-match-number')).toHaveCount(0);
+  await expect(matches.getByTestId('tel-match-person').first()).toHaveAttribute('data-selected', 'true');
   await checkpoint(shot, 'telephony-call-field');
   if (DARK(theme)) {
     await win.getByTestId('tel-keypad-open').click();
@@ -493,6 +495,13 @@ test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
     await expect(field).toHaveValue('1025');
     await checkpoint(shot, 'telephony-keypad');
     await win.keyboard.press('Escape');
+    // A refused call (the hour's limit) says why under the field for 5 s, not in a toast.
+    await field.fill('+7 999 000-04-29');
+    await expect(win.getByTestId('tel-call-matches').getByTestId('tel-match-number')).toBeVisible();
+    await win.keyboard.press('Enter');
+    await expect(win.getByTestId('tel-call-error')).toContainText('Слишком много звонков');
+    await expect(win.getByTestId('tel-call-popover')).toHaveCount(0);
+    await checkpoint(shot, 'telephony-call-field-error');
   }
   await field.fill('');
   await win.keyboard.press('Escape');

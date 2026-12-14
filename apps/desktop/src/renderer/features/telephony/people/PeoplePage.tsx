@@ -86,8 +86,8 @@ export function PeopleList({ ws, phone, q = '', header }: { ws: string; phone: b
 }
 
 const HeaderSlot = ({ context }: { context?: { header: ReactNode } }): ReactNode => <>{context?.header}</>;
-// The phone's FAB «Набор» floats over the list's end: the last row stays above it (56 + 32).
-const PhoneFooter = (): ReactNode => <div className="h-[88px]" />;
+// The phone's «Сотрудники» has no FAB (PhoneTelephony): a little air under the last row.
+const PhoneFooter = (): ReactNode => <div className="h-4" />;
 const DesktopFooter = (): ReactNode => <div className="h-3" />;
 
 const SectionHeader = memo(function SectionHeader({ name, phone }: { name: string; phone: boolean }): ReactNode {

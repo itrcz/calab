@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { SipContactPhoneSchema, SipContactSchema, UserSchema, WorkspaceMemberSchema, WorkspaceRole, type WorkspaceMember } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
-import { callMatches, enterPick, firstEnabled, flatMatches, moveSelection, numberOfQuery, type MatchInput } from './callMatches';
+import { callMatches, dialableNumber, enterPick, firstEnabled, flatMatches, moveSelection, numberOfQuery, type MatchInput } from './callMatches';
 
 const member = (id: string, displayName: string, extension = '', extra: { bot?: boolean; guest?: boolean } = {}): WorkspaceMember =>
   create(WorkspaceMemberSchema, {
@@ -50,19 +50,39 @@ describe('the «Позвонить» field matches (CBF-314 C1)', () => {
     expect(callMatches(input('гость')).people).toEqual([]);
   });
 
-  it('an internal number typed exactly puts its person first', () => {
+  it('an internal number typed exactly: its person only, never a trunk row (Enter calls the colleague)', () => {
     const m = callMatches(input('102'));
     expect(m.people[0]).toMatchObject({ userId: 'vera', ext: '102' });
-    // 3 digits are a number to call too, after the person.
-    expect(flatMatches(m).at(-1)).toMatchObject({ kind: 'number', number: '102' });
+    expect(m.number).toBeNull();
+    const flat = flatMatches(m);
+    expect(enterPick(flat, firstEnabled(flat))).toMatchObject({ kind: 'person', userId: 'vera' });
+    // my own number, a bot's: nobody to call, still no trunk row and no hint
+    expect(callMatches(input('100')).number).toBeNull();
+    expect(callMatches(input('200')).number).toBeNull();
+  });
+
+  it('short numbers (2–6 digits, 112 / 103) never ring the trunk: a hint how to type a whole number, disabled', () => {
+    for (const q of ['112', '103', '105', '0611', '123456']) {
+      const m = callMatches(input(q, { contacts: [] }));
+      expect(m.number).toMatchObject({ kind: 'number', hint: true, disabled: true });
+      expect(firstEnabled(flatMatches(m))).toBe(-1);
+      expect(enterPick(flatMatches(m), 0)).toBeNull();
+    }
+    // without PLACE_CALLS there is nothing to explain
+    expect(callMatches(input('112', { contacts: [], place: false })).number).toBeNull();
+    // a half-typed long number found a contact: the contact, no hint
+    expect(callMatches(input('8 916 123')).number).toBeNull();
   });
 
   it('a phone number: matching contacts by digits (8 = +7), then «Позвонить на …»; Enter takes the first', () => {
-    const m = callMatches(input('8 916 123'));
+    const m = callMatches(input('8 916 123-45-67'));
     expect(m.contacts).toEqual([expect.objectContaining({ contactId: 'c1', number: '+79161234567', disabled: false })]);
-    expect(m.number).toMatchObject({ kind: 'number', number: '8 916 123', disabled: false });
+    expect(m.number).toMatchObject({ kind: 'number', number: '8 916 123-45-67', disabled: false, hint: false });
     const flat = flatMatches(m);
     expect(enterPick(flat, firstEnabled(flat))).toMatchObject({ kind: 'contact' });
+    // a number nobody has: the trunk row is first and Enter calls it
+    const n = flatMatches(callMatches(input('+7 903 555-01-42')));
+    expect(enterPick(n, firstEnabled(n))).toMatchObject({ kind: 'number', number: '+7 903 555-01-42' });
   });
 
   it('«*» / «#» search nothing', () => {
@@ -71,7 +91,7 @@ describe('the «Позвонить» field matches (CBF-314 C1)', () => {
   });
 
   it('without PLACE_CALLS: colleagues still call; contacts and the number are there but disabled — Enter skips them', () => {
-    const m = callMatches(input('+7 495 765', { place: false }));
+    const m = callMatches(input('+7 495 765-43-21', { place: false }));
     expect(m.contacts[0]).toMatchObject({ contactId: 'c2', disabled: true });
     expect(m.number).toMatchObject({ disabled: true });
     const flat = flatMatches(m);
@@ -89,10 +109,18 @@ describe('the «Позвонить» field matches (CBF-314 C1)', () => {
     expect(moveSelection(flat, 0, -1)).toBe(1);
   });
 
-  it('a number to call: digits and separators, 3+ digits', () => {
+  it('a digit search: digits and separators, 3+ digits', () => {
     expect(numberOfQuery('+7 (916) 123-45-67')).toBe('+7 (916) 123-45-67');
     expect(numberOfQuery('12')).toBe('');
     expect(numberOfQuery('борис 101')).toBe('');
     expect(numberOfQuery('*101')).toBe('');
+  });
+
+  it('a number the trunk can dial: what the server normalises, nothing short', () => {
+    expect(dialableNumber('+7 (916) 123-45-67')).toBe('+7 (916) 123-45-67');
+    expect(dialableNumber('8 916 123-45-67')).toBe('8 916 123-45-67');
+    expect(dialableNumber('916 123-45-67')).toBe('916 123-45-67');
+    expect(dialableNumber('+44 20 7946 0958')).toBe('+44 20 7946 0958');
+    for (const q of ['102', '112', '123456', '1234567', '8 916 123', '+7 916', '*21#']) expect(dialableNumber(q)).toBe('');
   });
 });

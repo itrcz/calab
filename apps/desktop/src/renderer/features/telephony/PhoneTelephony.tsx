@@ -3,11 +3,10 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Bar } from '../../components/Bar';
 import { CreateButton } from '../../components/CreateButton';
 import { HeaderIcon } from '../../components/PhoneHeader';
-import { CountBadge, IconButton, Segmented, cx } from '../../components/ui';
+import { IconButton, Segmented, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { haptics } from '../../lib/haptics';
 import { openTab } from '../../services/phoneNav';
-import { useSipJournal } from '../../stores/sipJournal';
 import { usePersonalCallOn } from '../../stores/sipOutbound';
 import { useTelContacts } from '../../stores/telContacts';
 import { useTelephonyUi, type Segment } from '../../stores/telephonyUi';
@@ -29,7 +28,7 @@ import { pushTelSettings } from './settings/pages';
  * station's settings list) and «＋» (a new contact), the segments «Звонки | Сотрудники | Контакты»,
  * under them the search that doubles as the dialer (call/PhoneDialSearch: colleagues, contacts,
  * «Позвонить на …» over the list, «Искать в звонках» last); «Звонки» — the chips «Все» ·
- * «Пропущенные N» and the funnel (a centred card with the rest; the set filters as chips) over the
+ * «Пропущенные» and the funnel (a centred card with the rest; the set filters as chips) over the
  * journal; «Сотрудники» — everyone with the internal number and the state, a round green call
  * button at the thumb; «Контакты» — the book with its own search. The FAB «Набор» stays at the
  * thumb. Before telephony is connected the root is the empty state with its one action.
@@ -95,7 +94,8 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
           {segment === 'people' ? <PeopleList ws={workspaceId} phone /> : <JournalList ws={workspaceId} phone header={<CallsChips ws={workspaceId} onFilters={() => setFilters(true)} />} />}
         </PhoneDialSearch>
       )}
-      <DialFab ws={workspaceId} />
+      {/* «Сотрудники»: the green call buttons are the column under the thumb — the FAB would sit on them. */}
+      {segment === 'people' ? null : <DialFab ws={workspaceId} />}
       <FilterCard ws={workspaceId} open={filters} onClose={() => setFilters(false)} />
       <ImportDialog ws={workspaceId} />
     </section>
@@ -103,13 +103,14 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
 }
 
 /**
- * «Звонки»' chips (they scroll with the list): «Все» · «Пропущенные N» (one of them, the missed count
- * on it) and the funnel at the right end; under them the set filters as removable chips.
+ * «Звонки»' chips (they scroll with the list): «Все» · «Пропущенные» (one of them) and the funnel at
+ * the right end; under them the set filters as removable chips. No count on «Пропущенные»: the
+ * journal on screen marks the missed calls seen, so a count there would only flash — the tab's
+ * badge (and the desktop's «Звонки» row) carries it, ADR-0193.
  */
 function CallsChips({ ws, onFilters }: { ws: string; onFilters: () => void }): ReactNode {
   const segment = useTelephonyUi((s) => s.filter.segment);
-  const missed = useSipJournal((s) => s.missed[ws] ?? 0);
-  const chip = (v: Segment, label: string, count = 0): ReactNode => (
+  const chip = (v: Segment, label: string): ReactNode => (
     <button
       type="button"
       role="radio"
@@ -125,7 +126,6 @@ function CallsChips({ ws, onFilters }: { ws: string; onFilters: () => void }): R
       data-testid={`tel-chip-seg-${v}`}
     >
       {label}
-      {count ? <CountBadge count={count} aria-hidden /> : null}
     </button>
   );
   return (
@@ -133,7 +133,7 @@ function CallsChips({ ws, onFilters }: { ws: string; onFilters: () => void }): R
       <div className="flex items-center gap-2 pb-2 pl-3 pr-1.5">
         <div role="radiogroup" aria-label={t('tel.seg.label')} className="flex min-w-0 items-center gap-2">
           {chip('all', t('tel.seg.all'))}
-          {chip('missed', t('tel.seg.missed'), missed)}
+          {chip('missed', t('tel.seg.missed'))}
         </div>
         <span className="flex-1" />
         <FilterButton onOpen={onFilters} />

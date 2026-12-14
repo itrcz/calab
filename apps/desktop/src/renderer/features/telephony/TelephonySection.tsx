@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft } from 'lucide-react';
-import { memo, useEffect, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, type ReactNode } from 'react';
+import type { ListSipActiveCallsResponse } from '@calaba/protocol';
 import { CreateButton } from '../../components/CreateButton';
 import { ResizeHandle } from '../../components/ResizeHandle';
 import { CountBadge, cx } from '../../components/ui';
@@ -8,14 +9,16 @@ import { plural, t, useLocale } from '../../i18n';
 import { api } from '../../lib/api/endpoints';
 import { activeCallsKey } from '../../lib/sipPbx';
 import { useMediaQuery } from '../../lib/useMediaQuery';
+import { useSession } from '../../stores/session';
 import { useSipJournal } from '../../stores/sipJournal';
 import { sectionPage, useTelephonyUi, type TelPage } from '../../stores/telephonyUi';
 import { MEMBERS_COLUMN_MIN, useUi } from '../../stores/ui';
 import { ColumnHeader, ColumnTitle, GROUP_LABEL, ROW_HOVER, ROW_SELECTED } from '../shell/ColumnHeader';
 import { showMode } from '../shell/sectionNav';
-import { useMayManageTelephony, useTelephonyConnected, useTelephonyVisible } from './access';
+import { useMayManageTelephony, useMayReadAll, useTelephonyConnected, useTelephonyVisible } from './access';
 import { CallField } from './call/CallField';
 import { CallDetailPanel } from './CallDetail';
+import { liveCount } from './liveCount';
 import { ContactFormModal } from './contacts/ContactForm';
 import { editContact } from './contacts/data';
 import { ImportDialog } from './contacts/ImportDialog';
@@ -163,12 +166,16 @@ const NavRow = memo(function NavRow({ def, workspaceId, active }: { def: TelPage
 });
 
 /**
- * The grey count of «Сейчас» (a live call is not an alarm): the length of GET …/sip/calls
- * (MANAGE_INTEGRATIONS), re-read on SIP_CALLS_CHANGED (services/dispatch, coalesced) — only while
- * the section is open (this row is mounted only then). A leaf: the column does not re-render.
+ * The grey count of «Сейчас» (a live call is not an alarm): GET …/sip/calls (MANAGE_INTEGRATIONS),
+ * re-read on SIP_CALLS_CHANGED (services/dispatch, coalesced) — only while the section is open
+ * (this row is mounted only then) — counted as the page shows them (liveCount: without
+ * VIEW_JOURNALS only my calls). A leaf: the column does not re-render.
  */
 function LiveCount({ workspaceId }: { workspaceId: string }): ReactNode {
-  const n = useQuery({ queryKey: activeCallsKey(workspaceId), queryFn: ({ signal }) => api.sip.activeCalls(workspaceId, signal), select: (d) => d.calls.length }).data ?? 0;
+  const me = useSession((s) => s.me?.user?.id ?? '');
+  const all = useMayReadAll(workspaceId);
+  const select = useCallback((d: ListSipActiveCallsResponse) => liveCount(d.calls, me, all, Date.now()), [me, all]);
+  const n = useQuery({ queryKey: activeCallsKey(workspaceId), queryFn: ({ signal }) => api.sip.activeCalls(workspaceId, signal), select }).data ?? 0;
   if (!n) return null;
   return <CountBadge count={n} tone="neutral" aria-label={plural('tel.liveCount', n)} data-testid="tel-live-count" />;
 }

@@ -4,13 +4,12 @@ import * as Popover from '../../../components/radix/popover';
 import { BarContext, IconButton, Input, cx } from '../../../components/ui';
 import { t, useLocale } from '../../../i18n';
 import { cleanPastedNumber } from '../../../lib/phoneNumber';
-import { usePersonalCallOn } from '../../../stores/sipOutbound';
 import { useTelephonyUi } from '../../../stores/telephonyUi';
 import { popoverBox } from '../../shell/menu';
 import { enterPick, firstEnabled, moveSelection, type CallMatch } from './callMatches';
 import { KeypadPopover } from './KeypadPopover';
-import { MatchList } from './MatchList';
-import { callMatch, useCallMatches } from './matchesData';
+import { CallErrorLine, MatchList } from './MatchList';
+import { callMatch, useCallBusy, useCallError, useCallMatches } from './matchesData';
 
 /** The last focus request served (stores/telephonyUi `callFocus.n`). */
 let focusTaken = 0;
@@ -21,8 +20,9 @@ const pendingFocus = (): boolean => useTelephonyUi.getState().callFocus.n > focu
  * an outside number → the matches in a popover under the field (the column's width + 80 px):
  * «Сотрудники», «Контакты», «Позвонить на …». The first row is selected, ↑/↓ move, Enter calls,
  * Esc closes and empties; a pasted «Тел.: 8 (916)…» is cleaned to the number. ⌨ in the field opens
- * the keypad popover, which types into the same field. While I am on a phone call the field is off
- * («Вы уже на звонке»). The text lives here: typing re-renders the field and the matches only —
+ * the keypad popover, which types into the same field. While I am on a call (phone or the app's
+ * one-to-one) the field is off («Вы уже на звонке»). A refused call says why under the field for
+ * 5 s (the dial pad's texts). The text lives here: typing re-renders the field and the matches only —
  * not the column (the nav rows are memo).
  */
 export function CallField({ ws }: { ws: string }): ReactNode {
@@ -32,8 +32,9 @@ export function CallField({ ws }: { ws: string }): ReactNode {
   const [focused, setFocused] = useState(false);
   const [keypad, setKeypad] = useState(false);
   const input = useRef<HTMLInputElement | null>(null);
-  const inCall = usePersonalCallOn();
+  const inCall = useCallBusy();
   const { matches, flat } = useCallMatches(ws, raw);
+  const { error, show: showError, clear: clearError } = useCallError();
 
   // The selection goes back to the first callable row whenever the rows change.
   const rowsKey = flat.map((m) => `${m.id}${m.disabled ? '-' : ''}`).join('|');
@@ -63,13 +64,14 @@ export function CallField({ ws }: { ws: string }): ReactNode {
 
   const pick = useCallback(
     (m: CallMatch): void => {
-      void callMatch(ws, m).then((ok) => {
+      clearError();
+      void callMatch(ws, m, showError).then((ok) => {
         if (!ok) return;
         clear();
         input.current?.blur();
       });
     },
-    [ws, clear],
+    [ws, clear, clearError, showError],
   );
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
@@ -105,7 +107,8 @@ export function CallField({ ws }: { ws: string }): ReactNode {
   const onPlus = useCallback(() => setRaw((r) => (r === '' || r === '0' ? '+' : r)), []);
 
   const text = raw.trim();
-  const open = !!text && (focused || keypad) && !inCall;
+  // A refusal's line under the field is not covered by the matches: typing brings them back.
+  const open = !!text && (focused || keypad) && !inCall && !error;
   const listId = 'tel-call-matches';
   return (
     <div className="shrink-0 px-2 pb-1.5" data-testid="tel-call-field-box">
@@ -134,7 +137,10 @@ export function CallField({ ws }: { ws: string }): ReactNode {
                     type="search"
                     value={inCall ? '' : raw}
                     disabled={inCall}
-                    onChange={(e) => setRaw(e.target.value)}
+                    onChange={(e) => {
+                      setRaw(e.target.value);
+                      if (error) clearError();
+                    }}
                     onKeyDown={onKeyDown}
                     onPaste={onPaste}
                     onFocus={() => setFocused(true)}
@@ -147,6 +153,7 @@ export function CallField({ ws }: { ws: string }): ReactNode {
                     aria-controls={listId}
                     aria-autocomplete="list"
                     aria-activedescendant={open && sel >= 0 ? `${listId}-${sel}` : undefined}
+                    aria-describedby={error ? 'tel-call-error' : undefined}
                     autoComplete="off"
                     spellCheck={false}
                     className="pr-8 [&::-webkit-search-cancel-button]:hidden"
@@ -176,7 +183,12 @@ export function CallField({ ws }: { ws: string }): ReactNode {
             align="start"
             sideOffset={4}
             collisionPadding={12}
-            className={cx(popoverBox, 'max-h-[min(360px,var(--radix-popover-content-available-height))] w-[calc(var(--radix-popper-anchor-width)+96px)] overflow-y-auto')}
+            // With the keypad open beside the column the matches keep to the field's width: they must not run under it.
+            className={cx(
+              popoverBox,
+              'max-h-[min(360px,var(--radix-popover-content-available-height))] overflow-y-auto',
+              keypad ? 'w-[var(--radix-popper-anchor-width)]' : 'w-[calc(var(--radix-popper-anchor-width)+96px)]',
+            )}
             onOpenAutoFocus={(e) => e.preventDefault()}
             onCloseAutoFocus={(e) => e.preventDefault()}
             onInteractOutside={(e) => e.preventDefault()}
@@ -187,6 +199,7 @@ export function CallField({ ws }: { ws: string }): ReactNode {
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
+      <CallErrorLine id="tel-call-error" text={error} />
     </div>
   );
 }
