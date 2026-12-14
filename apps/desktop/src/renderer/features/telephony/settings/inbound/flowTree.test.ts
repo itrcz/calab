@@ -148,6 +148,13 @@ describe('«Входящие звонки» tree (CBF-314 C6)', () => {
     expect(f.warningCount).toBe(2);
   });
 
+  it('a group whose numbers all lost their people warns as empty (CBF-314 R5 «Снять номер»)', () => {
+    const left = group('left', 'Ушли', ['e-left']);
+    const half = group('half', 'Половина', ['e-left', 'e-anna']);
+    expect(node(buildFlow({ entry: to(SipRouteKind.GROUP, 'left'), exts, groups: [left], menus: [] }).entry).warnings).toEqual([{ code: 'emptyGroup' }]);
+    expect(node(buildFlow({ entry: to(SipRouteKind.GROUP, 'half'), exts, groups: [half], menus: [] }).entry).warnings).toEqual([]);
+  });
+
   it('the schedule off: no off-hours branch; on: a line — a menu is a reference, never a second tree', () => {
     const weekend = menu('weekend', 'Выходные', [['1', to(SipRouteKind.GROUP, 'sales')]]);
     const sales = group('sales', 'Отдел продаж', ['e-anna']);

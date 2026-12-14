@@ -10,7 +10,7 @@ class ApiError extends Error {
     super(message);
   }
 }
-import { bulkPlan, bulkSummary, nextFree, retryPeople, runBulk, suggestStart, type BulkRow } from './bulkPlan';
+import { bulkPlan, bulkSummary, nextFree, retryPeople, runBulk, suggestStart, takenNumbers, withUnsent, type BulkRow } from './bulkPlan';
 
 const P = (userId: string, departmentId = ''): { userId: string; departmentId: string } => ({ userId, departmentId });
 const nums = (rows: BulkRow[]): string[] => rows.map((r) => `${r.userId}:${r.number}${r.problem ? `!${r.problem}` : ''}`);
@@ -60,6 +60,32 @@ describe('bulkPlan — «Раздать номера…» (CBF-314 R5)', () => {
 
   it('a retry plans only the failed people', () => {
     expect(nums(bulkPlan({ people: [P('a'), P('b'), P('c')], taken: ['100'], start: '100', only: new Set(['c']) }))).toEqual(['c:101']);
+  });
+
+  it('a «Начать с» already past the free numbers: everyone «нет свободного номера», nothing sent', () => {
+    expect(nums(bulkPlan({ people: [P('a'), P('b')], taken: ['999999'], start: '999999' }))).toEqual(['a:!exhausted', 'b:!exhausted']);
+  });
+
+  it('fills the gaps between taken numbers, never a taken one', () => {
+    const rows = bulkPlan({ people: [P('a'), P('b'), P('c'), P('d')], taken: ['101', '102', '104', '106', '107'], start: '101' });
+    expect(nums(rows)).toEqual(['a:103', 'b:105', 'c:108', 'd:109']);
+  });
+
+  it('bots’, unassigned and groups’ numbers count as taken, as do the members’ own', () => {
+    const taken = takenNumbers([{ number: '100' }, { number: '101' }, { number: '' }], ['102', '', '100']);
+    expect([...taken].sort()).toEqual(['100', '101', '102']);
+    expect(nums(bulkPlan({ people: [P('a')], taken, start: '100' }))).toEqual(['a:103']);
+  });
+
+  it('deterministic: the same input — the same plan, in the people’s order', () => {
+    const input = { people: [P('z'), P('a'), P('m')], taken: ['201'], start: '200' };
+    expect(nums(bulkPlan(input))).toEqual(['z:200', 'a:202', 'm:203']);
+    expect(bulkPlan(input)).toEqual(bulkPlan(input));
+  });
+
+  it('a typed number ahead of the cursor is skipped by the people planned before it', () => {
+    const overrides = new Map([['c', '101']]);
+    expect(nums(bulkPlan({ people: [P('a'), P('b'), P('c')], taken: [], start: '100', overrides }))).toEqual(['a:100', 'b:102', 'c:101']);
   });
 
   it('suggests the number after the highest three-digit one', () => {
@@ -134,6 +160,31 @@ describe('runBulk — sequential, bounded, partial failures (CBF-314 R5)', () =>
     expect(sent).toBe(1);
     expect(out.map((o) => (o.ok ? 'ok' : o.reason))).toEqual(['other', 'notSent', 'notSent']);
     expect([...retryPeople(out)]).toEqual(['u0', 'u1', 'u2']);
+  });
+
+  it('an abort mid-request keeps that answer; the rows never reached are «not sent» and retried', async () => {
+    const c = clock();
+    const ctl = new AbortController();
+    const list = rows('101', '102', '103');
+    const out = await runBulk(
+      list,
+      async () => {
+        ctl.abort();
+        await Promise.resolve();
+      },
+      { gapMs: 120, signal: ctl.signal, describe: () => '', now: c.now, sleep: c.sleep },
+    );
+    expect(out.map((o) => o.ok)).toEqual([true]);
+    const all = withUnsent(list, out);
+    expect(all.map((o) => (o.ok ? 'ok' : o.reason))).toEqual(['ok', 'notSent', 'notSent']);
+    expect(bulkSummary(all)).toEqual({ done: 1, failed: 2 });
+    expect([...retryPeople(all)]).toEqual(['u1', 'u2']);
+  });
+
+  it('a network error stops the run like a rate limit (the rest not sent)', async () => {
+    const c = clock();
+    const out = await runBulk(rows('101', '102'), () => Promise.reject(new TypeError('Failed to fetch')), { gapMs: 0, describe: () => 'Нет сети', now: c.now, sleep: c.sleep });
+    expect(out.map((o) => (o.ok ? 'ok' : o.reason))).toEqual(['other', 'notSent']);
   });
 
   it('an abort stops before the next request', async () => {

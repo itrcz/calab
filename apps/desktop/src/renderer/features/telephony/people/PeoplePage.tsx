@@ -1,6 +1,6 @@
 import type { Department } from '@calaba/protocol';
 import { Hash, Search, SearchX } from 'lucide-react';
-import { memo, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Virtuoso } from 'react-virtuoso';
 import { Bar } from '../../../components/Bar';
 import { Button, Input, cx } from '../../../components/ui';
@@ -84,6 +84,8 @@ export function PeopleList({ ws, phone, q = '', header }: { ws: string; phone: b
   const key = useWorkspaces((s) => peopleKey(s.byId[ws]?.members));
   const departments = useWorkspaces((s) => s.byId[ws]?.departments ?? NO_DEPARTMENTS);
   const admin = useMayEditNumbers(ws);
+  // A row left in edit does not reopen (and grab the focus) on the next visit.
+  useEffect(() => () => useTelephonyUi.getState().editExt(null), []);
   // Nobody has a number yet: the administrator's hint over the list (a boolean — flips once).
   const noNumbers = useWorkspaces((s) => admin && !Object.values(s.byId[ws]?.members ?? {}).some((m) => !!m.extension));
   const items = useMemo(

@@ -254,6 +254,7 @@ export const deTelephony = {
   'tel.num.unassign': 'Nummer entziehen',
   'tel.num.unassignTitle': '{number} entziehen?',
   'tel.num.unassignUsed': 'Die Nummer wird verwendet in: {places}. Solange sie niemand hat, kommen Anrufe dort nicht an. Sie bleibt unter «Nummern ohne Person und Bots».',
+  'tel.num.unassignText': 'Die Nummer bleibt unter «Nummern ohne Person und Bots» — sie kann jemand anderem gegeben werden.',
   'tel.num.placeGroup': 'Gruppe «{name}»',
   'tel.num.placeMenu': 'Menü «{name}»',
   'tel.num.hint': 'Vergeben Sie Kurznummern — über sie werden Anrufe weitergeleitet und aus dem Sprachmenü gewählt',

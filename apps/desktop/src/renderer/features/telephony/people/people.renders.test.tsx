@@ -24,13 +24,27 @@ vi.mock('../../../components/Avatar', () => ({
 }));
 let listRenders = 0;
 vi.mock('react-virtuoso', () => ({
-  Virtuoso: ({ data, itemContent, computeItemKey }: { data: unknown[]; itemContent: (i: number, it: unknown) => ReactNode; computeItemKey: (i: number, it: unknown) => string }) => {
+  Virtuoso: ({
+    data,
+    itemContent,
+    computeItemKey,
+    components,
+    context,
+  }: {
+    data: unknown[];
+    itemContent: (i: number, it: unknown) => ReactNode;
+    computeItemKey: (i: number, it: unknown) => string;
+    components?: { Footer?: (p: { context?: unknown }) => ReactNode };
+    context?: unknown;
+  }) => {
     listRenders += 1;
+    const Footer = components?.Footer;
     return (
       <div>
         {data.map((it, i) => (
           <div key={computeItemKey(i, it)}>{itemContent(i, it)}</div>
         ))}
+        {Footer ? <Footer context={context} /> : null}
       </div>
     );
   },
@@ -40,10 +54,15 @@ vi.mock('../../../lib/sounds', () => ({ playSound: () => undefined }));
 // CBF-314 R5: the administrator's list (MANAGE_INTEGRATIONS — the role math is access.ts's own
 // tests'); the numbers list of the spare block answers empty without the network.
 let admin = false;
+let listRequests = 0;
 vi.mock('../access', async (orig) => ({ ...(await orig<typeof import('../access')>()), useMayManageTelephony: () => admin }));
 vi.mock('../../../lib/api/endpoints', async (orig) => {
   const m = await orig<typeof import('../../../lib/api/endpoints')>();
-  return { ...m, api: { ...m.api, sip: { ...m.api.sip, extensions: () => Promise.resolve({ extensions: [] }) } } };
+  return { ...m, api: { ...m.api, sip: { ...m.api.sip, extensions: () => {
+        listRequests += 1;
+        return Promise.resolve({ extensions: [] });
+      },
+    }, } };
 });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -109,6 +128,7 @@ beforeEach(() => {
   listRenders = 0;
   commits = 0;
   admin = false;
+  listRequests = 0;
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -142,6 +162,26 @@ describe('«Сотрудники»: re-renders (CBF-314 R1)', () => {
 });
 
 describe('«Сотрудники» of the administrator: re-renders (CBF-314 R5)', () => {
+  it('a non-administrator: no number buttons, no «⋯», no spare block, no numbers request', async () => {
+    await mount();
+    expect(document.querySelectorAll('button[data-testid="tel-person-ext"]').length).toBe(0);
+    expect(document.querySelector('[data-testid="tel-person-more"]')).toBeNull();
+    expect(document.querySelector('[data-testid="tel-spare"]')).toBeNull();
+    expect(listRequests).toBe(0);
+  });
+
+  it('the administrator: the numbers list is read once for the page, not per row', async () => {
+    admin = true;
+    await mount();
+    expect(document.querySelectorAll('button[data-testid="tel-person-ext"]').length).toBe(PEOPLE.length + 1);
+    expect(listRequests).toBe(1);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    expect(document.querySelector('[data-testid="tel-spare"]')).not.toBeNull();
+    expect(listRequests).toBe(1);
+  });
+
   it('a number edited in a row re-renders that row (and the one it left), not the list', async () => {
     admin = true;
     await mount();

@@ -254,6 +254,7 @@ export const esTelephony = {
   'tel.num.unassign': 'Quitar el número',
   'tel.num.unassignTitle': '¿Quitar {number}?',
   'tel.num.unassignUsed': 'El número se usa en: {places}. Mientras nadie lo tenga, las llamadas allí no llegarán. Queda en «Números sin persona y bots».',
+  'tel.num.unassignText': 'El número queda en «Números sin persona y bots»: se puede asignar a otra persona.',
   'tel.num.placeGroup': 'grupo «{name}»',
   'tel.num.placeMenu': 'menú «{name}»',
   'tel.num.hint': 'Asigne números cortos a sus compañeros: con ellos se transfieren llamadas y se marcan desde el menú de voz',

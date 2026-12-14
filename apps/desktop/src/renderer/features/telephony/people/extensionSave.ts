@@ -52,7 +52,7 @@ const targets = (r: SipRouteTarget | undefined, extId: string): boolean => r?.ki
 
 /**
  * Where a number is used — the groups it rings in and the menus whose key or «no key» lead to it
- * (from the lists already loaded): unassigning it asks first when there are any.
+ * (from the lists already loaded): the unassign question names them.
  */
 export function extUses(extId: string, groups: readonly SipGroup[], menus: readonly SipIvrMenu[]): string[] {
   const out: string[] = [];

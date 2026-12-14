@@ -170,7 +170,8 @@ export function buildFlow(input: FlowInput): Flow {
       count++;
     };
     const members = [...g.members].sort((a, b) => a.position - b.position).map((x) => x.extensionId);
-    if (members.length === 0) warn({ code: 'emptyGroup' });
+    // Nobody rings when no member's number has a person (CBF-314 R5: «Снять номер» leaves it unassigned).
+    if (!members.some((id) => !!exts.get(id)?.userId)) warn({ code: 'emptyGroup' });
     const fallback = g.fallbackEnabled ? { sec: g.fallbackSec, to: link(g.onFail, depth + 1, warn, 'fallback') } : null;
     stack.pop();
     return { kind: 'group', id: g.id, key, depth, name: g.name, number: g.extension?.number ?? '', roundRobin: g.strategy === SipGroupStrategy.ROUND_ROBIN, members, fallback, warnings };

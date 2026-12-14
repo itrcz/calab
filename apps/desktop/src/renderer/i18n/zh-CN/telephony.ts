@@ -254,6 +254,7 @@ export const zhTelephony = {
   'tel.num.unassign': '收回号码',
   'tel.num.unassignTitle': '收回 {number}？',
   'tel.num.unassignUsed': '该号码用于：{places}。在无人持有期间，那里的来电将无法接通。号码保留在“无人使用的号码和机器人”中。',
+  'tel.num.unassignText': '号码保留在“无人使用的号码和机器人”中，可以再分配给其他人。',
   'tel.num.placeGroup': '组“{name}”',
   'tel.num.placeMenu': '菜单“{name}”',
   'tel.num.hint': '为同事分配短号——转接通话和从语音菜单拨号都靠它',

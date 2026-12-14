@@ -1,7 +1,7 @@
 import type { Department } from '@calaba/protocol';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
-import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Checkbox, Input, Modal, Segmented, Spinner, cx } from '../../../components/ui';
 import { plural, t, useLocale, type MessageKey } from '../../../i18n';
 import { describeError } from '../../../lib/api/errors';
@@ -10,10 +10,11 @@ import { cleanNumber, extensionsKey } from '../../../lib/sipPbx';
 import { reportPlanError } from '../../../services/plan';
 import { useSession } from '../../../stores/session';
 import { useTelephonyUi } from '../../../stores/telephonyUi';
+import { toast } from '../../../stores/toasts';
 import { useWorkspaces } from '../../../stores/workspaces';
 import { ALL_MEMBERS, groupByDepartment } from '../../people/departments';
 import { nameOf } from '../../people/members';
-import { bulkPlan, bulkSummary, retryPeople, runBulk, suggestStart, type BulkFail, type BulkOutcome, type BulkPerson, type BulkRow } from './bulkPlan';
+import { bulkPlan, bulkSummary, retryPeople, runBulk, suggestStart, takenNumbers, withUnsent, type BulkFail, type BulkOutcome, type BulkPerson, type BulkRow } from './bulkPlan';
 import { refreshNumbers } from './ExtensionEdit';
 import { peopleItems } from './peopleList';
 
@@ -33,6 +34,8 @@ const NO_DEPARTMENTS: Department[] = [];
 /** Mounted with «Сотрудники» for the administrator: the dialog while stores/telephonyUi `bulk` is on. */
 export function BulkHost({ ws }: { ws: string }): ReactNode {
   const open = useTelephonyUi((s) => s.bulk);
+  // «Сотрудники» left (another page, section or workspace): the dialog does not wait to reopen there.
+  useEffect(() => () => useTelephonyUi.getState().openBulk(false), []);
   return open ? <BulkDialog ws={ws} /> : null;
 }
 
@@ -46,7 +49,8 @@ function BulkDialog({ ws }: { ws: string }): ReactNode {
   const me = useSession((s) => s.me?.user?.id ?? '');
   const members = useWorkspaces((s) => s.byId[ws]?.members);
   const departments = useWorkspaces((s) => s.byId[ws]?.departments ?? NO_DEPARTMENTS);
-  const q = useQuery({ queryKey: extensionsKey(ws), queryFn: () => api.sip.extensions(ws) });
+  // The preview skips the numbers as the server has them now, not as cached a minute ago.
+  const q = useQuery({ queryKey: extensionsKey(ws), queryFn: () => api.sip.extensions(ws), refetchOnMount: 'always' });
   const [run, setRun] = useState<Run | null>(null);
   // The preview: «Начать с» (null — the suggested one), «Кому», the typed numbers, a retry's people.
   const [startAt, setStartAt] = useState<string | null>(null);
@@ -55,6 +59,16 @@ function BulkDialog({ ws }: { ws: string }): ReactNode {
   const [overrides, setOverrides] = useState<ReadonlyMap<string, string>>(new Map());
   const [only, setOnly] = useState<ReadonlySet<string> | null>(null);
   const abort = useRef<AbortController | null>(null);
+  // The dialog is gone (closed mid-run, or «Сотрудники» left): a run stops before its next request
+  // and says what it did in a toast — the rows it reached are given for real.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      abort.current?.abort();
+    };
+  }, []);
   const close = (): void => {
     abort.current?.abort();
     useTelephonyUi.getState().openBulk(false);
@@ -78,13 +92,11 @@ function BulkDialog({ ws }: { ws: string }): ReactNode {
     }
     return { people: out, sections: secs.filter((s) => s.id !== ALL_MEMBERS).map((s) => ({ id: s.id, name: s.name })), names: nm };
   }, [members, departments, locale, me]);
-  const taken = useMemo(() => {
-    const s = new Set<string>();
-    for (const e of q.data?.extensions ?? []) s.add(e.number);
-    for (const m of Object.values(members ?? {})) if (m.extension) s.add(m.extension);
-    return s;
-  }, [q.data, members]);
-  const start = startAt ?? suggestStart(taken);
+  const taken = useMemo(() => takenNumbers(q.data?.extensions ?? [], Object.values(members ?? {}).map((m) => m.extension)), [q.data, members]);
+  // The suggested «Начать с» is fixed once the list is read: numbers given meanwhile (a bot, another
+  // admin) are skipped by the plan, but the start does not jump under the administrator's eyes.
+  if (startAt === null && q.data) setStartAt(suggestStart(taken));
+  const start = startAt ?? '';
   const pool = useMemo(() => (only ? people.filter((p) => only.has(p.userId)) : people), [people, only]);
   const chosen = useMemo(() => (scope === 'depts' ? new Set(sections.map((s) => s.id).filter((id) => !off.has(id))) : null), [scope, sections, off]);
   const rows = useMemo(() => bulkPlan({ people: pool, taken, start, departments: chosen, overrides }), [pool, taken, start, chosen, overrides]);
@@ -104,7 +116,7 @@ function BulkDialog({ ws }: { ws: string }): ReactNode {
     abort.current = ctl;
     let planShown = false;
     setRun({ rows: list, outcomes: list.map(() => undefined), finished: false });
-    await runBulk(list, (r) => api.sip.createExtension(ws, { number: r.number, userId: r.userId }), {
+    const out = await runBulk(list, (r) => api.sip.createExtension(ws, { number: r.number, userId: r.userId }), {
       gapMs: GAP_MS,
       signal: ctl.signal,
       describe: (e) => {
@@ -121,7 +133,14 @@ function BulkDialog({ ws }: { ws: string }): ReactNode {
         }),
     });
     refreshNumbers(ws, qc);
-    if (!ctl.signal.aborted) setRun((p) => (p ? { ...p, finished: true } : p));
+    if (gone.current) {
+      // Closed mid-run: nothing on screen any more to say how far it got.
+      const s = bulkSummary(withUnsent(list, out));
+      if (out.length) toast.info(t('tel.num.result', { done: s.done, failed: s.failed }));
+      return;
+    }
+    // Finished, or «Остановить»: the rows it never reached are «не отправлен» (and go into the retry).
+    setRun((p) => (p ? { ...p, outcomes: withUnsent(p.rows, p.outcomes), finished: true } : p));
   };
 
   const done = run ? sent(run) : [];

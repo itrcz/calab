@@ -1,4 +1,3 @@
-
 /**
  * «Раздать номера…» (CBF-314 C4, R5) — pure, tested: who gets which internal number, and how the
  * sequential run reports. There is no batch request on the server (one `POST …/sip/extensions` per
@@ -172,6 +171,22 @@ export async function runBulk(rows: readonly BulkRow[], send: (r: BulkRow) => Pr
     o.onResult?.(res, i);
   }
   return out;
+}
+
+/**
+ * Every row of a run with its outcome: a row the run never reached (stopped, or the dialog closed)
+ * is «notSent» — it counts as not given and goes into the retry.
+ */
+export function withUnsent(rows: readonly BulkRow[], outcomes: ReadonlyArray<BulkOutcome | undefined>): BulkOutcome[] {
+  return rows.map((r, i) => outcomes[i] ?? { userId: r.userId, number: r.number, ok: false, reason: 'notSent', text: '' });
+}
+
+/** Every number in use, for the plan to skip: the station's list (people, bots, unassigned, groups) and the members' own. */
+export function takenNumbers(extensions: Iterable<{ number: string }>, memberExtensions: Iterable<string>): Set<string> {
+  const s = new Set<string>();
+  for (const e of extensions) if (e.number) s.add(e.number);
+  for (const n of memberExtensions) if (n) s.add(n);
+  return s;
 }
 
 export function bulkSummary(outcomes: readonly BulkOutcome[]): { done: number; failed: number } {

@@ -254,6 +254,7 @@ export const enTelephony = {
   'tel.num.unassign': 'Take the number away',
   'tel.num.unassignTitle': 'Take {number} away?',
   'tel.num.unassignUsed': 'The number is used in: {places}. While nobody has it, calls there go nowhere. It stays under «Numbers without a person, and bots».',
+  'tel.num.unassignText': 'The number stays under «Numbers without a person, and bots» — it can be given to someone else.',
   'tel.num.placeGroup': 'group «{name}»',
   'tel.num.placeMenu': 'menu «{name}»',
   'tel.num.hint': 'Give colleagues short numbers — calls are transferred and dialled from the voice menu by them',

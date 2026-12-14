@@ -258,6 +258,7 @@ export const ruTelephony = {
   'tel.num.unassign': 'Снять номер',
   'tel.num.unassignTitle': 'Снять номер {number}?',
   'tel.num.unassignUsed': 'Номер стоит в: {places}. Пока номер ни у кого, звонки туда не дойдут. Номер останется в «Номера без сотрудника и боты».',
+  'tel.num.unassignText': 'Номер останется в «Номера без сотрудника и боты» — его можно отдать другому.',
   'tel.num.placeGroup': 'группа «{name}»',
   'tel.num.placeMenu': 'меню «{name}»',
   'tel.num.hint': 'Раздайте сотрудникам короткие номера — по ним переводят звонки и звонят из голосового меню',

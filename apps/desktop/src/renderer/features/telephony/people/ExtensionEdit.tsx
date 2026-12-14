@@ -55,8 +55,10 @@ function failed(ws: string, e: unknown): void {
 const mineOf = (list: readonly SipExtension[], userId: string): SipExtension | undefined => list.find((e) => e.userId === userId && e.kind !== SipExtensionKind.GROUP);
 
 /**
- * «Снять номер»: asks first when the number rings in a group or a menu leads to it (the lists the
- * admin's exchange already has, read if not yet); the number stays in the station, unassigned.
+ * «Снять номер» always asks (the menu item, and an emptied field + Enter — too easy to hit by
+ * accident otherwise); when the number rings in a group or a menu leads to it, the question names
+ * those places (the lists the admin's exchange already has, read if not yet). The number stays in
+ * the station, unassigned.
  */
 export async function confirmUnassign(ws: string, qc: QueryClient, ext: Pick<SipExtension, 'id' | 'number'>): Promise<boolean> {
   let places: string[];
@@ -70,13 +72,13 @@ export async function confirmUnassign(ws: string, qc: QueryClient, ext: Pick<Sip
     // The lists did not load: ask anyway, without the places.
     places = [];
   }
-  if (!places.length) return true;
-  return confirmAction(t('tel.num.unassignTitle', { number: ext.number }), t('tel.num.unassignUsed', { places: places.join(', ') }), t('tel.num.unassign'));
+  const text = places.length ? t('tel.num.unassignUsed', { places: places.join(', ') }) : t('tel.num.unassignText');
+  return confirmAction(t('tel.num.unassignTitle', { number: ext.number }), text, t('tel.num.unassign'));
 }
 
 /**
- * Saving a typed number: `POST` a new one, `PATCH` another, empty — unassign (asked first when it
- * is used). A refusal comes back as the line under the field, word for word by its code.
+ * Saving a typed number: `POST` a new one, `PATCH` another, empty — unassign (always asked first).
+ * A refusal comes back as the line under the field, word for word by its code.
  */
 export function useNumberSave(ws: string, userId: string, onSaved: () => void = closeEdit): { save: (value: string) => void; busy: boolean; err: string | null; clear: () => void } {
   const qc = useQueryClient();
@@ -319,7 +321,7 @@ export function useNumberActions(ws: string, userId: string, admin: boolean): Nu
       icon: Pencil,
       run: () =>
         void promptAction(t('tel.num.descTitle', { number }), t('tel.num.descText'), t('pbx.save'), { label: t('pbx.ext.description'), placeholder: t('pbx.ext.descriptionPlaceholder'), maxLength: 64, initial: description }, 'primary').then((v) => {
-          if (v !== null && v !== description) patch({ description: v });
+          if (v !== null && v.trim() !== description) patch({ description: v.trim() });
         }),
     },
     { id: 'noMenu', label: t('tel.num.noMenu'), icon: ListX, checked: blocked, run: () => patch({ externalBlocked: !blocked }) },

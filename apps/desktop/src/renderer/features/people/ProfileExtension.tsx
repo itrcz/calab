@@ -79,8 +79,8 @@ export function ProfileExtension({ workspaceId, userId, extension }: { workspace
 
 /**
  * The administrator's inline edit: digits (2–6), ✓ saves, × or Escape cancels; empty — the person
- * has no number (the number stays in the station, unassigned; asked first when a group or a menu
- * uses it). The same save and the same refusal lines as the row of «Телефония → Сотрудники»
+ * has no number (the number stays in the station, unassigned; always asked first,
+ * naming the groups and menus that use it). The same save and the same refusal lines as the row of «Телефония → Сотрудники»
  * (telephony/people/ExtensionEdit, CBF-314 R5): «Номер 102 уже у: Вера Ким», «2–6 цифр». Saved,
  * the member's WORKSPACE_MEMBER_UPDATE brings the new number back here.
  */
