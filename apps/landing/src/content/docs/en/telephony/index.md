@@ -56,6 +56,8 @@ To send incoming calls into a menu, pick it as the destination in the Incoming c
 
 In the **Call recording** card (Settings tab) turn on recording of incoming and/or outgoing calls. An incoming call is recorded from the moment a person or a bot answers, not while the menu plays; an outgoing recording includes everyone who speaks in the room the call is made from. Files (Ogg/Opus) land on the workspace **Disk** in the `phone_recordings` folder, one subfolder per day, and use the workspace's storage. At first only the owner sees the folder and shares access as needed.
 
+In the call journal a recorded call has a ▶ button and the **Recorded** filter. Only those who can open the recording's file on the Disk see them: without access to the folder (or to the file itself) there is neither the button nor the row in the filter. For bots and the API: the journal row has `hasRecording: true`, and `GET /api/workspaces/{id}/sip/journal?filter=recorded` returns only such calls — by the same access to the file as the recording of the call's detail (`GET …/sip/journal/{cid}` → `recording`).
+
 Warning callers about recording is the admin's job: in the voice menu settings upload a **"Recording notice"** file (same format). It plays to the caller before they are connected to a person, a bot or a group.
 
 ## 7. Transfer calls and watch them
