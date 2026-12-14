@@ -135,7 +135,7 @@ var filesArg = strs("file ids from upload_attachment: your own uploads, not atta
 var wsArg = str("workspace id, when a task key is in several workspaces")
 
 var toolDefs = []tool{
-	{def("find", "Find tasks, messages, rooms, boards or people the bot can see. Returns ids for the other tools.", schema(nil, map[string]any{
+	{def("find", "Find tasks, messages, rooms, boards or people the bot can see. Returns ids for the other tools. Rooms include my DMs (type dm, name = the other person) when no workspace is given.", schema(nil, map[string]any{
 		"q":         str("words; for rooms/boards/people a name part, empty = all"),
 		"kind":      map[string]any{"type": "string", "enum": []string{"tasks", "messages", "rooms", "boards", "people"}, "description": "default: all (people with q)"},
 		"workspace": str("workspace id; default all"),
@@ -217,11 +217,13 @@ var toolDefs = []tool{
 		"lead":      str("lead among assignees; default: kept, else first"),
 	})), assign},
 	// CBF-182: a task's files for the agent; fixing its own comment instead of posting another.
-	{def("get_task_attachment", "A file of a task or its comment: metadata (sha256) and download_url, a signed URL for 10 min: fetch it with curl in a shell, never paste the bytes into the chat. Text (256 KiB) and images (up to 3 MiB, else a preview) also inline. Limits 3 MiB, images 5 MiB; text, xlsx, docx, pptx, pdf, zip, ogg, mp3, wav, m4a, png, jpeg, webp, gif.", schema([]string{"task", "file"}, map[string]any{
+	{def("get_task_attachment", "A file of a task or its comment, or of a room's message (a DM too): metadata (sha256) and download_url, a signed URL for 10 min: fetch it with curl in a shell, never paste the bytes into the chat. Text (256 KiB) and images (up to 3 MiB, else a preview) also inline. Limit 100 MiB; text, xlsx, docx, pptx, pdf, zip, ogg, mp3, wav, m4a, png, jpeg, webp, gif. Give task or room.", schema([]string{"file"}, map[string]any{
 		"task":      taskArg,
 		"workspace": wsArg,
 		"file":      str("file id (from read) or name"),
 		"comment":   str("comment message id; default: the task, its last 100 comments"),
+		"room":      str("room id (instead of task): a file of its message"),
+		"message":   str("room: the message id; default: its last 100 messages"),
 	})), getTaskAttachment},
 	// CBF-187: a local file to a comment or message: upload URL, curl, then files of comment_task / send_message.
 	{def("upload_attachment", "A single-use upload URL (10 min) for one local file up to 3 MiB for a task comment (task) or a room message (room): run the returned curl in a shell, then pass the answer's file id in files of comment_task or send_message.", schema(nil, map[string]any{
@@ -503,6 +505,20 @@ func find(ctx context.Context, c *api, a args) (any, error) {
 					if len(boards) < limit && (strings.Contains(strings.ToLower(b.GetName()), low) || strings.EqualFold(b.GetKey(), q)) {
 						boards = append(boards, compact(map[string]any{"id": b.GetId(), "key": b.GetKey(), "name": b.GetName(), "workspace": ws}))
 					}
+				}
+			}
+		}
+		if wantRooms && a.Workspace == "" && len(rooms) < limit {
+			// DMs belong to no workspace: matched by the other person's name
+			var dms v1.ListDmsResponse
+			if err := c.call(ctx, http.MethodGet, "/api/dms", nil, nil, &dms); err != nil {
+				return nil, err
+			}
+			for _, d := range dms.GetDms() {
+				p := d.GetPeer()
+				if len(rooms) < limit && strings.Contains(strings.ToLower(p.GetDisplayName()), low) {
+					rooms = append(rooms, compact(map[string]any{"id": d.GetRoom().GetId(), "name": p.GetDisplayName(), "type": "dm",
+						"with": p.GetId(), "at": ts(d.GetLastMessageAt())}))
 				}
 			}
 		}

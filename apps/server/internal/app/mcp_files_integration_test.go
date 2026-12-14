@@ -155,11 +155,14 @@ func TestMCPFileLinks(t *testing.T) {
 			t.Fatalf("%s download: %d", c.file, r.status)
 		}
 	}
-	// Over the limit, an unsupported type.
-	if bs, isErr = mcpBotBlocks(t, bt, "get_task_attachment", map[string]any{"task": task.GetKey(), "file": "big.xlsx"}); !isErr ||
-		!strings.Contains(stringOf(bs, 0, "text"), `"error":"file_too_large"`) || !strings.Contains(stringOf(bs, 0, "text"), `"size":3145729`) {
-		t.Fatalf("too large: %v", bs)
+	// Over the upload limit (3 MiB) still downloads (ADR-0158, 2026-12-14; the cap is mcp.MaxDownloadBytes).
+	bs, isErr = mcpBotBlocks(t, bt, "get_task_attachment", map[string]any{"task": task.GetKey(), "file": "big.xlsx"})
+	if m := metaJSON(t, bs); isErr || m["size"] != float64(3<<20+1) || m["download_url"] == nil {
+		t.Fatalf("big: %v %v", isErr, bs)
+	} else if r := fetchURL(t, "GET", m["download_url"].(string), nil, nil); r.status != 200 || len(r.body) != 3<<20+1 || sum(r.body) != m["sha256"] {
+		t.Fatalf("big download: %d %d", r.status, len(r.body))
 	}
+	// An unsupported type.
 	if bs, isErr = mcpBotBlocks(t, bt, "get_task_attachment", map[string]any{"task": task.GetKey(), "file": "demo.mp4"}); !isErr ||
 		!strings.Contains(stringOf(bs, 0, "text"), `"error":"unsupported_file_type"`) {
 		t.Fatalf("unsupported: %v", bs)

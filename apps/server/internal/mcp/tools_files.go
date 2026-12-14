@@ -43,25 +43,38 @@ func textBlock(s string) map[string]any { return map[string]any{"type": "text", 
 // Without a URL (another type, over the limit) an image still gives its preview and a text file
 // its head, with no_download saying why; anything else is refused.
 func getTaskAttachment(ctx context.Context, c *api, a args) (any, error) {
-	if err := errors.Join(need("task", a.Task), need("file", a.File)); err != nil {
+	task, room := strings.TrimSpace(a.Task), strings.TrimSpace(a.Room)
+	if err := need("file", a.File); err != nil {
 		return nil, err
 	}
-	tr, err := taskByRef(ctx, c, a.Task, a.Workspace)
-	if err != nil {
-		return nil, err
+	if (task == "") == (room == "") {
+		return nil, errors.New("give task or room")
 	}
-	f, comment, err := attachmentOf(ctx, c, tr.GetTask(), strings.TrimSpace(a.File), strings.TrimSpace(a.Comment))
-	if err != nil {
-		return nil, err
+	var f *v1.FileMeta
+	var meta map[string]any
+	if task != "" {
+		tr, err := taskByRef(ctx, c, task, a.Workspace)
+		if err != nil {
+			return nil, err
+		}
+		var comment string
+		if f, comment, err = attachmentOf(ctx, c, tr.GetTask(), strings.TrimSpace(a.File), strings.TrimSpace(a.Comment)); err != nil {
+			return nil, err
+		}
+		meta = map[string]any{"task": tr.GetTask().GetKey(), "comment": comment}
+	} else {
+		var msg string
+		var err error
+		if f, msg, err = messageAttachment(ctx, c, room, strings.TrimSpace(a.File), strings.TrimSpace(a.Message), "room "+room, "messages", "; for an older one give message (its id)"); err != nil {
+			return nil, err
+		}
+		meta = map[string]any{"room": room, "message": msg}
 	}
 	mt := fileMime(f.GetMime(), f.GetName())
-	meta := compact(map[string]any{"file": f.GetId(), "name": f.GetName(), "mime": mt, "size": f.GetSize(),
-		"sha256": f.GetSha256(), "task": tr.GetTask().GetKey(), "comment": comment})
+	meta = compact(map[string]any{"file": f.GetId(), "name": f.GetName(), "mime": mt, "size": f.GetSize(),
+		"sha256": f.GetSha256(), "task": meta["task"], "comment": meta["comment"], "room": meta["room"], "message": meta["message"]})
 	kind := fileKind(mt, f.GetName())
-	limit := uint64(MaxFileBytes)
-	if kind == "image" {
-		limit = MaxImageBytes
-	}
+	limit := uint64(MaxDownloadBytes)
 	fileURL := "/api/files/" + seg(f.GetId())
 	// No download URL for a type outside the list or a file over the limit. What the tool gave
 	// before the URLs stays: an image's preview (HEIC and the like too), the head of a text file.
@@ -302,10 +315,18 @@ func attachmentOf(ctx context.Context, c *api, t *v1.Task, file, comment string)
 	if room == "" {
 		return nil, "", errors.New("file " + strconv.Quote(file) + " is not attached to " + t.GetKey())
 	}
+	return messageAttachment(ctx, c, room, file, comment, t.GetKey(), "comments", "; for an older comment give comment (its message id)")
+}
+
+// messageAttachment finds file among the attachments of message msg of room (what names it in
+// errors: a task key or "room <id>"; what its messages are called: comments or messages; hint
+// ends the error of the scan) or, without msg, of its latest messages. It returns the file and
+// the message it was found in.
+func messageAttachment(ctx context.Context, c *api, room, file, msg, what, them, hint string) (*v1.FileMeta, string, error) {
 	var msgs []*v1.Message
-	if comment != "" {
+	if msg != "" {
 		var m v1.Message
-		if err := c.call(ctx, http.MethodGet, "/api/rooms/"+seg(room)+"/messages/"+seg(comment), nil, nil, &m); err != nil {
+		if err := c.call(ctx, http.MethodGet, "/api/rooms/"+seg(room)+"/messages/"+seg(msg), nil, nil, &m); err != nil {
 			return nil, "", err
 		}
 		msgs = []*v1.Message{&m}
@@ -321,10 +342,10 @@ func attachmentOf(ctx context.Context, c *api, t *v1.Task, file, comment string)
 			return f, m.GetId(), err
 		}
 	}
-	if comment != "" {
-		return nil, "", errors.New("file " + strconv.Quote(file) + " is not attached to comment " + comment + " of " + t.GetKey())
+	if msg != "" {
+		return nil, "", errors.New("file " + strconv.Quote(file) + " is not attached to " + strings.TrimSuffix(them, "s") + " " + msg + " of " + what)
 	}
-	return nil, "", errors.New("file " + strconv.Quote(file) + " is not attached to " + t.GetKey() + " or its latest " + strconv.Itoa(commentScan) + " comments; for an older comment give comment (its message id)")
+	return nil, "", errors.New("file " + strconv.Quote(file) + " is not attached to " + what + " or its latest " + strconv.Itoa(commentScan) + " " + them + hint)
 }
 
 // pick is the file with id ref, else the only one named ref (case-insensitive).
