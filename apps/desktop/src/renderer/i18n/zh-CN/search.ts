@@ -4,6 +4,7 @@ import type { DictShape } from '../types';
 /** Simplified Chinese UI strings — unified search (ADR-0062). */
 export const zhSearch: DictShape<typeof ruSearch> = {
   'search.sec.messages': '消息',
+  'search.inThread': '在话题中',
   'search.sec.tasks': '任务',
   'search.sec.comments': '评论',
   'search.sec.events': '日程',

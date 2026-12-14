@@ -112,7 +112,7 @@ export function parseHostActivityMessage(raw: string): HostActivityMessage | nul
  * a task slug is an actual task key (`parseBoardLink`, `[A-Za-z][A-Za-z0-9]{1,5}-[0-9]{1,7}`),
  * `join`/`r` keep the wider invite-code rule, the others take the 36-char uuid form — so a route
  * the web would ignore does not remount the WebView. Returns the canonical path (no trailing
- * slash) or null. Runs in the native JS host too: no URL parsing.
+ * slash; a message link keeps `?thread=<reply>`) or null. Runs in the native JS host too: no URL parsing.
  */
 const TASK_KEY = /^[A-Za-z][A-Za-z0-9]{1,5}-[0-9]{1,7}$/;
 const INVITE_CODE = /^[A-Za-z0-9_-]{4,64}$/;
@@ -121,8 +121,12 @@ const UUID = /^[0-9a-fA-F-]{36}$/;
 const UUID_KINDS = new Set(['b', 'wiki', 'canvas', 'e', 'disk']);
 
 export function hostLinkRoute(path: string): string | null {
-  const msg = /^\/m\/([^/]+)\/([^/]+)\/?$/.exec(path);
-  if (msg?.[1] && msg[2]) return UUID.test(msg[1]) && UUID.test(msg[2]) ? `/m/${msg[1]}/${msg[2]}` : null;
+  // A message; a thread reply's `?thread=<reply>` (ADR-0192 §3) is the one query a route keeps.
+  const msg = /^\/m\/([^/?]+)\/([^/?]+)\/?(?:\?thread=([^&#/]+))?$/.exec(path);
+  if (msg?.[1] && msg[2]) {
+    if (!UUID.test(msg[1]) || !UUID.test(msg[2]) || (msg[3] !== undefined && !UUID.test(msg[3]))) return null;
+    return `/m/${msg[1]}/${msg[2]}${msg[3] ? `?thread=${msg[3]}` : ''}`;
+  }
   const m = /^\/(t|join|r|b|wiki|canvas|e|disk)\/([^/]+)\/?$/.exec(path);
   if (!m?.[1] || !m[2]) return null;
   const ok = m[1] === 't' ? TASK_KEY.test(m[2]) : UUID_KINDS.has(m[1]) ? UUID.test(m[2]) : INVITE_CODE.test(m[2]);

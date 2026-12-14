@@ -341,7 +341,8 @@ export const api = {
     setVoiceMute: (init: { muted: boolean; deafened: boolean }) =>
       call('PUT', '/api/me/voice-mute', VoiceMuteSchema, body(VoiceMuteSchema, init)),
     /** Messages mentioning me in rooms I can view, newest first (cursor `before`, limit ≤ 100). */
-    mentions: (p: { limit?: number; before?: string; workspace_id?: string }, signal?: AbortSignal) =>
+    /** `threads: 1` (ADR-0192, only with READY.threads_enabled): mentions in replies outside the feed too. */
+    mentions: (p: { limit?: number; before?: string; workspace_id?: string; threads?: 1 }, signal?: AbortSignal) =>
       call('GET', `/api/me/mentions${qs(p)}`, ListMessagesResponseSchema, undefined, signal),
     /** My task notices (ADR-0141), newest first, of tasks I see now (cursor `before`, limit ≤ 100). */
     taskNotices: (p: { limit?: number; before?: string; unread?: 1 }, signal?: AbortSignal) =>
@@ -759,13 +760,13 @@ export const api = {
     /** «Прочитали» (ADR-0140): who saw my message and when — the author only. */
     readers: (roomId: string, id: string, signal?: AbortSignal) =>
       call('GET', `/api/rooms/${roomId}/messages/${id}/readers`, ListMessageReadersResponseSchema, undefined, signal),
-    /** Full-text search in one room (newest first, cursor `before`). */
-    searchRoom: (roomId: string, p: { q: string; before?: string; limit?: number }, signal?: AbortSignal) =>
+    /** Full-text search in one room (newest first, cursor `before`); `threads: 1` — thread replies too (ADR-0192). */
+    searchRoom: (roomId: string, p: { q: string; before?: string; limit?: number; threads?: 1 }, signal?: AbortSignal) =>
       call('GET', `/api/rooms/${roomId}/messages${qs(p)}`, ListMessagesResponseSchema, undefined, signal),
     /** Full-text search over every room of a workspace the caller can view. */
     searchWorkspace: (
       workspaceId: string,
-      p: { q: string; room_id?: string; author_id?: string; before?: string; limit?: number },
+      p: { q: string; room_id?: string; author_id?: string; before?: string; limit?: number; threads?: 1 },
       signal?: AbortSignal,
     ) => call('GET', `/api/workspaces/${workspaceId}/messages/search${qs(p)}`, ListMessagesResponseSchema, undefined, signal),
     /** Who reacted with `emoji` (the chip tooltip), paged by `after` = the last user id. */

@@ -49,7 +49,8 @@ export function landingFor(url: string): LinkLanding | null {
   }
   if (isPath(url, '/m/')) {
     const msg = parseMessageLink(url);
-    if (msg) return { kind: 'm', code: `${msg.roomId}/${msg.messageId}`, url };
+    // A thread reply keeps `?thread=` on the way into the app (ADR-0192 §3: calab://m/<room>/<root>?thread=<reply>).
+    if (msg) return { kind: 'm', code: `${msg.roomId}/${msg.messageId}${msg.thread ? `?thread=${msg.thread}` : ''}`, url };
   }
   if (isPath(url, '/wiki/')) {
     const wiki = parseWikiLink(url);

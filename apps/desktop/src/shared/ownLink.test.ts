@@ -37,6 +37,10 @@ const CASES: Array<[string, string[], Want]> = [
   ['https://app.calab.io/join/AbCd_12-x', ['https://app.calab.io'], ['app', 'calab://join/AbCd_12-x']],
   [`https://app.calab.io/b/${ID}`, ['https://app.calab.io'], ['app', `calab://b/${ID}`]],
   [`https://app.calab.io/m/${ID}/${ID}`, ['https://app.calab.io'], ['app', `calab://m/${ID}/${ID}`]],
+  // A thread reply keeps `?thread=` (ADR-0192 §3); any other query, or a broken id, is dropped.
+  [`https://app.calab.io/m/${ID}/${ID}?x=1&thread=${ID.toUpperCase()}`, ['https://app.calab.io'], ['app', `calab://m/${ID}/${ID}?thread=${ID}`]],
+  [`https://app.calab.io/m/${ID}/${ID}?thread=nope`, ['https://app.calab.io'], ['app', `calab://m/${ID}/${ID}`]],
+  [`https://app.calab.io/t/ABC-1?thread=${ID}`, ['https://app.calab.io'], ['app', 'calab://t/ABC-1']],
   [`https://app.calab.io/dm/${ID}`, ['https://app.calab.io'], ['app', `calab://dm/${ID}`]],
   [`https://app.calab.io/e/${ID}`, ['https://app.calab.io'], ['app', `calab://e/${ID}`]],
   [`https://app.calab.io/wiki/${ID}`, ['https://app.calab.io'], ['app', `calab://wiki/${ID}`]],

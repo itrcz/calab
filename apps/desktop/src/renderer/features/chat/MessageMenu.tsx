@@ -26,6 +26,7 @@ import { useChatView } from './chatView';
 import { useChatSelect } from './chatSelect';
 import { composerKey, mayStartThread, useThreadScope } from './thread/scope';
 import { openThread } from '../../services/threads';
+import { copyMessageLink } from '../../services/messageLink';
 import { QUICK_REACTIONS } from './emoji';
 import { canToggleReaction } from './reactionLimit';
 import { mayEditMessage } from './editable';
@@ -134,6 +135,12 @@ export function MessageMenu({ c, own, roomId, workspaceId, perms, image }: { c: 
         {m.content ? (
           <ContextMenu.Item className={menuItem} onSelect={copy}>
             <Copy className="size-4" aria-hidden /> {t('chat.copy')}
+          </ContextMenu.Item>
+        ) : null}
+        {c.status === 'sent' && room && room.type !== RoomType.TASK ? (
+          // /m/<room>/<message>; a thread reply through its thread (ADR-0192 §3, services/messageLink.ts).
+          <ContextMenu.Item className={menuItem} onSelect={() => copyMessageLink(m)} data-testid="message-copy-link">
+            <Link2 className="size-4" aria-hidden /> {t('chat.copyLink')}
           </ContextMenu.Item>
         ) : null}
         {image ? (

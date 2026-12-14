@@ -4,6 +4,7 @@ import type { DictShape } from '../types';
 /** English UI strings — unified search (ADR-0062). */
 export const deSearch: DictShape<typeof ruSearch> = {
   'search.sec.messages': 'Nachrichten',
+  'search.inThread': 'im Thread',
   'search.sec.tasks': 'Aufgaben',
   'search.sec.comments': 'Kommentare',
   'search.sec.events': 'Veranstaltungen',

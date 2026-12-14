@@ -5,6 +5,7 @@ const origin = 'https://calab.example.com';
 const hosts = ['calab.example.com', 'alias.example.ru'];
 const B = '11111111-1111-4111-8111-111111111111';
 const M = '22222222-2222-4222-8222-222222222222';
+const R = '33333333-3333-4333-8333-333333333333';
 const open = (raw: string) => appUrlForLink(raw, origin, hosts);
 
 describe('appUrlForLink', () => {
@@ -22,6 +23,12 @@ describe('appUrlForLink', () => {
     [`calab://b/${B}`, `/b/${B}`],
     [`https://calab.example.com/m/${B}/${M}#x`, `/m/${B}/${M}`],
     [`calab://m/${B}/${M}/`, `/m/${B}/${M}`],
+    // A thread reply (ADR-0192 §3): the reply survives; a broken one leaves the root.
+    [`https://calab.example.com/m/${B}/${M}?thread=${R}`, `/m/${B}/${M}?thread=${R}`],
+    [`https://calab.example.com/m/${B}/${M}?utm=x&thread=${R}#y`, `/m/${B}/${M}?thread=${R}`],
+    [`calab://m/${B}/${M}?thread=${R}`, `/m/${B}/${M}?thread=${R}`],
+    [`https://calab.example.com/m/${B}/${M}?thread=nope`, `/m/${B}/${M}`],
+    [`https://calab.example.com/t/INV-820?thread=${R}`, '/t/INV-820'],
     [`https://calab.example.com/wiki/${B}`, `/wiki/${B}`],
     [`calaba://wiki/${B}`, `/wiki/${B}`],
     [`https://calab.example.com/canvas/${B}`, `/canvas/${B}`],

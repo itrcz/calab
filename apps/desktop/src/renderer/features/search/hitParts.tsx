@@ -129,6 +129,7 @@ export function placeCtx(activeWorkspaceId: string | null): PlaceCtx {
     offset: (ms) => stamp(ms),
     size: (n) => fmt.size(n),
     diskRoot: t('disk.section'),
+    inThread: t('search.inThread'),
   };
 }
 

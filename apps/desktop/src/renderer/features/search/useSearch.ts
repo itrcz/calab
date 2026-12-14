@@ -5,12 +5,18 @@ import { SearchCache } from '../../lib/search/cache';
 import { paramsKey, summaryParams, type SearchParams } from '../../lib/search/query';
 import { debouncedSearch } from '../../lib/search/runner';
 import { log } from '../../lib/log';
+import { useSession } from '../../stores/session';
 
 /** Answers of GET /api/search shared by ⌘K and the results panel (20 requests, 60 s; ADR-0062 §4). */
 export const searchCache = new SearchCache<SearchResponse>(20, 60_000);
 
+/**
+ * One GET /api/search. With READY.threads_enabled the messages and files sections include thread
+ * replies (`threads=1`, ADR-0192 §6: the hit names its root and opens in the thread); without it the
+ * request is the one an older client makes.
+ */
 export function fetchSearch(p: SearchParams, signal: AbortSignal): Promise<SearchResponse> {
-  return api.search(p, signal);
+  return api.search(useSession.getState().threadsEnabled ? { ...p, threads: '1' } : p, signal);
 }
 
 export interface SummaryState {

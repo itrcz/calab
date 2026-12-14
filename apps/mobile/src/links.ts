@@ -10,11 +10,14 @@ import { isAppUrl } from './navigation';
  * Parsed with one strict pattern, not `URL`: React Native's URL is a regex approximation that
  * disagrees with WHATWG parsing (hosts with `@`, ports, backslashes), so the same input must give
  * the same answer in Hermes and in Node tests. Query and fragment are dropped, as `takeDeepLink`
- * reads only `location.pathname`.
+ * reads only `location.pathname` — but a message link's `?thread=<reply>` (ADR-0192 §3), which the
+ * web's `takeDeepLink` reads too.
  */
 
 /** `scheme://authority/path` with an optional `?query` / `#fragment`, nothing before or around. */
-const LINK = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/?#]*)(\/[^?#]*)?(?:[?#].*)?$/s;
+const LINK = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/?#]*)(\/[^?#]*)?(\?[^#]*)?(?:#.*)?$/s;
+/** The `thread=<reply>` of a message link's query (ADR-0192 §3) — the one parameter a route keeps. */
+const THREAD = /(?:^\?|&)thread=([0-9a-fA-F-]{36})(?:&|$)/;
 /** `calab://`, and `calaba://` from before the rename — as on the desktop (main/deeplink.ts). */
 const SCHEMES = new Set(['calab', 'calaba']);
 
@@ -23,10 +26,13 @@ export function appUrlForLink(raw: string, origin: string, hosts: readonly strin
   if (!m?.[1]) return null;
   const scheme = m[1].toLowerCase();
   const authority = m[2] ?? '';
+  const thread = THREAD.exec(m[4] ?? '')?.[1];
+  // A thread reply (`/m/<room>/<root>?thread=<reply>`) keeps its reply; the path alone is the root.
+  const routeOf = (p: string): string | null => (thread && hostLinkRoute(`${p}?thread=${thread}`)) || hostLinkRoute(p);
   const path = m[3] ?? '';
   // calab://t/INV-820: the route kind is the authority of a custom-scheme URL.
-  const route = SCHEMES.has(scheme) ? hostLinkRoute(`/${authority}${path}`)
-    : scheme === 'https' && hosts.includes(authority.toLowerCase()) ? hostLinkRoute(path)
+  const route = SCHEMES.has(scheme) ? routeOf(`/${authority}${path}`)
+    : scheme === 'https' && hosts.includes(authority.toLowerCase()) ? routeOf(path)
       : null;
   return route ? `${origin}${route}` : null;
 }

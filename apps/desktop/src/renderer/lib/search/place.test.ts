@@ -24,6 +24,12 @@ describe('placeLine', () => {
   it('message: room · author · date', () => {
     expect(placeLine(hit({ ref: { case: 'message', value: { messageId: 'm', roomId: 'r1' } } }), ctx)).toBe('#разработка · Борис · 3 окт.');
   });
+  it('a thread reply (ADR-0192 §6): room · в треде · author · date; a file of one too', () => {
+    const c = { ...ctx, inThread: 'в треде' };
+    expect(placeLine(hit({ ref: { case: 'message', value: { messageId: 'm', roomId: 'r1', threadRootId: 'root' } } }), c)).toBe('#разработка · в треде · Борис · 3 окт.');
+    expect(placeLine(hit({ ref: { case: 'file', value: { fileId: 'f', messageId: 'm', roomId: 'r1', size: 12n, threadRootId: 'root' } } }), c)).toBe('#разработка · в треде · 12 Б · 3 окт.');
+    expect(placeLine(hit({ ref: { case: 'message', value: { messageId: 'm', roomId: 'r1' } } }), c)).toBe('#разработка · Борис · 3 окт.');
+  });
   it('DM message: the peer, no workspace', () => {
     expect(placeLine(hit({ workspaceId: '', authorId: 'u2', ref: { case: 'message', value: { messageId: 'm', roomId: 'd1' } } }), ctx)).toBe('Вера · Анна · 3 окт.');
   });

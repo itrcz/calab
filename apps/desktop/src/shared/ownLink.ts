@@ -102,12 +102,21 @@ export function classifyLink(href: string, origins: readonly string[]): LinkClas
   const path = u.pathname;
   if (path === '/') return { kind: 'app', path, deepLink: 'calab://' };
   if (!ROUTES.some((r) => r.test(path))) return { kind: 'own-page', url: u.href };
-  return { kind: 'app', path, deepLink: `calab:/${path}${path.startsWith('/plans') ? planQuery(u) : ''}` };
+  return { kind: 'app', path, deepLink: `calab:/${path}${path.startsWith('/plans') ? planQuery(u) : path.startsWith('/m/') ? threadQuery(u) : ''}` };
 }
 
 /** True when `href` is an http(s) link to one of our origins and a known in-app route. */
 export function isOwnAppLink(href: string, origins: readonly string[]): boolean {
   return classifyLink(href, origins).kind === 'app';
+}
+
+/**
+ * The `?thread=<reply>` of a message link (ADR-0192 §3: the path names the thread's root) survives
+ * the hop into `calab://m/…`; any other query is dropped.
+ */
+function threadQuery(u: URL): string {
+  const v = u.searchParams.get('thread');
+  return v && new RegExp(`^${ID}$`).test(v) ? `?thread=${v.toLowerCase()}` : '';
 }
 
 /** The `?plan=` of a plans link survives the hop into `calab://plans`; any other query is dropped. */

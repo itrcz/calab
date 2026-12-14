@@ -3,7 +3,8 @@ import type { SearchHit } from '@calaba/protocol';
 
 /**
  * The «place» line under a hit (ADR-0062 §4): where and when it is —
- *   message      «#разработка · Борис · 3 окт.»
+ *   message      «#разработка · Борис · 3 окт.» («#разработка · в треде · Борис · 3 окт.» for a reply
+ *                outside the feed, ADR-0192 §6; a file of such a reply too)
  *   comment      «FNG-12 · Название задачи · Борис · 3 окт.»
  *   task         «FNG-12 · Доска»
  *   event        «Пт, 3 окт., 10:00 · #Созвон»
@@ -33,6 +34,8 @@ export interface PlaceCtx {
   size: (bytes: number) => string;
   /** The Disk's name: the place of an item at the root (or under folders hidden from the caller). */
   diskRoot: string;
+  /** «в треде»: the mark of a reply outside the feed (ADR-0192 §6); absent = not shown. */
+  inThread?: string;
 }
 
 export function placeParts(h: SearchHit, c: PlaceCtx): string[] {
@@ -43,7 +46,7 @@ export function placeParts(h: SearchHit, c: PlaceCtx): string[] {
   let parts: string[];
   switch (r.case) {
     case 'message':
-      parts = [c.room(r.value.roomId), who, date];
+      parts = [c.room(r.value.roomId), r.value.threadRootId ? (c.inThread ?? '') : '', who, date];
       break;
     case 'taskComment':
       parts = [r.value.taskKey, r.value.taskTitle, who, date];
@@ -57,7 +60,7 @@ export function placeParts(h: SearchHit, c: PlaceCtx): string[] {
       break;
     }
     case 'file':
-      parts = [c.room(r.value.roomId), r.value.size > 0n ? c.size(Number(r.value.size)) : '', date];
+      parts = [c.room(r.value.roomId), r.value.threadRootId ? (c.inThread ?? '') : '', r.value.size > 0n ? c.size(Number(r.value.size)) : '', date];
       break;
     case 'note':
       parts = [c.room(r.value.roomId), date];

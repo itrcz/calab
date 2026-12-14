@@ -54,6 +54,9 @@ export const ruChat = {
   'chat.replyOpen': 'Показать исходное сообщение',
   'chat.replyDeleted': 'Сообщение удалено',
   'chat.messageGone': 'Сообщение удалено или недоступно',
+  'chat.copyLink': 'Копировать ссылку',
+  'chat.linkCopied': 'Ссылка скопирована',
+  'chat.linkCopyFailed': 'Не удалось скопировать ссылку',
   'chat.rowFailed': 'Сообщение не удалось отобразить',
   'chat.historyStart': 'Начало истории комнаты',
   // plural keys: one object of Intl.PluralRules forms (one/few/many/other), picked by plural()

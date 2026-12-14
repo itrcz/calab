@@ -143,13 +143,30 @@ export function parseBoardLink(input: string): { kind: 'board' | 'task'; id: str
 
 /**
  * Message links (the «задача из сообщения» description, ADR-0042): `https://<server>/m/<room id>/
- * <message id>` and `calab://m/…` — the room opens scrolled to the message.
+ * <message id>` and `calab://m/…` — the room opens scrolled to the message. A thread reply
+ * (ADR-0192 §3) is `/m/<room>/<root>?thread=<reply>` (`thread=<root>`: the whole thread): the path
+ * names the root, so a reader of the path alone lands on the root; `thread` is that reply.
  */
-export function parseMessageLink(input: string): { roomId: string; messageId: string } | null {
+export function parseMessageLink(input: string): { roomId: string; messageId: string; thread?: string } | null {
   const s = input.trim();
   const ID = '([0-9a-fA-F-]{36})';
-  const m = new RegExp(`^${SCHEME}://m/${ID}/${ID}/?$`).exec(s) ?? new RegExp(`^https?://[^/\\s]+/m/${ID}/${ID}/?(?:[?#].*)?$`).exec(s);
-  return m?.[1] && m[2] ? { roomId: m[1].toLowerCase(), messageId: m[2].toLowerCase() } : null;
+  const m =
+    new RegExp(`^${SCHEME}://m/${ID}/${ID}/?(?:\\?thread=${ID})?$`).exec(s) ?? new RegExp(`^https?://[^/\\s]+/m/${ID}/${ID}/?(?:[?#].*)?$`).exec(s);
+  if (!m?.[1] || !m[2]) return null;
+  const out = { roomId: m[1].toLowerCase(), messageId: m[2].toLowerCase() };
+  const thread = m[3] ?? new RegExp(`^[^?#]*\\?(?:[^#]*&)?thread=${ID}(?:[&#]|$)`).exec(s)?.[1];
+  return thread ? { ...out, thread: thread.toLowerCase() } : out;
+}
+
+/**
+ * The shareable link of a message on this server (null: no server known) — the one place the
+ * client builds it, the form of the server's `msglink` (ADR-0192 §3): a reply outside the feed
+ * (`threadRootId` set) goes through its thread, `/m/<room>/<root>?thread=<reply>`.
+ */
+export function messageUrl(roomId: string, messageId: string, threadRootId = ''): string | null {
+  const origin = shareOrigin('');
+  if (!origin) return null;
+  return threadRootId ? `${origin}/m/${roomId}/${threadRootId}?thread=${messageId}` : `${origin}/m/${roomId}/${messageId}`;
 }
 
 /**
@@ -263,7 +280,7 @@ export function handleDeepLink(url: string): void {
   }
   const msg = parseMessageLink(url);
   if (msg) {
-    void import('./messageLink').then((m) => m.openMessageLink(msg.roomId, msg.messageId)).catch(() => undefined);
+    void import('./messageLink').then((m) => m.openMessageLink(msg.roomId, msg.messageId, msg.thread)).catch(() => undefined);
     return;
   }
   const disk = parseDiskLink(url);

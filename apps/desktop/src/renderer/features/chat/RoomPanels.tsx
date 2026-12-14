@@ -1,11 +1,12 @@
 import { RoomType, type Message, type PermissionBits, type Room } from '@calaba/protocol';
 import { ChevronDown, ChevronUp, Hash, NotebookText, Pin, Search, Settings, UserPlus, Volume2 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, CloseButton, IconButton, Spinner, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { api } from '../../lib/api/endpoints';
 import { can, mayInviteMembers } from '../../lib/permissions';
 import { loadPins } from '../../services/chat';
+import { openThread } from '../../services/threads';
 import { useMessages } from '../../stores/messages';
 import { useSession } from '../../stores/session';
 import { useUi } from '../../stores/ui';
@@ -70,11 +71,23 @@ export function PinnedBar({ workspaceId, roomId }: { workspaceId: string; roomId
   );
 }
 
-/** In-room search (docs/09 #39): a strip under the header, ↑/↓ walk through results. */
+/**
+ * In-room search (docs/09 #39): a strip under the header, ↑/↓ walk through results. With threads
+ * (ADR-0192 §6) the room's thread replies are found too: such a hit opens its thread's panel on
+ * the reply instead of scrolling the feed.
+ */
 export function SearchPanel({ roomId }: { roomId: string }): ReactNode {
   const setSearch = useChatView((s) => s.setSearch);
   const setHits = useChatView((s) => s.setSearchHits);
-  const jump = useChatView((s) => s.requestJump);
+  const requestJump = useChatView((s) => s.requestJump);
+  const threads = useSession((s) => s.threadsEnabled);
+  const jump = useCallback(
+    (room: string, m: Message) => {
+      if (m.threadRootId && !m.threadBroadcast) openThread(room, m.threadRootId, m.id);
+      else requestJump(room, m.id);
+    },
+    [requestJump],
+  );
   const [q, setQ] = useState('');
   const [found, setFound] = useState<{ q: string; list: Message[] } | null>(null);
   const [i, setI] = useState(0);
@@ -85,12 +98,12 @@ export function SearchPanel({ roomId }: { roomId: string }): ReactNode {
     if (!needle) return;
     const ctl = new AbortController();
     const timer = window.setTimeout(() => {
-      api.messages.searchRoom(roomId, { q: needle, limit: 50 }, ctl.signal).then(
+      api.messages.searchRoom(roomId, { q: needle, limit: 50, ...(threads ? { threads: 1 as const } : {}) }, ctl.signal).then(
         (r) => {
           setFound({ q: needle, list: r.messages });
           setI(0);
           const first = r.messages[0];
-          if (first) jump(roomId, first.id);
+          if (first) jump(roomId, first);
         },
         () => {
           if (!ctl.signal.aborted) setFound({ q: needle, list: [] });
@@ -101,7 +114,7 @@ export function SearchPanel({ roomId }: { roomId: string }): ReactNode {
       window.clearTimeout(timer);
       ctl.abort();
     };
-  }, [needle, roomId, jump]);
+  }, [needle, roomId, jump, threads]);
   const results = needle && found?.q === needle ? found.list : null;
   const busy = !!needle && found?.q !== needle;
 
@@ -121,7 +134,7 @@ export function SearchPanel({ roomId }: { roomId: string }): ReactNode {
     const v = Math.max(0, Math.min(results.length - 1, next));
     setI(v);
     const m = results[v];
-    if (m) jump(roomId, m.id);
+    if (m) jump(roomId, m);
   };
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') {

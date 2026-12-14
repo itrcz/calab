@@ -4,6 +4,7 @@
  */
 export const ruSearch = {
   'search.sec.messages': 'Сообщения',
+  'search.inThread': 'в треде',
   'search.sec.tasks': 'Задачи',
   'search.sec.comments': 'Комментарии',
   'search.sec.events': 'События',

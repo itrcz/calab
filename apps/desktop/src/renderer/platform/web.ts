@@ -481,8 +481,13 @@ const settings = (): AppSettings => ({ serverUrl: location.origin, updateUrl: ''
  * bar keeps the path while the link card is shown (docs/09 #53, services/linkLanding.ts).
  */
 function takeDeepLink(): Promise<string | null> {
+  // A message (ADR-0042); a thread reply keeps its `?thread=<reply>` (ADR-0192 §3).
   const msg = /^\/m\/([0-9a-fA-F-]{36})\/([0-9a-fA-F-]{36})\/?$/.exec(location.pathname);
-  if (msg?.[1] && msg[2]) return Promise.resolve(`${location.origin}/m/${msg[1]}/${msg[2]}`);
+  if (msg?.[1] && msg[2]) {
+    const thread = new URLSearchParams(location.search).get('thread') ?? '';
+    const q = /^[0-9a-fA-F-]{36}$/.test(thread) ? `?thread=${thread}` : '';
+    return Promise.resolve(`${location.origin}/m/${msg[1]}/${msg[2]}${q}`);
+  }
   // A wiki page (owner 14.10): /wiki/<page id>.
   const wiki = /^\/wiki\/([0-9a-fA-F-]{36})\/?$/.exec(location.pathname);
   if (wiki?.[1]) return Promise.resolve(`${location.origin}/wiki/${wiki[1]}`);

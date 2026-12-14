@@ -56,6 +56,9 @@ export const zhChat: DictShape<typeof enChat> = {
   'chat.replyOpen': '显示原消息',
   'chat.replyDeleted': '消息已删除',
   'chat.messageGone': '消息已删除或不可用',
+  'chat.copyLink': '复制链接',
+  'chat.linkCopied': '链接已复制',
+  'chat.linkCopyFailed': '无法复制链接',
   'chat.rowFailed': '无法显示此消息',
   'chat.historyStart': '房间历史记录开始',
   // plural keys: zh only uses the "other" category

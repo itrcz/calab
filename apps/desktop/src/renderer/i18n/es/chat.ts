@@ -56,6 +56,9 @@ export const esChat: DictShape<typeof enChat> = {
   'chat.replyOpen': 'Mostrar mensaje original',
   'chat.replyDeleted': 'Mensaje eliminado',
   'chat.messageGone': 'Mensaje eliminado o no disponible',
+  'chat.copyLink': 'Copiar enlace',
+  'chat.linkCopied': 'Enlace copiado',
+  'chat.linkCopyFailed': 'No se pudo copiar el enlace',
   'chat.rowFailed': 'No se pudo mostrar este mensaje',
   'chat.historyStart': 'Inicio del historial de la sala',
   // plural keys: one object of Intl.PluralRules forms (one/other for Spanish), picked by plural()

@@ -14,7 +14,7 @@ vi.mock('./wiki', () => ({ openWikiLink }));
 const openDiskLink = vi.hoisted(() => vi.fn());
 vi.mock('./diskLink', () => ({ openDiskLink }));
 
-const { INVITE_EXAMPLE_CODE, diskItemUrl, handleDeepLink, inviteUrl, joinPlaceholder, openOwnLink, ownDiskItemId, ownWikiPageId, parseBoardLink, parseCanvasLink, parseDiskLink, parseDmLink, parseEventLink, parseInviteCode, parseMessageLink, parseRoomInviteCode, parseWikiLink, roomInviteUrl, wikiPageUrl } = await import('./links');
+const { INVITE_EXAMPLE_CODE, diskItemUrl, handleDeepLink, inviteUrl, joinPlaceholder, openOwnLink, ownDiskItemId, ownWikiPageId, parseBoardLink, parseCanvasLink, parseDiskLink, parseDmLink, parseEventLink, parseInviteCode, messageUrl, parseMessageLink, parseRoomInviteCode, parseWikiLink, roomInviteUrl, wikiPageUrl } = await import('./links');
 
 describe('DM links (ADR-0020)', () => {
   const ID = '00000000-0000-7000-8003-000000000021';
@@ -176,6 +176,25 @@ describe('board, task and message links (ADR-0042)', () => {
     expect(parseMessageLink(`https://app.calab.io/m/${B}/${M}`)).toEqual({ roomId: B, messageId: M });
     expect(parseMessageLink(`calab://m/${B}/${M}`)).toEqual({ roomId: B, messageId: M });
     expect(parseMessageLink(`https://app.calab.io/m/${B}`)).toBeNull();
+  });
+  it('a thread reply: /m/<room>/<root>?thread=<reply> (ADR-0192 §3)', () => {
+    const R = '0190a0b0-0000-7000-80c1-0000000000aa';
+    expect(parseMessageLink(`https://app.calab.io/m/${B}/${M}?thread=${R.toUpperCase()}`)).toEqual({ roomId: B, messageId: M, thread: R });
+    expect(parseMessageLink(`https://app.calab.io/m/${B}/${M}/?utm=x&thread=${R}#y`)).toEqual({ roomId: B, messageId: M, thread: R });
+    expect(parseMessageLink(`calab://m/${B}/${M}?thread=${R}`)).toEqual({ roomId: B, messageId: M, thread: R });
+    // A broken reply id: the root, as an older client reads the path.
+    expect(parseMessageLink(`https://app.calab.io/m/${B}/${M}?thread=nope`)).toStrictEqual({ roomId: B, messageId: M });
+    expect(parseMessageLink(`https://app.calab.io/m/${B}/${M}?xthread=${R}`)).toStrictEqual({ roomId: B, messageId: M });
+    expect(parseMessageLink(`calab://m/${B}/${M}?thread=nope`)).toBeNull();
+  });
+  it('messageUrl: the one builder of a message link', () => {
+    session.settings = { serverUrl: 'https://app.calab.io/' };
+    expect(messageUrl(B, M)).toBe(`https://app.calab.io/m/${B}/${M}`);
+    expect(messageUrl(B, 'r1', M)).toBe(`https://app.calab.io/m/${B}/${M}?thread=r1`);
+    const back = parseMessageLink(messageUrl(B, M, B) ?? '');
+    expect(back).toEqual({ roomId: B, messageId: B, thread: M });
+    session.settings = null;
+    expect(messageUrl(B, M)).toBeNull();
   });
 });
 

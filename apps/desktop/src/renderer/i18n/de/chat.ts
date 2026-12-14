@@ -56,6 +56,9 @@ export const deChat: DictShape<typeof ruChat> = {
   'chat.replyOpen': 'Originalnachricht anzeigen',
   'chat.replyDeleted': 'Nachricht gelöscht',
   'chat.messageGone': 'Nachricht gelöscht oder nicht verfügbar',
+  'chat.copyLink': 'Link kopieren',
+  'chat.linkCopied': 'Link kopiert',
+  'chat.linkCopyFailed': 'Link konnte nicht kopiert werden',
   'chat.rowFailed': 'Diese Nachricht konnte nicht angezeigt werden',
   'chat.historyStart': 'Beginn des Raumverlaufs',
   // plural keys: one object of Intl.PluralRules forms (one/other for English), picked by plural()

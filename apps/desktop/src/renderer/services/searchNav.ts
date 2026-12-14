@@ -5,6 +5,7 @@ import { useChatView } from '../features/chat/chatView';
 import { useBoards } from '../stores/boards';
 import { HOME } from '../stores/dms';
 import { useRooms } from '../stores/rooms';
+import { useSession } from '../stores/session';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
 import { loadTask, openTaskAnywhere } from './boards';
@@ -13,6 +14,7 @@ import { WEB_BUILD, openInBrowserTab, taskPath } from '../lib/newTab';
 import { openEventOccurrence } from './calendar';
 import { openCanvasHit } from './canvas';
 import { openDiskHit } from './disk';
+import { openThread } from './threads';
 import { openWikiHit } from './wiki';
 
 /**
@@ -50,6 +52,8 @@ export function openHit(h: SearchHit): void {
   const r = h.ref;
   switch (r.case) {
     case 'message':
+      openMessage(r.value.roomId, r.value.messageId, r.value.threadRootId);
+      return;
     case 'note':
       openMessage(r.value.roomId, r.value.messageId);
       return;
@@ -84,8 +88,13 @@ export function openHit(h: SearchHit): void {
   }
 }
 
-/** A message of any room: a task room's comment opens its task, a DM / notes shelf opens in «Личные». */
-export function openMessage(roomId: string, messageId: string): void {
+/**
+ * A message of any room: a task room's comment opens its task, a DM / notes shelf opens in «Личные».
+ * A reply outside the feed (`threadRootId`, ADR-0192 §6) opens the room with its thread's panel on
+ * it — `openThread`, which leaves the search panel's `seq` alone (the results stay under the thread
+ * and come back when it closes).
+ */
+export function openMessage(roomId: string, messageId: string, threadRootId = ''): void {
   const room = useRooms.getState().byId[roomId];
   if (room?.type === RoomType.TASK) {
     const taskId = useBoards.getState().roomTask[roomId];
@@ -96,6 +105,10 @@ export function openMessage(roomId: string, messageId: string): void {
   }
   if (!room) {
     toast.info(t('chat.messageGone'));
+    return;
+  }
+  if (threadRootId && useSession.getState().threadsEnabled) {
+    openThread(roomId, threadRootId, messageId);
     return;
   }
   const dm = room.type === RoomType.DM || room.type === RoomType.NOTES;
@@ -129,8 +142,9 @@ function isImage(mime: string): boolean {
 }
 
 function openFile(f: SearchFileRef, name: string): void {
-  if (!isImage(f.mime)) {
-    openMessage(f.roomId, f.messageId);
+  // A file of a thread reply: the reply in its thread (the viewer's «Показать в чате» knows the feed only).
+  if (!isImage(f.mime) || f.threadRootId) {
+    openMessage(f.roomId, f.messageId, f.threadRootId);
     return;
   }
   useUi.getState().openDialog({
