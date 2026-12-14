@@ -879,7 +879,7 @@ func (q *Queries) ListArchiveRevokedInvites(ctx context.Context, roomID uuid.UUI
 
 const listArchivedTempRooms = `-- name: ListArchivedTempRooms :many
 SELECT r.id, r.workspace_id, r.type, r.name, r.topic, r.position, r.is_private, r.audio_bitrate_kbps, r.max_stream_preset, r.max_streams, r.created_at, r.archived_at, r.category_id, r.user_limit, r.voice_status, r.camera_limit, r.dm_key, r.allow_recording, r.restricted, r.emoji, r.guest_approval, r.expires_at, r.created_by, r.icon_file_id, r.join_leave_sound_max, r.continuous_recording, r.meeting_autorecord,
-       (SELECT count(*) FROM messages m WHERE m.room_id = r.id AND m.deleted_at IS NULL)::integer AS message_count
+       (SELECT count(*) FROM messages m WHERE m.room_id = r.id AND m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast))::integer AS message_count
 FROM rooms r
 WHERE r.workspace_id = $1::uuid AND r.expires_at IS NOT NULL AND r.archived_at IS NOT NULL
 ORDER BY r.archived_at DESC, r.id
@@ -891,7 +891,8 @@ type ListArchivedTempRoomsRow struct {
 	MessageCount int32
 }
 
-// The archive of temporary rooms, newest first, with their live message count.
+// The archive of temporary rooms, newest first, with their live message count (the feed,
+// ADR-0192: messages_feed_idx).
 func (q *Queries) ListArchivedTempRooms(ctx context.Context, workspaceID uuid.UUID) ([]ListArchivedTempRoomsRow, error) {
 	rows, err := q.db.Query(ctx, listArchivedTempRooms, workspaceID)
 	if err != nil {

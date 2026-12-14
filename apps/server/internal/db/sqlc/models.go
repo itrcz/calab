@@ -1398,6 +1398,8 @@ type Message struct {
 	KeyboardRevision int64
 	ViaBotID         *uuid.UUID
 	Via              *string
+	ThreadRootID     *uuid.UUID
+	ThreadBroadcast  bool
 }
 
 type MessageAttachment struct {
@@ -1423,9 +1425,10 @@ type MessageInteraction struct {
 }
 
 type MessageMention struct {
-	UserID    uuid.UUID
-	MessageID uuid.UUID
-	RoomID    uuid.UUID
+	UserID       uuid.UUID
+	MessageID    uuid.UUID
+	RoomID       uuid.UUID
+	ThreadRootID *uuid.UUID
 }
 
 type MessageReaction struct {
@@ -1433,6 +1436,16 @@ type MessageReaction struct {
 	UserID    uuid.UUID
 	Emoji     string
 	CreatedAt time.Time
+}
+
+type MessageThread struct {
+	RootID       uuid.UUID
+	RoomID       uuid.UUID
+	ReplyCount   int32
+	LastReplyID  uuid.UUID
+	LastReplyAt  time.Time
+	Participants []uuid.UUID
+	RootDeleted  bool
 }
 
 type MetrikaConversion struct {
@@ -2318,6 +2331,16 @@ type TaskSubscriber struct {
 	SeenAt     *time.Time
 	Watcher    bool
 	OpenedAt   *time.Time
+}
+
+type ThreadSubscription struct {
+	UserID     uuid.UUID
+	RootID     uuid.UUID
+	RoomID     uuid.UUID
+	Subscribed bool
+	LastReadID *uuid.UUID
+	Unread     bool
+	Mentioned  bool
 }
 
 type User struct {

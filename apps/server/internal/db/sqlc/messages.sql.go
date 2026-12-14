@@ -193,7 +193,7 @@ func (q *Queries) GetFeatureEpoch(ctx context.Context, name string) (time.Time, 
 }
 
 const getMessage = `-- name: GetMessage :one
-SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via FROM messages WHERE id = $1 AND deleted_at IS NULL
+SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast FROM messages WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetMessage(ctx context.Context, id uuid.UUID) (Message, error) {
@@ -222,6 +222,8 @@ func (q *Queries) GetMessage(ctx context.Context, id uuid.UUID) (Message, error)
 		&i.KeyboardRevision,
 		&i.ViaBotID,
 		&i.Via,
+		&i.ThreadRootID,
+		&i.ThreadBroadcast,
 	)
 	return i, err
 }
@@ -252,7 +254,7 @@ func (q *Queries) GetMessageBotOwner(ctx context.Context, arg GetMessageBotOwner
 }
 
 const getMessageByNonce = `-- name: GetMessageByNonce :one
-SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via FROM messages WHERE author_id = $1 AND nonce = $2
+SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast FROM messages WHERE author_id = $1 AND nonce = $2
 `
 
 type GetMessageByNonceParams struct {
@@ -286,12 +288,14 @@ func (q *Queries) GetMessageByNonce(ctx context.Context, arg GetMessageByNoncePa
 		&i.KeyboardRevision,
 		&i.ViaBotID,
 		&i.Via,
+		&i.ThreadRootID,
+		&i.ThreadBroadcast,
 	)
 	return i, err
 }
 
 const getMessageShared = `-- name: GetMessageShared :one
-SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via FROM messages WHERE id = $1 AND deleted_at IS NULL FOR SHARE
+SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast FROM messages WHERE id = $1 AND deleted_at IS NULL FOR SHARE
 `
 
 // The source of a forward, read under a share lock: what a recording card gets meanwhile (payload,
@@ -322,6 +326,8 @@ func (q *Queries) GetMessageShared(ctx context.Context, id uuid.UUID) (Message, 
 		&i.KeyboardRevision,
 		&i.ViaBotID,
 		&i.Via,
+		&i.ThreadRootID,
+		&i.ThreadBroadcast,
 	)
 	return i, err
 }
@@ -347,7 +353,7 @@ INSERT INTO messages (room_id, author_id, content, sticker_id, embeds_hidden, ki
 VALUES ($1, $2, $3, $4,
     $5, $6, $7,
     $8, $9, $10, $11)
-RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via
+RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast
 `
 
 type InsertForwardedMessageParams struct {
@@ -404,32 +410,39 @@ func (q *Queries) InsertForwardedMessage(ctx context.Context, arg InsertForwarde
 		&i.KeyboardRevision,
 		&i.ViaBotID,
 		&i.Via,
+		&i.ThreadRootID,
+		&i.ThreadBroadcast,
 	)
 	return i, err
 }
 
 const insertMessage = `-- name: InsertMessage :one
-INSERT INTO messages (room_id, author_id, content, reply_to_id, nonce, sticker_id, inline_keyboard, keyboard_revision, via_bot_id, via)
-VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, CASE WHEN $7::jsonb IS NULL THEN 0 ELSE 1 END, $8, $9)
+INSERT INTO messages (room_id, author_id, content, reply_to_id, nonce, sticker_id, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast)
+VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, CASE WHEN $7::jsonb IS NULL THEN 0 ELSE 1 END, $8, $9,
+        $10, $11)
 ON CONFLICT (author_id, nonce) WHERE nonce IS NOT NULL DO NOTHING
-RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via
+RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast
 `
 
 type InsertMessageParams struct {
-	RoomID         uuid.UUID
-	AuthorID       uuid.UUID
-	Content        string
-	ReplyToID      *uuid.UUID
-	Nonce          *string
-	StickerID      *uuid.UUID
-	InlineKeyboard []byte
-	ViaBotID       *uuid.UUID
-	Via            *string
+	RoomID          uuid.UUID
+	AuthorID        uuid.UUID
+	Content         string
+	ReplyToID       *uuid.UUID
+	Nonce           *string
+	StickerID       *uuid.UUID
+	InlineKeyboard  []byte
+	ViaBotID        *uuid.UUID
+	Via             *string
+	ThreadRootID    *uuid.UUID
+	ThreadBroadcast bool
 }
 
 // Idempotent by (author_id, nonce): no row = a message with this nonce already exists.
 // via_bot_id: the bot that wrote it on behalf of its owner, the author (ADR-0106).
 // via: the channel, 'mcp' through the MCP endpoint (ADR-0156); NULL otherwise.
+// thread_root_id / thread_broadcast: a reply in a thread (ADR-0192); the caller holds the root's
+// lock (LockThreadRoot) and updates the aggregate (UpsertThreadOnReply) in the same transaction.
 func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (Message, error) {
 	row := q.db.QueryRow(ctx, insertMessage,
 		arg.RoomID,
@@ -441,6 +454,8 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (M
 		arg.InlineKeyboard,
 		arg.ViaBotID,
 		arg.Via,
+		arg.ThreadRootID,
+		arg.ThreadBroadcast,
 	)
 	var i Message
 	err := row.Scan(
@@ -466,6 +481,8 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (M
 		&i.KeyboardRevision,
 		&i.ViaBotID,
 		&i.Via,
+		&i.ThreadRootID,
+		&i.ThreadBroadcast,
 	)
 	return i, err
 }
@@ -503,7 +520,7 @@ SELECT r.id::uuid AS room_id, lm.id, lm.created_at, lm.author_id,
 FROM unnest($1::uuid[]) AS r(id)
 CROSS JOIN LATERAL (
     SELECT m.id, m.created_at, m.author_id, m.content, m.sticker_id, m.kind, m.payload FROM messages m
-    WHERE m.room_id = r.id AND m.deleted_at IS NULL
+    WHERE m.room_id = r.id AND m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast)
     ORDER BY m.id DESC
     LIMIT 1
 ) lm
@@ -520,8 +537,9 @@ type LastMessagesRow struct {
 	SystemPayload []byte
 }
 
-// Newest live message per room with its list preview (ADR-0073 §5; the same fields and
-// 200-character cut as ListDMs): one backwards index probe per room (LATERAL … LIMIT 1),
+// Newest live message of the feed (ADR-0192) per room with its list preview (ADR-0073 §5; the
+// same fields and 200-character cut as ListDMs): one backwards probe of messages_feed_idx per
+// room (LATERAL … LIMIT 1),
 // independent of history size, plus a primary-key probe for the attachment count and the
 // sticker. Rooms without live messages have no row. system_payload: a system message's card
 // (DmLastMessage.system, ADR-0092), NULL for a user's message.
@@ -603,8 +621,8 @@ func (q *Queries) ListAttachments(ctx context.Context, ids []uuid.UUID) ([]ListA
 }
 
 const listMessagesAfter = `-- name: ListMessagesAfter :many
-SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via FROM messages
-WHERE deleted_at IS NULL
+SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast FROM messages
+WHERE deleted_at IS NULL AND (thread_root_id IS NULL OR thread_broadcast)
   AND (room_id, id) > ($1::uuid, $2::uuid)
   AND (room_id, id) <= ($1::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
 ORDER BY room_id, id
@@ -619,7 +637,7 @@ type ListMessagesAfterParams struct {
 
 // Oldest first. The same plan-proof shape as ListMessagesBefore ("room_id = $1 AND id > $2"
 // walked messages_pkey from the cursor to the newest message of the whole table near a small
-// room's end).
+// room's end). The feed only (ADR-0192), as ListMessagesBefore.
 func (q *Queries) ListMessagesAfter(ctx context.Context, arg ListMessagesAfterParams) ([]Message, error) {
 	rows, err := q.db.Query(ctx, listMessagesAfter, arg.RoomID, arg.After, arg.Lim)
 	if err != nil {
@@ -652,6 +670,8 @@ func (q *Queries) ListMessagesAfter(ctx context.Context, arg ListMessagesAfterPa
 			&i.KeyboardRevision,
 			&i.ViaBotID,
 			&i.Via,
+			&i.ThreadRootID,
+			&i.ThreadBroadcast,
 		); err != nil {
 			return nil, err
 		}
@@ -664,8 +684,8 @@ func (q *Queries) ListMessagesAfter(ctx context.Context, arg ListMessagesAfterPa
 }
 
 const listMessagesBefore = `-- name: ListMessagesBefore :many
-SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via FROM messages
-WHERE deleted_at IS NULL
+SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast FROM messages
+WHERE deleted_at IS NULL AND (thread_root_id IS NULL OR thread_broadcast)
   AND (room_id, id) < ($1::uuid, coalesce($2::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
   AND (room_id, id) > ($1::uuid, coalesce($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid))
 ORDER BY room_id DESC, id DESC
@@ -687,6 +707,7 @@ type ListMessagesBeforeParams struct {
 // plain "room_id = $1 AND id < $2" lets the generic plan walk messages_pkey across all rooms
 // (the start of a small room's history: the whole table). Row comparisons bound the scan to
 // this room's slice of the (room_id, id) index on both ends; no real id equals the nil/max uuid.
+// The feed only (ADR-0192): the predicate of messages_feed_idx, word for word.
 func (q *Queries) ListMessagesBefore(ctx context.Context, arg ListMessagesBeforeParams) ([]Message, error) {
 	rows, err := q.db.Query(ctx, listMessagesBefore,
 		arg.RoomID,
@@ -724,6 +745,8 @@ func (q *Queries) ListMessagesBefore(ctx context.Context, arg ListMessagesBefore
 			&i.KeyboardRevision,
 			&i.ViaBotID,
 			&i.Via,
+			&i.ThreadRootID,
+			&i.ThreadBroadcast,
 		); err != nil {
 			return nil, err
 		}
@@ -736,7 +759,7 @@ func (q *Queries) ListMessagesBefore(ctx context.Context, arg ListMessagesBefore
 }
 
 const listMessagesByIDs = `-- name: ListMessagesByIDs :many
-SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via FROM messages WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id DESC
+SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast FROM messages WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id DESC
 `
 
 // The live messages of ids (a search page, searchq.MessageIDs), newest first; one deleted
@@ -773,6 +796,8 @@ func (q *Queries) ListMessagesByIDs(ctx context.Context, ids []uuid.UUID) ([]Mes
 			&i.KeyboardRevision,
 			&i.ViaBotID,
 			&i.Via,
+			&i.ThreadRootID,
+			&i.ThreadBroadcast,
 		); err != nil {
 			return nil, err
 		}
@@ -825,7 +850,7 @@ func (q *Queries) ListPeerReads(ctx context.Context, arg ListPeerReadsParams) ([
 }
 
 const listPins = `-- name: ListPins :many
-SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via FROM messages
+SELECT id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast FROM messages
 WHERE room_id = $1 AND pinned_at IS NOT NULL AND deleted_at IS NULL
 ORDER BY pinned_at DESC
 LIMIT 50
@@ -863,6 +888,8 @@ func (q *Queries) ListPins(ctx context.Context, roomID uuid.UUID) ([]Message, er
 			&i.KeyboardRevision,
 			&i.ViaBotID,
 			&i.Via,
+			&i.ThreadRootID,
+			&i.ThreadBroadcast,
 		); err != nil {
 			return nil, err
 		}
@@ -1089,11 +1116,12 @@ SELECT b.room_id::uuid AS room_id,
     (SELECT count(*) FROM (
         SELECT 1 FROM messages m
         WHERE m.room_id = b.room_id AND m.id > b.after
-          AND m.deleted_at IS NULL AND m.author_id <> $1::uuid
+          AND m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast) AND m.author_id <> $1::uuid
         LIMIT 999) u)::integer AS unread_count,
     (SELECT count(*) FROM (
         SELECT mm.message_id FROM message_mentions mm
         WHERE mm.user_id = $1::uuid AND mm.room_id = b.room_id AND mm.message_id > b.after
+          AND mm.thread_root_id IS NULL
         UNION
         SELECT e.message_id FROM message_everyone_mentions e
         JOIN messages em ON em.id = e.message_id AND em.author_id <> $1::uuid
@@ -1127,9 +1155,10 @@ type ListReadStatesRow struct {
 // One row per given (visible) room: the read marker (NULL if the user never read the
 // room) and the unread / mention counts after it, both capped at 999. Without a marker
 // the counts start at the user's joining of the workspace (a uuidv7 lower bound from
-// joined_at). Every count is a bounded index-only range scan: messages_live_room_id_idx
-// (room_id, id) INCLUDE (author_id) WHERE deleted_at IS NULL and
-// message_mentions_user_room_idx (user_id, room_id, message_id) — migration 00007.
+// joined_at). Every count is a bounded range scan: index-only over messages_feed_idx
+// (room_id, id) INCLUDE (author_id) WHERE <the feed> (00196 — replies outside the feed never make
+// a room unread, ADR-0192), and message_mentions_user_room_idx (user_id, room_id, message_id,
+// 00007) where mentions inside threads (thread_root_id set) are left out.
 func (q *Queries) ListReadStates(ctx context.Context, arg ListReadStatesParams) ([]ListReadStatesRow, error) {
 	rows, err := q.db.Query(ctx, listReadStates, arg.UserID, arg.RoomIds)
 	if err != nil {
@@ -1212,7 +1241,7 @@ func (q *Queries) LockMessageReactions(ctx context.Context, id uuid.UUID) error 
 const pinMessage = `-- name: PinMessage :one
 UPDATE messages SET pinned_at = now(), pinned_by = $1
 WHERE id = $2 AND deleted_at IS NULL AND pinned_at IS NULL
-RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via
+RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast
 `
 
 type PinMessageParams struct {
@@ -1246,6 +1275,8 @@ func (q *Queries) PinMessage(ctx context.Context, arg PinMessageParams) (Message
 		&i.KeyboardRevision,
 		&i.ViaBotID,
 		&i.Via,
+		&i.ThreadRootID,
+		&i.ThreadBroadcast,
 	)
 	return i, err
 }
@@ -1305,7 +1336,7 @@ func (q *Queries) RemoveReaction(ctx context.Context, arg RemoveReactionParams) 
 
 const setEmbedsHidden = `-- name: SetEmbedsHidden :one
 UPDATE messages SET embeds_hidden = $2 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via
+RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast
 `
 
 type SetEmbedsHiddenParams struct {
@@ -1339,6 +1370,8 @@ func (q *Queries) SetEmbedsHidden(ctx context.Context, arg SetEmbedsHiddenParams
 		&i.KeyboardRevision,
 		&i.ViaBotID,
 		&i.Via,
+		&i.ThreadRootID,
+		&i.ThreadBroadcast,
 	)
 	return i, err
 }
@@ -1395,7 +1428,7 @@ func (q *Queries) TopRoomReads(ctx context.Context, roomID uuid.UUID) ([]TopRoom
 const unpinMessage = `-- name: UnpinMessage :one
 UPDATE messages SET pinned_at = NULL, pinned_by = NULL
 WHERE id = $1 AND deleted_at IS NULL AND pinned_at IS NOT NULL
-RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via
+RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast
 `
 
 func (q *Queries) UnpinMessage(ctx context.Context, id uuid.UUID) (Message, error) {
@@ -1424,6 +1457,8 @@ func (q *Queries) UnpinMessage(ctx context.Context, id uuid.UUID) (Message, erro
 		&i.KeyboardRevision,
 		&i.ViaBotID,
 		&i.Via,
+		&i.ThreadRootID,
+		&i.ThreadBroadcast,
 	)
 	return i, err
 }
@@ -1433,7 +1468,7 @@ UPDATE messages SET content = coalesce($2::text, content), edited_at = now(),
     inline_keyboard = CASE WHEN $3::boolean THEN $4::jsonb ELSE inline_keyboard END,
     keyboard_revision = keyboard_revision + 1
 WHERE id = $1 AND deleted_at IS NULL
-RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via
+RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast
 `
 
 type UpdateMessageContentParams struct {
@@ -1474,6 +1509,8 @@ func (q *Queries) UpdateMessageContent(ctx context.Context, arg UpdateMessageCon
 		&i.KeyboardRevision,
 		&i.ViaBotID,
 		&i.Via,
+		&i.ThreadRootID,
+		&i.ThreadBroadcast,
 	)
 	return i, err
 }

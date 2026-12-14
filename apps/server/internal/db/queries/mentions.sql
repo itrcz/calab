@@ -1,8 +1,9 @@
 -- name: InsertMentions :exec
 -- Direct mentions: only members of the room's workspace, never the author, never a person
--- who blocked the author (a bot, ADR-0031).
-INSERT INTO message_mentions (user_id, message_id, room_id)
-SELECT u, sqlc.arg('message_id')::uuid, sqlc.arg('room_id')::uuid
+-- who blocked the author (a bot, ADR-0031). thread_root_id: set for a reply outside the feed
+-- (ADR-0192) — such a mention lights «Треды», not the room.
+INSERT INTO message_mentions (user_id, message_id, room_id, thread_root_id)
+SELECT u, sqlc.arg('message_id')::uuid, sqlc.arg('room_id')::uuid, sqlc.narg('thread_root_id')::uuid
 FROM unnest(sqlc.arg('user_ids')::uuid[]) AS u
 JOIN workspace_members wm ON wm.user_id = u AND wm.workspace_id = sqlc.arg('workspace_id')::uuid
 WHERE u <> sqlc.arg('author_id')::uuid
@@ -37,10 +38,13 @@ DELETE FROM mention_dismissals WHERE message_id = $1;
 -- name: ListMentions :many
 -- Newest first. Each branch is an index range scan limited to one page; own messages and
 -- deleted ones are excluded (mention rows are removed on delete, the filter is a safety net).
--- Dismissed ones (CBF-155) are skipped inside each branch, so a page stays full.
+-- Dismissed ones (CBF-155) are skipped inside each branch, so a page stays full. The feed only
+-- (ADR-0192): mentions inside a reply outside the feed (thread_root_id set) are left out; such a
+-- reply has no @everyone rows.
 WITH ids AS (
     (SELECT mm.message_id AS id FROM message_mentions mm
      WHERE mm.user_id = sqlc.arg('user_id')::uuid AND mm.room_id = ANY(sqlc.arg('room_ids')::uuid[])
+       AND mm.thread_root_id IS NULL
        AND (sqlc.narg('before')::uuid IS NULL OR mm.message_id < sqlc.narg('before')::uuid)
        AND NOT EXISTS (SELECT 1 FROM mention_dismissals d WHERE d.user_id = sqlc.arg('user_id')::uuid AND d.message_id = mm.message_id)
      ORDER BY mm.message_id DESC LIMIT sqlc.arg('lim'))

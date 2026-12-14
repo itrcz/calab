@@ -332,9 +332,10 @@ ORDER BY expires_at
 LIMIT $1;
 
 -- name: ListArchivedTempRooms :many
--- The archive of temporary rooms, newest first, with their live message count.
+-- The archive of temporary rooms, newest first, with their live message count (the feed,
+-- ADR-0192: messages_feed_idx).
 SELECT sqlc.embed(r),
-       (SELECT count(*) FROM messages m WHERE m.room_id = r.id AND m.deleted_at IS NULL)::integer AS message_count
+       (SELECT count(*) FROM messages m WHERE m.room_id = r.id AND m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast))::integer AS message_count
 FROM rooms r
 WHERE r.workspace_id = sqlc.arg('workspace_id')::uuid AND r.expires_at IS NOT NULL AND r.archived_at IS NOT NULL
 ORDER BY r.archived_at DESC, r.id

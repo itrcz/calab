@@ -782,7 +782,7 @@ func (q *Queries) InsertRecordingSpeech(ctx context.Context, arg InsertRecording
 const insertSystemMessage = `-- name: InsertSystemMessage :one
 INSERT INTO messages (room_id, author_id, content, kind, payload)
 VALUES ($1, $2, '', 'system', $3)
-RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via
+RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast
 `
 
 type InsertSystemMessageParams struct {
@@ -817,6 +817,8 @@ func (q *Queries) InsertSystemMessage(ctx context.Context, arg InsertSystemMessa
 		&i.KeyboardRevision,
 		&i.ViaBotID,
 		&i.Via,
+		&i.ThreadRootID,
+		&i.ThreadBroadcast,
 	)
 	return i, err
 }
@@ -2235,7 +2237,7 @@ func (q *Queries) SetRecordingResult(ctx context.Context, arg SetRecordingResult
 const updateForwardedSystemMessages = `-- name: UpdateForwardedSystemMessages :many
 UPDATE messages SET payload = $2
 WHERE forwarded_from = $1 AND kind = 'system' AND deleted_at IS NULL
-RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via
+RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast
 `
 
 type UpdateForwardedSystemMessagesParams struct {
@@ -2276,6 +2278,8 @@ func (q *Queries) UpdateForwardedSystemMessages(ctx context.Context, arg UpdateF
 			&i.KeyboardRevision,
 			&i.ViaBotID,
 			&i.Via,
+			&i.ThreadRootID,
+			&i.ThreadBroadcast,
 		); err != nil {
 			return nil, err
 		}
@@ -2289,7 +2293,7 @@ func (q *Queries) UpdateForwardedSystemMessages(ctx context.Context, arg UpdateF
 
 const updateSystemMessage = `-- name: UpdateSystemMessage :one
 UPDATE messages SET payload = $2 WHERE id = $1 AND kind = 'system' AND deleted_at IS NULL
-RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via
+RETURNING id, room_id, author_id, content, reply_to_id, nonce, created_at, edited_at, deleted_at, pinned_at, pinned_by, embeds_hidden, kind, payload, sticker_id, forwarded_from, forward_author_id, forward_sent_at, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast
 `
 
 type UpdateSystemMessageParams struct {
@@ -2323,6 +2327,8 @@ func (q *Queries) UpdateSystemMessage(ctx context.Context, arg UpdateSystemMessa
 		&i.KeyboardRevision,
 		&i.ViaBotID,
 		&i.Via,
+		&i.ThreadRootID,
+		&i.ThreadBroadcast,
 	)
 	return i, err
 }

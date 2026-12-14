@@ -34,7 +34,8 @@ SELECT EXISTS (
 -- The user's DMs, most recent activity first: the peer, the read marker, the newest live
 -- message and the unread count (others' live messages after the marker, capped at 999; a
 -- DM never read counts from its start). Every lookup is an index probe per DM
--- (dm_members_user_id_idx, messages_live_room_id_idx). room_id NULL = all DMs. Without
+-- (dm_members_user_id_idx, messages_feed_idx: replies outside the feed (ADR-0192) neither
+-- count nor preview). room_id NULL = all DMs. Without
 -- messages (has_messages false) last_message_* are the room's id and creation time. The
 -- newest message's author, first 200 characters and attachment count are the list preview
 -- (DmSummary.last_message): the client needs no history request per DM. The user's own
@@ -54,7 +55,7 @@ SELECT r.id AS room_id, r.created_at AS room_created_at,
        coalesce(lm.sticker_emoji, '')::text AS last_sticker_emoji,
        (SELECT count(*) FROM (
            SELECT 1 FROM messages m
-           WHERE m.room_id = r.id AND m.deleted_at IS NULL AND m.author_id <> me.user_id
+           WHERE m.room_id = r.id AND m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast) AND m.author_id <> me.user_id
              AND m.id > greatest(coalesce(rs.last_read_message_id, '00000000-0000-0000-0000-000000000000'::uuid),
                                  coalesce(ds.cleared_before, '00000000-0000-0000-0000-000000000000'::uuid))
            LIMIT 999) x)::integer AS unread_count,
@@ -72,7 +73,7 @@ LEFT JOIN LATERAL (
            (SELECT count(*) FROM message_attachments ma WHERE ma.message_id = m.id) AS attachments,
            (SELECT st.emoji FROM stickers st WHERE st.id = m.sticker_id) AS sticker_emoji
     FROM messages m
-    WHERE m.room_id = r.id AND m.deleted_at IS NULL
+    WHERE m.room_id = r.id AND m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast)
       AND m.id > coalesce(ds.cleared_before, '00000000-0000-0000-0000-000000000000'::uuid)
     ORDER BY m.id DESC
     LIMIT 1

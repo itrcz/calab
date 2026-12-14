@@ -2,8 +2,11 @@
 -- Idempotent by (author_id, nonce): no row = a message with this nonce already exists.
 -- via_bot_id: the bot that wrote it on behalf of its owner, the author (ADR-0106).
 -- via: the channel, 'mcp' through the MCP endpoint (ADR-0156); NULL otherwise.
-INSERT INTO messages (room_id, author_id, content, reply_to_id, nonce, sticker_id, inline_keyboard, keyboard_revision, via_bot_id, via)
-VALUES ($1, $2, $3, $4, $5, $6, sqlc.narg('inline_keyboard')::jsonb, CASE WHEN sqlc.narg('inline_keyboard')::jsonb IS NULL THEN 0 ELSE 1 END, sqlc.narg('via_bot_id'), sqlc.narg('via'))
+-- thread_root_id / thread_broadcast: a reply in a thread (ADR-0192); the caller holds the root's
+-- lock (LockThreadRoot) and updates the aggregate (UpsertThreadOnReply) in the same transaction.
+INSERT INTO messages (room_id, author_id, content, reply_to_id, nonce, sticker_id, inline_keyboard, keyboard_revision, via_bot_id, via, thread_root_id, thread_broadcast)
+VALUES ($1, $2, $3, $4, $5, $6, sqlc.narg('inline_keyboard')::jsonb, CASE WHEN sqlc.narg('inline_keyboard')::jsonb IS NULL THEN 0 ELSE 1 END, sqlc.narg('via_bot_id'), sqlc.narg('via'),
+        sqlc.narg('thread_root_id'), sqlc.arg('thread_broadcast'))
 ON CONFLICT (author_id, nonce) WHERE nonce IS NOT NULL DO NOTHING
 RETURNING *;
 
@@ -34,8 +37,9 @@ WHERE b.user_id = sqlc.arg('author_id')
 -- plain "room_id = $1 AND id < $2" lets the generic plan walk messages_pkey across all rooms
 -- (the start of a small room's history: the whole table). Row comparisons bound the scan to
 -- this room's slice of the (room_id, id) index on both ends; no real id equals the nil/max uuid.
+-- The feed only (ADR-0192): the predicate of messages_feed_idx, word for word.
 SELECT * FROM messages
-WHERE deleted_at IS NULL
+WHERE deleted_at IS NULL AND (thread_root_id IS NULL OR thread_broadcast)
   AND (room_id, id) < (sqlc.arg('room_id')::uuid, coalesce(sqlc.narg('before')::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
   AND (room_id, id) > (sqlc.arg('room_id')::uuid, coalesce(sqlc.narg('since')::uuid, '00000000-0000-0000-0000-000000000000'::uuid))
 ORDER BY room_id DESC, id DESC
@@ -44,9 +48,9 @@ LIMIT sqlc.arg('lim');
 -- name: ListMessagesAfter :many
 -- Oldest first. The same plan-proof shape as ListMessagesBefore ("room_id = $1 AND id > $2"
 -- walked messages_pkey from the cursor to the newest message of the whole table near a small
--- room's end).
+-- room's end). The feed only (ADR-0192), as ListMessagesBefore.
 SELECT * FROM messages
-WHERE deleted_at IS NULL
+WHERE deleted_at IS NULL AND (thread_root_id IS NULL OR thread_broadcast)
   AND (room_id, id) > (sqlc.arg('room_id')::uuid, sqlc.arg('after')::uuid)
   AND (room_id, id) <= (sqlc.arg('room_id')::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
 ORDER BY room_id, id
@@ -164,19 +168,21 @@ ORDER BY rs.room_id, rs.seen_message_id DESC;
 -- One row per given (visible) room: the read marker (NULL if the user never read the
 -- room) and the unread / mention counts after it, both capped at 999. Without a marker
 -- the counts start at the user's joining of the workspace (a uuidv7 lower bound from
--- joined_at). Every count is a bounded index-only range scan: messages_live_room_id_idx
--- (room_id, id) INCLUDE (author_id) WHERE deleted_at IS NULL and
--- message_mentions_user_room_idx (user_id, room_id, message_id) — migration 00007.
+-- joined_at). Every count is a bounded range scan: index-only over messages_feed_idx
+-- (room_id, id) INCLUDE (author_id) WHERE <the feed> (00196 — replies outside the feed never make
+-- a room unread, ADR-0192), and message_mentions_user_room_idx (user_id, room_id, message_id,
+-- 00007) where mentions inside threads (thread_root_id set) are left out.
 SELECT b.room_id::uuid AS room_id,
     b.marker AS last_read_message_id,
     (SELECT count(*) FROM (
         SELECT 1 FROM messages m
         WHERE m.room_id = b.room_id AND m.id > b.after
-          AND m.deleted_at IS NULL AND m.author_id <> sqlc.arg('user_id')::uuid
+          AND m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast) AND m.author_id <> sqlc.arg('user_id')::uuid
         LIMIT 999) u)::integer AS unread_count,
     (SELECT count(*) FROM (
         SELECT mm.message_id FROM message_mentions mm
         WHERE mm.user_id = sqlc.arg('user_id')::uuid AND mm.room_id = b.room_id AND mm.message_id > b.after
+          AND mm.thread_root_id IS NULL
         UNION
         SELECT e.message_id FROM message_everyone_mentions e
         JOIN messages em ON em.id = e.message_id AND em.author_id <> sqlc.arg('user_id')::uuid
@@ -195,8 +201,9 @@ FROM (
 ) b;
 
 -- name: LastMessages :many
--- Newest live message per room with its list preview (ADR-0073 §5; the same fields and
--- 200-character cut as ListDMs): one backwards index probe per room (LATERAL … LIMIT 1),
+-- Newest live message of the feed (ADR-0192) per room with its list preview (ADR-0073 §5; the
+-- same fields and 200-character cut as ListDMs): one backwards probe of messages_feed_idx per
+-- room (LATERAL … LIMIT 1),
 -- independent of history size, plus a primary-key probe for the attachment count and the
 -- sticker. Rooms without live messages have no row. system_payload: a system message's card
 -- (DmLastMessage.system, ADR-0092), NULL for a user's message.
@@ -208,7 +215,7 @@ SELECT r.id::uuid AS room_id, lm.id, lm.created_at, lm.author_id,
 FROM unnest(sqlc.arg('room_ids')::uuid[]) AS r(id)
 CROSS JOIN LATERAL (
     SELECT m.id, m.created_at, m.author_id, m.content, m.sticker_id, m.kind, m.payload FROM messages m
-    WHERE m.room_id = r.id AND m.deleted_at IS NULL
+    WHERE m.room_id = r.id AND m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast)
     ORDER BY m.id DESC
     LIMIT 1
 ) lm;

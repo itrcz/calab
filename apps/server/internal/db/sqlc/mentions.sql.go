@@ -142,29 +142,32 @@ func (q *Queries) InsertEveryoneMention(ctx context.Context, arg InsertEveryoneM
 }
 
 const insertMentions = `-- name: InsertMentions :exec
-INSERT INTO message_mentions (user_id, message_id, room_id)
-SELECT u, $1::uuid, $2::uuid
-FROM unnest($3::uuid[]) AS u
-JOIN workspace_members wm ON wm.user_id = u AND wm.workspace_id = $4::uuid
-WHERE u <> $5::uuid
-  AND NOT EXISTS (SELECT 1 FROM bot_blocks bb WHERE bb.user_id = u AND bb.bot_user_id = $5::uuid)
+INSERT INTO message_mentions (user_id, message_id, room_id, thread_root_id)
+SELECT u, $1::uuid, $2::uuid, $3::uuid
+FROM unnest($4::uuid[]) AS u
+JOIN workspace_members wm ON wm.user_id = u AND wm.workspace_id = $5::uuid
+WHERE u <> $6::uuid
+  AND NOT EXISTS (SELECT 1 FROM bot_blocks bb WHERE bb.user_id = u AND bb.bot_user_id = $6::uuid)
 ON CONFLICT DO NOTHING
 `
 
 type InsertMentionsParams struct {
-	MessageID   uuid.UUID
-	RoomID      uuid.UUID
-	UserIds     []uuid.UUID
-	WorkspaceID uuid.UUID
-	AuthorID    uuid.UUID
+	MessageID    uuid.UUID
+	RoomID       uuid.UUID
+	ThreadRootID *uuid.UUID
+	UserIds      []uuid.UUID
+	WorkspaceID  uuid.UUID
+	AuthorID     uuid.UUID
 }
 
 // Direct mentions: only members of the room's workspace, never the author, never a person
-// who blocked the author (a bot, ADR-0031).
+// who blocked the author (a bot, ADR-0031). thread_root_id: set for a reply outside the feed
+// (ADR-0192) — such a mention lights «Треды», not the room.
 func (q *Queries) InsertMentions(ctx context.Context, arg InsertMentionsParams) error {
 	_, err := q.db.Exec(ctx, insertMentions,
 		arg.MessageID,
 		arg.RoomID,
+		arg.ThreadRootID,
 		arg.UserIds,
 		arg.WorkspaceID,
 		arg.AuthorID,
@@ -176,6 +179,7 @@ const listMentions = `-- name: ListMentions :many
 WITH ids AS (
     (SELECT mm.message_id AS id FROM message_mentions mm
      WHERE mm.user_id = $2::uuid AND mm.room_id = ANY($3::uuid[])
+       AND mm.thread_root_id IS NULL
        AND ($4::uuid IS NULL OR mm.message_id < $4::uuid)
        AND NOT EXISTS (SELECT 1 FROM mention_dismissals d WHERE d.user_id = $2::uuid AND d.message_id = mm.message_id)
      ORDER BY mm.message_id DESC LIMIT $1)
@@ -187,7 +191,7 @@ WITH ids AS (
        AND NOT EXISTS (SELECT 1 FROM mention_dismissals d WHERE d.user_id = $2::uuid AND d.message_id = e.message_id)
      ORDER BY e.message_id DESC LIMIT $1)
 )
-SELECT m.id, m.room_id, m.author_id, m.content, m.reply_to_id, m.nonce, m.created_at, m.edited_at, m.deleted_at, m.pinned_at, m.pinned_by, m.embeds_hidden, m.kind, m.payload, m.sticker_id, m.forwarded_from, m.forward_author_id, m.forward_sent_at, m.inline_keyboard, m.keyboard_revision, m.via_bot_id, m.via FROM messages m
+SELECT m.id, m.room_id, m.author_id, m.content, m.reply_to_id, m.nonce, m.created_at, m.edited_at, m.deleted_at, m.pinned_at, m.pinned_by, m.embeds_hidden, m.kind, m.payload, m.sticker_id, m.forwarded_from, m.forward_author_id, m.forward_sent_at, m.inline_keyboard, m.keyboard_revision, m.via_bot_id, m.via, m.thread_root_id, m.thread_broadcast FROM messages m
 JOIN ids ON ids.id = m.id
 WHERE m.deleted_at IS NULL
 ORDER BY m.id DESC
@@ -203,7 +207,9 @@ type ListMentionsParams struct {
 
 // Newest first. Each branch is an index range scan limited to one page; own messages and
 // deleted ones are excluded (mention rows are removed on delete, the filter is a safety net).
-// Dismissed ones (CBF-155) are skipped inside each branch, so a page stays full.
+// Dismissed ones (CBF-155) are skipped inside each branch, so a page stays full. The feed only
+// (ADR-0192): mentions inside a reply outside the feed (thread_root_id set) are left out; such a
+// reply has no @everyone rows.
 func (q *Queries) ListMentions(ctx context.Context, arg ListMentionsParams) ([]Message, error) {
 	rows, err := q.db.Query(ctx, listMentions,
 		arg.Lim,
@@ -241,6 +247,8 @@ func (q *Queries) ListMentions(ctx context.Context, arg ListMentionsParams) ([]M
 			&i.KeyboardRevision,
 			&i.ViaBotID,
 			&i.Via,
+			&i.ThreadRootID,
+			&i.ThreadBroadcast,
 		); err != nil {
 			return nil, err
 		}
