@@ -23,6 +23,7 @@ import { dropFailed, retrySend, setEmbedsHidden, toggleReaction } from '../../se
 import { messageById, useMessages, type ChatMessage, type PendingUpload } from '../../stores/messages';
 import { Ticks } from './ReadReceipts';
 import { useSession } from '../../stores/session';
+import { useDms } from '../../stores/dms';
 import { keepsCardWithoutPreview } from '../../lib/ownBoardLink';
 import { linkOrigins } from '../../services/links';
 import { useUi } from '../../stores/ui';
@@ -242,17 +243,33 @@ function ThreadLine({ m, own, workspaceId, roomId }: { m: Message; own: boolean;
       {m.thread ? (
         <ThreadStrip workspaceId={workspaceId} roomId={roomId} rootId={m.id} thread={m.thread} own={own} />
       ) : (
-        <button
-          type="button"
-          data-testid="thread-broadcast-link"
-          onClick={() => openThread(roomId, m.threadRootId, m.id)}
-          className="mt-0.5 inline-flex items-center gap-1 rounded-[var(--radius-row)] px-1.5 text-caption text-muted hover:text-accent-text focus-visible:text-accent-text"
-        >
-          <MessagesSquare className="size-3.5" aria-hidden />
-          {t('thread.inThread')}
-        </button>
+        <BroadcastLink roomId={roomId} m={m} />
       )}
     </div>
+  );
+}
+
+/**
+ * «Ответ в треде» on a reply also sent to the room. Not for a thread whose root is at or before my
+ * «Удалить чат» mark in a DM (a broadcast forced into my feed, ADR-0192 §4 / S6): that thread is 404
+ * for me, so there is nowhere to go.
+ */
+function BroadcastLink({ roomId, m }: { roomId: string; m: Message }): ReactNode {
+  const rootCleared = useDms((s) => {
+    const mark = s.byRoom[roomId]?.clearedBefore;
+    return !!mark && m.threadRootId <= mark;
+  });
+  if (rootCleared) return null;
+  return (
+    <button
+      type="button"
+      data-testid="thread-broadcast-link"
+      onClick={() => openThread(roomId, m.threadRootId, m.id)}
+      className="mt-0.5 inline-flex items-center gap-1 rounded-[var(--radius-row)] px-1.5 text-caption text-muted hover:text-accent-text focus-visible:text-accent-text"
+    >
+      <MessagesSquare className="size-3.5" aria-hidden />
+      {t('thread.inThread')}
+    </button>
   );
 }
 

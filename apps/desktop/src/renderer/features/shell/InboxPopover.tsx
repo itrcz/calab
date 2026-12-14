@@ -11,18 +11,15 @@ import { fmt, toDate } from '../../lib/format';
 import { systemPreview } from '../../lib/recording';
 import { noticeText } from '../../services/boards';
 import { openTaskOrTab } from '../../services/taskTab';
-import { dismissInboxItem, loadMentions, markReadUpTo, readAllInboxTasks } from '../../services/mentions';
+import { dismissInboxItem, loadMentions, openInboxMention, readAllInboxTasks } from '../../services/mentions';
 import { markPageRead, openWikiLink } from '../../services/wiki';
-import { openThread } from '../../services/threads';
 import { useBoards } from '../../stores/boards';
 import { useInbox } from '../../stores/inbox';
 import { inboxBadgeCount, inboxRows, taskUnread, unreadInboxItems, unreadNoticeCount, unreadWikiCount, type InboxRow, type ThreadMarkers } from '../../stores/inboxUnread';
 import { idAfter, isVoice, useRooms } from '../../stores/rooms';
 import { useSession } from '../../stores/session';
 import { useThreads } from '../../stores/threads';
-import { useUi } from '../../stores/ui';
 import { useMemberName, useWorkspaces } from '../../stores/workspaces';
-import { useChatView } from '../chat/chatView';
 import { usePreviewText } from '../chat/mentionText';
 import { popoverBox } from './menu';
 
@@ -216,7 +213,6 @@ const InboxItem = memo(function InboxItem({ m }: { m: Message }): ReactNode {
   // Re-renders on nickname changes of mentioned people only.
   const preview = usePreviewText(wsId, m.content);
   const text = systemPreview(m) || preview || t('chat.attachment');
-  const openRoom = useUi((s) => s.openRoom);
   const dismiss = useCallback(() => void dismissInboxItem({ m }), [m]);
   if (!room) return null;
   const Icon = isVoice(room) ? Volume2 : Hash;
@@ -226,18 +222,8 @@ const InboxItem = memo(function InboxItem({ m }: { m: Message }): ReactNode {
       <Popover.Close asChild>
         <button
           type="button"
-          onClick={() => {
-            // A reply outside the feed (ADR-0192): its room and the thread on it (the thread's
-            // panel reads it; the room's marker never stops on such a reply).
-            if (inThread) {
-              openThread(m.roomId, m.threadRootId, m.id);
-              return;
-            }
-            // Opening the message reads it: the marker moves to it.
-            markReadUpTo(m.roomId, m.id);
-            openRoom(room.workspaceId, room.id);
-            useChatView.getState().requestJump(room.id, m.id);
-          }}
+          // Opening reads it: the room's marker, or — a reply outside the feed — its thread's panel (ADR-0192).
+          onClick={() => openInboxMention(m)}
           className={ROW_BTN}
         >
           <Avatar userId={m.authorId} name={author} fileId={avatar || undefined} size={28} />

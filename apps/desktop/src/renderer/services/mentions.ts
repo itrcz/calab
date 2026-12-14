@@ -11,6 +11,8 @@ import {
 import { api } from '../lib/api/endpoints';
 import { log } from '../lib/log';
 import { useInbox } from '../stores/inbox';
+import { useSession } from '../stores/session';
+import { openMessage } from './searchNav';
 import { idAfter, useRooms, workspaceNotify, workspaceTaskLevel } from '../stores/rooms';
 import { applyTasksRead, markTaskReadById } from './boards';
 import { useBoards } from '../stores/boards';
@@ -39,7 +41,9 @@ export async function loadMentions(older = false): Promise<void> {
   if (!mentions && !notices && !wiki) return;
   inbox.setLoading(true);
   const [m, n, w] = await Promise.allSettled([
-    mentions ? api.me.mentions({ limit: PAGE, ...(before ? { before } : {}) }) : null,
+    // ADR-0192 §6 (S5): mentions in replies outside the feed come only with `threads=1`, and only
+    // while threads are on (READY.threads_enabled) — the client has no way to open them otherwise.
+    mentions ? api.me.mentions({ limit: PAGE, ...(before ? { before } : {}), ...(useSession.getState().threadsEnabled ? { threads: 1 as const } : {}) }) : null,
     notices ? api.me.taskNotices({ limit: PAGE, ...(noticesBefore ? { before: noticesBefore } : {}) }) : null,
     wiki ? api.me.wikiNotices({ limit: PAGE, ...(wikiBefore ? { before: wikiBefore } : {}) }) : null,
   ]);
@@ -71,6 +75,21 @@ export function applyWikiRead(pageIds: readonly string[] | 'all'): void {
 }
 
 /** Moves the room's read marker forward to `messageId` (local + server; markers never go back). */
+/**
+ * Opens an inbox mention. A reply outside the feed (`threadRootId` without `threadBroadcast`,
+ * ADR-0192) opens its room with the thread's panel on it — the thread's marker reads it (the room's
+ * marker never stops on such a reply: the server answers 422). Any other: the room's marker moves
+ * to it and the chat jumps there.
+ */
+export function openInboxMention(m: Pick<Message, 'id' | 'roomId' | 'threadRootId' | 'threadBroadcast'>): void {
+  if (m.threadRootId && !m.threadBroadcast) {
+    openMessage(m.roomId, m.id, m.threadRootId);
+    return;
+  }
+  markReadUpTo(m.roomId, m.id);
+  openMessage(m.roomId, m.id);
+}
+
 export function markReadUpTo(roomId: string, messageId: string): void {
   useRooms.getState().setRead(roomId, messageId);
   void api.messages.markRead(roomId, messageId).catch(() => undefined);

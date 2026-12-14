@@ -50,7 +50,7 @@ const summary = (n: number) => create(ThreadSummarySchema, { replyCount: n, last
 let root: Root | null = null;
 let commits = 0;
 
-async function mount(threadsEnabled: boolean): Promise<HTMLElement> {
+async function mount(threadsEnabled: boolean, extra: Message[] = []): Promise<HTMLElement> {
   const { useSession } = await import('../../stores/session');
   const { useMessages } = await import('../../stores/messages');
   const { useThreads } = await import('../../stores/threads');
@@ -58,7 +58,7 @@ async function mount(threadsEnabled: boolean): Promise<HTMLElement> {
   useSession.setState({ threadsEnabled });
   useMessages.getState().reset();
   useThreads.getState().reset();
-  const page = Array.from({ length: 12 }, (_, i) => msg(`m${String(i).padStart(2, '0')}`, i, i === 5 ? { thread: summary(2) } : {}));
+  const page = [...Array.from({ length: 12 }, (_, i) => msg(`m${String(i).padStart(2, '0')}`, i, i === 5 ? { thread: summary(2) } : {})), ...extra];
   useMessages.getState().prependPage(ROOM, page.reverse(), false);
   const host = document.createElement('div');
   document.body.append(host);
@@ -127,6 +127,23 @@ describe('threads: feed re-renders (ADR-0192 §8)', () => {
     await dispatch({ case: 'threadMessageCreate', value: { workspaceId: 'w1', message: msg('t4', 201, { threadRootId: ROOT }), subscribed: true } });
     expect(total()).toBe(0);
     expect(host.querySelector('[data-testid="thread-strip"]')?.getAttribute('data-unread')).toBe('true');
+  });
+
+  it('«Ответ в треде» on a broadcast reply; none when the root is at or before my «Удалить чат» mark (S6 forced broadcast: the thread is 404 for me)', async () => {
+    const { useDms } = await import('../../stores/dms');
+    const reply = msg('m12', 12, { threadRootId: ROOT, threadBroadcast: true });
+    useDms.setState((s) => ({ byRoom: { ...s.byRoom, [ROOM]: { roomId: ROOM, peerId: 'u2', activity: 0, archivedAt: 0, clearedBefore: '' } } }));
+    let host = await mount(true, [reply]);
+    expect(host.querySelectorAll('[data-testid="thread-broadcast-link"]')).toHaveLength(1);
+    act(() => root?.unmount());
+    useDms.setState((s) => ({ byRoom: { ...s.byRoom, [ROOM]: { roomId: ROOM, peerId: 'u2', activity: 0, archivedAt: 0, clearedBefore: 'm06' } } }));
+    host = await mount(true, [reply]);
+    expect(host.querySelectorAll('[data-testid="thread-broadcast-link"]')).toHaveLength(0);
+    useDms.setState((s) => {
+      const byRoom = { ...s.byRoom };
+      delete byRoom[ROOM];
+      return { byRoom };
+    });
   });
 
   it('THREAD_UPDATE re-renders exactly the root row, once', async () => {

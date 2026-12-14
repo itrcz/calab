@@ -943,7 +943,8 @@ async function archiveGrigory(page: Page, list: Locator): Promise<Locator> {
 }
 
 test('dm-list', async ({ open, win, mock, shot }) => {
-  await open(DM_SEED);
+  // Threads on (ADR-0192): the DM search finds a thread's reply.
+  await open({ ...DM_SEED, threads: true });
   const list = await dmHome(win);
   await archiveGrigory(win, list);
   await expect(win.getByTestId('dm-pick')).toBeVisible();
@@ -1661,7 +1662,8 @@ test('chat-emoji-picker', async ({ open, win, mock, shot }) => {
 });
 
 test('chat-search', async ({ open, win, mock, shot }) => {
-  await open();
+  // Threads on (ADR-0192): replies in threads are found and opened in their thread.
+  await open({ threads: true });
   await mainWindow(win, mock);
   await win.getByRole('button', { name: 'Поиск в #общий' }).click();
   await win.keyboard.type('релиз');

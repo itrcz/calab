@@ -16,11 +16,14 @@ const boards = vi.hoisted(() => ({ markTaskReadById: vi.fn(), applyTasksRead: vi
 const toasts = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), fail: vi.fn() }));
 vi.mock('../lib/api/endpoints', () => ({ api: { me: api, messages: messagesApi } }));
 vi.mock('./boards', () => boards);
+const nav = vi.hoisted(() => ({ openMessage: vi.fn() }));
+vi.mock('./searchNav', () => nav);
 vi.mock('../stores/toasts', () => ({ toast: toasts }));
 vi.mock('../lib/log', () => ({ log: { warn: () => undefined } }));
 vi.mock('../platform', () => ({ platform: { kind: 'web', app: { log: () => undefined } } }));
 
-const { dismissInboxItem, loadMentions, readAllInboxTasks } = await import('./mentions');
+const { dismissInboxItem, loadMentions, openInboxMention, readAllInboxTasks } = await import('./mentions');
+const { useSession } = await import('../stores/session');
 const { useBoards } = await import('../stores/boards');
 const { useRooms } = await import('../stores/rooms');
 const { useInbox } = await import('../stores/inbox');
@@ -185,5 +188,33 @@ describe('readAllInboxTasks (ADR-0176)', () => {
     await readAllInboxTasks();
     await vi.waitFor(() => expect(useInbox.getState().notices[0]?.unread).toBe(true));
     expect(toasts.fail).toHaveBeenCalled();
+  });
+});
+
+describe('thread mentions (ADR-0192 §6, CBF-258 S5→S4)', () => {
+  it('asks for replies outside the feed (threads=1) only while threads are on', async () => {
+    api.mentions.mockResolvedValue({ messages: [], hasMore: false });
+    useSession.setState({ threadsEnabled: false });
+    await loadMentions();
+    expect(api.mentions.mock.calls[0]?.[0]).not.toHaveProperty('threads');
+    useInbox.getState().reset();
+    useSession.setState({ threadsEnabled: true });
+    await loadMentions();
+    expect(api.mentions.mock.calls[1]?.[0]).toMatchObject({ threads: 1 });
+    useSession.setState({ threadsEnabled: false });
+  });
+
+  it('a reply outside the feed opens its thread and never moves the room marker; a feed mention (or a broadcast reply) reads the room', () => {
+    nav.openMessage.mockClear();
+    messagesApi.markRead.mockReset();
+    messagesApi.markRead.mockResolvedValue(undefined);
+    openInboxMention({ id: id(9), roomId: 'r', threadRootId: id(1), threadBroadcast: false });
+    expect(nav.openMessage).toHaveBeenLastCalledWith('r', id(9), id(1));
+    expect(messagesApi.markRead).not.toHaveBeenCalled();
+    openInboxMention({ id: id(10), roomId: 'r', threadRootId: id(1), threadBroadcast: true });
+    expect(nav.openMessage).toHaveBeenLastCalledWith('r', id(10));
+    openInboxMention({ id: id(11), roomId: 'r', threadRootId: '', threadBroadcast: false });
+    expect(nav.openMessage).toHaveBeenLastCalledWith('r', id(11));
+    expect(useRooms.getState().readState['r']).toBe(id(11));
   });
 });
