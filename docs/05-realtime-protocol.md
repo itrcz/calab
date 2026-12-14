@@ -43,7 +43,7 @@
 | 3 `RESUME` | c→s | `{ session_id, seq }` |
 | 4 `PRESENCE_UPDATE` | c→s | `{ status: online|idle|dnd|invisible, until? }` — с `until` ручной статус пользователя (см. «Presence»), без — автоматический статус сессии (AFK) |
 | 5 `TYPING` | c→s | `{ room_id }` — нужны `VIEW_ROOM` + `SEND_MESSAGES`; не чаще 1 раза в 3 с на пользователя и комнату (лишние молча отбрасываются) |
-| 6 `SUBSCRIBE` | c→s | `{ room_ids: [...] }` (≤ 100) — **заменяет** набор комнат, для которых сессия получает `TYPING_START`. Клиент шлёт его при каждом открытии/закрытии комнаты: `[id открытой комнаты]` (или `[]`). Без подписки `TYPING_START` не приходит вообще |
+| 6 `SUBSCRIBE` | c→s | `{ room_ids: [...] }` (≤ 100) — **заменяет** набор комнат, для которых сессия получает `TYPING_START`. Клиент шлёт его при каждом открытии/закрытии комнаты: `[id открытой комнаты]` (или `[]`). Без подписки `TYPING_START` не приходит вообще. `threads: [{room_id, root_id}]` (≤ 4, ADR-0192) — открытые ветки: им идут `THREAD_MESSAGE_*`, реакции на ответы и печатание в ветке (только при `VIEW_ROOM`) |
 | 12 `RECORDING_SPEECH` | c→s | `{ room_id, recording_id, intervals: [{ ago_start_ms, ago_end_ms }] }` (ADR-0169) — пока комната записывается, клиент раз в 10 с (и при стопе, выходе, переходе) сообщает, когда **его** микрофон был в эфире (VAD-гейт / PTT); время — мс назад от отправки. Кто говорил — пользователь сокета. Сервер берёт только для записи этой комнаты в статусе `recording` (или остановленной < 1 мин назад) от участника её голоса (или того, кто уже сообщал по этой записи, — тогда только интервалы, кончившиеся не позже его последнего принятого отчёта + 15 с), ≤ 200 интервалов (≤ 20 000 на человека за запись), обрезает окном записи, склеивает паузы < 0,5 с; ответа нет, лишнее молча отбрасывается. **Клиент шлёт только если последний HELLO сокета объявил бит `RECORDING_SPEECH`**: старый сервер закрывает сокет `4001` на незнакомый кадр (откат API, старые поды при раскатке); с `RECORDING_SPEAKER_NAMES=off` бита нет, а кадр молча игнорируется |
 | 10 `HELLO` | s→c | `{ heartbeat_interval, capabilities }` — `capabilities`: биты `ServerCapability`, что сервер принимает сверх базового протокола; `1` = `RECORDING_SPEECH`. HELLO открывает каждый сокет (и IDENTIFY, и RESUME), клиент перечитывает биты при каждом переподключении |
 | 11 `HEARTBEAT_ACK` | s→c | |
@@ -77,6 +77,10 @@ ROOM_CREATE / UPDATE / DELETE
 ROOM_PERMISSIONS_UPDATE      { room_id, permissions[] }
 MESSAGE_CREATE / UPDATE / DELETE
 TYPING_START                  { room_id, user_id, timestamp } — только сессиям с SUBSCRIBE на комнату (см. опкод 6), показывать ~8 с
+                              thread_root_id — печатают в ветке (ADR-0192): только сессиям с этой веткой в Subscribe.threads
+THREAD_UPDATE                 { workspace_id, room_id, root_id, thread? } — сводка ветки сменилась (ответ, удаление ответа или корня); без thread — ветки больше нет. Всем, кто видит комнату (DM — обоим)
+THREAD_MESSAGE_CREATE / UPDATE { workspace_id, message }; DELETE { workspace_id, room_id, root_id, message_id } — ответ в ветке, только сессиям с веткой в Subscribe.threads; у broadcast-ответа приходит раньше MESSAGE_*. notify_user_ids / subscribed — для S2, на провод не уходят
+THREAD_STATE_UPDATE           { state: ThreadState } — состояние ветки получателя (этап S2)
 PRESENCE_UPDATE               { user_id, status, last_seen, on_call } — on_call: в звонке один на один (ADR-0034)
 VOICE_STATE_UPDATE            { workspace_id, user_id, room_id|null, muted, deafened, streaming, joined_at, server_muted, camera }
 VOICE_STREAM_START / STOP     { room_id, user_id, track_sid, preset }   -- для PiP-плитки
@@ -90,7 +94,7 @@ USER_UPDATE                   { me } — своим устройствам (пр
                               { user } — участникам всех workspace пользователя (публичный профиль: имя, статус, аватар)
 RESUMED                       { replayed }  — после успешного RESUME
 CATEGORY_CREATE / UPDATE / DELETE
-MESSAGE_REACTION_ADD / REMOVE { workspace_id, room_id, message_id, user_id, emoji }
+MESSAGE_REACTION_ADD / REMOVE { workspace_id, room_id, message_id, user_id, emoji, thread_root_id? } — реакция на ответ вне ленты несёт thread_root_id и идёт только сессиям с открытой веткой (ботам по вебхуку не уходит)
 DM_CREATE                     { dm: DmSummary } — обоим участникам нового DM, каждому со своим peer
 DM_STATE_UPDATE               { room_id, archived_at, cleared_before_message_id } — своё состояние DM (архив / «Удалить чат»), только своим устройствам
 NOTES_CREATE / NOTES_UPDATE    { shelf: NotesShelf } — полка создана / переименована, сменила эмодзи или место (UPDATE для каждой сдвинутой), всем устройствам владельца (ADR-0039)
@@ -463,6 +467,10 @@ GET    /api/public/wiki/{code}/comments[?page=]     анонимно: те же 
 ## REST
 
 Тела запросов и ответов — proto-сообщения из `proto/calaba/v1/*.proto` в JSON (`protojson`): поля в lowerCamelCase (`displayName`), enum — полными именами (`"ROOM_TYPE_VOICE"`), `uint64` (биты прав, байты) — строками, время — RFC 3339; скалярные поля по умолчанию в ответе присутствуют, неизвестные поля в запросе игнорируются. Авторизация — `Authorization: Bearer <access JWT>`.
+
+### Ветки (ADR-0192, этап S1)
+
+За флагом `THREADS_ENABLED` (`Ready.threads_enabled`; выключен — 422 `THREADS_DISABLED` / 404). Ответ — `POST /api/rooms/{id}/messages {thread_root_id, thread_broadcast}`: ответ вне ленты рассылается `THREAD_MESSAGE_CREATE` (открытым веткам) и `THREAD_UPDATE`, без `MESSAGE_CREATE`, маркер прочтения автора не двигает. `GET /api/rooms/{id}/threads/{rootId}?before=&after=&limit=` → `GetThreadResponse {root, replies (по возрастанию), has_more, state}` под `VIEW_ROOM` (нет права, нет ветки, комната задач или «Заметки», ответ вместо корня — 404; архив временной комнаты читается, ответ — 410). `GET …/messages?threads=1` добавляет заглушки удалённых корней с живой веткой; сводка `Message.thread` при включённом флаге есть и без параметра. `PUT /api/rooms/{id}/read` с ответом вне ленты — 422; закреп ответа — 422 `THREAD_REPLY_NOT_PINNABLE`. Причины 422: `THREAD_NESTED`, `THREAD_ROOT_KIND`, `THREADS_NOT_HERE`, `THREAD_FULL`, `QUOTE_NOT_IN_FEED`, `QUOTE_NOT_IN_THREAD`. `MESSAGE_DELETE.thread_kept` — корень ушёл из ленты, ветка осталась. Подписки, прочтение веток, список «Треды», пуши — этап S2.
 
 ### Единый поиск (ADR-0062)
 

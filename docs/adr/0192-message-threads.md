@@ -508,3 +508,12 @@ MCP (`internal/mcp/tools.go:144`, `:174`, `:318`): `read` — аргумент `
 - Запросы ленты, непрочитанного и превью меняют индекс; поведение для сообщений без тредов —
   прежнее.
 - `computePermissions` и матрица прав не меняются.
+
+## Дополнение (S1, 14.12.2026): отступления реализации
+
+- Новая причина `QUOTE_NOT_IN_THREAD`: ответ цитирует только корень или ответы своей ветки (в §3 был лишь `QUOTE_NOT_IN_FEED`).
+- Индексы новых таблиц создаются в 00195 вместе с таблицами; 00196 (`NO TRANSACTION`) строит `CONCURRENTLY` индексы `messages`/`message_mentions` и делает `VALIDATE` FK и CHECK, добавленных в 00195 как `NOT VALID`.
+- `thread_root_id` в `MESSAGE_REACTION_*` ставится только у ответов вне ленты; реакции на broadcast-ответ идут как обычные. Правка и удаление broadcast-ответа рассылаются и как `THREAD_MESSAGE_*` (открытой ветке), и как `MESSAGE_*`.
+- Маршрутизация `THREAD_MESSAGE_*` по `Subscribe.threads` и снятие `notify_user_ids`/`subscribed` с провода сделаны в S1; список получателей пуст до S2. Правило упоминаний ответа вне ленты (только прямые, с `thread_root_id`) — тоже в S1.
+- `Message.thread` заполняется только при включённом флаге; `ResolvePushRequest.threads` и поля `thread_root_id`/`thread_message_id` ответа описаны в контракте, логика — S2.
+- `ListDMs` и `LastMessages` читают свежее сообщение ленты в форме сравнения строк `(room_id, id)`, как `ListMessagesBefore`: обобщённый план иначе шёл по `messages_pkey` назад через чужие сообщения.
