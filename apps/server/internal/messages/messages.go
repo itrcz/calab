@@ -552,8 +552,9 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		msg     sqlc.Message
 		files   []sqlc.File
 		dup     bool
-		summary sqlc.MessageThread // the thread after the reply
-		notify  []uuid.UUID        // its addressees (ADR-0192 §2)
+		summary sqlc.MessageThread       // the thread after the reply
+		notify  []uuid.UUID              // its addressees (ADR-0192 §2)
+		own     *sqlc.ThreadSubscription // the author's subscription, when the reply changed it
 	)
 	err = h.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 		if thread != nil { // first: every change of a thread serializes on its root (ADR-0192 §1)
@@ -618,7 +619,7 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		if thread != nil { // the subscriptions, unread flags and addressees (ADR-0192 §2)
-			if notify, err = followReply(r.Context(), q, msg, acc, summary); err != nil {
+			if notify, own, err = followReply(r.Context(), q, msg, acc, summary); err != nil {
 				return err
 			}
 		}
@@ -651,6 +652,12 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		rooms.Publish(r.Context(), h.events, acc, &v1.DispatchEvent{Event: &v1.DispatchEvent_ThreadMessageCreate{
 			ThreadMessageCreate: &v1.ThreadMessageCreate{WorkspaceId: rooms.WorkspaceIDString(acc), Message: pb, NotifyUserIds: idStrings(notify)},
 		}})
+		if own != nil {
+			// The reply subscribed its author (again) or cleared their unread: the author is no
+			// addressee of the event above, so their other sessions — the thread closed there —
+			// learn it here; a second reply in a row changes nothing and sends nothing.
+			h.events.User(r.Context(), uid(r), stateEvent(*own))
+		}
 		if !InFeed(msg) {
 			h.publishThread(r.Context(), acc, roomID, thread.root, &summary)
 			httpx.Write(w, http.StatusCreated, &v1.CreateMessageResponse{Message: pb})

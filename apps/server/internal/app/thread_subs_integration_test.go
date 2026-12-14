@@ -19,6 +19,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/app"
+	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/events"
 	"github.com/calaba/calaba/server/internal/push"
 )
@@ -596,5 +597,83 @@ func TestMyThreadsBudget(t *testing.T) {
 	t.Logf("GET /api/me/threads, 5000 followed, page of 50: median %v, max %v", med, times[len(times)-1])
 	if med > 30*time.Millisecond && !raceEnabled {
 		t.Fatalf("median %v over the 30 ms budget", med)
+	}
+}
+
+// TestThreadAuthorStateAndClearedDM (review of S2). A reply changes its author's own subscription
+// (follows again, unread cleared) and the author is no addressee of THREAD_MESSAGE_CREATE: their
+// other sessions hear THREAD_STATE_UPDATE — once, a second reply in a row changes nothing. In a DM,
+// a thread whose root is not after a participant's «Удалить чат» mark is 404 for them: it is not in
+// READY's thread states, not counted by the badge's query, and a new reply of the peer does not
+// address them.
+func TestThreadAuthorStateAndClearedDM(t *testing.T) {
+	o, bob, ws, _ := setupTeam(t)
+	room := textRoom(t, o, ws.GetId(), uniq("own"), false)
+	root := sendRetry(t, o, room, "root")
+	r1 := threadReply(t, bob, room, root.GetId(), "first", false) // o follows it, unread
+	og := dialGW(t)
+	if ready := og.identifyTab(o.token, "r1"); stateIn(ready.GetThreadStates(), root.GetId()) == nil {
+		t.Fatalf("READY without the unread thread: %v", ready.GetThreadStates())
+	}
+	mine := threadReply(t, o, room, root.GetId(), "answer", false) // from another device, the thread closed here
+	if st := og.wait("THREAD_STATE_UPDATE of the author's reply", func(e *v1.DispatchEvent) bool {
+		return e.GetThreadStateUpdate().GetState().GetRootId() == root.GetId()
+	}).GetThreadStateUpdate().GetState(); st.GetUnread() || !st.GetSubscribed() || st.GetLastReadReplyId() != mine.GetId() {
+		t.Fatalf("the author's state after a reply over %s: %v", r1.GetId(), st)
+	}
+	threadReply(t, o, room, root.GetId(), "again", false)
+	og.quiet("a state event of a reply that changed nothing", 400*time.Millisecond, func(e *v1.DispatchEvent) bool {
+		return e.GetThreadStateUpdate() != nil
+	})
+	// The author's marker stays on «answer» (the second reply wrote nothing). Someone answers and
+	// deletes it: the last reply is the author's own, after the marker — and nothing is unread.
+	gone := threadReply(t, bob, room, root.GetId(), "oops", false)
+	if s := subOf(t, o.id, root.GetId()); !s.unread || s.lastRead != mine.GetId() {
+		t.Fatalf("a reply after the author's own: %+v", s)
+	}
+	bob.must(204, "DELETE", "/api/messages/"+gone.GetId(), nil, nil)
+	if s := subOf(t, o.id, root.GetId()); s.unread {
+		t.Fatalf("unread with only own replies after the marker: %+v", s)
+	}
+	og.wait("THREAD_STATE_UPDATE after the deletion", func(e *v1.DispatchEvent) bool {
+		st := e.GetThreadStateUpdate().GetState()
+		return st.GetRootId() == root.GetId() && !st.GetUnread()
+	})
+
+	dm := openDM(t, o, bob.id, 201).GetRoom().GetId()
+	droot := sendRetry(t, o, dm, "dm root")
+	threadReply(t, bob, dm, droot.GetId(), "dm first", false)
+	if ready := dialGW(t).identifyTab(o.token, "r2"); stateIn(ready.GetThreadStates(), droot.GetId()) == nil {
+		t.Fatalf("READY without the DM's unread thread: %v", ready.GetThreadStates())
+	}
+	unreadThreads := func() int {
+		t.Helper()
+		n, err := testDB.Q.CountUnreadThreads(context.Background(), sqlc.CountUnreadThreadsParams{UserID: uuid.MustParse(o.id), RoomIds: []uuid.UUID{uuid.MustParse(dm)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return int(n)
+	}
+	if n := unreadThreads(); n != 1 {
+		t.Fatalf("the badge's unread threads: %d, want 1", n)
+	}
+	o.must(200, "PATCH", "/api/dms/"+dm+"/state", &v1.UpdateDmStateRequest{Cleared: true}, nil)
+	getThread(t, o, dm, droot.GetId(), "", 404)
+	cg := dialGW(t)
+	if ready := cg.identifyTab(o.token, "r3"); stateIn(ready.GetThreadStates(), droot.GetId()) != nil {
+		t.Fatalf("READY shows a thread before the cleared mark: %v", ready.GetThreadStates())
+	}
+	if n := unreadThreads(); n != 0 {
+		t.Fatalf("the badge counts a thread before the cleared mark: %d", n)
+	}
+	for _, it := range myThreads(t, o, "?dm=1").GetItems() {
+		if it.GetRoot().GetId() == droot.GetId() {
+			t.Fatalf("«Треды» shows a thread before the cleared mark: %v", it)
+		}
+	}
+	d2 := threadReply(t, bob, dm, droot.GetId(), "dm second", false) // bob still sees the thread
+	cg.quiet("a reply in a thread before the cleared mark", 400*time.Millisecond, func(e *v1.DispatchEvent) bool { return aboutMessage(e, d2.GetId()) })
+	if ready := dialGW(t).identifyTab(o.token, "r4"); stateIn(ready.GetThreadStates(), droot.GetId()) != nil {
+		t.Fatalf("READY shows the thread after the peer's reply: %v", ready.GetThreadStates())
 	}
 }

@@ -202,7 +202,8 @@ func (h *Handlers) publishUpdate(ctx context.Context, acc perm.RoomAccess, m *v1
 	if m.GetThreadRootId() != "" {
 		root, _ := uuid.Parse(m.GetThreadRootId())
 		author, _ := uuid.Parse(m.GetAuthorId())
-		notify, err := threadAddressees(ctx, h.db.Q, sqlc.Message{ThreadRootID: &root, AuthorID: author})
+		room, _ := uuid.Parse(m.GetRoomId())
+		notify, err := threadAddressees(ctx, h.db.Q, sqlc.Message{ThreadRootID: &root, RoomID: room, AuthorID: author})
 		if err != nil { // the open panels still get it; the followers read it with the thread
 			notify = nil
 		}

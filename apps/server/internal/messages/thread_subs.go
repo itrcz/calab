@@ -38,14 +38,19 @@ const (
 // thread the root's author follows (a DM: both people); the directly mentioned who see the room
 // follow; the followers get unread (the mentioned among them mentioned). A manual «off» is
 // overridden only by the user's own reply. Returns the addressees of THREAD_MESSAGE_CREATE: the
-// followers and the directly mentioned who see the room, but the author and those who blocked
-// the author. @everyone, @here and role mentions never subscribe or address anyone here: in a
+// followers and the directly mentioned who see the room, but the author, those who blocked the
+// author and a DM's participant who cleared the chat past the root; and the author's own row when
+// the reply changed it (own: THREAD_STATE_UPDATE for the author's sessions). @everyone, @here and role mentions never subscribe or address anyone here: in a
 // reply outside the feed they are not expanded (saveMentions), and in a broadcast reply they act
 // on the room as any message does.
-func followReply(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc perm.RoomAccess, t sqlc.MessageThread) ([]uuid.UUID, error) {
+func followReply(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc perm.RoomAccess, t sqlc.MessageThread) (notify []uuid.UUID, own *sqlc.ThreadSubscription, err error) {
 	root := *msg.ThreadRootID
-	if err := q.SubscribeReplyAuthor(ctx, sqlc.SubscribeReplyAuthorParams{UserID: msg.AuthorID, RootID: root, RoomID: msg.RoomID, ReplyID: &msg.ID}); err != nil {
-		return nil, err
+	written, err := q.SubscribeReplyAuthor(ctx, sqlc.SubscribeReplyAuthorParams{UserID: msg.AuthorID, RootID: root, RoomID: msg.RoomID, ReplyID: &msg.ID})
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(written) > 0 {
+		own = &written[0]
 	}
 	var others, mentioned []uuid.UUID
 	if acc.DM {
@@ -59,7 +64,7 @@ func followReply(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc per
 		if t.ReplyCount == 1 { // a new thread: the root's author
 			r, err := q.GetMessageAny(ctx, root)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			if r.AuthorID != msg.AuthorID {
 				cands = append(cands, r.AuthorID)
@@ -74,7 +79,7 @@ func followReply(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc per
 		if len(cands) > 0 {
 			viewers, err := perm.NewResolver(q).Viewers(ctx, msg.RoomID, cands)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			others = viewers
 			for _, v := range viewers {
@@ -86,22 +91,24 @@ func followReply(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc per
 	}
 	if len(others) > 0 {
 		if err := q.SubscribeThreadUsers(ctx, sqlc.SubscribeThreadUsersParams{RootID: root, RoomID: msg.RoomID, UserIds: others, AuthorID: msg.AuthorID}); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if mentioned == nil {
 		mentioned = []uuid.UUID{}
 	}
 	if _, err := q.MarkThreadUnread(ctx, sqlc.MarkThreadUnreadParams{Mentioned: mentioned, RootID: root, AuthorID: msg.AuthorID}); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return q.ListThreadAddressees(ctx, sqlc.ListThreadAddresseesParams{RootID: root, AuthorID: msg.AuthorID, Mentioned: mentioned})
+	notify, err = q.ListThreadAddressees(ctx, sqlc.ListThreadAddresseesParams{RootID: root, RoomID: msg.RoomID, AuthorID: msg.AuthorID, Mentioned: mentioned})
+	return notify, own, err
 }
 
 // threadAddressees lists the addressees of an edit or a deletion of a reply: the thread's
-// followers but the author and those who blocked the author.
+// followers but the author, those who blocked the author and a DM's participant who cleared the
+// chat past the root.
 func threadAddressees(ctx context.Context, q *sqlc.Queries, m sqlc.Message) ([]uuid.UUID, error) {
-	return q.ListThreadAddressees(ctx, sqlc.ListThreadAddresseesParams{RootID: *m.ThreadRootID, AuthorID: m.AuthorID, Mentioned: []uuid.UUID{}})
+	return q.ListThreadAddressees(ctx, sqlc.ListThreadAddresseesParams{RootID: *m.ThreadRootID, RoomID: m.RoomID, AuthorID: m.AuthorID, Mentioned: []uuid.UUID{}})
 }
 
 // idStrings is notify_user_ids on the internal event.
@@ -113,13 +120,13 @@ func idStrings(ids []uuid.UUID) []string {
 	return out
 }
 
-// caughtUp drops unread of the followers whose read marker reaches the thread's last reply after
-// a deletion (inside the transaction); returns the changed rows.
+// caughtUp drops unread of the followers left with no unread reply after a deletion (inside the
+// transaction, the deleted reply already gone); returns the changed rows.
 func caughtUp(ctx context.Context, q *sqlc.Queries, t *sqlc.MessageThread) ([]sqlc.ThreadSubscription, error) {
 	if t == nil {
 		return nil, nil // the thread is gone, its subscriptions with it
 	}
-	return q.ClearThreadUnreadCaughtUp(ctx, sqlc.ClearThreadUnreadCaughtUpParams{RootID: t.RootID, LastReplyID: t.LastReplyID})
+	return q.ClearThreadUnreadCaughtUp(ctx, t.RootID)
 }
 
 // publishStates sends THREAD_STATE_UPDATE to the users whose state changed — only those who see
@@ -268,7 +275,7 @@ func (h *Handlers) subscribeThread(w http.ResponseWriter, r *http.Request) error
 	st, err := db.GuardValue(r.Context(), h.db, func(guarded *sqlc.Queries) (sqlc.ThreadSubscription, error) {
 		return guarded.SetThreadSubscription(r.Context(), sqlc.SetThreadSubscriptionParams{UserID: me, Subscribed: req.GetSubscribed(), RootID: rootID})
 	})
-	if db.IsNotFound(err) { // the thread went meanwhile
+	if db.IsNotFound(err) || db.IsForeignKeyViolation(err) { // the thread went meanwhile (its last reply deleted)
 		return httpx.NotFound("thread")
 	}
 	if err != nil {

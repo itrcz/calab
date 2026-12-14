@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -100,7 +101,7 @@ func reply(ctx context.Context, t *testing.T, pool *pgxpool.Pool, ws uuid.UUID, 
 		t.Fatal(err)
 	}
 	c.n = 0
-	to, err := followReply(ctx, q, m, perm.RoomAccess{WorkspaceID: ws}, th)
+	to, _, err := followReply(ctx, q, m, perm.RoomAccess{WorkspaceID: ws}, th)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +244,10 @@ func TestThreadSubscriptionPlans(t *testing.T) {
 	if _, err := q.CountThreadUnreadReplies(ctx, sqlc.CountThreadUnreadRepliesParams{UserID: reader, RootIds: []uuid.UUID{root}, AfterIds: []uuid.UUID{uuid.Nil}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.ListThreadAddressees(ctx, sqlc.ListThreadAddresseesParams{RootID: root, AuthorID: author, Mentioned: []uuid.UUID{}}); err != nil {
+	if _, err := q.ListThreadAddressees(ctx, sqlc.ListThreadAddresseesParams{RootID: root, RoomID: room, AuthorID: author, Mentioned: []uuid.UUID{}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.ClearThreadUnreadCaughtUp(ctx, root); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := q.MarkThreadUnread(ctx, sqlc.MarkThreadUnreadParams{Mentioned: []uuid.UUID{}, RootID: root, AuthorID: reader}); err != nil {
@@ -257,8 +261,9 @@ func TestThreadSubscriptionPlans(t *testing.T) {
 		{"ListFollowedThreads", fmt.Sprintf("'%s', %s, NULL, false, 31", reader, ids), "thread_subscriptions_pkey", 30},
 		{"ListUnreadThreadStates", fmt.Sprintf("'%s', %s, 51", reader, ids), "thread_subscriptions_unread_idx", 0},
 		{"CountThreadUnreadReplies", fmt.Sprintf("'%s', '{%s}', '{%s}'", reader, root, uuid.Nil), "messages_thread_idx", 0},
-		{"ListThreadAddressees", fmt.Sprintf("'%s', '%s', '{}'", root, author), "thread_subscriptions_root_idx", 0},
+		{"ListThreadAddressees", fmt.Sprintf("'%s', '%s', '%s', '{}'", root, author, room), "thread_subscriptions_root_idx", 0},
 		{"MarkThreadUnread", fmt.Sprintf("'{}', '%s', '%s'", root, reader), "thread_subscriptions_root_idx", 0},
+		{"ClearThreadUnreadCaughtUp", fmt.Sprintf("'%s'", root), "messages_thread_idx", 0}, // after MarkThreadUnread: the followers are unread
 	} {
 		stmt := preparedStatement(ctx, t, conn, "name", c.query)
 		var plan subsPlan
@@ -332,4 +337,56 @@ func explainSubs(ctx context.Context, t *testing.T, conn *pgxpool.Conn, stmt, ar
 		t.Fatalf("explain: %v %s", err, raw)
 	}
 	return out[0].Plan, out[0].ExecutionTime
+}
+
+// TestThreadReadWaitsForReplyInFlight (review of S2): a read marker that arrives while a reply is
+// in its transaction — the aggregate already moved, the follower's flag left alone because it was
+// set — waits for the reply and keeps unread: the marker is behind the reply that committed.
+func TestThreadReadWaitsForReplyInFlight(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.Connect(t)
+	ws, room, users := seedTeam(ctx, t, d.Pool, 3)
+	a, b := users[1], users[2]
+	root := insertMessage(ctx, t, d.Pool, room, a, "root", nil)
+	first := insertMessage(ctx, t, d.Pool, room, b, "first", &root.ID)
+	reply(ctx, t, d.Pool, ws, first) // a follows it, unread, nothing read
+
+	second := insertMessage(ctx, t, d.Pool, room, b, "second", &root.ID)
+	tx, err := d.Pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := sqlc.New(tx)
+	th, err := replyAdded(ctx, q, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := followReply(ctx, q, second, perm.RoomAccess{WorkspaceID: ws}, th); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		s   sqlc.ThreadSubscription
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		s, err := sqlc.New(d.Pool).AdvanceThreadRead(ctx, sqlc.AdvanceThreadReadParams{ReplyID: first.ID, UserID: a, RootID: root.ID})
+		done <- result{s, err}
+	}()
+	select {
+	case r := <-done:
+		t.Fatalf("the read did not wait for the reply in flight: %+v %v", r.s, r.err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r := <-done
+	if r.err != nil || !r.s.Unread || r.s.LastReadID == nil || *r.s.LastReadID != first.ID {
+		t.Fatalf("read up to the first reply of two: %+v %v", r.s, r.err)
+	}
+	if s, err := sqlc.New(d.Pool).AdvanceThreadRead(ctx, sqlc.AdvanceThreadReadParams{ReplyID: second.ID, UserID: a, RootID: root.ID}); err != nil || s.Unread {
+		t.Fatalf("read up to the last reply: %+v %v", s, err)
+	}
 }

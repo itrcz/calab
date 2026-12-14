@@ -13,10 +13,11 @@ import (
 )
 
 const advanceThreadRead = `-- name: AdvanceThreadRead :one
+WITH t AS (SELECT root_id, last_reply_id FROM message_threads WHERE root_id = $3 FOR SHARE)
 UPDATE thread_subscriptions s SET last_read_id = $1::uuid,
     unread = s.unread AND t.last_reply_id > $1::uuid,
     mentioned = s.mentioned AND t.last_reply_id > $1::uuid
-FROM message_threads t
+FROM t
 WHERE s.user_id = $2 AND s.root_id = $3 AND t.root_id = s.root_id
   AND (s.last_read_id IS NULL OR s.last_read_id < $1::uuid)
 RETURNING s.user_id, s.root_id, s.room_id, s.subscribed, s.last_read_id, s.unread, s.mentioned
@@ -30,6 +31,10 @@ type AdvanceThreadReadParams struct {
 
 // PUT …/threads/{rootId}/read: the marker moves forward only; unread and mentioned go when it
 // reaches the thread's last reply. No row (not followed, or not forward) = nothing changes.
+// The aggregate is read under FOR SHARE: a reply in flight has already updated it and — the flag
+// being set — left this row alone, so a plain read would see the old last reply and drop unread
+// for good. The lock waits for that reply (the order is the reply's: aggregate, then
+// subscriptions) and reads the last reply it wrote.
 func (q *Queries) AdvanceThreadRead(ctx context.Context, arg AdvanceThreadReadParams) (ThreadSubscription, error) {
 	row := q.db.QueryRow(ctx, advanceThreadRead, arg.ReplyID, arg.UserID, arg.RootID)
 	var i ThreadSubscription
@@ -46,20 +51,25 @@ func (q *Queries) AdvanceThreadRead(ctx context.Context, arg AdvanceThreadReadPa
 }
 
 const clearThreadUnreadCaughtUp = `-- name: ClearThreadUnreadCaughtUp :many
-UPDATE thread_subscriptions SET unread = false, mentioned = false
-WHERE root_id = $1 AND subscribed AND unread AND last_read_id >= $2::uuid
-RETURNING user_id, root_id, room_id, subscribed, last_read_id, unread, mentioned
+UPDATE thread_subscriptions s SET unread = false, mentioned = false
+WHERE s.root_id = $1 AND s.subscribed AND s.unread
+  AND NOT EXISTS (
+      SELECT 1 FROM messages m
+      WHERE m.thread_root_id = s.root_id AND m.thread_root_id IS NOT NULL AND m.deleted_at IS NULL
+        AND m.id > coalesce(s.last_read_id, '00000000-0000-0000-0000-000000000000'::uuid)
+        AND m.author_id <> s.user_id
+        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = s.user_id AND b.blocked_user_id = m.author_id))
+RETURNING s.user_id, s.root_id, s.room_id, s.subscribed, s.last_read_id, s.unread, s.mentioned
 `
 
-type ClearThreadUnreadCaughtUpParams struct {
-	RootID      uuid.UUID
-	LastReplyID uuid.UUID
-}
-
-// A reply was deleted: the followers whose read marker reaches the thread's (new) last reply have
-// nothing unread any more. Unread rows are followed rows: thread_subscriptions_root_idx.
-func (q *Queries) ClearThreadUnreadCaughtUp(ctx context.Context, arg ClearThreadUnreadCaughtUpParams) ([]ThreadSubscription, error) {
-	rows, err := q.db.Query(ctx, clearThreadUnreadCaughtUp, arg.RootID, arg.LastReplyID)
+// A reply was deleted: the followers with no live reply of someone else (whom they did not block)
+// after their read marker have nothing unread any more. Not «marker >= last reply»: a marker
+// lags the follower's own replies (SubscribeReplyAuthor), so after «I answered, they answered and
+// deleted it» the last reply is mine and still after my marker. Unread rows are followed rows:
+// thread_subscriptions_root_idx, then a range of messages_thread_idx per unread follower (its
+// partial predicate repeated). Only on a deletion.
+func (q *Queries) ClearThreadUnreadCaughtUp(ctx context.Context, rootID uuid.UUID) ([]ThreadSubscription, error) {
+	rows, err := q.db.Query(ctx, clearThreadUnreadCaughtUp, rootID)
 	if err != nil {
 		return nil, err
 	}
@@ -91,8 +101,7 @@ SELECT x.root_id::uuid AS root_id,
        (SELECT count(*) FROM (
             SELECT 1 FROM messages m
             WHERE m.deleted_at IS NULL AND m.thread_root_id IS NOT NULL
-              AND (m.thread_root_id, m.id) > (x.root_id, x.after_id)
-              AND (m.thread_root_id, m.id) <= (x.root_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+              AND m.thread_root_id = x.root_id AND m.id > x.after_id
               AND m.author_id <> $1::uuid
               AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = $1::uuid AND b.blocked_user_id = m.author_id)
             LIMIT 99) c)::integer AS unread
@@ -111,8 +120,11 @@ type CountThreadUnreadRepliesRow struct {
 }
 
 // ThreadListItem.unread_count of a page of «Треды»: for each (root, read marker) the live replies
-// of others after the marker, at most 99 — a range of messages_thread_idx each. The index is
-// partial: its predicate is repeated (a row comparison does not prove it).
+// of others after the marker, at most 99 — a range of messages_thread_idx each. Equality on the
+// root, not a row comparison: nothing is ordered here, and the planner estimates a row comparison
+// against a value it does not know as a slice of all replies — on a table where replies are many
+// it then prefers a sequential scan under the LIMIT (review S2). The index is partial: its
+// predicate is repeated.
 func (q *Queries) CountThreadUnreadReplies(ctx context.Context, arg CountThreadUnreadRepliesParams) ([]CountThreadUnreadRepliesRow, error) {
 	rows, err := q.db.Query(ctx, countThreadUnreadReplies, arg.UserID, arg.RootIds, arg.AfterIds)
 	if err != nil {
@@ -135,8 +147,9 @@ func (q *Queries) CountThreadUnreadReplies(ctx context.Context, arg CountThreadU
 
 const countUnreadThreads = `-- name: CountUnreadThreads :one
 SELECT count(*)::integer FROM (
-    SELECT 1 FROM thread_subscriptions
-    WHERE user_id = $1 AND unread AND room_id = ANY($2::uuid[])
+    SELECT 1 FROM thread_subscriptions s
+    WHERE s.user_id = $1 AND s.unread AND s.room_id = ANY($2::uuid[])
+      AND NOT EXISTS (SELECT 1 FROM dm_state ds WHERE ds.user_id = s.user_id AND ds.room_id = s.room_id AND ds.cleared_before >= s.root_id)
     LIMIT 1000
 ) x
 `
@@ -533,8 +546,9 @@ const listThreadAddressees = `-- name: ListThreadAddressees :many
 SELECT s.user_id FROM thread_subscriptions s
 WHERE s.root_id = $1 AND s.subscribed AND s.user_id <> $2::uuid
   AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = s.user_id AND b.blocked_user_id = $2::uuid)
+  AND NOT EXISTS (SELECT 1 FROM dm_state ds WHERE ds.user_id = s.user_id AND ds.room_id = $3::uuid AND ds.cleared_before >= $1::uuid)
 UNION
-SELECT u FROM unnest($3::uuid[]) AS u
+SELECT u FROM unnest($4::uuid[]) AS u
 WHERE u <> $2::uuid
   AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = u AND b.blocked_user_id = $2::uuid)
 `
@@ -542,14 +556,21 @@ WHERE u <> $2::uuid
 type ListThreadAddresseesParams struct {
 	RootID    uuid.UUID
 	AuthorID  uuid.UUID
+	RoomID    uuid.UUID
 	Mentioned []uuid.UUID
 }
 
 // THREAD_MESSAGE_*.notify_user_ids: the followers of the thread and the given (directly
-// mentioned) users, but the author and those who blocked the author. Index-only on
-// thread_subscriptions_root_idx; never reaches a client (the gateway strips it).
+// mentioned) users, but the author, those who blocked the author and a DM's participant whose
+// «Удалить чат» mark covers the root (the thread is 404 for them: no event that says «yours», no
+// push). Index-only on thread_subscriptions_root_idx; never reaches a client (the gateway strips it).
 func (q *Queries) ListThreadAddressees(ctx context.Context, arg ListThreadAddresseesParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listThreadAddressees, arg.RootID, arg.AuthorID, arg.Mentioned)
+	rows, err := q.db.Query(ctx, listThreadAddressees,
+		arg.RootID,
+		arg.AuthorID,
+		arg.RoomID,
+		arg.Mentioned,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -734,9 +755,10 @@ func (q *Queries) ListThreadsByRoots(ctx context.Context, ids []uuid.UUID) ([]Me
 }
 
 const listUnreadThreadStates = `-- name: ListUnreadThreadStates :many
-SELECT user_id, root_id, room_id, subscribed, last_read_id, unread, mentioned FROM thread_subscriptions
-WHERE user_id = $1 AND unread AND room_id = ANY($2::uuid[])
-ORDER BY root_id DESC
+SELECT s.user_id, s.root_id, s.room_id, s.subscribed, s.last_read_id, s.unread, s.mentioned FROM thread_subscriptions s
+WHERE s.user_id = $1 AND s.unread AND s.room_id = ANY($2::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM dm_state ds WHERE ds.user_id = s.user_id AND ds.room_id = s.room_id AND ds.cleared_before >= s.root_id)
+ORDER BY s.root_id DESC
 LIMIT $3
 `
 
@@ -748,7 +770,9 @@ type ListUnreadThreadStatesParams struct {
 
 // READY thread_states: the followed threads with unread replies in the rooms the user sees now,
 // newest root first, lim = 51 (the 51st says «50+»). thread_subscriptions_unread_idx: the cost is
-// the user's unread threads, not their subscriptions or the messages.
+// the user's unread threads, not their subscriptions or the messages. A DM's thread whose root is
+// not after the user's «Удалить чат» mark is 404 for them and is left out (a primary-key probe of
+// dm_state per row; no row for a workspace room).
 func (q *Queries) ListUnreadThreadStates(ctx context.Context, arg ListUnreadThreadStatesParams) ([]ThreadSubscription, error) {
 	rows, err := q.db.Query(ctx, listUnreadThreadStates, arg.UserID, arg.RoomIds, arg.Lim)
 	if err != nil {
@@ -938,13 +962,14 @@ func (q *Queries) SetThreadSubscription(ctx context.Context, arg SetThreadSubscr
 	return i, err
 }
 
-const subscribeReplyAuthor = `-- name: SubscribeReplyAuthor :exec
+const subscribeReplyAuthor = `-- name: SubscribeReplyAuthor :many
 
 INSERT INTO thread_subscriptions (user_id, root_id, room_id, subscribed, last_read_id, unread, mentioned)
 VALUES ($1, $2, $3, true, $4, false, false)
 ON CONFLICT (user_id, root_id) DO UPDATE SET subscribed = true, last_read_id = EXCLUDED.last_read_id, unread = false, mentioned = false
 WHERE NOT thread_subscriptions.subscribed OR thread_subscriptions.unread OR thread_subscriptions.mentioned
    OR thread_subscriptions.last_read_id IS NULL
+RETURNING user_id, root_id, room_id, subscribed, last_read_id, unread, mentioned
 `
 
 type SubscribeReplyAuthorParams struct {
@@ -962,15 +987,39 @@ type SubscribeReplyAuthorParams struct {
 // The author of a new reply follows the thread and has read it up to the reply — over a manual
 // «off» too. A row that already says so is left as it is (ON CONFLICT … WHERE): a second reply in
 // a row writes nothing; the read marker then stays on the last reply of someone else, which is
-// where «first unread» starts anyway (own replies are never unread).
-func (q *Queries) SubscribeReplyAuthor(ctx context.Context, arg SubscribeReplyAuthorParams) error {
-	_, err := q.db.Exec(ctx, subscribeReplyAuthor,
+// where «first unread» starts anyway (own replies are never unread). Returns the row only when it
+// was written: the author's other sessions then hear THREAD_STATE_UPDATE.
+func (q *Queries) SubscribeReplyAuthor(ctx context.Context, arg SubscribeReplyAuthorParams) ([]ThreadSubscription, error) {
+	rows, err := q.db.Query(ctx, subscribeReplyAuthor,
 		arg.UserID,
 		arg.RootID,
 		arg.RoomID,
 		arg.ReplyID,
 	)
-	return err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ThreadSubscription{}
+	for rows.Next() {
+		var i ThreadSubscription
+		if err := rows.Scan(
+			&i.UserID,
+			&i.RootID,
+			&i.RoomID,
+			&i.Subscribed,
+			&i.LastReadID,
+			&i.Unread,
+			&i.Mentioned,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const subscribeThreadUsers = `-- name: SubscribeThreadUsers :exec

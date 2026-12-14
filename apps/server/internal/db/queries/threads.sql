@@ -116,16 +116,18 @@ LIMIT sqlc.arg('lim');
 -- written only when they change (the partial thread_subscriptions_unread_idx keeps READY's read
 -- proportional to unread threads).
 
--- name: SubscribeReplyAuthor :exec
+-- name: SubscribeReplyAuthor :many
 -- The author of a new reply follows the thread and has read it up to the reply — over a manual
 -- «off» too. A row that already says so is left as it is (ON CONFLICT … WHERE): a second reply in
 -- a row writes nothing; the read marker then stays on the last reply of someone else, which is
--- where «first unread» starts anyway (own replies are never unread).
+-- where «first unread» starts anyway (own replies are never unread). Returns the row only when it
+-- was written: the author's other sessions then hear THREAD_STATE_UPDATE.
 INSERT INTO thread_subscriptions (user_id, root_id, room_id, subscribed, last_read_id, unread, mentioned)
 VALUES (sqlc.arg('user_id'), sqlc.arg('root_id'), sqlc.arg('room_id'), true, sqlc.arg('reply_id'), false, false)
 ON CONFLICT (user_id, root_id) DO UPDATE SET subscribed = true, last_read_id = EXCLUDED.last_read_id, unread = false, mentioned = false
 WHERE NOT thread_subscriptions.subscribed OR thread_subscriptions.unread OR thread_subscriptions.mentioned
-   OR thread_subscriptions.last_read_id IS NULL;
+   OR thread_subscriptions.last_read_id IS NULL
+RETURNING *;
 
 -- name: SubscribeThreadUsers :exec
 -- Automatic subscriptions of others (the root's author and both people of a DM on the first
@@ -149,30 +151,47 @@ WHERE s.root_id = sqlc.arg('root_id') AND s.subscribed AND s.user_id <> sqlc.arg
 
 -- name: ListThreadAddressees :many
 -- THREAD_MESSAGE_*.notify_user_ids: the followers of the thread and the given (directly
--- mentioned) users, but the author and those who blocked the author. Index-only on
--- thread_subscriptions_root_idx; never reaches a client (the gateway strips it).
+-- mentioned) users, but the author, those who blocked the author and a DM's participant whose
+-- «Удалить чат» mark covers the root (the thread is 404 for them: no event that says «yours», no
+-- push). Index-only on thread_subscriptions_root_idx; never reaches a client (the gateway strips it).
 SELECT s.user_id FROM thread_subscriptions s
 WHERE s.root_id = sqlc.arg('root_id') AND s.subscribed AND s.user_id <> sqlc.arg('author_id')::uuid
   AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = s.user_id AND b.blocked_user_id = sqlc.arg('author_id')::uuid)
+  AND NOT EXISTS (SELECT 1 FROM dm_state ds WHERE ds.user_id = s.user_id AND ds.room_id = sqlc.arg('room_id')::uuid AND ds.cleared_before >= sqlc.arg('root_id')::uuid)
 UNION
 SELECT u FROM unnest(sqlc.arg('mentioned')::uuid[]) AS u
 WHERE u <> sqlc.arg('author_id')::uuid
   AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = u AND b.blocked_user_id = sqlc.arg('author_id')::uuid);
 
 -- name: ClearThreadUnreadCaughtUp :many
--- A reply was deleted: the followers whose read marker reaches the thread's (new) last reply have
--- nothing unread any more. Unread rows are followed rows: thread_subscriptions_root_idx.
-UPDATE thread_subscriptions SET unread = false, mentioned = false
-WHERE root_id = sqlc.arg('root_id') AND subscribed AND unread AND last_read_id >= sqlc.arg('last_reply_id')::uuid
-RETURNING *;
+-- A reply was deleted: the followers with no live reply of someone else (whom they did not block)
+-- after their read marker have nothing unread any more. Not «marker >= last reply»: a marker
+-- lags the follower's own replies (SubscribeReplyAuthor), so after «I answered, they answered and
+-- deleted it» the last reply is mine and still after my marker. Unread rows are followed rows:
+-- thread_subscriptions_root_idx, then a range of messages_thread_idx per unread follower (its
+-- partial predicate repeated). Only on a deletion.
+UPDATE thread_subscriptions s SET unread = false, mentioned = false
+WHERE s.root_id = sqlc.arg('root_id') AND s.subscribed AND s.unread
+  AND NOT EXISTS (
+      SELECT 1 FROM messages m
+      WHERE m.thread_root_id = s.root_id AND m.thread_root_id IS NOT NULL AND m.deleted_at IS NULL
+        AND m.id > coalesce(s.last_read_id, '00000000-0000-0000-0000-000000000000'::uuid)
+        AND m.author_id <> s.user_id
+        AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = s.user_id AND b.blocked_user_id = m.author_id))
+RETURNING s.*;
 
 -- name: AdvanceThreadRead :one
 -- PUT …/threads/{rootId}/read: the marker moves forward only; unread and mentioned go when it
 -- reaches the thread's last reply. No row (not followed, or not forward) = nothing changes.
+-- The aggregate is read under FOR SHARE: a reply in flight has already updated it and — the flag
+-- being set — left this row alone, so a plain read would see the old last reply and drop unread
+-- for good. The lock waits for that reply (the order is the reply's: aggregate, then
+-- subscriptions) and reads the last reply it wrote.
+WITH t AS (SELECT root_id, last_reply_id FROM message_threads WHERE root_id = sqlc.arg('root_id') FOR SHARE)
 UPDATE thread_subscriptions s SET last_read_id = sqlc.arg('reply_id')::uuid,
     unread = s.unread AND t.last_reply_id > sqlc.arg('reply_id')::uuid,
     mentioned = s.mentioned AND t.last_reply_id > sqlc.arg('reply_id')::uuid
-FROM message_threads t
+FROM t
 WHERE s.user_id = sqlc.arg('user_id') AND s.root_id = sqlc.arg('root_id') AND t.root_id = s.root_id
   AND (s.last_read_id IS NULL OR s.last_read_id < sqlc.arg('reply_id')::uuid)
 RETURNING s.*;
@@ -203,18 +222,22 @@ WHERE user_id = sqlc.arg('user_id') AND root_id = ANY(sqlc.arg('root_ids')::uuid
 -- name: ListUnreadThreadStates :many
 -- READY thread_states: the followed threads with unread replies in the rooms the user sees now,
 -- newest root first, lim = 51 (the 51st says «50+»). thread_subscriptions_unread_idx: the cost is
--- the user's unread threads, not their subscriptions or the messages.
-SELECT * FROM thread_subscriptions
-WHERE user_id = sqlc.arg('user_id') AND unread AND room_id = ANY(sqlc.arg('room_ids')::uuid[])
-ORDER BY root_id DESC
+-- the user's unread threads, not their subscriptions or the messages. A DM's thread whose root is
+-- not after the user's «Удалить чат» mark is 404 for them and is left out (a primary-key probe of
+-- dm_state per row; no row for a workspace room).
+SELECT s.* FROM thread_subscriptions s
+WHERE s.user_id = sqlc.arg('user_id') AND s.unread AND s.room_id = ANY(sqlc.arg('room_ids')::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM dm_state ds WHERE ds.user_id = s.user_id AND ds.room_id = s.room_id AND ds.cleared_before >= s.root_id)
+ORDER BY s.root_id DESC
 LIMIT sqlc.arg('lim');
 
 -- name: CountUnreadThreads :one
 -- The app badge (ADR-0192 §5): followed threads with unread replies in the rooms the user sees
 -- now, on the partial index as READY, capped.
 SELECT count(*)::integer FROM (
-    SELECT 1 FROM thread_subscriptions
-    WHERE user_id = sqlc.arg('user_id') AND unread AND room_id = ANY(sqlc.arg('room_ids')::uuid[])
+    SELECT 1 FROM thread_subscriptions s
+    WHERE s.user_id = sqlc.arg('user_id') AND s.unread AND s.room_id = ANY(sqlc.arg('room_ids')::uuid[])
+      AND NOT EXISTS (SELECT 1 FROM dm_state ds WHERE ds.user_id = s.user_id AND ds.room_id = s.room_id AND ds.cleared_before >= s.root_id)
     LIMIT 1000
 ) x;
 
@@ -235,14 +258,16 @@ LIMIT sqlc.arg('lim');
 
 -- name: CountThreadUnreadReplies :many
 -- ThreadListItem.unread_count of a page of «Треды»: for each (root, read marker) the live replies
--- of others after the marker, at most 99 — a range of messages_thread_idx each. The index is
--- partial: its predicate is repeated (a row comparison does not prove it).
+-- of others after the marker, at most 99 — a range of messages_thread_idx each. Equality on the
+-- root, not a row comparison: nothing is ordered here, and the planner estimates a row comparison
+-- against a value it does not know as a slice of all replies — on a table where replies are many
+-- it then prefers a sequential scan under the LIMIT (review S2). The index is partial: its
+-- predicate is repeated.
 SELECT x.root_id::uuid AS root_id,
        (SELECT count(*) FROM (
             SELECT 1 FROM messages m
             WHERE m.deleted_at IS NULL AND m.thread_root_id IS NOT NULL
-              AND (m.thread_root_id, m.id) > (x.root_id, x.after_id)
-              AND (m.thread_root_id, m.id) <= (x.root_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+              AND m.thread_root_id = x.root_id AND m.id > x.after_id
               AND m.author_id <> sqlc.arg('user_id')::uuid
               AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE b.user_id = sqlc.arg('user_id')::uuid AND b.blocked_user_id = m.author_id)
             LIMIT 99) c)::integer AS unread
