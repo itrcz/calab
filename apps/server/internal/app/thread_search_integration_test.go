@@ -256,3 +256,54 @@ func TestThreadSearchPrivacy(t *testing.T) {
 		t.Errorf("invited, a thread after the mark: %v", h)
 	}
 }
+
+// TestThreadSearchLostAccess (the S5 review): the rights are the room's at the moment of the
+// search. The author filter of the workspace search follows threads=1 like the plain one; a
+// deleted root gives away neither its text nor its file while its thread is still found; a member
+// removed from the workspace and a stranger find nothing in any route.
+func TestThreadSearchLostAccess(t *testing.T) {
+	o, bob, ws, _ := setupTeam(t)
+	wid := ws.GetId()
+	stranger := register(t, invite(t, o, createWorkspace(t, o, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE).GetId())) // another workspace's member
+	room := textRoom(t, o, wid, uniq("tlost"), false)
+	st, file, _ := upload(t, o, "/api/workspaces/"+wid+"/files", "galleonfile.txt", []byte("x"))
+	if st != 201 {
+		t.Fatalf("upload: %d", st)
+	}
+	var cr v1.CreateMessageResponse
+	if st, reason := postMessage(t, o, room, &v1.CreateMessageRequest{Content: "galleonroot", AttachmentIds: []string{file.GetId()}}, &cr); st != 201 {
+		t.Fatalf("root: %d %s", st, reason)
+	}
+	root := cr.GetMessage()
+	r := threadReply(t, o, room, root.GetId(), "galleonword <@"+bob.id+">", false)
+
+	byAuthor := func(u *user, threads string) []string {
+		var ms v1.ListMessagesResponse
+		u.must(200, "GET", "/api/workspaces/"+wid+"/messages/search?q=galleonword&author_id="+o.id+threads, nil, &ms)
+		var ids []string
+		for _, m := range ms.GetMessages() {
+			ids = append(ids, m.GetId())
+		}
+		return ids
+	}
+	if got := byAuthor(bob, ""); len(got) != 0 {
+		t.Fatalf("the author filter without threads=1: %v", got)
+	}
+	if got := byAuthor(bob, "&threads=1"); !slices.Equal(got, []string{r.GetId()}) {
+		t.Fatalf("the author filter with threads=1: %v", got)
+	}
+
+	// The root deleted: its text and its file are not found, the reply is.
+	o.must(204, "DELETE", "/api/messages/"+root.GetId(), nil, nil)
+	findThreads(t, bob, room, wid, "all", "galleonroot", true).none(t, "bob, a deleted root", root.GetId())
+	if fs := findThreads(t, bob, "", "", "all", "galleonfile", true); len(fs.files) != 0 {
+		t.Fatalf("a deleted root's file: %v", fs.files)
+	}
+	if h := findThreads(t, bob, room, wid, "all", "galleonword", true); !slices.Contains(h.unified, r.GetId()) || !slices.Contains(h.inbox, r.GetId()) {
+		t.Fatalf("the reply under the deleted root: %v", h)
+	}
+
+	findThreads(t, stranger, room, wid, "all", "galleonword", true).none(t, "a stranger", r.GetId())
+	o.must(204, "DELETE", "/api/workspaces/"+wid+"/members/"+bob.id, nil, nil)
+	findThreads(t, bob, room, wid, "all", "galleonword", true).none(t, "bob, removed", r.GetId())
+}
