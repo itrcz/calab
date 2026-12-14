@@ -12,18 +12,18 @@
 -- room's mention counter and the inbox count the feed only.
 --
 -- Safe on a populated database: no backfill (every existing row is an ordinary message); the
--- new columns are nullable or have a constant default (metadata only); the FK and CHECK on
--- messages are NOT VALID here (no scan under the ALTER's lock) and validated in 00196 outside a
--- transaction; the new tables are empty. lock_timeout makes the DDL fail fast instead of queueing
--- reads behind a long transaction.
+-- new columns are nullable or have a constant default (metadata only); the CHECK on messages is
+-- NOT VALID here (no scan under the ALTER's lock) and validated in 00196 outside a transaction;
+-- the new tables are empty. The self-reference of thread_root_id is added in 00196, after its
+-- index: an ON DELETE CASCADE without one would scan messages for every deleted message.
+-- lock_timeout (SET LOCAL: the connection goes back to the pool, and 00196 builds indexes on it)
+-- makes the DDL fail fast instead of queueing reads behind a long transaction.
 
 -- +goose Up
-SET lock_timeout = '10s';
+SET LOCAL lock_timeout = '10s';
 
 ALTER TABLE messages ADD COLUMN thread_root_id uuid;
 ALTER TABLE messages ADD COLUMN thread_broadcast boolean NOT NULL DEFAULT false;
-ALTER TABLE messages ADD CONSTRAINT messages_thread_root_id_fkey
-    FOREIGN KEY (thread_root_id) REFERENCES messages (id) ON DELETE CASCADE NOT VALID;
 ALTER TABLE messages ADD CONSTRAINT messages_thread_broadcast_check
     CHECK (thread_root_id IS NOT NULL OR NOT thread_broadcast) NOT VALID;
 
@@ -55,7 +55,7 @@ CREATE INDEX thread_subscriptions_root_idx ON thread_subscriptions (root_id) INC
 CREATE INDEX thread_subscriptions_unread_idx ON thread_subscriptions (user_id, root_id) WHERE unread;
 
 -- +goose Down
-SET lock_timeout = '10s';
+SET LOCAL lock_timeout = '10s';
 DROP TABLE thread_subscriptions;
 DROP TABLE message_threads;
 ALTER TABLE message_mentions DROP COLUMN thread_root_id;
