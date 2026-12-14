@@ -1,7 +1,7 @@
-import { Archive, CircleDot, Hash, PhoneIncoming, Plug, type LucideIcon } from 'lucide-react';
+import { Archive, CircleDot, PhoneIncoming, Plug, type LucideIcon } from 'lucide-react';
 import { create } from 'zustand';
 import type { MessageKey } from '../../../i18n';
-import { pushOnTab, pushScreen } from '../../../lib/phoneNav';
+import { pushOnTab, pushScreen, switchTab } from '../../../lib/phoneNav';
 import { useTelephonyUi } from '../../../stores/telephonyUi';
 import { useUi } from '../../../stores/ui';
 import { openSection } from '../../shell/sectionNav';
@@ -10,12 +10,14 @@ import { openSection } from '../../shell/sectionNav';
  * The station's settings inside «Телефония» (ADR-0137 §5, ADR-0193, CBF-314 R4; MANAGE_INTEGRATIONS):
  * the pages of the column's settings mode and the rows of the phone's drill-down list —
  * «Подключение», «Входящие звонки» (the inbound call's path as one page: the company number, the
- * working hours, the menus and groups — settings/inbound), «Запись звонков», «Хранение и лимиты»,
- * and until CBF-314 R5 moves the numbers into «Сотрудники» — «Внутренние номера». The desktop
- * remembers the open page here; the phone keeps it in its stack (lib/phoneNav `telSettings`).
+ * working hours, the menus and groups — settings/inbound), «Запись звонков», «Хранение и лимиты».
+ * The internal numbers are in «Сотрудники» since CBF-314 R5 (people/). The desktop remembers the
+ * open page here; the phone keeps it in its stack (lib/phoneNav `telSettings`).
  */
 
-export type SetPage = 'connection' | 'inbound' | 'recording' | 'policy' | 'numbers';
+export type SetPage = 'connection' | 'inbound' | 'recording' | 'policy';
+/** Where an id of a settings page leads: a page, or «Сотрудники» (the removed «Внутренние номера»). */
+export type SetTarget = SetPage | 'people';
 
 export interface SetPageDef {
   id: SetPage;
@@ -28,29 +30,31 @@ export const SET_PAGES: readonly SetPageDef[] = [
   { id: 'inbound', label: 'tset.page.inbound', icon: PhoneIncoming },
   { id: 'recording', label: 'tset.page.recording', icon: CircleDot },
   { id: 'policy', label: 'tset.page.policy', icon: Archive },
-  // CBF-314 R5 removes it: the numbers move into «Сотрудники».
-  { id: 'numbers', label: 'tset.page.numbers', icon: Hash },
 ];
 
 export const isSetPage = (v: string): v is SetPage => SET_PAGES.some((p) => p.id === v);
 
 /**
- * The pages before CBF-314 R4 (a deep link, «Исправить» of a plan violation, a phone stack entry
+ * The pages before CBF-314 R4–R5 (a deep link, «Исправить» of a plan violation, a phone stack entry
  * saved in the history) → today's: «Входящие», «Рабочие часы», «Группы» and «Автоответ» are all
- * «Входящие звонки» now; an unknown id is «Подключение».
+ * «Входящие звонки» now; «Внутренние номера» is «Сотрудники» (not a settings page any more); an
+ * unknown id is «Подключение».
  */
-export function setPageOf(v: string): SetPage {
+export function setPageOf(v: string): SetTarget {
   if (v === 'schedule' || v === 'groups' || v === 'ivr') return 'inbound';
+  if (v === 'numbers') return 'people';
   return isSetPage(v) ? v : 'connection';
 }
 
 /** Phone screens of a page's own form, pushed from a node of «Входящие звонки» (the sticky «Сохранить» needs a screen). */
 export const FORM_INBOUND = 'form:inbound';
 export const FORM_SCHEDULE = 'form:schedule';
+/** Phone: «Номера без сотрудника и боты» (CBF-314 R5) — a screen of the settings stack (MANAGE_INTEGRATIONS). */
+export const SPARE_NUMBERS = 'spare';
 
 interface TelSettingsUi {
   page: SetPage;
-  /** Takes any id, old ones too (setPageOf). */
+  /** Takes any id, old ones too (setPageOf; «Внутренние номера» switches the section to «Сотрудники»). */
   setPage: (p: string) => void;
   /** A node of «Входящие звонки» to unfold on arrival (its anchor: 'number', 'hours', 'menu:<id>'…); taken once. */
   focus: { node: string } | null;
@@ -60,16 +64,19 @@ interface TelSettingsUi {
 /** The desktop's open settings page (not persisted: the section opens on «Недавние» next time). */
 export const useTelSettingsUi = create<TelSettingsUi>((set) => ({
   page: 'connection',
-  setPage: (p) =>
-    set((s) => {
-      const page = setPageOf(p);
-      return s.page === page ? s : { page };
-    }),
+  setPage: (p) => {
+    const page = setPageOf(p);
+    if (page === 'people') {
+      useTelephonyUi.getState().setPage('people');
+      return;
+    }
+    set((s) => (s.page === page ? s : { page }));
+  },
   focus: null,
   focusNode: (node) => set({ focus: node ? { node } : null }),
 }));
 
-/** Phone: pushes a settings screen ('list', a page, a page's form FORM_*, or a form 'ext:<id>' / 'group:<id>' / 'menu:<id>'). */
+/** Phone: pushes a settings screen ('list', a page, a page's form FORM_*, SPARE_NUMBERS, or a form 'ext:<id>' / 'group:<id>' / 'menu:<id>'). */
 export function pushTelSettings(page: string): void {
   useUi.getState().setPhone((n) => pushScreen(n, { kind: 'telSettings', page }));
 }
@@ -83,13 +90,32 @@ export function replaceTelSettings(page: string): void {
 }
 
 /**
+ * «Телефония → Сотрудники» from anywhere (an old «Внутренние номера» link, «3. Номера
+ * сотрудникам»): the desktop switches the section to it, the phone opens the tab's root on that
+ * segment.
+ */
+export function openTelephonyPeople(): void {
+  useTelephonyUi.getState().setPage('people');
+  const ui = useUi.getState();
+  if (ui.phone.on) {
+    ui.setPhone((n) => switchTab(n, 'telephony'));
+    return;
+  }
+  openSection('telephony');
+}
+
+/**
  * Opens a settings page of «Телефония» in the open workspace from anywhere (a plan violation's
  * «Исправить», an old deep link): the desktop switches the section to it, the phone pushes the
- * page over the section's root.
+ * page over the section's root. The old «Внутренние номера» opens «Сотрудники».
  */
 export function openTelephonySettings(id: string = 'connection'): void {
   const ui = useUi.getState();
   const page = setPageOf(id);
+  if (page === 'people') {
+    openTelephonyPeople();
+    return;
+  }
   if (ui.phone.on) {
     ui.setPhone((n) => pushOnTab(n, 'telephony', { kind: 'telSettings', page }));
     return;

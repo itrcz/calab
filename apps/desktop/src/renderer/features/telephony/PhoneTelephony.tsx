@@ -1,9 +1,10 @@
-import { Grid3x3, Phone, Settings } from 'lucide-react';
+import { Grid3x3, Hash, ListOrdered, MoreHorizontal, Phone, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Bar } from '../../components/Bar';
 import { CreateButton } from '../../components/CreateButton';
 import { HeaderIcon } from '../../components/PhoneHeader';
-import { IconButton, Segmented } from '../../components/ui';
+import * as Dropdown from '../../components/radix/dropdown-menu';
+import { IconButton, Segmented, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { openTab } from '../../services/phoneNav';
 import { usePersonalCallOn } from '../../stores/sipOutbound';
@@ -15,12 +16,14 @@ import { PhoneDialSearch } from './call/PhoneDialSearch';
 import { ContactSearch, ContactsList } from './contacts/ContactsList';
 import { editContact, openDial } from './contacts/data';
 import { ImportDialog } from './contacts/ImportDialog';
+import { useMayEditNumbers } from './people/ExtensionEdit';
 import { PeopleList } from './people/PeoplePage';
 import { PhoneLiveEntry } from './live/LivePage';
 import { JournalList } from './Recents';
 import { FilterButton, FilterCard, PhoneCallsChips, PhoneSetChips } from './RecentsFilters';
 import { BrokenBar, Onboarding, SetupLeft } from './settings/Onboarding';
-import { pushTelSettings } from './settings/pages';
+import { SPARE_NUMBERS, pushTelSettings } from './settings/pages';
+import { menuBox, menuItem } from '../shell/menu';
 
 /**
  * «Телефония» on the phone (ADR-0137 §7, ADR-0193 — the owner's priority: one hand, actions at the
@@ -48,12 +51,14 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
   const segment = useTelephonyUi((s): PhoneSegment => (s.page === 'people' || s.page === 'contacts' ? s.page : 'calls'));
   const [filters, setFilters] = useState(false);
   const manage = useMayManageTelephony(workspaceId);
+  const numbers = useMayEditNumbers(workspaceId);
   const connected = useTelephonyConnected(workspaceId);
   if (!visible) return null;
   const header = (
     <Bar>
       <HeaderIcon icon={Phone} />
       <h1 className="min-w-0 flex-1 truncate text-headline font-semibold">{t('tel.section')}</h1>
+      {segment === 'people' && numbers ? <NumbersMenu /> : null}
       {manage ? (
         <IconButton tip={false} label={t('tel.settingsDoor')} onClick={() => pushTelSettings('list')} bar data-testid="tel-settings-open">
           <Settings className="size-5" aria-hidden />
@@ -131,6 +136,32 @@ function CallsChips({ ws, onFilters }: { ws: string; onFilters: () => void }): R
       </div>
       <PhoneSetChips />
     </div>
+  );
+}
+
+/**
+ * «⋯» of «Сотрудники» for the administrator (CBF-314 C4 «Телефон», R5): «Раздать номера…» (the same
+ * card as the desktop's) and «Номера без сотрудника и боты» (a screen of the settings stack).
+ */
+function NumbersMenu(): ReactNode {
+  return (
+    <Dropdown.Root modal={false}>
+      <Dropdown.Trigger asChild>
+        <IconButton tip={false} label={t('tel.num.more', { name: t('tel.people') })} bar data-testid="tel-people-more">
+          <MoreHorizontal className="size-5" aria-hidden />
+        </IconButton>
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content className={cx(menuBox, 'w-64')} align="end" sideOffset={4} collisionPadding={16} data-testid="tel-people-menu">
+          <Dropdown.Item className={menuItem} onSelect={() => useTelephonyUi.getState().openBulk(true)} data-testid="tel-people-menu-bulk">
+            <ListOrdered className="size-4" aria-hidden /> {t('tel.num.bulk')}
+          </Dropdown.Item>
+          <Dropdown.Item className={menuItem} onSelect={() => pushTelSettings(SPARE_NUMBERS)} data-testid="tel-people-menu-spare">
+            <Hash className="size-4" aria-hidden /> {t('tel.num.spare')}
+          </Dropdown.Item>
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
   );
 }
 

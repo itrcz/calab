@@ -10,7 +10,6 @@ import { useTelephonyUi } from '../../../stores/telephonyUi';
 import { useWorkspaces } from '../../../stores/workspaces';
 import { ROW_HOVER, ROW_SELECTED } from '../../shell/ColumnHeader';
 import { ConnectionPage, useSipSettings } from './Connection';
-import { Exchange } from './Exchange';
 import { InboundFlow } from './inbound/InboundFlow';
 import { SET_PAGES, useTelSettingsUi, type SetPage, type SetPageDef } from './pages';
 import { PolicyPage } from './Policy';
@@ -21,7 +20,7 @@ import { StateDot } from './ui';
  * The station's settings on the desktop (ADR-0137 §5–§6, ADR-0193, CBF-314 R4; MANAGE_INTEGRATIONS):
  * the door «Настройки телефонии» under the column's pages, the column's settings mode (rows 36 px:
  * «Подключение» with its state dot, «Входящие звонки» with a red one while the registration
- * fails, «Запись звонков», «Хранение и лимиты», until R5 «Внутренние номера») and the open page
+ * fails, «Запись звонков», «Хранение и лимиты»; the numbers are in «Сотрудники» since R5) and the open page
  * in the centre (≤ 720 px wide, the existing cards; «Входящие звонки» — the call's path,
  * inbound/InboundFlow). Below the telephony plan every page is under PlanLock — a saved account
  * stays readable. The account is read once per section visit; «Входящие звонки» over a
@@ -100,7 +99,7 @@ export const TelSettingsDoor = memo(function TelSettingsDoor({ workspaceId }: { 
   );
 });
 
-/** The column in its settings mode (ADR-0193, CBF-314 R4): the station's four pages (and «Внутренние номера» until R5). */
+/** The column in its settings mode (ADR-0193, CBF-314 R4–R5): the station's four pages. */
 export function TelSettingsNav({ workspaceId }: { workspaceId: string }): ReactNode {
   useLocale();
   const page = useTelSettingsUi((s) => s.page);
@@ -204,8 +203,6 @@ export function PageBody({ workspaceId, page, settings }: { workspaceId: string;
       return <ConnectionPage workspaceId={workspaceId} settings={settings} />;
     case 'inbound':
       return <InboundFlow workspaceId={workspaceId} settings={settings} />;
-    case 'numbers':
-      return <Exchange workspaceId={workspaceId} settings={settings} part="numbers" />;
     case 'recording':
       return <RecordingCard workspaceId={workspaceId} settings={settings} />;
     case 'policy':

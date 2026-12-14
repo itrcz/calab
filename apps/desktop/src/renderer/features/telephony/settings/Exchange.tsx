@@ -17,7 +17,7 @@ import {
 } from '@calaba/protocol';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { DndContext, MouseSensor, TouchSensor, closestCenter, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Pause, Pencil, Play, Trash2, TriangleAlert, Upload, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Pause, Pencil, Play, TriangleAlert, Upload, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '../../../components/Avatar';
 import { confirmAction } from '../../../components/Confirm';
@@ -53,8 +53,8 @@ import { DrillList, ErrLine, FormShell, usePhoneSettings } from './ui';
 
 /*
  * «Телефония → Настройки» — the exchange (ADR-0117 step 1, ADR-0137 §5–§7; MANAGE_INTEGRATIONS),
- * one settings page each: «Внутренние номера» (number · member or
- * bot · description), «Группы» (number, all at once / one by one, members in order, the optional
+ * the forms and lists of «Входящие звонки» (CBF-314 R4) and a number's form («Сотрудники» → «Номера
+ * без сотрудника и боты», CBF-314 R5): «Группы» (number, all at once / one by one, members in order, the optional
  * fallback — ADR-0124), «IVR» (voice menus: the recorded prompt — chosen already in the new-menu
  * form, uploaded right after «Сохранить» — what each key 1–9 * 0 # does, «нет нажатия»). Each card
  * is a list; a row opens its inline form on the desktop, its own screen on a phone (drill-down
@@ -129,8 +129,8 @@ function useFormErrors(workspaceId: string): {
   };
 }
 
-/** A settings page of the exchange: «Внутренние номера», «Группы», «Автоответ» or «Входящие». */
-export type ExchangePart = 'numbers' | 'groups' | 'ivr' | 'inbound';
+/** A part of the exchange: «Группы», «Автоответ» or «Входящие». */
+export type ExchangePart = 'groups' | 'ivr' | 'inbound';
 
 export interface ExchangeLists {
   exts: SipExtension[];
@@ -190,7 +190,6 @@ export function Exchange({ workspaceId, settings, part }: { workspaceId: string;
         ) : (
           <div className="flex flex-col gap-6" data-testid="sip-exchange">
             {off}
-            {part === 'numbers' ? <ExtensionsCard workspaceId={workspaceId} exts={x.exts} /> : null}
             {part === 'groups' ? <GroupsCard workspaceId={workspaceId} exts={x.exts} groups={x.groups} menus={x.menus} /> : null}
             {part === 'ivr' ? <MenusCard workspaceId={workspaceId} exts={x.exts} groups={x.groups} menus={x.menus} /> : null}
           </div>
@@ -206,66 +205,7 @@ function regKey(s: SipSettings): string {
   return r ? `${r.registrar}|${r.domain}|${r.expiresSec}|${r.authUsername}|${r.hasPassword}` : '';
 }
 
-// ---------------------------------------------------------------- numbers
-
-function ExtensionsCard({ workspaceId, exts }: { workspaceId: string; exts: SipExtension[] }): ReactNode {
-  const [editing, setEditing] = useState<string | null>(null); // extension id, 'new', or null
-  const people = exts.filter((e) => e.kind !== SipExtensionKind.GROUP);
-  if (usePhoneSettings()) {
-    return (
-      <PhoneList
-        title={t('pbx.ext.title')}
-        footer={t('pbx.ext.footer')}
-        empty={people.length === 0 ? t('pbx.ext.empty') : null}
-        emptyTestId="sip-ext-empty"
-        testId="sip-ext-list"
-        add={t('pbx.ext.add')}
-        addTestId="sip-ext-add"
-        onAdd={() => pushTelSettings('ext:new')}
-      >
-        {people.map((e) => (
-          <PhoneItem
-            key={e.id}
-            lead={<NumberPill number={e.number} />}
-            title={e.userId ? <MemberLabel workspaceId={workspaceId} userId={e.userId} bot={e.kind === SipExtensionKind.BOT} /> : <span className="text-muted">{t('pbx.ext.unassigned')}</span>}
-            sub={[e.description, e.externalBlocked ? t('pbx.ext.rowNoExternal') : ''].filter(Boolean).join(' · ')}
-            onOpen={() => pushTelSettings(`ext:${e.id}`)}
-            testId="sip-ext-row"
-          />
-        ))}
-      </PhoneList>
-    );
-  }
-  return (
-    <Card title={t('pbx.ext.title')} footer={t('pbx.ext.footer')}>
-      {people.length === 0 && editing !== 'new' ? (
-        <p className="px-3 py-3 text-body text-muted" data-testid="sip-ext-empty">
-          {t('pbx.ext.empty')}
-        </p>
-      ) : null}
-      <ul data-testid="sip-ext-list" className="divide-y divide-[var(--color-card-line)]">
-        {people.map((e) =>
-          editing === e.id ? (
-            <li key={e.id}>
-              <ExtensionForm workspaceId={workspaceId} ext={e} exts={exts} onDone={() => setEditing(null)} />
-            </li>
-          ) : (
-            <ExtensionRow key={e.id} workspaceId={workspaceId} id={e.id} number={e.number} userId={e.userId} bot={e.kind === SipExtensionKind.BOT} description={e.description} noExternal={e.externalBlocked} onEdit={setEditing} />
-          ),
-        )}
-      </ul>
-      {editing === 'new' ? (
-        <ExtensionForm workspaceId={workspaceId} exts={exts} onDone={() => setEditing(null)} />
-      ) : (
-        <div className="px-3 py-2">
-          <Button variant="secondary" size="sm" onClick={() => setEditing('new')} data-testid="sip-ext-add">
-            {t('pbx.ext.add')}
-          </Button>
-        </div>
-      )}
-    </Card>
-  );
-}
+// ---------------------------------------------------------------- numbers (the lists are in «Сотрудники», CBF-314 R5: people/SpareNumbers)
 
 export function MemberLabel({ workspaceId, userId, bot }: { workspaceId: string; userId: string; bot?: boolean }): ReactNode {
   const name = useMemberName(workspaceId, userId);
@@ -281,7 +221,7 @@ export function MemberLabel({ workspaceId, userId, bot }: { workspaceId: string;
   );
 }
 
-const NumberPill = ({ number }: { number: string }): ReactNode => (
+export const NumberPill = ({ number }: { number: string }): ReactNode => (
   <span className="inline-flex h-6 min-w-12 shrink-0 items-center justify-center rounded-full bg-[var(--color-fill)] px-2 text-body font-semibold tabular-nums">{number}</span>
 );
 
@@ -290,7 +230,7 @@ const NumberPill = ({ number }: { number: string }): ReactNode => (
  * it) opening their form screen, «Добавить» under the list on the full width, the card's footer
  * text under it.
  */
-function PhoneList({
+export function PhoneList({
   title,
   heading,
   footer,
@@ -335,7 +275,7 @@ function PhoneList({
 }
 
 /** A 56 px row of a phone list: tap — its form screen. */
-const PhoneItem = memo(function PhoneItem({ lead, title, sub, warn = false, onOpen, testId }: { lead: ReactNode; title: ReactNode; sub: string; warn?: boolean; onOpen: () => void; testId: string }): ReactNode {
+export const PhoneItem = memo(function PhoneItem({ lead, title, sub, warn = false, onOpen, testId }: { lead: ReactNode; title: ReactNode; sub: string; warn?: boolean; onOpen: () => void; testId: string }): ReactNode {
   return (
     <li className="border-b border-line last:border-b-0">
       <button type="button" onClick={onOpen} className="flex min-h-14 w-full min-w-0 items-center gap-3 px-4 py-2 text-left text-list active:bg-[var(--color-fill-hover)]" data-testid={testId}>
@@ -347,74 +287,6 @@ const PhoneItem = memo(function PhoneItem({ lead, title, sub, warn = false, onOp
         {warn ? <TriangleAlert className="size-4 shrink-0 text-[var(--color-yellow)]" aria-label={t('pbx.target.missingHint')} /> : null}
         <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden />
       </button>
-    </li>
-  );
-});
-
-const ExtensionRow = memo(function ExtensionRow({
-  workspaceId,
-  id,
-  number,
-  userId,
-  bot,
-  description,
-  noExternal,
-  onEdit,
-}: {
-  workspaceId: string;
-  id: string;
-  number: string;
-  userId: string;
-  bot: boolean;
-  description: string;
-  noExternal: boolean;
-  onEdit: (id: string) => void;
-}): ReactNode {
-  const refresh = useRefresh(workspaceId);
-  const remove = useMutation({
-    mutationFn: () => api.sip.removeExtension(workspaceId, id),
-    onSuccess: refresh,
-    onError: (e) => {
-      if (!reportPlanError(e, workspaceId)) toast.error(describeError(e).text);
-    },
-  });
-  return (
-    <li className="flex min-h-11 items-center gap-3 px-3 py-2" data-testid="sip-ext-row">
-      <NumberPill number={number} />
-      {/* Phone: the description goes under the name, the actions stay on the right. */}
-      <span className="flex min-w-0 flex-1 items-center gap-x-3 gap-y-0.5 text-body mobile:flex-col mobile:items-start">
-        <span className="min-w-0 flex-1 mobile:w-full">
-          {userId ? <MemberLabel workspaceId={workspaceId} userId={userId} bot={bot} /> : <span className="text-muted">{t('pbx.ext.unassigned')}</span>}
-        </span>
-        {description ? (
-          <span className="min-w-0 max-w-[40%] truncate text-muted mobile:max-w-full mobile:text-caption" title={description}>
-            {description}
-          </span>
-        ) : null}
-        {noExternal ? (
-          <span className="shrink-0 rounded-full bg-[var(--color-fill)] px-1.5 text-caption text-muted" data-testid="sip-ext-no-external" title={t('pbx.ext.noExternal')}>
-            {t('pbx.ext.rowNoExternal')}
-          </span>
-        ) : null}
-      </span>
-      <span className="flex shrink-0 items-center gap-0.5">
-        <IconButton size="sm" label={t('pbx.edit')} onClick={() => onEdit(id)}>
-          <Pencil className="size-3.5" aria-hidden />
-        </IconButton>
-        <IconButton
-          size="sm"
-          danger
-          label={t('pbx.ext.delete')}
-          disabled={remove.isPending}
-          onClick={() =>
-            void confirmAction(t('pbx.ext.deleteTitle', { number }), t('pbx.ext.deleteText'), t('pbx.delete')).then((ok) => {
-              if (ok) remove.mutate();
-            })
-          }
-        >
-          <Trash2 className="size-3.5" aria-hidden />
-        </IconButton>
-      </span>
     </li>
   );
 });

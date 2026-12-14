@@ -1,4 +1,4 @@
-import { SipExtensionKind, SipInboundMode, type SipSettings } from '@calaba/protocol';
+import { SipInboundMode, type SipSettings } from '@calaba/protocol';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { PhoneHeader } from '../../../components/PhoneHeader';
@@ -6,11 +6,13 @@ import { Spinner } from '../../../components/ui';
 import { t, useLocale } from '../../../i18n';
 import { planHas } from '../../../lib/plan';
 import { phoneBack } from '../../../services/phoneNav';
+import { useTelephonyUi } from '../../../stores/telephonyUi';
 import { useWorkspaces } from '../../../stores/workspaces';
 import { useMayManageTelephony } from '../access';
+import { PhoneSpareList } from '../people/SpareNumbers';
 import { useSipSettings } from './Connection';
 import { Exchange, ExtensionForm, GroupForm, MenuForm, WithExchange, menuCreated, type ExchangeLists } from './Exchange';
-import { FORM_INBOUND, FORM_SCHEDULE, SET_PAGES, pushTelSettings, replaceTelSettings, setPageOf, type SetPage } from './pages';
+import { FORM_INBOUND, FORM_SCHEDULE, SET_PAGES, SPARE_NUMBERS, pushTelSettings, replaceTelSettings, setPageOf, type SetPage } from './pages';
 import { retentionLabel } from './Policy';
 import { clearPromptError, usePromptUpload } from './promptUpload';
 import { SchedulePage, scheduleKey, useScheduleSummary } from './Schedule';
@@ -44,11 +46,38 @@ export function PhoneTelSettings({ workspaceId, page }: { workspaceId: string; p
 
 function Screen({ workspaceId, page }: { workspaceId: string; page: string }): ReactNode {
   if (page === 'list') return <SettingsList workspaceId={workspaceId} />;
+  if (page === SPARE_NUMBERS) return <SpareScreen workspaceId={workspaceId} />;
   if (page === FORM_INBOUND || page === FORM_SCHEDULE) return <PageFormScreen workspaceId={workspaceId} form={page === FORM_INBOUND ? 'inbound' : 'schedule'} />;
   const [kind, id = ''] = page.split(':');
   if (kind === 'ext' || kind === 'group' || kind === 'menu') return <FormScreen workspaceId={workspaceId} kind={kind} id={id} />;
-  // A page — an old id too (a stack entry saved before CBF-314 R4: «Группы» → «Входящие звонки»).
-  return <PageScreen workspaceId={workspaceId} page={setPageOf(page)} />;
+  // A page — an old id too (a stack entry saved before CBF-314 R4: «Группы» → «Входящие звонки»;
+  // before R5: «Внутренние номера» → the section's «Сотрудники»).
+  const target = setPageOf(page);
+  return target === 'people' ? <ToPeople /> : <PageScreen workspaceId={workspaceId} page={target} />;
+}
+
+/** A stack entry of the removed «Внутренние номера» (CBF-314 R5): the section's «Сотрудники» instead. */
+function ToPeople(): ReactNode {
+  useEffect(() => {
+    useTelephonyUi.getState().setPage('people');
+    phoneBack();
+  }, []);
+  return null;
+}
+
+/** «Номера без сотрудника и боты» (CBF-314 C4 «Телефон»): rows 56 px → a number's form screen. */
+function SpareScreen({ workspaceId }: { workspaceId: string }): ReactNode {
+  const allowed = useWorkspaces((s) => planHas(s.byId[workspaceId]?.ws.plan, 'telephony'));
+  return (
+    <>
+      <PhoneHeader title={t('tel.num.spare')} />
+      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 pb-8 pt-4">
+        <Locked allowed={allowed}>
+          <WithExchange workspaceId={workspaceId}>{(x) => <PhoneSpareList workspaceId={workspaceId} exts={x.exts} />}</WithExchange>
+        </Locked>
+      </div>
+    </>
+  );
 }
 
 /** The pages that are one form (the sticky «Сохранить» needs the screen's full height). */
@@ -135,7 +164,6 @@ function SettingsList({ workspaceId }: { workspaceId: string }): ReactNode {
 
 function ListRows({ settings, lists }: { settings: SipSettings; lists: ExchangeLists }): ReactNode {
   const schedule = useScheduleSummary(settings.schedule, lists);
-  const people = lists.exts.filter((e) => e.kind !== SipExtensionKind.GROUP).length;
   const regFailed = registrationFailed(settings);
   const rec = settings.recordInbound && settings.recordOutbound ? 'tset.rec.both' : settings.recordInbound ? 'tset.rec.in' : settings.recordOutbound ? 'tset.rec.out' : 'tset.rec.off';
   const inbound = !settings.inboundEnabled ? t('tset.in.off') : settings.inboundMode === SipInboundMode.REGISTER ? t('pbx.in.modeRegister') : t('pbx.in.modeDirect');
@@ -155,8 +183,6 @@ function ListRows({ settings, lists }: { settings: SipSettings; lists: ExchangeL
             {regFailed ? <StateDot tone="error" /> : null}
           </>
         );
-      case 'numbers':
-        return String(people);
       case 'recording':
         return t(rec);
       case 'policy':

@@ -6,7 +6,7 @@ import { usePrefs } from '../../../stores/prefs';
 import { useUi } from '../../../stores/ui';
 import { useWorkspaces } from '../../../stores/workspaces';
 import { useSipSettings } from './Connection';
-import { FORM_INBOUND, openTelephonySettings, pushTelSettings, useTelSettingsUi } from './pages';
+import { FORM_INBOUND, openTelephonyPeople, openTelephonySettings, pushTelSettings, useTelSettingsUi } from './pages';
 import { brokenReason } from './SettingsSection';
 
 /*
@@ -111,10 +111,11 @@ export function SetupLeft({ workspaceId, phone = false }: { workspaceId: string;
   const inbound = !!settings?.inboundSaved && settings.inboundEnabled;
   // A server that takes no inbound calls (no inbound agent) has no step 2 to do: no nagging there.
   if (hidden || !settings?.inboundAvailable || (inbound && numbers)) return null;
-  const step = (n: 2 | 3, done: boolean, page: 'inbound' | 'numbers'): ReactNode => (
+  // Step 2 — «Входящие звонки»; step 3 — «Сотрудники», where the numbers are given (CBF-314 R5).
+  const step = (n: 2 | 3, done: boolean): ReactNode => (
     <button
       type="button"
-      onClick={() => openTelephonySettings(page)}
+      onClick={() => (n === 2 ? openTelephonySettings('inbound') : openTelephonyPeople())}
       className={cx('flex min-w-0 items-center gap-2 rounded-[8px] text-left', phone ? 'min-h-11 px-1' : 'h-7 px-1.5 hover:bg-[var(--color-fill)]', done && 'text-muted')}
       data-testid={`tel-setup-left-${n}`}
     >
@@ -133,8 +134,8 @@ export function SetupLeft({ workspaceId, phone = false }: { workspaceId: string;
         <span className="text-caption font-semibold text-muted">{t('tset.setup.left')}</span>
         {phone ? <HideSetup workspaceId={workspaceId} /> : null}
       </div>
-      {step(2, inbound, 'inbound')}
-      {step(3, numbers, 'numbers')}
+      {step(2, inbound)}
+      {step(3, numbers)}
       {phone ? null : (
         <span className="ml-auto">
           <HideSetup workspaceId={workspaceId} />

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { useTelephonyUi } from '../../../stores/telephonyUi';
 import { SET_PAGES, setPageOf, useTelSettingsUi } from './pages';
 
-describe('the station settings pages (CBF-314 R4)', () => {
-  it('four pages, and «Внутренние номера» fifth until R5', () => {
-    expect(SET_PAGES.map((p) => p.id)).toEqual(['connection', 'inbound', 'recording', 'policy', 'numbers']);
+describe('the station settings pages (CBF-314 R4, R5)', () => {
+  it('four pages; «Внутренние номера» moved to «Сотрудники» (R5)', () => {
+    expect(SET_PAGES.map((p) => p.id)).toEqual(['connection', 'inbound', 'recording', 'policy']);
   });
 
   it('the eight ids of before land on today’s pages; unknown — «Подключение»', () => {
@@ -13,7 +14,7 @@ describe('the station settings pages (CBF-314 R4)', () => {
       schedule: 'inbound',
       groups: 'inbound',
       ivr: 'inbound',
-      numbers: 'numbers',
+      numbers: 'people',
       recording: 'recording',
       policy: 'policy',
     };
@@ -26,6 +27,13 @@ describe('the station settings pages (CBF-314 R4)', () => {
     useTelSettingsUi.getState().setPage('ivr');
     expect(useTelSettingsUi.getState().page).toBe('inbound');
     useTelSettingsUi.getState().setPage('policy');
+    expect(useTelSettingsUi.getState().page).toBe('policy');
+  });
+
+  it('the old «numbers» opens «Сотрудники», the settings page stays as it was', () => {
+    useTelephonyUi.getState().setPage('settings');
+    useTelSettingsUi.getState().setPage('numbers');
+    expect(useTelephonyUi.getState().page).toBe('people');
     expect(useTelSettingsUi.getState().page).toBe('policy');
   });
 });

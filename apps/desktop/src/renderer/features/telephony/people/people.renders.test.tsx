@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { create } from '@bufbuild/protobuf';
 import { DispatchEventSchema, PresenceSchema, PresenceStatus, UserSchema, WorkspaceMemberSchema, WorkspaceRole, WorkspaceSchema, WorkspaceSnapshotSchema } from '@calaba/protocol';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Profiler, act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,6 +37,14 @@ vi.mock('react-virtuoso', () => ({
 }));
 vi.mock('../../../platform', () => ({ platform: { kind: 'electron', app: { log: () => undefined, attention: () => undefined } }, isWeb: false }));
 vi.mock('../../../lib/sounds', () => ({ playSound: () => undefined }));
+// CBF-314 R5: the administrator's list (MANAGE_INTEGRATIONS — the role math is access.ts's own
+// tests'); the numbers list of the spare block answers empty without the network.
+let admin = false;
+vi.mock('../access', async (orig) => ({ ...(await orig<typeof import('../access')>()), useMayManageTelephony: () => admin }));
+vi.mock('../../../lib/api/endpoints', async (orig) => {
+  const m = await orig<typeof import('../../../lib/api/endpoints')>();
+  return { ...m, api: { ...m.api, sip: { ...m.api.sip, extensions: () => Promise.resolve({ extensions: [] }) } } };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia = (query: string) => ({ matches: false, media: query, onchange: null, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false }) as unknown as MediaQueryList;
@@ -63,13 +72,25 @@ async function mount(): Promise<void> {
   const host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   act(() => {
     root?.render(
-      <Profiler id="people" onRender={() => (commits += 1)}>
-        <PeopleList ws="w1" phone={false} />
-      </Profiler>,
+      <QueryClientProvider client={qc}>
+        <Profiler id="people" onRender={() => (commits += 1)}>
+          <PeopleList ws="w1" phone={false} />
+        </Profiler>
+      </QueryClientProvider>,
     );
   });
+  // The spare block's list query settles (it must not touch the rows either).
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+}
+
+async function editExt(userId: string | null): Promise<void> {
+  const { useTelephonyUi } = await import('../../../stores/telephonyUi');
+  act(() => useTelephonyUi.getState().editExt(userId));
 }
 
 async function presence(userId: string, status: PresenceStatus, onCall = false): Promise<void> {
@@ -87,6 +108,7 @@ beforeEach(() => {
   rowRenders.clear();
   listRenders = 0;
   commits = 0;
+  admin = false;
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -116,5 +138,43 @@ describe('«Сотрудники»: re-renders (CBF-314 R1)', () => {
     expect([...rowRenders.keys()]).toEqual(['u-boris']);
     expect(listRenders).toBe(0);
     console.info(`[renders] PRESENCE_UPDATE: rows=${total()} list=${listRenders} commits=${commits}`);
+  });
+});
+
+describe('«Сотрудники» of the administrator: re-renders (CBF-314 R5)', () => {
+  it('a number edited in a row re-renders that row (and the one it left), not the list', async () => {
+    admin = true;
+    await mount();
+    expect(rowRenders.size).toBe(PEOPLE.length + 1);
+    expect(document.querySelectorAll('[data-testid="tel-person-ext"]').length).toBe(PEOPLE.length + 1);
+    rowRenders.clear();
+    listRenders = 0;
+    await editExt('u-vera');
+    expect([...rowRenders.keys()]).toEqual(['u-vera']);
+    expect(listRenders).toBe(0);
+    expect(document.querySelectorAll('[data-testid="tel-person-ext-input"]').length).toBe(1);
+    // Another row: one row at a time — the old one closes, the new one opens; nothing else.
+    rowRenders.clear();
+    await editExt('u-boris');
+    expect([...rowRenders.keys()].sort()).toEqual(['u-boris', 'u-vera']);
+    expect(document.querySelectorAll('[data-testid="tel-person-ext-input"]').length).toBe(1);
+    const editRows = total();
+    rowRenders.clear();
+    await editExt(null);
+    expect([...rowRenders.keys()]).toEqual(['u-boris']);
+    expect(listRenders).toBe(0);
+    console.info(`[renders] admin edit: switch rows=${editRows} close rows=${total()} list=${listRenders}`);
+  });
+
+  it('a PRESENCE_UPDATE re-renders one row in the administrator’s list too', async () => {
+    admin = true;
+    await mount();
+    rowRenders.clear();
+    listRenders = 0;
+    commits = 0;
+    await presence('u-gleb', PresenceStatus.IDLE);
+    expect([...rowRenders.keys()]).toEqual(['u-gleb']);
+    expect(listRenders).toBe(0);
+    console.info(`[renders] admin PRESENCE_UPDATE: rows=${total()} list=${listRenders} commits=${commits}`);
   });
 });
