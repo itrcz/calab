@@ -108,7 +108,11 @@ func (s *Service) allowedPolicy(ctx context.Context, q *sqlc.Queries, u sqlc.Use
 		if resolving {
 			return !facts.Blocked, false, nil // delivery preferences do not revoke read access
 		}
-		return !facts.Blocked && notifications.Notifies(notifications.Facts{DM: acc.DM, Mention: facts.Mentioned, Room: notifications.LevelFromDB(facts.RoomLevel, v1.NotificationLevel_NOTIFICATION_LEVEL_INHERIT), Workspace: notifications.LevelFromDB(facts.WorkspaceLevel, v1.NotificationLevel_NOTIFICATION_LEVEL_MENTIONS), RoomMuted: facts.RoomMuted, WorkspaceMuted: facts.WorkspaceMuted}), false, nil
+		mention, addressee := threadFacts(s.threadsOn(), facts)
+		if !addressee {
+			return false, false, nil
+		}
+		return !facts.Blocked && notifications.Notifies(notifications.Facts{DM: acc.DM, Mention: mention, Room: notifications.LevelFromDB(facts.RoomLevel, v1.NotificationLevel_NOTIFICATION_LEVEL_INHERIT), Workspace: notifications.LevelFromDB(facts.WorkspaceLevel, v1.NotificationLevel_NOTIFICATION_LEVEL_MENTIONS), RoomMuted: facts.RoomMuted, WorkspaceMuted: facts.WorkspaceMuted}), false, nil
 
 	case callKind:
 		if s.Calls == nil || quiet {
@@ -170,7 +174,20 @@ func (s *Service) endpointAllows(ctx context.Context, q *sqlc.Queries, userID uu
 		return false, accessError(err)
 	}
 	facts, err := q.PushMessageFacts(ctx, sqlc.PushMessageFactsParams{MessageID: job.ReferenceID, UserID: userID, RoomID: *job.RoomID, WorkspaceID: optionalID(acc.WorkspaceID)})
-	return acc.DM || facts.Mentioned, err
+	mention, _ := threadFacts(s.threadsOn(), facts) // a followed thread counts as a mention (ADR-0192 §5)
+	return acc.DM || mention, err
+}
+
+// threadFacts applies ADR-0192 §5 to the facts of a message for one recipient: a reply outside the
+// feed reaches only its addressees (a follower of the thread or directly mentioned); for an
+// addressee, following the thread counts as a mention — a broadcast reply too, so the decision is
+// the same whichever intent (the room's or the addressed one, one event key) comes first. With
+// threads off the facts are the ordinary ones.
+func threadFacts(threads bool, f sqlc.PushMessageFactsRow) (mention, addressee bool) {
+	if !threads {
+		return f.Mentioned, true
+	}
+	return f.Mentioned || f.ThreadSubscribed, !f.ThreadOnly || f.Mentioned || f.ThreadSubscribed
 }
 
 // Read the current persisted system card; event data is not send-time authority.

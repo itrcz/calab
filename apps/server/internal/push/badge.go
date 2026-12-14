@@ -29,6 +29,7 @@ func (s *Service) badgeCount(ctx context.Context, q *sqlc.Queries, user sqlc.Use
 		return 0, nil
 	}
 	count := 0
+	var personalRooms []uuid.UUID
 	if principal.Authority == identitypolicy.LocalAccount {
 		personal, err := q.ListDMs(ctx, sqlc.ListDMsParams{UserID: user.ID, Lim: dms.MaxListed})
 		if err != nil {
@@ -36,6 +37,7 @@ func (s *Service) badgeCount(ctx context.Context, q *sqlc.Queries, user sqlc.Use
 		}
 		for _, dm := range personal {
 			count += int(max(dm.UnreadCount, 0))
+			personalRooms = append(personalRooms, dm.RoomID)
 		}
 	}
 	workspaces, err := q.ListUserWorkspaces(ctx, user.ID)
@@ -74,6 +76,13 @@ func (s *Service) badgeCount(ctx context.Context, q *sqlc.Queries, user sqlc.Use
 	}
 	for _, state := range states {
 		count += int(max(state.MentionCount, 0))
+	}
+	if s.threadsOn() { // ADR-0192 §5: plus the followed threads with unread replies, as READY
+		threads, err := q.CountUnreadThreads(ctx, sqlc.CountUnreadThreadsParams{UserID: user.ID, RoomIds: append(visible, personalRooms...)})
+		if err != nil {
+			return 0, err
+		}
+		count += int(threads)
 	}
 	return min(count, 99999), nil
 }

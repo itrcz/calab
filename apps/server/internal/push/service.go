@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
@@ -84,6 +85,9 @@ type Service struct {
 	Auth    *auth.Service
 	Calls   CallStore
 	Avatars *Avatars
+	// Threads is THREADS_ENABLED (ADR-0192 §5): addressed intents of replies in threads, their
+	// facts, the resolve fields and the badge's unread threads; nil = off.
+	Threads *atomic.Bool
 	// DeviceLimit bounds endpoint registration/removal per user (each takes the global
 	// registry lock); ResolveLimit bounds notification-tap resolution. nil = none (tests).
 	DeviceLimit, ResolveLimit *redisx.RateLimiter
@@ -105,6 +109,9 @@ func New(d *db.DB, redis rueidis.Client, providers map[v1.PushProvider]Provider)
 	}
 	return &Service{db: d, redis: redis, providers: copyProviders, badgeWorkers: make(chan struct{}, 4)}
 }
+
+// threadsOn reports THREADS_ENABLED (ADR-0192).
+func (s *Service) threadsOn() bool { return s.Threads != nil && s.Threads.Load() }
 
 type routeMux interface{ Handle(string, http.Handler) }
 
@@ -242,6 +249,21 @@ func (s *Service) Routes(mux routeMux, private func(http.Handler) http.Handler) 
 				workspace = access.WorkspaceID.String()
 			}
 			response = &v1.ResolvePushResponse{RoomId: job.RoomID.String(), WorkspaceId: workspace, MessageId: job.ReferenceID.String()}
+			if job.Kind == messageKind {
+				// ADR-0192 §5: a reply outside the feed opens its thread on a client that says it
+				// can (threads); an older one gets the root, the parent message in the feed.
+				msg, err := q.GetMessage(ctx, job.ReferenceID)
+				if err != nil {
+					return err
+				}
+				if msg.ThreadRootID != nil && !msg.ThreadBroadcast {
+					if request.Threads && s.threadsOn() {
+						response.ThreadRootId, response.ThreadMessageId = msg.ThreadRootID.String(), msg.ID.String()
+					} else {
+						response.MessageId = msg.ThreadRootID.String()
+					}
+				}
+			}
 			if job.Kind == callKind {
 				rec, live, err := s.Calls.Current(ctx, identity.UserID)
 				if err != nil {

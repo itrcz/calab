@@ -18,8 +18,12 @@ func (s *Service) Observe(ctx context.Context, userID uuid.UUID, event *v1.Dispa
 	if len(s.providers) == 0 || event == nil {
 		return
 	}
-	if userID != uuid.Nil && (event.GetReadStateUpdate() != nil || event.GetDmStateUpdate() != nil) {
+	if userID != uuid.Nil && (event.GetReadStateUpdate() != nil || event.GetDmStateUpdate() != nil || event.GetThreadStateUpdate() != nil) {
 		s.scheduleBadge(ctx, userID)
+		return
+	}
+	if reply := event.GetThreadMessageCreate(); reply != nil {
+		s.observeThreadReply(ctx, userID, reply)
 		return
 	}
 	if state := event.GetCallState().GetCall(); state != nil && state.State != v1.CallState_CALL_STATE_RINGING && userID != uuid.Nil {
@@ -44,6 +48,40 @@ func (s *Service) Observe(ctx context.Context, userID uuid.UUID, event *v1.Dispa
 		slog.WarnContext(bounded, "push routing intent unavailable")
 	}
 }
+// observeThreadReply records the addressed intents of a reply in a thread (ADR-0192 §5): only
+// the users of notify_user_ids, never the room, in one insert. A DM's event is observed once per
+// participant (userID): that participant only, if addressed. The key is the message's, as for
+// MESSAGE_CREATE: a broadcast reply's room-wide intent and these deduplicate per recipient and
+// device. Send time re-checks VIEW_ROOM and the addressee rule (allowed).
+func (s *Service) observeThreadReply(ctx context.Context, userID uuid.UUID, reply *v1.ThreadMessageCreate) {
+	if !s.threadsOn() {
+		return
+	}
+	message := reply.GetMessage()
+	id, err1 := uuid.Parse(message.GetId())
+	room, err2 := uuid.Parse(message.GetRoomId())
+	if err1 != nil || err2 != nil {
+		return
+	}
+	recipients := make([]uuid.UUID, 0, len(reply.GetNotifyUserIds()))
+	for _, raw := range reply.GetNotifyUserIds() {
+		u, err := uuid.Parse(raw)
+		if err != nil || (userID != uuid.Nil && u != userID) {
+			continue
+		}
+		recipients = append(recipients, u)
+	}
+	if len(recipients) == 0 {
+		return
+	}
+	job := sqlc.PushDelivery{Kind: messageKind, ReferenceID: id, RoomID: &room, EventKey: "message:" + id.String(), ExpiresAt: time.Now().Add(5 * time.Minute)}
+	bounded, cancel := context.WithTimeout(context.WithoutCancel(ctx), 100*time.Millisecond)
+	defer cancel()
+	if err := s.enqueueIntents(bounded, recipients, job); err != nil {
+		slog.WarnContext(bounded, "push routing intent unavailable")
+	}
+}
+
 func eventJob(event *v1.DispatchEvent) (sqlc.PushDelivery, bool) {
 	now := time.Now()
 	job := sqlc.PushDelivery{ExpiresAt: now.Add(5 * time.Minute)}

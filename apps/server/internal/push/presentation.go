@@ -37,6 +37,13 @@ func (s *Service) presentation(ctx context.Context, q *sqlc.Queries, recipient s
 		if payload.Title == "" {
 			payload.Title = "Calab"
 		}
+		if message.ThreadRootID != nil && !message.ThreadBroadcast { // a reply in a thread (ADR-0192 §5)
+			suffix := " · thread"
+			if recipient.Locale != nil && strings.HasPrefix(strings.ToLower(*recipient.Locale), "ru") {
+				suffix = " · тред"
+			}
+			payload.Title = previewLine(payload.Title, 80-len([]rune(suffix))) + suffix
+		}
 		if room.Type != "dm" || room.DmKey == nil {
 			payload.Subtitle = previewLine(room.Name, 80)
 		}

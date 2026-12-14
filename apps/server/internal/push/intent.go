@@ -33,6 +33,28 @@ func (s *Service) enqueueIntent(ctx context.Context, recipient *uuid.UUID, job s
 		return nil
 	})
 }
+// enqueueIntents records one message job for each recipient in one insert (ADR-0192 §5), under
+// the bound of enqueueIntent: all of them or none; an existing intent of the same key is kept.
+func (s *Service) enqueueIntents(ctx context.Context, recipients []uuid.UUID, job sqlc.PushDelivery) error {
+	return s.db.Tx(ctx, func(q *sqlc.Queries) error {
+		if err := q.LockPushIntentAdmission(ctx); err != nil {
+			return err
+		}
+		n, err := q.QueuePushIntentsFor(ctx, sqlc.QueuePushIntentsForParams{EventKey: job.EventKey, Kind: job.Kind, ReferenceID: job.ReferenceID, RoomID: job.RoomID, ExpiresAt: job.ExpiresAt, Recipients: recipients})
+		if err != nil || n == int64(len(recipients)) {
+			return err
+		}
+		queued, err := q.CountPushIntentsFor(ctx, sqlc.CountPushIntentsForParams{EventKey: job.EventKey, Recipients: recipients})
+		if err != nil {
+			return err
+		}
+		if int(queued) < len(recipients) {
+			return errBackpressure
+		}
+		return nil
+	})
+}
+
 func intentDelivery(p sqlc.PushIntent) sqlc.PushDelivery {
 	return sqlc.PushDelivery{EventKey: p.EventKey, Kind: p.Kind, ReferenceID: p.ReferenceID, RoomID: p.RoomID, ActorID: p.ActorID, NoticeKind: p.NoticeKind, ContextID: p.ContextID, OccurrenceAt: p.OccurrenceAt, ReminderMinutes: p.ReminderMinutes, ExpiresAt: p.ExpiresAt}
 }
