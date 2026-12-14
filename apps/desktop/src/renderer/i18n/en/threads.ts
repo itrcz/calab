@@ -18,4 +18,7 @@ export const enThreads: DictShape<typeof ruThreads> = {
   'thread.placeholder': 'Reply in thread…',
   'thread.inThread': 'Reply in thread',
   'thread.lastReply': 'Last reply {time}',
+  'thread.err.unavailable': 'The thread is unavailable',
+  'thread.err.full': 'The thread already has 10,000 replies',
+  'thread.err.quote': 'Only messages of this thread can be quoted',
 };

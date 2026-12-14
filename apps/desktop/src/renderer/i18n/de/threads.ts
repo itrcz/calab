@@ -18,4 +18,7 @@ export const deThreads: DictShape<typeof ruThreads> = {
   'thread.placeholder': 'Im Thread antworten…',
   'thread.inThread': 'Antwort im Thread',
   'thread.lastReply': 'Letzte Antwort {time}',
+  'thread.err.unavailable': 'Der Thread ist nicht verfügbar',
+  'thread.err.full': 'Der Thread hat bereits 10.000 Antworten',
+  'thread.err.quote': 'Zitiert werden können nur Nachrichten dieses Threads',
 };

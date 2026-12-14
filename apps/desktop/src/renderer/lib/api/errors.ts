@@ -158,6 +158,16 @@ const OAUTH_RULE: Record<string, MessageKey> = {
   'duplicate origin': 'identity.err.originDuplicate',
   'scopes must include openid and only openid, profile, email': 'identity.err.scopes',
 };
+/** 422 reasons of a thread reply (ADR-0192 §3, server messages/threads.go); a root gone has no reason, only the field. */
+const THREAD_REASON: Record<string, MessageKey> = {
+  THREADS_DISABLED: 'thread.err.unavailable',
+  THREADS_NOT_HERE: 'thread.err.unavailable',
+  THREAD_NESTED: 'thread.err.unavailable',
+  THREAD_ROOT_KIND: 'thread.err.unavailable',
+  THREAD_FULL: 'thread.err.full',
+  QUOTE_NOT_IN_FEED: 'thread.alsoQuoteBlocked',
+  QUOTE_NOT_IN_THREAD: 'thread.err.quote',
+};
 const OAUTH_FIELDS = new Set(['type', 'redirectUris', 'allowedOrigins', 'scopes']);
 
 /**
@@ -245,6 +255,8 @@ export function describeError(e: unknown): HumanError {
     if (fileTooLarge(e)) return { text: fileTooLargeText(e.extra.limit), retry: false, generic: false };
     if (e.code === 'ERROR_CODE_UNAVAILABLE') return e.status === 0 ? fromStatus(0) : { text: t('err.unavailable'), retry: true, generic: false };
     if (e.code === 'ERROR_CODE_VALIDATION') {
+      const thread = (e.reason ? THREAD_REASON[e.reason] : undefined) ?? (e.field === 'threadRootId' ? 'thread.err.unavailable' : undefined);
+      if (thread) return { text: t(thread), retry: false, generic: false };
       const sticker = e.field ? stickerField(e.field, e.message) : null;
       if (sticker) return sticker;
       const oauth = e.field && OAUTH_FIELDS.has(e.field) ? OAUTH_RULE[e.message] : undefined;

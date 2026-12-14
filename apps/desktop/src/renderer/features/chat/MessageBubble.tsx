@@ -939,6 +939,10 @@ export function Tail({ own }: { own: boolean }): ReactNode {
 }
 
 function MetaInfo({ c, own, workspaceId, spacer = false }: { c: ChatMessage; own: boolean; workspaceId: string; spacer?: boolean }): ReactNode {
+  // No read receipts inside a thread nor on a reply outside the feed (ADR-0192 §6, §9): the room's
+  // marker says nothing of them. A reply also sent to the room is a feed message: ticks there.
+  const scope = useThreadScope();
+  const noTicks = !!scope || (!!c.msg.threadRootId && !c.msg.threadBroadcast);
   return (
     <TimeMeta at={toDate(c.msg.createdAt)} edited={!!c.msg.editedAt}>
       {own ? (
@@ -946,8 +950,7 @@ function MetaInfo({ c, own, workspaceId, spacer = false }: { c: ChatMessage; own
           <Clock3 className="size-3.5" aria-label={t('chat.statusPending')} />
         ) : c.status === 'failed' ? (
           <AlertCircle className="size-3.5 text-danger" aria-label={t('chat.failed')} />
-        ) : c.msg.threadRootId ? null : (
-          // No read receipts for a thread's replies (ADR-0192 §6): the room's marker says nothing of them.
+        ) : noTicks ? null : (
           <Ticks roomId={c.msg.roomId} messageId={c.msg.id} workspaceId={workspaceId} spacer={spacer} />
         )
       ) : null}

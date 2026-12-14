@@ -18,4 +18,7 @@ export const esThreads: DictShape<typeof ruThreads> = {
   'thread.placeholder': 'Responder en el hilo…',
   'thread.inThread': 'Respuesta en el hilo',
   'thread.lastReply': 'Última respuesta {time}',
+  'thread.err.unavailable': 'El hilo no está disponible',
+  'thread.err.full': 'El hilo ya tiene 10 000 respuestas',
+  'thread.err.quote': 'Solo se pueden citar mensajes de este hilo',
 };

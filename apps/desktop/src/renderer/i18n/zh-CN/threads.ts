@@ -18,4 +18,7 @@ export const zhThreads: DictShape<typeof ruThreads> = {
   'thread.placeholder': '在话题中回复…',
   'thread.inThread': '话题中的回复',
   'thread.lastReply': '最后回复 {time}',
+  'thread.err.unavailable': '话题不可用',
+  'thread.err.full': '话题已有 10,000 条回复',
+  'thread.err.quote': '只能引用本话题中的消息',
 };

@@ -150,3 +150,14 @@ describe('OAuth clients (ADR-0102)', () => {
     expect(v('redirectUris', 'something new')).toMatchObject({ field: 'redirectUris', text: 'Проверьте введённые данные' });
   });
 });
+
+describe('thread replies (ADR-0192)', () => {
+  const v = (field: string, reason?: string) => new ApiError('ERROR_CODE_VALIDATION', 'x', 422, field, reason ? { reason } : {});
+  it('the 422 reasons of a thread reply read as the thread rule, not «проверьте данные»', () => {
+    expect(describeError(v('replyToId', 'QUOTE_NOT_IN_FEED')).text).toBe('Цитата из треда не уходит в комнату');
+    expect(describeError(v('replyToId', 'QUOTE_NOT_IN_THREAD')).text).toBe('Цитировать можно только сообщения этого треда');
+    expect(describeError(v('threadRootId', 'THREAD_FULL')).text).toBe('В треде уже 10 000 ответов');
+    // The root gone (no reason, only the field).
+    expect(describeError(v('threadRootId')).text).toBe('Тред недоступен');
+  });
+});

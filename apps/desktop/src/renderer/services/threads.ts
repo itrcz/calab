@@ -4,6 +4,7 @@ import { log } from '../lib/log';
 import { useArchiveView } from '../stores/archiveView';
 import { HOME } from '../stores/dms';
 import { useRooms } from '../stores/rooms';
+import { useSearchPanel } from '../stores/searchPanel';
 import { useSession } from '../stores/session';
 import { useThreads } from '../stores/threads';
 import { activeRoomId, useUi } from '../stores/ui';
@@ -47,6 +48,12 @@ export function openThread(roomId: string, rootId: string, replyId = ''): void {
 // The panel closed any way (✕, Esc, another room opened, the phone's back): the subscription goes.
 useUi.subscribe((s, prev) => {
   if (prev.thread && !s.thread) subscribeThreads([]);
+});
+
+// A new search shows its results in the right slot the thread holds (`thread ?? search`): the
+// thread steps aside. A thread opened from a result (S5) leaves `seq` alone and covers the results.
+useSearchPanel.subscribe((s, prev) => {
+  if (s.open && s.seq !== prev.seq) closeThread();
 });
 
 export function closeThread(): void {

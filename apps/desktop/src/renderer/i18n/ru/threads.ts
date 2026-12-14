@@ -18,4 +18,7 @@ export const ruThreads = {
   'thread.placeholder': 'Ответить в треде…',
   'thread.inThread': 'Ответ в треде',
   'thread.lastReply': 'Последний ответ {time}',
+  'thread.err.unavailable': 'Тред недоступен',
+  'thread.err.full': 'В треде уже 10 000 ответов',
+  'thread.err.quote': 'Цитировать можно только сообщения этого треда',
 } as const;

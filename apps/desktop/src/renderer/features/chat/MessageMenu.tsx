@@ -90,7 +90,7 @@ export function MessageMenu({ c, own, roomId, workspaceId, perms, image }: { c: 
   return (
     <ContextMenu.Portal>
       <ContextMenu.Content className={menuBox} aria-label={t('chat.menu')} collisionPadding={menuPadding()}>
-        {own && c.status === 'sent' && !m.threadRootId ? <ReadByItem roomId={roomId} messageId={m.id} workspaceId={workspaceId} /> : null}
+        {own && c.status === 'sent' && !scope && (!m.threadRootId || m.threadBroadcast) ? <ReadByItem roomId={roomId} messageId={m.id} workspaceId={workspaceId} /> : null}
         {canSend ? (
           <>
             {/* Phone card (≤ 360 px): eight 44 px targets edge to edge; the narrowest phones (card < 352 px) drop the last one. */}
