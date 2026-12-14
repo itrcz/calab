@@ -35,7 +35,10 @@ import (
 const (
 	identifyTimeout = 30 * time.Second
 	maxSubscribed   = 100
-	typingInterval  = 3 * time.Second
+	// maxOpenThreads bounds Subscribe.threads (ADR-0192 §3): the panel shows one, the rest is
+	// slack for windows of one session.
+	maxOpenThreads = 4
+	typingInterval = 3 * time.Second
 )
 
 func statusCode(c int) websocket.StatusCode { return websocket.StatusCode(c) } //nolint:gosec // close codes
@@ -209,9 +212,9 @@ func (h *Hub) loop(c *conn, s *Session) {
 				h.setPresence(s, p.SetPresence.GetStatus())
 			}
 		case *v1.GatewayFrame_Typing:
-			h.typing(s, p.Typing.GetRoomId())
+			h.typing(s, p.Typing.GetRoomId(), p.Typing.GetThreadRootId())
 		case *v1.GatewayFrame_Subscribe:
-			s.setSubscribed(p.Subscribe.GetRoomIds())
+			s.setSubscribed(p.Subscribe.GetRoomIds(), p.Subscribe.GetThreads())
 		case *v1.GatewayFrame_RecordingSpeech:
 			h.recordingSpeech(s, p.RecordingSpeech)
 		default:
@@ -292,7 +295,12 @@ func revokedCloseReason(reason string) string {
 	return base + ": " + reason
 }
 
-func typingKey(r, u uuid.UUID) string {
+// typingKey rate-limits TYPING per user and room — and thread (ADR-0192): typing in a thread is
+// another indicator than typing in its room.
+func typingKey(r, root, u uuid.UUID) string {
+	if root != uuid.Nil {
+		return redisx.Key("gw:typing:" + r.String() + ":" + root.String() + ":" + u.String())
+	}
 	return redisx.Key("gw:typing:" + r.String() + ":" + u.String())
 }
 func expiryScore(d time.Duration) float64 { return float64(time.Now().Add(d).UnixMilli()) }
@@ -422,7 +430,8 @@ func (h *Hub) buildReady(ctx context.Context, s *Session, uid uuid.UUID) (*v1.Re
 	if err != nil {
 		return nil, err
 	}
-	ready := &v1.Ready{SessionId: s.id.String(), Me: me, PlanContact: h.cfg.PlanContact, BillingSelfServe: h.cfg.BillingSelfServe, MaxFileMb: h.cfg.MaxFileMB}
+	ready := &v1.Ready{SessionId: s.id.String(), Me: me, PlanContact: h.cfg.PlanContact, BillingSelfServe: h.cfg.BillingSelfServe, MaxFileMb: h.cfg.MaxFileMB,
+		ThreadsEnabled: h.threadsOn()}
 	if s.principal.Authority == identitypolicy.WorkspaceSSO {
 		ready.Me = pbconv.ScopedMe(u)
 	}
@@ -967,11 +976,21 @@ func (h *Hub) manualChanged(ctx context.Context, user uuid.UUID, m manualStatus)
 }
 
 // typing publishes TYPING_START (VIEW_ROOM + SEND_MESSAGES; at most once per 3 s per user
-// and room across devices).
-func (h *Hub) typing(s *Session, roomIDStr string) {
+// and room — or thread — across devices). Typing in a thread (ADR-0192) carries its root and
+// reaches only the sessions with that thread open.
+func (h *Hub) typing(s *Session, roomIDStr, rootStr string) {
 	rid, err := uuid.Parse(roomIDStr)
 	if err != nil {
 		return
+	}
+	root := uuid.Nil
+	if rootStr != "" {
+		if !h.threadsOn() {
+			return
+		}
+		if root, err = uuid.Parse(rootStr); err != nil {
+			return
+		}
 	}
 	var wid uuid.UUID
 	s.mu.Lock()
@@ -1019,11 +1038,11 @@ func (h *Hub) typing(s *Session, roomIDStr string) {
 	if !allowed {
 		return
 	}
-	if isNil(h.redis.Do(ctx, h.redis.B().Set().Key(typingKey(rid, s.user)).Value("1").Nx().Ex(typingInterval).Build()).Error()) {
+	if isNil(h.redis.Do(ctx, h.redis.B().Set().Key(typingKey(rid, root, s.user)).Value("1").Nx().Ex(typingInterval).Build()).Error()) {
 		return // rate limited
 	}
 	ev := &v1.DispatchEvent{Event: &v1.DispatchEvent_TypingStart{TypingStart: &v1.TypingStart{
-		RoomId: rid.String(), UserId: s.user.String(), Timestamp: nowTS(),
+		RoomId: rid.String(), UserId: s.user.String(), Timestamp: nowTS(), ThreadRootId: idOrEmpty(root),
 	}}}
 	if peer != uuid.Nil {
 		// ADR-0154: no typing indicator between two people when either blocked the other.
@@ -1088,15 +1107,28 @@ func (s *Session) rememberDM(rid, peer uuid.UUID) {
 	}
 }
 
-func (s *Session) setSubscribed(ids []string) {
+func (s *Session) setSubscribed(ids []string, threads []*v1.ThreadRef) {
 	m := map[uuid.UUID]bool{}
 	for _, id := range ids {
 		if r, err := uuid.Parse(id); err == nil && len(m) < maxSubscribed {
 			m[r] = true
 		}
 	}
+	var open map[threadKey]bool
+	for _, t := range threads {
+		room, err1 := uuid.Parse(t.GetRoomId())
+		root, err2 := uuid.Parse(t.GetRootId())
+		if err1 != nil || err2 != nil || len(open) >= maxOpenThreads {
+			continue
+		}
+		if open == nil {
+			open = make(map[threadKey]bool, len(threads))
+		}
+		open[threadKey{room, root}] = true
+	}
 	s.mu.Lock()
 	s.subscribed = m
+	s.threads = open
 	s.mu.Unlock()
 }
 
@@ -1104,4 +1136,23 @@ func (s *Session) isSubscribed(rid uuid.UUID) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.subscribed[rid]
+}
+
+// threadKey names a thread by its room and root (Subscribe.threads, ADR-0192).
+type threadKey struct{ room, root uuid.UUID }
+
+// threadOpen reports whether the session has the thread open (Subscribe.threads). The gateway
+// matches the pair of the event; the right to see the room is checked by the caller (VIEW_ROOM).
+func (s *Session) threadOpen(room, root uuid.UUID) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.threads[threadKey{room, root}]
+}
+
+// idOrEmpty is an id on the wire: empty for uuid.Nil.
+func idOrEmpty(id uuid.UUID) string {
+	if id == uuid.Nil {
+		return ""
+	}
+	return id.String()
 }

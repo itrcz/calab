@@ -50,6 +50,8 @@ type Handlers struct {
 	// TaskCommentHook runs after a comment of a task room is edited or deleted: the journal of
 	// the task (ADR-0091) and the board webhook (ADR-0058 §4); nil = none.
 	TaskCommentHook func(ctx context.Context, acc perm.RoomAccess, ch TaskCommentChange)
+	// Threads is THREADS_ENABLED (ADR-0192); nil = off.
+	Threads *Flag
 }
 
 // TaskCommentChange is an edit or a deletion of a task comment, for TaskCommentHook.
@@ -92,6 +94,7 @@ func (h *Handlers) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler
 	mux.Handle("GET /api/me/mentions", wrap(httpx.HandlerFunc(h.listMentions)))
 	mux.Handle("POST /api/me/inbox/dismiss", wrap(httpx.HandlerFunc(h.dismissInbox)))
 	mux.Handle("PUT /api/messages/{id}/embeds-hidden", wrap(httpx.HandlerFunc(h.setEmbedsHidden)))
+	mux.Handle("GET /api/rooms/{id}/threads/{rootId}", wrap(httpx.HandlerFunc(h.getThread)))
 }
 
 func uid(r *http.Request) uuid.UUID { return auth.MustFromContext(r.Context()).UserID }
@@ -279,6 +282,9 @@ func (h *Handlers) get(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := h.withThreads(r.Context(), out); err != nil { // ADR-0192
+		return err
+	}
 	if err := h.withReadBy(r, acc, roomID, []sqlc.Message{m}, out); err != nil { // the author's (ADR-0140)
 		return err
 	}
@@ -319,12 +325,28 @@ func (h *Handlers) list(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	more := len(ms) > int(p.Limit)
-	if more {
-		ms = ms[:p.Limit]
+	var out []*v1.Message
+	var more bool
+	if r.URL.Query().Get("threads") == "1" && h.threadsOn() {
+		// ADR-0192: placeholders of deleted roots with a live thread join the page.
+		if out, err = h.withDetails(r, ms); err != nil {
+			return err
+		}
+		if out, err = h.withDeletedRoots(r.Context(), roomID, p, since, out); err != nil {
+			return err
+		}
+		if more = len(out) > int(p.Limit); more {
+			out = out[:p.Limit]
+		}
+	} else {
+		if more = len(ms) > int(p.Limit); more {
+			ms = ms[:p.Limit]
+		}
+		if out, err = h.withDetails(r, ms); err != nil {
+			return err
+		}
 	}
-	out, err := h.withDetails(r, ms)
-	if err != nil {
+	if err := h.withThreads(r.Context(), out); err != nil {
 		return err
 	}
 	resp := &v1.ListMessagesResponse{Messages: out, HasMore: more}
@@ -441,6 +463,10 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	if req.InlineKeyboard != nil && req.GetStickerId() != "" {
 		return httpx.Validation("inlineKeyboard", "sticker messages cannot have keyboards")
 	}
+	thread, err := h.parseThread(&req, acc) // a reply in a thread (ADR-0192); nil = none
+	if err != nil {
+		return err
+	}
 	fileIDs, err := parseAttachments(req.GetAttachmentIds())
 	if err != nil {
 		return err
@@ -507,15 +533,30 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		if err := quoteAllowed(ref, thread); err != nil {
+			return err
+		}
 		replyTo = &id
+	}
+	var since *uuid.UUID // a cleared DM's mark: a thread before it is gone for the author
+	if thread != nil {
+		if since, err = h.clearedBefore(r, acc, roomID); err != nil {
+			return err
+		}
 	}
 
 	var (
-		msg   sqlc.Message
-		files []sqlc.File
-		dup   bool
+		msg     sqlc.Message
+		files   []sqlc.File
+		dup     bool
+		summary sqlc.MessageThread // the thread after the reply
 	)
 	err = h.db.Tx(r.Context(), func(q *sqlc.Queries) error {
+		if thread != nil { // first: every change of a thread serializes on its root (ADR-0192 §1)
+			if err := lockRoot(r.Context(), q, thread, roomID, since); err != nil {
+				return err
+			}
+		}
 		if len(fileIDs) > 0 {
 			rows, err := q.GetFilesWithUsage(r.Context(), fileIDs)
 			if err != nil {
@@ -545,6 +586,9 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		if sticker != nil {
 			params.StickerID = &sticker.Sticker.ID
 		}
+		if thread != nil {
+			params.ThreadRootID, params.ThreadBroadcast = &thread.root, thread.broadcast
+		}
 		msg, err = q.InsertMessage(r.Context(), params)
 		if db.IsNotFound(err) { // concurrent retry with the same nonce won the race
 			dup = true
@@ -561,8 +605,16 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		if thread != nil {
+			if summary, err = replyAdded(r.Context(), q, msg); err != nil {
+				return err
+			}
+		}
 		if err := saveMentions(r.Context(), q, msg, acc, false); err != nil {
 			return err
+		}
+		if !InFeed(msg) { // a reply outside the feed is no read marker of the room (ADR-0192 §2)
+			return nil
 		}
 		_, err = q.UpsertReadState(r.Context(), sqlc.UpsertReadStateParams{UserID: uid(r), RoomID: roomID, LastReadMessageID: msg.ID})
 		return err
@@ -581,6 +633,19 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	pb := pbconv.Message(msg, files)
 	if sticker != nil {
 		pb.Sticker = pbconv.Sticker(sticker.Sticker, sticker.FileSize)
+	}
+	if thread != nil {
+		// ADR-0192 §3: THREAD_MESSAGE_CREATE first (one channel keeps the order: a broadcast
+		// reply's MESSAGE_CREATE comes after it). Its addressees (notify_user_ids) come with the
+		// subscriptions (CBF-258 S2); meanwhile the sessions with the thread open get it.
+		rooms.Publish(r.Context(), h.events, acc, &v1.DispatchEvent{Event: &v1.DispatchEvent_ThreadMessageCreate{
+			ThreadMessageCreate: &v1.ThreadMessageCreate{WorkspaceId: rooms.WorkspaceIDString(acc), Message: pb},
+		}})
+		if !InFeed(msg) {
+			h.publishThread(r.Context(), acc, roomID, thread.root, &summary)
+			httpx.Write(w, http.StatusCreated, &v1.CreateMessageResponse{Message: pb})
+			return nil
+		}
 	}
 	if acc.DM && !acc.Notes { // docs/09 item 51: an incoming message takes the DM out of the recipient's archive
 		states, err := db.GuardValue(r.Context(), h.db, func(guarded *sqlc.Queries) ([]sqlc.DmState, error) {
@@ -603,6 +668,9 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 	rooms.Publish(r.Context(), h.events, acc, &v1.DispatchEvent{Event: &v1.DispatchEvent_MessageCreate{
 		MessageCreate: &v1.MessageCreate{WorkspaceId: rooms.WorkspaceIDString(acc), Message: ev},
 	}})
+	if thread != nil { // a broadcast reply: the strip under the root after the room's message
+		h.publishThread(r.Context(), acc, roomID, thread.root, &summary)
+	}
 	if acc.Task && h.TaskHook != nil {
 		h.TaskHook(r.Context(), acc, msg)
 	}
@@ -740,9 +808,7 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	out[0].Reactions = full[0].GetReactions()
-	rooms.Publish(r.Context(), h.events, acc, &v1.DispatchEvent{Event: &v1.DispatchEvent_MessageUpdate{
-		MessageUpdate: &v1.MessageUpdate{WorkspaceId: rooms.WorkspaceIDString(acc), Message: forEvent(out[0])},
-	}})
+	h.publishUpdate(r.Context(), acc, forEvent(out[0])) // a reply of a thread: THREAD_MESSAGE_UPDATE (ADR-0192)
 	if acc.Task && h.TaskCommentHook != nil {
 		h.TaskCommentHook(r.Context(), acc, TaskCommentChange{Kind: "updated", Msg: edited, Before: m.Content, Actor: uid(r)})
 	}
@@ -758,14 +824,35 @@ func (h *Handlers) delete(w http.ResponseWriter, r *http.Request) error {
 	if m.AuthorID != uid(r) && !acc.Bits.Has(perm.ManageMessages) {
 		return httpx.Forbidden("MANAGE_MESSAGES required to delete others' messages")
 	}
-	var files []sqlc.ListAttachmentsRow // a task comment's, for its journal entry (ADR-0091)
+	var (
+		files  []sqlc.ListAttachmentsRow // a task comment's, for its journal entry (ADR-0091)
+		thread *sqlc.MessageThread       // a reply's thread after the deletion; nil = gone
+		kept   bool                      // the root of a live thread: a placeholder stays (ADR-0192)
+	)
 	err = h.db.Tx(r.Context(), func(q *sqlc.Queries) error {
+		if m.ThreadRootID != nil { // every change of a thread serializes on its root first
+			if _, err := q.LockThreadRoot(r.Context(), *m.ThreadRootID); err != nil {
+				return err
+			}
+		}
 		n, err := q.SoftDeleteMessage(r.Context(), m.ID)
 		if err != nil {
 			return err
 		}
 		if n == 0 {
 			return httpx.NotFound("message")
+		}
+		if m.ThreadRootID != nil {
+			if thread, err = replyDeleted(r.Context(), q, m); err != nil {
+				return err
+			}
+		} else {
+			// The root's row lock (SoftDeleteMessage) orders this after any reply in flight.
+			k, err := q.MarkThreadRootDeleted(r.Context(), m.ID)
+			if err != nil {
+				return err
+			}
+			kept = k > 0
 		}
 		if acc.Task && h.TaskCommentHook != nil {
 			if files, err = q.ListAttachments(r.Context(), []uuid.UUID{m.ID}); err != nil {
@@ -784,9 +871,20 @@ func (h *Handlers) delete(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	rooms.Publish(r.Context(), h.events, acc, &v1.DispatchEvent{Event: &v1.DispatchEvent_MessageDelete{
-		MessageDelete: &v1.MessageDelete{WorkspaceId: rooms.WorkspaceIDString(acc), RoomId: m.RoomID.String(), MessageId: m.ID.String()},
-	}})
+	ws := rooms.WorkspaceIDString(acc)
+	if m.ThreadRootID != nil { // ADR-0192: first to the thread, then (a broadcast reply) the room
+		rooms.Publish(r.Context(), h.events, acc, &v1.DispatchEvent{Event: &v1.DispatchEvent_ThreadMessageDelete{
+			ThreadMessageDelete: &v1.ThreadMessageDelete{WorkspaceId: ws, RoomId: m.RoomID.String(), RootId: m.ThreadRootID.String(), MessageId: m.ID.String()},
+		}})
+	}
+	if InFeed(m) {
+		rooms.Publish(r.Context(), h.events, acc, &v1.DispatchEvent{Event: &v1.DispatchEvent_MessageDelete{
+			MessageDelete: &v1.MessageDelete{WorkspaceId: ws, RoomId: m.RoomID.String(), MessageId: m.ID.String(), ThreadKept: kept},
+		}})
+	}
+	if m.ThreadRootID != nil {
+		h.publishThread(r.Context(), acc, m.RoomID, *m.ThreadRootID, thread)
+	}
 	if acc.Task && h.TaskCommentHook != nil {
 		h.TaskCommentHook(r.Context(), acc, TaskCommentChange{Kind: "deleted", Msg: m, Files: files, Actor: uid(r)})
 	}
@@ -812,7 +910,7 @@ func (h *Handlers) read(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Validation("messageId", "invalid message id")
 	}
 	m, err := h.db.Q.GetMessage(r.Context(), mid)
-	if db.IsNotFound(err) || (err == nil && m.RoomID != roomID) {
+	if db.IsNotFound(err) || (err == nil && (m.RoomID != roomID || !InFeed(m))) { // a thread's reply is no room marker (ADR-0192)
 		return httpx.Validation("messageId", "message not found in this room")
 	}
 	if err != nil {
@@ -869,9 +967,7 @@ func (h *Handlers) setEmbedsHidden(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	rooms.Publish(r.Context(), h.events, acc, &v1.DispatchEvent{Event: &v1.DispatchEvent_MessageUpdate{
-		MessageUpdate: &v1.MessageUpdate{WorkspaceId: rooms.WorkspaceIDString(acc), Message: forEvent(out[0])},
-	}})
+	h.publishUpdate(r.Context(), acc, forEvent(out[0]))
 	httpx.Write(w, http.StatusOK, &v1.UpdateMessageResponse{Message: out[0]})
 	return nil
 }

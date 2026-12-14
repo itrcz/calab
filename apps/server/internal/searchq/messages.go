@@ -19,6 +19,10 @@ func TSQuery(p string) string {
 	return "(to_tsquery('russian', " + p + ") || to_tsquery('simple', " + p + "))"
 }
 
+// FeedSQL keeps messages m of the rooms' feeds (ADR-0192): replies outside the feed are left out
+// of every read an older client could open.
+const FeedSQL = "(m.thread_root_id IS NULL OR m.thread_broadcast)"
+
 // MessageMatch is the full-text condition over messages m for a Query.TS placeholder.
 func MessageMatch(p string) string { return MessageVector + " @@ " + TSQuery(p) }
 

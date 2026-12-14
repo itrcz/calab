@@ -793,10 +793,30 @@ func Message(m sqlc.Message, files []sqlc.File) *v1.Message {
 	if m.ForwardSentAt != nil { // a forwarded copy (ADR-0033); Forward.room_id is filled by the caller
 		out.Forward = &v1.Forward{AuthorId: idp(m.ForwardAuthorID), MessageId: idp(m.ForwardedFrom), SentAt: tsp(m.ForwardSentAt)}
 	}
+	out.ThreadRootId, out.ThreadBroadcast = idp(m.ThreadRootID), m.ThreadBroadcast // ADR-0192
 	for i, f := range files {
 		out.Attachments[i] = File(f)
 	}
 	return out
+}
+
+// ThreadSummary converts a thread aggregate (ADR-0192); subscribed is the caller's, filled by the
+// caller.
+func ThreadSummary(t sqlc.MessageThread) *v1.ThreadSummary {
+	ids := make([]string, len(t.Participants))
+	for i, p := range t.Participants {
+		ids[i] = p.String()
+	}
+	return &v1.ThreadSummary{
+		ReplyCount: uint32(max(t.ReplyCount, 0)), LastReplyId: t.LastReplyID.String(), LastReplyAt: ts(t.LastReplyAt),
+		ParticipantIds: ids,
+	}
+}
+
+// DeletedRoot is the placeholder of a deleted root whose thread lives on (ADR-0192 §1): no
+// author, no text — only where it stood and the thread.
+func DeletedRoot(t sqlc.MessageThread, createdAt time.Time) *v1.Message {
+	return &v1.Message{Id: t.RootID.String(), RoomId: t.RoomID.String(), CreatedAt: ts(createdAt), Deleted: true, Thread: ThreadSummary(t)}
 }
 
 // MessageKindSystem is messages.kind of a system message (ADR-0025).

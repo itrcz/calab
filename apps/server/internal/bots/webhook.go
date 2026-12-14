@@ -134,10 +134,12 @@ func deliverable(ev *v1.DispatchEvent) (room, actor uuid.UUID, ok bool) {
 		return parse(m.GetRoomId()), parse(m.GetAuthorId()), true
 	case *v1.DispatchEvent_MessageDelete:
 		return parse(e.MessageDelete.GetRoomId()), uuid.Nil, true
+	// A reaction on a reply outside the feed (thread_root_id, ADR-0192) is not a room event: bots
+	// get thread events only as addressees (CBF-258 S6).
 	case *v1.DispatchEvent_MessageReactionAdd:
-		return parse(e.MessageReactionAdd.GetRoomId()), parse(e.MessageReactionAdd.GetUserId()), true
+		return parse(e.MessageReactionAdd.GetRoomId()), parse(e.MessageReactionAdd.GetUserId()), e.MessageReactionAdd.GetThreadRootId() == ""
 	case *v1.DispatchEvent_MessageReactionRemove:
-		return parse(e.MessageReactionRemove.GetRoomId()), parse(e.MessageReactionRemove.GetUserId()), true
+		return parse(e.MessageReactionRemove.GetRoomId()), parse(e.MessageReactionRemove.GetUserId()), e.MessageReactionRemove.GetThreadRootId() == ""
 	}
 	return uuid.Nil, uuid.Nil, false
 }

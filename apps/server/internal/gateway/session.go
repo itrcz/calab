@@ -98,6 +98,7 @@ type Session struct {
 	dead       bool
 	workspaces map[uuid.UUID]bool
 	subscribed map[uuid.UUID]bool
+	threads    map[threadKey]bool // Subscribe.threads: the threads open on this session (ADR-0192)
 	// omitted: workspaces left out of READY while their lease was pending. Their events
 	// queued before the sweep's WORKSPACE_CREATE are undeliverable and dropped (emit).
 	omitted map[uuid.UUID]bool

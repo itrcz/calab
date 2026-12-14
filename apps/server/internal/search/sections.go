@@ -182,7 +182,8 @@ func (s *Service) messages(ctx context.Context, tx pgx.Tx, req *request, sc *sco
 	if err != nil || cond == "" {
 		return err
 	}
-	where := cond + " AND m.deleted_at IS NULL AND " + searchq.MessageMatch(a.Add(req.q.TS))
+	// The feed only (ADR-0192); replies outside the feed join with SearchRequest.threads (CBF-258 S5).
+	where := cond + " AND m.deleted_at IS NULL AND " + searchq.FeedSQL + " AND " + searchq.MessageMatch(a.Add(req.q.TS))
 	rel := req.relevance(t)
 	need := req.limit + 1
 	if rel {
@@ -432,7 +433,7 @@ func (s *Service) files(ctx context.Context, tx pgx.Tx, req *request, sc *scope,
 	// One hit per file: its newest live message among those the caller sees.
 	cands := "SELECT f.id, f.name, f.mime, f.size, f.created_at, mm.id AS message_id, mm.room_id, mm.author_id FROM files f" +
 		" CROSS JOIN LATERAL (SELECT m.id, m.room_id, m.author_id FROM message_attachments ma JOIN messages m ON m.id = ma.message_id" +
-		" WHERE ma.file_id = f.id AND m.deleted_at IS NULL AND " + orJoin(parts) + " ORDER BY m.id DESC LIMIT 1) mm" +
+		" WHERE ma.file_id = f.id AND m.deleted_at IS NULL AND " + searchq.FeedSQL + " AND " + orJoin(parts) + " ORDER BY m.id DESC LIMIT 1) mm" +
 		" WHERE " + wsCond + " AND " + searchq.TitleMatch("f.name", req.fq, a.Add) + newer("f.id", rel, req, &a)
 	score := ""
 	if rel {

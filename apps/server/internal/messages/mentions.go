@@ -111,6 +111,9 @@ func roleRecipients(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc 
 // @everyone / @here count only with MENTION_EVERYONE in the room (owner/admin by default,
 // others via overrides); without it they stay plain text. Role mentions become direct rows of
 // the role's holders (roleRecipients): the inbox, counters and push read them like @<user_id>.
+// A reply outside the feed (ADR-0192 §2) keeps only its direct @<user_id> mentions, marked with
+// the thread's root: @everyone, @here and role mentions are not expanded there (calling a crowd
+// is what «Также отправить в комнату» is for), and the room's counters skip them.
 func saveMentions(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc perm.RoomAccess, replace bool) error {
 	if replace {
 		if err := clearMentions(ctx, q, msg.ID); err != nil {
@@ -121,9 +124,16 @@ func saveMentions(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc pe
 		return nil // every DM message notifies its recipient like a mention (ADR-0020): no rows
 	}
 	users, everyone := ParseMentions(msg.Content)
-	byRole, err := roleRecipients(ctx, q, msg, acc)
-	if err != nil {
-		return err
+	var thread *uuid.UUID
+	if !InFeed(msg) {
+		thread, everyone = msg.ThreadRootID, false
+	}
+	var byRole []uuid.UUID
+	if thread == nil {
+		var err error
+		if byRole, err = roleRecipients(ctx, q, msg, acc); err != nil {
+			return err
+		}
 	}
 	for _, u := range byRole {
 		if !slices.Contains(users, u) {
@@ -133,6 +143,7 @@ func saveMentions(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, acc pe
 	if len(users) > 0 {
 		if err := q.InsertMentions(ctx, sqlc.InsertMentionsParams{
 			MessageID: msg.ID, RoomID: msg.RoomID, UserIds: users, WorkspaceID: acc.WorkspaceID, AuthorID: msg.AuthorID,
+			ThreadRootID: thread,
 		}); err != nil {
 			return err
 		}

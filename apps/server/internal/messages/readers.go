@@ -122,9 +122,16 @@ func (h *Handlers) withReadBy(r *http.Request, acc perm.RoomAccess, room uuid.UU
 	if err != nil {
 		return err
 	}
-	for i, m := range ms {
-		if rs, ok := by[m.ID]; ok && i < len(out) {
-			out[i].ReadBy = rs
+	// By id: a page may hold placeholders of deleted roots (ADR-0192) and one row more than out.
+	byID := make(map[string]*v1.Message, len(out))
+	for _, o := range out {
+		byID[o.GetId()] = o
+	}
+	for _, m := range ms {
+		if rs, ok := by[m.ID]; ok {
+			if o := byID[m.ID.String()]; o != nil {
+				o.ReadBy = rs
+			}
 		}
 	}
 	return nil

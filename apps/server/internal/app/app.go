@@ -151,6 +151,8 @@ type App struct {
 	// CRR: the policy of automatic recording (ADR-0181); Conversations: mode A's pipeline.
 	CRR           *crr.Policy
 	Conversations *conversations.Service
+	// Threads: THREADS_ENABLED (ADR-0192) at run time; tests switch it.
+	Threads *messages.Flag
 	// Search: unified search (ADR-0062).
 	Search *search.Service
 	// Bots: bots and the Bot API (ADR-0031), with the webhook worker.
@@ -446,6 +448,8 @@ func New(d Deps) *App {
 	filesSvc.SetConverter(files.NewConverter(context.Background(), d.Config.FFmpegPath, d.Config.FFprobePath))
 	botSvc.SetAvatars(filesSvc)
 	recSvc.SetFiles(filesSvc)
+	threads := new(messages.Flag) // THREADS_ENABLED (ADR-0192), shared by the messages and the gateway
+	threads.Store(d.Config.ThreadsEnabled)
 	hub := gateway.New(gateway.Config{
 		HeartbeatInterval:  d.Config.HeartbeatInterval,
 		MaxSessionsPerUser: d.Config.MaxDevicesPerUser,
@@ -455,6 +459,7 @@ func New(d Deps) *App {
 		CRR:                crrPolicy,
 		PlanContact:        d.Config.PlanContact(),
 		BillingSelfServe:   d.Config.Billing.Enabled && d.Config.Billing.SelfServe,
+		Threads:            threads,
 		MaxFileMB:          uint32(d.Config.MaxFileSizeMB), //nolint:gosec // config validates 1..MaxFileSizeCapMB
 		// One grace for every undecided identity check: calls (rtc) and gateway leases (ADR-0166).
 		IdentityTransientGrace: d.Config.IdentityTransientGrace,
@@ -535,6 +540,7 @@ func New(d Deps) *App {
 	msgHandlers := messages.NewHandlers(d.DB, pub, msgLimiter)
 	msgHandlers.BotLimiter = redisx.NewRateLimiter(d.Redis, "rl:bot:msg:", botMsgsPerMin, float64(botMsgsPerMin))
 	msgHandlers.Receipts = messages.NewReceipts(d.DB, pub, d.Redis)
+	msgHandlers.Threads = threads
 	boardSvc := boards.New(d.DB, pub, planSvc, filesSvc)
 	boardSvc.PublicURL = d.Config.PublicAppURL
 	boardSvc.Relay = botSvc // task notices relayed to the bots users chose (ADR-0090)
@@ -813,7 +819,7 @@ func New(d Deps) *App {
 		events.Middleware, // one post-commit publish budget per request
 	)
 	mcpHandler.API = h
-	return &App{SSO: rp, Directory: ds, OAuth: op, Handler: h, Auth: authSvc, Gateway: hub, Files: filesSvc, Guests: guestSvc, RTC: rtcSvc, Plans: planSvc, Mail: mailSvc,
+	return &App{Threads: threads, SSO: rp, Directory: ds, OAuth: op, Handler: h, Auth: authSvc, Gateway: hub, Files: filesSvc, Guests: guestSvc, RTC: rtcSvc, Plans: planSvc, Mail: mailSvc,
 		Recording: recSvc, CRR: crrPolicy, Conversations: convSvc, Search: searchSvc, Bots: botSvc, Birthdays: bdSvc, Achievements: achSvc, Calls: callSvc, Push: pushSvc, Calendar: calSvc, CalDAV: cdSvc, Boards: boardSvc, BoardWebhooks: boardHooks, Disk: diskSvc, Office: officeSvc, Wiki: wikiSvc, Canvas: canvasSvc, Rooms: roomHandlers, SIP: sipSvc, IVR: ivrHub, SIPReg: sipregHub, billing: billingRT, metrika: metrikaSvc, redis: d.Redis, identityDB: d.DB, Routes: mux.patterns,
 		dueTZ: boards.DueZone(d.Config.TasksDueTZ), Mailbox: mailboxSvc}
 }

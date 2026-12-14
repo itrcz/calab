@@ -177,7 +177,7 @@ func TestSubscribeCap(t *testing.T) {
 	for i := range ids {
 		ids[i] = uuid.NewString()
 	}
-	s.setSubscribed(append(ids, "garbage"))
+	s.setSubscribed(append(ids, "garbage"), nil)
 	if len(s.subscribed) != maxSubscribed {
 		t.Fatalf("subscribed %d rooms", len(s.subscribed))
 	}

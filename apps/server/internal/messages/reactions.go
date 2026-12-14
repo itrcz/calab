@@ -187,14 +187,20 @@ func (h *Handlers) listReactionUsers(w http.ResponseWriter, r *http.Request) err
 	return nil
 }
 
+// reactionEvent: MESSAGE_REACTION_ADD / REMOVE. A reply outside the feed carries its thread's root
+// (ADR-0192): the gateway gives it only to the sessions with that thread open.
 func reactionEvent(add bool, acc perm.RoomAccess, m sqlc.Message, user uuid.UUID, emoji string) *v1.DispatchEvent {
 	w, room, msg, u := rooms.WorkspaceIDString(acc), m.RoomID.String(), m.ID.String(), user.String()
+	root := ""
+	if !InFeed(m) {
+		root = m.ThreadRootID.String()
+	}
 	if add {
 		return &v1.DispatchEvent{Event: &v1.DispatchEvent_MessageReactionAdd{MessageReactionAdd: &v1.MessageReactionAdd{
-			WorkspaceId: w, RoomId: room, MessageId: msg, UserId: u, Emoji: emoji}}}
+			WorkspaceId: w, RoomId: room, MessageId: msg, UserId: u, Emoji: emoji, ThreadRootId: root}}}
 	}
 	return &v1.DispatchEvent{Event: &v1.DispatchEvent_MessageReactionRemove{MessageReactionRemove: &v1.MessageReactionRemove{
-		WorkspaceId: w, RoomId: room, MessageId: msg, UserId: u, Emoji: emoji}}}
+		WorkspaceId: w, RoomId: room, MessageId: msg, UserId: u, Emoji: emoji, ThreadRootId: root}}}
 }
 
 // addReaction: PUT /api/messages/{id}/reactions/{emoji} (SEND_MESSAGES). Idempotent, 204;
@@ -274,6 +280,9 @@ func (h *Handlers) setPin(w http.ResponseWriter, r *http.Request, pin bool) erro
 	}
 	if !canPin(acc) {
 		return httpx.Forbidden("MANAGE_MESSAGES required")
+	}
+	if pin && m.ThreadRootID != nil { // ADR-0192: no reply of a thread is pinned, broadcast or not
+		return errNotPinnable
 	}
 	var upd sqlc.Message
 	err = h.db.Tx(r.Context(), func(q *sqlc.Queries) error {

@@ -62,7 +62,8 @@ func (h *Handlers) search(w http.ResponseWriter, r *http.Request, roomIDs []uuid
 		return nil
 	}
 	args := []any{roomIDs, pq.TS}
-	where := "m.room_id = ANY($1::uuid[]) AND m.deleted_at IS NULL AND " + searchq.MessageMatch("$2")
+	// The feed only (ADR-0192): replies outside the feed are searched with threads=1 (CBF-258 S5).
+	where := "m.room_id = ANY($1::uuid[]) AND m.deleted_at IS NULL AND " + searchq.FeedSQL + " AND " + searchq.MessageMatch("$2")
 	for _, c := range []struct {
 		v   *uuid.UUID
 		sql string
