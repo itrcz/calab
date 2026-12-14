@@ -3049,7 +3049,7 @@ async function phoneRecents(page: Page): Promise<void> {
   await expect(live.getByTestId('tel-live-group-waiting')).toContainText('Ждут ответа');
   await expectNoFieldFocus(page, 'telephony live');
   await checkpoint(page, 'm-tel-live');
-  await live.getByTestId('tel-live-row').filter({ hasText: 'Константин' }).getByTestId('tel-live-tap').tap();
+  await live.getByTestId('tel-live-row').filter({ hasText: '333-44-55' }).getByTestId('tel-live-tap').tap();
   await expect(page.getByTestId('tel-live-hangup')).toBeVisible();
   await expectMenuCard(page, 'm-tel-live-actions', true);
   await page.getByTestId('phone-back').tap();
@@ -3413,7 +3413,6 @@ test('m-telephony-recents', async ({ page }) => {
   await signedIn(page);
   mock.seedSipExchange();
   mock.seedSipJournal();
-  mock.seedSipContacts();
   mock.seedSipActiveCalls();
   await phoneRecents(page);
   mock.seedSipJournal();
