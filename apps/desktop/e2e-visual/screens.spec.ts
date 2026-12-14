@@ -56,6 +56,7 @@ const KEY = new Set([
   'chat-inline-buttons',
   'sidebar-drag',
   'chat-hover-actions',
+  'chat-search', // CBF-258 S5: a thread reply in the room's search, ⌘K and the results panel
   'chat-hover-actions-bounds',
   'tooltip-lazy',
   'chat-context-menu',
@@ -1651,6 +1652,49 @@ test('chat-search', async ({ open, win, mock, shot }) => {
   await win.keyboard.type('релиз');
   await expect(win.getByText('1 из 3')).toBeVisible();
   await checkpoint(shot, 'chat-search');
+
+  // CBF-258 S5 (ADR-0192 §6): a thread's reply is found too. In the room's search the hit opens its
+  // thread on the reply (highlighted), the feed stays beside it.
+  const roomId = IDS.rooms.general;
+  const root = mock.injectMessage({ roomId, authorId: IDS.users.vera, content: 'Когда переезжаем на новый сервер?' });
+  const reply = mock.injectMessage({ roomId, authorId: IDS.users.boris, content: 'Бэкап базы сделаю в пятницу, потом переезд', threadRootId: root.id });
+  mock.injectMessage({ roomId, authorId: IDS.users.dina, content: 'Хорошо, предупрежу клиентов', threadRootId: root.id });
+  const field = win.getByPlaceholder('Искать в комнате');
+  await field.press('Escape');
+  await win.locator('[data-virtuoso-scroller]').first().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await expect(win.getByTestId('thread-strip')).toContainText('2 ответа');
+  await win.getByRole('button', { name: 'Поиск в #общий' }).click();
+  await field.fill('бэкап');
+  const panel = win.getByTestId('thread-panel');
+  const replyRow = panel.locator(`[data-message-id="${reply.id}"]`);
+  await expect(replyRow).toBeVisible();
+  await expect(win.getByText('1 из 1')).toBeVisible();
+  await checkpoint(shot, 'chat-search-thread');
+  await field.press('Escape');
+  await panel.getByRole('button', { name: 'Закрыть тред' }).click();
+  await expect(panel).toHaveCount(0);
+
+  // ⌘K: the hit says «в треде»; «Все» opens the results panel with it; a click opens the thread
+  // over the results (the right slot: thread ?? search), and closing it brings the results back.
+  await win.keyboard.press(`${MOD}+k`);
+  await win.keyboard.type('бэкап');
+  const hit = win.getByTestId('search-hit').filter({ hasText: 'в треде' });
+  await expect(hit).toHaveCount(1);
+  await win.mouse.move(0, 0);
+  // axe off: the selected row's <mark> (accent-text on bg-active, 3.6:1) predates S5 — docs/09.
+  await checkpoint(shot, 'quick-switcher-thread', { axe: false });
+  await win.getByTestId('search-more').first().click();
+  const results = win.getByTestId('search-panel');
+  const result = results.getByTestId('search-result').filter({ hasText: 'в треде' });
+  await expect(result).toHaveCount(1);
+  await checkpoint(shot, 'search-results-thread');
+  await result.click();
+  await expect(replyRow).toBeVisible();
+  await expect(panel.locator('.row-highlight')).toContainText('Бэкап базы');
+  await expect(results).toHaveCount(0);
+  await checkpoint(shot, 'search-results-thread-jump');
+  await panel.getByRole('button', { name: 'Закрыть тред' }).click();
+  await expect(results.getByTestId('search-result').filter({ hasText: 'в треде' })).toHaveCount(1);
 });
 
 /**

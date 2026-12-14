@@ -699,6 +699,23 @@ test('m-chat-swipe-reply', async ({ page }) => {
   await panel.getByTestId('phone-back').tap();
   await expect(panel).toHaveCount(0);
   await expect(page.getByTestId('composer')).toBeVisible();
+  // CBF-258 S5 (ADR-0192 §6): the search finds the thread's reply («в треде»); a tap opens the
+  // thread screen on it over its room.
+  const reply = mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.dina, content: 'Бэкап макета сделала, ссылка в задаче', threadRootId: ask.id });
+  await expect(page.getByTestId('thread-strip')).toContainText('2 ответа');
+  await page.getByTestId('phone-back').tap();
+  await page.getByTestId('phone-search').tap();
+  await page.getByTestId('search-panel-query').fill('бэкап');
+  const hit = page.getByTestId('search-result').filter({ hasText: 'в треде' });
+  await expect(hit).toHaveCount(1);
+  await page.getByTestId('search-panel-query').blur();
+  await checkpoint(page, 'm-search-thread');
+  await hit.tap();
+  await expect(panel).toHaveAttribute('data-variant', 'page');
+  await expect(panel.locator(`[data-message-id="${reply.id}"]`)).toBeVisible();
+  await checkpoint(page, 'm-search-thread-jump');
+  await panel.getByTestId('phone-back').tap();
+  await expect(page.getByTestId('composer')).toBeVisible();
 });
 
 /**

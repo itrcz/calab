@@ -3290,6 +3290,23 @@ class MockImpl {
   }
 
   /** Full-text search stand-in: case-insensitive substring over rooms, newest first (cursor `before`). */
+  /**
+   * What a search looks into in a room (ADR-0192 §6): its feed, and with `threads` (threads=1) the
+   * live replies outside it — in a DM the user cleared, only of threads rooted after the mark.
+   */
+  private searchable(me: string, roomId: string, threads: boolean): Message[] {
+    const feed = this.visibleMessages(me, roomId);
+    if (!threads || !this.threadRooms.has(roomId)) return feed;
+    const floor = this.state.rooms.get(roomId)?.type === RoomType.DM ? this.dmStateOf(me, roomId).clearedBefore : '';
+    const replies = (this.state.messages.get(roomId) ?? []).filter((m) => m.threadRootId && !m.threadBroadcast && !m.deleted && (!floor || (m.id > floor && m.threadRootId > floor)));
+    return [...feed, ...replies];
+  }
+
+  /** A search hit's message ref: a reply outside the feed names its root (ADR-0192 §6). */
+  private hitRef(m: Message): { case: 'message'; value: { messageId: string; roomId: string; threadRootId: string } } {
+    return { case: 'message', value: { messageId: m.id, roomId: m.roomId, threadRootId: m.threadRootId && !m.threadBroadcast ? m.threadRootId : '' } };
+  }
+
   private search(c: Ctx, roomIds: string[]): void {
     const me = this.uid(c);
     const q = (c.url.searchParams.get('q') ?? '').trim().toLowerCase();
@@ -3297,9 +3314,10 @@ class MockImpl {
     const limit = Math.min(50, Math.max(1, Number(c.url.searchParams.get('limit') ?? '25') || 25));
     const before = c.url.searchParams.get('before') ?? '';
     const author = c.url.searchParams.get('author_id') ?? '';
+    const threads = c.url.searchParams.get('threads') === '1';
     const words = q.split(/\s+/);
     const hits = roomIds
-      .flatMap((id) => this.visibleMessages(me, id))
+      .flatMap((id) => this.searchable(me, id, threads))
       .filter((m) => (!before || m.id < before) && (!author || m.authorId === author))
       .filter((m) => words.every((w) => m.content.toLowerCase().includes(w)))
       .sort((a, b) => (a.id < b.id ? 1 : -1));
@@ -10512,7 +10530,7 @@ class MockImpl {
         if (words.length === 0) throw invalid('q', 'search query has no words');
         const start = Number(q(c, 'cursor')) || 0;
         const found = this.dmsOf(me)
-          .flatMap((d) => this.visibleMessages(me, d.room?.id ?? ''))
+          .flatMap((d) => this.searchable(me, d.room?.id ?? '', q(c, 'threads') === '1'))
           .filter((m) => words.every((x) => m.content.toLowerCase().includes(x)))
           .sort((a, b) => (a.id < b.id ? 1 : -1));
         const page = found.slice(start, start + limit);
@@ -10522,7 +10540,31 @@ class MockImpl {
               type: SearchType.MESSAGES,
               totalEstimate: found.length,
               nextCursor: start + limit < found.length ? String(start + limit) : '',
-              items: page.map((m) => ({ snippet: markHit(m.content, words[0] ?? ''), authorId: m.authorId, ...(m.createdAt ? { at: m.createdAt } : {}), ref: { case: 'message' as const, value: { messageId: m.id, roomId: m.roomId } } })),
+              items: page.map((m) => ({ snippet: markHit(m.content, words[0] ?? ''), authorId: m.authorId, ...(m.createdAt ? { at: m.createdAt } : {}), ref: this.hitRef(m) })),
+            },
+          ],
+        });
+        return;
+      }
+      if ((!type || type === 'messages') && q(c, 'threads') === '1') {
+        // The messages section over the rooms with threads only (ADR-0192 §6: the feed and the
+        // replies outside it) — the other rooms keep the old empty answer, so no other screen moves.
+        const words = q(c, 'q').trim().toLowerCase().split(/\s+/).filter(Boolean);
+        if (words.length === 0) throw invalid('q', 'search query has no words');
+        const scope = q(c, 'scope');
+        const found = [...this.threadRooms]
+          .map((id) => this.state.rooms.get(id))
+          .filter((r): r is Room => !!r && (scope === 'all' || r.workspaceId === scope) && this.canView(r, me))
+          .flatMap((r) => this.searchable(me, r.id, true))
+          .filter((m) => words.every((x) => m.content.toLowerCase().includes(x)))
+          .sort((a, b) => (a.id < b.id ? 1 : -1));
+        const page = found.slice(0, type ? limit : 4);
+        sendMsg(c.res, 200, SearchResponseSchema, {
+          sections: [
+            {
+              type: SearchType.MESSAGES,
+              totalEstimate: found.length,
+              items: page.map((m) => ({ snippet: markHit(m.content, words[0] ?? ''), authorId: m.authorId, workspaceId: this.state.rooms.get(m.roomId)?.workspaceId ?? '', ...(m.createdAt ? { at: m.createdAt } : {}), ref: this.hitRef(m) })),
             },
           ],
         });
