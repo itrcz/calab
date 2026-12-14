@@ -18,7 +18,7 @@ import { JOURNAL_BAR_SEARCH_MIN } from './journalColumns';
  * Пропущенные · Входящие · Исходящие» (one of them), then the set employee / period as chips with ×;
  * on the right «Мои | Все звонки» (VIEW_JOURNALS), the search pill (under 820 px of the bar — its
  * icon, the field opens on a click or «/») and «⋯»: «Сотрудник…» (VIEW_JOURNALS), «Период»,
- * «Сбросить фильтры». Phone — a strip under the list (PhoneTelephony): «Все» · «Пропущенные» ·
+ * «Сбросить фильтры». Phone — chips under the search (PhoneTelephony): «Все» · «Пропущенные» ·
  * «Мои ▾» (VIEW_JOURNALS) · the funnel (a centred card: direction, period), the set ones as chips
  * with ×. The requests are the same as before: the chips only map onto segment + direction.
  */
@@ -290,7 +290,7 @@ export function SearchField({ className, phone = false, trailing, inputRef, onBl
 const phoneChips = (f: JournalFilter): Array<'direction' | 'period'> => activeChips(f).filter((c): c is 'direction' | 'period' => c !== 'scope');
 
 /**
- * The phone's chips of «Звонки» (CBF-314 C2 «Телефон») in the strip under the list, scrolling
+ * The phone's chips of «Звонки» (CBF-314 C2 «Телефон») under the search, scrolling
  * sideways when they do not fit: «Все» · «Пропущенные» (one of them; no count — the journal on
  * screen marks the missed calls seen, the tab's badge carries it, ADR-0193) · «Мои ▾»
  * (VIEW_JOURNALS: Мои / Все звонки / Сотрудник…). The funnel stays fixed beside them (FilterButton).
@@ -315,8 +315,8 @@ export function PhoneCallsChips({ ws }: { ws: string }): ReactNode {
 }
 
 /**
- * The set direction and period as chips with × over the journal (outside its scroller): always seen,
- * never pushed out of a strip that scrolls sideways.
+ * The set direction and period as chips with × under the chips row: always seen, never pushed out
+ * of a row that scrolls sideways.
  */
 export function PhoneSetChips(): ReactNode {
   useLocale();

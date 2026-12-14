@@ -90,18 +90,12 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
         <ContactsList ws={workspaceId} phone header={<ContactsHeader />} />
       ) : (
         <PhoneDialSearch ws={workspaceId}>
-          {segment === 'people' ? <PeopleList ws={workspaceId} phone /> : (
-            <>
-              <PhoneSetChips />
-              <JournalList ws={workspaceId} phone />
-            </>
-          )}
+          {segment === 'people' ? <PeopleList ws={workspaceId} phone /> : <JournalList ws={workspaceId} phone header={<CallsChips ws={workspaceId} onFilters={() => setFilters(true)} />} />}
         </PhoneDialSearch>
       )}
-      {/* «Звонки»: the chips and «Набор» in a strip under the list (nothing floats over a row's time
-          and ⓘ); «Контакты»: the FAB; «Сотрудники»: the green call buttons are the column under the
-          thumb — no FAB. */}
-      {segment === 'calls' ? <CallsStrip ws={workspaceId} onFilters={() => setFilters(true)} /> : segment === 'contacts' ? <DialFab ws={workspaceId} /> : null}
+      {/* «Звонки» and «Контакты»: the FAB «Набор» (ADR-0193 §9: the same place in both segments);
+          «Сотрудники»: the green call buttons are the column under the thumb — the FAB would sit on them. */}
+      {segment === 'people' ? null : <DialFab ws={workspaceId} />}
       <FilterCard ws={workspaceId} open={filters} onClose={() => setFilters(false)} />
       <ImportDialog ws={workspaceId} />
     </section>
@@ -109,38 +103,19 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
 }
 
 /**
- * «Звонки»' bottom strip (CBF-314 R2): the chips at the thumb (RecentsFilters PhoneCallsChips — «Все»
- * · «Пропущенные» · «Мои ▾», scrolling sideways), the funnel and «Набор» fixed at its right end (the
- * set filters show as chips over the journal — PhoneSetChips). The list
- * ends above it, so the button never covers a row's time or ⓘ (the FAB did, mid-scroll).
+ * «Звонки»' chips under the search (CBF-314 C2 «Телефон»; they scroll with the list): «Все» ·
+ * «Пропущенные» · «Мои ▾» (RecentsFilters PhoneCallsChips, sideways when they do not fit) and the
+ * funnel fixed at the right end; under them the set direction / period as chips with ×.
  */
-function CallsStrip({ ws, onFilters }: { ws: string; onFilters: () => void }): ReactNode {
+function CallsChips({ ws, onFilters }: { ws: string; onFilters: () => void }): ReactNode {
   return (
-    <div className="mat-toolbar flex shrink-0 items-center gap-1 border-t border-line py-1 pr-2" data-testid="tel-calls-strip">
-      <PhoneCallsChips ws={ws} />
-      <FilterButton onOpen={onFilters} />
-      <DialButton ws={ws} />
+    <div className="pt-0.5" data-testid="tel-calls-chips">
+      <div className="flex items-center gap-1 pb-1 pr-1.5">
+        <PhoneCallsChips ws={ws} />
+        <FilterButton onOpen={onFilters} />
+      </div>
+      <PhoneSetChips />
     </div>
-  );
-}
-
-/** «Набор» in the strip: a 44 px accent circle; hidden in a call and without PLACE_CALLS and numbers to dial. */
-function DialButton({ ws }: { ws: string }): ReactNode {
-  const place = usePlaceCalls(ws);
-  const exts = useHasExtensions(ws);
-  const inCall = useVoice((s) => s.roomId !== null);
-  const personal = usePersonalCallOn();
-  if ((!place && !exts) || inCall || personal) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => openDial()}
-      aria-label={t('telc.dial')}
-      className="grid size-11 shrink-0 place-items-center rounded-full bg-accent-strong text-accent-fg transition-[filter] duration-[var(--motion-fast)] active:brightness-90"
-      data-testid="tel-fab"
-    >
-      <Grid3x3 className="size-6" aria-hidden />
-    </button>
   );
 }
 

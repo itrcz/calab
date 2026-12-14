@@ -99,12 +99,11 @@ export function employeeOf(ws: string, e: SipJournalEntry): { userId: string; te
   return c.startedBy ? { userId: c.startedBy, text: person(ws, c.startedBy) } : { userId: '', text: '' };
 }
 
-/** A first name for the phone's short line («Принял Борис»); «Вы» stays. */
-const firstName = (s: string): string => s.split(/\s+/)[0] ?? s;
-
 /**
  * The phone row's second line (CBF-314 C2 «Телефон»): the result first — «Пропущен · ждал 1:15 ·
- * Отдел продаж», «Принял Борис · 6:24», «Вы · 2:03», «Занято · Борис», «Не ответили»; a room call
+ * Отдел продаж», «Принят · Борис Петров · 6:24» (the result word, not a gendered verb — as the
+ * table's «Итог» and the detail's «Ответил(а)»), «Вы · 2:03», «Занято · Борис Петров», «Не
+ * ответили»; a room call
  * adds «из «Созвон»». Live calls show their step (RecentsRow's LiveStep), not this.
  */
 export function phoneLine(ws: string, e: SipJournalEntry): string {
@@ -119,17 +118,17 @@ export function phoneLine(ws: string, e: SipJournalEntry): string {
       return [resultLabel(r), e.waitMs > 0 ? t('tel.o.wait', { d: dur(e.waitMs) }) : '', c?.via ?? ''].filter(Boolean).join(' · ');
     case 'answered': {
       const by = c?.answeredBy ?? '';
-      return [by === me ? t('tel.you') : by ? t('tel.line.took', { name: firstName(memberName(ws, by)) }) : resultLabel(r), talk].filter(Boolean).join(' · ');
+      return [resultLabel(r), person(ws, by), talk].filter(Boolean).join(' · ');
     }
     case 'talked': {
       const by = c?.startedBy ?? '';
-      return [by === me ? t('tel.you') : by ? firstName(memberName(ws, by)) : resultLabel(r), talk, from].filter(Boolean).join(' · ');
+      return [by ? person(ws, by) : resultLabel(r), talk, from].filter(Boolean).join(' · ');
     }
     case 'busy':
     case 'noAnswer':
     case 'failed': {
       const by = c?.startedBy ?? '';
-      return [resultLabel(r), by && by !== me && c?.direction === SipCallDirection.OUT ? firstName(memberName(ws, by)) : '', from].filter(Boolean).join(' · ');
+      return [resultLabel(r), by && by !== me && c?.direction === SipCallDirection.OUT ? memberName(ws, by) : '', from].filter(Boolean).join(' · ');
     }
     default:
       return resultLabel(r);
@@ -157,6 +156,37 @@ export function liveText(ws: string, e: SipJournalEntry, step: { step: SipActive
   if (s === SipActiveStep.RINGING) return t('pbx.calls.ringWait');
   return c.via ? t('tel.live.via', { name: c.via }) : t('tel.live.incoming');
 }
+
+/**
+ * A live call split for the table's cells (CBF-314 R2): `state` — one word for «Итог» («Звонит»,
+ * «В меню», «Разговор», «Набирает»); `who` — for «Сотрудник»: who talks / dials, the one person rung
+ * (with the avatar), the group when several are rung, else their names. The full sentence
+ * (liveText) is in the compact row and the detail.
+ */
+export type LiveState = 'ringing' | 'menu' | 'talking' | 'dialing';
+export function liveParts(ws: string, e: SipJournalEntry, step: { step: SipActiveStep; name: string } | null): { state: LiveState; userId: string; who: string } {
+  const c = e.call;
+  if (!c) return { state: 'ringing', userId: '', who: '' };
+  if (step?.step === SipActiveStep.MENU) return { state: 'menu', userId: '', who: step.name };
+  if (c.status === SipCallStatus.ACTIVE) {
+    const by = c.direction === SipCallDirection.IN ? c.answeredBy : c.startedBy;
+    return { state: 'talking', userId: by, who: person(ws, by) };
+  }
+  if (c.direction === SipCallDirection.OUT) return { state: 'dialing', userId: c.startedBy, who: person(ws, c.startedBy) };
+  const rung = c.ringingUserIds;
+  const only = rung.length === 1 ? (rung[0] ?? '') : '';
+  if (only) return { state: 'ringing', userId: only, who: person(ws, only) };
+  const group = (step?.step === SipActiveStep.RINGING ? step.name : '') || c.via;
+  return { state: 'ringing', userId: '', who: group || rung.map((u) => person(ws, u)).join(', ') };
+}
+
+const LIVE_STATE_KEY: Record<LiveState, MessageKey> = {
+  ringing: 'tel.live.s.ringing',
+  menu: 'tel.live.s.menu',
+  talking: 'tel.live.s.talking',
+  dialing: 'tel.live.s.dialing',
+};
+export const liveStateLabel = (s: LiveState): string => t(LIVE_STATE_KEY[s]);
 
 /** The right edge of a row: «14:32» today, «Вчера», a weekday within the week, «12.10» earlier. */
 export function rowTime(ms: number, now = Date.now()): string {

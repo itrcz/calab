@@ -479,7 +479,9 @@ test('telephony-section', async ({ open, win, mock, shot, theme }) => {
 
   // SIP_JOURNAL_ENTRY: the ringing call is answered (still «Сейчас»), then ends — it joins «Сегодня».
   mock.advanceSipJournal(undefined, IDS.users.boris);
-  await expect(recents.getByTestId('tel-row').first().getByTestId('tel-row-employee')).toHaveText('Разговор: Борис Петров');
+  // The live row in the table's own columns: who talks under «Сотрудник», the state under «Итог».
+  await expect(recents.getByTestId('tel-row').first().getByTestId('tel-row-employee')).toHaveText('Борис Петров');
+  await expect(recents.getByTestId('tel-row').first().getByTestId('tel-row-result')).toHaveText('Разговор');
   mock.advanceSipJournal();
   await expect(recents.getByTestId('tel-group').first()).toHaveText('Сегодня');
 

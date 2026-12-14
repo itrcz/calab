@@ -2,7 +2,7 @@ import * as ContextMenu from '../../components/radix/context-menu';
 import { SipCallStatus, type SipJournalEntry, SipActiveStep } from '@calaba/protocol';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDownLeft, ArrowUpRight, Copy, Info, MessageCircle, Phone, PhoneMissed, Play, UserRound, UserRoundPlus } from 'lucide-react';
-import { memo, type ReactNode } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { Avatar, avatarColor } from '../../components/Avatar';
 import { cx } from '../../components/ui';
@@ -25,7 +25,7 @@ import { callBack, copyNumber, internalPeer, openCallDetail, openOrAddContact, w
 import { gridTemplate, type JournalLayout } from './journalColumns';
 import { toggleRecording } from './RecordingPlayer';
 import { journalEntryKey } from '../../services/sipJournal';
-import { dur, employeeOf, liveText, partyName, phoneLine, resultLabel, rowTime } from './texts';
+import { dur, employeeOf, liveParts, liveStateLabel, liveText, partyName, phoneLine, resultLabel, rowTime } from './texts';
 import { directionOf, isLiveCall, numberOf, resultOf, startOf, type Result } from './timeline';
 import { asEnum } from '../../lib/enums';
 
@@ -34,10 +34,10 @@ import { asEnum } from '../../lib/enums';
  * journalColumns (the header and every row share it, so the columns line up): ↙ / ↗ / the red
  * missed glyph · «Кто» (the name, a missed call in red, «· компания») · «Сотрудник» (who answered
  * or called, else where it rang) · «Когда» · «Ждал» · «Разговор» · «Итог» · the green handset,
- * always visible. Under 640 px of the centre — the two-line row of 52 px. A click opens the
+ * always visible. Under 620 px of the centre — the two-line row of 52 px. A click opens the
  * detail; ↑/↓ move the keyboard cursor (Recents). Phone — 64 px: the party's circle with the
  * direction badge, the name and the time with ⓘ on the first line, the result first on the
- * second («Пропущен · ждал 1:15», «Принял Борис · 6:24», «Вы · 2:03»); a tap calls back (iPhone
+ * second («Пропущен · ждал 1:15», «Принят · Борис Петров · 6:24», «Вы · 2:03»); a tap calls back (iPhone
  * «Недавние») or, when it cannot, opens the detail; a left swipe offers «Контакт» · «Копировать», a
  * long press the row's menu.
  *
@@ -111,13 +111,7 @@ function TableRow({ e, ws, name, company, layout }: { e: SipJournalEntry; ws: st
         <DirGlyph e={e} live={live} />
         <Who name={name} company={company} missed={e.missed} />
         <span className="pointer-events-none relative flex min-w-0 items-center gap-1.5 pr-3 text-body" data-testid="tel-row-employee">
-          {live ? (
-            <span className="min-w-0 truncate text-muted">
-              <LiveStep e={e} ws={ws} />
-            </span>
-          ) : (
-            <Employee e={e} ws={ws} />
-          )}
+          {live ? <LiveWho e={e} ws={ws} /> : <Employee e={e} ws={ws} />}
         </span>
         <span className="pointer-events-none relative truncate text-body tabular-nums text-muted" data-testid="tel-row-time">
           {at ? rowTime(at) : ''}
@@ -131,7 +125,7 @@ function TableRow({ e, ws, name, company, layout }: { e: SipJournalEntry; ws: st
           {live ? <LiveTimer since={at} className="text-body" /> : e.talkMs > 0 ? <span className="text-fg">{dur(e.talkMs)}</span> : <span className="text-muted">—</span>}
         </span>
         <span className={cx('pointer-events-none relative truncate pl-4 text-body', RESULT_TONE[result])} data-testid="tel-row-result">
-          {resultLabel(result)}
+          {live ? <LiveStateWord e={e} ws={ws} /> : resultLabel(result)}
         </span>
         <CallCell e={e} ws={ws} name={name} />
       </div>
@@ -139,7 +133,7 @@ function TableRow({ e, ws, name, company, layout }: { e: SipJournalEntry; ws: st
   );
 }
 
-/** Under 640 px of the centre: «Кто» over «Итог · Сотрудник», on the right «Разговор», «Когда», the handset. */
+/** Under 620 px of the centre: «Кто» over «Итог · Сотрудник», on the right «Разговор», «Когда», the handset. */
 function CompactRow({ e, ws, name, company }: { e: SipJournalEntry; ws: string; name: string; company: string }): ReactNode {
   const id = e.call?.id ?? '';
   const { selected, cursor } = useRowState(id);
@@ -342,6 +336,33 @@ function LiveTimer({ since, className = 'text-caption' }: { since: number; class
 
 /** A live call's step: the exchange's own (ADR-0128) for MANAGE_INTEGRATIONS, else what the call says. */
 function LiveStep({ e, ws }: { e: SipJournalEntry; ws: string }): ReactNode {
+  return <>{liveText(ws, e, useLiveStep(e, ws))}</>;
+}
+
+/** The table's «Сотрудник» of a live call: who talks / dials / is rung (the avatar for one person), else the group. */
+function LiveWho({ e, ws }: { e: SipJournalEntry; ws: string }): ReactNode {
+  const step = useLiveStep(e, ws);
+  const p = useWorkspaces(useShallow(() => liveParts(ws, e, step)));
+  const avatar = useWorkspaces((s) => (p.userId ? (s.byId[ws]?.members[p.userId]?.user?.avatarFileId ?? '') : ''));
+  if (!p.who) return <span className="text-muted">—</span>;
+  return (
+    <>
+      {p.userId ? <Avatar userId={p.userId} name={memberName(ws, p.userId)} fileId={avatar || undefined} size={20} /> : null}
+      <span className={cx('min-w-0 truncate', p.userId ? 'text-fg' : 'text-muted')}>
+        {p.who}
+      </span>
+    </>
+  );
+}
+
+/** The table's «Итог» of a live call: one green word — «Звонит» / «В меню» / «Разговор» / «Набирает». */
+function LiveStateWord({ e, ws }: { e: SipJournalEntry; ws: string }): ReactNode {
+  const step = useLiveStep(e, ws);
+  return <>{liveStateLabel(liveParts(ws, e, step).state)}</>;
+}
+
+/** The exchange's step of a live call (ADR-0128, MANAGE_INTEGRATIONS only; the shared «Сейчас» query). */
+function useLiveStep(e: SipJournalEntry, ws: string): { step: SipActiveStep; name: string } | null {
   const manage = useMayManageTelephony(ws);
   const id = e.call?.id ?? '';
   const q = useQuery({
@@ -354,7 +375,7 @@ function LiveStep({ e, ws }: { e: SipJournalEntry; ws: string }): ReactNode {
     },
   });
   const [step, name = ''] = (q.data ?? '').split('|');
-  return <>{liveText(ws, e, step ? { step: asEnum(SipActiveStep, Number(step)), name } : null)}</>;
+  return useMemo(() => (step ? { step: asEnum(SipActiveStep, Number(step)), name } : null), [step, name]);
 }
 
 /** The party's circle: the employee's avatar, the contact's initials, or a handset; the direction badge at the corner. */

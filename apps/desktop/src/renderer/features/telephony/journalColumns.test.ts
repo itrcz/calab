@@ -31,6 +31,23 @@ describe('journalLayout (CBF-314 C2 «Сужение»)', () => {
     expect(gridTemplate('full')).toBe(`28px minmax(${WHO_MIN}px, 1fr) 136px 64px 64px 56px 116px 32px`);
   });
 
+  it('the real windows: rail 72, the column 200–320 (default 256), the detail column 360 from 1200', () => {
+    const centre = (win: number, column: number, detail = 0): number => win - 72 - column - detail;
+    expect(journalLayout(centre(960, 256))).toBe('noWait'); // the default window: a table
+    expect(journalLayout(centre(960, 200))).toBe('noWait');
+    expect(journalLayout(centre(960, 320))).toBe('compact'); // never a clipped table
+    expect(journalLayout(centre(1440, 256, 360))).toBe('full');
+    expect(journalLayout(centre(1440, 320, 360))).toBe('noWait');
+    expect(journalLayout(centre(1200, 320, 360))).toBe('compact'); // the docked detail never squeezes the table
+    // A table layout always has room for its fixed columns and «Кто» ≥ WHO_MIN (no overflow, the handset seen).
+    for (let w = 0; w <= 1600; w += 4) {
+      const l = journalLayout(w);
+      if (l === 'compact') continue;
+      const fixed = journalColumns(l).reduce((n, c) => n + (c === 'who' ? 0 : COLUMN_WIDTH[c]), 0);
+      expect(w - 32 - fixed).toBeGreaterThanOrEqual(WHO_MIN);
+    }
+  });
+
   it('the detail: a column from a 1200 px window, the list’s place below (also at 960)', () => {
     expect(detailPlacement(1440)).toBe('column');
     expect(detailPlacement(1200)).toBe('column');
