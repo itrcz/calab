@@ -23,6 +23,7 @@ import (
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/messages"
+	"github.com/calaba/calaba/server/internal/msglink"
 	"github.com/calaba/calaba/server/internal/notifications"
 	"github.com/calaba/calaba/server/internal/perm"
 	"github.com/calaba/calaba/server/internal/rooms"
@@ -790,7 +791,7 @@ func (s *Service) quoteMessage(r *http.Request, raw, desc string) (string, *uuid
 	for _, line := range strings.Split(strings.TrimSpace(m.Content), "\n") {
 		b.WriteString("> " + line + "\n")
 	}
-	b.WriteString("\n[Сообщение](" + strings.TrimRight(s.PublicURL, "/") + "/m/" + m.RoomID.String() + "/" + m.ID.String() + ")")
+	b.WriteString("\n[Сообщение](" + msglink.Of(s.PublicURL, m) + ")") // a thread reply: through its thread (ADR-0192 §3)
 	if d := strings.TrimSpace(desc); d != "" {
 		b.WriteString("\n\n" + d)
 	}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,6 +18,7 @@ import (
 	"github.com/calaba/calaba/server/internal/dms"
 	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/messages"
+	"github.com/calaba/calaba/server/internal/msglink"
 	"github.com/calaba/calaba/server/internal/perm"
 	"github.com/calaba/calaba/server/internal/redisx"
 )
@@ -411,7 +411,7 @@ func (s *Service) inviteMessage(ctx context.Context, bot, user, message, room uu
 	if room != uuid.Nil {
 		out.RoomId = room.String()
 		if s.PublicURL != "" {
-			out.Url = strings.TrimRight(s.PublicURL, "/") + "/m/" + room.String() + "/" + message.String()
+			out.Url = msglink.URL(s.PublicURL, room.String(), message.String(), "")
 		}
 	}
 	return out

@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/msglink"
 )
 
 // open_link (CBF-196): an agent reads a Calab link it met in a task, a comment or a page — a wiki
@@ -41,7 +42,7 @@ func (l calabLink) path() string {
 	case "task":
 		return "/t/" + l.id
 	case "message":
-		return "/m/" + l.id + "/" + l.msg
+		return msglink.Path(l.id, l.msg, "")
 	case "disk":
 		return "/disk/" + l.id
 	}
