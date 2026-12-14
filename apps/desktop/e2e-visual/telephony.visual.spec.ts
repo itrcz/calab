@@ -4,13 +4,14 @@ import { expect, test } from './app';
 import { checkpoint, login, settle } from './harness';
 
 /**
- * «Телефония» (docs/08 «Телефония»): the station's settings in the section (ADR-0137 §5, T5) — the
- * «Настройки» group of the column: «Подключение» (the empty state before anything is connected, the
- * form), «Входящие» over a registration at the provider (ADR-0121: registered / a refused
- * password), «Внутренние номера» (103 unassigned), «Группы» («Поддержка» with a deleted fallback),
- * «Автоответ» (a menu with a recording and keys, key 9 leading to a deleted menu; «Выходные» without
- * one — «Загрузить запись» in its row), «Запись звонков», «Хранение и лимиты», «Рабочие часы»
- * (ADR-0138: two intervals on Monday, a Friday night shift, an overlap refused); the settings
+ * «Телефония» (docs/08 «Телефония»): the station's settings in the section (ADR-0137 §5, T5;
+ * CBF-314 R4) — the column's settings mode: «Подключение» (before anything is connected the
+ * section is the three setup steps), «Входящие звонки» — the call's path on one page (the company
+ * number over a registration at the provider, ADR-0121: registered / a refused password — then the
+ * broken bar; the working hours, ADR-0138: two intervals on Monday, a Friday night shift, an
+ * overlap refused; the main menu's tree: key 9 leading to a deleted menu, «Поддержка» with a
+ * deleted fallback; «Все группы», «Все меню» — «Выходные» without a recording, «Загрузить запись»
+ * in its row), «Запись звонков», «Хранение и лимиты», «Внутренние номера» (103 unassigned); the settings
  * window without «Телефония»; the internal number set from a profile (a taken one says whose).
  * Fixture: mock-server seedSipExchange / seedSipSchedule. And the incoming phone call (ADR-0117
  * step 2): the sheet with the caller's number and the menu it came through; a group's fallback off
@@ -18,7 +19,8 @@ import { checkpoint, login, settle } from './harness';
  * refused files at once, the upload right after «Сохранить» — the conversion, a server refusal that
  * keeps the saved menu open). A call taken while in a voice room parks the room (ADR-0133): me and
  * Борис dimmed with a handset. Projects `telephony-dark-960` (all) and `telephony-light-960`
- * (telephony-menu with the schedule, and the incoming call); run with -g:
+ * (telephony-menu with the schedule, telephony-exchange up to the inbound path, and the incoming
+ * call); run with -g:
  *
  *   CALABA_VISUAL_MOCK_PORT=4513 MOCK_LIVEKIT_ROOM_PREFIX=tel_ \
  *     pnpm -F @calaba/desktop e2e:visual -g "telephony-"
@@ -29,7 +31,7 @@ type Locator = import('@playwright/test').Locator;
 
 const DARK = (theme: string): boolean => theme === 'dark';
 
-type SetPage = 'connection' | 'inbound' | 'schedule' | 'numbers' | 'groups' | 'ivr' | 'recording' | 'policy';
+type SetPage = 'connection' | 'inbound' | 'recording' | 'policy' | 'numbers';
 
 /** «Телефония → Настройки телефонии → <page>»: the rail's tile, the column's settings door (ADR-0193), then the page. */
 async function settingsPage(win: Page, page: SetPage): Promise<Locator> {
@@ -53,37 +55,107 @@ async function dropToasts(win: Page): Promise<void> {
 }
 
 test('telephony-exchange', async ({ open, win, mock, shot, theme }) => {
-  test.skip(!DARK(theme), 'dark only');
   await open();
-  // Nothing connected yet: the administrator still finds the section (ADR-0137 §5) — it is only the
-  // settings, open on «Подключение» with its empty state; «Подключить» shows the form.
+  // Nothing connected yet: the administrator still finds the section (ADR-0137 §5) — «Подключите
+  // телефонию» with the three steps (CBF-314 C7), only the first open; the column is just the
+  // settings' door «Не подключена». «Начать» opens «Подключение» with «‹ Телефония» back.
   mock.seedSipExchange(true);
   mock.setSip(IDS.workspaces.main, null);
   await win.getByTestId('section-telephony').click();
   await expect(win.getByTestId('tel-nav-calls')).toHaveCount(0);
-  await expect(win.getByTestId('tel-settings-back')).toHaveCount(0);
   const empty = win.getByTestId('tel-not-connected');
-  await expect(empty).toContainText('Подключите SIP-провайдера');
+  await expect(empty).toContainText('Подключите телефонию');
+  await expect(win.getByTestId('tel-settings-state')).toHaveText('Не подключена');
+  await expect(empty.getByTestId('tel-setup-step-2')).toHaveAttribute('aria-disabled', 'true');
   await checkpoint(shot, 'telephony-not-connected');
-  await empty.getByRole('button', { name: 'Подключить' }).click();
+  await empty.getByRole('button', { name: 'Начать' }).click();
   await expect(win.getByTestId('sip-form')).toBeVisible();
+  await expect(win.getByTestId('tel-settings-back')).toBeVisible();
 
-  // The settings window has no «Телефония» any more (ADR-0137 §5).
-  await win.getByTestId('titlebar-title').click();
-  await win.getByRole('menuitem', { name: 'Настройки', exact: true }).click();
-  const dialog = win.getByRole('dialog');
-  await expect(dialog.getByRole('tab', { name: 'Тариф' })).toBeVisible();
-  await expect(dialog.getByRole('tab', { name: 'Телефония' })).toHaveCount(0);
-  await checkpoint(shot, 'settings-no-telephony');
-  await win.keyboard.press('Escape');
-  await expect(dialog).toHaveCount(0);
+  if (DARK(theme)) {
+    // The settings window has no «Телефония» any more (ADR-0137 §5).
+    await win.getByTestId('titlebar-title').click();
+    await win.getByRole('menuitem', { name: 'Настройки', exact: true }).click();
+    const dialog = win.getByRole('dialog');
+    await expect(dialog.getByRole('tab', { name: 'Тариф' })).toBeVisible();
+    await expect(dialog.getByRole('tab', { name: 'Телефония' })).toHaveCount(0);
+    await checkpoint(shot, 'settings-no-telephony');
+    await win.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
 
   await open();
   mock.seedSipExchange();
   mock.setSipRegistration('registered');
   mock.seedSipSchedule();
 
-  let page = await settingsPage(win, 'numbers');
+  // CBF-314 C6 «Входящие звонки»: the call's path on one page. The entry point moves to the main
+  // menu from its <select> (saved at once): ① the number over a registration, ② the hours with the
+  // off-hours menu, ③ the menu's keys — 1 → «Отдел продаж» (nested, its fallback to Анна), 3 →
+  // «Поддержка» (its fallback deleted), 9 → deleted, «no key» → the sales group again (a reference).
+  let page = await settingsPage(win, 'inbound');
+  await page.getByTestId('tel-flow-entry').selectOption({ label: 'Главное меню' });
+  const main = page.getByTestId('tel-flow-menu');
+  await expect(main).toContainText('Голосовое меню «Главное меню»');
+  await expect(main.getByTestId('tel-flow-key-9')).toContainText('Назначение удалено');
+  await expect(main.getByTestId('tel-flow-no-input').getByTestId('tel-flow-ref')).toHaveText('Группа «Отдел продаж» (выше)');
+  await expect(page.getByTestId('tel-flow-group')).toHaveCount(2);
+  await expect(page.getByTestId('tel-flow-summary')).toHaveText('В рабочее время — звонок попадёт в меню «Главное меню»');
+  await expect(page.getByTestId('tel-flow-reg')).toHaveText('Зарегистрировано до 13:39');
+  await dropToasts(win);
+  await checkpoint(shot, 'telephony-inbound-flow');
+  if (!DARK(theme)) return;
+
+  // «Изменить» of a group unfolds its form in its card; another node hides it and keeps the draft.
+  const sales = page.getByTestId('tel-flow-group').filter({ hasText: 'Отдел продаж' });
+  await sales.getByTestId('tel-flow-edit').click();
+  const salesForm = sales.getByTestId('sip-group-form');
+  await expect(salesForm).toBeVisible();
+  await salesForm.getByTestId('sip-group-name').fill('Продажи и сервис');
+  await sales.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await checkpoint(shot, 'telephony-inbound-flow-edit-group');
+  await page.getByTestId('tel-flow-hours').getByTestId('tel-flow-edit').click();
+  await expect(salesForm).toBeHidden();
+  await expect(page.getByTestId('tset-schedule')).toBeVisible();
+  await sales.getByTestId('tel-flow-edit').click();
+  await expect(salesForm.getByTestId('sip-group-name')).toHaveValue('Продажи и сервис');
+  await salesForm.getByRole('button', { name: 'Отмена' }).click();
+  await expect(sales.getByTestId('sip-group-form')).toHaveCount(0);
+  // The hours' form opened above stays mounted (its draft), hidden.
+  await expect(page.getByTestId('tset-schedule')).toBeHidden();
+
+  // The warnings stay in place: «Поддержка» forwards to a deleted menu — «Выбрать…» beside it.
+  const support = page.getByTestId('tel-flow-group').filter({ hasText: 'Поддержка' });
+  await expect(support.getByTestId('tel-flow-fallback')).toHaveAttribute('data-warn', 'true');
+  await support.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await checkpoint(shot, 'telephony-inbound-flow-warnings');
+
+  // «Все группы» and «Все меню» under the path: every group and menu, the unused ones too.
+  await expect(page.getByTestId('sip-group-row')).toHaveCount(2);
+  await page.getByTestId('sip-group-list').scrollIntoViewIfNeeded();
+  await checkpoint(shot, 'telephony-groups');
+  await page.getByTestId('sip-group-row').filter({ hasText: 'Поддержка' }).getByRole('button', { name: 'Изменить' }).click();
+  const group = page.getByTestId('sip-group-form');
+  await expect(group.getByTestId('sip-target-missing')).toBeVisible();
+  await group.getByTestId('sip-group-add-member').selectOption({ label: '102 · Вера Ким' });
+  await group.scrollIntoViewIfNeeded();
+  await checkpoint(shot, 'telephony-group-form');
+  await group.getByRole('button', { name: 'Отмена' }).click();
+  // «Выходные» has no recording — «Загрузить запись» right in its row.
+  await expect(page.getByTestId('sip-menu-row')).toHaveCount(2);
+  await expect(page.getByTestId('sip-menu-row').filter({ hasText: 'Выходные' }).getByTestId('sip-menu-row-upload')).toHaveText('Загрузить запись');
+  await expect(page.getByTestId('sip-menu-row').filter({ hasText: 'Главное меню' }).getByTestId('sip-menu-row-upload')).toHaveCount(0);
+  await page.getByTestId('sip-menu-list').scrollIntoViewIfNeeded();
+  await checkpoint(shot, 'telephony-ivr');
+
+  // «Подключение»: the provider form and the test; the column in its settings mode — four pages
+  // and «Внутренние номера» until CBF-314 R5, the connection's dot green.
+  page = await settingsPage(win, 'connection');
+  await expect(page.getByTestId('sip-form')).toBeVisible();
+  await expect(win.getByTestId('tel-nav').locator('[data-testid^="tel-nav-set-"]')).toHaveCount(5);
+  await checkpoint(shot, 'telephony-settings');
+
+  page = await settingsPage(win, 'numbers');
   await expect(page.getByTestId('sip-ext-row')).toHaveCount(4);
   // ADR-0129: 101 (Борис) is closed to external callers — «без внешних» in its row and the switch on in its form.
   await expect(page.getByTestId('sip-ext-row').filter({ hasText: 'Борис' }).getByTestId('sip-ext-no-external')).toHaveText('без внешних');
@@ -111,35 +183,12 @@ test('telephony-exchange', async ({ open, win, mock, shot, theme }) => {
   await checkpoint(shot, 'telephony-number-form');
   await page.getByRole('button', { name: 'Отмена' }).click();
 
-  // «Группы»: the list; a group's order, strategy, «если никто не ответил» with a deleted target.
-  page = await settingsPage(win, 'groups');
-  await expect(page.getByTestId('sip-group-row')).toHaveCount(2);
-  await checkpoint(shot, 'telephony-groups');
-  await page.getByTestId('sip-group-row').filter({ hasText: 'Поддержка' }).getByRole('button', { name: 'Изменить' }).click();
-  const group = page.getByTestId('sip-group-form');
-  await expect(group.getByTestId('sip-target-missing')).toBeVisible();
-  await group.getByTestId('sip-group-add-member').selectOption({ label: '102 · Вера Ким' });
-  await group.scrollIntoViewIfNeeded();
-  await checkpoint(shot, 'telephony-group-form');
-  await group.getByRole('button', { name: 'Отмена' }).click();
-
-  // «Автоответ»: «Выходные» has no recording — «Загрузить запись» right in its row.
-  page = await settingsPage(win, 'ivr');
-  await expect(page.getByTestId('sip-menu-row')).toHaveCount(2);
-  await expect(page.getByTestId('sip-menu-row').filter({ hasText: 'Выходные' }).getByTestId('sip-menu-row-upload')).toHaveText('Загрузить запись');
-  await expect(page.getByTestId('sip-menu-row').filter({ hasText: 'Главное меню' }).getByTestId('sip-menu-row-upload')).toHaveCount(0);
-  await checkpoint(shot, 'telephony-ivr');
-
-  // «Подключение»: the provider form and the test (the column's dot is green).
-  page = await settingsPage(win, 'connection');
-  await expect(page.getByTestId('sip-form')).toBeVisible();
-  await checkpoint(shot, 'telephony-settings');
-
-  // «Входящие» (ADR-0121) over a registration at the provider — the mode, the state line
-  // (registered until …, the masked contact) with the registrar fields open, the working hours in a
-  // line under it; then the provider refuses the password: saving re-reads the settings and the
-  // line turns into the error.
+  // ① «Номер компании» → «Изменить»: the inbound form (ADR-0121) in its card over a registration at
+  // the provider — the mode, the state line (registered until …, the masked contact) with the
+  // registrar fields open; then the provider refuses the password: saving re-reads the settings,
+  // the line turns into the error, and the section says it is broken.
   page = await settingsPage(win, 'inbound');
+  await page.getByTestId('tel-flow-number').getByTestId('tel-flow-edit').click();
   await expect(page.getByTestId('sip-reg-status')).toHaveText('Зарегистрировано до 13:39 · контакт sip:c…@141.105.69.177:5080');
   await expect(page.getByTestId('sip-inbound-mode').getByRole('radio', { name: 'По регистрации' })).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('sip-reg-advanced').click();
@@ -151,6 +200,16 @@ test('telephony-exchange', async ({ open, win, mock, shot, theme }) => {
   await dropToasts(win);
   await page.getByTestId('sip-reg-status').scrollIntoViewIfNeeded();
   await checkpoint(shot, 'telephony-inbound-register-failed');
+
+  // CBF-314 C7: broken — the door says «Нет связи», a bar over every page of the section.
+  await win.getByTestId('tel-settings-back').click();
+  const bar = win.getByTestId('tel-broken-bar');
+  await expect(bar).toContainText('Телефония не работает: ошибка регистрации у провайдера — провайдер не принял логин или пароль');
+  await expect(bar.getByTestId('tel-broken-open')).toHaveText('Открыть входящие звонки');
+  await expect(win.getByTestId('tel-settings-state')).toHaveText('Нет связи');
+  await checkpoint(shot, 'telephony-broken-bar');
+  await bar.getByTestId('tel-broken-open').click();
+  await expect(win.getByTestId('tel-settings-inbound')).toBeVisible();
 
   // ADR-0131: «Запись звонков» — incoming on (the fixture), outgoing switched on here.
   page = await settingsPage(win, 'recording');
@@ -171,6 +230,23 @@ test('telephony-exchange', async ({ open, win, mock, shot, theme }) => {
   await page.getByTestId('tset-policy-save').click();
   await expect(win.getByTestId('toast')).toContainText('Сохранено');
   await dropToasts(win);
+
+  // CBF-314 C7: inbound calls switched off — «Осталось настроить» over «Звонки» until both steps
+  // are done or the administrator hides it.
+  page = await settingsPage(win, 'inbound');
+  await page.getByTestId('tel-flow-number').getByTestId('tel-flow-edit').click();
+  await page.getByTestId('sip-inbound').getByRole('switch').click();
+  await page.getByTestId('sip-inbound-save').click();
+  await expect(win.getByTestId('toast')).toContainText('Сохранено');
+  await dropToasts(win);
+  await expect(win.getByTestId('tel-broken-bar')).toHaveCount(0);
+  await win.getByTestId('tel-settings-back').click();
+  const left = win.getByTestId('tel-setup-left');
+  await expect(left.getByTestId('tel-setup-left-2')).toContainText('2. Входящие звонки');
+  await expect(left.getByTestId('tel-setup-left-3')).toContainText('3. Номера сотрудникам');
+  await checkpoint(shot, 'telephony-setup-left');
+  await left.getByTestId('tel-setup-hide').click();
+  await expect(left).toHaveCount(0);
 
   // The internal number from a profile (owner 27.10): the administrator's pencil, a taken number
   // says whose it is.
@@ -193,15 +269,16 @@ test('telephony-menu', async ({ open, win, mock, shot, theme }) => {
   mock.seedSipExchange(true);
   let page = await settingsPage(win, 'numbers');
   await expect(page.getByTestId('sip-ext-empty')).toBeVisible();
-  page = await settingsPage(win, 'groups');
+  // «Группы» and «Автоответ» are the lists under «Входящие звонки» now (CBF-314 R4).
+  page = await settingsPage(win, 'inbound');
   await page.getByTestId('sip-group-add').click();
   await expect(page.getByTestId('sip-group-form')).toContainText('сначала дайте сотрудникам или ботам номера');
+  await page.getByTestId('sip-group-form').scrollIntoViewIfNeeded();
   await checkpoint(shot, 'telephony-empty');
   await page.getByTestId('sip-group-form').getByRole('button', { name: 'Отмена' }).click();
 
   // A new menu: the greeting is chosen right in the form — a wrong format and a file over
   // 10 MB are refused at once; a fitting one waits for «Сохранить».
-  page = await settingsPage(win, 'ivr');
   await expect(page.getByTestId('sip-menu-empty')).toBeVisible();
   await page.getByTestId('sip-menu-add').click();
   let menu = page.getByTestId('sip-menu-form');
@@ -268,7 +345,7 @@ test('telephony-menu', async ({ open, win, mock, shot, theme }) => {
   await open();
   mock.seedSipExchange();
   mock.seedSipSchedule();
-  page = await settingsPage(win, 'groups');
+  page = await settingsPage(win, 'inbound');
   await expect(page.getByTestId('sip-group-row').filter({ hasText: 'Отдел продаж' })).toContainText('переадресация через 45 с');
 
   // ADR-0124: a new group rings until somebody answers (the fallback off); switched on — after
@@ -290,7 +367,6 @@ test('telephony-menu', async ({ open, win, mock, shot, theme }) => {
   await checkpoint(shot, 'telephony-group-fallback');
   await group.getByRole('button', { name: 'Отмена' }).click();
 
-  page = await settingsPage(win, 'ivr');
   await page.getByTestId('sip-menu-row').filter({ hasText: 'Главное меню' }).getByRole('button', { name: 'Изменить' }).click();
   const form = page.getByTestId('sip-menu-form');
   await expect(form.getByTestId('sip-menu-listen')).toBeVisible();
@@ -312,8 +388,11 @@ test('telephony-menu', async ({ open, win, mock, shot, theme }) => {
 
   // ADR-0138 «Рабочие часы»: the summary, Monday's two intervals, the Friday night shift running
   // into Saturday, the Russian calendar, off hours → «Выходные» after a notice; then Tuesday gets
-  // a second interval overlapping its 9:00–18:00 — refused before the save, under the day.
-  page = await settingsPage(win, 'schedule');
+  // a second interval overlapping its 9:00–18:00 — refused before the save, under the day. The
+  // form unfolds in the hours' card of «Входящие звонки» (CBF-314 R4).
+  const hours = page.getByTestId('tel-flow-hours');
+  await hours.getByTestId('tel-flow-edit').click();
+  await hours.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await expect(page.getByTestId('tset-schedule-summary')).toContainText('Пн 9:00–13:00, 14:00–18:00; Вт–Чт 9:00–18:00; Пт 9:00–18:00, 22:00–2:00 · РФ календарь → Выходные');
   await expect(page.getByTestId('tset-day-1').getByTestId('tset-interval')).toHaveCount(2);
   await expect(page.getByTestId('tset-day-5').getByTestId('tset-interval-night')).toHaveText('до утра — Сб');

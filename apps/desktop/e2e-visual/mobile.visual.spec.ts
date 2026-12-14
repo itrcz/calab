@@ -3424,7 +3424,9 @@ test('m-telephony', async ({ page }) => {
   mock.setSip(IDS.workspaces.main, null);
   await tab(page, 'telephony');
   const root = page.getByTestId('phone-telephony');
-  await expect(root.getByTestId('tel-not-connected')).toContainText('Подключите SIP-провайдера');
+  // CBF-314 C7: «Подключите телефонию» — what it gives, three steps (the first open), the note.
+  await expect(root.getByTestId('tel-not-connected')).toContainText('Подключите телефонию');
+  await expect(root.getByTestId('tel-setup-step-3')).toHaveAttribute('aria-disabled', 'true');
   await expectNoFieldFocus(page, 'telephony not connected');
   await checkpoint(page, 'm-tel-not-connected');
   await root.getByTestId('tel-connect').tap();
@@ -3449,32 +3451,57 @@ test('m-telephony', async ({ page }) => {
   await checkpoint(page, 'm-tel-root-admin');
   await root.getByTestId('tel-settings-open').tap();
   const list = page.getByTestId('tset-list');
+  // CBF-314 R4: four pages (and «Внутренние номера» until R5); the hours under «Входящие звонки».
+  await expect(list.locator('[data-testid^="tset-row-"]')).toHaveCount(5);
   await expect(list.getByTestId('tset-row-numbers')).toContainText('4');
-  await expect(list.getByTestId('tset-row-schedule')).toContainText('РФ календарь → Выходные');
+  await expect(list.getByTestId('tset-row-inbound')).toContainText('РФ календарь → Выходные');
   await checkpoint(page, 'm-tel-settings');
   const row = async (id: string): Promise<void> => {
     await page.getByTestId(`tset-row-${id}`).tap();
     await expect(screen).toHaveAttribute('data-page', id);
   };
 
-  // «Входящие»: the registration's state, the entry point as a row → the target card.
+  const dropToasts = async (): Promise<void> => {
+    // «Сохранено» stays while the clock is fixed and would sit over the next screens: close it.
+    await expect(page.getByTestId('toast')).toHaveCount(1);
+    while (await page.getByTestId('toast').count()) await page.getByTestId('toast').first().getByRole('button', { name: 'Закрыть' }).tap();
+  };
+
+  // «Входящие звонки» (CBF-314 C6): the call's path as cards — the number, the hours, the group.
+  // A node's tap opens its form: «Номер компании» — the registration's state, the entry point as a
+  // row → the target card; the main menu picked and saved, the path shows its keys.
   await row('inbound');
+  const flow = screen.getByTestId('tel-inbound-flow');
+  await expect(flow.getByTestId('tel-flow-group')).toHaveCount(1);
+  await flow.getByTestId('tel-flow-number').getByRole('button').first().tap();
+  await expect(screen).toHaveAttribute('data-page', 'form:inbound');
   await expect(screen.getByTestId('sip-reg-status')).toContainText('Зарегистрировано до 13:39');
   await checkpoint(page, 'm-tel-settings-inbound');
   await screen.getByTestId('sip-inbound-target').tap();
   const card = page.getByTestId('tset-target-card');
   await expect(card).toBeVisible();
   await checkpoint(page, 'm-tel-target-card');
-  await page.keyboard.press('Escape');
+  await card.getByTestId('tset-target-menus').tap();
+  await card.getByRole('radio', { name: 'Главное меню' }).tap();
   await expect(card).toHaveCount(0);
+  await screen.getByTestId('sip-inbound-save').tap();
+  await dropToasts();
+  await page.getByTestId('phone-back').tap();
+  await expect(screen).toHaveAttribute('data-page', 'inbound');
+  await expect(flow.getByTestId('tel-flow-menu')).toContainText('Главное меню');
+  await expect(flow.getByTestId('tel-flow-group')).toHaveCount(2);
+  await checkpoint(page, 'm-tel-inbound-flow');
+  await flow.getByTestId('tel-flow-group').filter({ hasText: 'Поддержка' }).scrollIntoViewIfNeeded();
+  await checkpoint(page, 'm-tel-inbound-flow-nested');
+  // The provider refuses the registration: the form's line turns into the error.
+  await flow.getByTestId('tel-flow-number').getByRole('button').first().tap();
   mock.setSipRegistration('failed');
   await screen.getByTestId('sip-inbound-save').tap();
   await expect(screen.getByTestId('sip-reg-status')).toContainText('Ошибка регистрации');
-  // «Сохранено» stays while the clock is fixed and would sit over the next screens: close it.
-  await expect(page.getByTestId('toast')).toHaveCount(1);
-  while (await page.getByTestId('toast').count()) await page.getByTestId('toast').first().getByRole('button', { name: 'Закрыть' }).tap();
+  await dropToasts();
   await screen.getByTestId('sip-reg-status').scrollIntoViewIfNeeded();
   await checkpoint(page, 'm-tel-settings-inbound-failed');
+  await page.getByTestId('phone-back').tap();
   await page.getByTestId('phone-back').tap();
 
   // «Внутренние номера»: rows 56 px → a number's form; the field focused with the keyboard up —
@@ -3495,8 +3522,8 @@ test('m-telephony', async ({ page }) => {
   await page.getByTestId('phone-back').tap();
   await page.getByTestId('phone-back').tap();
 
-  // «Группы»: «Отдел продаж» — the members as rows with ×; «Изменить порядок» swaps them for handles.
-  await row('groups');
+  // «Все группы» under the path: «Отдел продаж» — the members as rows with ×; «Изменить порядок» swaps them for handles.
+  await row('inbound');
   await screen.getByTestId('sip-group-row').filter({ hasText: 'Отдел продаж' }).tap();
   await expect(screen.getByTestId('sip-group-member')).toHaveCount(3);
   await checkpoint(page, 'm-telephony-group');
@@ -3507,9 +3534,10 @@ test('m-telephony', async ({ page }) => {
   await page.getByTestId('phone-back').tap();
   await page.getByTestId('phone-back').tap();
 
-  // «Автоответ»: the menus → «Главное меню»: the keys as a 3×4 tile grid (9 leads to a deleted
+  // «Все меню» under the path → «Главное меню»: the keys as a 3×4 tile grid (9 leads to a deleted
   // menu), a tile → the action card, «Группа ›» → the second level.
-  await row('ivr');
+  await row('inbound');
+  await screen.getByTestId('sip-menu-list').scrollIntoViewIfNeeded();
   await checkpoint(page, 'm-telephony-ivr');
   await screen.getByTestId('sip-menu-row').filter({ hasText: 'Главное меню' }).tap();
   await expect(screen.getByTestId('sip-menu-key-9')).toHaveAttribute('data-value', 'missing');
@@ -3544,8 +3572,11 @@ test('m-telephony', async ({ page }) => {
   await checkpoint(page, 'm-tel-retention');
   await page.getByTestId('phone-back').tap();
 
-  // «Рабочие часы» (ADR-0138): Monday's two intervals, the Friday night shift, the off-hours action.
-  await row('schedule');
+  // «Рабочие часы» (ADR-0138) — the hours' card of the path: Monday's two intervals, the Friday
+  // night shift, the off-hours action.
+  await row('inbound');
+  await screen.getByTestId('tel-flow-hours').getByRole('button').first().tap();
+  await expect(screen).toHaveAttribute('data-page', 'form:schedule');
   await expect(screen.getByTestId('tset-day-1').getByTestId('tset-interval')).toHaveCount(2);
   await checkpoint(page, 'm-tel-schedule');
   await screen.getByTestId('tset-day-5').scrollIntoViewIfNeeded();
