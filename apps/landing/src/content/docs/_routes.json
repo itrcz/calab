@@ -507,6 +507,7 @@
 {"method":"POST","path":"/api/rooms/{id}/sounds/play","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/rooms/{id}/stream/request","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/rooms/{id}/take-over","decision":"deny","group":"rooms"},
+{"method":"GET","path":"/api/rooms/{id}/threads/{rootId}","decision":"allow","group":"rooms"},
 {"method":"PATCH","path":"/api/rooms/{id}/voice-status","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/rooms/{id}/voice/{userId}/allow-camera","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/rooms/{id}/voice/{userId}/disconnect","decision":"allow","group":"rooms"},
