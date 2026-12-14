@@ -5244,14 +5244,19 @@ func (x *PutSipPolicyResponse) GetSettings() *SipSettings {
 // was stored (ADR-0137 §1, CBF-314 R6). On the workspace channel to the sessions of members with
 // VIEW_JOURNALS who can view the call's room (if any) and of the call's parties — once per
 // session; never guests, never bots (they read REST). entry.has_recording is set per recipient:
-// true only for those with DISK_VIEW on the recording's file. Clients put the entry into a loaded
-// first page when their filters let it in, and re-read an open detail of that call.
+// true only for those with DISK_VIEW on the recording's file; the event of a stored recording
+// goes to those recipients alone (the others get nothing: its arrival would tell them of a
+// recording they cannot open). Clients put the entry into a loaded first page when their
+// filters let it in, and re-read an open detail of that call.
 type SipJournalChange struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Entry *SipJournalEntry       `protobuf:"bytes,1,opt,name=entry,proto3" json:"entry,omitempty"`
 	// Server-internal routing, always empty for clients: the access chain of the call's stored
 	// recording (empty = none, or in the trash).
 	RecordingAccess []*DiskAccessLevel `protobuf:"bytes,2,rep,name=recording_access,json=recordingAccess,proto3" json:"recording_access,omitempty"`
+	// Server-internal routing, always false for clients: the event announces the stored recording
+	// and nothing else — only recipients whose has_recording is true get it.
+	RecordingStored bool `protobuf:"varint,3,opt,name=recording_stored,json=recordingStored,proto3" json:"recording_stored,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -5298,6 +5303,13 @@ func (x *SipJournalChange) GetRecordingAccess() []*DiskAccessLevel {
 		return x.RecordingAccess
 	}
 	return nil
+}
+
+func (x *SipJournalChange) GetRecordingStored() bool {
+	if x != nil {
+		return x.RecordingStored
+	}
+	return false
 }
 
 // SIP_MISSED_CHANGED: the member's missed badge of the workspace changed (a call that rang them
@@ -6529,10 +6541,11 @@ const file_calaba_v1_sip_proto_rawDesc = "" +
 	"outPerHour\x12)\n" +
 	"\x11out_per_user_hour\x18\x03 \x01(\rR\x0eoutPerUserHour\"J\n" +
 	"\x14PutSipPolicyResponse\x122\n" +
-	"\bsettings\x18\x01 \x01(\v2\x16.calaba.v1.SipSettingsR\bsettings\"\x8b\x01\n" +
+	"\bsettings\x18\x01 \x01(\v2\x16.calaba.v1.SipSettingsR\bsettings\"\xb6\x01\n" +
 	"\x10SipJournalChange\x120\n" +
 	"\x05entry\x18\x01 \x01(\v2\x1a.calaba.v1.SipJournalEntryR\x05entry\x12E\n" +
-	"\x10recording_access\x18\x02 \x03(\v2\x1a.calaba.v1.DiskAccessLevelR\x0frecordingAccess\"K\n" +
+	"\x10recording_access\x18\x02 \x03(\v2\x1a.calaba.v1.DiskAccessLevelR\x0frecordingAccess\x12)\n" +
+	"\x10recording_stored\x18\x03 \x01(\bR\x0frecordingStored\"K\n" +
 	"\x10SipMissedChanged\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\rR\x05count\"Y\n" +

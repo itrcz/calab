@@ -948,13 +948,18 @@ message PutSipPolicyResponse {
 // was stored (ADR-0137 §1, CBF-314 R6). On the workspace channel to the sessions of members with
 // VIEW_JOURNALS who can view the call's room (if any) and of the call's parties — once per
 // session; never guests, never bots (they read REST). entry.has_recording is set per recipient:
-// true only for those with DISK_VIEW on the recording's file. Clients put the entry into a loaded
-// first page when their filters let it in, and re-read an open detail of that call.
+// true only for those with DISK_VIEW on the recording's file; the event of a stored recording
+// goes to those recipients alone (the others get nothing: its arrival would tell them of a
+// recording they cannot open). Clients put the entry into a loaded first page when their
+// filters let it in, and re-read an open detail of that call.
 message SipJournalChange {
   SipJournalEntry entry = 1;
   // Server-internal routing, always empty for clients: the access chain of the call's stored
   // recording (empty = none, or in the trash).
   repeated DiskAccessLevel recording_access = 2;
+  // Server-internal routing, always false for clients: the event announces the stored recording
+  // and nothing else — only recipients whose has_recording is true get it.
+  bool recording_stored = 3;
 }
 
 // SIP_MISSED_CHANGED: the member's missed badge of the workspace changed (a call that rang them

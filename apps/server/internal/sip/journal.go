@@ -157,7 +157,7 @@ func (s *Service) RecordingEvent(ctx context.Context, call uuid.UUID, status str
 		}
 		return
 	}
-	s.announceEntry(ctx, row)
+	s.announceEntry(ctx, row, true)
 }
 
 // journalChanged announces a call that appeared, was answered or transferred, or ended
@@ -178,7 +178,7 @@ func (s *Service) journalChanged(ctx context.Context, row sqlc.SipCall, evs []Ev
 	if !announce {
 		return
 	}
-	entries, ok := s.announceEntry(ctx, row)
+	entries, ok := s.announceEntry(ctx, row, false)
 	if !ok || !ended || !row.Missed {
 		return
 	}
@@ -190,8 +190,11 @@ func (s *Service) journalChanged(ctx context.Context, row sqlc.SipCall, evs []Ev
 }
 
 // announceEntry sends SIP_JOURNAL_ENTRY of the call; has_recording is left to the gateway, per
-// recipient, from the recording's access chain the event carries (stripped there).
-func (s *Service) announceEntry(ctx context.Context, row sqlc.SipCall) ([]*v1.SipJournalEntry, bool) {
+// recipient, from the recording's access chain the event carries (stripped there). stored: the
+// event only says that the recording is on the Disk — the gateway gives it to those who may
+// play it and to nobody else (for the others nothing changed, and an event after the call's
+// end would itself tell them of the recording).
+func (s *Service) announceEntry(ctx context.Context, row sqlc.SipCall, stored bool) ([]*v1.SipJournalEntry, bool) {
 	entries, err := s.entries(ctx, []sqlc.SipCall{row})
 	if err != nil || len(entries) == 0 {
 		slog.WarnContext(ctx, "sip: journal entry", "call", row.ID, "err", err)
@@ -201,8 +204,11 @@ func (s *Service) announceEntry(ctx context.Context, row sqlc.SipCall) ([]*v1.Si
 	if err != nil { // the row goes without the flag; a page read brings it
 		slog.WarnContext(ctx, "sip: journal entry recording", "call", row.ID, "err", err)
 	}
+	if stored && len(access) == 0 {
+		return entries, true // nobody to tell
+	}
 	s.events.Workspace(ctx, row.WorkspaceID, &v1.DispatchEvent{Event: &v1.DispatchEvent_SipJournalEntry{
-		SipJournalEntry: &v1.SipJournalChange{Entry: entries[0], RecordingAccess: access}}})
+		SipJournalEntry: &v1.SipJournalChange{Entry: entries[0], RecordingAccess: access, RecordingStored: stored}}})
 	return entries, true
 }
 

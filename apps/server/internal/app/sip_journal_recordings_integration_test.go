@@ -193,6 +193,65 @@ func TestSIPJournalRecordings(t *testing.T) {
 	o.must(200, "POST", "/api/disk/items/"+items[c4]+"/trash", nil, nil)
 	check(readers[2], c3)
 	check(readers[0], c3, c2, c1)
+	// The contact card's calls carry the same flag as the pages and the detail.
+	var contact v1.SipContactResponse
+	o.must(201, "POST", base+"/contacts", &v1.SipContactInput{Name: "Recorded", Phones: []*v1.SipContactPhone{
+		{Number: "+79160000001"}, {Number: "+79160000002"}, {Number: "+79160000003"}, {Number: "+79160000004"}}}, &contact)
+	card := func(r reader, want ...string) {
+		t.Helper()
+		var gc v1.GetSipContactResponse
+		r.c.must(200, "GET", base+"/contacts/"+contact.GetContact().GetId(), nil, &gc)
+		if got := journalIDs(&v1.ListSipJournalResponse{Entries: gc.GetCalls()}); !slices.Equal(got, []string{c4, c3, c2, c1}) {
+			t.Fatalf("%s: the card's calls %v", r.name, got)
+		}
+		with := []string{}
+		for _, e := range gc.GetCalls() {
+			if e.GetHasRecording() {
+				with = append(with, e.GetCall().GetId())
+			}
+		}
+		if !slices.Equal(with, want) {
+			t.Fatalf("%s: the card flags %v, want %v", r.name, with, want)
+		}
+	}
+	if st, _ := setMemberRoles(o, wid, bob.id, newRole(t, o, wid, "Calls", perm.PlaceCalls).GetId()); st != 200 { // the section, his own calls
+		t.Fatalf("bob's role: %d", st)
+	}
+	card(readers[0], c3, c2, c1)
+	card(readers[1], c2)
+	card(readers[2], c3)
+
+	// The access class of filter=recorded is «folder + owner» (review): two plain files of one
+	// folder differ for the member who owns one of them.
+	c8, c9 := call(8, day2), call(9, day2)
+	all = append([]string{c9, c8}, all...)
+	sql := func(q string, args ...any) {
+		t.Helper()
+		if _, err := testDB.Pool.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sql(`UPDATE disk_items SET owner_id = $2 WHERE id = $1`, items[c8], bob.id)
+	check(readers[0], c9, c8, c3, c2, c1)
+	check(readers[1], c8, c2)
+	check(readers[2], c9, c8, c3)
+	check(readers[3], c9, c8, c3)
+	// A file moved to another folder takes that folder's access.
+	sql(`UPDATE disk_items SET parent_id = $2 WHERE id = $1`, items[c9], day1)
+	check(readers[1], c9, c8, c2)
+	check(readers[2], c8, c3)
+	// A file made «Только выбранные» leaves its folder's class: its owner alone.
+	o.must(200, "PUT", "/api/disk/items/"+items[c9]+"/permissions", &v1.UpdateDiskPermissionsRequest{Restricted: &on}, nil)
+	check(readers[1], c8, c2)
+	check(readers[2], c8, c3)
+	check(readers[0], c9, c8, c3, c2, c1)
+	// A recording row without a file (its Disk file deleted for good) is no recording for anyone.
+	sql(`UPDATE sip_call_recordings SET file_id = NULL WHERE call_id = $1`, c8)
+	sql(`UPDATE sip_call_recordings SET disk_item_id = NULL WHERE call_id = $1`, c9)
+	check(readers[0], c3, c2, c1)
+	check(readers[1], c2)
+	check(readers[2], c3)
+	check(readers[3], c3)
 	// The filter composes with the others; a bad value is still 422.
 	var page v1.ListSipJournalResponse
 	o.must(200, "GET", base+"/journal?scope=all&filter=recorded&q=79160000002", nil, &page)
@@ -202,7 +261,8 @@ func TestSIPJournalRecordings(t *testing.T) {
 	o.must(422, "GET", base+"/journal?filter=recordings", nil, nil)
 
 	// Live: the recording of a new call is stored — SIP_JOURNAL_ENTRY with ▶ for the owner and
-	// bob (day 1 is his), without it for jay.
+	// bob (day 1 is his); jay, who cannot play it, gets no event at all (it would tell him of
+	// the recording), and nobody gets one for a recording that failed or whose file is trashed.
 	oG, bobG, jayG := dialGW(t), dialGW(t), dialGW(t)
 	oG.identify(o.token)
 	bobG.identify(bob.token)
@@ -219,7 +279,14 @@ func TestSIPJournalRecordings(t *testing.T) {
 		}
 		return ch.GetEntry().GetHasRecording()
 	}
-	if !live(oG) || !live(bobG) || live(jayG) {
+	if !live(oG) || !live(bobG) {
 		t.Fatal("SIP_JOURNAL_ENTRY: has_recording is not per recipient")
 	}
+	c10 := call(10, day1)
+	o.must(200, "POST", "/api/disk/items/"+items[c10]+"/trash", nil, nil)
+	a.SIP.RecordingEvent(ctx, uuid.MustParse(c10), "stored")
+	a.SIP.RecordingEvent(ctx, uuid.MustParse(c0), "failed")
+	journal := func(e *v1.DispatchEvent) bool { return e.GetSipJournalEntry() != nil }
+	jayG.quiet("SIP_JOURNAL_ENTRY of a recording jay cannot play", 400*time.Millisecond, journal)
+	oG.quiet("SIP_JOURNAL_ENTRY of a trashed or failed recording", 100*time.Millisecond, journal)
 }

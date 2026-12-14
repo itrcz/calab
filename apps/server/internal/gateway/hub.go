@@ -705,8 +705,11 @@ func (h *Hub) routeLocked(st *wsState, wid, id uuid.UUID, ev *v1.DispatchEvent) 
 		}
 		rid := parseID(entry.GetCall().GetRoomId())
 		// has_recording per recipient (CBF-314 R6): true only with DISK_VIEW on the recording's
-		// file, from its chain (server-internal, stripped), as REST decides it.
+		// file, from its chain (server-internal, stripped), as REST decides it. The event of a
+		// stored recording goes to those recipients only: to the others it would be an event
+		// about a recording they cannot open.
 		chain := diskacl.FromLevels(e.SipJournalEntry.GetRecordingAccess())
+		stored := e.SipJournalEntry.GetRecordingStored()
 		var plain, played *encEvent
 		for _, s := range sessions {
 			if s.bot || st.role(s.user) == perm.RoleGuest {
@@ -717,6 +720,9 @@ func (h *Hub) routeLocked(st *wsState, wid, id uuid.UUID, ev *v1.DispatchEvent) 
 				continue
 			}
 			rec := st.diskSees(s.user, chain)
+			if stored && !rec {
+				continue
+			}
 			enc := &plain
 			if rec {
 				enc = &played
