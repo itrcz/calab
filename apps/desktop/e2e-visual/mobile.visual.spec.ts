@@ -3835,7 +3835,8 @@ test('m-disk-item-menu', async ({ page }) => {
   contracts.ownerId = IDS.users.vera;
   const person = (id: string, allow: bigint) => create(DiskPermissionEntrySchema, { targetType: PermissionTargetType.USER, targetId: id, allow });
   mock.disk.perms.set(contracts.id, [person(IDS.users.anna, DISK_BITS.VIEW), person(IDS.users.boris, DISK_BITS.VIEW | DISK_BITS.WRITE)]);
-  await signedIn(page, { diskView: 'list' });
+  await open(page, '/', { diskView: 'list' });
+  await expect(page.getByTestId('mobile-shell')).toBeVisible();
   await tab(page, 'disk');
   await page.getByTestId('disk-row').filter({ hasText: 'Договоры' }).getByTestId('disk-item-more').tap();
   await expect(page.getByTestId('disk-item-menu').getByTestId('disk-menu-link')).toHaveCount(0);
