@@ -110,70 +110,73 @@ export function CallField({ ws }: { ws: string }): ReactNode {
   return (
     <div className="shrink-0 px-2 pb-1.5" data-testid="tel-call-field-box">
       <Popover.Root open={open}>
-        <KeypadPopover
-          open={keypad && !inCall}
-          onOpenChange={setKeypad}
-          onKey={onKey}
-          onPlus={onPlus}
-          onBack={() => setRaw((r) => r.slice(0, -1))}
-          onClear={() => setRaw('')}
-          onCall={() => {
-            const m = enterPick(flat, sel);
-            if (m) pick(m);
-          }}
-          canCall={enterPick(flat, sel) !== null}
-          hasText={raw !== ''}
-        >
-          <Popover.Anchor asChild>
-            <div className="relative flex min-w-0 items-center" data-tel-call-field="">
-              <BarContext.Provider value>
-                <Input
-                  ref={input}
-                  type="search"
-                  value={inCall ? '' : raw}
+        {/* Two popovers share the field: each Anchor must sit under its own Root (nested, the inner one would anchor the outer popover). */}
+        <Popover.Anchor asChild>
+          <div data-tel-call-field="">
+            <KeypadPopover
+              open={keypad && !inCall}
+              onOpenChange={setKeypad}
+              onKey={onKey}
+              onPlus={onPlus}
+              onBack={() => setRaw((r) => r.slice(0, -1))}
+              onClear={() => setRaw('')}
+              onCall={() => {
+                const m = enterPick(flat, sel);
+                if (m) pick(m);
+              }}
+              canCall={enterPick(flat, sel) !== null}
+              hasText={raw !== ''}
+            >
+              <div className="relative flex min-w-0 items-center">
+                <BarContext.Provider value>
+                  <Input
+                    ref={input}
+                    type="search"
+                    value={inCall ? '' : raw}
+                    disabled={inCall}
+                    onChange={(e) => setRaw(e.target.value)}
+                    onKeyDown={onKeyDown}
+                    onPaste={onPaste}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
+                    icon={<Search aria-hidden />}
+                    placeholder={inCall ? t('tel.field.inCall') : t('tel.field.placeholder')}
+                    aria-label={t('tel.field.label')}
+                    role="combobox"
+                    aria-expanded={open}
+                    aria-controls={listId}
+                    aria-autocomplete="list"
+                    aria-activedescendant={open && sel >= 0 ? `${listId}-${sel}` : undefined}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="pr-8 [&::-webkit-search-cancel-button]:hidden"
+                    data-testid="tel-call-field"
+                  />
+                </BarContext.Provider>
+                <IconButton
+                  label={t('tel.field.keypad')}
+                  onClick={() => {
+                    setKeypad((k) => !k);
+                    input.current?.focus();
+                  }}
                   disabled={inCall}
-                  onChange={(e) => setRaw(e.target.value)}
-                  onKeyDown={onKeyDown}
-                  onPaste={onPaste}
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
-                  icon={<Search aria-hidden />}
-                  placeholder={inCall ? t('tel.field.inCall') : t('tel.field.placeholder')}
-                  aria-label={t('tel.field.label')}
-                  role="combobox"
-                  aria-expanded={open}
-                  aria-controls={listId}
-                  aria-autocomplete="list"
-                  aria-activedescendant={open && sel >= 0 ? `${listId}-${sel}` : undefined}
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="pr-8 [&::-webkit-search-cancel-button]:hidden"
-                  data-testid="tel-call-field"
-                />
-              </BarContext.Provider>
-              <IconButton
-                label={t('tel.field.keypad')}
-                onClick={() => {
-                  setKeypad((k) => !k);
-                  input.current?.focus();
-                }}
-                disabled={inCall}
-                aria-pressed={keypad}
-                className={cx('absolute right-0.5 size-6 rounded-[6px]', keypad ? 'text-accent-text' : 'text-muted')}
-                data-testid="tel-keypad-open"
-              >
-                <Grid3x3 className="size-3.5" aria-hidden />
-              </IconButton>
-            </div>
-          </Popover.Anchor>
-        </KeypadPopover>
+                  aria-pressed={keypad}
+                  className={cx('absolute right-0.5 size-6 rounded-[6px]', keypad ? 'text-accent-text' : 'text-muted')}
+                  data-testid="tel-keypad-open"
+                >
+                  <Grid3x3 className="size-3.5" aria-hidden />
+                </IconButton>
+              </div>
+            </KeypadPopover>
+          </div>
+        </Popover.Anchor>
         <Popover.Portal>
           <Popover.Content
             side="bottom"
             align="start"
             sideOffset={4}
             collisionPadding={12}
-            className={cx(popoverBox, 'max-h-[min(360px,var(--radix-popover-content-available-height))] w-[calc(var(--radix-popover-trigger-width)+96px)] overflow-y-auto')}
+            className={cx(popoverBox, 'max-h-[min(360px,var(--radix-popover-content-available-height))] w-[calc(var(--radix-popper-anchor-width)+96px)] overflow-y-auto')}
             onOpenAutoFocus={(e) => e.preventDefault()}
             onCloseAutoFocus={(e) => e.preventDefault()}
             onInteractOutside={(e) => e.preventDefault()}

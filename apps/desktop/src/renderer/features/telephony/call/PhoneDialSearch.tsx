@@ -56,7 +56,11 @@ export function PhoneDialSearch({ ws, children }: { ws: string; children: ReactN
           type="search"
           value={inCall ? '' : raw}
           disabled={inCall}
-          onChange={(e) => setRaw(e.target.value)}
+          onChange={(e) => {
+            setRaw(e.target.value);
+            // The text erased: the journal's search «Искать в звонках» set goes with it.
+            if (!e.target.value.trim() && applied) useTelephonyUi.getState().setFilter({ q: '' });
+          }}
           onClear={clear}
           onPaste={onPaste}
           icon={<Search aria-hidden />}

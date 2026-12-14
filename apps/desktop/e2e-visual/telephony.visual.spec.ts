@@ -1,7 +1,7 @@
 import { SipCallStatus } from '@calaba/protocol';
 import { IDS } from '../e2e-support/mock-server';
 import { expect, test } from './app';
-import { checkpoint, settle } from './harness';
+import { checkpoint, login, settle } from './harness';
 
 /**
  * «Телефония» (docs/08 «Телефония»): the station's settings in the section (ADR-0137 §5, T5) — the
@@ -31,9 +31,11 @@ const DARK = (theme: string): boolean => theme === 'dark';
 
 type SetPage = 'connection' | 'inbound' | 'schedule' | 'numbers' | 'groups' | 'ivr' | 'recording' | 'policy';
 
-/** «Телефония → Настройки → <page>»: the rail's tile, then the page in the column's settings group. */
+/** «Телефония → Настройки телефонии → <page>»: the rail's tile, the column's settings door (ADR-0193), then the page. */
 async function settingsPage(win: Page, page: SetPage): Promise<Locator> {
   if (!(await win.getByTestId('tel-nav').isVisible())) await win.getByTestId('section-telephony').click();
+  const door = win.getByTestId('tel-settings-door');
+  if (await door.isVisible()) await door.click();
   await win.getByTestId(`tel-nav-set-${page}`).click();
   const centre = win.getByTestId(`tel-settings-${page}`);
   await expect(centre).toBeVisible();
@@ -58,7 +60,8 @@ test('telephony-exchange', async ({ open, win, mock, shot, theme }) => {
   mock.seedSipExchange(true);
   mock.setSip(IDS.workspaces.main, null);
   await win.getByTestId('section-telephony').click();
-  await expect(win.getByTestId('tel-nav-recents')).toHaveCount(0);
+  await expect(win.getByTestId('tel-nav-calls')).toHaveCount(0);
+  await expect(win.getByTestId('tel-settings-back')).toHaveCount(0);
   const empty = win.getByTestId('tel-not-connected');
   await expect(empty).toContainText('Подключите SIP-провайдера');
   await checkpoint(shot, 'telephony-not-connected');
@@ -457,11 +460,77 @@ test('telephony-section', async ({ open, win, mock, shot, theme }) => {
   await checkpoint(shot, 'telephony-recents-empty');
 });
 
+// ADR-0193 «Телефония» (CBF-314 R1): the working column — «Позвонить», «Звонки» · «Сейчас» ·
+// «Сотрудники» · «Контакты», the settings door with its state; the field's matches in three groups
+// («102»: Вера by her internal number, a contact whose number has it, «Позвонить на 102»), the
+// keypad popover beside the column; «Сотрудники» (me first, number pills, states; a search with
+// nothing found); Вера without PLACE_CALLS — the number row is off. Light: the field and the list.
+test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
+  await open();
+  mock.seedSipExchange();
+  mock.seedSipJournal();
+  mock.seedSipContacts();
+  mock.seedSipActiveCalls();
+  await win.getByTestId('section-telephony').click();
+  const nav = win.getByTestId('tel-nav');
+  await expect(nav).toHaveAttribute('data-mode', 'pages');
+  await expect(nav.getByTestId('tel-settings-state')).toHaveText('Работает');
+  await expect(nav.getByTestId('tel-live-count')).toHaveText(/^\d+$/);
+  if (DARK(theme)) await checkpoint(shot, 'telephony-column');
+
+  const field = win.getByTestId('tel-call-field');
+  await field.click();
+  await win.keyboard.type('102');
+  const matches = win.getByTestId('tel-call-matches');
+  await expect(matches.getByTestId('tel-match-person').first()).toContainText('Вера');
+  await expect(matches.getByTestId('tel-match-contact').first()).toBeVisible();
+  await expect(matches.getByTestId('tel-match-number')).toContainText('102');
+  await checkpoint(shot, 'telephony-call-field');
+  if (DARK(theme)) {
+    await win.getByTestId('tel-keypad-open').click();
+    const pad = win.getByTestId('tel-keypad-popover');
+    await pad.locator('[data-key="5"]').click();
+    await expect(field).toHaveValue('1025');
+    await checkpoint(shot, 'telephony-keypad');
+    await win.keyboard.press('Escape');
+  }
+  await field.fill('');
+  await win.keyboard.press('Escape');
+
+  await nav.getByTestId('tel-nav-people').click();
+  const people = win.getByTestId('tel-people');
+  await expect(people.getByTestId('tel-person').first()).toHaveAttribute('data-self', 'true');
+  await expect(people.getByTestId('tel-person').filter({ hasText: 'Борис' }).getByTestId('tel-person-ext')).toHaveText('101');
+  await checkpoint(shot, 'telephony-people');
+  if (!DARK(theme)) return;
+  await people.getByTestId('tel-people-search').fill('Щ');
+  await expect(people.getByTestId('tel-people-empty')).toContainText('Никого не найдено');
+  await checkpoint(shot, 'telephony-people-search-empty');
+
+  // Вера: a member with an internal number and without PLACE_CALLS.
+  await open({ auth: 'out' });
+  await login(win, 'vera@calaba.test');
+  await expect(win.locator('aside').first()).toBeVisible({ timeout: 30_000 });
+  mock.seedSipExchange();
+  mock.seedSipContacts();
+  await win.getByTestId('section-telephony').click();
+  await expect(win.getByTestId('tel-settings-door')).toHaveCount(0);
+  await expect(win.getByTestId('tel-nav-now')).toHaveCount(0);
+  await win.getByTestId('tel-call-field').click();
+  await win.keyboard.type('84951234567');
+  await expect(win.getByTestId('tel-match-no-place')).toContainText('Звонить на городские номера вам нельзя');
+  await checkpoint(shot, 'telephony-call-field-no-rights');
+  // The worker's app stays signed in between tests: back to the owner.
+  await open({ auth: 'out' });
+  await login(win);
+  await expect(win.locator('aside').first()).toBeVisible({ timeout: 30_000 });
+});
+
 // ADR-0137 «Телефония» (T4) on the desktop: «Контакты» (the list by letters, the card in the
-// floating panel at 960, the form, the CSV import preview), «Набор» (the card typed from the
-// keyboard with the contact suggestion), the personal call — «Набираем…» in the island, then the
+// floating panel at 960, the form, the CSV import preview), «Позвонить» (a number typed into the
+// column's field, its contact first, Enter), the personal call — «Набираем…» in the island, then the
 // tone keypad — and an inbound call from a contact (its name, company and number). The light
-// theme takes the card, the dial pad and the inbound call.
+// theme takes the card and the inbound call.
 test('telephony-contacts', async ({ open, win, mock, shot, theme }) => {
   await open();
   mock.seedSipExchange();
@@ -498,14 +567,12 @@ test('telephony-contacts', async ({ open, win, mock, shot, theme }) => {
     await win.keyboard.press('Escape');
   }
 
-  // «Набор»: typed from the keyboard; the contact of the number under it.
-  await win.getByTestId('tel-nav-dial').click();
-  const field = win.getByTestId('tel-dial-field');
-  await expect(field).toBeFocused();
+  // «Позвонить» (ADR-0193): the number typed into the column's field; the contact of the number
+  // is the first match, Enter calls it.
+  const field = win.getByTestId('tel-call-field');
+  await field.click();
   await win.keyboard.type('89161234567');
-  await expect(field).toHaveValue('8 916 123-45-67');
-  await expect(win.getByTestId('tel-dial-suggestion')).toContainText('Анна Петрова');
-  await checkpoint(shot, 'telephony-keypad');
+  await expect(win.getByTestId('tel-call-matches').getByTestId('tel-match-contact').first()).toContainText('Анна Петрова');
   if (DARK(theme)) {
     // Enter calls: the island says «Набираем…» until the answer, then «Клавиатура» sends tones.
     await win.keyboard.press('Enter');

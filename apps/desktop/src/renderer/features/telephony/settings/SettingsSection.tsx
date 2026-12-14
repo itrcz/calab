@@ -57,7 +57,6 @@ export const TelSettingsDoor = memo(function TelSettingsDoor({ workspaceId }: { 
       <button
         type="button"
         onClick={() => useTelephonyUi.getState().setPage('settings')}
-        aria-label={`${t('tel.settingsDoor')}, ${state}`}
         className={cx('flex h-12 w-full min-w-0 items-center gap-2 rounded-[8px] pl-2 pr-2.5 text-left', ROW_HOVER)}
         data-testid="tel-settings-door"
       >

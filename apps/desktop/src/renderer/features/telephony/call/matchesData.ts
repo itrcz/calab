@@ -11,7 +11,8 @@ import { useWorkspaces } from '../../../stores/workspaces';
 import { canCallWith } from '../../dm/canDm';
 import { usePlaceCalls } from '../access';
 import { contactsKey } from '../contacts/data';
-import { callMatches, flatMatches, isToneString, type CallMatch, type CallMatches } from './callMatches';
+import { callMatches, flatMatches, isToneString, numberOfQuery, type CallMatch, type CallMatches } from './callMatches';
+import { dialKey } from '../../../lib/phoneNumber';
 
 /**
  * The data behind the «Позвонить» field (desktop column) and the phone's search-dialer: the
@@ -26,7 +27,9 @@ const NO_CONTACTS: SipContact[] = [];
 
 /** The phone book's search for the text (names, companies, digits), debounced; the previous answer stays meanwhile. */
 function useBookSearch(ws: string, text: string): readonly SipContact[] {
-  const want = text.length >= 2 && !isToneString(text) ? text : '';
+  // A number is searched by its dial key, as the keypad does (8 916… finds +7 916…).
+  const query = numberOfQuery(text) ? dialKey(text) : text;
+  const want = query.length >= 2 && !isToneString(text) ? query : '';
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
     if (!want) return;
