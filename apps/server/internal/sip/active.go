@@ -108,20 +108,17 @@ func (s *Service) activeCalls(w http.ResponseWriter, r *http.Request) error {
 		}
 		out.Calls = append(out.Calls, a)
 	}
-	if full && len(out.Calls) > 0 {
+	if full && !bot && len(out.Calls) > 0 {
 		// Who calls / who is called, as the journal names them (one lookup for all numbers); a
-		// masked list stays nameless — the name would tell the number.
+		// masked list stays nameless — the name would tell the number. People only: a bot (or a
+		// session on a bot's behalf) gets the list as it was before CBF-314 R3, numbers without
+		// caller ID.
 		calls := make([]*v1.SipCall, len(out.Calls))
 		for i, a := range out.Calls {
 			calls[i] = a.Call
 		}
 		if err := FillCallers(ctx, s.db.Q, wsID, calls); err != nil {
 			return err
-		}
-		if bot {
-			for _, a := range out.Calls {
-				a.Call = forBot(a.Call) // a bot never learns whose phone a number is (ADR-0077)
-			}
 		}
 	}
 	httpx.Write(w, http.StatusOK, out)

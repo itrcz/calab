@@ -19,9 +19,10 @@ import (
 
 // TestSIPLiveAudience (ADR-0128 as amended by CBF-314 R3): the live calls (GET …/sip/calls) and
 // SIP_CALLS_CHANGED go to MANAGE_INTEGRATIONS or VIEW_JOURNALS — the number whole only with
-// VIEW_JOURNALS — never to a plain member or a guest; a bot reads them only with
-// MANAGE_INTEGRATIONS and never gets the event; a role given or taken counts for a session
-// that is already connected.
+// VIEW_JOURNALS, caller ID to people with it only — never to a plain member, a guest or a
+// member of another workspace (404, as a workspace that does not exist); a bot reads them only
+// with MANAGE_INTEGRATIONS, without caller ID, and never gets the event; a role given or taken,
+// or a role that loses the bit, counts for a session that is already connected.
 func TestSIPLiveAudience(t *testing.T) {
 	ctx := context.Background()
 	a, server, _, _ := inboundApp(t)
@@ -51,6 +52,12 @@ func TestSIPLiveAudience(t *testing.T) {
 	b := createBot(t, o, wid, "Watcher")
 	giveBot(t, o, wid, b, "Журналы бота", perm.ViewJournals)
 
+	// A member of another workspace only.
+	eve := register(t, invite(t, o, createWorkspace(t, o, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE).GetId()))
+
+	oG, eveG := dialGW(t), dialGW(t)
+	oG.identify(o.token)
+	eveG.identify(eve.token)
 	joG, daveG, bobG, carolG, ginaG, botG := dialGW(t), dialGW(t), dialGW(t), dialGW(t), dialGW(t), dialGW(t)
 	joG.identify(jo.token)
 	daveG.identify(dave.token)
@@ -83,10 +90,11 @@ func TestSIPLiveAudience(t *testing.T) {
 	cid := ring("+79169914001")
 	joG.wait("SIP_CALLS_CHANGED to VIEW_JOURNALS", changed)
 	daveG.wait("SIP_CALLS_CHANGED to MANAGE_INTEGRATIONS", changed)
+	oG.wait("SIP_CALLS_CHANGED to the owner", changed)
 	for _, q := range []struct {
 		g    *gw
 		what string
-	}{{carolG, "a plain member"}, {ginaG, "a guest"}, {botG, "a bot"}, {bobG, "the member it rings"}} {
+	}{{carolG, "a plain member"}, {ginaG, "a guest"}, {botG, "a bot"}, {bobG, "the member it rings"}, {eveG, "another workspace's member"}} {
 		q.g.quiet("SIP_CALLS_CHANGED to "+q.what, 300*time.Millisecond, anyChanged)
 	}
 
@@ -95,6 +103,12 @@ func TestSIPLiveAudience(t *testing.T) {
 	pushHTTP(t, server, jo, 200, "GET", base+"/calls", nil, &full)
 	if len(full.GetCalls()) != 1 {
 		t.Fatalf("jo's live calls: %v", full.GetCalls())
+	}
+	// The owner (every bit): whole, as the journal reader.
+	var own v1.ListSipActiveCallsResponse
+	pushHTTP(t, server, o, 200, "GET", base+"/calls", nil, &own)
+	if len(own.GetCalls()) != 1 || own.GetCalls()[0].GetNumberMasked() || own.GetCalls()[0].GetCall().GetCallerName() != "Анна Петрова" {
+		t.Fatalf("the owner's live calls: %v", own.GetCalls())
 	}
 	if c := full.GetCalls()[0]; c.GetCall().GetId() != cid || c.GetNumberMasked() || c.GetCall().GetNumber() != "+79169914001" ||
 		c.GetStep() != v1.SipActiveStep_SIP_ACTIVE_STEP_RINGING || c.GetCall().GetCallerName() != "Анна Петрова" || c.GetCall().GetCallerCompany() != "ООО Ромашка" {
@@ -107,9 +121,14 @@ func TestSIPLiveAudience(t *testing.T) {
 	}
 	if c := masked.GetCalls()[0]; !c.GetNumberMasked() || c.GetCall().GetNumber() != "+7916*****01" ||
 		c.GetCall().GetParticipantIdentity() != "" || c.GetCall().GetProviderCallId() != "" || c.GetCall().GetCallerName() != "" ||
-		c.GetCall().GetContactId() != "" || strings.Contains(protojson.Format(c), "9914001") {
+		c.GetCall().GetCallerCompany() != "" || c.GetCall().GetContactId() != "" || c.GetCall().GetCallerUserId() != "" ||
+		c.GetCall().GetId() != cid || c.GetStep() != v1.SipActiveStep_SIP_ACTIVE_STEP_RINGING ||
+		strings.Contains(protojson.Format(c), "9914001") || strings.Contains(protojson.Format(c), "Петрова") || strings.Contains(protojson.Format(c), "Ромашка") {
 		t.Fatalf("masked without VIEW_JOURNALS: %v", c)
 	}
+	// Another workspace's member: 404, the same as for a workspace that does not exist.
+	pushHTTP(t, server, eve, 404, "GET", base+"/calls", nil, nil)
+	pushHTTP(t, server, eve, 404, "GET", "/api/workspaces/"+uuid.NewString()+"/sip/calls", nil, nil)
 	pushHTTP(t, server, carol, 403, "GET", base+"/calls", nil, nil)
 	pushHTTP(t, server, bob, 403, "GET", base+"/calls", nil, nil)
 	pushHTTP(t, server, gina, 403, "GET", base+"/calls", nil, nil)
@@ -121,9 +140,13 @@ func TestSIPLiveAudience(t *testing.T) {
 	giveBot(t, o, wid, b, "Телефония бота", perm.ManageIntegrations)
 	var botList v1.ListSipActiveCallsResponse
 	b.must(200, "GET", base+"/calls", nil, &botList)
-	if len(botList.GetCalls()) != 1 || botList.GetCalls()[0].GetCall().GetNumber() != "+79169914001" {
-		// The bot has both bits now: whole, as the journal it can read.
+	// The bot has both bits now: the number whole, as before R3 — and no caller ID (people only).
+	if len(botList.GetCalls()) != 1 {
 		t.Fatalf("a bot with MANAGE_INTEGRATIONS and VIEW_JOURNALS: %v", botList.GetCalls())
+	}
+	if c := botList.GetCalls()[0].GetCall(); c.GetNumber() != "+79169914001" || c.GetCallerName() != "" || c.GetCallerCompany() != "" ||
+		c.GetContactId() != "" || c.GetCallerUserId() != "" {
+		t.Fatalf("a bot's live call: the number, no caller ID: %v", c)
 	}
 
 	// A role given to a connected member counts at once: carol gets the next change and the list.
@@ -154,6 +177,22 @@ func TestSIPLiveAudience(t *testing.T) {
 	cid2 := ring("+79169914002")
 	joG.wait("SIP_CALLS_CHANGED, second call", changed)
 	carolG.quiet("SIP_CALLS_CHANGED after VIEW_JOURNALS was taken", 300*time.Millisecond, anyChanged)
+	// The bot holds both bits by now: still no event (it reads the endpoint itself).
+	botG.quiet("SIP_CALLS_CHANGED to a bot with MANAGE_INTEGRATIONS", 300*time.Millisecond, anyChanged)
 	pushHTTP(t, server, carol, 403, "GET", base+"/calls", nil, nil)
+
+	// The role itself loses the bit: its holder (jo), connected, is out at once too.
+	none64 := uint64(0)
+	o.must(200, "PATCH", "/api/workspaces/"+wid+"/roles/"+journals.GetId(), &v1.UpdateRoleRequest{Permissions: &none64}, nil)
+	joG.wait("the role lost VIEW_JOURNALS", func(e *v1.DispatchEvent) bool {
+		r := e.GetRoleUpdate().GetRole()
+		return r.GetId() == journals.GetId() && r.GetPermissions() == 0
+	})
 	pushHTTP(t, server, bob, 204, "POST", "/api/sip/inbound/"+cid2+"/decline", nil, nil)
+	bobG.wait("the second call ended", func(e *v1.DispatchEvent) bool {
+		c := e.GetSipJournalEntry().GetEntry().GetCall()
+		return c.GetId() == cid2 && c.GetEndedAt() != nil
+	})
+	joG.quiet("SIP_CALLS_CHANGED after the role lost VIEW_JOURNALS", 300*time.Millisecond, anyChanged)
+	pushHTTP(t, server, jo, 403, "GET", base+"/calls", nil, nil)
 }
