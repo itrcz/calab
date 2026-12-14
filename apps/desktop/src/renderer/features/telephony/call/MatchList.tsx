@@ -49,7 +49,7 @@ export function MatchList({
       <span className={GROUP_LABEL}>{text}</span>
     </li>
   );
-  return (
+  const list = (
     <ul id={id} role="listbox" aria-label={t('tel.field.results')} className={cx('flex flex-col', phone ? 'pb-2' : 'p-1')} onMouseDown={(e) => e.preventDefault()} data-testid="tel-call-matches">
       {matches.people.length ? header(t('tel.field.people')) : null}
       {rows(matches.people)}
@@ -66,8 +66,16 @@ export function MatchList({
           {t('tel.people.empty')}
         </li>
       ) : null}
-      {footer}
     </ul>
+  );
+  // The footer («Искать в звонках») is an action, not an option: outside the listbox.
+  return footer ? (
+    <>
+      {list}
+      {footer}
+    </>
+  ) : (
+    list
   );
 }
 
@@ -172,13 +180,13 @@ function NumberBody({ m, size, phone }: { m: Extract<CallMatch, { kind: 'number'
 /** The phone's last row: the text as a journal search. */
 export function SearchCallsRow({ q, onPick }: { q: string; onPick: () => void }): ReactNode {
   return (
-    <li role="presentation" className="border-t border-line">
+    <div className="border-t border-line">
       <button type="button" onClick={onPick} className="flex h-14 w-full min-w-0 items-center gap-3 px-4 text-left text-list text-accent-text active:bg-hover" data-testid="tel-match-search-calls">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--color-fill)] text-muted" aria-hidden>
           <Search className="size-5" />
         </span>
         <span className="min-w-0 flex-1 truncate">{t('tel.field.searchCalls', { q })}</span>
       </button>
-    </li>
+    </div>
   );
 }

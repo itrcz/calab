@@ -3032,8 +3032,11 @@ async function phoneRecents(page: Page): Promise<void> {
   const root = page.getByTestId('phone-telephony');
   await expect(root.getByTestId('tel-group').first()).toHaveText('Сейчас');
   await expectNoFieldFocus(page, 'telephony recents');
+  // ADR-0193: the segments «Звонки | Сотрудники | Контакты», the search-dialer, the chips «Все» · «Пропущенные»
+  // (its count is gone: looking at «Звонки» marked the missed calls seen).
+  await expect(root.getByTestId('tel-chip-seg-missed')).toBeVisible();
   await checkpoint(page, 'm-tel-recents');
-  const segment = (name: string): Locator => root.getByTestId('tel-segment').getByRole('radio', { name });
+  const segment = (name: string): Locator => root.getByTestId(name === 'Пропущенные' ? 'tel-chip-seg-missed' : 'tel-chip-seg-all');
 
   // «Пропущенные»: the six static rows while the page loads, then the two missed calls.
   const release = mock.holdSipJournal();
@@ -3109,7 +3112,40 @@ async function phoneRecents(page: Page): Promise<void> {
   await segment('Недавние').tap();
   await expect(root.getByTestId('tel-empty')).toContainText('Звонков пока нет');
   await checkpoint(page, 'm-tel-recents-empty');
+}
 
+/**
+ * ADR-0193 (CBF-314 R1) on a phone: «Сотрудники» — me first, the numbers and states, a round green
+ * call button at the thumb; the very long name (Григорий, no number); a row's long-press menu; the
+ * search that doubles as the dialer — «102»: Вера by her number, the contact with it, «Позвонить
+ * на 102», «Искать «102» в звонках» last.
+ */
+async function phonePeople(page: Page): Promise<void> {
+  const root = page.getByTestId('phone-telephony');
+  await root.getByTestId('tel-segment').getByRole('radio', { name: 'Сотрудники' }).tap();
+  const rows = root.getByTestId('tel-person');
+  await expect(rows.first()).toHaveAttribute('data-self', 'true');
+  await expect(rows.filter({ hasText: 'Борис' }).getByTestId('tel-person-call')).toBeVisible();
+  await expectNoFieldFocus(page, 'telephony people');
+  await checkpoint(page, 'm-tel-people');
+  const long = rows.filter({ hasText: 'Григорий' });
+  await long.scrollIntoViewIfNeeded();
+  await expect(long).toContainText('без номера');
+  await checkpoint(page, 'm-tel-people-long-name');
+  await longPress(rows.filter({ hasText: 'Борис' }).getByTestId('tel-person-tap'));
+  await expectMenuCard(page, 'm-tel-people-menu', true);
+
+  await root.getByTestId('tel-segment').getByRole('radio', { name: 'Звонки' }).tap();
+  await root.getByTestId('tel-dial-search').fill('102');
+  const results = root.getByTestId('tel-dial-results');
+  await expect(results.getByTestId('tel-match-person').first()).toContainText('Вера');
+  await expect(results.getByTestId('tel-match-number')).toBeVisible();
+  await expect(results.getByTestId('tel-match-search-calls')).toContainText('102');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await checkpoint(page, 'm-tel-search-results');
+  await results.getByTestId('tel-match-search-calls').tap();
+  await expect(results).toHaveCount(0);
+  await root.getByTestId('tel-dial-search').fill('');
 }
 
 /** «Телефония» from «Ещё» (the section is not pinned in the fixture): its root. */
@@ -3201,7 +3237,7 @@ test('m-telephony-contacts', async ({ page }) => {
 
   // An empty book: «Добавить контакт» and, for MANAGE_INTEGRATIONS, «Импорт CSV».
   mock.seedSipContacts({ empty: true });
-  await segment('Недавние').tap();
+  await segment('Звонки').tap();
   await segment('Контакты').tap();
   await expect(root.getByTestId('telc-empty')).toContainText('Контактов пока нет');
   await checkpoint(page, 'm-tel-contacts-empty');
@@ -3357,6 +3393,9 @@ test('m-telephony-recents', async ({ page }) => {
   mock.seedSipExchange();
   mock.seedSipJournal();
   await phoneRecents(page);
+  mock.seedSipJournal();
+  mock.seedSipContacts();
+  await phonePeople(page);
 });
 
 /**
