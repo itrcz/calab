@@ -42,7 +42,15 @@ export function useRoomPerms(workspaceId: string, room: Room | undefined): Permi
 
 /** Staged attachments of a composer: files over the plan's limit are refused, at most 20. */
 export function useStagedFiles(workspaceId: string, canAttach: boolean): { files: OutgoingFile[]; setFiles: (f: OutgoingFile[]) => void; addFiles: (f: File[]) => void } {
-  const { files, setFiles, addFiles } = useStagedFiles(workspaceId, canAttach);
+  const [files, setFiles] = useState<OutgoingFile[]>([]);
+  const addFiles = useCallback(
+    (list: File[]) => {
+      if (!canAttach) return;
+      const fit = fittingFiles(workspaceId, list);
+      if (fit.length > 0) setFiles((cur) => [...cur, ...fit.map(toOutgoing)].slice(0, 20));
+    },
+    [canAttach, workspaceId],
+  );
   return { files, setFiles, addFiles };
 }
 
@@ -57,7 +65,6 @@ export function ChatPane({ workspaceId, roomId }: { workspaceId: string; roomId:
   const toggleMembers = (): void => (wide ? toggleColumn() : setOverlay(!overlayOpen));
   const inThisVoice = useVoice((s) => s.roomId === roomId);
   const searchOpen = useChatView((s) => s.searchRoom === roomId);
-  const [files, setFiles] = useState<OutgoingFile[]>([]);
   // Selection mode (CBF-199): the bar replaces the composer; leaving the room clears it.
   const selecting = useChatSelect((s) => s.roomId === roomId);
   useEffect(
@@ -103,14 +110,7 @@ export function ChatPane({ workspaceId, roomId }: { workspaceId: string; roomId:
   const perms = useRoomPerms(workspaceId, room);
   const canAttach = can(perms, 'ATTACH_FILES');
 
-  const addFiles = useCallback(
-    (list: File[]) => {
-      if (!canAttach) return;
-      const fit = fittingFiles(workspaceId, list);
-      if (fit.length > 0) setFiles((cur) => [...cur, ...fit.map(toOutgoing)].slice(0, 20));
-    },
-    [canAttach, workspaceId],
-  );
+  const { files, setFiles, addFiles } = useStagedFiles(workspaceId, canAttach);
   const [dragging, dropHandlers] = useFileDrop(canAttach, addFiles);
   // ADR-0154: a DM with a person I blocked shows why I cannot write instead of the composer.
   const blockedPeer = useDmBlockedPeer(roomId);
