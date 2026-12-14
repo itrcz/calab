@@ -8,7 +8,7 @@ import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY
 import { MEMBER_BOARD_BITS } from '../e2e-support/mock-boards';
 import { encodePng } from '../e2e-support/png';
 import { expect, test } from './app';
-import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedStatusSpans, seedSubtasks, seedTaskDocs, seedTaskFiles, seedTaskPrs, seedViaMcp, settle } from './harness';
+import { NOW, checkpoint, expectAssigneeStacks, expectToolbarHeights, joinVoice, login, seedAssigneeCounts, seedBotAuthoredTask, seedDays, seedLabelOverflow, seedRecentNotices, seedReleases, seedRichComments, seedStatusSpans, seedSubtasks, seedTaskDocs, seedTaskFiles, seedTaskPrs, seedViaMcp, settle, type Shot } from './harness';
 import { DAY, seedDay } from './calendarWeb';
 import { startPublisher } from './publisher';
 
@@ -1060,6 +1060,16 @@ test('dm-chat', async ({ open, win, mock, shot }) => {
   await settle(win);
   await win.locator('[data-virtuoso-scroller]').first().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await checkpoint(shot, 'dm-chat-days', { axe: false });
+  // CBF-258 S3: a thread in a DM — the panel beside it, «Также отправить в ЛС».
+  const ask = mock.injectMessage({ roomId: IDS.dms.boris, authorId: IDS.users.boris, content: 'Скинешь ссылку на PR с правками?' });
+  mock.injectMessage({ roomId: IDS.dms.boris, authorId: IDS.users.anna, content: 'Да, через пять минут', threadRootId: ask.id });
+  await list.getByRole('button', { name: /Борис Петров/ }).click();
+  await win.getByTestId('thread-strip').click();
+  const panel = win.getByTestId('thread-panel');
+  await expect(panel.locator('[data-message-id]')).toHaveCount(2);
+  await expect(panel.getByLabel('Также отправить в ЛС')).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'thread-dm');
 });
 
 /**
@@ -1657,7 +1667,69 @@ async function focusDoneBubble(page: Page): Promise<void> {
   const actions = page.getByTestId('message-actions');
   await expect(actions).toHaveCount(1);
   await expect(actions).toHaveCSS('opacity', '1');
-  await expect(actions.getByRole('button', { name: 'Ответить' })).toBeVisible();
+  await expect(actions.getByRole('button', { name: 'Ответить', exact: true })).toBeVisible();
+}
+
+/**
+ * CBF-258 S3 (ADR-0192 §8): message threads in «общий» — the strip under a root (5 replies, five
+ * faces) and a reply also sent to the room, the panel with its replies, an empty thread from the
+ * hover bar's «Ответить в треде», a deleted root kept as its placeholder in the feed and the panel.
+ * At 960 px the panel floats over the chat; from 1280 px it is a column (dark-1440 / light-1440).
+ */
+async function threadSteps(win: Page, mock: MockServer, shot: Shot): Promise<void> {
+  const u = IDS.users;
+  const roomId = IDS.rooms.general;
+  const root = mock.injectMessage({ roomId, authorId: u.vera, content: 'Кто посмотрит макет новой ленты до пятницы?' });
+  const replies: Array<[string, string]> = [
+    [u.boris, 'Я гляну сегодня вечером'],
+    [u.grigory, 'Мне тоже интересно, добавьте в созвон'],
+    [u.dina, 'Скинула замечания в макет'],
+    [u.boris, 'Поправил отступы в карточках'],
+  ];
+  for (const [authorId, content] of replies) mock.injectMessage({ roomId, authorId, content, threadRootId: root.id });
+  mock.injectMessage({ roomId, authorId: u.anna, content: 'Итог: макет утверждён, в пятницу в работу', threadRootId: root.id, threadBroadcast: true });
+  const strip = win.getByTestId('thread-strip');
+  await expect(strip).toContainText('5 ответов');
+  await expect(win.getByTestId('thread-broadcast-link')).toHaveCount(1);
+  await win.mouse.move(0, 0);
+  await settle(win);
+  await win.locator('[data-virtuoso-scroller]').first().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await checkpoint(shot, 'thread-strip');
+
+  await strip.click();
+  const panel = win.getByTestId('thread-panel');
+  await expect(panel.getByTestId('thread-divider')).toContainText('5 ответов');
+  await expect(panel.locator('[data-message-id]')).toHaveCount(6);
+  await expect(panel.getByLabel('Также отправить в #общий')).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'thread-panel');
+
+  // «Ответить в треде» on a message without a thread: the panel opens empty, the composer focused.
+  await panel.getByRole('button', { name: 'Закрыть тред' }).click();
+  await expect(panel).toHaveCount(0);
+  await focusDoneBubble(win);
+  // From the keyboard: a mouse press would blur the bubble and take its hover bar away.
+  const threadAction = win.getByTestId('thread-reply-action');
+  await keyboardFocus(threadAction);
+  await win.keyboard.press('Enter');
+  await expect(panel.getByTestId('thread-empty')).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'thread-empty');
+  await panel.getByRole('button', { name: 'Закрыть тред' }).click();
+
+  // A deleted root with a live thread: «Сообщение удалено» with its strip, and in the panel.
+  const mine = mock.injectMessage({ roomId, authorId: u.anna, content: 'Переносим созвон на четверг?' });
+  mock.injectMessage({ roomId, authorId: u.boris, content: 'Да, четверг подходит', threadRootId: mine.id });
+  await expect(strip).toHaveCount(2);
+  await strip.last().click();
+  await expect(panel.locator('[data-message-id]')).toHaveCount(2);
+  await panel.getByTestId('thread-root').getByTestId('message-bubble').click({ button: 'right' });
+  await win.getByRole('menuitem', { name: 'Удалить', exact: true }).click();
+  await win.getByRole('dialog', { name: 'Удалить сообщение' }).getByRole('button', { name: 'Удалить' }).click();
+  await expect(win.getByTestId('thread-deleted-root')).toHaveCount(2);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'thread-deleted-root');
+  await panel.getByRole('button', { name: 'Закрыть тред' }).click();
 }
 
 test('chat-hover-actions', async ({ open, win, mock, shot }) => {
@@ -1673,6 +1745,7 @@ test('chat-hover-actions', async ({ open, win, mock, shot }) => {
   await expect(win.getByRole('button', { name: 'Повторить' })).toHaveCount(0);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'chat-send-too-large');
+  await threadSteps(win, mock, shot);
 });
 
 /**
@@ -1731,7 +1804,7 @@ test('chat-hover-actions-bounds', async ({ open, win, mock }) => {
   await win.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2, { steps: 12 });
   await win.waitForTimeout(400);
   await expect(actions).toHaveCount(1);
-  await expect(actions.getByRole('button', { name: 'Ответить' })).toBeVisible();
+  await expect(actions.getByRole('button', { name: 'Ответить', exact: true })).toBeVisible();
   // Gone ~200 ms after the pointer leaves (not at once, not never).
   await win.mouse.move(0, 0);
   const left = Date.now();
@@ -2224,13 +2297,15 @@ test('settings-temp-archive', async ({ open, win, mock, shot }) => {
   const nowMs = await win.evaluate(() => Date.now());
   mock.setClock(nowMs - 2 * 3_600_000);
   const room = mock.addTempRoom({ workspaceId: IDS.workspaces.main, name: 'Созвон с подрядчиком', expiresAtMs: nowMs - 3_600_000, createdBy: IDS.users.vera });
-  mock.injectMessage({ roomId: room.id, authorId: IDS.users.vera, content: 'Спасибо, договорились' });
+  const agreed = mock.injectMessage({ roomId: room.id, authorId: IDS.users.vera, content: 'Спасибо, договорились' });
   mock.injectMessage({ roomId: room.id, authorId: IDS.users.anna, content: 'До связи' });
+  // CBF-258 S3: a thread in the room — readable in the archive, nothing to write with.
+  mock.injectMessage({ roomId: room.id, authorId: IDS.users.boris, content: 'Протокол встречи пришлю завтра', threadRootId: agreed.id });
   mock.setClock(nowMs - 3_600_000);
   mock.expireTempRooms();
   mock.setClock(nowMs);
-  await win.getByTestId('titlebar-title').click();
-  await win.getByRole('menuitem', { name: 'Настройки', exact: true }).click();
+  // The archive lives behind the sidebar's «Архив · N» row since 2575a45ab, not in settings.
+  await win.getByTestId('temp-archive-button').click();
   await expect(win.getByTestId('temp-archive-row')).toHaveCount(1);
   await win.getByTestId('temp-archive').scrollIntoViewIfNeeded();
   await expect(win.getByTestId('temp-archive-row')).toContainText('2 сообщения');
@@ -2240,6 +2315,12 @@ test('settings-temp-archive', async ({ open, win, mock, shot }) => {
   await expect(win.getByTestId('archived-banner')).toContainText('Комната в архиве');
   await expect(win.getByTestId('archived-chat')).toContainText('До связи');
   await expect(win.getByTestId('composer')).toHaveCount(0);
+  await win.getByTestId('thread-strip').click();
+  const panel = win.getByTestId('thread-panel');
+  await expect(panel.locator('[data-message-id]')).toHaveCount(2);
+  await expect(panel.getByTestId('thread-composer')).toHaveCount(0);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'thread-archived');
 });
 
 /** Settings windows: one test per section (left list = role «tab»), numbered like the snapshots. */

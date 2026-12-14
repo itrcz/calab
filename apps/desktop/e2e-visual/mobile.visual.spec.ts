@@ -683,6 +683,22 @@ test('m-chat-swipe-reply', async ({ page }) => {
   await page.getByTestId('selection-cancel').tap();
   await expect(page.getByTestId('selection-bar')).toHaveCount(0);
   await expect(page.getByTestId('composer')).toBeVisible();
+  // CBF-258 S3: a long press → «Ответить в треде» pushes the thread screen; «Назад» returns.
+  const ask = mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.vera, content: 'Кто посмотрит макет до пятницы?' });
+  mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.boris, content: 'Я гляну сегодня вечером', threadRootId: ask.id });
+  await expect(page.getByTestId('thread-strip')).toContainText('1 ответ');
+  await feedToBottom(page);
+  await longPress(page.getByTestId('message-bubble').filter({ hasText: 'Кто посмотрит макет' }));
+  await expect(page.getByRole('menuitem', { name: 'Ответить в треде' })).toBeVisible();
+  await checkpoint(page, 'm-thread-menu', { snapshot: false });
+  await page.getByRole('menuitem', { name: 'Ответить в треде' }).tap();
+  const panel = page.getByTestId('thread-panel');
+  await expect(panel).toHaveAttribute('data-variant', 'page');
+  await expect(panel.locator('[data-message-id]')).toHaveCount(2);
+  await checkpoint(page, 'm-thread');
+  await panel.getByTestId('phone-back').tap();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByTestId('composer')).toBeVisible();
 });
 
 /**

@@ -482,6 +482,10 @@ import {
   MeSchema,
   MoveMemberRequestSchema,
   MessageSchema,
+  ThreadSummarySchema,
+  GetThreadResponseSchema,
+  UpdateThreadReadRequestSchema,
+  type ThreadSummary,
   MicMode,
   BILLING_PERMISSIONS,
   PERMISSION_BITS,
@@ -820,7 +824,8 @@ export interface MockServer {
   /** Creates a message from another user and fans out MESSAGE_CREATE (e.g. to produce a mention badge). */
   /** `attachments`: fixture file ids uploaded by the author (e.g. IDS.files.audio by Вера). */
   /** `viaBotId` / `via` (ADR-0106 / ADR-0156): the message written through a bot or through MCP. */
-  injectMessage(args: { roomId: string; authorId: string; content: string; replyToId?: string; attachments?: string[]; stickerId?: string; forward?: MockForward; viaBotId?: string; via?: string }): Message;
+  /** `threadRootId` / `threadBroadcast` (ADR-0192): a reply in that thread (also sent to the room). */
+  injectMessage(args: { roomId: string; authorId: string; content: string; replyToId?: string; attachments?: string[]; stickerId?: string; forward?: MockForward; viaBotId?: string; via?: string; threadRootId?: string; threadBroadcast?: boolean }): Message;
   /** ADR-0057: registers the global built-in «Calab Stikers» pack (workspace-less, `builtin`, usable everywhere); pictures come from the client bundle. */
   addBuiltinStickerPack(manifest: { id: string; name: string; stickers: { id: string; name: string; emoji: string }[] }): StickerPack;
   /**
@@ -1492,6 +1497,8 @@ interface Conn {
   gatewaySessionId: string;
   seq: bigint;
   subscribed: Set<string>;
+  /** ADR-0192: the open threads' root ids (Subscribe.threads). */
+  threads: Set<string>;
 }
 
 function rawToBuffer(d: RawData): Buffer {
@@ -1878,10 +1885,12 @@ class MockImpl {
   }
 
   /** A room's messages as the user sees them: a DM they cleared starts after the mark. */
-  private visibleMessages(userId: string, roomId: string): Message[] {
+  private visibleMessages(userId: string, roomId: string, tombstones = false): Message[] {
     const all = this.state.messages.get(roomId) ?? [];
     const floor = this.state.rooms.get(roomId)?.type === RoomType.DM ? this.dmStateOf(userId, roomId).clearedBefore : '';
-    return floor ? all.filter((m) => m.id > floor) : all;
+    // ADR-0192: the feed holds no reply outside it; a deleted root's placeholder only with ?threads=1.
+    const feed = this.threadRooms.has(roomId) ? all.filter((m) => (!m.threadRootId || m.threadBroadcast) && (tombstones || !m.deleted)) : all;
+    return floor ? feed.filter((m) => m.id > floor) : feed;
   }
 
   setDmState(userId: string, roomId: string, patch: { archived?: boolean; cleared?: boolean }): void {
@@ -2240,6 +2249,8 @@ class MockImpl {
           me: this.me(u),
           planContact: MOCK_PLAN_CONTACT,
           maxFileMb: MOCK_MAX_FILE_MB,
+          // ADR-0192: the mock models S1's threads (dev and e2e see the thread UI).
+          threadsEnabled: true,
           workspaces: wsIds.map((w) => this.withAdmissions(this.snapshot(w, u.user.id), u.user.id)),
           pendingAdmissions: this.ownAdmissions(u.user.id),
           // Every visible room (server contract): never read → empty marker.
@@ -2396,7 +2407,7 @@ class MockImpl {
   }
 
   private onGateway(ws: WebSocket): void {
-    const conn: Conn = { ws, userId: null, authSessionId: '', gatewaySessionId: '', seq: 0n, subscribed: new Set() };
+    const conn: Conn = { ws, userId: null, authSessionId: '', gatewaySessionId: '', seq: 0n, subscribed: new Set(), threads: new Set() };
     this.conns.add(conn);
     ws.on('close', () => this.conns.delete(conn));
     ws.on('error', () => this.conns.delete(conn));
@@ -2490,14 +2501,17 @@ class MockImpl {
         return;
       case 'subscribe':
         conn.subscribed = new Set(p.value.roomIds.slice(0, 100));
+        conn.threads = new Set(p.value.threads.slice(0, 4).map((x) => x.rootId));
         return;
       case 'typing': {
         const room = this.state.rooms.get(p.value.roomId);
         if (!room || !has(this.perms(room, me), VIEW_ROOM | SEND_MESSAGES)) return;
+        const rootId = p.value.threadRootId;
         const ev = create(DispatchEventSchema, {
-          event: { case: 'typingStart', value: { roomId: room.id, userId: me, timestamp: timestampFromMs(Date.now()) } },
+          event: { case: 'typingStart', value: { roomId: room.id, userId: me, timestamp: timestampFromMs(Date.now()), threadRootId: rootId } },
         });
-        for (const c of this.conns) if (c.userId && c.userId !== me && c.subscribed.has(room.id) && this.canView(room, c.userId)) this.sendDispatch(c, ev);
+        // ADR-0192: typing in a thread reaches only the sessions with it open.
+        for (const c of this.conns) if (c.userId && c.userId !== me && (rootId ? c.threads.has(rootId) : c.subscribed.has(room.id)) && this.canView(room, c.userId)) this.sendDispatch(c, ev);
         return;
       }
       default:
@@ -3209,9 +3223,70 @@ class MockImpl {
 
   /** A message as `userId` sees it in REST responses (Reaction.me filled). */
   private msgOut(m: Message, userId: string): Message {
+    // ADR-0192: a root carries its thread's summary in REST answers (never in events).
+    const thread = this.threadRooms.has(m.roomId) && !m.threadRootId ? this.threadSummaryOf(m.roomId, m.id) : undefined;
+    const out = thread ? { ...m, thread } : m;
     const byEmoji = this.state.reactions.get(m.id);
-    if (!byEmoji?.size) return m;
-    return { ...m, reactions: m.reactions.map((r) => ({ ...r, me: byEmoji.get(r.emoji)?.has(userId) ?? false })) };
+    if (!byEmoji?.size) return out;
+    return { ...out, reactions: m.reactions.map((r) => ({ ...r, me: byEmoji.get(r.emoji)?.has(userId) ?? false })) };
+  }
+
+  // ------------------------------------------------ message threads (ADR-0192, as in S1)
+
+  /** Rooms with any thread reply: the feed filters only there (the rest stay as they were). */
+  private threadRooms = new Set<string>();
+  /** Per user: root id -> the last reply read (PUT .../threads/{rootId}/read). */
+  private threadReads = new Map<string, Map<string, string>>();
+
+  /** The live replies of a thread, oldest first. */
+  private threadReplies(roomId: string, rootId: string): Message[] {
+    return (this.state.messages.get(roomId) ?? []).filter((m) => m.threadRootId === rootId);
+  }
+
+  /** A root's summary; undefined = no live replies (the thread is gone). */
+  private threadSummaryOf(roomId: string, rootId: string): ThreadSummary | undefined {
+    const r = this.threadReplies(roomId, rootId);
+    const last = r[r.length - 1];
+    if (!last) return undefined;
+    const participantIds: string[] = [];
+    for (let i = r.length - 1; i >= 0 && participantIds.length < 5; i--) {
+      const a = r[i]?.authorId ?? '';
+      if (a && !participantIds.includes(a)) participantIds.push(a);
+    }
+    return create(ThreadSummarySchema, { replyCount: r.length, lastReplyId: last.id, ...(last.createdAt ? { lastReplyAt: last.createdAt } : {}), participantIds });
+  }
+
+  /** THREAD_UPDATE to the room; a deleted root's placeholder goes with its last reply. */
+  private emitThreadUpdate(room: Room, rootId: string): void {
+    const thread = this.threadSummaryOf(room.id, rootId);
+    if (!thread) {
+      const list = this.state.messages.get(room.id) ?? [];
+      const i = list.findIndex((m) => m.id === rootId && m.deleted);
+      if (i >= 0) list.splice(i, 1);
+    }
+    this.toWorkspace(room.workspaceId, { event: { case: 'threadUpdate', value: { workspaceId: room.workspaceId, roomId: room.id, rootId, ...(thread ? { thread } : {}) } } }, room.id);
+  }
+
+  /** THREAD_MESSAGE_* to the sessions with the thread open (the addressees' channel is not modelled). */
+  private toThread(room: Room, rootId: string, ev: EventInit): void {
+    const d = create(DispatchEventSchema, ev);
+    for (const c of this.conns) if (c.userId && c.threads.has(rootId) && this.canView(room, c.userId)) this.sendDispatch(c, d);
+  }
+
+  /** Validates a new reply's root: a feed message of this room, not itself a reply (422 like S1). */
+  private threadRootFor(room: Room, rootId: string): Message {
+    const root = (this.state.messages.get(room.id) ?? []).find((m) => m.id === rootId);
+    if (!root || root.deleted) throw invalid('threadRootId', 'message not found in this room');
+    if (root.threadRootId) throw invalid('threadRootId', 'THREAD_NESTED');
+    if (room.type === RoomType.TASK || room.type === RoomType.NOTES) throw invalid('threadRootId', 'THREADS_NOT_HERE');
+    return root;
+  }
+
+  /** A new reply's fan-out: THREAD_MESSAGE_CREATE, then MESSAGE_CREATE of a broadcast one, then THREAD_UPDATE. */
+  private emitReply(room: Room, msg: Message): void {
+    this.toThread(room, msg.threadRootId, { event: { case: 'threadMessageCreate', value: { workspaceId: room.workspaceId, message: msg } } });
+    if (msg.threadBroadcast) this.toWorkspace(room.workspaceId, { event: { case: 'messageCreate', value: { workspaceId: room.workspaceId, message: msg } } }, room.id);
+    this.emitThreadUpdate(room, msg.threadRootId);
   }
 
   /** Full-text search stand-in: case-insensitive substring over rooms, newest first (cursor `before`). */
@@ -3241,7 +3316,9 @@ class MockImpl {
     sticker?: Sticker,
     forward?: MockForward,
     via: { viaBotId: string; via: string } = { viaBotId: '', via: '' },
+    thread: { rootId: string; broadcast: boolean } = { rootId: '', broadcast: false },
   ): Message {
+    if (thread.rootId) this.threadRootFor(room, thread.rootId);
     const attachments = attachmentIds.map((id) => {
       const f = this.state.files.get(id);
       if (!f || f.meta.uploaderId !== authorId) throw invalid('attachmentIds', `unknown attachment ${id}`);
@@ -3249,6 +3326,10 @@ class MockImpl {
     });
     const list = this.state.messages.get(room.id) ?? [];
     if (replyToId && !list.some((m) => m.id === replyToId)) throw invalid('replyToId', 'reply target not found');
+    // ADR-0192 quote rules: a broadcast reply quotes only feed messages; a thread reply only its thread.
+    const quoted = replyToId ? list.find((m) => m.id === replyToId) : undefined;
+    if (thread.rootId && quoted && quoted.id !== thread.rootId && quoted.threadRootId !== thread.rootId) throw invalid('replyToId', 'QUOTE_NOT_IN_THREAD');
+    if (thread.broadcast && quoted?.threadRootId && !quoted.threadBroadcast) throw invalid('replyToId', 'QUOTE_NOT_IN_FEED');
     const msg = create(MessageSchema, {
       id: nextId(this.state, 'message'),
       roomId: room.id,
@@ -3261,9 +3342,16 @@ class MockImpl {
       ...(sticker ? { sticker } : {}),
       ...(forward ? { forward: forwardOf(forward) } : {}),
       ...via,
+      threadRootId: thread.rootId,
+      threadBroadcast: thread.rootId ? thread.broadcast : false,
     });
     list.push(msg);
     this.state.messages.set(room.id, list);
+    if (thread.rootId) {
+      this.threadRooms.add(room.id);
+      this.emitReply(room, msg);
+      return msg;
+    }
     // The author has read their own message.
     const reads = this.state.readStates.get(authorId) ?? new Map<string, string>();
     reads.set(room.id, msg.id);
@@ -3316,11 +3404,11 @@ class MockImpl {
     return true;
   }
 
-  injectMessage(a: { roomId: string; authorId: string; content: string; replyToId?: string; attachments?: string[]; stickerId?: string; forward?: MockForward; viaBotId?: string; via?: string }): Message {
+  injectMessage(a: { roomId: string; authorId: string; content: string; replyToId?: string; attachments?: string[]; stickerId?: string; forward?: MockForward; viaBotId?: string; via?: string; threadRootId?: string; threadBroadcast?: boolean }): Message {
     const room = this.state.rooms.get(a.roomId);
     if (!room) throw notFound('room not found');
     const sticker = a.stickerId ? (this.findSticker(a.stickerId)?.sticker ?? this.state.deletedStickers.get(a.stickerId)) : undefined;
-    return this.createMessage(room, a.authorId, a.content, a.replyToId ?? '', '', a.attachments ?? [], sticker, a.forward, { viaBotId: a.viaBotId ?? '', via: a.via ?? '' });
+    return this.createMessage(room, a.authorId, a.content, a.replyToId ?? '', '', a.attachments ?? [], sticker, a.forward, { viaBotId: a.viaBotId ?? '', via: a.via ?? '' }, { rootId: a.threadRootId ?? '', broadcast: !!a.threadBroadcast });
   }
 
   // ------------------------------------------------ sticker packs (ADR-0030)
@@ -5092,7 +5180,7 @@ class MockImpl {
         this.search(c, [room.id]);
         return;
       }
-      const all = this.visibleMessages(this.uid(c), room.id);
+      const all = this.visibleMessages(this.uid(c), room.id, c.url.searchParams.get('threads') === '1');
       const limit = Math.min(100, Math.max(1, Number(c.url.searchParams.get('limit') ?? '50') || 50));
       const before = c.url.searchParams.get('before') ?? '';
       const after = c.url.searchParams.get('after') ?? '';
@@ -5155,8 +5243,51 @@ class MockImpl {
           return;
         }
       }
-      const message = this.createMessage(room, me, b.content, b.replyToId, b.nonce, b.attachmentIds, sticker);
+      const message = this.createMessage(room, me, b.content, b.replyToId, b.nonce, b.attachmentIds, sticker, undefined, undefined, { rootId: b.threadRootId, broadcast: b.threadBroadcast });
       sendMsg(c.res, 201, CreateMessageResponseSchema, { message });
+    });
+
+    // ADR-0192 section 3: the root (a placeholder when deleted) and a page of replies: newest first
+    // without a cursor / with `before`, ascending with `after`.
+    this.route('GET', '/api/rooms/:id/threads/:root', (c) => {
+      const me = this.uid(c);
+      const room = this.roomOrArchivedFor(c.params[0] ?? '', me);
+      const rootId = c.params[1] ?? '';
+      const root = (s().messages.get(room.id) ?? []).find((m) => m.id === rootId && !m.threadRootId);
+      if (!root) throw notFound('thread');
+      const all = this.threadReplies(room.id, rootId);
+      const limit = Math.min(100, Math.max(1, Number(c.url.searchParams.get('limit') ?? '50') || 50));
+      const before = c.url.searchParams.get('before') ?? '';
+      const after = c.url.searchParams.get('after') ?? '';
+      let replies: Message[];
+      let hasMore: boolean;
+      if (after) {
+        const newer = all.filter((m) => m.id > after);
+        replies = newer.slice(0, limit);
+        hasMore = newer.length > limit;
+      } else {
+        const older = before ? all.filter((m) => m.id < before) : all;
+        replies = older.slice(-limit).reverse();
+        hasMore = older.length > limit;
+      }
+      const read = this.threadReads.get(me)?.get(rootId) ?? '';
+      const unread = all.some((m) => m.authorId !== me && m.id > read);
+      sendMsg(c.res, 200, GetThreadResponseSchema, {
+        root: this.msgOut(root, me),
+        replies: replies.map((m) => this.msgOut(m, me)),
+        hasMore,
+        state: { roomId: room.id, rootId, subscribed: all.some((m) => m.authorId === me) || root.authorId === me, lastReadReplyId: read, unread, mentioned: false },
+      });
+    });
+
+    this.route('PUT', '/api/rooms/:id/threads/:root/read', (c) => {
+      const me = this.uid(c);
+      this.roomOrArchivedFor(c.params[0] ?? '', me);
+      const b = parseBody(c, UpdateThreadReadRequestSchema);
+      const mine = this.threadReads.get(me) ?? new Map<string, string>();
+      if (b.replyId > (mine.get(c.params[1] ?? '') ?? '')) mine.set(c.params[1] ?? '', b.replyId);
+      this.threadReads.set(me, mine);
+      noContent(c.res);
     });
 
     // ADR-0033: a copy of the message in another room / DM, by the caller, with `forward`.
@@ -5202,8 +5333,10 @@ class MockImpl {
       if (!b.content.trim() && !msg.attachments.length) throw invalid('content', 'empty message');
       msg.content = b.content;
       msg.editedAt = tick(s());
-      this.toWorkspace(room.workspaceId, { event: { case: 'messageUpdate', value: { workspaceId: room.workspaceId, message: msg } } }, room.id);
-      sendMsg(c.res, 200, UpdateMessageResponseSchema, { message: msg });
+      // ADR-0192: a reply's edit goes to its thread; a broadcast one to the room as well.
+      if (msg.threadRootId) this.toThread(room, msg.threadRootId, { event: { case: 'threadMessageUpdate', value: { workspaceId: room.workspaceId, message: msg } } });
+      if (!msg.threadRootId || msg.threadBroadcast) this.toWorkspace(room.workspaceId, { event: { case: 'messageUpdate', value: { workspaceId: room.workspaceId, message: msg } } }, room.id);
+      sendMsg(c.res, 200, UpdateMessageResponseSchema, { message: this.msgOut(msg, me) });
     });
 
     // Hide / show the link previews of a message (author or MANAGE_MESSAGES); not an edit.
@@ -5226,12 +5359,18 @@ class MockImpl {
       const msg = list[index];
       if (!msg) throw notFound('message not found');
       if (msg.authorId !== me) this.requireRoomPerm(room, me, MANAGE_MESSAGES);
-      list.splice(index, 1);
-      this.toWorkspace(
-        room.workspaceId,
-        { event: { case: 'messageDelete', value: { workspaceId: room.workspaceId, roomId: room.id, messageId: msg.id } } },
-        room.id,
-      );
+      // ADR-0192 section 1: a root with live replies stays as its placeholder (`thread_kept`).
+      const kept = !msg.threadRootId && !!this.threadSummaryOf(room.id, msg.id);
+      if (kept) list[index] = create(MessageSchema, { id: msg.id, roomId: room.id, ...(msg.createdAt ? { createdAt: msg.createdAt } : {}), deleted: true });
+      else list.splice(index, 1);
+      if (msg.threadRootId) this.toThread(room, msg.threadRootId, { event: { case: 'threadMessageDelete', value: { workspaceId: room.workspaceId, roomId: room.id, rootId: msg.threadRootId, messageId: msg.id } } });
+      if (!msg.threadRootId || msg.threadBroadcast)
+        this.toWorkspace(
+          room.workspaceId,
+          { event: { case: 'messageDelete', value: { workspaceId: room.workspaceId, roomId: room.id, messageId: msg.id, threadKept: kept } } },
+          room.id,
+        );
+      if (msg.threadRootId) this.emitThreadUpdate(room, msg.threadRootId);
       if (room.type === RoomType.TASK) this.boards.onCommentDeleted(room.id);
       noContent(c.res);
     });
@@ -5356,8 +5495,12 @@ class MockImpl {
       s().reactions.set(msg.id, byEmoji);
       msg.reactions = [...byEmoji].map(([e, u]) => create(ReactionSchema, { emoji: e, count: u.size }));
       if (changed) {
-        const value = { workspaceId: room.workspaceId, roomId: room.id, messageId: msg.id, userId: me, emoji };
-        this.toWorkspace(room.workspaceId, { event: add ? { case: 'messageReactionAdd', value } : { case: 'messageReactionRemove', value } }, room.id);
+        // ADR-0192: thread_root_id only on a reply outside the feed (its thread's sessions get it).
+        const threadOnly = msg.threadRootId && !msg.threadBroadcast ? msg.threadRootId : '';
+        const value = { workspaceId: room.workspaceId, roomId: room.id, messageId: msg.id, userId: me, emoji, threadRootId: threadOnly };
+        const ev: EventInit = { event: add ? { case: 'messageReactionAdd', value } : { case: 'messageReactionRemove', value } };
+        if (threadOnly) this.toThread(room, threadOnly, ev);
+        else this.toWorkspace(room.workspaceId, ev, room.id);
       }
       noContent(c.res);
     };
@@ -6600,7 +6743,7 @@ class MockImpl {
     });
     this.route('POST', '/__mock/message', (c) => {
       const b = ctl(c);
-      const msg = this.injectMessage({ roomId: str(b['roomId']), authorId: str(b['authorId']), content: str(b['content']), replyToId: str(b['replyToId']) });
+      const msg = this.injectMessage({ roomId: str(b['roomId']), authorId: str(b['authorId']), content: str(b['content']), replyToId: str(b['replyToId']), threadRootId: str(b['threadRootId']), threadBroadcast: b['threadBroadcast'] === true });
       send(c.res, 201, JSON.stringify(toJson(MessageSchema, msg, JSON_WRITE)), 'application/json');
     });
     this.route('POST', '/__mock/read', (c) => {
@@ -8161,7 +8304,7 @@ class MockImpl {
     for (const [id, inv] of s.roomInvites) if (inv.roomId === room.id) s.roomInvites.delete(id);
     s.rooms.delete(room.id);
     room.archivedAt = timestampFromMs(this.calNow());
-    room.messageCount = (s.messages.get(room.id) ?? []).length;
+    room.messageCount = (s.messages.get(room.id) ?? []).filter((m) => !m.threadRootId || m.threadBroadcast).length; // feed messages (ADR-0192)
     this.archivedRooms.set(room.id, room);
   }
 
