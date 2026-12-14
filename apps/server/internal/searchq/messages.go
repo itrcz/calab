@@ -23,6 +23,27 @@ func TSQuery(p string) string {
 // of every read an older client could open.
 const FeedSQL = "(m.thread_root_id IS NULL OR m.thread_broadcast)"
 
+// Visible is the "feed or thread" condition of a search over messages m (ADR-0192 §6): without
+// threads the feed only (FeedSQL); with threads (threads=1) replies outside the feed join — no
+// condition, the room scope already gives them their room's rights.
+func Visible(threads bool) string {
+	if threads {
+		return "true"
+	}
+	return FeedSQL
+}
+
+// ThreadRootSQL is the root of a reply outside the feed of messages m, NULL otherwise (a feed
+// message, a broadcast reply): the hit opens in its thread (SearchMessageRef.thread_root_id).
+const ThreadRootSQL = "CASE WHEN m.thread_broadcast THEN NULL ELSE m.thread_root_id END"
+
+// ClearedThreadSQL is true for a reply outside the feed whose root is at or before mark (a
+// cleared DM, «Удалить чат»): that thread is gone for the caller (ADR-0192 §4), so are its
+// replies — even the ones written after the mark.
+func ClearedThreadSQL(mark string) string {
+	return "(m.thread_root_id IS NOT NULL AND NOT m.thread_broadcast AND m.thread_root_id <= " + mark + ")"
+}
+
 // MessageMatch is the full-text condition over messages m for a Query.TS placeholder.
 func MessageMatch(p string) string { return MessageVector + " @@ " + TSQuery(p) }
 

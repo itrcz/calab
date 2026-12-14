@@ -73,6 +73,9 @@ type request struct {
 	// conv: the filters of the conversations section (ADR-0181 §5.5); raw is empty only with
 	// type=conversations and a filter.
 	conv convFilters
+	// threads: threads=1 — the messages and files sections include replies outside the feed
+	// (ADR-0192 §6); Service.search drops it while THREADS_ENABLED is off.
+	threads bool
 }
 
 // convFilters are the conversations section's from / to / people / room.
@@ -144,7 +147,7 @@ func (r *request) relevance(t v1.SearchType) bool {
 
 func parseRequest(r *http.Request, now time.Time) (*request, error) {
 	v := r.URL.Query()
-	req := &request{raw: strings.TrimSpace(v.Get("q")), now: now}
+	req := &request{raw: strings.TrimSpace(v.Get("q")), now: now, threads: v.Get("threads") == "1"}
 	conv, err := parseConvFilters(v)
 	if err != nil {
 		return nil, err

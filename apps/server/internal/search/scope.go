@@ -39,6 +39,8 @@ type scope struct {
 	wss   []space
 	dms   []dmRoom    // scope=all only
 	notes []uuid.UUID // the caller's shelves, when notes are allowed
+	// threads: replies outside the feed are searched too (request.threads, ADR-0192 §6).
+	threads bool
 }
 
 func (sc *scope) workspaceIDs() []uuid.UUID {
@@ -65,7 +67,7 @@ func refused(err error) bool {
 // scope=all: every workspace where the access policy lets the caller read (others are skipped,
 // as in /api/me/tasks), plus DMs and notes when the global policy allows.
 func (s *Service) buildScope(ctx context.Context, req *request, user uuid.UUID, bot bool) (*scope, error) {
-	sc := &scope{user: user, bot: bot}
+	sc := &scope{user: user, bot: bot, threads: req.threads}
 	var wss []uuid.UUID
 	if req.dms {
 		wss = nil // scope=dms: personal rooms only

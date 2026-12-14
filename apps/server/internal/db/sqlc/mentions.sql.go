@@ -179,15 +179,15 @@ const listMentions = `-- name: ListMentions :many
 WITH ids AS (
     (SELECT mm.message_id AS id FROM message_mentions mm
      WHERE mm.user_id = $2::uuid AND mm.room_id = ANY($3::uuid[])
-       AND mm.thread_root_id IS NULL
-       AND ($4::uuid IS NULL OR mm.message_id < $4::uuid)
+       AND (mm.thread_root_id IS NULL OR $4::boolean)
+       AND ($5::uuid IS NULL OR mm.message_id < $5::uuid)
        AND NOT EXISTS (SELECT 1 FROM mention_dismissals d WHERE d.user_id = $2::uuid AND d.message_id = mm.message_id)
      ORDER BY mm.message_id DESC LIMIT $1)
     UNION
     (SELECT e.message_id FROM message_everyone_mentions e
      JOIN messages em ON em.id = e.message_id AND em.author_id <> $2::uuid
      WHERE e.room_id = ANY($3::uuid[])
-       AND ($4::uuid IS NULL OR e.message_id < $4::uuid)
+       AND ($5::uuid IS NULL OR e.message_id < $5::uuid)
        AND NOT EXISTS (SELECT 1 FROM mention_dismissals d WHERE d.user_id = $2::uuid AND d.message_id = e.message_id)
      ORDER BY e.message_id DESC LIMIT $1)
 )
@@ -202,19 +202,21 @@ type ListMentionsParams struct {
 	Lim     int32
 	UserID  uuid.UUID
 	RoomIds []uuid.UUID
+	Threads bool
 	Before  *uuid.UUID
 }
 
 // Newest first. Each branch is an index range scan limited to one page; own messages and
 // deleted ones are excluded (mention rows are removed on delete, the filter is a safety net).
 // Dismissed ones (CBF-155) are skipped inside each branch, so a page stays full. The feed only
-// (ADR-0192): mentions inside a reply outside the feed (thread_root_id set) are left out; such a
-// reply has no @everyone rows.
+// unless threads (ADR-0192, threads=1): mentions inside a reply outside the feed (thread_root_id
+// set) join only then — the room's rights, like the reply; such a reply has no @everyone rows.
 func (q *Queries) ListMentions(ctx context.Context, arg ListMentionsParams) ([]Message, error) {
 	rows, err := q.db.Query(ctx, listMentions,
 		arg.Lim,
 		arg.UserID,
 		arg.RoomIds,
+		arg.Threads,
 		arg.Before,
 	)
 	if err != nil {

@@ -66,6 +66,9 @@ type Service struct {
 	Ask      Asker
 	AskLimit Limiter
 	AskDaily Budget
+	// Threads is THREADS_ENABLED (ADR-0192; shared with the messages handlers): while off,
+	// threads=1 is ignored and every section holds the feed only. nil = off.
+	Threads *atomic.Bool
 
 	// vec is the vector index of the archive's chunks (SetVectors).
 	vec atomic.Pointer[conversations.Index]
@@ -89,7 +92,7 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 
 type sectionFn func(ctx context.Context, tx pgx.Tx, req *request, sc *scope, sec *v1.SearchSection) error
 
-// search: GET /api/search?q=&scope=&types=&type=&limit=&cursor=&sort=.
+// search: GET /api/search?q=&scope=&types=&type=&limit=&cursor=&sort=&threads=.
 func (s *Service) search(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	id := auth.MustFromContext(ctx)
@@ -97,6 +100,7 @@ func (s *Service) search(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	req.threads = req.threads && s.Threads != nil && s.Threads.Load()
 	// The budget is taken before any database work: resolving the scope of scope=all reads every
 	// workspace of the caller, and a 404 for a foreign workspace must cost the same.
 	if s.Limit != nil {

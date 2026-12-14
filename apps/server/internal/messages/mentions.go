@@ -161,8 +161,9 @@ func clearMentions(ctx context.Context, q *sqlc.Queries, id uuid.UUID) error {
 	return q.DeleteEveryoneMention(ctx, id)
 }
 
-// listMentions: GET /api/me/mentions?before=&limit=&workspace_id= — messages mentioning the
-// caller in rooms the caller can view now, newest first.
+// listMentions: GET /api/me/mentions?before=&limit=&workspace_id=&threads= — messages mentioning
+// the caller in rooms the caller can view now, newest first; threads=1 (and THREADS_ENABLED) adds
+// the replies outside the feed (ADR-0192 §3, each carries thread_root_id).
 func (h *Handlers) listMentions(w http.ResponseWriter, r *http.Request) error {
 	p, err := ParsePage(r)
 	if err != nil {
@@ -210,7 +211,8 @@ func (h *Handlers) listMentions(w http.ResponseWriter, r *http.Request) error {
 		httpx.Write(w, http.StatusOK, out)
 		return nil
 	}
-	ms, err := h.db.Q.ListMentions(r.Context(), sqlc.ListMentionsParams{UserID: me, RoomIds: roomIDs, Before: p.Before, Lim: p.Limit + 1})
+	ms, err := h.db.Q.ListMentions(r.Context(), sqlc.ListMentionsParams{UserID: me, RoomIds: roomIDs, Before: p.Before, Lim: p.Limit + 1,
+		Threads: r.URL.Query().Get("threads") == "1" && h.threadsOn()})
 	if err != nil {
 		return err
 	}

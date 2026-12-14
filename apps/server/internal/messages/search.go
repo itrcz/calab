@@ -48,7 +48,8 @@ func searchParams(r *http.Request) (q string, before *uuid.UUID, limit int32, er
 }
 
 // search finds messages in roomIDs, newest first; since (a cleared DM) = only messages after
-// it. The plan is searchq.MessageIDs (GIN first, the primary key for frequent words) in a
+// it. threads=1 (and THREADS_ENABLED) adds the replies outside the feed (ADR-0192 §6; each
+// carries thread_root_id). The plan is searchq.MessageIDs (GIN first, the primary key for frequent words) in a
 // read-only transaction; a query without a word (only punctuation) finds nothing.
 func (h *Handlers) search(w http.ResponseWriter, r *http.Request, roomIDs []uuid.UUID, author, since *uuid.UUID) error {
 	q, before, limit, err := searchParams(r)
@@ -62,8 +63,9 @@ func (h *Handlers) search(w http.ResponseWriter, r *http.Request, roomIDs []uuid
 		return nil
 	}
 	args := []any{roomIDs, pq.TS}
-	// The feed only (ADR-0192): replies outside the feed are searched with threads=1 (CBF-258 S5).
-	where := "m.room_id = ANY($1::uuid[]) AND m.deleted_at IS NULL AND " + searchq.FeedSQL + " AND " + searchq.MessageMatch("$2")
+	// The feed only (ADR-0192); replies outside the feed with threads=1 (§6: the room's rights).
+	threads := r.URL.Query().Get("threads") == "1" && h.threadsOn()
+	where := "m.room_id = ANY($1::uuid[]) AND m.deleted_at IS NULL AND " + searchq.Visible(threads) + " AND " + searchq.MessageMatch("$2")
 	for _, c := range []struct {
 		v   *uuid.UUID
 		sql string
@@ -72,6 +74,9 @@ func (h *Handlers) search(w http.ResponseWriter, r *http.Request, roomIDs []uuid
 			args = append(args, *c.v)
 			where += " AND " + c.sql + "$" + strconv.Itoa(len(args)) + "::uuid"
 		}
+	}
+	if threads && since != nil { // a thread rooted before «Удалить чат» is gone (§4)
+		where += " AND NOT " + searchq.ClearedThreadSQL("$"+strconv.Itoa(len(args))+"::uuid")
 	}
 	var ids []uuid.UUID
 	err = h.db.ReadTx(r.Context(), func(tx pgx.Tx) error {
@@ -100,7 +105,7 @@ func (h *Handlers) search(w http.ResponseWriter, r *http.Request, roomIDs []uuid
 	return nil
 }
 
-// searchWorkspace: GET /api/workspaces/{id}/messages/search?q=&room_id=&author_id=&before=&limit=
+// searchWorkspace: GET /api/workspaces/{id}/messages/search?q=&room_id=&author_id=&before=&limit=&threads=
 // over all rooms of the workspace the caller can view.
 func (h *Handlers) searchWorkspace(w http.ResponseWriter, r *http.Request) error {
 	wsID, err := httpx.PathUUID(r, "id", "workspace")

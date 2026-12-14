@@ -131,7 +131,13 @@ func (sc *scope) msgScope(ctx context.Context, tx pgx.Tx, t v1.SearchType, a *bo
 			}
 		}
 		if len(cr) > 0 {
-			extra = " AND NOT EXISTS (SELECT 1 FROM unnest(" + a.Add(cr) + "::uuid[], " + a.Add(cs) + "::uuid[]) AS x (r, s) WHERE x.r = m.room_id AND m.id <= x.s)"
+			// A reply outside the feed under a root at or before the mark: that thread is gone
+			// for the caller too (ADR-0192 §4).
+			cleared := "m.id <= x.s"
+			if sc.threads {
+				cleared = "(" + cleared + " OR " + searchq.ClearedThreadSQL("x.s") + ")"
+			}
+			extra = " AND NOT EXISTS (SELECT 1 FROM unnest(" + a.Add(cr) + "::uuid[], " + a.Add(cs) + "::uuid[]) AS x (r, s) WHERE x.r = m.room_id AND " + cleared + ")"
 		}
 	case v1.SearchType_SEARCH_TYPE_TASK_COMMENTS:
 		var b boards.Args
@@ -166,6 +172,7 @@ type msgRow struct {
 	at                  time.Time
 	score               float64
 	ws                  *uuid.UUID
+	threadRoot          *uuid.UUID // a reply outside the feed (ADR-0192)
 	snippet             string
 	taskID              *uuid.UUID
 	boardKey, taskTitle *string
@@ -182,8 +189,8 @@ func (s *Service) messages(ctx context.Context, tx pgx.Tx, req *request, sc *sco
 	if err != nil || cond == "" {
 		return err
 	}
-	// The feed only (ADR-0192); replies outside the feed join with SearchRequest.threads (CBF-258 S5).
-	where := cond + " AND m.deleted_at IS NULL AND " + searchq.FeedSQL + " AND " + searchq.MessageMatch(a.Add(req.q.TS))
+	// The feed only (ADR-0192); replies outside the feed join with SearchRequest.threads (§6).
+	where := cond + " AND m.deleted_at IS NULL AND " + searchq.Visible(req.threads) + " AND " + searchq.MessageMatch(a.Add(req.q.TS))
 	rel := req.relevance(t)
 	need := req.limit + 1
 	if rel {
@@ -211,14 +218,14 @@ func (s *Service) messages(ctx context.Context, tx pgx.Tx, req *request, sc *sco
 	if rel {
 		score = "(ts_rank_cd(" + searchq.MessageVector + ", " + searchq.TSQuery(tsq) + ") * " + fresh("m.created_at", b.Add(req.now)) + ")::float8"
 	}
-	inner := "SELECT m.id, m.room_id, m.author_id, m.created_at, m.content, " + score + " AS score FROM messages m WHERE m.id = ANY(" + b.Add(ids) + "::uuid[]) AND m.deleted_at IS NULL" // deleted meanwhile (read committed)
+	inner := "SELECT m.id, m.room_id, m.author_id, m.created_at, m.content, " + searchq.ThreadRootSQL + " AS thread_root, " + score + " AS score FROM messages m WHERE m.id = ANY(" + b.Add(ids) + "::uuid[]) AND m.deleted_at IS NULL" // deleted meanwhile (read committed)
 	task := "NULL::uuid, NULL::text, NULL::integer, NULL::text"
 	join := ""
 	if t == v1.SearchType_SEARCH_TYPE_TASK_COMMENTS {
 		task = "t.id, bd.key, t.number, t.title"
 		join = " LEFT JOIN tasks t ON t.room_id = p.room_id LEFT JOIN boards bd ON bd.id = t.board_id"
 	}
-	sql := "SELECT p.id, p.room_id, p.author_id, p.created_at, p.score, r.workspace_id, " +
+	sql := "SELECT p.id, p.room_id, p.author_id, p.created_at, p.score, r.workspace_id, p.thread_root, " +
 		searchq.Headline("p.content", tsq, b.Add(searchq.HeadlineOptions)) + ", " + task +
 		" FROM (" + keyset(inner, rel, req, &b) + ") p LEFT JOIN rooms r ON r.id = p.room_id" + join + order(rel, "p")
 	rows, err := tx.Query(ctx, sql, b.Values()...)
@@ -227,7 +234,7 @@ func (s *Service) messages(ctx context.Context, tx pgx.Tx, req *request, sc *sco
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (msgRow, error) {
 		var m msgRow
-		err := row.Scan(&m.id, &m.room, &m.author, &m.at, &m.score, &m.ws, &m.snippet, &m.taskID, &m.boardKey, &m.taskNumber, &m.taskTitle)
+		err := row.Scan(&m.id, &m.room, &m.author, &m.at, &m.score, &m.ws, &m.threadRoot, &m.snippet, &m.taskID, &m.boardKey, &m.taskNumber, &m.taskTitle)
 		return m, err
 	})
 	if err != nil {
@@ -235,7 +242,7 @@ func (s *Service) messages(ctx context.Context, tx pgx.Tx, req *request, sc *sco
 	}
 	for _, m := range page(req, sec, list, func(m msgRow) (float64, uuid.UUID) { return m.score, m.id }) {
 		h := &v1.SearchHit{Snippet: m.snippet, WorkspaceId: str(m.ws), At: ts(m.at), AuthorId: m.author.String()}
-		ref := &v1.SearchMessageRef{MessageId: m.id.String(), RoomId: m.room.String()}
+		ref := &v1.SearchMessageRef{MessageId: m.id.String(), RoomId: m.room.String(), ThreadRootId: str(m.threadRoot)}
 		switch t {
 		case v1.SearchType_SEARCH_TYPE_TASK_COMMENTS:
 			c := &v1.SearchTaskCommentRef{MessageId: ref.MessageId, RoomId: ref.RoomId, TaskId: str(m.taskID)}
@@ -431,9 +438,10 @@ func (s *Service) files(ctx context.Context, tx pgx.Tx, req *request, sc *scope,
 	}
 	rel := req.relevance(sec.Type)
 	// One hit per file: its newest live message among those the caller sees.
-	cands := "SELECT f.id, f.name, f.mime, f.size, f.created_at, mm.id AS message_id, mm.room_id, mm.author_id FROM files f" +
-		" CROSS JOIN LATERAL (SELECT m.id, m.room_id, m.author_id FROM message_attachments ma JOIN messages m ON m.id = ma.message_id" +
-		" WHERE ma.file_id = f.id AND m.deleted_at IS NULL AND " + searchq.FeedSQL + " AND " + orJoin(parts) + " ORDER BY m.id DESC LIMIT 1) mm" +
+	// With threads (ADR-0192 §6) a reply's attachment counts too, by its room's rights.
+	cands := "SELECT f.id, f.name, f.mime, f.size, f.created_at, mm.id AS message_id, mm.room_id, mm.author_id, mm.thread_root FROM files f" +
+		" CROSS JOIN LATERAL (SELECT m.id, m.room_id, m.author_id, " + searchq.ThreadRootSQL + " AS thread_root FROM message_attachments ma JOIN messages m ON m.id = ma.message_id" +
+		" WHERE ma.file_id = f.id AND m.deleted_at IS NULL AND " + searchq.Visible(req.threads) + " AND " + orJoin(parts) + " ORDER BY m.id DESC LIMIT 1) mm" +
 		" WHERE " + wsCond + " AND " + searchq.TitleMatch("f.name", req.fq, a.Add) + newer("f.id", rel, req, &a)
 	score := ""
 	if rel {
@@ -441,10 +449,11 @@ func (s *Service) files(ctx context.Context, tx pgx.Tx, req *request, sc *scope,
 		score = "((CASE WHEN " + fname + " ILIKE " + a.Add(searchq.Like(req.fq.Text)) + "::text THEN 1.0 ELSE word_similarity(" + a.Add(req.fq.Text) +
 			"::text, " + fname + ") END) * " + fresh("f.created_at", a.Add(req.now)) + ")::float8"
 	}
-	sql := "SELECT p.id, p.name, p.mime, p.size, p.created_at, p.message_id, p.room_id, p.author_id, p.score, p.total, r.workspace_id FROM (" +
+	sql := "SELECT p.id, p.name, p.mime, p.size, p.created_at, p.message_id, p.room_id, p.author_id, p.thread_root, p.score, p.total, r.workspace_id FROM (" +
 		ranked(cands, "f.id DESC", "f", score, rel, req, &a) + ") p LEFT JOIN rooms r ON r.id = p.room_id" + order(rel, "p")
 	type row struct {
 		id, msg, room, author uuid.UUID
+		threadRoot            *uuid.UUID
 		name, mime            string
 		size                  int64
 		at                    time.Time
@@ -458,7 +467,7 @@ func (s *Service) files(ctx context.Context, tx pgx.Tx, req *request, sc *scope,
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var x row
-		err := r.Scan(&x.id, &x.name, &x.mime, &x.size, &x.at, &x.msg, &x.room, &x.author, &x.score, &x.total, &x.ws)
+		err := r.Scan(&x.id, &x.name, &x.mime, &x.size, &x.at, &x.msg, &x.room, &x.author, &x.threadRoot, &x.score, &x.total, &x.ws)
 		return x, err
 	})
 	if err != nil {
@@ -470,7 +479,7 @@ func (s *Service) files(ctx context.Context, tx pgx.Tx, req *request, sc *scope,
 	for _, x := range page(req, sec, list, func(x row) (float64, uuid.UUID) { return x.score, x.id }) {
 		sec.Items = append(sec.Items, &v1.SearchHit{Snippet: markWords(x.name, req.fq.Words), Title: x.name, WorkspaceId: str(x.ws), At: ts(x.at),
 			AuthorId: x.author.String(), Ref: &v1.SearchHit_File{File: &v1.SearchFileRef{FileId: x.id.String(), MessageId: x.msg.String(),
-				RoomId: x.room.String(), Mime: x.mime, Size: x.size}}})
+				RoomId: x.room.String(), Mime: x.mime, Size: x.size, ThreadRootId: str(x.threadRoot)}}})
 	}
 	return nil
 }

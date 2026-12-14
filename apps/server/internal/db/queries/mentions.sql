@@ -39,12 +39,12 @@ DELETE FROM mention_dismissals WHERE message_id = $1;
 -- Newest first. Each branch is an index range scan limited to one page; own messages and
 -- deleted ones are excluded (mention rows are removed on delete, the filter is a safety net).
 -- Dismissed ones (CBF-155) are skipped inside each branch, so a page stays full. The feed only
--- (ADR-0192): mentions inside a reply outside the feed (thread_root_id set) are left out; such a
--- reply has no @everyone rows.
+-- unless threads (ADR-0192, threads=1): mentions inside a reply outside the feed (thread_root_id
+-- set) join only then — the room's rights, like the reply; such a reply has no @everyone rows.
 WITH ids AS (
     (SELECT mm.message_id AS id FROM message_mentions mm
      WHERE mm.user_id = sqlc.arg('user_id')::uuid AND mm.room_id = ANY(sqlc.arg('room_ids')::uuid[])
-       AND mm.thread_root_id IS NULL
+       AND (mm.thread_root_id IS NULL OR sqlc.arg('threads')::boolean)
        AND (sqlc.narg('before')::uuid IS NULL OR mm.message_id < sqlc.narg('before')::uuid)
        AND NOT EXISTS (SELECT 1 FROM mention_dismissals d WHERE d.user_id = sqlc.arg('user_id')::uuid AND d.message_id = mm.message_id)
      ORDER BY mm.message_id DESC LIMIT sqlc.arg('lim'))
