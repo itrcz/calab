@@ -191,32 +191,3 @@ export function buildFlow(input: FlowInput): Flow {
   }
   return { entry, offHours, warnings, warningCount: count, expanded: new Set(expandedAt.keys()) };
 }
-
-/**
- * The schedule says it is working time at `now` (its weekday and minutes in its zone; an interval
- * ending before it starts runs into the next morning). The production calendar is not known here
- * (the server keeps it): with it on, the caller does not claim «now».
- */
-export function openAt(s: SipSchedule, now: Date): boolean {
-  const { weekday, minutes } = zoned(now, s.timeZone || 'Europe/Moscow');
-  const prev = weekday === 1 ? 7 : weekday - 1;
-  return s.hours.some((h) => {
-    const end = h.endMin === 0 ? 1440 : h.endMin;
-    if (end > h.startMin) return h.weekday === weekday && minutes >= h.startMin && minutes < end;
-    // Past midnight: the evening of its day and the morning of the next.
-    return (h.weekday === weekday && minutes >= h.startMin) || (h.weekday === prev && minutes < end);
-  });
-}
-
-const WEEKDAY: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
-
-function zoned(now: Date, zone: string): { weekday: number; minutes: number } {
-  let parts: Intl.DateTimeFormatPart[];
-  try {
-    parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
-  } catch {
-    parts = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
-  }
-  const get = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
-  return { weekday: WEEKDAY[get('weekday')] ?? 1, minutes: (Number(get('hour')) % 24) * 60 + Number(get('minute')) };
-}

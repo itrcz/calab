@@ -292,6 +292,7 @@ const NumberPill = ({ number }: { number: string }): ReactNode => (
  */
 function PhoneList({
   title,
+  heading,
   footer,
   empty,
   emptyTestId,
@@ -302,6 +303,8 @@ function PhoneList({
   children,
 }: {
   title: string;
+  /** A visible title over the list (and over its empty state); without it the screen's header names the list. */
+  heading?: string | undefined;
   footer: string;
   empty: string | null;
   emptyTestId: string;
@@ -313,6 +316,7 @@ function PhoneList({
 }): ReactNode {
   return (
     <section className="flex flex-col gap-2">
+      {heading ? <h2 className="px-1 text-micro font-semibold uppercase tracking-[0.04em] text-muted">{heading}</h2> : null}
       {empty ? (
         <p className="rounded-[var(--radius-panel)] bg-[var(--color-fill)] px-4 py-4 text-body text-muted" data-testid={emptyTestId}>
           {empty}
@@ -850,13 +854,37 @@ function RegistrationStatus({ reg }: { reg: SipRegistration | undefined }): Reac
 
 // ---------------------------------------------------------------- groups
 
-/** The groups' list; `title` — «Все группы» under the inbound call's path (CBF-314 R4). */
-export function GroupsCard({ workspaceId, exts, groups, menus, title = t('pbx.group.title') }: { workspaceId: string; exts: SipExtension[]; groups: SipGroup[]; menus: SipIvrMenu[]; title?: string }): ReactNode {
+/** A request from outside a list to open one item's form (a new `n` repeats it). */
+export interface OpenRequest {
+  id: string;
+  n: number;
+}
+
+/** Opens the requested item's form in a list and brings it into view once it is there (desktop). */
+function useOpenRequest(req: OpenRequest | null, of: 'group' | 'menu', editing: string | null, setEditing: (id: string) => void): void {
+  useEffect(() => {
+    if (req) setEditing(req.id);
+  }, [req, setEditing]);
+  const shown = useRef(0);
+  useEffect(() => {
+    if (!req || editing !== req.id || shown.current === req.n) return;
+    shown.current = req.n;
+    document.querySelector(`[data-flow-row="${of}:${req.id}"]`)?.scrollIntoView({ block: 'start' });
+  }, [req, editing, of]);
+}
+
+/**
+ * The groups' list. Under the inbound call's path (CBF-314 R4): `title` «Все группы (N)» (shown on
+ * a phone too), `openRequest` — a reference in the path opens a group's form here.
+ */
+export function GroupsCard({ workspaceId, exts, groups, menus, title, openRequest = null }: { workspaceId: string; exts: SipExtension[]; groups: SipGroup[]; menus: SipIvrMenu[]; title?: string; openRequest?: OpenRequest | null }): ReactNode {
   const [editing, setEditing] = useState<string | null>(null);
+  useOpenRequest(openRequest, 'group', editing, setEditing);
   if (usePhoneSettings()) {
     return (
       <PhoneList
-        title={title}
+        title={title ?? t('pbx.group.title')}
+        heading={title}
         footer={t('pbx.group.footer')}
         empty={groups.length === 0 ? t('pbx.group.empty') : null}
         emptyTestId="sip-group-empty"
@@ -880,7 +908,7 @@ export function GroupsCard({ workspaceId, exts, groups, menus, title = t('pbx.gr
     );
   }
   return (
-    <Card title={title} footer={t('pbx.group.footer')}>
+    <Card title={title ?? t('pbx.group.title')} footer={t('pbx.group.footer')}>
       {groups.length === 0 && editing !== 'new' ? (
         <p className="px-3 py-3 text-body text-muted" data-testid="sip-group-empty">
           {t('pbx.group.empty')}
@@ -889,7 +917,7 @@ export function GroupsCard({ workspaceId, exts, groups, menus, title = t('pbx.gr
       <ul className="divide-y divide-[var(--color-card-line)]" data-testid="sip-group-list">
         {groups.map((g) =>
           editing === g.id ? (
-            <li key={g.id}>
+            <li key={g.id} data-flow-row={`group:${g.id}`}>
               <GroupForm workspaceId={workspaceId} group={g} exts={exts} groups={groups} menus={menus} onDone={() => setEditing(null)} />
             </li>
           ) : (
@@ -1335,9 +1363,10 @@ export function menuCreated(qc: QueryClient, workspaceId: string, m: SipIvrMenu,
   })();
 }
 
-/** The voice menus' list; `title` — «Все меню» under the inbound call's path (CBF-314 R4). */
-export function MenusCard({ workspaceId, exts, groups, menus, title = t('pbx.menu.title') }: { workspaceId: string; exts: SipExtension[]; groups: SipGroup[]; menus: SipIvrMenu[]; title?: string }): ReactNode {
+/** The voice menus' list; under the inbound call's path — `title` «Все меню (N)» and `openRequest` as GroupsCard's. */
+export function MenusCard({ workspaceId, exts, groups, menus, title, openRequest = null }: { workspaceId: string; exts: SipExtension[]; groups: SipGroup[]; menus: SipIvrMenu[]; title?: string; openRequest?: OpenRequest | null }): ReactNode {
   const [editing, setEditing] = useState<string | null>(null);
+  useOpenRequest(openRequest, 'menu', editing, setEditing);
   const qc = useQueryClient();
   // A new menu stays open after «Сохранить» as its edit form; the greeting chosen in the new
   // form is uploaded right then (it needs the menu's id), its progress shows in that form.
@@ -1365,7 +1394,8 @@ export function MenusCard({ workspaceId, exts, groups, menus, title = t('pbx.men
   if (usePhoneSettings()) {
     return (
       <PhoneList
-        title={title}
+        title={title ?? t('pbx.menu.title')}
+        heading={title}
         footer={t('pbx.menu.footer')}
         empty={menus.length === 0 ? t('pbx.menu.empty') : null}
         emptyTestId="sip-menu-empty"
@@ -1389,7 +1419,7 @@ export function MenusCard({ workspaceId, exts, groups, menus, title = t('pbx.men
     );
   }
   return (
-    <Card title={title} footer={t('pbx.menu.footer')}>
+    <Card title={title ?? t('pbx.menu.title')} footer={t('pbx.menu.footer')}>
       {menus.length === 0 && editing !== 'new' ? (
         <p className="px-3 py-3 text-body text-muted" data-testid="sip-menu-empty">
           {t('pbx.menu.empty')}
@@ -1398,7 +1428,7 @@ export function MenusCard({ workspaceId, exts, groups, menus, title = t('pbx.men
       <ul className="divide-y divide-[var(--color-card-line)]" data-testid="sip-menu-list">
         {menus.map((m) =>
           editing === m.id ? (
-            <li key={m.id}>
+            <li key={m.id} data-flow-row={`menu:${m.id}`}>
               <MenuForm workspaceId={workspaceId} menu={m} exts={exts} groups={groups} menus={menus} onDone={() => setEditing(null)} />
             </li>
           ) : (

@@ -100,7 +100,8 @@ test('telephony-exchange', async ({ open, win, mock, shot, theme }) => {
   await expect(main.getByTestId('tel-flow-key-9')).toContainText('Назначение удалено');
   await expect(main.getByTestId('tel-flow-no-input').getByTestId('tel-flow-ref')).toHaveText('Группа «Отдел продаж» (выше)');
   await expect(page.getByTestId('tel-flow-group')).toHaveCount(2);
-  await expect(page.getByTestId('tel-flow-summary')).toHaveText('В рабочее время — звонок попадёт в меню «Главное меню»');
+  // Thursday 13:30 MSK (the fixed clock) is working time by the hours; the RU calendar is on — «по графику».
+  await expect(page.getByTestId('tel-flow-summary')).toHaveText('Сейчас по графику рабочее время — звонок попадёт в меню «Главное меню»');
   await expect(page.getByTestId('tel-flow-reg')).toHaveText('Зарегистрировано до 13:39');
   await dropToasts(win);
   await checkpoint(shot, 'telephony-inbound-flow');
@@ -130,7 +131,12 @@ test('telephony-exchange', async ({ open, win, mock, shot, theme }) => {
   await support.evaluate((el) => el.scrollIntoView({ block: 'end' }));
   await checkpoint(shot, 'telephony-inbound-flow-warnings');
 
-  // «Все группы» and «Все меню» under the path: every group and menu, the unused ones too.
+  // «Все группы» and «Все меню» under the path: every group and menu, the unused ones too. The
+  // off-hours menu is only there: its link in the hours' card opens its form in «Все меню».
+  await page.getByTestId('tel-flow-off-hours').getByTestId('tel-flow-ref').click();
+  const weekendForm = page.locator('[data-flow-row^="menu:"]').getByTestId('sip-menu-form');
+  await expect(weekendForm).toBeVisible();
+  await weekendForm.getByRole('button', { name: 'Отмена' }).click();
   await expect(page.getByTestId('sip-group-row')).toHaveCount(2);
   await page.getByTestId('sip-group-list').scrollIntoViewIfNeeded();
   await checkpoint(shot, 'telephony-groups');
@@ -209,7 +215,10 @@ test('telephony-exchange', async ({ open, win, mock, shot, theme }) => {
   await expect(win.getByTestId('tel-settings-state')).toHaveText('Нет связи');
   await checkpoint(shot, 'telephony-broken-bar');
   await bar.getByTestId('tel-broken-open').click();
+  // The registration lives in the company number's form: it opens unfolded; the bar steps aside.
   await expect(win.getByTestId('tel-settings-inbound')).toBeVisible();
+  await expect(win.getByTestId('tel-flow-number').getByTestId('sip-inbound-form')).toBeVisible();
+  await expect(win.getByTestId('tel-broken-bar')).toHaveCount(0);
 
   // ADR-0131: «Запись звонков» — incoming on (the fixture), outgoing switched on here.
   page = await settingsPage(win, 'recording');

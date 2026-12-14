@@ -52,6 +52,9 @@ interface TelSettingsUi {
   page: SetPage;
   /** Takes any id, old ones too (setPageOf). */
   setPage: (p: string) => void;
+  /** A node of «Входящие звонки» to unfold on arrival (its anchor: 'number', 'hours', 'menu:<id>'…); taken once. */
+  focus: { node: string } | null;
+  focusNode: (node: string | null) => void;
 }
 
 /** The desktop's open settings page (not persisted: the section opens on «Недавние» next time). */
@@ -62,6 +65,8 @@ export const useTelSettingsUi = create<TelSettingsUi>((set) => ({
       const page = setPageOf(p);
       return s.page === page ? s : { page };
     }),
+  focus: null,
+  focusNode: (node) => set({ focus: node ? { node } : null }),
 }));
 
 /** Phone: pushes a settings screen ('list', a page, a page's form FORM_*, or a form 'ext:<id>' / 'group:<id>' / 'menu:<id>'). */

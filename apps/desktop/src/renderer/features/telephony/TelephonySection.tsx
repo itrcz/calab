@@ -62,7 +62,7 @@ export function TelephonySection({ workspaceId }: { workspaceId: string }): Reac
       <TelNav workspaceId={workspaceId} page={page} manage={manage} onboarding={onboarding} />
       <ResizeHandle width={() => useUi.getState().sidebarWidth} min={200} max={320} label={t('shell.resize')} onChange={(w) => useUi.getState().setSidebarWidth(w)} />
       <div className="mat-content flex min-w-0 flex-1 flex-col" data-testid="telephony">
-        {manage && connected ? <BrokenBar workspaceId={workspaceId} hideOn={page === 'settings' && setPage === 'connection' ? 'connection' : null} /> : null}
+        {manage && connected ? <BrokenBar workspaceId={workspaceId} hideOn={page === 'settings' ? setPage : null} /> : null}
         {manage && connected && page === 'calls' ? <SetupLeft workspaceId={workspaceId} /> : null}
         <div className="relative flex min-h-0 min-w-0 flex-1">
           {onboarding ? (

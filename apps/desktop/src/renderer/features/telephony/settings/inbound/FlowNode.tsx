@@ -8,7 +8,7 @@ import { formatDuration } from '../../../shell/voiceFormat';
 import { GroupForm, MenuForm, type ExchangeLists } from '../Exchange';
 import { pushTelSettings } from '../pages';
 import { clearPromptError, usePromptUpload } from '../promptUpload';
-import type { FlowGroup, FlowLink, FlowMenu, FlowNode } from './flowTree';
+import type { FlowGroup, FlowLink, FlowMenu, FlowNode, RefWhere } from './flowTree';
 
 /*
  * The nodes of «Входящие звонки» (CBF-314 C6): a card per step — its icon, title and meta in a
@@ -29,8 +29,11 @@ export interface NodeEnv {
   onToggle: (key: string) => void;
   /** Desktop: a node's form saved or cancelled — it closes and its draft goes. */
   onDone: (key: string) => void;
-  /** A reference's jump: to the node expanded elsewhere, or to the lists under the tree. */
-  onJump: (of: 'menu' | 'group', id: string) => void;
+  /**
+   * A reference's jump: to the node expanded elsewhere in the tree; one only in the lists under it
+   * opens there (desktop: its form in «Все меню» / «Все группы»; phone: its form's screen).
+   */
+  onJump: (of: 'menu' | 'group', id: string, where: RefWhere) => void;
 }
 
 /** A card of the path: the head row, the lines, the unfolded form. */
@@ -49,6 +52,7 @@ export function NodeCard({
   warn = false,
   testId,
   well = false,
+  clamp = true,
 }: {
   anchor: string;
   icon: LucideIcon;
@@ -67,13 +71,15 @@ export function NodeCard({
   testId: string;
   /** The form is a page of cards (the company number, the hours): it sits on the grouped background. */
   well?: boolean;
+  /** The title in at most two lines (names); off — wrapped in full (the week's hours: a cut would cut the meaning). */
+  clamp?: boolean;
 }): ReactNode {
   const head = (
     <>
       <Icon className={cx('size-4 shrink-0', warn ? 'text-[var(--color-yellow)]' : 'text-muted')} strokeWidth={1.75} aria-hidden />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-center gap-x-3 gap-y-0.5 mobile:flex-col mobile:items-start">
-          <span className="line-clamp-2 min-w-0 text-body font-medium [overflow-wrap:anywhere] mobile:max-w-full mobile:text-list" data-flow-title>
+          <span className={cx('min-w-0 text-body font-medium [overflow-wrap:anywhere] mobile:max-w-full mobile:text-list', clamp && 'line-clamp-2')} data-flow-title>
             {title}
           </span>
           {meta ? <span className="flex min-w-0 shrink-0 items-center gap-1.5 text-caption text-muted mobile:shrink">{meta}</span> : null}
@@ -83,15 +89,22 @@ export function NodeCard({
   );
   if (phone) {
     return (
-      <div className="overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-card)]" data-flow-key={anchor} data-testid={testId}>
-        {/* The whole card is the target (its lines hold no controls on a phone). */}
-        <button type="button" onClick={onOpenScreen} disabled={!editable} className="flex w-full min-w-0 flex-col text-left active:bg-[var(--color-fill-hover)] disabled:active:bg-transparent">
-          <span className={cx('flex w-full min-w-0 items-center gap-3 px-4', lines ? 'min-h-12 pb-1 pt-2' : 'min-h-14 py-2')}>
-            {head}
-            {editable ? <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden /> : null}
-          </span>
-          {lines ? <span className="flex w-full flex-col pb-2.5 pl-11 pr-4">{lines}</span> : null}
+      <div
+        className="relative overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-card)] has-[>button:enabled:active]:bg-[var(--color-fill-hover)]"
+        data-flow-key={anchor}
+        data-testid={testId}
+      >
+        {/* The whole card is the target (the button's ::after covers it); a reference in its lines is a link of its own above it. */}
+        <button
+          type="button"
+          onClick={onOpenScreen}
+          disabled={!editable}
+          className={cx("flex w-full min-w-0 items-center gap-3 px-4 text-left after:absolute after:inset-0 after:content-['']", lines ? 'min-h-12 pb-1 pt-2' : 'min-h-14 py-2')}
+        >
+          {head}
+          {editable ? <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden /> : null}
         </button>
+        {lines ? <div className="flex w-full flex-col pb-2.5 pl-11 pr-4">{lines}</div> : null}
       </div>
     );
   }
@@ -161,17 +174,19 @@ export function LinkLabel({ link, env }: { link: FlowLink; env: NodeEnv }): Reac
     }
     case 'ref': {
       const name = link.of === 'menu' ? t('tset.flow.menu', { name: link.name }) : t('tset.flow.group', { name: link.name });
-      const where = t(link.where === 'above' ? 'tset.flow.above' : link.where === 'below' ? 'tset.flow.below' : 'tset.flow.inList');
-      if (env.phone) {
-        return (
-          <>
-            <span className="text-fg">{name}</span> ({where})
-          </>
-        );
-      }
+      // Shown elsewhere in the tree: «(выше)» / «(ниже)» scrolls to it. Only in the lists: the link opens it (a chevron, no words).
+      const where = link.where === 'list' ? null : t(link.where === 'above' ? 'tset.flow.above' : 'tset.flow.below');
       return (
-        <button type="button" onClick={() => env.onJump(link.of, link.id)} className="rounded-[4px] text-left text-accent-text hover:underline" data-testid="tel-flow-ref">
-          {name} ({where})
+        <button
+          type="button"
+          onClick={() => env.onJump(link.of, link.id, link.where)}
+          // Above the phone card's own target (its ::after); a 44 px reach on a phone without a taller line.
+          className="relative z-[1] rounded-[4px] text-left text-accent-text hover:underline mobile:-my-2.5 mobile:py-2.5"
+          title={where ? undefined : t('tset.flow.inList')}
+          data-testid="tel-flow-ref"
+        >
+          {name}
+          {where ? ` (${where})` : <ChevronRight className="ml-0.5 inline size-3.5 align-[-2px]" aria-hidden />}
         </button>
       );
     }

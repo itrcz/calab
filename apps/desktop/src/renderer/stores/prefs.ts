@@ -148,6 +148,8 @@ export interface Prefs {
   billingMarket: Record<string, 'global' | 'ru'>;
   /** «Гости — N» in the members column, per workspace: the viewer's choice; unset = open up to 5 guests (ADR-0098 §3). */
   guestsOpen: Record<string, boolean>;
+  /** «Осталось настроить» of «Телефония» hidden with «×», per workspace (CBF-314 C7). */
+  telSetupHidden: Record<string, true>;
   /** «Виброотклик» (phone only, lib/haptics.ts): ticks on taps, toggles, swipe thresholds, long-press menus. */
   haptics: boolean;
   /** «Островок: сворачивать в аватар вне раздела Команда» (ADR-0146, desktop): off = the full island on every screen. */
@@ -223,6 +225,7 @@ const DEFAULTS: Prefs = {
   updateNag: null,
   billingMarket: {},
   guestsOpen: {},
+  telSetupHidden: {},
   haptics: true,
   islandCollapse: true,
   phonePinnedTabs: [...DEFAULT_PINNED],

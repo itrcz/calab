@@ -15,7 +15,7 @@ import {
   type SipRouteTarget,
 } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
-import { buildFlow, FLOW_MAX_DEPTH, openAt, type FlowLink, type FlowNode } from './flowTree';
+import { buildFlow, FLOW_MAX_DEPTH, type FlowLink, type FlowNode } from './flowTree';
 
 const to = (kind: SipRouteKind, id = '', missing = false): SipRouteTarget => create(SipRouteTargetSchema, { kind, id, missing });
 const ext = (id: string, number: string, userId: string): SipExtension => create(SipExtensionSchema, { id, number, userId, kind: SipExtensionKind.USER });
@@ -200,29 +200,57 @@ describe('«Входящие звонки» tree (CBF-314 C6)', () => {
   });
 });
 
-describe('working time now', () => {
-  const sched = create(SipScheduleSchema, {
-    enabled: true,
-    timeZone: 'Europe/Moscow',
-    hours: [
-      { weekday: 1, startMin: 540, endMin: 1080 },
-      { weekday: 5, startMin: 1320, endMin: 120 }, // Friday night into Saturday
-      { weekday: 7, startMin: 1200, endMin: 0 }, // Sunday 20:00 to midnight
-    ],
+describe('«Входящие звонки» tree — any server data (total)', () => {
+  it('no entry, an unknown kind, a member who left, a node pointing at itself', () => {
+    expect(buildFlow({ entry: undefined, exts, groups: [], menus: [] }).entry).toEqual({ kind: 'hangup' });
+    // A kind a newer server may send: an unknown number in the enum's place.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment
+    const future = 99 as SipRouteKind;
+    expect(buildFlow({ entry: to(future, 'x'), exts, groups: [], menus: [] }).entry).toEqual({ kind: 'hangup' });
+    // The number is still there but nobody holds it: a deleted target, not a person.
+    const left = buildFlow({ entry: to(SipRouteKind.EXTENSION, 'e-left'), exts, groups: [], menus: [] });
+    expect(left.entry).toEqual({ kind: 'missing' });
+    expect(left.warningCount).toBe(1);
+    const self = menu('self', 'Сам себя', [['1', to(SipRouteKind.MENU, 'self')]], to(SipRouteKind.MENU, 'self'));
+    const g = group('loop', 'Петля', ['e-anna'], to(SipRouteKind.GROUP, 'loop'));
+    const f = buildFlow({ entry: to(SipRouteKind.MENU, 'self'), exts, groups: [g], menus: [self] });
+    const m = node(f.entry);
+    if (m.kind !== 'menu') throw new Error();
+    expect(m.keys[0]?.to).toMatchObject({ kind: 'ref', why: 'cycle', where: 'above' });
+    expect(m.noInput).toMatchObject({ kind: 'ref', why: 'cycle' });
+    const lg = node(buildFlow({ entry: to(SipRouteKind.GROUP, 'loop'), exts, groups: [g], menus: [] }).entry);
+    if (lg.kind !== 'group') throw new Error();
+    expect(lg.fallback?.to).toMatchObject({ kind: 'ref', id: 'loop', why: 'cycle' });
   });
-  // 2026-01-12 is a Monday; MSK = UTC+3.
-  const at = (iso: string): boolean => openAt(sched, new Date(iso));
-  it('reads the weekday and the time in the schedule zone', () => {
-    expect(at('2026-01-12T06:00:00Z')).toBe(true); // Mon 9:00 MSK
-    expect(at('2026-01-12T05:59:00Z')).toBe(false); // Mon 8:59
-    expect(at('2026-01-12T15:00:00Z')).toBe(false); // Mon 18:00 — the end is not working time
-    expect(at('2026-01-13T06:00:00Z')).toBe(false); // Tue: no hours
-  });
-  it('a night shift runs into the next morning; 00:00 at the end is midnight', () => {
-    expect(at('2026-01-16T19:30:00Z')).toBe(true); // Fri 22:30
-    expect(at('2026-01-16T22:59:00Z')).toBe(true); // Sat 1:59
-    expect(at('2026-01-16T23:00:00Z')).toBe(false); // Sat 2:00
-    expect(at('2026-01-18T20:30:00Z')).toBe(true); // Sun 23:30
-    expect(at('2026-01-18T21:00:00Z')).toBe(false); // Mon 0:00
+
+  it('random graphs: never throws, every node expanded once, depth ≤ the limit', () => {
+    let seed = 42;
+    const rnd = (n: number): number => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed % n;
+    };
+    const kinds = [SipRouteKind.MENU, SipRouteKind.GROUP, SipRouteKind.EXTENSION, SipRouteKind.HANGUP, SipRouteKind.REPEAT, SipRouteKind.UNSPECIFIED];
+    const target = (): SipRouteTarget => {
+      const kind = kinds[rnd(kinds.length)] ?? SipRouteKind.HANGUP;
+      const id = kind === SipRouteKind.MENU ? `m${rnd(7)}` : kind === SipRouteKind.GROUP ? `g${rnd(7)}` : ['e-anna', 'e-left', 'e-x'][rnd(3)] ?? '';
+      return to(kind, id, rnd(10) === 0);
+    };
+    for (let round = 0; round < 300; round++) {
+      const menus = Array.from({ length: 6 }, (_, i) => menu(`m${i}`, `M${i}`, Array.from({ length: rnd(5) }, (__, k) => [String(k + 1), target()] as [string, SipRouteTarget]), target(), rnd(2) === 0));
+      const groups = Array.from({ length: 6 }, (_, i) => group(`g${i}`, `G${i}`, rnd(3) ? ['e-anna'] : [], rnd(2) ? target() : undefined));
+      const f = buildFlow({ entry: target(), schedule: create(SipScheduleSchema, { enabled: rnd(2) === 0, offHours: target() }), exts, groups, menus });
+      const seen: string[] = [];
+      const walk = (l: FlowLink, depth: number): void => {
+        if (l.kind !== 'node') return;
+        expect(l.node.depth).toBe(depth);
+        expect(depth).toBeLessThan(FLOW_MAX_DEPTH);
+        seen.push(l.node.key);
+        const kids = l.node.kind === 'menu' ? [...l.node.keys.map((k) => k.to), l.node.noInput] : l.node.fallback ? [l.node.fallback.to] : [];
+        for (const k of kids) walk(k, depth + 1);
+      };
+      walk(f.entry, 0);
+      expect(new Set(seen).size).toBe(seen.length);
+      expect([...f.expanded].sort()).toEqual([...seen].sort());
+    }
   });
 });

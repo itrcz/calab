@@ -113,3 +113,33 @@ export function weekSummary(hours: readonly Hours[], days: readonly string[]): s
   }
   return parts.join('; ');
 }
+
+/**
+ * The hours say it is working time at `now` (its weekday and minutes in `timeZone`; a night shift
+ * runs into the next morning, Sunday's into Monday). The production calendar is not known here —
+ * the server keeps it: the caller says «by the hours» when it is on.
+ */
+export function openAt(hours: readonly Hours[], timeZone: string, now: Date): boolean {
+  const { weekday, minutes } = zonedClock(now, timeZone);
+  const prev = weekday === 1 ? 7 : weekday - 1;
+  return hours.some((h) => {
+    const end = endOf(h.end);
+    if (!crossesMidnight({ ...h, end })) return h.weekday === weekday && minutes >= h.start && minutes < end;
+    return (h.weekday === weekday && minutes >= h.start) || (h.weekday === prev && minutes < end);
+  });
+}
+
+const WEEKDAY: Readonly<Record<string, number>> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+
+/** The weekday (1 = Monday) and the minutes after midnight of `now` in a zone (an unknown zone — UTC). */
+function zonedClock(now: Date, timeZone: string): { weekday: number; minutes: number } {
+  const opts: Intl.DateTimeFormatOptions = { weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat('en-US', { ...opts, timeZone: timeZone || 'UTC' }).formatToParts(now);
+  } catch {
+    parts = new Intl.DateTimeFormat('en-US', { ...opts, timeZone: 'UTC' }).formatToParts(now);
+  }
+  const get = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+  return { weekday: WEEKDAY[get('weekday')] ?? 1, minutes: (Number(get('hour')) % 24) * 60 + Number(get('minute')) };
+}

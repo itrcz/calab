@@ -1,12 +1,12 @@
 import { Check, ChevronRight, FileAudio, PhoneCall, PhoneIncoming, PhoneOutgoing, TriangleAlert, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import { Button, IconButton, cx } from '../../../components/ui';
 import { t, useLocale, type MessageKey } from '../../../i18n';
+import { usePrefs } from '../../../stores/prefs';
+import { useUi } from '../../../stores/ui';
 import { useWorkspaces } from '../../../stores/workspaces';
 import { useSipSettings } from './Connection';
-import { openTelephonySettings } from './pages';
+import { FORM_INBOUND, openTelephonySettings, pushTelSettings, useTelSettingsUi } from './pages';
 import { brokenReason } from './SettingsSection';
 
 /*
@@ -98,17 +98,6 @@ function StepMark({ n, active, done = false }: { n: number; active: boolean; don
   );
 }
 
-/** The workspaces whose «Осталось настроить» was hidden on this device. */
-const useSetupHidden = create<{ hidden: Record<string, true>; hide: (ws: string) => void }>()(
-  persist(
-    (set) => ({
-      hidden: {},
-      hide: (ws) => set((s) => (s.hidden[ws] ? s : { hidden: { ...s.hidden, [ws]: true } })),
-    }),
-    { name: 'calaba-telephony-setup', version: 1, partialize: (s) => ({ hidden: s.hidden }) },
-  ),
-);
-
 /**
  * «Осталось настроить» (CBF-314 C7): after the provider, steps 2 «Входящие звонки» (inbound saved
  * and on) and 3 «Номера сотрудникам» (somebody has a number) — each a link to its page — until
@@ -116,7 +105,7 @@ const useSetupHidden = create<{ hidden: Record<string, true>; hide: (ws: string)
  */
 export function SetupLeft({ workspaceId, phone = false }: { workspaceId: string; phone?: boolean }): ReactNode {
   useLocale();
-  const hidden = useSetupHidden((s) => !!s.hidden[workspaceId]);
+  const hidden = usePrefs((s) => !!s.telSetupHidden[workspaceId]);
   const settings = useSipSettings(workspaceId).data?.settings;
   const numbers = useWorkspaces((s) => Object.values(s.byId[workspaceId]?.members ?? {}).some((m) => !!m.extension));
   const inbound = !!settings?.inboundSaved && settings.inboundEnabled;
@@ -157,18 +146,37 @@ export function SetupLeft({ workspaceId, phone = false }: { workspaceId: string;
 
 function HideSetup({ workspaceId }: { workspaceId: string }): ReactNode {
   return (
-    <IconButton size="sm" label={t('tset.setup.hide')} onClick={() => useSetupHidden.getState().hide(workspaceId)} data-testid="tel-setup-hide">
+    <IconButton
+      size="sm"
+      label={t('tset.setup.hide')}
+      onClick={() => {
+        const p = usePrefs.getState();
+        p.setPrefs({ telSetupHidden: { ...p.telSetupHidden, [workspaceId]: true } });
+      }}
+      data-testid="tel-setup-hide"
+    >
       <X className="size-4" aria-hidden />
     </IconButton>
   );
 }
 
 /**
- * «Телефония не работает: <why> · Открыть подключение» (CBF-314 C7): 32 px in the error tone, no
- * animation, over every page of the section but the page that already says it («Подключение»
- * shows its last error itself).
+ * The page that fixes it; the registration lives in the company number's form of «Входящие
+ * звонки» — that form opens right away (desktop: unfolded in its card; phone: its screen).
  */
-export function BrokenBar({ workspaceId, phone = false, hideOn }: { workspaceId: string; phone?: boolean; hideOn?: 'connection' | 'inbound' | null }): ReactNode {
+function openBroken(page: 'connection' | 'inbound'): void {
+  openTelephonySettings(page);
+  if (page !== 'inbound') return;
+  if (useUi.getState().phone.on) pushTelSettings(FORM_INBOUND);
+  else useTelSettingsUi.getState().focusNode('number');
+}
+
+/**
+ * «Телефония не работает: <why> · Открыть подключение» (CBF-314 C7): 32 px in the error tone, no
+ * animation, over every page of the section but the page that already says it (`hideOn` — the open
+ * settings page: «Подключение» shows its last error, «Входящие звонки» the registration's).
+ */
+export function BrokenBar({ workspaceId, phone = false, hideOn }: { workspaceId: string; phone?: boolean; hideOn?: string | null }): ReactNode {
   useLocale();
   const broken = brokenReason(useSipSettings(workspaceId).data?.settings);
   if (!broken || broken.page === hideOn) return null;
@@ -185,7 +193,7 @@ export function BrokenBar({ workspaceId, phone = false, hideOn }: { workspaceId:
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{t('tset.broken', { reason: broken.reason })}</span>
       <button
         type="button"
-        onClick={() => openTelephonySettings(broken.page)}
+        onClick={() => openBroken(broken.page)}
         className={cx('shrink-0 rounded-[6px] font-semibold text-danger-text hover:underline', phone ? 'min-h-11 px-1' : 'px-1.5 py-0.5')}
         data-testid="tel-broken-open"
       >

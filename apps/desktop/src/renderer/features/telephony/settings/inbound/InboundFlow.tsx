@@ -1,8 +1,8 @@
-import { SipInboundMode, SipRegistrationStatus, type SipRegistration, type SipSettings } from '@calaba/protocol';
+import { SipInboundMode, SipRegistrationStatus, type SipRegistration, type SipSchedule, type SipSettings } from '@calaba/protocol';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Clock, Phone } from 'lucide-react';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cx } from '../../../../components/ui';
 import { t, useLocale } from '../../../../i18n';
 import { describeError } from '../../../../lib/api/errors';
@@ -13,14 +13,14 @@ import { targetInit, targetValue } from '../../../../lib/sipPbx';
 import { reportPlanError } from '../../../../services/plan';
 import { toast } from '../../../../stores/toasts';
 import { useMemberName } from '../../../../stores/workspaces';
-import { formatDuration } from '../../../shell/voiceFormat';
+import { formatDuration, useNow } from '../../../shell/voiceFormat';
 import { Exchange, GroupsCard, MenusCard, WithExchange, type ExchangeLists } from '../Exchange';
-import { weekSummary } from '../hours';
-import { FORM_INBOUND, FORM_SCHEDULE, pushTelSettings } from '../pages';
-import { DAY_SHORT, SchedulePage, hoursOf, scheduleKey } from '../Schedule';
+import { openAt, weekSummary } from '../hours';
+import { FORM_INBOUND, FORM_SCHEDULE, pushTelSettings, useTelSettingsUi } from '../pages';
+import { DAY_SHORT, DEFAULT_TZ, SchedulePage, hoursOf, scheduleKey } from '../Schedule';
 import { TargetField } from '../Targets';
 import { StateDot, usePhoneSettings } from '../ui';
-import { buildFlow, openAt, type Flow, type FlowLink, type FlowNode } from './flowTree';
+import { buildFlow, type Flow, type FlowLink, type FlowNode, type RefWhere } from './flowTree';
 import { Line, LeafCard, LinkLabel, NodeCard, TreeNode, type NodeEnv } from './FlowNode';
 
 /*
@@ -45,9 +45,16 @@ function FlowPage({ workspaceId, settings, lists }: { workspaceId: string; setti
   const phone = usePhoneSettings();
   const { exts, groups, menus } = lists;
   const flow = useMemo(() => buildFlow({ entry: settings.inboundTarget, schedule: settings.schedule, exts, groups, menus }), [settings.inboundTarget, settings.schedule, exts, groups, menus]);
-  // The unfolded node, and the nodes whose forms stay mounted (hidden) with their drafts.
-  const [open, setOpen] = useState<string | null>(null);
-  const [kept, setKept] = useState<readonly string[]>([]);
+  // The unfolded node, and the nodes whose forms stay mounted (hidden) with their drafts. Arriving
+  // from the broken bar («Открыть входящие звонки») the company number's form is open at once.
+  const [arrival] = useState(() => (phone ? null : (useTelSettingsUi.getState().focus?.node ?? null)));
+  const [open, setOpen] = useState<string | null>(arrival);
+  const [kept, setKept] = useState<readonly string[]>(arrival ? [arrival] : []);
+  useEffect(() => {
+    // Taken once: the next visit opens with everything folded.
+    if (useTelSettingsUi.getState().focus) useTelSettingsUi.getState().focusNode(null);
+    if (arrival) document.querySelector(`[data-flow-key="${arrival}"]`)?.scrollIntoView({ block: 'start' });
+  }, [arrival]);
   const onToggle = useCallback((key: string) => {
     setOpen((cur) => (cur === key ? null : key));
     setKept((k) => (k.includes(key) ? k : [...k, key]));
@@ -56,11 +63,22 @@ function FlowPage({ workspaceId, settings, lists }: { workspaceId: string; setti
     setOpen((cur) => (cur === key ? null : cur));
     setKept((k) => k.filter((x) => x !== key));
   }, []);
-  const onJump = useCallback((of: 'menu' | 'group', id: string) => {
-    const el = document.querySelector(`[data-flow-key="${of}:${id}"]`) ?? document.querySelector(`[data-flow-list="${of}"]`);
-    el?.scrollIntoView({ block: 'center' });
-  }, []);
+  // A reference to a menu or group shown only in the lists: open it there (the desktop's list form).
+  const [listOpen, setListOpen] = useState<{ of: 'menu' | 'group'; id: string; n: number } | null>(null);
+  const onJump = useCallback(
+    (of: 'menu' | 'group', id: string, where: RefWhere) => {
+      if (where === 'list') {
+        if (phone) pushTelSettings(`${of}:${id}`);
+        else setListOpen((cur) => ({ of, id, n: (cur?.n ?? 0) + 1 }));
+        return;
+      }
+      document.querySelector(`[data-flow-key="${of}:${id}"]`)?.scrollIntoView({ block: 'center' });
+    },
+    [phone],
+  );
   const env = useMemo<NodeEnv>(() => ({ workspaceId, lists, phone, onToggle, onDone, onJump }), [workspaceId, lists, phone, onToggle, onDone, onJump]);
+  const groupOpen = listOpen?.of === 'group' ? listOpen : null;
+  const menuOpen = listOpen?.of === 'menu' ? listOpen : null;
   return (
     <div className="flex flex-col gap-6" data-testid="tel-inbound-flow">
       <Summary workspaceId={workspaceId} settings={settings} flow={flow} />
@@ -76,10 +94,10 @@ function FlowPage({ workspaceId, settings, lists }: { workspaceId: string; setti
         </Step>
       </ol>
       <section className="flex flex-col gap-6" data-flow-list="group">
-        <GroupsCard workspaceId={workspaceId} exts={exts} groups={groups} menus={menus} title={`${t('tset.flow.allGroups')} (${groups.length})`} />
+        <GroupsCard workspaceId={workspaceId} exts={exts} groups={groups} menus={menus} title={`${t('tset.flow.allGroups')} (${groups.length})`} openRequest={groupOpen} />
       </section>
       <section className="flex flex-col gap-6" data-flow-list="menu">
-        <MenusCard workspaceId={workspaceId} exts={exts} groups={groups} menus={menus} title={`${t('tset.flow.allMenus')} (${menus.length})`} />
+        <MenusCard workspaceId={workspaceId} exts={exts} groups={groups} menus={menus} title={`${t('tset.flow.allMenus')} (${menus.length})`} openRequest={menuOpen} />
       </section>
     </div>
   );
@@ -228,6 +246,7 @@ function HoursNode({ settings, flow, env, open, kept }: { settings: SipSettings;
       onOpenScreen={() => pushTelSettings(FORM_SCHEDULE)}
       testId="tel-flow-hours"
       well
+      clamp={false}
     />
   );
 }
@@ -257,22 +276,45 @@ function EntryField({ workspaceId, settings, lists }: { workspaceId: string; set
   );
 }
 
-/** The line under the title: what happens to a call right now (or during working hours). */
+/**
+ * The line under the title: what happens to a call right now. With a schedule it is a leaf with a
+ * minute clock (useNow: one shared timer, asleep while the window is hidden); the production
+ * calendar is the server's — then «по графику» and a note that holidays follow the calendar.
+ */
 function Summary({ workspaceId, settings, flow }: { workspaceId: string; settings: SipSettings; flow: Flow }): ReactNode {
   if (!settings.inboundAvailable) return null;
   const s = settings.schedule;
-  let text: ReactNode;
-  if (!settings.inboundEnabled || !settings.inboundSaved) text = t('tset.flow.sum.off');
-  else {
-    // The production calendar is the server's: with it on, «now» is not claimed.
-    const closed = !!s?.enabled && !s.productionCalendarRu && !openAt(s, new Date());
-    const when = t(!s?.enabled ? 'tset.flow.sum.always' : s.productionCalendarRu ? 'tset.flow.sum.workTime' : closed ? 'tset.flow.sum.closed' : 'tset.flow.sum.open');
-    text = <Goes workspaceId={workspaceId} when={when} link={closed ? (flow.offHours ?? flow.entry) : flow.entry} />;
+  if (!settings.inboundEnabled || !settings.inboundSaved) return <SummaryLine>{t('tset.flow.sum.off')}</SummaryLine>;
+  if (!s?.enabled) {
+    return (
+      <SummaryLine>
+        <Goes workspaceId={workspaceId} when={t('tset.flow.sum.always')} link={flow.entry} />
+      </SummaryLine>
+    );
   }
+  return <SummaryNow workspaceId={workspaceId} schedule={s} flow={flow} />;
+}
+
+function SummaryNow({ workspaceId, schedule, flow }: { workspaceId: string; schedule: SipSchedule; flow: Flow }): ReactNode {
+  const now = useNow(60_000);
+  const calendar = schedule.productionCalendarRu;
+  const open = openAt(hoursOf(schedule), schedule.timeZone || DEFAULT_TZ, new Date(now));
+  const when = t(calendar ? (open ? 'tset.flow.sum.openCal' : 'tset.flow.sum.closedCal') : open ? 'tset.flow.sum.open' : 'tset.flow.sum.closed');
   return (
-    <p className="px-1 text-body text-muted" data-testid="tel-flow-summary">
-      {text}
-    </p>
+    <SummaryLine note={calendar ? t('tset.flow.sum.calNote') : null}>
+      <Goes workspaceId={workspaceId} when={when} link={open ? flow.entry : (flow.offHours ?? flow.entry)} />
+    </SummaryLine>
+  );
+}
+
+function SummaryLine({ children, note = null }: { children: ReactNode; note?: string | null }): ReactNode {
+  return (
+    <div className="flex flex-col gap-0.5 px-1">
+      <p className="text-body text-muted" data-testid="tel-flow-summary">
+        {children}
+      </p>
+      {note ? <p className="text-caption text-faint">{note}</p> : null}
+    </div>
   );
 }
 
