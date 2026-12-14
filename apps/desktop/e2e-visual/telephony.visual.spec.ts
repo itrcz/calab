@@ -11,8 +11,9 @@ import { checkpoint, login, settle } from './harness';
  * broken bar; the working hours, ADR-0138: two intervals on Monday, a Friday night shift, an
  * overlap refused; the main menu's tree: key 9 leading to a deleted menu, «Поддержка» with a
  * deleted fallback; «Все группы», «Все меню» — «Выходные» without a recording, «Загрузить запись»
- * in its row), «Запись звонков», «Хранение и лимиты», «Внутренние номера» (103 unassigned); the settings
- * window without «Телефония»; the internal number set from a profile (a taken one says whose).
+ * in its row), «Запись звонков», «Хранение и лимиты» (the numbers are in «Сотрудники» since CBF-314
+ * R5 — telephony-frame); the settings window without «Телефония»; the internal number set from a
+ * profile (a taken one says whose).
  * Fixture: mock-server seedSipExchange / seedSipSchedule. And the incoming phone call (ADR-0117
  * step 2): the sheet with the caller's number and the menu it came through; a group's fallback off
  * / on (ADR-0124); an exchange from scratch (a new menu with its greeting chosen in the form:
@@ -31,7 +32,7 @@ type Locator = import('@playwright/test').Locator;
 
 const DARK = (theme: string): boolean => theme === 'dark';
 
-type SetPage = 'connection' | 'inbound' | 'recording' | 'policy' | 'numbers';
+type SetPage = 'connection' | 'inbound' | 'recording' | 'policy';
 
 /** «Телефония → Настройки телефонии → <page>»: the rail's tile, the column's settings door (ADR-0193), then the page. */
 async function settingsPage(win: Page, page: SetPage): Promise<Locator> {
@@ -155,39 +156,11 @@ test('telephony-exchange', async ({ open, win, mock, shot, theme }) => {
   await checkpoint(shot, 'telephony-ivr');
 
   // «Подключение»: the provider form and the test; the column in its settings mode — four pages
-  // and «Внутренние номера» until CBF-314 R5, the connection's dot green.
+  // («Внутренние номера» moved to «Сотрудники», CBF-314 R5), the connection's dot green.
   page = await settingsPage(win, 'connection');
   await expect(page.getByTestId('sip-form')).toBeVisible();
-  await expect(win.getByTestId('tel-nav').locator('[data-testid^="tel-nav-set-"]')).toHaveCount(5);
+  await expect(win.getByTestId('tel-nav').locator('[data-testid^="tel-nav-set-"]')).toHaveCount(4);
   await checkpoint(shot, 'telephony-settings');
-
-  page = await settingsPage(win, 'numbers');
-  await expect(page.getByTestId('sip-ext-row')).toHaveCount(4);
-  // ADR-0129: 101 (Борис) is closed to external callers — «без внешних» in its row and the switch on in its form.
-  await expect(page.getByTestId('sip-ext-row').filter({ hasText: 'Борис' }).getByTestId('sip-ext-no-external')).toHaveText('без внешних');
-  await checkpoint(shot, 'telephony-numbers');
-  await page.getByTestId('sip-ext-row').filter({ hasText: 'Борис' }).getByRole('button', { name: 'Изменить' }).click();
-  const noExternal = page.getByTestId('sip-ext-no-external-switch');
-  await expect(noExternal.getByRole('switch', { name: 'Не принимать внешние звонки по добавочному' })).toHaveAttribute('aria-checked', 'true');
-  await checkpoint(shot, 'telephony-number-no-external');
-  await page.getByTestId('sip-ext-form').getByRole('button', { name: 'Отмена' }).click();
-
-  // A new number: the member picker without guests and members who have one.
-  await page.getByTestId('sip-ext-add').click();
-  await page.getByTestId('sip-ext-number').fill('105');
-  await page.getByTestId('sip-ext-member').click();
-  await expect(win.getByTestId('sip-ext-picker')).toBeVisible();
-  await checkpoint(shot, 'telephony-number-picker');
-  await win.keyboard.press('Escape');
-  await page.getByTestId('sip-ext-number').fill('101');
-  await page.getByTestId('sip-ext-description').fill('Касса');
-  // A taken number: the server's 409 under the field (Григорий is the one member without a number).
-  await page.getByTestId('sip-ext-member').click();
-  await win.getByTestId('sip-ext-picker').getByRole('option').first().click();
-  await page.getByTestId('sip-ext-save').click();
-  await expect(page.getByTestId('sip-ext-error')).toHaveText('Этот номер уже занят');
-  await checkpoint(shot, 'telephony-number-form');
-  await page.getByRole('button', { name: 'Отмена' }).click();
 
   // ① «Номер компании» → «Изменить»: the inbound form (ADR-0121) in its card over a registration at
   // the provider — the mode, the state line (registered until …, the masked contact) with the
@@ -276,10 +249,12 @@ test('telephony-menu', async ({ open, win, mock, shot, theme }) => {
   // An exchange set up from scratch: a group has nobody to add until people get numbers.
   await open();
   mock.seedSipExchange(true);
-  let page = await settingsPage(win, 'numbers');
-  await expect(page.getByTestId('sip-ext-empty')).toBeVisible();
+  // Nobody has a number: «Сотрудники» says so to the administrator (CBF-314 R5).
+  await win.getByTestId('section-telephony').click();
+  await win.getByTestId('tel-nav-people').click();
+  await expect(win.getByTestId('tel-people-hint')).toBeVisible();
   // «Группы» and «Автоответ» are the lists under «Входящие звонки» now (CBF-314 R4).
-  page = await settingsPage(win, 'inbound');
+  let page = await settingsPage(win, 'inbound');
   await page.getByTestId('sip-group-add').click();
   await expect(page.getByTestId('sip-group-form')).toContainText('сначала дайте сотрудникам или ботам номера');
   await page.getByTestId('sip-group-form').scrollIntoViewIfNeeded();
@@ -587,7 +562,10 @@ test('telephony-section', async ({ open, win, mock, shot, theme }) => {
 // «Сотрудники» · «Контакты», the settings door with its state; the field's matches in three groups
 // («102»: Вера by her internal number first, a contact whose number has it — no trunk row for a
 // short number), the keypad popover beside the column, a refused call's line under the field; «Сотрудники» (me first, number pills, states; a search with
-// nothing found); Вера without PLACE_CALLS — the number row is off. Light: the field and the list.
+// nothing found); the administrator's numbers (CBF-314 R5: the row's number menu, a taken number
+// in Григорий's row, «Раздать номера…» — the preview, the run with 105 taken meanwhile —, «Номера
+// без сотрудника и боты» with a bot's number); Вера without PLACE_CALLS — the number row is off.
+// Light: the field, the list and the bulk preview.
 test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
   await open();
   mock.seedSipExchange();
@@ -672,7 +650,68 @@ test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
   await expect(people.getByTestId('tel-person').first()).toHaveAttribute('data-self', 'true');
   await expect(people.getByTestId('tel-person').filter({ hasText: 'Борис' }).getByTestId('tel-person-ext')).toHaveText('101');
   await checkpoint(shot, 'telephony-people');
-  if (!DARK(theme)) return;
+
+  // CBF-314 R5 — the administrator's numbers in «Сотрудники». Dark: the row's number menu; Григорий
+  // (no number) gets 101 in his row — Борис has it, the row says so.
+  const row = (name: string): Locator => people.getByTestId('tel-person').filter({ hasText: name });
+  if (DARK(theme)) {
+    await row('Борис').hover();
+    await row('Борис').getByTestId('tel-person-more').click();
+    const menu = win.getByTestId('tel-person-number-menu');
+    await expect(menu.getByTestId('tel-person-num-noMenu')).toHaveAttribute('data-state', 'checked');
+    await expect(menu.getByTestId('tel-person-num-unassign')).toHaveText('Снять номер');
+    await checkpoint(shot, 'telephony-people-admin');
+    await win.keyboard.press('Escape');
+    await row('Григорий').getByTestId('tel-person-ext').click();
+    const input = row('Григорий').getByTestId('tel-person-ext-input');
+    await expect(input).toBeFocused();
+    await input.fill('101');
+    await win.keyboard.press('Enter');
+    await expect(row('Григорий').getByTestId('tel-person-ext-error')).toHaveText('Номер 101 уже у: Борис Петров');
+    await expect(people.getByTestId('tel-person-ext-input')).toHaveCount(1);
+    await checkpoint(shot, 'telephony-people-edit-conflict');
+    await win.keyboard.press('Escape');
+    await expect(people.getByTestId('tel-person-ext-input')).toHaveCount(0);
+  }
+  // Another administrator took 101 and 102 away: three people without a number — «Раздать номера…»
+  // plans 104, 105, 106 (100–103 taken), nothing sent yet.
+  mock.setSipNumber('101', '');
+  mock.setSipNumber('102', '');
+  await expect(row('Вера').getByTestId('tel-person-ext')).toHaveText('＋ номер');
+  await people.getByTestId('tel-people-bulk').click();
+  const bulk = win.getByTestId('tel-bulk');
+  await expect(bulk).toHaveAttribute('data-phase', 'preview');
+  await expect(bulk.getByTestId('tel-bulk-start')).toHaveValue('104');
+  await expect(bulk.getByTestId('tel-bulk-number')).toHaveCount(3);
+  await expect(win.getByTestId('tel-bulk-apply')).toHaveText('Назначить 3 номера');
+  await checkpoint(shot, 'telephony-people-bulk-preview');
+  if (!DARK(theme)) {
+    await win.keyboard.press('Escape');
+    return;
+  }
+  // 105 is taken meanwhile: its row says «уже занят», the others are given; «Повторить для 1».
+  mock.setSipNumber('105', '');
+  // For the spare block below: «Погода» joins with 200 (the run's refresh reads it).
+  mock.seedBots();
+  mock.setSipNumber('200', IDS.bots.weather, 'Прогноз');
+  await win.getByTestId('tel-bulk-apply').click();
+  await expect(bulk).toHaveAttribute('data-phase', 'done', { timeout: 10_000 });
+  await expect(bulk.getByTestId('tel-bulk-summary')).toHaveText('Назначено 2, пропущено 1');
+  await expect(bulk.locator('[data-testid="tel-bulk-row"][data-state="failed"]').getByTestId('tel-bulk-status')).toHaveText('уже занят');
+  await expect(win.getByTestId('tel-bulk-retry')).toHaveText('Повторить для 1');
+  await checkpoint(shot, 'telephony-people-bulk-result');
+  await win.getByTestId('tel-bulk-done').click();
+  await expect(bulk).toHaveCount(0);
+  // «Номера без сотрудника и боты» at the list's foot: 101 102 103 105 unassigned, «Погода» on 200.
+  const spare = people.getByTestId('tel-spare');
+  await expect(async () => {
+    await people.locator('[data-virtuoso-scroller]').evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(spare.getByTestId('tel-spare-row')).toHaveCount(5, { timeout: 1000 });
+  }).toPass();
+  await spare.scrollIntoViewIfNeeded();
+  await checkpoint(shot, 'telephony-people-spare');
+  await people.locator('[data-virtuoso-scroller]').evaluate((el) => el.scrollTo(0, 0));
+
   await people.getByTestId('tel-people-search').fill('Щ');
   await expect(people.getByTestId('tel-people-empty')).toContainText('Никого не найдено');
   await checkpoint(shot, 'telephony-people-search-empty');

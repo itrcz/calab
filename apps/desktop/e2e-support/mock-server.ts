@@ -926,6 +926,13 @@ export interface MockServer {
    */
   seedSipExchange(empty?: boolean): void;
   /**
+   * CBF-314 R5: an internal number of «Команда Calab» as another administrator would set it (after
+   * seedSipExchange): an existing `number` goes to `userId` ('' — unassigned, it stays in the
+   * station); a new one is created for `userId` (a person, a bot) or unassigned. Members follow
+   * (WORKSPACE_MEMBER_UPDATE); the numbers list is what the next GET returns.
+   */
+  setSipNumber(number: string, userId: string, description?: string): void;
+  /**
    * ADR-0121: inbound calls of «Команда Calab» over a registration at the provider (call it after
    * seedSipExchange), to the group «Отдел продаж»: `registered` (until now + 10 min, the masked
    * contact) or `failed` (the provider refused the password).
@@ -1204,6 +1211,7 @@ export async function startMockServer(opts: MockServerOptions = {}): Promise<Moc
     setSipCallStatus: (id, status, reason) => impl.setSipCallStatus(id, status, reason),
     liveSipCallOf: (roomId) => impl.liveSipCallOf(roomId),
     seedSipExchange: (empty) => impl.seedSipExchange(empty),
+    setSipNumber: (number, userId, description) => impl.setSipNumber(number, userId, description),
     setSipRegistration: (st) => impl.setSipRegistration(st),
     seedSipSchedule: () => impl.seedSipSchedule(),
     holdSipPrompt: () => impl.holdSipPrompt(),
@@ -7330,6 +7338,16 @@ class MockImpl {
     // «Ночной режим» goes: «Поддержка» falls back to nothing, key 9 of the main menu is missing.
     pbxDeleteMenu(p, night.id);
     pbxCreateMenu(p, wsId, nextId(this.state, 'file'), IDS.users.anna, at, create(CreateSipIvrMenuRequestSchema, { name: 'Выходные' }));
+    this.syncExtensions(wsId);
+  }
+
+  setSipNumber(number: string, userId: string, description = ''): void {
+    const wsId = IDS.workspaces.main;
+    const p = this.pbxOf(wsId);
+    const m = this.pbxMembers(wsId);
+    const old = p.exts.find((e) => e.number === number);
+    if (old) pbxUpdateExtension(p, m, old.id, create(UpdateSipExtensionRequestSchema, { userId }));
+    else pbxCreateExtension(p, m, wsId, nextId(this.state, 'file'), tick(this.state), create(CreateSipExtensionRequestSchema, { number, userId, description }));
     this.syncExtensions(wsId);
   }
 

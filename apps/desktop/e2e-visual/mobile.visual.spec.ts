@@ -3424,7 +3424,9 @@ test('m-telephony-recents', async ({ page }) => {
  * ADR-0137 §7 (T5): the station's settings on a phone — no tables, a drill-down list. The admin
  * before anything is connected (the empty state, the connection form with a field error); then ⚙ →
  * the list with values, «Входящие» over a registration (registered, then refused) with the entry
- * point's target card, the numbers and a number's form (sticky «Сохранить» above the keyboard), a
+ * point's target card; «Сотрудники» of the administrator (CBF-314 R5: the row's number items,
+ * «Раздать номера…», «Номера без сотрудника и боты» and a number's form — sticky «Сохранить» above
+ * the keyboard); a
  * group with its order handles, the menus and a menu's 3×4 keys with the action card and its
  * second level, the greeting and the notice rows, recording, retention and limits, the working
  * hours (two intervals on Monday, a Friday night shift) and their off-hours action; a profile's
@@ -3466,9 +3468,8 @@ test('m-telephony', async ({ page }) => {
   await checkpoint(page, 'm-tel-root-admin');
   await root.getByTestId('tel-settings-open').tap();
   const list = page.getByTestId('tset-list');
-  // CBF-314 R4: four pages (and «Внутренние номера» until R5); the hours under «Входящие звонки».
-  await expect(list.locator('[data-testid^="tset-row-"]')).toHaveCount(5);
-  await expect(list.getByTestId('tset-row-numbers')).toContainText('4');
+  // CBF-314 R4: four pages (the numbers are in «Сотрудники» since R5); the hours under «Входящие звонки».
+  await expect(list.locator('[data-testid^="tset-row-"]')).toHaveCount(4);
   await expect(list.getByTestId('tset-row-inbound')).toContainText('РФ календарь → Выходные');
   await checkpoint(page, 'm-tel-settings');
   const row = async (id: string): Promise<void> => {
@@ -3519,15 +3520,33 @@ test('m-telephony', async ({ page }) => {
   await page.getByTestId('phone-back').tap();
   await page.getByTestId('phone-back').tap();
 
-  // «Внутренние номера»: rows 56 px → a number's form; the field focused with the keyboard up —
+  // CBF-314 R5 — the numbers in «Сотрудники»: the row's long press has the administrator's number
+  // items; «⋯» → «Раздать номера…» (Григорий → 104, the same card as the desktop's) and «Номера без
+  // сотрудника и боты» (103 «Склад») → a number's form: the field focused with the keyboard up —
   // «Сохранить» stays right above it.
-  await row('numbers');
-  await expect(screen.getByTestId('sip-ext-row')).toHaveCount(4);
-  await checkpoint(page, 'm-telephony');
-  await screen.getByTestId('sip-ext-row').filter({ hasText: 'Борис' }).tap();
+  await page.getByTestId('phone-back').tap();
+  await root.getByTestId('tel-segment').getByRole('radio', { name: 'Сотрудники' }).tap();
+  const people = root.getByTestId('tel-person');
+  await longPress(people.filter({ hasText: 'Борис' }).getByTestId('tel-person-tap'));
+  await expect(page.getByTestId('tel-person-num-unassign')).toBeVisible();
+  await expectMenuCard(page, 'm-tel-people-admin', true);
+  await root.getByTestId('tel-people-more').tap();
+  await page.getByTestId('tel-people-menu-bulk').tap();
+  const bulk = page.getByTestId('tel-bulk');
+  await expect(bulk.getByTestId('tel-bulk-number')).toHaveValue('104');
+  await expectNoFieldFocus(page, 'bulk numbers');
+  await checkpoint(page, 'm-tel-people-bulk');
+  await page.keyboard.press('Escape');
+  await expect(bulk).toHaveCount(0);
+  await root.getByTestId('tel-people-more').tap();
+  await page.getByTestId('tel-people-menu-spare').tap();
+  await expect(screen).toHaveAttribute('data-page', 'spare');
+  await expect(screen.getByTestId('tel-spare-row')).toHaveCount(1);
+  await checkpoint(page, 'm-tel-spare');
+  await screen.getByTestId('tel-spare-row').tap();
   await expect(screen.getByTestId('sip-ext-form')).toBeVisible();
   await expectNoFieldFocus(page, 'number form');
-  await checkpoint(page, 'm-telephony-number-no-external');
+  await checkpoint(page, 'm-tel-spare-form');
   await screen.getByTestId('sip-ext-number').tap();
   await page.evaluate((h) => (window as unknown as KeyboardStub).__keyboard(h), 300);
   await expect(page.locator('html')).toHaveClass(/kb-open/);
@@ -3536,6 +3555,8 @@ test('m-telephony', async ({ page }) => {
   await page.evaluate(() => (window as unknown as KeyboardStub).__keyboard(null));
   await page.getByTestId('phone-back').tap();
   await page.getByTestId('phone-back').tap();
+  await root.getByTestId('tel-segment').getByRole('radio', { name: 'Звонки' }).tap();
+  await root.getByTestId('tel-settings-open').tap();
 
   // «Все группы» under the path: «Отдел продаж» — the members as rows with ×; «Изменить порядок» swaps them for handles.
   await row('inbound');
