@@ -16,10 +16,33 @@ import { useWikiUi } from './wikiUi';
  */
 
 /**
- * The pages of the section: «Недавние» now; «Контакты» and «Набор» arrive with T4, the station's
- * settings with T5 (features/telephony/pages.ts lists the ones this build has).
+ * The pages of the section (ADR-0193, CBF-314): «Звонки» (the journal), «Сейчас» (the live calls,
+ * MANAGE_INTEGRATIONS), «Сотрудники», «Контакты» and the settings mode of the column
+ * (features/telephony/pages.ts lists them).
  */
-export type TelPage = 'recents' | 'contacts' | 'dial' | 'settings';
+export type TelPage = 'calls' | 'now' | 'people' | 'contacts' | 'settings';
+
+const TEL_PAGE_IDS: readonly TelPage[] = ['calls', 'now', 'people', 'contacts', 'settings'];
+
+/**
+ * A page id as saved before ADR-0193 (a navigation history entry, the browser's history state —
+ * both survive reloads and releases) → today's: «Недавние» and the removed «Набор» are «Звонки»;
+ * anything unknown too.
+ */
+export function telPageOf(v: unknown): TelPage {
+  if (v === 'recents' || v === 'dial') return 'calls';
+  return TEL_PAGE_IDS.includes(v as TelPage) ? (v as TelPage) : 'calls';
+}
+
+/**
+ * The page shown for the chosen one (CBF-314 plan B1/B3, rights as they are): nothing connected —
+ * the settings; the settings and «Сейчас» — MANAGE_INTEGRATIONS only, else «Звонки».
+ */
+export function sectionPage(chosen: TelPage, connected: boolean, manage: boolean): TelPage {
+  if (!connected) return 'settings';
+  if ((chosen === 'settings' || chosen === 'now') && !manage) return 'calls';
+  return chosen;
+}
 
 /** «Все | Пропущенные» (desktop) / «Недавние | Пропущенные» (phone). */
 export type Segment = 'all' | 'missed';
@@ -43,7 +66,14 @@ interface TelephonyUiState {
   active: boolean;
   setActive: (on: boolean) => void;
   page: TelPage;
-  setPage: (p: TelPage) => void;
+  /** Takes any saved id (telPageOf): old «recents» / «dial» land on «Звонки». */
+  setPage: (p: string) => void;
+  /**
+   * A request to focus the column's «Позвонить» field (⌘K «Позвонить…», «Набрать» of an empty
+   * contacts search): `n` grows per request, `text` fills the field. Desktop only.
+   */
+  callFocus: { n: number; text: string };
+  focusCall: (text?: string) => void;
   filter: JournalFilter;
   setFilter: (patch: Partial<JournalFilter>) => void;
   resetFilter: () => void;
@@ -57,8 +87,14 @@ export const useTelephonyUi = create<TelephonyUiState>()(
     (set) => ({
       active: false,
       setActive: (active) => set((s) => (s.active === active ? s : active ? { active } : { active, detail: null })),
-      page: 'recents',
-      setPage: (page) => set((s) => (s.page === page ? s : { page })),
+      page: 'calls',
+      setPage: (p) =>
+        set((s) => {
+          const page = telPageOf(p);
+          return s.page === page ? s : { page };
+        }),
+      callFocus: { n: 0, text: '' },
+      focusCall: (text = '') => set((s) => ({ callFocus: { n: s.callFocus.n + 1, text } })),
       filter: DEFAULT_FILTER,
       setFilter: (patch) =>
         set((s) => {

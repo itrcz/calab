@@ -28,7 +28,7 @@ export function loadJournal(ws: string, f: JournalFilter, force = false): void {
   ctl?.abort();
   ctl = new AbortController();
   const my = ++seq;
-  useSipJournal.setState({ list: { key, ws, ids: [], cursor: '', status: 'loading', more: false } });
+  useSipJournal.setState({ list: { key, ws, ids: [], cursor: '', status: 'loading', more: false, filter: f } });
   api.sip
     .journalList(ws, { ...journalParams(f, Date.now()), limit: PAGE }, ctl.signal)
     .then((r) => {
@@ -36,7 +36,7 @@ export function loadJournal(ws: string, f: JournalFilter, force = false): void {
       const entries: Record<string, SipJournalEntry> = {};
       for (const e of r.entries) if (e.call?.id) entries[e.call.id] = e;
       // Only this list's entries are kept: the previous list's go with it.
-      useSipJournal.setState({ entries, list: { key, ws, ids: sortIds(Object.keys(entries), entries), cursor: r.nextCursor, status: 'ready', more: false } });
+      useSipJournal.setState({ entries, list: { key, ws, ids: sortIds(Object.keys(entries), entries), cursor: r.nextCursor, status: 'ready', more: false, filter: f } });
     })
     .catch((e: unknown) => {
       if (my !== seq || (e instanceof DOMException && e.name === 'AbortError')) return;
@@ -45,10 +45,11 @@ export function loadJournal(ws: string, f: JournalFilter, force = false): void {
     });
 }
 
-/** The next page of the open list (the end of the list scrolled into view). */
-export function loadMoreJournal(f: JournalFilter): void {
+/** The next page of the open list (the end of the list scrolled into view), with the filters it was loaded with. */
+export function loadMoreJournal(): void {
   const list = useSipJournal.getState().list;
   if (!list || list.status !== 'ready' || list.more || !list.cursor) return;
+  const f = list.filter ?? useTelephonyUi.getState().filter;
   const my = seq;
   useSipJournal.setState({ list: { ...list, more: true } });
   api.sip
@@ -80,7 +81,7 @@ export function onJournalEntry(entry: SipJournalEntry | undefined): void {
   const c = entry?.call;
   if (!entry || !c) return;
   const s = useSipJournal.getState();
-  const next = withEntry(s, entry, useTelephonyUi.getState().filter, myUserId(), Date.now());
+  const next = withEntry(s, entry, s.list?.filter ?? useTelephonyUi.getState().filter, myUserId(), Date.now());
   if (next !== s) useSipJournal.setState({ entries: next.entries, list: next.list });
   void queryClient.invalidateQueries({ queryKey: journalEntryKey(c.workspaceId, c.id), refetchType: 'active' });
 }

@@ -20,6 +20,11 @@ export interface JournalList {
   status: 'loading' | 'ready' | 'error';
   /** The next page is being read. */
   more: boolean;
+  /**
+   * The filters the list was loaded with (live events are matched against them): the journal's
+   * own, or «Сейчас»'s fixed ones (features/telephony/LivePage.tsx). Unset = the journal's.
+   */
+  filter?: JournalFilter;
 }
 
 interface SipJournalState {
