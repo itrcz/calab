@@ -48,6 +48,7 @@ func (s *Service) Observe(ctx context.Context, userID uuid.UUID, event *v1.Dispa
 		slog.WarnContext(bounded, "push routing intent unavailable")
 	}
 }
+
 // observeThreadReply records the addressed intents of a reply in a thread (ADR-0192 §5): only
 // the users of notify_user_ids, never the room, in one insert. A DM's event is observed once per
 // participant (userID): that participant only, if addressed. The key is the message's, as for

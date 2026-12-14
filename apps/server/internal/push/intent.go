@@ -33,6 +33,7 @@ func (s *Service) enqueueIntent(ctx context.Context, recipient *uuid.UUID, job s
 		return nil
 	})
 }
+
 // enqueueIntents records one message job for each recipient in one insert (ADR-0192 §5), under
 // the bound of enqueueIntent: all of them or none; an existing intent of the same key is kept.
 func (s *Service) enqueueIntents(ctx context.Context, recipients []uuid.UUID, job sqlc.PushDelivery) error {

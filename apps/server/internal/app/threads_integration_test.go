@@ -736,12 +736,27 @@ func TestThreadGateway(t *testing.T) {
 // TestThreadsDisabled: with THREADS_ENABLED off a reply is 422 THREADS_DISABLED, the thread page
 // 404, READY says threads_enabled false, and a page has no thread summaries.
 func TestThreadsDisabled(t *testing.T) {
-	o, _, ws, _ := setupTeam(t)
+	o, bob, ws, _ := setupTeam(t)
 	room := textRoom(t, o, ws.GetId(), uniq("off"), false)
 	root := sendRetry(t, o, room, "root")
-	threadReply(t, o, room, root.GetId(), "while on", false)
+	r := threadReply(t, bob, room, root.GetId(), "while on", false) // o follows it, unread
 	testApp.Threads.Store(false)
 	defer testApp.Threads.Store(true)
+	if ready := dialGW(t).identifyTab(o.token, "t12"); len(ready.GetThreadStates()) != 0 || ready.GetThreadStatesTruncated() {
+		t.Fatalf("READY thread states with threads off: %v", ready.GetThreadStates())
+	}
+	for _, c := range []struct {
+		method, path string
+		body         proto.Message
+	}{
+		{"GET", "/api/me/threads?workspace_id=" + ws.GetId(), nil},
+		{"PUT", "/api/rooms/" + room + "/threads/" + root.GetId() + "/read", &v1.UpdateThreadReadRequest{ReplyId: r.GetId()}},
+		{"PUT", "/api/rooms/" + room + "/threads/" + root.GetId() + "/subscription", &v1.UpdateThreadSubscriptionRequest{Subscribed: false}},
+	} {
+		if st := o.do(c.method, c.path, c.body, nil); st != 404 {
+			t.Fatalf("%s %s with threads off: %d", c.method, c.path, st)
+		}
+	}
 	if st, reason := threadReplyErr(t, o, room, &v1.CreateMessageRequest{Content: "x", ThreadRootId: root.GetId()}); st != 422 || reason != messages.ReasonThreadsDisabled {
 		t.Fatalf("reply with threads off: %d %q", st, reason)
 	}
