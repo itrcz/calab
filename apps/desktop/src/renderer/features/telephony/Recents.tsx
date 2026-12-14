@@ -181,8 +181,8 @@ const TableHeader = memo(function TableHeader({ layout }: { layout: JournalLayou
   return (
     <div className="mx-2 grid h-7 shrink-0 items-center border-b border-line px-2 text-caption font-medium text-muted" style={{ gridTemplateColumns: gridTemplate(layout) }} aria-hidden data-testid="tel-table-head">
       {journalColumns(layout).map((c) => (
-        <span key={c} className={cx('min-w-0 truncate', RIGHT_ALIGNED.has(c) && 'text-right', c === 'result' && 'pl-4', (c === 'dir' || c === 'call') && 'sr-only')}>
-          {t(HEADER_KEY[c])}
+        <span key={c} className={cx('min-w-0 truncate', RIGHT_ALIGNED.has(c) && 'text-right', c === 'result' && 'pl-4', c === 'wait' && 'pr-3')}>
+          {c === 'dir' || c === 'call' ? '' : t(HEADER_KEY[c])}
         </span>
       ))}
     </div>

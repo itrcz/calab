@@ -6,13 +6,14 @@ import { COLUMN_WIDTH, WHO_MIN, detailPlacement, gridTemplate, journalColumns, j
 import { resultOf } from './timeline';
 
 describe('journalLayout (CBF-314 C2 «Сужение»)', () => {
-  it('the full table from 760, without «Ждал» from 640, the two-line row below', () => {
+  it('the full table from 740, without «Ждал» from 620, the two-line row below', () => {
     expect(journalLayout(1100)).toBe('full');
-    expect(journalLayout(760)).toBe('full');
-    expect(journalLayout(759)).toBe('noWait');
-    expect(journalLayout(648)).toBe('noWait'); // a 960 window with the 240 column
-    expect(journalLayout(640)).toBe('noWait');
-    expect(journalLayout(639)).toBe('compact');
+    expect(journalLayout(752)).toBe('full'); // 1440 with the 256 column and the 360 detail
+    expect(journalLayout(740)).toBe('full');
+    expect(journalLayout(739)).toBe('noWait');
+    expect(journalLayout(632)).toBe('noWait'); // a 960 window with the default 256 column
+    expect(journalLayout(620)).toBe('noWait');
+    expect(journalLayout(619)).toBe('compact');
     expect(journalLayout(0)).toBe('compact');
   });
 
@@ -25,9 +26,9 @@ describe('journalLayout (CBF-314 C2 «Сужение»)', () => {
 
   it('the fixed columns leave «Кто» its minimum at each threshold (the row has 32 px of padding)', () => {
     const fixed = (l: 'full' | 'noWait'): number => journalColumns(l).reduce((n, c) => n + (c === 'who' ? 0 : COLUMN_WIDTH[c]), 0);
-    expect(760 - 32 - fixed('full')).toBeGreaterThanOrEqual(WHO_MIN);
-    expect(640 - 32 - fixed('noWait')).toBeGreaterThanOrEqual(WHO_MIN);
-    expect(gridTemplate('full')).toBe(`28px minmax(${WHO_MIN}px, 1fr) 150px 64px 52px 56px 116px 32px`);
+    expect(740 - 32 - fixed('full')).toBeGreaterThanOrEqual(WHO_MIN);
+    expect(620 - 32 - fixed('noWait')).toBeGreaterThanOrEqual(WHO_MIN);
+    expect(gridTemplate('full')).toBe(`28px minmax(${WHO_MIN}px, 1fr) 136px 64px 64px 56px 116px 32px`);
   });
 
   it('the detail: a column from a 1200 px window, the list’s place below (also at 960)', () => {

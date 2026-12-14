@@ -123,12 +123,12 @@ function TableRow({ e, ws, name, company, layout }: { e: SipJournalEntry; ws: st
           {at ? rowTime(at) : ''}
         </span>
         {layout === 'full' ? (
-          <span className="pointer-events-none relative text-right text-body tabular-nums text-muted" data-testid="tel-row-wait">
+          <span className="pointer-events-none relative pr-3 text-right text-body tabular-nums text-muted" data-testid="tel-row-wait">
             {e.waitMs > 0 ? dur(e.waitMs) : '—'}
           </span>
         ) : null}
         <span className="pointer-events-none relative text-right text-body tabular-nums" data-testid="tel-row-talk">
-          {live ? <LiveTimer since={at} /> : e.talkMs > 0 ? <span className="text-fg">{dur(e.talkMs)}</span> : <span className="text-muted">—</span>}
+          {live ? <LiveTimer since={at} className="text-body" /> : e.talkMs > 0 ? <span className="text-fg">{dur(e.talkMs)}</span> : <span className="text-muted">—</span>}
         </span>
         <span className={cx('pointer-events-none relative truncate pl-4 text-body', RESULT_TONE[result])} data-testid="tel-row-result">
           {resultLabel(result)}
@@ -166,7 +166,7 @@ function CompactRow({ e, ws, name, company }: { e: SipJournalEntry; ws: string; 
           </span>
         </span>
         <span className="pointer-events-none relative w-12 shrink-0 text-right text-body tabular-nums" data-testid="tel-row-talk">
-          {live ? <LiveTimer since={at} /> : e.talkMs > 0 ? dur(e.talkMs) : <span className="text-muted">—</span>}
+          {live ? <LiveTimer since={at} className="text-body" /> : e.talkMs > 0 ? dur(e.talkMs) : <span className="text-muted">—</span>}
         </span>
         <span className="pointer-events-none relative w-14 shrink-0 truncate text-right text-caption tabular-nums text-muted" data-testid="tel-row-time">
           {at ? rowTime(at) : ''}
@@ -313,7 +313,7 @@ function PhoneText({ e, ws, name, company }: { e: SipJournalEntry; ws: string; n
         <span className={cx('min-w-0 shrink truncate text-list font-semibold leading-5 tabular-nums', e.missed ? 'text-danger-text' : 'text-fg')} data-testid="tel-row-name">
           {name}
         </span>
-        {company ? <span className="min-w-0 flex-1 truncate text-caption text-muted">· {company}</span> : <span className="flex-1" />}
+        {company ? <span className="min-w-[48px] flex-1 truncate text-caption text-muted">· {company}</span> : <span className="flex-1" />}
         {live ? (
           <LiveTimer since={at} />
         ) : (
@@ -330,11 +330,11 @@ function PhoneText({ e, ws, name, company }: { e: SipJournalEntry; ws: string; n
 }
 
 /** How long a live call goes on: a leaf on the shared 1 s clock, no clock in a hidden window. */
-function LiveTimer({ since }: { since: number }): ReactNode {
+function LiveTimer({ since, className = 'text-caption' }: { since: number; className?: string }): ReactNode {
   const visible = usePageVisible();
   const now = useNow(visible ? 1000 : 0);
   return (
-    <span className="pointer-events-none shrink-0 text-caption tabular-nums text-[var(--color-green-text)]" data-testid="tel-row-timer">
+    <span className={cx('pointer-events-none shrink-0 tabular-nums text-[var(--color-green-text)]', className)} data-testid="tel-row-timer">
       {since ? formatDuration(Math.max(0, now - since)) : ''}
     </span>
   );

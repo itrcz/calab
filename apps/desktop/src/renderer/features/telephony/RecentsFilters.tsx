@@ -16,7 +16,7 @@ import { JOURNAL_BAR_SEARCH_MIN } from './journalColumns';
 /*
  * The filters of «Звонки» (ADR-0137 §6–§7, CBF-314 C2). Desktop — one bar: the chips «Все ·
  * Пропущенные · Входящие · Исходящие» (one of them), then the set employee / period as chips with ×;
- * on the right «Мои | Все звонки» (VIEW_JOURNALS), the search pill (under 720 px of the bar — its
+ * on the right «Мои | Все звонки» (VIEW_JOURNALS), the search pill (under 820 px of the bar — its
  * icon, the field opens on a click or «/») and «⋯»: «Сотрудник…» (VIEW_JOURNALS), «Период»,
  * «Сбросить фильтры». Phone — a strip under the list (PhoneTelephony): «Все» · «Пропущенные» ·
  * «Мои ▾» (VIEW_JOURNALS) · the funnel (a centred card: direction, period), the set ones as chips
@@ -65,7 +65,7 @@ function Pill({ on, phone, onClick, children, testId, label, role, remove = fals
       }}
       className={cx(
         'flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full font-medium transition-colors duration-[var(--motion-fast)]',
-        phone ? 'tap-hit h-9 px-3.5 text-control' : 'h-7 px-3 text-control',
+        phone ? 'tap-hit h-9 px-3 text-control' : 'h-7 px-2.5 text-control',
         remove && (phone ? 'max-w-[220px] pr-2' : 'max-w-[200px] pr-1.5'),
         on ? 'bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] text-accent-text' : 'bg-hover text-fg hover:bg-[var(--color-fill)]',
       )}
@@ -119,8 +119,8 @@ export function DesktopFilters({ ws }: { ws: string }): ReactNode {
 
   return (
     <div ref={box} className="flex min-w-0 flex-1 items-center gap-2 px-3" data-testid="tel-filters">
-      <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-        <div role="radiogroup" aria-label={t('tel.seg.label')} className="flex shrink-0 items-center gap-1.5" data-testid="tel-kinds">
+      <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        <div role="radiogroup" aria-label={t('tel.seg.label')} className="flex shrink-0 items-center gap-1" data-testid="tel-kinds">
           {KINDS.map((k) => (
             <Pill key={k} role="radio" on={kind === k} phone={false} onClick={() => setFilter(KIND_PATCH[k])} testId={`tel-chip-kind-${k}`}>
               {kindLabel(k)}
@@ -290,20 +290,18 @@ export function SearchField({ className, phone = false, trailing, inputRef, onBl
 const phoneChips = (f: JournalFilter): Array<'direction' | 'period'> => activeChips(f).filter((c): c is 'direction' | 'period' => c !== 'scope');
 
 /**
- * The phone's chips of «Звонки» (CBF-314 C2 «Телефон»), one row that scrolls sideways: «Все» ·
- * «Пропущенные» (one of them; no count — the journal on screen marks the missed calls seen, the
- * tab's badge carries it, ADR-0193) · «Мои ▾» (VIEW_JOURNALS: Мои / Все звонки / Сотрудник…) · the
- * funnel (the card) · the set direction and period with ×.
+ * The phone's chips of «Звонки» (CBF-314 C2 «Телефон») in the strip under the list, scrolling
+ * sideways when they do not fit: «Все» · «Пропущенные» (one of them; no count — the journal on
+ * screen marks the missed calls seen, the tab's badge carries it, ADR-0193) · «Мои ▾»
+ * (VIEW_JOURNALS: Мои / Все звонки / Сотрудник…). The funnel stays fixed beside them (FilterButton).
  */
-export function PhoneCallsChips({ ws, onFilters }: { ws: string; onFilters: () => void }): ReactNode {
+export function PhoneCallsChips({ ws }: { ws: string }): ReactNode {
   useLocale();
   const segment = useTelephonyUi((s) => s.filter.segment);
-  const f = useTelephonyUi((s) => s.filter);
   const all = useMayReadAll(ws);
-  const set = phoneChips(f);
   return (
-    <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1 pl-3 pr-1" data-testid="tel-chips-row">
-      <div role="radiogroup" aria-label={t('tel.seg.label')} className="flex shrink-0 items-center gap-2">
+    <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1.5 pl-3 pr-1" data-testid="tel-chips-row">
+      <div role="radiogroup" aria-label={t('tel.seg.label')} className="flex shrink-0 items-center gap-1.5">
         <Pill role="radio" phone on={segment === 'all'} onClick={() => setFilter({ segment: 'all' })} testId="tel-chip-seg-all">
           {t('tel.seg.all')}
         </Pill>
@@ -312,19 +310,29 @@ export function PhoneCallsChips({ ws, onFilters }: { ws: string; onFilters: () =
         </Pill>
       </div>
       {all ? <PhoneScopeChip ws={ws} /> : null}
-      <FilterButton onOpen={onFilters} />
-      {set.length ? (
-        <ul className="flex shrink-0 items-center gap-2" aria-label={t('tel.filters')} data-testid="tel-chips">
-          {set.map((c) => (
-            <li key={c} className="flex shrink-0">
-              <Pill on remove phone onClick={() => setFilter(c === 'direction' ? { direction: 'all' } : { period: 'any' })} label={t('tel.chip.remove', { name: c === 'direction' ? dirLabel(f.direction) : periodLabel(f.period) })} testId={`tel-chip-${c}`}>
-                {c === 'direction' ? dirLabel(f.direction) : periodLabel(f.period)}
-              </Pill>
-            </li>
-          ))}
-        </ul>
-      ) : null}
     </div>
+  );
+}
+
+/**
+ * The set direction and period as chips with × over the journal (outside its scroller): always seen,
+ * never pushed out of a strip that scrolls sideways.
+ */
+export function PhoneSetChips(): ReactNode {
+  useLocale();
+  const f = useTelephonyUi((s) => s.filter);
+  const set = phoneChips(f);
+  if (!set.length) return null;
+  return (
+    <ul className="scrollbar-none flex shrink-0 gap-2 overflow-x-auto px-3 pb-2" aria-label={t('tel.filters')} data-testid="tel-chips">
+      {set.map((c) => (
+        <li key={c} className="flex shrink-0">
+          <Pill on remove phone onClick={() => setFilter(c === 'direction' ? { direction: 'all' } : { period: 'any' })} label={t('tel.chip.remove', { name: c === 'direction' ? dirLabel(f.direction) : periodLabel(f.period) })} testId={`tel-chip-${c}`}>
+            {c === 'direction' ? dirLabel(f.direction) : periodLabel(f.period)}
+          </Pill>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -9,18 +9,24 @@
 export type JournalColumn = 'dir' | 'who' | 'employee' | 'when' | 'wait' | 'talk' | 'result' | 'call';
 
 /**
- * full — every column; noWait — «Ждал» goes into the detail (the centre < 760); compact — the
- * two-line row of 52 px (the centre < 640): «Кто» over «Итог · Сотрудник», on the right
+ * full — every column; noWait — «Ждал» goes into the detail (the centre < 740); compact — the
+ * two-line row of 52 px (the centre < 620): «Кто» over «Итог · Сотрудник», on the right
  * «Разговор», «Когда» and the handset.
  */
 export type JournalLayout = 'full' | 'noWait' | 'compact';
 
-/** The centre's width from which «Ждал» shows. */
-export const JOURNAL_FULL_MIN = 760;
-/** The centre's width from which the journal is a table (narrower — the two-line row). */
-export const JOURNAL_TABLE_MIN = 640;
+/**
+ * The centre's width from which «Ждал» shows. 740, not the plan's 760: a 1440 window with the
+ * default 256 px column and the 360 px detail leaves the centre 752 — the full table there.
+ */
+export const JOURNAL_FULL_MIN = 740;
+/**
+ * The centre's width from which the journal is a table (narrower — the two-line row). 620, not the
+ * plan's 640: a 960 window with the default 256 px column leaves the centre 632 px — the table there.
+ */
+export const JOURNAL_TABLE_MIN = 620;
 /** The bar's width under which the search pill folds into its icon (the chips keep their room). */
-export const JOURNAL_BAR_SEARCH_MIN = 720;
+export const JOURNAL_BAR_SEARCH_MIN = 820;
 /**
  * The window's width from which the call's / contact's detail is a column beside the list (the
  * rule of the members column, stores/ui.ts MEMBERS_COLUMN_MIN); narrower, it takes the list's place.
@@ -38,19 +44,19 @@ export const detailPlacement = (windowWidth: number): 'column' | 'replace' => (w
 
 /**
  * Widths in px, the cells' own padding included (the grid has no gaps: the header and the rows share
- * it exactly); «who» is flexible. 160, not 180: at the 640 threshold of a 960 window with a 240
- * column the rest leaves «who» 162 px.
+ * it exactly); «who» is flexible. 150 and the employee 136 (the plan: 180 and 150): at the 620
+ * threshold the rest leaves «who» 156 px, in a 960 window (632) 168.
  */
 export const COLUMN_WIDTH: Readonly<Record<Exclude<JournalColumn, 'who'>, number>> = {
   dir: 28,
-  employee: 150,
+  employee: 136,
   when: 64,
-  wait: 52,
+  wait: 64, // 52 of figures + pr-3, so «Ждал» does not run into «Разговор»
   talk: 56,
   result: 116,
   call: 32,
 };
-export const WHO_MIN = 160;
+export const WHO_MIN = 150;
 
 const FULL: readonly JournalColumn[] = ['dir', 'who', 'employee', 'when', 'wait', 'talk', 'result', 'call'];
 const NO_WAIT: readonly JournalColumn[] = FULL.filter((c) => c !== 'wait');
