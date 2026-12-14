@@ -2668,3 +2668,14 @@ Expected: the task / board / room / wiki / Disk / meeting opens in the app (anot
 8. Телефон: долгое нажатие → «Ответить в треде» → экран треда, «Назад» возвращает в чат.
 9. Без флага (`threads_enabled=false`): ни полос, ни пунктов, ни кнопки.
 10. Автотесты: `pnpm -F @calaba/desktop exec vitest run src/renderer/stores/threads.test.ts src/renderer/features/chat/threads.renders.test.tsx`.
+
+## Треды сообщений: боты, MCP, «Удалить чат» (ADR-0192, CBF-258 S6)
+1. Сервер с `THREADS_ENABLED=true` (`make dev-server` — по умолчанию). Бот с вебхуком (`PUT /api/bots/me/webhook`) и сессией шлюза в публичной комнате.
+2. Человек отвечает в треде чужого корня без упоминания бота — бот не получает ничего (ни шлюз, ни вебхук).
+3. Ответ с `<@id бота>` — бот получает `threadMessageCreate` с `subscribed: true`, без `notifyUserIds`; следующий ответ в этом треде приходит без упоминания.
+4. Ответ `/ping@<бот> x` в другом треде — у бота `message.command`, у автора корня то же событие без `command`. Бот отвечает `POST …/messages {threadRootId}` — свой ответ ему не приходит, автор корня видит его в треде.
+5. Приватная комната без бота: упоминание и команда в треде — боту ничего, `GET …/threads/{root}` боту 404.
+6. MCP (`tools/list`): у `read` и `send_message` есть `thread`, `also_to_room`; `read {room, thread}` — корень и ответы; `send_message {room, thread, also_to_room: true}` — ответ и в ленте; `open_link …/m/<room>/<root>?thread=<reply>` — `kind: "thread"`.
+7. ЛС: A пишет корень, B отвечает в тред; A делает «Удалить чат»; B отвечает в тот же тред — ответ приходит A в ленту ЛС с уведомлением (`threadBroadcast: true`).
+8. `THREADS_ENABLED=false`: в `tools/list` нет `thread`/`also_to_room`, события ботов прежние.
+9. Автотесты: `go test -tags integration ./internal/app -run 'TestThreadBot|TestThreadDMCleared|TestThreadMCPTools'`, `go test ./internal/bots ./internal/mcp -run 'Thread'`, `pnpm -F @calaba/bot-sdk test`.
