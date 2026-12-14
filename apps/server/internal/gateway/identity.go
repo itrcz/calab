@@ -343,6 +343,11 @@ var eventScope = map[protoreflect.Name]bool{
 	// The documents of a project changed (CBF-293): workspace channel; routed by routeBoards to
 	// the board's viewers, rows filtered per recipient by WIKI_VIEW.
 	"board_project_documents_update": true,
+	// Message threads (ADR-0192): room events like message_*; routed by routeThreadMessage /
+	// toViewers in the room's workspace, or the user channels of a DM. thread_state_update is
+	// the caller's own state of a thread, attributed by its room like dm_state_update's DM.
+	"thread_update": true, "thread_message_create": true, "thread_message_update": true,
+	"thread_message_delete": true, "thread_state_update": true,
 }
 
 // knownScopedEvent: the variant is explicitly classified as workspace-scoped; an absent

@@ -42,7 +42,9 @@ SELECT EXISTS (
 -- dm_state (item 51): archived_at, and cleared_before — the preview and the unread count start
 -- after it (the DM stays listed; the client hides a cleared DM without newer messages).
 -- peer_read_message_id: the peer's seen marker for read receipts (docs/09 #92, ADR-0140; a
--- primary-key probe; NULL for a bot peer or before the peer saw anything).
+-- primary-key probe; NULL for a bot peer or before the peer saw anything). The newest message is
+-- read in the row-comparison shape of ListMessagesBefore: a generic plan otherwise walked
+-- messages_pkey backwards through every newer message of other rooms (and threads).
 SELECT r.id AS room_id, r.created_at AS room_created_at,
        sqlc.embed(u),
        rs.last_read_message_id,
@@ -73,9 +75,10 @@ LEFT JOIN LATERAL (
            (SELECT count(*) FROM message_attachments ma WHERE ma.message_id = m.id) AS attachments,
            (SELECT st.emoji FROM stickers st WHERE st.id = m.sticker_id) AS sticker_emoji
     FROM messages m
-    WHERE m.room_id = r.id AND m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast)
-      AND m.id > coalesce(ds.cleared_before, '00000000-0000-0000-0000-000000000000'::uuid)
-    ORDER BY m.id DESC
+    WHERE m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast)
+      AND (m.room_id, m.id) > (r.id, coalesce(ds.cleared_before, '00000000-0000-0000-0000-000000000000'::uuid))
+      AND (m.room_id, m.id) <= (r.id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+    ORDER BY m.room_id DESC, m.id DESC
     LIMIT 1
 ) lm ON true
 WHERE me.user_id = sqlc.arg('user_id')

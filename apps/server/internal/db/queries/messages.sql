@@ -203,7 +203,8 @@ FROM (
 -- name: LastMessages :many
 -- Newest live message of the feed (ADR-0192) per room with its list preview (ADR-0073 §5; the
 -- same fields and 200-character cut as ListDMs): one backwards probe of messages_feed_idx per
--- room (LATERAL … LIMIT 1),
+-- room (LATERAL … LIMIT 1; the row-comparison shape of ListMessagesBefore keeps a generic plan off
+-- messages_pkey),
 -- independent of history size, plus a primary-key probe for the attachment count and the
 -- sticker. Rooms without live messages have no row. system_payload: a system message's card
 -- (DmLastMessage.system, ADR-0092), NULL for a user's message.
@@ -215,8 +216,10 @@ SELECT r.id::uuid AS room_id, lm.id, lm.created_at, lm.author_id,
 FROM unnest(sqlc.arg('room_ids')::uuid[]) AS r(id)
 CROSS JOIN LATERAL (
     SELECT m.id, m.created_at, m.author_id, m.content, m.sticker_id, m.kind, m.payload FROM messages m
-    WHERE m.room_id = r.id AND m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast)
-    ORDER BY m.id DESC
+    WHERE m.deleted_at IS NULL AND (m.thread_root_id IS NULL OR m.thread_broadcast)
+      AND (m.room_id, m.id) <= (r.id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+      AND (m.room_id, m.id) > (r.id, '00000000-0000-0000-0000-000000000000'::uuid)
+    ORDER BY m.room_id DESC, m.id DESC
     LIMIT 1
 ) lm;
 
