@@ -1,10 +1,35 @@
 package config
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
 )
+
+// THREADS_ENABLED (ADR-0192) is on unless switched off explicitly (owner decision 14.12.2026).
+func TestThreadsEnabledDefault(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x@localhost/x")
+	t.Setenv("REDIS_URL", "redis://localhost:6379/0")
+	t.Setenv("JWT_SECRET", "0123456789abcdef0123456789abcdef")
+	for _, tc := range []struct {
+		val   string
+		unset bool
+		want  bool
+	}{{unset: true, want: true}, {val: "true", want: true}, {val: "false"}, {val: "0"}} {
+		t.Setenv("THREADS_ENABLED", tc.val) // registers the restore
+		if tc.unset {
+			os.Unsetenv("THREADS_ENABLED")
+		}
+		c, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.ThreadsEnabled != tc.want {
+			t.Errorf("THREADS_ENABLED=%q unset=%v: ThreadsEnabled = %v, want %v", tc.val, tc.unset, c.ThreadsEnabled, tc.want)
+		}
+	}
+}
 
 func TestAllowedOrigins(t *testing.T) {
 	c := &Config{PublicAppURL: "https://App.Example.com/", PublicAppURLAlt: "https://app.example.ru:8443/x"}

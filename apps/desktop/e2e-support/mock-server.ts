@@ -784,8 +784,8 @@ export interface MockServerOptions {
   /** Request log sink (default: silent). */
   log?: (line: string) => void;
   /**
-   * READY.threads_enabled (ADR-0192) after every reset: off by default — as prod until the flag is
-   * enabled, so screens without threads keep their baselines; dev-mock turns it on, a visual test
+   * READY.threads_enabled (ADR-0192) after every reset: off by default in the mock (the server default is on,
+   * ADR-0192), so screens without threads keep their baselines; dev-mock turns it on, a visual test
    * with threads calls `setThreads(true)` (Seed.threads).
    */
   threads?: boolean;

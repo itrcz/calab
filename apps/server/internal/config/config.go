@@ -239,10 +239,10 @@ type Config struct {
 	// transcripts (ADR-0169). Off: HELLO does not advertise RECORDING_SPEECH (clients stop
 	// sending it), such frames are ignored, transcripts keep speaker numbers.
 	RecordingSpeakerNames string `env:"RECORDING_SPEAKER_NAMES" envDefault:"on"`
-	// THREADS_ENABLED: message threads (ADR-0192), off by default until the client with threads
-	// is out. Off: a reply (thread_root_id) is 422 THREADS_DISABLED, the thread routes are 404,
-	// Ready.threads_enabled is false. The schema is there either way.
-	ThreadsEnabled bool `env:"THREADS_ENABLED"`
+	// THREADS_ENABLED: message threads (ADR-0192), on by default (owner decision 14.12.2026);
+	// THREADS_ENABLED=false turns them off. Off: a reply (thread_root_id) is 422 THREADS_DISABLED,
+	// the thread routes are 404, Ready.threads_enabled is false. The schema is there either way.
+	ThreadsEnabled bool `env:"THREADS_ENABLED" envDefault:"true"`
 	// Continuous room recording (ADR-0181 §10). CRR_ENABLED: on | off (default) — the kill switch
 	// of automatic recording, both modes: while off every Room.recording_mode is NONE and the
 	// workspace key cannot be switched on. CRR_WORKSPACES: the workspace ids allowed during the

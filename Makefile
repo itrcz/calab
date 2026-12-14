@@ -22,7 +22,6 @@ dev-server:
 	LIVEKIT_URL=$${LIVEKIT_URL:-ws://localhost:7880} LIVEKIT_INTERNAL_URL=$${LIVEKIT_INTERNAL_URL:-http://localhost:7880} \
 	LIVEKIT_API_KEY=$${LIVEKIT_API_KEY:-devkey} LIVEKIT_API_SECRET=$${LIVEKIT_API_SECRET:-secret} \
 	SMTP_HOST=$${SMTP_HOST-localhost:1025} SMTP_TLS=$${SMTP_TLS:-none} SMTP_FROM="$${SMTP_FROM:-Calab <noreply@calab.test>}" \
-	THREADS_ENABLED=$${THREADS_ENABLED:-true} \
 	go run ./cmd/server
 
 test:           ## unit tests (no external services)
