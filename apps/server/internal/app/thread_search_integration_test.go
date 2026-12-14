@@ -239,13 +239,23 @@ func TestThreadSearchPrivacy(t *testing.T) {
 			t.Errorf("%s in the DM: %v", u.id, h)
 		}
 	}
-	// «Удалить чат» by invited, then creator replies again in the same (older) thread: invited
-	// finds neither reply; creator still finds both.
+	// «Удалить чат» by invited, then creator replies again in the same (older) thread. The server
+	// forces that reply into the DM feed (ADR-0192, S6 addendum), so invited finds it as an ordinary
+	// message newer than the mark and still does not find the old reply; creator finds both.
 	invited.must(200, "PATCH", "/api/dms/"+dm+"/state", &v1.UpdateDmStateRequest{Cleared: true}, nil)
-	newer := threadReply(t, creator, dm, droot.GetId(), "dmword after", false)
+	var nr v1.CreateMessageResponse
+	if st, reason := postMessage(t, creator, dm, &v1.CreateMessageRequest{Content: "dmword after", ThreadRootId: droot.GetId()}, &nr); st != 201 {
+		t.Fatalf("reply after the peer cleared: %d %s", st, reason)
+	}
+	newer := nr.GetMessage()
+	if !newer.GetThreadBroadcast() {
+		t.Fatalf("a reply into a thread older than the peer's mark must be forced into the feed: %v", newer)
+	}
 	h := findThreads(t, invited, dm, "", "all", "dmword", true)
 	h.none(t, "invited after clearing", old.GetId())
-	h.none(t, "invited after clearing", newer.GetId())
+	if !slices.Contains(h.room, newer.GetId()) || !slices.Contains(h.unified, newer.GetId()) {
+		t.Errorf("invited after clearing, the forced feed reply: %v", h)
+	}
 	if h := findThreads(t, creator, dm, "", "all", "dmword", true); !slices.Contains(h.unified, old.GetId()) || !slices.Contains(h.unified, newer.GetId()) || !slices.Contains(h.room, newer.GetId()) {
 		t.Errorf("creator after the peer cleared: %v", h)
 	}
