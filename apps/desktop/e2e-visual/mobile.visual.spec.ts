@@ -940,6 +940,24 @@ test('m-conversations', async ({ page }) => {
   await sheet.getByTestId('conversations-ask-button').tap();
   await expect(sheet.getByTestId('conversations-ask-cite')).toHaveCount(3);
   await checkpoint(page, 'm-conversations-ask');
+  // CBF-309: a plain member (no MANAGE_ROOM) reads the room's «Доступ» from its «⋯» — text only.
+  const space = mock.state.workspaces.get(IDS.workspaces.main);
+  const me = mock.state.members.find((m) => m.workspaceId === IDS.workspaces.main && m.userId === IDS.users.anna);
+  const general = mock.state.rooms.get(IDS.rooms.general);
+  if (!space || !me || !general) throw new Error('no workspace');
+  space.ownerId = IDS.users.boris;
+  me.role = WorkspaceRole.MEMBER;
+  general.createdBy = IDS.users.boris;
+  await page.reload();
+  await insets(page);
+  await expect(page.getByTestId('phone-tabbar')).toBeVisible();
+  await openRoom(page, /^общий/);
+  await page.getByTestId('room-header-more').tap();
+  await page.getByTestId('room-menu-access').tap();
+  await expect(page.getByTestId('room-access-who')).toContainText('Кто может менять доступ: ');
+  await expect(page.getByTestId('room-access-target').first()).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(0);
+  await checkpoint(page, 'm-room-access-read', { axe: false });
 });
 
 // Chat audio player on a phone (docs/08 «Медиа в чате»): the same player, 44 px targets; the web

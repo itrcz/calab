@@ -52,14 +52,17 @@ interface Target {
 }
 
 function Rules({ room }: { room: Room }): ReactNode {
-  const entry = useWorkspaces((s) => s.byId[room.workspaceId]);
-  const roles = entry?.roles;
-  const members = entry?.members;
+  // Two stable references, not the whole entry (it changes with voice / presence of the workspace).
+  const roles = useWorkspaces((s) => s.byId[room.workspaceId]?.roles);
+  const members = useWorkspaces((s) => s.byId[room.workspaceId]?.members);
   const [selected, setSelected] = useState('');
-  // Only what the viewer's store resolves to a name: an id it cannot name is never shown.
+  const bits = useMemo(() => visibleRoomBits(room), [room]);
+  // Only what the viewer's store resolves to a name: an id it cannot name is never shown. A target
+  // whose rules are all outside the listed rights (a voice bit in a text room) would be an empty table.
   const targets = useMemo((): Target[] => {
     const out: Target[] = [];
     for (const o of ruledOverrides(room)) {
+      if (!bits.some((name) => triOf(o, PERMISSION_BITS[name]) !== 'inherit')) continue;
       const base = { key: `${o.targetType}:${o.targetId}`, allow: o.allow, deny: o.deny };
       if (o.targetType === PermissionTargetType.ROLE) {
         const r = roles?.find((x) => x.id === o.targetId);
@@ -69,8 +72,7 @@ function Rules({ room }: { room: Room }): ReactNode {
       }
     }
     return [...out.filter((x) => x.roleId), ...out.filter((x) => x.userId)];
-  }, [room, roles, members]);
-  const bits = useMemo(() => visibleRoomBits(room), [room]);
+  }, [room, roles, members, bits]);
   const current = targets.find((x) => x.key === selected) ?? targets[0];
   if (!current) {
     return (
