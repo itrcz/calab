@@ -50,6 +50,7 @@ func TestSearchPerf(t *testing.T) {
 		_, _ = fmt.Sscan(v, &big)
 	}
 	ws, user := seedPerf(ctx, t, d, big)
+	seedThreads(ctx, t, d, ws)
 
 	// A pool that records the statements of a section, to replay them under EXPLAIN.
 	rec := &recorder{}
@@ -109,6 +110,12 @@ func TestSearchPerf(t *testing.T) {
 	explain("disk", stDisk, q("отчёт")+scope)
 	explain("disk typo", stDisk, q("отчт")+scope)
 	explain("disk feed new", stDisk, q("отчёт")+scope+"&type=disk&sort=new")
+	// threads=1 (ADR-0192 §6): the same plans with the replies outside the feed (seedThreads).
+	explain("messages absent threads", stMessages, q("отсутствующееслово")+scope+"&threads=1")
+	explain("messages rare threads", stMessages, q("редкослово")+scope+"&threads=1")
+	explain("messages frequent threads", stMessages, q("wfreq")+scope+"&threads=1")
+	explain("messages frequent feed by relevance threads", stMessages, q("wfreq")+scope+"&type=messages&threads=1")
+	explain("files threads", stFiles, q("отчёт")+scope+"&threads=1")
 
 	// The plan before ADR-0062 (ORDER BY id DESC LIMIT with the tsvector filter), for comparison.
 	rooms := mustRooms(ctx, t, d, ws)
@@ -125,8 +132,12 @@ func TestSearchPerf(t *testing.T) {
 	}
 
 	// Summary latency: all sections in parallel, as the handler runs them.
-	for _, w := range []string{"wfreq", "редкослово", "встреча отчёт"} {
-		req, sc := request(q(w) + scope)
+	for _, w := range []string{"wfreq", "редкослово", "встреча отчёт", "wfreq&threads=1", "редкослово&threads=1", "встреча отчёт&threads=1"} {
+		word, extra, _ := strings.Cut(w, "&")
+		if extra != "" {
+			extra = "&" + extra
+		}
+		req, sc := request(q(word) + scope + extra)
 		var ds []time.Duration
 		for range 20 {
 			start := time.Now()
@@ -146,6 +157,32 @@ func TestSearchPerf(t *testing.T) {
 }
 
 func q(s string) string { return "q=" + url.QueryEscape(s) }
+
+// seedThreads turns every tenth message of the 50 small rooms into a reply outside the feed under
+// the room's oldest message (ADR-0192), once: what threads=1 adds to a search.
+func seedThreads(ctx context.Context, t *testing.T, d *db.DB, ws uuid.UUID) {
+	t.Helper()
+	var n int
+	if err := d.Pool.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1 FROM messages m JOIN rooms r ON r.id = m.room_id
+		WHERE r.workspace_id = $1 AND m.thread_root_id IS NOT NULL LIMIT 1) x`, ws).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n > 0 {
+		return
+	}
+	start := time.Now()
+	if _, err := d.Pool.Exec(ctx, `WITH roots AS (
+			SELECT r.id AS room, (SELECT m.id FROM messages m WHERE m.room_id = r.id ORDER BY m.id LIMIT 1) AS root
+			FROM rooms r WHERE r.workspace_id = $1 AND r.type = 'text' AND r.name <> 'room0')
+		UPDATE messages m SET thread_root_id = roots.root FROM roots
+		WHERE m.room_id = roots.room AND m.id <> roots.root AND ('x' || right(m.id::text, 2))::bit(8)::int % 10 = 0`, ws); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Pool.Exec(ctx, "ANALYZE messages"); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("thread replies seeded in %v", time.Since(start).Round(time.Second))
+}
 
 const (
 	stMessages     = v1.SearchType_SEARCH_TYPE_MESSAGES
