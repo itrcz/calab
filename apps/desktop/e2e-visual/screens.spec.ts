@@ -1707,11 +1707,14 @@ async function threadSteps(win: Page, mock: MockServer, shot: Shot): Promise<voi
   // «Ответить в треде» on a message without a thread: the panel opens empty, the composer focused.
   await panel.getByRole('button', { name: 'Закрыть тред' }).click();
   await expect(panel).toHaveCount(0);
-  await focusDoneBubble(win);
-  // From the keyboard: a mouse press would blur the bubble and take its hover bar away.
-  const threadAction = win.getByTestId('thread-reply-action');
-  await keyboardFocus(threadAction);
-  await win.keyboard.press('Enter');
+  // With the mouse, as a user does: hover the message, then click the bar's button (a bar shown
+  // by keyboard focus alone goes on a mouse press — the bubble loses focus — as for «Ответить»).
+  await win.mouse.move(0, 0);
+  await settle(win);
+  await win.getByTestId('message-bubble').filter({ hasText: 'Готово, выдал' }).hover();
+  const threadAction = win.getByTestId('message-actions').getByTestId('thread-reply-action');
+  await expect(threadAction).toBeVisible();
+  await threadAction.click();
   await expect(panel.getByTestId('thread-empty')).toBeVisible();
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'thread-empty');
