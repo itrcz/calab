@@ -485,6 +485,10 @@ import {
   ThreadSummarySchema,
   GetThreadResponseSchema,
   UpdateThreadReadRequestSchema,
+  UpdateThreadSubscriptionRequestSchema,
+  ListThreadsResponseSchema,
+  ThreadStateSchema,
+  type ThreadState,
   type ThreadSummary,
   MicMode,
   BILLING_PERMISSIONS,
@@ -1049,6 +1053,9 @@ export interface MockServer {
   /** Full files (not thumbnails) wait until releaseFiles() or reset(): a slow download (the lightbox's loading state). */
   holdFiles(): void;
   releaseFiles(): void;
+  /** CBF-258 S4: GET /api/me/threads waits until releaseThreadsList() or reset(): the «Треды» list's loading state. */
+  holdThreadsList(): void;
+  releaseThreadsList(): void;
   /**
    * docs/09 #71: a gateway outage. Every socket is cut (no close frame, like a network drop) and
    * new ones are refused for `downMs`; the sessions cannot be resumed (the mock keeps no event
@@ -1215,6 +1222,8 @@ export async function startMockServer(opts: MockServerOptions = {}): Promise<Moc
     setBotAvatar: (id, colors) => impl.setBotAvatar(id, colors),
     holdFiles: () => impl.holdFiles(),
     releaseFiles: () => impl.releaseFiles(),
+    holdThreadsList: () => impl.holdThreadsList(),
+    releaseThreadsList: () => impl.releaseThreadsList(),
     dropGateway: (ms) => impl.dropGateway(ms ?? 0),
     ringCall: (from, to) => impl.ringCall(from, to),
     acceptCall: (id) => impl.callTransition(id, impl.calleeOf(id), 'accept'),
@@ -1738,6 +1747,9 @@ class MockImpl {
     this.aiState.clear();
     this.timers.clear();
     this.releaseFiles();
+    this.releaseThreadsList();
+    this.threadReads.clear();
+    this.threadSubs.clear();
     this.state = buildState(scenario);
     this.boards = this.newBoards();
     this.seedBoards();
@@ -2249,8 +2261,12 @@ class MockImpl {
           me: this.me(u),
           planContact: MOCK_PLAN_CONTACT,
           maxFileMb: MOCK_MAX_FILE_MB,
-          // ADR-0192: the mock models S1's threads (dev and e2e see the thread UI).
+          // ADR-0192: the mock models S1 + S2 threads (dev and e2e see the thread UI).
           threadsEnabled: true,
+          ...this.readyThreadStates(
+            u.user.id,
+            [...this.state.rooms.values()].filter((r) => r.type !== RoomType.TASK && (wsIds.includes(r.workspaceId) || r.type === RoomType.DM) && this.canView(r, u.user.id)).map((r) => r.id),
+          ),
           workspaces: wsIds.map((w) => this.withAdmissions(this.snapshot(w, u.user.id), u.user.id)),
           pendingAdmissions: this.ownAdmissions(u.user.id),
           // Every visible room (server contract): never read → empty marker.
@@ -3231,12 +3247,73 @@ class MockImpl {
     return { ...out, reactions: m.reactions.map((r) => ({ ...r, me: byEmoji.get(r.emoji)?.has(userId) ?? false })) };
   }
 
-  // ------------------------------------------------ message threads (ADR-0192, as in S1)
+  // ------------------------------------------------ message threads (ADR-0192, as in S1 + S2)
 
   /** Rooms with any thread reply: the feed filters only there (the rest stay as they were). */
   private threadRooms = new Set<string>();
   /** Per user: root id -> the last reply read (PUT .../threads/{rootId}/read). */
   private threadReads = new Map<string, Map<string, string>>();
+  /** Per user: root id -> an explicit follow / unfollow (PUT .../subscription); else the S2 auto rule. */
+  private threadSubs = new Map<string, Map<string, boolean>>();
+
+  /** A direct `@<user id>` in a reply (S2: `@everyone` / `@here` / roles are not expanded in a thread). */
+  private threadMentions(m: Message, userId: string): boolean {
+    return m.authorId !== userId && parseMentions(m.content).users.includes(userId.toLowerCase());
+  }
+
+  /**
+   * S2 subscriptions: an explicit choice, else auto — both DM participants, the root's author, every
+   * reply's author and every user mentioned directly in a reply.
+   */
+  private threadFollows(room: Room, rootId: string, userId: string): boolean {
+    const own = this.threadSubs.get(userId)?.get(rootId);
+    if (own !== undefined) return own;
+    if (room.type === RoomType.DM) return true;
+    const root = (this.state.messages.get(room.id) ?? []).find((m) => m.id === rootId);
+    if (root?.authorId === userId) return true;
+    return this.threadReplies(room.id, rootId).some((m) => m.authorId === userId || this.threadMentions(m, userId));
+  }
+
+  /** One user's ThreadState (S2): unread = followed with someone else's reply after the marker. */
+  private threadStateOf(room: Room, rootId: string, userId: string): ThreadState {
+    const read = this.threadReads.get(userId)?.get(rootId) ?? '';
+    const subscribed = this.threadFollows(room, rootId, userId);
+    const newer = this.threadReplies(room.id, rootId).filter((m) => m.authorId !== userId && m.id > read);
+    return create(ThreadStateSchema, {
+      roomId: room.id,
+      rootId,
+      subscribed,
+      lastReadReplyId: read,
+      unread: subscribed && newer.length > 0,
+      mentioned: subscribed && newer.some((m) => this.threadMentions(m, userId)),
+    });
+  }
+
+  private emitThreadState(room: Room, rootId: string, userId: string): void {
+    this.toUser(userId, { event: { case: 'threadStateUpdate', value: { state: this.threadStateOf(room, rootId, userId) } } });
+  }
+
+  /** The live threads (root ids with live replies) of a room, the newest last reply first. */
+  private threadRootsOf(roomId: string): { rootId: string; last: Message }[] {
+    const last = new Map<string, Message>();
+    for (const m of this.state.messages.get(roomId) ?? []) if (m.threadRootId && !m.deleted) last.set(m.threadRootId, m);
+    return [...last.entries()].map(([rootId, m]) => ({ rootId, last: m })).sort((a, b) => b.last.id.localeCompare(a.last.id));
+  }
+
+  /** READY.thread_states (S2): followed threads with unread replies, the newest first, at most 50. */
+  private readyThreadStates(userId: string, roomIds: readonly string[]): { threadStates: ThreadState[]; threadStatesTruncated: boolean } {
+    const all: { st: ThreadState; at: string }[] = [];
+    for (const id of roomIds) {
+      const room = this.state.rooms.get(id);
+      if (!room) continue;
+      for (const t of this.threadRootsOf(id)) {
+        const st = this.threadStateOf(room, t.rootId, userId);
+        if (st.unread) all.push({ st, at: t.last.id });
+      }
+    }
+    all.sort((a, b) => b.at.localeCompare(a.at));
+    return { threadStates: all.slice(0, 50).map((x) => x.st), threadStatesTruncated: all.length > 50 };
+  }
 
   /** The live replies of a thread, oldest first. */
   private threadReplies(roomId: string, rootId: string): Message[] {
@@ -3267,7 +3344,7 @@ class MockImpl {
     this.toWorkspace(room.workspaceId, { event: { case: 'threadUpdate', value: { workspaceId: room.workspaceId, roomId: room.id, rootId, ...(thread ? { thread } : {}) } } }, room.id);
   }
 
-  /** THREAD_MESSAGE_* to the sessions with the thread open (the addressees' channel is not modelled). */
+  /** THREAD_MESSAGE_UPDATE / _DELETE to the sessions with the thread open. */
   private toThread(room: Room, rootId: string, ev: EventInit): void {
     const d = create(DispatchEventSchema, ev);
     for (const c of this.conns) if (c.userId && c.threads.has(rootId) && this.canView(room, c.userId)) this.sendDispatch(c, d);
@@ -3282,9 +3359,27 @@ class MockImpl {
     return root;
   }
 
-  /** A new reply's fan-out: THREAD_MESSAGE_CREATE, then MESSAGE_CREATE of a broadcast one, then THREAD_UPDATE. */
+  /**
+   * A new reply's fan-out (S2): THREAD_MESSAGE_CREATE to the addressees (followers and the directly
+   * mentioned, `subscribed: true`) and to the sessions with the thread open, then MESSAGE_CREATE of a
+   * broadcast one, then THREAD_UPDATE. The author's reply reads the thread (THREAD_STATE_UPDATE).
+   */
   private emitReply(room: Room, msg: Message): void {
-    this.toThread(room, msg.threadRootId, { event: { case: 'threadMessageCreate', value: { workspaceId: room.workspaceId, message: msg } } });
+    const rootId = msg.threadRootId;
+    const reads = this.threadReads.get(msg.authorId) ?? new Map<string, string>();
+    reads.set(rootId, msg.id);
+    this.threadReads.set(msg.authorId, reads);
+    const addressed = new Map<string, boolean>();
+    for (const c of this.conns) {
+      if (!c.userId || !this.canView(room, c.userId)) continue;
+      let to = addressed.get(c.userId);
+      if (to === undefined) {
+        to = c.userId !== msg.authorId && (this.threadFollows(room, rootId, c.userId) || this.threadMentions(msg, c.userId));
+        addressed.set(c.userId, to);
+      }
+      if (to || c.threads.has(rootId)) this.sendDispatch(c, create(DispatchEventSchema, { event: { case: 'threadMessageCreate', value: { workspaceId: room.workspaceId, message: msg, subscribed: to } } }));
+    }
+    this.emitThreadState(room, rootId, msg.authorId);
     if (msg.threadBroadcast) this.toWorkspace(room.workspaceId, { event: { case: 'messageCreate', value: { workspaceId: room.workspaceId, message: msg } } }, room.id);
     this.emitThreadUpdate(room, msg.threadRootId);
   }
@@ -5288,23 +5383,67 @@ class MockImpl {
         replies = older.slice(-limit).reverse();
         hasMore = older.length > limit;
       }
-      const read = this.threadReads.get(me)?.get(rootId) ?? '';
-      const unread = all.some((m) => m.authorId !== me && m.id > read);
       sendMsg(c.res, 200, GetThreadResponseSchema, {
         root: this.msgOut(root, me),
         replies: replies.map((m) => this.msgOut(m, me)),
         hasMore,
-        state: { roomId: room.id, rootId, subscribed: all.some((m) => m.authorId === me) || root.authorId === me, lastReadReplyId: read, unread, mentioned: false },
+        state: this.threadStateOf(room, rootId, me),
       });
+    });
+
+    // S2: follow / unfollow a live thread → the caller's ThreadState (+ THREAD_STATE_UPDATE).
+    this.route('PUT', '/api/rooms/:id/threads/:root/subscription', (c) => {
+      const me = this.uid(c);
+      const room = this.roomFor(c.params[0] ?? '', me);
+      const rootId = c.params[1] ?? '';
+      if (!this.threadSummaryOf(room.id, rootId)) throw notFound('thread');
+      const b = parseBody(c, UpdateThreadSubscriptionRequestSchema);
+      const mine = this.threadSubs.get(me) ?? new Map<string, boolean>();
+      mine.set(rootId, b.subscribed);
+      this.threadSubs.set(me, mine);
+      this.emitThreadState(room, rootId, me);
+      sendMsg(c.res, 200, ThreadStateSchema, this.threadStateOf(room, rootId, me));
+    });
+
+    // S2: the caller's followed threads of one workspace (or `dm=1`: DMs), the newest last reply
+    // first; cursor `before` = last_reply.id; unread_count only for unread ones, capped at 99.
+    this.route('GET', '/api/me/threads', async (c) => {
+      const me = this.uid(c);
+      if (this.threadsListGate) await this.threadsListGate.done;
+      const wsId = c.url.searchParams.get('workspace_id') ?? '';
+      const dm = c.url.searchParams.get('dm') === '1';
+      if (!wsId && !dm) throw invalid('workspace_id', 'workspace_id or dm=1 required');
+      if (wsId) this.workspaceFor(wsId, me);
+      const limit = Math.min(50, Math.max(1, Number(c.url.searchParams.get('limit') ?? '30') || 30));
+      const before = c.url.searchParams.get('before') ?? '';
+      const rooms = [...s().rooms.values()].filter((r) => (dm ? r.type === RoomType.DM : r.workspaceId === wsId && r.type !== RoomType.DM && r.type !== RoomType.NOTES) && this.canView(r, me));
+      const items = rooms
+        .flatMap((room) => this.threadRootsOf(room.id).map((t) => ({ room, ...t })))
+        .filter((t) => (!before || t.last.id < before) && this.threadFollows(t.room, t.rootId, me))
+        .sort((a, b) => b.last.id.localeCompare(a.last.id));
+      const page = items.slice(0, limit).flatMap((t) => {
+        const root = (s().messages.get(t.room.id) ?? []).find((m) => m.id === t.rootId);
+        if (!root) return [];
+        const state = this.threadStateOf(t.room, t.rootId, me);
+        const unreadCount = state.unread ? Math.min(99, this.threadReplies(t.room.id, t.rootId).filter((m) => m.authorId !== me && m.id > state.lastReadReplyId).length) : 0;
+        return [{ root: this.msgOut(root, me), lastReply: this.msgOut(t.last, me), state, unreadCount }];
+      });
+      sendMsg(c.res, 200, ListThreadsResponseSchema, { items: page, hasMore: items.length > limit });
     });
 
     this.route('PUT', '/api/rooms/:id/threads/:root/read', (c) => {
       const me = this.uid(c);
-      this.roomOrArchivedFor(c.params[0] ?? '', me);
+      const room = this.roomOrArchivedFor(c.params[0] ?? '', me);
       const b = parseBody(c, UpdateThreadReadRequestSchema);
+      const rootId = c.params[1] ?? '';
+      // S2: without a subscription a no-op 204.
+      if (!this.threadFollows(room, rootId, me)) return noContent(c.res);
       const mine = this.threadReads.get(me) ?? new Map<string, string>();
-      if (b.replyId > (mine.get(c.params[1] ?? '') ?? '')) mine.set(c.params[1] ?? '', b.replyId);
-      this.threadReads.set(me, mine);
+      if (b.replyId > (mine.get(rootId) ?? '')) {
+        mine.set(rootId, b.replyId);
+        this.threadReads.set(me, mine);
+        this.emitThreadState(room, rootId, me);
+      }
       noContent(c.res);
     });
 
@@ -8042,6 +8181,20 @@ class MockImpl {
   releaseFiles(): void {
     this.fileGate?.release();
     this.fileGate = null;
+  }
+
+  private threadsListGate: { done: Promise<void>; release: () => void } | null = null;
+
+  holdThreadsList(): void {
+    if (this.threadsListGate) return;
+    let release = (): void => undefined;
+    const done = new Promise<void>((r) => (release = r));
+    this.threadsListGate = { done, release };
+  }
+
+  releaseThreadsList(): void {
+    this.threadsListGate?.release();
+    this.threadsListGate = null;
   }
 
   setGptunnel(workspaceId: string, pairedBy: string | null): void {
