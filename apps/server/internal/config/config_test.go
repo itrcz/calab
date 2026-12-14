@@ -19,7 +19,9 @@ func TestThreadsEnabledDefault(t *testing.T) {
 	}{{unset: true, want: true}, {val: "true", want: true}, {val: "false"}, {val: "0"}} {
 		t.Setenv("THREADS_ENABLED", tc.val) // registers the restore
 		if tc.unset {
-			os.Unsetenv("THREADS_ENABLED")
+			if err := os.Unsetenv("THREADS_ENABLED"); err != nil {
+				t.Fatal(err)
+			}
 		}
 		c, err := Load()
 		if err != nil {
