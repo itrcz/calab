@@ -29,6 +29,7 @@ import {
   mayManageRoomLinks,
   mayManageRoom,
   ROOM_EDITABLE,
+  VOICE_ONLY,
   compactDrafts,
   toDrafts,
   triOf,
@@ -56,6 +57,8 @@ import { SettingsWindow, type SettingsSection } from '../../components/SettingsW
 import { UserLimitCard } from '../shell/UserLimitCard';
 import { RoomLinkTab } from '../people/RoomLinkTab';
 import { RoomAccessCard } from './RoomAccessCard';
+import { RoomAccessView } from './RoomAccessView';
+import { mayOpenAccessView } from '../../lib/roomAccess';
 import { AudioTierHint, AudioTierOptions } from './AudioTierOptions';
 import { capAudioKbps, planHasCRR } from '../../lib/plan';
 import { isPermanentVoice } from '../../lib/crr';
@@ -199,7 +202,10 @@ export function RoomSettingsDialog({ roomId, tab, onClose }: { roomId: string; t
           ...(voice ? [{ id: 'media', label: t('ws.tabMedia'), icon: AudioLines, content: <MediaTab roomId={roomId} /> }] : []),
           { id: 'perms', label: t('room.tabPerms'), icon: ShieldCheck, content: <PermissionsTab roomId={roomId} /> },
         ]
-      : []),
+      : [
+          // CBF-309: every viewer of a text / voice room opens the access read-only.
+          ...(mayOpenAccessView(room, manage) ? [{ id: 'perms', label: t('room.accessCard'), icon: ShieldCheck, content: <RoomAccessView roomId={roomId} /> }] : []),
+        ]),
     ...(links
       ? [{ id: 'guests', label: guests ? t('people.link.tab') : t('people.link.tabMembers'), icon: Link2, content: <RoomLinkTab roomId={roomId} manage={manage} guests={guests} /> }]
       : []),
@@ -535,9 +541,6 @@ export function TriToggle({ value, onChange, label, disabled = false }: { value:
     </div>
   );
 }
-
-/** Voice-only permissions: a text room doesn't list them (UX review). */
-const VOICE_ONLY: ReadonlySet<PermissionName> = new Set(['CONNECT', 'SPEAK', 'STREAM', 'VIDEO', 'MUTE_MEMBERS', 'MOVE_MEMBERS', 'PLACE_CALLS']);
 
 function PermissionsTab({ roomId }: { roomId: string }): ReactNode {
   const room = useRooms((s) => s.byId[roomId]);

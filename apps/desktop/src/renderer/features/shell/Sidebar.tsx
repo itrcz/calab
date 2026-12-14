@@ -40,6 +40,7 @@ import {
   Lock,
   Pencil,
   Plus,
+  ShieldCheck,
   SlidersHorizontal,
   SquareKanban,
   Trash2,
@@ -101,6 +102,7 @@ import { categoryDropAt, roomDropAt, stepTarget, type RoomTarget, type Slot } fr
 import { createCategoryFirst, moveCategoryTo, moveRoomTo, workspaceCategories, workspaceLayout } from '../../services/roomOrder';
 import { useLocalTimeTag } from '../../services/timezone';
 import { roomMenuGroups, type RoomMenuItem } from '../../lib/roomMenu';
+import { hasAccessView } from '../../lib/roomAccess';
 import { RoomRecBadge } from '../voice/Recording';
 import { useRecordings } from '../../stores/recordings';
 import { useSipCalls } from '../../stores/sipCalls';
@@ -866,6 +868,7 @@ export function RoomMenu({
     inviteRoom,
     dial,
     canManage,
+    viewAccess: hasAccessView(room),
     canOrder,
     hasCategories: canOrder && workspaceCategories(room.workspaceId).length > 0,
     temp,
@@ -942,6 +945,12 @@ export function RoomMenu({
         return (
           <ContextMenu.Item key={id} className={menuItem} onSelect={() => open({ kind: 'room-settings', roomId: room.id })}>
             <SlidersHorizontal className="size-4" /> {t('roomMenu.settings')}
+          </ContextMenu.Item>
+        );
+      case 'access':
+        return (
+          <ContextMenu.Item key={id} className={menuItem} data-testid="room-menu-access" onSelect={() => open({ kind: 'room-settings', roomId: room.id, tab: 'perms' })}>
+            <ShieldCheck className="size-4" /> {t('roomMenu.access')}
           </ContextMenu.Item>
         );
       case 'markRead':

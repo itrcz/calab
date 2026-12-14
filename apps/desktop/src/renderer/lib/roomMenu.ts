@@ -6,7 +6,7 @@
  *   [Открыть чат — phone, voice] · Пригласить в комнату · Запланировать встречу (a permanent voice
  *   room, `schedule`: I may create meetings — CBF-18) · Запись встречи (voice, not guests)
  *   · Позвонить на номер (voice, `dial`: the telephony gate without «I am in the call», ADR-0046)
- *   · Настройки комнаты | Прочитано · Уведомления › | Вверх · Вниз · В категорию ›
+ *   · Настройки комнаты (без MANAGE_ROOM — «Доступ», только чтение, CBF-309) | Прочитано · Уведомления › | Вверх · Вниз · В категорию ›
  *
  * A temporary room (ADR-0044) managed by me (MANAGE_ROOM or its creator) adds
  *   | Скопировать ссылку · Ссылки… (I manage its links, ADR-0107) · Продлить › · Добавить встречу
@@ -20,6 +20,7 @@ export type RoomMenuItem =
   | 'record'
   | 'dial'
   | 'settings'
+  | 'access'
   | 'markRead'
   | 'notify'
   | 'moveUp'
@@ -47,6 +48,8 @@ export interface RoomMenuInput {
   dial?: boolean;
   /** Room MANAGE_ROOM: settings and (voice) the room link. */
   canManage: boolean;
+  /** CBF-309: a text / voice room has a read-only «Доступ» (lib/roomAccess hasAccessView): offered when I cannot manage it. */
+  viewAccess?: boolean;
   /** Workspace MANAGE_ROOM: the reorder items. */
   canOrder: boolean;
   /** The workspace has categories («В категорию ›»). */
@@ -75,6 +78,7 @@ export function roomMenuGroups(i: RoomMenuInput): RoomMenuGroup[] {
   if (i.voice && !i.guest) head.push('record');
   if (i.voice && i.dial && !i.guest) head.push('dial');
   if (i.canManage) head.push('settings');
+  else if (i.viewAccess) head.push('access');
   const groups: RoomMenuGroup[] = [head];
   const temp = !!i.temp && i.canManage;
   if (temp) {

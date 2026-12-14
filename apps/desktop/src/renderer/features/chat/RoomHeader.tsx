@@ -2,13 +2,14 @@ import { NotificationLevel, PresenceStatus, RoomType, WorkspaceRole, type Messag
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import * as Popover from '../../components/radix/popover';
 import * as ContextMenu from '../../components/radix/context-menu';
-import { AudioLines, Bell, BellOff, BellRing, Ellipsis, Phone, Pin, PinOff, Search, SlidersHorizontal, Users, Video } from 'lucide-react';
+import { AudioLines, Bell, BellOff, BellRing, Ellipsis, Phone, Pin, PinOff, Search, ShieldCheck, SlidersHorizontal, Users, Video } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { ProfileTarget } from '../../components/ProfileTarget';
 import { RoomIcon } from '../../components/RoomIcon';
 import { Button, IconButton, MOD, Tip, cx } from '../../components/ui';
 import { t, useLocale, type MessageKey } from '../../i18n';
+import { hasAccessView } from '../../lib/roomAccess';
 import { fmt, toDate } from '../../lib/format';
 import { can, mayInviteMembers, mayManageRoomWith, mayPin, mayRoomInvite } from '../../lib/permissions';
 import { setPinned } from '../../services/chat';
@@ -129,6 +130,11 @@ function WideRoomHeader({ workspaceId, room, perms, membersOpen, toggleMembers }
         {can(perms, 'MANAGE_ROOM') && !mobile ? (
           <IconButton label={t('room.settings')} onClick={() => openDialog({ kind: 'room-settings', roomId: room.id })}>
             <SlidersHorizontal className="size-[18px]" />
+          </IconButton>
+        ) : hasAccessView(room) && !mobile ? (
+          // CBF-309: not a manager — the room's access, read-only.
+          <IconButton label={t('room.accessOpen')} onClick={() => openDialog({ kind: 'room-settings', roomId: room.id, tab: 'perms' })} data-testid="room-access-open">
+            <ShieldCheck className="size-[18px]" />
           </IconButton>
         ) : null}
         <IconButton label={t('shell.members')} active={membersOpen} onClick={toggleMembers}>

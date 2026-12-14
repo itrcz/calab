@@ -86,4 +86,11 @@ describe('roomMenuGroups', () => {
     expect(roomMenuGroups({ ...base, voice: false, dial: true })).toEqual([['markRead', 'notify']]);
     expect(roomMenuGroups({ ...base, guest: true, dial: true })).toEqual([['markRead', 'notify']]);
   });
+
+  it('«Доступ» (CBF-309): read-only access for who cannot manage; managers have the settings instead', () => {
+    expect(roomMenuGroups({ ...base, viewAccess: true })[0]).toEqual(['record', 'access']);
+    expect(roomMenuGroups({ ...base, viewAccess: true, canManage: true })[0]).toEqual(['record', 'settings']);
+    expect(roomMenuGroups(base)[0]).toEqual(['record']);
+    expect(roomMenuGroups({ ...base, viewAccess: true, guest: true })[0]).toEqual(['access']);
+  });
 });

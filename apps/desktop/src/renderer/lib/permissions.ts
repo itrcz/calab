@@ -285,7 +285,7 @@ export function uploadsAboveFileLimit(roles: readonly RoleBits[] | undefined): b
 }
 
 /** The member is a guest of the workspace (highest built-in role GUEST: no member / admin role). */
-function isGuestOnly(roles: readonly RoleBits[] | undefined): boolean {
+export function isGuestOnly(roles: readonly RoleBits[] | undefined): boolean {
   if (!roles) return true;
   const member = (r: RoleBits): boolean =>
     r.builtin === WorkspaceRole.MEMBER || r.builtin === WorkspaceRole.ADMIN || r.builtin === WorkspaceRole.OWNER;
@@ -403,3 +403,6 @@ export const ROOM_EDITABLE: PermissionName[] = [
   // ADR-0046: who may call phone numbers from this room.
   'PLACE_CALLS',
 ];
+
+/** Voice-only permissions: a text room doesn't list them (UX review). */
+export const VOICE_ONLY: ReadonlySet<PermissionName> = new Set(['CONNECT', 'SPEAK', 'STREAM', 'VIDEO', 'MUTE_MEMBERS', 'MOVE_MEMBERS', 'PLACE_CALLS']);

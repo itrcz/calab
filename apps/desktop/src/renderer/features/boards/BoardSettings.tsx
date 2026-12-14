@@ -18,7 +18,7 @@ import {
   resolveStatusIcon,
   type StatusIconToken,
 } from '@calaba/protocol';
-import { Archive, Check, ChevronDown, ChevronUp, Copy, Diamond, GitBranch, Lock, Minus, Plus, Settings2, ShieldCheck, Star, Tag, ToggleRight, Trash2, CircleDot, Webhook, Workflow, X } from 'lucide-react';
+import { Archive, Check, ChevronDown, ChevronUp, Copy, Diamond, GitBranch, Lock, Plus, Settings2, ShieldCheck, Star, Tag, ToggleRight, Trash2, CircleDot, Webhook, Workflow, X } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ColorPicker, GridPicker } from '../../components/ColorPicker';
 import { confirmAction } from '../../components/Confirm';
@@ -70,6 +70,7 @@ import { memberItems, type PeoplePickItem, type RolePickItem } from '../people/m
 import { CommitInput } from '../settings/CommitInput';
 import { AccessLevelPicker } from '../workspace/AccessLevel';
 import { ChosenList, FixedAccessRow, PrivateFixedRows, TakeOverButton, chosenIds, useOwnerSeesPrivate, type Chosen } from '../people/PrivateAccess';
+import { TriValue, WhoChangesAccess } from '../people/WhoChangesAccess';
 import { TriToggle } from '../workspace/RoomDialogs';
 import { boardManagers } from '../../lib/boards/access';
 import { GitTab } from './GitSettings';
@@ -674,51 +675,27 @@ function TaskScopedCount({ boardId }: { boardId: string }): ReactNode {
 
 const draftsOf = (b: Board): OverrideDraft[] => b.permissionOverrides.map((o) => ({ targetType: o.targetType, targetId: o.targetId, allow: o.allow, deny: o.deny }));
 
-/** How many managers «whom to ask» names before «и ещё N». */
-const WHO_NAMES = 5;
-
 /**
  * CBF-266: whom to ask — one line under the creator in a read-only «Доступ». A viewer of the whole
  * board gets the names (lib/boards/access boardManagers over the overrides they already hold); a
  * task-scoped viewer has no overrides, so the line stays generic. Its own subscription to the
  * member list: nothing else re-renders with it.
  */
-function WhoChangesAccess({ board, restricted }: { board: Board; restricted: boolean }): ReactNode {
+function BoardWhoChangesAccess({ board, restricted }: { board: Board; restricted: boolean }): ReactNode {
   const members = useWorkspaces((s) => s.byId[board.workspaceId]?.members);
   const roles = useWorkspaces((s) => s.byId[board.workspaceId]?.roles);
   // The owner's «видит приватное» decides whether the owner manages a private board.
   const sees = useOwnerSeesPrivate(board.workspaceId);
-  const text = useMemo(() => {
-    const generic = t(restricted ? 'boards.access.whoPrivate' : 'boards.access.whoPublic');
-    if (board.taskScoped || !members || !roles) return generic;
+  const names = useMemo(() => {
+    if (board.taskScoped || !members || !roles) return [];
     // This viewer is read-only by the server's word: never name them, whatever the local count says.
     const me = myUserId();
-    const who = boardManagers(board, roles, Object.values(members), sees).filter((m) => m.user?.id !== me);
-    if (!who.length) return generic;
-    const names = who
-      .slice(0, WHO_NAMES)
+    return boardManagers(board, roles, Object.values(members), sees)
+      .filter((m) => m.user?.id !== me)
       .map((m) => m.nickname || m.user?.displayName || '')
-      .join(', ');
-    return who.length > WHO_NAMES ? t('boards.access.whoNamedMore', { names, n: who.length - WHO_NAMES }) : t('boards.access.whoNamed', { names });
-  }, [board, members, roles, restricted, sees]);
-  return (
-    <p className="flex items-start gap-1.5 pt-1 text-caption text-muted" data-testid="board-access-who">
-      <Lock className="mt-px size-3.5 shrink-0" aria-hidden />
-      <span>{text}</span>
-    </p>
-  );
-}
-
-/** CBF-266: an override bit as text in the read-only table (the TriToggle's names). */
-function TriValue({ value }: { value: Tri }): ReactNode {
-  const Icon = value === 'allow' ? Check : value === 'deny' ? X : Minus;
-  const tone = value === 'allow' ? 'text-ok' : value === 'deny' ? 'text-danger-text' : 'text-muted';
-  return (
-    <span className={cx('inline-flex items-center gap-1 text-body', tone)} data-testid="board-access-value">
-      <Icon className="size-4 shrink-0" aria-hidden />
-      {t(value === 'allow' ? 'perm.allow' : value === 'deny' ? 'perm.deny' : 'perm.inherit')}
-    </span>
-  );
+      .filter(Boolean);
+  }, [board, members, roles, sees]);
+  return <WhoChangesAccess names={names} generic={t(restricted ? 'boards.access.whoPrivate' : 'boards.access.whoPublic')} testId="board-access-who" />;
 }
 
 /**
@@ -829,7 +806,7 @@ function AccessTab({ board }: { board: Board }): ReactNode {
       ) : board.createdBy ? (
         <FixedAccessRow workspaceId={board.workspaceId} userId={board.createdBy} kind="creator" />
       ) : null}
-      {readOnly ? <WhoChangesAccess board={board} restricted={restricted} /> : null}
+      {readOnly ? <BoardWhoChangesAccess board={board} restricted={restricted} /> : null}
       {restricted && !readOnly ? (
         <>
           <TaskScopedCount boardId={board.id} />
@@ -921,7 +898,7 @@ function AccessTab({ board }: { board: Board }): ReactNode {
                   <AccessRowNote note={accessRowNote(b.bit, triOf(draft, b.bit), noView)} />
                 </th>
                 <td className="w-32 px-3 py-2 text-right">
-                  {readOnly ? <TriValue value={triOf(draft, b.bit)} /> : <TriToggle label={t(b.label)} value={triOf(draft, b.bit)} onChange={(v) => setTri(b.bit, v)} />}
+                  {readOnly ? <TriValue value={triOf(draft, b.bit)} testId="board-access-value" /> : <TriToggle label={t(b.label)} value={triOf(draft, b.bit)} onChange={(v) => setTri(b.bit, v)} />}
                 </td>
               </tr>
             ))}
