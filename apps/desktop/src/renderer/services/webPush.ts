@@ -3,8 +3,7 @@ import { body, call, callEmpty } from '../lib/api/client';
 import { platform } from '../platform';
 import { useSession } from '../stores/session';
 import { usePrefs } from '../stores/prefs';
-import { HOME } from '../stores/dms';
-import { useUi } from '../stores/ui';
+import { openPushTarget, type PushThread } from '../lib/pushThread';
 import { localAuthority } from '../features/identity/model';
 import { readNotifyState, requestNotify } from '../lib/notifyPermission';
 
@@ -32,8 +31,9 @@ export interface WebPushApi {
   capability: (signal: AbortSignal) => Promise<WebPushCapability | null>;
   register: (keys: SubscriptionKeys, capability: WebPushCapability, identity: WebPushIdentity, installation: string, signal: AbortSignal) => Promise<WebPushEndpoint>;
   unregister: (endpoint: WebPushEndpoint) => Promise<void>;
-  resolve: (reference: WebPushReference, signal: AbortSignal) => Promise<{ roomId: string; workspaceId: string; call?: Call }>;
-  open: (roomId: string, workspaceId: string) => void;
+  resolve: (reference: WebPushReference, signal: AbortSignal) => Promise<{ roomId: string; workspaceId: string; call?: Call; threadRootId?: string; threadMessageId?: string }>;
+  /** `thread`: a reply in a thread (push-resolve with `threads`, ADR-0192 §5) — its panel on that reply. */
+  open: (roomId: string, workspaceId: string, thread?: PushThread) => void;
   ring: (value: Call) => void;
 }
 
@@ -193,6 +193,7 @@ export class WebPushController {
       const route = await this.api.resolve(reference, this.abort.signal);
       if (revision !== this.revision) return;
       if (route.call) this.api.ring(route.call);
+      else if (route.threadRootId) this.api.open(route.roomId, route.workspaceId, { rootId: route.threadRootId, replyId: route.threadMessageId ?? '' });
       else this.api.open(route.roomId, route.workspaceId);
     } catch {
       // Expired, revoked or someone else's notification: nothing to open.
@@ -211,8 +212,8 @@ const api: WebPushApi = {
         token: keys.endpoint, webP256dh: keys.p256dh, webAuth: keys.auth, notificationsEnabled: identity.mentions || identity.all, callsEnabled: true,
         mentionsEnabled: identity.mentions, allEnabled: identity.all }), signal),
   unregister: (endpoint) => callEmpty('DELETE', `/api/me/push-devices/${endpoint.id}`, body(UnregisterPushDeviceRequestSchema, { version: endpoint.version })),
-  resolve: (reference, signal) => call('POST', '/api/me/push-resolve', ResolvePushResponseSchema, body(ResolvePushRequestSchema, reference), signal),
-  open: (roomId, workspaceId) => useUi.getState().openRoom(workspaceId || HOME, roomId),
+  resolve: (reference, signal) => call('POST', '/api/me/push-resolve', ResolvePushResponseSchema, body(ResolvePushRequestSchema, { ...reference, threads: true }), signal),
+  open: (roomId, workspaceId, thread) => openPushTarget(roomId, workspaceId, thread),
   ring: (value) => {
     if (value.state !== CallState.RINGING) return;
     void import('./call').then(({ onCallRing }) => onCallRing(value, undefined)).catch(() => undefined);

@@ -1,5 +1,7 @@
-import type { Message, ThreadState, ThreadSummary } from '@calaba/protocol';
+import { RoomType, type Message, type ThreadState, type ThreadSummary } from '@calaba/protocol';
 import { create } from 'zustand';
+import { HOME } from './dms';
+import { useRooms } from './rooms';
 import {
   anchorBase,
   capOldest,
@@ -21,7 +23,9 @@ import {
  * Message threads on the client (ADR-0192 §8). A thread's replies are a window of the same shape
  * and reducers as a room's (`stores/messages.ts`: `mergeAscending`, `capOldest`, `upsertWindow`),
  * plus its root. Thread events (THREAD_MESSAGE_*) write only here: the room feed never re-renders
- * for a reply outside it. S4 extends `state` / `unreadByScope` (the «Треды» section).
+ * for a reply outside it. `state` holds the viewer's known thread states; `unreadByScope` — the
+ * number of unread followed threads per scope (a workspace, or HOME for DMs) — is derived from it
+ * on every state change and read by the «Треды» rows as a number (ADR-0192 §8).
  */
 export interface ThreadWindow extends RoomMessages {
   roomId: string;
@@ -45,7 +49,7 @@ interface ThreadsState {
   kept: readonly string[];
   /** The viewer's state of known threads (READY `thread_states`, GET …/threads, THREAD_STATE_UPDATE). */
   state: Record<string, ThreadState>;
-  /** Unread followed threads per scope (workspace id | HOME), for the «Треды» row (stage S4). */
+  /** Unread followed threads per scope (workspace id | HOME), for the «Треды» row; derived from `state`. */
   unreadByScope: Record<string, number>;
   setLoading: (roomId: string, rootId: string, loading: boolean, error?: string | null) => void;
   /** The newest page (API order: newest first) with the root: the first load or a resync. */
@@ -72,8 +76,17 @@ interface ThreadsState {
   /** THREAD_UPDATE: the root's summary (undefined = the thread is gone). */
   patchSummary: (rootId: string, thread: ThreadSummary | undefined) => void;
   setState: (st: ThreadState) => void;
-  /** READY: the states it lists replace the known ones (S4 derives the unread counts). */
+  /**
+   * A state read by REST (GET …/threads/{root}, the «Треды» list): applied only when no event changed
+   * the thread's state since the request went out (`since` = stateSeq() then) — never over a fresher one.
+   */
+  setStateIfFresh: (st: ThreadState, since: number) => void;
+  /** READY: the states it lists replace the known ones. */
   setStates: (list: readonly ThreadState[]) => void;
+  /** The thread is gone (THREAD_UPDATE without a summary): its state goes. */
+  dropState: (rootId: string) => void;
+  /** Rooms came or went (a DM created, access changed): the counts are derived again. */
+  recount: () => void;
   /**
    * The thread was opened: its window becomes the most recent, the oldest beyond
    * MAX_KEPT_THREADS are dropped (never the open one, never one holding an unsent reply).
@@ -128,8 +141,55 @@ export function threadMessageById(s: { byRoot: Record<string, ThreadWindow> }, r
   return findByKey(w.items, id)?.msg;
 }
 
-export const useThreads = create<ThreadsState>()((rawSet) => {
-  const set = (fn: (s: ThreadsState) => Partial<ThreadsState>): void => rawSet((s) => anchored(s, fn(s)));
+/** The «Треды» scope of a room: its workspace, HOME for a DM; null = a room this client does not know. */
+export function threadScope(roomId: string): string | null {
+  const room = useRooms.getState().byId[roomId];
+  if (!room) return null;
+  return room.type === RoomType.DM || room.type === RoomType.NOTES ? HOME : room.workspaceId;
+}
+
+/** Unread followed threads per scope: one per state with `unread` (the badge counts threads, not replies). */
+export function unreadCounts(state: Record<string, ThreadState>, scopeOf: (roomId: string) => string | null = threadScope): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const st of Object.values(state)) {
+    if (!st.unread || !st.subscribed) continue;
+    const scope = scopeOf(st.roomId);
+    if (scope !== null) out[scope] = (out[scope] ?? 0) + 1;
+  }
+  return out;
+}
+
+function sameCounts(a: Record<string, number>, b: Record<string, number>): boolean {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+}
+
+/** The new state map with its counts; the counts object is kept when nothing changed (no re-render of the rows). */
+function withState(s: ThreadsState, state: Record<string, ThreadState>): Partial<ThreadsState> {
+  const counts = unreadCounts(state);
+  return sameCounts(counts, s.unreadByScope) ? { state } : { state, unreadByScope: counts };
+}
+
+/**
+ * Per root: the sequence number of its last state change from an event or a local action (not React
+ * state: nobody renders it). A REST answer carries states read when its request went out (`since` =
+ * stateSeq() then); setStateIfFresh drops a root's state that changed after that.
+ */
+const revs = new Map<string, number>();
+let seq = 0;
+export const stateSeq = (): number => seq;
+const bump = (rootId: string): void => void revs.set(rootId, ++seq);
+
+const sameState = (a: ThreadState | undefined, b: ThreadState): boolean =>
+  !!a && a.roomId === b.roomId && a.subscribed === b.subscribed && a.lastReadReplyId === b.lastReadReplyId && a.unread === b.unread && a.mentioned === b.mentioned;
+
+export const useThreads = create<ThreadsState>()((rawSet, get) => {
+  // An empty patch wakes nobody: zustand notifies its subscribers on every set (docs/09 S3 minor).
+  const set = (fn: (s: ThreadsState) => Partial<ThreadsState>): void => {
+    const s = get();
+    const patch = fn(s);
+    if (Object.keys(patch).length > 0) rawSet(anchored(s, patch));
+  };
   const put = (s: ThreadsState, rootId: string, w: ThreadWindow): Partial<ThreadsState> => ({ byRoot: { ...s.byRoot, [rootId]: w } });
   return {
     byRoot: {},
@@ -232,8 +292,33 @@ export const useThreads = create<ThreadsState>()((rawSet) => {
         if (!cur?.root || cur.root.thread === summary) return {};
         return put(s, rootId, { ...cur, root: withThread(cur.root, summary) });
       }),
-    setState: (st) => set((s) => ({ state: { ...s.state, [st.rootId]: st } })),
-    setStates: (list) => set(() => ({ state: Object.fromEntries(list.map((st) => [st.rootId, st])) })),
+    setState: (st) => {
+      bump(st.rootId);
+      // An unchanged state wakes nobody (no `set` at all: zustand notifies on any set).
+      if (sameState(get().state[st.rootId], st)) return;
+      set((s) => withState(s, { ...s.state, [st.rootId]: st }));
+    },
+    setStateIfFresh: (st, since) => {
+      if ((revs.get(st.rootId) ?? 0) > since || sameState(get().state[st.rootId], st)) return;
+      set((s) => withState(s, { ...s.state, [st.rootId]: st }));
+    },
+    setStates: (list) => {
+      for (const st of list) bump(st.rootId);
+      set((s) => withState(s, Object.fromEntries(list.map((st) => [st.rootId, st]))));
+    },
+    dropState: (rootId) => {
+      bump(rootId);
+      if (!get().state[rootId]) return;
+      set((s) => {
+        const state = { ...s.state };
+        delete state[rootId];
+        return withState(s, state);
+      });
+    },
+    recount: () => {
+      const counts = unreadCounts(get().state);
+      if (!sameCounts(counts, get().unreadByScope)) set(() => ({ unreadByScope: counts }));
+    },
     touch: (rootId) =>
       set((s) => {
         if (s.kept[s.kept.length - 1] === rootId) return {};
@@ -252,8 +337,27 @@ export const useThreads = create<ThreadsState>()((rawSet) => {
         for (const id of gone) delete byRoot[id];
         const state = { ...s.state };
         for (const st of states) delete state[st.rootId];
-        return { byRoot, state, kept: s.kept.filter((id) => !gone.includes(id)) };
+        return { byRoot, ...withState(s, state), kept: s.kept.filter((id) => !gone.includes(id)) };
       }),
-    reset: () => rawSet({ byRoot: {}, kept: [], state: {}, unreadByScope: {} }),
+    reset: () => {
+      revs.clear();
+      rawSet({ byRoot: {}, kept: [], state: {}, unreadByScope: {} });
+    },
   };
+});
+
+/** All unread followed threads (the app badge, ADR-0192 §5). */
+export function unreadThreadsTotal(s: Pick<ThreadsState, 'unreadByScope'>): number {
+  let n = 0;
+  for (const v of Object.values(s.unreadByScope)) n += v;
+  return n;
+}
+
+/** «Треды» of a scope: the number of unread followed threads (a primitive: the row re-renders only when it changes). */
+export const useThreadsUnread = (scope: string): number => useThreads((s) => s.unreadByScope[scope] ?? 0);
+
+// A room that arrives after its thread's state (a DM created later, access back) is counted then;
+// the derivation is O(unread threads ≤ 50) and writes nothing when the counts are the same.
+useRooms.subscribe((s, prev) => {
+  if (s.byId !== prev.byId && Object.keys(useThreads.getState().state).length > 0) useThreads.getState().recount();
 });

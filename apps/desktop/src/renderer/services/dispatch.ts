@@ -2,6 +2,7 @@ import { applyIdentityAccess, identityRoomLocked } from './identity';
 import { useIdentity } from '../stores/identity';
 import { accessLocked, accessUndecided, billingLocked } from '../features/identity/model';
 import {
+  ThreadStateSchema,
   VoiceStreamStopReason,
   WorkspaceRole,
   type Birthday,
@@ -9,6 +10,7 @@ import {
   type Message,
   type WorkspaceSnapshot,
 } from '@calaba/protocol';
+import { create } from '@bufbuild/protobuf';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { syncTimeZone } from './timezone';
 import { log } from '../lib/log';
@@ -17,7 +19,7 @@ import { useBoards } from '../stores/boards';
 import { useInbox } from '../stores/inbox';
 import { messageById, useMessages } from '../stores/messages';
 import { useThreads } from '../stores/threads';
-import { closeThread, resyncOpenThread } from './threads';
+import { closeThread, probeThreadState, resyncOpenThread } from './threads';
 import { useArchiveView } from '../stores/archiveView';
 import { toast } from '../stores/toasts';
 import { mayMentionAll } from '../lib/permissions';
@@ -44,7 +46,7 @@ import { applyDm, applyDmState, refreshDmPreview, refreshDms, refreshRoomPreview
 import { applyShelf, applyShelves, dropShelf } from './notes';
 import { useNotes } from '../stores/notes';
 import { loadMentions } from './mentions';
-import { mentionsMe, onIncomingMessage } from './notify';
+import { mentionsMe, onIncomingMessage, onThreadReply } from './notify';
 import { mentionRolesOfMe } from '../lib/mentions';
 import { achievementForMe } from '../lib/achievements';
 import { invalidateCatalog, invalidateMemberAchievements } from '../lib/achievementCatalog';
@@ -688,19 +690,32 @@ export function applyDispatch(ev: DispatchEvent): void {
       const summary = thread && known?.subscribed ? { ...thread, subscribed: true } : thread;
       useMessages.getState().patchThread(roomId, rootId, summary);
       th.patchSummary(rootId, summary);
-      if (!thread) onThreadGone(rootId);
+      if (!thread) {
+        // The thread is gone: its state (and its «Треды» unread) goes too (ADR-0192 §3).
+        th.dropState(rootId);
+        onThreadGone(rootId);
+      }
       return;
     }
     case 'threadMessageCreate':
+      if (e.value.message) onThreadMessage(e.value.message, e.value.workspaceId, e.value.subscribed);
+      return;
     case 'threadMessageUpdate':
-      if (e.value.message) onThreadMessage(e.value.message, e.case === 'threadMessageCreate');
+      if (e.value.message) useThreads.getState().upsert(e.value.message);
       return;
     case 'threadMessageDelete':
       useThreads.getState().remove(e.value.rootId, e.value.messageId);
+      useInbox.getState().remove(e.value.messageId);
       return;
-    case 'threadStateUpdate':
-      if (e.value.state) useThreads.getState().setState(e.value.state);
+    case 'threadStateUpdate': {
+      const st = e.value.state;
+      if (!st) return;
+      const was = useThreads.getState().state[st.rootId];
+      useThreads.getState().setState(st);
+      // Followed / unfollowed elsewhere: an open «Треды» list gains / loses the thread.
+      if (was?.subscribed !== st.subscribed) refreshThreadsList();
       return;
+    }
     case 'presenceUpdate':
       if (e.value.presence) useWorkspaces.getState().setPresence(e.value.presence);
       return;
@@ -876,17 +891,38 @@ export function firstSeen(id: string): boolean {
 }
 
 /**
- * THREAD_MESSAGE_CREATE / UPDATE (ADR-0192 §3): the thread's window only — the feed never re-renders
- * for a reply outside it (a broadcast one comes again as MESSAGE_CREATE, deduped by id). A reply of
- * someone else in a thread I follow and am not reading marks it unread (S4 counts them).
+ * THREAD_MESSAGE_CREATE (ADR-0192 §3, §5): the thread's window only — the feed never re-renders for
+ * a reply outside it (a broadcast one comes again as MESSAGE_CREATE, deduped by id). `addressed`
+ * (the event's `subscribed`) means «for me»: I follow the thread, or it mentions me directly. A
+ * follower's thread turns unread («Треды») unless its panel is on screen in a focused window (the
+ * panel reads it at once); someone mentioned who turned the thread off gets the notice and
+ * «Входящие» only (the server keeps no unread for them). The room's badge, preview and order are
+ * never touched. A blocked author lights nothing (the server leaves them out already).
  */
-function onThreadMessage(m: Message, created: boolean): void {
+function onThreadMessage(m: Message, workspaceId: string, addressed: boolean): void {
   const th = useThreads.getState();
   th.upsert(m);
-  if (!created || m.authorId === myUserId()) return;
-  const st = th.state[m.threadRootId];
-  const open = useUi.getState().thread?.rootId === m.threadRootId && !document.hidden;
-  if (st?.subscribed && !st.unread && !open) th.setState({ ...st, unread: true });
+  const me = myUserId();
+  if (!m.threadRootId || m.authorId === me || isBlocked(m.authorId)) return;
+  const open = useUi.getState().thread?.rootId === m.threadRootId && !document.hidden && document.hasFocus();
+  if (addressed) {
+    const st = th.state[m.threadRootId];
+    const mentioned = mentionsMe(m, me);
+    // Unknown state: not mentioned ⇒ a follower (the server addresses no one else); mentioned may
+    // also be «turned off» — the server's state says which.
+    const follows = st ? st.subscribed : !mentioned;
+    if (follows && !open) {
+      th.setState(create(ThreadStateSchema, { roomId: m.roomId, rootId: m.threadRootId, subscribed: true, lastReadReplyId: st?.lastReadReplyId ?? '', unread: true, mentioned: (st?.mentioned ?? false) || mentioned }));
+    } else if (!st && mentioned) void probeThreadState(m.roomId, m.threadRootId);
+    // An open «Треды» list shows the new last reply (only a mounted list refetches).
+    refreshThreadsList();
+  }
+  onThreadReply(m, workspaceId, addressed, open);
+}
+
+/** «Треды» lists on screen read again; the others are only marked stale (react-query). */
+function refreshThreadsList(): void {
+  void queryClient.invalidateQueries({ queryKey: ['threads-list'] });
 }
 
 /** A thread is gone (THREAD_UPDATE without a summary, its root deleted outright): its panel closes. */

@@ -1,13 +1,15 @@
 import { PERMISSION_BITS, type Message, type PermissionBits, type Room } from '@calaba/protocol';
-import { MessagesSquare } from 'lucide-react';
+import { Bell, BellOff, MessagesSquare, MoreHorizontal } from 'lucide-react';
+import * as Dropdown from '../../../components/radix/dropdown-menu';
+import { menuBox, menuItem } from '../../shell/menu';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import { Bar } from '../../../components/Bar';
 import { HeaderIcon, PhoneBack, PHONE_TITLE } from '../../../components/PhoneHeader';
-import { CloseButton, Spinner, cx } from '../../../components/ui';
+import { CloseButton, IconButton, Spinner, cx } from '../../../components/ui';
 import { plural, t } from '../../../i18n';
 import { can } from '../../../lib/permissions';
-import { closeThread, loadNewerReplies, loadOlderReplies, loadThread, markThreadRead } from '../../../services/threads';
+import { closeThread, loadNewerReplies, loadOlderReplies, loadThread, markThreadRead, setThreadSubscription } from '../../../services/threads';
 import { useArchiveView } from '../../../stores/archiveView';
 import { keyIndex, lastSentId as lastSentOf, messageById, useMessages, type ChatMessage } from '../../../stores/messages';
 import { useRooms } from '../../../stores/rooms';
@@ -77,7 +79,11 @@ function Panel({ workspaceId, room, rootId, readOnly, variant }: { workspaceId: 
         page
           ? 'mat-content relative flex min-h-0 flex-1 flex-col'
           : variant === 'floating'
-            ? 'mat-popover anim-in absolute bottom-3 right-3 top-[60px] z-[var(--z-popover)] flex w-[380px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-[var(--radius-panel)]'
+            ? cx(
+                'mat-popover anim-in absolute bottom-3 right-3 z-[var(--z-popover)] flex w-[380px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-[var(--radius-panel)]',
+                // An archived room: below its «Комната в архиве» banner too (docs/09 S3 minor), not over it.
+                readOnly ? 'top-[96px]' : 'top-[60px]',
+              )
             : 'mat-sidebar relative flex w-[380px] shrink-0 flex-col border-l border-line'
       }
     >
@@ -89,6 +95,7 @@ function Panel({ workspaceId, room, rootId, readOnly, variant }: { workspaceId: 
             <h2 className={PHONE_TITLE}>{t('thread.title')}</h2>
             <span className="truncate text-caption text-muted">{title}</span>
           </span>
+          {readOnly ? null : <ThreadMenu roomId={room.id} rootId={rootId} />}
         </Bar>
       ) : (
         <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line pl-4 pr-2">
@@ -96,6 +103,7 @@ function Panel({ workspaceId, room, rootId, readOnly, variant }: { workspaceId: 
           <span className="min-w-0 flex-1 truncate text-body text-muted" data-testid="thread-room">
             {title}
           </span>
+          {readOnly ? null : <ThreadMenu roomId={room.id} rootId={rootId} />}
           <CloseButton label={t('thread.close')} onClick={closeThread} />
         </div>
       )}
@@ -120,6 +128,36 @@ function Panel({ workspaceId, room, rootId, readOnly, variant }: { workspaceId: 
         </div>
       ) : null}
     </aside>
+  );
+}
+
+/**
+ * «…» of the thread's header (ADR-0192 §2): «Включить / выключить уведомления об ответах». Whether I
+ * follow: the known state, else the root's REST summary. Only a live thread (the menu is not shown
+ * before the first reply: nothing to follow yet).
+ */
+function ThreadMenu({ roomId, rootId }: { roomId: string; rootId: string }): ReactNode {
+  const inPanel = useThreads((s) => !!s.byRoot[rootId]?.root?.thread);
+  const inFeed = useMessages((s) => !!messageById(s, roomId, rootId)?.thread);
+  const summarySubscribed = useThreads((s) => s.byRoot[rootId]?.root?.thread?.subscribed);
+  const follows = useThreads((s) => s.state[rootId]?.subscribed ?? summarySubscribed ?? false);
+  if (!inPanel && !inFeed) return null;
+  return (
+    <Dropdown.Root modal={false}>
+      <Dropdown.Trigger asChild>
+        <IconButton label={t('thread.menu')} data-testid="thread-menu">
+          <MoreHorizontal className="size-[18px]" aria-hidden />
+        </IconButton>
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content align="end" sideOffset={4} collisionPadding={16} className={menuBox}>
+          <Dropdown.Item className={menuItem} onSelect={() => void setThreadSubscription(roomId, rootId, !follows)} data-testid="thread-follow">
+            {follows ? <BellOff className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />}
+            {t(follows ? 'thread.unfollow' : 'thread.follow')}
+          </Dropdown.Item>
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
   );
 }
 

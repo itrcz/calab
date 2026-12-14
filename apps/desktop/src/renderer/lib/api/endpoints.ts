@@ -137,7 +137,10 @@ import {
   ListMessageReadersResponseSchema,
   ListMessagesResponseSchema,
   GetThreadResponseSchema,
+  ListThreadsResponseSchema,
+  ThreadStateSchema,
   UpdateThreadReadRequestSchema,
+  UpdateThreadSubscriptionRequestSchema,
   ListTaskNoticesResponseSchema,
   ListWikiNoticesResponseSchema,
   InboxDismissSchema,
@@ -789,6 +792,15 @@ export const api = {
     /** Moves my thread read marker forward (a no-op without a subscription); 204. */
     read: (roomId: string, rootId: string, replyId: string) =>
       callEmpty('PUT', `/api/rooms/${roomId}/threads/${rootId}/read`, body(UpdateThreadReadRequestSchema, { replyId })),
+    /** «Включить / выключить уведомления об ответах» → my ThreadState; 404 when the thread is gone. */
+    subscribe: (roomId: string, rootId: string, subscribed: boolean) =>
+      call('PUT', `/api/rooms/${roomId}/threads/${rootId}/subscription`, ThreadStateSchema, body(UpdateThreadSubscriptionRequestSchema, { subscribed })),
+    /**
+     * «Треды»: the threads I follow in a workspace (`workspaceId`) or in my DMs (`dm`), the latest reply
+     * first; `before` = the last item's last reply id.
+     */
+    mine: (scope: { workspaceId: string } | { dm: true }, p: { before?: string; limit?: number }, signal?: AbortSignal) =>
+      call('GET', `/api/me/threads${qs({ ...('dm' in scope ? { dm: 1 } : { workspace_id: scope.workspaceId }), ...p })}`, ListThreadsResponseSchema, undefined, signal),
   },
   /** Direct messages (ADR-0020); their messages use the room endpoints above. */
   dms: {

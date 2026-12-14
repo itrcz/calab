@@ -3,7 +3,7 @@ import type { Room } from '@calaba/protocol';
 import { Archive, Timer } from 'lucide-react';
 import { memo, useEffect, type ReactNode } from 'react';
 import { PhoneHeader } from '../../components/PhoneHeader';
-import { Button, CountText, Empty, Modal, Spinner, cx } from '../../components/ui';
+import { Button, CountText, Empty, Modal, Spinner } from '../../components/ui';
 import { plural, t } from '../../i18n';
 import { fmt } from '../../lib/format';
 import { mayArrangeRooms, mayManageRoom } from '../../lib/permissions';
@@ -12,8 +12,7 @@ import { useArchiveView } from '../../stores/archiveView';
 import { myUserId } from '../../stores/session';
 import { useTempArchive } from '../../stores/tempArchive';
 import { useUi } from '../../stores/ui';
-import { ROW_HOVER } from '../shell/ColumnHeader';
-import { ROOM_ROW_BOX, ROOM_ROW_BUTTON } from '../shell/roomRowStyle';
+import { SidebarNavRow } from '../shell/SidebarNavRow';
 import { memberName, useMemberRoles, useWorkspaces } from '../../stores/workspaces';
 
 /**
@@ -41,34 +40,17 @@ export function useArchiveCount(workspaceId: string, enabled: boolean): number {
  */
 export const TempArchiveButton = memo(function TempArchiveButton({ workspaceId, n, phone = false }: { workspaceId: string; n: number; phone?: boolean }): ReactNode {
   const open = (): void => useUi.getState().openDialog({ kind: 'temp-archive', workspaceId });
-  const label = t('temp.archiveButton', { n });
-  if (phone) {
-    return (
-      <button
-        type="button"
-        onClick={open}
-        aria-label={label}
-        className="flex h-14 w-full min-w-0 select-none items-center gap-3 px-3 text-left active:bg-hover"
-        data-testid="temp-archive-button"
-      >
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--color-fill)] text-muted">
-          <Archive className="size-5" aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-list text-fg">{t('temp.archiveName')}</span>
-        <CountText count={n} aria-hidden />
-      </button>
-    );
-  }
   return (
-    <div className={cx(ROOM_ROW_BOX, ROW_HOVER, 'mt-px')}>
-      <button type="button" onClick={open} aria-label={label} className={cx(ROOM_ROW_BUTTON, 'text-muted group-hover/row:text-fg')} data-testid="temp-archive-button">
-        <span className="grid w-[18px] shrink-0 place-items-center">
-          <Archive className="size-4" aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1 truncate">{t('temp.archiveName')}</span>
-      </button>
-      <CountText count={n} aria-hidden />
-    </div>
+    <SidebarNavRow
+      icon={Archive}
+      label={t('temp.archiveName')}
+      ariaLabel={t('temp.archiveButton', { n })}
+      onClick={open}
+      phone={phone}
+      className={phone ? undefined : 'mt-px'}
+      trailing={<CountText count={n} aria-hidden />}
+      testId="temp-archive-button"
+    />
   );
 });
 

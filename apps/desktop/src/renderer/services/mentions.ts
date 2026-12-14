@@ -111,7 +111,8 @@ export async function dismissInboxItem(target: InboxDismissTarget): Promise<void
   let ids: string[];
   if ('m' in target) {
     const m = target.m;
-    if (idAfter(m.id, useRooms.getState().readState[m.roomId])) markReadUpTo(m.roomId, m.id);
+    // A reply outside the feed (ADR-0192) is never a room read marker (the server says 422).
+    if ((!m.threadRootId || m.threadBroadcast) && idAfter(m.id, useRooms.getState().readState[m.roomId])) markReadUpTo(m.roomId, m.id);
     ids = [m.id];
   } else if ('group' in target) {
     const first = target.group[0];

@@ -1,6 +1,6 @@
 import { RoomType, type FileMeta, type PermissionBits } from '@calaba/protocol';
 import * as ContextMenu from '../../components/radix/context-menu';
-import { CheckCheck, CheckSquare, ChevronDown, Copy, CornerUpLeft, Download, Flag, Forward, Link2, ListPlus, MessagesSquare, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
+import { Bell, BellOff, CheckCheck, CheckSquare, ChevronDown, Copy, CornerUpLeft, Download, Flag, Forward, Link2, ListPlus, MessagesSquare, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { TICKS_READ, useReadReceipt } from '../../stores/readReceipts';
 import { ReadersList } from './ReadReceipts';
@@ -25,7 +25,7 @@ import { useSession } from '../../stores/session';
 import { useChatView } from './chatView';
 import { useChatSelect } from './chatSelect';
 import { composerKey, mayStartThread, useThreadScope } from './thread/scope';
-import { openThread } from '../../services/threads';
+import { followsThread, openThread, setThreadSubscription } from '../../services/threads';
 import { copyMessageLink } from '../../services/messageLink';
 import { QUICK_REACTIONS } from './emoji';
 import { canToggleReaction } from './reactionLimit';
@@ -75,6 +75,8 @@ export function MessageMenu({ c, own, roomId, workspaceId, perms, image }: { c: 
   const room = useRooms.getState().byId[roomId];
   const canPin = !scope && !m.threadRootId && mayPin(perms, room);
   const startThread = !scope && useSession.getState().threadsEnabled && mayStartThread(m, c.status === 'sent', room);
+  // ADR-0192 §2: the root of a live thread — «Включить / выключить уведомления об ответах» (read once: the menu renders only open).
+  const follow = !scope && !!m.thread && useSession.getState().threadsEnabled ? followsThread(m.id, m.thread.subscribed) : null;
   const canDelete = own || canManage;
   const pinned = !!m.pinnedAt;
   // A hidden link preview can be brought back by whoever may hide it (the menu renders only open).
@@ -131,6 +133,11 @@ export function MessageMenu({ c, own, roomId, workspaceId, perms, image }: { c: 
               </ContextMenu.Item>
             ) : null}
           </>
+        ) : null}
+        {follow !== null ? (
+          <ContextMenu.Item className={menuItem} onSelect={() => void setThreadSubscription(roomId, m.id, !follow)} data-testid="message-thread-follow">
+            {follow ? <BellOff className="size-4" aria-hidden /> : <Bell className="size-4" aria-hidden />} {t(follow ? 'thread.unfollow' : 'thread.follow')}
+          </ContextMenu.Item>
         ) : null}
         {m.content ? (
           <ContextMenu.Item className={menuItem} onSelect={copy}>

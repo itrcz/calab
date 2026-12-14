@@ -8,18 +8,34 @@ import { idAfter } from './rooms';
  * message id is after the room's marker. No extra server state.
  */
 interface InboxSlice {
-  items: ReadonlyArray<{ id: string; roomId: string }>;
+  items: ReadonlyArray<{ id: string; roomId: string; threadRootId?: string; threadBroadcast?: boolean }>;
   loaded: boolean;
   hasMore: boolean;
 }
 
-/** Inbox items (newest first) of known non-DM rooms still after the room's read marker. */
-export function unreadInboxItems<T extends { id: string; roomId: string }>(
+/** A thread's read marker by its root (stores/threads `state`). */
+export type ThreadMarkers = Readonly<Record<string, { lastReadReplyId: string } | undefined>>;
+
+const NO_THREADS: ThreadMarkers = {};
+
+/**
+ * Inbox items (newest first) of known non-DM rooms still after the room's read marker. A mention in
+ * a reply outside the feed (ADR-0192) is read also once its thread's marker passes it (the room's
+ * marker never stops on such a reply).
+ */
+export function unreadInboxItems<T extends { id: string; roomId: string; threadRootId?: string; threadBroadcast?: boolean }>(
   items: ReadonlyArray<T>,
   readState: Record<string, string>,
   known: (roomId: string) => boolean = () => true,
+  threads: ThreadMarkers = NO_THREADS,
 ): T[] {
-  return items.filter((m) => known(m.roomId) && idAfter(m.id, readState[m.roomId]));
+  return items.filter((m) => known(m.roomId) && inboxItemUnread(m, readState[m.roomId], threads));
+}
+
+/** One inbox mention unread: after its room's marker and — a reply outside the feed — its thread's. */
+export function inboxItemUnread(m: { id: string; threadRootId?: string; threadBroadcast?: boolean }, roomMarker: string | undefined, threads: ThreadMarkers): boolean {
+  if (!idAfter(m.id, roomMarker)) return false;
+  return !m.threadRootId || !!m.threadBroadcast || idAfter(m.id, threads[m.threadRootId]?.lastReadReplyId);
 }
 
 /**
@@ -33,10 +49,11 @@ export function inboxBadgeCount(
   readState: Record<string, string>,
   mentions: Record<string, number>,
   byId: Record<string, Room>,
+  threads: ThreadMarkers = NO_THREADS,
 ): number {
   const known = (id: string): boolean => !!byId[id] && !isDm(byId[id]);
   const perRoom: Record<string, number> = {};
-  if (inbox.loaded) for (const m of unreadInboxItems(inbox.items, readState, known)) perRoom[m.roomId] = (perRoom[m.roomId] ?? 0) + 1;
+  if (inbox.loaded) for (const m of unreadInboxItems(inbox.items, readState, known, threads)) perRoom[m.roomId] = (perRoom[m.roomId] ?? 0) + 1;
   const oldest = inbox.items.at(-1)?.id;
   let total = 0;
   const rooms = new Set([...Object.keys(perRoom), ...Object.keys(mentions)]);

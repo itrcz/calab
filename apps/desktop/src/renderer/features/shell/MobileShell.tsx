@@ -28,6 +28,7 @@ import { PlanBadge } from '../workspace/billing/PlanBadge';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { ChatPane } from '../chat/ChatPane';
 import { ThreadPanel } from '../chat/thread/ThreadPanel';
+import { ThreadsList } from '../chat/thread/ThreadsList';
 import { ArchivedChat } from '../chat/ArchivedChat';
 import { DmSidebar } from '../dm/DmSidebar';
 import { DayView } from '../calendar/DayView';
@@ -323,6 +324,8 @@ function PushedScreen({ screen }: { screen: PhoneScreen }): ReactNode {
       return <MembersPage workspaceId={screen.ws} roomId={screen.room} />;
     case 'thread':
       return <ThreadScreen roomId={screen.room} />;
+    case 'threads':
+      return <ThreadsList scope={screen.ws} />;
     case 'search':
       return <SearchScreen />;
     case 'event':

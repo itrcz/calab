@@ -131,6 +131,13 @@ interface UiState {
    */
   thread: OpenThread | null;
   setThread: (thread: OpenThread | null) => void;
+  /**
+   * «Треды» (ADR-0192 §8) shown in the content slot instead of the room: its scope (a workspace id,
+   * or HOME for «Личные»), null = not shown; not persisted. Opening a room (a thread opens its room)
+   * and switching the workspace close it. On the phone it is the pushed screen `threads`.
+   */
+  threadsList: string | null;
+  openThreadsList: (scope: string | null) => void;
   /** Room column width (docs/08: 256 px by default, 200–320, resizable). */
   sidebarWidth: number;
   setSidebarWidth: (w: number) => void;
@@ -234,6 +241,9 @@ export const useUi = create<UiState>()(
       editPlace: null,
       thread: null,
       setThread: (thread) => set({ thread }),
+      threadsList: null,
+      openThreadsList: (threadsList) =>
+        set((s) => (threadsList === s.threadsList ? {} : threadsList ? { threadsList, thread: null, editing: null, editPlace: null, membersOverlay: false } : { threadsList })),
       sidebarWidth: SIDEBAR_DEFAULT,
       setSidebarWidth: (w) => set({ sidebarWidth: Math.round(Math.max(200, Math.min(320, w))) }),
       history: emptyHistory(),
@@ -256,7 +266,7 @@ export const useUi = create<UiState>()(
           leaveWiki();
           leaveCanvas();
           leaveTelephony();
-          return { calDay: day, calEvent: eventKey === undefined ? s.calEvent : eventKey, calMonth: day.slice(0, 7), membersOverlay: false, editing: null };
+          return { calDay: day, calEvent: eventKey === undefined ? s.calEvent : eventKey, calMonth: day.slice(0, 7), membersOverlay: false, editing: null, threadsList: null };
         }),
       selectCalEvent: (calEvent) => set({ calEvent }),
       closeCalendar: () => set({ calDay: null, calEvent: null }),
@@ -271,6 +281,7 @@ export const useUi = create<UiState>()(
           calDay: null,
           calEvent: null,
           activeWorkspaceId: id,
+          threadsList: null,
           };
         }),
       openRoom: (wsId, roomId) =>
@@ -294,6 +305,7 @@ export const useUi = create<UiState>()(
           membersOverlay: false,
           // A thread belongs to its room (openThread sets it again after opening the room).
           thread: null,
+          threadsList: null,
           // Phone (ADR-0073 §1): the room / DM is pushed over its tab's root.
           phone: s.phone.on ? openChat(s.phone, wsId === HOME ? { kind: 'dm', room: roomId } : { kind: 'room', ws: wsId, room: roomId }) : s.phone,
           };
@@ -320,6 +332,7 @@ export const useUi = create<UiState>()(
             calEvent: null,
             activeWorkspaceId: wsId,
             collapsed,
+            threadsList: null,
             roomReveal: { roomId, n: (s.roomReveal?.n ?? 0) + 1 },
           };
         }),
@@ -371,6 +384,8 @@ export const canGoForward = (s: UiState): boolean => s.history.forward.length > 
 export function activeRoomId(): string | null {
   const s = useUi.getState();
   if (s.phone.on) return visibleRoom(s.phone);
+  // «Треды» covers the room (ADR-0192 §8): nothing of it is on screen.
+  if (s.threadsList !== null && s.threadsList === s.activeWorkspaceId) return null;
   return s.activeWorkspaceId ? (s.lastRoom[s.activeWorkspaceId] ?? null) : null;
 }
 

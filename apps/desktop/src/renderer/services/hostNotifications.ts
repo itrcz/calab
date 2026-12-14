@@ -4,8 +4,7 @@ import { body, call, callEmpty } from '../lib/api/client';
 import { platform } from '../platform';
 import { useSession } from '../stores/session';
 import { usePrefs } from '../stores/prefs';
-import { HOME } from '../stores/dms';
-import { useUi } from '../stores/ui';
+import { openPushTarget, type PushThread } from '../lib/pushThread';
 import { useVoice } from '../stores/voice';
 import { useCall } from '../stores/call';
 import { localAuthority } from '../features/identity/model';
@@ -17,8 +16,9 @@ export interface HostPushApi {
  capabilities: (provider: PushProvider, signal: AbortSignal) => Promise<{ appId: string; environment: string }[]>;
  register: (state: HostNotificationState, identity: Identity, signal: AbortSignal) => Promise<Endpoint>;
  unregister: (endpoint: Endpoint) => Promise<void>;
- resolve: (reference: HostPushReference, signal: AbortSignal) => Promise<{ roomId: string; workspaceId: string; call?: Call }>;
- open: (roomId: string, workspaceId: string) => void;
+ resolve: (reference: HostPushReference, signal: AbortSignal) => Promise<{ roomId: string; workspaceId: string; call?: Call; threadRootId?: string; threadMessageId?: string }>;
+ /** `thread`: a reply in a thread (push-resolve with `threads`, ADR-0192 §5) — its panel on that reply over the room. */
+ open: (roomId: string, workspaceId: string, thread?: PushThread) => void;
  /** A call push the user tapped on Android (ADR-0071, Android): the shared call service rings/answers/declines. */
  call: (value: Call, action: HostPushTap['action']) => void;
 }
@@ -33,8 +33,8 @@ const api: HostPushApi = {
      mentionsEnabled: identity.mentions, allEnabled: identity.all }), signal),
  unregister: endpoint => callEmpty('DELETE', `/api/me/push-devices/${endpoint.id}`, body(UnregisterPushDeviceRequestSchema, { version: endpoint.version })),
  resolve: (reference, signal) => call('POST', '/api/me/push-resolve', ResolvePushResponseSchema,
-   body(ResolvePushRequestSchema, { binding: reference.binding, eventId: reference.eventId }), signal),
- open: (roomId, workspaceId) => useUi.getState().openRoom(workspaceId || HOME, roomId),
+   body(ResolvePushRequestSchema, { binding: reference.binding, eventId: reference.eventId, threads: true }), signal),
+ open: (roomId, workspaceId, thread) => openPushTarget(roomId, workspaceId, thread),
  call: (value, action) => {
   if (value.state !== CallState.RINGING) return;
   // The call service (and its media graph) loads with the app shell; imported lazily so this module stays light.
@@ -100,7 +100,10 @@ export class HostPushController {
     this.seen.add(state.tap.eventId);
     if (this.seen.size > 128) this.seen.delete(this.seen.values().next().value as string);
     // A call tap rings (or answers/declines) through the shared call service; a plain tap also opens the DM.
-    if (!route.call || !state.tap.action) this.api.open(route.roomId, route.workspaceId);
+    if (!route.call || !state.tap.action) {
+     if (route.threadRootId) this.api.open(route.roomId, route.workspaceId, { rootId: route.threadRootId, replyId: route.threadMessageId ?? '' });
+     else this.api.open(route.roomId, route.workspaceId);
+    }
     if (route.call) this.api.call(route.call, state.tap.action);
     this.capability.acknowledge(state.tap); }
   }).catch(() => undefined); // Optional transport/old server/network never breaks login or media.

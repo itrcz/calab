@@ -33,7 +33,7 @@ export const DmRow = memo(function DmRow({ entry }: { entry: DmEntry }): ReactNo
   useLocale();
   useTimeFormat();
   const { roomId, peerId } = entry;
-  const active = useUi((s) => s.activeWorkspaceId === HOME && s.lastRoom[HOME] === roomId);
+  const active = useUi((s) => s.activeWorkspaceId === HOME && s.lastRoom[HOME] === roomId && s.threadsList !== HOME);
   // A message dragged onto the DM is forwarded to it (docs/05 «Заметки», ADR-0033).
   const dropTarget = useMemo<DropTarget>(() => ({ kind: 'dm', roomId, files: false, canSend: true }), [roomId]);
   const onDrop = useCallback((a: DropAction, files: File[]) => applyChatDrop(a, files, memberName(null, peerId), false), [peerId]);

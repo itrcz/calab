@@ -22,6 +22,7 @@ import { PreviewRuns } from '../chat/PreviewRuns';
 import { KnockBadge } from '../guests/KnockBadge';
 import { ROW_SELECTED } from './ColumnHeader';
 import { ROOM_UNREAD_DOT } from './roomRowStyle';
+import { ThreadsRow } from '../chat/thread/ThreadsRow';
 import { CallTimer, CategoryDialog, PeoplePill, RoomMenu, WorkspaceHeader } from './Sidebar';
 import { SpeakingStack, VoicePeoplePopover, useRoomPeople } from './VoicePeopleCard';
 
@@ -73,6 +74,8 @@ function Rooms({ workspaceId }: { workspaceId: string }): ReactNode {
 
   return (
     <div className="scrollbar-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-4" data-testid="room-list">
+      {/* «Треды» (ADR-0192 §8): on top of the list, nothing without READY.threads_enabled. */}
+      <ThreadsRow scope={workspaceId} phone />
       {groups.length === 0 && temps.length === 0 && archiveN === 0 ? (
         <Empty
           action={

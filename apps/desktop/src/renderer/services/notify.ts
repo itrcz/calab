@@ -101,13 +101,88 @@ export function onIncomingMessage(m: Message, workspaceId: string, visible: bool
   if (!visible) useRooms.getState().addUnread(m.roomId, m.id, mention);
   // The room picture changed (ADR-0092): counted, never a sound or a notification.
   if (roomIconCardOf(m) || contactSharedCardOf(m) || autorecordSkippedCardOf(m)) return; // a contact share too (ADR-0100), and the autorecord's «no slot» line (ADR-0181)
-  const system = !visible && notify && p.presence !== PresenceStatus.DND && ((mention && p.notifyMentions) || p.notifyAll);
+  let system = !visible && notify && p.presence !== PresenceStatus.DND && ((mention && p.notifyMentions) || p.notifyAll);
+  // ADR-0192 §5: a reply also sent to the room comes twice (THREAD_MESSAGE_CREATE, MESSAGE_CREATE):
+  // whichever decides to notify first takes its one sound and notification.
+  let tone = sound;
+  if ((tone || system) && !claimNotice(m.id)) {
+    tone = null;
+    system = false;
+  }
   // A tab showing the chat claims the message even when it stays quiet, so another tab does
   // not notify about what is on screen.
-  if (!sound && !system && !visible) return;
+  if (!tone && !system && !visible) return;
   onceAcrossTabs(`msg:${m.id}`, tabs, () => {
-    if (sound) playSound(sound.name, { volume: sound.volume });
+    if (tone) playSound(tone.name, { volume: tone.volume });
     if (system) showMessageNotification(m, workspaceId, room, dm);
+  });
+}
+
+/** Messages that already made their one sound / notification in this tab (bounded, oldest out). */
+const noticed = new Set<string>();
+const NOTICED_MAX = 500;
+
+/** Takes the one notice of a message: false when it was taken already (ADR-0192 §5, a broadcast reply). */
+export function claimNotice(id: string): boolean {
+  if (noticed.has(id)) return false;
+  noticed.add(id);
+  if (noticed.size > NOTICED_MAX) {
+    const oldest = noticed.values().next().value;
+    if (oldest !== undefined) noticed.delete(oldest);
+  }
+  return true;
+}
+
+/**
+ * Whether a thread reply addressed to me (ADR-0192 §5: I follow the thread, or it mentions me
+ * directly) may make a sound / a system notification: the rules of a mention — «Все» and
+ * «Упоминания» pass, «Ничего» and a muted room / workspace silence it («Не беспокоить» is applied by
+ * the caller, on top). Not addressed: never.
+ */
+export function threadReplyNotifies(m: Pick<Message, 'roomId'>, workspaceId: string, addressed: boolean, now = Date.now()): { dm: boolean; notify: boolean } {
+  const rooms = useRooms.getState();
+  const room = rooms.byId[m.roomId];
+  const dm = isDm(room) || (!workspaceId && !room);
+  if (!addressed) return { dm, notify: false };
+  const eff = effectiveNotify(m.roomId, rooms, now);
+  const notify = levelNotifies({
+    dm,
+    mention: true,
+    room: eff.room.level,
+    workspace: eff.workspace.level,
+    roomMuted: eff.room.mutedUntil !== null,
+    workspaceMuted: eff.workspace.mutedUntil !== null,
+  });
+  return { dm, notify };
+}
+
+/**
+ * A reply in a thread from someone else (THREAD_MESSAGE_CREATE, ADR-0192 §5). `addressed`: the
+ * server says it is for me (`subscribed`: I follow the thread or am mentioned directly);
+ * `visible`: its panel is on screen in a focused window. A direct mention joins «Входящие»; an
+ * addressee gets the mention sound and a notification «… · тред» that opens the thread at the
+ * reply. No room badge: the thread's own unread («Треды») is the caller's. A reply also sent to
+ * the room notifies once with its MESSAGE_CREATE (claimNotice), whichever comes first.
+ */
+export function onThreadReply(m: Message, workspaceId: string, addressed: boolean, visible: boolean): void {
+  const myId = useSession.getState().me?.user?.id ?? '';
+  if (!myId || m.authorId === myId) return;
+  const { dm, notify } = threadReplyNotifies(m, workspaceId, addressed);
+  if (!dm && mentionsMe(m, myId)) useInbox.getState().addLive(m);
+  if (!addressed) return;
+  const p = prefs();
+  const dnd = p.presence === PresenceStatus.DND;
+  let tone = chatSound({ own: false, mention: true, visible, notify, dnd, openChat: p.messageSoundOpenChat });
+  let system = !visible && notify && !dnd && (p.notifyMentions || p.notifyAll);
+  if ((tone || system) && !claimNotice(m.id)) {
+    tone = null;
+    system = false;
+  }
+  if (!tone && !system && !visible) return;
+  const room = useRooms.getState().byId[m.roomId];
+  onceAcrossTabs(`msg:${m.id}`, tabs, () => {
+    if (tone) playSound(tone.name, { volume: tone.volume });
+    if (system) showThreadNotification(m, workspaceId, room, dm);
   });
 }
 
@@ -127,6 +202,21 @@ export function messageNoticeTitle(author: string, room: Pick<Room, 'name' | 'ty
 function workspaceNameIfMany(workspaceId: string): string {
   const all = useWorkspaces.getState().byId;
   return workspaceId && Object.keys(all).length > 1 ? (all[workspaceId]?.ws.name ?? '') : '';
+}
+
+/** «#общий · Борис · тред» (ADR-0192 §5): the message title with the thread mark; a click opens the thread at the reply. */
+function showThreadNotification(m: Message, workspaceId: string, room: Room | undefined, dm: boolean): void {
+  const author = memberName(workspaceId || null, m.authorId);
+  const body = previewText(workspaceId || null, m.content).slice(0, 180) || (m.attachments.length ? t('notify.attachment') : '');
+  try {
+    const title = `${messageNoticeTitle(author, room, dm, workspaceNameIfMany(workspaceId))} · ${t('thread.noticeTag')}`;
+    const n = showNotification(title, { body, silent: true, tag: m.roomId });
+    // The thread code loads on demand (this module stays out of the chat's import graph).
+    n.onclick = toSource(() => void import('./threads').then((x) => x.openThread(m.roomId, m.threadRootId, m.id)).catch(() => undefined));
+  } catch {
+    // notifications unavailable
+  }
+  platform.app.attention();
 }
 
 function showMessageNotification(m: Message, workspaceId: string, room: Room | undefined, dm: boolean): void {

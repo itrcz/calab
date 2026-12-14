@@ -16,9 +16,11 @@ import { RoomType, WorkspaceRole, type Message, type Role, type Room } from '@ca
  * otherwise). Never for my own messages; code spans / blocks don't count (the renderer's parser).
  * Never for a forwarded copy either (ADR-0033 §3: someone else's text notifies nobody by @).
  * An achievement card addressed to me counts (its author is me, the recipient: ADR-0061 §4).
+ * A reply outside the feed (ADR-0192 §2: `threadRootId` without `threadBroadcast`) counts only a
+ * direct `@<my id>`: `@everyone` / `@here` / a role are not expanded there.
  */
 export function mentionsMe(
-  m: { content: string; authorId: string; forward?: unknown; kind?: Message['kind']; system?: Message['system'] },
+  m: { content: string; authorId: string; forward?: unknown; kind?: Message['kind']; system?: Message['system']; threadRootId?: string; threadBroadcast?: boolean },
   myId: string,
   authorMayMentionAll = true,
   myRoles: ReadonlySet<string> = NO_ROLES,
@@ -27,7 +29,9 @@ export function mentionsMe(
   if (achievementForMe(m, myId)) return true;
   if (!myId || m.authorId === myId || m.forward || !m.content.includes('@')) return false;
   const { users, roles, everyone } = mentionTargets(parseMarkdown(m.content));
-  return users.includes(myId.toLowerCase()) || (everyone && authorMayMentionAll) || roles.some((r) => myRoles.has(r));
+  if (users.includes(myId.toLowerCase())) return true;
+  if (m.threadRootId && !m.threadBroadcast) return false;
+  return (everyone && authorMayMentionAll) || roles.some((r) => myRoles.has(r));
 }
 
 const NO_ROLES: ReadonlySet<string> = new Set();

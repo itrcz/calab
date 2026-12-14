@@ -9,6 +9,7 @@ import { useSession } from '../../stores/session';
 import { useUi } from '../../stores/ui';
 import { NotesSection } from '../notes/NotesSection';
 import { ColumnHeader, ColumnTitle, GROUP_LABEL, GroupChevron } from '../shell/ColumnHeader';
+import { ThreadsRow } from '../chat/thread/ThreadsRow';
 import { DmRow } from './DmRow';
 import { DmSearch } from './DmSearch';
 
@@ -39,6 +40,8 @@ export function DmSidebar(): ReactNode {
       {/* CBF-159: the search field above the list (phone: the tab root has its title and «+»); a query replaces the list. */}
       <DmSearch onActive={setSearching} />
       <div className={cx('min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pt-1 mobile:px-0 mobile:pt-2', searching && 'hidden')} style={{ paddingBottom: 'calc(var(--island-height, 0px) + 20px)' }}>
+        {/* «Треды» (ADR-0192 §8): the threads of my DMs, on top; nothing without READY.threads_enabled. */}
+        <ThreadsRow scope={HOME} phone={mobile} />
         {/* «Заметки» (ADR-0039): my shelves above the DMs; guest accounts have none. */}
         {guest ? null : <NotesSection />}
         <div className="group/cat flex h-9 items-center pr-1 pt-2 mobile:h-11 mobile:pr-0 mobile:pt-0">
