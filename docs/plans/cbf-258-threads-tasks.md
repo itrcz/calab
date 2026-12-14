@@ -10,9 +10,9 @@ ADR: [0192 Треды сообщений](../adr/0192-message-threads.md) — и
 ## Как фича остаётся невидимой
 
 Релизы режутся с `main` в любой момент другой сессией, поэтому до S6 пользователь не должен
-увидеть ничего.
+увидеть ничего. **Решение владельца 14.12.2026: флаг включён по умолчанию** (выключатель — `THREADS_ENABLED=false`, ADR-0192, дополнение); текст ниже описывает режим «выключено», в котором сервер по-прежнему ведёт себя именно так.
 
-- **Сервер**: `THREADS_ENABLED` (env, по умолчанию `false`; конфиг — как `BILLING_SELF_SERVE`,
+- **Сервер**: `THREADS_ENABLED` (env, по умолчанию `true` с 14.12.2026, раньше `false`; конфиг — как `BILLING_SELF_SERVE`,
   `config/billing.go:24`). Выключено: запись с `thread_root_id` — 422 `THREADS_DISABLED`, маршруты
   `…/threads/…` и `GET /api/me/threads` — 404, READY без `thread_states`, `threads_enabled = false`.
   Миграции применяются всегда: схема «тёмная», новые колонки пусты, запросы ленты на новом индексе
@@ -254,7 +254,7 @@ webPush,mentions}.ts`; `e2e-support/`; при необходимости `apps/m
 команда в ветке добавляет бота в адресаты, шлюз для бот-сессий — то же правило; docs/19 (ru и en).
 MCP: `read` (`thread`), `send_message` (`thread`, `also_to_room`), `find` и `inbox` с `threads=1`,
 `open_link` с `?thread=`; описания инструментов. `TESTING.md` — сценарий ≤ 15 строк. Полный
-интеграционный набор один раз. Включение: `THREADS_ENABLED=true` в dev-compose и на стенде → smoke
+интеграционный набор один раз. Включение (с 14.12.2026 — по умолчанию, решение владельца; `THREADS_ENABLED=false` выключает; ниже — исходный план): `THREADS_ENABLED=true` в dev-compose и на стенде → smoke
 → после релиза клиента с тредами — в env прода; запись в CHANGELOG делает релизный агент.
 
 **Файлы.** `internal/bots/webhook.go`, `internal/webhook/`, `internal/mcp/{tools,tools_open,api}.go`,
@@ -280,6 +280,6 @@ MCP: `read` (`thread`), `send_message` (`thread`, `also_to_room`), `find` и `in
 **Визуально**: нет нового интерфейса; перед включением — один прогон спек экранов S3–S5 и осмотр
 PNG (ничего не съехало после мержей).
 
-**В день включения на проде**: `git apply --3way docs/plans/cbf-258-bot-docs-threads.patch` (разделы о тредах в документации ботов на сайте, ru и en; сайт выкатывается релизным тегом), `pnpm -F @calaba/landing test`, удалить patch-файл.
+**В день включения на проде** (выполнено 14.12.2026 вместе со сменой умолчания): `git apply --3way docs/plans/cbf-258-bot-docs-threads.patch` (разделы о тредах в документации ботов на сайте, ru и en; сайт выкатывается релизным тегом), `pnpm -F @calaba/landing test`, удалить patch-файл.
 
 **После включения**: строка в CHANGELOG версии («Коротко»), задача CBF-258 — в Ready to Deploy.

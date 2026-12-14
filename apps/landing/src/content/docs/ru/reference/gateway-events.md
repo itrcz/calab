@@ -75,8 +75,11 @@ order: 2
 | `roomCreate` · `roomUpdate` · `roomDelete` · `roomPermissionsUpdate` | да | комнаты, которые бот видит (или перестал видеть) |
 | `categoryCreate` · `categoryUpdate` · `categoryDelete` | да | категории комнат |
 | `messageCreate` · `messageUpdate` · `messageDelete` | да | сообщения видимых комнат и DM бота; у команды бота — `message.command` |
-| `messageReactionAdd` · `messageReactionRemove` | да | реакции |
-| `typingStart` | по условию | «печатает» — только в комнатах из `SUBSCRIBE` |
+| `messageReactionAdd` · `messageReactionRemove` | да | реакции; на ответ только в треде (`threadRootId`) — боту не приходят |
+| `threadMessageCreate` · `threadMessageUpdate` · `threadMessageDelete` | по условию | ответы в тредах: адресатам (следит за тредом, упомянут, команда в треде — с `message.command`; `subscribed: true`); свои — нет |
+| `threadUpdate` | да | сводка треда под корнем (`thread` пусто — треда больше нет) |
+| `threadStateUpdate` | да | своя подписка и отметка прочтения треда |
+| `typingStart` | по условию | «печатает» — только в комнатах из `SUBSCRIBE` (в треде — боту не приходит) |
 | `botCallback` | по условию | нажатие кнопки — только боту-автору сообщения |
 | `contactShared` | по условию | контакт человека по кнопке запроса — только этому боту (ADR-0100) |
 | `botDelegation` | по условию | согласие участника «от имени» выдано, отозвано или отклонено — только этому боту (ADR-0119) |

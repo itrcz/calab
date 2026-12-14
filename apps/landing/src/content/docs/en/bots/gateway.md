@@ -99,7 +99,9 @@ An event is the `dispatch` field of a `DISPATCH` frame (exactly one per frame). 
 |---|---|
 | `ready` · `resumed` | after `IDENTIFY` · after a successful `RESUME` |
 | `messageCreate` · `messageUpdate` · `messageDelete` | messages in rooms and the bot's DMs (its own included) |
-| `messageReactionAdd` · `messageReactionRemove` | reactions |
+| `messageReactionAdd` · `messageReactionRemove` | reactions (a bot gets none on a reply only in a thread) |
+| `threadMessageCreate` · `threadMessageUpdate` · `threadMessageDelete` | replies in threads — only when the bot is an addressee (follows the thread, is mentioned, a command for it); never its own; to follow a thread — `PUT /api/rooms/{id}/threads/{rootId}/subscription`, see [Threads](./rest-messages#threads) |
+| `threadUpdate` · `threadStateUpdate` | a thread's summary under its root (reply count, last reply) · the bot's own subscription and read marker of a thread |
 | `botCallback` | a person pressed a button under the bot's message — to that bot only; see [Commands and buttons](./commands-buttons) |
 | `contactShared` | a person shared their contact through a contact request button — to that bot only; see [Commands and buttons](./commands-buttons#contact-request) |
 | `botDelegation` | a member allowed, revoked or declined the bot acting on their behalf — to that bot only; see [Authorization](./auth#on-behalf-of-a-member) |

@@ -44,6 +44,7 @@ requests.put(f"{CALAB}/api/bots/me/commands", headers=H, json={"commands": [
 | `/name@username args` | the bot with that `username`, if it can see the room (the command need not be registered) |
 | `/name args` in a room | the only bot in the room that registered `name`; if several did, it is not a command — use `@username` |
 | `/name args` in a DM with a bot | that bot |
+| any form above as a reply in a thread | the same bot: the command comes in `threadMessageCreate` (`message.threadRootId` — the root), the bot becomes an addressee of that reply even when it does not follow the thread. A reply also sent to the room is an ordinary `messageCreate` with the command. Answer in the thread: `threadRootId` in `POST …/messages` (SDK: `bot.reply`) |
 
 The name must be followed by a space or the end of the text. Messages written by bots are **never** commands — so bots can't loop on each other.
 

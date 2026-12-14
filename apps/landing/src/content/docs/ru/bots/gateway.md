@@ -99,7 +99,9 @@ asyncio.run(main())
 |---|---|
 | `ready` · `resumed` | после `IDENTIFY` · после успешного `RESUME` |
 | `messageCreate` · `messageUpdate` · `messageDelete` | сообщения комнат и личных сообщений бота (свои тоже) |
-| `messageReactionAdd` · `messageReactionRemove` | реакции |
+| `messageReactionAdd` · `messageReactionRemove` | реакции (на ответ только в треде боту не приходят) |
+| `threadMessageCreate` · `threadMessageUpdate` · `threadMessageDelete` | ответы в тредах — только когда бот адресат (следит за тредом, упомянут, команда ему); свои не приходят; следить за тредом — `PUT /api/rooms/{id}/threads/{rootId}/subscription`, см. [Треды](./rest-messages#треды) |
+| `threadUpdate` · `threadStateUpdate` | сводка треда под корнем (число ответов, последний) · своя подписка и прочтение треда |
 | `botCallback` | человек нажал кнопку под сообщением бота — только этому боту, см. [Команды и кнопки](./commands-buttons) |
 | `contactShared` | человек поделился контактом по кнопке запроса — только этому боту, см. [Команды и кнопки](./commands-buttons#запрос-контакта) |
 | `botDelegation` | участник разрешил, отозвал или отклонил действия бота от своего имени — только этому боту, см. [Авторизация](./auth#от-имени-участника) |
