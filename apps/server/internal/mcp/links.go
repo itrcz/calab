@@ -47,10 +47,11 @@ const (
 // LinkTTL is the lifetime of a signed URL.
 const LinkTTL = 10 * time.Minute
 
-// Source byte limits of the files the URLs move (CBF-186).
+// Source byte limits of the files the URLs move (CBF-186). A download streams to the agent's
+// disk, never through the model, so its cap is wider than an upload's (ADR-0158, 2026-12-14).
 const (
-	MaxFileBytes  = 3 << 20 // text, documents, archives, audio; uploads
-	MaxImageBytes = 5 << 20 // PNG, JPEG, WebP, GIF
+	MaxFileBytes     = 3 << 20   // uploads
+	MaxDownloadBytes = 100 << 20 // downloads of every supported type
 )
 
 // maxUploadBody caps what an upload request may send: past it the size is reported as at least it.

@@ -35,17 +35,18 @@ func (a *filesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			{Id: "f-log", Name: "build.log", Mime: "text/plain", Size: uint64(len(a.files["f-log"]))},
 			{Id: "f-png", Name: "shot.png", Mime: "image/png", Size: uint64(len(a.files["f-png"]))},
 			{Id: "f-zip", Name: "dump.zip", Mime: "application/zip", Size: 10, Sha256: "abc"},
-			{Id: "f-big", Name: "photo.jpg", Mime: "image/jpeg", Size: MaxImageBytes},
-			{Id: "f-huge-img", Name: "huge.png", Mime: "image/png", Size: MaxImageBytes + 1},
-			{Id: "f-xlsx", Name: "report.xlsx", Mime: "application/zip", Size: MaxFileBytes},
+			{Id: "f-big", Name: "photo.jpg", Mime: "image/jpeg", Size: 5 << 20},
+			{Id: "f-huge-img", Name: "huge.png", Mime: "image/png", Size: MaxDownloadBytes + 1},
+			{Id: "f-xlsx", Name: "report.xlsx", Mime: "application/zip", Size: MaxDownloadBytes},
+			{Id: "f-xl5", Name: "export.xlsx", Mime: "application/zip", Size: 5 << 20},
 			{Id: "f-docx", Name: "spec.docx", Mime: "application/octet-stream", Size: 100},
-			{Id: "f-xl-big", Name: "big.xlsx", Mime: "application/zip", Size: MaxFileBytes + 1},
+			{Id: "f-xl-big", Name: "big.xlsx", Mime: "application/zip", Size: MaxDownloadBytes + 1},
 			{Id: "f-mp4", Name: "demo.mp4", Mime: "video/mp4", Size: 100},
 			{Id: "f-bin", Name: "blob.txt", Mime: "text/plain", Size: 4},
 			{Id: "f-svg", Name: "icon.svg", Mime: "image/svg+xml", Size: uint64(len(a.files["f-svg"]))},
 			{Id: "f-heic", Name: "photo.heic", Mime: "image/heic", Size: 100},
 			{Id: "f-tiff", Name: "scan.tiff", Mime: "image/tiff", Size: 100},
-			{Id: "f-biglog", Name: "server.log", Mime: "text/plain", Size: uint64(len(a.files["f-biglog"]))},
+			{Id: "f-biglog", Name: "server.log", Mime: "text/plain", Size: MaxDownloadBytes + 1},
 		}
 		m = &v1.TaskResponse{Task: t, Board: a.f.board}
 	case r.URL.Path == "/api/rooms/room-7/messages":
@@ -97,7 +98,7 @@ func TestGetTaskAttachment(t *testing.T) {
 		"f-huge":   []byte(strings.Repeat("é", 1<<19)), // 1 MiB of two-byte runes
 		"f-svg":    []byte("<svg/>"),
 		"f-bin":    {0xff, 0xfe, 0x00, 0x01},
-		"f-biglog": []byte(strings.Repeat("x", MaxFileBytes+1)),
+		"f-biglog": []byte(strings.Repeat("x", textInline+1)),
 	}}
 	h := linked(a)
 
@@ -135,6 +136,7 @@ func TestGetTaskAttachment(t *testing.T) {
 	for _, c := range []struct{ file, mime string }{
 		{"f-xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
 		{"spec.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+		{"f-xl5", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}, // over the old 3 MiB
 		{"voice.ogg", "audio/ogg"},
 	} {
 		bs, isErr = blocks(t, h, `{"task":"DEV-7","file":"`+c.file+`"}`)
@@ -148,8 +150,8 @@ func TestGetTaskAttachment(t *testing.T) {
 	}
 	// Over the limits, and an unsupported type: structured errors.
 	for _, c := range []struct{ file, code string }{
-		{"f-xl-big", `"error":"file_too_large","file":"f-xl-big","limit":3145728`},
-		{"f-huge-img", `"limit":5242880`},
+		{"f-xl-big", `"error":"file_too_large","file":"f-xl-big","limit":104857600`},
+		{"f-huge-img", `"limit":104857600`},
 		{"f-mp4", `"error":"unsupported_file_type"`},
 	} {
 		if bs, isErr = blocks(t, h, `{"task":"DEV-7","file":"`+c.file+`"}`); !isErr || !strings.Contains(bs[0]["text"].(string), c.code) {
@@ -163,7 +165,7 @@ func TestGetTaskAttachment(t *testing.T) {
 		t.Fatalf("heic: %v %v", isErr, bs)
 	}
 	bs, isErr = blocks(t, h, `{"task":"DEV-7","file":"f-biglog"}`)
-	if m := metaOf(t, bs); isErr || len(bs[1]["text"].(string)) != textInline || m["no_download"] != "file_too_large" || m["limit"] != float64(MaxFileBytes) ||
+	if m := metaOf(t, bs); isErr || len(bs[1]["text"].(string)) != textInline || m["no_download"] != "file_too_large" || m["limit"] != float64(MaxDownloadBytes) ||
 		m["download_url"] != nil || !strings.Contains(m["truncated"].(string), "open it in Calab") {
 		t.Fatalf("big text: %v %s", isErr, bs[0]["text"])
 	}
