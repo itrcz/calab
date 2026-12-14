@@ -1,4 +1,4 @@
-import { create } from '@bufbuild/protobuf';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { PERMISSION_BITS, PermissionTargetType, RoomPermissionOverrideSchema, RoomSchema, RoomType, UserSchema, WorkspaceMemberSchema, WorkspaceRole, type Room } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
@@ -10,7 +10,7 @@ import { legacyRoles } from './roles';
 const MANAGE = PERMISSION_BITS.MANAGE_ROOM;
 const VIEW = PERMISSION_BITS.VIEW_ROOM;
 const roles = legacyRoles('w');
-const room = (p: Partial<Room> = {}): Room => create(RoomSchema, { id: 'r', workspaceId: 'w', type: RoomType.TEXT, ...p });
+const room = (p: MessageInitShape<typeof RoomSchema> = {}): Room => create(RoomSchema, { id: 'r', workspaceId: 'w', type: RoomType.TEXT, ...p });
 const ov = (targetId: string, allow: bigint, deny = 0n, targetType = PermissionTargetType.USER) => create(RoomPermissionOverrideSchema, { targetType, targetId, allow, deny });
 const m = (id: string, role: WorkspaceRole, p: { isBot?: boolean } = {}) =>
   create(WorkspaceMemberSchema, { role, user: create(UserSchema, { id, displayName: id, isBot: p.isBot ?? false }) });
