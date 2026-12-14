@@ -511,7 +511,22 @@ test('telephony-section', async ({ open, win, mock, shot, theme }) => {
   await expect(lutik.getByTestId('tel-row-talk')).toHaveText('2:03');
   await expect(lutik.getByTestId('tel-row-call')).toBeVisible();
   await expect(recents.getByTestId('tel-table-head')).not.toContainText('Ждал');
+  // CBF-314 R6: ▶ between «Итог» and the handset on the rows whose recording I may play.
+  await expect(recents.getByTestId('tel-row').filter({ hasText: 'Анна Петрова' }).getByTestId('tel-row-rec')).toBeVisible();
+  await expect(recents.getByTestId('tel-row').filter({ hasText: 'Константинопольский' }).getByTestId('tel-row-rec')).toBeVisible();
+  await expect(lutik.getByTestId('tel-row-rec')).toHaveCount(0);
   await checkpoint(shot, 'telephony-recents');
+
+  // «С записью»: only the two recorded calls (filter=recorded), the chip on.
+  if (DARK(theme)) {
+    await win.getByTestId('tel-chip-kind-recorded').click();
+    await expect(win.getByTestId('tel-chip-kind-recorded')).toHaveAttribute('aria-checked', 'true');
+    await expect(recents.getByTestId('tel-row')).toHaveCount(2);
+    await expect(recents.getByTestId('tel-row').first()).toContainText('Анна Петрова');
+    await checkpoint(shot, 'telephony-recents-recorded');
+    await win.getByTestId('tel-chip-kind-all').click();
+    await expect(recents.getByTestId('tel-row').first()).toContainText('+7 916 700-11-22');
+  }
 
   // The keyboard: ↓ puts the cursor on the first row, Enter opens its detail (in the list's place
   // at 960, «‹ Звонки»), Esc returns to the list.

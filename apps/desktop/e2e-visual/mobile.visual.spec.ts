@@ -3041,6 +3041,9 @@ async function phoneRecents(page: Page): Promise<void> {
   await expect(root.getByTestId('tel-row').filter({ hasText: 'ООО Лютик' }).getByTestId('tel-row-outcome')).toHaveText('Вы · 2:03');
   // CBF-314 R3: «Сейчас: 4 звонка ›» over the chips (MANAGE_INTEGRATIONS or VIEW_JOURNALS).
   await expect(root.getByTestId('tel-live-entry')).toContainText('Сейчас: 4 звонка');
+  // CBF-314 R6: ▶ at the end of the second line of a call whose recording I may play.
+  await expect(root.getByTestId('tel-row').filter({ hasText: 'Анна Петрова' }).getByTestId('tel-row-rec')).toBeVisible();
+  await expect(root.getByTestId('tel-row').filter({ hasText: 'ООО Лютик' }).getByTestId('tel-row-rec')).toHaveCount(0);
   await checkpoint(page, 'm-tel-recents');
   // → the board: two lines a row, the timer on the right; a tap — the card of actions.
   await root.getByTestId('tel-live-entry').tap();
@@ -3071,6 +3074,8 @@ async function phoneRecents(page: Page): Promise<void> {
   await root.getByTestId('tel-filter-open').tap();
   const card = page.getByTestId('tel-filter-card');
   await expect(card).toBeVisible();
+  // CBF-314 R6: «Только с записью» first, then the direction and the period.
+  await expect(card.getByTestId('tel-filter-recorded')).toContainText('Только с записью');
   await checkpoint(page, 'm-tel-filter-card');
   await card.getByRole('radio', { name: 'Входящие' }).tap();
   await card.getByRole('radio', { name: '7 дней' }).tap();
