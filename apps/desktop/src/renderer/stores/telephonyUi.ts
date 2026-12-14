@@ -81,6 +81,15 @@ interface TelephonyUiState {
   /** The call whose detail is open (desktop: the right panel; the phone pushes a screen). */
   detail: string | null;
   openDetail: (callId: string | null) => void;
+  /**
+   * «Сотрудники» (CBF-314 R5, the admin): the person whose internal number is edited — one row at
+   * a time (desktop: in the row; phone: the sheet); rows read `extEdit === id`.
+   */
+  extEdit: string | null;
+  editExt: (userId: string | null) => void;
+  /** «Раздать номера…» is open. */
+  bulk: boolean;
+  openBulk: (on: boolean) => void;
 }
 
 export const useTelephonyUi = create<TelephonyUiState>()(
@@ -106,6 +115,10 @@ export const useTelephonyUi = create<TelephonyUiState>()(
       resetFilter: () => set((s) => ({ filter: { ...DEFAULT_FILTER, segment: s.filter.segment, scope: s.filter.scope === 'all' ? 'all' : 'mine' } })),
       detail: null,
       openDetail: (detail) => set((s) => (s.detail === detail ? s : { detail })),
+      extEdit: null,
+      editExt: (extEdit) => set((s) => (s.extEdit === extEdit ? s : { extEdit })),
+      bulk: false,
+      openBulk: (bulk) => set((s) => (s.bulk === bulk ? s : { bulk })),
     }),
     {
       name: 'calaba-telephony-ui',

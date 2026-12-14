@@ -8,6 +8,8 @@ export interface PromptField {
   label: string;
   placeholder?: string;
   maxLength?: number;
+  /** The text the field starts with (an edit of an existing value). */
+  initial?: string;
 }
 
 /** One answer of a choice (chooseAction); the first one is the main button. */
@@ -27,13 +29,15 @@ interface ConfirmState {
     choices?: readonly Choice<string>[] | undefined;
     resolve: (ok: boolean, value: string) => void;
   } | null;
+  /** Grows per request: the field starts from its `initial` for each. */
+  n: number;
 }
 
-const useConfirm = create<ConfirmState>()(() => ({ req: null }));
+const useConfirm = create<ConfirmState>()(() => ({ req: null, n: 0 }));
 
 function ask(req: NonNullable<ConfirmState['req']>): void {
   useConfirm.getState().req?.resolve(false, ''); // a newer request replaces an open one
-  useConfirm.setState({ req });
+  useConfirm.setState({ req, n: useConfirm.getState().n + 1 });
 }
 
 /** In-app confirmation (no native window.confirm). `tone: 'primary'` for non-destructive actions. */
@@ -74,7 +78,14 @@ export function chooseAction<T extends string>(title: string, text: string, choi
 
 export function ConfirmHost(): ReactNode {
   const req = useConfirm((s) => s.req);
+  const n = useConfirm((s) => s.n);
   const [value, setValue] = useState('');
+  const [seen, setSeen] = useState(n);
+  if (seen !== n) {
+    // A new request: its field starts from its own text (React's «adjust state on a prop change»).
+    setSeen(n);
+    setValue(req?.field?.initial ?? '');
+  }
   const fieldId = useId();
   const close = (ok: boolean, chosen?: string): void => {
     req?.resolve(ok, chosen ?? value);

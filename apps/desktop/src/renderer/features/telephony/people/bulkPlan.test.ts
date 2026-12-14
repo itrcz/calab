@@ -75,9 +75,10 @@ describe('runBulk — sequential, bounded, partial failures (CBF-314 R5)', () =>
     const slept: number[] = [];
     return {
       now: () => t,
-      sleep: async (ms) => {
+      sleep: (ms) => {
         slept.push(ms);
         t += ms;
+        return Promise.resolve();
       },
       slept,
     };
@@ -107,9 +108,10 @@ describe('runBulk — sequential, bounded, partial failures (CBF-314 R5)', () =>
     const results: string[] = [];
     const out = await runBulk(
       rows('101', '102', '103'),
-      async (r) => {
-        if (r.number === '101') throw new ApiError('ERROR_CODE_SIP_EXTENSION_TAKEN', 'number taken', 409, 'number');
-        if (r.number === '102') throw new ApiError('ERROR_CODE_SIP_EXTENSION_TAKEN', 'userId taken', 409, 'userId');
+      (r) => {
+        if (r.number === '101') return Promise.reject(new ApiError('ERROR_CODE_SIP_EXTENSION_TAKEN', 'number taken', 409, 'number'));
+        if (r.number === '102') return Promise.reject(new ApiError('ERROR_CODE_SIP_EXTENSION_TAKEN', 'userId taken', 409, 'userId'));
+        return Promise.resolve();
       },
       { gapMs: 0, describe: (e) => (e as Error).message, now: c.now, sleep: c.sleep, onResult: (o) => results.push(o.ok ? 'ok' : o.reason) },
     );
@@ -123,9 +125,9 @@ describe('runBulk — sequential, bounded, partial failures (CBF-314 R5)', () =>
     let sent = 0;
     const out = await runBulk(
       rows('101', '102', '103'),
-      async () => {
+      () => {
         sent++;
-        throw new ApiError('ERROR_CODE_RATE_LIMITED', 'slow down', 429);
+        return Promise.reject(new ApiError('ERROR_CODE_RATE_LIMITED', 'slow down', 429));
       },
       { gapMs: 0, describe: () => 'Слишком часто', now: c.now, sleep: c.sleep },
     );
@@ -139,8 +141,9 @@ describe('runBulk — sequential, bounded, partial failures (CBF-314 R5)', () =>
     const ctl = new AbortController();
     const out = await runBulk(
       rows('101', '102', '103'),
-      async () => {
+      () => {
         ctl.abort();
+        return Promise.resolve();
       },
       { gapMs: 0, signal: ctl.signal, describe: () => '', now: c.now, sleep: c.sleep },
     );

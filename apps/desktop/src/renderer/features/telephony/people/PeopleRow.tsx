@@ -1,6 +1,7 @@
-import { MessageCircle, Phone, UserRound, Volume2 } from 'lucide-react';
-import { memo, type KeyboardEvent, type ReactNode } from 'react';
+import { Check, MessageCircle, MoreHorizontal, Phone, UserRound, Volume2 } from 'lucide-react';
+import { memo, useEffect, useRef, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import * as ContextMenu from '../../../components/radix/context-menu';
+import * as Dropdown from '../../../components/radix/dropdown-menu';
 import { Avatar } from '../../../components/Avatar';
 import { IconButton, cx } from '../../../components/ui';
 import { t, useLocale } from '../../../i18n';
@@ -10,12 +11,14 @@ import { startCall } from '../../../services/call';
 import { startDm } from '../../../services/dms';
 import { useRooms } from '../../../stores/rooms';
 import { useSwipeOpenMark } from '../../../stores/telContacts';
+import { useTelephonyUi } from '../../../stores/telephonyUi';
 import { useWorkspaces } from '../../../stores/workspaces';
 import { useOnCall } from '../../call/CallBits';
 import { useCanCall, useCanDm } from '../../dm/canDm';
 import { openProfile } from '../../people/actions';
 import { customStatusLine, nameOf } from '../../people/members';
-import { menuBox, menuItem } from '../../shell/menu';
+import { menuBox, menuItem, menuSeparator } from '../../shell/menu';
+import { RowExtEdit, useNumberActions, type NumberAction } from './ExtensionEdit';
 import { personState, type PersonState } from './peopleList';
 
 /**
@@ -28,10 +31,16 @@ import { personState, type PersonState } from './peopleList';
  * Написать · Профиль; the phone's left swipe: «Написать». My own row comes first, «Это вы», no
  * handset.
  *
+ * The administrator (`admin`: MANAGE_INTEGRATIONS on a plan with telephony, CBF-314 R5): the pill
+ * is a button — «＋ номер» without one — that turns into the number's field in place (desktop;
+ * people/ExtensionEdit); «⋯» (hover / focus) and the menus add «Изменить номер» · «Описание…» ·
+ * «Не набирается из голосового меню» · «Снять номер»; on the phone «Изменить номер» opens a sheet.
+ *
  * Re-renders: memo by user id; the row subscribes to its own primitives (presence, on a call, the
- * voice room's id and name, the member) — a PRESENCE_UPDATE re-renders exactly this row.
+ * voice room's id and name, the member, «this row is in edit») — a PRESENCE_UPDATE or an edit
+ * re-renders exactly this row.
  */
-export const PeopleRow = memo(function PeopleRow({ ws, userId, self, phone }: { ws: string; userId: string; self: boolean; phone: boolean }): ReactNode {
+export const PeopleRow = memo(function PeopleRow({ ws, userId, self, phone, admin = false }: { ws: string; userId: string; self: boolean; phone: boolean; admin?: boolean }): ReactNode {
   useLocale();
   const m = useWorkspaces((s) => s.byId[ws]?.members[userId]);
   const presence = useWorkspaces((s) => s.presences[userId]?.status);
@@ -39,6 +48,7 @@ export const PeopleRow = memo(function PeopleRow({ ws, userId, self, phone }: { 
   const roomId = useWorkspaces((s) => s.byId[ws]?.voice[userId]?.roomId ?? '');
   const roomName = useRooms((s) => (roomId ? (s.byId[roomId]?.name ?? '') : null));
   const canCall = useCanCall(userId, ws) && !self;
+  const editing = useTelephonyUi((s) => admin && !phone && s.extEdit === userId);
   if (!m?.user) return null;
   const name = nameOf(m) || userId;
   const state = personState({
@@ -57,8 +67,9 @@ export const PeopleRow = memo(function PeopleRow({ ws, userId, self, phone }: { 
     state,
     canCall,
     self,
+    admin,
   };
-  return phone ? <PhoneRow {...props} /> : <DesktopRow {...props} />;
+  return phone ? <PhoneRow {...props} /> : <DesktopRow {...props} editing={editing} />;
 });
 
 interface RowProps {
@@ -70,6 +81,7 @@ interface RowProps {
   state: PersonState;
   canCall: boolean;
   self: boolean;
+  admin: boolean;
 }
 
 const call = (userId: string): void => {
@@ -103,9 +115,17 @@ function StateLine({ s, className }: { s: PersonState; className?: string }): Re
   );
 }
 
-function DesktopRow(props: RowProps): ReactNode {
-  const { ws, userId, name, ext, fileId, state, canCall, self } = props;
+function DesktopRow(props: RowProps & { editing: boolean }): ReactNode {
+  const { ws, userId, name, ext, fileId, state, canCall, self, admin, editing } = props;
   const canDm = useCanDm(ws, userId);
+  const pill = useRef<HTMLButtonElement | null>(null);
+  const wasEditing = useRef(editing);
+  useEffect(() => {
+    // The edit closed (Enter saved, Esc): the keyboard goes on from the pill.
+    const active = document.activeElement;
+    if (wasEditing.current && !editing && (!active || active === document.body)) pill.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>): void => {
     // Enter calls, Space opens the profile (the button's own click).
     if (e.key !== 'Enter' || !canCall) return;
@@ -119,6 +139,7 @@ function DesktopRow(props: RowProps): ReactNode {
         data-testid="tel-person"
         data-user={userId}
         data-self={self || undefined}
+        data-editing={editing || undefined}
       >
         <button type="button" className="absolute inset-0 rounded-[8px]" aria-label={t('tel.people.open', { name })} onClick={() => openProfile(ws, userId)} onKeyDown={onKeyDown} />
         <span className="pointer-events-none">
@@ -127,9 +148,16 @@ function DesktopRow(props: RowProps): ReactNode {
         <span className="pointer-events-none min-w-0 truncate text-body font-medium text-fg" title={name}>
           {name}
         </span>
-        <ExtPill ext={ext} />
-        <StateLine s={state} className="pointer-events-none" />
+        {editing ? (
+          <RowExtEdit ws={ws} userId={userId} name={name} ext={ext} />
+        ) : (
+          <>
+            {admin ? <ExtPillButton pillRef={pill} userId={userId} name={name} ext={ext} /> : <ExtPill ext={ext} />}
+            <StateLine s={state} className="pointer-events-none" />
+          </>
+        )}
         <span className="relative flex items-center gap-1">
+          {admin ? <NumberMore ws={ws} userId={userId} name={name} /> : null}
           {canDm ? (
             <IconButton
               label={t('tel.people.writeName', { name })}
@@ -169,6 +197,85 @@ function ExtPill({ ext }: { ext: string }): ReactNode {
     >
       {ext || '—'}
     </span>
+  );
+}
+
+/** The administrator's pill: a button that opens the number's field in place; none — «＋ номер». */
+function ExtPillButton({ pillRef, userId, name, ext }: { pillRef: Ref<HTMLButtonElement>; userId: string; name: string; ext: string }): ReactNode {
+  return (
+    <button
+      ref={pillRef}
+      type="button"
+      onClick={() => useTelephonyUi.getState().editExt(userId)}
+      aria-label={t(ext ? 'tel.num.editName' : 'tel.num.addName', { name })}
+      className={cx(
+        'relative flex h-6 items-center justify-center rounded-full text-caption tabular-nums transition-colors duration-[var(--motion-fast)]',
+        ext ? 'bg-[var(--color-fill)] font-medium text-fg hover:bg-[var(--color-fill-hover)]' : 'text-accent-text hover:bg-[var(--color-fill)]',
+      )}
+      data-testid="tel-person-ext"
+    >
+      {ext || t('tel.num.add')}
+    </button>
+  );
+}
+
+/** «⋯» of an administrator's row (hover / focus): the number's actions as a menu. */
+function NumberMore({ ws, userId, name }: { ws: string; userId: string; name: string }): ReactNode {
+  return (
+    <Dropdown.Root modal={false}>
+      <Dropdown.Trigger asChild>
+        <IconButton label={t('tel.num.more', { name })} className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100" data-testid="tel-person-more">
+          <MoreHorizontal className="size-4" aria-hidden />
+        </IconButton>
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content className={cx(menuBox, 'w-64')} align="end" sideOffset={4} collisionPadding={16} data-testid="tel-person-number-menu">
+          <DropdownNumberItems ws={ws} userId={userId} />
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
+  );
+}
+
+function DropdownNumberItems({ ws, userId }: { ws: string; userId: string }): ReactNode {
+  const actions = useNumberActions(ws, userId, true);
+  return actions.map((a: NumberAction) =>
+    a.checked !== undefined ? (
+      <Dropdown.CheckboxItem key={a.id} className={cx(menuItem, 'relative pl-7')} checked={a.checked} onCheckedChange={a.run} data-testid={`tel-person-num-${a.id}`}>
+        <Dropdown.ItemIndicator className="absolute left-2 grid size-4 place-items-center">
+          <Check className="size-3.5" aria-hidden />
+        </Dropdown.ItemIndicator>
+        {a.label}
+      </Dropdown.CheckboxItem>
+    ) : (
+      <Dropdown.Item key={a.id} className={cx(menuItem, a.danger && 'text-danger-text')} onSelect={a.run} data-testid={`tel-person-num-${a.id}`}>
+        <a.icon className="size-4" aria-hidden /> {a.label}
+      </Dropdown.Item>
+    ),
+  );
+}
+
+/** The administrator's number items at the foot of the row's context menu (desktop right click, phone long press). */
+function ContextNumberItems({ ws, userId }: { ws: string; userId: string }): ReactNode {
+  const actions = useNumberActions(ws, userId, true);
+  return (
+    <>
+      <ContextMenu.Separator className={menuSeparator} />
+      {actions.map((a: NumberAction) =>
+        a.checked !== undefined ? (
+          <ContextMenu.CheckboxItem key={a.id} className={cx(menuItem, 'relative pl-7')} checked={a.checked} onCheckedChange={a.run} data-testid={`tel-person-num-${a.id}`}>
+            <ContextMenu.ItemIndicator className="absolute left-2 grid size-4 place-items-center">
+              <Check className="size-3.5" aria-hidden />
+            </ContextMenu.ItemIndicator>
+            {a.label}
+          </ContextMenu.CheckboxItem>
+        ) : (
+          <ContextMenu.Item key={a.id} className={cx(menuItem, a.danger && 'text-danger-text')} onSelect={a.run} data-testid={`tel-person-num-${a.id}`}>
+            <a.icon className="size-4" aria-hidden /> {a.label}
+          </ContextMenu.Item>
+        ),
+      )}
+    </>
   );
 }
 
@@ -239,14 +346,18 @@ function PhoneRow(props: RowProps): ReactNode {
   );
 }
 
-/** Right click (desktop) / long press (phone, a centred card): Позвонить · Написать · Профиль. */
-function PeopleMenu({ ws, userId, canCall, children }: RowProps & { children: ReactNode }): ReactNode {
+/**
+ * Right click (desktop) / long press (phone, a centred card): Позвонить · Написать · Профиль; the
+ * administrator's number items under a line.
+ */
+function PeopleMenu({ ws, userId, canCall, admin, children }: RowProps & { children: ReactNode }): ReactNode {
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenu.Content className={cx(menuBox, 'w-56')} data-testid="tel-person-menu">
+        <ContextMenu.Content className={cx(menuBox, admin ? 'w-64' : 'w-56')} data-testid="tel-person-menu">
           <MenuItems ws={ws} userId={userId} canCall={canCall} />
+          {admin ? <ContextNumberItems ws={ws} userId={userId} /> : null}
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>
