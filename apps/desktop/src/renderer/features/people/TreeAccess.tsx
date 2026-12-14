@@ -13,6 +13,7 @@ import { RoleMark, roleName } from './MemberBits';
 import { MemberPicker } from './MemberPicker';
 import { memberItems, type PeoplePickItem, type RolePickItem } from './memberPickItems';
 import { FixedAccessRow, TakeOverButton, useOwnerSeesPrivate, useWorkspaceOwnerId } from './PrivateAccess';
+import { WhoChangesAccess } from './WhoChangesAccess';
 
 /**
  * «Доступ» of a tree item — one editor for the Disk (ADR-0094 §2), the Wiki (ADR-0096 §6) and the
@@ -344,14 +345,12 @@ function LevelRead({
   );
 }
 
-/** How many names «whom to ask» lists before «и ещё N». */
-const WHO_NAMES = 5;
-
 /**
  * CBF-309: whom to ask — the owner, people with «Управление» on this item (the Disk) and, in a
  * private chain, the workspace owner while they see private items; administrators by role (not
  * named) outside a private chain. What this view cannot know (MANAGE given above on the Disk) is
- * said in words. Generic for a guest or when nobody is known. Its own member subscription.
+ * said in words. Generic for a guest or when nobody is known. Its own member subscription; the
+ * line itself is the one boards and rooms show (WhoChangesAccess).
  */
 function WhoChangesTree({
   workspaceId,
@@ -375,28 +374,24 @@ function WhoChangesTree({
   const members = useWorkspaces((s) => s.byId[workspaceId]?.members);
   const sees = useOwnerSeesPrivate(workspaceId);
   const wsOwnerId = useWorkspaceOwnerId(workspaceId);
-  const text = useMemo(() => {
-    const fallback = !privateChain ? t('treeAccess.whoPublic') : manageLevel ? t('treeAccess.whoPrivateManage') : t('treeAccess.whoPrivate');
-    if (generic || !members) return fallback;
+  const names = useMemo(() => {
+    if (generic || !members) return [];
+    // This viewer is read-only by the server's word: never name them.
     const me = myUserId();
     const ids = [ownerId, ...drafts.filter((d) => d.targetType === PermissionTargetType.USER && d.level === 'manage').map((d) => d.targetId)];
     if (privateChain && sees) ids.push(wsOwnerId);
-    const names = [...new Set(ids)]
+    return [...new Set(ids)]
       .filter((id) => id && id !== me && members[id])
       .map((id) => members[id]?.nickname || members[id]?.user?.displayName || '')
       .filter(Boolean);
-    if (!names.length) return fallback;
-    const list = names.length > WHO_NAMES ? t('treeAccess.andMore', { names: names.slice(0, WHO_NAMES).join(', '), n: names.length - WHO_NAMES }) : names.join(', ');
-    if (!privateChain) return t('treeAccess.whoNamedPublic', { names: list });
-    return manageLevel && inherited ? t('treeAccess.whoNamedAbove', { names: list }) : t('treeAccess.whoNamed', { names: list });
-  }, [members, sees, wsOwnerId, ownerId, drafts, privateChain, inherited, manageLevel, generic]);
-  return (
-    <p className="flex items-start gap-1.5 pt-1 text-caption text-muted" data-testid={`${testId}-who`}>
-      <Lock className="mt-px size-3.5 shrink-0" aria-hidden />
-      <span>{text}</span>
-    </p>
-  );
+  }, [members, sees, wsOwnerId, ownerId, drafts, privateChain, generic]);
+  // Who else may change it and is not named: administrators outside a private chain, «Управление» above on the Disk.
+  const named = !privateChain ? whoNamedPublic : manageLevel && inherited ? whoNamedAbove : undefined;
+  const fallback = !privateChain ? t('treeAccess.whoPublic') : manageLevel ? t('treeAccess.whoPrivateManage') : t('treeAccess.whoPrivate');
+  return <WhoChangesAccess names={names} generic={fallback} named={named} testId={`${testId}-who`} />;
 }
+const whoNamedPublic = (names: string): string => t('treeAccess.whoNamedPublic', { names });
+const whoNamedAbove = (names: string): string => t('treeAccess.whoNamedAbove', { names });
 
 /** A row of the read-only list: the target and its level as text. */
 const ReadRow = memo(function ReadRow({ workspaceId, draft, testId }: { workspaceId: string; draft: Draft; testId: string }): ReactNode {

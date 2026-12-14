@@ -15,15 +15,30 @@ export const WHO_NAMES = 5;
 
 /**
  * One line under the creator in a read-only «Доступ»: the resolved names of who can change access,
- * or `generic` when none could be resolved (task-scoped board viewer, nobody known).
+ * or `generic` when none could be resolved (task-scoped board viewer, nobody known). `named` puts
+ * the list into the caller's own sentence (the tree sections add who else may and is not named).
  */
-export function WhoChangesAccess({ names, generic, testId }: { names: readonly string[]; generic: string; testId: string }): ReactNode {
+export function WhoChangesAccess({
+  names,
+  generic,
+  named,
+  testId,
+}: {
+  names: readonly string[];
+  generic: string;
+  named?: (names: string) => string;
+  testId: string;
+}): ReactNode {
+  const more = names.length > WHO_NAMES;
+  const shown = (more ? names.slice(0, WHO_NAMES) : names).join(', ');
   const text =
     names.length === 0
       ? generic
-      : names.length > WHO_NAMES
-        ? t('boards.access.whoNamedMore', { names: names.slice(0, WHO_NAMES).join(', '), n: names.length - WHO_NAMES })
-        : t('boards.access.whoNamed', { names: names.join(', ') });
+      : named
+        ? named(more ? t('treeAccess.andMore', { names: shown, n: names.length - WHO_NAMES }) : shown)
+        : more
+          ? t('boards.access.whoNamedMore', { names: shown, n: names.length - WHO_NAMES })
+          : t('boards.access.whoNamed', { names: shown });
   return (
     <p className="flex items-start gap-1.5 pt-1 text-caption text-muted" data-testid={testId}>
       <Lock className="mt-px size-3.5 shrink-0" aria-hidden />

@@ -43,7 +43,6 @@ export const ruPrivacy = {
   'treeAccess.whoPublic': 'Менять доступ могут владелец, администраторы пространства и те, у кого есть право управлять разделом',
   'treeAccess.whoPrivate': 'Менять доступ может владелец',
   'treeAccess.whoPrivateManage': 'Менять доступ могут владелец и те, кому дали «Управление»',
-  'treeAccess.whoNamed': 'Кто может менять доступ: {names}',
   'treeAccess.whoNamedPublic': 'Кто может менять доступ: {names}, а также администраторы пространства и те, у кого есть право управлять разделом',
   'treeAccess.whoNamedAbove': 'Кто может менять доступ: {names}, а также те, у кого «Управление» на папке выше',
   'treeAccess.andMore': '{names} и ещё {n}',

@@ -81,4 +81,15 @@ func TestCanvasAccessReadableByViewers(t *testing.T) {
 		t.Fatalf("bob reads below the restricted folder: %v", got)
 	}
 	e.must(404, e.admin, "GET", item(cv.GetId())+"/permissions", nil, nil)
+
+	// No existence oracle: what the caller cannot see answers exactly like an id that does not
+	// exist; take-over stays the workspace owner's.
+	hidden := e.call(e.admin, "GET", item(cv.GetId())+"/permissions", nil)
+	missing := e.call(e.admin, "GET", item(uuid.NewString())+"/permissions", nil)
+	if hidden.Code != 404 || missing.Code != 404 || hidden.Body.String() != missing.Body.String() {
+		t.Fatalf("hidden %d %s, missing %d %s", hidden.Code, hidden.Body, missing.Code, missing.Body)
+	}
+	for _, u := range []uuid.UUID{e.bob, e.guest} {
+		e.must(403, u, "POST", item(team.GetId())+"/take-over", nil, nil)
+	}
 }

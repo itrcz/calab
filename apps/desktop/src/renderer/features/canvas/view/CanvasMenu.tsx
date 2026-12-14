@@ -26,7 +26,7 @@ function Item({ label, kbd, onSelect, disabled, danger, testId }: { label: strin
  * engine's current state at that moment instead of subscribing.
  */
 export function CanvasMenu({
-  engine, mode, canWrite, focusCanvas, onOpenHistory, onShare,
+  engine, mode, canWrite, focusCanvas, onOpenHistory, onShare, shareReadOnly,
 }: {
   engine: CanvasEngine;
   mode: MenuMode;
@@ -34,6 +34,8 @@ export function CanvasMenu({
   focusCanvas: () => void;
   onOpenHistory: () => void;
   onShare: () => void;
+  /** The viewer cannot change the access: the entry reads «Доступ» (it opens the read view, CBF-309). */
+  shareReadOnly: boolean;
 }): ReactNode {
   useLocale();
   const s = engine.getState();
@@ -80,7 +82,7 @@ export function CanvasMenu({
             <Item label={t('canvasBoard.zoom.fitAll')} kbd="⇧1" onSelect={() => engine.fitAll()} testId="canvas-menu-fit" />
             <ContextMenu.Separator className={SEP} />
             <Item label={t('canvasBoard.menu.history')} onSelect={onOpenHistory} testId="canvas-menu-history" />
-            <Item label={t('canvasBoard.menu.share')} onSelect={onShare} testId="canvas-menu-share" />
+            <Item label={t(shareReadOnly ? 'canvas.access' : 'canvasBoard.menu.share')} onSelect={onShare} testId="canvas-menu-share" />
           </>
         )}
       </ContextMenu.Content>

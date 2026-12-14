@@ -90,6 +90,10 @@ function OpenCanvas({ workspaceId, itemId }: { workspaceId: string; itemId: stri
   const trashed = useCanvas((s) => !!s.items[itemId]?.trashedAt);
   const bits = useCanvas((s) => s.items[itemId]?.myBits ?? 0n);
   const name = useCanvas((s) => s.items[itemId]?.name ?? '');
+  const structure = useCanvas((s) => {
+    const i = s.items[itemId];
+    return !!i && canStructure(i, myUserId());
+  });
   const onOpenHistory = useCallback(() => useCanvasUi.getState().openDialog({ kind: 'versions', itemId }), [itemId]);
   const onShare = useCallback(() => useCanvasUi.getState().openDialog({ kind: 'share', itemId }), [itemId]);
   if (trashed) return <TrashedBanner itemId={itemId} />;
@@ -101,7 +105,7 @@ function OpenCanvas({ workspaceId, itemId }: { workspaceId: string; itemId: stri
         </div>
       }
     >
-      <CanvasViewLazy canvasId={itemId} workspaceId={workspaceId} bits={bits} name={name} onOpenHistory={onOpenHistory} onShare={onShare} onFatal={() => void loadItem(workspaceId, itemId)} />
+      <CanvasViewLazy canvasId={itemId} workspaceId={workspaceId} bits={bits} name={name} onOpenHistory={onOpenHistory} onShare={onShare} shareReadOnly={!structure} onFatal={() => void loadItem(workspaceId, itemId)} />
     </Suspense>
   );
 }

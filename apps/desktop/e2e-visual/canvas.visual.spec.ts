@@ -278,6 +278,8 @@ test('canvas-screen', async ({ open, win, mock, shot, theme }) => {
   await expect(win.getByTestId('canvas-view-only')).toBeVisible();
   await expect(win.getByTestId('canvas-share')).toHaveCount(0);
   await win.getByTestId('canvas-surface').click({ button: 'right' });
+  // A viewer's entry reads «Доступ»: «Поделиться» is the owner's word.
+  await expect(win.getByTestId('canvas-menu-share')).toHaveText('Доступ');
   await win.getByTestId('canvas-menu-share').click();
   const read = win.getByTestId('canvas-access');
   await expect(read).toHaveAttribute('data-readonly', '');

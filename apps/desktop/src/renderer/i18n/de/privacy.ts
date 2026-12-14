@@ -46,7 +46,6 @@ export const dePrivacy: DictShape<typeof ruPrivacy> = {
   'treeAccess.whoPublic': 'Den Zugriff ändern der Besitzer, Admins des Arbeitsbereichs und Personen, die den Bereich verwalten',
   'treeAccess.whoPrivate': 'Den Zugriff ändert der Besitzer',
   'treeAccess.whoPrivateManage': 'Den Zugriff ändern der Besitzer und Personen mit „Verwalten“',
-  'treeAccess.whoNamed': 'Wer den Zugriff ändern kann: {names}',
   'treeAccess.whoNamedPublic': 'Wer den Zugriff ändern kann: {names}, außerdem Admins des Arbeitsbereichs und Personen, die den Bereich verwalten',
   'treeAccess.whoNamedAbove': 'Wer den Zugriff ändern kann: {names}, außerdem Personen mit „Verwalten“ auf einem Ordner darüber',
   'treeAccess.andMore': '{names} und {n} weitere',

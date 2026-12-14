@@ -46,7 +46,6 @@ export const zhPrivacy: DictShape<typeof ruPrivacy> = {
   'treeAccess.whoPublic': '所有者、空间管理员和有权管理此板块的人可以更改访问权限',
   'treeAccess.whoPrivate': '所有者可以更改访问权限',
   'treeAccess.whoPrivateManage': '所有者和被授予“管理”的人可以更改访问权限',
-  'treeAccess.whoNamed': '可更改访问权限的人：{names}',
   'treeAccess.whoNamedPublic': '可更改访问权限的人：{names}，以及空间管理员和有权管理此板块的人',
   'treeAccess.whoNamedAbove': '可更改访问权限的人：{names}，以及在上级文件夹拥有“管理”的人',
   'treeAccess.andMore': '{names} 等 {n} 人',

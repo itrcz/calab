@@ -51,6 +51,8 @@ export interface CanvasViewProps {
   bits: bigint;
   onOpenHistory: () => void;
   onShare: () => void;
+  /** The viewer cannot change the access (not the owner, no CANVAS_MANAGE): the menu entry reads «Доступ», not «Поделиться». */
+  shareReadOnly?: boolean;
   /** The canvas' name, for the snapshot meta (search) and the PNG file name. Optional; read at call time. */
   name?: string;
   /**
@@ -98,7 +100,7 @@ function readEnv(): Env {
   };
 }
 
-export function CanvasView({ canvasId, workspaceId, bits, onOpenHistory, onShare, name, phone = false, phoneEdit = false, publicCode, onFatal, ref, deps: depsProp }: CanvasViewProps): ReactNode {
+export function CanvasView({ canvasId, workspaceId, bits, onOpenHistory, onShare, shareReadOnly = false, name, phone = false, phoneEdit = false, publicCode, onFatal, ref, deps: depsProp }: CanvasViewProps): ReactNode {
   useLocale();
   const viewer = !!publicCode;
   const granted = !viewer && (bits & CANVAS_BITS.WRITE) !== 0n;
@@ -369,7 +371,7 @@ export function CanvasView({ canvasId, workspaceId, bits, onOpenHistory, onShare
         </div>
       </ContextMenu.Trigger>
       {engine && !phone && !viewer ? (
-        <CanvasMenu engine={engine} mode={menuMode} canWrite={canWrite} focusCanvas={focusCanvas} onOpenHistory={onOpenHistory} onShare={onShare} />
+        <CanvasMenu engine={engine} mode={menuMode} canWrite={canWrite} focusCanvas={focusCanvas} onOpenHistory={onOpenHistory} onShare={onShare} shareReadOnly={shareReadOnly} />
       ) : null}
     </ContextMenu.Root>
   );

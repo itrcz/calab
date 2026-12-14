@@ -46,7 +46,6 @@ export const esPrivacy: DictShape<typeof ruPrivacy> = {
   'treeAccess.whoPublic': 'Cambian el acceso el propietario, los administradores del espacio y quienes gestionan la sección',
   'treeAccess.whoPrivate': 'Cambia el acceso el propietario',
   'treeAccess.whoPrivateManage': 'Cambian el acceso el propietario y quienes tienen «Gestionar»',
-  'treeAccess.whoNamed': 'Quién puede cambiar el acceso: {names}',
   'treeAccess.whoNamedPublic': 'Quién puede cambiar el acceso: {names}, además de los administradores del espacio y quienes gestionan la sección',
   'treeAccess.whoNamedAbove': 'Quién puede cambiar el acceso: {names}, además de quienes tienen «Gestionar» en una carpeta superior',
   'treeAccess.andMore': '{names} y {n} más',
