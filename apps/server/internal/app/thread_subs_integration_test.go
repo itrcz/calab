@@ -594,7 +594,7 @@ func TestMyThreadsBudget(t *testing.T) {
 	slices.Sort(times)
 	med := times[len(times)/2]
 	t.Logf("GET /api/me/threads, 5000 followed, page of 50: median %v, max %v", med, times[len(times)-1])
-	if med > 30*time.Millisecond {
+	if med > 30*time.Millisecond && !raceEnabled {
 		t.Fatalf("median %v over the 30 ms budget", med)
 	}
 }
