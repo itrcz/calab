@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -117,7 +118,14 @@ func TestThreadBotAddressee(t *testing.T) {
 	room := textRoom(t, o, wid, uniq("bots"), false)
 	root := sendRetry(t, o, room, "root")
 
+	// A bot session cannot open a thread (Subscribe.threads is a person's panel): a reply and a
+	// reaction on it do not come by gateway either, as they do not by webhook.
+	openThread(gb, room, root.GetId())
 	quietR := threadReply(t, bob, room, root.GetId(), "not for the bot", false)
+	o.must(204, "PUT", "/api/messages/"+quietR.GetId()+"/reactions/"+url.PathEscape("👍"), nil, nil)
+	gb.quiet("a reply of a thread the bot «opened»", 400*time.Millisecond, func(e *v1.DispatchEvent) bool {
+		return aboutMessage(e, quietR.GetId()) || e.GetMessageReactionAdd().GetMessageId() == quietR.GetId()
+	})
 	mention := threadReply(t, bob, room, root.GetId(), "look <@"+b.id+">", false)
 	e := gb.wait("the mention", threadCreateOf(mention.GetId())).GetThreadMessageCreate()
 	if !e.GetSubscribed() || len(e.GetNotifyUserIds()) != 0 || e.GetMessage().GetThreadRootId() != root.GetId() {
@@ -278,6 +286,11 @@ func TestThreadDMClearedForcesBroadcast(t *testing.T) {
 		t.Fatalf("the clearer's DM is not unread: %v", dms.GetDms())
 	}
 
+	// The forced copy keeps the rule of the reply as written: a quote from another thread is refused.
+	other := threadReply(t, bob, dm, sendRetry(t, bob, dm, "another root").GetId(), "elsewhere", false)
+	if st, _ := postAs(t, bob.client, dm, &v1.CreateMessageRequest{Content: "x", ThreadRootId: droot.GetId(), ReplyToId: other.GetId()}); st != 422 {
+		t.Fatalf("a forced reply quoting another thread's reply: %d, want 422", st)
+	}
 	// A thread started after the mark is the clearer's too: replies stay in it.
 	nroot := sendRetry(t, o, dm, "new root")
 	threadReply(t, bob, dm, nroot.GetId(), "new thread", false)
@@ -331,8 +344,27 @@ func TestThreadMCPTools(t *testing.T) {
 		t.Fatalf("open a hidden thread: %v %s", isErr, text)
 	}
 
+	// A hidden root named through a room the bot does see: no thread, and no reply into it.
+	if text, isErr = mcpTool(t, b, "read", map[string]any{"room": room, "thread": proot.GetId()}); !isErr || strings.Contains(text, "hidden") {
+		t.Fatalf("read a hidden root through another room: %v %s", isErr, text)
+	}
+	if text, isErr = mcpTool(t, b, "send_message", map[string]any{"room": room, "thread": proot.GetId(), "text": "x"}); !isErr {
+		t.Fatalf("reply to a hidden root through another room: %s", text)
+	}
+	if text, isErr = mcpTool(t, b, "send_message", map[string]any{"room": room, "thread": r1.GetId(), "text": "nested"}); !isErr {
+		t.Fatalf("a thread under a reply: %s", text)
+	}
+
 	testApp.Threads.Store(false)
 	defer testApp.Threads.Store(true)
+	// Threads off: the arguments do not exist — read answers with the room, a reply is refused
+	// (never posted to the feed instead).
+	if text, isErr = mcpTool(t, b, "read", map[string]any{"room": room, "thread": root.GetId()}); isErr || !strings.Contains(text, `"messages"`) {
+		t.Fatalf("read with threads off: %v %s", isErr, text)
+	}
+	if text, isErr = mcpTool(t, b, "send_message", map[string]any{"room": room, "thread": root.GetId(), "text": "off"}); !isErr {
+		t.Fatalf("send in a thread with threads off: %s", text)
+	}
 	_, out := mcpPost(t, b.token, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
 	for _, x := range out["result"].(map[string]any)["tools"].([]any) {
 		d := x.(map[string]any)

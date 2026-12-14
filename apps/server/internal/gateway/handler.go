@@ -1133,6 +1133,11 @@ func (s *Session) setSubscribed(ids []string, threads []*v1.ThreadRef) {
 			m[r] = true
 		}
 	}
+	// Open threads are a person's panel. A bot gets thread events only as an addressee, by
+	// gateway as by webhook (ADR-0192 §7): to follow a thread it subscribes over REST.
+	if s.bot {
+		threads = nil
+	}
 	var open map[threadKey]bool
 	for _, t := range threads {
 		room, err1 := uuid.Parse(t.GetRoomId())

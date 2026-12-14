@@ -37,10 +37,6 @@ order: 4
 | `PUT` | `/api/rooms/{id}/read` | Сдвинуть отметку о прочтении `{messageId}` → `204` |
 | `PUT` | `/api/messages/{id}/embeds-hidden` | Скрыть / показать превью ссылок `{hidden}` (автор или `MANAGE_MESSAGES`) → `{message}` |
 | `GET` | `/api/rooms/{id}/recordings/{rid}/transcript` | Полная расшифровка записи встречи (`VIEW_ROOM`) |
-| `GET` | `/api/rooms/{id}/threads/{rootId}` | Тред: корень и страница ответов `?before=&after=&limit=` → `{root, replies, hasMore, state}` (`VIEW_ROOM`), см. [Треды](#треды) |
-| `PUT` | `/api/rooms/{id}/threads/{rootId}/read` | Своя отметка прочтения треда `{replyId}` → `204` |
-| `PUT` | `/api/rooms/{id}/threads/{rootId}/subscription` | Следить за тредом или нет `{subscribed}` → `ThreadState` |
-| `GET` | `/api/me/threads` | Треды, за которыми следит бот: `?workspace_id=` или `?dm=1`, `&before=&limit=` |
 <!-- /routes -->
 
 ### Недоступно ботам
@@ -232,28 +228,6 @@ curl -s $CALAB/api/rooms/$ROOM/messages/$MSG -H "Authorization: Bearer $TOKEN"
 ## Отметка о прочтении
 
 `PUT /api/rooms/{id}/read {messageId}` двигает отметку только вперёд. Бот не ставит людям отметку «прочитано» (✓✓) и сам не получает события о прочтении.
-
-## Треды
-
-Тред — ветка ответов под сообщением комнаты или личных сообщений (как в Slack), один уровень. Работает, когда треды включены на сервере (`ready.threadsEnabled`); иначе ответ в тред — `422 THREADS_DISABLED`, маршруты тредов — `404`. Права — права комнаты, новых битов нет.
-
-- **Ответ** — обычное сообщение с `threadRootId` (id корня). Без флага он виден **только в треде**: его нет в истории комнаты, в непрочитанном и в событиях `messageCreate`. С `threadBroadcast: true` («также в комнату») это одно и то же сообщение и в ленте, и в треде.
-- **Ответить в тред**: `POST /api/rooms/{id}/messages {content, threadRootId, threadBroadcast?}`. Корень — сообщение этой комнаты, не ответ (ответ на ответ — `422 THREAD_NESTED`); `replyToId` у ответа только в треде — корень или ответ того же треда (`QUOTE_NOT_IN_THREAD`).
-- **Прочитать тред**: `GET /api/rooms/{id}/threads/{rootId}` → `{root, replies, hasMore, state}`; ответы новые первыми, как история. У корня в истории — сводка `thread {replyCount, lastReplyAt, participantIds, subscribed}`; у каждого ответа — `threadRootId` и `threadBroadcast`.
-- **Кому приходят ответы.** Бот получает `threadMessageCreate` / `threadMessageUpdate` / `threadMessageDelete` (gateway и вебхук) **только как адресат**: он следит за тредом (корень — его сообщение, он сам отвечал, его упомянули `<@id бота>`, или `PUT …/subscription {subscribed: true}`) или ему адресована команда в треде (см. [Команды и кнопки](./commands-buttons#адресация)). `subscribed: true` в событии — «ответ адресован мне». Свои ответы бот не получает; потока всех ответов всех тредов нет.
-- **В личных сообщениях** новый тред подписывает обоих. Если собеседник очистил чат («Удалить чат») и корень старше отметки, ответ только в тред уходит и в ленту ЛС (`threadBroadcast: true` в ответе сервера) — иначе собеседник его бы не увидел.
-- Поиск (`/api/search`, `?q=` в истории) и `GET /api/me/mentions` находят ответы только в треде с `threads=1`; у результата есть `threadRootId`. Ссылка на ответ: `/m/<комната>/<корень>?thread=<ответ>`.
-
-```sh tab="curl"
-curl -s -X POST $CALAB/api/rooms/$ROOM/messages -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{"content":"Готово","threadRootId":"'$ROOT'"}'
-curl -s "$CALAB/api/rooms/$ROOM/threads/$ROOT?limit=50" -H "Authorization: Bearer $TOKEN"
-```
-
-```js tab="JavaScript"
-bot.on('message', (m) => { if (m.threadRootId) bot.reply(m, 'принято'); }); // reply отвечает в тот же тред
-await bot.send(roomId, { text: 'итог', threadRootId: rootId, alsoToRoom: true });
-```
 
 ## Расшифровка записи встречи
 

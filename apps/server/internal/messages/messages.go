@@ -4,7 +4,6 @@ package messages
 import (
 	"bytes"
 	"context"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -541,12 +540,16 @@ func (h *Handlers) create(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		switch err := quoteAllowed(ref, thread); {
-		case forced && errors.Is(err, errQuoteNotInFeed):
-			// The quote of a reply outside the feed stays in the thread: the forced copy in the feed
-			// goes without it (an older client never gets a quote it cannot open).
+		asked := thread
+		if forced { // the rule of the reply the author wrote: only in the thread
+			asked = &threadReq{root: thread.root}
+		}
+		switch err := quoteAllowed(ref, asked); {
 		case err != nil:
 			return err
+		case forced && !InFeed(ref):
+			// The quote of a reply outside the feed stays in the thread: the forced copy in the feed
+			// goes without it (an older client never gets a quote it cannot open).
 		default:
 			replyTo = &id
 		}

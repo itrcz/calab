@@ -666,7 +666,7 @@ func read(ctx context.Context, c *api, a args) (any, error) {
 			out["recent_comments"], out["more_comments"] = list, ms.GetHasMore()
 		}
 		return compact(out), nil
-	case strings.TrimSpace(a.Thread) != "":
+	case strings.TrimSpace(a.Thread) != "" && c.m.threadsOn(): // threads off: the argument does not exist
 		return readThread(ctx, c, a)
 	case strings.TrimSpace(a.Room) != "":
 		var room v1.GetRoomResponse

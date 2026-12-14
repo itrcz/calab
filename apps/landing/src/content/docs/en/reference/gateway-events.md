@@ -75,11 +75,8 @@ An event is one of the `DispatchEvent` fields, lowerCamelCase in JSON. The “Bo
 | `roomCreate` · `roomUpdate` · `roomDelete` · `roomPermissionsUpdate` | yes | rooms the bot can see (or stopped seeing) |
 | `categoryCreate` · `categoryUpdate` · `categoryDelete` | yes | room categories |
 | `messageCreate` · `messageUpdate` · `messageDelete` | yes | messages of visible rooms and the bot's DMs; a command for the bot carries `message.command` |
-| `messageReactionAdd` · `messageReactionRemove` | yes | reactions; on a reply only in a thread (`threadRootId`) — only to sessions with that thread in `SUBSCRIBE.threads` |
-| `threadMessageCreate` · `threadMessageUpdate` · `threadMessageDelete` | conditional | replies in threads: to addressees (follows the thread, mentioned, a command in the thread — with `message.command`; `subscribed: true`) and to sessions with the thread open (`SUBSCRIBE.threads`); never one's own |
-| `threadUpdate` | yes | a thread's summary under its root (`thread` empty — the thread is gone) |
-| `threadStateUpdate` | yes | one's own subscription and read marker of a thread |
-| `typingStart` | conditional | “is typing” — only in rooms from `SUBSCRIBE` (in a thread — only with the thread open) |
+| `messageReactionAdd` · `messageReactionRemove` | yes | reactions |
+| `typingStart` | conditional | “is typing” — only in rooms from `SUBSCRIBE` |
 | `botCallback` | conditional | a button press — only to the message's author bot |
 | `contactShared` | conditional | a person's contact from a contact request button — only to that bot (ADR-0100) |
 | `botDelegation` | conditional | a member's on-behalf consent granted, revoked or declined — only to that bot (ADR-0119) |

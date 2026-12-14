@@ -38,7 +38,6 @@ await bot.webhook.set('https://bot.example.com/calab', process.env.WEBHOOK_SECRE
 ### Which events arrive
 
 - `messageCreate`, `messageUpdate`, `messageDelete`, `messageReactionAdd`, `messageReactionRemove` — of rooms the bot can see and of its DMs, **except** the bot's own messages and reactions. Commands work as on the gateway, in `message.command`.
-- `threadMessageCreate`, `threadMessageUpdate`, `threadMessageDelete` — replies in threads where the bot is an addressee: it follows the thread, is mentioned, or a command in the thread addresses it (`message.command`); `subscribed: true`. Its own replies and replies of rooms it cannot see never come; reactions on replies only in a thread and `threadUpdate` are not sent by webhook. A reply also sent to the room comes as `messageCreate` too — dedupe by `message.id`. See [Threads](./rest-messages#threads).
 - `taskCreate`, `taskUpdate`, `taskDelete`, `taskActivity` — of boards the bot can see.
 - `eventCreate`, `eventUpdate`, `eventDelete`, `eventRsvp` — as on the gateway: outside addresses only to a bot that may change the meeting.
 - `workspaceMemberUpdate`.
