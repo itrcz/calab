@@ -385,6 +385,42 @@ func TestThreadRules(t *testing.T) {
 	}
 }
 
+// TestThreadReplyNonce: a reply is idempotent by nonce like any message — concurrent and later
+// retries give one row, one count in the aggregate and the same message back.
+func TestThreadReplyNonce(t *testing.T) {
+	o, _, ws, _ := setupTeam(t)
+	room := textRoom(t, o, ws.GetId(), uniq("nonce"), false)
+	root := sendRetry(t, o, room, "root")
+	req := &v1.CreateMessageRequest{Content: "once", ThreadRootId: root.GetId(), Nonce: uniq("same")}
+	got := make([]string, 5)
+	var wg sync.WaitGroup
+	for i := range got {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c := *o.client // a client of its own: do() keeps the last answer on it
+			var r v1.CreateMessageResponse
+			if st := c.do("POST", "/api/rooms/"+room+"/messages", req, &r); st == 200 || st == 201 {
+				got[i] = r.GetMessage().GetId()
+			}
+		}()
+	}
+	wg.Wait()
+	var r v1.CreateMessageResponse
+	if st := o.do("POST", "/api/rooms/"+room+"/messages", req, &r); st != 200 {
+		t.Fatalf("a retry with the same nonce: %d", st)
+	}
+	for _, id := range got {
+		if id != "" && id != r.GetMessage().GetId() {
+			t.Fatalf("retries gave different replies: %v, then %s", got, r.GetMessage().GetId())
+		}
+	}
+	th := getThread(t, o, room, root.GetId(), "", 200)
+	if len(th.GetReplies()) != 1 || th.GetRoot().GetThread().GetReplyCount() != 1 {
+		t.Fatalf("after retries: %d replies, summary %v", len(th.GetReplies()), th.GetRoot().GetThread())
+	}
+}
+
 // TestThreadDeletes: deleting the root keeps a placeholder (threads=1 only) while replies live —
 // the root is gone for edits, reactions, forwards, pins and search, the thread reads and takes
 // replies; deleting replies recounts last_reply_* and participants; the last one takes the thread,
@@ -513,8 +549,10 @@ func TestThreadRace(t *testing.T) {
 			defer wg.Done()
 			_, _ = postMessage(t, bob, room, &v1.CreateMessageRequest{Content: "racing", ThreadRootId: root.GetId()}, nil)
 		}()
-		go func() { defer wg.Done(); _ = o.do("DELETE", "/api/messages/"+first.GetId(), nil, nil) }()
-		go func() { defer wg.Done(); _ = o.do("DELETE", "/api/messages/"+root.GetId(), nil, nil) }()
+		// A client each: do() keeps the last answer on it (a data race under -race otherwise).
+		c1, c2 := *o.client, *o.client
+		go func() { defer wg.Done(); _ = c1.do("DELETE", "/api/messages/"+first.GetId(), nil, nil) }()
+		go func() { defer wg.Done(); _ = c2.do("DELETE", "/api/messages/"+root.GetId(), nil, nil) }()
 		wg.Wait()
 		var live, count int
 		var exists, rootDeleted, stubFlag bool
