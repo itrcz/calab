@@ -231,6 +231,8 @@ const DmHitItem = memo(function DmHitItem({ row, opened, onOpen }: { row: DmHitR
   const name = useMemberName(null, peerId);
   const avatar = useWorkspaces((s) => s.users[peerId]?.avatarFileId ?? '');
   const mine = useSession((s) => s.me?.user?.id === row.hit.authorId);
+  // A reply outside the feed (ADR-0192 §6): «в треде» before the snippet — the row's chat is its place.
+  const inThread = row.hit.ref.case === 'message' && !!row.hit.ref.value.threadRootId;
   return (
     <li className={cx('relative flex items-center transition-colors duration-[var(--motion-fast)]', phone ? 'min-h-[68px]' : 'rounded-[var(--radius-card)]', opened ? ROW_SELECTED : phone ? 'active:bg-hover' : ROW_HOVER)} data-testid="dm-hit">
       <button
@@ -248,6 +250,7 @@ const DmHitItem = memo(function DmHitItem({ row, opened, onOpen }: { row: DmHitR
             <span className={cx('shrink-0 text-micro text-faint', phone && 'tabular-nums')}>{row.at ? fmt.listTime(new Date(row.at)) : ''}</span>
           </span>
           <span className="line-clamp-2 min-w-0 break-words text-caption leading-4 text-muted">
+            {inThread ? `${t('search.inThread')} · ` : ''}
             {mine ? `${t('dm.you')}: ` : ''}
             <Snippet text={row.snippet} />
           </span>

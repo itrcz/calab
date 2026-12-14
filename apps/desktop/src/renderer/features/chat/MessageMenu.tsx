@@ -137,8 +137,9 @@ export function MessageMenu({ c, own, roomId, workspaceId, perms, image }: { c: 
             <Copy className="size-4" aria-hidden /> {t('chat.copy')}
           </ContextMenu.Item>
         ) : null}
-        {c.status === 'sent' && room && room.type !== RoomType.TASK ? (
+        {c.status === 'sent' && room && room.type !== RoomType.TASK && useSession.getState().threadsEnabled ? (
           // /m/<room>/<message>; a thread reply through its thread (ADR-0192 §3, services/messageLink.ts).
+          // Part of the threads' interface: nothing of it shows before READY.threads_enabled (the plan).
           <ContextMenu.Item className={menuItem} onSelect={() => copyMessageLink(m)} data-testid="message-copy-link">
             <Link2 className="size-4" aria-hidden /> {t('chat.copyLink')}
           </ContextMenu.Item>

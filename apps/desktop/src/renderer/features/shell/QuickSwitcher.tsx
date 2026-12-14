@@ -39,7 +39,7 @@ import type { SectionName } from '../../lib/search/sections';
 import { summaryRows, type SummaryRow } from '../../lib/search/summary';
 import { useSearchSummary } from '../search/useSearch';
 import { HitIcon, HitTitle, hitPlace, sectionTitle, totalText } from '../search/hitParts';
-import { openHit, openHitInTab } from '../../services/searchNav';
+import { openHit, openHitInTab, openMessage } from '../../services/searchNav';
 import type { TabClickEvent } from '../../services/taskTab';
 import { useSearchPanel } from '../../stores/searchPanel';
 import { telephonyVisibleNow } from '../telephony/access';
@@ -190,7 +190,12 @@ export function QuickSwitcher({ onClose, initialQuery = '' }: { onClose: () => v
     const ctl = new AbortController();
     const timer = window.setTimeout(() => {
       api.messages
-        .searchWorkspace(activeWs, { q: text, limit: 20, ...(author.user ? { author_id: author.user.id } : {}) }, ctl.signal)
+        .searchWorkspace(
+          activeWs,
+          // Thread replies too (ADR-0192 §6), as GET /api/search does — only with READY.threads_enabled.
+          { q: text, limit: 20, ...(author.user ? { author_id: author.user.id } : {}), ...(useSession.getState().threadsEnabled ? { threads: 1 as const } : {}) },
+          ctl.signal,
+        )
         .then(
           (r) => setFound({ key: searchKey, list: r.messages }),
           () => {
@@ -302,8 +307,12 @@ export function QuickSwitcher({ onClose, initialQuery = '' }: { onClose: () => v
     } else {
       const r = rooms[it.msg.roomId];
       if (!r) return;
-      openRoom(r.workspaceId, r.id);
-      useChatView.getState().requestJump(r.id, it.msg.id);
+      // A reply outside the feed opens in its thread (ADR-0192 §6), like a hit of GET /api/search.
+      if (it.msg.threadRootId && !it.msg.threadBroadcast) openMessage(r.id, it.msg.id, it.msg.threadRootId);
+      else {
+        openRoom(r.workspaceId, r.id);
+        useChatView.getState().requestJump(r.id, it.msg.id);
+      }
       onClose();
     }
   };
@@ -787,6 +796,7 @@ function RowBody({ it, q, workspaceName, activeWs, rooms }: { it: Item; q: strin
           <span className="truncate font-semibold">{author}</span>
           <span className="shrink-0 truncate text-caption text-muted">
             {room ? `${roomLabel(room)} · ` : ''}
+            {m.threadRootId && !m.threadBroadcast ? `${t('search.inThread')} · ` : ''}
             {fmt.dayLabel(d)}, {fmt.time(d)}
           </span>
         </span>

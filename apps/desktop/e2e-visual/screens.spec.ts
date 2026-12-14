@@ -942,7 +942,7 @@ async function archiveGrigory(page: Page, list: Locator): Promise<Locator> {
   return archive;
 }
 
-test('dm-list', async ({ open, win, shot }) => {
+test('dm-list', async ({ open, win, mock, shot }) => {
   await open(DM_SEED);
   const list = await dmHome(win);
   await archiveGrigory(win, list);
@@ -973,6 +973,18 @@ test('dm-list', async ({ open, win, shot }) => {
   await field.press('Escape');
   await expect(field).toHaveValue('');
   await expect(win.getByTestId('dm-list')).toBeVisible();
+
+  // CBF-258 S5 (ADR-0192 §6): a thread's reply in a DM is found too — «в треде» before the snippet;
+  // a click opens the chat with the thread on the reply.
+  const dmRoot = mock.injectMessage({ roomId: IDS.dms.vera, authorId: IDS.users.vera, content: 'Когда созвон по макетам?' });
+  const dmReply = mock.injectMessage({ roomId: IDS.dms.vera, authorId: IDS.users.anna, content: 'Бэкап макетов выложу до созвона', threadRootId: dmRoot.id });
+  await field.fill('бэкап');
+  const inThread = hits.getByTestId('dm-hit').filter({ hasText: 'в треде' });
+  await expect(inThread).toHaveCount(1);
+  await settle(win);
+  await checkpoint(shot, 'dm-search-thread');
+  await inThread.getByRole('button').click();
+  await expect(win.getByTestId('thread-panel').locator(`[data-message-id="${dmReply.id}"]`)).toBeVisible();
 });
 
 // Count badges (owner 07.10): 1 and 2 digits are perfect circles, 99+ is a pill; the rail tile and the DM rows.
@@ -1600,6 +1612,7 @@ test('chat-context-menu', async ({ open, win, mock, shot }) => {
   await mainWindow(win, mock);
   await win.getByTestId('message-bubble').filter({ hasText: 'Готово, выдал' }).click({ button: 'right' });
   await expect(win.getByRole('menu')).toBeVisible();
+  await expect(win.getByTestId('message-copy-link')).toBeVisible(); // CBF-258 S5, with threads_enabled only
   await checkpoint(shot, 'chat-context-menu');
   // ADR-0140: my message seen by Борис and Вера (✓✓), the next one by nobody (✓); ✓✓ opens
   // «Прочитали»; the same list on top of the message's menu.
@@ -1695,6 +1708,20 @@ test('chat-search', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'search-results-thread-jump');
   await panel.getByRole('button', { name: 'Закрыть тред' }).click();
   await expect(results.getByTestId('search-result').filter({ hasText: 'в треде' })).toHaveCount(1);
+
+  // ⌘K with the author filter (the workspace search): the reply is found too, says «в треде» and
+  // opens its thread.
+  await win.keyboard.press(`${MOD}+k`);
+  await win.keyboard.type('Борис');
+  await win.locator(`[id="qs-u-${IDS.users.boris}"]`).hover(); // the member row: Enter = «Сообщения» (the author filter)
+  await win.keyboard.press('Enter');
+  await win.keyboard.type('бэкап');
+  const byAuthor = win.getByRole('option').filter({ hasText: 'в треде' });
+  await expect(byAuthor).toHaveCount(1);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'quick-switcher-thread-author', { axe: false }); // the same <mark> contrast, docs/09
+  await win.keyboard.press('Enter');
+  await expect(replyRow).toBeVisible();
 });
 
 /**
