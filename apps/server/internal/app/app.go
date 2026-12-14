@@ -561,7 +561,7 @@ func New(d Deps) *App {
 	msgHandlers.Routes(mux, private)
 	boardSvc.Routes(mux, private)
 	searchSvc := search.New(d.DB)
-	searchSvc.Threads = threads // threads=1 (ADR-0192 §6)
+	searchSvc.Threads = threads                                            // threads=1 (ADR-0192 §6)
 	searchSvc.Limit = redisx.NewRateLimiter(d.Redis, "rl:search:", 30, 60) // unified search (ADR-0062): 30 at once, one per second
 	// POST /api/conversations/search (ADR-0186 step 1): CRR_RAG, CRR_WORKSPACES.
 	searchSvc.RAG = convSvc.RAGOn
