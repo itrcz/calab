@@ -5437,7 +5437,10 @@ class MockImpl {
       const b = parseBody(c, UpdateThreadReadRequestSchema);
       const rootId = c.params[1] ?? '';
       // S2: without a subscription a no-op 204.
-      if (!this.threadFollows(room, rootId, me)) return noContent(c.res);
+      if (!this.threadFollows(room, rootId, me)) {
+        noContent(c.res);
+        return;
+      }
       const mine = this.threadReads.get(me) ?? new Map<string, string>();
       if (b.replyId > (mine.get(rootId) ?? '')) {
         mine.set(rootId, b.replyId);
