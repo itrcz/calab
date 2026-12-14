@@ -1,0 +1,345 @@
+import { PERMISSION_BITS, type Message, type PermissionBits, type Room } from '@calaba/protocol';
+import { MessagesSquare } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
+import { Bar } from '../../../components/Bar';
+import { HeaderIcon, PhoneBack, PHONE_TITLE } from '../../../components/PhoneHeader';
+import { CloseButton, Spinner, cx } from '../../../components/ui';
+import { plural, t } from '../../../i18n';
+import { can } from '../../../lib/permissions';
+import { closeThread, loadNewerReplies, loadOlderReplies, loadThread, markThreadRead } from '../../../services/threads';
+import { useArchiveView } from '../../../stores/archiveView';
+import { isDm } from '../../../stores/dms';
+import { keyIndex, lastSentId as lastSentOf, messageById, useMessages, type ChatMessage } from '../../../stores/messages';
+import { isNotes } from '../../../stores/notes';
+import { useRooms } from '../../../stores/rooms';
+import { useSession } from '../../../stores/session';
+import { EMPTY_THREAD_WINDOW, useThreads } from '../../../stores/threads';
+import { threadDraftKey, useUi } from '../../../stores/ui';
+import { BlockedComposer, useDmBlockedPeer } from '../../dm/BlockedComposer';
+import { useChatView } from '../chatView';
+import { useRoomPerms, useStagedFiles } from '../ChatPane';
+import { Composer } from '../Composer';
+import { createMetaBuilder, type RowMeta } from '../grouping';
+import { FALLBACK_META, FeedRow } from '../MessageList';
+import { roomLabel } from '../roomLabel';
+import { TypingDots, useTypingText } from '../TypingIndicator';
+import { useFileDrop } from '../useFileDrop';
+import { DeletedRoot } from './DeletedRoot';
+import { ThreadScope } from './scope';
+
+/** Virtual index of a window's base, as in the room feed (Virtuoso needs ≥ 0). */
+const START_INDEX = 1_000_000_000;
+const HIGHLIGHT_MS = 1800;
+const ROOT_META: RowMeta = { day: true, isNew: false, first: true, last: true };
+/** An archived temporary room's history (ADR-0044): read-only, a thread too. */
+const READ_ONLY: PermissionBits = PERMISSION_BITS.VIEW_ROOM;
+
+export type ThreadPanelVariant = 'column' | 'floating' | 'page';
+
+/**
+ * The open thread (ADR-0192 §8, docs/08 «Треды»): the right slot next to the chat — a 380 px column
+ * from THREAD_COLUMN_MIN, floating over the chat below that (the search results panel's materials);
+ * a pushed screen on the phone. Header «Тред · #комната» and ✕, the root, the divider «N ответов»,
+ * the replies (the room feed's rows, grouping and list), «печатает…», the composer — or nothing to
+ * write in an archived room. Rendered only for the thread of the room on screen.
+ */
+export function ThreadPanel({ workspaceId, variant }: { workspaceId: string; variant: ThreadPanelVariant }): ReactNode {
+  const roomId = useUi((s) => s.thread?.roomId ?? '');
+  const rootId = useUi((s) => s.thread?.rootId ?? '');
+  const live = useRooms((s) => s.byId[roomId]);
+  const archived = useArchiveView((s) => (s.room?.id === roomId ? s.room : null));
+  const room = live ?? archived ?? undefined;
+  if (!roomId || !rootId || !room) return null;
+  return <Panel key={rootId} workspaceId={workspaceId} room={room} rootId={rootId} readOnly={!!archived && !live} variant={variant} />;
+}
+
+function Panel({ workspaceId, room, rootId, readOnly, variant }: { workspaceId: string; room: Room; rootId: string; readOnly: boolean; variant: ThreadPanelVariant }): ReactNode {
+  const roomPerms = useRoomPerms(workspaceId, room);
+  const perms = readOnly ? READ_ONLY : roomPerms;
+  const canAttach = can(perms, 'ATTACH_FILES');
+  const { files, setFiles, addFiles } = useStagedFiles(workspaceId, canAttach);
+  const [dragging, dropHandlers] = useFileDrop(canAttach, addFiles);
+  const blockedPeer = useDmBlockedPeer(room.id);
+  const dm = isDm(room) || isNotes(room);
+  const page = variant === 'page';
+  const title = dm ? roomLabel(room) : `#${roomLabel(room)}`;
+  return (
+    <aside
+      aria-label={t('thread.title')}
+      data-testid="thread-panel"
+      data-variant={variant}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented || page) return;
+        // Esc in the composer first drops its reply / edit (it prevents the default then).
+        e.preventDefault();
+        closeThread();
+      }}
+      {...dropHandlers}
+      className={
+        page
+          ? 'mat-content relative flex min-h-0 flex-1 flex-col'
+          : variant === 'floating'
+            ? 'mat-popover anim-in absolute bottom-3 right-3 top-[60px] z-[var(--z-popover)] flex w-[380px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-[var(--radius-panel)]'
+            : 'mat-sidebar relative flex w-[380px] shrink-0 flex-col border-l border-line'
+      }
+    >
+      {page ? (
+        <Bar className="mobile:gap-2.5">
+          <PhoneBack />
+          <HeaderIcon icon={MessagesSquare} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <h2 className={PHONE_TITLE}>{t('thread.title')}</h2>
+            <span className="truncate text-caption text-muted">{title}</span>
+          </span>
+        </Bar>
+      ) : (
+        <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line pl-4 pr-2">
+          <h2 className="shrink-0 text-headline font-semibold">{t('thread.title')}</h2>
+          <span className="min-w-0 flex-1 truncate text-body text-muted" data-testid="thread-room">
+            {title}
+          </span>
+          <CloseButton label={t('thread.close')} onClick={closeThread} />
+        </div>
+      )}
+      <ThreadScope.Provider value={rootId}>
+        <ThreadFeed workspaceId={workspaceId} room={room} rootId={rootId} perms={perms} />
+      </ThreadScope.Provider>
+      <ThreadTyping workspaceId={workspaceId} roomId={room.id} rootId={rootId} />
+      {readOnly ? null : (
+        <div data-testid="thread-composer" className="shrink-0 bg-feed mobile:pb-[var(--composer-safe,0px)]">
+          <ThreadScope.Provider value={rootId}>
+            {blockedPeer ? (
+              <BlockedComposer peerId={blockedPeer} />
+            ) : (
+              <Composer workspaceId={workspaceId} room={room} perms={perms} files={files} setFiles={setFiles} addFiles={addFiles} thread={{ rootId }} autoFocus={!page} />
+            )}
+          </ThreadScope.Provider>
+        </div>
+      )}
+      {dragging ? (
+        <div className="mat-popover pointer-events-none absolute inset-3 z-[var(--z-popover)] grid place-items-center rounded-[var(--radius-panel)] border-2 border-dashed border-accent">
+          <div className="text-headline font-semibold">{t('chat.dropHere')}</div>
+        </div>
+      ) : null}
+    </aside>
+  );
+}
+
+/** What the rows, header and footer read (Virtuoso `context`: their renderers stay stable). */
+interface ThreadContext {
+  workspaceId: string;
+  roomId: string;
+  rootId: string;
+  root: Message | null;
+  replies: number;
+  perms: PermissionBits;
+  me: string;
+  metas: readonly RowMeta[];
+  firstIndex: number;
+  highlight: string | null;
+  hasMoreBefore: boolean;
+  hasMoreAfter: boolean;
+  loading: boolean;
+}
+
+const itemKey = (_i: number, c: ChatMessage): string => c.key;
+
+function threadRow(index: number, c: ChatMessage, x: ThreadContext): ReactNode {
+  return (
+    <FeedRow
+      c={c}
+      meta={x.metas[index - x.firstIndex] ?? FALLBACK_META}
+      own={c.msg.authorId === x.me}
+      workspaceId={x.workspaceId}
+      roomId={x.roomId}
+      perms={x.perms}
+      highlighted={x.highlight === c.key}
+    />
+  );
+}
+
+/** The root (or its placeholder) and the divider «N ответов» above the replies. */
+function ThreadHeader({ context: x }: { context: ThreadContext }): ReactNode {
+  return (
+    <div data-testid="thread-root">
+      {x.root ? <RootRow root={x.root} workspaceId={x.workspaceId} roomId={x.roomId} perms={x.perms} me={x.me} highlighted={x.highlight === x.root.id} /> : null}
+      {x.hasMoreBefore ? (
+        <div className="grid h-12 place-items-center">{x.loading ? <Spinner /> : null}</div>
+      ) : x.replies > 0 ? (
+        <div className="flex items-center gap-3 px-4 py-2" role="separator" data-testid="thread-divider">
+          <span className="shrink-0 text-caption font-medium text-muted">{plural('thread.replies', x.replies)}</span>
+          <span className="h-px flex-1 bg-line" aria-hidden />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const RootRow = memo(function RootRow({ root, workspaceId, roomId, perms, me, highlighted }: { root: Message; workspaceId: string; roomId: string; perms: PermissionBits; me: string; highlighted: boolean }): ReactNode {
+  const c = useMemo<ChatMessage>(() => ({ key: root.id, msg: root, status: 'sent' }), [root]);
+  if (root.deleted) return <DeletedRoot m={root} workspaceId={workspaceId} day strip={false} highlighted={highlighted} />;
+  return <FeedRow c={c} meta={ROOT_META} own={root.authorId === me} workspaceId={workspaceId} roomId={roomId} perms={perms} highlighted={highlighted} />;
+});
+
+function ThreadFooter({ context: x }: { context: ThreadContext }): ReactNode {
+  return x.hasMoreAfter ? (
+    <div className="grid h-12 place-items-center">
+      <Spinner />
+    </div>
+  ) : (
+    <div className="h-3" />
+  );
+}
+
+function ThreadEmpty(): ReactNode {
+  return (
+    <div className="flex flex-col items-center gap-1 px-6 py-8 text-center" data-testid="thread-empty">
+      <span className="text-body font-medium text-fg">{t('thread.empty')}</span>
+      <span className="text-caption text-muted">{t('thread.emptyHint')}</span>
+    </div>
+  );
+}
+
+const COMPONENTS = { Header: ThreadHeader, Footer: ThreadFooter, EmptyPlaceholder: ThreadEmpty };
+
+/** «Анна печатает…» under the replies: only while the panel is open (ADR-0192 §8). */
+function ThreadTyping({ workspaceId, roomId, rootId }: { workspaceId: string; roomId: string; rootId: string }): ReactNode {
+  const text = useTypingText(workspaceId, threadDraftKey(roomId, rootId));
+  if (!text) return null;
+  return (
+    <div className="flex h-5 shrink-0 items-center gap-1 bg-feed px-4 text-caption text-muted" data-testid="thread-typing">
+      <span className="truncate">{text}</span>
+      <TypingDots />
+    </div>
+  );
+}
+
+/** The replies: the room feed's rows and list, the thread's window (stores/threads.ts). */
+function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string; room: Room; rootId: string; perms: PermissionBits }): ReactNode {
+  const roomId = room.id;
+  const w = useThreads((s) => s.byRoot[rootId] ?? EMPTY_THREAD_WINDOW);
+  // Until the thread loads, the root the feed already has shows at once.
+  const feedRoot = useMessages((s) => messageById(s, roomId, rootId));
+  const root = w.root ?? feedRoot ?? null;
+  const me = useSession((s) => s.me?.user?.id ?? '');
+  const highlight = useChatView((s) => s.highlight);
+  const jump = useChatView((s) => s.jump);
+  const jumpTo = useUi((s) => s.thread?.jumpTo ?? '');
+  const items = w.items;
+  const virtuoso = useRef<VirtuosoHandle>(null);
+  const [atBottom, setAtBottom] = useState(true);
+  const [metaBuilder] = useState(createMetaBuilder);
+  const metas = useMemo(() => metaBuilder(items, '', me), [metaBuilder, items, me]);
+  const firstIndex = START_INDEX + w.base;
+  const lastSent = useMemo(() => lastSentOf(items), [items]);
+  const replies = root?.thread?.replyCount ?? items.filter((c) => c.status === 'sent').length;
+
+  // Read: the newest reply on screen while the window is focused (services/threads.ts checks both).
+  useEffect(() => {
+    if (!atBottom || !lastSent || w.hasMoreAfter) return;
+    const mark = (): void => markThreadRead(roomId, rootId, lastSent);
+    mark();
+    window.addEventListener('focus', mark);
+    return () => window.removeEventListener('focus', mark);
+  }, [atBottom, lastSent, w.hasMoreAfter, roomId, rootId]);
+
+  // A reply to show: opened on it (a link, a broadcast reply's «Ответ в треде») or a quote's jump.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const scrollTo = useCallback(
+    (target: string) => {
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const cur = useThreads.getState().byRoot[rootId];
+          const i = target === rootId ? -1 : cur ? (keyIndex(cur.items).get(target) ?? -2) : -2;
+          if (!alive.current || i === -2) return;
+          if (i === -1) virtuoso.current?.scrollToIndex({ index: 0, align: 'start' });
+          else virtuoso.current?.scrollToIndex({ index: i, align: 'center', behavior: 'auto' });
+          useChatView.getState().setHighlight(target);
+          window.setTimeout(() => {
+            if (useChatView.getState().highlight === target) useChatView.getState().setHighlight(null);
+          }, HIGHLIGHT_MS);
+        }),
+      );
+    },
+    [rootId],
+  );
+  const [shown, setShown] = useState('');
+  useEffect(() => {
+    if (!jumpTo || !w.loaded || shown === jumpTo) return;
+    setShown(jumpTo);
+    scrollTo(jumpTo);
+  }, [jumpTo, w.loaded, shown, scrollTo]);
+  useEffect(() => {
+    if (!jump || jump.roomId !== threadDraftKey(roomId, rootId)) return;
+    useChatView.getState().clearJump();
+    const target = jump.messageId;
+    if (target !== rootId && !keyIndex(useThreads.getState().byRoot[rootId]?.items ?? []).has(target)) {
+      void loadThread(roomId, rootId, target).then(() => scrollTo(target));
+      return;
+    }
+    scrollTo(target);
+  }, [jump, roomId, rootId, scrollTo]);
+
+  const startReached = useCallback(() => {
+    if (w.hasMoreBefore && !w.loading) void loadOlderReplies(rootId);
+  }, [rootId, w.hasMoreBefore, w.loading]);
+  const endReached = useCallback(() => {
+    if (w.hasMoreAfter) void loadNewerReplies(rootId);
+  }, [rootId, w.hasMoreAfter]);
+  // A new reply follows the bottom only when the reader is there (and always for my own send).
+  const followOutput = useCallback((bottom: boolean) => (bottom ? 'auto' : false), []);
+
+  const context = useMemo<ThreadContext>(
+    () => ({ workspaceId, roomId, rootId, root, replies, perms, me, metas, firstIndex, highlight, hasMoreBefore: w.hasMoreBefore && w.loaded, hasMoreAfter: w.hasMoreAfter, loading: w.loading }),
+    [workspaceId, roomId, rootId, root, replies, perms, me, metas, firstIndex, highlight, w.hasMoreBefore, w.loaded, w.hasMoreAfter, w.loading],
+  );
+
+  if (!w.loaded) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-feed">
+        {root ? (
+          <div data-testid="thread-root">
+            <RootRow root={root} workspaceId={workspaceId} roomId={roomId} perms={perms} me={me} highlighted={false} />
+          </div>
+        ) : null}
+        <div className="grid flex-1 place-items-center py-8">
+          {w.error ? (
+            <button type="button" className="text-danger-text hover:underline" onClick={() => void loadThread(roomId, rootId)} data-testid="thread-load-failed">
+              {t('thread.loadFailed')} · {t('common.retry')}
+            </button>
+          ) : (
+            <Spinner />
+          )}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="relative min-h-0 flex-1 bg-feed">
+      <Virtuoso
+        ref={virtuoso}
+        className={cx('h-full overflow-x-hidden')}
+        data={items}
+        context={context}
+        firstItemIndex={firstIndex}
+        initialTopMostItemIndex={items.length > 0 ? { index: 'LAST', align: 'end' } : 0}
+        startReached={startReached}
+        endReached={endReached}
+        followOutput={followOutput}
+        atBottomStateChange={setAtBottom}
+        atBottomThreshold={48}
+        skipAnimationFrameInResizeObserver
+        computeItemKey={itemKey}
+        components={COMPONENTS}
+        itemContent={threadRow}
+      />
+    </div>
+  );
+}

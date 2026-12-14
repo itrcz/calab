@@ -23,6 +23,7 @@ import { hasFeedPosition, readFeedPosition, saveFeedPosition, takeFeedPosition }
 import { useUi } from '../../stores/ui';
 import { DisclosureScope } from '../../lib/disclosure';
 import { DatePill, MessageRow, SystemRow } from './MessageBubble';
+import { DeletedRoot } from './thread/DeletedRoot';
 import { useMiniPlayerShown } from './MediaPlayer';
 import { EmptyRoom } from './RoomPanels';
 import { Avatar } from '../../components/Avatar';
@@ -114,7 +115,7 @@ function FirstLoad({ roomId, error, present }: { roomId: string; error: string |
  * One message row that throws while rendering shows a placeholder instead of taking the whole
  * feed (and, without a boundary, the whole window) down with it.
  */
-class RowBoundary extends Component<{ id: string; children: ReactNode }, { failed: boolean }> {
+export class RowBoundary extends Component<{ id: string; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError(): { failed: boolean } {
     return { failed: true };
@@ -163,7 +164,7 @@ const itemKey = (_i: number, c: ChatMessage): string => c.key;
  * One row, memoised on primitives: Virtuoso re-runs every mounted row's renderer whenever its
  * rendered range changes (each row mounted or unmounted while scrolling); unchanged rows stop here.
  */
-const FeedRow = memo(function FeedRow({
+export const FeedRow = memo(function FeedRow({
   c,
   meta,
   own,
@@ -184,7 +185,10 @@ const FeedRow = memo(function FeedRow({
     <RowBoundary id={c.key}>
       {/* Disclosures in the row («Показать всё») outlive its unmount (lib/disclosure.ts). */}
       <DisclosureScope.Provider value={c.key}>
-        {c.msg.kind === MessageKind.SYSTEM ? (
+        {c.msg.deleted ? (
+          // A deleted root whose thread lives on (ADR-0192 §1): its placeholder and strip.
+          <DeletedRoot m={c.msg} workspaceId={workspaceId} day={meta.day} strip highlighted={highlighted} />
+        ) : c.msg.kind === MessageKind.SYSTEM ? (
           <SystemRow c={c} meta={meta} workspaceId={workspaceId} perms={perms} highlighted={highlighted} />
         ) : (
           <BlockedGate authorId={own ? '' : c.msg.authorId} msgKey={c.key}>
@@ -675,7 +679,7 @@ function createScrollView(): ScrollView {
   };
 }
 
-const FALLBACK_META: RowMeta = { day: false, isNew: false, first: true, last: true };
+export const FALLBACK_META: RowMeta = { day: false, isNew: false, first: true, last: true };
 
 /** Top of the history: what this room is (a DM: who it is with, ADR-0020). */
 function HistoryStart({ room }: { room: Room }): ReactNode {

@@ -63,6 +63,7 @@ import { zhAi } from './ai';
 import { zhSmartTask } from './smartTask';
 import { zhTaskSearch } from './taskSearch';
 import { zhWebApps } from './webapps';
+import { zhThreads } from './threads';
 
 /** Simplified Chinese UI strings (ADR-0022): same keys and placeholders as `ru`/`en`; glossary docs/i18n-glossary.md. */
 export const zhCN: Dict = {
@@ -88,6 +89,7 @@ export const zhCN: Dict = {
   ...zhSmartTask,
   ...zhTaskSearch,
   ...zhWebApps,
+  ...zhThreads,
   ...zhDm,
   ...zhNotes,
   ...zhSearch,

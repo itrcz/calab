@@ -63,6 +63,7 @@ import { esAi } from './ai';
 import { esSmartTask } from './smartTask';
 import { esTaskSearch } from './taskSearch';
 import { esWebApps } from './webapps';
+import { esThreads } from './threads';
 
 /** Spanish UI strings (ADR-0022): same keys and placeholders as `ru`/`en`; glossary docs/i18n-glossary.md. */
 export const es: Dict = {
@@ -88,6 +89,7 @@ export const es: Dict = {
   ...esSmartTask,
   ...esTaskSearch,
   ...esWebApps,
+  ...esThreads,
   ...esDm,
   ...esNotes,
   ...esSearch,

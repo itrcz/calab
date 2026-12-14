@@ -63,6 +63,7 @@ import { deAi } from './ai';
 import { deSmartTask } from './smartTask';
 import { deTaskSearch } from './taskSearch';
 import { deWebApps } from './webapps';
+import { deThreads } from './threads';
 
 /** English UI strings (ADR-0022): same keys and placeholders as `ru`; glossary docs/i18n-glossary.md. */
 export const de: Dict = {
@@ -88,6 +89,7 @@ export const de: Dict = {
   ...deSmartTask,
   ...deTaskSearch,
   ...deWebApps,
+  ...deThreads,
   ...deDm,
   ...deNotes,
   ...deSearch,

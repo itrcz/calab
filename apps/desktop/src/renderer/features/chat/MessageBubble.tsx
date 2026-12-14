@@ -1,6 +1,6 @@
 import { type FileMeta, type Message, type PermissionBits } from '@calaba/protocol';
 import * as ContextMenu from '../../components/radix/context-menu';
-import { AlertCircle, Check, Clock3, Download, FileText, RotateCw } from 'lucide-react';
+import { AlertCircle, Check, Clock3, Download, FileText, MessagesSquare, RotateCw } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Tip, cx } from '../../components/ui';
@@ -30,6 +30,10 @@ import { memberName, useFormerInfo, useResolveUnknown, useWorkspaces } from '../
 import { roleColorCss, rolesOfMember } from '../../lib/roles';
 import { useChatView } from './chatView';
 import { selState, useChatSelect } from './chatSelect';
+import { composerKey, useThreadScope, useThreadsOn } from './thread/scope';
+import { ThreadStrip } from './thread/ThreadStrip';
+import { openThread } from '../../services/threads';
+import { threadMessageById, useThreads } from '../../stores/threads';
 import { ReactionTip } from './ReactionTip';
 import { userColorIndex, type RowMeta } from './grouping';
 import { LinkPreview } from './LinkPreview';
@@ -155,9 +159,12 @@ export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, 
   const former = !!useFormerInfo(workspaceId, m.authorId);
   // Phone: a left swipe replies (Telegram iOS) — whoever may reply from the menu.
   const mobile = useMobile();
-  const reply = useCallback(() => useUi.getState().setReply(roomId, m.id), [roomId, m.id]);
+  // In a thread (ADR-0192) the reply goes to the thread's composer; no selection mode there.
+  const scope = useThreadScope();
+  const threadsOn = useThreadsOn();
+  const reply = useCallback(() => useUi.getState().setReply(composerKey(roomId, scope), m.id), [roomId, scope, m.id]);
   // Selection mode (CBF-199): a primitive per row — 0 off, 1 not picked, 2 picked.
-  const sel = useChatSelect(selState(roomId, m.id));
+  const sel = useChatSelect(scope ? NO_SELECT : selState(roomId, m.id));
   const { ref: swipeRef, icon: swipeIcon, active: swiping, handlers: swipeHandlers } = useReplySwipe(mobile && sel === 0 && c.status === 'sent' && can(perms, 'SEND_MESSAGES'), reply);
   const sent = c.status === 'sent';
   // In the mode a click / tap anywhere on the row toggles it (Shift: a range); ⌘/Ctrl-click on
@@ -216,10 +223,38 @@ export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, 
         <Bubble c={c} meta={meta} own={own} name={name} workspaceId={workspaceId} roomId={roomId} perms={perms} noPreview={noPreview} />
         {swiping ? <ReplySwipeIcon icon={swipeIcon} /> : null}
       </div>
+      {threadsOn && !scope && sent ? <ThreadLine m={m} own={own} workspaceId={workspaceId} roomId={roomId} /> : null}
       {c.status === 'failed' ? <FailedLine c={c} workspaceId={workspaceId} roomId={roomId} /> : null}
     </div>
   );
 });
+
+const NO_SELECT = (): 0 => 0;
+
+/**
+ * Under a feed row (ADR-0192 §8): a root's thread strip, or on a reply also sent to the room the
+ * link «Ответ в треде» to its thread. Lined up with the bubble (past the avatar column).
+ */
+function ThreadLine({ m, own, workspaceId, roomId }: { m: Message; own: boolean; workspaceId: string; roomId: string }): ReactNode {
+  if (!m.thread && !m.threadRootId) return null;
+  return (
+    <div className={cx('flex min-w-0', own ? 'justify-end' : 'pl-12')}>
+      {m.thread ? (
+        <ThreadStrip workspaceId={workspaceId} roomId={roomId} rootId={m.id} thread={m.thread} own={own} />
+      ) : (
+        <button
+          type="button"
+          data-testid="thread-broadcast-link"
+          onClick={() => openThread(roomId, m.threadRootId, m.id)}
+          className="mt-0.5 inline-flex items-center gap-1 rounded-[var(--radius-row)] px-1.5 text-caption text-muted hover:text-accent-text focus-visible:text-accent-text"
+        >
+          <MessagesSquare className="size-3.5" aria-hidden />
+          {t('thread.inThread')}
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** The round check at the row's left edge in the selection mode (the row itself is the click target). */
 function SelectBox({ on, own }: { on: boolean; own: boolean }): ReactNode {
@@ -911,7 +946,8 @@ function MetaInfo({ c, own, workspaceId, spacer = false }: { c: ChatMessage; own
           <Clock3 className="size-3.5" aria-label={t('chat.statusPending')} />
         ) : c.status === 'failed' ? (
           <AlertCircle className="size-3.5 text-danger" aria-label={t('chat.failed')} />
-        ) : (
+        ) : c.msg.threadRootId ? null : (
+          // No read receipts for a thread's replies (ADR-0192 §6): the room's marker says nothing of them.
           <Ticks roomId={c.msg.roomId} messageId={c.msg.id} workspaceId={workspaceId} spacer={spacer} />
         )
       ) : null}
@@ -953,9 +989,15 @@ function ReactionChip({ roomId, workspaceId, m, emoji, count, me, canReact, onMe
 }
 
 function ReplyQuote({ roomId, workspaceId, replyToId, padTop }: { roomId: string; workspaceId: string; replyToId: string; padTop: boolean }): ReactNode {
-  const target = useMessages((s) => messageById(s, roomId, replyToId));
+  // In a thread (ADR-0192) the quoted message may be a reply only its window holds, or the root.
+  const scope = useThreadScope();
+  const inFeed = useMessages((s) => messageById(s, roomId, replyToId));
+  const inThread = useThreads((s) => (scope ? threadMessageById(s, scope, replyToId) : undefined));
+  const target = inFeed ?? inThread;
   const gone = useMessages((s) => !!s.gone[replyToId]);
-  const jump = useChatView((s) => s.requestJump);
+  const requestJump = useChatView((s) => s.requestJump);
+  // A thread's panel scrolls its own list: the jump is addressed to `room:root`.
+  const jump = useCallback((room: string, id: string) => requestJump(composerKey(room, scope && (inThread || !inFeed) ? scope : ''), id), [requestJump, scope, inThread, inFeed]);
   const sys = target ? systemPreview(target) : '';
   const parts = target && !sys ? previewPartsOf(workspaceId, target.content, 140) : [];
   const snippet = sys || (parts.length ? <PreviewRuns parts={parts} /> : target?.attachments.length ? t('chat.attachment') : '');
@@ -1163,7 +1205,7 @@ function FailedLine({ c, workspaceId, roomId }: { c: ChatMessage; workspaceId: s
           <RotateCw className="size-3" aria-hidden /> {t('common.retry')}
         </button>
       )}
-      <button type="button" className="hover:underline" onClick={() => dropFailed(roomId, c.key)}>
+      <button type="button" className="hover:underline" onClick={() => dropFailed(roomId, c.key, c.msg.threadRootId)}>
         {t('common.delete')}
       </button>
     </div>

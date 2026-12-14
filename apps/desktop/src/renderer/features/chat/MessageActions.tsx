@@ -1,5 +1,5 @@
 import type { PermissionBits } from '@calaba/protocol';
-import { CornerUpLeft, Ellipsis, GripVertical, SmilePlus } from 'lucide-react';
+import { CornerUpLeft, Ellipsis, GripVertical, MessagesSquare, SmilePlus } from 'lucide-react';
 import { useMemo, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -8,6 +8,9 @@ import { can } from '../../lib/permissions';
 import { toggleReaction } from '../../services/chat';
 import type { ChatMessage } from '../../stores/messages';
 import { useUi } from '../../stores/ui';
+import { useRooms } from '../../stores/rooms';
+import { openThread } from '../../services/threads';
+import { composerKey, mayStartThread, useThreadScope, useThreadsOn } from './thread/scope';
 import { useChatView } from './chatView';
 import { EmojiPicker } from './EmojiPicker';
 import { quickReactions } from './hoverIntent';
@@ -60,6 +63,12 @@ export function MessageActions({
     void toggleReaction(roomId, m, emoji);
   };
   const more = openMenuFrom;
+  // Threads (ADR-0192 §8): «Ответить в треде» next to the reply, never inside a thread; the
+  // reply inside a thread goes to the thread's composer.
+  const scope = useThreadScope();
+  const threadsOn = useThreadsOn();
+  const room = useRooms((s) => s.byId[roomId]);
+  const thread = threadsOn && !scope && mayStartThread(m, c.status === 'sent', room);
 
   // Drag by the grip (docs/05 «Заметки»): onto a notes shelf or a chat row → forwarded there. The
   // bar stays up for the drag (its source must stay mounted for dragend), like with the picker.
@@ -136,10 +145,17 @@ export function MessageActions({
           </EmojiPicker>
           <span className="mx-0.5 h-4 w-px bg-line" aria-hidden />
           <Tip label={t('chat.reply')}>
-            <button type="button" aria-label={t('chat.reply')} onClick={() => useUi.getState().setReply(roomId, m.id)} className={actionBtn}>
+            <button type="button" aria-label={t('chat.reply')} onClick={() => useUi.getState().setReply(composerKey(roomId, scope), m.id)} className={actionBtn}>
               <CornerUpLeft className="size-4" aria-hidden />
             </button>
           </Tip>
+          {thread ? (
+            <Tip label={t('thread.reply')}>
+              <button type="button" aria-label={t('thread.reply')} data-testid="thread-reply-action" onClick={() => openThread(roomId, m.id)} className={actionBtn}>
+                <MessagesSquare className="size-4" aria-hidden />
+              </button>
+            </Tip>
+          ) : null}
         </>
       ) : null}
       <Tip label={t('chat.more')}>

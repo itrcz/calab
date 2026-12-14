@@ -63,6 +63,7 @@ import { enAi } from './ai';
 import { enSmartTask } from './smartTask';
 import { enTaskSearch } from './taskSearch';
 import { enWebApps } from './webapps';
+import { enThreads } from './threads';
 
 /** English UI strings (ADR-0022): same keys and placeholders as `ru`; glossary docs/i18n-glossary.md. */
 export const en: Dict = {
@@ -88,6 +89,7 @@ export const en: Dict = {
   ...enSmartTask,
   ...enTaskSearch,
   ...enWebApps,
+  ...enThreads,
   ...enDm,
   ...enNotes,
   ...enSearch,

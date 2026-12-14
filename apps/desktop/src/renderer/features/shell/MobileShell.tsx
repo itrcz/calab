@@ -1,5 +1,5 @@
 import { ReconnectBanner } from './ReconnectBanner';
-import { WorkspaceRole } from '@calaba/protocol';
+import { RoomType, WorkspaceRole } from '@calaba/protocol';
 import { CircleUserRound, MessageCircle, SquareKanban, Users } from 'lucide-react';
 import { useEffect, useRef, type ReactNode, type TouchEvent } from 'react';
 import { CreateButton } from '../../components/CreateButton';
@@ -27,6 +27,7 @@ import { BillingBanner, BillingPaywall, useBillingSuspended } from '../workspace
 import { PlanBadge } from '../workspace/billing/PlanBadge';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { ChatPane } from '../chat/ChatPane';
+import { ThreadPanel } from '../chat/thread/ThreadPanel';
 import { ArchivedChat } from '../chat/ArchivedChat';
 import { DmSidebar } from '../dm/DmSidebar';
 import { DayView } from '../calendar/DayView';
@@ -320,6 +321,8 @@ function PushedScreen({ screen }: { screen: PhoneScreen }): ReactNode {
       return <ChatPane key={screen.room} workspaceId="" roomId={screen.room} />;
     case 'members':
       return <MembersPage workspaceId={screen.ws} roomId={screen.room} />;
+    case 'thread':
+      return <ThreadScreen roomId={screen.room} />;
     case 'search':
       return <SearchScreen />;
     case 'event':
@@ -358,6 +361,17 @@ function PushedScreen({ screen }: { screen: PhoneScreen }): ReactNode {
 function ActiveWorkspace({ children }: { children: (ws: string) => ReactNode }): ReactNode {
   const ws = useUi((s) => (s.activeWorkspaceId === HOME ? null : s.activeWorkspaceId));
   return ws ? children(ws) : null;
+}
+
+/** A thread over its chat (ADR-0192 §8): the panel as a page with «назад». */
+function ThreadScreen({ roomId }: { roomId: string }): ReactNode {
+  const ws = useRooms((s) => {
+    const r = s.byId[roomId];
+    return r ? (r.type === RoomType.DM || r.type === RoomType.NOTES ? '' : r.workspaceId) : null;
+  });
+  const archivedWs = useArchiveView((s) => (s.room?.id === roomId ? s.room.workspaceId : null));
+  const workspaceId = ws ?? archivedWs;
+  return workspaceId === null ? null : <ThreadPanel workspaceId={workspaceId} variant="page" />;
 }
 
 function SearchScreen(): ReactNode {

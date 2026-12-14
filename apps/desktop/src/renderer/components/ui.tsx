@@ -547,6 +547,19 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
   );
 }
 
+/**
+ * A labelled native checkbox (the system control in the accent colour): an option of an action,
+ * e.g. «Также отправить в #комната» under a thread's composer. `title`: why it is disabled.
+ */
+export function Checkbox({ checked, onChange, label, disabled, title, className, testId }: { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; disabled?: boolean | undefined; title?: string | undefined; className?: string | undefined; testId?: string | undefined }): ReactNode {
+  return (
+    <label className={cx('inline-flex min-w-0 cursor-pointer items-center gap-2 text-body text-muted mobile:min-h-11', disabled && 'cursor-default opacity-50', className)} title={title}>
+      <input type="checkbox" className="size-4 shrink-0 accent-[var(--color-accent)]" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} data-testid={testId} />
+      <span className="truncate">{label}</span>
+    </label>
+  );
+}
+
 /** Row with a toggle (used in dialogs). */
 export function Switch({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: ReactNode; disabled?: boolean }): ReactNode {
   return (

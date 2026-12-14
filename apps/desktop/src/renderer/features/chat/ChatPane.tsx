@@ -1,4 +1,4 @@
-import { BillingState } from '@calaba/protocol';
+import { BillingState, type PermissionBits, type Room } from '@calaba/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -31,10 +31,23 @@ import { roomLabel } from './roomLabel';
 import { useFileDrop } from './useFileDrop';
 import { BlockedComposer, useDmBlockedPeer } from '../dm/BlockedComposer';
 
-export function ChatPane({ workspaceId, roomId }: { workspaceId: string; roomId: string }): ReactNode {
-  const room = useRooms((s) => s.byId[roomId]);
+/** My rights in a room as the chat shows them (shared by the chat and its thread panel). */
+export function useRoomPerms(workspaceId: string, room: Room | undefined): PermissionBits {
   const me = useSession((s) => s.me?.user?.id ?? '');
   const role = useMemberRoles(workspaceId, me);
+  // «Тариф не активен» (ADR-0086 amendment): no writing, attaching, video or invitations (UI only).
+  const planInactive = useBillingState(workspaceId) === BillingState.LAPSED;
+  return useMemo(() => restrictedPerms(roomPerms(role, me, room), planInactive), [role, me, room, planInactive]);
+}
+
+/** Staged attachments of a composer: files over the plan's limit are refused, at most 20. */
+export function useStagedFiles(workspaceId: string, canAttach: boolean): { files: OutgoingFile[]; setFiles: (f: OutgoingFile[]) => void; addFiles: (f: File[]) => void } {
+  const { files, setFiles, addFiles } = useStagedFiles(workspaceId, canAttach);
+  return { files, setFiles, addFiles };
+}
+
+export function ChatPane({ workspaceId, roomId }: { workspaceId: string; roomId: string }): ReactNode {
+  const room = useRooms((s) => s.byId[roomId]);
   const wide = useMediaQuery(`(min-width: ${MEMBERS_COLUMN_MIN}px)`);
   const toggleColumn = useUi((s) => s.toggleMembers);
   const columnOpen = useUi((s) => s.membersPanel);
@@ -87,9 +100,7 @@ export function ChatPane({ workspaceId, roomId }: { workspaceId: string; roomId:
     return () => window.removeEventListener('keydown', onKey);
   }, [roomId]);
 
-  // «Тариф не активен» (ADR-0086 amendment): no writing, attaching, video or invitations (UI only).
-  const planInactive = useBillingState(workspaceId) === BillingState.LAPSED;
-  const perms = useMemo(() => restrictedPerms(roomPerms(role, me, room), planInactive), [role, me, room, planInactive]);
+  const perms = useRoomPerms(workspaceId, room);
   const canAttach = can(perms, 'ATTACH_FILES');
 
   const addFiles = useCallback(

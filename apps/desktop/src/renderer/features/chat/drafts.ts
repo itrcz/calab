@@ -139,7 +139,10 @@ function sameMap(a: ReadonlyMap<string, string> | undefined, b: ReadonlyMap<stri
 
 /** Identity revoked for these rooms: forget their drafts everywhere (all users' keys in this tab). */
 export function clearRoomDrafts(roomIds: ReadonlySet<string>): void {
-  for (const id of roomIds) {
+  // A thread's draft (ADR-0192) is keyed `room:root`: it goes with its room.
+  const ofRooms = (key: string): boolean => roomIds.has(key) || roomIds.has(key.split(':')[0] ?? '');
+  for (const id of [...drafts.keys(), ...roomIds]) {
+    if (!ofRooms(id)) continue;
     drafts.delete(id);
     draftMentions.delete(id);
     updated.delete(id);
@@ -151,7 +154,7 @@ export function clearRoomDrafts(roomIds: ReadonlySet<string>): void {
       const userId = key.slice(KEY_PREFIX.length);
       const snap = read(userId);
       let changed = false;
-      for (const id of roomIds) if (id in snap) { delete snap[id]; changed = true; }
+      for (const id of Object.keys(snap)) if (ofRooms(id)) { delete snap[id]; changed = true; }
       if (changed) write(userId, snap);
     }
   } catch {
