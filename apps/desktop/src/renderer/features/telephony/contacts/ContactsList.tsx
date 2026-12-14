@@ -14,6 +14,7 @@ import { formatPhone } from '../../../lib/sip';
 import { useSwipeOpenMark, useTelContacts } from '../../../stores/telContacts';
 import { GROUP_LABEL } from '../../shell/ColumnHeader';
 import { menuBox, menuItem } from '../../shell/menu';
+import { PhoneKeypadButton, usePhoneKeypadAvailable } from '../call/PhoneKeypadButton';
 import { useMayDeleteContact, useMayManageTelephony, usePlaceCalls } from '../access';
 import { callContact, copyContactNumber, deleteContact, editContact, openContact, openDial, useContactList } from './data';
 import { contactSubtitle, contactTitle, groupContacts } from './model';
@@ -48,7 +49,7 @@ export function ContactsList({ ws, phone, header }: { ws: string; phone: boolean
   const retry = list.retry;
   const body = useMemo(() => (status === 'error' && empty ? <ErrorState retry={retry} /> : status === 'loading' && empty ? <Skeleton phone={phone} /> : empty ? <EmptyState ws={ws} q={q} /> : null), [status, empty, phone, ws, q, retry]);
   const hasHeader = !!header;
-  const components = useMemo(() => ({ Header: hasHeader ? HeaderSlot : undefined, EmptyPlaceholder: BodySlot, Footer: list.more ? MoreFooter : phone ? PhoneFooter : DesktopFooter, TopItemList: StickyTop }), [hasHeader, list.more, phone]);
+  const components = useMemo(() => ({ Header: hasHeader ? HeaderSlot : undefined, EmptyPlaceholder: BodySlot, Footer: list.more ? MoreFooter : DesktopFooter, TopItemList: StickyTop }), [hasHeader, list.more]);
   const context = useMemo<ListContext>(() => ({ header, body }), [header, body]);
   return (
     <GroupedVirtuoso<unknown, ListContext>
@@ -86,8 +87,6 @@ const MoreFooter = (): ReactNode => (
     <Spinner className="size-4" />
   </div>
 );
-// The phone's FAB «Набор» floats over the list's end: the last row stays above it (56 + 32).
-const PhoneFooter = (): ReactNode => <div className="h-[88px]" />;
 const DesktopFooter = (): ReactNode => <div className="h-3" />;
 
 const LetterHeader = memo(function LetterHeader({ letter, phone }: { letter: string; phone: boolean }): ReactNode {
@@ -99,8 +98,9 @@ const LetterHeader = memo(function LetterHeader({ letter, phone }: { letter: str
 });
 
 /** The search pill of the list (phone: in the list's header, it scrolls away; desktop: the bar). */
-export function ContactSearch({ phone, className }: { phone: boolean; className?: string }): ReactNode {
+export function ContactSearch({ phone, className, ws }: { phone: boolean; className?: string; ws?: string }): ReactNode {
   const q = useTelContacts((s) => s.q);
+  const keypad = usePhoneKeypadAvailable(ws ?? '');
   return (
     <div className={cx('relative flex min-w-0 items-center', className)}>
       <Input
@@ -111,9 +111,10 @@ export function ContactSearch({ phone, className }: { phone: boolean; className?
         placeholder={t('telc.search')}
         aria-label={t('telc.search')}
         icon={<Search aria-hidden />}
-        className={cx(phone && 'border-transparent bg-hover shadow-none', q ? 'pr-8' : undefined)}
+        className={cx(phone && 'border-transparent bg-hover shadow-none', q ? 'pr-8' : undefined, phone && ws && keypad && !q && 'mobile:pr-11')}
         data-testid="telc-search"
       />
+      {phone && ws ? <PhoneKeypadButton ws={ws} hidden={!!q} /> : null}
       {q ? (
         <button type="button" className="tap-hit absolute right-1 grid size-6 place-items-center rounded-full text-muted hover:text-fg mobile:right-2" aria-label={t('tel.searchClear')} onClick={() => useTelContacts.getState().setQ('')}>
           <X className="size-3.5" aria-hidden />

@@ -3214,11 +3214,14 @@ test('m-telephony-contacts', async ({ page }) => {
   await expect(list.getByTestId('telc-row').filter({ hasText: 'ООО Лютик' })).toBeVisible();
   await expectNoFieldFocus(page, 'telephony contacts');
   await checkpoint(page, 'm-tel-contacts');
-  // The FAB over the end of the list: the last row stays above it.
+  // No floating button over the rows: the keypad is the icon at the right end of the field (44 pt target, field height unchanged).
+  const keypad = root.getByTestId('telc-search').locator('xpath=..').getByTestId('tel-keypad-open');
+  await expect(keypad).toBeVisible();
+  const kb = await keypad.boundingBox();
+  expect(kb && Math.round(kb.width), 'keypad target width').toBeGreaterThanOrEqual(44);
   await root.locator('[data-virtuoso-scroller]').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await expect(list.getByTestId('telc-letter').filter({ hasText: '#' })).toBeVisible();
-  await expect(root.getByTestId('tel-fab')).toBeVisible();
-  await checkpoint(page, 'm-tel-fab');
+  await expect(root.getByTestId('tel-fab')).toHaveCount(0);
   await root.locator('[data-virtuoso-scroller]').evaluate((el) => el.scrollTo({ top: 0 }));
 
   // A row: the left swipe («Позвонить» · «Изменить»), the long-press menu.
@@ -3277,7 +3280,7 @@ test('m-telephony-contacts', async ({ page }) => {
 });
 
 /**
- * ADR-0137 T4 «Набор» on a phone: the FAB's screen — empty, a number typed with the contact it
+ * ADR-0137 T4 «Набор» on a phone: the screen of the field's keypad button — empty, a number typed with the contact it
  * belongs to, a colleague's internal number, «+» from a held «0» (iPhone SE: the keypad fits
  * without scrolling — layout invariants on every phone); the call: «Вызов…» full screen, then
  * the band with the tone keypad; an inbound call from a contact — its name, company, number.
@@ -3289,7 +3292,7 @@ test('m-telephony-dial', async ({ page }) => {
   mock.seedSipJournal();
   mock.seedSipContacts();
   const root = await openTelephony(page);
-  await root.getByTestId('tel-fab').tap();
+  await root.getByTestId('tel-keypad-open').tap();
   const dial = page.getByTestId('tel-dial-screen');
   await expect(dial.getByTestId('tel-keypad')).toBeVisible();
   await expectNoFieldFocus(page, 'dial pad');
@@ -3360,7 +3363,7 @@ test('m-telephony-no-place-calls', async ({ page }) => {
   await expect(page.getByTestId('mobile-shell')).toBeVisible();
   mock.seedSipExchange();
   const root = await openTelephony(page);
-  await root.getByTestId('tel-fab').tap();
+  await root.getByTestId('tel-keypad-open').tap();
   const dial = page.getByTestId('tel-dial-screen');
   await expect(dial.getByTestId('tel-dial-no-place')).toBeVisible();
   await checkpoint(page, 'm-tel-no-place-calls');

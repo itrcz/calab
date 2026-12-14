@@ -1,10 +1,11 @@
 import { Search } from 'lucide-react';
 import { useCallback, useState, type ClipboardEvent, type ReactNode } from 'react';
-import { Input } from '../../../components/ui';
+import { Input, cx } from '../../../components/ui';
 import { t, useLocale } from '../../../i18n';
 import { cleanPastedNumber } from '../../../lib/phoneNumber';
 import { useTelephonyUi } from '../../../stores/telephonyUi';
 import type { CallMatch } from './callMatches';
+import { PhoneKeypadButton, usePhoneKeypadAvailable } from './PhoneKeypadButton';
 import { CallErrorLine, MatchList, SearchCallsRow } from './MatchList';
 import { callMatch, useCallBusy, useCallError, useCallMatches } from './matchesData';
 
@@ -23,6 +24,7 @@ export function PhoneDialSearch({ ws, children }: { ws: string; children: ReactN
   const inCall = useCallBusy();
   const { error, show: showError, clear: clearError } = useCallError();
   const text = raw.trim();
+  const keypad = usePhoneKeypadAvailable(ws);
   // The text already searches the journal («Искать в звонках»): the list shows, not the matches.
   const active = !!text && text !== applied && !inCall;
   const { matches, flat } = useCallMatches(ws, active ? raw : '');
@@ -54,6 +56,7 @@ export function PhoneDialSearch({ ws, children }: { ws: string; children: ReactN
   return (
     <>
       <div className="shrink-0 px-3 pb-2">
+        <div className="relative">
         <Input
           type="search"
           value={inCall ? '' : raw}
@@ -73,9 +76,11 @@ export function PhoneDialSearch({ ws, children }: { ws: string; children: ReactN
           enterKeyHint="search"
           autoComplete="off"
           spellCheck={false}
-          className="border-transparent bg-hover shadow-none"
+          className={cx('border-transparent bg-hover shadow-none', keypad && !raw && 'mobile:pr-11')}
           data-testid="tel-dial-search"
         />
+        <PhoneKeypadButton ws={ws} hidden={!!raw} />
+        </div>
         <CallErrorLine id="tel-dial-error" text={error} />
       </div>
       <div className="relative flex min-h-0 flex-1 flex-col">

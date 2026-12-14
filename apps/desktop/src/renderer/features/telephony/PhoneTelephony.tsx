@@ -1,4 +1,4 @@
-import { Grid3x3, Hash, ListOrdered, MoreHorizontal, Phone, Settings } from 'lucide-react';
+import { Hash, ListOrdered, MoreHorizontal, Phone, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Bar } from '../../components/Bar';
 import { CreateButton } from '../../components/CreateButton';
@@ -7,14 +7,11 @@ import * as Dropdown from '../../components/radix/dropdown-menu';
 import { IconButton, Segmented, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { openTab } from '../../services/phoneNav';
-import { usePersonalCallOn } from '../../stores/sipOutbound';
-import { useTelContacts } from '../../stores/telContacts';
 import { useTelephonyUi } from '../../stores/telephonyUi';
-import { useVoice } from '../../stores/voice';
-import { useHasExtensions, useMayManageTelephony, usePlaceCalls, useTelephonyConnected, useTelephonyVisible } from './access';
+import { useMayManageTelephony, useTelephonyConnected, useTelephonyVisible } from './access';
 import { PhoneDialSearch } from './call/PhoneDialSearch';
 import { ContactSearch, ContactsList } from './contacts/ContactsList';
-import { editContact, openDial } from './contacts/data';
+import { editContact } from './contacts/data';
 import { ImportDialog } from './contacts/ImportDialog';
 import { useMayEditNumbers } from './people/ExtensionEdit';
 import { PeopleList } from './people/PeoplePage';
@@ -33,8 +30,8 @@ import { menuBox, menuItem } from '../shell/menu';
  * «Позвонить на …» over the list, «Искать в звонках» last); «Звонки» — the chips «Все» ·
  * «Пропущенные» and the funnel (a centred card with the rest; the set filters as chips) over the
  * journal, above them «Сейчас: N ›» to the board of live calls (MANAGE_INTEGRATIONS or VIEW_JOURNALS); «Сотрудники» — everyone with the internal number and the state, a round green call
- * button at the thumb; «Контакты» — the book with its own search. The FAB «Набор» stays at the
- * thumb. Before telephony is connected the root is «Подключите телефонию» with the three steps;
+ * button at the thumb; «Контакты» — the book with its own search. The keypad opens from the button
+ * inside the search field (no floating button, ADR-0193). Before telephony is connected the root is «Подключите телефонию» with the three steps;
  * the administrator sees a broken connection as a bar under the title and the steps left over
  * «Звонки» (CBF-314 C7).
  */
@@ -97,15 +94,12 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
         />
       </div>
       {segment === 'contacts' ? (
-        <ContactsList ws={workspaceId} phone header={<ContactsHeader />} />
+        <ContactsList ws={workspaceId} phone header={<ContactsHeader ws={workspaceId} />} />
       ) : (
         <PhoneDialSearch ws={workspaceId}>
           {segment === 'people' ? <PeopleList ws={workspaceId} phone /> : <JournalList ws={workspaceId} phone header={<CallsHeader ws={workspaceId} onFilters={() => setFilters(true)} />} />}
         </PhoneDialSearch>
       )}
-      {/* «Звонки» and «Контакты»: the FAB «Набор» (ADR-0193 §9: the same place in both segments);
-          «Сотрудники»: the green call buttons are the column under the thumb — the FAB would sit on them. */}
-      {segment === 'people' ? null : <DialFab ws={workspaceId} />}
       <FilterCard ws={workspaceId} open={filters} onClose={() => setFilters(false)} />
       <ImportDialog ws={workspaceId} />
     </section>
@@ -165,36 +159,10 @@ function NumbersMenu(): ReactNode {
   );
 }
 
-function ContactsHeader(): ReactNode {
+function ContactsHeader({ ws }: { ws: string }): ReactNode {
   return (
     <div className="px-3 pb-2 pt-1">
-      <ContactSearch phone />
+      <ContactSearch phone ws={ws} />
     </div>
-  );
-}
-
-/**
- * FAB «Набор» (ADR-0137 §7): a 56 px accent circle at the thumb, 16 px from the edge and above the
- * tab bar; hidden in a call (the call band is down there, a second call does not start from it)
- * and without PLACE_CALLS and internal numbers to dial.
- */
-function DialFab({ ws }: { ws: string }): ReactNode {
-  const place = usePlaceCalls(ws);
-  const exts = useHasExtensions(ws);
-  const inCall = useVoice((s) => s.roomId !== null);
-  const personal = usePersonalCallOn();
-  // A row swiped open under it: the FAB steps aside so its actions stay reachable.
-  const swiped = useTelContacts((s) => s.swipeOpen > 0);
-  if ((!place && !exts) || inCall || personal || swiped) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => openDial()}
-      aria-label={t('telc.dial')}
-      className="absolute bottom-4 right-4 z-[2] grid size-14 place-items-center rounded-full bg-accent-strong text-accent-fg shadow-[var(--shadow-island)] transition-[filter] duration-[var(--motion-fast)] active:brightness-90"
-      data-testid="tel-fab"
-    >
-      <Grid3x3 className="size-6" aria-hidden />
-    </button>
   );
 }

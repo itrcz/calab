@@ -123,8 +123,8 @@ export function JournalList({ ws, phone, header }: { ws: string; phone: boolean;
   // remount (the field would lose the focus while a search empties the list).
   const hasHeader = !!header;
   const components = useMemo(
-    () => ({ Header: hasHeader ? HeaderSlot : undefined, EmptyPlaceholder: BodySlot, Footer: more ? MoreFooter : phone ? PhoneFooter : DesktopFooter, TopItemList: StickyTop }),
-    [hasHeader, more, phone],
+    () => ({ Header: hasHeader ? HeaderSlot : undefined, EmptyPlaceholder: BodySlot, Footer: more ? MoreFooter : DesktopFooter, TopItemList: StickyTop }),
+    [hasHeader, more],
   );
   const context = useMemo<ListContext>(() => ({ header, body }), [header, body]);
   return (
@@ -260,8 +260,6 @@ const MoreFooter = (): ReactNode => (
     <Spinner className="size-4" />
   </div>
 );
-// The phone's FAB «Набор» floats over the list's end: the last row stays above it (56 + 32, ADR-0137 §7).
-const PhoneFooter = (): ReactNode => <div className="h-[88px]" />;
 const DesktopFooter = (): ReactNode => <div className="h-3" />;
 
 /** Six static rows while the first page loads (no endless shimmer: docs/08). */
