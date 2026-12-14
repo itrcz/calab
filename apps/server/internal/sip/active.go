@@ -13,6 +13,7 @@ import (
 	"github.com/redis/rueidis"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/auth"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/pbconv"
@@ -22,29 +23,51 @@ import (
 // Active calls (ADR-0128): GET /api/workspaces/{id}/sip/calls lists the workspace's calls going
 // on now for the telephony settings' «Активные звонки» — the live journal rows, inbound ones
 // with the step of their Valkey state (a menu, a group ringing, answered); SIP_CALLS_CHANGED on
-// the workspace channel (gateway: MANAGE_INTEGRATIONS sessions only) says when to read it again.
+// the workspace channel says when to read it again. Who: MANAGE_INTEGRATIONS or VIEW_JOURNALS
+// (CBF-314 R3 — a journal reader already sees these calls whole, live, as journal rows), never a
+// guest; a bot only with MANAGE_INTEGRATIONS, as before.
 
 // activeCutoff: live rows older than this are lost calls (a call lasts 2 h, the inbound state
 // 3 h); the sweepers close them, the list leaves them out.
 const activeCutoff = inboundTTL
 
-// callsChanged tells the workspace's telephony admins that its live calls changed.
+// callsChanged tells the workspace's watchers of live calls that they changed.
 func (s *Service) callsChanged(ctx context.Context, wsID uuid.UUID) {
 	s.events.Workspace(context.WithoutCancel(ctx), wsID, &v1.DispatchEvent{Event: &v1.DispatchEvent_SipCallsChanged{
 		SipCallsChanged: &v1.SipCallsChanged{WorkspaceId: wsID.String()},
 	}})
 }
 
+// MayWatchLive tells who reads the live calls (GET …/sip/calls) and gets SIP_CALLS_CHANGED —
+// MANAGE_INTEGRATIONS or VIEW_JOURNALS, never a guest; a bot (or a session on a bot's behalf)
+// only with MANAGE_INTEGRATIONS (ADR-0128 as amended by CBF-314 R3).
+func MayWatchLive(bits perm.Bits, role perm.Role, bot bool) bool {
+	if role == perm.RoleGuest {
+		return false
+	}
+	if bits.Has(perm.ManageIntegrations) {
+		return true
+	}
+	return !bot && bits.Has(perm.ViewJournals)
+}
+
 func (s *Service) activeCalls(w http.ResponseWriter, r *http.Request) error {
-	wsID, err := manage(r)
+	wsID, err := httpx.PathUUID(r, "id", "workspace")
 	if err != nil {
 		return err
 	}
 	ctx, me := r.Context(), uid(r)
 	res := perm.FromContext(ctx)
-	bits, _, err := res.Workspace(ctx, wsID, me)
+	bits, role, err := res.Workspace(ctx, wsID, me)
+	if errors.Is(err, perm.ErrNotMember) {
+		return httpx.NotFound("workspace")
+	}
 	if err != nil {
 		return err
+	}
+	id := auth.MustFromContext(ctx)
+	if !MayWatchLive(bits, role, id.IsBot || id.ViaBot != uuid.Nil) {
+		return httpx.Forbidden("MANAGE_INTEGRATIONS or VIEW_JOURNALS required")
 	}
 	full := bits.Has(perm.ViewJournals)
 	rows, err := s.db.Q.ListActiveSipCalls(ctx, sqlc.ListActiveSipCallsParams{WorkspaceID: wsID, StartedAt: time.Now().Add(-activeCutoff)})

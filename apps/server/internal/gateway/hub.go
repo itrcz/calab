@@ -33,6 +33,7 @@ import (
 	"github.com/calaba/calaba/server/internal/plans"
 	"github.com/calaba/calaba/server/internal/profile"
 	"github.com/calaba/calaba/server/internal/redisx"
+	"github.com/calaba/calaba/server/internal/sip"
 	"github.com/calaba/calaba/server/internal/voice"
 )
 
@@ -685,10 +686,11 @@ func (h *Hub) routeLocked(st *wsState, wid, id uuid.UUID, ev *v1.DispatchEvent) 
 			}
 		}
 	case *v1.DispatchEvent_SipCallsChanged:
-		// «Активные звонки» of the telephony settings (ADR-0128): as REST GET …/sip/calls
-		// (MANAGE_INTEGRATIONS, never a guest); bots read the endpoint themselves.
+		// «Сейчас» of the telephony section (ADR-0128, CBF-314 R3): as REST GET …/sip/calls
+		// (MANAGE_INTEGRATIONS or VIEW_JOURNALS, never a guest); bots read the endpoint themselves.
+		// Bits are read per event, so a role change counts for a connected session at once.
 		for _, s := range sessions {
-			if !s.bot && st.members[s.user].Workspace().Has(perm.ManageIntegrations) && st.role(s.user) != perm.RoleGuest {
+			if !s.bot && sip.MayWatchLive(st.members[s.user].Workspace(), st.role(s.user), false) {
 				s.dispatchEnc(id, shared)
 			}
 		}

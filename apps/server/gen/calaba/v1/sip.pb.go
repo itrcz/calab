@@ -4295,13 +4295,12 @@ func (x *TransferSipCallRequest) GetNumber() string {
 
 // ---------------------------------------------------------------- active calls (ADR-0128)
 //
-// GET /api/workspaces/{id}/sip/calls (MANAGE_INTEGRATIONS, not a guest; bots too) → 200
-// ListSipActiveCallsResponse: the calls of the workspace going on right now, oldest first —
+// GET /api/workspaces/{id}/sip/calls (MANAGE_INTEGRATIONS or VIEW_JOURNALS, not a guest; a bot
+// only with MANAGE_INTEGRATIONS; CBF-314 R3) → 200 ListSipActiveCallsResponse: the calls of the workspace going on right now, oldest first —
 // inbound ones from their live state (a menu plays, people's devices ring, answered), outbound
 // ones of rooms the caller can see. call.number is the full number for a caller with
 // VIEW_JOURNALS (as the journal shows it) and masked otherwise («+7 916 ***-**-67»,
-// number_masked). SIP_CALLS_CHANGED tells the workspace's MANAGE_INTEGRATIONS members to read
-// it again.
+// number_masked). SIP_CALLS_CHANGED tells the same members to read it again.
 type ListSipActiveCallsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Calls         []*SipActiveCall       `protobuf:"bytes,1,rep,name=calls,proto3" json:"calls,omitempty"`
@@ -4423,8 +4422,8 @@ func (x *SipActiveCall) GetNumberMasked() bool {
 }
 
 // SIP_CALLS_CHANGED: a call of the workspace started, moved on (a menu, a group, an answer) or
-// ended. No details: to the sessions of the workspace's members with MANAGE_INTEGRATIONS (not
-// guests, not bots), who read GET …/sip/calls again while they look at it.
+// ended. No details: to the sessions of the workspace's members with MANAGE_INTEGRATIONS or
+// VIEW_JOURNALS (not guests, not bots), who read GET …/sip/calls again while they look at it.
 type SipCallsChanged struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
