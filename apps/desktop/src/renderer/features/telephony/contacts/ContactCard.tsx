@@ -172,7 +172,7 @@ function CallRow({ ws, e, phone }: { ws: string; e: SipJournalEntry; phone: bool
   const Icon = dir === 'missed' ? PhoneMissed : dir === 'in' ? ArrowDownLeft : ArrowUpRight;
   const at = startOf(e);
   const open = (): void => {
-    if (!useUi.getState().phone.on) useTelephonyUi.getState().setPage('recents');
+    if (!useUi.getState().phone.on) useTelephonyUi.getState().setPage('calls');
     openCallDetail(id);
   };
   return (

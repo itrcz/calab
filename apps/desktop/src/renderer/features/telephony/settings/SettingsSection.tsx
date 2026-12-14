@@ -18,8 +18,9 @@ import { SchedulePage, useScheduleSummary } from './Schedule';
 import { StateDot, usePhoneSettings } from './ui';
 
 /*
- * The station's settings on the desktop (ADR-0137 §5–§6; MANAGE_INTEGRATIONS): the «Настройки» group
- * of the section's column (rows 36 px, «Подключение» with its state dot) and the open page in the
+ * The station's settings on the desktop (ADR-0137 §5–§6, ADR-0193; MANAGE_INTEGRATIONS): the door
+ * «Настройки телефонии» under the column's pages, the column's settings mode (rows 36 px,
+ * «Подключение» with its state dot) and the open page in the
  * centre (≤ 720 px wide, the existing cards). Below the telephony plan every page is under PlanLock
  * — a saved account stays readable. The account is read once per section visit; «Входящие» over a
  * registration re-reads it every 15 s while the window is seen (ADR-0121).
@@ -37,23 +38,53 @@ export function connectionText(s: SipSettings | undefined): string {
   return t(tone === 'ok' ? 'sip.state.on' : tone === 'error' ? 'tset.state.error' : s?.updatedAt ? 'sip.state.off' : 'tset.state.none');
 }
 
-/** The «Настройки» group of the column. */
-export function TelSettingsNav({ workspaceId, active }: { workspaceId: string; active: boolean }): ReactNode {
+/** The words of the door's state (ADR-0193): «Работает» · «Нет связи» · «Не подключена». */
+export function doorStateText(tone: 'ok' | 'error' | 'off'): string {
+  return t(tone === 'ok' ? 'tel.state.ok' : tone === 'error' ? 'tel.state.error' : 'tel.state.none');
+}
+
+/**
+ * «Настройки телефонии» (ADR-0193, CBF-314 C1; MANAGE_INTEGRATIONS): the one row under the working
+ * pages, 48 px — the label and, under it, the connection's dot with its word. A click turns the
+ * column into its settings mode (TelSettingsNav).
+ */
+export const TelSettingsDoor = memo(function TelSettingsDoor({ workspaceId }: { workspaceId: string }): ReactNode {
+  useLocale();
+  const tone = connectionTone(useSipSettings(workspaceId).data?.settings);
+  const state = doorStateText(tone);
+  return (
+    <li data-testid="tel-nav-settings">
+      <button
+        type="button"
+        onClick={() => useTelephonyUi.getState().setPage('settings')}
+        aria-label={`${t('tel.settingsDoor')}, ${state}`}
+        className={cx('flex h-12 w-full min-w-0 items-center gap-2 rounded-[8px] pl-2 pr-2.5 text-left', ROW_HOVER)}
+        data-testid="tel-settings-door"
+      >
+        <Settings className="mt-[3px] size-[18px] shrink-0 self-start text-muted" strokeWidth={1.75} aria-hidden />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-list text-fg">{t('tel.settingsDoor')}</span>
+          <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted" data-testid="tel-settings-state" data-tone={tone}>
+            <StateDot tone={tone} />
+            <span className="truncate">{state}</span>
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+});
+
+/** The column in its settings mode (ADR-0193): the station's pages — today's eight; CBF-314 R4 regroups them. */
+export function TelSettingsNav({ workspaceId }: { workspaceId: string }): ReactNode {
   useLocale();
   const page = useTelSettingsUi((s) => s.page);
   const tone = connectionTone(useSipSettings(workspaceId).data?.settings);
   return (
-    <li className="mt-3" data-testid="tel-nav-settings">
-      <span className="flex h-7 items-center gap-1.5 px-2 text-caption font-medium text-muted">
-        <Settings className="size-3.5" strokeWidth={1.75} aria-hidden />
-        {t('tset.title')}
-      </span>
-      <ul className="flex flex-col gap-px">
-        {SET_PAGES.map((p) => (
-          <SetNavRow key={p.id} def={p} active={active && p.id === page} tone={p.id === 'connection' ? tone : null} />
-        ))}
-      </ul>
-    </li>
+    <>
+      {SET_PAGES.map((p) => (
+        <SetNavRow key={p.id} def={p} active={p.id === page} tone={p.id === 'connection' ? tone : null} />
+      ))}
+    </>
   );
 }
 

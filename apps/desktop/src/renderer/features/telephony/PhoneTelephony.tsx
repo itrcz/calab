@@ -3,33 +3,38 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Bar } from '../../components/Bar';
 import { CreateButton } from '../../components/CreateButton';
 import { HeaderIcon } from '../../components/PhoneHeader';
-import { IconButton, Segmented } from '../../components/ui';
+import { CountBadge, IconButton, Segmented, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
+import { haptics } from '../../lib/haptics';
 import { openTab } from '../../services/phoneNav';
+import { useSipJournal } from '../../stores/sipJournal';
 import { usePersonalCallOn } from '../../stores/sipOutbound';
 import { useTelContacts } from '../../stores/telContacts';
-import { useTelephonyUi } from '../../stores/telephonyUi';
+import { useTelephonyUi, type Segment } from '../../stores/telephonyUi';
 import { useVoice } from '../../stores/voice';
 import { useHasExtensions, useMayManageTelephony, usePlaceCalls, useTelephonyConnected, useTelephonyVisible } from './access';
+import { PhoneDialSearch } from './call/PhoneDialSearch';
 import { ContactSearch, ContactsList } from './contacts/ContactsList';
 import { editContact, openDial } from './contacts/data';
 import { ImportDialog } from './contacts/ImportDialog';
+import { PeopleList } from './people/PeoplePage';
 import { JournalList } from './Recents';
-import { FilterButton, FilterCard, FilterChips, SearchField, setFilter } from './RecentsFilters';
+import { FilterButton, FilterCard, FilterChips, setFilter } from './RecentsFilters';
 import { NotConnected } from './settings/Connection';
 import { pushTelSettings } from './settings/pages';
 
 /**
- * «Телефония» on the phone (ADR-0137 §7 — the owner's priority: one hand, actions at the thumb,
- * the iPhone «Телефон» patterns): the tab root — the title with «＋» (a new contact), the segments
- * «Недавние | Пропущенные | Контакты», the list with its search pill that scrolls away with it (as
- * iOS Contacts; the journal's funnel at its right end → a centred card, the set filters as chips),
- * and the FAB «Набор» at the thumb over the list. A journal row's tap calls back; ⓘ opens the
- * detail (a pushed screen); a contact's tap opens its card.
- * ⚙ in the header (MANAGE_INTEGRATIONS) pushes the station's settings list (T5); before telephony
- * is connected the root is the empty state «Подключите SIP-провайдера» with its one action.
+ * «Телефония» on the phone (ADR-0137 §7, ADR-0193 — the owner's priority: one hand, actions at the
+ * thumb, the iPhone «Телефон» patterns): the tab root — the title with ⚙ (MANAGE_INTEGRATIONS: the
+ * station's settings list) and «＋» (a new contact), the segments «Звонки | Сотрудники | Контакты»,
+ * under them the search that doubles as the dialer (call/PhoneDialSearch: colleagues, contacts,
+ * «Позвонить на …» over the list, «Искать в звонках» last); «Звонки» — the chips «Все» ·
+ * «Пропущенные N» and the funnel (a centred card with the rest; the set filters as chips) over the
+ * journal; «Сотрудники» — everyone with the internal number and the state, a round green call
+ * button at the thumb; «Контакты» — the book with its own search. The FAB «Набор» stays at the
+ * thumb. Before telephony is connected the root is the empty state with its one action.
  */
-type PhoneSegment = 'all' | 'missed' | 'contacts';
+type PhoneSegment = 'calls' | 'people' | 'contacts';
 
 export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactNode {
   useLocale();
@@ -38,26 +43,18 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
     // The section went away (telephony off, a right taken): back to «Команда».
     if (!visible) openTab('chats');
   }, [visible]);
-  // «Контакты» is the section's contacts page (stores/telephonyUi `page`); the other two are the journal's segment.
-  const segment = useTelephonyUi((s): PhoneSegment => (s.page === 'contacts' ? 'contacts' : s.filter.segment));
+  // The segment is the section's page (stores/telephonyUi): «Сейчас» and the settings are not segments here.
+  const segment = useTelephonyUi((s): PhoneSegment => (s.page === 'people' || s.page === 'contacts' ? s.page : 'calls'));
   const [filters, setFilters] = useState(false);
   const manage = useMayManageTelephony(workspaceId);
   const connected = useTelephonyConnected(workspaceId);
   if (!visible) return null;
-  const pick = (v: PhoneSegment): void => {
-    if (v === 'contacts') {
-      useTelephonyUi.getState().setPage('contacts');
-      return;
-    }
-    useTelephonyUi.getState().setPage('recents');
-    setFilter({ segment: v });
-  };
   const header = (
     <Bar>
       <HeaderIcon icon={Phone} />
       <h1 className="min-w-0 flex-1 truncate text-headline font-semibold">{t('tel.section')}</h1>
       {manage ? (
-        <IconButton tip={false} label={t('tset.title')} onClick={() => pushTelSettings('list')} bar data-testid="tel-settings-open">
+        <IconButton tip={false} label={t('tel.settingsDoor')} onClick={() => pushTelSettings('list')} bar data-testid="tel-settings-open">
           <Settings className="size-5" aria-hidden />
         </IconButton>
       ) : null}
@@ -80,12 +77,12 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
       <div className="shrink-0 px-3 pb-2 pt-1">
         <Segmented
           value={segment}
-          onChange={pick}
+          onChange={(v) => useTelephonyUi.getState().setPage(v)}
           label={t('tel.seg.label')}
           fill
           options={[
-            { value: 'all', label: t('tel.seg.recents') },
-            { value: 'missed', label: t('tel.seg.missed') },
+            { value: 'calls', label: t('tel.calls') },
+            { value: 'people', label: t('tel.people') },
             { value: 'contacts', label: t('telc.contacts') },
           ]}
           testId="tel-segment"
@@ -94,7 +91,9 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
       {segment === 'contacts' ? (
         <ContactsList ws={workspaceId} phone header={<ContactsHeader />} />
       ) : (
-        <JournalList ws={workspaceId} phone header={<ListHeader ws={workspaceId} onFilters={() => setFilters(true)} />} />
+        <PhoneDialSearch ws={workspaceId}>
+          {segment === 'people' ? <PeopleList ws={workspaceId} phone /> : <JournalList ws={workspaceId} phone header={<CallsChips ws={workspaceId} onFilters={() => setFilters(true)} />} />}
+        </PhoneDialSearch>
       )}
       <DialFab ws={workspaceId} />
       <FilterCard ws={workspaceId} open={filters} onClose={() => setFilters(false)} />
@@ -103,12 +102,41 @@ export function PhoneTelephony({ workspaceId }: { workspaceId: string }): ReactN
   );
 }
 
-/** The search pill with the funnel and, under it, the chips of the set filters (it scrolls with the list). */
-function ListHeader({ ws, onFilters }: { ws: string; onFilters: () => void }): ReactNode {
+/**
+ * «Звонки»' chips (they scroll with the list): «Все» · «Пропущенные N» (one of them, the missed count
+ * on it) and the funnel at the right end; under them the set filters as removable chips.
+ */
+function CallsChips({ ws, onFilters }: { ws: string; onFilters: () => void }): ReactNode {
+  const segment = useTelephonyUi((s) => s.filter.segment);
+  const missed = useSipJournal((s) => s.missed[ws] ?? 0);
+  const chip = (v: Segment, label: string, count = 0): ReactNode => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={segment === v}
+      onClick={() => {
+        if (segment !== v) haptics.select();
+        setFilter({ segment: v });
+      }}
+      className={cx(
+        'tap-hit flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-control font-medium',
+        segment === v ? 'bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] text-accent-text' : 'bg-hover text-fg',
+      )}
+      data-testid={`tel-chip-seg-${v}`}
+    >
+      {label}
+      {count ? <CountBadge count={count} aria-hidden /> : null}
+    </button>
+  );
   return (
-    <div className="pt-1">
-      <div className="px-3 pb-2">
-        <SearchField phone trailing={<FilterButton onOpen={onFilters} />} />
+    <div className="pt-0.5">
+      <div className="flex items-center gap-2 pb-2 pl-3 pr-1.5">
+        <div role="radiogroup" aria-label={t('tel.seg.label')} className="flex min-w-0 items-center gap-2">
+          {chip('all', t('tel.seg.all'))}
+          {chip('missed', t('tel.seg.missed'), missed)}
+        </div>
+        <span className="flex-1" />
+        <FilterButton onOpen={onFilters} />
       </div>
       <FilterChips ws={ws} />
     </div>

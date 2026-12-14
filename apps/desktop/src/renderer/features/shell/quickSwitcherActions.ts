@@ -7,13 +7,15 @@
  *   DM: «Написать»; member: «Сообщения» (filter by author) and «Написать» (if a DM is allowed);
  *   message: «Открыть»; a section («Телефония», ADR-0137 §5): «Открыть». A person I may call (ADR-0034) also gets «Позвонить» after «Написать» —
  *   a button only, never on a key (a call must not start by a stray ⇧Enter).
+ *   «Позвонить: <запрос>» of «Телефония» (ADR-0193): «Позвонить» — on Enter too: the row exists only
+ *   because the query is that number or that colleague's internal number.
  */
 
-export type SwitcherAction = 'join' | 'chat' | 'write' | 'call' | 'filter' | 'open';
+export type SwitcherAction = 'join' | 'chat' | 'write' | 'call' | 'dial' | 'filter' | 'open';
 
 /** The part of a row that decides its actions. */
 export interface SwitcherRowKind {
-  kind: 'dm' | 'room' | 'member' | 'message' | 'section';
+  kind: 'dm' | 'room' | 'member' | 'message' | 'section' | 'dial';
   voice?: boolean;
   /** CONNECT in that voice room: without it the only action is to read its chat. */
   canConnect?: boolean;
@@ -31,12 +33,14 @@ const FILTER_WRITE: readonly SwitcherAction[] = ['filter', 'write'];
 const FILTER_WRITE_CALL: readonly SwitcherAction[] = ['filter', 'write', 'call'];
 const FILTER: readonly SwitcherAction[] = ['filter'];
 const OPEN: readonly SwitcherAction[] = ['open'];
+const DIAL: readonly SwitcherAction[] = ['dial'];
 
 /** The row's actions (its buttons), the Enter one first. */
 export function rowActions(r: SwitcherRowKind): readonly SwitcherAction[] {
   if (r.kind === 'room') return r.voice && r.canConnect ? JOIN_CHAT : CHAT;
   if (r.kind === 'dm') return r.canCall ? WRITE_CALL : WRITE;
   if (r.kind === 'member') return r.canDm ? (r.canCall ? FILTER_WRITE_CALL : FILTER_WRITE) : FILTER;
+  if (r.kind === 'dial') return DIAL;
   return OPEN;
 }
 

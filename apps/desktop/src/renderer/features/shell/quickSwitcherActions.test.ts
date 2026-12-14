@@ -22,6 +22,10 @@ describe('rowActions', () => {
   it('a message: one «Открыть»', () => {
     expect(rowActions({ kind: 'message' })).toEqual(['open']);
   });
+  it('«Позвонить: <запрос>» (ADR-0193): one «Позвонить», on Enter too', () => {
+    expect(rowActions({ kind: 'dial' })).toEqual(['dial']);
+    expect(keyAction({ kind: 'dial' }, none)).toBe('dial');
+  });
 });
 
 describe('keyAction', () => {

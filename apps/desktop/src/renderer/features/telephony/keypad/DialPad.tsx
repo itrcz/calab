@@ -21,8 +21,8 @@ import { Keypad } from './Keypad';
 import { suggestDial, type DialSuggestion, type ExtensionTarget } from './suggest';
 
 /**
- * «Набор» (ADR-0137 §6 desktop — a 320 px card in the centre, typed from the keyboard, Enter
- * calls; §7 phone — the FAB's screen, the keypad at the thumb): the number (masked, a pasted
+ * «Набор» on the phone (ADR-0137 §7 — the FAB's screen, the keypad at the thumb; the desktop's page
+ * is gone, ADR-0193: the column's «Позвонить» field with its keypad popover): the number (masked, a pasted
  * «Тел.: 8 (916)…» cleaned), a one-line suggestion (a colleague's internal number → the internal
  * call; a contact → its number), the keypad, the green «Позвонить» and ⌫ (held: clears). Without
  * PLACE_CALLS a note says outside numbers are not mine to call; internal numbers still work.
@@ -244,8 +244,8 @@ function SuggestionLine({
   return <div className="h-10" aria-hidden />;
 }
 
-/** ⌫: one character; held — the whole number. */
-function BackKey({ phone, onBack, onClear }: { phone: boolean; onBack: () => void; onClear: () => void }): ReactNode {
+/** ⌫: one character; held — the whole number. Shared with the column's keypad popover (call/KeypadPopover). */
+export function BackKey({ phone, onBack, onClear, className }: { phone: boolean; onBack: () => void; onClear: () => void; className?: string }): ReactNode {
   const hold = useRef<{ timer: number; fired: boolean } | null>(null);
   const cancel = (): void => {
     if (hold.current) window.clearTimeout(hold.current.timer);
@@ -254,7 +254,7 @@ function BackKey({ phone, onBack, onClear }: { phone: boolean; onBack: () => voi
     <button
       type="button"
       aria-label={t('telc.dial.backspace')}
-      className={cx('grid place-items-center rounded-full text-muted transition-colors duration-[var(--motion-fast)] hover:bg-hover hover:text-fg [-webkit-touch-callout:none]', phone ? 'size-[72px]' : 'size-14')}
+      className={cx('grid place-items-center rounded-full text-muted transition-colors duration-[var(--motion-fast)] hover:bg-hover hover:text-fg [-webkit-touch-callout:none]', className ?? (phone ? 'size-[72px]' : 'size-14'))}
       onPointerDown={() => {
         cancel();
         const h = { fired: false, timer: 0 };

@@ -1,4 +1,4 @@
-import { PhoneMissed, PhoneOff, SearchX } from 'lucide-react';
+import { PhoneMissed, PhoneOff, Radio, SearchX } from 'lucide-react';
 import { forwardRef, memo, useCallback, useEffect, useMemo, type HTMLAttributes, type ReactNode } from 'react';
 import { GroupedVirtuoso } from 'react-virtuoso';
 import { Bar } from '../../components/Bar';
@@ -7,18 +7,19 @@ import { t, useLocale } from '../../i18n';
 import { usePageVisible } from '../../lib/pageVisible';
 import { dropJournal, loadJournal, loadMoreJournal, markJournalSeen } from '../../services/sipJournal';
 import { groupIds, liveKey, queryDigits, useSipJournal } from '../../stores/sipJournal';
-import { useTelephonyUi } from '../../stores/telephonyUi';
+import { myUserId } from '../../stores/session';
+import { DEFAULT_FILTER, useTelephonyUi, type JournalFilter } from '../../stores/telephonyUi';
 import { GROUP_LABEL } from '../shell/ColumnHeader';
 import { DesktopFilters } from './RecentsFilters';
 import { RecentsRow } from './RecentsRow';
 import { dayHeader } from './texts';
 
 /**
- * «Недавние» on the desktop (ADR-0137 §6): the filters bar over the journal list.
+ * «Звонки» on the desktop (ADR-0137 §6, ADR-0193): the filters bar over the journal list.
  */
 export function Recents({ workspaceId }: { workspaceId: string }): ReactNode {
   return (
-    <section className="flex min-w-0 flex-1 flex-col" aria-label={t('tel.recents')} data-testid="tel-recents">
+    <section className="flex min-w-0 flex-1 flex-col" aria-label={t('tel.calls')} data-testid="tel-recents">
       <Bar className="pr-3">
         <DesktopFilters ws={workspaceId} />
       </Bar>
@@ -31,27 +32,42 @@ export function Recents({ workspaceId }: { workspaceId: string }): ReactNode {
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
+ * The filters of «Сейчас» (ADR-0193; the board comes with R3 of CBF-314): today's calls of the
+ * workspace (`VIEW_JOURNALS`), else mine — the live ones of them are the page.
+ */
+export const liveFilter = (all: boolean): JournalFilter => ({ ...DEFAULT_FILTER, scope: all ? 'all' : 'mine', period: 'today' });
+
+/**
  * The journal list (desktop and phone): the first page when it opens and when the filters change,
  * the next ones near the end, «Сейчас» and the day headers sticky (28 px), the loading / empty /
  * error states. While on screen in a visible window it marks the missed calls as seen (the badge).
  * Unmounted — the loaded entries go (no updates for a list nobody sees).
+ *
+ * `live` (ADR-0193, the «Сейчас» page): the same list loaded with `live` filters shows only the
+ * calls going on now, without headers. In «Звонки» the «Сейчас» group keeps only my own live
+ * calls; the others' are in their day — the «Сейчас» page is where they are watched.
  */
-export function JournalList({ ws, phone, header }: { ws: string; phone: boolean; header?: ReactNode }): ReactNode {
+export function JournalList({ ws, phone, header, live: liveFilters }: { ws: string; phone: boolean; header?: ReactNode; live?: JournalFilter }): ReactNode {
   useLocale();
-  const filter = useTelephonyUi((s) => s.filter);
+  const journal = useTelephonyUi((s) => s.filter);
+  const filter = liveFilters ?? journal;
   const qKey = filter.q.trim();
+  const mode = liveFilters ? 'live' : 'calls';
   useEffect(() => {
+    const f = (): JournalFilter => liveFilters ?? useTelephonyUi.getState().filter;
     if (!qKey) {
-      loadJournal(ws, useTelephonyUi.getState().filter);
+      loadJournal(ws, f());
       return;
     }
-    const timer = window.setTimeout(() => loadJournal(ws, useTelephonyUi.getState().filter), SEARCH_DEBOUNCE_MS);
+    const timer = window.setTimeout(() => loadJournal(ws, f()), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
+    // liveFilters: its fields are the deps (a new object per render of the page must not reload).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ws, filter.segment, filter.direction, filter.scope, filter.period, qKey]);
   useEffect(() => () => dropJournal(), []);
 
-  // «Недавние» looked at: the missed badge goes (ADR-0137 §1 sip_seen_at), also when a new one comes in meanwhile.
-  const missed = useSipJournal((s) => s.missed[ws] ?? 0);
+  // «Звонки» looked at: the missed badge goes (ADR-0137 §1 sip_seen_at), also when a new one comes in meanwhile.
+  const missed = useSipJournal((s) => (mode === 'calls' ? (s.missed[ws] ?? 0) : 0));
   const visible = usePageVisible();
   useEffect(() => {
     if (missed > 0 && visible) markJournalSeen(ws);
@@ -62,18 +78,27 @@ export function JournalList({ ws, phone, header }: { ws: string; phone: boolean;
   const live = useSipJournal(liveKey);
   const more = useSipJournal((s) => !!s.list?.more);
   const groups = useMemo(() => {
+    const entries = useSipJournal.getState().entries;
     const set = new Set(live ? live.split(',') : []);
-    return groupIds(ids ?? [], set, useSipJournal.getState().entries);
-  }, [ids, live]);
+    if (mode === 'live') return [{ key: 'now' as const, ids: (ids ?? []).filter((id) => set.has(id)) }].filter((g) => g.ids.length > 0);
+    // «Звонки»: only my live calls stay on top; somebody else's goes into its day.
+    const me = myUserId();
+    const mine = new Set([...set].filter((id) => entries[id]?.parties.some((p) => p.userId === me)));
+    return groupIds(ids ?? [], mine, entries);
+  }, [ids, live, mode]);
   const flat = useMemo(() => groups.flatMap((g) => g.ids), [groups]);
   const counts = useMemo(() => groups.map((g) => g.ids.length), [groups]);
   // GroupedVirtuoso keys by the absolute index (group headers counted): a row keeps its fiber by
   // its call id when a call comes in above it, so memo rows are not re-rendered with another id.
   const keys = useMemo(() => groups.flatMap((g) => [`g:${g.key}`, ...g.ids]), [groups]);
-  const endReached = useCallback(() => loadMoreJournal(useTelephonyUi.getState().filter), []);
+  const endReached = useCallback(() => loadMoreJournal(), []);
 
   const empty = flat.length === 0;
-  const body = useMemo(() => (status === 'error' ? <ErrorState ws={ws} /> : status === 'loading' && empty ? <Skeleton phone={phone} /> : empty ? <EmptyState /> : null), [status, empty, phone, ws]);
+  // «Сейчас»: the live calls are on the first page (today's, newest first) — no more pages, no skeleton flash of a long list.
+  const body = useMemo(
+    () => (status === 'error' ? <ErrorState ws={ws} filter={liveFilters} /> : status === 'loading' && empty ? <Skeleton phone={phone} /> : empty ? mode === 'live' ? <LiveEmpty /> : <EmptyState /> : null),
+    [status, empty, phone, ws, mode, liveFilters],
+  );
 
   // One scroller in every state: the phone's search pill lives in its header, so it must never
   // remount (the field would lose the focus while a search empties the list).
@@ -89,10 +114,10 @@ export function JournalList({ ws, phone, header }: { ws: string; phone: boolean;
       data-testid="tel-list"
       context={context}
       groupCounts={body ? EMPTY : counts}
-      groupContent={(i) => <GroupHeader group={groups[i]?.key ?? 'now'} phone={phone} />}
+      groupContent={(i) => (mode === 'live' ? <div className="h-1" aria-hidden /> : <GroupHeader group={groups[i]?.key ?? 'now'} phone={phone} />)}
       itemContent={(i) => <RecentsRow id={flat[i] ?? ''} ws={ws} phone={phone} />}
       computeItemKey={(i) => keys[i] ?? i}
-      endReached={endReached}
+      endReached={mode === 'live' ? undefined : endReached}
       increaseViewportBy={{ top: 200, bottom: 400 }}
       components={components}
     />
@@ -175,11 +200,24 @@ function EmptyState(): ReactNode {
   );
 }
 
-function ErrorState({ ws }: { ws: string }): ReactNode {
+/** «Сейчас» with nobody on the line: the place does not jump, the empty state answers «кто-нибудь говорит?». */
+function LiveEmpty(): ReactNode {
+  return (
+    <div className="flex flex-col items-center gap-2 px-6 pb-8 pt-16 text-center" data-testid="tel-live-empty">
+      <span className="grid size-14 place-items-center rounded-full bg-[var(--color-fill)] text-muted" aria-hidden>
+        <Radio className="size-7" strokeWidth={1.5} />
+      </span>
+      <p className="mt-1 text-headline font-semibold text-fg">{t('tel.live.empty')}</p>
+      <p className="max-w-xs text-body text-muted">{t('tel.live.emptyHint')}</p>
+    </div>
+  );
+}
+
+function ErrorState({ ws, filter }: { ws: string; filter: JournalFilter | undefined }): ReactNode {
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-3" role="alert" data-testid="tel-error">
       <span className="text-body text-danger-text">{t('tel.loadFailed')}</span>
-      <Button variant="secondary" size="sm" onClick={() => loadJournal(ws, useTelephonyUi.getState().filter, true)}>
+      <Button variant="secondary" size="sm" onClick={() => loadJournal(ws, filter ?? useTelephonyUi.getState().filter, true)}>
         {t('common.retry')}
       </Button>
     </div>

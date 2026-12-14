@@ -1,31 +1,32 @@
-import { BookUser, Grid3x3, History, Settings, type LucideIcon } from 'lucide-react';
+import { BookUser, Phone, Radio, UsersRound, type LucideIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
 import { t } from '../../i18n';
 import type { TelPage } from '../../stores/telephonyUi';
 import { ContactsPage } from './contacts/ContactsPage';
-import { DialPage } from './keypad/DialPage';
+import { LivePage } from './LivePage';
+import { PeoplePage } from './people/PeoplePage';
 
 /**
- * The pages of «Телефония» (ADR-0137 §6): the column's navigation on the desktop. One registry so
- * the next stages only add entries — «Контакты» and «Набор» (T4), the station's settings under
- * «Настройки» for MANAGE_INTEGRATIONS (T5).
+ * The working pages of «Телефония» (ADR-0193, CBF-314 plan B1): the column's navigation on the
+ * desktop, in this order — «Звонки» (the journal, my missed count), «Сейчас» (the live calls:
+ * MANAGE_INTEGRATIONS only), «Сотрудники», «Контакты». The settings are not a page here: one row
+ * «Настройки телефонии» under them switches the column into its settings mode (TelephonySection).
  */
 export interface TelPageDef {
-  id: TelPage;
+  id: Exclude<TelPage, 'settings'>;
   label: () => string;
   icon: LucideIcon;
-  /** The red count of my missed calls next to it («Недавние»). */
+  /** The red count of my missed calls next to it («Звонки»). */
   missedBadge?: boolean;
-  /** MANAGE_INTEGRATIONS only; the column shows it as the «Настройки» group of its pages (settings/pages.ts). */
+  /** MANAGE_INTEGRATIONS only (with a grey count of the live calls). */
   manage?: boolean;
-  /** The page's centre (and its right panel); none = «Недавние» with the call's detail. */
+  /** The page's centre (and its right panel); none = «Звонки» with the call's detail. */
   Center?: ComponentType<{ workspaceId: string; floating: boolean }>;
 }
 
 export const TEL_PAGES: readonly TelPageDef[] = [
-  { id: 'recents', label: () => t('tel.recents'), icon: History, missedBadge: true },
-  // T4 (ADR-0137 §6): the phone book and the dial pad.
+  { id: 'calls', label: () => t('tel.calls'), icon: Phone, missedBadge: true },
+  { id: 'now', label: () => t('tel.now'), icon: Radio, manage: true, Center: LivePage },
+  { id: 'people', label: () => t('tel.people'), icon: UsersRound, Center: PeoplePage },
   { id: 'contacts', label: () => t('telc.contacts'), icon: BookUser, Center: ContactsPage },
-  { id: 'dial', label: () => t('telc.dial'), icon: Grid3x3, Center: DialPage },
-  { id: 'settings', label: () => t('tset.title'), icon: Settings, manage: true },
 ];

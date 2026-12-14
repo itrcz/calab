@@ -188,14 +188,13 @@ export function editContact(id: string, prefill?: ContactPrefill): void {
   if (ui.phone.on) ui.setPhone((n) => pushOnTab(n, 'telephony', { kind: 'telContactEdit', contactId: id }));
 }
 
-/** «Набор»: the desktop's page, the phone's pushed screen; `number` fills the field. */
+/** «Набор»: the phone's pushed screen; the desktop's column field «Позвонить» (ADR-0193). `number` fills it. */
 export function openDial(number = ''): void {
-  useTelContacts.getState().setDialPrefill(number);
   const ui = useUi.getState();
   if (ui.phone.on) {
+    useTelContacts.getState().setDialPrefill(number);
     ui.setPhone((n) => pushOnTab(n, 'telephony', { kind: 'telDial' }));
     return;
   }
-  useTelephonyUi.getState().openDetail(null);
-  useTelephonyUi.getState().setPage('dial');
+  useTelephonyUi.getState().focusCall(number);
 }
