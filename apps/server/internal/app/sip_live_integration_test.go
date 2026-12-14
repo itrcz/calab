@@ -66,6 +66,8 @@ func TestSIPLiveAudience(t *testing.T) {
 	o.must(201, "POST", base+"/extensions", &v1.CreateSipExtensionRequest{Number: "101", UserId: bob.id}, &ext)
 	toBob := &v1.SipRouteTarget{Kind: v1.SipRouteKind_SIP_ROUTE_KIND_EXTENSION, Id: ext.GetExtension().GetId()}
 	pushHTTP(t, server, o, 200, "PUT", base+"/inbound", &v1.PutSipInboundRequest{Enabled: true, Target: toBob}, nil)
+	o.must(201, "POST", base+"/contacts", &v1.SipContactInput{Name: "Анна Петрова", Company: "ООО Ромашка",
+		Phones: []*v1.SipContactPhone{{Number: "+79169914001"}}}, nil)
 	ring := func(number string) string {
 		t.Helper()
 		room := rtc.InboundRoomPrefix(uuid.MustParse(wid)) + "_" + number + "_" + uniq("")
@@ -95,8 +97,8 @@ func TestSIPLiveAudience(t *testing.T) {
 		t.Fatalf("jo's live calls: %v", full.GetCalls())
 	}
 	if c := full.GetCalls()[0]; c.GetCall().GetId() != cid || c.GetNumberMasked() || c.GetCall().GetNumber() != "+79169914001" ||
-		c.GetStep() != v1.SipActiveStep_SIP_ACTIVE_STEP_RINGING {
-		t.Fatalf("whole for VIEW_JOURNALS: %v", c)
+		c.GetStep() != v1.SipActiveStep_SIP_ACTIVE_STEP_RINGING || c.GetCall().GetCallerName() != "Анна Петрова" || c.GetCall().GetCallerCompany() != "ООО Ромашка" {
+		t.Fatalf("whole for VIEW_JOURNALS, with the caller's name: %v", c)
 	}
 	var masked v1.ListSipActiveCallsResponse
 	pushHTTP(t, server, dave, 200, "GET", base+"/calls", nil, &masked)
@@ -104,7 +106,8 @@ func TestSIPLiveAudience(t *testing.T) {
 		t.Fatalf("dave's live calls: %v", masked.GetCalls())
 	}
 	if c := masked.GetCalls()[0]; !c.GetNumberMasked() || c.GetCall().GetNumber() != "+7916*****01" ||
-		c.GetCall().GetParticipantIdentity() != "" || c.GetCall().GetProviderCallId() != "" || strings.Contains(protojson.Format(c), "9914001") {
+		c.GetCall().GetParticipantIdentity() != "" || c.GetCall().GetProviderCallId() != "" || c.GetCall().GetCallerName() != "" ||
+		c.GetCall().GetContactId() != "" || strings.Contains(protojson.Format(c), "9914001") {
 		t.Fatalf("masked without VIEW_JOURNALS: %v", c)
 	}
 	pushHTTP(t, server, carol, 403, "GET", base+"/calls", nil, nil)

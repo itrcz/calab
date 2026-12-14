@@ -66,7 +66,8 @@ func (s *Service) activeCalls(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	id := auth.MustFromContext(ctx)
-	if !MayWatchLive(bits, role, id.IsBot || id.ViaBot != uuid.Nil) {
+	bot := id.IsBot || id.ViaBot != uuid.Nil
+	if !MayWatchLive(bits, role, bot) {
 		return httpx.Forbidden("MANAGE_INTEGRATIONS or VIEW_JOURNALS required")
 	}
 	full := bits.Has(perm.ViewJournals)
@@ -106,6 +107,22 @@ func (s *Service) activeCalls(w http.ResponseWriter, r *http.Request) error {
 			maskCall(a)
 		}
 		out.Calls = append(out.Calls, a)
+	}
+	if full && len(out.Calls) > 0 {
+		// Who calls / who is called, as the journal names them (one lookup for all numbers); a
+		// masked list stays nameless — the name would tell the number.
+		calls := make([]*v1.SipCall, len(out.Calls))
+		for i, a := range out.Calls {
+			calls[i] = a.Call
+		}
+		if err := FillCallers(ctx, s.db.Q, wsID, calls); err != nil {
+			return err
+		}
+		if bot {
+			for _, a := range out.Calls {
+				a.Call = forBot(a.Call) // a bot never learns whose phone a number is (ADR-0077)
+			}
+		}
 	}
 	httpx.Write(w, http.StatusOK, out)
 	return nil

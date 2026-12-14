@@ -1986,7 +1986,8 @@ type SipCall struct {
 	// for DIRECT inbound and outbound calls.
 	ProviderCallId string `protobuf:"bytes,18,opt,name=provider_call_id,json=providerCallId,proto3" json:"provider_call_id,omitempty"`
 	// Caller ID (ADR-0137 §2), output only — in SIP_INBOUND_RING / SIP_CALL_UPDATE of inbound
-	// and personal calls, in the personal call's responses and in READY: the phone book's contact
+	// and personal calls, in the personal call's responses, in READY and in GET …/sip/calls for a
+	// reader with VIEW_JOURNALS (never in a masked list): the phone book's contact
 	// of the outside number (contact_id, caller_name, caller_company — names as of now), else the
 	// member whose profile phone it is (caller_user_id); empty otherwise and on room calls.
 	CallerName    string `protobuf:"bytes,19,opt,name=caller_name,json=callerName,proto3" json:"caller_name,omitempty"`
