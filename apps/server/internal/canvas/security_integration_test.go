@@ -59,7 +59,7 @@ func TestCanvasEscalationAndForeignIDs(t *testing.T) {
 		{TargetType: role, TargetId: foreignRole.String(), Allow: uint64(perm.CanvasView)}}}, nil)
 
 	// An editor who is not the owner (bob with a personal WRITE on alice's private canvas) edits the
-	// content but reaches nothing of the structure: no access dialog (read or write), no link, no
+	// content but reaches nothing of the structure: the access dialog read-only (CBF-309), no link, no
 	// rename, no restricted switch, no take-over; his own grant cannot widen itself.
 	priv := e.create(e.alice, "", "Private")
 	e.must(200, e.alice, "PUT", item(priv.GetId())+"/permissions", &v1.UpdateCanvasPermissionsRequest{Restricted: proto.Bool(true),
@@ -68,7 +68,7 @@ func TestCanvasEscalationAndForeignIDs(t *testing.T) {
 	b.next(frameSnapshot)
 	b.send(updateFrame(0, []byte("edit;")))
 	b.next(frameUpdate)
-	e.must(403, e.bob, "GET", item(priv.GetId())+"/permissions", nil, nil)
+	e.readAccess(t, e.bob, priv.GetId(), false) // read-only (CBF-309)
 	e.must(403, e.bob, "PUT", item(priv.GetId())+"/permissions", &v1.UpdateCanvasPermissionsRequest{Entries: []*v1.CanvasPermissionEntry{
 		{TargetType: user, TargetId: e.guest.String(), Allow: uint64(perm.CanvasView)}}}, nil)
 	e.must(403, e.bob, "PATCH", item(priv.GetId()), &v1.UpdateCanvasItemRequest{Restricted: proto.Bool(false)}, nil)

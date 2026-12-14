@@ -264,7 +264,7 @@ func TestDiskPermissionsMatrix(t *testing.T) {
 	// Seeing is not changing: someone else's item is 403 for a member, fine for an admin.
 	e.must(403, e.bob, "PATCH", item(doc.GetId()), &v1.UpdateDiskItemRequest{Name: proto.String("x.txt")}, nil)
 	e.must(403, e.bob, "POST", item(doc.GetId())+"/trash", nil, nil)
-	e.must(403, e.bob, "GET", item(doc.GetId())+"/permissions", nil, nil)
+	e.readAccess(t, e.bob, doc.GetId(), false) // read-only (CBF-309)
 	e.must(200, e.admin, "PATCH", item(doc.GetId()), &v1.UpdateDiskItemRequest{Name: proto.String("plan v2.txt")}, nil)
 	// Bob may add to the folder (DISK_WRITE), the guest may not.
 	e.upload(e.bob, team.GetId(), "bob.txt", 5)

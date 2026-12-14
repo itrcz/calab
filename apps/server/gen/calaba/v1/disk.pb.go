@@ -1135,11 +1135,20 @@ func (x *DiskPathResponse) GetItems() []*DiskItem {
 	return nil
 }
 
-// GET /api/disk/items/{id}/permissions (owner of the item or DISK_MANAGE).
+// GET /api/disk/items/{id}/permissions — every member who sees the item (CBF-309: the access list is
+// readable by every viewer); can_manage: the caller may change it (the item's owner or DISK_MANAGE, ADR-0161), PUT
+// and the link stay theirs. A guest who cannot change it gets no entries (the owner comes with the
+// item): roles and people a guest cannot otherwise see stay hidden.
 type DiskPermissionsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Entries       []*DiskPermissionEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
-	Restricted    bool                   `protobuf:"varint,2,opt,name=restricted,proto3" json:"restricted,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Entries    []*DiskPermissionEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	Restricted bool                   `protobuf:"varint,2,opt,name=restricted,proto3" json:"restricted,omitempty"`
+	CanManage  bool                   `protobuf:"varint,3,opt,name=can_manage,json=canManage,proto3" json:"can_manage,omitempty"`
+	// The item has a parent and is not restricted: its access starts from the folder above (no name or
+	// id: the caller may not see the parent).
+	Inherited bool `protobuf:"varint,4,opt,name=inherited,proto3" json:"inherited,omitempty"`
+	// The item or one above it is restricted: workspace administrators do not manage it.
+	PrivateChain  bool `protobuf:"varint,5,opt,name=private_chain,json=privateChain,proto3" json:"private_chain,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1184,6 +1193,27 @@ func (x *DiskPermissionsResponse) GetEntries() []*DiskPermissionEntry {
 func (x *DiskPermissionsResponse) GetRestricted() bool {
 	if x != nil {
 		return x.Restricted
+	}
+	return false
+}
+
+func (x *DiskPermissionsResponse) GetCanManage() bool {
+	if x != nil {
+		return x.CanManage
+	}
+	return false
+}
+
+func (x *DiskPermissionsResponse) GetInherited() bool {
+	if x != nil {
+		return x.Inherited
+	}
+	return false
+}
+
+func (x *DiskPermissionsResponse) GetPrivateChain() bool {
+	if x != nil {
+		return x.PrivateChain
 	}
 	return false
 }
@@ -2285,12 +2315,16 @@ const file_calaba_v1_disk_proto_rawDesc = "" +
 	"\vfreed_bytes\x18\x02 \x01(\x04R\n" +
 	"freedBytes\"=\n" +
 	"\x10DiskPathResponse\x12)\n" +
-	"\x05items\x18\x01 \x03(\v2\x13.calaba.v1.DiskItemR\x05items\"s\n" +
+	"\x05items\x18\x01 \x03(\v2\x13.calaba.v1.DiskItemR\x05items\"\xd5\x01\n" +
 	"\x17DiskPermissionsResponse\x128\n" +
 	"\aentries\x18\x01 \x03(\v2\x1e.calaba.v1.DiskPermissionEntryR\aentries\x12\x1e\n" +
 	"\n" +
 	"restricted\x18\x02 \x01(\bR\n" +
-	"restricted\"\x8c\x01\n" +
+	"restricted\x12\x1d\n" +
+	"\n" +
+	"can_manage\x18\x03 \x01(\bR\tcanManage\x12\x1c\n" +
+	"\tinherited\x18\x04 \x01(\bR\tinherited\x12#\n" +
+	"\rprivate_chain\x18\x05 \x01(\bR\fprivateChain\"\x8c\x01\n" +
 	"\x1cUpdateDiskPermissionsRequest\x128\n" +
 	"\aentries\x18\x01 \x03(\v2\x1e.calaba.v1.DiskPermissionEntryR\aentries\x12#\n" +
 	"\n" +

@@ -153,7 +153,7 @@ func TestDiskPrivateFolderHiddenFromAdmins(t *testing.T) {
 	if seen.GetItem().GetMyBits() != uint64(perm.DiskView|perm.DiskWrite) {
 		t.Fatalf("the admin let in: %b", seen.GetItem().GetMyBits())
 	}
-	e.must(403, e.admin, "GET", item(salaries.GetId())+"/permissions", nil, nil)
+	e.readAccess(t, e.admin, salaries.GetId(), false) // read-only (CBF-309)
 	e.must(403, e.admin, "PATCH", item(inner.GetId()), &v1.UpdateDiskItemRequest{Name: proto.String("x")}, nil)
 	e.must(403, e.admin, "POST", item(inner.GetId())+"/trash", nil, nil)
 	mine := e.folder(e.admin, salaries.GetId(), "Admin's")

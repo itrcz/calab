@@ -941,11 +941,20 @@ func (x *EmptyCanvasTrashResponse) GetDeleted() uint32 {
 	return 0
 }
 
-// GET /api/canvas/items/{id}/permissions (owner of the item or CANVAS_MANAGE).
+// GET /api/canvas/items/{id}/permissions — every member who sees the item (CBF-309: the access list is
+// readable by every viewer); can_manage: the caller may change it (the item's owner or CANVAS_MANAGE), PUT
+// and the link stay theirs. A guest who cannot change it gets no entries (the owner comes with the
+// item): roles and people a guest cannot otherwise see stay hidden.
 type CanvasPermissionsResponse struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	Entries       []*CanvasPermissionEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
-	Restricted    bool                     `protobuf:"varint,2,opt,name=restricted,proto3" json:"restricted,omitempty"`
+	state      protoimpl.MessageState   `protogen:"open.v1"`
+	Entries    []*CanvasPermissionEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	Restricted bool                     `protobuf:"varint,2,opt,name=restricted,proto3" json:"restricted,omitempty"`
+	CanManage  bool                     `protobuf:"varint,3,opt,name=can_manage,json=canManage,proto3" json:"can_manage,omitempty"`
+	// The item has a parent and is not restricted: its access starts from the folder above (no name or
+	// id: the caller may not see the parent).
+	Inherited bool `protobuf:"varint,4,opt,name=inherited,proto3" json:"inherited,omitempty"`
+	// The item or one above it is restricted: workspace administrators do not manage it.
+	PrivateChain  bool `protobuf:"varint,5,opt,name=private_chain,json=privateChain,proto3" json:"private_chain,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -990,6 +999,27 @@ func (x *CanvasPermissionsResponse) GetEntries() []*CanvasPermissionEntry {
 func (x *CanvasPermissionsResponse) GetRestricted() bool {
 	if x != nil {
 		return x.Restricted
+	}
+	return false
+}
+
+func (x *CanvasPermissionsResponse) GetCanManage() bool {
+	if x != nil {
+		return x.CanManage
+	}
+	return false
+}
+
+func (x *CanvasPermissionsResponse) GetInherited() bool {
+	if x != nil {
+		return x.Inherited
+	}
+	return false
+}
+
+func (x *CanvasPermissionsResponse) GetPrivateChain() bool {
+	if x != nil {
+		return x.PrivateChain
 	}
 	return false
 }
@@ -2438,12 +2468,16 @@ const file_calaba_v1_canvas_proto_rawDesc = "" +
 	"\x12CanvasPathResponse\x12+\n" +
 	"\x05items\x18\x01 \x03(\v2\x15.calaba.v1.CanvasItemR\x05items\"4\n" +
 	"\x18EmptyCanvasTrashResponse\x12\x18\n" +
-	"\adeleted\x18\x01 \x01(\rR\adeleted\"w\n" +
+	"\adeleted\x18\x01 \x01(\rR\adeleted\"\xd9\x01\n" +
 	"\x19CanvasPermissionsResponse\x12:\n" +
 	"\aentries\x18\x01 \x03(\v2 .calaba.v1.CanvasPermissionEntryR\aentries\x12\x1e\n" +
 	"\n" +
 	"restricted\x18\x02 \x01(\bR\n" +
-	"restricted\"\x90\x01\n" +
+	"restricted\x12\x1d\n" +
+	"\n" +
+	"can_manage\x18\x03 \x01(\bR\tcanManage\x12\x1c\n" +
+	"\tinherited\x18\x04 \x01(\bR\tinherited\x12#\n" +
+	"\rprivate_chain\x18\x05 \x01(\bR\fprivateChain\"\x90\x01\n" +
 	"\x1eUpdateCanvasPermissionsRequest\x12:\n" +
 	"\aentries\x18\x01 \x03(\v2 .calaba.v1.CanvasPermissionEntryR\aentries\x12#\n" +
 	"\n" +

@@ -173,7 +173,7 @@ func TestCanvasPrivateItemAdminLetIn(t *testing.T) {
 	ro.next(frameSnapshot)
 	ro.send(updateFrame(0, []byte("x")))
 	ro.closed(ysync.CloseForbidden)
-	e.must(403, e.admin, "GET", item(p.GetId())+"/permissions", nil, nil)
+	e.readAccess(t, e.admin, p.GetId(), false) // read-only (CBF-309)
 	e.must(200, e.alice, "PUT", item(p.GetId())+"/permissions", &v1.UpdateCanvasPermissionsRequest{
 		Entries: []*v1.CanvasPermissionEntry{{TargetType: user, TargetId: e.admin.String(), Allow: uint64(perm.CanvasView | perm.CanvasWrite)}}}, nil)
 	seen.Reset()
@@ -185,7 +185,7 @@ func TestCanvasPrivateItemAdminLetIn(t *testing.T) {
 	rw.next(frameSnapshot)
 	rw.send(updateFrame(0, []byte("x")))
 	rw.next(frameUpdate)
-	e.must(403, e.admin, "GET", item(p.GetId())+"/permissions", nil, nil)
+	e.readAccess(t, e.admin, p.GetId(), false) // read-only (CBF-309)
 	e.must(403, e.admin, "PATCH", item(p.GetId()), &v1.UpdateCanvasItemRequest{Name: proto.String("x")}, nil)
 	e.must(403, e.admin, "POST", item(p.GetId())+"/trash", nil, nil)
 	sub := e.mkdir(e.admin, p.GetId(), "Admin's")

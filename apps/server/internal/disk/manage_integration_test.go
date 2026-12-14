@@ -72,7 +72,7 @@ func TestDiskManageLevel(t *testing.T) {
 		t.Fatalf("carol's bits on her own file: %b", got.GetItem().GetMyBits())
 	}
 	// «Правка» neither opens «Доступ…» nor touches someone else's file.
-	e.must(403, carol, "GET", item(legal.GetId())+"/permissions", nil, nil)
+	e.readAccess(t, carol, legal.GetId(), false) // read-only (CBF-309)
 	put(403, carol, legal.GetId(), nil, usr(carol, vwm, 0))
 	e.must(403, carol, "PATCH", item(mine.GetId()), &v1.UpdateDiskItemRequest{Name: proto.String("x.txt")}, nil)
 	e.must(403, carol, "POST", item(mine.GetId())+"/trash", nil, nil)
@@ -116,7 +116,7 @@ func TestDiskManageLevel(t *testing.T) {
 	put(200, e.alice, inner.GetId(), nil, usr(e.bob, uint64(perm.DiskView), uint64(perm.DiskWrite|perm.DiskManage)))
 	cf := e.upload(carol, open.GetId(), "c.txt", 1)
 	e.must(200, e.bob, "PATCH", item(cf.GetId()), &v1.UpdateDiskItemRequest{Name: proto.String("c2.txt")}, nil)
-	e.must(403, e.bob, "GET", item(inner.GetId())+"/permissions", nil, nil)
+	e.readAccess(t, e.bob, inner.GetId(), false)
 	e.must(200, e.bob, "GET", item(inner.GetId()), nil, &got)
 	if perm.Bits(got.GetItem().GetMyBits()) != perm.DiskView {
 		t.Fatalf("bob's bits below «Просмотр»: %b", got.GetItem().GetMyBits())

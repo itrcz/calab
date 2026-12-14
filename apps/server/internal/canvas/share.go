@@ -17,18 +17,24 @@ import (
 // MaxOverrides bounds the overrides of one item.
 const MaxOverrides = 100
 
-// getPermissions: GET /api/canvas/items/{id}/permissions (the owner or CANVAS_MANAGE).
+// getPermissions: GET /api/canvas/items/{id}/permissions — everyone who sees the item reads its
+// access (CBF-309); can_manage is the right to change it (the owner or CANVAS_MANAGE). A guest
+// without it gets no overrides: roles and people they cannot otherwise see stay hidden.
 func (s *Service) getPermissions(w http.ResponseWriter, r *http.Request) error {
 	a, err := s.pathItem(r)
 	if err != nil {
 		return err
 	}
-	if !a.structure() {
-		return errNotStructure
+	out := &v1.CanvasPermissionsResponse{
+		Restricted:   a.item.Restricted,
+		CanManage:    a.structure(),
+		Inherited:    a.item.ParentID != nil && !a.item.Restricted,
+		PrivateChain: perm.RestrictedIn(a.nodes()),
 	}
-	out := &v1.CanvasPermissionsResponse{Restricted: a.item.Restricted}
-	for _, o := range a.chain.Overrides(a.item.ID) {
-		out.Entries = append(out.Entries, canvasacl.Entry(o))
+	if out.CanManage || a.c.m.Role != perm.RoleGuest {
+		for _, o := range a.chain.Overrides(a.item.ID) {
+			out.Entries = append(out.Entries, canvasacl.Entry(o))
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.Write(w, http.StatusOK, out)
@@ -180,7 +186,7 @@ func (s *Service) setPermissions(w http.ResponseWriter, r *http.Request) error {
 		if err := s.journal(ctx, q, sqlc.CanvasItemHead(row), &a.c.uid, "share", b, af); err != nil {
 			return err
 		}
-		out = &v1.CanvasPermissionsResponse{Restricted: row.Restricted}
+		out = &v1.CanvasPermissionsResponse{Restricted: row.Restricted, CanManage: true}
 		for _, o := range ch.Overrides(id) {
 			out.Entries = append(out.Entries, canvasacl.Entry(o))
 		}

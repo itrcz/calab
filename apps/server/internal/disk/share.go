@@ -55,19 +55,25 @@ func ownerRowKept(it sqlc.DiskItem, old []perm.OverrideTarget, entries []shareEn
 	return was == now
 }
 
-// getPermissions: GET /api/disk/items/{id}/permissions (the owner or DISK_MANAGE — a workspace
-// role outside restricted items, or «Управление» on the item or above it, ADR-0161).
+// getPermissions: GET /api/disk/items/{id}/permissions — everyone who sees the item reads its
+// access (CBF-309); can_manage is the right to change it (the owner or DISK_MANAGE — a
+// workspace role outside restricted items, or «Управление» on the item or above it, ADR-0161).
+// A guest without it gets no overrides: roles and people they cannot otherwise see stay hidden.
 func (s *Service) getPermissions(w http.ResponseWriter, r *http.Request) error {
 	a, err := s.pathItem(r)
 	if err != nil {
 		return err
 	}
-	if !a.mayChange() {
-		return errNotSharer
+	out := &v1.DiskPermissionsResponse{
+		Restricted:   a.item.Restricted,
+		CanManage:    a.mayChange(),
+		Inherited:    a.item.ParentID != nil && !a.item.Restricted,
+		PrivateChain: perm.RestrictedIn(a.nodes()),
 	}
-	out := &v1.DiskPermissionsResponse{Restricted: a.item.Restricted}
-	for _, o := range a.chain.Overrides(a.item.ID) {
-		out.Entries = append(out.Entries, diskacl.Entry(o))
+	if out.CanManage || a.c.m.Role != perm.RoleGuest {
+		for _, o := range a.chain.Overrides(a.item.ID) {
+			out.Entries = append(out.Entries, diskacl.Entry(o))
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.Write(w, http.StatusOK, out)
@@ -213,7 +219,7 @@ func (s *Service) setPermissions(w http.ResponseWriter, r *http.Request) error {
 		if err := s.journal(ctx, q, it, &a.c.uid, "share", b, af); err != nil {
 			return err
 		}
-		out = &v1.DiskPermissionsResponse{Restricted: it.Restricted}
+		out = &v1.DiskPermissionsResponse{Restricted: it.Restricted, CanManage: true}
 		for _, o := range ch.Overrides(id) {
 			out.Entries = append(out.Entries, diskacl.Entry(o))
 		}

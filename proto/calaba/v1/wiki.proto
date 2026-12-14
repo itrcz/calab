@@ -227,10 +227,19 @@ message EmptyWikiTrashResponse {
   uint64 freed_bytes = 2; // the pages' files (pictures, covers) released from the quota
 }
 
-// GET /api/wiki/pages/{id}/permissions (owner of the page or WIKI_MANAGE).
+// GET /api/wiki/pages/{id}/permissions — every member who sees the page (CBF-309: the access list is
+// readable by every viewer); can_manage: the caller may change it (the page's owner or WIKI_MANAGE), PUT
+// and the link stay theirs. A guest who cannot change it gets no entries (the owner comes with the
+// page): roles and people a guest cannot otherwise see stay hidden.
 message WikiPermissionsResponse {
   repeated WikiPermissionEntry entries = 1;
   bool restricted = 2;
+  bool can_manage = 3;
+  // The page has a parent and is not restricted: its access starts from the page above (no name or
+  // id: the caller may not see the parent).
+  bool inherited = 4;
+  // The page or one above it is restricted: workspace administrators do not manage it.
+  bool private_chain = 5;
 }
 
 // PUT /api/wiki/pages/{id}/permissions — replaces the page's overrides (allow / deny within

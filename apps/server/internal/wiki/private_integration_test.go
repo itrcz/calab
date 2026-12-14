@@ -170,7 +170,7 @@ func TestWikiPrivatePageAdminLetIn(t *testing.T) {
 	if seen.GetPage().GetMyBits() != uint64(perm.WikiView) {
 		t.Fatalf("the admin with VIEW: %b", seen.GetPage().GetMyBits())
 	}
-	e.must(403, e.admin, "GET", page(p.GetId())+"/permissions", nil, nil)
+	e.readAccess(t, e.admin, p.GetId(), false) // read-only (CBF-309)
 	e.must(200, e.alice, "PUT", page(p.GetId())+"/permissions", &v1.UpdateWikiPermissionsRequest{
 		Entries: []*v1.WikiPermissionEntry{{TargetType: user, TargetId: e.admin.String(), Allow: uint64(perm.WikiView | perm.WikiWrite)}}}, nil)
 	seen.Reset()
@@ -178,7 +178,7 @@ func TestWikiPrivatePageAdminLetIn(t *testing.T) {
 	if seen.GetPage().GetMyBits() != uint64(perm.WikiView|perm.WikiWrite) {
 		t.Fatalf("the admin with WRITE: %b", seen.GetPage().GetMyBits())
 	}
-	e.must(403, e.admin, "GET", page(p.GetId())+"/permissions", nil, nil)
+	e.readAccess(t, e.admin, p.GetId(), false) // read-only (CBF-309)
 	e.must(403, e.admin, "PATCH", page(p.GetId()), &v1.UpdateWikiPageRequest{Title: proto.String("x")}, nil)
 	e.must(403, e.admin, "POST", page(p.GetId())+"/trash", nil, nil)
 	sub := e.create(e.admin, p.GetId(), "Admin's")

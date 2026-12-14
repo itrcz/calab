@@ -172,10 +172,19 @@ message DiskPathResponse {
   repeated DiskItem items = 1;
 }
 
-// GET /api/disk/items/{id}/permissions (owner of the item or DISK_MANAGE).
+// GET /api/disk/items/{id}/permissions — every member who sees the item (CBF-309: the access list is
+// readable by every viewer); can_manage: the caller may change it (the item's owner or DISK_MANAGE, ADR-0161), PUT
+// and the link stay theirs. A guest who cannot change it gets no entries (the owner comes with the
+// item): roles and people a guest cannot otherwise see stay hidden.
 message DiskPermissionsResponse {
   repeated DiskPermissionEntry entries = 1;
   bool restricted = 2;
+  bool can_manage = 3;
+  // The item has a parent and is not restricted: its access starts from the folder above (no name or
+  // id: the caller may not see the parent).
+  bool inherited = 4;
+  // The item or one above it is restricted: workspace administrators do not manage it.
+  bool private_chain = 5;
 }
 
 // PUT /api/disk/items/{id}/permissions — replaces the item's overrides (allow / deny within

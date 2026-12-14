@@ -20,18 +20,24 @@ import (
 // MaxOverrides bounds the overrides of one page.
 const MaxOverrides = 100
 
-// getPermissions: GET /api/wiki/pages/{id}/permissions (the owner or WIKI_MANAGE).
+// getPermissions: GET /api/wiki/pages/{id}/permissions — everyone who sees the page reads its
+// access (CBF-309); can_manage is the right to change it (the owner or WIKI_MANAGE). A guest
+// without it gets no overrides: roles and people they cannot otherwise see stay hidden.
 func (s *Service) getPermissions(w http.ResponseWriter, r *http.Request) error {
 	a, err := s.pathPage(r)
 	if err != nil {
 		return err
 	}
-	if !a.structure() {
-		return errNotStructure
+	out := &v1.WikiPermissionsResponse{
+		Restricted:   a.page.Restricted,
+		CanManage:    a.structure(),
+		Inherited:    a.page.ParentID != nil && !a.page.Restricted,
+		PrivateChain: perm.RestrictedIn(a.nodes()),
 	}
-	out := &v1.WikiPermissionsResponse{Restricted: a.page.Restricted}
-	for _, o := range a.chain.Overrides(a.page.ID) {
-		out.Entries = append(out.Entries, wikiacl.Entry(o))
+	if out.CanManage || a.c.m.Role != perm.RoleGuest {
+		for _, o := range a.chain.Overrides(a.page.ID) {
+			out.Entries = append(out.Entries, wikiacl.Entry(o))
+		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.Write(w, http.StatusOK, out)
@@ -167,7 +173,7 @@ func (s *Service) setPermissions(w http.ResponseWriter, r *http.Request) error {
 		if err := s.journal(ctx, q, head(row), &a.c.uid, "share", b, af); err != nil {
 			return err
 		}
-		out = &v1.WikiPermissionsResponse{Restricted: row.Restricted}
+		out = &v1.WikiPermissionsResponse{Restricted: row.Restricted, CanManage: true}
 		for _, o := range ch.Overrides(id) {
 			out.Entries = append(out.Entries, wikiacl.Entry(o))
 		}

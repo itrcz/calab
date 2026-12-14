@@ -1673,11 +1673,20 @@ func (x *EmptyWikiTrashResponse) GetFreedBytes() uint64 {
 	return 0
 }
 
-// GET /api/wiki/pages/{id}/permissions (owner of the page or WIKI_MANAGE).
+// GET /api/wiki/pages/{id}/permissions — every member who sees the page (CBF-309: the access list is
+// readable by every viewer); can_manage: the caller may change it (the page's owner or WIKI_MANAGE), PUT
+// and the link stay theirs. A guest who cannot change it gets no entries (the owner comes with the
+// page): roles and people a guest cannot otherwise see stay hidden.
 type WikiPermissionsResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Entries       []*WikiPermissionEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
-	Restricted    bool                   `protobuf:"varint,2,opt,name=restricted,proto3" json:"restricted,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Entries    []*WikiPermissionEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	Restricted bool                   `protobuf:"varint,2,opt,name=restricted,proto3" json:"restricted,omitempty"`
+	CanManage  bool                   `protobuf:"varint,3,opt,name=can_manage,json=canManage,proto3" json:"can_manage,omitempty"`
+	// The page has a parent and is not restricted: its access starts from the page above (no name or
+	// id: the caller may not see the parent).
+	Inherited bool `protobuf:"varint,4,opt,name=inherited,proto3" json:"inherited,omitempty"`
+	// The page or one above it is restricted: workspace administrators do not manage it.
+	PrivateChain  bool `protobuf:"varint,5,opt,name=private_chain,json=privateChain,proto3" json:"private_chain,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1722,6 +1731,27 @@ func (x *WikiPermissionsResponse) GetEntries() []*WikiPermissionEntry {
 func (x *WikiPermissionsResponse) GetRestricted() bool {
 	if x != nil {
 		return x.Restricted
+	}
+	return false
+}
+
+func (x *WikiPermissionsResponse) GetCanManage() bool {
+	if x != nil {
+		return x.CanManage
+	}
+	return false
+}
+
+func (x *WikiPermissionsResponse) GetInherited() bool {
+	if x != nil {
+		return x.Inherited
+	}
+	return false
+}
+
+func (x *WikiPermissionsResponse) GetPrivateChain() bool {
+	if x != nil {
+		return x.PrivateChain
 	}
 	return false
 }
@@ -3681,12 +3711,16 @@ const file_calaba_v1_wiki_proto_rawDesc = "" +
 	"\x16EmptyWikiTrashResponse\x12\x18\n" +
 	"\adeleted\x18\x01 \x01(\rR\adeleted\x12\x1f\n" +
 	"\vfreed_bytes\x18\x02 \x01(\x04R\n" +
-	"freedBytes\"s\n" +
+	"freedBytes\"\xd5\x01\n" +
 	"\x17WikiPermissionsResponse\x128\n" +
 	"\aentries\x18\x01 \x03(\v2\x1e.calaba.v1.WikiPermissionEntryR\aentries\x12\x1e\n" +
 	"\n" +
 	"restricted\x18\x02 \x01(\bR\n" +
-	"restricted\"\x8c\x01\n" +
+	"restricted\x12\x1d\n" +
+	"\n" +
+	"can_manage\x18\x03 \x01(\bR\tcanManage\x12\x1c\n" +
+	"\tinherited\x18\x04 \x01(\bR\tinherited\x12#\n" +
+	"\rprivate_chain\x18\x05 \x01(\bR\fprivateChain\"\x8c\x01\n" +
 	"\x1cUpdateWikiPermissionsRequest\x128\n" +
 	"\aentries\x18\x01 \x03(\v2\x1e.calaba.v1.WikiPermissionEntryR\aentries\x12#\n" +
 	"\n" +

@@ -291,7 +291,7 @@ func TestCanvasPermissionsMatrix(t *testing.T) {
 	}
 	e.must(403, e.bob, "PATCH", item(team.GetId()), &v1.UpdateCanvasItemRequest{Name: proto.String("Mine")}, nil)
 	e.must(403, e.bob, "POST", item(team.GetId())+"/trash", nil, nil)
-	e.must(403, e.bob, "GET", item(team.GetId())+"/permissions", nil, nil)
+	e.readAccess(t, e.bob, team.GetId(), false) // read-only (CBF-309)
 	e.must(200, e.bob, "PATCH", item(sub.GetId()), &v1.UpdateCanvasItemRequest{Name: proto.String("Bob's")}, nil)
 	e.must(200, e.admin, "PATCH", item(team.GetId()), &v1.UpdateCanvasItemRequest{Name: proto.String("Team v2")}, nil)
 	e.must(422, e.alice, "PATCH", item(team.GetId()), &v1.UpdateCanvasItemRequest{Name: proto.String(strings.Repeat("я", 201))}, nil)
