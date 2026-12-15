@@ -53,6 +53,10 @@ const (
 	EventPRApproved        = "PR_APPROVED"         // a reviewer approved
 )
 
+// EventUnlinked is a journal-only event of a "git" entry: a person removed the link from the task
+// (CBF-315). Never a rule trigger.
+const EventUnlinked = "UNLINKED"
+
 // Bounds of what one delivery may produce.
 const (
 	MaxBody     = 1 << 20 // bytes of a delivery
@@ -305,7 +309,9 @@ type Link struct {
 	State  string
 	Author string
 	Event  string
-	// Mention: a key named only in a pull request's description — linked, never fires.
+	// Mention: the task is only named in passing — a key in a pull request's description
+	// without a closing word, or a commit on another task's branch (CBF-315). Linked, never
+	// fires, never brings the task into a release.
 	Mention bool
 	Draft   bool
 	Branch  string // the branch (a pull request's source branch, a push's branch)
@@ -321,6 +327,10 @@ type Link struct {
 // Links turns an event into the links of the board's tasks (key boardKey): a new branch whose
 // name has a key; each commit whose message has one; a pull request whose title, body or
 // source branch has one. At most MaxTasks distinct tasks.
+//
+// A commit pushed to a task's branch («dev-7196-…») belongs to that task: another key in its
+// message («merge main (DEV-7296)») only mentions the other task (CBF-315). A branch without a
+// key (main, release/1.2) leaves every key of the message its own, as before.
 func Links(ev *Event, boardKey string) []Link {
 	var out []Link
 	tasks := map[int32]bool{}
@@ -371,11 +381,16 @@ func Links(ev *Event, boardKey string) []Link {
 					Event: EventBranchCreated, Branch: clip(ev.Branch, MaxRef), Actor: clip(ev.Author, MaxAuthor)})
 			}
 		}
+		own := KeysFold(ev.Branch, boardKey)
 		for _, c := range pushedCommits(ev) {
 			first, _, _ := strings.Cut(strings.TrimSpace(c.Message), "\n")
 			for _, n := range Keys(c.Message, boardKey) {
-				add(Link{Number: n, Kind: KindCommit, Ref: c.SHA, Title: first, URL: c.URL, Author: c.Author, Event: EventCommitPushed,
-					Branch: clip(ev.Branch, MaxRef), Actor: clip(ev.Author, MaxAuthor)})
+				l := Link{Number: n, Kind: KindCommit, Ref: c.SHA, Title: first, URL: c.URL, Author: c.Author, Event: EventCommitPushed,
+					Branch: clip(ev.Branch, MaxRef), Actor: clip(ev.Author, MaxAuthor)}
+				if len(own) > 0 && !slices.Contains(own, n) {
+					l.Event, l.Mention = "", true
+				}
+				add(l)
 			}
 		}
 	}
@@ -387,6 +402,7 @@ type Prior struct {
 	Found             bool
 	State, Title, URL string
 	Draft             bool
+	Mention           bool // the stored link only mentions the task (CBF-315)
 	Seen              []string
 	SHAs              []string
 	Diff              *Diff
@@ -432,12 +448,16 @@ func Apply(p Prior, l Link) (event string, seen []string, changed bool) {
 	}
 	core := !p.Found || p.State != l.State || p.Title != l.Title || p.URL != l.URL || p.Draft != l.Draft || !slices.Equal(seen, p.Seen) ||
 		(len(l.SHAs) > 0 && !slices.Equal(l.SHAs, p.SHAs))
+	// A link that only mentioned the task is now named as its own (a key added to the title, the
+	// commit reached a branch without a key): the row is rewritten — it counts for releases now —
+	// but fires nothing by itself, as a repeat would not.
+	adopted := p.Found && p.Mention && !l.Mention
 	// A new size alone rewrites the row but fires nothing: a redelivered «closed» / «reopened»
 	// (no one-shot key) whose size differs from the stored one is still a repeat.
 	if !core || l.Mention {
 		event = ""
 	}
-	changed = core || (l.Diff != nil && (p.Diff == nil || *p.Diff != *l.Diff))
+	changed = core || adopted || (l.Diff != nil && (p.Diff == nil || *p.Diff != *l.Diff))
 	return event, seen, changed
 }
 

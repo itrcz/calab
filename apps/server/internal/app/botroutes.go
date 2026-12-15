@@ -373,6 +373,7 @@ var botRouteGroups = []botRouteGroup{
 		"PUT /api/tasks/{id}/approvers",
 		"PUT /api/tasks/{id}/relations",
 		"DELETE /api/tasks/{id}/relations",
+		"DELETE /api/tasks/{id}/git-links/{link}",
 		"PUT /api/tasks/{id}/subscription",
 		"PUT /api/tasks/{id}/watchers",
 		"DELETE /api/tasks/{id}/watchers",

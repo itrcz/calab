@@ -2078,6 +2078,9 @@ message TaskGitLink {
   // The size of a pull request as the host's last pull_request delivery stated it (GitHub,
   // Gitea); unset when no delivery carried it (GitLab, older rows). No provider API calls.
   TaskGitLinkDiff diff = 14;
+  // The task is only mentioned (CBF-315): a key in a pull request's description without a
+  // closing word, or a commit on another task's branch. Fires no rule, brings no release.
+  bool mention = 15;
 }
 
 // TaskGitLink.diff: files changed and lines added / removed by a pull request.

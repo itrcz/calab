@@ -227,6 +227,23 @@ func TestApplyDiff(t *testing.T) {
 	}
 }
 
+// CBF-315: a link that only mentioned the task and now comes as its own (the commit reached a
+// branch without a key, a key added to the title) rewrites the row without firing; a mention of
+// a link that drives changes nothing.
+func TestApplyAdopted(t *testing.T) {
+	stored := Prior{Found: true, Title: "x", Seen: []string{}, Mention: true}
+	if ev, _, changed := Apply(stored, Link{Kind: KindCommit, Ref: "a1", Title: "x", Event: EventCommitPushed}); ev != "" || !changed {
+		t.Fatalf("adopted commit: %q %v", ev, changed)
+	}
+	if _, _, changed := Apply(stored, Link{Kind: KindCommit, Ref: "a1", Title: "x", Mention: true}); changed {
+		t.Fatal("a repeated mention changed the row")
+	}
+	own := Prior{Found: true, Title: "x", Seen: []string{}}
+	if _, _, changed := Apply(own, Link{Kind: KindCommit, Ref: "a1", Title: "x", Mention: true}); changed {
+		t.Fatal("a mention changed a link that drives")
+	}
+}
+
 func TestBranchMatch(t *testing.T) {
 	cases := []struct {
 		patterns []string

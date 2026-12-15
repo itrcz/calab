@@ -317,6 +317,43 @@ func TestLinksMergeFromDefault(t *testing.T) {
 	}
 }
 
+// CBF-315: a commit on a task's branch belongs to that task; another key in its message only
+// mentions the other task (gptunnel!1965: «[DEV-7196] merge: влит main (витрина меню DEV-7296)»
+// pulled DEV-7296 into the release of DEV-7196). Branches without a key keep every key their own.
+func TestLinksCommitOnTaskBranch(t *testing.T) {
+	type got struct {
+		n       int32
+		event   string
+		mention bool
+	}
+	cases := []struct {
+		name   string
+		branch string
+		msg    string
+		want   []got
+	}{
+		{"foreign key on a task branch is a mention", "DEV-7196-sync-html", "[DEV-7196] merge: влит main (витрина меню DEV-7296)",
+			[]got{{7196, EventCommitPushed, false}, {7296, "", true}}},
+		{"lower-case task branch", "feature/dev-12-x", "DEV-12 and DEV-13", []got{{12, EventCommitPushed, false}, {13, "", true}}},
+		{"two keys in the branch both drive", "dev-12-dev-13", "DEV-12 DEV-13 DEV-14",
+			[]got{{12, EventCommitPushed, false}, {13, EventCommitPushed, false}, {14, "", true}}},
+		{"main keeps every key", "main", "DEV-12 DEV-13", []got{{12, EventCommitPushed, false}, {13, EventCommitPushed, false}}},
+		{"branch without a key keeps every key", "release/1.2", "DEV-13", []got{{13, EventCommitPushed, false}}},
+		{"another board's key in the branch is no task", "ops-5-x", "DEV-13", []got{{13, EventCommitPushed, false}}},
+	}
+	for _, c := range cases {
+		ev := &Event{Provider: GitLab, Repo: "g/r", Push: true, Branch: c.branch, DefaultBranch: "main",
+			Commits: []Commit{{SHA: "8c0d1f3a", Message: c.msg}}}
+		var out []got
+		for _, l := range Links(ev, "DEV") {
+			out = append(out, got{l.Number, l.Event, l.Mention})
+		}
+		if !slices.Equal(out, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, out, c.want)
+		}
+	}
+}
+
 func TestParseHubDistinct(t *testing.T) {
 	body := []byte(`{"ref":"refs/heads/f","repository":{"full_name":"a/b","default_branch":"main"},"commits":[
 	{"id":"1","message":"DEV-1 old","distinct":false},{"id":"2","message":"DEV-2 new","distinct":true},{"id":"3","message":"DEV-3"}]}`)

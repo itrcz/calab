@@ -229,6 +229,51 @@ func (q *Queries) DeleteBoardRule(ctx context.Context, id uuid.UUID) (int64, err
 	return result.RowsAffected(), nil
 }
 
+const deleteTaskGitLink = `-- name: DeleteTaskGitLink :execrows
+DELETE FROM task_git_links WHERE id = $1 AND task_id = $2
+`
+
+type DeleteTaskGitLinkParams struct {
+	ID     uuid.UUID
+	TaskID uuid.UUID
+}
+
+func (q *Queries) DeleteTaskGitLink(ctx context.Context, arg DeleteTaskGitLinkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTaskGitLink, arg.ID, arg.TaskID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const dismissTaskGitLink = `-- name: DismissTaskGitLink :exec
+INSERT INTO task_git_link_dismissals (task_id, kind, provider, repo, ref, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (task_id, kind, provider, repo, ref) DO NOTHING
+`
+
+type DismissTaskGitLinkParams struct {
+	TaskID    uuid.UUID
+	Kind      string
+	Provider  string
+	Repo      string
+	Ref       string
+	CreatedBy *uuid.UUID
+}
+
+// A link removed by hand (CBF-315): linkTask skips it from now on.
+func (q *Queries) DismissTaskGitLink(ctx context.Context, arg DismissTaskGitLinkParams) error {
+	_, err := q.db.Exec(ctx, dismissTaskGitLink,
+		arg.TaskID,
+		arg.Kind,
+		arg.Provider,
+		arg.Repo,
+		arg.Ref,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const finishScheduledRuleRun = `-- name: FinishScheduledRuleRun :exec
 UPDATE board_rule_runs SET ok = $1, error = $2, actions_applied = $3
 WHERE rule_id = $4 AND task_id = $5 AND sched_key = $6
@@ -370,7 +415,7 @@ func (q *Queries) GetBoardRuleWorkspace(ctx context.Context, id uuid.UUID) (uuid
 }
 
 const getTaskGitLink = `-- name: GetTaskGitLink :one
-SELECT id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas, changed_files, additions, deletions FROM task_git_links
+SELECT id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas, changed_files, additions, deletions, mention FROM task_git_links
 WHERE task_id = $1 AND kind = $2 AND provider = $3 AND repo = $4 AND ref = $5
 `
 
@@ -410,6 +455,43 @@ func (q *Queries) GetTaskGitLink(ctx context.Context, arg GetTaskGitLinkParams) 
 		&i.ChangedFiles,
 		&i.Additions,
 		&i.Deletions,
+		&i.Mention,
+	)
+	return i, err
+}
+
+const getTaskGitLinkByID = `-- name: GetTaskGitLinkByID :one
+SELECT id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas, changed_files, additions, deletions, mention FROM task_git_links WHERE id = $1 AND task_id = $2
+`
+
+type GetTaskGitLinkByIDParams struct {
+	ID     uuid.UUID
+	TaskID uuid.UUID
+}
+
+func (q *Queries) GetTaskGitLinkByID(ctx context.Context, arg GetTaskGitLinkByIDParams) (TaskGitLink, error) {
+	row := q.db.QueryRow(ctx, getTaskGitLinkByID, arg.ID, arg.TaskID)
+	var i TaskGitLink
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.Kind,
+		&i.Provider,
+		&i.Repo,
+		&i.Ref,
+		&i.Title,
+		&i.Url,
+		&i.State,
+		&i.Author,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Draft,
+		&i.Seen,
+		&i.MergeShas,
+		&i.ChangedFiles,
+		&i.Additions,
+		&i.Deletions,
+		&i.Mention,
 	)
 	return i, err
 }
@@ -441,6 +523,32 @@ func (q *Queries) InsertBoardRuleRun(ctx context.Context, arg InsertBoardRuleRun
 		arg.SchedKey,
 	)
 	return err
+}
+
+const isTaskGitLinkDismissed = `-- name: IsTaskGitLinkDismissed :one
+SELECT EXISTS (SELECT 1 FROM task_git_link_dismissals
+    WHERE task_id = $1 AND kind = $2 AND provider = $3 AND repo = $4 AND ref = $5)::boolean
+`
+
+type IsTaskGitLinkDismissedParams struct {
+	TaskID   uuid.UUID
+	Kind     string
+	Provider string
+	Repo     string
+	Ref      string
+}
+
+func (q *Queries) IsTaskGitLinkDismissed(ctx context.Context, arg IsTaskGitLinkDismissedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isTaskGitLinkDismissed,
+		arg.TaskID,
+		arg.Kind,
+		arg.Provider,
+		arg.Repo,
+		arg.Ref,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const listBoardReleases = `-- name: ListBoardReleases :many
@@ -656,7 +764,7 @@ func (q *Queries) ListScheduledRules(ctx context.Context) ([]BoardRule, error) {
 }
 
 const listTaskGitLinks = `-- name: ListTaskGitLinks :many
-SELECT id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas, changed_files, additions, deletions FROM task_git_links WHERE task_id = $1 ORDER BY updated_at DESC, id DESC
+SELECT id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas, changed_files, additions, deletions, mention FROM task_git_links WHERE task_id = $1 ORDER BY updated_at DESC, id DESC
 `
 
 func (q *Queries) ListTaskGitLinks(ctx context.Context, taskID uuid.UUID) ([]TaskGitLink, error) {
@@ -687,6 +795,7 @@ func (q *Queries) ListTaskGitLinks(ctx context.Context, taskID uuid.UUID) ([]Tas
 			&i.ChangedFiles,
 			&i.Additions,
 			&i.Deletions,
+			&i.Mention,
 		); err != nil {
 			return nil, err
 		}
@@ -849,9 +958,9 @@ const releaseTasksByCommits = `-- name: ReleaseTasksByCommits :many
 WITH m AS MATERIALIZED (
     SELECT x.task_id, array_agg(DISTINCT y.sha ORDER BY y.sha)::text[] AS shas
     FROM unnest($6::text[]) s(sha) CROSS JOIN LATERAL (
-        SELECT l.task_id, ARRAY[l.ref] AS shas FROM task_git_links l WHERE l.kind = 'commit' AND l.ref = s.sha
+        SELECT l.task_id, ARRAY[l.ref] AS shas FROM task_git_links l WHERE l.kind = 'commit' AND l.ref = s.sha AND NOT l.mention
         UNION ALL
-        SELECT l.task_id, l.merge_shas FROM task_git_links l WHERE l.kind = 'pr' AND l.merge_shas @> ARRAY[s.sha]) x
+        SELECT l.task_id, l.merge_shas FROM task_git_links l WHERE l.kind = 'pr' AND l.merge_shas @> ARRAY[s.sha] AND NOT l.mention) x
     CROSS JOIN LATERAL unnest(x.shas) y(sha)
     GROUP BY x.task_id
 )
@@ -882,9 +991,9 @@ type ReleaseTasksByCommitsRow struct {
 }
 
 // Live tasks of the board linked to a commit of shas, or to a pull request whose merge / squash /
-// head commit is one of them, with the SHAs of the matched links (shas: a commit, or every merge /
-// squash / head SHA of the pull request — one of them deployed means the pull request is); by
-// number, at most lim. Only tasks the release (release_id, release_created_at) moves (CBF-285): not
+// head commit is one of them (a link that only mentions the task does not count, CBF-315),
+// with the SHAs of the matched links (shas: a commit, or every merge / squash / head SHA of the
+// pull request — one of them deployed means the pull request is); by number, at most lim. Only tasks the release (release_id, release_created_at) moves (CBF-285): not
 // yet in a release of the environment, or in an older one (first posted earlier) with a matched
 // SHA not deployed there yet (task_releases.shas). A task in this release or a newer one is left
 // out, so «truncated → call again» moves forward and an older release never pulls a task back.
@@ -1242,10 +1351,12 @@ func (q *Queries) UpsertBoardRelease(ctx context.Context, arg UpsertBoardRelease
 
 const upsertTaskGitLink = `-- name: UpsertTaskGitLink :one
 INSERT INTO task_git_links (task_id, kind, provider, repo, ref, title, url, state, author, draft, seen, merge_shas,
-    changed_files, additions, deletions)
+    changed_files, additions, deletions, mention)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, coalesce($11::text[], '{}'),
-    coalesce($12::text[], '{}'), $13, $14, $15)
+    coalesce($12::text[], '{}'), $13, $14, $15,
+    $16)
 ON CONFLICT (task_id, kind, provider, repo, ref) DO UPDATE SET title = excluded.title, url = excluded.url,
+    mention = task_git_links.mention AND excluded.mention,
     state = excluded.state, author = CASE WHEN excluded.author = '' THEN task_git_links.author ELSE excluded.author END,
     draft = excluded.draft, seen = excluded.seen,
     merge_shas = CASE WHEN cardinality(excluded.merge_shas) > 0 THEN excluded.merge_shas ELSE task_git_links.merge_shas END,
@@ -1253,7 +1364,7 @@ ON CONFLICT (task_id, kind, provider, repo, ref) DO UPDATE SET title = excluded.
     additions = coalesce(excluded.additions, task_git_links.additions),
     deletions = coalesce(excluded.deletions, task_git_links.deletions),
     updated_at = now()
-RETURNING id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas, changed_files, additions, deletions
+RETURNING id, task_id, kind, provider, repo, ref, title, url, state, author, created_at, updated_at, draft, seen, merge_shas, changed_files, additions, deletions, mention
 `
 
 type UpsertTaskGitLinkParams struct {
@@ -1272,10 +1383,13 @@ type UpsertTaskGitLinkParams struct {
 	ChangedFiles *int32
 	Additions    *int32
 	Deletions    *int32
+	Mention      bool
 }
 
 // merge_shas: an event without them (an edit) keeps the stored ones; so does one without the
 // diff size (NULL: GitLab, a review event).
+// mention (CBF-315): a delivery that names the task as its own clears it; a mention never sets it
+// back on a link that once drove.
 func (q *Queries) UpsertTaskGitLink(ctx context.Context, arg UpsertTaskGitLinkParams) (TaskGitLink, error) {
 	row := q.db.QueryRow(ctx, upsertTaskGitLink,
 		arg.TaskID,
@@ -1293,6 +1407,7 @@ func (q *Queries) UpsertTaskGitLink(ctx context.Context, arg UpsertTaskGitLinkPa
 		arg.ChangedFiles,
 		arg.Additions,
 		arg.Deletions,
+		arg.Mention,
 	)
 	var i TaskGitLink
 	err := row.Scan(
@@ -1314,6 +1429,7 @@ func (q *Queries) UpsertTaskGitLink(ctx context.Context, arg UpsertTaskGitLinkPa
 		&i.ChangedFiles,
 		&i.Additions,
 		&i.Deletions,
+		&i.Mention,
 	)
 	return i, err
 }
