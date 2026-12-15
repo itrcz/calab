@@ -217,6 +217,14 @@ export function formatWhen(ev: Pick<CalendarEvent, 'startsAt' | 'endsAt' | 'allD
   return `${day.charAt(0).toUpperCase()}${day.slice(1)} · ${formatRange(ev, tz)}`;
 }
 
+/** «17 нояб., 17:00» — an event's start in one short piece (all day: «17 нояб.»; another year adds it). */
+export function formatShortWhen(ev: Pick<CalendarEvent, 'startsAt' | 'endsAt' | 'allDay' | 'tz'>, tz?: string, now = Date.now()): string {
+  const { start } = eventSpan(ev);
+  const year = new Date(start).getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' as const };
+  if (ev.allDay) return dateTimeFormat({ day: 'numeric', month: 'short', ...year, timeZone: ev.tz || 'UTC' }).format(start);
+  return dateTimeFormat({ day: 'numeric', month: 'short', ...year, ...timeOpts(tz) }).format(start);
+}
+
 /** Rounds minutes down to the grid step (a click on the day grid). */
 export const snapDown = (minutes: number, step = STEP_MIN): number => Math.max(0, Math.floor(minutes / step) * step);
 

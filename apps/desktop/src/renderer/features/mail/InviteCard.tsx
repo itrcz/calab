@@ -5,7 +5,7 @@ import { memo, useEffect, useState, type ReactNode } from 'react';
 import type { MailInvite } from '../../../shared/mail';
 import { Button, cx } from '../../components/ui';
 import { plural, t, useLocale } from '../../i18n';
-import { formatWhen, utcOffsetLabel } from '../../lib/calendar/time';
+import { formatShortWhen, formatWhen, utcOffsetLabel } from '../../lib/calendar/time';
 import { isSafeHref } from '../../lib/markdown/parse';
 import { openEventLink } from '../../services/calendar';
 import { openContentLink } from '../../services/contentLink';
@@ -107,9 +107,6 @@ export const InviteCard = memo(function InviteCard({ invite }: { invite: MailInv
 
 type Lookup = { status: 'loading' } | { status: 'error' } | { status: 'done'; event: CalendarEvent | undefined };
 
-/** The event's date line, as the card's own «when». */
-const eventWhen = (e: CalendarEvent): string => formatWhen(e);
-
 function AddButton({ invite }: { invite: MailInvite }): ReactNode {
   const [lookup, setLookup] = useState<Lookup>({ status: 'loading' });
   const [busy, setBusy] = useState(false);
@@ -168,16 +165,19 @@ function AddButton({ invite }: { invite: MailInvite }): ReactNode {
     found && shown !== 'add' ? (
       <button
         type="button"
-        className="flex min-w-0 items-center gap-2 text-left text-body text-muted hover:text-fg"
+        className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-left text-body text-muted hover:text-fg"
         title={t('mbox.invite.open')}
         onClick={() => openEventLink(found.id)}
         data-testid="mail-invite-added"
       >
-        <CalendarCheck className="size-4 shrink-0" aria-hidden />
-        <span className="shrink-0 font-medium text-fg">{shown === 'update' ? t('mbox.invite.changed') : t('mbox.invite.already')}</span>
-        <span aria-hidden>·</span>
-        <span className="min-w-0 truncate text-accent-text hover:underline" data-testid="mail-invite-open">
-          {eventWhen(found)}
+        {/* The label keeps its icon and dot; the short date never ellipsizes: it wraps under the label. */}
+        <span className="flex min-w-0 items-center gap-2">
+          <CalendarCheck className="size-4 shrink-0" aria-hidden />
+          <span className="font-medium text-fg">{shown === 'update' ? t('mbox.invite.changed') : t('mbox.invite.already')}</span>
+          <span aria-hidden>·</span>
+        </span>
+        <span className="whitespace-nowrap text-accent-text hover:underline" data-testid="mail-invite-open">
+          {formatShortWhen(found)}
         </span>
       </button>
     ) : null;
