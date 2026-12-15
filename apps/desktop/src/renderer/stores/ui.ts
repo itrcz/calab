@@ -98,6 +98,8 @@ export interface EventDraftInit {
   /** «Создать встречу в Calab» from an external event (ADR-0045 §3): its title, and the addresses of its attendees who are not members here. */
   title?: string;
   outside?: readonly string[];
+  /** «Назначить встречу» from a message (CBF-312): the message quoted with its link. */
+  description?: string;
 }
 
 interface UiState {

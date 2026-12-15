@@ -78,7 +78,11 @@ export function EventDialog({ workspaceId, eventKey, draft: init, onClose }: { w
     // «Подобрать время» hands over the chosen people; I am the organizer, not an attendee.
     const me = myUserId();
     const draft = newDraft({ ...init, attendees: (init?.attendees ?? []).filter((u) => u !== me) });
-    return init?.title ? { ...draft, title: init.title.slice(0, MAX_TITLE) } : draft;
+    return {
+      ...draft,
+      ...(init?.title ? { title: init.title.slice(0, MAX_TITLE) } : {}),
+      ...(init?.description ? { description: init.description.slice(0, MAX_DESCRIPTION) } : {}),
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [d, setD] = useState<EventDraft>(initial);
   const [finding, setFinding] = useState(false);

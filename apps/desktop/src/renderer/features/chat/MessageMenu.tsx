@@ -1,6 +1,6 @@
 import { RoomType, type FileMeta, type PermissionBits } from '@calaba/protocol';
 import * as ContextMenu from '../../components/radix/context-menu';
-import { Bell, BellOff, CheckCheck, CheckSquare, ChevronDown, Copy, CornerUpLeft, Download, Flag, Forward, Link2, ListPlus, MessagesSquare, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
+import { Bell, BellOff, CalendarPlus, CheckCheck, CheckSquare, ChevronDown, Copy, CornerUpLeft, Download, Flag, Forward, Link2, ListPlus, MessagesSquare, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { TICKS_READ, useReadReceipt } from '../../stores/readReceipts';
 import { ReadersList } from './ReadReceipts';
@@ -13,10 +13,7 @@ import { deleteMessage, setEmbedsHidden, setPinned, toggleReaction } from '../..
 import { openForward } from '../../services/forward';
 import { platform } from '../../platform';
 import { useRooms } from '../../stores/rooms';
-import { useBoards, workspaceBoards } from '../../stores/boards';
-import { useBoardsUi } from '../../stores/boardsUi';
-import { boardForMessage } from '../boards/CreateTaskDialog';
-import { CREATE_TASKS, hasBit } from '../boards/model';
+import { createTaskFromMessage, messageMenuActions, scheduleFromMessage } from '../../services/fromMessage';
 import type { ChatMessage } from '../../stores/messages';
 import { toast } from '../../stores/toasts';
 import { useUi } from '../../stores/ui';
@@ -164,7 +161,7 @@ export function MessageMenu({ c, own, roomId, workspaceId, perms, image }: { c: 
             <CheckSquare className="size-4" aria-hidden /> {t('chat.select')}
           </ContextMenu.Item>
         ) : null}
-        {m.content && c.status === 'sent' ? <CreateTaskItem roomId={roomId} messageId={m.id} text={m.content} /> : null}
+        <FromMessageItems c={c} own={own} canPost={canSend} />
         {canPin ? (
           <ContextMenu.Item className={menuItem} onSelect={() => void setPinned(m, !pinned)}>
             {pinned ? <PinOff className="size-4" aria-hidden /> : <Pin className="size-4" aria-hidden />}
@@ -243,24 +240,27 @@ function ReadByItem({ roomId, messageId, workspaceId }: { roomId: string; messag
 }
 
 /**
- * «Создать задачу» (ADR-0042 §5): a workspace room's message → the create dialog with its first
- * line as the title and `from_message_id` (the server adds the quote and the link). Shown when
- * the viewer may create tasks on some board of the room's workspace.
+ * «Создать задачу» (ADR-0042 §5) and «Назначить встречу» (CBF-312, ADR-0195): the standard forms,
+ * prefilled from the message (services/fromMessage.ts). Mounted only while the menu is open: the
+ * rules read the stores once here, never in a feed row. `canPost`: the task's card may be posted
+ * back into this chat (SEND_MESSAGES; the server checks it again).
  */
-function CreateTaskItem({ roomId, messageId, text }: { roomId: string; messageId: string; text: string }): ReactNode {
-  const wsId = useRooms((s) => {
-    const r = s.byId[roomId];
-    return r && r.type !== RoomType.TASK ? r.workspaceId : '';
-  });
-  const can = useBoards((s) => (wsId ? workspaceBoards(s.boards, wsId).some((b) => hasBit(b.permissions, CREATE_TASKS)) : false));
-  if (!can) return null;
+function FromMessageItems({ c, own, canPost }: { c: ChatMessage; own: boolean; canPost: boolean }): ReactNode {
+  const m = c.msg;
+  const show = messageMenuActions(m, c.status === 'sent', own);
+  if (!show.task && !show.meeting) return null;
   return (
-    <ContextMenu.Item
-      className={menuItem}
-      onSelect={() => useBoardsUi.getState().openCreate({ boardId: boardForMessage(wsId), fromMessage: { id: messageId, text } })}
-      data-testid="message-create-task"
-    >
-      <ListPlus className="size-4" aria-hidden /> {t('boards.fromMessage')}
-    </ContextMenu.Item>
+    <>
+      {show.task ? (
+        <ContextMenu.Item className={menuItem} onSelect={() => createTaskFromMessage(m, canPost)} data-testid="message-create-task">
+          <ListPlus className="size-4" aria-hidden /> {t('boards.fromMessage')}
+        </ContextMenu.Item>
+      ) : null}
+      {show.meeting ? (
+        <ContextMenu.Item className={menuItem} onSelect={() => void scheduleFromMessage(m)} data-testid="message-schedule">
+          <CalendarPlus className="size-4" aria-hidden /> {t('cal.fromMessage')}
+        </ContextMenu.Item>
+      ) : null}
+    </>
   );
 }

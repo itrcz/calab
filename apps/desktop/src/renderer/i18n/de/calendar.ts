@@ -374,4 +374,5 @@ export const deCalendar: DictShape<typeof ruCalendar> = {
   'ext.authFailed': 'Der Kalender hat das gespeicherte Passwort nicht akzeptiert – verbinden Sie ihn in den Kalendereinstellungen erneut',
   'ext.deleteRefused': "Der Kalender hat das Löschen dieses Ereignisses nicht erlaubt – löschen Sie es direkt im Kalender",
   'ext.rsvpRefused': "Der Kalender hat die Antwort auf dieses Ereignis nicht angenommen – antworten Sie direkt im Kalender",
+  'cal.fromMessage': 'Meeting planen',
 };

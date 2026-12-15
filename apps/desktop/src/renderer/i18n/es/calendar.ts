@@ -374,4 +374,5 @@ export const esCalendar: DictShape<typeof ruCalendar> = {
   'ext.rsvpReadOnly': "El calendario es de solo lectura: no se puede responder",
   'ext.create': "Crear reunión en Calab",
   'ext.outside': "Fuera del espacio: {list}",
+  'cal.fromMessage': 'Programar reunión',
 };

@@ -1,6 +1,6 @@
 import { BoardFeature, TaskPriority, BoardStatusType, TaskRelationKind } from '@calaba/protocol';
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { BadgeCheck, CalendarClock, CalendarPlus, Check, Diamond, FolderKanban, Paperclip, SquareKanban, Tag, Triangle, UserRound } from 'lucide-react';
+import { BadgeCheck, CalendarClock, CalendarPlus, Check, Diamond, Eye, FolderKanban, Paperclip, SquareKanban, Tag, Triangle, UserRound, X } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { PmNode } from '@calaba/wiki-doc/markdown';
 import { useShallow } from 'zustand/react/shallow';
@@ -12,11 +12,13 @@ import { isUploading, readyIds, roomLeft } from '../../lib/boards/pendingFiles';
 import { addAssignee, draftsOf, removeAssignee, type AssigneeDraft } from '../../lib/boards/assignees';
 import { MOD } from '../../components/ui';
 import { uploadFile } from '../../lib/api/endpoints';
-import { createTask, openTaskAnywhere, setRelation, updateTask } from '../../services/boards';
+import { createTask, openTaskAnywhere, setRelation, setWatcher, taskLink, updateTask } from '../../services/boards';
+import { sendMessage } from '../../services/chat';
 import { boardsApi } from '../../services/boardsApi';
 import { useBoards, workspaceBoards } from '../../stores/boards';
 import { menuBox, menuItem } from '../shell/menu';
-import { useBoardsUi } from '../../stores/boardsUi';
+import { useBoardsUi, type TaskFromMessage } from '../../stores/boardsUi';
+import { memberName } from '../../stores/workspaces';
 import { toast, useToasts } from '../../stores/toasts';
 import type { UploadedImage, WikiEditorApi } from '../wiki/editor';
 import { docImageIds, docToDescription } from './descriptionDoc';
@@ -68,21 +70,6 @@ export function CreateTaskDialog(): ReactNode {
   );
 }
 
-/** «Создать задачу» from a message: the title is its first line, plain text, ≤ 200 characters. */
-export function titleFromMessage(text: string): string {
-  const line =
-    text
-      .split('\n')
-      .map((l) => l.replace(/^\s*(?:>+|#+|[-*]\s)\s*/, '').trim())
-      .find(Boolean) ?? '';
-  const plain = line
-    .replace(/<@[0-9a-f-]{36}>/gi, '')
-    .replace(/[*_~`]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return plain.length > 200 ? `${plain.slice(0, 199)}…` : plain;
-}
-
 /**
  * The board a task from a message goes to: the one used last time in that workspace, else the
  * open board, else the first where the viewer may create tasks ('' = none).
@@ -115,7 +102,7 @@ function Dialog({
   parentId?: string | undefined;
   /** The project screen's «+»: the project to start in (ADR-0184 §B). */
   initialProject?: string | undefined;
-  fromMessage?: { id: string; text: string } | undefined;
+  fromMessage?: TaskFromMessage | undefined;
   markParentOf?: string | undefined;
   blockRelation?: { otherId: string; direction: 'blocks' | 'blocked' } | undefined;
 }): ReactNode {
@@ -123,7 +110,9 @@ function Dialog({
   const board = useBoards((s) => s.boards[boardId]);
   const close = (): void => useBoardsUi.getState().openCreate(null);
   const def = sortedStatuses(board).find((s) => s.isDefault)?.id ?? sortedStatuses(board)[0]?.id ?? '';
-  const [title, setTitle] = useState(() => (fromMessage ? titleFromMessage(fromMessage.text) : ''));
+  const [title, setTitle] = useState(() => fromMessage?.title ?? '');
+  // CBF-312: the message's author as a watcher, preselected; one click takes them off.
+  const [watch, setWatch] = useState(!!fromMessage?.watcherId);
   // The description is the rich editor's (uncontrolled: typing never re-renders the dialog); read on submit.
   const desc = useRef<WikiEditorApi | null>(null);
   const [descKey, setDescKey] = useState(0);
@@ -236,7 +225,7 @@ function Dialog({
       approvalRequired: on(BoardFeature.APPROVALS) ? clampRequired(required, approvers.length) : 0,
       attachmentIds: on(BoardFeature.ATTACHMENTS) ? [...new Set([...readyIds(files.items), ...(doc ? docImageIds(doc) : [])])] : [],
       parentId: parentId ?? '',
-      ...(fromMessage ? { fromMessageId: fromMessage.id } : {}),
+      ...(fromMessage ? { fromMessageId: fromMessage.id, fromMessageInDescription: fromMessage.description !== undefined } : {}),
     });
     setBusy(false);
     if (!made) return;
@@ -247,7 +236,14 @@ function Dialog({
       const [a, b] = blockRelation.direction === 'blocks' ? [made.id, blockRelation.otherId] : [blockRelation.otherId, made.id];
       void setRelation(a, b, TaskRelationKind.BLOCKS, true);
     }
-    if (fromMessage) useBoardsUi.getState().setLastBoard(board.workspaceId, boardId);
+    if (fromMessage) {
+      useBoardsUi.getState().setLastBoard(board.workspaceId, boardId);
+      if (watch && fromMessage.watcherId) void setWatcher(made.id, fromMessage.watcherId, true);
+      // The card in the source chat: a reply with the task's link, sent as any message (SEND_MESSAGES
+      // checked by the server); each reader's unfurl shows the task only to those who see it.
+      const card = fromMessage.card;
+      if (card) void sendMessage(card.workspaceId, card.roomId, taskLink(made.key), [], card.replyToId, undefined, card.threadRootId ? { rootId: card.threadRootId, broadcast: false } : undefined);
+    }
     useToasts.getState().push('success', t('boards.created', { key: made.key }), {
       label: t('boards.open'),
       run: () => (fromMessage ? openTaskAnywhere(made) : useBoardsUi.getState().openTask(made.id)),
@@ -332,7 +328,7 @@ function Dialog({
           <RichDescription
             key={descKey}
             workspaceId={board.workspaceId}
-            initial=""
+            initial={descKey === 0 ? (fromMessage?.description ?? '') : ''}
             onUploadImage={attachOn ? uploadPicture : undefined}
             onReady={onDescReady}
             onKey={submitKey}
@@ -402,6 +398,21 @@ function Dialog({
               )}
             </button>
           </AssigneeMenu>
+          {fromMessage?.watcherId ? (
+            <button
+              type="button"
+              className={cx(chip, !watch && 'text-muted')}
+              aria-pressed={watch}
+              title={t('boards.fromMessage.watcher')}
+              onClick={() => setWatch((v) => !v)}
+              data-testid="create-task-watcher"
+            >
+              <Eye className="size-3.5" aria-hidden />
+              {watch ? <MemberAvatar workspaceId={board.workspaceId} userId={fromMessage.watcherId} size={18} /> : null}
+              <span className={cx('truncate', !watch && 'line-through')}>{memberName(board.workspaceId, fromMessage.watcherId)}</span>
+              {watch ? <X className="size-3.5 text-muted" aria-hidden /> : null}
+            </button>
+          ) : null}
           {on(BoardFeature.LABELS) ? (
             <LabelMenu boardId={boardId} value={labels} canCreate onToggle={(l) => setLabels((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]))}>
               <button type="button" className={chip}>
