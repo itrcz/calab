@@ -170,11 +170,10 @@ function AddButton({ invite }: { invite: MailInvite }): ReactNode {
         onClick={() => openEventLink(found.id)}
         data-testid="mail-invite-added"
       >
-        {/* The label keeps its icon and dot; the short date never ellipsizes: it wraps under the label. */}
+        {/* The label keeps its icon; the short date never ellipsizes: it wraps under the label (no separator to hang). */}
         <span className="flex min-w-0 items-center gap-2">
           <CalendarCheck className="size-4 shrink-0" aria-hidden />
           <span className="font-medium text-fg">{shown === 'update' ? t('mbox.invite.changed') : t('mbox.invite.already')}</span>
-          <span aria-hidden>·</span>
         </span>
         <span className="whitespace-nowrap text-accent-text hover:underline" data-testid="mail-invite-open">
           {formatShortWhen(found)}
