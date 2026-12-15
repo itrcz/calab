@@ -112,7 +112,29 @@ export function rangeToMarkdown(root: Element, range: Range, source?: string): s
     if (p.text.trim() === children(root, all).text.trim()) return source;
   }
   // Block edges (a quote, a code block) leave line breaks of their own: no blank runs, no edges.
-  return p.md.replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+  const md = p.md.replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+  return listMarkerBefore(root, range) + md;
+}
+
+/** A list line's marker (`- `, `* `, `1. `) — at most this long; markdown-lite lists are plain text. */
+const LIST_MARKER = /^\s*(?:[-*•]|\d{1,9}[.)])\s+$/;
+
+/**
+ * The marker of the list line the selection starts in, when it starts right at the line's content
+ * (only the marker before it on that line): the first selected line keeps its bullet like the
+ * next ones. Started mid-line: '' (exactly what was selected). Quote lines carry their `>` already.
+ */
+function listMarkerBefore(root: Element, range: Range): string {
+  const start = range.startContainer;
+  const el = start.nodeType === 1 ? (start as Element) : start.parentElement;
+  if (el?.closest('blockquote, pre, code')) return '';
+  const before = root.ownerDocument.createRange();
+  before.setStart(root, 0);
+  before.setEnd(range.startContainer, range.startOffset);
+  if (before.collapsed) return '';
+  const text = children(root, before).text;
+  const line = text.slice(text.lastIndexOf('\n') + 1);
+  return LIST_MARKER.test(line) ? `${line.trim()} ` : '';
 }
 
 /** Two ranges cover the same text (the selection did not change between two moments). */

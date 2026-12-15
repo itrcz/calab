@@ -86,6 +86,14 @@ describe('rangeToMarkdown', () => {
   it('list items keep their markers and line breaks', () => {
     expect(md('План:\n- первое\n- второе\n- третье', '- первое', 'второе')).toBe('- первое\n- второе');
   });
+  it('a selection from the start of a list line keeps its marker; from mid-line it adds none', () => {
+    expect(md('План:\n- собрать **сборку**\n- обновить', 'собрать', 'обновить')).toBe('- собрать **сборку**\n- обновить');
+    expect(md('План:\n- **сборку** собрать\n- обновить', 'сборку', 'собрать')).toBe('- **сборку** собрать');
+    expect(md('План:\n1. первое\n2. второе', 'первое', 'второе')).toBe('1. первое\n2. второе');
+    expect(md('План:\n- собрать сборку\n- обновить', 'сборку', 'обновить')).toBe('сборку\n- обновить');
+    expect(md('План:\n1. первое дело\n2. второе', 'дело', 'второе')).toBe('дело\n2. второе');
+    expect(md('- первое', 'первое', 'первое')).toBe('- первое');
+  });
   it('a whole mention is @<id>, a cut one only its selected characters', () => {
     expect(md(`@${ANNA} глянь отчёт`, '@Анна', 'глянь')).toBe(`@${ANNA} глянь`);
     expect(md(`@${ANNA} глянь отчёт`, 'нна', 'глянь')).toBe('нна глянь');
