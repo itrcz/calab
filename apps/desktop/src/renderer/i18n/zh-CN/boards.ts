@@ -515,6 +515,7 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.rel.duplicates': '重复',
   'boards.rel.noAccess': '无权限',
   'boards.rel.lockedTask': '无权限的任务',
+  'boards.rel.mentions': '提及',
   'boards.relTitles.card': '关联',
   'boards.relTitles.label': '在关联中向无权限的人显示此看板任务的标题',
   'boards.relTitles.hint': '仅显示编号、标题和状态，不含描述等内容。关闭后，关联中只显示「无权限的任务」。',

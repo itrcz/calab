@@ -515,6 +515,7 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.rel.duplicates': 'Duplicate',
   'boards.rel.noAccess': 'No access',
   'boards.rel.lockedTask': 'Task without access',
+  'boards.rel.mentions': 'Mentions',
   'boards.relTitles.card': 'Relations',
   'boards.relTitles.label': 'Show the titles of this board’s tasks in relations to people without access',
   'boards.relTitles.hint': 'Key, title and status only — no description or anything else. Off: relations show only «Task without access».',

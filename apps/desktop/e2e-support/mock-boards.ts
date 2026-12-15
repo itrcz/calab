@@ -60,6 +60,7 @@ import {
   TaskOp,
   TaskPriority,
   TaskRelationKind,
+  type TaskRelation,
   TaskRelationSchema,
   TaskSchema,
   WorkspaceRole,
@@ -85,6 +86,7 @@ import {
 } from '@calaba/protocol';
 import type { JsonObject } from '@bufbuild/protobuf';
 import { IDS, ts, type MemberRec, type MockState } from './fixtures';
+import { mentionKeys } from '../src/renderer/lib/boards/taskKeys';
 
 export const VIEW_BOARD = BigInt(Permission.VIEW_BOARD);
 export const CREATE_TASKS = BigInt(Permission.CREATE_TASKS);
@@ -1857,7 +1859,7 @@ export class BoardsMock {
    * GET /tasks/{id}: the task, subtasks, related, parent, room; lockedRelated — the related tasks
    * the caller does not see, key / title / status only, when their board shares titles (CBF-248).
    */
-  getTask(id: string, userId: string): { task: Task; subtasks: Task[]; related: Task[]; lockedRelated: LockedTask[]; parent?: Task; room?: ReturnType<typeof create<typeof RoomSchema>>; board: Board } {
+  getTask(id: string, userId: string): { task: Task; subtasks: Task[]; related: Task[]; lockedRelated: LockedTask[]; mentions: TaskRelation[]; parent?: Task; room?: ReturnType<typeof create<typeof RoomSchema>>; board: Board } {
     const { t, b } = this.taskFor(id, userId);
     const subtasks = [...this.tasks.values()].filter((x) => x.task.parentId === id && !x.task.archivedAt).sort((x, y) => x.task.position - y.task.position);
     const relatedIds = new Set(t.task.relations.map((r) => (r.taskId === id ? r.relatedId : r.taskId)));
@@ -1870,6 +1872,8 @@ export class BoardsMock {
       const st = ob.statuses.find((s) => s.id === x.task.statusId);
       return [create(LockedTaskSchema, { id: x.task.id, key: x.task.key, title: x.task.title, statusName: st?.name ?? '', statusType: st?.type ?? BoardStatusType.UNSPECIFIED, statusColor: st?.color ?? 0, statusIcon: st?.icon ?? '' })];
     });
+    const m = this.mentionsOf(t, sees);
+    for (const x of m.tasks) if (!related.includes(x) && x.task.id !== t.task.parentId) related.push(x);
     const parent = t.task.parentId ? this.tasks.get(t.task.parentId) : undefined;
     const room = this.host.state.rooms.get(t.task.roomId);
     const out = this.taskOut(t, userId, true);
@@ -1881,10 +1885,60 @@ export class BoardsMock {
       subtasks: subtasks.map((x) => this.taskOut(x, userId, false)),
       related: related.map((x) => this.taskOut(x, userId, false)),
       lockedRelated,
+      mentions: m.mentions,
       ...(parent ? { parent: this.taskOut(parent, userId, false) } : {}),
       ...(room ? { room: clone(RoomSchema, room) } : {}),
       board: this.boardOut(b, userId),
     };
+  }
+
+  /** A task of `ws` by key («DEV-12», any case). */
+  private taskOfKey(ws: string, key: string): TaskRec | undefined {
+    const k = key.toUpperCase();
+    return [...this.tasks.values()].find((x) => x.task.workspaceId === ws && x.task.key === k);
+  }
+
+  /**
+   * CBF-311, ADR-0194: the «Упоминания» of task t as the server derives them — keys in any task's
+   * description or comments of the workspace, both directions, a pair once, none where a manual
+   * relation is; only pairs whose other task `sees`. (The server also requires the text's
+   * author to have seen the target when saving; the mock has no such history.)
+   */
+  private mentionsOf(t: TaskRec, sees: (x: TaskRec) => boolean): { mentions: TaskRelation[]; tasks: TaskRec[] } {
+    const ws = t.task.workspaceId;
+    const texts = (x: TaskRec): string[] => [x.task.description, ...(this.host.state.messages.get(x.task.roomId) ?? []).map((msg) => msg.content)];
+    const pairs: Array<[TaskRec, TaskRec]> = [];
+    for (const x of this.tasks.values()) {
+      if (x.task.workspaceId !== ws) continue;
+      const targets = new Set<TaskRec>();
+      for (const text of texts(x)) {
+        for (const k of mentionKeys(text, [])) {
+          const y = this.taskOfKey(ws, k);
+          if (y && y !== x) targets.add(y);
+        }
+      }
+      for (const y of targets) if (x === t || y === t) pairs.push([x, y]);
+    }
+    const manual = new Set(t.task.relations.map((r) => (r.taskId === t.task.id ? r.relatedId : r.taskId)));
+    const mentions: TaskRelation[] = [];
+    const tasks: TaskRec[] = [];
+    for (const [x, y] of pairs) {
+      const other = x === t ? y : x;
+      if (manual.has(other.task.id) || !sees(other)) continue;
+      mentions.push(create(TaskRelationSchema, { taskId: x.task.id, relatedId: y.task.id, kind: TaskRelationKind.MENTIONS }));
+      if (!tasks.includes(other)) tasks.push(other);
+    }
+    return { mentions, tasks };
+  }
+
+  /** GET /tasks/{id}/keys (CBF-311): the keys of the task's workspace the caller sees. */
+  resolveKeys(id: string, userId: string, keys: readonly string[]): Array<{ key: string; id: string; boardId: string; title: string }> {
+    const { t } = this.taskFor(id, userId);
+    return keys.flatMap((k) => {
+      const x = this.taskOfKey(t.task.workspaceId, k);
+      if (!x || this.perms(this.boards.get(x.task.boardId)?.board ?? create(BoardSchema), userId) === 0n) return [];
+      return [{ key: x.task.key, id: x.task.id, boardId: x.task.boardId, title: x.task.title }];
+    });
   }
 
   byKey(key: string, userId: string): string {

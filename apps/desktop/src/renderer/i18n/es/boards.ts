@@ -515,6 +515,7 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.rel.duplicates': 'Duplicado',
   'boards.rel.noAccess': 'Sin acceso',
   'boards.rel.lockedTask': 'Tarea sin acceso',
+  'boards.rel.mentions': 'Menciones',
   'boards.relTitles.card': 'Relaciones',
   'boards.relTitles.label': 'Mostrar los títulos de las tareas de este tablero en relaciones a quien no tiene acceso',
   'boards.relTitles.hint': 'Solo clave, título y estado: sin descripción ni nada más. Apagado: las relaciones muestran solo «Tarea sin acceso».',

@@ -6,7 +6,7 @@
  * links, emoji, pictures and document chips sit where they sit while editing. No editor is mounted
  * in read mode (task panels and lists stay light); only the doc → React mapping is here.
  */
-import { memo, useMemo, type ReactNode } from 'react';
+import { Fragment, memo, useMemo, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import type { PmMark, PmNode } from '@calaba/wiki-doc/markdown';
 import { CodeBlock } from '../../lib/markdown/CodeBlock';
@@ -20,6 +20,7 @@ import { pageLinkLabel } from '../wiki/editor/types';
 import '../wiki/editor/prose.css';
 import '../wiki/editor/wiki.css';
 import { descriptionToDoc } from './descriptionDoc';
+import { splitTaskKeys, type TaskKeyRenderer } from '../../lib/boards/taskKeys';
 import { useDocPageView } from './descriptionPages';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -65,9 +66,17 @@ const DescriptionPageChip = memo(function DescriptionPageChip({ workspaceId, pag
   );
 });
 
-function marked(n: PmNode, k: string): ReactNode {
-  let out: ReactNode = n.text ?? '';
+/** Plain text with its task keys drawn by `keys` (CBF-311): never in code or a link. */
+function keyed(text: string, keys: TaskKeyRenderer | undefined, k: string): ReactNode {
+  if (!keys) return text;
+  const runs = splitTaskKeys(text);
+  if (runs.length === 1 && typeof runs[0] === 'string') return text;
+  return runs.map((r, j) => (typeof r === 'string' ? r : keys(r.raw, r.key, `${k}k${j}`)));
+}
+
+function marked(n: PmNode, k: string, keys: TaskKeyRenderer | undefined): ReactNode {
   const marks: readonly PmMark[] = n.marks ?? [];
+  let out: ReactNode = marks.some((m) => m.type === 'code' || m.type === 'link') ? (n.text ?? '') : keyed(n.text ?? '', keys, k);
   // Same nesting as the editor: code innermost, link outermost.
   for (const type of ['code', 'strike', 'italic', 'bold', 'link']) {
     const m = marks.find((x) => x.type === type);
@@ -98,10 +107,10 @@ function marked(n: PmNode, k: string): ReactNode {
   return <span key={k} style={{ display: 'contents' }}>{out}</span>;
 }
 
-function inline(nodes: readonly PmNode[] | undefined, ws: string, k: string): ReactNode[] {
+function inline(nodes: readonly PmNode[] | undefined, ws: string, k: string, keys?: TaskKeyRenderer): ReactNode[] {
   return (nodes ?? []).map((n, i) => {
     const key = `${k}.${i}`;
-    if (n.type === 'text') return n.marks?.length ? marked(n, key) : (n.text ?? '');
+    if (n.type === 'text') return n.marks?.length ? marked(n, key, keys) : keys ? <Fragment key={key}>{keyed(n.text ?? '', keys, key)}</Fragment> : (n.text ?? '');
     if (n.type === 'hardBreak') return <br key={key} />;
     if (n.type === 'mention') {
       const id = str(n.attrs?.['id']);
@@ -113,13 +122,14 @@ function inline(nodes: readonly PmNode[] | undefined, ws: string, k: string): Re
     }
     const pageId = n.type === 'wikiPageLink' ? str(n.attrs?.['pageId']) : '';
     if (pageId) return <DescriptionPageChip key={key} workspaceId={ws} pageId={pageId} />;
-    return inline(n.content, ws, key);
+    return inline(n.content, ws, key, keys);
   });
 }
 
 interface Ctx {
   ws: string;
   image: DescriptionImageRenderer;
+  keys: TaskKeyRenderer | undefined;
 }
 
 function blocks(nodes: readonly PmNode[] | undefined, c: Ctx, k: string): ReactNode[] {
@@ -130,10 +140,10 @@ function block(n: PmNode, c: Ctx, k: string): ReactNode {
   switch (n.type) {
     case 'paragraph':
       // An empty paragraph keeps its line like the editor's trailing break does (the blank lines the user typed).
-      return <p key={k}>{n.content?.length ? inline(n.content, c.ws, k) : <br />}</p>;
+      return <p key={k}>{n.content?.length ? inline(n.content, c.ws, k, c.keys) : <br />}</p>;
     case 'heading': {
       const H = `h${Math.min(3, Math.max(1, Number(n.attrs?.['level']) || 1))}` as 'h1' | 'h2' | 'h3';
-      return <H key={k}>{inline(n.content, c.ws, k)}</H>;
+      return <H key={k}>{inline(n.content, c.ws, k, c.keys)}</H>;
     }
     case 'bulletList':
       return <ul key={k}>{blocks(n.content, c, k)}</ul>;
@@ -201,12 +211,13 @@ function block(n: PmNode, c: Ctx, k: string): ReactNode {
   }
 }
 
-export const DescriptionView = memo(function DescriptionView({ workspaceId, description, image }: { workspaceId: string; description: string; image: DescriptionImageRenderer }): ReactNode {
+/** `taskKeys`: task keys in the text are links (a task's own description, CBF-311); a stable function. */
+export const DescriptionView = memo(function DescriptionView({ workspaceId, description, image, taskKeys }: { workspaceId: string; description: string; image: DescriptionImageRenderer; taskKeys?: TaskKeyRenderer | undefined }): ReactNode {
   const doc = useMemo(() => descriptionToDoc(description, (id) => memberName(workspaceId, id)), [description, workspaceId]);
   return (
     <div className="wiki-editor" data-compact>
       <div className="wiki-prose" style={{ whiteSpace: 'pre-wrap' }}>
-        {blocks(doc.content, { ws: workspaceId, image }, 'b')}
+        {blocks(doc.content, { ws: workspaceId, image, keys: taskKeys }, 'b')}
       </div>
     </div>
   );

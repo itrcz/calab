@@ -69,6 +69,7 @@ import {
   TaskStatusSpansResponseSchema,
   TaskResponseSchema,
   TaskMentionAccessResponseSchema,
+  TaskKeysResponseSchema,
   UpdateBoardLabelRequestSchema,
   UpdateBoardMilestoneRequestSchema,
   UpdateBoardRequestSchema,
@@ -297,6 +298,9 @@ export const boardsApi = {
     /** ADR-0076 §5: which of the members see the board / would get only this card if @mentioned (any viewer of the task). */
     mentionAccess: (taskId: string, userIds: string[]) =>
       call('GET', `/api/tasks/${taskId}/mention-access${qs({ user_ids: userIds.join(',') })}`, TaskMentionAccessResponseSchema),
+    /** CBF-311, ADR-0194: the task keys of this task's texts I may open (others are absent); ≤ 50. */
+    keys: (taskId: string, keys: readonly string[]) =>
+      call('GET', `/api/tasks/${taskId}/keys${qs({ keys: keys.join(',') })}`, TaskKeysResponseSchema),
     /** muted false = subscribed with notifications, true = «Отписаться». */
     setSubscription: (taskId: string, muted: boolean) =>
       call('PUT', `/api/tasks/${taskId}/subscription`, TaskResponseSchema, body(SetTaskSubscriptionRequestSchema, { muted })),

@@ -513,6 +513,7 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.rel.duplicates': 'Duplizieren',
   'boards.rel.noAccess': 'Kein Zugriff',
   'boards.rel.lockedTask': 'Aufgabe ohne Zugriff',
+  'boards.rel.mentions': 'Erwähnungen',
   'boards.relTitles.card': 'Verknüpfungen',
   'boards.relTitles.label': 'Titel der Aufgaben dieses Boards in Verknüpfungen auch ohne Zugriff zeigen',
   'boards.relTitles.hint': 'Nur Schlüssel, Titel und Status — keine Beschreibung oder Sonstiges. Aus: Verknüpfungen zeigen nur «Aufgabe ohne Zugriff».',

@@ -109,6 +109,11 @@ export interface TaskDetail {
   locked: Readonly<Record<string, LockedTask>>;
   /** The relation sides the last full answer resolved (in `related`, in `locked` or hidden), joined by ",". */
   resolved: string;
+  /**
+   * «Упоминания» (CBF-311, ADR-0194): the other tasks of mention relations I see, joined by ","
+   * (a primitive for selectors); only the full answer carries them.
+   */
+  mentions: string;
   parentId: string;
   roomId: string;
   loaded: boolean;
@@ -645,6 +650,7 @@ function applyTaskResponse(r: TaskResponse, full = false): void {
     // Only the full answer (GET) carries them; another keeps what it had.
     locked: full || !prev ? Object.fromEntries(r.lockedRelated.map((x) => [x.id, x])) : prev.locked,
     resolved: full || !prev ? task.relations.map((x) => (x.taskId === task.id ? x.relatedId : x.taskId)).join(',') : prev.resolved,
+    mentions: full || !prev ? [...new Set(r.mentions.map((x) => (x.taskId === task.id ? x.relatedId : x.taskId)))].join(',') : prev.mentions,
     parentId: task.parentId,
     roomId: r.room?.id ?? prev?.roomId ?? task.roomId,
     loaded: prev?.loaded || !!r.room,

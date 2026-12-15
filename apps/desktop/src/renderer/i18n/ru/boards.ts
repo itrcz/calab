@@ -522,6 +522,7 @@ export const ruBoards = {
   'boards.rel.duplicates': 'Дубликат',
   'boards.rel.noAccess': 'Нет доступа',
   'boards.rel.lockedTask': 'Задача без доступа',
+  'boards.rel.mentions': 'Упоминания',
   'boards.relTitles.card': 'Связи',
   'boards.relTitles.label': 'Показывать название задач этой доски в связях тем, у кого нет доступа',
   'boards.relTitles.hint': 'Ключ, название и статус — без описания и остального. Выключено — в связях видно только «Задача без доступа».',

@@ -9,6 +9,7 @@ import { thumbnailPath } from '../../lib/api/endpoints';
 import { THUMB_LARGE, thumbWidthPath, wantsLargeThumb } from '../../lib/thumbs';
 import { fmt, toDate, useTimeFormat } from '../../lib/format';
 import { Markdown } from '../../lib/markdown/Markdown';
+import type { TaskKeyRenderer } from '../../lib/boards/taskKeys';
 import { hasTable } from '../../lib/markdown/table';
 import { RichBody } from './RichBody';
 import { firstLink, isEmojiOnly, parseMarkdown } from '../../lib/markdown/parse';
@@ -139,6 +140,8 @@ export const isImage = (f: FileMeta): boolean => isImageAttachment(f);
 export interface RowProps {
   /** No web (OpenGraph) previews for this feed's links: task comments (CBF-238). Our own cards stay. */
   noPreview?: boolean;
+  /** Task keys in the text are links (task comments, CBF-311); a stable function per task. */
+  taskKeys?: TaskKeyRenderer | undefined;
   c: ChatMessage;
   meta: RowMeta;
   own: boolean;
@@ -149,7 +152,7 @@ export interface RowProps {
 }
 
 /** One feed row: optional date / «new» pills, avatar column (others), the bubble. */
-export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, roomId, perms, highlighted, noPreview }: RowProps): ReactNode {
+export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, roomId, perms, highlighted, noPreview, taskKeys }: RowProps): ReactNode {
   // Memo row: re-render on a language / clock format switch too (ADR-0022, docs/09 #73).
   useLocale();
   useTimeFormat();
@@ -221,7 +224,7 @@ export const MessageRow = memo(function MessageRow({ c, meta, own, workspaceId, 
             className={cx(!!m.inlineKeyboard?.rows.length && !m.forward && c.status === 'sent' && 'mobile:self-start')}
           />
         ) : null}
-        <Bubble c={c} meta={meta} own={own} name={name} workspaceId={workspaceId} roomId={roomId} perms={perms} noPreview={noPreview} />
+        <Bubble c={c} meta={meta} own={own} name={name} workspaceId={workspaceId} roomId={roomId} perms={perms} noPreview={noPreview} taskKeys={taskKeys} />
         {swiping ? <ReplySwipeIcon icon={swipeIcon} /> : null}
       </div>
       {threadsOn && !scope && sent ? <ThreadLine m={m} own={own} workspaceId={workspaceId} roomId={roomId} /> : null}
@@ -508,8 +511,10 @@ function Bubble({
   roomId,
   perms,
   noPreview,
+  taskKeys,
 }: {
   noPreview?: boolean | undefined;
+  taskKeys?: TaskKeyRenderer | undefined;
   c: ChatMessage;
   meta: RowMeta;
   own: boolean;
@@ -659,7 +664,7 @@ function Bubble({
         {uploads.length ? <Uploads uploads={uploads} /> : null}
         {hasText ? (
           <div className={cx(BUBBLE_TEXT, fwd ? 'pt-0.5' : 'pt-1.5')}>
-            {tabled ? <RichBody workspaceId={workspaceId} text={m.content} /> : <Markdown text={shown} mention={mention} highlight={highlight} />}
+            {tabled ? <RichBody workspaceId={workspaceId} text={m.content} /> : <Markdown text={shown} mention={mention} highlight={highlight} taskKeys={taskKeys} />}
             {!link && !files.length && !m.reactions.length ? (
               // Reserve room for the time on the last line (it is drawn absolutely, Telegram-style).
               <span className="invisible ml-2 inline-flex select-none" aria-hidden>

@@ -96,6 +96,7 @@ import {
   TaskFilterSchema,
   TaskApprovalRequestSchema,
   TaskResponseSchema,
+  TaskKeysResponseSchema,
   TaskSchema,
   UpdateBoardLabelRequestSchema,
   UpdateBoardMilestoneRequestSchema,
@@ -9781,7 +9782,7 @@ class MockImpl {
         return t ? { task: b().taskOut(t, me, true) } : {};
       }
       const g = b().getTask(id, me);
-      return { task: g.task, subtasks: g.subtasks, related: g.related, lockedRelated: g.lockedRelated, ...(g.parent ? { parent: g.parent } : {}), ...(g.room ? { room: this.roomOut(g.room) } : {}), board: g.board };
+      return { task: g.task, subtasks: g.subtasks, related: g.related, lockedRelated: g.lockedRelated, mentions: g.mentions, ...(g.parent ? { parent: g.parent } : {}), ...(g.room ? { room: this.roomOut(g.room) } : {}), board: g.board };
     };
     const filterOf = (c: Ctx): TaskFilter | undefined => {
       const raw = q(c, 'filter');
@@ -10108,6 +10109,11 @@ class MockImpl {
     this.boardRoute('POST', '/api/tasks/:id/approval', (c, me) => {
       const r = parseBody(c, TaskApprovalRequestSchema);
       sendMsg(c.res, 200, TaskResponseSchema, taskRes(b().vote(c.params[0] ?? '', me, r.decision, r.comment).task.id, me));
+    });
+    // CBF-311, ADR-0194: the task keys of a task's texts the caller may open.
+    this.boardRoute('GET', '/api/tasks/:id/keys', (c, me) => {
+      const keys = q(c, 'keys').split(',').map((k) => k.trim().toUpperCase()).filter(Boolean);
+      sendMsg(c.res, 200, TaskKeysResponseSchema, { tasks: b().resolveKeys(c.params[0] ?? '', me, keys) });
     });
     this.boardRoute('PUT', '/api/tasks/:id/relations', (c, me) => {
       const r = parseBody(c, SetTaskRelationRequestSchema);

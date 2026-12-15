@@ -67,7 +67,7 @@ import { boardsApi } from '../../services/boardsApi';
 import { taskMilestonesOf, useBoards, workspaceBoards } from '../../stores/boards';
 import { milestoneState } from '../../lib/boards/milestones';
 import { useBoardsUi } from '../../stores/boardsUi';
-import { EMPTY_ROOM_MESSAGES, useMessages } from '../../stores/messages';
+import { EMPTY_ROOM_MESSAGES, useMessages, type RoomMessages } from '../../stores/messages';
 import { useRooms } from '../../stores/rooms';
 import { myUserId, useSession } from '../../stores/session';
 import { toast } from '../../stores/toasts';
@@ -92,6 +92,9 @@ import { ProjectProp, openProjectFrom } from './ProjectProp';
 import { AttachmentTile } from './AttachmentTile';
 import { SectionHeading } from './SectionHeading';
 import { DescriptionView } from './DescriptionView';
+import { taskKeyRenderer } from './TaskKeyLink';
+import { mentionKeys } from '../../lib/boards/taskKeys';
+import { linkOrigins } from '../../services/links';
 import { descriptionToDoc, docToDescription } from './descriptionDoc';
 import { RichDescription } from './RichDescription';
 import { preloadWikiEditor, type UploadedImage, type WikiEditorApi } from '../wiki/editor';
@@ -703,6 +706,7 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
     [],
   );
   const image = useCallback((id: string, name: string) => <DescriptionImage id={id} name={name} list={task.attachments} />, [task.attachments]);
+  const keys = useMemo(() => taskKeyRenderer(task.id, task.workspaceId, false), [task.id, task.workspaceId]);
   const view = (
     <div
       role={canEdit && !editing ? 'button' : undefined}
@@ -714,7 +718,7 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
       className={cx('selectable min-h-8 rounded-[var(--radius-row)] text-body', canEdit && 'cursor-text hover:bg-[color-mix(in_srgb,var(--color-fill)_40%,transparent)]', !task.description && 'text-faint')}
       data-testid="task-description"
     >
-      {task.description ? <DescriptionView workspaceId={task.workspaceId} description={task.description} image={image} /> : canEdit ? t('boards.descriptionPlaceholder') : t('boards.noDescription')}
+      {task.description ? <DescriptionView workspaceId={task.workspaceId} description={task.description} image={image} taskKeys={keys} /> : canEdit ? t('boards.descriptionPlaceholder') : t('boards.noDescription')}
     </div>
   );
   return (
@@ -1367,13 +1371,14 @@ export const SubtaskOfLine = memo(function SubtaskOfLine({ task }: { task: Task 
   );
 });
 
-function TaskLine({ id }: { id: string }): ReactNode {
+/** `quiet`: a derived row («Упоминания», ADR-0194) — lower and muted, so it does not compete with the manual links. */
+function TaskLine({ id, quiet = false }: { id: string; quiet?: boolean }): ReactNode {
   const x = useBoards((s) => s.tasks[id]);
   const status = useBoards((s) => (x ? s.boards[x.boardId]?.statuses.find((st) => st.id === x.statusId) : undefined));
   const aux = useTaskAux(x?.key);
   if (!x) return null;
   return (
-    <button type="button" onClick={() => useBoardsUi.getState().openTask(id)} {...aux} className="flex h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover" data-testid="task-line">
+    <button type="button" onClick={() => useBoardsUi.getState().openTask(id)} {...aux} className={cx('flex w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover', quiet ? 'h-7 text-muted hover:text-fg' : 'h-8')} data-testid="task-line">
       <StatusIcon type={status?.type ?? BoardStatusType.UNSPECIFIED} color={status?.color ?? 0} icon={status?.icon} />
       <span className="shrink-0 text-caption tabular-nums text-muted">{x.key}</span>
       <span className={cx('min-w-0 flex-1 truncate', doneType(status?.type) && 'text-muted line-through')}>{x.title}</span>
@@ -1683,6 +1688,39 @@ const LockedLine = memo(function LockedLine({ stub }: { stub: LockedTask | undef
   );
 });
 
+/**
+ * Keeps «Упоминания» current (ADR-0194): the server derives them when a text is saved, so when the
+ * keys of the description or of the loaded comments change (mine or someone's, live) the full
+ * task is asked again — once, shortly after. A leaf: the room's updates re-render nothing else.
+ */
+const MentionRefresh = memo(function MentionRefresh({ taskId, description }: { taskId: string; description: string }): ReactNode {
+  const roomId = useTaskDetails((s) => s.byTask[taskId]?.roomId ?? '');
+  const loaded = useTaskDetails((s) => !!s.byTask[taskId]?.loaded);
+  const items = useMessages((s) => (roomId ? s.rooms[roomId]?.items : undefined));
+  const ready = useMessages((s) => {
+    const r: RoomMessages | undefined = roomId ? s.rooms[roomId] : undefined;
+    return r ? r.loaded && !r.loading : false;
+  });
+  const print = useMemo(() => {
+    const origins = linkOrigins();
+    const keys = new Set(mentionKeys(description, origins));
+    for (const c of items ?? []) if (c.status === 'sent') for (const k of mentionKeys(c.msg.content, origins)) keys.add(k);
+    return [...keys].sort().join(',');
+  }, [description, items]);
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!loaded || !ready) return undefined;
+    if (seen.current === null || seen.current === print) {
+      seen.current = print;
+      return undefined;
+    }
+    seen.current = print;
+    const id = window.setTimeout(() => void loadTask(taskId), 800);
+    return () => window.clearTimeout(id);
+  }, [print, loaded, ready, taskId]);
+  return null;
+});
+
 export function Relations({ task, canEdit }: { task: Task; ids: string[]; canEdit: boolean }): ReactNode {
   const [kind, setKind] = useState<TaskRelationKind | null>(null);
   const { choices, loading, onInput } = useLinkChoices(task, kind !== null);
@@ -1705,9 +1743,18 @@ export function Relations({ task, canEdit }: { task: Task; ids: string[]; canEdi
     for (const o of fresh) askedStubs.add(`${task.id}:${o}`);
     void loadTask(task.id);
   }, [bare, task.id]);
-  const any = task.relations.length > 0;
+  // «Упоминания» (CBF-311, ADR-0194): derived from the texts, read-only here; a manual relation
+  // of the same pair (one just added) wins, like on the server.
+  const mentionsKey = useTaskDetails((s) => s.byTask[task.id]?.mentions ?? '');
+  const mentioned = useMemo(() => {
+    if (!mentionsKey) return [];
+    const manual = new Set(task.relations.map((r) => (r.taskId === task.id ? r.relatedId : r.taskId)));
+    return mentionsKey.split(',').filter((id) => !manual.has(id));
+  }, [mentionsKey, task.relations, task.id]);
+  const any = task.relations.length > 0 || mentioned.length > 0;
   return (
     <section className="flex flex-col gap-0.5" aria-label={t('boards.relations')} data-testid="task-relations">
+      <MentionRefresh taskId={task.id} description={task.description} />
       {any ? <h3 className="pb-1 text-caption font-semibold text-muted">{t('boards.relations')}</h3> : null}
       {REL_GROUPS.map((g) =>
         groups[g.key].length ? (
@@ -1735,6 +1782,14 @@ export function Relations({ task, canEdit }: { task: Task; ids: string[]; canEdi
           </div>
         ) : null,
       )}
+      {mentioned.length ? (
+        <div className="flex flex-col" data-testid="task-mentions">
+          <span className="px-2 text-micro font-semibold uppercase tracking-[0.04em] text-faint">{t('boards.rel.mentions')}</span>
+          {mentioned.map((id) => (
+            <TaskLine key={id} id={id} quiet />
+          ))}
+        </div>
+      ) : null}
       {canEdit ? (
         <Dropdown.Root modal={false}>
           <Dropdown.Trigger asChild>
@@ -1920,6 +1975,7 @@ function TaskComments({ task, roomId, commentsOff }: { task: Task; roomId: strin
   }, [state.items, me, cache, order, flipCache]);
   const items = useMemo(() => orderComments(state.items, order), [state.items, order]);
   const highlight = useChatView((s) => s.highlight);
+  const taskKeys = useMemo(() => taskKeyRenderer(task.id, task.workspaceId, true), [task.id, task.workspaceId]);
   // Older comments load at the far end of the list: above oldest-first, below newest-first.
   const older = state.hasMoreBefore ? (
     <button type="button" onClick={() => void loadOlder(roomId)} className={cx('mx-5 h-7 self-start rounded-full px-2.5 text-caption text-accent-text hover:bg-hover', order === 'newest' ? 'mt-2' : 'mb-2')} data-testid="activity-older">
@@ -1936,7 +1992,7 @@ function TaskComments({ task, roomId, commentsOff }: { task: Task; roomId: strin
           return c.msg.kind === MessageKind.SYSTEM ? (
             <SystemRow key={c.key} c={c} meta={meta} workspaceId={task.workspaceId} perms={roomPerms} highlighted={highlight === c.key} />
           ) : (
-            <MessageRow key={c.key} c={c} meta={meta} own={c.msg.authorId === me} workspaceId={task.workspaceId} roomId={roomId} perms={roomPerms} highlighted={highlight === c.key} noPreview />
+            <MessageRow key={c.key} c={c} meta={meta} own={c.msg.authorId === me} workspaceId={task.workspaceId} roomId={roomId} perms={roomPerms} highlighted={highlight === c.key} noPreview taskKeys={taskKeys} />
           );
         })}
         {state.items.length === 0 && !state.loading ? (

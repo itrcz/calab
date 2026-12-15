@@ -6294,6 +6294,27 @@ test('boards-task-comments', async ({ open, win, mock, shot }) => {
   await expect(win.getByTestId('read-by-popover').getByTestId('read-by-row')).toHaveCount(1);
   await checkpoint(shot, 'boards-task-comment-read-by', { axe: false }); // axe: the truncated assignee chips of the panel behind (label-content-name-mismatch, pre-existing on the branch base)
   await win.keyboard.press('Escape');
+  // CBF-311, ADR-0194: task keys in a comment and in the description are links (any case; the key
+  // in code and ZZZ-9 — no such task — stay text); the tasks they mention are listed under
+  // «Упоминания», quieter than the manual links — CAL-4 is not, CAL-3 already blocks it.
+  if (cal3) {
+    mock.injectMessage({ roomId: cal3.task.roomId, authorId: IDS.users.boris, content: 'Зависит от cal-1 и CAL-2, не путать с `CAL-4` и ZZZ-9' });
+    mock.boards.updateAs(IDS.users.boris, cal3.task.id, { description: 'Сначала CAL-4, потом пост MKT-1.' });
+  }
+  const keyed = panel.locator('[data-message-id]').filter({ hasText: 'Зависит от' });
+  await expect(keyed.getByTestId('task-key-link')).toHaveCount(2);
+  await expect(keyed.getByTestId('task-key-link').first()).toHaveText('cal-1');
+  await expect(panel.getByTestId('task-description').getByTestId('task-key-link')).toHaveCount(2);
+  const mentioned = panel.getByTestId('task-mentions').getByTestId('task-line');
+  await expect(mentioned).toHaveCount(3);
+  await expect(mentioned.filter({ hasText: 'CAL-4' })).toHaveCount(0);
+  await keyed.scrollIntoViewIfNeeded();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-task-comment-task-keys', { axe: false }); // axe: the truncated assignee chips of the panel behind (label-content-name-mismatch, pre-existing on the branch base)
+  await panel.getByTestId('task-description').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await checkpoint(shot, 'boards-task-key-description', { axe: false }); // axe: as above
+  await panel.getByTestId('task-mentions').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await checkpoint(shot, 'boards-task-key-mentions', { axe: false }); // axe: as above
   // #87: another task whose comments span several days: the same pills as in the chat.
   await win.getByTestId('boards-list').getByTestId('board-row').first().click(); // the board again: the panel closes
   await expect(panel).toHaveCount(0);
