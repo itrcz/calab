@@ -375,5 +375,6 @@ export const deCalendar: DictShape<typeof ruCalendar> = {
   'ext.deleteRefused': "Der Kalender hat das Löschen dieses Ereignisses nicht erlaubt – löschen Sie es direkt im Kalender",
   'ext.rsvpRefused': "Der Kalender hat die Antwort auf dieses Ereignis nicht angenommen – antworten Sie direkt im Kalender",
   'cal.fromMessage': 'Meeting planen',
+  'cal.fromFragment': 'Meeting zur Auswahl planen',
   'cal.fromMessage.title': 'Termin: {title}',
 };

@@ -47,6 +47,7 @@ import { createHoverIntent, placeActionBar } from './hoverIntent';
 import { previewPartsOf, useMentionLabel } from './mentionText';
 import { PreviewRuns } from './PreviewRuns';
 import { MessageMenu } from './MessageMenu';
+import { MD_ROOT_ATTR, menuFragment, notePress } from './menuSelection';
 import { MemberContextMenu } from '../people/MemberContextMenu';
 import { openProfile } from '../people/actions';
 import { ProfileTarget } from '../../components/ProfileTarget';
@@ -555,13 +556,28 @@ function Bubble({
     pressedImage.current = e.target instanceof Element ? (e.target.closest('[data-drag-file]')?.getAttribute('data-drag-file') ?? null) : null;
   }, []);
   const [menuImageId, setMenuImageId] = useState<string | null>(null);
+  // «…из фрагмента» (CBF-312 stage 2): the selection inside this message, read once as the menu
+  // opens (menuSelection.ts) — the press remembers it before a right click can change it.
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const [fragment, setFragment] = useState('');
+  const onPress = useCallback(
+    (e: SyntheticEvent) => {
+      markPressedImage(e);
+      notePress();
+    },
+    [markPressedImage],
+  );
   const setBarMenu = bar.setMenu;
+  const content = m.content;
   const onMenuOpenChange = useCallback(
     (open: boolean) => {
-      if (open) setMenuImageId(pressedImage.current);
+      if (open) {
+        setMenuImageId(pressedImage.current);
+        setFragment(bubbleRef.current ? menuFragment(bubbleRef.current, content) : '');
+      }
       setBarMenu(open);
     },
-    [setBarMenu],
+    [setBarMenu, content],
   );
   const menuImage = images.find((f) => f.id === menuImageId) ?? (images.length === 1 ? images[0] : undefined);
   // Videos are full-bleed boxes like images; audio players and other files are rows (docs/08 «Медиа в чате»).
@@ -663,7 +679,7 @@ function Bubble({
         ) : null}
         {uploads.length ? <Uploads uploads={uploads} /> : null}
         {hasText ? (
-          <div className={cx(BUBBLE_TEXT, fwd ? 'pt-0.5' : 'pt-1.5')}>
+          <div className={cx(BUBBLE_TEXT, fwd ? 'pt-0.5' : 'pt-1.5')} {...(tabled ? {} : MD_ROOT_ATTR)}>
             {tabled ? <RichBody workspaceId={workspaceId} text={m.content} /> : <Markdown text={shown} mention={mention} highlight={highlight} taskKeys={taskKeys} />}
             {!link && !files.length && !m.reactions.length ? (
               // Reserve room for the time on the last line (it is drawn absolutely, Telegram-style).
@@ -718,8 +734,9 @@ function Bubble({
           tabIndex={bar.enabled ? 0 : undefined}
           role={bar.enabled ? 'article' : undefined}
           aria-label={bar.enabled ? `${name}, ${fmt.time(toDate(m.createdAt))}` : undefined}
+          ref={bubbleRef}
           {...bar.handlers}
-          onPointerDownCapture={markPressedImage}
+          onPointerDownCapture={onPress}
           onContextMenuCapture={markPressedImage}
         >
           {body}
@@ -733,7 +750,7 @@ function Bubble({
           ) : null}
         </div>
       </ContextMenu.Trigger>
-      <MessageMenu c={c} own={own} roomId={roomId} workspaceId={workspaceId} perms={perms} image={menuImage} />
+      <MessageMenu c={c} own={own} roomId={roomId} workspaceId={workspaceId} perms={perms} image={menuImage} fragment={fragment} />
     </ContextMenu.Root>
   );
 }

@@ -193,6 +193,7 @@ export const zhBoards: DictShape<typeof ruBoards> = {
 'boards.view.timeline': '时间线',
 'boards.view.calendar': '日历',
   'boards.fromMessage': '创建任务',
+  'boards.fromFragment': '用所选内容创建任务',
   'boards.fromMessage.link': '消息',
   'boards.fromMessage.linkFiles': '带附件的消息',
   'boards.fromMessage.untitled': '来自 {name} 的消息',

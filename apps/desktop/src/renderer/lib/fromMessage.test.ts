@@ -3,6 +3,7 @@ import {
   EVENT_DESCRIPTION_MAX,
   TASK_DESCRIPTION_MAX,
   fromMessageActions,
+  fromMessageLabels,
   meetingDescriptionFromMessage,
   taskDraftFromMessage,
   titleFromMessage,
@@ -52,6 +53,13 @@ describe('taskDraftFromMessage', () => {
     expect(d.title).toBe('два');
     expect(d.description).toBe(`два\n\nАнна, 15 дек. 2026, 14:30 · [Сообщение](${LINK})`);
   });
+  it('a formatted fragment keeps its markup; the title is its first line as plain text', () => {
+    const part = '- [макет](https://figma.test/x) к **пятнице**\n- `make gen`';
+    const d = taskDraftFromMessage(src(`План:\n${part}\n- третье`), L, part);
+    expect(d.title).toBe('макет к пятнице');
+    expect(d.description).toBe(`${part}\n\nАнна, 15 дек. 2026, 14:30 · [Сообщение](${LINK})`);
+    expect(d.description).not.toContain('третье');
+  });
   it('a long text is cut so the description fits the limit with its link', () => {
     const d = taskDraftFromMessage(src('б'.repeat(TASK_DESCRIPTION_MAX + 50)), L);
     expect(d.description.length).toBeLessThanOrEqual(TASK_DESCRIPTION_MAX);
@@ -63,6 +71,9 @@ describe('taskDraftFromMessage', () => {
 describe('meetingDescriptionFromMessage', () => {
   it('quotes every line and ends with the link', () => {
     expect(meetingDescriptionFromMessage(src('созвон?\n\nзавтра'), L)).toBe(`> созвон?\n>\n> завтра\n\nАнна, 15 дек. 2026, 14:30 · [Сообщение](${LINK})`);
+  });
+  it('a fragment: only it is quoted', () => {
+    expect(meetingDescriptionFromMessage(src('один\nдва\nтри'), L, 'два\nтри')).toBe(`> два\n> три\n\nАнна, 15 дек. 2026, 14:30 · [Сообщение](${LINK})`);
   });
   it('fits the event limit', () => {
     expect(meetingDescriptionFromMessage(src('в'.repeat(9000)), L).length).toBeLessThanOrEqual(EVENT_DESCRIPTION_MAX);
@@ -89,5 +100,12 @@ describe('fromMessageActions', () => {
   it('a meeting needs the calendar and an invitable author (not a bot or a guest)', () => {
     expect(fromMessageActions({ ...base, canCreateEvent: false }).meeting).toBe(false);
     expect(fromMessageActions({ ...base, authorInvitable: false }).meeting).toBe(false);
+  });
+});
+
+describe('fromMessageLabels', () => {
+  it('the «…фрагмента» pair only with a fragment', () => {
+    expect(fromMessageLabels(false)).toEqual({ task: 'boards.fromMessage', meeting: 'cal.fromMessage' });
+    expect(fromMessageLabels(true)).toEqual({ task: 'boards.fromFragment', meeting: 'cal.fromFragment' });
   });
 });

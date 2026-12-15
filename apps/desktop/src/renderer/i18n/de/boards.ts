@@ -193,6 +193,7 @@ export const deBoards: DictShape<typeof ruBoards> = {
 'boards.view.timeline': 'Zeitleiste',
 'boards.view.calendar': 'Kalender',
   'boards.fromMessage': 'Aufgabe erstellen',
+  'boards.fromFragment': 'Aufgabe aus Auswahl erstellen',
   'boards.fromMessage.link': 'Nachricht',
   'boards.fromMessage.linkFiles': 'Nachricht mit Anhängen',
   'boards.fromMessage.untitled': 'Nachricht von {name}',

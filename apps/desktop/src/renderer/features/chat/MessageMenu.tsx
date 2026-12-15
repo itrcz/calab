@@ -14,6 +14,7 @@ import { openForward } from '../../services/forward';
 import { platform } from '../../platform';
 import { useRooms } from '../../stores/rooms';
 import { createTaskFromMessage, messageMenuActions, scheduleFromMessage } from '../../services/fromMessage';
+import { fromMessageLabels } from '../../lib/fromMessage';
 import type { ChatMessage } from '../../stores/messages';
 import { toast } from '../../stores/toasts';
 import { useUi } from '../../stores/ui';
@@ -62,7 +63,27 @@ function downloadImage(f: FileMeta): void {
 }
 
 /** Right click / long press on a bubble (docs/09 #38); also «Ещё…» of the hover bar (MessageActions.tsx). */
-export function MessageMenu({ c, own, roomId, workspaceId, perms, image }: { c: ChatMessage; own: boolean; roomId: string; workspaceId: string; perms: PermissionBits; image?: FileMeta }): ReactNode {
+/**
+ * `fragment`: the text selected inside this message when the menu opened, as markdown
+ * (menuSelection.ts); '' = the whole message.
+ */
+export function MessageMenu({
+  c,
+  own,
+  roomId,
+  workspaceId,
+  perms,
+  image,
+  fragment = '',
+}: {
+  c: ChatMessage;
+  own: boolean;
+  roomId: string;
+  workspaceId: string;
+  perms: PermissionBits;
+  image?: FileMeta;
+  fragment?: string;
+}): ReactNode {
   const m = c.msg;
   const canSend = can(perms, 'SEND_MESSAGES');
   const canManage = can(perms, 'MANAGE_MESSAGES');
@@ -161,7 +182,7 @@ export function MessageMenu({ c, own, roomId, workspaceId, perms, image }: { c: 
             <CheckSquare className="size-4" aria-hidden /> {t('chat.select')}
           </ContextMenu.Item>
         ) : null}
-        <FromMessageItems c={c} own={own} canPost={canSend} />
+        <FromMessageItems c={c} own={own} canPost={canSend} fragment={fragment} />
         {canPin ? (
           <ContextMenu.Item className={menuItem} onSelect={() => void setPinned(m, !pinned)}>
             {pinned ? <PinOff className="size-4" aria-hidden /> : <Pin className="size-4" aria-hidden />}
@@ -245,20 +266,23 @@ function ReadByItem({ roomId, messageId, workspaceId }: { roomId: string; messag
  * rules read the stores once here, never in a feed row. `canPost`: the task's card may be posted
  * back into this chat (SEND_MESSAGES; the server checks it again).
  */
-function FromMessageItems({ c, own, canPost }: { c: ChatMessage; own: boolean; canPost: boolean }): ReactNode {
+function FromMessageItems({ c, own, canPost, fragment }: { c: ChatMessage; own: boolean; canPost: boolean; fragment: string }): ReactNode {
   const m = c.msg;
   const show = messageMenuActions(m, c.status === 'sent', own);
   if (!show.task && !show.meeting) return null;
+  // Stage 2: text selected inside the message → the same two forms with only that text.
+  const part = fragment || undefined;
+  const labels = fromMessageLabels(!!part);
   return (
     <>
       {show.task ? (
-        <ContextMenu.Item className={menuItem} onSelect={() => createTaskFromMessage(m, canPost)} data-testid="message-create-task">
-          <ListPlus className="size-4" aria-hidden /> {t('boards.fromMessage')}
+        <ContextMenu.Item className={menuItem} onSelect={() => createTaskFromMessage(m, canPost, part)} data-testid="message-create-task" data-fragment={part ? '' : undefined}>
+          <ListPlus className="size-4" aria-hidden /> {t(labels.task)}
         </ContextMenu.Item>
       ) : null}
       {show.meeting ? (
-        <ContextMenu.Item className={menuItem} onSelect={() => void scheduleFromMessage(m)} data-testid="message-schedule">
-          <CalendarPlus className="size-4" aria-hidden /> {t('cal.fromMessage')}
+        <ContextMenu.Item className={menuItem} onSelect={() => void scheduleFromMessage(m, part)} data-testid="message-schedule" data-fragment={part ? '' : undefined}>
+          <CalendarPlus className="size-4" aria-hidden /> {t(labels.meeting)}
         </ContextMenu.Item>
       ) : null}
     </>

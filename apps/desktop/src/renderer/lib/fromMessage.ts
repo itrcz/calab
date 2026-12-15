@@ -4,6 +4,7 @@
  * stores and opens the forms. Stage 2 («из выделенного фрагмента») passes `fragment`: the text taken
  * instead of the whole message — the byline and the link stay the message's.
  */
+import type { MessageKey } from '../i18n/types';
 
 /** The message as the builders need it (the caller formats the date and resolves the names). */
 export interface MessageSource {
@@ -40,7 +41,7 @@ export const TITLE_MAX = 200;
 export const TASK_DESCRIPTION_MAX = 20_000;
 export const EVENT_DESCRIPTION_MAX = 4_000;
 
-/** The first line of a message as a title: plain text (no quote / heading / list marks, mentions, emphasis), ≤ 200. */
+/** The first line of a message as a title: plain text (no quote / heading / list marks, mentions, emphasis, link addresses), ≤ 200. */
 export function titleFromMessage(text: string): string {
   const line =
     text
@@ -48,6 +49,7 @@ export function titleFromMessage(text: string): string {
       .map((l) => l.replace(/^\s*(?:>+|#+|[-*]\s)\s*/, '').trim())
       .find((l) => l && !/^```/.test(l)) ?? '';
   const plain = line
+    .replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g, '$1')
     .replace(/<?@[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>?/gi, '')
     .replace(/[*_~`]+/g, '')
     .replace(/\s+/g, ' ')
@@ -121,4 +123,9 @@ export function fromMessageActions(f: MenuFacts): { task: boolean; meeting: bool
     task: base && (f.hasText || f.hasFiles) && f.canCreateTask,
     meeting: base && !f.own && f.canCreateEvent && f.authorInvitable,
   };
+}
+
+/** The two items' labels: «Создать задачу» / «Назначить встречу», or their «…фрагмента» pair (stage 2). */
+export function fromMessageLabels(fragment: boolean): { task: MessageKey; meeting: MessageKey } {
+  return fragment ? { task: 'boards.fromFragment', meeting: 'cal.fromFragment' } : { task: 'boards.fromMessage', meeting: 'cal.fromMessage' };
 }

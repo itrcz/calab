@@ -375,5 +375,6 @@ export const enCalendar: DictShape<typeof ruCalendar> = {
   'ext.create': "Create a Calab meeting",
   'ext.outside': "Not in the workspace: {list}",
   'cal.fromMessage': 'Schedule a meeting',
+  'cal.fromFragment': 'Schedule a meeting on selection',
   'cal.fromMessage.title': 'Meeting: {title}',
 };

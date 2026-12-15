@@ -375,5 +375,6 @@ export const esCalendar: DictShape<typeof ruCalendar> = {
   'ext.create': "Crear reunión en Calab",
   'ext.outside': "Fuera del espacio: {list}",
   'cal.fromMessage': 'Programar reunión',
+  'cal.fromFragment': 'Programar reunión sobre la selección',
   'cal.fromMessage.title': 'Reunión: {title}',
 };

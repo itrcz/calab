@@ -159,7 +159,8 @@ export function MessageActions({
         </>
       ) : null}
       <Tip label={t('chat.more')}>
-        <button type="button" aria-label={t('chat.more')} aria-haspopup="menu" onClick={more} className={actionBtn}>
+        {/* The press keeps the text selection: the menu offers «…из фрагмента» for it (CBF-312). */}
+        <button type="button" aria-label={t('chat.more')} aria-haspopup="menu" onMouseDown={(e) => e.preventDefault()} onClick={more} className={actionBtn}>
           <Ellipsis className="size-4" aria-hidden />
         </button>
       </Tip>

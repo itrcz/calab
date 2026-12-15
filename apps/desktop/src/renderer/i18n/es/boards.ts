@@ -193,6 +193,7 @@ export const esBoards: DictShape<typeof ruBoards> = {
 'boards.view.timeline': 'Cronología',
 'boards.view.calendar': 'Calendario',
   'boards.fromMessage': 'Crear tarea',
+  'boards.fromFragment': 'Crear tarea con la selección',
   'boards.fromMessage.link': 'Mensaje',
   'boards.fromMessage.linkFiles': 'Mensaje con adjuntos',
   'boards.fromMessage.untitled': 'Mensaje de {name}',

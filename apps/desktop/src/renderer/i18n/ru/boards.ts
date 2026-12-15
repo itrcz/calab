@@ -195,6 +195,7 @@ export const ruBoards = {
 'boards.view.timeline': 'Таймлайн',
 'boards.view.calendar': 'Календарь',
   'boards.fromMessage': 'Создать задачу',
+  'boards.fromFragment': 'Создать задачу из фрагмента',
   'boards.fromMessage.link': 'Сообщение',
   'boards.fromMessage.linkFiles': 'Сообщение с вложениями',
   'boards.fromMessage.untitled': 'Сообщение от {name}',

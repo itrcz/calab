@@ -193,6 +193,7 @@ export const enBoards: DictShape<typeof ruBoards> = {
 'boards.view.timeline': 'Timeline',
 'boards.view.calendar': 'Calendar',
   'boards.fromMessage': 'Create task',
+  'boards.fromFragment': 'Create task from selection',
   'boards.fromMessage.link': 'Message',
   'boards.fromMessage.linkFiles': 'Message with attachments',
   'boards.fromMessage.untitled': 'Message from {name}',
