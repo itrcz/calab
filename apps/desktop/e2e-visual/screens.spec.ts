@@ -1651,6 +1651,30 @@ test('chat-context-menu', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'chat-context-menu-bot');
   await win.getByTestId('message-edit').click();
   await expect(win.getByTestId('composer')).toContainText('Завтра +3');
+  // CBF-312: «Создать задачу» / «Назначить встречу» from Борис's message — the standard forms
+  // prefilled (title, text + byline + link, Борис as a watcher / the only attendee), then the
+  // task's card replied into the chat.
+  await win.keyboard.press('Escape');
+  const boris = win.getByTestId('message-bubble').filter({ hasText: 'Готово, выдал' });
+  await boris.click({ button: 'right' });
+  await expect(win.getByTestId('message-create-task')).toBeVisible();
+  await expect(win.getByTestId('message-schedule')).toBeVisible();
+  await checkpoint(shot, 'chat-menu-from-message');
+  await win.getByTestId('message-create-task').click();
+  await expect(win.getByTestId('create-task-title')).toHaveValue('Готово, выдал.');
+  await expect(win.getByTestId('create-task-watcher')).toHaveAttribute('aria-pressed', 'true');
+  await expect(win.getByTestId('create-task')).toContainText('Борис');
+  await checkpoint(shot, 'chat-create-task-from-message');
+  await win.getByTestId('create-task-submit').click();
+  await expect(win.getByTestId('create-task')).toHaveCount(0);
+  await expect(win.getByTestId('task-link-card').last()).toContainText('Готово, выдал.');
+  await checkpoint(shot, 'chat-task-card-from-message');
+  await boris.first().click({ button: 'right' });
+  await win.getByTestId('message-schedule').click();
+  const dialog = win.getByTestId('event-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('textarea')).toHaveValue(/^> Готово, выдал\./);
+  await checkpoint(shot, 'chat-meeting-from-message');
 });
 
 test('chat-emoji-picker', async ({ open, win, mock, shot }) => {

@@ -81,12 +81,18 @@ test('boards: task from a message, and a /t/ card opening the panel', async ({ p
   await expect(page.getByTestId('create-task-title')).toHaveValue('Починить экспорт в CSV');
   const post = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/boards\/[^/]+\/tasks$/.test(r.url()));
   await page.getByTestId('create-task-submit').click();
-  expect((await post).postDataJSON()).toMatchObject({ title: 'Починить экспорт в CSV', fromMessageId: msg.id });
+  // CBF-312: the client wrote the message into the description (text, byline, link); the server adds no quote.
+  const body = (await post).postDataJSON() as { description: string };
+  expect(body).toMatchObject({ title: 'Починить экспорт в CSV', fromMessageId: msg.id, fromMessageInDescription: true });
+  expect(body.description).toContain('**Починить** экспорт в CSV\nподробности в треде');
+  expect(body.description).toContain(`/m/${IDS.rooms.general}/${msg.id})`);
+  // …and the task's card is replied into the chat.
+  await expect(page.getByTestId('task-link-card').last()).toContainText('Починить экспорт в CSV');
   await page.getByRole('button', { name: 'Закрыть уведомление' }).click();
 
   // A /t/ link: the card; a click opens the task in the boards mode.
   mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.boris, content: 'Глянь https://calab.test/t/CAL-4' });
-  const card = page.getByTestId('task-link-card');
+  const card = page.getByTestId('task-link-card').filter({ hasText: 'CAL-4' });
   await expect(card).toContainText('CAL-4');
   await expect(card).toContainText('Карточки задач в чате');
   await card.click();

@@ -686,6 +686,27 @@ test('m-chat-swipe-reply', async ({ page }) => {
   await page.getByTestId('selection-cancel').tap();
   await expect(page.getByTestId('selection-bar')).toHaveCount(0);
   await expect(page.getByTestId('composer')).toBeVisible();
+  // CBF-312: the long-press sheet's «Создать задачу» / «Назначить встречу» — the standard forms
+  // prefilled from Борис's message; after saving, the task's card is replied into the chat.
+  await longPress(bubble);
+  await expect(page.getByRole('menuitem', { name: 'Назначить встречу' })).toBeVisible();
+  await checkpoint(page, 'm-chat-menu-from-message', { snapshot: false });
+  await page.getByRole('menuitem', { name: 'Создать задачу' }).tap();
+  await expect(page.getByTestId('create-task-title')).toHaveValue('Готово, выдал.');
+  await expect(page.getByTestId('create-task-watcher')).toHaveAttribute('aria-pressed', 'true');
+  await checkpoint(page, 'm-create-task-from-message', { snapshot: false });
+  await page.getByTestId('create-task-submit').tap();
+  await expect(page.getByTestId('create-task')).toHaveCount(0);
+  await expect(page.getByTestId('task-link-card').last()).toContainText('Готово, выдал.');
+  await checkpoint(page, 'm-task-card-from-message', { snapshot: false });
+  await longPress(bubble.first());
+  await page.getByRole('menuitem', { name: 'Назначить встречу' }).tap();
+  await expect(page.getByTestId('event-dialog')).toBeVisible();
+  await expect(page.getByTestId('event-dialog').locator('textarea')).toHaveValue(/^> Готово, выдал\./);
+  await checkpoint(page, 'm-meeting-from-message', { snapshot: false });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('event-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('composer')).toBeVisible();
   // CBF-258 S3: a long press → «Ответить в треде» pushes the thread screen; «Назад» returns.
   const ask = mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.vera, content: 'Кто посмотрит макет до пятницы?' });
   mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.boris, content: 'Я гляну сегодня вечером', threadRootId: ask.id });
