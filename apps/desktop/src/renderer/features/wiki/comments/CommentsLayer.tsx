@@ -241,7 +241,7 @@ function SheetCard({ children, onClose, testId }: { children: ReactNode; onClose
   }, [onClose]);
   return (
     <div
-      className="fixed inset-0 z-[var(--z-popover)] flex flex-col justify-end"
+      className="fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)] z-[var(--z-popover)] flex flex-col justify-end"
       {...(testId ? { 'data-testid': testId } : {})}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();

@@ -152,7 +152,8 @@ export function TaskPanel({ taskId }: { taskId: string }): ReactNode {
   }, [taskId]);
   useRefetchLostFiles(taskId, lacksFiles(task));
   const close = (): void => useBoardsUi.getState().openTask(null);
-  const shell = 'mat-content fixed inset-0 z-[var(--z-modal)] flex min-w-0 flex-col pt-[var(--safe-top)]';
+  // Ends above the phone keyboard (--kb-inset, lib/mobile.ts), so the comment box stays visible.
+  const shell = 'mat-content fixed inset-x-0 top-0 bottom-[var(--kb-inset,0px)] z-[var(--z-modal)] flex min-w-0 flex-col pt-[var(--safe-top)]';
   if (!task) {
     return (
       <aside className={shell} aria-label={t('boards.task')} data-testid="task-panel">
