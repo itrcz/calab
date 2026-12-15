@@ -745,10 +745,11 @@ INSERT INTO task_labels (task_id, label_id) SELECT sqlc.arg('task_id'), unnest(s
 SELECT task_id, related_id, kind FROM task_relations
 WHERE task_id = ANY(sqlc.arg('task_ids')::uuid[]) OR related_id = ANY(sqlc.arg('task_ids')::uuid[]);
 
--- name: DeleteTaskMentions :exec
+-- name: DeleteTaskMentions :many
 -- CBF-311, ADR-0194: the mentions of one text (a description: source_id = the task; a comment:
--- its message id), before they are written again or when the comment is deleted.
-DELETE FROM task_mentions WHERE task_id = $1 AND source_id = $2;
+-- its message id), before they are written again or when the comment is deleted. Returns the
+-- targets it had: a later save keeps those its text still names.
+DELETE FROM task_mentions WHERE task_id = $1 AND source_id = $2 RETURNING target_id;
 
 -- name: InsertTaskMentions :exec
 INSERT INTO task_mentions (task_id, source_id, target_id, created_by)
@@ -759,12 +760,16 @@ ON CONFLICT DO NOTHING;
 
 -- name: ListTaskMentionPairs :many
 -- The «Упоминания» of a task, both ways (the task mentions / is mentioned by), one row per pair;
--- a pair the two tasks already have a manual relation for is left out (ADR-0194).
-SELECT DISTINCT m.task_id, m.target_id FROM task_mentions m
+-- a pair the two tasks already have a manual relation for is left out (ADR-0194). The newest
+-- sqlc.arg('max') pairs: a task half the workspace mentions must not make its GET unbounded.
+SELECT m.task_id, m.target_id FROM task_mentions m
 WHERE (m.task_id = sqlc.arg('id')::uuid OR m.target_id = sqlc.arg('id')::uuid)
   AND NOT EXISTS (SELECT 1 FROM task_relations r
                   WHERE (r.task_id = m.task_id AND r.related_id = m.target_id)
-                     OR (r.task_id = m.target_id AND r.related_id = m.task_id));
+                     OR (r.task_id = m.target_id AND r.related_id = m.task_id))
+GROUP BY m.task_id, m.target_id
+ORDER BY max(m.created_at) DESC, m.task_id, m.target_id
+LIMIT sqlc.arg('max')::int;
 
 -- name: ListTasksByKeys :many
 -- Candidate tasks of a workspace for task keys (CBF-311): any of the board keys (upper case)

@@ -345,7 +345,7 @@ func (s *Service) TaskCommentHook(ctx context.Context, acc perm.RoomAccess, ch m
 			return err
 		case "deleted":
 			// The comment's «Упоминания» go with it (ADR-0194).
-			if err := q.DeleteTaskMentions(ctx, sqlc.DeleteTaskMentionsParams{TaskID: t.ID, SourceID: ch.Msg.ID}); err != nil {
+			if _, err := q.DeleteTaskMentions(ctx, sqlc.DeleteTaskMentionsParams{TaskID: t.ID, SourceID: ch.Msg.ID}); err != nil {
 				return err
 			}
 			before := commentSnap(ch.Msg, attachmentsSnap(ch.Files))

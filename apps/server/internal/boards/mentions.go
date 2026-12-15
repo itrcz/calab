@@ -26,13 +26,21 @@ import (
 // MaxKeyMentions bounds the keys read from one text and the keys of one resolve request.
 const MaxKeyMentions = 50
 
+// MaxMentionPairs bounds the «Упоминания» of one task answer (the newest pairs).
+const MaxMentionPairs = 200
+
+// jsSpace: the members of JavaScript's \s, for a character class.
+const jsSpace = `\s\x{0b}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}`
+
 var (
 	// Code is never read for keys (the same rule as messages.ParseMentions).
 	keyCodeBlockRE = regexp.MustCompile("(?s)```.*?```")
 	keyCodeSpanRE  = regexp.MustCompile("`[^`\n]*`")
 	// A bare address as the clients link it (wiki-doc URL_RE): never read for keys; a task
 	// link of our origins counts as its key.
-	keyURLRE = regexp.MustCompile(`https?://[^\s<>()]+[^\s<>().,;:!?'"]`)
+	// White space as the clients' (JavaScript) \s reads it: Go's \s is ASCII only, and an address
+	// must end at a no-break space on both sides.
+	keyURLRE = regexp.MustCompile(`https?://[^` + jsSpace + `<>()]+[^` + jsSpace + `<>().,;:!?'"]`)
 	// A key candidate; its boundaries are checked by hand (Go has no look-around).
 	mentionKeyRE = regexp.MustCompile(`[A-Za-z][A-Za-z0-9]{1,5}-[0-9]+`)
 )
@@ -151,8 +159,9 @@ func splitKey(k string) (string, int32) {
 }
 
 // tasksByKeys loads the tasks of workspace ws with the given keys (normKey form) that user me
-// sees (visibleTasks: the one access check of lists, ADR-0059), keyed by their key.
-func tasksByKeys(ctx context.Context, q *sqlc.Queries, load rowsLoader, ws uuid.UUID, keys []string, me uuid.UUID) (map[string]taskRow, error) {
+// sees (visibleTasks: the one access check of lists, ADR-0059), keyed by their key. keep (the
+// write path only, nil for reads): tasks returned whether me sees them or not.
+func tasksByKeys(ctx context.Context, q *sqlc.Queries, load rowsLoader, ws uuid.UUID, keys []string, me uuid.UUID, keep []uuid.UUID) (map[string]taskRow, error) {
 	if len(keys) == 0 {
 		return nil, nil
 	}
@@ -186,28 +195,38 @@ func tasksByKeys(ctx context.Context, q *sqlc.Queries, load rowsLoader, ws uuid.
 	if err != nil {
 		return nil, err
 	}
-	if rows, err = visibleTasks(ctx, q, rows, me); err != nil {
+	visible, err := visibleTasks(ctx, q, rows, me)
+	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]taskRow, len(rows))
-	for _, x := range rows {
+	for _, x := range visible {
 		out[TaskKey(x.BoardKey, x.Number)] = x
+	}
+	for _, x := range rows {
+		if slices.Contains(keep, x.ID) {
+			out[TaskKey(x.BoardKey, x.Number)] = x
+		}
 	}
 	return out, nil
 }
 
 // syncMentions rewrites the mentions of one text of task t (source: t.ID for the description,
 // the comment's message id) in the caller's transaction: the keys of text that resolve, in t's
-// workspace, to tasks the author sees now — never t itself. An empty text clears them.
+// workspace, to tasks the author sees now — never t itself. A target this text already had
+// stays while its key stays in the text, whoever saves it: an editor who does not see that task
+// must not unlink it by fixing a typo (the row is still shown only to those who see both
+// tasks). An empty text clears them. Idempotent: a retry or a later save writes the same rows.
 func (s *Service) syncMentions(ctx context.Context, q *sqlc.Queries, dbtx sqlc.DBTX, t taskRow, source uuid.UUID, text string, author uuid.UUID) error {
-	if err := q.DeleteTaskMentions(ctx, sqlc.DeleteTaskMentionsParams{TaskID: t.ID, SourceID: source}); err != nil {
+	had, err := q.DeleteTaskMentions(ctx, sqlc.DeleteTaskMentionsParams{TaskID: t.ID, SourceID: source})
+	if err != nil {
 		return err
 	}
 	keys := MentionKeys(text, s.LinkOrigins)
 	if len(keys) == 0 {
 		return nil
 	}
-	found, err := tasksByKeys(ctx, q, byIDs(ctx, dbtx), t.WorkspaceID, keys, author)
+	found, err := tasksByKeys(ctx, q, byIDs(ctx, dbtx), t.WorkspaceID, keys, author, had)
 	if err != nil {
 		return err
 	}
@@ -231,7 +250,7 @@ func (s *Service) syncMentions(ctx context.Context, q *sqlc.Queries, dbtx sqlc.D
 // whose other task the caller sees, those tasks added to out.Related when not there yet. A
 // task the caller does not see is left out entirely — no row, no LockedTask.
 func taskMentions(ctx context.Context, q *sqlc.Queries, load rowsLoader, t taskRow, me uuid.UUID, out *v1.TaskResponse) error {
-	pairs, err := q.ListTaskMentionPairs(ctx, t.ID)
+	pairs, err := q.ListTaskMentionPairs(ctx, sqlc.ListTaskMentionPairsParams{ID: t.ID, Max: MaxMentionPairs})
 	if err != nil || len(pairs) == 0 {
 		return err
 	}
@@ -298,7 +317,7 @@ func (s *Service) taskKeys(w http.ResponseWriter, r *http.Request) error {
 	}
 	found, err := tasksByKeys(r.Context(), s.db.Q, func(ids []uuid.UUID) ([]taskRow, error) {
 		return queryTasks(r.Context(), s.db.Pool, "WHERE t.id = ANY($1)", ids)
-	}, t.WorkspaceID, keys, uid(r))
+	}, t.WorkspaceID, keys, uid(r), nil)
 	if err != nil {
 		return err
 	}

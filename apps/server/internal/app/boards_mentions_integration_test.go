@@ -145,4 +145,23 @@ func TestTaskKeyMentions(t *testing.T) {
 	if got := mentionOthers(getTask(t, o, b.GetId())); !slices.Equal(got, sortedIDs(s2.GetId())) {
 		t.Fatalf("OPN-1 after the deletion: %v", got)
 	}
+
+	// An editor who does not see a target keeps what the text already had while its key stays
+	// (a typo fix must not unlink the tasks), cannot add one, and still never reads it.
+	d := createTask(t, o, open.GetId(), &v1.CreateTaskRequest{Title: "дэ", Description: "needs SEC-1 and OPN-2",
+		Assignees: []*v1.TaskAssigneeInput{{UserId: bob.id}}}, 201) // an assignee may edit it
+	fixed := "needs SEC-1 and OPN-2, typo fixed"
+	patchTask(t, bob, d.GetId(), &v1.UpdateTaskRequest{Description: &fixed}, 200)
+	if got := mentionOthers(getTask(t, o, d.GetId())); !slices.Equal(got, sortedIDs(c.GetId(), secret.GetId())) {
+		t.Fatalf("after another editor: %v", got)
+	}
+	if got := mentionOthers(getTask(t, bob, d.GetId())); !slices.Equal(got, sortedIDs(c.GetId())) || containsBytes(bob.lastBody, secret.GetId()) {
+		t.Fatalf("the editor reads: %v", got)
+	}
+	gone := "needs OPN-2"
+	patchTask(t, bob, d.GetId(), &v1.UpdateTaskRequest{Description: &gone}, 200)
+	patchTask(t, bob, d.GetId(), &v1.UpdateTaskRequest{Description: &fixed}, 200)
+	if got := mentionOthers(getTask(t, o, d.GetId())); !slices.Equal(got, sortedIDs(c.GetId())) {
+		t.Fatalf("a key put back by one who does not see the task: %v", got)
+	}
 }

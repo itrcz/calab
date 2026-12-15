@@ -22,6 +22,10 @@
     { "name": "a key inside an address", "text": "https://gitlab.com/x/-/merge_requests?b=DEV-9 https://x.io/DEV-10", "keys": [] },
     { "name": "other paths of ours", "text": "https://app.calab.io/b/DEV-11 https://app.calab.io/t/DEV-12/x", "keys": [] },
     { "name": "markdown link: the label counts, the link first", "text": "[DEV-10](https://app.calab.io/t/DEV-11)", "keys": ["DEV-11", "DEV-10"] },
-    { "name": "task link in code", "text": "`https://app.calab.io/t/DEV-7`", "keys": [] }
+    { "name": "task link in code", "text": "`https://app.calab.io/t/DEV-7`", "keys": [] },
+    { "name": "task link with a query and a fragment", "text": "https://app.calab.io/t/DEV-7?from=chat#c1 and https://app.calab.io/t/dev-8#x.", "keys": ["DEV-7", "DEV-8"] },
+    { "name": "an address ends at a no-break space", "text": "https://x.io/a\u00a0DEV-1 https://x.io/b\u2028DEV-2", "keys": ["DEV-1", "DEV-2"] },
+    { "name": "only letters and decimal digits glue", "text": "\u2116DEV-1 \u00b2DEV-2 DEV-3\u00b2 \u0663DEV-4 DEV-5\u0663", "keys": ["DEV-1", "DEV-2", "DEV-3"] },
+    { "name": "cyrillic around", "text": "\u0437\u0430\u0434\u0430\u0447\u0430 DEV-1\u2014\u0433\u043e\u0442\u043e\u0432\u043e, \u0441\u043c.DEV-2 \u0438 \u0432DEV-3", "keys": ["DEV-1"] }
   ]
 }

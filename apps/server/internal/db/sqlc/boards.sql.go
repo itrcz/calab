@@ -1151,8 +1151,8 @@ func (q *Queries) DeleteTaskLabels(ctx context.Context, taskID uuid.UUID) error 
 	return err
 }
 
-const deleteTaskMentions = `-- name: DeleteTaskMentions :exec
-DELETE FROM task_mentions WHERE task_id = $1 AND source_id = $2
+const deleteTaskMentions = `-- name: DeleteTaskMentions :many
+DELETE FROM task_mentions WHERE task_id = $1 AND source_id = $2 RETURNING target_id
 `
 
 type DeleteTaskMentionsParams struct {
@@ -1161,10 +1161,26 @@ type DeleteTaskMentionsParams struct {
 }
 
 // CBF-311, ADR-0194: the mentions of one text (a description: source_id = the task; a comment:
-// its message id), before they are written again or when the comment is deleted.
-func (q *Queries) DeleteTaskMentions(ctx context.Context, arg DeleteTaskMentionsParams) error {
-	_, err := q.db.Exec(ctx, deleteTaskMentions, arg.TaskID, arg.SourceID)
-	return err
+// its message id), before they are written again or when the comment is deleted. Returns the
+// targets it had: a later save keeps those its text still names.
+func (q *Queries) DeleteTaskMentions(ctx context.Context, arg DeleteTaskMentionsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, deleteTaskMentions, arg.TaskID, arg.SourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var target_id uuid.UUID
+		if err := rows.Scan(&target_id); err != nil {
+			return nil, err
+		}
+		items = append(items, target_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteTaskRelation = `-- name: DeleteTaskRelation :execrows
@@ -3331,12 +3347,20 @@ func (q *Queries) ListTaskLabelIDs(ctx context.Context, taskIds []uuid.UUID) ([]
 }
 
 const listTaskMentionPairs = `-- name: ListTaskMentionPairs :many
-SELECT DISTINCT m.task_id, m.target_id FROM task_mentions m
+SELECT m.task_id, m.target_id FROM task_mentions m
 WHERE (m.task_id = $1::uuid OR m.target_id = $1::uuid)
   AND NOT EXISTS (SELECT 1 FROM task_relations r
                   WHERE (r.task_id = m.task_id AND r.related_id = m.target_id)
                      OR (r.task_id = m.target_id AND r.related_id = m.task_id))
+GROUP BY m.task_id, m.target_id
+ORDER BY max(m.created_at) DESC, m.task_id, m.target_id
+LIMIT $2::int
 `
+
+type ListTaskMentionPairsParams struct {
+	ID  uuid.UUID
+	Max int32
+}
 
 type ListTaskMentionPairsRow struct {
 	TaskID   uuid.UUID
@@ -3344,9 +3368,10 @@ type ListTaskMentionPairsRow struct {
 }
 
 // The «Упоминания» of a task, both ways (the task mentions / is mentioned by), one row per pair;
-// a pair the two tasks already have a manual relation for is left out (ADR-0194).
-func (q *Queries) ListTaskMentionPairs(ctx context.Context, id uuid.UUID) ([]ListTaskMentionPairsRow, error) {
-	rows, err := q.db.Query(ctx, listTaskMentionPairs, id)
+// a pair the two tasks already have a manual relation for is left out (ADR-0194). The newest
+// sqlc.arg('max') pairs: a task half the workspace mentions must not make its GET unbounded.
+func (q *Queries) ListTaskMentionPairs(ctx context.Context, arg ListTaskMentionPairsParams) ([]ListTaskMentionPairsRow, error) {
+	rows, err := q.db.Query(ctx, listTaskMentionPairs, arg.ID, arg.Max)
 	if err != nil {
 		return nil, err
 	}

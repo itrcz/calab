@@ -19,8 +19,9 @@ const CODE_SPAN_RE = /`[^`\n]*`/g;
 const URL_RE = /https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]/g;
 const KEY_RE = /[A-Za-z][A-Za-z0-9]{1,5}-[0-9]+/g;
 const BOARD_KEY_RE = /^[A-Z][A-Z0-9]{1,5}$/;
-const BLOCKED_BEFORE = /[\p{L}\p{N}_\-/.@]/u;
-const WORD = /[\p{L}\p{N}_]/u;
+// \p{Nd}, not \p{N}: the server's unicode.IsDigit (decimal digits only).
+const BLOCKED_BEFORE = /[\p{L}\p{Nd}_\-/.@]/u;
+const WORD = /[\p{L}\p{Nd}_]/u;
 
 /** A key as the server stores it («DEV-12»), or null: a board key and a number without leading zeros. */
 export function normTaskKey(raw: string): string | null {
