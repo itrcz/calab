@@ -1678,6 +1678,41 @@ test('chat-context-menu', async ({ open, win, mock, shot }) => {
   await expect(dialog.locator('textarea')).toHaveValue(/^> Готово, выдал\./);
   await expect(dialog.getByTestId('event-title-input')).toHaveValue('Встреча: Готово, выдал.');
   await checkpoint(shot, 'chat-meeting-from-message');
+  // CBF-312 stage 2: text selected inside a message → «…из фрагмента»; the form gets only the
+  // selected lines, their markup kept (bold, link), nothing else of the message.
+  await win.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  mock.injectMessage({
+    roomId: IDS.rooms.general,
+    authorId: IDS.users.boris,
+    content: 'План релиза:\n- собрать **сборку** к пятнице\n- обновить [заметки](https://notes.test/r)\n- прогнать `make gen`',
+  });
+  const plan = win.getByTestId('message-bubble').filter({ hasText: 'План релиза' });
+  await expect(plan).toBeVisible();
+  await plan.locator('[data-message-text]').evaluate((root) => {
+    const texts: Text[] = [];
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) texts.push(n as Text);
+    const from = texts.find((n) => n.data.includes('собрать')) as Text;
+    const to = texts.find((n) => n.data === 'заметки') as Text;
+    const r = document.createRange();
+    r.setStart(from, from.data.indexOf('собрать'));
+    r.setEnd(to, to.data.length);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(r);
+  });
+  await plan.locator('strong', { hasText: 'сборку' }).click({ button: 'right' });
+  await expect(win.getByTestId('message-create-task')).toHaveText('Создать задачу из фрагмента');
+  await expect(win.getByTestId('message-schedule')).toHaveText('Встреча по фрагменту');
+  await checkpoint(shot, 'chat-menu-from-fragment');
+  await win.getByTestId('message-create-task').click();
+  await expect(win.getByTestId('create-task-title')).toHaveValue('собрать сборку к пятнице');
+  const form = win.getByTestId('create-task');
+  await expect(form.locator('strong', { hasText: 'сборку' })).toBeVisible();
+  await expect(form.getByRole('link', { name: 'заметки' })).toBeVisible();
+  await expect(form).not.toContainText('План релиза');
+  await expect(form).not.toContainText('make gen');
+  await checkpoint(shot, 'chat-create-task-from-fragment');
 });
 
 test('chat-emoji-picker', async ({ open, win, mock, shot }) => {
