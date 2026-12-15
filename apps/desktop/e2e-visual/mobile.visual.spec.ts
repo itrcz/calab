@@ -3103,7 +3103,8 @@ async function phoneRecents(page: Page): Promise<void> {
   // The details (pushed screens, «‹» back to the list).
   const detail = page.getByTestId('tel-detail');
   const openDetail = async (text: string): Promise<void> => {
-    await root.getByTestId('tel-row').filter({ hasText: text }).getByTestId('tel-row-info').tap();
+    // A bounded tap: a row that is not there fails here, not at the suite's global timeout.
+    await root.getByTestId('tel-row').filter({ hasText: text }).getByTestId('tel-row-info').tap({ timeout: 15_000 });
     await expect(detail.getByTestId('tel-step').first()).toBeVisible();
   };
   await openDetail('Анна Петрова');
@@ -3122,8 +3123,13 @@ async function phoneRecents(page: Page): Promise<void> {
   await openDetail('ООО Лютик');
   await checkpoint(page, 'm-tel-detail-outbound');
   await page.getByTestId('phone-back').tap();
-  // A call from before the journal: the route parsed, no times (the end of the list).
-  await root.locator('[data-virtuoso-scroller]').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  // A call from before the journal: the route parsed, no times (the end of the list). The list
+  // coming back from the detail restores its own scroll after a frame: scroll until the row is in.
+  const legacy = root.getByTestId('tel-row').filter({ hasText: '+7 495 111-22-33' });
+  await expect(async () => {
+    await root.locator('[data-virtuoso-scroller]').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await expect(legacy).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await openDetail('+7 495 111-22-33');
   await detail.getByTestId('tel-route-legacy').scrollIntoViewIfNeeded();
   await expect(detail.getByTestId('tel-route-legacy')).toBeVisible();
