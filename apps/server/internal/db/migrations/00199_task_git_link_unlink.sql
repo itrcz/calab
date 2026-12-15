@@ -8,9 +8,21 @@
 -- task_git_link_dismissals  links removed from a task by hand: a redelivery or a new event of the
 --                         same branch / merge request / commit does not bring them back.
 -- New column with a default and a new table: old pods neither read nor write them.
+--
+-- Backfill: a stored commit link whose title (the commit's subject line) does not name its task —
+-- the key was only in the body («after DEV-7355», a squash commit's description) — becomes a
+-- mention, so it no longer brings the task into a release. A merge commit's subject names the
+-- merged branch («Merge branch 'dev-12-x'»), matched in any case. Keys after a closing word in a
+-- body cannot be told apart here (the body is not stored): such a link turns into a mention; the
+-- task's merge request still brings it into its release.
 
 -- +goose Up
 ALTER TABLE task_git_links ADD COLUMN mention boolean NOT NULL DEFAULT false;
+
+UPDATE task_git_links l SET mention = true
+FROM tasks t JOIN boards b ON b.id = t.board_id
+WHERE l.task_id = t.id AND l.kind = 'commit'
+  AND l.title !~* ('(^|[^a-z0-9])' || b.key || '-' || t.number || '([^0-9]|$)');
 
 CREATE TABLE task_git_link_dismissals (
     task_id    uuid NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,

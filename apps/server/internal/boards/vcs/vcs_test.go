@@ -295,8 +295,9 @@ func TestLinksMergeFromDefault(t *testing.T) {
 			[]Commit{cm("a1", "DEV-2 x"), cm("m", "Merge branch 'master' of host:g/r into f")}, nil},
 		{"another branch merged is a normal push", "f", "main",
 			[]Commit{cm("a1", "DEV-2 x"), cm("m", "Merge branch 'main-fix' into f")}, []int32{2}},
+		// The merge commit names the merged branch: it is the task's own too (CBF-315).
 		{"feature merged into main keeps links", "main", "main",
-			[]Commit{cm("a1", "DEV-2 x"), cm("m", "Merge branch 'dev-2' into 'main'")}, []int32{2}},
+			[]Commit{cm("a1", "DEV-2 x"), cm("m", "Merge branch 'dev-2' into 'main'")}, []int32{2, 2}},
 		{"push to the default branch itself", "main", "main",
 			[]Commit{cm("a1", "DEV-2 x"), cm("m", "Merge branch 'main' into main")}, []int32{2}},
 		{"host marks commits old", "f", "main",
@@ -340,6 +341,16 @@ func TestLinksCommitOnTaskBranch(t *testing.T) {
 		{"main keeps every key", "main", "DEV-12 DEV-13", []got{{12, EventCommitPushed, false}, {13, EventCommitPushed, false}}},
 		{"branch without a key keeps every key", "release/1.2", "DEV-13", []got{{13, EventCommitPushed, false}}},
 		{"another board's key in the branch is no task", "ops-5-x", "DEV-13", []got{{13, EventCommitPushed, false}}},
+		// On main: the subject's keys, a merged branch, the merge request's title line, «Fixes».
+		{"squash commit: body keys only mention", "main", "[DEV-12] Feature\n\nAfter DEV-13 is merged; see DEV-14.\nFixes DEV-15",
+			[]got{{12, EventCommitPushed, false}, {13, "", true}, {14, "", true}, {15, EventCommitPushed, false}}},
+		{"GitLab merge commit: the merged branch and the title line", "main",
+			"Merge branch 'dev-12-x' into 'main'\n\n[DEV-12] Feature (after DEV-13)\n\nSee merge request g/r!5",
+			[]got{{12, EventCommitPushed, false}, {13, EventCommitPushed, false}}},
+		{"GitHub merge commit", "main", "Merge pull request #5 from org/dev-12-x\n\nFeature\n\nmentions DEV-13",
+			[]got{{13, "", true}, {12, EventCommitPushed, false}}},
+		{"closing word on a task branch drives", "dev-12-x", "DEV-12 x\n\nFixes DEV-13, see DEV-14",
+			[]got{{12, EventCommitPushed, false}, {13, EventCommitPushed, false}, {14, "", true}}},
 	}
 	for _, c := range cases {
 		ev := &Event{Provider: GitLab, Repo: "g/r", Push: true, Branch: c.branch, DefaultBranch: "main",

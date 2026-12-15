@@ -250,6 +250,42 @@ func MagicKeys(text, boardKey string) []int32 {
 	return out
 }
 
+// mergeSubjectRE: the subject of a merge commit that names the merged branch — git's
+// «Merge branch 'dev-12-x' into 'main'», «Merge remote-tracking branch …», GitHub's «Merge pull
+// request #5 from org/dev-12-x».
+var mergeSubjectRE = regexp.MustCompile(`(?i)^Merge (?:remote-tracking branch|branch|pull request #\d+ from)\b`)
+
+// commitOwnKeys are the tasks a commit on a branch without a key (main, release/1.2) names as its
+// own (CBF-315): the keys of its subject line; for a merge commit also the merged branch (any
+// case) and the first line after the subject — GitLab puts the merge request's title there; and
+// the keys after a closing word anywhere («Fixes DEV-3»). Other keys of the body — a squash
+// commit carries the whole description («after DEV-7355», «see DEV-7214») — only mention their
+// tasks.
+func commitOwnKeys(msg, boardKey string) []int32 {
+	msg = strings.TrimSpace(msg)
+	subject, body, _ := strings.Cut(msg, "\n")
+	own := Keys(subject, boardKey)
+	if mergeSubjectRE.MatchString(subject) {
+		own = append(own, KeysFold(subject, boardKey)...)
+		if title, _, _ := strings.Cut(strings.TrimSpace(body), "\n"); title != "" {
+			own = append(own, Keys(title, boardKey)...)
+		}
+	}
+	return union(own, MagicKeys(msg, boardKey))
+}
+
+func union(a []int32, b ...[]int32) []int32 {
+	out := make([]int32, 0, len(a))
+	for _, l := range append([][]int32{a}, b...) {
+		for _, n := range l {
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
 // mergeFromDefault reports a merge commit that brings the default branch into another one
 // («Merge branch 'main' into feature/x», «Merge remote-tracking branch 'origin/main' into x»,
 // «Merge origin/main into x»).
@@ -328,9 +364,10 @@ type Link struct {
 // name has a key; each commit whose message has one; a pull request whose title, body or
 // source branch has one. At most MaxTasks distinct tasks.
 //
-// A commit pushed to a task's branch («dev-7196-…») belongs to that task: another key in its
-// message («merge main (DEV-7296)») only mentions the other task (CBF-315). A branch without a
-// key (main, release/1.2) leaves every key of the message its own, as before.
+// A commit pushed to a task's branch («dev-7196-…») belongs to that task (and to the keys after
+// a closing word): another key in its message («merge main (DEV-7296)») only mentions the other
+// task (CBF-315). On a branch without a key (main, release/1.2) a commit's own tasks are those of
+// commitOwnKeys; the other keys of its body are mentions.
 func Links(ev *Event, boardKey string) []Link {
 	var out []Link
 	tasks := map[int32]bool{}
@@ -381,13 +418,18 @@ func Links(ev *Event, boardKey string) []Link {
 					Event: EventBranchCreated, Branch: clip(ev.Branch, MaxRef), Actor: clip(ev.Author, MaxAuthor)})
 			}
 		}
-		own := KeysFold(ev.Branch, boardKey)
+		branchKeys := KeysFold(ev.Branch, boardKey)
 		for _, c := range pushedCommits(ev) {
 			first, _, _ := strings.Cut(strings.TrimSpace(c.Message), "\n")
-			for _, n := range Keys(c.Message, boardKey) {
+			own := commitOwnKeys(c.Message, boardKey)
+			if len(branchKeys) > 0 {
+				own = union(branchKeys, MagicKeys(c.Message, boardKey))
+			}
+			// The message's keys in order, then own ones it spells in lower case (a merged branch).
+			for _, n := range union(Keys(c.Message, boardKey), commitOwnKeys(c.Message, boardKey)) {
 				l := Link{Number: n, Kind: KindCommit, Ref: c.SHA, Title: first, URL: c.URL, Author: c.Author, Event: EventCommitPushed,
 					Branch: clip(ev.Branch, MaxRef), Actor: clip(ev.Author, MaxAuthor)}
-				if len(own) > 0 && !slices.Contains(own, n) {
+				if !slices.Contains(own, n) {
 					l.Event, l.Mention = "", true
 				}
 				add(l)
