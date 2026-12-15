@@ -137,7 +137,9 @@ function AddButton({ invite }: { invite: MailInvite }): ReactNode {
     try {
       // Ask again right before writing: a second window / device may have added it meanwhile.
       const current = await findInviteEvent(invite.uid);
-      if (current && inviteStateFor(invite, current) === 'already') {
+      // Only «Обновить» changes a meeting that is there: «Добавить» pressed over a stale or failed
+      // lookup shows what was found instead of overwriting it; one the user may not edit stays as is.
+      if (current && (shown !== 'update' || !current.canEdit || inviteStateFor(invite, current) === 'already')) {
         setLookup({ status: 'done', event: current });
         return;
       }

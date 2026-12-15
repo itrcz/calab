@@ -398,7 +398,6 @@ export function findInvite(parts: ReadonlyArray<{ id: string; mime: string; name
   return null;
 }
 
-
 /** What the card compares: the invitation as a calendar event, and the stored event. */
 export interface InviteEventFields {
   title: string;
@@ -415,7 +414,7 @@ export interface InviteEventFields {
  * newer SEQUENCE of the invitation was applied on this device before: an older mail must not roll
  * the event back); `update` = the same UID with another title / time / place / people than the
  * invitation says. `stored` is the first of the events with that UID (duplicates made before the
- * check existed count as «already»).
+ * check existed count as «already»). The server trims the title, so the titles are compared trimmed.
  */
 export type InviteCalendarState = 'add' | 'already' | 'update';
 export function inviteCalendarState(
@@ -427,7 +426,7 @@ export function inviteCalendarState(
   if (!stored) return 'add';
   if (appliedSequence !== undefined && inviteSequence <= appliedSequence) return 'already';
   const same =
-    stored.title === wanted.title &&
+    stored.title.trim() === wanted.title.trim() &&
     stored.description.trim() === wanted.description.trim() &&
     stored.startsAt === wanted.startsAt &&
     stored.endsAt === wanted.endsAt &&

@@ -224,6 +224,8 @@ describe('inviteCalendarState (UID match / needs update)', () => {
   it('is already there when the stored event matches', () => {
     expect(inviteCalendarState(ev, { ...ev }, 0)).toBe('already');
     expect(inviteCalendarState({ ...ev, description: 'Room 1\n' }, ev, 3)).toBe('already');
+    // The server trims the title it stores.
+    expect(inviteCalendarState(ev, { ...ev, title: 'Sync ' }, 0)).toBe('already');
   });
   it('offers an update when the title, time, place or kind changed', () => {
     expect(inviteCalendarState(ev, { ...ev, startsAt: 2000 }, 1)).toBe('update');

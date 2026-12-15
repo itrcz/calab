@@ -61,9 +61,11 @@ function record(uid: string, eventId: string, seq: number): void {
  * Throws when the server cannot be asked: the caller must not offer «Add» then (it could duplicate).
  */
 export async function findInviteEvent(uid: string, signal?: AbortSignal): Promise<CalendarEvent | undefined> {
-  const r = await api.calendar.byUid(uid, signal);
-  const first = r.events[0];
-  if (first) return first;
+  if (serverUid(uid)) {
+    const r = await api.calendar.byUid(uid, signal);
+    const first = r.events[0];
+    if (first) return first;
+  }
   const legacy = recordFor(uid);
   if (!legacy) return undefined;
   try {
@@ -83,9 +85,22 @@ const fieldsOf = (e: CalendarEvent): InviteEventFields => ({
   allDay: e.allDay,
 });
 
-/** The card's state for the event found (undefined = none). */
+/**
+ * The card's state for the event found (undefined = none). An all-day invitation is laid out in the
+ * event's own zone (not the reader's: another zone must not look like a change), and the SEQUENCE
+ * hint counts only for the event it was applied to.
+ */
 export function inviteStateFor(inv: MailInvite, found: CalendarEvent | undefined): InviteCalendarState {
-  return inviteCalendarState(found ? fieldsOf(found) : undefined, inviteToEvent(inv), inv.sequence, recordFor(inv.uid)?.seq);
+  if (!found) return 'add';
+  const hint = recordFor(inv.uid);
+  return inviteCalendarState(fieldsOf(found), inviteToEvent(inv, found.tz || viewerZone()), inv.sequence, hint?.id === found.id ? hint.seq : undefined);
+}
+
+/** The server's bounds of events.ical_uid; an invitation outside them is tracked by the device record alone. */
+const UID_MAX_BYTES = 255;
+function serverUid(uid: string): string | undefined {
+  // eslint-disable-next-line no-control-regex -- the server refuses control characters
+  return uid && !/[\u0000-\u001f\u007f-\u009f]/.test(uid) && new TextEncoder().encode(uid).length <= UID_MAX_BYTES ? uid : undefined;
 }
 
 const TITLE_MAX = 120;
@@ -120,7 +135,7 @@ export async function addInviteToCalendar(workspaceId: string, inv: MailInvite):
     endsAt: timestampFromMs(e.endsAt),
     allDay: e.allDay,
     tz: e.tz,
-    icalUid: inv.uid,
+    icalUid: serverUid(inv.uid) ?? '',
   });
   if (r.event?.id) record(inv.uid, r.event.id, inv.sequence);
   return r.event;
