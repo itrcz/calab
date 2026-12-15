@@ -335,9 +335,19 @@ func (s *Service) TaskCommentHook(ctx context.Context, acc perm.RoomAccess, ch m
 					return err
 				}
 			}
+			// The edited text's keys, by its editor's access (ADR-0194).
+			if ch.Before != ch.Msg.Content {
+				if err := s.syncMentions(ctx, q, tx, t, ch.Msg.ID, ch.Msg.Content, ch.Actor); err != nil {
+					return err
+				}
+			}
 			queued, err = s.commentWebhook(ctx, q, tx, t, ch.Kind, ch.Msg, rows, ch.Actor)
 			return err
 		case "deleted":
+			// The comment's «Упоминания» go with it (ADR-0194).
+			if err := q.DeleteTaskMentions(ctx, sqlc.DeleteTaskMentionsParams{TaskID: t.ID, SourceID: ch.Msg.ID}); err != nil {
+				return err
+			}
 			before := commentSnap(ch.Msg, attachmentsSnap(ch.Files))
 			before["author_id"] = ch.Msg.AuthorID.String()
 			if err := c.record(ctx, q, t, ch.Actor, kindCommentDelete, before, nil); err != nil {

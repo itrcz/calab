@@ -1057,6 +1057,10 @@ func (s *Service) insertTask(r *http.Request, boardID uuid.UUID, acc perm.BoardA
 		if err := c.record(r.Context(), q, t, me, "created", nil, after); err != nil {
 			return err
 		}
+		// Task keys of the description relate the tasks as «Упоминания» (ADR-0194).
+		if err := s.syncMentions(r.Context(), q, tx, t, taskID, desc, me); err != nil {
+			return err
+		}
 		// The author subscribes; the approvers (first: their notice is mandatory), the assignees
 		// and the users @mentioned in the description are subscribed and notified. The author
 		// edits their new task: those they @mention themselves become watchers (ADR-0076 §5).
@@ -1391,6 +1395,12 @@ func (s *Service) taskResponse(r *http.Request, id uuid.UUID, full bool) (*v1.Ta
 		if out.LockedRelated, err = lockedRelated(ctx, s.db.Q, rows, visible, t.ParentID); err != nil {
 			return nil, err
 		}
+	}
+	mentionRows := func(ids []uuid.UUID) ([]taskRow, error) {
+		return queryTasks(ctx, s.db.Pool, "WHERE t.id = ANY($1)", ids)
+	}
+	if err := taskMentions(ctx, s.db.Q, mentionRows, t, me, out); err != nil { // ADR-0194
+		return nil, err
 	}
 	room, err := s.db.Q.GetRoom(ctx, t.RoomID)
 	if err == nil {
@@ -1778,6 +1788,10 @@ func (s *Service) updateTask(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		if t.Description != old.Description {
+			// Task keys of the description: «Упоминания» rewritten (ADR-0194).
+			if err := s.syncMentions(r.Context(), q, tx, t, t.ID, t.Description, me); err != nil {
+				return err
+			}
 			now, _ := messages.ParseMentions(t.Description)
 			was, _ := messages.ParseMentions(old.Description)
 			var added []uuid.UUID

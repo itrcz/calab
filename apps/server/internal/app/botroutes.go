@@ -380,6 +380,7 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/tasks/{id}/activity",
 		"GET /api/tasks/{id}/status-spans",
 		"GET /api/tasks/{id}/mention-access",
+		"GET /api/tasks/{id}/keys",
 		"GET /api/t/{key}",
 		"GET /api/workspaces/{id}/board-categories",
 		"POST /api/workspaces/{id}/board-categories",

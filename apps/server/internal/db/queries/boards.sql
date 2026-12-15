@@ -745,6 +745,35 @@ INSERT INTO task_labels (task_id, label_id) SELECT sqlc.arg('task_id'), unnest(s
 SELECT task_id, related_id, kind FROM task_relations
 WHERE task_id = ANY(sqlc.arg('task_ids')::uuid[]) OR related_id = ANY(sqlc.arg('task_ids')::uuid[]);
 
+-- name: DeleteTaskMentions :exec
+-- CBF-311, ADR-0194: the mentions of one text (a description: source_id = the task; a comment:
+-- its message id), before they are written again or when the comment is deleted.
+DELETE FROM task_mentions WHERE task_id = $1 AND source_id = $2;
+
+-- name: InsertTaskMentions :exec
+INSERT INTO task_mentions (task_id, source_id, target_id, created_by)
+SELECT sqlc.arg('task_id')::uuid, sqlc.arg('source_id')::uuid, x, sqlc.narg('created_by')::uuid
+FROM unnest(sqlc.arg('target_ids')::uuid[]) AS x
+WHERE x <> sqlc.arg('task_id')::uuid
+ON CONFLICT DO NOTHING;
+
+-- name: ListTaskMentionPairs :many
+-- The «Упоминания» of a task, both ways (the task mentions / is mentioned by), one row per pair;
+-- a pair the two tasks already have a manual relation for is left out (ADR-0194).
+SELECT DISTINCT m.task_id, m.target_id FROM task_mentions m
+WHERE (m.task_id = sqlc.arg('id')::uuid OR m.target_id = sqlc.arg('id')::uuid)
+  AND NOT EXISTS (SELECT 1 FROM task_relations r
+                  WHERE (r.task_id = m.task_id AND r.related_id = m.target_id)
+                     OR (r.task_id = m.target_id AND r.related_id = m.task_id));
+
+-- name: ListTasksByKeys :many
+-- Candidate tasks of a workspace for task keys (CBF-311): any of the board keys (upper case)
+-- with any of the numbers — the caller keeps the exact pairs and filters by access. Archived
+-- boards are left out like GetTaskByNumber.
+SELECT t.id, b.key AS board_key, t.number FROM tasks t JOIN boards b ON b.id = t.board_id
+WHERE b.workspace_id = sqlc.arg('workspace_id') AND b.archived_at IS NULL
+  AND b.key = ANY(sqlc.arg('board_keys')::text[]) AND t.number = ANY(sqlc.arg('numbers')::int[]);
+
 -- name: ListRelationStubs :many
 -- The other sides of relations the caller cannot open (CBF-248, ADR-0182): the board setting
 -- «названия в связях» and the status to draw the icon. Only boards with relation_titles on.

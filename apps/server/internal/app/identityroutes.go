@@ -494,6 +494,7 @@ var identityRoutes = map[string]identityScope{
 	"PUT /api/tasks/{id}/approvers":                                       scopeTask,
 	"PUT /api/tasks/{id}/assignees":                                       scopeTask,
 	"PUT /api/tasks/{id}/read":                                            scopeTask,
+	"GET /api/tasks/{id}/keys":                                            scopeTask,
 	"PUT /api/tasks/{id}/relations":                                       scopeTask,
 	"PUT /api/tasks/{id}/subscription":                                    scopeTask,
 	"PUT /api/tasks/{id}/watchers":                                        scopeTask,

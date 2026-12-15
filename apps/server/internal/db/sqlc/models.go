@@ -2269,6 +2269,14 @@ type TaskLabel struct {
 	LabelID uuid.UUID
 }
 
+type TaskMention struct {
+	TaskID    uuid.UUID
+	SourceID  uuid.UUID
+	TargetID  uuid.UUID
+	CreatedBy *uuid.UUID
+	CreatedAt time.Time
+}
+
 type TaskMilestone struct {
 	ID          uuid.UUID
 	TaskID      uuid.UUID

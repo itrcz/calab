@@ -53,6 +53,9 @@ type Service struct {
 	system *messages.System
 	// PublicURL is PUBLIC_APP_URL: links to messages in «Создать задачу из сообщения».
 	PublicURL string
+	// LinkOrigins: the web client's origins (as Unfurl's): a /t/KEY link on one of them in a task
+	// text is a mention of that task (CBF-311, ADR-0194).
+	LinkOrigins []string
 	// CreateLimit / SearchLimit: per-user budgets of task creation and of ⌘K task search
 	// (security review 1.1.0; comments are messages under the message limit). nil = none.
 	CreateLimit, SearchLimit                                   Limiter
@@ -155,6 +158,7 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	h("POST /api/tasks/{id}/approval", s.vote)
 	h("PUT /api/tasks/{id}/relations", s.addRelation)
 	h("DELETE /api/tasks/{id}/relations", s.removeRelation)
+	h("GET /api/tasks/{id}/keys", s.taskKeys) // CBF-311, ADR-0194
 	h("PUT /api/tasks/{id}/watchers", s.addWatcher)
 	h("DELETE /api/tasks/{id}/watchers", s.removeWatcher)
 	h("GET /api/tasks/{id}/mention-access", s.mentionAccess)

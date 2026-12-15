@@ -58,6 +58,10 @@ enum TaskRelationKind {
   TASK_RELATION_KIND_BLOCKS = 1;
   TASK_RELATION_KIND_RELATES = 2;
   TASK_RELATION_KIND_DUPLICATES = 3;
+  // CBF-311, ADR-0194: task_id's description or comments mention related_id (a key «DEV-12» or a
+  // /t/ link). Derived from the text on the server, never set by PUT /relations, never in
+  // Task.relations: only TaskResponse.mentions, filtered by the caller's access.
+  TASK_RELATION_KIND_MENTIONS = 4;
 }
 
 // The status template of a new board (ADR-0042 §5).
@@ -1059,6 +1063,27 @@ message TaskResponse {
   // related), each only when its board has relation_titles on. Being listed here is the
   // "no access" mark; GET /tasks/{id} and GET /api/t/{key} only. Never a parent or a subtask.
   repeated LockedTask locked_related = 7;
+  // CBF-311, ADR-0194: the «Упоминания» — kind MENTIONS, task_id the mentioning task, both
+  // directions; only pairs without a manual relation and only when the caller sees the other
+  // task (it is then in related). A task the caller cannot open is never listed here, not even
+  // as a LockedTask. GET /tasks/{id} and GET /api/t/{key} only.
+  repeated TaskRelation mentions = 8;
+}
+
+// GET /api/tasks/{id}/keys?keys=DEV-12,OPS-3 (CBF-311, ADR-0194): the task keys written in the
+// task's description and comments, resolved in the task's workspace for the caller (who must see
+// task {id}). A key of a task the caller cannot see, or of no task, is simply absent: the client
+// leaves it plain text. ≤ 50 keys.
+message TaskKeysResponse {
+  repeated TaskKeyRef tasks = 1;
+}
+
+// A task key the caller may open: enough to draw the link and open the task.
+message TaskKeyRef {
+  string key = 1; // the task's current key ("DEV-12"), as asked (upper case)
+  string id = 2;
+  string board_id = 3;
+  string title = 4;
 }
 
 // A task the caller cannot open, as a relation row shows it (CBF-248, ADR-0182): the key, the

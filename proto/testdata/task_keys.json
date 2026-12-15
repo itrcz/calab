@@ -1,0 +1,27 @@
+{
+  "_comment": "Task key mentions (CBF-311, ADR-0194). Go boards.MentionKeys and the desktop lib/boards/taskKeys mentionKeys must return `keys` for `text` with `origins` (upper case, in order: task links first, then words; no duplicates). Whether a key is a task is the server's lookup, not this table.",
+  "origins": ["https://app.calab.io", "http://localhost:5173"],
+  "cases": [
+    { "name": "one key", "text": "See DEV-12 please", "keys": ["DEV-12"] },
+    { "name": "any case", "text": "see dev-12 and Ops-3", "keys": ["DEV-12", "OPS-3"] },
+    { "name": "several, repeated once", "text": "DEV-1, OPS-22 and dev-1 again; DEV-1", "keys": ["DEV-1", "OPS-22"] },
+    { "name": "punctuation around", "text": "(DEV-4) #DEV-5, DEV-6: DEV-7. «DEV-8» DEV-9-", "keys": ["DEV-4", "DEV-5", "DEV-6", "DEV-7", "DEV-8", "DEV-9"] },
+    { "name": "start and end of the text", "text": "DEV-1\nDEV-2", "keys": ["DEV-1", "DEV-2"] },
+    { "name": "inline code", "text": "`DEV-1` and DEV-2", "keys": ["DEV-2"] },
+    { "name": "code block", "text": "```\nDEV-1\n```\nDEV-3", "keys": ["DEV-3"] },
+    { "name": "part of a word", "text": "projectDEV-1 DEV-1x DEV-1_a яDEV-2 DEV-2я", "keys": [] },
+    { "name": "a longer token", "text": "ABC-123-XYZ DEV-1.5 DEV-2-3", "keys": [] },
+    { "name": "after a path, an address or a hyphen", "text": "a/DEV-1 mail@DEV-2 a-DEV-3 v1.DEV-4 snake_DEV-5", "keys": [] },
+    { "name": "not a board key", "text": "V-12 ABCDEFG-1 1AB-2 DEV-0 DEV-01 DEV-1234567890", "keys": [] },
+    { "name": "looks like a key: the lookup decides", "text": "utf-8 text", "keys": ["UTF-8"] },
+    { "name": "uuid", "text": "0b4a2c1e-1234-4abc-8def-0123456789ab", "keys": [] },
+    { "name": "task link of ours", "text": "look https://app.calab.io/t/DEV-7 now", "keys": ["DEV-7"] },
+    { "name": "task link, lower case key", "text": "http://localhost:5173/t/dev-7/", "keys": ["DEV-7"] },
+    { "name": "key and its link: one", "text": "DEV-7 https://app.calab.io/t/DEV-7", "keys": ["DEV-7"] },
+    { "name": "task link of another host", "text": "https://evil.example/t/DEV-8", "keys": [] },
+    { "name": "a key inside an address", "text": "https://gitlab.com/x/-/merge_requests?b=DEV-9 https://x.io/DEV-10", "keys": [] },
+    { "name": "other paths of ours", "text": "https://app.calab.io/b/DEV-11 https://app.calab.io/t/DEV-12/x", "keys": [] },
+    { "name": "markdown link: the label counts, the link first", "text": "[DEV-10](https://app.calab.io/t/DEV-11)", "keys": ["DEV-11", "DEV-10"] },
+    { "name": "task link in code", "text": "`https://app.calab.io/t/DEV-7`", "keys": [] }
+  ]
+}

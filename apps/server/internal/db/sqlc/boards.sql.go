@@ -1151,6 +1151,22 @@ func (q *Queries) DeleteTaskLabels(ctx context.Context, taskID uuid.UUID) error 
 	return err
 }
 
+const deleteTaskMentions = `-- name: DeleteTaskMentions :exec
+DELETE FROM task_mentions WHERE task_id = $1 AND source_id = $2
+`
+
+type DeleteTaskMentionsParams struct {
+	TaskID   uuid.UUID
+	SourceID uuid.UUID
+}
+
+// CBF-311, ADR-0194: the mentions of one text (a description: source_id = the task; a comment:
+// its message id), before they are written again or when the comment is deleted.
+func (q *Queries) DeleteTaskMentions(ctx context.Context, arg DeleteTaskMentionsParams) error {
+	_, err := q.db.Exec(ctx, deleteTaskMentions, arg.TaskID, arg.SourceID)
+	return err
+}
+
 const deleteTaskRelation = `-- name: DeleteTaskRelation :execrows
 DELETE FROM task_relations
 WHERE kind = $1 AND ((task_id = $2 AND related_id = $3)
@@ -2155,6 +2171,31 @@ type InsertTaskLabelsParams struct {
 
 func (q *Queries) InsertTaskLabels(ctx context.Context, arg InsertTaskLabelsParams) error {
 	_, err := q.db.Exec(ctx, insertTaskLabels, arg.TaskID, arg.LabelIds)
+	return err
+}
+
+const insertTaskMentions = `-- name: InsertTaskMentions :exec
+INSERT INTO task_mentions (task_id, source_id, target_id, created_by)
+SELECT $1::uuid, $2::uuid, x, $3::uuid
+FROM unnest($4::uuid[]) AS x
+WHERE x <> $1::uuid
+ON CONFLICT DO NOTHING
+`
+
+type InsertTaskMentionsParams struct {
+	TaskID    uuid.UUID
+	SourceID  uuid.UUID
+	CreatedBy *uuid.UUID
+	TargetIds []uuid.UUID
+}
+
+func (q *Queries) InsertTaskMentions(ctx context.Context, arg InsertTaskMentionsParams) error {
+	_, err := q.db.Exec(ctx, insertTaskMentions,
+		arg.TaskID,
+		arg.SourceID,
+		arg.CreatedBy,
+		arg.TargetIds,
+	)
 	return err
 }
 
@@ -3289,6 +3330,41 @@ func (q *Queries) ListTaskLabelIDs(ctx context.Context, taskIds []uuid.UUID) ([]
 	return items, nil
 }
 
+const listTaskMentionPairs = `-- name: ListTaskMentionPairs :many
+SELECT DISTINCT m.task_id, m.target_id FROM task_mentions m
+WHERE (m.task_id = $1::uuid OR m.target_id = $1::uuid)
+  AND NOT EXISTS (SELECT 1 FROM task_relations r
+                  WHERE (r.task_id = m.task_id AND r.related_id = m.target_id)
+                     OR (r.task_id = m.target_id AND r.related_id = m.task_id))
+`
+
+type ListTaskMentionPairsRow struct {
+	TaskID   uuid.UUID
+	TargetID uuid.UUID
+}
+
+// The «Упоминания» of a task, both ways (the task mentions / is mentioned by), one row per pair;
+// a pair the two tasks already have a manual relation for is left out (ADR-0194).
+func (q *Queries) ListTaskMentionPairs(ctx context.Context, id uuid.UUID) ([]ListTaskMentionPairsRow, error) {
+	rows, err := q.db.Query(ctx, listTaskMentionPairs, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTaskMentionPairsRow{}
+	for rows.Next() {
+		var i ListTaskMentionPairsRow
+		if err := rows.Scan(&i.TaskID, &i.TargetID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTaskRelations = `-- name: ListTaskRelations :many
 SELECT task_id, related_id, kind FROM task_relations
 WHERE task_id = ANY($1::uuid[]) OR related_id = ANY($1::uuid[])
@@ -3472,6 +3548,47 @@ func (q *Queries) ListTaskWatchers(ctx context.Context, taskIds []uuid.UUID) ([]
 	for rows.Next() {
 		var i ListTaskWatchersRow
 		if err := rows.Scan(&i.TaskID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksByKeys = `-- name: ListTasksByKeys :many
+SELECT t.id, b.key AS board_key, t.number FROM tasks t JOIN boards b ON b.id = t.board_id
+WHERE b.workspace_id = $1 AND b.archived_at IS NULL
+  AND b.key = ANY($2::text[]) AND t.number = ANY($3::int[])
+`
+
+type ListTasksByKeysParams struct {
+	WorkspaceID uuid.UUID
+	BoardKeys   []string
+	Numbers     []int32
+}
+
+type ListTasksByKeysRow struct {
+	ID       uuid.UUID
+	BoardKey string
+	Number   int32
+}
+
+// Candidate tasks of a workspace for task keys (CBF-311): any of the board keys (upper case)
+// with any of the numbers — the caller keeps the exact pairs and filters by access. Archived
+// boards are left out like GetTaskByNumber.
+func (q *Queries) ListTasksByKeys(ctx context.Context, arg ListTasksByKeysParams) ([]ListTasksByKeysRow, error) {
+	rows, err := q.db.Query(ctx, listTasksByKeys, arg.WorkspaceID, arg.BoardKeys, arg.Numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTasksByKeysRow{}
+	for rows.Next() {
+		var i ListTasksByKeysRow
+		if err := rows.Scan(&i.ID, &i.BoardKey, &i.Number); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

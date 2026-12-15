@@ -544,7 +544,8 @@ func New(d Deps) *App {
 	msgHandlers.Threads = threads
 	boardSvc := boards.New(d.DB, pub, planSvc, filesSvc)
 	boardSvc.PublicURL = d.Config.PublicAppURL
-	boardSvc.Relay = botSvc // task notices relayed to the bots users chose (ADR-0090)
+	boardSvc.LinkOrigins = d.Config.AllowedOrigins() // task links in task texts (ADR-0194)
+	boardSvc.Relay = botSvc                          // task notices relayed to the bots users chose (ADR-0090)
 	boardSvc.FormReadLimit = redisx.NewRateLimiter(d.Redis, "rl:form-read:", 30, 30)
 	boardSvc.FormIPLimit = redisx.NewRateLimiter(d.Redis, "rl:form-ip:", 5, 5)
 	boardSvc.FormUserLimit = redisx.NewRateLimiter(d.Redis, "rl:form-user:", 10, 10)
