@@ -62,8 +62,8 @@ function downloadImage(f: FileMeta): void {
   );
 }
 
-/** Right click / long press on a bubble (docs/09 #38); also «Ещё…» of the hover bar (MessageActions.tsx). */
 /**
+ * Right click / long press on a bubble (docs/09 #38); also «Ещё…» of the hover bar (MessageActions.tsx).
  * `fragment`: the text selected inside this message when the menu opened, as markdown
  * (menuSelection.ts); '' = the whole message.
  */

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MD_ROOT, menuFragment, notePress } from './menuSelection';
 
 /** Two bubbles: an author line, the rendered text (`**пятницы**` → <strong>) and a link card. */
@@ -27,58 +27,80 @@ function selectText(startNode: Node, start: number, endNode: Node, end: number):
 
 const textOf = (el: Element, i = 0): Text => el.childNodes[i] as Text;
 
+/** A right click (it opens the menu itself) or a left press (a drag, a click, the «…» button). */
+const press = (secondary = false): void => notePress({ button: secondary ? 2 : 0, ctrlKey: false });
+
 describe('menuFragment', () => {
   let a: HTMLElement;
   let b: HTMLElement;
   beforeEach(() => {
     ({ a, b } = feed());
     window.getSelection()?.removeAllRanges();
-    notePress(); // no selection: clears what an earlier test left
+    press(); // no selection: clears what an earlier test left
   });
+  afterEach(() => vi.restoreAllMocks());
   const md = (): Element => a.querySelector(`[${MD_ROOT}]`) as Element;
 
-  it('a selection inside the text, kept since the press: its markdown', () => {
+  it('a right click on a selection inside the text: its markdown', () => {
     const strong = md().querySelector('strong') as Element;
     selectText(textOf(md()), 6, textOf(strong), 7);
-    notePress();
+    press(true);
     expect(menuFragment(a, SRC)).toBe('отчёт до **пятницы**');
   });
   it('no selection: the whole message', () => {
-    notePress();
+    press(true);
     expect(menuFragment(a, SRC)).toBe('');
   });
-  it('a selection the browser made at the click (none at the press): the whole message', () => {
-    notePress();
+  it('a word the right click selected itself (macOS): the whole message, and the word is dropped', () => {
+    press(true);
     selectText(textOf(md()), 6, textOf(md()), 11);
     expect(menuFragment(a, SRC)).toBe('');
+    expect(window.getSelection()?.isCollapsed ?? true).toBe(true);
   });
-  it('a selection changed since the press: the whole message', () => {
+  it('a selection the right click changed: the whole message', () => {
     selectText(textOf(md()), 0, textOf(md()), 5);
-    notePress();
+    press(true);
     selectText(textOf(md()), 6, textOf(md()), 11);
     expect(menuFragment(a, SRC)).toBe('');
+  });
+  it('a menu from the «…» button or the keyboard after a drag: the selection counts', () => {
+    press();
+    selectText(textOf(md()), 6, textOf(md()), 11);
+    expect(menuFragment(a, SRC)).toBe('отчёт');
+  });
+  it('a stale right click (no menu then) does not drop a later selection', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    press(true);
+    now.mockReturnValue(5000);
+    selectText(textOf(md()), 6, textOf(md()), 11);
+    expect(menuFragment(a, SRC)).toBe('отчёт');
   });
   it('a selection across two messages: the whole message of the menu', () => {
     selectText(textOf(md()), 6, textOf(b.firstElementChild as Element), 6);
-    notePress();
+    press(true);
     expect(menuFragment(a, SRC)).toBe('');
   });
   it('the whole text selected: the whole message', () => {
     selectText(md(), 0, md(), md().childNodes.length);
-    notePress();
+    press(true);
     expect(menuFragment(a, SRC)).toBe('');
   });
-  it('partly outside the text (the author line, a link card): the selected plain text', () => {
+  it('a triple click (ends at the next message, offset 0): the text to its end, no time, no card', () => {
+    selectText(textOf(md()), 6, textOf(b.firstElementChild as Element), 0);
+    press(true);
+    expect(menuFragment(a, SRC)).toBe('отчёт до **пятницы** вечером');
+  });
+  it('partly outside the text (the author line): clipped to the text', () => {
     const author = a.querySelector('.author') as Element;
     const strong = md().querySelector('strong') as Element;
     selectText(textOf(author), 2, textOf(strong), 3);
-    notePress();
-    expect(menuFragment(a, SRC).replace(/\s+/g, ' ')).toBe('на Сдать отчёт до пят');
+    press(true);
+    expect(menuFragment(a, SRC)).toBe('Сдать отчёт до **пят**');
   });
-  it('the press is used once', () => {
-    selectText(textOf(md()), 6, textOf(md()), 11);
-    notePress();
-    expect(menuFragment(a, SRC)).toBe('отчёт');
-    expect(menuFragment(a, SRC)).toBe('');
+  it('only outside the text (a link card): its plain text', () => {
+    const card = a.querySelector('.card') as Element;
+    selectText(textOf(card), 0, textOf(card), 6);
+    press(true);
+    expect(menuFragment(a, SRC)).toBe('Превью');
   });
 });

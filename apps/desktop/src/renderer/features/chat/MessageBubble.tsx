@@ -561,9 +561,9 @@ function Bubble({
   const bubbleRef = useRef<HTMLDivElement>(null);
   const [fragment, setFragment] = useState('');
   const onPress = useCallback(
-    (e: SyntheticEvent) => {
+    (e: PointerEvent<HTMLDivElement>) => {
       markPressedImage(e);
-      notePress();
+      notePress(e);
     },
     [markPressedImage],
   );
