@@ -50,7 +50,7 @@ export function titleFromMessage(text: string): string {
       .find((l) => l && !/^```/.test(l)) ?? '';
   const plain = line
     .replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g, '$1')
-    .replace(/<?@[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>?/gi, '')
+    .replace(/<?@&?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}>?/gi, '')
     .replace(/[*_~`]+/g, '')
     .replace(/\s+/g, ' ')
     .trim();

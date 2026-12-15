@@ -25,6 +25,11 @@ describe('titleFromMessage', () => {
   });
   it('drops mentions', () => {
     expect(titleFromMessage('@0d6f1c62-1111-4222-8333-944445555666 глянь отчёт')).toBe('глянь отчёт');
+    expect(titleFromMessage('@&0d6f1c62-1111-4222-8333-944445555666 глянь отчёт')).toBe('глянь отчёт');
+  });
+  it('a link keeps its text, a bare address stays', () => {
+    expect(titleFromMessage('см. [макет](https://figma.test/x?a=1) **срочно**')).toBe('см. макет срочно');
+    expect(titleFromMessage('https://a.test/b')).toBe('https://a.test/b');
   });
   it('trims to 200 characters with an ellipsis', () => {
     const t = titleFromMessage('а'.repeat(300));
