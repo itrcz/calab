@@ -3189,7 +3189,7 @@ const CONTACTS_CSV = 'Имя;Компания;Телефон;Заметка\nИ�
 
 /**
  * ADR-0137 T4 on a phone: «Контакты» — the third segment (letters, Cyrillic then Latin then «#»,
- * a company without a person, a very long name and company), the FAB over the list's end, a row's
+ * a company without a person, a very long name and company), the keypad button inside the search field (the «×» in its place while a query is typed), a row's
  * swipe and long-press menu, the card (three numbers, a note, the calls), the number choice, the
  * form (with the keyboard up: «Сохранить» above it), a number another contact has, the empty
  * book with «Импорт CSV», its loading, the import preview.
@@ -3215,10 +3215,23 @@ test('m-telephony-contacts', async ({ page }) => {
   await expectNoFieldFocus(page, 'telephony contacts');
   await checkpoint(page, 'm-tel-contacts');
   // No floating button over the rows: the keypad is the icon at the right end of the field (44 pt target, field height unchanged).
-  const keypad = root.getByTestId('telc-search').locator('xpath=..').getByTestId('tel-keypad-open');
+  // (The input sits in the Input's own icon wrapper, the button beside that wrapper: compare the boxes.)
+  const search = root.getByTestId('telc-search');
+  const keypad = root.getByTestId('tel-keypad-open');
   await expect(keypad).toBeVisible();
   const kb = await keypad.boundingBox();
+  const fb = await search.boundingBox();
   expect(kb && Math.round(kb.width), 'keypad target width').toBeGreaterThanOrEqual(44);
+  expect(kb && fb && Math.abs(kb.x + kb.width - (fb.x + fb.width)), 'keypad at the field’s right end').toBeLessThanOrEqual(1);
+  expect(kb && fb && Math.abs(kb.y + kb.height / 2 - (fb.y + fb.height / 2)), 'keypad centred on the field').toBeLessThanOrEqual(1);
+  // A query: the «×» takes the keypad's place, never both.
+  await search.fill('Ан');
+  await expect(keypad).toHaveCount(0);
+  await expect(root.getByTestId('search-clear')).toBeVisible();
+  await root.getByTestId('search-clear').tap();
+  await expect(search).toHaveValue('');
+  await expect(keypad).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await root.locator('[data-virtuoso-scroller]').evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await expect(list.getByTestId('telc-letter').filter({ hasText: '#' })).toBeVisible();
   await expect(root.getByTestId('tel-fab')).toHaveCount(0);

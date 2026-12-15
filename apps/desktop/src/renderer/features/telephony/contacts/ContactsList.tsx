@@ -1,6 +1,6 @@
 import * as ContextMenu from '../../../components/radix/context-menu';
 import type { SipContact } from '@calaba/protocol';
-import { BookUser, Copy, Pencil, Phone, Search, SearchX, Trash2, Upload, UserRoundPlus, X } from 'lucide-react';
+import { BookUser, Copy, Pencil, Phone, Search, SearchX, Trash2, Upload, UserRoundPlus } from 'lucide-react';
 import { forwardRef, memo, useEffect, useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { GroupedVirtuoso } from 'react-virtuoso';
 import { avatarColor } from '../../../components/Avatar';
@@ -108,18 +108,16 @@ export function ContactSearch({ phone, className, ws }: { phone: boolean; classN
         inputMode="search"
         value={q}
         onChange={(e) => useTelContacts.getState().setQ(e.target.value)}
+        // The field's own «×» (44 pt on the phone, the focus stays), as in «Звонки»' search-dialer.
+        onClear={() => useTelContacts.getState().setQ('')}
+        clearLabel={t('tel.searchClear')}
         placeholder={t('telc.search')}
         aria-label={t('telc.search')}
         icon={<Search aria-hidden />}
-        className={cx(phone && 'border-transparent bg-hover shadow-none', q ? 'pr-8' : undefined, phone && ws && keypad && !q && 'mobile:pr-11')}
+        className={cx(phone && 'border-transparent bg-hover shadow-none', phone && ws && keypad && !q && 'mobile:pr-11')}
         data-testid="telc-search"
       />
       {phone && ws ? <PhoneKeypadButton ws={ws} hidden={!!q} /> : null}
-      {q ? (
-        <button type="button" className="tap-hit absolute right-1 grid size-6 place-items-center rounded-full text-muted hover:text-fg mobile:right-2" aria-label={t('tel.searchClear')} onClick={() => useTelContacts.getState().setQ('')}>
-          <X className="size-3.5" aria-hidden />
-        </button>
-      ) : null}
     </div>
   );
 }
