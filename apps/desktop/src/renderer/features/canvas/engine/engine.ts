@@ -20,7 +20,7 @@ import { ERASER_SIZES, INK_MAX_WIDTH, INK_MIN_WIDTH, MARKER_WIDTHS, PEN_WIDTHS }
 import { LiveLayer } from '../../../lib/canvas/live';
 import {
   DEFAULTS, MAX_OBJECTS, aabb, hasText, isConnector, isLinkUrl, pastedLink,
-  type Endpoint, type ObjectKind, type ObjectPatch, type ObjectRec, type RouteKind, type ShapeKind, type ShapeRec, type StickyRec,
+  type Endpoint, type ObjectKind, type ObjectPatch, type ObjectRec, type RouteKind, type ShapeKind, type ShapeRec, type StickyRec, type TextBoxRec,
 } from '../../../lib/canvas/types';
 import { VOTE_DEFAULT, VoteBook, type VotePhase, type VoteSession } from '../../../lib/canvas/votes';
 import { AwarenessLayer, sameView, type PeerState, type PeerView } from './awareness';
@@ -1655,6 +1655,11 @@ export class CanvasEngine implements Core {
     if (!id || !o || o.kind !== 'sticky' || o.locked || !this.canEdit() || !this.editor.isOpen) return;
     this.doc.patch(id, { fontSize: null });
     this.editor.setSize(STICKY_FONT.m, this.autoSizeFn);
+  }
+
+  /** The text size an object is drawn at: an auto-sized sticky's fitted size (cached per record), else its own. */
+  textSizeOf(o: TextBoxRec): number {
+    return o.kind === 'sticky' ? stickySize({ layouter: this.scene.text }, o, stickyTextBox(o)) : boxFontSize(o);
   }
 
   /** Fits an editing sticky's text to its box: the same function the canvas draws with. */

@@ -7,7 +7,7 @@
 import { arrangeUnits } from '../../../lib/canvas/arrange';
 import type { Scene } from '../../../lib/canvas/scene';
 import { boxFontSize, isAutoSize } from '../../../lib/canvas/textLayout';
-import { SOFT_PREFIX, type Arrow, type ObjectRec, type RouteKind, type ShapeKind } from '../../../lib/canvas/types';
+import { SOFT_PREFIX, type Arrow, type ObjectRec, type RouteKind, type ShapeKind, type TextBoxRec } from '../../../lib/canvas/types';
 import type { CanvasEngine } from '../engine';
 
 export interface PanelModel {
@@ -62,7 +62,8 @@ function uniform<T>(values: readonly T[]): T | undefined {
 }
 
 /** Group member counts come from the scene; without it every group in the selection counts as whole. */
-export function panelModelOf(objs: readonly ObjectRec[], groupSize: (gid: string) => number = () => 0): PanelModel | null {
+/** `sizeOf`: the size a text is drawn at (the engine's: an auto-sized sticky's fitted size, so the steppers step from what is shown). */
+export function panelModelOf(objs: readonly ObjectRec[], groupSize: (gid: string) => number = () => 0, sizeOf: (o: TextBoxRec) => number = boxFontSize): PanelModel | null {
   if (objs.length === 0) return null;
   const firstGroup = objs[0]?.group;
   const sticky = objs.flatMap((o) => (o.kind === 'sticky' ? [o] : []));
@@ -91,7 +92,7 @@ export function panelModelOf(objs: readonly ObjectRec[], groupSize: (gid: string
   set('stickyPad', uniform(sticky.map((o) => o.pad === true)));
   set('textColor', uniform(text.map((o) => o.color)));
   set('textSize', uniform(text.map((o) => o.size)));
-  set('fontPx', uniform([...text, ...sticky, ...shape].map(boxFontSize)));
+  set('fontPx', uniform([...text, ...sticky, ...shape].map((o) => sizeOf(o))));
   if (sticky.length > 0 && text.length === 0 && shape.length === 0) set('fontAuto', uniform(sticky.map(isAutoSize)));
   set('shape', uniform(shape.map((o) => o.shape)));
   set('fill', uniform(shape.map((o) => (o.soft ? `${SOFT_PREFIX}${o.fill}` : o.fill))));
@@ -122,13 +123,16 @@ export interface SelectionModelStore {
   getSnapshot: () => PanelModel | null;
 }
 
-export function createSelectionModel(engine: Pick<CanvasEngine, 'subscribeSelection' | 'getSelected'> & { scene?: Pick<Scene, 'groupMembers'> }): SelectionModelStore {
+export function createSelectionModel(
+  engine: Pick<CanvasEngine, 'subscribeSelection' | 'getSelected'> & { scene?: Pick<Scene, 'groupMembers'>; textSizeOf?: (o: TextBoxRec) => number },
+): SelectionModelStore {
   const size = (gid: string): number => engine.scene?.groupMembers(gid).size ?? 0;
-  let current: PanelModel | null = panelModelOf(engine.getSelected(), size);
+  const textSize = (o: TextBoxRec): number => engine.textSizeOf?.(o) ?? boxFontSize(o);
+  let current: PanelModel | null = panelModelOf(engine.getSelected(), size, textSize);
   return {
     subscribe(cb) {
       return engine.subscribeSelection((objs) => {
-        const next = panelModelOf(objs, size);
+        const next = panelModelOf(objs, size, textSize);
         if (samePanelModel(next, current)) return;
         current = next;
         cb();
@@ -136,7 +140,7 @@ export function createSelectionModel(engine: Pick<CanvasEngine, 'subscribeSelect
     },
     getSnapshot() {
       // The snapshot may be read before the first change event (mount): resync lazily.
-      const fresh = panelModelOf(engine.getSelected(), size);
+      const fresh = panelModelOf(engine.getSelected(), size, textSize);
       if (!samePanelModel(fresh, current)) current = fresh;
       return current;
     },

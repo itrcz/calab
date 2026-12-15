@@ -44,6 +44,18 @@ describe('fitStickyFont', () => {
     expect(fitStickyFont(L(), 'word '.repeat(500), undefined, 100, 40)).toBe(STICKY_MIN_FONT);
   });
 
+  it('rejects far too much text with a few measurements and lays nothing out into the cache', () => {
+    let calls = 0;
+    const l = new TextLayouter((t, s) => {
+      calls++;
+      return t.length * s * 0.5;
+    });
+    expect(fitStickyFont(l, 'word '.repeat(1000), undefined, 160, 120)).toBe(STICKY_MIN_FONT);
+    expect(calls).toBeLessThanOrEqual(4);
+    expect(fitStickyFont(l, 'word '.repeat(40), undefined, 180, 120)).toBeLessThan(BASE);
+    expect(l.size).toBe(0);
+  });
+
   it('is deterministic and cached by its inputs', () => {
     const l = L();
     const a = fitStickyFont(l, 'word '.repeat(40), undefined, 180, 120);
@@ -65,6 +77,13 @@ describe('ellipsize', () => {
     expect(out.lines[out.lines.length - 1]?.endsWith('…')).toBe(true);
     expect(out.height).toBeLessThanOrEqual(40);
     expect(Math.max(...out.widths)).toBeLessThanOrEqual(100);
+  });
+  it('cuts again when the same layout gets a taller box', () => {
+    const l = L();
+    const lay = l.layout('word '.repeat(500), STICKY_MIN_FONT, 100);
+    const short = ellipsize(l, lay, STICKY_MIN_FONT, 100, 40);
+    const tall = ellipsize(l, lay, STICKY_MIN_FONT, 100, 80);
+    expect(tall.lines.length).toBeGreaterThan(short.lines.length);
   });
   it('leaves a layout that fits alone', () => {
     const l = L();

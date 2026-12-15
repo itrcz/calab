@@ -3,7 +3,7 @@
  * A pure function of (text, formatting, box, measure): every client computes the same size, so nothing is stored or synced.
  */
 import { F_BOLD, type Fmt } from './richText';
-import { STICKY_FONT, type TextLayout, type TextLayouter } from './textLayout';
+import { LINE_HEIGHT, STICKY_FONT, type TextLayout, type TextLayouter } from './textLayout';
 
 export const STICKY_MIN_FONT = 8;
 const ELLIPSIS = '…';
@@ -20,11 +20,15 @@ export function fitStickyFont(layouter: TextLayouter, text: string, fmt: Fmt | u
   const bold = fmt !== undefined && fmt.spans.length > 0;
   const lists = fmt !== undefined && fmt.lists.some((l) => l !== null);
   const fits = (size: number): boolean => {
+    // Too much text for the box at all, by one measurement: the lines hold at most `bw` each (plus the space a break
+    // drops), and the regular face is never wider than bold, a list only narrows the lines. A 5k-char sticky that is
+    // far past the floor is then rejected without laying it out at every probed size.
+    const rows = Math.floor((h + 0.01) / (size * LINE_HEIGHT));
+    if (rows < 1 || layouter.width(text, size) > rows * (bw + 2 * layouter.width(' ', size))) return false;
     // A word wider than the box would be broken by letters: that is a reason to shrink, not to wrap.
     const avail = bw - (lists ? size * 2 : 0);
     for (const word of words) if (layouter.width(word, size, bold ? F_BOLD : 0) > avail) return false;
-    const lay = fmt ? layouter.layoutRich(text, fmt, size, bw) : layouter.layout(text, size, bw);
-    return lay.height <= h + 0.01;
+    return layouter.peek(text, fmt, size, bw).height <= h + 0.01;
   };
   let out: number;
   if (fits(base)) out = base;
@@ -47,7 +51,8 @@ export function fitStickyFont(layouter: TextLayouter, text: string, fmt: Fmt | u
   return out;
 }
 
-const clipped = new WeakMap<TextLayout, TextLayout>();
+/** Cut layouts by source layout; the cut also depends on the box (a sticky stretched taller keeps its layout). */
+const clipped = new WeakMap<TextLayout, { w: number; keep: number; out: TextLayout }>();
 
 /**
  * The layout cut to the lines that fit `h`, the last of them ending in an ellipsis; `lay` itself when everything fits.
@@ -57,7 +62,7 @@ export function ellipsize(layouter: TextLayouter, lay: TextLayout, size: number,
   const keep = Math.max(1, Math.floor((h + 0.01) / lay.lineHeight));
   if (lay.lines.length <= keep) return lay;
   const hit = clipped.get(lay);
-  if (hit) return hit;
+  if (hit && hit.w === w && hit.keep === keep) return hit.out;
   const last = keep - 1;
   const lines = lay.lines.slice(0, keep);
   const widths = lay.widths.slice(0, keep);
@@ -82,6 +87,6 @@ export function ellipsize(layouter: TextLayouter, lay: TextLayout, size: number,
     widths[last] = layouter.width(lines[last] ?? '', size);
   }
   const out: TextLayout = { lines, widths, lineHeight: lay.lineHeight, height: keep * lay.lineHeight, ...(segs ? { segs } : {}), ...(marks ? { marks } : {}) };
-  clipped.set(lay, out);
+  clipped.set(lay, { w, keep, out });
   return out;
 }

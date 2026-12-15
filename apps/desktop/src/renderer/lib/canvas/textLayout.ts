@@ -143,6 +143,17 @@ export class TextLayouter {
     return this.cache.size;
   }
 
+  /**
+   * A layout for a one-off question (does the text fit at this size?): from the cache when it is there, else computed
+   * and not stored, so the probes of an auto size (stickyFit.ts) do not crowd out the layouts being drawn.
+   */
+  peek(text: string, fmt: Fmt | undefined, size: number, maxWidth: number): TextLayout {
+    const w = Math.max(1, Math.round(maxWidth));
+    const hit = this.cache.get(fmt ? `r|${size}|${w}|${fmt.key}|${text}` : `${size}|${w}|${text}`);
+    if (hit) return hit;
+    return fmt ? this.computeRich(text, fmt, size, w) : this.compute(text, size, w);
+  }
+
   layout(text: string, size: number, maxWidth: number): TextLayout {
     const w = Math.max(1, Math.round(maxWidth));
     const key = `${size}|${w}|${text}`;
