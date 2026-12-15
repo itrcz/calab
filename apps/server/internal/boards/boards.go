@@ -158,6 +158,7 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	h("POST /api/tasks/{id}/approval", s.vote)
 	h("PUT /api/tasks/{id}/relations", s.addRelation)
 	h("DELETE /api/tasks/{id}/relations", s.removeRelation)
+	h("DELETE /api/tasks/{id}/git-links/{link}", s.unlinkGit)
 	h("GET /api/tasks/{id}/keys", s.taskKeys) // CBF-311, ADR-0194
 	h("PUT /api/tasks/{id}/watchers", s.addWatcher)
 	h("DELETE /api/tasks/{id}/watchers", s.removeWatcher)

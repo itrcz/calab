@@ -366,6 +366,9 @@ function gitText(f: Json): string {
   const s = (k: string): string => str(f?.[k]);
   const kind = s('kind');
   const ref = kind === 'pr' ? `${s('repo')}#${s('ref')}` : kind === 'commit' ? `${s('repo')}@${s('ref').slice(0, 7)}` : s('ref');
+  if (s('event') === 'UNLINKED') {
+    return t('boards.act.gitUnlinked', { what: t(kind === 'pr' ? 'boards.act.gitPr' : kind === 'commit' ? 'boards.act.gitCommit' : 'boards.act.gitBranch'), ref });
+  }
   if (kind === 'pr' && s('state') === 'merged') return t('boards.act.gitMerged', { ref });
   if (kind === 'pr' && s('state') === 'closed') return t('boards.act.gitClosed', { ref });
   if (kind === 'pr') {

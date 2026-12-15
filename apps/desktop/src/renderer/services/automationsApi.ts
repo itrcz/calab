@@ -41,5 +41,7 @@ export const automationsApi = {
     /** The GitLab backlink (board task #101): the switch, the token ('' removes it), the GitLab address; unset fields stay. */
     patch: (boardId: string, init: MessageInitShape<typeof UpdateBoardGitRequestSchema>) =>
       call('PATCH', `/api/boards/${boardId}/git`, BoardGitResponseSchema, body(UpdateBoardGitRequestSchema, init)),
+    /** Removes one link from a task for good (CBF-315): EDIT on the task; a repeat is a no-op. */
+    unlink: (taskId: string, linkId: string) => callEmpty('DELETE', `/api/tasks/${taskId}/git-links/${linkId}`),
   },
 };

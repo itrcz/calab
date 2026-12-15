@@ -139,11 +139,15 @@ WHERE task_id = $1 AND kind = $2 AND provider = $3 AND repo = $4 AND ref = $5;
 -- name: UpsertTaskGitLink :one
 -- merge_shas: an event without them (an edit) keeps the stored ones; so does one without the
 -- diff size (NULL: GitLab, a review event).
+-- mention (CBF-315): a delivery that names the task as its own clears it; a mention never sets it
+-- back on a link that once drove.
 INSERT INTO task_git_links (task_id, kind, provider, repo, ref, title, url, state, author, draft, seen, merge_shas,
-    changed_files, additions, deletions)
+    changed_files, additions, deletions, mention)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, sqlc.arg('draft'), coalesce(sqlc.arg('seen')::text[], '{}'),
-    coalesce(sqlc.arg('merge_shas')::text[], '{}'), sqlc.narg('changed_files'), sqlc.narg('additions'), sqlc.narg('deletions'))
+    coalesce(sqlc.arg('merge_shas')::text[], '{}'), sqlc.narg('changed_files'), sqlc.narg('additions'), sqlc.narg('deletions'),
+    sqlc.arg('mention'))
 ON CONFLICT (task_id, kind, provider, repo, ref) DO UPDATE SET title = excluded.title, url = excluded.url,
+    mention = task_git_links.mention AND excluded.mention,
     state = excluded.state, author = CASE WHEN excluded.author = '' THEN task_git_links.author ELSE excluded.author END,
     draft = excluded.draft, seen = excluded.seen,
     merge_shas = CASE WHEN cardinality(excluded.merge_shas) > 0 THEN excluded.merge_shas ELSE task_git_links.merge_shas END,
@@ -152,6 +156,22 @@ ON CONFLICT (task_id, kind, provider, repo, ref) DO UPDATE SET title = excluded.
     deletions = coalesce(excluded.deletions, task_git_links.deletions),
     updated_at = now()
 RETURNING *;
+
+-- name: GetTaskGitLinkByID :one
+SELECT * FROM task_git_links WHERE id = $1 AND task_id = $2;
+
+-- name: DeleteTaskGitLink :execrows
+DELETE FROM task_git_links WHERE id = $1 AND task_id = $2;
+
+-- name: DismissTaskGitLink :exec
+-- A link removed by hand (CBF-315): linkTask skips it from now on.
+INSERT INTO task_git_link_dismissals (task_id, kind, provider, repo, ref, created_by)
+VALUES ($1, $2, $3, $4, $5, sqlc.narg('created_by'))
+ON CONFLICT (task_id, kind, provider, repo, ref) DO NOTHING;
+
+-- name: IsTaskGitLinkDismissed :one
+SELECT EXISTS (SELECT 1 FROM task_git_link_dismissals
+    WHERE task_id = $1 AND kind = $2 AND provider = $3 AND repo = $4 AND ref = $5)::boolean;
 
 -- name: UpdateBoardGitBacklink :one
 -- PATCH /api/boards/{id}/git: unset arguments keep the stored value; a new token or address
@@ -181,9 +201,9 @@ RETURNING board_releases.*, (xmax = 0)::boolean AS created;
 
 -- name: ReleaseTasksByCommits :many
 -- Live tasks of the board linked to a commit of shas, or to a pull request whose merge / squash /
--- head commit is one of them, with the SHAs of the matched links (shas: a commit, or every merge /
--- squash / head SHA of the pull request — one of them deployed means the pull request is); by
--- number, at most lim. Only tasks the release (release_id, release_created_at) moves (CBF-285): not
+-- head commit is one of them (a link that only mentions the task does not count, CBF-315),
+-- with the SHAs of the matched links (shas: a commit, or every merge / squash / head SHA of the
+-- pull request — one of them deployed means the pull request is); by number, at most lim. Only tasks the release (release_id, release_created_at) moves (CBF-285): not
 -- yet in a release of the environment, or in an older one (first posted earlier) with a matched
 -- SHA not deployed there yet (task_releases.shas). A task in this release or a newer one is left
 -- out, so «truncated → call again» moves forward and an older release never pulls a task back.
@@ -194,9 +214,9 @@ RETURNING board_releases.*, (xmax = 0)::boolean AS created;
 WITH m AS MATERIALIZED (
     SELECT x.task_id, array_agg(DISTINCT y.sha ORDER BY y.sha)::text[] AS shas
     FROM unnest(sqlc.arg('shas')::text[]) s(sha) CROSS JOIN LATERAL (
-        SELECT l.task_id, ARRAY[l.ref] AS shas FROM task_git_links l WHERE l.kind = 'commit' AND l.ref = s.sha
+        SELECT l.task_id, ARRAY[l.ref] AS shas FROM task_git_links l WHERE l.kind = 'commit' AND l.ref = s.sha AND NOT l.mention
         UNION ALL
-        SELECT l.task_id, l.merge_shas FROM task_git_links l WHERE l.kind = 'pr' AND l.merge_shas @> ARRAY[s.sha]) x
+        SELECT l.task_id, l.merge_shas FROM task_git_links l WHERE l.kind = 'pr' AND l.merge_shas @> ARRAY[s.sha] AND NOT l.mention) x
     CROSS JOIN LATERAL unnest(x.shas) y(sha)
     GROUP BY x.task_id
 )

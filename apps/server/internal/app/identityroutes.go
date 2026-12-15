@@ -171,6 +171,7 @@ var identityRoutes = map[string]identityScope{
 	"DELETE /api/rooms/{id}/recordings/{rid}":                                           scopeRoom,
 	"DELETE /api/sticker-packs/{id}":                                                    scopePack,
 	"DELETE /api/stickers/{id}":                                                         scopeSticker,
+	"DELETE /api/tasks/{id}/git-links/{link}":                                           scopeTask,
 	"DELETE /api/tasks/{id}/relations":                                                  scopeTask,
 	"DELETE /api/tasks/{id}/watchers":                                                   scopeTask,
 	"DELETE /api/users/{id}/note":                                                       scopeGlobal,

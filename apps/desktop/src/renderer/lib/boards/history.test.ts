@@ -170,6 +170,9 @@ group('history: the action sentence names the field and the values', () => {
     expect(text(act('git', null, { kind: 'pr', repo: 'calaba', ref: '12', state: 'merged' }))).toBe('PR calaba#12 смержен');
     expect(text(act('git', null, { event: 'PR_DRAFT_OPENED', kind: 'pr', repo: 'calaba', ref: '12', state: 'open' }))).toBe('Черновик PR calaba#12');
     expect(text(act('git', null, { event: 'PR_APPROVED', kind: 'pr', repo: 'calaba', ref: '12', state: 'open' }))).toBe('PR calaba#12 одобрен');
+    // CBF-315: a merged PR unlinked by hand reads as the unlink, not as «смержен».
+    expect(text(act('git', { kind: 'pr', repo: 'calaba', ref: '12', state: 'merged' }, { event: 'UNLINKED', kind: 'pr', repo: 'calaba', ref: '12', state: 'merged' }))).toBe('отвязал(а) PR calaba#12');
+    expect(text(act('git', null, { event: 'UNLINKED', kind: 'commit', repo: 'calaba', ref: 'abcdef123456' }))).toBe('отвязал(а) коммит calaba@abcdef1');
     expect(text(act('release', null, { release_id: 'r', name: '4929cf3', environment: 'prod', sha: 'a'.repeat(40), url: '' }))).toBe('задача вошла в релиз 4929cf3 (prod)');
   });
 

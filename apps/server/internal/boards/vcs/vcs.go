@@ -53,6 +53,10 @@ const (
 	EventPRApproved        = "PR_APPROVED"         // a reviewer approved
 )
 
+// EventUnlinked is a journal-only event of a "git" entry: a person removed the link from the task
+// (CBF-315). Never a rule trigger.
+const EventUnlinked = "UNLINKED"
+
 // Bounds of what one delivery may produce.
 const (
 	MaxBody     = 1 << 20 // bytes of a delivery
@@ -246,6 +250,43 @@ func MagicKeys(text, boardKey string) []int32 {
 	return out
 }
 
+// mergeSubjectRE: the subject of a merge commit that names the merged branch — git's
+// «Merge branch 'dev-12-x' into 'main'», «Merge remote-tracking branch …», GitHub's «Merge pull
+// request #5 from org/dev-12-x», Gitea's «Merge pull request 'Title' (#5) from dev-12-x into
+// main», Bitbucket's «Merged in dev-12-x (pull request #5)».
+var mergeSubjectRE = regexp.MustCompile(`(?i)^(?:Merge (?:remote-tracking branch|branch|pull request (?:#\d+|'.*' \(#\d+\)) from)|Merged in)\b`)
+
+// commitOwnKeys are the tasks a commit on a branch without a key (main, release/1.2) names as its
+// own (CBF-315): the keys of its subject line; for a merge commit also the merged branch (any
+// case) and the first line after the subject — GitLab puts the merge request's title there; and
+// the keys after a closing word anywhere («Fixes DEV-3»). Other keys of the body — a squash
+// commit carries the whole description («after DEV-7355», «see DEV-7214») — only mention their
+// tasks.
+func commitOwnKeys(msg, boardKey string) []int32 {
+	msg = strings.TrimSpace(msg)
+	subject, body, _ := strings.Cut(msg, "\n")
+	own := Keys(subject, boardKey)
+	if mergeSubjectRE.MatchString(subject) {
+		own = append(own, KeysFold(subject, boardKey)...)
+		if title, _, _ := strings.Cut(strings.TrimSpace(body), "\n"); title != "" {
+			own = append(own, Keys(title, boardKey)...)
+		}
+	}
+	return union(own, MagicKeys(msg, boardKey))
+}
+
+func union(a []int32, b ...[]int32) []int32 {
+	out := make([]int32, 0, len(a))
+	for _, l := range append([][]int32{a}, b...) {
+		for _, n := range l {
+			if !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
 // mergeFromDefault reports a merge commit that brings the default branch into another one
 // («Merge branch 'main' into feature/x», «Merge remote-tracking branch 'origin/main' into x»,
 // «Merge origin/main into x»).
@@ -305,7 +346,9 @@ type Link struct {
 	State  string
 	Author string
 	Event  string
-	// Mention: a key named only in a pull request's description — linked, never fires.
+	// Mention: the task is only named in passing — a key in a pull request's description
+	// without a closing word, or a commit on another task's branch (CBF-315). Linked, never
+	// fires, never brings the task into a release.
 	Mention bool
 	Draft   bool
 	Branch  string // the branch (a pull request's source branch, a push's branch)
@@ -321,6 +364,11 @@ type Link struct {
 // Links turns an event into the links of the board's tasks (key boardKey): a new branch whose
 // name has a key; each commit whose message has one; a pull request whose title, body or
 // source branch has one. At most MaxTasks distinct tasks.
+//
+// A commit pushed to a task's branch («dev-7196-…») belongs to that task (and to the keys after
+// a closing word): another key in its message («merge main (DEV-7296)») only mentions the other
+// task (CBF-315). On a branch without a key (main, release/1.2) a commit's own tasks are those of
+// commitOwnKeys; the other keys of its body are mentions.
 func Links(ev *Event, boardKey string) []Link {
 	var out []Link
 	tasks := map[int32]bool{}
@@ -371,11 +419,34 @@ func Links(ev *Event, boardKey string) []Link {
 					Event: EventBranchCreated, Branch: clip(ev.Branch, MaxRef), Actor: clip(ev.Author, MaxAuthor)})
 			}
 		}
+		branchKeys := KeysFold(ev.Branch, boardKey)
 		for _, c := range pushedCommits(ev) {
 			first, _, _ := strings.Cut(strings.TrimSpace(c.Message), "\n")
-			for _, n := range Keys(c.Message, boardKey) {
-				add(Link{Number: n, Kind: KindCommit, Ref: c.SHA, Title: first, URL: c.URL, Author: c.Author, Event: EventCommitPushed,
-					Branch: clip(ev.Branch, MaxRef), Actor: clip(ev.Author, MaxAuthor)})
+			own := commitOwnKeys(c.Message, boardKey)
+			if len(branchKeys) > 0 {
+				own = union(branchKeys, MagicKeys(c.Message, boardKey))
+			}
+			// The message's keys, own ones first: past MaxTasks a long list of mentions must not
+			// push out the commit's own task; then the rest in order.
+			named := union(Keys(c.Message, boardKey), commitOwnKeys(c.Message, boardKey))
+			ordered := make([]int32, 0, len(named))
+			for _, n := range named {
+				if slices.Contains(own, n) {
+					ordered = append(ordered, n)
+				}
+			}
+			for _, n := range named {
+				if !slices.Contains(own, n) {
+					ordered = append(ordered, n)
+				}
+			}
+			for _, n := range ordered {
+				l := Link{Number: n, Kind: KindCommit, Ref: c.SHA, Title: first, URL: c.URL, Author: c.Author, Event: EventCommitPushed,
+					Branch: clip(ev.Branch, MaxRef), Actor: clip(ev.Author, MaxAuthor)}
+				if !slices.Contains(own, n) {
+					l.Event, l.Mention = "", true
+				}
+				add(l)
 			}
 		}
 	}
@@ -387,6 +458,7 @@ type Prior struct {
 	Found             bool
 	State, Title, URL string
 	Draft             bool
+	Mention           bool // the stored link only mentions the task (CBF-315)
 	Seen              []string
 	SHAs              []string
 	Diff              *Diff
@@ -432,12 +504,17 @@ func Apply(p Prior, l Link) (event string, seen []string, changed bool) {
 	}
 	core := !p.Found || p.State != l.State || p.Title != l.Title || p.URL != l.URL || p.Draft != l.Draft || !slices.Equal(seen, p.Seen) ||
 		(len(l.SHAs) > 0 && !slices.Equal(l.SHAs, p.SHAs))
+	// A pull request that only mentioned the task now names it as its own (a key added to the title,
+	// «Fixes KEY»): the row is rewritten — it counts for releases now — but fires nothing by itself,
+	// as a repeat would not. A commit never is: GitLab re-sends a merged branch's commits on the push
+	// to main (no «distinct» flag), which must not make another task's mention its own.
+	adopted := p.Found && p.Mention && !l.Mention && l.Kind == KindPR
 	// A new size alone rewrites the row but fires nothing: a redelivered «closed» / «reopened»
 	// (no one-shot key) whose size differs from the stored one is still a repeat.
 	if !core || l.Mention {
 		event = ""
 	}
-	changed = core || (l.Diff != nil && (p.Diff == nil || *p.Diff != *l.Diff))
+	changed = core || adopted || (l.Diff != nil && (p.Diff == nil || *p.Diff != *l.Diff))
 	return event, seen, changed
 }
 

@@ -15,9 +15,15 @@ vi.mock('../platform', () => ({ platform: { kind: 'web', app: { log: () => undef
 vi.mock('../stores/toasts', () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.fn(), fail: vi.fn() }, useToasts: { getState: () => ({ push: vi.fn() }) } }));
 const list = vi.fn<(boardId: string) => Promise<{ rules: BoardRule[] }>>();
 const update = vi.fn<(id: string, init: unknown) => Promise<{ rule?: BoardRule }>>();
-vi.mock('./automationsApi', () => ({ automationsApi: { rules: { list: (id: string) => list(id), update: (id: string, init: unknown) => update(id, init) } } }));
+const unlink = vi.fn<(taskId: string, linkId: string) => Promise<void>>();
+vi.mock('./automationsApi', () => ({
+  automationsApi: {
+    rules: { list: (id: string) => list(id), update: (id: string, init: unknown) => update(id, init) },
+    git: { unlink: (taskId: string, linkId: string) => unlink(taskId, linkId) },
+  },
+}));
 
-const { applyAutomationEvent, ensureRules, moveRule, setRuleEnabled } = await import('./automations');
+const { applyAutomationEvent, ensureRules, moveRule, setRuleEnabled, unlinkGitLink } = await import('./automations');
 const { useAutomations, ruleIdsOf, gitLinksOf } = await import('../stores/automations');
 const { useBoards } = await import('../stores/boards');
 
@@ -105,5 +111,42 @@ describe('rules REST', () => {
     await moveRule('w', 'b1', 'c', ['c', 'a', 'b']);
     expect(update).toHaveBeenCalledWith('c', { position: 0 });
     expect(ruleIdsOf(useAutomations.getState(), 'b1')).toEqual(['c', 'a', 'b']);
+  });
+});
+
+// CBF-315: «Отвязать от задачи» — the row goes at once, a refusal puts it back.
+describe('unlinkGitLink', () => {
+  const gl = (id: string) => create(TaskGitLinkSchema, { id, taskId: 't1', kind: TaskGitLinkKind.PR, ref: id });
+  beforeEach(() => {
+    useAutomations.getState().reset();
+    useBoards.getState().reset();
+    unlink.mockReset();
+    useAutomations.getState().setGitLinks('t1', [gl('a'), gl('b')], true);
+  });
+
+  it('removes the link at once and calls the server', async () => {
+    let done: () => void = () => undefined;
+    unlink.mockReturnValue(new Promise<void>((r) => (done = r)));
+    const p = unlinkGitLink('t1', 'a');
+    expect(gitLinksOf(useAutomations.getState(), 't1').map((l) => l.id)).toEqual(['b']);
+    done();
+    expect(await p).toBe(true);
+    expect(unlink).toHaveBeenCalledWith('t1', 'a');
+  });
+
+  it('a refusal puts the link back', async () => {
+    unlink.mockRejectedValue(new Error('403'));
+    expect(await unlinkGitLink('t1', 'a')).toBe(false);
+    expect(gitLinksOf(useAutomations.getState(), 't1').map((l) => l.id)).toEqual(['a', 'b']);
+  });
+
+  it('a refusal keeps an update that arrived meanwhile', async () => {
+    let fail: (e: Error) => void = () => undefined;
+    unlink.mockReturnValue(new Promise<void>((_, rej) => (fail = rej)));
+    const p = unlinkGitLink('t1', 'a');
+    useAutomations.getState().setGitLinks('t1', [gl('b'), gl('c')]); // TASK_GIT_LINKS_UPDATE in flight
+    fail(new Error('500'));
+    expect(await p).toBe(false);
+    expect(gitLinksOf(useAutomations.getState(), 't1').map((l) => l.id)).toEqual(['a', 'b', 'c']);
   });
 });

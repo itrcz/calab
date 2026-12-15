@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -375,13 +376,9 @@ func (s *Service) applyRepoEvent(ctx context.Context, b sqlc.Board, g sqlc.Board
 		return err
 	}
 	for i, t := range touched {
-		ls, err := s.db.Q.ListTaskGitLinks(ctx, t.ID)
-		if err != nil {
+		if !s.publishGitLinks(ctx, t) {
 			continue
 		}
-		s.ev.Workspace(ctx, t.WorkspaceID, &v1.DispatchEvent{Event: &v1.DispatchEvent_TaskGitLinksUpdate{TaskGitLinksUpdate: &v1.TaskGitLinksUpdate{
-			WorkspaceId: t.WorkspaceID.String(), BoardId: t.BoardID.String(), TaskId: t.ID.String(), Links: gitLinks(ls),
-			Count: uint32(len(ls))}}}) //nolint:gosec // ≤ 50
 		if i == 0 {
 			for _, o := range touched[1:] {
 				c.tasks = append(c.tasks, o.ID)
@@ -401,15 +398,26 @@ func (s *Service) applyRepoEvent(ctx context.Context, b sqlc.Board, g sqlc.Board
 func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *vcs.Event, ls []vcs.Link, c *change, mode backlinkMode,
 	notes *[]backlinkNote) (bool, error) {
 	changed := false
-	var commits []any
+	var commits, mentioned []any // new commits: the task's own (COMMIT_PUSHED) and mentions (no event, CBF-315)
 	for _, l := range ls {
 		prev, err := q.GetTaskGitLink(ctx, sqlc.GetTaskGitLinkParams{TaskID: t.ID, Kind: l.Kind, Provider: ev.Provider, Repo: ev.Repo, Ref: l.Ref})
 		existed := err == nil
 		if err != nil && !db.IsNotFound(err) {
 			return false, err
 		}
+		if !existed {
+			// Removed from the task by hand (CBF-315): no delivery brings it back.
+			dismissed, err := q.IsTaskGitLinkDismissed(ctx, sqlc.IsTaskGitLinkDismissedParams{TaskID: t.ID, Kind: l.Kind, Provider: ev.Provider,
+				Repo: ev.Repo, Ref: l.Ref})
+			if err != nil {
+				return false, err
+			}
+			if dismissed {
+				continue
+			}
+		}
 		event, seen, differs := vcs.Apply(vcs.Prior{Found: existed, State: prev.State, Title: prev.Title, URL: prev.Url, Draft: prev.Draft,
-			Seen: prev.Seen, SHAs: prev.MergeShas, Diff: storedDiff(prev)}, l)
+			Mention: prev.Mention, Seen: prev.Seen, SHAs: prev.MergeShas, Diff: storedDiff(prev)}, l)
 		if !differs {
 			continue // a repeat (or a commit seen on another branch)
 		}
@@ -420,7 +428,10 @@ func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *
 			*notes = append(*notes, backlinkNote{key: TaskKey(t.BoardKey, t.Number), title: t.Title, iid: l.Ref, mr: l.URL, repo: ev.Repo})
 		}
 		up := sqlc.UpsertTaskGitLinkParams{TaskID: t.ID, Kind: l.Kind, Provider: ev.Provider, Repo: ev.Repo,
-			Ref: l.Ref, Title: l.Title, Url: l.URL, State: l.State, Author: l.Author, Draft: l.Draft, Seen: seen, MergeShas: l.SHAs}
+			Ref: l.Ref, Title: l.Title, Url: l.URL, State: l.State, Author: l.Author, Draft: l.Draft, Seen: seen, MergeShas: l.SHAs,
+			// A commit stays a mention (CBF-315): GitLab re-sends a merged branch's commits on the push
+			// to main without a «distinct» flag, and they must not become the mentioned task's own.
+			Mention: l.Mention || (existed && prev.Mention && l.Kind == vcs.KindCommit)}
 		if d := l.Diff; d != nil {
 			up.ChangedFiles, up.Additions, up.Deletions = &d.Files, &d.Additions, &d.Deletions
 		}
@@ -429,6 +440,9 @@ func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *
 			return false, err
 		}
 		if existed && event == "" && prev.State == l.State && prev.Title == l.Title && prev.Url == l.URL && prev.Draft == l.Draft {
+			if prev.Mention && !l.Mention && l.Kind == vcs.KindPR {
+				changed = true // adopted (CBF-315): shown as the task's own link now, not journaled
+			}
 			// Only the one-shot keys changed (an approval withdrawn, a reviewer removed): nothing to
 			// show. A new size is shown (the links go out again) but not journaled.
 			if l.Diff != nil && !sameDiff(storedDiff(prev), l.Diff) {
@@ -439,7 +453,12 @@ func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *
 		changed = true
 		if l.Kind == vcs.KindCommit {
 			if !existed {
-				commits = append(commits, map[string]any{"sha": link.Ref, "title": link.Title, "url": link.Url})
+				entry := map[string]any{"sha": link.Ref, "title": link.Title, "url": link.Url}
+				if link.Mention {
+					mentioned = append(mentioned, entry)
+				} else {
+					commits = append(commits, entry)
+				}
 			}
 			continue
 		}
@@ -462,9 +481,15 @@ func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *
 			return false, err
 		}
 	}
-	if len(commits) > 0 {
-		if err := c.recordAs(ctx, q, t, nil, "git", nil, map[string]any{"event": vcs.EventCommitPushed, "kind": vcs.KindCommit,
-			"provider": ev.Provider, "repo": ev.Repo, "ref": ev.Branch, "commits": commits, "branch": ev.Branch, "author": ev.Author}); err != nil {
+	for _, e := range []struct {
+		event string
+		list  []any
+	}{{vcs.EventCommitPushed, commits}, {"", mentioned}} { // "": a mention fires no rule
+		if len(e.list) == 0 {
+			continue
+		}
+		if err := c.recordAs(ctx, q, t, nil, "git", nil, map[string]any{"event": e.event, "kind": vcs.KindCommit,
+			"provider": ev.Provider, "repo": ev.Repo, "ref": ev.Branch, "commits": e.list, "branch": ev.Branch, "author": ev.Author}); err != nil {
 			return false, err
 		}
 	}
@@ -489,12 +514,82 @@ var linkStates = map[string]v1.TaskGitLinkState{
 	vcs.StateClosed: v1.TaskGitLinkState_TASK_GIT_LINK_STATE_CLOSED,
 }
 
+// publishGitLinks sends the task's links (TASK_GIT_LINKS_UPDATE); false when they cannot be read.
+func (s *Service) publishGitLinks(ctx context.Context, t taskRow) bool {
+	ls, err := s.db.Q.ListTaskGitLinks(ctx, t.ID)
+	if err != nil {
+		return false
+	}
+	s.ev.Workspace(ctx, t.WorkspaceID, &v1.DispatchEvent{Event: &v1.DispatchEvent_TaskGitLinksUpdate{TaskGitLinksUpdate: &v1.TaskGitLinksUpdate{
+		WorkspaceId: t.WorkspaceID.String(), BoardId: t.BoardID.String(), TaskId: t.ID.String(), Links: gitLinks(ls),
+		Count: uint32(len(ls))}}}) //nolint:gosec // ≤ 50
+	return true
+}
+
+// unlinkGit removes one Git link from a task (CBF-315): DELETE /api/tasks/{id}/git-links/{link},
+// whoever may edit the task. The link is remembered (task_git_link_dismissals): a redelivery or a
+// later event of the same branch / pull request / commit does not bring it back, so it no longer
+// fires the task's rules nor brings the task into a release. The task's past releases stay. A
+// "git" journal entry (event UNLINKED); a repeat (the link is gone) changes nothing.
+func (s *Service) unlinkGit(w http.ResponseWriter, r *http.Request) error {
+	linkID, err := uuid.Parse(r.PathValue("link"))
+	if err != nil {
+		return httpx.Validation("link", "invalid link id")
+	}
+	me := uid(r)
+	var c change
+	var t taskRow
+	removed := false
+	err = s.taskTx(r.Context(), &c, func(q *sqlc.Queries, tx pgx.Tx) error {
+		var acc perm.BoardAccess
+		var err error
+		if t, acc, err = s.loadTask(r, tx, true); err != nil {
+			return err
+		}
+		if err := requireEdit(r.Context(), q, acc, t, me); err != nil {
+			return err
+		}
+		l, err := q.GetTaskGitLinkByID(r.Context(), sqlc.GetTaskGitLinkByIDParams{ID: linkID, TaskID: t.ID})
+		if db.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := q.DeleteTaskGitLink(r.Context(), sqlc.DeleteTaskGitLinkParams{ID: l.ID, TaskID: t.ID}); err != nil {
+			return err
+		}
+		if err := q.DismissTaskGitLink(r.Context(), sqlc.DismissTaskGitLinkParams{TaskID: t.ID, Kind: l.Kind, Provider: l.Provider, Repo: l.Repo,
+			Ref: l.Ref, CreatedBy: &me}); err != nil {
+			return err
+		}
+		removed = true
+		link := map[string]any{"kind": l.Kind, "provider": l.Provider, "repo": l.Repo, "ref": l.Ref, "title": l.Title, "url": l.Url, "state": l.State}
+		after := maps.Clone(link)
+		after["event"] = vcs.EventUnlinked
+		if err := c.record(r.Context(), q, t, me, "git", link, after); err != nil {
+			return err
+		}
+		return q.TouchTask(r.Context(), t.ID)
+	})
+	if err != nil {
+		return err
+	}
+	if removed {
+		s.publishGitLinks(r.Context(), t)
+		s.publish(r.Context(), t.ID, &c, false)
+	}
+	w.WriteHeader(http.StatusNoContent)
+	return nil
+}
+
 func gitLinks(ls []sqlc.TaskGitLink) []*v1.TaskGitLink {
 	out := make([]*v1.TaskGitLink, len(ls))
 	for i, l := range ls {
 		out[i] = &v1.TaskGitLink{Id: l.ID.String(), TaskId: l.TaskID.String(), Kind: linkKinds[l.Kind], Provider: providerProto(l.Provider),
 			Repo: l.Repo, Ref: l.Ref, Title: l.Title, Url: l.Url, State: linkStates[l.State], Author: l.Author,
-			CreatedAt: timestamppb.New(l.CreatedAt), UpdatedAt: timestamppb.New(l.UpdatedAt), Draft: l.Draft && l.Kind == vcs.KindPR}
+			CreatedAt: timestamppb.New(l.CreatedAt), UpdatedAt: timestamppb.New(l.UpdatedAt), Draft: l.Draft && l.Kind == vcs.KindPR,
+			Mention: l.Mention}
 		if d := storedDiff(l); d != nil {
 			out[i].Diff = &v1.TaskGitLinkDiff{Files: d.Files, Additions: d.Additions, Deletions: d.Deletions}
 		}

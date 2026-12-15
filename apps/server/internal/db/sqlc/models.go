@@ -2262,6 +2262,17 @@ type TaskGitLink struct {
 	ChangedFiles *int32
 	Additions    *int32
 	Deletions    *int32
+	Mention      bool
+}
+
+type TaskGitLinkDismissal struct {
+	TaskID    uuid.UUID
+	Kind      string
+	Provider  string
+	Repo      string
+	Ref       string
+	CreatedBy *uuid.UUID
+	CreatedAt time.Time
 }
 
 type TaskLabel struct {

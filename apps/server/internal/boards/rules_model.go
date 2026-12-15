@@ -303,7 +303,7 @@ func matchTrigger(t *v1.RuleTrigger, ev ruleEvent, complete func() bool, reached
 		return ev.kind == kindComment
 	case *v1.RuleTrigger_Git_:
 		got := str(ev.after, "event")
-		if ev.kind != "git" || got == "" {
+		if ev.kind != "git" || got == "" || got == vcs.EventUnlinked { // a person's unlink is no Git event (CBF-315)
 			return false
 		}
 		if bs := k.Git.GetTargetBranches(); len(bs) > 0 && (str(ev.after, "kind") != vcs.KindPR || !vcs.BranchMatch(bs, str(ev.after, "target_branch"))) {

@@ -1,5 +1,5 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
-import type { BoardGit, BoardRule, DispatchEvent, GitProvider, RuleRun, RuleTestResponse, UpdateBoardRuleRequestSchema } from '@calaba/protocol';
+import type { BoardGit, BoardRule, DispatchEvent, GitProvider, RuleRun, RuleTestResponse, TaskGitLink, UpdateBoardRuleRequestSchema } from '@calaba/protocol';
 import { t } from '../i18n';
 import { ApiError } from '../lib/api/client';
 import { hasCondition, issueAtField, wireActions, type IssueAt, type RuleDraft } from '../lib/boards/rules';
@@ -225,6 +225,32 @@ export async function deleteGit(workspaceId: string, boardId: string): Promise<b
     return true;
   } catch (e) {
     gitFail(e, workspaceId);
+    return false;
+  }
+}
+
+/**
+ * Removes a wrong Git link from a task (CBF-315): the row goes at once; the server remembers it, so
+ * no later delivery brings it back, and TASK_GIT_LINKS_UPDATE confirms. A refusal puts it back.
+ */
+export async function unlinkGitLink(taskId: string, linkId: string): Promise<boolean> {
+  const setLinks = (links: readonly TaskGitLink[]): void => {
+    const s = useAutomations.getState();
+    s.setGitLinks(taskId, links);
+    if (useBoards.getState().tasks[taskId]) s.setGitCount(taskId, links.length);
+  };
+  const before = useAutomations.getState().gitLinks[taskId];
+  const at = before?.findIndex((l) => l.id === linkId) ?? -1;
+  const removed = before && at >= 0 ? before[at] : undefined;
+  if (before && removed) setLinks(before.filter((l) => l.id !== linkId));
+  try {
+    await automationsApi.git.unlink(taskId, linkId);
+    return true;
+  } catch (e) {
+    // Only the removed row comes back: an update that arrived meanwhile stays.
+    const now = useAutomations.getState().gitLinks[taskId];
+    if (removed && now && !now.some((l) => l.id === linkId)) setLinks([...now.slice(0, at), removed, ...now.slice(at)]);
+    toast.fail(e, t('git.err.unlink'));
     return false;
   }
 }

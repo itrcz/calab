@@ -9425,7 +9425,8 @@ func (x *BoardWebhookPingResponse) GetError() string {
 // a timestamp more than 5 minutes away, dedupe by id (at-least-once) and order by sequence
 // (monotonic per board). The contract changes only by adding fields.
 // Changes made by an automation rule (ADR-0060) come as their own event with actor null and
-// rule set; Git events (changes field "git") with actor null.
+// rule set; Git events (changes field "git") with actor null, except a link a person removed
+// from the task (changes field "git", after.event "UNLINKED", CBF-315): its actor is that person.
 // type: "task.created" | "task.updated" | "task.archived" | "task.restored" | "task.moved_out" |
 // "task.moved_in" | "task.comment.created" | "task.comment.updated" | "task.comment.deleted" |
 // "ping".
@@ -11825,7 +11826,10 @@ type TaskGitLink struct {
 	Draft     bool                   `protobuf:"varint,13,opt,name=draft,proto3" json:"draft,omitempty"` // a pull / merge request marked as a draft (kind PR only)
 	// The size of a pull request as the host's last pull_request delivery stated it (GitHub,
 	// Gitea); unset when no delivery carried it (GitLab, older rows). No provider API calls.
-	Diff          *TaskGitLinkDiff `protobuf:"bytes,14,opt,name=diff,proto3" json:"diff,omitempty"`
+	Diff *TaskGitLinkDiff `protobuf:"bytes,14,opt,name=diff,proto3" json:"diff,omitempty"`
+	// The task is only mentioned (CBF-315): a key in a pull request's description without a
+	// closing word, or a commit on another task's branch. Fires no rule, brings no release.
+	Mention       bool `protobuf:"varint,15,opt,name=mention,proto3" json:"mention,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -11956,6 +11960,13 @@ func (x *TaskGitLink) GetDiff() *TaskGitLinkDiff {
 		return x.Diff
 	}
 	return nil
+}
+
+func (x *TaskGitLink) GetMention() bool {
+	if x != nil {
+		return x.Mention
+	}
+	return false
 }
 
 // TaskGitLink.diff: files changed and lines added / removed by a pull request.
@@ -13808,7 +13819,7 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\venvironment\x18\x03 \x01(\tR\venvironment\x12\x10\n" +
 	"\x03url\x18\x04 \x01(\tR\x03url\x129\n" +
 	"\n" +
-	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\xef\x03\n" +
+	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"\x89\x04\n" +
 	"\vTaskGitLink\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\atask_id\x18\x02 \x01(\tR\x06taskId\x12.\n" +
@@ -13826,7 +13837,8 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\x14\n" +
 	"\x05draft\x18\r \x01(\bR\x05draft\x12.\n" +
-	"\x04diff\x18\x0e \x01(\v2\x1a.calaba.v1.TaskGitLinkDiffR\x04diff\"c\n" +
+	"\x04diff\x18\x0e \x01(\v2\x1a.calaba.v1.TaskGitLinkDiffR\x04diff\x12\x18\n" +
+	"\amention\x18\x0f \x01(\bR\amention\"c\n" +
 	"\x0fTaskGitLinkDiff\x12\x14\n" +
 	"\x05files\x18\x01 \x01(\x05R\x05files\x12\x1c\n" +
 	"\tadditions\x18\x02 \x01(\x05R\tadditions\x12\x1c\n" +

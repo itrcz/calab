@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -295,8 +296,9 @@ func TestLinksMergeFromDefault(t *testing.T) {
 			[]Commit{cm("a1", "DEV-2 x"), cm("m", "Merge branch 'master' of host:g/r into f")}, nil},
 		{"another branch merged is a normal push", "f", "main",
 			[]Commit{cm("a1", "DEV-2 x"), cm("m", "Merge branch 'main-fix' into f")}, []int32{2}},
+		// The merge commit names the merged branch: it is the task's own too (CBF-315).
 		{"feature merged into main keeps links", "main", "main",
-			[]Commit{cm("a1", "DEV-2 x"), cm("m", "Merge branch 'dev-2' into 'main'")}, []int32{2}},
+			[]Commit{cm("a1", "DEV-2 x"), cm("m", "Merge branch 'dev-2' into 'main'")}, []int32{2, 2}},
 		{"push to the default branch itself", "main", "main",
 			[]Commit{cm("a1", "DEV-2 x"), cm("m", "Merge branch 'main' into main")}, []int32{2}},
 		{"host marks commits old", "f", "main",
@@ -314,6 +316,71 @@ func TestLinksMergeFromDefault(t *testing.T) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// CBF-315: a commit on a task's branch belongs to that task; another key in its message only
+// mentions the other task (gptunnel!1965: «[DEV-7196] merge: влит main (витрина меню DEV-7296)»
+// pulled DEV-7296 into the release of DEV-7196). Branches without a key keep every key their own.
+func TestLinksCommitOnTaskBranch(t *testing.T) {
+	type got struct {
+		n       int32
+		event   string
+		mention bool
+	}
+	cases := []struct {
+		name   string
+		branch string
+		msg    string
+		want   []got
+	}{
+		{"foreign key on a task branch is a mention", "DEV-7196-sync-html", "[DEV-7196] merge: влит main (витрина меню DEV-7296)",
+			[]got{{7196, EventCommitPushed, false}, {7296, "", true}}},
+		{"lower-case task branch", "feature/dev-12-x", "DEV-12 and DEV-13", []got{{12, EventCommitPushed, false}, {13, "", true}}},
+		{"two keys in the branch both drive", "dev-12-dev-13", "DEV-12 DEV-13 DEV-14",
+			[]got{{12, EventCommitPushed, false}, {13, EventCommitPushed, false}, {14, "", true}}},
+		{"main keeps every key", "main", "DEV-12 DEV-13", []got{{12, EventCommitPushed, false}, {13, EventCommitPushed, false}}},
+		{"branch without a key keeps every key", "release/1.2", "DEV-13", []got{{13, EventCommitPushed, false}}},
+		{"another board's key in the branch is no task", "ops-5-x", "DEV-13", []got{{13, EventCommitPushed, false}}},
+		// On main: the subject's keys, a merged branch, the merge request's title line, «Fixes».
+		{"squash commit: body keys only mention", "main", "[DEV-12] Feature\n\nAfter DEV-13 is merged; see DEV-14.\nFixes DEV-15",
+			[]got{{12, EventCommitPushed, false}, {15, EventCommitPushed, false}, {13, "", true}, {14, "", true}}},
+		{"GitLab merge commit: the merged branch and the title line", "main",
+			"Merge branch 'dev-12-x' into 'main'\n\n[DEV-12] Feature (after DEV-13)\n\nSee merge request g/r!5",
+			[]got{{12, EventCommitPushed, false}, {13, EventCommitPushed, false}}},
+		{"GitHub merge commit", "main", "Merge pull request #5 from org/dev-12-x\n\nFeature\n\nmentions DEV-13",
+			[]got{{12, EventCommitPushed, false}, {13, "", true}}},
+		{"Gitea merge commit", "main", "Merge pull request 'Feature' (#5) from dev-12-x into main\n\nFeature\n\nmentions DEV-13",
+			[]got{{12, EventCommitPushed, false}, {13, "", true}}},
+		{"Bitbucket merge commit", "main", "Merged in dev-12-x (pull request #5)\n\nFeature\n\nmentions DEV-13",
+			[]got{{12, EventCommitPushed, false}, {13, "", true}}},
+		{"closing word on a task branch drives", "dev-12-x", "DEV-12 x\n\nFixes DEV-13, see DEV-14",
+			[]got{{12, EventCommitPushed, false}, {13, EventCommitPushed, false}, {14, "", true}}},
+	}
+	for _, c := range cases {
+		ev := &Event{Provider: GitLab, Repo: "g/r", Push: true, Branch: c.branch, DefaultBranch: "main",
+			Commits: []Commit{{SHA: "8c0d1f3a", Message: c.msg}}}
+		var out []got
+		for _, l := range Links(ev, "DEV") {
+			out = append(out, got{l.Number, l.Event, l.Mention})
+		}
+		if !slices.Equal(out, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, out, c.want)
+		}
+	}
+}
+
+// Past MaxTasks the commit's own task is kept: mentions are dropped first.
+func TestLinksOwnBeforeMentionsAtCap(t *testing.T) {
+	msg := "Merge pull request #9 from org/dev-12-release\n\nRelease\n\nNotes:"
+	for n := 100; n < 100+MaxTasks+2; n++ {
+		msg += fmt.Sprintf(" DEV-%d", n)
+	}
+	ev := &Event{Provider: GitHub, Repo: "g/r", Push: true, Branch: "main", DefaultBranch: "main",
+		Commits: []Commit{{SHA: "8c0d1f3a", Message: msg}}}
+	ls := Links(ev, "DEV")
+	if len(ls) != MaxTasks || ls[0].Number != 12 || ls[0].Mention || !ls[1].Mention {
+		t.Fatalf("%d links, first %+v", len(ls), ls[0])
 	}
 }
 
