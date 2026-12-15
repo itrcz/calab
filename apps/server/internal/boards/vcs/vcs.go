@@ -448,10 +448,11 @@ func Apply(p Prior, l Link) (event string, seen []string, changed bool) {
 	}
 	core := !p.Found || p.State != l.State || p.Title != l.Title || p.URL != l.URL || p.Draft != l.Draft || !slices.Equal(seen, p.Seen) ||
 		(len(l.SHAs) > 0 && !slices.Equal(l.SHAs, p.SHAs))
-	// A link that only mentioned the task is now named as its own (a key added to the title, the
-	// commit reached a branch without a key): the row is rewritten — it counts for releases now —
-	// but fires nothing by itself, as a repeat would not.
-	adopted := p.Found && p.Mention && !l.Mention
+	// A pull request that only mentioned the task now names it as its own (a key added to the title,
+	// «Fixes KEY»): the row is rewritten — it counts for releases now — but fires nothing by itself,
+	// as a repeat would not. A commit never is: GitLab re-sends a merged branch's commits on the push
+	// to main (no «distinct» flag), which must not make another task's mention its own.
+	adopted := p.Found && p.Mention && !l.Mention && l.Kind == KindPR
 	// A new size alone rewrites the row but fires nothing: a redelivered «closed» / «reopened»
 	// (no one-shot key) whose size differs from the stored one is still a repeat.
 	if !core || l.Mention {

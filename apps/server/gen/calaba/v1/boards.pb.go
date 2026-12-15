@@ -9425,7 +9425,8 @@ func (x *BoardWebhookPingResponse) GetError() string {
 // a timestamp more than 5 minutes away, dedupe by id (at-least-once) and order by sequence
 // (monotonic per board). The contract changes only by adding fields.
 // Changes made by an automation rule (ADR-0060) come as their own event with actor null and
-// rule set; Git events (changes field "git") with actor null.
+// rule set; Git events (changes field "git") with actor null, except a link a person removed
+// from the task (changes field "git", after.event "UNLINKED", CBF-315): its actor is that person.
 // type: "task.created" | "task.updated" | "task.archived" | "task.restored" | "task.moved_out" |
 // "task.moved_in" | "task.comment.created" | "task.comment.updated" | "task.comment.deleted" |
 // "ping".

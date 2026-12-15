@@ -49,15 +49,34 @@ func TestGitLinkMentionAndUnlink(t *testing.T) {
 		return getTask(t, o, id).GetTask().GetGitLinks()
 	}
 
+	// «commit pushed → Todo»: it must not reach the task that is only mentioned.
+	todo := statusOf(b, v1.BoardStatusType_BOARD_STATUS_TYPE_UNSTARTED)
+	gitRule(t, o, b.GetId(), "pushed → todo", v1.RuleGitEvent_RULE_GIT_EVENT_COMMIT_PUSHED, nil, doStatus(todo))
+
 	// The merge of main into the own task's branch names the other task in its message.
 	branch := "feature/" + strings.ToLower(own.GetKey()) + "-x"
-	send("Push Hook", labPushOn(branch, own.GetKey()+" merge main ("+other.GetKey()+")", sha('c')))
+	msg := own.GetKey() + " merge main (" + other.GetKey() + ")"
+	send("Push Hook", labPushOn(branch, msg, sha('c')))
 	if l := links(own.GetId()); len(l) != 1 || l[0].GetMention() {
 		t.Fatalf("own links: %v", l)
 	}
 	ol := links(other.GetId())
 	if len(ol) != 1 || !ol[0].GetMention() || ol[0].GetRef() != sha('c') {
 		t.Fatalf("mentioned links: %v", ol)
+	}
+	if s := getTask(t, o, other.GetId()).GetTask().GetStatusId(); s != ready {
+		t.Fatalf("a mention fired the commit rule: status %s", s)
+	}
+	if s := getTask(t, o, own.GetId()).GetTask().GetStatusId(); s != todo {
+		t.Fatalf("the own commit did not fire the rule: status %s", s)
+	}
+	patchTask(t, o, own.GetId(), &v1.UpdateTaskRequest{StatusId: &ready}, 200)
+
+	// The branch merged into main: GitLab re-sends its commits on the push to main (no
+	// «distinct» flag) — the mention stays a mention.
+	send("Push Hook", labPushOn("main", msg, sha('c')))
+	if ol = links(other.GetId()); len(ol) != 1 || !ol[0].GetMention() {
+		t.Fatalf("the re-sent commit became the mentioned task's own: %v", ol)
 	}
 
 	// The release with that commit: only the own task enters it.
@@ -66,12 +85,6 @@ func TestGitLinkMentionAndUnlink(t *testing.T) {
 	}
 	if got := getTask(t, o, other.GetId()).GetTask(); got.GetStatusId() != ready || len(got.GetReleases()) != 0 {
 		t.Fatalf("the mentioned task moved: %s %v", got.GetStatusId(), got.GetReleases())
-	}
-
-	// The same commit reaching main names the other task as its own: the link counts now.
-	send("Push Hook", labPushOn("main", own.GetKey()+" merge main ("+other.GetKey()+")", sha('c')))
-	if ol = links(other.GetId()); len(ol) != 1 || ol[0].GetMention() {
-		t.Fatalf("adopted link: %v", ol)
 	}
 
 	// A wrong merge request linked by its title: removed by hand.
@@ -85,6 +98,8 @@ func TestGitLinkMentionAndUnlink(t *testing.T) {
 	if pr == nil {
 		t.Fatal("no merge request link")
 	}
+	anyGit := createRule(t, o, b.GetId(), &v1.CreateBoardRuleRequest{Name: "any git",
+		Trigger: &v1.RuleTrigger{Kind: &v1.RuleTrigger_Git_{Git: &v1.RuleTrigger_Git{}}}, Actions: []*v1.RuleAction{doComment("git")}}, 201)
 	path := "/api/tasks/" + other.GetId() + "/git-links/" + pr.GetId()
 	bob.must(403, "DELETE", path, nil, nil) // a member who may not edit the task
 	o.must(422, "DELETE", "/api/tasks/"+other.GetId()+"/git-links/nope", nil, nil)
@@ -94,6 +109,9 @@ func TestGitLinkMentionAndUnlink(t *testing.T) {
 	}
 	o.must(204, "DELETE", path, nil, nil)
 	o.must(204, "DELETE", path, nil, nil) // a repeat
+	if runs := ruleRuns(t, o, anyGit.GetId()); len(runs) != 0 {
+		t.Fatalf("an unlink ran the «any Git event» rule: %d runs", len(runs))
+	}
 	got := getTask(t, o, other.GetId()).GetTask()
 	if len(got.GetGitLinks()) != 1 || got.GetGitLinksCount() != 1 {
 		t.Fatalf("after unlink: %v (count %d)", got.GetGitLinks(), got.GetGitLinksCount())

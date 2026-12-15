@@ -227,13 +227,17 @@ func TestApplyDiff(t *testing.T) {
 	}
 }
 
-// CBF-315: a link that only mentioned the task and now comes as its own (the commit reached a
-// branch without a key, a key added to the title) rewrites the row without firing; a mention of
-// a link that drives changes nothing.
+// CBF-315: a pull request that only mentioned the task and now names it (a key added to the
+// title) rewrites the row without firing; a commit never becomes the mentioned task's own (GitLab
+// re-sends a merged branch's commits on the push to main); a mention of a link that drives
+// changes nothing.
 func TestApplyAdopted(t *testing.T) {
 	stored := Prior{Found: true, Title: "x", Seen: []string{}, Mention: true}
-	if ev, _, changed := Apply(stored, Link{Kind: KindCommit, Ref: "a1", Title: "x", Event: EventCommitPushed}); ev != "" || !changed {
-		t.Fatalf("adopted commit: %q %v", ev, changed)
+	if ev, _, changed := Apply(stored, Link{Kind: KindPR, Ref: "7", Title: "x", Event: EventPRMerged}); ev != "" || !changed {
+		t.Fatalf("adopted pull request: %q %v", ev, changed)
+	}
+	if _, _, changed := Apply(stored, Link{Kind: KindCommit, Ref: "a1", Title: "x", Event: EventCommitPushed}); changed {
+		t.Fatal("a commit re-sent to main became the mentioned task's own")
 	}
 	if _, _, changed := Apply(stored, Link{Kind: KindCommit, Ref: "a1", Title: "x", Mention: true}); changed {
 		t.Fatal("a repeated mention changed the row")

@@ -398,7 +398,7 @@ func (s *Service) applyRepoEvent(ctx context.Context, b sqlc.Board, g sqlc.Board
 func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *vcs.Event, ls []vcs.Link, c *change, mode backlinkMode,
 	notes *[]backlinkNote) (bool, error) {
 	changed := false
-	var commits []any
+	var commits, mentioned []any // new commits: the task's own (COMMIT_PUSHED) and mentions (no event, CBF-315)
 	for _, l := range ls {
 		prev, err := q.GetTaskGitLink(ctx, sqlc.GetTaskGitLinkParams{TaskID: t.ID, Kind: l.Kind, Provider: ev.Provider, Repo: ev.Repo, Ref: l.Ref})
 		existed := err == nil
@@ -429,7 +429,9 @@ func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *
 		}
 		up := sqlc.UpsertTaskGitLinkParams{TaskID: t.ID, Kind: l.Kind, Provider: ev.Provider, Repo: ev.Repo,
 			Ref: l.Ref, Title: l.Title, Url: l.URL, State: l.State, Author: l.Author, Draft: l.Draft, Seen: seen, MergeShas: l.SHAs,
-			Mention: l.Mention}
+			// A commit stays a mention (CBF-315): GitLab re-sends a merged branch's commits on the push
+			// to main without a «distinct» flag, and they must not become the mentioned task's own.
+			Mention: l.Mention || (existed && prev.Mention && l.Kind == vcs.KindCommit)}
 		if d := l.Diff; d != nil {
 			up.ChangedFiles, up.Additions, up.Deletions = &d.Files, &d.Additions, &d.Deletions
 		}
@@ -438,7 +440,7 @@ func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *
 			return false, err
 		}
 		if existed && event == "" && prev.State == l.State && prev.Title == l.Title && prev.Url == l.URL && prev.Draft == l.Draft {
-			if prev.Mention && !l.Mention {
+			if prev.Mention && !l.Mention && l.Kind == vcs.KindPR {
 				changed = true // adopted (CBF-315): shown as the task's own link now, not journaled
 			}
 			// Only the one-shot keys changed (an approval withdrawn, a reviewer removed): nothing to
@@ -451,7 +453,12 @@ func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *
 		changed = true
 		if l.Kind == vcs.KindCommit {
 			if !existed {
-				commits = append(commits, map[string]any{"sha": link.Ref, "title": link.Title, "url": link.Url})
+				entry := map[string]any{"sha": link.Ref, "title": link.Title, "url": link.Url}
+				if link.Mention {
+					mentioned = append(mentioned, entry)
+				} else {
+					commits = append(commits, entry)
+				}
 			}
 			continue
 		}
@@ -474,9 +481,15 @@ func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *
 			return false, err
 		}
 	}
-	if len(commits) > 0 {
-		if err := c.recordAs(ctx, q, t, nil, "git", nil, map[string]any{"event": vcs.EventCommitPushed, "kind": vcs.KindCommit,
-			"provider": ev.Provider, "repo": ev.Repo, "ref": ev.Branch, "commits": commits, "branch": ev.Branch, "author": ev.Author}); err != nil {
+	for _, e := range []struct {
+		event string
+		list  []any
+	}{{vcs.EventCommitPushed, commits}, {"", mentioned}} { // "": a mention fires no rule
+		if len(e.list) == 0 {
+			continue
+		}
+		if err := c.recordAs(ctx, q, t, nil, "git", nil, map[string]any{"event": e.event, "kind": vcs.KindCommit,
+			"provider": ev.Provider, "repo": ev.Repo, "ref": ev.Branch, "commits": e.list, "branch": ev.Branch, "author": ev.Author}); err != nil {
 			return false, err
 		}
 	}

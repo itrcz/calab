@@ -139,4 +139,14 @@ describe('unlinkGitLink', () => {
     expect(await unlinkGitLink('t1', 'a')).toBe(false);
     expect(gitLinksOf(useAutomations.getState(), 't1').map((l) => l.id)).toEqual(['a', 'b']);
   });
+
+  it('a refusal keeps an update that arrived meanwhile', async () => {
+    let fail: (e: Error) => void = () => undefined;
+    unlink.mockReturnValue(new Promise<void>((_, rej) => (fail = rej)));
+    const p = unlinkGitLink('t1', 'a');
+    useAutomations.getState().setGitLinks('t1', [gl('b'), gl('c')]); // TASK_GIT_LINKS_UPDATE in flight
+    fail(new Error('500'));
+    expect(await p).toBe(false);
+    expect(gitLinksOf(useAutomations.getState(), 't1').map((l) => l.id)).toEqual(['a', 'b', 'c']);
+  });
 });
