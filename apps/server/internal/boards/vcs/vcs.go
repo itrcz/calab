@@ -509,12 +509,15 @@ func Apply(p Prior, l Link) (event string, seen []string, changed bool) {
 	// as a repeat would not. A commit never is: GitLab re-sends a merged branch's commits on the push
 	// to main (no «distinct» flag), which must not make another task's mention its own.
 	adopted := p.Found && p.Mention && !l.Mention && l.Kind == KindPR
+	// And back: the latest delivery of a pull request decides (the key left the title, «Fixes» was
+	// dropped, or the link was stored before mentions existed); the row is rewritten, nothing fires.
+	demoted := p.Found && !p.Mention && l.Mention && l.Kind == KindPR
 	// A new size alone rewrites the row but fires nothing: a redelivered «closed» / «reopened»
 	// (no one-shot key) whose size differs from the stored one is still a repeat.
 	if !core || l.Mention {
 		event = ""
 	}
-	changed = core || adopted || (l.Diff != nil && (p.Diff == nil || *p.Diff != *l.Diff))
+	changed = core || adopted || demoted || (l.Diff != nil && (p.Diff == nil || *p.Diff != *l.Diff))
 	return event, seen, changed
 }
 

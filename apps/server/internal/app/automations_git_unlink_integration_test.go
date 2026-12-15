@@ -4,6 +4,7 @@ package app_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -144,5 +145,58 @@ func TestGitLinkMentionAndUnlink(t *testing.T) {
 	}
 	if keys := release("B", 'e', sha('a')); len(keys) != 0 {
 		t.Fatalf("release B: %q", keys)
+	}
+}
+
+// labMergedDesc is a merged GitLab merge request of branch feature/x with title and description.
+func labMergedDesc(iid int, title, desc, merge string) []byte {
+	n := strconv.Itoa(iid)
+	return []byte(`{"object_kind":"merge_request","user":{"username":"jsmith"},` +
+		`"project":{"path_with_namespace":"gptunnel/gpt","web_url":"https://git.example/gptunnel/gpt"},` +
+		`"object_attributes":{"iid":` + n + `,"title":"` + title + `","description":"` + desc + `","url":"https://git.example/gptunnel/gpt/-/merge_requests/` + n + `",` +
+		`"state":"merged","action":"update","source_branch":"feature/x","target_branch":"main",` +
+		`"merge_commit_sha":"` + merge + `","last_commit":{"id":"` + sha('9') + `"}}}`)
+}
+
+// A merge request's link follows its latest delivery (CBF-315): «Fixes» dropped from the
+// description makes the task a mention, and the merge request no longer brings it into a release.
+func TestGitLinkPullRequestMentionFollowsDelivery(t *testing.T) {
+	o, _, ws, _ := setupTeam(t)
+	wid := ws.GetId()
+	setPlan(t, wid, &v1.AdminSetPlanRequest{Plan: v1.Plan_PLAN_ENTERPRISE})
+	b := createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Dev", Key: "DEV"}, 201)
+	ready := statusOf(b, v1.BoardStatusType_BOARD_STATUS_TYPE_STARTED)
+	o.must(200, "PUT", "/api/boards/"+b.GetId()+"/git", &v1.SetBoardGitRequest{Provider: v1.GitProvider_GIT_PROVIDER_GITLAB, Secret: "gitlab-token-0123456789"}, nil)
+	send := gitlabHook(t, b.GetId(), "gitlab-token-0123456789")
+	task := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "Named in a description", StatusId: ready}, 201)
+	bt := createBot(t, o, wid, "ci")
+	setBoardPerms(o, b.GetId(), 200, userOv(bt.id, perm.ViewBoard|perm.EditTasks, 0))
+	pr := func() *v1.TaskGitLink {
+		t.Helper()
+		for _, l := range getTask(t, o, task.GetId()).GetTask().GetGitLinks() {
+			if l.GetKind() == v1.TaskGitLinkKind_TASK_GIT_LINK_KIND_PR {
+				return l
+			}
+		}
+		t.Fatal("no merge request link")
+		return nil
+	}
+
+	send("Merge Request Hook", labMergedDesc(5, "Other work", "Fixes "+task.GetKey(), sha('a')))
+	if pr().GetMention() {
+		t.Fatal("«Fixes» made a mention")
+	}
+	send("Merge Request Hook", labMergedDesc(5, "Other work", "After "+task.GetKey(), sha('a')))
+	if !pr().GetMention() {
+		t.Fatal("the link did not follow the edited description")
+	}
+	var out v1.BoardReleaseResponse
+	bt.must(200, "POST", "/api/boards/"+b.GetId()+"/releases", &v1.CreateBoardReleaseRequest{Name: "A", Sha: sha('d'), Commits: []string{sha('a')}}, &out)
+	if len(out.GetAddedKeys()) != 0 {
+		t.Fatalf("a mention entered the release: %q", out.GetAddedKeys())
+	}
+	send("Merge Request Hook", labMergedDesc(5, "["+task.GetKey()+"] Own work", "", sha('a')))
+	if pr().GetMention() {
+		t.Fatal("a key in the title did not make the link own again")
 	}
 }
