@@ -350,7 +350,8 @@ async function mobileProblems(page: Page, main: boolean): Promise<string[]> {
         if (r.width < 1 || r.height < 1) continue;
         // `.tap-hit`: a small visual with a centred ::before hit square (docs/08) — measure the square
         if (el.matches('.tap-hit') || el.closest('[data-bar]')) {
-          const pc = getComputedStyle(el, '::before');
+          // A field has no ::before: in a bar its `bar-hit` wrapper carries the target (TaskKeyJump).
+          const pc = getComputedStyle(tag === 'input' ? (el.closest('.bar-hit') ?? el) : el, '::before');
           r = new DOMRect(r.x, r.y, parseFloat(pc.width) || 0, parseFloat(pc.height) || 0);
         }
         if (r.height < TARGET - 0.5 || r.width < TARGET - 0.5) {
@@ -2162,6 +2163,8 @@ test('m-boards-task', async ({ page }) => {
   await expect(panel.getByTestId('panel-key-error')).toHaveText('Задача не найдена');
   await expect(panel.getByTestId('panel-key-error')).toBeInViewport({ ratio: 1 });
   expect((await panel.getByTestId('task-panel-header').boundingBox())?.height).toBe(headH);
+  await expect(panel.getByTestId('task-close')).toBeInViewport({ ratio: 1 });
+  await expect(panel.getByTestId('panel-more')).toBeInViewport({ ratio: 1 });
   await checkpoint(page, 'm-boards-task-key-jump-error', { keyboard: true, axe: false });
   await keyField.press('Escape');
   await expect(panel.getByTestId('panel-key')).toHaveText('CAL-3');

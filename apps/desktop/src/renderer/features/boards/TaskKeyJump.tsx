@@ -100,7 +100,10 @@ export const TaskKeyJump = memo(function TaskKeyJump({ taskKey, workspaceId, cla
     );
   }
   return (
-    <span className="relative flex shrink-0 items-center">
+    // Phone: the field is a header control like the others (36 px, its 44 px target is the wrapper's
+    // `bar-hit`) and takes the row's free room, shrinking; the header hides its crumbs meanwhile
+    // (`data-key-editing`, PanelHeader), so nothing is pushed off a 375 px screen.
+    <span className="relative flex shrink-0 items-center mobile:min-w-0 mobile:flex-1 mobile:shrink rounded-[var(--radius-control)] bar-hit" data-key-editing>
       <Input
         ref={input}
         value={value}
@@ -113,7 +116,7 @@ export const TaskKeyJump = memo(function TaskKeyJump({ taskKey, workspaceId, cla
         aria-invalid={error || undefined}
         aria-busy={busy || undefined}
         aria-describedby={errId}
-        className={cx('w-32 tabular-nums mobile:w-28', error && 'border-danger')}
+        className={cx('relative w-32 tabular-nums mobile:h-(--bar-ctl-h-phone)! mobile:min-h-(--bar-ctl-h-phone)! mobile:w-full mobile:min-w-0 mobile:px-3', error && 'border-danger')}
         onChange={(e) => {
           setValue(e.target.value);
           setError(false);

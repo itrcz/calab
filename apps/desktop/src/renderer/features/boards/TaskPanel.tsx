@@ -229,24 +229,25 @@ function PanelHeader({ task, boardName, perms, scoped, onClose }: { task: Task; 
   const parent = useBoards((s) => (task.parentId ? s.tasks[task.parentId] : undefined));
   const searchFrom = useBoardsUi((s) => s.searchFrom);
   return (
-    <Bar plain className="gap-1 pl-2 pr-2" data-testid="task-panel-header">
+    <Bar plain className="group/hdr gap-1 pl-2 pr-2" data-testid="task-panel-header">
       <PhoneBack />
+      {/* Phone, the key field open (TaskKeyJump): the crumbs make room for it. */}
       {/* From a «Все задачи» search (#89) the path starts there; the phone has room for one crumb. */}
-      <button type="button" onClick={onClose} className={cx('min-w-0 truncate rounded-[var(--radius-icon)] px-2 text-caption text-muted hover:bg-hover hover:text-fg mobile:tap-h', parent && 'mobile:hidden')} title={searchFrom ? t('boards.crumb.back') : undefined} data-testid={searchFrom ? 'panel-crumb-search' : 'panel-crumb-board'}>
+      <button type="button" onClick={onClose} className={cx('min-w-0 truncate rounded-[var(--radius-icon)] px-2 text-caption text-muted hover:bg-hover hover:text-fg mobile:tap-h mobile:group-has-[[data-key-editing]]/hdr:hidden', parent && 'mobile:hidden')} title={searchFrom ? t('boards.crumb.back') : undefined} data-testid={searchFrom ? 'panel-crumb-search' : 'panel-crumb-board'}>
         {searchFrom ? `${t('boards.myTasks')} › ${t('boards.crumb.search', { q: searchFrom })}` : boardName}
       </button>
       {/* A subtask on the phone: the parent is the one crumb (the board's would push «✕» off a 375 px screen). */}
       {parent ? (
         <>
           <ChevronRight className="size-3.5 shrink-0 text-faint mobile:hidden" aria-hidden />
-          <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} {...auxOpenProps(taskPath(parent.key))} className="shrink-0 rounded-[var(--radius-icon)] px-1 text-caption tabular-nums text-muted hover:bg-hover hover:text-fg mobile:tap-h" data-testid="panel-crumb-parent">
+          <button type="button" onClick={() => useBoardsUi.getState().openTask(parent.id)} {...auxOpenProps(taskPath(parent.key))} className="shrink-0 rounded-[var(--radius-icon)] px-1 text-caption tabular-nums text-muted hover:bg-hover hover:text-fg mobile:tap-h mobile:group-has-[[data-key-editing]]/hdr:hidden" data-testid="panel-crumb-parent">
             {parent.key}
           </button>
         </>
       ) : null}
-      <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden />
+      <ChevronRight className="size-3.5 shrink-0 text-faint mobile:group-has-[[data-key-editing]]/hdr:hidden" aria-hidden />
       <TaskKeyJump taskKey={task.key} workspaceId={task.workspaceId} className="shrink-0 rounded-[var(--radius-icon)] px-1 text-caption font-medium tabular-nums text-fg hover:bg-hover mobile:tap-h" />
-      <span className="flex-1" />
+      <span className="flex-1 mobile:group-has-[[data-key-editing]]/hdr:hidden" />
       <FilesJump task={task} />
       <IconButton label={subscribed ? t('boards.unsubscribe') : t('boards.subscribe')} active={subscribed} onClick={() => void setSubscription(task.id, subscribed)} className={cx(subscribed && 'mobile:bg-transparent mobile:text-accent-text')} data-testid="panel-subscribe">
         {/* phone: the state is the icon (filled accent bell), not a grey plate */}
