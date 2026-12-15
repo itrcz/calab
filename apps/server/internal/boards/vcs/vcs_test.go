@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -343,12 +344,16 @@ func TestLinksCommitOnTaskBranch(t *testing.T) {
 		{"another board's key in the branch is no task", "ops-5-x", "DEV-13", []got{{13, EventCommitPushed, false}}},
 		// On main: the subject's keys, a merged branch, the merge request's title line, «Fixes».
 		{"squash commit: body keys only mention", "main", "[DEV-12] Feature\n\nAfter DEV-13 is merged; see DEV-14.\nFixes DEV-15",
-			[]got{{12, EventCommitPushed, false}, {13, "", true}, {14, "", true}, {15, EventCommitPushed, false}}},
+			[]got{{12, EventCommitPushed, false}, {15, EventCommitPushed, false}, {13, "", true}, {14, "", true}}},
 		{"GitLab merge commit: the merged branch and the title line", "main",
 			"Merge branch 'dev-12-x' into 'main'\n\n[DEV-12] Feature (after DEV-13)\n\nSee merge request g/r!5",
 			[]got{{12, EventCommitPushed, false}, {13, EventCommitPushed, false}}},
 		{"GitHub merge commit", "main", "Merge pull request #5 from org/dev-12-x\n\nFeature\n\nmentions DEV-13",
-			[]got{{13, "", true}, {12, EventCommitPushed, false}}},
+			[]got{{12, EventCommitPushed, false}, {13, "", true}}},
+		{"Gitea merge commit", "main", "Merge pull request 'Feature' (#5) from dev-12-x into main\n\nFeature\n\nmentions DEV-13",
+			[]got{{12, EventCommitPushed, false}, {13, "", true}}},
+		{"Bitbucket merge commit", "main", "Merged in dev-12-x (pull request #5)\n\nFeature\n\nmentions DEV-13",
+			[]got{{12, EventCommitPushed, false}, {13, "", true}}},
 		{"closing word on a task branch drives", "dev-12-x", "DEV-12 x\n\nFixes DEV-13, see DEV-14",
 			[]got{{12, EventCommitPushed, false}, {13, EventCommitPushed, false}, {14, "", true}}},
 	}
@@ -362,6 +367,20 @@ func TestLinksCommitOnTaskBranch(t *testing.T) {
 		if !slices.Equal(out, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, out, c.want)
 		}
+	}
+}
+
+// Past MaxTasks the commit's own task is kept: mentions are dropped first.
+func TestLinksOwnBeforeMentionsAtCap(t *testing.T) {
+	msg := "Merge pull request #9 from org/dev-12-release\n\nRelease\n\nNotes:"
+	for n := 100; n < 100+MaxTasks+2; n++ {
+		msg += fmt.Sprintf(" DEV-%d", n)
+	}
+	ev := &Event{Provider: GitHub, Repo: "g/r", Push: true, Branch: "main", DefaultBranch: "main",
+		Commits: []Commit{{SHA: "8c0d1f3a", Message: msg}}}
+	ls := Links(ev, "DEV")
+	if len(ls) != MaxTasks || ls[0].Number != 12 || ls[0].Mention || !ls[1].Mention {
+		t.Fatalf("%d links, first %+v", len(ls), ls[0])
 	}
 }
 

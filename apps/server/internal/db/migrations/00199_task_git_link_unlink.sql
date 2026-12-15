@@ -14,7 +14,10 @@
 -- mention, so it no longer brings the task into a release. A merge commit's subject names the
 -- merged branch («Merge branch 'dev-12-x'»), matched in any case. Keys after a closing word in a
 -- body cannot be told apart here (the body is not stored): such a link turns into a mention; the
--- task's merge request still brings it into its release.
+-- task's merge request still brings it into its release. Same for a merge commit of a branch
+-- without a key whose merge request title (line 3) names the task. Links written by old pods
+-- during the rollout are not backfilled: they only add a task to a release it already belongs to
+-- through its merge request.
 
 -- +goose Up
 ALTER TABLE task_git_links ADD COLUMN mention boolean NOT NULL DEFAULT false;
@@ -22,7 +25,7 @@ ALTER TABLE task_git_links ADD COLUMN mention boolean NOT NULL DEFAULT false;
 UPDATE task_git_links l SET mention = true
 FROM tasks t JOIN boards b ON b.id = t.board_id
 WHERE l.task_id = t.id AND l.kind = 'commit'
-  AND l.title !~* ('(^|[^a-z0-9])' || b.key || '-' || t.number || '([^0-9]|$)');
+  AND l.title !~* ('(^|[^a-z0-9_])' || b.key || '-0*' || t.number || '([^a-z0-9_]|$)');
 
 CREATE TABLE task_git_link_dismissals (
     task_id    uuid NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,

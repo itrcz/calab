@@ -252,8 +252,9 @@ func MagicKeys(text, boardKey string) []int32 {
 
 // mergeSubjectRE: the subject of a merge commit that names the merged branch — git's
 // «Merge branch 'dev-12-x' into 'main'», «Merge remote-tracking branch …», GitHub's «Merge pull
-// request #5 from org/dev-12-x».
-var mergeSubjectRE = regexp.MustCompile(`(?i)^Merge (?:remote-tracking branch|branch|pull request #\d+ from)\b`)
+// request #5 from org/dev-12-x», Gitea's «Merge pull request 'Title' (#5) from dev-12-x into
+// main», Bitbucket's «Merged in dev-12-x (pull request #5)».
+var mergeSubjectRE = regexp.MustCompile(`(?i)^(?:Merge (?:remote-tracking branch|branch|pull request (?:#\d+|'.*' \(#\d+\)) from)|Merged in)\b`)
 
 // commitOwnKeys are the tasks a commit on a branch without a key (main, release/1.2) names as its
 // own (CBF-315): the keys of its subject line; for a merge commit also the merged branch (any
@@ -425,8 +426,21 @@ func Links(ev *Event, boardKey string) []Link {
 			if len(branchKeys) > 0 {
 				own = union(branchKeys, MagicKeys(c.Message, boardKey))
 			}
-			// The message's keys in order, then own ones it spells in lower case (a merged branch).
-			for _, n := range union(Keys(c.Message, boardKey), commitOwnKeys(c.Message, boardKey)) {
+			// The message's keys, own ones first: past MaxTasks a long list of mentions must not
+			// push out the commit's own task; then the rest in order.
+			named := union(Keys(c.Message, boardKey), commitOwnKeys(c.Message, boardKey))
+			ordered := make([]int32, 0, len(named))
+			for _, n := range named {
+				if slices.Contains(own, n) {
+					ordered = append(ordered, n)
+				}
+			}
+			for _, n := range named {
+				if !slices.Contains(own, n) {
+					ordered = append(ordered, n)
+				}
+			}
+			for _, n := range ordered {
 				l := Link{Number: n, Kind: KindCommit, Ref: c.SHA, Title: first, URL: c.URL, Author: c.Author, Event: EventCommitPushed,
 					Branch: clip(ev.Branch, MaxRef), Actor: clip(ev.Author, MaxAuthor)}
 				if !slices.Contains(own, n) {
