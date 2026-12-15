@@ -694,6 +694,7 @@ test('m-chat-swipe-reply', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Создать задачу' }).tap();
   await expect(page.getByTestId('create-task-title')).toHaveValue('Готово, выдал.');
   await expect(page.getByTestId('create-task-watcher')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('create-task-post-card')).toHaveAttribute('aria-pressed', 'true');
   await checkpoint(page, 'm-create-task-from-message', { snapshot: false });
   await page.getByTestId('create-task-submit').tap();
   await expect(page.getByTestId('create-task')).toHaveCount(0);

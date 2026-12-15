@@ -1,6 +1,6 @@
 import { BoardFeature, TaskPriority, BoardStatusType, TaskRelationKind } from '@calaba/protocol';
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { BadgeCheck, CalendarClock, CalendarPlus, Check, Diamond, Eye, FolderKanban, Paperclip, SquareKanban, Tag, Triangle, UserRound, X } from 'lucide-react';
+import { BadgeCheck, CalendarClock, CalendarPlus, Check, CornerUpLeft, Diamond, Eye, FolderKanban, Paperclip, SquareKanban, Tag, Triangle, UserRound, X } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { PmNode } from '@calaba/wiki-doc/markdown';
 import { useShallow } from 'zustand/react/shallow';
@@ -110,9 +110,14 @@ function Dialog({
   const board = useBoards((s) => s.boards[boardId]);
   const close = (): void => useBoardsUi.getState().openCreate(null);
   const def = sortedStatuses(board).find((s) => s.isDefault)?.id ?? sortedStatuses(board)[0]?.id ?? '';
+  // CBF-312: the message belongs to the first task only — «Создать ещё» goes on with plain tasks
+  // (no second reply in the chat, no watcher, no from_message_id on a task that quotes nothing).
+  const [src, setSrc] = useState(fromMessage);
   const [title, setTitle] = useState(() => fromMessage?.title ?? '');
-  // CBF-312: the message's author as a watcher, preselected; one click takes them off.
+  // The message's author as a watcher, preselected; one click takes them off.
   const [watch, setWatch] = useState(!!fromMessage?.watcherId);
+  // The reply with the task's link in the source chat: on by default, the task's author may keep it out.
+  const [post, setPost] = useState(!!fromMessage?.card);
   // The description is the rich editor's (uncontrolled: typing never re-renders the dialog); read on submit.
   const desc = useRef<WikiEditorApi | null>(null);
   const [descKey, setDescKey] = useState(0);
@@ -225,7 +230,7 @@ function Dialog({
       approvalRequired: on(BoardFeature.APPROVALS) ? clampRequired(required, approvers.length) : 0,
       attachmentIds: on(BoardFeature.ATTACHMENTS) ? [...new Set([...readyIds(files.items), ...(doc ? docImageIds(doc) : [])])] : [],
       parentId: parentId ?? '',
-      ...(fromMessage ? { fromMessageId: fromMessage.id, fromMessageInDescription: fromMessage.description !== undefined } : {}),
+      ...(src ? { fromMessageId: src.id, fromMessageInDescription: src.description !== undefined } : {}),
     });
     setBusy(false);
     if (!made) return;
@@ -238,10 +243,10 @@ function Dialog({
     }
     if (fromMessage) {
       useBoardsUi.getState().setLastBoard(board.workspaceId, boardId);
-      if (watch && fromMessage.watcherId) void setWatcher(made.id, fromMessage.watcherId, true);
+      if (watch && src?.watcherId) void setWatcher(made.id, src.watcherId, true);
       // The card in the source chat: a reply with the task's link, sent as any message (SEND_MESSAGES
       // checked by the server); each reader's unfurl shows the task only to those who see it.
-      const card = fromMessage.card;
+      const card = post ? src?.card : undefined;
       if (card) void sendMessage(card.workspaceId, card.roomId, taskLink(made.key), [], card.replyToId, undefined, card.threadRootId ? { rootId: card.threadRootId, broadcast: false } : undefined);
     }
     useToasts.getState().push('success', t('boards.created', { key: made.key }), {
@@ -249,6 +254,7 @@ function Dialog({
       run: () => (fromMessage ? openTaskAnywhere(made) : useBoardsUi.getState().openTask(made.id)),
     });
     if (more) {
+      setSrc(undefined);
       setTitle('');
       setDescKey((k) => k + 1);
       files.clear();
@@ -398,7 +404,7 @@ function Dialog({
               )}
             </button>
           </AssigneeMenu>
-          {fromMessage?.watcherId ? (
+          {src?.watcherId ? (
             <button
               type="button"
               className={cx(chip, !watch && 'text-muted')}
@@ -408,9 +414,23 @@ function Dialog({
               data-testid="create-task-watcher"
             >
               <Eye className="size-3.5" aria-hidden />
-              {watch ? <MemberAvatar workspaceId={board.workspaceId} userId={fromMessage.watcherId} size={18} /> : null}
-              <span className={cx('truncate', !watch && 'line-through')}>{memberName(board.workspaceId, fromMessage.watcherId)}</span>
+              {watch ? <MemberAvatar workspaceId={board.workspaceId} userId={src.watcherId} size={18} /> : null}
+              <span className={cx('truncate', !watch && 'line-through')}>{memberName(board.workspaceId, src.watcherId)}</span>
               {watch ? <X className="size-3.5 text-muted" aria-hidden /> : null}
+            </button>
+          ) : null}
+          {src?.card ? (
+            <button
+              type="button"
+              className={cx(chip, !post && 'text-muted')}
+              aria-pressed={post}
+              title={t('boards.fromMessage.cardHint')}
+              onClick={() => setPost((v) => !v)}
+              data-testid="create-task-post-card"
+            >
+              <CornerUpLeft className="size-3.5" aria-hidden />
+              <span className={cx('truncate', !post && 'line-through')}>{t('boards.fromMessage.card')}</span>
+              {post ? <X className="size-3.5 text-muted" aria-hidden /> : null}
             </button>
           ) : null}
           {on(BoardFeature.LABELS) ? (

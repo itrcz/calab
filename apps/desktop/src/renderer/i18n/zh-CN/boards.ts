@@ -198,6 +198,8 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.fromMessage.untitled': '来自 {name} 的消息',
   'boards.fromMessage.byline': '{name}，{when}',
   'boards.fromMessage.watcher': '消息作者将关注此任务',
+  'boards.fromMessage.card': '链接发到聊天',
+  'boards.fromMessage.cardHint': '任务链接将作为对该消息的回复发送',
   'boards.card.board': '{key} · 未完成任务：{n}',
   'boards.notifyTasks': '任务',
   'boards.notifyAll': '全部',

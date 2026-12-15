@@ -198,6 +198,8 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.fromMessage.untitled': 'Mensaje de {name}',
   'boards.fromMessage.byline': '{name}, {when}',
   'boards.fromMessage.watcher': 'El autor del mensaje seguirá la tarea',
+  'boards.fromMessage.card': 'Enlace en el chat',
+  'boards.fromMessage.cardHint': 'El enlace a la tarea se enviará como respuesta al mensaje',
   'boards.card.board': '{key} · tareas abiertas: {n}',
   'boards.notifyTasks': 'Tareas',
   'boards.notifyAll': 'Todo',

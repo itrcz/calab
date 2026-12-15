@@ -200,6 +200,8 @@ export const ruBoards = {
   'boards.fromMessage.untitled': 'Сообщение от {name}',
   'boards.fromMessage.byline': '{name}, {when}',
   'boards.fromMessage.watcher': 'Автор сообщения станет наблюдателем',
+  'boards.fromMessage.card': 'Ссылка в чат',
+  'boards.fromMessage.cardHint': 'Ссылка на задачу уйдёт ответом на сообщение',
   'boards.card.board': '{key} · открытых задач: {n}',
   'boards.notifyTasks': 'Задачи',
   'boards.notifyAll': 'Все',

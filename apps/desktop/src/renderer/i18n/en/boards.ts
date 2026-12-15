@@ -198,6 +198,8 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.fromMessage.untitled': 'Message from {name}',
   'boards.fromMessage.byline': '{name}, {when}',
   'boards.fromMessage.watcher': 'The message author will watch the task',
+  'boards.fromMessage.card': 'Link in chat',
+  'boards.fromMessage.cardHint': 'The task link will be posted as a reply to the message',
   'boards.card.board': '{key} · open tasks: {n}',
   'boards.notifyTasks': 'Tasks',
   'boards.notifyAll': 'All',

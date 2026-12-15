@@ -1664,6 +1664,8 @@ test('chat-context-menu', async ({ open, win, mock, shot }) => {
   await expect(win.getByTestId('create-task-title')).toHaveValue('Готово, выдал.');
   await expect(win.getByTestId('create-task-watcher')).toHaveAttribute('aria-pressed', 'true');
   await expect(win.getByTestId('create-task')).toContainText('Борис');
+  // The reply with the link is the author's choice: on by default.
+  await expect(win.getByTestId('create-task-post-card')).toHaveAttribute('aria-pressed', 'true');
   await checkpoint(shot, 'chat-create-task-from-message');
   await win.getByTestId('create-task-submit').click();
   await expect(win.getByTestId('create-task')).toHaveCount(0);
@@ -1674,6 +1676,7 @@ test('chat-context-menu', async ({ open, win, mock, shot }) => {
   const dialog = win.getByTestId('event-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('textarea')).toHaveValue(/^> Готово, выдал\./);
+  await expect(dialog.getByTestId('event-title-input')).toHaveValue('Встреча: Готово, выдал.');
   await checkpoint(shot, 'chat-meeting-from-message');
 });
 

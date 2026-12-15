@@ -198,6 +198,8 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.fromMessage.untitled': 'Nachricht von {name}',
   'boards.fromMessage.byline': '{name}, {when}',
   'boards.fromMessage.watcher': 'Der Autor der Nachricht beobachtet die Aufgabe',
+  'boards.fromMessage.card': 'Link im Chat',
+  'boards.fromMessage.cardHint': 'Der Aufgabenlink wird als Antwort auf die Nachricht gesendet',
   'boards.card.board': '{key} · offene Aufgaben: {n}',
   'boards.notifyTasks': 'Aufgaben',
   'boards.notifyAll': 'Alle',

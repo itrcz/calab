@@ -381,4 +381,5 @@ export const ruCalendar = {
   'ext.create': "Создать встречу в Calab",
   'ext.outside': "Не в пространстве: {list}",
   'cal.fromMessage': 'Назначить встречу',
+  'cal.fromMessage.title': 'Встреча: {title}',
 };

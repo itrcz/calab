@@ -375,4 +375,5 @@ export const zhCalendar: DictShape<typeof ruCalendar> = {
   'ext.create': "在 Calab 创建会议",
   'ext.outside': "不在本空间：{list}",
   'cal.fromMessage': '安排会议',
+  'cal.fromMessage.title': '会议：{title}',
 };

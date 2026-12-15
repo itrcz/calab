@@ -2,7 +2,7 @@ import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { RoomType, type Message, type Task } from '@calaba/protocol';
 import { t } from '../i18n';
 import { fmt } from '../lib/format';
-import { fromMessageActions, meetingDescriptionFromMessage, taskDraftFromMessage, type DraftLabels, type MessageSource } from '../lib/fromMessage';
+import { fromMessageActions, meetingDescriptionFromMessage, taskDraftFromMessage, titleFromMessage, type DraftLabels, type MessageSource } from '../lib/fromMessage';
 import { freebusyApi } from '../lib/calendar/freebusyApi';
 import { boardForMessage } from '../features/boards/CreateTaskDialog';
 import { CREATE_TASKS, hasBit } from '../features/boards/model';
@@ -50,7 +50,7 @@ function dmWorkspace(peer: string, ok: (wsId: string) => boolean): string {
   const ws = useWorkspaces.getState();
   const last = useBoardsUi.getState().lastBoardWs;
   const order = last ? [last, ...ws.order.filter((id) => id !== last)] : ws.order;
-  return order.find((id) => ws.byId[id] && calendarAvailable(id) && invitable(id, peer) && ok(id)) ?? '';
+  return order.find((id) => ws.byId[id] && invitable(id, peer) && ok(id)) ?? '';
 }
 
 function contextOf(roomId: string, purpose: 'task' | 'meeting'): Context {
@@ -155,5 +155,12 @@ export async function scheduleFromMessage(m: Message, fragment?: string): Promis
     .suggest(ctx.workspaceId, { users: [myUserId(), m.authorId], durationMin: 30, from, to: from + 14 * 86_400_000, withinWorkHours: true }, ac.signal)
     .then((s) => s[0], () => undefined)
     .finally(() => window.clearTimeout(timer));
-  newEvent(ctx.workspaceId, { ...(slot ? { start: slot.start, end: slot.start + 30 * MIN } : {}), attendees: [m.authorId], description });
+  // «Встреча: <first line>»: a default the form's title field keeps editable (and cuts to its limit).
+  const about = titleFromMessage(fragment ?? m.content);
+  newEvent(ctx.workspaceId, {
+    ...(slot ? { start: slot.start, end: slot.start + 30 * MIN } : {}),
+    ...(about ? { title: t('cal.fromMessage.title', { title: about }) } : {}),
+    attendees: [m.authorId],
+    description,
+  });
 }
