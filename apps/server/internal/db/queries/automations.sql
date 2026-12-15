@@ -139,15 +139,18 @@ WHERE task_id = $1 AND kind = $2 AND provider = $3 AND repo = $4 AND ref = $5;
 -- name: UpsertTaskGitLink :one
 -- merge_shas: an event without them (an edit) keeps the stored ones; so does one without the
 -- diff size (NULL: GitLab, a review event).
--- mention (CBF-315): a delivery that names the task as its own clears it; a mention never sets it
--- back on a link that once drove.
+-- mention (CBF-315): a commit that once drove never turns into a mention (a re-sent commit carries
+-- less than the push that linked it). A pull request follows its latest delivery: every delivery
+-- carries the whole title, branch and description, so a key moved out of the title or a «Fixes»
+-- dropped from the description makes the link a mention, and links stored before mentions existed
+-- get the mark on the next event of their merge request.
 INSERT INTO task_git_links (task_id, kind, provider, repo, ref, title, url, state, author, draft, seen, merge_shas,
     changed_files, additions, deletions, mention)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, sqlc.arg('draft'), coalesce(sqlc.arg('seen')::text[], '{}'),
     coalesce(sqlc.arg('merge_shas')::text[], '{}'), sqlc.narg('changed_files'), sqlc.narg('additions'), sqlc.narg('deletions'),
     sqlc.arg('mention'))
 ON CONFLICT (task_id, kind, provider, repo, ref) DO UPDATE SET title = excluded.title, url = excluded.url,
-    mention = task_git_links.mention AND excluded.mention,
+    mention = CASE WHEN excluded.kind = 'pr' THEN excluded.mention ELSE task_git_links.mention AND excluded.mention END,
     state = excluded.state, author = CASE WHEN excluded.author = '' THEN task_git_links.author ELSE excluded.author END,
     draft = excluded.draft, seen = excluded.seen,
     merge_shas = CASE WHEN cardinality(excluded.merge_shas) > 0 THEN excluded.merge_shas ELSE task_git_links.merge_shas END,

@@ -440,8 +440,8 @@ func (s *Service) linkTask(ctx context.Context, q *sqlc.Queries, t taskRow, ev *
 			return false, err
 		}
 		if existed && event == "" && prev.State == l.State && prev.Title == l.Title && prev.Url == l.URL && prev.Draft == l.Draft {
-			if prev.Mention && !l.Mention && l.Kind == vcs.KindPR {
-				changed = true // adopted (CBF-315): shown as the task's own link now, not journaled
+			if prev.Mention != l.Mention && l.Kind == vcs.KindPR {
+				changed = true // adopted or demoted (CBF-315): shown with its new mark, not journaled
 			}
 			// Only the one-shot keys changed (an approval withdrawn, a reviewer removed): nothing to
 			// show. A new size is shown (the links go out again) but not journaled.

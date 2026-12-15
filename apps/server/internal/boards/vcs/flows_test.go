@@ -244,7 +244,11 @@ func TestApplyAdopted(t *testing.T) {
 	}
 	own := Prior{Found: true, Title: "x", Seen: []string{}}
 	if _, _, changed := Apply(own, Link{Kind: KindCommit, Ref: "a1", Title: "x", Mention: true}); changed {
-		t.Fatal("a mention changed a link that drives")
+		t.Fatal("a mention changed a commit that drives")
+	}
+	// A pull request follows its latest delivery: «Fixes» dropped from the description.
+	if ev, _, changed := Apply(own, Link{Kind: KindPR, Ref: "7", Title: "x", Mention: true, Event: EventPRMerged}); ev != "" || !changed {
+		t.Fatalf("demoted pull request: %q %v", ev, changed)
 	}
 }
 
