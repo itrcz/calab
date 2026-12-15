@@ -700,6 +700,8 @@ test('m-chat-swipe-reply', async ({ page }) => {
   await expect(page.getByTestId('create-task')).toHaveCount(0);
   await expect(page.getByTestId('task-link-card').last()).toContainText('Готово, выдал.');
   await checkpoint(page, 'm-task-card-from-message', { snapshot: false });
+  // «Создана задача …» stays up in a visual run (toasts are paused there) and covers the top rows: closed before going on.
+  while (await page.getByTestId('toast').count()) await page.getByTestId('toast').first().getByRole('button', { name: 'Закрыть' }).tap();
   await longPress(bubble.first());
   await page.getByRole('menuitem', { name: 'Назначить встречу' }).tap();
   await expect(page.getByTestId('event-dialog')).toBeVisible();
