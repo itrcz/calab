@@ -892,10 +892,12 @@ function takePendingLink(): void {
 /**
  * The breadcrumb's key field (CBF-313): «CBF-312» opens that task, a bare queue key («DEV») opens
  * the queue among the boards I see in `workspaceId`. False when there is nothing to open: no such
- * key, or no access (the server answers the same, so does this).
+ * key, or no access (the server answers the same, so does this). `origins` lets a pasted task link
+ * of ours through; `alive` is asked once the server has answered: false (the field was closed, the
+ * panel left) means the answer is dropped and nothing is opened.
  */
-export async function jumpToKey(workspaceId: string, input: string): Promise<boolean> {
-  const j = parseKeyJump(input);
+export async function jumpToKey(workspaceId: string, input: string, opts: { origins?: readonly string[]; alive?: () => boolean } = {}): Promise<boolean> {
+  const j = parseKeyJump(input, opts.origins);
   if (!j) return false;
   if (j.kind === 'queue') {
     const b = Object.values(useBoards.getState().boards).find((x) => x.workspaceId === workspaceId && x.key === j.prefix && boardVisible(x));
@@ -906,7 +908,7 @@ export async function jumpToKey(workspaceId: string, input: string): Promise<boo
   try {
     const r = await boardsApi.tasks.byKey(j.key);
     applyTaskResponse(r, true);
-    if (!r.task) return false;
+    if (!r.task || (opts.alive && !opts.alive())) return false;
     openTaskAnywhere(r.task);
     return true;
   } catch (e) {

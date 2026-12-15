@@ -5853,8 +5853,9 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   // axe off (02.12): pre-existing label-content-name-mismatch in the shell / comments (09-ui-backlog).
   await checkpoint(shot, 'boards-task', { axe: false });
   // CBF-313: a click on the key in the breadcrumbs opens a field in place (no copying); an unknown
-  // key shows «Задача не найдена» beside it and stays; Esc gives the key back.
+  // key shows «Задача не найдена» floating under it (the header keeps its height); Esc gives the key back.
   const keyBtn = panel.getByTestId('panel-key');
+  const headH = (await panel.getByTestId('task-panel-header').boundingBox())?.height;
   await keyBtn.click();
   const keyField = panel.getByTestId('panel-key-input');
   await expect(keyField).toBeFocused();
@@ -5863,6 +5864,8 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await keyField.fill('nope-404');
   await keyField.press('Enter');
   await expect(panel.getByTestId('panel-key-error')).toHaveText('Задача не найдена');
+  await expect(keyField).toHaveAttribute('aria-invalid', 'true');
+  expect((await panel.getByTestId('task-panel-header').boundingBox())?.height).toBe(headH);
   await checkpoint(shot, 'boards-task-key-jump-error', { axe: false });
   await keyField.press('Escape');
   await expect(keyBtn).toBeFocused();

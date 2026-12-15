@@ -11,4 +11,10 @@ describe('parseKeyJump', () => {
   it('rejects the rest', () => {
     for (const s of ['', '  ', 'CBF-', 'CBF-0', '-12', 'C', 'ABCDEFG', 'CBF 12', 'CBF-1x']) expect(parseKeyJump(s)).toBeNull();
   });
+  it('reads a pasted task link of our origins only', () => {
+    const o = ['https://app.test'];
+    expect(parseKeyJump(' https://app.test/t/cbf-312 ', o)).toEqual({ kind: 'task', key: 'CBF-312' });
+    expect(parseKeyJump('https://evil.test/t/CBF-312', o)).toBeNull();
+    expect(parseKeyJump('https://app.test/b/DEV', o)).toBeNull();
+  });
 });

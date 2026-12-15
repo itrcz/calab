@@ -46,4 +46,11 @@ describe('jumpToKey', () => {
     expect(await jumpToKey('ws1', 'two words')).toBe(false);
     expect(byKey).not.toHaveBeenCalled();
   });
+
+  it('an answer that is no longer wanted (the field closed) opens nothing', async () => {
+    byKey.mockResolvedValue({ task: { id: 't9', key: 'CBF-9', workspaceId: 'ws1', boardId: 'b1' } });
+    const { jumpToKey } = await import('./boards');
+    expect(await jumpToKey('ws1', 'cbf-9', { alive: () => false })).toBe(false);
+    expect(useBoardsUi.getState().taskId).toBe('some-task');
+  });
 });

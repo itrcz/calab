@@ -2151,6 +2151,20 @@ test('m-boards-task', async ({ page }) => {
   await checkpoint(page, 'm-boards-task-more', { axe: false }) // pre-existing axe debt, 09-ui-backlog 02.12;
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toHaveCount(0);
+  // CBF-313: a tap on the key opens the field in place; an unknown key — «Задача не найдена» floats
+  // under it (the header keeps its height), Esc gives the key back.
+  const headH = (await panel.getByTestId('task-panel-header').boundingBox())?.height;
+  await panel.getByTestId('panel-key').tap();
+  const keyField = panel.getByTestId('panel-key-input');
+  await expect(keyField).toBeFocused();
+  await keyField.fill('nope-404');
+  await keyField.press('Enter');
+  await expect(panel.getByTestId('panel-key-error')).toHaveText('Задача не найдена');
+  await expect(panel.getByTestId('panel-key-error')).toBeInViewport({ ratio: 1 });
+  expect((await panel.getByTestId('task-panel-header').boundingBox())?.height).toBe(headH);
+  await checkpoint(page, 'm-boards-task-key-jump-error', { keyboard: true, axe: false });
+  await keyField.press('Escape');
+  await expect(panel.getByTestId('panel-key')).toHaveText('CAL-3');
   // CBF-264: «@» in the comment field lists the task's people first (headings), a tap picks and closes.
   const cfield = panel.getByTestId('task-composer').locator('textarea');
   await cfield.tap();

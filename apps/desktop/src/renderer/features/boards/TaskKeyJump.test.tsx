@@ -4,8 +4,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /** CBF-313: the breadcrumb's key turns into a field; Enter jumps, Esc / outside give the key back. */
-const jumpToKey = vi.fn<(ws: string, input: string) => Promise<boolean>>();
-vi.mock('../../services/boards', () => ({ jumpToKey: (ws: string, input: string) => jumpToKey(ws, input) }));
+type Opts = { origins?: readonly string[]; alive?: () => boolean };
+const jumpToKey = vi.fn<(ws: string, input: string, opts?: Opts) => Promise<boolean>>();
+vi.mock('../../services/boards', () => ({ jumpToKey: (ws: string, input: string, opts?: Opts) => jumpToKey(ws, input, opts) }));
+vi.mock('../../services/links', () => ({ linkOrigins: () => ['https://app.test'] }));
 vi.mock('../../platform', () => ({ platform: { kind: 'electron', app: { log: () => undefined } }, isWeb: false }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -14,12 +16,14 @@ window.matchMedia = (query: string) => ({ matches: false, media: query, onchange
 let host: HTMLElement | null = null;
 let root: Root | null = null;
 
-async function mount(): Promise<void> {
+async function mount(taskKey = 'CBF-313'): Promise<void> {
   const { TaskKeyJump } = await import('./TaskKeyJump');
-  host = document.createElement('div');
-  document.body.append(host);
-  root = createRoot(host);
-  act(() => root?.render(<TaskKeyJump taskKey="CBF-313" workspaceId="ws1" className="k" />));
+  if (!host) {
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+  }
+  act(() => root?.render(<TaskKeyJump taskKey={taskKey} workspaceId="ws1" className="k" />));
 }
 
 const keyBtn = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>('[data-testid=panel-key]') as HTMLButtonElement;
@@ -89,7 +93,7 @@ describe('TaskKeyJump', () => {
     type(el, 'cbf-312');
     expect(jumpToKey).not.toHaveBeenCalled();
     await enter(el);
-    expect(jumpToKey).toHaveBeenCalledExactlyOnceWith('ws1', 'cbf-312');
+    expect(jumpToKey).toHaveBeenCalledExactlyOnceWith('ws1', 'cbf-312', expect.objectContaining({ origins: ['https://app.test'] }));
     expect(field()).toBeNull();
   });
 
@@ -115,6 +119,7 @@ describe('TaskKeyJump', () => {
     await mount();
     act(() => keyBtn().click());
     const el = field() as HTMLInputElement;
+    type(el, 'cbf-2');
     await enter(el);
     await enter(el);
     expect(jumpToKey).toHaveBeenCalledTimes(1);
@@ -123,5 +128,64 @@ describe('TaskKeyJump', () => {
       await Promise.resolve();
     });
     expect(field()).toBeNull();
+  });
+
+  it('Enter with the current key (any case, spaces) just closes, focus back on the key', async () => {
+    await mount();
+    act(() => keyBtn().click());
+    const el = field() as HTMLInputElement;
+    type(el, ' cbf-313 ');
+    await enter(el);
+    expect(jumpToKey).not.toHaveBeenCalled();
+    expect(field()).toBeNull();
+    expect(document.activeElement).toBe(keyBtn());
+  });
+
+  it('closing the field while the lookup is in flight drops the answer: no navigation', async () => {
+    let done: (ok: boolean) => void = () => undefined;
+    jumpToKey.mockReturnValue(new Promise<boolean>((r) => (done = r)));
+    await mount();
+    act(() => keyBtn().click());
+    const el = field() as HTMLInputElement;
+    type(el, 'cbf-1');
+    await enter(el);
+    const alive = jumpToKey.mock.calls[0]?.[2]?.alive;
+    expect(alive?.()).toBe(true);
+    act(() => el.blur());
+    expect(field()).toBeNull();
+    expect(alive?.()).toBe(false);
+    await act(async () => {
+      done(false);
+      await Promise.resolve();
+    });
+    expect(errorText()).toBe('');
+    expect(field()).toBeNull();
+  });
+
+  it('another task in the same header closes the field and drops a pending lookup', async () => {
+    jumpToKey.mockReturnValue(new Promise<boolean>(() => undefined));
+    await mount();
+    act(() => keyBtn().click());
+    const el = field() as HTMLInputElement;
+    type(el, 'cbf-1');
+    await enter(el);
+    const alive = jumpToKey.mock.calls[0]?.[2]?.alive;
+    await mount('CBF-7');
+    expect(field()).toBeNull();
+    expect(keyBtn().textContent).toBe('CBF-7');
+    expect(alive?.()).toBe(false);
+    act(() => keyBtn().click());
+    expect(field()?.value).toBe('CBF-7');
+  });
+
+  it('an Enter that confirms an IME composition does not submit', async () => {
+    await mount();
+    act(() => keyBtn().click());
+    const el = field() as HTMLInputElement;
+    act(() => {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+    });
+    expect(jumpToKey).not.toHaveBeenCalled();
+    expect(field()).not.toBeNull();
   });
 });
