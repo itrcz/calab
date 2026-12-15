@@ -228,3 +228,28 @@ export async function deleteGit(workspaceId: string, boardId: string): Promise<b
     return false;
   }
 }
+
+/**
+ * Removes a wrong Git link from a task (CBF-315): the row goes at once; the server remembers it, so
+ * no later delivery brings it back, and TASK_GIT_LINKS_UPDATE confirms. A refusal puts it back.
+ */
+export async function unlinkGitLink(taskId: string, linkId: string): Promise<boolean> {
+  const s = useAutomations.getState();
+  const before = s.gitLinks[taskId];
+  if (before) {
+    const after = before.filter((l) => l.id !== linkId);
+    s.setGitLinks(taskId, after);
+    if (useBoards.getState().tasks[taskId]) s.setGitCount(taskId, after.length);
+  }
+  try {
+    await automationsApi.git.unlink(taskId, linkId);
+    return true;
+  } catch (e) {
+    if (before) {
+      useAutomations.getState().setGitLinks(taskId, before);
+      if (useBoards.getState().tasks[taskId]) useAutomations.getState().setGitCount(taskId, before.length);
+    }
+    toast.fail(e, t('git.err.unlink'));
+    return false;
+  }
+}

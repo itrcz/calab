@@ -1,6 +1,6 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { TaskGitLink, TaskRelease } from '@calaba/protocol';
-import { ArrowUpRight, ChevronRight, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Link2, Rocket } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Link2, Rocket, Unlink } from 'lucide-react';
 import { memo, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import * as ContextMenu from '../../components/radix/context-menu';
@@ -11,11 +11,12 @@ import { pipelineUrl, releaseLabel } from '../../lib/boards/releases';
 import { fmt } from '../../lib/format';
 import { isSafeHref } from '../../lib/markdown/parse';
 import { platform } from '../../platform';
+import { unlinkGitLink } from '../../services/automations';
 import { copyText } from '../../services/boards';
 import { gitLinksOf, useAutomations } from '../../stores/automations';
 import { useBoards } from '../../stores/boards';
 import { useBoardsUi } from '../../stores/boardsUi';
-import { menuBox, menuItem } from '../shell/menu';
+import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 
 /**
  * Git links of a task (ADR-0060 §4, docs/08 «Доски»): the panel's «Git» section under the
@@ -24,7 +25,7 @@ import { menuBox, menuItem } from '../shell/menu';
  * safe path as links in messages: http(s) only, through the main process). The kanban card shows
  * the counter `⎇ N` as its own leaf.
  */
-export function GitSection({ taskId }: { taskId: string }): ReactNode {
+export function GitSection({ taskId, canEdit = false }: { taskId: string; canEdit?: boolean }): ReactNode {
   const flat = useAutomations(useShallow((s) => gitLinksOf(s, taskId).flatMap((l) => [l.kind, l.id] as const)));
   const g = splitGitLinks(flat);
   const n = g.branches.length + g.commits.length;
@@ -36,16 +37,16 @@ export function GitSection({ taskId }: { taskId: string }): ReactNode {
         <span className="font-normal tabular-nums">{n}</span>
       </h3>
       {g.branches.map((id) => (
-        <GitLinkLine key={id} taskId={taskId} id={id} />
+        <GitLinkLine key={id} taskId={taskId} id={id} canEdit={canEdit} />
       ))}
-      {g.commits.length > 0 ? <CommitsGroup taskId={taskId} ids={g.commits} /> : null}
+      {g.commits.length > 0 ? <CommitsGroup taskId={taskId} ids={g.commits} canEdit={canEdit} /> : null}
     </section>
   );
 }
 
-const GitLinkLine = memo(function GitLinkLine({ taskId, id }: { taskId: string; id: string }): ReactNode {
+const GitLinkLine = memo(function GitLinkLine({ taskId, id, canEdit }: { taskId: string; id: string; canEdit: boolean }): ReactNode {
   const link = useAutomations((s) => gitLinksOf(s, taskId).find((l) => l.id === id));
-  return link ? <GitLinkRow link={link} /> : null;
+  return link ? <GitLinkRow link={link} canEdit={canEdit} /> : null;
 });
 
 /**
@@ -53,7 +54,7 @@ const GitLinkLine = memo(function GitLinkLine({ taskId, id }: { taskId: string; 
  * flow folds into one «Коммиты · N» row — a click unfolds the commit lines under it (remembered,
  * like the section collapse flags). A click on a line still opens it in the browser.
  */
-function CommitsGroup({ taskId, ids }: { taskId: string; ids: readonly string[] }): ReactNode {
+function CommitsGroup({ taskId, ids, canEdit }: { taskId: string; ids: readonly string[]; canEdit: boolean }): ReactNode {
   const open = useBoardsUi((s) => s.gitCommitsOpen);
   return (
     <>
@@ -72,7 +73,7 @@ function CommitsGroup({ taskId, ids }: { taskId: string; ids: readonly string[] 
       {open
         ? ids.map((id) => (
             <div key={id} className="pl-5">
-              <GitLinkLine taskId={taskId} id={id} />
+              <GitLinkLine taskId={taskId} id={id} canEdit={canEdit} />
             </div>
           ))
         : null}
@@ -98,9 +99,22 @@ export function openGitLink(url: string): void {
  * ссылку» — the address is long and awkward to read out of the row; on the phone the menu is the
  * long press. `children` is the row itself (a span around it keeps the row's own Tip intact);
  * `block` stretches the span to its line — the full-row plates of «PR / MR» and «Git», while a
- * release value keeps its own inline width inside the properties row.
+ * release value keeps its own inline width inside the properties row. `onUnlink` (whoever may
+ * edit the task, CBF-315) adds «Отвязать от задачи» for a link that does not belong here.
  */
-function GitRowMenu({ url, children, testId, block = true }: { url: string; children: ReactNode; testId: string; block?: boolean }): ReactNode {
+function GitRowMenu({
+  url,
+  children,
+  testId,
+  block = true,
+  onUnlink,
+}: {
+  url: string;
+  children: ReactNode;
+  testId: string;
+  block?: boolean;
+  onUnlink?: () => void;
+}): ReactNode {
   return (
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild>
@@ -114,6 +128,14 @@ function GitRowMenu({ url, children, testId, block = true }: { url: string; chil
           <ContextMenu.Item className={menuItem} onSelect={() => copyText(url, t('boards.linkCopied'))} data-testid={`${testId}-copy`}>
             <Link2 className="size-4" aria-hidden /> {t('boards.copyLink')}
           </ContextMenu.Item>
+          {onUnlink ? (
+            <>
+              <ContextMenu.Separator className={menuSeparator} />
+              <ContextMenu.Item className={cx(menuItem, 'text-danger-text')} onSelect={onUnlink} data-testid={`${testId}-unlink`}>
+                <Unlink className="size-4" aria-hidden /> {t('git.unlink')}
+              </ContextMenu.Item>
+            </>
+          ) : null}
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>
@@ -146,15 +168,18 @@ export function ReleaseValues({ releases, className }: { releases: readonly Task
   });
 }
 
-/** One link: kind glyph, «repo#123» / branch / short SHA, title, author, relative time. */
-export function GitLinkRow({ link, now }: { link: TaskGitLink; now?: Date }): ReactNode {
+/**
+ * One link: kind glyph, «repo#123» / branch / short SHA, title, «упоминание» when the task is only
+ * named in passing (CBF-315), author, relative time.
+ */
+export function GitLinkRow({ link, now, canEdit = false }: { link: TaskGitLink; now?: Date; canEdit?: boolean }): ReactNode {
   const v = gitLinkView(link);
   const g = GLYPH[v.glyph];
   const at = link.updatedAt ?? link.createdAt;
   const when = at ? timestampDate(at) : null;
   const kind = v.state ? `${t(v.kind)} · ${t(v.state)}` : t(v.kind);
   return (
-    <GitRowMenu url={link.url} testId="git-link-context">
+    <GitRowMenu url={link.url} testId="git-link-context" onUnlink={canEdit ? () => void unlinkGitLink(link.taskId, link.id) : undefined}>
       <button
         type="button"
         onClick={() => openGitLink(link.url)}
@@ -168,7 +193,9 @@ export function GitLinkRow({ link, now }: { link: TaskGitLink; now?: Date }): Re
           {v.ref}
         </span>
         <span className="min-w-0 flex-1 truncate">{v.title}</span>
-        {link.author ? <span className="max-w-24 shrink-0 truncate text-caption text-muted">{link.author}</span> : null}
+        {link.mention ? <MentionTag /> : null}
+        {/* The phone has no room for both: the mark says more than the author there (CBF-315). */}
+        {link.author ? <span className={cx('max-w-24 shrink-0 truncate text-caption text-muted', link.mention && 'mobile:hidden')}>{link.author}</span> : null}
         {when ? (
           <span className="shrink-0 text-caption tabular-nums text-faint" title={fmt.full(when)}>
             {fmt.relative(when, now)}
@@ -176,6 +203,15 @@ export function GitLinkRow({ link, now }: { link: TaskGitLink; now?: Date }): Re
         ) : null}
       </button>
     </GitRowMenu>
+  );
+}
+
+/** «упоминание» (CBF-315): the link names the task in passing — no rules, no releases. */
+function MentionTag(): ReactNode {
+  return (
+    <span className="shrink-0 text-caption text-faint" title={t('git.mentionHint')} data-testid="git-mention">
+      {t('git.mention')}
+    </span>
   );
 }
 
@@ -202,12 +238,12 @@ export const GitBadge = memo(function GitBadge({ id }: { id: string }): ReactNod
  * PR_VISIBLE rows fold to the first three (CBF-305) so the properties below stay in sight; each
  * row is a leaf with its own selector; its hover card mounts only on hover (the lazy Tip).
  */
-export const PrSection = memo(function PrSection({ taskId }: { taskId: string }): ReactNode {
+export const PrSection = memo(function PrSection({ taskId, canEdit = false }: { taskId: string; canEdit?: boolean }): ReactNode {
   const ids = useAutomations(useShallow((s) => prIds(gitLinksOf(s, taskId))));
   if (ids.length === 0) return null;
   // The fold is the view's own state, and a new task starts folded again: the key remounts
   // the block when the task changes; closing the task unmounts it.
-  return <PrBlock key={taskId} taskId={taskId} ids={ids} />;
+  return <PrBlock key={taskId} taskId={taskId} ids={ids} canEdit={canEdit} />;
 });
 
 /** The folded «PR / MR» shows this many rows; «Ещё N» unfolds them (CBF-305). */
@@ -219,7 +255,7 @@ const PR_VISIBLE = 3;
  * unfolding in place (rows appear below; the column's scroll stays). prIds already put the open
  * ones and drafts first, so a folded block hides the merged and closed ones.
  */
-function PrBlock({ taskId, ids }: { taskId: string; ids: readonly string[] }): ReactNode {
+function PrBlock({ taskId, ids, canEdit }: { taskId: string; ids: readonly string[]; canEdit: boolean }): ReactNode {
   const [expanded, setExpanded] = useState(false);
   const hidden = ids.length - PR_VISIBLE;
   const shown = expanded || hidden <= 0 ? ids : ids.slice(0, PR_VISIBLE);
@@ -247,29 +283,32 @@ function PrBlock({ taskId, ids }: { taskId: string; ids: readonly string[] }): R
         ) : null}
       </div>
       {shown.map((id) => (
-        <PrLine key={id} taskId={taskId} id={id} />
+        <PrLine key={id} taskId={taskId} id={id} canEdit={canEdit} />
       ))}
     </section>
   );
 }
 
-const PrLine = memo(function PrLine({ taskId, id }: { taskId: string; id: string }): ReactNode {
+const PrLine = memo(function PrLine({ taskId, id, canEdit }: { taskId: string; id: string; canEdit: boolean }): ReactNode {
   const link = useAutomations((s) => gitLinksOf(s, taskId).find((l) => l.id === id));
-  return link ? <PrRow link={link} /> : null;
+  return link ? <PrRow link={link} canEdit={canEdit} /> : null;
 });
 
-/** One pull request: state glyph, «repo#N» and the title, truncated; a click opens it outside. */
-export function PrRow({ link }: { link: TaskGitLink }): ReactNode {
+/**
+ * One pull request: state glyph, «repo#N» and the title, truncated, «упоминание» when the task is
+ * only named in its description (CBF-315); a click opens it outside.
+ */
+export function PrRow({ link, canEdit = false }: { link: TaskGitLink; canEdit?: boolean }): ReactNode {
   const v = gitLinkView(link);
   const parts = prRefParts(link);
   const g = GLYPH[v.glyph];
   return (
-    <GitRowMenu url={link.url} testId="pr-link-context">
+    <GitRowMenu url={link.url} testId="pr-link-context" onUnlink={canEdit ? () => void unlinkGitLink(link.taskId, link.id) : undefined}>
       <Tip label={<PrCard link={link} />} side="left" block>
         <button
           type="button"
           onClick={() => openGitLink(link.url)}
-          aria-label={`${v.ref} ${v.title} · ${t(v.state ?? v.kind)}`}
+          aria-label={`${v.ref} ${v.title} · ${t(v.state ?? v.kind)}${link.mention ? ` · ${t('git.mention')}` : ''}`}
           className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-[var(--radius-row)] px-2 text-left text-control hover:bg-hover mobile:tap-h"
           data-testid="pr-link"
           data-glyph={v.glyph}
@@ -280,6 +319,7 @@ export function PrRow({ link }: { link: TaskGitLink }): ReactNode {
             <span className="shrink-0">{parts.num}</span>
           </span>
           <span className="min-w-0 flex-1 truncate">{v.title}</span>
+          {link.mention ? <MentionTag /> : null}
         </button>
       </Tip>
     </GitRowMenu>
@@ -311,6 +351,7 @@ export function PrCard({ link, now }: { link: TaskGitLink; now?: Date }): ReactN
         ) : null}
       </span>
       {when ? <span className="text-muted">{t(when.key, { when: fmt.relative(timestampDate(when.at), now) })}</span> : null}
+      {link.mention ? <span className="text-muted">{t('git.mentionHint')}</span> : null}
       {d ? (
         <span className="flex items-center gap-2 tabular-nums text-muted" title={t('git.lines', { add: d.additions, del: d.deletions })} data-testid="pr-diff">
           <span>{plural('git.files', d.files)}</span>

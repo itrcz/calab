@@ -205,8 +205,8 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
           <DescriptionEditor task={task} canEdit={canEdit} attachments={on(BoardFeature.ATTACHMENTS)} />
           {on(BoardFeature.ATTACHMENTS) ? <TaskFiles task={task} canEdit={canEdit} /> : null}
           {/* Git links (ADR-0060 §4): under the files; its own subscriber, nothing when none. */}
-          {on(BoardFeature.GIT_LINKS) ? <PrSection taskId={task.id} /> : null}
-          {on(BoardFeature.GIT_LINKS) ? <GitSection taskId={task.id} /> : null}
+          {on(BoardFeature.GIT_LINKS) ? <PrSection taskId={task.id} canEdit={canEdit} /> : null}
+          {on(BoardFeature.GIT_LINKS) ? <GitSection taskId={task.id} canEdit={canEdit} /> : null}
           <Properties task={task} canEdit={canEdit} perms={perms} scoped={scoped} disabled={disabled} />
           {/* Watchers (ADR-0076): their own collapsible section, collapsed by default. */}
           <WatchersSection task={task} canEdit={canEdit} />

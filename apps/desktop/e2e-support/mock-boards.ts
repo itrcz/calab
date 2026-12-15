@@ -2157,6 +2157,21 @@ export class BoardsMock {
     return t;
   }
 
+  /** DELETE /tasks/{id}/git-links/{link} (CBF-315): whoever edits the task removes a wrong link; a repeat is a no-op. */
+  unlinkGit(id: string, userId: string, linkId: string): TaskRec {
+    const { t, p } = this.taskFor(id, userId);
+    if (!this.canEdit(t.task, userId, p)) throw forbidden('cannot edit this task');
+    const l = t.task.gitLinks.find((x) => x.id === linkId);
+    if (!l) return t;
+    t.task.gitLinks = t.task.gitLinks.filter((x) => x.id !== linkId);
+    t.task.gitLinksCount = t.task.gitLinks.length;
+    t.task.updatedAt = this.host.tick();
+    const link = { kind: ['', 'branch', 'pr', 'commit'][l.kind] ?? '', repo: l.repo, ref: l.ref, title: l.title, url: l.url };
+    this.journal(t, userId, 'git', link, { ...link, event: 'UNLINKED' });
+    this.emitTask(t, 'taskUpdate');
+    return t;
+  }
+
   /** POST /tasks/{id}/approval: the caller's own vote. */
   vote(id: string, userId: string, decision: TaskApprovalDecision, comment: string): TaskRec {
     const { t } = this.taskFor(id, userId);

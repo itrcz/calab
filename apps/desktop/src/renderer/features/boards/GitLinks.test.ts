@@ -54,6 +54,15 @@ describe('GitLinkRow', () => {
     expect(html).toContain('octocat');
     expect(html).toContain('aria-label="Pull request · смержен"');
     expect(html).toMatch(/3 часа назад|3 ч/);
+    expect(html).not.toContain('data-testid="git-mention"');
+  });
+
+  it('a link that only mentions the task says so (CBF-315)', () => {
+    const html = renderToStaticMarkup(createElement(GitLinkRow, { link: link({ kind: TaskGitLinkKind.COMMIT, ref: '8c0d1f3abc', title: 'merge main', mention: true }), now: new Date(NOW) }));
+    expect(html).toContain('data-testid="git-mention"');
+    expect(html).toContain('>упоминание</span>');
+    const card = renderToStaticMarkup(createElement(PrCard, { link: link({ kind: TaskGitLinkKind.PR, ref: '1965', state: TaskGitLinkState.OPEN, mention: true }), now: new Date(NOW) }));
+    expect(card).toContain('не запускает правила');
   });
 });
 

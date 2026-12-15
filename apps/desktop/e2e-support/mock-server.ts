@@ -10123,6 +10123,10 @@ class MockImpl {
       const kind = asEnum(TaskRelationKind, Number(q(c, 'kind')));
       sendMsg(c.res, 200, TaskResponseSchema, taskRes(b().setRelation(c.params[0] ?? '', me, q(c, 'related_id'), kind, false).task.id, me, true));
     });
+    this.boardRoute('DELETE', '/api/tasks/:id/git-links/:link', (c, me) => {
+      b().unlinkGit(c.params[0] ?? '', me, c.params[1] ?? '');
+      c.res.writeHead(204).end();
+    });
     // ADR-0076: watchers.
     this.boardRoute('PUT', '/api/tasks/:id/watchers', (c, me) => {
       const r = parseBody(c, SetTaskWatcherRequestSchema);
