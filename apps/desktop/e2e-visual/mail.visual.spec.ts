@@ -117,6 +117,16 @@ test('mail-folders', async ({ open, win, shot }) => {
   await win.getByTestId('mail-invite-add').click();
   await expect(win.getByTestId('mail-invite-added')).toBeVisible({ timeout: 10_000 });
   await checkpoint(shot, 'mail-invite-added');
+  // CBF-310: the state comes from the calendar (the event's UID), not from a flag of the card:
+  // reopening the mail shows «Уже в календаре» with the event's date and no «Добавить».
+  await win.getByTestId('mail-search').fill('Синк по инфраструктуре');
+  await win.getByTestId('mail-row').filter({ hasText: 'Отменено' }).first().click();
+  await expect(win.getByTestId('mail-invite')).toHaveAttribute('data-state', 'cancelled');
+  await win.getByTestId('mail-search').fill('Планирование релиза');
+  await win.getByTestId('mail-row').filter({ hasText: 'Планирование релиза' }).first().click();
+  await expect(win.getByTestId('mail-invite-added')).toBeVisible({ timeout: 10_000 });
+  await expect(win.getByTestId('mail-invite-add')).toHaveCount(0);
+  await checkpoint(shot, 'mail-invite-already-in-calendar');
   // The «added» toast lies over the voice room's «Войти в голос» below.
   for (let i = 0; i < 5 && (await closeToast.first().isVisible().catch(() => false)); i++) await closeToast.first().click().catch(() => undefined);
   await win.getByTestId('mail-search').fill('Синк по инфраструктуре');

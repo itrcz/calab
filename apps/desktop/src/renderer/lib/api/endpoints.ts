@@ -61,6 +61,7 @@ import {
   ListCalendarEventsResponseSchema,
   RsvpCalendarEventRequestSchema,
   TodayCalendarEventsResponseSchema,
+  CalendarEventsByUidResponseSchema,
   UpdateCalendarEventRequestSchema,
   type AttendeeStatus,
   CreateSoundRequestSchema,
@@ -567,6 +568,8 @@ export const api = {
     deleteComment: (id: string, commentId: string) => callEmpty('DELETE', `/api/events/${id}/comments/${commentId}`),
     /** My upcoming meetings of today in `tz`, across workspaces (the calendar icon's number). */
     today: (tz: string) => call('GET', `/api/me/events/today${qs({ tz })}`, TodayCalendarEventsResponseSchema),
+    /** My live meetings made from the mail invitation with this iCalendar UID, in all my workspaces (CBF-310). */
+    byUid: (uid: string, signal?: AbortSignal) => call('GET', `/api/me/events/by-uid${qs({ uid })}`, CalendarEventsByUidResponseSchema, undefined, signal),
     /** External attendee's answer page (public, no login): preview and answer by the signed token. */
     rsvpPreview: (token: string) => call('GET', `/api/event-rsvp${qs({ t: token })}`, EventRsvpTokenResponseSchema),
     rsvpAnswer: (token: string) => call('POST', '/api/event-rsvp', EventRsvpTokenResponseSchema, body(EventRsvpTokenRequestSchema, { token })),

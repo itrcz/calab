@@ -1,16 +1,23 @@
-import { timestampFromMs } from '@bufbuild/protobuf/wkt';
+import { timestampFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
+import type { CalendarEvent } from '@calaba/protocol';
 import type { MailInvite } from '../../../shared/mail';
-import { wallToInstant } from '../../../shared/invite';
+import { inviteCalendarState, wallToInstant, type InviteCalendarState, type InviteEventFields } from '../../../shared/invite';
 import { ApiError } from '../../lib/api/client';
 import { api } from '../../lib/api/endpoints';
 import { viewerZone } from '../../lib/calendar/time';
 import { myUserId } from '../../stores/session';
 
 /*
- * «Add to calendar» of a mail invitation (CBF-203). Calendar events carry no iCalendar UID, so the
- * reader keeps its own uid → event id record (this device, localStorage) and asks the server whether
- * that event still exists: a second click / reopening says «Уже в календаре», a deleted event may be
- * added again. Attendees are NOT copied as invitees: creating the event would mail them again.
+ * «Add to calendar» of a mail invitation (CBF-203, CBF-310). The calendar event carries the
+ * invitation's iCalendar UID (events.ical_uid) and the card asks the server for the live events with
+ * that UID across ALL the user's workspaces (GET /api/me/events/by-uid: one call per opened
+ * invitation, no polling): none → «Добавить», there and equal → «Уже в календаре», there but the
+ * invitation differs → «Обновить в календаре». Deleting the event brings the button back because the
+ * state is never stored. Attendees are NOT copied as invitees: creating the event would mail them again.
+ *
+ * The device keeps one hint per UID: the event id and the invitation SEQUENCE applied last (an older
+ * mail never offers to roll the event back) — and, for events added before ical_uid existed, the id
+ * to look the event up by.
  */
 
 const MAX_RECORDS = 500;
@@ -27,14 +34,19 @@ function load(): Record<string, string> {
   }
 }
 
-/** The calendar event recorded for an invitation's UID (undefined = never added here). */
-export const recordedEvent = (uid: string): string | undefined => load()[uid];
+/** The hint of an invitation's UID: `<event id>` (CBF-203 records) or `<event id>|<SEQUENCE>`. */
+export function recordFor(uid: string): { id: string; seq?: number } | undefined {
+  const v = load()[uid];
+  if (!v) return undefined;
+  const [id = '', seq] = v.split('|');
+  return id ? { id, seq: seq === undefined ? undefined : Number(seq) } : undefined;
+}
 
-export function recordEvent(uid: string, eventId: string): void {
+function record(uid: string, eventId: string, seq: number): void {
   try {
     const all = load();
     delete all[uid];
-    all[uid] = eventId;
+    all[uid] = `${eventId}|${String(seq)}`;
     const keys = Object.keys(all);
     for (const k of keys.slice(0, Math.max(0, keys.length - MAX_RECORDS))) delete all[k];
     localStorage.setItem(key(), JSON.stringify(all));
@@ -43,15 +55,37 @@ export function recordEvent(uid: string, eventId: string): void {
   }
 }
 
-/** Does the recorded event still exist and is it not cancelled? undefined = could not tell (offline). */
-export async function eventExists(eventId: string, signal?: AbortSignal): Promise<boolean | undefined> {
+/**
+ * The live event of an invitation: the server's events with its UID (the earliest created when
+ * duplicates exist), else the event of a CBF-203 device record that has no UID yet. undefined = none.
+ * Throws when the server cannot be asked: the caller must not offer «Add» then (it could duplicate).
+ */
+export async function findInviteEvent(uid: string, signal?: AbortSignal): Promise<CalendarEvent | undefined> {
+  const r = await api.calendar.byUid(uid, signal);
+  const first = r.events[0];
+  if (first) return first;
+  const legacy = recordFor(uid);
+  if (!legacy) return undefined;
   try {
-    const r = await api.calendar.get(eventId, signal);
-    return !!r.event && !r.event.cancelledAt;
+    const g = await api.calendar.get(legacy.id, signal);
+    return g.event && !g.event.cancelledAt ? g.event : undefined;
   } catch (e) {
-    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return false;
-    return undefined;
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return undefined;
+    throw e;
   }
+}
+
+const fieldsOf = (e: CalendarEvent): InviteEventFields => ({
+  title: e.title,
+  description: e.description,
+  startsAt: e.startsAt ? timestampMs(e.startsAt) : 0,
+  endsAt: e.endsAt ? timestampMs(e.endsAt) : 0,
+  allDay: e.allDay,
+});
+
+/** The card's state for the event found (undefined = none). */
+export function inviteStateFor(inv: MailInvite, found: CalendarEvent | undefined): InviteCalendarState {
+  return inviteCalendarState(found ? fieldsOf(found) : undefined, inviteToEvent(inv), inv.sequence, recordFor(inv.uid)?.seq);
 }
 
 const TITLE_MAX = 120;
@@ -76,8 +110,8 @@ export function inviteToEvent(inv: MailInvite, zone = viewerZone()): { title: st
   return { title, description, startsAt: inv.start, endsAt: Math.min(endsAt, inv.start + 7 * 86400_000), allDay: false, tz: zone };
 }
 
-/** Creates the event in `workspaceId` and records it; returns the event id. */
-export async function addInviteToCalendar(workspaceId: string, inv: MailInvite): Promise<string> {
+/** Creates the event in `workspaceId` with the invitation's UID; returns it. */
+export async function addInviteToCalendar(workspaceId: string, inv: MailInvite): Promise<CalendarEvent | undefined> {
   const e = inviteToEvent(inv);
   const r = await api.calendar.create(workspaceId, {
     title: e.title,
@@ -86,8 +120,23 @@ export async function addInviteToCalendar(workspaceId: string, inv: MailInvite):
     endsAt: timestampFromMs(e.endsAt),
     allDay: e.allDay,
     tz: e.tz,
+    icalUid: inv.uid,
   });
-  const id = r.event?.id ?? '';
-  if (id) recordEvent(inv.uid, id);
-  return id;
+  if (r.event?.id) record(inv.uid, r.event.id, inv.sequence);
+  return r.event;
+}
+
+/** Applies a changed invitation to the event with the same UID: no second copy, a series stays one. */
+export async function updateInviteInCalendar(eventId: string, inv: MailInvite): Promise<CalendarEvent | undefined> {
+  const e = inviteToEvent(inv);
+  const r = await api.calendar.update(eventId, {
+    title: e.title,
+    description: e.description,
+    startsAt: timestampFromMs(e.startsAt),
+    endsAt: timestampFromMs(e.endsAt),
+    allDay: e.allDay,
+    tz: e.tz,
+  });
+  record(inv.uid, eventId, inv.sequence);
+  return r.event;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseBody } from '../main/mail/mime';
-import { findInvite, INVITE_FILE_NAME, INVITE_MAX_BYTES, inviteAddState, isCalendarPart, parseInvite, wallToInstant } from './invite';
+import { findInvite, INVITE_FILE_NAME, INVITE_MAX_BYTES, inviteCalendarState, isCalendarPart, parseInvite, wallToInstant } from './invite';
 import { windowsToIana } from './windowsZones';
 
 const CRLF = (s: string): string => s.trim().split('\n').join('\r\n') + '\r\n';
@@ -216,11 +216,25 @@ END:VCALENDAR`);
   });
 });
 
-describe('inviteAddState (UID dedupe)', () => {
-  it('adds when nothing is recorded or the recorded event is gone; otherwise already', () => {
-    expect(inviteAddState(undefined, undefined)).toBe('add');
-    expect(inviteAddState('ev1', true)).toBe('already');
-    expect(inviteAddState('ev1', undefined)).toBe('already');
-    expect(inviteAddState('ev1', false)).toBe('add');
+describe('inviteCalendarState (UID match / needs update)', () => {
+  const ev = { title: 'Sync', description: 'Room 1', startsAt: 1000, endsAt: 4600, allDay: false };
+  it('adds when no event has the UID', () => {
+    expect(inviteCalendarState(undefined, ev, 0)).toBe('add');
+  });
+  it('is already there when the stored event matches', () => {
+    expect(inviteCalendarState(ev, { ...ev }, 0)).toBe('already');
+    expect(inviteCalendarState({ ...ev, description: 'Room 1\n' }, ev, 3)).toBe('already');
+  });
+  it('offers an update when the title, time, place or kind changed', () => {
+    expect(inviteCalendarState(ev, { ...ev, startsAt: 2000 }, 1)).toBe('update');
+    expect(inviteCalendarState(ev, { ...ev, endsAt: 5000 }, 1)).toBe('update');
+    expect(inviteCalendarState(ev, { ...ev, title: 'Sync 2' }, 1)).toBe('update');
+    expect(inviteCalendarState(ev, { ...ev, description: 'Room 2' }, 1)).toBe('update');
+    expect(inviteCalendarState(ev, { ...ev, allDay: true }, 1)).toBe('update');
+  });
+  it('never rolls back to an older or the same SEQUENCE already applied here', () => {
+    expect(inviteCalendarState(ev, { ...ev, startsAt: 2000 }, 1, 2)).toBe('already');
+    expect(inviteCalendarState(ev, { ...ev, startsAt: 2000 }, 2, 2)).toBe('already');
+    expect(inviteCalendarState(ev, { ...ev, startsAt: 2000 }, 3, 2)).toBe('update');
   });
 });

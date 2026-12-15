@@ -398,13 +398,39 @@ export function findInvite(parts: ReadonlyArray<{ id: string; mime: string; name
   return null;
 }
 
+
+/** What the card compares: the invitation as a calendar event, and the stored event. */
+export interface InviteEventFields {
+  title: string;
+  description: string;
+  /** Epoch ms. */
+  startsAt: number;
+  endsAt: number;
+  allDay: boolean;
+}
+
 /**
- * «Add to calendar» state (calendar events have no iCalendar UID server-side, so the reader keeps a
- * local uid → event id record): already there when the recorded event still exists, else add.
- * `exists` undefined = not checked yet (no record → add).
+ * The card's calendar state (CBF-310), decided by the invitation's UID alone: `add` = no live event
+ * with that UID in any of the user's calendars; `already` = it is there and matches (or this or a
+ * newer SEQUENCE of the invitation was applied on this device before: an older mail must not roll
+ * the event back); `update` = the same UID with another title / time / place / people than the
+ * invitation says. `stored` is the first of the events with that UID (duplicates made before the
+ * check existed count as «already»).
  */
-export type InviteAddState = 'add' | 'already';
-export function inviteAddState(recordedEventId: string | undefined, exists: boolean | undefined): InviteAddState {
-  if (!recordedEventId) return 'add';
-  return exists === false ? 'add' : 'already';
+export type InviteCalendarState = 'add' | 'already' | 'update';
+export function inviteCalendarState(
+  stored: InviteEventFields | undefined,
+  wanted: InviteEventFields,
+  inviteSequence: number,
+  appliedSequence?: number,
+): InviteCalendarState {
+  if (!stored) return 'add';
+  if (appliedSequence !== undefined && inviteSequence <= appliedSequence) return 'already';
+  const same =
+    stored.title === wanted.title &&
+    stored.description.trim() === wanted.description.trim() &&
+    stored.startsAt === wanted.startsAt &&
+    stored.endsAt === wanted.endsAt &&
+    stored.allDay === wanted.allDay;
+  return same ? 'already' : 'update';
 }

@@ -1,8 +1,8 @@
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
+import type { CalendarEvent } from '@calaba/protocol';
 import { CalendarCheck, CalendarDays, CalendarX, ChevronDown, MapPin, User, Users } from 'lucide-react';
 import { memo, useEffect, useState, type ReactNode } from 'react';
 import type { MailInvite } from '../../../shared/mail';
-import { inviteAddState } from '../../../shared/invite';
 import { Button, cx } from '../../components/ui';
 import { plural, t, useLocale } from '../../i18n';
 import { formatWhen, utcOffsetLabel } from '../../lib/calendar/time';
@@ -11,7 +11,7 @@ import { openEventLink } from '../../services/calendar';
 import { openContentLink } from '../../services/contentLink';
 import { contextWorkspaceNow } from '../../stores/sections';
 import { toast } from '../../stores/toasts';
-import { addInviteToCalendar, eventExists, recordedEvent } from './inviteCalendar';
+import { addInviteToCalendar, findInviteEvent, inviteStateFor, updateInviteInCalendar } from './inviteCalendar';
 
 /** Attendees shown before «N участников» folds the rest. */
 const FOLD_AT = 4;
@@ -105,44 +105,55 @@ export const InviteCard = memo(function InviteCard({ invite }: { invite: MailInv
   );
 });
 
+type Lookup = { status: 'loading' } | { status: 'error' } | { status: 'done'; event: CalendarEvent | undefined };
+
+/** The event's date line, as the card's own «when». */
+const eventWhen = (e: CalendarEvent): string => formatWhen(e);
+
 function AddButton({ invite }: { invite: MailInvite }): ReactNode {
-  const [recorded, setRecorded] = useState(() => recordedEvent(invite.uid));
-  // undefined = not checked yet / could not tell; false = the recorded event is gone.
-  const [exists, setExists] = useState<boolean | undefined>(undefined);
+  const [lookup, setLookup] = useState<Lookup>({ status: 'loading' });
   const [busy, setBusy] = useState(false);
+  // One lookup by the UID per opened invitation; the state is derived from it, never stored.
   useEffect(() => {
-    if (!recorded) return;
     const ac = new AbortController();
-    void eventExists(recorded, ac.signal).then((v) => {
-      if (!ac.signal.aborted) setExists(v);
-    });
-    return () => ac.abort();
-  }, [recorded]);
-  const state = inviteAddState(recorded, exists);
-  if (state === 'already' && recorded) {
-    const id = recorded;
-    return (
-      <div className="flex items-center gap-2 text-body text-muted" data-testid="mail-invite-added">
-        <CalendarCheck className="size-4 shrink-0" aria-hidden />
-        <span>{t('mbox.invite.already')}</span>
-        <span aria-hidden>·</span>
-        <button type="button" className="text-accent-text hover:underline" onClick={() => openEventLink(id)} data-testid="mail-invite-open">
-          {t('mbox.invite.open')}
-        </button>
-      </div>
+    void findInviteEvent(invite.uid, ac.signal).then(
+      (event) => {
+        if (!ac.signal.aborted) setLookup({ status: 'done', event });
+      },
+      () => {
+        if (!ac.signal.aborted) setLookup({ status: 'error' });
+      },
     );
-  }
-  const add = async (): Promise<void> => {
-    const ws = contextWorkspaceNow();
-    if (!ws) {
-      toast.fail(null, t('mbox.invite.failed'));
-      return;
-    }
+    return () => ac.abort();
+  }, [invite.uid]);
+  if (lookup.status === 'loading') return <div className="h-7" aria-busy="true" aria-label={t('mbox.invite.checking')} data-testid="mail-invite-checking" />;
+  const found = lookup.status === 'done' ? lookup.event : undefined;
+  const state = lookup.status === 'error' ? 'add' : inviteStateFor(invite, found);
+  // An attendee who may not edit the meeting cannot apply the change either.
+  const shown = state === 'update' && !found?.canEdit ? 'already' : state;
+
+  const run = async (): Promise<void> => {
     setBusy(true);
     try {
-      const id = await addInviteToCalendar(ws, invite);
-      setRecorded(id || undefined);
-      setExists(true);
+      // Ask again right before writing: a second window / device may have added it meanwhile.
+      const current = await findInviteEvent(invite.uid);
+      if (current && inviteStateFor(invite, current) === 'already') {
+        setLookup({ status: 'done', event: current });
+        return;
+      }
+      if (current) {
+        const e = await updateInviteInCalendar(current.id, invite);
+        setLookup({ status: 'done', event: e ?? current });
+        toast.success(t('mbox.invite.updated'));
+        return;
+      }
+      const ws = contextWorkspaceNow();
+      if (!ws) {
+        toast.fail(null, t('mbox.invite.failed'));
+        return;
+      }
+      const e = await addInviteToCalendar(ws, invite);
+      setLookup({ status: 'done', event: e });
       toast.success(t('mbox.invite.added'));
     } catch (e) {
       toast.fail(e, t('mbox.invite.failed'));
@@ -150,11 +161,31 @@ function AddButton({ invite }: { invite: MailInvite }): ReactNode {
       setBusy(false);
     }
   };
+
+  const status =
+    found && shown !== 'add' ? (
+      <button
+        type="button"
+        className="flex min-w-0 items-center gap-2 text-left text-body text-muted hover:text-fg"
+        title={t('mbox.invite.open')}
+        onClick={() => openEventLink(found.id)}
+        data-testid="mail-invite-added"
+      >
+        <CalendarCheck className="size-4 shrink-0" aria-hidden />
+        <span className="shrink-0 font-medium text-fg">{shown === 'update' ? t('mbox.invite.changed') : t('mbox.invite.already')}</span>
+        <span aria-hidden>·</span>
+        <span className="min-w-0 truncate text-accent-text hover:underline" data-testid="mail-invite-open">
+          {eventWhen(found)}
+        </span>
+      </button>
+    ) : null;
+  if (shown === 'already') return status;
   return (
-    <div>
-      <Button variant="primary" size="sm" busy={busy} onClick={() => void add()} data-testid="mail-invite-add">
+    <div className="flex flex-col items-start gap-2">
+      {status}
+      <Button variant="primary" size="sm" busy={busy} onClick={() => void run()} data-testid={shown === 'update' ? 'mail-invite-update' : 'mail-invite-add'}>
         {busy ? null : <CalendarDays className="size-3.5" aria-hidden />}
-        {t('mbox.invite.add')}
+        {shown === 'update' ? t('mbox.invite.update') : t('mbox.invite.add')}
       </Button>
     </div>
   );

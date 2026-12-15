@@ -624,6 +624,7 @@ import {
   ListCalendarEventsResponseSchema,
   RsvpCalendarEventRequestSchema,
   TodayCalendarEventsResponseSchema,
+  CalendarEventsByUidResponseSchema,
   UpdateCalendarEventRequestSchema,
   type CalendarEvent,
   type CalendarEventAttendee,
@@ -812,6 +813,8 @@ export interface AddEventArgs {
   repeatUntilMs?: number;
   /** Members (userId) or external addresses (email); `status` sets an answer right away. */
   attendees?: { userId?: string; email?: string; required?: boolean; status?: AttendeeStatus }[];
+  /** The iCalendar UID of the mail invitation the meeting is made from (CBF-310). */
+  icalUid?: string;
 }
 
 /** A generated room picture (ADR-0092): a logo (a disc on a square) or a photo-like gradient landscape. */
@@ -9668,7 +9671,7 @@ class MockImpl {
       organizerId: organizer, record: a.record ?? false, repeat: a.repeat ?? EventRepeat.UNSPECIFIED,
       holidayCalendar: a.repeat === EventRepeat.WORKDAYS ? 'ru' : '',
       ...(a.repeatUntilMs ? { repeatUntil: timestampFromMs(a.repeatUntilMs) } : {}),
-      attendees, createdAt: timestampFromMs(nowMs), updatedAt: timestampFromMs(nowMs),
+      attendees, createdAt: timestampFromMs(nowMs), updatedAt: timestampFromMs(nowMs), icalUid: a.icalUid ?? '',
     });
     const rec: CalEventRec = { ev, exceptions: new Set(), recordings: new Map() };
     this.calEvents.set(id, rec);
@@ -11183,7 +11186,7 @@ class MockImpl {
       const created = this.addEvent({
         workspaceId: wsId, organizerId: me, title: b.title, description: b.description, startMs: ms(b.startsAt), endMs: ms(b.endsAt),
         allDay: b.allDay, tz: b.tz || 'UTC', record: b.record, roomId: b.roomId, repeat: b.repeat, repeatUntilMs: ms(b.repeatUntil),
-        attendees: b.attendees.map((x) => ({ userId: x.userId, email: x.email, required: x.required })),
+        attendees: b.attendees.map((x) => ({ userId: x.userId, email: x.email, required: x.required })), icalUid: b.icalUid,
       });
       const { rec, canEdit } = this.calRec(created.id, me);
       sendMsg(c.res, 201, CalendarEventResponseSchema, { event: eventOut(rec, null, 'full', me, canEdit) });
@@ -11397,6 +11400,21 @@ class MockImpl {
       rows.sort((a, b) => a.occ.startMs - b.occ.startMs);
       const events = rows.map((r) => eventOut(r.rec, r.occ, r.v.view, me, r.v.canEdit));
       sendMsg(c.res, 200, TodayCalendarEventsResponseSchema, { count: events.length, events });
+    });
+
+    // CBF-310: my live meetings made from the mail invitation with this UID, in every workspace.
+    this.route('GET', '/api/me/events/by-uid', (c) => {
+      const me = this.uid(c);
+      notBot(me);
+      const uid = c.url.searchParams.get('uid') ?? '';
+      if (!uid) throw invalid('uid', 'required');
+      const events: CalendarEvent[] = [];
+      for (const rec of this.calEvents.values()) {
+        if (rec.ev.icalUid !== uid || rec.ev.cancelledAt || !involves(rec.ev, me)) continue;
+        const v = this.calView(rec, me);
+        if (v) events.push(eventOut(rec, null, v.view, me, v.canEdit));
+      }
+      sendMsg(c.res, 200, CalendarEventsByUidResponseSchema, { events });
     });
 
     // External attendees' answer page (/e/<id>/rsvp?t=…): preview and answer, no login.
