@@ -5944,7 +5944,7 @@ func (x *ListTasksResponse) GetNextCursor() string {
 // POST /api/boards/{id}/tasks → 201 TaskResponse (CREATE_TASKS). status_id empty = the default
 // status; after_task_id: place after that task of the same status (empty = last).
 // from_message_id: «Создать задачу из сообщения» — a message the caller can see (404
-// otherwise); the description gets its quote and link. attachment_ids: unattached uploads of
+// otherwise); the description gets its quote and link (unless from_message_in_description). attachment_ids: unattached uploads of
 // the caller (POST /api/boards/{id}/files), ≤ 20. ≤ 5000 live tasks per board (409 CONFLICT,
 // reason "BOARD_TASK_LIMIT"), ≤ 200 subtasks per parent. approver_ids / approval_required:
 // approvers from the start (ADR-0049; the rules of SetTaskApproversRequest), each subscribed and
@@ -5968,9 +5968,14 @@ type CreateTaskRequest struct {
 	ApproverIds      []string               `protobuf:"bytes,15,rep,name=approver_ids,json=approverIds,proto3" json:"approver_ids,omitempty"`
 	ApprovalRequired uint32                 `protobuf:"varint,16,opt,name=approval_required,json=approvalRequired,proto3" json:"approval_required,omitempty"`
 	// A project of the board (ADR-0175); empty = none, or the parent's project for a subtask.
-	ProjectId     string `protobuf:"bytes,17,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ProjectId string `protobuf:"bytes,17,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	// With from_message_id (CBF-312, ADR-0195): the description already carries the message (the
+	// client prefilled the form with its text, author, date and link), so the server adds no quote.
+	// The message is still checked (404) and recorded; @mentions that the message itself has do
+	// not invite (ADR-0076 §5: they were written by someone else), only the author's own ones do.
+	FromMessageInDescription bool `protobuf:"varint,18,opt,name=from_message_in_description,json=fromMessageInDescription,proto3" json:"from_message_in_description,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *CreateTaskRequest) Reset() {
@@ -6120,6 +6125,13 @@ func (x *CreateTaskRequest) GetProjectId() string {
 		return x.ProjectId
 	}
 	return ""
+}
+
+func (x *CreateTaskRequest) GetFromMessageInDescription() bool {
+	if x != nil {
+		return x.FromMessageInDescription
+	}
+	return false
 }
 
 // POST /api/workspaces/{id}/smart-tasks → 201 CreateSmartTaskResponse (CBF-68, ADR-0118;
@@ -13257,7 +13269,7 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\x11ListTasksResponse\x12%\n" +
 	"\x05tasks\x18\x01 \x03(\v2\x0f.calaba.v1.TaskR\x05tasks\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +
-	"nextCursor\"\xe6\x04\n" +
+	"nextCursor\"\xa5\x05\n" +
 	"\x11CreateTaskRequest\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12\x1b\n" +
@@ -13277,7 +13289,8 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\fapprover_ids\x18\x0f \x03(\tR\vapproverIds\x12+\n" +
 	"\x11approval_required\x18\x10 \x01(\rR\x10approvalRequired\x12\x1d\n" +
 	"\n" +
-	"project_id\x18\x11 \x01(\tR\tprojectId\"\x88\x01\n" +
+	"project_id\x18\x11 \x01(\tR\tprojectId\x12=\n" +
+	"\x1bfrom_message_in_description\x18\x12 \x01(\bR\x18fromMessageInDescription\"\x88\x01\n" +
 	"\x16CreateSmartTaskRequest\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12%\n" +
 	"\x0eattachment_ids\x18\x02 \x03(\tR\rattachmentIds\x123\n" +

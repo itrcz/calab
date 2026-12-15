@@ -977,7 +977,7 @@ message ListTasksResponse {
 // POST /api/boards/{id}/tasks → 201 TaskResponse (CREATE_TASKS). status_id empty = the default
 // status; after_task_id: place after that task of the same status (empty = last).
 // from_message_id: «Создать задачу из сообщения» — a message the caller can see (404
-// otherwise); the description gets its quote and link. attachment_ids: unattached uploads of
+// otherwise); the description gets its quote and link (unless from_message_in_description). attachment_ids: unattached uploads of
 // the caller (POST /api/boards/{id}/files), ≤ 20. ≤ 5000 live tasks per board (409 CONFLICT,
 // reason "BOARD_TASK_LIMIT"), ≤ 200 subtasks per parent. approver_ids / approval_required:
 // approvers from the start (ADR-0049; the rules of SetTaskApproversRequest), each subscribed and
@@ -1001,6 +1001,11 @@ message CreateTaskRequest {
   uint32 approval_required = 16;
   // A project of the board (ADR-0175); empty = none, or the parent's project for a subtask.
   string project_id = 17;
+  // With from_message_id (CBF-312, ADR-0195): the description already carries the message (the
+  // client prefilled the form with its text, author, date and link), so the server adds no quote.
+  // The message is still checked (404) and recorded; @mentions that the message itself has do
+  // not invite (ADR-0076 §5: they were written by someone else), only the author's own ones do.
+  bool from_message_in_description = 18;
 }
 
 // POST /api/workspaces/{id}/smart-tasks → 201 CreateSmartTaskResponse (CBF-68, ADR-0118;

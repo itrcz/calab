@@ -769,24 +769,35 @@ func (s *Service) env(r *http.Request) FilterEnv {
 	return FilterEnv{Viewer: uid(r), Today: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)}
 }
 
-// quoteMessage builds the description of «Создать задачу из сообщения»: the message quoted and
-// a link to it.
-func (s *Service) quoteMessage(r *http.Request, raw, desc string) (string, *uuid.UUID, error) {
+// sourceMessage is the message of «Создать задачу из сообщения» if the caller sees it (404
+// otherwise, the same for a missing, deleted or hidden one).
+func (s *Service) sourceMessage(r *http.Request, raw string) (sqlc.Message, error) {
 	mid, err := uuid.Parse(raw)
 	if err != nil {
-		return "", nil, httpx.Validation("fromMessageId", "invalid message id")
+		return sqlc.Message{}, httpx.Validation("fromMessageId", "invalid message id")
 	}
 	m, err := s.db.Q.GetMessage(r.Context(), mid)
 	if db.IsNotFound(err) || (err == nil && m.DeletedAt != nil) {
-		return "", nil, httpx.NotFound("message")
+		return sqlc.Message{}, httpx.NotFound("message")
 	}
 	if err != nil {
-		return "", nil, err
+		return sqlc.Message{}, err
 	}
 	// The author must see the message (ADR-0042, security review): the room's VIEW_ROOM.
 	if _, err := rooms.Access(r, m.RoomID); err != nil {
-		return "", nil, httpx.NotFound("message")
+		return sqlc.Message{}, httpx.NotFound("message")
 	}
+	return m, nil
+}
+
+// quoteMessage builds the description of «Создать задачу из сообщения»: the message quoted and
+// a link to it.
+func (s *Service) quoteMessage(r *http.Request, raw, desc string) (string, *uuid.UUID, error) {
+	m, err := s.sourceMessage(r, raw)
+	if err != nil {
+		return "", nil, err
+	}
+	mid := m.ID
 	var b strings.Builder
 	for _, line := range strings.Split(strings.TrimSpace(m.Content), "\n") {
 		b.WriteString("> " + line + "\n")
@@ -858,7 +869,22 @@ func (s *Service) insertTask(r *http.Request, boardID uuid.UUID, acc perm.BoardA
 		own = *ownText
 	}
 	var fromMsg *uuid.UUID
-	if req.GetFromMessageId() != "" {
+	// The source message's own @mentions (CBF-312): in a description the client prefilled with
+	// the message they are quoted, not the author's, and invite nobody.
+	var quoted map[uuid.UUID]bool
+	switch {
+	case req.GetFromMessageId() != "" && req.GetFromMessageInDescription():
+		m, err := s.sourceMessage(r, req.GetFromMessageId())
+		if err != nil {
+			return err
+		}
+		fromMsg = &m.ID
+		ids, _ := messages.ParseMentions(m.Content)
+		quoted = make(map[uuid.UUID]bool, len(ids))
+		for _, id := range ids {
+			quoted[id] = true
+		}
+	case req.GetFromMessageId() != "":
 		if desc, fromMsg, err = s.quoteMessage(r, req.GetFromMessageId(), desc); err != nil {
 			return err
 		}
@@ -1072,6 +1098,9 @@ func (s *Service) insertTask(r *http.Request, boardID uuid.UUID, acc perm.BoardA
 		}
 		mentioned, _ := messages.ParseMentions(desc)
 		invited, _ := messages.ParseMentions(own)
+		if len(quoted) > 0 {
+			invited = slices.DeleteFunc(invited, func(id uuid.UUID) bool { return quoted[id] })
+		}
 		if _, err := mentionWatchers(r.Context(), q, t, me, invited, &c); err != nil {
 			return err
 		}

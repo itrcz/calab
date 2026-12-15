@@ -212,6 +212,24 @@ func TestTaskWatchersQuotedMentions(t *testing.T) {
 	carol.must(404, "GET", "/api/tasks/"+a.GetId(), nil, nil)
 	bob.must(200, "GET", "/api/tasks/"+a.GetId(), nil, nil)
 
+	// CBF-312: the client prefilled the description with the message — no server quote, the
+	// message's mention still does not invite, the author's own one does; a hidden message is 404.
+	dave := register(t, invite(t, o, wid))
+	desc := "кто посмотрит? @" + carol.id + "\n\nBob: [Сообщение](https://app.example.com/m/x/y) @" + dave.id
+	p := createTask(t, o, priv.GetId(), &v1.CreateTaskRequest{Title: "из формы", FromMessageId: m.GetId(),
+		Description: desc, FromMessageInDescription: true}, 201)
+	if p.GetDescription() != desc {
+		t.Fatalf("prefilled description changed: %q", p.GetDescription())
+	}
+	if ws := watchersOf(t, o, p.GetId()); slices.Contains(ws, carol.id) || !slices.Contains(ws, dave.id) {
+		t.Fatalf("watchers %v: the message's mention invited, or the author's own did not", ws)
+	}
+	carol.must(404, "GET", "/api/tasks/"+p.GetId(), nil, nil)
+	hiddenRoom := textRoom(t, o, wid, "тайная", true)
+	hm := send(t, o, hiddenRoom, "тайное", uniq("q"))
+	open := createBoard(t, o, wid, &v1.CreateBoardRequest{Name: "Общая", Key: "QTO"}, 201)
+	createTask(t, bob, open.GetId(), &v1.CreateTaskRequest{Title: "x", FromMessageId: hm.GetId(), FromMessageInDescription: true}, 404)
+
 	// A forward by an editor into the task room: the forwarded text's mention does not invite.
 	m2 := send(t, bob, room.GetId(), "ещё раз @"+carol.id, uniq("q"))
 	forwardMsg(t, o, room.GetId(), m2.GetId(), a.GetRoomId(), 201)
