@@ -241,7 +241,8 @@ export const esTelephony = {
   // CBF-314 R5: the internal numbers in «Сотрудники» (the admin)
   'tel.num.add': '＋ número',
   'tel.num.addName': 'Asignar número: {name}',
-  'tel.num.editName': 'Cambiar número: {name}',
+  'tel.num.editName': 'Cambiar el número {n}: {name}',
+  'tel.num.taken': '{number} ocupado: {who}',
   'tel.num.field': 'Extensión: {name}',
   'tel.num.digits': '2–6 dígitos',
   'tel.num.hintEdit': '2–6 dígitos · Enter guarda, Esc cancela',

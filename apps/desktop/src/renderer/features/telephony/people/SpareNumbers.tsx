@@ -20,6 +20,7 @@ import { menuBox, menuItem } from '../../shell/menu';
 import { ExtensionForm, MemberLabel, NumberPill, PhoneItem, PhoneList } from '../settings/Exchange';
 import { pushTelSettings } from '../settings/pages';
 import { refreshNumbers } from './ExtensionEdit';
+import { ADMIN_ROW_GRID } from './PeopleRow';
 import { extConflictText } from './extensionSave';
 
 /*
@@ -126,7 +127,7 @@ const SpareRow = memo(function SpareRow({
       );
     });
   return (
-    <li className="group mx-2 grid h-11 grid-cols-[28px_minmax(96px,240px)_64px_minmax(0,1fr)_auto] items-center gap-3 rounded-[8px] px-2 hover:bg-row-hover" data-testid="tel-spare-row" data-number={number}>
+    <li className={cx('group mx-2 grid h-11 items-center gap-3 rounded-[8px] px-2 hover:bg-row-hover', ADMIN_ROW_GRID)} data-testid="tel-spare-row" data-number={number}>
       {userId ? (
         <Avatar userId={userId} name={name} fileId={fileId || undefined} size={28} />
       ) : (

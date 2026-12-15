@@ -169,6 +169,17 @@ export function createExtension(
   return e;
 }
 
+/**
+ * A number left in the station without anybody (the state after another administrator's «Снять
+ * номер»): the API creates numbers for a member only, so this is the mock's own shortcut.
+ */
+export function addUnassignedExtension(p: MockPbx, wsId: string, id: string, now: Timestamp, number: string, description = ''): SipExtension {
+  checkNumber(p, number);
+  const e = create(SipExtensionSchema, { id, workspaceId: wsId, number, kind: SipExtensionKind.USER, userId: '', description, createdAt: now });
+  p.exts.push(e);
+  return e;
+}
+
 export function updateExtension(p: MockPbx, m: PbxMembers, id: string, b: MessageShape<typeof UpdateSipExtensionRequestSchema>): SipExtension {
   const e = p.exts.find((x) => x.id === id);
   if (!e) throw new PbxError(404, ErrorCode.NOT_FOUND, 'extension not found', '');

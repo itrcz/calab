@@ -115,6 +115,13 @@ function StateLine({ s, className }: { s: PersonState; className?: string }): Re
   );
 }
 
+/**
+ * The administrator's desktop row (and «Номера без сотрудника и боты» under it — the pills line up):
+ * «⋯» takes its 32 px from the name (≤ 208), not from the state — at 960 with the default column
+ * the state keeps the 192 px a reader's row has.
+ */
+export const ADMIN_ROW_GRID = 'grid-cols-[28px_minmax(96px,208px)_64px_minmax(0,1fr)_auto]';
+
 function DesktopRow(props: RowProps & { editing: boolean }): ReactNode {
   const { ws, userId, name, ext, fileId, state, canCall, self, admin, editing } = props;
   const canDm = useCanDm(ws, userId);
@@ -135,7 +142,10 @@ function DesktopRow(props: RowProps & { editing: boolean }): ReactNode {
   return (
     <PeopleMenu {...props}>
       <div
-        className="group relative mx-2 grid h-11 grid-cols-[28px_minmax(96px,240px)_64px_minmax(0,1fr)_auto] items-center gap-3 rounded-[8px] px-2 hover:bg-row-hover"
+        className={cx(
+          'group relative mx-2 grid h-11 items-center gap-3 rounded-[8px] px-2 hover:bg-row-hover',
+          admin ? ADMIN_ROW_GRID : 'grid-cols-[28px_minmax(96px,240px)_64px_minmax(0,1fr)_auto]',
+        )}
         data-testid="tel-person"
         data-user={userId}
         data-self={self || undefined}
@@ -157,7 +167,8 @@ function DesktopRow(props: RowProps & { editing: boolean }): ReactNode {
           </>
         )}
         <span className="relative flex items-center gap-1">
-          {admin ? <NumberMore ws={ws} userId={userId} name={name} /> : null}
+          {/* In edit the «⋯» goes: its room is the refusal's («101 занят: Борис Петров»). */}
+          {admin && !editing ? <NumberMore ws={ws} userId={userId} name={name} /> : null}
           {canDm ? (
             <IconButton
               label={t('tel.people.writeName', { name })}
@@ -207,9 +218,10 @@ function ExtPillButton({ pillRef, userId, name, ext }: { pillRef: Ref<HTMLButton
       ref={pillRef}
       type="button"
       onClick={() => useTelephonyUi.getState().editExt(userId)}
-      aria-label={t(ext ? 'tel.num.editName' : 'tel.num.addName', { name })}
+      // The name contains the visible text (WCAG 2.5.3): «Изменить номер 101: …», «Назначить номер: …» for «＋ номер».
+      aria-label={ext ? t('tel.num.editName', { n: ext, name }) : t('tel.num.addName', { name })}
       className={cx(
-        'relative flex h-6 items-center justify-center rounded-full text-caption tabular-nums transition-colors duration-[var(--motion-fast)]',
+        'relative flex h-6 items-center justify-center whitespace-nowrap rounded-full text-caption tabular-nums transition-colors duration-[var(--motion-fast)]',
         ext ? 'bg-[var(--color-fill)] font-medium text-fg hover:bg-[var(--color-fill-hover)]' : 'text-accent-text hover:bg-[var(--color-fill)]',
       )}
       data-testid="tel-person-ext"
@@ -229,7 +241,7 @@ function NumberMore({ ws, userId, name }: { ws: string; userId: string; name: st
         </IconButton>
       </Dropdown.Trigger>
       <Dropdown.Portal>
-        <Dropdown.Content className={cx(menuBox, 'w-64')} align="end" sideOffset={4} collisionPadding={16} data-testid="tel-person-number-menu">
+        <Dropdown.Content className={menuBox} align="end" sideOffset={4} collisionPadding={16} data-testid="tel-person-number-menu">
           <DropdownNumberItems ws={ws} userId={userId} />
         </Dropdown.Content>
       </Dropdown.Portal>
@@ -241,10 +253,12 @@ function DropdownNumberItems({ ws, userId }: { ws: string; userId: string }): Re
   const actions = useNumberActions(ws, userId, true);
   return actions.map((a: NumberAction) =>
     a.checked !== undefined ? (
-      <Dropdown.CheckboxItem key={a.id} className={cx(menuItem, 'relative pl-7')} checked={a.checked} onCheckedChange={a.run} data-testid={`tel-person-num-${a.id}`}>
-        <Dropdown.ItemIndicator className="absolute left-2 grid size-4 place-items-center">
-          <Check className="size-3.5" aria-hidden />
-        </Dropdown.ItemIndicator>
+      <Dropdown.CheckboxItem key={a.id} className={menuItem} checked={a.checked} onCheckedChange={a.run} data-testid={`tel-person-num-${a.id}`}>
+        <span className="grid size-4 shrink-0 place-items-center">
+          <Dropdown.ItemIndicator>
+            <Check className="size-4" aria-hidden />
+          </Dropdown.ItemIndicator>
+        </span>
         {a.label}
       </Dropdown.CheckboxItem>
     ) : (
@@ -263,10 +277,12 @@ function ContextNumberItems({ ws, userId }: { ws: string; userId: string }): Rea
       <ContextMenu.Separator className={menuSeparator} />
       {actions.map((a: NumberAction) =>
         a.checked !== undefined ? (
-          <ContextMenu.CheckboxItem key={a.id} className={cx(menuItem, 'relative pl-7')} checked={a.checked} onCheckedChange={a.run} data-testid={`tel-person-num-${a.id}`}>
-            <ContextMenu.ItemIndicator className="absolute left-2 grid size-4 place-items-center">
-              <Check className="size-3.5" aria-hidden />
-            </ContextMenu.ItemIndicator>
+          <ContextMenu.CheckboxItem key={a.id} className={menuItem} checked={a.checked} onCheckedChange={a.run} data-testid={`tel-person-num-${a.id}`}>
+            <span className="grid size-4 shrink-0 place-items-center">
+              <ContextMenu.ItemIndicator>
+                <Check className="size-4" aria-hidden />
+              </ContextMenu.ItemIndicator>
+            </span>
             {a.label}
           </ContextMenu.CheckboxItem>
         ) : (
@@ -355,7 +371,7 @@ function PeopleMenu({ ws, userId, canCall, admin, children }: RowProps & { child
     <ContextMenu.Root modal={false}>
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenu.Content className={cx(menuBox, admin ? 'w-64' : 'w-56')} data-testid="tel-person-menu">
+        <ContextMenu.Content className={cx(menuBox, 'min-w-56')} data-testid="tel-person-menu">
           <MenuItems ws={ws} userId={userId} canCall={canCall} />
           {admin ? <ContextNumberItems ws={ws} userId={userId} /> : null}
         </ContextMenu.Content>

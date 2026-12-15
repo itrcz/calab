@@ -682,6 +682,7 @@ import { MARKETING_UNFURLS } from './fixtures-marketing';
 import {
   PbxError,
   createExtension as pbxCreateExtension,
+  addUnassignedExtension as pbxAddUnassignedExtension,
   createGroup as pbxCreateGroup,
   createMenu as pbxCreateMenu,
   deleteExtension as pbxDeleteExtension,
@@ -7347,6 +7348,7 @@ class MockImpl {
     const m = this.pbxMembers(wsId);
     const old = p.exts.find((e) => e.number === number);
     if (old) pbxUpdateExtension(p, m, old.id, create(UpdateSipExtensionRequestSchema, { userId }));
+    else if (!userId) pbxAddUnassignedExtension(p, wsId, nextId(this.state, 'file'), tick(this.state), number, description);
     else pbxCreateExtension(p, m, wsId, nextId(this.state, 'file'), tick(this.state), create(CreateSipExtensionRequestSchema, { number, userId, description }));
     this.syncExtensions(wsId);
   }

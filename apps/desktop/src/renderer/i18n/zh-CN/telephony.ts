@@ -241,7 +241,8 @@ export const zhTelephony = {
   // CBF-314 R5: the internal numbers in «Сотрудники» (the admin)
   'tel.num.add': '＋ 号码',
   'tel.num.addName': '分配号码：{name}',
-  'tel.num.editName': '更改号码：{name}',
+  'tel.num.editName': '更改号码 {n}：{name}',
+  'tel.num.taken': '{number} 已被占用：{who}',
   'tel.num.field': '分机号：{name}',
   'tel.num.digits': '2–6 位数字',
   'tel.num.hintEdit': '2–6 位数字 · Enter 保存，Esc 取消',

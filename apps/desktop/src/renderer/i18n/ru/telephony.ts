@@ -245,7 +245,8 @@ export const ruTelephony = {
   // CBF-314 R5: the internal numbers in «Сотрудники» (the admin)
   'tel.num.add': '＋ номер',
   'tel.num.addName': 'Назначить номер: {name}',
-  'tel.num.editName': 'Изменить номер: {name}',
+  'tel.num.editName': 'Изменить номер {n}: {name}',
+  'tel.num.taken': '{number} занят: {who}',
   'tel.num.field': 'Внутренний номер: {name}',
   'tel.num.digits': '2–6 цифр',
   'tel.num.hintEdit': '2–6 цифр · Enter — сохранить, Esc — отмена',

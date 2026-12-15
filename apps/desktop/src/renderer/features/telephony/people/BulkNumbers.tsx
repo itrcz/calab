@@ -187,7 +187,8 @@ function BulkDialog({ ws }: { ws: string }): ReactNode {
   );
 
   return (
-    <Modal open onClose={close} title={t('tel.num.bulkTitle')} medium {...(footer ? { footer } : {})}>
+    // The body takes the focus on open, not the close box (its tooltip would sit over the preview and eat the first Esc).
+    <Modal open onClose={close} title={t('tel.num.bulkTitle')} medium initialFocus="body" {...(footer ? { footer } : {})}>
       <div className="flex flex-col gap-4 pb-1" data-testid="tel-bulk" data-phase={run ? (run.finished ? 'done' : 'run') : 'preview'}>
         {!q.data ? (
           <div className="grid place-items-center py-8">

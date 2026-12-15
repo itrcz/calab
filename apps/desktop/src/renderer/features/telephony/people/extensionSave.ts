@@ -33,16 +33,17 @@ export function extHolder(list: readonly SipExtension[], number: string, nameOf:
 
 /**
  * The server's refusal → the line under the field, word for word by its code: 409 by `number` —
- * «Номер 102 уже у: Вера Ким» (the holder from the fresh list); 409 by `userId` — the person
+ * «Номер 102 уже у: Вера Ким» (the holder from the fresh list; `short` — «102 занят: Вера Ким», the
+ * desktop row's state column, where the holder's name must stay readable at 960); 409 by `userId` — the person
  * already has a number (another admin was faster); 422 `number` — «2–6 цифр». null — not a
  * number's refusal (the plan dialog / the generic text).
  */
-export function extConflictText(e: unknown, number: string, list: readonly SipExtension[] | null, nameOf: (userId: string) => string): string | null {
+export function extConflictText(e: unknown, number: string, list: readonly SipExtension[] | null, nameOf: (userId: string) => string, short = false): string | null {
   const { code, field } = (typeof e === 'object' && e !== null ? e : {}) as { code?: unknown; field?: unknown };
   if (code === 'ERROR_CODE_SIP_EXTENSION_TAKEN') {
     if (field === 'userId') return t('pbx.err.memberHasNumber');
     const who = list ? extHolder(list, number, nameOf) : '';
-    return who ? t('tset.profile.taken', { number, who }) : t('pbx.err.numberTaken');
+    return who ? t(short ? 'tel.num.taken' : 'tset.profile.taken', { number, who }) : t('pbx.err.numberTaken');
   }
   if (code === 'ERROR_CODE_VALIDATION' && field === 'number') return t('tel.num.digits');
   return null;

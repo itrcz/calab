@@ -80,7 +80,13 @@ export async function confirmUnassign(ws: string, qc: QueryClient, ext: Pick<Sip
  * Saving a typed number: `POST` a new one, `PATCH` another, empty — unassign (always asked first).
  * A refusal comes back as the line under the field, word for word by its code.
  */
-export function useNumberSave(ws: string, userId: string, onSaved: () => void = closeEdit): { save: (value: string) => void; busy: boolean; err: string | null; clear: () => void } {
+export function useNumberSave(
+  ws: string,
+  userId: string,
+  onSaved: () => void = closeEdit,
+  /** The desktop row: the short «102 занят: Вера Ким» (extConflictText). */
+  short = false,
+): { save: (value: string) => void; busy: boolean; err: string | null; clear: () => void } {
   const qc = useQueryClient();
   const [err, setErr] = useState<string | null>(null);
   const m = useMutation({
@@ -116,7 +122,7 @@ export function useNumberSave(ws: string, userId: string, onSaved: () => void = 
           () => list,
         );
       }
-      const text = extConflictText(e, value, list, (u) => memberName(ws, u));
+      const text = extConflictText(e, value, list, (u) => memberName(ws, u), short);
       if (text) {
         setErr(text);
         return;
@@ -149,7 +155,7 @@ export function useNumberSave(ws: string, userId: string, onSaved: () => void = 
 export function RowExtEdit({ ws, userId, name, ext }: { ws: string; userId: string; name: string; ext: string }): ReactNode {
   useLocale();
   const [value, setValue] = useState(ext);
-  const s = useNumberSave(ws, userId);
+  const s = useNumberSave(ws, userId, closeEdit, true);
   const ref = useRef<HTMLInputElement | null>(null);
   const msgId = useId();
   useEffect(() => {
@@ -167,7 +173,10 @@ export function RowExtEdit({ ws, userId, name, ext }: { ws: string; userId: stri
         autoComplete="off"
         spellCheck={false}
         maxLength={6}
-        disabled={s.busy}
+        // Read-only while saving, not disabled: a disabled field drops the focus to <body>, and the
+        // Esc after a refusal would no longer reach the field (the row stayed in edit).
+        readOnly={s.busy}
+        aria-busy={s.busy || undefined}
         aria-label={t('tel.num.field', { name })}
         aria-invalid={s.err ? true : undefined}
         aria-describedby={msgId}
@@ -189,9 +198,10 @@ export function RowExtEdit({ ws, userId, name, ext }: { ws: string; userId: stri
         }}
         data-testid="tel-person-ext-input"
       />
+      {/* Two lines at most inside the 44 px row: a long holder's name stays readable. */}
       <span
         id={msgId}
-        className={cx('min-w-0 truncate text-caption', s.err ? 'text-danger-text' : 'text-muted')}
+        className={cx('line-clamp-2 min-w-0 text-caption leading-tight', s.err ? 'text-danger-text' : 'text-muted')}
         role={s.err ? 'alert' : undefined}
         title={s.err ?? undefined}
         data-testid={s.err ? 'tel-person-ext-error' : 'tel-person-ext-hint'}

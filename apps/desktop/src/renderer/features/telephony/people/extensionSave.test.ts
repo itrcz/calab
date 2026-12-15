@@ -29,6 +29,8 @@ describe('the number edited in a row (CBF-314 R5)', () => {
     expect(extConflictText(taken, '102', LIST, nameOf)).toBe('Номер 102 уже у: Вера Ким');
     expect(extConflictText(taken, '1001', LIST, nameOf)).toBe('Номер 1001 уже у: группа «Отдел продаж»');
     expect(extConflictText(taken, '103', LIST, nameOf)).toBe('Номер 103 уже у: Не назначен');
+    // The desktop row's short form: the holder's name stays readable in the state column.
+    expect(extConflictText(taken, '102', LIST, nameOf, true)).toBe('102 занят: Вера Ким');
     // Gone from the fresh list meanwhile, or the list did not load.
     expect(extConflictText(taken, '555', LIST, nameOf)).toBe('Этот номер уже занят');
     expect(extConflictText(taken, '102', null, nameOf)).toBe('Этот номер уже занят');

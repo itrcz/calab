@@ -675,6 +675,8 @@ test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
     const menu = win.getByTestId('tel-person-number-menu');
     await expect(menu.getByTestId('tel-person-num-noMenu')).toHaveAttribute('data-state', 'checked');
     await expect(menu.getByTestId('tel-person-num-unassign')).toHaveText('Снять номер');
+    // The menu fits its longest item (no «…» on «Не набирается из голосового меню»).
+    expect(await menu.getByTestId('tel-person-num-noMenu').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await checkpoint(shot, 'telephony-people-admin');
     await win.keyboard.press('Escape');
     await row('Григорий').getByTestId('tel-person-ext').click();
@@ -682,8 +684,13 @@ test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
     await expect(input).toBeFocused();
     await input.fill('101');
     await win.keyboard.press('Enter');
-    await expect(row('Григорий').getByTestId('tel-person-ext-error')).toHaveText('Номер 101 уже у: Борис Петров');
+    const refusal = row('Григорий').getByTestId('tel-person-ext-error');
+    await expect(refusal).toHaveText('101 занят: Борис Петров');
+    // The holder's name is read in full, not cut at the row's state column.
+    expect(await refusal.evaluate((el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
     await expect(people.getByTestId('tel-person-ext-input')).toHaveCount(1);
+    // The field keeps the focus through the save (Esc below cancels in the field).
+    await expect(input).toBeFocused();
     await checkpoint(shot, 'telephony-people-edit-conflict');
     await win.keyboard.press('Escape');
     await expect(people.getByTestId('tel-person-ext-input')).toHaveCount(0);
@@ -693,6 +700,7 @@ test('telephony-frame', async ({ open, win, mock, shot, theme }) => {
   mock.setSipNumber('101', '');
   mock.setSipNumber('102', '');
   await expect(row('Вера').getByTestId('tel-person-ext')).toHaveText('＋ номер');
+  expect(await row('Вера').getByTestId('tel-person-ext').evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
   await people.getByTestId('tel-people-bulk').click();
   const bulk = win.getByTestId('tel-bulk');
   await expect(bulk).toHaveAttribute('data-phase', 'preview');
