@@ -57,6 +57,8 @@ export const PhoneFormatBar = memo(function PhoneFormatBar({ engine }: { engine:
               touch
               keepsEditing
               value={st.size}
+              auto={st.auto}
+              onAuto={st.autoable ? () => engine.setEditAutoSize() : undefined}
               onCommit={(px) => engine.setEditFontSize(px)}
               release={() => ed.refocus()}
               leave={(to) => {

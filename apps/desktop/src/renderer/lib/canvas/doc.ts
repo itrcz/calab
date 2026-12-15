@@ -165,7 +165,7 @@ function extraFields(init: ObjectInit): Record<string, unknown> {
   if (isGroupId(init.group)) out.group = init.group;
   if (init.kind === 'sticky' || init.kind === 'shape') {
     if (typeof init.fontPx === 'number' && Number.isFinite(init.fontPx)) Object.assign(out, fontFields(init.kind, clamp(init.fontPx, DEFAULTS.minTextSize, DEFAULTS.maxTextSize)));
-    else if (isFontToken(init.fontSize) && init.fontSize !== 'm') out.fontSize = init.fontSize;
+    else if (isFontToken(init.fontSize) && (init.fontSize !== 'm' || init.kind === 'sticky')) out.fontSize = init.fontSize;
   }
   if ((init.kind === 'sticky' || init.kind === 'text' || init.kind === 'shape') && isLinkUrl(init.link)) out.link = init.link;
   return out;
@@ -273,6 +273,8 @@ function expandFont(kind: ObjectKind, patch: ObjectPatch): ObjectPatch {
     const f = fontFields(kind, v);
     return { ...patch, fontSize: f.fontSize ?? 'm', fontPx: f.fontPx ?? null };
   }
+  // `fontSize: null` on a sticky = back to auto size: both stored fields go.
+  if (kind === 'sticky' && patch.fontSize === null) return { ...patch, fontPx: null };
   if (kind !== 'text' && 'fontSize' in patch && !('fontPx' in patch)) return { ...patch, fontPx: null };
   return patch;
 }
@@ -292,7 +294,7 @@ function patchValue(kind: ObjectKind, key: keyof ObjectPatch, v: unknown): unkno
     case 'rot': return typeof v === 'number' && Number.isFinite(v) ? (normRot(v) === 0 ? REMOVE : normRot(v)) : undefined;
     case 'locked': case 'soft': case 'pad': return typeof v === 'boolean' ? (v ? true : REMOVE) : undefined;
     case 'group': return v === null ? REMOVE : isGroupId(v) ? v : undefined;
-    case 'fontSize': return isFontToken(v) ? (v === 'm' ? REMOVE : v) : undefined;
+    case 'fontSize': return v === null && kind === 'sticky' ? REMOVE : isFontToken(v) ? (v === 'm' && kind !== 'sticky' ? REMOVE : v) : undefined;
     case 'fontPx': return v === null ? REMOVE : typeof v === 'number' && Number.isFinite(v) ? clamp(v, DEFAULTS.minTextSize, DEFAULTS.maxTextSize) : undefined;
     case 'x': case 'y': return typeof v === 'number' && Number.isFinite(v) ? clamp(v, -MAX_COORD, MAX_COORD) : undefined;
     case 'w': return typeof v === 'number' && Number.isFinite(v) ? clamp(v, kind === 'text' ? DEFAULTS.minTextW : kind === 'ink' ? 1 : kind === 'frame' ? DEFAULTS.minFrame : DEFAULTS.minBox, MAX_SIZE) : undefined;

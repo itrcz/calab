@@ -10,7 +10,10 @@ import { boundsOf, rectCenter, rectInflate, type Point, type Rect } from '../../
 import { Scene, visualBounds } from '../../../lib/canvas/scene';
 import { contentRect } from '../../../lib/canvas/shapes';
 import { buildTemplate, type TemplateId, type TemplateText } from '../../../lib/canvas/templates';
-import { LABEL_SIZE, TextLayouter, boxFontSize, estimateMeasure, fontOf, type MeasureFn } from '../../../lib/canvas/textLayout';
+import { LABEL_SIZE, STICKY_FONT, TextLayouter, boxFontSize, estimateMeasure, fontOf, isAutoSize, type MeasureFn } from '../../../lib/canvas/textLayout';
+import { fitStickyFont } from '../../../lib/canvas/stickyFit';
+import type { Fmt } from '../../../lib/canvas/richText';
+import { stickySize, stickyTextBox } from './draw';
 import { connectorMidpoint, type ConcreteSide } from '../../../lib/canvas/route';
 import { framePresetSize, type FramePreset } from '../../../lib/canvas/frames';
 import { ERASER_SIZES, INK_MAX_WIDTH, INK_MIN_WIDTH, MARKER_WIDTHS, PEN_WIDTHS } from '../../../lib/canvas/ink';
@@ -1530,10 +1533,11 @@ export class CanvasEngine implements Core {
       const m = connectorMidpoint(o);
       return { box: { x: m.x - 80, y: m.y - 12, w: 160, h: 24 }, text: o.label, size: LABEL_SIZE, color: p.ink, align: 'center', vcenter: true, autoHeight: false, fontFamily: p.fontFamily };
     }
-    const box = contentRect(o);
     const turn = o.rot ? { rot: o.rot, center: rectCenter(o) } : {};
+    // A sticky's text lives above its pad band, at the size the canvas draws it (auto size: fitted, the same function).
+    const box = o.kind === 'sticky' ? stickyTextBox(o) : contentRect(o);
     switch (o.kind) {
-      case 'sticky': return { box, text: o.text, size: boxFontSize(o), color: resolveSticky(p, o.color).fg, align: 'center', vcenter: true, autoHeight: false, fontFamily: p.fontFamily, rich: true, sized: true, ...(o.fmt ? { fmt: o.fmt } : {}), ...turn };
+      case 'sticky': return { box, text: o.text, size: stickySize({ layouter: this.scene.text }, o, box), autoable: true, ...(isAutoSize(o) ? { autoSize: this.autoSizeFn } : {}), color: resolveSticky(p, o.color).fg, align: 'center', vcenter: true, autoHeight: false, fontFamily: p.fontFamily, rich: true, sized: true, ...(o.fmt ? { fmt: o.fmt } : {}), ...turn };
       case 'text': return { box, text: o.text, size: o.size, color: resolveColor(p, o.color) ?? p.ink, align: 'left', vcenter: false, autoHeight: true, fontFamily: p.fontFamily, rich: true, sized: true, frame: p.accent, ...(o.fmt ? { fmt: o.fmt } : {}), ...turn };
       case 'shape': return { box, text: o.text, size: boxFontSize(o), color: shapeInk(p, o.fill, o.soft), align: 'center', vcenter: true, autoHeight: false, fontFamily: p.fontFamily, rich: true, sized: true, ...(o.fmt ? { fmt: o.fmt } : {}), ...turn };
     }
@@ -1643,6 +1647,18 @@ export class CanvasEngine implements Core {
     const now = this.scene.get(id);
     if (now && hasText(now)) this.editor.setSize(boxFontSize(now));
   }
+
+  /** Back to auto size for the sticky under edit (the «Auto» entry of the format bar's size field). */
+  setEditAutoSize(): void {
+    const id = this.editingId;
+    const o = id ? this.scene.get(id) : undefined;
+    if (!id || !o || o.kind !== 'sticky' || o.locked || !this.canEdit() || !this.editor.isOpen) return;
+    this.doc.patch(id, { fontSize: null });
+    this.editor.setSize(STICKY_FONT.m, this.autoSizeFn);
+  }
+
+  /** Fits an editing sticky's text to its box: the same function the canvas draws with. */
+  private readonly autoSizeFn = (text: string, fmt: Fmt | undefined, box: Rect): number => fitStickyFont(this.scene.text, text, fmt, box.w, box.h);
 
   /** Double-click on empty canvas: a new text object, in edit mode. */
   createTextAt(world: Point): string | null {

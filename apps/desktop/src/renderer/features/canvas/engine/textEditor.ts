@@ -29,6 +29,10 @@ export interface EditSpec {
   rich?: boolean;
   /** The object has a text size the format bar can change (false: e.g. a connector label). */
   sized?: boolean;
+  /** The object's text size is automatic (a sticky, CBF-308): the editor refits it as the text changes. Absent: a fixed size. */
+  autoSize?: (text: string, fmt: Fmt | undefined, box: Rect) => number;
+  /** The object can be set to auto size (a sticky): the format bar offers «Auto». */
+  autoable?: boolean;
   /** A thin frame around the field (a free text object: without it, typing on an empty canvas shows nothing but the caret). */
   frame?: string;
 }
@@ -43,6 +47,9 @@ export interface FormatState {
   readonly list: ListKind | null;
   /** The text size in px the format bar's size field shows (null: this text has none to change). */
   readonly size: number | null;
+  /** The size is automatic (the size field then reads «Auto»), and whether it can be: a sticky. */
+  readonly auto: boolean;
+  readonly autoable: boolean;
   /** The textarea's box in CSS px of the editor host, for placing the bar. */
   readonly x: number;
   readonly y: number;
@@ -52,7 +59,7 @@ export interface FormatState {
   readonly kbd: number;
 }
 
-const CLOSED: FormatState = { open: false, rich: false, bold: false, italic: false, strike: false, list: null, size: null, x: 0, y: 0, w: 0, h: 0, kbd: 0 };
+const CLOSED: FormatState = { open: false, rich: false, bold: false, italic: false, strike: false, list: null, size: null, auto: false, autoable: false, x: 0, y: 0, w: 0, h: 0, kbd: 0 };
 
 /** Keeping the text clear of the on-screen keyboard (the phone's edit mode, ADR-0127 wave 5b). */
 export interface PhoneKeyboard {
@@ -297,14 +304,29 @@ export class TextEditor {
     delete next.center;
     if (geom.rot && geom.center) Object.assign(next, { rot: geom.rot, center: geom.center });
     this.spec = next;
+    this.refit();
     this.reposition();
   }
 
   /** The object's text size changed while editing (the format bar's size field). */
-  setSize(size: number): void {
+  setSize(size: number, autoSize?: EditSpec['autoSize']): void {
     if (!this.spec) return;
-    this.spec = { ...this.spec, size };
+    const next: EditSpec = { ...this.spec, size };
+    if (autoSize) next.autoSize = autoSize;
+    else delete next.autoSize;
+    this.spec = next;
+    this.refit();
     this.reposition();
+  }
+
+  /** Auto size: the size the current text needs in the box; true when it moved. */
+  private refit(): boolean {
+    const { spec } = this;
+    if (!spec?.autoSize) return false;
+    const size = spec.autoSize(this.text, this.fmt, spec.box);
+    if (size === spec.size) return false;
+    this.spec = { ...spec, size };
+    return true;
   }
 
   /** Hands the focus back to the textarea (after the format bar's size field took it to type a number). */
@@ -352,7 +374,10 @@ export class TextEditor {
       const cur = this.pending ?? flagsAtCaret(this.fmt, this.text, from);
       this.pending = cur & flag ? cur & ~flag : cur | flag;
       this.pendingAt = from;
-    } else this.fmt = toggleFlag(this.fmt, this.text, from, to, flag);
+    } else {
+      this.fmt = toggleFlag(this.fmt, this.text, from, to, flag);
+      this.reflow();
+    }
     this.refresh();
   }
 
@@ -362,7 +387,14 @@ export class TextEditor {
     if (!ta || !this.spec?.rich) return;
     const [from, to] = this.selection;
     this.fmt = toggleList(this.fmt, this.text, from, to, kind);
+    this.reflow();
     this.refresh();
+  }
+
+  /** The formatting changed what the text needs (bold is wider, a list is indented): refit an auto size. */
+  private reflow(): void {
+    if (this.refit() && this.ta && this.spec) this.ta.style.fontSize = `${this.spec.size}px`;
+    this.fit();
   }
 
   /** Maps the textarea's current value onto the model: the changed middle is one replacement. */
@@ -384,6 +416,7 @@ export class TextEditor {
 
   private readonly onInput = (): void => {
     this.syncModel();
+    if (this.refit() && this.ta && this.spec) this.ta.style.fontSize = `${this.spec.size}px`;
     this.fit();
     this.refresh();
     // A growing text (more lines) may reach the keyboard.
@@ -464,6 +497,8 @@ export class TextEditor {
       strike: (flags & F_STRIKE) !== 0,
       list: rich ? listIn(this.fmt, this.text, from, to) : null,
       size: spec.sized ? spec.size : null,
+      auto: spec.autoSize !== undefined,
+      autoable: spec.autoable === true,
       x: r(x),
       y: r(y),
       w: r(parseFloat(ta.style.width) || 0),
@@ -477,7 +512,7 @@ export class TextEditor {
     const a = this.snap;
     if (
       a.open === next.open && a.rich === next.rich && a.bold === next.bold && a.italic === next.italic && a.strike === next.strike &&
-      a.list === next.list && a.size === next.size && a.x === next.x && a.y === next.y && a.w === next.w && a.h === next.h && a.kbd === next.kbd
+      a.list === next.list && a.size === next.size && a.auto === next.auto && a.autoable === next.autoable && a.x === next.x && a.y === next.y && a.w === next.w && a.h === next.h && a.kbd === next.kbd
     ) return;
     this.snap = next;
     for (const fn of [...this.listeners]) fn();

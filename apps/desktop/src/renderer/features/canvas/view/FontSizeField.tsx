@@ -26,9 +26,13 @@ const BTN = 'grid shrink-0 place-items-center rounded-[var(--radius-icon)] text-
  * end the text edit; `release` hands the focus back (to the canvas or the textarea) and `leave` hears where it went when the field loses it.
  */
 export const FontSizeField = memo(function FontSizeField({
-  value, onCommit, release, leave, keepsEditing, touch, testId,
+  value, auto, onAuto, onCommit, release, leave, keepsEditing, touch, testId,
 }: {
   value: number | undefined;
+  /** The size is automatic (stickies, CBF-308): the field reads «Auto» and any number picked turns it off. */
+  auto?: boolean;
+  /** Offers «Auto» in the list of presets (stickies); picking it returns to auto size. */
+  onAuto?: () => void;
   onCommit: (px: number) => void;
   release: () => void;
   leave?: (to: EventTarget | null) => void;
@@ -49,7 +53,7 @@ export const FontSizeField = memo(function FontSizeField({
 
   const apply = (n: number): number => {
     const v = clamp(n);
-    if (v !== value) onCommit(v);
+    if (v !== value || auto) onCommit(v);
     return v;
   };
   const commit = (): void => {
@@ -109,9 +113,9 @@ export const FontSizeField = memo(function FontSizeField({
         aria-valuemin={MIN}
         aria-valuemax={MAX}
         aria-valuenow={value}
-        aria-valuetext={mixed ? '—' : undefined}
+        aria-valuetext={mixed ? '—' : auto ? t('canvasBoard.props.sizeAuto') : undefined}
         placeholder="—"
-        value={draft ?? (mixed ? '' : show(value))}
+        value={draft ?? (mixed ? '' : auto ? t('canvasBoard.props.sizeAuto') : show(value))}
         onFocus={(e) => {
           setDraft(mixed ? '' : show(value));
           const el = e.currentTarget;
@@ -140,16 +144,18 @@ export const FontSizeField = memo(function FontSizeField({
       >
         <Plus className={icon} strokeWidth={1.75} aria-hidden />
       </button>)}
-      <Presets value={value} onPick={onCommit} release={release} touch={touch} keepsEditing={keepsEditing} testId={testId} />
+      <Presets value={value} auto={auto} onAuto={onAuto} onPick={onCommit} release={release} touch={touch} keepsEditing={keepsEditing} testId={testId} />
     </div>
   );
 });
 
 /** The list of preset sizes behind a chevron; the focus stays where it was on a pointer (the textarea being edited, the canvas). */
 function Presets({
-  value, onPick, release, touch, keepsEditing, testId,
+  value, auto, onAuto, onPick, release, touch, keepsEditing, testId,
 }: {
   value: number | undefined;
+  auto?: boolean;
+  onAuto?: () => void;
   onPick: (px: number) => void;
   release: () => void;
   touch?: boolean;
@@ -200,23 +206,43 @@ function Presets({
           }}
         >
           <div ref={list} role="listbox" aria-label={label} className="flex flex-col" onKeyDown={move}>
+            {onAuto ? (
+              <Popover.Close asChild>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={auto === true}
+                  onMouseDown={keepFocus}
+                  onClick={onAuto}
+                  className={cx(
+                    'flex cursor-default items-center justify-between gap-3 rounded-[6px] px-2.5 text-fg hover:bg-hover focus-visible:bg-hover',
+                    touch ? 'h-11 min-w-24 text-control' : 'h-8 min-w-16 text-body',
+                    auto && 'bg-active',
+                  )}
+                  data-testid={`${testId}-preset-auto`}
+                >
+                  {t('canvasBoard.props.sizeAuto')}
+                  {auto ? <Check className="size-3.5 text-muted" strokeWidth={2} aria-hidden /> : null}
+                </button>
+              </Popover.Close>
+            ) : null}
             {FONT_PRESETS.map((n) => (
               <Popover.Close asChild key={n}>
                 <button
                   type="button"
                   role="option"
-                  aria-selected={n === value}
+                  aria-selected={n === value && !auto}
                   onMouseDown={keepFocus}
                   onClick={() => onPick(n)}
                   className={cx(
                     'flex cursor-default items-center justify-between gap-3 rounded-[6px] px-2.5 tabular-nums text-fg hover:bg-hover focus-visible:bg-hover',
                     touch ? 'h-11 min-w-24 text-control' : 'h-8 min-w-16 text-body',
-                    n === value && 'bg-active',
+                    n === value && !auto && 'bg-active',
                   )}
                   data-testid={`${testId}-preset-${n}`}
                 >
                   {n}
-                  {n === value ? <Check className="size-3.5 text-muted" strokeWidth={2} aria-hidden /> : null}
+                  {n === value && !auto ? <Check className="size-3.5 text-muted" strokeWidth={2} aria-hidden /> : null}
                 </button>
               </Popover.Close>
             ))}

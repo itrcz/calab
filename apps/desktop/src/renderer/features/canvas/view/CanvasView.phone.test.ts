@@ -655,9 +655,9 @@ describe('touch editing in the viewer', () => {
     expect(m.q('canvas-format-bar')).toBeNull();
     expect(m.q('canvas-phone-toolbar')).not.toBeNull();
     await settle(600);
-    // One step up from the sticky's 18 px: an exact size next to the nearest token («m», stored as absence).
+    // One step up from the sticky's 18 px: an exact size next to the nearest token («m», spelled out: a sticky without a size is auto-sized).
     expect(objects(m)[0]).toMatchObject({ text: 'Привет', fontPx: 19 });
-    expect(objects(m)[0]).not.toHaveProperty('fontSize');
+    expect(objects(m)[0]).toMatchObject({ fontSize: 'm' });
   });
 
   it('has no format bar in view mode', async () => {

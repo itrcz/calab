@@ -106,6 +106,7 @@ export const zhCanvasBoard: DictShape<typeof ruCanvasBoard> = {
   'canvasBoard.props.distribute.v': '垂直等距分布',
   'canvasBoard.props.locked': '对象已锁定',
   'canvasBoard.props.sizePresets': '预设字号',
+  'canvasBoard.props.sizeAuto': '自动',
   'canvasBoard.width.thin': '细',
   'canvasBoard.width.medium': '中',
   'canvasBoard.width.thick': '粗',

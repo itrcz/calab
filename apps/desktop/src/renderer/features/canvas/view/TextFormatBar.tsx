@@ -96,6 +96,8 @@ export const TextFormatBar = memo(function TextFormatBar({ engine }: { engine: C
           <FontSizeField
             keepsEditing
             value={st.size}
+            auto={st.auto}
+            onAuto={st.autoable ? () => engine.setEditAutoSize() : undefined}
             onCommit={(px) => engine.setEditFontSize(px)}
             release={() => ed.refocus()}
             leave={(to) => {

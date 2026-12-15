@@ -116,7 +116,7 @@ export const PhoneProps = memo(function PhoneProps({ engine, palette, focusCanva
           </PhoneBtn>
         ) : null}
         {free && (m.hasText || m.hasSticky || m.hasShape) ? (
-          <FontSizeField touch value={m.fontPx} onCommit={(px) => patch({ fontPx: px })} release={focusCanvas} testId="canvas-prop-size" />
+          <FontSizeField touch value={m.fontPx} auto={m.fontAuto === true} onAuto={m.hasSticky ? () => patch({ fontSize: null }, ['sticky']) : undefined} onCommit={(px) => patch({ fontPx: px })} release={focusCanvas} testId="canvas-prop-size" />
         ) : null}
         {free && (m.hasShape || m.hasConnector) ? (
           <Seg

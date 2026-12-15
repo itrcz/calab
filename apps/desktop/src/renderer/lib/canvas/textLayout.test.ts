@@ -136,12 +136,14 @@ describe('font tokens', () => {
     expect(boxFontSize({ ...sticky('xl'), fontPx: 30 } as TextBoxRec)).toBe(30);
     expect(boxFontSize({ kind: 'shape', id: 's', z: 'a', x: 0, y: 0, w: 1, h: 1, shape: 'rect', fill: 'none', stroke: 'stroke', strokeWidth: 2, text: '', fontPx: 14 })).toBe(14);
   });
-  it('fontFields: a preset is a token (M nothing), another px is kept exactly next to the nearest token', () => {
-    expect(fontFields('sticky', 18)).toEqual({});
+  it('fontFields: a preset is a token (shape M nothing, sticky M spelled out: absence is auto), another px is kept exactly next to the nearest token', () => {
+    expect(fontFields('sticky', 18)).toEqual({ fontSize: 'm' });
+    expect(fontFields('shape', 16)).toEqual({});
     expect(fontFields('sticky', 38)).toEqual({ fontSize: 'xl' });
     expect(fontFields('shape', 12)).toEqual({ fontSize: 's' });
     expect(fontFields('sticky', 30)).toEqual({ fontSize: 'l', fontPx: 30 });
-    expect(fontFields('sticky', 19)).toEqual({ fontPx: 19 });
+    expect(fontFields('sticky', 19)).toEqual({ fontSize: 'm', fontPx: 19 });
+    expect(fontFields('shape', 17)).toEqual({ fontPx: 17 });
     expect(nearestFontToken('shape', 20)).toBe('m');
     expect(nearestFontToken('text', 41)).toBe('xl');
   });

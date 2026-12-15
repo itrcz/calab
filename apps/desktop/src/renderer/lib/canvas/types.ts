@@ -271,8 +271,11 @@ export interface ObjectPatch {
   locked?: boolean;
   /** null removes the field. */
   group?: string | null;
-  /** Text size token of a sticky or shape; 'm' removes the field. A plain token also drops an exact `fontPx`. */
-  fontSize?: FontToken;
+  /**
+   * Text size token of a sticky or shape; a shape's 'm' removes the field. A plain token also drops an exact `fontPx`.
+   * `null` on a sticky = auto size (both fields removed); a sticky's 'm' is stored (absence means auto).
+   */
+  fontSize?: FontToken | null;
   /**
    * Text size in px of any text-bearing kind (a text object's `size`; a sticky's or shape's token + exact size, see `fontFields`).
    * `null` removes a sticky's or shape's exact size.

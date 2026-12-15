@@ -106,6 +106,7 @@ export const deCanvasBoard: DictShape<typeof ruCanvasBoard> = {
   'canvasBoard.props.distribute.v': 'Vertikal verteilen',
   'canvasBoard.props.locked': 'Objekt ist gesperrt',
   'canvasBoard.props.sizePresets': 'Voreingestellte Größen',
+  'canvasBoard.props.sizeAuto': 'Auto',
   'canvasBoard.width.thin': 'Dünn',
   'canvasBoard.width.medium': 'Mittel',
   'canvasBoard.width.thick': 'Dick',

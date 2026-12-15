@@ -106,6 +106,7 @@ export const ruCanvasBoard = {
   'canvasBoard.props.distribute.v': 'Равномерно по вертикали',
   'canvasBoard.props.locked': 'Объект заблокирован',
   'canvasBoard.props.sizePresets': 'Стандартные размеры',
+  'canvasBoard.props.sizeAuto': 'Авто',
   'canvasBoard.width.thin': 'Тонкая',
   'canvasBoard.width.medium': 'Средняя',
   'canvasBoard.width.thick': 'Толстая',

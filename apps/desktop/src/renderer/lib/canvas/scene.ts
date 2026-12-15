@@ -591,7 +591,9 @@ export class Scene {
       const v = m.get('fontSize');
       const token: FontToken = isFontToken(v) ? v : 'm';
       const px = storedFontPx(kind, m.get('fontPx'), token, DEFAULTS.minTextSize, DEFAULTS.maxTextSize);
-      return { ...(token !== 'm' ? { fontSize: token } : {}), ...(px !== undefined ? { fontPx: px } : {}) };
+      // A sticky without either field is auto-sized (CBF-308): its M is stored, a shape's is not.
+      const keep = token !== 'm' || (kind === 'sticky' && (isFontToken(v) || px !== undefined));
+      return { ...(keep ? { fontSize: token } : {}), ...(px !== undefined ? { fontPx: px } : {}) };
     };
     switch (kind) {
       case 'sticky':

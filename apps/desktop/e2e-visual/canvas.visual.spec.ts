@@ -233,6 +233,27 @@ test('canvas-screen', async ({ open, win, mock, shot, theme }) => {
   await win.waitForTimeout(300);
   await checkpoint(shot, 'canvas-links', { keepPointer: true });
 
+  // 5f. Sticker auto size (CBF-308): «sticker with long text» — the same text in an auto sticky (shrinks to fit), the same sticky
+  // stretched (grows back), one with a size picked by hand (M: as before), a word wider than the sticky and a text that does
+  // not fit even at 8 px (ends with an ellipsis). Dark and light.
+  await open();
+  const long = 'Нужно собрать требования от команды поддержки, согласовать сроки с дизайном и разработкой, подготовить план релиза и заранее предупредить клиентов о смене интерфейса';
+  mock.canvas.put({ workspaceId: IDS.workspaces.main, name: 'Авторазмер', ownerId: IDS.users.anna }, (d) => {
+    d.create({ kind: 'sticky', x: 0, y: 0, w: 160, h: 160, color: 'yellow', text: long });
+    d.create({ kind: 'sticky', x: 200, y: 0, w: 320, h: 160, color: 'blue', text: long });
+    d.create({ kind: 'sticky', x: 560, y: 0, w: 160, h: 160, color: 'pink', text: long, fontSize: 'm' });
+    d.create({ kind: 'sticky', x: 0, y: 200, w: 160, h: 160, color: 'sky', text: 'Короткий текст' });
+    d.create({ kind: 'sticky', x: 200, y: 200, w: 160, h: 160, color: 'orange', text: 'Электроэнцефалографический' });
+    d.create({ kind: 'sticky', x: 400, y: 200, w: 160, h: 160, color: 'yellow', pad: true, text: long });
+    d.create({ kind: 'sticky', x: 600, y: 200, w: 120, h: 120, color: 'blue', text: Array.from({ length: 40 }, () => long).join(' ') });
+  });
+  await win.getByTestId('section-canvas').click();
+  await win.getByTestId('canvas-node').filter({ hasText: 'Авторазмер' }).getByTestId('canvas-node-open').click();
+  await expect(win.getByTestId('canvas-title')).toHaveText('Авторазмер');
+  await expect(win.getByTestId('canvas-connecting')).toHaveCount(0);
+  await fitted(win);
+  await checkpoint(shot, 'canvas-sticker-long-text');
+
   // 6. «Доступ» (dark and light).
   await open();
   await win.getByTestId('section-canvas').click();

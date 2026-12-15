@@ -2,7 +2,8 @@ import { rectCenter, rectsIntersect, DEG, type Rect } from '../../../lib/canvas/
 import { connectorEndDirection, connectorMidpoint } from '../../../lib/canvas/route';
 import { contentRect, STICKY_RADIUS, traceRounded, traceShape } from '../../../lib/canvas/shapes';
 import { F_STRIKE, type Fmt } from '../../../lib/canvas/richText';
-import { LABEL_SIZE, boxFontSize, fontOf, type TextLayout, type TextLayouter } from '../../../lib/canvas/textLayout';
+import { LABEL_SIZE, boxFontSize, fontOf, isAutoSize, type TextLayout, type TextLayouter } from '../../../lib/canvas/textLayout';
+import { STICKY_MIN_FONT, ellipsize, fitStickyFont } from '../../../lib/canvas/stickyFit';
 import { MARKER_ALPHA, isDot, traceInk } from '../../../lib/canvas/ink';
 import { visualBounds } from '../../../lib/canvas/scene';
 import { FRAME_RADIUS, FRAME_TITLE_GAP, FRAME_TITLE_SIZE, frameTitleRect } from '../../../lib/canvas/frames';
@@ -375,6 +376,26 @@ function layoutFor(owner: object, env: DrawEnv, text: string, fmt: Fmt | undefin
   return lay;
 }
 
+const autoSized = new WeakMap<object, { text: string; fmt: Fmt | undefined; w: number; h: number; size: number }>();
+
+/**
+ * The text size of a sticky: its own, or (auto size, CBF-308) the one that fits `box`. Remembered per sticky, so a frame
+ * with nothing changed costs a comparison; the fit itself is cached in the layouter.
+ */
+export function stickySize(env: Pick<DrawEnv, 'layouter'>, o: TextBoxRec & { kind: 'sticky' }, box: Rect): number {
+  if (!isAutoSize(o)) return boxFontSize(o);
+  const hit = autoSized.get(o);
+  if (hit && hit.text === o.text && hit.fmt === o.fmt && hit.w === box.w && hit.h === box.h) return hit.size;
+  const size = fitStickyFont(env.layouter, o.text, o.fmt, box.w, box.h);
+  autoSized.set(o, { text: o.text, fmt: o.fmt, w: box.w, h: box.h, size });
+  return size;
+}
+
+/** The part of a sticky its text lives in: inside the padding and above the stack band of a pad. */
+export function stickyTextBox(o: TextBoxRec & { kind: 'sticky' }): Rect {
+  return contentRect(o.pad ? { ...o, h: o.h - padBand(o.h) } : o);
+}
+
 /** How strongly a plaque shows its text color. */
 const PLAQUE_ALPHA = 0.4;
 
@@ -382,9 +403,11 @@ const PLAQUE_ALPHA = 0.4;
 const UNDERLINE_AT = 1.02;
 
 /** Paints glyphs, or plaques when the zoom is too small to read them; `underline`: the object is a link. */
-function drawLines(ctx: Ctx2D, env: DrawEnv, owner: object, text: string, fmt: Fmt | undefined, size: number, box: Rect, fg: string, align: 'left' | 'center', vcenter: boolean, underline = false): void {
+function drawLines(ctx: Ctx2D, env: DrawEnv, owner: object, text: string, fmt: Fmt | undefined, size: number, box: Rect, fg: string, align: 'left' | 'center', vcenter: boolean, underline = false, clip = false): void {
   if (text === '' || box.w <= 0) return;
-  const lay = layoutFor(owner, env, text, fmt, size, box.w);
+  let lay = layoutFor(owner, env, text, fmt, size, box.w);
+  // An auto-sized sticky that does not fit even at the smallest size: the tail is cut with an ellipsis, never drawn outside.
+  if (clip && size <= STICKY_MIN_FONT) lay = ellipsize(env.layouter, lay, size, box.w, box.h);
   const top = vcenter ? box.y + Math.max(0, (box.h - lay.height) / 2) : box.y;
   const bottom = box.y + box.h + lay.lineHeight * 0.5;
   const minPx = (owner as { rot?: number }).rot ? MIN_ROTATED_GLYPH_PX : MIN_GLYPH_PX;
@@ -529,7 +552,10 @@ function drawSticky(ctx: Ctx2D, o: TextBoxRec & { kind: 'sticky' }, env: DrawEnv
     ctx.restore();
   }
   // Centred both ways, as in Miro (owner 30.10); the lines wrap at the sticky's width.
-  if (env.hiddenText !== o.id) drawLines(ctx, env, o, o.text, o.fmt, boxFontSize(o), contentRect(band > 0 ? { ...o, h: o.h - band } : o), c.fg, 'center', true, o.link !== undefined);
+  if (env.hiddenText !== o.id) {
+    const box = stickyTextBox(o);
+    drawLines(ctx, env, o, o.text, o.fmt, stickySize(env, o, box), box, c.fg, 'center', true, o.link !== undefined, isAutoSize(o));
+  }
 }
 
 function drawText(ctx: Ctx2D, o: TextBoxRec & { kind: 'text' }, env: DrawEnv): void {

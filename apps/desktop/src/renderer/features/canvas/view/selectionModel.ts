@@ -6,7 +6,7 @@
  */
 import { arrangeUnits } from '../../../lib/canvas/arrange';
 import type { Scene } from '../../../lib/canvas/scene';
-import { boxFontSize } from '../../../lib/canvas/textLayout';
+import { boxFontSize, isAutoSize } from '../../../lib/canvas/textLayout';
 import { SOFT_PREFIX, type Arrow, type ObjectRec, type RouteKind, type ShapeKind } from '../../../lib/canvas/types';
 import type { CanvasEngine } from '../engine';
 
@@ -36,6 +36,8 @@ export interface PanelModel {
   textSize?: number;
   /** Text size in px shared by all selected texts, stickies and shapes; undefined when they differ. */
   fontPx?: number;
+  /** Stickies only are selected and all of them are auto-sized (CBF-308); false when some has a size picked; absent: texts or shapes are selected too. */
+  fontAuto?: boolean;
   shape?: ShapeKind;
   fill?: string;
   stroke?: string;
@@ -90,6 +92,7 @@ export function panelModelOf(objs: readonly ObjectRec[], groupSize: (gid: string
   set('textColor', uniform(text.map((o) => o.color)));
   set('textSize', uniform(text.map((o) => o.size)));
   set('fontPx', uniform([...text, ...sticky, ...shape].map(boxFontSize)));
+  if (sticky.length > 0 && text.length === 0 && shape.length === 0) set('fontAuto', uniform(sticky.map(isAutoSize)));
   set('shape', uniform(shape.map((o) => o.shape)));
   set('fill', uniform(shape.map((o) => (o.soft ? `${SOFT_PREFIX}${o.fill}` : o.fill))));
   set('stroke', uniform([...shape.map((o) => o.stroke), ...conn.map((o) => o.stroke)]));
@@ -107,7 +110,7 @@ export function panelModelOf(objs: readonly ObjectRec[], groupSize: (gid: string
 }
 
 const KEYS: readonly (keyof PanelModel)[] = [
-  'count', 'hasSticky', 'hasText', 'hasShape', 'hasConnector', 'locked', 'canGroup', 'canUngroup', 'units', 'stickyColor', 'textColor', 'textSize', 'fontPx', 'shape', 'fill', 'stroke', 'strokeWidth', 'arrow', 'route', 'hasInk', 'inkColor', 'inkWidth', 'inkMarker', 'hasFrame', 'frameFill', 'frameTitle', 'link',
+  'count', 'hasSticky', 'hasText', 'hasShape', 'hasConnector', 'locked', 'canGroup', 'canUngroup', 'units', 'stickyColor', 'textColor', 'textSize', 'fontPx', 'fontAuto', 'shape', 'fill', 'stroke', 'strokeWidth', 'arrow', 'route', 'hasInk', 'inkColor', 'inkWidth', 'inkMarker', 'hasFrame', 'frameFill', 'frameTitle', 'link',
 ];
 
 export const samePanelModel = (a: PanelModel | null, b: PanelModel | null): boolean =>

@@ -99,7 +99,7 @@ describe('formatted text in the document', () => {
     expect(a.getRich('o').fmt?.spans).toEqual([{ from: 0, to: 5, f: F_BOLD }]);
     expect(b.getRich('o').fmt?.key).toBe(a.getRich('o').fmt?.key);
   });
-  it('fontSize is stored for stickies and shapes only, M is the absence of the field', () => {
+  it('fontSize is stored for stickies and shapes only; M is the absence of the field for a shape, a sticky M is stored (absence = auto size), null = auto', () => {
     const d = makeDoc();
     d.createMany([
       { init: { kind: 'sticky', x: 0, y: 0, fontSize: 'xl' } },
@@ -114,7 +114,15 @@ describe('formatted text in the document', () => {
     d.patch('o1', { fontSize: 'm' });
     expect(d.objects.get('o3')?.get('fontSize')).toBe('l');
     expect(d.objects.get('o2')?.has('fontSize')).toBe(false);
+    expect(d.objects.get('o1')?.get('fontSize')).toBe('m');
+    expect(sceneOf(d).get('o1')).toMatchObject({ fontSize: 'm' });
+    d.patch('o3', { fontSize: 'm' });
+    expect(d.objects.get('o3')?.has('fontSize')).toBe(false);
+    d.patch('o3', { fontSize: 'l' });
+    d.patch('o1', { fontSize: null });
     expect(d.objects.get('o1')?.has('fontSize')).toBe(false);
+    expect(d.objects.get('o1')?.has('fontPx')).toBe(false);
+    expect(sceneOf(d).get('o1')).not.toHaveProperty('fontSize');
     expect(sceneOf(d).get('o3')).toMatchObject({ fontSize: 'l' });
     d.objects.get('o3')?.set('fontSize', 'huge');
     expect('fontSize' in (sceneOf(d).get('o3') as unknown as Record<string, unknown>)).toBe(false);
@@ -133,10 +141,10 @@ describe('formatted text in the document', () => {
     expect(d.objects.get('o1')?.get('fontSize')).toBe('xl');
     expect(d.objects.get('o1')?.has('fontPx')).toBe(false);
     d.patch('o1', { fontPx: 19 });
-    expect(d.objects.get('o1')?.has('fontSize')).toBe(false);
+    expect(d.objects.get('o1')?.get('fontSize')).toBe('m');
     expect(d.objects.get('o1')?.get('fontPx')).toBe(19);
     d.patch('o1', { fontPx: 18 });
-    expect(d.objects.get('o1')?.has('fontSize')).toBe(false);
+    expect(d.objects.get('o1')?.get('fontSize')).toBe('m');
     expect(d.objects.get('o1')?.has('fontPx')).toBe(false);
     d.patch('o3', { fontPx: 300 });
     expect(d.objects.get('o3')?.get('fontPx')).toBe(200);

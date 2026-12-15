@@ -506,7 +506,7 @@ export const PropsPanel = memo(function PropsPanel({
       ) : null}
       {!m.locked && (m.hasText || m.hasSticky || m.hasShape) ? (
         // One px for all kinds: the doc spells it as a text object's size or a sticky's / shape's token + exact size.
-        <FontSizeField value={m.fontPx} onCommit={(px) => patch({ fontPx: px })} release={focusCanvas} testId="canvas-prop-size" />
+        <FontSizeField value={m.fontPx} auto={m.fontAuto === true} onAuto={m.hasSticky ? () => patch({ fontSize: null }, ['sticky']) : undefined} onCommit={(px) => patch({ fontPx: px })} release={focusCanvas} testId="canvas-prop-size" />
       ) : null}
       {!m.locked && m.hasShape ? (
         <>
