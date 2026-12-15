@@ -855,6 +855,7 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/workspaces/{id}/members/birthdays",
 		"PATCH /api/workspaces/{id}/members/{userId}/birthday",
 		"GET /api/me/events/today",
+		"GET /api/me/events/by-uid",
 		"POST /api/me/calendar-widget",
 		"GET /api/me/caldav",
 		"POST /api/me/caldav",

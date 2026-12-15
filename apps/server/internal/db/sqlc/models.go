@@ -1161,6 +1161,7 @@ type Event struct {
 	TempRoomRetryAt *time.Time
 	SeriesID        *uuid.UUID
 	RecurrenceAt    *time.Time
+	IcalUid         *string
 }
 
 type EventAttendee struct {

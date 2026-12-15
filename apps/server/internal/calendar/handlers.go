@@ -6,7 +6,10 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -221,6 +224,10 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
+	icalUID, err := checkICalUID(req.GetIcalUid())
+	if err != nil {
+		return err
+	}
 	var (
 		b           *bundle
 		roomPublish func(context.Context) // the meeting's own room, made at once (ADR-0112)
@@ -230,7 +237,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) error {
 		ev, err := q.InsertEvent(ctx, sqlc.InsertEventParams{
 			WorkspaceID: wsID, RoomID: f.room, Title: f.title, Description: f.desc, StartsAt: f.start, EndsAt: f.end,
 			AllDay: f.allDay, Tz: f.tz, OrganizerID: me, Record: f.record, Rrule: rrulePtr(f.rule), UntilAt: series.UntilAt(),
-			TempRoom: req.GetTempRoom(),
+			TempRoom: req.GetTempRoom(), IcalUid: icalUID,
 		})
 		if err != nil {
 			return err
@@ -274,6 +281,63 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request) error {
 	s.sendMails(ctx, b, mail.TemplateEventInvite, MethodRequest, b.att)
 	s.changed(ctx, b)
 	httpx.Write(w, http.StatusCreated, &v1.CalendarEventResponse{Event: b.proto(nil, v)})
+	return nil
+}
+
+// icalUIDMax bounds the UID of a mail invitation (RFC 5545 sets no limit; real ones are < 100).
+const icalUIDMax = 255
+
+// checkICalUID validates the UID a meeting is made from (CBF-310); empty = none (nil).
+func checkICalUID(uid string) (*string, error) {
+	if uid == "" {
+		return nil, nil
+	}
+	if len(uid) > icalUIDMax || !utf8.ValidString(uid) || strings.ContainsFunc(uid, unicode.IsControl) {
+		return nil, httpx.Validation("icalUid", "invalid iCalendar UID")
+	}
+	return &uid, nil
+}
+
+// byUID: GET /api/me/events/by-uid?uid= — the caller's live meetings made from the mail
+// invitation with that iCalendar UID, in every workspace they belong to (CBF-310).
+func (s *Service) byUID(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	id := auth.MustFromContext(ctx)
+	uid, err := checkICalUID(r.URL.Query().Get("uid"))
+	if err != nil {
+		return err
+	}
+	if uid == nil {
+		return httpx.Validation("uid", "required")
+	}
+	evs, err := s.db.Q.ListUserEventsByICalUID(ctx, sqlc.ListUserEventsByICalUIDParams{UserID: id.UserID, IcalUid: uid})
+	if err != nil {
+		return err
+	}
+	bs, err := load(ctx, s.db.Q, evs)
+	if err != nil {
+		return err
+	}
+	out := &v1.CalendarEventsByUidResponse{Events: []*v1.CalendarEvent{}}
+	viewers := map[uuid.UUID]*viewer{}
+	for _, b := range bs {
+		wsID := b.ev.WorkspaceID
+		v, ok := viewers[wsID]
+		if !ok {
+			if v, err = viewerOf(ctx, s.db.Q, wsID, id.UserID, id.IsBot); err != nil {
+				if httpx.AsError(err) == nil {
+					return err
+				}
+				v = nil // no access any more (suspended, guest): the meeting is not theirs to see
+			}
+			viewers[wsID] = v
+		}
+		if v == nil || !v.sees(b) {
+			continue
+		}
+		out.Events = append(out.Events, b.proto(nil, v))
+	}
+	httpx.Write(w, http.StatusOK, out)
 	return nil
 }
 

@@ -1,8 +1,8 @@
 -- Workspace calendar (ADR-0038).
 
 -- name: InsertEvent :one
-INSERT INTO events (workspace_id, room_id, title, description, starts_at, ends_at, all_day, tz, organizer_id, record, rrule, until_at, temp_room)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, sqlc.arg('temp_room'))
+INSERT INTO events (workspace_id, room_id, title, description, starts_at, ends_at, all_day, tz, organizer_id, record, rrule, until_at, temp_room, ical_uid)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, sqlc.arg('temp_room'), sqlc.narg('ical_uid'))
 RETURNING *;
 
 -- name: GetEvent :one
@@ -43,6 +43,16 @@ WHERE e.cancelled_at IS NULL
   AND (e.organizer_id = sqlc.arg('user_id')
        OR EXISTS (SELECT 1 FROM event_attendees a WHERE a.event_id = e.id AND a.user_id = sqlc.arg('user_id')))
 ORDER BY e.starts_at, e.id;
+
+-- name: ListUserEventsByICalUID :many
+-- Live series the user organizes or attends in workspaces where they are a member (not a guest)
+-- with this iCalendar UID (CBF-310; overrides are one-off rows without it).
+SELECT e.* FROM events e
+JOIN workspace_members m ON m.workspace_id = e.workspace_id AND m.user_id = sqlc.arg('user_id') AND m.role <> 'guest'
+WHERE e.ical_uid = sqlc.arg('ical_uid') AND e.cancelled_at IS NULL
+  AND (e.organizer_id = sqlc.arg('user_id')
+       OR EXISTS (SELECT 1 FROM event_attendees a WHERE a.event_id = e.id AND a.user_id = sqlc.arg('user_id')))
+ORDER BY e.created_at, e.id;
 
 -- name: ListWidgetEvents :many
 -- Live events the user organizes or attends in workspaces where they are a member (not a

@@ -235,6 +235,7 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/me/blocked-bots":                                            scopeGlobal,
 	"GET /api/me/caldav":                                                  scopeGlobal,
 	"GET /api/me/events/today":                                            scopeAggregate,
+	"GET /api/me/events/by-uid":                                           scopeAggregate,
 	"GET /api/me/external-events":                                         scopeGlobal,
 	"GET /api/me/mentions":                                                scopeAggregate,
 	"GET /api/me/sessions":                                                scopeGlobal,

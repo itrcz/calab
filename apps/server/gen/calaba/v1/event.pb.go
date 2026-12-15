@@ -553,6 +553,7 @@ type CalendarEvent struct {
 	// UID). The series skips that occurrence. Empty / unset for other meetings.
 	SeriesId      string                 `protobuf:"bytes,28,opt,name=series_id,json=seriesId,proto3" json:"series_id,omitempty"`
 	RecurrenceAt  *timestamppb.Timestamp `protobuf:"bytes,29,opt,name=recurrence_at,json=recurrenceAt,proto3" json:"recurrence_at,omitempty"`
+	IcalUid       string                 `protobuf:"bytes,30,opt,name=ical_uid,json=icalUid,proto3" json:"ical_uid,omitempty"` // see CreateCalendarEventRequest.ical_uid; empty = a native meeting
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -790,6 +791,13 @@ func (x *CalendarEvent) GetRecurrenceAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *CalendarEvent) GetIcalUid() string {
+	if x != nil {
+		return x.IcalUid
+	}
+	return ""
+}
+
 // Attendee as sent by the client: a member (user_id) or an external address (email).
 type CalendarEventAttendeeInput struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -927,7 +935,10 @@ type CreateCalendarEventRequest struct {
 	// Ask for the meeting's own temporary room (ADR-0112): excludes room_id and repeat; the
 	// organizer needs CREATE_TEMP_ROOMS (403), not a bot. A meeting starting within 1 h gets the
 	// room at once (the answer carries room_id; 409 TEMP_ROOM_LIMIT refuses the meeting).
-	TempRoom      bool `protobuf:"varint,12,opt,name=temp_room,json=tempRoom,proto3" json:"temp_room,omitempty"`
+	TempRoom bool `protobuf:"varint,12,opt,name=temp_room,json=tempRoom,proto3" json:"temp_room,omitempty"`
+	// The iCalendar UID of the mail invitation the meeting is made from (CBF-310; ≤ 255 characters,
+	// empty = a native meeting). Only the caller's own lookup GET /api/me/events/by-uid reads it.
+	IcalUid       string `protobuf:"bytes,13,opt,name=ical_uid,json=icalUid,proto3" json:"ical_uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1044,6 +1055,13 @@ func (x *CreateCalendarEventRequest) GetTempRoom() bool {
 		return x.TempRoom
 	}
 	return false
+}
+
+func (x *CreateCalendarEventRequest) GetIcalUid() string {
+	if x != nil {
+		return x.IcalUid
+	}
+	return ""
 }
 
 // PATCH /api/events/{id} → CalendarEventResponse. Unset fields are unchanged; `attendees`,
@@ -1369,6 +1387,54 @@ func (x *TodayCalendarEventsResponse) GetEvents() []*CalendarEvent {
 	return nil
 }
 
+// GET /api/me/events/by-uid?uid=<iCalendar UID> — the live meetings (series, not occurrences) with
+// that ical_uid that the caller organizes or attends in workspaces where they are a member (not a
+// guest), earliest created first. Empty uid → 422. Several rows = duplicates made before the
+// check existed. Attendees are not filled in.
+type CalendarEventsByUidResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Events        []*CalendarEvent       `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CalendarEventsByUidResponse) Reset() {
+	*x = CalendarEventsByUidResponse{}
+	mi := &file_calaba_v1_event_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CalendarEventsByUidResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CalendarEventsByUidResponse) ProtoMessage() {}
+
+func (x *CalendarEventsByUidResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_event_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CalendarEventsByUidResponse.ProtoReflect.Descriptor instead.
+func (*CalendarEventsByUidResponse) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *CalendarEventsByUidResponse) GetEvents() []*CalendarEvent {
+	if x != nil {
+		return x.Events
+	}
+	return nil
+}
+
 // External attendee's answer without an account (ADR-0038 «Дополнение»). The invitation mail
 // has three links https://<APP_HOST>/e/<id>/rsvp?t=<token>, one per answer; the web page reads
 // the event with GET /api/event-rsvp?t=… and answers with POST /api/event-rsvp. The token is
@@ -1391,7 +1457,7 @@ type EventRsvpTokenRequest struct {
 
 func (x *EventRsvpTokenRequest) Reset() {
 	*x = EventRsvpTokenRequest{}
-	mi := &file_calaba_v1_event_proto_msgTypes[10]
+	mi := &file_calaba_v1_event_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1403,7 +1469,7 @@ func (x *EventRsvpTokenRequest) String() string {
 func (*EventRsvpTokenRequest) ProtoMessage() {}
 
 func (x *EventRsvpTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[10]
+	mi := &file_calaba_v1_event_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1416,7 +1482,7 @@ func (x *EventRsvpTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventRsvpTokenRequest.ProtoReflect.Descriptor instead.
 func (*EventRsvpTokenRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{10}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *EventRsvpTokenRequest) GetToken() string {
@@ -1464,7 +1530,7 @@ type EventRsvpTokenResponse struct {
 
 func (x *EventRsvpTokenResponse) Reset() {
 	*x = EventRsvpTokenResponse{}
-	mi := &file_calaba_v1_event_proto_msgTypes[11]
+	mi := &file_calaba_v1_event_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1476,7 +1542,7 @@ func (x *EventRsvpTokenResponse) String() string {
 func (*EventRsvpTokenResponse) ProtoMessage() {}
 
 func (x *EventRsvpTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[11]
+	mi := &file_calaba_v1_event_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1489,7 +1555,7 @@ func (x *EventRsvpTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EventRsvpTokenResponse.ProtoReflect.Descriptor instead.
 func (*EventRsvpTokenResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{11}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *EventRsvpTokenResponse) GetEventId() string {
@@ -1683,7 +1749,7 @@ type BusyInterval struct {
 
 func (x *BusyInterval) Reset() {
 	*x = BusyInterval{}
-	mi := &file_calaba_v1_event_proto_msgTypes[12]
+	mi := &file_calaba_v1_event_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1695,7 +1761,7 @@ func (x *BusyInterval) String() string {
 func (*BusyInterval) ProtoMessage() {}
 
 func (x *BusyInterval) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[12]
+	mi := &file_calaba_v1_event_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1708,7 +1774,7 @@ func (x *BusyInterval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BusyInterval.ProtoReflect.Descriptor instead.
 func (*BusyInterval) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{12}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *BusyInterval) GetStartsAt() *timestamppb.Timestamp {
@@ -1772,7 +1838,7 @@ type FreeBusyUser struct {
 
 func (x *FreeBusyUser) Reset() {
 	*x = FreeBusyUser{}
-	mi := &file_calaba_v1_event_proto_msgTypes[13]
+	mi := &file_calaba_v1_event_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1784,7 +1850,7 @@ func (x *FreeBusyUser) String() string {
 func (*FreeBusyUser) ProtoMessage() {}
 
 func (x *FreeBusyUser) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[13]
+	mi := &file_calaba_v1_event_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1797,7 +1863,7 @@ func (x *FreeBusyUser) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FreeBusyUser.ProtoReflect.Descriptor instead.
 func (*FreeBusyUser) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{13}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *FreeBusyUser) GetUserId() string {
@@ -1842,7 +1908,7 @@ type FreeBusyResponse struct {
 
 func (x *FreeBusyResponse) Reset() {
 	*x = FreeBusyResponse{}
-	mi := &file_calaba_v1_event_proto_msgTypes[14]
+	mi := &file_calaba_v1_event_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1854,7 +1920,7 @@ func (x *FreeBusyResponse) String() string {
 func (*FreeBusyResponse) ProtoMessage() {}
 
 func (x *FreeBusyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[14]
+	mi := &file_calaba_v1_event_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1867,7 +1933,7 @@ func (x *FreeBusyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FreeBusyResponse.ProtoReflect.Descriptor instead.
 func (*FreeBusyResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{14}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *FreeBusyResponse) GetUsers() []*FreeBusyUser {
@@ -1896,7 +1962,7 @@ type SuggestSlotsRequest struct {
 
 func (x *SuggestSlotsRequest) Reset() {
 	*x = SuggestSlotsRequest{}
-	mi := &file_calaba_v1_event_proto_msgTypes[15]
+	mi := &file_calaba_v1_event_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1908,7 +1974,7 @@ func (x *SuggestSlotsRequest) String() string {
 func (*SuggestSlotsRequest) ProtoMessage() {}
 
 func (x *SuggestSlotsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[15]
+	mi := &file_calaba_v1_event_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1921,7 +1987,7 @@ func (x *SuggestSlotsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestSlotsRequest.ProtoReflect.Descriptor instead.
 func (*SuggestSlotsRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{15}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SuggestSlotsRequest) GetUsers() []string {
@@ -1976,7 +2042,7 @@ type Slot struct {
 
 func (x *Slot) Reset() {
 	*x = Slot{}
-	mi := &file_calaba_v1_event_proto_msgTypes[16]
+	mi := &file_calaba_v1_event_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1988,7 +2054,7 @@ func (x *Slot) String() string {
 func (*Slot) ProtoMessage() {}
 
 func (x *Slot) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[16]
+	mi := &file_calaba_v1_event_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2001,7 +2067,7 @@ func (x *Slot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Slot.ProtoReflect.Descriptor instead.
 func (*Slot) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{16}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Slot) GetStartsAt() *timestamppb.Timestamp {
@@ -2027,7 +2093,7 @@ type SuggestSlotsResponse struct {
 
 func (x *SuggestSlotsResponse) Reset() {
 	*x = SuggestSlotsResponse{}
-	mi := &file_calaba_v1_event_proto_msgTypes[17]
+	mi := &file_calaba_v1_event_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2039,7 +2105,7 @@ func (x *SuggestSlotsResponse) String() string {
 func (*SuggestSlotsResponse) ProtoMessage() {}
 
 func (x *SuggestSlotsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[17]
+	mi := &file_calaba_v1_event_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2052,7 +2118,7 @@ func (x *SuggestSlotsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestSlotsResponse.ProtoReflect.Descriptor instead.
 func (*SuggestSlotsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{17}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *SuggestSlotsResponse) GetSlots() []*Slot {
@@ -2073,7 +2139,7 @@ type CalDavCalendar struct {
 
 func (x *CalDavCalendar) Reset() {
 	*x = CalDavCalendar{}
-	mi := &file_calaba_v1_event_proto_msgTypes[18]
+	mi := &file_calaba_v1_event_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2085,7 +2151,7 @@ func (x *CalDavCalendar) String() string {
 func (*CalDavCalendar) ProtoMessage() {}
 
 func (x *CalDavCalendar) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[18]
+	mi := &file_calaba_v1_event_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2098,7 +2164,7 @@ func (x *CalDavCalendar) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalDavCalendar.ProtoReflect.Descriptor instead.
 func (*CalDavCalendar) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{18}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *CalDavCalendar) GetHref() string {
@@ -2142,7 +2208,7 @@ type CalDavAccount struct {
 
 func (x *CalDavAccount) Reset() {
 	*x = CalDavAccount{}
-	mi := &file_calaba_v1_event_proto_msgTypes[19]
+	mi := &file_calaba_v1_event_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2154,7 +2220,7 @@ func (x *CalDavAccount) String() string {
 func (*CalDavAccount) ProtoMessage() {}
 
 func (x *CalDavAccount) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[19]
+	mi := &file_calaba_v1_event_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2167,7 +2233,7 @@ func (x *CalDavAccount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalDavAccount.ProtoReflect.Descriptor instead.
 func (*CalDavAccount) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{19}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CalDavAccount) GetUrl() string {
@@ -2251,7 +2317,7 @@ type SetCalDavShareRequest struct {
 
 func (x *SetCalDavShareRequest) Reset() {
 	*x = SetCalDavShareRequest{}
-	mi := &file_calaba_v1_event_proto_msgTypes[20]
+	mi := &file_calaba_v1_event_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2263,7 +2329,7 @@ func (x *SetCalDavShareRequest) String() string {
 func (*SetCalDavShareRequest) ProtoMessage() {}
 
 func (x *SetCalDavShareRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[20]
+	mi := &file_calaba_v1_event_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2276,7 +2342,7 @@ func (x *SetCalDavShareRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetCalDavShareRequest.ProtoReflect.Descriptor instead.
 func (*SetCalDavShareRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{20}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *SetCalDavShareRequest) GetShareLevel() CalDavShareLevel {
@@ -2303,7 +2369,7 @@ type CalDavAccountResponse struct {
 
 func (x *CalDavAccountResponse) Reset() {
 	*x = CalDavAccountResponse{}
-	mi := &file_calaba_v1_event_proto_msgTypes[21]
+	mi := &file_calaba_v1_event_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2315,7 +2381,7 @@ func (x *CalDavAccountResponse) String() string {
 func (*CalDavAccountResponse) ProtoMessage() {}
 
 func (x *CalDavAccountResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[21]
+	mi := &file_calaba_v1_event_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2328,7 +2394,7 @@ func (x *CalDavAccountResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalDavAccountResponse.ProtoReflect.Descriptor instead.
 func (*CalDavAccountResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{21}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *CalDavAccountResponse) GetAccount() *CalDavAccount {
@@ -2356,7 +2422,7 @@ type ConnectCalDavRequest struct {
 
 func (x *ConnectCalDavRequest) Reset() {
 	*x = ConnectCalDavRequest{}
-	mi := &file_calaba_v1_event_proto_msgTypes[22]
+	mi := &file_calaba_v1_event_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2368,7 +2434,7 @@ func (x *ConnectCalDavRequest) String() string {
 func (*ConnectCalDavRequest) ProtoMessage() {}
 
 func (x *ConnectCalDavRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[22]
+	mi := &file_calaba_v1_event_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2381,7 +2447,7 @@ func (x *ConnectCalDavRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectCalDavRequest.ProtoReflect.Descriptor instead.
 func (*ConnectCalDavRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{22}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ConnectCalDavRequest) GetUrl() string {
@@ -2416,7 +2482,7 @@ type UpdateCalDavRequest struct {
 
 func (x *UpdateCalDavRequest) Reset() {
 	*x = UpdateCalDavRequest{}
-	mi := &file_calaba_v1_event_proto_msgTypes[23]
+	mi := &file_calaba_v1_event_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2428,7 +2494,7 @@ func (x *UpdateCalDavRequest) String() string {
 func (*UpdateCalDavRequest) ProtoMessage() {}
 
 func (x *UpdateCalDavRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[23]
+	mi := &file_calaba_v1_event_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2441,7 +2507,7 @@ func (x *UpdateCalDavRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateCalDavRequest.ProtoReflect.Descriptor instead.
 func (*UpdateCalDavRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{23}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UpdateCalDavRequest) GetCalendarHref() string {
@@ -2479,7 +2545,7 @@ type ExternalAttendee struct {
 
 func (x *ExternalAttendee) Reset() {
 	*x = ExternalAttendee{}
-	mi := &file_calaba_v1_event_proto_msgTypes[24]
+	mi := &file_calaba_v1_event_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2491,7 +2557,7 @@ func (x *ExternalAttendee) String() string {
 func (*ExternalAttendee) ProtoMessage() {}
 
 func (x *ExternalAttendee) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[24]
+	mi := &file_calaba_v1_event_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2504,7 +2570,7 @@ func (x *ExternalAttendee) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExternalAttendee.ProtoReflect.Descriptor instead.
 func (*ExternalAttendee) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{24}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ExternalAttendee) GetEmail() string {
@@ -2564,7 +2630,7 @@ type ExternalEvent struct {
 
 func (x *ExternalEvent) Reset() {
 	*x = ExternalEvent{}
-	mi := &file_calaba_v1_event_proto_msgTypes[25]
+	mi := &file_calaba_v1_event_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2576,7 +2642,7 @@ func (x *ExternalEvent) String() string {
 func (*ExternalEvent) ProtoMessage() {}
 
 func (x *ExternalEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[25]
+	mi := &file_calaba_v1_event_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2589,7 +2655,7 @@ func (x *ExternalEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExternalEvent.ProtoReflect.Descriptor instead.
 func (*ExternalEvent) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{25}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ExternalEvent) GetUid() string {
@@ -2692,7 +2758,7 @@ type ExternalEventsResponse struct {
 
 func (x *ExternalEventsResponse) Reset() {
 	*x = ExternalEventsResponse{}
-	mi := &file_calaba_v1_event_proto_msgTypes[26]
+	mi := &file_calaba_v1_event_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2704,7 +2770,7 @@ func (x *ExternalEventsResponse) String() string {
 func (*ExternalEventsResponse) ProtoMessage() {}
 
 func (x *ExternalEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[26]
+	mi := &file_calaba_v1_event_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2717,7 +2783,7 @@ func (x *ExternalEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExternalEventsResponse.ProtoReflect.Descriptor instead.
 func (*ExternalEventsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{26}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ExternalEventsResponse) GetEvents() []*ExternalEvent {
@@ -2739,7 +2805,7 @@ type DeleteExternalEventRequest struct {
 
 func (x *DeleteExternalEventRequest) Reset() {
 	*x = DeleteExternalEventRequest{}
-	mi := &file_calaba_v1_event_proto_msgTypes[27]
+	mi := &file_calaba_v1_event_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2751,7 +2817,7 @@ func (x *DeleteExternalEventRequest) String() string {
 func (*DeleteExternalEventRequest) ProtoMessage() {}
 
 func (x *DeleteExternalEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[27]
+	mi := &file_calaba_v1_event_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2764,7 +2830,7 @@ func (x *DeleteExternalEventRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteExternalEventRequest.ProtoReflect.Descriptor instead.
 func (*DeleteExternalEventRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{27}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *DeleteExternalEventRequest) GetUid() string {
@@ -2818,7 +2884,7 @@ type RespondExternalEventRequest struct {
 
 func (x *RespondExternalEventRequest) Reset() {
 	*x = RespondExternalEventRequest{}
-	mi := &file_calaba_v1_event_proto_msgTypes[28]
+	mi := &file_calaba_v1_event_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2830,7 +2896,7 @@ func (x *RespondExternalEventRequest) String() string {
 func (*RespondExternalEventRequest) ProtoMessage() {}
 
 func (x *RespondExternalEventRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[28]
+	mi := &file_calaba_v1_event_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2843,7 +2909,7 @@ func (x *RespondExternalEventRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RespondExternalEventRequest.ProtoReflect.Descriptor instead.
 func (*RespondExternalEventRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{28}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *RespondExternalEventRequest) GetUid() string {
@@ -2888,7 +2954,7 @@ type CalendarEventComment struct {
 
 func (x *CalendarEventComment) Reset() {
 	*x = CalendarEventComment{}
-	mi := &file_calaba_v1_event_proto_msgTypes[29]
+	mi := &file_calaba_v1_event_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2900,7 +2966,7 @@ func (x *CalendarEventComment) String() string {
 func (*CalendarEventComment) ProtoMessage() {}
 
 func (x *CalendarEventComment) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[29]
+	mi := &file_calaba_v1_event_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2913,7 +2979,7 @@ func (x *CalendarEventComment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEventComment.ProtoReflect.Descriptor instead.
 func (*CalendarEventComment) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{29}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *CalendarEventComment) GetId() string {
@@ -2970,7 +3036,7 @@ type ListCalendarEventCommentsResponse struct {
 
 func (x *ListCalendarEventCommentsResponse) Reset() {
 	*x = ListCalendarEventCommentsResponse{}
-	mi := &file_calaba_v1_event_proto_msgTypes[30]
+	mi := &file_calaba_v1_event_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2982,7 +3048,7 @@ func (x *ListCalendarEventCommentsResponse) String() string {
 func (*ListCalendarEventCommentsResponse) ProtoMessage() {}
 
 func (x *ListCalendarEventCommentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[30]
+	mi := &file_calaba_v1_event_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2995,7 +3061,7 @@ func (x *ListCalendarEventCommentsResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use ListCalendarEventCommentsResponse.ProtoReflect.Descriptor instead.
 func (*ListCalendarEventCommentsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{30}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListCalendarEventCommentsResponse) GetComments() []*CalendarEventComment {
@@ -3023,7 +3089,7 @@ type CalendarEventCommentRequest struct {
 
 func (x *CalendarEventCommentRequest) Reset() {
 	*x = CalendarEventCommentRequest{}
-	mi := &file_calaba_v1_event_proto_msgTypes[31]
+	mi := &file_calaba_v1_event_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3035,7 +3101,7 @@ func (x *CalendarEventCommentRequest) String() string {
 func (*CalendarEventCommentRequest) ProtoMessage() {}
 
 func (x *CalendarEventCommentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[31]
+	mi := &file_calaba_v1_event_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3048,7 +3114,7 @@ func (x *CalendarEventCommentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEventCommentRequest.ProtoReflect.Descriptor instead.
 func (*CalendarEventCommentRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{31}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CalendarEventCommentRequest) GetBody() string {
@@ -3068,7 +3134,7 @@ type CalendarEventCommentResponse struct {
 
 func (x *CalendarEventCommentResponse) Reset() {
 	*x = CalendarEventCommentResponse{}
-	mi := &file_calaba_v1_event_proto_msgTypes[32]
+	mi := &file_calaba_v1_event_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3080,7 +3146,7 @@ func (x *CalendarEventCommentResponse) String() string {
 func (*CalendarEventCommentResponse) ProtoMessage() {}
 
 func (x *CalendarEventCommentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[32]
+	mi := &file_calaba_v1_event_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3093,7 +3159,7 @@ func (x *CalendarEventCommentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEventCommentResponse.ProtoReflect.Descriptor instead.
 func (*CalendarEventCommentResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{32}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *CalendarEventCommentResponse) GetComment() *CalendarEventComment {
@@ -3116,7 +3182,7 @@ type CalendarEventCreate struct {
 
 func (x *CalendarEventCreate) Reset() {
 	*x = CalendarEventCreate{}
-	mi := &file_calaba_v1_event_proto_msgTypes[33]
+	mi := &file_calaba_v1_event_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3128,7 +3194,7 @@ func (x *CalendarEventCreate) String() string {
 func (*CalendarEventCreate) ProtoMessage() {}
 
 func (x *CalendarEventCreate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[33]
+	mi := &file_calaba_v1_event_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3141,7 +3207,7 @@ func (x *CalendarEventCreate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEventCreate.ProtoReflect.Descriptor instead.
 func (*CalendarEventCreate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{33}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CalendarEventCreate) GetEvent() *CalendarEvent {
@@ -3160,7 +3226,7 @@ type CalendarEventUpdate struct {
 
 func (x *CalendarEventUpdate) Reset() {
 	*x = CalendarEventUpdate{}
-	mi := &file_calaba_v1_event_proto_msgTypes[34]
+	mi := &file_calaba_v1_event_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3172,7 +3238,7 @@ func (x *CalendarEventUpdate) String() string {
 func (*CalendarEventUpdate) ProtoMessage() {}
 
 func (x *CalendarEventUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[34]
+	mi := &file_calaba_v1_event_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3185,7 +3251,7 @@ func (x *CalendarEventUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEventUpdate.ProtoReflect.Descriptor instead.
 func (*CalendarEventUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{34}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *CalendarEventUpdate) GetEvent() *CalendarEvent {
@@ -3204,7 +3270,7 @@ type CalendarEventDelete struct {
 
 func (x *CalendarEventDelete) Reset() {
 	*x = CalendarEventDelete{}
-	mi := &file_calaba_v1_event_proto_msgTypes[35]
+	mi := &file_calaba_v1_event_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3216,7 +3282,7 @@ func (x *CalendarEventDelete) String() string {
 func (*CalendarEventDelete) ProtoMessage() {}
 
 func (x *CalendarEventDelete) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[35]
+	mi := &file_calaba_v1_event_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3229,7 +3295,7 @@ func (x *CalendarEventDelete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEventDelete.ProtoReflect.Descriptor instead.
 func (*CalendarEventDelete) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{35}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *CalendarEventDelete) GetEvent() *CalendarEvent {
@@ -3253,7 +3319,7 @@ type CalendarEventRsvp struct {
 
 func (x *CalendarEventRsvp) Reset() {
 	*x = CalendarEventRsvp{}
-	mi := &file_calaba_v1_event_proto_msgTypes[36]
+	mi := &file_calaba_v1_event_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3265,7 +3331,7 @@ func (x *CalendarEventRsvp) String() string {
 func (*CalendarEventRsvp) ProtoMessage() {}
 
 func (x *CalendarEventRsvp) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[36]
+	mi := &file_calaba_v1_event_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3278,7 +3344,7 @@ func (x *CalendarEventRsvp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEventRsvp.ProtoReflect.Descriptor instead.
 func (*CalendarEventRsvp) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{36}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *CalendarEventRsvp) GetWorkspaceId() string {
@@ -3332,7 +3398,7 @@ type CalendarEventReminder struct {
 
 func (x *CalendarEventReminder) Reset() {
 	*x = CalendarEventReminder{}
-	mi := &file_calaba_v1_event_proto_msgTypes[37]
+	mi := &file_calaba_v1_event_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3344,7 +3410,7 @@ func (x *CalendarEventReminder) String() string {
 func (*CalendarEventReminder) ProtoMessage() {}
 
 func (x *CalendarEventReminder) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[37]
+	mi := &file_calaba_v1_event_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3357,7 +3423,7 @@ func (x *CalendarEventReminder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEventReminder.ProtoReflect.Descriptor instead.
 func (*CalendarEventReminder) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{37}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *CalendarEventReminder) GetEvent() *CalendarEvent {
@@ -3403,7 +3469,7 @@ type RoomEventActive struct {
 
 func (x *RoomEventActive) Reset() {
 	*x = RoomEventActive{}
-	mi := &file_calaba_v1_event_proto_msgTypes[38]
+	mi := &file_calaba_v1_event_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3415,7 +3481,7 @@ func (x *RoomEventActive) String() string {
 func (*RoomEventActive) ProtoMessage() {}
 
 func (x *RoomEventActive) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[38]
+	mi := &file_calaba_v1_event_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3428,7 +3494,7 @@ func (x *RoomEventActive) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomEventActive.ProtoReflect.Descriptor instead.
 func (*RoomEventActive) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{38}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *RoomEventActive) GetWorkspaceId() string {
@@ -3465,7 +3531,7 @@ type RoomEventEnded struct {
 
 func (x *RoomEventEnded) Reset() {
 	*x = RoomEventEnded{}
-	mi := &file_calaba_v1_event_proto_msgTypes[39]
+	mi := &file_calaba_v1_event_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3477,7 +3543,7 @@ func (x *RoomEventEnded) String() string {
 func (*RoomEventEnded) ProtoMessage() {}
 
 func (x *RoomEventEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[39]
+	mi := &file_calaba_v1_event_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3490,7 +3556,7 @@ func (x *RoomEventEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomEventEnded.ProtoReflect.Descriptor instead.
 func (*RoomEventEnded) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{39}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *RoomEventEnded) GetWorkspaceId() string {
@@ -3540,7 +3606,7 @@ type CalendarEventCommentUpsert struct {
 
 func (x *CalendarEventCommentUpsert) Reset() {
 	*x = CalendarEventCommentUpsert{}
-	mi := &file_calaba_v1_event_proto_msgTypes[40]
+	mi := &file_calaba_v1_event_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3552,7 +3618,7 @@ func (x *CalendarEventCommentUpsert) String() string {
 func (*CalendarEventCommentUpsert) ProtoMessage() {}
 
 func (x *CalendarEventCommentUpsert) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[40]
+	mi := &file_calaba_v1_event_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3565,7 +3631,7 @@ func (x *CalendarEventCommentUpsert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEventCommentUpsert.ProtoReflect.Descriptor instead.
 func (*CalendarEventCommentUpsert) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{40}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *CalendarEventCommentUpsert) GetWorkspaceId() string {
@@ -3633,7 +3699,7 @@ type CalendarEventCommentDelete struct {
 
 func (x *CalendarEventCommentDelete) Reset() {
 	*x = CalendarEventCommentDelete{}
-	mi := &file_calaba_v1_event_proto_msgTypes[41]
+	mi := &file_calaba_v1_event_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3645,7 +3711,7 @@ func (x *CalendarEventCommentDelete) String() string {
 func (*CalendarEventCommentDelete) ProtoMessage() {}
 
 func (x *CalendarEventCommentDelete) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[41]
+	mi := &file_calaba_v1_event_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3658,7 +3724,7 @@ func (x *CalendarEventCommentDelete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarEventCommentDelete.ProtoReflect.Descriptor instead.
 func (*CalendarEventCommentDelete) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{41}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *CalendarEventCommentDelete) GetWorkspaceId() string {
@@ -3724,7 +3790,7 @@ type CalendarSubscription struct {
 
 func (x *CalendarSubscription) Reset() {
 	*x = CalendarSubscription{}
-	mi := &file_calaba_v1_event_proto_msgTypes[42]
+	mi := &file_calaba_v1_event_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3736,7 +3802,7 @@ func (x *CalendarSubscription) String() string {
 func (*CalendarSubscription) ProtoMessage() {}
 
 func (x *CalendarSubscription) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[42]
+	mi := &file_calaba_v1_event_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3749,7 +3815,7 @@ func (x *CalendarSubscription) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarSubscription.ProtoReflect.Descriptor instead.
 func (*CalendarSubscription) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{42}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *CalendarSubscription) GetFeedUrl() string {
@@ -3783,7 +3849,7 @@ type CalendarWidgetGrant struct {
 
 func (x *CalendarWidgetGrant) Reset() {
 	*x = CalendarWidgetGrant{}
-	mi := &file_calaba_v1_event_proto_msgTypes[43]
+	mi := &file_calaba_v1_event_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3795,7 +3861,7 @@ func (x *CalendarWidgetGrant) String() string {
 func (*CalendarWidgetGrant) ProtoMessage() {}
 
 func (x *CalendarWidgetGrant) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[43]
+	mi := &file_calaba_v1_event_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3808,7 +3874,7 @@ func (x *CalendarWidgetGrant) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarWidgetGrant.ProtoReflect.Descriptor instead.
 func (*CalendarWidgetGrant) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{43}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *CalendarWidgetGrant) GetToken() string {
@@ -3848,7 +3914,7 @@ type CalendarWidgetEvent struct {
 
 func (x *CalendarWidgetEvent) Reset() {
 	*x = CalendarWidgetEvent{}
-	mi := &file_calaba_v1_event_proto_msgTypes[44]
+	mi := &file_calaba_v1_event_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3860,7 +3926,7 @@ func (x *CalendarWidgetEvent) String() string {
 func (*CalendarWidgetEvent) ProtoMessage() {}
 
 func (x *CalendarWidgetEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[44]
+	mi := &file_calaba_v1_event_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3873,7 +3939,7 @@ func (x *CalendarWidgetEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarWidgetEvent.ProtoReflect.Descriptor instead.
 func (*CalendarWidgetEvent) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{44}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *CalendarWidgetEvent) GetKey() string {
@@ -3984,7 +4050,7 @@ type CalendarWidgetAgenda struct {
 
 func (x *CalendarWidgetAgenda) Reset() {
 	*x = CalendarWidgetAgenda{}
-	mi := &file_calaba_v1_event_proto_msgTypes[45]
+	mi := &file_calaba_v1_event_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3996,7 +4062,7 @@ func (x *CalendarWidgetAgenda) String() string {
 func (*CalendarWidgetAgenda) ProtoMessage() {}
 
 func (x *CalendarWidgetAgenda) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_event_proto_msgTypes[45]
+	mi := &file_calaba_v1_event_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4009,7 +4075,7 @@ func (x *CalendarWidgetAgenda) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CalendarWidgetAgenda.ProtoReflect.Descriptor instead.
 func (*CalendarWidgetAgenda) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_event_proto_rawDescGZIP(), []int{45}
+	return file_calaba_v1_event_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *CalendarWidgetAgenda) GetVersion() uint32 {
@@ -4084,7 +4150,8 @@ const file_calaba_v1_event_proto_rawDesc = "" +
 	"\bdeclined\x18\x02 \x01(\rR\bdeclined\x12\x14\n" +
 	"\x05maybe\x18\x03 \x01(\rR\x05maybe\x12\x18\n" +
 	"\apending\x18\x04 \x01(\rR\apending\x12\x1a\n" +
-	"\bcomments\x18\x05 \x01(\rR\bcomments\"\xec\t\n" +
+	"\bcomments\x18\x05 \x01(\rR\bcomments\"\x87\n" +
+	"\n" +
 	"\rCalendarEvent\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x17\n" +
@@ -4118,14 +4185,15 @@ const file_calaba_v1_event_proto_rawDesc = "" +
 	"\ttemp_room\x18\x1a \x01(\bR\btempRoom\x12)\n" +
 	"\x10holiday_calendar\x18\x1b \x01(\tR\x0fholidayCalendar\x12\x1b\n" +
 	"\tseries_id\x18\x1c \x01(\tR\bseriesId\x12?\n" +
-	"\rrecurrence_at\x18\x1d \x01(\v2\x1a.google.protobuf.TimestampR\frecurrenceAt\"g\n" +
+	"\rrecurrence_at\x18\x1d \x01(\v2\x1a.google.protobuf.TimestampR\frecurrenceAt\x12\x19\n" +
+	"\bical_uid\x18\x1e \x01(\tR\aicalUid\"g\n" +
 	"\x1aCalendarEventAttendeeInput\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05email\x18\x02 \x01(\tR\x05email\x12\x1a\n" +
 	"\brequired\x18\x03 \x01(\bR\brequired\"y\n" +
 	"\x1aListCalendarEventsResponse\x120\n" +
 	"\x06events\x18\x01 \x03(\v2\x18.calaba.v1.CalendarEventR\x06events\x12)\n" +
-	"\x10holiday_calendar\x18\x02 \x01(\tR\x0fholidayCalendar\"\xed\x03\n" +
+	"\x10holiday_calendar\x18\x02 \x01(\tR\x0fholidayCalendar\"\x88\x04\n" +
 	"\x1aCreateCalendarEventRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12 \n" +
@@ -4139,7 +4207,8 @@ const file_calaba_v1_event_proto_rawDesc = "" +
 	"\frepeat_until\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\vrepeatUntil\x12C\n" +
 	"\tattendees\x18\v \x03(\v2%.calaba.v1.CalendarEventAttendeeInputR\tattendees\x12\x1b\n" +
-	"\ttemp_room\x18\f \x01(\bR\btempRoom\"\xb3\x06\n" +
+	"\ttemp_room\x18\f \x01(\bR\btempRoom\x12\x19\n" +
+	"\bical_uid\x18\r \x01(\tR\aicalUid\"\xb3\x06\n" +
 	"\x1aUpdateCalendarEventRequest\x12\x1c\n" +
 	"\aroom_id\x18\x01 \x01(\tH\x00R\x06roomId\x88\x01\x01\x12\x19\n" +
 	"\x05title\x18\x02 \x01(\tH\x01R\x05title\x88\x01\x01\x12%\n" +
@@ -4175,7 +4244,9 @@ const file_calaba_v1_event_proto_rawDesc = "" +
 	"\x06status\x18\x01 \x01(\x0e2\x19.calaba.v1.AttendeeStatusR\x06status\"e\n" +
 	"\x1bTodayCalendarEventsResponse\x12\x14\n" +
 	"\x05count\x18\x01 \x01(\rR\x05count\x120\n" +
-	"\x06events\x18\x02 \x03(\v2\x18.calaba.v1.CalendarEventR\x06events\"-\n" +
+	"\x06events\x18\x02 \x03(\v2\x18.calaba.v1.CalendarEventR\x06events\"O\n" +
+	"\x1bCalendarEventsByUidResponse\x120\n" +
+	"\x06events\x18\x01 \x03(\v2\x18.calaba.v1.CalendarEventR\x06events\"-\n" +
 	"\x15EventRsvpTokenRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\"\xcd\a\n" +
 	"\x16EventRsvpTokenResponse\x12\x19\n" +
@@ -4445,7 +4516,7 @@ func file_calaba_v1_event_proto_rawDescGZIP() []byte {
 }
 
 var file_calaba_v1_event_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_calaba_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
+var file_calaba_v1_event_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
 var file_calaba_v1_event_proto_goTypes = []any{
 	(AttendeeStatus)(0),                       // 0: calaba.v1.AttendeeStatus
 	(EventRepeat)(0),                          // 1: calaba.v1.EventRepeat
@@ -4463,142 +4534,144 @@ var file_calaba_v1_event_proto_goTypes = []any{
 	(*CalendarEventResponse)(nil),             // 13: calaba.v1.CalendarEventResponse
 	(*RsvpCalendarEventRequest)(nil),          // 14: calaba.v1.RsvpCalendarEventRequest
 	(*TodayCalendarEventsResponse)(nil),       // 15: calaba.v1.TodayCalendarEventsResponse
-	(*EventRsvpTokenRequest)(nil),             // 16: calaba.v1.EventRsvpTokenRequest
-	(*EventRsvpTokenResponse)(nil),            // 17: calaba.v1.EventRsvpTokenResponse
-	(*BusyInterval)(nil),                      // 18: calaba.v1.BusyInterval
-	(*FreeBusyUser)(nil),                      // 19: calaba.v1.FreeBusyUser
-	(*FreeBusyResponse)(nil),                  // 20: calaba.v1.FreeBusyResponse
-	(*SuggestSlotsRequest)(nil),               // 21: calaba.v1.SuggestSlotsRequest
-	(*Slot)(nil),                              // 22: calaba.v1.Slot
-	(*SuggestSlotsResponse)(nil),              // 23: calaba.v1.SuggestSlotsResponse
-	(*CalDavCalendar)(nil),                    // 24: calaba.v1.CalDavCalendar
-	(*CalDavAccount)(nil),                     // 25: calaba.v1.CalDavAccount
-	(*SetCalDavShareRequest)(nil),             // 26: calaba.v1.SetCalDavShareRequest
-	(*CalDavAccountResponse)(nil),             // 27: calaba.v1.CalDavAccountResponse
-	(*ConnectCalDavRequest)(nil),              // 28: calaba.v1.ConnectCalDavRequest
-	(*UpdateCalDavRequest)(nil),               // 29: calaba.v1.UpdateCalDavRequest
-	(*ExternalAttendee)(nil),                  // 30: calaba.v1.ExternalAttendee
-	(*ExternalEvent)(nil),                     // 31: calaba.v1.ExternalEvent
-	(*ExternalEventsResponse)(nil),            // 32: calaba.v1.ExternalEventsResponse
-	(*DeleteExternalEventRequest)(nil),        // 33: calaba.v1.DeleteExternalEventRequest
-	(*RespondExternalEventRequest)(nil),       // 34: calaba.v1.RespondExternalEventRequest
-	(*CalendarEventComment)(nil),              // 35: calaba.v1.CalendarEventComment
-	(*ListCalendarEventCommentsResponse)(nil), // 36: calaba.v1.ListCalendarEventCommentsResponse
-	(*CalendarEventCommentRequest)(nil),       // 37: calaba.v1.CalendarEventCommentRequest
-	(*CalendarEventCommentResponse)(nil),      // 38: calaba.v1.CalendarEventCommentResponse
-	(*CalendarEventCreate)(nil),               // 39: calaba.v1.CalendarEventCreate
-	(*CalendarEventUpdate)(nil),               // 40: calaba.v1.CalendarEventUpdate
-	(*CalendarEventDelete)(nil),               // 41: calaba.v1.CalendarEventDelete
-	(*CalendarEventRsvp)(nil),                 // 42: calaba.v1.CalendarEventRsvp
-	(*CalendarEventReminder)(nil),             // 43: calaba.v1.CalendarEventReminder
-	(*RoomEventActive)(nil),                   // 44: calaba.v1.RoomEventActive
-	(*RoomEventEnded)(nil),                    // 45: calaba.v1.RoomEventEnded
-	(*CalendarEventCommentUpsert)(nil),        // 46: calaba.v1.CalendarEventCommentUpsert
-	(*CalendarEventCommentDelete)(nil),        // 47: calaba.v1.CalendarEventCommentDelete
-	(*CalendarSubscription)(nil),              // 48: calaba.v1.CalendarSubscription
-	(*CalendarWidgetGrant)(nil),               // 49: calaba.v1.CalendarWidgetGrant
-	(*CalendarWidgetEvent)(nil),               // 50: calaba.v1.CalendarWidgetEvent
-	(*CalendarWidgetAgenda)(nil),              // 51: calaba.v1.CalendarWidgetAgenda
-	(*timestamppb.Timestamp)(nil),             // 52: google.protobuf.Timestamp
-	(*WorkHours)(nil),                         // 53: calaba.v1.WorkHours
+	(*CalendarEventsByUidResponse)(nil),       // 16: calaba.v1.CalendarEventsByUidResponse
+	(*EventRsvpTokenRequest)(nil),             // 17: calaba.v1.EventRsvpTokenRequest
+	(*EventRsvpTokenResponse)(nil),            // 18: calaba.v1.EventRsvpTokenResponse
+	(*BusyInterval)(nil),                      // 19: calaba.v1.BusyInterval
+	(*FreeBusyUser)(nil),                      // 20: calaba.v1.FreeBusyUser
+	(*FreeBusyResponse)(nil),                  // 21: calaba.v1.FreeBusyResponse
+	(*SuggestSlotsRequest)(nil),               // 22: calaba.v1.SuggestSlotsRequest
+	(*Slot)(nil),                              // 23: calaba.v1.Slot
+	(*SuggestSlotsResponse)(nil),              // 24: calaba.v1.SuggestSlotsResponse
+	(*CalDavCalendar)(nil),                    // 25: calaba.v1.CalDavCalendar
+	(*CalDavAccount)(nil),                     // 26: calaba.v1.CalDavAccount
+	(*SetCalDavShareRequest)(nil),             // 27: calaba.v1.SetCalDavShareRequest
+	(*CalDavAccountResponse)(nil),             // 28: calaba.v1.CalDavAccountResponse
+	(*ConnectCalDavRequest)(nil),              // 29: calaba.v1.ConnectCalDavRequest
+	(*UpdateCalDavRequest)(nil),               // 30: calaba.v1.UpdateCalDavRequest
+	(*ExternalAttendee)(nil),                  // 31: calaba.v1.ExternalAttendee
+	(*ExternalEvent)(nil),                     // 32: calaba.v1.ExternalEvent
+	(*ExternalEventsResponse)(nil),            // 33: calaba.v1.ExternalEventsResponse
+	(*DeleteExternalEventRequest)(nil),        // 34: calaba.v1.DeleteExternalEventRequest
+	(*RespondExternalEventRequest)(nil),       // 35: calaba.v1.RespondExternalEventRequest
+	(*CalendarEventComment)(nil),              // 36: calaba.v1.CalendarEventComment
+	(*ListCalendarEventCommentsResponse)(nil), // 37: calaba.v1.ListCalendarEventCommentsResponse
+	(*CalendarEventCommentRequest)(nil),       // 38: calaba.v1.CalendarEventCommentRequest
+	(*CalendarEventCommentResponse)(nil),      // 39: calaba.v1.CalendarEventCommentResponse
+	(*CalendarEventCreate)(nil),               // 40: calaba.v1.CalendarEventCreate
+	(*CalendarEventUpdate)(nil),               // 41: calaba.v1.CalendarEventUpdate
+	(*CalendarEventDelete)(nil),               // 42: calaba.v1.CalendarEventDelete
+	(*CalendarEventRsvp)(nil),                 // 43: calaba.v1.CalendarEventRsvp
+	(*CalendarEventReminder)(nil),             // 44: calaba.v1.CalendarEventReminder
+	(*RoomEventActive)(nil),                   // 45: calaba.v1.RoomEventActive
+	(*RoomEventEnded)(nil),                    // 46: calaba.v1.RoomEventEnded
+	(*CalendarEventCommentUpsert)(nil),        // 47: calaba.v1.CalendarEventCommentUpsert
+	(*CalendarEventCommentDelete)(nil),        // 48: calaba.v1.CalendarEventCommentDelete
+	(*CalendarSubscription)(nil),              // 49: calaba.v1.CalendarSubscription
+	(*CalendarWidgetGrant)(nil),               // 50: calaba.v1.CalendarWidgetGrant
+	(*CalendarWidgetEvent)(nil),               // 51: calaba.v1.CalendarWidgetEvent
+	(*CalendarWidgetAgenda)(nil),              // 52: calaba.v1.CalendarWidgetAgenda
+	(*timestamppb.Timestamp)(nil),             // 53: google.protobuf.Timestamp
+	(*WorkHours)(nil),                         // 54: calaba.v1.WorkHours
 }
 var file_calaba_v1_event_proto_depIdxs = []int32{
 	0,  // 0: calaba.v1.CalendarEventAttendee.status:type_name -> calaba.v1.AttendeeStatus
-	52, // 1: calaba.v1.CalendarEventAttendee.responded_at:type_name -> google.protobuf.Timestamp
-	52, // 2: calaba.v1.CalendarEvent.starts_at:type_name -> google.protobuf.Timestamp
-	52, // 3: calaba.v1.CalendarEvent.ends_at:type_name -> google.protobuf.Timestamp
+	53, // 1: calaba.v1.CalendarEventAttendee.responded_at:type_name -> google.protobuf.Timestamp
+	53, // 2: calaba.v1.CalendarEvent.starts_at:type_name -> google.protobuf.Timestamp
+	53, // 3: calaba.v1.CalendarEvent.ends_at:type_name -> google.protobuf.Timestamp
 	1,  // 4: calaba.v1.CalendarEvent.repeat:type_name -> calaba.v1.EventRepeat
-	52, // 5: calaba.v1.CalendarEvent.repeat_until:type_name -> google.protobuf.Timestamp
-	52, // 6: calaba.v1.CalendarEvent.occurrence_at:type_name -> google.protobuf.Timestamp
-	52, // 7: calaba.v1.CalendarEvent.cancelled_at:type_name -> google.protobuf.Timestamp
+	53, // 5: calaba.v1.CalendarEvent.repeat_until:type_name -> google.protobuf.Timestamp
+	53, // 6: calaba.v1.CalendarEvent.occurrence_at:type_name -> google.protobuf.Timestamp
+	53, // 7: calaba.v1.CalendarEvent.cancelled_at:type_name -> google.protobuf.Timestamp
 	0,  // 8: calaba.v1.CalendarEvent.my_status:type_name -> calaba.v1.AttendeeStatus
 	7,  // 9: calaba.v1.CalendarEvent.counts:type_name -> calaba.v1.CalendarEventCounts
 	6,  // 10: calaba.v1.CalendarEvent.attendees:type_name -> calaba.v1.CalendarEventAttendee
-	52, // 11: calaba.v1.CalendarEvent.cancelled_occurrences:type_name -> google.protobuf.Timestamp
-	52, // 12: calaba.v1.CalendarEvent.created_at:type_name -> google.protobuf.Timestamp
-	52, // 13: calaba.v1.CalendarEvent.updated_at:type_name -> google.protobuf.Timestamp
-	52, // 14: calaba.v1.CalendarEvent.recurrence_at:type_name -> google.protobuf.Timestamp
+	53, // 11: calaba.v1.CalendarEvent.cancelled_occurrences:type_name -> google.protobuf.Timestamp
+	53, // 12: calaba.v1.CalendarEvent.created_at:type_name -> google.protobuf.Timestamp
+	53, // 13: calaba.v1.CalendarEvent.updated_at:type_name -> google.protobuf.Timestamp
+	53, // 14: calaba.v1.CalendarEvent.recurrence_at:type_name -> google.protobuf.Timestamp
 	8,  // 15: calaba.v1.ListCalendarEventsResponse.events:type_name -> calaba.v1.CalendarEvent
-	52, // 16: calaba.v1.CreateCalendarEventRequest.starts_at:type_name -> google.protobuf.Timestamp
-	52, // 17: calaba.v1.CreateCalendarEventRequest.ends_at:type_name -> google.protobuf.Timestamp
+	53, // 16: calaba.v1.CreateCalendarEventRequest.starts_at:type_name -> google.protobuf.Timestamp
+	53, // 17: calaba.v1.CreateCalendarEventRequest.ends_at:type_name -> google.protobuf.Timestamp
 	1,  // 18: calaba.v1.CreateCalendarEventRequest.repeat:type_name -> calaba.v1.EventRepeat
-	52, // 19: calaba.v1.CreateCalendarEventRequest.repeat_until:type_name -> google.protobuf.Timestamp
+	53, // 19: calaba.v1.CreateCalendarEventRequest.repeat_until:type_name -> google.protobuf.Timestamp
 	9,  // 20: calaba.v1.CreateCalendarEventRequest.attendees:type_name -> calaba.v1.CalendarEventAttendeeInput
-	52, // 21: calaba.v1.UpdateCalendarEventRequest.starts_at:type_name -> google.protobuf.Timestamp
-	52, // 22: calaba.v1.UpdateCalendarEventRequest.ends_at:type_name -> google.protobuf.Timestamp
+	53, // 21: calaba.v1.UpdateCalendarEventRequest.starts_at:type_name -> google.protobuf.Timestamp
+	53, // 22: calaba.v1.UpdateCalendarEventRequest.ends_at:type_name -> google.protobuf.Timestamp
 	1,  // 23: calaba.v1.UpdateCalendarEventRequest.repeat:type_name -> calaba.v1.EventRepeat
-	52, // 24: calaba.v1.UpdateCalendarEventRequest.repeat_until:type_name -> google.protobuf.Timestamp
+	53, // 24: calaba.v1.UpdateCalendarEventRequest.repeat_until:type_name -> google.protobuf.Timestamp
 	9,  // 25: calaba.v1.UpdateCalendarEventRequest.attendees:type_name -> calaba.v1.CalendarEventAttendeeInput
-	52, // 26: calaba.v1.UpdateCalendarEventRequest.occurrence_at:type_name -> google.protobuf.Timestamp
+	53, // 26: calaba.v1.UpdateCalendarEventRequest.occurrence_at:type_name -> google.protobuf.Timestamp
 	2,  // 27: calaba.v1.UpdateCalendarEventRequest.scope:type_name -> calaba.v1.EventScope
 	8,  // 28: calaba.v1.CalendarEventResponse.event:type_name -> calaba.v1.CalendarEvent
 	0,  // 29: calaba.v1.RsvpCalendarEventRequest.status:type_name -> calaba.v1.AttendeeStatus
 	8,  // 30: calaba.v1.TodayCalendarEventsResponse.events:type_name -> calaba.v1.CalendarEvent
-	52, // 31: calaba.v1.EventRsvpTokenResponse.starts_at:type_name -> google.protobuf.Timestamp
-	52, // 32: calaba.v1.EventRsvpTokenResponse.ends_at:type_name -> google.protobuf.Timestamp
-	0,  // 33: calaba.v1.EventRsvpTokenResponse.status:type_name -> calaba.v1.AttendeeStatus
-	0,  // 34: calaba.v1.EventRsvpTokenResponse.my_status:type_name -> calaba.v1.AttendeeStatus
-	52, // 35: calaba.v1.EventRsvpTokenResponse.guest_from:type_name -> google.protobuf.Timestamp
-	52, // 36: calaba.v1.EventRsvpTokenResponse.guest_until:type_name -> google.protobuf.Timestamp
-	1,  // 37: calaba.v1.EventRsvpTokenResponse.repeat:type_name -> calaba.v1.EventRepeat
-	52, // 38: calaba.v1.EventRsvpTokenResponse.repeat_until:type_name -> google.protobuf.Timestamp
-	52, // 39: calaba.v1.BusyInterval.starts_at:type_name -> google.protobuf.Timestamp
-	52, // 40: calaba.v1.BusyInterval.ends_at:type_name -> google.protobuf.Timestamp
-	3,  // 41: calaba.v1.BusyInterval.kind:type_name -> calaba.v1.BusyKind
-	53, // 42: calaba.v1.FreeBusyUser.work_hours:type_name -> calaba.v1.WorkHours
-	18, // 43: calaba.v1.FreeBusyUser.busy:type_name -> calaba.v1.BusyInterval
-	19, // 44: calaba.v1.FreeBusyResponse.users:type_name -> calaba.v1.FreeBusyUser
-	52, // 45: calaba.v1.SuggestSlotsRequest.from:type_name -> google.protobuf.Timestamp
-	52, // 46: calaba.v1.SuggestSlotsRequest.to:type_name -> google.protobuf.Timestamp
-	52, // 47: calaba.v1.Slot.starts_at:type_name -> google.protobuf.Timestamp
-	52, // 48: calaba.v1.Slot.ends_at:type_name -> google.protobuf.Timestamp
-	22, // 49: calaba.v1.SuggestSlotsResponse.slots:type_name -> calaba.v1.Slot
-	52, // 50: calaba.v1.CalDavAccount.last_sync_at:type_name -> google.protobuf.Timestamp
-	24, // 51: calaba.v1.CalDavAccount.calendars:type_name -> calaba.v1.CalDavCalendar
-	4,  // 52: calaba.v1.CalDavAccount.share_level:type_name -> calaba.v1.CalDavShareLevel
-	4,  // 53: calaba.v1.SetCalDavShareRequest.share_level:type_name -> calaba.v1.CalDavShareLevel
-	25, // 54: calaba.v1.CalDavAccountResponse.account:type_name -> calaba.v1.CalDavAccount
-	0,  // 55: calaba.v1.ExternalAttendee.status:type_name -> calaba.v1.AttendeeStatus
-	52, // 56: calaba.v1.ExternalEvent.starts_at:type_name -> google.protobuf.Timestamp
-	52, // 57: calaba.v1.ExternalEvent.ends_at:type_name -> google.protobuf.Timestamp
-	30, // 58: calaba.v1.ExternalEvent.attendees:type_name -> calaba.v1.ExternalAttendee
-	0,  // 59: calaba.v1.ExternalEvent.my_status:type_name -> calaba.v1.AttendeeStatus
-	31, // 60: calaba.v1.ExternalEventsResponse.events:type_name -> calaba.v1.ExternalEvent
-	52, // 61: calaba.v1.DeleteExternalEventRequest.start:type_name -> google.protobuf.Timestamp
-	5,  // 62: calaba.v1.DeleteExternalEventRequest.scope:type_name -> calaba.v1.ExternalDeleteScope
-	52, // 63: calaba.v1.RespondExternalEventRequest.start:type_name -> google.protobuf.Timestamp
-	0,  // 64: calaba.v1.RespondExternalEventRequest.status:type_name -> calaba.v1.AttendeeStatus
-	52, // 65: calaba.v1.CalendarEventComment.created_at:type_name -> google.protobuf.Timestamp
-	52, // 66: calaba.v1.CalendarEventComment.edited_at:type_name -> google.protobuf.Timestamp
-	35, // 67: calaba.v1.ListCalendarEventCommentsResponse.comments:type_name -> calaba.v1.CalendarEventComment
-	35, // 68: calaba.v1.CalendarEventCommentResponse.comment:type_name -> calaba.v1.CalendarEventComment
-	8,  // 69: calaba.v1.CalendarEventCreate.event:type_name -> calaba.v1.CalendarEvent
-	8,  // 70: calaba.v1.CalendarEventUpdate.event:type_name -> calaba.v1.CalendarEvent
-	8,  // 71: calaba.v1.CalendarEventDelete.event:type_name -> calaba.v1.CalendarEvent
-	6,  // 72: calaba.v1.CalendarEventRsvp.attendee:type_name -> calaba.v1.CalendarEventAttendee
-	7,  // 73: calaba.v1.CalendarEventRsvp.counts:type_name -> calaba.v1.CalendarEventCounts
-	8,  // 74: calaba.v1.CalendarEventRsvp.event:type_name -> calaba.v1.CalendarEvent
-	8,  // 75: calaba.v1.CalendarEventReminder.event:type_name -> calaba.v1.CalendarEvent
-	52, // 76: calaba.v1.CalendarEventReminder.occurrence_at:type_name -> google.protobuf.Timestamp
-	31, // 77: calaba.v1.CalendarEventReminder.external_event:type_name -> calaba.v1.ExternalEvent
-	8,  // 78: calaba.v1.RoomEventActive.event:type_name -> calaba.v1.CalendarEvent
-	52, // 79: calaba.v1.RoomEventEnded.occurrence_at:type_name -> google.protobuf.Timestamp
-	35, // 80: calaba.v1.CalendarEventCommentUpsert.comment:type_name -> calaba.v1.CalendarEventComment
-	52, // 81: calaba.v1.CalendarWidgetGrant.expires_at:type_name -> google.protobuf.Timestamp
-	52, // 82: calaba.v1.CalendarWidgetEvent.starts_at:type_name -> google.protobuf.Timestamp
-	52, // 83: calaba.v1.CalendarWidgetEvent.ends_at:type_name -> google.protobuf.Timestamp
-	52, // 84: calaba.v1.CalendarWidgetEvent.occurrence_at:type_name -> google.protobuf.Timestamp
-	52, // 85: calaba.v1.CalendarWidgetAgenda.generated_at:type_name -> google.protobuf.Timestamp
-	52, // 86: calaba.v1.CalendarWidgetAgenda.valid_until:type_name -> google.protobuf.Timestamp
-	52, // 87: calaba.v1.CalendarWidgetAgenda.from:type_name -> google.protobuf.Timestamp
-	52, // 88: calaba.v1.CalendarWidgetAgenda.to:type_name -> google.protobuf.Timestamp
-	50, // 89: calaba.v1.CalendarWidgetAgenda.events:type_name -> calaba.v1.CalendarWidgetEvent
-	52, // 90: calaba.v1.CalendarWidgetAgenda.complete_until:type_name -> google.protobuf.Timestamp
-	91, // [91:91] is the sub-list for method output_type
-	91, // [91:91] is the sub-list for method input_type
-	91, // [91:91] is the sub-list for extension type_name
-	91, // [91:91] is the sub-list for extension extendee
-	0,  // [0:91] is the sub-list for field type_name
+	8,  // 31: calaba.v1.CalendarEventsByUidResponse.events:type_name -> calaba.v1.CalendarEvent
+	53, // 32: calaba.v1.EventRsvpTokenResponse.starts_at:type_name -> google.protobuf.Timestamp
+	53, // 33: calaba.v1.EventRsvpTokenResponse.ends_at:type_name -> google.protobuf.Timestamp
+	0,  // 34: calaba.v1.EventRsvpTokenResponse.status:type_name -> calaba.v1.AttendeeStatus
+	0,  // 35: calaba.v1.EventRsvpTokenResponse.my_status:type_name -> calaba.v1.AttendeeStatus
+	53, // 36: calaba.v1.EventRsvpTokenResponse.guest_from:type_name -> google.protobuf.Timestamp
+	53, // 37: calaba.v1.EventRsvpTokenResponse.guest_until:type_name -> google.protobuf.Timestamp
+	1,  // 38: calaba.v1.EventRsvpTokenResponse.repeat:type_name -> calaba.v1.EventRepeat
+	53, // 39: calaba.v1.EventRsvpTokenResponse.repeat_until:type_name -> google.protobuf.Timestamp
+	53, // 40: calaba.v1.BusyInterval.starts_at:type_name -> google.protobuf.Timestamp
+	53, // 41: calaba.v1.BusyInterval.ends_at:type_name -> google.protobuf.Timestamp
+	3,  // 42: calaba.v1.BusyInterval.kind:type_name -> calaba.v1.BusyKind
+	54, // 43: calaba.v1.FreeBusyUser.work_hours:type_name -> calaba.v1.WorkHours
+	19, // 44: calaba.v1.FreeBusyUser.busy:type_name -> calaba.v1.BusyInterval
+	20, // 45: calaba.v1.FreeBusyResponse.users:type_name -> calaba.v1.FreeBusyUser
+	53, // 46: calaba.v1.SuggestSlotsRequest.from:type_name -> google.protobuf.Timestamp
+	53, // 47: calaba.v1.SuggestSlotsRequest.to:type_name -> google.protobuf.Timestamp
+	53, // 48: calaba.v1.Slot.starts_at:type_name -> google.protobuf.Timestamp
+	53, // 49: calaba.v1.Slot.ends_at:type_name -> google.protobuf.Timestamp
+	23, // 50: calaba.v1.SuggestSlotsResponse.slots:type_name -> calaba.v1.Slot
+	53, // 51: calaba.v1.CalDavAccount.last_sync_at:type_name -> google.protobuf.Timestamp
+	25, // 52: calaba.v1.CalDavAccount.calendars:type_name -> calaba.v1.CalDavCalendar
+	4,  // 53: calaba.v1.CalDavAccount.share_level:type_name -> calaba.v1.CalDavShareLevel
+	4,  // 54: calaba.v1.SetCalDavShareRequest.share_level:type_name -> calaba.v1.CalDavShareLevel
+	26, // 55: calaba.v1.CalDavAccountResponse.account:type_name -> calaba.v1.CalDavAccount
+	0,  // 56: calaba.v1.ExternalAttendee.status:type_name -> calaba.v1.AttendeeStatus
+	53, // 57: calaba.v1.ExternalEvent.starts_at:type_name -> google.protobuf.Timestamp
+	53, // 58: calaba.v1.ExternalEvent.ends_at:type_name -> google.protobuf.Timestamp
+	31, // 59: calaba.v1.ExternalEvent.attendees:type_name -> calaba.v1.ExternalAttendee
+	0,  // 60: calaba.v1.ExternalEvent.my_status:type_name -> calaba.v1.AttendeeStatus
+	32, // 61: calaba.v1.ExternalEventsResponse.events:type_name -> calaba.v1.ExternalEvent
+	53, // 62: calaba.v1.DeleteExternalEventRequest.start:type_name -> google.protobuf.Timestamp
+	5,  // 63: calaba.v1.DeleteExternalEventRequest.scope:type_name -> calaba.v1.ExternalDeleteScope
+	53, // 64: calaba.v1.RespondExternalEventRequest.start:type_name -> google.protobuf.Timestamp
+	0,  // 65: calaba.v1.RespondExternalEventRequest.status:type_name -> calaba.v1.AttendeeStatus
+	53, // 66: calaba.v1.CalendarEventComment.created_at:type_name -> google.protobuf.Timestamp
+	53, // 67: calaba.v1.CalendarEventComment.edited_at:type_name -> google.protobuf.Timestamp
+	36, // 68: calaba.v1.ListCalendarEventCommentsResponse.comments:type_name -> calaba.v1.CalendarEventComment
+	36, // 69: calaba.v1.CalendarEventCommentResponse.comment:type_name -> calaba.v1.CalendarEventComment
+	8,  // 70: calaba.v1.CalendarEventCreate.event:type_name -> calaba.v1.CalendarEvent
+	8,  // 71: calaba.v1.CalendarEventUpdate.event:type_name -> calaba.v1.CalendarEvent
+	8,  // 72: calaba.v1.CalendarEventDelete.event:type_name -> calaba.v1.CalendarEvent
+	6,  // 73: calaba.v1.CalendarEventRsvp.attendee:type_name -> calaba.v1.CalendarEventAttendee
+	7,  // 74: calaba.v1.CalendarEventRsvp.counts:type_name -> calaba.v1.CalendarEventCounts
+	8,  // 75: calaba.v1.CalendarEventRsvp.event:type_name -> calaba.v1.CalendarEvent
+	8,  // 76: calaba.v1.CalendarEventReminder.event:type_name -> calaba.v1.CalendarEvent
+	53, // 77: calaba.v1.CalendarEventReminder.occurrence_at:type_name -> google.protobuf.Timestamp
+	32, // 78: calaba.v1.CalendarEventReminder.external_event:type_name -> calaba.v1.ExternalEvent
+	8,  // 79: calaba.v1.RoomEventActive.event:type_name -> calaba.v1.CalendarEvent
+	53, // 80: calaba.v1.RoomEventEnded.occurrence_at:type_name -> google.protobuf.Timestamp
+	36, // 81: calaba.v1.CalendarEventCommentUpsert.comment:type_name -> calaba.v1.CalendarEventComment
+	53, // 82: calaba.v1.CalendarWidgetGrant.expires_at:type_name -> google.protobuf.Timestamp
+	53, // 83: calaba.v1.CalendarWidgetEvent.starts_at:type_name -> google.protobuf.Timestamp
+	53, // 84: calaba.v1.CalendarWidgetEvent.ends_at:type_name -> google.protobuf.Timestamp
+	53, // 85: calaba.v1.CalendarWidgetEvent.occurrence_at:type_name -> google.protobuf.Timestamp
+	53, // 86: calaba.v1.CalendarWidgetAgenda.generated_at:type_name -> google.protobuf.Timestamp
+	53, // 87: calaba.v1.CalendarWidgetAgenda.valid_until:type_name -> google.protobuf.Timestamp
+	53, // 88: calaba.v1.CalendarWidgetAgenda.from:type_name -> google.protobuf.Timestamp
+	53, // 89: calaba.v1.CalendarWidgetAgenda.to:type_name -> google.protobuf.Timestamp
+	51, // 90: calaba.v1.CalendarWidgetAgenda.events:type_name -> calaba.v1.CalendarWidgetEvent
+	53, // 91: calaba.v1.CalendarWidgetAgenda.complete_until:type_name -> google.protobuf.Timestamp
+	92, // [92:92] is the sub-list for method output_type
+	92, // [92:92] is the sub-list for method input_type
+	92, // [92:92] is the sub-list for extension type_name
+	92, // [92:92] is the sub-list for extension extendee
+	0,  // [0:92] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_event_proto_init() }
@@ -4608,14 +4681,14 @@ func file_calaba_v1_event_proto_init() {
 	}
 	file_calaba_v1_user_proto_init()
 	file_calaba_v1_event_proto_msgTypes[6].OneofWrappers = []any{}
-	file_calaba_v1_event_proto_msgTypes[20].OneofWrappers = []any{}
+	file_calaba_v1_event_proto_msgTypes[21].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_event_proto_rawDesc), len(file_calaba_v1_event_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   46,
+			NumMessages:   47,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

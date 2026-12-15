@@ -123,6 +123,7 @@ message CalendarEvent {
   // UID). The series skips that occurrence. Empty / unset for other meetings.
   string series_id = 28;
   google.protobuf.Timestamp recurrence_at = 29;
+  string ical_uid = 30; // see CreateCalendarEventRequest.ical_uid; empty = a native meeting
 }
 
 // Attendee as sent by the client: a member (user_id) or an external address (email).
@@ -161,6 +162,9 @@ message CreateCalendarEventRequest {
   // organizer needs CREATE_TEMP_ROOMS (403), not a bot. A meeting starting within 1 h gets the
   // room at once (the answer carries room_id; 409 TEMP_ROOM_LIMIT refuses the meeting).
   bool temp_room = 12;
+  // The iCalendar UID of the mail invitation the meeting is made from (CBF-310; ≤ 255 characters,
+  // empty = a native meeting). Only the caller's own lookup GET /api/me/events/by-uid reads it.
+  string ical_uid = 13;
 }
 
 // PATCH /api/events/{id} → CalendarEventResponse. Unset fields are unchanged; `attendees`,
@@ -218,6 +222,14 @@ message RsvpCalendarEventRequest {
 message TodayCalendarEventsResponse {
   uint32 count = 1;
   repeated CalendarEvent events = 2;
+}
+
+// GET /api/me/events/by-uid?uid=<iCalendar UID> — the live meetings (series, not occurrences) with
+// that ical_uid that the caller organizes or attends in workspaces where they are a member (not a
+// guest), earliest created first. Empty uid → 422. Several rows = duplicates made before the
+// check existed. Attendees are not filled in.
+message CalendarEventsByUidResponse {
+  repeated CalendarEvent events = 1;
 }
 
 // External attendee's answer without an account (ADR-0038 «Дополнение»). The invitation mail

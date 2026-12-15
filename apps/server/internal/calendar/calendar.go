@@ -134,6 +134,7 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	mux.Handle("PATCH /api/events/{id}/comments/{comment_id}", wrap(httpx.HandlerFunc(s.updateComment)))
 	mux.Handle("DELETE /api/events/{id}/comments/{comment_id}", wrap(httpx.HandlerFunc(s.deleteComment)))
 	mux.Handle("GET /api/me/events/today", wrap(httpx.HandlerFunc(s.today)))
+	mux.Handle("GET /api/me/events/by-uid", wrap(httpx.HandlerFunc(s.byUID)))
 	mux.Handle("GET /api/workspaces/{id}/freebusy", wrap(httpx.HandlerFunc(s.freeBusy)))
 	mux.Handle("POST /api/workspaces/{id}/freebusy/suggest", wrap(httpx.HandlerFunc(s.suggest)))
 	mux.Handle("GET /api/event-rsvp", httpx.HandlerFunc(s.publicPreview))
@@ -431,6 +432,7 @@ func (b *bundle) proto(occ *Occurrence, v *viewer) *v1.CalendarEvent {
 		HolidayCalendar: b.series.Rule.Holidays,
 		Counts:          b.counts(), CreatedAt: timestamppb.New(e.CreatedAt), UpdatedAt: timestamppb.New(e.UpdatedAt),
 		Sequence: uint32(max(e.Sequence, 0)), //nolint:gosec // non-negative counter
+		IcalUid:  deref(e.IcalUid),
 	}
 	if e.RoomID != nil {
 		out.RoomId = e.RoomID.String()
