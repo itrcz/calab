@@ -6,13 +6,14 @@ import { COLUMN_WIDTH, WHO_MIN, detailPlacement, gridTemplate, journalColumns, j
 import { resultOf } from './timeline';
 
 describe('journalLayout (CBF-314 C2 «Сужение»)', () => {
-  it('the full table from 740, without «Ждал» from 632, the two-line row below', () => {
+  it('the full table from 740, without «Ждал» from 628, the two-line row below', () => {
     expect(journalLayout(1100)).toBe('full');
     expect(journalLayout(752)).toBe('full'); // 1440 with the 256 column and the 360 detail
     expect(journalLayout(740)).toBe('full');
     expect(journalLayout(739)).toBe('noWait');
-    expect(journalLayout(632)).toBe('noWait'); // a 960 window with the default 256 column
-    expect(journalLayout(631)).toBe('compact');
+    expect(journalLayout(630)).toBe('noWait'); // a 960 window with the default 256 column
+    expect(journalLayout(628)).toBe('noWait');
+    expect(journalLayout(627)).toBe('compact');
     expect(journalLayout(620)).toBe('compact');
     expect(journalLayout(0)).toBe('compact');
   });
@@ -28,14 +29,15 @@ describe('journalLayout (CBF-314 C2 «Сужение»)', () => {
   it('the fixed columns leave «Кто» its minimum at each threshold (the row has 32 px of padding)', () => {
     const fixed = (l: 'full' | 'noWait'): number => journalColumns(l).reduce((n, c) => n + (c === 'who' ? 0 : COLUMN_WIDTH[c]), 0);
     expect(740 - 32 - fixed('full')).toBeGreaterThanOrEqual(WHO_MIN);
-    expect(632 - 32 - fixed('noWait')).toBeGreaterThanOrEqual(WHO_MIN);
-    expect(gridTemplate('full')).toBe(`28px minmax(${WHO_MIN}px, 1fr) 122px 64px 64px 56px 116px 32px 32px`);
+    expect(628 - 32 - fixed('noWait')).toBeGreaterThanOrEqual(WHO_MIN);
+    expect(gridTemplate('full')).toBe(`28px minmax(${WHO_MIN}px, 1fr) 122px 64px 64px 56px 112px 32px 32px`);
   });
 
-  it('the real windows: rail 72, the column 200–320 (default 256), the detail column 360 from 1200', () => {
-    const centre = (win: number, column: number, detail = 0): number => win - 72 - column - detail;
+  it('the real windows: rail 72, the column 200–320 (default 256), each with its 1 px line; the detail column 360 from 1200', () => {
+    const centre = (win: number, column: number, detail = 0): number => win - 72 - 1 - column - 1 - detail;
     expect(journalLayout(centre(960, 256))).toBe('noWait'); // the default window: a table
     expect(journalLayout(centre(960, 200))).toBe('noWait');
+    expect(journalLayout(centre(960, 258))).toBe('noWait');
     expect(journalLayout(centre(960, 264))).toBe('compact'); // a wider column: the two-line row, not a clipped table
     expect(journalLayout(centre(960, 320))).toBe('compact'); // never a clipped table
     expect(journalLayout(centre(1440, 256, 360))).toBe('full');

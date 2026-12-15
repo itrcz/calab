@@ -21,11 +21,12 @@ export type JournalLayout = 'full' | 'noWait' | 'compact';
  */
 export const JOURNAL_FULL_MIN = 740;
 /**
- * The centre's width from which the journal is a table (narrower — the two-line row). 632, not the
- * plan's 640: a 960 window with the default 256 px column leaves the centre 632 px — the table there
- * (R2 had 620; the ▶ column of R6 took 12 of it and the employee's column the rest).
+ * The centre's width from which the journal is a table (narrower — the two-line row). 628, not the
+ * plan's 640: a 960 window with the default 256 px column leaves the list 630 px (the rail 72 and
+ * the column 256, each with its 1 px line) — the table there, 2 px to spare (R2 had 620; the ▶
+ * column of R6 took 32 of it from «Итог» and «Кто»).
  */
-export const JOURNAL_TABLE_MIN = 632;
+export const JOURNAL_TABLE_MIN = 628;
 /** The bar's width under which the search pill folds into its icon (the chips keep their room). */
 export const JOURNAL_BAR_SEARCH_MIN = 820;
 /**
@@ -45,8 +46,8 @@ export const detailPlacement = (windowWidth: number): 'column' | 'replace' => (w
 
 /**
  * Widths in px, the cells' own padding included (the grid has no gaps: the header and the rows share
- * it exactly); «who» is flexible. 150 and the employee 122 (the plan: 180 and 150): at the 632
- * threshold — a 960 window — the rest leaves «who» exactly 150 px, at 740 (the full table) 194.
+ * it exactly); «who» is flexible. 150 and the employee 122 (the plan: 180 and 150): at the 628
+ * threshold — a 960 window — the rest leaves «who» exactly 150 px, at 740 (the full table) 198.
  */
 export const COLUMN_WIDTH: Readonly<Record<Exclude<JournalColumn, 'who'>, number>> = {
   dir: 28,
@@ -54,7 +55,7 @@ export const COLUMN_WIDTH: Readonly<Record<Exclude<JournalColumn, 'who'>, number
   when: 64,
   wait: 64, // 52 of figures + pr-3, so «Ждал» does not run into «Разговор»
   talk: 56,
-  result: 116,
+  result: 112,
   rec: 32,
   call: 32,
 };

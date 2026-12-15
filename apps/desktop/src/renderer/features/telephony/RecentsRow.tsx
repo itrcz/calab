@@ -33,7 +33,7 @@ import { asEnum } from '../../lib/enums';
  * journalColumns (the header and every row share it, so the columns line up): ↙ / ↗ / the red
  * missed glyph · «Кто» (the name, a missed call in red, «· компания») · «Сотрудник» (who answered
  * or called, else where it rang) · «Когда» · «Ждал» · «Разговор» · «Итог» · ▶ of a recording I may
- * play (has_recording, R6) · the green handset, always visible. Under 632 px of the centre — the
+ * play (has_recording, R6) · the green handset, always visible. Under 628 px of the centre — the
  * two-line row of 52 px. A click opens the detail; ↑/↓ move the keyboard cursor (Recents). Phone —
  * 64 px: the party's circle with the direction badge, the name and the time with ⓘ on the first
  * line, the result first on the second («Пропущен · ждал 1:15», «Принят · Борис Петров · 6:24 ▶»,
@@ -134,7 +134,7 @@ function TableRow({ e, ws, name, company, layout }: { e: SipJournalEntry; ws: st
   );
 }
 
-/** Under 632 px of the centre: «Кто» over «Итог · Сотрудник», on the right «Разговор», «Когда», the handset. */
+/** Under 628 px of the centre: «Кто» over «Итог · Сотрудник», on the right «Разговор», «Когда», the handset. */
 function CompactRow({ e, ws, name, company }: { e: SipJournalEntry; ws: string; name: string; company: string }): ReactNode {
   const id = e.call?.id ?? '';
   const { selected, cursor } = useRowState(id);
