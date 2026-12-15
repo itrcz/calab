@@ -5852,6 +5852,21 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('task-files-jump')).toContainText('3');
   // axe off (02.12): pre-existing label-content-name-mismatch in the shell / comments (09-ui-backlog).
   await checkpoint(shot, 'boards-task', { axe: false });
+  // CBF-313: a click on the key in the breadcrumbs opens a field in place (no copying); an unknown
+  // key shows «Задача не найдена» beside it and stays; Esc gives the key back.
+  const keyBtn = panel.getByTestId('panel-key');
+  await keyBtn.click();
+  const keyField = panel.getByTestId('panel-key-input');
+  await expect(keyField).toBeFocused();
+  await expect(keyField).toHaveValue('CAL-3');
+  await checkpoint(shot, 'boards-task-key-jump-edit', { axe: false });
+  await keyField.fill('nope-404');
+  await keyField.press('Enter');
+  await expect(panel.getByTestId('panel-key-error')).toHaveText('Задача не найдена');
+  await checkpoint(shot, 'boards-task-key-jump-error', { axe: false });
+  await keyField.press('Escape');
+  await expect(keyBtn).toBeFocused();
+  await expect(keyBtn).toHaveText('CAL-3');
   // CBF-300: the description's markdown — headings, lists, checkboxes, a table, a quote and code
   // blocks render as the document they are (the typography pass, both themes via the projects).
   const desc = panel.getByTestId('task-description');

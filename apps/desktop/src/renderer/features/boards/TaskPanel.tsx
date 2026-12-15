@@ -103,6 +103,7 @@ import { AttachmentImg } from '../../components/AttachmentImg';
 import { THUMB_LARGE, thumbWidthPath } from '../../lib/thumbs';
 import { openAttachment } from '../../services/files';
 import { TaskDates } from './TaskDates';
+import { TaskKeyJump } from './TaskKeyJump';
 import { Checklists } from './Checklists';
 import { MilestoneDiamond, TaskMilestones } from './TaskMilestones';
 import { TaskHistory } from './TaskHistory';
@@ -244,16 +245,14 @@ function PanelHeader({ task, boardName, perms, scoped, onClose }: { task: Task; 
         </>
       ) : null}
       <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden />
-      <button type="button" onClick={() => copyTaskLink(task.key)} className="shrink-0 rounded-[var(--radius-icon)] px-1 text-caption font-medium tabular-nums text-fg hover:bg-hover mobile:tap-h" title={t('boards.copyLink')} data-testid="panel-key">
-        {task.key}
-      </button>
+      <TaskKeyJump taskKey={task.key} workspaceId={task.workspaceId} className="shrink-0 rounded-[var(--radius-icon)] px-1 text-caption font-medium tabular-nums text-fg hover:bg-hover mobile:tap-h" />
       <span className="flex-1" />
       <FilesJump task={task} />
       <IconButton label={subscribed ? t('boards.unsubscribe') : t('boards.subscribe')} active={subscribed} onClick={() => void setSubscription(task.id, subscribed)} className={cx(subscribed && 'mobile:bg-transparent mobile:text-accent-text')} data-testid="panel-subscribe">
         {/* phone: the state is the icon (filled accent bell), not a grey plate */}
         {subscribed ? <Bell className="size-4 mobile:size-5 mobile:fill-current" aria-hidden /> : <BellOff className="size-4 mobile:size-5" aria-hidden />}
       </IconButton>
-      {/* Phone: no room next to «📎 N» — the key itself copies the link there. */}
+      {/* Phone: no room next to «📎 N»; the link is copied from ⋯. */}
       <IconButton label={t('boards.copyLink')} onClick={() => copyTaskLink(task.key)} className="mobile:hidden">
         <Link2 className="size-4" aria-hidden />
       </IconButton>

@@ -429,6 +429,8 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.assignMe': 'Asignarme',
   'boards.copyKey': 'Copiar clave',
   'boards.copyLink': 'Copiar enlace',
+  'boards.keyJump.label': 'Clave de tarea o cola',
+  'boards.keyJump.notFound': 'Tarea no encontrada',
   'boards.f.board': 'Tablero',
   'boards.taskPos': 'Tarea {n} de {total}',
   'boards.nextTask': 'Tarea siguiente',

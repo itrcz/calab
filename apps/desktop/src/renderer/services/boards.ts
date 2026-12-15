@@ -55,6 +55,8 @@ import { ApiError } from '../lib/api/client';
 import { api } from '../lib/api/endpoints';
 import { approvedCount, blockedStatusIds, quorumOf, rejecters, statusPick } from '../lib/boards/approvals';
 import { planMissing, type PlanField } from '../lib/boards/plan';
+import { boardVisible } from '../lib/boards/access';
+import { parseKeyJump } from '../lib/boards/keyJump';
 import { MAX_BOARD_TASKS } from '../lib/plan';
 import { fmt } from '../lib/format';
 import { confirmAction } from '../components/Confirm';
@@ -885,6 +887,32 @@ function takePendingLink(): void {
       holdBoardsAddress(false);
     }
   })();
+}
+
+/**
+ * The breadcrumb's key field (CBF-313): «CBF-312» opens that task, a bare queue key («DEV») opens
+ * the queue among the boards I see in `workspaceId`. False when there is nothing to open: no such
+ * key, or no access (the server answers the same, so does this).
+ */
+export async function jumpToKey(workspaceId: string, input: string): Promise<boolean> {
+  const j = parseKeyJump(input);
+  if (!j) return false;
+  if (j.kind === 'queue') {
+    const b = Object.values(useBoards.getState().boards).find((x) => x.workspaceId === workspaceId && x.key === j.prefix && boardVisible(x));
+    if (!b) return false;
+    openBoard(b.workspaceId, b.id);
+    return true;
+  }
+  try {
+    const r = await boardsApi.tasks.byKey(j.key);
+    applyTaskResponse(r, true);
+    if (!r.task) return false;
+    openTaskAnywhere(r.task);
+    return true;
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status >= 500) log.warn('task key jump failed', e);
+    return false;
+  }
 }
 
 // ------------------------------------------------------------------ task mutations

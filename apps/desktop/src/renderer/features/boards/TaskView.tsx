@@ -23,6 +23,7 @@ import { MemberAvatar } from './menus';
 import { hasBit, mayEditTask, CREATE_TASKS, MANAGE_BOARD } from './model';
 import { Activity, ArchivedBanner, CommentBox, DescriptionEditor, FilesJump, Prop, SubtaskOfLine, TaskFiles, Properties, Relations, Subtasks, TaskMoreMenu, TitleEditor, lacksFiles, useMoveTargets, useRefetchLostFiles, valueBtn } from './TaskPanel';
 import { TaskDates } from './TaskDates';
+import { TaskKeyJump } from './TaskKeyJump';
 import { TaskMilestones } from './TaskMilestones';
 import { boardOrder, keepOrder, positionOf, stepTask, taskNav } from './taskOrder';
 import { useDisabledFeatures, useMatchCtx, useViewKind } from './useBoardView';
@@ -213,9 +214,7 @@ const TaskBar = memo(function TaskBar({ task, boardId, workspaceId, order }: { t
         </>
       ) : null}
       <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden />
-      <button type="button" onClick={() => copyTaskLink(task.key)} className={cx(crumb, 'font-medium tabular-nums text-fg')} title={t('boards.copyLink')} data-testid="panel-key">
-        {task.key}
-      </button>
+      <TaskKeyJump taskKey={task.key} workspaceId={workspaceId} className={cx(crumb, 'font-medium tabular-nums text-fg')} />
       {/* The long search path takes the room; the title is right below in the card anyway. */}
       {searchFrom ? null : (
         <span className="min-w-0 shrink-[3] truncate px-1 text-control text-muted" data-testid="panel-title">

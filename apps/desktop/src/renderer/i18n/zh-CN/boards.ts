@@ -429,6 +429,8 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.assignMe': '指派给我',
   'boards.copyKey': '复制标识',
   'boards.copyLink': '复制链接',
+  'boards.keyJump.label': '任务或队列键',
+  'boards.keyJump.notFound': '未找到任务',
   'boards.f.board': '看板',
   'boards.taskPos': '第 {n} 个，共 {total} 个',
   'boards.nextTask': '下一个任务',

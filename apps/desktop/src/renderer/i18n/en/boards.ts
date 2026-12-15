@@ -429,6 +429,8 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.assignMe': 'Assign to me',
   'boards.copyKey': 'Copy key',
   'boards.copyLink': 'Copy link',
+  'boards.keyJump.label': 'Task or queue key',
+  'boards.keyJump.notFound': 'Task not found',
   'boards.f.board': 'Board',
   'boards.taskPos': 'Task {n} of {total}',
   'boards.nextTask': 'Next task',

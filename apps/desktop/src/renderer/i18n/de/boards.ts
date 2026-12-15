@@ -429,6 +429,8 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.assignMe': 'Mir zuweisen',
   'boards.copyKey': 'Schlüssel kopieren',
   'boards.copyLink': 'Link kopieren',
+  'boards.keyJump.label': 'Aufgaben- oder Warteschlangen-Schlüssel',
+  'boards.keyJump.notFound': 'Aufgabe nicht gefunden',
   'boards.f.board': 'Board',
   'boards.taskPos': 'Aufgabe {n} von {total}',
   'boards.nextTask': 'Nächste Aufgabe',

@@ -434,6 +434,8 @@ export const ruBoards = {
   'boards.assignMe': 'Назначить на меня',
   'boards.copyKey': 'Копировать ключ',
   'boards.copyLink': 'Копировать ссылку',
+  'boards.keyJump.label': 'Ключ задачи или очереди',
+  'boards.keyJump.notFound': 'Задача не найдена',
   'boards.f.board': 'Доска',
   'boards.taskPos': 'Задача {n} из {total}',
   'boards.nextTask': 'Следующая задача',
