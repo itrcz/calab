@@ -455,8 +455,9 @@ export type CreateCalendarEventRequest = Message<"calaba.v1.CreateCalendarEventR
   tempRoom: boolean;
 
   /**
-   * The iCalendar UID of the mail invitation the meeting is made from (CBF-310; ≤ 255 characters,
-   * empty = a native meeting). Only the caller's own lookup GET /api/me/events/by-uid reads it.
+   * The iCalendar UID of the mail invitation the meeting is made from (CBF-310; ≤ 255 bytes, no
+   * control characters, else 422; empty = a native meeting). Not unique: anyone may store any UID,
+   * so it only answers the caller's own lookup GET /api/me/events/by-uid and grants nothing.
    *
    * @generated from field: string ical_uid = 13;
    */
@@ -650,9 +651,9 @@ export const TodayCalendarEventsResponseSchema: GenMessage<TodayCalendarEventsRe
 
 /**
  * GET /api/me/events/by-uid?uid=<iCalendar UID> — the live meetings (series, not occurrences) with
- * that ical_uid that the caller organizes or attends in workspaces where they are a member (not a
- * guest), earliest created first. Empty uid → 422. Several rows = duplicates made before the
- * check existed. Attendees are not filled in.
+ * that ical_uid that the caller organizes or attends (not declined) in workspaces where they are a
+ * member (not a guest): the caller's own first, then earliest created; at most 20. Empty uid →
+ * 422. Several rows = duplicates made before the check existed. Attendees are not filled in.
  *
  * @generated from message calaba.v1.CalendarEventsByUidResponse
  */

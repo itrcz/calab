@@ -45,14 +45,16 @@ WHERE e.cancelled_at IS NULL
 ORDER BY e.starts_at, e.id;
 
 -- name: ListUserEventsByICalUID :many
--- Live series the user organizes or attends in workspaces where they are a member (not a guest)
--- with this iCalendar UID (CBF-310; overrides are one-off rows without it).
+-- Live series the user organizes or attends (not declined) in workspaces where they are a member
+-- (not a guest) with this iCalendar UID (CBF-310; overrides are one-off rows without it). The
+-- user's own meetings come first: a colleague's meeting with the same UID never hides them.
 SELECT e.* FROM events e
 JOIN workspace_members m ON m.workspace_id = e.workspace_id AND m.user_id = sqlc.arg('user_id') AND m.role <> 'guest'
 WHERE e.ical_uid = sqlc.arg('ical_uid') AND e.cancelled_at IS NULL
   AND (e.organizer_id = sqlc.arg('user_id')
-       OR EXISTS (SELECT 1 FROM event_attendees a WHERE a.event_id = e.id AND a.user_id = sqlc.arg('user_id')))
-ORDER BY e.created_at, e.id;
+       OR EXISTS (SELECT 1 FROM event_attendees a WHERE a.event_id = e.id AND a.user_id = sqlc.arg('user_id') AND a.status <> 'declined'))
+ORDER BY (e.organizer_id = sqlc.arg('user_id')) DESC, e.created_at, e.id
+LIMIT 20;
 
 -- name: ListWidgetEvents :many
 -- Live events the user organizes or attends in workspaces where they are a member (not a

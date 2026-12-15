@@ -936,8 +936,9 @@ type CreateCalendarEventRequest struct {
 	// organizer needs CREATE_TEMP_ROOMS (403), not a bot. A meeting starting within 1 h gets the
 	// room at once (the answer carries room_id; 409 TEMP_ROOM_LIMIT refuses the meeting).
 	TempRoom bool `protobuf:"varint,12,opt,name=temp_room,json=tempRoom,proto3" json:"temp_room,omitempty"`
-	// The iCalendar UID of the mail invitation the meeting is made from (CBF-310; ≤ 255 characters,
-	// empty = a native meeting). Only the caller's own lookup GET /api/me/events/by-uid reads it.
+	// The iCalendar UID of the mail invitation the meeting is made from (CBF-310; ≤ 255 bytes, no
+	// control characters, else 422; empty = a native meeting). Not unique: anyone may store any UID,
+	// so it only answers the caller's own lookup GET /api/me/events/by-uid and grants nothing.
 	IcalUid       string `protobuf:"bytes,13,opt,name=ical_uid,json=icalUid,proto3" json:"ical_uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1388,9 +1389,9 @@ func (x *TodayCalendarEventsResponse) GetEvents() []*CalendarEvent {
 }
 
 // GET /api/me/events/by-uid?uid=<iCalendar UID> — the live meetings (series, not occurrences) with
-// that ical_uid that the caller organizes or attends in workspaces where they are a member (not a
-// guest), earliest created first. Empty uid → 422. Several rows = duplicates made before the
-// check existed. Attendees are not filled in.
+// that ical_uid that the caller organizes or attends (not declined) in workspaces where they are a
+// member (not a guest): the caller's own first, then earliest created; at most 20. Empty uid →
+// 422. Several rows = duplicates made before the check existed. Attendees are not filled in.
 type CalendarEventsByUidResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Events        []*CalendarEvent       `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`

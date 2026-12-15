@@ -838,6 +838,30 @@ func TestEventByICalUID(t *testing.T) {
 	if l := byUID(c.bob, uid, 200); len(l) != 1 || l[0].GetId() != ev2.GetId() {
 		t.Fatalf("after cancel: %v", l)
 	}
+	// A colleague's meeting with the same UID (made earlier, bob invited): carol finds hers, bob finds
+	// both with his own first; it cannot be changed by bob, and once he declines it is gone from his list.
+	const shared = "shared-777@example.com"
+	theirs := createEvent(t, c.carol, c.ws.GetId(), &v1.CreateCalendarEventRequest{Title: "Theirs", StartsAt: ts(start), EndsAt: ts(start.Add(time.Hour)),
+		Tz: "UTC", IcalUid: shared, Attendees: []*v1.CalendarEventAttendeeInput{att(c.bob.id, true)}})
+	if l := byUID(c.bob, shared, 200); len(l) != 1 || l[0].GetId() != theirs.GetId() || l[0].GetCanEdit() {
+		t.Fatalf("attendee lookup: %v", l)
+	}
+	if l := byUID(c.gus, shared, 200); len(l) != 0 {
+		t.Fatalf("a guest found the meeting: %v", l)
+	}
+	mine := mk(c.bob, c.ws.GetId(), shared)
+	if l := byUID(c.bob, shared, 200); len(l) != 2 || l[0].GetId() != mine.GetId() {
+		t.Fatalf("own meeting must come first: %v", l)
+	}
+	title := "Hijacked"
+	c.bob.must(403, "PATCH", "/api/events/"+theirs.GetId(), &v1.UpdateCalendarEventRequest{Title: &title}, nil)
+	c.bob.must(200, "PUT", "/api/events/"+theirs.GetId()+"/rsvp", &v1.RsvpCalendarEventRequest{Status: v1.AttendeeStatus_ATTENDEE_STATUS_DECLINED}, nil)
+	if l := byUID(c.bob, shared, 200); len(l) != 1 || l[0].GetId() != mine.GetId() {
+		t.Fatalf("a declined meeting is not in my calendar: %v", l)
+	}
+	if l := byUID(c.carol, shared, 200); len(l) != 1 || l[0].GetId() != theirs.GetId() {
+		t.Fatalf("the other organizer sees only hers: %v", l)
+	}
 	byUID(c.bob, "", 422)
 	byUID(c.bob, strings.Repeat("x", 256), 422)
 	c.bob.must(422, "POST", "/api/workspaces/"+c.ws.GetId()+"/events", &v1.CreateCalendarEventRequest{Title: "x", StartsAt: ts(start), EndsAt: ts(start.Add(time.Hour)), IcalUid: "a\nb"}, nil)

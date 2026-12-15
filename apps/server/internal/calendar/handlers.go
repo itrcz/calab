@@ -325,7 +325,8 @@ func (s *Service) byUID(w http.ResponseWriter, r *http.Request) error {
 		v, ok := viewers[wsID]
 		if !ok {
 			if v, err = viewerOf(ctx, s.db.Q, wsID, id.UserID, id.IsBot); err != nil {
-				if httpx.AsError(err) == nil {
+				// A failed check is an error, never «no such meeting»: the client would add a second copy.
+				if httpx.AsError(err).Status >= http.StatusInternalServerError {
 					return err
 				}
 				v = nil // no access any more (suspended, guest): the meeting is not theirs to see
