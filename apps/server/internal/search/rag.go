@@ -341,7 +341,7 @@ func (s *Service) readRAG(ctx context.Context, req *ragRequest, sc *scope, v con
 		var ra boards.Args
 		rb := v.Bind(ra.Add)
 		rows, err = tx.Query(ctx, "SELECT k.id, "+conversations.RemarkColumns+" FROM crr_chunks k JOIN crr_phrases p ON "+conversations.ChunkRemarks("k", "p")+
-			" WHERE k.id = ANY("+ra.Add(chunkIDs)+"::uuid[]) AND "+rb.Remark("p")+" ORDER BY k.id, p.started_at, p.id", ra.Values()...)
+			" WHERE k.id = ANY("+ra.Add(chunkIDs)+"::uuid[]) AND "+conversations.Spoken("p")+" AND "+rb.Remark("p")+" ORDER BY k.id, p.started_at, p.id", ra.Values()...)
 		if err != nil {
 			return err
 		}

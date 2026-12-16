@@ -166,8 +166,9 @@ func Columns(b *Bound) string {
 	return "c.id, c.workspace_id, c.room_id, c.started_at, c.ended_at, c.speech_ms, c.status, c.has_external, c.summary, c.audio_deleted_at IS NOT NULL, c.participant_ids, " +
 		"hspan.started, hspan.ended, hspan.speech_ms, " +
 		b.Access("c") + ", " +
-		"(SELECT count(*) FROM crr_phrases rp WHERE rp.conversation_id = c.id AND " + b.Remark("rp") + "), " +
-		"ARRAY(SELECT DISTINCT rp.author_user_id FROM crr_phrases rp WHERE rp.conversation_id = c.id AND rp.author_user_id IS NOT NULL AND " + b.Remark("rp") + ")"
+		"(SELECT count(*) FROM crr_phrases rp WHERE rp.conversation_id = c.id AND " + Spoken("rp") + " AND " + b.Remark("rp") + "), " +
+		"ARRAY(SELECT DISTINCT rp.author_user_id FROM crr_phrases rp WHERE rp.conversation_id = c.id AND rp.author_user_id IS NOT NULL AND " +
+		Spoken("rp") + " AND " + b.Remark("rp") + ")"
 }
 
 // Row is a conversation as read with Columns, shown by Proto.
@@ -512,7 +513,7 @@ func (s *Service) getConversation(w http.ResponseWriter, r *http.Request) error 
 		var ra args
 		rb := v.Bind(ra.add)
 		rows, err = tx.Query(ctx, "SELECT "+RemarkColumns+
-			" FROM crr_phrases p WHERE p.conversation_id = "+ra.add(c.ID)+" AND "+rb.Remark("p")+
+			" FROM crr_phrases p WHERE p.conversation_id = "+ra.add(c.ID)+" AND "+Spoken("p")+" AND "+rb.Remark("p")+
 			" ORDER BY p.started_at, p.id LIMIT "+strconv.Itoa(remarksMax), ra.vals...)
 		if err != nil {
 			return err
