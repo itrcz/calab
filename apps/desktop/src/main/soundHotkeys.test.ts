@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron-log/main', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 
-import { applySoundHotkeys, clearSoundHotkeys, onSoundKey, resetSoundKeys } from './soundHotkeys';
+import { applySoundHotkeys, clearSoundHotkeys, onSoundKey, resetSoundKeys, soundHotkeysActive } from './soundHotkeys';
 import { IPC } from '../shared/ipc';
 
 /** A stand-in WebContents: `send` records the pushes. */
@@ -45,10 +45,13 @@ describe('main/soundHotkeys (CBF-317)', () => {
     applySoundHotkeys(wc, []);
     onSoundKey(88, true);
     expect(send).not.toHaveBeenCalled();
+    expect(soundHotkeysActive()).toBe(false); // main/ptt.ts stops the shared hook then
     applySoundHotkeys(wc, entries([88, 'builtin:quack']));
+    expect(soundHotkeysActive()).toBe(true);
     clearSoundHotkeys();
     onSoundKey(88, true);
     expect(send).not.toHaveBeenCalled();
+    expect(soundHotkeysActive()).toBe(false);
   });
 
   it('a destroyed owner is dropped, not crashed on', () => {

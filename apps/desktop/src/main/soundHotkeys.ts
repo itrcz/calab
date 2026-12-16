@@ -30,6 +30,11 @@ export function applySoundHotkeys(owner: WebContents, list: SoundHotkeyEntry[]):
   log.info('[sound-hotkeys] applied', { count: byCode.size });
 }
 
+/** Whether any keyboard codes are watched: main/ptt.ts keeps the shared hook alive only then. */
+export function soundHotkeysActive(): boolean {
+  return byCode.size > 0;
+}
+
 /** A key event from the shared hook (main/ptt.ts onKey, after capture and the PTT gate). */
 export function onSoundKey(code: number, down: boolean): void {
   if (!byCode.has(code)) return;

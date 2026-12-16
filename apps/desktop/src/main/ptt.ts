@@ -7,7 +7,7 @@ import { PttGate } from '../shared/pttGate';
 import { PttCapture, captureWithCapsRemap } from '../shared/pttCapture';
 import { KEY, resolveKeyBinding, type ResolvedKeyBinding } from '../shared/pttKeys';
 import { capsRemapActive, capsRemapSupported, restoreCapsRemapSync, setCapsRemap } from './capsRemap';
-import { applySoundHotkeys, clearSoundHotkeys, onSoundKey, resetSoundKeys } from './soundHotkeys';
+import { applySoundHotkeys, clearSoundHotkeys, onSoundKey, resetSoundKeys, soundHotkeysActive } from './soundHotkeys';
 
 /**
  * Global push-to-talk via uiohook-napi (docs/02-media.md, «Push-to-talk»).
@@ -192,6 +192,28 @@ function ensureHook(): void {
   }
 }
 
+/**
+ * Nothing needs the hook anymore — no PTT key binding, no sound hotkeys, no armed capture — so
+ * it stops: with no bindings the background work is zero (docs/14 energy budget). The lazy
+ * `ensureHook` brings it back the same way it always does.
+ */
+function maybeStopHook(): void {
+  if (!hookRunning || capture.active) return;
+  if (binding && binding.kind !== 'dom') return;
+  if (soundHotkeysActive()) return;
+  log.info('[ptt] hook stopped: no PTT binding, no sound hotkeys');
+  try {
+    uIOhook.stop();
+  } catch {
+    // Ignore: nothing depends on the hook anymore.
+  }
+  uIOhook.removeAllListeners();
+  hookRunning = false;
+  merger.reset(); // a stale merged key state must not survive a stop/start cycle
+  if (hidWatch) clearInterval(hidWatch);
+  hidWatch = null;
+}
+
 // ---- binding ----
 
 function rebuildGate(): void {
@@ -252,11 +274,13 @@ export function resetPttGate(): void {
 /**
  * The soundboard's hotkeys (CBF-317): the renderer sends the list it keeps in its device-local
  * prefs; the codes are matched on the same hook the PTT key uses. The lazy start is kept — with
- * neither a PTT binding nor hotkeys the hook never runs and macOS is never asked for permissions.
+ * neither a PTT binding nor hotkeys the hook never runs and macOS is never asked for permissions;
+ * the last hotkey gone (and no PTT) stops it again.
  */
 export function setSoundHotkeys(owner: WebContents, list: SoundHotkeyEntry[]): void {
   applySoundHotkeys(owner, list);
   if (list.length > 0) ensureHook();
+  else maybeStopHook();
 }
 
 export async function setBinding(owner: WebContents, next: PttBinding | null): Promise<PttStatus> {
@@ -273,6 +297,7 @@ export async function setBinding(owner: WebContents, next: PttBinding | null): P
   resolvedHid = hidState() === 'running';
   rebuildGate();
   await syncRemap();
+  if (!next || next.kind === 'dom') maybeStopHook(); // sound hotkeys may still need the hook
   return pttStatus();
 }
 
