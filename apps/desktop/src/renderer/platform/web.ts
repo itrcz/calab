@@ -29,6 +29,7 @@ import type {
   PttEvent,
   PttStatus,
   RegisterArgs,
+  SoundHotkeyEvent,
 } from '../../shared/ipc';
 import { noSession, verificationOf } from '../../shared/ipc';
 import { PttGate } from '../../shared/pttGate';
@@ -359,6 +360,16 @@ const pttListeners = new Set<(e: PttEvent) => void>();
 let capture: { id: number; resolve: (b: PttBinding) => void; reject: (e: Error) => void } | null = null;
 const MAC = /Mac OS X|Macintosh/.test(navigator.userAgent);
 
+// ---------------------------------------------------------------- sound hotkeys (focused tab only)
+
+/** DOM code → the sound it plays (CBF-317): the browser has no global keys, the tab is the scope. */
+const soundKeys = new Map<string, string>();
+const soundHotkeyListeners = new Set<(ev: SoundHotkeyEvent) => void>();
+
+function emitSoundHotkey(soundId: string): void {
+  for (const cb of soundHotkeyListeners) cb({ soundId });
+}
+
 function pttEmit(talking: boolean, immediate: boolean): void {
   for (const cb of pttListeners) cb({ down: talking, immediate, at: Date.now() });
 }
@@ -397,6 +408,13 @@ window.addEventListener('keydown', (e) => {
   if (binding?.kind === 'dom' && binding.code === e.code && !isTyping(e)) {
     e.preventDefault();
     gate?.input(true);
+    return;
+  }
+  // A sound's key (CBF-317): like the PTT key, only while the tab is focused and no field is.
+  const soundId = soundKeys.get(e.code);
+  if (soundId !== undefined && !e.repeat && !isTyping(e)) {
+    e.preventDefault();
+    emitSoundHotkey(soundId);
   }
 });
 window.addEventListener('keyup', (e) => {
@@ -762,6 +780,19 @@ export function createWebPlatform(): Platform {
       },
       // No global hook in the browser: nothing to diagnose.
       onRawKey: () => () => undefined,
+    },
+    sounds: {
+      setHotkeys: (list) => {
+        soundKeys.clear();
+        for (const e of list) {
+          if (e.kind === 'dom' && typeof e.code === 'string') soundKeys.set(e.code, e.soundId);
+        }
+        return Promise.resolve();
+      },
+      onHotkey: (cb) => {
+        soundHotkeyListeners.add(cb);
+        return () => soundHotkeyListeners.delete(cb);
+      },
     },
     system: {
       openPrivacySettings: async () => { await hostCapabilities.mediaPermissions?.openSettings(); },
