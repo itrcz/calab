@@ -24,11 +24,6 @@ const (
 	// summaryAttempts: a failing LLM call is tried this many times, then the conversation is
 	// failed (its transcript stays).
 	summaryAttempts = 5
-	// maxEmptyDrop: a conversation recognized as silence is dropped only up to this much audio
-	// (all its phrases), unless it has a single author (one open mic and keyboard noise: nobody
-	// to talk to, so no speech to lose). A longer multi-author one is kept, audio and all: a
-	// recognizer that answers empty text for real speech must not delete conversations for good.
-	maxEmptyDrop = 60 * time.Second
 	// maxSummaryInput bounds the transcript sent to the LLM (runes): a 3 h conversation is
 	// cut to its beginning rather than refused by the model's context.
 	maxSummaryInput = 120_000
@@ -109,21 +104,22 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		return err
 	}
 	var lines []line
+	var empties []emptyPhrase
 	words, keep := 0, false
-	authors := map[string]struct{}{}
-	var speech, total int64 // speech: without the phrases recognized as empty (silence the recorder took for speech)
+	var speech int64 // the phrases left: the ones recognized as empty are no speech
 	for _, p := range phrases {
-		total += int64(p.DurationMs)
-		authors[authorKey(p)] = struct{}{}
-		empty := p.Text == nil || strings.TrimSpace(*p.Text) == ""
-		if p.AsrStatus != "done" || !empty {
-			speech += int64(p.DurationMs)
+		if blank(p) {
+			// Left over: its deletion after recognition failed (or an older pod stored it).
+			empties = append(empties, emptyPhrase{id: p.ID, started: p.StartedAt, key: p.BlobKey})
+			continue
 		}
+		speech += int64(p.DurationMs)
 		// The condition of CrrDropEmptyConversation, phrase by phrase: a conversation it would
 		// keep must be assembled here, or it stays in transcribing for good (a skipped phrase
-		// keeps the text of a suspect first answer).
-		keep = keep || (p.AsrStatus != "done" && p.AsrStatus != "skipped") || !empty
-		if p.AsrStatus != "done" || empty {
+		// keeps the text of a suspect first answer; a failed one may well be speech).
+		empty := p.Text == nil || strings.TrimSpace(*p.Text) == ""
+		keep = keep || p.AsrStatus != "skipped" || !empty
+		if p.AsrStatus != "done" {
 			continue
 		}
 		name := unknownLabel
@@ -139,15 +135,14 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		words += len(strings.Fields(text))
 		lines = append(lines, line{at: p.StartedAt, name: name, text: text})
 	}
-	long := time.Duration(total)*time.Millisecond > maxEmptyDrop && len(authors) != 1
-	switch {
-	case !keep && !long:
-		return s.dropEmpty(ctx, c)
-	case !keep:
-		// Too much audio to be silence the recorder took for speech: maybe the recognizer degraded.
-		metricConversations.WithLabelValues("empty_kept").Inc()
-		slog.WarnContext(ctx, "crr: conversation recognized as empty kept (long), check the recognizer", "conversation", c.ID,
-			"workspace", c.WorkspaceID, "room", c.RoomID, "audio_ms", total, "phrases", len(phrases))
+	if !keep { // the purge takes the leftovers' audio with the conversation
+		_, err := s.dropEmpty(ctx, c)
+		return err
+	}
+	if len(empties) > 0 {
+		if _, err := s.deleteEmpty(ctx, empties); err != nil {
+			slog.WarnContext(ctx, "crr: delete empty phrases", "conversation", c.ID, "err", err) // the next assembly or the backfill
+		}
 	}
 	status := "summarizing"
 	if s.Summarize == nil || time.Duration(speech)*time.Millisecond < minSummarySpeech || words < minSummaryWords {
@@ -164,24 +159,13 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 	return err
 }
 
-// authorKey tells the authors of a conversation's phrases apart for the single-author rule of
-// maxEmptyDrop. A phrase without a user (a phone line, a deleted account: author_user_id SET
-// NULL) is told apart by its track: two phone lines or two deleted accounts must not pass as
-// one open mic. A reconnect of such an author then counts as two — the conversation falls back
-// to the 60 s rule, which only keeps more.
-func authorKey(p sqlc.CrrPhrase) string {
-	if p.AuthorUserID != nil {
-		return p.AuthorUserID.String()
-	}
-	return p.AuthorKind + "/" + p.TrackSid
-}
-
-// dropEmpty deletes a recognized conversation in which nobody said a word (ADR-0181, note of
-// 2026-12-09): silence the recorder took for speech must not show up in «Переговоры», in search
-// or for the agents. Like a person's deletion it is marked first (no read sees it from that
-// commit on) and then purged; who saw it open gets the deletion event. A phrase that failed
-// recognition keeps the conversation (its audio may well be speech).
-func (s *Service) dropEmpty(ctx context.Context, c sqlc.CrrConversation) error {
+// dropEmpty deletes a recognized conversation in which nobody said a word (ADR-0181, notes of
+// 2026-12-09 and 2026-12-16): silence the recorder took for speech must not show up in
+// «Переговоры», in search or for the agents. Like a person's deletion it is marked first (no read
+// sees it from that commit on) and then purged; who saw it open gets the deletion event. A phrase
+// that failed recognition keeps the conversation (its audio may well be speech). false: it was
+// kept (a late phrase came, or it has a word).
+func (s *Service) dropEmpty(ctx context.Context, c sqlc.CrrConversation) (bool, error) {
 	full, partial, herr := s.hearers(ctx, c.ID)
 	if herr != nil {
 		slog.WarnContext(ctx, "crr: conversation event audience", "conversation", c.ID, "err", herr)
@@ -195,7 +179,7 @@ func (s *Service) dropEmpty(ctx context.Context, c sqlc.CrrConversation) error {
 		n, err = q.CrrDropEmptyConversation(ctx, c.ID)
 		return err
 	}); err != nil || n == 0 { // n == 0: a late phrase came, the conversation goes through again
-		return err
+		return false, err
 	}
 	metricConversations.WithLabelValues("empty").Inc()
 	// No journal entry (not a person's action): this line is the only trace of the deletion.
@@ -203,7 +187,7 @@ func (s *Service) dropEmpty(ctx context.Context, c sqlc.CrrConversation) error {
 		"started_at", c.StartedAt, "speech_ms", c.SpeechMs)
 	s.NotifyDeleted(ctx, c, append(full, partial...))
 	s.Purge(ctx, []uuid.UUID{c.ID})
-	return nil
+	return true, nil
 }
 
 // names labels the authors of a transcript: the nickname in the workspace, else the display

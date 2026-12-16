@@ -22,6 +22,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/redis/rueidis"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
@@ -542,6 +543,11 @@ func (f *fakeASR) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if r.FormValue("prompt") != "" {
 			text = "Ну это уже другое дело"
 		}
+	case strings.HasPrefix(body, "cough"):
+		text = "Кхе, її" // suspect first; nothing with the prompt
+		if r.FormValue("prompt") != "" {
+			text = ""
+		}
 	case strings.HasPrefix(body, "fail") && n == 1:
 		http.Error(w, "down", http.StatusInternalServerError)
 		return
@@ -685,10 +691,11 @@ func TestRecognitionAndSummary(t *testing.T) {
 	}
 }
 
-// TestEmptyConversation (ADR-0181, note of 2026-12-09): a conversation where every phrase was
-// recognized as empty (silence the recorder took for speech) is deleted with its audio once
-// recognized — it is in no list; empty phrases beside words do not count as its speech; a
-// phrase that failed recognition keeps the conversation.
+// TestEmptyConversation (ADR-0181, notes of 2026-12-09 and 2026-12-16): a phrase recognized as
+// empty (silence the recorder took for speech) is deleted with its audio once its final outcome
+// is stored — a suspect first answer asked again is not final; a conversation left without a
+// word is dropped whatever its length or authors; the empty phrases beside words do not count
+// as its speech; a phrase that failed recognition keeps the conversation.
 func TestEmptyConversation(t *testing.T) {
 	asr := &fakeASR{calls: map[string]int{}}
 	srv := httptest.NewServer(asr)
@@ -698,70 +705,84 @@ func TestEmptyConversation(t *testing.T) {
 	// Agent a1's live leases add up across the tests of the binary (capacity 5 in the later ones).
 	t.Cleanup(func() { e.exec(`DELETE FROM crr_room_leases WHERE room_id = $1`, e.room) })
 	alice := voice.Identity(e.alice, uuid.New())
+	bob := voice.Identity(e.bob, uuid.New())
 	t0 := time.Now().Add(-2 * time.Hour)
 	empty := []Phrase{ // only silence: dropped
 		e.phrase(alice, 1, t0, 20*time.Second, "silence-1"),
 		e.phrase(alice, 1, t0.Add(21*time.Second), 20*time.Second, "silence-2"),
 	}
-	mixed := []Phrase{ // words and silence: kept, the silence is not its speech
+	mixed := []Phrase{ // words and silence: kept, the silence is gone and not its speech
 		e.phrase(alice, 1, t0.Add(40*time.Minute), 20*time.Second, "silence-3"),
 		e.phrase(alice, 1, t0.Add(40*time.Minute+21*time.Second), 4*time.Second, "привет всем"),
+		e.phrase(bob, 1, t0.Add(40*time.Minute+26*time.Second), 2*time.Second, "cough-1"),
 	}
 	unknown := []Phrase{ // silence and a phrase the recognizer refused: kept
 		e.phrase(alice, 1, t0.Add(80*time.Minute), 20*time.Second, "silence-4"),
 		e.phrase(alice, 1, t0.Add(80*time.Minute+21*time.Second), 3*time.Second, "bad-file"),
 	}
-	bob := voice.Identity(e.bob, uuid.New())
-	long := []Phrase{ // only empty text, two authors, over maxEmptyDrop of audio (a degraded recognizer?): kept
+	long := []Phrase{ // only empty text, two authors, over a minute of audio: dropped too
 		e.phrase(alice, 1, t0.Add(-40*time.Minute), 25*time.Second, "silence-5"),
 		e.phrase(bob, 1, t0.Add(-40*time.Minute+26*time.Second), 25*time.Second, "silence-6"),
 		e.phrase(alice, 1, t0.Add(-40*time.Minute+52*time.Second), 11*time.Second, "silence-7"),
 	}
-	solo := []Phrase{ // one author's open mic: dropped at any length
-		e.phrase(alice, 1, t0.Add(-120*time.Minute), 25*time.Second, "silence-8"),
-		e.phrase(alice, 1, t0.Add(-120*time.Minute+26*time.Second), 25*time.Second, "silence-9"),
-		e.phrase(alice, 1, t0.Add(-120*time.Minute+52*time.Second), 11*time.Second, "silence-10"),
-	}
-	all := append(append(append(append(append([]Phrase{}, empty...), mixed...), unknown...), long...), solo...)
+	all := append(append(append(append([]Phrase{}, empty...), mixed...), unknown...), long...)
 	for _, p := range all {
 		if _, err := e.s.Intake(e.ctx, p); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if n := len(e.conversations()); n != 5 {
-		t.Fatalf("conversations: %d, want 5", n)
+	if n := len(e.conversations()); n != 4 {
+		t.Fatalf("conversations: %d, want 4", n)
 	}
 	used := e.count(`SELECT storage_used_bytes FROM workspaces WHERE id = $1`, e.ws)
-	for i := 0; i < 20 && e.count(`SELECT count(*) FROM crr_phrases WHERE room_id = $1 AND asr_status IN ('pending', 'leased')`, e.room) > 0; i++ {
+	emptyBefore := counter(t, "calaba_crr_recognized_phrases_total", e.ws.String(), "empty")
+	// The cough's suspect first answer is not final — it stays, audio and all, for the second ask.
+	for i := 0; i < 20 && e.count(`SELECT count(*) FROM crr_phrases WHERE id = $1 AND asr_attempts > 0`, mixed[2].ID) == 0; i++ {
 		if _, err := e.s.RecognizeDue(e.ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if n := e.count(`SELECT count(*) FROM crr_phrases WHERE id = $1 AND asr_status = 'pending' AND asr_suspect AND blob_key IS NOT NULL`, mixed[2].ID); n != 1 {
+		t.Fatal("a suspect first answer is not final: the phrase must stay for the second ask")
+	}
+	for i := 0; i < 20 && e.count(`SELECT count(*) FROM crr_phrases WHERE room_id = $1 AND asr_status IN ('pending', 'leased')`, e.room) > 0; i++ {
+		e.exec(`UPDATE crr_phrases SET asr_next_at = now() WHERE asr_status = 'pending'`)
+		if _, err := e.s.RecognizeDue(e.ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Recognized as empty: rows and objects gone right after recognition, the quota back.
+	var gone []uuid.UUID
+	freed := 0
+	for _, p := range all {
+		if strings.HasPrefix(string(p.Audio), "OggSsilence") || strings.HasPrefix(string(p.Audio), "OggScough") {
+			gone = append(gone, p.ID)
+			freed += len(p.Audio)
+		}
+	}
+	if n := e.count(`SELECT count(*) FROM crr_phrases WHERE id = ANY($1)`, gone); n != 0 {
+		t.Fatalf("phrases recognized as empty stay: %d", n)
+	}
+	if n := e.store.Len(); n != 2 {
+		t.Fatalf("objects in the store: %d, want 2 (the words and the refused phrase)", n)
+	}
+	if got, want := e.count(`SELECT storage_used_bytes FROM workspaces WHERE id = $1`, e.ws), used-freed; got != want {
+		t.Fatalf("storage used %d, want %d (the empty phrases' audio is given back)", got, want)
+	}
+	if got := counter(t, "calaba_crr_recognized_phrases_total", e.ws.String(), "empty") - emptyBefore; got != float64(len(gone)) {
+		t.Fatalf("empty phrases counted: %v, want %d", got, len(gone))
+	}
+
 	e.exec(`UPDATE crr_conversations SET last_speech_at = now() - interval '11 minutes' WHERE room_id = $1 AND status = 'open'`, e.room)
 	e.s.Sweep(e.ctx)
 	e.s.Transcripts(e.ctx)
 
 	cs := e.conversations()
-	if len(cs) != 3 {
-		t.Fatalf("conversations after recognition: %d, want 3 (the short and the single-author long empty ones dropped)", len(cs))
+	if len(cs) != 2 {
+		t.Fatalf("conversations after recognition: %d, want 2 (the empty ones dropped, short or long)", len(cs))
 	}
-	if l := cs[0]; l.TranscriptText == nil || *l.TranscriptText != "" || l.SpeechMs != 0 {
-		t.Fatalf("long empty: speech %d ms, status %s, transcript %q", l.SpeechMs, l.Status, *l.TranscriptText)
-	}
-	cs = cs[1:]
-	for _, c := range cs {
-		if c.DeletedAt != nil || c.Status != "done" {
-			t.Fatalf("a kept conversation: status %s deleted %v", c.Status, c.DeletedAt)
-		}
-	}
-	if n := e.count(`SELECT count(*) FROM crr_phrases WHERE id = ANY($1)`, []uuid.UUID{empty[0].ID, empty[1].ID, solo[0].ID, solo[1].ID, solo[2].ID}); n != 0 {
-		t.Fatalf("the empty conversation's phrases stay: %d", n)
-	}
-	if n := e.store.Len(); n != 7 {
-		t.Fatalf("objects in the store: %d, want 7 (the short empty conversation's audio gone)", n)
-	}
-	if got, want := e.count(`SELECT storage_used_bytes FROM workspaces WHERE id = $1`, e.ws), used-len(empty[0].Audio)-len(empty[1].Audio)-len(solo[0].Audio)-len(solo[1].Audio)-len(solo[2].Audio); got != want {
-		t.Fatalf("storage used %d, want %d (the dropped audio is given back)", got, want)
+	if n := e.count(`SELECT count(*) FROM crr_conversations WHERE room_id = $1 AND status <> 'done'`, e.room); n != 0 {
+		t.Fatalf("conversations left in the pipeline: %d", n)
 	}
 	m := cs[0]
 	if m.SpeechMs != 4000 || m.TranscriptText == nil || !strings.HasSuffix(*m.TranscriptText, "привет всем") || strings.Count(*m.TranscriptText, "\n") != 0 {
@@ -775,8 +796,111 @@ func TestEmptyConversation(t *testing.T) {
 	e.exec(`UPDATE crr_phrases SET asr_status = 'skipped', text = 'hello' WHERE id = $1`, unknown[1].ID)
 	e.exec(`UPDATE crr_conversations SET status = 'transcribing' WHERE id = $1`, cs[1].ID)
 	e.s.Transcripts(e.ctx)
-	if u := e.conversations()[2]; u.ID != cs[1].ID || u.Status != "done" || u.DeletedAt != nil {
+	if u := e.conversations()[1]; u.ID != cs[1].ID || u.Status != "done" || u.DeletedAt != nil {
 		t.Fatalf("a skipped phrase with text: status %s deleted %v", u.Status, u.DeletedAt)
+	}
+	// An empty phrase whose delete failed after recognition (the store away; stored as its
+	// outcome left it) is taken by the assembly: gone with its audio, the transcript as before.
+	left := e.phrase(alice, 1, t0.Add(40*time.Minute+30*time.Second), 2*time.Second, "silence-late")
+	if _, err := e.s.Intake(e.ctx, left); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE crr_phrases SET asr_status = 'done', text = '' WHERE id = $1`, left.ID)
+	if e.store.Len() != 3 {
+		t.Fatalf("objects with the late phrase: %d", e.store.Len())
+	}
+	e.s.Sweep(e.ctx)
+	e.s.Transcripts(e.ctx)
+	if n := e.count(`SELECT count(*) FROM crr_phrases WHERE id = $1`, left.ID); n != 0 || e.store.Len() != 2 {
+		t.Fatalf("a left-over empty phrase after the assembly: %d rows, %d objects", n, e.store.Len())
+	}
+	if c := e.conversation(cs[0].ID); c.Status != "done" || c.SpeechMs != 4000 || *c.TranscriptText != *m.TranscriptText {
+		t.Fatalf("mixed re-assembled: %s %d ms %v", c.Status, c.SpeechMs, c.TranscriptText)
+	}
+}
+
+// counter is the value of a counter of the default registry with the given workspace and result.
+func counter(t *testing.T, name, ws, result string) float64 {
+	t.Helper()
+	mfs, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mf := range mfs {
+		if mf.GetName() != name {
+			continue
+		}
+		for _, m := range mf.GetMetric() {
+			labels := map[string]string{}
+			for _, l := range m.GetLabel() {
+				labels[l.GetName()] = l.GetValue()
+			}
+			if labels["workspace"] == ws && labels["result"] == result {
+				return m.GetCounter().GetValue()
+			}
+		}
+	}
+	return 0
+}
+
+// TestEmptyBackfill (00200): empty phrases stored before they were deleted on recognition go with
+// their objects in the retention pass; a finished conversation left without a word is dropped,
+// one with words keeps them; an object the store cannot delete keeps its row for the next pass.
+func TestEmptyBackfill(t *testing.T) {
+	e := newEnv(t, Config{Zone: time.UTC})
+	e.lease(1, time.Now().Add(-3*time.Hour))
+	t.Cleanup(func() { e.exec(`DELETE FROM crr_room_leases WHERE room_id = $1`, e.room) })
+	alice := voice.Identity(e.alice, uuid.New())
+	t0 := time.Now().Add(-2 * time.Hour)
+	quiet := []Phrase{e.phrase(alice, 1, t0, 20*time.Second, "q1"), e.phrase(alice, 1, t0.Add(21*time.Second), 30*time.Second, "q2")}
+	words := []Phrase{e.phrase(alice, 1, t0.Add(time.Hour), 5*time.Second, "w1"), e.phrase(alice, 1, t0.Add(time.Hour+6*time.Second), 3*time.Second, "w2")}
+	for _, p := range append(append([]Phrase{}, quiet...), words...) {
+		if _, err := e.s.Intake(e.ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// As stored before: done with empty text, a finished conversation (the long empty one kept).
+	e.exec(`UPDATE crr_phrases SET asr_status = 'done', text = '' WHERE room_id = $1`, e.room)
+	e.exec(`UPDATE crr_phrases SET text = 'есть слова' WHERE id = $1`, words[0].ID)
+	e.exec(`UPDATE crr_conversations SET status = 'done', transcript_text = '', speech_ms = 0 WHERE room_id = $1`, e.room)
+	e.exec(`UPDATE crr_conversations SET transcript_text = '[10:00] Алиса К.: есть слова', speech_ms = 5000 WHERE id = (SELECT conversation_id FROM crr_phrases WHERE id = $1)`, words[0].ID)
+	e.exec(`INSERT INTO crr_empty_backfill SELECT DISTINCT conversation_id FROM crr_phrases WHERE room_id = $1`, e.room)
+	cs := e.conversations()
+	if len(cs) != 2 || e.store.Len() != 4 {
+		t.Fatalf("fixture: %d conversations, %d objects", len(cs), e.store.Len())
+	}
+	used := e.count(`SELECT storage_used_bytes FROM workspaces WHERE id = $1`, e.ws)
+
+	// The store refuses: nothing goes, the queue waits.
+	e.store.Fail(errors.New("the store is away"))
+	e.s.Retention(e.ctx)
+	e.store.Fail(nil)
+	if n := e.count(`SELECT count(*) FROM crr_phrases WHERE room_id = $1`, e.room); n != 4 {
+		t.Fatalf("phrases went while their audio could not be deleted: %d left", 4-n)
+	}
+	if n := e.count(`SELECT count(*) FROM crr_empty_backfill WHERE conversation_id = ANY($1)`, []uuid.UUID{cs[0].ID, cs[1].ID}); n != 2 {
+		t.Fatalf("queue after a failed pass: %d", n)
+	}
+
+	e.s.Retention(e.ctx)
+	if n := e.count(`SELECT count(*) FROM crr_conversations WHERE id = $1`, cs[0].ID); n != 0 {
+		t.Fatal("the conversation without a word stays")
+	}
+	if n := e.count(`SELECT count(*) FROM crr_phrases WHERE room_id = $1`, e.room); n != 1 {
+		t.Fatalf("phrases left: %d, want 1 (the words)", n)
+	}
+	if n := e.store.Len(); n != 1 || !e.store.Has(PhraseKey(e.ws, cs[1].ID, words[0].ID, words[0].StartedAt)) {
+		t.Fatalf("objects left: %d, want the words' only", n)
+	}
+	want := used - len(quiet[0].Audio) - len(quiet[1].Audio) - len(words[1].Audio)
+	if got := e.count(`SELECT storage_used_bytes FROM workspaces WHERE id = $1`, e.ws); got != want {
+		t.Fatalf("storage used %d, want %d", got, want)
+	}
+	if c := e.conversation(cs[1].ID); c.Status != "done" || c.SpeechMs != 5000 || c.TranscriptText == nil || !strings.HasSuffix(*c.TranscriptText, "есть слова") {
+		t.Fatalf("the conversation with words: %s %d ms %v", c.Status, c.SpeechMs, c.TranscriptText)
+	}
+	if n := e.count(`SELECT count(*) FROM crr_empty_backfill WHERE conversation_id = ANY($1)`, []uuid.UUID{cs[0].ID, cs[1].ID}); n != 0 {
+		t.Fatalf("queue after the pass: %d", n)
 	}
 }
 

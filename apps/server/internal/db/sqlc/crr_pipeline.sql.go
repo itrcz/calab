@@ -530,6 +530,46 @@ func (q *Queries) CrrDeleteConversations(ctx context.Context, ids []uuid.UUID) (
 	return result.RowsAffected(), nil
 }
 
+const crrDeleteEmptyPhrases = `-- name: CrrDeleteEmptyPhrases :many
+DELETE FROM crr_phrases p
+USING (SELECT unnest($1::uuid[]) AS id, unnest($2::timestamptz[]) AS started_at) x
+WHERE p.id = x.id AND p.started_at = x.started_at AND p.asr_status = 'done' AND btrim(coalesce(p.text, '')) = ''
+RETURNING p.workspace_id, (CASE WHEN p.blob_key IS NULL THEN 0 ELSE p.bytes END)::integer AS bytes
+`
+
+type CrrDeleteEmptyPhrasesParams struct {
+	Ids    []uuid.UUID
+	Starts []time.Time
+}
+
+type CrrDeleteEmptyPhrasesRow struct {
+	WorkspaceID uuid.UUID
+	Bytes       int32
+}
+
+// Phrases recognized as empty are deleted once their objects are gone from the store. Only a
+// phrase still done and empty goes; the bytes of a key still set come back to the quota (a key
+// forgotten by retention or a purge was given back there — never twice).
+func (q *Queries) CrrDeleteEmptyPhrases(ctx context.Context, arg CrrDeleteEmptyPhrasesParams) ([]CrrDeleteEmptyPhrasesRow, error) {
+	rows, err := q.db.Query(ctx, crrDeleteEmptyPhrases, arg.Ids, arg.Starts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CrrDeleteEmptyPhrasesRow{}
+	for rows.Next() {
+		var i CrrDeleteEmptyPhrasesRow
+		if err := rows.Scan(&i.WorkspaceID, &i.Bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const crrDeleteStaleAgents = `-- name: CrrDeleteStaleAgents :exec
 DELETE FROM crr_agents WHERE last_seen < now() - interval '1 hour'
 `
@@ -541,22 +581,112 @@ func (q *Queries) CrrDeleteStaleAgents(ctx context.Context) error {
 
 const crrDropEmptyConversation = `-- name: CrrDropEmptyConversation :execrows
 UPDATE crr_conversations c SET deleted_at = now(), status = 'done', ended_at = coalesce(c.ended_at, c.last_speech_at)
-WHERE c.id = $1 AND c.status = 'transcribing' AND c.deleted_at IS NULL
+WHERE c.id = $1 AND c.status IN ('transcribing', 'done', 'failed') AND c.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM crr_phrases p WHERE p.conversation_id = c.id
                   AND (p.asr_status NOT IN ('done', 'skipped') OR btrim(coalesce(p.text, '')) <> ''))
 `
 
-// A recognized conversation without a word (every phrase empty, or its audio gone before
-// recognition; none failed) is nobody's: marked deleted like a person's deletion (every read of
-// the archive filters deleted_at), its rows and audio go right after. The caller holds the room's
-// intake lock (CrrLockRoom), so a phrase being attached is either in (pending: not dropped) or
-// goes to a new conversation.
+// A recognized conversation without a word (no phrase left — the empty ones are deleted — or only
+// phrases whose audio went before recognition; none failed) is nobody's: marked deleted like a
+// person's deletion (every read of the archive filters deleted_at), its rows and audio go right
+// after. Being assembled (transcribing), or finished and emptied by the backfill of empty phrases
+// (done, failed). The caller holds the room's intake lock (CrrLockRoom), so a phrase being
+// attached is either in (pending, or the conversation is closed again: not dropped) or goes to a
+// new conversation.
 func (q *Queries) CrrDropEmptyConversation(ctx context.Context, id uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, crrDropEmptyConversation, id)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const crrEmptyBackfill = `-- name: CrrEmptyBackfill :many
+SELECT conversation_id FROM crr_empty_backfill WHERE conversation_id > $1::uuid
+ORDER BY conversation_id LIMIT $2
+`
+
+type CrrEmptyBackfillParams struct {
+	After uuid.UUID
+	Lim   int32
+}
+
+// A batch of the queue of conversations with empty phrases stored before they were deleted on
+// recognition (00200), after the last one a pass took (one that failed waits for the next pass).
+func (q *Queries) CrrEmptyBackfill(ctx context.Context, arg CrrEmptyBackfillParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, crrEmptyBackfill, arg.After, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var conversation_id uuid.UUID
+		if err := rows.Scan(&conversation_id); err != nil {
+			return nil, err
+		}
+		items = append(items, conversation_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const crrEmptyBackfillDone = `-- name: CrrEmptyBackfillDone :execrows
+DELETE FROM crr_empty_backfill b
+WHERE b.conversation_id = ANY ($1::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM crr_phrases p WHERE p.conversation_id = b.conversation_id
+                  AND p.asr_status = 'done' AND btrim(coalesce(p.text, '')) = '')
+`
+
+// The conversations of the queue left without an empty phrase leave it.
+func (q *Queries) CrrEmptyBackfillDone(ctx context.Context, ids []uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, crrEmptyBackfillDone, ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const crrEmptyPhrases = `-- name: CrrEmptyPhrases :many
+SELECT p.id, p.started_at, p.conversation_id, p.blob_key
+FROM crr_phrases p
+WHERE p.conversation_id = ANY ($1::uuid[]) AND p.asr_status = 'done' AND btrim(coalesce(p.text, '')) = ''
+`
+
+type CrrEmptyPhrasesRow struct {
+	ID             uuid.UUID
+	StartedAt      time.Time
+	ConversationID uuid.UUID
+	BlobKey        *string
+}
+
+// The phrases of the given conversations recognized as empty (done, no text): they go with their
+// audio (ADR-0181, note of 2026-12-16).
+func (q *Queries) CrrEmptyPhrases(ctx context.Context, ids []uuid.UUID) ([]CrrEmptyPhrasesRow, error) {
+	rows, err := q.db.Query(ctx, crrEmptyPhrases, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CrrEmptyPhrasesRow{}
+	for rows.Next() {
+		var i CrrEmptyPhrasesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StartedAt,
+			&i.ConversationID,
+			&i.BlobKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const crrExpireASRLeases = `-- name: CrrExpireASRLeases :exec
@@ -1167,7 +1297,7 @@ func (q *Queries) CrrPhraseExists(ctx context.Context, arg CrrPhraseExistsParams
 	return found, err
 }
 
-const crrPhraseResult = `-- name: CrrPhraseResult :exec
+const crrPhraseResult = `-- name: CrrPhraseResult :execrows
 UPDATE crr_phrases SET asr_status = $1, text = $2, asr_model = $3,
     asr_suspect = $4, asr_next_at = $5, asr_lease_until = NULL
 WHERE id = $6 AND started_at = $7 AND asr_status = 'leased'
@@ -1185,8 +1315,8 @@ type CrrPhraseResultParams struct {
 
 // The outcome of a leased phrase: done | failed | skipped with its text, or pending again at
 // next_at (a retry, or the second ask of a suspect answer whose text is kept meanwhile).
-func (q *Queries) CrrPhraseResult(ctx context.Context, arg CrrPhraseResultParams) error {
-	_, err := q.db.Exec(ctx, crrPhraseResult,
+func (q *Queries) CrrPhraseResult(ctx context.Context, arg CrrPhraseResultParams) (int64, error) {
+	result, err := q.db.Exec(ctx, crrPhraseResult,
 		arg.Status,
 		arg.Text,
 		arg.AsrModel,
@@ -1195,7 +1325,10 @@ func (q *Queries) CrrPhraseResult(ctx context.Context, arg CrrPhraseResultParams
 		arg.ID,
 		arg.StartedAt,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const crrRecordingRooms = `-- name: CrrRecordingRooms :many
@@ -1356,8 +1489,8 @@ type CrrSetTranscriptParams struct {
 }
 
 // The transcript is assembled; next: summarizing (next_at = now) or done (no summary). Its chunks
-// are cut again (a late phrase re-assembles it: ADR-0186 §1). speech_ms is counted again without
-// the phrases recognized as empty (silence the recorder took for speech).
+// are cut again (a late phrase re-assembles it: ADR-0186 §1). speech_ms is counted again from the
+// phrases left (the ones recognized as empty — silence the recorder took for speech — are gone).
 func (q *Queries) CrrSetTranscript(ctx context.Context, arg CrrSetTranscriptParams) error {
 	_, err := q.db.Exec(ctx, crrSetTranscript,
 		arg.TranscriptText,

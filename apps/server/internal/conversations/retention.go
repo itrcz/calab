@@ -32,8 +32,9 @@ type audioRow struct {
 
 // Retention is the hourly pass of the archive's terms (ADR-0181 §7), on one replica at a time:
 // the phrase partitions ahead exist; the audio older than the workspace keeps it goes (its quota
-// back), then the text — whole conversations with their phrases and presence; an emptied
-// monthly partition older than the previous month is dropped.
+// back), so do the empty phrases stored before they were deleted on recognition, then the text —
+// whole conversations with their phrases and presence; an emptied monthly partition older than
+// the previous month is dropped.
 func (s *Service) Retention(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
@@ -70,6 +71,9 @@ func (s *Service) retention(ctx context.Context) error {
 		if len(rows) < audioBatch {
 			break
 		}
+	}
+	if err := s.emptyBackfill(ctx); err != nil { // empty phrases stored before they were deleted on recognition (empty.go)
+		return err
 	}
 	if err := s.purgeDeleted(ctx); err != nil { // deleted by a person, an object was left then (archive.go)
 		return err

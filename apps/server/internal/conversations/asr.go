@@ -347,13 +347,29 @@ func (s *Service) recognize(ctx context.Context, p sqlc.CrrPhrase) (ok, overload
 	res := sqlc.CrrPhraseResultParams{ID: p.ID, StartedAt: p.StartedAt, Text: p.Text, AsrModel: p.AsrModel, AsrSuspect: p.AsrSuspect, NextAt: time.Now()}
 	finish := func(status string) {
 		res.Status = status
+		empty := status == "done" && (res.Text == nil || strings.TrimSpace(*res.Text) == "")
 		if status != "pending" {
 			metricASRPhrases.WithLabelValues(status).Inc()
 		}
 		wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
-		if err := s.write(wctx, func(q *sqlc.Queries) error { return q.CrrPhraseResult(wctx, res) }); err != nil {
+		var stored int64
+		if err := s.write(wctx, func(q *sqlc.Queries) (err error) { stored, err = q.CrrPhraseResult(wctx, res); return err }); err != nil {
 			slog.WarnContext(ctx, "crr: store recognition", "phrase", p.ID, "err", err)
+			return
+		}
+		if stored == 0 { // the lease ran out and another replica took the phrase: its outcome counts
+			return
+		}
+		if status == "done" {
+			recognized(p, empty)
+		}
+		if empty {
+			// Recognized as empty: of no use (ADR-0181, note of 2026-12-16) — the phrase goes with its
+			// audio now that its result has committed; what fails here, its assembly takes again.
+			if _, err := s.deleteEmpty(wctx, []emptyPhrase{{id: p.ID, started: p.StartedAt, key: p.BlobKey}}); err != nil {
+				slog.WarnContext(ctx, "crr: delete empty phrase", "phrase", p.ID, "err", err)
+			}
 			return
 		}
 		if status == "done" && p.Bytes == 0 && p.BlobKey != nil { // audio kept outside the quota
