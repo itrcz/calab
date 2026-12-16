@@ -35,6 +35,9 @@ import { useMemberName } from '../../stores/workspaces';
  * the grid cannot reflow. Touch devices get none of it: no hover, no global keys.
  */
 
+/** The stable empty chord: a fresh [] per render would break the tiles' memo (docs/14). */
+const NO_MODS: readonly SoundHotkeyMod[] = [];
+
 const SECTION_TITLE: Record<SectionId, MessageKey> = {
   favorites: 'snd.favorites',
   frequent: 'snd.frequent',
@@ -245,7 +248,7 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
                   canAssign={canAssign}
                   hotkey={canAssign ? (hotkeys[s.id]?.label ?? null) : null}
                   assigning={assigning === s.id}
-                  chordMods={assigning === s.id ? chordMods : []}
+                  chordMods={assigning === s.id ? chordMods : NO_MODS}
                   onAssign={startAssign}
                   onCancelAssign={cancelAssign}
                 />
