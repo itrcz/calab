@@ -7,7 +7,7 @@ import {
 } from '@calaba/protocol';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { PttBinding } from '../../shared/ipc';
+import type { PttBinding, SoundHotkeyBinding } from '../../shared/ipc';
 import { PTT_RELEASE_DEFAULT_MS } from '../lib/pttRelease';
 import { AUTO_MUTE_DEFAULT, normalizeAutoMute, type AutoMuteSec } from '../lib/autoMute';
 import type { EchoMode } from '../lib/media/echo';
@@ -20,6 +20,7 @@ import { DEFAULT_PINNED, migratePinned, normalizeOrder, normalizePinned, type Ph
 import { isDiskSort, isDiskView, type DiskSort, type DiskView } from '../lib/disk';
 import type { OpenChatSound } from '../lib/chatSound';
 import type { SoundName } from '../lib/sounds';
+import { normalizeHotkeys } from '../lib/soundHotkeys';
 import type { Combo, HotkeyAction } from '../lib/shortcuts';
 import type { StatusChoice } from '../services/customStatus';
 import type { UpdateNag } from '../features/shell/updateBarModel';
@@ -139,6 +140,11 @@ export interface Prefs {
   soundboardFavorites: string[];
   /** Presses per sound id on this device («Часто используемые»). */
   soundboardUsage: Record<string, number>;
+  /**
+   * Sound hotkeys (CBF-317), device-local: sound id → its key (`key` = uiohook code on the
+   * desktop, `dom` = KeyboardEvent.code on the web; at most SOUND_HOTKEY_MAX of them).
+   */
+  soundboardHotkeys: Record<string, SoundHotkeyBinding>;
   /** The update bar's «Позже» / «×» (features/shell/updateBarModel.ts, docs/09 #125); null = never pressed. */
   updateNag: UpdateNag | null;
   /**
@@ -222,6 +228,7 @@ const DEFAULTS: Prefs = {
   soundboardMuteOthers: false,
   soundboardFavorites: [],
   soundboardUsage: {},
+  soundboardHotkeys: {},
   updateNag: null,
   billingMarket: {},
   guestsOpen: {},
@@ -270,6 +277,7 @@ export const usePrefs = create<PrefsState>()(
         diskView: isDiskView(p.diskView) ? p.diskView : current.diskView,
         diskSort: isDiskSort(p.diskSort) ? p.diskSort : current.diskSort,
         weekStartsOn: p.weekStartsOn === 0 ? 0 : 1,
+        soundboardHotkeys: normalizeHotkeys(p.soundboardHotkeys, p.pttBinding ?? null),
       };
     },
     // Musician mode is never stored on (ADR-0052: it lasts until I leave voice).

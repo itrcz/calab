@@ -23,6 +23,10 @@ import type {
   PttRawKey,
   PttStatus,
   RegisterArgs,
+  SoundChordCapture,
+  SoundHotkeyEntry,
+  SoundHotkeyEvent,
+  SoundHotkeyMod,
   TrayAction,
   TrayState,
   UpdateStatus,
@@ -173,6 +177,23 @@ export interface CalabaApi {
     onEvent(cb: (ev: PttEvent) => void): Unsubscribe;
     /** While a capture is armed: each raw key event seen by the hook (diagnostics line in the binder). */
     onRawKey(cb: (ev: PttRawKey) => void): Unsubscribe;
+  };
+  /** The soundboard's hotkeys (CBF-317): watched on the same hook as the PTT key. */
+  sounds: {
+    /** The sounds' hotkeys (`key` entries; replaces the previous list). */
+    setHotkeys(list: SoundHotkeyEntry[]): Promise<void>;
+    /** A watched chord was pressed (main → renderer). */
+    onHotkey(cb: (ev: SoundHotkeyEvent) => void): Unsubscribe;
+    /**
+     * Arms the assign UI's chord capture: modifiers accumulate, the next non-modifier key
+     * completes the chord. Resolves with it (or `remove` for a bare Backspace/Delete); rejects
+     * on Esc, `cancelChordCapture(id)`, a newer capture or after ~15 s.
+     */
+    captureChord(id: number): Promise<SoundChordCapture>;
+    /** Disarms a pending `captureChord` started with the same id (the binder closed). */
+    cancelChordCapture(id: number): void;
+    /** While a capture is armed: the modifiers held so far ([] when it ends). */
+    onChordMods(cb: (mods: SoundHotkeyMod[]) => void): Unsubscribe;
   };
   system: {
     openPrivacySettings(pane: PrivacyPane): Promise<void>;

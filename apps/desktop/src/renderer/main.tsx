@@ -16,6 +16,7 @@ import { installCalls } from './services/call';
 import { installSipInbound } from './services/sipInbound';
 import { installSipOutbound } from './services/sipOutbound';
 import { installResumeVoice } from './services/resumeVoice';
+import { installSoundHotkeys } from './services/soundHotkeys';
 import { installTimeFormat } from './services/timeFormat';
 import { bootstrap } from './services/session';
 import { installHostIncomingCalls } from './services/hostIncomingCalls';
@@ -55,6 +56,8 @@ installSipOutbound();
 
 // After a restart for an update: back into the same room / call (docs/09 #126).
 installResumeVoice();
+// Soundboard hotkeys (CBF-317): the keys watched on the PTT hook / by the tab, and the presses.
+installSoundHotkeys();
 installHostActivity();
 installCalendarWidgets();
 installHostNotifications();

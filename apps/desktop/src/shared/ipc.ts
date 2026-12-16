@@ -153,6 +153,16 @@ export const IPC = {
   pttEvent: 'ptt:event',
   /** main → renderer push while a capture is armed: raw key event (PttRawKey, diagnostics). */
   pttRawKey: 'ptt:raw-key',
+  /** renderer → main: the soundboard hotkeys to watch on the same hook (SoundHotkeyEntry[]). */
+  soundHotkeysSet: 'sound-hotkeys:set',
+  /** main → renderer push: a sound's hotkey was pressed (SoundHotkeyEvent). */
+  soundHotkeyEvent: 'sound-hotkey:event',
+  /** renderer → platform: arm the chord capture of the assign UI (id = the binder). */
+  soundHotkeysCapture: 'sound-hotkeys:capture',
+  /** The binder closed / changed its mind: disarm a pending chord capture started with `id`. */
+  soundHotkeysCancelCapture: 'sound-hotkeys:cancel-capture',
+  /** main/web → renderer push while a chord capture is armed: the modifiers held so far. */
+  soundHotkeysMods: 'sound-hotkeys:mods',
   systemOpenPrivacySettings: 'system:open-privacy-settings',
   /** CPU of this window's renderer + GPU process (dev stats panel). */
   systemMetrics: 'system:metrics',
@@ -746,6 +756,42 @@ export interface PttRawKey {
   down: boolean;
   /** Dropped as a duplicate of the other source (shared/keySource.ts). */
   dropped: boolean;
+}
+
+/**
+ * A soundboard hotkey of one sound (CBF-317), device-local: `key` is a uiohook code (desktop,
+ * matched by main on the PTT hook), `dom` a `KeyboardEvent.code` (web, the focused tab). A
+ * binding is a chord — the key plus the exact set of modifiers; a chord needs a modifier or an
+ * F1–F24 key, or it would fire while typing. Mouse buttons are not sound keys.
+ */
+export type SoundHotkeyBinding =
+  | { kind: 'key'; code: number; mods: SoundHotkeyMod[]; label: string }
+  | { kind: 'dom'; code: string; mods: SoundHotkeyMod[]; label: string };
+
+/** The modifiers a chord may carry, in the canonical label order. */
+export const SOUND_HOTKEY_MODS = ['Shift', 'Ctrl', 'Alt', 'Meta'] as const;
+export type SoundHotkeyMod = (typeof SOUND_HOTKEY_MODS)[number];
+
+/** renderer → its platform: the hotkeys to watch (`key` codes for main, `dom` codes for the web). */
+export type SoundHotkeyEntry = { soundId: string; kind: 'key' | 'dom'; code: number | string; mods: SoundHotkeyMod[]; label: string };
+
+/** main/web → renderer: the pressed key belonged to this sound. */
+export interface SoundHotkeyEvent {
+  soundId: string;
+}
+
+/**
+ * What a chord capture (the assign UI's «Нажмите клавишу…») ended with: the pressed chord, or
+ * the «clear the binding» keys (Backspace/Delete) held with no modifiers. Rejects on Esc,
+ * `cancelChordCapture(id)`, a newer capture or the timeout.
+ */
+export type SoundChordCapture =
+  | { kind: 'chord'; code: number | string; mods: SoundHotkeyMod[]; label: string }
+  | { kind: 'remove' };
+
+/** main/web → renderer while a chord capture is armed: the modifiers held so far ([] = none/end). */
+export interface SoundChordProgress {
+  mods: SoundHotkeyMod[];
 }
 
 export type PrivacyPane = 'accessibility' | 'input-monitoring' | 'screen' | 'microphone' | 'camera';

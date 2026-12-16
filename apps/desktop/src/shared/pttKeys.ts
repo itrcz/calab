@@ -131,6 +131,11 @@ export function keyName(code: number, os: OsKind): string {
   return LETTERS[code] ?? NAMES[code] ?? `Клавиша ${code}`;
 }
 
+/** An F1–F24 key: the only chord that may be bound without a modifier (CBF-317). */
+export function isFunctionKeyCode(code: number): boolean {
+  return F_KEYS[code] !== undefined;
+}
+
 export function mouseName(button: number): string {
   switch (button) {
     case 3:
