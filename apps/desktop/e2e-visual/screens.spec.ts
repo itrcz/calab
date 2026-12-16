@@ -3635,6 +3635,12 @@ test('voice-soundboard', async ({ open, win, mock, shot }) => {
   await expect(board.getByTestId('sound-assign').first()).toContainText('Нажмите клавишу…');
   expect(await std.evaluateAll((tiles) => tiles.map((t) => Math.round(t.getBoundingClientRect().width)))).toEqual(widths);
   await checkpoint(shot, 'voice-soundboard-assign', { keepPointer: true, axe });
+  // A refused key echoes on the tile (owner, 16.12: a refusal must not look like nothing
+  // happened): the keycap + the reason replace the prompt for ~1.8 s. The harness's capture
+  // never resolves, so the visual-test hook drives the same path a real refusal takes.
+  await win.evaluate(() => (window as unknown as { __calabaSoundReject?: (k: string, r: unknown) => void }).__calabaSoundReject?.('C', { kind: 'needMod' }));
+  await expect(board.getByTestId('sound-assign').first()).toContainText('C');
+  await checkpoint(shot, 'voice-soundboard-reject', { keepPointer: true, axe });
   // Esc ends the mode (the popover stays open — the tile's handler stops the DOM copy).
   await win.keyboard.press('Escape');
   await expect(board.getByTestId('sound-assign')).toHaveCount(0);
