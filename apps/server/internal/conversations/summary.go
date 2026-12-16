@@ -25,8 +25,9 @@ const (
 	// failed (its transcript stays).
 	summaryAttempts = 5
 	// maxEmptyDrop: a conversation recognized as silence is dropped only up to this much audio
-	// (all its phrases). A longer one is kept, audio and all: a recognizer that answers empty
-	// text for real speech must not delete conversations for good.
+	// (all its phrases), unless it has a single author (one open mic and keyboard noise: nobody
+	// to talk to, so no speech to lose). A longer multi-author one is kept, audio and all: a
+	// recognizer that answers empty text for real speech must not delete conversations for good.
 	maxEmptyDrop = 60 * time.Second
 	// maxSummaryInput bounds the transcript sent to the LLM (runes): a 3 h conversation is
 	// cut to its beginning rather than refused by the model's context.
@@ -109,9 +110,11 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 	}
 	var lines []line
 	words, keep := 0, false
+	authors := map[string]struct{}{}
 	var speech, total int64 // speech: without the phrases recognized as empty (silence the recorder took for speech)
 	for _, p := range phrases {
 		total += int64(p.DurationMs)
+		authors[authorKey(p)] = struct{}{}
 		empty := p.Text == nil || strings.TrimSpace(*p.Text) == ""
 		if p.AsrStatus != "done" || !empty {
 			speech += int64(p.DurationMs)
@@ -136,7 +139,8 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		words += len(strings.Fields(text))
 		lines = append(lines, line{at: p.StartedAt, name: name, text: text})
 	}
-	switch long := time.Duration(total)*time.Millisecond > maxEmptyDrop; {
+	long := time.Duration(total)*time.Millisecond > maxEmptyDrop && len(authors) != 1
+	switch {
 	case !keep && !long:
 		return s.dropEmpty(ctx, c)
 	case !keep:
@@ -158,6 +162,18 @@ func (s *Service) assemble(ctx context.Context, c sqlc.CrrConversation) error {
 		s.Notify(ctx, c.ID)
 	}
 	return err
+}
+
+// authorKey tells the authors of a conversation's phrases apart for the single-author rule of
+// maxEmptyDrop. A phrase without a user (a phone line, a deleted account: author_user_id SET
+// NULL) is told apart by its track: two phone lines or two deleted accounts must not pass as
+// one open mic. A reconnect of such an author then counts as two — the conversation falls back
+// to the 60 s rule, which only keeps more.
+func authorKey(p sqlc.CrrPhrase) string {
+	if p.AuthorUserID != nil {
+		return p.AuthorUserID.String()
+	}
+	return p.AuthorKind + "/" + p.TrackSid
 }
 
 // dropEmpty deletes a recognized conversation in which nobody said a word (ADR-0181, note of
