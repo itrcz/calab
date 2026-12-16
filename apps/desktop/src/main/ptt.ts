@@ -1,12 +1,13 @@
 import { systemPreferences, type WebContents } from 'electron';
 import log from 'electron-log/main';
 import uiohookModule, { type CalabaNative, type UiohookKeyboardEvent } from 'uiohook-napi';
-import { IPC, type PttBinding, type PttEvent, type PttHidState, type PttRawKey, type PttStatus } from '../shared/ipc';
+import { IPC, type PttBinding, type PttEvent, type PttHidState, type PttRawKey, type PttStatus, type SoundHotkeyEntry } from '../shared/ipc';
 import { KeySourceMerger, type KeySource, type RawKeyEvent } from '../shared/keySource';
 import { PttGate } from '../shared/pttGate';
 import { PttCapture, captureWithCapsRemap } from '../shared/pttCapture';
 import { KEY, resolveKeyBinding, type ResolvedKeyBinding } from '../shared/pttKeys';
 import { capsRemapActive, capsRemapSupported, restoreCapsRemapSync, setCapsRemap } from './capsRemap';
+import { applySoundHotkeys, clearSoundHotkeys, onSoundKey, resetSoundKeys } from './soundHotkeys';
 
 /**
  * Global push-to-talk via uiohook-napi (docs/02-media.md, «Push-to-talk»).
@@ -157,6 +158,7 @@ function onKeyEvent(e: UiohookKeyboardEvent, down: boolean): void {
 function onKey(code: number, down: boolean, source: KeySource): void {
   if (capture.onKey(code, down, source)) return;
   if (resolved?.code === code) gate?.input(down);
+  else onSoundKey(code, down); // soundboard hotkeys share this hook (CBF-317)
 }
 
 function mouseButton(raw: unknown): number {
@@ -242,8 +244,19 @@ export function pttStatus(): PttStatus {
 export function resetPttGate(): void {
   gate?.reset();
   merger.reset();
+  resetSoundKeys();
   // An armed capture must not grab the first key typed after wake / unlock (review N6).
   capture.cancel(undefined, 'suspended');
+}
+
+/**
+ * The soundboard's hotkeys (CBF-317): the renderer sends the list it keeps in its device-local
+ * prefs; the codes are matched on the same hook the PTT key uses. The lazy start is kept — with
+ * neither a PTT binding nor hotkeys the hook never runs and macOS is never asked for permissions.
+ */
+export function setSoundHotkeys(owner: WebContents, list: SoundHotkeyEntry[]): void {
+  applySoundHotkeys(owner, list);
+  if (list.length > 0) ensureHook();
 }
 
 export async function setBinding(owner: WebContents, next: PttBinding | null): Promise<PttStatus> {
@@ -307,6 +320,7 @@ export function shutdownPtt(): void {
   restoreCapsRemapSync();
   if (hidWatch) clearInterval(hidWatch);
   hidWatch = null;
+  clearSoundHotkeys();
   if (!hookRunning) return;
   try {
     uIOhook.stop();

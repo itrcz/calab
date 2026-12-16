@@ -23,6 +23,8 @@ import type {
   PttRawKey,
   PttStatus,
   RegisterArgs,
+  SoundHotkeyEntry,
+  SoundHotkeyEvent,
   TrayAction,
   TrayState,
   UpdateStatus,
@@ -173,6 +175,13 @@ export interface CalabaApi {
     onEvent(cb: (ev: PttEvent) => void): Unsubscribe;
     /** While a capture is armed: each raw key event seen by the hook (diagnostics line in the binder). */
     onRawKey(cb: (ev: PttRawKey) => void): Unsubscribe;
+  };
+  /** The soundboard's hotkeys (CBF-317): watched on the same hook as the PTT key. */
+  sounds: {
+    /** The sounds' hotkeys (`key` entries; replaces the previous list). */
+    setHotkeys(list: SoundHotkeyEntry[]): Promise<void>;
+    /** A watched key was pressed (main → renderer). */
+    onHotkey(cb: (ev: SoundHotkeyEvent) => void): Unsubscribe;
   };
   system: {
     openPrivacySettings(pane: PrivacyPane): Promise<void>;

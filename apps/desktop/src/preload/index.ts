@@ -86,6 +86,10 @@ const api: CalabaApi = {
     onEvent: (cb) => on(IPC.pttEvent, cb),
     onRawKey: (cb) => on(IPC.pttRawKey, cb),
   },
+  sounds: {
+    setHotkeys: (list) => ipcRenderer.invoke(IPC.soundHotkeysSet, list),
+    onHotkey: (cb) => on(IPC.soundHotkeyEvent, cb),
+  },
   system: {
     openPrivacySettings: (pane) => ipcRenderer.invoke(IPC.systemOpenPrivacySettings, pane),
     metrics: () => ipcRenderer.invoke(IPC.systemMetrics),

@@ -153,6 +153,10 @@ export const IPC = {
   pttEvent: 'ptt:event',
   /** main → renderer push while a capture is armed: raw key event (PttRawKey, diagnostics). */
   pttRawKey: 'ptt:raw-key',
+  /** renderer → main: the soundboard hotkeys to watch on the same hook (SoundHotkeyEntry[]). */
+  soundHotkeysSet: 'sound-hotkeys:set',
+  /** main → renderer push: a sound's hotkey was pressed (SoundHotkeyEvent). */
+  soundHotkeyEvent: 'sound-hotkey:event',
   systemOpenPrivacySettings: 'system:open-privacy-settings',
   /** CPU of this window's renderer + GPU process (dev stats panel). */
   systemMetrics: 'system:metrics',
@@ -746,6 +750,21 @@ export interface PttRawKey {
   down: boolean;
   /** Dropped as a duplicate of the other source (shared/keySource.ts). */
   dropped: boolean;
+}
+
+/**
+ * A soundboard hotkey of one sound (CBF-317), device-local: `key` is a uiohook code (desktop,
+ * matched by main on the PTT hook), `dom` a `KeyboardEvent.code` (web, the focused tab).
+ * Mouse buttons are not sound keys.
+ */
+export type SoundHotkeyBinding = { kind: 'key'; code: number; label: string } | { kind: 'dom'; code: string; label: string };
+
+/** renderer → its platform: the hotkeys to watch (`key` codes for main, `dom` codes for the web). */
+export type SoundHotkeyEntry = { soundId: string; kind: 'key' | 'dom'; code: number | string; label: string };
+
+/** main/web → renderer: the pressed key belonged to this sound. */
+export interface SoundHotkeyEvent {
+  soundId: string;
 }
 
 export type PrivacyPane = 'accessibility' | 'input-monitoring' | 'screen' | 'microphone' | 'camera';

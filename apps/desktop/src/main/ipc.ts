@@ -17,6 +17,7 @@ import {
   type ProcessMetrics,
   type PttBinding,
   type RegisterArgs,
+  type SoundHotkeyEntry,
   type TrayState,
   type LegalTexts,
 } from '../shared/ipc';
@@ -52,7 +53,7 @@ import { systemLocales } from './systemLocales';
 import { downloadFile } from './downloads';
 import { prepareDragOut, startDragOut } from './dragOut';
 import { decodeImageNative } from './imageDecode';
-import { cancelCapture, captureNext, pttStatus, setBinding } from './ptt';
+import { cancelCapture, captureNext, pttStatus, setBinding, setSoundHotkeys } from './ptt';
 import { getSettings, updateSettings } from './settings';
 import { mainStrings, parseMainStrings, setMainStrings } from './strings';
 import { refreshTrayIcon, setTrayBadge, setTrayState } from './tray';
@@ -134,6 +135,17 @@ function parseBinding(v: unknown): PttBinding | null {
 function parseCaptureId(v: unknown): number {
   if (typeof v !== 'number' || !Number.isSafeInteger(v)) throw new Error('invalid capture id');
   return v;
+}
+
+/** The soundboard hotkeys (CBF-317): keyboard codes only, at most 8 of them. */
+function parseSoundHotkeys(v: unknown): SoundHotkeyEntry[] {
+  if (!Array.isArray(v) || v.length > 8) throw new Error('invalid sound hotkeys');
+  return v.map((e): SoundHotkeyEntry => {
+    const r = obj(e);
+    if (r['kind'] !== 'key' || typeof r['code'] !== 'number' || !Number.isSafeInteger(r['code'])) throw new Error('invalid sound hotkey');
+    const label = r['label'];
+    return { soundId: str(r['soundId'], 64), kind: 'key', code: r['code'], label: typeof label === 'string' ? label.slice(0, 64) : '' };
+  });
 }
 
 function parseSettings(v: unknown): Partial<AppSettings> {
@@ -457,9 +469,15 @@ export function registerIpc(): void {
   screen.on('display-removed', refitFrameOverlay);
   handle(IPC.captureSelectSource, (e, sel) => selectSource(e.sender, parseSelection(sel)));
   handle(IPC.pttSetBinding, (e, b) => setBinding(e.sender, parseBinding(b)));
-  handle(IPC.pttCaptureNext, (e, id) => captureNext(e.sender, parseCaptureId(id)));
+  // Visual tests never arm the real hook (no Accessibility prompt, no global grab): a capture
+  // stays pending until its binder is gone.
+  handle(IPC.pttCaptureNext, (e, id) => (VISUAL_TEST ? new Promise<PttBinding>(() => undefined) : captureNext(e.sender, parseCaptureId(id))));
   handle(IPC.pttCancelCapture, (_e, id) => cancelCapture(parseCaptureId(id)));
   handle(IPC.pttStatus, () => (VISUAL_TEST ? { ...pttStatus(), trusted: false, hid: 'unsupported' as const } : pttStatus()));
+  // The soundboard hotkeys ride the same hook; visual tests keep it unstarted (see above).
+  handle(IPC.soundHotkeysSet, (e, list) => {
+    if (!VISUAL_TEST) setSoundHotkeys(e.sender, parseSoundHotkeys(list));
+  });
   handle(IPC.systemIdleSeconds, () => powerMonitor.getSystemIdleTime());
   handle(IPC.systemMetrics, (e): ProcessMetrics => {
     const pid = e.sender.getOSProcessId();
