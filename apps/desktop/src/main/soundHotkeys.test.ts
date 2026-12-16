@@ -121,5 +121,9 @@ describe('main/soundHotkeys: the chord capture (the assign UI)', () => {
     await expect(second).rejects.toMatchObject({ message: 'cancelled' });
     const timed = captureChord(a.wc, 3, 5);
     await expect(timed).rejects.toMatchObject({ message: 'timeout' });
+    // Sleep / lock (main/ptt.ts resetPttGate): whatever capture is armed goes, id or not.
+    const any = captureChord(a.wc, 4, 60_000);
+    cancelChordCapture(undefined, 'suspended');
+    await expect(any).rejects.toMatchObject({ message: 'suspended' });
   });
 });

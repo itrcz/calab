@@ -268,7 +268,9 @@ export function resetPttGate(): void {
   gate?.reset();
   merger.reset();
   resetSoundKeys();
-  // An armed capture must not grab the first key typed after wake / unlock (review N6).
+  // An armed capture must not grab the first key typed after wake / unlock (review N6) — the
+  // chord capture consumes everything while armed, so it goes the same way.
+  cancelChordCapture(undefined, 'suspended');
   capture.cancel(undefined, 'suspended');
 }
 
