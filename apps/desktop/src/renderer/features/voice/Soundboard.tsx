@@ -1,15 +1,20 @@
+import type { PttBinding } from '../../../shared/ipc';
 import type { Sound } from '@calaba/protocol';
 import * as Popover from '../../components/radix/popover';
-import { Music, Play, Search, Settings, Star } from 'lucide-react';
-import { memo, useMemo, useState, type ReactNode } from 'react';
+import { Keyboard, Music, Play, Search, Settings, Star } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { IconButton, Input, Tip, cx } from '../../components/ui';
 import { t, useLocale, type MessageKey } from '../../i18n';
 import { builtinBoard, builtinSound } from '../../lib/builtinSounds';
-import { autoFocusAllowed } from '../../lib/phone';
+import { autoFocusAllowed, isTouchPrimary } from '../../lib/phone';
 import { boardSections, isBuiltin, type BoardSound, type SectionId } from '../../lib/soundboard';
+import { SOUND_HOTKEY_MAX, assignSoundHotkey, hotkeyOf, removeSoundHotkey } from '../../lib/soundHotkeys';
+import { platform } from '../../platform';
+import { PttCaptureSession } from '../settings/pttCaptureSession';
 import { pressSound, previewSound, toggleFavorite } from '../../services/soundboard';
-import { usePrefs } from '../../stores/prefs';
-import { useSounds, useWorkspaceSounds } from '../../stores/sounds';
+import { prefs, usePrefs } from '../../stores/prefs';
+import { findSound, useSounds, useWorkspaceSounds } from '../../stores/sounds';
+import { toast } from '../../stores/toasts';
 import { useUi } from '../../stores/ui';
 import { useVoice } from '../../stores/voice';
 import { useMemberName } from '../../stores/workspaces';
@@ -21,6 +26,11 @@ import { useMemberName } from '../../stores/workspaces';
  * tiles of emoji + name, two a row. A click plays to everyone in the call (then every tile locks
  * for 2 s), ▶ on a tile plays it only for me, ☆ stars it. The chip «🥁 Ba dum tss · Илья» under
  * the island's header shows who pressed what for 2 s.
+ *
+ * A tile can carry a hotkey (CBF-317): the ⌨ plaque (on hover) opens the assign mode right on
+ * the tile — the next key pressed anywhere binds it (Esc cancels, Backspace/Delete clears); the
+ * key then shows on the tile and fires the same press from any app (desktop) / this tab (web).
+ * Touch devices get none of it: hover is not their idiom and global keys do not exist.
  */
 
 const SECTION_TITLE: Record<SectionId, MessageKey> = {
@@ -93,6 +103,7 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
   const audioOnly = useVoice((s) => s.audioOnly);
   const favorites = usePrefs((s) => s.soundboardFavorites);
   const usage = usePrefs((s) => s.soundboardUsage);
+  const hotkeys = usePrefs((s) => s.soundboardHotkeys);
   const openDialog = useUi((s) => s.openDialog);
   const [query, setQuery] = useState('');
   const workspace = useMemo(() => (audioOnly ? [] : wsSounds.map(toBoard)), [wsSounds, audioOnly]);
@@ -103,6 +114,65 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
   const fav = useMemo(() => new Set(favorites), [favorites]);
   const cooldown = useSounds((s) => s.cooldown);
   const locked = cooldown !== null;
+
+  // ---- hotkeys (CBF-317): a capture per assignment, the PTT flow reused ----
+  const canAssign = useMemo(() => !isTouchPrimary(), []);
+  const [assigning, setAssigning] = useState<string | null>(null);
+  const [session, setSession] = useState<PttCaptureSession | null>(null);
+  // Replaced or unmounted: an armed capture must not grab the next key (review H2).
+  useEffect(() => () => session?.dispose(), [session]);
+  const nameOf = useCallback(
+    (id: string): string | undefined => {
+      if (isBuiltin(id)) {
+        const b = builtinSound(id);
+        return b ? (b.names[locale] ?? b.names.en ?? id) : undefined;
+      }
+      return findSound(id)?.name;
+    },
+    [locale],
+  );
+  const onCaptured = useCallback(
+    (soundId: string, b: PttBinding): void => {
+      const conv = hotkeyOf(b);
+      if (conv === 'mouse') {
+        toast.info(t('snd.hotkeyMouse'));
+        return;
+      }
+      const p = prefs();
+      if (conv === 'remove') {
+        usePrefs.getState().setPrefs({ soundboardHotkeys: removeSoundHotkey(p.soundboardHotkeys, soundId) });
+        return;
+      }
+      const res = assignSoundHotkey(p.soundboardHotkeys, soundId, conv, p.pttBinding, nameOf);
+      if (!res.ok) {
+        toast.info(
+          res.error.kind === 'ptt'
+            ? t('snd.hotkeyTakenPtt')
+            : res.error.kind === 'sound'
+              ? t('snd.hotkeyTakenSound', { name: res.error.name })
+              : t('snd.hotkeyLimit', { n: SOUND_HOTKEY_MAX }),
+        );
+        return;
+      }
+      usePrefs.getState().setPrefs({ soundboardHotkeys: res.hotkeys });
+    },
+    [nameOf],
+  );
+  const startAssign = useCallback(
+    (soundId: string): void => {
+      // A fresh session per click: its closures know the sound, no shared mutable target.
+      const s = new PttCaptureSession(
+        platform.ptt,
+        (b) => onCaptured(soundId, b),
+        (on) => setAssigning(on ? soundId : null),
+      );
+      setSession(s);
+      void s.start();
+    },
+    [onCaptured],
+  );
+  const cancelAssign = useCallback((): void => session?.cancel(), [session]);
+
   return (
     <>
       <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
@@ -140,7 +210,17 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
                 and the ▶ was drawn over it. */}
             <div className="grid grid-cols-2 gap-1.5 mobile:grid-cols-1">
               {sec.sounds.map((s) => (
-                <SoundTile key={s.id} sound={s} favorite={fav.has(s.id)} locked={locked} />
+                <SoundTile
+                  key={s.id}
+                  sound={s}
+                  favorite={fav.has(s.id)}
+                  locked={locked}
+                  canAssign={canAssign}
+                  hotkey={canAssign ? (hotkeys[s.id]?.label ?? null) : null}
+                  assigning={assigning === s.id}
+                  onAssign={startAssign}
+                  onCancelAssign={cancelAssign}
+                />
               ))}
             </div>
           </section>
@@ -150,48 +230,114 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
   );
 }
 
-/** One sound: the tile plays it to the call; ▶ (hover / focus) plays it only for me; ☆ stars it. */
-const SoundTile = memo(function SoundTile({ sound, favorite, locked }: { sound: BoardSound; favorite: boolean; locked: boolean }): ReactNode {
+/**
+ * One sound: the tile plays it to the call; ▶ (hover / focus) plays it only for me; ☆ stars it.
+ * With a pointer: the ⌨ / keycap plaque (CBF-317) shows on hover / keyboard focus next to ▶ and ☆;
+ * its click opens the assign mode — the next key anywhere binds it (Esc cancels,
+ * Backspace/Delete clear). Touch hides it: no hover, no global keys.
+ */
+const SoundTile = memo(function SoundTile({
+  sound,
+  favorite,
+  locked,
+  canAssign,
+  hotkey,
+  assigning,
+  onAssign,
+  onCancelAssign,
+}: {
+  sound: BoardSound;
+  favorite: boolean;
+  locked: boolean;
+  /** Hotkey UI: hidden on touch (no hover, no global keys). */
+  canAssign: boolean;
+  /** The bound key's label, null when none. */
+  hotkey: string | null;
+  assigning: boolean;
+  onAssign: (soundId: string) => void;
+  onCancelAssign: () => void;
+}): ReactNode {
   return (
-    <div className="group relative" data-testid="sound-tile">
+    // Esc in the assign mode cancels it without closing the popover (the key is also consumed
+    // globally, but Radix would close on the DOM copy that reaches it).
+    <div
+      className="group relative"
+      data-testid="sound-tile"
+      onKeyDown={
+        assigning
+          ? (e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                onCancelAssign();
+              }
+            }
+          : undefined
+      }
+    >
       <button
         type="button"
-        aria-disabled={locked || undefined}
-        onClick={locked ? undefined : () => void pressSound(sound.id)}
+        aria-disabled={locked || assigning || undefined}
+        onClick={locked || assigning ? undefined : () => void pressSound(sound.id)}
         title={sound.name}
         className={cx(
-          'flex h-10 w-full min-w-0 items-center gap-2 rounded-[var(--radius-card)] bg-[var(--color-fill)] pl-2.5 text-left text-body text-fg transition-colors duration-[var(--motion-fast)] group-focus-within:pr-14 group-hover:pr-14 mobile:pr-24',
-          // The name keeps the width the ▶ / ☆ buttons do not need: they show on hover (a starred one keeps its ★).
-          favorite ? 'pr-8' : 'pr-2.5',
+          'flex h-10 w-full min-w-0 items-center gap-2 rounded-[var(--radius-card)] bg-[var(--color-fill)] pl-2.5 text-left text-body text-fg transition-colors duration-[var(--motion-fast)] mobile:pr-24',
+          // The name keeps the width the plaque buttons do not need: they show on hover (a starred
+          // one keeps its ★ even without it). Assign mode keeps only the ⌨ plaque: the prompt
+          // needs the room.
+          assigning ? 'pr-8' : canAssign ? 'group-focus-within:pr-24 group-hover:pr-24' : 'group-focus-within:pr-14 group-hover:pr-14',
+          !assigning && (favorite ? 'pr-8' : 'pr-2.5'),
           locked ? 'cursor-default opacity-50' : 'hover:bg-[var(--color-fill-hover)] active:bg-[var(--color-fill-hover)]',
         )}
       >
-        <span className="text-[18px] leading-none" aria-hidden>
-          {sound.emoji}
-        </span>
-        <span className="min-w-0 flex-1 truncate">{sound.name}</span>
+        {assigning ? null : (
+          <span className="text-[18px] leading-none" aria-hidden>
+            {sound.emoji}
+          </span>
+        )}
+        <span className={cx('min-w-0 flex-1 truncate', assigning && 'text-center text-caption text-muted')}>{assigning ? t('snd.hotkeyPress') : sound.name}</span>
       </button>
       <span className="absolute inset-y-0 right-1 flex items-center gap-0.5">
-        <button
-          type="button"
-          aria-label={t('snd.preview', { name: sound.name })}
-          onClick={() => previewSound(sound.id)}
-          className="grid size-6 place-items-center rounded-full text-muted opacity-0 mobile:size-11 transition-opacity duration-[var(--motion-fast)] hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 mobile:opacity-100"
-        >
-          <Play className="size-3.5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          aria-label={favorite ? t('snd.unfavorite', { name: sound.name }) : t('snd.favorite', { name: sound.name })}
-          aria-pressed={favorite}
-          onClick={() => toggleFavorite(sound.id)}
-          className={cx(
-            'grid size-6 place-items-center rounded-full transition-opacity mobile:size-11 duration-[var(--motion-fast)] hover:bg-hover focus-visible:opacity-100',
-            favorite ? 'text-warn' : 'text-muted opacity-0 hover:text-fg group-hover:opacity-100 mobile:opacity-100',
-          )}
-        >
-          <Star className="size-3.5" fill={favorite ? 'currentColor' : 'none'} aria-hidden />
-        </button>
+        {canAssign ? (
+          <button
+            type="button"
+            data-testid="sound-hotkey"
+            aria-label={hotkey ? t('snd.hotkeyChange', { key: hotkey, name: sound.name }) : t('snd.hotkeyAssign', { name: sound.name })}
+            onClick={() => onAssign(sound.id)}
+            className={cx(
+              'flex h-6 shrink-0 items-center justify-center opacity-0 transition-opacity duration-[var(--motion-fast)] group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-hover',
+              hotkey
+                ? // A keycap like the settings' «Горячие клавиши» (Kbd), compact for the tile.
+                  'min-w-6 max-w-10 rounded-[var(--radius-row)] border border-line bg-elev px-1 text-caption tabular-nums text-fg'
+                : 'size-6 rounded-full text-muted hover:text-fg',
+            )}
+          >
+            {hotkey ? <span className="w-full truncate text-center">{hotkey}</span> : <Keyboard className="size-3.5" aria-hidden />}
+          </button>
+        ) : null}
+        {assigning ? null : (
+          <>
+            <button
+              type="button"
+              aria-label={t('snd.preview', { name: sound.name })}
+              onClick={() => previewSound(sound.id)}
+              className="grid size-6 place-items-center rounded-full text-muted opacity-0 mobile:size-11 transition-opacity duration-[var(--motion-fast)] hover:bg-hover hover:text-fg focus-visible:opacity-100 group-hover:opacity-100 mobile:opacity-100"
+            >
+              <Play className="size-3.5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              aria-label={favorite ? t('snd.unfavorite', { name: sound.name }) : t('snd.favorite', { name: sound.name })}
+              aria-pressed={favorite}
+              onClick={() => toggleFavorite(sound.id)}
+              className={cx(
+                'grid size-6 place-items-center rounded-full transition-opacity mobile:size-11 duration-[var(--motion-fast)] hover:bg-hover focus-visible:opacity-100',
+                favorite ? 'text-warn' : 'text-muted opacity-0 hover:text-fg group-hover:opacity-100 mobile:opacity-100',
+              )}
+            >
+              <Star className="size-3.5" fill={favorite ? 'currentColor' : 'none'} aria-hidden />
+            </button>
+          </>
+        )}
       </span>
     </div>
   );

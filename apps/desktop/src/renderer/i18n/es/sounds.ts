@@ -45,4 +45,11 @@ export const esSounds: DictShape<typeof enSounds> = {
   'snd.delete': 'Eliminar sonido',
   'snd.deleteTitle': '¿Eliminar el sonido «{name}»?',
   'snd.deleteText': 'Desaparecerá para todos en el espacio.',
+  'snd.hotkeyAssign': 'Asignar una tecla: «{name}»',
+  'snd.hotkeyChange': 'Cambiar la tecla {key}: «{name}»',
+  'snd.hotkeyPress': 'Pulsa una tecla…',
+  'snd.hotkeyTakenPtt': 'La tecla la usa Push-to-talk',
+  'snd.hotkeyTakenSound': 'La tecla la usa el sonido «{name}»',
+  'snd.hotkeyLimit': 'Se pueden asignar teclas a {n} sonidos como máximo',
+  'snd.hotkeyMouse': 'Los sonidos usan teclas del teclado, no botones del ratón',
 };

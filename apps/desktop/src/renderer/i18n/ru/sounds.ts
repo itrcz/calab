@@ -45,4 +45,11 @@ export const ruSounds = {
   'snd.delete': 'Удалить звук',
   'snd.deleteTitle': 'Удалить звук «{name}»?',
   'snd.deleteText': 'Он пропадёт у всех участников пространства.',
+  'snd.hotkeyAssign': 'Назначить клавишу: «{name}»',
+  'snd.hotkeyChange': 'Сменить клавишу {key}: «{name}»',
+  'snd.hotkeyPress': 'Нажмите клавишу…',
+  'snd.hotkeyTakenPtt': 'Клавиша занята клавишей Push-to-talk',
+  'snd.hotkeyTakenSound': 'Клавиша занята звуком «{name}»',
+  'snd.hotkeyLimit': 'Клавиши можно назначить не больше чем {n} звукам',
+  'snd.hotkeyMouse': 'Звукам подходят только клавиши клавиатуры, не кнопки мыши',
 };

@@ -42,4 +42,11 @@ export const enSounds = {
   'snd.delete': 'Delete sound',
   'snd.deleteTitle': 'Delete the sound “{name}”?',
   'snd.deleteText': 'It disappears for everyone in the workspace.',
+  'snd.hotkeyAssign': 'Assign a key: “{name}”',
+  'snd.hotkeyChange': 'Change the key {key}: “{name}”',
+  'snd.hotkeyPress': 'Press a key…',
+  'snd.hotkeyTakenPtt': 'The key is used by Push-to-talk',
+  'snd.hotkeyTakenSound': 'The key is used by the sound “{name}”',
+  'snd.hotkeyLimit': 'Keys can be assigned to at most {n} sounds',
+  'snd.hotkeyMouse': 'Sounds take keyboard keys, not mouse buttons',
 };

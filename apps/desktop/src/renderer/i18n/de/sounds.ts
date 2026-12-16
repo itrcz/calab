@@ -42,4 +42,11 @@ export const deSounds = {
   'snd.delete': 'Ton löschen',
   'snd.deleteTitle': 'Den Ton „{name}“ löschen?',
   'snd.deleteText': 'Es verschwindet für alle im Arbeitsbereich.',
+  'snd.hotkeyAssign': 'Taste zuweisen: „{name}“',
+  'snd.hotkeyChange': 'Taste {key} ändern: „{name}“',
+  'snd.hotkeyPress': 'Taste drücken…',
+  'snd.hotkeyTakenPtt': 'Die Taste belegt Push-to-talk',
+  'snd.hotkeyTakenSound': 'Die Taste belegt den Ton „{name}“',
+  'snd.hotkeyLimit': 'Tasten lassen sich höchstens {n} Tönen zuweisen',
+  'snd.hotkeyMouse': 'Töne brauchen Tastaturtasten, keine Maustasten',
 };

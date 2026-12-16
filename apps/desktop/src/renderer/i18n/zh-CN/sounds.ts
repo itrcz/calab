@@ -45,4 +45,11 @@ export const zhSounds: DictShape<typeof enSounds> = {
   'snd.delete': '删除音效',
   'snd.deleteTitle': '删除音效“{name}”？',
   'snd.deleteText': '空间里的所有人都将看不到它。',
+  'snd.hotkeyAssign': '设置快捷键：“{name}”',
+  'snd.hotkeyChange': '更换快捷键 {key}：“{name}”',
+  'snd.hotkeyPress': '请按一个键…',
+  'snd.hotkeyTakenPtt': '该键已被按键发言占用',
+  'snd.hotkeyTakenSound': '该键已被音效“{name}”占用',
+  'snd.hotkeyLimit': '最多可为 {n} 个音效设置快捷键',
+  'snd.hotkeyMouse': '音效只能用键盘按键，不能用鼠标按键',
 };
