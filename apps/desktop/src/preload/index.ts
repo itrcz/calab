@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
-import { IPC } from '../shared/ipc';
+import { IPC, type SoundHotkeyMod } from '../shared/ipc';
 import type { CalabaApi } from './api';
 
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- typed per channel by the caller
@@ -89,6 +89,9 @@ const api: CalabaApi = {
   sounds: {
     setHotkeys: (list) => ipcRenderer.invoke(IPC.soundHotkeysSet, list),
     onHotkey: (cb) => on(IPC.soundHotkeyEvent, cb),
+    captureChord: (id) => ipcRenderer.invoke(IPC.soundHotkeysCapture, id),
+    cancelChordCapture: (id) => void ipcRenderer.invoke(IPC.soundHotkeysCancelCapture, id),
+    onChordMods: (cb) => on<{ mods: SoundHotkeyMod[] }>(IPC.soundHotkeysMods, (p) => cb(p.mods)),
   },
   system: {
     openPrivacySettings: (pane) => ipcRenderer.invoke(IPC.systemOpenPrivacySettings, pane),

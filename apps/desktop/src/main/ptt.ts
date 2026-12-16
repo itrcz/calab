@@ -1,13 +1,13 @@
 import { systemPreferences, type WebContents } from 'electron';
 import log from 'electron-log/main';
 import uiohookModule, { type CalabaNative, type UiohookKeyboardEvent } from 'uiohook-napi';
-import { IPC, type PttBinding, type PttEvent, type PttHidState, type PttRawKey, type PttStatus, type SoundHotkeyEntry } from '../shared/ipc';
+import { IPC, type PttBinding, type PttEvent, type PttHidState, type PttRawKey, type PttStatus, type SoundChordCapture, type SoundHotkeyEntry } from '../shared/ipc';
 import { KeySourceMerger, type KeySource, type RawKeyEvent } from '../shared/keySource';
 import { PttGate } from '../shared/pttGate';
 import { PttCapture, captureWithCapsRemap } from '../shared/pttCapture';
 import { KEY, resolveKeyBinding, type ResolvedKeyBinding } from '../shared/pttKeys';
 import { capsRemapActive, capsRemapSupported, restoreCapsRemapSync, setCapsRemap } from './capsRemap';
-import { applySoundHotkeys, clearSoundHotkeys, onSoundKey, resetSoundKeys, soundHotkeysActive } from './soundHotkeys';
+import { applySoundHotkeys, cancelChordCapture, captureChord, chordCaptureActive, clearSoundHotkeys, onChordKey, onSoundKey, resetSoundKeys, soundHotkeysActive } from './soundHotkeys';
 
 /**
  * Global push-to-talk via uiohook-napi (docs/02-media.md, «Push-to-talk»).
@@ -152,13 +152,14 @@ function onKeyEvent(e: UiohookKeyboardEvent, down: boolean): void {
   const ev: RawKeyEvent = { source: e.source ?? 'tap', code: e.keycode, down, rawcode: e.rawcode ?? 0, mask: e.mask ?? 0 };
   const accepted = merger.accept(ev);
   if (capture.active) diag(ev, !accepted);
-  if (accepted) onKey(ev.code, down, ev.source);
+  if (accepted) onKey(ev.code, down, ev.source, ev.mask ?? 0);
 }
 
-function onKey(code: number, down: boolean, source: KeySource): void {
+function onKey(code: number, down: boolean, source: KeySource, mask: number): void {
   if (capture.onKey(code, down, source)) return;
+  if (onChordKey(code, down, mask)) return; // the soundboard's assign capture (CBF-317)
   if (resolved?.code === code) gate?.input(down);
-  else onSoundKey(code, down); // soundboard hotkeys share this hook (CBF-317)
+  else onSoundKey(code, down, mask); // soundboard chords share this hook (CBF-317)
 }
 
 function mouseButton(raw: unknown): number {
@@ -198,7 +199,7 @@ function ensureHook(): void {
  * `ensureHook` brings it back the same way it always does.
  */
 function maybeStopHook(): void {
-  if (!hookRunning || capture.active) return;
+  if (!hookRunning || capture.active || chordCaptureActive()) return;
   if (binding && binding.kind !== 'dom') return;
   if (soundHotkeysActive()) return;
   log.info('[ptt] hook stopped: no PTT binding, no sound hotkeys');
@@ -281,6 +282,24 @@ export function setSoundHotkeys(owner: WebContents, list: SoundHotkeyEntry[]): v
   applySoundHotkeys(owner, list);
   if (list.length > 0) ensureHook();
   else maybeStopHook();
+}
+
+/**
+ * The assign UI's chord capture (CBF-317): armed through the same hook (the PTT capture is not
+ * reused — chords accumulate modifiers instead of taking the first key). The hook stops again
+ * when the capture ends and nothing else needs it.
+ */
+export function armSoundChordCapture(owner: WebContents, id: number | undefined): Promise<SoundChordCapture> {
+  ensureHook();
+  if (!hookRunning) return Promise.reject(new Error(hookError ?? 'uiohook is not running'));
+  const done = captureChord(owner, id);
+  done.finally(() => maybeStopHook()).catch(() => undefined);
+  return done;
+}
+
+export function disarmSoundChordCapture(id: number | undefined): void {
+  cancelChordCapture(id);
+  maybeStopHook();
 }
 
 export async function setBinding(owner: WebContents, next: PttBinding | null): Promise<PttStatus> {

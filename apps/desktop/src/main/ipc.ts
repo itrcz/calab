@@ -17,7 +17,10 @@ import {
   type ProcessMetrics,
   type PttBinding,
   type RegisterArgs,
+  type SoundChordCapture,
   type SoundHotkeyEntry,
+  type SoundHotkeyMod,
+  SOUND_HOTKEY_MODS,
   type TrayState,
   type LegalTexts,
 } from '../shared/ipc';
@@ -53,7 +56,7 @@ import { systemLocales } from './systemLocales';
 import { downloadFile } from './downloads';
 import { prepareDragOut, startDragOut } from './dragOut';
 import { decodeImageNative } from './imageDecode';
-import { cancelCapture, captureNext, pttStatus, setBinding, setSoundHotkeys } from './ptt';
+import { armSoundChordCapture, cancelCapture, captureNext, disarmSoundChordCapture, pttStatus, setBinding, setSoundHotkeys } from './ptt';
 import { getSettings, updateSettings } from './settings';
 import { mainStrings, parseMainStrings, setMainStrings } from './strings';
 import { refreshTrayIcon, setTrayBadge, setTrayState } from './tray';
@@ -140,7 +143,7 @@ function parseCaptureId(v: unknown): number {
 /**
  * The soundboard hotkeys (CBF-317): keyboard codes only, at most 8 of them. The renderer keeps
  * one prefs store for both platforms, so `dom` entries (the web's own) pass by — only junk
- * (not an object, a bad kind/code) is refused.
+ * (not an object, a bad kind/code/mods) is refused.
  */
 function parseSoundHotkeys(v: unknown): SoundHotkeyEntry[] {
   if (!Array.isArray(v) || v.length > 8) throw new Error('invalid sound hotkeys');
@@ -150,9 +153,20 @@ function parseSoundHotkeys(v: unknown): SoundHotkeyEntry[] {
     if (r['kind'] === 'dom') continue; // matched by the web platform's keydown, not by this hook
     if (r['kind'] !== 'key' || typeof r['code'] !== 'number' || !Number.isSafeInteger(r['code'])) throw new Error('invalid sound hotkey');
     const label = r['label'];
-    out.push({ soundId: str(r['soundId'], 64), kind: 'key', code: r['code'], label: typeof label === 'string' ? label.slice(0, 64) : '' });
+    out.push({ soundId: str(r['soundId'], 64), kind: 'key', code: r['code'], mods: parseMods(r['mods']), label: typeof label === 'string' ? label.slice(0, 64) : '' });
   }
   return out;
+}
+
+/** A chord's modifiers: a subset of the four, canonicalised (dedupe + order). */
+function parseMods(v: unknown): SoundHotkeyMod[] {
+  if (!Array.isArray(v)) throw new Error('invalid sound hotkey mods');
+  const seen: SoundHotkeyMod[] = [];
+  for (const m of v) {
+    if (m !== 'Shift' && m !== 'Ctrl' && m !== 'Alt' && m !== 'Meta') throw new Error('invalid sound hotkey mod');
+    seen.push(m);
+  }
+  return SOUND_HOTKEY_MODS.filter((m) => seen.includes(m));
 }
 
 function parseSettings(v: unknown): Partial<AppSettings> {
@@ -485,6 +499,8 @@ export function registerIpc(): void {
   handle(IPC.soundHotkeysSet, (e, list) => {
     if (!VISUAL_TEST) setSoundHotkeys(e.sender, parseSoundHotkeys(list));
   });
+  handle(IPC.soundHotkeysCapture, (e, id) => (VISUAL_TEST ? new Promise<SoundChordCapture>(() => undefined) : armSoundChordCapture(e.sender, parseCaptureId(id))));
+  handle(IPC.soundHotkeysCancelCapture, (_e, id) => disarmSoundChordCapture(parseCaptureId(id)));
   handle(IPC.systemIdleSeconds, () => powerMonitor.getSystemIdleTime());
   handle(IPC.systemMetrics, (e): ProcessMetrics => {
     const pid = e.sender.getOSProcessId();
