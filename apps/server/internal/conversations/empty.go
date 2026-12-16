@@ -129,7 +129,10 @@ func (s *Service) emptyBackfill(ctx context.Context) error {
 				dropped++
 			}
 		}
-		if _, err := s.db.Q.CrrEmptyBackfillDone(ctx, ids); err != nil {
+		if err := s.write(ctx, func(q *sqlc.Queries) error {
+			_, err := q.CrrEmptyBackfillDone(ctx, ids)
+			return err
+		}); err != nil {
 			return err
 		}
 		slog.InfoContext(ctx, "crr: empty phrases backfill", "conversations", len(ids), "phrases", n, "of", len(rows), "dropped", dropped)
