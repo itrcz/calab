@@ -335,3 +335,31 @@ func TestPrivateBoardRouting(t *testing.T) {
 		t.Fatal("public board: admin and member see it")
 	}
 }
+
+// CBF-318: a board event reaches every recipient without anyone's personal sidebar marks (star,
+// its place and folder, placement, hidden) — whatever the publisher put in — in the full form,
+// the task-scoped form and a BOARD_CREATE of a newly visible board; the source stays untouched.
+func TestBoardEventsDropPersonalMarks(t *testing.T) {
+	wid := uuid.New()
+	marked := &v1.Board{Id: uuid.New().String(), Name: "B", Favorite: true, FavoritePosition: 3, FavoriteFolderId: uuid.New().String(),
+		Placement: &v1.BoardPlacement{BoardId: "x", CategoryId: "c", Position: 2}, Hidden: true}
+	clean := func(what string, b *v1.Board) {
+		t.Helper()
+		if b.GetFavorite() || b.GetFavoritePosition() != 0 || b.GetFavoriteFolderId() != "" || b.GetPlacement() != nil || b.GetHidden() {
+			t.Fatalf("%s carries personal marks: %v", what, b)
+		}
+		if b.GetName() != "B" {
+			t.Fatalf("%s lost the shared fields: %v", what, b)
+		}
+	}
+	for _, v := range []boardView{{bits: perm.ViewBoard}, {bits: perm.ViewBoard, scoped: true}} {
+		clean("BOARD_UPDATE", forRecipient(&v1.DispatchEvent{Event: &v1.DispatchEvent_BoardUpdate{BoardUpdate: &v1.BoardUpdate{Board: marked}}}, v).GetBoardUpdate().GetBoard())
+		clean("BOARD_CREATE", forRecipient(&v1.DispatchEvent{Event: &v1.DispatchEvent_BoardCreate{BoardCreate: &v1.BoardCreate{Board: marked}}}, v).GetBoardCreate().GetBoard())
+		for _, e := range boardTransition(boardView{}, v, marked, wid, nil) {
+			clean("transition BOARD_CREATE", e.GetBoardCreate().GetBoard())
+		}
+	}
+	if !marked.GetFavorite() || marked.GetPlacement() == nil {
+		t.Fatal("the source board was modified")
+	}
+}

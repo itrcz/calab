@@ -314,10 +314,10 @@ func (s *wsState) taskRoomBits(roomID, userID uuid.UUID) perm.Bits {
 }
 
 // forRecipient is a board event as one recipient gets it: with their bits, or in the
-// task-scoped form (ADR-0064).
+// task-scoped form (ADR-0064) — never with anyone's personal marks (boards.WithoutPersonal).
 func forRecipient(ev *v1.DispatchEvent, v boardView) *v1.DispatchEvent {
 	form := func(b *v1.Board) *v1.Board {
-		b = proto.CloneOf(b)
+		b = boards.WithoutPersonal(proto.CloneOf(b))
 		if v.scoped {
 			return boards.ScopedForm(b, v.bits)
 		}

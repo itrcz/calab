@@ -278,6 +278,15 @@ func ScopedForm(b *v1.Board, bits perm.Bits) *v1.Board {
 	return b
 }
 
+// WithoutPersonal clears the recipient-own sidebar fields of a board (CBF-242, ADR-0180): the
+// star, its place and folder, the placement, the hidden mark. A board on the workspace channel
+// is the same for everyone; the gateway passes every BOARD_CREATE / BOARD_UPDATE through this, so
+// a board rendered for one viewer can never carry their marks to another. b is modified.
+func WithoutPersonal(b *v1.Board) *v1.Board {
+	b.Favorite, b.FavoritePosition, b.FavoriteFolderId, b.Placement, b.Hidden = false, 0, "", nil, false
+	return b
+}
+
 // Category converts a board category.
 func Category(c sqlc.BoardCategory) *v1.BoardCategory {
 	return &v1.BoardCategory{Id: c.ID.String(), WorkspaceId: c.WorkspaceID.String(), Name: c.Name, Position: c.Position}
