@@ -1,4 +1,5 @@
 import { SOUND_HOTKEY_MODS, type SoundHotkeyMod } from './ipc';
+import { KEY } from './pttKeys';
 
 /**
  * Sound hotkey chords (CBF-317, docs/02-media.md «Звуки в комнату»): pure math shared by main,
@@ -57,9 +58,26 @@ export function sameMods(a: readonly SoundHotkeyMod[], b: readonly SoundHotkeyMo
   return ca.length === cb.length && ca.every((m, i) => m === cb[i]);
 }
 
-/** Whether a chord may be bound: with a modifier, or an F1–F24 key alone. */
-export function chordAllowed(mods: readonly SoundHotkeyMod[], isFunctionKey: boolean): boolean {
-  return mods.length > 0 || isFunctionKey;
+/** Whether a chord may be bound: with a modifier, or a key that never types into a field alone. */
+export function chordAllowed(mods: readonly SoundHotkeyMod[], soloKey: boolean): boolean {
+  return mods.length > 0 || soloKey;
+}
+
+/**
+ * Keys that may bind alone besides F1–F24 (owner, 16.12): they never type into a field. Caps Lock
+ * is one — on macOS it needs the Input Monitoring listener to be seen at all (docs/02). Scroll
+ * Lock deliberately stays out.
+ */
+export const SOLO_KEY_CODES: ReadonlySet<number> = new Set([KEY.CAPS_LOCK, 0x0e52 /* Insert */, 0x0e37 /* Print Screen */, 0x0e45 /* Pause */]);
+export const SOLO_DOM_CODES: ReadonlySet<string> = new Set(['CapsLock', 'Insert', 'PrintScreen', 'Pause']);
+
+/**
+ * The macOS lock-state flip of Caps Lock (KEY.CAPS_LOCK_STATE, the tap without the HID listener)
+ * is the same key for a sound chord: binding and matching speak KEY.CAPS_LOCK, either delivery
+ * fires — the pressed-set dedupe keeps one press from double-firing.
+ */
+export function canonicalKeyCode(code: number): number {
+  return code === KEY.CAPS_LOCK_STATE ? KEY.CAPS_LOCK : code;
 }
 
 const GLYPHS: Record<SoundHotkeyMod, string> = { Shift: '⇧', Ctrl: '⌃', Alt: '⌥', Meta: '⌘' };

@@ -110,6 +110,28 @@ describe('main/soundHotkeys: the chord capture (the assign UI)', () => {
     await expect(withMod).resolves.toMatchObject({ kind: 'chord', code: 0x0e53, mods: ['Meta'] });
   });
 
+  it('Caps Lock completes the capture from either delivery and fires a Caps binding (owner, 16.12)', async () => {
+    // The capture: the physical key (HID) and the tap's lock-state flip are the same chord.
+    const a = owner();
+    const fromHid = captureChord(a.wc, 1, 60_000);
+    onChordKey(0x003a, true, 0); // Caps Lock, source hid or a tap that reports the key
+    await expect(fromHid).resolves.toMatchObject({ kind: 'chord', code: 0x003a, mods: [] });
+    const b = owner();
+    const fromFlip = captureChord(b.wc, 2, 60_000);
+    onChordKey(0x0f3a, true, 0); // the lock-state flip (no Input Monitoring)
+    await expect(fromFlip).resolves.toMatchObject({ kind: 'chord', code: 0x003a }); // canonicalised
+    // The matcher: a binding on Caps fires on either delivery, once per press.
+    const { wc, send } = owner();
+    applySoundHotkeys(wc, entries([0x003a, [], 'builtin:quack']));
+    onSoundKey(0x003a, true, 0); // the physical press…
+    onSoundKey(0x0f3a, true, 0); // …its lock-state flip right after: the same press, not a second one
+    onSoundKey(0x0f3a, false, 0); // the flip back (lock off)
+    onSoundKey(0x0f3a, true, 0); // the next press — through the flip alone
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenNthCalledWith(1, IPC.soundHotkeyEvent, { soundId: 'builtin:quack' });
+    expect(send).toHaveBeenNthCalledWith(2, IPC.soundHotkeyEvent, { soundId: 'builtin:quack' });
+  });
+
   it('a newer capture supersedes; cancel ends only its own; the timeout rejects', async () => {
     const a = owner();
     const first = captureChord(a.wc, 1, 60_000);

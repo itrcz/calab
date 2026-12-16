@@ -3,7 +3,7 @@ import log from 'electron-log/main';
 import { IPC, type SoundChordCapture, type SoundChordProgress, type SoundHotkeyEntry, type SoundHotkeyEvent, type SoundHotkeyMod } from '../shared/ipc';
 import { CAPTURE_TIMEOUT_MS } from '../shared/pttCapture';
 import { KEY, keyName } from '../shared/pttKeys';
-import { MOD_KEY_CODES, canonicalMods, chordLabel, modsFromMask, sameMods } from '../shared/soundChords';
+import { MOD_KEY_CODES, canonicalKeyCode, canonicalMods, chordLabel, modsFromMask, sameMods } from '../shared/soundChords';
 
 /**
  * Soundboard hotkeys (CBF-317, docs/02-media.md «Звуки в комнату»): sound chords matched on the
@@ -50,11 +50,12 @@ export function soundHotkeysActive(): boolean {
 }
 
 /** A key event from the shared hook (main/ptt.ts onKey, after capture and the PTT gate). */
-export function onSoundKey(code: number, down: boolean, mask: number): void {
+export function onSoundKey(rawCode: number, down: boolean, mask: number): void {
+  const code = canonicalKeyCode(rawCode); // Caps' lock-state flip is the key itself
   const watches = byCode.get(code);
   if (!watches?.length) return;
   if (down) {
-    if (pressed.has(code)) return; // held / autorepeat
+    if (pressed.has(code)) return; // held / autorepeat — also a tap flip right after the HID press
     pressed.add(code);
     const mods = modsFromMask(mask); // locks and mouse bits never count
     const hit = watches.find((w) => sameMods(w.mods, mods));
@@ -145,10 +146,12 @@ export function onChordKey(code: number, down: boolean, mask: number): boolean {
       return true;
     }
     // The completing key: its mask carries the modifiers actually held, the accumulated set
-    // covers a source that under-reports (the macOS tap without the HID listener).
+    // covers a source that under-reports (the macOS tap without the HID listener). Caps Lock may
+    // arrive as its lock-state flip — for a chord it is the key itself either way.
+    const key = canonicalKeyCode(code);
     const mods = canonicalMods([...modsFromMask(mask), ...p.mods]);
-    if ((code === 0x000e || code === 0x0e53) && mods.length === 0) end({ kind: 'remove' });
-    else end({ kind: 'chord', code, mods, label: chordLabel(mods, keyName(code, process.platform), MAC) });
+    if ((key === 0x000e || key === 0x0e53) && mods.length === 0) end({ kind: 'remove' });
+    else end({ kind: 'chord', code: key, mods, label: chordLabel(mods, keyName(key, process.platform), MAC) });
     return true;
   }
   const mod = MOD_KEY_CODES.get(code);
