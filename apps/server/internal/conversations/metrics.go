@@ -7,6 +7,8 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
+
+	"github.com/calaba/calaba/server/internal/db/sqlc"
 )
 
 // The API's metrics of continuous recording (ADR-0181 §11); the recorder exports its own
@@ -40,14 +42,24 @@ var (
 	metricASRRequests = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_asr_requests_total",
 		Help: "Recognition requests by HTTP status (network = no answer)."}, []string{"code"})
 	metricASRPhrases = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_asr_phrases_total",
-		Help: "Recognized phrases by outcome: done, failed, skipped, retry, suspect (the answer looked like another language), noise (non-speech garbage stored as empty)."},
+		Help: "Recognized phrases by outcome: done, failed, skipped, retry, suspect (the answer looked like another language), noise (non-speech garbage blanked), empty (done without text: deleted with its audio, noise included)."},
 		[]string{"result"})
+	// The empty share (ADR-0181, note of 2026-12-16): phrases recognized as empty are deleted with
+	// their audio, so a recognizer that answers empty text for real speech loses it for good — an
+	// alert on a sharp rise of result="empty" against the sum is the guard. Per workspace: the
+	// recorded workspaces are few (the key of continuous recording, CRR_WORKSPACES).
+	metricRecognized = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_recognized_phrases_total",
+		Help: "Phrases recognized for good (done) by workspace and result: text, empty (deleted with its audio)."},
+		[]string{"workspace", "result"})
+	metricRecognizedAudio = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_recognized_audio_seconds_total",
+		Help: "Audio of the phrases recognized for good (done) by workspace and result: text, empty (deleted with its audio)."},
+		[]string{"workspace", "result"})
 	metricASRLimit = promauto.NewGauge(prometheus.GaugeOpts{Name: "calaba_crr_asr_concurrency",
 		Help: "The AIMD limit of recognition requests at once on this replica."})
 	metricSummaries = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_summaries_total",
 		Help: "Conversation summaries by result: ok, short (no summary needed), no_ai, retry, failed."}, []string{"result"})
 	metricConversations = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_conversations_total",
-		Help: "Conversations opened, closed, dropped as empty (no phrase recognized as words), and empty_kept (empty but longer than the drop limit)."}, []string{"event"})
+		Help: "Conversations opened, closed, and dropped as empty (no phrase recognized as words)."}, []string{"event"})
 	metricSpans = promauto.NewCounterVec(prometheus.CounterOpts{Name: "calaba_crr_speech_spans_total",
 		Help: "Speech spans of recorded meetings (ADR-0181 addendum 2026-12-08) by result: stored, duplicate, outside (no recording then), unknown (not a person, or a phone line that is not recorded or has no call), stale."},
 		[]string{"result"})
@@ -57,7 +69,7 @@ func init() {
 	for _, r := range []string{"stored", "duplicate", "no_quota", "stale", "rejected", "later", "error"} {
 		metricReceived.WithLabelValues(r)
 	}
-	for _, r := range []string{"done", "failed", "skipped", "retry", "suspect"} {
+	for _, r := range []string{"done", "failed", "skipped", "retry", "suspect", "noise", "empty"} {
 		metricASRPhrases.WithLabelValues(r)
 	}
 	for _, r := range []string{"ok", "short", "no_ai", "retry", "failed"} {
@@ -66,6 +78,18 @@ func init() {
 	for _, r := range []string{"stored", "duplicate", "outside", "unknown", "stale"} {
 		metricSpans.WithLabelValues(r)
 	}
+}
+
+// recognized counts a phrase recognized for good in the empty share.
+func recognized(p sqlc.CrrPhrase, empty bool) {
+	result := "text"
+	if empty {
+		result = "empty"
+		metricASRPhrases.WithLabelValues("empty").Inc()
+	}
+	ws := p.WorkspaceID.String()
+	metricRecognized.WithLabelValues(ws, result).Inc()
+	metricRecognizedAudio.WithLabelValues(ws, result).Add(float64(p.DurationMs) / 1000)
 }
 
 // queueMetrics refreshes the recognition queue gauges (every replica: alert on the max).

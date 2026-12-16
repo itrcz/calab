@@ -188,21 +188,23 @@ SELECT * FROM crr_phrases WHERE conversation_id = $1 ORDER BY started_at, id;
 
 -- name: CrrSetTranscript :exec
 -- The transcript is assembled; next: summarizing (next_at = now) or done (no summary). Its chunks
--- are cut again (a late phrase re-assembles it: ADR-0186 §1). speech_ms is counted again without
--- the phrases recognized as empty (silence the recorder took for speech).
+-- are cut again (a late phrase re-assembles it: ADR-0186 §1). speech_ms is counted again from the
+-- phrases left (the ones recognized as empty — silence the recorder took for speech — are gone).
 UPDATE crr_conversations SET transcript_text = sqlc.arg('transcript_text'), status = sqlc.arg('status')::text, chunked_at = NULL,
     speech_ms = sqlc.arg('speech_ms')::bigint,
     attempts = 0, next_at = CASE WHEN sqlc.arg('status')::text = 'summarizing' THEN now() END
 WHERE id = sqlc.arg('id') AND status = 'transcribing';
 
 -- name: CrrDropEmptyConversation :execrows
--- A recognized conversation without a word (every phrase empty, or its audio gone before
--- recognition; none failed) is nobody's: marked deleted like a person's deletion (every read of
--- the archive filters deleted_at), its rows and audio go right after. The caller holds the room's
--- intake lock (CrrLockRoom), so a phrase being attached is either in (pending: not dropped) or
--- goes to a new conversation.
+-- A recognized conversation without a word (no phrase left — the empty ones are deleted — or only
+-- phrases whose audio went before recognition; none failed) is nobody's: marked deleted like a
+-- person's deletion (every read of the archive filters deleted_at), its rows and audio go right
+-- after. Being assembled (transcribing), or finished and emptied by the backfill of empty phrases
+-- (done, failed). The caller holds the room's intake lock (CrrLockRoom), so a phrase being
+-- attached is either in (pending, or the conversation is closed again: not dropped) or goes to a
+-- new conversation.
 UPDATE crr_conversations c SET deleted_at = now(), status = 'done', ended_at = coalesce(c.ended_at, c.last_speech_at)
-WHERE c.id = sqlc.arg('id') AND c.status = 'transcribing' AND c.deleted_at IS NULL
+WHERE c.id = sqlc.arg('id') AND c.status IN ('transcribing', 'done', 'failed') AND c.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM crr_phrases p WHERE p.conversation_id = c.id
                   AND (p.asr_status NOT IN ('done', 'skipped') OR btrim(coalesce(p.text, '')) <> ''));
 
@@ -295,12 +297,41 @@ UPDATE crr_phrases c SET asr_status = 'leased', asr_attempts = c.asr_attempts + 
 FROM pick WHERE c.id = pick.id AND c.started_at = pick.started_at
 RETURNING c.*;
 
--- name: CrrPhraseResult :exec
+-- name: CrrPhraseResult :execrows
 -- The outcome of a leased phrase: done | failed | skipped with its text, or pending again at
 -- next_at (a retry, or the second ask of a suspect answer whose text is kept meanwhile).
 UPDATE crr_phrases SET asr_status = sqlc.arg('status'), text = sqlc.narg('text'), asr_model = sqlc.narg('asr_model'),
     asr_suspect = sqlc.arg('asr_suspect'), asr_next_at = sqlc.arg('next_at'), asr_lease_until = NULL
 WHERE id = sqlc.arg('id') AND started_at = sqlc.arg('started_at') AND asr_status = 'leased';
+
+-- name: CrrEmptyPhrases :many
+-- The phrases of the given conversations recognized as empty (done, no text): they go with their
+-- audio (ADR-0181, note of 2026-12-16).
+SELECT p.id, p.started_at, p.conversation_id, p.blob_key
+FROM crr_phrases p
+WHERE p.conversation_id = ANY (sqlc.arg('ids')::uuid[]) AND p.asr_status = 'done' AND btrim(coalesce(p.text, '')) = '';
+
+-- name: CrrDeleteEmptyPhrases :many
+-- Phrases recognized as empty are deleted once their objects are gone from the store. Only a
+-- phrase still done and empty goes; the bytes of a key still set come back to the quota (a key
+-- forgotten by retention or a purge was given back there — never twice).
+DELETE FROM crr_phrases p
+USING (SELECT unnest(sqlc.arg('ids')::uuid[]) AS id, unnest(sqlc.arg('starts')::timestamptz[]) AS started_at) x
+WHERE p.id = x.id AND p.started_at = x.started_at AND p.asr_status = 'done' AND btrim(coalesce(p.text, '')) = ''
+RETURNING p.workspace_id, (CASE WHEN p.blob_key IS NULL THEN 0 ELSE p.bytes END)::integer AS bytes;
+
+-- name: CrrEmptyBackfill :many
+-- A batch of the queue of conversations with empty phrases stored before they were deleted on
+-- recognition (00200), after the last one a pass took (one that failed waits for the next pass).
+SELECT conversation_id FROM crr_empty_backfill WHERE conversation_id > sqlc.arg('after')::uuid
+ORDER BY conversation_id LIMIT sqlc.arg('lim');
+
+-- name: CrrEmptyBackfillDone :execrows
+-- The conversations of the queue left without an empty phrase leave it.
+DELETE FROM crr_empty_backfill b
+WHERE b.conversation_id = ANY (sqlc.arg('ids')::uuid[])
+  AND NOT EXISTS (SELECT 1 FROM crr_phrases p WHERE p.conversation_id = b.conversation_id
+                  AND p.asr_status = 'done' AND btrim(coalesce(p.text, '')) = '');
 
 -- name: CrrForgetTransientAudio :exec
 -- Audio stored outside the quota (the workspace had no room) goes once the phrase is recognized.

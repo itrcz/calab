@@ -951,6 +951,10 @@ type CrrConversation struct {
 	ChunkedAt      *time.Time
 }
 
+type CrrEmptyBackfill struct {
+	ConversationID uuid.UUID
+}
+
 type CrrPhrase struct {
 	ID             uuid.UUID
 	ConversationID uuid.UUID
