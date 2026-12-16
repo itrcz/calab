@@ -29,10 +29,14 @@ import type {
   PttEvent,
   PttStatus,
   RegisterArgs,
+  SoundChordCapture,
   SoundHotkeyEvent,
+  SoundHotkeyMod,
 } from '../../shared/ipc';
 import { noSession, verificationOf } from '../../shared/ipc';
 import { PttGate } from '../../shared/pttGate';
+import { CAPTURE_TIMEOUT_MS } from '../../shared/pttCapture';
+import { canonicalMods, chordLabel, domModOf, sameMods } from '../../shared/soundChords';
 import { mouseName } from '../../shared/pttKeys';
 import { logoutReasonFromRefresh } from '../../shared/logoutReason';
 import { AUTH_TIMEOUT_MS, refreshGate } from '../../shared/refreshGate';
@@ -362,12 +366,68 @@ const MAC = /Mac OS X|Macintosh/.test(navigator.userAgent);
 
 // ---------------------------------------------------------------- sound hotkeys (focused tab only)
 
-/** DOM code → the sound it plays (CBF-317): the browser has no global keys, the tab is the scope. */
-const soundKeys = new Map<string, string>();
+/** A watched chord of the web scope (CBF-317): the browser has no global keys, the tab is it. */
+interface SoundWatch {
+  soundId: string;
+  mods: SoundHotkeyMod[];
+}
+
+/** DOM code → the chords on that key (sounds may differ only by modifiers). */
+const soundKeys = new Map<string, SoundWatch[]>();
 const soundHotkeyListeners = new Set<(ev: SoundHotkeyEvent) => void>();
 
 function emitSoundHotkey(soundId: string): void {
   for (const cb of soundHotkeyListeners) cb({ soundId });
+}
+
+// The assign UI's chord capture: modifiers accumulate, the next non-modifier key completes.
+let chord: { id: number | undefined; resolve: (c: SoundChordCapture) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout>; mods: Set<SoundHotkeyMod> } | null = null;
+const chordModsListeners = new Set<(mods: SoundHotkeyMod[]) => void>();
+
+function chordProgress(mods: readonly SoundHotkeyMod[]): void {
+  const list = canonicalMods(mods);
+  for (const cb of chordModsListeners) cb(list);
+}
+
+function endChord(result: SoundChordCapture | Error): void {
+  const c = chord;
+  if (!c) return;
+  chord = null;
+  clearTimeout(c.timer);
+  chordProgress([]);
+  if (result instanceof Error) c.reject(result);
+  else c.resolve(result);
+}
+
+/** The chord of a keyboard event: its modifiers (the *Key booleans carry no lock state). */
+function eventMods(e: KeyboardEvent): SoundHotkeyMod[] {
+  const mods: SoundHotkeyMod[] = [];
+  if (e.shiftKey) mods.push('Shift');
+  if (e.ctrlKey) mods.push('Ctrl');
+  if (e.altKey) mods.push('Alt');
+  if (e.metaKey) mods.push('Meta');
+  return canonicalMods(mods);
+}
+
+function onChordKeydown(e: KeyboardEvent): void {
+  const c = chord;
+  if (!c) return;
+  e.preventDefault();
+  if (e.repeat) return; // a held modifier adds nothing, a held key does not complete twice
+  const mod = domModOf(e.code);
+  if (mod) {
+    const before = c.mods.size;
+    c.mods.add(mod); // a Set: the other side of the same modifier adds nothing new
+    if (c.mods.size !== before) chordProgress([...c.mods]);
+    return;
+  }
+  if (e.code === 'Escape') {
+    endChord(new Error('cancelled'));
+    return;
+  }
+  const mods = eventMods(e);
+  if ((e.code === 'Backspace' || e.code === 'Delete') && mods.length === 0) endChord({ kind: 'remove' });
+  else endChord({ kind: 'chord', code: e.code, mods, label: chordLabel(mods, keyLabel(e), MAC) });
 }
 
 function pttEmit(talking: boolean, immediate: boolean): void {
@@ -405,19 +465,33 @@ window.addEventListener('keydown', (e) => {
     else c.resolve({ kind: 'dom', code: e.code, label: keyLabel(e), mode: isLockCode(e.code) ? 'toggle' : 'hold' });
     return;
   }
+  if (chord) {
+    onChordKeydown(e); // the soundboard's assign capture (CBF-317)
+    return;
+  }
   if (binding?.kind === 'dom' && binding.code === e.code && !isTyping(e)) {
     e.preventDefault();
     gate?.input(true);
     return;
   }
-  // A sound's key (CBF-317): like the PTT key, only while the tab is focused and no field is.
-  const soundId = soundKeys.get(e.code);
-  if (soundId !== undefined && !e.repeat && !isTyping(e)) {
-    e.preventDefault();
-    emitSoundHotkey(soundId);
+  // A sound's chord (CBF-317): like the PTT key, only while the tab is focused and no field is —
+  // the exact modifiers must match (Shift+F13 and F13 are two bindings).
+  const watches = soundKeys.get(e.code);
+  if (watches?.length && !e.repeat && !isTyping(e)) {
+    const mods = eventMods(e);
+    const hit = watches.find((w) => sameMods(w.mods, mods));
+    if (hit) {
+      e.preventDefault();
+      emitSoundHotkey(hit.soundId);
+    }
   }
 });
 window.addEventListener('keyup', (e) => {
+  if (chord) {
+    const mod = domModOf(e.code);
+    if (mod && chord.mods.delete(mod)) chordProgress([...chord.mods]);
+    return;
+  }
   if (binding?.kind === 'dom' && binding.code === e.code) gate?.input(false);
 });
 window.addEventListener('mousedown', (e) => {
@@ -785,13 +859,31 @@ export function createWebPlatform(): Platform {
       setHotkeys: (list) => {
         soundKeys.clear();
         for (const e of list) {
-          if (e.kind === 'dom' && typeof e.code === 'string') soundKeys.set(e.code, e.soundId);
+          if (e.kind !== 'dom' || typeof e.code !== 'string') continue; // 'key' entries are main's
+          const watches = soundKeys.get(e.code) ?? [];
+          watches.push({ soundId: e.soundId, mods: canonicalMods(e.mods) });
+          soundKeys.set(e.code, watches);
         }
         return Promise.resolve();
       },
       onHotkey: (cb) => {
         soundHotkeyListeners.add(cb);
         return () => soundHotkeyListeners.delete(cb);
+      },
+      captureChord: (id) =>
+        new Promise<SoundChordCapture>((resolve, reject) => {
+          endChord(new Error('superseded'));
+          const timer = setTimeout(() => endChord(new Error('timeout')), CAPTURE_TIMEOUT_MS);
+          chord = { id, resolve, reject, timer, mods: new Set() };
+        }),
+      cancelChordCapture: (id) => {
+        const c = chord;
+        if (!c || c.id !== id) return;
+        endChord(new Error('cancelled'));
+      },
+      onChordMods: (cb) => {
+        chordModsListeners.add(cb);
+        return () => chordModsListeners.delete(cb);
       },
     },
     system: {

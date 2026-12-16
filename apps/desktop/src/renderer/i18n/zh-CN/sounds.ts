@@ -51,5 +51,5 @@ export const zhSounds: DictShape<typeof enSounds> = {
   'snd.hotkeyTakenPtt': '该键已被按键发言占用',
   'snd.hotkeyTakenSound': '该键已被音效“{name}”占用',
   'snd.hotkeyLimit': '最多可为 {n} 个音效设置快捷键',
-  'snd.hotkeyMouse': '音效只能用键盘按键，不能用鼠标按键',
+  'snd.hotkeyNeedMod': '单键会在打字时误触发——请加修饰键（Shift、Ctrl、Alt、⌘）或改用 F1–F24',
 };

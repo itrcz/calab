@@ -48,5 +48,5 @@ export const deSounds = {
   'snd.hotkeyTakenPtt': 'Die Taste belegt Push-to-talk',
   'snd.hotkeyTakenSound': 'Die Taste belegt den Ton „{name}“',
   'snd.hotkeyLimit': 'Tasten lassen sich höchstens {n} Tönen zuweisen',
-  'snd.hotkeyMouse': 'Töne brauchen Tastaturtasten, keine Maustasten',
+  'snd.hotkeyNeedMod': 'Eine einzelne Taste würde beim Tippen auslösen — füge einen Modifikator hinzu (Shift, Ctrl, Alt, ⌘) oder wähle F1–F24',
 };

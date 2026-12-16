@@ -48,5 +48,5 @@ export const enSounds = {
   'snd.hotkeyTakenPtt': 'The key is used by Push-to-talk',
   'snd.hotkeyTakenSound': 'The key is used by the sound “{name}”',
   'snd.hotkeyLimit': 'Keys can be assigned to at most {n} sounds',
-  'snd.hotkeyMouse': 'Sounds take keyboard keys, not mouse buttons',
+  'snd.hotkeyNeedMod': 'A single key would fire while you type — add a modifier (Shift, Ctrl, Alt, ⌘) or pick an F1–F24 key',
 };

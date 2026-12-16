@@ -1,16 +1,16 @@
-import type { PttBinding } from '../../../shared/ipc';
+import type { SoundChordCapture, SoundHotkeyMod } from '../../../shared/ipc';
+import { modsLabel } from '../../../shared/soundChords';
 import type { Sound } from '@calaba/protocol';
 import * as Popover from '../../components/radix/popover';
 import { Keyboard, Music, Play, Search, Settings, Star } from 'lucide-react';
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { IconButton, Input, Tip, cx } from '../../components/ui';
 import { t, useLocale, type MessageKey } from '../../i18n';
 import { builtinBoard, builtinSound } from '../../lib/builtinSounds';
 import { autoFocusAllowed, isTouchPrimary } from '../../lib/phone';
 import { boardSections, isBuiltin, type BoardSound, type SectionId } from '../../lib/soundboard';
-import { SOUND_HOTKEY_MAX, assignSoundHotkey, hotkeyOf, removeSoundHotkey } from '../../lib/soundHotkeys';
+import { SOUND_HOTKEY_MAX, assignSoundHotkey, bindingOfCapture, removeSoundHotkey } from '../../lib/soundHotkeys';
 import { platform } from '../../platform';
-import { PttCaptureSession } from '../settings/pttCaptureSession';
 import { pressSound, previewSound, toggleFavorite } from '../../services/soundboard';
 import { prefs, usePrefs } from '../../stores/prefs';
 import { findSound, useSounds, useWorkspaceSounds } from '../../stores/sounds';
@@ -27,10 +27,12 @@ import { useMemberName } from '../../stores/workspaces';
  * for 2 s), ▶ on a tile plays it only for me, ☆ stars it. The chip «🥁 Ba dum tss · Илья» under
  * the island's header shows who pressed what for 2 s.
  *
- * A tile can carry a hotkey (CBF-317): the ⌨ plaque (on hover) opens the assign mode right on
- * the tile — the next key pressed anywhere binds it (Esc cancels, Backspace/Delete clears); the
- * key then shows on the tile and fires the same press from any app (desktop) / this tab (web).
- * Touch devices get none of it: hover is not their idiom and global keys do not exist.
+ * A tile can carry a hotkey chord (CBF-317): the ⌨ plaque (on hover) opens the assign mode drawn
+ * OVER the tile — the modifiers accumulate live («⇧ ⌘ …»), the next key completes the chord (Esc
+ * cancels, a bare Backspace/Delete clears); the chord then shows on the tile as a keycap and
+ * fires the same press from any app (desktop) / this tab (web) — a modifier or an F1–F24 key is
+ * required, a bare letter would fire while typing. The tile itself never changes with any of it:
+ * the grid cannot reflow. Touch devices get none of it: no hover, no global keys.
  */
 
 const SECTION_TITLE: Record<SectionId, MessageKey> = {
@@ -115,12 +117,21 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
   const cooldown = useSounds((s) => s.cooldown);
   const locked = cooldown !== null;
 
-  // ---- hotkeys (CBF-317): a capture per assignment, the PTT flow reused ----
+  // ---- hotkeys (CBF-317): one chord capture per popover, the platform's own flow ----
   const canAssign = useMemo(() => !isTouchPrimary(), []);
   const [assigning, setAssigning] = useState<string | null>(null);
-  const [session, setSession] = useState<PttCaptureSession | null>(null);
-  // Replaced or unmounted: an armed capture must not grab the next key (review H2).
-  useEffect(() => () => session?.dispose(), [session]);
+  /** The modifiers held while the capture is armed — the live «⇧ ⌘ …» on the tile. */
+  const [chordMods, setChordMods] = useState<SoundHotkeyMod[]>([]);
+  useEffect(() => platform.sounds.onChordMods(setChordMods), []);
+  const captureId = useRef(0);
+  const activeId = useRef<number | null>(null);
+  // Unmounted with a capture armed: it must not grab the next key (review H2).
+  useEffect(
+    () => () => {
+      if (activeId.current !== null) platform.sounds.cancelChordCapture(activeId.current);
+    },
+    [],
+  );
   const nameOf = useCallback(
     (id: string): string | undefined => {
       if (isBuiltin(id)) {
@@ -132,18 +143,18 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
     [locale],
   );
   const onCaptured = useCallback(
-    (soundId: string, b: PttBinding): void => {
-      const conv = hotkeyOf(b);
-      if (conv === 'mouse') {
-        toast.info(t('snd.hotkeyMouse'));
-        return;
-      }
+    (soundId: string, c: SoundChordCapture): void => {
+      const conv = bindingOfCapture(c);
       const p = prefs();
-      if (conv === 'remove') {
+      if ('remove' in conv) {
         usePrefs.getState().setPrefs({ soundboardHotkeys: removeSoundHotkey(p.soundboardHotkeys, soundId) });
         return;
       }
-      const res = assignSoundHotkey(p.soundboardHotkeys, soundId, conv, p.pttBinding, nameOf);
+      if ('invalid' in conv) {
+        toast.info(t('snd.hotkeyNeedMod'));
+        return;
+      }
+      const res = assignSoundHotkey(p.soundboardHotkeys, soundId, conv.binding, p.pttBinding, nameOf);
       if (!res.ok) {
         toast.info(
           res.error.kind === 'ptt'
@@ -160,18 +171,34 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
   );
   const startAssign = useCallback(
     (soundId: string): void => {
-      // A fresh session per click: its closures know the sound, no shared mutable target.
-      const s = new PttCaptureSession(
-        platform.ptt,
-        (b) => onCaptured(soundId, b),
-        (on) => setAssigning(on ? soundId : null),
-      );
-      setSession(s);
-      void s.start();
+      if (activeId.current !== null) platform.sounds.cancelChordCapture(activeId.current); // a newer capture supersedes
+      const id = ++captureId.current;
+      activeId.current = id;
+      setAssigning(soundId);
+      setChordMods([]);
+      platform.sounds
+        .captureChord(id)
+        .then((c) => onCaptured(soundId, c))
+        .catch(() => undefined) // Esc / closed / superseded / timed out
+        .finally(() => {
+          if (activeId.current === id) {
+            activeId.current = null;
+            setAssigning(null);
+            setChordMods([]);
+          }
+        });
     },
     [onCaptured],
   );
-  const cancelAssign = useCallback((): void => session?.cancel(), [session]);
+  const cancelAssign = useCallback((): void => {
+    if (activeId.current === null) return;
+    platform.sounds.cancelChordCapture(activeId.current);
+    // The state goes now (the visual harness keeps the capture pending forever); the real
+    // rejection that follows finds its id gone and touches nothing.
+    activeId.current = null;
+    setAssigning(null);
+    setChordMods([]);
+  }, []);
 
   return (
     <>
@@ -218,6 +245,7 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
                   canAssign={canAssign}
                   hotkey={canAssign ? (hotkeys[s.id]?.label ?? null) : null}
                   assigning={assigning === s.id}
+                  chordMods={assigning === s.id ? chordMods : []}
                   onAssign={startAssign}
                   onCancelAssign={cancelAssign}
                 />
@@ -243,6 +271,7 @@ const SoundTile = memo(function SoundTile({
   canAssign,
   hotkey,
   assigning,
+  chordMods,
   onAssign,
   onCancelAssign,
 }: {
@@ -251,29 +280,34 @@ const SoundTile = memo(function SoundTile({
   locked: boolean;
   /** Hotkey UI: hidden on touch (no hover, no global keys). */
   canAssign: boolean;
-  /** The bound key's label, null when none. */
+  /** The bound chord's label, null when none. */
   hotkey: string | null;
   assigning: boolean;
+  /** The modifiers held so far while this tile's capture is armed (the live «⇧ ⌘ …»). */
+  chordMods: readonly SoundHotkeyMod[];
   onAssign: (soundId: string) => void;
   onCancelAssign: () => void;
 }): ReactNode {
+  // The mac glyph look of the live chord follows the platform (⇧⌃⌥⌘ on macOS, text elsewhere).
+  const mac = typeof navigator !== 'undefined' && /Mac OS X|Macintosh/.test(navigator.userAgent);
+  // Esc in the assign mode cancels it without closing the popover. Radix listens for Esc on the
+  // document in the capture phase, so the stop has to happen even earlier — at the window, in
+  // capture — or the popover dies with the mode.
+  useEffect(() => {
+    if (!assigning) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      onCancelAssign();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [assigning, onCancelAssign]);
   return (
-    // Esc in the assign mode cancels it without closing the popover (the key is also consumed
-    // globally, but Radix would close on the DOM copy that reaches it).
-    <div
-      className="group relative"
-      data-testid="sound-tile"
-      onKeyDown={
-        assigning
-          ? (e) => {
-              if (e.key === 'Escape') {
-                e.stopPropagation();
-                onCancelAssign();
-              }
-            }
-          : undefined
-      }
-    >
+    <div className="group relative" data-testid="sound-tile">
+      {/* The tile itself never changes with the hotkey state — the grid cannot reflow (owner
+          16.12: the assign mode used to squeeze the tiles). Everything else is an overlay. */}
       <button
         type="button"
         aria-disabled={locked || assigning || undefined}
@@ -282,32 +316,46 @@ const SoundTile = memo(function SoundTile({
         className={cx(
           'flex h-10 w-full min-w-0 items-center gap-2 rounded-[var(--radius-card)] bg-[var(--color-fill)] pl-2.5 text-left text-body text-fg transition-colors duration-[var(--motion-fast)] mobile:pr-24',
           // The name keeps the width the plaque buttons do not need: they show on hover (a starred
-          // one keeps its ★ even without it). Assign mode keeps only the ⌨ plaque: the prompt
-          // needs the room.
-          assigning ? 'pr-8' : canAssign ? 'group-focus-within:pr-24 group-hover:pr-24' : 'group-focus-within:pr-14 group-hover:pr-14',
-          !assigning && (favorite ? 'pr-8' : 'pr-2.5'),
+          // one keeps its ★ even without it).
+          canAssign ? 'group-focus-within:pr-24 group-hover:pr-24' : 'group-focus-within:pr-14 group-hover:pr-14',
+          favorite ? 'pr-8' : 'pr-2.5',
           locked ? 'cursor-default opacity-50' : 'hover:bg-[var(--color-fill-hover)] active:bg-[var(--color-fill-hover)]',
         )}
       >
-        {assigning ? null : (
-          <span className="text-[18px] leading-none" aria-hidden>
-            {sound.emoji}
-          </span>
-        )}
-        <span className={cx('min-w-0 flex-1 truncate', assigning && 'text-center text-caption text-muted')}>{assigning ? t('snd.hotkeyPress') : sound.name}</span>
+        <span className="text-[18px] leading-none" aria-hidden>
+          {sound.emoji}
+        </span>
+        <span className="min-w-0 flex-1 truncate">{sound.name}</span>
       </button>
-      <span className="absolute inset-y-0 right-1 flex items-center gap-0.5">
+      {assigning ? (
+        // The assign mode, over the tile with the same footprint: the prompt, then the chord as
+        // it accumulates («⇧ ⌘ …»). The ⌨ plaque keeps its corner; ▶ and ☆ step aside. Pointer
+        // events stay with the tile beneath — Esc (the window-capture handler) and the global
+        // capture do the work.
+        <div
+          className="pointer-events-none absolute inset-0 z-[1] flex items-center justify-center gap-1.5 rounded-[var(--radius-card)] border border-accent/50 bg-elev pl-2.5 pr-10 text-caption text-fg"
+          data-testid="sound-assign"
+        >
+          <span className="min-w-0 truncate">{t('snd.hotkeyPress')}</span>
+          {chordMods.length > 0 ? (
+            <span className="shrink-0 rounded-[var(--radius-row)] border border-line bg-elev px-1 tabular-nums text-fg">{modsLabel(chordMods, mac)}…</span>
+          ) : null}
+        </div>
+      ) : null}
+      <span className="absolute inset-y-0 right-1 z-[2] flex items-center gap-0.5">
         {canAssign ? (
           <button
             type="button"
             data-testid="sound-hotkey"
             aria-label={hotkey ? t('snd.hotkeyChange', { key: hotkey, name: sound.name }) : t('snd.hotkeyAssign', { name: sound.name })}
+            title={hotkey ?? undefined}
             onClick={() => onAssign(sound.id)}
             className={cx(
               'flex h-6 shrink-0 items-center justify-center opacity-0 transition-opacity duration-[var(--motion-fast)] group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-hover',
               hotkey
-                ? // A keycap like the settings' «Горячие клавиши» (Kbd), compact for the tile.
-                  'min-w-6 max-w-10 rounded-[var(--radius-row)] border border-line bg-elev px-1 text-caption tabular-nums text-fg'
+                ? // A keycap like the settings' «Горячие клавиши» (Kbd), compact for the tile: a
+                  // long chord truncates, the title carries it whole.
+                  'min-w-6 max-w-12 rounded-[var(--radius-row)] border border-line bg-elev px-1 text-caption tabular-nums text-fg'
                 : 'size-6 rounded-full text-muted hover:text-fg',
             )}
           >

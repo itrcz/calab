@@ -1,34 +1,49 @@
-import type { PttBinding, SoundHotkeyBinding } from '../../shared/ipc';
+import type { PttBinding, SoundChordCapture, SoundHotkeyBinding, SoundHotkeyMod } from '../../shared/ipc';
+import { isFunctionKeyCode } from '../../shared/pttKeys';
+import { canonicalMods, chordAllowed, sameMods } from '../../shared/soundChords';
 
 /**
- * Soundboard hotkeys (CBF-317): pure logic of assigning a key to a sound — the limit, conflicts
- * with the PTT key and with other sounds, the capture result, pruning. The prefs store, the
- * platform push and the UI live elsewhere (services/soundHotkeys.ts, features/voice/Soundboard.tsx).
+ * Soundboard hotkeys (CBF-317): pure logic of assigning a chord to a sound — the modifier rule,
+ * the limit, conflicts with the PTT key and between sounds, pruning, what a restored storage may
+ * keep. The prefs store, the platform capture and the UI live elsewhere (services/soundHotkeys.ts,
+ * features/voice/Soundboard.tsx); the chord math itself is shared/soundChords.ts.
  */
 
 /** At most this many sounds carry a hotkey on a device. */
 export const SOUND_HOTKEY_MAX = 8;
 
-/** uiohook Backspace / Delete (shared/pttKeys NAMES); in assign mode they clear the binding. */
-const KEY_BACKSPACE = 0x000e;
-const KEY_DELETE = 0x0e53;
+/** A DOM code is an F1–F24 key: the only chord that may be bound without a modifier. */
+export function isFunctionDomCode(code: string): boolean {
+  return /^(F([1-9]|1[0-9]|2[0-4]))$/.test(code);
+}
 
-export type HotkeyAssignError = { kind: 'ptt' } | { kind: 'sound'; name: string } | { kind: 'limit' } | { kind: 'mouse' };
+/** Whether a captured chord may be bound (a modifier or an F1–F24 key; a bare key fires while typing). */
+export function chordIsAllowed(binding: SoundHotkeyBinding): boolean {
+  return chordAllowed(binding.mods, binding.kind === 'key' ? isFunctionKeyCode(binding.code) : isFunctionDomCode(binding.code));
+}
+
+export type HotkeyAssignError = { kind: 'ptt' } | { kind: 'sound'; name: string } | { kind: 'limit' } | { kind: 'needMod' };
 
 /**
- * What a capture (platform.ptt.captureNext — the PTT flow reused) means for a sound: a binding,
- * a mouse button (not a sound key), or the «clear the binding» keys.
+ * What a finished chord capture means for a sound: a binding to validate, or «clear the binding».
+ * The capture result is platform-shaped (`code` still number | string); `chordIsAllowed` decides
+ * whether it may bind — a bare letter is refused with a hint, not silently dropped.
  */
-export function hotkeyOf(b: PttBinding): SoundHotkeyBinding | 'mouse' | 'remove' {
-  if (b.kind === 'mouse') return 'mouse';
-  if (b.kind === 'key' && (b.code === KEY_BACKSPACE || b.code === KEY_DELETE)) return 'remove';
-  if (b.kind === 'dom' && (b.code === 'Backspace' || b.code === 'Delete')) return 'remove';
-  return b.kind === 'key' ? { kind: 'key', code: b.code, label: b.label } : { kind: 'dom', code: b.code, label: b.label };
+export function bindingOfCapture(c: SoundChordCapture): { binding: SoundHotkeyBinding } | { remove: true } | { invalid: true } {
+  if (c.kind === 'remove') return { remove: true };
+  const binding: SoundHotkeyBinding =
+    typeof c.code === 'number'
+      ? { kind: 'key', code: c.code, mods: canonicalMods(c.mods), label: c.label.slice(0, 64) }
+      : { kind: 'dom', code: c.code.slice(0, 64), mods: canonicalMods(c.mods), label: c.label.slice(0, 64) };
+  if (!chordIsAllowed(binding)) return { invalid: true };
+  return { binding };
 }
 
 /**
- * Assigns `binding` to `soundId` unless the key is taken: by the PTT key (the gate wins over a
- * sound) or by another sound; a new sound past SOUND_HOTKEY_MAX is refused, a replacement is not.
+ * Assigns `binding` to `soundId` unless the chord is taken. The PTT gate matches its key by code
+ * alone, so ANY chord on the PTT key is refused — the modifiers would not keep the gate quiet;
+ * between sounds only the exact chord (code + modifiers) conflicts. A new sound past
+ * SOUND_HOTKEY_MAX is refused, a replacement is not.
  */
 export function assignSoundHotkey(
   hotkeys: Readonly<Record<string, SoundHotkeyBinding>>,
@@ -37,9 +52,10 @@ export function assignSoundHotkey(
   ptt: PttBinding | null,
   nameOf: (id: string) => string | undefined,
 ): { ok: true; hotkeys: Record<string, SoundHotkeyBinding> } | { ok: false; error: HotkeyAssignError } {
+  if (!chordIsAllowed(binding)) return { ok: false, error: { kind: 'needMod' } };
   if (ptt !== null && ptt.kind === binding.kind && ptt.code === binding.code) return { ok: false, error: { kind: 'ptt' } };
   for (const [id, b] of Object.entries(hotkeys)) {
-    if (id !== soundId && b.kind === binding.kind && b.code === binding.code) {
+    if (id !== soundId && b.kind === binding.kind && b.code === binding.code && sameMods(b.mods, binding.mods)) {
       return { ok: false, error: { kind: 'sound', name: nameOf(id) ?? id } };
     }
   }
@@ -69,9 +85,10 @@ export function pruneHotkeys(
 
 /**
  * What the persisted value must look like (stores/prefs merge): junk entries are dropped, so are
- * duplicates and entries past SOUND_HOTKEY_MAX (a hand-edited storage) and keys the restored PTT
- * binding already owns — the storage gets the same rules the assign UI has, or main would refuse
- * the whole oversized list and no hotkey would work at all.
+ * chords that break the assign rules (a bare non-F key, an unknown shape), duplicates (the same
+ * chord twice), entries past SOUND_HOTKEY_MAX (a hand-edited storage; main refuses an oversized
+ * list wholly) and any chord on the key the restored PTT binding owns — the gate wins at runtime,
+ * the plaque must not lie.
  */
 export function normalizeHotkeys(v: unknown, ptt: PttBinding | null = null): Record<string, SoundHotkeyBinding> {
   if (typeof v !== 'object' || v === null) return {};
@@ -82,16 +99,16 @@ export function normalizeHotkeys(v: unknown, ptt: PttBinding | null = null): Rec
     if (typeof b !== 'object' || b === null) continue;
     const r = b as Record<string, unknown>;
     let binding: SoundHotkeyBinding | null = null;
-    if (r['kind'] === 'key' && typeof r['code'] === 'number' && Number.isSafeInteger(r['code']) && typeof r['label'] === 'string') {
-      binding = { kind: 'key', code: r['code'], label: r['label'].slice(0, 64) };
-    } else if (r['kind'] === 'dom' && typeof r['code'] === 'string' && typeof r['label'] === 'string') {
-      binding = { kind: 'dom', code: r['code'].slice(0, 64), label: r['label'].slice(0, 64) };
+    if (r['kind'] === 'key' && typeof r['code'] === 'number' && Number.isSafeInteger(r['code']) && typeof r['label'] === 'string' && Array.isArray(r['mods'])) {
+      binding = { kind: 'key', code: r['code'], mods: canonicalMods(r['mods'] as SoundHotkeyMod[]), label: r['label'].slice(0, 64) };
+    } else if (r['kind'] === 'dom' && typeof r['code'] === 'string' && typeof r['label'] === 'string' && Array.isArray(r['mods'])) {
+      binding = { kind: 'dom', code: r['code'].slice(0, 64), mods: canonicalMods(r['mods'] as SoundHotkeyMod[]), label: r['label'].slice(0, 64) };
     }
-    if (!binding) continue;
+    if (!binding || !chordIsAllowed(binding)) continue;
     if (ptt !== null && ptt.kind === binding.kind && ptt.code === binding.code) continue; // the gate wins
-    const codeKey = `${binding.kind}:${binding.code}`;
-    if (taken.has(codeKey)) continue; // one key one sound, even from a hand-edited storage
-    taken.add(codeKey);
+    const chordKey = `${binding.kind}:${binding.code}:${binding.mods.join('+')}`;
+    if (taken.has(chordKey)) continue; // one chord one sound, even from a hand-edited storage
+    taken.add(chordKey);
     out[soundId] = binding;
   }
   return out;

@@ -37,6 +37,7 @@ export function installSoundHotkeys(): void {
       soundId,
       kind: b.kind,
       code: b.code,
+      mods: b.mods,
       label: b.label,
     }));
     platform.sounds.setHotkeys(list).catch((e: unknown) => log.warn('sound hotkeys push failed', e));

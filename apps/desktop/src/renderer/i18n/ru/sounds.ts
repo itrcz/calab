@@ -51,5 +51,5 @@ export const ruSounds = {
   'snd.hotkeyTakenPtt': 'Клавиша занята клавишей Push-to-talk',
   'snd.hotkeyTakenSound': 'Клавиша занята звуком «{name}»',
   'snd.hotkeyLimit': 'Клавиши можно назначить не больше чем {n} звукам',
-  'snd.hotkeyMouse': 'Звукам подходят только клавиши клавиатуры, не кнопки мыши',
+  'snd.hotkeyNeedMod': 'Одиночная клавиша сработает при наборе текста — добавьте модификатор (Shift, Ctrl, Alt, ⌘) или выберите F1–F24',
 };
