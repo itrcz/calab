@@ -277,7 +277,7 @@ export const usePrefs = create<PrefsState>()(
         diskView: isDiskView(p.diskView) ? p.diskView : current.diskView,
         diskSort: isDiskSort(p.diskSort) ? p.diskSort : current.diskSort,
         weekStartsOn: p.weekStartsOn === 0 ? 0 : 1,
-        soundboardHotkeys: normalizeHotkeys(p.soundboardHotkeys),
+        soundboardHotkeys: normalizeHotkeys(p.soundboardHotkeys, p.pttBinding ?? null),
       };
     },
     // Musician mode is never stored on (ADR-0052: it lasts until I leave voice).

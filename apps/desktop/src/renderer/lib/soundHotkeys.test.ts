@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { PttBinding, SoundHotkeyBinding } from '../../shared/ipc';
-import { KEY } from '../../shared/pttKeys';
+import { KEY, keyName } from '../../shared/pttKeys';
 import { SOUND_HOTKEY_MAX, assignSoundHotkey, hotkeyOf, normalizeHotkeys, pruneHotkeys, removeSoundHotkey } from './soundHotkeys';
 
-/** uiohook Backspace / Delete (shared/pttKeys NAMES). */
+/** uiohook Backspace / Delete (shared/pttKeys NAMES: 0x000e / 0x0e53). */
 const BACKSPACE = 0x000e;
-const DELETE = 0xe053;
+const DELETE = 0x0e53;
 
 const key = (code: number, label = `K${code}`): SoundHotkeyBinding => ({ kind: 'key', code, label });
 const nameOf = (id: string): string | undefined => ({ s1: 'Ба-дум-тсс', s2: 'Кряк' })[id];
@@ -22,6 +22,9 @@ describe('hotkeyOf: what a capture means for a sound', () => {
   });
 
   it('Backspace / Delete clear the binding instead of binding themselves', () => {
+    // The codes are the shared table's (a capture labels them through keyName), pinned here.
+    expect(keyName(BACKSPACE, 'darwin')).toBe('Backspace');
+    expect(keyName(DELETE, 'darwin')).toBe('Delete');
     expect(hotkeyOf({ kind: 'key', code: BACKSPACE, label: 'Backspace', mode: 'hold' })).toBe('remove');
     expect(hotkeyOf({ kind: 'key', code: DELETE, label: 'Delete', mode: 'hold' })).toBe('remove');
     expect(hotkeyOf({ kind: 'dom', code: 'Backspace', label: 'Backspace', mode: 'hold' })).toBe('remove');
@@ -90,5 +93,20 @@ describe('remove / prune / normalize', () => {
       }),
     ).toEqual({ ok: { kind: 'key', code: 88, label: 'F12' }, dom: { kind: 'dom', code: 'F4', label: 'F4' } });
     expect(normalizeHotkeys(undefined)).toEqual({});
+  });
+
+  it('normalizeHotkeys keeps a hand-edited storage within the assign rules', () => {
+    // Past the limit: the first SOUND_HOTKEY_MAX survive (main refuses an oversized list wholly).
+    const many: Record<string, SoundHotkeyBinding> = {};
+    for (let i = 0; i < SOUND_HOTKEY_MAX + 3; i++) many[`s${i}`] = key(10 + i);
+    expect(Object.keys(normalizeHotkeys(many))).toHaveLength(SOUND_HOTKEY_MAX);
+    // One key one sound: the second sound on a code is dropped, the first keeps it.
+    expect(normalizeHotkeys({ s1: key(88), s2: key(88) })).toEqual({ s1: key(88) });
+    expect(normalizeHotkeys({ s1: { kind: 'dom', code: 'F4', label: 'F4' }, s2: { kind: 'dom', code: 'F4', label: 'F4' } })).toEqual({
+      s1: { kind: 'dom', code: 'F4', label: 'F4' },
+    });
+    // The restored PTT key wins over a sound (the gate does at runtime; the plaque must not lie).
+    expect(normalizeHotkeys({ s1: key(88) }, { kind: 'key', code: 88, label: 'F12', mode: 'hold' })).toEqual({});
+    expect(normalizeHotkeys({ s1: key(88) }, { kind: 'dom', code: 'F4', label: 'F4', mode: 'hold' })).toEqual({ s1: key(88) });
   });
 });

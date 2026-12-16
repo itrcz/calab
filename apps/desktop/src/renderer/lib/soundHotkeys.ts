@@ -9,9 +9,9 @@ import type { PttBinding, SoundHotkeyBinding } from '../../shared/ipc';
 /** At most this many sounds carry a hotkey on a device. */
 export const SOUND_HOTKEY_MAX = 8;
 
-/** uiohook Backspace / Delete; in assign mode they clear the binding instead of binding themselves. */
+/** uiohook Backspace / Delete (shared/pttKeys NAMES); in assign mode they clear the binding. */
 const KEY_BACKSPACE = 0x000e;
-const KEY_DELETE = 0xe053;
+const KEY_DELETE = 0x0e53;
 
 export type HotkeyAssignError = { kind: 'ptt' } | { kind: 'sound'; name: string } | { kind: 'limit' } | { kind: 'mouse' };
 
@@ -67,18 +67,32 @@ export function pruneHotkeys(
   return out;
 }
 
-/** What the persisted value must look like (stores/prefs merge): junk entries are dropped. */
-export function normalizeHotkeys(v: unknown): Record<string, SoundHotkeyBinding> {
+/**
+ * What the persisted value must look like (stores/prefs merge): junk entries are dropped, so are
+ * duplicates and entries past SOUND_HOTKEY_MAX (a hand-edited storage) and keys the restored PTT
+ * binding already owns — the storage gets the same rules the assign UI has, or main would refuse
+ * the whole oversized list and no hotkey would work at all.
+ */
+export function normalizeHotkeys(v: unknown, ptt: PttBinding | null = null): Record<string, SoundHotkeyBinding> {
   if (typeof v !== 'object' || v === null) return {};
   const out: Record<string, SoundHotkeyBinding> = {};
+  const taken = new Set<string>();
   for (const [soundId, b] of Object.entries(v as Record<string, unknown>)) {
+    if (Object.keys(out).length >= SOUND_HOTKEY_MAX) break;
     if (typeof b !== 'object' || b === null) continue;
     const r = b as Record<string, unknown>;
+    let binding: SoundHotkeyBinding | null = null;
     if (r['kind'] === 'key' && typeof r['code'] === 'number' && Number.isSafeInteger(r['code']) && typeof r['label'] === 'string') {
-      out[soundId] = { kind: 'key', code: r['code'], label: r['label'].slice(0, 64) };
+      binding = { kind: 'key', code: r['code'], label: r['label'].slice(0, 64) };
     } else if (r['kind'] === 'dom' && typeof r['code'] === 'string' && typeof r['label'] === 'string') {
-      out[soundId] = { kind: 'dom', code: r['code'].slice(0, 64), label: r['label'].slice(0, 64) };
+      binding = { kind: 'dom', code: r['code'].slice(0, 64), label: r['label'].slice(0, 64) };
     }
+    if (!binding) continue;
+    if (ptt !== null && ptt.kind === binding.kind && ptt.code === binding.code) continue; // the gate wins
+    const codeKey = `${binding.kind}:${binding.code}`;
+    if (taken.has(codeKey)) continue; // one key one sound, even from a hand-edited storage
+    taken.add(codeKey);
+    out[soundId] = binding;
   }
   return out;
 }

@@ -137,15 +137,22 @@ function parseCaptureId(v: unknown): number {
   return v;
 }
 
-/** The soundboard hotkeys (CBF-317): keyboard codes only, at most 8 of them. */
+/**
+ * The soundboard hotkeys (CBF-317): keyboard codes only, at most 8 of them. The renderer keeps
+ * one prefs store for both platforms, so `dom` entries (the web's own) pass by — only junk
+ * (not an object, a bad kind/code) is refused.
+ */
 function parseSoundHotkeys(v: unknown): SoundHotkeyEntry[] {
   if (!Array.isArray(v) || v.length > 8) throw new Error('invalid sound hotkeys');
-  return v.map((e): SoundHotkeyEntry => {
+  const out: SoundHotkeyEntry[] = [];
+  for (const e of v) {
     const r = obj(e);
+    if (r['kind'] === 'dom') continue; // matched by the web platform's keydown, not by this hook
     if (r['kind'] !== 'key' || typeof r['code'] !== 'number' || !Number.isSafeInteger(r['code'])) throw new Error('invalid sound hotkey');
     const label = r['label'];
-    return { soundId: str(r['soundId'], 64), kind: 'key', code: r['code'], label: typeof label === 'string' ? label.slice(0, 64) : '' };
-  });
+    out.push({ soundId: str(r['soundId'], 64), kind: 'key', code: r['code'], label: typeof label === 'string' ? label.slice(0, 64) : '' });
+  }
+  return out;
 }
 
 function parseSettings(v: unknown): Partial<AppSettings> {
