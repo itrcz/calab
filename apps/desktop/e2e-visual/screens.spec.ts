@@ -3577,10 +3577,18 @@ test('voice-noise-popover', async ({ open, win, mock, shot }) => {
 // Soundboard (ADR-0036, docs/08 «Саундборд»): Борис pressed «Ба-дум-тсс» — the chip under the
 // island's header for 2 s; then «Звуки» (the island's 4th button) opens the popover over the chat:
 // search, «Избранное» (one starred), «Звуки пространства» (two), «Стандартные» (the six built-in).
-// CBF-317: a bound key shows its plaque on the tile (seeded F12 on «Ба-дум-тсс»); hovering a tile
-// adds the ⌨ plaque, its click opens the assign mode right on the tile.
+// CBF-317: a bound chord shows its keycap plaque on the tile (seeded F12 on «Ба-дум-тсс», a long
+// ⇧⌃⌥⌘K on «Кряк» — truncated on the tile, whole in the title); hovering a tile adds the ⌨ plaque,
+// its click draws the assign mode OVER the tile (the grid itself never changes).
 test('voice-soundboard', async ({ open, win, mock, shot }) => {
-  await open({ prefs: { soundboardHotkeys: { 'builtin:ba_dum_tss': { kind: 'key', code: 88, label: 'F12' } } } });
+  await open({
+    prefs: {
+      soundboardHotkeys: {
+        'builtin:ba_dum_tss': { kind: 'key', code: 88, mods: [], label: 'F12' },
+        'builtin:quack': { kind: 'key', code: 49, mods: ['Shift', 'Ctrl', 'Alt', 'Meta'], label: '⇧⌃⌥⌘N' },
+      },
+    },
+  });
   mock.addSound(IDS.workspaces.main, 'Фанфары', '🎺');
   mock.addSound(IDS.workspaces.main, 'Ну и ну', '😮');
   await inVoiceWithStatus(win, mock);
@@ -3595,27 +3603,42 @@ test('voice-soundboard', async ({ open, win, mock, shot }) => {
   await expect(board.getByRole('region', { name: 'Стандартные' }).getByTestId('sound-tile')).toHaveCount(6);
   await board.getByRole('button', { name: 'В избранное: «Клаксон»' }).click();
   await expect(board.getByRole('region', { name: 'Избранное' }).getByTestId('sound-tile')).toHaveCount(1);
-  // The seeded key plaque is on the tile (hidden until hover, but reads as its change button).
+  // The seeded chords are on their tiles (hidden until hover, but read as their change buttons);
+  // a long one stays compact (mac glyphs are narrow — it may fit whole) and carries the chord in
+  // its title either way.
   await expect(board.getByRole('button', { name: 'Сменить клавишу F12: «Ба-дум-тсс»' })).toHaveText('F12');
+  const long = board.getByRole('button', { name: 'Сменить клавишу ⇧⌃⌥⌘N: «Кряк»' });
+  await expect(long).toContainText('⇧⌃⌥⌘');
+  await expect(long).toHaveAttribute('title', '⇧⌃⌥⌘N');
   // Search narrows to one «Результаты» section.
   await board.getByTestId('soundboard-search').fill('кряк');
   await expect(board.getByRole('region', { name: 'Результаты' }).getByTestId('sound-tile')).toHaveCount(1);
   await board.getByTestId('soundboard-search').fill('');
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await win.mouse.move(0, 0);
-  await checkpoint(shot, 'voice-soundboard');
-  // Hover: the tile grows its plaque next to ▶ and ☆ — the bound key as a keycap (F12)…
+  // ≥ 1200 px shows the members column, whose avatar rows carry the app-wide axe debt
+  // («Открыть профиль …» vs the visible name) — not this screen's change (the PR #376 precedent).
+  const axe = shot.viewport.width < 1200;
+  await checkpoint(shot, 'voice-soundboard', { axe });
+  // Hover: the tile grows its plaque next to ▶ and ☆ — the long seeded chord as a keycap («Кряк»
+  // carries ⇧⌃⌥⌘N; the F12 one is on «Ба-дум-тсс», checked above through its aria)…
   const std = board.getByRole('region', { name: 'Стандартные' }).getByTestId('sound-tile');
-  await std.filter({ hasText: 'Ба-дум-тсс' }).hover();
-  await checkpoint(shot, 'voice-soundboard-hotkey', { keepPointer: true });
-  // …an unbound one as the ⌨ icon; its click opens the assign mode on the tile itself (its
-  // button becomes the prompt — on both copies of a starred sound). The visual harness keeps
-  // the global capture pending, so it is the steady state (Esc / close cancels).
+  const widths = await std.evaluateAll((tiles) => tiles.map((t) => Math.round(t.getBoundingClientRect().width)));
+  await std.filter({ hasText: 'Кряк' }).hover();
+  await checkpoint(shot, 'voice-soundboard-hotkey', { keepPointer: true, axe });
+  // …an unbound one as the ⌨ icon; its click draws the assign mode over the tile (both copies of
+  // a starred sound together). The visual harness keeps the capture pending, so the prompt is
+  // the steady state — and the tile keeps its size: the grid cannot reflow (owner, 16.12).
   const horn = std.filter({ hasText: 'Клаксон' });
   await horn.hover();
   await horn.getByRole('button', { name: 'Назначить клавишу: «Клаксон»' }).click();
-  await expect(board.getByRole('button', { name: 'Нажмите клавишу…' }).first()).toBeDisabled();
-  await checkpoint(shot, 'voice-soundboard-assign', { keepPointer: true });
+  await expect(board.getByTestId('sound-assign').first()).toContainText('Нажмите клавишу…');
+  expect(await std.evaluateAll((tiles) => tiles.map((t) => Math.round(t.getBoundingClientRect().width)))).toEqual(widths);
+  await checkpoint(shot, 'voice-soundboard-assign', { keepPointer: true, axe });
+  // Esc ends the mode (the popover stays open — the tile's handler stops the DOM copy).
+  await win.keyboard.press('Escape');
+  await expect(board.getByTestId('sound-assign')).toHaveCount(0);
+  await expect(board.getByTestId('soundboard-sections')).toBeVisible();
 });
 
 // A voice room's chat without joining it (docs/09 #14): in a call in «Созвон», the «чат» hover
