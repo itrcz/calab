@@ -110,6 +110,11 @@ export function upsertBoard(d: BoardsData, board: Board, event = false): Partial
   // values, and an answer must not undo a toggle still in flight.
   if (prev && (next.favorite !== prev.favorite || next.favoritePosition !== prev.favoritePosition || next.favoriteFolderId !== prev.favoriteFolderId || next.hidden !== prev.hidden || next.placement !== prev.placement)) {
     next = { ...next, favorite: prev.favorite, favoritePosition: prev.favoritePosition, favoriteFolderId: prev.favoriteFolderId, hidden: prev.hidden, placement: prev.placement };
+  } else if (!prev && event && (next.favorite || next.favoritePosition || next.favoriteFolderId || next.hidden || next.placement)) {
+    // CBF-318: a board first heard of through a BOARD_* event (shared by the workspace) never
+    // brings marks — they are mine only from READY, a REST answer or my own events.
+    const { placement: _p, ...rest } = next;
+    next = { ...rest, favorite: false, favoritePosition: 0, favoriteFolderId: '', hidden: false };
   }
   // A pin of a project the board no longer lists (deleted — the server drops the row by cascade,
   // without an event of mine) stops existing here too (ADR-0184). Only the projects that LEFT the

@@ -124,6 +124,15 @@ describe('my sidebar marks (CBF-242, ADR-0180)', () => {
     expect([d.boards['a']?.favorite, d.boards['a']?.name, d.boards['b']?.hidden]).toEqual([true, 'renamed', true]);
   });
 
+  it('a BOARD_CREATE / BOARD_UPDATE of a board new here never brings marks (CBF-318); READY / REST do', () => {
+    const marked = { favorite: true, favoritePosition: 4, favoriteFolderId: 'f9', hidden: true, placement: create(BoardPlacementSchema, { boardId: 'n', categoryId: 'k' }) };
+    const d = { ...EMPTY_DATA, ...upsertBoard(EMPTY_DATA, board('n', { name: 'new', ...marked }), true) };
+    const n = d.boards['n'];
+    expect([n?.favorite, n?.favoritePosition, n?.favoriteFolderId, n?.hidden, n?.placement, n?.name]).toEqual([false, 0, '', false, undefined, 'new']);
+    const rest = upsertBoard(EMPTY_DATA, board('n', marked)).boards?.['n'];
+    expect([rest?.favorite, rest?.favoriteFolderId, rest?.placement?.categoryId]).toEqual([true, 'f9', 'k']);
+  });
+
   it('a layout stars the placed boards with their folder and place, unstars the rest of that workspace only, replaces its folders', () => {
     let d: BoardsData = { ...data(), favFolders: { old: create(BoardFavoriteFolderSchema, { id: 'old', workspaceId: 'w1' }), other: create(BoardFavoriteFolderSchema, { id: 'other', workspaceId: 'w2' }) } };
     const f1 = create(BoardFavoriteFolderSchema, { id: 'f1', workspaceId: 'w1', name: 'F', position: 0 });
