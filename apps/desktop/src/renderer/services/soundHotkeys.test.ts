@@ -41,19 +41,24 @@ describe('sound hotkeys (CBF-317)', () => {
     expect(mocks.play).toHaveBeenCalledWith('r1', 'builtin:quack');
   });
 
-  it('ignores a fired key outside a voice room or while a field is focused', async () => {
+  it('ignores a fired key outside a voice room or while a field of the focused window is', async () => {
     setVoice({ roomId: null, workspaceId: null, phase: 'idle' });
     onSoundHotkey('builtin:quack');
     setVoice({ roomId: 'r1', workspaceId: 'w1', phase: 'connected' });
-    vi.stubGlobal('document', { activeElement: { tagName: 'INPUT' } });
+    vi.stubGlobal('document', { activeElement: { tagName: 'INPUT' }, hasFocus: () => true });
     onSoundHotkey('builtin:quack');
-    vi.stubGlobal('document', { activeElement: { tagName: 'SPAN', isContentEditable: true } });
+    vi.stubGlobal('document', { activeElement: { tagName: 'SPAN', isContentEditable: true }, hasFocus: () => true });
     onSoundHotkey('builtin:quack');
-    vi.stubGlobal('document', { activeElement: { tagName: 'BUTTON' } });
+    vi.stubGlobal('document', { activeElement: { tagName: 'BUTTON' }, hasFocus: () => true });
+    onSoundHotkey('builtin:quack');
+    useSounds.setState({ cooldown: null }); // the 2 s press cooldown would swallow the next one
+    // Our window in the background (the desktop's global key): activeElement still holds the
+    // field focused before the blur, but the key was pressed for another app — it plays.
+    vi.stubGlobal('document', { activeElement: { tagName: 'INPUT' }, hasFocus: () => false });
     onSoundHotkey('builtin:quack');
     vi.unstubAllGlobals();
     await new Promise((r) => setTimeout(r, 0));
-    expect(mocks.play).toHaveBeenCalledTimes(1); // only the focused-button press
+    expect(mocks.play).toHaveBeenCalledTimes(2); // the focused-button press and the background-window one
   });
 
   it('prunes the hotkeys of sounds that no longer exist once the library has loaded', () => {

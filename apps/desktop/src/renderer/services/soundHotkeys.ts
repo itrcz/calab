@@ -23,8 +23,10 @@ export function onSoundHotkey(soundId: string): void {
   const v = useVoice.getState();
   if (!v.roomId || v.phase !== 'connected') return; // only in a voice room
   // Typing in a field of our own window must not fire sounds (the platform/web.ts isTyping rule).
+  // `hasFocus` matters on the desktop: with our window in the background the global key was
+  // pressed for another app, and activeElement still holds the field focused before the blur.
   const el = typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null);
-  if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+  if (el && document.hasFocus() && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
   void pressSound(soundId);
 }
 
