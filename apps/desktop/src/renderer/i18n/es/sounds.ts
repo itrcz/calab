@@ -52,4 +52,8 @@ export const esSounds: DictShape<typeof enSounds> = {
   'snd.hotkeyTakenSound': 'La tecla la usa el sonido «{name}»',
   'snd.hotkeyLimit': 'Se pueden asignar teclas a {n} sonidos como máximo',
   'snd.hotkeyNeedMod': 'Una tecla sola se dispararía al escribir: añade un modificador (Shift, Ctrl, Alt, ⌘) o elige F1–F24',
+  'snd.hotkeyEchoNeedMod': '— añade un modificador',
+  'snd.hotkeyEchoPtt': '— ocupado por Push-to-talk',
+  'snd.hotkeyEchoSound': '— ocupado por el sonido «{name}»',
+  'snd.hotkeyEchoLimit': '— ya hay {n} sonidos con teclas',
 };

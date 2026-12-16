@@ -52,4 +52,8 @@ export const zhSounds: DictShape<typeof enSounds> = {
   'snd.hotkeyTakenSound': '该键已被音效“{name}”占用',
   'snd.hotkeyLimit': '最多可为 {n} 个音效设置快捷键',
   'snd.hotkeyNeedMod': '单键会在打字时误触发——请加修饰键（Shift、Ctrl、Alt、⌘）或改用 F1–F24',
+  'snd.hotkeyEchoNeedMod': '— 请加修饰键',
+  'snd.hotkeyEchoPtt': '— 已被按键发言占用',
+  'snd.hotkeyEchoSound': '— 已被音效“{name}”占用',
+  'snd.hotkeyEchoLimit': '— 已有 {n} 个音效带快捷键',
 };

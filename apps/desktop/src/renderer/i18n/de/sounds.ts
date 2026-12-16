@@ -49,4 +49,8 @@ export const deSounds = {
   'snd.hotkeyTakenSound': 'Die Taste belegt den Ton „{name}“',
   'snd.hotkeyLimit': 'Tasten lassen sich höchstens {n} Tönen zuweisen',
   'snd.hotkeyNeedMod': 'Eine einzelne Taste würde beim Tippen auslösen — füge einen Modifikator hinzu (Shift, Ctrl, Alt, ⌘) oder wähle F1–F24',
+  'snd.hotkeyEchoNeedMod': '— füge einen Modifikator hinzu',
+  'snd.hotkeyEchoPtt': '— von Push-to-talk belegt',
+  'snd.hotkeyEchoSound': '— vom Ton „{name}“ belegt',
+  'snd.hotkeyEchoLimit': '— bereits {n} Töne mit Tasten',
 };

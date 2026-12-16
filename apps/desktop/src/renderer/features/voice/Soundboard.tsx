@@ -9,15 +9,23 @@ import { t, useLocale, type MessageKey } from '../../i18n';
 import { builtinBoard, builtinSound } from '../../lib/builtinSounds';
 import { autoFocusAllowed, isTouchPrimary } from '../../lib/phone';
 import { boardSections, isBuiltin, type BoardSound, type SectionId } from '../../lib/soundboard';
-import { SOUND_HOTKEY_MAX, assignSoundHotkey, bindingOfCapture, removeSoundHotkey } from '../../lib/soundHotkeys';
+import { SOUND_HOTKEY_MAX, AssignEcho, assignSoundHotkey, bindingOfCapture, removeSoundHotkey, type HotkeyAssignError, type SoundHotkeyEcho } from '../../lib/soundHotkeys';
 import { platform } from '../../platform';
 import { pressSound, previewSound, toggleFavorite } from '../../services/soundboard';
 import { prefs, usePrefs } from '../../stores/prefs';
 import { findSound, useSounds, useWorkspaceSounds } from '../../stores/sounds';
+import { useSession } from '../../stores/session';
 import { toast } from '../../stores/toasts';
 import { useUi } from '../../stores/ui';
 import { useVoice } from '../../stores/voice';
 import { useMemberName } from '../../stores/workspaces';
+
+declare global {
+  interface Window {
+    /** Visual tests only (CALABA_VISUAL_TEST): flash a rejected key on the assign overlay. */
+    __calabaSoundReject?: (key: string, reason: HotkeyAssignError) => void;
+  }
+}
 
 /*
  * Soundboard (ADR-0036 §3, docs/08 «Саундборд»; Discord's soundboard): the «Звуки» button in the
@@ -125,13 +133,24 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
   const [assigning, setAssigning] = useState<string | null>(null);
   /** The modifiers held while the capture is armed — the live «⇧ ⌘ …» on the tile. */
   const [chordMods, setChordMods] = useState<SoundHotkeyMod[]>([]);
+  /** A refused key with its reason — shown on the tile for a moment, then the prompt returns. */
+  const [echo, setEcho] = useState<SoundHotkeyEcho | null>(null);
   useEffect(() => platform.sounds.onChordMods(setChordMods), []);
   const captureId = useRef(0);
   const activeId = useRef<number | null>(null);
-  // Unmounted with a capture armed: it must not grab the next key (review H2).
+  const echoRef = useRef<AssignEcho | null>(null);
+  if (echoRef.current === null) {
+    echoRef.current = new AssignEcho({
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (h) => clearTimeout(h as NodeJS.Timeout),
+      show: (e) => setEcho(e),
+    });
+  }
+  // Unmounted with a capture armed: it must not grab the next key (review H2); the echo goes too.
   useEffect(
     () => () => {
       if (activeId.current !== null) platform.sounds.cancelChordCapture(activeId.current);
+      echoRef.current?.dispose();
     },
     [],
   );
@@ -145,63 +164,97 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
     },
     [locale],
   );
-  const onCaptured = useCallback(
-    (soundId: string, c: SoundChordCapture): void => {
+  const toastError = useCallback((error: HotkeyAssignError): void => {
+    toast.info(
+      error.kind === 'ptt'
+        ? t('snd.hotkeyTakenPtt')
+        : error.kind === 'sound'
+          ? t('snd.hotkeyTakenSound', { name: error.name })
+          : error.kind === 'limit'
+            ? t('snd.hotkeyLimit', { n: SOUND_HOTKEY_MAX })
+            : t('snd.hotkeyNeedMod'),
+    );
+  }, []);
+  /** Applies a finished capture; a refusal returns its reason for the tile echo (the mode goes on). */
+  const applyCapture = useCallback(
+    (soundId: string, c: SoundChordCapture): HotkeyAssignError | null => {
       const conv = bindingOfCapture(c);
       const p = prefs();
       if ('remove' in conv) {
         usePrefs.getState().setPrefs({ soundboardHotkeys: removeSoundHotkey(p.soundboardHotkeys, soundId) });
-        return;
+        return null;
       }
-      if ('invalid' in conv) {
-        toast.info(t('snd.hotkeyNeedMod'));
-        return;
-      }
+      if ('invalid' in conv) return { kind: 'needMod' };
       const res = assignSoundHotkey(p.soundboardHotkeys, soundId, conv.binding, p.pttBinding, nameOf);
-      if (!res.ok) {
-        toast.info(
-          res.error.kind === 'ptt'
-            ? t('snd.hotkeyTakenPtt')
-            : res.error.kind === 'sound'
-              ? t('snd.hotkeyTakenSound', { name: res.error.name })
-              : t('snd.hotkeyLimit', { n: SOUND_HOTKEY_MAX }),
-        );
-        return;
-      }
+      if (!res.ok) return res.error;
       usePrefs.getState().setPrefs({ soundboardHotkeys: res.hotkeys });
+      return null;
     },
     [nameOf],
   );
-  const startAssign = useCallback(
-    (soundId: string): void => {
-      if (activeId.current !== null) platform.sounds.cancelChordCapture(activeId.current); // a newer capture supersedes
-      const id = ++captureId.current;
-      activeId.current = id;
-      setAssigning(soundId);
-      setChordMods([]);
-      platform.sounds
-        .captureChord(id)
-        .then((c) => onCaptured(soundId, c))
-        .catch(() => undefined) // Esc / closed / superseded / timed out
-        .finally(() => {
-          if (activeId.current === id) {
-            activeId.current = null;
-            setAssigning(null);
-            setChordMods([]);
-          }
-        });
-    },
-    [onCaptured],
-  );
-  const cancelAssign = useCallback((): void => {
-    if (activeId.current === null) return;
-    platform.sounds.cancelChordCapture(activeId.current);
-    // The state goes now (the visual harness keeps the capture pending forever); the real
-    // rejection that follows finds its id gone and touches nothing.
+  const endAssign = useCallback((id: number): void => {
+    if (activeId.current !== id) return;
     activeId.current = null;
     setAssigning(null);
     setChordMods([]);
   }, []);
+  /** The capture loop: one capture at a time; a refusal echoes on the tile and re-arms at once. */
+  const armRef = useRef<(soundId: string, id: number) => void>(() => undefined);
+  const arm = useCallback(
+    (soundId: string, id: number): void => {
+      platform.sounds.captureChord(id).then(
+        (c) => {
+          if (activeId.current !== id) return;
+          const error = applyCapture(soundId, c);
+          if (error === null) {
+            endAssign(id); // bound / cleared: the mode ends here
+            return;
+          }
+          // Refused: the key and its reason flash on the tile, the toast says it too, and the
+          // capture re-arms at once — the next key press answers right away (owner, 16.12).
+          echoRef.current?.reject(c.kind === 'chord' ? c.label : '', error);
+          toastError(error);
+          armRef.current(soundId, id);
+        },
+        () => endAssign(id), // Esc / closed / superseded / timed out
+      );
+    },
+    [applyCapture, toastError, endAssign],
+  );
+  useEffect(() => {
+    armRef.current = arm;
+  }, [arm]);
+  const startAssign = useCallback(
+    (soundId: string): void => {
+      if (activeId.current !== null) platform.sounds.cancelChordCapture(activeId.current); // a newer capture supersedes
+      echoRef.current?.dispose();
+      const id = ++captureId.current;
+      activeId.current = id;
+      setAssigning(soundId);
+      setChordMods([]);
+      arm(soundId, id);
+    },
+    [arm],
+  );
+  const cancelAssign = useCallback((): void => {
+    const id = activeId.current;
+    if (id === null) return;
+    platform.sounds.cancelChordCapture(id);
+    // The state goes now (the visual harness keeps the capture pending forever); the real
+    // rejection that follows finds its id gone and touches nothing.
+    endAssign(id);
+    echoRef.current?.dispose();
+  }, [endAssign]);
+  // Visual tests only: drive the rejection echo through the same path a real refusal takes (the
+  // harness's capture never resolves, so a refusal cannot be typed into it).
+  const visualTest = useSession((s) => s.appInfo?.visualTest === true);
+  useEffect(() => {
+    if (!visualTest) return;
+    window.__calabaSoundReject = (key, reason) => echoRef.current?.reject(key, reason);
+    return () => {
+      delete window.__calabaSoundReject;
+    };
+  }, [visualTest]);
 
   return (
     <>
@@ -249,6 +302,7 @@ function SoundboardPanel({ onSettings }: { onSettings: () => void }): ReactNode 
                   hotkey={canAssign ? (hotkeys[s.id]?.label ?? null) : null}
                   assigning={assigning === s.id}
                   chordMods={assigning === s.id ? chordMods : NO_MODS}
+                  echo={assigning === s.id ? echo : null}
                   onAssign={startAssign}
                   onCancelAssign={cancelAssign}
                 />
@@ -275,6 +329,7 @@ const SoundTile = memo(function SoundTile({
   hotkey,
   assigning,
   chordMods,
+  echo,
   onAssign,
   onCancelAssign,
 }: {
@@ -288,6 +343,8 @@ const SoundTile = memo(function SoundTile({
   assigning: boolean;
   /** The modifiers held so far while this tile's capture is armed (the live «⇧ ⌘ …»). */
   chordMods: readonly SoundHotkeyMod[];
+  /** A refused key with its reason — replaces the prompt for a moment. */
+  echo: SoundHotkeyEcho | null;
   onAssign: (soundId: string) => void;
   onCancelAssign: () => void;
 }): ReactNode {
@@ -332,17 +389,34 @@ const SoundTile = memo(function SoundTile({
       </button>
       {assigning ? (
         // The assign mode, over the tile with the same footprint: the prompt, then the chord as
-        // it accumulates («⇧ ⌘ …»). The ⌨ plaque keeps its corner; ▶ and ☆ step aside. Pointer
-        // events stay with the tile beneath — Esc (the window-capture handler) and the global
-        // capture do the work.
+        // it accumulates («⇧ ⌘ …»), or — for a moment — the refused key and why. The ⌨ plaque
+        // keeps its corner; ▶ and ☆ step aside. Pointer events stay with the tile beneath — Esc
+        // (the window-capture handler) and the global capture do the work.
         <div
           className="pointer-events-none absolute inset-0 z-[1] flex items-center justify-center gap-1.5 rounded-[var(--radius-card)] border border-accent/50 bg-elev pl-2.5 pr-10 text-caption text-fg"
           data-testid="sound-assign"
         >
-          <span className="min-w-0 truncate">{t('snd.hotkeyPress')}</span>
-          {chordMods.length > 0 ? (
-            <span className="shrink-0 rounded-[var(--radius-row)] border border-line bg-elev px-1 tabular-nums text-fg">{modsLabel(chordMods, mac)}…</span>
-          ) : null}
+          {echo ? (
+            <>
+              <span className="max-w-16 shrink-0 truncate rounded-[var(--radius-row)] border border-line bg-[var(--color-fill-hover)] px-1 text-caption tabular-nums">{echo.key}</span>
+              <span className="min-w-0 flex-1 text-micro leading-tight text-muted">
+                {echo.reason.kind === 'needMod'
+                  ? t('snd.hotkeyEchoNeedMod')
+                  : echo.reason.kind === 'ptt'
+                    ? t('snd.hotkeyEchoPtt')
+                    : echo.reason.kind === 'sound'
+                      ? t('snd.hotkeyEchoSound', { name: echo.reason.name })
+                      : t('snd.hotkeyEchoLimit', { n: SOUND_HOTKEY_MAX })}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="min-w-0 truncate">{t('snd.hotkeyPress')}</span>
+              {chordMods.length > 0 ? (
+                <span className="shrink-0 rounded-[var(--radius-row)] border border-line bg-elev px-1 tabular-nums text-fg">{modsLabel(chordMods, mac)}…</span>
+              ) : null}
+            </>
+          )}
         </div>
       ) : null}
       <span className="absolute inset-y-0 right-1 z-[2] flex items-center gap-0.5">
