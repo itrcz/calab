@@ -161,12 +161,9 @@ function parseSoundHotkeys(v: unknown): SoundHotkeyEntry[] {
 /** A chord's modifiers: a subset of the four, canonicalised (dedupe + order). */
 function parseMods(v: unknown): SoundHotkeyMod[] {
   if (!Array.isArray(v)) throw new Error('invalid sound hotkey mods');
-  const seen: SoundHotkeyMod[] = [];
-  for (const m of v) {
-    if (m !== 'Shift' && m !== 'Ctrl' && m !== 'Alt' && m !== 'Meta') throw new Error('invalid sound hotkey mod');
-    seen.push(m);
-  }
-  return SOUND_HOTKEY_MODS.filter((m) => seen.includes(m));
+  const raw = v as unknown[];
+  if (raw.some((m) => m !== 'Shift' && m !== 'Ctrl' && m !== 'Alt' && m !== 'Meta')) throw new Error('invalid sound hotkey mod');
+  return SOUND_HOTKEY_MODS.filter((m) => raw.includes(m));
 }
 
 function parseSettings(v: unknown): Partial<AppSettings> {
