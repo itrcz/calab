@@ -8,6 +8,7 @@ import { taskPermsOf, useBoards } from '../../stores/boards';
 import { MY_TASKS, prefsOf, useBoardsUi, type ViewKind } from '../../stores/boardsUi';
 import { myUserId } from '../../stores/session';
 import { useUi } from '../../stores/ui';
+import { useChatSelect } from '../chat/chatSelect';
 import { hotkeyOf, type BoardHotkeyId } from './hotkeys';
 import { hasBit, mayArchiveTask, mayEditTask, CREATE_TASKS } from './model';
 import { escStep, taskNav } from './taskOrder';
@@ -117,11 +118,12 @@ export function useBoardHotkeys(workspaceId: string, boardId: string): void {
       // The full-screen task (desktop): it is what the keys act on; ↑/↓ step through the board's order.
       const view = ui.taskId ? taskNav.get() : null;
       if (h.id === 'close') {
-        const step = escStep({ inField, layer: layerOpen(), taskOpen: !!ui.taskId, fieldInTask: !!view?.contains(document.activeElement), selected: Object.keys(ui.selected).length > 0, focused: !!ui.focused });
+        const step = escStep({ inField, layer: layerOpen(), taskOpen: !!ui.taskId, fieldInTask: !!view?.contains(document.activeElement), messagesSelected: useChatSelect.getState().roomId !== null, selected: Object.keys(ui.selected).length > 0, focused: !!ui.focused });
         if (step === 'none') return;
         e.preventDefault();
         e.stopPropagation();
         if (step === 'blur') (document.activeElement as HTMLElement | null)?.blur();
+        else if (step === 'clearMessages') useChatSelect.getState().clear();
         else if (step === 'closeTask') ui.openTask(null);
         else if (step === 'clearSelection') ui.clearSelection();
         else if (step === 'unfocus') ui.setFocused(null);

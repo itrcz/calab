@@ -78,6 +78,8 @@ import { Composer, toOutgoing } from '../chat/Composer';
 import { buildMetas, dayKey, type RowMeta } from '../chat/grouping';
 import { orderComments, reverseMetas, type CommentOrder } from '../../lib/boards/commentOrder';
 import { MessageRow, SystemRow } from '../chat/MessageBubble';
+import { useChatSelect } from '../chat/chatSelect';
+import { SelectionBar } from '../chat/SelectionBar';
 import { useFileDrop } from '../chat/useFileDrop';
 import { menuBox, menuItem, menuSeparator } from '../shell/menu';
 import { DRAG_USER, dragKind } from '../calendar/dragState';
@@ -2021,10 +2023,26 @@ export function CommentBox({ task, room, perms, commentsOff, className, autoFocu
     [canAttach, task.workspaceId],
   );
   const [dragging, drop] = useFileDrop(canAttach, addFiles);
-  if (!(roomPerms & BigInt(Permission.SEND_MESSAGES))) return null;
+  // Selection mode of the comments (CBF-199, «Выбрать» or ⌘-click): its bar replaces the composer
+  // as in a chat room — the only way out besides Esc; leaving the task clears it.
+  const selecting = useChatSelect((s) => s.roomId === room.id);
+  useEffect(
+    () => () => {
+      if (useChatSelect.getState().roomId === room.id) useChatSelect.getState().clear();
+    },
+    [room.id],
+  );
+  const canSend = (roomPerms & BigInt(Permission.SEND_MESSAGES)) !== 0n;
+  if (!canSend && !selecting) return null;
   return (
     <div className={cx('relative shrink-0', className ?? 'border-t border-line bg-feed mobile:pb-[var(--safe-bottom)]')} data-testid="task-composer" {...drop}>
-      <Composer workspaceId={task.workspaceId} room={room} perms={roomPerms} files={files} setFiles={setFiles} addFiles={addFiles} {...(autoFocus === false ? { autoFocus } : {})} />
+      {selecting ? <SelectionBar roomId={room.id} /> : null}
+      {/* Hidden, not unmounted, during the selection: the draft and the attachments stay. */}
+      {canSend ? (
+        <div className={selecting ? 'hidden' : undefined}>
+          <Composer workspaceId={task.workspaceId} room={room} perms={roomPerms} files={files} setFiles={setFiles} addFiles={addFiles} {...(autoFocus === false ? { autoFocus } : {})} />
+        </div>
+      ) : null}
       {dragging ? <div className="pointer-events-none absolute inset-1 rounded-[var(--radius-card)] border-2 border-dashed border-accent" aria-hidden /> : null}
     </div>
   );
