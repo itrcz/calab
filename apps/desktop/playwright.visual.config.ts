@@ -68,6 +68,10 @@ export default defineConfig<VisualOptions>({
     { name: 'telephony-light-960', testMatch: /telephony\.visual\.spec\.ts/, use: { theme: 'light', size: { width: 960, height: 600 } } },
     // CBF-314 R2: the journal's full table with the detail docked beside it — one frame of the wide window.
     { name: 'telephony-dark-1440', testMatch: /telephony\.visual\.spec\.ts/, grep: /telephony-section/, use: { theme: 'dark', size: { width: 1440, height: 800 } } },
+    // Soundboard hotkeys (CBF-317): the popover with the key plaque and the assign mode also in
+    // light (the whole matrix's light-960 runs only with CALABA_VISUAL_ALL=1, like for the dialogs
+    // above — one screen, its own project).
+    { name: 'soundboard-light-960', testMatch: /screens\.spec\.ts/, grep: /voice-soundboard/, use: { theme: 'light', size: { width: 960, height: 600 } } },
     // «Переговоры» (ADR-0181 §5.6, a new dialog): dark 960×600; the list and a conversation also light.
     { name: 'conversations-dark-960', testMatch: /conversations\.visual\.spec\.ts/, use: { theme: 'dark', size: { width: 960, height: 600 } } },
     { name: 'conversations-light-960', testMatch: /conversations\.visual\.spec\.ts/, use: { theme: 'light', size: { width: 960, height: 600 } } },
