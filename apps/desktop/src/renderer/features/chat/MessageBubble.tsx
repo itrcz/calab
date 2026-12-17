@@ -83,6 +83,8 @@ const IMAGE_MAX = 420;
 const IMAGE_MAX_H = 460;
 /** A tall photo is at most this share of the screen high (on a phone 460 px is most of it). */
 const IMAGE_MAX_VH = 60;
+/** A message with a picture is never narrower than this: a thin strip must not squeeze the text (CBF-325). */
+const IMAGE_BUBBLE_MIN = 240;
 
 /** Mention chip in a message: my mentions (me, @everyone, @here, a role I hold) on a warm tint, others accent. */
 export function MentionChip({ workspaceId, v, own }: { workspaceId: string; v: string; own: boolean }): ReactNode {
@@ -1061,24 +1063,29 @@ function ReplyQuote({ roomId, workspaceId, replyToId, padTop }: { roomId: string
 }
 
 /**
- * CSS width of the image box: the photo's own width up to IMAGE_MAX, narrower when it would be
- * taller than IMAGE_MAX_H px or (portrait) IMAGE_MAX_VH of the screen — proportions kept.
+ * CSS width of the image bubble: the photo's own width up to IMAGE_MAX, narrower when it would be
+ * taller than IMAGE_MAX_H px or (portrait) IMAGE_MAX_VH of the screen — proportions kept — but never
+ * below IMAGE_BUBBLE_MIN, so a thin strip does not squeeze the text (CBF-325).
  */
 function imageBoxWidth(files: FileMeta[]): string {
   const px = imageBoxPx(files);
   const f = files[0];
   if (files.length > 1 || !f?.width || !f.height) return `${px}px`;
-  return f.height > f.width ? `min(${px}px, calc(${IMAGE_MAX_VH}dvh * ${f.width} / ${f.height}))` : `${px}px`;
+  return f.height > f.width ? `max(${IMAGE_BUBBLE_MIN}px, min(${px}px, calc(${IMAGE_MAX_VH}dvh * ${f.width} / ${f.height})))` : `${px}px`;
+}
+
+/** The picture's own width in px (no floor): the photo up to IMAGE_MAX, shrunk to fit IMAGE_MAX_H. */
+function naturalImagePx(f: FileMeta | undefined): number {
+  if (!f?.width || !f.height) return 320;
+  const w = Math.min(IMAGE_MAX, f.width);
+  const h = (w * f.height) / f.width;
+  return Math.max(1, Math.round(h > IMAGE_MAX_H ? (IMAGE_MAX_H * f.width) / f.height : w));
 }
 
 /** imageBoxWidth in px, at most (the dvh cap and a narrow screen only make it smaller). */
 function imageBoxPx(files: FileMeta[]): number {
   if (files.length > 1) return IMAGE_MAX;
-  const f = files[0];
-  if (!f?.width || !f.height) return 320;
-  const w = Math.min(IMAGE_MAX, f.width);
-  const h = (w * f.height) / f.width;
-  return Math.max(200, Math.round(h > IMAGE_MAX_H ? (IMAGE_MAX_H * f.width) / f.height : w));
+  return Math.max(IMAGE_BUBBLE_MIN, naturalImagePx(files[0]));
 }
 
 /** The chat preview of an image, with the 1024 px thumbnail for 2× screens when it is sharper (docs/09 #62). */
@@ -1120,11 +1127,12 @@ function chatImageFiles(roomId: string): FileMeta[][] {
 function ImageGrid({ files, roomId, padTop, overlay }: { files: FileMeta[]; roomId: string; padTop: boolean; overlay: ReactNode }): ReactNode {
   const single = files.length === 1 ? files[0] : undefined;
   const boxPx = single ? imageBoxPx(files) : (IMAGE_MAX - 2) / 2; // grid: square cells, gap-0.5
-  const boxH = single ? (single.width && single.height ? (boxPx * single.height) / single.width : boxPx * 0.75) : boxPx;
+  const tilePx = single ? naturalImagePx(single) : 0;
+  const boxH = single ? (single.width && single.height ? (tilePx * single.height) / single.width : boxPx * 0.75) : boxPx;
   return (
     <div className={cx('relative grid gap-0.5', files.length > 1 && 'grid-cols-2', padTop && 'pt-1.5')} style={{ width: '100%' }}>
       {files.map((f) => (
-        <ImageTile key={f.id} f={f} files={files} roomId={roomId} single={!!single} boxW={boxPx} boxH={boxH} />
+        <ImageTile key={f.id} f={f} files={files} roomId={roomId} single={!!single} boxW={single ? tilePx : boxPx} boxH={boxH} />
       ))}
       {overlay ? (
         <span className="pointer-events-none absolute bottom-1.5 right-1.5 rounded-full bg-[rgb(0_0_0/50%)] px-1.5 py-1 [--bubble-meta:var(--color-on-accent)]">{overlay}</span>
@@ -1143,6 +1151,9 @@ function ImageTile({ f, files, roomId, single, boxW, boxH }: { f: FileMeta; file
   const [gone, setGone] = useState(false);
   const onGone = useCallback(() => setGone(true), []);
   const aspect = f.width && f.height ? `${f.width} / ${f.height}` : undefined;
+  // A picture narrower than the bubble's minimum (a thin strip, a tiny icon): the tile spans the
+  // bubble and the picture keeps its own size, centred on the tint (CBF-325).
+  const well = single && !!f.width && !!f.height && boxW < IMAGE_BUBBLE_MIN;
   return (
     <button
       type="button"
@@ -1158,8 +1169,8 @@ function ImageTile({ f, files, roomId, single, boxW, boxH }: { f: FileMeta; file
       }}
       {...dragOutAttrs(f)}
       {...dragOutHandlers}
-      className="block overflow-hidden bg-[color-mix(in_srgb,var(--bubble-accent)_10%,transparent)] focus-visible:outline-offset-[-2px]"
-      style={single ? { aspectRatio: aspect ?? '4 / 3', maxHeight: IMAGE_MAX_H, width: '100%' } : { aspectRatio: '1 / 1' }}
+      className={cx('block overflow-hidden bg-[color-mix(in_srgb,var(--bubble-accent)_10%,transparent)] focus-visible:outline-offset-[-2px]', well && 'flex justify-center')}
+      style={single ? (well ? { width: '100%', height: Math.round((boxW * f.height) / f.width) } : { aspectRatio: aspect ?? '4 / 3', maxHeight: IMAGE_MAX_H, width: `min(100%, ${boxW}px)` }) : { aspectRatio: '1 / 1' }}
       data-testid="chat-image"
       data-state={gone ? 'file' : 'image'}
     >
@@ -1169,7 +1180,13 @@ function ImageTile({ f, files, roomId, single, boxW, boxH }: { f: FileMeta; file
           <span className="max-w-full truncate text-caption">{f.name}</span>
         </span>
       ) : (
-        <Thumb f={f} boxW={boxW} boxH={boxH} onGone={onGone} />
+        well ? (
+          <span className="block h-full" style={{ width: boxW }}>
+            <Thumb f={f} boxW={boxW} boxH={boxH} onGone={onGone} />
+          </span>
+        ) : (
+          <Thumb f={f} boxW={boxW} boxH={boxH} onGone={onGone} />
+        )
       )}
     </button>
   );

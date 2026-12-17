@@ -195,12 +195,14 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, []);
+  const composerOnTop = useComposerOnTop();
   return (
     <>
       <PanelHeader task={task} boardName={boardName} perms={perms} scoped={scoped} onClose={onClose} />
       <ArchivedBanner task={task} />
       <div ref={scroller} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" data-testid="task-scroll">
-        <div className="flex flex-col gap-5 px-5 pb-6 pt-4">
+        {/* No dock under the scroller when the composer is on top: the list itself clears the phone's home indicator. */}
+        <div className={cx('flex flex-col gap-5 px-5 pb-6 pt-4', composerOnTop && 'mobile:pb-[calc(1.5rem+var(--safe-bottom))]')}>
           <TitleEditor task={task} canEdit={canEdit} />
           {task.parentId ? <SubtaskOfLine task={task} /> : null}
           <TaskDates id={task.id} />
@@ -218,10 +220,10 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
           {on(BoardFeature.CHECKLISTS) ? <Checklists taskId={task.id} workspaceId={task.workspaceId} canEdit={canEdit} subtasks={on(BoardFeature.SUBTASKS) && !task.parentId} /> : null}
           {on(BoardFeature.SUBTASKS) ? <Subtasks task={task} ids={detail?.subtasks ?? []} canCreate={hasBit(perms, CREATE_TASKS) && !scoped} canEdit={canEdit} /> : null}
           {on(BoardFeature.RELATIONS) ? <Relations task={task} ids={detail?.related ?? []} canEdit={canEdit} /> : null}
-          {room ? <Activity task={task} room={room} toEnd={toEnd} commentsOff={!on(BoardFeature.COMMENTS)} /> : <div className="grid h-16 place-items-center"><Spinner /></div>}
+          {room ? <Activity task={task} room={room} toEnd={toEnd} commentsOff={!on(BoardFeature.COMMENTS)} composer={composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={!on(BoardFeature.COMMENTS)} className="" autoFocus={false} /> : undefined} /> : <div className="grid h-16 place-items-center"><Spinner /></div>}
         </div>
       </div>
-      {room ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={!on(BoardFeature.COMMENTS)} /> : null}
+      {room && !composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={!on(BoardFeature.COMMENTS)} /> : null}
     </>
   );
 }
@@ -1834,7 +1836,15 @@ export function Relations({ task, canEdit }: { task: Task; ids: string[]; canEdi
  * the composer below) and «История» (the journal timeline, newest first). The tab is remembered;
  * sending a comment or jumping to one (a search hit) switches to «Комментарии».
  */
-export function Activity({ task, room, toEnd, commentsOff, aside }: { task: Task; room: Room; toEnd: () => void; commentsOff: boolean; aside?: ReactNode }): ReactNode {
+/**
+ * Newest comments first (CBF-234): the composer sits at the top of the comments, right above the
+ * newest one (CBF-325), instead of the dock at the bottom. The history tab keeps the dock.
+ * A primitive selector: only a flip of the order or the tab re-renders the caller.
+ */
+export const useComposerOnTop = (): boolean => useBoardsUi((s) => s.commentOrder === 'newest' && s.activityTab === 'comments');
+
+/** `composer`: the CommentBox shown above the feed when the comments are newest first (see useComposerOnTop). */
+export function Activity({ task, room, toEnd, commentsOff, aside, composer }: { task: Task; room: Room; toEnd: () => void; commentsOff: boolean; aside?: ReactNode; composer?: ReactNode }): ReactNode {
   const me = useSession((s) => s.me?.user?.id ?? '');
   useEffect(() => {
     void openRoom(room.id);
@@ -1950,6 +1960,7 @@ export function Activity({ task, room, toEnd, commentsOff, aside }: { task: Task
           </span>
         ) : null}
       </div>
+      {tab === 'comments' && composer ? <div className="px-5 pb-3 empty:hidden" data-testid="task-composer-top">{composer}</div> : null}
       {tab === 'comments' ? (
         <TaskComments task={task} roomId={room.id} commentsOff={commentsOff} />
       ) : (

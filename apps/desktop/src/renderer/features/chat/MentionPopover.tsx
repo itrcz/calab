@@ -109,6 +109,15 @@ export function useMentionables(workspaceId: string, room: Room, me: string, act
 }
 
 /**
+ * A list opened above the task's top composer (newest-first comments, CBF-325) lies inside the
+ * panel's scroller and would be cut at its top edge: scroll it into view once, when it opens.
+ * Stable (module-level), so React calls it on mount only; the chat's dock is never inside it.
+ */
+export function revealAboveTopComposer(el: HTMLElement | null): void {
+  if (el?.closest('[data-testid="task-composer-top"]')) el.scrollIntoView({ block: 'nearest' });
+}
+
+/**
  * Mention autocomplete above the composer field (Discord-like). Focus stays in the field:
  * ↑/↓, Enter/Tab and Esc are handled by the composer; the mouse picks without blurring it.
  */
@@ -130,7 +139,7 @@ export function MentionPopover({
   const grouped = options.some((o) => o.kind === 'member' && o.participant) && options.some((o) => o.kind === 'member' && !o.participant);
   return (
     // A name list needs no full composer width: ≤ 420 px, anchored to the field's left edge.
-    <div className="mat-popover dense anim-in absolute bottom-full left-0 z-[var(--z-popover)] mb-2 w-full max-w-[420px] overflow-hidden rounded-[var(--radius-card)]">
+    <div ref={revealAboveTopComposer} className="mat-popover dense anim-in absolute bottom-full left-0 z-[var(--z-popover)] mb-2 w-full max-w-[420px] overflow-hidden rounded-[var(--radius-card)]">
       <div className="px-3 pb-1 pt-2 text-micro font-semibold text-muted" aria-hidden>
         {t('chat.mentionList')}
       </div>
