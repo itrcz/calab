@@ -17,7 +17,7 @@ import { voice } from '../../services/voice';
 import { useStreamFullscreen } from '../voice/fullscreen';
 import { toast } from '../../stores/toasts';
 import { isLatestJump, landJump, useChatView } from './chatView';
-import { jumpTargetGone } from './mentionJump';
+import { jumpOpenIndex, jumpTargetGone } from './mentionJump';
 import { MentionReturn } from './MentionReturn';
 import { createMetaBuilder, type RowMeta } from './grouping';
 import { createBottomPin, initialFeedLocation, isOwnSend } from './lastRowPin';
@@ -242,8 +242,12 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
   // docs/09 #149: the last row growing in place (reaction, upload → preview, image/link preview,
   // edit), a new message or the composer growing keep it there while stuck (lastRowPin.ts).
   // Back from a screen pushed over the room (phone: members, settings…): where the reader left it.
+  // A pending jump to a loaded row (CBF-322): open on it, unpinned — the jump effect then only
+  // highlights it (scrolling there after opening at the bottom lost to the initial placement).
   const [{ location: initialIndex, stuck: openStuck }] = useState(() => {
     const pos = takeFeedPosition(roomId);
+    const jumpAt = jumpOpenIndex(items, useChatView.getState().jump, roomId);
+    if (jumpAt >= 0) return { location: { index: jumpAt, align: 'center' as const }, stuck: false };
     const at = pos ? keyIndex(items).get(pos.key) : undefined;
     if (pos && at !== undefined) return { location: { index: at, align: 'start' as const, offset: -pos.offset }, stuck: false };
     return initialFeedLocation(state.hasMoreAfter);

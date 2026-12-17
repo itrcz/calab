@@ -11,6 +11,19 @@ export function jumpTargetGone(items: readonly ChatMessage[] | undefined, id: st
   return !!c && c.msg.deleted;
 }
 
+/**
+ * A feed mounting with a jump to one of its loaded rows pending (a room just opened from the
+ * mentions list or a search hit): it opens on that row instead of at the bottom. Opening at the
+ * bottom and scrolling a few frames later raced the list's own initial placement, which kept
+ * pulling the feed back down — the row was never on screen and never highlighted (CBF-322).
+ * -1: no such jump, or its row is not loaded / deleted (the jump effect loads or reports it).
+ */
+export function jumpOpenIndex(items: readonly ChatMessage[], jump: { roomId: string; messageId: string } | null, roomId: string): number {
+  if (!jump || jump.roomId !== roomId) return -1;
+  const i = items.findIndex((x) => x.key === jump.messageId || x.msg.id === jump.messageId);
+  return i >= 0 && !items[i]?.msg.deleted ? i : -1;
+}
+
 export type ReturnDir = 'up' | 'down' | null;
 
 export interface Span {

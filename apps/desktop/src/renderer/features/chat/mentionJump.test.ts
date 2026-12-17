@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../stores/messages';
-import { jumpTargetGone, returnDirection } from './mentionJump';
+import { jumpOpenIndex, jumpTargetGone, returnDirection } from './mentionJump';
 
 const row = (id: string, deleted = false): ChatMessage => ({ key: id, status: 'sent', msg: { id, deleted } }) as unknown as ChatMessage;
 const view = { top: 100, bottom: 700 };
@@ -12,6 +12,19 @@ describe('jumpTargetGone', () => {
     expect(jumpTargetGone(items, 'a')).toBe(false);
     expect(jumpTargetGone(items, 'zz')).toBe(false);
     expect(jumpTargetGone(undefined, 'a')).toBe(false);
+  });
+});
+
+describe('jumpOpenIndex (a feed mounting under a pending jump)', () => {
+  const items = [row('a'), row('b'), row('c', true), row('d')];
+  it('opens on the loaded target of a jump into this room, not at the bottom', () => {
+    expect(jumpOpenIndex(items, { roomId: 'r', messageId: 'b' }, 'r')).toBe(1);
+  });
+  it('no jump, a jump elsewhere, a target not loaded or deleted: the usual opening', () => {
+    expect(jumpOpenIndex(items, null, 'r')).toBe(-1);
+    expect(jumpOpenIndex(items, { roomId: 'other', messageId: 'b' }, 'r')).toBe(-1);
+    expect(jumpOpenIndex(items, { roomId: 'r', messageId: 'zz' }, 'r')).toBe(-1);
+    expect(jumpOpenIndex(items, { roomId: 'r', messageId: 'c' }, 'r')).toBe(-1);
   });
 });
 
