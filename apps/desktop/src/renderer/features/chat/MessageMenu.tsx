@@ -29,6 +29,8 @@ import { QUICK_REACTIONS } from './emoji';
 import { canToggleReaction } from './reactionLimit';
 import { mayEditMessage } from './editable';
 import { openReport } from '../people/ReportDialog';
+import { copyMarkdown } from '../../lib/markdown/clipboard';
+import { mentionLabel } from './mentionText';
 
 /** macOS menu look (opaque popover, 28 px rows, accent highlight). */
 export const menuBox = 'mat-popover anim-in z-[var(--z-modal-popover)] min-w-56 rounded-[var(--radius-card)] p-1';
@@ -100,9 +102,12 @@ export function MessageMenu({
   // A hidden link preview can be brought back by whoever may hide it (the menu renders only open).
   const canShowEmbed = m.embedsHidden && (own || canManage) && !!firstLink(parseMarkdown(m.content));
 
+  // The selected fragment (as markdown) or the whole message, as rich and plain text (CBF-324).
   const copy = (): void => {
-    const text = selectionWithin(c.key) || m.content;
-    void navigator.clipboard.writeText(text).then(() => toast.success(t('chat.copied')));
+    copyMarkdown(fragment || m.content, (v) => mentionLabel(workspaceId, v)).then(
+      () => toast.success(t('chat.copied')),
+      (e: unknown) => toast.fail(e),
+    );
   };
   const remove = async (): Promise<void> => {
     if (await confirmAction(t('chat.deleteTitle'), t('chat.deleteText'), t('common.delete'))) await deleteMessage(roomId, m.id, m.threadRootId);

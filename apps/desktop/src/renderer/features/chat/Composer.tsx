@@ -4,6 +4,7 @@ import { Camera, CornerUpLeft, FileText, Image as ImageIcon, Paperclip, Pencil, 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { CLOSE_HIT, Checkbox, IconButton, Tip, cx } from '../../components/ui';
 import { asBlock, htmlTableToMarkdown } from '../../lib/markdown/table';
+import { pastedMarkdown } from '../../lib/markdown/clipboard';
 import { t } from '../../i18n';
 import { fmt } from '../../lib/format';
 import { MENTION_EVENT, takeMention, type MentionRequest } from './mentionRequest';
@@ -132,22 +133,25 @@ export function Composer({
   const [editTrack, setEditTrack] = useState<string | undefined>(undefined);
   const [draftBeforeEdit, setDraftBeforeEdit] = useState<{ text: string; mentions: ReadonlyMap<string, string> } | null>(null);
   // Mentions picked in the field (name → id); `@<id>` is what goes over the wire.
+  // The field shows names: `@<id>` → `@Имя` for members known here (editing, a pasted Calab message).
+  const toField = (content: string): { text: string; mentions: Map<string, string> } => {
+    const ws = useWorkspaces.getState().byId[workspaceId];
+    return fromWire(
+      content,
+      (id) => (ws?.members[id] ? memberName(workspaceId, id) : undefined),
+      // A role mention (ADR-0188) is edited by its current name; a deleted role stays a token.
+      (id) => {
+        const r = ws?.roles.find((x) => x.id === id);
+        return r ? roleName(r) : undefined;
+      },
+    );
+  };
   const [mentions, setMentions] = useState<ReadonlyMap<string, string>>(() => loadDraft(useSession.getState().me?.user?.id ?? '', key).mentions ?? NO_MENTIONS);
   if (editMsg?.id !== editTrack) {
     setEditTrack(editMsg?.id);
     if (editMsg) {
       if (draftBeforeEdit === null) setDraftBeforeEdit({ text, mentions });
-      // The field shows names: `@<id>` → `@Имя` for members known here.
-      const ws = useWorkspaces.getState().byId[workspaceId];
-      const w = fromWire(
-        editMsg.content,
-        (id) => (ws?.members[id] ? memberName(workspaceId, id) : undefined),
-        // A role mention (ADR-0188) is edited by its current name; a deleted role stays a token.
-        (id) => {
-          const r = ws?.roles.find((x) => x.id === id);
-          return r ? roleName(r) : undefined;
-        },
-      );
+      const w = toField(editMsg.content);
       setText(w.text);
       setMentions(w.mentions);
     } else if (draftBeforeEdit !== null) {
@@ -483,6 +487,15 @@ export function Composer({
   };
 
   const onPaste = (e: ClipboardEvent): void => {
+    // A message copied in Calab pastes as its markdown: the formatting comes back (CBF-324).
+    const md = pastedMarkdown(e.clipboardData);
+    const pasted = md ? toField(md) : null;
+    if (pasted && pasted.text.length <= MAX_CONTENT - text.length) {
+      e.preventDefault();
+      insert(pasted.text);
+      setMentions((m) => new Map([...m, ...pasted.mentions]));
+      return;
+    }
     // A table copied from a sheet or a page comes as text and a picture of it: the text (a pipe table) wins (board #148).
     const table = htmlTableToMarkdown(e.clipboardData.getData('text/html'), MAX_CONTENT - text.length);
     if (table) {

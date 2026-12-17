@@ -36,6 +36,8 @@ import {
   useActionBar,
 } from './MessageBubble';
 import { menuBox, menuItem, selectionWithin } from './MessageMenu';
+import { copyMarkdown } from '../../lib/markdown/clipboard';
+import { mentionLabel } from './mentionText';
 
 const SEP = '\u0001';
 
@@ -97,7 +99,12 @@ export const CommentRow = memo(function CommentRow({ id, authorId, body, atMs, e
   const radius = bubbleRadius(own, meta.first, meta.last, tail);
   const metaNode = <TimeMeta at={at} edited={edited} />;
   const copy = (): void => {
-    void navigator.clipboard.writeText(selectionWithin(id) || body).then(() => toast.success(t('chat.copied')));
+    // A selection is copied as the reader sees it; the whole comment as rich and plain text (CBF-324).
+    const sel = selectionWithin(id);
+    (sel ? navigator.clipboard.writeText(sel) : copyMarkdown(body, (v) => mentionLabel(workspaceId, v))).then(
+      () => toast.success(t('chat.copied')),
+      (e: unknown) => toast.fail(e),
+    );
   };
   return (
     <div className={rowLane(own, meta.first, true)} data-message-id={id} data-testid={testId} data-can-edit={canEdit || undefined} data-can-delete={canDelete || undefined}>
