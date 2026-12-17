@@ -2130,7 +2130,7 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} проверишь на Mac?` });
   // ADR-0176: a second notice of the same task folds into its row («ещё 1 событие»), the row stays one.
   mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} и на Windows тоже` });
-  await win.getByTestId('titlebar').getByRole('button', { name: 'Упоминания', exact: true }).click();
+  await win.getByTestId('titlebar').getByRole('button', { name: /^Упоминания/ }).click();
   const pop = win.getByRole('dialog', { name: 'Упоминания' });
   await expect(pop.getByText('CAL-3 · Эхо в звонке при включённых колонках')).toHaveCount(1);
   await expect(pop.getByText('ещё 1 событие')).toBeVisible();
@@ -2172,7 +2172,12 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   await expect(hit).toBeInViewport();
   await checkpoint(shot, 'inbox-popover-jump-message');
   // Scrolled away to the newest: «К упоминанию ↑» over the feed's foot; a click brings it back.
-  await win.locator('[data-virtuoso-scroller]').first().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  // The live messages arrive over the socket: scroll to the bottom until the newest one is on screen.
+  const newest = win.getByText('Обсуждение миграций, сообщение 40', { exact: true });
+  await expect(async () => {
+    await win.locator('[data-virtuoso-scroller]').first().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await expect(newest).toBeInViewport({ timeout: 500 });
+  }).toPass();
   const back = win.getByTestId('mention-return');
   await expect(back).toBeVisible();
   await expect(back).toHaveAccessibleName('К упоминанию');
