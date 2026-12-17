@@ -37,7 +37,9 @@ ADR-0156 OAuth MCP был записан в «Что не делаем». Пер
    (`token_endpoint_auth_method: none`), до 10 redirect URI до 512 символов: loopback
    `http://localhost`, `http://127.0.0.1`, `http://[::1]` с любым портом и путём, или **ровно** один
    из `https://`-адресов `MCP_OAUTH_REDIRECT_URIS` (по умолчанию callback веб-коннекторов
-   `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`) — не весь
+   `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback` и стабильный
+   callback ChatGPT `https://chatgpt.com/connector_platform_oauth_redirect`, который он использует для
+   серверов с RFC 9207 `iss`; CBF-326) — не весь
    хост: другой путь на нём мог бы унести код. Имя клиента — до 100 символов, без управляющих,
    bidi- и невидимых символов; на согласии показывается как названное самим клиентом. Лимиты по
    адресу (IPv6 — по /64, Valkey): регистрация 10 сразу и 10 в час, authorize 30 в минуту, token и
