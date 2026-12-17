@@ -4,21 +4,26 @@
  * feed row); the menu's item takes it once when the menu opens (it mounts only while open).
  */
 
+import { shareOrigin } from '../../services/links';
+
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 /**
  * The address of the link `target` is in: the `href` as written (query and fragment untouched, no
- * trimming), or — for a scheme-less / relative one — the absolute URL the anchor navigates to.
- * null when the target is not inside a link.
+ * trimming), or — for a scheme-less / relative one (a task key's `/t/<key>`) — that path on the
+ * server's public origin (`base`; by default `shareOrigin`, never the desktop's `file://` page).
+ * null when the target is not inside a link, or a relative one has no origin to resolve against.
  */
-export function linkAddress(target: EventTarget | null, base: string = window.location.href): string | null {
+export function linkAddress(target: EventTarget | null, base?: string | null): string | null {
   if (!(target instanceof Element)) return null;
   const a = target.closest('a[href]');
   const raw = a?.getAttribute('href');
   if (!a || !raw) return null;
   if (SCHEME.test(raw)) return raw;
+  const origin = base === undefined ? shareOrigin('') : base;
+  if (!origin) return null;
   try {
-    return new URL(raw, base).href;
+    return new URL(raw, origin).href;
   } catch {
     return null;
   }

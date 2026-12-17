@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../services/links', () => ({ shareOrigin: () => 'https://app.calab.io' }));
 import { linkAddress, noteLink, takeLink } from './menuLink';
 
 function target(html: string, sel: string): Element {
@@ -22,6 +24,10 @@ describe('linkAddress', () => {
   });
   it('resolves a scheme-less href like the anchor navigates', () => {
     expect(linkAddress(target('<a href="example.com/p">t</a>', 'a'), 'https://app.calab.io/room/')).toBe('https://app.calab.io/room/example.com/p');
+  });
+  it('drops a relative link without a public origin (the desktop page is file://)', () => {
+    expect(linkAddress(target('<a href="/t/CBF-1">t</a>', 'a'), null)).toBeNull();
+    expect(linkAddress(target('<a href="/t/CBF-1">t</a>', 'a'))).toBe('https://app.calab.io/t/CBF-1');
   });
   it('picks the clicked link of several', () => {
     const root = document.createElement('div');
