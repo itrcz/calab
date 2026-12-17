@@ -148,7 +148,7 @@ describe('members column scroll (CBF-243)', () => {
     expect(document.activeElement).toBe(row(9));
   });
 
-  it('a press outside the card leaves focus where it went (not back on the row)', () => {
+  it('a press outside the card leaves focus where it went (not back on the row)', async () => {
     const input = document.createElement('textarea');
     document.body.append(input);
     press(row(9));
@@ -157,6 +157,11 @@ describe('members column scroll (CBF-243)', () => {
       input.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
       input.focus();
       input.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    // Radix dismissable-layer 1.2.4 defers a primary-button outside press to the click; a synthetic
+    // (untrusted) click is handled in a microtask, which a real, trusted one does not need.
+    await act(async () => {
+      await Promise.resolve();
     });
     settle();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
