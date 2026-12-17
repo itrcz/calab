@@ -342,9 +342,15 @@ UPDATE crr_phrases SET asr_status = 'pending', asr_lease_until = NULL
 WHERE asr_status = 'leased' AND asr_lease_until < now();
 
 -- name: CrrASRQueue :one
+-- One branch per status so each reads its partial index (asr_queue_idx, asr_lease_idx): with
+-- IN (...) the planner matches neither and reads every partition whole, every 15 s on each replica.
 SELECT count(*)::bigint AS depth,
-    coalesce(extract(epoch FROM now() - min(created_at)), 0)::float8 AS oldest_seconds
-FROM crr_phrases WHERE asr_status IN ('pending', 'leased');
+    coalesce(extract(epoch FROM now() - min(q.created_at)), 0)::float8 AS oldest_seconds
+FROM (
+    SELECT created_at FROM crr_phrases WHERE asr_status = 'pending'
+    UNION ALL
+    SELECT created_at FROM crr_phrases WHERE asr_status = 'leased'
+) q;
 
 -- ---- Retention (§7) ----
 

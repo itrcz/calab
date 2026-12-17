@@ -14,8 +14,12 @@ import (
 
 const crrASRQueue = `-- name: CrrASRQueue :one
 SELECT count(*)::bigint AS depth,
-    coalesce(extract(epoch FROM now() - min(created_at)), 0)::float8 AS oldest_seconds
-FROM crr_phrases WHERE asr_status IN ('pending', 'leased')
+    coalesce(extract(epoch FROM now() - min(q.created_at)), 0)::float8 AS oldest_seconds
+FROM (
+    SELECT created_at FROM crr_phrases WHERE asr_status = 'pending'
+    UNION ALL
+    SELECT created_at FROM crr_phrases WHERE asr_status = 'leased'
+) q
 `
 
 type CrrASRQueueRow struct {
@@ -23,6 +27,8 @@ type CrrASRQueueRow struct {
 	OldestSeconds float64
 }
 
+// One branch per status so each reads its partial index (asr_queue_idx, asr_lease_idx): with
+// IN (...) the planner matches neither and reads every partition whole, every 15 s on each replica.
 func (q *Queries) CrrASRQueue(ctx context.Context) (CrrASRQueueRow, error) {
 	row := q.db.QueryRow(ctx, crrASRQueue)
 	var i CrrASRQueueRow
