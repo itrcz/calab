@@ -277,6 +277,8 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
   }, [overCap, roomId]);
 
   // Jump requests (search, reply quotes, pins): load the window if needed, scroll, highlight.
+  // The scroll element (scrollerRef below fills it).
+  const scroller = useRef<HTMLElement | null>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -309,6 +311,16 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
           bottomPin.release();
           virtuoso.current?.scrollToIndex({ index: i, align: 'center', behavior: 'auto' });
           landJump(jump);
+          // A target among the newest rows cannot be centred: the feed stays at its bottom and no
+          // scroll event comes. Once the row is on screen, the pin re-reads the place (scrolled():
+          // at the bottom it sticks again), so new messages keep following as before the jump.
+          requestAnimationFrame(() => {
+            const el = scroller.current;
+            if (!el || !latest()) return;
+            const row = el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(target)}"]`)?.getBoundingClientRect();
+            const v = el.getBoundingClientRect();
+            if (row && row.bottom > v.top && row.top < v.bottom) bottomPin.scrolled(el);
+          });
         }),
       );
     });
@@ -350,7 +362,6 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
   }, [bottomPin, lastKey, lastOwn, lastPending]);
 
   // Floating date: the day of the topmost visible row, hidden while that day's own pill is in view.
-  const scroller = useRef<HTMLElement | null>(null);
   const scrollerRef = useCallback((r: HTMLElement | Window | null) => {
     scroller.current = r instanceof HTMLElement ? r : null;
   }, []);
