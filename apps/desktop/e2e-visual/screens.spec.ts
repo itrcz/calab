@@ -4298,17 +4298,31 @@ test('chat-audio-mini', async ({ open, win, mock, shot }) => {
   await mini.getByRole('button', { name: /Джингл релиза/ }).click();
   await expect(player).toBeInViewport();
   await expect(mini).toHaveCount(0);
-  // CBF-320: the volume slider opens on hovering the speaker in the message player (shared value).
+  // CBF-320: the volume slider opens on hovering the speaker (a portal popover, so nothing clips it).
+  // Visibility alone does not prove it: the slider must lie inside the window and be what is under its centre.
+  const sliderOnTop = async (): Promise<void> => {
+    const slider = win.getByRole('slider', { name: 'Громкость' });
+    await expect(slider).toBeVisible();
+    const box = await slider.boundingBox();
+    const vp = win.viewportSize();
+    expect(box && vp && box.x >= 0 && box.y >= 0 && box.x + box.width <= vp.width && box.y + box.height <= vp.height).toBeTruthy();
+    const onTop = await slider.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return !!top && (el === top || el.contains(top) || top.contains(el));
+    });
+    expect(onTop).toBe(true);
+  };
   await player.getByTestId('audio-volume').hover();
-  await expect(player.getByRole('slider', { name: 'Громкость' })).toBeVisible();
-  await checkpoint(shot, 'chat-audio-volume-open');
+  await sliderOnTop();
+  await checkpoint(shot, 'chat-audio-volume-open', { keepPointer: true });
   // The mini-player shows the speed chip and the same speaker; the slider opens below it.
   await win.mouse.move(0, 0);
   await feedTo(win, 'top');
   await expect(mini).toBeVisible();
   await mini.getByTestId('audio-volume').hover();
-  await expect(mini.getByRole('slider', { name: 'Громкость' })).toBeVisible();
-  await checkpoint(shot, 'chat-audio-mini-controls');
+  await sliderOnTop();
+  await checkpoint(shot, 'chat-audio-mini-controls', { keepPointer: true });
 });
 
 // Video: the first frame as the poster with a play button and the duration; plays in place with

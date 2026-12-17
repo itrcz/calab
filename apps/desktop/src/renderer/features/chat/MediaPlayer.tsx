@@ -322,7 +322,7 @@ export function MiniPlayer({ roomId }: { roomId: string }): ReactNode {
         <button
           type="button"
           onClick={() => jump(roomId, track.messageId)}
-          aria-label={`${t('media.jump')}: ${title}`}
+          aria-label={`${t('media.jump')}: ${title} ${performer || t('media.nowPlaying')}`}
           className="flex min-w-0 flex-1 flex-col items-start rounded-[var(--radius-row)] px-1 text-left leading-4 hover:bg-hover mobile:min-h-11 mobile:justify-center"
         >
           {text}
