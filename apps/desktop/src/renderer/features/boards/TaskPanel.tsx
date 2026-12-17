@@ -43,7 +43,7 @@ import { addAssignee, draftsOf, removeAssignee, replaceAssignee, setLead, setNot
 import { thumbnailPath, uploadFile } from '../../lib/api/endpoints';
 import { loadOlder, markRead, openRoom, revealOlder, type OutgoingFile } from '../../services/chat';
 import { isLatestJump, landJump, useChatView } from '../chat/chatView';
-import { jumpTargetGone, scrollParent } from '../chat/mentionJump';
+import { jumpTargetGone } from '../chat/mentionJump';
 import { MentionReturn } from '../chat/MentionReturn';
 import { subscribeRooms } from '../../services/gateway';
 import {
@@ -197,6 +197,7 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, []);
+  const scrollerEl = useCallback(() => scroller.current, []);
   const composerOnTop = useComposerOnTop();
   return (
     <>
@@ -224,6 +225,7 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
           {on(BoardFeature.RELATIONS) ? <Relations task={task} ids={detail?.related ?? []} canEdit={canEdit} /> : null}
           {room ? <Activity task={task} room={room} toEnd={toEnd} commentsOff={!on(BoardFeature.COMMENTS)} composer={composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={!on(BoardFeature.COMMENTS)} className="" autoFocus={false} /> : undefined} /> : <div className="grid h-16 place-items-center"><Spinner /></div>}
         </div>
+        {room ? <TaskMentionReturn roomId={room.id} scroller={scrollerEl} /> : null}
       </div>
       {room && !composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={!on(BoardFeature.COMMENTS)} /> : null}
     </>
@@ -1942,9 +1944,6 @@ export function Activity({ task, room, toEnd, commentsOff, aside, composer }: { 
       );
     });
   }, [jump, room.id]);
-  // «К упоминанию» (CBF-322): the panel's scroll element, found when a mark appears.
-  const panelScroller = useCallback(() => scrollParent(section.current), []);
-  const newestFirst = order === 'newest';
   const tabs = useMemo((): Array<{ value: ActivityTab; label: string }> => [
     { value: 'comments', label: t('boards.hist.comments') },
     { value: 'history', label: t('boards.hist.history') },
@@ -1971,10 +1970,21 @@ export function Activity({ task, room, toEnd, commentsOff, aside, composer }: { 
       ) : (
         <TaskHistory key={task.id} taskId={task.id} workspaceId={task.workspaceId} boardId={task.boardId} />
       )}
-      {/* Sticks to the foot of the panel's scroll while the comments are in it (0 px tall: the pill rises from it). */}
-      {tab === 'comments' ? <MentionReturn scope={room.id} root={panelScroller} newestFirst={newestFirst} className="sticky bottom-3 h-0 items-end px-5" /> : null}
     </section>
   );
+}
+
+/**
+ * «К упоминанию» over a task's comments (CBF-322). The last child of the task's scroll element,
+ * not of the comments section: sticky there, it stays at the foot of the visible part wherever the
+ * reader scrolled — above the comments (the description) included. 0 px tall: the pill rises from it.
+ */
+export function TaskMentionReturn({ roomId, scroller }: { roomId: string; scroller: () => HTMLElement | null }): ReactNode {
+  const comments = useBoardsUi((s) => s.activityTab === 'comments');
+  const newestFirst = useBoardsUi((s) => s.commentOrder === 'newest');
+  if (!comments) return null;
+  // Newest first, the phone has no dock under the scroll: the pill clears the home indicator.
+  return <MentionReturn scope={roomId} root={scroller} newestFirst={newestFirst} className={cx('sticky bottom-3 h-0 items-end px-5', newestFirst && 'mobile:bottom-[calc(0.75rem+var(--safe-bottom,0px))]')} />;
 }
 
 /** «Комментарии»: the task room's messages with the chat's own rows (reactions, replies, edits). */

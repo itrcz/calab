@@ -21,7 +21,7 @@ import { Checklists } from './Checklists';
 import { GitSection, PrSection } from './GitLinks';
 import { MemberAvatar } from './menus';
 import { hasBit, mayEditTask, CREATE_TASKS, MANAGE_BOARD } from './model';
-import { Activity, ArchivedBanner, CommentBox, DescriptionEditor, FilesJump, Prop, SubtaskOfLine, TaskFiles, Properties, Relations, Subtasks, TaskMoreMenu, TitleEditor, lacksFiles, useComposerOnTop, useMoveTargets, useRefetchLostFiles, valueBtn } from './TaskPanel';
+import { Activity, ArchivedBanner, CommentBox, DescriptionEditor, FilesJump, Prop, SubtaskOfLine, TaskFiles, TaskMentionReturn, Properties, Relations, Subtasks, TaskMoreMenu, TitleEditor, lacksFiles, useComposerOnTop, useMoveTargets, useRefetchLostFiles, valueBtn } from './TaskPanel';
 import { TaskDates } from './TaskDates';
 import { TaskKeyJump } from './TaskKeyJump';
 import { TaskMilestones } from './TaskMilestones';
@@ -260,6 +260,7 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, []);
+  const scrollerEl = useCallback(() => scroller.current, []);
   // Another task (↑/↓, a subtask, a tab): where that card was left, else its top.
   useEffect(() => {
     if (scroller.current) scroller.current.scrollTop = scrolls.get(task.id) ?? 0;
@@ -295,6 +296,7 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
               )}
             </div>
           </div>
+          {room ? <TaskMentionReturn roomId={room.id} scroller={scrollerEl} /> : null}
         </div>
         {room && !composerOnTop ? (
           <div className="relative shrink-0 px-6 pb-3 min-[1200px]:px-12" data-testid="task-composer-dock">

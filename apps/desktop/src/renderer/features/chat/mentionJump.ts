@@ -11,15 +11,6 @@ export function jumpTargetGone(items: readonly ChatMessage[] | undefined, id: st
   return !!c && c.msg.deleted;
 }
 
-/** The nearest ancestor that scrolls vertically (a task panel's body around its comments). */
-export function scrollParent(el: HTMLElement | null): HTMLElement | null {
-  for (let p = el?.parentElement ?? null; p; p = p.parentElement) {
-    const y = getComputedStyle(p).overflowY;
-    if (y === 'auto' || y === 'scroll') return p;
-  }
-  return null;
-}
-
 export type ReturnDir = 'up' | 'down' | null;
 
 export interface Span {
