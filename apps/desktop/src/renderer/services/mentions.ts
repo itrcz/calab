@@ -2,6 +2,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import {
   NotificationLevel,
+  TaskNoticeKind,
   RoomNotificationSettingsSchema,
   WorkspaceNotificationSettingsSchema,
   type Message,
@@ -12,9 +13,10 @@ import { api } from '../lib/api/endpoints';
 import { log } from '../lib/log';
 import { useInbox } from '../stores/inbox';
 import { useSession } from '../stores/session';
-import { openMessage } from './searchNav';
+import { openMessage, openTaskComment } from './searchNav';
+import { useChatView } from '../features/chat/chatView';
 import { idAfter, useRooms, workspaceNotify, workspaceTaskLevel } from '../stores/rooms';
-import { applyTasksRead, markTaskReadById } from './boards';
+import { applyTasksRead, markTaskReadById, openTaskAnywhere } from './boards';
 import { useBoards } from '../stores/boards';
 import { toast } from '../stores/toasts';
 import { t } from '../i18n';
@@ -79,15 +81,49 @@ export function applyWikiRead(pageIds: readonly string[] | 'all'): void {
  * Opens an inbox mention. A reply outside the feed (`threadRootId` without `threadBroadcast`,
  * ADR-0192) opens its room with the thread's panel on it — the thread's marker reads it (the room's
  * marker never stops on such a reply: the server answers 422). Any other: the room's marker moves
- * to it and the chat jumps there.
+ * to it and the chat jumps there. Either way the message itself is shown and highlighted, with
+ * «К упоминанию» once scrolled away (CBF-322).
  */
 export function openInboxMention(m: Pick<Message, 'id' | 'roomId' | 'threadRootId' | 'threadBroadcast'>): void {
   if (m.threadRootId && !m.threadBroadcast) {
-    openMessage(m.roomId, m.id, m.threadRootId);
+    openMessage(m.roomId, m.id, m.threadRootId, { mention: true });
     return;
   }
   markReadUpTo(m.roomId, m.id);
-  openMessage(m.roomId, m.id);
+  openMessage(m.roomId, m.id, '', { mention: true });
+}
+
+/** Where a task row of the inbox leads (CBF-322): its newest notice's comment, else the task. */
+export type NoticeTarget = { taskId: string; workspaceId: string; boardId: string; messageId: string };
+
+/**
+ * A task's row lists its notices newest first (ADR-0176): the click shows the newest one. A
+ * comment or a mention in a comment carries the comment's message id; the others (a status, an
+ * assignee, a mention in the description…) open the task only — `messageId` "" (stage 2 of
+ * CBF-322 would point at the history record, `notice.activityId`).
+ */
+export function noticeTarget(group: readonly TaskNoticeEntry[]): NoticeTarget | null {
+  const e = group[0];
+  if (!e) return null;
+  const n = e.notice;
+  const messageId = n && (n.kind === TaskNoticeKind.COMMENT || n.kind === TaskNoticeKind.MENTIONED) ? n.messageId : '';
+  return { taskId: e.taskId, workspaceId: e.workspaceId, boardId: e.boardId, messageId };
+}
+
+/**
+ * Opens an inbox task row (not Ctrl/⌘ — that is a background tab): a comment's notice opens the
+ * task on «Комментарии» at that comment, highlighted, with «К упоминанию» (CBF-322); any other
+ * notice opens the task as before. Either way a jump still loading elsewhere is dropped.
+ */
+export function openInboxNotice(group: readonly TaskNoticeEntry[]): void {
+  const to = noticeTarget(group);
+  if (!to) return;
+  const seq = useChatView.getState().cancelJumps();
+  if (to.messageId) {
+    void openTaskComment(to.taskId, to.messageId, seq, true);
+    return;
+  }
+  openTaskAnywhere({ id: to.taskId, workspaceId: to.workspaceId, boardId: to.boardId });
 }
 
 export function markReadUpTo(roomId: string, messageId: string): void {
