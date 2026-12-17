@@ -48,6 +48,7 @@ import { previewPartsOf, useMentionLabel } from './mentionText';
 import { PreviewRuns } from './PreviewRuns';
 import { MessageMenu } from './MessageMenu';
 import { MD_ROOT_ATTR, menuFragment, notePress } from './menuSelection';
+import { noteLink } from './menuLink';
 import { MemberContextMenu } from '../people/MemberContextMenu';
 import { openProfile } from '../people/actions';
 import { ProfileTarget } from '../../components/ProfileTarget';
@@ -565,7 +566,16 @@ function Bubble({
   const onPress = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
       markPressedImage(e);
+      noteLink(e);
       notePress(e);
+    },
+    [markPressedImage],
+  );
+  // The keyboard's menu key opens the menu without a press: the target is the focused bubble.
+  const onContextMenuCapture = useCallback(
+    (e: SyntheticEvent) => {
+      markPressedImage(e);
+      noteLink(e);
     },
     [markPressedImage],
   );
@@ -739,7 +749,7 @@ function Bubble({
           ref={bubbleRef}
           {...bar.handlers}
           onPointerDownCapture={onPress}
-          onContextMenuCapture={markPressedImage}
+          onContextMenuCapture={onContextMenuCapture}
         >
           {body}
           {m.inlineKeyboard?.rows.length && !m.forward && c.status === 'sent' ? (
