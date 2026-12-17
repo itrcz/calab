@@ -42,7 +42,9 @@ import { useMobile } from '../../lib/mobile';
 import { addAssignee, draftsOf, removeAssignee, replaceAssignee, setLead, setNote, toggleAssignee, MAX_NOTE } from '../../lib/boards/assignees';
 import { thumbnailPath, uploadFile } from '../../lib/api/endpoints';
 import { loadOlder, markRead, openRoom, revealOlder, type OutgoingFile } from '../../services/chat';
-import { useChatView } from '../chat/chatView';
+import { isLatestJump, landJump, useChatView } from '../chat/chatView';
+import { jumpTargetGone, scrollParent } from '../chat/mentionJump';
+import { MentionReturn } from '../chat/MentionReturn';
 import { subscribeRooms } from '../../services/gateway';
 import {
   archiveTask,
@@ -1923,23 +1925,26 @@ export function Activity({ task, room, toEnd, commentsOff, aside, composer }: { 
     const target = jump.messageId;
     if (useBoardsUi.getState().activityTab !== 'comments') useBoardsUi.getState().setActivityTab('comments');
     void revealOlder(room.id, target).then((ok) => {
-      if (!ok) {
+      // CBF-322: only the last jump lands (another notice clicked meanwhile wins).
+      if (!isLatestJump(jump.seq)) return;
+      if (!ok || jumpTargetGone(useMessages.getState().rooms[room.id]?.items, target)) {
         toast.info(t('chat.messageGone'));
         return;
       }
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
+          if (!isLatestJump(jump.seq)) return;
           const el = section.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(target)}"]`);
           if (!el) return;
           el.scrollIntoView({ block: 'center' });
-          useChatView.getState().setHighlight(target);
-          window.setTimeout(() => {
-            if (useChatView.getState().highlight === target) useChatView.getState().setHighlight(null);
-          }, 1800);
+          landJump(jump);
         }),
       );
     });
   }, [jump, room.id]);
+  // «К упоминанию» (CBF-322): the panel's scroll element, found when a mark appears.
+  const panelScroller = useCallback(() => scrollParent(section.current), []);
+  const newestFirst = order === 'newest';
   const tabs = useMemo((): Array<{ value: ActivityTab; label: string }> => [
     { value: 'comments', label: t('boards.hist.comments') },
     { value: 'history', label: t('boards.hist.history') },
@@ -1966,6 +1971,8 @@ export function Activity({ task, room, toEnd, commentsOff, aside, composer }: { 
       ) : (
         <TaskHistory key={task.id} taskId={task.id} workspaceId={task.workspaceId} boardId={task.boardId} />
       )}
+      {/* Sticks to the foot of the panel's scroll while the comments are in it (0 px tall: the pill rises from it). */}
+      {tab === 'comments' ? <MentionReturn scope={room.id} root={panelScroller} newestFirst={newestFirst} className="sticky bottom-3 h-0 items-end px-5" /> : null}
     </section>
   );
 }

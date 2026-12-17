@@ -16,7 +16,9 @@ import { streamCoversChat, useVoice } from '../../stores/voice';
 import { voice } from '../../services/voice';
 import { useStreamFullscreen } from '../voice/fullscreen';
 import { toast } from '../../stores/toasts';
-import { useChatView } from './chatView';
+import { isLatestJump, landJump, useChatView } from './chatView';
+import { jumpTargetGone } from './mentionJump';
+import { MentionReturn } from './MentionReturn';
 import { createMetaBuilder, type RowMeta } from './grouping';
 import { createBottomPin, initialFeedLocation, isOwnSend } from './lastRowPin';
 import { hasFeedPosition, readFeedPosition, saveFeedPosition, takeFeedPosition } from './feedPosition';
@@ -36,7 +38,6 @@ import { useMemberName, useWorkspaces } from '../../stores/workspaces';
 const START_INDEX = 1_000_000_000;
 /** Live messages may grow the open window this far past WINDOW_CAP before its top is cut. */
 const CAP_SLACK = 100;
-const HIGHLIGHT_MS = 1800;
 /** Rows above the first rendered one at which the next page of older history is requested. */
 const PREFETCH_ROWS = 20;
 /** The floating date fades out this long after scrolling stops (Telegram). */
@@ -288,9 +289,13 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
     // Clearing the request re-runs this effect; the pending load must survive that (no cleanup).
     useChatView.getState().clearJump();
     const target = jump.messageId;
+    // CBF-322: only the last jump lands — a later click (another mention, the same one again, a
+    // search hit) makes this one stale, wherever its load is.
+    const latest = (): boolean => alive.current && isLatestJump(jump.seq);
     void ensureLoaded(roomId, target).then((ok) => {
-      if (!alive.current) return;
-      if (!ok) {
+      if (!latest()) return;
+      // A deleted message (gone, or only its thread's placeholder left): say so, highlight nothing.
+      if (!ok || jumpTargetGone(useMessages.getState().rooms[roomId]?.items, target)) {
         toast.info(t('chat.messageGone'));
         return;
       }
@@ -299,16 +304,15 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
         requestAnimationFrame(() => {
           const r = useMessages.getState().rooms[roomId];
           const i = r ? (keyIndex(r.items).get(target) ?? -1) : -1;
-          if (!alive.current || i < 0) return;
+          if (!latest() || i < 0) return;
+          // A pinned bottom would throw the reader back down on the next new message (CBF-322).
+          bottomPin.release();
           virtuoso.current?.scrollToIndex({ index: i, align: 'center', behavior: 'auto' });
-          useChatView.getState().setHighlight(target);
-          window.setTimeout(() => {
-            if (useChatView.getState().highlight === target) useChatView.getState().setHighlight(null);
-          }, HIGHLIGHT_MS);
+          landJump(jump);
         }),
       );
     });
-  }, [jump, roomId]);
+  }, [jump, roomId, bottomPin]);
 
   const startReached = useCallback(() => {
     if (state.hasMoreBefore && !state.loading) void loadOlder(roomId);
@@ -350,6 +354,7 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
   const scrollerRef = useCallback((r: HTMLElement | Window | null) => {
     scroller.current = r instanceof HTMLElement ? r : null;
   }, []);
+  const scrollerEl = useCallback(() => scroller.current, []);
 
   // docs/09 #149, CBF-13: keep the bottom while stuck to it. One observer, called by the browser
   // only when a size changes (no per-render or per-frame work), on two elements: the scroller (its
@@ -510,6 +515,8 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
         view={view}
         virtuoso={virtuoso}
       />
+      {/* Centred over the feed's foot, clear of the «вниз» button on the right (px-16). */}
+      <MentionReturn scope={roomId} root={scrollerEl} className="absolute inset-x-0 bottom-4 px-16" />
     </div>
   );
 }

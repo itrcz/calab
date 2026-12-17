@@ -66,6 +66,7 @@ export const esChat: DictShape<typeof enChat> = {
   'chat.unreadBanner': { one: '{n} mensaje nuevo desde las {time}', many: '{n} mensajes nuevos desde las {time}', other: '{n} mensajes nuevos desde las {time}' },
   'chat.markRead': 'Marcar como leído',
   'chat.toBottomUnread': 'Ir a lo último, sin leer: {n}',
+  'chat.toMention': 'Volver a la mención',
   // empty room
   'chat.welcomeTitle': 'Bienvenido a #{name}',
   'chat.welcomeVoiceTitle': 'Este es el inicio de «{name}»',

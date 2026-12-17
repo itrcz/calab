@@ -66,6 +66,7 @@ export const deChat: DictShape<typeof ruChat> = {
   'chat.unreadBanner': { one: '{n} neue Nachricht seit {time}', other: '{n} neue Nachrichten seit {time}' },
   'chat.markRead': 'Als gelesen markieren',
   'chat.toBottomUnread': 'Zum Neuesten springen, ungelesen: {n}',
+  'chat.toMention': 'Zur Erwähnung',
   // empty room
   'chat.welcomeTitle': 'Willkommen bei #{name}',
   'chat.welcomeVoiceTitle': 'Dies ist der Anfang von „{name}“',

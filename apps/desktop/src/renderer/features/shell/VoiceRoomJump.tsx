@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { JumpPill } from '../../components/JumpPill';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { t } from '../../i18n';
@@ -25,9 +25,10 @@ function reducedMotion(): boolean {
 
 /**
  * Scroll the room list so the row sits in the middle of its visible part (above the island) and
- * flash it once (`row-reveal`: an accent ring that fades).
+ * flash it once (`row-reveal`: an accent ring that fades) — unless `flash` is off (a mentions-list
+ * jump only brings the room into view, CBF-322: the message itself is highlighted).
  */
-export function revealRow(list: HTMLElement, row: HTMLElement): void {
+export function revealRow(list: HTMLElement, row: HTMLElement, flash = true): void {
   const lr = list.getBoundingClientRect();
   const rr = row.getBoundingClientRect();
   const top = revealScrollTop({
@@ -37,6 +38,7 @@ export function revealRow(list: HTMLElement, row: HTMLElement): void {
     viewHeight: list.clientHeight - islandHeight(list),
   });
   list.scrollTo({ top, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  if (!flash) return;
   row.classList.remove('row-reveal');
   // Restart the animation when the same row is asked twice in a row (a forced reflow).
   row.getBoundingClientRect();
@@ -74,7 +76,7 @@ export function useRoomReveal(listRef: RefObject<HTMLElement | null>, workspaceI
       const list = listRef.current;
       const row = list ? roomRowIn(list, reveal.roomId) : null;
       if (list && row) {
-        revealRow(list, row);
+        revealRow(list, row, !reveal.quiet);
         return;
       }
       if (!opened && tries >= 2 && useRooms.getState().byId[reveal.roomId]) {
@@ -142,25 +144,20 @@ export function VoiceRoomJump({ listRef, workspaceId, listShown }: { listRef: Re
     const row = list ? roomRowIn(list, roomId) : null;
     if (list && row) revealRow(list, row);
   };
-  const Arrow = dir === 'above' ? ArrowUp : ArrowDown;
   const name = roomName ?? '';
   return (
     <div
       className="pointer-events-none absolute inset-x-0 z-[var(--z-sticky)] flex justify-center px-3"
       style={dir === 'above' ? { top: top + 6 } : { bottom: 'calc(var(--island-height, 0px) + 20px)' }}
     >
-      <button
-        type="button"
+      <JumpPill
+        label={t('shell.jumpToVoiceRoom', { room: name })}
+        text={name}
+        dir={dir === 'above' ? 'up' : 'down'}
         onClick={go}
-        data-testid="voice-room-jump"
-        aria-label={t('shell.jumpToVoiceRoom', { room: name })}
-        title={t('shell.jumpToVoiceRoom', { room: name })}
-        className="anim-in pointer-events-auto flex cursor-pointer h-9 min-w-0 max-w-full items-center gap-2 rounded-full bg-accent-strong pl-1 pr-3 text-body font-semibold text-accent-fg shadow-[var(--shadow-popover)] transition-[filter] duration-[var(--motion-fast)] hover:brightness-110"
-      >
-        <Avatar userId={me.id} name={me.displayName} fileId={me.avatarFileId || undefined} size={28} />
-        <span className="min-w-0 truncate">{name}</span>
-        <Arrow className="ml-0.5 size-4 shrink-0" strokeWidth={2.5} aria-hidden />
-      </button>
+        testId="voice-room-jump"
+        leading={<Avatar userId={me.id} name={me.displayName} fileId={me.avatarFileId || undefined} size={28} />}
+      />
     </div>
   );
 }

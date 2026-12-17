@@ -150,10 +150,11 @@ interface UiState {
    * mail, a web app…), expand the room's category, and ask the list to scroll to the row and flash
    * it. Unlike openRoom it keeps the open room: looking at who sits where is not reading its chat
    * (a room hidden by «Скрыть заглушённые» is opened, so that it shows in the list).
+   * `quiet`: scroll only, no flash (a mentions-list jump highlights the message instead, CBF-322).
    */
-  revealRoom: (workspaceId: string, roomId: string) => void;
+  revealRoom: (workspaceId: string, roomId: string, opts?: { quiet?: boolean }) => void;
   /** The pending reveal for the room list (a counter so the same room can be asked twice); not persisted. */
-  roomReveal: { roomId: string; n: number } | null;
+  roomReveal: { roomId: string; n: number; quiet?: boolean } | null;
   clearRoomReveal: () => void;
   /** Initial room of a workspace (last or first text room) — not a navigation step. */
   selectDefaultRoom: (workspaceId: string, roomId: string) => void;
@@ -314,7 +315,7 @@ export const useUi = create<UiState>()(
         }),
       roomReveal: null,
       clearRoomReveal: () => set({ roomReveal: null }),
-      revealRoom: (wsId, roomId) =>
+      revealRoom: (wsId, roomId, opts) =>
         set((s) => {
           if (useBoardsUi.getState().active) useBoardsUi.getState().setActive(false);
           if (useWebApps.getState().open) useWebApps.getState().setOpen(null);
@@ -335,7 +336,7 @@ export const useUi = create<UiState>()(
             activeWorkspaceId: wsId,
             collapsed,
             threadsList: null,
-            roomReveal: { roomId, n: (s.roomReveal?.n ?? 0) + 1 },
+            roomReveal: { roomId, n: (s.roomReveal?.n ?? 0) + 1, ...(opts?.quiet ? { quiet: true } : {}) },
           };
         }),
       selectDefaultRoom: (wsId, roomId) => set((s) => ({ lastRoom: { ...s.lastRoom, [wsId]: roomId } })),

@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import type { ChatMessage } from '../../stores/messages';
+import { jumpTargetGone, returnDirection } from './mentionJump';
+
+const row = (id: string, deleted = false): ChatMessage => ({ key: id, status: 'sent', msg: { id, deleted } }) as unknown as ChatMessage;
+const view = { top: 100, bottom: 700 };
+
+describe('jumpTargetGone', () => {
+  it('a deleted placeholder in the window is gone; a live row or one not loaded is not', () => {
+    const items = [row('a'), row('b', true)];
+    expect(jumpTargetGone(items, 'b')).toBe(true);
+    expect(jumpTargetGone(items, 'a')).toBe(false);
+    expect(jumpTargetGone(items, 'zz')).toBe(false);
+    expect(jumpTargetGone(undefined, 'a')).toBe(false);
+  });
+});
+
+describe('returnDirection («К упоминанию»)', () => {
+  it('hidden while any part of the row is in the viewport', () => {
+    expect(returnDirection({ top: 300, bottom: 360 }, view, 'm', 'a')).toBeNull();
+    expect(returnDirection({ top: 60, bottom: 120 }, view, 'm', 'a')).toBeNull();
+    expect(returnDirection({ top: 680, bottom: 760 }, view, 'm', 'a')).toBeNull();
+  });
+
+  it('points up / down once the row has left the viewport', () => {
+    expect(returnDirection({ top: 20, bottom: 100 }, view, 'm', 'a')).toBe('up');
+    expect(returnDirection({ top: 700, bottom: 760 }, view, 'm', 'a')).toBe('down');
+  });
+
+  it('a row not rendered is placed by its id against the first rendered row', () => {
+    expect(returnDirection(null, view, '0193a', '0193b')).toBe('up');
+    expect(returnDirection(null, view, '0193c', '0193b')).toBe('down');
+    // Newest first (task comments): older is further down.
+    expect(returnDirection(null, view, '0193a', '0193b', true)).toBe('down');
+    expect(returnDirection(null, view, '0193c', '0193b', true)).toBe('up');
+  });
+
+  it('nothing rendered or no target: no button', () => {
+    expect(returnDirection(null, view, 'm', '')).toBeNull();
+    expect(returnDirection(null, view, '', 'a')).toBeNull();
+  });
+});
