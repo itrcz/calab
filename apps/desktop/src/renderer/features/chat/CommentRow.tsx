@@ -35,7 +35,8 @@ import {
   rowLane,
   useActionBar,
 } from './MessageBubble';
-import { menuBox, menuItem, selectionWithin } from './MessageMenu';
+import { LinkAddressItem, menuBox, menuItem, selectionWithin } from './MessageMenu';
+import { noteLink } from './menuLink';
 import { copyMarkdown } from '../../lib/markdown/clipboard';
 import { mentionLabel } from './mentionText';
 
@@ -121,6 +122,8 @@ export const CommentRow = memo(function CommentRow({ id, authorId, body, atMs, e
               role="article"
               aria-label={`${name}, ${fmt.time(at)}`}
               {...bar.handlers}
+              onPointerDownCapture={noteLink}
+              onContextMenuCapture={noteLink}
             >
               <div className={BUBBLE_SHAPE} style={radius} data-focus-shape>
                 {tail ? <Tail own={own} /> : null}
@@ -145,6 +148,7 @@ export const CommentRow = memo(function CommentRow({ id, authorId, body, atMs, e
           </ContextMenu.Trigger>
           <ContextMenu.Portal>
             <ContextMenu.Content className={menuBox} aria-label={t('chat.menu')} collisionPadding={8}>
+              <LinkAddressItem />
               <ContextMenu.Item className={menuItem} onSelect={copy}>
                 <Copy className="size-4" aria-hidden /> {t('chat.copy')}
               </ContextMenu.Item>

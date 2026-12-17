@@ -35,6 +35,7 @@ import { useMobile } from '../../lib/mobile';
 import { hasTable } from '../../lib/markdown/table';
 import { MenuTextPicker } from './MenuTextPicker';
 import { requestQuote } from './quoteRequest';
+import { takeLink } from './menuLink';
 
 /** macOS menu look (opaque popover, 28 px rows, accent highlight). */
 export const menuBox = 'mat-popover anim-in z-[var(--z-modal-popover)] min-w-56 rounded-[var(--radius-card)] p-1';
@@ -146,6 +147,7 @@ export function MessageMenu({
   return (
     <ContextMenu.Portal>
       <ContextMenu.Content className={menuBox} aria-label={t('chat.menu')} collisionPadding={menuPadding()} onPointerDownCapture={showText ? onCardPress : undefined}>
+        <LinkAddressItem />
         {showText ? <MenuTextPicker text={m.content} workspaceId={workspaceId} onPick={onPick} /> : null}
         {own && c.status === 'sent' && !scope && (!m.threadRootId || m.threadBroadcast) ? <ReadByItem roomId={roomId} messageId={m.id} workspaceId={workspaceId} /> : null}
         {canSend ? (
@@ -251,6 +253,30 @@ export function MessageMenu({
         ) : null}
       </ContextMenu.Content>
     </ContextMenu.Portal>
+  );
+}
+
+/**
+ * «Копировать адрес ссылки» (CBF-319): on top of the menu opened on a link — the link's own address,
+ * as written in the message. Mounted only while the menu is open; the link was noted by the press
+ * (menuLink.ts), so nothing is stored per feed row.
+ */
+export function LinkAddressItem(): ReactNode {
+  const [href] = useState(takeLink);
+  if (!href) return null;
+  const copy = (): void => {
+    navigator.clipboard.writeText(href).then(
+      () => toast.success(t('chat.linkCopied')),
+      () => toast.error(t('chat.linkCopyFailed')),
+    );
+  };
+  return (
+    <>
+      <ContextMenu.Item className={menuItem} onSelect={copy} data-testid="message-copy-link-address">
+        <Link2 className="size-4" aria-hidden /> {t('chat.copyLinkAddress')}
+      </ContextMenu.Item>
+      <ContextMenu.Separator className="mx-1 my-1 h-px bg-line" />
+    </>
   );
 }
 

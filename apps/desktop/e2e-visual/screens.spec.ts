@@ -1617,6 +1617,14 @@ test('chat-context-menu', async ({ open, win, mock, shot }) => {
   await expect(win.getByRole('menu')).toBeVisible();
   await expect(win.getByTestId('message-copy-link')).toBeVisible(); // CBF-258 S5, with threads_enabled only
   await checkpoint(shot, 'chat-context-menu');
+  // CBF-319: a right click on a link — «Копировать адрес ссылки» on top, the message's own link item stays.
+  await win.keyboard.press('Escape');
+  await expect(win.getByRole('menu')).toHaveCount(0);
+  mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.anna, content: 'Прототип тут: [доска](https://example.com/board?id=42#frame)' });
+  await win.getByTestId('message-bubble').filter({ hasText: 'Прототип тут' }).getByRole('link', { name: 'доска' }).click({ button: 'right' });
+  await expect(win.getByTestId('message-copy-link-address')).toBeVisible();
+  await expect(win.getByTestId('message-copy-link')).toBeVisible();
+  await checkpoint(shot, 'chat-context-menu-link');
   // ADR-0140: my message seen by Борис and Вера (✓✓), the next one by nobody (✓); ✓✓ opens
   // «Прочитали»; the same list on top of the message's menu.
   await win.keyboard.press('Escape');
