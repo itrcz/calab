@@ -418,6 +418,7 @@ export const es: Dict = {
   'chat.replyingTo': 'Respondiendo a',
   'chat.replyMissing': 'mensaje original no cargado',
   'chat.copy': 'Copiar texto',
+  'chat.quote': 'Citar',
   'chat.copied': 'Copiado',
   'chat.edit': 'Editar',
   'chat.deleteTitle': 'Eliminar mensaje',
