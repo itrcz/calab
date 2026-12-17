@@ -9,7 +9,8 @@ const apply = (patch: VolumeState): void => usePrefs.getState().setPrefs(patch);
 
 /**
  * The chat player's speaker (CBF-320): a click mutes / restores the level, the slider opens on
- * hover or focus (CSS only, no state). One value in prefs for every player (message and
+ * hover or keyboard focus (CSS only, no state; :focus-visible, so a click on the speaker does not
+ * leave it hanging open until focus moves). One value in prefs for every player (message and
  * mini-player); `element.volume` follows it in services/player.ts. Not on the phone: the
  * hardware buttons set the volume there. A leaf with its own subscription, so the rows never re-render.
  */
@@ -23,7 +24,7 @@ export function AudioVolume({ placement, className }: { placement: 'above' | 'be
       </IconButton>
       <div
         className={cx(
-          'absolute right-0 z-[var(--z-popover)] hidden group-focus-within/vol:block group-hover/vol:block',
+          'absolute right-0 z-[var(--z-popover)] hidden group-hover/vol:block group-has-[:focus-visible]/vol:block',
           placement === 'above' ? 'bottom-full pb-1' : 'top-full pt-1',
         )}
       >
