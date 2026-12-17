@@ -185,6 +185,8 @@ export const IDS = {
      * any message, injectMessage posts it.
      */
     untypedPng: mockId('file', 14),
+    /** CBF-325: a thin strip (24×480): its message keeps the text's normal width. Not in any message. */
+    thinStrip: mockId('file', 15),
     /** Office files (ADR-0143), in no message: injectMessage / a task's attachments use them. */
     sheet: mockId('file', 40),
     slides: mockId('file', 41),
@@ -1071,6 +1073,12 @@ export function buildState(scenario: Scenario): MockState {
   const untypedMeta = fileMeta(IDS.files.untypedPng, IDS.workspaces.main, U.vera, 'image.png', 'application/octet-stream', untyped, ts('2026-01-15T11:34:00Z'));
   untypedMeta.thumbnailUrl = '';
   s.files.set(IDS.files.untypedPng, { meta: untypedMeta, bytes: untyped });
+  const strip = encodePng(24, 480, cardPicture([90, 120, 200], [255, 255, 255], [210, 220, 245], 24 / 480));
+  s.files.set(IDS.files.thinStrip, {
+    meta: fileMeta(IDS.files.thinStrip, IDS.workspaces.main, U.vera, 'strip.png', 'image/png', strip, ts('2026-01-15T11:35:00Z'), { width: 24, height: 480 }),
+    bytes: strip,
+    thumbnail: { bytes: strip, mime: 'image/png' },
+  });
   // Kept by the server after GPTunneL's done (docs/09 #47): the card's audio, posted by Борис.
   const meeting = media('meeting-recording.m4a');
   s.files.set(IDS.files.meeting, {

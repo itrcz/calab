@@ -4356,6 +4356,14 @@ test('chat-lightbox', async ({ open, win, mock, shot }) => {
   await feedAtBottom(win);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'chat-image-untyped');
+  // CBF-325: a thin strip with a caption does not squeeze the text: the message keeps its minimum width.
+  mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.vera, content: 'Узкая полоска и подпись к ней, которая должна читаться нормально', attachments: [IDS.files.thinStrip] });
+  const strip = win.getByRole('button', { name: 'Открыть изображение «strip.png»' });
+  await expect(strip).toBeVisible();
+  await expect.poll(() => strip.evaluate((el) => (el.closest('[data-focus-shape]') as HTMLElement).getBoundingClientRect().width)).toBeGreaterThanOrEqual(240);
+  await feedAtBottom(win);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'chat-image-thin-strip');
   await untyped.click();
   await expect(frame).toHaveAttribute('data-state', 'loaded');
   await expect(box.getByRole('heading', { name: 'image.png' })).toBeVisible();
@@ -6457,6 +6465,13 @@ test('boards-task-comments', async ({ open, win, mock, shot }) => {
   expect(await feed.locator('[data-message-id]').first().innerText()).not.toBe(oldestFirst);
   await win.getByTestId('task-activity').evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await checkpoint(shot, 'boards-task-comments-newest-first', { axe: false });
+  // CBF-325: newest first — the composer sits at the top of the comments, above the newest one.
+  const topBox = win.getByTestId('task-composer-top');
+  await expect(topBox.getByTestId('task-composer')).toBeVisible();
+  const composerY = (await topBox.boundingBox())?.y ?? 0;
+  const newestY = (await feed.locator('[data-message-id]').first().boundingBox())?.y ?? 0;
+  expect(composerY).toBeLessThan(newestY);
+  await checkpoint(shot, 'boards-task-comments-newest-composer-top', { axe: false });
 });
 
 /**

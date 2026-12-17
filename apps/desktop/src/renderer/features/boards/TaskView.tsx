@@ -21,7 +21,7 @@ import { Checklists } from './Checklists';
 import { GitSection, PrSection } from './GitLinks';
 import { MemberAvatar } from './menus';
 import { hasBit, mayEditTask, CREATE_TASKS, MANAGE_BOARD } from './model';
-import { Activity, ArchivedBanner, CommentBox, DescriptionEditor, FilesJump, Prop, SubtaskOfLine, TaskFiles, Properties, Relations, Subtasks, TaskMoreMenu, TitleEditor, lacksFiles, useMoveTargets, useRefetchLostFiles, valueBtn } from './TaskPanel';
+import { Activity, ArchivedBanner, CommentBox, DescriptionEditor, FilesJump, Prop, SubtaskOfLine, TaskFiles, Properties, Relations, Subtasks, TaskMoreMenu, TitleEditor, lacksFiles, useComposerOnTop, useMoveTargets, useRefetchLostFiles, valueBtn } from './TaskPanel';
 import { TaskDates } from './TaskDates';
 import { TaskKeyJump } from './TaskKeyJump';
 import { TaskMilestones } from './TaskMilestones';
@@ -265,6 +265,7 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
     if (scroller.current) scroller.current.scrollTop = scrolls.get(task.id) ?? 0;
   }, [task.id]);
   const commentsOff = !on(BoardFeature.COMMENTS);
+  const composerOnTop = useComposerOnTop();
   const propsWidth = useBoardsUi((s) => s.propsWidth);
   const root = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLElement>(null);
@@ -286,7 +287,7 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
               {on(BoardFeature.MILESTONES) && !task.parentId ? <TaskMilestones taskId={task.id} canEdit={canEdit} /> : null}
               {on(BoardFeature.RELATIONS) ? <Relations task={task} ids={related ?? NONE} canEdit={canEdit} /> : null}
               {room ? (
-                <Activity task={task} room={room} toEnd={toEnd} commentsOff={commentsOff} aside={<ActivityAside task={task} />} />
+                <Activity task={task} room={room} toEnd={toEnd} commentsOff={commentsOff} composer={composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={commentsOff} autoFocus={false} className="" /> : undefined} aside={<ActivityAside task={task} />} />
               ) : (
                 <div className="grid h-16 place-items-center">
                   <Spinner />
@@ -295,7 +296,7 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
             </div>
           </div>
         </div>
-        {room ? (
+        {room && !composerOnTop ? (
           <div className="relative shrink-0 px-6 pb-3 min-[1200px]:px-12" data-testid="task-composer-dock">
             {/* A short fade so the text does not end on a hard edge above the composer (no backdrop-filter: docs/08). */}
             <span className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-[var(--color-bg)] to-transparent" aria-hidden />
