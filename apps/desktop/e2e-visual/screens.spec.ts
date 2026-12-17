@@ -2172,12 +2172,12 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   await expect(hit).toBeInViewport();
   await checkpoint(shot, 'inbox-popover-jump-message');
   // Scrolled away to the newest: «К упоминанию ↑» over the feed's foot; a click brings it back.
-  // The live messages arrive over the socket: scroll to the bottom until the newest one is on screen.
-  const newest = win.getByText('Обсуждение миграций, сообщение 40', { exact: true });
-  await expect(async () => {
-    await win.locator('[data-virtuoso-scroller]').first().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
-    await expect(newest).toBeInViewport({ timeout: 500 });
-  }).toPass();
+  // The reader takes the feed's «вниз» button (the 40 live messages are in: its badge counts them).
+  // The row's text node carries its time too («… сообщение 40 16:16»): match the row, not exact text.
+  const feed = win.getByRole('region', { name: 'разработка', exact: true });
+  await feed.getByRole('button', { name: /^(Вниз|К новым)/ }).click();
+  const newest = feed.locator('[data-message-id]').filter({ hasText: 'Обсуждение миграций, сообщение 40' });
+  await expect(newest).toBeInViewport();
   const back = win.getByTestId('mention-return');
   await expect(back).toBeVisible();
   await expect(back).toHaveAccessibleName('К упоминанию');
