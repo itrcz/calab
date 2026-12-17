@@ -11,6 +11,7 @@ import { probeDuration } from '../../services/player';
 import { claimVideo, releaseVideo, usePlayer, type Track } from '../../stores/player';
 import { prefs } from '../../stores/prefs';
 import { toast } from '../../stores/toasts';
+import { AudioVolume } from './AudioVolume';
 import { useChatView } from './chatView';
 
 /**
@@ -122,6 +123,7 @@ export function AudioAttachment({
             {failed ? <span className="text-danger-text">{t('media.error')}</span> : time}
             {!failed && performer ? ` · ${performer}` : ''}
           </span>
+          <AudioVolume placement="above" className="-my-1.5" />
           {active ? (
             <button
               type="button"
@@ -258,6 +260,28 @@ export function useReportInView(ref: RefObject<HTMLElement | null>, active: bool
 /** The mini-player is on (a track, its message off screen): the feed's top overlays move below it. */
 export const useMiniPlayerShown = (): boolean => usePlayer((s) => !!s.track && !s.inView);
 
+/** The mini-player's speed chip: the same shared rate as the player in the message. */
+function MiniRate(): ReactNode {
+  const rate = usePlayer((s) => s.rate);
+  return (
+    <button
+      type="button"
+      onClick={() => usePlayer.getState().cycleRate()}
+      aria-label={t('media.speed', { rate: rateLabel(rate) })}
+      className="grid h-8 shrink-0 place-items-center mobile:h-11 mobile:min-w-11"
+    >
+      <span
+        className={cx(
+          'rounded-full px-1.5 py-px text-caption font-semibold tabular-nums',
+          rate === 1 ? 'bg-hover text-muted' : 'bg-active text-fg',
+        )}
+      >
+        {rateLabel(rate)}
+      </span>
+    </button>
+  );
+}
+
 /**
  * The strip over the feed while a track plays and its message is off screen (Telegram): title,
  * play / pause, close; a click on the title jumps to the message when it is in this room. It lies
@@ -298,14 +322,17 @@ export function MiniPlayer({ roomId }: { roomId: string }): ReactNode {
         <button
           type="button"
           onClick={() => jump(roomId, track.messageId)}
-          aria-label={`${t('media.jump')}: ${title}`}
           className="flex min-w-0 flex-1 flex-col items-start rounded-[var(--radius-row)] px-1 text-left leading-4 hover:bg-hover mobile:min-h-11 mobile:justify-center"
         >
+          {/* The name comes from the content, so it always holds the visible text. */}
+          <span className="sr-only">{t('media.jump')}: </span>
           {text}
         </button>
       ) : (
         <div className="flex min-w-0 flex-1 flex-col px-1 leading-4">{text}</div>
       )}
+      <MiniRate />
+      <AudioVolume placement="below" />
       <Tip label={t('media.close')}>
         <button
           type="button"

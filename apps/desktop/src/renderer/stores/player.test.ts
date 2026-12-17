@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { usePrefs } from './prefs';
 import { claimVideo, releaseVideo, setPlayerDriverFactory, usePlayer, type DriverEvents, type MediaDriver, type Track } from './player';
 
 interface Fake extends MediaDriver {
@@ -98,11 +99,14 @@ describe('player store', () => {
     s.toggle(a);
     s.cycleRate();
     s.cycleRate();
+    s.cycleRate();
     expect(usePlayer.getState().rate).toBe(2);
+    // Persisted for the next session (prefs), shared through the store.
+    expect(usePrefs.getState().audioRate).toBe(2);
     s.toggle(b);
     expect(fake.calls).toContain('load f2 @0 x2');
     s.cycleRate();
-    expect(usePlayer.getState().rate).toBe(1);
+    expect(usePlayer.getState().rate).toBe(0.5);
   });
 
   it('closes on end and on «close»', () => {

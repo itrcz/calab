@@ -81,6 +81,8 @@ const KEY = new Set([
   'chat-recording-delete',
   'chat-audio',
   'chat-audio-mini',
+  'chat-audio-volume-open',
+  'chat-audio-mini-controls',
   'chat-video',
   'chat-code',
   'chat-voice-recording',
@@ -4296,6 +4298,34 @@ test('chat-audio-mini', async ({ open, win, mock, shot }) => {
   await mini.getByRole('button', { name: /Джингл релиза/ }).click();
   await expect(player).toBeInViewport();
   await expect(mini).toHaveCount(0);
+  // CBF-320: the volume slider opens on hovering the speaker (a portal popover, so nothing clips it).
+  // Visibility alone does not prove it: the slider must lie inside the window and be what is under its centre.
+  const sliderOnTop = async (): Promise<void> => {
+    const slider = win.getByRole('slider', { name: 'Громкость' });
+    await expect(slider).toBeVisible();
+    // Measured in the page (an Electron window has no emulated viewport) and polled: the popover animates in.
+    const probe = (): Promise<{ inside: boolean; onTop: boolean }> =>
+      slider.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return {
+          inside: r.width > 0 && r.x >= 0 && r.y >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight,
+          onTop: !!top && (el === top || el.contains(top) || top.contains(el)),
+        };
+      });
+    await expect.poll(async () => (await probe()).inside, { message: 'volume slider lies inside the window' }).toBe(true);
+    await expect.poll(async () => (await probe()).onTop, { message: 'volume slider is the element under its own centre (not clipped / covered)' }).toBe(true);
+  };
+  await player.getByTestId('audio-volume').hover();
+  await sliderOnTop();
+  await checkpoint(shot, 'chat-audio-volume-open', { keepPointer: true });
+  // The mini-player shows the speed chip and the same speaker; the slider opens below it.
+  await win.mouse.move(0, 0);
+  await feedTo(win, 'top');
+  await expect(mini).toBeVisible();
+  await mini.getByTestId('audio-volume').hover();
+  await sliderOnTop();
+  await checkpoint(shot, 'chat-audio-mini-controls', { keepPointer: true });
 });
 
 // Video: the first frame as the poster with a play button and the duration; plays in place with

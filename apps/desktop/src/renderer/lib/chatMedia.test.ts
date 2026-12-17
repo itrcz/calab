@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTime, mediaKind, nextRate, seekPosition, trackInfo } from './chatMedia';
+import { formatTime, mediaKind, nextRate, normalizeRate, seekPosition, trackInfo } from './chatMedia';
 
 describe('mediaKind', () => {
   it('detects audio by extension', () => {
@@ -55,10 +55,16 @@ describe('formatTime', () => {
 });
 
 describe('rates and seeking', () => {
-  it('cycles 1× → 1.5× → 2× → 1×', () => {
-    expect(nextRate(1)).toBe(1.5);
+  it('cycles 0.5× … 2× and wraps', () => {
+    expect(nextRate(1)).toBe(1.25);
     expect(nextRate(1.5)).toBe(2);
-    expect(nextRate(2)).toBe(1);
+    expect(nextRate(2)).toBe(0.5);
+    expect(nextRate(0.5)).toBe(0.75);
+  });
+  it('a stored value that is not a rate is 1×', () => {
+    expect(normalizeRate(0.75)).toBe(0.75);
+    expect(normalizeRate(3)).toBe(1);
+    expect(normalizeRate('2')).toBe(1);
   });
   it('maps a pointer to a clamped position', () => {
     expect(seekPosition(150, 100, 200, 60)).toBe(15);

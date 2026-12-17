@@ -18,6 +18,8 @@ import { DEFAULT_CAMERA_EFFECTS, type CameraEffects } from '../lib/media/backgro
 import type { LocalePref } from '../i18n/types';
 import { DEFAULT_PINNED, migratePinned, normalizeOrder, normalizePinned, type PhoneTab } from '../lib/phoneNav';
 import { isDiskSort, isDiskView, type DiskSort, type DiskView } from '../lib/disk';
+import { normalizeRate, type PlaybackRate } from '../lib/chatMedia';
+import { normalizeVolume } from '../lib/audioVolume';
 import type { OpenChatSound } from '../lib/chatSound';
 import type { SoundName } from '../lib/sounds';
 import { normalizeHotkeys } from '../lib/soundHotkeys';
@@ -63,6 +65,12 @@ export interface Prefs {
   hideNoVideo: boolean;
   /** Volume of everyone in voice, 0..1 (headphones ▾); multiplies the per-user volume, element.volume only. */
   outputVolume: number;
+  /** Chat audio player (files, voice messages): volume 0..1 of the one media element, not of calls. */
+  audioVolume: number;
+  /** The speaker icon's mute; `audioVolume` is kept, so unmuting restores the level. */
+  audioMuted: boolean;
+  /** Chat audio player speed (pitch preserved), shared by every player. */
+  audioRate: PlaybackRate;
   /** Push-to-talk or voice activation: per device (owner, CBF-180), see services/profile.ts. */
   micMode: MicMode;
   /**
@@ -188,6 +196,9 @@ const DEFAULTS: Prefs = {
   hideSelf: false,
   hideNoVideo: false,
   outputVolume: 1,
+  audioVolume: 1,
+  audioMuted: false,
+  audioRate: 1,
   micMode: 'voice',
   micModeLocal: false,
   thresholdDb: -50,
@@ -277,6 +288,9 @@ export const usePrefs = create<PrefsState>()(
         diskView: isDiskView(p.diskView) ? p.diskView : current.diskView,
         diskSort: isDiskSort(p.diskSort) ? p.diskSort : current.diskSort,
         weekStartsOn: p.weekStartsOn === 0 ? 0 : 1,
+        audioVolume: normalizeVolume(p.audioVolume),
+        audioMuted: p.audioMuted === true,
+        audioRate: normalizeRate(p.audioRate),
         soundboardHotkeys: normalizeHotkeys(p.soundboardHotkeys, p.pttBinding ?? null),
       };
     },
