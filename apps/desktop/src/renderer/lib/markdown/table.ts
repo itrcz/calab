@@ -86,6 +86,47 @@ export function asBlock(md: string, text: string, caret: number): string {
   return `${lead}${md}${tail}`;
 }
 
+/** A run of a message: text between tables, or a table's rows of cells (separator row dropped, `\|` unescaped). */
+export type TablePart = { kind: 'text'; v: string } | { kind: 'table'; rows: string[][] };
+
+const cells = (line: string): string[] =>
+  line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split(/(?<!\\)\|/)
+    .map((c) => c.trim().replace(/\\\|/g, '|'));
+
+/** The message split into text runs and tables (copying it as rich text: a table becomes a real table). */
+export function splitTables(text: string): TablePart[] {
+  if (!hasTable(text)) return [{ kind: 'text', v: text }];
+  const lines = text.split('\n');
+  const starts = new Set(tableStarts(text));
+  const out: TablePart[] = [];
+  let buf: string[] = [];
+  const flush = (): void => {
+    if (buf.length) out.push({ kind: 'text', v: buf.join('\n') });
+    buf = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    if (!starts.has(i)) {
+      buf.push(lines[i] ?? '');
+      continue;
+    }
+    flush();
+    const rows: string[][] = [];
+    let j = i;
+    while (j < lines.length && (j === i + 1 ? true : isRow(lines[j]))) {
+      if (j !== i + 1) rows.push(cells(lines[j] ?? ''));
+      j++;
+    }
+    out.push({ kind: 'table', rows });
+    i = j - 1;
+  }
+  flush();
+  return out;
+}
+
 /** A table message in one line for previews: rows joined by « · », cells by « | »; the separator row goes. */
 export function flattenTables(text: string): string {
   if (!hasTable(text)) return text;

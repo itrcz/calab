@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { t } from '../../i18n';
 import { applyMention, exactNames, filterCandidates, fromWire, toWire, type MentionCandidate } from '../../lib/mentions';
 import { asBlock, htmlTableToMarkdown } from '../../lib/markdown/table';
+import { pastedMarkdown } from '../../lib/markdown/clipboard';
 import { autoFocusAllowed } from '../../lib/mobile';
 import { memberName, useWorkspaces } from '../../stores/workspaces';
 import { ComposerField, ContextBar, MentionList, SendButton, insertAt, useFieldAutosize, useMentionPicker } from './ComposerField';
@@ -271,6 +272,13 @@ export function CommentComposer({
           'aria-activedescendant': mention.activeId,
           onKeyDown: onKey,
           onPaste: (e) => {
+            // A message copied in Calab pastes as its markdown: the formatting comes back (CBF-324).
+            const md = pastedMarkdown(e.clipboardData);
+            if (md && md.length <= maxLength - text.length) {
+              e.preventDefault();
+              insert(md);
+              return;
+            }
             const table = htmlTableToMarkdown(e.clipboardData.getData('text/html'), maxLength - text.length);
             if (!table) return;
             e.preventDefault();
