@@ -340,7 +340,7 @@ function Members({ workspaceId, lists, ids }: { workspaceId: string; lists: Exch
   const users = ids.map((id) => lists.exts.find((e) => e.id === id)?.userId ?? '').filter(Boolean);
   const shown = users.slice(0, 5);
   return (
-    <span className="flex shrink-0 items-center pl-1" aria-label={t('tset.flow.members')} data-testid="tel-flow-members">
+    <span role="group" className="flex shrink-0 items-center pl-1" aria-label={t('tset.flow.members')} data-testid="tel-flow-members">
       {shown.map((u) => (
         <MemberFace key={u} workspaceId={workspaceId} userId={u} />
       ))}

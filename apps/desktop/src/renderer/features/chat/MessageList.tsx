@@ -17,7 +17,7 @@ import { voice } from '../../services/voice';
 import { useStreamFullscreen } from '../voice/fullscreen';
 import { toast } from '../../stores/toasts';
 import { isLatestJump, landJump, useChatView } from './chatView';
-import { jumpOpenIndex, jumpTargetGone } from './mentionJump';
+import { jumpOpenIndex, jumpTargetGone, mentionTop } from './mentionJump';
 import { MentionReturn } from './MentionReturn';
 import { createMetaBuilder, type RowMeta } from './grouping';
 import { createBottomPin, initialFeedLocation, isOwnSend } from './lastRowPin';
@@ -529,9 +529,8 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
         mini={mini}
         view={view}
         virtuoso={virtuoso}
+        scroller={scrollerEl}
       />
-      {/* Centred over the feed's foot, clear of the «вниз» button on the right (px-16). */}
-      <MentionReturn scope={roomId} root={scrollerEl} className="absolute inset-x-0 bottom-4 px-16" />
     </div>
   );
 }
@@ -553,6 +552,7 @@ const FeedOverlays = memo(function FeedOverlays({
   mini,
   view,
   virtuoso,
+  scroller,
 }: {
   roomId: string;
   items: readonly ChatMessage[];
@@ -565,6 +565,7 @@ const FeedOverlays = memo(function FeedOverlays({
   mini: boolean;
   view: ScrollView;
   virtuoso: RefObject<VirtuosoHandle | null>;
+  scroller: () => HTMLElement | null;
 }): ReactNode {
   const stickyKey = useSyncExternalStore(view.subscribe, view.sticky);
   const scrolling = useSyncExternalStore(view.subscribe, view.scrolling);
@@ -603,6 +604,10 @@ const FeedOverlays = memo(function FeedOverlays({
   const stickyDate = stickyMsg ? toDate(stickyMsg.msg.createdAt) : null;
   const showBanner = !!newMarker && unread > 0;
   const firstUnreadMsg = firstUnread >= 0 ? items[firstUnread] : undefined;
+  // «К упоминанию» (CBF-322) where its arrow points: ↑ under the top strips (mini-player, unread
+  // bar, the floating date), ↓ at the foot, clear of the «вниз» button on the right (px-16). A memo
+  // leaf: only a strip appearing re-renders it from here, the scroll only inside it.
+  const mentionUp = cx('absolute inset-x-0 px-16', mentionTop(mini, showBanner, covered));
 
   return (
     <>
@@ -663,9 +668,12 @@ const FeedOverlays = memo(function FeedOverlays({
         </button>
         </Tip>
       ) : null}
+      <MentionReturn scope={roomId} root={scroller} up={mentionUp} down={MENTION_DOWN} />
     </>
   );
 });
+
+const MENTION_DOWN = 'absolute inset-x-0 bottom-4 px-16';
 
 /** The floating date's row and «scrolling now»: set from the feed's scroll handler, read by FeedOverlays only. */
 interface ScrollView {

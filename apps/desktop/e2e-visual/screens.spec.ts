@@ -2181,6 +2181,10 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   const back = win.getByTestId('mention-return');
   await expect(back).toBeVisible();
   await expect(back).toHaveAccessibleName('К упоминанию');
+  // ↑: the pill sits at the top of the feed, never over the newest message at its foot.
+  const pillBox = await back.boundingBox();
+  const newestBox = await newest.boundingBox();
+  expect(pillBox && newestBox && pillBox.y + pillBox.height <= newestBox.y).toBe(true);
   await checkpoint(shot, 'inbox-popover-jump-return');
   await back.click();
   await expect(back).toHaveCount(0);

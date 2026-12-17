@@ -204,6 +204,7 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
       <PanelHeader task={task} boardName={boardName} perms={perms} scoped={scoped} onClose={onClose} />
       <ArchivedBanner task={task} />
       <div ref={scroller} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" data-testid="task-scroll">
+        {room ? <TaskMentionReturn roomId={room.id} scroller={scrollerEl} at="top" /> : null}
         {/* No dock under the scroller when the composer is on top: the list itself clears the phone's home indicator. */}
         <div className={cx('flex flex-col gap-5 px-5 pb-6 pt-4', composerOnTop && 'mobile:pb-[calc(1.5rem+var(--safe-bottom))]')}>
           <TitleEditor task={task} canEdit={canEdit} />
@@ -225,7 +226,7 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
           {on(BoardFeature.RELATIONS) ? <Relations task={task} ids={detail?.related ?? []} canEdit={canEdit} /> : null}
           {room ? <Activity task={task} room={room} toEnd={toEnd} commentsOff={!on(BoardFeature.COMMENTS)} composer={composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={!on(BoardFeature.COMMENTS)} className="" autoFocus={false} /> : undefined} /> : <div className="grid h-16 place-items-center"><Spinner /></div>}
         </div>
-        {room ? <TaskMentionReturn roomId={room.id} scroller={scrollerEl} /> : null}
+        {room ? <TaskMentionReturn roomId={room.id} scroller={scrollerEl} at="bottom" /> : null}
       </div>
       {room && !composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={!on(BoardFeature.COMMENTS)} /> : null}
     </>
@@ -1975,16 +1976,18 @@ export function Activity({ task, room, toEnd, commentsOff, aside, composer }: { 
 }
 
 /**
- * «К упоминанию» over a task's comments (CBF-322). The last child of the task's scroll element,
- * not of the comments section: sticky there, it stays at the foot of the visible part wherever the
- * reader scrolled — above the comments (the description) included. 0 px tall: the pill rises from it.
+ * «К упоминанию» over a task's comments (CBF-322), where its arrow points. Two instances per task
+ * scroll element, not inside the comments section: `at="top"` its first child (↑, sticky at the top
+ * of the visible part), `at="bottom"` its last child (↓, sticky at the foot) — wherever the reader
+ * scrolled, the description included. 0 px tall: the pill hangs from / rises from it.
  */
-export function TaskMentionReturn({ roomId, scroller }: { roomId: string; scroller: () => HTMLElement | null }): ReactNode {
+export function TaskMentionReturn({ roomId, scroller, at }: { roomId: string; scroller: () => HTMLElement | null; at: 'top' | 'bottom' }): ReactNode {
   const comments = useBoardsUi((s) => s.activityTab === 'comments');
   const newestFirst = useBoardsUi((s) => s.commentOrder === 'newest');
   if (!comments) return null;
   // Newest first, the phone has no dock under the scroll: the pill clears the home indicator.
-  return <MentionReturn scope={roomId} root={scroller} newestFirst={newestFirst} className={cx('sticky bottom-3 h-0 items-end px-5', newestFirst && 'mobile:bottom-[calc(0.75rem+var(--safe-bottom,0px))]')} />;
+  if (at === 'top') return <MentionReturn scope={roomId} root={scroller} newestFirst={newestFirst} up="sticky top-3 h-0 items-start px-5" />;
+  return <MentionReturn scope={roomId} root={scroller} newestFirst={newestFirst} down={cx('sticky bottom-3 h-0 items-end px-5', newestFirst && 'mobile:bottom-[calc(0.75rem+var(--safe-bottom,0px))]')} />;
 }
 
 /** «Комментарии»: the task room's messages with the chat's own rows (reactions, replies, edits). */

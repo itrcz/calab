@@ -396,7 +396,7 @@ function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string;
         itemContent={threadRow}
         scrollerRef={scrollerRef}
       />
-      <MentionReturn scope={threadDraftKey(roomId, rootId)} root={scrollerEl} className="absolute inset-x-0 bottom-4 px-4" />
+      <MentionReturn scope={threadDraftKey(roomId, rootId)} root={scrollerEl} up="absolute inset-x-0 top-3 px-4" down="absolute inset-x-0 bottom-4 px-4" />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../stores/messages';
-import { jumpOpenIndex, jumpTargetGone, returnDirection } from './mentionJump';
+import { jumpOpenIndex, jumpTargetGone, mentionTop, returnDirection } from './mentionJump';
 
 const row = (id: string, deleted = false): ChatMessage => ({ key: id, status: 'sent', msg: { id, deleted } }) as unknown as ChatMessage;
 const view = { top: 100, bottom: 700 };
@@ -51,5 +51,15 @@ describe('returnDirection («К упоминанию»)', () => {
   it('nothing rendered or no target: no button', () => {
     expect(returnDirection(null, view, 'm', '')).toBeNull();
     expect(returnDirection(null, view, '', 'a')).toBeNull();
+  });
+});
+
+describe('mentionTop («К упоминанию ↑» clears the top strips)', () => {
+  it('goes lower for each strip shown over the feed top', () => {
+    expect(mentionTop(false, false, false)).toBe('top-12');
+    expect(mentionTop(false, true, false)).toBe('top-[4.75rem]');
+    expect(mentionTop(true, false, false)).toContain('top-[5.75rem]');
+    expect(mentionTop(true, true, false)).toContain('top-[7.75rem]');
+    expect(mentionTop(false, true, true)).toBe('top-[6.5rem]');
   });
 });

@@ -48,3 +48,10 @@ export function returnDirection(row: Span | null, view: Span, target: string, fi
   if (newestFirst) return older ? 'down' : 'up';
   return older ? 'up' : 'down';
 }
+
+/** The top of «К упоминанию ↑»: below the mini-player, the unread bar (over a stream: its inset bar) and the floating date. */
+export function mentionTop(mini: boolean, banner: boolean, covered: boolean): string {
+  if (covered && banner) return 'top-[6.5rem]';
+  if (mini) return banner ? 'top-[7.75rem] mobile:top-[8rem]' : 'top-[5.75rem] mobile:top-24';
+  return banner ? 'top-[4.75rem]' : 'top-12';
+}

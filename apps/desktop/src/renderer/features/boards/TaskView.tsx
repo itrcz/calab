@@ -275,6 +275,7 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
       {/* Main column: the content scrolls, the composer stays pinned under it (as in the side panel). */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div ref={scroller} onScroll={(e) => scrolls.set(task.id, e.currentTarget.scrollTop)} className="scrollbar-thin min-h-0 min-w-0 flex-1 overflow-y-auto" data-testid="task-scroll">
+          {room ? <TaskMentionReturn roomId={room.id} scroller={scrollerEl} at="top" /> : null}
           <div className="px-6 pb-10 pt-8 min-[1200px]:px-12">
             <div className="mx-auto flex max-w-[760px] flex-col gap-5">
               <TitleEditor task={task} canEdit={canEdit} large />
@@ -296,7 +297,7 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
               )}
             </div>
           </div>
-          {room ? <TaskMentionReturn roomId={room.id} scroller={scrollerEl} /> : null}
+          {room ? <TaskMentionReturn roomId={room.id} scroller={scrollerEl} at="bottom" /> : null}
         </div>
         {room && !composerOnTop ? (
           <div className="relative shrink-0 px-6 pb-3 min-[1200px]:px-12" data-testid="task-composer-dock">
@@ -404,7 +405,7 @@ function ActivityAside({ task }: { task: Task }): ReactNode {
         {subscribed ? t('boards.unsubscribe') : t('boards.subscribe')}
       </button>
       {shown.length ? (
-        <span className="flex items-center -space-x-1.5" aria-label={t('boards.watchers')} data-testid="activity-watchers">
+        <span role="group" className="flex items-center -space-x-1.5" aria-label={t('boards.watchers')} data-testid="activity-watchers">
           {shown.map((u) => (
             <span key={u} className="rounded-full ring-2 ring-[var(--color-bg)]">
               <MemberAvatar workspaceId={task.workspaceId} userId={u} size={20} />

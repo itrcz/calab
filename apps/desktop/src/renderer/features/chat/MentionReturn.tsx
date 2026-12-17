@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 import { JumpPill } from '../../components/JumpPill';
 import { cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -13,9 +13,12 @@ import { returnDirection, type ReturnDir } from './mentionJump';
  *
  * `scope`: the feed's jump scope (a room, `room:root` of a thread, a task's comment room);
  * `root`: its scroll element, found when the mark appears; `newestFirst`: task comments newest
- * first (CBF-234). `className` places the wrapper (pointer-events-none, centred).
+ * first (CBF-234). The pill sits where its arrow points: `up` / `down` place the wrapper
+ * (pointer-events-none, centred) at the top / the foot of the feed — clear of what lies there (the
+ * unread bar, the «вниз» button, the composer); a direction without a placement is not shown here
+ * (a task's scroll puts each end in its own instance).
  */
-export function MentionReturn({ scope, root, newestFirst = false, className }: { scope: string; root: () => HTMLElement | null; newestFirst?: boolean; className: string }): ReactNode {
+export const MentionReturn = memo(function MentionReturn({ scope, root, newestFirst = false, up, down }: { scope: string; root: () => HTMLElement | null; newestFirst?: boolean; up?: string; down?: string }): ReactNode {
   const target = useChatView((s) => (s.mentionMark?.scope === scope ? s.mentionMark.messageId : ''));
   // Tagged with the mark it was measured for: a new mark starts hidden until the reader scrolls.
   const [seen, setSeen] = useState<{ target: string; dir: ReturnDir } | null>(null);
@@ -47,11 +50,12 @@ export function MentionReturn({ scope, root, newestFirst = false, className }: {
   }, [target, root, newestFirst]);
 
   const dir = seen && seen.target === target ? seen.dir : null;
-  if (!target || !dir) return null;
+  const place = dir === 'up' ? up : dir === 'down' ? down : undefined;
+  if (!target || !dir || place === undefined) return null;
   const back = (): void => useChatView.getState().requestJump(scope, target);
   return (
-    <div className={cx('pointer-events-none z-[var(--z-sticky)] flex justify-center', className)}>
+    <div className={cx('pointer-events-none z-[var(--z-sticky)] flex justify-center', place)} data-dir={dir}>
       <JumpPill label={t('chat.toMention')} dir={dir} onClick={back} testId="mention-return" />
     </div>
   );
-}
+});
