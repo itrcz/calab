@@ -16,12 +16,22 @@ export interface QuoteRequest {
 const PENDING_MS = 10_000;
 let pending: { req: QuoteRequest; at: number } | null = null;
 
-/** A fragment's markdown as quote lines: every line gets `> ` (an empty line too, so the block stays one). */
+/**
+ * A fragment's markdown as quote lines: every line gets `> ` (an empty line too, so the block stays
+ * one). A code block cannot live inside a quote in markdown-lite (its fences would be read anyway),
+ * so it stays a block of its own between the quoted parts.
+ */
 export function quoteLines(md: string): string {
+  const quote = (part: string): string =>
+    part
+      .split('\n')
+      .map((l) => (l ? `> ${l}` : '>'))
+      .join('\n');
   return md
     .replace(/\n+$/, '')
-    .split('\n')
-    .map((l) => (l ? `> ${l}` : '>'))
+    .split(/(```[\s\S]*?```)/)
+    .map((part) => (part.startsWith('```') ? part : quote(part.replace(/^\n|\n$/g, ''))))
+    .filter((part) => part && part !== '>')
     .join('\n');
 }
 

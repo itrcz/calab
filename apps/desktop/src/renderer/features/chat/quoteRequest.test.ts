@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parseMarkdown } from '../../lib/markdown/parse';
 import { QUOTE_EVENT, quoteLines, requestQuote, takeQuote, withQuote } from './quoteRequest';
 
 describe('quoteRequest (CBF-323)', () => {
@@ -11,6 +12,12 @@ describe('quoteRequest (CBF-323)', () => {
   it('turns every line of a fragment into a quote line', () => {
     expect(quoteLines('one')).toBe('> one');
     expect(quoteLines('one\n\ntwo\n')).toBe('> one\n>\n> two');
+  });
+
+  it('keeps a code block a block of its own, between quoted parts', () => {
+    expect(quoteLines('a\n```\ncode\n```\nb')).toBe('> a\n```\ncode\n```\n> b');
+    expect(parseMarkdown(quoteLines('a\n```\ncode\n```\nb')).map((n) => n.t)).toEqual(['quote', 'codeblock', 'quote']);
+    expect(quoteLines('```\nx = 1\n```')).toBe('```\nx = 1\n```');
   });
 
   it('puts the quote on top of the draft, the caret after it', () => {
