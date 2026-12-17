@@ -1966,16 +1966,19 @@ class VoiceEngine {
   /**
    * Nothing sent, nothing received in the parked room (docs/02 «Воспроизведение»: Chromium mixes
    * every subscribed receiver, an element's mute is not enough): every local track unpublished,
-   * every remote subscription dropped. Bounded like the rest of the teardown.
+   * every remote subscription dropped. Bounded like the rest of the teardown. False: the
+   * unpublish did not settle, the room may still be sending my tracks.
    */
-  private async silenceParked(room: Room): Promise<void> {
+  private async silenceParked(room: Room): Promise<boolean> {
     const lp = room.localParticipant;
     const mine = [...lp.trackPublications.values()].flatMap((pub) => (pub.track ? [pub.track] : []));
     const unpublished = Promise.all(mine.map((tr) => lp.unpublishTrack(tr, false))).then(() => undefined);
-    if (!(await settleWithin(unpublished, DISCONNECT_WAIT_MS))) log.warn('voice: unpublishing in the parked room did not settle, going on');
+    const settled = await settleWithin(unpublished, DISCONNECT_WAIT_MS);
+    if (!settled) log.warn('voice: unpublishing in the parked room did not settle, going on');
     for (const p of room.remoteParticipants.values()) {
       for (const pub of p.trackPublications.values()) if ((pub.subscriptionStatus as string) !== 'unsubscribed') pub.setSubscribed(false);
     }
+    return settled;
   }
 
   /**
@@ -2283,12 +2286,20 @@ class VoiceEngine {
     // mic there (review M1). The pipeline is stopped below when nobody needs it.
     // Bounded (docs/09 #131): a half-open signalling socket may never let disconnect() settle;
     // the room's events are already ignored (this.room !== room, see wire()).
-    if (room && park) await this.silenceParked(room);
-    else if (room && !(await settleWithin(room.disconnect(false), DISCONNECT_WAIT_MS))) log.warn(`voice: room.disconnect() did not settle in ${DISCONNECT_WAIT_MS} ms, dropped`);
+    let letGo = true;
+    if (room && park) letGo = await this.silenceParked(room);
+    else if (room && !(await settleWithin(room.disconnect(false), DISCONNECT_WAIT_MS))) {
+      letGo = false;
+      log.warn(`voice: room.disconnect() did not settle in ${DISCONNECT_WAIT_MS} ms, dropped`);
+    }
     this.camera.onLeave();
-    if (!this.micTesting) {
+    // A room that did not let go may keep its PeerConnection and sender: the pipeline's track
+    // would go on feeding it — during the mic test and in the next call, which reuses the
+    // pipeline (CBF-327). Fail-closed: end that track; the running mic test gets a fresh capture.
+    if (!this.micTesting || !letGo) {
       micTrack?.stop();
       this.stopMicPipeline();
+      if (this.micTesting) void this.ensureMic();
     }
     for (const el of this.audioOut.clear()) el.remove();
     if (this.rebindTimer !== null) window.clearTimeout(this.rebindTimer);

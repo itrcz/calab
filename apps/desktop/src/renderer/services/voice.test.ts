@@ -1258,6 +1258,26 @@ describe('VoiceEngine', () => {
     expect(pipe?.stop).toHaveBeenCalled();
   });
 
+  it('leaving during the mic test while disconnect() hangs: the old room gets no live capture (CBF-327)', async () => {
+    await voice.startMicTest();
+    await voice.join('A', 'ws');
+    const pipe = pipelines[0];
+    FakeRoom.disconnectGate = new Promise<void>(() => undefined);
+    const leaving = voice.leave();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await leaving;
+    FakeRoom.disconnectGate = null;
+    await settle();
+    // The hung room may still hold a sender with this track: it is ended, not left live.
+    expect(pipe?.track.readyState).toBe('ended');
+    // The mic test goes on with a capture of its own, and the next call publishes that one.
+    expect(pipelines).toHaveLength(2);
+    expect(pipelines[1]?.track.readyState).toBe('live');
+    await voice.join('B', 'ws');
+    expect(FakeRoom.all[1]?.published[0]?.mediaStreamTrack).toBe(pipelines[1]?.track);
+    voice.stopMicTest();
+  });
+
   it('an ended pipeline track is rebuilt instead of being published dead', async () => {
     await voice.startMicTest();
     pipelines[0]?.track.stop(); // e.g. LiveKit stopped it on a server unpublish
