@@ -22,7 +22,8 @@ var loopbackHosts = []string{"localhost", "127.0.0.1", "::1"}
 const maxRedirectLen = 512
 
 // redirectKind checks a redirect URI: loopback http (any port and path), or exactly one of the
-// allowed https URIs (MCP_OAUTH_REDIRECT_URIS) — never a whole https host, whose other paths the
+// allowed https URIs (MCP_OAUTH_REDIRECT_URIS; by default the claude.ai, claude.com and ChatGPT
+// connector callbacks) — never a whole https host, whose other paths the
 // code could leak through. No fragment, no credentials. ok=false: refused.
 func (s *Service) redirectKind(raw string) (loopback, ok bool) {
 	u, err := url.Parse(raw)

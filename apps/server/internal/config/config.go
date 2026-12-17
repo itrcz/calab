@@ -317,8 +317,9 @@ type Config struct {
 	// Bot API limits per bot (ADR-0031): requests per second (burst = one second's worth) and
 	// messages per minute. 0 = the default.
 	// MCP_OAUTH_REDIRECT_URIS: the exact https redirect URIs an MCP client may register besides
-	// loopback (ADR-0158): the callbacks of the claude.ai / claude.com web connectors by default.
-	MCPOAuthRedirectURIs []string `env:"MCP_OAUTH_REDIRECT_URIS" envSeparator:"," envDefault:"https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback"`
+	// loopback (ADR-0158): the callbacks of the claude.ai / claude.com web connectors and ChatGPT's stable
+	// connector callback (used with servers that send RFC 9207 iss) by default.
+	MCPOAuthRedirectURIs []string `env:"MCP_OAUTH_REDIRECT_URIS" envSeparator:"," envDefault:"https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback,https://chatgpt.com/connector_platform_oauth_redirect"`
 	BotRatePerSec        int      `env:"BOT_RATE_PER_SEC" envDefault:"30"`
 	BotMessagesPerMin    int      `env:"BOT_MESSAGES_PER_MIN" envDefault:"20"`
 
