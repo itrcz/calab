@@ -59,7 +59,8 @@ export function openHit(h: SearchHit): void {
       openMessage(r.value.roomId, r.value.messageId);
       return;
     case 'taskComment':
-      void openTaskComment(r.value.taskId, r.value.roomId, r.value.messageId);
+      // The last jump wins (CBF-322), as for a message.
+      void openTaskComment(r.value.taskId, r.value.messageId, useChatView.getState().cancelJumps());
       return;
     case 'task':
       openTaskAnywhere({ id: r.value.taskId, workspaceId: h.workspaceId, boardId: r.value.boardId });
