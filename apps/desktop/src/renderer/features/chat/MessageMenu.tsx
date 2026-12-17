@@ -1,7 +1,7 @@
 import { RoomType, type FileMeta, type PermissionBits } from '@calaba/protocol';
 import * as ContextMenu from '../../components/radix/context-menu';
-import { Bell, BellOff, CalendarPlus, CheckCheck, CheckSquare, ChevronDown, Copy, CornerUpLeft, Download, Flag, Forward, Link2, ListPlus, MessagesSquare, Pencil, Pin, PinOff, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Bell, BellOff, CalendarPlus, CheckCheck, CheckSquare, ChevronDown, Copy, CornerUpLeft, Download, Flag, Forward, Link2, ListPlus, MessagesSquare, Pencil, Pin, PinOff, TextQuote, Trash2 } from 'lucide-react';
+import { useCallback, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { TICKS_READ, useReadReceipt } from '../../stores/readReceipts';
 import { ReadersList } from './ReadReceipts';
 import { confirmAction } from '../../components/Confirm';
@@ -31,6 +31,10 @@ import { mayEditMessage } from './editable';
 import { openReport } from '../people/ReportDialog';
 import { copyMarkdown } from '../../lib/markdown/clipboard';
 import { mentionLabel } from './mentionText';
+import { useMobile } from '../../lib/mobile';
+import { hasTable } from '../../lib/markdown/table';
+import { MenuTextPicker } from './MenuTextPicker';
+import { requestQuote } from './quoteRequest';
 
 /** macOS menu look (opaque popover, 28 px rows, accent highlight). */
 export const menuBox = 'mat-popover anim-in z-[var(--z-modal-popover)] min-w-56 rounded-[var(--radius-card)] p-1';
@@ -67,7 +71,8 @@ function downloadImage(f: FileMeta): void {
 /**
  * Right click / long press on a bubble (docs/09 #38); also «Ещё…» of the hover bar (MessageActions.tsx).
  * `fragment`: the text selected inside this message when the menu opened, as markdown
- * (menuSelection.ts); '' = the whole message.
+ * (menuSelection.ts); '' = the whole message. On a phone the card shows the message's text, and a
+ * fragment selected there (MenuTextPicker) takes its place (CBF-323).
  */
 export function MessageMenu({
   c,
@@ -102,9 +107,34 @@ export function MessageMenu({
   // A hidden link preview can be brought back by whoever may hide it (the menu renders only open).
   const canShowEmbed = m.embedsHidden && (own || canManage) && !!firstLink(parseMarkdown(m.content));
 
+  // Phone (CBF-323): the fragment picked in the card's copy of the text. A tap on an item may clear
+  // the selection before the item fires: from a press elsewhere in the card the pick is kept.
+  const mobile = useMobile();
+  const showText = mobile && !!m.content.trim() && !hasTable(m.content);
+  const [picked, setPicked] = useState('');
+  const keep = useRef(false);
+  const onPick = useCallback((md: string) => {
+    if (md || !keep.current) setPicked(md);
+  }, []);
+  const onCardPress = (e: PointerEvent<HTMLDivElement>): void => {
+    keep.current = !(e.target instanceof Element && e.target.closest('[data-testid="menu-text"]'));
+  };
+  const part = picked || fragment;
+  // «Цитировать»: into the thread of this message (opened), else a reply in this composer with the quote.
+  const quote = (): void => {
+    if (startThread) {
+      openThread(roomId, m.id);
+      requestQuote(composerKey(roomId, m.id), part);
+      return;
+    }
+    const key = composerKey(roomId, scope);
+    useUi.getState().setReply(key, m.id);
+    requestQuote(key, part);
+  };
+
   // The selected fragment (as markdown) or the whole message, as rich and plain text (CBF-324).
   const copy = (): void => {
-    copyMarkdown(fragment || m.content, (v) => mentionLabel(workspaceId, v)).then(
+    copyMarkdown(part || m.content, (v) => mentionLabel(workspaceId, v)).then(
       () => toast.success(t('chat.copied')),
       (e: unknown) => toast.fail(e),
     );
@@ -115,7 +145,8 @@ export function MessageMenu({
 
   return (
     <ContextMenu.Portal>
-      <ContextMenu.Content className={menuBox} aria-label={t('chat.menu')} collisionPadding={menuPadding()}>
+      <ContextMenu.Content className={menuBox} aria-label={t('chat.menu')} collisionPadding={menuPadding()} onPointerDownCapture={showText ? onCardPress : undefined}>
+        {showText ? <MenuTextPicker text={m.content} workspaceId={workspaceId} onPick={onPick} /> : null}
         {own && c.status === 'sent' && !scope && (!m.threadRootId || m.threadBroadcast) ? <ReadByItem roomId={roomId} messageId={m.id} workspaceId={workspaceId} /> : null}
         {canSend ? (
           <>
@@ -155,6 +186,11 @@ export function MessageMenu({
                 <MessagesSquare className="size-4" aria-hidden /> {t('thread.reply')}
               </ContextMenu.Item>
             ) : null}
+            {part ? (
+              <ContextMenu.Item className={menuItem} onSelect={quote} data-testid="message-quote">
+                <TextQuote className="size-4" aria-hidden /> {t('chat.quote')}
+              </ContextMenu.Item>
+            ) : null}
           </>
         ) : null}
         {follow !== null ? (
@@ -187,7 +223,7 @@ export function MessageMenu({
             <CheckSquare className="size-4" aria-hidden /> {t('chat.select')}
           </ContextMenu.Item>
         ) : null}
-        <FromMessageItems c={c} own={own} canPost={canSend} fragment={fragment} />
+        <FromMessageItems c={c} own={own} canPost={canSend} fragment={part} />
         {canPin ? (
           <ContextMenu.Item className={menuItem} onSelect={() => void setPinned(m, !pinned)}>
             {pinned ? <PinOff className="size-4" aria-hidden /> : <Pin className="size-4" aria-hidden />}

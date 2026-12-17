@@ -8,6 +8,7 @@ import { pastedMarkdown } from '../../lib/markdown/clipboard';
 import { t } from '../../i18n';
 import { fmt } from '../../lib/format';
 import { MENTION_EVENT, takeMention, type MentionRequest } from './mentionRequest';
+import { QUOTE_EVENT, takeQuote, withQuote, type QuoteRequest } from './quoteRequest';
 import { type MentionCandidate, applyMention, exactNames, exactRoleNames, filterCandidates, filterSpecial, fromWire, mentionQuery, toWire } from '../../lib/mentions';
 import { can } from '../../lib/permissions';
 import { systemPreview } from '../../lib/recording';
@@ -66,6 +67,22 @@ export function toOutgoing(f: File): OutgoingFile {
 }
 
 /** Telegram-like composer (docs/09 #37): rounded field, 📎 left, emoji + round send right. */
+/**
+ * `@<id>` → `@Имя` for members known here; a role mention (ADR-0188) is edited by its current
+ * name, a deleted role stays a token.
+ */
+function fieldFromWire(workspaceId: string, content: string): { text: string; mentions: Map<string, string> } {
+  const ws = useWorkspaces.getState().byId[workspaceId];
+  return fromWire(
+    content,
+    (id) => (ws?.members[id] ? memberName(workspaceId, id) : undefined),
+    (id) => {
+      const r = ws?.roles.find((x) => x.id === id);
+      return r ? roleName(r) : undefined;
+    },
+  );
+}
+
 export function Composer({
   workspaceId,
   room,
@@ -134,18 +151,7 @@ export function Composer({
   const [draftBeforeEdit, setDraftBeforeEdit] = useState<{ text: string; mentions: ReadonlyMap<string, string> } | null>(null);
   // Mentions picked in the field (name → id); `@<id>` is what goes over the wire.
   // The field shows names: `@<id>` → `@Имя` for members known here (editing, a pasted Calab message).
-  const toField = (content: string): { text: string; mentions: Map<string, string> } => {
-    const ws = useWorkspaces.getState().byId[workspaceId];
-    return fromWire(
-      content,
-      (id) => (ws?.members[id] ? memberName(workspaceId, id) : undefined),
-      // A role mention (ADR-0188) is edited by its current name; a deleted role stays a token.
-      (id) => {
-        const r = ws?.roles.find((x) => x.id === id);
-        return r ? roleName(r) : undefined;
-      },
-    );
-  };
+  const toField = (content: string): { text: string; mentions: Map<string, string> } => fieldFromWire(workspaceId, content);
   const [mentions, setMentions] = useState<ReadonlyMap<string, string>>(() => loadDraft(useSession.getState().me?.user?.id ?? '', key).mentions ?? NO_MENTIONS);
   if (editMsg?.id !== editTrack) {
     setEditTrack(editMsg?.id);
@@ -283,6 +289,34 @@ export function Composer({
     const req = takeMention(key);
     if (req) applyMentionRequest(req);
   }, [key, applyMentionRequest]);
+  // «Цитировать» (CBF-323): the fragment as `> ` lines on top of the draft; this composer may mount
+  // only now (the thread is being opened), so a pending request is taken on mount too.
+  const applyQuote = useCallback(
+    (q: QuoteRequest): void => {
+      const f = fieldFromWire(workspaceId, q.text);
+      setText((cur) => {
+        const next = withQuote(cur, f.text);
+        pendingCaret.current = next.caret;
+        return next.text;
+      });
+      setMentions((m) => new Map([...m, ...f.mentions]));
+      ref.current?.focus();
+    },
+    [workspaceId],
+  );
+  useEffect(() => {
+    const onQuote = (e: Event): void => {
+      if ((e as CustomEvent<QuoteRequest>).detail.key !== roomIdRef.current) return;
+      const req = takeQuote(roomIdRef.current);
+      if (req) applyQuote(req);
+    };
+    window.addEventListener(QUOTE_EVENT, onQuote);
+    return () => window.removeEventListener(QUOTE_EVENT, onQuote);
+  }, [applyQuote]);
+  useEffect(() => {
+    const req = takeQuote(key);
+    if (req) applyQuote(req);
+  }, [key, applyQuote]);
 
   /**
    * Field text → wire format: picked names and exact member names become `@<id>`, exact names of

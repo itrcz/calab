@@ -417,6 +417,7 @@ export const de: Dict = {
   'chat.replyingTo': 'Antwort auf',
   'chat.replyMissing': 'Originalnachricht wurde nicht geladen',
   'chat.copy': 'Text kopieren',
+  'chat.quote': 'Zitieren',
   'chat.copied': 'Kopiert',
   'chat.edit': 'Bearbeiten',
   'chat.deleteTitle': 'Nachricht löschen',

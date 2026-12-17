@@ -295,6 +295,38 @@ test('phone: dialogs and menus are bottom sheets', async ({ page }) => {
   await shot(page, 'mobile-sheet');
 });
 
+// CBF-323: the long-press card shows the message's text, a part of it is selectable there, and
+// «Цитировать» puts that part as a quote into the composer (threads are off in the mock: a reply).
+test('phone: select part of a message in its menu and quote it', async ({ page }) => {
+  await signIn(page);
+  await page.getByTestId('phone-room-list').getByRole('button', { name: /^общий/ }).first().tap();
+  const bubble = page.getByTestId('message-bubble').filter({ hasText: 'Чек-лист: миграции' });
+  await bubble.click({ button: 'right' });
+  const text = page.getByTestId('menu-text');
+  await expect(text).toHaveText('Чек-лист: миграции, конфиг LiveKit, смоук-тесты.');
+  await expect(page.getByRole('menuitem', { name: 'Цитировать' })).toHaveCount(0);
+  // The iOS handles, as the page sees them: a range over «конфиг LiveKit».
+  await text.evaluate((el) => {
+    const node = [...el.querySelectorAll('*'), el].flatMap((e) => [...e.childNodes]).find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.includes('конфиг LiveKit'));
+    if (!node?.textContent) throw new Error('no text node');
+    const from = node.textContent.indexOf('конфиг LiveKit');
+    const r = document.createRange();
+    r.setStart(node, from);
+    r.setEnd(node, from + 'конфиг LiveKit'.length);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+  });
+  const quote = page.getByRole('menuitem', { name: 'Цитировать' });
+  await expect(quote).toBeVisible();
+  await shot(page, 'mobile-message-menu-fragment');
+  await quote.tap();
+  const field = page.getByTestId('composer').getByRole('textbox');
+  await expect(field).toHaveValue('> конфиг LiveKit\n');
+  await expect(field).toBeFocused();
+  await shot(page, 'mobile-message-quote');
+});
+
 // Owner 14.10: a menu button opens on the tap's release, not on touch-down — a stray touch or a
 // scroll that began on it must not open it (lib/phoneMenus holdOpen / replayOpen).
 test('phone: a menu button opens on release, not on touch-down', async ({ page }) => {
