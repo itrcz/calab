@@ -115,7 +115,7 @@ function inline(nodes: readonly PmNode[] | undefined, ws: string, k: string, key
     if (n.type === 'mention') {
       const id = str(n.attrs?.['id']);
       return (
-        <span key={key} className="wiki-mention">
+        <span key={key} className="wiki-mention" data-mention-user={id || undefined}>
           @{memberName(ws, id) || str(n.attrs?.['label'])}
         </span>
       );

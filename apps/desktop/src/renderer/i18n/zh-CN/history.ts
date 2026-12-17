@@ -17,6 +17,8 @@ export const zhHistory: DictShape<typeof ruHistory> = {
   'boards.hist.before': '之前',
   'boards.hist.after': '之后',
   'boards.hist.noText': '无文本',
+  'boards.hist.entryGone': '此历史记录已不可用',
+  'boards.mentionGone': '任务描述中已不再提及你',
   'boards.hist.removed': '已移除',
   'boards.act.created': '创建了任务',
   'boards.act.changed': '修改了任务',

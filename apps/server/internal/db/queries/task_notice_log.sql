@@ -1,18 +1,20 @@
 -- name: InsertTaskNotices :exec
 -- The notified users of one task change (ADR-0141), one statement for all of them: the arrays
 -- are zipped (equal lengths); an absent optional id is uuid.Nil.
-INSERT INTO task_notice_log (id, user_id, task_id, kind, actor_id, message_id, text, rule_id, re_requested, due_on, days_left)
+INSERT INTO task_notice_log (id, user_id, task_id, kind, actor_id, message_id, text, rule_id, re_requested, due_on, days_left, activity_id)
 SELECT n.id, n.user_id, sqlc.arg('task_id')::uuid, n.kind,
        NULLIF(n.actor_id, '00000000-0000-0000-0000-000000000000'::uuid),
        NULLIF(n.message_id, '00000000-0000-0000-0000-000000000000'::uuid),
        n.text,
        NULLIF(n.rule_id, '00000000-0000-0000-0000-000000000000'::uuid),
-       n.re_requested, n.due_on, n.days_left
+       n.re_requested, n.due_on, n.days_left,
+       NULLIF(n.activity_id, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM (SELECT unnest(sqlc.arg('ids')::uuid[]) AS id, unnest(sqlc.arg('user_ids')::uuid[]) AS user_id,
              unnest(sqlc.arg('kinds')::smallint[]) AS kind, unnest(sqlc.arg('actor_ids')::uuid[]) AS actor_id,
              unnest(sqlc.arg('message_ids')::uuid[]) AS message_id, unnest(sqlc.arg('texts')::text[]) AS text,
              unnest(sqlc.arg('rule_ids')::uuid[]) AS rule_id, unnest(sqlc.arg('re_requested')::boolean[]) AS re_requested,
-             unnest(sqlc.arg('due_ons')::text[]) AS due_on, unnest(sqlc.arg('days_left')::integer[]) AS days_left) AS n
+             unnest(sqlc.arg('due_ons')::text[]) AS due_on, unnest(sqlc.arg('days_left')::integer[]) AS days_left,
+             unnest(sqlc.arg('activity_ids')::uuid[]) AS activity_id) AS n
 ON CONFLICT DO NOTHING;
 
 -- name: ListTaskNoticeLog :many
@@ -36,7 +38,7 @@ LIMIT sqlc.arg('lim');
 -- inbox ✕ dismissed included: «Недавние» follows the live list); the workspace join runs over
 -- the distinct tasks. `before` pages by the notice id, so the caller can take another batch
 -- when it filtered rows out.
-SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed,
+SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed, r.activity_id,
        (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread,
        s.opened_at AS opened_at
 FROM (
@@ -52,6 +54,12 @@ WHERE b.workspace_id = sqlc.arg('workspace_id')
   AND (sqlc.narg('before')::uuid IS NULL OR r.id < sqlc.narg('before')::uuid)
 ORDER BY r.id DESC
 LIMIT sqlc.arg('lim');
+
+-- name: RelinkNoticeActivity :exec
+-- CBF-322: a history entry merged into a newer one (ADR-0081) or dropped as a no-op: the
+-- notices about it follow the newer entry (NULL: none). The task's rows only (the task index).
+UPDATE task_notice_log SET activity_id = sqlc.narg('to_id')::uuid
+WHERE task_id = sqlc.arg('task_id')::uuid AND activity_id = sqlc.arg('from_id')::uuid;
 
 -- name: DismissTaskNotices :exec
 -- The ✕ on inbox cards (CBF-155, ADR-0163): the caller's own history rows only. The row stays

@@ -10,8 +10,8 @@ import { plural, t } from '../../i18n';
 import { fmt, toDate } from '../../lib/format';
 import { systemPreview } from '../../lib/recording';
 import { noticeText } from '../../services/boards';
-import { openTaskOrTab } from '../../services/taskTab';
-import { dismissInboxItem, loadMentions, openInboxMention, readAllInboxTasks } from '../../services/mentions';
+import { openTaskOrTab, wantsTab } from '../../services/taskTab';
+import { dismissInboxItem, loadMentions, openInboxMention, openInboxNotice, readAllInboxTasks } from '../../services/mentions';
 import { markPageRead, openWikiLink } from '../../services/wiki';
 import { useBoards } from '../../stores/boards';
 import { useInbox } from '../../stores/inbox';
@@ -281,7 +281,13 @@ const NoticeItem = memo(function NoticeItem({ group }: { group: readonly TaskNot
           type="button"
           onClick={(ev) => {
             // Ctrl/⌘-click: a background tab; the preventDefault keeps the popover open (Popover.Close honours it).
-            if (openTaskOrTab({ id: e.taskId, workspaceId: e.workspaceId, boardId: e.boardId }, ev)) ev.preventDefault();
+            if (wantsTab(ev)) {
+              openTaskOrTab({ id: e.taskId, workspaceId: e.workspaceId, boardId: e.boardId }, ev);
+              ev.preventDefault();
+              return;
+            }
+            // CBF-322: the newest notice's comment, highlighted (else the task as before).
+            openInboxNotice(group);
           }}
           className={ROW_BTN}
         >

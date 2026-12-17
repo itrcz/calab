@@ -64,6 +64,7 @@ export const ruChat = {
   'chat.unreadBanner': { one: '{n} новое сообщение с {time}', few: '{n} новых сообщения с {time}', many: '{n} новых сообщений с {time}', other: '{n} новых сообщения с {time}' },
   'chat.markRead': 'Отметить прочитанными',
   'chat.toBottomUnread': 'Вниз, непрочитанных: {n}',
+  'chat.toMention': 'К упоминанию',
   // empty room
   'chat.welcomeTitle': 'Добро пожаловать в #{name}',
   'chat.welcomeVoiceTitle': 'Это начало комнаты «{name}»',

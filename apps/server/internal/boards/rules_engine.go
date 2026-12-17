@@ -438,6 +438,7 @@ func (e *engine) apply(r *rule, tid uuid.UUID, ev ruleEvent) ([]sqlc.TaskActivit
 	}
 	e.auto.merge(a.fx, a.c, r)
 	if len(a.c.notices) > 0 {
+		a.c.linkActivities(tid)
 		if e.auto.notices == nil {
 			e.auto.notices = map[uuid.UUID][]notice{}
 		}

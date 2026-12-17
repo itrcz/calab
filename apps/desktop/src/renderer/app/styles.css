@@ -1257,24 +1257,55 @@ svg.lucide {
   box-shadow: 0 0 0 1px var(--color-search-current);
   color: var(--color-on-search-current);
 }
-@keyframes calaba-highlight {
-  from {
-    background: var(--color-bubble-highlight);
-  }
-  to {
-    background: transparent;
-  }
+/* One look for «here it is» (CBF-284, CBF-322): an accent ring and tint. */
+:root {
+  --reveal-tint: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  --reveal-ring: inset 0 0 0 1.5px var(--color-accent);
 }
+/* A message / comment a jump landed on (mentions list, search, reply quotes, pins): the reveal's
+   ring and tint, held while the class is on (chatView.ts flashHighlight, 1.8 s) and faded by the
+   row's own transition — static, so it shows with reduced motion and in screenshots too. */
 .row-highlight {
-  animation: calaba-highlight 1.6s var(--ease);
+  background: var(--reveal-tint);
+  box-shadow: var(--reveal-ring);
+}
+/* The description's block with the reader's mention a jump landed on (CBF-322): the same tint and
+   ring as .row-highlight, drawn by a layer behind the text a little past its box (the text neither
+   moves nor touches the ring). The mention chip drops its own tint there: stacked on the
+   highlight's it took the accent text under 4.5:1 (axe color-contrast). */
+.wiki-prose .row-highlight {
+  position: relative;
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+}
+/* The layer's box stays inside the block (an absolute box past it widens the description's
+   scroll width); the tint reaches 2 px above / 6 px beside the text by a spread shadow and the
+   1.5 px ring is an outline — both paint only, never scrollable overflow. The outer radius is
+   --radius-row (the spread adds 6 px to the box's). */
+.wiki-prose .row-highlight::before {
+  content: '';
+  position: absolute;
+  inset: 4px 0;
+  z-index: -1;
+  border-radius: max(1px, calc(var(--radius-row) - 6px));
+  background: var(--reveal-tint);
+  box-shadow: 0 0 0 6px var(--reveal-tint);
+  outline: 1.5px solid var(--color-accent);
+  outline-offset: 4.5px;
+  pointer-events: none;
+}
+.wiki-prose .row-highlight .wiki-mention,
+.wiki-prose .wiki-mention.row-highlight {
+  background: none;
 }
 /* «Показать комнату» / the jump to my voice room: the room's block (header + participants) gets an
    accent ring and tint that hold, then fade (runs once, ≤ 1.8 s). */
 @keyframes calaba-reveal {
   0%,
   55% {
-    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-    box-shadow: inset 0 0 0 1.5px var(--color-accent);
+    background: var(--reveal-tint);
+    box-shadow: var(--reveal-ring);
   }
   to {
     background: transparent;

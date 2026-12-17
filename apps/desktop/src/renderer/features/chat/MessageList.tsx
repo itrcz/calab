@@ -16,7 +16,9 @@ import { streamCoversChat, useVoice } from '../../stores/voice';
 import { voice } from '../../services/voice';
 import { useStreamFullscreen } from '../voice/fullscreen';
 import { toast } from '../../stores/toasts';
-import { useChatView } from './chatView';
+import { isLatestJump, landJump, useChatView } from './chatView';
+import { jumpOpenIndex, jumpTargetGone, mentionTop } from './mentionJump';
+import { MentionReturn } from './MentionReturn';
 import { createMetaBuilder, type RowMeta } from './grouping';
 import { createBottomPin, initialFeedLocation, isOwnSend } from './lastRowPin';
 import { hasFeedPosition, readFeedPosition, saveFeedPosition, takeFeedPosition } from './feedPosition';
@@ -36,7 +38,6 @@ import { useMemberName, useWorkspaces } from '../../stores/workspaces';
 const START_INDEX = 1_000_000_000;
 /** Live messages may grow the open window this far past WINDOW_CAP before its top is cut. */
 const CAP_SLACK = 100;
-const HIGHLIGHT_MS = 1800;
 /** Rows above the first rendered one at which the next page of older history is requested. */
 const PREFETCH_ROWS = 20;
 /** The floating date fades out this long after scrolling stops (Telegram). */
@@ -241,8 +242,12 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
   // docs/09 #149: the last row growing in place (reaction, upload → preview, image/link preview,
   // edit), a new message or the composer growing keep it there while stuck (lastRowPin.ts).
   // Back from a screen pushed over the room (phone: members, settings…): where the reader left it.
+  // A pending jump to a loaded row (CBF-322): open on it, unpinned — the jump effect then only
+  // highlights it (scrolling there after opening at the bottom lost to the initial placement).
   const [{ location: initialIndex, stuck: openStuck }] = useState(() => {
     const pos = takeFeedPosition(roomId);
+    const jumpAt = jumpOpenIndex(items, useChatView.getState().jump, roomId);
+    if (jumpAt >= 0) return { location: { index: jumpAt, align: 'center' as const }, stuck: false };
     const at = pos ? keyIndex(items).get(pos.key) : undefined;
     if (pos && at !== undefined) return { location: { index: at, align: 'start' as const, offset: -pos.offset }, stuck: false };
     return initialFeedLocation(state.hasMoreAfter);
@@ -276,6 +281,8 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
   }, [overCap, roomId]);
 
   // Jump requests (search, reply quotes, pins): load the window if needed, scroll, highlight.
+  // The scroll element (scrollerRef below fills it).
+  const scroller = useRef<HTMLElement | null>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -288,9 +295,13 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
     // Clearing the request re-runs this effect; the pending load must survive that (no cleanup).
     useChatView.getState().clearJump();
     const target = jump.messageId;
+    // CBF-322: only the last jump lands — a later click (another mention, the same one again, a
+    // search hit) makes this one stale, wherever its load is.
+    const latest = (): boolean => alive.current && isLatestJump(jump.seq);
     void ensureLoaded(roomId, target).then((ok) => {
-      if (!alive.current) return;
-      if (!ok) {
+      if (!latest()) return;
+      // A deleted message (gone, or only its thread's placeholder left): say so, highlight nothing.
+      if (!ok || jumpTargetGone(useMessages.getState().rooms[roomId]?.items, target)) {
         toast.info(t('chat.messageGone'));
         return;
       }
@@ -299,16 +310,25 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
         requestAnimationFrame(() => {
           const r = useMessages.getState().rooms[roomId];
           const i = r ? (keyIndex(r.items).get(target) ?? -1) : -1;
-          if (!alive.current || i < 0) return;
+          if (!latest() || i < 0) return;
+          // A pinned bottom would throw the reader back down on the next new message (CBF-322).
+          bottomPin.release();
           virtuoso.current?.scrollToIndex({ index: i, align: 'center', behavior: 'auto' });
-          useChatView.getState().setHighlight(target);
-          window.setTimeout(() => {
-            if (useChatView.getState().highlight === target) useChatView.getState().setHighlight(null);
-          }, HIGHLIGHT_MS);
+          landJump(jump);
+          // A target among the newest rows cannot be centred: the feed stays at its bottom and no
+          // scroll event comes. Once the row is on screen, the pin re-reads the place (scrolled():
+          // at the bottom it sticks again), so new messages keep following as before the jump.
+          requestAnimationFrame(() => {
+            const el = scroller.current;
+            if (!el || !latest()) return;
+            const row = el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(target)}"]`)?.getBoundingClientRect();
+            const v = el.getBoundingClientRect();
+            if (row && row.bottom > v.top && row.top < v.bottom) bottomPin.scrolled(el);
+          });
         }),
       );
     });
-  }, [jump, roomId]);
+  }, [jump, roomId, bottomPin]);
 
   const startReached = useCallback(() => {
     if (state.hasMoreBefore && !state.loading) void loadOlder(roomId);
@@ -346,10 +366,10 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
   }, [bottomPin, lastKey, lastOwn, lastPending]);
 
   // Floating date: the day of the topmost visible row, hidden while that day's own pill is in view.
-  const scroller = useRef<HTMLElement | null>(null);
   const scrollerRef = useCallback((r: HTMLElement | Window | null) => {
     scroller.current = r instanceof HTMLElement ? r : null;
   }, []);
+  const scrollerEl = useCallback(() => scroller.current, []);
 
   // docs/09 #149, CBF-13: keep the bottom while stuck to it. One observer, called by the browser
   // only when a size changes (no per-render or per-frame work), on two elements: the scroller (its
@@ -509,6 +529,7 @@ function Feed({ workspaceId, room, perms, newMarker }: { workspaceId: string; ro
         mini={mini}
         view={view}
         virtuoso={virtuoso}
+        scroller={scrollerEl}
       />
     </div>
   );
@@ -531,6 +552,7 @@ const FeedOverlays = memo(function FeedOverlays({
   mini,
   view,
   virtuoso,
+  scroller,
 }: {
   roomId: string;
   items: readonly ChatMessage[];
@@ -543,6 +565,7 @@ const FeedOverlays = memo(function FeedOverlays({
   mini: boolean;
   view: ScrollView;
   virtuoso: RefObject<VirtuosoHandle | null>;
+  scroller: () => HTMLElement | null;
 }): ReactNode {
   const stickyKey = useSyncExternalStore(view.subscribe, view.sticky);
   const scrolling = useSyncExternalStore(view.subscribe, view.scrolling);
@@ -581,6 +604,10 @@ const FeedOverlays = memo(function FeedOverlays({
   const stickyDate = stickyMsg ? toDate(stickyMsg.msg.createdAt) : null;
   const showBanner = !!newMarker && unread > 0;
   const firstUnreadMsg = firstUnread >= 0 ? items[firstUnread] : undefined;
+  // «К упоминанию» (CBF-322) where its arrow points: ↑ under the top strips (mini-player, unread
+  // bar, the floating date), ↓ at the foot, clear of the «вниз» button on the right (px-16). A memo
+  // leaf: only a strip appearing re-renders it from here, the scroll only inside it.
+  const mentionUp = cx('absolute inset-x-0 px-16', mentionTop(mini, showBanner, covered));
 
   return (
     <>
@@ -641,9 +668,12 @@ const FeedOverlays = memo(function FeedOverlays({
         </button>
         </Tip>
       ) : null}
+      <MentionReturn scope={roomId} root={scroller} up={mentionUp} down={MENTION_DOWN} />
     </>
   );
 });
+
+const MENTION_DOWN = 'absolute inset-x-0 bottom-4 px-16';
 
 /** The floating date's row and «scrolling now»: set from the feed's scroll handler, read by FeedOverlays only. */
 interface ScrollView {

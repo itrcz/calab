@@ -66,6 +66,7 @@ export const zhChat: DictShape<typeof enChat> = {
   'chat.unreadBanner': { other: '{time}以来有{n}条新消息' },
   'chat.markRead': '标为已读',
   'chat.toBottomUnread': '跳至最新，未读{n}条',
+  'chat.toMention': '回到提及',
   // empty room
   'chat.welcomeTitle': '欢迎来到 #{name}',
   'chat.welcomeVoiceTitle': '这是"{name}"的开始',

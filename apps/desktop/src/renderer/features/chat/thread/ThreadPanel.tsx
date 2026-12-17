@@ -17,7 +17,10 @@ import { useSession } from '../../../stores/session';
 import { EMPTY_THREAD_WINDOW, useThreads } from '../../../stores/threads';
 import { threadDraftKey, useUi } from '../../../stores/ui';
 import { BlockedComposer, useDmBlockedPeer } from '../../dm/BlockedComposer';
-import { useChatView } from '../chatView';
+import { flashHighlight, isLatestJump, landJump, useChatView, type Jump } from '../chatView';
+import { jumpTargetGone } from '../mentionJump';
+import { MentionReturn } from '../MentionReturn';
+import { toast } from '../../../stores/toasts';
 import { useRoomPerms, useStagedFiles } from '../ChatPane';
 import { Composer } from '../Composer';
 import { createMetaBuilder, dayKey, type RowMeta } from '../grouping';
@@ -30,7 +33,6 @@ import { ThreadScope } from './scope';
 
 /** Virtual index of a window's base, as in the room feed (Virtuoso needs ≥ 0). */
 const START_INDEX = 1_000_000_000;
-const HIGHLIGHT_MS = 1800;
 const ROOT_META: RowMeta = { day: true, isNew: false, first: true, last: true };
 /** An archived temporary room's history (ADR-0044): read-only, a thread too. */
 const READ_ONLY: PermissionBits = PERMISSION_BITS.VIEW_ROOM;
@@ -290,19 +292,30 @@ function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string;
       alive.current = false;
     };
   }, []);
+  // The scroll element, for «К упоминанию» (CBF-322).
+  const scroller = useRef<HTMLElement | null>(null);
+  const scrollerRef = useCallback((r: HTMLElement | Window | null) => {
+    scroller.current = r instanceof HTMLElement ? r : null;
+  }, []);
+  const scrollerEl = useCallback(() => scroller.current, []);
+  // `jump`: a jump request (CBF-322) — only the last one lands, and a reply that is not there
+  // (deleted) says so and highlights nothing.
   const scrollTo = useCallback(
-    (target: string) => {
+    (target: string, jump?: Jump) => {
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
+          if (!alive.current || (jump && !isLatestJump(jump.seq))) return;
           const cur = useThreads.getState().byRoot[rootId];
           const i = target === rootId ? -1 : cur ? (keyIndex(cur.items).get(target) ?? -2) : -2;
-          if (!alive.current || i === -2) return;
+          if (i === -2 || (i >= 0 && jumpTargetGone(cur?.items, target))) {
+            // Closed by its own «Тред недоступен» (loadThread): no second toast.
+            if (jump && useUi.getState().thread?.rootId === rootId) toast.info(t('chat.messageGone'));
+            return;
+          }
           if (i === -1) virtuoso.current?.scrollToIndex({ index: 0, align: 'start' });
           else virtuoso.current?.scrollToIndex({ index: i, align: 'center', behavior: 'auto' });
-          useChatView.getState().setHighlight(target);
-          window.setTimeout(() => {
-            if (useChatView.getState().highlight === target) useChatView.getState().setHighlight(null);
-          }, HIGHLIGHT_MS);
+          if (jump) landJump(jump);
+          else flashHighlight(target);
         }),
       );
     },
@@ -312,18 +325,22 @@ function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string;
   useEffect(() => {
     if (!jumpTo || !w.loaded || shown.current === jumpTo) return;
     shown.current = jumpTo;
+    // A jump request for the same reply (a mentions-list click) shows it itself.
+    const pending = useChatView.getState().jump;
+    if (pending && pending.roomId === threadDraftKey(roomId, rootId) && pending.messageId === jumpTo) return;
     scrollTo(jumpTo);
-  }, [jumpTo, w.loaded, scrollTo]);
+  }, [jumpTo, w.loaded, scrollTo, roomId, rootId]);
   useEffect(() => {
-    if (!jump || jump.roomId !== threadDraftKey(roomId, rootId)) return;
+    // Wait for the panel's own first load (openThread loads around the reply): no second request.
+    if (!jump || jump.roomId !== threadDraftKey(roomId, rootId) || !w.loaded) return;
     useChatView.getState().clearJump();
     const target = jump.messageId;
     if (target !== rootId && !keyIndex(useThreads.getState().byRoot[rootId]?.items ?? []).has(target)) {
-      void loadThread(roomId, rootId, target).then(() => scrollTo(target));
+      void loadThread(roomId, rootId, target).then(() => scrollTo(target, jump));
       return;
     }
-    scrollTo(target);
-  }, [jump, roomId, rootId, scrollTo]);
+    scrollTo(target, jump);
+  }, [jump, roomId, rootId, scrollTo, w.loaded]);
 
   const startReached = useCallback(() => {
     if (w.hasMoreBefore && !w.loading) void loadOlderReplies(rootId);
@@ -377,7 +394,9 @@ function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string;
         computeItemKey={itemKey}
         components={COMPONENTS}
         itemContent={threadRow}
+        scrollerRef={scrollerRef}
       />
+      <MentionReturn scope={threadDraftKey(roomId, rootId)} root={scrollerEl} up="absolute inset-x-0 top-3 px-4" down="absolute inset-x-0 bottom-4 px-4" />
     </div>
   );
 }

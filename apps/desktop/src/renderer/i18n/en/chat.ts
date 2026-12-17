@@ -66,6 +66,7 @@ export const enChat: DictShape<typeof ruChat> = {
   'chat.unreadBanner': { one: '{n} new message since {time}', other: '{n} new messages since {time}' },
   'chat.markRead': 'Mark as read',
   'chat.toBottomUnread': 'Jump to latest, unread: {n}',
+  'chat.toMention': 'Back to the mention',
   // empty room
   'chat.welcomeTitle': 'Welcome to #{name}',
   'chat.welcomeVoiceTitle': 'This is the start of “{name}”',

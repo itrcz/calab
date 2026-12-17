@@ -17,6 +17,8 @@ export const ruHistory = {
   'boards.hist.before': 'Было',
   'boards.hist.after': 'Стало',
   'boards.hist.noText': 'Без текста',
+  'boards.hist.entryGone': 'Этой записи в истории больше нет',
+  'boards.mentionGone': 'В описании задачи вас больше не упоминают',
   'boards.hist.removed': 'Убрана',
   'boards.act.created': 'создал(а) задачу',
   'boards.act.changed': 'изменил(а) задачу',

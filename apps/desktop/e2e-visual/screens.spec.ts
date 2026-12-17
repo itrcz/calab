@@ -2132,7 +2132,7 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} проверишь на Mac?` });
   // ADR-0176: a second notice of the same task folds into its row («ещё 1 событие»), the row stays one.
   mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} и на Windows тоже` });
-  await win.getByTestId('titlebar').getByRole('button', { name: 'Упоминания', exact: true }).click();
+  await win.getByTestId('titlebar').getByRole('button', { name: /^Упоминания/ }).click();
   const pop = win.getByRole('dialog', { name: 'Упоминания' });
   await expect(pop.getByText('CAL-3 · Эхо в звонке при включённых колонках')).toHaveCount(1);
   await expect(pop.getByText('ещё 1 событие')).toBeVisible();
@@ -2162,6 +2162,78 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   await expect(pop).toBeVisible();
   await settle(win);
   await checkpoint(shot, 'inbox-popover-dismissed');
+
+  // CBF-322: a chat mention opens its room at that message, highlighted (the reveal ring). Later
+  // talk in «разработка» puts the mention well above the newest message.
+  for (let i = 1; i <= 40; i++) mock.injectMessage({ roomId: IDS.rooms.dev, authorId: IDS.users.vera, content: `Обсуждение миграций, сообщение ${i}` });
+  await pop.getByRole('listitem').filter({ hasText: 'PR с миграциями' }).getByRole('button').first().click();
+  await expect(pop).toHaveCount(0);
+  await expect(win.getByRole('heading', { name: 'разработка' })).toBeVisible();
+  const hit = win.locator('[data-virtuoso-scroller] .row-highlight');
+  await expect(hit).toContainText('PR с миграциями');
+  await expect(hit).toBeInViewport();
+  await checkpoint(shot, 'inbox-popover-jump-message');
+  // Scrolled away to the newest: «К упоминанию ↑» over the feed's foot; a click brings it back.
+  // The reader takes the feed's «вниз» button (the 40 live messages are in: its badge counts them).
+  // The row's text node carries its time too («… сообщение 40 16:16»): match the row, not exact text.
+  const feed = win.getByRole('region', { name: 'разработка', exact: true });
+  await feed.getByRole('button', { name: /^(Вниз|К новым)/ }).click();
+  const newest = feed.locator('[data-message-id]').filter({ hasText: 'Обсуждение миграций, сообщение 40' });
+  await expect(newest).toBeInViewport();
+  const back = win.getByTestId('mention-return');
+  await expect(back).toBeVisible();
+  await expect(back).toHaveAccessibleName('К упоминанию');
+  // ↑: the pill sits at the top of the feed, never over the newest message at its foot.
+  const pillBox = await back.boundingBox();
+  const newestBox = await newest.boundingBox();
+  expect(pillBox && newestBox && pillBox.y + pillBox.height <= newestBox.y).toBe(true);
+  await checkpoint(shot, 'inbox-popover-jump-return');
+  await back.click();
+  await expect(back).toHaveCount(0);
+  await expect(hit).toBeInViewport();
+
+  // A task comment: the task opens on «Комментарии» at that comment, highlighted.
+  mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} глянь ещё раз сборку под Linux` });
+  await win.getByTestId('titlebar').getByRole('button', { name: /^Упоминания/ }).click();
+  await pop.getByRole('listitem').filter({ hasText: 'CAL-3 · Эхо в звонке при включённых колонках' }).getByRole('button').first().click();
+  const panel = win.getByTestId('task-panel');
+  await expect(panel.getByTestId('task-activity')).toHaveAttribute('data-tab', 'comments');
+  const comment = panel.locator('.row-highlight');
+  await expect(comment).toContainText('сборку под Linux');
+  await expect(comment).toBeInViewport();
+  await checkpoint(shot, 'inbox-popover-jump-comment');
+
+  // Stage 2: Борис (CAL-3's lead, so he may edit it) moves CAL-3 to another status — a STATUS
+  // notice naming its history entry. The row's newest event decides: the task switches to
+  // «История» at that entry, highlighted. The row is clicked once it shows that event.
+  const cal3Board = [...mock.boards.boards.values()].find((r) => r.board.id === task.task.boardId);
+  const nextStatus = cal3Board?.board.statuses.find((s) => s.id !== task.task.statusId && s.name === 'Ревью');
+  if (!nextStatus) throw new Error('no «Ревью» status on CAL-3');
+  mock.boards.updateAs(IDS.users.boris, task.task.id, { statusId: nextStatus.id });
+  await win.getByTestId('titlebar').getByRole('button', { name: /^Упоминания/ }).click();
+  const statusRow = pop.getByRole('listitem').filter({ hasText: 'CAL-3 · Эхо в звонке при включённых колонках' }).filter({ hasText: 'Борис Петров меняет статус' });
+  await expect(statusRow).toHaveCount(1);
+  await statusRow.getByRole('button').first().click();
+  await expect(panel.getByTestId('task-activity')).toHaveAttribute('data-tab', 'history');
+  const entry = panel.locator('[data-testid="history-row"].row-highlight');
+  await expect(entry).toHaveAttribute('data-kind', 'status');
+  await expect(entry).toBeInViewport();
+  await checkpoint(shot, 'inbox-popover-jump-history');
+
+  // A mention in the description (MENTIONED without a comment): the description's paragraph with
+  // my mention is in view and lit; the tab stays where it was.
+  mock.boards.updateAs(IDS.users.boris, task.task.id, {
+    description: `Повторяется на Windows 11 с внешними колонками. Шаги в комментариях.\n\n@${IDS.users.anna} проверь, пожалуйста, на Mac со встроенными динамиками.`,
+  });
+  await win.getByTestId('titlebar').getByRole('button', { name: /^Упоминания/ }).click();
+  const mentionRow = pop.getByRole('listitem').filter({ hasText: 'CAL-3 · Эхо в звонке при включённых колонках' }).filter({ hasText: 'Борис Петров упоминает вас' });
+  await expect(mentionRow).toHaveCount(1);
+  await mentionRow.getByRole('button').first().click();
+  const fragment = panel.getByTestId('task-description').locator('.row-highlight');
+  await expect(fragment).toContainText('проверь, пожалуйста, на Mac');
+  await expect(fragment.locator(`[data-mention-user="${IDS.users.anna}"]`)).toHaveCount(1);
+  await expect(fragment).toBeInViewport();
+  await checkpoint(shot, 'inbox-popover-jump-description');
 });
 
 // Bug #146: a room with an unread @mention looks different from plain unread (the count badge), and the

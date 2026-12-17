@@ -10791,13 +10791,15 @@ func (x *TaskNoticeRelay) GetBoardName() string {
 
 // Why a task notifies its recipient: the client shows a system notification.
 type TaskNotice struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Kind       TaskNoticeKind         `protobuf:"varint,1,opt,name=kind,proto3,enum=calaba.v1.TaskNoticeKind" json:"kind,omitempty"`
-	ActorId    string                 `protobuf:"bytes,2,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
-	MessageId  string                 `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"` // COMMENT / MENTIONED in a comment
-	ActivityId string                 `protobuf:"bytes,4,opt,name=activity_id,json=activityId,proto3" json:"activity_id,omitempty"`
-	Text       string                 `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`                   // RULE: the rule's rendered message (≤ 2000 characters)
-	RuleId     string                 `protobuf:"bytes,6,opt,name=rule_id,json=ruleId,proto3" json:"rule_id,omitempty"` // RULE: the rule that sent it
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Kind      TaskNoticeKind         `protobuf:"varint,1,opt,name=kind,proto3,enum=calaba.v1.TaskNoticeKind" json:"kind,omitempty"`
+	ActorId   string                 `protobuf:"bytes,2,opt,name=actor_id,json=actorId,proto3" json:"actor_id,omitempty"`
+	MessageId string                 `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"` // COMMENT / MENTIONED in a comment
+	// STATUS / ASSIGNED / UNASSIGNED (CBF-322): the task's history entry of the change (it follows
+	// a merge, ADR-0081); empty when none is kept (a change undone) or from an older server.
+	ActivityId string `protobuf:"bytes,4,opt,name=activity_id,json=activityId,proto3" json:"activity_id,omitempty"`
+	Text       string `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`                   // RULE: the rule's rendered message (≤ 2000 characters)
+	RuleId     string `protobuf:"bytes,6,opt,name=rule_id,json=ruleId,proto3" json:"rule_id,omitempty"` // RULE: the rule that sent it
 	// APPROVAL_REQUESTED (ADR-0082): the task changed and the recipient's decided vote was reset
 	// - «Задача изменена - нужно согласовать повторно». Older clients show the plain request.
 	ReRequested bool `protobuf:"varint,7,opt,name=re_requested,json=reRequested,proto3" json:"re_requested,omitempty"`

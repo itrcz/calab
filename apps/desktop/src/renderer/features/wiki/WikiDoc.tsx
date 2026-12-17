@@ -330,7 +330,7 @@ const MetaLine = memo(function MetaLine({ workspaceId, pageId, awareness, me }: 
       {online.length ? (
         <>
           <span aria-hidden>·</span>
-          <span className="flex items-center -space-x-1.5" aria-label={t('wiki.online', { n: online.length })} data-testid="wiki-coauthors">
+          <span role="group" className="flex items-center -space-x-1.5" aria-label={t('wiki.online', { n: online.length })} data-testid="wiki-coauthors">
             {online.slice(0, 5).map((id) => (
               <Tip key={id} label={memberName(workspaceId, id)}>
                 <span className="rounded-full ring-2 ring-[var(--color-bg)]">

@@ -17,6 +17,8 @@ export const enHistory: DictShape<typeof ruHistory> = {
   'boards.hist.before': 'Before',
   'boards.hist.after': 'After',
   'boards.hist.noText': 'No text',
+  'boards.hist.entryGone': 'This history entry is no longer available',
+  'boards.mentionGone': 'The task description no longer mentions you',
   'boards.hist.removed': 'Removed',
   'boards.act.created': 'created the task',
   'boards.act.changed': 'changed the task',
