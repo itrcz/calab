@@ -2160,6 +2160,37 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   await expect(pop).toBeVisible();
   await settle(win);
   await checkpoint(shot, 'inbox-popover-dismissed');
+
+  // CBF-322: a chat mention opens its room at that message, highlighted (the reveal ring). Later
+  // talk in «разработка» puts the mention well above the newest message.
+  for (let i = 1; i <= 40; i++) mock.injectMessage({ roomId: IDS.rooms.dev, authorId: IDS.users.vera, content: `Обсуждение миграций, сообщение ${i}` });
+  await pop.getByRole('listitem').filter({ hasText: 'PR с миграциями' }).getByRole('button').first().click();
+  await expect(pop).toHaveCount(0);
+  await expect(win.getByRole('heading', { name: 'разработка' })).toBeVisible();
+  const hit = win.locator('[data-virtuoso-scroller] .row-highlight');
+  await expect(hit).toContainText('PR с миграциями');
+  await expect(hit).toBeInViewport();
+  await checkpoint(shot, 'inbox-popover-jump-message');
+  // Scrolled away to the newest: «К упоминанию ↑» over the feed's foot; a click brings it back.
+  await win.locator('[data-virtuoso-scroller]').first().evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  const back = win.getByTestId('mention-return');
+  await expect(back).toBeVisible();
+  await expect(back).toHaveAccessibleName('К упоминанию');
+  await checkpoint(shot, 'inbox-popover-jump-return');
+  await back.click();
+  await expect(back).toHaveCount(0);
+  await expect(hit).toBeInViewport();
+
+  // A task comment: the task opens on «Комментарии» at that comment, highlighted.
+  mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} глянь ещё раз сборку под Linux` });
+  await win.getByTestId('titlebar').getByRole('button', { name: /^Упоминания/ }).click();
+  await pop.getByRole('listitem').filter({ hasText: 'CAL-3 · Эхо в звонке при включённых колонках' }).getByRole('button').first().click();
+  const panel = win.getByTestId('task-panel');
+  await expect(panel.getByTestId('task-activity')).toHaveAttribute('data-tab', 'comments');
+  const comment = panel.locator('.row-highlight');
+  await expect(comment).toContainText('сборку под Linux');
+  await expect(comment).toBeInViewport();
+  await checkpoint(shot, 'inbox-popover-jump-comment');
 });
 
 // Bug #146: a room with an unread @mention looks different from plain unread (the count badge), and the
