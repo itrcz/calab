@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { nextRate, type PlaybackRate } from '../lib/chatMedia';
+import { usePrefs } from './prefs';
 
 /**
  * The chat audio player (docs/09 #41, docs/08 «Медиа в чате»): one track at a time, app-wide.
@@ -144,7 +145,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     playing: false,
     position: 0,
     duration: 0,
-    rate: 1,
+    rate: usePrefs.getState().audioRate,
     error: false,
     inView: false,
     durations: {},
@@ -183,6 +184,7 @@ export const usePlayer = create<PlayerState>()((set, get) => {
     cycleRate: () => {
       const rate = nextRate(get().rate);
       getDriver()?.setRate(rate);
+      usePrefs.getState().setPrefs({ audioRate: rate });
       set({ rate });
     },
     close: () => {

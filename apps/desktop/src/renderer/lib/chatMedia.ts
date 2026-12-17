@@ -67,13 +67,18 @@ export function formatTime(sec: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
 }
 
-export const PLAYBACK_RATES = [1, 1.5, 2] as const;
+export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 export type PlaybackRate = (typeof PLAYBACK_RATES)[number];
 
-/** 1× → 1.5× → 2× → 1×. */
+/** 0.5× → 0.75× → 1× → 1.25× → 1.5× → 2× → 0.5×. */
 export function nextRate(r: PlaybackRate): PlaybackRate {
   const i = PLAYBACK_RATES.indexOf(r);
   return PLAYBACK_RATES[(i + 1) % PLAYBACK_RATES.length] ?? 1;
+}
+
+/** A stored value that is not one of the rates is 1×. */
+export function normalizeRate(r: unknown): PlaybackRate {
+  return PLAYBACK_RATES.find((x) => x === r) ?? 1;
 }
 
 /** «1×», «1.5×», «2×». */

@@ -1,6 +1,7 @@
 import { filePath } from '../lib/api/endpoints';
 import { platform } from '../platform';
 import { setPlayerDriverFactory, usePlayer, type DriverEvents, type MediaDriver } from '../stores/player';
+import { effectiveVolume } from '../lib/audioVolume';
 import { prefs, usePrefs } from '../stores/prefs';
 import { useSession } from '../stores/session';
 
@@ -16,6 +17,8 @@ import { useSession } from '../stores/session';
 function createDriver(ev: DriverEvents): MediaDriver {
   const el = new Audio();
   el.preload = 'auto';
+  // Speed changes keep the voice's pitch (docs/02: the element only, no WebAudio).
+  el.preservesPitch = true;
   let seq = 0;
   let ready: Promise<void> = Promise.resolve();
 
@@ -35,8 +38,14 @@ function createDriver(ev: DriverEvents): MediaDriver {
     const sink = prefs().outputDeviceId ?? '';
     return typeof el.setSinkId === 'function' && el.sinkId !== sink ? el.setSinkId(sink).catch(() => undefined) : Promise.resolve();
   };
+  // The player's own volume (chat prefs, not the call's): element.volume, applied instantly.
+  const applyVolume = (): void => {
+    el.volume = effectiveVolume(prefs().audioVolume, prefs().audioMuted);
+  };
+  applyVolume();
   usePrefs.subscribe((s, old) => {
     if (s.outputDeviceId !== old.outputDeviceId) void applySink();
+    if (s.audioVolume !== old.audioVolume || s.audioMuted !== old.audioMuted) applyVolume();
   });
 
   return {

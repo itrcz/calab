@@ -81,6 +81,8 @@ const KEY = new Set([
   'chat-recording-delete',
   'chat-audio',
   'chat-audio-mini',
+  'chat-audio-volume-open',
+  'chat-audio-mini-controls',
   'chat-video',
   'chat-code',
   'chat-voice-recording',
@@ -4296,6 +4298,17 @@ test('chat-audio-mini', async ({ open, win, mock, shot }) => {
   await mini.getByRole('button', { name: /Джингл релиза/ }).click();
   await expect(player).toBeInViewport();
   await expect(mini).toHaveCount(0);
+  // CBF-320: the volume slider opens on hovering the speaker in the message player (shared value).
+  await player.getByTestId('audio-volume').hover();
+  await expect(player.getByRole('slider', { name: 'Громкость' })).toBeVisible();
+  await checkpoint(shot, 'chat-audio-volume-open');
+  // The mini-player shows the speed chip and the same speaker; the slider opens below it.
+  await win.mouse.move(0, 0);
+  await feedTo(win, 'top');
+  await expect(mini).toBeVisible();
+  await mini.getByTestId('audio-volume').hover();
+  await expect(mini.getByRole('slider', { name: 'Громкость' })).toBeVisible();
+  await checkpoint(shot, 'chat-audio-mini-controls');
 });
 
 // Video: the first frame as the poster with a play button and the duration; plays in place with
