@@ -5,30 +5,62 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 )
 
-// TestChatGPTRedirect (CBF-326): ChatGPT's stable connector callback is registrable by exact
-// match only; no other path or the bare host of chatgpt.com is.
-func TestChatGPTRedirect(t *testing.T) {
-	s := New(Config{RedirectURIs: []string{
-		"https://claude.ai/api/mcp/auth_callback",
-		"https://claude.com/api/mcp/auth_callback",
-		"https://chatgpt.com/connector_platform_oauth_redirect",
-	}})
+// TestAnyHTTPSRedirect (CBF-326, ADR-0196): registration takes any http or https URI with a host,
+// ChatGPT's stable and per-connector callbacks included, and still refuses credentials, fragments
+// and other schemes. The authorize/token step stays exact: another
+// path, query or port on the same host does not match a registered URI.
+func TestAnyHTTPSRedirect(t *testing.T) {
 	for raw, want := range map[string]bool{
 		"https://chatgpt.com/connector_platform_oauth_redirect":      true,
-		"https://chatgpt.com/connector_platform_oauth_redirect/":     false,
-		"https://chatgpt.com/connector_platform_oauth_redirect?x=1":  false,
-		"https://chatgpt.com/connector/oauth/abc":                    false,
-		"https://chatgpt.com/":                                       false,
-		"https://chatgpt.com":                                        false,
-		"https://evil.chatgpt.com/connector_platform_oauth_redirect": false,
+		"https://chatgpt.com/connector/oauth/abc123":                 true,
+		"https://claude.ai/api/mcp/auth_callback":                    true,
+		"https://mcp-client.example.org:8443/cb?x=1":                 true,
+		"https://chatgpt.com":                                        true,
 		"http://chatgpt.com/connector_platform_oauth_redirect":       false,
-		"https://chatgpt.com:8443/connector_platform_oauth_redirect": false,
+		"http://example.com/cb":                                      false,
+		"http://localhost.evil.com/cb":                               false,
+		"http://127.0.0.1.evil.com/cb":                               false,
+		"https://user@chatgpt.com/cb":                                false,
+		"https://user:pw@chatgpt.com/cb":                             false,
+		"https://chatgpt.com/cb#frag":                                false,
+		"https://chatgpt.com/cb#":                                    false,
+		"https:chatgpt.com/cb":                                       false,
+		"https:///cb":                                                false,
+		"https://:443/cb":                                            false,
+		"chatgpt.com/cb":                                             false,
+		"//chatgpt.com/cb":                                           false,
+		"chatgpt://oauth/cb":                                         false,
+		"javascript:alert(1)":                                        false,
+		"data:text/html,x":                                           false,
+		"ftp://chatgpt.com/cb":                                       false,
+		"https://chatgpt.com/" + strings.Repeat("a", maxRedirectLen): false,
 	} {
-		if _, ok := s.redirectKind(raw); ok != want {
+		if _, ok := redirectKind(raw); ok != want {
 			t.Errorf("redirectKind(%q) = %v, want %v", raw, ok, want)
+		}
+	}
+	for _, raw := range []string{"http://localhost:1234/cb", "http://127.0.0.1:1234/cb", "http://[::1]:1234/cb"} {
+		if loop, ok := redirectKind(raw); !ok || !loop {
+			t.Errorf("redirectKind(%q) = %v,%v, want loopback", raw, loop, ok)
+		}
+	}
+	reg := []string{"https://chatgpt.com/connector/oauth/abc123"}
+	for raw, want := range map[string]bool{
+		"https://chatgpt.com/connector/oauth/abc123":            true,
+		"https://chatgpt.com/connector/oauth/other":             false,
+		"https://chatgpt.com/connector/oauth/abc123/":           false,
+		"https://chatgpt.com/connector/oauth/abc123?x=1":        false,
+		"https://chatgpt.com:8443/connector/oauth/abc123":       false,
+		"https://evil.chatgpt.com/connector/oauth/abc123":       false,
+		"http://chatgpt.com/connector/oauth/abc123":             false,
+		"https://chatgpt.com/connector_platform_oauth_redirect": false,
+	} {
+		if got := redirectMatches(reg, raw); got != want {
+			t.Errorf("redirectMatches(%q) = %v, want %v", raw, got, want)
 		}
 	}
 }

@@ -21,20 +21,25 @@ var loopbackHosts = []string{"localhost", "127.0.0.1", "::1"}
 // maxRedirectLen caps one redirect URI.
 const maxRedirectLen = 512
 
-// redirectKind checks a redirect URI: loopback http (any port and path), or exactly one of the
-// allowed https URIs (MCP_OAUTH_REDIRECT_URIS; by default the claude.ai, claude.com and ChatGPT
-// connector callbacks) — never a whole https host, whose other paths the
-// code could leak through. No fragment, no credentials. ok=false: refused.
-func (s *Service) redirectKind(raw string) (loopback, ok bool) {
+// redirectKind checks a redirect URI at registration: loopback http (any port and path, RFC 8252
+// §7.3), or any absolute https URI with a host (ADR-0196: MCP clients live on arbitrary domains, so
+// there is no allowlist; the consent page shows the destination host). No fragment, no
+// credentials, nothing else (plain http off loopback, custom schemes, javascript:, data:).
+// ok=false: refused. Afterwards /authorize and /token accept only an exact registered URI
+// (redirectMatches).
+func redirectKind(raw string) (loopback, ok bool) {
+	if len(raw) > maxRedirectLen {
+		return false, false
+	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Fragment != "" || u.User != nil || u.Opaque != "" || u.Host == "" || len(raw) > maxRedirectLen {
+	if err != nil || u.Fragment != "" || strings.Contains(raw, "#") || u.User != nil || u.Opaque != "" || u.Hostname() == "" {
 		return false, false
 	}
 	switch u.Scheme {
 	case "http":
 		return true, slices.Contains(loopbackHosts, strings.ToLower(u.Hostname()))
 	case "https":
-		return false, slices.Contains(s.c.RedirectURIs, raw)
+		return false, true
 	}
 	return false, false
 }
@@ -83,8 +88,8 @@ func (s *Service) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, u := range in.RedirectURIs {
-		if _, ok := s.redirectKind(u); !ok {
-			oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", "redirect_uris must be http://localhost, http://127.0.0.1 or http://[::1] (any port), or an allowed https callback")
+		if _, ok := redirectKind(u); !ok {
+			oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", "redirect_uris must be http://localhost, http://127.0.0.1 or http://[::1] (any port), or an https URI with a host, without a fragment or credentials")
 			return
 		}
 	}

@@ -51,9 +51,6 @@ type Config struct {
 	// Origins are the web app's origins (config.AllowedOrigins: PUBLIC_APP_URL first). The issuer
 	// and the resource are the origin the request came to, the first one otherwise.
 	Origins []string
-	// RedirectURIs are the exact https redirect URIs a client may register besides loopback
-	// (MCP_OAUTH_REDIRECT_URIS: the callbacks of the claude.ai / claude.com / ChatGPT web connectors).
-	RedirectURIs []string
 	// Per-IP limits (an IPv6 address counts by its /64); nil = none.
 	RegisterLimit, AuthorizeLimit, TokenLimit *redisx.RateLimiter
 	// Now is the clock (tests); nil = time.Now.
