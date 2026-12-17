@@ -4091,6 +4091,28 @@ class MockImpl {
       sendMsg(c.res, 200, PushCapabilitiesResponseSchema, { providers: [{ provider: PushProvider.WEB, environment: 'production', appId: 'web-0123456789abcdef', publicKey: MOCK_VAPID_PUBLIC_KEY }] });
     });
 
+    // MCP OAuth consent (ADR-0158, ADR-0196): any handle binds to a fixed request of a non-loopback
+    // https client with a long self-chosen name and a long host (visual `mcp-connect-consent`).
+    this.route('POST', '/api/mcp/oauth/requests/:id/bind', (c) => {
+      const { user } = this.auth(c);
+      send(
+        c.res,
+        200,
+        JSON.stringify({
+          clientName: 'Очень длинное название MCP-клиента, которое он выбрал себе сам — Connector Platform',
+          redirectUri: 'https://connector-platform.some-long-subdomain.example.com/connector/oauth/abc123',
+          loopback: false,
+          displayName: user.user.displayName,
+          email: user.email,
+          // A minute before the visual clock (harness NOW); never expires within a run.
+          createdAt: '2026-01-15T10:29:00.000Z',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+          csrfToken: 'calab_mx_visual',
+        }),
+        'application/json',
+      );
+    });
+
     this.route('GET', '/api/me/sessions', (c) => {
       const { user, sessionId } = this.auth(c);
       const sessions = (s().sessions.get(user.user.id) ?? [])

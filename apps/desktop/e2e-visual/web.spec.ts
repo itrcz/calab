@@ -604,6 +604,7 @@ test('canvas-public', async ({ page }) => {
  * Settings → Уведомления on the web (ADR-0173, CBF-202): the server announces Web Push (the mock's
  * push-capabilities carries a VAPID key), so «Уведомления при закрытой вкладке» is in the
  * «Уведомления на компьютере» card, off by default. Dark and light 960 (`web-settings-notifications`).
+ * Then the MCP consent page `/mcp/connect` (web only, CBF-326): `mcp-connect-consent`.
  */
 test('web-settings-notifications', async ({ page }) => {
   expect(existsSync(join(DIST, 'index.html')), 'dist-web is missing: run `pnpm build:web` first').toBe(true);
@@ -629,6 +630,11 @@ test('web-settings-notifications', async ({ page }) => {
       await expect(toggle).toBeVisible();
       await expect(toggle).not.toBeChecked();
       await checkpoint({ page, theme, viewport }, 'web-settings-notifications');
+      // CBF-326 (ADR-0196): the MCP consent page (web only) of an https client on any domain: the
+      // destination host sits right under the self-chosen name; long name and host must wrap.
+      await page.goto(`${mock.url}/mcp/connect?visual-test#calab_mr_${'A'.repeat(43)}`);
+      await expect(page.getByTestId('mcp-connect-target')).toHaveText('Код вернётся на connector-platform.some-long-subdomain.example.com.');
+      await checkpoint({ page, theme, viewport }, 'mcp-connect-consent');
     }
   } finally {
     await mock?.close();
