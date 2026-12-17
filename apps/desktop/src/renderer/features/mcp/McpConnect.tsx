@@ -118,6 +118,10 @@ function BoundConnect({ handle, sessionId }: { handle: string; sessionId: string
         <Card title={consent.clientName}>
           <div className="flex flex-col gap-3 p-4">
             <p className="text-body text-muted">{t('mcpConnect.selfNamed')}</p>
+            {/* The name is the client's own; the destination is the real one (ADR-0196): right under it. */}
+            <p className="break-all text-body font-medium" data-testid="mcp-connect-target">
+              {target.local ? t('mcpConnect.toLocal', { port: target.where }) : t('mcpConnect.toHost', { host: target.where })}
+            </p>
             <p>{t('mcpConnect.what')}</p>
             <p className="text-body text-muted">{t('mcpConnect.mark')}</p>
             <p className="text-body text-muted" data-testid="mcp-connect-conversations">
@@ -126,9 +130,6 @@ function BoundConnect({ handle, sessionId }: { handle: string; sessionId: string
             <p className="text-body">
               {t('mcpConnect.account')}: <span className="font-medium">{consent.displayName}</span>
               {consent.email ? <span className="text-muted"> · {consent.email}</span> : null}
-            </p>
-            <p className="break-all text-body" data-testid="mcp-connect-target">
-              {target.local ? t('mcpConnect.toLocal', { port: target.where }) : t('mcpConnect.toHost', { host: target.where })}
             </p>
             <p className="text-body text-warn" data-testid="mcp-connect-warn">
               {t('mcpConnect.warn', {

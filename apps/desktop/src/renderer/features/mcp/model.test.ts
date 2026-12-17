@@ -28,6 +28,11 @@ describe('mcpReturnTarget', () => {
         loopback: false,
       }),
     ).toEqual({ local: false, where: 'claude.ai' });
+    // Any https host registers (ADR-0196): a lookalike IDN shows as punycode, a port stays visible.
+    expect(mcpReturnTarget({ redirectUri: 'https://аpple.com:8443/cb', loopback: false })).toEqual({
+      local: false,
+      where: 'xn--pple-43d.com:8443',
+    });
   });
 });
 

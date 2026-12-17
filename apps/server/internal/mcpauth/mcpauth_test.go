@@ -47,22 +47,20 @@ func TestShortAddress(t *testing.T) {
 }
 
 func TestRedirects(t *testing.T) {
-	s := New(Config{RedirectURIs: []string{"https://claude.ai/api/mcp/auth_callback"}})
 	for raw, want := range map[string]bool{
-		"http://127.0.0.1:33418/callback":             true,
-		"http://localhost/cb":                         true,
-		"http://[::1]:1/cb":                           true,
-		"https://claude.ai/api/mcp/auth_callback":     true,
-		"https://claude.ai/api/mcp/other":             false,
-		"https://claude.ai:444/api/mcp/auth_callback": false,
-		"http://claude.ai/cb":                         false,
-		"http://127.0.0.1.evil.example/cb":            false,
-		"http://user@127.0.0.1/cb":                    false,
-		"http://127.0.0.1/cb#x":                       false,
-		"cursor://cb":                                 false,
-		"":                                            false,
+		"http://127.0.0.1:33418/callback":         true,
+		"http://localhost/cb":                     true,
+		"http://[::1]:1/cb":                       true,
+		"https://claude.ai/api/mcp/auth_callback": true,
+		"https://claude.ai/api/mcp/other":         true, // any https URI (ADR-0196)
+		"http://claude.ai/cb":                     false,
+		"http://127.0.0.1.evil.example/cb":        false,
+		"http://user@127.0.0.1/cb":                false,
+		"http://127.0.0.1/cb#x":                   false,
+		"cursor://cb":                             false,
+		"":                                        false,
 	} {
-		if _, ok := s.redirectKind(raw); ok != want {
+		if _, ok := redirectKind(raw); ok != want {
 			t.Errorf("redirectKind(%q) = %v, want %v", raw, ok, want)
 		}
 	}

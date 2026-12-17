@@ -130,7 +130,7 @@ func (s *Service) authorize(w http.ResponseWriter, r *http.Request) {
 	issuer, state := s.origin(r), f.Get("state")
 	fail := func(code, desc string) {
 		// The redirect URI is one the client registered (redirectMatches above): loopback or an
-		// exact allowed https callback, never a value taken from the request alone.
+		// exact registered https URI, never a value taken from the request alone.
 		http.Redirect(w, r, redirectWith(redirect, state, issuer, map[string]string{"error": code, "error_description": desc}), http.StatusFound) //nolint:gosec // G710: see above
 	}
 	switch {
@@ -302,7 +302,7 @@ func (s *Service) bind(w http.ResponseWriter, r *http.Request) {
 		if err := q.BindMCPRequest(ctx, sqlc.BindMCPRequestParams{ID: req.ID, UserID: &uid, BoundSession: &sid, CsrfHash: hash(csrf)}); err != nil {
 			return err
 		}
-		loop, _ := s.redirectKind(req.RedirectUri)
+		loop, _ := redirectKind(req.RedirectUri)
 		email := ""
 		if u.Email != nil {
 			email = *u.Email
