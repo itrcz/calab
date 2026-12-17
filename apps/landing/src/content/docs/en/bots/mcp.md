@@ -35,7 +35,7 @@ The agent works **as you**: the author of tasks and comments, the assignee, `me`
 
 - The token of an MCP connection works only on `/mcp` and `/api/mcp`: plain REST, the gateway and the app's session refresh refuse it (`403 MCP_TOKEN`).
 - Only a personal account with a password can connect; a workspace with enforced SSO does not admit such a connection.
-- The client registers itself (RFC 7591); the code goes back to `http://localhost` / `127.0.0.1` / `[::1]` (any port) or to the web connectors' callbacks `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, `https://chatgpt.com/connector_platform_oauth_redirect` (the exact list is `MCP_OAUTH_REDIRECT_URIS`).
+- The client registers itself (RFC 7591); the code goes back to `http://localhost` / `127.0.0.1` / `[::1]` (any port) or to any `https` address the client registered (for example `https://claude.ai/api/mcp/auth_callback` or ChatGPT's `https://chatgpt.com/connector_platform_oauth_redirect`); afterwards only the exact registered address is accepted. The consent page shows where the code goes: check that domain before allowing.
 - Metadata for clients: `/.well-known/oauth-protected-resource/mcp` (for `/mcp`), `/.well-known/oauth-protected-resource/api/mcp` (for `/api/mcp`) and `/.well-known/oauth-authorization-server`; the endpoint's `401` carries `WWW-Authenticate` pointing to the metadata of the address used. An authorization code is exchanged only for the address (`resource`) it was issued for; the token works on both.
 - `https://app.calab.io/mcp` opened in a browser leads to Settings → MCP.
 

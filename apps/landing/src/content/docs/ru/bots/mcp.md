@@ -35,7 +35,7 @@ order: 21
 
 - Токен MCP-подключения действует только на `/mcp` и `/api/mcp`: обычный REST, gateway и обновление сессии приложения его не принимают (`403 MCP_TOKEN`).
 - Подключать можно только из личного аккаунта с паролем; пространство с обязательным SSO такое подключение не пускает.
-- Клиент регистрируется сам (RFC 7591); возврат кода — на `http://localhost` / `127.0.0.1` / `[::1]` (любой порт) или на callback веб-коннекторов `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, `https://chatgpt.com/connector_platform_oauth_redirect` (точный список — `MCP_OAUTH_REDIRECT_URIS`).
+- Клиент регистрируется сам (RFC 7591); возврат кода — на `http://localhost` / `127.0.0.1` / `[::1]` (любой порт) или на любой `https`-адрес, который клиент зарегистрировал (например, `https://claude.ai/api/mcp/auth_callback` или у ChatGPT `https://chatgpt.com/connector_platform_oauth_redirect`); дальше принимается только точно этот адрес. Экран согласия показывает, куда вернётся код, — проверьте домен, прежде чем разрешать.
 - Метаданные для клиентов: `/.well-known/oauth-protected-resource/mcp` (для `/mcp`), `/.well-known/oauth-protected-resource/api/mcp` (для `/api/mcp`) и `/.well-known/oauth-authorization-server`; ответ `401` эндпоинта содержит `WWW-Authenticate` со ссылкой на метаданные своего адреса. Код авторизации обменивается только для того адреса (`resource`), для которого выдан; токен годен на обоих.
 - Открытый в браузере `https://app.calab.io/mcp` ведёт на «Настройки → MCP».
 

@@ -35,12 +35,10 @@ ADR-0156 OAuth MCP был записан в «Что не делаем». Пер
    - Caddy отдаёт эти два `/.well-known/...` пути API, а не SPA.
 2. **Регистрация** (`POST /api/mcp/oauth/register`, RFC 7591): только публичные клиенты
    (`token_endpoint_auth_method: none`), до 10 redirect URI до 512 символов: loopback
-   `http://localhost`, `http://127.0.0.1`, `http://[::1]` с любым портом и путём, или **ровно** один
-   из `https://`-адресов `MCP_OAUTH_REDIRECT_URIS` (по умолчанию callback веб-коннекторов
-   `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback` и стабильный
-   callback ChatGPT `https://chatgpt.com/connector_platform_oauth_redirect`, который он использует для
-   серверов с RFC 9207 `iss`; CBF-326) — не весь
-   хост: другой путь на нём мог бы унести код. Имя клиента — до 100 символов, без управляющих,
+   `http://localhost`, `http://127.0.0.1`, `http://[::1]` с любым портом и путём, или ~~ровно один
+   из `https://`-адресов `MCP_OAUTH_REDIRECT_URIS`~~ — **заменено ADR-0196**: любой абсолютный `https`
+   URI с хостом, без userinfo и фрагмента; `MCP_OAUTH_REDIRECT_URIS` удалена. На `/authorize` и
+   `/token` по-прежнему только точный зарегистрированный адрес. Имя клиента — до 100 символов, без управляющих,
    bidi- и невидимых символов; на согласии показывается как названное самим клиентом. Лимиты по
    адресу (IPv6 — по /64, Valkey): регистрация 10 сразу и 10 в час, authorize 30 в минуту, token и
    revoke 60 в минуту; тела token/revoke до 8 КиБ. Клиент без выданных сессий удаляется через сутки.
