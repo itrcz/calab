@@ -1269,13 +1269,29 @@ svg.lucide {
   background: var(--reveal-tint);
   box-shadow: var(--reveal-ring);
 }
-/* The description's block with the reader's mention a jump landed on (CBF-322): the same tint,
-   spread 4 px past the text with the ring outside it — the text itself does not move. */
+/* The description's block with the reader's mention a jump landed on (CBF-322): the same tint and
+   ring as .row-highlight, drawn by a layer behind the text a little past its box (the text neither
+   moves nor touches the ring). The mention chip drops its own tint there: stacked on the
+   highlight's it took the accent text under 4.5:1 (axe color-contrast). */
 .wiki-prose .row-highlight {
-  border-radius: 4px;
-  box-shadow:
-    0 0 0 4px var(--reveal-tint),
-    0 0 0 5.5px var(--color-accent);
+  position: relative;
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+}
+.wiki-prose .row-highlight::before {
+  content: '';
+  position: absolute;
+  inset: -2px -6px;
+  z-index: -1;
+  border-radius: var(--radius-row);
+  background: var(--reveal-tint);
+  box-shadow: var(--reveal-ring);
+  pointer-events: none;
+}
+.wiki-prose .row-highlight .wiki-mention,
+.wiki-prose .wiki-mention.row-highlight {
+  background: none;
 }
 /* «Показать комнату» / the jump to my voice room: the room's block (header + participants) gets an
    accent ring and tint that hold, then fade (runs once, ≤ 1.8 s). */
