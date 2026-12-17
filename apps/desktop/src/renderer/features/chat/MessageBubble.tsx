@@ -1151,6 +1151,9 @@ function ImageTile({ f, files, roomId, single, boxW, boxH }: { f: FileMeta; file
   const [gone, setGone] = useState(false);
   const onGone = useCallback(() => setGone(true), []);
   const aspect = f.width && f.height ? `${f.width} / ${f.height}` : undefined;
+  // A picture narrower than the bubble's minimum (a thin strip, a tiny icon): the tile spans the
+  // bubble and the picture keeps its own size, centred on the tint (CBF-325).
+  const well = single && !!f.width && !!f.height && boxW < IMAGE_BUBBLE_MIN;
   return (
     <button
       type="button"
@@ -1166,8 +1169,8 @@ function ImageTile({ f, files, roomId, single, boxW, boxH }: { f: FileMeta; file
       }}
       {...dragOutAttrs(f)}
       {...dragOutHandlers}
-      className="block overflow-hidden bg-[color-mix(in_srgb,var(--bubble-accent)_10%,transparent)] focus-visible:outline-offset-[-2px]"
-      style={single ? { aspectRatio: aspect ?? '4 / 3', maxHeight: IMAGE_MAX_H, width: `min(100%, ${boxW}px)` } : { aspectRatio: '1 / 1' }}
+      className={cx('block overflow-hidden bg-[color-mix(in_srgb,var(--bubble-accent)_10%,transparent)] focus-visible:outline-offset-[-2px]', well && 'flex justify-center')}
+      style={single ? (well ? { width: '100%', height: Math.round((boxW * f.height) / f.width) } : { aspectRatio: aspect ?? '4 / 3', maxHeight: IMAGE_MAX_H, width: `min(100%, ${boxW}px)` }) : { aspectRatio: '1 / 1' }}
       data-testid="chat-image"
       data-state={gone ? 'file' : 'image'}
     >
@@ -1177,7 +1180,13 @@ function ImageTile({ f, files, roomId, single, boxW, boxH }: { f: FileMeta; file
           <span className="max-w-full truncate text-caption">{f.name}</span>
         </span>
       ) : (
-        <Thumb f={f} boxW={boxW} boxH={boxH} onGone={onGone} />
+        well ? (
+          <span className="block h-full" style={{ width: boxW }}>
+            <Thumb f={f} boxW={boxW} boxH={boxH} onGone={onGone} />
+          </span>
+        ) : (
+          <Thumb f={f} boxW={boxW} boxH={boxH} onGone={onGone} />
+        )
       )}
     </button>
   );

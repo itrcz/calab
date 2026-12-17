@@ -4356,14 +4356,6 @@ test('chat-lightbox', async ({ open, win, mock, shot }) => {
   await feedAtBottom(win);
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'chat-image-untyped');
-  // CBF-325: a thin strip with a caption does not squeeze the text: the message keeps its minimum width.
-  mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.vera, content: 'Узкая полоска и подпись к ней, которая должна читаться нормально', attachments: [IDS.files.thinStrip] });
-  const strip = win.getByRole('button', { name: 'Открыть изображение «strip.png»' });
-  await expect(strip).toBeVisible();
-  await expect.poll(() => strip.evaluate((el) => (el.closest('[data-focus-shape]') as HTMLElement).getBoundingClientRect().width)).toBeGreaterThanOrEqual(240);
-  await feedAtBottom(win);
-  await win.mouse.move(0, 0);
-  await checkpoint(shot, 'chat-image-thin-strip');
   await untyped.click();
   await expect(frame).toHaveAttribute('data-state', 'loaded');
   await expect(box.getByRole('heading', { name: 'image.png' })).toBeVisible();
@@ -4386,6 +4378,14 @@ test('chat-lightbox', async ({ open, win, mock, shot }) => {
   await expect(counter).toHaveText('1 / 3');
   await win.keyboard.press('Escape');
   await expect(box).toHaveCount(0);
+  // CBF-325: a thin strip with a caption does not squeeze the text: the message keeps its minimum width.
+  mock.injectMessage({ roomId: IDS.rooms.general, authorId: IDS.users.vera, content: 'Узкая полоска и подпись к ней, которая должна читаться нормально', attachments: [IDS.files.thinStrip] });
+  const strip = win.getByRole('button', { name: 'Открыть изображение «strip.png»' });
+  await expect(strip).toBeVisible();
+  await expect.poll(() => strip.evaluate((el) => (el.closest('[data-focus-shape]') as HTMLElement).getBoundingClientRect().width)).toBeGreaterThanOrEqual(240);
+  await feedAtBottom(win);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'chat-image-thin-strip');
 });
 
 // Code blocks (docs/09 #45, docs/08 «Код в сообщениях»): Вера's 420-line log collapsed at 400
