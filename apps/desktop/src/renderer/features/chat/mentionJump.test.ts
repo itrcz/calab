@@ -90,5 +90,6 @@ describe('historyJumpStep (a jump into «История»)', () => {
     expect(historyJumpStep(ids, '0193a', false, '0193d')).toBe('gone');
     expect(historyJumpStep(ids, '0193e5', true, '0193d')).toBe('gone');
     expect(historyJumpStep([], '0193a', false, '')).toBe('gone');
+    expect(historyJumpStep([], '0193a', true, '')).toBe('gone');
   });
 });

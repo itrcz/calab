@@ -77,7 +77,8 @@ export function taskMarkOf(scope: string | undefined, taskId: string, roomId: st
 export function historyJumpStep(ids: readonly string[], target: string, hasMore: boolean, cursor: string): 'found' | 'more' | 'gone' {
   if (!target) return 'gone';
   if (ids.includes(target)) return 'found';
-  if (!hasMore || (cursor !== '' && target >= cursor)) return 'gone';
+  // No cursor to page from (an empty page still claiming more): stop, or the first page reloads forever.
+  if (!hasMore || cursor === '' || target >= cursor) return 'gone';
   return 'more';
 }
 
