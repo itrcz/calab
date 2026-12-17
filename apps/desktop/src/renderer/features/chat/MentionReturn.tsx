@@ -16,9 +16,12 @@ import { returnDirection, type ReturnDir } from './mentionJump';
  * first (CBF-234). The pill sits where its arrow points: `up` / `down` place the wrapper
  * (pointer-events-none, centred) at the top / the foot of the feed — clear of what lies there (the
  * unread bar, the «вниз» button, the composer); a direction without a placement is not shown here
- * (a task's scroll puts each end in its own instance).
+ * (a task's scroll puts each end in its own instance). `attr`: the attribute that carries the
+ * target's id on its row — a message by default; a history entry (`data-activity-id`) or the
+ * user of a mention in a task description (`data-mention-user`, the first one), CBF-322 stage 2;
+ * `ordered`: the ids are time-ordered, so a row not rendered is placed by its id (not mentions).
  */
-export const MentionReturn = memo(function MentionReturn({ scope, root, newestFirst = false, up, down }: { scope: string; root: () => HTMLElement | null; newestFirst?: boolean; up?: string; down?: string }): ReactNode {
+export const MentionReturn = memo(function MentionReturn({ scope, root, newestFirst = false, up, down, attr = 'data-message-id', ordered = true }: { scope: string; root: () => HTMLElement | null; newestFirst?: boolean; up?: string; down?: string; attr?: string; ordered?: boolean }): ReactNode {
   const target = useChatView((s) => (s.mentionMark?.scope === scope ? s.mentionMark.messageId : ''));
   // Tagged with the mark it was measured for: a new mark starts hidden until the reader scrolls.
   const [seen, setSeen] = useState<{ target: string; dir: ReturnDir } | null>(null);
@@ -33,8 +36,8 @@ export const MentionReturn = memo(function MentionReturn({ scope, root, newestFi
     const measure = (): void => {
       frame = 0;
       const v = el.getBoundingClientRect();
-      const row = el.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(target)}"]`)?.getBoundingClientRect() ?? null;
-      const first = el.querySelector<HTMLElement>('[data-message-id]')?.dataset['messageId'] ?? '';
+      const row = el.querySelector<HTMLElement>(`[${attr}="${CSS.escape(target)}"]`)?.getBoundingClientRect() ?? null;
+      const first = (ordered && el.querySelector<HTMLElement>(`[${attr}]`)?.getAttribute(attr)) || '';
       setSeen({ target, dir: returnDirection(row, v, target, first, newestFirst) });
     };
     const onScroll = (): void => {
@@ -47,7 +50,7 @@ export const MentionReturn = memo(function MentionReturn({ scope, root, newestFi
       // The same message marked again later starts hidden too.
       setSeen(null);
     };
-  }, [target, root, newestFirst]);
+  }, [target, root, newestFirst, attr, ordered]);
 
   const dir = seen && seen.target === target ? seen.dir : null;
   const place = dir === 'up' ? up : dir === 'down' ? down : undefined;

@@ -390,6 +390,11 @@ function keyFromName(name: string, taken: Set<string>): string {
 }
 
 /** The domain of boards; one instance per mock server (reset with the state). */
+/** The user ids `@<uuid>` of a description (the markdown-lite mention form). */
+function mentionIds(md: string): string[] {
+  return [...md.matchAll(/@([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/gi)].map((m) => (m[1] ?? '').toLowerCase());
+}
+
 export class BoardsMock {
   readonly boards = new Map<string, BoardRec>();
   readonly tasks = new Map<string, TaskRec>();
@@ -595,18 +600,18 @@ export class BoardsMock {
     return (u) => this.perms(rec.board, u) !== 0n;
   }
 
-  private emitTask(t: TaskRec, kind: 'taskCreate' | 'taskUpdate', notice?: { kind: TaskNoticeKind; actor: string; to: Set<string>; messageId?: string }): void {
+  private emitTask(t: TaskRec, kind: 'taskCreate' | 'taskUpdate', notice?: { kind: TaskNoticeKind; actor: string; to: Set<string>; messageId?: string; activityId?: string }): void {
     const b = this.boards.get(t.task.boardId);
     if (!b) return;
     const sees = this.viewers(b);
     const ids = new Map<string, string>();
     if (kind === 'taskUpdate' && notice) {
-      for (const u of notice.to) if (sees(u)) ids.set(u, this.logNotice(u, t, { kind: notice.kind, actorId: notice.actor, messageId: notice.messageId ?? '' }));
+      for (const u of notice.to) if (sees(u)) ids.set(u, this.logNotice(u, t, { kind: notice.kind, actorId: notice.actor, messageId: notice.messageId ?? '', activityId: notice.activityId ?? '' }));
     }
     this.host.fanout((u) => {
       if (!sees(u)) return null;
       if (kind === 'taskCreate') return { event: { case: 'taskCreate', value: { task: this.taskOut(t, u, true) } } };
-      const n = notice && notice.to.has(u) ? { kind: notice.kind, actorId: notice.actor, messageId: notice.messageId ?? '', id: ids.get(u) ?? '' } : undefined;
+      const n = notice && notice.to.has(u) ? { kind: notice.kind, actorId: notice.actor, messageId: notice.messageId ?? '', activityId: notice.activityId ?? '', id: ids.get(u) ?? '' } : undefined;
       return { event: { case: 'taskUpdate', value: { task: this.taskOut(t, u, true), ...(n ? { notice: n } : {}) } } };
     });
   }
@@ -1990,10 +1995,15 @@ export class BoardsMock {
       if (title !== task.title) this.resetVotes(t, userId);
       task.title = title;
     }
+    // New @mentions of the description: subscribed and notified, MENTIONED without a comment (CBF-322).
+    let mentioned = new Set<string>();
     if (req.description !== undefined && req.description !== task.description) {
       log.push(['description', {}, {}]);
       this.resetVotes(t, userId);
+      const was = new Set(mentionIds(task.description));
+      mentioned = new Set(mentionIds(req.description).filter((u) => !was.has(u) && u !== userId));
       task.description = req.description.slice(0, 20000);
+      for (const u of mentioned) if (!t.subscribers.has(u)) t.subscribers.set(u, false);
     }
     if (req.setAttachments) {
       const files = (f: readonly FileMeta[]): JsonObject => ({ file_ids: f.map((x) => x.id), files: f.map((x) => ({ file_id: x.id, name: x.name, size: Number(x.size), mime: x.mime })) });
@@ -2081,8 +2091,17 @@ export class BoardsMock {
       }
     }
     task.updatedAt = this.host.tick();
-    for (const [kind, bf, af] of log) this.journal(t, userId, kind, bf, af);
-    this.emitTask(t, 'taskUpdate', notice ? { ...notice, actor: userId } : undefined);
+    // A status notice names its history entry (CBF-322: «Упоминания» opens «История» on it).
+    let statusEntry = '';
+    for (const [kind, bf, af] of log) {
+      const a = this.journal(t, userId, kind, bf, af);
+      if (kind === 'status') statusEntry = a.id;
+    }
+    this.emitTask(t, 'taskUpdate', notice ? { ...notice, actor: userId, ...(notice.kind === TaskNoticeKind.STATUS ? { activityId: statusEntry } : {}) } : undefined);
+    if (mentioned.size) {
+      for (const u of mentioned) t.unread.add(u);
+      this.emitTask(t, 'taskUpdate', { kind: TaskNoticeKind.MENTIONED, actor: userId, to: mentioned });
+    }
     return t;
   }
 

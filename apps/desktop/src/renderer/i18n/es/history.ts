@@ -17,6 +17,8 @@ export const esHistory: DictShape<typeof ruHistory> = {
   'boards.hist.before': 'Antes',
   'boards.hist.after': 'Después',
   'boards.hist.noText': 'Sin texto',
+  'boards.hist.entryGone': 'Esta entrada del historial ya no está disponible',
+  'boards.mentionGone': 'La descripción de la tarea ya no te menciona',
   'boards.hist.removed': 'Quitada',
   'boards.act.created': 'creó la tarea',
   'boards.act.changed': 'cambió la tarea',

@@ -2,12 +2,15 @@ import { create } from '@bufbuild/protobuf';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { UnfurlResponseSchema, type TaskActivity } from '@calaba/protocol';
 import { ChevronDown, Cog, Paperclip } from 'lucide-react';
-import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ProfileTarget } from '../../components/ProfileTarget';
 import { Spinner, cx } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { describe, groupByDay, mergeHistory, type Chip, type FileSnap, type HistoryCtx, type HistoryDetail, type TaskRef } from '../../lib/boards/history';
 import { fmt } from '../../lib/format';
+import { isLatestJump, landJump, useChatView } from '../chat/chatView';
+import { historyJumpStep, historyScope } from '../chat/mentionJump';
+import { toast } from '../../stores/toasts';
 import { diffText, type DiffOp } from '../../lib/textDiff';
 import { auxOpenProps, taskPath } from '../../lib/newTab';
 import { ensureRules } from '../../services/automations';
@@ -29,6 +32,11 @@ interface Page {
 
 const LOADING: Page = { items: [], cursor: '', hasMore: false, loading: true };
 
+/** The next page appended; a failed one ends the paging (a jump waiting on it reports the entry gone). */
+function appendPage(now: Page, p: Awaited<ReturnType<typeof loadHistory>>): Page {
+  return p ? { items: [...now.items, ...p.items], cursor: p.cursor, hasMore: p.hasMore, loading: false } : { ...now, hasMore: false, loading: false };
+}
+
 /**
  * «История» of the task panel (ADR-0091 §2): the journal as a timeline, newest first, grouped by
  * day; a rail on the left, the actor (avatar 20, BOT, or the automation rule), the action sentence
@@ -36,6 +44,9 @@ const LOADING: Page = { items: [], cursor: '', hasMore: false, loading: true };
  * a click. Pages of 100 with «Показать ещё»; live TASK_ACTIVITY rows (and ADR-0081 merges) come
  * from the boards store. Props are primitives and rows are memo, keyed by entry: a task update,
  * a message or a voice / presence event re-renders nothing here.
+ *
+ * A jump into its scope (historyScope: a status / assignee notice of «Упоминания», CBF-322) pages
+ * to the entry, centres and highlights it like a comment's jump, or says the entry is gone.
  */
 export const TaskHistory = memo(function TaskHistory({ taskId, workspaceId, boardId }: { taskId: string; workspaceId: string; boardId: string }): ReactNode {
   const live = useBoards((s) => s.activity[taskId]);
@@ -52,16 +63,47 @@ export const TaskHistory = memo(function TaskHistory({ taskId, workspaceId, boar
   const more = (): void => {
     if (page.loading || !page.hasMore) return;
     setPage({ ...page, loading: true });
-    void loadHistory(taskId, page.cursor).then((p) =>
-      setPage((now) => (p ? { items: [...now.items, ...p.items], cursor: p.cursor, hasMore: p.hasMore, loading: false } : { ...now, loading: false })),
-    );
+    void loadHistory(taskId, page.cursor).then((p) => setPage((now) => appendPage(now, p)));
   };
   const list = useMemo(() => mergeHistory(page.items, live, gone), [page.items, live, gone]);
+  const root = useRef<HTMLDivElement>(null);
+  const jump = useChatView((s) => (s.jump?.roomId === historyScope(taskId) ? s.jump : null));
+  useEffect(() => {
+    if (!jump || page.loading) return;
+    const step = historyJumpStep(
+      list.map((a) => a.id),
+      jump.messageId,
+      page.hasMore,
+      page.cursor,
+    );
+    if (step === 'more') {
+      // The next page, without the button's spinner; a newer run (live rows, another jump) drops this one.
+      let alive = true;
+      void loadHistory(taskId, page.cursor).then((p) => alive && setPage((now) => appendPage(now, p)));
+      return () => {
+        alive = false;
+      };
+    }
+    useChatView.getState().clearJump();
+    if (step === 'gone') {
+      toast.info(t('boards.hist.entryGone'));
+      return;
+    }
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!isLatestJump(jump.seq)) return;
+        const el = root.current?.querySelector<HTMLElement>(`[data-activity-id="${CSS.escape(jump.messageId)}"]`);
+        if (!el) return;
+        el.scrollIntoView({ block: 'center' });
+        landJump(jump);
+      }),
+    );
+  }, [jump, list, page, taskId]);
   const groups = useMemo(() => groupByDay(list, (a) => (a.createdAt ? timestampMs(a.createdAt) : 0)), [list]);
   const locale = useLocale();
   const now = new Date();
   return (
-    <div className="flex flex-col" data-testid="task-history" data-locale={locale}>
+    <div ref={root} className="flex flex-col" data-testid="task-history" data-locale={locale}>
       {groups.map((g) => (
         <section key={g.day} className="flex flex-col" aria-label={fmt.dayLabel(new Date(g.at), now)} data-testid="history-day">
           <h4 className="px-5 pb-1 pt-2 text-caption font-medium text-muted">{fmt.dayLabel(new Date(g.at), now)}</h4>
@@ -129,8 +171,18 @@ const HistoryRow = memo(function HistoryRow({ a, workspaceId, boardId }: { a: Ta
   const at = new Date(e.at);
   const detail = hasDetail(e.detail) ? e.detail : null;
   const toggle = (): void => setOpen((v) => !v);
+  // The entry a jump landed on (CBF-322): the chat's highlight, held 1.8 s and faded.
+  const lit = useChatView((s) => s.highlight === a.id);
   return (
-    <li className="relative flex flex-col" data-history-row data-testid="history-row" data-kind={a.kind} data-rule={rule || undefined} data-open={open || undefined}>
+    <li
+      className={cx('relative flex flex-col transition-[background-color,box-shadow] duration-[var(--motion-fast)]', lit && 'row-highlight')}
+      data-history-row
+      data-activity-id={a.id}
+      data-testid="history-row"
+      data-kind={a.kind}
+      data-rule={rule || undefined}
+      data-open={open || undefined}
+    >
       <div className="flex items-start gap-2 py-1 pl-[34px] pr-3">
         <span className="absolute left-[20px] top-[11px] size-[7px] rounded-full bg-[var(--color-label-tertiary)] ring-2 ring-[var(--color-bg)]" aria-hidden />
         {rule ? (

@@ -1269,6 +1269,14 @@ svg.lucide {
   background: var(--reveal-tint);
   box-shadow: var(--reveal-ring);
 }
+/* The description's block with the reader's mention a jump landed on (CBF-322): the same tint,
+   spread 4 px past the text with the ring outside it — the text itself does not move. */
+.wiki-prose .row-highlight {
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 4px var(--reveal-tint),
+    0 0 0 5.5px var(--color-accent);
+}
 /* «Показать комнату» / the jump to my voice room: the room's block (header + participants) gets an
    accent ring and tint that hold, then fade (runs once, ≤ 1.8 s). */
 @keyframes calaba-reveal {

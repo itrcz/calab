@@ -17,6 +17,8 @@ export const deHistory: DictShape<typeof ruHistory> = {
   'boards.hist.before': 'Vorher',
   'boards.hist.after': 'Nachher',
   'boards.hist.noText': 'Kein Text',
+  'boards.hist.entryGone': 'Dieser Verlaufseintrag ist nicht mehr verfügbar',
+  'boards.mentionGone': 'Die Aufgabenbeschreibung erwähnt Sie nicht mehr',
   'boards.hist.removed': 'Entfernt',
   'boards.act.created': 'hat die Aufgabe erstellt',
   'boards.act.changed': 'die Aufgabe geändert',

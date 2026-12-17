@@ -23,7 +23,7 @@ vi.mock('../lib/mobile', () => ({ isMobileNow: () => false }));
 const toasts = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), fail: vi.fn() }));
 vi.mock('../stores/toasts', () => ({ toast: toasts }));
 
-const { openMessage, openTaskComment } = await import('./searchNav');
+const { openMessage, openTaskComment, openTaskDescription, openTaskHistory } = await import('./searchNav');
 const { isLatestJump, useChatView } = await import('../features/chat/chatView');
 const { useRooms } = await import('../stores/rooms');
 const { useBoards } = await import('../stores/boards');
@@ -95,5 +95,27 @@ describe('openTaskComment', () => {
     expect(toasts.info).toHaveBeenCalled();
     expect(boards.openTaskAnywhere).not.toHaveBeenCalled();
     expect(useChatView.getState().jump).toBeNull();
+  });
+});
+
+describe('openTaskHistory / openTaskDescription (CBF-322 stage 2)', () => {
+  it('the task opens and its history / description scope takes a mention jump', async () => {
+    useBoards.setState({ tasks: { t: task } });
+    await openTaskHistory('t', 'a1', useChatView.getState().cancelJumps());
+    expect(boards.openTaskAnywhere).toHaveBeenCalledWith(task);
+    expect(useChatView.getState().jump).toMatchObject({ roomId: 'hist:t', messageId: 'a1', mention: true });
+    await openTaskDescription('t', 'me', useChatView.getState().cancelJumps());
+    expect(useChatView.getState().jump).toMatchObject({ roomId: 'desc:t', messageId: 'me', mention: true });
+  });
+
+  it('a later click wins over a task still loading', async () => {
+    let resolve: (t: Task) => void = () => undefined;
+    boards.loadTask.mockReturnValue(new Promise<Task>((r) => (resolve = r)));
+    const pending = openTaskHistory('t', 'a1', useChatView.getState().cancelJumps());
+    openMessage('r', 'm9', '', { mention: true });
+    resolve(task);
+    await pending;
+    expect(boards.openTaskAnywhere).not.toHaveBeenCalled();
+    expect(useChatView.getState().jump?.roomId).toBe('r');
   });
 });

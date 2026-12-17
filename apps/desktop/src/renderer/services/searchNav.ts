@@ -1,7 +1,8 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { RoomType, type SearchFileRef, type SearchHit, type SearchTranscriptRef } from '@calaba/protocol';
+import { RoomType, type SearchFileRef, type SearchHit, type SearchTranscriptRef, type Task } from '@calaba/protocol';
 import { t } from '../i18n';
 import { isLatestJump, useChatView } from '../features/chat/chatView';
+import { descriptionScope, historyScope } from '../features/chat/mentionJump';
 import { useBoards } from '../stores/boards';
 import { HOME } from '../stores/dms';
 import { useRooms } from '../stores/rooms';
@@ -143,6 +144,28 @@ async function openTaskTab(taskId: string): Promise<void> {
  * takes the jump. `seq` (cancelJumps): a task still loading when another jump was asked is dropped.
  */
 export async function openTaskComment(taskId: string, messageId: string, seq: number, mention = false): Promise<void> {
+  await openTaskAt(taskId, seq, (task) => (task.roomId ? task.roomId : null), messageId, mention);
+}
+
+/**
+ * A task's history entry from the mentions list (a status / assignee notice, CBF-322): the task
+ * opens on «История» (features/boards/TaskHistory.tsx pages to the entry, or reports it gone —
+ * `activityId` "" included).
+ */
+export async function openTaskHistory(taskId: string, activityId: string, seq: number): Promise<void> {
+  await openTaskAt(taskId, seq, (task) => historyScope(task.id), activityId, true);
+}
+
+/**
+ * A mention of `userId` in a task's description (CBF-322): the task opens and its description
+ * (DescriptionEditor in features/boards/TaskPanel.tsx) shows the first mention of the user.
+ */
+export async function openTaskDescription(taskId: string, userId: string, seq: number): Promise<void> {
+  await openTaskAt(taskId, seq, (task) => descriptionScope(task.id), userId, true);
+}
+
+/** Loads the task if needed, opens it and asks the jump in its `scope` — unless a later jump was asked meanwhile. */
+async function openTaskAt(taskId: string, seq: number, scope: (task: Task) => string | null, target: string, mention: boolean): Promise<void> {
   const task = useBoards.getState().tasks[taskId] ?? (await loadTask(taskId));
   if (!isLatestJump(seq)) return;
   if (!task) {
@@ -150,7 +173,8 @@ export async function openTaskComment(taskId: string, messageId: string, seq: nu
     return;
   }
   openTaskAnywhere(task);
-  if (task.roomId) useChatView.getState().requestJump(task.roomId, messageId, { mention });
+  const s = scope(task);
+  if (s) useChatView.getState().requestJump(s, target, { mention });
 }
 
 function isImage(mime: string): boolean {

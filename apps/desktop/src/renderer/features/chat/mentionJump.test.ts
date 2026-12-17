@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../../stores/messages';
-import { jumpOpenIndex, jumpTargetGone, mentionTop, returnDirection } from './mentionJump';
+import { descriptionScope, historyJumpStep, historyScope, jumpOpenIndex, jumpTargetGone, mentionTop, returnDirection, taskMarkOf } from './mentionJump';
 
 const row = (id: string, deleted = false): ChatMessage => ({ key: id, status: 'sent', msg: { id, deleted } }) as unknown as ChatMessage;
 const view = { top: 100, bottom: 700 };
@@ -61,5 +61,34 @@ describe('mentionTop («К упоминанию ↑» clears the top strips)', (
     expect(mentionTop(true, false, false)).toContain('top-[5.75rem]');
     expect(mentionTop(true, true, false)).toContain('top-[7.75rem]');
     expect(mentionTop(false, true, true)).toBe('top-[6.5rem]');
+  });
+});
+
+describe('task jump scopes (CBF-322 stage 2)', () => {
+  it('the mark names the task feed it belongs to; another task, another room or none: no pill', () => {
+    expect(taskMarkOf('room1', 't', 'room1')).toBe('comments');
+    expect(taskMarkOf(historyScope('t'), 't', 'room1')).toBe('history');
+    expect(taskMarkOf(descriptionScope('t'), 't', 'room1')).toBe('description');
+    expect(taskMarkOf(historyScope('t2'), 't', 'room1')).toBe('');
+    expect(taskMarkOf('room2', 't', 'room1')).toBe('');
+    expect(taskMarkOf(undefined, 't', 'room1')).toBe('');
+    // No room yet: an empty scope never reads as the comments.
+    expect(taskMarkOf('', 't', '')).toBe('');
+  });
+});
+
+describe('historyJumpStep (a jump into «История»)', () => {
+  const ids = ['0193f', '0193e', '0193d'];
+  it('a listed entry is found', () => {
+    expect(historyJumpStep(ids, '0193e', true, '0193d')).toBe('found');
+  });
+  it('an older entry with pages left: load the next page', () => {
+    expect(historyJumpStep(ids, '0193a', true, '0193d')).toBe('more');
+  });
+  it('gone: nothing asked for, no pages left, or the loaded pages already reach below it', () => {
+    expect(historyJumpStep(ids, '', true, '0193d')).toBe('gone');
+    expect(historyJumpStep(ids, '0193a', false, '0193d')).toBe('gone');
+    expect(historyJumpStep(ids, '0193e5', true, '0193d')).toBe('gone');
+    expect(historyJumpStep([], '0193a', false, '')).toBe('gone');
   });
 });

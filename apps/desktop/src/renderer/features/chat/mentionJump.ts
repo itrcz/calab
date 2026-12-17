@@ -49,6 +49,38 @@ export function returnDirection(row: Span | null, view: Span, target: string, fi
   return older ? 'up' : 'down';
 }
 
+/**
+ * Jump scopes inside a task beyond its comments (CBF-322 stage 2): «История» (the target is a
+ * history entry id) and the description (the target is the user whose mention to show). The
+ * comments keep the task room's id as their scope.
+ */
+export const historyScope = (taskId: string): string => `hist:${taskId}`;
+export const descriptionScope = (taskId: string): string => `desc:${taskId}`;
+
+/** What a task's «К упоминанию» follows: the mark's scope as one of the task's feeds, '' — none of them. */
+export type TaskMark = 'comments' | 'history' | 'description' | '';
+
+export function taskMarkOf(scope: string | undefined, taskId: string, roomId: string): TaskMark {
+  if (!scope) return '';
+  if (roomId && scope === roomId) return 'comments';
+  if (scope === historyScope(taskId)) return 'history';
+  if (scope === descriptionScope(taskId)) return 'description';
+  return '';
+}
+
+/**
+ * A jump into «История», page by page (newest first, the server pages by id): 'found' — the
+ * entry is listed; 'more' — load the next page; 'gone' — no such entry (none asked for, no more
+ * pages, or the pages loaded already reach below it: ids are time-ordered uuidv7, `cursor` is
+ * the last id the server scanned).
+ */
+export function historyJumpStep(ids: readonly string[], target: string, hasMore: boolean, cursor: string): 'found' | 'more' | 'gone' {
+  if (!target) return 'gone';
+  if (ids.includes(target)) return 'found';
+  if (!hasMore || (cursor !== '' && target >= cursor)) return 'gone';
+  return 'more';
+}
+
 /** The top of «К упоминанию ↑»: below the mini-player, the unread bar (over a stream: its inset bar) and the floating date. */
 export function mentionTop(mini: boolean, banner: boolean, covered: boolean): string {
   if (covered && banner) return 'top-[6.5rem]';

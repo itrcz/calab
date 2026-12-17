@@ -16,7 +16,7 @@ const boards = vi.hoisted(() => ({ markTaskReadById: vi.fn(), applyTasksRead: vi
 const toasts = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn(), fail: vi.fn() }));
 vi.mock('../lib/api/endpoints', () => ({ api: { me: api, messages: messagesApi } }));
 vi.mock('./boards', () => boards);
-const nav = vi.hoisted(() => ({ openMessage: vi.fn(), openTaskComment: vi.fn() }));
+const nav = vi.hoisted(() => ({ openMessage: vi.fn(), openTaskComment: vi.fn(), openTaskHistory: vi.fn(), openTaskDescription: vi.fn() }));
 vi.mock('./searchNav', () => nav);
 vi.mock('../stores/toasts', () => ({ toast: toasts }));
 vi.mock('../lib/log', () => ({ log: { warn: () => undefined } }));
@@ -221,18 +221,27 @@ describe('thread mentions (ADR-0192 §6, CBF-258 S5→S4)', () => {
 });
 
 describe('task rows of the inbox (CBF-322)', () => {
-  const entry = (nid: string, kind: TaskNoticeKind, messageId = '') =>
-    create(TaskNoticeEntrySchema, { id: nid, taskId: 't', workspaceId: 'w', boardId: 'b', notice: { kind, messageId, actorId: 'u' } });
+  const entry = (nid: string, kind: TaskNoticeKind, messageId = '', activityId = '') =>
+    create(TaskNoticeEntrySchema, { id: nid, taskId: 't', workspaceId: 'w', boardId: 'b', notice: { kind, messageId, activityId, actorId: 'u' } });
+  const at = (g: Parameters<typeof noticeTarget>[0]) => {
+    const to = noticeTarget(g);
+    return to && [to.at, to.id];
+  };
 
   it('the newest notice of the row decides: a comment (or a mention in one) leads to that comment', () => {
-    expect(noticeTarget([entry(id(3), TaskNoticeKind.COMMENT, id(30)), entry(id(2), TaskNoticeKind.STATUS)])).toEqual({ taskId: 't', workspaceId: 'w', boardId: 'b', messageId: id(30) });
-    expect(noticeTarget([entry(id(4), TaskNoticeKind.MENTIONED, id(40))])?.messageId).toBe(id(40));
+    expect(noticeTarget([entry(id(3), TaskNoticeKind.COMMENT, id(30)), entry(id(2), TaskNoticeKind.STATUS)])).toEqual({ taskId: 't', workspaceId: 'w', boardId: 'b', at: 'comment', id: id(30) });
+    expect(at([entry(id(4), TaskNoticeKind.MENTIONED, id(40))])).toEqual(['comment', id(40)]);
   });
 
-  it('a status / assignee event or a mention in the description opens the task only (stage 2)', () => {
-    expect(noticeTarget([entry(id(5), TaskNoticeKind.STATUS), entry(id(4), TaskNoticeKind.COMMENT, id(40))])?.messageId).toBe('');
-    expect(noticeTarget([entry(id(6), TaskNoticeKind.MENTIONED)])?.messageId).toBe('');
-    expect(noticeTarget([entry(id(7), TaskNoticeKind.ASSIGNED)])?.messageId).toBe('');
+  it('a status / assignee event leads to its history entry, a mention without a comment to the description (stage 2)', () => {
+    expect(at([entry(id(5), TaskNoticeKind.STATUS, '', id(50)), entry(id(4), TaskNoticeKind.COMMENT, id(40))])).toEqual(['history', id(50)]);
+    expect(at([entry(id(7), TaskNoticeKind.ASSIGNED, '', id(70))])).toEqual(['history', id(70)]);
+    expect(at([entry(id(8), TaskNoticeKind.UNASSIGNED, '', id(80))])).toEqual(['history', id(80)]);
+    // No entry kept (a change undone, an older server): still «История», reported gone there.
+    expect(at([entry(id(9), TaskNoticeKind.STATUS)])).toEqual(['history', '']);
+    expect(at([entry(id(6), TaskNoticeKind.MENTIONED)])).toEqual(['description', '']);
+    // The rest open the task.
+    expect(at([entry(id(10), TaskNoticeKind.DUE_CHANGED)])).toEqual([null, '']);
     expect(noticeTarget([])).toBeNull();
   });
 
@@ -248,8 +257,20 @@ describe('task rows of the inbox (CBF-322)', () => {
     expect([taskId, messageId, mention]).toEqual(['t', id(30), true]);
     expect(isLatestJump(seq as number)).toBe(true);
     expect(boards.openTaskAnywhere).not.toHaveBeenCalled();
-    openInboxNotice([entry(id(5), TaskNoticeKind.STATUS)]);
+    openInboxNotice([entry(id(11), TaskNoticeKind.DUE_CHANGED)]);
     expect(boards.openTaskAnywhere).toHaveBeenLastCalledWith({ id: 't', workspaceId: 'w', boardId: 'b' });
     expect(nav.openTaskComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('a status row opens «История» at its entry, a description mention at the mention of me (stage 2)', () => {
+    boards.openTaskAnywhere.mockClear();
+    openInboxNotice([entry(id(5), TaskNoticeKind.STATUS, '', id(50))]);
+    const [taskId, activityId, seq] = (nav.openTaskHistory.mock.calls.at(-1) ?? []) as unknown[];
+    expect([taskId, activityId]).toEqual(['t', id(50)]);
+    expect(isLatestJump(seq as number)).toBe(true);
+    useSession.setState({ me: { user: { id: 'me' } } as never });
+    openInboxNotice([entry(id(6), TaskNoticeKind.MENTIONED)]);
+    expect(nav.openTaskDescription.mock.calls.at(-1)?.slice(0, 2)).toEqual(['t', 'me']);
+    expect(boards.openTaskAnywhere).not.toHaveBeenCalled();
   });
 });

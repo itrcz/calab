@@ -13,7 +13,7 @@ import { api } from '../lib/api/endpoints';
 import { log } from '../lib/log';
 import { useInbox } from '../stores/inbox';
 import { useSession } from '../stores/session';
-import { openMessage, openTaskComment } from './searchNav';
+import { openMessage, openTaskComment, openTaskDescription, openTaskHistory } from './searchNav';
 import { useChatView } from '../features/chat/chatView';
 import { idAfter, useRooms, workspaceNotify, workspaceTaskLevel } from '../stores/rooms';
 import { applyTasksRead, markTaskReadById, openTaskAnywhere } from './boards';
@@ -93,37 +93,49 @@ export function openInboxMention(m: Pick<Message, 'id' | 'roomId' | 'threadRootI
   openMessage(m.roomId, m.id, '', { mention: true });
 }
 
-/** Where a task row of the inbox leads (CBF-322): its newest notice's comment, else the task. */
-export type NoticeTarget = { taskId: string; workspaceId: string; boardId: string; messageId: string };
+/**
+ * Where a task row of the inbox leads (CBF-322): a comment (`id` its message), a history entry
+ * (`id` the entry, "" when the server kept none) or the description (a mention there); `at` null —
+ * the task itself.
+ */
+export type NoticeTarget = { taskId: string; workspaceId: string; boardId: string; at: 'comment' | 'history' | 'description' | null; id: string };
+
+/** Notices about a change the history keeps an entry of (the server fills `activityId` for them). */
+const HISTORY_KINDS: ReadonlySet<TaskNoticeKind> = new Set([TaskNoticeKind.STATUS, TaskNoticeKind.ASSIGNED, TaskNoticeKind.UNASSIGNED]);
 
 /**
  * A task's row lists its notices newest first (ADR-0176): the click shows the newest one. A
- * comment or a mention in a comment carries the comment's message id; the others (a status, an
- * assignee, a mention in the description…) open the task only — `messageId` "" (stage 2 of
- * CBF-322 would point at the history record, `notice.activityId`).
+ * comment or a mention in a comment carries the comment's message id; a mention without one is in
+ * the description (the server sends MENTIONED only for those two); a status or assignee change
+ * leads to its history entry (`activityId`, also for any other notice that carries one). The
+ * rest (a due date, a rule…) open the task.
  */
 export function noticeTarget(group: readonly TaskNoticeEntry[]): NoticeTarget | null {
   const e = group[0];
   if (!e) return null;
   const n = e.notice;
-  const messageId = n && (n.kind === TaskNoticeKind.COMMENT || n.kind === TaskNoticeKind.MENTIONED) ? n.messageId : '';
-  return { taskId: e.taskId, workspaceId: e.workspaceId, boardId: e.boardId, messageId };
+  const to = { taskId: e.taskId, workspaceId: e.workspaceId, boardId: e.boardId };
+  if (n && (n.kind === TaskNoticeKind.COMMENT || n.kind === TaskNoticeKind.MENTIONED) && n.messageId) return { ...to, at: 'comment', id: n.messageId };
+  if (n?.kind === TaskNoticeKind.MENTIONED) return { ...to, at: 'description', id: '' };
+  if (n && (n.activityId || HISTORY_KINDS.has(n.kind))) return { ...to, at: 'history', id: n.activityId };
+  return { ...to, at: null, id: '' };
 }
 
 /**
- * Opens an inbox task row (not Ctrl/⌘ — that is a background tab): a comment's notice opens the
- * task on «Комментарии» at that comment, highlighted, with «К упоминанию» (CBF-322); any other
- * notice opens the task as before. Either way a jump still loading elsewhere is dropped.
+ * Opens an inbox task row (not Ctrl/⌘ — that is a background tab), CBF-322: a comment's notice
+ * opens the task on «Комментарии» at that comment, a status / assignee one on «История» at its
+ * entry, a mention in the description at the mention — highlighted, with «К упоминанию»; any
+ * other notice opens the task as before. Either way a jump still loading elsewhere is dropped.
  */
 export function openInboxNotice(group: readonly TaskNoticeEntry[]): void {
   const to = noticeTarget(group);
   if (!to) return;
   const seq = useChatView.getState().cancelJumps();
-  if (to.messageId) {
-    void openTaskComment(to.taskId, to.messageId, seq, true);
-    return;
-  }
-  openTaskAnywhere({ id: to.taskId, workspaceId: to.workspaceId, boardId: to.boardId });
+  const me = useSession.getState().me?.user?.id ?? '';
+  if (to.at === 'comment') void openTaskComment(to.taskId, to.id, seq, true);
+  else if (to.at === 'history') void openTaskHistory(to.taskId, to.id, seq);
+  else if (to.at === 'description' && me) void openTaskDescription(to.taskId, me, seq);
+  else openTaskAnywhere({ id: to.taskId, workspaceId: to.workspaceId, boardId: to.boardId });
 }
 
 export function markReadUpTo(roomId: string, messageId: string): void {

@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { fmt } from '../../lib/format';
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode, type RefObject } from 'react';
 import { ProfileTarget } from '../../components/ProfileTarget';
 import { Bar } from '../../components/Bar';
 import { PhoneBack } from '../../components/PhoneHeader';
@@ -43,7 +43,7 @@ import { addAssignee, draftsOf, removeAssignee, replaceAssignee, setLead, setNot
 import { thumbnailPath, uploadFile } from '../../lib/api/endpoints';
 import { loadOlder, markRead, openRoom, revealOlder, type OutgoingFile } from '../../services/chat';
 import { isLatestJump, landJump, useChatView } from '../chat/chatView';
-import { jumpTargetGone } from '../chat/mentionJump';
+import { descriptionScope, historyScope, jumpTargetGone, taskMarkOf } from '../chat/mentionJump';
 import { MentionReturn } from '../chat/MentionReturn';
 import { subscribeRooms } from '../../services/gateway';
 import {
@@ -204,7 +204,7 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
       <PanelHeader task={task} boardName={boardName} perms={perms} scoped={scoped} onClose={onClose} />
       <ArchivedBanner task={task} />
       <div ref={scroller} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" data-testid="task-scroll">
-        {room ? <TaskMentionReturn roomId={room.id} scroller={scrollerEl} at="top" /> : null}
+        <TaskMentionReturn taskId={task.id} roomId={room?.id ?? ''} scroller={scrollerEl} at="top" />
         {/* No dock under the scroller when the composer is on top: the list itself clears the phone's home indicator. */}
         <div className={cx('flex flex-col gap-5 px-5 pb-6 pt-4', composerOnTop && 'mobile:pb-[calc(1.5rem+var(--safe-bottom))]')}>
           <TitleEditor task={task} canEdit={canEdit} />
@@ -226,7 +226,7 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
           {on(BoardFeature.RELATIONS) ? <Relations task={task} ids={detail?.related ?? []} canEdit={canEdit} /> : null}
           {room ? <Activity task={task} room={room} toEnd={toEnd} commentsOff={!on(BoardFeature.COMMENTS)} composer={composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={!on(BoardFeature.COMMENTS)} className="" autoFocus={false} /> : undefined} /> : <div className="grid h-16 place-items-center"><Spinner /></div>}
         </div>
-        {room ? <TaskMentionReturn roomId={room.id} scroller={scrollerEl} at="bottom" /> : null}
+        <TaskMentionReturn taskId={task.id} roomId={room?.id ?? ''} scroller={scrollerEl} at="bottom" />
       </div>
       {room && !composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={!on(BoardFeature.COMMENTS)} /> : null}
     </>
@@ -617,8 +617,45 @@ const windowBlur = (): boolean => !document.hasFocus();
  * editor in place (RichDescription, owner 23.10) — saved on blur, ⌘↩ or «Готово», Esc cancels
  * (asks first when something changed). The editor is uncontrolled: typing never re-renders this.
  */
+/**
+ * A jump to the reader's mention in the description (a MENTIONED notice without a comment,
+ * CBF-322): the first mention of the user is centred and its block (paragraph, list item,
+ * heading, quote) lit with the reveal's tint and ring for the highlight's 1.8 s; no such mention
+ * any more (or the description is being edited): a toast, nothing lit. The block is lit through
+ * its class (the view's rows are plain DOM of DescriptionView, not re-rendered for it).
+ */
+function useDescriptionJump(taskId: string, view: RefObject<HTMLElement | null>): void {
+  const scope = descriptionScope(taskId);
+  const jump = useChatView((s) => (s.jump?.roomId === scope ? s.jump : null));
+  const block = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!jump) return;
+    useChatView.getState().clearJump();
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!isLatestJump(jump.seq)) return;
+        const chip = view.current?.querySelector<HTMLElement>(`[data-mention-user="${CSS.escape(jump.messageId)}"]`);
+        if (!chip) {
+          toast.info(t('boards.mentionGone'));
+          return;
+        }
+        block.current = chip.closest<HTMLElement>('p, li, h1, h2, h3, h4, h5, h6, blockquote') ?? chip;
+        chip.scrollIntoView({ block: 'center' });
+        landJump(jump);
+      }),
+    );
+  }, [jump, view]);
+  // The highlight's key is the mentioned user (the jump's target); only the view that landed has a block.
+  const lit = useChatView((s) => s.highlight !== null && s.highlight === myUserId());
+  useEffect(() => {
+    block.current?.classList.toggle('row-highlight', lit);
+  }, [lit]);
+}
+
 export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; canEdit: boolean; attachments: boolean }): ReactNode {
   const { guard, dialog } = useResetGuard(task);
+  const viewRef = useRef<HTMLDivElement>(null);
+  useDescriptionJump(task.id, viewRef);
   const [editing, setEditing] = useState(false);
   const [discard, setDiscard] = useState(false);
   const api = useRef<WikiEditorApi | null>(null);
@@ -718,6 +755,7 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
   const keys = useMemo(() => taskKeyRenderer(task.id, task.workspaceId, false), [task.id, task.workspaceId]);
   const view = (
     <div
+      ref={viewRef}
       role={canEdit && !editing ? 'button' : undefined}
       tabIndex={canEdit && !editing ? 0 : undefined}
       onClick={start}
@@ -1945,6 +1983,11 @@ export function Activity({ task, room, toEnd, commentsOff, aside, composer }: { 
       );
     });
   }, [jump, room.id]);
+  // A jump to a history entry (a status / assignee notice, CBF-322): «История», which takes it.
+  const historyJump = useChatView((s) => s.jump?.roomId === historyScope(task.id));
+  useEffect(() => {
+    if (historyJump && useBoardsUi.getState().activityTab !== 'history') useBoardsUi.getState().setActivityTab('history');
+  }, [historyJump]);
   const tabs = useMemo((): Array<{ value: ActivityTab; label: string }> => [
     { value: 'comments', label: t('boards.hist.comments') },
     { value: 'history', label: t('boards.hist.history') },
@@ -1976,18 +2019,25 @@ export function Activity({ task, room, toEnd, commentsOff, aside, composer }: { 
 }
 
 /**
- * «К упоминанию» over a task's comments (CBF-322), where its arrow points. Two instances per task
+ * «К упоминанию» in a task (CBF-322), where its arrow points: back to a comment, a history entry
+ * (stage 2: on «История», newest first) or the mention in the description. Two instances per task
  * scroll element, not inside the comments section: `at="top"` its first child (↑, sticky at the top
  * of the visible part), `at="bottom"` its last child (↓, sticky at the foot) — wherever the reader
- * scrolled, the description included. 0 px tall: the pill hangs from / rises from it.
+ * scrolled, the description included. 0 px tall: the pill hangs from / rises from it. Only the
+ * feed the mark belongs to is watched; a mark of the other tab's feed is dropped (its pill unmounts).
  */
-export function TaskMentionReturn({ roomId, scroller, at }: { roomId: string; scroller: () => HTMLElement | null; at: 'top' | 'bottom' }): ReactNode {
-  const comments = useBoardsUi((s) => s.activityTab === 'comments');
-  const newestFirst = useBoardsUi((s) => s.commentOrder === 'newest');
-  if (!comments) return null;
+export function TaskMentionReturn({ taskId, roomId, scroller, at }: { taskId: string; roomId: string; scroller: () => HTMLElement | null; at: 'top' | 'bottom' }): ReactNode {
+  const mark = useChatView((s) => taskMarkOf(s.mentionMark?.scope, taskId, roomId));
+  const tab = useBoardsUi((s) => s.activityTab);
+  const newestComments = useBoardsUi((s) => s.commentOrder === 'newest');
+  if (!mark || (mark === 'comments' && tab !== 'comments') || (mark === 'history' && tab !== 'history')) return null;
+  const scope = mark === 'comments' ? roomId : mark === 'history' ? historyScope(taskId) : descriptionScope(taskId);
+  const newestFirst = mark === 'history' || (mark === 'comments' && newestComments);
+  const attr = mark === 'history' ? 'data-activity-id' : mark === 'description' ? 'data-mention-user' : undefined;
+  const ordered = mark !== 'description';
   // Newest first, the phone has no dock under the scroll: the pill clears the home indicator.
-  if (at === 'top') return <MentionReturn scope={roomId} root={scroller} newestFirst={newestFirst} up="sticky top-3 h-0 items-start px-5" />;
-  return <MentionReturn scope={roomId} root={scroller} newestFirst={newestFirst} down={cx('sticky bottom-3 h-0 items-end px-5', newestFirst && 'mobile:bottom-[calc(0.75rem+var(--safe-bottom,0px))]')} />;
+  if (at === 'top') return <MentionReturn scope={scope} root={scroller} newestFirst={newestFirst} attr={attr} ordered={ordered} up="sticky top-3 h-0 items-start px-5" />;
+  return <MentionReturn scope={scope} root={scroller} newestFirst={newestFirst} attr={attr} ordered={ordered} down={cx('sticky bottom-3 h-0 items-end px-5', newestComments && tab === 'comments' && 'mobile:bottom-[calc(0.75rem+var(--safe-bottom,0px))]')} />;
 }
 
 /** «Комментарии»: the task room's messages with the chat's own rows (reactions, replies, edits). */

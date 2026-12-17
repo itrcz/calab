@@ -2200,6 +2200,33 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   await expect(comment).toContainText('сборку под Linux');
   await expect(comment).toBeInViewport();
   await checkpoint(shot, 'inbox-popover-jump-comment');
+
+  // Stage 2: Вера moves CAL-3 to another status — a STATUS notice naming its history entry. The
+  // row's newest event decides: the task switches to «История» at that entry, highlighted.
+  const cal3Board = [...mock.boards.boards.values()].find((r) => r.board.id === task.task.boardId);
+  const nextStatus = cal3Board?.board.statuses.find((s) => s.id !== task.task.statusId && s.name === 'Ревью');
+  if (!nextStatus) throw new Error('no «Ревью» status on CAL-3');
+  mock.boards.updateAs(IDS.users.vera, task.task.id, { statusId: nextStatus.id });
+  await win.getByTestId('titlebar').getByRole('button', { name: /^Упоминания/ }).click();
+  await pop.getByRole('listitem').filter({ hasText: 'CAL-3 · Эхо в звонке при включённых колонках' }).first().getByRole('button').first().click();
+  await expect(panel.getByTestId('task-activity')).toHaveAttribute('data-tab', 'history');
+  const entry = panel.locator('[data-testid="history-row"].row-highlight');
+  await expect(entry).toHaveAttribute('data-kind', 'status');
+  await expect(entry).toBeInViewport();
+  await checkpoint(shot, 'inbox-popover-jump-history');
+
+  // A mention in the description (MENTIONED without a comment): the description's paragraph with
+  // my mention is in view and lit; the tab stays where it was.
+  mock.boards.updateAs(IDS.users.vera, task.task.id, {
+    description: `Повторяется на Windows 11 с внешними колонками. Шаги в комментариях.\n\n@${IDS.users.anna} проверь, пожалуйста, на Mac со встроенными динамиками.`,
+  });
+  await win.getByTestId('titlebar').getByRole('button', { name: /^Упоминания/ }).click();
+  await pop.getByRole('listitem').filter({ hasText: 'CAL-3 · Эхо в звонке при включённых колонках' }).first().getByRole('button').first().click();
+  const fragment = panel.getByTestId('task-description').locator('.row-highlight');
+  await expect(fragment).toContainText('проверь, пожалуйста, на Mac');
+  await expect(fragment.locator(`[data-mention-user="${IDS.users.anna}"]`)).toHaveCount(1);
+  await expect(fragment).toBeInViewport();
+  await checkpoint(shot, 'inbox-popover-jump-description');
 });
 
 // Bug #146: a room with an unread @mention looks different from plain unread (the count badge), and the
