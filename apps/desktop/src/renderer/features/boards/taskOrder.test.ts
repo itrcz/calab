@@ -82,12 +82,17 @@ describe('task order of the board view (full-screen task ↑/↓)', () => {
 });
 
 describe('Esc in boards mode', () => {
-  const base = { inField: false, layer: false, taskOpen: false, fieldInTask: false, selected: false, focused: false };
+  const base = { inField: false, layer: false, taskOpen: false, fieldInTask: false, messagesSelected: false, selected: false, focused: false };
   it('a menu or dialog keeps it; a field of the task blurs first, then the task closes', () => {
     expect(escStep({ ...base, layer: true, taskOpen: true })).toBe('none');
     expect(escStep({ ...base, inField: true, taskOpen: true, fieldInTask: true })).toBe('blur');
     expect(escStep({ ...base, taskOpen: true })).toBe('closeTask');
     expect(escStep({ ...base, inField: true })).toBe('none');
+  });
+  it('the comments selection mode ends before the task closes', () => {
+    expect(escStep({ ...base, taskOpen: true, messagesSelected: true })).toBe('clearMessages');
+    expect(escStep({ ...base, layer: true, taskOpen: true, messagesSelected: true })).toBe('none');
+    expect(escStep({ ...base, inField: true, taskOpen: true, fieldInTask: true, messagesSelected: true })).toBe('blur');
   });
   it('without a task: selection, then focus, then the mode', () => {
     expect(escStep({ ...base, selected: true, focused: true })).toBe('clearSelection');

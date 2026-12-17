@@ -102,6 +102,15 @@ test('boards: kanban → create → drag → assignees → comment → filter �
   await expect(panel.getByTestId('history-row').first()).toHaveAttribute('data-kind', 'assignees');
   await panel.getByTestId('task-activity').getByRole('radio', { name: 'Комментарии' }).click();
   await expect(comment).toBeVisible();
+  // ⌘/Ctrl-click on a comment starts the selection mode (CBF-199): its bar replaces the composer,
+  // the first Esc ends the mode and the task stays open.
+  await comment.getByText('Проверил на Mac').click({ modifiers: ['ControlOrMeta'] });
+  await expect(panel.getByTestId('selection-bar')).toBeVisible();
+  await expect(composer).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(panel.getByTestId('selection-bar')).toBeHidden();
+  await expect(panel).toBeVisible();
+  await expect(composer).toBeVisible();
   // Esc closes the full-screen task: the board is back as it was.
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
