@@ -4303,15 +4303,18 @@ test('chat-audio-mini', async ({ open, win, mock, shot }) => {
   const sliderOnTop = async (): Promise<void> => {
     const slider = win.getByRole('slider', { name: 'Громкость' });
     await expect(slider).toBeVisible();
-    const box = await slider.boundingBox();
-    const vp = win.viewportSize();
-    expect(box && vp && box.x >= 0 && box.y >= 0 && box.x + box.width <= vp.width && box.y + box.height <= vp.height).toBeTruthy();
-    const onTop = await slider.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-      return !!top && (el === top || el.contains(top) || top.contains(el));
-    });
-    expect(onTop).toBe(true);
+    // Measured in the page (an Electron window has no emulated viewport) and polled: the popover animates in.
+    const probe = (): Promise<{ inside: boolean; onTop: boolean }> =>
+      slider.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return {
+          inside: r.width > 0 && r.x >= 0 && r.y >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight,
+          onTop: !!top && (el === top || el.contains(top) || top.contains(el)),
+        };
+      });
+    await expect.poll(async () => (await probe()).inside, { message: 'volume slider lies inside the window' }).toBe(true);
+    await expect.poll(async () => (await probe()).onTop, { message: 'volume slider is the element under its own centre (not clipped / covered)' }).toBe(true);
   };
   await player.getByTestId('audio-volume').hover();
   await sliderOnTop();
