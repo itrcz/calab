@@ -420,6 +420,7 @@
 Замерено в приложении (`apps/desktop`) на локальном стенде: два клиента на одной машине, livekit-server 1.13.7 `--dev`, API из `apps/server`.
 
 - **Гейт VAD/PTT и явный mute разведены.** Гейт и PTT переключают только `mediaStreamTrack.enabled`. Self-mute, deafen, модераторский mute и отсутствие SPEAK идут через LiveKit `track.mute()`. Правила закреплены в `lib/voiceLogic.ts`, есть unit-тесты. Причина: сервер берёт `VoiceState.muted` из mute трека микрофона (webhook `track_muted`), поэтому мьют по VAD давал бы при каждой паузе webhook и `VOICE_STATE_UPDATE` всем участникам.
+- **Mute — fail-closed** (CBF-327): явный mute сразу и синхронно ставит `mediaStreamTrack.enabled = false` (до и независимо от `track.mute()` LiveKit — даже при открытом гейте, зависшей операции или ждущем повторе), сошедшийся muted-трек держится выключенным. Любая запись `muted/deafened/serverMuted/canSpeak` в стор (не только `toggleMute`) переприменяет решение к опубликованному треку. При публикации `publishMic` ждёт отложенного «усыновления» трека LiveKit (`stopProcessor()` — тот же `trackChangeLock`), иначе его `enabled = !isMuted` открывал закрытый гейт/PTT на всё время публикации.
 - **Подписки.** `autoSubscribe: false`: микрофоны подписываются всегда, стрим (видео и его звук) — только когда его смотрят.
   - Плитка PiP 320×180 получает слой 640×360.
   - Развёрнутый стрим (элемент 732 px) — слой 1920×1080.

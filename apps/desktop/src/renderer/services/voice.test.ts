@@ -79,9 +79,18 @@ class FakeLocalAudioTrack {
   /** The next N mute/unmute calls never settle (a lock held across a dead link). */
   static hangOps = 0;
   static ops = 0;
+  /** LiveKit's constructor adopts the track later (setMediaStreamTrack under trackChangeLock). */
+  private adopted: Promise<void>;
   constructor(public mediaStreamTrack: FakeTrack) {
-    // LiveKit's constructor syncs `enabled` with its (unmuted) state.
-    mediaStreamTrack.enabled = true;
+    // As livekit-client 2.23: the adoption — and its `enabled = !isMuted` — runs in a later
+    // microtask, after whatever the caller writes right after `new` (CBF-327).
+    this.adopted = Promise.resolve().then(() => {
+      this.mediaStreamTrack.enabled = !this.isMuted;
+    });
+  }
+  /** No processor: only waits for trackChangeLock, i.e. the adoption above. */
+  stopProcessor(): Promise<void> {
+    return this.adopted;
   }
   private async op(): Promise<void> {
     FakeLocalAudioTrack.ops++;
@@ -1247,6 +1256,26 @@ describe('VoiceEngine', () => {
     voice.stopMicTest();
     await voice.leave();
     expect(pipe?.stop).toHaveBeenCalled();
+  });
+
+  it('leaving during the mic test while disconnect() hangs: the old room gets no live capture (CBF-327)', async () => {
+    await voice.startMicTest();
+    await voice.join('A', 'ws');
+    const pipe = pipelines[0];
+    FakeRoom.disconnectGate = new Promise<void>(() => undefined);
+    const leaving = voice.leave();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await leaving;
+    FakeRoom.disconnectGate = null;
+    await settle();
+    // The hung room may still hold a sender with this track: it is ended, not left live.
+    expect(pipe?.track.readyState).toBe('ended');
+    // The mic test goes on with a capture of its own, and the next call publishes that one.
+    expect(pipelines).toHaveLength(2);
+    expect(pipelines[1]?.track.readyState).toBe('live');
+    await voice.join('B', 'ws');
+    expect(FakeRoom.all[1]?.published[0]?.mediaStreamTrack).toBe(pipelines[1]?.track);
+    voice.stopMicTest();
   });
 
   it('an ended pipeline track is rebuilt instead of being published dead', async () => {
@@ -3626,6 +3655,83 @@ describe('mic state convergence on a flaky link (ADR-0134)', () => {
     await vi.advanceTimersByTimeAsync(120_000);
     expect(updateSelf.mock.calls.length).toBe(n);
     expect(useVoice.getState().micSyncLag).toBe(false);
+  });
+});
+
+describe('no audio while the UI says muted / off air (CBF-327)', () => {
+  /** 20 ms worklet frames loud enough to open the VAD gate. */
+  const speak = (): void => {
+    for (let i = 0; i < 3; i++) pipelines.at(-1)?.onReport?.({ rms: 0.5, vad: -1 });
+  };
+  const micTrack = (): FakeTrack | undefined => FakeRoom.all.at(-1)?.published[0]?.mediaStreamTrack;
+  beforeEach(() => {
+    usePrefs.getState().setPrefs({ micMode: 'voice' });
+  });
+
+  it('PTT key up: the capture stays silent through the whole publish, not only after it', async () => {
+    usePrefs.getState().setPrefs({ micMode: 'ptt', pttReleaseMs: 0, pttBinding: { kind: 'key', code: 66, label: 'F8', mode: 'hold' } });
+    let release: () => void = () => undefined;
+    const pending = new Promise<void>((r) => (release = r));
+    // The publish of this room's mic negotiates until released.
+    FakeRoom.onConnect = () => {
+      const room = FakeRoom.all.at(-1);
+      room?.localParticipant.publishTrack.mockImplementationOnce((t: FakeLocalAudioTrack) => {
+        room.published.push(t);
+        return pending;
+      });
+      return Promise.resolve();
+    };
+    const joining = voice.join('A', 'ws');
+    await vi.waitFor(() => expect(FakeRoom.all[0]?.published.length).toBe(1));
+    await settle();
+    // On the wire while publishTrack negotiates: must be silence, the key is up.
+    expect(micTrack()?.enabled).toBe(false);
+    release();
+    await joining;
+    await settle();
+    expect(micTrack()?.enabled).toBe(false);
+  });
+
+  it('a hung LiveKit mute with the gate open: the sender is silenced at once, not after the retry', async () => {
+    await voice.join('A', 'ws');
+    await settle();
+    speak();
+    expect(micTrack()?.enabled).toBe(true); // talking, on air
+    FakeLocalAudioTrack.hangOps = 1;
+    voice.toggleMute();
+    expect(useVoice.getState().muted).toBe(true);
+    expect(micTrack()?.enabled).toBe(false);
+    speak(); // still talking: the open gate must not put it back on air
+    expect(micTrack()?.enabled).toBe(false);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(FakeRoom.all[0]?.published[0]?.isMuted).toBe(true);
+    expect(micTrack()?.enabled).toBe(false);
+  });
+
+  it('a mute written to the store by any path reaches the published track', async () => {
+    await voice.join('A', 'ws');
+    await settle();
+    speak();
+    const track = FakeRoom.all[0]?.published[0];
+    expect(track?.isMuted).toBe(false);
+    // Not through toggleMute (a restored / server-stored choice, a moderator flag).
+    useVoice.setState({ muted: true });
+    expect(track?.mediaStreamTrack.enabled).toBe(false);
+    await settle();
+    expect(track?.isMuted).toBe(true);
+  });
+
+  it('a muted track re-enabled behind our back is switched off on the next apply', async () => {
+    await voice.join('A', 'ws');
+    voice.toggleMute();
+    await settle();
+    const track = FakeRoom.all[0]?.published[0];
+    expect(track?.isMuted).toBe(true);
+    speak(); // the gate opens while muted
+    if (track) track.mediaStreamTrack.enabled = true;
+    FakeRoom.all[0]?.emit('Reconnected');
+    await settle();
+    expect(track?.mediaStreamTrack.enabled).toBe(false);
   });
 });
 
