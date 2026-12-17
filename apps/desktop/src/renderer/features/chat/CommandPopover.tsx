@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { commandKey, type CommandOption } from '../../lib/botCommands';
+import { revealAboveTopComposer } from './MentionPopover';
 
 /**
  * Bot command hints above the composer field (ADR-0031 §6, docs/08 «Боты»): a row per command —
@@ -23,6 +24,7 @@ export function CommandPopover({
 }): ReactNode {
   return (
     <div
+      ref={revealAboveTopComposer}
       className="mat-popover dense anim-in absolute bottom-full left-0 z-[var(--z-popover)] mb-2 w-full max-w-[520px] overflow-hidden rounded-[var(--radius-card)]"
       data-testid="bot-command-popover"
     >

@@ -201,7 +201,8 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
       <PanelHeader task={task} boardName={boardName} perms={perms} scoped={scoped} onClose={onClose} />
       <ArchivedBanner task={task} />
       <div ref={scroller} className="scrollbar-thin min-h-0 flex-1 overflow-y-auto" data-testid="task-scroll">
-        <div className="flex flex-col gap-5 px-5 pb-6 pt-4">
+        {/* No dock under the scroller when the composer is on top: the list itself clears the phone's home indicator. */}
+        <div className={cx('flex flex-col gap-5 px-5 pb-6 pt-4', composerOnTop && 'mobile:pb-[calc(1.5rem+var(--safe-bottom))]')}>
           <TitleEditor task={task} canEdit={canEdit} />
           {task.parentId ? <SubtaskOfLine task={task} /> : null}
           <TaskDates id={task.id} />
