@@ -99,6 +99,10 @@ func (c *change) recordAs(ctx context.Context, q *sqlc.Queries, t taskRow, actor
 	if merged {
 		stored = first
 		if noOp(kind, first, a) { // back to where it was: no entry at all
+			// The notices about the merged entry have nothing to show any more (CBF-322).
+			if err := q.RelinkNoticeActivity(ctx, sqlc.RelinkNoticeActivityParams{TaskID: t.ID, FromID: replaced}); err != nil {
+				return err
+			}
 			c.journal = append(c.journal, journalEntry{task: t.ID, board: t.BoardID, replaced: replaced})
 			c.acts = append(c.acts, sqlc.TaskActivity{ID: replaced, TaskID: t.ID, BoardID: t.BoardID, ActorID: actor, Kind: kind,
 				Before: b, After: a, CreatedAt: time.Now(), ViaBotID: via, Via: channel})
@@ -111,6 +115,12 @@ func (c *change) recordAs(ctx context.Context, q *sqlc.Queries, t taskRow, actor
 	})
 	if err != nil {
 		return err
+	}
+	if merged {
+		// The notices about the merged entry follow it into the new one (CBF-322).
+		if err := q.RelinkNoticeActivity(ctx, sqlc.RelinkNoticeActivityParams{TaskID: t.ID, FromID: replaced, ToID: &row.ID}); err != nil {
+			return err
+		}
 	}
 	c.journal = append(c.journal, journalEntry{task: t.ID, board: t.BoardID, row: &row, replaced: replaced})
 	act := row
@@ -132,6 +142,7 @@ func (s *Service) publish(ctx context.Context, taskID uuid.UUID, c *change, crea
 		}
 	}
 	s.publishJournal(ctx, c.journal)
+	c.linkActivities(taskID)
 	s.sendNotices(ctx, taskID, c.notices)
 }
 
@@ -2220,6 +2231,7 @@ func (s *Service) setArchived(w http.ResponseWriter, r *http.Request, archived b
 		for _, id := range c.tasks {
 			s.publishTaskEvent(r.Context(), id, false)
 		}
+		c.linkActivities(t.ID)
 		s.sendNotices(r.Context(), t.ID, c.notices)
 	} else {
 		s.publish(r.Context(), t.ID, &c, true)

@@ -76,18 +76,20 @@ func (q *Queries) DismissTaskNotices(ctx context.Context, arg DismissTaskNotices
 }
 
 const insertTaskNotices = `-- name: InsertTaskNotices :exec
-INSERT INTO task_notice_log (id, user_id, task_id, kind, actor_id, message_id, text, rule_id, re_requested, due_on, days_left)
+INSERT INTO task_notice_log (id, user_id, task_id, kind, actor_id, message_id, text, rule_id, re_requested, due_on, days_left, activity_id)
 SELECT n.id, n.user_id, $1::uuid, n.kind,
        NULLIF(n.actor_id, '00000000-0000-0000-0000-000000000000'::uuid),
        NULLIF(n.message_id, '00000000-0000-0000-0000-000000000000'::uuid),
        n.text,
        NULLIF(n.rule_id, '00000000-0000-0000-0000-000000000000'::uuid),
-       n.re_requested, n.due_on, n.days_left
+       n.re_requested, n.due_on, n.days_left,
+       NULLIF(n.activity_id, '00000000-0000-0000-0000-000000000000'::uuid)
 FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::uuid[]) AS user_id,
              unnest($4::smallint[]) AS kind, unnest($5::uuid[]) AS actor_id,
              unnest($6::uuid[]) AS message_id, unnest($7::text[]) AS text,
              unnest($8::uuid[]) AS rule_id, unnest($9::boolean[]) AS re_requested,
-             unnest($10::text[]) AS due_on, unnest($11::integer[]) AS days_left) AS n
+             unnest($10::text[]) AS due_on, unnest($11::integer[]) AS days_left,
+             unnest($12::uuid[]) AS activity_id) AS n
 ON CONFLICT DO NOTHING
 `
 
@@ -103,6 +105,7 @@ type InsertTaskNoticesParams struct {
 	ReRequested []bool
 	DueOns      []string
 	DaysLeft    []int32
+	ActivityIds []uuid.UUID
 }
 
 // The notified users of one task change (ADR-0141), one statement for all of them: the arrays
@@ -120,16 +123,17 @@ func (q *Queries) InsertTaskNotices(ctx context.Context, arg InsertTaskNoticesPa
 		arg.ReRequested,
 		arg.DueOns,
 		arg.DaysLeft,
+		arg.ActivityIds,
 	)
 	return err
 }
 
 const listRecentTaskNoticeLog = `-- name: ListRecentTaskNoticeLog :many
-SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed,
+SELECT r.id, r.user_id, r.task_id, r.kind, r.actor_id, r.message_id, r.text, r.rule_id, r.re_requested, r.due_on, r.days_left, r.created_at, r.dismissed, r.activity_id,
        (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < r.created_at)))::boolean AS unread,
        s.opened_at AS opened_at
 FROM (
-    SELECT DISTINCT ON (l.task_id) l.id, l.user_id, l.task_id, l.kind, l.actor_id, l.message_id, l.text, l.rule_id, l.re_requested, l.due_on, l.days_left, l.created_at, l.dismissed
+    SELECT DISTINCT ON (l.task_id) l.id, l.user_id, l.task_id, l.kind, l.actor_id, l.message_id, l.text, l.rule_id, l.re_requested, l.due_on, l.days_left, l.created_at, l.dismissed, l.activity_id
     FROM task_notice_log l
     WHERE l.user_id = $1
     ORDER BY l.task_id, l.id DESC
@@ -164,6 +168,7 @@ type ListRecentTaskNoticeLogRow struct {
 	DaysLeft    int32
 	CreatedAt   time.Time
 	Dismissed   bool
+	ActivityID  *uuid.UUID
 	Unread      bool
 	OpenedAt    *time.Time
 }
@@ -201,6 +206,7 @@ func (q *Queries) ListRecentTaskNoticeLog(ctx context.Context, arg ListRecentTas
 			&i.DaysLeft,
 			&i.CreatedAt,
 			&i.Dismissed,
+			&i.ActivityID,
 			&i.Unread,
 			&i.OpenedAt,
 		); err != nil {
@@ -215,7 +221,7 @@ func (q *Queries) ListRecentTaskNoticeLog(ctx context.Context, arg ListRecentTas
 }
 
 const listTaskNoticeLog = `-- name: ListTaskNoticeLog :many
-SELECT l.id, l.user_id, l.task_id, l.kind, l.actor_id, l.message_id, l.text, l.rule_id, l.re_requested, l.due_on, l.days_left, l.created_at, l.dismissed,
+SELECT l.id, l.user_id, l.task_id, l.kind, l.actor_id, l.message_id, l.text, l.rule_id, l.re_requested, l.due_on, l.days_left, l.created_at, l.dismissed, l.activity_id,
        (s.notified_at IS NOT NULL AND (s.seen_at IS NULL OR (s.notified_at > s.seen_at AND s.seen_at < l.created_at)))::boolean AS unread
 FROM task_notice_log l
 LEFT JOIN task_subscribers s ON s.task_id = l.task_id AND s.user_id = l.user_id
@@ -270,6 +276,7 @@ func (q *Queries) ListTaskNoticeLog(ctx context.Context, arg ListTaskNoticeLogPa
 			&i.TaskNoticeLog.DaysLeft,
 			&i.TaskNoticeLog.CreatedAt,
 			&i.TaskNoticeLog.Dismissed,
+			&i.TaskNoticeLog.ActivityID,
 			&i.Unread,
 		); err != nil {
 			return nil, err
@@ -335,4 +342,22 @@ func (q *Queries) ReadInboxTasks(ctx context.Context, arg ReadInboxTasksParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const relinkNoticeActivity = `-- name: RelinkNoticeActivity :exec
+UPDATE task_notice_log SET activity_id = $1::uuid
+WHERE task_id = $2::uuid AND activity_id = $3::uuid
+`
+
+type RelinkNoticeActivityParams struct {
+	ToID   *uuid.UUID
+	TaskID uuid.UUID
+	FromID uuid.UUID
+}
+
+// CBF-322: a history entry merged into a newer one (ADR-0081) or dropped as a no-op: the
+// notices about it follow the newer entry (NULL: none). The task's rows only (the task index).
+func (q *Queries) RelinkNoticeActivity(ctx context.Context, arg RelinkNoticeActivityParams) error {
+	_, err := q.db.Exec(ctx, relinkNoticeActivity, arg.ToID, arg.TaskID, arg.FromID)
+	return err
 }

@@ -2319,6 +2319,7 @@ type TaskNoticeLog struct {
 	DaysLeft    int32
 	CreatedAt   time.Time
 	Dismissed   bool
+	ActivityID  *uuid.UUID
 }
 
 type TaskRelation struct {

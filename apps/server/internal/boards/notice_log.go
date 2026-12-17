@@ -43,6 +43,7 @@ func (s *Service) logNotices(ctx context.Context, taskID uuid.UUID, ns []notice,
 		p.ReRequested = append(p.ReRequested, n.reRequested)
 		p.DueOns = append(p.DueOns, n.dueOn)
 		p.DaysLeft = append(p.DaysLeft, n.daysLeft)
+		p.ActivityIds = append(p.ActivityIds, n.activity)
 	}
 	// The same commit admission as the task write that produced the notices: request-born
 	// notices are admitted for their actor; background notices (reminders) carry none.
@@ -235,7 +236,8 @@ func entryOf(l sqlc.TaskNoticeLog, t taskRow, unread bool) *v1.TaskNoticeEntry {
 // recentLog is the history row of a «Недавние» row.
 func recentLog(l sqlc.ListRecentTaskNoticeLogRow) sqlc.TaskNoticeLog {
 	return sqlc.TaskNoticeLog{ID: l.ID, UserID: l.UserID, TaskID: l.TaskID, Kind: l.Kind, ActorID: l.ActorID, MessageID: l.MessageID,
-		Text: l.Text, RuleID: l.RuleID, ReRequested: l.ReRequested, DueOn: l.DueOn, DaysLeft: l.DaysLeft, CreatedAt: l.CreatedAt, Dismissed: l.Dismissed}
+		Text: l.Text, RuleID: l.RuleID, ReRequested: l.ReRequested, DueOn: l.DueOn, DaysLeft: l.DaysLeft, CreatedAt: l.CreatedAt, Dismissed: l.Dismissed,
+		ActivityID: l.ActivityID}
 }
 
 // nameBoards fills the entries' board names, one query for the page.
@@ -332,5 +334,6 @@ func noticeOf(l sqlc.TaskNoticeLog) *v1.TaskNotice {
 	return &v1.TaskNotice{
 		Id: l.ID.String(), Kind: v1.TaskNoticeKind(l.Kind), ActorId: idp(l.ActorID), MessageId: idp(l.MessageID),
 		Text: l.Text, RuleId: idp(l.RuleID), ReRequested: l.ReRequested, DueOn: l.DueOn, DaysLeft: l.DaysLeft,
+		ActivityId: idp(l.ActivityID),
 	}
 }

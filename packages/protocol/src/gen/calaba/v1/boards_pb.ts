@@ -5659,6 +5659,9 @@ export type TaskNotice = Message<"calaba.v1.TaskNotice"> & {
   messageId: string;
 
   /**
+   * STATUS / ASSIGNED / UNASSIGNED (CBF-322): the task's history entry of the change (it follows
+   * a merge, ADR-0081); empty when none is kept (a change undone) or from an older server.
+   *
    * @generated from field: string activity_id = 4;
    */
   activityId: string;
