@@ -83,6 +83,27 @@ test('drag-select message text, copy it; a file drag keeps the selection', async
   await dragAcross(page, bubble(page, 'Дашборд:'), 'Дашборд:', 'Grafana');
   expect(await selection(page)).toBe('Дашборд: Grafana');
 
+  // CBF-324: «Копировать текст» puts rich text (a real link) and plain text without markup on the
+  // clipboard; pasted into the composer it comes back as the message's markdown.
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await app.evaluate(({ clipboard }) => clipboard.clear());
+  const dash = bubble(page, 'Дашборд:');
+  // On the word «Дашборд», not on the link (a link has a menu of its own).
+  await dash.locator('[data-message-text]').click({ button: 'right', position: { x: 8, y: 8 } });
+  await page.getByRole('menuitem', { name: 'Копировать текст' }).click();
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('Дашборд: Grafana — голос (https://grafana.calaba.test/d/voice)');
+  // Electron 44: the clipboard reads as items (types, getType), like the web's.
+  const html = await app.evaluate(async ({ clipboard }) => {
+    const [item] = await clipboard.read('text/html');
+    return item ? (await item.getType('text/html')).text() : '';
+  });
+  expect(html).toContain('<a href="https://grafana.calaba.test/d/voice">Grafana — голос</a>');
+  const field = page.getByTestId('composer').getByRole('textbox');
+  await field.click();
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(field).toHaveValue('Дашборд: [Grafana — голос](https://grafana.calaba.test/d/voice)');
+  await field.fill('');
+
   // Inside a code block.
   await dragAcross(page, bubble(page, 'Предлагаю так'), 'defer');
   expect(await selection(page)).toBe('defer');
@@ -124,6 +145,7 @@ test('drag-select message text, copy it; a file drag keeps the selection', async
   // …and a drag-select afterwards works as before.
   await dragAcross(page, morning, 'утро! Сегодня');
   expect(await selection(page)).toBe('утро! Сегодня');
+
 });
 
 test('drag-select a recording summary and a transcript remark; the drag does not seek', async () => {

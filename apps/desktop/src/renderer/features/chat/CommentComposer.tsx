@@ -274,9 +274,11 @@ export function CommentComposer({
           onPaste: (e) => {
             // A message copied in Calab pastes as its markdown: the formatting comes back (CBF-324).
             const md = pastedMarkdown(e.clipboardData);
-            if (md && md.length <= maxLength - text.length) {
+            const pasted = md ? fromWire(md, nameOf) : null;
+            if (pasted && pasted.text.length <= maxLength - text.length) {
               e.preventDefault();
-              insert(md);
+              insert(pasted.text);
+              setPicked((m) => new Map([...m, ...pasted.mentions]));
               return;
             }
             const table = htmlTableToMarkdown(e.clipboardData.getData('text/html'), maxLength - text.length);

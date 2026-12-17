@@ -101,7 +101,10 @@ export const CommentRow = memo(function CommentRow({ id, authorId, body, atMs, e
   const copy = (): void => {
     // A selection is copied as the reader sees it; the whole comment as rich and plain text (CBF-324).
     const sel = selectionWithin(id);
-    void (sel ? navigator.clipboard.writeText(sel) : copyMarkdown(body, (v) => mentionLabel(workspaceId, v))).then(() => toast.success(t('chat.copied')));
+    (sel ? navigator.clipboard.writeText(sel) : copyMarkdown(body, (v) => mentionLabel(workspaceId, v))).then(
+      () => toast.success(t('chat.copied')),
+      (e: unknown) => toast.fail(e),
+    );
   };
   return (
     <div className={rowLane(own, meta.first, true)} data-message-id={id} data-testid={testId} data-can-edit={canEdit || undefined} data-can-delete={canDelete || undefined}>

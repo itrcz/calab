@@ -1,10 +1,11 @@
 /**
  * «Копировать текст» of a message (CBF-324): the clipboard gets the message as other apps read it —
  * rich text (text/html: bold, italic, links, quotes, code, tables) for Notes, mail and documents,
- * and plain text without markup characters for everything else. The markdown source rides along in
+ * and plain text without markup characters for everything else; a spoiler stays masked (docs/08:
+ * never shown outside its message). The markdown source rides along in
  * the HTML (`data-calab-md`) and in memory, so a paste back into a Calab field keeps the formatting.
  */
-import { parseMarkdown, type MdNode } from './parse';
+import { parseMarkdown, SPOILER_MASK, type MdNode } from './parse';
 import { splitTables } from './table';
 
 /** How a mention reads in the copy (`v`: user id, '&' + role id, 'everyone', 'here'). */
@@ -49,9 +50,9 @@ function inlineHtml(nodes: MdNode[], mention: MentionText): string {
       case 'u':
         out += `<u>${inlineHtml(n.c, mention)}</u>`;
         break;
-      // The reader copies a message they see: a spoiler's text is copied as text.
+      // Outside its message a spoiler never shows its content (docs/08): the copy holds the mask.
       case 'spoiler':
-        out += inlineHtml(n.c, mention);
+        out += SPOILER_MASK;
         break;
       case 'quote':
         out += `<blockquote>${inlineHtml(n.c, mention)}</blockquote>`;
@@ -105,6 +106,9 @@ function inlinePlain(nodes: MdNode[], mention: MentionText): string {
       }
       case 'mention':
         out += mention(n.v);
+        break;
+      case 'spoiler':
+        out += SPOILER_MASK;
         break;
       default:
         out += childText(n.c, mention);

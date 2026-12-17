@@ -104,7 +104,10 @@ export function MessageMenu({
 
   // The selected fragment (as markdown) or the whole message, as rich and plain text (CBF-324).
   const copy = (): void => {
-    void copyMarkdown(fragment || m.content, (v) => mentionLabel(workspaceId, v)).then(() => toast.success(t('chat.copied')));
+    copyMarkdown(fragment || m.content, (v) => mentionLabel(workspaceId, v)).then(
+      () => toast.success(t('chat.copied')),
+      (e: unknown) => toast.fail(e),
+    );
   };
   const remove = async (): Promise<void> => {
     if (await confirmAction(t('chat.deleteTitle'), t('chat.deleteText'), t('common.delete'))) await deleteMessage(roomId, m.id, m.threadRootId);

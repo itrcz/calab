@@ -24,8 +24,8 @@ describe('copying a message (CBF-324)', () => {
 
   it('styles, code, spoiler and mentions', () => {
     const md = '*i* ~~s~~ ++u++ `a<b>` ||тайна|| @everyone';
-    expect(markdownToPlain(md, mention)).toBe('i s u a<b> тайна @everyone');
-    expect(body(markdownToHtml(md, mention))).toBe('<i>i</i> <s>s</s> <u>u</u> <code>a&lt;b&gt;</code> тайна @everyone');
+    expect(markdownToPlain(md, mention)).toBe('i s u a<b> ▒▒▒▒ @everyone');
+    expect(body(markdownToHtml(md, mention))).toBe('<i>i</i> <s>s</s> <u>u</u> <code>a&lt;b&gt;</code> ▒▒▒▒ @everyone');
   });
 
   it('code blocks and quotes sit on lines of their own, without empty lines around', () => {
