@@ -6871,27 +6871,53 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   // level, not inside it — and has no resting star in «Избранное» (its group's row keeps one).
   const deep = mock.boards.createBoard(IDS.workspaces.main, IDS.users.anna, { name: 'Квартальный план развития продукта и всей команды', key: 'QPL', emoji: '🗂️', isPrivate: false, description: '', template: BoardTemplate.SIMPLE });
   const deepRow = list.getByTestId('board-row').filter({ hasText: 'Квартальный план' });
-  await deepRow.hover();
-  await deepRow.getByTestId('board-fav-toggle').click();
+  const left = async (l: Locator): Promise<number> => (await l.boundingBox())?.x ?? NaN;
+  // A real hover at the row's centre (stepped, so Chromium sees the pointer enter the row).
+  const hoverRow = async (row: Locator): Promise<void> => {
+    const b = await row.boundingBox();
+    if (!b) throw new Error('hoverRow: no row');
+    await win.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 3 });
+  };
+  // A NON-favourite row in its home group, no count: at rest the long name runs to the row's inset
+  // (nothing reserved); on hover the star toggle and ⋯ appear over its faded end — no width changes.
+  await win.mouse.move(0, 0);
+  await expect(deepRow.getByTestId('board-fav-mark')).toHaveCount(0);
+  await expect(deepRow.getByTestId('board-row-trail')).toHaveCount(0);
+  const deepName = await deepRow.locator('.truncate').first().boundingBox();
+  await hoverRow(deepRow);
+  const deepToggle = deepRow.getByTestId('board-fav-toggle');
+  await expect(deepToggle).toHaveCSS('opacity', '1');
+  await expect(deepToggle).toHaveAttribute('aria-pressed', 'false');
+  expect((await deepRow.locator('.truncate').first().boundingBox())?.width).toBe(deepName?.width);
+  await checkpoint(shot, 'boards-sidebar-tree-row-hover', { keepPointer: true });
+  // The hover must last through the capture (a lost hover once saved a rest shot under a hover name).
+  await expect(deepToggle, 'still hovered after the screenshot').toHaveCSS('opacity', '1');
+  await deepToggle.click();
   const deepFav = list.getByTestId('board-fav-row').filter({ hasText: 'Квартальный план' });
   await expect(deepFav).toHaveAttribute('data-folder', '');
   await win.mouse.move(0, 0);
   await expect(deepRow.getByTestId('board-fav-mark')).toHaveCount(1);
   await expect(list.getByTestId('board-fav-row').getByTestId('board-fav-mark')).toHaveCount(0);
-  const left = async (l: Locator): Promise<number> => (await l.boundingBox())?.x ?? NaN;
   const slot = (row: Locator): Locator => row.locator('button > span').first();
   const rootX = await left(slot(deepFav));
   expect(await left(folder.getByTestId('board-folder-toggle').locator(':scope > span').first()), 'folder icon on the root inset').toBe(rootX);
   expect(await left(slot(inFolder.first())), 'a folder board one step in').toBe(rootX + 16);
   expect(await left(list.getByTestId('boards-fav-toggle').locator('span.truncate')), 'section label on the rows inset').toBe(rootX);
   await expect(list.getByTestId('boards-fav-section').getByTestId('board-folder-icon')).toHaveCount(0);
+  // No count and no resting star in «Избранное»: the name gets the row's width (wider than in its group, where the star rests).
+  expect((await deepFav.locator('.truncate').first().boundingBox())?.width ?? 0).toBeGreaterThan((await deepRow.locator('.truncate').first().boundingBox())?.width ?? Infinity);
   await checkpoint(shot, 'boards-sidebar-tree');
-  // Hover (or keyboard focus) brings the star toggle into the reserved cell: the long name keeps its width.
-  const deepName = await deepFav.locator('.truncate').first().boundingBox();
-  await deepFav.hover();
+  // In «Избранное» the hover toggle un-favourites: visible and pressed.
+  await hoverRow(deepFav);
   await expect(deepFav.getByTestId('board-fav-toggle')).toHaveCSS('opacity', '1');
-  expect((await deepFav.locator('.truncate').first().boundingBox())?.width).toBe(deepName?.width);
-  await checkpoint(shot, 'boards-sidebar-tree-fav-hover', { keepPointer: true });
+  await expect(deepFav.getByTestId('board-fav-toggle')).toHaveAttribute('aria-pressed', 'true');
+  // A favourite with a count in its home group: the count cell keeps its x on hover (visibility only).
+  const mktRow = list.getByTestId('board-row').filter({ hasText: 'Маркетинг' });
+  await win.mouse.move(0, 0);
+  const countX = await left(mktRow.getByTestId('board-row-trail'));
+  await hoverRow(mktRow);
+  await expect(mktRow.getByTestId('board-fav-toggle')).toHaveCSS('opacity', '1');
+  expect(await left(mktRow.getByTestId('board-row-trail')), 'count cell does not move on hover').toBe(countX);
   // A collapsed folder: its count in the trailing cell, the caret turned; the root board stays at its level.
   await folder.getByTestId('board-folder-toggle').click();
   await expect(folder).toHaveAttribute('data-collapsed', 'true');

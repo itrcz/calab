@@ -93,7 +93,7 @@ import { ProjectIcon } from './ProjectIcon';
 import { useFeatureOn } from './useBoardView';
 import { SavedRow, useSavedSearchesLoad } from './SavedSearches';
 import { MoreRow, SB, ShowSub, catKey, openCustomize, stepGroup, useSbCountedKeys, useSbHidden, useSbHiddenKeys, useSbOrder, useTopKeys, useUncategorizedLabel } from './SidebarMore';
-import { ACT, BOARD_ROW, DROP_INTO, ICON_SLOT, NESTED_ROW, NO_RING, REST, ROW_FOCUS, ROW_MORE, ROW_TRAIL, STAR_CELL, STAR_TOGGLE, TRAIL_CELL, TRAIL_COUNT } from './sidebarRow';
+import { ACT, BOARD_ROW, DROP_INTO, HOVER_FADE, ICON_SLOT, NESTED_ROW, NO_RING, REST, ROW_FOCUS, ROW_MORE, ROW_TRAIL, STAR_CELL, STAR_TOGGLE, TRAIL_CELL, TRAIL_COUNT } from './sidebarRow';
 import { useTaskSearch } from '../../stores/taskSearch';
 
 export { BOARD_ROW, ROW_TRAIL } from './sidebarRow';
@@ -1653,6 +1653,7 @@ const BoardRow = memo(function BoardRow({
     if (await confirmAction(t('boards.archiveBoardTitle', { name }), t('boards.archiveBoardText'), t('boards.archiveBoard'))) void removeBoard(id, false);
   };
   const muted = place === 'hidden';
+  const star = favorite && place !== 'fav';
   const items = (kit: MenuKit): ReactNode => {
     const { Item, Separator } = kit;
     return (
@@ -1721,6 +1722,7 @@ const BoardRow = memo(function BoardRow({
             aria-current={active ? 'page' : undefined}
             className={cx(
               'flex h-full min-w-0 flex-1 items-center gap-2 text-left text-list mobile:gap-3 mobile:text-list',
+              HOVER_FADE,
               active ? 'font-medium text-fg' : muted ? 'text-faint group-hover/board:text-fg' : 'text-muted group-hover/board:text-fg',
             )}
           >
@@ -1738,17 +1740,21 @@ const BoardRow = memo(function BoardRow({
                 </Tip>
               ) : null}
             </span>
-            <span className={ROW_TRAIL}>
-              {/* CBF-265: a small resting star marks a favourite in its group (the phone has no
-                hover, its star lives in the trail). CBF-335: not inside «Избранное» — every row there
-                is a favourite, the star said nothing and doubled the clutter; the empty cell stays
-                reserved (ROW_TRAIL), so the hover toggle still moves nothing. */}
-              {favorite && place !== 'fav' ? <StarRest /> : null}
-              {/* Unseen: a badge; otherwise just the total, grey text (docs/08); the ⋯ takes the cell on hover. */}
-              <span className={cx(TRAIL_CELL, REST, mine > 0 ? 'mobile:visible' : 'mobile:hidden')} title={mine > 0 ? t('boards.myOpen') : undefined}>
-                {mine > 0 ? fresh ? <CountBadge count={mine} tone="accent" /> : <span className={TRAIL_COUNT}>{mine > 99 ? '99+' : mine}</span> : null}
+            {/* CBF-335: only what is shown at rest is reserved — a row with no count and no resting
+              star gives its name the whole width; the hover controls fade the name's end (HOVER_FADE). */}
+            {star || mine > 0 ? (
+              <span className={ROW_TRAIL}>
+                {/* CBF-265: a small resting star marks a favourite in its group (the phone has no
+                  hover, its star lives in the trail). CBF-335: not inside «Избранное» — every row
+                  there is a favourite, the star said nothing and doubled the clutter. With the star
+                  the count cell stays reserved, so the star rests where the hover toggle appears. */}
+                {star ? <StarRest /> : null}
+                {/* Unseen: a badge; otherwise just the total, grey text (docs/08); the ⋯ takes the cell on hover. */}
+                <span className={cx(TRAIL_CELL, REST, mine > 0 ? 'mobile:visible' : 'mobile:hidden')} title={mine > 0 ? t('boards.myOpen') : undefined} data-testid="board-row-trail">
+                  {mine > 0 ? fresh ? <CountBadge count={mine} tone="accent" /> : <span className={TRAIL_COUNT}>{mine > 99 ? '99+' : mine}</span> : null}
+                </span>
               </span>
-            </span>
+            ) : null}
           </button>
           {/* Desktop hover only (CBF-256): the star toggle left of the ⋯, filled for a favourite (the phone has it in the ⋯ / long-press menu). */}
           {!hidden ? (
