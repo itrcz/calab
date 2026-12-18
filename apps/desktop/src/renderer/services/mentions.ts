@@ -12,6 +12,8 @@ import {
 import { api } from '../lib/api/endpoints';
 import { log } from '../lib/log';
 import { useInbox } from '../stores/inbox';
+import { personalNotice, personalUnread, primaryNotice } from '../stores/inboxUnread';
+import { useWorkspaces } from '../stores/workspaces';
 import { useSession } from '../stores/session';
 import { openMessage, openTaskComment, openTaskDescription, openTaskHistory } from './searchNav';
 import { useChatView } from '../features/chat/chatView';
@@ -120,15 +122,20 @@ const HISTORY_KINDS: ReadonlyMap<TaskNoticeKind, readonly string[]> = new Map([
   [TaskNoticeKind.UNASSIGNED, ['assignees']],
 ]);
 
+/** A bot account (its notices are never personal, CBF-331); a flag that never changes, so read once. */
+export function isBotUser(userId: string): boolean {
+  return !!useWorkspaces.getState().users[userId]?.isBot;
+}
+
 /**
- * A task's row lists its notices newest first (ADR-0176): the click shows the newest one. A
- * comment or a mention in a comment carries the comment's message id; a mention without one is in
- * the description (the server sends MENTIONED only for those two); a status or assignee change
+ * A task's row lists its notices newest first (ADR-0176): the click shows `group[at]` — the row's
+ * notice (primaryNotice, CBF-331). A comment or a mention in a comment carries the comment's
+ * message id; a mention without one is in the description (the server sends MENTIONED only for those two); a status or assignee change
  * leads to its history entry (`activityId`, also for any other notice that carries one). The
  * rest (a due date, a rule…) open the task.
  */
-export function noticeTarget(group: readonly TaskNoticeEntry[]): NoticeTarget | null {
-  const e = group[0];
+export function noticeTarget(group: readonly TaskNoticeEntry[], at = 0): NoticeTarget | null {
+  const e = group[at];
   if (!e) return null;
   const n = e.notice;
   const to = { taskId: e.taskId, workspaceId: e.workspaceId, boardId: e.boardId };
@@ -142,14 +149,24 @@ export function noticeTarget(group: readonly TaskNoticeEntry[]): NoticeTarget | 
 }
 
 /**
- * Opens an inbox task row (not Ctrl/⌘ — that is a background tab), CBF-322: a comment's notice
- * opens the task on «Комментарии» at that comment, a status / assignee one on «История» at its
+ * Opens an inbox task row (not Ctrl/⌘ — that is a background tab), CBF-322 — at the row's notice
+ * (primaryNotice, CBF-331; opening a personal one reads it, and the task's other owed personal
+ * ones stay owed although opening reads the task: the next click takes the next one): a comment's
+ * notice opens the task on «Комментарии» at that comment, a status / assignee one on «История» at its
  * entry, a mention in the description at the mention — highlighted, with «К упоминанию»; any
  * other notice opens the task as before. Either way a jump still loading elsewhere is dropped.
  */
 export function openInboxNotice(group: readonly TaskNoticeEntry[]): void {
-  const to = noticeTarget(group);
+  const inbox = useInbox.getState();
+  const reads = { seen: inbox.personalSeen, kept: inbox.personalKept };
+  const i = primaryNotice(group, reads, isBotUser);
+  const to = noticeTarget(group, i);
   if (!to) return;
+  const e = group[i] as TaskNoticeEntry;
+  if (personalNotice(e, isBotUser) && personalUnread(e, reads)) {
+    const owed = group.filter((x) => x !== e && personalNotice(x, isBotUser) && personalUnread(x, reads)).map((x) => x.id);
+    inbox.openedPersonal(e.id, owed);
+  }
   const seq = useChatView.getState().cancelJumps();
   const me = useSession.getState().me?.user?.id ?? '';
   if (to.at === 'comment') void openTaskComment(to.taskId, to.id, seq, true);
@@ -173,6 +190,7 @@ export async function readAllInboxTasks(): Promise<void> {
   for (const e of useInbox.getState().notices) if (e.unread) ids.add(e.taskId);
   applyTasksRead([...ids]);
   useInbox.getState().readTasks('all');
+  useInbox.getState().dropKept('all');
   useInbox.getState().readWiki('all'); // CBF-303: the wiki notices read with the tasks
   try {
     const r = await api.me.readInbox({ all: true });

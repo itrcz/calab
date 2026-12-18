@@ -719,6 +719,7 @@ export function markTaskReadById(taskId: string): void {
  */
 export function applyTasksRead(taskIds: readonly string[]): void {
   useInbox.getState().readTasks(taskIds);
+  useInbox.getState().dropKept(taskIds); // CBF-331: read on purpose — no personal notice is owed
   const s = useBoards.getState();
   const byWs = new Map<string, string[]>();
   for (const id of taskIds) {

@@ -11,11 +11,11 @@ import { fmt, toDate } from '../../lib/format';
 import { systemPreview } from '../../lib/recording';
 import { noticeText } from '../../services/boards';
 import { openTaskOrTab, wantsTab } from '../../services/taskTab';
-import { dismissInboxItem, loadMentions, openInboxMention, openInboxNotice, readAllInboxTasks } from '../../services/mentions';
+import { dismissInboxItem, isBotUser, loadMentions, openInboxMention, openInboxNotice, readAllInboxTasks } from '../../services/mentions';
 import { markPageRead, openWikiLink } from '../../services/wiki';
 import { useBoards } from '../../stores/boards';
 import { useInbox } from '../../stores/inbox';
-import { inboxBadgeCount, inboxRows, taskUnread, unreadInboxItems, unreadNoticeCount, unreadWikiCount, type InboxRow, type ThreadMarkers } from '../../stores/inboxUnread';
+import { inboxBadgeCount, inboxRows, primaryNotice, taskUnread, unreadInboxItems, unreadNoticeCount, unreadWikiCount, type InboxRow, type ThreadMarkers } from '../../stores/inboxUnread';
 import { idAfter, isVoice, useRooms } from '../../stores/rooms';
 import { useSession } from '../../stores/session';
 import { useThreads } from '../../stores/threads';
@@ -256,12 +256,15 @@ const InboxItem = memo(function InboxItem({ m }: { m: Message }): ReactNode {
 const NO_TASK: Pick<Task, 'approvers' | 'priority'> = { approvers: [], priority: TaskPriority.NONE };
 
 /**
- * A task's row (ADR-0141, ADR-0176): its newest notice — who, the task (key · title · board — the
- * source) and what happened — and «ещё N» for the older ones. Unread while one of its notices is
- * or the task is in «Непрочитанное»; a new notice lifts the row to the top.
+ * A task's row (ADR-0141, ADR-0176): its notice — who, the task (key · title · board — the
+ * source) and what happened — and «ещё N» for the others. The notice is the one the click opens
+ * (CBF-331): the earliest unread personal one (a mention, a reply to me) while any is owed, else
+ * the newest. Unread while one of its notices is or the task is in «Непрочитанное»; a new notice
+ * lifts the row to the top (the rows stay ordered by their newest notice).
  */
 const NoticeItem = memo(function NoticeItem({ group }: { group: readonly TaskNoticeEntry[] }): ReactNode {
-  const e = group[0] as TaskNoticeEntry;
+  const at = useInbox((s) => primaryNotice(group, { seen: s.personalSeen, kept: s.personalKept }, isBotUser));
+  const e = (group[at] ?? group[0]) as TaskNoticeEntry;
   const n = e.notice;
   const actorId = n?.actorId ?? '';
   const unread = useBoards((s) => taskUnread(group, e.taskId, s.unread));
@@ -286,7 +289,7 @@ const NoticeItem = memo(function NoticeItem({ group }: { group: readonly TaskNot
               ev.preventDefault();
               return;
             }
-            // CBF-322: the newest notice's comment, highlighted (else the task as before).
+            // CBF-322: the row's notice (CBF-331) — its comment, entry or mention, highlighted (else the task as before).
             openInboxNotice(group);
           }}
           className={ROW_BTN}
@@ -333,14 +336,14 @@ const NoticeItem = memo(function NoticeItem({ group }: { group: readonly TaskNot
  */
 const WikiItem = memo(function WikiItem({ group }: { group: readonly WikiNoticeEntry[] }): ReactNode {
   const e = group[0] as WikiNoticeEntry;
-  const actorId = e.actorId ?? '';
+  const actorId = e.actorId;
   const unread = group.some((x) => x.unread);
   const more = group.length - 1;
   const actor = useMemberName(e.workspaceId, actorId);
   const avatar = useWorkspaces((s) => (actorId ? s.users[actorId]?.avatarFileId : undefined));
   const wsName = useWorkspaces((s) => s.byId[e.workspaceId]?.ws.name);
   const title = e.pageTitle || t('wiki.untitled');
-  const text = wikiNoticeText(e, actor);
+  const text = wikiNoticeText(e);
   const d = toDate(e.createdAt);
   const dismiss = useCallback(() => void dismissInboxItem({ pages: group }), [group]);
   return (
@@ -389,7 +392,7 @@ const WikiItem = memo(function WikiItem({ group }: { group: readonly WikiNoticeE
 });
 
 /** The row's body: what happened, with who when the notice has an actor. */
-function wikiNoticeText(e: WikiNoticeEntry, actor: string): string {
+function wikiNoticeText(e: WikiNoticeEntry): string {
   const name = e.pageTitle || t('wiki.untitled');
   switch (e.kind) {
     case WikiNoticeKind.DELETED:

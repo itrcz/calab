@@ -62,6 +62,16 @@ interface InboxState {
   readTasks: (taskIds: readonly string[] | 'all') => void;
   /** Wiki pages read (CBF-303): their notices lose the unread mark; `all` reads every one. */
   readWiki: (pageIds: readonly string[] | 'all') => void;
+  /**
+   * CBF-331 (stores/inboxUnread PersonalReads): personal notices a row click opened, and the ones
+   * it left owed when it read their task. Session memory: a reload goes by the server's marks.
+   */
+  personalSeen: ReadonlySet<string>;
+  personalKept: ReadonlySet<string>;
+  /** A row click opened the personal notice `id`; `keep`: the task's other personal ones still owed. */
+  openedPersonal: (id: string, keep: readonly string[]) => void;
+  /** Tasks read by «Прочитать всё», INBOX_READ or the ✕: nothing of them is owed any more. */
+  dropKept: (taskIds: readonly string[] | 'all') => void;
   /** The popover's «Все / Непрочитанные» switch (ADR-0176). */
   unreadOnly: boolean;
   setUnreadOnly: (v: boolean) => void;
@@ -92,7 +102,23 @@ export const useInbox = create<InboxState>()((set) => ({
   noticesCursor: '',
   wikiCursor: '',
   dismissed: NONE,
+  personalSeen: NONE,
+  personalKept: NONE,
   unreadOnly: false,
+  openedPersonal: (id, keep) =>
+    set((s) => {
+      const kept = new Set([...s.personalKept, ...keep]);
+      kept.delete(id);
+      return { personalSeen: new Set([...s.personalSeen, id]), personalKept: kept };
+    }),
+  dropKept: (ids) =>
+    set((s) => {
+      if (!s.personalKept.size) return {};
+      if (ids === 'all') return { personalKept: NONE };
+      const tasks = new Set(ids);
+      const drop = new Set(s.notices.filter((e) => tasks.has(e.taskId) && s.personalKept.has(e.id)).map((e) => e.id));
+      return drop.size ? { personalKept: new Set([...s.personalKept].filter((id) => !drop.has(id))) } : {};
+    }),
   setUnreadOnly: (unreadOnly) => set({ unreadOnly }),
   setLoading: (loading) => set({ loading }),
   addPage: (list, hasMore, older) =>
@@ -159,5 +185,5 @@ export const useInbox = create<InboxState>()((set) => ({
       return { wiki: s.wiki.map((e) => (e.unread && (!read || read.has(e.pageId)) ? { ...e, unread: false } : e)) };
     }),
   reset: () =>
-    set({ items: [], notices: [], wiki: [], loaded: false, loading: false, hasMore: false, noticesHasMore: false, wikiHasMore: false, noticesCursor: '', wikiCursor: '', dismissed: NONE, unreadOnly: false }),
+    set({ items: [], notices: [], wiki: [], loaded: false, loading: false, hasMore: false, noticesHasMore: false, wikiHasMore: false, noticesCursor: '', wikiCursor: '', dismissed: NONE, personalSeen: NONE, personalKept: NONE, unreadOnly: false }),
 }));
