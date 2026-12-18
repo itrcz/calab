@@ -3038,7 +3038,7 @@ test('admin-suspend', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'admin-suspend');
 });
 
-/** Workspace settings → «Забаненные» (docs/09 #32): who, why, when, by whom, «Разбанить». */
+/** Workspace settings → «Забаненные» (docs/09 #32): who, why, when, by whom, «Разбанить»; «Жалобы»; «Отключить сотрудника» → «Отключённые» (ADR-0197). */
 test('settings-bans', async ({ open, win, mock, shot }) => {
   await open();
   await mainWindow(win, mock);
@@ -3089,6 +3089,26 @@ test('settings-bans', async ({ open, win, mock, shot }) => {
   await win.getByRole('dialog').getByRole('tab', { name: 'Жалобы' }).click();
   await expect(win.getByTestId('ws-report-row')).toHaveCount(2);
   await checkpoint(shot, 'settings-reports');
+  // «Отключить сотрудника…» (ADR-0197): the item next to «Забанить…», its confirmation (not a
+  // ban), then «Отключённые» with the date, who and «Включить обратно».
+  await win.keyboard.press('Escape');
+  await expect(win.getByRole('dialog')).toHaveCount(0);
+  await (await membersList(win)).getByRole('button', { name: /Борис Петров/ }).click({ button: 'right' });
+  const deactivate = win.getByTestId('member-deactivate');
+  await expect(deactivate).toBeVisible();
+  await deactivate.hover();
+  await checkpoint(shot, 'members-menu-deactivate', { keepPointer: true });
+  await deactivate.click();
+  const confirm = win.getByRole('alertdialog').or(win.getByRole('dialog'));
+  await expect(confirm).toContainText(/Отключить Борис/);
+  await checkpoint(shot, 'deactivate-confirm');
+  await confirm.getByRole('button', { name: 'Отключить', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await win.getByTestId('titlebar-title').click();
+  await win.getByRole('menuitem', { name: 'Настройки', exact: true }).click();
+  await win.getByRole('dialog').getByRole('tab', { name: 'Отключённые' }).click();
+  await expect(win.getByTestId('ws-deactivated-row')).toHaveCount(1);
+  await checkpoint(shot, 'settings-deactivated');
 });
 
 /** Вера left the main workspace (ADR-0097): she keeps her messages, tasks and comments, but is no member. */

@@ -244,6 +244,9 @@ import {
   CreateBanRequestSchema,
   CreateBanResponseSchema,
   ListBansResponseSchema,
+  DeactivateMemberResponseSchema,
+  ListDeactivatedMembersResponseSchema,
+  WorkspaceDeactivationSchema,
   ListFormerMembersResponseSchema,
   ListWorkspaceUsersResponseSchema,
   WorkspaceBanSchema,
@@ -4544,6 +4547,45 @@ class MockImpl {
       if (!list.some((x) => x.user?.id === userId)) throw notFound('ban not found');
       s().bans.set(ws.id, list.filter((x) => x.user?.id !== userId));
       this.toWorkspace(ws.id, { event: { case: 'workspaceBanRemove', value: { workspaceId: ws.id, userId } } });
+      noContent(c.res);
+    });
+
+    // ---------------- disabled access of a dismissed employee (ADR-0197): the rules of a ban
+    this.route('GET', '/api/workspaces/:id/deactivated', (c) => {
+      const { ws, m: caller } = this.workspaceFor(c.params[0] ?? '', this.uid(c));
+      this.requireWsBit(caller, 'MANAGE_MEMBERS');
+      sendMsg(c.res, 200, ListDeactivatedMembersResponseSchema, { deactivated: s().deactivated.get(ws.id) ?? [] });
+    });
+    this.route('POST', '/api/workspaces/:id/deactivated/:userId', (c) => {
+      const me = this.uid(c);
+      const { ws, m: caller } = this.workspaceFor(c.params[0] ?? '', me);
+      this.requireWsBit(caller, 'MANAGE_MEMBERS');
+      const userId = c.params[1] ?? '';
+      const u = s().users.get(userId);
+      if (!u) throw notFound('user not found');
+      if (userId === me) throw forbidden('cannot disable your own access');
+      const target = this.member(ws.id, userId);
+      if (target?.role === WorkspaceRole.OWNER) throw forbidden('the owner cannot be disabled');
+      if (target?.role === WorkspaceRole.ADMIN && caller.role !== WorkspaceRole.OWNER) throw forbidden('only the owner can disable an admin');
+      if (target) {
+        if (s().voiceStates.get(userId)?.workspaceId === ws.id) this.setVoice(userId, '', {});
+        this.toUser(userId, { event: { case: 'workspaceDelete', value: { workspaceId: ws.id, deactivated: true } } });
+        s().members = s().members.filter((x) => x !== target);
+        this.toWorkspace(ws.id, { event: { case: 'workspaceMemberRemove', value: { workspaceId: ws.id, userId } } });
+      }
+      const deactivation = create(WorkspaceDeactivationSchema, { workspaceId: ws.id, user: u.user, deactivatedBy: me, createdAt: tick(s()) });
+      s().deactivated.set(ws.id, [deactivation, ...(s().deactivated.get(ws.id) ?? []).filter((x) => x.user?.id !== userId)]);
+      this.toWorkspace(ws.id, { event: { case: 'workspaceDeactivationAdd', value: { deactivation } } });
+      sendMsg(c.res, 201, DeactivateMemberResponseSchema, { deactivation });
+    });
+    this.route('DELETE', '/api/workspaces/:id/deactivated/:userId', (c) => {
+      const { ws, m: caller } = this.workspaceFor(c.params[0] ?? '', this.uid(c));
+      this.requireWsBit(caller, 'MANAGE_MEMBERS');
+      const list = s().deactivated.get(ws.id) ?? [];
+      const userId = c.params[1] ?? '';
+      if (!list.some((x) => x.user?.id === userId)) throw notFound('deactivated user not found');
+      s().deactivated.set(ws.id, list.filter((x) => x.user?.id !== userId));
+      this.toWorkspace(ws.id, { event: { case: 'workspaceDeactivationRemove', value: { workspaceId: ws.id, userId } } });
       noContent(c.res);
     });
 
