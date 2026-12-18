@@ -339,6 +339,23 @@ func (s Store) List(ctx context.Context, wid uuid.UUID) ([]SessionState, error) 
 	return out, nil
 }
 
+// Session returns one device session's state in a workspace (nil: none). One HGET: for
+// background checks that must not read the whole workspace.
+func (s Store) Session(ctx context.Context, wid, userID, sessionID uuid.UUID) (*SessionState, error) {
+	v, err := s.C.Do(ctx, s.C.B().Hget().Key(wsKey(wid)).Field(Identity(userID, sessionID)).Build()).ToString()
+	if rueidis.IsRedisNil(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var st SessionState
+	if err := json.Unmarshal([]byte(v), &st); err != nil {
+		return nil, err
+	}
+	return &st, nil
+}
+
 // Workspaces returns workspaces that may have voice state.
 func (s Store) Workspaces(ctx context.Context) ([]uuid.UUID, error) {
 	ms, err := s.C.Do(ctx, s.C.B().Smembers().Key(workspacesKey()).Build()).AsStrSlice()

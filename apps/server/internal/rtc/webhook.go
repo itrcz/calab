@@ -191,7 +191,17 @@ func (s *Service) HandleEvent(ctx context.Context, ev *WebhookEvent) error {
 				}
 				muted = true
 			}
-			return s.setFlag(ctx, wid, rid, uid, sid, func(n *voice.SessionState) { n.Muted = muted })
+			wasMuted := false
+			if err := s.setFlag(ctx, wid, rid, uid, sid, func(n *voice.SessionState) { wasMuted, n.Muted = n.Muted, muted }); err != nil {
+				return err
+			}
+			if wasMuted && !muted {
+				// A live microphone of a device that had declared mute (LiveKit sends no
+				// track_muted / track_unmuted webhooks: a publish is the only one that carries
+				// the mic's mute). The check counts only if the device still declares mute then.
+				s.mutes.schedule(muteKey{wid: wid, rid: rid, uid: uid, sid: sid}, muteTriggerWebhook, "")
+			}
+			return nil
 		case SourceScreenShare:
 			return s.streamStarted(ctx, wid, rid, uid, sid, identity, t)
 		case SourceCamera:

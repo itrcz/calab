@@ -133,6 +133,10 @@ type Config struct {
 	// while the server cannot check their access (database timeout, 5xx) before failing closed
 	// anyway (ADR-0166). A denial acts at once regardless. Between 30s and 1h; 0 = the default.
 	IdentityTransientGrace time.Duration `env:"RTC_IDENTITY_TRANSIENT_GRACE" envDefault:"10m"`
+	// How long after a device declares mute (PATCH /api/voice/self) the server checks that its
+	// LiveKit microphone track is muted too (CBF-330): a live track is counted in
+	// calaba_voice_mute_mismatch_total and logged, nothing is enforced. 0 = off; at most 1m.
+	VoiceMuteCheckDelay time.Duration `env:"VOICE_MUTE_CHECK_DELAY" envDefault:"3s"`
 	// IVR worker (cmd/ivr, ADR-0117 §2): the shared token of its WebSocket to the API (both sides'
 	// env). Empty = no worker: inbound calls cannot be switched on. With it, inbound calls work in
 	// the workspaces whose admin switched them on (no server switch, ADR-0121).
@@ -420,6 +424,9 @@ func (c *Config) Validate() error {
 	}
 	if g := c.IdentityTransientGrace; g != 0 && (g < 30*time.Second || g > time.Hour) {
 		errs = append(errs, errors.New("RTC_IDENTITY_TRANSIENT_GRACE must be between 30s and 1h"))
+	}
+	if c.VoiceMuteCheckDelay < 0 || c.VoiceMuteCheckDelay > time.Minute {
+		errs = append(errs, errors.New("VOICE_MUTE_CHECK_DELAY must be between 0 (off) and 1m"))
 	}
 	lk := []string{c.LiveKitURL, c.LiveKitInternalURL, c.LiveKitAPIKey, c.LiveKitAPISecret}
 	if n := countSet(lk); n != 0 && n != len(lk) {

@@ -50,6 +50,9 @@ type Config struct {
 	// keeps failing transiently (database timeout, 5xx) before it evicts anyway
 	// (RTC_IDENTITY_TRANSIENT_GRACE); 0 = the default identityTransientGrace.
 	IdentityTransientGrace time.Duration
+	// MuteCheckDelay: how long after a declared mute the mute-mismatch check runs
+	// (VOICE_MUTE_CHECK_DELAY, CBF-330, mutecheck.go); 0 = off.
+	MuteCheckDelay time.Duration
 }
 
 // Service implements the rtc endpoints and background sync.
@@ -96,6 +99,8 @@ type Service struct {
 	SIP SIPHook
 	// sessionsOf lists a user's device sessions (tests; nil = the sessions table, devices.go).
 	sessionsOf func(ctx context.Context, uid uuid.UUID) ([]uuid.UUID, error)
+	// mutes: the delayed mute-mismatch checks of this instance (CBF-330, mutecheck.go).
+	mutes *muteWatch
 }
 
 // SetSFUMove overrides the detected move mode — tests, or ops after a LiveKit upgrade that
@@ -106,6 +111,7 @@ func (s *Service) SetSFUMove(supported bool) { s.noSFUMove.Store(!supported) }
 func NewService(cfg Config, d *db.DB, r rueidis.Client, lk LiveKit, ev events.Publisher) *Service {
 	s := &Service{cfg: cfg, db: d, redis: r, lk: lk, voice: voice.Store{C: r}, events: ev, identityWake: make(chan struct{}, 1)}
 	s.voice.OnCalls = s.publishCalls
+	s.mutes = newMuteWatch(cfg.MuteCheckDelay, lk, s.declaredMute)
 	return s
 }
 
@@ -688,6 +694,10 @@ func (s *Service) voiceSelf(w http.ResponseWriter, r *http.Request) error {
 		return httpx.Forbidden("muted by a moderator")
 	}
 	s.publishVoice(r.Context(), wsID, c)
+	if req.GetMuted() {
+		// The device declared mute: its microphone track must follow (CBF-330, detection only).
+		s.mutes.schedule(muteKey{wid: wsID, rid: roomID, uid: id.UserID, sid: id.SessionID}, muteTriggerPatch, r.UserAgent())
+	}
 	httpx.NoContent(w)
 	return nil
 }
