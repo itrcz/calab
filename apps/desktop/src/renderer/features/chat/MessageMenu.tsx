@@ -127,22 +127,18 @@ export function MessageMenu({
     keep.current = e.target instanceof Element && !!e.target.closest('[role=menuitem]');
   };
   const part = picked || fragment;
-  // Phone: the two reply items carry the picked fragment themselves and say so. A «Цитировать» row
-  // appearing between them would move every item under the finger right after the selection.
-  const withPart = showText && !!part;
-  const reply = (quoted: boolean): void => {
+  // «Цитировать»: into the thread of this message (opened), else a reply in this composer with the quote.
+  const quote = (): void => {
+    clearMenuText();
+    if (startThread) {
+      openThread(roomId, m.id);
+      requestQuote(composerKey(roomId, m.id), part);
+      return;
+    }
     const key = composerKey(roomId, scope);
-    if (quoted) clearMenuText();
     useUi.getState().setReply(key, m.id);
-    if (quoted) requestQuote(key, part);
+    requestQuote(key, part);
   };
-  const replyInThread = (quoted: boolean): void => {
-    if (quoted) clearMenuText();
-    openThread(roomId, m.id);
-    if (quoted) requestQuote(composerKey(roomId, m.id), part);
-  };
-  // «Цитировать» (desktop): into the thread of this message (opened), else a reply in this composer with the quote.
-  const quote = (): void => (startThread ? replyInThread(true) : reply(true));
 
   // The selected fragment (as markdown) or the whole message, as rich and plain text (CBF-324).
   const copy = (): void => {
@@ -191,16 +187,17 @@ export function MessageMenu({
               })}
             </div>
             <ContextMenu.Separator className="mx-1 my-1 h-px bg-line" />
-            <ContextMenu.Item className={menuItem} onSelect={() => reply(withPart)} data-testid="message-reply">
-              <CornerUpLeft className="size-4" aria-hidden /> {t(withPart ? 'chat.replyQuote' : 'chat.reply')}
+            <ContextMenu.Item className={menuItem} onSelect={() => useUi.getState().setReply(composerKey(roomId, scope), m.id)} data-testid="message-reply">
+              <CornerUpLeft className="size-4" aria-hidden /> {t('chat.reply')}
             </ContextMenu.Item>
             {startThread ? (
-              <ContextMenu.Item className={menuItem} onSelect={() => replyInThread(withPart)} data-testid="message-thread">
-                <MessagesSquare className="size-4" aria-hidden /> {t(withPart ? 'thread.quote' : 'thread.reply')}
+              <ContextMenu.Item className={menuItem} onSelect={() => openThread(roomId, m.id)} data-testid="message-thread">
+                <MessagesSquare className="size-4" aria-hidden /> {t('thread.reply')}
               </ContextMenu.Item>
             ) : null}
-            {part && !showText ? (
-              <ContextMenu.Item className={menuItem} onSelect={quote} data-testid="message-quote">
+            {/* Phone: always in its place, off until a part is picked in the card — a row that appears then would move every item under the finger. */}
+            {part || showText ? (
+              <ContextMenu.Item className={menuItem} disabled={!part} onSelect={quote} data-testid="message-quote">
                 <TextQuote className="size-4" aria-hidden /> {t('chat.quote')}
               </ContextMenu.Item>
             ) : null}

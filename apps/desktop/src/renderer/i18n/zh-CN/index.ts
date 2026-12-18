@@ -419,7 +419,6 @@ export const zhCN: Dict = {
   'chat.replyMissing': '原消息未加载',
   'chat.copy': '复制文本',
   'chat.quote': '引用',
-  'chat.replyQuote': '引用并回复',
   'chat.copied': '已复制',
   'chat.edit': '编辑',
   'chat.deleteTitle': '删除消息',

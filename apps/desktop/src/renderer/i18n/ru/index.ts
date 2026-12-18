@@ -417,7 +417,6 @@ export const ru = {
   'chat.replyMissing': 'исходное сообщение не загружено',
   'chat.copy': 'Копировать текст',
   'chat.quote': 'Цитировать',
-  'chat.replyQuote': 'Ответить с цитатой',
   'chat.copied': 'Скопировано',
   'chat.edit': 'Изменить',
   'chat.deleteTitle': 'Удалить сообщение',

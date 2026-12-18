@@ -322,8 +322,8 @@ async function openChecklistMenu(page: Page): Promise<void> {
 const itemTops = (page: Page): Promise<number[]> => page.getByRole('menuitem').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
 
 // CBF-323: the long-press card shows the message's text, a part of it is selectable there, and the
-// reply carries that part as a quote into the composer (threads are off here: a reply in the room).
-test('phone: select part of a message in its menu and reply with it', async ({ page }) => {
+// «Цитировать» puts that part as a quote into the composer (threads are off here: a reply in the room).
+test('phone: select part of a message in its menu and quote it', async ({ page }) => {
   await signIn(page);
   await openChecklistMenu(page);
   // The card shows the text: no tinted row behind it, and the bubble does not shine through.
@@ -331,10 +331,12 @@ test('phone: select part of a message in its menu and reply with it', async ({ p
   await expect(bubble).toHaveCSS('opacity', '0');
   expect(await bubble.evaluate((el) => getComputedStyle(el.parentElement as Element).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
   await expect(page.getByRole('menuitem', { name: 'Ответить', exact: true })).toBeVisible();
+  const quote = page.getByRole('menuitem', { name: 'Цитировать' });
+  await expect(quote).toBeDisabled();
   const before = await itemTops(page);
   await selectInMenu(page, 'конфиг LiveKit');
-  const quote = page.getByRole('menuitem', { name: 'Ответить с цитатой' });
-  await expect(quote).toBeVisible();
+  await expect(quote).toBeEnabled();
+  await expect(page.getByRole('menuitem', { name: 'Ответить', exact: true })).toBeVisible();
   expect(await itemTops(page), 'the items stay where they were').toEqual(before);
   await expectNoHorizontalScroll(page, 'message menu with a fragment');
   await shot(page, 'mobile-message-menu-fragment');
@@ -345,13 +347,13 @@ test('phone: select part of a message in its menu and reply with it', async ({ p
   await expect(bubble).toHaveCSS('opacity', '1');
   await shot(page, 'mobile-message-quote');
 
-  // The same message again: nothing is picked yet, the reply is a plain one.
+  // The same message again: nothing is picked yet.
   await field.fill('');
   await bubble.click({ button: 'right' });
-  await expect(page.getByRole('menuitem', { name: 'Ответить', exact: true })).toBeVisible();
+  await expect(quote).toBeDisabled();
   // A selection goes with the card, whichever way it closes.
   await selectInMenu(page, 'миграции');
-  await expect(quote).toBeVisible();
+  await expect(quote).toBeEnabled();
   await page.touchscreen.tap(100, 820);
   await expect(page.getByTestId('menu-text')).toHaveCount(0);
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
@@ -364,11 +366,11 @@ test('phone: a fragment is quoted into the thread, from the room and inside the 
   await openChecklistMenu(page);
   const before = await itemTops(page);
   await selectInMenu(page, 'конфиг LiveKit');
-  const inThread = page.getByRole('menuitem', { name: 'Цитировать в треде' });
-  await expect(inThread).toBeVisible();
+  const quote = page.getByRole('menuitem', { name: 'Цитировать' });
+  await expect(quote).toBeEnabled();
   expect(await itemTops(page), 'the items stay where they were').toEqual(before);
   await shot(page, 'mobile-message-menu-fragment-threads');
-  await inThread.tap();
+  await quote.tap();
   const panel = page.getByTestId('thread-panel');
   const field = panel.getByRole('textbox');
   await expect(field).toHaveValue('> конфиг LiveKit\n');
@@ -378,7 +380,7 @@ test('phone: a fragment is quoted into the thread, from the room and inside the 
   await field.fill('');
   await panel.getByTestId('message-bubble').first().click({ button: 'right' });
   await selectInMenu(page, 'смоук-тесты');
-  await page.getByRole('menuitem', { name: 'Ответить с цитатой' }).tap();
+  await page.getByRole('menuitem', { name: 'Цитировать' }).tap();
   await expect(field).toHaveValue('> смоук-тесты\n');
   await expect(field).toBeFocused();
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).not.toContain('смоук-тесты');
@@ -402,7 +404,7 @@ test('phone: a long quote above a draft leaves the caret in view', async ({ page
     sel?.removeAllRanges();
     sel?.addRange(r);
   });
-  await page.getByRole('menuitem', { name: 'Ответить с цитатой' }).tap();
+  await page.getByRole('menuitem', { name: 'Цитировать' }).tap();
   await expect(field).toHaveValue(/строка 14 длинного сообщения\nчерновик/);
   // 14 quoted lines of 20 px: the caret's line (the 15th) is inside the field.
   const { top, bottom } = await field.evaluate((el) => ({ top: el.scrollTop, bottom: el.scrollTop + el.clientHeight }));

@@ -7,8 +7,7 @@ import { mentionLabel } from './mentionText';
 /**
  * Phone (CBF-323, ADR-0195 stage 3): the message's text on top of its long-press menu, and this
  * copy is selectable — bubbles in the feed are not (styles.css: a long press there is the menu).
- * The iOS handles pick a fragment as in Telegram; the menu's «Копировать текст», «Ответить
- * с цитатой», «Цитировать в треде», «Создать задачу из фрагмента» act on it. The selection is read
+ * The iOS handles pick a fragment as in Telegram; the menu's «Копировать текст», «Цитировать», «Создать задачу из фрагмента» act on it. The selection is read
  * on every change while the menu is open (one listener, only while this card is mounted): a tap on a
  * menu item may clear the selection before the item fires, so the menu keeps the last fragment
  * (MessageMenu).

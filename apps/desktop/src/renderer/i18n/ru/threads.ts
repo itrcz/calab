@@ -7,7 +7,6 @@ export const ruThreads = {
   'thread.replies': { one: '{n} ответ', few: '{n} ответа', many: '{n} ответов', other: '{n} ответа' },
   'thread.open': 'Открыть тред',
   'thread.reply': 'Ответить в треде',
-  'thread.quote': 'Цитировать в треде',
   'thread.close': 'Закрыть тред',
   'thread.alsoRoom': 'Также отправить в {room}',
   'thread.alsoDm': 'Также отправить в ЛС',
