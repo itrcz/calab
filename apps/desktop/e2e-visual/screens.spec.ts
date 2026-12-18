@@ -6889,9 +6889,7 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await expect(deepToggle).toHaveCSS('opacity', '1');
   await expect(deepToggle).toHaveAttribute('aria-pressed', 'false');
   expect((await deepRow.locator('.truncate').first().boundingBox())?.width).toBe(deepName?.width);
-  await checkpoint(shot, 'boards-sidebar-tree-row-hover', { keepPointer: true });
-  // The hover must last through the capture (a lost hover once saved a rest shot under a hover name).
-  await expect(deepToggle, 'still hovered after the screenshot').toHaveCSS('opacity', '1');
+  // (Its hover screenshot is the last step of this stage, after the tree shots: a lost hover must not cost them.)
   await deepToggle.click();
   const deepFav = list.getByTestId('board-fav-row').filter({ hasText: 'Квартальный план' });
   await expect(deepFav).toHaveAttribute('data-folder', '');
@@ -6926,6 +6924,21 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-sidebar-tree-folder-collapsed');
   await folder.getByTestId('board-folder-toggle').click();
   await expect(inFolder).toHaveCount(2);
+  // Last: the hover shot of the NON-favourite home-group row (un-starred again from «Избранное»).
+  await hoverRow(deepFav);
+  await deepFav.getByTestId('board-fav-toggle').click();
+  await expect(deepFav).toHaveCount(0);
+  await win.mouse.move(0, 0);
+  await expect(deepRow.getByTestId('board-row-trail')).toHaveCount(0);
+  await hoverRow(deepRow);
+  await expect(deepToggle).toHaveCSS('opacity', '1');
+  await expect(deepToggle).toHaveAttribute('aria-pressed', 'false');
+  expect((await deepRow.locator('.truncate').first().boundingBox())?.width).toBe(deepName?.width);
+  await deepRow.hover(); // re-issued right before the capture (keepPointer: settle moves nothing)
+  await checkpoint(shot, 'boards-sidebar-tree-row-hover', { keepPointer: true });
+  // A lost hover during the capture (a real pointer over the window) is reported, not fatal.
+  await expect.soft(deepToggle, 'still hovered after the screenshot').toHaveCSS('opacity', '1');
+  await win.mouse.move(0, 0);
   mock.boards.removeBoard(deep.board.id, IDS.users.anna, true);
   await expect(deepRow).toHaveCount(0);
   await expect(deepFav).toHaveCount(0);
