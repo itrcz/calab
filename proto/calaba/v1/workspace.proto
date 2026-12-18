@@ -461,6 +461,39 @@ message ListBansResponse {
   repeated WorkspaceBan bans = 1;
 }
 
+// ---- Disabled access of a dismissed employee (ADR-0197). Not a ban: the same right as excluding
+// and banning (MANAGE_MEMBERS, ADR-0048); the owner cannot be disabled, an admin only by the
+// owner, nobody disables themself. ----
+
+// A user whose access to the workspace is disabled (settings → «Отключённые»).
+message WorkspaceDeactivation {
+  string workspace_id = 1;
+  User user = 2;
+  string deactivated_by = 3; // user id; empty = the account was deleted
+  google.protobuf.Timestamp created_at = 4;
+}
+
+// POST /api/workspaces/{id}/deactivated/{user_id} (no body) → 201 DeactivateMemberResponse (200
+// when it was already disabled). Removes the member like DELETE …/members/{user_id}
+// (WORKSPACE_MEMBER_REMOVE with reason DEACTIVATED, WORKSPACE_DELETE with deactivated to the
+// user, voice and sessions of the workspace end), revokes pending email invitations of the
+// address, revokes the tokens of the bots the user owns in this workspace and removes their
+// bots added from elsewhere; then refuses every way back under this account with 403
+// MEMBER_DEACTIVATED (invitations, open join, adding, email invitations, registration with
+// the address, room links incl. their own temporary rooms). A user who is not a member can be
+// disabled too (their former-member row, if any, gets reason DEACTIVATED). 409 CONFLICT: the
+// user is banned (lift the ban first). WORKSPACE_DEACTIVATION_ADD goes to the owner / admins.
+message DeactivateMemberResponse {
+  WorkspaceDeactivation deactivation = 1;
+}
+
+// GET /api/workspaces/{id}/deactivated → newest first. DELETE /api/workspaces/{id}/deactivated/{user_id}
+// → 204 (WORKSPACE_DEACTIVATION_REMOVE to the owner / admins; 404 when not disabled): leaves no
+// ban; the membership is not restored, the user can be invited or added again.
+message ListDeactivatedMembersResponse {
+  repeated WorkspaceDeactivation deactivated = 1;
+}
+
 // ---- Former members (ADR-0097). ----
 
 // Why a user is no longer a member of the workspace.
@@ -472,6 +505,7 @@ enum FormerMemberReason {
   FORMER_MEMBER_REASON_GUEST_EXPIRED = 4;      // a guest inactive for GUEST_INACTIVITY (ADR-0098)
   FORMER_MEMBER_REASON_DIRECTORY_DISABLED = 5; // disabled in the workspace directory
   FORMER_MEMBER_REASON_ACCOUNT_DELETED = 6;    // the user deleted their account (ADR-0153)
+  FORMER_MEMBER_REASON_DEACTIVATED = 7;        // access disabled by the owner / an admin (ADR-0197)
 }
 
 // When and why a member left (WORKSPACE_MEMBER_REMOVE.former, UserRef).

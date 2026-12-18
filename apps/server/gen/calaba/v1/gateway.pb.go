@@ -1545,6 +1545,8 @@ type DispatchEvent struct {
 	//	*DispatchEvent_ThreadMessageUpdate
 	//	*DispatchEvent_ThreadMessageDelete
 	//	*DispatchEvent_ThreadStateUpdate
+	//	*DispatchEvent_WorkspaceDeactivationAdd
+	//	*DispatchEvent_WorkspaceDeactivationRemove
 	Event         isDispatchEvent_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2775,6 +2777,24 @@ func (x *DispatchEvent) GetThreadStateUpdate() *ThreadStateUpdate {
 	return nil
 }
 
+func (x *DispatchEvent) GetWorkspaceDeactivationAdd() *WorkspaceDeactivationAdd {
+	if x != nil {
+		if x, ok := x.Event.(*DispatchEvent_WorkspaceDeactivationAdd); ok {
+			return x.WorkspaceDeactivationAdd
+		}
+	}
+	return nil
+}
+
+func (x *DispatchEvent) GetWorkspaceDeactivationRemove() *WorkspaceDeactivationRemove {
+	if x != nil {
+		if x, ok := x.Event.(*DispatchEvent_WorkspaceDeactivationRemove); ok {
+			return x.WorkspaceDeactivationRemove
+		}
+	}
+	return nil
+}
+
 type isDispatchEvent_Event interface {
 	isDispatchEvent_Event()
 }
@@ -3396,6 +3416,15 @@ type DispatchEvent_ThreadStateUpdate struct {
 	ThreadStateUpdate *ThreadStateUpdate `protobuf:"bytes,140,opt,name=thread_state_update,json=threadStateUpdate,proto3,oneof"`
 }
 
+type DispatchEvent_WorkspaceDeactivationAdd struct {
+	// Access of a member disabled / re-enabled (ADR-0197); to the owner and admins only (as bans).
+	WorkspaceDeactivationAdd *WorkspaceDeactivationAdd `protobuf:"bytes,141,opt,name=workspace_deactivation_add,json=workspaceDeactivationAdd,proto3,oneof"`
+}
+
+type DispatchEvent_WorkspaceDeactivationRemove struct {
+	WorkspaceDeactivationRemove *WorkspaceDeactivationRemove `protobuf:"bytes,142,opt,name=workspace_deactivation_remove,json=workspaceDeactivationRemove,proto3,oneof"`
+}
+
 func (*DispatchEvent_Ready) isDispatchEvent_Event() {}
 
 func (*DispatchEvent_WorkspaceCreate) isDispatchEvent_Event() {}
@@ -3659,6 +3688,10 @@ func (*DispatchEvent_ThreadMessageUpdate) isDispatchEvent_Event() {}
 func (*DispatchEvent_ThreadMessageDelete) isDispatchEvent_Event() {}
 
 func (*DispatchEvent_ThreadStateUpdate) isDispatchEvent_Event() {}
+
+func (*DispatchEvent_WorkspaceDeactivationAdd) isDispatchEvent_Event() {}
+
+func (*DispatchEvent_WorkspaceDeactivationRemove) isDispatchEvent_Event() {}
 
 // Body of a bot webhook delivery (ADR-0031), JSON (protojson): POST to the bot's webhook URL
 // with X-Calab-Signature: sha256=<hex HMAC-SHA256(secret, body)> and X-Calab-Delivery: <id>.
@@ -5733,8 +5766,10 @@ func (x *WorkspaceUpdate) GetWorkspace() *Workspace {
 }
 
 type WorkspaceDelete struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"` // also sent to a user who left / was kicked
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"` // also sent to a user who left / was kicked
+	// Sent to the user whose access was disabled (ADR-0197): the client says so (not a ban).
+	Deactivated   bool `protobuf:"varint,2,opt,name=deactivated,proto3" json:"deactivated,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5774,6 +5809,13 @@ func (x *WorkspaceDelete) GetWorkspaceId() string {
 		return x.WorkspaceId
 	}
 	return ""
+}
+
+func (x *WorkspaceDelete) GetDeactivated() bool {
+	if x != nil {
+		return x.Deactivated
+	}
+	return false
 }
 
 type WorkspaceMemberAdd struct {
@@ -6956,6 +6998,102 @@ func (x *WorkspaceBanRemove) GetUserId() string {
 	return ""
 }
 
+type WorkspaceDeactivationAdd struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Deactivation  *WorkspaceDeactivation `protobuf:"bytes,1,opt,name=deactivation,proto3" json:"deactivation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorkspaceDeactivationAdd) Reset() {
+	*x = WorkspaceDeactivationAdd{}
+	mi := &file_calaba_v1_gateway_proto_msgTypes[63]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkspaceDeactivationAdd) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkspaceDeactivationAdd) ProtoMessage() {}
+
+func (x *WorkspaceDeactivationAdd) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_gateway_proto_msgTypes[63]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkspaceDeactivationAdd.ProtoReflect.Descriptor instead.
+func (*WorkspaceDeactivationAdd) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{63}
+}
+
+func (x *WorkspaceDeactivationAdd) GetDeactivation() *WorkspaceDeactivation {
+	if x != nil {
+		return x.Deactivation
+	}
+	return nil
+}
+
+type WorkspaceDeactivationRemove struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorkspaceDeactivationRemove) Reset() {
+	*x = WorkspaceDeactivationRemove{}
+	mi := &file_calaba_v1_gateway_proto_msgTypes[64]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkspaceDeactivationRemove) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkspaceDeactivationRemove) ProtoMessage() {}
+
+func (x *WorkspaceDeactivationRemove) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_gateway_proto_msgTypes[64]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkspaceDeactivationRemove.ProtoReflect.Descriptor instead.
+func (*WorkspaceDeactivationRemove) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{64}
+}
+
+func (x *WorkspaceDeactivationRemove) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *WorkspaceDeactivationRemove) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
 type RoomCreate struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Room          *Room                  `protobuf:"bytes,1,opt,name=room,proto3" json:"room,omitempty"`
@@ -6965,7 +7103,7 @@ type RoomCreate struct {
 
 func (x *RoomCreate) Reset() {
 	*x = RoomCreate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[63]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6977,7 +7115,7 @@ func (x *RoomCreate) String() string {
 func (*RoomCreate) ProtoMessage() {}
 
 func (x *RoomCreate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[63]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6990,7 +7128,7 @@ func (x *RoomCreate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomCreate.ProtoReflect.Descriptor instead.
 func (*RoomCreate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{63}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *RoomCreate) GetRoom() *Room {
@@ -7009,7 +7147,7 @@ type RoomUpdate struct {
 
 func (x *RoomUpdate) Reset() {
 	*x = RoomUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[64]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7021,7 +7159,7 @@ func (x *RoomUpdate) String() string {
 func (*RoomUpdate) ProtoMessage() {}
 
 func (x *RoomUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[64]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7034,7 +7172,7 @@ func (x *RoomUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomUpdate.ProtoReflect.Descriptor instead.
 func (*RoomUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{64}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *RoomUpdate) GetRoom() *Room {
@@ -7054,7 +7192,7 @@ type RoomDelete struct {
 
 func (x *RoomDelete) Reset() {
 	*x = RoomDelete{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[65]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7066,7 +7204,7 @@ func (x *RoomDelete) String() string {
 func (*RoomDelete) ProtoMessage() {}
 
 func (x *RoomDelete) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[65]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7079,7 +7217,7 @@ func (x *RoomDelete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomDelete.ProtoReflect.Descriptor instead.
 func (*RoomDelete) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{65}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *RoomDelete) GetWorkspaceId() string {
@@ -7107,7 +7245,7 @@ type RoomPermissionsUpdate struct {
 
 func (x *RoomPermissionsUpdate) Reset() {
 	*x = RoomPermissionsUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[66]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7119,7 +7257,7 @@ func (x *RoomPermissionsUpdate) String() string {
 func (*RoomPermissionsUpdate) ProtoMessage() {}
 
 func (x *RoomPermissionsUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[66]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7132,7 +7270,7 @@ func (x *RoomPermissionsUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomPermissionsUpdate.ProtoReflect.Descriptor instead.
 func (*RoomPermissionsUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{66}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *RoomPermissionsUpdate) GetWorkspaceId() string {
@@ -7166,7 +7304,7 @@ type MessageCreate struct {
 
 func (x *MessageCreate) Reset() {
 	*x = MessageCreate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[67]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7178,7 +7316,7 @@ func (x *MessageCreate) String() string {
 func (*MessageCreate) ProtoMessage() {}
 
 func (x *MessageCreate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[67]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7191,7 +7329,7 @@ func (x *MessageCreate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageCreate.ProtoReflect.Descriptor instead.
 func (*MessageCreate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{67}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *MessageCreate) GetWorkspaceId() string {
@@ -7218,7 +7356,7 @@ type MessageUpdate struct {
 
 func (x *MessageUpdate) Reset() {
 	*x = MessageUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[68]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7230,7 +7368,7 @@ func (x *MessageUpdate) String() string {
 func (*MessageUpdate) ProtoMessage() {}
 
 func (x *MessageUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[68]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7243,7 +7381,7 @@ func (x *MessageUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageUpdate.ProtoReflect.Descriptor instead.
 func (*MessageUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{68}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *MessageUpdate) GetWorkspaceId() string {
@@ -7274,7 +7412,7 @@ type MessageDelete struct {
 
 func (x *MessageDelete) Reset() {
 	*x = MessageDelete{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[69]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7286,7 +7424,7 @@ func (x *MessageDelete) String() string {
 func (*MessageDelete) ProtoMessage() {}
 
 func (x *MessageDelete) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[69]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7299,7 +7437,7 @@ func (x *MessageDelete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MessageDelete.ProtoReflect.Descriptor instead.
 func (*MessageDelete) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{69}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *MessageDelete) GetWorkspaceId() string {
@@ -7342,7 +7480,7 @@ type TypingStart struct {
 
 func (x *TypingStart) Reset() {
 	*x = TypingStart{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[70]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7354,7 +7492,7 @@ func (x *TypingStart) String() string {
 func (*TypingStart) ProtoMessage() {}
 
 func (x *TypingStart) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[70]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7367,7 +7505,7 @@ func (x *TypingStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TypingStart.ProtoReflect.Descriptor instead.
 func (*TypingStart) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{70}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *TypingStart) GetRoomId() string {
@@ -7411,7 +7549,7 @@ type ThreadUpdate struct {
 
 func (x *ThreadUpdate) Reset() {
 	*x = ThreadUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[71]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7423,7 +7561,7 @@ func (x *ThreadUpdate) String() string {
 func (*ThreadUpdate) ProtoMessage() {}
 
 func (x *ThreadUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[71]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7436,7 +7574,7 @@ func (x *ThreadUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThreadUpdate.ProtoReflect.Descriptor instead.
 func (*ThreadUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{71}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *ThreadUpdate) GetWorkspaceId() string {
@@ -7484,7 +7622,7 @@ type ThreadMessageCreate struct {
 
 func (x *ThreadMessageCreate) Reset() {
 	*x = ThreadMessageCreate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[72]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7496,7 +7634,7 @@ func (x *ThreadMessageCreate) String() string {
 func (*ThreadMessageCreate) ProtoMessage() {}
 
 func (x *ThreadMessageCreate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[72]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7509,7 +7647,7 @@ func (x *ThreadMessageCreate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThreadMessageCreate.ProtoReflect.Descriptor instead.
 func (*ThreadMessageCreate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{72}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ThreadMessageCreate) GetWorkspaceId() string {
@@ -7553,7 +7691,7 @@ type ThreadMessageUpdate struct {
 
 func (x *ThreadMessageUpdate) Reset() {
 	*x = ThreadMessageUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[73]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7565,7 +7703,7 @@ func (x *ThreadMessageUpdate) String() string {
 func (*ThreadMessageUpdate) ProtoMessage() {}
 
 func (x *ThreadMessageUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[73]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7578,7 +7716,7 @@ func (x *ThreadMessageUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThreadMessageUpdate.ProtoReflect.Descriptor instead.
 func (*ThreadMessageUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{73}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *ThreadMessageUpdate) GetWorkspaceId() string {
@@ -7624,7 +7762,7 @@ type ThreadMessageDelete struct {
 
 func (x *ThreadMessageDelete) Reset() {
 	*x = ThreadMessageDelete{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[74]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7636,7 +7774,7 @@ func (x *ThreadMessageDelete) String() string {
 func (*ThreadMessageDelete) ProtoMessage() {}
 
 func (x *ThreadMessageDelete) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[74]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7649,7 +7787,7 @@ func (x *ThreadMessageDelete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThreadMessageDelete.ProtoReflect.Descriptor instead.
 func (*ThreadMessageDelete) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{74}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *ThreadMessageDelete) GetWorkspaceId() string {
@@ -7704,7 +7842,7 @@ type ThreadStateUpdate struct {
 
 func (x *ThreadStateUpdate) Reset() {
 	*x = ThreadStateUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[75]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7716,7 +7854,7 @@ func (x *ThreadStateUpdate) String() string {
 func (*ThreadStateUpdate) ProtoMessage() {}
 
 func (x *ThreadStateUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[75]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7729,7 +7867,7 @@ func (x *ThreadStateUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThreadStateUpdate.ProtoReflect.Descriptor instead.
 func (*ThreadStateUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{75}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *ThreadStateUpdate) GetState() *ThreadState {
@@ -7748,7 +7886,7 @@ type PresenceUpdate struct {
 
 func (x *PresenceUpdate) Reset() {
 	*x = PresenceUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[76]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7760,7 +7898,7 @@ func (x *PresenceUpdate) String() string {
 func (*PresenceUpdate) ProtoMessage() {}
 
 func (x *PresenceUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[76]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7773,7 +7911,7 @@ func (x *PresenceUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PresenceUpdate.ProtoReflect.Descriptor instead.
 func (*PresenceUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{76}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *PresenceUpdate) GetPresence() *Presence {
@@ -7792,7 +7930,7 @@ type VoiceStateUpdate struct {
 
 func (x *VoiceStateUpdate) Reset() {
 	*x = VoiceStateUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[77]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7804,7 +7942,7 @@ func (x *VoiceStateUpdate) String() string {
 func (*VoiceStateUpdate) ProtoMessage() {}
 
 func (x *VoiceStateUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[77]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7817,7 +7955,7 @@ func (x *VoiceStateUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VoiceStateUpdate.ProtoReflect.Descriptor instead.
 func (*VoiceStateUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{77}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *VoiceStateUpdate) GetState() *VoiceState {
@@ -7840,7 +7978,7 @@ type VoiceStreamStart struct {
 
 func (x *VoiceStreamStart) Reset() {
 	*x = VoiceStreamStart{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[78]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7852,7 +7990,7 @@ func (x *VoiceStreamStart) String() string {
 func (*VoiceStreamStart) ProtoMessage() {}
 
 func (x *VoiceStreamStart) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[78]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7865,7 +8003,7 @@ func (x *VoiceStreamStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VoiceStreamStart.ProtoReflect.Descriptor instead.
 func (*VoiceStreamStart) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{78}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *VoiceStreamStart) GetWorkspaceId() string {
@@ -7916,7 +8054,7 @@ type VoiceStreamStop struct {
 
 func (x *VoiceStreamStop) Reset() {
 	*x = VoiceStreamStop{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[79]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7928,7 +8066,7 @@ func (x *VoiceStreamStop) String() string {
 func (*VoiceStreamStop) ProtoMessage() {}
 
 func (x *VoiceStreamStop) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[79]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7941,7 +8079,7 @@ func (x *VoiceStreamStop) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VoiceStreamStop.ProtoReflect.Descriptor instead.
 func (*VoiceStreamStop) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{79}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *VoiceStreamStop) GetWorkspaceId() string {
@@ -7995,7 +8133,7 @@ type VoiceCameraStop struct {
 
 func (x *VoiceCameraStop) Reset() {
 	*x = VoiceCameraStop{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[80]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8007,7 +8145,7 @@ func (x *VoiceCameraStop) String() string {
 func (*VoiceCameraStop) ProtoMessage() {}
 
 func (x *VoiceCameraStop) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[80]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8020,7 +8158,7 @@ func (x *VoiceCameraStop) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VoiceCameraStop.ProtoReflect.Descriptor instead.
 func (*VoiceCameraStop) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{80}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *VoiceCameraStop) GetWorkspaceId() string {
@@ -8067,7 +8205,7 @@ type ReadStateUpdate struct {
 
 func (x *ReadStateUpdate) Reset() {
 	*x = ReadStateUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[81]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8079,7 +8217,7 @@ func (x *ReadStateUpdate) String() string {
 func (*ReadStateUpdate) ProtoMessage() {}
 
 func (x *ReadStateUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[81]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8092,7 +8230,7 @@ func (x *ReadStateUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadStateUpdate.ProtoReflect.Descriptor instead.
 func (*ReadStateUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{81}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *ReadStateUpdate) GetReadState() *ReadState {
@@ -8114,7 +8252,7 @@ type DmCreate struct {
 
 func (x *DmCreate) Reset() {
 	*x = DmCreate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[82]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8126,7 +8264,7 @@ func (x *DmCreate) String() string {
 func (*DmCreate) ProtoMessage() {}
 
 func (x *DmCreate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[82]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8139,7 +8277,7 @@ func (x *DmCreate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DmCreate.ProtoReflect.Descriptor instead.
 func (*DmCreate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{82}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *DmCreate) GetDm() *DmSummary {
@@ -8159,7 +8297,7 @@ type NotesCreate struct {
 
 func (x *NotesCreate) Reset() {
 	*x = NotesCreate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[83]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8171,7 +8309,7 @@ func (x *NotesCreate) String() string {
 func (*NotesCreate) ProtoMessage() {}
 
 func (x *NotesCreate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[83]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8184,7 +8322,7 @@ func (x *NotesCreate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotesCreate.ProtoReflect.Descriptor instead.
 func (*NotesCreate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{83}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *NotesCreate) GetShelf() *NotesShelf {
@@ -8204,7 +8342,7 @@ type NotesUpdate struct {
 
 func (x *NotesUpdate) Reset() {
 	*x = NotesUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[84]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8216,7 +8354,7 @@ func (x *NotesUpdate) String() string {
 func (*NotesUpdate) ProtoMessage() {}
 
 func (x *NotesUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[84]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8229,7 +8367,7 @@ func (x *NotesUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotesUpdate.ProtoReflect.Descriptor instead.
 func (*NotesUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{84}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *NotesUpdate) GetShelf() *NotesShelf {
@@ -8249,7 +8387,7 @@ type NotesDelete struct {
 
 func (x *NotesDelete) Reset() {
 	*x = NotesDelete{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[85]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8261,7 +8399,7 @@ func (x *NotesDelete) String() string {
 func (*NotesDelete) ProtoMessage() {}
 
 func (x *NotesDelete) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[85]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8274,7 +8412,7 @@ func (x *NotesDelete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NotesDelete.ProtoReflect.Descriptor instead.
 func (*NotesDelete) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{85}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *NotesDelete) GetRoomId() string {
@@ -8298,7 +8436,7 @@ type DmStateUpdate struct {
 
 func (x *DmStateUpdate) Reset() {
 	*x = DmStateUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[86]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8310,7 +8448,7 @@ func (x *DmStateUpdate) String() string {
 func (*DmStateUpdate) ProtoMessage() {}
 
 func (x *DmStateUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[86]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8323,7 +8461,7 @@ func (x *DmStateUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DmStateUpdate.ProtoReflect.Descriptor instead.
 func (*DmStateUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{86}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *DmStateUpdate) GetRoomId() string {
@@ -8359,7 +8497,7 @@ type CallRing struct {
 
 func (x *CallRing) Reset() {
 	*x = CallRing{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[87]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8371,7 +8509,7 @@ func (x *CallRing) String() string {
 func (*CallRing) ProtoMessage() {}
 
 func (x *CallRing) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[87]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8384,7 +8522,7 @@ func (x *CallRing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallRing.ProtoReflect.Descriptor instead.
 func (*CallRing) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{87}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *CallRing) GetCall() *Call {
@@ -8412,7 +8550,7 @@ type CallStateUpdate struct {
 
 func (x *CallStateUpdate) Reset() {
 	*x = CallStateUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[88]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8424,7 +8562,7 @@ func (x *CallStateUpdate) String() string {
 func (*CallStateUpdate) ProtoMessage() {}
 
 func (x *CallStateUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[88]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8437,7 +8575,7 @@ func (x *CallStateUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallStateUpdate.ProtoReflect.Descriptor instead.
 func (*CallStateUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{88}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *CallStateUpdate) GetCall() *Call {
@@ -8457,7 +8595,7 @@ type RoomNotificationUpdate struct {
 
 func (x *RoomNotificationUpdate) Reset() {
 	*x = RoomNotificationUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[89]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8469,7 +8607,7 @@ func (x *RoomNotificationUpdate) String() string {
 func (*RoomNotificationUpdate) ProtoMessage() {}
 
 func (x *RoomNotificationUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[89]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8482,7 +8620,7 @@ func (x *RoomNotificationUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RoomNotificationUpdate.ProtoReflect.Descriptor instead.
 func (*RoomNotificationUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{89}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *RoomNotificationUpdate) GetSettings() *RoomNotificationSettings {
@@ -8502,7 +8640,7 @@ type WorkspaceNotificationUpdate struct {
 
 func (x *WorkspaceNotificationUpdate) Reset() {
 	*x = WorkspaceNotificationUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[90]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8514,7 +8652,7 @@ func (x *WorkspaceNotificationUpdate) String() string {
 func (*WorkspaceNotificationUpdate) ProtoMessage() {}
 
 func (x *WorkspaceNotificationUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[90]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8527,7 +8665,7 @@ func (x *WorkspaceNotificationUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceNotificationUpdate.ProtoReflect.Descriptor instead.
 func (*WorkspaceNotificationUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{90}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *WorkspaceNotificationUpdate) GetSettings() *WorkspaceNotificationSettings {
@@ -8552,7 +8690,7 @@ type UserUpdate struct {
 
 func (x *UserUpdate) Reset() {
 	*x = UserUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[91]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8564,7 +8702,7 @@ func (x *UserUpdate) String() string {
 func (*UserUpdate) ProtoMessage() {}
 
 func (x *UserUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[91]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8577,7 +8715,7 @@ func (x *UserUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserUpdate.ProtoReflect.Descriptor instead.
 func (*UserUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{91}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *UserUpdate) GetMe() *Me {
@@ -8611,7 +8749,7 @@ type WorkspaceIdentityAccessUpdate struct {
 
 func (x *WorkspaceIdentityAccessUpdate) Reset() {
 	*x = WorkspaceIdentityAccessUpdate{}
-	mi := &file_calaba_v1_gateway_proto_msgTypes[92]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8623,7 +8761,7 @@ func (x *WorkspaceIdentityAccessUpdate) String() string {
 func (*WorkspaceIdentityAccessUpdate) ProtoMessage() {}
 
 func (x *WorkspaceIdentityAccessUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_gateway_proto_msgTypes[92]
+	mi := &file_calaba_v1_gateway_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8636,7 +8774,7 @@ func (x *WorkspaceIdentityAccessUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceIdentityAccessUpdate.ProtoReflect.Descriptor instead.
 func (*WorkspaceIdentityAccessUpdate) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{92}
+	return file_calaba_v1_gateway_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *WorkspaceIdentityAccessUpdate) GetSessionId() string {
@@ -8720,7 +8858,7 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\fHeartbeatAck\"\v\n" +
 	"\tReconnect\".\n" +
 	"\x0eInvalidSession\x12\x1c\n" +
-	"\tresumable\x18\x01 \x01(\bR\tresumable\"\xe5L\n" +
+	"\tresumable\x18\x01 \x01(\bR\tresumable\"\xbaN\n" +
 	"\rDispatchEvent\x12(\n" +
 	"\x05ready\x18\x01 \x01(\v2\x10.calaba.v1.ReadyH\x00R\x05ready\x12G\n" +
 	"\x10workspace_create\x18\x02 \x01(\v2\x1a.calaba.v1.WorkspaceCreateH\x00R\x0fworkspaceCreate\x12G\n" +
@@ -8873,7 +9011,9 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\x15thread_message_create\x18\x89\x01 \x01(\v2\x1e.calaba.v1.ThreadMessageCreateH\x00R\x13threadMessageCreate\x12U\n" +
 	"\x15thread_message_update\x18\x8a\x01 \x01(\v2\x1e.calaba.v1.ThreadMessageUpdateH\x00R\x13threadMessageUpdate\x12U\n" +
 	"\x15thread_message_delete\x18\x8b\x01 \x01(\v2\x1e.calaba.v1.ThreadMessageDeleteH\x00R\x13threadMessageDelete\x12O\n" +
-	"\x13thread_state_update\x18\x8c\x01 \x01(\v2\x1c.calaba.v1.ThreadStateUpdateH\x00R\x11threadStateUpdateB\a\n" +
+	"\x13thread_state_update\x18\x8c\x01 \x01(\v2\x1c.calaba.v1.ThreadStateUpdateH\x00R\x11threadStateUpdate\x12d\n" +
+	"\x1aworkspace_deactivation_add\x18\x8d\x01 \x01(\v2#.calaba.v1.WorkspaceDeactivationAddH\x00R\x18workspaceDeactivationAdd\x12m\n" +
+	"\x1dworkspace_deactivation_remove\x18\x8e\x01 \x01(\v2&.calaba.v1.WorkspaceDeactivationRemoveH\x00R\x1bworkspaceDeactivationRemoveB\a\n" +
 	"\x05event\"\xad\x01\n" +
 	"\x10BotWebhookUpdate\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1e\n" +
@@ -9073,9 +9213,10 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\x0fWorkspaceCreate\x128\n" +
 	"\bsnapshot\x18\x01 \x01(\v2\x1c.calaba.v1.WorkspaceSnapshotR\bsnapshot\"E\n" +
 	"\x0fWorkspaceUpdate\x122\n" +
-	"\tworkspace\x18\x01 \x01(\v2\x14.calaba.v1.WorkspaceR\tworkspace\"4\n" +
+	"\tworkspace\x18\x01 \x01(\v2\x14.calaba.v1.WorkspaceR\tworkspace\"V\n" +
 	"\x0fWorkspaceDelete\x12!\n" +
-	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\"H\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12 \n" +
+	"\vdeactivated\x18\x02 \x01(\bR\vdeactivated\"H\n" +
 	"\x12WorkspaceMemberAdd\x122\n" +
 	"\x06member\x18\x01 \x01(\v2\x1a.calaba.v1.WorkspaceMemberR\x06member\"K\n" +
 	"\x15WorkspaceMemberUpdate\x122\n" +
@@ -9142,6 +9283,11 @@ const file_calaba_v1_gateway_proto_rawDesc = "" +
 	"\x0fWorkspaceBanAdd\x12)\n" +
 	"\x03ban\x18\x01 \x01(\v2\x17.calaba.v1.WorkspaceBanR\x03ban\"P\n" +
 	"\x12WorkspaceBanRemove\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"`\n" +
+	"\x18WorkspaceDeactivationAdd\x12D\n" +
+	"\fdeactivation\x18\x01 \x01(\v2 .calaba.v1.WorkspaceDeactivationR\fdeactivation\"Y\n" +
+	"\x1bWorkspaceDeactivationRemove\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"1\n" +
 	"\n" +
@@ -9326,7 +9472,7 @@ func file_calaba_v1_gateway_proto_rawDescGZIP() []byte {
 }
 
 var file_calaba_v1_gateway_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_calaba_v1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 95)
+var file_calaba_v1_gateway_proto_msgTypes = make([]protoimpl.MessageInfo, 97)
 var file_calaba_v1_gateway_proto_goTypes = []any{
 	(GatewayOpcode)(0),                    // 0: calaba.v1.GatewayOpcode
 	(GatewayCloseCode)(0),                 // 1: calaba.v1.GatewayCloseCode
@@ -9397,136 +9543,139 @@ var file_calaba_v1_gateway_proto_goTypes = []any{
 	(*WorkspaceMemberRemove)(nil),         // 66: calaba.v1.WorkspaceMemberRemove
 	(*WorkspaceBanAdd)(nil),               // 67: calaba.v1.WorkspaceBanAdd
 	(*WorkspaceBanRemove)(nil),            // 68: calaba.v1.WorkspaceBanRemove
-	(*RoomCreate)(nil),                    // 69: calaba.v1.RoomCreate
-	(*RoomUpdate)(nil),                    // 70: calaba.v1.RoomUpdate
-	(*RoomDelete)(nil),                    // 71: calaba.v1.RoomDelete
-	(*RoomPermissionsUpdate)(nil),         // 72: calaba.v1.RoomPermissionsUpdate
-	(*MessageCreate)(nil),                 // 73: calaba.v1.MessageCreate
-	(*MessageUpdate)(nil),                 // 74: calaba.v1.MessageUpdate
-	(*MessageDelete)(nil),                 // 75: calaba.v1.MessageDelete
-	(*TypingStart)(nil),                   // 76: calaba.v1.TypingStart
-	(*ThreadUpdate)(nil),                  // 77: calaba.v1.ThreadUpdate
-	(*ThreadMessageCreate)(nil),           // 78: calaba.v1.ThreadMessageCreate
-	(*ThreadMessageUpdate)(nil),           // 79: calaba.v1.ThreadMessageUpdate
-	(*ThreadMessageDelete)(nil),           // 80: calaba.v1.ThreadMessageDelete
-	(*ThreadStateUpdate)(nil),             // 81: calaba.v1.ThreadStateUpdate
-	(*PresenceUpdate)(nil),                // 82: calaba.v1.PresenceUpdate
-	(*VoiceStateUpdate)(nil),              // 83: calaba.v1.VoiceStateUpdate
-	(*VoiceStreamStart)(nil),              // 84: calaba.v1.VoiceStreamStart
-	(*VoiceStreamStop)(nil),               // 85: calaba.v1.VoiceStreamStop
-	(*VoiceCameraStop)(nil),               // 86: calaba.v1.VoiceCameraStop
-	(*ReadStateUpdate)(nil),               // 87: calaba.v1.ReadStateUpdate
-	(*DmCreate)(nil),                      // 88: calaba.v1.DmCreate
-	(*NotesCreate)(nil),                   // 89: calaba.v1.NotesCreate
-	(*NotesUpdate)(nil),                   // 90: calaba.v1.NotesUpdate
-	(*NotesDelete)(nil),                   // 91: calaba.v1.NotesDelete
-	(*DmStateUpdate)(nil),                 // 92: calaba.v1.DmStateUpdate
-	(*CallRing)(nil),                      // 93: calaba.v1.CallRing
-	(*CallStateUpdate)(nil),               // 94: calaba.v1.CallStateUpdate
-	(*RoomNotificationUpdate)(nil),        // 95: calaba.v1.RoomNotificationUpdate
-	(*WorkspaceNotificationUpdate)(nil),   // 96: calaba.v1.WorkspaceNotificationUpdate
-	(*UserUpdate)(nil),                    // 97: calaba.v1.UserUpdate
-	(*WorkspaceIdentityAccessUpdate)(nil), // 98: calaba.v1.WorkspaceIdentityAccessUpdate
-	nil,                                   // 99: calaba.v1.WorkspaceSnapshot.PermissionsEntry
-	nil,                                   // 100: calaba.v1.WorkspaceSnapshot.RoomLastMessagesEntry
-	(*timestamppb.Timestamp)(nil),         // 101: google.protobuf.Timestamp
-	(*RoomRecording)(nil),                 // 102: calaba.v1.RoomRecording
-	(*BotCreate)(nil),                     // 103: calaba.v1.BotCreate
-	(*BotUpdate)(nil),                     // 104: calaba.v1.BotUpdate
-	(*BotDelete)(nil),                     // 105: calaba.v1.BotDelete
-	(*CalendarEventCreate)(nil),           // 106: calaba.v1.CalendarEventCreate
-	(*CalendarEventUpdate)(nil),           // 107: calaba.v1.CalendarEventUpdate
-	(*CalendarEventDelete)(nil),           // 108: calaba.v1.CalendarEventDelete
-	(*CalendarEventRsvp)(nil),             // 109: calaba.v1.CalendarEventRsvp
-	(*CalendarEventReminder)(nil),         // 110: calaba.v1.CalendarEventReminder
-	(*RoomEventActive)(nil),               // 111: calaba.v1.RoomEventActive
-	(*RoomEventEnded)(nil),                // 112: calaba.v1.RoomEventEnded
-	(*BoardCreate)(nil),                   // 113: calaba.v1.BoardCreate
-	(*BoardUpdate)(nil),                   // 114: calaba.v1.BoardUpdate
-	(*BoardDelete)(nil),                   // 115: calaba.v1.BoardDelete
-	(*TaskCreate)(nil),                    // 116: calaba.v1.TaskCreate
-	(*TaskUpdate)(nil),                    // 117: calaba.v1.TaskUpdate
-	(*TaskDelete)(nil),                    // 118: calaba.v1.TaskDelete
-	(*TaskActivityAppend)(nil),            // 119: calaba.v1.TaskActivityAppend
-	(*BotCallback)(nil),                   // 120: calaba.v1.BotCallback
-	(*SipCallUpdate)(nil),                 // 121: calaba.v1.SipCallUpdate
-	(*BoardCategoryCreate)(nil),           // 122: calaba.v1.BoardCategoryCreate
-	(*BoardCategoryUpdate)(nil),           // 123: calaba.v1.BoardCategoryUpdate
-	(*BoardCategoryDelete)(nil),           // 124: calaba.v1.BoardCategoryDelete
-	(*TaskChecklistUpdate)(nil),           // 125: calaba.v1.TaskChecklistUpdate
-	(*TaskChecklistDelete)(nil),           // 126: calaba.v1.TaskChecklistDelete
-	(*BoardRuleUpdate)(nil),               // 127: calaba.v1.BoardRuleUpdate
-	(*BoardRuleDelete)(nil),               // 128: calaba.v1.BoardRuleDelete
-	(*TaskGitLinksUpdate)(nil),            // 129: calaba.v1.TaskGitLinksUpdate
-	(*WorkspaceAchievementsUpdate)(nil),   // 130: calaba.v1.WorkspaceAchievementsUpdate
-	(*BillingUpdate)(nil),                 // 131: calaba.v1.BillingUpdate
-	(*TaskNoticeRelay)(nil),               // 132: calaba.v1.TaskNoticeRelay
-	(*DiskItemUpsert)(nil),                // 133: calaba.v1.DiskItemUpsert
-	(*DiskItemRemove)(nil),                // 134: calaba.v1.DiskItemRemove
-	(*WikiPageUpsert)(nil),                // 135: calaba.v1.WikiPageUpsert
-	(*WikiPageRemove)(nil),                // 136: calaba.v1.WikiPageRemove
-	(*ContactShared)(nil),                 // 137: calaba.v1.ContactShared
-	(*CalendarEventCommentUpsert)(nil),    // 138: calaba.v1.CalendarEventCommentUpsert
-	(*CalendarEventCommentDelete)(nil),    // 139: calaba.v1.CalendarEventCommentDelete
-	(*BotDelegationChange)(nil),           // 140: calaba.v1.BotDelegationChange
-	(*SipInboundRing)(nil),                // 141: calaba.v1.SipInboundRing
-	(*SipCallsChanged)(nil),               // 142: calaba.v1.SipCallsChanged
-	(*CanvasItemUpsert)(nil),              // 143: calaba.v1.CanvasItemUpsert
-	(*CanvasItemRemove)(nil),              // 144: calaba.v1.CanvasItemRemove
-	(*CanvasCommentUpsert)(nil),           // 145: calaba.v1.CanvasCommentUpsert
-	(*CanvasCommentDelete)(nil),           // 146: calaba.v1.CanvasCommentDelete
-	(*CanvasCommentMention)(nil),          // 147: calaba.v1.CanvasCommentMention
-	(*SipJournalChange)(nil),              // 148: calaba.v1.SipJournalChange
-	(*SipMissedChanged)(nil),              // 149: calaba.v1.SipMissedChanged
-	(*WorkspaceReportCreate)(nil),         // 150: calaba.v1.WorkspaceReportCreate
-	(*WorkspaceReportUpdate)(nil),         // 151: calaba.v1.WorkspaceReportUpdate
-	(*UserBlocksUpdate)(nil),              // 152: calaba.v1.UserBlocksUpdate
-	(*InboxDismiss)(nil),                  // 153: calaba.v1.InboxDismiss
-	(*InboxRead)(nil),                     // 154: calaba.v1.InboxRead
-	(*BoardFavoriteUpdate)(nil),           // 155: calaba.v1.BoardFavoriteUpdate
-	(*BoardHiddenUpdate)(nil),             // 156: calaba.v1.BoardHiddenUpdate
-	(*BoardPlacementUpdate)(nil),          // 157: calaba.v1.BoardPlacementUpdate
-	(*RoomConversation)(nil),              // 158: calaba.v1.RoomConversation
-	(*BoardProjectFavoriteUpdate)(nil),    // 159: calaba.v1.BoardProjectFavoriteUpdate
-	(*BoardProjectDocumentsUpdate)(nil),   // 160: calaba.v1.BoardProjectDocumentsUpdate
-	(*WikiPageCommentsUpdate)(nil),        // 161: calaba.v1.WikiPageCommentsUpdate
-	(*WikiPageCommentNotice)(nil),         // 162: calaba.v1.WikiPageCommentNotice
-	(*WikiPageSubscribersUpdate)(nil),     // 163: calaba.v1.WikiPageSubscribersUpdate
-	(*WikiPageNotice)(nil),                // 164: calaba.v1.WikiPageNotice
-	(*Workspace)(nil),                     // 165: calaba.v1.Workspace
-	(WorkspaceRole)(0),                    // 166: calaba.v1.WorkspaceRole
-	(*Room)(nil),                          // 167: calaba.v1.Room
-	(*WorkspaceMember)(nil),               // 168: calaba.v1.WorkspaceMember
-	(*RoomCategory)(nil),                  // 169: calaba.v1.RoomCategory
-	(*Role)(nil),                          // 170: calaba.v1.Role
-	(*Badge)(nil),                         // 171: calaba.v1.Badge
-	(*WorkspaceBackground)(nil),           // 172: calaba.v1.WorkspaceBackground
-	(*Sound)(nil),                         // 173: calaba.v1.Sound
-	(*CalendarEvent)(nil),                 // 174: calaba.v1.CalendarEvent
-	(*RoomAdmission)(nil),                 // 175: calaba.v1.RoomAdmission
-	(*Board)(nil),                         // 176: calaba.v1.Board
-	(*SipCall)(nil),                       // 177: calaba.v1.SipCall
-	(*WorkspaceApp)(nil),                  // 178: calaba.v1.WorkspaceApp
-	(*BoardCategory)(nil),                 // 179: calaba.v1.BoardCategory
-	(*Department)(nil),                    // 180: calaba.v1.Department
-	(*BoardFavoriteFolder)(nil),           // 181: calaba.v1.BoardFavoriteFolder
-	(*BoardProjectFavorite)(nil),          // 182: calaba.v1.BoardProjectFavorite
-	(*BoardProjectFolder)(nil),            // 183: calaba.v1.BoardProjectFolder
-	(*Me)(nil),                            // 184: calaba.v1.Me
-	(*RoomNotificationSettings)(nil),      // 185: calaba.v1.RoomNotificationSettings
-	(*WorkspaceNotificationSettings)(nil), // 186: calaba.v1.WorkspaceNotificationSettings
-	(*Call)(nil),                          // 187: calaba.v1.Call
-	(*WorkspaceIdentityAccess)(nil),       // 188: calaba.v1.WorkspaceIdentityAccess
-	(*ThreadState)(nil),                   // 189: calaba.v1.ThreadState
-	(*User)(nil),                          // 190: calaba.v1.User
-	(*SystemMessage)(nil),                 // 191: calaba.v1.SystemMessage
-	(*StickerPack)(nil),                   // 192: calaba.v1.StickerPack
-	(*FormerMemberInfo)(nil),              // 193: calaba.v1.FormerMemberInfo
-	(*WorkspaceBan)(nil),                  // 194: calaba.v1.WorkspaceBan
-	(*RoomPermissionOverride)(nil),        // 195: calaba.v1.RoomPermissionOverride
-	(*Message)(nil),                       // 196: calaba.v1.Message
-	(*ThreadSummary)(nil),                 // 197: calaba.v1.ThreadSummary
-	(ScreenSharePreset)(0),                // 198: calaba.v1.ScreenSharePreset
+	(*WorkspaceDeactivationAdd)(nil),      // 69: calaba.v1.WorkspaceDeactivationAdd
+	(*WorkspaceDeactivationRemove)(nil),   // 70: calaba.v1.WorkspaceDeactivationRemove
+	(*RoomCreate)(nil),                    // 71: calaba.v1.RoomCreate
+	(*RoomUpdate)(nil),                    // 72: calaba.v1.RoomUpdate
+	(*RoomDelete)(nil),                    // 73: calaba.v1.RoomDelete
+	(*RoomPermissionsUpdate)(nil),         // 74: calaba.v1.RoomPermissionsUpdate
+	(*MessageCreate)(nil),                 // 75: calaba.v1.MessageCreate
+	(*MessageUpdate)(nil),                 // 76: calaba.v1.MessageUpdate
+	(*MessageDelete)(nil),                 // 77: calaba.v1.MessageDelete
+	(*TypingStart)(nil),                   // 78: calaba.v1.TypingStart
+	(*ThreadUpdate)(nil),                  // 79: calaba.v1.ThreadUpdate
+	(*ThreadMessageCreate)(nil),           // 80: calaba.v1.ThreadMessageCreate
+	(*ThreadMessageUpdate)(nil),           // 81: calaba.v1.ThreadMessageUpdate
+	(*ThreadMessageDelete)(nil),           // 82: calaba.v1.ThreadMessageDelete
+	(*ThreadStateUpdate)(nil),             // 83: calaba.v1.ThreadStateUpdate
+	(*PresenceUpdate)(nil),                // 84: calaba.v1.PresenceUpdate
+	(*VoiceStateUpdate)(nil),              // 85: calaba.v1.VoiceStateUpdate
+	(*VoiceStreamStart)(nil),              // 86: calaba.v1.VoiceStreamStart
+	(*VoiceStreamStop)(nil),               // 87: calaba.v1.VoiceStreamStop
+	(*VoiceCameraStop)(nil),               // 88: calaba.v1.VoiceCameraStop
+	(*ReadStateUpdate)(nil),               // 89: calaba.v1.ReadStateUpdate
+	(*DmCreate)(nil),                      // 90: calaba.v1.DmCreate
+	(*NotesCreate)(nil),                   // 91: calaba.v1.NotesCreate
+	(*NotesUpdate)(nil),                   // 92: calaba.v1.NotesUpdate
+	(*NotesDelete)(nil),                   // 93: calaba.v1.NotesDelete
+	(*DmStateUpdate)(nil),                 // 94: calaba.v1.DmStateUpdate
+	(*CallRing)(nil),                      // 95: calaba.v1.CallRing
+	(*CallStateUpdate)(nil),               // 96: calaba.v1.CallStateUpdate
+	(*RoomNotificationUpdate)(nil),        // 97: calaba.v1.RoomNotificationUpdate
+	(*WorkspaceNotificationUpdate)(nil),   // 98: calaba.v1.WorkspaceNotificationUpdate
+	(*UserUpdate)(nil),                    // 99: calaba.v1.UserUpdate
+	(*WorkspaceIdentityAccessUpdate)(nil), // 100: calaba.v1.WorkspaceIdentityAccessUpdate
+	nil,                                   // 101: calaba.v1.WorkspaceSnapshot.PermissionsEntry
+	nil,                                   // 102: calaba.v1.WorkspaceSnapshot.RoomLastMessagesEntry
+	(*timestamppb.Timestamp)(nil),         // 103: google.protobuf.Timestamp
+	(*RoomRecording)(nil),                 // 104: calaba.v1.RoomRecording
+	(*BotCreate)(nil),                     // 105: calaba.v1.BotCreate
+	(*BotUpdate)(nil),                     // 106: calaba.v1.BotUpdate
+	(*BotDelete)(nil),                     // 107: calaba.v1.BotDelete
+	(*CalendarEventCreate)(nil),           // 108: calaba.v1.CalendarEventCreate
+	(*CalendarEventUpdate)(nil),           // 109: calaba.v1.CalendarEventUpdate
+	(*CalendarEventDelete)(nil),           // 110: calaba.v1.CalendarEventDelete
+	(*CalendarEventRsvp)(nil),             // 111: calaba.v1.CalendarEventRsvp
+	(*CalendarEventReminder)(nil),         // 112: calaba.v1.CalendarEventReminder
+	(*RoomEventActive)(nil),               // 113: calaba.v1.RoomEventActive
+	(*RoomEventEnded)(nil),                // 114: calaba.v1.RoomEventEnded
+	(*BoardCreate)(nil),                   // 115: calaba.v1.BoardCreate
+	(*BoardUpdate)(nil),                   // 116: calaba.v1.BoardUpdate
+	(*BoardDelete)(nil),                   // 117: calaba.v1.BoardDelete
+	(*TaskCreate)(nil),                    // 118: calaba.v1.TaskCreate
+	(*TaskUpdate)(nil),                    // 119: calaba.v1.TaskUpdate
+	(*TaskDelete)(nil),                    // 120: calaba.v1.TaskDelete
+	(*TaskActivityAppend)(nil),            // 121: calaba.v1.TaskActivityAppend
+	(*BotCallback)(nil),                   // 122: calaba.v1.BotCallback
+	(*SipCallUpdate)(nil),                 // 123: calaba.v1.SipCallUpdate
+	(*BoardCategoryCreate)(nil),           // 124: calaba.v1.BoardCategoryCreate
+	(*BoardCategoryUpdate)(nil),           // 125: calaba.v1.BoardCategoryUpdate
+	(*BoardCategoryDelete)(nil),           // 126: calaba.v1.BoardCategoryDelete
+	(*TaskChecklistUpdate)(nil),           // 127: calaba.v1.TaskChecklistUpdate
+	(*TaskChecklistDelete)(nil),           // 128: calaba.v1.TaskChecklistDelete
+	(*BoardRuleUpdate)(nil),               // 129: calaba.v1.BoardRuleUpdate
+	(*BoardRuleDelete)(nil),               // 130: calaba.v1.BoardRuleDelete
+	(*TaskGitLinksUpdate)(nil),            // 131: calaba.v1.TaskGitLinksUpdate
+	(*WorkspaceAchievementsUpdate)(nil),   // 132: calaba.v1.WorkspaceAchievementsUpdate
+	(*BillingUpdate)(nil),                 // 133: calaba.v1.BillingUpdate
+	(*TaskNoticeRelay)(nil),               // 134: calaba.v1.TaskNoticeRelay
+	(*DiskItemUpsert)(nil),                // 135: calaba.v1.DiskItemUpsert
+	(*DiskItemRemove)(nil),                // 136: calaba.v1.DiskItemRemove
+	(*WikiPageUpsert)(nil),                // 137: calaba.v1.WikiPageUpsert
+	(*WikiPageRemove)(nil),                // 138: calaba.v1.WikiPageRemove
+	(*ContactShared)(nil),                 // 139: calaba.v1.ContactShared
+	(*CalendarEventCommentUpsert)(nil),    // 140: calaba.v1.CalendarEventCommentUpsert
+	(*CalendarEventCommentDelete)(nil),    // 141: calaba.v1.CalendarEventCommentDelete
+	(*BotDelegationChange)(nil),           // 142: calaba.v1.BotDelegationChange
+	(*SipInboundRing)(nil),                // 143: calaba.v1.SipInboundRing
+	(*SipCallsChanged)(nil),               // 144: calaba.v1.SipCallsChanged
+	(*CanvasItemUpsert)(nil),              // 145: calaba.v1.CanvasItemUpsert
+	(*CanvasItemRemove)(nil),              // 146: calaba.v1.CanvasItemRemove
+	(*CanvasCommentUpsert)(nil),           // 147: calaba.v1.CanvasCommentUpsert
+	(*CanvasCommentDelete)(nil),           // 148: calaba.v1.CanvasCommentDelete
+	(*CanvasCommentMention)(nil),          // 149: calaba.v1.CanvasCommentMention
+	(*SipJournalChange)(nil),              // 150: calaba.v1.SipJournalChange
+	(*SipMissedChanged)(nil),              // 151: calaba.v1.SipMissedChanged
+	(*WorkspaceReportCreate)(nil),         // 152: calaba.v1.WorkspaceReportCreate
+	(*WorkspaceReportUpdate)(nil),         // 153: calaba.v1.WorkspaceReportUpdate
+	(*UserBlocksUpdate)(nil),              // 154: calaba.v1.UserBlocksUpdate
+	(*InboxDismiss)(nil),                  // 155: calaba.v1.InboxDismiss
+	(*InboxRead)(nil),                     // 156: calaba.v1.InboxRead
+	(*BoardFavoriteUpdate)(nil),           // 157: calaba.v1.BoardFavoriteUpdate
+	(*BoardHiddenUpdate)(nil),             // 158: calaba.v1.BoardHiddenUpdate
+	(*BoardPlacementUpdate)(nil),          // 159: calaba.v1.BoardPlacementUpdate
+	(*RoomConversation)(nil),              // 160: calaba.v1.RoomConversation
+	(*BoardProjectFavoriteUpdate)(nil),    // 161: calaba.v1.BoardProjectFavoriteUpdate
+	(*BoardProjectDocumentsUpdate)(nil),   // 162: calaba.v1.BoardProjectDocumentsUpdate
+	(*WikiPageCommentsUpdate)(nil),        // 163: calaba.v1.WikiPageCommentsUpdate
+	(*WikiPageCommentNotice)(nil),         // 164: calaba.v1.WikiPageCommentNotice
+	(*WikiPageSubscribersUpdate)(nil),     // 165: calaba.v1.WikiPageSubscribersUpdate
+	(*WikiPageNotice)(nil),                // 166: calaba.v1.WikiPageNotice
+	(*Workspace)(nil),                     // 167: calaba.v1.Workspace
+	(WorkspaceRole)(0),                    // 168: calaba.v1.WorkspaceRole
+	(*Room)(nil),                          // 169: calaba.v1.Room
+	(*WorkspaceMember)(nil),               // 170: calaba.v1.WorkspaceMember
+	(*RoomCategory)(nil),                  // 171: calaba.v1.RoomCategory
+	(*Role)(nil),                          // 172: calaba.v1.Role
+	(*Badge)(nil),                         // 173: calaba.v1.Badge
+	(*WorkspaceBackground)(nil),           // 174: calaba.v1.WorkspaceBackground
+	(*Sound)(nil),                         // 175: calaba.v1.Sound
+	(*CalendarEvent)(nil),                 // 176: calaba.v1.CalendarEvent
+	(*RoomAdmission)(nil),                 // 177: calaba.v1.RoomAdmission
+	(*Board)(nil),                         // 178: calaba.v1.Board
+	(*SipCall)(nil),                       // 179: calaba.v1.SipCall
+	(*WorkspaceApp)(nil),                  // 180: calaba.v1.WorkspaceApp
+	(*BoardCategory)(nil),                 // 181: calaba.v1.BoardCategory
+	(*Department)(nil),                    // 182: calaba.v1.Department
+	(*BoardFavoriteFolder)(nil),           // 183: calaba.v1.BoardFavoriteFolder
+	(*BoardProjectFavorite)(nil),          // 184: calaba.v1.BoardProjectFavorite
+	(*BoardProjectFolder)(nil),            // 185: calaba.v1.BoardProjectFolder
+	(*Me)(nil),                            // 186: calaba.v1.Me
+	(*RoomNotificationSettings)(nil),      // 187: calaba.v1.RoomNotificationSettings
+	(*WorkspaceNotificationSettings)(nil), // 188: calaba.v1.WorkspaceNotificationSettings
+	(*Call)(nil),                          // 189: calaba.v1.Call
+	(*WorkspaceIdentityAccess)(nil),       // 190: calaba.v1.WorkspaceIdentityAccess
+	(*ThreadState)(nil),                   // 191: calaba.v1.ThreadState
+	(*User)(nil),                          // 192: calaba.v1.User
+	(*SystemMessage)(nil),                 // 193: calaba.v1.SystemMessage
+	(*StickerPack)(nil),                   // 194: calaba.v1.StickerPack
+	(*FormerMemberInfo)(nil),              // 195: calaba.v1.FormerMemberInfo
+	(*WorkspaceBan)(nil),                  // 196: calaba.v1.WorkspaceBan
+	(*WorkspaceDeactivation)(nil),         // 197: calaba.v1.WorkspaceDeactivation
+	(*RoomPermissionOverride)(nil),        // 198: calaba.v1.RoomPermissionOverride
+	(*Message)(nil),                       // 199: calaba.v1.Message
+	(*ThreadSummary)(nil),                 // 200: calaba.v1.ThreadSummary
+	(ScreenSharePreset)(0),                // 201: calaba.v1.ScreenSharePreset
 }
 var file_calaba_v1_gateway_proto_depIdxs = []int32{
 	0,   // 0: calaba.v1.GatewayFrame.op:type_name -> calaba.v1.GatewayOpcode
@@ -9544,7 +9693,7 @@ var file_calaba_v1_gateway_proto_depIdxs = []int32{
 	21,  // 12: calaba.v1.GatewayFrame.dispatch:type_name -> calaba.v1.DispatchEvent
 	8,   // 13: calaba.v1.Identify.device:type_name -> calaba.v1.DeviceInfo
 	2,   // 14: calaba.v1.SetPresence.status:type_name -> calaba.v1.PresenceStatus
-	101, // 15: calaba.v1.SetPresence.until:type_name -> google.protobuf.Timestamp
+	103, // 15: calaba.v1.SetPresence.until:type_name -> google.protobuf.Timestamp
 	14,  // 16: calaba.v1.Subscribe.threads:type_name -> calaba.v1.ThreadRef
 	16,  // 17: calaba.v1.RecordingSpeech.intervals:type_name -> calaba.v1.SpeechInterval
 	27,  // 18: calaba.v1.DispatchEvent.ready:type_name -> calaba.v1.Ready
@@ -9554,20 +9703,20 @@ var file_calaba_v1_gateway_proto_depIdxs = []int32{
 	45,  // 22: calaba.v1.DispatchEvent.workspace_member_add:type_name -> calaba.v1.WorkspaceMemberAdd
 	46,  // 23: calaba.v1.DispatchEvent.workspace_member_update:type_name -> calaba.v1.WorkspaceMemberUpdate
 	66,  // 24: calaba.v1.DispatchEvent.workspace_member_remove:type_name -> calaba.v1.WorkspaceMemberRemove
-	69,  // 25: calaba.v1.DispatchEvent.room_create:type_name -> calaba.v1.RoomCreate
-	70,  // 26: calaba.v1.DispatchEvent.room_update:type_name -> calaba.v1.RoomUpdate
-	71,  // 27: calaba.v1.DispatchEvent.room_delete:type_name -> calaba.v1.RoomDelete
-	72,  // 28: calaba.v1.DispatchEvent.room_permissions_update:type_name -> calaba.v1.RoomPermissionsUpdate
-	73,  // 29: calaba.v1.DispatchEvent.message_create:type_name -> calaba.v1.MessageCreate
-	74,  // 30: calaba.v1.DispatchEvent.message_update:type_name -> calaba.v1.MessageUpdate
-	75,  // 31: calaba.v1.DispatchEvent.message_delete:type_name -> calaba.v1.MessageDelete
-	76,  // 32: calaba.v1.DispatchEvent.typing_start:type_name -> calaba.v1.TypingStart
-	82,  // 33: calaba.v1.DispatchEvent.presence_update:type_name -> calaba.v1.PresenceUpdate
-	83,  // 34: calaba.v1.DispatchEvent.voice_state_update:type_name -> calaba.v1.VoiceStateUpdate
-	84,  // 35: calaba.v1.DispatchEvent.voice_stream_start:type_name -> calaba.v1.VoiceStreamStart
-	85,  // 36: calaba.v1.DispatchEvent.voice_stream_stop:type_name -> calaba.v1.VoiceStreamStop
-	87,  // 37: calaba.v1.DispatchEvent.read_state_update:type_name -> calaba.v1.ReadStateUpdate
-	97,  // 38: calaba.v1.DispatchEvent.user_update:type_name -> calaba.v1.UserUpdate
+	71,  // 25: calaba.v1.DispatchEvent.room_create:type_name -> calaba.v1.RoomCreate
+	72,  // 26: calaba.v1.DispatchEvent.room_update:type_name -> calaba.v1.RoomUpdate
+	73,  // 27: calaba.v1.DispatchEvent.room_delete:type_name -> calaba.v1.RoomDelete
+	74,  // 28: calaba.v1.DispatchEvent.room_permissions_update:type_name -> calaba.v1.RoomPermissionsUpdate
+	75,  // 29: calaba.v1.DispatchEvent.message_create:type_name -> calaba.v1.MessageCreate
+	76,  // 30: calaba.v1.DispatchEvent.message_update:type_name -> calaba.v1.MessageUpdate
+	77,  // 31: calaba.v1.DispatchEvent.message_delete:type_name -> calaba.v1.MessageDelete
+	78,  // 32: calaba.v1.DispatchEvent.typing_start:type_name -> calaba.v1.TypingStart
+	84,  // 33: calaba.v1.DispatchEvent.presence_update:type_name -> calaba.v1.PresenceUpdate
+	85,  // 34: calaba.v1.DispatchEvent.voice_state_update:type_name -> calaba.v1.VoiceStateUpdate
+	86,  // 35: calaba.v1.DispatchEvent.voice_stream_start:type_name -> calaba.v1.VoiceStreamStart
+	87,  // 36: calaba.v1.DispatchEvent.voice_stream_stop:type_name -> calaba.v1.VoiceStreamStop
+	89,  // 37: calaba.v1.DispatchEvent.read_state_update:type_name -> calaba.v1.ReadStateUpdate
+	99,  // 38: calaba.v1.DispatchEvent.user_update:type_name -> calaba.v1.UserUpdate
 	41,  // 39: calaba.v1.DispatchEvent.resumed:type_name -> calaba.v1.Resumed
 	34,  // 40: calaba.v1.DispatchEvent.category_create:type_name -> calaba.v1.CategoryCreate
 	35,  // 41: calaba.v1.DispatchEvent.category_update:type_name -> calaba.v1.CategoryUpdate
@@ -9575,25 +9724,25 @@ var file_calaba_v1_gateway_proto_depIdxs = []int32{
 	37,  // 43: calaba.v1.DispatchEvent.message_reaction_add:type_name -> calaba.v1.MessageReactionAdd
 	38,  // 44: calaba.v1.DispatchEvent.message_reaction_remove:type_name -> calaba.v1.MessageReactionRemove
 	39,  // 45: calaba.v1.DispatchEvent.voice_moved:type_name -> calaba.v1.VoiceMoved
-	95,  // 46: calaba.v1.DispatchEvent.room_notification_update:type_name -> calaba.v1.RoomNotificationUpdate
-	86,  // 47: calaba.v1.DispatchEvent.voice_camera_stop:type_name -> calaba.v1.VoiceCameraStop
-	88,  // 48: calaba.v1.DispatchEvent.dm_create:type_name -> calaba.v1.DmCreate
-	96,  // 49: calaba.v1.DispatchEvent.workspace_notification_update:type_name -> calaba.v1.WorkspaceNotificationUpdate
-	102, // 50: calaba.v1.DispatchEvent.room_recording:type_name -> calaba.v1.RoomRecording
+	97,  // 46: calaba.v1.DispatchEvent.room_notification_update:type_name -> calaba.v1.RoomNotificationUpdate
+	88,  // 47: calaba.v1.DispatchEvent.voice_camera_stop:type_name -> calaba.v1.VoiceCameraStop
+	90,  // 48: calaba.v1.DispatchEvent.dm_create:type_name -> calaba.v1.DmCreate
+	98,  // 49: calaba.v1.DispatchEvent.workspace_notification_update:type_name -> calaba.v1.WorkspaceNotificationUpdate
+	104, // 50: calaba.v1.DispatchEvent.room_recording:type_name -> calaba.v1.RoomRecording
 	67,  // 51: calaba.v1.DispatchEvent.workspace_ban_add:type_name -> calaba.v1.WorkspaceBanAdd
 	68,  // 52: calaba.v1.DispatchEvent.workspace_ban_remove:type_name -> calaba.v1.WorkspaceBanRemove
 	47,  // 53: calaba.v1.DispatchEvent.role_create:type_name -> calaba.v1.RoleCreate
 	48,  // 54: calaba.v1.DispatchEvent.role_update:type_name -> calaba.v1.RoleUpdate
 	49,  // 55: calaba.v1.DispatchEvent.role_delete:type_name -> calaba.v1.RoleDelete
-	92,  // 56: calaba.v1.DispatchEvent.dm_state_update:type_name -> calaba.v1.DmStateUpdate
+	94,  // 56: calaba.v1.DispatchEvent.dm_state_update:type_name -> calaba.v1.DmStateUpdate
 	50,  // 57: calaba.v1.DispatchEvent.sticker_pack_create:type_name -> calaba.v1.StickerPackCreate
 	51,  // 58: calaba.v1.DispatchEvent.sticker_pack_update:type_name -> calaba.v1.StickerPackUpdate
 	52,  // 59: calaba.v1.DispatchEvent.sticker_pack_delete:type_name -> calaba.v1.StickerPackDelete
 	53,  // 60: calaba.v1.DispatchEvent.badge_create:type_name -> calaba.v1.BadgeCreate
 	54,  // 61: calaba.v1.DispatchEvent.badge_update:type_name -> calaba.v1.BadgeUpdate
 	56,  // 62: calaba.v1.DispatchEvent.badge_delete:type_name -> calaba.v1.BadgeDelete
-	93,  // 63: calaba.v1.DispatchEvent.call_ring:type_name -> calaba.v1.CallRing
-	94,  // 64: calaba.v1.DispatchEvent.call_state:type_name -> calaba.v1.CallStateUpdate
+	95,  // 63: calaba.v1.DispatchEvent.call_ring:type_name -> calaba.v1.CallRing
+	96,  // 64: calaba.v1.DispatchEvent.call_state:type_name -> calaba.v1.CallStateUpdate
 	30,  // 65: calaba.v1.DispatchEvent.read_receipt:type_name -> calaba.v1.PeerRead
 	57,  // 66: calaba.v1.DispatchEvent.background_create:type_name -> calaba.v1.BackgroundCreate
 	58,  // 67: calaba.v1.DispatchEvent.background_update:type_name -> calaba.v1.BackgroundUpdate
@@ -9603,195 +9752,198 @@ var file_calaba_v1_gateway_proto_depIdxs = []int32{
 	63,  // 71: calaba.v1.DispatchEvent.sound_update:type_name -> calaba.v1.SoundUpdate
 	64,  // 72: calaba.v1.DispatchEvent.sound_delete:type_name -> calaba.v1.SoundDelete
 	65,  // 73: calaba.v1.DispatchEvent.sound_play:type_name -> calaba.v1.SoundPlay
-	103, // 74: calaba.v1.DispatchEvent.bot_create:type_name -> calaba.v1.BotCreate
-	104, // 75: calaba.v1.DispatchEvent.bot_update:type_name -> calaba.v1.BotUpdate
-	105, // 76: calaba.v1.DispatchEvent.bot_delete:type_name -> calaba.v1.BotDelete
-	106, // 77: calaba.v1.DispatchEvent.event_create:type_name -> calaba.v1.CalendarEventCreate
-	107, // 78: calaba.v1.DispatchEvent.event_update:type_name -> calaba.v1.CalendarEventUpdate
-	108, // 79: calaba.v1.DispatchEvent.event_delete:type_name -> calaba.v1.CalendarEventDelete
-	109, // 80: calaba.v1.DispatchEvent.event_rsvp:type_name -> calaba.v1.CalendarEventRsvp
-	110, // 81: calaba.v1.DispatchEvent.event_reminder:type_name -> calaba.v1.CalendarEventReminder
-	111, // 82: calaba.v1.DispatchEvent.room_event_active:type_name -> calaba.v1.RoomEventActive
-	112, // 83: calaba.v1.DispatchEvent.room_event_ended:type_name -> calaba.v1.RoomEventEnded
+	105, // 74: calaba.v1.DispatchEvent.bot_create:type_name -> calaba.v1.BotCreate
+	106, // 75: calaba.v1.DispatchEvent.bot_update:type_name -> calaba.v1.BotUpdate
+	107, // 76: calaba.v1.DispatchEvent.bot_delete:type_name -> calaba.v1.BotDelete
+	108, // 77: calaba.v1.DispatchEvent.event_create:type_name -> calaba.v1.CalendarEventCreate
+	109, // 78: calaba.v1.DispatchEvent.event_update:type_name -> calaba.v1.CalendarEventUpdate
+	110, // 79: calaba.v1.DispatchEvent.event_delete:type_name -> calaba.v1.CalendarEventDelete
+	111, // 80: calaba.v1.DispatchEvent.event_rsvp:type_name -> calaba.v1.CalendarEventRsvp
+	112, // 81: calaba.v1.DispatchEvent.event_reminder:type_name -> calaba.v1.CalendarEventReminder
+	113, // 82: calaba.v1.DispatchEvent.room_event_active:type_name -> calaba.v1.RoomEventActive
+	114, // 83: calaba.v1.DispatchEvent.room_event_ended:type_name -> calaba.v1.RoomEventEnded
 	28,  // 84: calaba.v1.DispatchEvent.room_admission_request:type_name -> calaba.v1.RoomAdmissionRequest
 	29,  // 85: calaba.v1.DispatchEvent.room_admission_decided:type_name -> calaba.v1.RoomAdmissionDecided
-	89,  // 86: calaba.v1.DispatchEvent.notes_create:type_name -> calaba.v1.NotesCreate
-	90,  // 87: calaba.v1.DispatchEvent.notes_update:type_name -> calaba.v1.NotesUpdate
-	91,  // 88: calaba.v1.DispatchEvent.notes_delete:type_name -> calaba.v1.NotesDelete
-	113, // 89: calaba.v1.DispatchEvent.board_create:type_name -> calaba.v1.BoardCreate
-	114, // 90: calaba.v1.DispatchEvent.board_update:type_name -> calaba.v1.BoardUpdate
-	115, // 91: calaba.v1.DispatchEvent.board_delete:type_name -> calaba.v1.BoardDelete
-	116, // 92: calaba.v1.DispatchEvent.task_create:type_name -> calaba.v1.TaskCreate
-	117, // 93: calaba.v1.DispatchEvent.task_update:type_name -> calaba.v1.TaskUpdate
-	118, // 94: calaba.v1.DispatchEvent.task_delete:type_name -> calaba.v1.TaskDelete
-	119, // 95: calaba.v1.DispatchEvent.task_activity:type_name -> calaba.v1.TaskActivityAppend
-	120, // 96: calaba.v1.DispatchEvent.bot_callback:type_name -> calaba.v1.BotCallback
-	121, // 97: calaba.v1.DispatchEvent.sip_call_update:type_name -> calaba.v1.SipCallUpdate
+	91,  // 86: calaba.v1.DispatchEvent.notes_create:type_name -> calaba.v1.NotesCreate
+	92,  // 87: calaba.v1.DispatchEvent.notes_update:type_name -> calaba.v1.NotesUpdate
+	93,  // 88: calaba.v1.DispatchEvent.notes_delete:type_name -> calaba.v1.NotesDelete
+	115, // 89: calaba.v1.DispatchEvent.board_create:type_name -> calaba.v1.BoardCreate
+	116, // 90: calaba.v1.DispatchEvent.board_update:type_name -> calaba.v1.BoardUpdate
+	117, // 91: calaba.v1.DispatchEvent.board_delete:type_name -> calaba.v1.BoardDelete
+	118, // 92: calaba.v1.DispatchEvent.task_create:type_name -> calaba.v1.TaskCreate
+	119, // 93: calaba.v1.DispatchEvent.task_update:type_name -> calaba.v1.TaskUpdate
+	120, // 94: calaba.v1.DispatchEvent.task_delete:type_name -> calaba.v1.TaskDelete
+	121, // 95: calaba.v1.DispatchEvent.task_activity:type_name -> calaba.v1.TaskActivityAppend
+	122, // 96: calaba.v1.DispatchEvent.bot_callback:type_name -> calaba.v1.BotCallback
+	123, // 97: calaba.v1.DispatchEvent.sip_call_update:type_name -> calaba.v1.SipCallUpdate
 	60,  // 98: calaba.v1.DispatchEvent.workspace_app_upsert:type_name -> calaba.v1.WorkspaceAppUpsert
 	61,  // 99: calaba.v1.DispatchEvent.workspace_app_delete:type_name -> calaba.v1.WorkspaceAppDelete
-	98,  // 100: calaba.v1.DispatchEvent.workspace_identity_access_update:type_name -> calaba.v1.WorkspaceIdentityAccessUpdate
-	122, // 101: calaba.v1.DispatchEvent.board_category_create:type_name -> calaba.v1.BoardCategoryCreate
-	123, // 102: calaba.v1.DispatchEvent.board_category_update:type_name -> calaba.v1.BoardCategoryUpdate
-	124, // 103: calaba.v1.DispatchEvent.board_category_delete:type_name -> calaba.v1.BoardCategoryDelete
-	125, // 104: calaba.v1.DispatchEvent.task_checklist_update:type_name -> calaba.v1.TaskChecklistUpdate
-	126, // 105: calaba.v1.DispatchEvent.task_checklist_delete:type_name -> calaba.v1.TaskChecklistDelete
-	127, // 106: calaba.v1.DispatchEvent.board_rule_update:type_name -> calaba.v1.BoardRuleUpdate
-	128, // 107: calaba.v1.DispatchEvent.board_rule_delete:type_name -> calaba.v1.BoardRuleDelete
-	129, // 108: calaba.v1.DispatchEvent.task_git_links_update:type_name -> calaba.v1.TaskGitLinksUpdate
-	130, // 109: calaba.v1.DispatchEvent.workspace_achievements_update:type_name -> calaba.v1.WorkspaceAchievementsUpdate
-	131, // 110: calaba.v1.DispatchEvent.billing_update:type_name -> calaba.v1.BillingUpdate
-	132, // 111: calaba.v1.DispatchEvent.task_notice:type_name -> calaba.v1.TaskNoticeRelay
-	133, // 112: calaba.v1.DispatchEvent.disk_item_upsert:type_name -> calaba.v1.DiskItemUpsert
-	134, // 113: calaba.v1.DispatchEvent.disk_item_remove:type_name -> calaba.v1.DiskItemRemove
-	135, // 114: calaba.v1.DispatchEvent.wiki_page_upsert:type_name -> calaba.v1.WikiPageUpsert
-	136, // 115: calaba.v1.DispatchEvent.wiki_page_remove:type_name -> calaba.v1.WikiPageRemove
-	137, // 116: calaba.v1.DispatchEvent.contact_shared:type_name -> calaba.v1.ContactShared
-	138, // 117: calaba.v1.DispatchEvent.event_comment_upsert:type_name -> calaba.v1.CalendarEventCommentUpsert
-	139, // 118: calaba.v1.DispatchEvent.event_comment_delete:type_name -> calaba.v1.CalendarEventCommentDelete
-	140, // 119: calaba.v1.DispatchEvent.bot_delegation:type_name -> calaba.v1.BotDelegationChange
-	141, // 120: calaba.v1.DispatchEvent.sip_inbound_ring:type_name -> calaba.v1.SipInboundRing
-	142, // 121: calaba.v1.DispatchEvent.sip_calls_changed:type_name -> calaba.v1.SipCallsChanged
-	143, // 122: calaba.v1.DispatchEvent.canvas_item_upsert:type_name -> calaba.v1.CanvasItemUpsert
-	144, // 123: calaba.v1.DispatchEvent.canvas_item_remove:type_name -> calaba.v1.CanvasItemRemove
-	145, // 124: calaba.v1.DispatchEvent.canvas_comment_upsert:type_name -> calaba.v1.CanvasCommentUpsert
-	146, // 125: calaba.v1.DispatchEvent.canvas_comment_delete:type_name -> calaba.v1.CanvasCommentDelete
-	147, // 126: calaba.v1.DispatchEvent.canvas_comment_mention:type_name -> calaba.v1.CanvasCommentMention
-	148, // 127: calaba.v1.DispatchEvent.sip_journal_entry:type_name -> calaba.v1.SipJournalChange
-	149, // 128: calaba.v1.DispatchEvent.sip_missed_changed:type_name -> calaba.v1.SipMissedChanged
-	150, // 129: calaba.v1.DispatchEvent.workspace_report_create:type_name -> calaba.v1.WorkspaceReportCreate
-	151, // 130: calaba.v1.DispatchEvent.workspace_report_update:type_name -> calaba.v1.WorkspaceReportUpdate
-	152, // 131: calaba.v1.DispatchEvent.user_blocks_update:type_name -> calaba.v1.UserBlocksUpdate
-	153, // 132: calaba.v1.DispatchEvent.inbox_dismiss:type_name -> calaba.v1.InboxDismiss
+	100, // 100: calaba.v1.DispatchEvent.workspace_identity_access_update:type_name -> calaba.v1.WorkspaceIdentityAccessUpdate
+	124, // 101: calaba.v1.DispatchEvent.board_category_create:type_name -> calaba.v1.BoardCategoryCreate
+	125, // 102: calaba.v1.DispatchEvent.board_category_update:type_name -> calaba.v1.BoardCategoryUpdate
+	126, // 103: calaba.v1.DispatchEvent.board_category_delete:type_name -> calaba.v1.BoardCategoryDelete
+	127, // 104: calaba.v1.DispatchEvent.task_checklist_update:type_name -> calaba.v1.TaskChecklistUpdate
+	128, // 105: calaba.v1.DispatchEvent.task_checklist_delete:type_name -> calaba.v1.TaskChecklistDelete
+	129, // 106: calaba.v1.DispatchEvent.board_rule_update:type_name -> calaba.v1.BoardRuleUpdate
+	130, // 107: calaba.v1.DispatchEvent.board_rule_delete:type_name -> calaba.v1.BoardRuleDelete
+	131, // 108: calaba.v1.DispatchEvent.task_git_links_update:type_name -> calaba.v1.TaskGitLinksUpdate
+	132, // 109: calaba.v1.DispatchEvent.workspace_achievements_update:type_name -> calaba.v1.WorkspaceAchievementsUpdate
+	133, // 110: calaba.v1.DispatchEvent.billing_update:type_name -> calaba.v1.BillingUpdate
+	134, // 111: calaba.v1.DispatchEvent.task_notice:type_name -> calaba.v1.TaskNoticeRelay
+	135, // 112: calaba.v1.DispatchEvent.disk_item_upsert:type_name -> calaba.v1.DiskItemUpsert
+	136, // 113: calaba.v1.DispatchEvent.disk_item_remove:type_name -> calaba.v1.DiskItemRemove
+	137, // 114: calaba.v1.DispatchEvent.wiki_page_upsert:type_name -> calaba.v1.WikiPageUpsert
+	138, // 115: calaba.v1.DispatchEvent.wiki_page_remove:type_name -> calaba.v1.WikiPageRemove
+	139, // 116: calaba.v1.DispatchEvent.contact_shared:type_name -> calaba.v1.ContactShared
+	140, // 117: calaba.v1.DispatchEvent.event_comment_upsert:type_name -> calaba.v1.CalendarEventCommentUpsert
+	141, // 118: calaba.v1.DispatchEvent.event_comment_delete:type_name -> calaba.v1.CalendarEventCommentDelete
+	142, // 119: calaba.v1.DispatchEvent.bot_delegation:type_name -> calaba.v1.BotDelegationChange
+	143, // 120: calaba.v1.DispatchEvent.sip_inbound_ring:type_name -> calaba.v1.SipInboundRing
+	144, // 121: calaba.v1.DispatchEvent.sip_calls_changed:type_name -> calaba.v1.SipCallsChanged
+	145, // 122: calaba.v1.DispatchEvent.canvas_item_upsert:type_name -> calaba.v1.CanvasItemUpsert
+	146, // 123: calaba.v1.DispatchEvent.canvas_item_remove:type_name -> calaba.v1.CanvasItemRemove
+	147, // 124: calaba.v1.DispatchEvent.canvas_comment_upsert:type_name -> calaba.v1.CanvasCommentUpsert
+	148, // 125: calaba.v1.DispatchEvent.canvas_comment_delete:type_name -> calaba.v1.CanvasCommentDelete
+	149, // 126: calaba.v1.DispatchEvent.canvas_comment_mention:type_name -> calaba.v1.CanvasCommentMention
+	150, // 127: calaba.v1.DispatchEvent.sip_journal_entry:type_name -> calaba.v1.SipJournalChange
+	151, // 128: calaba.v1.DispatchEvent.sip_missed_changed:type_name -> calaba.v1.SipMissedChanged
+	152, // 129: calaba.v1.DispatchEvent.workspace_report_create:type_name -> calaba.v1.WorkspaceReportCreate
+	153, // 130: calaba.v1.DispatchEvent.workspace_report_update:type_name -> calaba.v1.WorkspaceReportUpdate
+	154, // 131: calaba.v1.DispatchEvent.user_blocks_update:type_name -> calaba.v1.UserBlocksUpdate
+	155, // 132: calaba.v1.DispatchEvent.inbox_dismiss:type_name -> calaba.v1.InboxDismiss
 	55,  // 133: calaba.v1.DispatchEvent.workspace_departments_update:type_name -> calaba.v1.WorkspaceDepartmentsUpdate
-	154, // 134: calaba.v1.DispatchEvent.inbox_read:type_name -> calaba.v1.InboxRead
-	155, // 135: calaba.v1.DispatchEvent.board_favorite_update:type_name -> calaba.v1.BoardFavoriteUpdate
-	156, // 136: calaba.v1.DispatchEvent.board_hidden_update:type_name -> calaba.v1.BoardHiddenUpdate
-	157, // 137: calaba.v1.DispatchEvent.board_placement_update:type_name -> calaba.v1.BoardPlacementUpdate
-	158, // 138: calaba.v1.DispatchEvent.room_conversation:type_name -> calaba.v1.RoomConversation
-	159, // 139: calaba.v1.DispatchEvent.board_project_favorite_update:type_name -> calaba.v1.BoardProjectFavoriteUpdate
-	160, // 140: calaba.v1.DispatchEvent.board_project_documents_update:type_name -> calaba.v1.BoardProjectDocumentsUpdate
-	161, // 141: calaba.v1.DispatchEvent.wiki_page_comments_update:type_name -> calaba.v1.WikiPageCommentsUpdate
-	162, // 142: calaba.v1.DispatchEvent.wiki_page_comment_notice:type_name -> calaba.v1.WikiPageCommentNotice
-	163, // 143: calaba.v1.DispatchEvent.wiki_page_subscribers_update:type_name -> calaba.v1.WikiPageSubscribersUpdate
-	164, // 144: calaba.v1.DispatchEvent.wiki_page_notice:type_name -> calaba.v1.WikiPageNotice
-	77,  // 145: calaba.v1.DispatchEvent.thread_update:type_name -> calaba.v1.ThreadUpdate
-	78,  // 146: calaba.v1.DispatchEvent.thread_message_create:type_name -> calaba.v1.ThreadMessageCreate
-	79,  // 147: calaba.v1.DispatchEvent.thread_message_update:type_name -> calaba.v1.ThreadMessageUpdate
-	80,  // 148: calaba.v1.DispatchEvent.thread_message_delete:type_name -> calaba.v1.ThreadMessageDelete
-	81,  // 149: calaba.v1.DispatchEvent.thread_state_update:type_name -> calaba.v1.ThreadStateUpdate
-	101, // 150: calaba.v1.BotWebhookUpdate.created_at:type_name -> google.protobuf.Timestamp
-	21,  // 151: calaba.v1.BotWebhookUpdate.event:type_name -> calaba.v1.DispatchEvent
-	101, // 152: calaba.v1.VoiceState.joined_at:type_name -> google.protobuf.Timestamp
-	2,   // 153: calaba.v1.Presence.status:type_name -> calaba.v1.PresenceStatus
-	101, // 154: calaba.v1.Presence.last_seen:type_name -> google.protobuf.Timestamp
-	101, // 155: calaba.v1.Presence.status_expires_at:type_name -> google.protobuf.Timestamp
-	101, // 156: calaba.v1.Presence.until:type_name -> google.protobuf.Timestamp
-	165, // 157: calaba.v1.WorkspaceSnapshot.workspace:type_name -> calaba.v1.Workspace
-	166, // 158: calaba.v1.WorkspaceSnapshot.role:type_name -> calaba.v1.WorkspaceRole
-	167, // 159: calaba.v1.WorkspaceSnapshot.rooms:type_name -> calaba.v1.Room
-	168, // 160: calaba.v1.WorkspaceSnapshot.members:type_name -> calaba.v1.WorkspaceMember
-	23,  // 161: calaba.v1.WorkspaceSnapshot.voice_states:type_name -> calaba.v1.VoiceState
-	24,  // 162: calaba.v1.WorkspaceSnapshot.presences:type_name -> calaba.v1.Presence
-	99,  // 163: calaba.v1.WorkspaceSnapshot.permissions:type_name -> calaba.v1.WorkspaceSnapshot.PermissionsEntry
-	169, // 164: calaba.v1.WorkspaceSnapshot.categories:type_name -> calaba.v1.RoomCategory
-	102, // 165: calaba.v1.WorkspaceSnapshot.recordings:type_name -> calaba.v1.RoomRecording
-	170, // 166: calaba.v1.WorkspaceSnapshot.roles:type_name -> calaba.v1.Role
-	171, // 167: calaba.v1.WorkspaceSnapshot.badges:type_name -> calaba.v1.Badge
-	172, // 168: calaba.v1.WorkspaceSnapshot.backgrounds:type_name -> calaba.v1.WorkspaceBackground
-	173, // 169: calaba.v1.WorkspaceSnapshot.sounds:type_name -> calaba.v1.Sound
-	174, // 170: calaba.v1.WorkspaceSnapshot.active_events:type_name -> calaba.v1.CalendarEvent
-	175, // 171: calaba.v1.WorkspaceSnapshot.admissions:type_name -> calaba.v1.RoomAdmission
-	176, // 172: calaba.v1.WorkspaceSnapshot.boards:type_name -> calaba.v1.Board
-	177, // 173: calaba.v1.WorkspaceSnapshot.sip_calls:type_name -> calaba.v1.SipCall
-	178, // 174: calaba.v1.WorkspaceSnapshot.apps:type_name -> calaba.v1.WorkspaceApp
-	179, // 175: calaba.v1.WorkspaceSnapshot.board_categories:type_name -> calaba.v1.BoardCategory
-	100, // 176: calaba.v1.WorkspaceSnapshot.room_last_messages:type_name -> calaba.v1.WorkspaceSnapshot.RoomLastMessagesEntry
-	180, // 177: calaba.v1.WorkspaceSnapshot.departments:type_name -> calaba.v1.Department
-	181, // 178: calaba.v1.WorkspaceSnapshot.board_favorite_folders:type_name -> calaba.v1.BoardFavoriteFolder
-	182, // 179: calaba.v1.WorkspaceSnapshot.board_project_favorites:type_name -> calaba.v1.BoardProjectFavorite
-	183, // 180: calaba.v1.WorkspaceSnapshot.board_project_folders:type_name -> calaba.v1.BoardProjectFolder
-	184, // 181: calaba.v1.Ready.me:type_name -> calaba.v1.Me
-	26,  // 182: calaba.v1.Ready.workspaces:type_name -> calaba.v1.WorkspaceSnapshot
-	25,  // 183: calaba.v1.Ready.read_states:type_name -> calaba.v1.ReadState
-	185, // 184: calaba.v1.Ready.notification_settings:type_name -> calaba.v1.RoomNotificationSettings
-	31,  // 185: calaba.v1.Ready.dms:type_name -> calaba.v1.DmSummary
-	186, // 186: calaba.v1.Ready.workspace_notification_settings:type_name -> calaba.v1.WorkspaceNotificationSettings
-	24,  // 187: calaba.v1.Ready.presence:type_name -> calaba.v1.Presence
-	187, // 188: calaba.v1.Ready.call:type_name -> calaba.v1.Call
-	30,  // 189: calaba.v1.Ready.peer_reads:type_name -> calaba.v1.PeerRead
-	175, // 190: calaba.v1.Ready.pending_admissions:type_name -> calaba.v1.RoomAdmission
-	32,  // 191: calaba.v1.Ready.notes:type_name -> calaba.v1.NotesShelf
-	188, // 192: calaba.v1.Ready.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
-	189, // 193: calaba.v1.Ready.thread_states:type_name -> calaba.v1.ThreadState
-	175, // 194: calaba.v1.RoomAdmissionRequest.admission:type_name -> calaba.v1.RoomAdmission
-	175, // 195: calaba.v1.RoomAdmissionDecided.admission:type_name -> calaba.v1.RoomAdmission
-	167, // 196: calaba.v1.DmSummary.room:type_name -> calaba.v1.Room
-	190, // 197: calaba.v1.DmSummary.peer:type_name -> calaba.v1.User
-	25,  // 198: calaba.v1.DmSummary.read_state:type_name -> calaba.v1.ReadState
-	101, // 199: calaba.v1.DmSummary.last_message_at:type_name -> google.protobuf.Timestamp
-	33,  // 200: calaba.v1.DmSummary.last_message:type_name -> calaba.v1.DmLastMessage
-	101, // 201: calaba.v1.DmSummary.archived_at:type_name -> google.protobuf.Timestamp
-	167, // 202: calaba.v1.NotesShelf.room:type_name -> calaba.v1.Room
-	33,  // 203: calaba.v1.NotesShelf.last_message:type_name -> calaba.v1.DmLastMessage
-	101, // 204: calaba.v1.DmLastMessage.created_at:type_name -> google.protobuf.Timestamp
-	191, // 205: calaba.v1.DmLastMessage.system:type_name -> calaba.v1.SystemMessage
-	169, // 206: calaba.v1.CategoryCreate.category:type_name -> calaba.v1.RoomCategory
-	169, // 207: calaba.v1.CategoryUpdate.category:type_name -> calaba.v1.RoomCategory
-	4,   // 208: calaba.v1.VoiceDisconnected.reason:type_name -> calaba.v1.VoiceDisconnectReason
-	26,  // 209: calaba.v1.WorkspaceCreate.snapshot:type_name -> calaba.v1.WorkspaceSnapshot
-	165, // 210: calaba.v1.WorkspaceUpdate.workspace:type_name -> calaba.v1.Workspace
-	168, // 211: calaba.v1.WorkspaceMemberAdd.member:type_name -> calaba.v1.WorkspaceMember
-	168, // 212: calaba.v1.WorkspaceMemberUpdate.member:type_name -> calaba.v1.WorkspaceMember
-	170, // 213: calaba.v1.RoleCreate.role:type_name -> calaba.v1.Role
-	170, // 214: calaba.v1.RoleUpdate.role:type_name -> calaba.v1.Role
-	192, // 215: calaba.v1.StickerPackCreate.pack:type_name -> calaba.v1.StickerPack
-	192, // 216: calaba.v1.StickerPackUpdate.pack:type_name -> calaba.v1.StickerPack
-	171, // 217: calaba.v1.BadgeCreate.badge:type_name -> calaba.v1.Badge
-	171, // 218: calaba.v1.BadgeUpdate.badge:type_name -> calaba.v1.Badge
-	180, // 219: calaba.v1.WorkspaceDepartmentsUpdate.departments:type_name -> calaba.v1.Department
-	172, // 220: calaba.v1.BackgroundCreate.background:type_name -> calaba.v1.WorkspaceBackground
-	172, // 221: calaba.v1.BackgroundUpdate.background:type_name -> calaba.v1.WorkspaceBackground
-	178, // 222: calaba.v1.WorkspaceAppUpsert.app:type_name -> calaba.v1.WorkspaceApp
-	173, // 223: calaba.v1.SoundCreate.sound:type_name -> calaba.v1.Sound
-	173, // 224: calaba.v1.SoundUpdate.sound:type_name -> calaba.v1.Sound
-	101, // 225: calaba.v1.SoundPlay.at:type_name -> google.protobuf.Timestamp
-	193, // 226: calaba.v1.WorkspaceMemberRemove.former:type_name -> calaba.v1.FormerMemberInfo
-	194, // 227: calaba.v1.WorkspaceBanAdd.ban:type_name -> calaba.v1.WorkspaceBan
-	167, // 228: calaba.v1.RoomCreate.room:type_name -> calaba.v1.Room
-	167, // 229: calaba.v1.RoomUpdate.room:type_name -> calaba.v1.Room
-	195, // 230: calaba.v1.RoomPermissionsUpdate.permissions:type_name -> calaba.v1.RoomPermissionOverride
-	196, // 231: calaba.v1.MessageCreate.message:type_name -> calaba.v1.Message
-	196, // 232: calaba.v1.MessageUpdate.message:type_name -> calaba.v1.Message
-	101, // 233: calaba.v1.TypingStart.timestamp:type_name -> google.protobuf.Timestamp
-	197, // 234: calaba.v1.ThreadUpdate.thread:type_name -> calaba.v1.ThreadSummary
-	196, // 235: calaba.v1.ThreadMessageCreate.message:type_name -> calaba.v1.Message
-	196, // 236: calaba.v1.ThreadMessageUpdate.message:type_name -> calaba.v1.Message
-	189, // 237: calaba.v1.ThreadStateUpdate.state:type_name -> calaba.v1.ThreadState
-	24,  // 238: calaba.v1.PresenceUpdate.presence:type_name -> calaba.v1.Presence
-	23,  // 239: calaba.v1.VoiceStateUpdate.state:type_name -> calaba.v1.VoiceState
-	198, // 240: calaba.v1.VoiceStreamStart.preset:type_name -> calaba.v1.ScreenSharePreset
-	5,   // 241: calaba.v1.VoiceStreamStop.reason:type_name -> calaba.v1.VoiceStreamStopReason
-	5,   // 242: calaba.v1.VoiceCameraStop.reason:type_name -> calaba.v1.VoiceStreamStopReason
-	25,  // 243: calaba.v1.ReadStateUpdate.read_state:type_name -> calaba.v1.ReadState
-	31,  // 244: calaba.v1.DmCreate.dm:type_name -> calaba.v1.DmSummary
-	32,  // 245: calaba.v1.NotesCreate.shelf:type_name -> calaba.v1.NotesShelf
-	32,  // 246: calaba.v1.NotesUpdate.shelf:type_name -> calaba.v1.NotesShelf
-	101, // 247: calaba.v1.DmStateUpdate.archived_at:type_name -> google.protobuf.Timestamp
-	187, // 248: calaba.v1.CallRing.call:type_name -> calaba.v1.Call
-	190, // 249: calaba.v1.CallRing.caller:type_name -> calaba.v1.User
-	187, // 250: calaba.v1.CallStateUpdate.call:type_name -> calaba.v1.Call
-	185, // 251: calaba.v1.RoomNotificationUpdate.settings:type_name -> calaba.v1.RoomNotificationSettings
-	186, // 252: calaba.v1.WorkspaceNotificationUpdate.settings:type_name -> calaba.v1.WorkspaceNotificationSettings
-	184, // 253: calaba.v1.UserUpdate.me:type_name -> calaba.v1.Me
-	190, // 254: calaba.v1.UserUpdate.user:type_name -> calaba.v1.User
-	24,  // 255: calaba.v1.UserUpdate.presence:type_name -> calaba.v1.Presence
-	188, // 256: calaba.v1.WorkspaceIdentityAccessUpdate.access:type_name -> calaba.v1.WorkspaceIdentityAccess
-	33,  // 257: calaba.v1.WorkspaceSnapshot.RoomLastMessagesEntry.value:type_name -> calaba.v1.DmLastMessage
-	258, // [258:258] is the sub-list for method output_type
-	258, // [258:258] is the sub-list for method input_type
-	258, // [258:258] is the sub-list for extension type_name
-	258, // [258:258] is the sub-list for extension extendee
-	0,   // [0:258] is the sub-list for field type_name
+	156, // 134: calaba.v1.DispatchEvent.inbox_read:type_name -> calaba.v1.InboxRead
+	157, // 135: calaba.v1.DispatchEvent.board_favorite_update:type_name -> calaba.v1.BoardFavoriteUpdate
+	158, // 136: calaba.v1.DispatchEvent.board_hidden_update:type_name -> calaba.v1.BoardHiddenUpdate
+	159, // 137: calaba.v1.DispatchEvent.board_placement_update:type_name -> calaba.v1.BoardPlacementUpdate
+	160, // 138: calaba.v1.DispatchEvent.room_conversation:type_name -> calaba.v1.RoomConversation
+	161, // 139: calaba.v1.DispatchEvent.board_project_favorite_update:type_name -> calaba.v1.BoardProjectFavoriteUpdate
+	162, // 140: calaba.v1.DispatchEvent.board_project_documents_update:type_name -> calaba.v1.BoardProjectDocumentsUpdate
+	163, // 141: calaba.v1.DispatchEvent.wiki_page_comments_update:type_name -> calaba.v1.WikiPageCommentsUpdate
+	164, // 142: calaba.v1.DispatchEvent.wiki_page_comment_notice:type_name -> calaba.v1.WikiPageCommentNotice
+	165, // 143: calaba.v1.DispatchEvent.wiki_page_subscribers_update:type_name -> calaba.v1.WikiPageSubscribersUpdate
+	166, // 144: calaba.v1.DispatchEvent.wiki_page_notice:type_name -> calaba.v1.WikiPageNotice
+	79,  // 145: calaba.v1.DispatchEvent.thread_update:type_name -> calaba.v1.ThreadUpdate
+	80,  // 146: calaba.v1.DispatchEvent.thread_message_create:type_name -> calaba.v1.ThreadMessageCreate
+	81,  // 147: calaba.v1.DispatchEvent.thread_message_update:type_name -> calaba.v1.ThreadMessageUpdate
+	82,  // 148: calaba.v1.DispatchEvent.thread_message_delete:type_name -> calaba.v1.ThreadMessageDelete
+	83,  // 149: calaba.v1.DispatchEvent.thread_state_update:type_name -> calaba.v1.ThreadStateUpdate
+	69,  // 150: calaba.v1.DispatchEvent.workspace_deactivation_add:type_name -> calaba.v1.WorkspaceDeactivationAdd
+	70,  // 151: calaba.v1.DispatchEvent.workspace_deactivation_remove:type_name -> calaba.v1.WorkspaceDeactivationRemove
+	103, // 152: calaba.v1.BotWebhookUpdate.created_at:type_name -> google.protobuf.Timestamp
+	21,  // 153: calaba.v1.BotWebhookUpdate.event:type_name -> calaba.v1.DispatchEvent
+	103, // 154: calaba.v1.VoiceState.joined_at:type_name -> google.protobuf.Timestamp
+	2,   // 155: calaba.v1.Presence.status:type_name -> calaba.v1.PresenceStatus
+	103, // 156: calaba.v1.Presence.last_seen:type_name -> google.protobuf.Timestamp
+	103, // 157: calaba.v1.Presence.status_expires_at:type_name -> google.protobuf.Timestamp
+	103, // 158: calaba.v1.Presence.until:type_name -> google.protobuf.Timestamp
+	167, // 159: calaba.v1.WorkspaceSnapshot.workspace:type_name -> calaba.v1.Workspace
+	168, // 160: calaba.v1.WorkspaceSnapshot.role:type_name -> calaba.v1.WorkspaceRole
+	169, // 161: calaba.v1.WorkspaceSnapshot.rooms:type_name -> calaba.v1.Room
+	170, // 162: calaba.v1.WorkspaceSnapshot.members:type_name -> calaba.v1.WorkspaceMember
+	23,  // 163: calaba.v1.WorkspaceSnapshot.voice_states:type_name -> calaba.v1.VoiceState
+	24,  // 164: calaba.v1.WorkspaceSnapshot.presences:type_name -> calaba.v1.Presence
+	101, // 165: calaba.v1.WorkspaceSnapshot.permissions:type_name -> calaba.v1.WorkspaceSnapshot.PermissionsEntry
+	171, // 166: calaba.v1.WorkspaceSnapshot.categories:type_name -> calaba.v1.RoomCategory
+	104, // 167: calaba.v1.WorkspaceSnapshot.recordings:type_name -> calaba.v1.RoomRecording
+	172, // 168: calaba.v1.WorkspaceSnapshot.roles:type_name -> calaba.v1.Role
+	173, // 169: calaba.v1.WorkspaceSnapshot.badges:type_name -> calaba.v1.Badge
+	174, // 170: calaba.v1.WorkspaceSnapshot.backgrounds:type_name -> calaba.v1.WorkspaceBackground
+	175, // 171: calaba.v1.WorkspaceSnapshot.sounds:type_name -> calaba.v1.Sound
+	176, // 172: calaba.v1.WorkspaceSnapshot.active_events:type_name -> calaba.v1.CalendarEvent
+	177, // 173: calaba.v1.WorkspaceSnapshot.admissions:type_name -> calaba.v1.RoomAdmission
+	178, // 174: calaba.v1.WorkspaceSnapshot.boards:type_name -> calaba.v1.Board
+	179, // 175: calaba.v1.WorkspaceSnapshot.sip_calls:type_name -> calaba.v1.SipCall
+	180, // 176: calaba.v1.WorkspaceSnapshot.apps:type_name -> calaba.v1.WorkspaceApp
+	181, // 177: calaba.v1.WorkspaceSnapshot.board_categories:type_name -> calaba.v1.BoardCategory
+	102, // 178: calaba.v1.WorkspaceSnapshot.room_last_messages:type_name -> calaba.v1.WorkspaceSnapshot.RoomLastMessagesEntry
+	182, // 179: calaba.v1.WorkspaceSnapshot.departments:type_name -> calaba.v1.Department
+	183, // 180: calaba.v1.WorkspaceSnapshot.board_favorite_folders:type_name -> calaba.v1.BoardFavoriteFolder
+	184, // 181: calaba.v1.WorkspaceSnapshot.board_project_favorites:type_name -> calaba.v1.BoardProjectFavorite
+	185, // 182: calaba.v1.WorkspaceSnapshot.board_project_folders:type_name -> calaba.v1.BoardProjectFolder
+	186, // 183: calaba.v1.Ready.me:type_name -> calaba.v1.Me
+	26,  // 184: calaba.v1.Ready.workspaces:type_name -> calaba.v1.WorkspaceSnapshot
+	25,  // 185: calaba.v1.Ready.read_states:type_name -> calaba.v1.ReadState
+	187, // 186: calaba.v1.Ready.notification_settings:type_name -> calaba.v1.RoomNotificationSettings
+	31,  // 187: calaba.v1.Ready.dms:type_name -> calaba.v1.DmSummary
+	188, // 188: calaba.v1.Ready.workspace_notification_settings:type_name -> calaba.v1.WorkspaceNotificationSettings
+	24,  // 189: calaba.v1.Ready.presence:type_name -> calaba.v1.Presence
+	189, // 190: calaba.v1.Ready.call:type_name -> calaba.v1.Call
+	30,  // 191: calaba.v1.Ready.peer_reads:type_name -> calaba.v1.PeerRead
+	177, // 192: calaba.v1.Ready.pending_admissions:type_name -> calaba.v1.RoomAdmission
+	32,  // 193: calaba.v1.Ready.notes:type_name -> calaba.v1.NotesShelf
+	190, // 194: calaba.v1.Ready.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
+	191, // 195: calaba.v1.Ready.thread_states:type_name -> calaba.v1.ThreadState
+	177, // 196: calaba.v1.RoomAdmissionRequest.admission:type_name -> calaba.v1.RoomAdmission
+	177, // 197: calaba.v1.RoomAdmissionDecided.admission:type_name -> calaba.v1.RoomAdmission
+	169, // 198: calaba.v1.DmSummary.room:type_name -> calaba.v1.Room
+	192, // 199: calaba.v1.DmSummary.peer:type_name -> calaba.v1.User
+	25,  // 200: calaba.v1.DmSummary.read_state:type_name -> calaba.v1.ReadState
+	103, // 201: calaba.v1.DmSummary.last_message_at:type_name -> google.protobuf.Timestamp
+	33,  // 202: calaba.v1.DmSummary.last_message:type_name -> calaba.v1.DmLastMessage
+	103, // 203: calaba.v1.DmSummary.archived_at:type_name -> google.protobuf.Timestamp
+	169, // 204: calaba.v1.NotesShelf.room:type_name -> calaba.v1.Room
+	33,  // 205: calaba.v1.NotesShelf.last_message:type_name -> calaba.v1.DmLastMessage
+	103, // 206: calaba.v1.DmLastMessage.created_at:type_name -> google.protobuf.Timestamp
+	193, // 207: calaba.v1.DmLastMessage.system:type_name -> calaba.v1.SystemMessage
+	171, // 208: calaba.v1.CategoryCreate.category:type_name -> calaba.v1.RoomCategory
+	171, // 209: calaba.v1.CategoryUpdate.category:type_name -> calaba.v1.RoomCategory
+	4,   // 210: calaba.v1.VoiceDisconnected.reason:type_name -> calaba.v1.VoiceDisconnectReason
+	26,  // 211: calaba.v1.WorkspaceCreate.snapshot:type_name -> calaba.v1.WorkspaceSnapshot
+	167, // 212: calaba.v1.WorkspaceUpdate.workspace:type_name -> calaba.v1.Workspace
+	170, // 213: calaba.v1.WorkspaceMemberAdd.member:type_name -> calaba.v1.WorkspaceMember
+	170, // 214: calaba.v1.WorkspaceMemberUpdate.member:type_name -> calaba.v1.WorkspaceMember
+	172, // 215: calaba.v1.RoleCreate.role:type_name -> calaba.v1.Role
+	172, // 216: calaba.v1.RoleUpdate.role:type_name -> calaba.v1.Role
+	194, // 217: calaba.v1.StickerPackCreate.pack:type_name -> calaba.v1.StickerPack
+	194, // 218: calaba.v1.StickerPackUpdate.pack:type_name -> calaba.v1.StickerPack
+	173, // 219: calaba.v1.BadgeCreate.badge:type_name -> calaba.v1.Badge
+	173, // 220: calaba.v1.BadgeUpdate.badge:type_name -> calaba.v1.Badge
+	182, // 221: calaba.v1.WorkspaceDepartmentsUpdate.departments:type_name -> calaba.v1.Department
+	174, // 222: calaba.v1.BackgroundCreate.background:type_name -> calaba.v1.WorkspaceBackground
+	174, // 223: calaba.v1.BackgroundUpdate.background:type_name -> calaba.v1.WorkspaceBackground
+	180, // 224: calaba.v1.WorkspaceAppUpsert.app:type_name -> calaba.v1.WorkspaceApp
+	175, // 225: calaba.v1.SoundCreate.sound:type_name -> calaba.v1.Sound
+	175, // 226: calaba.v1.SoundUpdate.sound:type_name -> calaba.v1.Sound
+	103, // 227: calaba.v1.SoundPlay.at:type_name -> google.protobuf.Timestamp
+	195, // 228: calaba.v1.WorkspaceMemberRemove.former:type_name -> calaba.v1.FormerMemberInfo
+	196, // 229: calaba.v1.WorkspaceBanAdd.ban:type_name -> calaba.v1.WorkspaceBan
+	197, // 230: calaba.v1.WorkspaceDeactivationAdd.deactivation:type_name -> calaba.v1.WorkspaceDeactivation
+	169, // 231: calaba.v1.RoomCreate.room:type_name -> calaba.v1.Room
+	169, // 232: calaba.v1.RoomUpdate.room:type_name -> calaba.v1.Room
+	198, // 233: calaba.v1.RoomPermissionsUpdate.permissions:type_name -> calaba.v1.RoomPermissionOverride
+	199, // 234: calaba.v1.MessageCreate.message:type_name -> calaba.v1.Message
+	199, // 235: calaba.v1.MessageUpdate.message:type_name -> calaba.v1.Message
+	103, // 236: calaba.v1.TypingStart.timestamp:type_name -> google.protobuf.Timestamp
+	200, // 237: calaba.v1.ThreadUpdate.thread:type_name -> calaba.v1.ThreadSummary
+	199, // 238: calaba.v1.ThreadMessageCreate.message:type_name -> calaba.v1.Message
+	199, // 239: calaba.v1.ThreadMessageUpdate.message:type_name -> calaba.v1.Message
+	191, // 240: calaba.v1.ThreadStateUpdate.state:type_name -> calaba.v1.ThreadState
+	24,  // 241: calaba.v1.PresenceUpdate.presence:type_name -> calaba.v1.Presence
+	23,  // 242: calaba.v1.VoiceStateUpdate.state:type_name -> calaba.v1.VoiceState
+	201, // 243: calaba.v1.VoiceStreamStart.preset:type_name -> calaba.v1.ScreenSharePreset
+	5,   // 244: calaba.v1.VoiceStreamStop.reason:type_name -> calaba.v1.VoiceStreamStopReason
+	5,   // 245: calaba.v1.VoiceCameraStop.reason:type_name -> calaba.v1.VoiceStreamStopReason
+	25,  // 246: calaba.v1.ReadStateUpdate.read_state:type_name -> calaba.v1.ReadState
+	31,  // 247: calaba.v1.DmCreate.dm:type_name -> calaba.v1.DmSummary
+	32,  // 248: calaba.v1.NotesCreate.shelf:type_name -> calaba.v1.NotesShelf
+	32,  // 249: calaba.v1.NotesUpdate.shelf:type_name -> calaba.v1.NotesShelf
+	103, // 250: calaba.v1.DmStateUpdate.archived_at:type_name -> google.protobuf.Timestamp
+	189, // 251: calaba.v1.CallRing.call:type_name -> calaba.v1.Call
+	192, // 252: calaba.v1.CallRing.caller:type_name -> calaba.v1.User
+	189, // 253: calaba.v1.CallStateUpdate.call:type_name -> calaba.v1.Call
+	187, // 254: calaba.v1.RoomNotificationUpdate.settings:type_name -> calaba.v1.RoomNotificationSettings
+	188, // 255: calaba.v1.WorkspaceNotificationUpdate.settings:type_name -> calaba.v1.WorkspaceNotificationSettings
+	186, // 256: calaba.v1.UserUpdate.me:type_name -> calaba.v1.Me
+	192, // 257: calaba.v1.UserUpdate.user:type_name -> calaba.v1.User
+	24,  // 258: calaba.v1.UserUpdate.presence:type_name -> calaba.v1.Presence
+	190, // 259: calaba.v1.WorkspaceIdentityAccessUpdate.access:type_name -> calaba.v1.WorkspaceIdentityAccess
+	33,  // 260: calaba.v1.WorkspaceSnapshot.RoomLastMessagesEntry.value:type_name -> calaba.v1.DmLastMessage
+	261, // [261:261] is the sub-list for method output_type
+	261, // [261:261] is the sub-list for method input_type
+	261, // [261:261] is the sub-list for extension type_name
+	261, // [261:261] is the sub-list for extension extendee
+	0,   // [0:261] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_gateway_proto_init() }
@@ -9970,6 +10122,8 @@ func file_calaba_v1_gateway_proto_init() {
 		(*DispatchEvent_ThreadMessageUpdate)(nil),
 		(*DispatchEvent_ThreadMessageDelete)(nil),
 		(*DispatchEvent_ThreadStateUpdate)(nil),
+		(*DispatchEvent_WorkspaceDeactivationAdd)(nil),
+		(*DispatchEvent_WorkspaceDeactivationRemove)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -9977,7 +10131,7 @@ func file_calaba_v1_gateway_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_gateway_proto_rawDesc), len(file_calaba_v1_gateway_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   95,
+			NumMessages:   97,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

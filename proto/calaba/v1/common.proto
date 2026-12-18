@@ -129,6 +129,12 @@ enum ErrorCode {
   // code). The client offers the setup (GET /api/me/two-factor); the identity reason is
   // IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED.
   ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED = 83;
+  // 403 (ADR-0197): the account's access to this workspace is disabled by its owner or an admin
+  // (a dismissed employee; not a ban). Every way in under this account is refused: invitations,
+  // open join, adding, email invitations, registration with the address, room links. An
+  // anonymous name-only guest is not affected. The owner / an admin re-enables the access in
+  // settings («Отключённые», DELETE /api/workspaces/{id}/deactivated/{user_id}).
+  ERROR_CODE_MEMBER_DEACTIVATED = 84;
 }
 
 // Error body of every non-2xx REST response.

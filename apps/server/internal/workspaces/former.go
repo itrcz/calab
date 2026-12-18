@@ -33,6 +33,8 @@ const (
 	ReasonDirectoryDisabled = "directory_disabled"
 	// ReasonAccountDeleted: the user deleted their account (ADR-0153).
 	ReasonAccountDeleted = "account_deleted"
+	// ReasonDeactivated: the owner / an admin disabled the user's access (ADR-0197).
+	ReasonDeactivated = "deactivated"
 )
 
 const (
@@ -48,6 +50,7 @@ var reasonPB = map[string]v1.FormerMemberReason{
 	ReasonGuestExpired:      v1.FormerMemberReason_FORMER_MEMBER_REASON_GUEST_EXPIRED,
 	ReasonDirectoryDisabled: v1.FormerMemberReason_FORMER_MEMBER_REASON_DIRECTORY_DISABLED,
 	ReasonAccountDeleted:    v1.FormerMemberReason_FORMER_MEMBER_REASON_ACCOUNT_DELETED,
+	ReasonDeactivated:       v1.FormerMemberReason_FORMER_MEMBER_REASON_DEACTIVATED,
 }
 
 // FormerInfo is the WORKSPACE_MEMBER_REMOVE.former of a former-member row.
@@ -102,8 +105,8 @@ func RemoveMembership(ctx context.Context, q *sqlc.Queries, pl *plans.Service, w
 }
 
 // PublishRemoved announces a removed membership: WORKSPACE_MEMBER_REMOVE with `former` to the
-// workspace, WORKSPACE_DELETE to the user (LiveKit participants are disconnected by
-// rtc.SyncPublisher).
+// workspace, WORKSPACE_DELETE to the user (`deactivated` when their access was disabled,
+// ADR-0197; LiveKit participants are disconnected by rtc.SyncPublisher).
 func PublishRemoved(ctx context.Context, ev events.Publisher, f sqlc.WorkspaceFormerMember) {
 	rm := &v1.WorkspaceMemberRemove{WorkspaceId: f.WorkspaceID.String(), UserId: f.UserID.String()}
 	if f.Reason != "" { // a bot leaves no former-member row
@@ -111,7 +114,7 @@ func PublishRemoved(ctx context.Context, ev events.Publisher, f sqlc.WorkspaceFo
 	}
 	ev.Workspace(ctx, f.WorkspaceID, &v1.DispatchEvent{Event: &v1.DispatchEvent_WorkspaceMemberRemove{WorkspaceMemberRemove: rm}})
 	ev.User(ctx, f.UserID, &v1.DispatchEvent{Event: &v1.DispatchEvent_WorkspaceDelete{
-		WorkspaceDelete: &v1.WorkspaceDelete{WorkspaceId: f.WorkspaceID.String()},
+		WorkspaceDelete: &v1.WorkspaceDelete{WorkspaceId: f.WorkspaceID.String(), Deactivated: f.Reason == ReasonDeactivated},
 	}})
 }
 

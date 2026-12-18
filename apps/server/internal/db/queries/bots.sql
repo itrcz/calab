@@ -94,6 +94,15 @@ ORDER BY bot_user_id, position;
 -- The bots a user owns (READY.my_bot_ids, ADR-0151: the client's author rights on their tasks).
 SELECT user_id FROM bots WHERE owner_user_id = $1 ORDER BY user_id;
 
+-- name: ListOwnedBotsInWorkspace :many
+-- The bots a user owns that are members of a workspace (ADR-0197: disabling the owner's access
+-- revokes the tokens of those created there and removes those added from elsewhere), locked.
+SELECT b.* FROM bots b
+JOIN workspace_members m ON m.user_id = b.user_id AND m.workspace_id = sqlc.arg('workspace_id')
+WHERE b.owner_user_id = sqlc.arg('owner_id')
+ORDER BY b.user_id
+FOR UPDATE OF b;
+
 -- name: ListWorkspaceBotIDs :many
 -- Live bots (with a token) that are members of a workspace.
 SELECT b.user_id, b.username FROM workspace_members m JOIN bots b ON b.user_id = m.user_id

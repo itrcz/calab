@@ -200,6 +200,7 @@ const (
 	FormerMemberReason_FORMER_MEMBER_REASON_GUEST_EXPIRED      FormerMemberReason = 4 // a guest inactive for GUEST_INACTIVITY (ADR-0098)
 	FormerMemberReason_FORMER_MEMBER_REASON_DIRECTORY_DISABLED FormerMemberReason = 5 // disabled in the workspace directory
 	FormerMemberReason_FORMER_MEMBER_REASON_ACCOUNT_DELETED    FormerMemberReason = 6 // the user deleted their account (ADR-0153)
+	FormerMemberReason_FORMER_MEMBER_REASON_DEACTIVATED        FormerMemberReason = 7 // access disabled by the owner / an admin (ADR-0197)
 )
 
 // Enum value maps for FormerMemberReason.
@@ -212,6 +213,7 @@ var (
 		4: "FORMER_MEMBER_REASON_GUEST_EXPIRED",
 		5: "FORMER_MEMBER_REASON_DIRECTORY_DISABLED",
 		6: "FORMER_MEMBER_REASON_ACCOUNT_DELETED",
+		7: "FORMER_MEMBER_REASON_DEACTIVATED",
 	}
 	FormerMemberReason_value = map[string]int32{
 		"FORMER_MEMBER_REASON_UNSPECIFIED":        0,
@@ -221,6 +223,7 @@ var (
 		"FORMER_MEMBER_REASON_GUEST_EXPIRED":      4,
 		"FORMER_MEMBER_REASON_DIRECTORY_DISABLED": 5,
 		"FORMER_MEMBER_REASON_ACCOUNT_DELETED":    6,
+		"FORMER_MEMBER_REASON_DEACTIVATED":        7,
 	}
 )
 
@@ -2991,6 +2994,176 @@ func (x *ListBansResponse) GetBans() []*WorkspaceBan {
 	return nil
 }
 
+// A user whose access to the workspace is disabled (settings → «Отключённые»).
+type WorkspaceDeactivation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	User          *User                  `protobuf:"bytes,2,opt,name=user,proto3" json:"user,omitempty"`
+	DeactivatedBy string                 `protobuf:"bytes,3,opt,name=deactivated_by,json=deactivatedBy,proto3" json:"deactivated_by,omitempty"` // user id; empty = the account was deleted
+	CreatedAt     *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorkspaceDeactivation) Reset() {
+	*x = WorkspaceDeactivation{}
+	mi := &file_calaba_v1_workspace_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorkspaceDeactivation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorkspaceDeactivation) ProtoMessage() {}
+
+func (x *WorkspaceDeactivation) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_workspace_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorkspaceDeactivation.ProtoReflect.Descriptor instead.
+func (*WorkspaceDeactivation) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *WorkspaceDeactivation) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *WorkspaceDeactivation) GetUser() *User {
+	if x != nil {
+		return x.User
+	}
+	return nil
+}
+
+func (x *WorkspaceDeactivation) GetDeactivatedBy() string {
+	if x != nil {
+		return x.DeactivatedBy
+	}
+	return ""
+}
+
+func (x *WorkspaceDeactivation) GetCreatedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreatedAt
+	}
+	return nil
+}
+
+// POST /api/workspaces/{id}/deactivated/{user_id} (no body) → 201 DeactivateMemberResponse (200
+// when it was already disabled). Removes the member like DELETE …/members/{user_id}
+// (WORKSPACE_MEMBER_REMOVE with reason DEACTIVATED, WORKSPACE_DELETE with deactivated to the
+// user, voice and sessions of the workspace end), revokes pending email invitations of the
+// address, revokes the tokens of the bots the user owns in this workspace and removes their
+// bots added from elsewhere; then refuses every way back under this account with 403
+// MEMBER_DEACTIVATED (invitations, open join, adding, email invitations, registration with
+// the address, room links incl. their own temporary rooms). A user who is not a member can be
+// disabled too (their former-member row, if any, gets reason DEACTIVATED). 409 CONFLICT: the
+// user is banned (lift the ban first). WORKSPACE_DEACTIVATION_ADD goes to the owner / admins.
+type DeactivateMemberResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Deactivation  *WorkspaceDeactivation `protobuf:"bytes,1,opt,name=deactivation,proto3" json:"deactivation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeactivateMemberResponse) Reset() {
+	*x = DeactivateMemberResponse{}
+	mi := &file_calaba_v1_workspace_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeactivateMemberResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeactivateMemberResponse) ProtoMessage() {}
+
+func (x *DeactivateMemberResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_workspace_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeactivateMemberResponse.ProtoReflect.Descriptor instead.
+func (*DeactivateMemberResponse) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *DeactivateMemberResponse) GetDeactivation() *WorkspaceDeactivation {
+	if x != nil {
+		return x.Deactivation
+	}
+	return nil
+}
+
+// GET /api/workspaces/{id}/deactivated → newest first. DELETE /api/workspaces/{id}/deactivated/{user_id}
+// → 204 (WORKSPACE_DEACTIVATION_REMOVE to the owner / admins; 404 when not disabled): leaves no
+// ban; the membership is not restored, the user can be invited or added again.
+type ListDeactivatedMembersResponse struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Deactivated   []*WorkspaceDeactivation `protobuf:"bytes,1,rep,name=deactivated,proto3" json:"deactivated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDeactivatedMembersResponse) Reset() {
+	*x = ListDeactivatedMembersResponse{}
+	mi := &file_calaba_v1_workspace_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDeactivatedMembersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDeactivatedMembersResponse) ProtoMessage() {}
+
+func (x *ListDeactivatedMembersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_workspace_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDeactivatedMembersResponse.ProtoReflect.Descriptor instead.
+func (*ListDeactivatedMembersResponse) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ListDeactivatedMembersResponse) GetDeactivated() []*WorkspaceDeactivation {
+	if x != nil {
+		return x.Deactivated
+	}
+	return nil
+}
+
 // When and why a member left (WORKSPACE_MEMBER_REMOVE.former, UserRef).
 type FormerMemberInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -3002,7 +3175,7 @@ type FormerMemberInfo struct {
 
 func (x *FormerMemberInfo) Reset() {
 	*x = FormerMemberInfo{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[39]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3014,7 +3187,7 @@ func (x *FormerMemberInfo) String() string {
 func (*FormerMemberInfo) ProtoMessage() {}
 
 func (x *FormerMemberInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[39]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3027,7 +3200,7 @@ func (x *FormerMemberInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FormerMemberInfo.ProtoReflect.Descriptor instead.
 func (*FormerMemberInfo) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{39}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *FormerMemberInfo) GetLeftAt() *timestamppb.Timestamp {
@@ -3064,7 +3237,7 @@ type UserRef struct {
 
 func (x *UserRef) Reset() {
 	*x = UserRef{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[40]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3076,7 +3249,7 @@ func (x *UserRef) String() string {
 func (*UserRef) ProtoMessage() {}
 
 func (x *UserRef) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[40]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3089,7 +3262,7 @@ func (x *UserRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UserRef.ProtoReflect.Descriptor instead.
 func (*UserRef) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{40}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *UserRef) GetUserId() string {
@@ -3166,7 +3339,7 @@ type ListWorkspaceUsersResponse struct {
 
 func (x *ListWorkspaceUsersResponse) Reset() {
 	*x = ListWorkspaceUsersResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[41]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3178,7 +3351,7 @@ func (x *ListWorkspaceUsersResponse) String() string {
 func (*ListWorkspaceUsersResponse) ProtoMessage() {}
 
 func (x *ListWorkspaceUsersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[41]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3191,7 +3364,7 @@ func (x *ListWorkspaceUsersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkspaceUsersResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkspaceUsersResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{41}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ListWorkspaceUsersResponse) GetUsers() []*UserRef {
@@ -3216,7 +3389,7 @@ type FormerMember struct {
 
 func (x *FormerMember) Reset() {
 	*x = FormerMember{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[42]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3228,7 +3401,7 @@ func (x *FormerMember) String() string {
 func (*FormerMember) ProtoMessage() {}
 
 func (x *FormerMember) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[42]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3241,7 +3414,7 @@ func (x *FormerMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FormerMember.ProtoReflect.Descriptor instead.
 func (*FormerMember) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{42}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *FormerMember) GetUser() *UserRef {
@@ -3298,7 +3471,7 @@ type ListFormerMembersResponse struct {
 
 func (x *ListFormerMembersResponse) Reset() {
 	*x = ListFormerMembersResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[43]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3310,7 +3483,7 @@ func (x *ListFormerMembersResponse) String() string {
 func (*ListFormerMembersResponse) ProtoMessage() {}
 
 func (x *ListFormerMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[43]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3323,7 +3496,7 @@ func (x *ListFormerMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListFormerMembersResponse.ProtoReflect.Descriptor instead.
 func (*ListFormerMembersResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{43}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ListFormerMembersResponse) GetMembers() []*FormerMember {
@@ -3350,7 +3523,7 @@ type ListRolesResponse struct {
 
 func (x *ListRolesResponse) Reset() {
 	*x = ListRolesResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[44]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3362,7 +3535,7 @@ func (x *ListRolesResponse) String() string {
 func (*ListRolesResponse) ProtoMessage() {}
 
 func (x *ListRolesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[44]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3375,7 +3548,7 @@ func (x *ListRolesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRolesResponse.ProtoReflect.Descriptor instead.
 func (*ListRolesResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{44}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ListRolesResponse) GetRoles() []*Role {
@@ -3400,7 +3573,7 @@ type CreateRoleRequest struct {
 
 func (x *CreateRoleRequest) Reset() {
 	*x = CreateRoleRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[45]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3412,7 +3585,7 @@ func (x *CreateRoleRequest) String() string {
 func (*CreateRoleRequest) ProtoMessage() {}
 
 func (x *CreateRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[45]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3425,7 +3598,7 @@ func (x *CreateRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRoleRequest.ProtoReflect.Descriptor instead.
 func (*CreateRoleRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{45}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *CreateRoleRequest) GetName() string {
@@ -3465,7 +3638,7 @@ type CreateRoleResponse struct {
 
 func (x *CreateRoleResponse) Reset() {
 	*x = CreateRoleResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[46]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3477,7 +3650,7 @@ func (x *CreateRoleResponse) String() string {
 func (*CreateRoleResponse) ProtoMessage() {}
 
 func (x *CreateRoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[46]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3490,7 +3663,7 @@ func (x *CreateRoleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateRoleResponse.ProtoReflect.Descriptor instead.
 func (*CreateRoleResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{46}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *CreateRoleResponse) GetRole() *Role {
@@ -3515,7 +3688,7 @@ type UpdateRoleRequest struct {
 
 func (x *UpdateRoleRequest) Reset() {
 	*x = UpdateRoleRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[47]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3527,7 +3700,7 @@ func (x *UpdateRoleRequest) String() string {
 func (*UpdateRoleRequest) ProtoMessage() {}
 
 func (x *UpdateRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[47]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3540,7 +3713,7 @@ func (x *UpdateRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRoleRequest.ProtoReflect.Descriptor instead.
 func (*UpdateRoleRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{47}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *UpdateRoleRequest) GetName() string {
@@ -3580,7 +3753,7 @@ type UpdateRoleResponse struct {
 
 func (x *UpdateRoleResponse) Reset() {
 	*x = UpdateRoleResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[48]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3592,7 +3765,7 @@ func (x *UpdateRoleResponse) String() string {
 func (*UpdateRoleResponse) ProtoMessage() {}
 
 func (x *UpdateRoleResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[48]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3605,7 +3778,7 @@ func (x *UpdateRoleResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateRoleResponse.ProtoReflect.Descriptor instead.
 func (*UpdateRoleResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{48}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *UpdateRoleResponse) GetRole() *Role {
@@ -3626,7 +3799,7 @@ type SetRoleOrderRequest struct {
 
 func (x *SetRoleOrderRequest) Reset() {
 	*x = SetRoleOrderRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[49]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3638,7 +3811,7 @@ func (x *SetRoleOrderRequest) String() string {
 func (*SetRoleOrderRequest) ProtoMessage() {}
 
 func (x *SetRoleOrderRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[49]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3651,7 +3824,7 @@ func (x *SetRoleOrderRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRoleOrderRequest.ProtoReflect.Descriptor instead.
 func (*SetRoleOrderRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{49}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *SetRoleOrderRequest) GetRoleIds() []string {
@@ -3670,7 +3843,7 @@ type SetRoleOrderResponse struct {
 
 func (x *SetRoleOrderResponse) Reset() {
 	*x = SetRoleOrderResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[50]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3682,7 +3855,7 @@ func (x *SetRoleOrderResponse) String() string {
 func (*SetRoleOrderResponse) ProtoMessage() {}
 
 func (x *SetRoleOrderResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[50]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3695,7 +3868,7 @@ func (x *SetRoleOrderResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRoleOrderResponse.ProtoReflect.Descriptor instead.
 func (*SetRoleOrderResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{50}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *SetRoleOrderResponse) GetRoles() []*Role {
@@ -3720,7 +3893,7 @@ type SetMemberRolesRequest struct {
 
 func (x *SetMemberRolesRequest) Reset() {
 	*x = SetMemberRolesRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[51]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3732,7 +3905,7 @@ func (x *SetMemberRolesRequest) String() string {
 func (*SetMemberRolesRequest) ProtoMessage() {}
 
 func (x *SetMemberRolesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[51]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3745,7 +3918,7 @@ func (x *SetMemberRolesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberRolesRequest.ProtoReflect.Descriptor instead.
 func (*SetMemberRolesRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{51}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *SetMemberRolesRequest) GetRoleIds() []string {
@@ -3764,7 +3937,7 @@ type SetMemberRolesResponse struct {
 
 func (x *SetMemberRolesResponse) Reset() {
 	*x = SetMemberRolesResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[52]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3776,7 +3949,7 @@ func (x *SetMemberRolesResponse) String() string {
 func (*SetMemberRolesResponse) ProtoMessage() {}
 
 func (x *SetMemberRolesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[52]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3789,7 +3962,7 @@ func (x *SetMemberRolesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberRolesResponse.ProtoReflect.Descriptor instead.
 func (*SetMemberRolesResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{52}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *SetMemberRolesResponse) GetMember() *WorkspaceMember {
@@ -3809,7 +3982,7 @@ type ListBadgesResponse struct {
 
 func (x *ListBadgesResponse) Reset() {
 	*x = ListBadgesResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[53]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3821,7 +3994,7 @@ func (x *ListBadgesResponse) String() string {
 func (*ListBadgesResponse) ProtoMessage() {}
 
 func (x *ListBadgesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[53]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3834,7 +4007,7 @@ func (x *ListBadgesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBadgesResponse.ProtoReflect.Descriptor instead.
 func (*ListBadgesResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{53}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ListBadgesResponse) GetBadges() []*Badge {
@@ -3857,7 +4030,7 @@ type CreateBadgeRequest struct {
 
 func (x *CreateBadgeRequest) Reset() {
 	*x = CreateBadgeRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[54]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3869,7 +4042,7 @@ func (x *CreateBadgeRequest) String() string {
 func (*CreateBadgeRequest) ProtoMessage() {}
 
 func (x *CreateBadgeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[54]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3882,7 +4055,7 @@ func (x *CreateBadgeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateBadgeRequest.ProtoReflect.Descriptor instead.
 func (*CreateBadgeRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{54}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *CreateBadgeRequest) GetName() string {
@@ -3908,7 +4081,7 @@ type CreateBadgeResponse struct {
 
 func (x *CreateBadgeResponse) Reset() {
 	*x = CreateBadgeResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[55]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3920,7 +4093,7 @@ func (x *CreateBadgeResponse) String() string {
 func (*CreateBadgeResponse) ProtoMessage() {}
 
 func (x *CreateBadgeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[55]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3933,7 +4106,7 @@ func (x *CreateBadgeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateBadgeResponse.ProtoReflect.Descriptor instead.
 func (*CreateBadgeResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{55}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *CreateBadgeResponse) GetBadge() *Badge {
@@ -3956,7 +4129,7 @@ type UpdateBadgeRequest struct {
 
 func (x *UpdateBadgeRequest) Reset() {
 	*x = UpdateBadgeRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[56]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3968,7 +4141,7 @@ func (x *UpdateBadgeRequest) String() string {
 func (*UpdateBadgeRequest) ProtoMessage() {}
 
 func (x *UpdateBadgeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[56]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3981,7 +4154,7 @@ func (x *UpdateBadgeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBadgeRequest.ProtoReflect.Descriptor instead.
 func (*UpdateBadgeRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{56}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *UpdateBadgeRequest) GetName() string {
@@ -4007,7 +4180,7 @@ type UpdateBadgeResponse struct {
 
 func (x *UpdateBadgeResponse) Reset() {
 	*x = UpdateBadgeResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[57]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4019,7 +4192,7 @@ func (x *UpdateBadgeResponse) String() string {
 func (*UpdateBadgeResponse) ProtoMessage() {}
 
 func (x *UpdateBadgeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[57]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4032,7 +4205,7 @@ func (x *UpdateBadgeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBadgeResponse.ProtoReflect.Descriptor instead.
 func (*UpdateBadgeResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{57}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *UpdateBadgeResponse) GetBadge() *Badge {
@@ -4054,7 +4227,7 @@ type SetMemberBadgeRequest struct {
 
 func (x *SetMemberBadgeRequest) Reset() {
 	*x = SetMemberBadgeRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[58]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4066,7 +4239,7 @@ func (x *SetMemberBadgeRequest) String() string {
 func (*SetMemberBadgeRequest) ProtoMessage() {}
 
 func (x *SetMemberBadgeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[58]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4079,7 +4252,7 @@ func (x *SetMemberBadgeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberBadgeRequest.ProtoReflect.Descriptor instead.
 func (*SetMemberBadgeRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{58}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *SetMemberBadgeRequest) GetBadgeId() string {
@@ -4098,7 +4271,7 @@ type SetMemberBadgeResponse struct {
 
 func (x *SetMemberBadgeResponse) Reset() {
 	*x = SetMemberBadgeResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[59]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4110,7 +4283,7 @@ func (x *SetMemberBadgeResponse) String() string {
 func (*SetMemberBadgeResponse) ProtoMessage() {}
 
 func (x *SetMemberBadgeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[59]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4123,7 +4296,7 @@ func (x *SetMemberBadgeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberBadgeResponse.ProtoReflect.Descriptor instead.
 func (*SetMemberBadgeResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{59}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *SetMemberBadgeResponse) GetMember() *WorkspaceMember {
@@ -4143,7 +4316,7 @@ type ListDepartmentsResponse struct {
 
 func (x *ListDepartmentsResponse) Reset() {
 	*x = ListDepartmentsResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[60]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4155,7 +4328,7 @@ func (x *ListDepartmentsResponse) String() string {
 func (*ListDepartmentsResponse) ProtoMessage() {}
 
 func (x *ListDepartmentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[60]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4168,7 +4341,7 @@ func (x *ListDepartmentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDepartmentsResponse.ProtoReflect.Descriptor instead.
 func (*ListDepartmentsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{60}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ListDepartmentsResponse) GetDepartments() []*Department {
@@ -4189,7 +4362,7 @@ type CreateDepartmentRequest struct {
 
 func (x *CreateDepartmentRequest) Reset() {
 	*x = CreateDepartmentRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[61]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4201,7 +4374,7 @@ func (x *CreateDepartmentRequest) String() string {
 func (*CreateDepartmentRequest) ProtoMessage() {}
 
 func (x *CreateDepartmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[61]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4214,7 +4387,7 @@ func (x *CreateDepartmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDepartmentRequest.ProtoReflect.Descriptor instead.
 func (*CreateDepartmentRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{61}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *CreateDepartmentRequest) GetName() string {
@@ -4233,7 +4406,7 @@ type CreateDepartmentResponse struct {
 
 func (x *CreateDepartmentResponse) Reset() {
 	*x = CreateDepartmentResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[62]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4245,7 +4418,7 @@ func (x *CreateDepartmentResponse) String() string {
 func (*CreateDepartmentResponse) ProtoMessage() {}
 
 func (x *CreateDepartmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[62]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4258,7 +4431,7 @@ func (x *CreateDepartmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDepartmentResponse.ProtoReflect.Descriptor instead.
 func (*CreateDepartmentResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{62}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *CreateDepartmentResponse) GetDepartment() *Department {
@@ -4280,7 +4453,7 @@ type UpdateDepartmentRequest struct {
 
 func (x *UpdateDepartmentRequest) Reset() {
 	*x = UpdateDepartmentRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[63]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4292,7 +4465,7 @@ func (x *UpdateDepartmentRequest) String() string {
 func (*UpdateDepartmentRequest) ProtoMessage() {}
 
 func (x *UpdateDepartmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[63]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4305,7 +4478,7 @@ func (x *UpdateDepartmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDepartmentRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDepartmentRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{63}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *UpdateDepartmentRequest) GetName() string {
@@ -4324,7 +4497,7 @@ type UpdateDepartmentResponse struct {
 
 func (x *UpdateDepartmentResponse) Reset() {
 	*x = UpdateDepartmentResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[64]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4336,7 +4509,7 @@ func (x *UpdateDepartmentResponse) String() string {
 func (*UpdateDepartmentResponse) ProtoMessage() {}
 
 func (x *UpdateDepartmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[64]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4349,7 +4522,7 @@ func (x *UpdateDepartmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDepartmentResponse.ProtoReflect.Descriptor instead.
 func (*UpdateDepartmentResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{64}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *UpdateDepartmentResponse) GetDepartment() *Department {
@@ -4371,7 +4544,7 @@ type SetMemberDepartmentRequest struct {
 
 func (x *SetMemberDepartmentRequest) Reset() {
 	*x = SetMemberDepartmentRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[65]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4383,7 +4556,7 @@ func (x *SetMemberDepartmentRequest) String() string {
 func (*SetMemberDepartmentRequest) ProtoMessage() {}
 
 func (x *SetMemberDepartmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[65]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4396,7 +4569,7 @@ func (x *SetMemberDepartmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberDepartmentRequest.ProtoReflect.Descriptor instead.
 func (*SetMemberDepartmentRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{65}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *SetMemberDepartmentRequest) GetDepartmentId() string {
@@ -4415,7 +4588,7 @@ type SetMemberDepartmentResponse struct {
 
 func (x *SetMemberDepartmentResponse) Reset() {
 	*x = SetMemberDepartmentResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[66]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4427,7 +4600,7 @@ func (x *SetMemberDepartmentResponse) String() string {
 func (*SetMemberDepartmentResponse) ProtoMessage() {}
 
 func (x *SetMemberDepartmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[66]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4440,7 +4613,7 @@ func (x *SetMemberDepartmentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetMemberDepartmentResponse.ProtoReflect.Descriptor instead.
 func (*SetMemberDepartmentResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{66}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *SetMemberDepartmentResponse) GetMember() *WorkspaceMember {
@@ -4460,7 +4633,7 @@ type ListBackgroundsResponse struct {
 
 func (x *ListBackgroundsResponse) Reset() {
 	*x = ListBackgroundsResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[67]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4472,7 +4645,7 @@ func (x *ListBackgroundsResponse) String() string {
 func (*ListBackgroundsResponse) ProtoMessage() {}
 
 func (x *ListBackgroundsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[67]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4485,7 +4658,7 @@ func (x *ListBackgroundsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBackgroundsResponse.ProtoReflect.Descriptor instead.
 func (*ListBackgroundsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{67}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *ListBackgroundsResponse) GetBackgrounds() []*WorkspaceBackground {
@@ -4510,7 +4683,7 @@ type CreateBackgroundRequest struct {
 
 func (x *CreateBackgroundRequest) Reset() {
 	*x = CreateBackgroundRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[68]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4522,7 +4695,7 @@ func (x *CreateBackgroundRequest) String() string {
 func (*CreateBackgroundRequest) ProtoMessage() {}
 
 func (x *CreateBackgroundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[68]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4535,7 +4708,7 @@ func (x *CreateBackgroundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateBackgroundRequest.ProtoReflect.Descriptor instead.
 func (*CreateBackgroundRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{68}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *CreateBackgroundRequest) GetName() string {
@@ -4561,7 +4734,7 @@ type CreateBackgroundResponse struct {
 
 func (x *CreateBackgroundResponse) Reset() {
 	*x = CreateBackgroundResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[69]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4573,7 +4746,7 @@ func (x *CreateBackgroundResponse) String() string {
 func (*CreateBackgroundResponse) ProtoMessage() {}
 
 func (x *CreateBackgroundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[69]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4586,7 +4759,7 @@ func (x *CreateBackgroundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateBackgroundResponse.ProtoReflect.Descriptor instead.
 func (*CreateBackgroundResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{69}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *CreateBackgroundResponse) GetBackground() *WorkspaceBackground {
@@ -4608,7 +4781,7 @@ type UpdateBackgroundRequest struct {
 
 func (x *UpdateBackgroundRequest) Reset() {
 	*x = UpdateBackgroundRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[70]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4620,7 +4793,7 @@ func (x *UpdateBackgroundRequest) String() string {
 func (*UpdateBackgroundRequest) ProtoMessage() {}
 
 func (x *UpdateBackgroundRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[70]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4633,7 +4806,7 @@ func (x *UpdateBackgroundRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBackgroundRequest.ProtoReflect.Descriptor instead.
 func (*UpdateBackgroundRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{70}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *UpdateBackgroundRequest) GetName() string {
@@ -4652,7 +4825,7 @@ type UpdateBackgroundResponse struct {
 
 func (x *UpdateBackgroundResponse) Reset() {
 	*x = UpdateBackgroundResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[71]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4664,7 +4837,7 @@ func (x *UpdateBackgroundResponse) String() string {
 func (*UpdateBackgroundResponse) ProtoMessage() {}
 
 func (x *UpdateBackgroundResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[71]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4677,7 +4850,7 @@ func (x *UpdateBackgroundResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateBackgroundResponse.ProtoReflect.Descriptor instead.
 func (*UpdateBackgroundResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{71}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *UpdateBackgroundResponse) GetBackground() *WorkspaceBackground {
@@ -4708,7 +4881,7 @@ type WorkspaceApp struct {
 
 func (x *WorkspaceApp) Reset() {
 	*x = WorkspaceApp{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[72]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4720,7 +4893,7 @@ func (x *WorkspaceApp) String() string {
 func (*WorkspaceApp) ProtoMessage() {}
 
 func (x *WorkspaceApp) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[72]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4733,7 +4906,7 @@ func (x *WorkspaceApp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceApp.ProtoReflect.Descriptor instead.
 func (*WorkspaceApp) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{72}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *WorkspaceApp) GetId() string {
@@ -4816,7 +4989,7 @@ type ListWorkspaceAppsResponse struct {
 
 func (x *ListWorkspaceAppsResponse) Reset() {
 	*x = ListWorkspaceAppsResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[73]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4828,7 +5001,7 @@ func (x *ListWorkspaceAppsResponse) String() string {
 func (*ListWorkspaceAppsResponse) ProtoMessage() {}
 
 func (x *ListWorkspaceAppsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[73]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4841,7 +5014,7 @@ func (x *ListWorkspaceAppsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkspaceAppsResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkspaceAppsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{73}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *ListWorkspaceAppsResponse) GetApps() []*WorkspaceApp {
@@ -4865,7 +5038,7 @@ type CreateWorkspaceAppRequest struct {
 
 func (x *CreateWorkspaceAppRequest) Reset() {
 	*x = CreateWorkspaceAppRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[74]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4877,7 +5050,7 @@ func (x *CreateWorkspaceAppRequest) String() string {
 func (*CreateWorkspaceAppRequest) ProtoMessage() {}
 
 func (x *CreateWorkspaceAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[74]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4890,7 +5063,7 @@ func (x *CreateWorkspaceAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceAppRequest.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceAppRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{74}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *CreateWorkspaceAppRequest) GetName() string {
@@ -4923,7 +5096,7 @@ type CreateWorkspaceAppResponse struct {
 
 func (x *CreateWorkspaceAppResponse) Reset() {
 	*x = CreateWorkspaceAppResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[75]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4935,7 +5108,7 @@ func (x *CreateWorkspaceAppResponse) String() string {
 func (*CreateWorkspaceAppResponse) ProtoMessage() {}
 
 func (x *CreateWorkspaceAppResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[75]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4948,7 +5121,7 @@ func (x *CreateWorkspaceAppResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateWorkspaceAppResponse.ProtoReflect.Descriptor instead.
 func (*CreateWorkspaceAppResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{75}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *CreateWorkspaceAppResponse) GetApp() *WorkspaceApp {
@@ -4971,7 +5144,7 @@ type UpdateWorkspaceAppRequest struct {
 
 func (x *UpdateWorkspaceAppRequest) Reset() {
 	*x = UpdateWorkspaceAppRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[76]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4983,7 +5156,7 @@ func (x *UpdateWorkspaceAppRequest) String() string {
 func (*UpdateWorkspaceAppRequest) ProtoMessage() {}
 
 func (x *UpdateWorkspaceAppRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[76]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4996,7 +5169,7 @@ func (x *UpdateWorkspaceAppRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateWorkspaceAppRequest.ProtoReflect.Descriptor instead.
 func (*UpdateWorkspaceAppRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{76}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *UpdateWorkspaceAppRequest) GetName() string {
@@ -5029,7 +5202,7 @@ type UpdateWorkspaceAppResponse struct {
 
 func (x *UpdateWorkspaceAppResponse) Reset() {
 	*x = UpdateWorkspaceAppResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[77]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5041,7 +5214,7 @@ func (x *UpdateWorkspaceAppResponse) String() string {
 func (*UpdateWorkspaceAppResponse) ProtoMessage() {}
 
 func (x *UpdateWorkspaceAppResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[77]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5054,7 +5227,7 @@ func (x *UpdateWorkspaceAppResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateWorkspaceAppResponse.ProtoReflect.Descriptor instead.
 func (*UpdateWorkspaceAppResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{77}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *UpdateWorkspaceAppResponse) GetApp() *WorkspaceApp {
@@ -5077,7 +5250,7 @@ type SetWorkspaceAppPositionRequest struct {
 
 func (x *SetWorkspaceAppPositionRequest) Reset() {
 	*x = SetWorkspaceAppPositionRequest{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[78]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5089,7 +5262,7 @@ func (x *SetWorkspaceAppPositionRequest) String() string {
 func (*SetWorkspaceAppPositionRequest) ProtoMessage() {}
 
 func (x *SetWorkspaceAppPositionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[78]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5102,7 +5275,7 @@ func (x *SetWorkspaceAppPositionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetWorkspaceAppPositionRequest.ProtoReflect.Descriptor instead.
 func (*SetWorkspaceAppPositionRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{78}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *SetWorkspaceAppPositionRequest) GetAfterAppId() string {
@@ -5128,7 +5301,7 @@ type SetWorkspaceAppPositionResponse struct {
 
 func (x *SetWorkspaceAppPositionResponse) Reset() {
 	*x = SetWorkspaceAppPositionResponse{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[79]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5140,7 +5313,7 @@ func (x *SetWorkspaceAppPositionResponse) String() string {
 func (*SetWorkspaceAppPositionResponse) ProtoMessage() {}
 
 func (x *SetWorkspaceAppPositionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[79]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5153,7 +5326,7 @@ func (x *SetWorkspaceAppPositionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetWorkspaceAppPositionResponse.ProtoReflect.Descriptor instead.
 func (*SetWorkspaceAppPositionResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{79}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *SetWorkspaceAppPositionResponse) GetApps() []*WorkspaceApp {
@@ -5177,7 +5350,7 @@ type WorkspaceTwoFactorSummary struct {
 
 func (x *WorkspaceTwoFactorSummary) Reset() {
 	*x = WorkspaceTwoFactorSummary{}
-	mi := &file_calaba_v1_workspace_proto_msgTypes[80]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5189,7 +5362,7 @@ func (x *WorkspaceTwoFactorSummary) String() string {
 func (*WorkspaceTwoFactorSummary) ProtoMessage() {}
 
 func (x *WorkspaceTwoFactorSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_workspace_proto_msgTypes[80]
+	mi := &file_calaba_v1_workspace_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5202,7 +5375,7 @@ func (x *WorkspaceTwoFactorSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceTwoFactorSummary.ProtoReflect.Descriptor instead.
 func (*WorkspaceTwoFactorSummary) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{80}
+	return file_calaba_v1_workspace_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *WorkspaceTwoFactorSummary) GetMembersTotal() uint32 {
@@ -5478,7 +5651,17 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"\x11CreateBanResponse\x12)\n" +
 	"\x03ban\x18\x01 \x01(\v2\x17.calaba.v1.WorkspaceBanR\x03ban\"?\n" +
 	"\x10ListBansResponse\x12+\n" +
-	"\x04bans\x18\x01 \x03(\v2\x17.calaba.v1.WorkspaceBanR\x04bans\"~\n" +
+	"\x04bans\x18\x01 \x03(\v2\x17.calaba.v1.WorkspaceBanR\x04bans\"\xc1\x01\n" +
+	"\x15WorkspaceDeactivation\x12!\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12#\n" +
+	"\x04user\x18\x02 \x01(\v2\x0f.calaba.v1.UserR\x04user\x12%\n" +
+	"\x0edeactivated_by\x18\x03 \x01(\tR\rdeactivatedBy\x129\n" +
+	"\n" +
+	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\"`\n" +
+	"\x18DeactivateMemberResponse\x12D\n" +
+	"\fdeactivation\x18\x01 \x01(\v2 .calaba.v1.WorkspaceDeactivationR\fdeactivation\"d\n" +
+	"\x1eListDeactivatedMembersResponse\x12B\n" +
+	"\vdeactivated\x18\x01 \x03(\v2 .calaba.v1.WorkspaceDeactivationR\vdeactivated\"~\n" +
 	"\x10FormerMemberInfo\x123\n" +
 	"\aleft_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06leftAt\x125\n" +
 	"\x06reason\x18\x02 \x01(\x0e2\x1d.calaba.v1.FormerMemberReasonR\x06reason\"\xbd\x02\n" +
@@ -5649,7 +5832,7 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"+WORKSPACE_AUDIT_KIND_OWNER_SEES_PRIVATE_OFF\x10\x02\x12\"\n" +
 	"\x1eWORKSPACE_AUDIT_KIND_TAKE_OVER\x10\x03\x12/\n" +
 	"+WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_ON\x10\x04\x120\n" +
-	",WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_OFF\x10\x05*\x9b\x02\n" +
+	",WORKSPACE_AUDIT_KIND_TWO_FACTOR_REQUIRED_OFF\x10\x05*\xc1\x02\n" +
 	"\x12FormerMemberReason\x12$\n" +
 	" FORMER_MEMBER_REASON_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19FORMER_MEMBER_REASON_LEFT\x10\x01\x12 \n" +
@@ -5657,7 +5840,8 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"\x1bFORMER_MEMBER_REASON_BANNED\x10\x03\x12&\n" +
 	"\"FORMER_MEMBER_REASON_GUEST_EXPIRED\x10\x04\x12+\n" +
 	"'FORMER_MEMBER_REASON_DIRECTORY_DISABLED\x10\x05\x12(\n" +
-	"$FORMER_MEMBER_REASON_ACCOUNT_DELETED\x10\x06B\x9c\x01\n" +
+	"$FORMER_MEMBER_REASON_ACCOUNT_DELETED\x10\x06\x12$\n" +
+	" FORMER_MEMBER_REASON_DEACTIVATED\x10\aB\x9c\x01\n" +
 	"\rcom.calaba.v1B\x0eWorkspaceProtoP\x01Z6github.com/calaba/calaba/server/gen/calaba/v1;calabav1\xa2\x02\x03CXX\xaa\x02\tCalaba.V1\xca\x02\tCalaba\\V1\xe2\x02\x15Calaba\\V1\\GPBMetadata\xea\x02\n" +
 	"Calaba::V1b\x06proto3"
 
@@ -5674,7 +5858,7 @@ func file_calaba_v1_workspace_proto_rawDescGZIP() []byte {
 }
 
 var file_calaba_v1_workspace_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_calaba_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 81)
+var file_calaba_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 84)
 var file_calaba_v1_workspace_proto_goTypes = []any{
 	(WorkspaceVisibility)(0),                // 0: calaba.v1.WorkspaceVisibility
 	(TimeFormat)(0),                         // 1: calaba.v1.TimeFormat
@@ -5719,150 +5903,157 @@ var file_calaba_v1_workspace_proto_goTypes = []any{
 	(*CreateBanRequest)(nil),                // 40: calaba.v1.CreateBanRequest
 	(*CreateBanResponse)(nil),               // 41: calaba.v1.CreateBanResponse
 	(*ListBansResponse)(nil),                // 42: calaba.v1.ListBansResponse
-	(*FormerMemberInfo)(nil),                // 43: calaba.v1.FormerMemberInfo
-	(*UserRef)(nil),                         // 44: calaba.v1.UserRef
-	(*ListWorkspaceUsersResponse)(nil),      // 45: calaba.v1.ListWorkspaceUsersResponse
-	(*FormerMember)(nil),                    // 46: calaba.v1.FormerMember
-	(*ListFormerMembersResponse)(nil),       // 47: calaba.v1.ListFormerMembersResponse
-	(*ListRolesResponse)(nil),               // 48: calaba.v1.ListRolesResponse
-	(*CreateRoleRequest)(nil),               // 49: calaba.v1.CreateRoleRequest
-	(*CreateRoleResponse)(nil),              // 50: calaba.v1.CreateRoleResponse
-	(*UpdateRoleRequest)(nil),               // 51: calaba.v1.UpdateRoleRequest
-	(*UpdateRoleResponse)(nil),              // 52: calaba.v1.UpdateRoleResponse
-	(*SetRoleOrderRequest)(nil),             // 53: calaba.v1.SetRoleOrderRequest
-	(*SetRoleOrderResponse)(nil),            // 54: calaba.v1.SetRoleOrderResponse
-	(*SetMemberRolesRequest)(nil),           // 55: calaba.v1.SetMemberRolesRequest
-	(*SetMemberRolesResponse)(nil),          // 56: calaba.v1.SetMemberRolesResponse
-	(*ListBadgesResponse)(nil),              // 57: calaba.v1.ListBadgesResponse
-	(*CreateBadgeRequest)(nil),              // 58: calaba.v1.CreateBadgeRequest
-	(*CreateBadgeResponse)(nil),             // 59: calaba.v1.CreateBadgeResponse
-	(*UpdateBadgeRequest)(nil),              // 60: calaba.v1.UpdateBadgeRequest
-	(*UpdateBadgeResponse)(nil),             // 61: calaba.v1.UpdateBadgeResponse
-	(*SetMemberBadgeRequest)(nil),           // 62: calaba.v1.SetMemberBadgeRequest
-	(*SetMemberBadgeResponse)(nil),          // 63: calaba.v1.SetMemberBadgeResponse
-	(*ListDepartmentsResponse)(nil),         // 64: calaba.v1.ListDepartmentsResponse
-	(*CreateDepartmentRequest)(nil),         // 65: calaba.v1.CreateDepartmentRequest
-	(*CreateDepartmentResponse)(nil),        // 66: calaba.v1.CreateDepartmentResponse
-	(*UpdateDepartmentRequest)(nil),         // 67: calaba.v1.UpdateDepartmentRequest
-	(*UpdateDepartmentResponse)(nil),        // 68: calaba.v1.UpdateDepartmentResponse
-	(*SetMemberDepartmentRequest)(nil),      // 69: calaba.v1.SetMemberDepartmentRequest
-	(*SetMemberDepartmentResponse)(nil),     // 70: calaba.v1.SetMemberDepartmentResponse
-	(*ListBackgroundsResponse)(nil),         // 71: calaba.v1.ListBackgroundsResponse
-	(*CreateBackgroundRequest)(nil),         // 72: calaba.v1.CreateBackgroundRequest
-	(*CreateBackgroundResponse)(nil),        // 73: calaba.v1.CreateBackgroundResponse
-	(*UpdateBackgroundRequest)(nil),         // 74: calaba.v1.UpdateBackgroundRequest
-	(*UpdateBackgroundResponse)(nil),        // 75: calaba.v1.UpdateBackgroundResponse
-	(*WorkspaceApp)(nil),                    // 76: calaba.v1.WorkspaceApp
-	(*ListWorkspaceAppsResponse)(nil),       // 77: calaba.v1.ListWorkspaceAppsResponse
-	(*CreateWorkspaceAppRequest)(nil),       // 78: calaba.v1.CreateWorkspaceAppRequest
-	(*CreateWorkspaceAppResponse)(nil),      // 79: calaba.v1.CreateWorkspaceAppResponse
-	(*UpdateWorkspaceAppRequest)(nil),       // 80: calaba.v1.UpdateWorkspaceAppRequest
-	(*UpdateWorkspaceAppResponse)(nil),      // 81: calaba.v1.UpdateWorkspaceAppResponse
-	(*SetWorkspaceAppPositionRequest)(nil),  // 82: calaba.v1.SetWorkspaceAppPositionRequest
-	(*SetWorkspaceAppPositionResponse)(nil), // 83: calaba.v1.SetWorkspaceAppPositionResponse
-	(*WorkspaceTwoFactorSummary)(nil),       // 84: calaba.v1.WorkspaceTwoFactorSummary
-	(*timestamppb.Timestamp)(nil),           // 85: google.protobuf.Timestamp
-	(*RoomMediaSettings)(nil),               // 86: calaba.v1.RoomMediaSettings
-	(*WorkspacePlan)(nil),                   // 87: calaba.v1.WorkspacePlan
-	(*WorkspaceIdentityAccess)(nil),         // 88: calaba.v1.WorkspaceIdentityAccess
-	(*WorkspaceBillingStatus)(nil),          // 89: calaba.v1.WorkspaceBillingStatus
-	(*User)(nil),                            // 90: calaba.v1.User
-	(WorkspaceRole)(0),                      // 91: calaba.v1.WorkspaceRole
-	(ScreenSharePreset)(0),                  // 92: calaba.v1.ScreenSharePreset
-	(*Task)(nil),                            // 93: calaba.v1.Task
-	(*Role)(nil),                            // 94: calaba.v1.Role
+	(*WorkspaceDeactivation)(nil),           // 43: calaba.v1.WorkspaceDeactivation
+	(*DeactivateMemberResponse)(nil),        // 44: calaba.v1.DeactivateMemberResponse
+	(*ListDeactivatedMembersResponse)(nil),  // 45: calaba.v1.ListDeactivatedMembersResponse
+	(*FormerMemberInfo)(nil),                // 46: calaba.v1.FormerMemberInfo
+	(*UserRef)(nil),                         // 47: calaba.v1.UserRef
+	(*ListWorkspaceUsersResponse)(nil),      // 48: calaba.v1.ListWorkspaceUsersResponse
+	(*FormerMember)(nil),                    // 49: calaba.v1.FormerMember
+	(*ListFormerMembersResponse)(nil),       // 50: calaba.v1.ListFormerMembersResponse
+	(*ListRolesResponse)(nil),               // 51: calaba.v1.ListRolesResponse
+	(*CreateRoleRequest)(nil),               // 52: calaba.v1.CreateRoleRequest
+	(*CreateRoleResponse)(nil),              // 53: calaba.v1.CreateRoleResponse
+	(*UpdateRoleRequest)(nil),               // 54: calaba.v1.UpdateRoleRequest
+	(*UpdateRoleResponse)(nil),              // 55: calaba.v1.UpdateRoleResponse
+	(*SetRoleOrderRequest)(nil),             // 56: calaba.v1.SetRoleOrderRequest
+	(*SetRoleOrderResponse)(nil),            // 57: calaba.v1.SetRoleOrderResponse
+	(*SetMemberRolesRequest)(nil),           // 58: calaba.v1.SetMemberRolesRequest
+	(*SetMemberRolesResponse)(nil),          // 59: calaba.v1.SetMemberRolesResponse
+	(*ListBadgesResponse)(nil),              // 60: calaba.v1.ListBadgesResponse
+	(*CreateBadgeRequest)(nil),              // 61: calaba.v1.CreateBadgeRequest
+	(*CreateBadgeResponse)(nil),             // 62: calaba.v1.CreateBadgeResponse
+	(*UpdateBadgeRequest)(nil),              // 63: calaba.v1.UpdateBadgeRequest
+	(*UpdateBadgeResponse)(nil),             // 64: calaba.v1.UpdateBadgeResponse
+	(*SetMemberBadgeRequest)(nil),           // 65: calaba.v1.SetMemberBadgeRequest
+	(*SetMemberBadgeResponse)(nil),          // 66: calaba.v1.SetMemberBadgeResponse
+	(*ListDepartmentsResponse)(nil),         // 67: calaba.v1.ListDepartmentsResponse
+	(*CreateDepartmentRequest)(nil),         // 68: calaba.v1.CreateDepartmentRequest
+	(*CreateDepartmentResponse)(nil),        // 69: calaba.v1.CreateDepartmentResponse
+	(*UpdateDepartmentRequest)(nil),         // 70: calaba.v1.UpdateDepartmentRequest
+	(*UpdateDepartmentResponse)(nil),        // 71: calaba.v1.UpdateDepartmentResponse
+	(*SetMemberDepartmentRequest)(nil),      // 72: calaba.v1.SetMemberDepartmentRequest
+	(*SetMemberDepartmentResponse)(nil),     // 73: calaba.v1.SetMemberDepartmentResponse
+	(*ListBackgroundsResponse)(nil),         // 74: calaba.v1.ListBackgroundsResponse
+	(*CreateBackgroundRequest)(nil),         // 75: calaba.v1.CreateBackgroundRequest
+	(*CreateBackgroundResponse)(nil),        // 76: calaba.v1.CreateBackgroundResponse
+	(*UpdateBackgroundRequest)(nil),         // 77: calaba.v1.UpdateBackgroundRequest
+	(*UpdateBackgroundResponse)(nil),        // 78: calaba.v1.UpdateBackgroundResponse
+	(*WorkspaceApp)(nil),                    // 79: calaba.v1.WorkspaceApp
+	(*ListWorkspaceAppsResponse)(nil),       // 80: calaba.v1.ListWorkspaceAppsResponse
+	(*CreateWorkspaceAppRequest)(nil),       // 81: calaba.v1.CreateWorkspaceAppRequest
+	(*CreateWorkspaceAppResponse)(nil),      // 82: calaba.v1.CreateWorkspaceAppResponse
+	(*UpdateWorkspaceAppRequest)(nil),       // 83: calaba.v1.UpdateWorkspaceAppRequest
+	(*UpdateWorkspaceAppResponse)(nil),      // 84: calaba.v1.UpdateWorkspaceAppResponse
+	(*SetWorkspaceAppPositionRequest)(nil),  // 85: calaba.v1.SetWorkspaceAppPositionRequest
+	(*SetWorkspaceAppPositionResponse)(nil), // 86: calaba.v1.SetWorkspaceAppPositionResponse
+	(*WorkspaceTwoFactorSummary)(nil),       // 87: calaba.v1.WorkspaceTwoFactorSummary
+	(*timestamppb.Timestamp)(nil),           // 88: google.protobuf.Timestamp
+	(*RoomMediaSettings)(nil),               // 89: calaba.v1.RoomMediaSettings
+	(*WorkspacePlan)(nil),                   // 90: calaba.v1.WorkspacePlan
+	(*WorkspaceIdentityAccess)(nil),         // 91: calaba.v1.WorkspaceIdentityAccess
+	(*WorkspaceBillingStatus)(nil),          // 92: calaba.v1.WorkspaceBillingStatus
+	(*User)(nil),                            // 93: calaba.v1.User
+	(WorkspaceRole)(0),                      // 94: calaba.v1.WorkspaceRole
+	(ScreenSharePreset)(0),                  // 95: calaba.v1.ScreenSharePreset
+	(*Task)(nil),                            // 96: calaba.v1.Task
+	(*Role)(nil),                            // 97: calaba.v1.Role
 }
 var file_calaba_v1_workspace_proto_depIdxs = []int32{
 	0,  // 0: calaba.v1.Workspace.visibility:type_name -> calaba.v1.WorkspaceVisibility
-	85, // 1: calaba.v1.Workspace.created_at:type_name -> google.protobuf.Timestamp
-	86, // 2: calaba.v1.Workspace.media_defaults:type_name -> calaba.v1.RoomMediaSettings
-	87, // 3: calaba.v1.Workspace.plan:type_name -> calaba.v1.WorkspacePlan
+	88, // 1: calaba.v1.Workspace.created_at:type_name -> google.protobuf.Timestamp
+	89, // 2: calaba.v1.Workspace.media_defaults:type_name -> calaba.v1.RoomMediaSettings
+	90, // 3: calaba.v1.Workspace.plan:type_name -> calaba.v1.WorkspacePlan
 	5,  // 4: calaba.v1.Workspace.suspension:type_name -> calaba.v1.WorkspaceSuspension
 	1,  // 5: calaba.v1.Workspace.time_format:type_name -> calaba.v1.TimeFormat
-	88, // 6: calaba.v1.Workspace.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
-	89, // 7: calaba.v1.Workspace.billing:type_name -> calaba.v1.WorkspaceBillingStatus
-	85, // 8: calaba.v1.WorkspaceSuspension.at:type_name -> google.protobuf.Timestamp
-	90, // 9: calaba.v1.WorkspaceBan.user:type_name -> calaba.v1.User
-	85, // 10: calaba.v1.WorkspaceBan.created_at:type_name -> google.protobuf.Timestamp
-	90, // 11: calaba.v1.WorkspaceMember.user:type_name -> calaba.v1.User
-	91, // 12: calaba.v1.WorkspaceMember.role:type_name -> calaba.v1.WorkspaceRole
-	85, // 13: calaba.v1.WorkspaceMember.joined_at:type_name -> google.protobuf.Timestamp
-	85, // 14: calaba.v1.Invite.expires_at:type_name -> google.protobuf.Timestamp
-	85, // 15: calaba.v1.Invite.created_at:type_name -> google.protobuf.Timestamp
+	91, // 6: calaba.v1.Workspace.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
+	92, // 7: calaba.v1.Workspace.billing:type_name -> calaba.v1.WorkspaceBillingStatus
+	88, // 8: calaba.v1.WorkspaceSuspension.at:type_name -> google.protobuf.Timestamp
+	93, // 9: calaba.v1.WorkspaceBan.user:type_name -> calaba.v1.User
+	88, // 10: calaba.v1.WorkspaceBan.created_at:type_name -> google.protobuf.Timestamp
+	93, // 11: calaba.v1.WorkspaceMember.user:type_name -> calaba.v1.User
+	94, // 12: calaba.v1.WorkspaceMember.role:type_name -> calaba.v1.WorkspaceRole
+	88, // 13: calaba.v1.WorkspaceMember.joined_at:type_name -> google.protobuf.Timestamp
+	88, // 14: calaba.v1.Invite.expires_at:type_name -> google.protobuf.Timestamp
+	88, // 15: calaba.v1.Invite.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 16: calaba.v1.CreateWorkspaceRequest.visibility:type_name -> calaba.v1.WorkspaceVisibility
 	4,  // 17: calaba.v1.CreateWorkspaceResponse.workspace:type_name -> calaba.v1.Workspace
 	4,  // 18: calaba.v1.ListWorkspacesResponse.workspaces:type_name -> calaba.v1.Workspace
 	4,  // 19: calaba.v1.DiscoverWorkspacesResponse.workspaces:type_name -> calaba.v1.Workspace
 	4,  // 20: calaba.v1.GetWorkspaceResponse.workspace:type_name -> calaba.v1.Workspace
-	91, // 21: calaba.v1.GetWorkspaceResponse.role:type_name -> calaba.v1.WorkspaceRole
+	94, // 21: calaba.v1.GetWorkspaceResponse.role:type_name -> calaba.v1.WorkspaceRole
 	0,  // 22: calaba.v1.UpdateWorkspaceRequest.visibility:type_name -> calaba.v1.WorkspaceVisibility
-	92, // 23: calaba.v1.UpdateWorkspaceRequest.default_max_stream_preset:type_name -> calaba.v1.ScreenSharePreset
+	95, // 23: calaba.v1.UpdateWorkspaceRequest.default_max_stream_preset:type_name -> calaba.v1.ScreenSharePreset
 	1,  // 24: calaba.v1.UpdateWorkspaceRequest.time_format:type_name -> calaba.v1.TimeFormat
-	85, // 25: calaba.v1.RecordingPolicyLogEntry.at:type_name -> google.protobuf.Timestamp
+	88, // 25: calaba.v1.RecordingPolicyLogEntry.at:type_name -> google.protobuf.Timestamp
 	18, // 26: calaba.v1.ListRecordingPolicyLogResponse.entries:type_name -> calaba.v1.RecordingPolicyLogEntry
 	2,  // 27: calaba.v1.WorkspaceAuditEntry.kind:type_name -> calaba.v1.WorkspaceAuditKind
-	85, // 28: calaba.v1.WorkspaceAuditEntry.created_at:type_name -> google.protobuf.Timestamp
+	88, // 28: calaba.v1.WorkspaceAuditEntry.created_at:type_name -> google.protobuf.Timestamp
 	20, // 29: calaba.v1.ListWorkspaceAuditResponse.entries:type_name -> calaba.v1.WorkspaceAuditEntry
 	4,  // 30: calaba.v1.UpdateWorkspaceResponse.workspace:type_name -> calaba.v1.Workspace
 	4,  // 31: calaba.v1.JoinWorkspaceResponse.workspace:type_name -> calaba.v1.Workspace
 	7,  // 32: calaba.v1.JoinWorkspaceResponse.member:type_name -> calaba.v1.WorkspaceMember
-	88, // 33: calaba.v1.JoinWorkspaceResponse.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
+	91, // 33: calaba.v1.JoinWorkspaceResponse.identity_access:type_name -> calaba.v1.WorkspaceIdentityAccess
 	11, // 34: calaba.v1.CreateInviteResponse.invite:type_name -> calaba.v1.Invite
 	11, // 35: calaba.v1.ListInvitesResponse.invites:type_name -> calaba.v1.Invite
 	7,  // 36: calaba.v1.ListMembersResponse.members:type_name -> calaba.v1.WorkspaceMember
 	7,  // 37: calaba.v1.GetMemberResponse.member:type_name -> calaba.v1.WorkspaceMember
-	93, // 38: calaba.v1.GetMemberResponse.open_tasks:type_name -> calaba.v1.Task
-	91, // 39: calaba.v1.UpdateMemberRequest.role:type_name -> calaba.v1.WorkspaceRole
+	96, // 38: calaba.v1.GetMemberResponse.open_tasks:type_name -> calaba.v1.Task
+	94, // 39: calaba.v1.UpdateMemberRequest.role:type_name -> calaba.v1.WorkspaceRole
 	7,  // 40: calaba.v1.UpdateMemberResponse.member:type_name -> calaba.v1.WorkspaceMember
 	4,  // 41: calaba.v1.GetInviteResponse.workspace:type_name -> calaba.v1.Workspace
-	85, // 42: calaba.v1.GetInviteResponse.expires_at:type_name -> google.protobuf.Timestamp
-	90, // 43: calaba.v1.InviteLookupResponse.user:type_name -> calaba.v1.User
+	88, // 42: calaba.v1.GetInviteResponse.expires_at:type_name -> google.protobuf.Timestamp
+	93, // 43: calaba.v1.InviteLookupResponse.user:type_name -> calaba.v1.User
 	7,  // 44: calaba.v1.AddMemberResponse.member:type_name -> calaba.v1.WorkspaceMember
-	91, // 45: calaba.v1.EmailInvite.role:type_name -> calaba.v1.WorkspaceRole
-	85, // 46: calaba.v1.EmailInvite.created_at:type_name -> google.protobuf.Timestamp
-	85, // 47: calaba.v1.EmailInvite.expires_at:type_name -> google.protobuf.Timestamp
-	85, // 48: calaba.v1.EmailInvite.last_sent_at:type_name -> google.protobuf.Timestamp
-	91, // 49: calaba.v1.CreateEmailInviteRequest.role:type_name -> calaba.v1.WorkspaceRole
+	94, // 45: calaba.v1.EmailInvite.role:type_name -> calaba.v1.WorkspaceRole
+	88, // 46: calaba.v1.EmailInvite.created_at:type_name -> google.protobuf.Timestamp
+	88, // 47: calaba.v1.EmailInvite.expires_at:type_name -> google.protobuf.Timestamp
+	88, // 48: calaba.v1.EmailInvite.last_sent_at:type_name -> google.protobuf.Timestamp
+	94, // 49: calaba.v1.CreateEmailInviteRequest.role:type_name -> calaba.v1.WorkspaceRole
 	36, // 50: calaba.v1.CreateEmailInviteResponse.invite:type_name -> calaba.v1.EmailInvite
 	36, // 51: calaba.v1.ListEmailInvitesResponse.invites:type_name -> calaba.v1.EmailInvite
 	6,  // 52: calaba.v1.CreateBanResponse.ban:type_name -> calaba.v1.WorkspaceBan
 	6,  // 53: calaba.v1.ListBansResponse.bans:type_name -> calaba.v1.WorkspaceBan
-	85, // 54: calaba.v1.FormerMemberInfo.left_at:type_name -> google.protobuf.Timestamp
-	3,  // 55: calaba.v1.FormerMemberInfo.reason:type_name -> calaba.v1.FormerMemberReason
-	85, // 56: calaba.v1.UserRef.left_at:type_name -> google.protobuf.Timestamp
-	3,  // 57: calaba.v1.UserRef.reason:type_name -> calaba.v1.FormerMemberReason
-	44, // 58: calaba.v1.ListWorkspaceUsersResponse.users:type_name -> calaba.v1.UserRef
-	44, // 59: calaba.v1.FormerMember.user:type_name -> calaba.v1.UserRef
-	91, // 60: calaba.v1.FormerMember.role:type_name -> calaba.v1.WorkspaceRole
-	85, // 61: calaba.v1.FormerMember.joined_at:type_name -> google.protobuf.Timestamp
-	46, // 62: calaba.v1.ListFormerMembersResponse.members:type_name -> calaba.v1.FormerMember
-	94, // 63: calaba.v1.ListRolesResponse.roles:type_name -> calaba.v1.Role
-	94, // 64: calaba.v1.CreateRoleResponse.role:type_name -> calaba.v1.Role
-	94, // 65: calaba.v1.UpdateRoleResponse.role:type_name -> calaba.v1.Role
-	94, // 66: calaba.v1.SetRoleOrderResponse.roles:type_name -> calaba.v1.Role
-	7,  // 67: calaba.v1.SetMemberRolesResponse.member:type_name -> calaba.v1.WorkspaceMember
-	9,  // 68: calaba.v1.ListBadgesResponse.badges:type_name -> calaba.v1.Badge
-	9,  // 69: calaba.v1.CreateBadgeResponse.badge:type_name -> calaba.v1.Badge
-	9,  // 70: calaba.v1.UpdateBadgeResponse.badge:type_name -> calaba.v1.Badge
-	7,  // 71: calaba.v1.SetMemberBadgeResponse.member:type_name -> calaba.v1.WorkspaceMember
-	8,  // 72: calaba.v1.ListDepartmentsResponse.departments:type_name -> calaba.v1.Department
-	8,  // 73: calaba.v1.CreateDepartmentResponse.department:type_name -> calaba.v1.Department
-	8,  // 74: calaba.v1.UpdateDepartmentResponse.department:type_name -> calaba.v1.Department
-	7,  // 75: calaba.v1.SetMemberDepartmentResponse.member:type_name -> calaba.v1.WorkspaceMember
-	10, // 76: calaba.v1.ListBackgroundsResponse.backgrounds:type_name -> calaba.v1.WorkspaceBackground
-	10, // 77: calaba.v1.CreateBackgroundResponse.background:type_name -> calaba.v1.WorkspaceBackground
-	10, // 78: calaba.v1.UpdateBackgroundResponse.background:type_name -> calaba.v1.WorkspaceBackground
-	85, // 79: calaba.v1.WorkspaceApp.created_at:type_name -> google.protobuf.Timestamp
-	85, // 80: calaba.v1.WorkspaceApp.updated_at:type_name -> google.protobuf.Timestamp
-	76, // 81: calaba.v1.ListWorkspaceAppsResponse.apps:type_name -> calaba.v1.WorkspaceApp
-	76, // 82: calaba.v1.CreateWorkspaceAppResponse.app:type_name -> calaba.v1.WorkspaceApp
-	76, // 83: calaba.v1.UpdateWorkspaceAppResponse.app:type_name -> calaba.v1.WorkspaceApp
-	76, // 84: calaba.v1.SetWorkspaceAppPositionResponse.apps:type_name -> calaba.v1.WorkspaceApp
-	85, // [85:85] is the sub-list for method output_type
-	85, // [85:85] is the sub-list for method input_type
-	85, // [85:85] is the sub-list for extension type_name
-	85, // [85:85] is the sub-list for extension extendee
-	0,  // [0:85] is the sub-list for field type_name
+	93, // 54: calaba.v1.WorkspaceDeactivation.user:type_name -> calaba.v1.User
+	88, // 55: calaba.v1.WorkspaceDeactivation.created_at:type_name -> google.protobuf.Timestamp
+	43, // 56: calaba.v1.DeactivateMemberResponse.deactivation:type_name -> calaba.v1.WorkspaceDeactivation
+	43, // 57: calaba.v1.ListDeactivatedMembersResponse.deactivated:type_name -> calaba.v1.WorkspaceDeactivation
+	88, // 58: calaba.v1.FormerMemberInfo.left_at:type_name -> google.protobuf.Timestamp
+	3,  // 59: calaba.v1.FormerMemberInfo.reason:type_name -> calaba.v1.FormerMemberReason
+	88, // 60: calaba.v1.UserRef.left_at:type_name -> google.protobuf.Timestamp
+	3,  // 61: calaba.v1.UserRef.reason:type_name -> calaba.v1.FormerMemberReason
+	47, // 62: calaba.v1.ListWorkspaceUsersResponse.users:type_name -> calaba.v1.UserRef
+	47, // 63: calaba.v1.FormerMember.user:type_name -> calaba.v1.UserRef
+	94, // 64: calaba.v1.FormerMember.role:type_name -> calaba.v1.WorkspaceRole
+	88, // 65: calaba.v1.FormerMember.joined_at:type_name -> google.protobuf.Timestamp
+	49, // 66: calaba.v1.ListFormerMembersResponse.members:type_name -> calaba.v1.FormerMember
+	97, // 67: calaba.v1.ListRolesResponse.roles:type_name -> calaba.v1.Role
+	97, // 68: calaba.v1.CreateRoleResponse.role:type_name -> calaba.v1.Role
+	97, // 69: calaba.v1.UpdateRoleResponse.role:type_name -> calaba.v1.Role
+	97, // 70: calaba.v1.SetRoleOrderResponse.roles:type_name -> calaba.v1.Role
+	7,  // 71: calaba.v1.SetMemberRolesResponse.member:type_name -> calaba.v1.WorkspaceMember
+	9,  // 72: calaba.v1.ListBadgesResponse.badges:type_name -> calaba.v1.Badge
+	9,  // 73: calaba.v1.CreateBadgeResponse.badge:type_name -> calaba.v1.Badge
+	9,  // 74: calaba.v1.UpdateBadgeResponse.badge:type_name -> calaba.v1.Badge
+	7,  // 75: calaba.v1.SetMemberBadgeResponse.member:type_name -> calaba.v1.WorkspaceMember
+	8,  // 76: calaba.v1.ListDepartmentsResponse.departments:type_name -> calaba.v1.Department
+	8,  // 77: calaba.v1.CreateDepartmentResponse.department:type_name -> calaba.v1.Department
+	8,  // 78: calaba.v1.UpdateDepartmentResponse.department:type_name -> calaba.v1.Department
+	7,  // 79: calaba.v1.SetMemberDepartmentResponse.member:type_name -> calaba.v1.WorkspaceMember
+	10, // 80: calaba.v1.ListBackgroundsResponse.backgrounds:type_name -> calaba.v1.WorkspaceBackground
+	10, // 81: calaba.v1.CreateBackgroundResponse.background:type_name -> calaba.v1.WorkspaceBackground
+	10, // 82: calaba.v1.UpdateBackgroundResponse.background:type_name -> calaba.v1.WorkspaceBackground
+	88, // 83: calaba.v1.WorkspaceApp.created_at:type_name -> google.protobuf.Timestamp
+	88, // 84: calaba.v1.WorkspaceApp.updated_at:type_name -> google.protobuf.Timestamp
+	79, // 85: calaba.v1.ListWorkspaceAppsResponse.apps:type_name -> calaba.v1.WorkspaceApp
+	79, // 86: calaba.v1.CreateWorkspaceAppResponse.app:type_name -> calaba.v1.WorkspaceApp
+	79, // 87: calaba.v1.UpdateWorkspaceAppResponse.app:type_name -> calaba.v1.WorkspaceApp
+	79, // 88: calaba.v1.SetWorkspaceAppPositionResponse.apps:type_name -> calaba.v1.WorkspaceApp
+	89, // [89:89] is the sub-list for method output_type
+	89, // [89:89] is the sub-list for method input_type
+	89, // [89:89] is the sub-list for extension type_name
+	89, // [89:89] is the sub-list for extension extendee
+	0,  // [0:89] is the sub-list for field type_name
 }
 
 func init() { file_calaba_v1_workspace_proto_init() }
@@ -5880,17 +6071,17 @@ func file_calaba_v1_workspace_proto_init() {
 	file_calaba_v1_workspace_proto_msgTypes[13].OneofWrappers = []any{}
 	file_calaba_v1_workspace_proto_msgTypes[25].OneofWrappers = []any{}
 	file_calaba_v1_workspace_proto_msgTypes[33].OneofWrappers = []any{}
-	file_calaba_v1_workspace_proto_msgTypes[47].OneofWrappers = []any{}
-	file_calaba_v1_workspace_proto_msgTypes[56].OneofWrappers = []any{}
-	file_calaba_v1_workspace_proto_msgTypes[70].OneofWrappers = []any{}
-	file_calaba_v1_workspace_proto_msgTypes[76].OneofWrappers = []any{}
+	file_calaba_v1_workspace_proto_msgTypes[50].OneofWrappers = []any{}
+	file_calaba_v1_workspace_proto_msgTypes[59].OneofWrappers = []any{}
+	file_calaba_v1_workspace_proto_msgTypes[73].OneofWrappers = []any{}
+	file_calaba_v1_workspace_proto_msgTypes[79].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_workspace_proto_rawDesc), len(file_calaba_v1_workspace_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   81,
+			NumMessages:   84,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

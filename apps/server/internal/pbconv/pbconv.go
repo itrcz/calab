@@ -413,6 +413,13 @@ func Ban(b sqlc.WorkspaceBan, u sqlc.User) *v1.WorkspaceBan {
 	return out
 }
 
+// Deactivation converts a disabled access (a workspace_bans row of kind 'deactivated', ADR-0197).
+func Deactivation(b sqlc.WorkspaceBan, u sqlc.User) *v1.WorkspaceDeactivation {
+	return &v1.WorkspaceDeactivation{
+		WorkspaceId: b.WorkspaceID.String(), User: User(u), DeactivatedBy: idp(b.BannedBy), CreatedAt: ts(b.CreatedAt),
+	}
+}
+
 // Member converts a membership row with its user and role ids (ADR-0026, highest first).
 func Member(m sqlc.WorkspaceMember, u sqlc.User, roleIDs []uuid.UUID) *v1.WorkspaceMember {
 	return &v1.WorkspaceMember{

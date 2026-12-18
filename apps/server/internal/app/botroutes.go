@@ -223,6 +223,9 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/workspaces/{id}/bans",
 		"POST /api/workspaces/{id}/bans",
 		"DELETE /api/workspaces/{id}/bans/{userId}",
+		"GET /api/workspaces/{id}/deactivated",
+		"POST /api/workspaces/{id}/deactivated/{userId}",
+		"DELETE /api/workspaces/{id}/deactivated/{userId}",
 		"GET /api/workspaces/{id}/audit",
 		"GET /api/workspaces/{id}/recording-log",
 		"GET /api/workspaces/{id}/achievements",
@@ -927,6 +930,8 @@ var botAudited = map[string]bool{
 	"PUT /api/workspaces/{id}/roles/order":                   true,
 	"POST /api/workspaces/{id}/bans":                         true,
 	"DELETE /api/workspaces/{id}/bans/{userId}":              true,
+	"POST /api/workspaces/{id}/deactivated/{userId}":         true, // ADR-0197
+	"DELETE /api/workspaces/{id}/deactivated/{userId}":       true,
 	"POST /api/workspaces/{id}/invites":                      true,
 	"DELETE /api/workspaces/{id}/invites/{inviteId}":         true,
 	"POST /api/workspaces/{id}/invites/email":                true,
@@ -1095,6 +1100,8 @@ var memberClosed = map[string]bool{
 	"PUT /api/workspaces/{id}/roles/order":                 true,
 	"POST /api/workspaces/{id}/bans":                       true,
 	"DELETE /api/workspaces/{id}/bans/{userId}":            true,
+	"POST /api/workspaces/{id}/deactivated/{userId}":       true, // ADR-0197
+	"DELETE /api/workspaces/{id}/deactivated/{userId}":     true,
 	"POST /api/workspaces/{id}/invites":                    true,
 	"DELETE /api/workspaces/{id}/invites/{inviteId}":       true,
 	"POST /api/workspaces/{id}/invites/email":              true,
