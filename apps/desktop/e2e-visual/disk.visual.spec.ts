@@ -277,7 +277,11 @@ test('disk-uploads', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'disk-uploads');
 
   // CBF-328: «Загрузить папку» sits under «Загрузить файлы» in the «+» menu.
-  for (const row of await win.getByTestId('disk-upload-row').all()) await row.getByRole('button').click();
+  // Re-query the first row each time: a click removes its row, a snapshot of `.all()` would go stale.
+  for (let left = await rows.count(); left > 0; left--) {
+    await rows.first().getByRole('button', { name: /^(Отмена|Закрыть)$/ }).click();
+    await expect(rows).toHaveCount(left - 1);
+  }
   await win.getByTestId('disk-create').click();
   await expect(win.getByTestId('disk-upload-folder')).toHaveText('Загрузить папку');
   await checkpoint(shot, 'disk-upload-folder-menu', { keepPointer: true });

@@ -137,9 +137,10 @@ export function DiskScreen({ workspaceId }: { workspaceId: string }): ReactNode 
               type="button"
               onClick={() => useDiskUi.getState().openDialog({ kind: 'usage', wsId: workspaceId })}
               className="-mr-2 ml-auto w-72 max-w-full rounded-[var(--radius-control)] px-2 py-1 text-left hover:bg-hover"
-              aria-label={t('disk.usage.title')}
               data-testid="disk-footer-meter"
             >
+              {/* The name carries the visible text (WCAG 2.5.3): a prefix, not an aria-label that replaces it. */}
+              <span className="sr-only">{t('disk.usage.title')}</span>
               <UsageMeter workspaceId={workspaceId} compact />
             </button>
           </footer>
