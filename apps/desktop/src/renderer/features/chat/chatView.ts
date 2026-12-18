@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { HistoryHint } from './mentionJump';
 
 /**
  * Chat view state (not server data): recent emoji, the in-room search panel, and "scroll to
@@ -29,7 +30,7 @@ interface ChatViewState {
   setSearchHits: (v: SearchHits | null) => void;
   pushRecent: (emoji: string) => void;
   setSearch: (roomId: string | null) => void;
-  requestJump: (roomId: string, messageId: string, opts?: { mention?: boolean }) => void;
+  requestJump: (roomId: string, messageId: string, opts?: { mention?: boolean; hint?: HistoryHint }) => void;
   /**
    * Drops the pending jump and the «К упоминанию» mark and makes every jump still in flight stale
    * (isLatestJump): a navigation that resolves later (a task to load first) takes the returned seq.
@@ -45,6 +46,8 @@ export interface Jump {
   messageId: string;
   seq: number;
   mention?: boolean;
+  /** A jump into «История»: what finds the entry when its id does not (CBF-332). */
+  hint?: HistoryHint;
 }
 
 export interface MentionMark {
@@ -82,7 +85,8 @@ export const useChatView = create<ChatViewState>()(
       setSearchHits: (searchHits) => set({ searchHits }),
       pushRecent: (emoji) => set((s) => ({ recentEmoji: [emoji, ...s.recentEmoji.filter((e) => e !== emoji)].slice(0, 24) })),
       setSearch: (searchRoom) => set(searchRoom ? { searchRoom } : { searchRoom, searchHits: null }),
-      requestJump: (roomId, messageId, opts) => set({ jump: { roomId, messageId, seq: ++seq, ...(opts?.mention ? { mention: true } : {}) }, mentionMark: null }),
+      requestJump: (roomId, messageId, opts) =>
+        set({ jump: { roomId, messageId, seq: ++seq, ...(opts?.mention ? { mention: true } : {}), ...(opts?.hint ? { hint: opts.hint } : {}) }, mentionMark: null }),
       cancelJumps: () => {
         set({ jump: null, mentionMark: null });
         return ++seq;
