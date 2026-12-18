@@ -1,0 +1,40 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../platform', () => ({ isWeb: true }));
+import { focusField } from './mobile';
+
+const phone = (on: boolean): void => {
+  window.matchMedia = ((query: string) => ({ matches: on, media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+};
+
+describe('focusField', () => {
+  let field: HTMLTextAreaElement;
+  let focus: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="pane"><footer><textarea></textarea></footer></div>';
+    field = document.querySelector('textarea') as HTMLTextAreaElement;
+    focus = vi.spyOn(field, 'focus');
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('phone: a field pinned to the screen takes the focus without scrolling', () => {
+    phone(true);
+    focusField(field);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('phone: a field inside a scrolling panel is still brought into view', () => {
+    phone(true);
+    (document.getElementById('pane') as HTMLElement).style.overflowY = 'auto';
+    focusField(field);
+    expect(focus).toHaveBeenCalledWith();
+  });
+
+  it('desktop: a plain focus', () => {
+    phone(false);
+    focusField(field);
+    expect(focus).toHaveBeenCalledWith();
+  });
+});
