@@ -6746,8 +6746,8 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await expect(toggleBtn).toHaveCSS('opacity', '1');
   await toggleBtn.click();
   await expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
-  // CBF-265: a favourite is marked at rest — a small star in the star cell (both copies of the
-  // row); on hover the mark yields to the toggle in the same cell (visibility, no reflow).
+  // CBF-265: a favourite is marked at rest — a small star in the star cell of its group's row
+  // (not in «Избранное», CBF-335); on hover the mark yields to the toggle in the same cell (visibility, no reflow).
   await win.mouse.move(0, 0);
   await expect(firstBoard.getByTestId('board-fav-mark')).toBeVisible();
   const nameBeforeFav = await firstBoard.locator('.truncate').first().boundingBox();
@@ -6759,6 +6759,9 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await win.mouse.move(0, 0);
   await expect(firstBoard.getByTestId('board-fav-mark')).toBeVisible();
   await expect(toggleBtn).toHaveCSS('opacity', '0');
+  // CBF-335: «Избранное» with one board — no resting star on its row there (everything in it is a favourite).
+  await expect(list.getByTestId('board-fav-row')).toHaveCount(1);
+  await expect(list.getByTestId('board-fav-row').getByTestId('board-fav-mark')).toHaveCount(0);
   await checkpoint(shot, 'boards-sidebar-row-fav');
   const marketing = list.getByTestId('board-row').filter({ hasText: 'Маркетинг' });
   await marketing.hover();
@@ -6862,6 +6865,44 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-sidebar-folders-hover', { keepPointer: true });
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-sidebar-folders');
+  // CBF-335: the hierarchy. A section is a label without an icon on the rows' inset; a folder of
+  // «Избранное» is an item row (the folder in the rows' icon slot) and its boards stand one step
+  // (16 px) further in. A board starred now joins the root after the folder — at the folder's
+  // level, not inside it — and has no resting star in «Избранное» (its group's row keeps one).
+  const deep = mock.boards.createBoard(IDS.workspaces.main, IDS.users.anna, { name: 'Квартальный план развития продукта и всей команды', key: 'QPL', emoji: '🗂️', isPrivate: false, description: '', template: BoardTemplate.SIMPLE });
+  const deepRow = list.getByTestId('board-row').filter({ hasText: 'Квартальный план' });
+  await deepRow.hover();
+  await deepRow.getByTestId('board-fav-toggle').click();
+  const deepFav = list.getByTestId('board-fav-row').filter({ hasText: 'Квартальный план' });
+  await expect(deepFav).toHaveAttribute('data-folder', '');
+  await win.mouse.move(0, 0);
+  await expect(deepRow.getByTestId('board-fav-mark')).toHaveCount(1);
+  await expect(list.getByTestId('board-fav-row').getByTestId('board-fav-mark')).toHaveCount(0);
+  const left = async (l: Locator): Promise<number> => (await l.boundingBox())?.x ?? NaN;
+  const slot = (row: Locator): Locator => row.locator('button > span').first();
+  const rootX = await left(slot(deepFav));
+  expect(await left(folder.getByTestId('board-folder-toggle').locator(':scope > span').first()), 'folder icon on the root inset').toBe(rootX);
+  expect(await left(slot(inFolder.first())), 'a folder board one step in').toBe(rootX + 16);
+  expect(await left(list.getByTestId('boards-fav-toggle').locator('span.truncate')), 'section label on the rows inset').toBe(rootX);
+  await expect(list.getByTestId('boards-fav-section').getByTestId('board-folder-icon')).toHaveCount(0);
+  await checkpoint(shot, 'boards-sidebar-tree');
+  // Hover (or keyboard focus) brings the star toggle into the reserved cell: the long name keeps its width.
+  const deepName = await deepFav.locator('.truncate').first().boundingBox();
+  await deepFav.hover();
+  await expect(deepFav.getByTestId('board-fav-toggle')).toHaveCSS('opacity', '1');
+  expect((await deepFav.locator('.truncate').first().boundingBox())?.width).toBe(deepName?.width);
+  await checkpoint(shot, 'boards-sidebar-tree-fav-hover', { keepPointer: true });
+  // A collapsed folder: its count in the trailing cell, the caret turned; the root board stays at its level.
+  await folder.getByTestId('board-folder-toggle').click();
+  await expect(folder).toHaveAttribute('data-collapsed', 'true');
+  await expect(list.getByTestId('board-folder-count')).toHaveText('2');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-sidebar-tree-folder-collapsed');
+  await folder.getByTestId('board-folder-toggle').click();
+  await expect(inFolder).toHaveCount(2);
+  mock.boards.removeBoard(deep.board.id, IDS.users.anna, true);
+  await expect(deepRow).toHaveCount(0);
+  await expect(deepFav).toHaveCount(0);
   // Right click on a board row opens the same menu as its «⋯».
   await list.getByTestId('board-row').first().click({ button: 'right' });
   await expect(win.getByTestId('board-context')).toBeVisible();
