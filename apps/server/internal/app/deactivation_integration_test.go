@@ -48,6 +48,11 @@ func TestMemberDeactivation(t *testing.T) {
 	}
 	carolBot := createBot(t, carol, wid, "carolbot")
 	carolBot.must(200, "GET", path, nil, nil)
+	// Her bot from her own workspace, added here by the owner.
+	home := createWorkspace(t, carol, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE).GetId()
+	awayBot := createBot(t, carol, home, "carolaway")
+	o.must(201, "POST", path+"/bots/add", &v1.AddBotRequest{BotUserId: awayBot.id}, nil)
+	awayBot.must(200, "GET", path, nil, nil)
 	// A room link the owner shares with outsiders.
 	var tr v1.CreateRoomResponse
 	o.must(201, "POST", path+"/rooms", &v1.CreateRoomRequest{Type: v1.RoomType_ROOM_TYPE_TEXT, Name: "outside"}, &tr)
@@ -89,6 +94,15 @@ func TestMemberDeactivation(t *testing.T) {
 	if st := carolBot.do("GET", path, nil, nil); st != 401 {
 		t.Fatalf("carol's bot after deactivation: %d (%s)", st, carolBot.lastBody)
 	}
+	// Her bot from elsewhere left with her, works at home, and is not added back while her
+	// access is disabled: its token is hers.
+	if st := awayBot.do("GET", path, nil, nil); st == 200 {
+		t.Fatalf("carol's foreign bot still reads the workspace: %s", awayBot.lastBody)
+	}
+	awayBot.must(200, "GET", "/api/workspaces/"+home, nil, nil)
+	o.wantErr(403, errDeactivated, "POST", path+"/bots/add", &v1.AddBotRequest{BotUserId: awayBot.id})
+	// A disabled access is not a ban: the ban routes do not see or lift it.
+	admin.wantErr(404, v1.ErrorCode_ERROR_CODE_NOT_FOUND, "DELETE", path+"/bans/"+carol.id, nil)
 	// Again: idempotent.
 	ob.must(200, "POST", path+"/deactivated/"+carol.id, nil, nil)
 
@@ -146,6 +160,7 @@ func TestMemberDeactivation(t *testing.T) {
 	carol.wantErr(404, v1.ErrorCode_ERROR_CODE_NOT_FOUND, "GET", path, nil) // not restored by itself
 	carol.must(200, "POST", "/api/invites/"+code+"/join", nil, nil)
 	carol.must(200, "GET", path, nil, nil)
+	o.must(201, "POST", path+"/bots/add", &v1.AddBotRequest{BotUserId: awayBot.id}, nil)
 	admin.must(200, "GET", path+"/deactivated", nil, &ld)
 	if len(ld.GetDeactivated()) != 0 {
 		t.Fatalf("deactivated after re-enable: %v", &ld)
