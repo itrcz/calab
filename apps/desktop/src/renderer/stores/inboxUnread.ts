@@ -1,4 +1,4 @@
-import type { Message, Room, TaskNoticeEntry, WikiNoticeEntry } from '@calaba/protocol';
+import { TaskNoticeKind, type Message, type Room, type TaskNoticeEntry, type WikiNoticeEntry } from '@calaba/protocol';
 import { isDm } from './dms';
 import { idAfter } from './rooms';
 
@@ -108,6 +108,45 @@ export function inboxRows(mentions: ReadonlyArray<Message>, notices: ReadonlyArr
     }
   }
   return rows.sort((x, y) => (x.id < y.id ? 1 : x.id > y.id ? -1 : 0));
+}
+
+/**
+ * Addressed to me in person (CBF-331): a mention (in a comment or the description) or a comment
+ * replying to mine (`notice.reply`). Status, assignee, rule and other notices are system ones, and
+ * so is anything a bot wrote (a release message mentioning me included).
+ */
+export function personalNotice(e: Pick<TaskNoticeEntry, 'notice'>, isBot: (userId: string) => boolean): boolean {
+  const n = e.notice;
+  if (!n || (n.actorId && isBot(n.actorId))) return false;
+  return n.kind === TaskNoticeKind.MENTIONED || (n.kind === TaskNoticeKind.COMMENT && n.reply);
+}
+
+/**
+ * What the inbox itself read of the personal notices (CBF-331; stores/inbox): `seen` — the ones
+ * a click on their row already opened; `kept` — the others that were unread when that click
+ * opened (and so read) their task: they stay owed until they are opened in turn or the task is
+ * read with «Прочитать всё» / the ✕ (session memory).
+ */
+export interface PersonalReads {
+  seen: ReadonlySet<string>;
+  kept: ReadonlySet<string>;
+}
+
+/** A personal notice still owed: unread by the server's mark or kept, and not opened from the inbox yet. */
+export function personalUnread(e: Pick<TaskNoticeEntry, 'id' | 'unread'>, reads: PersonalReads): boolean {
+  return !reads.seen.has(e.id) && (e.unread || reads.kept.has(e.id));
+}
+
+/**
+ * The notice a task's row shows and opens (CBF-331): the earliest unread personal one while any
+ * is owed — system notices never outrank it — else the newest (`group` is newest first: 0).
+ */
+export function primaryNotice(group: ReadonlyArray<TaskNoticeEntry>, reads: PersonalReads, isBot: (userId: string) => boolean): number {
+  for (let i = group.length - 1; i > 0; i--) {
+    const e = group[i] as TaskNoticeEntry;
+    if (personalNotice(e, isBot) && personalUnread(e, reads)) return i;
+  }
+  return 0;
 }
 
 /**

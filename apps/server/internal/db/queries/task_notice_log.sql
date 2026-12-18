@@ -94,3 +94,10 @@ RETURNING u.task_id;
 -- name: BoardNames :many
 -- The names of boards by id (the inbox rows, ADR-0176).
 SELECT id, name FROM boards WHERE id = ANY(sqlc.arg('ids')::uuid[]);
+
+-- name: RepliesToUser :many
+-- CBF-331: of the comments ids, those that reply to a message of the user (TaskNotice.reply).
+SELECT m.id
+FROM messages m
+JOIN messages r ON r.id = m.reply_to_id
+WHERE m.id = ANY(sqlc.arg('ids')::uuid[]) AND r.author_id = sqlc.arg('user_id');

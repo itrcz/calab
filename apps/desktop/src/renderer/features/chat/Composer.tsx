@@ -92,6 +92,7 @@ export function Composer({
   addFiles,
   autoFocus = true,
   thread,
+  flush,
 }: {
   workspaceId: string;
   room: Room;
@@ -106,6 +107,8 @@ export function Composer({
    * `room:root` (threadDraftKey), apart from the room's; «Также отправить в #комната» under it.
    */
   thread?: { rootId: string } | undefined;
+  /** No side padding: the host (a task card) sets the column the field aligns to. */
+  flush?: boolean;
 }): ReactNode {
   const rootId = thread?.rootId ?? '';
   // The key of this composer's draft / reply / edit / typing: the room's, or the thread's.
@@ -613,7 +616,7 @@ export function Composer({
   ) : null;
 
   return (
-    <div className="px-4 pb-3 pt-2 mobile:px-2 mobile:pb-2 mobile:pt-3">
+    <div className={flush ? 'pb-3 pt-2' : 'px-4 pb-3 pt-2 mobile:px-2 mobile:pb-2 mobile:pt-3'}>
       {editorSel ? (
         <ExpandedEditor
           title={editorTitle}

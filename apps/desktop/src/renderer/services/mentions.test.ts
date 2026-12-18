@@ -1,4 +1,5 @@
 import { create } from '@bufbuild/protobuf';
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { MessageSchema, TaskNoticeEntrySchema, TaskNoticeKind } from '@calaba/protocol';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,7 +23,9 @@ vi.mock('../stores/toasts', () => ({ toast: toasts }));
 vi.mock('../lib/log', () => ({ log: { warn: () => undefined } }));
 vi.mock('../platform', () => ({ platform: { kind: 'web', app: { log: () => undefined } } }));
 
-const { dismissInboxItem, loadMentions, noticeTarget, openInboxMention, openInboxNotice, readAllInboxTasks } = await import('./mentions');
+const { dismissInboxItem, isBotUser, loadMentions, noticeTarget, openInboxMention, openInboxNotice, readAllInboxTasks } = await import('./mentions');
+const { primaryNotice } = await import('../stores/inboxUnread');
+const { useWorkspaces } = await import('../stores/workspaces');
 const { isLatestJump, useChatView } = await import('../features/chat/chatView');
 const { useSession } = await import('../stores/session');
 const { useBoards } = await import('../stores/boards');
@@ -237,12 +240,24 @@ describe('task rows of the inbox (CBF-322)', () => {
     expect(at([entry(id(5), TaskNoticeKind.STATUS, '', id(50)), entry(id(4), TaskNoticeKind.COMMENT, id(40))])).toEqual(['history', id(50)]);
     expect(at([entry(id(7), TaskNoticeKind.ASSIGNED, '', id(70))])).toEqual(['history', id(70)]);
     expect(at([entry(id(8), TaskNoticeKind.UNASSIGNED, '', id(80))])).toEqual(['history', id(80)]);
-    // No entry kept (a change undone, an older server): still «История», reported gone there.
+    // No entry kept (a change undone, a notice made before 00201): still «История», found there by the hint (CBF-332).
     expect(at([entry(id(9), TaskNoticeKind.STATUS)])).toEqual(['history', '']);
     expect(at([entry(id(6), TaskNoticeKind.MENTIONED)])).toEqual(['description', '']);
     // The rest open the task.
     expect(at([entry(id(10), TaskNoticeKind.DUE_CHANGED)])).toEqual([null, '']);
     expect(noticeTarget([])).toBeNull();
+  });
+
+  it('CBF-332: a history target carries the hint that finds an entry without its id — journal kinds, actor, rule, time', () => {
+    const e = create(TaskNoticeEntrySchema, {
+      id: id(9), taskId: 't', workspaceId: 'w', boardId: 'b', createdAt: timestampFromMs(1_766_000_000_000),
+      notice: { kind: TaskNoticeKind.ASSIGNED, actorId: 'u', ruleId: '' },
+    });
+    expect(noticeTarget([e])?.hint).toEqual({ kinds: ['assignees', 'created'], actorId: 'u', ruleId: '', at: 1_766_000_000_000 });
+    expect(noticeTarget([entry(id(5), TaskNoticeKind.STATUS, '', id(50))])?.hint?.kinds).toEqual(['status']);
+    expect(noticeTarget([entry(id(4), TaskNoticeKind.COMMENT, id(40))])?.hint).toBeUndefined();
+    openInboxNotice([e]);
+    expect(nav.openTaskHistory.mock.calls.at(-1)?.[3]).toEqual({ kinds: ['assignees', 'created'], actorId: 'u', ruleId: '', at: 1_766_000_000_000 });
   });
 
   it('a comment row opens the task at the comment as a mention jump, stale jumps dropped; others open the task', () => {
@@ -272,5 +287,68 @@ describe('task rows of the inbox (CBF-322)', () => {
     openInboxNotice([entry(id(6), TaskNoticeKind.MENTIONED)]);
     expect(nav.openTaskDescription.mock.calls.at(-1)?.slice(0, 2)).toEqual(['t', 'me']);
     expect(boards.openTaskAnywhere).not.toHaveBeenCalled();
+  });
+});
+
+describe('the row notice: an unread personal one first (CBF-331)', () => {
+  const ev = (n: number, kind: TaskNoticeKind, o: { unread?: boolean; reply?: boolean; actorId?: string } = {}) =>
+    create(TaskNoticeEntrySchema, {
+      id: id(n), taskId: 't', workspaceId: 'w', boardId: 'b', unread: o.unread ?? true,
+      notice: { kind, messageId: kind === TaskNoticeKind.COMMENT || kind === TaskNoticeKind.MENTIONED ? id(n * 10) : '', actorId: o.actorId ?? 'u', reply: o.reply ?? false },
+    });
+  const reads = () => ({ seen: useInbox.getState().personalSeen, kept: useInbox.getState().personalKept });
+  const row = (g: Parameters<typeof primaryNotice>[0]) => primaryNotice(g, reads(), isBotUser);
+  /** Opens the row; the comment it jumped to. */
+  const click = (g: Parameters<typeof openInboxNotice>[0]) => {
+    nav.openTaskComment.mockClear();
+    openInboxNotice(g);
+    return (nav.openTaskComment.mock.calls[0] as unknown[] | undefined)?.[1];
+  };
+  /** Opening the task reads all of its notices on the server (ADR-0176). */
+  const readTask = <T extends { unread: boolean }>(g: T[]): T[] => g.map((e) => ({ ...e, unread: false }));
+
+  beforeEach(() => {
+    useWorkspaces.setState({ users: { bot: { id: 'bot', isBot: true } as never } });
+  });
+
+  it('no unread personal notice: the newest event, as before; a mention read elsewhere (the task opened) too', () => {
+    expect(row([ev(3, TaskNoticeKind.STATUS), ev(2, TaskNoticeKind.COMMENT), ev(1, TaskNoticeKind.ASSIGNED)])).toBe(0);
+    expect(row(readTask([ev(3, TaskNoticeKind.STATUS), ev(2, TaskNoticeKind.MENTIONED)]))).toBe(0);
+  });
+
+  it('one unread mention under newer system events (a status, a bot release comment): the mention leads, then the newest', () => {
+    let g = [ev(4, TaskNoticeKind.COMMENT, { actorId: 'bot' }), ev(3, TaskNoticeKind.STATUS), ev(2, TaskNoticeKind.MENTIONED), ev(1, TaskNoticeKind.COMMENT)];
+    expect(row(g)).toBe(2);
+    expect(click(g)).toBe(id(20));
+    g = readTask(g);
+    expect(row(g)).toBe(0);
+    expect(click(g)).toBe(id(40));
+  });
+
+  it('several: the earliest unread first, then the next (a reply to me), then the newest — although the first click read the task', () => {
+    let g = [ev(5, TaskNoticeKind.STATUS), ev(4, TaskNoticeKind.COMMENT, { reply: true }), ev(3, TaskNoticeKind.COMMENT), ev(2, TaskNoticeKind.MENTIONED), ev(1, TaskNoticeKind.STATUS)];
+    expect(click(g)).toBe(id(20));
+    g = readTask(g);
+    expect(row(g)).toBe(1);
+    expect(click(g)).toBe(id(40));
+    expect(row(g)).toBe(0);
+  });
+
+  it('an opened mention is read even before the task read comes back (never stuck on it)', () => {
+    const g = [ev(3, TaskNoticeKind.STATUS), ev(2, TaskNoticeKind.MENTIONED)];
+    click(g);
+    expect(row(g)).toBe(0);
+  });
+
+  it('a bot mention is not personal; «Прочитать всё» drops the owed ones', async () => {
+    expect(row([ev(3, TaskNoticeKind.STATUS), ev(2, TaskNoticeKind.MENTIONED, { actorId: 'bot' })])).toBe(0);
+    let g = [ev(4, TaskNoticeKind.STATUS), ev(3, TaskNoticeKind.MENTIONED), ev(2, TaskNoticeKind.MENTIONED)];
+    useInbox.setState({ notices: g });
+    click(g);
+    g = readTask(g);
+    expect(row(g)).toBe(1);
+    api.readInbox.mockResolvedValue({ taskIds: [] });
+    await readAllInboxTasks();
+    expect(row(g)).toBe(0);
   });
 });

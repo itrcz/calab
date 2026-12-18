@@ -2,7 +2,7 @@ import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { RoomType, type SearchFileRef, type SearchHit, type SearchTranscriptRef, type Task } from '@calaba/protocol';
 import { t } from '../i18n';
 import { isLatestJump, useChatView } from '../features/chat/chatView';
-import { descriptionScope, historyScope } from '../features/chat/mentionJump';
+import { descriptionScope, historyScope, type HistoryHint } from '../features/chat/mentionJump';
 import { useBoards } from '../stores/boards';
 import { HOME } from '../stores/dms';
 import { useRooms } from '../stores/rooms';
@@ -149,11 +149,11 @@ export async function openTaskComment(taskId: string, messageId: string, seq: nu
 
 /**
  * A task's history entry from the mentions list (a status / assignee notice, CBF-322): the task
- * opens on «История» (features/boards/TaskHistory.tsx pages to the entry, or reports it gone —
- * `activityId` "" included).
+ * opens on «История» (features/boards/TaskHistory.tsx pages to the entry — by its id, else by
+ * `hint`: kind, actor and time, CBF-332 — or reports it gone only when the journal lacks it).
  */
-export async function openTaskHistory(taskId: string, activityId: string, seq: number): Promise<void> {
-  await openTaskAt(taskId, seq, (task) => historyScope(task.id), activityId, true);
+export async function openTaskHistory(taskId: string, activityId: string, seq: number, hint?: HistoryHint): Promise<void> {
+  await openTaskAt(taskId, seq, (task) => historyScope(task.id), activityId, true, hint);
 }
 
 /**
@@ -165,7 +165,7 @@ export async function openTaskDescription(taskId: string, userId: string, seq: n
 }
 
 /** Loads the task if needed, opens it and asks the jump in its `scope` — unless a later jump was asked meanwhile. */
-async function openTaskAt(taskId: string, seq: number, scope: (task: Task) => string | null, target: string, mention: boolean): Promise<void> {
+async function openTaskAt(taskId: string, seq: number, scope: (task: Task) => string | null, target: string, mention: boolean, hint?: HistoryHint): Promise<void> {
   const task = useBoards.getState().tasks[taskId] ?? (await loadTask(taskId));
   if (!isLatestJump(seq)) return;
   if (!task) {
@@ -174,7 +174,7 @@ async function openTaskAt(taskId: string, seq: number, scope: (task: Task) => st
   }
   openTaskAnywhere(task);
   const s = scope(task);
-  if (s) useChatView.getState().requestJump(s, target, { mention });
+  if (s) useChatView.getState().requestJump(s, target, { mention, ...(hint ? { hint } : {}) });
 }
 
 function isImage(mime: string): boolean {

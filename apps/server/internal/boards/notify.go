@@ -2,6 +2,7 @@ package boards
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -34,6 +35,8 @@ type notice struct {
 	// activity: the history entry the notice is about (STATUS, ASSIGNED, UNASSIGNED; CBF-322),
 	// set by linkActivities after the change.
 	activity uuid.UUID
+	// reply: a COMMENT that replies to a message of the recipient (CBF-331).
+	reply bool
 }
 
 // noticeActivity: the journal kinds of the entry a notice kind is about (CBF-322: the inbox
@@ -219,6 +222,27 @@ func (c *change) fill(from int, set func(*notice)) {
 	}
 }
 
+// markReply flags the COMMENT notice of the author of the message the comment replies to
+// (CBF-331: the inbox shows a direct reply first). A reply to a deleted message flags none.
+func markReply(ctx context.Context, q *sqlc.Queries, msg sqlc.Message, c *change) error {
+	if msg.ReplyToID == nil || !slices.ContainsFunc(c.notices, func(n notice) bool { return n.kind == notifications.TaskComment }) {
+		return nil
+	}
+	to, err := q.GetMessage(ctx, *msg.ReplyToID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for i := range c.notices {
+		if c.notices[i].kind == notifications.TaskComment && c.notices[i].user == to.AuthorID {
+			c.notices[i].reply = true
+		}
+	}
+	return nil
+}
+
 // unassigned: the users removed from the assignees or from the lead (ADR-0089 UNASSIGNED).
 func unassigned(old []sqlc.TaskAssignee, in []*v1.TaskAssigneeInput) []uuid.UUID {
 	next := map[string]bool{}
@@ -259,7 +283,7 @@ func (s *Service) sendNotices(ctx context.Context, taskID uuid.UUID, ns []notice
 		if n.message != uuid.Nil {
 			tn.MessageId = n.message.String()
 		}
-		tn.ReRequested = n.reRequested
+		tn.ReRequested, tn.Reply = n.reRequested, n.reply
 		tn.DueOn, tn.DaysLeft = n.dueOn, n.daysLeft
 		if n.activity != uuid.Nil {
 			tn.ActivityId = n.activity.String()
@@ -362,7 +386,10 @@ func (s *Service) TaskHook(ctx context.Context, acc perm.RoomAccess, msg sqlc.Me
 		if err := s.notifyDirect(ctx, q, t, msg.AuthorID, nil, mentioned, msg.ID, &c); err != nil {
 			return err
 		}
-		return s.notifySubscribers(ctx, q, t, msg.AuthorID, notifications.TaskComment, msg.ID, &c)
+		if err := s.notifySubscribers(ctx, q, t, msg.AuthorID, notifications.TaskComment, msg.ID, &c); err != nil {
+			return err
+		}
+		return markReply(ctx, q, msg, &c)
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "boards: task comment hook", "task", acc.TaskID, "err", err)

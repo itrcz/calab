@@ -361,3 +361,36 @@ func (q *Queries) RelinkNoticeActivity(ctx context.Context, arg RelinkNoticeActi
 	_, err := q.db.Exec(ctx, relinkNoticeActivity, arg.ToID, arg.TaskID, arg.FromID)
 	return err
 }
+
+const repliesToUser = `-- name: RepliesToUser :many
+SELECT m.id
+FROM messages m
+JOIN messages r ON r.id = m.reply_to_id
+WHERE m.id = ANY($1::uuid[]) AND r.author_id = $2
+`
+
+type RepliesToUserParams struct {
+	Ids    []uuid.UUID
+	UserID uuid.UUID
+}
+
+// CBF-331: of the comments ids, those that reply to a message of the user (TaskNotice.reply).
+func (q *Queries) RepliesToUser(ctx context.Context, arg RepliesToUserParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, repliesToUser, arg.Ids, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -2234,6 +2234,30 @@ test('inbox-popover', async ({ open, win, mock, shot }) => {
   await expect(fragment.locator(`[data-mention-user="${IDS.users.anna}"]`)).toHaveCount(1);
   await expect(fragment).toBeInViewport();
   await checkpoint(shot, 'inbox-popover-jump-description');
+
+  // CBF-331: an unread mention outranks newer system events of its task. Вера mentions me in a
+  // comment, then Борис (the lead, he may edit CAL-3) changes the status and the «Деплой» bot
+  // posts a release comment: the row still shows — and opens — the mention, highlighted.
+  mock.seedBots();
+  mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.users.vera, content: `@${IDS.users.anna} подтверди фикс на macOS 15` });
+  const otherStatus = cal3Board?.board.statuses.find((s) => s.id !== nextStatus.id);
+  if (!otherStatus) throw new Error('no second status on CAL-3');
+  mock.boards.updateAs(IDS.users.boris, task.task.id, { statusId: otherStatus.id });
+  mock.injectMessage({ roomId: task.task.roomId, authorId: IDS.bots.deploy, content: 'Исправление вышло в версии 4.48.0' });
+  await win.getByTestId('titlebar').getByRole('button', { name: /^Упоминания/ }).click();
+  const cal3Row = pop.getByRole('listitem').filter({ hasText: 'CAL-3 · Эхо в звонке при включённых колонках' });
+  // The row's text and time share one element: match by substring, not exact text.
+  await expect(cal3Row.filter({ hasText: 'Вера Ким упоминает вас' })).toHaveCount(1);
+  await expect(cal3Row.filter({ hasText: 'Деплой' })).toHaveCount(0);
+  await settle(win);
+  await checkpoint(shot, 'inbox-popover-unread-mention-first');
+  await cal3Row.getByRole('button').first().click();
+  await expect(panel.getByTestId('task-activity')).toHaveAttribute('data-tab', 'comments');
+  await expect(comment).toContainText('подтверди фикс на macOS 15');
+  await expect(comment).toBeInViewport();
+  // Read: the row is back on the newest event (the bot's comment).
+  await win.getByTestId('titlebar').getByRole('button', { name: /^Упоминания/ }).click();
+  await expect(cal3Row.filter({ hasText: 'Вера Ким упоминает вас' })).toHaveCount(0);
 });
 
 // Bug #146: a room with an unread @mention looks different from plain unread (the count badge), and the

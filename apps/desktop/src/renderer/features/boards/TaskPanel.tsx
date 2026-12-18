@@ -224,7 +224,7 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
           {on(BoardFeature.CHECKLISTS) ? <Checklists taskId={task.id} workspaceId={task.workspaceId} canEdit={canEdit} subtasks={on(BoardFeature.SUBTASKS) && !task.parentId} /> : null}
           {on(BoardFeature.SUBTASKS) ? <Subtasks task={task} ids={detail?.subtasks ?? []} canCreate={hasBit(perms, CREATE_TASKS) && !scoped} canEdit={canEdit} /> : null}
           {on(BoardFeature.RELATIONS) ? <Relations task={task} ids={detail?.related ?? []} canEdit={canEdit} /> : null}
-          {room ? <Activity task={task} room={room} toEnd={toEnd} commentsOff={!on(BoardFeature.COMMENTS)} composer={composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={!on(BoardFeature.COMMENTS)} className="" autoFocus={false} /> : undefined} /> : <div className="grid h-16 place-items-center"><Spinner /></div>}
+          {room ? <Activity task={task} room={room} toEnd={toEnd} commentsOff={!on(BoardFeature.COMMENTS)} composer={composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={!on(BoardFeature.COMMENTS)} className="" autoFocus={false} flush /> : undefined} /> : <div className="grid h-16 place-items-center"><Spinner /></div>}
         </div>
         <TaskMentionReturn taskId={task.id} roomId={room?.id ?? ''} scroller={scrollerEl} at="bottom" />
       </div>
@@ -2008,7 +2008,7 @@ export function Activity({ task, room, toEnd, commentsOff, aside, composer }: { 
           </span>
         ) : null}
       </div>
-      {tab === 'comments' && composer ? <div className="px-5 pb-3 empty:hidden" data-testid="task-composer-top">{composer}</div> : null}
+      {tab === 'comments' && composer ? <div className="px-5 empty:hidden" data-testid="task-composer-top">{composer}</div> : null}
       {tab === 'comments' ? (
         <TaskComments task={task} roomId={room.id} commentsOff={commentsOff} />
       ) : (
@@ -2068,7 +2068,7 @@ function TaskComments({ task, roomId, commentsOff }: { task: Task; roomId: strin
   return (
     <>
       {order === 'newest' ? null : older}
-      <div className="flex flex-col" data-testid="activity-feed" data-order={order}>
+      <div className="flex flex-col px-1" data-testid="activity-feed" data-order={order}>
         {items.map((c, i) => {
           const meta = metas[i];
           if (!meta) return null;
@@ -2090,7 +2090,7 @@ function TaskComments({ task, roomId, commentsOff }: { task: Task; roomId: strin
 }
 
 /** The chat composer of the task room (attachments, stickers, voice, replies, mentions). */
-export function CommentBox({ task, room, perms, commentsOff, className, autoFocus }: { task: Task; room: Room; perms: bigint | undefined; commentsOff: boolean; className?: string; autoFocus?: boolean }): ReactNode {
+export function CommentBox({ task, room, perms, commentsOff, className, autoFocus, flush }: { task: Task; room: Room; perms: bigint | undefined; commentsOff: boolean; className?: string; autoFocus?: boolean; flush?: boolean }): ReactNode {
   // COMMENTS off (ADR-0058 §3): the room is read-only like an archived task's — no composer.
   const roomPerms = useMemo(() => taskRoomPermissions(perms ?? 0n, !!task.archivedAt, commentsOff), [perms, task.archivedAt, commentsOff]);
   const [files, setFiles] = useState<OutgoingFile[]>([]);
@@ -2121,7 +2121,7 @@ export function CommentBox({ task, room, perms, commentsOff, className, autoFocu
       {/* Hidden, not unmounted, during the selection: the draft and the attachments stay. */}
       {canSend ? (
         <div className={selecting ? 'hidden' : undefined}>
-          <Composer workspaceId={task.workspaceId} room={room} perms={roomPerms} files={files} setFiles={setFiles} addFiles={addFiles} {...(autoFocus === false ? { autoFocus } : {})} />
+          <Composer workspaceId={task.workspaceId} room={room} perms={roomPerms} files={files} setFiles={setFiles} addFiles={addFiles} {...(autoFocus === false ? { autoFocus } : {})} {...(flush ? { flush } : {})} />
         </div>
       ) : null}
       {dragging ? <div className="pointer-events-none absolute inset-1 rounded-[var(--radius-card)] border-2 border-dashed border-accent" aria-hidden /> : null}
