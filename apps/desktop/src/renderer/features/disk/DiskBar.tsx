@@ -1,13 +1,13 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { useDroppable } from '@dnd-kit/core';
-import { ArrowUpDown, Check, ChevronRight, Ellipsis, FileSpreadsheet, FileText, FolderPlus, Gauge, History, Presentation, Search, Settings2, Trash2, Upload, type LucideIcon } from 'lucide-react';
+import { ArrowUpDown, Check, ChevronRight, Ellipsis, FileSpreadsheet, FileText, FolderPlus, FolderUp, Gauge, History, Presentation, Search, Settings2, Trash2, Upload, type LucideIcon } from 'lucide-react';
 import { memo, useRef, type ReactNode } from 'react';
 import { Bar, BAR_GROUP } from '../../components/Bar';
 import { CreateButton } from '../../components/CreateButton';
 import { Button, IconButton, Input, Segmented, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { crumbs, DISK_SORTS, ROOT, type Crumb, type DiskSort, type DiskView } from '../../lib/disk';
-import { createFolder, createOfficeFile, emptyTrash, uploadFiles } from '../../services/disk';
+import { createFolder, createOfficeFile, emptyTrash, uploadFiles, uploadPicked } from '../../services/disk';
 import { OfficeCapability } from '@calaba/protocol';
 import { CREATE_KINDS, useOfficeCaps, type CreateKind } from './office/caps';
 import { useDisk } from '../../stores/disk';
@@ -187,6 +187,7 @@ const officeKinds = (s: ReturnType<typeof useOfficeCaps.getState>): string => (s
  */
 export function CreateMenu({ workspaceId, folderId }: { workspaceId: string; folderId: string }): ReactNode {
   const input = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const kinds = useOfficeCaps(officeKinds);
   return (
     <>
@@ -216,6 +217,10 @@ export function CreateMenu({ workspaceId, folderId }: { workspaceId: string; fol
               <Upload className="size-4" strokeWidth={1.75} aria-hidden />
               {t('disk.upload')}
             </Dropdown.Item>
+            <Dropdown.Item className={menuItem} onSelect={() => folderInput.current?.click()} data-testid="disk-upload-folder">
+              <FolderUp className="size-4" strokeWidth={1.75} aria-hidden />
+              {t('disk.uploadFolder')}
+            </Dropdown.Item>
           </Dropdown.Content>
         </Dropdown.Portal>
       </Dropdown.Root>
@@ -230,6 +235,20 @@ export function CreateMenu({ workspaceId, folderId }: { workspaceId: string; fol
           if (files.length) uploadFiles(workspaceId, folderId, files);
         }}
         data-testid="disk-file-input"
+      />
+      <input
+        ref={folderInput}
+        type="file"
+        // Chromium / WebKit / Electron: the chosen files carry their path in webkitRelativePath (CBF-328).
+        {...{ webkitdirectory: '' }}
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = '';
+          if (files.length) uploadPicked(workspaceId, folderId, files);
+        }}
+        data-testid="disk-folder-input"
       />
     </>
   );
