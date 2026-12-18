@@ -177,7 +177,7 @@ export const UploadRow = memo(function UploadRow({ id }: { id: string }): ReactN
           <span className="truncate" title={u.name}>
             {u.name}
           </span>
-          {u.error || u.waiting ? null : (
+          {u.error || (u.waiting && !u.count) ? null : (
             <span className="shrink-0 tabular-nums text-muted" data-testid={u.count?.total ? 'disk-upload-count' : undefined}>
               {u.count?.total ? t('disk.upload.count', { done: u.count.done, total: u.count.total }) : `${pct}%`}
             </span>
