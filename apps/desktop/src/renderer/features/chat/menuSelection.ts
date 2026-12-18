@@ -37,6 +37,20 @@ export const MD_ROOT = 'data-message-text';
 /** Spread on that element. */
 export const MD_ROOT_ATTR = { [MD_ROOT]: '' } as const;
 
+/** The marker of the message's text in the phone's menu card (MenuTextPicker). */
+export const MENU_TEXT = 'data-menu-text';
+
+/**
+ * Drops a selection made in the phone's menu card. Left alone it outlives the card: iOS keeps its
+ * «Скопировать / Перевести» bar over the screen until the card's nodes are gone.
+ */
+export function clearMenuText(): void {
+  const sel = window.getSelection();
+  const at = sel?.anchorNode;
+  const el = at instanceof Element ? at : at?.parentElement;
+  if (el?.closest(`[${MENU_TEXT}]`)) sel?.removeAllRanges();
+}
+
 /** No text between the end of `el` and the end of `range` (a triple click ends at the next block's offset 0). */
 function endsRightAfter(el: Element, range: Range): boolean {
   const tail = range.cloneRange();

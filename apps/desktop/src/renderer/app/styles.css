@@ -1477,6 +1477,15 @@ svg.lucide {
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
+  /* Its menu card shows the same text: the bubble steps aside while the card is open, or the two
+     texts shine through each other as the card fades in and out. */
+  :root.web [data-menu-lift='text'] {
+    transition: opacity var(--motion-card) var(--ease);
+  }
+  :root.web [data-menu-lift='text'][data-state='open'] {
+    opacity: 0;
+    transition: none;
+  }
   /* iOS zooms into any field with text under 16 px: every field is 16 px on phones. */
   :root.web input:not([type='checkbox'], [type='radio'], [type='range']),
   :root.web textarea,

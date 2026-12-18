@@ -34,6 +34,7 @@ import { mentionLabel } from './mentionText';
 import { useMobile } from '../../lib/mobile';
 import { hasTable } from '../../lib/markdown/table';
 import { MenuTextPicker } from './MenuTextPicker';
+import { clearMenuText } from './menuSelection';
 import { requestQuote } from './quoteRequest';
 import { takeLink } from './menuLink';
 
@@ -109,7 +110,8 @@ export function MessageMenu({
   const canShowEmbed = m.embedsHidden && (own || canManage) && !!firstLink(parseMarkdown(m.content));
 
   // Phone (CBF-323): the fragment picked in the card's copy of the text. A tap on an item may clear
-  // the selection before the item fires: from a press elsewhere in the card the pick is kept.
+  // the selection before the item fires: from a press on an item the pick is kept. This component
+  // outlives the card, so every opening starts with nothing picked.
   const mobile = useMobile();
   const showText = mobile && !!m.content.trim() && !hasTable(m.content);
   const [picked, setPicked] = useState('');
@@ -117,12 +119,17 @@ export function MessageMenu({
   const onPick = useCallback((md: string) => {
     if (md || !keep.current) setPicked(md);
   }, []);
+  const onCardOpen = useCallback(() => {
+    keep.current = false;
+    setPicked('');
+  }, []);
   const onCardPress = (e: PointerEvent<HTMLDivElement>): void => {
-    keep.current = !(e.target instanceof Element && e.target.closest('[data-testid="menu-text"]'));
+    keep.current = e.target instanceof Element && !!e.target.closest('[role=menuitem]');
   };
   const part = picked || fragment;
   // «Цитировать»: into the thread of this message (opened), else a reply in this composer with the quote.
   const quote = (): void => {
+    clearMenuText();
     if (startThread) {
       openThread(roomId, m.id);
       requestQuote(composerKey(roomId, m.id), part);
@@ -148,7 +155,7 @@ export function MessageMenu({
     <ContextMenu.Portal>
       <ContextMenu.Content className={menuBox} aria-label={t('chat.menu')} collisionPadding={menuPadding()} onPointerDownCapture={showText ? onCardPress : undefined}>
         <LinkAddressItem />
-        {showText ? <MenuTextPicker text={m.content} workspaceId={workspaceId} onPick={onPick} /> : null}
+        {showText ? <MenuTextPicker text={m.content} workspaceId={workspaceId} onOpen={onCardOpen} onPick={onPick} /> : null}
         {own && c.status === 'sent' && !scope && (!m.threadRootId || m.threadBroadcast) ? <ReadByItem roomId={roomId} messageId={m.id} workspaceId={workspaceId} /> : null}
         {canSend ? (
           <>
@@ -180,7 +187,7 @@ export function MessageMenu({
               })}
             </div>
             <ContextMenu.Separator className="mx-1 my-1 h-px bg-line" />
-            <ContextMenu.Item className={menuItem} onSelect={() => useUi.getState().setReply(composerKey(roomId, scope), m.id)}>
+            <ContextMenu.Item className={menuItem} onSelect={() => useUi.getState().setReply(composerKey(roomId, scope), m.id)} data-testid="message-reply">
               <CornerUpLeft className="size-4" aria-hidden /> {t('chat.reply')}
             </ContextMenu.Item>
             {startThread ? (
@@ -188,8 +195,9 @@ export function MessageMenu({
                 <MessagesSquare className="size-4" aria-hidden /> {t('thread.reply')}
               </ContextMenu.Item>
             ) : null}
-            {part ? (
-              <ContextMenu.Item className={menuItem} onSelect={quote} data-testid="message-quote">
+            {/* Phone: always in its place, off until a part is picked in the card — a row that appears then would move every item under the finger. */}
+            {part || showText ? (
+              <ContextMenu.Item className={menuItem} disabled={!part} onSelect={quote} data-testid="message-quote">
                 <TextQuote className="size-4" aria-hidden /> {t('chat.quote')}
               </ContextMenu.Item>
             ) : null}
