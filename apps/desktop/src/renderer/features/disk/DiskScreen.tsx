@@ -185,8 +185,9 @@ export const UploadRow = memo(function UploadRow({ id }: { id: string }): ReactN
           )}
         </div>
         {u.error ? (
-          <p className="flex items-center gap-1 truncate text-caption text-danger-text" title={u.error}>
-            <CircleAlert className="size-3 shrink-0" aria-hidden />
+          // A folder's summary («Не загружено 1 из 2: …») is long: it wraps instead of being clipped without an ellipsis.
+          <p className={cx('flex gap-1 text-caption text-danger-text', u.count ? 'items-start break-words' : 'items-center truncate')} title={u.error}>
+            <CircleAlert className={cx('size-3 shrink-0', u.count && 'mt-0.5')} aria-hidden />
             {u.error}
           </p>
         ) : u.waiting ? (
