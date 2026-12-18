@@ -48,6 +48,7 @@ import { prefs } from '../stores/prefs';
 import { toast, useToasts } from '../stores/toasts';
 import { useUi } from '../stores/ui';
 import { useWorkspaces } from '../stores/workspaces';
+import { FolderReadError, isUnreadableFile, treesFromRelativePaths, walkEntry, type DroppedItems, type FolderTree } from '../lib/diskTree';
 
 /**
  * Disk REST (ADR-0094 §7, proto/calaba/v1/disk.proto) and the section's actions: the one module
@@ -323,20 +324,84 @@ export function uploadErrorText(e: unknown): string {
   return errorText(e);
 }
 
+/** One upload job (a file, or a whole folder): its stop flags and what is in flight, so «Отмена» reaches every request. */
+interface Job {
+  aborted: boolean;
+  /** The storage is full (413): the rest of the batch stops. */
+  full: () => boolean;
+  handles: Set<{ abort(): void }>;
+  wakes: Set<() => void>;
+}
+
+const newJob = (full: () => boolean): Job => ({ aborted: false, full, handles: new Set(), wakes: new Set() });
+const stopped = (j: Job): boolean => j.aborted || j.full();
+/** Read through a call: TypeScript would keep a narrowed `job.aborted` across the awaits. */
+const wasAborted = (j: Job): boolean => j.aborted;
+function abortJob(j: Job): void {
+  j.aborted = true;
+  for (const h of j.handles) h.abort();
+  for (const w of j.wakes) w();
+}
+
+/**
+ * Runs a request and, on the upload rate limit (429, ADR-0155), waits Retry-After and runs it
+ * again; other errors pass. null = the job was stopped. The caller holds its slot meanwhile, so
+ * the queue behind it waits too. Used by files and by folder creation alike.
+ */
+async function retryLimited<T>(job: Job, wait: (on: boolean) => void, start: () => { promise: Promise<T>; abort(): void }): Promise<T | null> {
+  for (;;) {
+    if (stopped(job)) return null;
+    const run = start();
+    job.handles.add(run);
+    let delay: number;
+    try {
+      return await run.promise;
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 429)) throw e;
+      delay = limitWaitMs(e.retryAfter);
+    } finally {
+      job.handles.delete(run);
+    }
+    wait(true);
+    await new Promise<void>((resolve) => {
+      const wake = (): void => {
+        clearTimeout(timer);
+        job.wakes.delete(wake);
+        resolve();
+      };
+      const timer = setTimeout(wake, delay);
+      job.wakes.add(wake);
+    });
+    wait(false);
+  }
+}
+
+const sendOne = (ws: string, parentId: string, f: File, onProgress: (p: number) => void) =>
+  uploadInto(`${W(ws)}/upload${qs({ parent: parentId || undefined })}`, DiskItemResponseSchema, (r) => r.item, f, f.name, onProgress);
+
+/** The storage is full: «Место» opens (once per batch, the caller guards it). */
+function onQuotaFull(ws: string): void {
+  void loadUsage(ws);
+  useDiskUi.getState().openDialog({ kind: 'usage', wsId: ws, full: true });
+}
+
+const isQuota = (e: unknown): boolean => e instanceof ApiError && e.code === 'ERROR_CODE_FILE_QUOTA_EXCEEDED';
+const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === 'AbortError';
+
 /**
  * Uploads files into a folder (drag & drop from the system, «Загрузить файлы»), each with its own
  * progress row. A full storage (413) stops the rest and opens «Место» with «Докупить место». The
  * upload rate limit (429) does not fail a file: the row says «Ждёт лимита загрузок» and the file
  * goes up again after Retry-After, holding its slot so the queue behind it waits too (ADR-0155).
+ * A "file" that is really a folder (an environment without the entry API) is refused with its own
+ * text, never the «server unavailable» of the request the browser fails (CBF-328).
  */
 export function uploadFiles(ws: string, parentId: string, files: readonly File[]): void {
   const ups = useDiskUploads.getState();
   let full = false;
   for (const f of files) {
     const id = `up${++uploadSeq}`;
-    let handle: { abort(): void } | null = null;
-    let wake: (() => void) | null = null;
-    let aborted = false;
+    const job = newJob(() => full);
     ups.add({
       id,
       wsId: ws,
@@ -345,56 +410,32 @@ export function uploadFiles(ws: string, parentId: string, files: readonly File[]
       progress: 0,
       error: null,
       abort: () => {
-        aborted = true;
-        handle?.abort();
-        wake?.();
+        abortJob(job);
         useDiskUploads.getState().done(id);
       },
     });
-    const send = async (): Promise<DiskItem | null> => {
-      for (;;) {
-        if (aborted || full) return null;
-        const up = uploadInto(
-          `${W(ws)}/upload${qs({ parent: parentId || undefined })}`,
-          DiskItemResponseSchema,
-          (r) => r.item,
-          f,
-          f.name,
-          (p) => useDiskUploads.getState().progress(id, p),
-        );
-        handle = up;
-        try {
-          return await up.promise;
-        } catch (e) {
-          if (!(e instanceof ApiError && e.status === 429)) throw e;
-          useDiskUploads.getState().wait(id, true);
-          await new Promise<void>((resolve) => {
-            const timer = setTimeout(resolve, limitWaitMs(e.retryAfter));
-            wake = () => {
-              clearTimeout(timer);
-              resolve();
-            };
-          });
-          wake = null;
-          useDiskUploads.getState().wait(id, false);
-        }
-      }
-    };
     void slot().then(async () => {
       try {
-        const item = await send();
+        if (await isUnreadableFile(f)) {
+          useDiskUploads.getState().fail(id, t('disk.upload.notReadable'));
+          return;
+        }
+        const item = await retryLimited(
+          job,
+          (on) => useDiskUploads.getState().wait(id, on),
+          () => sendOne(ws, parentId, f, (p) => useDiskUploads.getState().progress(id, p)),
+        );
         useDiskUploads.getState().done(id);
         if (!item) return;
         useDisk.getState().upsert(item);
         void loadUsage(ws);
       } catch (e) {
-        if (e instanceof DOMException && e.name === 'AbortError') return;
-        if (e instanceof ApiError && e.code === 'ERROR_CODE_FILE_QUOTA_EXCEEDED') {
+        if (isAbort(e)) return;
+        if (isQuota(e)) {
           useDiskUploads.getState().done(id);
           if (!full) {
             full = true;
-            void loadUsage(ws);
-            useDiskUi.getState().openDialog({ kind: 'usage', wsId: ws, full: true });
+            onQuotaFull(ws);
           }
           return;
         }
@@ -404,6 +445,179 @@ export function uploadFiles(ws: string, parentId: string, files: readonly File[]
       }
     });
   }
+}
+
+/** A folder path as a map key (names cannot hold NUL). */
+const keyOf = (path: readonly string[]): string => path.join('\u0000');
+
+/** The row's text for a folder that could not be read: no entry API (old client) or a refusal. */
+export function folderReadErrorText(e: unknown): string {
+  return e instanceof FolderReadError && e.reason === 'unsupported' ? t('disk.upload.folderUnsupported') : t('disk.upload.folderUnreadable');
+}
+
+/** The folder row's error: how many files stayed behind and the first reason. */
+export function folderFailedText(failed: number, total: number, reason: string): string {
+  return t('disk.upload.folderFailed', { n: failed, total, reason });
+}
+
+/** A walked tree; `skipped()` = subfolders the walk could not read (counted as failed files). */
+export type LoadedTree = FolderTree & { skipped?: () => number };
+
+/**
+ * A dropped or chosen folder (CBF-328): one row with «12 из 40». The tree is recreated under
+ * `parentId` by the uploading user through the ordinary endpoints (POST …/disk/folders, then
+ * …/disk/upload?parent=), so owner and rights are those of a manual «Папка» + upload. A taken
+ * folder name is not merged: the server gives «(2)», as it does for a manual folder and for a
+ * same-named file; the files go into that new folder. Folders are created one by one, parents
+ * first, each holding a shared slot; files follow through the same slots (≤ PARALLEL requests
+ * for the whole Disk) with the same 429 wait. A folder that fails to create takes its files into
+ * the row's error. Only whole files are counted (no per-byte progress: the row re-renders once
+ * per file).
+ */
+export function uploadFolder(ws: string, parentId: string, name: string, load: () => Promise<LoadedTree>): void {
+  const id = `up${++uploadSeq}`;
+  let full = false;
+  const isFull = (): boolean => full;
+  const job = newJob(isFull);
+  useDiskUploads.getState().add({
+    id,
+    wsId: ws,
+    parentId,
+    name,
+    progress: 0,
+    error: null,
+    count: { done: 0, total: 0 },
+    abort: () => {
+      abortJob(job);
+      useDiskUploads.getState().done(id);
+    },
+  });
+  let waiters = 0;
+  const wait = (on: boolean): void => {
+    waiters += on ? 1 : -1;
+    useDiskUploads.getState().wait(id, waiters > 0);
+  };
+  void (async () => {
+    let tree: LoadedTree;
+    try {
+      tree = await load();
+    } catch (e) {
+      if (!wasAborted(job)) useDiskUploads.getState().fail(id, folderReadErrorText(e));
+      return;
+    }
+    if (wasAborted(job)) return;
+    let uploaded = 0;
+    let failed = 0;
+    let total = tree.files.length;
+    let firstReason = '';
+    const publish = (): void => useDiskUploads.getState().count(id, uploaded, total, failed);
+    const note = (e?: unknown): void => {
+      failed++;
+      if (e !== undefined) firstReason ||= uploadErrorText(e);
+      publish();
+    };
+    publish();
+
+    // 1. Folders, parents before children.
+    const ids = new Map<string, string>();
+    const create = async (path: readonly string[]): Promise<void> => {
+      const parent = path.length === 1 ? parentId : ids.get(keyOf(path.slice(0, -1)));
+      if (parent === undefined) return;
+      await slot();
+      try {
+        const r = await retryLimited(job, wait, () => ({ promise: diskApi.createFolder(ws, parent, path[path.length - 1] ?? name), abort: () => undefined }));
+        if (r?.item) {
+          ids.set(keyOf(path), r.item.id);
+          if (path.length === 1) useDisk.getState().upsert(r.item);
+        }
+      } finally {
+        release();
+      }
+    };
+    try {
+      await create([tree.name]);
+    } catch (e) {
+      if (!wasAborted(job)) useDiskUploads.getState().fail(id, uploadErrorText(e));
+      return;
+    }
+    for (const p of tree.dirs) {
+      if (stopped(job)) break;
+      try {
+        await create(p);
+      } catch (e) {
+        // Its files and subfolders fall through to «not uploaded» below; the first reason speaks for all.
+        firstReason ||= uploadErrorText(e);
+      }
+    }
+
+    // 2. Files into their folders, bounded by the shared slots.
+    const inflight = new Set<Promise<void>>();
+    for (const f of tree.files) {
+      if (stopped(job)) break;
+      const parent = ids.get(keyOf(f.dir));
+      if (parent === undefined) {
+        note();
+        continue;
+      }
+      await slot();
+      const task = (async () => {
+        try {
+          const file = await f.read();
+          const item = await retryLimited(job, wait, () => sendOne(ws, parent, file, () => undefined));
+          if (item) {
+            uploaded++;
+            publish();
+          }
+        } catch (e) {
+          if (isAbort(e)) return;
+          if (isQuota(e)) {
+            if (!isFull()) {
+              full = true;
+              onQuotaFull(ws);
+            }
+            return;
+          }
+          note(e instanceof FolderReadError ? new ApiError('ERROR_CODE_INTERNAL', folderReadErrorText(e), 0) : e);
+        } finally {
+          release();
+        }
+      })();
+      inflight.add(task);
+      void task.finally(() => inflight.delete(task));
+    }
+    await Promise.all(inflight);
+    if (wasAborted(job)) return;
+    const skipped = tree.skipped?.() ?? 0;
+    if (skipped) {
+      total += skipped;
+      failed += skipped;
+      firstReason ||= t('disk.upload.folderUnreadable');
+    }
+    void loadUsage(ws);
+    if (isFull() || failed === 0) useDiskUploads.getState().done(id);
+    else useDiskUploads.getState().fail(id, folderFailedText(failed, total, firstReason || t('err.generic')));
+  })();
+}
+
+/** A drop with folders: loose files as before, each folder its own row (the entries are walked after the drop event). */
+export function uploadDropped(ws: string, parentId: string, dropped: DroppedItems): void {
+  if (dropped.files.length) uploadFiles(ws, parentId, dropped.files);
+  for (const entry of dropped.folders) {
+    uploadFolder(ws, parentId, entry.name, async () => {
+      let skipped = 0;
+      const tree = await walkEntry(entry, () => {
+        skipped++;
+      });
+      return { ...tree, skipped: () => skipped };
+    });
+  }
+}
+
+/** The picker's folder («Загрузить папку»): files carrying `webkitRelativePath`, one row per chosen folder. */
+export function uploadPicked(ws: string, parentId: string, files: readonly File[]): void {
+  const { trees, loose } = treesFromRelativePaths(files);
+  if (loose.length) uploadFiles(ws, parentId, loose);
+  for (const tr of trees) uploadFolder(ws, parentId, tr.name, () => Promise.resolve(tr));
 }
 
 /** Renames in place (optimistic; the old name comes back on a refusal). */

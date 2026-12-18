@@ -71,6 +71,8 @@ export interface DiskUpload {
   error: string | null;
   /** The server's upload rate limit answered 429: the file goes up again after its Retry-After (ADR-0155). */
   waiting?: boolean;
+  /** A dropped / chosen folder (CBF-328): one row for the whole tree, «done из total» files uploaded; `progress` follows (done + failed) / total. */
+  count?: { done: number; total: number };
   abort: () => void;
 }
 
@@ -84,6 +86,8 @@ interface UploadsState {
   /** «Ждёт лимита загрузок» on / off (off also restarts the progress). */
   wait: (id: string, on: boolean) => void;
   done: (id: string) => void;
+  /** A folder row's totals: `failed` files count towards the bar, not towards «done». */
+  count: (id: string, done: number, total: number, failed: number) => void;
 }
 
 /** Uploads live apart from the items: a progress tick re-renders the upload row, never the listing. */
@@ -105,7 +109,15 @@ export const useDiskUploads = create<UploadsState>()((set) => ({
   wait: (id, on) =>
     set((s) => {
       const u = s.byId[id];
-      return !u || !!u.waiting === on ? s : { byId: { ...s.byId, [id]: { ...u, waiting: on, progress: 0 } } };
+      // A folder row keeps its bar (the files already up are still up); a file restarts.
+      return !u || !!u.waiting === on ? s : { byId: { ...s.byId, [id]: { ...u, waiting: on, ...(u.count ? {} : { progress: 0 }) } } };
+    }),
+  count: (id, done, total, failed) =>
+    set((s) => {
+      const u = s.byId[id];
+      if (!u) return s;
+      const progress = total > 0 ? Math.min(1, (done + failed) / total) : 0;
+      return u.count?.done === done && u.count.total === total && u.progress === progress ? s : { byId: { ...s.byId, [id]: { ...u, count: { done, total }, progress } } };
     }),
   done: (id) =>
     set((s) => {

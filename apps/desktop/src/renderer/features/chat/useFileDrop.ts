@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { dragOutActive } from '../../lib/dragOut';
+import { captureDrop, type DroppedItems } from '../../lib/diskTree';
 import { DropState } from '../../lib/dropState';
 
 export interface FileDropHandlers {
@@ -15,17 +16,19 @@ export interface FileDropHandlers {
  * lib/dropState.ts; this hook wires the zone events and the window-level events that end a drag
  * outside the zone (docs/09 #104).
  */
-export function useFileDrop(enabled: boolean, onFiles: (files: File[]) => void): [boolean, FileDropHandlers] {
+export function useFileDrop(enabled: boolean, onFiles: (files: File[]) => void, onFolders?: (dropped: DroppedItems) => void): [boolean, FileDropHandlers] {
   const [dragging, setDragging] = useState(false);
   const state = useRef<DropState | null>(null);
   state.current ??= new DropState(setDragging);
   const enabledRef = useRef(enabled);
   const onFilesRef = useRef(onFiles);
+  const onFoldersRef = useRef(onFolders);
   useEffect(() => {
     enabledRef.current = enabled;
     onFilesRef.current = onFiles;
+    onFoldersRef.current = onFolders;
     if (!enabled) state.current?.reset();
-  }, [enabled, onFiles]);
+  }, [enabled, onFiles, onFolders]);
 
   useEffect(() => {
     const s = state.current;
@@ -77,7 +80,11 @@ export function useFileDrop(enabled: boolean, onFiles: (files: File[]) => void):
         const accept = enabledRef.current && !dragOutActive() && (state.current?.active ?? false);
         e.preventDefault();
         state.current?.end();
-        if (accept) onFilesRef.current(Array.from(e.dataTransfer.files));
+        if (!accept) return;
+        // The Disk takes folders (CBF-328): the entries must be captured now, they die with the drop event.
+        const dropped = onFoldersRef.current ? captureDrop(e.dataTransfer.items) : null;
+        if (dropped) onFoldersRef.current?.(dropped);
+        else onFilesRef.current(Array.from(e.dataTransfer.files));
       },
     }),
     [],

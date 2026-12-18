@@ -7,7 +7,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { IconButton, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { canWrite, folderKey } from '../../lib/disk';
-import { loadListing, loadPath, moveItems, trashItems, uploadFiles } from '../../services/disk';
+import type { DroppedItems } from '../../lib/diskTree';
+import { loadListing, loadPath, moveItems, trashItems, uploadDropped, uploadFiles } from '../../services/disk';
 import { useDisk, useDiskUploads } from '../../stores/disk';
 import { folderOf, useDiskUi } from '../../stores/diskUi';
 import { usePrefs } from '../../stores/prefs';
@@ -68,7 +69,15 @@ export function DiskScreen({ workspaceId }: { workspaceId: string }): ReactNode 
     },
     [workspaceId, folderId],
   );
-  const [dragging, dropHandlers] = useFileDrop(write && !trash, onFiles);
+  const onFolders = useCallback(
+    (dropped: DroppedItems) => {
+      const into = dropTarget.current ?? folderId;
+      dropTarget.current = null;
+      uploadDropped(workspaceId, into, dropped);
+    },
+    [workspaceId, folderId],
+  );
+  const [dragging, dropHandlers] = useFileDrop(write && !trash, onFiles, onFolders);
 
   // Mouse drags of items (6 px, as the room list): onto a folder tile or a crumb.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -168,7 +177,11 @@ export const UploadRow = memo(function UploadRow({ id }: { id: string }): ReactN
           <span className="truncate" title={u.name}>
             {u.name}
           </span>
-          {u.error || u.waiting ? null : <span className="shrink-0 tabular-nums text-muted">{pct}%</span>}
+          {u.error || u.waiting ? null : (
+            <span className="shrink-0 tabular-nums text-muted" data-testid={u.count?.total ? 'disk-upload-count' : undefined}>
+              {u.count?.total ? t('disk.upload.count', { done: u.count.done, total: u.count.total }) : `${pct}%`}
+            </span>
+          )}
         </div>
         {u.error ? (
           <p className="flex items-center gap-1 truncate text-caption text-danger-text" title={u.error}>
