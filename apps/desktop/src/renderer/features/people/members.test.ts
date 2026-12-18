@@ -142,6 +142,19 @@ describe('memberActions', () => {
     expect(memberActions(base({ myRole: WorkspaceRole.MEMBER, target: member('t', 'M', WorkspaceRole.MEMBER) })).ban).toBe(false);
   });
 
+  it('deactivate (ADR-0197): the rule of ban, for people with an account only', () => {
+    const adminT = member('t', 'A', WorkspaceRole.ADMIN);
+    expect(memberActions(base({ target: member('t', 'M', WorkspaceRole.MEMBER) })).deactivate).toBe(true);
+    // A person who came back with the guest role is still disabled; a guest account is not.
+    expect(memberActions(base({ target: member('t', 'G', WorkspaceRole.GUEST) })).deactivate).toBe(true);
+    expect(memberActions(base({ target: member('t', 'G', WorkspaceRole.GUEST, '', true) })).deactivate).toBe(false);
+    expect(memberActions(base({ target: adminT })).deactivate).toBe(false);
+    expect(memberActions(base({ myRole: WorkspaceRole.OWNER, target: adminT })).deactivate).toBe(true);
+    expect(memberActions(base({ myRole: WorkspaceRole.OWNER, target: member('t', 'O', WorkspaceRole.OWNER) })).deactivate).toBe(false);
+    expect(memberActions(base({ target: member('me', 'Me', WorkspaceRole.ADMIN) })).deactivate).toBe(false);
+    expect(memberActions(base({ myRole: WorkspaceRole.MEMBER, target: member('t', 'M', WorkspaceRole.MEMBER) })).deactivate).toBe(false);
+  });
+
   it('room overrides: MOVE_MEMBERS granted per room limits the submenu to those rooms', () => {
     const grant = [
       create(RoomPermissionOverrideSchema, { targetType: PermissionTargetType.USER, targetId: 'me', allow: PERMISSION_BITS.MOVE_MEMBERS, deny: 0n }),

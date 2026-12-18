@@ -21,7 +21,7 @@ import { messageById, useMessages } from '../stores/messages';
 import { useThreads } from '../stores/threads';
 import { closeThread, probeThreadState, resyncOpenThread } from './threads';
 import { useArchiveView } from '../stores/archiveView';
-import { toast } from '../stores/toasts';
+import { toast, useToasts } from '../stores/toasts';
 import { mayMentionAll } from '../lib/permissions';
 import { useReadReceipts } from '../stores/readReceipts';
 import { useRoomPreviews } from '../stores/roomPreviews';
@@ -38,7 +38,7 @@ import { resyncGateway } from './gateway';
 import { queryClient } from '../lib/queryClient';
 import { onRoomConversation } from '../features/conversations/data';
 import './users';
-import { bansKey } from '../lib/moderation';
+import { bansKey, deactivatedKey, formerMembersKey } from '../lib/moderation';
 import { isBlocked, useBlocks } from '../stores/blocks';
 import { loadBlockedUsers } from './blocks';
 import { onReportEvent } from './reports';
@@ -469,6 +469,11 @@ export function applyDispatch(ev: DispatchEvent): void {
       return;
     case 'workspaceDelete': {
       const id = e.value.workspaceId;
+      // ADR-0197: my access was disabled — say so plainly (not a ban); other workspaces stay.
+      if (e.value.deactivated) {
+        const name = useWorkspaces.getState().byId[id]?.ws.name;
+        if (name) useToasts.getState().push('info', t('deactivate.notice', { name }), undefined, 15_000);
+      }
       staleHeld.delete(id);
       useRoomPreviews.getState().drop(Object.values(useRooms.getState().byId).flatMap((r) => (r.workspaceId === id ? [r.id] : [])));
       useWorkspaces.getState().remove(id);
@@ -602,6 +607,14 @@ export function applyDispatch(ev: DispatchEvent): void {
       // Owner / admins only (docs/09 #32): «Забаненные» refetches if it is open or cached.
       const wsId = e.case === 'workspaceBanAdd' ? (e.value.ban?.workspaceId ?? '') : e.value.workspaceId;
       void queryClient.invalidateQueries({ queryKey: bansKey(wsId) });
+      return;
+    }
+    case 'workspaceDeactivationAdd':
+    case 'workspaceDeactivationRemove': {
+      // Owner / admins only (ADR-0197): «Отключённые» and «Бывшие» refetch if open or cached.
+      const wsId = e.case === 'workspaceDeactivationAdd' ? (e.value.deactivation?.workspaceId ?? '') : e.value.workspaceId;
+      void queryClient.invalidateQueries({ queryKey: deactivatedKey(wsId) });
+      void queryClient.invalidateQueries({ queryKey: formerMembersKey(wsId) });
       return;
     }
     case 'roomCreate':

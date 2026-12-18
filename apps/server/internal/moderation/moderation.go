@@ -6,8 +6,9 @@
 // request's permission resolver, so the handler's own access check costs no extra query.
 // Public routes (room links) call CheckSuspended themselves.
 //
-// Bans are checked by CheckBan on every way into a workspace (invitation, open join, email
-// invitation, registration with an invitation, room link).
+// Bans and disabled accesses (ADR-0197: a dismissed employee, not a ban; the same row in
+// workspace_bans with kind 'deactivated') are checked by CheckBan on every way into a workspace
+// (invitation, open join, adding, email invitation, registration with an invitation, room link).
 package moderation
 
 import (
@@ -18,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/perm"
@@ -29,6 +31,21 @@ var ErrSuspended = httpx.Coded(http.StatusForbidden, v1.ErrorCode_ERROR_CODE_WOR
 
 // ErrBanned means the user (or their address) is banned from the workspace.
 var ErrBanned = httpx.Coded(http.StatusForbidden, v1.ErrorCode_ERROR_CODE_BANNED, "you are banned from this workspace")
+
+// ErrDeactivated means the account's access to the workspace is disabled (ADR-0197). The same
+// answer to the person and to a manager who tries to invite or add them: re-enable it first
+// (settings → «Отключённые»).
+var ErrDeactivated = httpx.Coded(http.StatusForbidden, v1.ErrorCode_ERROR_CODE_MEMBER_DEACTIVATED,
+	"access to this workspace is disabled for this account; the owner or an admin can re-enable it")
+
+// Block kinds (workspace_bans.kind).
+const (
+	KindBan         = "ban"
+	KindDeactivated = "deactivated"
+)
+
+// KeptOut reports whether err is ErrBanned or ErrDeactivated: the account is kept out.
+func KeptOut(err error) bool { return errors.Is(err, ErrBanned) || errors.Is(err, ErrDeactivated) }
 
 // scope says what the {id} / {code} path value of a blocked route names.
 type scope int
@@ -146,14 +163,18 @@ func CheckSuspended(ctx context.Context, q *sqlc.Queries, wsID uuid.UUID) error 
 	return nil
 }
 
-// CheckBan returns ErrBanned when userID — or email, if not nil — is banned from the workspace.
+// CheckBan returns ErrBanned when userID — or email, if not nil — is banned from the workspace,
+// ErrDeactivated when their access is disabled there (ADR-0197; a ban wins).
 func CheckBan(ctx context.Context, q *sqlc.Queries, wsID, userID uuid.UUID, email *string) error {
-	banned, err := q.IsBanned(ctx, sqlc.IsBannedParams{WorkspaceID: wsID, UserID: userID, Email: email})
+	kind, err := q.BlockKind(ctx, sqlc.BlockKindParams{WorkspaceID: wsID, UserID: userID, Email: email})
+	if db.IsNotFound(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	if banned {
-		return ErrBanned
+	if kind == KindDeactivated {
+		return ErrDeactivated
 	}
-	return nil
+	return ErrBanned
 }

@@ -720,6 +720,12 @@ func (s *Service) add(w http.ResponseWriter, r *http.Request) error {
 		if err := moderation.CheckBan(r.Context(), q, wsID, b.UserID, nil); err != nil {
 			return err
 		}
+		// ADR-0197: the bot of a person whose access here is disabled stays out with them —
+		// its token is in their hands (OwnerDeactivated removed it; it must not be added back
+		// until «Включить обратно»). A ban keeps its own rule: the owner's bots are not touched.
+		if err := moderation.CheckBan(r.Context(), q, wsID, b.OwnerUserID, nil); err != nil && !errors.Is(err, moderation.ErrBanned) {
+			return err
+		}
 		if err := s.checkPlan(r.Context(), q, wsID); err != nil {
 			return err
 		}

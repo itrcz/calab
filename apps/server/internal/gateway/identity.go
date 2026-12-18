@@ -253,6 +253,7 @@ var eventScope = map[protoreflect.Name]bool{
 	"message_reaction_add": true, "message_reaction_remove": true, "voice_moved": true,
 	"room_notification_update": true, "voice_camera_stop": true, "workspace_notification_update": true,
 	"room_recording": true, "workspace_ban_add": true, "workspace_ban_remove": true,
+	"workspace_deactivation_add": true, "workspace_deactivation_remove": true, // ADR-0197
 	"role_create": true, "role_update": true, "role_delete": true,
 	"sticker_pack_create": true, "sticker_pack_update": true, "sticker_pack_delete": true,
 	"badge_create": true, "badge_update": true, "badge_delete": true, "read_receipt": true,

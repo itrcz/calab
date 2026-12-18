@@ -428,6 +428,9 @@ message DispatchEvent {
     // ADR-0192: the recipient's own thread state changed on another device (the read marker, the
     // subscription); the user channel only.
     ThreadStateUpdate thread_state_update = 140;
+    // Access of a member disabled / re-enabled (ADR-0197); to the owner and admins only (as bans).
+    WorkspaceDeactivationAdd workspace_deactivation_add = 141;
+    WorkspaceDeactivationRemove workspace_deactivation_remove = 142;
   }
 }
 
@@ -824,6 +827,8 @@ message WorkspaceUpdate {
 
 message WorkspaceDelete {
   string workspace_id = 1; // also sent to a user who left / was kicked
+  // Sent to the user whose access was disabled (ADR-0197): the client says so (not a ban).
+  bool deactivated = 2;
 }
 
 message WorkspaceMemberAdd {
@@ -951,6 +956,15 @@ message WorkspaceBanAdd {
 }
 
 message WorkspaceBanRemove {
+  string workspace_id = 1;
+  string user_id = 2;
+}
+
+message WorkspaceDeactivationAdd {
+  WorkspaceDeactivation deactivation = 1;
+}
+
+message WorkspaceDeactivationRemove {
   string workspace_id = 1;
   string user_id = 2;
 }

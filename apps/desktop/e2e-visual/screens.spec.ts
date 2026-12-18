@@ -1,7 +1,7 @@
 import { seedInlineButtons } from '../e2e-support/inline-buttons';
 import { readFileSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
-import { AiState, BoardProjectStatus, BoardStatusType, BoardTemplate, TaskRelationKind, TaskRelationSchema, FormerMemberReason, PERMISSION_BITS, PermissionTargetType, Plan, RecordingMode, RecordingStatus, RoomRecordingState, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
+import { AiState, BoardProjectStatus, BoardStatusType, BoardTemplate, TaskRelationKind, TaskRelationSchema, FormerMemberReason, InviteSchema, PERMISSION_BITS, PermissionTargetType, Plan, RecordingMode, RecordingStatus, RoomRecordingState, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
 import type { Locator, Page } from '@playwright/test';
 import { FREE_PLAN_LIMITS, UNFURLS, defaultSettings, mockPdf, ts } from '../e2e-support/fixtures';
 import { CODE_FIXTURE, IDS, MOCK_GPTUNNEL_CODE, MOCK_GPTUNNEL_WEB, MOCK_RECOVERY_CODES, MOCK_TOTP_CODE, MOCK_UPLOAD_PROXY_413, PASSWORD, RECORDING_FIXTURE, slowWebpAnimation, type MockServer } from '../e2e-support/mock-server';
@@ -3062,7 +3062,7 @@ test('admin-suspend', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'admin-suspend');
 });
 
-/** Workspace settings → «Забаненные» (docs/09 #32): who, why, when, by whom, «Разбанить». */
+/** Workspace settings → «Забаненные» (docs/09 #32): who, why, when, by whom, «Разбанить»; «Жалобы»; «Отключить сотрудника» → «Отключённые» (ADR-0197). */
 test('settings-bans', async ({ open, win, mock, shot }) => {
   await open();
   await mainWindow(win, mock);
@@ -3113,6 +3113,37 @@ test('settings-bans', async ({ open, win, mock, shot }) => {
   await win.getByRole('dialog').getByRole('tab', { name: 'Жалобы' }).click();
   await expect(win.getByTestId('ws-report-row')).toHaveCount(2);
   await checkpoint(shot, 'settings-reports');
+  // «Отключить сотрудника…» (ADR-0197): the item next to «Забанить…», its confirmation (with what
+  // else goes: Борис's bot «Деплой» and the invite link he made), then «Отключённые» with the
+  // date, who and «Включить обратно».
+  mock.seedBots();
+  mock.state.invites.set(
+    'boris-link',
+    create(InviteSchema, { id: 'boris-link', workspaceId: IDS.workspaces.main, code: 'boris-link', createdBy: IDS.users.boris, maxUses: 0, uses: 0, createdAt: ts('2026-01-10T10:00:00Z') }),
+  );
+  await win.keyboard.press('Escape');
+  await expect(win.getByRole('dialog')).toHaveCount(0);
+  await (await membersList(win)).getByRole('button', { name: /Борис Петров/ }).click({ button: 'right' });
+  const deactivate = win.getByTestId('member-deactivate');
+  await expect(deactivate).toBeVisible();
+  await deactivate.hover();
+  await checkpoint(shot, 'members-menu-deactivate', { keepPointer: true });
+  await deactivate.click();
+  const confirm = win.getByRole('alertdialog').or(win.getByRole('dialog'));
+  await expect(confirm).toContainText(/Отключить Борис/);
+  await expect(confirm.getByTestId('confirm-details').getByRole('listitem')).toHaveCount(2);
+  await checkpoint(shot, 'deactivate-confirm');
+  await confirm.getByRole('button', { name: 'Отключить', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  // The success summary toast (paused in visual tests) would sit over the settings modal.
+  await expect(win.getByTestId('toast')).toHaveCount(1);
+  await win.getByTestId('toast').locator('button[aria-label="Закрыть уведомление"]').evaluate((b) => (b as HTMLButtonElement).click());
+  await expect(win.getByTestId('toast')).toHaveCount(0);
+  await win.getByTestId('titlebar-title').click();
+  await win.getByRole('menuitem', { name: 'Настройки', exact: true }).click();
+  await win.getByRole('dialog').getByRole('tab', { name: 'Отключённые' }).click();
+  await expect(win.getByTestId('ws-deactivated-row')).toHaveCount(1);
+  await checkpoint(shot, 'settings-deactivated');
 });
 
 /** Вера left the main workspace (ADR-0097): she keeps her messages, tasks and comments, but is no member. */

@@ -62,6 +62,7 @@ const CODE: Record<string, { key: MessageKey; retry?: boolean }> = {
   ERROR_CODE_ALREADY_UPLOADED: { key: 'rec.retry.alreadyUploaded' },
   ERROR_CODE_WORKSPACE_SUSPENDED: { key: 'err.suspended' },
   ERROR_CODE_BANNED: { key: 'err.banned' },
+  ERROR_CODE_MEMBER_DEACTIVATED: { key: 'err.deactivated' },
   ERROR_CODE_ROOM_ARCHIVED: { key: 'temp.archived' },
   ERROR_CODE_USERNAME_TAKEN: { key: 'profile.username.taken' },
   ERROR_CODE_SIP_EXTENSION_TAKEN: { key: 'sip.err.extTaken' },

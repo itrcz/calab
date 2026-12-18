@@ -10,7 +10,7 @@ import { CanvasSettingsTab } from '../canvas/CanvasSettings';
 import { audioTierKbps, ConcreteScreenSharePreset, CANVAS_BITS, canvasPermissions, DISK_BITS, diskPermissions, IdentityFeature, WIKI_BITS, wikiPermissions, WorkspaceRole, WorkspaceVisibility, type Invite, ScreenSharePreset } from '@calaba/protocol';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AudioLines, Ban, CircleDot, Building2, DoorOpen, Flag, Bot as BotIcon, Cake, Copy, Gem, HardDrive, KeyRound, BookOpen, Shapes, AppWindow, Library, Lock, Search, Settings2, Shield, Sparkles, Trash2, TriangleAlert, Upload, UserMinus, UserPlus, Users } from 'lucide-react';
+import { AudioLines, Ban, CircleDot, Building2, DoorOpen, Flag, Bot as BotIcon, Cake, Copy, Gem, HardDrive, KeyRound, BookOpen, Shapes, AppWindow, Library, Lock, Search, Settings2, Shield, Sparkles, Trash2, TriangleAlert, Upload, UserMinus, UserPlus, UserRoundX, Users } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { confirmAction } from '../../components/Confirm';
@@ -53,7 +53,7 @@ import { reportPlanError, workspacePlan } from '../../services/plan';
 import { fromTimeFormatPref, toTimeFormatPref } from '../../services/timeFormat';
 import { RoomGuestInviteCard } from '../people/RoomGuestInviteCard';
 import { EmailInviteCard, EmailInvitesList, InviteRoles, useInviteRoleChoices, useInviteRoleNames } from './EmailInvite';
-import { BansTab } from './BansTab';
+import { BansTab, DeactivatedTab } from './BansTab';
 import { ReportsTab } from './ReportsTab';
 import { FormerTab } from './FormerTab';
 import { loadedOpenTasksOf } from '../../services/formerTasks';
@@ -224,6 +224,8 @@ export function WorkspaceSettingsDialog({
     // «Бывшие» (ADR-0097 §3): the same right as «Забаненные».
     ...(access.members ? [{ id: 'former', label: t('former.tab'), icon: UserMinus, content: <FormerTab workspaceId={workspaceId} /> }] : []),
     ...(access.members ? [{ id: 'bans', label: t('bans.tab'), icon: Ban, content: <BansTab workspaceId={workspaceId} /> }] : []),
+    // «Отключённые» (ADR-0197): dismissed employees, not bans; the same right.
+    ...(access.members ? [{ id: 'deactivated', label: t('deactivated.tab'), icon: UserRoundX, content: <DeactivatedTab workspaceId={workspaceId} /> }] : []),
     // «Жалобы» (ADR-0154): reports go to those who may act on them (MANAGE_MEMBERS, as bans).
     ...(access.members ? [{ id: 'reports', label: t('reports.tab'), icon: Flag, content: <ReportsTab workspaceId={workspaceId} /> }] : []),
     ...(owner

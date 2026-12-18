@@ -151,6 +151,12 @@ const (
 	// code). The client offers the setup (GET /api/me/two-factor); the identity reason is
 	// IDENTITY_ACCESS_REASON_TWO_FACTOR_REQUIRED.
 	ErrorCode_ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED ErrorCode = 83
+	// 403 (ADR-0197): the account's access to this workspace is disabled by its owner or an admin
+	// (a dismissed employee; not a ban). Every way in under this account is refused: invitations,
+	// open join, adding, email invitations, registration with the address, room links. An
+	// anonymous name-only guest is not affected. The owner / an admin re-enables the access in
+	// settings («Отключённые», DELETE /api/workspaces/{id}/deactivated/{user_id}).
+	ErrorCode_ERROR_CODE_MEMBER_DEACTIVATED ErrorCode = 84
 )
 
 // Enum value maps for ErrorCode.
@@ -220,6 +226,7 @@ var (
 		81: "ERROR_CODE_LINK_PASSWORD_REQUIRED",
 		82: "ERROR_CODE_TWO_FACTOR_REQUIRED",
 		83: "ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED",
+		84: "ERROR_CODE_MEMBER_DEACTIVATED",
 	}
 	ErrorCode_value = map[string]int32{
 		"ERROR_CODE_UNSPECIFIED":                     0,
@@ -286,6 +293,7 @@ var (
 		"ERROR_CODE_LINK_PASSWORD_REQUIRED":          81,
 		"ERROR_CODE_TWO_FACTOR_REQUIRED":             82,
 		"ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED":       83,
+		"ERROR_CODE_MEMBER_DEACTIVATED":              84,
 	}
 )
 
@@ -966,7 +974,7 @@ const file_calaba_v1_common_proto_rawDesc = "" +
 	"\vattribution\x18\x05 \x01(\tR\vattribution\x12\x10\n" +
 	"\x03url\x18\x06 \x01(\tR\x03url\x12\x18\n" +
 	"\aproduct\x18\a \x01(\tR\aproduct\x12!\n" +
-	"\fplan_contact\x18\b \x01(\tR\vplanContact*\x98\x10\n" +
+	"\fplan_contact\x18\b \x01(\tR\vplanContact*\xbb\x10\n" +
 	"\tErrorCode\x12\x1a\n" +
 	"\x16ERROR_CODE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13ERROR_CODE_INTERNAL\x10\x01\x12\x1a\n" +
@@ -1032,7 +1040,8 @@ const file_calaba_v1_common_proto_rawDesc = "" +
 	"\x1bERROR_CODE_USER_UNAVAILABLE\x10P\x12%\n" +
 	"!ERROR_CODE_LINK_PASSWORD_REQUIRED\x10Q\x12\"\n" +
 	"\x1eERROR_CODE_TWO_FACTOR_REQUIRED\x10R\x12(\n" +
-	"$ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED\x10S*\xe8\x03\n" +
+	"$ERROR_CODE_TWO_FACTOR_SETUP_REQUIRED\x10S\x12!\n" +
+	"\x1dERROR_CODE_MEMBER_DEACTIVATED\x10T*\xe8\x03\n" +
 	"\rPlanLimitKind\x12\x1f\n" +
 	"\x1bPLAN_LIMIT_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PLAN_LIMIT_KIND_MEMBERS\x10\x01\x12\x18\n" +
