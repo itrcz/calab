@@ -139,7 +139,7 @@ export function ConfirmHost(): ReactNode {
           <div className="text-caption font-medium text-muted">{req.details.heading}</div>
           <ul className="mt-1 flex flex-col gap-0.5 text-body">
             {req.details.items.map((x) => (
-              <li key={x} className="truncate" title={x}>
+              <li key={x} className="break-words">
                 {x}
               </li>
             ))}

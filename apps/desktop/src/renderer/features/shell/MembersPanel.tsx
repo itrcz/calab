@@ -341,13 +341,13 @@ const BirthdaysSection = memo(function BirthdaysSection({ workspaceId }: { works
                   <li key={id}>
                     <button
                       type="button"
-                      aria-label={`${t('people.openProfile', { name })} · ${label}`}
                       className="flex h-8 w-full items-center gap-2 rounded-[var(--radius-row)] px-2 text-left transition-colors duration-[var(--motion-fast)] hover:bg-hover"
                       onClick={() => openFullProfile(workspaceId, id)}
                     >
                       <Avatar userId={id} name={name} fileId={m.user?.avatarFileId || undefined} size={20} />
                       <span className="min-w-0 flex-1 truncate text-body">{name}</span>
                       <span className="shrink-0 text-caption tabular-nums text-muted">{label}</span>
+                      <span className="sr-only">, {t('people.openProfileHint')}</span>
                     </button>
                   </li>
                 );
@@ -593,7 +593,8 @@ const MemberRow = memo(function MemberRow({
           <button
             ref={trigger}
             type="button"
-            aria-label={t('people.openProfile', { name })}
+            // Named by its content (name, badges, second line) + a hidden «открыть профиль» suffix:
+            // an aria-label without the visible text breaks label-in-name (axe).
             data-member-row={userId}
             // A member dragged onto a meeting (the dialog's attendees, the card — ADR-0038, owner 29.09).
             // Not on a phone: there a long press opens the member menu (a native drag would take it).
@@ -636,6 +637,7 @@ const MemberRow = memo(function MemberRow({
                 </span>
               ) : null}
             </span>
+            <span className="sr-only">, {t('people.openProfileHint')}</span>
           </button>
         </Popover.Trigger>
       </MemberContextMenu>

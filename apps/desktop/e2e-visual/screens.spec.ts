@@ -3111,6 +3111,10 @@ test('settings-bans', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'deactivate-confirm');
   await confirm.getByRole('button', { name: 'Отключить', exact: true }).click();
   await expect(confirm).toHaveCount(0);
+  // The success summary toast (paused in visual tests) would sit over the settings modal.
+  await expect(win.getByTestId('toast')).toHaveCount(1);
+  await win.getByTestId('toast').locator('button[aria-label="Закрыть уведомление"]').evaluate((b) => (b as HTMLButtonElement).click());
+  await expect(win.getByTestId('toast')).toHaveCount(0);
   await win.getByTestId('titlebar-title').click();
   await win.getByRole('menuitem', { name: 'Настройки', exact: true }).click();
   await win.getByRole('dialog').getByRole('tab', { name: 'Отключённые' }).click();
