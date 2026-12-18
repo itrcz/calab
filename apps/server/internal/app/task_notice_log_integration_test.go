@@ -13,6 +13,40 @@ import (
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 )
 
+// TestTaskNoticeReply (CBF-331): a comment that replies to the recipient's comment carries
+// TaskNotice.reply, live and in the history; a plain comment does not.
+func TestTaskNoticeReply(t *testing.T) {
+	o, bob, ws, _ := setupTeam(t)
+	b := createBoard(t, o, ws.GetId(), &v1.CreateBoardRequest{Name: "Ответы", Key: "RPL"}, 201)
+	gb := dialGW(t)
+	gb.identify(bob.token)
+	task := createTask(t, o, b.GetId(), &v1.CreateTaskRequest{Title: "Вопрос", Assignees: []*v1.TaskAssigneeInput{{UserId: bob.id}}}, 201)
+	gb.wait("assigned", noticeOf(task.GetId(), v1.TaskNoticeKind_TASK_NOTICE_KIND_ASSIGNED))
+	mine := send(t, bob, task.GetRoomId(), "мой вопрос", "")
+	send(t, o, task.GetRoomId(), "просто комментарий", "")
+	plain := gb.wait("plain", noticeOf(task.GetId(), v1.TaskNoticeKind_TASK_NOTICE_KIND_COMMENT)).GetTaskUpdate().GetNotice()
+	if plain.GetReply() {
+		t.Fatal("a plain comment is flagged as a reply")
+	}
+	var r v1.CreateMessageResponse
+	o.must(201, "POST", "/api/rooms/"+task.GetRoomId()+"/messages", &v1.CreateMessageRequest{Content: "ответ", ReplyToId: mine.GetId()}, &r)
+	live := gb.wait("reply", noticeOf(task.GetId(), v1.TaskNoticeKind_TASK_NOTICE_KIND_COMMENT)).GetTaskUpdate().GetNotice()
+	if !live.GetReply() || live.GetMessageId() != r.GetMessage().GetId() {
+		t.Fatalf("the live reply notice: %v", live)
+	}
+	var got v1.ListTaskNoticesResponse
+	bob.must(200, "GET", "/api/me/task-notices", nil, &got)
+	replies := map[string]bool{}
+	for _, e := range got.GetEntries() {
+		if e.GetNotice().GetKind() == v1.TaskNoticeKind_TASK_NOTICE_KIND_COMMENT {
+			replies[e.GetNotice().GetMessageId()] = e.GetNotice().GetReply()
+		}
+	}
+	if len(replies) != 2 || !replies[r.GetMessage().GetId()] || replies[plain.GetMessageId()] {
+		t.Fatalf("history replies: %v", replies)
+	}
+}
+
 // TestTaskNoticeLog (ADR-0141): a notice the server sends is kept in the recipient's history
 // with the live notice's id; the list is the recipient's own, newest first, paged, with the
 // task's current key and title, and hides tasks the recipient no longer sees.

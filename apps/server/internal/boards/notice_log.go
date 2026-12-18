@@ -107,17 +107,47 @@ func (s *Service) listNotices(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	var comments []uuid.UUID
 	for _, l := range rows {
 		t, ok := visible[l.TaskNoticeLog.TaskID]
 		if !ok {
 			continue
 		}
 		out.Entries = append(out.Entries, entryOf(l.TaskNoticeLog, t, l.Unread))
+		if l.TaskNoticeLog.MessageID != nil && v1.TaskNoticeKind(l.TaskNoticeLog.Kind) == v1.TaskNoticeKind_TASK_NOTICE_KIND_COMMENT {
+			comments = append(comments, *l.TaskNoticeLog.MessageID)
+		}
+	}
+	if err := s.markReplies(ctx, me, comments, out.Entries); err != nil {
+		return err
 	}
 	if err := s.nameBoards(ctx, out.Entries); err != nil {
 		return err
 	}
 	httpx.Write(w, http.StatusOK, out)
+	return nil
+}
+
+// markReplies flags the COMMENT entries whose comment replies to a message of the caller
+// (TaskNotice.reply, CBF-331), one query for the page.
+func (s *Service) markReplies(ctx context.Context, me uuid.UUID, comments []uuid.UUID, es []*v1.TaskNoticeEntry) error {
+	if len(comments) == 0 {
+		return nil
+	}
+	ids, err := s.db.Q.RepliesToUser(ctx, sqlc.RepliesToUserParams{Ids: comments, UserID: me})
+	if err != nil || len(ids) == 0 {
+		return err
+	}
+	replies := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		replies[id.String()] = true
+	}
+	for _, e := range es {
+		n := e.GetNotice()
+		if n.GetKind() == v1.TaskNoticeKind_TASK_NOTICE_KIND_COMMENT && replies[n.GetMessageId()] {
+			n.Reply = true
+		}
+	}
 	return nil
 }
 
