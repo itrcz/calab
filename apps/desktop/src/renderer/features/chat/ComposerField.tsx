@@ -25,6 +25,18 @@ export const MAX_FIELD_H = 6 * 20 + 16;
 /** Phone: the field is taller than this (one 44 px line + slack) → the multiline layout. */
 const MULTILINE_PX = 52;
 
+/** Where the caret's line ends inside the field's content: the height of the text up to the caret. */
+function caretBottom(el: HTMLTextAreaElement): number {
+  const probe = el.cloneNode() as HTMLTextAreaElement;
+  probe.removeAttribute('id');
+  probe.style.cssText += `;position:absolute;visibility:hidden;height:0;min-height:0;width:${el.offsetWidth}px`;
+  probe.value = el.value.slice(0, el.selectionStart);
+  el.after(probe);
+  const bottom = probe.scrollHeight;
+  probe.remove();
+  return bottom;
+}
+
 /**
  * Autosize of the field (up to MAX_FIELD_H); on a phone, whether the text took a row of its own
  * (sticky until the field is empty again: at the full width the same text may fit one line).
@@ -37,8 +49,17 @@ export function useFieldAutosize(ref: RefObject<HTMLTextAreaElement | null>, tex
     if (!el) return;
     // Empty: exactly the one-line min-height — a native placeholder that wraps (a long room name)
     // must not inflate the field; the visible placeholder is the one-line stand-in.
+    // Measuring drops the field's scroll: it is put back.
+    const top = el.scrollTop;
     el.style.height = 'auto';
     el.style.height = text === '' ? '0px' : `${Math.min(el.scrollHeight, MAX_FIELD_H)}px`;
+    el.scrollTop = top;
+    // A quote put in by the menu may be taller than the field: the writer goes on after it, so the
+    // caret is brought into view (a value set by code does not scroll to it).
+    if (document.activeElement === el && el.scrollHeight > el.clientHeight) {
+      const bottom = el.selectionStart === text.length ? el.scrollHeight : caretBottom(el);
+      if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+    }
     if (mobile) setMulti((was) => (text === '' ? false : was || el.scrollHeight > MULTILINE_PX));
   }, [ref, text, mobile, multi]);
   return multi;

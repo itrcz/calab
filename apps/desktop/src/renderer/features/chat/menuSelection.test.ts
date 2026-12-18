@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MD_ROOT, menuFragment, notePress } from './menuSelection';
+import { clearMenuText, MD_ROOT, MENU_TEXT, menuFragment, notePress } from './menuSelection';
 
 /** Two bubbles: an author line, the rendered text (`**пятницы**` → <strong>) and a link card. */
 function feed(): { a: HTMLElement; b: HTMLElement } {
@@ -102,5 +102,19 @@ describe('menuFragment', () => {
     selectText(textOf(card), 0, textOf(card), 6);
     press(true);
     expect(menuFragment(a, SRC)).toBe('Превью');
+  });
+});
+
+describe('clearMenuText', () => {
+  it('drops a selection inside the menu card and leaves any other one', () => {
+    document.body.innerHTML = `<p id="page">Текст страницы</p><div ${MENU_TEXT}=""><b id="menu">Текст карточки</b></div>`;
+    const menu = textOf(document.getElementById('menu') as Element);
+    selectText(menu, 0, menu, 5);
+    clearMenuText();
+    expect(String(window.getSelection())).toBe('');
+    const page = textOf(document.getElementById('page') as Element);
+    selectText(page, 0, page, 5);
+    clearMenuText();
+    expect(String(window.getSelection())).toBe('Текст');
   });
 });

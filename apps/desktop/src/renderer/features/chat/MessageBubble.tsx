@@ -47,7 +47,7 @@ import { createHoverIntent, placeActionBar } from './hoverIntent';
 import { previewPartsOf, useMentionLabel } from './mentionText';
 import { PreviewRuns } from './PreviewRuns';
 import { MessageMenu } from './MessageMenu';
-import { MD_ROOT_ATTR, menuFragment, notePress } from './menuSelection';
+import { clearMenuText, MD_ROOT_ATTR, menuFragment, notePress } from './menuSelection';
 import { noteLink } from './menuLink';
 import { MemberContextMenu } from '../people/MemberContextMenu';
 import { openProfile } from '../people/actions';
@@ -314,8 +314,10 @@ export const rowLane = (own: boolean, first: boolean, tight = false): string =>
 export const rowInner = (own: boolean, highlighted: boolean): string =>
   cx(
     'relative flex items-end gap-3 rounded-[var(--radius-card)] transition-[background-color,box-shadow] duration-[var(--motion-fast)]',
-    // Telegram tints the message whose menu is open (Radix marks the trigger data-state=open).
+    // Telegram tints the message whose menu is open (Radix marks the trigger data-state=open). On a
+    // phone the menu card that shows the message's own text (data-menu-lift) says which one it is.
     'has-[>[data-state=open]]:bg-[var(--color-bubble-highlight)] has-[>[data-state=open]]:shadow-[0_0_0_4px_var(--color-bubble-highlight)]',
+    'mobile:has-[>[data-menu-lift][data-state=open]]:bg-transparent mobile:has-[>[data-menu-lift][data-state=open]]:shadow-none',
     own ? 'justify-end' : 'justify-start',
     highlighted && 'row-highlight',
   );
@@ -586,7 +588,7 @@ function Bubble({
       if (open) {
         setMenuImageId(pressedImage.current);
         setFragment(bubbleRef.current ? menuFragment(bubbleRef.current, content) : '');
-      }
+      } else clearMenuText();
       setBarMenu(open);
     },
     [setBarMenu, content],
@@ -742,6 +744,8 @@ function Bubble({
           className={cx(bubbleBox(own), c.status === 'pending' && 'opacity-80')}
           data-testid="message-bubble"
           data-own={own || undefined}
+          // Phone: the menu card shows this text itself; a bubble with no file, link card or buttons also steps aside for it (app/styles.css).
+          data-menu-lift={hasText && !tabled ? (m.attachments.length || link || m.inlineKeyboard?.rows.length ? 'tint' : 'text') : undefined}
           // Keyboard: Tab reaches the message, which shows its action bar (docs/09 #47).
           tabIndex={bar.enabled ? 0 : undefined}
           role={bar.enabled ? 'article' : undefined}
