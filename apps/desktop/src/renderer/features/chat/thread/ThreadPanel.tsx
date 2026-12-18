@@ -178,6 +178,10 @@ interface ThreadContext {
   hasMoreBefore: boolean;
   hasMoreAfter: boolean;
   loading: boolean;
+  loaded: boolean;
+  failed: boolean;
+  /** The reply the thread was opened on ('' = none). */
+  jumpTo: string;
 }
 
 const itemKey = (_i: number, c: ChatMessage): string => c.key;
@@ -219,7 +223,19 @@ const RootRow = memo(function RootRow({ root, workspaceId, roomId, perms, me, hi
   return <FeedRow c={c} meta={ROOT_META} own={root.authorId === me} workspaceId={workspaceId} roomId={roomId} perms={perms} highlighted={highlighted} />;
 });
 
+function LoadFailed({ context: x }: { context: ThreadContext }): ReactNode {
+  return (
+    <div className="grid place-items-center px-6 py-8">
+      <button type="button" className="text-danger-text hover:underline" onClick={() => void loadThread(x.roomId, x.rootId, x.jumpTo)} data-testid="thread-load-failed">
+        {t('thread.loadFailed')} · {t('common.retry')}
+      </button>
+    </div>
+  );
+}
+
 function ThreadFooter({ context: x }: { context: ThreadContext }): ReactNode {
+  // A reply sent before the thread loaded is a row already: no empty state to carry the error.
+  if (x.failed && x.metas.length > 0) return <LoadFailed context={x} />;
   return x.hasMoreAfter ? (
     <div className="grid h-12 place-items-center">
       <Spinner />
@@ -229,7 +245,19 @@ function ThreadFooter({ context: x }: { context: ThreadContext }): ReactNode {
   );
 }
 
-function ThreadEmpty(): ReactNode {
+/**
+ * No replies to show. Before the first load: a root without a summary has none — said at once, the
+ * load only confirms it; otherwise the replies are on their way.
+ */
+function ThreadEmpty({ context: x }: { context: ThreadContext }): ReactNode {
+  if (x.failed) return <LoadFailed context={x} />;
+  if (!x.loaded && (!x.root || x.root.thread || x.jumpTo)) {
+    return (
+      <div className="grid place-items-center py-8">
+        <Spinner />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col items-center gap-1 px-6 py-8 text-center" data-testid="thread-empty">
       <span className="text-body font-medium text-fg">{t('thread.empty')}</span>
@@ -266,6 +294,8 @@ function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string;
   const items = w.items;
   const virtuoso = useRef<VirtuosoHandle>(null);
   const [atBottom, setAtBottom] = useState(true);
+  // The first page has taken its place on screen (below): until then nothing is read, followed or paged.
+  const [landed, setLanded] = useState(w.loaded);
   const [metaBuilder] = useState(createMetaBuilder);
   const built = useMemo(() => metaBuilder(items, '', me), [metaBuilder, items, me]);
   // The first reply of the root's day needs no second day pill under the divider.
@@ -277,12 +307,12 @@ function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string;
 
   // Read: the newest reply on screen while the window is focused (services/threads.ts checks both).
   useEffect(() => {
-    if (!atBottom || !lastSent || w.hasMoreAfter) return;
+    if (!landed || !atBottom || !lastSent || w.hasMoreAfter) return;
     const mark = (): void => markThreadRead(roomId, rootId, lastSent);
     mark();
     window.addEventListener('focus', mark);
     return () => window.removeEventListener('focus', mark);
-  }, [atBottom, lastSent, w.hasMoreAfter, roomId, rootId]);
+  }, [landed, atBottom, lastSent, w.hasMoreAfter, roomId, rootId]);
 
   // A reply to show: opened on it (a link, a broadcast reply's «Ответ в треде») or a quote's jump.
   const alive = useRef(true);
@@ -343,39 +373,40 @@ function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string;
   }, [jump, roomId, rootId, scrollTo, w.loaded]);
 
   const startReached = useCallback(() => {
-    if (w.hasMoreBefore && !w.loading) void loadOlderReplies(rootId);
-  }, [rootId, w.hasMoreBefore, w.loading]);
+    if (landed && w.hasMoreBefore && !w.loading) void loadOlderReplies(rootId);
+  }, [landed, rootId, w.hasMoreBefore, w.loading]);
   const endReached = useCallback(() => {
     if (w.hasMoreAfter) void loadNewerReplies(rootId);
   }, [rootId, w.hasMoreAfter]);
+  // The first page came under a root already on screen (the list is the same one before and after the
+  // load: a menu open on the root stays). It opens at its newest reply, unless the reader has moved
+  // or a menu is open: then it stays where it is until the reader touches or scrolls it.
+  useEffect(() => {
+    if (!w.loaded || landed) return;
+    const el = scroller.current;
+    const cur = useThreads.getState().byRoot[rootId]?.items ?? [];
+    const onTarget = !!jumpTo && keyIndex(cur).has(jumpTo);
+    if (el && cur.length > 0 && !onTarget && (el.scrollTop > 0 || el.querySelector('[data-state=open]'))) {
+      const land = (): void => setLanded(true);
+      el.addEventListener('pointerdown', land, { once: true });
+      el.addEventListener('wheel', land, { once: true, passive: true });
+      return () => {
+        el.removeEventListener('pointerdown', land);
+        el.removeEventListener('wheel', land);
+      };
+    }
+    if (cur.length > 0 && !onTarget) virtuoso.current?.scrollToIndex({ index: 'LAST', align: 'end' });
+    setLanded(true);
+    return undefined;
+  }, [w.loaded, landed, jumpTo, rootId]);
   // A new reply follows the bottom only when the reader is there (and always for my own send).
   const followOutput = useCallback((bottom: boolean) => (bottom ? 'auto' : false), []);
 
   const context = useMemo<ThreadContext>(
-    () => ({ workspaceId, roomId, rootId, root, replies, perms, me, metas, firstIndex, highlight, hasMoreBefore: w.hasMoreBefore && w.loaded, hasMoreAfter: w.hasMoreAfter, loading: w.loading }),
-    [workspaceId, roomId, rootId, root, replies, perms, me, metas, firstIndex, highlight, w.hasMoreBefore, w.loaded, w.hasMoreAfter, w.loading],
+    () => ({ workspaceId, roomId, rootId, root, replies, perms, me, metas, firstIndex, highlight, hasMoreBefore: w.hasMoreBefore && w.loaded, hasMoreAfter: w.hasMoreAfter, loading: w.loading, loaded: w.loaded, failed: !w.loaded && !!w.error, jumpTo }),
+    [workspaceId, roomId, rootId, root, replies, perms, me, metas, firstIndex, highlight, w.hasMoreBefore, w.loaded, w.hasMoreAfter, w.loading, w.error, jumpTo],
   );
 
-  if (!w.loaded) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-feed">
-        {root ? (
-          <div data-testid="thread-root">
-            <RootRow root={root} workspaceId={workspaceId} roomId={roomId} perms={perms} me={me} highlighted={false} />
-          </div>
-        ) : null}
-        <div className="grid flex-1 place-items-center py-8">
-          {w.error ? (
-            <button type="button" className="text-danger-text hover:underline" onClick={() => void loadThread(roomId, rootId)} data-testid="thread-load-failed">
-              {t('thread.loadFailed')} · {t('common.retry')}
-            </button>
-          ) : (
-            <Spinner />
-          )}
-        </div>
-      </div>
-    );
-  }
   return (
     <div className="relative min-h-0 flex-1 bg-feed">
       <Virtuoso
@@ -387,7 +418,9 @@ function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string;
         initialTopMostItemIndex={items.length > 0 ? { index: 'LAST', align: 'end' } : 0}
         startReached={startReached}
         endReached={endReached}
-        followOutput={followOutput}
+        // The first page is not a new reply. Only a literal `false` stops Virtuoso's own scroll to the end
+        // when the list grows: a function counts as «on» there, whatever it returns.
+        followOutput={landed ? followOutput : false}
         atBottomStateChange={setAtBottom}
         atBottomThreshold={48}
         skipAnimationFrameInResizeObserver
