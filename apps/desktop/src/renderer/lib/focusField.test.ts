@@ -25,6 +25,14 @@ describe('focusField', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  it('phone: the shell around it only clips (overflow: hidden), it does not scroll', () => {
+    phone(true);
+    (document.getElementById('pane') as HTMLElement).style.overflow = 'hidden';
+    focusField(field);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(() => focusField(null)).not.toThrow();
+  });
+
   it('phone: a field inside a scrolling panel is still brought into view', () => {
     phone(true);
     (document.getElementById('pane') as HTMLElement).style.overflowY = 'auto';
