@@ -18,11 +18,14 @@ import (
 )
 
 // OwnedBots takes away what the bots of a user can do in a workspace once the user's access to
-// it is disabled (ADR-0197): no token the person holds may act there. Inside the caller's
-// transaction; after announces the change once it has committed (nil = nothing to announce).
-// Implemented by internal/bots (it imports this package).
+// it is disabled (ADR-0197): no token the person holds may act there. OwnerDeactivated runs
+// inside the caller's transaction and returns what it did to each bot and, in after, the
+// announcements to make once it has committed (nil = nothing to announce);
+// PreviewOwnerDeactivated says what it would do now, changing nothing. Implemented by
+// internal/bots (it imports this package).
 type OwnedBots interface {
-	OwnerDeactivated(ctx context.Context, q *sqlc.Queries, wsID, owner uuid.UUID) (after func(context.Context), err error)
+	OwnerDeactivated(ctx context.Context, q *sqlc.Queries, wsID, owner uuid.UUID) (effects []*v1.DeactivationBotEffect, after func(context.Context), err error)
+	PreviewOwnerDeactivated(ctx context.Context, q *sqlc.Queries, wsID, owner uuid.UUID) ([]*v1.DeactivationBotEffect, error)
 }
 
 // WithOwnedBots wires the bots side of disabling an access (ADR-0197).
@@ -32,6 +35,76 @@ func (h *Handlers) deactivatedRoutes(handle func(string, httpx.HandlerFunc)) {
 	handle("GET /api/workspaces/{id}/deactivated", h.listDeactivated)
 	handle("POST /api/workspaces/{id}/deactivated/{userId}", h.deactivate)
 	handle("DELETE /api/workspaces/{id}/deactivated/{userId}", h.reactivate)
+	handle("GET /api/workspaces/{id}/deactivated/{userId}/preview", h.previewDeactivation)
+}
+
+// deactivationTarget applies the rules of POST …/deactivated/{userId} that need no transaction:
+// MANAGE_MEMBERS, not yourself, the role hierarchy, a person (not a bot).
+func (h *Handlers) deactivationTarget(r *http.Request) (uuid.UUID, perm.Role, sqlc.User, error) {
+	wsID, actorRole, err := requireMembers(r)
+	if err != nil {
+		return wsID, actorRole, sqlc.User{}, err
+	}
+	target, err := httpx.PathUUID(r, "userId", "user")
+	if err != nil {
+		return wsID, actorRole, sqlc.User{}, err
+	}
+	if target == uid(r) {
+		return wsID, actorRole, sqlc.User{}, httpx.Forbidden("cannot disable your own access")
+	}
+	if err := outranks(r, wsID, target); err != nil {
+		return wsID, actorRole, sqlc.User{}, err
+	}
+	u, err := h.db.Q.GetUser(r.Context(), target)
+	if db.IsNotFound(err) {
+		return wsID, actorRole, u, httpx.NotFound("user")
+	}
+	if err != nil {
+		return wsID, actorRole, u, err
+	}
+	if u.IsBot {
+		return wsID, actorRole, u, httpx.Validation("userId", "a bot has no access to disable; remove the bot or revoke its token")
+	}
+	return wsID, actorRole, u, nil
+}
+
+// checkDeactivatable: the owner's access cannot be disabled, an admin's only by the owner.
+func checkDeactivatable(m sqlc.WorkspaceMember, actorRole perm.Role) error {
+	switch role := perm.Role(m.Role); {
+	case role == perm.RoleOwner:
+		return httpx.Forbidden("the owner's access cannot be disabled")
+	case role == perm.RoleAdmin && actorRole != perm.RoleOwner:
+		return httpx.Forbidden("only the owner can disable an admin")
+	}
+	return nil
+}
+
+// previewDeactivation: GET /api/workspaces/{id}/deactivated/{userId}/preview (the rules of POST)
+// — what disabling would do now, for the confirmation: the person's bots that would lose their
+// token or leave, and how many invitations they created would be revoked. Changes nothing.
+func (h *Handlers) previewDeactivation(w http.ResponseWriter, r *http.Request) error {
+	wsID, actorRole, u, err := h.deactivationTarget(r)
+	if err != nil {
+		return err
+	}
+	if m, err := h.db.Q.GetMember(r.Context(), sqlc.GetMemberParams{WorkspaceID: wsID, UserID: u.ID}); err == nil {
+		if err := checkDeactivatable(m, actorRole); err != nil {
+			return err
+		}
+	} else if !db.IsNotFound(err) {
+		return err
+	}
+	out := &v1.DeactivationPreview{Bots: []*v1.DeactivationBotEffect{}}
+	if h.bots != nil {
+		if out.Bots, err = h.bots.PreviewOwnerDeactivated(r.Context(), h.db.Q, wsID, u.ID); err != nil {
+			return err
+		}
+	}
+	if out.RevokedInvites, err = h.db.Q.CountInvitesCreatedBy(r.Context(), sqlc.CountInvitesCreatedByParams{WorkspaceID: wsID, CreatedBy: u.ID}); err != nil {
+		return err
+	}
+	httpx.Write(w, http.StatusOK, out)
+	return nil
 }
 
 // deactivate: POST /api/workspaces/{id}/deactivated/{userId} (ADR-0197) disables the access of
@@ -39,43 +112,28 @@ func (h *Handlers) deactivatedRoutes(handle func(string, httpx.HandlerFunc)) {
 // (MANAGE_MEMBERS, ADR-0048; the owner cannot be disabled, an admin only by the owner, nobody
 // themself, the role hierarchy). In one transaction: the membership goes with a former-member
 // row of reason `deactivated` (a former member keeps theirs, re-reasoned), pending email
-// invitations of the address are revoked, the workspace's sessions / OAuth grants / assurances
-// of the account are invalidated, the bots the person owns there lose their tokens (or leave,
-// when added from elsewhere), and the blocking row is written: from then on every way back
-// under this account is 403 MEMBER_DEACTIVATED (moderation.CheckBan). Already disabled → 200
-// with the existing row; banned → 409 (a ban is stronger; lift it first).
+// invitations of the address are revoked, so are the still valid invite links and pending email
+// invitations the person created here (a second account of theirs must not walk in through
+// them; re-enabling does not restore them), the workspace's sessions / OAuth grants /
+// assurances of the account are invalidated, the bots the person owns there lose their tokens
+// (or leave, when added from elsewhere), and the blocking row is written: from then on every
+// way back under this account is 403 MEMBER_DEACTIVATED (moderation.CheckBan). The answer lists
+// the bots and the number of revoked invitations. Already disabled → 200 with the existing row;
+// banned → 409 (a ban is stronger; lift it first).
 func (h *Handlers) deactivate(w http.ResponseWriter, r *http.Request) error {
-	wsID, actorRole, err := requireMembers(r)
+	wsID, actorRole, u, err := h.deactivationTarget(r)
 	if err != nil {
 		return err
 	}
-	target, err := httpx.PathUUID(r, "userId", "user")
-	if err != nil {
-		return err
-	}
-	actor := uid(r)
-	if target == actor {
-		return httpx.Forbidden("cannot disable your own access")
-	}
-	if err := outranks(r, wsID, target); err != nil {
-		return err
-	}
-	u, err := h.db.Q.GetUser(r.Context(), target)
-	if db.IsNotFound(err) {
-		return httpx.NotFound("user")
-	}
-	if err != nil {
-		return err
-	}
-	if u.IsBot {
-		return httpx.Validation("userId", "a bot has no access to disable; remove the bot or revoke its token")
-	}
+	target, actor := u.ID, uid(r)
 	var (
 		row     sqlc.WorkspaceBan
 		former  sqlc.WorkspaceFormerMember
 		removed bool
 		existed bool
 		after   func(context.Context)
+		effects = []*v1.DeactivationBotEffect{}
+		invites int64
 	)
 	err = h.db.Tx(r.Context(), func(q *sqlc.Queries) error {
 		if _, err := q.LockOAuthWorkspace(r.Context(), wsID); err != nil {
@@ -94,11 +152,8 @@ func (h *Handlers) deactivate(w http.ResponseWriter, r *http.Request) error {
 		m, err := q.GetMember(r.Context(), sqlc.GetMemberParams{WorkspaceID: wsID, UserID: target})
 		switch {
 		case err == nil:
-			switch role := perm.Role(m.Role); {
-			case role == perm.RoleOwner:
-				return httpx.Forbidden("the owner's access cannot be disabled")
-			case role == perm.RoleAdmin && actorRole != perm.RoleOwner:
-				return httpx.Forbidden("only the owner can disable an admin")
+			if err := checkDeactivatable(m, actorRole); err != nil {
+				return err
 			}
 			if former, removed, err = RemoveMembership(r.Context(), q, h.limits.Plans, wsID, target, ReasonDeactivated, &actor); err != nil {
 				return err
@@ -117,11 +172,16 @@ func (h *Handlers) deactivate(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 		}
+		// The links and email invitations the person created here (the same deletion as
+		// DELETE …/invites/{id}; an email invitation goes with its link).
+		if invites, err = q.RevokeInvitesCreatedBy(r.Context(), sqlc.RevokeInvitesCreatedByParams{WorkspaceID: wsID, CreatedBy: target}); err != nil {
+			return err
+		}
 		if err := auth.InvalidateIdentity(r.Context(), q, wsID, &target, &actor, "member_deactivated"); err != nil {
 			return err
 		}
 		if h.bots != nil {
-			if after, err = h.bots.OwnerDeactivated(r.Context(), q, wsID, target); err != nil {
+			if effects, after, err = h.bots.OwnerDeactivated(r.Context(), q, wsID, target); err != nil {
 				return err
 			}
 		}
@@ -139,7 +199,8 @@ func (h *Handlers) deactivate(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	perm.FromContext(r.Context()).Invalidate()
-	slog.InfoContext(r.Context(), "member access disabled", "workspace", wsID, "user", target, "by", actor, "was_member", removed)
+	slog.InfoContext(r.Context(), "member access disabled", "workspace", wsID, "user", target, "by", actor, "was_member", removed,
+		"revoked_invites", invites, "bots", len(effects))
 	if removed {
 		PublishRemoved(r.Context(), h.events, former)
 	}
@@ -149,7 +210,9 @@ func (h *Handlers) deactivate(w http.ResponseWriter, r *http.Request) error {
 	h.events.Workspace(r.Context(), wsID, &v1.DispatchEvent{Event: &v1.DispatchEvent_WorkspaceDeactivationAdd{
 		WorkspaceDeactivationAdd: &v1.WorkspaceDeactivationAdd{Deactivation: pb},
 	}})
-	httpx.Write(w, http.StatusCreated, &v1.DeactivateMemberResponse{Deactivation: pb})
+	httpx.Write(w, http.StatusCreated, &v1.DeactivateMemberResponse{
+		Deactivation: pb, Bots: effects, RevokedInvites: int32(min(invites, 1<<31-1)), //nolint:gosec // clamped above
+	})
 	return nil
 }
 

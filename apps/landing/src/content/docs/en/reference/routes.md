@@ -114,6 +114,7 @@ Details: [Workspace and members](../bots/rest-members).
 | `POST` | `/api/workspaces/{id}/bans` | logged as a bot action |
 | `DELETE` | `/api/workspaces/{id}/bans/{userId}` | logged as a bot action |
 | `GET` | `/api/workspaces/{id}/deactivated` | by role permissions |
+| `GET` | `/api/workspaces/{id}/deactivated/{userId}/preview` | by role permissions |
 | `POST` | `/api/workspaces/{id}/deactivated/{userId}` | logged as a bot action |
 | `DELETE` | `/api/workspaces/{id}/deactivated/{userId}` | logged as a bot action |
 | `GET` | `/api/workspaces/{id}/birthdays` | by role permissions |

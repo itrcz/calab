@@ -114,6 +114,7 @@ order: 1
 | `POST` | `/api/workspaces/{id}/bans` | журналируется как действие бота |
 | `DELETE` | `/api/workspaces/{id}/bans/{userId}` | журналируется как действие бота |
 | `GET` | `/api/workspaces/{id}/deactivated` | по правам ролей |
+| `GET` | `/api/workspaces/{id}/deactivated/{userId}/preview` | по правам ролей |
 | `POST` | `/api/workspaces/{id}/deactivated/{userId}` | журналируется как действие бота |
 | `DELETE` | `/api/workspaces/{id}/deactivated/{userId}` | журналируется как действие бота |
 | `GET` | `/api/workspaces/{id}/birthdays` | по правам ролей |

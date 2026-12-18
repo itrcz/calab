@@ -907,7 +907,9 @@ func (q *Queries) ListOwnedBotIDs(ctx context.Context, ownerUserID uuid.UUID) ([
 }
 
 const listOwnedBotsInWorkspace = `-- name: ListOwnedBotsInWorkspace :many
-SELECT b.user_id, b.owner_user_id, b.workspace_id, b.username, b.description, b.token_id, b.token_hash, b.token_prefix, b.webhook_url, b.webhook_secret_enc, b.webhook_disabled_at, b.webhook_failing_since, b.webhook_last_ok_at, b.webhook_last_error, b.created_at, b.revoked_at, b.acts_as_owner, b.acts_as_owner_since, b.owner_conversations FROM bots b
+SELECT b.user_id, b.workspace_id, b.token_id, (b.token_hash IS NOT NULL)::boolean AS has_token, u.display_name
+FROM bots b
+JOIN users u ON u.id = b.user_id
 JOIN workspace_members m ON m.user_id = b.user_id AND m.workspace_id = $1
 WHERE b.owner_user_id = $2
 ORDER BY b.user_id
@@ -919,37 +921,31 @@ type ListOwnedBotsInWorkspaceParams struct {
 	OwnerID     uuid.UUID
 }
 
+type ListOwnedBotsInWorkspaceRow struct {
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+	TokenID     *uuid.UUID
+	HasToken    bool
+	DisplayName string
+}
+
 // The bots a user owns that are members of a workspace (ADR-0197: disabling the owner's access
 // revokes the tokens of those created there and removes those added from elsewhere), locked.
-func (q *Queries) ListOwnedBotsInWorkspace(ctx context.Context, arg ListOwnedBotsInWorkspaceParams) ([]Bot, error) {
+func (q *Queries) ListOwnedBotsInWorkspace(ctx context.Context, arg ListOwnedBotsInWorkspaceParams) ([]ListOwnedBotsInWorkspaceRow, error) {
 	rows, err := q.db.Query(ctx, listOwnedBotsInWorkspace, arg.WorkspaceID, arg.OwnerID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Bot{}
+	items := []ListOwnedBotsInWorkspaceRow{}
 	for rows.Next() {
-		var i Bot
+		var i ListOwnedBotsInWorkspaceRow
 		if err := rows.Scan(
 			&i.UserID,
-			&i.OwnerUserID,
 			&i.WorkspaceID,
-			&i.Username,
-			&i.Description,
 			&i.TokenID,
-			&i.TokenHash,
-			&i.TokenPrefix,
-			&i.WebhookUrl,
-			&i.WebhookSecretEnc,
-			&i.WebhookDisabledAt,
-			&i.WebhookFailingSince,
-			&i.WebhookLastOkAt,
-			&i.WebhookLastError,
-			&i.CreatedAt,
-			&i.RevokedAt,
-			&i.ActsAsOwner,
-			&i.ActsAsOwnerSince,
-			&i.OwnerConversations,
+			&i.HasToken,
+			&i.DisplayName,
 		); err != nil {
 			return nil, err
 		}
@@ -1198,6 +1194,53 @@ type MarkWebhookRetryParams struct {
 func (q *Queries) MarkWebhookRetry(ctx context.Context, arg MarkWebhookRetryParams) error {
 	_, err := q.db.Exec(ctx, markWebhookRetry, arg.ID, arg.NextAt, arg.Error)
 	return err
+}
+
+const previewOwnedBotsInWorkspace = `-- name: PreviewOwnedBotsInWorkspace :many
+SELECT b.user_id, b.workspace_id, (b.token_hash IS NOT NULL)::boolean AS has_token, u.display_name
+FROM bots b
+JOIN users u ON u.id = b.user_id
+JOIN workspace_members m ON m.user_id = b.user_id AND m.workspace_id = $1
+WHERE b.owner_user_id = $2
+ORDER BY b.user_id
+`
+
+type PreviewOwnedBotsInWorkspaceParams struct {
+	WorkspaceID uuid.UUID
+	OwnerID     uuid.UUID
+}
+
+type PreviewOwnedBotsInWorkspaceRow struct {
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+	HasToken    bool
+	DisplayName string
+}
+
+// ListOwnedBotsInWorkspace without the lock: the confirmation's preview (ADR-0197).
+func (q *Queries) PreviewOwnedBotsInWorkspace(ctx context.Context, arg PreviewOwnedBotsInWorkspaceParams) ([]PreviewOwnedBotsInWorkspaceRow, error) {
+	rows, err := q.db.Query(ctx, previewOwnedBotsInWorkspace, arg.WorkspaceID, arg.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PreviewOwnedBotsInWorkspaceRow{}
+	for rows.Next() {
+		var i PreviewOwnedBotsInWorkspaceRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.WorkspaceID,
+			&i.HasToken,
+			&i.DisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const removeTaskNotifyBot = `-- name: RemoveTaskNotifyBot :exec

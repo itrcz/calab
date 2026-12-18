@@ -477,14 +477,39 @@ message WorkspaceDeactivation {
 // when it was already disabled). Removes the member like DELETE …/members/{user_id}
 // (WORKSPACE_MEMBER_REMOVE with reason DEACTIVATED, WORKSPACE_DELETE with deactivated to the
 // user, voice and sessions of the workspace end), revokes pending email invitations of the
-// address, revokes the tokens of the bots the user owns in this workspace and removes their
-// bots added from elsewhere; then refuses every way back under this account with 403
+// address, revokes the still valid invite links and pending email invitations the user created
+// in this workspace (not restored on re-enable), revokes the tokens of the bots the user owns in
+// this workspace and removes their bots added from elsewhere; then refuses every way back under this account with 403
 // MEMBER_DEACTIVATED (invitations, open join, adding, email invitations, registration with
 // the address, room links incl. their own temporary rooms). A user who is not a member can be
 // disabled too (their former-member row, if any, gets reason DEACTIVATED). 409 CONFLICT: the
 // user is banned (lift the ban first). WORKSPACE_DEACTIVATION_ADD goes to the owner / admins.
 message DeactivateMemberResponse {
   WorkspaceDeactivation deactivation = 1;
+  // What the deactivation did (empty / 0 when it was already disabled).
+  repeated DeactivationBotEffect bots = 2;
+  int32 revoked_invites = 3;
+}
+
+// What disabling an access does to one bot of the person (ADR-0197).
+enum DeactivationBotAction {
+  DEACTIVATION_BOT_ACTION_UNSPECIFIED = 0;
+  DEACTIVATION_BOT_ACTION_TOKEN_REVOKED = 1; // created in this workspace: its token is revoked
+  DEACTIVATION_BOT_ACTION_REMOVED = 2;       // added from another workspace: it leaves this one
+}
+
+message DeactivationBotEffect {
+  string bot_user_id = 1;
+  string name = 2; // the bot's display name
+  DeactivationBotAction action = 3;
+}
+
+// GET /api/workspaces/{id}/deactivated/{user_id}/preview (MANAGE_MEMBERS, the rules of POST) →
+// what POST would do now, for the confirmation: the person's bots that would lose their token or
+// leave, and how many of their invite links / pending email invitations would be revoked.
+message DeactivationPreview {
+  repeated DeactivationBotEffect bots = 1;
+  int32 revoked_invites = 2;
 }
 
 // GET /api/workspaces/{id}/deactivated → newest first. DELETE /api/workspaces/{id}/deactivated/{user_id}

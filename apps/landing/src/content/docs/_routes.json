@@ -664,6 +664,7 @@
 {"method":"GET","path":"/api/workspaces/{id}/deactivated","decision":"allow","group":"workspaces"},
 {"method":"POST","path":"/api/workspaces/{id}/deactivated/{userId}","decision":"allow","group":"workspaces"},
 {"method":"DELETE","path":"/api/workspaces/{id}/deactivated/{userId}","decision":"allow","group":"workspaces"},
+{"method":"GET","path":"/api/workspaces/{id}/deactivated/{userId}/preview","decision":"allow","group":"workspaces"},
 {"method":"GET","path":"/api/workspaces/{id}/former-members","decision":"allow","group":"workspaces"},
 {"method":"GET","path":"/api/workspaces/{id}/integrations/gptunnel","decision":"allow","group":"workspaces"},
 {"method":"POST","path":"/api/workspaces/{id}/integrations/gptunnel","decision":"allow","group":"workspaces"},

@@ -41,6 +41,7 @@ A bot is a member of a workspace with the member role; roles give it more permis
 | `GET` | `/api/workspaces/{id}/deactivated` | Disabled employees → `{deactivated}`: who, when, by whom (`MANAGE_MEMBERS`) |
 | `POST` | `/api/workspaces/{id}/deactivated/{userId}` | Disable an employee: remove and keep their account out — not a ban (`MANAGE_MEMBERS`) |
 | `DELETE` | `/api/workspaces/{id}/deactivated/{userId}` | Turn access back on (`MANAGE_MEMBERS`) |
+| `GET` | `/api/workspaces/{id}/deactivated/{userId}/preview` | What disabling would do: bots `{bots}` and the number of invitations to revoke `{revokedInvites}` (`MANAGE_MEMBERS`) |
 | `GET` | `/api/workspaces/{id}/badges` | The badge library → `{badges}` |
 | `POST` | `/api/workspaces/{id}/badges` | Create a badge `{name, fileId}` (`MANAGE_MEMBERS`) |
 | `PATCH` | `/api/workspaces/{id}/badges/{badgeId}` | Change a badge (`MANAGE_MEMBERS`) |

@@ -42,7 +42,7 @@ func TestMemberDeactivation(t *testing.T) {
 
 	// Carol's own things in the workspace: a temporary room with its link, a bot with a token.
 	own := tempRoom(t, carol, wid, &v1.CreateTempRoomRequest{Name: "Диталир", TtlSeconds: 3600, Guests: noGuests()})
-	botsRole := newRole(t, o, wid, "bots", perm.ManageBots)
+	botsRole := newRole(t, o, wid, "bots", perm.ManageBots|perm.InviteMembers)
 	if st, _ := setMemberRoles(o, wid, carol.id, botsRole.GetId()); st != 200 {
 		t.Fatalf("assign bots role: %d", st)
 	}
@@ -53,6 +53,8 @@ func TestMemberDeactivation(t *testing.T) {
 	awayBot := createBot(t, carol, home, "carolaway")
 	o.must(201, "POST", path+"/bots/add", &v1.AddBotRequest{BotUserId: awayBot.id}, nil)
 	awayBot.must(200, "GET", path, nil, nil)
+	// An invite link Carol made here: it goes with her access, the owner's links stay.
+	carolCode := invite(t, carol, wid)
 	// A room link the owner shares with outsiders.
 	var tr v1.CreateRoomResponse
 	o.must(201, "POST", path+"/rooms", &v1.CreateRoomRequest{Type: v1.RoomType_ROOM_TYPE_TEXT, Name: "outside"}, &tr)
@@ -73,11 +75,34 @@ func TestMemberDeactivation(t *testing.T) {
 	gCarol := dialGW(t)
 	gCarol.identify(carol.token)
 
+	// The preview for the confirmation: both bots and the one link, nothing changed yet.
+	var pv v1.DeactivationPreview
+	admin.must(200, "GET", path+"/deactivated/"+carol.id+"/preview", nil, &pv)
+	if len(pv.GetBots()) != 2 || pv.GetRevokedInvites() != 1 {
+		t.Fatalf("preview: %v", &pv)
+	}
+	bob.wantErr(403, v1.ErrorCode_ERROR_CODE_FORBIDDEN, "GET", path+"/deactivated/"+carol.id+"/preview", nil)
+	carolBot.must(200, "GET", path, nil, nil)
+
 	var dr v1.DeactivateMemberResponse
 	ob.must(201, "POST", path+"/deactivated/"+carol.id, nil, &dr)
 	if d := dr.GetDeactivation(); d.GetUser().GetId() != carol.id || d.GetDeactivatedBy() != o.id || d.GetCreatedAt() == nil {
 		t.Fatalf("deactivation: %v", &dr)
 	}
+	effects := map[string]v1.DeactivationBotAction{}
+	for _, b := range dr.GetBots() {
+		effects[b.GetBotUserId()] = b.GetAction()
+	}
+	if dr.GetRevokedInvites() != 1 || len(effects) != 2 ||
+		effects[carolBot.id] != v1.DeactivationBotAction_DEACTIVATION_BOT_ACTION_TOKEN_REVOKED ||
+		effects[awayBot.id] != v1.DeactivationBotAction_DEACTIVATION_BOT_ACTION_REMOVED {
+		t.Fatalf("deactivation effects: %v", &dr)
+	}
+	// Her link no longer admits a fresh account of hers; the owner's link still works.
+	other := createWorkspace(t, o, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE).GetId()
+	fresh := register(t, invite(t, o, other))
+	fresh.wantErr(404, v1.ErrorCode_ERROR_CODE_INVITE_INVALID, "POST", "/api/invites/"+carolCode+"/join", nil)
+	fresh.must(200, "POST", "/api/invites/"+code+"/join", nil, nil)
 	gAdmin.wait("DEACTIVATION_ADD", func(e *v1.DispatchEvent) bool {
 		return e.GetWorkspaceDeactivationAdd().GetDeactivation().GetUser().GetId() == carol.id
 	})

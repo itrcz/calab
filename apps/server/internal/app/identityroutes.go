@@ -281,6 +281,7 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/workspaces/{id}/departments":                                scopeWorkspace,
 	"GET /api/workspaces/{id}/bans":                                       scopeWorkspace,
 	"GET /api/workspaces/{id}/deactivated":                                scopeWorkspace,
+	"GET /api/workspaces/{id}/deactivated/{userId}/preview":               scopeWorkspace,
 	"GET /api/workspaces/{id}/birthdays":                                  scopeWorkspace,
 	"GET /api/workspaces/{id}/boards":                                     scopeWorkspace,
 	"GET /api/workspaces/{id}/bots":                                       scopeWorkspace,
