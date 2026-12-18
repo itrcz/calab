@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../platform', () => ({ isWeb: true }));
-import { focusField } from './mobile';
+import { focusField, focusFieldOnTap } from './mobile';
 
 const phone = (on: boolean): void => {
   window.matchMedia = ((query: string) => ({ matches: on, media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
@@ -44,5 +44,28 @@ describe('focusField', () => {
     phone(false);
     focusField(field);
     expect(focus).toHaveBeenCalledWith();
+  });
+});
+
+describe('focusFieldOnTap', () => {
+  const tap = (value: string, pane = ''): { prevented: boolean; focused: boolean } => {
+    document.body.innerHTML = `<div style="${pane}"><textarea></textarea></div>`;
+    const el = document.querySelector('textarea') as HTMLTextAreaElement;
+    el.value = value;
+    const preventDefault = vi.fn();
+    focusFieldOnTap({ button: 0, currentTarget: el, preventDefault });
+    return { prevented: preventDefault.mock.calls.length > 0, focused: document.activeElement === el };
+  };
+
+  it('phone: takes over the tap on an empty pinned field only', () => {
+    phone(true);
+    expect(tap('')).toEqual({ prevented: true, focused: true });
+    expect(tap('draft')).toEqual({ prevented: false, focused: false });
+    expect(tap('', 'overflow-y: auto')).toEqual({ prevented: false, focused: false });
+  });
+
+  it('desktop: leaves the click alone', () => {
+    phone(false);
+    expect(tap('')).toEqual({ prevented: false, focused: false });
   });
 });

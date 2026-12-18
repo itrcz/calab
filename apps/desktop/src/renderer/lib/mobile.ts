@@ -63,6 +63,18 @@ export function focusField(el: HTMLElement | null | undefined): void {
 }
 
 /**
+ * The same for a tap on the empty pinned field: the browser's own focus scrolls the document too, so
+ * the tap focuses by code instead (iOS sends `mousedown` at the end of a tap, not of a long press).
+ * With text in the field the browser keeps the tap — it places the caret.
+ */
+export function focusFieldOnTap(e: { button: number; currentTarget: HTMLTextAreaElement; preventDefault: () => void }): void {
+  const el = e.currentTarget;
+  if (e.button !== 0 || el.value !== '' || document.activeElement === el || !isMobileNow() || insideScroller(el)) return;
+  e.preventDefault();
+  el.focus({ preventScroll: true });
+}
+
+/**
  * Opened from the home screen (an installed PWA / iOS «На экран Домой»): no browser toolbars, so
  * nothing below the app but the home indicator (env(safe-area-inset-bottom)).
  */
