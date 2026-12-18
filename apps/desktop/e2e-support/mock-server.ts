@@ -6966,6 +6966,10 @@ class MockImpl {
       this.reset(SCENARIOS.find((x) => x === scenario) ?? s().scenario);
       noContent(c.res);
     });
+    this.route('POST', '/__mock/threads', (c) => {
+      this.threadsEnabled = ctl(c)['on'] === true; // read at READY: before the page signs in
+      noContent(c.res);
+    });
     this.route('POST', '/__mock/message', (c) => {
       const b = ctl(c);
       const msg = this.injectMessage({ roomId: str(b['roomId']), authorId: str(b['authorId']), content: str(b['content']), replyToId: str(b['replyToId']), threadRootId: str(b['threadRootId']), threadBroadcast: b['threadBroadcast'] === true });

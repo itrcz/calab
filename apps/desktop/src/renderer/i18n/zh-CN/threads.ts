@@ -7,6 +7,7 @@ export const zhThreads: DictShape<typeof ruThreads> = {
   'thread.replies': { other: '{n} 条回复' },
   'thread.open': '打开话题',
   'thread.reply': '在话题中回复',
+  'thread.quote': '在话题中引用',
   'thread.close': '关闭话题',
   'thread.alsoRoom': '同时发送到 {room}',
   'thread.alsoDm': '同时发送到聊天',

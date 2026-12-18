@@ -7,6 +7,7 @@ export const deThreads: DictShape<typeof ruThreads> = {
   'thread.replies': { one: '{n} Antwort', other: '{n} Antworten' },
   'thread.open': 'Thread öffnen',
   'thread.reply': 'Im Thread antworten',
+  'thread.quote': 'Im Thread zitieren',
   'thread.close': 'Thread schließen',
   'thread.alsoRoom': 'Auch an {room} senden',
   'thread.alsoDm': 'Auch in den Chat senden',
