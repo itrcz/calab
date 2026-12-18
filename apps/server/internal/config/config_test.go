@@ -229,3 +229,26 @@ func TestVoiceLostGrace(t *testing.T) {
 		}
 	}
 }
+
+func TestVoiceMuteCheckDelay(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x@localhost/x")
+	t.Setenv("REDIS_URL", "redis://localhost:6379/0")
+	t.Setenv("JWT_SECRET", "0123456789abcdef0123456789abcdef")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.VoiceMuteCheckDelay != 3*time.Second {
+		t.Fatalf("default VOICE_MUTE_CHECK_DELAY = %v, want 3s (CBF-330)", c.VoiceMuteCheckDelay)
+	}
+	t.Setenv("VOICE_MUTE_CHECK_DELAY", "0")
+	if c, err = Load(); err != nil || c.VoiceMuteCheckDelay != 0 {
+		t.Fatalf("VOICE_MUTE_CHECK_DELAY=0: %v, %v", c.VoiceMuteCheckDelay, err)
+	}
+	for _, bad := range []string{"-1s", "2m"} {
+		t.Setenv("VOICE_MUTE_CHECK_DELAY", bad)
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "VOICE_MUTE_CHECK_DELAY") {
+			t.Fatalf("VOICE_MUTE_CHECK_DELAY=%s accepted: %v", bad, err)
+		}
+	}
+}

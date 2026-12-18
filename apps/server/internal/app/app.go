@@ -222,6 +222,7 @@ func (a *App) Run(ctx context.Context) {
 	if a.RTC != nil {
 		go a.RTC.RunReconcile(ctx, 30*time.Second)
 		go a.RTC.RunIdentityEnforcement(ctx)
+		go a.RTC.RunMuteChecks(ctx)
 	}
 	go a.Mail.Run(ctx) // returns at once without mail
 	go a.Recording.Run(ctx)
@@ -340,6 +341,7 @@ func New(d Deps) *App {
 			PublicURL: d.Config.LiveKitURL, APIKey: d.Config.LiveKitAPIKey, Secret: d.Config.LiveKitAPISecret,
 			MaxParticipants: d.Config.LiveKitMaxParticipants, LostGrace: d.Config.VoiceLostGrace,
 			IdentityTransientGrace: d.Config.IdentityTransientGrace,
+			MuteCheckDelay:         d.Config.VoiceMuteCheckDelay,
 		}, d.DB, d.Redis, lk, base)
 		rtcSvc.Plans = planSvc
 		rtcSvc.CRR = crrPolicy
