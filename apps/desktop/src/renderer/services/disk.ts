@@ -511,9 +511,9 @@ export function uploadFolder(ws: string, parentId: string, name: string, load: (
     let total = tree.files.length;
     let firstReason = '';
     const publish = (): void => useDiskUploads.getState().count(id, uploaded, total, failed);
-    const note = (e?: unknown): void => {
+    const note = (reason?: string): void => {
       failed++;
-      if (e !== undefined) firstReason ||= uploadErrorText(e);
+      if (reason) firstReason ||= reason;
       publish();
     };
     publish();
@@ -577,7 +577,8 @@ export function uploadFolder(ws: string, parentId: string, name: string, load: (
             }
             return;
           }
-          note(e instanceof FolderReadError ? new ApiError('ERROR_CODE_INTERNAL', folderReadErrorText(e), 0) : e);
+          // A file the walk listed but cannot read: its own text, not the «internal error» of a made-up ApiError.
+          note(e instanceof FolderReadError ? t('disk.upload.folderUnreadable') : uploadErrorText(e));
         } finally {
           release();
         }

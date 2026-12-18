@@ -167,6 +167,17 @@ describe('folder upload (CBF-328)', () => {
     expect(row?.count).toEqual({ done: 2, total: 3 });
   });
 
+  it('a file of the tree that cannot be read says so, not «internal error»', async () => {
+    vi.spyOn(diskApi, 'createFolder').mockResolvedValue(folder('id', 'R', ''));
+    uploaded().mockImplementation(() => ({ promise: Promise.resolve(item('a')), abort: () => undefined }));
+    const t = tree(['a.txt']);
+    const bad = { dir: ['R'], name: 'locked.pdf', read: () => Promise.reject(new FolderReadError('unreadable')) };
+    uploadFolder('w', '', 'R', () => Promise.resolve({ ...t, files: [...t.files, bad] }));
+    await vi.advanceTimersByTimeAsync(100);
+    const row = Object.values(useDiskUploads.getState().byId)[0];
+    expect(row?.error).toBe('Не загружено 1 из 2: Не удалось прочитать папку: нет доступа к её содержимому');
+  });
+
   it('a folder that cannot be created is the row error, not «server unavailable»', async () => {
     vi.spyOn(diskApi, 'createFolder').mockRejectedValue(new ApiError('ERROR_CODE_PERMISSION_DENIED', 'no', 403));
     uploadFolder('w', '', 'R', () => Promise.resolve(tree(['a.txt'])));

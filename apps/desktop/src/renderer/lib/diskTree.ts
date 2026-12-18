@@ -77,6 +77,14 @@ export function captureDrop(items: ArrayLike<ItemLike> | undefined): DroppedItem
   return out.folders.length ? out : null;
 }
 
+/**
+ * Files the OS writes into every folder on its own (Finder view settings, AppleDouble resource
+ * forks, folder icons, Explorer thumbnails): never what the person meant to upload, and on a
+ * shared Disk they would clutter every folder of the copied tree. Left out of folder uploads.
+ */
+const JUNK = new Set(['.ds_store', '.localized', 'icon\r', 'thumbs.db', 'ehthumbs.db', 'desktop.ini']);
+export const isSystemJunk = (name: string): boolean => JUNK.has(name.toLowerCase()) || name.startsWith('._');
+
 const readBatch = (reader: NonNullable<ReturnType<NonNullable<FsEntry['createReader']>>>): Promise<FsEntry[]> =>
   new Promise((resolve, reject) => reader.readEntries(resolve, reject));
 
@@ -135,7 +143,7 @@ export async function walkEntry(root: FsEntry, onSkip: (path: readonly string[],
           const p = [...path, c.name];
           tree.dirs.push(p);
           next.push({ entry: c, path: p });
-        } else if (c.isFile) tree.files.push({ dir: path, name: c.name, read: fileOf(c) });
+        } else if (c.isFile && !isSystemJunk(c.name)) tree.files.push({ dir: path, name: c.name, read: fileOf(c) });
       }
     }
     level = next;
@@ -160,6 +168,7 @@ export function treesFromRelativePaths(files: readonly File[]): {
       loose.push(f);
       continue;
     }
+    if (isSystemJunk(f.name)) continue;
     const root = parts[0] ?? '';
     let t = byRoot.get(root);
     if (!t) {

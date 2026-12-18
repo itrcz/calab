@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { captureDrop, FolderReadError, isUnreadableFile, readAllEntries, treesFromRelativePaths, walkEntry, type FsEntry } from './diskTree';
+import { captureDrop, FolderReadError, isSystemJunk, isUnreadableFile, readAllEntries, treesFromRelativePaths, walkEntry, type FsEntry } from './diskTree';
 
 const file = (name: string, content = 'x'): FsEntry => ({
   isFile: true,
@@ -101,6 +101,16 @@ describe('folder walk (CBF-328)', () => {
   });
 });
 
+describe('OS junk files (CBF-328 review)', () => {
+  it('Finder / Explorer files are left out of the walk and of the picker, real dotfiles stay', async () => {
+    expect(['.DS_Store', '._a.pdf', 'Icon\r', 'Thumbs.db', 'desktop.ini', '.localized'].every(isSystemJunk)).toBe(true);
+    expect(['.env', 'a.pdf', 'Icon', 'DS_Store'].some(isSystemJunk)).toBe(false);
+    const tree = await walkEntry(dir('R', [file('.DS_Store'), file('a.pdf'), file('._a.pdf'), dir('s', [file('Thumbs.db'), file('.gitignore')])]));
+    expect(tree.files.map((f) => [...f.dir, f.name].join('/'))).toEqual(['R/a.pdf', 'R/s/.gitignore']);
+    expect(tree.dirs).toEqual([['R', 's']]);
+  });
+});
+
 describe('folder picker paths', () => {
   const f = (path: string): File => {
     const x = new File(['x'], path.split('/').pop() ?? path);
@@ -118,6 +128,11 @@ describe('folder picker paths', () => {
       ['R', 'a', 'b'],
     ]);
     expect(trees[0]?.files.map((x) => x.dir.join('/'))).toEqual(['R/a/b', 'R', 'R/a']);
+  });
+
+  it('skips .DS_Store from the picker too', () => {
+    const { trees } = treesFromRelativePaths([f('R/.DS_Store'), f('R/a/.DS_Store'), f('R/a/x.pdf')]);
+    expect(trees[0]?.files.map((x) => x.name)).toEqual(['x.pdf']);
   });
 });
 
