@@ -3,11 +3,17 @@
  * folder, favourite, board, hidden, group headers): 36 px, 12 px left inset + 18 px icon + 8 px
  * gap, and the same 12 px right inset — the trailing cell (count badge, plain count, ⋯) ends 12 px
  * from the row's edge whatever its width, so a «99+» pill on the highlighted plate leaves the
- * same air on the right as the icon on the left. A board inside a folder is indented by 16 px.
- * The phone keeps its own 56 px rows with an always-visible 44 px ⋯.
+ * same air on the right as the icon on the left. The phone keeps its own 56 px rows with an
+ * always-visible 44 px ⋯.
+ *
+ * Hierarchy (CBF-335): a section label (GroupHeader) and the items of its section share the rows'
+ * inset, as in the chat sidebar; an item inside a folder of the section is indented by one step,
+ * `--space-4` (16 px) on the desktop and the phone alike — the only nesting level the column has.
  */
 export const BOARD_ROW = 'h-9 pl-3 pr-3 mobile:h-14 mobile:pl-3 mobile:pr-1.5';
-export const NESTED_ROW = 'h-9 pl-7 pr-3 mobile:h-14 mobile:pl-8 mobile:pr-1.5';
+export const NESTED_ROW = 'h-9 pl-[calc(var(--space-3)+var(--space-4))] pr-3 mobile:h-14 mobile:pl-[calc(var(--space-3)+var(--space-4))] mobile:pr-1.5';
+/** The icon slot of an item row (a board's emoji, a project's status, a folder): 18 px; a 40 px disc on the phone. */
+export const ICON_SLOT = 'grid w-[18px] shrink-0 place-items-center mobile:size-10 mobile:rounded-full mobile:bg-[var(--color-fill)]';
 /**
  * The trailing area of a board row: the 24 px star cell plus the count cell, so a long name ends
  * before the star and does not re-truncate when the star appears (nothing moves on hover). The
