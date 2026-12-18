@@ -14,6 +14,7 @@ export const deFormer: DictShape<typeof ruFormer> = {
   'former.reason.directory': 'im Verzeichnis deaktiviert',
   'former.reason.accountDeleted': 'Konto gelöscht',
   'former.reason.deactivated': 'deaktiviert',
+  'former.reason.other': 'nicht mehr dabei',
   'former.tab': 'Ehemalige',
   'former.card': 'Ehemalige Mitglieder – {n}',
   'former.none': 'Keine ehemaligen Mitglieder',

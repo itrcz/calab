@@ -83,6 +83,7 @@ import {
   CreateBanResponseSchema,
   ListBansResponseSchema,
   DeactivateMemberResponseSchema,
+  DeactivationPreviewSchema,
   ListDeactivatedMembersResponseSchema,
   ListFormerMembersResponseSchema,
   ListWorkspaceUsersResponseSchema,
@@ -448,6 +449,8 @@ export const api = {
     deactivate: (id: string, userId: string) => call('POST', `/api/workspaces/${id}/deactivated/${userId}`, DeactivateMemberResponseSchema),
     /** «Включить обратно»: 204; the membership is not restored. */
     reactivate: (id: string, userId: string) => callEmpty('DELETE', `/api/workspaces/${id}/deactivated/${userId}`),
+    /** What deactivating would do now (the confirmation): the person's bots, the invitations to revoke. */
+    deactivationPreview: (id: string, userId: string) => call('GET', `/api/workspaces/${id}/deactivated/${userId}/preview`, DeactivationPreviewSchema),
     /** The member's complete role set (ADR-0026; MANAGE_ROLES) → WORKSPACE_MEMBER_UPDATE. */
     setMemberRoles: (id: string, userId: string, roleIds: readonly string[]) =>
       call('PUT', `/api/workspaces/${id}/members/${userId}/roles`, SetMemberRolesResponseSchema, body(SetMemberRolesRequestSchema, { roleIds: [...roleIds] })),

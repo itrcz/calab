@@ -14,6 +14,7 @@ export const enFormer: DictShape<typeof ruFormer> = {
   'former.reason.directory': 'disabled in the directory',
   'former.reason.accountDeleted': 'account deleted',
   'former.reason.deactivated': 'disabled',
+  'former.reason.other': 'no longer here',
   'former.tab': 'Former',
   'former.card': 'Former members — {n}',
   'former.none': 'No former members',

@@ -12,6 +12,12 @@ export interface PromptField {
   initial?: string;
 }
 
+/** What else the action does, listed under the text (e.g. the bots a deactivation affects). */
+export interface ConfirmDetails {
+  heading: string;
+  items: readonly string[];
+}
+
 /** One answer of a choice (chooseAction); the first one is the main button. */
 export interface Choice<T extends string> {
   value: T;
@@ -25,6 +31,7 @@ interface ConfirmState {
     action: string;
     tone: 'destructive' | 'primary';
     field?: PromptField | undefined;
+    details?: ConfirmDetails | undefined;
     /** chooseAction: the answers instead of the one action; `value` is the chosen one. */
     choices?: readonly Choice<string>[] | undefined;
     resolve: (ok: boolean, value: string) => void;
@@ -41,8 +48,8 @@ function ask(req: NonNullable<ConfirmState['req']>): void {
 }
 
 /** In-app confirmation (no native window.confirm). `tone: 'primary'` for non-destructive actions. */
-export function confirmAction(title: string, text: string, action: string, tone: 'destructive' | 'primary' = 'destructive'): Promise<boolean> {
-  return new Promise((resolve) => ask({ title, text, action, tone, resolve: (ok) => resolve(ok) }));
+export function confirmAction(title: string, text: string, action: string, tone: 'destructive' | 'primary' = 'destructive', details?: ConfirmDetails): Promise<boolean> {
+  return new Promise((resolve) => ask({ title, text, action, tone, details, resolve: (ok) => resolve(ok) }));
 }
 
 /** A confirmation with one text field: resolves to the trimmed text, or null when cancelled. */
@@ -127,6 +134,18 @@ export function ConfirmHost(): ReactNode {
       }
     >
       <p className="whitespace-pre-line text-muted">{req?.text}</p>
+      {req?.details && req.details.items.length > 0 ? (
+        <div className="mt-3 rounded-md border border-line px-3 py-2" data-testid="confirm-details">
+          <div className="text-caption font-medium text-muted">{req.details.heading}</div>
+          <ul className="mt-1 flex flex-col gap-0.5 text-body">
+            {req.details.items.map((x) => (
+              <li key={x} className="truncate" title={x}>
+                {x}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {req?.field ? (
         <div className="mt-3 flex flex-col gap-1.5">
           <label htmlFor={fieldId} className="text-caption font-medium text-muted">

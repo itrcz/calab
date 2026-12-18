@@ -11,6 +11,7 @@ export const ruFormer = {
   'former.reason.directory': 'отключён в каталоге',
   'former.reason.accountDeleted': 'аккаунт удалён',
   'former.reason.deactivated': 'отключён',
+  'former.reason.other': 'не в пространстве',
   'former.tab': 'Бывшие',
   'former.card': 'Бывшие участники — {n}',
   'former.none': 'Бывших участников нет',

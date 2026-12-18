@@ -14,6 +14,7 @@ export const zhFormer: DictShape<typeof ruFormer> = {
   'former.reason.directory': '已在目录中停用',
   'former.reason.accountDeleted': '账号已删除',
   'former.reason.deactivated': '已停用',
+  'former.reason.other': '已不在空间',
   'former.tab': '前成员',
   'former.card': '前成员 — {n}',
   'former.none': '没有前成员',

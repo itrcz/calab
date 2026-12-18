@@ -2,6 +2,7 @@ import { WorkspaceRole, type Role } from '@calaba/protocol';
 import { confirmAction, promptAction } from '../../components/Confirm';
 import { REASON_MAX } from '../../lib/moderation';
 import { t } from '../../i18n';
+import { deactivationDetails, deactivationSummary } from './deactivation';
 import { ApiError } from '../../lib/api/client';
 import { errorText } from '../../lib/api/errors';
 import { api } from '../../lib/api/endpoints';
@@ -177,11 +178,21 @@ export async function banMember(workspaceId: string, userId: string): Promise<vo
  * `name`: a former member's name from the list (no member profile to look up).
  */
 export async function deactivateMember(workspaceId: string, userId: string, name = memberName(workspaceId, userId)): Promise<void> {
-  if (!(await confirmAction(t('deactivate.title', { name }), t('deactivate.text'), t('deactivate.action')))) return;
+  // The confirmation names what else goes: the person's bots, the invitations they created.
+  let preview;
+  try {
+    preview = await api.workspaces.deactivationPreview(workspaceId, userId);
+  } catch (e) {
+    toast.error(peopleError(e));
+    return;
+  }
+  const items = deactivationDetails(preview.bots, preview.revokedInvites);
+  const details = items.length > 0 ? { heading: t('deactivate.effects'), items } : undefined;
+  if (!(await confirmAction(t('deactivate.title', { name }), t('deactivate.text'), t('deactivate.action'), 'destructive', details))) return;
   run(
-    api.workspaces.deactivate(workspaceId, userId).then(() => {
+    api.workspaces.deactivate(workspaceId, userId).then((r) => {
       useWorkspaces.getState().removeMember(workspaceId, userId);
-      toast.info(t('deactivate.done', { name }));
+      toast.info(deactivationSummary(name, r.bots, r.revokedInvites));
     }),
   );
 }
