@@ -93,7 +93,7 @@ import { ProjectIcon } from './ProjectIcon';
 import { useFeatureOn } from './useBoardView';
 import { SavedRow, useSavedSearchesLoad } from './SavedSearches';
 import { MoreRow, SB, ShowSub, catKey, openCustomize, stepGroup, useSbCountedKeys, useSbHidden, useSbHiddenKeys, useSbOrder, useTopKeys, useUncategorizedLabel } from './SidebarMore';
-import { ACT, BOARD_ROW, DROP_INTO, NESTED_ROW, NO_RING, REST, ROW_FOCUS, ROW_MORE, ROW_TRAIL, STAR_CELL, STAR_TOGGLE, TRAIL_CELL, TRAIL_COUNT } from './sidebarRow';
+import { ACT, BOARD_ROW, DROP_INTO, HOVER_FADE, ICON_SLOT, NESTED_ROW, NO_RING, REST, ROW_FOCUS, ROW_MORE, ROW_TRAIL, STAR_CELL, STAR_TOGGLE, TRAIL_CELL, TRAIL_COUNT } from './sidebarRow';
 import { useTaskSearch } from '../../stores/taskSearch';
 
 export { BOARD_ROW, ROW_TRAIL } from './sidebarRow';
@@ -150,7 +150,7 @@ function HeaderMore({ label, items, testId, open, onOpenChange }: { label: strin
           type="button"
           data-row-menu
           aria-label={label}
-          className="absolute right-1.5 top-[calc(50%+var(--hdr-pt)/2)] grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:opacity-100 group-hover/cat:opacity-100 data-[state=open]:opacity-100 mobile:right-1.5 mobile:size-11 mobile:opacity-100"
+          className="absolute right-1.5 top-[calc(50%+var(--hdr-pt)/2)] grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:opacity-100 group-hover/cat:opacity-100 group-has-[button:focus-visible]/cat:opacity-100 data-[state=open]:opacity-100 mobile:right-1.5 mobile:size-11 mobile:opacity-100"
           data-testid={`${testId}-more`}
         >
           <Ellipsis className="size-4" aria-hidden />
@@ -551,12 +551,17 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
 }
 
 /**
- * A group header of the column (ADR-0180): one component for «Избранное», the boards without a
- * category, every shared category, every folder of mine, «Скрытые» and «Архив» — the label on the
- * rows' 8 px inset (a folder icon before it for my folders) with the caret right after it (always on
- * the desktop, rotated while collapsed; the phone keeps it first), the count in the rows' trailing
- * cell while collapsed (or always, `countAlways`), the ⋯ in the same cell on hover (always on the
- * phone); a right click opens the same menu.
+ * A group header of the column (ADR-0180, CBF-335): one component for every collapsible level.
+ * A section — «Избранное», «Проекты», the boards without a category, every shared category,
+ * «Скрытые», «Архив» — is a label like the chat sidebar's categories: `GROUP_LABEL`, no icon, on
+ * the rows' inset, with the same air above every section (where one section ends and the next
+ * begins reads at a glance). A folder of mine inside «Избранное» / «Проекты» (`item`) is not a
+ * section but an item of one: a row's geometry, type and plate, its folder icon in the rows' icon
+ * slot (every item has an icon, a section never has one), and its rows indented one step
+ * (sidebarRow `NESTED_ROW`). Either way the caret stands right after the label (always on the
+ * desktop, rotated while collapsed; a section's caret comes first on the phone), the count in the
+ * rows' trailing cell while collapsed (or always, `countAlways`), the ⋯ in the same cell on hover
+ * or keyboard focus of the header (always on the phone); a right click opens the same menu.
  */
 function GroupHeader({
   label,
@@ -564,7 +569,7 @@ function GroupHeader({
   onToggle,
   count = 0,
   countAlways = false,
-  section = false,
+  item = false,
   icon,
   target = false,
   menu,
@@ -583,9 +588,9 @@ function GroupHeader({
   onToggle: () => void;
   count?: number;
   countAlways?: boolean;
-  /** «Избранное»: a little more air above, a semibold label. */
-  section?: boolean;
-  /** Before the label (a folder of mine). */
+  /** A folder of mine (CBF-335): an item of its section in a row's geometry, not a section label. */
+  item?: boolean;
+  /** In the rows' icon slot (an `item` only). */
   icon?: ReactNode;
   /** A drop goes into this group (a folder of «Избранное»). */
   target?: boolean;
@@ -614,9 +619,12 @@ function GroupHeader({
         onPointerDown?.(e);
       }}
       className={cx(
-        'group/cat relative flex items-center rounded-[var(--radius-row)] pr-3 mobile:pr-1.5',
-        // --hdr-pt: the label row's top padding; the ⋯ and the count cell centre on what is below it.
-        section ? 'h-9 pt-2 [--hdr-pt:8px] mobile:h-11 mobile:pt-2' : 'h-8 pt-1 [--hdr-pt:4px] mobile:h-11 mobile:pt-2 mobile:[--hdr-pt:8px]',
+        'group/cat relative flex items-center',
+        item
+          ? cx('rounded-[var(--radius-card)] [--hdr-pt:0px] mobile:rounded-none', BOARD_ROW, ROW_HOVER, ROW_FOCUS)
+          : // --hdr-pt: the label row's top padding; the ⋯ and the count cell centre on what is below it.
+            // mt-1 + pt-1: every section has the same 8 px of air above its label (the chat's categories).
+            'mt-1 h-8 rounded-[var(--radius-row)] pr-3 pt-1 [--hdr-pt:4px] mobile:mt-0 mobile:h-11 mobile:pr-1.5 mobile:pt-2 mobile:[--hdr-pt:8px]',
         target && DROP_INTO,
         dragging && 'opacity-40',
       )}
@@ -632,22 +640,28 @@ function GroupHeader({
           aria-label={collapsed ? t('shell.categoryExpand', { name: label }) : t('shell.categoryCollapse', { name: label })}
           title={label}
           className={cx(
-            'flex h-full min-w-0 flex-1 items-center gap-1 rounded-[var(--radius-row)] pl-3 text-left transition-colors duration-[var(--motion-fast)] hover:text-fg focus-visible:text-fg mobile:pl-3',
-            GROUP_LABEL,
-            section && 'font-semibold text-fg/80 mobile:text-muted',
+            'flex h-full min-w-0 flex-1 items-center text-left',
+            item
+              ? 'gap-2 text-list text-muted group-hover/cat:text-fg mobile:gap-3'
+              : cx('gap-1 rounded-[var(--radius-row)] pl-3 transition-colors duration-[var(--motion-fast)] hover:text-fg focus-visible:text-fg mobile:pl-3', GROUP_LABEL),
           )}
           data-testid={toggleTestId}
         >
-          {/* Phone: the caret first; desktop (ADR-0180): right after the name, always. */}
-          <ChevronDown className={cx('hidden size-3 shrink-0 transition-transform duration-[var(--motion-fast)] mobile:block', collapsed && '-rotate-90')} strokeWidth={2.25} aria-hidden />
-          {icon}
+          {/* A section on the phone: the caret first; on the desktop (ADR-0180) and for a folder: right after the name, always. */}
+          {item ? (
+            <span className={cx(ICON_SLOT, 'text-muted')} aria-hidden>
+              {icon}
+            </span>
+          ) : (
+            <ChevronDown className={cx('hidden size-3 shrink-0 transition-transform duration-[var(--motion-fast)] mobile:block', collapsed && '-rotate-90')} strokeWidth={2.25} aria-hidden />
+          )}
           <span className="truncate">{label}</span>
-          <ChevronDown className={cx('size-3.5 shrink-0 opacity-70 transition-transform duration-[var(--motion-fast)] mobile:hidden', collapsed && '-rotate-90')} strokeWidth={2} aria-hidden />
+          <ChevronDown className={cx('size-3.5 shrink-0 opacity-70 transition-transform duration-[var(--motion-fast)]', !item && 'mobile:hidden', collapsed && '-rotate-90')} strokeWidth={2} aria-hidden />
         </button>
       )}
       <span className={TRAIL_CELL}>
         {showCount ? (
-          <span className={cx('text-caption font-medium tabular-nums text-faint', !!menu && 'group-hover/cat:invisible group-has-[[data-state=open]]/cat:invisible mobile:hidden')} data-testid={`${testId}-count`}>
+          <span className={cx(item ? TRAIL_COUNT : 'text-caption font-medium tabular-nums text-faint', !!menu && 'group-hover/cat:invisible group-has-[button:focus-visible]/cat:invisible group-has-[[data-state=open]]/cat:invisible mobile:hidden')} data-testid={`${testId}-count`}>
             {count > 99 ? '99+' : count}
           </span>
         ) : null}
@@ -780,7 +794,6 @@ function FavHeader({ workspaceId, onNewFolder }: { workspaceId: string; onNewFol
     <WithContext items={items} testId="boards-fav-section-context">
       <GroupHeader
         label={label}
-        section
         collapsed={collapsed}
         count={count}
         onToggle={toggle}
@@ -856,7 +869,6 @@ function ProjectsHeader({ workspaceId, onNewFolder }: { workspaceId: string; onN
     <WithContext items={items} testId="boards-projects-section-context">
       <GroupHeader
         label={label}
-        section
         collapsed={collapsed}
         count={count}
         onToggle={toggle}
@@ -1018,7 +1030,7 @@ const ProjectRow = memo(function ProjectRow({
           className={cx('flex h-full min-w-0 flex-1 items-center gap-2 pr-7 text-left text-list mobile:gap-3 mobile:pr-0', active ? 'font-medium text-fg' : 'text-muted group-hover/board:text-fg')}
           data-testid="board-project-open"
         >
-          <span className="grid w-[18px] shrink-0 place-items-center mobile:size-10 mobile:rounded-full mobile:bg-[var(--color-fill)]" aria-hidden>
+          <span className={ICON_SLOT} aria-hidden>
             <ProjectIcon status={PROJECT_STATUSES.find((x) => String(x) === status) ?? BoardProjectStatus.BACKLOG} size={16} />
           </span>
           <span className="min-w-0 flex-1 truncate">{name}</span>
@@ -1425,15 +1437,18 @@ const FolderHeader = memo(function FolderHeader({
     );
   };
   const Icon = collapsed ? Folder : FolderOpen;
+  // CBF-335: a folder is an item of its section — a row with the folder in the rows' icon slot.
+  const icon = <Icon className="size-4 shrink-0 mobile:size-5" aria-hidden data-testid="board-folder-icon" />;
   return (
     <WithContext items={items} testId="board-folder-context">
       <GroupHeader
+        item
         label={name}
         collapsed={collapsed}
         count={count}
         onToggle={toggle}
         onDoubleClick={() => setEditing(true)}
-        icon={<Icon className="size-3.5 shrink-0" aria-hidden data-testid="board-folder-icon" />}
+        icon={icon}
         target={target}
         testId={projects ? 'board-project-folder' : 'board-folder'}
         toggleTestId="board-folder-toggle"
@@ -1443,15 +1458,21 @@ const FolderHeader = memo(function FolderHeader({
         menu={{ label: t('boards.folder.menu', { name }), items }}
       >
         {editing ? (
-          <NameInput
-            name={name}
-            label={t('boards.folder.name')}
-            testId="board-folder-name"
-            onDone={(v) => {
-              setEditing(false);
-              if (v !== null) void (projects ? renameProjectFolder(workspaceId, id, v) : renameFavFolder(workspaceId, id, v));
-            }}
-          />
+          <span className="flex h-full min-w-0 flex-1 items-center gap-2 mobile:gap-3">
+            <span className={cx(ICON_SLOT, 'text-muted')} aria-hidden>
+              {icon}
+            </span>
+            <NameInput
+              row
+              name={name}
+              label={t('boards.folder.name')}
+              testId="board-folder-name"
+              onDone={(v) => {
+                setEditing(false);
+                if (v !== null) void (projects ? renameProjectFolder(workspaceId, id, v) : renameFavFolder(workspaceId, id, v));
+              }}
+            />
+          </span>
         ) : undefined}
       </GroupHeader>
     </WithContext>
@@ -1569,7 +1590,7 @@ function FavStepItems({ kit: { Item }, id, workspaceId }: { kit: MenuKit; id: st
   );
 }
 
-/** The resting mark of a favourite (CBF-265): a small star at rest, on every copy of the row, in the
+/** The resting mark of a favourite (CBF-265): a small star at rest on the row in its group (not in «Избранное», CBF-335), in the
  * row's star cell (CBF-307: in the flow, before the count cell — a wide count pushes the cell left
  * instead of running under the star; the hover toggle takes the same cell over, CBF-256). The phone
  * has it in the trail too (no hover there; the star toggle lives in the ⋯ menu). Decorative: the
@@ -1585,7 +1606,8 @@ function StarRest(): ReactNode {
 /**
  * A board row (ADR-0042 §5, ADR-0180): emoji, name, then faint marks — a lock (private) and a
  * person (I see only my cards) — and the trailing area: my open tasks at rest, a small star on a
- * favourite (CBF-265); the star toggle and ⋯ on hover; right click opens the same menu. A hidden
+ * favourite in its group (CBF-265, CBF-335); the star toggle and ⋯ on hover or keyboard focus;
+ * right click opens the same menu. A hidden
  * board shows no counts (hiding it is meant to quiet it; «Мои задачи» still counts my tasks). In a
  * folder the row is indented.
  */
@@ -1631,6 +1653,7 @@ const BoardRow = memo(function BoardRow({
     if (await confirmAction(t('boards.archiveBoardTitle', { name }), t('boards.archiveBoardText'), t('boards.archiveBoard'))) void removeBoard(id, false);
   };
   const muted = place === 'hidden';
+  const star = favorite && place !== 'fav';
   const items = (kit: MenuKit): ReactNode => {
     const { Item, Separator } = kit;
     return (
@@ -1699,10 +1722,11 @@ const BoardRow = memo(function BoardRow({
             aria-current={active ? 'page' : undefined}
             className={cx(
               'flex h-full min-w-0 flex-1 items-center gap-2 text-left text-list mobile:gap-3 mobile:text-list',
+              HOVER_FADE,
               active ? 'font-medium text-fg' : muted ? 'text-faint group-hover/board:text-fg' : 'text-muted group-hover/board:text-fg',
             )}
           >
-            <span className={cx('grid w-[18px] shrink-0 place-items-center text-[15px] leading-none mobile:size-10 mobile:rounded-full mobile:bg-[var(--color-fill)] mobile:text-[22px]', muted && 'opacity-60')} aria-hidden>
+            <span className={cx(ICON_SLOT, 'text-[15px] leading-none mobile:text-[22px]', muted && 'opacity-60')} aria-hidden>
               {emoji || <SquareKanban className="size-[18px] mobile:size-5" />}
             </span>
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -1716,15 +1740,21 @@ const BoardRow = memo(function BoardRow({
                 </Tip>
               ) : null}
             </span>
-            <span className={ROW_TRAIL}>
-              {/* CBF-265: a small resting star marks a favourite wherever the row stands (a folder
-                of «Избранное» included); the phone has no hover, its star lives in the trail. */}
-              {favorite ? <StarRest /> : null}
-              {/* Unseen: a badge; otherwise just the total, grey text (docs/08); the ⋯ takes the cell on hover. */}
-              <span className={cx(TRAIL_CELL, REST, mine > 0 ? 'mobile:visible' : 'mobile:hidden')} title={mine > 0 ? t('boards.myOpen') : undefined}>
-                {mine > 0 ? fresh ? <CountBadge count={mine} tone="accent" /> : <span className={TRAIL_COUNT}>{mine > 99 ? '99+' : mine}</span> : null}
+            {/* CBF-335: only what is shown at rest is reserved — a row with no count and no resting
+              star gives its name the whole width; the hover controls fade the name's end (HOVER_FADE). */}
+            {star || mine > 0 ? (
+              <span className={ROW_TRAIL}>
+                {/* CBF-265: a small resting star marks a favourite in its group (the phone has no
+                  hover, its star lives in the trail). CBF-335: not inside «Избранное» — every row
+                  there is a favourite, the star said nothing and doubled the clutter. With the star
+                  the count cell stays reserved, so the star rests where the hover toggle appears. */}
+                {star ? <StarRest /> : null}
+                {/* Unseen: a badge; otherwise just the total, grey text (docs/08); the ⋯ takes the cell on hover. */}
+                <span className={cx(TRAIL_CELL, REST, mine > 0 ? 'mobile:visible' : 'mobile:hidden')} title={mine > 0 ? t('boards.myOpen') : undefined} data-testid="board-row-trail">
+                  {mine > 0 ? fresh ? <CountBadge count={mine} tone="accent" /> : <span className={TRAIL_COUNT}>{mine > 99 ? '99+' : mine}</span> : null}
+                </span>
               </span>
-            </span>
+            ) : null}
           </button>
           {/* Desktop hover only (CBF-256): the star toggle left of the ⋯, filled for a favourite (the phone has it in the ⋯ / long-press menu). */}
           {!hidden ? (

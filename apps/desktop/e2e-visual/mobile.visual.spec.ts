@@ -1638,6 +1638,14 @@ test('m-boards-tab', async ({ page }) => {
   await expect(list.getByTestId('board-folder')).toContainText('Мои проекты');
   await expect(list.locator('[data-fav-row]:not([data-folder=""])')).toHaveCount(1);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // CBF-335: the folder is an item row (its icon disc on the rows' inset), its board one step (16 px)
+  // further in; no resting star inside «Избранное».
+  const disc = async (l: Locator): Promise<number> => (await l.boundingBox())?.x ?? NaN;
+  const rootFav = list.locator('[data-fav-row][data-folder=""]').first();
+  const rootX = await disc(rootFav.locator('button > span').first());
+  expect(await disc(list.getByTestId('board-folder-toggle').locator(':scope > span').first())).toBe(rootX);
+  expect(await disc(list.locator('[data-fav-row]:not([data-folder=""])').first().locator('button > span').first())).toBe(rootX + 16);
+  await expect(favRows.getByTestId('board-fav-mark')).toHaveCount(0);
   await checkpoint(page, 'm-boards-folders');
   // «Без категории» → «Показывать › Не показывать»: the group (header and rows) moves into «Ещё».
   await list.getByTestId('boards-all-section-more').tap();

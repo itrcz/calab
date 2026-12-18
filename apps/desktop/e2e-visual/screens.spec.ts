@@ -6770,8 +6770,8 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await expect(toggleBtn).toHaveCSS('opacity', '1');
   await toggleBtn.click();
   await expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
-  // CBF-265: a favourite is marked at rest — a small star in the star cell (both copies of the
-  // row); on hover the mark yields to the toggle in the same cell (visibility, no reflow).
+  // CBF-265: a favourite is marked at rest — a small star in the star cell of its group's row
+  // (not in «Избранное», CBF-335); on hover the mark yields to the toggle in the same cell (visibility, no reflow).
   await win.mouse.move(0, 0);
   await expect(firstBoard.getByTestId('board-fav-mark')).toBeVisible();
   const nameBeforeFav = await firstBoard.locator('.truncate').first().boundingBox();
@@ -6783,6 +6783,9 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await win.mouse.move(0, 0);
   await expect(firstBoard.getByTestId('board-fav-mark')).toBeVisible();
   await expect(toggleBtn).toHaveCSS('opacity', '0');
+  // CBF-335: «Избранное» with one board — no resting star on its row there (everything in it is a favourite).
+  await expect(list.getByTestId('board-fav-row')).toHaveCount(1);
+  await expect(list.getByTestId('board-fav-row').getByTestId('board-fav-mark')).toHaveCount(0);
   await checkpoint(shot, 'boards-sidebar-row-fav');
   const marketing = list.getByTestId('board-row').filter({ hasText: 'Маркетинг' });
   await marketing.hover();
@@ -6886,6 +6889,83 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-sidebar-folders-hover', { keepPointer: true });
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-sidebar-folders');
+  // CBF-335: the hierarchy. A section is a label without an icon on the rows' inset; a folder of
+  // «Избранное» is an item row (the folder in the rows' icon slot) and its boards stand one step
+  // (16 px) further in. A board starred now joins the root after the folder — at the folder's
+  // level, not inside it — and has no resting star in «Избранное» (its group's row keeps one).
+  const deep = mock.boards.createBoard(IDS.workspaces.main, IDS.users.anna, { name: 'Квартальный план развития продукта и всей команды', key: 'QPL', emoji: '🗂️', isPrivate: false, description: '', template: BoardTemplate.SIMPLE });
+  const deepRow = list.getByTestId('board-row').filter({ hasText: 'Квартальный план' });
+  const left = async (l: Locator): Promise<number> => (await l.boundingBox())?.x ?? NaN;
+  // A real hover at the row's centre (stepped, so Chromium sees the pointer enter the row).
+  const hoverRow = async (row: Locator): Promise<void> => {
+    const b = await row.boundingBox();
+    if (!b) throw new Error('hoverRow: no row');
+    await win.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 3 });
+  };
+  // A NON-favourite row in its home group, no count: at rest the long name runs to the row's inset
+  // (nothing reserved); on hover the star toggle and ⋯ appear over its faded end — no width changes.
+  await win.mouse.move(0, 0);
+  await expect(deepRow.getByTestId('board-fav-mark')).toHaveCount(0);
+  await expect(deepRow.getByTestId('board-row-trail')).toHaveCount(0);
+  const deepName = await deepRow.locator('.truncate').first().boundingBox();
+  await hoverRow(deepRow);
+  const deepToggle = deepRow.getByTestId('board-fav-toggle');
+  await expect(deepToggle).toHaveCSS('opacity', '1');
+  await expect(deepToggle).toHaveAttribute('aria-pressed', 'false');
+  expect((await deepRow.locator('.truncate').first().boundingBox())?.width).toBe(deepName?.width);
+  // (Its hover screenshot is the last step of this stage, after the tree shots: a lost hover must not cost them.)
+  await deepToggle.click();
+  const deepFav = list.getByTestId('board-fav-row').filter({ hasText: 'Квартальный план' });
+  await expect(deepFav).toHaveAttribute('data-folder', '');
+  await win.mouse.move(0, 0);
+  await expect(deepRow.getByTestId('board-fav-mark')).toHaveCount(1);
+  await expect(list.getByTestId('board-fav-row').getByTestId('board-fav-mark')).toHaveCount(0);
+  const slot = (row: Locator): Locator => row.locator('button > span').first();
+  const rootX = await left(slot(deepFav));
+  expect(await left(folder.getByTestId('board-folder-toggle').locator(':scope > span').first()), 'folder icon on the root inset').toBe(rootX);
+  expect(await left(slot(inFolder.first())), 'a folder board one step in').toBe(rootX + 16);
+  expect(await left(list.getByTestId('boards-fav-toggle').locator('span.truncate')), 'section label on the rows inset').toBe(rootX);
+  await expect(list.getByTestId('boards-fav-section').getByTestId('board-folder-icon')).toHaveCount(0);
+  // No count and no resting star in «Избранное»: the name gets the row's width (wider than in its group, where the star rests).
+  expect((await deepFav.locator('.truncate').first().boundingBox())?.width ?? 0).toBeGreaterThan((await deepRow.locator('.truncate').first().boundingBox())?.width ?? Infinity);
+  await checkpoint(shot, 'boards-sidebar-tree');
+  // In «Избранное» the hover toggle un-favourites: visible and pressed.
+  await hoverRow(deepFav);
+  await expect(deepFav.getByTestId('board-fav-toggle')).toHaveCSS('opacity', '1');
+  await expect(deepFav.getByTestId('board-fav-toggle')).toHaveAttribute('aria-pressed', 'true');
+  // A favourite with a count in its home group: the count cell keeps its x on hover (visibility only).
+  const mktRow = list.getByTestId('board-row').filter({ hasText: 'Маркетинг' });
+  await win.mouse.move(0, 0);
+  const countX = await left(mktRow.getByTestId('board-row-trail'));
+  await hoverRow(mktRow);
+  await expect(mktRow.getByTestId('board-fav-toggle')).toHaveCSS('opacity', '1');
+  expect(await left(mktRow.getByTestId('board-row-trail')), 'count cell does not move on hover').toBe(countX);
+  // A collapsed folder: its count in the trailing cell, the caret turned; the root board stays at its level.
+  await folder.getByTestId('board-folder-toggle').click();
+  await expect(folder).toHaveAttribute('data-collapsed', 'true');
+  await expect(list.getByTestId('board-folder-count')).toHaveText('2');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-sidebar-tree-folder-collapsed');
+  await folder.getByTestId('board-folder-toggle').click();
+  await expect(inFolder).toHaveCount(2);
+  // Last: the hover shot of the NON-favourite home-group row (un-starred again from «Избранное»).
+  await hoverRow(deepFav);
+  await deepFav.getByTestId('board-fav-toggle').click();
+  await expect(deepFav).toHaveCount(0);
+  await win.mouse.move(0, 0);
+  await expect(deepRow.getByTestId('board-row-trail')).toHaveCount(0);
+  await hoverRow(deepRow);
+  await expect(deepToggle).toHaveCSS('opacity', '1');
+  await expect(deepToggle).toHaveAttribute('aria-pressed', 'false');
+  expect((await deepRow.locator('.truncate').first().boundingBox())?.width).toBe(deepName?.width);
+  await deepRow.hover(); // re-issued right before the capture (keepPointer: settle moves nothing)
+  await checkpoint(shot, 'boards-sidebar-tree-row-hover', { keepPointer: true });
+  // A lost hover during the capture (a real pointer over the window) is reported, not fatal.
+  await expect.soft(deepToggle, 'still hovered after the screenshot').toHaveCSS('opacity', '1');
+  await win.mouse.move(0, 0);
+  mock.boards.removeBoard(deep.board.id, IDS.users.anna, true);
+  await expect(deepRow).toHaveCount(0);
+  await expect(deepFav).toHaveCount(0);
   // Right click on a board row opens the same menu as its «⋯».
   await list.getByTestId('board-row').first().click({ button: 'right' });
   await expect(win.getByTestId('board-context')).toBeVisible();
