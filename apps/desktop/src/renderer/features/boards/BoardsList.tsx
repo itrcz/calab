@@ -150,7 +150,7 @@ function HeaderMore({ label, items, testId, open, onOpenChange }: { label: strin
           type="button"
           data-row-menu
           aria-label={label}
-          className="absolute right-1.5 top-[calc(50%+var(--hdr-pt)/2)] grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:opacity-100 group-hover/cat:opacity-100 data-[state=open]:opacity-100 mobile:right-1.5 mobile:size-11 mobile:opacity-100"
+          className="absolute right-1.5 top-[calc(50%+var(--hdr-pt)/2)] grid size-6 -translate-y-1/2 place-items-center rounded-[var(--radius-icon)] text-muted opacity-0 hover:bg-hover hover:text-fg focus-visible:bg-hover focus-visible:opacity-100 group-hover/cat:opacity-100 group-has-[button:focus-visible]/cat:opacity-100 data-[state=open]:opacity-100 mobile:right-1.5 mobile:size-11 mobile:opacity-100"
           data-testid={`${testId}-more`}
         >
           <Ellipsis className="size-4" aria-hidden />
@@ -561,7 +561,7 @@ export function BoardsList({ workspaceId }: { workspaceId: string }): ReactNode 
  * (sidebarRow `NESTED_ROW`). Either way the caret stands right after the label (always on the
  * desktop, rotated while collapsed; a section's caret comes first on the phone), the count in the
  * rows' trailing cell while collapsed (or always, `countAlways`), the ⋯ in the same cell on hover
- * (always on the phone); a right click opens the same menu.
+ * or keyboard focus of the header (always on the phone); a right click opens the same menu.
  */
 function GroupHeader({
   label,
@@ -661,7 +661,7 @@ function GroupHeader({
       )}
       <span className={TRAIL_CELL}>
         {showCount ? (
-          <span className={cx(item ? TRAIL_COUNT : 'text-caption font-medium tabular-nums text-faint', !!menu && 'group-hover/cat:invisible group-has-[[data-state=open]]/cat:invisible mobile:hidden')} data-testid={`${testId}-count`}>
+          <span className={cx(item ? TRAIL_COUNT : 'text-caption font-medium tabular-nums text-faint', !!menu && 'group-hover/cat:invisible group-has-[button:focus-visible]/cat:invisible group-has-[[data-state=open]]/cat:invisible mobile:hidden')} data-testid={`${testId}-count`}>
             {count > 99 ? '99+' : count}
           </span>
         ) : null}
