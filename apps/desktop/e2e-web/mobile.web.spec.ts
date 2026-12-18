@@ -386,6 +386,75 @@ test('phone: a fragment is quoted into the thread, from the room and inside the 
   expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).not.toContain('смоук-тесты');
 });
 
+// The thread's first page arrives under a root already on screen: the open menu and its selection stay.
+test('phone: loading a thread keeps the menu open on its root; it opens at the newest reply', async ({ page, request }) => {
+  expect((await request.post(`${BASE}/__mock/threads`, { data: { on: true } })).ok()).toBe(true);
+  const ids = (await (await request.get(`${BASE}/__mock/ids`)).json()) as { rooms: Record<string, string>; users: Record<string, string> };
+  const send = async (data: Record<string, string>): Promise<{ id: string }> => (await (await request.post(`${BASE}/__mock/message`, { data: { roomId: ids.rooms['general'], authorId: ids.users['boris'], ...data } })).json()) as { id: string };
+  const root = await send({ content: 'Корень треда для проверки загрузки' });
+  await signIn(page);
+  let release = (): void => undefined;
+  let held = new Promise<void>((ok) => (release = ok));
+  await page.route('**/threads/*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  const panel = page.getByTestId('thread-panel');
+  const openInThread = async (): Promise<void> => {
+    await page.getByTestId('message-bubble').filter({ hasText: 'Корень треда' }).click({ button: 'right' });
+    await page.getByTestId('message-thread').tap();
+    await expect(panel.getByTestId('thread-root')).toContainText('Корень треда');
+  };
+  await page.getByTestId('phone-room-list').getByRole('button', { name: /^общий/ }).first().tap();
+  await openInThread();
+  // No summary on the root: it says so at once, while the request is still out.
+  await expect(panel.getByTestId('thread-empty')).toBeVisible();
+  await panel.getByTestId('message-bubble').first().click({ button: 'right' });
+  await selectInMenu(page, 'для проверки');
+  for (let i = 1; i <= 30; i++) await send({ content: `ответ ${i}`, threadRootId: root.id });
+  const loaded = page.waitForResponse((r) => r.url().includes('/threads/'));
+  release();
+  await loaded;
+  await expect(panel.getByTestId('thread-divider')).toBeAttached();
+  await expect(page.getByTestId('menu-text')).toBeVisible();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('для проверки');
+  await page.waitForTimeout(300);
+  await expect(panel.getByTestId('thread-root'), 'the feed stays at the root behind the menu').toBeInViewport();
+
+  // Opened afresh with nothing in the way: the newest reply is on screen.
+  await page.reload();
+  held = new Promise<void>((ok) => (release = ok));
+  await expect(page.getByTestId('mobile-shell')).toBeVisible();
+  if (!(await page.getByTestId('composer').first().isVisible())) await page.getByTestId('phone-room-list').getByRole('button', { name: /^общий/ }).first().tap();
+  if (!(await panel.isVisible())) await openInThread();
+  release();
+  await expect(panel.getByTestId('message-bubble').filter({ hasText: 'ответ 30' })).toBeInViewport();
+  await shot(page, 'mobile-thread-loaded');
+});
+
+test('phone: a thread that did not load says so under its root, and a retry loads it', async ({ page, request }) => {
+  expect((await request.post(`${BASE}/__mock/threads`, { data: { on: true } })).ok()).toBe(true);
+  const ids = (await (await request.get(`${BASE}/__mock/ids`)).json()) as { rooms: Record<string, string>; users: Record<string, string> };
+  const send = async (data: Record<string, string>): Promise<{ id: string }> => (await (await request.post(`${BASE}/__mock/message`, { data: { roomId: ids.rooms['general'], authorId: ids.users['boris'], ...data } })).json()) as { id: string };
+  const root = await send({ content: 'Корень треда с ошибкой загрузки' });
+  await send({ content: 'единственный ответ', threadRootId: root.id });
+  let broken = true;
+  await page.route('**/threads/*', (route) => (broken ? route.fulfill({ status: 500, body: '{}' }) : route.continue()));
+  await signIn(page);
+  await page.getByTestId('phone-room-list').getByRole('button', { name: /^общий/ }).first().tap();
+  await page.getByTestId('message-bubble').filter({ hasText: 'Корень треда' }).click({ button: 'right' });
+  await page.getByTestId('message-thread').tap();
+  const panel = page.getByTestId('thread-panel');
+  const failed = panel.getByTestId('thread-load-failed');
+  await expect(failed).toBeVisible();
+  await expect(panel.getByTestId('thread-root')).toBeVisible();
+  await shot(page, 'mobile-thread-load-failed');
+  broken = false;
+  await failed.tap();
+  await expect(panel.getByTestId('message-bubble').filter({ hasText: 'единственный ответ' })).toBeInViewport();
+  await expect(failed).toHaveCount(0);
+});
+
 // A quote taller than the field: the caret is after it, so the field shows its end.
 test('phone: a long quote above a draft leaves the caret in view', async ({ page, request }) => {
   const ids = (await (await request.get(`${BASE}/__mock/ids`)).json()) as { rooms: Record<string, string>; users: Record<string, string> };
