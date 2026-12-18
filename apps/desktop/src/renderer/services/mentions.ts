@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { timestampFromMs } from '@bufbuild/protobuf/wkt';
+import { timestampFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
 import {
   NotificationLevel,
   TaskNoticeKind,
@@ -15,6 +15,7 @@ import { useInbox } from '../stores/inbox';
 import { useSession } from '../stores/session';
 import { openMessage, openTaskComment, openTaskDescription, openTaskHistory } from './searchNav';
 import { useChatView } from '../features/chat/chatView';
+import type { HistoryHint } from '../features/chat/mentionJump';
 import { idAfter, useRooms, workspaceNotify, workspaceTaskLevel } from '../stores/rooms';
 import { applyTasksRead, markTaskReadById, openTaskAnywhere } from './boards';
 import { useBoards } from '../stores/boards';
@@ -98,10 +99,26 @@ export function openInboxMention(m: Pick<Message, 'id' | 'roomId' | 'threadRootI
  * (`id` the entry, "" when the server kept none) or the description (a mention there); `at` null —
  * the task itself.
  */
-export type NoticeTarget = { taskId: string; workspaceId: string; boardId: string; at: 'comment' | 'history' | 'description' | null; id: string };
+export type NoticeTarget = {
+  taskId: string;
+  workspaceId: string;
+  boardId: string;
+  at: 'comment' | 'history' | 'description' | null;
+  id: string;
+  /** A history entry: what finds it without its id (CBF-332). */
+  hint?: HistoryHint;
+};
 
-/** Notices about a change the history keeps an entry of (the server fills `activityId` for them). */
-const HISTORY_KINDS: ReadonlySet<TaskNoticeKind> = new Set([TaskNoticeKind.STATUS, TaskNoticeKind.ASSIGNED, TaskNoticeKind.UNASSIGNED]);
+/**
+ * Notices about a change the history keeps an entry of (the server fills `activityId` for them
+ * since migration 00201), with the journal kinds of that entry (an assignee added with a new task
+ * is in its "created" entry; server: noticeActivity in internal/boards/notify.go).
+ */
+const HISTORY_KINDS: ReadonlyMap<TaskNoticeKind, readonly string[]> = new Map([
+  [TaskNoticeKind.STATUS, ['status']],
+  [TaskNoticeKind.ASSIGNED, ['assignees', 'created']],
+  [TaskNoticeKind.UNASSIGNED, ['assignees']],
+]);
 
 /**
  * A task's row lists its notices newest first (ADR-0176): the click shows the newest one. A
@@ -117,7 +134,10 @@ export function noticeTarget(group: readonly TaskNoticeEntry[]): NoticeTarget | 
   const to = { taskId: e.taskId, workspaceId: e.workspaceId, boardId: e.boardId };
   if (n && (n.kind === TaskNoticeKind.COMMENT || n.kind === TaskNoticeKind.MENTIONED) && n.messageId) return { ...to, at: 'comment', id: n.messageId };
   if (n?.kind === TaskNoticeKind.MENTIONED) return { ...to, at: 'description', id: '' };
-  if (n && (n.activityId || HISTORY_KINDS.has(n.kind))) return { ...to, at: 'history', id: n.activityId };
+  if (n && (n.activityId || HISTORY_KINDS.has(n.kind))) {
+    const hint: HistoryHint = { kinds: HISTORY_KINDS.get(n.kind) ?? [], actorId: n.actorId, ruleId: n.ruleId, at: e.createdAt ? timestampMs(e.createdAt) : 0 };
+    return { ...to, at: 'history', id: n.activityId, hint };
+  }
   return { ...to, at: null, id: '' };
 }
 
@@ -133,7 +153,7 @@ export function openInboxNotice(group: readonly TaskNoticeEntry[]): void {
   const seq = useChatView.getState().cancelJumps();
   const me = useSession.getState().me?.user?.id ?? '';
   if (to.at === 'comment') void openTaskComment(to.taskId, to.id, seq, true);
-  else if (to.at === 'history') void openTaskHistory(to.taskId, to.id, seq);
+  else if (to.at === 'history') void openTaskHistory(to.taskId, to.id, seq, to.hint);
   else if (to.at === 'description' && me) void openTaskDescription(to.taskId, me, seq);
   else openTaskAnywhere({ id: to.taskId, workspaceId: to.workspaceId, boardId: to.boardId });
 }

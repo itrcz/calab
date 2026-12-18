@@ -1,4 +1,5 @@
 import { create } from '@bufbuild/protobuf';
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { MessageSchema, TaskNoticeEntrySchema, TaskNoticeKind } from '@calaba/protocol';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -237,12 +238,24 @@ describe('task rows of the inbox (CBF-322)', () => {
     expect(at([entry(id(5), TaskNoticeKind.STATUS, '', id(50)), entry(id(4), TaskNoticeKind.COMMENT, id(40))])).toEqual(['history', id(50)]);
     expect(at([entry(id(7), TaskNoticeKind.ASSIGNED, '', id(70))])).toEqual(['history', id(70)]);
     expect(at([entry(id(8), TaskNoticeKind.UNASSIGNED, '', id(80))])).toEqual(['history', id(80)]);
-    // No entry kept (a change undone, an older server): still «История», reported gone there.
+    // No entry kept (a change undone, a notice made before 00201): still «История», found there by the hint (CBF-332).
     expect(at([entry(id(9), TaskNoticeKind.STATUS)])).toEqual(['history', '']);
     expect(at([entry(id(6), TaskNoticeKind.MENTIONED)])).toEqual(['description', '']);
     // The rest open the task.
     expect(at([entry(id(10), TaskNoticeKind.DUE_CHANGED)])).toEqual([null, '']);
     expect(noticeTarget([])).toBeNull();
+  });
+
+  it('CBF-332: a history target carries the hint that finds an entry without its id — journal kinds, actor, rule, time', () => {
+    const e = create(TaskNoticeEntrySchema, {
+      id: id(9), taskId: 't', workspaceId: 'w', boardId: 'b', createdAt: timestampFromMs(1_766_000_000_000),
+      notice: { kind: TaskNoticeKind.ASSIGNED, actorId: 'u', ruleId: '' },
+    });
+    expect(noticeTarget([e])?.hint).toEqual({ kinds: ['assignees', 'created'], actorId: 'u', ruleId: '', at: 1_766_000_000_000 });
+    expect(noticeTarget([entry(id(5), TaskNoticeKind.STATUS, '', id(50))])?.hint?.kinds).toEqual(['status']);
+    expect(noticeTarget([entry(id(4), TaskNoticeKind.COMMENT, id(40))])?.hint).toBeUndefined();
+    openInboxNotice([e]);
+    expect(nav.openTaskHistory.mock.calls.at(-1)?.[3]).toEqual({ kinds: ['assignees', 'created'], actorId: 'u', ruleId: '', at: 1_766_000_000_000 });
   });
 
   it('a comment row opens the task at the comment as a mention jump, stale jumps dropped; others open the task', () => {
