@@ -1,6 +1,6 @@
 import * as ContextMenu from '../../components/radix/context-menu';
 import { WorkspaceRole } from '@calaba/protocol';
-import { ArrowRightLeft, AtSign, Award, Ban, Flag, ShieldCheck, MessageCircle, Phone, Check, ChevronRight, IdCard, KeyRound, LocateFixed, LogOut, NotebookPen, Pencil, Shield, UserCheck, UserMinus, UserRound, UserX, VideoOff, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRightLeft, AtSign, Award, Ban, Flag, ShieldCheck, MessageCircle, Phone, Check, ChevronRight, IdCard, KeyRound, LocateFixed, LogOut, NotebookPen, Pencil, Shield, UserCheck, UserMinus, UserRound, UserRoundX, UserX, VideoOff, Volume2, VolumeX } from 'lucide-react';
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { Slider, cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -11,7 +11,7 @@ import { useSession } from '../../stores/session';
 import { useVoice } from '../../stores/voice';
 import { useMemberName, useWorkspaces } from '../../stores/workspaces';
 import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
-import { banMember, copyUserId, disconnectFromVoice, moveMember, openProfile, promoteGuest, removeMember, serverMute, serverUnmute, showRoom, stopMemberCamera, toggleMemberRole } from './actions';
+import { banMember, copyUserId, deactivateMember, disconnectFromVoice, moveMember, openProfile, promoteGuest, removeMember, serverMute, serverUnmute, showRoom, stopMemberCamera, toggleMemberRole } from './actions';
 import { roleColorCss } from '../../lib/roles';
 import { USER_VOLUME_MAX, userVolumeCapped } from '../../lib/voiceLogic';
 import { requestMention } from '../chat/mentionRequest';
@@ -215,7 +215,7 @@ function MemberMenuContent({
   const forMe = a.volume || a.localMute || a.hideVideo;
   const manageItems = a.rename || a.roles !== null || a.grantAchievement || a.moveTargets.length > 0;
   const moderation = a.serverMute || a.serverUnmute || a.stopCamera || a.disconnect;
-  const admin = a.promote || a.removeGuest || a.kick || a.ban;
+  const admin = a.promote || a.removeGuest || a.kick || a.ban || a.deactivate;
   const setHidden = (on: boolean): void => {
     const next = { ...hiddenVideo };
     if (on) next[userId] = true;
@@ -386,6 +386,11 @@ function MemberMenuContent({
       {a.ban ? (
         <ContextMenu.Item className={cx(row, danger)} onSelect={() => void banMember(workspaceId, userId)} data-testid="member-ban">
           <Ban className="size-4" aria-hidden /> {t('ban.menu')}
+        </ContextMenu.Item>
+      ) : null}
+      {a.deactivate ? (
+        <ContextMenu.Item className={cx(row, danger)} onSelect={() => void deactivateMember(workspaceId, userId)} data-testid="member-deactivate">
+          <UserRoundX className="size-4" aria-hidden /> {t('deactivate.menu')}
         </ContextMenu.Item>
       ) : null}
 

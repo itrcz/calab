@@ -172,6 +172,21 @@ export async function banMember(workspaceId: string, userId: string): Promise<vo
 }
 
 /**
+ * «Отключить сотрудника…» (ADR-0197): a dismissed employee leaves and cannot come back under their
+ * account until «Включить обратно» (settings → «Отключённые»). Not a ban: no reason, other words.
+ * `name`: a former member's name from the list (no member profile to look up).
+ */
+export async function deactivateMember(workspaceId: string, userId: string, name = memberName(workspaceId, userId)): Promise<void> {
+  if (!(await confirmAction(t('deactivate.title', { name }), t('deactivate.text'), t('deactivate.action')))) return;
+  run(
+    api.workspaces.deactivate(workspaceId, userId).then(() => {
+      useWorkspaces.getState().removeMember(workspaceId, userId);
+      toast.info(t('deactivate.done', { name }));
+    }),
+  );
+}
+
+/**
  * «Показать комнату» (a member's voice room from the members column / profile): the room list
  * scrolls to the room and flashes it, the open chat stays. The phone has no side column: it opens
  * the room.
