@@ -38,6 +38,9 @@ order: 6
 | `GET` | `/api/workspaces/{id}/bans` | Список банов → `{bans}` (`MANAGE_MEMBERS`) |
 | `POST` | `/api/workspaces/{id}/bans` | Забанить `{userId, reason}` (`MANAGE_MEMBERS`) |
 | `DELETE` | `/api/workspaces/{id}/bans/{userId}` | Снять бан (`MANAGE_MEMBERS`) |
+| `GET` | `/api/workspaces/{id}/deactivated` | Отключённые сотрудники → `{deactivated}`: кто, когда, кем (`MANAGE_MEMBERS`) |
+| `POST` | `/api/workspaces/{id}/deactivated/{userId}` | Отключить сотрудника: исключить и не пускать обратно под его учёткой — не бан (`MANAGE_MEMBERS`) |
+| `DELETE` | `/api/workspaces/{id}/deactivated/{userId}` | Включить обратно (`MANAGE_MEMBERS`) |
 | `GET` | `/api/workspaces/{id}/badges` | Библиотека значков → `{badges}` |
 | `POST` | `/api/workspaces/{id}/badges` | Создать значок `{name, fileId}` (`MANAGE_MEMBERS`) |
 | `PATCH` | `/api/workspaces/{id}/badges/{badgeId}` | Изменить значок (`MANAGE_MEMBERS`) |
