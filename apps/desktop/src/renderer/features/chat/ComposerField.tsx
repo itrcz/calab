@@ -10,7 +10,7 @@ import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEve
 import { CloseButton, IconButton, MOD, Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { mentionQuery } from '../../lib/mentions';
-import { useMobile } from '../../lib/mobile';
+import { focusFieldOnTap, useMobile } from '../../lib/mobile';
 import { platform } from '../../platform';
 import { FORMAT_KINDS, formatKey, isExpandHotkey, type FormatKind } from './editorLogic';
 import { EmojiPicker } from './EmojiPicker';
@@ -306,7 +306,8 @@ export function ComposerField({
               // stays for assistive tech and tests, transparent.
               placeholder={placeholder}
               aria-label={placeholder}
-              {...field}
+              onMouseDown={focusFieldOnTap}
+            {...field}
               onKeyDown={onKeyDown}
               onContextMenu={onContextMenu}
               className={cx(
