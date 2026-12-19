@@ -20,13 +20,13 @@ services:
     volumes: [pg_dev:/var/lib/postgresql]
 
   valkey:
-    image: valkey/valkey:9-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b   # ≥ 9.0: HEXPIRE for presence
+    image: valkey/valkey:9-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a   # ≥ 9.0: HEXPIRE for presence
     ports: ["56379:6379"]   # 6379 is often taken by a native Redis
 
   # Mail catcher (ADR-0023): the API sends to SMTP localhost:1025 (SMTP_TLS=none),
   # letters are read at http://localhost:8025. Nothing leaves the machine.
   mailpit:
-    image: axllent/mailpit:v1.33
+    image: axllent/mailpit:v1.35
     ports:
       - "1025:1025"
       - "8025:8025"
@@ -51,7 +51,7 @@ services:
   # CRR_QDRANT_URL=http://127.0.0.1:6333 (и CRR_EMBED_URL) у API или TEST_QDRANT_URL у тестов.
   # Тот же образ и digest, что в CI; данные в tmpfs — индекс производный, строится заново из Postgres.
   qdrant:
-    image: qdrant/qdrant:v1.17.0@sha256:f1c7272cdac52b38c1a0e89313922d940ba50afd90d593a1605dbbc214e66ffb
+    image: qdrant/qdrant:v1.20.4@sha256:82ffd84c4e2fff9634e7d2ef1e48c17f397585e0f96e6d90362b95c89d8e6439
     profiles: [rag]
     environment:
       QDRANT__TELEMETRY_DISABLED: "true"
@@ -138,7 +138,7 @@ services:
   # движок проверяет сертификат строго), затем `docker compose -f infra/docker/compose.dev.yml
   # --profile mail up -d greenmail`. Пользователи alice / bob, пароль secret.
   greenmail:
-    image: greenmail/standalone:2.1.15@sha256:309ba544ea482e5d4265d09921cdab07c8dad2cc4481d715c9b8ff5d3f0a149f
+    image: greenmail/standalone:2.1.18@sha256:11ba29c211422f2fcceeec22b963fa7cec888a6737a754bfefaf45ea5098a73a
     profiles: [mail]
     environment:
       GREENMAIL_OPTS: >-
