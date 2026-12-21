@@ -636,6 +636,9 @@ function applyTaskResponse(r: TaskResponse, full = false): void {
   const s = useBoards.getState();
   if (r.board) s.upsertBoard(r.board);
   const extra = [...r.subtasks, ...r.related, ...(r.parent ? [r.parent] : [])];
+  // The full answer is an open on purpose: an archived task the store does not know enters it as
+  // the board archive's rows do (CBF-336), else upsertTasks drops it and the view never gets it.
+  if (full && r.task) s.knowArchived(r.task);
   s.upsertTasks([...(r.task ? [r.task] : []), ...extra]);
   if (full && r.task) {
     s.setChecklists(r.task.id, r.task.checklists);
@@ -667,14 +670,23 @@ export async function loadTask(taskId: string): Promise<Task | null> {
     applyTaskResponse(r, true);
     if (r.task?.unread) void markTaskRead(r.task);
     else if (r.task?.subscribed) markTaskOpened(r.task.id);
+    if (!useBoards.getState().tasks[taskId]) giveUpTask(taskId, true);
     return r.task ?? null;
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) {
-      toast.error(t('boards.err.notFound'));
-      if (useBoardsUi.getState().taskId === taskId) useBoardsUi.getState().openTask(null);
-    } else log.warn('task failed', e);
+    const gone = e instanceof ApiError && e.status === 404;
+    if (!gone) log.warn('task failed', e);
+    // A task the store knows stays on screen (live through the gateway); an unknown one would
+    // leave the view on its spinner for good.
+    if (gone || (useBoardsUi.getState().taskId === taskId && !useBoards.getState().tasks[taskId])) giveUpTask(taskId, gone, e);
     return null;
   }
+}
+
+/** The task cannot be shown: a toast and, if it is the open one, back to the screen under it. */
+function giveUpTask(taskId: string, gone: boolean, e?: unknown): void {
+  if (gone) toast.error(t('boards.err.notFound'));
+  else toast.fail(e);
+  if (useBoardsUi.getState().taskId === taskId) useBoardsUi.getState().openTask(null);
 }
 
 /**
@@ -810,8 +822,12 @@ export function openBoard(workspaceId: string, boardId: string): void {
   }
 }
 
-/** Opens a task wherever it is: its workspace, its board, the panel. */
-export function openTaskAnywhere(task: Pick<Task, 'id' | 'workspaceId' | 'boardId'>): void {
+/**
+ * Opens a task wherever it is: its workspace, its board, the panel. An archived one (the full
+ * task in hand, or one the store knows as archived) opens as a row of the board archive does
+ * (openArchived), its board under it.
+ */
+export function openTaskAnywhere(task: Pick<Task, 'id' | 'workspaceId' | 'boardId'> | Task): void {
   const ui = useUi.getState();
   if (ui.activeWorkspaceId !== task.workspaceId) ui.setWorkspace(task.workspaceId);
   const bu = useBoardsUi.getState();
@@ -819,8 +835,22 @@ export function openTaskAnywhere(task: Pick<Task, 'id' | 'workspaceId' | 'boardI
   // The boards may already be active under the mail (their subscription fires only on false → true).
   leaveMail();
   bu.setActive(true);
-  bu.openTask(task.id);
+  const archived = 'archivedAt' in task && task.archivedAt ? task : useBoards.getState().tasks[task.id];
+  if (archived?.archivedAt) openArchived(archived);
+  else bu.openTask(task.id);
   void loadTask(task.id);
+}
+
+/**
+ * Opens an archived task (a board archive row, a link, a search hit): it enters the boards store
+ * only now, as a known archived task (never in a column; the reducers keep it out of every list),
+ * so the task view shows it at once — read-only, «в архиве», «Восстановить» for those allowed —
+ * while loadTask brings the full detail.
+ */
+export function openArchived(task: Task): void {
+  useBoards.getState().knowArchived(task);
+  useBoardsUi.getState().setFocused(task.id);
+  useBoardsUi.getState().openTask(task.id);
 }
 
 /** The shareable link of a task: https://<server>/t/<KEY-N>. */
@@ -879,8 +909,12 @@ function takePendingLink(): void {
   void (async () => {
     try {
       const r = await boardsApi.tasks.byKey(p.id);
+      if (!shownByKey(r)) {
+        toast.error(t('boards.err.notFound'));
+        return;
+      }
       applyTaskResponse(r, true);
-      if (r.task) openTaskAnywhere(r.task);
+      openTaskAnywhere(r.task);
     } catch (e) {
       log.warn('task link failed', e);
       toast.error(t('boards.err.notFound'));
@@ -888,6 +922,14 @@ function takePendingLink(): void {
       holdBoardsAddress(false);
     }
   })();
+}
+
+/**
+ * A task found by its key can be shown: the task is there and its board is not archived (the
+ * board's tasks are gone for me then, like the board itself). An archived task is shown.
+ */
+function shownByKey(r: TaskResponse): r is TaskResponse & { task: Task } {
+  return !!r.task && !r.board?.archivedAt;
 }
 
 /**
@@ -908,8 +950,9 @@ export async function jumpToKey(workspaceId: string, input: string, opts: { orig
   }
   try {
     const r = await boardsApi.tasks.byKey(j.key);
+    if (!shownByKey(r)) return false;
     applyTaskResponse(r, true);
-    if (!r.task || (opts.alive && !opts.alive())) return false;
+    if (opts.alive && !opts.alive()) return false;
     openTaskAnywhere(r.task);
     return true;
   } catch (e) {

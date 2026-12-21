@@ -7191,7 +7191,16 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await archived.filter({ hasText: 'CAL-2' }).click();
   await expect(win.getByTestId('archived-banner')).toBeVisible();
   await checkpoint(shot, 'boards-archive-task', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
-  // Restore from the banner: the task leaves the archive list; the other row restores in place.
+  // CBF-336: an archived task by its key (the /t/ link path: GET /api/t/KEY → the archive row's open)
+  // shows the same card — «в архиве» with «Восстановить» — never a spinner on a blank screen.
+  await win.getByTestId('panel-key').click();
+  await win.getByTestId('panel-key-input').fill('CAL-4');
+  await win.getByTestId('panel-key-input').press('Enter');
+  await expect(win.getByTestId('panel-key')).toHaveText('CAL-4');
+  await expect(win.getByTestId('archived-banner')).toBeVisible();
+  await expect(win.getByTestId('archived-restore')).toBeVisible();
+  await checkpoint(shot, 'boards-archive-task-by-key', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
+  // Restore CAL-4 from the banner: it leaves the archive list; the other row (CAL-2) restores in place.
   await win.getByTestId('archived-restore').click();
   await expect(win.getByTestId('archived-banner')).toHaveCount(0);
   await win.getByTestId('panel-crumb-board').click();

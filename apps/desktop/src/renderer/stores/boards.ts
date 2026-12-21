@@ -14,6 +14,7 @@ import {
   upsertChecklist,
   removeBoard,
   removeTask,
+  knowArchived,
   setBoardTasks,
   setPositions,
   setUnread,
@@ -115,6 +116,8 @@ interface BoardsState extends BoardsData {
   setBoardTasks: (boardId: string, list: readonly Task[]) => void;
   upsertTask: (t: Task) => void;
   upsertTasks: (list: readonly Task[]) => void;
+  /** An archived task opened on purpose: known, in no list (reducers knowArchived). */
+  knowArchived: (t: Task) => void;
   removeTask: (taskId: string) => void;
   setPositions: (positions: Readonly<Record<string, number>>) => void;
   setUnread: (workspaceId: string, ids: readonly string[]) => void;
@@ -172,6 +175,7 @@ export const useBoards = create<BoardsState>()((set) => ({
       for (const t of list) data = { ...data, ...upsertTask(data, t) };
       return data;
     }),
+  knowArchived: (t) => set((d) => knowArchived(d, t)),
   removeTask: (id) => set((d) => removeTask(d, id)),
   setPositions: (p) => set((d) => setPositions(d, p)),
   setUnread: (ws, ids) => set((d) => setUnread(d, ws, ids)),

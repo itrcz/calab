@@ -284,10 +284,14 @@ export function removeBoard(d: BoardsData, boardId: string): Partial<BoardsData>
 
 // ------------------------------------------------------------------ tasks
 
-/** A board's live tasks (the full list loaded page by page): its columns are rebuilt. */
+/**
+ * A board's live tasks (the full list loaded page by page): its columns are rebuilt. A known
+ * archived task of the board stays known (the list never carries it): an open card of it — a /t/
+ * link, an archive row — would else lose its task to the board's load or a resync (CBF-336).
+ */
 export function setBoardTasks(d: BoardsData, boardId: string, list: readonly Task[]): Partial<BoardsData> {
   const tasks: Record<string, Task> = {};
-  for (const [id, t] of Object.entries(d.tasks)) if (t.boardId !== boardId) tasks[id] = t;
+  for (const [id, t] of Object.entries(d.tasks)) if (t.boardId !== boardId || t.archivedAt) tasks[id] = t;
   const roomTask = { ...d.roomTask };
   const cols: Record<string, string[]> = {};
   const sorted = [...list].filter((t) => !t.archivedAt).sort(byPosition);
@@ -379,6 +383,17 @@ export function upsertTask(d: BoardsData, task: Task): Partial<BoardsData> {
     out.columns = columns;
   }
   return out;
+}
+
+/**
+ * An archived task opened on purpose (the board archive, a /t/ link, the search, a full GET): it
+ * enters the store as a known archived task — in no column, no list, no counter — so the task
+ * view can show it. upsertTask alone drops an archived task the store does not know (CBF-336:
+ * the view then waited for it forever). A known one is left to upsertTask.
+ */
+export function knowArchived(d: BoardsData, task: Task): Partial<BoardsData> {
+  if (!task.archivedAt || d.tasks[task.id]) return {};
+  return { tasks: { ...d.tasks, [task.id]: task } };
 }
 
 /** TASK_DELETE (archived / purged) or an archive answer: out of the board and its column. */

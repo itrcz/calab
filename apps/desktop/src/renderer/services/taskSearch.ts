@@ -40,7 +40,7 @@ export const PAGE = 30;
  * archive's rows, and the card shows «Задача в архиве» with «Восстановить».
  */
 export function openFoundTask(task: Task, from = '', e?: TabClickEvent): boolean {
-  if (task.archivedAt) useBoards.setState((d) => (d.tasks[task.id] ? {} : { tasks: { ...d.tasks, [task.id]: task } }));
+  useBoards.getState().knowArchived(task);
   // Ctrl/⌘: a background tab, the search stays as it is.
   if (openTaskOrTab(task, e)) return true;
   if (from) useBoardsUi.getState().openTask(task.id, from);
