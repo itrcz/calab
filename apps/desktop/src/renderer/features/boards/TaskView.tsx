@@ -276,7 +276,7 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div ref={scroller} onScroll={(e) => scrolls.set(task.id, e.currentTarget.scrollTop)} className="scrollbar-thin min-h-0 min-w-0 flex-1 overflow-y-auto" data-testid="task-scroll">
           <TaskMentionReturn taskId={task.id} roomId={room?.id ?? ''} scroller={scrollerEl} at="top" />
-          <div className="px-6 pb-10 pt-8 min-[1200px]:px-12">
+          <div className="px-6 pb-6 pt-8 min-[1200px]:px-12">
             <div className="mx-auto flex max-w-[760px] flex-col gap-5">
               <TitleEditor task={task} canEdit={canEdit} large />
               {task.parentId ? <SubtaskOfLine task={task} /> : null}
@@ -289,7 +289,7 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
               {on(BoardFeature.MILESTONES) && !task.parentId ? <TaskMilestones taskId={task.id} canEdit={canEdit} /> : null}
               {on(BoardFeature.RELATIONS) ? <Relations task={task} ids={related ?? NONE} canEdit={canEdit} /> : null}
               {room ? (
-                <Activity task={task} room={room} toEnd={toEnd} commentsOff={commentsOff} composer={composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={commentsOff} autoFocus={false} className="" /> : undefined} aside={<ActivityAside task={task} />} />
+                <Activity task={task} room={room} toEnd={toEnd} commentsOff={commentsOff} composer={composerOnTop ? <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={commentsOff} autoFocus={false} className="" flush /> : undefined} aside={<ActivityAside task={task} />} />
               ) : (
                 <div className="grid h-16 place-items-center">
                   <Spinner />
@@ -300,12 +300,12 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
           <TaskMentionReturn taskId={task.id} roomId={room?.id ?? ''} scroller={scrollerEl} at="bottom" />
         </div>
         {room && !composerOnTop ? (
-          <div className="relative shrink-0 px-6 pb-3 min-[1200px]:px-12" data-testid="task-composer-dock">
+          <div className="relative shrink-0 px-6 pb-1 min-[1200px]:px-12" data-testid="task-composer-dock">
             {/* A short fade so the text does not end on a hard edge above the composer (no backdrop-filter: docs/08). */}
             <span className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-[var(--color-bg)] to-transparent" aria-hidden />
             {task.roomId ? <JumpToLatest scroller={scroller} roomId={task.roomId} toEnd={toEnd} /> : null}
             <div className="mx-auto max-w-[760px]">
-              <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={commentsOff} autoFocus={false} className="" />
+              <CommentBox key={room.id} task={task} room={room} perms={perms} commentsOff={commentsOff} autoFocus={false} className="" flush />
             </div>
           </div>
         ) : null}

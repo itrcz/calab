@@ -1847,6 +1847,10 @@ message TaskNotice {
   // The notice's id in the recipient's notice history (ADR-0141, GET /api/me/task-notices):
   // uuidv7, time-ordered. Empty from an older server.
   string id = 10;
+  // COMMENT (CBF-331): the comment replies to a message of the recipient - a direct reply, which
+  // the inbox shows before the task's other events while it is unread. Not stored: the history
+  // derives it from the comment.
+  bool reply = 11;
 }
 
 // One entry of GET /api/me/task-notices (ADR-0141): a task notice the caller got, with the

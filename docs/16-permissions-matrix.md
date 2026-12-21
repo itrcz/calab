@@ -26,7 +26,7 @@
 
 | Действие | Бит | Сервер | Клиент |
 |---|---|---|---|
-| Исключить / забанить / разбанить / список банов / встроенная роль | `MANAGE_MEMBERS` ws (ADR-0048; не гость) + иерархия: не владельца, админа — только владелец, цель ниже моей старшей роли | `requireMembers`, `workspaces.outranks`, шлюз `WORKSPACE_BAN_*` — держателям `MANAGE_MEMBERS` | `canRemoveMember` |
+| Исключить / забанить / разбанить / список банов / отключить сотрудника и «Включить обратно» (ADR-0197) / встроенная роль | `MANAGE_MEMBERS` ws (ADR-0048; не гость) + иерархия: не владельца, админа — только владелец, цель ниже моей старшей роли | `requireMembers`, `workspaces.outranks`, шлюз `WORKSPACE_BAN_*` / `WORKSPACE_DEACTIVATION_*` — держателям `MANAGE_MEMBERS` | `canRemoveMember` |
 | Гость → участник | `MANAGE_MEMBERS` ws | `promote` | `memberActions.promote` |
 | Список бывших участников `GET …/former-members` (ADR-0097) | `MANAGE_MEMBERS` ws (не гость); бот — так же | `workspaces.listFormerMembers` | вкладка «Бывшие» |
 | Профили по id `GET …/users?ids=` (ADR-0097) | участник (и бот); только те, кто есть или был в пространстве, чужие id молча пропускаются; гость — только видимых ему участников, бывших — нет; ≤ 100 id | `workspaces.listUsers` | резолв неизвестных авторов |

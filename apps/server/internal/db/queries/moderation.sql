@@ -32,31 +32,59 @@ SELECT EXISTS (
     WHERE i.code = $1 AND w.suspended_at IS NOT NULL
 )::boolean;
 
--- name: IsBanned :one
--- Whether a user (or, if given, their address) is banned from a workspace.
-SELECT EXISTS (
-    SELECT 1 FROM workspace_bans b
-    WHERE b.workspace_id = sqlc.arg('workspace_id')
-      AND (b.user_id = sqlc.arg('user_id')
-           OR (sqlc.narg('email')::citext IS NOT NULL AND b.email = sqlc.narg('email')::citext))
-)::boolean;
+-- name: BlockKind :one
+-- How a user (or, if given, their address) is kept out of a workspace: 'ban' or 'deactivated'
+-- (ADR-0197); no row = not kept out. A ban wins over a disabled access of another row.
+SELECT b.kind FROM workspace_bans b
+WHERE b.workspace_id = sqlc.arg('workspace_id')
+  AND (b.user_id = sqlc.arg('user_id')
+       OR (sqlc.narg('email')::citext IS NOT NULL AND b.email = sqlc.narg('email')::citext))
+ORDER BY (b.kind = 'ban') DESC
+LIMIT 1;
+
+-- name: GetBlock :one
+-- The ban or disabled access of one account in a workspace, locked for the change.
+SELECT * FROM workspace_bans WHERE workspace_id = $1 AND user_id = $2 FOR UPDATE;
 
 -- name: CreateBan :one
-INSERT INTO workspace_bans (workspace_id, user_id, email, reason, banned_by)
-VALUES ($1, $2, $3, $4, $5)
+-- A ban replaces a disabled access of the same account (ADR-0197).
+INSERT INTO workspace_bans (workspace_id, user_id, email, reason, banned_by, kind)
+VALUES ($1, $2, $3, $4, $5, 'ban')
 ON CONFLICT (workspace_id, user_id) DO UPDATE
-SET email = EXCLUDED.email, reason = EXCLUDED.reason, banned_by = EXCLUDED.banned_by, created_at = now()
+SET email = EXCLUDED.email, reason = EXCLUDED.reason, banned_by = EXCLUDED.banned_by, created_at = now(), kind = 'ban'
 RETURNING *;
 
 -- name: DeleteBan :execrows
-DELETE FROM workspace_bans WHERE workspace_id = $1 AND user_id = $2;
+DELETE FROM workspace_bans WHERE workspace_id = $1 AND user_id = $2 AND kind = 'ban';
 
 -- name: ListBans :many
 SELECT sqlc.embed(b), sqlc.embed(u)
 FROM workspace_bans b
 JOIN users u ON u.id = b.user_id
-WHERE b.workspace_id = $1
+WHERE b.workspace_id = $1 AND b.kind = 'ban'
 ORDER BY b.created_at DESC, b.user_id;
+
+-- name: CreateDeactivation :one
+-- Disables the access of an account (ADR-0197); the caller has checked there is no row (GetBlock).
+INSERT INTO workspace_bans (workspace_id, user_id, email, reason, banned_by, kind)
+VALUES ($1, $2, $3, '', $4, 'deactivated')
+RETURNING *;
+
+-- name: DeleteDeactivation :execrows
+DELETE FROM workspace_bans WHERE workspace_id = $1 AND user_id = $2 AND kind = 'deactivated';
+
+-- name: ListDeactivations :many
+SELECT sqlc.embed(b), sqlc.embed(u)
+FROM workspace_bans b
+JOIN users u ON u.id = b.user_id
+WHERE b.workspace_id = $1 AND b.kind = 'deactivated'
+ORDER BY b.created_at DESC, b.user_id;
+
+-- name: MarkFormerDeactivated :exec
+-- A former member who is disabled later keeps the row with the new reason (ADR-0197): the list
+-- of former members says «отключён».
+UPDATE workspace_former_members SET reason = 'deactivated', removed_by = sqlc.narg('removed_by')
+WHERE workspace_id = sqlc.arg('workspace_id') AND user_id = sqlc.arg('user_id');
 
 -- name: DeletePendingEmailInvitesFor :exec
 -- Revokes the pending email invitations of an address in a workspace (their links go with them).

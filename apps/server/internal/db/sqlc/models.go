@@ -2742,6 +2742,7 @@ type WorkspaceBan struct {
 	Reason      string
 	BannedBy    *uuid.UUID
 	CreatedAt   time.Time
+	Kind        string
 }
 
 type WorkspaceDirectory struct {

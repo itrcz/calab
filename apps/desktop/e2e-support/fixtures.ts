@@ -52,6 +52,7 @@ import {
   type PlanLimits,
   type PlanLogEntry,
   type WorkspaceBan,
+  type WorkspaceDeactivation,
   type Presence,
   type Role,
   type Room,
@@ -502,6 +503,8 @@ export interface MockState {
   uploadLimits: Map<string, { burst?: number; perHour?: number; maxFileMb?: number }>;
   /** workspaceId → bans, newest first (docs/09 #32). */
   bans: Map<string, WorkspaceBan[]>;
+  /** workspaceId → disabled accesses of dismissed employees, newest first (ADR-0197). */
+  deactivated: Map<string, WorkspaceDeactivation[]>;
   /** workspaceId → former members, newest first (ADR-0097); served by …/former-members and …/users?ids=. */
   formerMembers: Map<string, MockFormer[]>;
   /** workspaceId → the recording journal (ADR-0181 §6.6), newest first; GET …/recording-log. */
@@ -927,6 +930,7 @@ export function buildState(scenario: Scenario): MockState {
     suspendedBy: new Map(),
     uploadLimits: new Map(),
     bans: new Map(),
+    deactivated: new Map(),
     formerMembers: new Map(),
     crrLog: new Map(),
     roles: new Map(),

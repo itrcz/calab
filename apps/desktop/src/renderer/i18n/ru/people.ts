@@ -15,6 +15,7 @@ export const ruPeople = {
   'people.you': 'вы',
   'people.empty': 'Здесь пока никого',
   'people.openProfile': 'Открыть профиль {name}',
+  'people.openProfileHint': 'открыть профиль',
 
   // profile popover
   'people.profile.role': 'Роль',

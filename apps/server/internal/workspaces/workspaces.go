@@ -75,6 +75,8 @@ type Handlers struct {
 	emailGate auth.EmailGate
 	// auth: the password confirmation of the two-factor switch (ADR-0178 §9); nil refuses it.
 	auth *auth.Service
+	// bots: the bots side of disabling a member's access (ADR-0197, WithOwnedBots); nil = none.
+	bots OwnedBots
 }
 
 // Limits against abuse of the shared disk (security review H2).
@@ -129,6 +131,7 @@ func (h *Handlers) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler
 	h.emailRoutes(handle)
 	h.roleRoutes(handle)
 	h.banRoutes(handle)
+	h.deactivatedRoutes(handle)
 	h.birthdayRoutes(handle)
 	h.badgeRoutes(handle)
 	h.departmentRoutes(handle)

@@ -12,7 +12,7 @@ import { QUOTE_EVENT, takeQuote, withQuote, type QuoteRequest } from './quoteReq
 import { type MentionCandidate, applyMention, exactNames, exactRoleNames, filterCandidates, filterSpecial, fromWire, mentionQuery, toWire } from '../../lib/mentions';
 import { can } from '../../lib/permissions';
 import { systemPreview } from '../../lib/recording';
-import { autoFocusAllowed, useMobile } from '../../lib/mobile';
+import { autoFocusAllowed, focusField, useMobile } from '../../lib/mobile';
 import { MAX_ATTACHMENTS, MAX_CONTENT, editMessage, loadPresent, notifyTyping, sendMessage, type OutgoingFile } from '../../services/chat';
 import { messageById, useMessages } from '../../stores/messages';
 import { threadMessageById, useThreads } from '../../stores/threads';
@@ -92,6 +92,7 @@ export function Composer({
   addFiles,
   autoFocus = true,
   thread,
+  flush,
 }: {
   workspaceId: string;
   room: Room;
@@ -106,6 +107,8 @@ export function Composer({
    * `room:root` (threadDraftKey), apart from the room's; «Также отправить в #комната» under it.
    */
   thread?: { rootId: string } | undefined;
+  /** No side padding: the host (a task card) sets the column the field aligns to. */
+  flush?: boolean;
 }): ReactNode {
   const rootId = thread?.rootId ?? '';
   // The key of this composer's draft / reply / edit / typing: the room's, or the thread's.
@@ -274,7 +277,7 @@ export function Composer({
       return next;
     });
     setMentions((m) => new Map(m).set(d.name, d.userId));
-    ref.current?.focus();
+    focusField(ref.current);
   }, []);
   useEffect(() => {
     const onMention = (e: Event): void => {
@@ -300,7 +303,7 @@ export function Composer({
         return next.text;
       });
       setMentions((m) => new Map([...m, ...f.mentions]));
-      ref.current?.focus();
+      focusField(ref.current);
     },
     [workspaceId],
   );
@@ -328,7 +331,7 @@ export function Composer({
   useEffect(() => {
     if (!editTrack) return;
     const el = ref.current;
-    el?.focus();
+    focusField(el);
     el?.setSelectionRange(el.value.length, el.value.length);
   }, [editTrack]);
 
@@ -336,17 +339,17 @@ export function Composer({
   // (iOS would scroll to it and raise the keyboard, lib/mobile.ts). «Ответить» is the user's own
   // request to write: it focuses the field everywhere.
   useEffect(() => {
-    if (autoFocus && autoFocusAllowed()) ref.current?.focus();
+    if (autoFocus && autoFocusAllowed()) focusField(ref.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on a room change only
   }, [room.id]);
   useEffect(() => {
-    if (replyTo || (autoFocus && autoFocusAllowed())) ref.current?.focus();
+    if (replyTo || (autoFocus && autoFocusAllowed())) focusField(ref.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on a reply change only
   }, [replyTo]);
   // Staging a file (drop, paste, the paperclip, the camera) always focuses the field, on phones
   // too — like «Ответить» above, it is the user's own request to keep writing (docs/09 #149).
   useEffect(() => {
-    if (shouldFocusOnAttach(filesCount.current, files.length)) ref.current?.focus();
+    if (shouldFocusOnAttach(filesCount.current, files.length)) focusField(ref.current);
     filesCount.current = files.length;
   }, [files.length]);
 
@@ -354,7 +357,7 @@ export function Composer({
     const el = ref.current;
     if (!el) return;
     if (pendingCaret.current !== null) {
-      el.focus();
+      focusField(el);
       el.setSelectionRange(pendingCaret.current, pendingCaret.current);
       pendingCaret.current = null;
     }
@@ -386,7 +389,7 @@ export function Composer({
     const id = window.setTimeout(() => {
       const el = ref.current;
       if (!el) return;
-      el.focus();
+      focusField(el);
       el.setSelectionRange(sel.start, sel.end);
     }, 30);
     return () => window.clearTimeout(id);
@@ -466,7 +469,7 @@ export function Composer({
     if (!editMsg) setFiles([]);
     setEditorSel(null);
     // The field, now empty, takes the focus back.
-    window.setTimeout(() => ref.current?.focus(), 30);
+    window.setTimeout(() => focusField(ref.current), 30);
   };
 
   // ⌘⇧E (the editor) and the formatting keys are ComposerField's.
@@ -551,7 +554,7 @@ export function Composer({
     setCaret(next.caret);
     if (el) {
       requestAnimationFrame(() => {
-        el.focus();
+        focusField(el);
         el.setSelectionRange(next.caret, next.caret);
       });
     }
@@ -613,7 +616,7 @@ export function Composer({
   ) : null;
 
   return (
-    <div className="px-4 pb-3 pt-2 mobile:px-2 mobile:pb-2 mobile:pt-3">
+    <div className={flush ? 'pb-3 pt-2' : 'px-4 pb-3 pt-2 mobile:px-2 mobile:pb-2 mobile:pt-3'}>
       {editorSel ? (
         <ExpandedEditor
           title={editorTitle}

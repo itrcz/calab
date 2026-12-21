@@ -10810,7 +10810,11 @@ type TaskNotice struct {
 	DaysLeft int32 `protobuf:"varint,9,opt,name=days_left,json=daysLeft,proto3" json:"days_left,omitempty"`
 	// The notice's id in the recipient's notice history (ADR-0141, GET /api/me/task-notices):
 	// uuidv7, time-ordered. Empty from an older server.
-	Id            string `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
+	Id string `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
+	// COMMENT (CBF-331): the comment replies to a message of the recipient - a direct reply, which
+	// the inbox shows before the task's other events while it is unread. Not stored: the history
+	// derives it from the comment.
+	Reply         bool `protobuf:"varint,11,opt,name=reply,proto3" json:"reply,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10913,6 +10917,13 @@ func (x *TaskNotice) GetId() string {
 		return x.Id
 	}
 	return ""
+}
+
+func (x *TaskNotice) GetReply() bool {
+	if x != nil {
+		return x.Reply
+	}
+	return false
 }
 
 // One entry of GET /api/me/task-notices (ADR-0141): a task notice the caller got, with the
@@ -13730,7 +13741,7 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\btask_url\x18\x05 \x01(\tR\ataskUrl\x12\x1b\n" +
 	"\tboard_key\x18\x06 \x01(\tR\bboardKey\x12\x1d\n" +
 	"\n" +
-	"board_name\x18\a \x01(\tR\tboardName\"\xaa\x02\n" +
+	"board_name\x18\a \x01(\tR\tboardName\"\xc0\x02\n" +
 	"\n" +
 	"TaskNotice\x12-\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x19.calaba.v1.TaskNoticeKindR\x04kind\x12\x19\n" +
@@ -13745,7 +13756,8 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\x06due_on\x18\b \x01(\tR\x05dueOn\x12\x1b\n" +
 	"\tdays_left\x18\t \x01(\x05R\bdaysLeft\x12\x0e\n" +
 	"\x02id\x18\n" +
-	" \x01(\tR\x02id\"\xac\x03\n" +
+	" \x01(\tR\x02id\x12\x14\n" +
+	"\x05reply\x18\v \x01(\bR\x05reply\"\xac\x03\n" +
 	"\x0fTaskNoticeEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12\x19\n" +

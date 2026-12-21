@@ -17,6 +17,7 @@ export const dePeople: DictShape<typeof ruPeople> = {
   'people.you': 'Sie',
   'people.empty': 'Noch niemand hier',
   'people.openProfile': 'Öffnen Sie das Profil von {name}.',
+  'people.openProfileHint': 'Profil öffnen',
 
   // profile popover
   'people.profile.role': 'Rolle',

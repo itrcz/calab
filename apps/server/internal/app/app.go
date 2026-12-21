@@ -222,6 +222,7 @@ func (a *App) Run(ctx context.Context) {
 	if a.RTC != nil {
 		go a.RTC.RunReconcile(ctx, 30*time.Second)
 		go a.RTC.RunIdentityEnforcement(ctx)
+		go a.RTC.RunMuteChecks(ctx)
 	}
 	go a.Mail.Run(ctx) // returns at once without mail
 	go a.Recording.Run(ctx)
@@ -340,6 +341,7 @@ func New(d Deps) *App {
 			PublicURL: d.Config.LiveKitURL, APIKey: d.Config.LiveKitAPIKey, Secret: d.Config.LiveKitAPISecret,
 			MaxParticipants: d.Config.LiveKitMaxParticipants, LostGrace: d.Config.VoiceLostGrace,
 			IdentityTransientGrace: d.Config.IdentityTransientGrace,
+			MuteCheckDelay:         d.Config.VoiceMuteCheckDelay,
 		}, d.DB, d.Redis, lk, base)
 		rtcSvc.Plans = planSvc
 		rtcSvc.CRR = crrPolicy
@@ -526,7 +528,7 @@ func New(d Deps) *App {
 		Mail: mailSvc, PublicURL: d.Config.PublicAppURL,
 		Lookup: redisx.NewRateLimiter(d.Redis, "rl:invite-lookup:", 20, 20), // 20 per minute
 		Send:   redisx.NewRateLimiter(d.Redis, "rl:invite-send:", 20, 0.5),  // 20 at once, 30 per hour
-	}).WithFiles(filesSvc).WithVoice(voice.Store{C: d.Redis}.Rooms).WithEmailGate(authSvc.EmailGate()).WithAuth(authSvc).WithCRR(crrPolicy).Routes(mux, private)
+	}).WithFiles(filesSvc).WithVoice(voice.Store{C: d.Redis}.Rooms).WithEmailGate(authSvc.EmailGate()).WithAuth(authSvc).WithCRR(crrPolicy).WithOwnedBots(botSvc).Routes(mux, private)
 	roomHandlers := rooms.NewHandlers(d.DB, pub).WithPlans(planSvc).WithCRR(crrPolicy)
 	roomHandlers.PublicURL = d.Config.PublicAppURL
 	roomHandlers.Temp = rooms.TempLimits{

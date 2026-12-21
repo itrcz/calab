@@ -12,12 +12,36 @@ import (
 	"github.com/google/uuid"
 )
 
+const blockKind = `-- name: BlockKind :one
+SELECT b.kind FROM workspace_bans b
+WHERE b.workspace_id = $1
+  AND (b.user_id = $2
+       OR ($3::citext IS NOT NULL AND b.email = $3::citext))
+ORDER BY (b.kind = 'ban') DESC
+LIMIT 1
+`
+
+type BlockKindParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+	Email       *string
+}
+
+// How a user (or, if given, their address) is kept out of a workspace: 'ban' or 'deactivated'
+// (ADR-0197); no row = not kept out. A ban wins over a disabled access of another row.
+func (q *Queries) BlockKind(ctx context.Context, arg BlockKindParams) (string, error) {
+	row := q.db.QueryRow(ctx, blockKind, arg.WorkspaceID, arg.UserID, arg.Email)
+	var kind string
+	err := row.Scan(&kind)
+	return kind, err
+}
+
 const createBan = `-- name: CreateBan :one
-INSERT INTO workspace_bans (workspace_id, user_id, email, reason, banned_by)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO workspace_bans (workspace_id, user_id, email, reason, banned_by, kind)
+VALUES ($1, $2, $3, $4, $5, 'ban')
 ON CONFLICT (workspace_id, user_id) DO UPDATE
-SET email = EXCLUDED.email, reason = EXCLUDED.reason, banned_by = EXCLUDED.banned_by, created_at = now()
-RETURNING workspace_id, user_id, email, reason, banned_by, created_at
+SET email = EXCLUDED.email, reason = EXCLUDED.reason, banned_by = EXCLUDED.banned_by, created_at = now(), kind = 'ban'
+RETURNING workspace_id, user_id, email, reason, banned_by, created_at, kind
 `
 
 type CreateBanParams struct {
@@ -28,6 +52,7 @@ type CreateBanParams struct {
 	BannedBy    *uuid.UUID
 }
 
+// A ban replaces a disabled access of the same account (ADR-0197).
 func (q *Queries) CreateBan(ctx context.Context, arg CreateBanParams) (WorkspaceBan, error) {
 	row := q.db.QueryRow(ctx, createBan,
 		arg.WorkspaceID,
@@ -44,12 +69,47 @@ func (q *Queries) CreateBan(ctx context.Context, arg CreateBanParams) (Workspace
 		&i.Reason,
 		&i.BannedBy,
 		&i.CreatedAt,
+		&i.Kind,
+	)
+	return i, err
+}
+
+const createDeactivation = `-- name: CreateDeactivation :one
+INSERT INTO workspace_bans (workspace_id, user_id, email, reason, banned_by, kind)
+VALUES ($1, $2, $3, '', $4, 'deactivated')
+RETURNING workspace_id, user_id, email, reason, banned_by, created_at, kind
+`
+
+type CreateDeactivationParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+	Email       *string
+	BannedBy    *uuid.UUID
+}
+
+// Disables the access of an account (ADR-0197); the caller has checked there is no row (GetBlock).
+func (q *Queries) CreateDeactivation(ctx context.Context, arg CreateDeactivationParams) (WorkspaceBan, error) {
+	row := q.db.QueryRow(ctx, createDeactivation,
+		arg.WorkspaceID,
+		arg.UserID,
+		arg.Email,
+		arg.BannedBy,
+	)
+	var i WorkspaceBan
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Email,
+		&i.Reason,
+		&i.BannedBy,
+		&i.CreatedAt,
+		&i.Kind,
 	)
 	return i, err
 }
 
 const deleteBan = `-- name: DeleteBan :execrows
-DELETE FROM workspace_bans WHERE workspace_id = $1 AND user_id = $2
+DELETE FROM workspace_bans WHERE workspace_id = $1 AND user_id = $2 AND kind = 'ban'
 `
 
 type DeleteBanParams struct {
@@ -59,6 +119,23 @@ type DeleteBanParams struct {
 
 func (q *Queries) DeleteBan(ctx context.Context, arg DeleteBanParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteBan, arg.WorkspaceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteDeactivation = `-- name: DeleteDeactivation :execrows
+DELETE FROM workspace_bans WHERE workspace_id = $1 AND user_id = $2 AND kind = 'deactivated'
+`
+
+type DeleteDeactivationParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+}
+
+func (q *Queries) DeleteDeactivation(ctx context.Context, arg DeleteDeactivationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteDeactivation, arg.WorkspaceID, arg.UserID)
 	if err != nil {
 		return 0, err
 	}
@@ -80,6 +157,31 @@ type DeletePendingEmailInvitesForParams struct {
 func (q *Queries) DeletePendingEmailInvitesFor(ctx context.Context, arg DeletePendingEmailInvitesForParams) error {
 	_, err := q.db.Exec(ctx, deletePendingEmailInvitesFor, arg.WorkspaceID, arg.Email)
 	return err
+}
+
+const getBlock = `-- name: GetBlock :one
+SELECT workspace_id, user_id, email, reason, banned_by, created_at, kind FROM workspace_bans WHERE workspace_id = $1 AND user_id = $2 FOR UPDATE
+`
+
+type GetBlockParams struct {
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+}
+
+// The ban or disabled access of one account in a workspace, locked for the change.
+func (q *Queries) GetBlock(ctx context.Context, arg GetBlockParams) (WorkspaceBan, error) {
+	row := q.db.QueryRow(ctx, getBlock, arg.WorkspaceID, arg.UserID)
+	var i WorkspaceBan
+	err := row.Scan(
+		&i.WorkspaceID,
+		&i.UserID,
+		&i.Email,
+		&i.Reason,
+		&i.BannedBy,
+		&i.CreatedAt,
+		&i.Kind,
+	)
+	return i, err
 }
 
 const insertAdminLog = `-- name: InsertAdminLog :exec
@@ -120,34 +222,11 @@ func (q *Queries) InviteWorkspaceSuspended(ctx context.Context, code string) (bo
 	return column_1, err
 }
 
-const isBanned = `-- name: IsBanned :one
-SELECT EXISTS (
-    SELECT 1 FROM workspace_bans b
-    WHERE b.workspace_id = $1
-      AND (b.user_id = $2
-           OR ($3::citext IS NOT NULL AND b.email = $3::citext))
-)::boolean
-`
-
-type IsBannedParams struct {
-	WorkspaceID uuid.UUID
-	UserID      uuid.UUID
-	Email       *string
-}
-
-// Whether a user (or, if given, their address) is banned from a workspace.
-func (q *Queries) IsBanned(ctx context.Context, arg IsBannedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isBanned, arg.WorkspaceID, arg.UserID, arg.Email)
-	var column_1 bool
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const listBans = `-- name: ListBans :many
-SELECT b.workspace_id, b.user_id, b.email, b.reason, b.banned_by, b.created_at, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at, u.board_sidebar_hidden, u.board_sidebar_counted, u.board_sidebar_order
+SELECT b.workspace_id, b.user_id, b.email, b.reason, b.banned_by, b.created_at, b.kind, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at, u.board_sidebar_hidden, u.board_sidebar_counted, u.board_sidebar_order
 FROM workspace_bans b
 JOIN users u ON u.id = b.user_id
-WHERE b.workspace_id = $1
+WHERE b.workspace_id = $1 AND b.kind = 'ban'
 ORDER BY b.created_at DESC, b.user_id
 `
 
@@ -172,6 +251,7 @@ func (q *Queries) ListBans(ctx context.Context, workspaceID uuid.UUID) ([]ListBa
 			&i.WorkspaceBan.Reason,
 			&i.WorkspaceBan.BannedBy,
 			&i.WorkspaceBan.CreatedAt,
+			&i.WorkspaceBan.Kind,
 			&i.User.ID,
 			&i.User.Email,
 			&i.User.PasswordHash,
@@ -224,6 +304,108 @@ func (q *Queries) ListBans(ctx context.Context, workspaceID uuid.UUID) ([]ListBa
 		return nil, err
 	}
 	return items, nil
+}
+
+const listDeactivations = `-- name: ListDeactivations :many
+SELECT b.workspace_id, b.user_id, b.email, b.reason, b.banned_by, b.created_at, b.kind, u.id, u.email, u.password_hash, u.display_name, u.avatar_file_id, u.status_text, u.settings, u.created_at, u.disabled_at, u.status_emoji, u.status_expires_at, u.is_guest, u.guest_expires_at, u.timezone, u.email_verified_at, u.pending_email, u.locale, u.presence_status, u.presence_until, u.is_bot, u.birthday_day, u.birthday_month, u.birthday_year, u.birthday_hidden, u.event_reminders, u.event_reminders_dnd, u.storage_quota_bytes, u.work_start_min, u.work_end_min, u.work_days, u.hide_message_text_in_notifications, u.username, u.phone, u.task_notify_off, u.task_notify_bots, u.calendar_zones, u.deleted_at, u.voice_muted, u.voice_deafened, u.voice_mute_at, u.board_sidebar_hidden, u.board_sidebar_counted, u.board_sidebar_order
+FROM workspace_bans b
+JOIN users u ON u.id = b.user_id
+WHERE b.workspace_id = $1 AND b.kind = 'deactivated'
+ORDER BY b.created_at DESC, b.user_id
+`
+
+type ListDeactivationsRow struct {
+	WorkspaceBan WorkspaceBan
+	User         User
+}
+
+func (q *Queries) ListDeactivations(ctx context.Context, workspaceID uuid.UUID) ([]ListDeactivationsRow, error) {
+	rows, err := q.db.Query(ctx, listDeactivations, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDeactivationsRow{}
+	for rows.Next() {
+		var i ListDeactivationsRow
+		if err := rows.Scan(
+			&i.WorkspaceBan.WorkspaceID,
+			&i.WorkspaceBan.UserID,
+			&i.WorkspaceBan.Email,
+			&i.WorkspaceBan.Reason,
+			&i.WorkspaceBan.BannedBy,
+			&i.WorkspaceBan.CreatedAt,
+			&i.WorkspaceBan.Kind,
+			&i.User.ID,
+			&i.User.Email,
+			&i.User.PasswordHash,
+			&i.User.DisplayName,
+			&i.User.AvatarFileID,
+			&i.User.StatusText,
+			&i.User.Settings,
+			&i.User.CreatedAt,
+			&i.User.DisabledAt,
+			&i.User.StatusEmoji,
+			&i.User.StatusExpiresAt,
+			&i.User.IsGuest,
+			&i.User.GuestExpiresAt,
+			&i.User.Timezone,
+			&i.User.EmailVerifiedAt,
+			&i.User.PendingEmail,
+			&i.User.Locale,
+			&i.User.PresenceStatus,
+			&i.User.PresenceUntil,
+			&i.User.IsBot,
+			&i.User.BirthdayDay,
+			&i.User.BirthdayMonth,
+			&i.User.BirthdayYear,
+			&i.User.BirthdayHidden,
+			&i.User.EventReminders,
+			&i.User.EventRemindersDnd,
+			&i.User.StorageQuotaBytes,
+			&i.User.WorkStartMin,
+			&i.User.WorkEndMin,
+			&i.User.WorkDays,
+			&i.User.HideMessageTextInNotifications,
+			&i.User.Username,
+			&i.User.Phone,
+			&i.User.TaskNotifyOff,
+			&i.User.TaskNotifyBots,
+			&i.User.CalendarZones,
+			&i.User.DeletedAt,
+			&i.User.VoiceMuted,
+			&i.User.VoiceDeafened,
+			&i.User.VoiceMuteAt,
+			&i.User.BoardSidebarHidden,
+			&i.User.BoardSidebarCounted,
+			&i.User.BoardSidebarOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markFormerDeactivated = `-- name: MarkFormerDeactivated :exec
+UPDATE workspace_former_members SET reason = 'deactivated', removed_by = $1
+WHERE workspace_id = $2 AND user_id = $3
+`
+
+type MarkFormerDeactivatedParams struct {
+	RemovedBy   *uuid.UUID
+	WorkspaceID uuid.UUID
+	UserID      uuid.UUID
+}
+
+// A former member who is disabled later keeps the row with the new reason (ADR-0197): the list
+// of former members says «отключён».
+func (q *Queries) MarkFormerDeactivated(ctx context.Context, arg MarkFormerDeactivatedParams) error {
+	_, err := q.db.Exec(ctx, markFormerDeactivated, arg.RemovedBy, arg.WorkspaceID, arg.UserID)
+	return err
 }
 
 const messageWorkspaceSuspended = `-- name: MessageWorkspaceSuspended :one

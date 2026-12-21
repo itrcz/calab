@@ -47,5 +47,11 @@ export function suspensionChange(current: boolean, next: boolean, reason: string
 /** react-query key of a workspace's bans; WORKSPACE_BAN_ADD / _REMOVE invalidate it (services/dispatch). */
 export const bansKey = (workspaceId: string) => ['bans', workspaceId] as const;
 
+/** react-query key of the former members list (ADR-0097 §3); a disabled access changes its reasons. */
+export const formerMembersKey = (workspaceId: string) => ['former-members', workspaceId] as const;
+
+/** react-query key of a workspace's disabled accesses (ADR-0197); WORKSPACE_DEACTIVATION_* invalidate it. */
+export const deactivatedKey = (workspaceId: string) => ['deactivated', workspaceId] as const;
+
 /** react-query key of a workspace's reports (ADR-0154); WORKSPACE_REPORT_* invalidate it. */
 export const reportsKey = (workspaceId: string) => ['reports', workspaceId] as const;

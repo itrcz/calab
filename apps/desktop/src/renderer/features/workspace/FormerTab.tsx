@@ -1,4 +1,4 @@
-import { WorkspaceRole, type FormerMember } from '@calaba/protocol';
+import { FormerMemberReason, WorkspaceRole, type FormerMember } from '@calaba/protocol';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
@@ -12,10 +12,10 @@ import { fmt } from '../../lib/format';
 import { showFormerTasks } from '../../services/formerTasks';
 import { useUi } from '../../stores/ui';
 import { memberName } from '../../stores/workspaces';
+import { formerMembersKey } from '../../lib/moderation';
 import { formerReasonText } from '../people/former';
-import { openProfile } from '../people/actions';
+import { deactivateMember, openProfile } from '../people/actions';
 
-export const formerMembersKey = (workspaceId: string) => ['former-members', workspaceId] as const;
 
 const ROLE_KEY: Partial<Record<WorkspaceRole, MessageKey>> = {
   [WorkspaceRole.OWNER]: 'role.owner',
@@ -28,7 +28,7 @@ const ROLE_KEY: Partial<Record<WorkspaceRole, MessageKey>> = {
  * Workspace settings → «Бывшие» (ADR-0097 §3; MANAGE_MEMBERS, like «Забаненные»): who left, why,
  * when and who removed them; guests hidden unless asked for (ADR-0098 §4). «Открытых задач: N»
  * jumps to the boards with the filter «Исполнитель: бывшие участники»; «Пригласить снова» opens
- * the invite links.
+ * the invite links; «Отключить» disables the person's access (ADR-0197).
  */
 export function FormerTab({ workspaceId }: { workspaceId: string }): ReactNode {
   const [text, setText] = useState('');
@@ -111,6 +111,12 @@ const FormerRow = memo(function FormerRow({ workspaceId, m }: { workspaceId: str
         >
           {t('former.openTasks', { n: m.openTasks })}
         </button>
+      ) : null}
+      {u.reason !== FormerMemberReason.DEACTIVATED && !u.isGuest && !u.isBot ? (
+        // ADR-0197: an employee excluded earlier is disabled here, without becoming a member first.
+        <Button size="sm" variant="ghost" aria-label={t('former.deactivateFor', { name })} onClick={() => void deactivateMember(workspaceId, u.userId, name)} data-testid="former-deactivate">
+          {t('former.deactivate')}
+        </Button>
       ) : null}
       <Button size="sm" variant="secondary" aria-label={t('former.inviteFor', { name })} onClick={() => useUi.getState().openDialog({ kind: 'workspace-settings', workspaceId, tab: 'invites' })}>
         {t('former.invite')}

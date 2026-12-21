@@ -40,6 +40,40 @@ function editableFocused(): boolean {
   return a instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(a.type);
 }
 
+/** Some ancestor scrolls vertically: the field may be out of view. */
+function insideScroller(el: HTMLElement): boolean {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if (y === 'auto' || y === 'scroll') return true;
+  }
+  return false;
+}
+
+/**
+ * Focuses a text field by code (a reply, a quote, an attachment). On a phone a field pinned to the
+ * bottom of the screen is focused without scrolling: iOS otherwise scrolls the document to show it
+ * above the keyboard while the shell shrinks to the same place (installVisualViewport), and the
+ * whole screen drops by the keyboard's height and slides back. A field inside a scrolling panel (a
+ * task's comments) is still brought into view.
+ */
+export function focusField(el: HTMLElement | null | undefined): void {
+  if (!el) return;
+  if (isMobileNow() && !insideScroller(el)) el.focus({ preventScroll: true });
+  else el.focus();
+}
+
+/**
+ * The same for a tap on the empty pinned field: the browser's own focus scrolls the document too, so
+ * the tap focuses by code instead (iOS sends `mousedown` at the end of a tap, not of a long press).
+ * With text in the field the browser keeps the tap — it places the caret.
+ */
+export function focusFieldOnTap(e: { button: number; currentTarget: HTMLTextAreaElement; preventDefault: () => void }): void {
+  const el = e.currentTarget;
+  if (e.button !== 0 || el.value !== '' || document.activeElement === el || !isMobileNow() || insideScroller(el)) return;
+  e.preventDefault();
+  el.focus({ preventScroll: true });
+}
+
 /**
  * Opened from the home screen (an installed PWA / iOS «На экран Домой»): no browser toolbars, so
  * nothing below the app but the home indicator (env(safe-area-inset-bottom)).

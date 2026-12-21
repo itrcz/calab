@@ -551,7 +551,7 @@ func AcceptEmailInvites(ctx context.Context, d *db.DB, pl *plans.Service, pol *c
 			// Banned meanwhile (the ban revokes pending invitations, but an account can carry
 			// another address) or suspended: the invitation stays unused.
 			if err := moderation.CheckBan(ctx, q, ei.WorkspaceID, u.ID, u.Email); err != nil {
-				if errors.Is(err, moderation.ErrBanned) {
+				if moderation.KeptOut(err) {
 					continue
 				}
 				return err

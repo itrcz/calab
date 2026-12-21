@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { create } from '@bufbuild/protobuf';
 import { DISK_BITS, DiskItemKind, DiskPermissionEntrySchema, PermissionTargetType } from '@calaba/protocol';
 import { expect, test } from './app';
@@ -272,4 +275,38 @@ test('disk-uploads', async ({ open, win, mock, shot }) => {
   await expect(win.getByTestId('disk-upload-waiting')).toHaveText('Ждёт лимита загрузок…');
   await expect(rows.nth(1)).toContainText(/Больше лимита 1[,.]0+ МБ на файл/);
   await checkpoint(shot, 'disk-uploads');
+
+  // CBF-328: «Загрузить папку» sits under «Загрузить файлы» in the «+» menu.
+  // Re-query the first row each time: a click removes its row, a snapshot of `.all()` would go stale.
+  for (let left = await rows.count(); left > 0; left--) {
+    await rows.first().getByRole('button', { name: /^(Отмена|Закрыть)$/ }).click();
+    await expect(rows).toHaveCount(left - 1);
+  }
+  await win.getByTestId('disk-create').click();
+  await expect(win.getByTestId('disk-upload-folder')).toHaveText('Загрузить папку');
+  await checkpoint(shot, 'disk-upload-folder-menu', { keepPointer: true });
+  await win.keyboard.press('Escape');
+
+  // A chosen folder: one row «2 из 3» (its rate-limited file waits), and one that ends with an error summary.
+  const root = mkdtempSync(join(tmpdir(), 'calaba-folder-'));
+  try {
+    const waiting = join(root, 'Трудовые договоры');
+    mkdirSync(join(waiting, 'Топ-менеджеры'), { recursive: true });
+    writeFileSync(join(waiting, 'Приказ.pdf'), 'x');
+    writeFileSync(join(waiting, 'Топ-менеджеры', 'Аташов.docx'), 'x');
+    writeFileSync(join(waiting, 'Топ-менеджеры', `${MOCK_UPLOAD_RATE_LIMITED}-Допсоглашение.docx`), 'x');
+    const big = join(root, 'Выгрузки');
+    mkdirSync(big);
+    writeFileSync(join(big, 'Реестр.csv'), 'x');
+    writeFileSync(join(big, 'Архив 2025.zip'), Buffer.alloc(2 * 1024 * 1024, 1));
+    await win.getByTestId('disk-folder-input').setInputFiles(waiting);
+    await win.getByTestId('disk-folder-input').setInputFiles(big);
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0).getByTestId('disk-upload-count')).toHaveText('2 из 3');
+    await expect(rows.nth(0).getByTestId('disk-upload-waiting')).toBeVisible();
+    await expect(rows.nth(1)).toContainText(/Не загружено 1 из 2: Больше лимита/);
+    await checkpoint(shot, 'disk-uploads-folder');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

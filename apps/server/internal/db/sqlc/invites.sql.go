@@ -59,6 +59,27 @@ func (q *Queries) ConsumeInvite(ctx context.Context, code string) (WorkspaceInvi
 	return i, err
 }
 
+const countInvitesCreatedBy = `-- name: CountInvitesCreatedBy :one
+SELECT count(*)::integer FROM workspace_invites i
+WHERE i.workspace_id = $1 AND i.created_by = $2
+  AND (i.expires_at IS NULL OR i.expires_at > now())
+  AND (i.max_uses = 0 OR i.uses < i.max_uses)
+  AND NOT EXISTS (SELECT 1 FROM email_invites e WHERE e.invite_id = i.id AND e.accepted_at IS NOT NULL)
+`
+
+type CountInvitesCreatedByParams struct {
+	WorkspaceID uuid.UUID
+	CreatedBy   uuid.UUID
+}
+
+// What RevokeInvitesCreatedBy would delete now (the confirmation's preview).
+func (q *Queries) CountInvitesCreatedBy(ctx context.Context, arg CountInvitesCreatedByParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countInvitesCreatedBy, arg.WorkspaceID, arg.CreatedBy)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countWorkspaceMembers = `-- name: CountWorkspaceMembers :one
 SELECT count(*)::integer FROM workspace_members WHERE workspace_id = $1 AND role <> 'guest'
 `
@@ -214,4 +235,27 @@ SELECT pg_advisory_xact_lock(hashtext('calaba.members:' || $1::uuid::text))
 func (q *Queries) LockWorkspaceMembers(ctx context.Context, workspaceID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockWorkspaceMembers, workspaceID)
 	return err
+}
+
+const revokeInvitesCreatedBy = `-- name: RevokeInvitesCreatedBy :execrows
+DELETE FROM workspace_invites i
+WHERE i.workspace_id = $1 AND i.created_by = $2
+  AND (i.expires_at IS NULL OR i.expires_at > now())
+  AND (i.max_uses = 0 OR i.uses < i.max_uses)
+  AND NOT EXISTS (SELECT 1 FROM email_invites e WHERE e.invite_id = i.id AND e.accepted_at IS NOT NULL)
+`
+
+type RevokeInvitesCreatedByParams struct {
+	WorkspaceID uuid.UUID
+	CreatedBy   uuid.UUID
+}
+
+// ADR-0197: the still valid invite links and pending email invitations a person created in a
+// workspace go with their access (the email invitation cascades with its link).
+func (q *Queries) RevokeInvitesCreatedBy(ctx context.Context, arg RevokeInvitesCreatedByParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeInvitesCreatedBy, arg.WorkspaceID, arg.CreatedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

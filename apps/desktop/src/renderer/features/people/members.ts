@@ -87,6 +87,11 @@ export interface MenuActions {
   kick: boolean;
   /** «Забанить…» (docs/09 #32): who may be kicked may be banned, guests included. */
   ban: boolean;
+  /**
+   * «Отключить сотрудника…» (ADR-0197): who may be banned may be disabled — a person with an
+   * account (a member, or one who came back with the guest role), not a guest account or a bot.
+   */
+  deactivate: boolean;
 }
 
 export interface RoleToggle {
@@ -231,11 +236,12 @@ export function memberActions(c: MenuContext): MenuActions {
     removeGuest: removable && guest,
     kick: removable && !guest,
     ban: removable,
+    deactivate: removable && !c.target.user?.isGuest && !c.target.user?.isBot,
   };
 }
 
 export function hasAnyAction(a: MenuActions): boolean {
-  return a.volume || a.serverMute || a.disconnect || a.hideVideo || a.stopCamera || a.roles !== null || a.grantAchievement || a.moveTargets.length > 0 || a.rename || a.promote || a.removeGuest || a.kick || a.ban;
+  return a.volume || a.serverMute || a.disconnect || a.hideVideo || a.stopCamera || a.roles !== null || a.grantAchievement || a.moveTargets.length > 0 || a.rename || a.promote || a.removeGuest || a.kick || a.ban || a.deactivate;
 }
 
 /** A user's custom status as one line («🍔 на обеде»); '' = none. */

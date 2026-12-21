@@ -7,7 +7,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { IconButton, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { canWrite, folderKey } from '../../lib/disk';
-import { loadListing, loadPath, moveItems, trashItems, uploadFiles } from '../../services/disk';
+import type { DroppedItems } from '../../lib/diskTree';
+import { loadListing, loadPath, moveItems, trashItems, uploadDropped, uploadFiles } from '../../services/disk';
 import { useDisk, useDiskUploads } from '../../stores/disk';
 import { folderOf, useDiskUi } from '../../stores/diskUi';
 import { usePrefs } from '../../stores/prefs';
@@ -68,7 +69,15 @@ export function DiskScreen({ workspaceId }: { workspaceId: string }): ReactNode 
     },
     [workspaceId, folderId],
   );
-  const [dragging, dropHandlers] = useFileDrop(write && !trash, onFiles);
+  const onFolders = useCallback(
+    (dropped: DroppedItems) => {
+      const into = dropTarget.current ?? folderId;
+      dropTarget.current = null;
+      uploadDropped(workspaceId, into, dropped);
+    },
+    [workspaceId, folderId],
+  );
+  const [dragging, dropHandlers] = useFileDrop(write && !trash, onFiles, onFolders);
 
   // Mouse drags of items (6 px, as the room list): onto a folder tile or a crumb.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
@@ -128,9 +137,10 @@ export function DiskScreen({ workspaceId }: { workspaceId: string }): ReactNode 
               type="button"
               onClick={() => useDiskUi.getState().openDialog({ kind: 'usage', wsId: workspaceId })}
               className="-mr-2 ml-auto w-72 max-w-full rounded-[var(--radius-control)] px-2 py-1 text-left hover:bg-hover"
-              aria-label={t('disk.usage.title')}
               data-testid="disk-footer-meter"
             >
+              {/* The name carries the visible text (WCAG 2.5.3): a prefix, not an aria-label that replaces it. */}
+              <span className="sr-only">{t('disk.usage.title')}</span>
               <UsageMeter workspaceId={workspaceId} compact />
             </button>
           </footer>
@@ -168,11 +178,16 @@ export const UploadRow = memo(function UploadRow({ id }: { id: string }): ReactN
           <span className="truncate" title={u.name}>
             {u.name}
           </span>
-          {u.error || u.waiting ? null : <span className="shrink-0 tabular-nums text-muted">{pct}%</span>}
+          {u.error || (u.waiting && !u.count) ? null : (
+            <span className="shrink-0 tabular-nums text-muted" data-testid={u.count?.total ? 'disk-upload-count' : undefined}>
+              {u.count?.total ? t('disk.upload.count', { done: u.count.done, total: u.count.total }) : `${pct}%`}
+            </span>
+          )}
         </div>
         {u.error ? (
-          <p className="flex items-center gap-1 truncate text-caption text-danger-text" title={u.error}>
-            <CircleAlert className="size-3 shrink-0" aria-hidden />
+          // A folder's summary («Не загружено 1 из 2: …») is long: it wraps instead of being clipped without an ellipsis.
+          <p className={cx('flex gap-1 text-caption text-danger-text', u.count ? 'items-start break-words' : 'items-center truncate')} title={u.error}>
+            <CircleAlert className={cx('size-3 shrink-0', u.count && 'mt-0.5')} aria-hidden />
             {u.error}
           </p>
         ) : u.waiting ? (

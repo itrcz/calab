@@ -9,7 +9,7 @@ import { t, useLocale } from '../../i18n';
 import { describe, groupByDay, mergeHistory, type Chip, type FileSnap, type HistoryCtx, type HistoryDetail, type TaskRef } from '../../lib/boards/history';
 import { fmt } from '../../lib/format';
 import { isLatestJump, landJump, useChatView } from '../chat/chatView';
-import { historyJumpStep, historyScope } from '../chat/mentionJump';
+import { historyJumpStep, historyScope, type HistoryEntryRef } from '../chat/mentionJump';
 import { toast } from '../../stores/toasts';
 import { diffText, type DiffOp } from '../../lib/textDiff';
 import { auxOpenProps, taskPath } from '../../lib/newTab';
@@ -28,14 +28,31 @@ interface Page {
   cursor: string;
   hasMore: boolean;
   loading: boolean;
+  /** A page did not load (a jump waiting on it opens «История» without a verdict). */
+  failed: boolean;
+  /** The jump (its seq) the first page was fetched for, 0 — none: such pages may miss its entry (CBF-332). */
+  seq: number;
 }
 
-const LOADING: Page = { items: [], cursor: '', hasMore: false, loading: true };
+const LOADING: Page = { items: [], cursor: '', hasMore: false, loading: true, failed: false, seq: 0 };
 
-/** The next page appended; a failed one ends the paging (a jump waiting on it reports the entry gone). */
+/** The first page, fetched for the jump `seq` (0: none). */
+function firstPage(p: Awaited<ReturnType<typeof loadHistory>>, seq: number): Page {
+  return { items: p?.items ?? [], cursor: p?.cursor ?? '', hasMore: !!p?.hasMore, loading: false, failed: !p, seq };
+}
+
+/** The next page appended; a failed one ends the paging. */
 function appendPage(now: Page, p: Awaited<ReturnType<typeof loadHistory>>): Page {
-  return p ? { items: [...now.items, ...p.items], cursor: p.cursor, hasMore: p.hasMore, loading: false } : { ...now, hasMore: false, loading: false };
+  return p ? { ...now, items: [...now.items, ...p.items], cursor: p.cursor, hasMore: p.hasMore, loading: false } : { ...now, hasMore: false, loading: false, failed: true };
 }
+
+/** The jump pending in a task's «История» (its seq), 0 — none. */
+function pendingJump(taskId: string): number {
+  const j = useChatView.getState().jump;
+  return j?.roomId === historyScope(taskId) ? j.seq : 0;
+}
+
+const entryRef = (a: TaskActivity): HistoryEntryRef => ({ id: a.id, kind: a.kind, actorId: a.actorId, ruleId: a.ruleId, at: a.createdAt ? timestampMs(a.createdAt) : 0 });
 
 /**
  * «История» of the task panel (ADR-0091 §2): the journal as a timeline, newest first, grouped by
@@ -46,7 +63,8 @@ function appendPage(now: Page, p: Awaited<ReturnType<typeof loadHistory>>): Page
  * a message or a voice / presence event re-renders nothing here.
  *
  * A jump into its scope (historyScope: a status / assignee notice of «Упоминания», CBF-322) pages
- * to the entry, centres and highlights it like a comment's jump, or says the entry is gone.
+ * to the entry (by its id, else by the notice's kind, actor and time — CBF-332), centres and
+ * highlights it like a comment's jump; it says the entry is gone only when the journal lacks it.
  */
 export const TaskHistory = memo(function TaskHistory({ taskId, workspaceId, boardId }: { taskId: string; workspaceId: string; boardId: string }): ReactNode {
   const live = useBoards((s) => s.activity[taskId]);
@@ -55,7 +73,8 @@ export const TaskHistory = memo(function TaskHistory({ taskId, workspaceId, boar
   // The parent keys this by task: a new task starts from LOADING.
   useEffect(() => {
     let alive = true;
-    void loadHistory(taskId).then((p) => alive && setPage({ items: p?.items ?? [], cursor: p?.cursor ?? '', hasMore: !!p?.hasMore, loading: false }));
+    const seq = pendingJump(taskId);
+    void loadHistory(taskId).then((p) => alive && setPage(firstPage(p, seq)));
     return () => {
       alive = false;
     };
@@ -70,32 +89,30 @@ export const TaskHistory = memo(function TaskHistory({ taskId, workspaceId, boar
   const jump = useChatView((s) => (s.jump?.roomId === historyScope(taskId) ? s.jump : null));
   useEffect(() => {
     if (!jump || page.loading) return;
-    const step = historyJumpStep(
-      list.map((a) => a.id),
-      jump.messageId,
-      page.hasMore,
-      page.cursor,
-    );
-    if (step === 'more') {
-      // The next page, without the button's spinner; a newer run (live rows, another jump) drops this one.
+    const r = historyJumpStep(list.map(entryRef), jump.messageId, jump.hint, { hasMore: page.hasMore, cursor: page.cursor, fresh: page.seq === jump.seq, failed: page.failed });
+    if (r.step === 'more' || r.step === 'reload') {
+      // The next page (or, over pages loaded before this jump, the first one again), without the
+      // button's spinner; a newer run (live rows, another jump) drops this one.
       let alive = true;
-      void loadHistory(taskId, page.cursor).then((p) => alive && setPage((now) => appendPage(now, p)));
+      const seq = jump.seq;
+      if (r.step === 'more') void loadHistory(taskId, page.cursor).then((p) => alive && setPage((now) => appendPage(now, p)));
+      else void loadHistory(taskId).then((p) => alive && setPage(firstPage(p, seq)));
       return () => {
         alive = false;
       };
     }
     useChatView.getState().clearJump();
-    if (step === 'gone') {
-      toast.info(t('boards.hist.entryGone'));
-      return;
-    }
+    if (r.step === 'gone') toast.info(t('boards.hist.entryGone'));
+    if (r.step !== 'found') return;
+    // The entry found may be the one the notice's entry merged into (its id differs).
+    const to = { ...jump, messageId: r.id };
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        if (!isLatestJump(jump.seq)) return;
-        const el = root.current?.querySelector<HTMLElement>(`[data-activity-id="${CSS.escape(jump.messageId)}"]`);
+        if (!isLatestJump(to.seq)) return;
+        const el = root.current?.querySelector<HTMLElement>(`[data-activity-id="${CSS.escape(to.messageId)}"]`);
         if (!el) return;
         el.scrollIntoView({ block: 'center' });
-        landJump(jump);
+        landJump(to);
       }),
     );
   }, [jump, list, page, taskId]);
