@@ -2,7 +2,7 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { BoardFavoriteFolderSchema, BoardPlacementSchema, BoardProjectSchema, BoardSchema, TaskActivitySchema, TaskSchema, type Board, type Task } from '@calaba/protocol';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_DATA, appendActivity, removeTask, setBoardTasks, setFavorite, setFavoriteLayout, setHidden, setPlacements, upsertBoard, upsertTask, type BoardsData } from './reducers';
+import { EMPTY_DATA, appendActivity, knowArchived, removeTask, setBoardTasks, setFavorite, setFavoriteLayout, setHidden, setPlacements, upsertBoard, upsertTask, type BoardsData } from './reducers';
 
 const task = (id: string, statusId: string, position: number, p: MessageInitShape<typeof TaskSchema> = {}): Task =>
   create(TaskSchema, { id, boardId: 'b1', workspaceId: 'w1', statusId, position, key: `CAL-${id}`, title: id, roomId: `r-${id}`, ...p });
@@ -35,6 +35,17 @@ describe('task attachments (GET /tasks/{id} only)', () => {
 });
 
 describe('board reducers', () => {
+  it('a known archived task survives its board load / resync, in no column; a restored one returns (CBF-336)', () => {
+    const arch = task('z', 's1', 512, { archivedAt: timestampFromMs(1000) });
+    let d: BoardsData = { ...EMPTY_DATA, ...knowArchived(EMPTY_DATA, arch) };
+    d = { ...d, ...setBoardTasks(d, 'b1', [task('a', 's1', 1024)]) };
+    expect(d.tasks['z']).toBe(arch);
+    expect(d.columns['b1']).toEqual({ s1: ['a'] });
+    d = { ...d, ...setBoardTasks(d, 'b1', [task('a', 's1', 1024), task('z', 's1', 512)]) };
+    expect(d.tasks['z']?.archivedAt).toBeUndefined();
+    expect(d.columns['b1']).toEqual({ s1: ['z', 'a'] });
+  });
+
   it('builds ordered columns and the room → task map', () => {
     const d = loaded();
     expect(d.columns['b1']).toEqual({ s1: ['a', 'b'], s2: ['c'] });
