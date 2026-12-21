@@ -1,5 +1,6 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
-import { ApprovalGate, ApproverState, TaskNoticeKind, TaskNoticeSchema, TaskPriority, BoardCategorySchema, BoardSchema, TaskChecklistItemSchema, TaskChecklistSchema, BoardStatusSchema, BoardStatusType, BoardViewSchema, DispatchEventSchema, TaskActivitySchema, TaskApprovalState, TaskApproverSchema, TaskSchema, WorkspaceSnapshotSchema, type Task } from '@calaba/protocol';
+import { ApprovalGate, ApproverState, TaskNoticeKind, TaskNoticeSchema, TaskPriority, BoardCategorySchema, BoardSchema, TaskChecklistItemSchema, TaskChecklistSchema, BoardStatusSchema, BoardStatusType, BoardViewSchema, DispatchEventSchema, TaskActivitySchema, TaskApprovalState, TaskApproverSchema, TaskSchema, TaskResponseSchema, WorkspaceSnapshotSchema, type Task, type TaskResponse } from '@calaba/protocol';
+import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // services/boards.ts on the gateway events (ADR-0042 §4), with the stores it writes.
@@ -15,9 +16,15 @@ vi.mock('../platform', () => ({ platform: { kind: 'web', app: { log: () => undef
 vi.mock('../stores/toasts', () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.fn(), fail: vi.fn() }, useToasts: { getState: () => ({ push: vi.fn() }) } }));
 const update = vi.fn<(...a: unknown[]) => Promise<unknown>>();
 const search = vi.fn<(...a: unknown[]) => Promise<unknown>>();
-vi.mock('./boardsApi', () => ({ boardsApi: { tasks: { update: (...a: unknown[]) => update(...a), search: (...a: unknown[]) => search(...a) } } }));
+const getTask = vi.fn<(...a: unknown[]) => Promise<unknown>>();
+const byKey = vi.fn<(...a: unknown[]) => Promise<unknown>>();
+vi.mock('./boardsApi', () => ({
+  boardsApi: {
+    tasks: { update: (...a: unknown[]) => update(...a), search: (...a: unknown[]) => search(...a), get: (...a: unknown[]) => getTask(...a), byKey: (...a: unknown[]) => byKey(...a), markRead: () => Promise.resolve() },
+  },
+}));
 
-const { openTaskAnywhere, duplicateStatusId, applyBoardEvent, moveTask, updateTask, bulkUpdate, gateText, applySnapshotBoards, noticeText, duplicateAfterId, searchAllTasks, ALL_TASKS_LIMIT } = await import('./boards');
+const { openTaskAnywhere, openBoardLink, jumpToKey, loadTask, duplicateStatusId, applyBoardEvent, moveTask, updateTask, bulkUpdate, gateText, applySnapshotBoards, noticeText, duplicateAfterId, searchAllTasks, ALL_TASKS_LIMIT } = await import('./boards');
 const { t } = await import('../i18n');
 const { memberName } = await import('../stores/workspaces');
 const { useBoards, workspaceBoards } = await import('../stores/boards');
@@ -25,6 +32,7 @@ const { useBoardsUi, MY_TASKS } = await import('../stores/boardsUi');
 const { toast } = await import('../stores/toasts');
 const { useMailUi } = await import('../stores/mailUi');
 const { useUi } = await import('../stores/ui');
+const { useSession } = await import('../stores/session');
 const { ApiError } = await import('../lib/api/client');
 
 const task = (id: string, statusId: string, position: number, p: MessageInitShape<typeof TaskSchema> = {}): Task =>
@@ -321,5 +329,80 @@ describe('openTaskAnywhere from the mail (#104)', () => {
     openTaskAnywhere({ id: 't2', workspaceId: 'w2', boardId: 'b9' });
     expect(useMailUi.getState().active).toBe(false);
     expect(useBoardsUi.getState().taskId).toBe('t2');
+  });
+});
+
+describe('a task by its key or link, archived included (CBF-336)', () => {
+  const archived = (): Task => task('a1', 'todo', 1, { key: 'CAL-7', archivedAt: timestampFromMs(1000) });
+  const answer = (tk: Task | undefined, board: MessageInitShape<typeof BoardSchema> = {}): TaskResponse =>
+    create(TaskResponseSchema, { ...(tk ? { task: tk } : {}), board: { id: 'b1', workspaceId: 'w1', ...board } });
+  beforeEach(() => {
+    useBoards.getState().reset();
+    useUi.setState({ activeWorkspaceId: 'w1' });
+    useBoardsUi.setState({ active: false, taskId: null, focused: null });
+    useSession.setState({ ready: true });
+    getTask.mockReset();
+    byKey.mockReset();
+    vi.mocked(toast.error).mockClear();
+    vi.mocked(toast.fail).mockClear();
+  });
+
+  it('root cause: an archived task unknown to the store was dropped by the full answer — the view waited for it forever', async () => {
+    getTask.mockResolvedValue(answer(archived()));
+    useBoardsUi.setState({ taskId: 'a1' });
+    await loadTask('a1');
+    expect(useBoards.getState().tasks.a1?.archivedAt).toBeDefined();
+    // In no column: the board's lists never show it.
+    expect(Object.values(useBoards.getState().columns.b1 ?? {}).flat()).not.toContain('a1');
+    expect(useBoardsUi.getState().taskId).toBe('a1');
+  });
+
+  it('a /t/ link to an archived task opens it as a board archive row does: known, focused, open', async () => {
+    byKey.mockResolvedValue(answer(archived()));
+    getTask.mockResolvedValue(answer(archived()));
+    openBoardLink('task', 'CAL-7');
+    await vi.waitFor(() => expect(useBoardsUi.getState().taskId).toBe('a1'));
+    expect(useBoards.getState().tasks.a1?.archivedAt).toBeDefined();
+    expect(useBoardsUi.getState().focused).toBe('a1');
+    expect(useBoardsUi.getState().active).toBe(true);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('an unknown key: «не найдено», no task view left open', async () => {
+    byKey.mockRejectedValue(new ApiError('not_found', 'task not found', 404));
+    openBoardLink('task', 'CAL-404');
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(t('boards.err.notFound')));
+    expect(useBoardsUi.getState().taskId).toBeNull();
+  });
+
+  it('a task of an archived board, or an answer without a task: «не найдено», nothing opens', async () => {
+    byKey.mockResolvedValue(answer(task('l1', 'todo', 1, { key: 'CAL-8' }), { archivedAt: timestampFromMs(5) }));
+    openBoardLink('task', 'CAL-8');
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    byKey.mockResolvedValue(answer(undefined));
+    openBoardLink('task', 'CAL-9');
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
+    expect(useBoardsUi.getState().taskId).toBeNull();
+    expect(useBoards.getState().tasks.l1).toBeUndefined();
+  });
+
+  it('the breadcrumb key field (jumpToKey) opens an archived task the same way and refuses an archived board', async () => {
+    byKey.mockResolvedValue(answer(archived()));
+    getTask.mockResolvedValue(answer(archived()));
+    await expect(jumpToKey('w1', 'CAL-7')).resolves.toBe(true);
+    expect(useBoardsUi.getState().taskId).toBe('a1');
+    expect(useBoards.getState().tasks.a1?.archivedAt).toBeDefined();
+    useBoardsUi.setState({ taskId: null });
+    byKey.mockResolvedValue(answer(task('l1', 'todo', 1, { key: 'CAL-8' }), { archivedAt: timestampFromMs(5) }));
+    await expect(jumpToKey('w1', 'CAL-8')).resolves.toBe(false);
+    expect(useBoardsUi.getState().taskId).toBeNull();
+  });
+
+  it('opening by id (a link card, a mention) a task the server cannot give: the view closes with a toast', async () => {
+    getTask.mockRejectedValue(new Error('offline'));
+    openTaskAnywhere({ id: 'x1', workspaceId: 'w1', boardId: 'b1' });
+    expect(useBoardsUi.getState().taskId).toBe('x1');
+    await vi.waitFor(() => expect(useBoardsUi.getState().taskId).toBeNull());
+    expect(toast.fail).toHaveBeenCalled();
   });
 });

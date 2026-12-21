@@ -381,6 +381,17 @@ export function upsertTask(d: BoardsData, task: Task): Partial<BoardsData> {
   return out;
 }
 
+/**
+ * An archived task opened on purpose (the board archive, a /t/ link, the search, a full GET): it
+ * enters the store as a known archived task — in no column, no list, no counter — so the task
+ * view can show it. upsertTask alone drops an archived task the store does not know (CBF-336:
+ * the view then waited for it forever). A known one is left to upsertTask.
+ */
+export function knowArchived(d: BoardsData, task: Task): Partial<BoardsData> {
+  if (!task.archivedAt || d.tasks[task.id]) return {};
+  return { tasks: { ...d.tasks, [task.id]: task } };
+}
+
 /** TASK_DELETE (archived / purged) or an archive answer: out of the board and its column. */
 export function removeTask(d: BoardsData, taskId: string, archived?: Task): Partial<BoardsData> {
   const prev = d.tasks[taskId];
