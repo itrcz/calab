@@ -1,19 +1,23 @@
+import { ScreenSharePreset } from '@calaba/protocol';
 import { Activity } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import * as Popover from '../../components/radix/popover';
 import { Button, IconButton, Tip, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { log } from '../../lib/log';
+import { minFps, shareLimits } from '../../lib/media/shareModeState';
 import type { InboundVideoStats } from '../../lib/media/stats';
 import { implIsHardware, type PresenterSummary } from '../../lib/media/streamQualityWire';
 import { VerdictTracker, type InboundWindow, type Verdict } from '../../lib/media/streamVerdict';
 import { toast } from '../../stores/toasts';
 import { voice } from '../../services/voice';
+import { useRooms } from '../../stores/rooms';
 import { useSession } from '../../stores/session';
 import { useStreamQuality } from '../../stores/streamQuality';
 import { useVoice, type RemoteStream, type VoiceStats } from '../../stores/voice';
+import { useWorkspaces } from '../../stores/workspaces';
 import { popoverBox } from '../shell/menu';
-import { qualityReport, receivedLines, secondaryLine, sentLines, sfuLine, verdictLines, type PanelRole } from './streamQualityText';
+import { modeControl, qualityReport, receivedLines, secondaryLine, sentLines, sfuLine, verdictLines, type PanelRole } from './streamQualityText';
 
 /**
  * «Качество стрима» (CBF-257, ADR-0183, docs/02 «Стрим: диагностика качества»): a button in the
@@ -160,7 +164,9 @@ function useQualityView(stream: RemoteStream): View {
 
 function StreamQualityBody({ stream, titleId }: { stream: RemoteStream; titleId: string }): ReactNode {
   const view = useQualityView(stream);
-  const { title, advice } = verdictLines(view.verdict, view.role);
+  // My stream already runs in «Экономия»: the advice does not repeat «включите экономию» (CBF-338).
+  const economyOn = useVoice((s) => stream.local === true && s.myStream?.mode?.current.preset === ScreenSharePreset.ECONOMY);
+  const { title, advice } = verdictLines(view.verdict, view.role, economyOn);
   const also = secondaryLine(view.verdict);
   const tone = view.verdict.primary === 'measuring' ? 'text-muted' : view.verdict.primary === 'as_configured' ? 'text-ok' : 'text-warn';
   const copy = (): void => {
@@ -183,6 +189,7 @@ function StreamQualityBody({ stream, titleId }: { stream: RemoteStream; titleId:
       summary: view.summary,
       summaryAgeSec: view.summaryAt === null ? null : (Date.now() - view.summaryAt) / 1000,
       viewers: view.viewers,
+      mode: view.role === 'presenter' ? (useVoice.getState().myStream?.mode ?? null) : null,
     });
     // The same text in main.log: a report sent without the clipboard can still be found.
     log.info(`stream quality report\n${report}`);
@@ -219,17 +226,70 @@ function StreamQualityBody({ stream, titleId }: { stream: RemoteStream; titleId:
           title={t('sq.ownSent')}
           lines={[...sentLines(view.summary, 'presenter'), t('sq.viewers', { n: view.viewers ?? 0 }), ...(sfuLine(view.summary) ? [sfuLine(view.summary) as string] : [])]}
           testId="stream-quality-sent"
-        />
+          listTestId="stream-quality-sent-stats"
+        >
+          <OwnMode />
+        </Column>
       )}
     </div>
   );
 }
 
-function Column({ title, lines, testId }: { title: string; lines: string[]; testId: string }): ReactNode {
+/**
+ * The presenter's mode block at the top of «Вы отправляете», right under the verdict's advice
+ * (CBF-338, docs/02 «Смена режима на ходу»): the selected mode and the one action there is —
+ * «Включить экономию», «Вернуть …» or «Повторить». A leaf with its own subscriptions: the mode
+ * state changes only on a switch, the 2 s stats tick does not render it. The switch itself lives
+ * in the voice service — closing the panel does not cancel it, reopening shows where it got to.
+ */
+export function OwnMode(): ReactNode {
+  const mode = useVoice((s) => s.myStream?.mode);
+  const grantedFps = useVoice((s) => s.myStream?.grantedFps);
+  const roomId = useVoice((s) => s.roomId);
+  const wsId = useVoice((s) => s.workspaceId);
+  const roomMax = useRooms((s) => (roomId ? s.byId[roomId]?.media?.maxStreamPreset : undefined));
+  const planMax = useWorkspaces((s) => (wsId ? s.byId[wsId]?.ws.plan?.limits?.streamMaxPreset : undefined));
+  const planFps = useWorkspaces((s) => (wsId ? s.byId[wsId]?.ws.plan?.limits?.streamMaxFps : undefined));
+  if (!mode) return null;
+  const v = modeControl(mode, shareLimits(roomMax, planMax, minFps(grantedFps, planFps)));
+  const run = (): void => {
+    if (v.action?.kind === 'economy') voice.streamEconomy();
+    else if (v.action?.kind === 'restore') voice.streamRestoreMode();
+    else if (v.action?.kind === 'retry') voice.streamRetryMode();
+  };
+  return (
+    <div className="mb-2 flex flex-col gap-1" data-testid="stream-quality-mode" data-mode={mode.current.preset} data-busy={v.busy || undefined}>
+      <div className="flex items-center gap-3 mobile:flex-col mobile:items-stretch mobile:gap-2">
+        <div className="min-w-0 flex-1 text-[13px] font-medium text-fg" role="status">
+          {v.label}
+        </div>
+        {v.action ? (
+          <Button size="sm" variant="secondary" busy={v.busy} onClick={run} data-testid="stream-quality-mode-action" data-action={v.action.kind}>
+            {v.action.label}
+          </Button>
+        ) : null}
+      </div>
+      {v.error ? (
+        <div className="text-[12px] leading-[18px] text-warn" role="alert" data-testid="stream-quality-mode-error">
+          {v.error}
+        </div>
+      ) : null}
+      {v.hint ? <div className="text-[12px] leading-[18px] text-muted">{v.hint}</div> : null}
+      {v.note ? (
+        <div className="text-[12px] leading-[18px] text-muted" data-testid="stream-quality-mode-note">
+          {v.note}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Column({ title, lines, testId, listTestId, children }: { title: string; lines: string[]; testId: string; listTestId?: string; children?: ReactNode }): ReactNode {
   return (
     <section className="min-w-0" data-testid={testId}>
       <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">{title}</h3>
-      <ul className="flex flex-col text-[12px] leading-[18px] text-fg">
+      {children}
+      <ul className="flex flex-col text-[12px] leading-[18px] text-fg" data-testid={listTestId}>
         {lines.map((l, i) => (
           <li key={i} className="break-words">
             {l}
