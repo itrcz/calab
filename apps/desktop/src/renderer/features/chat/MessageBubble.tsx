@@ -558,7 +558,8 @@ function Bubble({
   // it — a ref, no render), else the message's only image; read once when the menu opens.
   const pressedImage = useRef<string | null>(null);
   const markPressedImage = useCallback((e: SyntheticEvent) => {
-    pressedImage.current = e.target instanceof Element ? (e.target.closest('[data-drag-file]')?.getAttribute('data-drag-file') ?? null) : null;
+    const el = e.target instanceof Element ? e.target.closest('[data-drag-file],[data-menu-file]') : null;
+    pressedImage.current = el?.getAttribute('data-drag-file') ?? el?.getAttribute('data-menu-file') ?? null;
   }, []);
   const [menuImageId, setMenuImageId] = useState<string | null>(null);
   // «…из фрагмента» (CBF-312 stage 2): the selection inside this message, read once as the menu
@@ -594,6 +595,8 @@ function Bubble({
     [setBarMenu, content],
   );
   const menuImage = images.find((f) => f.id === menuImageId) ?? (images.length === 1 ? images[0] : undefined);
+  // A right click on a file row (FileRow marks itself `data-menu-file`): «Скачать» saves that file.
+  const menuFile = menuImageId ? files.find((f) => f.id === menuImageId) : undefined;
   // Videos are full-bleed boxes like images; audio players and other files are rows (docs/08 «Медиа в чате»).
   const videos = files.filter((f) => !isVoice(f) && mediaKind(f) === 'video');
   const rows = files.filter((f) => isVoice(f) || mediaKind(f) !== 'video');
@@ -766,7 +769,7 @@ function Bubble({
           ) : null}
         </div>
       </ContextMenu.Trigger>
-      <MessageMenu c={c} own={own} roomId={roomId} workspaceId={workspaceId} perms={perms} image={menuImage} fragment={fragment} />
+      <MessageMenu c={c} own={own} roomId={roomId} workspaceId={workspaceId} perms={perms} image={menuImage} file={menuFile} fragment={fragment} />
     </ContextMenu.Root>
   );
 }
@@ -1212,7 +1215,7 @@ function FileRow({ f }: { f: FileMeta }): ReactNode {
   const pdf = office || filePreview(f, useUi.getState().phone.on) === 'pdf';
   const download = (): void => openAttachment(f, [f]);
   return (
-    <div className="group/file flex min-w-[min(220px,100%)] items-center gap-3 py-1">
+    <div className="group/file flex min-w-[min(220px,100%)] items-center gap-3 py-1" data-menu-file={f.id}>
       <Tip label={office ? t('disk.open') : t('chat.download')}>
         <button
           type="button"
@@ -1230,19 +1233,20 @@ function FileRow({ f }: { f: FileMeta }): ReactNode {
         </div>
         <div className="text-caption text-[color:var(--bubble-meta)]">{fmt.size(f.size)}</div>
       </div>
-      {/* A file that opens in a viewer / the editor on click: «Скачать» saves it without opening (hover on the desktop, always on the phone). */}
+      {/* A file that opens in a viewer / the editor on click: «Скачать» saves it without opening. Always drawn (CBF-342: a hover-only
+          button under a Tip, which remounts its trigger on the first pointer move, could not be hit on Windows) — quiet, with the
+          native title instead of a Tip, so nothing under the pointer changes on hover. Also in the message menu (MessageMenu `file`). */}
       {pdf ? (
-        <Tip label={t('chat.download')}>
-          <button
-            type="button"
-            onClick={() => downloadFile(f)}
-            aria-label={`${t('chat.download')} ${f.name}`}
-            className="grid size-8 shrink-0 place-items-center rounded-full text-[color:var(--bubble-meta)] hover:text-[color:var(--bubble-chip-fg)] focus-visible:opacity-100 mobile:size-11 opacity-0 group-hover/file:opacity-100 mobile:opacity-100"
-            data-testid="file-download"
-          >
-            <Download className="size-4" aria-hidden />
-          </button>
-        </Tip>
+        <button
+          type="button"
+          onClick={() => downloadFile(f)}
+          aria-label={`${t('chat.download')} ${f.name}`}
+          title={t('chat.download')}
+          className="grid size-8 shrink-0 place-items-center rounded-full text-[color:var(--bubble-meta)] hover:bg-[color-mix(in_srgb,var(--bubble-accent)_14%,transparent)] hover:text-[color:var(--bubble-chip-fg)] mobile:size-11"
+          data-testid="file-download"
+        >
+          <Download className="size-4" aria-hidden />
+        </button>
       ) : null}
     </div>
   );
