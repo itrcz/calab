@@ -106,6 +106,8 @@ type args struct {
 	Icon     string `json:"icon"`
 	Trashed  bool   `json:"trashed"`
 	Markdown string `json:"markdown"`
+	// CBF-340: create_smart_task's idempotency key
+	OperationID string `json:"operation_id"`
 }
 
 type tool struct {
@@ -164,6 +166,13 @@ var toolDefs = []tool{
 		"status":      str("status name or id; default the board's"),
 		"project":     str("project name or id; a subtask: its parent's"),
 	})), createTask},
+	// CBF-340: the app's «Создать умную задачу»; a person's OAuth connection only.
+	{def("create_smart_task", "File a task from free text as the app's smart task: Calab's AI picks my board, applies its instruction and duplicate check, keeps my text; a refusal creates nothing. A retry with the same operation_id returns the first task.", schema([]string{"workspace", "text"}, map[string]any{
+		"workspace":    str("workspace id or exact name"),
+		"text":         str("1-4000 chars"),
+		"priority":     map[string]any{"type": "string", "enum": smartPriorities, "description": "default auto: the board decides"},
+		"operation_id": str("1-128 of A-Za-z0-9._:-, new per request"),
+	})), createSmartTask},
 	{def("comment_task", "Comment on a task; files: ids from upload_attachment (all attach or nothing is posted).", schema([]string{"task"}, map[string]any{
 		"task":      taskArg,
 		"workspace": wsArg,

@@ -57,7 +57,7 @@ func TestToolListThreads(t *testing.T) {
 	}
 	h.Threads.Store(true)
 	_, out := post(t, h, &botID, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
-	if b, _ := json.Marshal(out["result"].(map[string]any)["tools"]); len(b) > 19400 {
+	if b, _ := json.Marshal(out["result"].(map[string]any)["tools"]); len(b) > 20100 { // + create_smart_task (CBF-340)
 		t.Fatalf("tools/list with threads is %d bytes", len(b))
 	}
 }
