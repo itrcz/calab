@@ -24,6 +24,23 @@ func TestParsePage(t *testing.T) {
 	}
 }
 
+// TestThreadsPage: the page of GET /api/me/threads and GET /api/rooms/{id}/threads (CBF-337).
+func TestThreadsPage(t *testing.T) {
+	id := uuid.New()
+	lim, before, err := threadsPage(httptest.NewRequest("GET", "/?before="+id.String()+"&limit=50", nil)) //nolint:noctx // test
+	if err != nil || before == nil || *before != id || lim != 50 {
+		t.Fatalf("%d %v %v", lim, before, err)
+	}
+	if lim, before, err := threadsPage(httptest.NewRequest("GET", "/", nil)); err != nil || lim != threadsListDefault || before != nil { //nolint:noctx // test
+		t.Fatalf("defaults: %d %v %v", lim, before, err)
+	}
+	for _, q := range []string{"limit=0", "limit=51", "limit=x", "before=nope"} {
+		if _, _, err := threadsPage(httptest.NewRequest("GET", "/?"+q, nil)); err == nil { //nolint:noctx // test
+			t.Errorf("%s accepted", q)
+		}
+	}
+}
+
 func TestValidateContent(t *testing.T) {
 	if ValidateContent("hi", 0) != nil || ValidateContent("", 1) != nil || ValidateContent(strings.Repeat("я", 4000), 0) != nil {
 		t.Fatal("valid content rejected")

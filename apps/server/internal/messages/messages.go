@@ -94,6 +94,7 @@ func (h *Handlers) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler
 	mux.Handle("GET /api/me/mentions", wrap(httpx.HandlerFunc(h.listMentions)))
 	mux.Handle("POST /api/me/inbox/dismiss", wrap(httpx.HandlerFunc(h.dismissInbox)))
 	mux.Handle("PUT /api/messages/{id}/embeds-hidden", wrap(httpx.HandlerFunc(h.setEmbedsHidden)))
+	mux.Handle("GET /api/rooms/{id}/threads", wrap(httpx.HandlerFunc(h.listRoomThreads)))
 	mux.Handle("GET /api/rooms/{id}/threads/{rootId}", wrap(httpx.HandlerFunc(h.getThread)))
 	mux.Handle("PUT /api/rooms/{id}/threads/{rootId}/read", wrap(httpx.HandlerFunc(h.readThread)))
 	mux.Handle("PUT /api/rooms/{id}/threads/{rootId}/subscription", wrap(httpx.HandlerFunc(h.subscribeThread)))

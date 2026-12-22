@@ -256,6 +256,25 @@ WHERE s.user_id = sqlc.arg('user_id') AND s.subscribed AND s.room_id = ANY(sqlc.
 ORDER BY t.last_reply_id DESC
 LIMIT sqlc.arg('lim');
 
+-- name: ListRoomThreads :many
+-- GET /api/rooms/{id}/threads (CBF-337): every thread of a room whose root is live, the latest
+-- reply first; before = a last_reply_id of the previous page; since = a cleared DM's mark (only
+-- roots after it). One backward range of message_threads_room_activity_idx cut by LIMIT, bounded on
+-- both ends by row comparisons (the plan-proof shape of ListMessagesBefore); a deleted root is
+-- dropped in the scan (rare: root_deleted rows live only until their last reply goes).
+SELECT * FROM message_threads t
+WHERE (t.room_id, t.last_reply_id) < (sqlc.arg('room_id')::uuid, coalesce(sqlc.narg('before')::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+  AND (t.room_id, t.last_reply_id) > (sqlc.arg('room_id')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+  AND NOT t.root_deleted
+  AND (sqlc.narg('since')::uuid IS NULL OR t.root_id > sqlc.narg('since')::uuid)
+ORDER BY t.room_id DESC, t.last_reply_id DESC
+LIMIT sqlc.arg('lim');
+
+-- name: ListThreadSubscriptionsByRoots :many
+-- The caller's rows among the threads of a page (GET /api/rooms/{id}/threads): primary-key probes.
+SELECT * FROM thread_subscriptions
+WHERE user_id = sqlc.arg('user_id') AND root_id = ANY(sqlc.arg('root_ids')::uuid[]);
+
 -- name: CountThreadUnreadReplies :many
 -- ThreadListItem.unread_count of a page of «Треды»: for each (root, read marker) the live replies
 -- of others after the marker, at most 99 — a range of messages_thread_idx each. Equality on the

@@ -744,6 +744,9 @@ func (x *GetThreadResponse) GetState() *ThreadState {
 // GET /api/me/threads?workspace_id=<id> | ?dm=1 &before=&limit=: the threads the caller follows in
 // the scope (rooms the caller sees now), the latest reply first; limit ≤ 50, default 30; before =
 // ThreadListItem.root.thread.last_reply_id of the last item of the previous page.
+// GET /api/rooms/{id}/threads?before=&limit= (VIEW_ROOM, the room's history rules; CBF-337):
+// every thread of the room, followed or not, in the same order and pages; a deleted root's thread
+// is left out; state of a thread the caller does not follow has only room_id and root_id.
 type ListThreadsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []*ThreadListItem      `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`

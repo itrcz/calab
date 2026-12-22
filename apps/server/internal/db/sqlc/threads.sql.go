@@ -511,6 +511,61 @@ func (q *Queries) ListMessagesAnyByIDs(ctx context.Context, ids []uuid.UUID) ([]
 	return items, nil
 }
 
+const listRoomThreads = `-- name: ListRoomThreads :many
+SELECT root_id, room_id, reply_count, last_reply_id, last_reply_at, participants, root_deleted FROM message_threads t
+WHERE (t.room_id, t.last_reply_id) < ($1::uuid, coalesce($2::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
+  AND (t.room_id, t.last_reply_id) > ($1::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+  AND NOT t.root_deleted
+  AND ($3::uuid IS NULL OR t.root_id > $3::uuid)
+ORDER BY t.room_id DESC, t.last_reply_id DESC
+LIMIT $4
+`
+
+type ListRoomThreadsParams struct {
+	RoomID uuid.UUID
+	Before *uuid.UUID
+	Since  *uuid.UUID
+	Lim    int32
+}
+
+// GET /api/rooms/{id}/threads (CBF-337): every thread of a room whose root is live, the latest
+// reply first; before = a last_reply_id of the previous page; since = a cleared DM's mark (only
+// roots after it). One backward range of message_threads_room_activity_idx cut by LIMIT, bounded on
+// both ends by row comparisons (the plan-proof shape of ListMessagesBefore); a deleted root is
+// dropped in the scan (rare: root_deleted rows live only until their last reply goes).
+func (q *Queries) ListRoomThreads(ctx context.Context, arg ListRoomThreadsParams) ([]MessageThread, error) {
+	rows, err := q.db.Query(ctx, listRoomThreads,
+		arg.RoomID,
+		arg.Before,
+		arg.Since,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MessageThread{}
+	for rows.Next() {
+		var i MessageThread
+		if err := rows.Scan(
+			&i.RootID,
+			&i.RoomID,
+			&i.ReplyCount,
+			&i.LastReplyID,
+			&i.LastReplyAt,
+			&i.Participants,
+			&i.RootDeleted,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSubscribedRoots = `-- name: ListSubscribedRoots :many
 SELECT root_id FROM thread_subscriptions
 WHERE user_id = $1 AND root_id = ANY($2::uuid[]) AND subscribed
@@ -710,6 +765,45 @@ func (q *Queries) ListThreadRepliesBefore(ctx context.Context, arg ListThreadRep
 			&i.Via,
 			&i.ThreadRootID,
 			&i.ThreadBroadcast,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listThreadSubscriptionsByRoots = `-- name: ListThreadSubscriptionsByRoots :many
+SELECT user_id, root_id, room_id, subscribed, last_read_id, unread, mentioned FROM thread_subscriptions
+WHERE user_id = $1 AND root_id = ANY($2::uuid[])
+`
+
+type ListThreadSubscriptionsByRootsParams struct {
+	UserID  uuid.UUID
+	RootIds []uuid.UUID
+}
+
+// The caller's rows among the threads of a page (GET /api/rooms/{id}/threads): primary-key probes.
+func (q *Queries) ListThreadSubscriptionsByRoots(ctx context.Context, arg ListThreadSubscriptionsByRootsParams) ([]ThreadSubscription, error) {
+	rows, err := q.db.Query(ctx, listThreadSubscriptionsByRoots, arg.UserID, arg.RootIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ThreadSubscription{}
+	for rows.Next() {
+		var i ThreadSubscription
+		if err := rows.Scan(
+			&i.UserID,
+			&i.RootID,
+			&i.RoomID,
+			&i.Subscribed,
+			&i.LastReadID,
+			&i.Unread,
+			&i.Mentioned,
 		); err != nil {
 			return nil, err
 		}
