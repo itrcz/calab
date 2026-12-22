@@ -6525,7 +6525,7 @@ function seedLockedRelations(mock: MockServer, [relTitle, blockerTitle]: [string
 
 /** CAL-3's panel at its lower section: the «Комментарии» tab (the default) with the composer. */
 test('boards-task-comments', async ({ open, win, mock, shot }) => {
-  await open();
+  await open({ office: true }); // CBF-342: the office file row below needs the editor's capabilities
   const cal4 = mock.boards.taskByKey('CAL-4');
   if (cal4) seedDays(mock, cal4.task.roomId); // #87: CAL-4's comments over several days (after open(): it resets the mock)
   await mainWindow(win, mock);
@@ -6552,6 +6552,19 @@ test('boards-task-comments', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('link-preview')).toHaveCount(0);
   await plain.scrollIntoViewIfNeeded();
   await checkpoint(shot, 'boards-task-comment-link-plain', { axe: false }); // axe: the truncated assignee chips of the panel behind (label-content-name-mismatch, pre-existing on the branch base)
+  // CBF-342: a file that opens in the editor (office; the mock's xlsx stands for the docx — one code path): «Скачать» is drawn at rest, no hover needed,
+  // and the file's context menu has it too.
+  if (cal3Room) mock.injectMessage({ roomId: cal3Room.task.roomId, authorId: IDS.users.vera, content: '', attachments: [IDS.files.sheet] }); // Vera: the mock takes only the author's own uploads
+  const fileMsg = panel.locator('[data-message-id]').filter({ hasText: 'График отпусков 2026.xlsx' });
+  await expect(fileMsg.getByTestId('file-download')).toBeVisible();
+  await expect(fileMsg.getByTestId('file-download')).toHaveCSS('opacity', '1');
+  await fileMsg.scrollIntoViewIfNeeded();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-task-comment-file-rest', { axe: false }); // axe: the truncated assignee chips of the panel behind (label-content-name-mismatch, pre-existing on the branch base)
+  await fileMsg.getByText('График отпусков 2026.xlsx').click({ button: 'right' });
+  await expect(win.getByTestId('message-download-file')).toBeVisible();
+  await checkpoint(shot, 'boards-task-comment-file-menu', { axe: false }); // axe: the truncated assignee chips of the panel behind (label-content-name-mismatch, pre-existing on the branch base)
+  await win.keyboard.press('Escape');
   // CBF-177: the task's comment field formats like the chat — «Развернуть редактор» on the empty
   // field, the bar over a selection, ⇧⌘P wraps it in a spoiler.
   const composer = panel.getByTestId('task-composer');
