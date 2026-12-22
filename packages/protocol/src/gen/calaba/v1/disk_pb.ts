@@ -594,9 +594,9 @@ export const CreateDiskArchiveRequestSchema: GenMessage<CreateDiskArchiveRequest
   messageDesc(file_calaba_v1_disk, 11);
 
 /**
- * The answer: url is an anonymous GET (a path on the API origin) that streams the archive for a
- * minute after issue, so a browser or the desktop downloads it natively; the GET checks the
- * caller's rights again and answers 404 once expired.
+ * The answer: url is a GET without the access token (a path on the API origin; the ticket is the
+ * credential, one use, a minute), so a browser or the desktop downloads it natively. It checks
+ * the issuer's session and rights again and answers 404 once used or expired.
  *
  * @generated from message calaba.v1.DiskArchiveTicket
  */
