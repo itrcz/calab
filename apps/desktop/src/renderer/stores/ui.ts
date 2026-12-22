@@ -141,6 +141,21 @@ interface UiState {
   thread: OpenThread | null;
   setThread: (thread: OpenThread | null) => void;
   /**
+   * «Развернуть» of the thread panel (CBF-337): the open thread takes the room feed's place under the
+   * room header instead of the right slot; persisted on this device like the members column. The
+   * phone always shows a thread as its own screen.
+   */
+  threadExpanded: boolean;
+  setThreadExpanded: (expanded: boolean) => void;
+  /**
+   * «Все треды» of a room (CBF-337): its id while the list of every thread of that room holds the
+   * right slot (`thread ?? roomThreads ?? search ?? members`); not persisted. Opening it closes the
+   * thread; a thread opened from it covers it and closing the thread shows it again. Opening
+   * another room, «Треды» or another workspace closes it; on the phone it is the pushed screen `roomThreads`.
+   */
+  roomThreads: string | null;
+  openRoomThreads: (roomId: string | null) => void;
+  /**
    * «Треды» (ADR-0192 §8) shown in the content slot instead of the room: its scope (a workspace id,
    * or HOME for «Личные»), null = not shown; not persisted. Opening a room (a thread opens its room)
    * and switching the workspace close it. On the phone it is the pushed screen `threads`.
@@ -252,9 +267,15 @@ export const useUi = create<UiState>()(
       editPlace: null,
       thread: null,
       setThread: (thread) => set({ thread }),
+      threadExpanded: false,
+      setThreadExpanded: (threadExpanded) => set({ threadExpanded }),
+      roomThreads: null,
+      openRoomThreads: (roomThreads) => set((s) => (roomThreads === s.roomThreads ? {} : roomThreads ? { roomThreads, thread: null, membersOverlay: false } : { roomThreads })),
       threadsList: null,
       openThreadsList: (threadsList) =>
-        set((s) => (threadsList === s.threadsList ? {} : threadsList ? { threadsList, thread: null, editing: null, editPlace: null, membersOverlay: false } : { threadsList })),
+        set((s) =>
+          threadsList === s.threadsList ? {} : threadsList ? { threadsList, thread: null, roomThreads: null, editing: null, editPlace: null, membersOverlay: false } : { threadsList },
+        ),
       sidebarWidth: SIDEBAR_DEFAULT,
       setSidebarWidth: (w) => set({ sidebarWidth: Math.round(Math.max(200, Math.min(320, w))) }),
       history: emptyHistory(),
@@ -293,6 +314,7 @@ export const useUi = create<UiState>()(
           calEvent: null,
           activeWorkspaceId: id,
           threadsList: null,
+          roomThreads: null,
           };
         }),
       openRoom: (wsId, roomId) =>
@@ -317,6 +339,7 @@ export const useUi = create<UiState>()(
           // A thread belongs to its room (openThread sets it again after opening the room).
           thread: null,
           threadsList: null,
+          roomThreads: null,
           // Phone (ADR-0073 §1): the room / DM is pushed over its tab's root.
           phone: s.phone.on ? openChat(s.phone, wsId === HOME ? { kind: 'dm', room: roomId } : { kind: 'room', ws: wsId, room: roomId }) : s.phone,
           };
@@ -375,6 +398,7 @@ export const useUi = create<UiState>()(
         lastRoom: s.lastRoom,
         membersPanel: s.membersPanel,
         sidebarWidth: s.sidebarWidth,
+        threadExpanded: s.threadExpanded,
         collapsed: s.collapsed,
         hideMuted: s.hideMuted,
         calView: s.calView,

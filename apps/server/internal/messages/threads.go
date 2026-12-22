@@ -423,3 +423,62 @@ func (h *Handlers) getThread(w http.ResponseWriter, r *http.Request) error {
 	httpx.Write(w, http.StatusOK, &v1.GetThreadResponse{Root: rootPB, Replies: replies, HasMore: more, State: state})
 	return nil
 }
+
+// listRoomThreads: GET /api/rooms/{id}/threads?before=&limit= (CBF-337) — every thread of the room,
+// followed or not, the latest reply first; limit ≤ 50 (default 30), before = the last item's
+// last_reply_id. The right is the history's (rooms.ReadAccess: VIEW_ROOM through the permission
+// resolver, an archived temporary room too) and so are its bounds: a thread whose root is deleted
+// is left out (the list shows a root's author and text), and in a DM only roots after the caller's
+// «Удалить чат» mark are listed. A task or notes room has no threads: 404, as a thread there.
+func (h *Handlers) listRoomThreads(w http.ResponseWriter, r *http.Request) error {
+	if !h.threadsOn() {
+		return httpx.NotFound("threads")
+	}
+	roomID, err := httpx.PathUUID(r, "id", "room")
+	if err != nil {
+		return err
+	}
+	acc, err := rooms.ReadAccess(r, roomID)
+	if err != nil {
+		return err
+	}
+	if acc.Task || acc.Notes {
+		return httpx.NotFound("threads")
+	}
+	lim, before, err := threadsPage(r)
+	if err != nil {
+		return err
+	}
+	since, err := h.clearedBefore(r, acc, roomID)
+	if err != nil {
+		return err
+	}
+	ts, err := h.db.Q.ListRoomThreads(r.Context(), sqlc.ListRoomThreadsParams{RoomID: roomID, Before: before, Since: since, Lim: lim + 1})
+	if err != nil {
+		return err
+	}
+	out := &v1.ListThreadsResponse{}
+	if out.HasMore = len(ts) > int(lim); out.HasMore {
+		ts = ts[:lim]
+	}
+	me := uid(r)
+	subs := map[uuid.UUID]sqlc.ThreadSubscription{}
+	if len(ts) > 0 {
+		roots := make([]uuid.UUID, len(ts))
+		for i, t := range ts {
+			roots[i] = t.RootID
+		}
+		rows, err := h.db.Q.ListThreadSubscriptionsByRoots(r.Context(), sqlc.ListThreadSubscriptionsByRootsParams{UserID: me, RootIds: roots})
+		if err != nil {
+			return err
+		}
+		for _, s := range rows {
+			subs[s.RootID] = s
+		}
+	}
+	if out.Items, err = h.threadItems(r, me, ts, subs, true); err != nil {
+		return err
+	}
+	httpx.Write(w, http.StatusOK, out)
+	return nil
+}

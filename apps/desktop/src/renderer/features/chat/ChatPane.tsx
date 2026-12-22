@@ -31,6 +31,8 @@ import { roomLabel } from './roomLabel';
 import { useFileDrop } from './useFileDrop';
 import { closeThread } from '../../services/threads';
 import { BlockedComposer, useDmBlockedPeer } from '../dm/BlockedComposer';
+import { ThreadPanel } from './thread/ThreadPanel';
+import { useThreadExpanded } from './thread/scope';
 
 /** My rights in a room as the chat shows them (shared by the chat and its thread panel). */
 export function useRoomPerms(workspaceId: string, room: Room | undefined): PermissionBits {
@@ -41,9 +43,16 @@ export function useRoomPerms(workspaceId: string, room: Room | undefined): Permi
   return useMemo(() => restrictedPerms(roomPerms(role, me, room), planInactive), [role, me, room, planInactive]);
 }
 
-/** Staged attachments of a composer: files over the plan's limit are refused, at most 20. */
-export function useStagedFiles(workspaceId: string, canAttach: boolean): { files: OutgoingFile[]; setFiles: (f: OutgoingFile[]) => void; addFiles: (f: File[]) => void } {
-  const [files, setFiles] = useState<OutgoingFile[]>([]);
+/**
+ * Staged attachments of a composer: files over the plan's limit are refused, at most 20. `initial`:
+ * files to start with (the thread panel's, kept across «Развернуть / Свернуть», CBF-337).
+ */
+export function useStagedFiles(
+  workspaceId: string,
+  canAttach: boolean,
+  initial?: () => OutgoingFile[],
+): { files: OutgoingFile[]; setFiles: (f: OutgoingFile[]) => void; addFiles: (f: File[]) => void } {
+  const [files, setFiles] = useState<OutgoingFile[]>(initial ?? []);
   const addFiles = useCallback(
     (list: File[]) => {
       if (!canAttach) return;
@@ -62,13 +71,17 @@ export function ChatPane({ workspaceId, roomId }: { workspaceId: string; roomId:
   const columnOpen = useUi((s) => s.membersPanel);
   const overlayOpen = useUi((s) => s.membersOverlay);
   const setOverlay = useUi((s) => s.setMembersOverlay);
-  // An open thread holds the right slot (ADR-0192 §8, `thread ?? search ?? members`): the members
-  // button then shows the members in its place instead of toggling a list nobody sees.
-  const threadHere = useUi((s) => s.thread?.roomId === roomId);
+  // An open thread or «Все треды» holds the right slot (ADR-0192 §8, CBF-337: `thread ?? roomThreads
+  // ?? search ?? members`): the members button then shows the members in its place instead of
+  // toggling a list nobody sees.
+  const threadHere = useUi((s) => s.thread?.roomId === roomId || s.roomThreads === roomId);
+  // «Развернуть» (CBF-337): the open thread stands in the feed's place under this header.
+  const expanded = useThreadExpanded(roomId);
   const membersOpen = !threadHere && (wide ? columnOpen : overlayOpen);
   const toggleMembers = (): void => {
     if (threadHere) {
       closeThread();
+      useUi.getState().openRoomThreads(null);
       if (wide && !columnOpen) toggleColumn();
       if (!wide) setOverlay(true);
       return;
@@ -124,7 +137,14 @@ export function ChatPane({ workspaceId, roomId }: { workspaceId: string; roomId:
   const canAttach = can(perms, 'ATTACH_FILES');
 
   const { files, setFiles, addFiles } = useStagedFiles(workspaceId, canAttach);
-  const [dragging, dropHandlers] = useFileDrop(canAttach, addFiles);
+  // An expanded thread takes its own drops (its panel is inside this column then).
+  const [dragging, dropHandlers] = useFileDrop(canAttach && !expanded, addFiles);
+  // A jump into this room's feed (a pinned message, a search hit, a quote) while the thread covers
+  // it: the thread closes and the feed lands on the message (MessageList takes the pending jump).
+  const feedJump = useChatView((s) => expanded && s.jump?.roomId === roomId);
+  useEffect(() => {
+    if (feedJump) closeThread();
+  }, [feedJump]);
   // ADR-0154: a DM with a person I blocked shows why I cannot write instead of the composer.
   const blockedPeer = useDmBlockedPeer(roomId);
 
@@ -146,29 +166,37 @@ export function ChatPane({ workspaceId, roomId }: { workspaceId: string; roomId:
       ) : (
         <RoomHeader workspaceId={workspaceId} room={room} perms={perms} membersOpen={membersOpen} toggleMembers={toggleMembers} />
       )}
-      {searchOpen ? <SearchPanel roomId={roomId} /> : <PinnedBar workspaceId={workspaceId} roomId={roomId} />}
+      {searchOpen ? <SearchPanel roomId={roomId} /> : expanded ? null : <PinnedBar workspaceId={workspaceId} roomId={roomId} />}
 
       {isDm(room) || isNotes(room) ? null : <MeetingBanner workspaceId={workspaceId} room={room} perms={perms} />}
       {inThisVoice ? <StreamArea /> : null}
       {inThisVoice ? <StatsOverlay /> : null}
 
-      {/* The mini-player lies over the top of the feed, outside its scroller (docs/09 #57). */}
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <MessageList workspaceId={workspaceId} room={room} perms={perms} newMarker={newMarker} />
-        <MiniPlayer roomId={roomId} />
-      </div>
-      {/* Phone layout: the bottom safe-area inset when nothing is below the composer (MobileShell). */}
-      <div ref={composerRef} data-testid="composer" className="shrink-0 bg-feed mobile:pb-[var(--composer-safe,0px)]">
-        {selecting ? <SelectionBar roomId={roomId} /> : null}
-        {/* Hidden, not unmounted, during the selection: the draft and the attachments stay. */}
-        <div className={selecting ? 'hidden' : undefined}>
-          {blockedPeer ? (
-            <BlockedComposer peerId={blockedPeer} />
-          ) : (
-            <Composer workspaceId={workspaceId} room={room} perms={perms} files={files} setFiles={setFiles} addFiles={addFiles} />
-          )}
-        </div>
-      </div>
+      {expanded ? (
+        // The same thread panel in the feed's place (CBF-337): the feed and its composer are not
+        // mounted meanwhile (nothing of them decodes or re-renders); the room's draft is kept by drafts.ts.
+        <ThreadPanel workspaceId={workspaceId} variant="full" />
+      ) : (
+        <>
+          {/* The mini-player lies over the top of the feed, outside its scroller (docs/09 #57). */}
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <MessageList workspaceId={workspaceId} room={room} perms={perms} newMarker={newMarker} />
+            <MiniPlayer roomId={roomId} />
+          </div>
+          {/* Phone layout: the bottom safe-area inset when nothing is below the composer (MobileShell). */}
+          <div ref={composerRef} data-testid="composer" className="shrink-0 bg-feed mobile:pb-[var(--composer-safe,0px)]">
+            {selecting ? <SelectionBar roomId={roomId} /> : null}
+            {/* Hidden, not unmounted, during the selection: the draft and the attachments stay. */}
+            <div className={selecting ? 'hidden' : undefined}>
+              {blockedPeer ? (
+                <BlockedComposer peerId={blockedPeer} />
+              ) : (
+                <Composer workspaceId={workspaceId} room={room} perms={perms} files={files} setFiles={setFiles} addFiles={addFiles} />
+              )}
+            </div>
+          </div>
+        </>
+      )}
 
       {dragging ? (
         <div className={cx('mat-popover pointer-events-none absolute inset-3 z-[var(--z-popover)] grid place-items-center rounded-[var(--radius-panel)] border-2 border-dashed border-accent')}>

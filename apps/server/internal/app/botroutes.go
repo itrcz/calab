@@ -252,6 +252,7 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/rooms/{id}/messages",
 		"GET /api/rooms/{id}/messages/{messageId}",
 		"GET /api/rooms/{id}/messages/{messageId}/readers",  // the author only (ADR-0140)
+		"GET /api/rooms/{id}/threads",                       // every thread of the room, as its history (CBF-337)
 		"GET /api/rooms/{id}/threads/{rootId}",              // ADR-0192 §7
 		"PUT /api/rooms/{id}/threads/{rootId}/read",         // the bot's own read marker (ADR-0192 §2)
 		"PUT /api/rooms/{id}/threads/{rootId}/subscription", // the bot's own subscription

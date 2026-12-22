@@ -256,6 +256,28 @@ WHERE s.user_id = sqlc.arg('user_id') AND s.subscribed AND s.room_id = ANY(sqlc.
 ORDER BY t.last_reply_id DESC
 LIMIT sqlc.arg('lim');
 
+-- name: ListRoomThreads :many
+-- GET /api/rooms/{id}/threads (CBF-337): every thread of a room whose root is live, the latest
+-- reply first; before = a last_reply_id of the previous page; since = a cleared DM's mark (only
+-- roots after it). One backward range of the partial message_threads_room_activity_idx (live roots
+-- only) cut by LIMIT: room_id by equality and last_reply_id by a plain bound, so both index columns
+-- are index conditions. Not row comparisons: from those Postgres takes only the leading column into
+-- an index condition, and message_threads_room_idx (room_id, root_id) then looked as good, read the
+-- whole room and sorted it (PostgreSQL 17, generic plan). The bound is never NULL (coalesce), so the
+-- first page and a cursor page share the plan.
+SELECT * FROM message_threads t
+WHERE t.room_id = sqlc.arg('room_id')::uuid
+  AND t.last_reply_id < coalesce(sqlc.narg('before')::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+  AND NOT t.root_deleted
+  AND (sqlc.narg('since')::uuid IS NULL OR t.root_id > sqlc.narg('since')::uuid)
+ORDER BY t.last_reply_id DESC
+LIMIT sqlc.arg('lim');
+
+-- name: ListThreadSubscriptionsByRoots :many
+-- The caller's rows among the threads of a page (GET /api/rooms/{id}/threads): primary-key probes.
+SELECT * FROM thread_subscriptions
+WHERE user_id = sqlc.arg('user_id') AND root_id = ANY(sqlc.arg('root_ids')::uuid[]);
+
 -- name: CountThreadUnreadReplies :many
 -- ThreadListItem.unread_count of a page of «Треды»: for each (root, read marker) the live replies
 -- of others after the marker, at most 99 — a range of messages_thread_idx each. Equality on the

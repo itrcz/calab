@@ -3,9 +3,11 @@
 package messages
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -213,6 +215,67 @@ func TestThreadPageOnThreadIndex(t *testing.T) {
 			t.Fatalf("%s: not one range scan of messages_thread_idx: %+v", c.query, scans)
 		}
 		t.Logf("%-24s %.3f ms", c.query, ms)
+	}
+}
+
+// TestRoomThreadsOnActivityIndex (CBF-337): GET /api/rooms/{id}/threads on a room with ~17 000
+// threads (every live message a root, every 50th root deleted) and threads in 50 other rooms is,
+// under a generic plan, one backward range of message_threads_room_activity_idx cut by LIMIT —
+// the first page and a page after a cursor — never every thread of the room sorted; pages are in
+// last_reply_id order, without a deleted root, and meet without a gap.
+func TestRoomThreadsOnActivityIndex(t *testing.T) {
+	ctx := context.Background()
+	d := dbtest.Connect(t)
+	room, _ := seedRoom(ctx, t, d.Pool, 20000, 40)
+	for _, s := range []string{
+		`INSERT INTO message_threads (root_id, room_id, reply_count, last_reply_id, last_reply_at, participants, root_deleted)
+		 SELECT m.id, m.room_id, 1, gen_random_uuid(), now(), ARRAY[m.author_id], row_number() OVER (ORDER BY m.id) % 50 = 0
+		 FROM messages m JOIN rooms r ON r.id = m.room_id
+		 WHERE r.workspace_id = (SELECT workspace_id FROM rooms WHERE id = $1) AND m.deleted_at IS NULL`,
+		`ANALYZE message_threads`,
+	} {
+		args := []any{room}
+		if !strings.Contains(s, "$1") {
+			args = nil
+		}
+		if _, err := d.Pool.Exec(ctx, s, args...); err != nil {
+			t.Fatalf("seed: %v\n%s", err, s)
+		}
+	}
+	conn, err := d.Pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SET plan_cache_mode = force_generic_plan`); err != nil {
+		t.Fatal(err)
+	}
+	q := sqlc.New(conn)
+	first, err := q.ListRoomThreads(ctx, sqlc.ListRoomThreadsParams{RoomID: room, Lim: 31})
+	if err != nil || len(first) != 31 {
+		t.Fatalf("first page: %d %v", len(first), err)
+	}
+	cursor := first[29].LastReplyID
+	next, err := q.ListRoomThreads(ctx, sqlc.ListRoomThreadsParams{RoomID: room, Before: &cursor, Lim: 31})
+	if err != nil || len(next) != 31 || next[0].RootID != first[30].RootID {
+		t.Fatalf("next page: %d %v (want it to start at the first page's 31st)", len(next), err)
+	}
+	pages := append(slices.Clone(first[:30]), next...)
+	for i, th := range pages {
+		if th.RoomID != room || th.RootDeleted {
+			t.Fatalf("row %d: another room's or a deleted root's thread: %+v", i, th)
+		}
+		if i > 0 && bytes.Compare(pages[i-1].LastReplyID[:], th.LastReplyID[:]) <= 0 {
+			t.Fatalf("row %d: not the latest reply first", i)
+		}
+	}
+	for _, args := range []string{fmt.Sprintf("'%s', NULL, NULL, 31", room), fmt.Sprintf("'%s', '%s', NULL, 31", room, cursor)} {
+		plan, ms := explainPrepared(ctx, t, conn, preparedStatement(ctx, t, conn, "name", "ListRoomThreads"), args)
+		scans := plan.scans()
+		if len(scans) != 1 || scans[0].IndexName != "message_threads_room_activity_idx" || plan.NodeType != "Limit" {
+			t.Fatalf("ListRoomThreads(%s): not one range of message_threads_room_activity_idx under LIMIT: %s %+v", args, plan.NodeType, scans)
+		}
+		t.Logf("ListRoomThreads %-60s %.3f ms", args, ms)
 	}
 }
 

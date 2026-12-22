@@ -5557,6 +5557,25 @@ class MockImpl {
       sendMsg(c.res, 200, ListThreadsResponseSchema, { items: page, hasMore: items.length > limit });
     });
 
+    // CBF-337: every thread of a room the caller sees, followed or not, the newest last reply first;
+    // a deleted root's thread is left out; cursor and limits as /api/me/threads.
+    this.route('GET', '/api/rooms/:id/threads', (c) => {
+      const me = this.uid(c);
+      const room = this.roomOrArchivedFor(c.params[0] ?? '', me);
+      const limit = Math.min(50, Math.max(1, Number(c.url.searchParams.get('limit') ?? '30') || 30));
+      const before = c.url.searchParams.get('before') ?? '';
+      const msgs = s().messages.get(room.id) ?? [];
+      const items = this.threadRootsOf(room.id).filter((t) => (!before || t.last.id < before) && msgs.some((m) => m.id === t.rootId && !m.deleted));
+      const page = items.slice(0, limit).flatMap((t) => {
+        const root = msgs.find((m) => m.id === t.rootId);
+        if (!root) return [];
+        const state = this.threadStateOf(room, t.rootId, me);
+        const unreadCount = state.unread ? Math.min(99, this.threadReplies(room.id, t.rootId).filter((m) => m.authorId !== me && m.id > state.lastReadReplyId).length) : 0;
+        return [{ root: this.msgOut(root, me), lastReply: this.msgOut(t.last, me), state, unreadCount }];
+      });
+      sendMsg(c.res, 200, ListThreadsResponseSchema, { items: page, hasMore: items.length > limit });
+    });
+
     this.route('PUT', '/api/rooms/:id/threads/:root/read', (c) => {
       const me = this.uid(c);
       const room = this.roomOrArchivedFor(c.params[0] ?? '', me);

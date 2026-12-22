@@ -74,7 +74,13 @@ export function ThreadsList({ scope }: { scope: string }): ReactNode {
           </div>
         ) : (
           <ul className="mx-auto flex w-full max-w-3xl flex-col gap-px p-2 mobile:gap-0 mobile:p-0" data-testid="threads-items">
-            {items.map((it) => (it.root ? <ThreadRow key={it.root.id} item={it} phone={mobile} /> : null))}
+            {items.map((it) =>
+              it.root ? (
+                <li key={it.root.id}>
+                  <ThreadRow item={it} phone={mobile} />
+                </li>
+              ) : null,
+            )}
             {list.hasNextPage ? (
               <li className="flex justify-center py-2">
                 <button
@@ -94,8 +100,13 @@ export function ThreadsList({ scope }: { scope: string }): ReactNode {
   );
 }
 
-/** One followed thread. Its unread / mentioned read the live state (a primitive selector each), the rest the page. */
-const ThreadRow = memo(function ThreadRow({ item, phone }: { item: ThreadListItem; phone: boolean }): ReactNode {
+/**
+ * One thread of a list (the caller wraps it in its `<li>`). Its unread / mentioned read the live state
+ * (a primitive selector each), the rest the page. `inRoom` (CBF-337, «Все треды» of a room): the room
+ * is known, so the first line is the root's author instead of the room; the thread opens in the
+ * user's chosen place (the right slot or the feed's); `inPlace` on the phone.
+ */
+export const ThreadRow = memo(function ThreadRow({ item, phone, inRoom = false }: { item: ThreadListItem; phone: boolean; inRoom?: boolean }): ReactNode {
   useTimeFormat();
   const root = item.root as Message;
   const last = item.lastReply;
@@ -108,55 +119,58 @@ const ThreadRow = memo(function ThreadRow({ item, phone }: { item: ThreadListIte
   const where = room ? roomLabel(room) : '';
   const lastAuthor = useMemberName(wsId, last?.authorId ?? '');
   const rootAuthor = useMemberName(wsId, root.authorId);
-  const avatar = useWorkspaces((s) => (last ? s.users[last.authorId]?.avatarFileId : undefined));
+  // The face of the row: the last reply's author; in a room's list the root's (its first line).
+  const faceId = inRoom || !last ? root.authorId : last.authorId;
+  const avatar = useWorkspaces((s) => s.users[faceId]?.avatarFileId);
   const rootText = usePreviewText(wsId, root.deleted ? '' : root.content);
   const lastText = usePreviewText(wsId, last?.content ?? '');
   const me = myUserId();
-  const rootLine = root.deleted ? t('thread.deleted') : `${root.authorId === me ? t('dm.you') : rootAuthor}: ${systemPreview(root) || rootText || t('chat.attachment')}`;
+  const rootName = root.authorId === me ? t('dm.you') : rootAuthor;
+  const rootExcerpt = systemPreview(root) || rootText || t('chat.attachment');
+  const rootLine = root.deleted ? t('thread.deleted') : inRoom ? rootExcerpt : `${rootName}: ${rootExcerpt}`;
+  const title = inRoom ? rootName : where;
   const lastLine = last ? `${last.authorId === me ? t('dm.you') : lastAuthor}: ${lastText || t('chat.attachment')}` : '';
   const at = last?.createdAt ? fmt.listTime(toDate(last.createdAt)) : '';
   const count = unread ? item.unreadCount : 0;
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => openThread(root.roomId, rootId, '', { inPlace: phone })}
-        data-testid="threads-item"
-        data-unread={unread || undefined}
-        className={cx(
-          'flex w-full min-w-0 items-start gap-3 rounded-[var(--radius-card)] px-3 py-2.5 text-left transition-colors duration-[var(--motion-fast)] hover:bg-row-hover',
-          'mobile:rounded-none mobile:active:bg-hover',
-        )}
-      >
-        <Avatar userId={last?.authorId ?? root.authorId} name={lastAuthor || rootAuthor} fileId={avatar || undefined} size={phone ? 44 : 36} />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 mobile:border-b mobile:border-line mobile:pb-2.5">
-          <span className="flex h-5 min-w-0 items-center gap-2">
-            <span className={cx('min-w-0 flex-1 truncate text-list leading-5', unread ? 'font-semibold text-fg' : 'font-medium text-fg')} title={where}>
-              {where}
-            </span>
-            {at ? <span className={cx('shrink-0 text-micro tabular-nums', unread ? 'text-fg' : 'text-faint')}>{at}</span> : null}
+    <button
+      type="button"
+      onClick={() => openThread(root.roomId, rootId, '', { inPlace: phone })}
+      data-testid="threads-item"
+      data-unread={unread || undefined}
+      className={cx(
+        'flex w-full min-w-0 items-start gap-3 rounded-[var(--radius-card)] px-3 py-2.5 text-left transition-colors duration-[var(--motion-fast)] hover:bg-row-hover',
+        'mobile:rounded-none mobile:active:bg-hover',
+      )}
+    >
+      <Avatar userId={faceId} name={faceId === root.authorId ? rootAuthor : lastAuthor} fileId={avatar || undefined} size={phone ? 44 : 36} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 mobile:border-b mobile:border-line mobile:pb-2.5">
+        <span className="flex h-5 min-w-0 items-center gap-2">
+          <span className={cx('min-w-0 flex-1 truncate text-list leading-5', unread ? 'font-semibold text-fg' : 'font-medium text-fg')} title={title} data-testid="threads-item-title">
+            {title}
           </span>
-          <span className="truncate text-caption leading-5 text-muted" data-testid="threads-item-root">
-            {rootLine}
-          </span>
-          <span className="flex h-5 min-w-0 items-center gap-2">
-            <span className={cx('min-w-0 flex-1 truncate text-body leading-5', unread ? 'text-fg' : 'text-muted')} data-testid="threads-item-last">
-              {lastLine}
-            </span>
-            {unread && mentioned ? (
-              <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-danger-fill text-white mobile:size-5" aria-hidden data-testid="threads-item-mention">
-                <AtSign className="size-3" strokeWidth={2.5} />
-              </span>
-            ) : null}
-            {count > 0 ? <CountBadge count={count} tone={mentioned ? 'danger' : 'accent'} aria-hidden /> : null}
-          </span>
-          <span className="text-caption leading-4 text-faint">{plural('thread.replies', root.thread?.replyCount ?? 0)}</span>
-          {/* The badges are pictures: their meaning for a screen reader, inside the name (no aria-label over the text). */}
-          {count > 0 || (unread && mentioned) ? (
-            <span className="sr-only">{[count > 0 ? plural('threads.newReplies', count) : '', unread && mentioned ? t('threads.mentioned') : ''].filter(Boolean).join(', ')}</span>
-          ) : null}
+          {at ? <span className={cx('shrink-0 text-micro tabular-nums', unread ? 'text-fg' : 'text-faint')}>{at}</span> : null}
         </span>
-      </button>
-    </li>
+        <span className="truncate text-caption leading-5 text-muted" data-testid="threads-item-root">
+          {rootLine}
+        </span>
+        <span className="flex h-5 min-w-0 items-center gap-2">
+          <span className={cx('min-w-0 flex-1 truncate text-body leading-5', unread ? 'text-fg' : 'text-muted')} data-testid="threads-item-last">
+            {lastLine}
+          </span>
+          {unread && mentioned ? (
+            <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-danger-fill text-white mobile:size-5" aria-hidden data-testid="threads-item-mention">
+              <AtSign className="size-3" strokeWidth={2.5} />
+            </span>
+          ) : null}
+          {count > 0 ? <CountBadge count={count} tone={mentioned ? 'danger' : 'accent'} aria-hidden /> : null}
+        </span>
+        <span className="text-caption leading-4 text-faint">{plural('thread.replies', root.thread?.replyCount ?? 0)}</span>
+        {/* The badges are pictures: their meaning for a screen reader, inside the name (no aria-label over the text). */}
+        {count > 0 || (unread && mentioned) ? (
+          <span className="sr-only">{[count > 0 ? plural('threads.newReplies', count) : '', unread && mentioned ? t('threads.mentioned') : ''].filter(Boolean).join(', ')}</span>
+        ) : null}
+      </span>
+    </button>
   );
 });

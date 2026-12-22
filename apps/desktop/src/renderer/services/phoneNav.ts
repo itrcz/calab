@@ -130,6 +130,9 @@ function closeFlag(s: PhoneScreen, next: PhoneScreen | undefined): void {
     case 'threads':
       if (useUi.getState().threadsList === s.ws) useUi.getState().openThreadsList(null);
       break;
+    case 'roomThreads':
+      if (useUi.getState().roomThreads === s.room) useUi.getState().openRoomThreads(null);
+      break;
     case 'search':
       if (useSearchPanel.getState().open) useSearchPanel.getState().close();
       break;
@@ -339,6 +342,11 @@ function installMirrors(): () => void {
       const ws = s.threadsList;
       if (ws) setPhone((n) => pushOnTab(removeKind(n, 'threads'), ws === HOME ? 'dms' : 'chats', { kind: 'threads', ws }));
       else setPhone((n) => removeKind(n, 'threads'));
+    }
+    if (s.roomThreads !== prev.roomThreads) {
+      const room = s.roomThreads;
+      if (room) setPhone((n) => pushScreen(removeKind(n, 'roomThreads'), { kind: 'roomThreads', room }));
+      else setPhone((n) => removeKind(n, 'roomThreads'));
     }
     if (s.dialog !== prev.dialog) syncSettings();
   });

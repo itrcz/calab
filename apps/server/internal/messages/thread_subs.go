@@ -335,6 +335,28 @@ func (h *Handlers) threadsScope(r *http.Request, me uuid.UUID) (scope []uuid.UUI
 	return nil, false, httpx.BadRequest("give workspace_id or dm=1")
 }
 
+// threadsPage parses ?limit=&before= of a list of threads: limit 1..50 (default 30), before = the
+// last_reply_id of the previous page's last item.
+func threadsPage(r *http.Request) (int32, *uuid.UUID, error) {
+	lim := int32(threadsListDefault)
+	if s := r.URL.Query().Get("limit"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 || n > threadsListMax {
+			return 0, nil, httpx.BadRequest("limit must be 1..50")
+		}
+		lim = int32(n) //nolint:gosec // bounded above
+	}
+	var before *uuid.UUID
+	if s := r.URL.Query().Get("before"); s != "" {
+		id, err := uuid.Parse(s)
+		if err != nil {
+			return 0, nil, httpx.BadRequest("before must be a reply id")
+		}
+		before = &id
+	}
+	return lim, before, nil
+}
+
 // listThreads: GET /api/me/threads?workspace_id=<id> | ?dm=1 &before=&limit= — the threads the
 // caller follows in the rooms they see now, the latest reply first (ADR-0192 §2). A page is one
 // query over the caller's subscriptions in scope, then the roots and last replies by id and the
@@ -344,21 +366,9 @@ func (h *Handlers) listThreads(w http.ResponseWriter, r *http.Request) error {
 		return httpx.NotFound("threads")
 	}
 	me := uid(r)
-	lim := int32(threadsListDefault)
-	if s := r.URL.Query().Get("limit"); s != "" {
-		n, err := strconv.Atoi(s)
-		if err != nil || n < 1 || n > threadsListMax {
-			return httpx.BadRequest("limit must be 1..50")
-		}
-		lim = int32(n) //nolint:gosec // bounded above
-	}
-	var before *uuid.UUID
-	if s := r.URL.Query().Get("before"); s != "" {
-		id, err := uuid.Parse(s)
-		if err != nil {
-			return httpx.BadRequest("before must be a reply id")
-		}
-		before = &id
+	lim, before, err := threadsPage(r)
+	if err != nil {
+		return err
 	}
 	scope, dm, err := h.threadsScope(r, me)
 	if err != nil {
@@ -376,15 +386,33 @@ func (h *Handlers) listThreads(w http.ResponseWriter, r *http.Request) error {
 	if out.HasMore = len(rows) > int(lim); out.HasMore {
 		rows = rows[:lim]
 	}
-	if len(rows) == 0 {
-		httpx.Write(w, http.StatusOK, out)
-		return nil
+	ts := make([]sqlc.MessageThread, len(rows))
+	subs := make(map[uuid.UUID]sqlc.ThreadSubscription, len(rows))
+	for i, row := range rows {
+		ts[i] = row.MessageThread
+		subs[row.MessageThread.RootID] = row.ThreadSubscription
 	}
-	ids := make([]uuid.UUID, 0, 2*len(rows))
+	if out.Items, err = h.threadItems(r, me, ts, subs, false); err != nil {
+		return err
+	}
+	httpx.Write(w, http.StatusOK, out)
+	return nil
+}
+
+// threadItems builds the ThreadListItem of each thread of a page, in its order: the root with its
+// summary (a deleted root: its placeholder, or — dropDeleted — no item at all), the last reply, the
+// caller's state (subs; no row = not followed, nothing read) and, for an unread one, the number of
+// unread replies (≤ 99, a range of messages_thread_idx each). Two queries by id plus one count.
+func (h *Handlers) threadItems(r *http.Request, me uuid.UUID, ts []sqlc.MessageThread, subs map[uuid.UUID]sqlc.ThreadSubscription, dropDeleted bool) ([]*v1.ThreadListItem, error) {
+	items := []*v1.ThreadListItem{}
+	if len(ts) == 0 {
+		return items, nil
+	}
+	ids := make([]uuid.UUID, 0, 2*len(ts))
 	var unreadRoots, unreadAfter []uuid.UUID
-	for _, row := range rows {
-		ids = append(ids, row.MessageThread.RootID, row.MessageThread.LastReplyID)
-		if s := row.ThreadSubscription; s.Unread {
+	for _, t := range ts {
+		ids = append(ids, t.RootID, t.LastReplyID)
+		if s, ok := subs[t.RootID]; ok && s.Unread {
 			unreadRoots = append(unreadRoots, s.RootID)
 			after := uuid.Nil
 			if s.LastReadID != nil {
@@ -395,7 +423,7 @@ func (h *Handlers) listThreads(w http.ResponseWriter, r *http.Request) error {
 	}
 	ms, err := h.db.Q.ListMessagesAnyByIDs(r.Context(), ids)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	live := make([]sqlc.Message, 0, len(ms))
 	created := make(map[uuid.UUID]sqlc.Message, len(ms))
@@ -407,7 +435,7 @@ func (h *Handlers) listThreads(w http.ResponseWriter, r *http.Request) error {
 	}
 	pbs, err := h.withDetails(r, live)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	byID := make(map[string]*v1.Message, len(pbs))
 	for _, m := range pbs {
@@ -417,29 +445,31 @@ func (h *Handlers) listThreads(w http.ResponseWriter, r *http.Request) error {
 	if len(unreadRoots) > 0 {
 		cs, err := h.db.Q.CountThreadUnreadReplies(r.Context(), sqlc.CountThreadUnreadRepliesParams{UserID: me, RootIds: unreadRoots, AfterIds: unreadAfter})
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, c := range cs {
 			counts[c.RootID] = uint32(max(c.Unread, 0))
 		}
 	}
-	for _, row := range rows {
-		t, s := row.MessageThread, row.ThreadSubscription
+	for _, t := range ts {
 		root := byID[t.RootID.String()]
 		if root == nil { // deleted: the placeholder (ADR-0192 §1)
 			rm, ok := created[t.RootID]
-			if !ok {
+			if !ok || dropDeleted {
 				continue
 			}
 			root = pbconv.DeletedRoot(t, rm.CreatedAt)
 		} else {
 			root.Thread = pbconv.ThreadSummary(t)
 		}
-		root.Thread.Subscribed = s.Subscribed
-		out.Items = append(out.Items, &v1.ThreadListItem{
-			Root: root, LastReply: byID[t.LastReplyID.String()], State: pbconv.ThreadState(s), UnreadCount: counts[t.RootID],
+		state := &v1.ThreadState{RoomId: t.RoomID.String(), RootId: t.RootID.String()}
+		if s, ok := subs[t.RootID]; ok {
+			state = pbconv.ThreadState(s)
+			root.Thread.Subscribed = s.Subscribed
+		}
+		items = append(items, &v1.ThreadListItem{
+			Root: root, LastReply: byID[t.LastReplyID.String()], State: state, UnreadCount: counts[t.RootID],
 		})
 	}
-	httpx.Write(w, http.StatusOK, out)
-	return nil
+	return items, nil
 }

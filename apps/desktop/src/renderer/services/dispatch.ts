@@ -19,7 +19,7 @@ import { useBoards } from '../stores/boards';
 import { useInbox } from '../stores/inbox';
 import { messageById, useMessages } from '../stores/messages';
 import { useThreads } from '../stores/threads';
-import { closeThread, probeThreadState, resyncOpenThread } from './threads';
+import { closeThread, probeThreadState, resyncOpenThread, roomThreadsKey } from './threads';
 import { useArchiveView } from '../stores/archiveView';
 import { toast, useToasts } from '../stores/toasts';
 import { mayMentionAll } from '../lib/permissions';
@@ -703,6 +703,8 @@ export function applyDispatch(ev: DispatchEvent): void {
       const summary = thread && known?.subscribed ? { ...thread, subscribed: true } : thread;
       useMessages.getState().patchThread(roomId, rootId, summary);
       th.patchSummary(rootId, summary);
+      // «Все треды» of this room on screen (CBF-337): read again, coalesced; nothing when it is closed.
+      if (useUi.getState().roomThreads === roomId) roomThreadsChanged(roomId);
       if (!thread) {
         // The thread is gone: its state (and its «Треды» unread) goes too (ADR-0192 §3).
         th.dropState(rootId);
@@ -942,6 +944,11 @@ const threadsListChanged = coalescer(() => {
   void queryClient.invalidateQueries({ queryKey: ['threads-list'], refetchType: document.hidden ? 'none' : 'active' });
 }, 1000);
 const refreshThreadsList = (): void => threadsListChanged('');
+
+/** «Все треды» of a room (CBF-337) on screen read again on its threads' THREAD_UPDATE: as «Треды», at most once a second. */
+const roomThreadsChanged = coalescer((roomId) => {
+  void queryClient.invalidateQueries({ queryKey: roomThreadsKey(roomId), refetchType: document.hidden ? 'none' : 'active' });
+}, 1000);
 
 /** A thread is gone (THREAD_UPDATE without a summary, its root deleted outright): its panel closes. */
 function onThreadGone(rootId: string): void {

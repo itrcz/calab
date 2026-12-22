@@ -257,6 +257,7 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/rooms/{id}/messages/{messageId}":                            scopeRoom,
 	"GET /api/rooms/{id}/messages/{messageId}/readers":                    scopeRoom,
 	"GET /api/rooms/{id}/pins":                                            scopeRoom,
+	"GET /api/rooms/{id}/threads":                                         scopeRoom,      // CBF-337: every thread of the room
 	"GET /api/rooms/{id}/threads/{rootId}":                                scopeRoom,      // ADR-0192
 	"PUT /api/rooms/{id}/threads/{rootId}/read":                           scopeRoom,      // ADR-0192 §2
 	"PUT /api/rooms/{id}/threads/{rootId}/subscription":                   scopeRoom,      // ADR-0192 §2

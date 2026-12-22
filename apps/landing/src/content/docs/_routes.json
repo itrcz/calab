@@ -513,6 +513,7 @@
 {"method":"POST","path":"/api/rooms/{id}/sounds/play","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/rooms/{id}/stream/request","decision":"allow","group":"rooms"},
 {"method":"POST","path":"/api/rooms/{id}/take-over","decision":"deny","group":"rooms"},
+{"method":"GET","path":"/api/rooms/{id}/threads","decision":"allow","group":"rooms"},
 {"method":"GET","path":"/api/rooms/{id}/threads/{rootId}","decision":"allow","group":"rooms"},
 {"method":"PUT","path":"/api/rooms/{id}/threads/{rootId}/read","decision":"allow","group":"rooms"},
 {"method":"PUT","path":"/api/rooms/{id}/threads/{rootId}/subscription","decision":"allow","group":"rooms"},
