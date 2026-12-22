@@ -513,11 +513,11 @@ func (q *Queries) ListMessagesAnyByIDs(ctx context.Context, ids []uuid.UUID) ([]
 
 const listRoomThreads = `-- name: ListRoomThreads :many
 SELECT root_id, room_id, reply_count, last_reply_id, last_reply_at, participants, root_deleted FROM message_threads t
-WHERE (t.room_id, t.last_reply_id) < ($1::uuid, coalesce($2::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
-  AND (t.room_id, t.last_reply_id) > ($1::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+WHERE t.room_id = $1::uuid
+  AND t.last_reply_id < coalesce($2::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
   AND NOT t.root_deleted
   AND ($3::uuid IS NULL OR t.root_id > $3::uuid)
-ORDER BY t.room_id DESC, t.last_reply_id DESC
+ORDER BY t.last_reply_id DESC
 LIMIT $4
 `
 
@@ -530,9 +530,12 @@ type ListRoomThreadsParams struct {
 
 // GET /api/rooms/{id}/threads (CBF-337): every thread of a room whose root is live, the latest
 // reply first; before = a last_reply_id of the previous page; since = a cleared DM's mark (only
-// roots after it). One backward range of message_threads_room_activity_idx cut by LIMIT, bounded on
-// both ends by row comparisons (the plan-proof shape of ListMessagesBefore); a deleted root is
-// dropped in the scan (rare: root_deleted rows live only until their last reply goes).
+// roots after it). One backward range of the partial message_threads_room_activity_idx (live roots
+// only) cut by LIMIT: room_id by equality and last_reply_id by a plain bound, so both index columns
+// are index conditions. Not row comparisons: from those Postgres takes only the leading column into
+// an index condition, and message_threads_room_idx (room_id, root_id) then looked as good, read the
+// whole room and sorted it (PostgreSQL 17, generic plan). The bound is never NULL (coalesce), so the
+// first page and a cursor page share the plan.
 func (q *Queries) ListRoomThreads(ctx context.Context, arg ListRoomThreadsParams) ([]MessageThread, error) {
 	rows, err := q.db.Query(ctx, listRoomThreads,
 		arg.RoomID,
