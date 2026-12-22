@@ -122,6 +122,20 @@ describe('host page (infra/office/calab-editor.js)', () => {
     expect(h.editors).toHaveLength(1);
   });
 
+  it('a view forgets the viewer display a person once picked; an edit keeps its own (CBF-341)', () => {
+    for (const mode of ['view', 'edit']) {
+      const h = host(true);
+      const ls = h.child.localStorage;
+      ls.setItem('de-review-mode', '2');
+      ls.setItem('mobile-de-view-review-mode', '2');
+      ls.setItem('de-review-mode-editor', '0');
+      h.send({ source: 'calab-office', type: 'open', config: { editorConfig: { mode } } });
+      expect(h.editors).toHaveLength(1);
+      const kept = mode === 'edit' ? '2' : null;
+      expect([ls.getItem('de-review-mode'), ls.getItem('mobile-de-view-review-mode'), ls.getItem('de-review-mode-editor')]).toEqual([kept, kept, '0']);
+    }
+  });
+
   it('reports a missing api', () => {
     const h = host(false);
     h.send({ source: 'calab-office', type: 'open', config: {} });

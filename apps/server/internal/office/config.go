@@ -294,8 +294,8 @@ func (s *Service) sign(op opening, uid uuid.UUID, name string, light, phone bool
 		// rejected). A viewer shows the document as it is: insertions and deletions marked, with
 		// their authors. Only customization.review.reviewDisplay is read in Docs 10.0 (the top-level
 		// customization.reviewDisplay is ignored). A display mode the user picked in a viewer earlier
-		// (the editor's localStorage, key de-review-mode) still wins over this; the display-mode
-		// button stays visible so such a choice is seen and can be changed.
+		// (the editor's localStorage, key de-review-mode) would win over this: the host page
+		// (infra/office/calab-editor.js) drops it before every view.
 		customization["review"] = map[string]any{"reviewDisplay": "markup"}
 	}
 	// permissions.download is the editor's own «Файл → Скачать как»: it exports the document as

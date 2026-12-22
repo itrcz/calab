@@ -169,6 +169,7 @@ function OfficeView({ tab }: { tab: TaskTab }): ReactNode {
   const attachment = !itemId && !phone && load.kind === 'ready' && diskWorkspace(tab.ws);
   const notice = load.kind === 'ready' ? viewNotice(load.cfg.viewReason) : null;
   const upgradable = !!notice?.upgrade && !!itemId && !phone;
+  const desktopView = !phone && view && load.kind === 'ready';
   const lossy = !view && load.kind === 'ready' && load.cfg.format?.lossy ? (load.cfg.format.extension || '') : '';
 
   // The editor's own «back» (goback → requestClose) leaves the view; its save runs on the way out.
@@ -317,6 +318,12 @@ function OfficeView({ tab }: { tab: TaskTab }): ReactNode {
           <span className="min-w-0 flex-1 truncate text-body font-medium" title={name}>
             {name}
           </span>
+          {/* The phone only views and its editor has no download of its own (CBF-341): ours, the file as stored. */}
+          {load.kind === 'ready' ? (
+            <IconButton label={t('chat.download')} onClick={download} data-testid="office-download" className="mobile:size-11">
+              <Download className="size-5" aria-hidden />
+            </IconButton>
+          ) : null}
           <span className="mr-2 inline-flex h-6 shrink-0 items-center rounded-full bg-hover px-2.5 text-caption font-medium text-muted" data-testid="office-view-badge">
             {t('office.view')}
           </span>
@@ -326,20 +333,21 @@ function OfficeView({ tab }: { tab: TaskTab }): ReactNode {
           «Редактировать» (a legacy file converted in place), an editable copy — and «Скачать» for a
           view (an attachment, a legacy file, a Disk file read-only). A file edited in place has no bar
           of ours (docs/08): the editor's «Файл → Скачать как» saves it. A view has no editor download
-          (CBF-341: it exports the document as displayed, not the file): «Скачать» gives the file as stored. */}
-      {notice || convert || attachment ? (
+          (CBF-341: it exports the document as displayed, not the file): «Скачать» gives the file as stored,
+          so every desktop view has the bar, a pdf (no reason to state) with the button alone. */}
+      {notice || convert || attachment || desktopView ? (
         <div
           className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5 text-caption text-muted"
           data-testid={convert ? 'office-convert-notice' : attachment ? 'office-attachment-notice' : 'office-view-notice'}
           data-reason={notice?.text ?? ''}
         >
-          <span className="min-w-0">{notice ? t(notice.text, { ext: convert || convertTarget(name) }) : convert ? t('office.convert', { ext: convert }) : t('office.attachment')}</span>
+          <span className="min-w-0">{notice ? t(notice.text, { ext: convert || convertTarget(name) }) : convert ? t('office.convert', { ext: convert }) : attachment ? t('office.attachment') : null}</span>
           <span className="flex shrink-0 gap-2 empty:hidden">
-            {phone || !(convert || attachment || view) ? null : (
+            {convert || attachment || desktopView ? (
               <Button variant="secondary" size="sm" onClick={download} data-testid="office-download">
                 <Download className="size-4" aria-hidden /> {t('chat.download')}
               </Button>
-            )}
+            ) : null}
             {attachment ? (
               <Button variant="secondary" size="sm" onClick={saveToDisk} disabled={saving} data-testid="office-import">
                 {t('office.import')}
