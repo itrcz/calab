@@ -6157,12 +6157,23 @@ func (x *CreateTaskRequest) GetFromMessageInDescription() bool {
 // board outside the list): no task is created. 429 RATE_LIMITED: 10 at once then 5 per minute
 // per person, 60 per hour per workspace. Takes up to ~60 s (two model calls; ~90 s with
 // images).
+// CBF-340: an agent calling through MCP (create_smart_task) never sees the boards «Только люди»
+// (humans_only): only those left → 403 FORBIDDEN reason "HUMANS_ONLY".
+// Idempotency (CBF-340, operation_id): one record per caller, workspace and operation_id, bound
+// to the request (text, priority, attachments). The same id again: 200 with the first task
+// (replayed) once the caller still sees it; 409 CONFLICT reason "OPERATION_RUNNING" while the
+// first attempt runs (retry later), "OPERATION_CONFLICT" for another request under the same id
+// (use a new id), 404 NOT_FOUND reason "OPERATION_TASK_GONE" when the task it made is deleted or
+// no longer visible. A failure before the task is saved (AI error, refusal, timeout) leaves the
+// id retryable; the task and the record are saved in one transaction.
 type CreateSmartTaskRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	AttachmentIds []string               `protobuf:"bytes,2,rep,name=attachment_ids,json=attachmentIds,proto3" json:"attachment_ids,omitempty"`
 	// NONE = let the board's instruction decide (none without one); otherwise it wins.
-	Priority      TaskPriority `protobuf:"varint,3,opt,name=priority,proto3,enum=calaba.v1.TaskPriority" json:"priority,omitempty"`
+	Priority TaskPriority `protobuf:"varint,3,opt,name=priority,proto3,enum=calaba.v1.TaskPriority" json:"priority,omitempty"`
+	// CBF-340: 1..128 of A-Z a-z 0-9 . _ : - ; "" = no idempotency (every call may create a task).
+	OperationId   string `protobuf:"bytes,4,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6218,6 +6229,13 @@ func (x *CreateSmartTaskRequest) GetPriority() TaskPriority {
 	return TaskPriority_TASK_PRIORITY_NONE
 }
 
+func (x *CreateSmartTaskRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
 type CreateSmartTaskResponse struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Task               *Task                  `protobuf:"bytes,1,opt,name=task,proto3" json:"task,omitempty"`
@@ -6227,7 +6245,9 @@ type CreateSmartTaskResponse struct {
 	// text or the files and sends again.
 	Refusal *SmartTaskRefusal `protobuf:"bytes,4,opt,name=refusal,proto3" json:"refusal,omitempty"`
 	// CBF-75: the model does not take images: it saw the files by name (and text files' text).
-	FilesUnseen   bool `protobuf:"varint,5,opt,name=files_unseen,json=filesUnseen,proto3" json:"files_unseen,omitempty"`
+	FilesUnseen bool `protobuf:"varint,5,opt,name=files_unseen,json=filesUnseen,proto3" json:"files_unseen,omitempty"`
+	// CBF-340: the task of an earlier call with this operation_id (status 200, nothing created).
+	Replayed      bool `protobuf:"varint,6,opt,name=replayed,proto3" json:"replayed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6293,6 +6313,13 @@ func (x *CreateSmartTaskResponse) GetRefusal() *SmartTaskRefusal {
 func (x *CreateSmartTaskResponse) GetFilesUnseen() bool {
 	if x != nil {
 		return x.FilesUnseen
+	}
+	return false
+}
+
+func (x *CreateSmartTaskResponse) GetReplayed() bool {
+	if x != nil {
+		return x.Replayed
 	}
 	return false
 }
@@ -13314,17 +13341,19 @@ const file_calaba_v1_boards_proto_rawDesc = "" +
 	"\x11approval_required\x18\x10 \x01(\rR\x10approvalRequired\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x11 \x01(\tR\tprojectId\x12=\n" +
-	"\x1bfrom_message_in_description\x18\x12 \x01(\bR\x18fromMessageInDescription\"\x88\x01\n" +
+	"\x1bfrom_message_in_description\x18\x12 \x01(\bR\x18fromMessageInDescription\"\xab\x01\n" +
 	"\x16CreateSmartTaskRequest\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12%\n" +
 	"\x0eattachment_ids\x18\x02 \x03(\tR\rattachmentIds\x123\n" +
-	"\bpriority\x18\x03 \x01(\x0e2\x17.calaba.v1.TaskPriorityR\bpriority\"\xf4\x01\n" +
+	"\bpriority\x18\x03 \x01(\x0e2\x17.calaba.v1.TaskPriorityR\bpriority\x12!\n" +
+	"\foperation_id\x18\x04 \x01(\tR\voperationId\"\x90\x02\n" +
 	"\x17CreateSmartTaskResponse\x12#\n" +
 	"\x04task\x18\x01 \x01(\v2\x0f.calaba.v1.TaskR\x04task\x12)\n" +
 	"\x10used_instruction\x18\x02 \x01(\bR\x0fusedInstruction\x12/\n" +
 	"\x13attachments_dropped\x18\x03 \x01(\bR\x12attachmentsDropped\x125\n" +
 	"\arefusal\x18\x04 \x01(\v2\x1b.calaba.v1.SmartTaskRefusalR\arefusal\x12!\n" +
-	"\ffiles_unseen\x18\x05 \x01(\bR\vfilesUnseen\"O\n" +
+	"\ffiles_unseen\x18\x05 \x01(\bR\vfilesUnseen\x12\x1a\n" +
+	"\breplayed\x18\x06 \x01(\bR\breplayed\"O\n" +
 	"\x10SmartTaskRefusal\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12#\n" +
 	"\rduplicate_key\x18\x02 \x01(\tR\fduplicateKey\"\xf4\x02\n" +
