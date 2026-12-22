@@ -1927,6 +1927,45 @@ async function threadSteps(win: Page, mock: MockServer, shot: Shot): Promise<voi
   await expect(panel.locator('[data-message-id]')).toHaveCount(3);
   await expect(win.getByRole('heading', { name: 'общий' })).toBeVisible();
   await panel.getByRole('button', { name: 'Закрыть тред' }).click();
+
+  // CBF-337: «Все треды» in the room header (the count of my followed threads with new replies on
+  // it), the list of every thread of the room — the deleted root's thread is not in it.
+  const roomThreadsButton = win.getByTestId('room-threads-button');
+  await expect(roomThreadsButton).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'room-threads-header');
+  await roomThreadsButton.click();
+  const roomList = win.getByTestId('room-threads');
+  await expect(roomList.getByTestId('threads-item')).toHaveCount(2);
+  await expect(roomList.getByTestId('threads-item').first()).toContainText('подскажешь, где бриф?');
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'room-threads-list');
+  // A row opens its thread over the list; «Развернуть» moves it into the feed's place under the room
+  // header (the room's composer goes, the thread's stays); «Свернуть» brings it back to the side.
+  await roomList.getByTestId('threads-item').last().click();
+  await expect(panel.locator('[data-message-id]')).toHaveCount(7);
+  await panel.getByTestId('thread-expand').click();
+  await expect(panel).toHaveAttribute('data-variant', 'full');
+  await expect(win.getByTestId('composer')).toHaveCount(0);
+  await expect(panel.getByTestId('thread-back')).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'thread-expanded');
+  await panel.getByTestId('thread-expand').click();
+  await expect(panel).not.toHaveAttribute('data-variant', 'full');
+  await expect(win.getByTestId('composer')).toBeVisible();
+  // Closing the thread shows the list again; its ✕ closes it.
+  await panel.getByRole('button', { name: 'Закрыть тред' }).click();
+  await expect(roomList).toBeVisible();
+  await roomList.getByRole('button', { name: 'Закрыть список тредов' }).click();
+  await expect(roomList).toHaveCount(0);
+  // A room without threads: the list's empty state.
+  await win.locator('aside').getByRole('button', { name: /разработка/ }).first().click();
+  await expect(win.getByRole('heading', { name: 'разработка' })).toBeVisible();
+  await roomThreadsButton.click();
+  await expect(roomList.getByTestId('room-threads-empty')).toBeVisible();
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'room-threads-empty');
+  await roomList.getByRole('button', { name: 'Закрыть список тредов' }).click();
 }
 
 test('chat-hover-actions', async ({ open, win, mock, shot }) => {

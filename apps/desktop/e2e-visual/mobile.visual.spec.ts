@@ -764,6 +764,28 @@ test('m-chat-swipe-reply', async ({ page }) => {
   await checkpoint(page, 'm-thread-opened');
   await panel.getByTestId('phone-back').tap();
   await expect(page.getByTestId('threads-list')).toBeVisible();
+  // CBF-337: the room menu's «Все треды» — every thread of the room as a pushed screen; a row pushes
+  // the thread over it, «Назад» returns to the list; a room without threads shows the empty state.
+  await page.getByTestId('threads-list').getByTestId('phone-back').tap();
+  await openRoom(page, /^общий/);
+  await page.getByTestId('room-header-more').tap();
+  await page.getByTestId('room-menu-threads').tap();
+  const roomList = page.getByTestId('room-threads');
+  await expect(roomList).toHaveAttribute('data-variant', 'page');
+  await expect(roomList.getByTestId('threads-item')).toHaveCount(1);
+  await checkpoint(page, 'm-room-threads');
+  await roomList.getByTestId('threads-item').first().tap();
+  await expect(panel).toHaveAttribute('data-variant', 'page');
+  await panel.getByTestId('phone-back').tap();
+  await expect(roomList).toBeVisible();
+  await roomList.getByTestId('phone-back').tap();
+  await expect(page.getByTestId('composer')).toBeVisible();
+  await page.getByTestId('phone-back').first().tap();
+  await openRoom(page, /^разработка/);
+  await page.getByTestId('room-header-more').tap();
+  await page.getByTestId('room-menu-threads').tap();
+  await expect(roomList.getByTestId('room-threads-empty')).toBeVisible();
+  await checkpoint(page, 'm-room-threads-empty');
 });
 
 /**
