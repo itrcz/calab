@@ -1087,7 +1087,8 @@ class VoiceEngine {
   private onCompanionDetached(why: CompanionDetach): void {
     const st = useVoice.getState();
     const stream = st.streams.find((s) => s.trackSid === st.watching);
-    this.heldWatch = why === 'hidden' && stream ? { trackSid: stream.trackSid, userId: stream.userId } : null;
+    // Only a stream whose audio plays is held: one silenced by my choice (CBF-339) must not start in background.
+    this.heldWatch = why === 'hidden' && stream && this.audibleStream() === stream.trackSid ? { trackSid: stream.trackSid, userId: stream.userId } : null;
     this.knownStreams = new Set([...(this.knownStreams ?? []), ...st.streams.map((s) => s.trackSid)]);
     if (st.streams.length > 0) this.rewatch = stream?.trackSid ?? null;
     // Back after the page was away (or a lost link): the cameras on then are not «turned on».
@@ -1161,7 +1162,9 @@ class VoiceEngine {
   /** The watched stream's publisher → its stream volume, for native (ADR-0149 §3; none while deafened to them). */
   private watchedPublishers(): { id: string; volume: number }[] {
     const st = useVoice.getState();
-    const stream = st.streams.find((s) => s.trackSid === st.watching && !s.local);
+    // The one share that is heard, not merely watched: the pair's audio choice, none while held off (CBF-339).
+    const heard = this.audibleStream();
+    const stream = st.streams.find((s) => s.trackSid === heard && !s.local);
     const userId = stream?.userId ?? this.heldWatch?.userId;
     if (!userId) return [];
     const audio = remoteAudio({ ...prefs(), deafened: false, userId, stream: true, streamVolume: st.streamVolume });
@@ -2741,9 +2744,9 @@ class VoiceEngine {
     if (this.nativeRoom) this.pushNativeControls();
     const room = this.videoRoom;
     if (!room) return;
-    const { watching, stage, compare, streamAudioHeld, deafened } = useVoice.getState();
+    const { watching, stage, compare, deafened } = useVoice.getState();
     const shown = compare ? visibleSids(compare) : watching ? [watching] : [];
-    const audible = compare ? audibleSid(compare) : watching !== streamAudioHeld ? watching : null;
+    const audible = this.audibleStream();
     const paused = compare ? hiddenSid(compare) : null;
     const expanded = watching !== null && stage === 'expanded';
     for (const p of room.remoteParticipants.values()) {
@@ -2759,6 +2762,16 @@ class VoiceEngine {
       if (video && (on || previews)) video.setEnabled((on && stage === 'popout') || document.visibilityState === 'visible');
     }
     this.syncAnnounce();
+  }
+
+  /**
+   * The one stream whose own audio plays — on the web path (applyWatching) and through native
+   * (watchedPublishers) alike: the comparison's choice, else the watched stream unless its audio
+   * is held off after a comparison (CBF-339). Never more than one.
+   */
+  private audibleStream(): string | null {
+    const { watching, compare, streamAudioHeld } = useVoice.getState();
+    return compare ? audibleSid(compare) : watching !== streamAudioHeld ? watching : null;
   }
 
   watch(trackSid: string | null): void {
@@ -3309,7 +3322,10 @@ class VoiceEngine {
    * gallery (ADR-0066 §1). Also the sidebar's camera icon (§3).
    */
   pinTile(userId: string | null): void {
-    setVoice({ focusedTile: userId, watching: null, stage: 'expanded', ...(userId !== null ? { galleryPage: 0, videoPip: true } : {}) });
+    // The camera view takes the stage from the stream: a comparison ends with it — both shares are
+    // unwatched and silent, the hidden side panels come back (CBF-339).
+    if (useVoice.getState().compare) this.pairEnded(null);
+    setVoice({ focusedTile: userId, watching: null, compare: null, streamAudioHeld: null, stage: 'expanded', ...(userId !== null ? { galleryPage: 0, videoPip: true } : {}) });
     this.applyWatching();
     this.applyCameras();
   }
