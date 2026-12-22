@@ -301,6 +301,56 @@ func TestMCPSmartTask(t *testing.T) {
 		t.Fatalf("twin retry: %+v", again)
 	}
 
+	// A stale attempt: while the model thinks, a later call takes the id over (as after the lease
+	// ran out) — the stale attempt's task rolls back with its «done», so the two attempts never
+	// make two cards; once the lease of the new holder runs out the id is claimed again.
+	resetLimits()
+	stale := map[string]any{"workspace": wid, "text": "ROUTE=DEV SLOW M5 перехват", "operation_id": "m5-stale"}
+	staleAnswer := make(chan string, 1)
+	go func() {
+		text, isErr, err := smartTool(access, stale, "10.74.0.1", 0)
+		if err != nil {
+			text = err.Error()
+		} else if !isErr {
+			text = "created: " + text
+		}
+		staleAnswer <- text
+	}()
+	taken := false
+	for deadline := time.Now().Add(smartSlowDelay); !taken && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		tag, err := testDB.Pool.Exec(context.Background(),
+			`UPDATE smart_task_operations SET attempt = attempt + 1 WHERE user_id = $1 AND operation_id = 'm5-stale' AND state = 'running'`, bob.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		taken = tag.RowsAffected() == 1
+	}
+	if text := <-staleAnswer; !taken || !strings.Contains(text, "OPERATION_TAKEN_OVER") || withText(dev, "SLOW M5 перехват") != 0 {
+		t.Fatalf("stale attempt: taken %v, %s, %d tasks", taken, text, withText(dev, "SLOW M5 перехват"))
+	}
+	refusedWith(stale, "OPERATION_RUNNING") // the new holder's lease is live
+	if _, err := testDB.Pool.Exec(context.Background(),
+		`UPDATE smart_task_operations SET lease_until = now() - interval '1 second' WHERE user_id = $1 AND operation_id = 'm5-stale'`, bob.id); err != nil {
+		t.Fatal(err)
+	}
+	if again := created(stale); again.Replayed || withText(dev, "SLOW M5 перехват") != 1 || !created(stale).Replayed {
+		t.Fatalf("after the lease ran out: %+v, %d tasks", again, withText(dev, "SLOW M5 перехват"))
+	}
+	// Old records go 7 days after their last change; fresh ones stay.
+	if _, err := testDB.Pool.Exec(context.Background(),
+		`UPDATE smart_task_operations SET updated_at = now() - interval '8 days' WHERE user_id = $1 AND operation_id = 'm5-stale'`, bob.id); err != nil {
+		t.Fatal(err)
+	}
+	var left, old int
+	if n, err := testDB.Q.DeleteOldSmartTaskOperations(context.Background()); err != nil || n != 1 {
+		t.Fatalf("cleanup: %d %v", n, err)
+	}
+	_ = testDB.Pool.QueryRow(context.Background(), `SELECT count(*) FILTER (WHERE operation_id <> 'm5-stale'), count(*) FILTER (WHERE operation_id = 'm5-stale')
+		FROM smart_task_operations WHERE user_id = $1`, bob.id).Scan(&left, &old)
+	if left == 0 || old != 0 {
+		t.Fatalf("cleanup: %d fresh, %d old", left, old)
+	}
+
 	// M6: the model never sees SEC (no rights) or PPL (for people) through MCP; the app's dialog
 	// still offers PPL to the person.
 	created(map[string]any{"workspace": wid, "text": "ROUTE=DEV M6 доски"})

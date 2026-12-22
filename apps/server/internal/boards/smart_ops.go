@@ -142,7 +142,7 @@ type smartOp struct {
 	id       string
 	fp       []byte
 	attempt  int32 // > 0 once claimed
-	done     bool  // the task and «done» were committed
+	done     bool  // «done» was written in the task's transaction (committed only when create returned no error)
 }
 
 // lookup reads the record (nil = none).
@@ -201,9 +201,12 @@ func (o *smartOp) finish(ctx context.Context, q *sqlc.Queries, taskID uuid.UUID)
 }
 
 // release marks a claimed attempt that saved nothing as failed (retryable at once). It runs
-// after the request, so a client that went away still frees its id.
+// after the request, so a client that went away still frees its id. An error after finish may
+// mean the task's transaction rolled back (a later statement or the commit failed) and the
+// record is still «running»: it is released too — the statement touches only a running record
+// of this attempt, so a committed «done» stays.
 func (o *smartOp) release(ctx context.Context, cause error) {
-	if o == nil || o.attempt == 0 || o.done {
+	if o == nil || o.attempt == 0 || (o.done && cause == nil) {
 		return
 	}
 	reason := "refused"

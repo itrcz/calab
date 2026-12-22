@@ -1,6 +1,6 @@
 # ADR-0198: Умная задача через MCP и идемпотентный повтор (2026-12-22)
 
-**Статус: предложено.** Дополняет [ADR-0118](0118-smart-tasks-via-ai.md) / [ADR-0123](0123-smart-task-files-duplicates-refusal.md)
+**Статус: принято.** Дополняет [ADR-0118](0118-smart-tasks-via-ai.md) / [ADR-0123](0123-smart-task-files-duplicates-refusal.md)
 (умная задача), [ADR-0158](0158-mcp-oauth-personal-access.md) (MCP через OAuth) и [ADR-0171](0171-board-of-people.md)
 («Только люди»). Задача CBF-340.
 
