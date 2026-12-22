@@ -10,6 +10,7 @@ import {
   dismissOverload,
   enlarge,
   finishPair,
+  followLocal,
   hiddenSid,
   keepOne,
   pairLayout,
@@ -241,6 +242,16 @@ describe('shares that go away', () => {
     expect(ended(backToPair(enlarge(pair, 'a'), [A, restarted]))).toMatchObject({ watching: 'A', lost: [B] });
     // Unchanged ids after a reconnect: the pair goes on as it was.
     expect(going(reconcile(pair, [B, A]))).toBe(pair);
+  });
+
+  it('my own share republished under a new sid stays in the pair; nobody else is followed', () => {
+    const mine = loaded(startPair(MINE, B, false));
+    const followed = followLocal(mine, 'ME2');
+    expect(followed.a).toEqual({ ...MINE, sid: 'ME2' });
+    expect(primarySid(followed)).toBe('ME2');
+    expect(going(reconcile(followed, [{ ...MINE, sid: 'ME2' }, B]))).toBe(followed);
+    expect(followLocal(followed, 'ME2')).toBe(followed);
+    expect(followLocal(pair, 'X')).toBe(pair);
   });
 });
 

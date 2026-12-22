@@ -108,6 +108,7 @@ import {
   dismissOverload,
   enlarge,
   finishPair,
+  followLocal,
   hiddenSid,
   keepOne,
   primarySid,
@@ -2852,7 +2853,8 @@ class VoiceEngine {
     if (!compare) return;
     const pub = this.remotePub(trackSid);
     const room = this.videoRoom;
-    if (pub) {
+    // A share that failed has no track (a track that is here is taken as loaded by settlePair).
+    if (pub && !pub.track) {
       // Off, then on again after the gap the mic resubscription uses: `wanted` stays «on» in
       // between so nothing re-requests it early, then applyWatching asks again if it is still shown.
       pub.setSubscribed(false);
@@ -4566,6 +4568,12 @@ class VoiceEngine {
     this.viewers.set(sid, seen);
     log.info('voice: my stream was republished', { sid });
     annot.republished(sid);
+    // My share in a comparison is the same capture under the new sid: the pair follows it (CBF-339).
+    const { compare, watching } = useVoice.getState();
+    const followed = compare ? followLocal(compare, sid) : null;
+    if (compare && followed && followed !== compare) {
+      setVoice({ compare: followed, ...(watching === primarySid(compare) ? { watching: primarySid(followed) } : {}) });
+    }
     this.refreshStreams();
     this.publishViewers();
     // The new sender carries the encodings of the start: put the current mode back if it differs.

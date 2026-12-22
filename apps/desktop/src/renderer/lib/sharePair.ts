@@ -128,6 +128,16 @@ export function reconcile(pair: PairState, shares: readonly PairShare[], denied:
   return { pair: null, end: { watching: left.sid, audioHeld: held(pair, left), reason, lost } };
 }
 
+/**
+ * My own share was republished under a new sid (a full reconnect of my connection): it is the
+ * same capture, so the pair follows it. Somebody else's new sid is a new share and is not followed.
+ */
+export function followLocal(pair: PairState, sid: string): PairState {
+  const slot: PairSlot | null = pair.a.local ? 'a' : pair.b.local ? 'b' : null;
+  if (!slot || pair[slot].sid === sid) return pair;
+  return { ...pair, [slot]: { ...pair[slot], sid } };
+}
+
 /** «К паре»: both again, in the same order — after the same check as `reconcile`. */
 export function backToPair(pair: PairState, shares: readonly PairShare[], denied: ReadonlySet<string> = new Set()): PairStep {
   const step = reconcile(pair, shares, denied);
