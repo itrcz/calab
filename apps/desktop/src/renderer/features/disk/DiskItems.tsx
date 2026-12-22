@@ -93,7 +93,8 @@ export function DiskListing({ workspaceId, folderId, trash }: { workspaceId: str
       ) : view === 'list' ? (
         <List ids={ids} workspaceId={workspaceId} />
       ) : (
-        // A grid of one row (CBF-343): gridcells carry aria-selected and may hold the «⋯» button.
+        // A grid of one row (CBF-343): gridcells carry aria-selected and may hold the «⋯» button
+        // (an option may not); a gridcell is named by its content (name, size), so no aria-label.
         <div role="grid" aria-label={t('disk.section')} aria-multiselectable>
           <div role="row" className="grid grid-cols-[repeat(auto-fill,160px)] justify-between gap-2 px-4 pb-6 pt-3" data-testid="disk-tiles">
             {ids.map((id) => (
@@ -274,7 +275,6 @@ const Tile = memo(function Tile({ id }: { id: string }): ReactNode {
         aria-selected={selected}
         tabIndex={0}
         data-selected={selected || undefined}
-        aria-label={item.name}
         {...listeners}
         {...actions}
         {...fileHandlers}
