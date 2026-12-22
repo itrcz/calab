@@ -324,8 +324,9 @@ function OfficeView({ tab }: { tab: TaskTab }): ReactNode {
       ) : null}
       {/* Read-only: the server's reason (view_reason), with the way to edit where there is one —
           «Редактировать» (a legacy file converted in place), an editable copy — and «Скачать» for a
-          legacy file or an attachment. A file edited in place has no bar of ours (docs/08): the
-          editor's «Файл → Скачать как» saves it. */}
+          view (an attachment, a legacy file, a Disk file read-only). A file edited in place has no bar
+          of ours (docs/08): the editor's «Файл → Скачать как» saves it. A view has no editor download
+          (CBF-341: it exports the document as displayed, not the file): «Скачать» gives the file as stored. */}
       {notice || convert || attachment ? (
         <div
           className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-1.5 text-caption text-muted"
@@ -334,7 +335,7 @@ function OfficeView({ tab }: { tab: TaskTab }): ReactNode {
         >
           <span className="min-w-0">{notice ? t(notice.text, { ext: convert || convertTarget(name) }) : convert ? t('office.convert', { ext: convert }) : t('office.attachment')}</span>
           <span className="flex shrink-0 gap-2 empty:hidden">
-            {phone || !(convert || attachment) ? null : (
+            {phone || !(convert || attachment || view) ? null : (
               <Button variant="secondary" size="sm" onClick={download} data-testid="office-download">
                 <Download className="size-4" aria-hidden /> {t('chat.download')}
               </Button>
