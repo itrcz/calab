@@ -2,7 +2,7 @@ import { NotificationLevel, PresenceStatus, RoomType, WorkspaceRole, type Messag
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import * as Popover from '../../components/radix/popover';
 import * as ContextMenu from '../../components/radix/context-menu';
-import { AudioLines, Bell, BellOff, BellRing, Ellipsis, Phone, Pin, PinOff, Search, ShieldCheck, SlidersHorizontal, Users, Video } from 'lucide-react';
+import { AudioLines, Bell, BellOff, BellRing, Ellipsis, MessagesSquare, Phone, Pin, PinOff, Search, ShieldCheck, SlidersHorizontal, Users, Video } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { ProfileTarget } from '../../components/ProfileTarget';
@@ -47,6 +47,8 @@ import { headerFit, measureHeader, type HeaderFit } from './headerFit';
 import { RoomEventBadge } from '../calendar/RoomEvent';
 import { SipDialButton } from '../voice/Sip';
 import { hasConversations, useCrrAvailable } from '../conversations/data';
+import { RoomThreadsButton } from './thread/RoomThreads';
+import { useThreadsOn } from './thread/scope';
 
 const NO_PINS: never[] = [];
 
@@ -120,6 +122,8 @@ function WideRoomHeader({ workspaceId, room, perms, membersOpen, toggleMembers }
         <IconButton label={t('chat.searchInRoom', { room: roomLabel(room) })} shortcut={`${MOD}F`} active={searchOpen} onClick={() => setSearch(searchOpen ? null : room.id)}>
           <Search className="size-[18px]" />
         </IconButton>
+        {/* «Все треды» of the room (CBF-337); the phone has it in the room menu. */}
+        {mobile ? null : <RoomThreadsButton roomId={room.id} />}
         {mobile ? null : <PinsButton workspaceId={workspaceId} roomId={room.id} canManage={mayPin(perms, room)} />}
         {conversations ? (
           <IconButton label={t('conv.open')} onClick={() => openDialog({ kind: 'conversations', workspaceId, roomId: room.id })} data-testid="room-conversations">
@@ -174,6 +178,7 @@ function PhoneRoomHeader({ workspaceId, room, perms, membersOpen, toggleMembers 
   const searchLabel = t('chat.searchInRoom', { room: roomLabel(room) });
   const conversations = hasConversations(room, useCrrAvailable(workspaceId));
   const openDialog = useUi((s) => s.openDialog);
+  const threadsOn = useThreadsOn();
   return (
     <>
       <Bar className="sticky top-0 z-[var(--z-sticky)] min-w-0 gap-2.5 overflow-hidden" data-testid="room-header">
@@ -211,11 +216,17 @@ function PhoneRoomHeader({ workspaceId, room, perms, membersOpen, toggleMembers 
             inviteRoom={mayRoomInvite(perms)}
             guest={role.some((r) => r.builtin === WorkspaceRole.GUEST)}
             prepend={
-              dial || conversations ? (
+              dial || conversations || threadsOn ? (
                 <>
                   {dial ? (
                     <ContextMenu.Item className={menuItem} onSelect={() => setSearch(room.id)}>
                       <Search className="size-4" /> {searchLabel}
+                    </ContextMenu.Item>
+                  ) : null}
+                  {threadsOn ? (
+                    // «Все треды» (CBF-337): the room's threads list as a pushed screen.
+                    <ContextMenu.Item className={menuItem} onSelect={() => useUi.getState().openRoomThreads(room.id)} data-testid="room-menu-threads">
+                      <MessagesSquare className="size-4" /> {t('roomThreads.open')}
                     </ContextMenu.Item>
                   ) : null}
                   {conversations ? (
@@ -414,6 +425,7 @@ export function DmHeader({ room }: { room: Room }): ReactNode {
         <IconButton label={t('dm.searchIn')} shortcut={`${MOD}F`} active={searchOpen} onClick={() => setSearch(searchOpen ? null : room.id)}>
           <Search className="size-[18px]" />
         </IconButton>
+        {mobile ? null : <RoomThreadsButton roomId={room.id} />}
         {mobile ? null : <PinsButton workspaceId="" roomId={room.id} canManage />}
         {/* Phone (ADR-0073 §1): two icons and «⋯» — the notifications are an item of «⋯». */}
         {mobile ? null : <NotifyButton roomId={room.id} />}

@@ -1,15 +1,16 @@
 import { PERMISSION_BITS, type Message, type PermissionBits, type Room } from '@calaba/protocol';
-import { Bell, BellOff, MessagesSquare, MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, Maximize2, MessagesSquare, Minimize2, MoreHorizontal } from 'lucide-react';
 import * as Dropdown from '../../../components/radix/dropdown-menu';
 import { menuBox, menuItem } from '../../shell/menu';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import { Bar } from '../../../components/Bar';
 import { HeaderIcon, PhoneBack, PHONE_TITLE } from '../../../components/PhoneHeader';
-import { CloseButton, IconButton, Spinner, cx } from '../../../components/ui';
+import { CloseButton, IconButton, MOD, Spinner, cx } from '../../../components/ui';
 import { plural, t } from '../../../i18n';
 import { can } from '../../../lib/permissions';
-import { closeThread, loadNewerReplies, loadOlderReplies, loadThread, markThreadRead, setThreadSubscription } from '../../../services/threads';
+import { hotkeyCaptureActive } from '../../../services/hotkeys';
+import { closeThread, isThreadExpandHotkey, loadNewerReplies, loadOlderReplies, loadThread, markThreadRead, setThreadSubscription, toggleThreadExpanded } from '../../../services/threads';
 import { useArchiveView } from '../../../stores/archiveView';
 import { keyIndex, lastSentId as lastSentOf, messageById, useMessages, type ChatMessage } from '../../../stores/messages';
 import { useRooms } from '../../../stores/rooms';
@@ -37,14 +38,17 @@ const ROOT_META: RowMeta = { day: true, isNew: false, first: true, last: true };
 /** An archived temporary room's history (ADR-0044): read-only, a thread too. */
 const READ_ONLY: PermissionBits = PERMISSION_BITS.VIEW_ROOM;
 
-export type ThreadPanelVariant = 'column' | 'floating' | 'page';
+export type ThreadPanelVariant = 'column' | 'floating' | 'page' | 'full';
 
 /**
  * The open thread (ADR-0192 §8, docs/08 «Треды»): the right slot next to the chat — a 380 px column
  * from THREAD_COLUMN_MIN, floating over the chat below that (the search results panel's materials);
- * a pushed screen on the phone. Header «Тред · #комната» and ✕, the root, the divider «N ответов»,
- * the replies (the room feed's rows, grouping and list), «печатает…», the composer — or nothing to
- * write in an archived room. Rendered only for the thread of the room on screen.
+ * a pushed screen on the phone; `full` — «Развернуть» (CBF-337): the same panel in the room feed's
+ * place under the room header (ChatPane / ArchivedChat render it there, AppShell leaves the right
+ * slot empty). Header «Тред · #комната», «Развернуть / Свернуть» (⌘⇧F) and ✕ (full: «← назад к
+ * чату» instead), the root, the divider «N ответов», the replies (the room feed's rows, grouping
+ * and list), «печатает…», the composer — or nothing to write in an archived room. Rendered only
+ * for the thread of the room on screen.
  */
 export function ThreadPanel({ workspaceId, variant }: { workspaceId: string; variant: ThreadPanelVariant }): ReactNode {
   const roomId = useUi((s) => s.thread?.roomId ?? '');
@@ -64,7 +68,19 @@ function Panel({ workspaceId, room, rootId, readOnly, variant }: { workspaceId: 
   const [dragging, dropHandlers] = useFileDrop(canAttach, addFiles);
   const blockedPeer = useDmBlockedPeer(room.id);
   const page = variant === 'page';
+  const full = variant === 'full';
   const title = roomLabel(room);
+  // ⌘⇧F (CBF-337): «Развернуть / Свернуть» while a thread is open on the desktop.
+  useEffect(() => {
+    if (page) return undefined;
+    const onKey = (e: KeyboardEvent): void => {
+      if (!isThreadExpandHotkey(e) || e.defaultPrevented || useUi.getState().dialog || hotkeyCaptureActive()) return;
+      e.preventDefault();
+      toggleThreadExpanded();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [page]);
   return (
     <aside
       aria-label={t('thread.title')}
@@ -80,7 +96,9 @@ function Panel({ workspaceId, room, rootId, readOnly, variant }: { workspaceId: 
       className={
         page
           ? 'mat-content relative flex min-h-0 flex-1 flex-col'
-          : variant === 'floating'
+          : full
+            ? 'relative flex min-h-0 min-w-0 flex-1 flex-col'
+            : variant === 'floating'
             ? cx(
                 'mat-popover anim-in absolute bottom-3 right-3 z-[var(--z-popover)] flex w-[380px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-[var(--radius-panel)]',
                 // An archived room: below its «Комната в архиве» banner too (docs/09 S3 minor), not over it.
@@ -100,13 +118,22 @@ function Panel({ workspaceId, room, rootId, readOnly, variant }: { workspaceId: 
           {readOnly ? null : <ThreadMenu roomId={room.id} rootId={rootId} />}
         </Bar>
       ) : (
-        <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line pl-4 pr-2">
+        <div className={cx('flex h-12 shrink-0 items-center gap-1.5 border-b border-line pr-2', full ? 'pl-2' : 'pl-4')}>
+          {full ? (
+            // The way back to the room (CBF-337): the feed returns in this place; Esc does the same.
+            <IconButton label={t('thread.backToChat')} shortcut="Esc" onClick={closeThread} data-testid="thread-back">
+              <ArrowLeft className="size-[18px]" aria-hidden />
+            </IconButton>
+          ) : null}
           <h2 className="shrink-0 text-headline font-semibold">{t('thread.title')}</h2>
           <span className="min-w-0 flex-1 truncate text-body text-muted" data-testid="thread-room">
             {title}
           </span>
+          <IconButton label={t(full ? 'thread.collapse' : 'thread.expand')} shortcut={`${MOD}⇧F`} onClick={toggleThreadExpanded} data-testid="thread-expand">
+            {full ? <Minimize2 className="size-4" aria-hidden /> : <Maximize2 className="size-4" aria-hidden />}
+          </IconButton>
           {readOnly ? null : <ThreadMenu roomId={room.id} rootId={rootId} />}
-          <CloseButton label={t('thread.close')} onClick={closeThread} />
+          {full ? null : <CloseButton label={t('thread.close')} onClick={closeThread} />}
         </div>
       )}
       <ThreadScope.Provider value={rootId}>

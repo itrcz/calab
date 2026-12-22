@@ -815,6 +815,9 @@ export const api = {
      */
     mine: (scope: { workspaceId: string } | { dm: true }, p: { before?: string; limit?: number }, signal?: AbortSignal) =>
       call('GET', `/api/me/threads${qs({ ...('dm' in scope ? { dm: 1 } : { workspace_id: scope.workspaceId }), ...p })}`, ListThreadsResponseSchema, undefined, signal),
+    /** «Все треды» of a room (CBF-337): every thread of it, followed or not, the latest reply first; `before` as `mine`. */
+    room: (roomId: string, p: { before?: string; limit?: number }, signal?: AbortSignal) =>
+      call('GET', `/api/rooms/${roomId}/threads${qs(p)}`, ListThreadsResponseSchema, undefined, signal),
   },
   /** Direct messages (ADR-0020); their messages use the room endpoints above. */
   dms: {

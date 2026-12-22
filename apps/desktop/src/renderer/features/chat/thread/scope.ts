@@ -1,8 +1,9 @@
 import { MessageKind, RoomType, type Message, type Room } from '@calaba/protocol';
 import { createContext, useContext } from 'react';
+import { useMobile } from '../../../lib/mobile';
 import { recordingCardOf } from '../../../lib/recording';
 import { useSession } from '../../../stores/session';
-import { threadDraftKey } from '../../../stores/ui';
+import { threadDraftKey, useUi } from '../../../stores/ui';
 
 /**
  * The thread a message row is shown in (ADR-0192 §8): its root id, '' in a room's feed. Provided
@@ -33,3 +34,13 @@ export function mayStartThread(m: Message, sent: boolean, room: Room | undefined
 
 /** READY.threads_enabled: without it no thread element renders at all (a primitive selector). */
 export const useThreadsOn = (): boolean => useSession((s) => s.threadsEnabled);
+
+/**
+ * The open thread of `roomId` stands in the room feed's place (CBF-337 «Развернуть»): the device's
+ * remembered choice, on the desktop only (the phone shows a thread as its own screen anyway).
+ */
+export function useThreadExpanded(roomId: string): boolean {
+  const mobile = useMobile();
+  const here = useUi((s) => s.threadExpanded && !!roomId && s.thread?.roomId === roomId);
+  return here && !mobile;
+}

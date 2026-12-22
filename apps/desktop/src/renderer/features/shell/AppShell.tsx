@@ -30,6 +30,7 @@ import { MobileShell } from './MobileShell';
 import { MEMBERS_COLUMN_MIN, THREAD_COLUMN_MIN, useUi } from '../../stores/ui';
 import { ThreadPanel } from '../chat/thread/ThreadPanel';
 import { ThreadsList } from '../chat/thread/ThreadsList';
+import { RoomThreadsPanel } from '../chat/thread/RoomThreads';
 import { useMemberRoles, useWorkspaces } from '../../stores/workspaces';
 import { ChatPane } from '../chat/ChatPane';
 import { DmPick, useActiveDm } from '../dm/DmHome';
@@ -133,6 +134,10 @@ function ShellLayout(): ReactNode {
   const threadRoom = useUi((s) => s.thread?.roomId ?? '');
   const threadWide = useMediaQuery(`(min-width: ${THREAD_COLUMN_MIN}px)`);
   const threadVariant = threadWide ? 'column' : 'floating';
+  // «Развернуть» (CBF-337): the open thread stands in the chat's feed (ChatPane / ArchivedChat), the right slot stays empty.
+  const threadExpanded = useUi((s) => s.threadExpanded);
+  // «Все треды» of the room on screen (CBF-337): the right slot after the thread, `thread ?? roomThreads ?? search ?? members`.
+  const roomThreads = useUi((s) => s.roomThreads ?? '');
   const searchSeq = useSearchPanel((s) => s.seq);
   // «Треды» (ADR-0192 §8) in the content slot instead of the room / DM of its scope.
   const threadsList = useUi((s) => s.threadsList);
@@ -241,7 +246,15 @@ function ShellLayout(): ReactNode {
               ) : (
                 <>
                   {dmId ? <ChatPane key={dmId} workspaceId="" roomId={dmId} /> : <DmPick />}
-                  {dmId && threadRoom === dmId ? <ThreadPanel workspaceId="" variant={threadVariant} /> : searchOpen ? <SearchResultsPanel key={searchSeq} floating={!wide} /> : null}
+                  {dmId && threadRoom === dmId ? (
+                    threadExpanded ? null : (
+                      <ThreadPanel workspaceId="" variant={threadVariant} />
+                    )
+                  ) : dmId && roomThreads === dmId ? (
+                    <RoomThreadsPanel roomId={dmId} variant={threadVariant} />
+                  ) : searchOpen ? (
+                    <SearchResultsPanel key={searchSeq} floating={!wide} />
+                  ) : null}
                 </>
               )}
             </div>
@@ -301,13 +314,17 @@ function ShellLayout(): ReactNode {
               ) : archived ? (
                 <>
                   <ArchivedChat key={archived.id} workspaceId={wsId} room={archived} />
-                  {threadRoom === archived.id ? <ThreadPanel workspaceId={wsId} variant={threadVariant} /> : null}
+                  {threadRoom === archived.id && !threadExpanded ? <ThreadPanel workspaceId={wsId} variant={threadVariant} /> : null}
                 </>
               ) : (
                 <>
                   {roomId ? <ChatPane key={roomId} workspaceId={wsId} roomId={roomId} /> : <NoRoom workspaceId={wsId} />}
                   {roomId && threadRoom === roomId ? (
-                    <ThreadPanel workspaceId={wsId} variant={threadVariant} />
+                    threadExpanded ? null : (
+                      <ThreadPanel workspaceId={wsId} variant={threadVariant} />
+                    )
+                  ) : roomId && roomThreads === roomId ? (
+                    <RoomThreadsPanel roomId={roomId} variant={threadVariant} />
                   ) : searchOpen ? (
                     <SearchResultsPanel key={searchSeq} floating={!wide} />
                   ) : (

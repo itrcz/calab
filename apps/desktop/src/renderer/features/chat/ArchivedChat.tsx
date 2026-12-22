@@ -10,6 +10,8 @@ import { useMessages } from '../../stores/messages';
 import { Bar } from '../../components/Bar';
 import { HeaderIcon, NavButton } from '../../components/PhoneHeader';
 import { MessageList } from './MessageList';
+import { ThreadPanel } from './thread/ThreadPanel';
+import { useThreadExpanded } from './thread/scope';
 
 /** Reading only: no reply, reaction, pin or send action is offered (they would get 410 anyway). */
 const READ_ONLY = PERMISSION_BITS.VIEW_ROOM;
@@ -23,6 +25,7 @@ const READ_ONLY = PERMISSION_BITS.VIEW_ROOM;
 export function ArchivedChat({ workspaceId, room }: { workspaceId: string; room: Room }): ReactNode {
   const mobile = useMobile();
   const close = useArchiveView((s) => s.close);
+  const expanded = useThreadExpanded(room.id);
   useEffect(() => {
     void openRoom(room.id);
     return () => useMessages.getState().unload(room.id);
@@ -44,9 +47,14 @@ export function ArchivedChat({ workspaceId, room }: { workspaceId: string; room:
         <span className="font-semibold text-fg">{t('temp.archived')}</span>
         <span className="min-w-0 truncate text-muted">{t('temp.archivedHint')}</span>
       </div>
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <MessageList workspaceId={workspaceId} room={room} perms={READ_ONLY} newMarker="" />
-      </div>
+      {expanded ? (
+        // «Развернуть» (CBF-337): the thread in the history's place, as in a live room's chat.
+        <ThreadPanel workspaceId={workspaceId} variant="full" />
+      ) : (
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <MessageList workspaceId={workspaceId} room={room} perms={READ_ONLY} newMarker="" />
+        </div>
+      )}
     </section>
   );
 }

@@ -62,11 +62,28 @@ useUi.subscribe((s, prev) => {
 // A new search shows its results in the right slot the thread holds (`thread ?? search`): the
 // thread steps aside. A thread opened from a result (S5) leaves `seq` alone and covers the results.
 useSearchPanel.subscribe((s, prev) => {
-  if (s.open && s.seq !== prev.seq) closeThread();
+  if (s.open && s.seq !== prev.seq) {
+    closeThread();
+    useUi.getState().openRoomThreads(null);
+  }
 });
 
 export function closeThread(): void {
   if (useUi.getState().thread) useUi.getState().setThread(null);
+}
+
+/** «Развернуть / Свернуть» (CBF-337): the open thread between the right slot and the feed's place; remembered. */
+export function toggleThreadExpanded(): void {
+  const ui = useUi.getState();
+  ui.setThreadExpanded(!ui.threadExpanded);
+}
+
+/**
+ * ⌘⇧F / Ctrl+Shift+F (by the physical key — any layout): «Развернуть / Свернуть» of an open thread
+ * on the desktop. Not while a dialog is open or a combo is being recorded.
+ */
+export function isThreadExpandHotkey(e: Pick<KeyboardEvent, 'code' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'isComposing'>): boolean {
+  return (e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.code === 'KeyF' && !e.isComposing;
 }
 
 /**
@@ -234,6 +251,22 @@ export async function fetchThreadsPage(scope: string, before: string, signal?: A
 
 /** The cursor after a page: its last item's last reply ('' = no more). */
 export const threadsCursor = (page: ListThreadsResponse): string => (page.hasMore ? (page.items.at(-1)?.lastReply?.id ?? '') : '');
+
+/** The react-query key of a room's «Все треды» (every page). */
+export const roomThreadsKey = (roomId: string) => ['room-threads', roomId] as const;
+
+/**
+ * A page of «Все треды» of a room (GET /api/rooms/{id}/threads, CBF-337): every thread of it, the
+ * latest reply first; `before` as fetchThreadsPage. The states of the threads I follow join the
+ * known ones (never over a fresher one); the others are left out — the map stays the size of what I
+ * follow and open, not of a room's history.
+ */
+export async function fetchRoomThreadsPage(roomId: string, before: string, signal?: AbortSignal): Promise<ListThreadsResponse> {
+  const since = stateSeq();
+  const r = await api.threads.room(roomId, { limit: THREADS_PAGE, ...(before ? { before } : {}) }, signal);
+  for (const it of r.items) if (it.state?.subscribed) useThreads.getState().setStateIfFresh(it.state, since);
+  return r;
+}
 
 /** The thread is gone (404 / 410 on reading it): its panel closes with a toast, its state goes. */
 function threadGone(rootId: string): void {
