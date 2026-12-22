@@ -448,8 +448,17 @@ function ThreadFeed({ workspaceId, room, rootId, perms }: { workspaceId: string;
         el.removeEventListener('wheel', land);
       };
     }
-    if (cur.length > 0 && !onTarget) virtuoso.current?.scrollToIndex({ index: 'LAST', align: 'end' });
     setLanded(true);
+    if (cur.length === 0 || onTarget) return undefined;
+    // The list was mounted empty under the root (its spinner): the page's rows are not rendered or
+    // measured in this commit yet, and a scroll now lands on unknown sizes — the panel stayed at the
+    // root (CBF-337 visual run). Again once they are on screen, as scrollTo above does for a jump.
+    // Not cancelled by this effect's cleanup: `landed` flips right here and re-runs it.
+    const end = (): void => {
+      if (alive.current) virtuoso.current?.scrollToIndex({ index: 'LAST', align: 'end' });
+    };
+    end();
+    requestAnimationFrame(() => requestAnimationFrame(end));
     return undefined;
   }, [w.loaded, landed, jumpTo, rootId]);
   // A new reply follows the bottom only when the reader is there (and always for my own send).
