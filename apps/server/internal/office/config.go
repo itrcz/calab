@@ -289,6 +289,21 @@ func (s *Service) sign(op opening, uid uuid.UUID, name string, light, phone bool
 		// the file view (the phone has its own back bar). The label is the editor's own, in lang.
 		customization["goback"] = map[string]any{"requestClose": true}
 	}
+	if !edit {
+		// CBF-341: the viewer's default display is «original» (every tracked change shown as
+		// rejected). A viewer shows the document as it is: insertions and deletions marked, with
+		// their authors. Only customization.review.reviewDisplay is read in Docs 10.0 (the top-level
+		// customization.reviewDisplay is ignored). A display mode the user picked in a viewer earlier
+		// (the editor's localStorage, key de-review-mode) still wins over this; the display-mode
+		// button stays visible so such a choice is seen and can be changed.
+		customization["review"] = map[string]any{"reviewDisplay": "markup"}
+	}
+	// permissions.download is the editor's own «Файл → Скачать как»: it exports the document as
+	// displayed, not the stored file, so a viewer would lose tracked changes in any display mode
+	// but markup (CBF-341). A viewer downloads through Calab only (the file's bytes as stored); the
+	// editor's download stays where the file is edited in place. Print stays unless the link
+	// forbids it (noDownload): it prints what the viewer shows, changes marked.
+	download := edit && !op.noDownload
 	editorConfig := map[string]any{
 		"mode": editorMode,
 		"lang": lang,
@@ -312,7 +327,7 @@ func (s *Service) sign(op opening, uid uuid.UUID, name string, light, phone bool
 			"url":      op.fileURL,
 			"permissions": map[string]any{
 				"edit": edit, "comment": edit, "review": edit, "fillForms": edit, "modifyFilter": edit,
-				"download": !op.noDownload, "print": !op.noDownload, "copy": !op.noDownload, "chat": false, "protect": false,
+				"download": download, "print": !op.noDownload, "copy": !op.noDownload, "chat": false, "protect": false,
 			},
 		},
 		"editorConfig": editorConfig,
