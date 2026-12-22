@@ -22,6 +22,7 @@ import (
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
 	"github.com/calaba/calaba/server/internal/auth"
+	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
 	"github.com/calaba/calaba/server/internal/perm"
 )
@@ -116,14 +117,18 @@ func TestDiskMemberArchive(t *testing.T) {
 	var policed []uuid.UUID
 	var refuse bool
 	e.svc.Tickets = tickets
-	e.svc.Policy = func(ctx context.Context, id auth.Identity) context.Context {
+	var dead bool // the issuer's credential died after the ticket (auth.Service.CheckMachine)
+	e.svc.Policy = func(ctx context.Context, id auth.Identity) (context.Context, error) {
 		policed = append(policed, id.SessionID)
+		if dead {
+			return nil, httpx.Unauthenticated("session revoked")
+		}
 		return perm.WithAccessGuard(ctx, func(context.Context, uuid.UUID, uuid.UUID) error {
 			if refuse {
 				return httpx.Forbidden("policy")
 			}
 			return nil
-		})
+		}), nil
 	}
 	root := e.folder(e.alice, "", "Project")
 	a := e.upload(e.alice, root.GetId(), "a.txt", 10)
@@ -190,6 +195,30 @@ func TestDiskMemberArchive(t *testing.T) {
 		t.Fatalf("policy refusal: %d %v", w.Code, w.Header())
 	}
 	refuse = false
+	// The issuer's credential is gone (a bot's revoked token): no archive, and the ticket is spent.
+	tk, _ = e.ticket(e.bob, http.StatusOK, root.GetId())
+	dead = true
+	if w := e.call(uuid.Nil, "GET", tk.GetUrl(), nil, nil); w.Code != http.StatusUnauthorized || w.Header().Get("Content-Type") == "application/zip" {
+		t.Fatalf("dead credential: %d %v", w.Code, w.Header())
+	}
+	dead = false
+	e.must(http.StatusNotFound, uuid.Nil, "GET", tk.GetUrl(), nil, nil)
+	// A HEAD probe neither gets the archive nor spends the ticket.
+	tk, _ = e.ticket(e.bob, http.StatusOK, root.GetId())
+	if w := e.call(uuid.Nil, "HEAD", tk.GetUrl(), nil, nil); w.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("HEAD %d", w.Code)
+	}
+	sameEntries(t, e.unzip(tk), map[string]int{"a.txt": 10, "Open/": 0, "Open/b.txt": 20})
+	// Every entry of an archive is one the issuer could download alone: nothing in bob's archive
+	// names what alice's has and bob's listing does not.
+	for name := range e.unzip(func() *v1.DiskArchiveTicket {
+		x, _ := e.ticket(e.bob, http.StatusOK, root.GetId(), closed.GetId(), inner.GetId(), denied.GetId(), gone.GetId())
+		return x
+	}()) {
+		if strings.Contains(name, "Closed") || strings.Contains(name, "secret") || strings.Contains(name, "deep") || strings.Contains(name, "denied") || strings.Contains(name, "gone") {
+			t.Fatalf("bob's archive holds %q", name)
+		}
+	}
 
 	// Ceilings: a clear 413 with the reason, before a ticket is issued. Bob's 30 bytes over 29;
 	// alice's walk counts 9 items over 8 (hidden ones count for everyone alike).
@@ -223,4 +252,32 @@ func TestDiskMemberArchive(t *testing.T) {
 		t.Fatalf("download over the ceiling: %d %v", w.Code, w.Header())
 	}
 	e.svc.ArchiveMaxBytes = 0
+
+	// An item of another workspace alice belongs to: never through this workspace's route,
+	// alone or next to a readable one.
+	ctx := context.Background()
+	other := uuid.New()
+	if _, err := e.d.Pool.Exec(ctx, `INSERT INTO workspaces (id, slug, name, owner_id) VALUES ($1, $2, 'Other', $3)`, other, "dk-"+other.String()[:12], e.alice); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.d.Q.AddMember(ctx, sqlc.AddMemberParams{WorkspaceID: other, UserID: e.alice, Role: "owner"}); err != nil {
+		t.Fatal(err)
+	}
+	foreign, err := e.d.Q.CreateDiskItem(ctx, sqlc.CreateDiskItemParams{WorkspaceID: other, Kind: "folder", Name: "Foreign", OwnerID: &e.alice})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.ticket(e.alice, http.StatusNotFound, foreign.ID.String())
+	tk, _ = e.ticket(e.alice, http.StatusOK, open.GetId(), foreign.ID.String())
+	sameEntries(t, e.unzip(tk), map[string]int{"b.txt": 20})
+	// A guest has no Disk.
+	e.ticket(e.guest, http.StatusNotFound, root.GetId())
+	// The issuer left the workspace after the ticket: no archive.
+	tk, _ = e.ticket(e.bob, http.StatusOK, root.GetId())
+	if _, err := e.d.Pool.Exec(ctx, `DELETE FROM workspace_members WHERE workspace_id = $1 AND user_id = $2`, e.ws, e.bob); err != nil {
+		t.Fatal(err)
+	}
+	if w := e.call(uuid.Nil, "GET", tk.GetUrl(), nil, nil); w.Code != http.StatusNotFound || w.Header().Get("Content-Type") == "application/zip" {
+		t.Fatalf("former member: %d %v", w.Code, w.Header())
+	}
 }

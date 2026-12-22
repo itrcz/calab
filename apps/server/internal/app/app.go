@@ -593,8 +593,13 @@ func New(d Deps) *App {
 	diskSvc.UnlockKey = disk.DeriveUnlockKey([]byte(d.Config.JWTSecret))
 	diskSvc.ArchiveLimit = redisx.NewRateLimiter(d.Redis, "rl:disk-zip:", 10, 2) // a member's archives (CBF-343): 10 at once, then 2 per minute per person
 	diskSvc.Tickets = disk.ValkeyTickets{C: d.Redis}
-	diskSvc.Policy = func(ctx context.Context, id auth.Identity) context.Context {
-		return authSvc.WithPolicy(ctx, id, identitypolicy.WorkspaceRead)
+	diskSvc.Policy = func(ctx context.Context, id auth.Identity) (context.Context, error) {
+		// No bearer comes with a ticket: a bot's token and its delegation are checked again here,
+		// a person's session by the policy itself.
+		if err := authSvc.CheckMachine(ctx, id); err != nil {
+			return nil, err
+		}
+		return authSvc.WithPolicy(ctx, id, identitypolicy.WorkspaceRead), nil
 	}
 	diskSvc.Routes(mux, private)
 	// Office editing (ADR-0143): the routes are always registered (one route table); off = 404.

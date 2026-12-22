@@ -70,9 +70,11 @@ type Service struct {
 	ArchiveLimit Limiter
 	// Tickets keeps the one-time tickets of member archives (CBF-343); Policy installs the
 	// identity policy of the ticket's issuer on its download (auth.Service.WithPolicy, a
-	// workspace read), as the private routes do. Either nil = such archives answer 503.
+	// workspace read), as the private routes do, and refuses an issuer whose credential died in
+	// the meantime (a bot's replaced or revoked token, a withdrawn delegation:
+	// auth.Service.CheckMachine). Either nil = such archives answer 503.
 	Tickets ArchiveTickets
-	Policy  func(ctx context.Context, id auth.Identity) context.Context
+	Policy  func(ctx context.Context, id auth.Identity) (context.Context, error)
 	// Office opens files of public links in the read-only office viewer; nil = off.
 	Office PublicOffice
 	// Editing: who edits a file item in the office editor now (ADR-0143); nil = off.

@@ -333,13 +333,15 @@ func (s *Service) selection(ctx context.Context, c caller, ws uuid.UUID, ids []u
 		return nil, nil, "", err
 	}
 	picked := map[uuid.UUID]bool{}
+	view := chainView(c, ch)
+	hidden := func(it sqlc.DiskItem) bool { return it.TrashedAt != nil || !view(it.ID) }
 	var items []sqlc.DiskItem
 	for _, id := range ids {
 		if !ch.Has(id) {
 			continue
 		}
 		it := ch.Item(id)
-		if it.WorkspaceID != ws || picked[id] || memberHidden([]sqlc.DiskItem{it}, chainView(c, ch))[id] {
+		if it.WorkspaceID != ws || picked[id] || hidden(it) {
 			continue
 		}
 		picked[id] = true
@@ -348,7 +350,7 @@ func (s *Service) selection(ctx context.Context, c caller, ws uuid.UUID, ids []u
 	var roots []archiveRoot
 	taken := map[string]bool{}
 	for _, it := range items {
-		if insidePicked(ch, it.ID, picked) {
+		if insidePicked(ch, it.ID, picked, hidden) {
 			continue
 		}
 		roots = append(roots, archiveRoot{item: it, path: topName(taken, it)})
@@ -363,11 +365,17 @@ func (s *Service) selection(ctx context.Context, c caller, ws uuid.UUID, ids []u
 	return roots, ch, name, nil
 }
 
-// insidePicked: an ancestor of id is picked too.
-func insidePicked(ch *diskacl.Chains, id uuid.UUID, picked map[uuid.UUID]bool) bool {
-	for _, up := range ch.Path(id) {
-		if up.ID != id && picked[up.ID] {
+// insidePicked: an ancestor of id is picked too and its walk reaches id — every folder between
+// them is readable (hidden). An item shared below a closed folder stays a root of its own: the
+// walk of the picked ancestor leaves the closed folder out with everything under it.
+func insidePicked(ch *diskacl.Chains, id uuid.UUID, picked map[uuid.UUID]bool, hidden func(sqlc.DiskItem) bool) bool {
+	path := ch.Path(id)
+	for i := len(path) - 2; i >= 0; i-- {
+		if picked[path[i].ID] {
 			return true
+		}
+		if hidden(path[i]) {
+			return false
 		}
 	}
 	return false
@@ -406,8 +414,8 @@ func archiveName(c caller, ch *diskacl.Chains, roots []archiveRoot) string {
 
 // createArchive: POST /api/workspaces/{id}/disk/archive {itemIds} — DiskArchiveTicket. Every
 // check (the items, the rights below them, the ceilings) runs here, before the client starts a
-// download; the per-person limit is spent only by an archive that will be served. The ticket
-// is the GET's credential for ArchiveTicketTTL, one use.
+// download; the per-person limit is taken before the walk of the subtrees. The ticket is the
+// GET's credential for ArchiveTicketTTL, one use.
 func (s *Service) createArchive(w http.ResponseWriter, r *http.Request) error {
 	ws, c, err := pathWorkspace(r)
 	if err != nil {
@@ -430,14 +438,16 @@ func (s *Service) createArchive(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	entries, total, err := s.archiveEntries(ctx, roots, memberFilter(s.db.Q, c, ch))
-	if err != nil {
-		return err
-	}
+	// Before the walk: it is the expensive part (a subtree query per requested folder), so a
+	// refused archive spends the limit as well.
 	if s.ArchiveLimit != nil {
 		if err := s.ArchiveLimit.Take(ctx, c.uid.String()); err != nil {
 			return err
 		}
+	}
+	entries, total, err := s.archiveEntries(ctx, roots, memberFilter(s.db.Q, c, ch))
+	if err != nil {
+		return err
 	}
 	id := auth.MustFromContext(ctx)
 	val, err := json.Marshal(archiveTicket{
@@ -475,6 +485,10 @@ func (s *Service) ticketArchive(w http.ResponseWriter, r *http.Request) error {
 	if tok == "" || len(tok) > maxTicketLen {
 		return errNoTicket
 	}
+	// A "GET" pattern matches HEAD too: a probe must not spend the ticket of the download.
+	if r.Method != http.MethodGet {
+		return httpx.Coded(http.StatusMethodNotAllowed, v1.ErrorCode_ERROR_CODE_UNSPECIFIED, "GET only")
+	}
 	raw, err := s.Tickets.Redeem(r.Context(), tok)
 	if err != nil {
 		return httpx.Unavailable(err)
@@ -484,7 +498,10 @@ func (s *Service) ticketArchive(w http.ResponseWriter, r *http.Request) error {
 		return errNoTicket
 	}
 	id := t.identity()
-	ctx := s.Policy(perm.WithResolver(auth.WithIdentity(r.Context(), id), s.db.Q), id)
+	ctx, err := s.Policy(perm.WithResolver(auth.WithIdentity(r.Context(), id), s.db.Q), id)
+	if err != nil {
+		return err
+	}
 	c, err := memberOf(ctx, t.Workspace, t.User)
 	if errors.Is(err, errNotMember) {
 		return errNoTicket
