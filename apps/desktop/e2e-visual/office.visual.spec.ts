@@ -263,6 +263,8 @@ test('office-legacy-doc', async ({ open, win, mock, shot }) => {
   await expect(view).toHaveAttribute('data-state', 'saved');
   await expect(win.getByTestId('office-view-notice')).toContainText('У вас доступ «Просмотр»');
   await expect(win.getByTestId('office-upgrade')).toHaveCount(0);
+  // CBF-341: a view has no editor download (it exports what is displayed): «Скачать» is ours, the file as stored.
+  await expect(win.getByTestId('office-view-notice').getByTestId('office-download')).toBeVisible();
   await checkpoint(shot, 'office-view-no-write');
 
   await win.getByTestId('section-disk').click();

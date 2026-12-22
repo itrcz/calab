@@ -3956,6 +3956,8 @@ test('m-office-view', async ({ page }) => {
   await expect(page.getByTestId('office-view-badge')).toBeVisible();
   // CBF-190: the banner says why (the server's view_reason).
   await expect(page.getByTestId('office-view-notice')).toContainText('На телефоне только просмотр');
+  // CBF-341: the viewer has no download of its own; the back bar's is ours (the file as stored).
+  await expect(page.getByTestId('office-download')).toBeVisible();
   await expect(page.getByTestId('task-tabs')).toHaveCount(0);
   await checkpoint(page, 'm-office-view');
   await page.getByTestId('office-back').tap();

@@ -73,8 +73,26 @@
           event('warning', e && e.data ? { code: e.data.warningCode, text: e.data.warningDescription } : null);
         },
       };
+      if (config.editorConfig && config.editorConfig.mode === 'view') forgetViewerDisplay();
       editor = new win.DocsAPI.DocEditor('calab-office-editor', config);
     });
+  }
+
+  // CBF-341: a viewer must open with tracked changes marked (the signed config's
+  // customization.review.reviewDisplay = markup). The Document Editor viewer prefers the display
+  // mode a person once picked in a viewer («Исходный» / «Изменённый»), kept in this origin's
+  // localStorage, over the config: such a choice would hide the changes on every later view of
+  // every document. The editor writes these keys only on that explicit pick (web-apps 10.0:
+  // ReviewChanges.onReviewViewClick, mobile Review.onDisplayMode), so they are dropped before each
+  // view; the pick still holds for the open document. Edit mode keeps its own key
+  // (de-review-mode-editor) untouched.
+  function forgetViewerDisplay() {
+    try {
+      win.localStorage.removeItem('de-review-mode');
+      win.localStorage.removeItem('mobile-de-view-review-mode');
+    } catch (e) {
+      // no storage: the config's display applies anyway
+    }
   }
 
   // The app's theme changed while the editor is open: applied when this editor version can switch
