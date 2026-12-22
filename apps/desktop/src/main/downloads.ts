@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, session, shell, type DownloadItem, type Session } from 'electron';
 import log from 'electron-log/main';
 import { safeFileName, numberedName } from '../shared/fileName';
-import { IPC, type DownloadArgs, type DownloadProgress } from '../shared/ipc';
+import { ARCHIVE_TICKET_PATH, IPC, type DownloadArgs, type DownloadProgress } from '../shared/ipc';
 import { currentServerUrl, getAccessToken } from './auth';
 
 /**
@@ -104,14 +104,19 @@ export function installDownloadHandler(ses: Session): void {
   installedOn = ses;
 }
 
-/** Saves an attachment into ~/Downloads (quarantined) and reveals it. Returns the saved path. */
+/**
+ * Saves an attachment into ~/Downloads (quarantined) and reveals it. Returns the saved path.
+ * With `url` (CBF-343) a Disk archive ticket of the server instead: the ticket is the
+ * credential, so no access token goes with it; anything but that path is refused.
+ */
 export async function downloadFile(args: DownloadArgs): Promise<string> {
   if (!/^[0-9a-f-]{36}$/i.test(args.fileId)) throw new Error('invalid file id');
+  if (args.url !== undefined && !ARCHIVE_TICKET_PATH.test(args.url)) throw new Error('invalid download url');
   const ses = session.defaultSession;
   installDownloadHandler(ses);
-  const token = await getAccessToken();
-  // A per-request marker keeps concurrent downloads of the same file apart.
-  const url = `${currentServerUrl()}/api/files/${args.fileId}?dl=${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const token = args.url === undefined ? await getAccessToken() : null;
+  // A per-request marker keeps concurrent downloads of the same file apart (a ticket is unique).
+  const url = args.url !== undefined ? `${currentServerUrl()}${args.url}` : `${currentServerUrl()}/api/files/${args.fileId}?dl=${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   return new Promise<string>((resolve, reject) => {
     pending.set(url, { fileId: args.fileId, name: args.name, resolve, reject });
     ses.downloadURL(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });

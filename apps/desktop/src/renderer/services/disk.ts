@@ -1,7 +1,9 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import {
+  CreateDiskArchiveRequestSchema,
   CreateDiskFolderRequestSchema,
+  DiskArchiveTicketSchema,
   CreateOfficeFileRequestSchema,
   CreateDiskLinkRequestSchema,
   DiskActivityPageSchema,
@@ -722,6 +724,33 @@ export function downloadItem(item: DiskItem): void {
     () => toast.success(t('chat.downloaded', { name: item.name })),
     (e: unknown) => toast.fail(e, t('err.ctx.download')),
   );
+}
+
+/**
+ * «Скачать» of a folder, «Скачать (N)» of a multi-selection, «Скачать всё» of the open folder
+ * (CBF-343): one zip. The server checks the items, the rights below them and the ceilings first
+ * and answers with a one-time ticket the browser or Electron's download manager fetches
+ * natively (streamed to disk, not through memory); a refusal is a toast in plain words.
+ */
+export async function downloadArchive(ws: string, ids: readonly string[]): Promise<void> {
+  try {
+    const tk = await call('POST', `${W(ws)}/archive`, DiskArchiveTicketSchema, body(CreateDiskArchiveRequestSchema, { itemIds: [...ids] }));
+    await platform.files.download({ fileId: crypto.randomUUID(), name: tk.name, url: tk.url });
+    // The browser shows its own download; the desktop has saved the file by now.
+    if (platform.kind === 'electron') toast.success(t('chat.downloaded', { name: tk.name }));
+  } catch (e) {
+    toast.error(archiveErrorText(e));
+  }
+}
+
+/** The words of a refused archive: the ceilings with their limits, nothing readable, else as any download. */
+export function archiveErrorText(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.status === 413 && e.reason === 'ARCHIVE_BYTES') return t('disk.archive.tooLarge', { size: fmt.size(BigInt(e.extra.limit ?? 0)) });
+    if (e.status === 413 && e.reason === 'ARCHIVE_ITEMS') return t('disk.archive.tooMany', { n: e.extra.limit ?? 0 });
+    if (e.status === 404) return t('disk.archive.nothing');
+  }
+  return errorText(e, t('err.ctx.download'));
 }
 
 /**

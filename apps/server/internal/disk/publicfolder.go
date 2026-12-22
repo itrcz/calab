@@ -1,16 +1,8 @@
 package disk
 
 import (
-	"archive/zip"
-	"bytes"
-	"cmp"
 	"context"
-	"io"
-	"log/slog"
-	"mime"
 	"net/http"
-	"slices"
-	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -27,13 +19,6 @@ import (
 // down to it (the linked folder excluded, the item included) is live (not in the trash), not
 // «Только выбранные» (restricted) and carries no override that denies DISK_VIEW: the link never
 // shows what the folder's own members are kept from. Everything else answers 404.
-
-const (
-	// ArchiveMaxBytes bounds «Скачать всё» of a folder link (the files' total size).
-	ArchiveMaxBytes int64 = 2 << 30
-	// ArchiveMaxItems bounds the items of the subtree an archive walks.
-	ArchiveMaxItems = 5000
-)
 
 // linkedFolder is linked for the routes of a folder link (404 for a file link).
 func (s *Service) linkedFolder(w http.ResponseWriter, r *http.Request, limit Limiter) (linkRow, error) {
@@ -250,104 +235,6 @@ func (s *Service) publicItemThumbnail(w http.ResponseWriter, r *http.Request) er
 	return s.files.ServeLinked(w, r, f, true)
 }
 
-// archiveEntry is one item of «Скачать всё»: its path in the archive and, for a file, the row.
-type archiveEntry struct {
-	path string
-	file *sqlc.File
-	at   time.Time
-}
-
-func (s *Service) archiveMax() (int64, int) {
-	b, n := s.ArchiveMaxBytes, s.ArchiveMaxItems
-	if b <= 0 {
-		b = ArchiveMaxBytes
-	}
-	if n <= 0 {
-		n = ArchiveMaxItems
-	}
-	return b, n
-}
-
-var errArchiveTooLarge = httpx.Coded(http.StatusRequestEntityTooLarge, v1.ErrorCode_ERROR_CODE_FILE_TOO_LARGE, "the folder is too large to download at once")
-
-// archiveEntries walks the visible subtree of folder (parents before children): folders as
-// "path/", files with their rows. 413 above the ceilings.
-func (s *Service) archiveEntries(ctx context.Context, folder sqlc.DiskItem) ([]archiveEntry, int64, error) {
-	maxBytes, maxItems := s.archiveMax()
-	q := s.db.Q
-	// One row over the ceiling is enough to refuse; the walk stops there instead of reading a
-	// huge subtree whole on every anonymous call.
-	lim := int32(min(maxItems, 1<<20)) + 1 //nolint:gosec // bounded by min
-	rows, err := q.ListDiskSubtreeCapped(ctx, sqlc.ListDiskSubtreeCappedParams{ID: folder.ID, Lim: lim})
-	if err != nil {
-		return nil, 0, err
-	}
-	if len(rows) > maxItems {
-		return nil, 0, errArchiveTooLarge
-	}
-	// Parents before children (the capped query promises no order); then by id, stable names.
-	slices.SortFunc(rows, func(a, b sqlc.ListDiskSubtreeCappedRow) int {
-		if a.Depth != b.Depth {
-			return cmp.Compare(a.Depth, b.Depth)
-		}
-		return bytes.Compare(a.DiskItem.ID[:], b.DiskItem.ID[:])
-	})
-	items := make([]sqlc.DiskItem, len(rows))
-	for i, x := range rows {
-		items[i] = x.DiskItem
-	}
-	hidden, err := hiddenBelow(ctx, q, items)
-	if err != nil {
-		return nil, 0, err
-	}
-	paths := map[uuid.UUID]string{folder.ID: ""}
-	var out []archiveEntry
-	var fileIDs []uuid.UUID
-	for _, it := range items {
-		parent, ok := paths[derefID(it.ParentID)]
-		if !ok || hidden[it.ID] {
-			continue
-		}
-		p := parent + it.Name // names hold no slashes (cleanName)
-		if it.Kind == "folder" {
-			paths[it.ID] = p + "/"
-			out = append(out, archiveEntry{path: p + "/", at: it.UpdatedAt})
-			continue
-		}
-		if it.FileID != nil {
-			fileIDs = append(fileIDs, *it.FileID)
-			out = append(out, archiveEntry{path: p, file: &sqlc.File{ID: *it.FileID}, at: it.UpdatedAt})
-		}
-	}
-	files := map[uuid.UUID]sqlc.File{}
-	if len(fileIDs) > 0 {
-		fs, err := q.ListDiskFiles(ctx, fileIDs)
-		if err != nil {
-			return nil, 0, err
-		}
-		for _, f := range fs {
-			files[f.ID] = f
-		}
-	}
-	var total int64
-	kept := out[:0]
-	for _, e := range out {
-		if e.file != nil {
-			f, ok := files[e.file.ID]
-			if !ok {
-				continue
-			}
-			e.file = &f
-			total += f.Size
-		}
-		kept = append(kept, e)
-	}
-	if total > maxBytes {
-		return nil, 0, errArchiveTooLarge
-	}
-	return kept, total, nil
-}
-
 // publicArchive: GET /api/public/disk/{code}/archive?parent= — «Скачать всё»: the visible
 // subtree of the linked folder (or of a folder below it) as a zip, streamed without compression
 // (no CPU spent on media that is compressed already); ceilings ArchiveMaxBytes /
@@ -374,7 +261,7 @@ func (s *Service) publicArchive(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	folder := chain[len(chain)-1]
-	entries, total, err := s.archiveEntries(ctx, folder)
+	entries, total, err := s.archiveEntries(ctx, []archiveRoot{{item: folder}}, linkFilter(s.db.Q))
 	if err != nil {
 		return err
 	}
@@ -387,36 +274,6 @@ func (s *Service) publicArchive(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
-	h := w.Header()
-	h.Set("Content-Type", "application/zip")
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": folder.Name + ".zip"}))
-	// At least 10 minutes, then 1 MiB/s for the rest (a slow link on a large folder).
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(10*time.Minute + time.Duration(total>>20)*time.Second))
-	zw := zip.NewWriter(w)
-	for _, e := range entries {
-		hdr := &zip.FileHeader{Name: e.path, Method: zip.Store, Modified: e.at}
-		if e.file == nil {
-			if _, err := zw.CreateHeader(hdr); err != nil {
-				return nil // the client went away; nothing to answer
-			}
-			continue
-		}
-		rc, _, err := s.files.Open(ctx, *e.file)
-		if err != nil {
-			// The headers are out: a missing object leaves the file out, the rest still comes.
-			slog.WarnContext(ctx, "disk: archive skips a file", "file", e.file.ID, "err", err)
-			continue
-		}
-		fw, err := zw.CreateHeader(hdr)
-		if err == nil {
-			_, err = io.Copy(fw, rc)
-		}
-		_ = rc.Close()
-		if err != nil {
-			return nil
-		}
-	}
-	_ = zw.Close()
+	s.streamArchive(ctx, w, folder.Name+".zip", entries, total)
 	return nil
 }

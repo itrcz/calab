@@ -167,6 +167,28 @@ message EmptyDiskTrashResponse {
   uint64 freed_bytes = 2;
 }
 
+// POST /api/workspaces/{id}/disk/archive (CBF-343) — «Скачать» of a folder or of several items:
+// one zip (uncompressed, streamed) of the items of this workspace the caller sees, each with its
+// subtree; what is in the trash or closed to the caller (no DISK_VIEW, the rule of
+// GET /api/files/{id}) is left out with everything under it. One folder alone: its contents are
+// the archive's top level, as «Скачать всё» of a folder link (ADR-0165). Answers before any byte:
+// 404 when none of the items is readable; 413 FILE_TOO_LARGE above the ceilings, reason
+// "ARCHIVE_BYTES" (used / limit in bytes) or "ARCHIVE_ITEMS" (limit = the items cap); 429 over
+// the per-person archive limit.
+message CreateDiskArchiveRequest {
+  repeated string item_ids = 1; // 1..the items cap, the archive's top level in this order
+}
+
+// The answer: url is a GET without the access token (a path on the API origin; the ticket is the
+// credential, one use, a minute), so a browser or the desktop downloads it natively. It checks
+// the issuer's session and rights again and answers 404 once used or expired.
+message DiskArchiveTicket {
+  string url = 1;
+  string name = 2; // the file name of the archive (".zip" included)
+  uint64 size = 3; // the files' total size in bytes
+  uint32 items = 4; // folders and files in the archive
+}
+
 // GET /api/disk/items/{id}/path — the ancestors, the root's child first, then the item.
 message DiskPathResponse {
   repeated DiskItem items = 1;
