@@ -31,6 +31,25 @@ test('disk-tiles', async ({ open, win, shot, theme }) => {
   await expect(win.getByTestId('disk-meter')).toBeVisible();
   await expectToolbarHeights(win.getByTestId('disk-bar'), 'disk toolbar');
   await checkpoint(shot, 'disk-tiles');
+  // CBF-343: a folder's menu downloads it as one archive.
+  await tiles.filter({ hasText: 'Дизайн' }).click({ button: 'right' });
+  await expect(win.getByTestId('disk-menu-download')).toHaveText('Скачать');
+  await checkpoint(shot, 'disk-folder-menu-download');
+  await win.keyboard.press('Escape');
+  // Three items picked as in a file explorer (click, then Ctrl/Cmd+click): the menu acts on all of them.
+  await tiles.filter({ hasText: 'Проекты' }).click();
+  await tiles.filter({ hasText: 'Бюджет 2026.xlsx' }).click({ modifiers: ['ControlOrMeta'] });
+  await tiles.filter({ hasText: 'Отчёт за квартал.pdf' }).click({ modifiers: ['ControlOrMeta'] });
+  await expect(win.locator('[data-testid="disk-tile"][data-selected]')).toHaveCount(3);
+  await tiles.filter({ hasText: 'Бюджет 2026.xlsx' }).click({ button: 'right' });
+  await expect(win.getByTestId('disk-menu-download')).toHaveText('Скачать (3)');
+  await checkpoint(shot, 'disk-multi-menu');
+  await win.keyboard.press('Escape');
+  // «Скачать всё» in the open folder's header.
+  await tiles.filter({ hasText: 'Проекты' }).dblclick();
+  await expect(win.getByTestId('disk-crumbs')).toContainText('Проекты');
+  await win.getByTestId('disk-download-all').hover();
+  await checkpoint(shot, 'disk-download-all', { keepPointer: true });
 });
 
 /**

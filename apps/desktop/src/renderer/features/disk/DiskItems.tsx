@@ -2,7 +2,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { DiskItem } from '@calaba/protocol';
 import { RotateCcw, SearchX, Trash2, Upload } from 'lucide-react';
-import { createContext, memo, useCallback, useContext, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, Spinner, cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -185,9 +185,17 @@ function useItemActions(id: string) {
     }
   };
   return {
-    onClick: (e: { stopPropagation: () => void }) => {
+    // As in a file explorer (CBF-343): Ctrl/Cmd toggles, Shift picks the range in the shown order.
+    onClick: (e: MouseEvent) => {
       e.stopPropagation();
-      useDiskUi.getState().select(id);
+      const ui = useDiskUi.getState();
+      if (e.shiftKey) ui.selectRange(id, shown.current);
+      else if (e.metaKey || e.ctrlKey) ui.toggle(id);
+      else ui.select(id);
+    },
+    // Shift+click picks a range, not the text between the clicks.
+    onMouseDown: (e: MouseEvent) => {
+      if (e.shiftKey) e.preventDefault();
     },
     onDoubleClick: open,
     onKeyDown,
@@ -242,9 +250,10 @@ const changed = (item: DiskItem): string => (item.updatedAt ? fmt.listTime(times
 
 const Tile = memo(function Tile({ id }: { id: string }): ReactNode {
   const item = useDisk((s) => s.items[id]);
-  const selected = useDiskUi((s) => s.selected === id);
+  const selected = useDiskUi((s) => s.picked[id] === true);
+  const primary = useDiskUi((s) => s.selected === id);
   const renaming = useDiskUi((s) => s.renaming === id);
-  const { setRef, listeners, isDragging, over, fileHandlers } = useItemDnd(item, renaming, selected);
+  const { setRef, listeners, isDragging, over, fileHandlers } = useItemDnd(item, renaming, primary);
   const actions = useItemActions(id);
   if (!item) return null;
   return (
@@ -314,10 +323,11 @@ function List({ ids }: { ids: readonly string[]; workspaceId: string }): ReactNo
 
 const Row = memo(function Row({ id }: { id: string }): ReactNode {
   const item = useDisk((s) => s.items[id]);
-  const selected = useDiskUi((s) => s.selected === id);
+  const selected = useDiskUi((s) => s.picked[id] === true);
+  const primary = useDiskUi((s) => s.selected === id);
   const renaming = useDiskUi((s) => s.renaming === id);
   const owner = useMemberName(item?.workspaceId ?? null, item?.ownerId ?? '');
-  const { setRef, listeners, isDragging, over, fileHandlers } = useItemDnd(item, renaming, selected);
+  const { setRef, listeners, isDragging, over, fileHandlers } = useItemDnd(item, renaming, primary);
   const actions = useItemActions(id);
   if (!item) return null;
   return (

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { folderKey } from '../lib/disk';
 import { ApiError } from '../lib/api/client';
 import { uploadInto } from '../lib/api/endpoints';
-import { limitWaitMs, onDiskItemRemove, onDiskItemUpsert, uploadErrorText, uploadFiles } from '../services/disk';
+import { archiveErrorText, limitWaitMs, onDiskItemRemove, onDiskItemUpsert, uploadErrorText, uploadFiles } from '../services/disk';
 import { useDisk, useDiskUploads } from './disk';
 import { useDiskUi } from './diskUi';
 import { useUi } from './ui';
@@ -84,6 +84,15 @@ describe('disk store', () => {
     // An administrator's limit is the hard cap (ADR-0164): the row names the uploader's own limit from the API.
     expect(uploadErrorText(new ApiError('ERROR_CODE_FILE_TOO_LARGE', 'file exceeds 4096 MB', 413, undefined, { limit: 4096 * 2 ** 20 }))).toBe('Больше лимита 4,00 ГБ на файл');
     expect(uploadErrorText(new ApiError('ERROR_CODE_UNSPECIFIED', 'Request Entity Too Large', 413))).not.toBe('');
+  });
+
+  it('an archive refusal names the ceiling (CBF-343)', () => {
+    const big = new ApiError('ERROR_CODE_FILE_TOO_LARGE', 'too large', 413, undefined, { reason: 'ARCHIVE_BYTES', used: 3 * 2 ** 30, limit: 2 * 2 ** 30 });
+    expect(archiveErrorText(big)).toBe('Слишком много, чтобы скачать одним архивом: больше 2,00 ГБ. Выберите меньше файлов или скачайте папки по отдельности');
+    const many = new ApiError('ERROR_CODE_FILE_TOO_LARGE', 'too large', 413, undefined, { reason: 'ARCHIVE_ITEMS', limit: 5000 });
+    expect(archiveErrorText(many)).toContain('больше 5000 файлов и папок');
+    expect(archiveErrorText(new ApiError('ERROR_CODE_NOT_FOUND', 'item not found', 404))).toBe('Нечего скачать: эти файлы удалены или у вас нет к ним доступа');
+    expect(archiveErrorText(new TypeError('Failed to fetch'))).not.toBe('');
   });
 });
 

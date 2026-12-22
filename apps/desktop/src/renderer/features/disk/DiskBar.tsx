@@ -1,13 +1,13 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { useDroppable } from '@dnd-kit/core';
-import { ArrowUpDown, Check, ChevronRight, Ellipsis, FileSpreadsheet, FileText, FolderPlus, FolderUp, Gauge, History, Presentation, Search, Settings2, Trash2, Upload, type LucideIcon } from 'lucide-react';
+import { ArrowUpDown, Check, ChevronRight, Download, Ellipsis, FileSpreadsheet, FileText, FolderPlus, FolderUp, Gauge, History, Presentation, Search, Settings2, Trash2, Upload, type LucideIcon } from 'lucide-react';
 import { memo, useRef, type ReactNode } from 'react';
 import { Bar, BAR_GROUP } from '../../components/Bar';
 import { CreateButton } from '../../components/CreateButton';
 import { Button, IconButton, Input, Segmented, cx } from '../../components/ui';
 import { t } from '../../i18n';
-import { crumbs, DISK_SORTS, ROOT, type Crumb, type DiskSort, type DiskView } from '../../lib/disk';
-import { createFolder, createOfficeFile, emptyTrash, uploadFiles, uploadPicked } from '../../services/disk';
+import { crumbs, DISK_SORTS, folderKey, ROOT, type Crumb, type DiskSort, type DiskView } from '../../lib/disk';
+import { createFolder, createOfficeFile, downloadArchive, emptyTrash, uploadFiles, uploadPicked } from '../../services/disk';
 import { OfficeCapability } from '@calaba/protocol';
 import { CREATE_KINDS, useOfficeCaps, type CreateKind } from './office/caps';
 import { useDisk } from '../../stores/disk';
@@ -18,7 +18,8 @@ import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
 
 /**
  * The disk's header (docs/08 «Шапки», ADR-0094 §8): crumbs of the open folder (each a drop target
- * for dragged items) · the search of the open folder · «Плитки | Список | Колонки» · the sort · «+» (Папка,
+ * for dragged items) · the search of the open folder · «Плитки | Список | Колонки» · the sort · «Скачать всё»
+ * (in a folder) · «+» (Папка,
  * Загрузить файлы) · «⋯» (Корзина, История диска, Место, Настройки корзины). In the trash: the
  * crumbs «Диск › Корзина» and «Очистить корзину». Reads primitives only.
  */
@@ -36,6 +37,7 @@ export function DiskBar({ workspaceId, folderId, trash, write, manage }: { works
       <SearchBox />
       {trash ? null : <ViewSwitch />}
       {trash ? null : <SortMenu />}
+      {trash || !folderId ? null : <DownloadAll workspaceId={workspaceId} folderId={folderId} />}
       <span className={BAR_GROUP}>
         {trash ? (
           write ? (
@@ -168,6 +170,16 @@ function SortMenu(): ReactNode {
         </Dropdown.Content>
       </Dropdown.Portal>
     </Dropdown.Root>
+  );
+}
+
+/** «Скачать всё» of the open folder (CBF-343, as on a folder link's page): one zip of what the caller sees in it. */
+function DownloadAll({ workspaceId, folderId }: { workspaceId: string; folderId: string }): ReactNode {
+  const empty = useDisk((s) => !s.lists[folderKey(workspaceId, folderId)]?.length);
+  return (
+    <IconButton label={t('disk.pub.downloadAll')} disabled={empty} onClick={() => void downloadArchive(workspaceId, [folderId])} data-testid="disk-download-all">
+      <Download className="size-4" aria-hidden />
+    </IconButton>
   );
 }
 
