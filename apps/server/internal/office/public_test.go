@@ -58,8 +58,10 @@ func TestPublicView(t *testing.T) {
 	if w.Code != http.StatusOK || w.Body.String() != "PK-docx" {
 		t.Fatalf("download %d %q", w.Code, w.Body.String())
 	}
-	if dig(cfg, "document", "permissions", "download") != true {
-		t.Fatalf("download off on a plain link: %v", dig(cfg, "document", "permissions"))
+	// A plain link prints and copies; it downloads through the page's own «Скачать» (the file as
+	// stored), never the editor's export (CBF-341).
+	if dig(cfg, "document", "permissions", "print") != true || dig(cfg, "document", "permissions", "download") != false {
+		t.Fatalf("plain link permissions: %v", dig(cfg, "document", "permissions"))
 	}
 	// A view-only link (ADR-0167): no download, print or copy in the viewer.
 	resp, err = h.svc.PublicView(context.Background(), f.ID, "plan.docx", 7, false, false, true, "ru")

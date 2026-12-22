@@ -629,6 +629,10 @@ var identityRoutes = map[string]identityScope{
 	"GET /api/public/disk/{code}/items/{id}/thumbnail": scopePublic,
 	"GET /api/public/disk/{code}/archive":              scopePublic,
 	"POST /api/workspaces/{id}/disk/import":            scopeWorkspace,
+	// CBF-343: a member's archive. The ticket GET is the issuer's one-time capability: the
+	// handler installs the issuer's policy (disk.Service.Policy) and resolves the rights again.
+	"POST /api/workspaces/{id}/disk/archive": scopeWorkspace,
+	"GET /api/disk/archive/{ticket}":         scopePublic,
 	// Office editing (ADR-0143): the config resolves its target from ?item= / ?file=
 	// (scopeOffice); the file and callback URLs are the Document Server's, authenticated by our
 	// URL token and its JWT.

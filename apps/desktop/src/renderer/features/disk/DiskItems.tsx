@@ -2,7 +2,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import type { DiskItem } from '@calaba/protocol';
 import { RotateCcw, SearchX, Trash2, Upload } from 'lucide-react';
-import { createContext, memo, useCallback, useContext, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, Spinner, cx } from '../../components/ui';
 import { t } from '../../i18n';
@@ -93,10 +93,14 @@ export function DiskListing({ workspaceId, folderId, trash }: { workspaceId: str
       ) : view === 'list' ? (
         <List ids={ids} workspaceId={workspaceId} />
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,160px)] justify-between gap-2 px-4 pb-6 pt-3" role="list" aria-label={t('disk.section')} data-testid="disk-tiles">
-          {ids.map((id) => (
-            <Tile key={id} id={id} />
-          ))}
+        // A grid of one row (CBF-343): gridcells carry aria-selected and may hold the «⋯» button
+        // (an option may not); a gridcell is named by its content (name, size), so no aria-label.
+        <div role="grid" aria-label={t('disk.section')} aria-multiselectable>
+          <div role="row" className="grid grid-cols-[repeat(auto-fill,160px)] justify-between gap-2 px-4 pb-6 pt-3" data-testid="disk-tiles">
+            {ids.map((id) => (
+              <Tile key={id} id={id} />
+            ))}
+          </div>
         </div>
       )}
     </Shown.Provider>
@@ -185,9 +189,17 @@ function useItemActions(id: string) {
     }
   };
   return {
-    onClick: (e: { stopPropagation: () => void }) => {
+    // As in a file explorer (CBF-343): Ctrl/Cmd toggles, Shift picks the range in the shown order.
+    onClick: (e: MouseEvent) => {
       e.stopPropagation();
-      useDiskUi.getState().select(id);
+      const ui = useDiskUi.getState();
+      if (e.shiftKey) ui.selectRange(id, shown.current);
+      else if (e.metaKey || e.ctrlKey) ui.toggle(id);
+      else ui.select(id);
+    },
+    // Shift+click picks a range, not the text between the clicks.
+    onMouseDown: (e: MouseEvent) => {
+      if (e.shiftKey) e.preventDefault();
     },
     onDoubleClick: open,
     onKeyDown,
@@ -235,6 +247,13 @@ export function RenameField({ item, className }: { item: DiskItem; className?: s
   );
 }
 
+/**
+ * A picked tile / row (CBF-343): the accent tint with a 1 px inset accent edge (the drop-target
+ * look of the room list, Sidebar MSG_DROP) — unmistakable against hover; a drag over a folder
+ * stays the 2 px ring. Secondary text keeps ≥ 4.5:1 on the tint (dark ≈ 7:1, light ≈ 5.7:1).
+ */
+const PICKED = 'bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] shadow-[inset_0_0_0_1px_var(--color-accent)]';
+
 const itemMeta = (item: DiskItem): string => (isFolder(item) ? t('disk.folder') : fmt.size(item.file?.size ?? 0n));
 const changed = (item: DiskItem): string => (item.updatedAt ? fmt.listTime(timestampDate(item.updatedAt)) : '');
 
@@ -242,25 +261,26 @@ const changed = (item: DiskItem): string => (item.updatedAt ? fmt.listTime(times
 
 const Tile = memo(function Tile({ id }: { id: string }): ReactNode {
   const item = useDisk((s) => s.items[id]);
-  const selected = useDiskUi((s) => s.selected === id);
+  const selected = useDiskUi((s) => s.picked[id] === true);
+  const primary = useDiskUi((s) => s.selected === id);
   const renaming = useDiskUi((s) => s.renaming === id);
-  const { setRef, listeners, isDragging, over, fileHandlers } = useItemDnd(item, renaming, selected);
+  const { setRef, listeners, isDragging, over, fileHandlers } = useItemDnd(item, renaming, primary);
   const actions = useItemActions(id);
   if (!item) return null;
   return (
     <ItemContextMenu id={id}>
       <div
         ref={setRef}
-        role="listitem"
+        role="gridcell"
+        aria-selected={selected}
         tabIndex={0}
         data-selected={selected || undefined}
-        aria-label={item.name}
         {...listeners}
         {...actions}
         {...fileHandlers}
         className={cx(
           'group/tile relative flex w-[160px] cursor-default flex-col gap-1.5 rounded-[10px] p-1.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-focus)]',
-          selected ? 'bg-active' : 'hover:bg-hover',
+          selected ? PICKED : 'hover:bg-hover',
           over && 'bg-hover ring-2 ring-accent',
           isDragging && 'opacity-40',
         )}
@@ -295,7 +315,7 @@ const COLS = 'grid grid-cols-[minmax(0,1fr)_160px_96px_88px_32px] items-center g
 
 function List({ ids }: { ids: readonly string[]; workspaceId: string }): ReactNode {
   return (
-    <div role="table" aria-label={t('disk.section')} className="flex flex-col px-3 pb-6" data-testid="disk-list">
+    <div role="grid" aria-label={t('disk.section')} aria-multiselectable className="flex flex-col px-3 pb-6" data-testid="disk-list">
       <div role="row" className={cx(COLS, 'sticky top-0 z-[1] h-8 border-b border-line bg-[var(--color-feed)] px-2 text-caption font-medium text-muted')}>
         <span role="columnheader">{t('disk.col.name')}</span>
         <span role="columnheader">{t('disk.col.owner')}</span>
@@ -314,10 +334,11 @@ function List({ ids }: { ids: readonly string[]; workspaceId: string }): ReactNo
 
 const Row = memo(function Row({ id }: { id: string }): ReactNode {
   const item = useDisk((s) => s.items[id]);
-  const selected = useDiskUi((s) => s.selected === id);
+  const selected = useDiskUi((s) => s.picked[id] === true);
+  const primary = useDiskUi((s) => s.selected === id);
   const renaming = useDiskUi((s) => s.renaming === id);
   const owner = useMemberName(item?.workspaceId ?? null, item?.ownerId ?? '');
-  const { setRef, listeners, isDragging, over, fileHandlers } = useItemDnd(item, renaming, selected);
+  const { setRef, listeners, isDragging, over, fileHandlers } = useItemDnd(item, renaming, primary);
   const actions = useItemActions(id);
   if (!item) return null;
   return (
@@ -325,6 +346,7 @@ const Row = memo(function Row({ id }: { id: string }): ReactNode {
       <div
         ref={setRef}
         role="row"
+        aria-selected={selected}
         tabIndex={0}
         data-selected={selected || undefined}
         {...listeners}
@@ -333,13 +355,13 @@ const Row = memo(function Row({ id }: { id: string }): ReactNode {
         className={cx(
           COLS,
           'group/row h-9 cursor-default rounded-[var(--radius-row)] px-2 text-body outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-focus)]',
-          selected ? 'bg-active' : 'hover:bg-hover',
+          selected ? PICKED : 'hover:bg-hover',
           over && 'bg-hover ring-2 ring-inset ring-accent',
           isDragging && 'opacity-40',
         )}
         data-testid="disk-row"
       >
-        <span role="cell" className="flex min-w-0 items-center gap-2">
+        <span role="gridcell" className="flex min-w-0 items-center gap-2">
           <ItemGlyph item={item} className="size-5 shrink-0" />
           {renaming ? (
             <RenameField item={item} className="h-6 flex-1" />
@@ -351,16 +373,16 @@ const Row = memo(function Row({ id }: { id: string }): ReactNode {
           <ItemBadges item={item} />
           {item.editorIds.length ? <EditingLabel item={item} className="max-w-[50%] shrink-0" /> : null}
         </span>
-        <span role="cell" className="truncate text-muted">
+        <span role="gridcell" className="truncate text-muted">
           {item.ownerId ? owner : '—'}
         </span>
-        <span role="cell" className="truncate tabular-nums text-muted">
+        <span role="gridcell" className="truncate tabular-nums text-muted">
           {changed(item)}
         </span>
-        <span role="cell" className="truncate text-right tabular-nums text-muted">
+        <span role="gridcell" className="truncate text-right tabular-nums text-muted">
           {isFolder(item) ? '—' : fmt.size(item.file?.size ?? 0n)}
         </span>
-        <span role="cell" className="flex justify-end">
+        <span role="gridcell" className="flex justify-end">
           <ItemMenuButton id={id} name={item.name} className={cx('opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100', selected && 'opacity-100')} />
         </span>
       </div>

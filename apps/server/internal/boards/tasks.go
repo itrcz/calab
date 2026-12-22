@@ -839,7 +839,7 @@ func (s *Service) createTask(w http.ResponseWriter, r *http.Request) error {
 	if err := httpx.Decode(w, r, &req); err != nil {
 		return err
 	}
-	taskID, err := s.create(r, boardID, acc, &req, nil)
+	taskID, err := s.create(r, boardID, acc, &req, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -849,7 +849,9 @@ func (s *Service) createTask(w http.ResponseWriter, r *http.Request) error {
 // create creates a task on a board the caller has CREATE_TASKS on (acc, checked by the caller)
 // as POST /api/boards/{id}/tasks does: every check, limit and notice. own (nil = the
 // description) is the text the author wrote themselves: only its @mentions invite (ADR-0076 §5).
-func (s *Service) create(r *http.Request, boardID uuid.UUID, acc perm.BoardAccess, req *v1.CreateTaskRequest, own *string) (uuid.UUID, error) {
+// inTx (nil = none) runs in the task's transaction right after the insert; its error rolls the
+// task back (CBF-340: a smart task's operation is marked done there).
+func (s *Service) create(r *http.Request, boardID uuid.UUID, acc perm.BoardAccess, req *v1.CreateTaskRequest, own *string, inTx txHook) (uuid.UUID, error) {
 	if !acc.Bits.Has(perm.CreateTasks) {
 		return uuid.Nil, httpx.Forbidden("CREATE_TASKS required")
 	}
@@ -860,11 +862,14 @@ func (s *Service) create(r *http.Request, boardID uuid.UUID, acc perm.BoardAcces
 		return uuid.Nil, err
 	}
 	var taskID uuid.UUID
-	err := s.insertTask(r, boardID, acc, req, own, &taskID)
+	err := s.insertTask(r, boardID, acc, req, own, inTx, &taskID)
 	return taskID, err
 }
 
-func (s *Service) insertTask(r *http.Request, boardID uuid.UUID, acc perm.BoardAccess, req *v1.CreateTaskRequest, ownText *string, out *uuid.UUID) error {
+// txHook is work done in a new task's transaction (create).
+type txHook func(ctx context.Context, q *sqlc.Queries, taskID uuid.UUID) error
+
+func (s *Service) insertTask(r *http.Request, boardID uuid.UUID, acc perm.BoardAccess, req *v1.CreateTaskRequest, ownText *string, inTx txHook, out *uuid.UUID) error {
 	title, err := validTitle(req.GetTitle())
 	if err != nil {
 		return err
@@ -1059,6 +1064,11 @@ func (s *Service) insertTask(r *http.Request, boardID uuid.UUID, acc perm.BoardA
 			return err
 		}
 		t.ID = taskID
+		if inTx != nil {
+			if err := inTx(r.Context(), q, taskID); err != nil {
+				return err
+			}
+		}
 		for _, u := range approvers {
 			if err := q.InsertTaskApprover(r.Context(), sqlc.InsertTaskApproverParams{TaskID: taskID, UserID: u, AddedBy: &me}); err != nil {
 				return err

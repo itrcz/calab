@@ -6,7 +6,8 @@ import { IconButton, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { canShare, canWrite, isFolder } from '../../lib/disk';
 import { copyDiskItemAddress } from '../../services/diskLink';
-import { copyItemLink, deleteForever, downloadItem, openItem, openSendToChat, restoreItems, trashItems } from '../../services/disk';
+import { downloadLabel, menuTargets } from '../../lib/diskSelection';
+import { copyItemLink, deleteForever, downloadArchive, downloadItem, openItem, openSendToChat, restoreItems, trashItems } from '../../services/disk';
 import { useDisk } from '../../stores/disk';
 import { useDiskUi } from '../../stores/diskUi';
 import { myUserId } from '../../stores/session';
@@ -18,7 +19,8 @@ import { menuBox, menuItem, menuLabel, menuSeparator } from '../shell/menu';
  * To the trash; in the trash — Restore and Delete forever. Entries follow the item's bits
  * (DiskItem.my_bits; the server decides): no WRITE — no rename / move / trash; changing access and the
  * public link (files and folders, ADR-0165) — the owner or MANAGE; «Доступ…» opens read-only for
- * every viewer (CBF-309). The menu body mounts only while open.
+ * every viewer (CBF-309). «Скачать» of a folder is one zip; on an item of a multi-selection the
+ * menu acts on all of it (CBF-343, ManyEntries). The menu body mounts only while open.
  */
 interface Parts {
   Item: ComponentType<{ className?: string; onSelect?: (e: Event) => void; disabled?: boolean; children?: ReactNode; 'data-testid'?: string }>;
@@ -28,11 +30,19 @@ interface Parts {
 const CTX: Parts = { Item: ContextMenu.Item, Separator: ContextMenu.Separator, Label: ContextMenu.Label };
 const DROP: Parts = { Item: Dropdown.Item, Separator: Dropdown.Separator, Label: Dropdown.Label };
 
+/** menuTargets over the stores (the menu body mounts on open: read once). */
+function targetsOf(id: string): string[] {
+  const items = useDisk.getState().items;
+  return menuTargets(id, useDiskUi.getState().picked, (x) => !!items[x] && !items[x].trashedAt);
+}
+
 function Entries({ id, parts }: { id: string; parts: Parts }): ReactNode {
   const item = useDisk((s) => s.items[id]);
   if (!item) return null;
   const { Item, Separator, Label } = parts;
   const ui = useDiskUi.getState();
+  const targets = item.trashedAt ? [id] : targetsOf(id);
+  if (targets.length > 1) return <ManyEntries ids={targets} parts={parts} />;
   const write = canWrite(item.myBits);
   const share = canShare(item, myUserId());
   const folder = isFolder(item);
@@ -65,7 +75,7 @@ function Entries({ id, parts }: { id: string; parts: Parts }): ReactNode {
     <>
       {title}
       {row(ic(FolderOpen), t('disk.open'), () => openItem(item), { testId: 'disk-menu-open' })}
-      {!folder ? row(ic(Download), t('disk.download'), () => downloadItem(item), { testId: 'disk-menu-download' }) : null}
+      {row(ic(Download), downloadLabel(1), () => (folder ? void downloadArchive(item.workspaceId, [id]) : downloadItem(item)), { testId: 'disk-menu-download' })}
       {row(ic(Send), t('disk.sendToChat'), () => openSendToChat(id), { testId: 'disk-menu-send' })}
       {write ? row(ic(Pencil), t('disk.rename'), () => ui.setRenaming(id), { testId: 'disk-menu-rename' }) : null}
       {write ? row(ic(FolderInput), t('disk.moveTo'), () => ui.openDialog({ kind: 'move', itemIds: [id] }), { testId: 'disk-menu-move' }) : null}
@@ -82,7 +92,41 @@ function Entries({ id, parts }: { id: string; parts: Parts }): ReactNode {
   );
 }
 
-/** Right click on a tile / row: selects it and opens its menu. */
+/**
+ * The menu of a multi-selection (CBF-343): «Скачать (N)» — one archive —, and for items all
+ * writable «Переместить…» and «В корзину» (the same routes take several ids).
+ */
+function ManyEntries({ ids, parts }: { ids: readonly string[]; parts: Parts }): ReactNode {
+  const { Item, Separator } = parts;
+  const items = useDisk.getState().items;
+  const first = items[ids[0] ?? ''];
+  if (!first) return null;
+  const write = ids.every((x) => canWrite(items[x]?.myBits ?? 0n));
+  const ic = (I: typeof Download): ReactNode => <I className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />;
+  return (
+    <>
+      <Item className={menuItem} onSelect={() => void downloadArchive(first.workspaceId, ids)} data-testid="disk-menu-download">
+        {ic(Download)}
+        {downloadLabel(ids.length)}
+      </Item>
+      {write ? (
+        <Item className={menuItem} onSelect={() => useDiskUi.getState().openDialog({ kind: 'move', itemIds: ids })} data-testid="disk-menu-move">
+          {ic(FolderInput)}
+          {t('disk.moveTo')}
+        </Item>
+      ) : null}
+      {write ? <Separator className={menuSeparator} /> : null}
+      {write ? (
+        <Item className={cx(menuItem, 'text-danger-text')} onSelect={() => void trashItems(ids)} data-testid="disk-menu-trash">
+          {ic(Trash2)}
+          {t('disk.toTrash')}
+        </Item>
+      ) : null}
+    </>
+  );
+}
+
+/** Right click on a tile / row: selects it (a picked one keeps the multi-selection) and opens its menu. */
 export function ItemContextMenu({ id, children }: { id: string; children: ReactNode }): ReactNode {
   const [open, setOpen] = useState(false);
   return (
@@ -90,7 +134,7 @@ export function ItemContextMenu({ id, children }: { id: string; children: ReactN
       modal={false}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) useDiskUi.getState().select(id);
+        if (o && !useDiskUi.getState().picked[id]) useDiskUi.getState().select(id);
       }}
     >
       <ContextMenu.Trigger asChild>{children}</ContextMenu.Trigger>

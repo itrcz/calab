@@ -128,6 +128,7 @@ var botRouteGroups = []botRouteGroup{
 		"GET /api/public/disk/{code}/items/{id}/content",
 		"GET /api/public/disk/{code}/items/{id}/thumbnail",
 		"GET /api/public/disk/{code}/archive",
+		"GET /api/disk/archive/{ticket}", // CBF-343: the ticket is the credential, no token is read
 		"GET /api/office/file/{token}",
 		"POST /api/office/callback/{token}",
 		"GET /api/public/wiki/{code}",
@@ -444,6 +445,7 @@ var botRouteGroups = []botRouteGroup{
 		"POST /api/disk/items/{id}/link",
 		"PATCH /api/disk/items/{id}/link",
 		"DELETE /api/disk/items/{id}/link",
+		"POST /api/workspaces/{id}/disk/archive", // CBF-343
 	}},
 	{access: botAllow, why: "Wiki (ADR-0096 §2 addendum): the wiki bits of the roles and the page overrides", routes: []string{
 		"GET /api/workspaces/{id}/wiki/pages",

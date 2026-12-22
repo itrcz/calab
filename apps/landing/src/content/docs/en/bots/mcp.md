@@ -86,6 +86,7 @@ The transport is Streamable HTTP: a JSON-RPC 2.0 request in the `POST` body, one
 | `find` | `q` (words; for rooms, boards and people a name part, empty = all), `kind` (`tasks` · `messages` · `rooms` · `boards` · `people`; default all, `people` only with `q`), `workspace` (id; default all the bot's workspaces), `limit` (per kind, 1–20, default 10) | Ids for the other tools: `tasks`, `messages` (including task comments; a reply in a thread has `thread`, its root id), `rooms`, `boards`, `people` (id, name, nickname); nothing found — `{"found": 0}`. `q` is required for `tasks` and `messages` |
 | `read` | `task` (id or key `ABC-12`) **or** `room` (id; a task's comments are in its room; `members: true` — who can see the room) **or** `person` (`me`, an id, a name or a nickname; `workspace` — where to look), `limit` (messages, 1–50, default 20), `before` (message id: older history), `full` (`true` — the whole API object), `comments` (with a task: its latest comments, 1–50), `thread` (with `room`: a root id — the thread) | A task with its board's statuses, subtasks, assignees and lead, labels, checklists, files (`files`: id, name, type, size), Git links (`git`: merge requests and branches, commits as a count), releases, approval (`approval`: its state, `required`, the votes, `pending` — whose decision is awaited) and links (`links`), with `comments` — `recent_comments`; messages carry `files` with ids; or a room and its recent messages (oldest first, `more` — there is older history; with `members` — `members`, up to 100; a thread root has `replies` and `last_reply_at`, a reply `thread`); or a thread: `root`, `replies` (oldest first), `more`, `following`; or a person's profile |
 | `create_task` | **`board`** (id or key), **`title`** (1–200 characters), `description` (markdown), `status` (name or id; default the board's), `project` (a board project's name or id; a subtask gets its parent's) | `id`, `key`, `room`, `status`, `project` |
+| `create_smart_task` | **`workspace`** (id or exact name), **`text`** (1–4000 characters), `priority` (`auto` by default · `low` · `medium` · `high` · `urgent`), `operation_id` (1–128 characters of `A-Z a-z 0-9 . _ : -`) | `id`, `key`, `url`, `app_url`, `board`, `title`, `status`, `priority` (the actual one), `workspace`; `replayed` — the task of an earlier call with this `operation_id`. OAuth connections only, see [Smart task](#smart-task) |
 | `comment_task` | **`task`** (id or key), `text` (markdown), `files` (file ids from `upload_attachment`; with them `text` may be empty) | `id`, `room` of the new comment, `files`. One bad id and nothing is posted |
 | `set_task_status` | **`task`**, **`status`** (a name or id of a status of **that task's board**) | `key`, `status`. An unknown status is an error listing the board's statuses |
 | `send_message` | **`room`** (id; a DM works too) **or** `to` (a person: an id, a name or a nickname — writes to their DM; `workspace` — where to look), `text` (markdown, up to 4000 characters), `reply_to` (message id), `files` (file ids from `upload_attachment`), `thread` (a root id: reply in its thread), `also_to_room` (with `thread`: also to the room's feed) | `id`, `room`, `files`, a reply in a thread — `thread` (and `also_in_room`). One bad id and nothing is sent |
@@ -188,6 +189,29 @@ Pages as Markdown: an agent keeps documentation — finds a page, reads it, crea
 ```
 
 Links to other pages in the Markdown go as `/wiki/<id>` (as the page's snapshots keep them). `wiki_page` with `action: "trash"` moves the page (with its subpages) to the trash; `restore` brings it back.
+
+### Smart task
+
+`create_smart_task` is the app's "Create a smart task", running the same server code: the workspace's AI picks one of the boards where you may create tasks, writes the task by the board's "Instruction for AI" and, when the board has the duplicate search on, compares it with the board's tasks of the last 2 weeks that you see. Your text is kept in the description. You are the author, the history says "via MCP". Boards "Humans only" are never offered to an agent. An explicit `priority` beats the instruction; on a board without priorities the task has none, and the answer shows it. It needs the Business plan and the workspace's AI connected; the smart task limits apply (10 at once and 5 a minute per person, 60 an hour per workspace). Personal OAuth connections only: a bot, also on behalf, is refused — it creates tasks with `create_task`.
+
+```json
+{"name":"create_smart_task","arguments":{"workspace":"<id>","text":"In a voice room the chosen microphone is lost on rejoin. Keep the choice while the device is available.","priority":"medium","operation_id":"mic-choice-test-001"}}
+```
+
+```json
+{"id":"0199…","key":"DEV-42","url":"https://app.calab.io/t/DEV-42","app_url":"calab://t/DEV-42","board":"Development (DEV)","title":"Keep the chosen microphone on rejoin","status":"Backlog","priority":"medium","workspace":"<id>"}
+```
+
+Nothing created — `isError: true` with the reason: the AI declined (`not created: <what to clarify>`; a duplicate comes with the key and link of a task you see), `AI_PLAN_REQUIRED`, `AI_NOT_READY`, `AI_FAILED`, `AI_BAD_ANSWER`, `NO_BOARDS`, `HUMANS_ONLY`, `RATE_LIMITED`, `VALIDATION`. An ordinary task is never created instead.
+
+**Safe retry.** A call takes up to ~100 s and its answer can be lost (a cut connection, a client or proxy timeout). Pass an `operation_id` — a new one for each deliberate request — and repeat **the same call with the same `operation_id`**:
+
+- the first attempt saved the task — the retry returns it (`"replayed": true`, the same `key`), no second card; rights are checked again: a task you no longer see gives `404 … OPERATION_TASK_GONE` without its data;
+- the first one still runs — `409 … OPERATION_RUNNING`: wait and retry (the error says how long);
+- the first one saved nothing (an AI error, a refusal, a timeout, a limit) — the retry runs the request again;
+- the same `operation_id` with another text or priority — `409 … OPERATION_CONFLICT`: neither the other result nor a second task; a new request needs a new id.
+
+The task and the operation's "done" are saved in one transaction; the retry works with the duplicate search off too. The operation's record is kept 7 days. Without `operation_id` every call is a new request.
 
 ### What a bot cannot do without "on behalf"
 

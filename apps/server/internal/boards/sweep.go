@@ -20,8 +20,9 @@ const SweepInterval = time.Hour
 // sweepBatch bounds one pass (the next pass continues).
 const sweepBatch = 500
 
-// Run auto-archives and sends the approval reminders (ADR-0049 §5) every interval until ctx is
-// done; with Redis only one instance sweeps per interval (a lock key).
+// Run auto-archives, sends the approval reminders (ADR-0049 §5) and deletes old smart task
+// operations (CBF-340) every interval until ctx is done; with Redis only one instance sweeps per
+// interval (a lock key).
 func (s *Service) Run(ctx context.Context, r rueidis.Client, interval time.Duration) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
@@ -33,6 +34,12 @@ func (s *Service) Run(ctx context.Context, r rueidis.Client, interval time.Durat
 				slog.InfoContext(ctx, "boards: tasks auto-archived", "count", n)
 			}
 			s.remindLogged(ctx)
+			// CBF-340: smart task operations are kept 7 days for retries.
+			if n, err := s.SweepSmartOperations(ctx); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "boards: smart task operations cleanup", "err", err)
+			} else if n > 0 {
+				slog.InfoContext(ctx, "boards: smart task operations deleted", "count", n)
+			}
 		}
 		select {
 		case <-ctx.Done():

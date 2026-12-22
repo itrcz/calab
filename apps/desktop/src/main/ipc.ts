@@ -442,7 +442,7 @@ export function registerIpc(): void {
   // ---- files ----
   handle(IPC.filesDownload, (_e, a) => {
     const r = obj(a);
-    const args: DownloadArgs = { fileId: str(r['fileId'], 64), name: str(r['name'], 512) };
+    const args: DownloadArgs = { fileId: str(r['fileId'], 64), name: str(r['name'], 512), ...(r['url'] === undefined ? {} : { url: str(r['url'], 128) }) };
     return downloadFile(args);
   });
   handle(IPC.filesDragPrepare, (_e, a) => {

@@ -83,6 +83,7 @@ var innerRoutes = []string{
 	"POST /api/workspaces/{id}/files",      // upload_attachment: a room of a workspace
 	"POST /api/workspaces/{id}/wiki/pages", // wiki_page: create (CBF-276)
 	"POST /api/workspaces/{id}/freebusy/suggest",
+	"POST /api/workspaces/{id}/smart-tasks", // create_smart_task (CBF-340)
 	"PUT /api/messages/{id}/reactions/{emoji}",
 	"PUT /api/tasks/{id}/assignees",
 	"PUT /api/tasks/{id}/relations",

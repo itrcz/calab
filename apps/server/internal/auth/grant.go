@@ -2,8 +2,11 @@ package auth
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
+
+	"github.com/calaba/calaba/server/internal/httpx"
 )
 
 // Grants (ADR-0158 addendum «files»): the MCP tools hand an agent short-lived signed URLs to
@@ -89,4 +92,43 @@ func (s *Service) grantIdentity(ctx context.Context, g Grant) (Identity, error) 
 		return Identity{}, ErrSessionRevoked
 	}
 	return Identity{UserID: g.UserID, SessionID: a.tokenID, IsBot: true}, nil
+}
+
+// CheckMachine checks again, without a bearer, a machine identity that was authenticated earlier
+// (a one-time ticket issued to it, CBF-343): the bot's token id is still its current, unrevoked
+// token (a replaced or revoked token, a disabled or deleted bot: 401), and for a request on
+// behalf the owner's switch or the member's consent still holds (delegate / delegateMember, as
+// Require decides for the bearer). nil for a person's session: the identity policy reads it
+// fresh from the database on its own (CheckWorkspace).
+func (s *Service) CheckMachine(ctx context.Context, id Identity) error {
+	if !id.Machine() {
+		return nil
+	}
+	bot := Identity{UserID: id.UserID, SessionID: id.SessionID, IsBot: true}
+	if id.OnBehalf() {
+		bot.UserID = id.ViaBot
+	}
+	if _, err := s.grantIdentity(ctx, Grant{UserID: bot.UserID, SessionID: bot.SessionID, Bot: true}); err != nil {
+		if errors.Is(err, ErrSessionRevoked) || errors.Is(err, ErrInvalidToken) {
+			return httpx.Unauthenticated("session revoked")
+		}
+		return httpx.Unavailable(err)
+	}
+	if !id.OnBehalf() {
+		return nil
+	}
+	var got Identity
+	var err error
+	if id.ForMember {
+		got, err = s.delegateMember(ctx, s.db.Q, bot, id.UserID)
+	} else {
+		got, err = s.delegate(ctx, s.db.Q, bot)
+	}
+	if err != nil {
+		return err
+	}
+	if got.UserID != id.UserID {
+		return httpx.Unauthenticated("session revoked")
+	}
+	return nil
 }

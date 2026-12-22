@@ -10,6 +10,7 @@ import { t } from '../../i18n';
 import { can, mayPin } from '../../lib/permissions';
 import { firstLink, parseMarkdown } from '../../lib/markdown/parse';
 import { deleteMessage, setEmbedsHidden, setPinned, toggleReaction } from '../../services/chat';
+import { downloadFile } from '../../services/files';
 import { openForward } from '../../services/forward';
 import { platform } from '../../platform';
 import { useRooms } from '../../stores/rooms';
@@ -83,6 +84,7 @@ export function MessageMenu({
   workspaceId,
   perms,
   image,
+  file,
   fragment = '',
 }: {
   c: ChatMessage;
@@ -91,6 +93,8 @@ export function MessageMenu({
   workspaceId: string;
   perms: PermissionBits;
   image?: FileMeta;
+  /** The file row under the right click: «Скачать» saves it, the same action as the row's button. */
+  file?: FileMeta;
   fragment?: string;
 }): ReactNode {
   const m = c.msg;
@@ -223,6 +227,11 @@ export function MessageMenu({
         {image ? (
           <ContextMenu.Item className={menuItem} onSelect={() => downloadImage(image)} data-testid="message-download-image">
             <Download className="size-4" aria-hidden /> {t('chat.downloadImage')}
+          </ContextMenu.Item>
+        ) : null}
+        {file ? (
+          <ContextMenu.Item className={menuItem} onSelect={() => downloadFile(file)} data-testid="message-download-file">
+            <Download className="size-4" aria-hidden /> {t('chat.download')}
           </ContextMenu.Item>
         ) : null}
         <ContextMenu.Item className={menuItem} onSelect={() => openForward(roomId, m.id)} data-testid="message-forward">

@@ -20,6 +20,7 @@ import type {
   AppInfo,
   AppSettings,
   AuthSession,
+  DownloadArgs,
   IpcResult,
   LoginArgs,
   LoginTwoFactorArgs,
@@ -33,7 +34,8 @@ import type {
   SoundHotkeyEvent,
   SoundHotkeyMod,
 } from '../../shared/ipc';
-import { noSession, verificationOf } from '../../shared/ipc';
+import { ARCHIVE_TICKET_PATH, noSession, verificationOf } from '../../shared/ipc';
+import { inNativeShell } from './nativeShell';
 import { PttGate } from '../../shared/pttGate';
 import { CAPTURE_TIMEOUT_MS } from '../../shared/pttCapture';
 import { canonicalMods, chordLabel, domModOf, sameMods } from '../../shared/soundChords';
@@ -530,16 +532,36 @@ function pttStatus(): PttStatus {
 
 // ---------------------------------------------------------------- downloads
 
-async function download(args: { fileId: string; name: string }): Promise<string> {
+async function download(args: DownloadArgs): Promise<string> {
+  if (args.url !== undefined) {
+    // A Disk archive ticket (CBF-343): the ticket is the credential. A browser downloads it itself,
+    // streamed to disk; the phone shell hands only the page's own blob: to the OS (ADR-0068).
+    if (!ARCHIVE_TICKET_PATH.test(args.url)) throw new Error('invalid download url');
+    if (!inNativeShell()) {
+      const a = document.createElement('a');
+      a.href = args.url;
+      a.download = args.name;
+      a.rel = 'noopener noreferrer';
+      a.click();
+      return args.name;
+    }
+    const res = await fetch(args.url, { credentials: 'omit', cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return saveBlob(await res.blob(), args.name);
+  }
   const res = await apiFetch(`/api/files/${args.fileId}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const url = URL.createObjectURL(await res.blob());
+  return saveBlob(await res.blob(), args.name);
+}
+
+function saveBlob(blob: Blob, name: string): string {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = args.name;
+  a.download = name;
   a.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-  return args.name;
+  return name;
 }
 
 // ---------------------------------------------------------------- app

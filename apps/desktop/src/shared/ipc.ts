@@ -656,9 +656,18 @@ export interface TrayState {
 export type TrayAction = 'toggle-mute' | 'toggle-deafen' | 'disconnect' | 'show';
 
 export interface DownloadArgs {
+  /** The file (`GET /api/files/{id}`); with `url` only the key of the download's progress. */
   fileId: string;
   name: string;
+  /**
+   * A one-time Disk archive ticket path instead of the file (CBF-343, `/api/disk/archive/<ticket>`):
+   * the ticket is the credential, no access token goes with it.
+   */
+  url?: string;
 }
+
+/** The only `DownloadArgs.url` main accepts: a Disk archive ticket on the API origin. */
+export const ARCHIVE_TICKET_PATH = /^\/api\/disk\/archive\/[A-Za-z0-9_-]{1,64}$/;
 
 /** Attachment download progress (main → renderer), from Chromium's DownloadItem. */
 export interface DownloadProgress {

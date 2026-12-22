@@ -6,9 +6,10 @@ import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { IconButton, cx } from '../../components/ui';
 import { t } from '../../i18n';
-import { canWrite, folderKey } from '../../lib/disk';
+import { canWrite, folderKey, visibleIds } from '../../lib/disk';
+import { pickedIds } from '../../lib/diskSelection';
 import type { DroppedItems } from '../../lib/diskTree';
-import { loadListing, loadPath, moveItems, trashItems, uploadDropped, uploadFiles } from '../../services/disk';
+import { collator, loadListing, loadPath, moveItems, trashItems, uploadDropped, uploadFiles } from '../../services/disk';
 import { useDisk, useDiskUploads } from '../../stores/disk';
 import { folderOf, useDiskUi } from '../../stores/diskUi';
 import { usePrefs } from '../../stores/prefs';
@@ -92,17 +93,27 @@ export function DiskScreen({ workspaceId }: { workspaceId: string }): ReactNode 
   };
 
   const onKeyDown = (e: KeyboardEvent): void => {
-    const sel = useDiskUi.getState().selected;
-    if (e.key === 'Escape' && sel) {
-      useDiskUi.getState().select(null);
+    const ui = useDiskUi.getState();
+    const sel = ui.selected;
+    if (e.key === 'Escape' && (sel || Object.keys(ui.picked).length)) {
+      ui.select(null);
       return;
     }
-    if (!sel || trash || useDiskUi.getState().renaming) return;
+    if (trash || ui.renaming) return;
+    // Ctrl/Cmd+A: everything shown in the open folder (CBF-343); the column view keeps its own keys.
+    if (!columns && e.key.toLowerCase() === 'a' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      const s = useDisk.getState();
+      ui.selectAll(visibleIds(s.lists[folderKey(workspaceId, folderId)], s.items, usePrefs.getState().diskSort, ui.query, collator()));
+      return;
+    }
+    if (!sel) return;
     if (e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) {
-      const it = useDisk.getState().items[sel];
-      if (it && canWrite(it.myBits)) {
+      const items = useDisk.getState().items;
+      const ids = pickedIds(ui.picked, (id) => !!items[id] && !items[id].trashedAt);
+      if (ids.length && ids.every((id) => canWrite(items[id]?.myBits ?? 0n))) {
         e.preventDefault();
-        void trashItems([sel]);
+        void trashItems(ids);
       }
     }
   };

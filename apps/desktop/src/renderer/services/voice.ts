@@ -35,11 +35,14 @@ import type { MicReport } from '../lib/media/micReport';
 import {
   applyPreset,
   captureScreen,
+  editLivekitEncodings,
   startScreenShare,
   type ActiveScreenShare,
   type CapturedScreen,
   type DesktopSource,
 } from '../lib/media/screenShare';
+import { ShareModeController, minFps, sameMode, shareLimits, writeTarget, type ShareLimits, type ShareMode, type ShareModeState } from '../lib/media/shareMode';
+import { withShareModeFault, type ShareModeFault } from '../lib/media/shareModeFault';
 import { pickPublishCodec } from '../lib/media/codecSelect';
 import { hasOddH264Layer } from '../lib/media/h264';
 import { installH264ProfileHook } from '../lib/media/h264Publish';
@@ -206,6 +209,8 @@ declare global {
   interface Window {
     /** Visual tests only (CALABA_VISUAL_TEST): the «tap to turn the sound on» prompt / my mic trouble, without a real interruption. */
     __calabaVoiceRecovery?: (what: 'playback' | 'recovering' | 'unheard') => void;
+    /** Visual tests only: a fault of the in-place stream mode switch (lib/media/shareModeFault.ts). */
+    __calabaShareModeFault?: ShareModeFault;
   }
 }
 
@@ -339,6 +344,10 @@ class VoiceEngine {
   private lastMeterPush = 0;
   private audioBitrateKbps = 32;
   private screen: ActiveScreenShare | null = null;
+  /** The mode state machine of `screen` (CBF-338): one per share, disposed with it. */
+  private screenMode: ShareModeController | null = null;
+  /** The capture size `screenMode` last fitted the full layer to («w×h»), null = not yet / retry. */
+  private screenFitSize: string | null = null;
   /** Stream quality lines in main.log on change (docs/02 «Стрим: диагностика качества»). */
   private readonly screenDiag = new PublisherDiag();
   private readonly viewerDiag = new ViewerDiag();
@@ -349,7 +358,7 @@ class VoiceEngine {
   private readonly summaryGate = new SummaryGate();
   private ownSummary: PresenterSummary | null = null;
   /** What my stream was published with: preset, fps cap, content hint (not in getStats). */
-  private screenMeta: { preset: number; fpsCap: number; hint: ScreenShareContentHint } | null = null;
+  private screenMeta: { preset: ConcreteScreenSharePreset; fpsCap: number; hint: ScreenShareContentHint } | null = null;
   /** Last accepted summary per sender identity (SUMMARY_MIN_GAP_MS flood guard). */
   private readonly summaryFrom = new Map<string, number>();
   /** Last summary sent per viewer in reply to a watch announcement (SUMMARY_REPLY_GAP_MS). */
@@ -4233,6 +4242,7 @@ class VoiceEngine {
           if (this.screen === share) {
             // Ended outside the app (the OS «Stop sharing», the window closed).
             this.screen = null;
+            this.dropScreenMode();
             annot.presenting(null);
             presentFrameOverlay(null);
             setVoice({ myStream: null });
@@ -4251,7 +4261,9 @@ class VoiceEngine {
       this.screenDiag.reset();
       this.summaryGate.reset();
       this.ownSummary = null;
-      this.screenMeta = { preset, fpsCap: capFps(SCREEN_SHARE_PRESETS[preset].fps, fps), hint: opts.contentHint };
+      const started: ShareMode = { preset, fps: capFps(SCREEN_SHARE_PRESETS[preset].fps, fps) };
+      this.screenMeta = { preset, fpsCap: started.fps, hint: opts.contentHint };
+      const mode = this.newScreenMode(share, started, opts.contentHint, fps);
       share.onSfuRequest((codecs) => {
         const line = this.screen === share ? this.screenDiag.request(requestedRids(codecs), performance.now()) : null;
         if (line) log.info(line);
@@ -4268,7 +4280,7 @@ class VoiceEngine {
         ? reportMediaError(share.audioProblem.raw, 'streamAudio', share.audioProblem.code === 'no-loopback' ? 'no-loopback' : undefined)
         : null;
       setVoice({
-        myStream: { sourceName: share.sourceName, preset, hasAudio: share.audio !== null, audioError: audio?.text ?? null, viewers: 0 },
+        myStream: { sourceName: share.sourceName, preset, hasAudio: share.audio !== null, audioError: audio?.text ?? null, viewers: 0, mode: mode.state, grantedFps: fps ?? 0 },
       });
       this.refreshStreams();
       playSound('streamStart', { own: true });
@@ -4294,6 +4306,79 @@ class VoiceEngine {
     annot.republished(sid);
     this.refreshStreams();
     this.publishViewers();
+    // The new sender carries the encodings of the start: put the current mode back if it differs.
+    void this.screenMode?.resync();
+  }
+
+  // ---- mode of a running stream (CBF-338, lib/media/shareMode.ts) ----
+
+  /** The room's and the plan's limits now, and the frame rate granted when the stream started. */
+  private screenLimits(grantedFps: number | undefined): ShareLimits {
+    const wsId = useVoice.getState().workspaceId;
+    const plan = wsId ? useWorkspaces.getState().byId[wsId]?.ws.plan?.limits : undefined;
+    const room = this.roomId ? useRooms.getState().byId[this.roomId] : undefined;
+    return shareLimits(room?.media?.maxStreamPreset, plan?.streamMaxPreset, minFps(grantedFps, plan?.streamMaxFps));
+  }
+
+  private newScreenMode(share: ActiveScreenShare, started: ShareMode, hint: ScreenShareContentHint, grantedFps: number | undefined): ShareModeController {
+    this.dropScreenMode();
+    const real = { track: share.video.mediaStreamTrack, sender: () => share.video.sender ?? null };
+    // Screenshots of «Применяем…» / «Повторить» need a fault; never in a real app.
+    const io = useSession.getState().appInfo?.visualTest ? withShareModeFault(real.track, real.sender, () => window.__calabaShareModeFault) : real;
+    const ctl = new ShareModeController(
+      {
+        ...io,
+        lock: share.senderLock,
+        ctx: { codec: share.codec, hint, layout: share.layout },
+        limits: () => this.screenLimits(grantedFps),
+        onChange: (st) => this.onScreenMode(share, st),
+        onApplied: (target) => editLivekitEncodings(share.video, (encodings) => writeTarget(encodings, target)),
+        onFailure: (err, undone) => log.warn(`stream: mode switch failed, ${undone ? 'the previous mode is back' : 'the previous mode could not be restored'}`, err),
+      },
+      started,
+    );
+    this.screenMode = ctl;
+    return ctl;
+  }
+
+  private dropScreenMode(): void {
+    this.screenMode?.dispose();
+    this.screenMode = null;
+    this.screenFitSize = null;
+  }
+
+  /** A state change of my stream's mode: the panel's state, and on a confirmed switch what viewers are told. */
+  private onScreenMode(share: ActiveScreenShare, st: ShareModeState): void {
+    const my = useVoice.getState().myStream;
+    if (this.screen !== share || !my) return;
+    const meta = this.screenMeta;
+    if (meta && (meta.preset !== st.current.preset || meta.fpsCap !== st.current.fps)) {
+      log.info(`stream: mode ${meta.preset}@${meta.fpsCap} → ${st.current.preset}@${st.current.fps} in place${sameMode(st.current, st.original) ? ' (back to the start)' : ''}`);
+      this.screenMeta = { ...meta, preset: st.current.preset, fpsCap: st.current.fps };
+      // Viewers' panels and reports show the chosen mode from the summary (calaba.sq): now, and
+      // again on the next stats tick — a packet within SUMMARY_MIN_GAP_MS of the last is dropped.
+      if (this.ownSummary) {
+        this.ownSummary = { ...this.ownSummary, preset: st.current.preset, fpsCap: st.current.fps };
+        this.sendSummary(this.ownSummary, [...(this.viewers.get(share.video.sid ?? '') ?? [])]);
+      }
+      this.summaryGate.reset();
+    }
+    setVoice({ myStream: { ...my, preset: st.current.preset, mode: st } });
+  }
+
+  /** «Включить экономию» for everyone watching: the same capture and publication, lower caps. */
+  streamEconomy(): void {
+    void this.screenMode?.economy();
+  }
+
+  /** Back to the mode the stream started with (or the best the limits allow now). */
+  streamRestoreMode(): void {
+    void this.screenMode?.restore();
+  }
+
+  /** «Повторить» after a switch that could not be undone. */
+  streamRetryMode(): void {
+    void this.screenMode?.retry();
   }
 
   /** The server updates our LiveKit grant after /stream/request; wait until it arrives. */
@@ -4321,6 +4406,8 @@ class VoiceEngine {
   async stopStream(sound = true): Promise<void> {
     const s = this.screen;
     this.screen = null;
+    // A mode switch still in flight belongs to this share: its result is dropped.
+    this.dropScreenMode();
     if (s) this.viewers.delete(s.video.sid ?? '');
     if (s) annot.presenting(null);
     if (s) presentFrameOverlay(null);
@@ -4403,6 +4490,22 @@ class VoiceEngine {
     const sid = share.video.sid;
     if (!sid) return;
     const settings = share.video.mediaStreamTrack.getSettings();
+    // A resized window: the full layer's scale of a mode switched in place follows the new size.
+    const size = `${settings.width ?? 0}×${settings.height ?? 0}`;
+    if (size !== this.screenFitSize) {
+      this.screenFitSize = size;
+      const mode = this.screenMode;
+      void mode
+        ?.refit()
+        .then((done) => {
+          if (done) log.info(`stream: capture is ${size} now, refitted the full layer to the mode`);
+        })
+        .catch((err: unknown) => {
+          log.warn('stream: could not refit the full layer', err);
+          // The next stats tick tries again.
+          if (this.screenMode === mode) this.screenFitSize = null;
+        });
+    }
     const meta = this.screenMeta;
     const summary = buildSummary({
       sid,

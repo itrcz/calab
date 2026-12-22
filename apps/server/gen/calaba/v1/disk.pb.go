@@ -1090,6 +1090,129 @@ func (x *EmptyDiskTrashResponse) GetFreedBytes() uint64 {
 	return 0
 }
 
+// POST /api/workspaces/{id}/disk/archive (CBF-343) — «Скачать» of a folder or of several items:
+// one zip (uncompressed, streamed) of the items of this workspace the caller sees, each with its
+// subtree; what is in the trash or closed to the caller (no DISK_VIEW, the rule of
+// GET /api/files/{id}) is left out with everything under it. One folder alone: its contents are
+// the archive's top level, as «Скачать всё» of a folder link (ADR-0165). Answers before any byte:
+// 404 when none of the items is readable; 413 FILE_TOO_LARGE above the ceilings, reason
+// "ARCHIVE_BYTES" (used / limit in bytes) or "ARCHIVE_ITEMS" (limit = the items cap); 429 over
+// the per-person archive limit.
+type CreateDiskArchiveRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemIds       []string               `protobuf:"bytes,1,rep,name=item_ids,json=itemIds,proto3" json:"item_ids,omitempty"` // 1..the items cap, the archive's top level in this order
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateDiskArchiveRequest) Reset() {
+	*x = CreateDiskArchiveRequest{}
+	mi := &file_calaba_v1_disk_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateDiskArchiveRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateDiskArchiveRequest) ProtoMessage() {}
+
+func (x *CreateDiskArchiveRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_disk_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateDiskArchiveRequest.ProtoReflect.Descriptor instead.
+func (*CreateDiskArchiveRequest) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *CreateDiskArchiveRequest) GetItemIds() []string {
+	if x != nil {
+		return x.ItemIds
+	}
+	return nil
+}
+
+// The answer: url is a GET without the access token (a path on the API origin; the ticket is the
+// credential, one use, a minute), so a browser or the desktop downloads it natively. It checks
+// the issuer's session and rights again and answers 404 once used or expired.
+type DiskArchiveTicket struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`    // the file name of the archive (".zip" included)
+	Size          uint64                 `protobuf:"varint,3,opt,name=size,proto3" json:"size,omitempty"`   // the files' total size in bytes
+	Items         uint32                 `protobuf:"varint,4,opt,name=items,proto3" json:"items,omitempty"` // folders and files in the archive
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiskArchiveTicket) Reset() {
+	*x = DiskArchiveTicket{}
+	mi := &file_calaba_v1_disk_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiskArchiveTicket) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiskArchiveTicket) ProtoMessage() {}
+
+func (x *DiskArchiveTicket) ProtoReflect() protoreflect.Message {
+	mi := &file_calaba_v1_disk_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiskArchiveTicket.ProtoReflect.Descriptor instead.
+func (*DiskArchiveTicket) Descriptor() ([]byte, []int) {
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *DiskArchiveTicket) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *DiskArchiveTicket) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *DiskArchiveTicket) GetSize() uint64 {
+	if x != nil {
+		return x.Size
+	}
+	return 0
+}
+
+func (x *DiskArchiveTicket) GetItems() uint32 {
+	if x != nil {
+		return x.Items
+	}
+	return 0
+}
+
 // GET /api/disk/items/{id}/path — the ancestors, the root's child first, then the item.
 type DiskPathResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1100,7 +1223,7 @@ type DiskPathResponse struct {
 
 func (x *DiskPathResponse) Reset() {
 	*x = DiskPathResponse{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[11]
+	mi := &file_calaba_v1_disk_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1112,7 +1235,7 @@ func (x *DiskPathResponse) String() string {
 func (*DiskPathResponse) ProtoMessage() {}
 
 func (x *DiskPathResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[11]
+	mi := &file_calaba_v1_disk_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1125,7 +1248,7 @@ func (x *DiskPathResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskPathResponse.ProtoReflect.Descriptor instead.
 func (*DiskPathResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{11}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DiskPathResponse) GetItems() []*DiskItem {
@@ -1155,7 +1278,7 @@ type DiskPermissionsResponse struct {
 
 func (x *DiskPermissionsResponse) Reset() {
 	*x = DiskPermissionsResponse{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[12]
+	mi := &file_calaba_v1_disk_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1167,7 +1290,7 @@ func (x *DiskPermissionsResponse) String() string {
 func (*DiskPermissionsResponse) ProtoMessage() {}
 
 func (x *DiskPermissionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[12]
+	mi := &file_calaba_v1_disk_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1180,7 +1303,7 @@ func (x *DiskPermissionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskPermissionsResponse.ProtoReflect.Descriptor instead.
 func (*DiskPermissionsResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{12}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *DiskPermissionsResponse) GetEntries() []*DiskPermissionEntry {
@@ -1231,7 +1354,7 @@ type UpdateDiskPermissionsRequest struct {
 
 func (x *UpdateDiskPermissionsRequest) Reset() {
 	*x = UpdateDiskPermissionsRequest{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[13]
+	mi := &file_calaba_v1_disk_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1243,7 +1366,7 @@ func (x *UpdateDiskPermissionsRequest) String() string {
 func (*UpdateDiskPermissionsRequest) ProtoMessage() {}
 
 func (x *UpdateDiskPermissionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[13]
+	mi := &file_calaba_v1_disk_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1256,7 +1379,7 @@ func (x *UpdateDiskPermissionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDiskPermissionsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDiskPermissionsRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{13}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateDiskPermissionsRequest) GetEntries() []*DiskPermissionEntry {
@@ -1289,7 +1412,7 @@ type CreateDiskLinkRequest struct {
 
 func (x *CreateDiskLinkRequest) Reset() {
 	*x = CreateDiskLinkRequest{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[14]
+	mi := &file_calaba_v1_disk_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1301,7 +1424,7 @@ func (x *CreateDiskLinkRequest) String() string {
 func (*CreateDiskLinkRequest) ProtoMessage() {}
 
 func (x *CreateDiskLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[14]
+	mi := &file_calaba_v1_disk_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1314,7 +1437,7 @@ func (x *CreateDiskLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDiskLinkRequest.ProtoReflect.Descriptor instead.
 func (*CreateDiskLinkRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{14}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *CreateDiskLinkRequest) GetExpiresAt() *timestamppb.Timestamp {
@@ -1351,7 +1474,7 @@ type UpdateDiskLinkRequest struct {
 
 func (x *UpdateDiskLinkRequest) Reset() {
 	*x = UpdateDiskLinkRequest{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[15]
+	mi := &file_calaba_v1_disk_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1363,7 +1486,7 @@ func (x *UpdateDiskLinkRequest) String() string {
 func (*UpdateDiskLinkRequest) ProtoMessage() {}
 
 func (x *UpdateDiskLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[15]
+	mi := &file_calaba_v1_disk_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1376,7 +1499,7 @@ func (x *UpdateDiskLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDiskLinkRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDiskLinkRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{15}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *UpdateDiskLinkRequest) GetPassword() string {
@@ -1405,7 +1528,7 @@ type UnlockDiskLinkRequest struct {
 
 func (x *UnlockDiskLinkRequest) Reset() {
 	*x = UnlockDiskLinkRequest{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[16]
+	mi := &file_calaba_v1_disk_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1417,7 +1540,7 @@ func (x *UnlockDiskLinkRequest) String() string {
 func (*UnlockDiskLinkRequest) ProtoMessage() {}
 
 func (x *UnlockDiskLinkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[16]
+	mi := &file_calaba_v1_disk_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1430,7 +1553,7 @@ func (x *UnlockDiskLinkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnlockDiskLinkRequest.ProtoReflect.Descriptor instead.
 func (*UnlockDiskLinkRequest) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{16}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UnlockDiskLinkRequest) GetPassword() string {
@@ -1450,7 +1573,7 @@ type DiskLinkResponse struct {
 
 func (x *DiskLinkResponse) Reset() {
 	*x = DiskLinkResponse{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[17]
+	mi := &file_calaba_v1_disk_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1462,7 +1585,7 @@ func (x *DiskLinkResponse) String() string {
 func (*DiskLinkResponse) ProtoMessage() {}
 
 func (x *DiskLinkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[17]
+	mi := &file_calaba_v1_disk_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1475,7 +1598,7 @@ func (x *DiskLinkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskLinkResponse.ProtoReflect.Descriptor instead.
 func (*DiskLinkResponse) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{17}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *DiskLinkResponse) GetLink() *DiskLink {
@@ -1504,7 +1627,7 @@ type DiskActivityPage struct {
 
 func (x *DiskActivityPage) Reset() {
 	*x = DiskActivityPage{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[18]
+	mi := &file_calaba_v1_disk_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1516,7 +1639,7 @@ func (x *DiskActivityPage) String() string {
 func (*DiskActivityPage) ProtoMessage() {}
 
 func (x *DiskActivityPage) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[18]
+	mi := &file_calaba_v1_disk_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1529,7 +1652,7 @@ func (x *DiskActivityPage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskActivityPage.ProtoReflect.Descriptor instead.
 func (*DiskActivityPage) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{18}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DiskActivityPage) GetActivities() []*DiskActivity {
@@ -1573,7 +1696,7 @@ type PublicDiskFile struct {
 
 func (x *PublicDiskFile) Reset() {
 	*x = PublicDiskFile{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[19]
+	mi := &file_calaba_v1_disk_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1585,7 +1708,7 @@ func (x *PublicDiskFile) String() string {
 func (*PublicDiskFile) ProtoMessage() {}
 
 func (x *PublicDiskFile) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[19]
+	mi := &file_calaba_v1_disk_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1598,7 +1721,7 @@ func (x *PublicDiskFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicDiskFile.ProtoReflect.Descriptor instead.
 func (*PublicDiskFile) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{19}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *PublicDiskFile) GetName() string {
@@ -1704,7 +1827,7 @@ type PublicDiskEntry struct {
 
 func (x *PublicDiskEntry) Reset() {
 	*x = PublicDiskEntry{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[20]
+	mi := &file_calaba_v1_disk_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1716,7 +1839,7 @@ func (x *PublicDiskEntry) String() string {
 func (*PublicDiskEntry) ProtoMessage() {}
 
 func (x *PublicDiskEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[20]
+	mi := &file_calaba_v1_disk_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1729,7 +1852,7 @@ func (x *PublicDiskEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicDiskEntry.ProtoReflect.Descriptor instead.
 func (*PublicDiskEntry) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{20}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *PublicDiskEntry) GetId() string {
@@ -1813,7 +1936,7 @@ type PublicDiskCrumb struct {
 
 func (x *PublicDiskCrumb) Reset() {
 	*x = PublicDiskCrumb{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[21]
+	mi := &file_calaba_v1_disk_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1825,7 +1948,7 @@ func (x *PublicDiskCrumb) String() string {
 func (*PublicDiskCrumb) ProtoMessage() {}
 
 func (x *PublicDiskCrumb) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[21]
+	mi := &file_calaba_v1_disk_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1838,7 +1961,7 @@ func (x *PublicDiskCrumb) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicDiskCrumb.ProtoReflect.Descriptor instead.
 func (*PublicDiskCrumb) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{21}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *PublicDiskCrumb) GetId() string {
@@ -1874,7 +1997,7 @@ type PublicDiskFolder struct {
 
 func (x *PublicDiskFolder) Reset() {
 	*x = PublicDiskFolder{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[22]
+	mi := &file_calaba_v1_disk_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1886,7 +2009,7 @@ func (x *PublicDiskFolder) String() string {
 func (*PublicDiskFolder) ProtoMessage() {}
 
 func (x *PublicDiskFolder) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[22]
+	mi := &file_calaba_v1_disk_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1899,7 +2022,7 @@ func (x *PublicDiskFolder) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublicDiskFolder.ProtoReflect.Descriptor instead.
 func (*PublicDiskFolder) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{22}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *PublicDiskFolder) GetId() string {
@@ -1961,7 +2084,7 @@ type DiskSettings struct {
 
 func (x *DiskSettings) Reset() {
 	*x = DiskSettings{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[23]
+	mi := &file_calaba_v1_disk_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1973,7 +2096,7 @@ func (x *DiskSettings) String() string {
 func (*DiskSettings) ProtoMessage() {}
 
 func (x *DiskSettings) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[23]
+	mi := &file_calaba_v1_disk_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1986,7 +2109,7 @@ func (x *DiskSettings) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskSettings.ProtoReflect.Descriptor instead.
 func (*DiskSettings) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{23}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *DiskSettings) GetTrashDays() uint32 {
@@ -2010,7 +2133,7 @@ type DiskAccessLevel struct {
 
 func (x *DiskAccessLevel) Reset() {
 	*x = DiskAccessLevel{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[24]
+	mi := &file_calaba_v1_disk_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2022,7 +2145,7 @@ func (x *DiskAccessLevel) String() string {
 func (*DiskAccessLevel) ProtoMessage() {}
 
 func (x *DiskAccessLevel) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[24]
+	mi := &file_calaba_v1_disk_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2035,7 +2158,7 @@ func (x *DiskAccessLevel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskAccessLevel.ProtoReflect.Descriptor instead.
 func (*DiskAccessLevel) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{24}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DiskAccessLevel) GetRestricted() bool {
@@ -2077,7 +2200,7 @@ type DiskItemUpsert struct {
 
 func (x *DiskItemUpsert) Reset() {
 	*x = DiskItemUpsert{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[25]
+	mi := &file_calaba_v1_disk_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2089,7 +2212,7 @@ func (x *DiskItemUpsert) String() string {
 func (*DiskItemUpsert) ProtoMessage() {}
 
 func (x *DiskItemUpsert) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[25]
+	mi := &file_calaba_v1_disk_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2102,7 +2225,7 @@ func (x *DiskItemUpsert) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskItemUpsert.ProtoReflect.Descriptor instead.
 func (*DiskItemUpsert) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{25}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *DiskItemUpsert) GetWorkspaceId() string {
@@ -2148,7 +2271,7 @@ type DiskItemRemove struct {
 
 func (x *DiskItemRemove) Reset() {
 	*x = DiskItemRemove{}
-	mi := &file_calaba_v1_disk_proto_msgTypes[26]
+	mi := &file_calaba_v1_disk_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2160,7 +2283,7 @@ func (x *DiskItemRemove) String() string {
 func (*DiskItemRemove) ProtoMessage() {}
 
 func (x *DiskItemRemove) ProtoReflect() protoreflect.Message {
-	mi := &file_calaba_v1_disk_proto_msgTypes[26]
+	mi := &file_calaba_v1_disk_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2173,7 +2296,7 @@ func (x *DiskItemRemove) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DiskItemRemove.ProtoReflect.Descriptor instead.
 func (*DiskItemRemove) Descriptor() ([]byte, []int) {
-	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{26}
+	return file_calaba_v1_disk_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *DiskItemRemove) GetWorkspaceId() string {
@@ -2313,7 +2436,14 @@ const file_calaba_v1_disk_proto_rawDesc = "" +
 	"\x16EmptyDiskTrashResponse\x12\x18\n" +
 	"\adeleted\x18\x01 \x01(\rR\adeleted\x12\x1f\n" +
 	"\vfreed_bytes\x18\x02 \x01(\x04R\n" +
-	"freedBytes\"=\n" +
+	"freedBytes\"5\n" +
+	"\x18CreateDiskArchiveRequest\x12\x19\n" +
+	"\bitem_ids\x18\x01 \x03(\tR\aitemIds\"c\n" +
+	"\x11DiskArchiveTicket\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04size\x18\x03 \x01(\x04R\x04size\x12\x14\n" +
+	"\x05items\x18\x04 \x01(\rR\x05items\"=\n" +
 	"\x10DiskPathResponse\x12)\n" +
 	"\x05items\x18\x01 \x03(\v2\x13.calaba.v1.DiskItemR\x05items\"\xd5\x01\n" +
 	"\x17DiskPermissionsResponse\x128\n" +
@@ -2451,7 +2581,7 @@ func file_calaba_v1_disk_proto_rawDescGZIP() []byte {
 }
 
 var file_calaba_v1_disk_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_calaba_v1_disk_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_calaba_v1_disk_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_calaba_v1_disk_proto_goTypes = []any{
 	(DiskItemKind)(0),                    // 0: calaba.v1.DiskItemKind
 	(DiskActivityKind)(0),                // 1: calaba.v1.DiskActivityKind
@@ -2466,61 +2596,63 @@ var file_calaba_v1_disk_proto_goTypes = []any{
 	(*DiskItemResponse)(nil),             // 10: calaba.v1.DiskItemResponse
 	(*UpdateDiskItemRequest)(nil),        // 11: calaba.v1.UpdateDiskItemRequest
 	(*EmptyDiskTrashResponse)(nil),       // 12: calaba.v1.EmptyDiskTrashResponse
-	(*DiskPathResponse)(nil),             // 13: calaba.v1.DiskPathResponse
-	(*DiskPermissionsResponse)(nil),      // 14: calaba.v1.DiskPermissionsResponse
-	(*UpdateDiskPermissionsRequest)(nil), // 15: calaba.v1.UpdateDiskPermissionsRequest
-	(*CreateDiskLinkRequest)(nil),        // 16: calaba.v1.CreateDiskLinkRequest
-	(*UpdateDiskLinkRequest)(nil),        // 17: calaba.v1.UpdateDiskLinkRequest
-	(*UnlockDiskLinkRequest)(nil),        // 18: calaba.v1.UnlockDiskLinkRequest
-	(*DiskLinkResponse)(nil),             // 19: calaba.v1.DiskLinkResponse
-	(*DiskActivityPage)(nil),             // 20: calaba.v1.DiskActivityPage
-	(*PublicDiskFile)(nil),               // 21: calaba.v1.PublicDiskFile
-	(*PublicDiskEntry)(nil),              // 22: calaba.v1.PublicDiskEntry
-	(*PublicDiskCrumb)(nil),              // 23: calaba.v1.PublicDiskCrumb
-	(*PublicDiskFolder)(nil),             // 24: calaba.v1.PublicDiskFolder
-	(*DiskSettings)(nil),                 // 25: calaba.v1.DiskSettings
-	(*DiskAccessLevel)(nil),              // 26: calaba.v1.DiskAccessLevel
-	(*DiskItemUpsert)(nil),               // 27: calaba.v1.DiskItemUpsert
-	(*DiskItemRemove)(nil),               // 28: calaba.v1.DiskItemRemove
-	(*timestamppb.Timestamp)(nil),        // 29: google.protobuf.Timestamp
-	(*FileMeta)(nil),                     // 30: calaba.v1.FileMeta
-	(PermissionTargetType)(0),            // 31: calaba.v1.PermissionTargetType
-	(*structpb.Struct)(nil),              // 32: google.protobuf.Struct
+	(*CreateDiskArchiveRequest)(nil),     // 13: calaba.v1.CreateDiskArchiveRequest
+	(*DiskArchiveTicket)(nil),            // 14: calaba.v1.DiskArchiveTicket
+	(*DiskPathResponse)(nil),             // 15: calaba.v1.DiskPathResponse
+	(*DiskPermissionsResponse)(nil),      // 16: calaba.v1.DiskPermissionsResponse
+	(*UpdateDiskPermissionsRequest)(nil), // 17: calaba.v1.UpdateDiskPermissionsRequest
+	(*CreateDiskLinkRequest)(nil),        // 18: calaba.v1.CreateDiskLinkRequest
+	(*UpdateDiskLinkRequest)(nil),        // 19: calaba.v1.UpdateDiskLinkRequest
+	(*UnlockDiskLinkRequest)(nil),        // 20: calaba.v1.UnlockDiskLinkRequest
+	(*DiskLinkResponse)(nil),             // 21: calaba.v1.DiskLinkResponse
+	(*DiskActivityPage)(nil),             // 22: calaba.v1.DiskActivityPage
+	(*PublicDiskFile)(nil),               // 23: calaba.v1.PublicDiskFile
+	(*PublicDiskEntry)(nil),              // 24: calaba.v1.PublicDiskEntry
+	(*PublicDiskCrumb)(nil),              // 25: calaba.v1.PublicDiskCrumb
+	(*PublicDiskFolder)(nil),             // 26: calaba.v1.PublicDiskFolder
+	(*DiskSettings)(nil),                 // 27: calaba.v1.DiskSettings
+	(*DiskAccessLevel)(nil),              // 28: calaba.v1.DiskAccessLevel
+	(*DiskItemUpsert)(nil),               // 29: calaba.v1.DiskItemUpsert
+	(*DiskItemRemove)(nil),               // 30: calaba.v1.DiskItemRemove
+	(*timestamppb.Timestamp)(nil),        // 31: google.protobuf.Timestamp
+	(*FileMeta)(nil),                     // 32: calaba.v1.FileMeta
+	(PermissionTargetType)(0),            // 33: calaba.v1.PermissionTargetType
+	(*structpb.Struct)(nil),              // 34: google.protobuf.Struct
 }
 var file_calaba_v1_disk_proto_depIdxs = []int32{
-	29, // 0: calaba.v1.DiskLink.expires_at:type_name -> google.protobuf.Timestamp
-	29, // 1: calaba.v1.DiskLink.created_at:type_name -> google.protobuf.Timestamp
+	31, // 0: calaba.v1.DiskLink.expires_at:type_name -> google.protobuf.Timestamp
+	31, // 1: calaba.v1.DiskLink.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 2: calaba.v1.DiskItem.kind:type_name -> calaba.v1.DiskItemKind
-	30, // 3: calaba.v1.DiskItem.file:type_name -> calaba.v1.FileMeta
+	32, // 3: calaba.v1.DiskItem.file:type_name -> calaba.v1.FileMeta
 	2,  // 4: calaba.v1.DiskItem.link:type_name -> calaba.v1.DiskLink
-	29, // 5: calaba.v1.DiskItem.trashed_at:type_name -> google.protobuf.Timestamp
-	29, // 6: calaba.v1.DiskItem.created_at:type_name -> google.protobuf.Timestamp
-	29, // 7: calaba.v1.DiskItem.updated_at:type_name -> google.protobuf.Timestamp
-	31, // 8: calaba.v1.DiskPermissionEntry.target_type:type_name -> calaba.v1.PermissionTargetType
+	31, // 5: calaba.v1.DiskItem.trashed_at:type_name -> google.protobuf.Timestamp
+	31, // 6: calaba.v1.DiskItem.created_at:type_name -> google.protobuf.Timestamp
+	31, // 7: calaba.v1.DiskItem.updated_at:type_name -> google.protobuf.Timestamp
+	33, // 8: calaba.v1.DiskPermissionEntry.target_type:type_name -> calaba.v1.PermissionTargetType
 	1,  // 9: calaba.v1.DiskActivity.kind:type_name -> calaba.v1.DiskActivityKind
-	32, // 10: calaba.v1.DiskActivity.before:type_name -> google.protobuf.Struct
-	32, // 11: calaba.v1.DiskActivity.after:type_name -> google.protobuf.Struct
-	29, // 12: calaba.v1.DiskActivity.created_at:type_name -> google.protobuf.Timestamp
+	34, // 10: calaba.v1.DiskActivity.before:type_name -> google.protobuf.Struct
+	34, // 11: calaba.v1.DiskActivity.after:type_name -> google.protobuf.Struct
+	31, // 12: calaba.v1.DiskActivity.created_at:type_name -> google.protobuf.Timestamp
 	3,  // 13: calaba.v1.ListDiskItemsResponse.items:type_name -> calaba.v1.DiskItem
 	3,  // 14: calaba.v1.DiskItemResponse.item:type_name -> calaba.v1.DiskItem
 	3,  // 15: calaba.v1.DiskPathResponse.items:type_name -> calaba.v1.DiskItem
 	4,  // 16: calaba.v1.DiskPermissionsResponse.entries:type_name -> calaba.v1.DiskPermissionEntry
 	4,  // 17: calaba.v1.UpdateDiskPermissionsRequest.entries:type_name -> calaba.v1.DiskPermissionEntry
-	29, // 18: calaba.v1.CreateDiskLinkRequest.expires_at:type_name -> google.protobuf.Timestamp
+	31, // 18: calaba.v1.CreateDiskLinkRequest.expires_at:type_name -> google.protobuf.Timestamp
 	2,  // 19: calaba.v1.DiskLinkResponse.link:type_name -> calaba.v1.DiskLink
 	6,  // 20: calaba.v1.DiskActivityPage.activities:type_name -> calaba.v1.DiskActivity
-	29, // 21: calaba.v1.PublicDiskFile.expires_at:type_name -> google.protobuf.Timestamp
+	31, // 21: calaba.v1.PublicDiskFile.expires_at:type_name -> google.protobuf.Timestamp
 	0,  // 22: calaba.v1.PublicDiskFile.kind:type_name -> calaba.v1.DiskItemKind
 	0,  // 23: calaba.v1.PublicDiskEntry.kind:type_name -> calaba.v1.DiskItemKind
-	29, // 24: calaba.v1.PublicDiskEntry.updated_at:type_name -> google.protobuf.Timestamp
-	23, // 25: calaba.v1.PublicDiskFolder.path:type_name -> calaba.v1.PublicDiskCrumb
-	22, // 26: calaba.v1.PublicDiskFolder.items:type_name -> calaba.v1.PublicDiskEntry
-	29, // 27: calaba.v1.PublicDiskFolder.expires_at:type_name -> google.protobuf.Timestamp
+	31, // 24: calaba.v1.PublicDiskEntry.updated_at:type_name -> google.protobuf.Timestamp
+	25, // 25: calaba.v1.PublicDiskFolder.path:type_name -> calaba.v1.PublicDiskCrumb
+	24, // 26: calaba.v1.PublicDiskFolder.items:type_name -> calaba.v1.PublicDiskEntry
+	31, // 27: calaba.v1.PublicDiskFolder.expires_at:type_name -> google.protobuf.Timestamp
 	4,  // 28: calaba.v1.DiskAccessLevel.overrides:type_name -> calaba.v1.DiskPermissionEntry
 	3,  // 29: calaba.v1.DiskItemUpsert.item:type_name -> calaba.v1.DiskItem
-	26, // 30: calaba.v1.DiskItemUpsert.access:type_name -> calaba.v1.DiskAccessLevel
-	26, // 31: calaba.v1.DiskItemUpsert.access_before:type_name -> calaba.v1.DiskAccessLevel
-	26, // 32: calaba.v1.DiskItemRemove.access:type_name -> calaba.v1.DiskAccessLevel
+	28, // 30: calaba.v1.DiskItemUpsert.access:type_name -> calaba.v1.DiskAccessLevel
+	28, // 31: calaba.v1.DiskItemUpsert.access_before:type_name -> calaba.v1.DiskAccessLevel
+	28, // 32: calaba.v1.DiskItemRemove.access:type_name -> calaba.v1.DiskAccessLevel
 	33, // [33:33] is the sub-list for method output_type
 	33, // [33:33] is the sub-list for method input_type
 	33, // [33:33] is the sub-list for extension type_name
@@ -2536,15 +2668,15 @@ func file_calaba_v1_disk_proto_init() {
 	file_calaba_v1_file_proto_init()
 	file_calaba_v1_room_proto_init()
 	file_calaba_v1_disk_proto_msgTypes[9].OneofWrappers = []any{}
-	file_calaba_v1_disk_proto_msgTypes[13].OneofWrappers = []any{}
 	file_calaba_v1_disk_proto_msgTypes[15].OneofWrappers = []any{}
+	file_calaba_v1_disk_proto_msgTypes[17].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_calaba_v1_disk_proto_rawDesc), len(file_calaba_v1_disk_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   27,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
