@@ -72,6 +72,21 @@ describe('file row «Скачать» (CBF-342)', () => {
     expect(host.querySelector('[data-testid="file-download"]')).toBeNull();
   });
 
+  it('with several files the menu downloads the one that was right-clicked', async () => {
+    const host = await render([pdf, file('f3', 'Смета.pdf', 'application/pdf')]);
+    const row = host.querySelector('[data-menu-file="f3"]');
+    await act(async () => {
+      row?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-testid="message-download-file"]')?.click();
+      await Promise.resolve();
+    });
+    expect(downloadFile).toHaveBeenCalledTimes(1);
+    expect(downloadFile.mock.calls[0]?.[0].id).toBe('f3');
+  });
+
   it('the message menu on the file row has «Скачать» calling the same download', async () => {
     const host = await render([pdf]);
     const row = host.querySelector('[data-menu-file="f1"]');

@@ -6554,7 +6554,7 @@ test('boards-task-comments', async ({ open, win, mock, shot }) => {
   await checkpoint(shot, 'boards-task-comment-link-plain', { axe: false }); // axe: the truncated assignee chips of the panel behind (label-content-name-mismatch, pre-existing on the branch base)
   // CBF-342: a file that opens in the editor (office; the mock's xlsx stands for the docx — one code path): «Скачать» is drawn at rest, no hover needed,
   // and the file's context menu has it too.
-  if (cal3Room) mock.injectMessage({ roomId: cal3Room.task.roomId, authorId: IDS.users.boris, content: '', attachments: [IDS.files.sheet] });
+  if (cal3Room) mock.injectMessage({ roomId: cal3Room.task.roomId, authorId: IDS.users.vera, content: '', attachments: [IDS.files.sheet] }); // Vera: the mock takes only the author's own uploads
   const fileMsg = panel.locator('[data-message-id]').filter({ hasText: 'График отпусков 2026.xlsx' });
   await expect(fileMsg.getByTestId('file-download')).toBeVisible();
   await expect(fileMsg.getByTestId('file-download')).toHaveCSS('opacity', '1');
