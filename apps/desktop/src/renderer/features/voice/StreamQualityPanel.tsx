@@ -133,7 +133,8 @@ function useQualityView(stream: RemoteStream): View {
         });
         return;
       }
-      const inbound = stats?.watching ?? null;
+      // Two shares side by side (CBF-339): this share's own inbound video, not the primary one's.
+      const inbound = (stats?.shares ? stats.shares[sid] : stats?.watching) ?? null;
       const rec = useStreamQuality.getState().byStream[sid];
       const element = elementSize(sid);
       const verdict = tracker.push(inbound, performance.now(), {

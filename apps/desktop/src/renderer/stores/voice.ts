@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import type { MediaErrorAction } from '../lib/media/errors';
 import type { CameraFacing, CameraPhase } from '../lib/media/cameraLogic';
 import type { ShareModeState } from '../lib/media/shareModeState';
+import type { PairState } from '../lib/sharePair';
 import type { CandidatePairInfo, InboundVideoStats, OutboundVideoLayer } from '../lib/media/stats';
 
 /** `blocked`: the app's CSP refused the LiveKit host — retrying cannot help, an update can. */
@@ -71,6 +72,11 @@ export interface VoiceStats {
   screenOut: OutboundVideoLayer[];
   cameraOut: OutboundVideoLayer[];
   watching: InboundVideoStats | null;
+  /**
+   * Two shares side by side (CBF-339): the inbound video of each remote share on screen, by track
+   * sid — quality and diagnostics are per share. Absent outside a comparison (`watching` is all).
+   */
+  shares?: Record<string, InboundVideoStats>;
   rendererCpu: number | null;
   /** AEC metrics of the sent mic + the echo detector (lib/media/echo.ts); absent in old fixtures. */
   echo?: EchoDiag;
@@ -176,6 +182,17 @@ export interface VoiceStore {
   lossPct: number | null;
   streams: RemoteStream[];
   watching: string | null;
+  /**
+   * Two shares side by side (CBF-339, lib/sharePair.ts): my personal view, nobody else's. While it
+   * is on, `watching` is the pair's primary share (the enlarged one, else the original) and the
+   * stage is expanded or, for an enlarged share, any. Replaced only by a transition.
+   */
+  compare: PairState | null;
+  /**
+   * The watched stream (track sid) whose audio stays off until I switch it on: it became the large
+   * one when a comparison ended and was not the audible choice. Cleared by watching another stream.
+   */
+  streamAudioHeld: string | null;
   stage: StageMode;
   /** trackSid → layer cap chosen in the stream's control bar. */
   streamQuality: Record<string, StreamQuality>;
@@ -239,6 +256,8 @@ export const useVoice = create<VoiceStore>()((set) => ({
   lossPct: null,
   streams: [],
   watching: null,
+  compare: null,
+  streamAudioHeld: null,
   stage: 'pip',
   streamQuality: {},
   streamVolume: {},

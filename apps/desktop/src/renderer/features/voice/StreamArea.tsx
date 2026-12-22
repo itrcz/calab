@@ -1,15 +1,39 @@
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { Check, ChevronDown, Maximize2, MessageCircle, Mic, MicOff, Minimize, Minimize2, MonitorPlay, Fullscreen, SquareArrowOutUpRight, Video, Volume2, VolumeX } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import {
+  ArrowLeftRight,
+  Check,
+  ChevronDown,
+  Columns2,
+  Ellipsis,
+  Maximize2,
+  MessageCircle,
+  Mic,
+  MicOff,
+  Minimize,
+  Minimize2,
+  MonitorPlay,
+  Fullscreen,
+  PanelLeftClose,
+  PanelLeftOpen,
+  SquareArrowOutUpRight,
+  TriangleAlert,
+  Video,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Avatar } from '../../components/Avatar';
 import { Badge, CloseButton, CountBadge, IconButton, Slider, cx } from '../../components/ui';
 import { plural, t } from '../../i18n';
 import { platform } from '../../platform';
+import { useMobile } from '../../lib/mobile';
+import { audibleSid, audioOptions, pairLayout, pairOrder, slotOf, type AudioOption, type PairSlot, type PairState, type SlotStatus } from '../../lib/sharePair';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { voice } from '../../services/voice';
 import { useMessages } from '../../stores/messages';
 import { showsUnread, useRooms } from '../../stores/rooms';
+import { useUi } from '../../stores/ui';
 import { useVoice, type RemoteStream, type StreamQuality } from '../../stores/voice';
 import { useMemberName, useWorkspaces } from '../../stores/workspaces';
 import { menuBox, menuItem } from '../shell/menu';
@@ -35,6 +59,7 @@ function StreamVideo({
   className,
   annotate,
   zoom,
+  onSize,
 }: {
   stream: RemoteStream;
   wsId: string | null;
@@ -44,16 +69,25 @@ function StreamVideo({
   zoom?: boolean;
   /** Annotations over the video (ADR-0028): shown only, or shown and drawn on. */
   annotate?: 'view' | 'edit';
+  /** The frame's size, when a frame arrives or its size changes (the pair's layout, CBF-339). */
+  onSize?: (width: number, height: number) => void;
 }): ReactNode {
   const ref = useRef<HTMLVideoElement>(null);
   const epoch = useVoice((s) => s.trackEpoch);
   const [hasFrame, setHasFrame] = useState(false);
   const trackSid = stream.trackSid;
+  const sizeRef = useRef(onSize);
+  useEffect(() => {
+    sizeRef.current = onSize;
+  }, [onSize]);
   useEffect(() => {
     const el = ref.current;
     const track = voice.streamVideo(trackSid);
     if (!el || !track) return;
-    const onFrame = (): void => setHasFrame(el.videoWidth > 0);
+    const onFrame = (): void => {
+      setHasFrame(el.videoWidth > 0);
+      if (el.videoWidth > 0 && el.videoHeight > 0) sizeRef.current?.(el.videoWidth, el.videoHeight);
+    };
     el.addEventListener('loadeddata', onFrame);
     el.addEventListener('resize', onFrame);
     track.attach(el);
@@ -470,10 +504,27 @@ function OwnQuality(): ReactNode {
 /** Stream audio volume: the stream's own <audio> element (docs/02 echo rule 1 — no WebAudio). */
 function VolumeControl({ stream }: { stream: RemoteStream }): ReactNode {
   const volume = useVoice((s) => s.streamVolume[stream.userId] ?? 1);
+  // Not played at all by my choice (CBF-339): another share of the pair is the audible one, shares
+  // are silenced, or this stream was left large when a comparison ended. The volume is untouched.
+  const off = useVoice((s) => (s.compare ? audibleSid(s.compare) !== stream.trackSid : s.streamAudioHeld === stream.trackSid));
+  const comparing = useVoice((s) => s.compare !== null);
   const [before, setBefore] = useState(1);
   if (!stream.hasAudio) {
     return (
       <IconButton size="sm" label={t('streamView.noAudio')} className={cx(overlayBtn, 'opacity-60')} aria-disabled onClick={() => undefined}>
+        <VolumeX className="size-4" aria-hidden />
+      </IconButton>
+    );
+  }
+  if (off) {
+    return (
+      <IconButton
+        size="sm"
+        label={t('streamView.unmute')}
+        className={overlayBtn}
+        data-testid="stream-audio-off"
+        onClick={() => (comparing ? voice.compareAudio(stream.trackSid) : voice.releaseStreamAudio())}
+      >
         <VolumeX className="size-4" aria-hidden />
       </IconButton>
     );
@@ -500,25 +551,112 @@ function VolumeControl({ stream }: { stream: RemoteStream }): ReactNode {
   );
 }
 
-function PreviewTile({ stream, wsId, current, detached }: { stream: RemoteStream; wsId: string | null; current: boolean; detached: boolean }): ReactNode {
+/**
+ * A stream's thumbnail in the strip: a click opens it large. Another share's thumbnail also has a
+ * menu — «…» (keyboard) and the right click open the same one — with «Сравнить рядом» (CBF-339).
+ */
+const PreviewTile = memo(function PreviewTile({
+  stream,
+  wsId,
+  current,
+  detached,
+  compareMenu,
+}: {
+  stream: RemoteStream;
+  wsId: string | null;
+  current: boolean;
+  detached: boolean;
+  /** The share can be put next to the one open large. */
+  compareMenu: boolean;
+}): ReactNode {
   const name = useMemberName(wsId, stream.userId);
+  const [menu, setMenu] = useState(false);
   return (
-    <button
-      type="button"
-      aria-pressed={current}
-      aria-label={t('streamView.of', { name })}
-      title={current ? t('streamView.watching') : name}
-      onClick={() => voice.watch(stream.trackSid)}
-      className={cx(
-        'relative h-[90px] w-[160px] shrink-0 overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-video-bg)] transition-shadow duration-[var(--motion-fast)]',
-        current ? 'ring-2 ring-accent' : 'ring-1 ring-[var(--color-border-popover)] hover:ring-2 hover:ring-[var(--color-fill-hover)]',
-      )}
+    <div
+      className="group/tile relative shrink-0"
+      data-testid="stream-preview"
+      onContextMenu={
+        compareMenu
+          ? (e) => {
+              e.preventDefault();
+              setMenu(true);
+            }
+          : undefined
+      }
     >
-      {detached ? <StreamPlaceholder stream={stream} wsId={wsId} size={32} /> : <StreamVideo stream={stream} wsId={wsId} avatarSize={32} className="size-full" />}
-      <span className="absolute bottom-1 left-1 flex max-w-[calc(100%-8px)]">
-        <StreamerChip stream={stream} wsId={wsId} size="sm" />
-      </span>
-    </button>
+      <button
+        type="button"
+        aria-pressed={current}
+        aria-label={t('streamView.of', { name })}
+        title={current ? t('streamView.watching') : name}
+        onClick={() => voice.watch(stream.trackSid)}
+        className={cx(
+          'relative block h-[90px] w-[160px] overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-video-bg)] transition-shadow duration-[var(--motion-fast)]',
+          current ? 'ring-2 ring-accent' : 'ring-1 ring-[var(--color-border-popover)] hover:ring-2 hover:ring-[var(--color-fill-hover)]',
+        )}
+      >
+        {detached ? <StreamPlaceholder stream={stream} wsId={wsId} size={32} /> : <StreamVideo stream={stream} wsId={wsId} avatarSize={32} className="size-full" />}
+        <span className="absolute bottom-1 left-1 flex max-w-[calc(100%-8px)]">
+          <StreamerChip stream={stream} wsId={wsId} size="sm" />
+        </span>
+      </button>
+      {compareMenu ? (
+        <Dropdown.Root modal={false} open={menu} onOpenChange={setMenu}>
+          <Dropdown.Trigger asChild>
+            <IconButton
+              size="sm"
+              tip={false}
+              label={t('compare.menu', { name })}
+              data-testid="stream-preview-menu"
+              className={cx(
+                overlayBtn,
+                'absolute right-1 top-1 rounded-full bg-black/60 transition-opacity duration-[var(--motion-fast)] focus-visible:opacity-100 group-hover/tile:opacity-100 [@media(hover:none)]:opacity-100',
+                menu ? 'opacity-100' : 'opacity-0',
+              )}
+            >
+              <Ellipsis className="size-4" aria-hidden />
+            </IconButton>
+          </Dropdown.Trigger>
+          <Dropdown.Portal>
+            <Dropdown.Content className={menuBox} side="top" align="end" sideOffset={6}>
+              <Dropdown.Item className={menuItem} onSelect={() => voice.compareWith(stream.trackSid)}>
+                <Columns2 className="size-4" aria-hidden />
+                {t('compare.start')}
+              </Dropdown.Item>
+            </Dropdown.Content>
+          </Dropdown.Portal>
+        </Dropdown.Root>
+      ) : null}
+    </div>
+  );
+});
+
+/**
+ * Under the stage: the other streams and the cameras (docs/09 #42). During a comparison the two
+ * shares of the pair have no thumbnail — they are on the stage, or paused (CBF-339).
+ */
+function Strip({ streams, wsId, currentSid, detachedSid, compare }: { streams: RemoteStream[]; wsId: string | null; currentSid: string; detachedSid: string | null; compare: PairState | null }): ReactNode {
+  const cameras = useStripCameras(wsId);
+  const phone = useMobile();
+  const tiles = compare ? streams.filter((s) => slotOf(compare, s.trackSid) === null) : streams.length > 1 ? streams : [];
+  if (tiles.length === 0 && cameras.length === 0) return null;
+  return (
+    <div className="flex shrink-0 justify-center-safe gap-2 overflow-x-auto p-0.5" role="group" aria-label={t('streamView.others')} data-testid="stream-strip">
+      {tiles.map((s) => (
+        <PreviewTile
+          key={s.trackSid}
+          stream={s}
+          wsId={wsId}
+          current={!compare && s.trackSid === currentSid}
+          detached={s.trackSid === detachedSid}
+          // One share is open large and this is another one; not offered on the phone layout.
+          compareMenu={!compare && !phone && s.trackSid !== currentSid}
+        />
+      ))}
+      {cameras.map((id) => (
+        <CameraStripTile key={`cam:${id}`} userId={id} wsId={wsId} />
+      ))}
+    </div>
   );
 }
 
@@ -547,12 +685,26 @@ function ChatUnreadBadge(): ReactNode {
   return dot ? <span aria-label={t('ws.unread')} data-testid="stream-chat-unread" className="size-1.5 shrink-0 rounded-full bg-white" /> : null;
 }
 
-function Stage({ stream, streams, wsId, box, emptyFeed }: { stream: RemoteStream; streams: RemoteStream[]; wsId: string | null; box: Box; emptyFeed: boolean }): ReactNode {
+function Stage({
+  stream,
+  streams,
+  wsId,
+  box,
+  emptyFeed,
+  compare,
+}: {
+  stream: RemoteStream;
+  streams: RemoteStream[];
+  wsId: string | null;
+  box: Box;
+  emptyFeed: boolean;
+  /** The stream is one share of a pair, enlarged (CBF-339): «К паре» and «Завершить сравнение». */
+  compare: PairState | null;
+}): ReactNode {
   const stage = useVoice((s) => s.stage);
   const [menuOpen, setMenuOpen] = useState(false);
   const [qualityOpen, setQualityOpen] = useState(false);
   const name = useMemberName(wsId, stream.userId);
-  const cameras = useStripCameras(wsId);
   return (
     <div
       data-testid="stream-stage"
@@ -570,20 +722,24 @@ function Stage({ stream, streams, wsId, box, emptyFeed }: { stream: RemoteStream
       >
         {stage !== 'popout' ? <StreamVideo stream={stream} wsId={wsId} avatarSize={80} className="size-full" annotate="edit" zoom /> : null}
         {stage !== 'popout' ? <AnnotTools stream={stream} /> : null}
-        <span className="absolute left-3 top-3 flex max-w-[calc(100%-120px)]">
+        <span className={cx('absolute left-3 top-3 flex', compare ? 'max-w-[calc(100%-230px)]' : 'max-w-[calc(100%-120px)]')}>
           <StreamerChip stream={stream} wsId={wsId} />
         </span>
-        {/* Focus mode hides the chat: an always-visible way back (the stream goes to the PiP). */}
-        <button
-          type="button"
-          onClick={() => voice.setStage('pip')}
-          className="absolute right-3 top-3 flex h-7 items-center gap-1.5 rounded-full bg-black/60 px-2.5 text-[12px] font-medium text-white transition-colors duration-[var(--motion-fast)] hover:bg-black/75"
-          title={t('stream.showChatHint')}
-        >
-          <MessageCircle className="size-3.5" aria-hidden />
-          {t('stream.showChat')}
-          <ChatUnreadBadge />
-        </button>
+        <span className="absolute right-3 top-3 flex items-center gap-1.5">
+          {/* One share of a pair, enlarged (CBF-339): the way back to both, always visible. */}
+          {compare ? (
+            <button type="button" onClick={() => voice.compareBack()} className={pillBtn} data-testid="compare-back">
+              <Columns2 className="size-3.5" aria-hidden />
+              {t('compare.back')}
+            </button>
+          ) : null}
+          {/* Focus mode hides the chat: an always-visible way back (the stream goes to the PiP). */}
+          <button type="button" onClick={() => voice.setStage('pip')} className={pillBtn} title={t('stream.showChatHint')}>
+            <MessageCircle className="size-3.5" aria-hidden />
+            {t('stream.showChat')}
+            <ChatUnreadBadge />
+          </button>
+        </span>
         {stage === 'popout' ? (
           <div className="absolute inset-0 grid place-items-center bg-black/80 text-white">
             <div className="text-center">
@@ -627,18 +783,271 @@ function Stage({ stream, streams, wsId, box, emptyFeed }: { stream: RemoteStream
           <IconButton size="sm" label={t('stream.fullscreen')} className={overlayBtn} onClick={() => mainFs().request()}>
             <Fullscreen className="size-4" aria-hidden />
           </IconButton>
-          <CloseButton label={t('stream.close')} shortcut="" className={overlayBtn} onClick={() => voice.watch(null)} />
+          {compare ? (
+            <button type="button" onClick={() => voice.compareFinish()} className={barTextBtn} data-testid="compare-finish">
+              {t('compare.finish')}
+            </button>
+          ) : (
+            <CloseButton label={t('stream.close')} shortcut="" className={overlayBtn} onClick={() => voice.watch(null)} />
+          )}
         </div>
       </div>
       {/* The stream is the main picture; other streams and the cameras line up underneath (docs/09 #42). */}
-      {streams.length > 1 || cameras.length > 0 ? (
-        <div className="flex shrink-0 justify-center-safe gap-2 overflow-x-auto p-0.5" role="group" aria-label={t('streamView.others')} data-testid="stream-strip">
-          {streams.length > 1 ? streams.map((s) => <PreviewTile key={s.trackSid} stream={s} wsId={wsId} current={s.trackSid === stream.trackSid} detached={stage === 'popout' && s.trackSid === stream.trackSid} />) : null}
-          {cameras.map((id) => (
-            <CameraStripTile key={`cam:${id}`} userId={id} wsId={wsId} />
+      <Strip streams={streams} wsId={wsId} currentSid={stream.trackSid} detachedSid={stage === 'popout' ? stream.trackSid : null} compare={compare} />
+    </div>
+  );
+}
+
+const pillBtn =
+  'flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-black/60 px-2.5 text-[12px] font-medium text-white transition-colors duration-[var(--motion-fast)] hover:bg-black/75';
+const barTextBtn =
+  'flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[12px] font-medium text-white transition-colors duration-[var(--motion-fast)] hover:bg-white/15 data-[state=open]:bg-white/15';
+const barBox = 'flex items-center gap-1 rounded-[var(--radius-card)] bg-black/70 p-1 ring-1 ring-white/10';
+const PAIR_GAP = 8;
+
+// ---------------------------------------------------------------- two shares side by side (CBF-339)
+
+/** Whose share audio plays: one presenter of the pair, or «Без звука показов». */
+function PairAudioMenu({ compare, wsId }: { compare: PairState; wsId: string | null }): ReactNode {
+  const audible = audibleSid(compare);
+  return (
+    <Dropdown.Root modal={false}>
+      <Dropdown.Trigger asChild>
+        <button type="button" aria-label={t('compare.audio')} title={t('compare.audio')} className={barTextBtn} data-testid="compare-audio">
+          {audible ? <Volume2 className="size-4" aria-hidden /> : <VolumeX className="size-4" aria-hidden />}
+          <ChevronDown className="size-3.5" aria-hidden />
+        </button>
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content className={cx(menuBox, 'min-w-56')} side="top" align="center" sideOffset={8} data-testid="compare-audio-menu">
+          <Dropdown.RadioGroup value={compare.audio ?? ''} onValueChange={(v) => voice.compareAudio(v || null)}>
+            {audioOptions(compare).map((o) => (
+              <PairAudioItem key={o.slot} option={o} wsId={wsId} />
+            ))}
+            <Dropdown.RadioItem value="" className={menuItem}>
+              <RadioMark />
+              {t('compare.audioNone')}
+            </Dropdown.RadioItem>
+          </Dropdown.RadioGroup>
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
+  );
+}
+
+function RadioMark(): ReactNode {
+  return (
+    <span className="grid size-4 shrink-0 place-items-center">
+      <Dropdown.ItemIndicator>
+        <Check className="size-4" aria-hidden />
+      </Dropdown.ItemIndicator>
+    </span>
+  );
+}
+
+function PairAudioItem({ option, wsId }: { option: AudioOption; wsId: string | null }): ReactNode {
+  const name = useMemberName(wsId, option.share.userId);
+  const why = option.disabled === 'own' ? t('compare.audioOwn') : option.disabled === 'no-audio' ? t('compare.audioMissing') : null;
+  return (
+    // A disabled item stays readable: the reason is the point of showing it (no 40 % dimming).
+    <Dropdown.RadioItem value={option.share.sid} disabled={why !== null} className={cx(menuItem, 'data-[disabled]:opacity-100')}>
+      <RadioMark />
+      <span className={cx('min-w-0 truncate', why && 'text-muted')}>{name}</span>
+      {why ? <span className="ml-auto pl-3 text-[12px] text-muted">{why}</span> : null}
+    </Dropdown.RadioItem>
+  );
+}
+
+/** «Оставить один показ»: which of the two stays. */
+function KeepOneMenu({ compare, wsId }: { compare: PairState; wsId: string | null }): ReactNode {
+  return (
+    <Dropdown.Root modal={false}>
+      <Dropdown.Trigger asChild>
+        <button type="button" className="flex h-7 shrink-0 items-center gap-1 rounded-full bg-active px-2.5 text-[12px] font-medium text-fg hover:bg-hover" data-testid="compare-keep-one">
+          {t('compare.keepOne')}
+          <ChevronDown className="size-3.5" aria-hidden />
+        </button>
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content className={menuBox} side="bottom" align="end" sideOffset={6}>
+          {pairOrder(compare).map((slot) => (
+            <KeepOneItem key={slot} userId={compare[slot].userId} sid={compare[slot].sid} wsId={wsId} />
           ))}
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
+  );
+}
+
+function KeepOneItem({ userId, sid, wsId }: { userId: string; sid: string; wsId: string | null }): ReactNode {
+  const name = useMemberName(wsId, userId);
+  return (
+    <Dropdown.Item className={menuItem} onSelect={() => voice.compareKeep(sid)}>
+      {name}
+    </Dropdown.Item>
+  );
+}
+
+/**
+ * One of the two equal areas: the video whole and in its proportions, the presenter, whether its
+ * audio plays, its own quality panel and «Увеличить». Keyed by the slot, placed by CSS `order`:
+ * swapping never remounts the <video> (no re-attach, no re-subscription).
+ */
+const PairTile = memo(function PairTile({
+  stream,
+  slot,
+  order,
+  status,
+  audible,
+  wsId,
+  onRatio,
+}: {
+  stream: RemoteStream;
+  slot: PairSlot;
+  order: number;
+  status: SlotStatus;
+  audible: boolean;
+  wsId: string | null;
+  onRatio: (slot: PairSlot, ratio: number) => void;
+}): ReactNode {
+  const name = useMemberName(wsId, stream.userId);
+  const onSize = useCallback((w: number, h: number) => onRatio(slot, w / h), [onRatio, slot]);
+  const audioLabel = stream.local ? t('compare.audioOwn') : !stream.hasAudio ? t('compare.audioMissing') : audible ? t('compare.audioOn') : t('compare.audioOff');
+  return (
+    <div
+      data-testid={`compare-tile-${slot}`}
+      data-sid={stream.trackSid}
+      data-status={status}
+      role="group"
+      aria-label={t('streamView.of', { name })}
+      className="mat-popover relative min-h-0 min-w-0 flex-1 basis-0 overflow-hidden rounded-[var(--radius-panel)]"
+      // Inline, as in the PiP: the unlayered .mat-popover material overrides a bg utility.
+      style={{ order, background: 'var(--color-video-bg)' }}
+    >
+      {status === 'failed' ? (
+        <div className="absolute inset-0 grid place-items-center px-4 text-center text-white" data-testid="compare-failed">
+          <div>
+            <div className="text-[13px] font-medium">{t('compare.failed')}</div>
+            <button type="button" className="mt-2 inline-flex h-7 items-center rounded-full bg-white/15 px-3 text-[12px] font-medium text-white hover:bg-white/25" onClick={() => voice.compareRetry(stream.trackSid)}>
+              {t('common.retry')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <StreamVideo stream={stream} wsId={wsId} avatarSize={64} className="size-full" annotate="view" onSize={onSize} />
+      )}
+      <span className="absolute left-2 top-2 flex max-w-[calc(100%-190px)]">
+        <StreamerChip stream={stream} wsId={wsId} />
+      </span>
+      <span className="absolute right-2 top-2 flex items-center gap-1">
+        <span className="grid size-7 place-items-center rounded-full bg-black/60 text-white" role="img" aria-label={audioLabel} title={audioLabel} data-testid="compare-tile-audio" data-audible={audible ? 'true' : 'false'}>
+          {audible ? <Volume2 className="size-4" aria-hidden /> : <VolumeX className="size-4 opacity-70" aria-hidden />}
+        </span>
+        {/* Quality and diagnostics are per share: each tile opens its own panel. */}
+        {stream.local || status === 'failed' ? null : (
+          <span className="flex rounded-full bg-black/60">
+            <StreamQualityButton key={stream.trackSid} stream={stream} className={cx(overlayBtn, 'rounded-full')} />
+          </span>
+        )}
+        <button type="button" onClick={() => voice.compareEnlarge(stream.trackSid)} className={pillBtn} aria-label={t('compare.enlargeOf', { name })}>
+          <Maximize2 className="size-3.5" aria-hidden />
+          {t('compare.enlarge')}
+        </button>
+      </span>
+    </div>
+  );
+});
+
+/** The pair's area: its size picks side by side or stacked (one ResizeObserver, no polling). */
+function usePairLayout(): { ref: RefObject<HTMLDivElement | null>; layout: 'row' | 'column'; onRatio: (slot: PairSlot, ratio: number) => void } {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const [ratios, setRatios] = useState<Record<PairSlot, number>>({ a: 16 / 9, b: 16 / 9 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = (): void => {
+      const next = { w: el.clientWidth, h: el.clientHeight };
+      setSize((s) => (s.w === next.w && s.h === next.h ? s : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // A frame size that moved by under 1 % (an odd pixel after a layer switch) is the same picture.
+  const onRatio = useCallback((slot: PairSlot, ratio: number) => {
+    setRatios((r) => (Math.abs(r[slot] - ratio) / r[slot] < 0.01 ? r : { ...r, [slot]: ratio }));
+  }, []);
+  return { ref, layout: pairLayout(size.w, size.h, ratios.a, ratios.b, PAIR_GAP), onRatio };
+}
+
+/**
+ * Two shares in two equal areas with one common bar. Personal: only my subscriptions, my audio
+ * choice and my `calaba.watch` announcements change (services/voice.ts); the state and its rules
+ * are lib/sharePair.ts. Drawing, the pop-out and full screen belong to a single enlarged share.
+ */
+function PairStage({ compare, streams, wsId, box, emptyFeed }: { compare: PairState; streams: RemoteStream[]; wsId: string | null; box: Box; emptyFeed: boolean }): ReactNode {
+  const { ref, layout, onRatio } = usePairLayout();
+  const panelsHidden = useUi((s) => s.comparePanelsHidden);
+  const a = streams.find((s) => s.trackSid === compare.a.sid);
+  const b = streams.find((s) => s.trackSid === compare.b.sid);
+  const nameA = useMemberName(wsId, compare.a.userId);
+  const nameB = useMemberName(wsId, compare.b.userId);
+  const audible = audibleSid(compare);
+  const first = pairOrder(compare)[0];
+  if (!a || !b) return null;
+  return (
+    <div
+      data-testid="stream-stage"
+      data-compare="pair"
+      role="region"
+      aria-label={first === 'a' ? t('compare.region', { a: nameA, b: nameB }) : t('compare.region', { a: nameB, b: nameA })}
+      className="absolute inset-x-0 z-[var(--z-sticky)] flex flex-col gap-2 bg-feed px-3 pb-3 pt-3"
+      style={{ top: box.top, bottom: emptyFeed ? `calc(var(--composer-height) + ${WELCOME_ROW}px)` : 'var(--composer-height)' }}
+    >
+      {compare.overload ? (
+        <div role="status" className="flex shrink-0 items-center gap-2 rounded-[var(--radius-card)] bg-hover py-1 pl-3 pr-1 text-[12px] text-fg" data-testid="compare-overload">
+          <TriangleAlert className="size-4 shrink-0 text-warn" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">{t('compare.overload')}</span>
+          <KeepOneMenu compare={compare} wsId={wsId} />
+          <CloseButton shortcut="" onClick={() => voice.compareDismissOverload()} />
         </div>
       ) : null}
+      <div ref={ref} data-testid="compare-pair" data-layout={layout} className={cx('flex min-h-0 flex-1', layout === 'row' ? 'flex-row' : 'flex-col')} style={{ gap: PAIR_GAP }}>
+        <PairTile stream={a} slot="a" order={first === 'a' ? 0 : 1} status={compare.status.a} audible={audible === a.trackSid} wsId={wsId} onRatio={onRatio} />
+        <PairTile stream={b} slot="b" order={first === 'b' ? 0 : 1} status={compare.status.b} audible={audible === b.trackSid} wsId={wsId} onRatio={onRatio} />
+      </div>
+      <div className="flex shrink-0 justify-center">
+        <div className={cx(barBox, 'max-w-full')} data-testid="compare-bar" role="toolbar" aria-label={t('compare.start')}>
+          <button type="button" onClick={() => voice.compareSwap()} className={barTextBtn} data-testid="compare-swap">
+            <ArrowLeftRight className="size-4" aria-hidden />
+            {t('compare.swap')}
+          </button>
+          <PairAudioMenu compare={compare} wsId={wsId} />
+          <IconButton
+            size="sm"
+            label={panelsHidden ? t('compare.showPanels') : t('compare.hidePanels')}
+            className={overlayBtn}
+            data-testid="compare-panels"
+            onClick={() => useUi.getState().setComparePanelsHidden(!panelsHidden)}
+          >
+            {panelsHidden ? <PanelLeftOpen className="size-4" aria-hidden /> : <PanelLeftClose className="size-4" aria-hidden />}
+          </IconButton>
+          {/* The island with the mic went with the panels: the mic stays one click away. */}
+          {panelsHidden ? <OverlayMic /> : null}
+          <span className="mx-0.5 h-4 w-px bg-white/25" aria-hidden />
+          <button type="button" onClick={() => voice.setStage('pip')} className={barTextBtn} title={t('stream.showChatHint')}>
+            <MessageCircle className="size-4" aria-hidden />
+            {t('stream.showChat')}
+            <ChatUnreadBadge />
+          </button>
+          <button type="button" onClick={() => voice.compareFinish()} className={barTextBtn} data-testid="compare-finish">
+            {t('compare.finish')}
+          </button>
+        </div>
+      </div>
+      <Strip streams={streams} wsId={wsId} currentSid="" detachedSid={null} compare={compare} />
     </div>
   );
 }
@@ -685,6 +1094,8 @@ export function StreamArea(): ReactNode {
   const streams = useVoice((s) => s.streams);
   const watching = useVoice((s) => s.watching);
   const stage = useVoice((s) => s.stage);
+  // Replaced only by a transition of the comparison (lib/sharePair.ts), never by a tick.
+  const compare = useVoice((s) => s.compare);
   const wsId = useVoice((s) => s.workspaceId);
   const anchor = useRef<HTMLDivElement>(null);
   const box = useMessageBox(anchor);
@@ -704,7 +1115,14 @@ export function StreamArea(): ReactNode {
 
   let view: ReactNode = null;
   if (current)
-    view = stage === 'pip' ? <Pip stream={current} others={streams.length - 1} wsId={wsId} box={box} /> : <Stage stream={current} streams={streams} wsId={wsId} box={box} emptyFeed={emptyFeed} />;
+    view =
+      stage === 'pip' ? (
+        <Pip stream={current} others={streams.length - 1} wsId={wsId} box={box} />
+      ) : compare && compare.enlarged === null ? (
+        <PairStage compare={compare} streams={streams} wsId={wsId} box={box} emptyFeed={emptyFeed} />
+      ) : (
+        <Stage stream={current} streams={streams} wsId={wsId} box={box} emptyFeed={emptyFeed} compare={compare} />
+      );
   else if (anyCamera && stage !== 'pip') view = <CameraGrid box={box} wsId={wsId} emptyFeed={emptyFeed} top={<LiveChips streams={streams} wsId={wsId} />} />;
   else if (streams.length || anyCamera)
     view = (
