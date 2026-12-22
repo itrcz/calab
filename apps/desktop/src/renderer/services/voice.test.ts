@@ -965,6 +965,78 @@ describe('native room audio (ADR-0149)', () => {
       expect(h.lastControls()?.watched).toEqual({});
     });
 
+    describe('two shares side by side (CBF-339)', () => {
+      const PEER2 = '66666666-6666-4666-8666-666666666666';
+      async function pair(): Promise<{ h: ReturnType<typeof host>; a: VPub; b: VPub; audio: VPub[]; sent: { to: string; sid: string; on: boolean }[] }> {
+        const h = await joined();
+        await seats({ [ME]: {}, [PEER]: { streaming: true }, [PEER2]: { streaming: true } });
+        const room = companionRoom();
+        const sent: { to: string; sid: string; on: boolean }[] = [];
+        room.localParticipant.publishData = ((data: Uint8Array, o: { destinationIdentities: string[] }) => {
+          sent.push({ to: o.destinationIdentities[0] ?? '', ...(JSON.parse(new TextDecoder().decode(data)) as { sid: string; on: boolean }) });
+          return Promise.resolve();
+        }) as never;
+        const a = vpub('screen_share', 'TR_a');
+        const b = vpub('screen_share', 'TR_b');
+        a.isSubscribed = true;
+        b.isSubscribed = true;
+        const audio = [vpub('screen_share_audio', 'TR_a_audio', 'audio'), vpub('screen_share_audio', 'TR_b_audio', 'audio')];
+        publish(room, `${PEER}:dev`, [a, audio[0] as VPub]);
+        publish(room, `${PEER2}:dev`, [b, audio[1] as VPub]);
+        expect(useVoice.getState().watching).toBe('TR_a');
+        voice.compareWith('TR_b');
+        expect(useVoice.getState().compare).toMatchObject({ a: { sid: 'TR_a' }, b: { sid: 'TR_b' }, audio: 'TR_a' });
+        return { h, a, b, audio, sent };
+      }
+
+      it('native plays the one share the viewer chose, none while it is hidden or held off after the exit', async () => {
+        const { h, audio } = await pair();
+        const watched = async (): Promise<unknown> => {
+          await vi.advanceTimersByTimeAsync(200);
+          return h.lastControls()?.watched;
+        };
+        expect(await watched()).toEqual({ [PEER]: 1 });
+        voice.compareAudio('TR_b');
+        expect(await watched()).toEqual({ [PEER2]: 1 });
+        voice.compareAudio(null);
+        expect(await watched()).toEqual({});
+        voice.compareAudio('TR_a');
+        voice.compareEnlarge('TR_b');
+        expect(await watched()).toEqual({});
+        voice.compareFinish();
+        expect(useVoice.getState()).toMatchObject({ compare: null, watching: 'TR_b', streamAudioHeld: 'TR_b' });
+        expect(await watched()).toEqual({});
+        // On again only by my own click on the sound button.
+        voice.releaseStreamAudio();
+        expect(await watched()).toEqual({ [PEER2]: 1 });
+        for (const pub of audio) expect(pub.setSubscribed).not.toHaveBeenCalledWith(true);
+      });
+
+      it('a share silenced by my choice does not start when the page goes to background', async () => {
+        const { h } = await pair();
+        voice.compareAudio(null);
+        setHidden(true);
+        await vi.advanceTimersByTimeAsync(200);
+        expect(h.lastControls()?.watched).toEqual({});
+      });
+
+      it('counts me once at each presenter; the camera view ends the comparison and takes both views back', async () => {
+        const { a, b, sent } = await pair();
+        const { useUi } = await import('../stores/ui');
+        expect(sent).toEqual([{ to: `${PEER}:dev`, sid: 'TR_a', on: true }, { to: `${PEER2}:dev`, sid: 'TR_b', on: true }]);
+        voice.compareSwap();
+        expect(sent).toHaveLength(2);
+        useUi.getState().setComparePanelsHidden(true);
+        sent.length = 0;
+        voice.pinTile(PEER);
+        expect(useVoice.getState()).toMatchObject({ compare: null, watching: null, streamAudioHeld: null });
+        expect(useUi.getState().comparePanelsHidden).toBe(false);
+        expect(sent).toEqual([{ to: `${PEER}:dev`, sid: 'TR_a', on: false }, { to: `${PEER2}:dev`, sid: 'TR_b', on: false }]);
+        expect(a.setSubscribed).toHaveBeenLastCalledWith(false);
+        expect(b.setSubscribed).toHaveBeenLastCalledWith(false);
+      });
+    });
+
     it('a companion that gave up says why; cameras and screens otherwise need no reason', async () => {
       const { ApiError } = await import('../lib/api/client');
       companionToken.mockImplementationOnce(() => Promise.reject(new ApiError('NOT_FOUND', 'no', 404)));

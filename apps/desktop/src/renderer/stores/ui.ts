@@ -113,6 +113,13 @@ interface UiState {
   membersOverlay: boolean;
   setMembersOverlay: (open: boolean) => void;
   /**
+   * Two shares side by side (CBF-339): the room column and the members list are hidden to give
+   * the pictures room. Only a flag over the panels' own state, so switching it off — or the end
+   * of the comparison (services/voice.ts) — brings them back exactly as they were; not persisted.
+   */
+  comparePanelsHidden: boolean;
+  setComparePanelsHidden: (hidden: boolean) => void;
+  /**
    * Phone layout (ADR-0073): the tab and the stack of pushed screens; not persisted. Kept in step
    * with the browser history and the feature flags by services/phoneNav.ts.
    */
@@ -233,6 +240,7 @@ export const useUi = create<UiState>()(
       dialog: null,
       membersPanel: true,
       membersOverlay: false,
+      comparePanelsHidden: false,
       phone: emptyPhoneNav(),
       setPhone: (update) =>
         set((s) => {
@@ -350,6 +358,7 @@ export const useUi = create<UiState>()(
       openDialog: (dialog) => set({ dialog }),
       toggleMembers: () => set((s) => ({ membersPanel: !s.membersPanel })),
       setMembersOverlay: (membersOverlay) => set({ membersOverlay }),
+      setComparePanelsHidden: (hidden) => set((s) => (s.comparePanelsHidden === hidden ? {} : { comparePanelsHidden: hidden })),
       setReply: (roomId, messageId) => set((s) => ({ replyTo: { ...s.replyTo, [roomId]: messageId } })),
       setEditing: (editing, place = null) => set({ editing, editPlace: editing ? place : null }),
     }),

@@ -28,6 +28,7 @@ import { useMediaQuery } from '../../lib/useMediaQuery';
 import { useMobile } from '../../lib/mobile';
 import { MobileShell } from './MobileShell';
 import { MEMBERS_COLUMN_MIN, THREAD_COLUMN_MIN, useUi } from '../../stores/ui';
+import { useVoice } from '../../stores/voice';
 import { ThreadPanel } from '../chat/thread/ThreadPanel';
 import { ThreadsList } from '../chat/thread/ThreadsList';
 import { useMemberRoles, useWorkspaces } from '../../stores/workspaces';
@@ -153,15 +154,22 @@ function ShellLayout(): ReactNode {
   // avatar on the other sections, an opened office file and a web app (setting on, default).
   const collapseIsland = usePrefs((s) => s.islandCollapse);
   const app = !!appId && !mailOn && !home;
+  const section = currentSection({ home, boards, calendar: calDay !== null, app, mail: mailOn, disk, wiki, canvas, telephony });
   let island = islandMode({
     shown: ready && (mailOn || home || (hasWs && !!wsId && !locked)), // a held two-factor lock has the workspace already (ADR-0178)
-    section: currentSection({ home, boards, calendar: calDay !== null, app, mail: mailOn, disk, wiki, canvas, telephony }),
+    section,
     file: fileShown,
     app,
     collapse: collapseIsland,
   });
   // The folded canvas tree takes the full island with it (it would float over the field's edge).
   if (island === 'full' && canvas && canvasFolded && !mailOn && !wiki && !fileShown) island = 'none';
+  // Two shares side by side with «Скрыть панели» (CBF-339): the room column and the members list
+  // step aside while that room's chat is the screen; their own state is untouched, so they come
+  // back as they were. The island folds into the avatar — the column it lies on is gone.
+  const comparing = useVoice((s) => s.compare !== null && s.stage === 'expanded' && s.roomId !== null && s.roomId === roomId);
+  const panelsHidden = useUi((s) => s.comparePanelsHidden) && comparing && section === 'chats' && !fileShown && !app && !archived && threadsList !== wsId;
+  if (panelsHidden && island === 'full') island = 'avatar';
 
   useEffect(() => installHotkeys(), []);
   useEffect(() => installNavHistory(), []);
@@ -272,8 +280,12 @@ function ShellLayout(): ReactNode {
           </div>
         ) : hasWs && wsId ? (
           <div className="flex min-w-0 flex-1 overflow-hidden rounded-tl-[var(--radius-panel)] border-l border-t border-[var(--color-panel-edge)]" data-testid="main-island">
-            <Sidebar workspaceId={wsId} />
-            <SidebarResize />
+            {panelsHidden ? null : (
+              <>
+                <Sidebar workspaceId={wsId} />
+                <SidebarResize />
+              </>
+            )}
             <div className="mat-content relative flex min-w-0 flex-1">
               {boards ? (
                 // Task hits open here, the results stay beside the board (ADR-0105).
@@ -312,8 +324,8 @@ function ShellLayout(): ReactNode {
                     <SearchResultsPanel key={searchSeq} floating={!wide} />
                   ) : (
                     <>
-                      {roomId && wide && columnOpen ? <MembersPanel workspaceId={wsId} /> : null}
-                      {roomId && !wide && overlayOpen ? <MembersPanel workspaceId={wsId} floating /> : null}
+                      {roomId && wide && columnOpen && !panelsHidden ? <MembersPanel workspaceId={wsId} /> : null}
+                      {roomId && !wide && overlayOpen && !panelsHidden ? <MembersPanel workspaceId={wsId} floating /> : null}
                     </>
                   )}
                 </>

@@ -26,6 +26,13 @@ import { FRAME_VISUAL_BOUNDS, type FrameOverlayStatus } from '../src/shared/scre
  * The mode of a running stream (CBF-338), also in stream-annotate-presenter: `stream-quality-mode-before`,
  * `-applying`, `-economy` (dark and light), `-retry` — the last two states through
  * `window.__calabaShareModeFault` (lib/media/shareModeFault.ts).
+ *
+ * Two shares side by side (CBF-339): -g "stream-compare" — Вера and Борис both share, I compare:
+ * `stream-compare-menu` (the thumbnail's menu, opened from the keyboard), `stream-compare-pair`
+ * (dark and light), `stream-compare-stacked` (a tall window: one under the other),
+ * `stream-compare-audio-menu`, `stream-compare-enlarged` («К паре»), `stream-compare-failed`
+ * («Повторить», through `window.__calabaPairFault`). The same test reads the `calaba.watch`
+ * messages both presenters got: one view each, nothing on a swap.
  */
 
 test.describe.configure({ mode: 'parallel' });
@@ -440,5 +447,155 @@ test('stream-annotate-presenter', async ({ open, win, shot }) => {
     if (ping) clearInterval(ping);
     await boris.stop();
     await win.getByRole('button', { name: 'Остановить показ' }).first().click().catch(() => undefined);
+  }
+});
+
+// ---------------------------------------------------------------- two shares side by side (CBF-339)
+
+/** The `calaba.watch` messages a presenter got, in order. */
+async function watchesOf(p: Publisher): Promise<Array<{ sid: string; on: boolean }>> {
+  return (await p.received()).filter((d) => d.topic === 'calaba.watch').map((d) => JSON.parse(Buffer.from(d.data).toString('utf8')) as { sid: string; on: boolean });
+}
+
+test('stream-compare', async ({ open, win, shot, env }) => {
+  await open();
+  await inVoice(win);
+  const resize = (width: number, height: number): Promise<void> =>
+    env.app.evaluate(({ BrowserWindow }, v) => BrowserWindow.getAllWindows()[0]?.setContentSize(v.width, v.height), { width, height });
+  const setFault = (on: boolean): Promise<void> =>
+    win.evaluate((v) => {
+      (window as unknown as { __calabaPairFault?: boolean }).__calabaPairFault = v;
+    }, on);
+  // Вера shares first (I watch her on the stage), then Борис: his share is a thumbnail in the strip.
+  const vera = await startPublisher({ userId: IDS.users.vera, name: 'Вера Ким', roomId: IDS.rooms.meeting, data: true });
+  let boris: Publisher | null = null;
+  try {
+    const stage = win.getByTestId('stream-stage');
+    const pip = win.getByTestId('stream-pip');
+    await expect(stage.or(pip).first()).toBeVisible({ timeout: 30_000 });
+    if ((await stage.count()) === 0) await pip.getByRole('button', { name: 'Развернуть' }).first().click();
+    await expect(stage).toBeVisible();
+    await expect.poll(() => stage.locator('video').first().evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 30_000 }).toBeGreaterThan(0);
+    // One share: no strip, so no «Сравнить рядом» anywhere.
+    await expect(win.getByTestId('stream-preview-menu')).toHaveCount(0);
+    boris = await startPublisher({ userId: IDS.users.boris, name: 'Борис Петров', roomId: IDS.rooms.meeting, data: true });
+    const strip = win.getByTestId('stream-strip');
+    await expect(strip.getByTestId('stream-preview')).toHaveCount(2, { timeout: 30_000 });
+    await win.addStyleTag({ content: 'video { visibility: hidden !important; }' });
+    const [veraSid, borisSid] = [await vera.trackSid(), await boris.trackSid()];
+    // I am counted at Вера only: a thumbnail is not a view.
+    await expect.poll(() => watchesOf(vera), { timeout: 15_000 }).toEqual([{ sid: veraSid, on: true }]);
+    expect(await watchesOf(boris)).toEqual([]);
+
+    // The menu is on the other share's thumbnail only, and opens from the keyboard.
+    await expect(strip.getByTestId('stream-preview-menu')).toHaveCount(1);
+    const borisTile = strip.getByTestId('stream-preview').filter({ has: win.getByRole('button', { name: 'Стрим: Борис Петров' }) });
+    await borisTile.getByTestId('stream-preview-menu').focus();
+    await win.keyboard.press('Enter');
+    const command = win.getByRole('menuitem', { name: 'Сравнить рядом' });
+    await expect(command).toBeVisible();
+    await checkpoint(shot, 'stream-compare-menu');
+    await command.press('Enter');
+
+    // Вера first, Борис second, in two equal areas; nothing of the pair is left in the strip.
+    const pair = win.getByTestId('compare-pair');
+    const [tileA, tileB] = [win.getByTestId('compare-tile-a'), win.getByTestId('compare-tile-b')];
+    await expect(pair).toHaveAttribute('data-layout', 'row');
+    await expect(tileA).toHaveAttribute('data-sid', veraSid);
+    await expect(tileB).toHaveAttribute('data-sid', borisSid);
+    await expect(tileB).toHaveAttribute('data-status', 'ok');
+    await expect(win.getByTestId('stream-preview')).toHaveCount(0);
+    const [boxA, boxB] = [await tileA.boundingBox(), await tileB.boundingBox()];
+    expect(Math.abs((boxA?.width ?? 0) - (boxB?.width ?? 1))).toBeLessThanOrEqual(1);
+    expect(boxA?.x ?? 0).toBeLessThan(boxB?.x ?? 0);
+    // The presenters' names are whole: in a narrow tile «Увеличить» gives way (icon only), not the name.
+    for (const [tile, name] of [[tileA, 'Вера Ким'], [tileB, 'Борис Петров']] as const) {
+      const label = tile.getByText(name, { exact: true });
+      expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    if ((boxA?.width ?? 0) < 440) await expect(tileA.getByTestId('compare-enlarge')).toHaveAttribute('data-compact', 'true');
+    // Once at each presenter: Борис gets his first «watching», Вера nothing new.
+    await expect.poll(() => watchesOf(boris), { timeout: 15_000 }).toEqual([{ sid: borisSid, on: true }]);
+    expect(await watchesOf(vera)).toEqual([{ sid: veraSid, on: true }]);
+    await checkpoint(shot, 'stream-compare-pair');
+    await win.evaluate(() => (document.documentElement.dataset['theme'] = 'light'));
+    await checkpoint({ ...shot, theme: 'light' }, 'stream-compare-pair');
+    await win.evaluate(() => (document.documentElement.dataset['theme'] = 'dark'));
+
+    // «Поменять местами»: the order only — the same <video> elements, no watch messages.
+    await pair.locator('video').evaluateAll((els) => els.forEach((el, i) => ((el as HTMLElement).dataset['mark'] = `v${i}`)));
+    await win.getByTestId('compare-swap').click();
+    await expect(tileA).toHaveCSS('order', '1');
+    await expect(tileB).toHaveCSS('order', '0');
+    await expect(pair.locator('video[data-mark]')).toHaveCount(2);
+    expect((await tileB.boundingBox())?.x ?? 0).toBeLessThan((await tileA.boundingBox())?.x ?? 0);
+    await win.waitForTimeout(500);
+    expect(await watchesOf(vera)).toHaveLength(1);
+    expect(await watchesOf(boris)).toHaveLength(1);
+
+    // A tall window: one under the other shows larger pictures (ResizeObserver, no polling).
+    await resize(shot.viewport.width, 840);
+    await expect(pair).toHaveAttribute('data-layout', 'column');
+    await expect(pair.locator('video[data-mark]')).toHaveCount(2);
+    await checkpoint(shot, 'stream-compare-stacked');
+    await resize(shot.viewport.width, shot.viewport.height);
+    await expect(pair).toHaveAttribute('data-layout', 'row');
+
+    // The audio menu: these two shares carry no audio — both named with the reason, «Без звука показов» chosen.
+    await win.getByTestId('compare-audio').click();
+    const audio = win.getByTestId('compare-audio-menu');
+    await expect(audio).toBeVisible();
+    await expect(audio.getByRole('menuitemradio')).toHaveCount(3);
+    await expect(audio.getByRole('menuitemradio', { name: /Борис Петров/ })).toHaveAttribute('aria-disabled', 'true');
+    await expect(audio.getByRole('menuitemradio', { name: 'Без звука показов' })).toHaveAttribute('aria-checked', 'true');
+    await checkpoint(shot, 'stream-compare-audio-menu');
+    await win.keyboard.press('Escape');
+    await expect(audio).toHaveCount(0);
+    await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+    // «Увеличить» Бориса: he alone, with drawing and the pop-out; Вера is paused and not counted.
+    await tileB.getByRole('button', { name: 'Увеличить: Борис Петров' }).click();
+    await expect(win.getByTestId('compare-back')).toBeVisible();
+    await expect(pair).toHaveCount(0);
+    await expect(stage.getByTestId('stream-controls').getByRole('button', { name: 'В отдельное окно' })).toHaveCount(1);
+    await expect.poll(() => watchesOf(vera), { timeout: 15_000 }).toEqual([
+      { sid: veraSid, on: true },
+      { sid: veraSid, on: false },
+    ]);
+    expect(await watchesOf(boris)).toHaveLength(1);
+    await checkpoint(shot, 'stream-compare-enlarged');
+
+    // «К паре»: both again, in the same (swapped) order; Вера counts me again.
+    await win.getByTestId('compare-back').click();
+    await expect(pair).toBeVisible();
+    await expect(tileA).toHaveCSS('order', '1');
+    await expect.poll(async () => (await watchesOf(vera)).at(-1), { timeout: 15_000 }).toEqual({ sid: veraSid, on: true });
+    expect(await watchesOf(vera)).toHaveLength(3);
+    expect(await watchesOf(boris)).toHaveLength(1);
+
+    // «Завершить сравнение»: the last enlarged one (Борис) stays large.
+    await win.getByTestId('compare-finish').click();
+    await expect(pair).toHaveCount(0);
+    await expect(stage).toHaveAttribute('aria-label', 'Стрим: Борис Петров');
+    await expect(strip.getByTestId('stream-preview')).toHaveCount(2);
+
+    // The second video does not load: the first stays, «Повторить» is offered (the right click opens the same menu).
+    await setFault(true);
+    await strip.getByTestId('stream-preview').filter({ has: win.getByRole('button', { name: 'Стрим: Вера Ким' }) }).click({ button: 'right' });
+    await win.getByRole('menuitem', { name: 'Сравнить рядом' }).click();
+    await expect(tileB).toHaveAttribute('data-status', 'failed');
+    await expect(tileA).toHaveAttribute('data-status', 'ok');
+    const failed = win.getByTestId('compare-failed');
+    await expect(failed).toContainText('Показ не загрузился');
+    await checkpoint(shot, 'stream-compare-failed');
+    await setFault(false);
+    await failed.getByRole('button', { name: 'Повторить' }).click();
+    await expect(tileB).toHaveAttribute('data-status', 'ok', { timeout: 15_000 });
+    await expect(failed).toHaveCount(0);
+  } finally {
+    await setFault(false).catch(() => undefined);
+    await resize(shot.viewport.width, shot.viewport.height).catch(() => undefined);
+    await boris?.stop();
+    await vera.stop();
   }
 });

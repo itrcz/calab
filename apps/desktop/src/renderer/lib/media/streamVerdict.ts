@@ -225,7 +225,8 @@ function presenterNetwork(s: PresenterSummary): boolean {
   return s.limitation === 'bandwidth' || (s.lossPct !== null && s.lossPct >= LOSS_BAD_PCT) || (s.uplinkKbps !== null && s.uplinkKbps < UPLINK_LOW_KBPS);
 }
 
-function viewerLinkBad(w: InboundWindow): boolean {
+/** The viewer's link is the trouble (also read by lib/sharePair.ts PairLoad). */
+export function viewerLinkBad(w: InboundWindow): boolean {
   const packetTrouble = w.lossPct >= FREEZE_LOSS_PCT || (w.nackPerSec !== null && w.nackPerSec >= FREEZE_NACK_PER_SEC);
   return (
     w.lossPct >= LOSS_BAD_PCT ||
@@ -235,7 +236,8 @@ function viewerLinkBad(w: InboundWindow): boolean {
   );
 }
 
-function viewerCpu(w: InboundWindow): boolean {
+/** The viewer's computer does not keep up with decoding (also read by lib/sharePair.ts PairLoad). */
+export function viewerCpu(w: InboundWindow): boolean {
   if (w.framesReceived === null || w.framesReceived < MIN_FRAMES_FOR_RATIOS) return false;
   return (
     (w.droppedPct !== null && w.droppedPct >= DROPPED_BAD_PCT) ||

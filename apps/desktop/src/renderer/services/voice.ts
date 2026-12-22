@@ -49,7 +49,7 @@ import { installH264ProfileHook } from '../lib/media/h264Publish';
 import { micTier, musicTier, type OpusTier } from '../lib/media/opusTier';
 import { applyMicTier, installOpusTierHook } from '../lib/media/opusTierPublish';
 import { ECHO, EchoRiskDetector, RemoteActivity, duckWanted, duckable } from '../lib/media/echo';
-import { RateTracker, audioSourceEcho, candidatePair, inboundVideo, outboundAudio, outboundVideo, transportBytes, type CandidatePairInfo, type OutboundVideoLayer } from '../lib/media/stats';
+import { RateTracker, audioSourceEcho, candidatePair, inboundVideo, outboundAudio, outboundVideo, transportBytes, type CandidatePairInfo, type InboundVideoStats, type OutboundVideoLayer } from '../lib/media/stats';
 import { PublisherDiag, ViewerDiag, requestedRids } from '../lib/media/streamDiag';
 import { STREAM_QUALITY_TOPIC, SUMMARY_MIN_GAP_MS, SUMMARY_REPLY_GAP_MS, SummaryGate, buildSummary, decodeSummary, encodeSummary, type PresenterSummary } from '../lib/media/streamQualityWire';
 import { pruneSummaries, putSummary } from '../stores/streamQuality';
@@ -100,6 +100,35 @@ import {
   seatGraceMs,
   type MicPubView,
 } from '../lib/voiceRecovery';
+import {
+  PairLoad,
+  audibleSid,
+  backToPair,
+  chooseAudio,
+  dismissOverload,
+  enlarge,
+  finishPair,
+  followLocal,
+  hiddenSid,
+  keepOne,
+  primarySid,
+  reconcile,
+  retrySlot,
+  selectShare,
+  setOverload,
+  slotFailed,
+  slotLoaded,
+  slotOf,
+  startPair,
+  swapPair,
+  visibleSids,
+  watchDiff,
+  watchedSids,
+  type PairEnd,
+  type PairShare,
+  type PairState,
+  type PairStep,
+} from '../lib/sharePair';
 import { SilentVoiceWatch, type SilentStep, type VoiceFlow } from '../lib/silentVoice';
 import { SELF_SYNC_LAG_MS, SelfStateSync, type SelfFlags } from '../lib/selfStateSync';
 import { CONNECT_STUCK_MS, ConnectWatchdog, DISCONNECT_WAIT_MS, RECONNECT_STUCK_MS, STOP_STREAM_WAIT_MS, TEARDOWN_WAIT_MS, reconnectVerdict, rejectAfter, settleWithin, type ConnectStage, type StuckKind } from '../lib/voiceWatchdog';
@@ -211,8 +240,15 @@ declare global {
     __calabaVoiceRecovery?: (what: 'playback' | 'recovering' | 'unheard') => void;
     /** Visual tests only: a fault of the in-place stream mode switch (lib/media/shareModeFault.ts). */
     __calabaShareModeFault?: ShareModeFault;
+    /** Visual tests only: the second share of a comparison does not load (CBF-339, «Повторить»). */
+    __calabaPairFault?: boolean;
   }
 }
+
+/** A share of a comparison that has no video after this long did not load: «Повторить» (CBF-339). */
+const PAIR_LOAD_MS = 10_000;
+
+const pairShare = (s: RemoteStream): PairShare => ({ sid: s.trackSid, userId: s.userId, hasAudio: s.hasAudio, local: s.local === true });
 
 /** LiveKit identity is `<user_id>:<session_id>` (rtc.proto). */
 export const userIdOf = (identity: string): string => identity.split(':')[0] ?? identity;
@@ -377,8 +413,15 @@ class VoiceEngine {
   );
   /** Stream subscriptions we requested (setSubscribed signals on every call, so dedupe). */
   private readonly wanted = new Map<string, boolean>();
-  /** Whose stream we told «I'm watching» (calaba.watch), to send the matching «stopped». */
-  private announced: { owner: string; sid: string } | null = null;
+  /**
+   * The streams we told «I'm watching» (calaba.watch), track sid → presenter identity, to send the
+   * matching «stopped»: one stream, or the two of a comparison (CBF-339).
+   */
+  private announced = new Map<string, string>();
+  /** Viewer-side overload over the two shares of a comparison, on the stats tick (lib/sharePair.ts). */
+  private readonly pairLoad = new PairLoad();
+  /** One shot per loading share of a comparison (PAIR_LOAD_MS); none outside one. */
+  private pairTimer: number | null = null;
   private readonly audioSink: HTMLDivElement;
   private readonly viewers = new Map<string, Set<string>>(); // my trackSid → viewer identities
   private readonly rates = new RateTracker();
@@ -1044,18 +1087,20 @@ class VoiceEngine {
   private onCompanionDetached(why: CompanionDetach): void {
     const st = useVoice.getState();
     const stream = st.streams.find((s) => s.trackSid === st.watching);
-    this.heldWatch = why === 'hidden' && stream ? { trackSid: stream.trackSid, userId: stream.userId } : null;
+    // Only a stream whose audio plays is held: one silenced by my choice (CBF-339) must not start in background.
+    this.heldWatch = why === 'hidden' && stream && this.audibleStream() === stream.trackSid ? { trackSid: stream.trackSid, userId: stream.userId } : null;
     this.knownStreams = new Set([...(this.knownStreams ?? []), ...st.streams.map((s) => s.trackSid)]);
     if (st.streams.length > 0) this.rewatch = stream?.trackSid ?? null;
     // Back after the page was away (or a lost link): the cameras on then are not «turned on».
     if (why !== 'idle') this.camerasPrimed = false;
     this.wanted.clear();
-    this.announced = null;
+    this.announced = new Map();
+    this.clearPair();
     annot.detach();
     annot.syncStreams([]);
     // Away in background: the layout stays for the page coming back; otherwise back to the chat.
     const chat = why !== 'hidden' && st.stage === 'expanded' && st.camera !== 'on';
-    setVoice({ streams: [], cameras: [], watching: null, focusedTile: null, ...(chat ? { stage: 'pip' as const } : {}), trackEpoch: st.trackEpoch + 1 });
+    setVoice({ streams: [], cameras: [], watching: null, compare: null, streamAudioHeld: null, focusedTile: null, ...(chat ? { stage: 'pip' as const } : {}), trackEpoch: st.trackEpoch + 1 });
     if (this.nativeRoom) this.pushNativeControls();
   }
 
@@ -1117,7 +1162,9 @@ class VoiceEngine {
   /** The watched stream's publisher → its stream volume, for native (ADR-0149 §3; none while deafened to them). */
   private watchedPublishers(): { id: string; volume: number }[] {
     const st = useVoice.getState();
-    const stream = st.streams.find((s) => s.trackSid === st.watching && !s.local);
+    // The one share that is heard, not merely watched: the pair's audio choice, none while held off (CBF-339).
+    const heard = this.audibleStream();
+    const stream = st.streams.find((s) => s.trackSid === heard && !s.local);
     const userId = stream?.userId ?? this.heldWatch?.userId;
     if (!userId) return [];
     const audio = remoteAudio({ ...prefs(), deafened: false, userId, stream: true, streamVolume: st.streamVolume });
@@ -2316,7 +2363,8 @@ class VoiceEngine {
     this.resetRecovery(keepSeat || park);
     this.viewers.clear();
     this.wanted.clear();
-    this.announced = null;
+    this.announced = new Map();
+    this.clearPair();
     this.summaryFrom.clear();
     this.summaryRepliedAt.clear();
     pruneSummaries(new Set());
@@ -2328,6 +2376,8 @@ class VoiceEngine {
       speaking: {},
       streams: [],
       watching: null,
+      compare: null,
+      streamAudioHeld: null,
       stage: 'pip',
       streamQuality: {},
       myStream: null,
@@ -2448,6 +2498,8 @@ class VoiceEngine {
         this.applyTransmit();
         this.pushSelfState();
         this.afterLinkBack('reconnected');
+        // A comparison re-checks both publications (ids, rights) after a reconnect (CBF-339).
+        if (useVoice.getState().compare) this.refreshStreams();
       })
       // Autoplay refused the remote audio (no gesture yet: a reload, the iOS shell, a page back
       // from the background): «Вы не слышите собеседников» until a tap runs room.startAudio().
@@ -2455,6 +2507,11 @@ class VoiceEngine {
       .on(RoomEvent.TrackSubscriptionFailed, (sid) => {
         log.info(`voice: subscription to ${sid} failed`);
         this.scheduleAudioCheck('subscription failed');
+        this.pairSlotFailed(sid);
+      })
+      // Access to a share was withdrawn or given back: a comparison holding it ends (CBF-339).
+      .on(RoomEvent.TrackSubscriptionPermissionChanged, (pub) => {
+        if (this.room === room && pub.source === Track.Source.ScreenShare && useVoice.getState().compare) this.refreshStreams();
       })
       // LiveKit switched the remote audio output itself (a device appeared / went away): its
       // setSinkId hit our elements — put our sink and the playback state (deafen) back.
@@ -2479,6 +2536,7 @@ class VoiceEngine {
         if (pub.source === Track.Source.Microphone) this.startLevelSpeaking();
         if (pub.source === Track.Source.ScreenShare) {
           this.applyQuality(pub);
+          this.pairSlotLoaded(pub.trackSid);
           this.syncAnnounce();
           setVoice({ trackEpoch: useVoice.getState().trackEpoch + 1 });
         }
@@ -2619,11 +2677,14 @@ class VoiceEngine {
     const room = this.videoRoom;
     if (!room) return;
     const streams: RemoteStream[] = [];
+    // Publications I may not subscribe to (a comparison drops such a share, CBF-339).
+    const denied = new Set<string>();
     for (const p of room.remoteParticipants.values()) {
       const pub = p.getTrackPublication(Track.Source.ScreenShare);
       if (pub?.trackSid) {
         const hasAudio = p.getTrackPublication(Track.Source.ScreenShareAudio) !== undefined;
         streams.push({ trackSid: pub.trackSid, identity: p.identity, userId: userIdOf(p.identity), hasAudio });
+        if ((pub.permissionStatus as string) === 'not_allowed') denied.add(pub.trackSid);
       }
     }
     // My own stream, like the others' (docs/09 #18a): shown from the local track, first in the list.
@@ -2636,6 +2697,10 @@ class VoiceEngine {
     pruneSummaries(new Set(streams.map((x) => x.trackSid)));
     const st = useVoice.getState();
     let watching = st.watching;
+    // A comparison holds its two publications by track sid: one gone or no longer allowed ends it
+    // with the other large; a restart by the same presenter is another sid and is not put back.
+    const step: PairStep | null = st.compare ? reconcile(st.compare, streams.map(pairShare), denied) : null;
+    if (step?.end) watching = step.end.watching;
     if (watching && !streams.some((s) => s.trackSid === watching)) watching = null;
     // A new stream appears: show it in the PiP tile unless the user already watches another one.
     // Back after the companion went: the streams known then are not new (a dismissed one stays dismissed).
@@ -2654,25 +2719,43 @@ class VoiceEngine {
     // the chat is (nearly) empty — a lone PiP over an empty room looks lost (docs/09 #56). The
     // watched stream ended: back to the chat, unless cameras keep the video stage busy.
     const stage = !watching ? (st.stage !== 'pip' && this.anyCamera() ? 'expanded' : 'pip') : st.watching || held ? st.stage : defaultStage(st.roomId);
-    setVoice({ streams, ...(watching !== st.watching ? { watching, stage } : {}) });
+    // The audio held off after a comparison belongs to that watched stream only.
+    const audioHeld = step?.end ? (step.end.audioHeld ? step.end.watching : null) : st.streamAudioHeld !== null && st.streamAudioHeld === watching ? watching : null;
+    const compare = step ? step.pair : null;
+    setVoice({
+      streams,
+      ...(watching !== st.watching ? { watching, stage } : {}),
+      ...(compare !== st.compare ? { compare } : {}),
+      ...(audioHeld !== st.streamAudioHeld ? { streamAudioHeld: audioHeld } : {}),
+    });
+    if (step?.end) this.pairEnded(step.end);
     annot.syncStreams(streams);
     this.applyWatching();
   }
 
-  /** Watched stream: video + audio; expanded stage: the others' video for previews; rest off. */
+  /**
+   * Watched stream: video + audio; expanded stage: the others' video for previews; rest off.
+   * Two shares side by side (CBF-339, lib/sharePair.ts): the video of both, the audio of at most
+   * one — the viewer's choice; while one of them is enlarged the other is not subscribed at all
+   * (the SFU sends nothing, nothing is decoded) and has no preview either.
+   */
   private applyWatching(): void {
     // A native-audio join: the watched stream's own audio is native's (the `watched` control).
     if (this.nativeRoom) this.pushNativeControls();
     const room = this.videoRoom;
     if (!room) return;
-    const { watching, stage } = useVoice.getState();
-    const previews = watching !== null && stage === 'expanded';
+    const { watching, stage, compare, deafened } = useVoice.getState();
+    const shown = compare ? visibleSids(compare) : watching ? [watching] : [];
+    const audible = this.audibleStream();
+    const paused = compare ? hiddenSid(compare) : null;
+    const expanded = watching !== null && stage === 'expanded';
     for (const p of room.remoteParticipants.values()) {
       const video = p.getTrackPublication(Track.Source.ScreenShare);
       const audio = room === this.room ? p.getTrackPublication(Track.Source.ScreenShareAudio) : undefined;
-      const on = !!video && video.trackSid === watching;
+      const on = !!video && shown.includes(video.trackSid);
+      const previews = expanded && video?.trackSid !== paused;
       if (video) this.subscribe(video, on || previews);
-      if (audio) this.subscribe(audio, on && !useVoice.getState().deafened);
+      if (audio) this.subscribe(audio, !!video && video.trackSid === audible && !deafened);
       // Adaptive stream pauses video while the main window is hidden (docs/02, «Перекрытое окно»);
       // a pop-out lives in another window, so the popped-out stream is forced on (review M7).
       // The rest follows the main window's visibility, as adaptive stream would do itself.
@@ -2681,20 +2764,214 @@ class VoiceEngine {
     this.syncAnnounce();
   }
 
+  /**
+   * The one stream whose own audio plays — on the web path (applyWatching) and through native
+   * (watchedPublishers) alike: the comparison's choice, else the watched stream unless its audio
+   * is held off after a comparison (CBF-339). Never more than one.
+   */
+  private audibleStream(): string | null {
+    const { watching, compare, streamAudioHeld } = useVoice.getState();
+    return compare ? audibleSid(compare) : watching !== streamAudioHeld ? watching : null;
+  }
+
   watch(trackSid: string | null): void {
     this.heldWatch = null;
     this.rewatch = null;
-    setVoice({ watching: trackSid, ...(trackSid ? {} : { stage: 'pip' }) });
+    const { compare } = useVoice.getState();
+    // A plain click on a share during a comparison: one of the pair is enlarged, a third one ends it.
+    if (compare && trackSid) {
+      this.applyPair(selectShare(compare, trackSid));
+      return;
+    }
+    if (compare) this.pairEnded(null);
+    setVoice({ watching: trackSid, compare: null, streamAudioHeld: null, ...(trackSid ? {} : { stage: 'pip' }) });
     this.applyWatching();
   }
 
   /** PiP ↔ expanded ↔ pop-out (the preview strip exists only while expanded). */
   setStage(stage: 'pip' | 'expanded' | 'popout'): void {
-    const roomId = useVoice.getState().roomId;
+    const { roomId, compare } = useVoice.getState();
+    // Two shares exist only on the expanded stage: leaving it with both on screen ends the
+    // comparison first (as «Завершить сравнение»); an enlarged share moves freely.
+    if (compare && compare.enlarged === null && stage !== 'expanded') this.applyPair(finishPair(compare));
     // The user's choice is remembered per room (the pop-out is a transient window, not a layout).
     if (roomId && stage !== 'popout') usePrefs.getState().setPrefs({ streamStage: { ...usePrefs.getState().streamStage, [roomId]: stage } });
     setVoice({ stage });
     this.applyWatching();
+  }
+
+  // ---------------------------------------------------------------- two shares side by side (CBF-339)
+
+  /**
+   * «Сравнить рядом» on another share's thumbnail: the share open large first, the chosen one
+   * second. Only my view changes: rights, room limits and everybody else's layout are untouched.
+   */
+  compareWith(trackSid: string): void {
+    const st = useVoice.getState();
+    const current = st.streams.find((s) => s.trackSid === st.watching);
+    const chosen = st.streams.find((s) => s.trackSid === trackSid);
+    if (st.compare || !current || !chosen || current === chosen) return;
+    this.applyPair({ pair: startPair(pairShare(current), pairShare(chosen), st.streamAudioHeld !== current.trackSid), end: null });
+  }
+
+  /** «Поменять местами»: the order only — no subscription, announcement or element changes. */
+  compareSwap(): void {
+    const { compare } = useVoice.getState();
+    if (compare) setVoice({ compare: swapPair(compare) });
+  }
+
+  /** «Увеличить» */
+  compareEnlarge(trackSid: string): void {
+    const { compare } = useVoice.getState();
+    const slot = compare ? slotOf(compare, trackSid) : null;
+    if (compare && slot) this.applyPair({ pair: enlarge(compare, slot), end: null });
+  }
+
+  /** «К паре»: both publications are checked again first (ids, rights). */
+  compareBack(): void {
+    this.refreshStreams();
+    const st = useVoice.getState();
+    if (!st.compare || st.compare.enlarged === null) return;
+    this.applyPair(backToPair(st.compare, st.streams.map(pairShare)));
+  }
+
+  /** «Завершить сравнение» */
+  compareFinish(): void {
+    const { compare } = useVoice.getState();
+    if (compare) this.applyPair(finishPair(compare));
+  }
+
+  /** «Оставить один показ» */
+  compareKeep(trackSid: string): void {
+    const { compare } = useVoice.getState();
+    const slot = compare ? slotOf(compare, trackSid) : null;
+    if (compare && slot) this.applyPair(keepOne(compare, slot));
+  }
+
+  /** The offer to keep one share is closed: not shown again for this pair. */
+  compareDismissOverload(): void {
+    const { compare } = useVoice.getState();
+    if (compare) setVoice({ compare: dismissOverload(compare) });
+  }
+
+  /** The audio menu: one presenter of the pair, or null — «Без звука показов». */
+  compareAudio(trackSid: string | null): void {
+    const { compare } = useVoice.getState();
+    if (compare) this.applyPair({ pair: chooseAudio(compare, trackSid), end: null });
+  }
+
+  /** «Повторить»: the share that did not load is requested from the SFU once more. */
+  compareRetry(trackSid: string): void {
+    const { compare } = useVoice.getState();
+    if (!compare) return;
+    const pub = this.remotePub(trackSid);
+    const room = this.videoRoom;
+    // A share that failed has no track (a track that is here is taken as loaded by settlePair).
+    if (pub && !pub.track) {
+      // Off, then on again after the gap the mic resubscription uses: `wanted` stays «on» in
+      // between so nothing re-requests it early, then applyWatching asks again if it is still shown.
+      pub.setSubscribed(false);
+      this.wanted.set(trackSid, true);
+      window.setTimeout(() => {
+        if (this.videoRoom !== room) return;
+        this.wanted.delete(trackSid);
+        this.applyWatching();
+      }, RESUBSCRIBE_GAP_MS);
+    }
+    this.applyPair({ pair: retrySlot(compare, trackSid), end: null });
+  }
+
+  /** The audio of the stream left large after a comparison: on by my choice. */
+  releaseStreamAudio(): void {
+    if (useVoice.getState().streamAudioHeld === null) return;
+    setVoice({ streamAudioHeld: null });
+    this.applyWatching();
+  }
+
+  /** One transition of the comparison into the store, then subscriptions, audio and announcements follow. */
+  private applyPair(step: PairStep): void {
+    const st = useVoice.getState();
+    if (step.pair) {
+      const pair = this.settlePair(step.pair);
+      const watching = primarySid(pair);
+      // Both on screen live on the expanded stage; an enlarged one keeps the stage it has.
+      const stage = pair.enlarged === null ? 'expanded' : st.stage;
+      setVoice({ compare: pair, ...(watching !== st.watching ? { watching } : {}), ...(stage !== st.stage ? { stage } : {}), ...(st.streamAudioHeld ? { streamAudioHeld: null } : {}) });
+      this.armPairTimer(pair);
+    } else {
+      const { watching, audioHeld } = step.end;
+      setVoice({ compare: null, watching, streamAudioHeld: audioHeld ? watching : null, ...(watching ? {} : { stage: 'pip' as const }) });
+      this.pairEnded(step.end);
+    }
+    this.applyWatching();
+  }
+
+  /** A loading share whose video is already here (it was a preview in the strip) is loaded. */
+  private settlePair(pair: PairState): PairState {
+    let next = pair;
+    for (const slot of ['a', 'b'] as const) {
+      const share = next[slot];
+      if (next.status[slot] !== 'loading') continue;
+      if (useSession.getState().appInfo?.visualTest && window.__calabaPairFault && slot === 'b') next = slotFailed(next, share.sid);
+      else if (share.local || this.remoteVideo(share.sid)) next = slotLoaded(next, share.sid);
+    }
+    return next;
+  }
+
+  /** One timeout while a share of the pair loads: no video by then — «Повторить». */
+  private armPairTimer(pair: PairState): void {
+    if (this.pairTimer !== null) window.clearTimeout(this.pairTimer);
+    this.pairTimer = null;
+    if (pair.status.a !== 'loading' && pair.status.b !== 'loading') return;
+    this.pairTimer = window.setTimeout(() => {
+      this.pairTimer = null;
+      const now = useVoice.getState().compare;
+      if (!now) return;
+      let next = now;
+      for (const slot of ['a', 'b'] as const) {
+        if (next.status[slot] !== 'loading' || hiddenSid(next) === next[slot].sid) continue;
+        next = this.remoteVideo(next[slot].sid) ? slotLoaded(next, next[slot].sid) : slotFailed(next, next[slot].sid);
+      }
+      if (next === now) return;
+      setVoice({ compare: next });
+      this.syncAnnounce();
+    }, PAIR_LOAD_MS);
+  }
+
+  private pairSlotLoaded(trackSid: string): void {
+    const { compare } = useVoice.getState();
+    if (!compare) return;
+    const slot = slotOf(compare, trackSid);
+    // A share that failed and then arrived after all is loaded too.
+    const next = slot && compare.status[slot] === 'failed' ? slotLoaded(retrySlot(compare, trackSid), trackSid) : slotLoaded(compare, trackSid);
+    if (next !== compare) setVoice({ compare: next });
+  }
+
+  private pairSlotFailed(trackSid: string): void {
+    const { compare } = useVoice.getState();
+    if (!compare) return;
+    const next = slotFailed(compare, trackSid);
+    if (next === compare) return;
+    setVoice({ compare: next });
+    this.syncAnnounce();
+  }
+
+  private clearPair(): void {
+    if (this.pairTimer !== null) window.clearTimeout(this.pairTimer);
+    this.pairTimer = null;
+    this.pairLoad.reset();
+    useUi.getState().setComparePanelsHidden(false);
+  }
+
+  /** The comparison is over: its timer and the hidden side panels go; a lost share is explained. */
+  private pairEnded(end: PairEnd | null): void {
+    this.clearPair();
+    const lost = end?.lost ?? [];
+    if (lost.length === 0) return;
+    const wsId = useVoice.getState().workspaceId;
+    const first = lost[0];
+    if (lost.length > 1 || !first) toast.info(t('compare.bothEnded'));
+    else toast.info(t(end?.reason === 'access' ? 'compare.accessLost' : 'compare.shareEnded', { name: memberName(wsId, first.userId) }));
   }
 
   /** Viewer's layer cap; 'auto' leaves the choice to adaptive stream (element size + bandwidth). */
@@ -3045,7 +3322,10 @@ class VoiceEngine {
    * gallery (ADR-0066 §1). Also the sidebar's camera icon (§3).
    */
   pinTile(userId: string | null): void {
-    setVoice({ focusedTile: userId, watching: null, stage: 'expanded', ...(userId !== null ? { galleryPage: 0, videoPip: true } : {}) });
+    // The camera view takes the stage from the stream: a comparison ends with it — both shares are
+    // unwatched and silent, the hidden side panels come back (CBF-339).
+    if (useVoice.getState().compare) this.pairEnded(null);
+    setVoice({ focusedTile: userId, watching: null, compare: null, streamAudioHeld: null, stage: 'expanded', ...(userId !== null ? { galleryPage: 0, videoPip: true } : {}) });
     this.applyWatching();
     this.applyCameras();
   }
@@ -4304,6 +4584,12 @@ class VoiceEngine {
     this.viewers.set(sid, seen);
     log.info('voice: my stream was republished', { sid });
     annot.republished(sid);
+    // My share in a comparison is the same capture under the new sid: the pair follows it (CBF-339).
+    const { compare, watching } = useVoice.getState();
+    const followed = compare ? followLocal(compare, sid) : null;
+    if (compare && followed && followed !== compare) {
+      setVoice({ compare: followed, ...(watching === primarySid(compare) ? { watching: primarySid(followed) } : {}) });
+    }
     this.refreshStreams();
     this.publishViewers();
     // The new sender carries the encodings of the start: put the current mode back if it differs.
@@ -4426,23 +4712,25 @@ class VoiceEngine {
   /**
    * «I watch your stream» goes to the streamer only for the stream on my stage (PiP, expanded or
    * pop-out) once its video is subscribed — preview tiles in the strip don't count as watching.
+   * Two shares side by side (CBF-339): once at each presenter while both are on screen, only the
+   * open one while it is enlarged; my own preview is never a view. The announced set follows the
+   * wanted one by difference (lib/sharePair.ts watchDiff), so a repeated call — and a swap, which
+   * does not change the set — sends nothing.
    */
   private syncAnnounce(): void {
     const room = this.videoRoom;
     if (!room) return;
-    const watching = useVoice.getState().watching;
-    let next: { owner: string; sid: string } | null = null;
-    if (watching) {
+    const { watching, compare } = useVoice.getState();
+    const want = compare ? watchedSids(compare) : watching ? [watching] : [];
+    const next = new Map<string, string>();
+    for (const sid of want) {
       for (const p of room.remoteParticipants.values()) {
-        const pub = p.getTrackPublicationBySid(watching);
-        if (pub?.isSubscribed) next = { owner: p.identity, sid: watching };
+        if (p.getTrackPublicationBySid(sid)?.isSubscribed) next.set(sid, p.identity);
       }
     }
-    const prev = this.announced;
-    if (prev?.sid === next?.sid && prev?.owner === next?.owner) return;
+    const messages = watchDiff(this.announced, next);
     this.announced = next;
-    if (prev) this.announceWatch(prev.owner, prev.sid, false);
-    if (next) this.announceWatch(next.owner, next.sid, true);
+    for (const m of messages) this.announceWatch(m.owner, m.sid, m.on);
   }
 
   private announceWatch(owner: string, trackSid: string, on: boolean): void {
@@ -5114,8 +5402,9 @@ class VoiceEngine {
       pair ??= screenPair;
       if (this.screen) this.onScreenStats(this.screen, screenOut, screenPair);
     }
-    let watching = null;
-    const watchedSid = useVoice.getState().watching;
+    let watching: InboundVideoStats | null = null;
+    let shares: Record<string, InboundVideoStats> | undefined;
+    const { watching: watchedSid, compare: comparing } = useVoice.getState();
     // One getStats() on the subscriber connection for every remote track instead of one per
     // track (30 mics = 30 calls every 2 s, review L8); split by inbound-rtp entry.
     // NOTE: `engine.pcManager` is livekit-client internals (the version is pinned exactly in
@@ -5132,10 +5421,27 @@ class VoiceEngine {
     if (inbound) {
       note(inbound);
       pair ??= candidatePair(inbound);
-      const watchedTrack = watchedSid ? this.remotePub(watchedSid)?.track?.mediaStreamTrack.id : undefined;
-      const v = watchedTrack ? inboundRtp(inbound, 'video').find((e) => e['trackIdentifier'] === watchedTrack) : undefined;
-      if (v && watchedSid) watching = inboundVideo(withOnly(inbound, v), this.rates, watchedSid);
+      const videoIn = inboundRtp(inbound, 'video');
+      const of = (sid: string): InboundVideoStats | null => {
+        const id = this.remotePub(sid)?.track?.mediaStreamTrack.id;
+        const v = id ? videoIn.find((e) => e['trackIdentifier'] === id) : undefined;
+        return v ? inboundVideo(withOnly(inbound, v), this.rates, sid) : null;
+      };
+      if (watchedSid) watching = of(watchedSid);
+      // Two shares side by side (CBF-339): each share's own inbound video, from the same report.
+      if (comparing) {
+        shares = {};
+        for (const sid of visibleSids(comparing)) {
+          const s = sid === watchedSid ? watching : of(sid);
+          if (s) shares[sid] = s;
+        }
+      }
     }
+    // Both on screen: the viewer-side signs of an overload, on either share (lib/sharePair.ts).
+    let overloaded = false;
+    if (comparing && comparing.enlarged === null) {
+      overloaded = this.pairLoad.push(new Map(watchedSids(comparing).map((sid) => [sid, shares?.[sid] ?? null])), performance.now());
+    } else this.pairLoad.reset();
     const inLine = this.viewerDiag.tick(watchedSid, watching, performance.now());
     if (inLine) log.info(inLine);
     const rtt = pair?.rttMs ?? null;
@@ -5157,11 +5463,15 @@ class VoiceEngine {
     }
     if (this.room !== room) return;
     if (this.echo.evaluate(performance.now(), aec)) this.onEchoRisk();
+    // The pair may have changed while the reports were read: the overload goes to the current one.
+    const compareNow = useVoice.getState().compare;
+    const compare = compareNow && overloaded ? setOverload(compareNow, true) : compareNow;
     setVoice({
       rttMs: rtt,
       lossPct: loss,
       quality: qualityOf(rtt, loss),
-      stats: { totalOutKbps: out, totalInKbps: inn, pair, micKbps, micTierKbps: this.micTrack ? this.micTier().kbps : null, screenOut, cameraOut, watching, rendererCpu, echo: { ...aec, corr: this.echo.lastCorr } },
+      stats: { totalOutKbps: out, totalInKbps: inn, pair, micKbps, micTierKbps: this.micTrack ? this.micTier().kbps : null, screenOut, cameraOut, watching, ...(shares ? { shares } : {}), rendererCpu, echo: { ...aec, corr: this.echo.lastCorr } },
+      ...(compare !== compareNow ? { compare } : {}),
     });
   }
 
