@@ -587,7 +587,6 @@ const PreviewTile = memo(function PreviewTile({
       <button
         type="button"
         aria-pressed={current}
-        aria-label={t('streamView.of', { name })}
         title={current ? t('streamView.watching') : name}
         onClick={() => voice.watch(stream.trackSid)}
         className={cx(
@@ -595,6 +594,8 @@ const PreviewTile = memo(function PreviewTile({
           current ? 'ring-2 ring-accent' : 'ring-1 ring-[var(--color-border-popover)] hover:ring-2 hover:ring-[var(--color-fill-hover)]',
         )}
       >
+        {/* Named by its content — «Стрим: » + the visible chip (name, LIVE) — so the accessible name holds the visible text. */}
+        <span className="sr-only">{t('streamView.of', { name: '' })}</span>
         {detached ? <StreamPlaceholder stream={stream} wsId={wsId} size={32} /> : <StreamVideo stream={stream} wsId={wsId} avatarSize={32} className="size-full" />}
         <span className="absolute bottom-1 left-1 flex max-w-[calc(100%-8px)]">
           <StreamerChip stream={stream} wsId={wsId} size="sm" />
@@ -804,6 +805,8 @@ const barTextBtn =
   'flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] px-2 text-[12px] font-medium text-white transition-colors duration-[var(--motion-fast)] hover:bg-white/15 data-[state=open]:bg-white/15';
 const barBox = 'flex items-center gap-1 rounded-[var(--radius-card)] bg-black/70 p-1 ring-1 ring-white/10';
 const PAIR_GAP = 8;
+/** A tile narrower than this shows «Увеличить» as an icon: a full name + LIVE + three controls need about 420 px. */
+const PAIR_COMPACT_BELOW = 440;
 
 // ---------------------------------------------------------------- two shares side by side (CBF-339)
 
@@ -849,11 +852,12 @@ function PairAudioItem({ option, wsId }: { option: AudioOption; wsId: string | n
   const name = useMemberName(wsId, option.share.userId);
   const why = option.disabled === 'own' ? t('compare.audioOwn') : option.disabled === 'no-audio' ? t('compare.audioMissing') : null;
   return (
-    // A disabled item stays readable: the reason is the point of showing it (no 40 % dimming).
-    <Dropdown.RadioItem value={option.share.sid} disabled={why !== null} className={cx(menuItem, 'data-[disabled]:opacity-100')}>
+    // Unavailable: Radix makes it non-interactive (`aria-disabled`, skipped by the keys) and it looks
+    // it — the name dimmed like any disabled item; the reason beside it stays at full muted strength.
+    <Dropdown.RadioItem value={option.share.sid} disabled={why !== null} className={cx(menuItem, 'data-[disabled]:opacity-100')} data-testid="compare-audio-option">
       <RadioMark />
-      <span className={cx('min-w-0 truncate', why && 'text-muted')}>{name}</span>
-      {why ? <span className="ml-auto pl-3 text-[12px] text-muted">{why}</span> : null}
+      <span className={cx('min-w-0 truncate', why && 'opacity-40')}>{name}</span>
+      {why ? <span className="ml-auto pl-3 text-[12px] italic text-muted">{why}</span> : null}
     </Dropdown.RadioItem>
   );
 }
@@ -899,6 +903,7 @@ const PairTile = memo(function PairTile({
   order,
   status,
   audible,
+  compact,
   wsId,
   onRatio,
 }: {
@@ -907,6 +912,8 @@ const PairTile = memo(function PairTile({
   order: number;
   status: SlotStatus;
   audible: boolean;
+  /** The tile is narrow: «Увеличить» is an icon, so the presenter's name fits. */
+  compact: boolean;
   wsId: string | null;
   onRatio: (slot: PairSlot, ratio: number) => void;
 }): ReactNode {
@@ -936,22 +943,32 @@ const PairTile = memo(function PairTile({
       ) : (
         <StreamVideo stream={stream} wsId={wsId} avatarSize={64} className="size-full" annotate="view" onSize={onSize} />
       )}
-      <span className="absolute left-2 top-2 flex max-w-[calc(100%-190px)]">
-        <StreamerChip stream={stream} wsId={wsId} />
-      </span>
-      <span className="absolute right-2 top-2 flex items-center gap-1">
-        <span className="grid size-7 place-items-center rounded-full bg-black/60 text-white" role="img" aria-label={audioLabel} title={audioLabel} data-testid="compare-tile-audio" data-audible={audible ? 'true' : 'false'}>
+      {/* One row: the presenter's name has the room and truncates last, the controls never shrink. */}
+      <span className="absolute inset-x-2 top-2 flex items-center gap-1">
+        <span className="flex min-w-0 flex-1">
+          <StreamerChip stream={stream} wsId={wsId} />
+        </span>
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-black/60 text-white" role="img" aria-label={audioLabel} title={audioLabel} data-testid="compare-tile-audio" data-audible={audible ? 'true' : 'false'}>
           {audible ? <Volume2 className="size-4" aria-hidden /> : <VolumeX className="size-4 opacity-70" aria-hidden />}
         </span>
         {/* Quality and diagnostics are per share: each tile opens its own panel. */}
         {stream.local || status === 'failed' ? null : (
-          <span className="flex rounded-full bg-black/60">
+          <span className="flex shrink-0 rounded-full bg-black/60">
             <StreamQualityButton key={stream.trackSid} stream={stream} className={cx(overlayBtn, 'rounded-full')} />
           </span>
         )}
-        <button type="button" onClick={() => voice.compareEnlarge(stream.trackSid)} className={pillBtn} aria-label={t('compare.enlargeOf', { name })}>
+        {/* A narrow tile (side by side in a small window): the icon alone, the words in the tooltip and the name. */}
+        <button
+          type="button"
+          onClick={() => voice.compareEnlarge(stream.trackSid)}
+          className={cx(pillBtn, compact && 'w-7 justify-center px-0')}
+          aria-label={t('compare.enlargeOf', { name })}
+          title={compact ? t('compare.enlargeOf', { name }) : undefined}
+          data-testid="compare-enlarge"
+          data-compact={compact ? 'true' : 'false'}
+        >
           <Maximize2 className="size-3.5" aria-hidden />
-          {t('compare.enlarge')}
+          {compact ? null : t('compare.enlarge')}
         </button>
       </span>
     </div>
@@ -959,7 +976,7 @@ const PairTile = memo(function PairTile({
 });
 
 /** The pair's area: its size picks side by side or stacked (one ResizeObserver, no polling). */
-function usePairLayout(): { ref: RefObject<HTMLDivElement | null>; layout: 'row' | 'column'; onRatio: (slot: PairSlot, ratio: number) => void } {
+function usePairLayout(): { ref: RefObject<HTMLDivElement | null>; layout: 'row' | 'column'; compact: boolean; onRatio: (slot: PairSlot, ratio: number) => void } {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [ratios, setRatios] = useState<Record<PairSlot, number>>({ a: 16 / 9, b: 16 / 9 });
@@ -979,7 +996,10 @@ function usePairLayout(): { ref: RefObject<HTMLDivElement | null>; layout: 'row'
   const onRatio = useCallback((slot: PairSlot, ratio: number) => {
     setRatios((r) => (Math.abs(r[slot] - ratio) / r[slot] < 0.01 ? r : { ...r, [slot]: ratio }));
   }, []);
-  return { ref, layout: pairLayout(size.w, size.h, ratios.a, ratios.b, PAIR_GAP), onRatio };
+  const layout = pairLayout(size.w, size.h, ratios.a, ratios.b, PAIR_GAP);
+  // From the same measurement (no observer per tile): side by side, each tile is half the area.
+  const compact = layout === 'row' && (size.w - PAIR_GAP) / 2 < PAIR_COMPACT_BELOW;
+  return { ref, layout, compact, onRatio };
 }
 
 /**
@@ -988,7 +1008,7 @@ function usePairLayout(): { ref: RefObject<HTMLDivElement | null>; layout: 'row'
  * are lib/sharePair.ts. Drawing, the pop-out and full screen belong to a single enlarged share.
  */
 function PairStage({ compare, streams, wsId, box, emptyFeed }: { compare: PairState; streams: RemoteStream[]; wsId: string | null; box: Box; emptyFeed: boolean }): ReactNode {
-  const { ref, layout, onRatio } = usePairLayout();
+  const { ref, layout, compact, onRatio } = usePairLayout();
   const panelsHidden = useUi((s) => s.comparePanelsHidden);
   const a = streams.find((s) => s.trackSid === compare.a.sid);
   const b = streams.find((s) => s.trackSid === compare.b.sid);
@@ -1015,8 +1035,8 @@ function PairStage({ compare, streams, wsId, box, emptyFeed }: { compare: PairSt
         </div>
       ) : null}
       <div ref={ref} data-testid="compare-pair" data-layout={layout} className={cx('flex min-h-0 flex-1', layout === 'row' ? 'flex-row' : 'flex-col')} style={{ gap: PAIR_GAP }}>
-        <PairTile stream={a} slot="a" order={first === 'a' ? 0 : 1} status={compare.status.a} audible={audible === a.trackSid} wsId={wsId} onRatio={onRatio} />
-        <PairTile stream={b} slot="b" order={first === 'b' ? 0 : 1} status={compare.status.b} audible={audible === b.trackSid} wsId={wsId} onRatio={onRatio} />
+        <PairTile stream={a} slot="a" order={first === 'a' ? 0 : 1} status={compare.status.a} audible={audible === a.trackSid} compact={compact} wsId={wsId} onRatio={onRatio} />
+        <PairTile stream={b} slot="b" order={first === 'b' ? 0 : 1} status={compare.status.b} audible={audible === b.trackSid} compact={compact} wsId={wsId} onRatio={onRatio} />
       </div>
       <div className="flex shrink-0 justify-center">
         <div className={cx(barBox, 'max-w-full')} data-testid="compare-bar" role="toolbar" aria-label={t('compare.start')}>

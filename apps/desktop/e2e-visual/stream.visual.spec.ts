@@ -508,6 +508,12 @@ test('stream-compare', async ({ open, win, shot, env }) => {
     const [boxA, boxB] = [await tileA.boundingBox(), await tileB.boundingBox()];
     expect(Math.abs((boxA?.width ?? 0) - (boxB?.width ?? 1))).toBeLessThanOrEqual(1);
     expect(boxA?.x ?? 0).toBeLessThan(boxB?.x ?? 0);
+    // The presenters' names are whole: in a narrow tile «Увеличить» gives way (icon only), not the name.
+    for (const [tile, name] of [[tileA, 'Вера Ким'], [tileB, 'Борис Петров']] as const) {
+      const label = tile.getByText(name, { exact: true });
+      expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    if ((boxA?.width ?? 0) < 440) await expect(tileA.getByTestId('compare-enlarge')).toHaveAttribute('data-compact', 'true');
     // Once at each presenter: Борис gets his first «watching», Вера nothing new.
     await expect.poll(() => watchesOf(boris), { timeout: 15_000 }).toEqual([{ sid: borisSid, on: true }]);
     expect(await watchesOf(vera)).toEqual([{ sid: veraSid, on: true }]);
