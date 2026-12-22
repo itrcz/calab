@@ -22,6 +22,10 @@ import { FRAME_VISUAL_BOUNDS, type FrameOverlayStatus } from '../src/shared/scre
  * «Качество стрима» (CBF-257): `stream-quality-viewer` (in stream-annotate: real inbound stats + a
  * summary sent as Вера) and `stream-quality-presenter` (in stream-annotate-presenter: my real summary
  * reaches Борис after his watch announcement; my own panel).
+ *
+ * The mode of a running stream (CBF-338), also in stream-annotate-presenter: `stream-quality-mode-before`,
+ * `-applying`, `-economy` (dark and light), `-retry` — the last two states through
+ * `window.__calabaShareModeFault` (lib/media/shareModeFault.ts).
  */
 
 test.describe.configure({ mode: 'parallel' });
@@ -351,6 +355,51 @@ test('stream-annotate-presenter', async ({ open, win, shot }) => {
     await expect(quality.getByTestId('stream-quality-sent')).toContainText('Смотрят: 1');
     console.log('stream quality panel (presenter):\n' + (await quality.innerText()));
     await checkpoint(shot, 'stream-quality-presenter', { mask: [quality.getByTestId('stream-quality-sent')] });
+
+    // CBF-338: the mode of the running stream — «Включить экономию» / «Применяем…» / «Вернуть …» /
+    // «Повторить». The same publication all along: Борис keeps the track sid, his summary says the mode.
+    const mode = quality.getByTestId('stream-quality-mode');
+    const action = mode.getByTestId('stream-quality-mode-action');
+    // The live numbers under the mode block (bitrate, fps) are masked; the block itself is the shot.
+    const live = { mask: [quality.getByTestId('stream-quality-sent-stats')] };
+    const fault = (f: 'hold' | 'undo-fails' | undefined): Promise<void> =>
+      win.evaluate((v) => {
+        (window as unknown as { __calabaShareModeFault?: string }).__calabaShareModeFault = v;
+      }, f);
+    const lastPreset = async (): Promise<number | undefined> => ((await summaries()).at(-1) as { ps?: number } | undefined)?.ps;
+    await expect(action).toHaveText('Включить экономию');
+    await expect(mode).toContainText('Для всех зрителей · до 720p и 5 кадров/с. Движение станет менее плавным');
+    await checkpoint(shot, 'stream-quality-mode-before', live);
+    await fault('hold');
+    await action.click();
+    await expect(action).toHaveText('Применяем…');
+    await expect(action).toBeDisabled();
+    await checkpoint(shot, 'stream-quality-mode-applying', live);
+    // Closing the panel does not cancel the switch; reopened, it shows the result.
+    await win.keyboard.press('Escape');
+    await expect(quality).toHaveCount(0);
+    await fault(undefined);
+    await openQuality(win);
+    await expect(mode).toContainText('Выбранный режим: Экономия · до 5 кадров/с');
+    await expect(action).toHaveText(/^Вернуть .+ кадров\/с$/);
+    await expect(mode).not.toContainText('Включить экономию');
+    await expect.poll(lastPreset, { timeout: 15_000 }).toBe(1);
+    expect(await boris.remoteScreenSid()).toBe(sid);
+    await checkpoint(shot, 'stream-quality-mode-economy', live);
+    await win.evaluate(() => (document.documentElement.dataset['theme'] = 'light'));
+    await checkpoint({ ...shot, theme: 'light' }, 'stream-quality-mode-economy', live);
+    await win.evaluate(() => (document.documentElement.dataset['theme'] = 'dark'));
+    // The encoder refuses the way back and the capture refuses the undo: what is set, and «Повторить».
+    await fault('undo-fails');
+    await action.click();
+    await expect(action).toHaveText('Повторить');
+    await expect(mode.getByTestId('stream-quality-mode-error')).toContainText('Режим сменился не полностью. Показ продолжается. Сейчас:');
+    await checkpoint(shot, 'stream-quality-mode-retry', live);
+    await fault(undefined);
+    await action.click();
+    await expect(action).toHaveText('Включить экономию');
+    await expect.poll(lastPreset, { timeout: 15_000 }).not.toBe(1);
+    expect(await boris.remoteScreenSid()).toBe(sid);
     await win.keyboard.press('Escape');
     await expect(quality).toHaveCount(0);
     // Focus returns to the button and its tooltip would sit in the next shot.

@@ -2,6 +2,7 @@ import type { ConcreteScreenSharePreset } from '@calaba/protocol';
 import { create } from 'zustand';
 import type { MediaErrorAction } from '../lib/media/errors';
 import type { CameraFacing, CameraPhase } from '../lib/media/cameraLogic';
+import type { ShareModeState } from '../lib/media/shareModeState';
 import type { CandidatePairInfo, InboundVideoStats, OutboundVideoLayer } from '../lib/media/stats';
 
 /** `blocked`: the app's CSP refused the LiveKit host — retrying cannot help, an update can. */
@@ -51,6 +52,13 @@ export interface MyStream {
   hasAudio: boolean;
   audioError: string | null;
   viewers: number;
+  /**
+   * The stream's mode state (CBF-338, lib/media/shareMode.ts): the mode it started with, the
+   * current one, a switch in progress. Replaced only when it changes; `preset` follows `current`.
+   */
+  mode?: ShareModeState;
+  /** The frame rate granted by /stream/request when the stream started (0 = no cap). */
+  grantedFps?: number;
 }
 
 export interface VoiceStats {

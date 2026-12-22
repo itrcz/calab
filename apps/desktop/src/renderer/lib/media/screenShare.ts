@@ -107,6 +107,17 @@ export async function setThumbScale(sender: ParamsSender, lock: SenderLock | nul
   }
 }
 
+/**
+ * livekit-client's own copy of the sender encodings (`LocalVideoTrack.encodings`, private, pinned
+ * like `senderLock`): on Firefox dynacast restores a re-enabled layer's `maxBitrate` and scale
+ * from it, so after an in-place mode switch (CBF-338) it has to carry the new numbers. `edit`
+ * gets the array to change in place; a no-op when the field is gone.
+ */
+export function editLivekitEncodings(track: LocalVideoTrack, edit: (encodings: RTCRtpEncodingParameters[]) => void): void {
+  const e = (track as unknown as { encodings?: unknown }).encodings;
+  if (Array.isArray(e)) edit(e as RTCRtpEncodingParameters[]);
+}
+
 export interface DesktopSource {
   id: string;
   name: string;
@@ -142,6 +153,13 @@ export interface ActiveScreenShare {
   realign(): Promise<boolean>;
   /** Listener of the SFU's layer requests (dynacast `subscribedCodecs`), for the diagnostics log. */
   onSfuRequest(fn: ((subscribedCodecs: unknown) => void) | null): void;
+  /**
+   * What the share was published with, for switching its mode in place (CBF-338,
+   * lib/media/shareMode.ts): the codec, the H.264 layout of the capture and livekit's sender lock.
+   */
+  codec: ScreenCodec;
+  layout: H264Layout | null;
+  senderLock: SenderLock | null;
   audio: LocalAudioTrack | null;
   audioProblem: StreamAudioProblem;
   sourceName: string;
@@ -357,5 +375,5 @@ export async function startScreenShare(
     onSfuRequest = fn;
     if (fn && lastSfuRequest !== undefined) fn(lastSfuRequest);
   };
-  return { video, audio, audioProblem, sourceName, stop, realign, onSfuRequest: onSfuRequestSet };
+  return { video, audio, audioProblem, sourceName, stop, realign, onSfuRequest: onSfuRequestSet, codec, layout, senderLock };
 }

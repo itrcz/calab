@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { ScreenSharePreset } from '@calaba/protocol';
+import { de } from '../../i18n/de';
+import { en } from '../../i18n/en';
+import { es } from '../../i18n/es';
 import { ru } from '../../i18n/ru';
+import { zhCN } from '../../i18n/zh-CN';
+import { shareLimits, type ShareMode, type ShareModeState } from '../../lib/media/shareModeState';
 import type { PresenterSummary } from '../../lib/media/streamQualityWire';
 import type { VerdictCode } from '../../lib/media/streamVerdict';
-import { qualityReport, rateWords, receivedLines, secondaryLine, sentLines, sfuLine, verdictLines } from './streamQualityText';
+import { modeControl, modeWords, qualityReport, rateWords, receivedLines, secondaryLine, sentLines, sfuLine, verdictLines } from './streamQualityText';
 
 const CODES: VerdictCode[] = ['measuring', 'presenter_cpu', 'presenter_network', 'viewer_network', 'viewer_cpu', 'wrong_layer', 'viewer_cap', 'no_presenter_data', 'as_configured'];
 
@@ -78,7 +84,12 @@ describe('values', () => {
     expect(lines).toContain('превью: выкл');
     expect(lines).toContain('упирается в процессор');
     expect(lines).toContain('H264 High · аппаратный кодек');
-    expect(lines.join('\n')).toContain('пресет «720p»');
+    // The chosen mode is its own line, apart from what is really sent and received (CBF-338).
+    expect(lines).toContain('захват 1104×720');
+    expect(lines.at(-1)).toBe('Режим ведущего: 720p · 15 кадров/с');
+    expect(sentLines({ ...summary, preset: 1, fpsCap: 5 }, 'viewer').at(-1)).toBe('Режим ведущего: Экономия · до 5 кадров/с');
+    // The presenter's own panel shows the mode in the mode block, not in the list.
+    expect(sentLines(summary, 'presenter').join('\n')).not.toContain('Режим');
     expect(sentLines(null, 'viewer')).toEqual(['Нет данных: у ведущего старая версия']);
     expect(sfuLine(summary)).toBe('Сервер просит: полный, превью');
     expect(sfuLine({ ...summary, sfu: [] })).toBe('Сервер не просит ни одного слоя');
@@ -115,5 +126,115 @@ describe('qualityReport', () => {
     expect(text).toContain('lim=cpu');
     expect(text).toContain('  q:off 552x360@0 0/350 kbps');
     expect(text).toContain('age=12 s');
+    expect(text).not.toContain('\nmode ');
+  });
+
+  it('the presenter’s report carries the mode state (CBF-338)', () => {
+    const base = { role: 'presenter' as const, app: '4.49.0', platform: 'darwin', at: new Date('2026-12-22T10:00:00Z'), trackSid: 'TR_x', verdict: { primary: 'as_configured' as const, secondary: null, raise: null }, inbound: null, window: null, decoderHw: null, element: null, viewerCap: 'auto', ice: null, rttMs: null, downKbps: null, summary: { ...summary, preset: 1, fpsCap: 5 }, summaryAgeSec: null, viewers: 2 };
+    expect(qualityReport({ ...base, mode: { ...state(H720), current: ECONOMY } })).toContain('\nmode 1@5 · started 2@15\n');
+    expect(qualityReport({ ...base, mode: { ...state(H720), current: ECONOMY } })).toContain('preset=1 fpsCap=5');
+    expect(qualityReport({ ...base, mode: { ...state(H720), pending: ECONOMY } })).toContain('mode 2@15 · started 2@15 · applying 1@5');
+    expect(qualityReport({ ...base, mode: { ...state(H720), error: 'diverged', actual: { captureFps: 5, maxFramerate: 15, maxBitrate: 1_400_000 } } })).toContain('· diverged · actual capture=5 fps enc=15 fps/1400 kbps');
+  });
+});
+
+const ECONOMY: ShareMode = { preset: ScreenSharePreset.ECONOMY, fps: 5 };
+const H720: ShareMode = { preset: ScreenSharePreset.H720, fps: 15 };
+const H1080: ShareMode = { preset: ScreenSharePreset.H1080, fps: 15 };
+const FREE = shareLimits(ScreenSharePreset.ORIGINAL, undefined, undefined);
+const state = (original: ShareMode): ShareModeState => ({ original, current: original, pending: null, error: null, actual: null, supported: true });
+
+describe('the presenter’s mode block (CBF-338, the spec’s «Пример на экране ведущего»)', () => {
+  it('before: the mode, «Включить экономию» and whom it touches', () => {
+    expect(modeControl(state(H720), FREE)).toEqual({
+      label: 'Выбранный режим: 720p · 15 кадров/с',
+      action: { kind: 'economy', label: 'Включить экономию' },
+      busy: false,
+      hint: 'Для всех зрителей · до 720p и 5 кадров/с. Движение станет менее плавным',
+      note: null,
+      error: null,
+    });
+    expect(modeWords({ preset: ScreenSharePreset.ORIGINAL, fps: 30 })).toBe('Максимум · 30 кадров/с');
+    expect(modeWords({ preset: ScreenSharePreset.H720, fps: 3 })).toBe('720p · 3 кадра/с');
+  });
+
+  it('a stricter frame rate limit is the one shown', () => {
+    const v = modeControl(state(H720), shareLimits(undefined, undefined, 3));
+    expect(v.hint).toBe('Для всех зрителей · до 720p и 3 кадров/с. Движение станет менее плавным');
+  });
+
+  it('during: «Применяем…», busy — one button, no second action', () => {
+    const v = modeControl({ ...state(H720), pending: ECONOMY }, FREE);
+    expect(v).toMatchObject({ label: 'Выбранный режим: 720p · 15 кадров/с', busy: true, action: { kind: 'economy', label: 'Применяем…' }, error: null });
+    expect(modeControl({ ...state(H720), current: ECONOMY, pending: H720 }, FREE)).toMatchObject({ busy: true, action: { kind: 'restore', label: 'Применяем…' }, hint: null });
+  });
+
+  it('after: «Экономия · до 5 кадров/с» and the way back, no «Включить экономию»', () => {
+    expect(modeControl({ ...state(H720), current: ECONOMY }, FREE)).toEqual({
+      label: 'Выбранный режим: Экономия · до 5 кадров/с',
+      action: { kind: 'restore', label: 'Вернуть 720p · 15 кадров/с' },
+      busy: false,
+      hint: null,
+      note: null,
+      error: null,
+    });
+  });
+
+  it('started in «Экономия»: no action at all', () => {
+    expect(modeControl(state(ECONOMY), FREE)).toMatchObject({ label: 'Выбранный режим: Экономия · до 5 кадров/с', action: null, hint: null, note: null });
+  });
+
+  it('the starting mode is no longer allowed: the reason and the allowed mode', () => {
+    const eco = { ...state(H1080), current: ECONOMY };
+    expect(modeControl(eco, shareLimits(ScreenSharePreset.H720, undefined, undefined))).toMatchObject({
+      action: { kind: 'restore', label: 'Вернуть 720p · 15 кадров/с' },
+      note: 'Режим «1080p · 15 кадров/с» сейчас недоступен: его ограничивают настройки комнаты',
+    });
+    expect(modeControl(eco, shareLimits(undefined, ScreenSharePreset.ECONOMY, undefined))).toMatchObject({
+      action: null,
+      note: 'Режим «1080p · 15 кадров/с» сейчас недоступен: его ограничивает тариф',
+    });
+    // Returned to the allowed 720p: economy is on offer again, the reason stays.
+    expect(modeControl({ ...state(H1080), current: H720 }, shareLimits(ScreenSharePreset.H720, undefined, undefined))).toMatchObject({
+      action: { kind: 'economy' },
+      note: 'Режим «1080p · 15 кадров/с» сейчас недоступен: его ограничивают настройки комнаты',
+    });
+  });
+
+  it('a failed switch: the stream goes on, the same action is there; not undone — what is set and «Повторить»', () => {
+    expect(modeControl({ ...state(H720), error: 'failed' }, FREE)).toMatchObject({ action: { kind: 'economy' }, error: 'Не удалось сменить режим. Показ продолжается' });
+    const v = modeControl({ ...state(H720), error: 'diverged', actual: { captureFps: 5, maxFramerate: 15, maxBitrate: 1_400_000 } }, FREE);
+    expect(v.action).toEqual({ kind: 'retry', label: 'Повторить' });
+    expect(v.error).toMatch(/^Режим сменился не полностью\. Показ продолжается\. Сейчас: захват до 5 кадров\/с · кодирование до 15 кадров\/с, до 1,4 Мбит\/с$/);
+    expect(v.hint).toBeNull();
+  });
+
+  it('a client that cannot switch says so and offers nothing', () => {
+    const v = modeControl({ ...state(H720), supported: false }, FREE);
+    expect(v.action).toBeNull();
+    expect(v.note).toContain('режим нельзя сменить во время показа');
+  });
+
+  it('with «Экономия» on, the advice does not tell to turn it on again', () => {
+    for (const code of ['presenter_cpu', 'presenter_network'] as const) {
+      const v = { primary: code, secondary: null, raise: null };
+      expect(verdictLines(v, 'presenter').advice).toContain('Включите экономию');
+      expect(verdictLines(v, 'presenter', true).advice).not.toMatch(/экономи|sq\./i);
+      expect(verdictLines(v, 'viewer', true)).toEqual(verdictLines(v, 'viewer'));
+    }
+  });
+
+  it('a viewer whose own link lags is told to lower the quality for themselves only', () => {
+    expect(verdictLines({ primary: 'viewer_network', secondary: null, raise: null }, 'viewer').advice).toContain('выберите качество ниже в меню качества — это изменит стрим только у вас');
+  });
+
+  it('every locale has the mode strings with the same placeholders', () => {
+    for (const dict of [en, de, es, zhCN] as Array<Record<string, unknown>>) {
+      for (const [k, v] of Object.entries(ru)) {
+        if (!k.startsWith('sq.mode.') && !k.startsWith('sq.ownDoEco.') && k !== 'sq.upTo') continue;
+        expect(dict[k], k).toBeTypeOf('string');
+        expect(((dict[k] as string).match(/\{\w+\}/g) ?? []).sort(), k).toEqual(((v as string).match(/\{\w+\}/g) ?? []).sort());
+      }
+    }
   });
 });
