@@ -17,7 +17,7 @@ import { useStreamQuality } from '../../stores/streamQuality';
 import { useVoice, type RemoteStream, type VoiceStats } from '../../stores/voice';
 import { useWorkspaces } from '../../stores/workspaces';
 import { popoverBox } from '../shell/menu';
-import { modeControl, qualityReport, receivedLines, secondaryLine, sentLines, sfuLine, verdictLines, type PanelRole } from './streamQualityText';
+import { modeControl, modeWords, qualityReport, receivedLines, secondaryLine, sentLines, sfuLine, verdictLines, type PanelRole } from './streamQualityText';
 
 /**
  * «Качество стрима» (CBF-257, ADR-0183, docs/02 «Стрим: диагностика качества»): a button in the
@@ -257,11 +257,22 @@ export function OwnMode(): ReactNode {
     else if (v.action?.kind === 'restore') voice.streamRestoreMode();
     else if (v.action?.kind === 'retry') voice.streamRetryMode();
   };
+  // The mode's value («Экономия · до 5 кадров/с») never breaks inside itself: the label may break
+  // only before it, and a button that does not fit beside the label drops to its own row (left).
+  const value = modeWords(mode.current);
+  const head = v.label.endsWith(value) ? v.label.slice(0, -value.length) : null;
   return (
     <div className="mb-2 flex flex-col gap-1" data-testid="stream-quality-mode" data-mode={mode.current.preset} data-busy={v.busy || undefined}>
-      <div className="flex items-center gap-3 mobile:flex-col mobile:items-stretch mobile:gap-2">
-        <div className="min-w-0 flex-1 text-[13px] font-medium text-fg" role="status">
-          {v.label}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mobile:flex-col mobile:flex-nowrap mobile:items-stretch mobile:gap-2">
+        <div className="min-w-0 flex-auto text-[13px] font-medium text-fg" role="status">
+          {head === null ? (
+            v.label
+          ) : (
+            <>
+              {head}
+              <span className="whitespace-nowrap">{value}</span>
+            </>
+          )}
         </div>
         {v.action ? (
           <Button size="sm" variant="secondary" busy={v.busy} onClick={run} data-testid="stream-quality-mode-action" data-action={v.action.kind}>
