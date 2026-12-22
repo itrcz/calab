@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,6 +36,9 @@ var (
 // smartSlowDelay: how long the fake model thinks over a «SLOW» request.
 const smartSlowDelay = 1500 * time.Millisecond
 
+// smartFakeFail: how many «FAILONCE» calls the fake provider still fails with 502 (CBF-340).
+var smartFakeFail atomic.Int32
+
 // CBF-75 additions: «REFUSE» declines at the board step; «NOIMAGES» answers 400 to a call with
 // images (a model without vision); the duplicate check answers a duplicate of «DUP=KEY-N».
 func smartFakeAnswer(w http.ResponseWriter, system, user string, images int) {
@@ -48,6 +52,11 @@ func smartFakeAnswer(w http.ResponseWriter, system, user string, images int) {
 	_ = json.Unmarshal([]byte(user), &data)
 	if strings.Contains(data.Request, "SLOW") { // a model slower than the server's ReadTimeout (bug #152)
 		time.Sleep(smartSlowDelay)
+	}
+	if strings.Contains(data.Request, "FAILONCE") && smartFakeFail.Add(-1) >= 0 { // CBF-340: the provider fails before the task is saved
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = io.WriteString(w, `{"error":{"message":"upstream timeout","type":"server_error"}}`)
+		return
 	}
 	if images > 0 && strings.Contains(data.Request, "NOIMAGES") {
 		w.WriteHeader(http.StatusBadRequest)

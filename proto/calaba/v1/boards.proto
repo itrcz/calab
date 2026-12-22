@@ -1031,11 +1031,22 @@ message CreateTaskRequest {
 // board outside the list): no task is created. 429 RATE_LIMITED: 10 at once then 5 per minute
 // per person, 60 per hour per workspace. Takes up to ~60 s (two model calls; ~90 s with
 // images).
+// CBF-340: an agent calling through MCP (create_smart_task) never sees the boards «Только люди»
+// (humans_only): only those left → 403 FORBIDDEN reason "HUMANS_ONLY".
+// Idempotency (CBF-340, operation_id): one record per caller, workspace and operation_id, bound
+// to the request (text, priority, attachments). The same id again: 200 with the first task
+// (replayed) once the caller still sees it; 409 CONFLICT reason "OPERATION_RUNNING" while the
+// first attempt runs (retry later), "OPERATION_CONFLICT" for another request under the same id
+// (use a new id), 404 NOT_FOUND reason "OPERATION_TASK_GONE" when the task it made is deleted or
+// no longer visible. A failure before the task is saved (AI error, refusal, timeout) leaves the
+// id retryable; the task and the record are saved in one transaction.
 message CreateSmartTaskRequest {
   string text = 1;
   repeated string attachment_ids = 2;
   // NONE = let the board's instruction decide (none without one); otherwise it wins.
   TaskPriority priority = 3;
+  // CBF-340: 1..128 of A-Z a-z 0-9 . _ : - ; "" = no idempotency (every call may create a task).
+  string operation_id = 4;
 }
 
 message CreateSmartTaskResponse {
@@ -1047,6 +1058,8 @@ message CreateSmartTaskResponse {
   SmartTaskRefusal refusal = 4;
   // CBF-75: the model does not take images: it saw the files by name (and text files' text).
   bool files_unseen = 5;
+  // CBF-340: the task of an earlier call with this operation_id (status 200, nothing created).
+  bool replayed = 6;
 }
 
 // CBF-75: why the model did not file a smart task.

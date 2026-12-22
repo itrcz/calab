@@ -2119,6 +2119,20 @@ type SipIvrMenu struct {
 	NoticeDurationMs   int32
 }
 
+type SmartTaskOperation struct {
+	UserID      uuid.UUID
+	WorkspaceID uuid.UUID
+	OperationID string
+	Fingerprint []byte
+	State       string
+	Attempt     int32
+	TaskID      *uuid.UUID
+	Error       string
+	LeaseUntil  time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type Sticker struct {
 	ID        uuid.UUID
 	PackID    uuid.UUID

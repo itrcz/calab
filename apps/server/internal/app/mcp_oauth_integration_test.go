@@ -261,7 +261,7 @@ func TestMCPOAuthPersonConnects(t *testing.T) {
 	access, refresh := mcpExchange(t, f, code)
 
 	// The tools as bob, marked «via MCP», no bot.
-	if st, out, _ := mcpCall(t, access, "tools/list", map[string]any{}); st != 200 || len(out["result"].(map[string]any)["tools"].([]any)) != 26 { // 26 tools (ADR-0175: project; ADR-0181: conversations; ADR-0186: conversations_search; CBF-276: the Wiki)
+	if st, out, _ := mcpCall(t, access, "tools/list", map[string]any{}); st != 200 || len(out["result"].(map[string]any)["tools"].([]any)) != 27 { // 27 tools (ADR-0175: project; ADR-0181: conversations; ADR-0186: conversations_search; CBF-276: the Wiki; CBF-340: create_smart_task)
 		t.Fatalf("tools/list: %d %v", st, out)
 	}
 	text := mcpToolText(t, access, "create_task", map[string]any{"board": "MOA", "title": "через OAuth"})

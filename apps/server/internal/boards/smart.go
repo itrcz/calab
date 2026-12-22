@@ -97,14 +97,23 @@ func smartEligible(acc perm.BoardAccess) bool {
 	return acc.Bits.Has(perm.CreateTasks) && !acc.Archived && !acc.Suspended
 }
 
-// smartBoards lists the boards of the workspace the caller may create tasks on, by position.
-func (s *Service) smartBoards(r *http.Request, wsID uuid.UUID) ([]smartBoard, error) {
+// smartForAgent: an agent (MCP, CBF-340) does not create top-level tasks on a board «Только
+// люди» (ADR-0171), so such a board is not offered to the model at all.
+func smartForAgent(acc perm.BoardAccess, agent bool) bool { return !agent || !acc.HumansOnly }
+
+// errSmartHumansOnly: an agent's smart task where every board it could use is for people.
+var errSmartHumansOnly = httpx.Forbidden("the boards where you may create tasks are for people only (humans only): an agent cannot file a smart task on them").
+	WithDetails(auth.ReasonHumansOnly, 0, 0)
+
+// smartBoards lists the boards of the workspace the caller may create tasks on, by position; for
+// an agent without the boards of people (humansOnly: some were left out for that).
+func (s *Service) smartBoards(r *http.Request, wsID uuid.UUID) (out []smartBoard, humansOnly bool, err error) {
 	ctx := r.Context()
 	rows, err := s.db.Q.ListBoards(ctx, sqlc.ListBoardsParams{WorkspaceID: wsID, Archived: false})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	var out []smartBoard
+	agent := auth.Agent(ctx)
 	var ids []uuid.UUID
 	for _, b := range rows {
 		acc, err := perm.FromContext(ctx).Board(ctx, b.ID, uid(r))
@@ -112,20 +121,24 @@ func (s *Service) smartBoards(r *http.Request, wsID uuid.UUID) ([]smartBoard, er
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if !smartEligible(acc) {
+			continue
+		}
+		if !smartForAgent(acc, agent) {
+			humansOnly = true
 			continue
 		}
 		out = append(out, smartBoard{id: b.ID, Key: b.Key, Name: b.Name, Description: b.Description})
 		ids = append(ids, b.ID)
 	}
 	if len(ids) == 0 {
-		return nil, nil
+		return nil, humansOnly, nil
 	}
 	ls, err := s.db.Q.ListBoardLabels(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	for i := range out {
 		for _, l := range ls {
@@ -134,7 +147,7 @@ func (s *Service) smartBoards(r *http.Request, wsID uuid.UUID) ([]smartBoard, er
 			}
 		}
 	}
-	return out, nil
+	return out, humansOnly, nil
 }
 
 // smartFiles checks the attachments (unattached uploads of the caller in the workspace, as
@@ -579,8 +592,9 @@ func (s *Service) createSmartTask(w http.ResponseWriter, r *http.Request) error 
 	return err
 }
 
-// smartTask is createSmartTask's work.
-func (s *Service) smartTask(w http.ResponseWriter, r *http.Request) error {
+// smartTask is createSmartTask's work. With an operation_id (CBF-340, smart_ops.go) a retry of a
+// finished request answers its task, and the task is saved together with the operation's «done».
+func (s *Service) smartTask(w http.ResponseWriter, r *http.Request) (retErr error) {
 	if isBot(r) {
 		return auth.ErrBotNotAllowed
 	}
@@ -613,7 +627,22 @@ func (s *Service) smartTask(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if err := validOperationID(req.GetOperationId()); err != nil {
+		return err
+	}
 	ctx, me := r.Context(), uid(r)
+	// A known operation_id answers before any limit is spent or a model is called.
+	var op *smartOp
+	if id := req.GetOperationId(); id != "" {
+		op = &smartOp{s: s, user: me, ws: wsID, id: id, fp: smartFingerprint(text, req.GetPriority(), req.GetAttachmentIds())}
+		rec, err := op.lookup(ctx)
+		if err != nil {
+			return err
+		}
+		if err := s.answerOperation(w, r, wsID, opDecide(rec, op.fp), rec); !errors.Is(err, errOpProceed) {
+			return err
+		}
+	}
 	srcs, err := s.smartFiles(ctx, wsID, me, ids)
 	if err != nil {
 		return err
@@ -625,11 +654,14 @@ func (s *Service) smartTask(w http.ResponseWriter, r *http.Request) error {
 	if st != v1.AiState_AI_STATE_READY {
 		return httpx.Conflict(strings.TrimPrefix(st.String(), "AI_STATE_")).WithDetails(ReasonAINotReady, 0, 0)
 	}
-	boards, err := s.smartBoards(r, wsID)
+	boards, humansOnly, err := s.smartBoards(r, wsID)
 	if err != nil {
 		return err
 	}
 	if len(boards) == 0 {
+		if humansOnly {
+			return errSmartHumansOnly
+		}
 		return httpx.Conflict("no board where you may create tasks").WithDetails(ReasonNoBoards, 0, 0)
 	}
 	if err := take(r, s.SmartUserLimit); err != nil {
@@ -639,6 +671,19 @@ func (s *Service) smartTask(w http.ResponseWriter, r *http.Request) error {
 		if err := s.SmartWorkspaceLimit.Take(ctx, wsID.String()); err != nil {
 			return err
 		}
+	}
+	var finish txHook
+	if op != nil {
+		// This attempt holds the id from here on; whatever ends it without a task frees the id.
+		v, rec, err := op.claim(ctx)
+		if err != nil {
+			return err
+		}
+		if err := s.answerOperation(w, r, wsID, v, rec); !errors.Is(err, errOpProceed) {
+			return err
+		}
+		defer func() { op.release(ctx, retErr) }()
+		finish = op.finish
 	}
 	// The files and the model calls share one deadline (SmartBudget): the request never waits
 	// longer, whatever the retries (the ingress timeout of this route must exceed it, docs/06).
@@ -773,7 +818,7 @@ func (s *Service) smartTask(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	// 3. Created by the person, as POST /api/boards/{id}/tasks: their rights and limits.
-	taskID, err := s.create(r, chosen.id, acc, ct, &text)
+	taskID, err := s.create(r, chosen.id, acc, ct, &text, finish)
 	if err != nil {
 		return err
 	}
