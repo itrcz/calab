@@ -40,6 +40,7 @@ export const zhThreads: DictShape<typeof ruThreads> = {
   'threads.newReplies': { other: '{n} 条新回复' },
   'roomThreads.title': '全部话题',
   'roomThreads.open': '全部话题',
+  'roomThreads.followedUnread': '你关注的话题有新回复：{n}',
   'roomThreads.close': '关闭话题列表',
   'roomThreads.empty': '这里还没有话题',
   'roomThreads.emptyHint': '在话题中回复一条消息，它就会出现在此列表中',

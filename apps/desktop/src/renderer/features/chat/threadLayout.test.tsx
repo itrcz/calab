@@ -3,7 +3,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromMs } from '@bufbuild/protobuf/wkt';
 import { MessageSchema, RoomSchema, RoomType, ThreadSummarySchema } from '@calaba/protocol';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -139,6 +139,51 @@ describe('an expanded thread in the chat (CBF-337)', () => {
     expect(useUi.getState().thread).toBeNull();
     // The choice stays: the next thread opens expanded again.
     expect(useUi.getState().threadExpanded).toBe(true);
+  });
+
+  it('files staged in the thread\'s composer survive «Свернуть / Развернуть» and go when the thread closes', async () => {
+    const { useUi } = await import('../../stores/ui');
+    const { useRooms } = await import('../../stores/rooms');
+    const { ChatPane } = await import('./ChatPane');
+    const { ThreadPanel, keptStagedFiles } = await import('./thread/ThreadPanel');
+    // A DM: its fixed rights attach files (a room's would need a member's roles).
+    useRooms.setState((s) => ({ byId: { ...s.byId, [ROOM]: create(RoomSchema, { id: ROOM, type: RoomType.DM, name: 'bob' }) } }));
+    // AppShell's right slot: the panel there while the thread is not expanded.
+    function Slot(): ReactNode {
+      const expanded = useUi((s) => s.threadExpanded);
+      return expanded ? null : <ThreadPanel workspaceId="" variant="column" />;
+    }
+    const host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    act(() =>
+      root?.render(
+        <QueryClientProvider client={client}>
+          <ChatPane workspaceId="" roomId={ROOM} />
+          <Slot />
+        </QueryClientProvider>,
+      ),
+    );
+    const input = host.querySelector<HTMLInputElement>('[data-testid="thread-composer"] input[type="file"]');
+    expect(input).not.toBeNull();
+    const file = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    act(() => {
+      input?.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const chips = (): number => host.querySelectorAll('[data-testid="thread-composer"] [data-testid="composer-attachments"] > *').length;
+    expect(chips()).toBe(1);
+    act(() => q(host, 'thread-expand')?.click()); // → the right slot
+    expect(q(host, 'thread-panel')?.getAttribute('data-variant')).toBe('column');
+    expect(chips()).toBe(1);
+    act(() => q(host, 'thread-expand')?.click()); // → the feed's place again
+    expect(q(host, 'thread-panel')?.getAttribute('data-variant')).toBe('full');
+    expect(chips()).toBe(1);
+    act(() => q(host, 'thread-back')?.click());
+    expect(keptStagedFiles(ROOT)).toBeUndefined();
+    act(() => useUi.getState().setThread({ roomId: ROOM, rootId: ROOT, jumpTo: '' }));
+    expect(chips()).toBe(0);
   });
 
   it('a jump into the room\'s feed (a pinned message, a search hit) closes the expanded thread', async () => {

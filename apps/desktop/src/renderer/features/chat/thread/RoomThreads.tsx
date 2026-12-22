@@ -6,7 +6,7 @@ import { Virtuoso } from 'react-virtuoso';
 import { Bar } from '../../../components/Bar';
 import { HeaderIcon, PhoneBack, PHONE_TITLE } from '../../../components/PhoneHeader';
 import { CloseButton, CountBadge, Empty, IconButton, Spinner } from '../../../components/ui';
-import { plural, t, useLocale } from '../../../i18n';
+import { t, useLocale } from '../../../i18n';
 import { fetchRoomThreadsPage, roomThreadsKey, threadsCursor } from '../../../services/threads';
 import { useArchiveView } from '../../../stores/archiveView';
 import { useRooms } from '../../../stores/rooms';
@@ -177,7 +177,7 @@ function ThreadsButton({ roomId }: { roomId: string }): ReactNode {
   useLocale();
   const open = useUi((s) => s.roomThreads === roomId);
   const n = useThreads((s) => unreadInRoom(s.state, roomId));
-  const label = n > 0 ? `${t('roomThreads.open')}, ${plural('threads.unread', n)}` : t('roomThreads.open');
+  const label = n > 0 ? `${t('roomThreads.open')}. ${t('roomThreads.followedUnread', { n })}` : t('roomThreads.open');
   return (
     <IconButton label={label} active={open} onClick={() => useUi.getState().openRoomThreads(open ? null : roomId)} className="relative" data-testid="room-threads-button">
       <MessagesSquare className="size-[18px]" aria-hidden />

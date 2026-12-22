@@ -43,9 +43,16 @@ export function useRoomPerms(workspaceId: string, room: Room | undefined): Permi
   return useMemo(() => restrictedPerms(roomPerms(role, me, room), planInactive), [role, me, room, planInactive]);
 }
 
-/** Staged attachments of a composer: files over the plan's limit are refused, at most 20. */
-export function useStagedFiles(workspaceId: string, canAttach: boolean): { files: OutgoingFile[]; setFiles: (f: OutgoingFile[]) => void; addFiles: (f: File[]) => void } {
-  const [files, setFiles] = useState<OutgoingFile[]>([]);
+/**
+ * Staged attachments of a composer: files over the plan's limit are refused, at most 20. `initial`:
+ * files to start with (the thread panel's, kept across «Развернуть / Свернуть», CBF-337).
+ */
+export function useStagedFiles(
+  workspaceId: string,
+  canAttach: boolean,
+  initial?: () => OutgoingFile[],
+): { files: OutgoingFile[]; setFiles: (f: OutgoingFile[]) => void; addFiles: (f: File[]) => void } {
+  const [files, setFiles] = useState<OutgoingFile[]>(initial ?? []);
   const addFiles = useCallback(
     (list: File[]) => {
       if (!canAttach) return;

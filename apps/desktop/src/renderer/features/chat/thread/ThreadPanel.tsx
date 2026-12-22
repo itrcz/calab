@@ -23,6 +23,7 @@ import { jumpTargetGone } from '../mentionJump';
 import { MentionReturn } from '../MentionReturn';
 import { toast } from '../../../stores/toasts';
 import { useRoomPerms, useStagedFiles } from '../ChatPane';
+import type { OutgoingFile } from '../../../services/chat';
 import { Composer } from '../Composer';
 import { createMetaBuilder, dayKey, type RowMeta } from '../grouping';
 import { FALLBACK_META, FeedRow } from '../MessageList';
@@ -60,11 +61,36 @@ export function ThreadPanel({ workspaceId, variant }: { workspaceId: string; var
   return <Panel key={rootId} workspaceId={workspaceId} room={room} rootId={rootId} readOnly={!!archived && !live} variant={variant} />;
 }
 
+/**
+ * The files staged in an open thread's composer (CBF-337): «Развернуть / Свернуть» moves the panel
+ * between the right slot and the feed's place — a remount — and the new panel starts from these, as
+ * the draft text from drafts. Written on every change (the new panel renders before the old one's
+ * cleanup runs), dropped once the thread is no longer open: only the open thread's files stay here.
+ */
+const stagedByThread = new Map<string, OutgoingFile[]>();
+
+function useKeepStaged(rootId: string, files: OutgoingFile[]): void {
+  useEffect(() => {
+    if (files.length > 0) stagedByThread.set(rootId, files);
+    else stagedByThread.delete(rootId);
+  }, [rootId, files]);
+  useEffect(
+    () => () => {
+      if (useUi.getState().thread?.rootId !== rootId) stagedByThread.delete(rootId);
+    },
+    [rootId],
+  );
+}
+
+/** Test seam: the files kept for a thread's next panel. */
+export const keptStagedFiles = (rootId: string): readonly OutgoingFile[] | undefined => stagedByThread.get(rootId);
+
 function Panel({ workspaceId, room, rootId, readOnly, variant }: { workspaceId: string; room: Room; rootId: string; readOnly: boolean; variant: ThreadPanelVariant }): ReactNode {
   const roomPerms = useRoomPerms(workspaceId, room);
   const perms = readOnly ? READ_ONLY : roomPerms;
   const canAttach = can(perms, 'ATTACH_FILES');
-  const { files, setFiles, addFiles } = useStagedFiles(workspaceId, canAttach);
+  const { files, setFiles, addFiles } = useStagedFiles(workspaceId, canAttach, () => stagedByThread.get(rootId) ?? []);
+  useKeepStaged(rootId, files);
   const [dragging, dropHandlers] = useFileDrop(canAttach, addFiles);
   const blockedPeer = useDmBlockedPeer(room.id);
   const page = variant === 'page';

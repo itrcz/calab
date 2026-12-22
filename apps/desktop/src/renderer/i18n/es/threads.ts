@@ -40,6 +40,7 @@ export const esThreads: DictShape<typeof ruThreads> = {
   'threads.newReplies': { one: '{n} respuesta nueva', many: '{n} respuestas nuevas', other: '{n} respuestas nuevas' },
   'roomThreads.title': 'Todos los hilos',
   'roomThreads.open': 'Todos los hilos',
+  'roomThreads.followedUnread': 'Respuestas nuevas en hilos que sigues: {n}',
   'roomThreads.close': 'Cerrar la lista de hilos',
   'roomThreads.empty': 'Aún no hay hilos aquí',
   'roomThreads.emptyHint': 'Responde a un mensaje en un hilo y aparecerá en esta lista',

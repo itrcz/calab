@@ -40,6 +40,7 @@ export const ruThreads = {
   'threads.newReplies': { one: '{n} новый ответ', few: '{n} новых ответа', many: '{n} новых ответов', other: '{n} новых ответа' },
   'roomThreads.title': 'Все треды',
   'roomThreads.open': 'Все треды',
+  'roomThreads.followedUnread': 'Новые ответы в тредах, за которыми вы следите: {n}',
   'roomThreads.close': 'Закрыть список тредов',
   'roomThreads.empty': 'Тредов здесь пока нет',
   'roomThreads.emptyHint': 'Ответьте на сообщение в треде — он появится в этом списке',

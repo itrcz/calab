@@ -40,6 +40,7 @@ export const deThreads: DictShape<typeof ruThreads> = {
   'threads.newReplies': { one: '{n} neue Antwort', other: '{n} neue Antworten' },
   'roomThreads.title': 'Alle Threads',
   'roomThreads.open': 'Alle Threads',
+  'roomThreads.followedUnread': 'Neue Antworten in Threads, denen du folgst: {n}',
   'roomThreads.close': 'Thread-Liste schließen',
   'roomThreads.empty': 'Hier gibt es noch keine Threads',
   'roomThreads.emptyHint': 'Antworte in einem Thread auf eine Nachricht, dann erscheint er in dieser Liste',

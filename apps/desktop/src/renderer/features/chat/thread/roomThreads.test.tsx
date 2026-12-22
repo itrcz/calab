@@ -249,6 +249,8 @@ describe('«Все треды» of a room (CBF-337)', () => {
     ]);
     const host = await render(<RoomThreadsButton roomId={ROOM} />);
     expect(q(host, 'room-threads-count')?.textContent).toBe('2');
+    // The count is of the threads I follow, not of the room's threads: the name says so.
+    expect(q(host, 'room-threads-button')?.getAttribute('aria-label')).toMatch(/(следите|follow): 2$/);
     act(() => q(host, 'room-threads-button')?.click());
     expect(useUi.getState().roomThreads).toBe(ROOM);
     act(() => q(host, 'room-threads-button')?.click());

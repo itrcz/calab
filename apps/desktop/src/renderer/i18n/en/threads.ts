@@ -40,6 +40,7 @@ export const enThreads: DictShape<typeof ruThreads> = {
   'threads.newReplies': { one: '{n} new reply', other: '{n} new replies' },
   'roomThreads.title': 'All threads',
   'roomThreads.open': 'All threads',
+  'roomThreads.followedUnread': 'New replies in threads you follow: {n}',
   'roomThreads.close': 'Close the threads list',
   'roomThreads.empty': 'No threads here yet',
   'roomThreads.emptyHint': 'Reply to a message in a thread and it shows up in this list',
