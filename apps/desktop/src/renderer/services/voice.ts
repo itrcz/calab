@@ -346,6 +346,8 @@ class VoiceEngine {
   private screen: ActiveScreenShare | null = null;
   /** The mode state machine of `screen` (CBF-338): one per share, disposed with it. */
   private screenMode: ShareModeController | null = null;
+  /** The capture size `screenMode` last fitted the full layer to («w×h»), null = not yet / retry. */
+  private screenFitSize: string | null = null;
   /** Stream quality lines in main.log on change (docs/02 «Стрим: диагностика качества»). */
   private readonly screenDiag = new PublisherDiag();
   private readonly viewerDiag = new ViewerDiag();
@@ -4342,6 +4344,7 @@ class VoiceEngine {
   private dropScreenMode(): void {
     this.screenMode?.dispose();
     this.screenMode = null;
+    this.screenFitSize = null;
   }
 
   /** A state change of my stream's mode: the panel's state, and on a confirmed switch what viewers are told. */
@@ -4487,6 +4490,22 @@ class VoiceEngine {
     const sid = share.video.sid;
     if (!sid) return;
     const settings = share.video.mediaStreamTrack.getSettings();
+    // A resized window: the full layer's scale of a mode switched in place follows the new size.
+    const size = `${settings.width ?? 0}×${settings.height ?? 0}`;
+    if (size !== this.screenFitSize) {
+      this.screenFitSize = size;
+      const mode = this.screenMode;
+      void mode
+        ?.refit()
+        .then((done) => {
+          if (done) log.info(`stream: capture is ${size} now, refitted the full layer to the mode`);
+        })
+        .catch((err: unknown) => {
+          log.warn('stream: could not refit the full layer', err);
+          // The next stats tick tries again.
+          if (this.screenMode === mode) this.screenFitSize = null;
+        });
+    }
     const meta = this.screenMeta;
     const summary = buildSummary({
       sid,

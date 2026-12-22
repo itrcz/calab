@@ -216,6 +216,38 @@ export class ShareModeController {
     return this.switchTo(this.st.current, false);
   }
 
+  /**
+   * The capture changed size while the share runs (the shared window was resized): the full
+   * layer's scale was computed for the old size, so the layer may now be above the preset's box
+   * or needlessly small (a 1080p window in «Экономия» shrunk to 720p would go out at 480p). Sets
+   * the scale the current mode needs at the size of now — the encoder only, the capture is not
+   * touched, `active` (dynacast) stays. Quiet: no state change; the caller retries a failure at
+   * the next size change. True = the scale was written.
+   */
+  async refit(): Promise<boolean> {
+    const current = this.st.current;
+    const idle = (): boolean => !this.disposed && !this.st.pending && !this.st.error && this.st.current === current;
+    if (!idle() || !this.st.supported) return false;
+    const sender = this.ports.sender();
+    if (!sender) return false;
+    const size = this.captureSize();
+    // No size reported (no frame yet): nothing to fit to.
+    if (!(size.width > 0 && size.height > 0)) return false;
+    const target = modeTarget(current, this.ports.ctx, size);
+    const off = (encodings: readonly Encoding[]): Encoding | undefined =>
+      encodings.find((e) => !isThumb(e, encodings) && Math.abs(scaleOf(e) - target.top.scale) >= SCALE_SLACK);
+    if (!off(encodingsOf(sender))) return false;
+    const written = await this.writeSender(sender, (encodings) => {
+      // A switch may have run while this waited for the lock: its scale is the right one.
+      const e = idle() ? off(encodings) : undefined;
+      if (!e) return false;
+      e.scaleResolutionDownBy = target.top.scale;
+      return true;
+    });
+    if (written && idle()) this.ports.onApplied?.(target);
+    return written;
+  }
+
   private set(patch: Partial<ShareModeState>): void {
     this.st = { ...this.st, ...patch };
     this.ports.onChange(this.st);
@@ -247,14 +279,16 @@ export class ShareModeController {
     };
   }
 
-  /** Read-modify-write of the sender under livekit's lock (never across dynacast's own, `setThumbScale`). */
-  private async writeSender(sender: ParamsSender, edit: (encodings: Encoding[]) => boolean): Promise<void> {
+  /** Read-modify-write of the sender under livekit's lock (never across dynacast's own, `setThumbScale`). True = written. */
+  private async writeSender(sender: ParamsSender, edit: (encodings: Encoding[]) => boolean): Promise<boolean> {
     const unlock = this.ports.lock ? await this.ports.lock.lock() : null;
     try {
       const params = sender.getParameters();
       const encodings = (params as Partial<RTCRtpSendParameters>).encodings;
       if (!encodings?.length) throw new Error('share mode: the sender has no encodings');
-      if (edit(encodings)) await sender.setParameters(params);
+      if (!edit(encodings)) return false;
+      await sender.setParameters(params);
+      return true;
     } finally {
       unlock?.();
     }

@@ -38,12 +38,14 @@ const tick = (ms = 1): Promise<void> => new Promise((r) => setTimeout(r, ms));
 function fakeTrack(width: number, height: number, fps: number) {
   let constraints: MediaTrackConstraints = { width: { exact: width }, height: { exact: height }, frameRate: { ideal: fps, max: fps } };
   const t = {
+    /** The frame size now: a shared window that was resized changes it. */
+    size: { width, height },
     calls: [] as MediaTrackConstraints[],
     /** Return true to reject this call. */
     refuse: (_c: MediaTrackConstraints, _n: number): boolean => false,
     gate: null as Promise<void> | null,
     getConstraints: () => structuredClone(constraints),
-    getSettings: () => ({ width, height, frameRate: (constraints.frameRate as ConstrainDoubleRange).max }) as MediaTrackSettings,
+    getSettings: () => ({ ...t.size, frameRate: (constraints.frameRate as ConstrainDoubleRange).max }) as MediaTrackSettings,
     applyConstraints: async (c: MediaTrackConstraints = {}) => {
       t.calls.push(structuredClone(c));
       const n = t.calls.length;
@@ -401,6 +403,44 @@ describe('ShareModeController', () => {
     expect(top(env.sender)).toMatchObject({ scaleResolutionDownBy: 1.5, maxBitrate: 560_000, maxFramerate: 5 });
     expect(track.getSettings().frameRate).toBe(5);
     expect(await ctl.resync()).toBe(false); // in sync now
+  });
+
+  it('the shared window was resized in «Экономия»: the full layer is refitted to the preset, by the encoder only', async () => {
+    const { ctl, env, sender, track } = setup(H1080, AV1);
+    expect(await ctl.refit()).toBe(false); // the starting mode at the starting size: nothing to do
+    await ctl.economy();
+    expect(top(sender).scaleResolutionDownBy).toBe(1.5);
+    const calls = track.calls.length;
+    const states = env.states.length;
+    // Shrunk to 1280×720: at the old scale the layer would be 853×480.
+    track.size = { width: 1280, height: 720 };
+    sender.applied = sender.applied.map((e) => (e.rid === 'h' ? { ...e, active: false } : e));
+    expect(await ctl.refit()).toBe(true);
+    expect(top(sender)).toMatchObject({ active: false, scaleResolutionDownBy: 1, maxBitrate: 400_000, maxFramerate: 5 });
+    // Grown to 2560×1440: «до 720p» still holds.
+    track.size = { width: 2560, height: 1440 };
+    expect(await ctl.refit()).toBe(true);
+    expect(top(sender).scaleResolutionDownBy).toBe(2);
+    expect(thumb(sender).scaleResolutionDownBy).toBe(3);
+    expect(await ctl.refit()).toBe(false);
+    expect(track.calls.length).toBe(calls); // the capture is not touched
+    expect(env.states.length).toBe(states); // and the panel sees nothing
+    expect(ctl.state).toMatchObject({ current: ECONOMY, pending: null, error: null });
+  });
+
+  it('a refit waiting behind a switch does not put the old mode’s scale back; none after the stream stopped', async () => {
+    const { ctl, sender, track } = setup(H1080, AV1);
+    await ctl.economy();
+    track.size = { width: 2560, height: 1440 };
+    const back = ctl.restore();
+    expect(await ctl.refit()).toBe(false); // a switch runs: it computes the scale itself
+    await back;
+    expect(top(sender).scaleResolutionDownBy).toBeCloseTo(2560 / 1920); // 1080p's own scale at this size, not «Экономия»'s 2
+    await ctl.economy();
+    track.size = { width: 1920, height: 1080 };
+    ctl.dispose();
+    expect(await ctl.refit()).toBe(false);
+    expect(top(sender).scaleResolutionDownBy).toBe(2);
   });
 
   it('a resync that fails shows what is set and offers the retry; one asked during a switch runs after it', async () => {
