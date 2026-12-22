@@ -195,12 +195,21 @@ func TestDiskMemberArchive(t *testing.T) {
 	// alice's walk counts 9 items over 8 (hidden ones count for everyone alike).
 	before := tickets.live()
 	e.svc.ArchiveMaxBytes = 29
-	if _, body := e.ticket(e.bob, http.StatusRequestEntityTooLarge, root.GetId()); !strings.Contains(body, ReasonArchiveBytes) || !strings.Contains(body, `"limit":"29"`) {
+	apiErr := func(body string) *v1.ApiError {
+		var out v1.ApiError
+		if err := protojson.Unmarshal([]byte(body), &out); err != nil {
+			t.Fatalf("decode %v: %s", err, body)
+		}
+		return &out
+	}
+	_, body := e.ticket(e.bob, http.StatusRequestEntityTooLarge, root.GetId())
+	if a := apiErr(body); a.GetCode() != v1.ErrorCode_ERROR_CODE_FILE_TOO_LARGE || a.GetReason() != ReasonArchiveBytes || a.GetUsed() != 30 || a.GetLimit() != 29 {
 		t.Fatalf("bytes ceiling: %s", body)
 	}
 	e.ticket(e.bob, http.StatusOK, open.GetId()) // 20 bytes fit
 	e.svc.ArchiveMaxBytes, e.svc.ArchiveMaxItems = 0, 8
-	if _, body := e.ticket(e.alice, http.StatusRequestEntityTooLarge, root.GetId()); !strings.Contains(body, ReasonArchiveItems) {
+	_, body = e.ticket(e.alice, http.StatusRequestEntityTooLarge, root.GetId())
+	if a := apiErr(body); a.GetReason() != ReasonArchiveItems || a.GetLimit() != 8 {
 		t.Fatalf("items ceiling: %s", body)
 	}
 	e.svc.ArchiveMaxItems = 0
