@@ -85,17 +85,39 @@ func (c *Chains) AddChildren(ctx context.Context, q *sqlc.Queries, parent *uuid.
 	if parent != nil {
 		base = c.paths[*parent]
 	}
-	ids := make([]uuid.UUID, 0, len(children))
-	for _, ch := range children {
-		if _, ok := c.items[ch.ID]; ok {
+	return c.add(ctx, q, children, func(sqlc.DiskItem) ([]uuid.UUID, bool) { return base, true })
+}
+
+// AddTree adds the items of a subtree below loaded items (parents before children: an item's
+// parent is loaded or comes earlier in items) with their overrides in one query, so that Bits
+// works for each of them. An item whose parent is neither is left out (Has reports false).
+func (c *Chains) AddTree(ctx context.Context, q *sqlc.Queries, items []sqlc.DiskItem) error {
+	return c.add(ctx, q, items, func(it sqlc.DiskItem) ([]uuid.UUID, bool) {
+		if it.ParentID == nil {
+			return nil, true
+		}
+		p, ok := c.paths[*it.ParentID]
+		return p, ok
+	})
+}
+
+// add puts items under the chain base(item) gives (false: the item is left out).
+func (c *Chains) add(ctx context.Context, q *sqlc.Queries, items []sqlc.DiskItem, baseOf func(sqlc.DiskItem) ([]uuid.UUID, bool)) error {
+	ids := make([]uuid.UUID, 0, len(items))
+	for _, it := range items {
+		if _, ok := c.items[it.ID]; ok {
 			continue
 		}
-		c.items[ch.ID] = ch
+		base, ok := baseOf(it)
+		if !ok {
+			continue
+		}
+		c.items[it.ID] = it
 		p := make([]uuid.UUID, len(base)+1)
 		copy(p, base)
-		p[len(base)] = ch.ID
-		c.paths[ch.ID] = p
-		ids = append(ids, ch.ID)
+		p[len(base)] = it.ID
+		c.paths[it.ID] = p
+		ids = append(ids, it.ID)
 	}
 	return c.loadOverrides(ctx, q, ids)
 }

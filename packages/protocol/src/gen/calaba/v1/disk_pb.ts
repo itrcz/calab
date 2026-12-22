@@ -16,7 +16,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file calaba/v1/disk.proto.
  */
 export const file_calaba_v1_disk: GenFile = /*@__PURE__*/
-  fileDesc("ChRjYWxhYmEvdjEvZGlzay5wcm90bxIJY2FsYWJhLnYxItkBCghEaXNrTGluaxIMCgRjb2RlGAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmNyZWF0ZWRfYnkYAyABKAkSLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJZG93bmxvYWRzGAUgASgNEg8KB2l0ZW1faWQYBiABKAkSFAoMaGFzX3Bhc3N3b3JkGAcgASgIEhEKCXZpZXdfb25seRgIIAEoCCL9AwoIRGlza0l0ZW0SCgoCaWQYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEhEKCXBhcmVudF9pZBgDIAEoCRIlCgRraW5kGAQgASgOMhcuY2FsYWJhLnYxLkRpc2tJdGVtS2luZBIMCgRuYW1lGAUgASgJEiEKBGZpbGUYBiABKAsyEy5jYWxhYmEudjEuRmlsZU1ldGESEAoIb3duZXJfaWQYByABKAkSEgoKcmVzdHJpY3RlZBgIIAEoCBIOCgZzaGFyZWQYCSABKAgSIQoEbGluaxgKIAEoCzITLmNhbGFiYS52MS5EaXNrTGluaxIuCgp0cmFzaGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdteV9iaXRzGA4gASgEEhIKCnRyYXNoZWRfYnkYDyABKAkSFAoMdHJhc2hlZF9yb290GBAgASgIEhQKDGZvbGRlcl9maWxlcxgRIAEoDRIWCg5mb2xkZXJfZm9sZGVycxgSIAEoDRISCgplZGl0b3JfaWRzGBMgAygJInsKE0Rpc2tQZXJtaXNzaW9uRW50cnkSNAoLdGFyZ2V0X3R5cGUYASABKA4yHy5jYWxhYmEudjEuUGVybWlzc2lvblRhcmdldFR5cGUSEQoJdGFyZ2V0X2lkGAIgASgJEg0KBWFsbG93GAMgASgEEgwKBGRlbnkYBCABKAQi2QEKCURpc2tVc2FnZRITCgtxdW90YV9ieXRlcxgBIAEoBBISCgpwbGFuX2J5dGVzGAIgASgEEhMKC2FkZG9uX2J5dGVzGAMgASgEEhIKCnVzZWRfYnl0ZXMYBCABKAQSEgoKZGlza19ieXRlcxgFIAEoBBITCgt0cmFzaF9ieXRlcxgGIAEoBBITCgtvdGhlcl9ieXRlcxgHIAEoBBISCgpjaGF0X2J5dGVzGAggASgEEhQKDGJvYXJkc19ieXRlcxgJIAEoBBISCgp3aWtpX2J5dGVzGAogASgEIpICCgxEaXNrQWN0aXZpdHkSCgoCaWQYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEg8KB2l0ZW1faWQYAyABKAkSEAoIYWN0b3JfaWQYBCABKAkSKQoEa2luZBgFIAEoDjIbLmNhbGFiYS52MS5EaXNrQWN0aXZpdHlLaW5kEicKBmJlZm9yZRgGIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSJgoFYWZ0ZXIYByABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Ei4KCmNyZWF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCWl0ZW1fbmFtZRgJIAEoCSJQChVMaXN0RGlza0l0ZW1zUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jYWxhYmEudjEuRGlza0l0ZW0SEwoLbmV4dF9jdXJzb3IYAiABKAkiOgoXQ3JlYXRlRGlza0ZvbGRlclJlcXVlc3QSEQoJcGFyZW50X2lkGAEgASgJEgwKBG5hbWUYAiABKAkiSQoVSW1wb3J0RGlza0ZpbGVSZXF1ZXN0Eg8KB2ZpbGVfaWQYASABKAkSEQoJcGFyZW50X2lkGAIgASgJEgwKBG5hbWUYAyABKAkiNQoQRGlza0l0ZW1SZXNwb25zZRIhCgRpdGVtGAEgASgLMhMuY2FsYWJhLnYxLkRpc2tJdGVtIoEBChVVcGRhdGVEaXNrSXRlbVJlcXVlc3QSEQoEbmFtZRgBIAEoCUgAiAEBEhYKCXBhcmVudF9pZBgCIAEoCUgBiAEBEhcKCnJlc3RyaWN0ZWQYAyABKAhIAogBAUIHCgVfbmFtZUIMCgpfcGFyZW50X2lkQg0KC19yZXN0cmljdGVkIj4KFkVtcHR5RGlza1RyYXNoUmVzcG9uc2USDwoHZGVsZXRlZBgBIAEoDRITCgtmcmVlZF9ieXRlcxgCIAEoBCI2ChBEaXNrUGF0aFJlc3BvbnNlEiIKBWl0ZW1zGAEgAygLMhMuY2FsYWJhLnYxLkRpc2tJdGVtIpwBChdEaXNrUGVybWlzc2lvbnNSZXNwb25zZRIvCgdlbnRyaWVzGAEgAygLMh4uY2FsYWJhLnYxLkRpc2tQZXJtaXNzaW9uRW50cnkSEgoKcmVzdHJpY3RlZBgCIAEoCBISCgpjYW5fbWFuYWdlGAMgASgIEhEKCWluaGVyaXRlZBgEIAEoCBIVCg1wcml2YXRlX2NoYWluGAUgASgIIncKHFVwZGF0ZURpc2tQZXJtaXNzaW9uc1JlcXVlc3QSLwoHZW50cmllcxgBIAMoCzIeLmNhbGFiYS52MS5EaXNrUGVybWlzc2lvbkVudHJ5EhcKCnJlc3RyaWN0ZWQYAiABKAhIAIgBAUINCgtfcmVzdHJpY3RlZCJsChVDcmVhdGVEaXNrTGlua1JlcXVlc3QSLgoKZXhwaXJlc19hdBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcGFzc3dvcmQYAiABKAkSEQoJdmlld19vbmx5GAMgASgIImEKFVVwZGF0ZURpc2tMaW5rUmVxdWVzdBIVCghwYXNzd29yZBgBIAEoCUgAiAEBEhYKCXZpZXdfb25seRgCIAEoCEgBiAEBQgsKCV9wYXNzd29yZEIMCgpfdmlld19vbmx5IikKFVVubG9ja0Rpc2tMaW5rUmVxdWVzdBIQCghwYXNzd29yZBgBIAEoCSJCChBEaXNrTGlua1Jlc3BvbnNlEiEKBGxpbmsYASABKAsyEy5jYWxhYmEudjEuRGlza0xpbmsSCwoDdXJsGAIgASgJIlQKEERpc2tBY3Rpdml0eVBhZ2USKwoKYWN0aXZpdGllcxgBIAMoCzIXLmNhbGFiYS52MS5EaXNrQWN0aXZpdHkSEwoLbmV4dF9jdXJzb3IYAiABKAkihgIKDlB1YmxpY0Rpc2tGaWxlEgwKBG5hbWUYASABKAkSDAoEc2l6ZRgCIAEoBBIMCgRtaW1lGAMgASgJEg0KBXdpZHRoGAQgASgNEg4KBmhlaWdodBgFIAEoDRIVCg1oYXNfdGh1bWJuYWlsGAYgASgIEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKBGtpbmQYCCABKA4yFy5jYWxhYmEudjEuRGlza0l0ZW1LaW5kEg4KBm9mZmljZRgJIAEoCBIKCgJpZBgKIAEoCRIOCgZsb2NrZWQYCyABKAgSEQoJdmlld19vbmx5GAwgASgIIuQBCg9QdWJsaWNEaXNrRW50cnkSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIlCgRraW5kGAMgASgOMhcuY2FsYWJhLnYxLkRpc2tJdGVtS2luZBIMCgRzaXplGAQgASgEEgwKBG1pbWUYBSABKAkSDQoFd2lkdGgYBiABKA0SDgoGaGVpZ2h0GAcgASgNEhUKDWhhc190aHVtYm5haWwYCCABKAgSLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGb2ZmaWNlGAogASgIIisKD1B1YmxpY0Rpc2tDcnVtYhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJItkBChBQdWJsaWNEaXNrRm9sZGVyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSKAoEcGF0aBgDIAMoCzIaLmNhbGFiYS52MS5QdWJsaWNEaXNrQ3J1bWISKQoFaXRlbXMYBCADKAsyGi5jYWxhYmEudjEuUHVibGljRGlza0VudHJ5EhMKC25leHRfY3Vyc29yGAUgASgJEi4KCmV4cGlyZXNfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXZpZXdfb25seRgHIAEoCCIiCgxEaXNrU2V0dGluZ3MSEgoKdHJhc2hfZGF5cxgBIAEoDSJqCg9EaXNrQWNjZXNzTGV2ZWwSEgoKcmVzdHJpY3RlZBgBIAEoCBIQCghvd25lcl9pZBgCIAEoCRIxCglvdmVycmlkZXMYAyADKAsyHi5jYWxhYmEudjEuRGlza1Blcm1pc3Npb25FbnRyeSKoAQoORGlza0l0ZW1VcHNlcnQSFAoMd29ya3NwYWNlX2lkGAEgASgJEiEKBGl0ZW0YAiABKAsyEy5jYWxhYmEudjEuRGlza0l0ZW0SKgoGYWNjZXNzGAMgAygLMhouY2FsYWJhLnYxLkRpc2tBY2Nlc3NMZXZlbBIxCg1hY2Nlc3NfYmVmb3JlGAQgAygLMhouY2FsYWJhLnYxLkRpc2tBY2Nlc3NMZXZlbCJ2Cg5EaXNrSXRlbVJlbW92ZRIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCRIRCglwYXJlbnRfaWQYAyABKAkSKgoGYWNjZXNzGAQgAygLMhouY2FsYWJhLnYxLkRpc2tBY2Nlc3NMZXZlbCpiCgxEaXNrSXRlbUtpbmQSHgoaRElTS19JVEVNX0tJTkRfVU5TUEVDSUZJRUQQABIZChVESVNLX0lURU1fS0lORF9GT0xERVIQARIXChNESVNLX0lURU1fS0lORF9GSUxFEAIqsQQKEERpc2tBY3Rpdml0eUtpbmQSIgoeRElTS19BQ1RJVklUWV9LSU5EX1VOU1BFQ0lGSUVEEAASHQoZRElTS19BQ1RJVklUWV9LSU5EX0NSRUFURRABEh0KGURJU0tfQUNUSVZJVFlfS0lORF9VUExPQUQQAhIdChlESVNLX0FDVElWSVRZX0tJTkRfUkVOQU1FEAMSGwoXRElTS19BQ1RJVklUWV9LSU5EX01PVkUQBBIcChhESVNLX0FDVElWSVRZX0tJTkRfU0hBUkUQBRIeChpESVNLX0FDVElWSVRZX0tJTkRfTElOS19PThAGEh8KG0RJU0tfQUNUSVZJVFlfS0lORF9MSU5LX09GRhAHEhwKGERJU0tfQUNUSVZJVFlfS0lORF9UUkFTSBAIEh4KGkRJU0tfQUNUSVZJVFlfS0lORF9SRVNUT1JFEAkSHQoZRElTS19BQ1RJVklUWV9LSU5EX0RFTEVURRAKEhsKF0RJU0tfQUNUSVZJVFlfS0lORF9FRElUEAsSJwojRElTS19BQ1RJVklUWV9LSU5EX0xJTktfUEFTU1dPUkRfT04QDBIoCiRESVNLX0FDVElWSVRZX0tJTkRfTElOS19QQVNTV09SRF9PRkYQDRIoCiRESVNLX0FDVElWSVRZX0tJTkRfTElOS19WSUVXX09OTFlfT04QDhIpCiVESVNLX0FDVElWSVRZX0tJTkRfTElOS19WSUVXX09OTFlfT0ZGEA9ClwEKDWNvbS5jYWxhYmEudjFCCURpc2tQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp, file_calaba_v1_file, file_calaba_v1_room]);
+  fileDesc("ChRjYWxhYmEvdjEvZGlzay5wcm90bxIJY2FsYWJhLnYxItkBCghEaXNrTGluaxIMCgRjb2RlGAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKCmNyZWF0ZWRfYnkYAyABKAkSLgoKY3JlYXRlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJZG93bmxvYWRzGAUgASgNEg8KB2l0ZW1faWQYBiABKAkSFAoMaGFzX3Bhc3N3b3JkGAcgASgIEhEKCXZpZXdfb25seRgIIAEoCCL9AwoIRGlza0l0ZW0SCgoCaWQYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEhEKCXBhcmVudF9pZBgDIAEoCRIlCgRraW5kGAQgASgOMhcuY2FsYWJhLnYxLkRpc2tJdGVtS2luZBIMCgRuYW1lGAUgASgJEiEKBGZpbGUYBiABKAsyEy5jYWxhYmEudjEuRmlsZU1ldGESEAoIb3duZXJfaWQYByABKAkSEgoKcmVzdHJpY3RlZBgIIAEoCBIOCgZzaGFyZWQYCSABKAgSIQoEbGluaxgKIAEoCzITLmNhbGFiYS52MS5EaXNrTGluaxIuCgp0cmFzaGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpjcmVhdGVkX2F0GAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdteV9iaXRzGA4gASgEEhIKCnRyYXNoZWRfYnkYDyABKAkSFAoMdHJhc2hlZF9yb290GBAgASgIEhQKDGZvbGRlcl9maWxlcxgRIAEoDRIWCg5mb2xkZXJfZm9sZGVycxgSIAEoDRISCgplZGl0b3JfaWRzGBMgAygJInsKE0Rpc2tQZXJtaXNzaW9uRW50cnkSNAoLdGFyZ2V0X3R5cGUYASABKA4yHy5jYWxhYmEudjEuUGVybWlzc2lvblRhcmdldFR5cGUSEQoJdGFyZ2V0X2lkGAIgASgJEg0KBWFsbG93GAMgASgEEgwKBGRlbnkYBCABKAQi2QEKCURpc2tVc2FnZRITCgtxdW90YV9ieXRlcxgBIAEoBBISCgpwbGFuX2J5dGVzGAIgASgEEhMKC2FkZG9uX2J5dGVzGAMgASgEEhIKCnVzZWRfYnl0ZXMYBCABKAQSEgoKZGlza19ieXRlcxgFIAEoBBITCgt0cmFzaF9ieXRlcxgGIAEoBBITCgtvdGhlcl9ieXRlcxgHIAEoBBISCgpjaGF0X2J5dGVzGAggASgEEhQKDGJvYXJkc19ieXRlcxgJIAEoBBISCgp3aWtpX2J5dGVzGAogASgEIpICCgxEaXNrQWN0aXZpdHkSCgoCaWQYASABKAkSFAoMd29ya3NwYWNlX2lkGAIgASgJEg8KB2l0ZW1faWQYAyABKAkSEAoIYWN0b3JfaWQYBCABKAkSKQoEa2luZBgFIAEoDjIbLmNhbGFiYS52MS5EaXNrQWN0aXZpdHlLaW5kEicKBmJlZm9yZRgGIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSJgoFYWZ0ZXIYByABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Ei4KCmNyZWF0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCWl0ZW1fbmFtZRgJIAEoCSJQChVMaXN0RGlza0l0ZW1zUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jYWxhYmEudjEuRGlza0l0ZW0SEwoLbmV4dF9jdXJzb3IYAiABKAkiOgoXQ3JlYXRlRGlza0ZvbGRlclJlcXVlc3QSEQoJcGFyZW50X2lkGAEgASgJEgwKBG5hbWUYAiABKAkiSQoVSW1wb3J0RGlza0ZpbGVSZXF1ZXN0Eg8KB2ZpbGVfaWQYASABKAkSEQoJcGFyZW50X2lkGAIgASgJEgwKBG5hbWUYAyABKAkiNQoQRGlza0l0ZW1SZXNwb25zZRIhCgRpdGVtGAEgASgLMhMuY2FsYWJhLnYxLkRpc2tJdGVtIoEBChVVcGRhdGVEaXNrSXRlbVJlcXVlc3QSEQoEbmFtZRgBIAEoCUgAiAEBEhYKCXBhcmVudF9pZBgCIAEoCUgBiAEBEhcKCnJlc3RyaWN0ZWQYAyABKAhIAogBAUIHCgVfbmFtZUIMCgpfcGFyZW50X2lkQg0KC19yZXN0cmljdGVkIj4KFkVtcHR5RGlza1RyYXNoUmVzcG9uc2USDwoHZGVsZXRlZBgBIAEoDRITCgtmcmVlZF9ieXRlcxgCIAEoBCIsChhDcmVhdGVEaXNrQXJjaGl2ZVJlcXVlc3QSEAoIaXRlbV9pZHMYASADKAkiSwoRRGlza0FyY2hpdmVUaWNrZXQSCwoDdXJsGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEc2l6ZRgDIAEoBBINCgVpdGVtcxgEIAEoDSI2ChBEaXNrUGF0aFJlc3BvbnNlEiIKBWl0ZW1zGAEgAygLMhMuY2FsYWJhLnYxLkRpc2tJdGVtIpwBChdEaXNrUGVybWlzc2lvbnNSZXNwb25zZRIvCgdlbnRyaWVzGAEgAygLMh4uY2FsYWJhLnYxLkRpc2tQZXJtaXNzaW9uRW50cnkSEgoKcmVzdHJpY3RlZBgCIAEoCBISCgpjYW5fbWFuYWdlGAMgASgIEhEKCWluaGVyaXRlZBgEIAEoCBIVCg1wcml2YXRlX2NoYWluGAUgASgIIncKHFVwZGF0ZURpc2tQZXJtaXNzaW9uc1JlcXVlc3QSLwoHZW50cmllcxgBIAMoCzIeLmNhbGFiYS52MS5EaXNrUGVybWlzc2lvbkVudHJ5EhcKCnJlc3RyaWN0ZWQYAiABKAhIAIgBAUINCgtfcmVzdHJpY3RlZCJsChVDcmVhdGVEaXNrTGlua1JlcXVlc3QSLgoKZXhwaXJlc19hdBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEAoIcGFzc3dvcmQYAiABKAkSEQoJdmlld19vbmx5GAMgASgIImEKFVVwZGF0ZURpc2tMaW5rUmVxdWVzdBIVCghwYXNzd29yZBgBIAEoCUgAiAEBEhYKCXZpZXdfb25seRgCIAEoCEgBiAEBQgsKCV9wYXNzd29yZEIMCgpfdmlld19vbmx5IikKFVVubG9ja0Rpc2tMaW5rUmVxdWVzdBIQCghwYXNzd29yZBgBIAEoCSJCChBEaXNrTGlua1Jlc3BvbnNlEiEKBGxpbmsYASABKAsyEy5jYWxhYmEudjEuRGlza0xpbmsSCwoDdXJsGAIgASgJIlQKEERpc2tBY3Rpdml0eVBhZ2USKwoKYWN0aXZpdGllcxgBIAMoCzIXLmNhbGFiYS52MS5EaXNrQWN0aXZpdHkSEwoLbmV4dF9jdXJzb3IYAiABKAkihgIKDlB1YmxpY0Rpc2tGaWxlEgwKBG5hbWUYASABKAkSDAoEc2l6ZRgCIAEoBBIMCgRtaW1lGAMgASgJEg0KBXdpZHRoGAQgASgNEg4KBmhlaWdodBgFIAEoDRIVCg1oYXNfdGh1bWJuYWlsGAYgASgIEi4KCmV4cGlyZXNfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKBGtpbmQYCCABKA4yFy5jYWxhYmEudjEuRGlza0l0ZW1LaW5kEg4KBm9mZmljZRgJIAEoCBIKCgJpZBgKIAEoCRIOCgZsb2NrZWQYCyABKAgSEQoJdmlld19vbmx5GAwgASgIIuQBCg9QdWJsaWNEaXNrRW50cnkSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIlCgRraW5kGAMgASgOMhcuY2FsYWJhLnYxLkRpc2tJdGVtS2luZBIMCgRzaXplGAQgASgEEgwKBG1pbWUYBSABKAkSDQoFd2lkdGgYBiABKA0SDgoGaGVpZ2h0GAcgASgNEhUKDWhhc190aHVtYm5haWwYCCABKAgSLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGb2ZmaWNlGAogASgIIisKD1B1YmxpY0Rpc2tDcnVtYhIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJItkBChBQdWJsaWNEaXNrRm9sZGVyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSKAoEcGF0aBgDIAMoCzIaLmNhbGFiYS52MS5QdWJsaWNEaXNrQ3J1bWISKQoFaXRlbXMYBCADKAsyGi5jYWxhYmEudjEuUHVibGljRGlza0VudHJ5EhMKC25leHRfY3Vyc29yGAUgASgJEi4KCmV4cGlyZXNfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhEKCXZpZXdfb25seRgHIAEoCCIiCgxEaXNrU2V0dGluZ3MSEgoKdHJhc2hfZGF5cxgBIAEoDSJqCg9EaXNrQWNjZXNzTGV2ZWwSEgoKcmVzdHJpY3RlZBgBIAEoCBIQCghvd25lcl9pZBgCIAEoCRIxCglvdmVycmlkZXMYAyADKAsyHi5jYWxhYmEudjEuRGlza1Blcm1pc3Npb25FbnRyeSKoAQoORGlza0l0ZW1VcHNlcnQSFAoMd29ya3NwYWNlX2lkGAEgASgJEiEKBGl0ZW0YAiABKAsyEy5jYWxhYmEudjEuRGlza0l0ZW0SKgoGYWNjZXNzGAMgAygLMhouY2FsYWJhLnYxLkRpc2tBY2Nlc3NMZXZlbBIxCg1hY2Nlc3NfYmVmb3JlGAQgAygLMhouY2FsYWJhLnYxLkRpc2tBY2Nlc3NMZXZlbCJ2Cg5EaXNrSXRlbVJlbW92ZRIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCRIRCglwYXJlbnRfaWQYAyABKAkSKgoGYWNjZXNzGAQgAygLMhouY2FsYWJhLnYxLkRpc2tBY2Nlc3NMZXZlbCpiCgxEaXNrSXRlbUtpbmQSHgoaRElTS19JVEVNX0tJTkRfVU5TUEVDSUZJRUQQABIZChVESVNLX0lURU1fS0lORF9GT0xERVIQARIXChNESVNLX0lURU1fS0lORF9GSUxFEAIqsQQKEERpc2tBY3Rpdml0eUtpbmQSIgoeRElTS19BQ1RJVklUWV9LSU5EX1VOU1BFQ0lGSUVEEAASHQoZRElTS19BQ1RJVklUWV9LSU5EX0NSRUFURRABEh0KGURJU0tfQUNUSVZJVFlfS0lORF9VUExPQUQQAhIdChlESVNLX0FDVElWSVRZX0tJTkRfUkVOQU1FEAMSGwoXRElTS19BQ1RJVklUWV9LSU5EX01PVkUQBBIcChhESVNLX0FDVElWSVRZX0tJTkRfU0hBUkUQBRIeChpESVNLX0FDVElWSVRZX0tJTkRfTElOS19PThAGEh8KG0RJU0tfQUNUSVZJVFlfS0lORF9MSU5LX09GRhAHEhwKGERJU0tfQUNUSVZJVFlfS0lORF9UUkFTSBAIEh4KGkRJU0tfQUNUSVZJVFlfS0lORF9SRVNUT1JFEAkSHQoZRElTS19BQ1RJVklUWV9LSU5EX0RFTEVURRAKEhsKF0RJU0tfQUNUSVZJVFlfS0lORF9FRElUEAsSJwojRElTS19BQ1RJVklUWV9LSU5EX0xJTktfUEFTU1dPUkRfT04QDBIoCiRESVNLX0FDVElWSVRZX0tJTkRfTElOS19QQVNTV09SRF9PRkYQDRIoCiRESVNLX0FDVElWSVRZX0tJTkRfTElOS19WSUVXX09OTFlfT04QDhIpCiVESVNLX0FDVElWSVRZX0tJTkRfTElOS19WSUVXX09OTFlfT0ZGEA9ClwEKDWNvbS5jYWxhYmEudjFCCURpc2tQcm90b1ABWjZnaXRodWIuY29tL2NhbGFiYS9jYWxhYmEvc2VydmVyL2dlbi9jYWxhYmEvdjE7Y2FsYWJhdjGiAgNDWFiqAglDYWxhYmEuVjHKAglDYWxhYmFcVjHiAhVDYWxhYmFcVjFcR1BCTWV0YWRhdGHqAgpDYWxhYmE6OlYxYgZwcm90bzM", [file_google_protobuf_struct, file_google_protobuf_timestamp, file_calaba_v1_file, file_calaba_v1_room]);
 
 /**
  * A public link of a file (ADR-0094 §3) or a folder (ADR-0165). Anyone with the code reads the
@@ -566,6 +566,76 @@ export const EmptyDiskTrashResponseSchema: GenMessage<EmptyDiskTrashResponse> = 
   messageDesc(file_calaba_v1_disk, 10);
 
 /**
+ * POST /api/workspaces/{id}/disk/archive (CBF-343) — «Скачать» of a folder or of several items:
+ * one zip (uncompressed, streamed) of the items of this workspace the caller sees, each with its
+ * subtree; what is in the trash or closed to the caller (no DISK_VIEW, the rule of
+ * GET /api/files/{id}) is left out with everything under it. One folder alone: its contents are
+ * the archive's top level, as «Скачать всё» of a folder link (ADR-0165). Answers before any byte:
+ * 404 when none of the items is readable; 413 FILE_TOO_LARGE above the ceilings, reason
+ * "ARCHIVE_BYTES" (used / limit in bytes) or "ARCHIVE_ITEMS" (limit = the items cap); 429 over
+ * the per-person archive limit.
+ *
+ * @generated from message calaba.v1.CreateDiskArchiveRequest
+ */
+export type CreateDiskArchiveRequest = Message<"calaba.v1.CreateDiskArchiveRequest"> & {
+  /**
+   * 1..the items cap, the archive's top level in this order
+   *
+   * @generated from field: repeated string item_ids = 1;
+   */
+  itemIds: string[];
+};
+
+/**
+ * Describes the message calaba.v1.CreateDiskArchiveRequest.
+ * Use `create(CreateDiskArchiveRequestSchema)` to create a new message.
+ */
+export const CreateDiskArchiveRequestSchema: GenMessage<CreateDiskArchiveRequest> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_disk, 11);
+
+/**
+ * The answer: url is an anonymous GET (a path on the API origin) that streams the archive for a
+ * minute after issue, so a browser or the desktop downloads it natively; the GET checks the
+ * caller's rights again and answers 404 once expired.
+ *
+ * @generated from message calaba.v1.DiskArchiveTicket
+ */
+export type DiskArchiveTicket = Message<"calaba.v1.DiskArchiveTicket"> & {
+  /**
+   * @generated from field: string url = 1;
+   */
+  url: string;
+
+  /**
+   * the file name of the archive (".zip" included)
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * the files' total size in bytes
+   *
+   * @generated from field: uint64 size = 3;
+   */
+  size: bigint;
+
+  /**
+   * folders and files in the archive
+   *
+   * @generated from field: uint32 items = 4;
+   */
+  items: number;
+};
+
+/**
+ * Describes the message calaba.v1.DiskArchiveTicket.
+ * Use `create(DiskArchiveTicketSchema)` to create a new message.
+ */
+export const DiskArchiveTicketSchema: GenMessage<DiskArchiveTicket> = /*@__PURE__*/
+  messageDesc(file_calaba_v1_disk, 12);
+
+/**
  * GET /api/disk/items/{id}/path — the ancestors, the root's child first, then the item.
  *
  * @generated from message calaba.v1.DiskPathResponse
@@ -582,7 +652,7 @@ export type DiskPathResponse = Message<"calaba.v1.DiskPathResponse"> & {
  * Use `create(DiskPathResponseSchema)` to create a new message.
  */
 export const DiskPathResponseSchema: GenMessage<DiskPathResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 11);
+  messageDesc(file_calaba_v1_disk, 13);
 
 /**
  * GET /api/disk/items/{id}/permissions — every member who sees the item (CBF-309: the access list is
@@ -629,7 +699,7 @@ export type DiskPermissionsResponse = Message<"calaba.v1.DiskPermissionsResponse
  * Use `create(DiskPermissionsResponseSchema)` to create a new message.
  */
 export const DiskPermissionsResponseSchema: GenMessage<DiskPermissionsResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 12);
+  messageDesc(file_calaba_v1_disk, 14);
 
 /**
  * PUT /api/disk/items/{id}/permissions — replaces the item's overrides (allow / deny within
@@ -655,7 +725,7 @@ export type UpdateDiskPermissionsRequest = Message<"calaba.v1.UpdateDiskPermissi
  * Use `create(UpdateDiskPermissionsRequestSchema)` to create a new message.
  */
 export const UpdateDiskPermissionsRequestSchema: GenMessage<UpdateDiskPermissionsRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 13);
+  messageDesc(file_calaba_v1_disk, 15);
 
 /**
  * POST /api/disk/items/{id}/link (a file or a folder, ADR-0165; the item's owner or MANAGE on
@@ -692,7 +762,7 @@ export type CreateDiskLinkRequest = Message<"calaba.v1.CreateDiskLinkRequest"> &
  * Use `create(CreateDiskLinkRequestSchema)` to create a new message.
  */
 export const CreateDiskLinkRequestSchema: GenMessage<CreateDiskLinkRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 14);
+  messageDesc(file_calaba_v1_disk, 16);
 
 /**
  * PATCH /api/disk/items/{id}/link — changes the live link (ADR-0167; the same rights as POST).
@@ -718,7 +788,7 @@ export type UpdateDiskLinkRequest = Message<"calaba.v1.UpdateDiskLinkRequest"> &
  * Use `create(UpdateDiskLinkRequestSchema)` to create a new message.
  */
 export const UpdateDiskLinkRequestSchema: GenMessage<UpdateDiskLinkRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 15);
+  messageDesc(file_calaba_v1_disk, 17);
 
 /**
  * POST /api/public/disk/{code}/unlock — anonymous: the password of a protected link. 204 with an
@@ -739,7 +809,7 @@ export type UnlockDiskLinkRequest = Message<"calaba.v1.UnlockDiskLinkRequest"> &
  * Use `create(UnlockDiskLinkRequestSchema)` to create a new message.
  */
 export const UnlockDiskLinkRequestSchema: GenMessage<UnlockDiskLinkRequest> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 16);
+  messageDesc(file_calaba_v1_disk, 18);
 
 /**
  * @generated from message calaba.v1.DiskLinkResponse
@@ -763,7 +833,7 @@ export type DiskLinkResponse = Message<"calaba.v1.DiskLinkResponse"> & {
  * Use `create(DiskLinkResponseSchema)` to create a new message.
  */
 export const DiskLinkResponseSchema: GenMessage<DiskLinkResponse> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 17);
+  messageDesc(file_calaba_v1_disk, 19);
 
 /**
  * GET /api/disk/items/{id}/activity?cursor= (DISK_VIEW on the item) and
@@ -788,7 +858,7 @@ export type DiskActivityPage = Message<"calaba.v1.DiskActivityPage"> & {
  * Use `create(DiskActivityPageSchema)` to create a new message.
  */
 export const DiskActivityPageSchema: GenMessage<DiskActivityPage> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 18);
+  messageDesc(file_calaba_v1_disk, 20);
 
 /**
  * GET /api/public/disk/{code} — anonymous, X-Robots-Tag: noindex. 404 once the link is revoked,
@@ -879,7 +949,7 @@ export type PublicDiskFile = Message<"calaba.v1.PublicDiskFile"> & {
  * Use `create(PublicDiskFileSchema)` to create a new message.
  */
 export const PublicDiskFileSchema: GenMessage<PublicDiskFile> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 19);
+  messageDesc(file_calaba_v1_disk, 21);
 
 /**
  * One item of a public folder listing (ADR-0165): what an anonymous visitor may know.
@@ -953,7 +1023,7 @@ export type PublicDiskEntry = Message<"calaba.v1.PublicDiskEntry"> & {
  * Use `create(PublicDiskEntrySchema)` to create a new message.
  */
 export const PublicDiskEntrySchema: GenMessage<PublicDiskEntry> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 20);
+  messageDesc(file_calaba_v1_disk, 22);
 
 /**
  * A folder on the way from the linked folder (first) to the listed one (last).
@@ -977,7 +1047,7 @@ export type PublicDiskCrumb = Message<"calaba.v1.PublicDiskCrumb"> & {
  * Use `create(PublicDiskCrumbSchema)` to create a new message.
  */
 export const PublicDiskCrumbSchema: GenMessage<PublicDiskCrumb> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 21);
+  messageDesc(file_calaba_v1_disk, 23);
 
 /**
  * GET /api/public/disk/{code}/items?parent=&cursor= — anonymous, a folder link only: the live
@@ -1035,7 +1105,7 @@ export type PublicDiskFolder = Message<"calaba.v1.PublicDiskFolder"> & {
  * Use `create(PublicDiskFolderSchema)` to create a new message.
  */
 export const PublicDiskFolderSchema: GenMessage<PublicDiskFolder> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 22);
+  messageDesc(file_calaba_v1_disk, 24);
 
 /**
  * GET / PUT /api/workspaces/{id}/disk/settings (PUT: DISK_MANAGE).
@@ -1056,7 +1126,7 @@ export type DiskSettings = Message<"calaba.v1.DiskSettings"> & {
  * Use `create(DiskSettingsSchema)` to create a new message.
  */
 export const DiskSettingsSchema: GenMessage<DiskSettings> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 23);
+  messageDesc(file_calaba_v1_disk, 25);
 
 /**
  * One level of an item's access chain (the topmost ancestor first, the item last): what
@@ -1087,7 +1157,7 @@ export type DiskAccessLevel = Message<"calaba.v1.DiskAccessLevel"> & {
  * Use `create(DiskAccessLevelSchema)` to create a new message.
  */
 export const DiskAccessLevelSchema: GenMessage<DiskAccessLevel> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 24);
+  messageDesc(file_calaba_v1_disk, 26);
 
 /**
  * DISK_ITEM_UPSERT: an item was created or changed (renamed, moved, shared, trashed,
@@ -1127,7 +1197,7 @@ export type DiskItemUpsert = Message<"calaba.v1.DiskItemUpsert"> & {
  * Use `create(DiskItemUpsertSchema)` to create a new message.
  */
 export const DiskItemUpsertSchema: GenMessage<DiskItemUpsert> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 25);
+  messageDesc(file_calaba_v1_disk, 27);
 
 /**
  * DISK_ITEM_REMOVE: an item was deleted forever or the recipient lost access to it.
@@ -1164,7 +1234,7 @@ export type DiskItemRemove = Message<"calaba.v1.DiskItemRemove"> & {
  * Use `create(DiskItemRemoveSchema)` to create a new message.
  */
 export const DiskItemRemoveSchema: GenMessage<DiskItemRemove> = /*@__PURE__*/
-  messageDesc(file_calaba_v1_disk, 26);
+  messageDesc(file_calaba_v1_disk, 28);
 
 /**
  * @generated from enum calaba.v1.DiskItemKind

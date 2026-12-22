@@ -442,7 +442,8 @@ type ApiError struct {
 	// POST /api/me/two-factor/setup with a confirmed factor, "TWO_FACTOR_NOT_PENDING" = CONFLICT on
 	// confirm without a setup in progress, "TWO_FACTOR_NOT_ENABLED" = CONFLICT on routes that need a
 	// confirmed factor (also PATCH /api/workspaces/{id} {requireTwoFactor: true} when the caller's
-	// own factor or this session's mark is missing) (ADR-0178). Absent otherwise.
+	// own factor or this session's mark is missing) (ADR-0178); "ARCHIVE_BYTES" / "ARCHIVE_ITEMS" =
+	// FILE_TOO_LARGE of a Disk archive over its size / items ceiling (CBF-343). Absent otherwise.
 	Reason *string `protobuf:"bytes,4,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
 	// The counter and limit that were hit, when meaningful: ROOM_FULL — users in the room and
 	// the room limit; FILE_QUOTA_EXCEEDED — bytes used and the effective quota in bytes;

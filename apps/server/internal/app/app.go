@@ -591,6 +591,11 @@ func New(d Deps) *App {
 	diskSvc.LinkUnlockLimit = redisx.NewRateLimiter(d.Redis, "rl:disk-link-pw:", 5, 5)        // password attempts on a protected link (ADR-0167): 5 at once, 5 per minute per IP
 	diskSvc.LinkUnlockLinkLimit = redisx.NewRateLimiter(d.Redis, "rl:disk-link-pwl:", 20, 10) // and 20 at once, 10 per minute per link (whatever the IPs)
 	diskSvc.UnlockKey = disk.DeriveUnlockKey([]byte(d.Config.JWTSecret))
+	diskSvc.ArchiveLimit = redisx.NewRateLimiter(d.Redis, "rl:disk-zip:", 10, 2) // a member's archives (CBF-343): 10 at once, then 2 per minute per person
+	diskSvc.Tickets = disk.ValkeyTickets{C: d.Redis}
+	diskSvc.Policy = func(ctx context.Context, id auth.Identity) context.Context {
+		return authSvc.WithPolicy(ctx, id, identitypolicy.WorkspaceRead)
+	}
 	diskSvc.Routes(mux, private)
 	// Office editing (ADR-0143): the routes are always registered (one route table); off = 404.
 	oc := d.Config.Office

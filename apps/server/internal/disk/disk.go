@@ -62,9 +62,17 @@ type Service struct {
 	// UnlockKey signs the unlock cookies of protected links (DeriveUnlockKey); empty = such a
 	// link never unlocks.
 	UnlockKey []byte
-	// ArchiveMaxBytes / ArchiveMaxItems bound «Скачать всё»; 0 = ArchiveMaxBytes / ArchiveMaxItems.
+	// ArchiveMaxBytes / ArchiveMaxItems bound «Скачать всё» and a member's archive (CBF-343);
+	// 0 = ArchiveMaxBytes / ArchiveMaxItems.
 	ArchiveMaxBytes int64
 	ArchiveMaxItems int
+	// ArchiveLimit: archives a member downloads (CBF-343), per person. nil = none.
+	ArchiveLimit Limiter
+	// Tickets keeps the one-time tickets of member archives (CBF-343); Policy installs the
+	// identity policy of the ticket's issuer on its download (auth.Service.WithPolicy, a
+	// workspace read), as the private routes do. Either nil = such archives answer 503.
+	Tickets ArchiveTickets
+	Policy  func(ctx context.Context, id auth.Identity) context.Context
 	// Office opens files of public links in the read-only office viewer; nil = off.
 	Office PublicOffice
 	// Editing: who edits a file item in the office editor now (ADR-0143); nil = off.
@@ -109,6 +117,10 @@ func (s *Service) Routes(mux httpx.Router, wrap func(http.Handler) http.Handler)
 	h("POST /api/disk/items/{id}/link", s.createLink)
 	h("PATCH /api/disk/items/{id}/link", s.updateLink)
 	h("DELETE /api/disk/items/{id}/link", s.deleteLink)
+	h("POST /api/workspaces/{id}/disk/archive", s.createArchive)
+	// The ticket is the credential (one use, a minute): a browser or the desktop's download
+	// manager fetches it natively, without the access token (CBF-343).
+	mux.Handle("GET /api/disk/archive/{ticket}", httpx.HandlerFunc(s.ticketArchive))
 	mux.Handle("GET /api/public/disk/{code}", httpx.HandlerFunc(s.publicFile))
 	mux.Handle("POST /api/public/disk/{code}/unlock", httpx.HandlerFunc(s.publicUnlock))
 	mux.Handle("GET /api/public/disk/{code}/content", httpx.HandlerFunc(s.publicContent))
@@ -134,15 +146,19 @@ var errNotMember = httpx.NotFound("workspace")
 
 // member resolves the caller in workspace ws: 404 for non-members.
 func member(r *http.Request, ws uuid.UUID) (caller, error) {
-	id := auth.MustFromContext(r.Context())
-	m, err := perm.FromContext(r.Context()).Member(r.Context(), ws, id.UserID)
+	return memberOf(r.Context(), ws, auth.MustFromContext(r.Context()).UserID)
+}
+
+// memberOf resolves user uid in workspace ws through the resolver of ctx: 404 for non-members.
+func memberOf(ctx context.Context, ws, uid uuid.UUID) (caller, error) {
+	m, err := perm.FromContext(ctx).Member(ctx, ws, uid)
 	if errors.Is(err, perm.ErrNotMember) {
 		return caller{}, errNotMember
 	}
 	if err != nil {
 		return caller{}, err
 	}
-	return caller{uid: id.UserID, m: m}, nil
+	return caller{uid: uid, m: m}, nil
 }
 
 // pathWorkspace resolves {id} as a workspace the caller belongs to.
@@ -265,12 +281,6 @@ func cleanName(name string) (string, error) {
 // freeName returns name, or «name (2)», «name (3)» … (before the extension of a file) when a
 // live item of the folder already has it; under LockDiskTree.
 func freeName(ctx context.Context, q *sqlc.Queries, ws uuid.UUID, parent *uuid.UUID, name, kind string, except *uuid.UUID) (string, error) {
-	base, ext := name, ""
-	if kind == "file" {
-		if i := strings.LastIndexByte(name, '.'); i > 0 {
-			base, ext = name[:i], name[i:]
-		}
-	}
 	candidate := name
 	for n := 2; ; n++ {
 		taken, err := q.DiskNameTaken(ctx, sqlc.DiskNameTakenParams{WorkspaceID: ws, ParentID: parent, Name: candidate, ExceptID: except})
@@ -283,14 +293,25 @@ func freeName(ctx context.Context, q *sqlc.Queries, ws uuid.UUID, parent *uuid.U
 		if n > 1000 {
 			return "", httpx.Conflict("too many items with this name")
 		}
-		suffix := " (" + strconv.Itoa(n) + ")"
-		b := base
-		for utf8.RuneCountInString(b)+utf8.RuneCountInString(suffix+ext) > 255 && b != "" {
-			_, size := utf8.DecodeLastRuneInString(b)
-			b = b[:len(b)-size]
-		}
-		candidate = b + suffix + ext
+		candidate = numberedName(name, kind, n)
 	}
+}
+
+// numberedName is «name (n)» (before the extension of a file), the name cut to stay within 255
+// characters.
+func numberedName(name, kind string, n int) string {
+	base, ext := name, ""
+	if kind == "file" {
+		if i := strings.LastIndexByte(name, '.'); i > 0 {
+			base, ext = name[:i], name[i:]
+		}
+	}
+	suffix := " (" + strconv.Itoa(n) + ")"
+	for utf8.RuneCountInString(base)+utf8.RuneCountInString(suffix+ext) > 255 && base != "" {
+		_, size := utf8.DecodeLastRuneInString(base)
+		base = base[:len(base)-size]
+	}
+	return base + suffix + ext
 }
 
 // depthOf is the depth of folder parent (nil = the root: 0) from its chain.
