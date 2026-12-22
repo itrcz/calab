@@ -1929,21 +1929,29 @@ async function threadSteps(win: Page, mock: MockServer, shot: Shot): Promise<voi
   await panel.getByRole('button', { name: 'Закрыть тред' }).click();
 
   // CBF-337: «Все треды» in the room header (the count of my followed threads with new replies on
-  // it), the list of every thread of the room — the deleted root's thread is not in it.
+  // it), the list of every thread of the room — the deleted root's thread is not in it. A new reply
+  // in the thread Анна follows (her «Итог») makes its row unread: bold, with its count.
+  const newest = mock.injectMessage({ roomId, authorId: u.dina, content: 'Карточки посмотрю завтра утром', threadRootId: root.id });
   const roomThreadsButton = win.getByTestId('room-threads-button');
-  await expect(roomThreadsButton).toBeVisible();
+  await expect(roomThreadsButton.getByTestId('room-threads-count')).toHaveText('1');
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'room-threads-header');
   await roomThreadsButton.click();
   const roomList = win.getByTestId('room-threads');
-  await expect(roomList.getByTestId('threads-item')).toHaveCount(2);
-  await expect(roomList.getByTestId('threads-item').first()).toContainText('подскажешь, где бриф?');
+  const roomItems = roomList.getByTestId('threads-item');
+  await expect(roomItems).toHaveCount(2);
+  await expect(roomItems.first()).toContainText('Карточки посмотрю завтра утром');
+  await expect(roomItems.first()).toContainText('1 новый ответ');
+  await expect(roomItems.last()).toContainText('подскажешь, где бриф?');
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'room-threads-list');
-  // A row opens its thread over the list; «Развернуть» moves it into the feed's place under the room
-  // header (the room's composer goes, the thread's stays); «Свернуть» brings it back to the side.
-  await roomList.getByTestId('threads-item').last().click();
-  await expect(panel.locator('[data-message-id]')).toHaveCount(7);
+  // A row opens its thread over the list on its newest reply (root + 7 replies: longer than the
+  // panel, so the oldest rows are out of the virtual list — no row count here); «Развернуть» moves
+  // it into the feed's place under the room header (the room's composer goes, the thread's stays);
+  // «Свернуть» brings it back to the side.
+  await roomItems.first().click();
+  await expect(panel.getByTestId('thread-divider')).toContainText('7 ответов');
+  await expect(panel.locator(`[data-message-id="${newest.id}"]`)).toBeInViewport();
   await panel.getByTestId('thread-expand').click();
   await expect(panel).toHaveAttribute('data-variant', 'full');
   await expect(win.getByTestId('composer')).toHaveCount(0);
