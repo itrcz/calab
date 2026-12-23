@@ -6547,6 +6547,26 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await panel.getByTestId('task-relations').scrollIntoViewIfNeeded();
   await win.mouse.move(0, 0);
   await checkpoint(shot, 'boards-task-relation-locked-off', { axe: false });
+
+  // CBF-346: the board turns private — members do not see it. In «+ Исполнитель» a long name stays
+  // whole beside the «no access» mark (an icon; its text is the tooltip and the row's description).
+  const calBoard = [...mock.boards.boards.values()].find((r) => r.board.key === 'CAL')?.board;
+  const vera = mock.state.members.find((m) => m.workspaceId === IDS.workspaces.main && m.userId === IDS.users.vera);
+  if (!calBoard || !vera) throw new Error('no CAL board / member');
+  vera.nickname = 'Константин Константинопольский';
+  mock.setMemberRoles(IDS.workspaces.main, IDS.users.vera, vera.roleIds ?? []);
+  mock.boards.updateBoard(calBoard.id, IDS.users.anna, { isPrivate: true });
+  await panel.getByTestId('assignee-add').scrollIntoViewIfNeeded();
+  await panel.getByTestId('assignee-add').click();
+  const picker = win.getByTestId('assignee-menu');
+  const row = picker.getByRole('option', { name: /Константин Константинопольский/ });
+  await expect(row).toHaveAccessibleDescription('увидит только эту задачу');
+  // Nothing of the name is cut (it may take a second line).
+  expect(await row.getByText('Константин Константинопольский').evaluate((e) => e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight)).toBe(true);
+  await row.getByTestId('outsider-mark').hover();
+  await expect(win.getByRole('tooltip')).toHaveText('увидит только эту задачу');
+  await checkpoint(shot, 'boards-people-picker-outsider', { axe: false, keepPointer: true });
+  await win.keyboard.press('Escape');
 });
 
 /**

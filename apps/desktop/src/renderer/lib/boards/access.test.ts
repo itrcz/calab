@@ -85,10 +85,9 @@ describe('pickerAccess / accessChoice (the assignee and approver pickers)', () =
   it('a member without VIEW_BOARD on a private board: «увидит только эту задачу»', () => {
     const a = pickerAccess(privateBoard, roles, member(WorkspaceRole.MEMBER));
     expect(a).toBe('card');
-    expect(accessChoice(a).caption).toBeTruthy();
-    expect(accessChoice(a).title).toBeTruthy();
+    expect(accessChoice(a).outsider).toBeTruthy();
   });
-  it('a restricted board opens by card too (ADR-0076): the same caption, nothing disabled', () => {
+  it('a restricted board opens by card too (ADR-0076): the same mark, nothing disabled', () => {
     const a = pickerAccess(closedBoard, roles, member(WorkspaceRole.MEMBER));
     expect(a).toBe('card');
     expect(accessChoice(a)).toEqual(accessChoice('card'));

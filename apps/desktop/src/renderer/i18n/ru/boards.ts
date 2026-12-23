@@ -170,7 +170,6 @@ export const ruBoards = {
   'boards.scopedChip': 'Только мои карточки',
   'boards.scopedHint': 'Вы видите только задачи, где вы исполнитель, согласующий или наблюдатель',
   'boards.cardOnly': 'увидит только эту задачу',
-  'boards.cardOnlyHint': 'Не видит эту доску: получит доступ только к этой задаче',
   'boards.settings': 'Настройки',
   'boards.access': 'Доступ',
   'boards.archiveBoard': 'Архивировать доску',

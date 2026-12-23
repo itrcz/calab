@@ -169,7 +169,6 @@ export const enBoards: DictShape<typeof ruBoards> = {
   'boards.scopedChip': 'My cards only',
   'boards.scopedHint': 'You only see tasks where you are an assignee, an approver or a watcher',
   'boards.cardOnly': 'will see only this task',
-  'boards.cardOnlyHint': 'Cannot see this board: will get access to this task only',
   'boards.settings': 'Settings',
   'boards.access': 'Access',
   'boards.archiveBoard': 'Archive board',

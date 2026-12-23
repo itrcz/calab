@@ -169,7 +169,6 @@ export const esBoards: DictShape<typeof ruBoards> = {
   'boards.scopedChip': 'Solo mis tarjetas',
   'boards.scopedHint': 'Solo ves las tareas en las que eres responsable, aprobador u observador',
   'boards.cardOnly': 'solo verá esta tarea',
-  'boards.cardOnlyHint': 'No ve este tablero: tendrá acceso solo a esta tarea',
   'boards.settings': 'Ajustes',
   'boards.access': 'Acceso',
   'boards.archiveBoard': 'Archivar tablero',
