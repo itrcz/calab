@@ -105,6 +105,7 @@ import {
   PairLoad,
   audibleSid,
   backToPair,
+  canPairWith,
   chooseAudio,
   dismissOverload,
   enlarge,
@@ -2791,7 +2792,7 @@ class VoiceEngine {
   setStage(stage: 'pip' | 'expanded' | 'popout'): void {
     const { roomId, compare } = useVoice.getState();
     // Two shares exist only on the expanded stage: leaving it with both on screen ends the
-    // comparison first (as «Завершить сравнение»); an enlarged share moves freely.
+    // comparison first (as «Вернуться к одному экрану»); an enlarged share moves freely.
     if (compare && compare.enlarged === null && stage !== 'expanded') this.applyPair(finishPair(compare));
     // The user's choice is remembered per room (the pop-out is a transient window, not a layout).
     if (roomId && stage !== 'popout') usePrefs.getState().setPrefs({ streamStage: { ...usePrefs.getState().streamStage, [roomId]: stage } });
@@ -2802,14 +2803,14 @@ class VoiceEngine {
   // ---------------------------------------------------------------- two shares side by side (CBF-339)
 
   /**
-   * «Сравнить рядом» on another share's thumbnail: the share open large first, the chosen one
+   * «Показать два экрана рядом» on another share's thumbnail, or the view switch: the share open large first, the chosen one
    * second. Only my view changes: rights, room limits and everybody else's layout are untouched.
    */
   compareWith(trackSid: string): void {
     const st = useVoice.getState();
     const current = st.streams.find((s) => s.trackSid === st.watching);
     const chosen = st.streams.find((s) => s.trackSid === trackSid);
-    if (st.compare || !current || !chosen || current === chosen) return;
+    if (st.compare || !current || !chosen || !canPairWith(chosen, current.trackSid)) return;
     this.applyPair({ pair: startPair(pairShare(current), pairShare(chosen), st.streamAudioHeld !== current.trackSid), end: null });
   }
 
@@ -2834,7 +2835,7 @@ class VoiceEngine {
     this.applyPair(backToPair(st.compare, st.streams.map(pairShare)));
   }
 
-  /** «Завершить сравнение» */
+  /** «Вернуться к одному экрану», the switch's «one screen» */
   compareFinish(): void {
     const { compare } = useVoice.getState();
     if (compare) this.applyPair(finishPair(compare));

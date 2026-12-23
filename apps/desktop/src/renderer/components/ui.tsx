@@ -580,6 +580,8 @@ export function Switch({ checked, onChange, label, hint, disabled }: { checked: 
  * `fill`: the track takes the width of its row and the segments share it (a form field,
  * e.g. the payer type). Without it the track hugs its segments; inside a stretching flex column
  * the host must not stretch it (`self-start`), or the segments bunch at the start of a wide track.
+ * An option with `icon` shows the icon alone; its label is the accessible name and the tooltip.
+ * `popup`: choosing it opens a menu first.
  */
 export function Segmented<T extends string>({
   value,
@@ -590,7 +592,7 @@ export function Segmented<T extends string>({
   testId,
 }: {
   value: T;
-  options: Array<{ value: T; label: string }>;
+  options: Array<{ value: T; label: string; icon?: ReactNode; popup?: boolean }>;
   onChange: (v: T) => void;
   label: string;
   fill?: boolean;
@@ -604,30 +606,43 @@ export function Segmented<T extends string>({
       data-testid={testId}
       className={cx('rounded-[var(--radius-control)] bg-hover p-0.5', bar && 'h-(--control-h-bar)', fill ? 'flex w-full' : 'inline-flex')}
     >
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          onClick={() => {
-            if (value !== o.value) haptics.select();
-            onChange(o.value);
-          }}
-          className={cx(
-            // nowrap: «Push-to-talk» must never break at its hyphen. Selected = a raised, lighter
-            // segment (macOS), in dark too — not a darker «pressed» one. Focus ring at offset 0: it
-            // fills the track's 2 px padding instead of spilling onto the neighbours.
-            bar ? 'h-full' : 'h-6',
-            'whitespace-nowrap rounded-full px-3 mobile:tap-h mobile:px-2.5 text-control font-medium transition-colors duration-[var(--motion-fast)] focus-visible:outline-offset-0',
-            // Each segment grows from its label's width: a long «Частное лицо» next to «ИП» still fits on a phone.
-            fill && 'min-w-0 flex-auto truncate',
-            value === o.value ? 'bg-[var(--color-segment-on)] text-fg shadow-[var(--shadow-segment)]' : 'text-fg hover:bg-[var(--color-fill)]',
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
+      {options.map((o) => {
+        const segment = (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            aria-label={o.icon ? o.label : undefined}
+            aria-haspopup={o.popup ? 'menu' : undefined}
+            data-value={o.value}
+            onClick={() => {
+              if (value !== o.value) haptics.select();
+              onChange(o.value);
+            }}
+            className={cx(
+              // nowrap: «Push-to-talk» must never break at its hyphen. Selected = a raised, lighter
+              // segment (macOS), in dark too — not a darker «pressed» one. Focus ring at offset 0: it
+              // fills the track's 2 px padding instead of spilling onto the neighbours.
+              bar ? 'h-full' : 'h-6',
+              'whitespace-nowrap rounded-full mobile:tap-h mobile:px-2.5 text-control font-medium transition-colors duration-[var(--motion-fast)] focus-visible:outline-offset-0',
+              o.icon ? 'grid place-items-center px-2' : 'px-3',
+              // Each segment grows from its label's width: a long «Частное лицо» next to «ИП» still fits on a phone.
+              fill && 'min-w-0 flex-auto truncate',
+              value === o.value ? 'bg-[var(--color-segment-on)] text-fg shadow-[var(--shadow-segment)]' : 'text-fg hover:bg-[var(--color-fill)]',
+            )}
+          >
+            {o.icon ?? o.label}
+          </button>
+        );
+        return o.icon ? (
+          <Tip key={o.value} label={o.label}>
+            {segment}
+          </Tip>
+        ) : (
+          segment
+        );
+      })}
     </div>
   );
 }

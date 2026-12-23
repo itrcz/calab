@@ -6,6 +6,7 @@ import {
   audibleSid,
   audioOptions,
   backToPair,
+  canPairWith,
   chooseAudio,
   dismissOverload,
   enlarge,
@@ -18,12 +19,15 @@ import {
   primarySid,
   reconcile,
   retrySlot,
+  secondShares,
   selectShare,
   setOverload,
+  shareView,
   slotFailed,
   slotLoaded,
   startPair,
   swapPair,
+  viewSwitchShown,
   visibleSids,
   watchDiff,
   watchedSids,
@@ -205,6 +209,45 @@ describe('order and selection', () => {
     expect(ended(finishPair(pair)).watching).toBe('A');
     expect(ended(finishPair(enlarge(pair, 'b'))).watching).toBe('B');
     expect(ended(keepOne(pair, 'b'))).toMatchObject({ watching: 'B', reason: 'kept' });
+  });
+});
+
+describe('the view switch (CBF-344)', () => {
+  const mine = { trackSid: 'ME', local: true };
+  const [a, b] = [{ trackSid: 'A' }, { trackSid: 'B' }];
+
+  it('is shown whenever a pair is possible, with my own share too; a kept pair always has it', () => {
+    expect(viewSwitchShown([a], 'A', null)).toBe(false);
+    expect(viewSwitchShown([mine], 'ME', null)).toBe(false);
+    expect(viewSwitchShown([mine, a], 'A', null)).toBe(true);
+    expect(viewSwitchShown([mine, a], 'ME', null)).toBe(true);
+    expect(viewSwitchShown([a, b], 'A', null)).toBe(true);
+    expect(viewSwitchShown([mine, a], '', startPair(MINE, A, true))).toBe(true);
+  });
+
+  it('the second one: every share but the current one, mine included', () => {
+    expect(secondShares([a, b], 'A')).toEqual([b]);
+    expect(secondShares([mine, a], 'A')).toEqual([mine]);
+    expect(secondShares([mine, a, b], 'A')).toEqual([mine, b]);
+    expect(secondShares([mine, a, b], 'ME')).toEqual([a, b]);
+    expect(canPairWith(a, 'A')).toBe(false);
+  });
+
+  it('an enlarged share is the «one screen» view of a kept pair', () => {
+    const pair = loaded(startPair(A, B, true));
+    expect(shareView(null)).toBe('single');
+    expect(shareView(pair)).toBe('pair');
+    expect(shareView(enlarge(pair, 'b'))).toBe('single');
+    expect(shareView(going(backToPair(enlarge(pair, 'b'), [A, B])))).toBe('pair');
+  });
+
+  it('leaving: the last enlarged share, else the one open before the pair, whatever the order', () => {
+    const pair = loaded(startPair(A, B, true));
+    expect(ended(finishPair(swapPair(pair))).watching).toBe('A');
+    const again = going(backToPair(enlarge(pair, 'b'), [A, B]));
+    expect(ended(finishPair(again)).watching).toBe('B');
+    const last = going(backToPair(enlarge(again, 'a'), [A, B]));
+    expect(ended(finishPair(swapPair(last))).watching).toBe('A');
   });
 });
 

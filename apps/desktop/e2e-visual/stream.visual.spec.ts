@@ -29,7 +29,8 @@ import { FRAME_VISUAL_BOUNDS, type FrameOverlayStatus } from '../src/shared/scre
  *
  * Two shares side by side (CBF-339): -g "stream-compare" — Вера and Борис both share, I compare:
  * `stream-compare-menu` (the thumbnail's menu, opened from the keyboard), `stream-compare-pair`
- * (dark and light), `stream-compare-stacked` (a tall window: one under the other),
+ * (dark and light), `stream-view-switch-single` and `stream-view-switch-pair` (CBF-344: the switch in
+ * the corner under the stage, the second with its tooltip), `stream-compare-stacked` (a tall window: one under the other),
  * `stream-compare-audio-menu`, `stream-compare-enlarged` («К паре»), `stream-compare-failed`
  * («Повторить», through `window.__calabaPairFault`). The same test reads the `calaba.watch`
  * messages both presenters got: one view each, nothing on a swap.
@@ -476,7 +477,8 @@ test('stream-compare', async ({ open, win, shot, env }) => {
     if ((await stage.count()) === 0) await pip.getByRole('button', { name: 'Развернуть' }).first().click();
     await expect(stage).toBeVisible();
     await expect.poll(() => stage.locator('video').first().evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 30_000 }).toBeGreaterThan(0);
-    // One share: no strip, so no «Сравнить рядом» anywhere.
+    // One share: no strip, so no «Показать два экрана рядом» anywhere and no view switch.
+    await expect(win.getByTestId('share-view')).toHaveCount(0);
     await expect(win.getByTestId('stream-preview-menu')).toHaveCount(0);
     boris = await startPublisher({ userId: IDS.users.boris, name: 'Борис Петров', roomId: IDS.rooms.meeting, data: true });
     const strip = win.getByTestId('stream-strip');
@@ -487,12 +489,24 @@ test('stream-compare', async ({ open, win, shot, env }) => {
     await expect.poll(() => watchesOf(vera), { timeout: 15_000 }).toEqual([{ sid: veraSid, on: true }]);
     expect(await watchesOf(boris)).toEqual([]);
 
+    // Two shares, one large: the switch is in the corner under the stage, «one screen» active.
+    const oneScreen = win.getByTestId('share-view').getByRole('radio', { name: 'Показать 1 выбранный экран' });
+    const sideBySide = win.getByTestId('share-view').getByRole('radio', { name: 'Показать все экраны рядом' });
+    await expect(oneScreen).toHaveAttribute('aria-checked', 'true');
+    await expect(sideBySide).toHaveAttribute('aria-checked', 'false');
+    const cornerGap = async (): Promise<number> => {
+      const [s, sw] = [await stage.boundingBox(), await win.getByTestId('share-view').boundingBox()];
+      return (s?.x ?? 0) + (s?.width ?? 0) - (sw?.x ?? 0) - (sw?.width ?? 0);
+    };
+    expect(await cornerGap()).toBeCloseTo(12, 0);
+    await checkpoint(shot, 'stream-view-switch-single');
+
     // The menu is on the other share's thumbnail only, and opens from the keyboard.
     await expect(strip.getByTestId('stream-preview-menu')).toHaveCount(1);
     const borisTile = strip.getByTestId('stream-preview').filter({ has: win.getByRole('button', { name: 'Стрим: Борис Петров' }) });
     await borisTile.getByTestId('stream-preview-menu').focus();
     await win.keyboard.press('Enter');
-    const command = win.getByRole('menuitem', { name: 'Сравнить рядом' });
+    const command = win.getByRole('menuitem', { name: 'Показать два экрана рядом' });
     await expect(command).toBeVisible();
     await checkpoint(shot, 'stream-compare-menu');
     await command.press('Enter');
@@ -573,16 +587,35 @@ test('stream-compare', async ({ open, win, shot, env }) => {
     expect(await watchesOf(vera)).toHaveLength(3);
     expect(await watchesOf(boris)).toHaveLength(1);
 
-    // «Завершить сравнение»: the last enlarged one (Борис) stays large.
+    // «Вернуться к одному экрану»: the last enlarged one (Борис) stays large.
+    await expect(win.getByTestId('compare-finish')).toHaveText('Вернуться к одному экрану');
     await win.getByTestId('compare-finish').click();
     await expect(pair).toHaveCount(0);
     await expect(stage).toHaveAttribute('aria-label', 'Стрим: Борис Петров');
     await expect(strip.getByTestId('stream-preview')).toHaveCount(2);
 
+    // The switch: with two shares one press opens both, the large one (Борис) first; «one screen»
+    // leaves the pair — nothing was enlarged, so Борис, the one open before it, is large again.
+    await sideBySide.click();
+    await expect(pair).toBeVisible();
+    await expect(tileA).toHaveAttribute('data-sid', borisSid);
+    await expect(tileB).toHaveAttribute('data-status', 'ok');
+    await expect(sideBySide).toHaveAttribute('aria-checked', 'true');
+    expect(await cornerGap()).toBeCloseTo(12, 0);
+    // The switch was replaced under the pointer: leave and come back for its tooltip.
+    await win.mouse.move(10, 10);
+    await sideBySide.hover();
+    await expect(win.getByRole('tooltip')).toContainText('Показать все экраны рядом');
+    await checkpoint(shot, 'stream-view-switch-pair');
+    await oneScreen.click();
+    await expect(pair).toHaveCount(0);
+    await expect(stage).toHaveAttribute('aria-label', 'Стрим: Борис Петров');
+    await expect(oneScreen).toHaveAttribute('aria-checked', 'true');
+
     // The second video does not load: the first stays, «Повторить» is offered (the right click opens the same menu).
     await setFault(true);
     await strip.getByTestId('stream-preview').filter({ has: win.getByRole('button', { name: 'Стрим: Вера Ким' }) }).click({ button: 'right' });
-    await win.getByRole('menuitem', { name: 'Сравнить рядом' }).click();
+    await win.getByRole('menuitem', { name: 'Показать два экрана рядом' }).click();
     await expect(tileB).toHaveAttribute('data-status', 'failed');
     await expect(tileA).toHaveAttribute('data-status', 'ok');
     const failed = win.getByTestId('compare-failed');
