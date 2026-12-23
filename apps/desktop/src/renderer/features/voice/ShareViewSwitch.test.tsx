@@ -93,6 +93,43 @@ describe('ShareViewSwitch', () => {
     expect(voice.compareWith).not.toHaveBeenCalled();
   });
 
+  it('a choice cut short by a share that ended does not open by itself when another one starts', () => {
+    render(['A', 'B', 'C']);
+    click(segment('pair'));
+    expect(items()).toHaveLength(2);
+    render(['A', 'B']);
+    expect(items()).toHaveLength(0);
+    render(['A', 'B', 'D']);
+    expect(items()).toHaveLength(0);
+  });
+
+  it('after a keyboard change the next switch takes the focus, but only the one that replaces it', async () => {
+    const remount = (): void => {
+      act(() => root.render(null));
+      render(['A', 'B']);
+    };
+    // jsdom has no keyboard modality: every focused element counts as focused from the keyboard.
+    const matches = vi.spyOn(HTMLElement.prototype, 'matches').mockReturnValue(true);
+    try {
+      render(['A', 'B'], pair);
+      segment('single').focus();
+      click(segment('single'));
+      remount();
+      expect(document.activeElement).toBe(segment('single'));
+
+      // No switch follows (my share and one more were the pair): a later one leaves the focus alone.
+      render(['A', 'B'], pair);
+      segment('single').focus();
+      click(segment('single'));
+      act(() => root.render(null));
+      await new Promise((r) => setTimeout(r, 5));
+      render(['A', 'B']);
+      expect(document.activeElement).toBe(document.body);
+    } finally {
+      matches.mockRestore();
+    }
+  });
+
   it('arrows move the focus and change nothing', () => {
     render(['A', 'B']);
     act(() => segment('single').focus());

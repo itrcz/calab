@@ -22,12 +22,15 @@ function OneLargeIcon(): ReactNode {
 
 /**
  * Changing the view replaces the whole stage, this switch included: when the keyboard did it, the
- * new switch takes the focus back. Set right before the change, consumed by the next mount.
+ * new switch takes the focus back. Set right before the change, consumed by the mount it causes
+ * (the store renders synchronously). Dropped after that: when no switch follows (my share was in
+ * the pair), one that appears minutes later must not pull the focus out of the composer.
  */
 let refocus = false;
 
 function noteKeyboardFocus(): void {
   refocus = document.activeElement?.matches(':focus-visible') ?? false;
+  if (refocus) window.setTimeout(() => (refocus = false), 0);
 }
 
 /** ←/→ (↑/↓) move the focus between the segments; Enter / Space choose, so passing by changes nothing. */
@@ -62,6 +65,8 @@ export const ShareViewSwitch = memo(function ShareViewSwitch({
   const view = shareView(compare);
   const seconds = compare ? [] : secondShares(streams, currentSid);
   const only = seconds.length === 1 ? seconds[0] : undefined;
+  // Nothing left to choose from (a share ended): the menu must not reopen by itself with the next one.
+  if (choosing && seconds.length < 2) setChoosing(false);
 
   useEffect(() => {
     if (!refocus) return;
