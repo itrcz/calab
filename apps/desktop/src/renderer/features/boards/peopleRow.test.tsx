@@ -48,10 +48,14 @@ describe('people picker row', () => {
     const description = document.getElementById(outsider?.getAttribute('aria-describedby') ?? '');
     expect(description?.textContent).toBe(hint);
     expect(description?.hidden).toBe(true);
-    // The hint is nowhere on screen: the only copy is the hidden description.
-    const shown = outsider?.cloneNode(true) as HTMLElement;
-    shown.querySelectorAll('[hidden]').forEach((e) => e.remove());
-    expect(shown.textContent).toBe(NAME);
+    // The accessible name is the person's name alone; the visible copy of the hint is phone-only.
+    const named = outsider?.cloneNode(true) as HTMLElement;
+    named.querySelectorAll('[hidden], [aria-hidden=true]').forEach((e) => e.remove());
+    expect(named.textContent).toBe(NAME);
+    const line = [...(outsider?.querySelectorAll('span[aria-hidden=true]') ?? [])].find((e) => e.textContent === hint);
+    expect(line?.classList.contains('hidden')).toBe(true);
+    expect(line?.classList.contains('mobile:block')).toBe(true);
+    expect(outsider?.querySelector('[data-testid=outsider-mark]')?.classList.contains('mobile:hidden')).toBe(true);
     // Never cut to one line: a long name takes a second one.
     const name = [...(outsider?.querySelectorAll('span') ?? [])].find((e) => e.textContent === NAME && !e.children.length);
     expect(name?.className).not.toContain('truncate');

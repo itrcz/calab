@@ -171,9 +171,15 @@ export function ChoiceMenu({
                   <span className={wrap || c.person ? 'line-clamp-2 break-words' : 'truncate'}>{c.label}</span>
                   {wrap && c.caption ? <span className={cx('truncate text-caption', active ? 'opacity-75' : 'text-muted')}>{c.caption}</span> : null}
                   {c.hint || c.matchedBy ? <span className={cx('truncate text-caption', active ? 'opacity-75' : 'text-muted')}>{c.hint || c.matchedBy}</span> : null}
+                  {/* Touch has no tooltip: the phone says it in words under the name (the row's description already reads it). */}
+                  {c.outsider ? (
+                    <span aria-hidden className={cx('hidden truncate text-caption mobile:block', active ? 'opacity-75' : 'text-muted')}>
+                      {c.outsider}
+                    </span>
+                  ) : null}
                 </span>
                 {c.caption && !wrap ? <span className={cx('shrink-0 text-caption', active ? 'opacity-75' : 'text-muted')}>{c.caption}</span> : null}
-                {c.outsider ? <OutsiderMark label={c.outsider} className={active ? 'opacity-75' : 'text-muted'} /> : null}
+                {c.outsider ? <OutsiderMark label={c.outsider} className={cx('mobile:hidden', active ? 'opacity-75' : 'text-muted')} /> : null}
                 {c.note ? <span className={cx('shrink-0 text-caption tabular-nums', active ? 'opacity-75' : 'text-muted')}>{c.note}</span> : null}
                 {c.checked ? <Check className="size-3.5 shrink-0" aria-label={t('boards.selected')} /> : <span className="size-3.5 shrink-0" />}
                 {digits ? (
