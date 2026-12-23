@@ -171,17 +171,19 @@ export function hasOddH264Layer(layers: ReadonlyArray<{ codec: string; width: nu
  * counts as even only when both agree (fraction < 0.5 and an even floor). Fixing the layer's scale
  * instead of re-cropping the capture: a new `exact` constraint on a window capture makes
  * ScreenCaptureKit refit the content and shrink the frame again (seen: 1770 → 1594 → 1464 wide).
+ * `noLarger`: `layerShort` is a limit (a preset's box), not a wish — only sizes up to it are taken
+ * (within 16 % below: the same number of candidates).
  */
-export function evenLayerScale(width: number, height: number, layerShort: number): number | null {
+export function evenLayerScale(width: number, height: number, layerShort: number, noLarger = false): number | null {
   const short = Math.min(width, height);
   if (!(width > 0 && height > 0 && layerShort > 0) || short <= layerShort) return null;
   const even = (v: number): boolean => {
     const f = Math.floor(v);
     return f > 0 && f % 2 === 0 && v - f < 0.5;
   };
-  const target = Math.round(layerShort / 2) * 2;
-  for (let d = 0; d <= layerShort * 0.08; d += 2) {
-    for (const t of d === 0 ? [target] : [target - d, target + d]) {
+  const target = (noLarger ? Math.floor(layerShort / 2) : Math.round(layerShort / 2)) * 2;
+  for (let d = 0; d <= layerShort * (noLarger ? 0.16 : 0.08); d += 2) {
+    for (const t of d === 0 ? [target] : noLarger ? [target - d] : [target - d, target + d]) {
       if (t <= 0 || t >= short) continue;
       const scale = short / t;
       if (even(width / scale) && even(height / scale)) return scale;

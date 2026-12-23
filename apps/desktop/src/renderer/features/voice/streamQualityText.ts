@@ -45,6 +45,7 @@ export function modeWords(mode: ShareMode): string {
 
 function actualWords(a: ActualParams): string {
   const parts: string[] = [];
+  if (a.frame) parts.push(`${a.frame.width}×${a.frame.height}`);
   if (a.captureFps !== null) parts.push(t('sq.mode.actualCapture', { fps: fpsUpTo(a.captureFps) }));
   if (a.maxFramerate !== null && a.maxBitrate !== null) parts.push(t('sq.mode.actualEncoder', { fps: fpsUpTo(a.maxFramerate), rate: t('sq.upTo', { v: rateWords(a.maxBitrate / 1000) }) }));
   return parts.join(' · ') || '—';
@@ -239,7 +240,7 @@ export function qualityReport(r: ReportInput): string {
   if (m) {
     const a = m.actual;
     lines.push(
-      `mode ${modeCode(m.current)} · started ${modeCode(m.original)}${m.pending ? ` · applying ${modeCode(m.pending)}` : ''}${m.error ? ` · ${m.error}` : ''}${a ? ` · actual capture=${n(a.captureFps)} fps enc=${n(a.maxFramerate)} fps/${n(a.maxBitrate === null ? null : a.maxBitrate / 1000)} kbps` : ''}${m.supported ? '' : ' · unsupported'}`,
+      `mode ${modeCode(m.current)} · started ${modeCode(m.original)}${m.pending ? ` · applying ${modeCode(m.pending)}` : ''}${m.error ? ` · ${m.error}` : ''}${a ? ` · actual capture=${n(a.captureFps)} fps enc=${n(a.maxFramerate)} fps/${n(a.maxBitrate === null ? null : a.maxBitrate / 1000)} kbps${a.frame ? ` ${a.frame.width}x${a.frame.height}` : ''}` : ''}${m.supported ? '' : ' · unsupported'}`,
     );
   }
   if (r.viewers !== null) lines.push(`viewers ${r.viewers}`);

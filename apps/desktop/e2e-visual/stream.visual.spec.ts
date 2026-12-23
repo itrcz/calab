@@ -400,7 +400,7 @@ test('stream-annotate-presenter', async ({ open, win, shot }) => {
     await fault('undo-fails');
     await action.click();
     await expect(action).toHaveText('Повторить');
-    await expect(mode.getByTestId('stream-quality-mode-error')).toContainText('Режим сменился не полностью. Показ продолжается. Сейчас:');
+    await expect(mode.getByTestId('stream-quality-mode-error')).toContainText(/Режим сменился не полностью\. Показ продолжается\. Сейчас: \d+×\d+ · /);
     await checkpoint(shot, 'stream-quality-mode-retry', live);
     await fault(undefined);
     await action.click();

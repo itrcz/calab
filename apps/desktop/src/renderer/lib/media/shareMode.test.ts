@@ -13,6 +13,7 @@ import {
   shareLimits,
   topLayerScale,
   type CaptureTrack,
+  type SentLayer,
   type ShareEncodingContext,
   type ShareLimits,
   type ShareMode,
@@ -40,18 +41,23 @@ function fakeTrack(width: number, height: number, fps: number) {
   const t = {
     /** The frame size now: a shared window that was resized changes it. */
     size: { width, height },
+    /** Chromium restarts a tab capture on a new frame rate: the settings name this size until `settle()`. */
+    transient: null as { width: number; height: number } | null,
+    restarting: false,
+    settle: () => void (t.restarting = false),
     calls: [] as MediaTrackConstraints[],
     /** Return true to reject this call. */
     refuse: (_c: MediaTrackConstraints, _n: number): boolean => false,
     gate: null as Promise<void> | null,
     getConstraints: () => structuredClone(constraints),
-    getSettings: () => ({ ...t.size, frameRate: (constraints.frameRate as ConstrainDoubleRange).max }) as MediaTrackSettings,
+    getSettings: () => ({ ...(t.restarting && t.transient ? t.transient : t.size), frameRate: (constraints.frameRate as ConstrainDoubleRange).max }) as MediaTrackSettings,
     applyConstraints: async (c: MediaTrackConstraints = {}) => {
       t.calls.push(structuredClone(c));
       const n = t.calls.length;
       await (t.gate ?? tick());
       if (t.refuse(c, n)) throw new Error('OverconstrainedError');
       constraints = structuredClone(c);
+      t.restarting = t.transient !== null;
     },
   };
   return t;
@@ -107,6 +113,8 @@ function setup(start: ShareMode, ctx: ShareEncodingContext = H264, size = { widt
   const env = {
     track,
     sender: fakeSender(start, ctx),
+    /** Backup-codec senders. */
+    backups: [] as ReturnType<typeof fakeSender>[],
     lock: mutex(),
     limits: NO_LIMITS,
     states: [] as ShareModeState[],
@@ -116,7 +124,7 @@ function setup(start: ShareMode, ctx: ShareEncodingContext = H264, size = { widt
   const ctl = new ShareModeController(
     {
       track,
-      sender: () => env.sender,
+      senders: () => [env.sender, ...env.backups],
       lock: env.lock,
       ctx,
       limits: () => env.limits,
@@ -159,7 +167,9 @@ describe('target parameters come from screenPublishOptions', () => {
       expect(Math.floor(side) % 2).toBe(0);
       expect(side - Math.floor(side)).toBeLessThan(0.5);
     }
-    expect(1076 / s).toBeLessThanOrEqual(720 * 1.08);
+    // «До 720p» is a limit: the even size is looked for below it only.
+    expect(1076 / s).toBeLessThanOrEqual(720);
+    expect(1656 / s).toBeLessThanOrEqual(1280);
   });
 });
 
@@ -283,7 +293,7 @@ describe('ShareModeController', () => {
       current: H1080,
       pending: null,
       error: 'diverged',
-      actual: { captureFps: 5, maxFramerate: 15, maxBitrate: 2_800_000 },
+      actual: { captureFps: 5, maxFramerate: 15, maxBitrate: 2_800_000, frame: { width: 1920, height: 1080 } },
     });
     expect(env.failures).toEqual([false]);
     // No other action while it is like this; the retry repeats the switch that was asked for.
@@ -407,22 +417,23 @@ describe('ShareModeController', () => {
 
   it('the shared window was resized in «Экономия»: the full layer is refitted to the preset, by the encoder only', async () => {
     const { ctl, env, sender, track } = setup(H1080, AV1);
-    expect(await ctl.refit()).toBe(false); // the starting mode at the starting size: nothing to do
+    expect(await ctl.check()).toBe(false); // the starting mode at the starting size: nothing to do
     await ctl.economy();
     expect(top(sender).scaleResolutionDownBy).toBe(1.5);
+    expect(await ctl.check()).toBe(false); // the first tick after the switch: all as it should be
     const calls = track.calls.length;
     const states = env.states.length;
     // Shrunk to 1280×720: at the old scale the layer would be 853×480.
     track.size = { width: 1280, height: 720 };
     sender.applied = sender.applied.map((e) => (e.rid === 'h' ? { ...e, active: false } : e));
-    expect(await ctl.refit()).toBe(true);
+    expect(await ctl.check()).toBe(true);
     expect(top(sender)).toMatchObject({ active: false, scaleResolutionDownBy: 1, maxBitrate: 400_000, maxFramerate: 5 });
     // Grown to 2560×1440: «до 720p» still holds.
     track.size = { width: 2560, height: 1440 };
-    expect(await ctl.refit()).toBe(true);
+    expect(await ctl.check()).toBe(true);
     expect(top(sender).scaleResolutionDownBy).toBe(2);
     expect(thumb(sender).scaleResolutionDownBy).toBe(3);
-    expect(await ctl.refit()).toBe(false);
+    expect(await ctl.check()).toBe(false);
     expect(track.calls.length).toBe(calls); // the capture is not touched
     expect(env.states.length).toBe(states); // and the panel sees nothing
     expect(ctl.state).toMatchObject({ current: ECONOMY, pending: null, error: null });
@@ -431,15 +442,16 @@ describe('ShareModeController', () => {
   it('a refit waiting behind a switch does not put the old mode’s scale back; none after the stream stopped', async () => {
     const { ctl, sender, track } = setup(H1080, AV1);
     await ctl.economy();
+    await ctl.check();
     track.size = { width: 2560, height: 1440 };
     const back = ctl.restore();
-    expect(await ctl.refit()).toBe(false); // a switch runs: it computes the scale itself
+    expect(await ctl.check()).toBe(false); // a switch runs: it computes the scale itself
     await back;
     expect(top(sender).scaleResolutionDownBy).toBeCloseTo(2560 / 1920); // 1080p's own scale at this size, not «Экономия»'s 2
     await ctl.economy();
     track.size = { width: 1920, height: 1080 };
     ctl.dispose();
-    expect(await ctl.refit()).toBe(false);
+    expect(await ctl.check()).toBe(false);
     expect(top(sender).scaleResolutionDownBy).toBe(2);
   });
 
@@ -466,12 +478,140 @@ describe('ShareModeController', () => {
     const sender = fakeSender(H1080, H264);
     const states: ShareModeState[] = [];
     const ctl = new ShareModeController(
-      { track: { getSettings: () => ({}) } as unknown as CaptureTrack, sender: () => sender, lock: null, ctx: H264, limits: () => NO_LIMITS, onChange: (s) => states.push(s) },
+      { track: { getSettings: () => ({}) } as unknown as CaptureTrack, senders: () => [sender], lock: null, ctx: H264, limits: () => NO_LIMITS, onChange: (s) => states.push(s) },
       H1080,
     );
     expect(ctl.state.supported).toBe(false);
     expect(await ctl.economy()).toBe(false);
     expect(states).toEqual([]);
+    expect(sender.writes).toBe(0);
+  });
+});
+
+/**
+ * The reopened CBF-338: AV1, a tab capture of 1860×1080, «Экономия» went out at 1488×864 in 4 of 9
+ * switches — the scale (1.25) was computed from the size a restarting capture reports.
+ */
+describe('«Экономия» fits 1280×720 whatever the capture and livekit do', () => {
+  const TAB = { width: 1860, height: 1080 };
+  const layer = (width: number, height: number, over: Partial<SentLayer> = {}): SentLayer[] => [
+    { rid: 'h', width, height, fps: 5, active: true, ...over },
+    { rid: 'q', width: 620, height: 360, fps: 5, active: true },
+  ];
+
+  it('the capture reports a transient size right after the frame rate changed: ten cycles, always 1.5 and back to 1', async () => {
+    const { ctl, track, sender } = setup(H1080, AV1, TAB);
+    for (let i = 0; i < 10; i++) {
+      // 1550×900 — the tab's own size (900 / 720 = 1.25, the report); 1920×1080 — the constraints' maximum (measured).
+      track.transient = i % 2 ? { width: 1920, height: 1080 } : { width: 1550, height: 900 };
+      expect(await ctl.economy()).toBe(true);
+      expect(top(sender)).toMatchObject({ scaleResolutionDownBy: 1.5, maxBitrate: 400_000, maxFramerate: 5 });
+      if (i % 3 === 0) track.settle(); // else the next press comes before the capture settled
+      expect(await ctl.restore()).toBe(true);
+      expect(top(sender)).toMatchObject({ scaleResolutionDownBy: 1, maxBitrate: 2_000_000, maxFramerate: 15 });
+      if (i % 3 === 1) track.settle();
+    }
+  });
+
+  it('a stats tick that falls into the restart does not take the transient size either', async () => {
+    const { ctl, track, sender } = setup(H1080, AV1, TAB);
+    track.transient = { width: 1550, height: 900 };
+    await ctl.economy();
+    expect(await ctl.check()).toBe(false);
+    track.settle();
+    expect(await ctl.check()).toBe(false);
+    expect(top(sender).scaleResolutionDownBy).toBe(1.5);
+    expect(sender.writes).toBe(1);
+  });
+
+  it('a real resize during the switch is followed at the second tick', async () => {
+    const { ctl, track, sender } = setup(H1080, AV1, TAB);
+    await ctl.economy();
+    track.size = { width: 1280, height: 720 };
+    expect(await ctl.check()).toBe(false);
+    expect(await ctl.check()).toBe(true);
+    expect(top(sender).scaleResolutionDownBy).toBe(1);
+  });
+
+  it('one encoding for all layers (SVC, no rid): it is the full layer', async () => {
+    const { ctl, track, sender } = setup(H1080, AV1, TAB);
+    sender.applied = [{ active: true, maxBitrate: 2_000_000, maxFramerate: 15 }];
+    track.transient = { width: 1550, height: 900 };
+    expect(await ctl.economy()).toBe(true);
+    expect(sender.applied).toEqual([{ active: true, scaleResolutionDownBy: 1.5, maxBitrate: 400_000, maxFramerate: 5 }]);
+    expect(await ctl.restore()).toBe(true);
+    expect(sender.applied).toEqual([{ active: true, scaleResolutionDownBy: 1, maxBitrate: 2_000_000, maxFramerate: 15 }]);
+  });
+
+  it('a backup codec’s sender follows the mode, also one that appears later; its refusal undoes both', async () => {
+    const { ctl, sender, env } = setup(H1080, AV1, TAB);
+    const backup = fakeSender(H1080, AV1);
+    env.backups.push(backup);
+    await ctl.economy();
+    expect(top(sender).scaleResolutionDownBy).toBe(1.5);
+    expect(top(backup)).toMatchObject({ scaleResolutionDownBy: 1.5, maxBitrate: 400_000, maxFramerate: 5 });
+    const late = fakeSender(H1080, AV1);
+    env.backups.push(late);
+    expect(await ctl.check()).toBe(true);
+    expect(top(late)).toMatchObject({ scaleResolutionDownBy: 1.5, maxBitrate: 400_000, maxFramerate: 5 });
+    late.fault = (n) => (n === 2 ? 'ignore' : null);
+    expect(await ctl.restore()).toBe(false);
+    expect(ctl.state).toMatchObject({ current: ECONOMY, error: 'failed' });
+    for (const s of [sender, backup, late]) expect(top(s)).toMatchObject({ scaleResolutionDownBy: 1.5, maxBitrate: 400_000 });
+  });
+
+  it('livekit rewrote the parameters after the switch: the next tick puts the mode back, `active` stays', async () => {
+    const { ctl, sender, env } = setup(H1080, AV1, TAB);
+    await ctl.economy();
+    const states = env.states.length;
+    sender.applied = sender.applied.map((e) => (e.rid === 'h' ? { ...e, active: false, scaleResolutionDownBy: 1, maxBitrate: 2_000_000, maxFramerate: 15 } : e));
+    expect(await ctl.check()).toBe(true);
+    expect(top(sender)).toEqual({ rid: 'h', active: false, scaleResolutionDownBy: 1.5, maxBitrate: 400_000, maxFramerate: 5 });
+    expect(env.states).toHaveLength(states);
+    // Firefox: a layer livekit parked at 10 bit/s is left to livekit.
+    sender.applied = sender.applied.map((e) => (e.rid === 'h' ? { ...e, active: false, scaleResolutionDownBy: 4, maxBitrate: 10 } : e));
+    expect(await ctl.check()).toBe(false);
+  });
+
+  it('the encoder keeps refusing the mode: «diverged» with what is set, and «Повторить» finishes it', async () => {
+    const { ctl, sender, env } = setup(H1080, AV1, TAB);
+    await ctl.economy();
+    sender.applied = sender.applied.map((e) => (e.rid === 'h' ? { ...e, scaleResolutionDownBy: 1.25 } : e));
+    sender.fault = () => 'ignore';
+    await ctl.check();
+    expect(ctl.state.error).toBeNull(); // one failure is retried quietly
+    await ctl.check();
+    expect(ctl.state).toMatchObject({ current: ECONOMY, error: 'diverged', actual: { maxFramerate: 5, maxBitrate: 400_000, frame: { width: 1488, height: 864 } } });
+    expect(env.failures).toEqual([false]);
+    // A retry that fails too is still not a success, nor «the previous mode is back».
+    expect(await ctl.retry()).toBe(false);
+    expect(ctl.state.error).toBe('diverged');
+    sender.fault = () => null;
+    expect(await ctl.retry()).toBe(true);
+    expect(ctl.state).toMatchObject({ current: ECONOMY, error: null, actual: null });
+    expect(top(sender).scaleResolutionDownBy).toBe(1.5);
+  });
+
+  it('the parameters are right but the frames sent stay above 720p: two ticks in a row → «diverged»', async () => {
+    const { ctl } = setup(H1080, AV1, TAB);
+    await ctl.economy();
+    // A static screen or a layer nobody watches still names its last size: not an evidence.
+    for (const over of [{ fps: 0 }, { fps: null }, { active: false }]) {
+      await ctl.check(layer(1860, 1080, over));
+      await ctl.check(layer(1860, 1080, over));
+    }
+    await ctl.check(layer(1488, 864));
+    await ctl.check(layer(1240, 720));
+    await ctl.check(layer(1488, 864));
+    expect(ctl.state.error).toBeNull();
+    await ctl.check(layer(1488, 864));
+    expect(ctl.state).toMatchObject({ current: ECONOMY, error: 'diverged', actual: { frame: { width: 1488, height: 864 } } });
+  });
+
+  it('a share whose mode was never switched is left as published', async () => {
+    const { ctl, sender } = setup(H1080, AV1, TAB);
+    sender.applied = sender.applied.map((e) => ({ ...e, maxBitrate: 1 }));
+    expect(await ctl.check(layer(1860, 1080))).toBe(false);
     expect(sender.writes).toBe(0);
   });
 });
