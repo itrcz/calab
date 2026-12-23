@@ -169,7 +169,6 @@ export const deBoards: DictShape<typeof ruBoards> = {
   'boards.scopedChip': 'Nur meine Karten',
   'boards.scopedHint': 'Sie sehen nur Aufgaben, bei denen Sie Beauftragter, Genehmiger oder Beobachter sind',
   'boards.cardOnly': 'wird nur diese Aufgabe sehen',
-  'boards.cardOnlyHint': 'Dieses Board kann nicht angezeigt werden: Erhält nur Zugriff auf diese Aufgabe',
   'boards.settings': 'Einstellungen',
   'boards.access': 'Zugang',
   'boards.archiveBoard': 'Archivtafel',

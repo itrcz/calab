@@ -169,7 +169,6 @@ export const zhBoards: DictShape<typeof ruBoards> = {
   'boards.scopedChip': '仅我的卡片',
   'boards.scopedHint': '你只能看到自己担任负责人、审批人或关注者的任务',
   'boards.cardOnly': '只能看到此任务',
-  'boards.cardOnlyHint': '无权查看此看板：仅可访问此任务',
   'boards.settings': '设置',
   'boards.access': '访问权限',
   'boards.archiveBoard': '归档看板',

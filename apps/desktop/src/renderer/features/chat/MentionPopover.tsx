@@ -1,7 +1,8 @@
 import { RoomType, type Role, type Room, type WorkspaceRole } from '@calaba/protocol';
-import { AtSign, EyeOff, Users } from 'lucide-react';
+import { AtSign, Users } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
+import { OutsiderMark } from '../../components/picker/OutsiderMark';
 import { cx } from '../../components/ui';
 import { plural, t } from '../../i18n';
 import { SPECIAL, roleOpenToMention, type MentionCandidate } from '../../lib/mentions';
@@ -169,6 +170,7 @@ export function MentionPopover({
                 id={`${id}-${key}`}
                 role="option"
                 aria-selected={active}
+                aria-describedby={o.kind === 'member' && o.outsider ? `${id}-${key}-desc` : undefined}
                 ref={active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
                 onMouseDown={(e) => {
                   e.preventDefault();
@@ -196,10 +198,12 @@ export function MentionPopover({
                     {/* The nickname (ADR-0077): found by it, the name is what gets inserted. */}
                     {o.c.nick ? <span className={cx('min-w-0 truncate', active ? 'text-accent-fg' : 'text-muted')}>@{o.c.nick}</span> : null}
                     {o.outsider ? (
-                      <span className={cx('ml-auto flex min-w-0 max-w-[58%] shrink items-center gap-1 text-micro', active ? 'text-accent-fg' : 'text-muted')}>
-                        <EyeOff className="size-3 shrink-0" aria-hidden />
-                        <span className="truncate">{t('chat.mentionOutsider')}</span>
-                      </span>
+                      <>
+                        <OutsiderMark label={t('chat.mentionOutsider')} className={cx('ml-auto', active ? 'text-accent-fg' : 'text-muted')} />
+                        <span id={`${id}-${key}-desc`} hidden>
+                          {t('chat.mentionOutsider')}
+                        </span>
+                      </>
                     ) : o.guest ? (
                       <span className={cx('ml-auto shrink-0 text-micro', active ? 'text-accent-fg' : 'text-muted')}>{t('chat.mentionGuest')}</span>
                     ) : null}

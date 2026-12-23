@@ -28,6 +28,8 @@ export interface PickerPanelProps<T extends PickerItem> {
   /** Row content (avatar, name, marks…); `active` = keyboard / pointer highlight on the accent fill. */
   renderItem: (item: T, active: boolean) => ReactNode;
   onSelect: (item: T) => void;
+  /** Accessible description of a row (what a mark in it says); the name stays the row's content. */
+  describe?: (item: T) => string | undefined;
   /** Esc in the field (the popover / dialog closes on its own; an inline host may need it). */
   onEscape?: () => void;
   /** Field placeholder and accessible name, e.g. «Имя, ник или email». */
@@ -80,6 +82,7 @@ export function PickerPanel<T extends PickerItem>({
   groups,
   renderItem,
   onSelect,
+  describe,
   onEscape,
   placeholder,
   label,
@@ -209,6 +212,8 @@ export function PickerPanel<T extends PickerItem>({
     }
     const on = row.nav >= 0 && row.nav === active;
     const disabled = row.nav < 0;
+    const description = describe?.(row.item);
+    const descId = description ? `${optionId(row.key)}-desc` : undefined;
     return (
       <div
         id={optionId(row.key)}
@@ -217,6 +222,7 @@ export function PickerPanel<T extends PickerItem>({
         data-testid="picker-option"
         aria-selected={on}
         aria-disabled={disabled || undefined}
+        aria-describedby={descId}
         onMouseMove={() => !disabled && !on && setAct({ q: query, i: row.nav })}
         // Keep the focus in the field (the listbox is not a tab stop).
         onMouseDown={(e) => e.preventDefault()}
@@ -228,6 +234,12 @@ export function PickerPanel<T extends PickerItem>({
         style={{ minHeight: rowPx }}
       >
         {renderItem(row.item, on)}
+        {descId ? (
+          // `hidden`: read as the description, never as a part of the name.
+          <span id={descId} hidden>
+            {description}
+          </span>
+        ) : null}
       </div>
     );
   };

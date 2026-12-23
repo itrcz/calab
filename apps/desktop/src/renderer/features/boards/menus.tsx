@@ -4,6 +4,7 @@ import { Check, CircleSlash, Diamond, Plus, Send, UserRound } from 'lucide-react
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Avatar } from '../../components/Avatar';
+import { OutsiderMark } from '../../components/picker/OutsiderMark';
 import { PickerPanel } from '../../components/picker/Picker';
 import type { PickerGroup, PickerItem } from '../../components/picker/pickerModel';
 import { cx } from '../../components/ui';
@@ -45,8 +46,12 @@ export interface Choice extends PickerItem {
   checked?: boolean;
   /** Muted text before the check (counts). */
   note?: string;
-  /** Secondary caption after the name («увидит только эту карточку», ADR-0059); `title` is its tooltip. */
+  /** Short caption after the name («вы»; in a `wrap` menu — under it). */
   caption?: string;
+  /** A person who does not see the board (ADR-0076 §7): the mark's tooltip and the row's description. */
+  outsider?: string;
+  /** A person row (CBF-346): the name is never cut — a long one takes a second line. */
+  person?: boolean;
   /** Explanation under the name (why the item is unavailable). */
   hint?: string;
   title?: string;
@@ -70,6 +75,8 @@ function useOpen(p: MenuShell): [boolean, (v: boolean) => void] {
   };
   return [open, set];
 }
+
+const describeChoice = (c: Choice): string | undefined => c.outsider;
 
 /** The popover every property menu uses: a search field over choice rows (PickerPanel). */
 export function ChoiceMenu({
@@ -149,6 +156,7 @@ export function ChoiceMenu({
             accent={accent}
             {...(fieldShortcut ? { fieldShortcut } : {})}
             height={320}
+            describe={describeChoice}
             {...(onInput ? { onInput } : {})}
             {...(emptyText ? { emptyText } : {})}
             {...(loading ? { loading } : {})}
@@ -160,11 +168,18 @@ export function ChoiceMenu({
               <>
                 {c.icon ? <span className="grid size-5 shrink-0 place-items-center">{c.icon}</span> : null}
                 <span className="flex min-w-0 flex-1 flex-col" {...(c.title ? { title: c.title } : wrap ? { title: c.caption ? `${c.label} — ${c.caption}` : c.label } : {})}>
-                  <span className={wrap ? 'line-clamp-2 break-words' : 'truncate'}>{c.label}</span>
+                  <span className={wrap || c.person ? 'line-clamp-2 break-words' : 'truncate'}>{c.label}</span>
                   {wrap && c.caption ? <span className={cx('truncate text-caption', active ? 'opacity-75' : 'text-muted')}>{c.caption}</span> : null}
                   {c.hint || c.matchedBy ? <span className={cx('truncate text-caption', active ? 'opacity-75' : 'text-muted')}>{c.hint || c.matchedBy}</span> : null}
+                  {/* Touch has no tooltip: the phone says it in words under the name (the row's description already reads it). */}
+                  {c.outsider ? (
+                    <span aria-hidden className={cx('hidden truncate text-caption mobile:block', active ? 'opacity-75' : 'text-muted')}>
+                      {c.outsider}
+                    </span>
+                  ) : null}
                 </span>
                 {c.caption && !wrap ? <span className={cx('shrink-0 text-caption', active ? 'opacity-75' : 'text-muted')}>{c.caption}</span> : null}
+                {c.outsider ? <OutsiderMark label={c.outsider} className={cx('mobile:hidden', active ? 'opacity-75' : 'text-muted')} /> : null}
                 {c.note ? <span className={cx('shrink-0 text-caption tabular-nums', active ? 'opacity-75' : 'text-muted')}>{c.note}</span> : null}
                 {c.checked ? <Check className="size-3.5 shrink-0" aria-label={t('boards.selected')} /> : <span className="size-3.5 shrink-0" />}
                 {digits ? (
@@ -292,11 +307,13 @@ export function AssigneeMenu({
       id,
       ...searchOf(members, id, id === me ? [t('people.you'), t('boards.me')] : []),
       label: name,
+      title: name,
+      person: true,
       icon: <Avatar userId={id} name={name} {...(fileId ? { fileId } : {})} size={20} />,
       checked: value.includes(id),
       note: String(counts[id] ?? 0),
       ...accessChoice(access.get(id)),
-      // «вы» marks the viewer (task #1: she looked for herself in the list); an access caption wins.
+      // «вы» marks the viewer (task #1: she looked for herself in the list); the access mark wins.
       ...(id === me && access.get(id) !== 'card' ? { caption: t('people.you') } : {}),
     });
     const chosen = list.filter((m) => value.includes(m.user?.id ?? '')).map((m) => person(m.user?.id ?? '', nameOf(m), m.user?.avatarFileId ?? ''));
@@ -367,6 +384,8 @@ export function ApproverMenu({
         id,
         ...searchOf(members, id),
         label: name,
+        title: name,
+        person: true,
         icon: <Avatar userId={id} name={name} {...(fileId ? { fileId } : {})} size={20} />,
         checked: on,
         ...(full && !on ? { disabled: true, note: t('boards.approversMax') } : {}),
@@ -436,6 +455,8 @@ export function WatcherMenu({
         id,
         ...searchOf(members, id),
         label: name,
+        title: name,
+        person: true,
         icon: <Avatar userId={id} name={name} {...(fileId ? { fileId } : {})} size={20} />,
         checked: on,
         ...(full && !on ? { disabled: true, note: t('boards.watchersMax') } : {}),
