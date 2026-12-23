@@ -21,7 +21,7 @@ export interface PairShare {
   local: boolean;
 }
 
-/** `a` is the share that was large when the comparison started, `b` the one added to it. */
+/** `a` is the share that was large when the pair was opened, `b` the one added to it. */
 export type PairSlot = 'a' | 'b';
 export type SlotStatus = 'loading' | 'ok' | 'failed';
 
@@ -32,7 +32,7 @@ export interface PairState {
   swapped: boolean;
   /** One of the two shown alone («Увеличить»); the other one is paused until «К паре». */
   enlarged: PairSlot | null;
-  /** The last one enlarged: «Завершить сравнение» leaves it large (the original, `a`, if none). */
+  /** The last one enlarged: «Вернуться к одному экрану» leaves it large (the original, `a`, if none). */
   lastEnlarged: PairSlot | null;
   /** The share whose audio the viewer chose (a sid), null = «Без звука показов». At most one. */
   audio: string | null;
@@ -45,13 +45,13 @@ export interface PairState {
 
 export type PairEndReason = 'finished' | 'chosen' | 'kept' | 'ended' | 'access';
 
-/** How a comparison ended: what stays large and whether its audio is held off. */
+/** How the pair ended: what stays large and whether its audio is held off. */
 export interface PairEnd {
   /** The share left large (null: both are gone — the ordinary room view). */
   watching: string | null;
   /**
    * The remaining share's audio must not start by itself: it was not the audible choice when the
-   * comparison ended. False when it was (it keeps playing) and for a share the viewer picked.
+   * pair ended. False when it was (it keeps playing) and for a share the viewer picked.
    */
   audioHeld: boolean;
   reason: PairEndReason;
@@ -69,7 +69,7 @@ function canPlay(share: PairShare): boolean {
 }
 
 /**
- * «Сравнить рядом»: the share open large goes first, the chosen one second. The first share's
+ * «Показать два экрана рядом»: the share open large goes first, the chosen one second. The first share's
  * audio state is kept (`audioOn`: it was audible); the second one's audio never starts by itself.
  */
 export function startPair(current: PairShare, chosen: PairShare, audioOn: boolean): PairState {
@@ -110,7 +110,7 @@ export function enlarge(pair: PairState, slot: PairSlot): PairState {
 
 /**
  * The room's shares changed (a share ended, a reconnect, rights re-checked): both publications of
- * the pair must still be there and allowed. One gone — the comparison ends with the other large;
+ * the pair must still be there and allowed. One gone — the pair ends with the other large;
  * both gone — the ordinary room view. `denied`: publications I may no longer subscribe to.
  */
 export function reconcile(pair: PairState, shares: readonly PairShare[], denied: ReadonlySet<string> = new Set()): PairStep {
@@ -167,18 +167,18 @@ function endWith(pair: PairState, slot: PairSlot, reason: PairEndReason): PairSt
   return { pair: null, end: { watching: left.sid, audioHeld: held(pair, left), reason, lost: [] } };
 }
 
-/** «Завершить сравнение»: the last enlarged share stays large, the original one if none was. */
+/** «Вернуться к одному экрану»: the last enlarged share stays large; if none was, the one open before the pair. */
 export function finishPair(pair: PairState): PairStep {
   return endWith(pair, pair.enlarged ?? pair.lastEnlarged ?? 'a', 'finished');
 }
 
-/** «Оставить один показ»: the comparison ends with the chosen share large. */
+/** «Оставить один показ»: the pair ends with the chosen share large. */
 export function keepOne(pair: PairState, slot: PairSlot): PairStep {
   return endWith(pair, slot, 'kept');
 }
 
 /**
- * A plain click on a share: a third one ends the comparison and opens large, with its audio as
+ * A plain click on a share: a third one ends the pair and opens large, with its audio as
  * for any share the viewer opens; one of the pair is enlarged.
  */
 export function selectShare(pair: PairState, sid: string): PairStep {
@@ -276,6 +276,31 @@ export function watchDiff(prev: ReadonlyMap<string, string>, next: ReadonlyMap<s
   for (const [sid, owner] of prev) if (next.get(sid) !== owner) out.push({ sid, owner, on: false });
   for (const [sid, owner] of next) if (prev.get(sid) !== owner) out.push({ sid, owner, on: true });
   return out;
+}
+
+// ---------------------------------------------------------------- the view switch (CBF-344)
+
+export type ShareView = 'single' | 'pair';
+
+/** A share as the switch needs it (a subset of stores/voice RemoteStream). */
+interface SwitchShare {
+  trackSid: string;
+  local?: boolean;
+}
+
+/** The switch's active segment. An enlarged share is one screen, though its pair is still kept. */
+export function shareView(pair: PairState | null): ShareView {
+  return pair !== null && pair.enlarged === null ? 'pair' : 'single';
+}
+
+/** Shown when two shares of other people are on (mine does not count), and always while a pair is kept. */
+export function viewSwitchShown(shares: readonly SwitchShare[], pair: PairState | null): boolean {
+  return pair !== null || shares.filter((s) => !s.local).length >= 2;
+}
+
+/** Other people's shares that can go second to the one open large: one opens at once, more are a choice. */
+export function secondShares<T extends SwitchShare>(shares: readonly T[], currentSid: string): T[] {
+  return shares.filter((s) => !s.local && s.trackSid !== currentSid);
 }
 
 // ---------------------------------------------------------------- layout
