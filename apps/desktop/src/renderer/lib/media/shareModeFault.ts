@@ -12,9 +12,9 @@ export type ShareModeFault = 'hold' | 'undo-fails';
 
 export function withShareModeFault(
   track: CaptureTrack,
-  sender: () => ParamsSender | null,
+  senders: () => ParamsSender[],
   fault: () => ShareModeFault | undefined,
-): { track: CaptureTrack; sender: () => ParamsSender | null } {
+): { track: CaptureTrack; senders: () => ParamsSender[] } {
   let refused = false;
   return {
     track: {
@@ -27,17 +27,14 @@ export function withShareModeFault(
         await track.applyConstraints(c);
       },
     },
-    sender: () => {
-      const s = sender();
-      if (!s) return null;
-      return {
+    senders: () =>
+      senders().map((s) => ({
         getParameters: () => s.getParameters(),
         setParameters: (p) => {
           if (fault() !== 'undo-fails') return s.setParameters(p);
           refused = true;
           return Promise.reject(new Error('visual test: the encoder refuses the parameters'));
         },
-      };
-    },
+      })),
   };
 }

@@ -134,7 +134,7 @@ describe('qualityReport', () => {
     expect(qualityReport({ ...base, mode: { ...state(H720), current: ECONOMY } })).toContain('\nmode 1@5 · started 2@15\n');
     expect(qualityReport({ ...base, mode: { ...state(H720), current: ECONOMY } })).toContain('preset=1 fpsCap=5');
     expect(qualityReport({ ...base, mode: { ...state(H720), pending: ECONOMY } })).toContain('mode 2@15 · started 2@15 · applying 1@5');
-    expect(qualityReport({ ...base, mode: { ...state(H720), error: 'diverged', actual: { captureFps: 5, maxFramerate: 15, maxBitrate: 1_400_000 } } })).toContain('· diverged · actual capture=5 fps enc=15 fps/1400 kbps');
+    expect(qualityReport({ ...base, mode: { ...state(H720), error: 'diverged', actual: { captureFps: 5, maxFramerate: 15, maxBitrate: 1_400_000, frame: { width: 1488, height: 864 } } } })).toContain('· diverged · actual capture=5 fps enc=15 fps/1400 kbps 1488x864');
   });
 });
 
@@ -203,9 +203,9 @@ describe('the presenter’s mode block (CBF-338, the spec’s «Пример н�
 
   it('a failed switch: the stream goes on, the same action is there; not undone — what is set and «Повторить»', () => {
     expect(modeControl({ ...state(H720), error: 'failed' }, FREE)).toMatchObject({ action: { kind: 'economy' }, error: 'Не удалось сменить режим. Показ продолжается' });
-    const v = modeControl({ ...state(H720), error: 'diverged', actual: { captureFps: 5, maxFramerate: 15, maxBitrate: 1_400_000 } }, FREE);
+    const v = modeControl({ ...state(H720), error: 'diverged', actual: { captureFps: 5, maxFramerate: 15, maxBitrate: 1_400_000, frame: { width: 1488, height: 864 } } }, FREE);
     expect(v.action).toEqual({ kind: 'retry', label: 'Повторить' });
-    expect(v.error).toMatch(/^Режим сменился не полностью\. Показ продолжается\. Сейчас: захват до 5 кадров\/с · кодирование до 15 кадров\/с, до 1,4 Мбит\/с$/);
+    expect(v.error).toMatch(/^Режим сменился не полностью\. Показ продолжается\. Сейчас: 1488×864 · захват до 5 кадров\/с · кодирование до 15 кадров\/с, до 1,4 Мбит\/с$/);
     expect(v.hint).toBeNull();
   });
 

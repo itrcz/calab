@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../platform', () => ({ platform: {} }));
 import type { LocalVideoTrack } from 'livekit-client';
-import { livekitSenderLock, ownAudioExcluded, setThumbScale, systemAudioConstraints, type SenderLock } from './screenShare';
+import { editLivekitEncodings, livekitSenderLock, ownAudioExcluded, setThumbScale, systemAudioConstraints, trackSenders, type SenderLock } from './screenShare';
 
 describe('systemAudioConstraints (docs/02 echo rule 4, docs/09 #68, #122)', () => {
   it('asks Chromium to exclude our own playback and never mutes local playback (macOS and Windows alike)', () => {
@@ -128,5 +128,29 @@ describe('setThumbScale vs dynacast (H.264 thumb rescale)', () => {
     const lock = mutex();
     expect(livekitSenderLock({ senderLock: lock } as unknown as LocalVideoTrack)).toBe(lock);
     expect(livekitSenderLock({} as unknown as LocalVideoTrack)).toBeNull();
+  });
+});
+
+describe('every sender of a share (CBF-338)', () => {
+  it('the primary one, then the live backup-codec ones; livekit’s copies of the encodings of all', () => {
+    const [main, backup, closed] = [{ transport: { state: 'connected' } }, { transport: null }, { transport: { state: 'closed' } }];
+    const track = {
+      sender: main,
+      encodings: [{ rid: 'h' }],
+      simulcastCodecs: new Map([
+        ['vp8', { sender: backup, encodings: [{ rid: 'f' }] }],
+        ['h264', { sender: closed }],
+        ['vp9', { sender: undefined, encodings: [] }],
+      ]),
+    } as unknown as LocalVideoTrack;
+    expect(trackSenders(track)).toEqual([main, backup]);
+    const seen: (string | undefined)[] = [];
+    editLivekitEncodings(track, (encodings) => seen.push(...encodings.map((e) => e.rid)));
+    expect(seen).toEqual(['h', 'f']);
+  });
+
+  it('nothing published, or the internals are gone: no senders, no failure', () => {
+    expect(trackSenders({} as unknown as LocalVideoTrack)).toEqual([]);
+    expect(() => editLivekitEncodings({} as unknown as LocalVideoTrack, () => undefined)).not.toThrow();
   });
 });

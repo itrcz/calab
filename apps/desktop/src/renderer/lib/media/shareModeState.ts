@@ -55,6 +55,8 @@ export interface ActualParams {
   /** The full layer's `maxFramerate` and `maxBitrate` (bit/s), null = not set. */
   maxFramerate: number | null;
   maxBitrate: number | null;
+  /** The full layer's frame: as the encoder reports it, else the capture over the scale that is set. */
+  frame: { width: number; height: number } | null;
 }
 
 /**

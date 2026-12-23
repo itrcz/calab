@@ -251,6 +251,13 @@ describe('evenLayerScale (a thumb scale with even sides, docs/14 «Стрим э
     expect(evenLayerScale(640, 360, 360)).toBeNull();
     expect(evenLayerScale(0, 0, 360)).toBeNull();
   });
+
+  it('noLarger: the short side is a limit, never exceeded', () => {
+    for (const [w, h] of [[1656, 1076], [1860, 1080], [1762, 1070], [1482, 1078]] as const) {
+      const s = evenLayerScale(w, h, 720, true);
+      if (s !== null) expect(h / s).toBeLessThanOrEqual(720);
+    }
+  });
 });
 
 describe('publish options with an H.264 layout', () => {

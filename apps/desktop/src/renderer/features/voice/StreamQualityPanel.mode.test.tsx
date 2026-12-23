@@ -121,7 +121,7 @@ describe('the presenter’s mode block', () => {
     expect(document.querySelector('[data-testid=stream-quality-mode-error]')?.textContent).toBe('Не удалось сменить режим. Показ продолжается');
     expect(button()?.textContent).toBe('Включить экономию');
 
-    await setMode({ ...base, error: 'diverged', actual: { captureFps: 5, maxFramerate: 15, maxBitrate: 1_400_000 } });
+    await setMode({ ...base, error: 'diverged', actual: { captureFps: 5, maxFramerate: 15, maxBitrate: 1_400_000, frame: null } });
     expect(document.querySelector('[role=alert]')?.textContent).toContain('Сейчас: захват до 5 кадров/с · кодирование до 15 кадров/с');
     expect(document.querySelectorAll('button')).toHaveLength(1);
     expect(button()?.textContent).toBe('Повторить');

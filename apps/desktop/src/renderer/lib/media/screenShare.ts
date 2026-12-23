@@ -114,8 +114,22 @@ export async function setThumbScale(sender: ParamsSender, lock: SenderLock | nul
  * gets the array to change in place; a no-op when the field is gone.
  */
 export function editLivekitEncodings(track: LocalVideoTrack, edit: (encodings: RTCRtpEncodingParameters[]) => void): void {
-  const e = (track as unknown as { encodings?: unknown }).encodings;
-  if (Array.isArray(e)) edit(e as RTCRtpEncodingParameters[]);
+  const own = (track as unknown as { encodings?: unknown }).encodings;
+  for (const e of [own, ...backupCodecs(track).map((c) => c.encodings)]) if (Array.isArray(e)) edit(e as RTCRtpEncodingParameters[]);
+}
+
+/** livekit-client's backup-codec publications of a track (`LocalVideoTrack.simulcastCodecs`, private, pinned like `senderLock`). */
+function backupCodecs(track: LocalVideoTrack): { sender?: RTCRtpSender; encodings?: unknown }[] {
+  const m = (track as unknown as { simulcastCodecs?: unknown }).simulcastCodecs;
+  return m instanceof Map ? [...(m as Map<string, { sender?: RTCRtpSender; encodings?: unknown }>).values()] : [];
+}
+
+/**
+ * Every live RTCRtpSender that carries the track: the primary one first, then one per backup codec.
+ * We publish without a backup codec (`backupCodec: false`), so today that is one sender.
+ */
+export function trackSenders(track: LocalVideoTrack): RTCRtpSender[] {
+  return [track.sender, ...backupCodecs(track).map((c) => c.sender)].filter((s): s is RTCRtpSender => !!s && s.transport?.state !== 'closed');
 }
 
 export interface DesktopSource {
