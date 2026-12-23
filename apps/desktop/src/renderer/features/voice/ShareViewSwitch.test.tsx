@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startPair, enlarge, type PairState } from '../../lib/sharePair';
@@ -13,10 +13,11 @@ vi.mock('../../components/ui', async () => {
   // Segmented without the app shell behind components/ui (stores, platform).
   const { cloneElement } = await import('react');
   return {
+    Badge: ({ children }: { children: ReactNode }) => <span> · {children}</span>,
     BarContext: (await import('react')).createContext(false),
-    Segmented: ({ value, options, onChange, label }: { value: string; options: { value: string; label: string }[]; onChange: (v: string) => void; label: string }) => (
+    Segmented: ({ value, options, onChange, label }: { value: string; options: { value: string; label: string; popup?: boolean }[]; onChange: (v: string) => void; label: string }) => (
       <div role="radiogroup" aria-label={label}>
-        {options.map((o) => cloneElement(<button type="button" role="radio" aria-checked={o.value === value} aria-label={o.label} data-value={o.value} onClick={() => onChange(o.value)} />, { key: o.value }))}
+        {options.map((o) => cloneElement(<button type="button" role="radio" aria-checked={o.value === value} aria-label={o.label} aria-haspopup={o.popup ? 'menu' : undefined} data-value={o.value} onClick={() => onChange(o.value)} />, { key: o.value }))}
       </div>
     ),
   };
@@ -27,7 +28,7 @@ import { ShareViewSwitch } from './ShareViewSwitch';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class { observe(): void {} unobserve(): void {} disconnect(): void {} };
 
-const stream = (sid: string): RemoteStream => ({ trackSid: sid, userId: sid, identity: sid, hasAudio: true });
+const stream = (sid: string): RemoteStream => ({ trackSid: sid, userId: sid, identity: sid, hasAudio: true, ...(sid === 'ME' ? { local: true } : {}) });
 const share = (sid: string) => ({ sid, userId: sid, hasAudio: true, local: false });
 const pair = startPair(share('A'), share('B'), true);
 
@@ -71,6 +72,17 @@ describe('ShareViewSwitch', () => {
     expect(items().map((el) => el.textContent)).toEqual(['Name B', 'Name C']);
     click(items()[1]);
     expect(voice.compareWith).toHaveBeenCalledExactlyOnceWith('C');
+  });
+
+  it('my own share counts: one more opens the pair at once, with two it is a marked choice', () => {
+    render(['ME', 'A']);
+    expect(segment('pair').getAttribute('aria-haspopup')).toBeNull();
+    click(segment('pair'));
+    expect(voice.compareWith).toHaveBeenCalledExactlyOnceWith('ME');
+    render(['ME', 'A', 'B']);
+    expect(segment('pair').getAttribute('aria-haspopup')).toBe('menu');
+    click(segment('pair'));
+    expect(items().map((el) => el.textContent)).toEqual(['Name ME · Вы стримите', 'Name B']);
   });
 
   it('a second press on the segment closes the choice', () => {
@@ -117,7 +129,7 @@ describe('ShareViewSwitch', () => {
       remount();
       expect(document.activeElement).toBe(segment('single'));
 
-      // No switch follows (my share and one more were the pair): a later one leaves the focus alone.
+      // No switch follows (the other share ended): a later one leaves the focus alone.
       render(['A', 'B'], pair);
       segment('single').focus();
       click(segment('single'));

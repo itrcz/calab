@@ -581,6 +581,7 @@ export function Switch({ checked, onChange, label, hint, disabled }: { checked: 
  * e.g. the payer type). Without it the track hugs its segments; inside a stretching flex column
  * the host must not stretch it (`self-start`), or the segments bunch at the start of a wide track.
  * An option with `icon` shows the icon alone; its label is the accessible name and the tooltip.
+ * `popup`: choosing it opens a menu first.
  */
 export function Segmented<T extends string>({
   value,
@@ -591,7 +592,7 @@ export function Segmented<T extends string>({
   testId,
 }: {
   value: T;
-  options: Array<{ value: T; label: string; icon?: ReactNode }>;
+  options: Array<{ value: T; label: string; icon?: ReactNode; popup?: boolean }>;
   onChange: (v: T) => void;
   label: string;
   fill?: boolean;
@@ -613,6 +614,7 @@ export function Segmented<T extends string>({
             role="radio"
             aria-checked={value === o.value}
             aria-label={o.icon ? o.label : undefined}
+            aria-haspopup={o.popup ? 'menu' : undefined}
             data-value={o.value}
             onClick={() => {
               if (value !== o.value) haptics.select();

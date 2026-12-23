@@ -104,6 +104,7 @@ import {
   PairLoad,
   audibleSid,
   backToPair,
+  canPairWith,
   chooseAudio,
   dismissOverload,
   enlarge,
@@ -2810,7 +2811,7 @@ class VoiceEngine {
     const st = useVoice.getState();
     const current = st.streams.find((s) => s.trackSid === st.watching);
     const chosen = st.streams.find((s) => s.trackSid === trackSid);
-    if (st.compare || !current || !chosen || current === chosen) return;
+    if (st.compare || !current || !chosen || !canPairWith(chosen, current.trackSid)) return;
     this.applyPair({ pair: startPair(pairShare(current), pairShare(chosen), st.streamAudioHeld !== current.trackSid), end: null });
   }
 

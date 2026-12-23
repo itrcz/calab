@@ -28,7 +28,7 @@ import { Badge, CloseButton, CountBadge, IconButton, Slider, cx } from '../../co
 import { plural, t } from '../../i18n';
 import { platform } from '../../platform';
 import { useMobile } from '../../lib/mobile';
-import { audibleSid, audioOptions, pairLayout, pairOrder, slotOf, viewSwitchShown, type AudioOption, type PairSlot, type PairState, type SlotStatus } from '../../lib/sharePair';
+import { audibleSid, audioOptions, canPairWith, pairLayout, pairOrder, slotOf, viewSwitchShown, type AudioOption, type PairSlot, type PairState, type SlotStatus } from '../../lib/sharePair';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { voice } from '../../services/voice';
 import { useMessages } from '../../stores/messages';
@@ -658,7 +658,7 @@ function Strip({
   const phone = useMobile();
   const tiles = compare ? streams.filter((s) => slotOf(compare, s.trackSid) === null) : streams.length > 1 ? streams : [];
   const thumbs = tiles.length > 0 || cameras.length > 0;
-  const viewSwitch = !phone && viewSwitchShown(streams, compare) ? <ShareViewSwitch streams={streams} currentSid={currentSid} compare={compare} wsId={wsId} /> : null;
+  const viewSwitch = !phone && viewSwitchShown(streams, currentSid, compare) ? <ShareViewSwitch streams={streams} currentSid={currentSid} compare={compare} wsId={wsId} /> : null;
   const strip = thumbs ? (
     <div className="flex min-w-0 flex-1 justify-center-safe gap-2 overflow-x-auto p-0.5" role="group" aria-label={t('streamView.others')} data-testid="stream-strip">
       {tiles.map((s) => (
@@ -669,7 +669,7 @@ function Strip({
           current={!compare && s.trackSid === currentSid}
           detached={s.trackSid === detachedSid}
           // One share is open large and this is another one; not offered on the phone layout.
-          compareMenu={!compare && !phone && s.trackSid !== currentSid}
+          compareMenu={!compare && !phone && canPairWith(s, currentSid)}
         />
       ))}
       {cameras.map((id) => (

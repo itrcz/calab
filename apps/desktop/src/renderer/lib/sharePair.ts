@@ -282,25 +282,27 @@ export function watchDiff(prev: ReadonlyMap<string, string>, next: ReadonlyMap<s
 
 export type ShareView = 'single' | 'pair';
 
-/** A share as the switch needs it (a subset of stores/voice RemoteStream). */
-interface SwitchShare {
-  trackSid: string;
-  local?: boolean;
-}
-
 /** The switch's active segment. An enlarged share is one screen, though its pair is still kept. */
 export function shareView(pair: PairState | null): ShareView {
   return pair !== null && pair.enlarged === null ? 'pair' : 'single';
 }
 
-/** Shown when two shares of other people are on (mine does not count), and always while a pair is kept. */
-export function viewSwitchShown(shares: readonly SwitchShare[], pair: PairState | null): boolean {
-  return pair !== null || shares.filter((s) => !s.local).length >= 2;
+/**
+ * Can this share go second to the one open large? Any other one, my own included. The one rule for
+ * the thumbnail's menu, the switch and the service (`compareWith`).
+ */
+export function canPairWith(share: { trackSid: string }, currentSid: string): boolean {
+  return share.trackSid !== currentSid;
 }
 
-/** Other people's shares that can go second to the one open large: one opens at once, more are a choice. */
-export function secondShares<T extends SwitchShare>(shares: readonly T[], currentSid: string): T[] {
-  return shares.filter((s) => !s.local && s.trackSid !== currentSid);
+/** The shares that can go second to the one open large: one opens at once, more are a choice. */
+export function secondShares<T extends { trackSid: string }>(shares: readonly T[], currentSid: string): T[] {
+  return shares.filter((s) => canPairWith(s, currentSid));
+}
+
+/** Shown whenever a pair is possible, and always while one is kept. */
+export function viewSwitchShown(shares: readonly { trackSid: string }[], currentSid: string, pair: PairState | null): boolean {
+  return pair !== null || secondShares(shares, currentSid).length > 0;
 }
 
 // ---------------------------------------------------------------- layout

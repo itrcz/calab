@@ -1,7 +1,7 @@
 import { Columns2 } from 'lucide-react';
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import * as Dropdown from '../../components/radix/dropdown-menu';
-import { Segmented } from '../../components/ui';
+import { Badge, Segmented } from '../../components/ui';
 import { t } from '../../i18n';
 import { secondShares, shareView, type PairState, type ShareView } from '../../lib/sharePair';
 import { voice } from '../../services/voice';
@@ -23,8 +23,8 @@ function OneLargeIcon(): ReactNode {
 /**
  * Changing the view replaces the whole stage, this switch included: when the keyboard did it, the
  * new switch takes the focus back. Set right before the change, consumed by the mount it causes
- * (the store renders synchronously). Dropped after that: when no switch follows (my share was in
- * the pair), one that appears minutes later must not pull the focus out of the composer.
+ * (the store renders synchronously). Dropped after that: when no switch follows (the other
+ * share ended), one that appears minutes later must not pull the focus out of the composer.
  */
 let refocus = false;
 
@@ -101,7 +101,7 @@ export const ShareViewSwitch = memo(function ShareViewSwitch({
         label={t('compare.view')}
         options={[
           { value: 'single', label: t('compare.viewSingle'), icon: <OneLargeIcon /> },
-          { value: 'pair', label: t('compare.viewPair'), icon: <Columns2 className="size-4" aria-hidden /> },
+          { value: 'pair', label: t('compare.viewPair'), icon: <Columns2 className="size-4" aria-hidden />, popup: seconds.length > 1 },
         ]}
         onChange={onChange}
         testId="share-view"
@@ -146,6 +146,8 @@ function SecondItem({ stream, wsId, onPick }: { stream: RemoteStream; wsId: stri
   return (
     <Dropdown.Item className={menuItem} onSelect={() => onPick(stream.trackSid)}>
       <span className="min-w-0 truncate">{name}</span>
+      {/* Mine is marked as on its thumbnail. */}
+      {stream.local ? <Badge tone="danger">{t('streamView.self')}</Badge> : null}
     </Dropdown.Item>
   );
 }
