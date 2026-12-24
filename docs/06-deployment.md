@@ -369,7 +369,7 @@ Deployment `calab-prod` с digest обоих образов в payload: API и �
 - `cr.shds.io` публично указывает на внутренний адрес, поэтому job'ы прописывают адрес входа в `/etc/hosts`;
   снаружи открыты только проекты calab и gpu. Адреса входа задаёт переменная репозитория `CR_SHDS_IO_ADDRS`
   (Settings → Secrets and variables → Actions → Variables): IPv4 через пробел, job перебирает их по порядку и берёт
-  первый, через который прошёл `docker login`. Пустая переменная — адреса по умолчанию из `images.yml`. Адреса
+  первый, через который прошёл `docker login`. Переменная обязательна: без неё job падает с понятной ошибкой. Адреса
   меняются правкой переменной, без PR.
 - **Образ веба всё ещё несёт свой Caddy-конфиг** — `Caddyfile.behind-proxy` (TLS снимает прокси перед ним, HTTP на
   `BEHIND_PROXY_PORT`, по умолчанию 8080; API — `API_UPSTREAM`; без `rtc.`/`turn.`) и общий с `Caddyfile` стенда
