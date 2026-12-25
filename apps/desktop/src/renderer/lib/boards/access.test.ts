@@ -4,7 +4,23 @@ import { PERMISSION_BITS, PermissionTargetType, RoomPermissionOverrideSchema, Ta
 import { describe, expect, it } from 'vitest';
 import { setOwnerSeesPrivate } from '../permissions';
 import { legacyRoles } from '../roles';
-import { accessChoice, boardManagers, boardScoped, boardVisible, mentionableOnBoard, pickerAccess, taskBits } from './access';
+import {
+  BOARD_LEVELS,
+  accessChoice,
+  boardLevelOf,
+  boardManagers,
+  boardScoped,
+  boardVisible,
+  levelOverride,
+  mayReplaceOverride,
+  memberBoardLevelBits,
+  mentionableOnBoard,
+  overrideListed,
+  pickerAccess,
+  roleBoardLevelBits,
+  taskBits,
+  withDrafts,
+} from './access';
 
 // ADR-0059 §2 / §5, ADR-0076: the client mirrors taskPermissions; the picker follows computeMemberBoardPermissions.
 const VIEW = PERMISSION_BITS.VIEW_BOARD;
@@ -167,5 +183,61 @@ describe('boardManagers', () => {
   });
   it('nobody left (the creator gone, the owner does not see private): empty — the caller stays generic', () => {
     expect(ids(create(BoardSchema, { id: 'b', isPrivate: true, createdBy: 'gone', permissionOverrides: [ov('zed', VIEW)] }))).toEqual([]);
+  });
+});
+
+describe('«Доступ»: one level per target', () => {
+  const MANAGE = PERMISSION_BITS.MANAGE_BOARD;
+  const all = VIEW | CREATE | EDIT | MANAGE;
+  const roles = legacyRoles('w');
+  const base = roles.find((r) => r.builtin === WorkspaceRole.MEMBER);
+  if (!base) throw new Error('member role');
+  const custom = { ...base, id: 'dev', name: 'dev', builtin: WorkspaceRole.UNSPECIFIED, position: 5, permissions: 0n };
+  const withDev = [...roles, custom];
+  const someone = create(WorkspaceMemberSchema, { user: create(UserSchema, { id: 'u' }), role: WorkspaceRole.MEMBER, roleIds: [base.id, 'dev'] });
+  const user = { targetType: PermissionTargetType.USER, targetId: 'u' };
+  const role = (id: string) => ({ targetType: PermissionTargetType.ROLE, targetId: id });
+
+  it.each([true, false])('a person gets exactly the picked level, whatever their roles give (private: %s)', (isPrivate) => {
+    const b = board({ isPrivate });
+    for (const l of BOARD_LEVELS) {
+      const drafts = [levelOverride(role('dev'), 'edit', isPrivate, custom), levelOverride(user, l, isPrivate)];
+      expect(boardLevelOf(memberBoardLevelBits(withDrafts(b, drafts), withDev, someone))).toBe(l);
+    }
+  });
+
+  it.each([true, false])('a role row reads back the picked level (private: %s)', (isPrivate) => {
+    for (const r of [base, custom]) {
+      for (const l of BOARD_LEVELS) {
+        const b = withDrafts(board({ isPrivate }), [levelOverride(role(r.id), l, isPrivate, r)]);
+        expect(boardLevelOf(roleBoardLevelBits(b, withDev, r.id))).toBe(l);
+      }
+    }
+  });
+
+  it('«Все участники» of a public board: the default stores nothing, and privacy still closes the board', () => {
+    expect(levelOverride(role(base.id), 'create', false, base)).toMatchObject({ allow: 0n, deny: 0n });
+    const edit = withDrafts(board({ isPrivate: true }), [levelOverride(role(base.id), 'edit', false, base)]);
+    expect(memberBoardLevelBits(edit, roles, someone) & VIEW).toBe(0n);
+  });
+
+  it('a level of a role does not take MANAGE_BOARD from those who hold it through another role', () => {
+    const lead = { ...custom, permissions: MANAGE };
+    const b = withDrafts(board(), [levelOverride(role(base.id), 'edit', false, base)]);
+    expect(memberBoardLevelBits(b, [...roles, lead], someone)).toBe(all);
+    expect(levelOverride(role('dev'), 'view', false, lead).deny & MANAGE).toBe(MANAGE);
+  });
+
+  it('only bits one holds are granted or taken back; an unknown combination is «custom»', () => {
+    expect(mayReplaceOverride(VIEW | MANAGE, undefined, { allow: VIEW | CREATE })).toBe(false);
+    expect(mayReplaceOverride(all, { allow: all }, undefined)).toBe(true);
+    expect(boardLevelOf(VIEW | MANAGE)).toBe('custom');
+  });
+
+  it('a private board lists who is let in or shut out, not leftovers', () => {
+    const b = board({ isPrivate: true });
+    expect(overrideListed(b, { allow: EDIT, deny: 0n }, 0n)).toBe(false);
+    expect(overrideListed(b, { allow: 0n, deny: VIEW }, 0n)).toBe(true);
+    expect(overrideListed(b, { allow: VIEW, deny: 0n }, VIEW)).toBe(true);
   });
 });

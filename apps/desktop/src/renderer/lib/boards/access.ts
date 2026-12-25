@@ -1,7 +1,8 @@
-import { computeMemberBoardPermissions, isTaskAuthor, taskPermissions, Permission, WorkspaceRole, type Board, type Role, type Task, type WorkspaceMember } from '@calaba/protocol';
+import { create } from '@bufbuild/protobuf';
+import { computeMemberBoardPermissions, isTaskAuthor, taskPermissions, Permission, PermissionTargetType, RoomPermissionOverrideSchema, WorkspaceRole, type Board, type Role, type Task, type WorkspaceMember } from '@calaba/protocol';
 import { t } from '../../i18n';
 import { myBotIds } from '../../stores/bots';
-import { ownerSeesPrivate } from '../permissions';
+import { isPrivateObject, ownerSeesPrivate, type OverrideDraft } from '../permissions';
 import { rolesOfMember } from '../roles';
 
 /**
@@ -33,7 +34,10 @@ export const taskAuthor = (task: Pick<Task, 'createdBy'>, me: string): boolean =
 export const boardScoped = (b: Pick<Board, 'taskScoped'> | undefined): boolean => !!b?.taskScoped;
 
 const VIEW_BOARD = BigInt(Permission.VIEW_BOARD);
+const CREATE_TASKS = BigInt(Permission.CREATE_TASKS);
+const EDIT_TASKS = BigInt(Permission.EDIT_TASKS);
 const MANAGE_BOARD = BigInt(Permission.MANAGE_BOARD);
+const BOARD_BITS = VIEW_BOARD | CREATE_TASKS | EDIT_TASKS | MANAGE_BOARD;
 
 type AccessBoard = Pick<Board, 'permissionOverrides' | 'isPrivate' | 'restricted' | 'workspaceId' | 'createdBy'>;
 type AccessMember = Pick<WorkspaceMember, 'role' | 'roleIds' | 'user'>;
@@ -120,4 +124,71 @@ export function pickerAccess(
 /** The picker row's mark for a member's access (ADR-0059 §5, ADR-0076 §7). */
 export function accessChoice(a: PickerAccess | undefined): { outsider?: string } {
   return a === 'card' ? { outsider: t('boards.cardOnly') } : {};
+}
+
+/** One level per person or role in «Доступ», from the most to the least. */
+export const BOARD_LEVELS = ['manage', 'edit', 'create', 'view', 'own', 'none'] as const;
+export type BoardLevel = (typeof BOARD_LEVELS)[number];
+
+const LEVEL_BITS: Record<BoardLevel, bigint> = {
+  manage: BOARD_BITS,
+  edit: VIEW_BOARD | CREATE_TASKS | EDIT_TASKS,
+  create: VIEW_BOARD | CREATE_TASKS,
+  view: VIEW_BOARD,
+  own: CREATE_TASKS, // create-only (ADR-0115)
+  none: 0n,
+};
+
+/** The level of effective board bits; `custom` — a combination no level describes (set through the API or earlier). */
+export function boardLevelOf(bits: bigint): BoardLevel | 'custom' {
+  return BOARD_LEVELS.find((l) => LEVEL_BITS[l] === (bits & BOARD_BITS)) ?? 'custom';
+}
+
+/** The board with unsaved overrides in place of its own. */
+export function withDrafts(board: AccessBoard, drafts: readonly OverrideDraft[]): AccessBoard {
+  const { isPrivate, restricted, workspaceId, createdBy } = board;
+  return { isPrivate, restricted, workspaceId, createdBy, permissionOverrides: drafts.map((d) => create(RoomPermissionOverrideSchema, d)) };
+}
+
+/** What a person really has on the board: roles, overrides and privacy together. */
+export function memberBoardLevelBits(board: AccessBoard, roles: readonly Role[], m: AccessMember): bigint {
+  return memberBoardBits(board, roles, m) & BOARD_BITS;
+}
+
+/** What a role gives on the board to a member who holds nothing else but the built-in «Участник». */
+export function roleBoardLevelBits(board: AccessBoard, roles: readonly Role[], roleId: string): bigint {
+  const held = roles.filter((r) => r.id === roleId || r.builtin === WorkspaceRole.MEMBER).map((r) => r.id);
+  return memberBoardBits(board, roles, { role: WorkspaceRole.MEMBER, roleIds: held }) & BOARD_BITS;
+}
+
+/**
+ * The override that gives a target exactly `level`. Explicit on all four bits, so what the row says
+ * does not depend on other roles, except:
+ * - a role is denied MANAGE_BOARD only when it holds it itself: a deny on a junior role would take
+ *   the board away from everyone who manages it through another role;
+ * - «Участник» on a public board stores only the difference from the role's own rights — an explicit
+ *   VIEW_BOARD there would keep the board open to everyone after it is made private.
+ */
+export function levelOverride(target: Pick<OverrideDraft, 'targetType' | 'targetId'>, level: BoardLevel, isPrivate: boolean, role?: Pick<Role, 'builtin' | 'permissions'>): OverrideDraft {
+  const bits = LEVEL_BITS[level];
+  const { targetType, targetId } = target;
+  if (targetType !== PermissionTargetType.ROLE || !role) return { targetType, targetId, allow: bits, deny: BOARD_BITS & ~bits };
+  if (role.builtin === WorkspaceRole.MEMBER && !isPrivate && level !== 'own') {
+    return { targetType, targetId, allow: bits & ~role.permissions, deny: BOARD_BITS & role.permissions & ~bits };
+  }
+  return { targetType, targetId, allow: bits, deny: BOARD_BITS & ~bits & ~(role.permissions & MANAGE_BOARD ? 0n : MANAGE_BOARD) };
+}
+
+/** The server's rule for a non-administrator (validateOverrides): only bits one holds are granted or taken back. */
+export function mayReplaceOverride(mine: bigint, before: Pick<OverrideDraft, 'allow'> | undefined, after: Pick<OverrideDraft, 'allow'> | undefined): boolean {
+  return ((((before?.allow ?? 0n) ^ (after?.allow ?? 0n)) & ~mine) === 0n);
+}
+
+/**
+ * Whether an override is a row of the list: on a private board one that lets its target in or shuts
+ * them out by name; a leftover of the public time that does neither is not «someone with access».
+ */
+export function overrideListed(board: Pick<Board, 'isPrivate' | 'restricted'>, o: Pick<OverrideDraft, 'allow' | 'deny'>, effective: bigint): boolean {
+  if (o.allow === 0n && o.deny === 0n) return false;
+  return !isPrivateObject(board) || effective !== 0n || (o.deny & VIEW_BOARD) !== 0n;
 }

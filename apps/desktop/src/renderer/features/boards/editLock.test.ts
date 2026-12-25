@@ -2,7 +2,7 @@ import { taskPermissions } from '@calaba/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useBots } from '../../stores/bots';
 import { taskBits } from '../../lib/boards/access';
-import { CREATE_TASKS, EDIT_TASKS, MANAGE_BOARD, VIEW_BOARD, accessRowNote, editLockKey, lacksView, mayArchiveTask, mayEditTask, mayRestoreTask } from './model';
+import { CREATE_TASKS, EDIT_TASKS, VIEW_BOARD, editLockKey, mayArchiveTask, mayEditTask, mayRestoreTask } from './model';
 
 describe('editLockKey / mayEditTask (CBF-51)', () => {
   const task = { createdBy: 'a', assignees: [], archivedAt: undefined };
@@ -40,23 +40,5 @@ describe('a task of my bot is mine (ADR-0151)', () => {
     expect(mayRestoreTask(byBot, VIEW_BOARD, 'a')).toBe(false); // still needs CREATE_TASKS
     expect(taskBits({ permissions: CREATE_TASKS, taskScoped: true }, byBot, 'a')).toBe(VIEW_BOARD | CREATE_TASKS);
     expect(mayEditTask({ ...byBot, createdBy: 'bot2' }, CREATE_TASKS, 'a')).toBe(false);
-  });
-});
-
-describe('«Доступ» notes without «Видеть доску» (CBF-51)', () => {
-  it('a neutral view lacks only on a private board and without a role allowing it', () => {
-    expect(lacksView('deny', false, true)).toBe(true);
-    expect(lacksView('inherit', true, false)).toBe(true);
-    expect(lacksView('inherit', true, true)).toBe(false);
-    expect(lacksView('inherit', false, false)).toBe(false);
-    expect(lacksView('allow', true, false)).toBe(false);
-  });
-  it('edit and manage ✓ do nothing, create ✓ is create-only', () => {
-    expect(accessRowNote(EDIT_TASKS, 'allow', true)).toBe('boards.perm.needsView');
-    expect(accessRowNote(MANAGE_BOARD, 'allow', true)).toBe('boards.perm.needsView');
-    expect(accessRowNote(CREATE_TASKS, 'allow', true)).toBe('boards.perm.createOnly');
-    expect(accessRowNote(EDIT_TASKS, 'allow', false)).toBeNull();
-    expect(accessRowNote(EDIT_TASKS, 'inherit', true)).toBeNull();
-    expect(accessRowNote(VIEW_BOARD, 'deny', true)).toBeNull();
   });
 });
