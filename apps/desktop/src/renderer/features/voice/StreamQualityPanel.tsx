@@ -17,7 +17,7 @@ import { useStreamQuality } from '../../stores/streamQuality';
 import { useVoice, type RemoteStream, type VoiceStats } from '../../stores/voice';
 import { useWorkspaces } from '../../stores/workspaces';
 import { popoverBox } from '../shell/menu';
-import { modeControl, modeWords, qualityReport, receivedLines, secondaryLine, sentLines, sfuLine, verdictLines, type PanelRole } from './streamQualityText';
+import { modeControl, modeWords, qualityReport, receivedLines, secondaryLine, sentLines, sfuLine, verdictLines, verdictShown, type PanelRole } from './streamQualityText';
 
 /**
  * «Качество стрима» (CBF-257, ADR-0183, docs/02 «Стрим: диагностика качества»): a button in the
@@ -163,10 +163,12 @@ function useQualityView(stream: RemoteStream): View {
   return view;
 }
 
-function StreamQualityBody({ stream, titleId }: { stream: RemoteStream; titleId: string }): ReactNode {
+export function StreamQualityBody({ stream, titleId }: { stream: RemoteStream; titleId: string }): ReactNode {
   const view = useQualityView(stream);
   // My stream already runs in «Экономия»: the advice does not repeat «включите экономию» (CBF-338).
   const economyOn = useVoice((s) => stream.local === true && s.myStream?.mode?.current.preset === ScreenSharePreset.ECONOMY);
+  // «Режим сменился не полностью» in the mode block goes before «всё в порядке» (CBF-338).
+  const diverged = useVoice((s) => stream.local === true && s.myStream?.mode?.error === 'diverged');
   const { title, advice } = verdictLines(view.verdict, view.role, economyOn);
   const also = secondaryLine(view.verdict);
   const tone = view.verdict.primary === 'measuring' ? 'text-muted' : view.verdict.primary === 'as_configured' ? 'text-ok' : 'text-warn';
@@ -209,14 +211,16 @@ function StreamQualityBody({ stream, titleId }: { stream: RemoteStream; titleId:
           {t('sq.copy')}
         </Button>
       </div>
-      <div className="flex gap-2.5" role="status" data-testid="stream-quality-verdict">
-        <span className={cx('mt-[7px] size-2 shrink-0 rounded-full bg-current', tone)} aria-hidden />
-        <div className="min-w-0">
-          <div className="font-medium text-fg">{title}</div>
-          <div className="text-[13px] text-muted">{advice}</div>
-          {also ? <div className="mt-0.5 text-[13px] text-muted">{also}</div> : null}
+      {verdictShown(view.verdict, diverged) ? (
+        <div className="flex gap-2.5" role="status" data-testid="stream-quality-verdict">
+          <span className={cx('mt-[7px] size-2 shrink-0 rounded-full bg-current', tone)} aria-hidden />
+          <div className="min-w-0">
+            <div className="font-medium text-fg">{title}</div>
+            <div className="text-[13px] text-muted">{advice}</div>
+            {also ? <div className="mt-0.5 text-[13px] text-muted">{also}</div> : null}
+          </div>
         </div>
-      </div>
+      ) : null}
       {view.role === 'viewer' ? (
         <div className="grid grid-cols-2 gap-x-5 gap-y-3 mobile:grid-cols-1">
           <Column title={t('sq.received')} lines={receivedLines(view.inbound, view.window, view.decoderHw, view.element)} testId="stream-quality-received" />

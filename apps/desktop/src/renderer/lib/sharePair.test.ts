@@ -15,6 +15,7 @@ import {
   hiddenSid,
   keepOne,
   pairLayout,
+  pairNotice,
   pairOrder,
   primarySid,
   reconcile,
@@ -275,6 +276,29 @@ describe('shares that go away', () => {
   it('both go: the ordinary room view', () => {
     expect(ended(reconcile(pair, [C]))).toEqual({ watching: null, audioHeld: false, reason: 'ended', lost: [A, B] });
     expect(ended(backToPair(enlarge(pair, 'a'), []))).toMatchObject({ watching: null });
+  });
+
+  it('the notice counts every share left for this viewer: 3 → 2 names the open one, 2 → 1 is «one left» (CBF-344)', () => {
+    const none = new Set<string>();
+    const notice = (left: PairShare[], denied: ReadonlySet<string> = none, from = pair) => pairNotice(ended(reconcile(from, left, denied)), left, denied);
+    // Three → two, the first or the second of the pair, enlarged or not, in any order.
+    expect(notice([B, C])).toEqual({ kind: 'ended', lost: A, open: B });
+    expect(notice([C, A])).toEqual({ kind: 'ended', lost: B, open: A });
+    expect(notice([A, C], none, enlarge(pair, 'b'))).toEqual({ kind: 'ended', lost: B, open: A });
+    // Two → one.
+    expect(notice([B])).toEqual({ kind: 'ended', lost: A, open: null });
+    expect(notice([A])).toEqual({ kind: 'ended', lost: B, open: null });
+    // Access revoked: the publication is still in the room, but it is not available to me.
+    expect(notice([A, B, C], new Set(['B']))).toEqual({ kind: 'access', lost: B, open: A });
+    expect(notice([A, B], new Set(['A']))).toEqual({ kind: 'access', lost: A, open: null });
+    expect(notice([A, C], new Set(['C']))).toEqual({ kind: 'ended', lost: B, open: null });
+    // My own share counts too.
+    expect(notice([MINE, A])).toEqual({ kind: 'ended', lost: B, open: A });
+    expect(notice([MINE, C], none, loaded(startPair(MINE, B, false)))).toEqual({ kind: 'ended', lost: B, open: MINE });
+    // Both of the pair at once; ended by the viewer: nothing to explain.
+    expect(notice([])).toEqual({ kind: 'both' });
+    expect(notice([C])).toEqual({ kind: 'both' });
+    expect(pairNotice(ended(finishPair(pair)), [A, B])).toBeNull();
   });
 
   it('after a reconnect a changed publication id is a lost share; a restart by the same presenter is not paired', () => {

@@ -4,6 +4,7 @@ import { Profiler, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShareMode, ShareModeState } from '../../lib/media/shareModeState';
+import type { PresenterSummary } from '../../lib/media/streamQualityWire';
 
 /**
  * CBF-338: the presenter's mode block of «Качество стрима» through the states of the spec's table
@@ -11,12 +12,13 @@ import type { ShareMode, ShareModeState } from '../../lib/media/shareModeState';
  * render budget — a stats tick or a viewers count change does not render it.
  */
 const calls: string[] = [];
+let summary: PresenterSummary | null = null;
 vi.mock('../../services/voice', () => ({
   voice: {
     streamEconomy: () => calls.push('economy'),
     streamRestoreMode: () => calls.push('restore'),
     streamRetryMode: () => calls.push('retry'),
-    streamSummary: () => null,
+    streamSummary: () => summary,
     streamVideo: () => null,
     connectionPath: () => null,
   },
@@ -63,6 +65,7 @@ const text = (): string => block()?.textContent ?? '';
 beforeEach(() => {
   calls.length = 0;
   commits = 0;
+  summary = null;
 });
 afterEach(async () => {
   act(() => root?.unmount());
@@ -153,5 +156,93 @@ describe('the presenter’s mode block', () => {
       useVoice.setState({ rttMs: 31 });
     });
     expect(commits).toBe(before);
+  });
+});
+
+describe('the presenter’s whole panel while the mode is applied only partly', () => {
+  const SENT: PresenterSummary = {
+    sid: 'TR_me',
+    codec: 'AV1',
+    profile: null,
+    encoder: 'libaom',
+    hw: false,
+    captureWidth: 1860,
+    captureHeight: 1080,
+    preset: ScreenSharePreset.ECONOMY,
+    fpsCap: 5,
+    hint: 'detail',
+    limitation: 'none',
+    uplinkKbps: 4000,
+    rttMs: 30,
+    lossPct: 0,
+    sfu: ['h'],
+    mismatch: false,
+    layers: [{ rid: 'h', on: true, width: 1488, height: 864, fps: 5, kbps: 300, targetKbps: 400 }],
+  };
+  const DIVERGED: ShareModeState = { ...base, current: ECONOMY, error: 'diverged', actual: { captureFps: 5, maxFramerate: 5, maxBitrate: 400_000, frame: { width: 1488, height: 864 } } };
+  const verdict = (): string | null => document.querySelector('[data-testid=stream-quality-verdict]')?.textContent ?? null;
+  const warning = (): string => document.querySelector('[data-testid=stream-quality-mode-error]')?.textContent ?? '';
+  const OK = 'Всё в порядке: стрим уходит как настроено';
+  const RAISE = 'Чётче — пресет выше';
+
+  async function tick(): Promise<void> {
+    const { useVoice } = await import('../../stores/voice');
+    act(() => useVoice.setState({ stats: { totalOutKbps: 300, totalInKbps: 0, pair: null, micKbps: 24, watching: null } as never }));
+  }
+
+  async function mountPanel(mode: ShareModeState): Promise<void> {
+    await setMode(mode);
+    const { StreamQualityBody } = await import('./StreamQualityPanel');
+    host = document.createElement('div');
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => root?.render(<StreamQualityBody stream={{ trackSid: 'TR_me', identity: 'u1:me', userId: 'u1', hasAudio: false, local: true }} titleId="q" />));
+    await tick();
+    await tick();
+  }
+
+  it('the warning replaces «всё в порядке» and its advice, through a failed retry too; the confirmed mode brings them back', async () => {
+    summary = SENT;
+    await mountPanel({ ...base, current: ECONOMY });
+    expect(verdict()).toBe(OK + RAISE);
+
+    // The same healthy stats, the mode applied only partly: the two never stand together.
+    const alone = (): void => {
+      expect(verdict()).toBeNull();
+      expect(host?.textContent).not.toContain(OK);
+      expect(host?.textContent).not.toContain(RAISE);
+      expect(warning()).toContain('Режим сменился не полностью. Показ продолжается. Сейчас: 1488×864');
+    };
+    await setMode(DIVERGED);
+    alone();
+    expect(button()?.textContent).toBe('Повторить');
+    expect(document.querySelector('[data-testid=stream-quality-sent-stats]')?.textContent).toContain('1488×864');
+    await tick();
+    alone();
+
+    // «Повторить» runs, fails again, runs once more.
+    await setMode({ ...DIVERGED, pending: ECONOMY });
+    alone();
+    expect(button()?.textContent).toBe('Применяем…');
+    await setMode(DIVERGED);
+    alone();
+    expect(button()?.textContent).toBe('Повторить');
+    await setMode({ ...DIVERGED, pending: ECONOMY });
+    alone();
+
+    await setMode({ ...base, current: ECONOMY });
+    expect(verdict()).toBe(OK + RAISE);
+    expect(warning()).toBe('');
+  });
+
+  it('opened in that state it does not start with «измеряем»; a real cause is still named', async () => {
+    summary = SENT;
+    await mountPanel(DIVERGED);
+    expect(verdict()).toBeNull();
+    summary = { ...SENT, limitation: 'cpu' };
+    for (let i = 0; i < 4; i++) await tick();
+    expect(verdict()).not.toBeNull();
+    expect(verdict()).not.toContain(OK);
+    expect(warning()).not.toBe('');
   });
 });

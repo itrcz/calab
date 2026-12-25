@@ -218,6 +218,28 @@ export function dismissOverload(pair: PairState): PairState {
   return pair.overload || !pair.overloadDismissed ? { ...pair, overload: false, overloadDismissed: true } : pair;
 }
 
+// ---------------------------------------------------------------- the notice
+
+/** What to say when shares of the pair went away: whose, and whose screen is open now. */
+export type PairNotice =
+  | { kind: 'both' }
+  /** `open`: other shares are still there besides the one left large; null = it is the only one. */
+  | { kind: 'ended' | 'access'; lost: PairShare; open: PairShare | null };
+
+/**
+ * The notice for the pair's end, null when nothing was lost (the viewer ended it). «One screen is
+ * left» only when exactly one share is available to this viewer: a third one in the strip counts,
+ * my own too, one I may not subscribe to (`denied`) does not (CBF-344).
+ */
+export function pairNotice(end: PairEnd, shares: readonly PairShare[], denied: ReadonlySet<string> = new Set()): PairNotice | null {
+  const lost = end.lost[0];
+  if (!lost) return null;
+  if (end.lost.length > 1) return { kind: 'both' };
+  const available = shares.filter((s) => !denied.has(s.sid));
+  const open = available.length > 1 ? (available.find((s) => s.sid === end.watching) ?? null) : null;
+  return { kind: end.reason === 'access' ? 'access' : 'ended', lost, open };
+}
+
 // ---------------------------------------------------------------- what the state means
 
 /** The share the rest of the app treats as «the watched one» (stage, annotations, pop-out). */

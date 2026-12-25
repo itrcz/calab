@@ -30,6 +30,15 @@ export function verdictLines(v: Verdict, role: PanelRole, economyOn = false): { 
   return { title: t(base as MessageKey), advice: t(doKey as MessageKey) };
 }
 
+/**
+ * Is the verdict shown? While my stream's mode is applied only partly (`diverged`, CBF-338) the
+ * mode block's warning goes first: «всё в порядке» with the advice to raise the quality would
+ * contradict it, «измеряем» would only announce that. A real cause (computer, link) stays.
+ */
+export function verdictShown(v: Verdict, diverged: boolean): boolean {
+  return !diverged || (v.primary !== 'as_configured' && v.primary !== 'measuring');
+}
+
 // ---------------------------------------------------------------- the stream's mode (CBF-338)
 
 const fpsUpTo = (fps: number): string => t('sq.upTo', { v: plural('sq.fpsGen', Math.round(fps)) });
@@ -62,7 +71,7 @@ export interface ModeControlView {
   hint: string | null;
   /** Why the starting mode cannot be returned to, or why nothing can be switched. */
   note: string | null;
-  /** The last switch failed. */
+  /** The last switch failed; «changed only partly» stays while its retry runs. */
   error: string | null;
 }
 
@@ -70,13 +79,12 @@ export function modeControl(state: ShareModeState, limits: ShareLimits): ModeCon
   const view: ModeControlView = { label: t('sq.mode.own', { mode: modeWords(state.current) }), action: null, busy: false, hint: null, note: null, error: null };
   if (!state.supported) return { ...view, note: t('sq.mode.unsupported') };
   const economyHint = (m: ShareMode): string => t('sq.mode.enableHint', { res: `${SCREEN_SHARE_PRESETS[m.preset].height}p`, fps: plural('sq.fpsGen', m.fps) });
+  const diverged = state.error === 'diverged' ? t('sq.mode.diverged', { actual: state.actual ? actualWords(state.actual) : '—' }) : null;
   if (state.pending) {
     const toEconomy = state.pending.preset === ScreenSharePreset.ECONOMY;
-    return { ...view, busy: true, action: { kind: toEconomy ? 'economy' : 'restore', label: t('sq.mode.applying') }, hint: toEconomy ? economyHint(state.pending) : null };
+    return { ...view, busy: true, action: { kind: toEconomy ? 'economy' : 'restore', label: t('sq.mode.applying') }, hint: toEconomy && !diverged ? economyHint(state.pending) : null, error: diverged };
   }
-  if (state.error === 'diverged') {
-    return { ...view, action: { kind: 'retry', label: t('common.retry') }, error: t('sq.mode.diverged', { actual: state.actual ? actualWords(state.actual) : '—' }) };
-  }
+  if (diverged) return { ...view, action: { kind: 'retry', label: t('common.retry') }, error: diverged };
   view.error = state.error === 'failed' ? t('sq.mode.failed') : null;
   const back = restoreOption(state, limits);
   if (back.kind === 'blocked' || (back.kind === 'restore' && back.limited)) {

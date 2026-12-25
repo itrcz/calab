@@ -8,7 +8,7 @@ import { zhCN } from '../../i18n/zh-CN';
 import { shareLimits, type ShareMode, type ShareModeState } from '../../lib/media/shareModeState';
 import type { PresenterSummary } from '../../lib/media/streamQualityWire';
 import type { VerdictCode } from '../../lib/media/streamVerdict';
-import { modeControl, modeWords, qualityReport, rateWords, receivedLines, secondaryLine, sentLines, sfuLine, verdictLines } from './streamQualityText';
+import { modeControl, modeWords, qualityReport, rateWords, receivedLines, secondaryLine, sentLines, sfuLine, verdictLines, verdictShown } from './streamQualityText';
 
 const CODES: VerdictCode[] = ['measuring', 'presenter_cpu', 'presenter_network', 'viewer_network', 'viewer_cpu', 'wrong_layer', 'viewer_cap', 'no_presenter_data', 'as_configured'];
 
@@ -207,6 +207,19 @@ describe('the presenter’s mode block (CBF-338, the spec’s «Пример н�
     expect(v.action).toEqual({ kind: 'retry', label: 'Повторить' });
     expect(v.error).toMatch(/^Режим сменился не полностью\. Показ продолжается\. Сейчас: 1488×864 · захват до 5 кадров\/с · кодирование до 15 кадров\/с, до 1,4 Мбит\/с$/);
     expect(v.hint).toBeNull();
+  });
+
+  it('the retry of a mode applied only partly: «Применяем…» with the warning still there', () => {
+    const actual = { captureFps: 5, maxFramerate: 15, maxBitrate: 1_400_000, frame: { width: 1488, height: 864 } };
+    const v = modeControl({ ...state(H720), pending: ECONOMY, error: 'diverged', actual }, FREE);
+    expect(v).toMatchObject({ busy: true, action: { label: 'Применяем…' }, hint: null });
+    expect(v.error).toContain('Режим сменился не полностью. Показ продолжается. Сейчас: 1488×864');
+  });
+
+  it('while it is applied only partly, «всё в порядке» is not shown; a real cause is', () => {
+    const shown = (diverged: boolean) => CODES.filter((primary) => verdictShown({ primary, secondary: null, raise: null }, diverged));
+    expect(shown(false)).toEqual(CODES);
+    expect(shown(true)).toEqual(CODES.filter((c) => c !== 'as_configured' && c !== 'measuring'));
   });
 
   it('a client that cannot switch says so and offers nothing', () => {
