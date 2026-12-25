@@ -113,6 +113,7 @@ import {
   followLocal,
   hiddenSid,
   keepOne,
+  pairNotice,
   primarySid,
   reconcile,
   retrySlot,
@@ -1138,6 +1139,10 @@ class VoiceEngine {
         if (!live() || track.kind !== Track.Kind.Video) return;
         if (pub.source === Track.Source.ScreenShare) this.syncAnnounce();
         setVoice({ trackEpoch: useVoice.getState().trackEpoch + 1 });
+      })
+      // As in the main room: a comparison holding a share I may no longer watch ends (CBF-339).
+      .on(RoomEvent.TrackSubscriptionPermissionChanged, (pub) => {
+        if (live() && pub.source === Track.Source.ScreenShare && useVoice.getState().compare) this.refreshStreams();
       })
       .on(RoomEvent.TrackMuted, (pub, p) => {
         if (live() && p !== room.localParticipant && pub.source === Track.Source.Camera) this.refreshCameras();
@@ -2728,7 +2733,7 @@ class VoiceEngine {
       ...(compare !== st.compare ? { compare } : {}),
       ...(audioHeld !== st.streamAudioHeld ? { streamAudioHeld: audioHeld } : {}),
     });
-    if (step?.end) this.pairEnded(step.end);
+    if (step?.end) this.pairEnded(step.end, denied);
     annot.syncStreams(streams);
     this.applyWatching();
   }
@@ -2964,14 +2969,20 @@ class VoiceEngine {
   }
 
   /** The comparison is over: its timer and the hidden side panels go; a lost share is explained. */
-  private pairEnded(end: PairEnd | null): void {
+  private pairEnded(end: PairEnd | null, denied?: ReadonlySet<string>): void {
     this.clearPair();
-    const lost = end?.lost ?? [];
-    if (lost.length === 0) return;
-    const wsId = useVoice.getState().workspaceId;
-    const first = lost[0];
-    if (lost.length > 1 || !first) toast.info(t('compare.bothEnded'));
-    else toast.info(t(end?.reason === 'access' ? 'compare.accessLost' : 'compare.shareEnded', { name: memberName(wsId, first.userId) }));
+    const { workspaceId: wsId, streams } = useVoice.getState();
+    const notice = end ? pairNotice(end, streams.map(pairShare), denied) : null;
+    if (!notice) return;
+    if (notice.kind === 'both') {
+      toast.info(t('compare.bothEnded'));
+      return;
+    }
+    const { kind, open } = notice;
+    const name = memberName(wsId, notice.lost.userId);
+    if (!open) toast.info(t(kind === 'access' ? 'compare.accessLost' : 'compare.shareEnded', { name }));
+    else if (open.local) toast.info(t(kind === 'access' ? 'compare.accessLostOwn' : 'compare.shareEndedOwn', { name }));
+    else toast.info(t(kind === 'access' ? 'compare.accessLostOther' : 'compare.shareEndedOther', { name, other: memberName(wsId, open.userId) }));
   }
 
   /** Viewer's layer cap; 'auto' leaves the choice to adaptive stream (element size + bandwidth). */

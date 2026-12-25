@@ -1012,6 +1012,75 @@ describe('native room audio (ADR-0149)', () => {
         for (const pub of audio) expect(pub.setSubscribed).not.toHaveBeenCalledWith(true);
       });
 
+      describe('the notice when a share of the pair goes (CBF-344)', () => {
+        const PEER3 = '77777777-7777-4777-8777-777777777777';
+        const NAMES: Record<string, string> = { [PEER]: 'Анна', [PEER2]: 'Денис', [PEER3]: 'Борис' };
+        async function three(): Promise<{ stop: (id: string) => void; deny: (id: string) => void; notices: () => Promise<unknown[]> }> {
+          await pair();
+          const { useWorkspaces } = await import('../stores/workspaces');
+          const { toast } = await import('../stores/toasts');
+          const ws = useWorkspaces.getState().byId['ws'];
+          useWorkspaces.setState({ byId: { ws: { ...ws, members: Object.fromEntries(Object.entries(NAMES).map(([id, displayName]) => [id, { user: { id, displayName }, nickname: '' }])) } } as never });
+          const room = companionRoom();
+          publish(room, `${PEER3}:dev`, [vpub('screen_share', 'TR_c')]);
+          expect(useVoice.getState().streams).toHaveLength(3);
+          vi.mocked(toast.info).mockClear();
+          type Peer = ReturnType<typeof participant>;
+          const peer = (id: string): Peer => room.remoteParticipants.get(`${id}:dev`) as Peer;
+          const screenOf = (id: string): VPub | undefined => peer(id).getTrackPublication('screen_share');
+          return {
+            stop: (id) => {
+              const pub = screenOf(id);
+              const p = peer(id);
+              room.remoteParticipants.delete(`${id}:dev`);
+              room.emit('TrackUnpublished', pub, p);
+            },
+            deny: (id) => {
+              const pub = screenOf(id);
+              (pub as unknown as { permissionStatus: string }).permissionStatus = 'not_allowed';
+              room.emit('TrackSubscriptionPermissionChanged', pub);
+            },
+            notices: () => Promise.resolve(vi.mocked(toast.info).mock.calls.map((x) => x[0])),
+          };
+        }
+
+        it('the second one ends: three → two → one → the room', async () => {
+          const { stop, notices } = await three();
+          stop(PEER2);
+          expect(await notices()).toEqual(['Денис: показ завершён. Открыт экран: Анна']);
+          expect(useVoice.getState()).toMatchObject({ compare: null, watching: 'TR_a', stage: 'expanded' });
+          voice.compareWith('TR_c');
+          stop(PEER3);
+          expect((await notices()).slice(1)).toEqual(['Борис: показ завершён. Остался один экран']);
+          expect(useVoice.getState()).toMatchObject({ compare: null, watching: 'TR_a' });
+          stop(PEER);
+          expect(await notices()).toHaveLength(2);
+          expect(useVoice.getState()).toMatchObject({ streams: [], watching: null, stage: 'pip' });
+        });
+
+        it('the first one ends: three → two → one', async () => {
+          const { stop, notices } = await three();
+          stop(PEER);
+          expect(await notices()).toEqual(['Анна: показ завершён. Открыт экран: Денис']);
+          expect(useVoice.getState()).toMatchObject({ compare: null, watching: 'TR_b' });
+          voice.compareWith('TR_c');
+          stop(PEER2);
+          expect((await notices()).slice(1)).toEqual(['Денис: показ завершён. Остался один экран']);
+          expect(useVoice.getState()).toMatchObject({ compare: null, watching: 'TR_c' });
+        });
+
+        it('access lost: named with the open screen; a denied share is not one of those left', async () => {
+          const { stop, deny, notices } = await three();
+          deny(PEER2);
+          expect(await notices()).toEqual(['Денис: доступ к показу закрыт. Открыт экран: Анна']);
+          expect(useVoice.getState()).toMatchObject({ compare: null, watching: 'TR_a' });
+          voice.compareWith('TR_c');
+          // Денис's publication is still in the room, but not for me: Анна's is the only one left.
+          stop(PEER3);
+          expect((await notices()).slice(1)).toEqual(['Борис: показ завершён. Остался один экран']);
+        });
+      });
+
       it('a share silenced by my choice does not start when the page goes to background', async () => {
         const { h } = await pair();
         voice.compareAudio(null);
