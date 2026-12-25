@@ -46,7 +46,7 @@ Environment formerly sourced original `/Users/macbook/orca/workspaces/Calaba/ide
 
 ## Review and external release gates
 
-R2 independent protocol review accepted `e0ff654c`, report `docs/reviews/identity-v2-protocol.md`; later narrow lint/toolchain impact accepted through `83bb2143` (report commit integrated `4cd49183`). New compatibility/files/fixture delta requires independent review and final SHA confirmation. Minor report correction: directory check at HEAD95327500 was precommit/working-tree evidence, not an attested clean 415e tree; HEAD alone cannot prove when initializer cleanup was present.
+R2 independent protocol review accepted `e0ff654c`, report `docs/archive/reviews/identity-v2-protocol.md`; later narrow lint/toolchain impact accepted through `83bb2143` (report commit integrated `4cd49183`). New compatibility/files/fixture delta requires independent review and final SHA confirmation. Minor report correction: directory check at HEAD95327500 was precommit/working-tree evidence, not an attested clean 415e tree; HEAD alone cannot prove when initializer cleanup was present.
 
 R1 was abandoned after service content restriction, not a completed second independent review. Three confirmed findings were fixed (first complete LDAP absence disables access; fresh upstream auth_time at finish/activate; RTC revocation enumeration bounds), but this is not R1 signoff. Do not retry/bypass the service restriction or present R2 continuation as a second review. Required second complete independent security/protocol signoff remains unresolved.
 

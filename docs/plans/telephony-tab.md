@@ -20,7 +20,7 @@ ADR: [0137 Раздел «Телефония»](../adr/0137-telephony-section.md
 ## Общее для всех этапов
 
 - Прочитать: CLAUDE.md, ADR-0137 целиком, ADR-0117/0128/0131/0132/0133 (по этапу), docs/04 «Телефония»,
-  docs/08 «Телефония» и «Мобильный веб», docs/14, `docs/plans/mobile-polish-2026-10-13.md` (телефонные
+  docs/08 «Телефония» и «Мобильный веб», docs/14, `docs/archive/plans/mobile-polish-2026-10-13.md` (телефонные
   примитивы: `Choice`, `PhoneBack`, `Bar`, `lib/haptics.ts`, `lib/rowSwipe.ts`, `lib/longPress.ts`).
 - Проверки перед каждым коммитом — как CI: `make gen` + `git diff --exit-code`; `make lint` в `apps/server`;
   `go test -race` тронутых пакетов + интеграционный своего пакета (`go test -tags integration
