@@ -404,7 +404,7 @@
 
 ## Чек-лист ранних тестов (перед основной разработкой UI)
 
-1. Эхо: 3 участника, двое на колонках, одновременная речь — AEC3 vs macOS voice processing (TESTING E.1–E.3).
+1. Эхо: 3 участника, двое на колонках, одновременная речь — AEC3 vs macOS voice processing (`docs/testing/voice.md`, E.1–E.3).
 2. Смена устройства вывода посреди звонка — эхо не появляется.
 3. Системный звук стрима на Windows не возвращает голоса участников.
 4. PTT: macOS (разрешения), Windows, Linux X11, Wayland GNOME.
@@ -456,7 +456,7 @@
 3. **Библиотека RNNoise**: `@timephy/rnnoise-wasm` (RNNoise 0.2, синхронный WASM для AudioWorklet), свой worklet берёт VAD-вероятность. `@sapphi-red/web-noise-suppressor` не подошёл, потому что его worklet отбрасывает VAD.
 
 ### Что спайк не смог проверить в одиночку
-- Реальное эхо с колонками и 2–3 людьми (AEC3 vs macOS voice processing), эхо после смены устройства вывода. Нужны люди (TESTING.md, раздел «Desktop media spike»).
+- Реальное эхо с колонками и 2–3 людьми (AEC3 vs macOS voice processing), эхо после смены устройства вывода. Нужны люди (`docs/testing/voice.md`, 2.11 и 2.13).
 - Резкость текста на глаз у медленного зрителя, медленный/мобильный канал (всё мерилось на loopback без потерь).
 - Windows / Linux: loopback, PTT (X11/Wayland), аппаратные энкодеры.
 - Субъективное качество RNNoise (слушать надо людям).

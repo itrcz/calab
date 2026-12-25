@@ -1,7 +1,7 @@
 # e2e-support — deterministic mock API
 
 A mock of the Calab API + WS gateway for **UI screenshot tests** (Playwright visual regression of
-the Electron and web clients; used by `e2e-visual/`, see TESTING.md «1a»). It replaces `apps/server` for UI tests only. Every run returns
+the Electron and web clients; used by `e2e-visual/`, see `docs/testing/desktop.md` 2.5). It replaces `apps/server` for UI tests only. Every run returns
 byte-identical data: fixed ids, timestamps, names, tokens and images.
 
 Contract: `proto/calaba/v1` (REST = protojson, gateway = binary `GatewayFrame` at `/gateway?v=1`),

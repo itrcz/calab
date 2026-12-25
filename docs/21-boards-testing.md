@@ -1,6 +1,6 @@
 # 21 — Доски задач: автоматическая матрица тестов (ADR-0042, 1.1.0)
 
-Ручные сценарии — `TESTING.md` «Доски задач (1.1.0)», K.1–K.20. Здесь — какой автотест стоит за каждым K.n
+Ручные сценарии — `docs/testing/boards.md` «Доски задач (1.1.0)», K.1–K.20. Здесь — какой автотест стоит за каждым K.n
 (как `docs/20-calendar-testing.md`). Столбцы: **(a)** Go-интеграционные (`internal/app/boards_integration_test.go`,
 `-run 'Board|Task'`) и unit (`internal/boards`, `internal/perm`, `internal/notifications`) · **(b)** unit
 `packages/protocol` (общие векторы) · **(c)** десктоп: vitest / Playwright против мока (клиентская ветка) ·

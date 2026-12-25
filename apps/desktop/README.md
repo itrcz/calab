@@ -18,7 +18,7 @@ CALABA_SERVER_URL=http://localhost:3000 pnpm -F @calaba/desktop dev
 | `pnpm -F @calaba/desktop build:app` | build to `out/` only, no installers |
 | `pnpm -F @calaba/desktop typecheck` / `lint` / `test` | TS strict (main, renderer, worklet), eslint, vitest (46 unit tests) |
 | `CALABA_E2E_SERVER_URL=http://localhost:3000 pnpm -F @calaba/desktop e2e` | Playwright for Electron: register → workspace → room → message → voice |
-| `pnpm -F @calaba/desktop e2e:visual` (`:update` — перезаписать эталон) | Дизайн (docs/08): снимки против мок-API, layout-инварианты, axe-core, обход фокуса по Tab. Нужен dev LiveKit. Локально — только `dark-960` и только ~25 ключевых экранов (`KEY` в `screens.spec.ts`), в работе — `-g`; полная матрица (все экраны, `light`, `1440`) — nightly CI, `CALABA_VISUAL_ALL=1`. См. TESTING.md «1a» и «Parallel visual runs» ниже |
+| `pnpm -F @calaba/desktop e2e:visual` (`:update` — перезаписать эталон) | Дизайн (docs/08): снимки против мок-API, layout-инварианты, axe-core, обход фокуса по Tab. Нужен dev LiveKit. Локально — только `dark-960` и только ~25 ключевых экранов (`KEY` в `screens.spec.ts`), в работе — `-g`; полная матрица (все экраны, `light`, `1440`) — nightly CI, `CALABA_VISUAL_ALL=1`. См. `docs/testing/desktop.md` 2.5 и «Parallel visual runs» ниже |
 
 
 ### Parallel visual runs (git worktrees)
