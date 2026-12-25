@@ -101,7 +101,6 @@ For coding agents, prefer the latest available SOL model (currently
   перед merge, повтор только если изменение/сбой обесценили прошлый результат.
 - Lint запускать через `make lint` **из корня репозитория**: цель сама переходит
   в apps/server, использует корневой config и integration tags, затем pnpm lint.
-  Это исправляет устаревшее указание CLAUDE.md: apps/server/Makefile отсутствует.
   После proto/SQL генерации проверить
   drift и включить generated в commit. Версии инструментов сверять с CI.
 - Visual suites остаются выключены до отдельного указания владельца. Для новой
@@ -127,7 +126,8 @@ For coding agents, prefer the latest available SOL model (currently
   (images/deployment workflow или разрешённый runbook), не деплоить оба бесконтрольно.
 - Перед тяжёлой сборкой проверить диск; локальный electron-builder dist убрать
   после проверки. Не затрагивать чужую GPU-задачу/порты на стенде; секреты не печатать.
-- Анонс — обязательное завершение релиза: `tools/release-announce.py <version>`
+- Анонс — обязательное завершение релиза. Публикует его job `record` в `images.yml`
+  после раскатки; проверить, что вышел. Запасной путь — `tools/release-announce.py <version>`
   из CHANGELOG релизного commit, адрес/токен из dotenv, только точная версия.
   Можно выполнить отдельный `STEPS=announce VERSION=<version> ...release.sh <commit>`
   после проверки опубликованной версии. Не использовать `--all`/`--purge` для
