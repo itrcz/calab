@@ -161,22 +161,65 @@ export function roleBoardLevelBits(board: AccessBoard, roles: readonly Role[], r
   return memberBoardBits(board, roles, { role: WorkspaceRole.MEMBER, roleIds: held }) & BOARD_BITS;
 }
 
+/** The bits of a level. */
+export const levelBits = (l: BoardLevel): bigint => LEVEL_BITS[l];
+
 /**
- * The override that gives a target exactly `level`. Explicit on all four bits, so what the row says
- * does not depend on other roles, except:
- * - a role is denied MANAGE_BOARD only when it holds it itself: a deny on a junior role would take
- *   the board away from everyone who manages it through another role;
- * - «Участник» on a public board stores only the difference from the role's own rights — an explicit
+ * The override that gives a target the rights `bits`.
+ * - A person: explicit on all four bits, whatever their roles give now or later.
+ * - A role: denies only what reaches its members anyway (its own rights, «Участник», junior roles'
+ *   rules on this board) — a deny of anything else would only take it from people who hold it
+ *   through another role.
+ * - «Участник» on a public board stores only the difference from the role's own rights: an explicit
  *   VIEW_BOARD there would keep the board open to everyone after it is made private.
  */
-export function levelOverride(target: Pick<OverrideDraft, 'targetType' | 'targetId'>, level: BoardLevel, isPrivate: boolean, role?: Pick<Role, 'builtin' | 'permissions'>): OverrideDraft {
-  const bits = LEVEL_BITS[level];
+export function rightsOverride(board: AccessBoard, roles: readonly Role[], drafts: readonly OverrideDraft[], target: Pick<OverrideDraft, 'targetType' | 'targetId'>, bits: bigint): OverrideDraft {
   const { targetType, targetId } = target;
-  if (targetType !== PermissionTargetType.ROLE || !role) return { targetType, targetId, allow: bits, deny: BOARD_BITS & ~bits };
-  if (role.builtin === WorkspaceRole.MEMBER && !isPrivate && level !== 'own') {
-    return { targetType, targetId, allow: bits & ~role.permissions, deny: BOARD_BITS & role.permissions & ~bits };
-  }
-  return { targetType, targetId, allow: bits, deny: BOARD_BITS & ~bits & ~(role.permissions & MANAGE_BOARD ? 0n : MANAGE_BOARD) };
+  const role = targetType === PermissionTargetType.ROLE ? roles.find((r) => r.id === targetId) : undefined;
+  if (!role) return { targetType, targetId, allow: bits, deny: BOARD_BITS & ~bits };
+  // What the role would have with VIEW_BOARD alone granted: without it a private board shows nothing.
+  const rest = drafts.filter((d) => d.targetType !== targetType || d.targetId !== targetId);
+  const given = roleBoardLevelBits(withDrafts(board, [...rest, { targetType, targetId, allow: VIEW_BOARD, deny: 0n }]), roles, targetId);
+  const deny = given & ~bits;
+  const everyone = role.builtin === WorkspaceRole.MEMBER && !isPrivateObject(board) && (bits & VIEW_BOARD) !== 0n;
+  return { targetType, targetId, allow: everyone ? bits & ~role.permissions : bits, deny };
+}
+
+/**
+ * `drafts` with `next` in place of its target's override. When it is «Участник», the other roles'
+ * rules are rebuilt to keep their level: what they must deny depends on what «Участник» gives.
+ */
+export function replaceOverride(board: AccessBoard, roles: readonly Role[], drafts: readonly OverrideDraft[], next: OverrideDraft): OverrideDraft[] {
+  const out = [...drafts.filter((d) => d.targetType !== next.targetType || d.targetId !== next.targetId), next];
+  if (next.targetType !== PermissionTargetType.ROLE || roles.find((r) => r.id === next.targetId)?.builtin !== WorkspaceRole.MEMBER) return out;
+  const before = withDrafts(board, drafts);
+  return out.map((d) => {
+    if (d === next || d.targetType !== PermissionTargetType.ROLE || !roles.some((r) => r.id === d.targetId)) return d;
+    return { ...d, deny: rightsOverride(board, roles, out, d, roleBoardLevelBits(before, roles, d.targetId)).deny };
+  });
+}
+
+/**
+ * The override of a target picked in «Добавить»: sees the board and creates tasks, and keeps every
+ * right it has now. A manager grants only the bits they hold (`mine`), so the rest is left to its roles.
+ */
+export function addedOverride(board: AccessBoard, roles: readonly Role[], drafts: readonly OverrideDraft[], target: Pick<OverrideDraft, 'targetType' | 'targetId'>, now: bigint, mine: bigint): OverrideDraft {
+  const o = rightsOverride(board, roles, drafts, target, now | VIEW_BOARD | CREATE_TASKS);
+  const old = drafts.find((d) => d.targetType === target.targetType && d.targetId === target.targetId)?.allow ?? 0n;
+  const allow = (o.allow & mine) | (old & ~mine);
+  return { ...o, allow, deny: o.deny & ~allow };
+}
+
+/**
+ * The overrides to save before `me` makes the board private, or null: there the server grants them
+ * VIEW_BOARD | MANAGE_BOARD but keeps their denies, which an administrator of a public board never
+ * feels — and would lose the board.
+ */
+export function beforePrivate(drafts: readonly OverrideDraft[], me: string): OverrideDraft[] | null {
+  const keep = VIEW_BOARD | MANAGE_BOARD;
+  const mine = (d: OverrideDraft): boolean => d.targetType === PermissionTargetType.USER && d.targetId === me;
+  if (!drafts.some((d) => mine(d) && d.deny & keep)) return null;
+  return drafts.map((d) => (mine(d) ? { ...d, deny: d.deny & ~keep } : d));
 }
 
 /** The server's rule for a non-administrator (validateOverrides): only bits one holds are granted or taken back. */

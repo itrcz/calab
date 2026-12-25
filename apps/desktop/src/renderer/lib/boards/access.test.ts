@@ -6,17 +6,21 @@ import { setOwnerSeesPrivate } from '../permissions';
 import { legacyRoles } from '../roles';
 import {
   BOARD_LEVELS,
+  addedOverride,
+  beforePrivate,
   accessChoice,
   boardLevelOf,
   boardManagers,
   boardScoped,
   boardVisible,
-  levelOverride,
+  levelBits,
   mayReplaceOverride,
   memberBoardLevelBits,
   mentionableOnBoard,
   overrideListed,
   pickerAccess,
+  replaceOverride,
+  rightsOverride,
   roleBoardLevelBits,
   taskBits,
   withDrafts,
@@ -198,34 +202,65 @@ describe('«Доступ»: one level per target', () => {
   const user = { targetType: PermissionTargetType.USER, targetId: 'u' };
   const role = (id: string) => ({ targetType: PermissionTargetType.ROLE, targetId: id });
 
+  const lead = { ...custom, id: 'lead', name: 'lead', position: 6, permissions: EDIT | MANAGE };
+  const all3 = [...withDev, lead];
+  const both = create(WorkspaceMemberSchema, { user: create(UserSchema, { id: 'l' }), role: WorkspaceRole.MEMBER, roleIds: [base.id, 'dev', 'lead'] });
+  const has = (b: Board, drafts: ReturnType<typeof rightsOverride>[], m = someone) => memberBoardLevelBits(withDrafts(b, drafts), all3, m);
+
   it.each([true, false])('a person gets exactly the picked level, whatever their roles give (private: %s)', (isPrivate) => {
     const b = board({ isPrivate });
     for (const l of BOARD_LEVELS) {
-      const drafts = [levelOverride(role('dev'), 'edit', isPrivate, custom), levelOverride(user, l, isPrivate)];
-      expect(boardLevelOf(memberBoardLevelBits(withDrafts(b, drafts), withDev, someone))).toBe(l);
+      const dev = rightsOverride(b, all3, [], role('dev'), levelBits('edit'));
+      expect(boardLevelOf(has(b, [dev, rightsOverride(b, all3, [dev], user, levelBits(l))]))).toBe(l);
     }
   });
 
-  it.each([true, false])('a role row reads back the picked level (private: %s)', (isPrivate) => {
-    for (const r of [base, custom]) {
-      for (const l of BOARD_LEVELS) {
-        const b = withDrafts(board({ isPrivate }), [levelOverride(role(r.id), l, isPrivate, r)]);
-        expect(boardLevelOf(roleBoardLevelBits(b, withDev, r.id))).toBe(l);
-      }
+  it.each([true, false])('a role row reads back the picked level, also over a wider «Участник» (private: %s)', (isPrivate) => {
+    const b = board({ isPrivate });
+    const wide = rightsOverride(b, all3, [], role(base.id), levelBits('edit'));
+    for (const l of BOARD_LEVELS) {
+      const own = rightsOverride(b, all3, [], role(base.id), levelBits(l));
+      expect(boardLevelOf(roleBoardLevelBits(withDrafts(b, [own]), all3, base.id))).toBe(l);
+      const dev = rightsOverride(b, all3, [wide], role('dev'), levelBits(l));
+      expect(boardLevelOf(roleBoardLevelBits(withDrafts(b, [wide, dev]), all3, 'dev'))).toBe(l);
     }
   });
 
   it('«Все участники» of a public board: the default stores nothing, and privacy still closes the board', () => {
-    expect(levelOverride(role(base.id), 'create', false, base)).toMatchObject({ allow: 0n, deny: 0n });
-    const edit = withDrafts(board({ isPrivate: true }), [levelOverride(role(base.id), 'edit', false, base)]);
-    expect(memberBoardLevelBits(edit, roles, someone) & VIEW).toBe(0n);
+    expect(rightsOverride(board(), all3, [], role(base.id), levelBits('create'))).toMatchObject({ allow: 0n, deny: 0n });
+    const edit = rightsOverride(board(), all3, [], role(base.id), levelBits('edit'));
+    expect(has(board({ isPrivate: true }), [edit]) & VIEW).toBe(0n);
   });
 
-  it('a level of a role does not take MANAGE_BOARD from those who hold it through another role', () => {
-    const lead = { ...custom, permissions: MANAGE };
-    const b = withDrafts(board(), [levelOverride(role(base.id), 'edit', false, base)]);
-    expect(memberBoardLevelBits(b, [...roles, lead], someone)).toBe(all);
-    expect(levelOverride(role('dev'), 'view', false, lead).deny & MANAGE).toBe(MANAGE);
+  it('a role level does not take from its members what another role gives them', () => {
+    expect(has(board(), [rightsOverride(board(), all3, [], role('dev'), levelBits('create'))], both)).toBe(all);
+    expect(has(board(), [rightsOverride(board(), all3, [], role(base.id), levelBits('create'))], both)).toBe(all);
+  });
+
+  it('a new level of «Участник» leaves the other roles at theirs', () => {
+    const dev = rightsOverride(board(), all3, [], role('dev'), levelBits('create'));
+    const next = replaceOverride(board(), all3, [dev], rightsOverride(board(), all3, [dev], role(base.id), levelBits('edit')));
+    expect(boardLevelOf(roleBoardLevelBits(withDrafts(board(), next), all3, 'dev'))).toBe('create');
+  });
+
+  it('adding never demotes and never grants what the manager lacks', () => {
+    const view = withDrafts(board(), []);
+    const odd = { ...lead, permissions: MANAGE };
+    const rs = [...withDev, odd];
+    const now = roleBoardLevelBits(view, rs, 'lead');
+    expect(boardLevelOf(now)).toBe('custom');
+    const o = addedOverride(board(), rs, [], role('lead'), now, all);
+    expect(roleBoardLevelBits(withDrafts(board(), [o]), rs, 'lead')).toBe(now);
+    const b = board({ isPrivate: true });
+    const p = addedOverride(b, all3, [], user, 0n, VIEW | MANAGE);
+    expect(mayReplaceOverride(VIEW | MANAGE, undefined, p)).toBe(true);
+    expect(has(b, [p]) & VIEW).toBe(VIEW);
+  });
+
+  it('making a board private first lifts my own denies of what the server grants me', () => {
+    const o = rightsOverride(board(), all3, [], user, levelBits('own'));
+    expect(beforePrivate([o], 'u')?.[0]?.deny).toBe(EDIT);
+    expect(beforePrivate([o], 'other')).toBeNull();
   });
 
   it('only bits one holds are granted or taken back; an unknown combination is «custom»', () => {

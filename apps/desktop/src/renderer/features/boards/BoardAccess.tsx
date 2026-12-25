@@ -9,12 +9,16 @@ import { Button, Card, IconButton, Row, Tip, Toggle, cx } from '../../components
 import { plural, t } from '../../i18n';
 import {
   BOARD_LEVELS,
+  addedOverride,
+  beforePrivate,
   boardLevelOf,
   boardManagers,
-  levelOverride,
+  levelBits,
   mayReplaceOverride,
   memberBoardLevelBits,
   overrideListed,
+  replaceOverride,
+  rightsOverride,
   roleBoardLevelBits,
   withDrafts,
   type BoardLevel,
@@ -236,12 +240,14 @@ export function AccessTab({ board }: { board: Board }): ReactNode {
 
   /** The overrides with `target`'s replaced by `next` (or dropped); resolves to whether it was saved. */
   const replace = async (target: AccessRow['target'], next: OverrideDraft | undefined): Promise<boolean> => {
-    const rest = drafts.filter((d) => d.targetType !== target.targetType || d.targetId !== target.targetId);
-    const list = compactDrafts(next ? [...rest, next] : rest);
+    const list = compactDrafts(next ? replaceOverride(board, roles, drafts, next) : drafts.filter((d) => d.targetType !== target.targetType || d.targetId !== target.targetId));
     const me = members?.[myUserId()];
     if (me && !(memberBoardLevelBits(withDrafts(board, list), roles, me) & MANAGE_BOARD)) {
       if (!(await confirmAction(t('boards.access.loseT'), t('boards.access.lose', { name: board.name }), t('boards.access.loseA')))) return false;
     }
+    return save(list);
+  };
+  const save = async (list: OverrideDraft[]): Promise<boolean> => {
     setPending(list);
     try {
       const r = await boardsApi.setPermissions(board.id, { overrides: list.map((d) => create(RoomPermissionOverrideSchema, d)) });
@@ -254,24 +260,22 @@ export function AccessTab({ board }: { board: Board }): ReactNode {
       setPending(null);
     }
   };
-  const overrideFor = (x: Pick<AccessRow, 'target' | 'role'>, l: BoardLevel): OverrideDraft => levelOverride(x.target, l, restricted, x.role);
+  const overrideFor = (x: Pick<AccessRow, 'target'>, l: BoardLevel): OverrideDraft => rightsOverride(board, roles, drafts, x.target, levelBits(l));
   const setBoardLevel = (to: AccessLevel): void => {
     setSwitching(true);
-    void accessSteps(accessLevelOf(board), to)
-      .reduce<Promise<unknown>>((p, body) => p.then(() => updateBoard(board.id, body)), Promise.resolve())
+    const own = to === 'private' ? beforePrivate(drafts, myUserId()) : null;
+    void (own ? save(compactDrafts(own)) : Promise.resolve(true))
+      .then((ok) => (ok ? accessSteps(accessLevelOf(board), to).reduce<Promise<unknown>>((p, body) => p.then(() => updateBoard(board.id, body)), Promise.resolve()) : undefined))
       .finally(() => setSwitching(false));
   };
-  // A new row starts with «Создание задач», or with more when they already have more.
   const add = (item: PeoplePickItem): void => {
     setAdding(false);
-    const role = item.kind === 'role' ? roles.find((r) => r.id === item.roleId) : undefined;
-    const member = item.kind === 'member' ? members?.[item.userId] : undefined;
-    const target = item.kind === 'role' ? { targetType: ROLE, targetId: item.roleId } : { targetType: USER, targetId: item.userId };
     const view = withDrafts(board, drafts);
-    const now = boardLevelOf(role ? roleBoardLevelBits(view, roles, role.id) : member ? memberBoardLevelBits(view, roles, member) : 0n);
-    const level: BoardLevel = now === 'manage' || now === 'edit' ? now : 'create';
+    const member = item.kind === 'member' ? members?.[item.userId] : undefined;
+    const now = item.kind === 'role' ? roleBoardLevelBits(view, roles, item.roleId) : member ? memberBoardLevelBits(view, roles, member) : 0n;
+    const target = item.kind === 'role' ? { targetType: ROLE, targetId: item.roleId } : { targetType: USER, targetId: item.userId };
     setFresh(item.kind === 'role' ? item.id : `user:${item.userId}`);
-    void replace(target, overrideFor({ target, ...(role ? { role } : {}) }, level));
+    void replace(target, addedOverride(board, roles, drafts, target, now, board.permissions));
   };
 
   const pickGroups = useMemo((): Array<PickerGroup<PeoplePickItem>> => {
