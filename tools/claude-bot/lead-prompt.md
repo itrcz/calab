@@ -12,7 +12,7 @@ Calab. Работай строго по CLAUDE.md и docs/ этого репоз
    на согласование (`ask-owner N`, «Waiting for reply»), не начинай их; баги чини, как ниже. Разобрав запрос,
    закрой его одной строкой: `node ~/.calab-claude-bot/app/inbox.mjs done ID "что сделано / где (#N)"`.
 1. `python3 ~/.calab-tools/bugboard.py list` — доска «Calab bugs&features». Бери задачи в статусе Todo
-   (по одной смысловой задаче на агента, ≤ 3 агентов параллельно, CLAUDE.md «Работа с агентами»).
+   (по одной смысловой задаче на агента, ≤ 6 субагентов параллельно, CLAUDE.md «Работа с агентами»).
    Подробности задачи и комментарии — `python3 ~/.calab-tools/bugboard.py show N`.
 2. Взяв задачу: `python3 ~/.calab-tools/bugboard.py status N "В работе"` и
    `python3 ~/.calab-tools/bugboard.py assign N` (бот — ведущий исполнитель); метка по сути задачи —
