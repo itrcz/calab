@@ -1,4 +1,4 @@
-// Headless relay-check (TESTING.md "Стенд", step 7): runs relay-check.html in Chromium for each mode and
+// Headless relay-check (docs/testing/stand.md 4.8): runs relay-check.html in Chromium for each mode and
 // fails unless the selected candidate pair is as expected and media bytes arrive.
 //
 //   node infra/docker/tools/relay-check.mjs <wss://rtc.domain> <join token> [modes=tls,udp,any]

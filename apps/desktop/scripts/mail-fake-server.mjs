@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * A local IMAP + SMTP server for trying the mail client end to end without Docker (ADR-0088,
- * TESTING.md §2.19): hoodiecrow-imap (IDLE, SPECIAL-USE, MOVE, UIDPLUS, CONDSTORE) and smtp-server,
+ * docs/testing/mail.md §2.19): hoodiecrow-imap (IDLE, SPECIAL-USE, MOVE, UIDPLUS, CONDSTORE) and smtp-server,
  * both over implicit TLS with the test certificate of infra/docker/greenmail/gen-cert.sh (made on the
  * first run). Same ports and users as the GreenMail of the dev compose, so engine.it.test.ts runs
  * against either: IMAPS 127.0.0.1:3993, SMTPS 127.0.0.1:3465, alice@example.test / bob@example.test,

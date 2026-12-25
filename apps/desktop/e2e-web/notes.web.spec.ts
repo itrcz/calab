@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
- * TESTING.md «Заметки» (ADR-0039), web client against the mock (e2e-support, `--static dist-web`):
+ * docs/testing/chat.md «Заметки» (ADR-0039), web client against the mock (e2e-support, `--static dist-web`):
  * Борис creates a shelf in «Личные» («+» → name → Enter), writes a note, forwards it to Вера
  * («Переслать…» → Вера), then drags the DM copy back onto the shelf by its grip — the copy appears
  * in the shelf. Mock only: it resets the fixtures first (POST /__mock/reset).

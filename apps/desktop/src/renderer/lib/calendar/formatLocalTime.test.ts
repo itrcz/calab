@@ -6,7 +6,7 @@ import { addDays, addMonths, dayKey, eventDays, formatRange, formatTime, formatW
 import { usePrefs } from '../../stores/prefs';
 
 /**
- * The viewer's zone (ADR-0038 §1, TESTING.md C.12): the same UTC meeting reads 15:00 in Moscow (+3)
+ * The viewer's zone (ADR-0038 §1, docs/testing/calendar.md C.12): the same UTC meeting reads 15:00 in Moscow (+3)
  * and 19:00 in Krasnoyarsk (+7); a day key belongs to the zone it is taken in.
  */
 const at = (iso: string): number => Date.parse(iso);

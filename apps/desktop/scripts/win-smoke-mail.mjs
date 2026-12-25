@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* global window -- page.evaluate callbacks run in the app renderer */
 /**
- * win-smoke.yml helper (TESTING.md «Windows smoke»): drives an INSTALLED Calab build through the mail
+ * win-smoke.yml helper (docs/testing/desktop-release.md «Windows smoke»): drives an INSTALLED Calab build through the mail
  * engine without a Calab login — the IPC `mail:request` works on the login screen. Adds the
  * mail-fake-server.mjs account (IMAPS 3993 / SMTPS 3465), lets the first sync run, sends a message,
  * lists folders / messages, and reports whether the app and the engine are still alive.

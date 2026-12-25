@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* global window -- page.evaluate callbacks run in the app renderer */
 /**
- * win-smoke.yml helper (TESTING.md «Windows smoke»): the auto-update path on an INSTALLED build.
+ * win-smoke.yml helper (docs/testing/desktop-release.md «Windows smoke»): the auto-update path on an INSTALLED build.
  * Launches it (default userData, as a user), adds the fake-server mail account when the build has
  * mail (so the engine runs during the update), waits until electron-updater has downloaded the
  * newer release from the real feed, then quits the app the way «Выход» does (app.quit → install on

@@ -4,7 +4,7 @@ TEST_DATABASE_URL ?= postgres://calaba:calaba@localhost:55432/calaba
 # Valkey DB of internal/app integration tests (flushed); give each worktree its own number
 TEST_REDIS_DB     ?= 15
 TEST_REDIS_URL    ?= redis://localhost:56379/$(TEST_REDIS_DB)
-# internal/rtc integration tests use their own Valkey DB (flushed); see TESTING «Параллельные прогоны»
+# internal/rtc integration tests use their own Valkey DB (flushed); see docs/testing/server.md «Параллельные интеграционные прогоны»
 TEST_RTC_REDIS_DB ?= 14
 
 gen:            ## generate Go + TS from proto/ and Go from SQL (run `pnpm install` once first)

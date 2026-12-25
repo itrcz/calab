@@ -13,7 +13,7 @@
  *    better suppression of the echo tail the linear filter leaves on loud speakers (exactly the
  *    «the other side hears themselves» case). If its model cannot initialise, Chromium logs
  *    «Failed to initialize neural residual echo estimator.» and AEC3 runs as before.
- *    `CALABA_NEURAL_AEC=0` turns it off (A/B, TESTING E.3).
+ *    `CALABA_NEURAL_AEC=0` turns it off (A/B, docs/testing/voice.md E.3).
  *  - EnforceSystemEchoCancellation — the OS echo canceller instead of AEC3 (macOS: the
  *    VoiceProcessingIO audio unit, as FaceTime; Windows: the communications APO). Opt-in only
  *    (`CALABA_SYSTEM_AEC=1`): VPIO ducks other apps' sound and changes the mic timbre, so it is

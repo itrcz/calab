@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * win-smoke.yml helper (TESTING.md «Windows smoke»): drives an INSTALLED Calab build, logged in to the
+ * win-smoke.yml helper (docs/testing/desktop-release.md «Windows smoke»): drives an INSTALLED Calab build, logged in to the
  * e2e-support mock server (owner@calaba.test), through every rail section and every settings tab,
  * with a screenshot per step, and reports whether the app (main and renderer) survived.
  *

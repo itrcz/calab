@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 /**
- * TESTING.md «Личные сообщения» (ADR-0020), web client against the mock (e2e-support,
+ * docs/testing/chat.md «Личные сообщения» (ADR-0020), web client against the mock (e2e-support,
  * `--static dist-web`): Борис starts a DM with Вера from «Новое сообщение» and writes; Вера,
  * signed in in another context, gets the DM (DM_CREATE) and the message live, answers, and
  * Борис sees the answer. The shared `/dm/<id>` link opens the DM. Mock only: it resets the

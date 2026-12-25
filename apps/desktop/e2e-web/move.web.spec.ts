@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 /**
- * TESTING.md M.1 — a moderator moves a participant to another voice room (ADR-0019: app-level
+ * docs/testing/voice.md M.1 — a moderator moves a participant to another voice room (ADR-0019: app-level
  * move on open-source LiveKit: VOICE_MOVED carries a join token for the target room and the
  * moved device reconnects itself).
  *

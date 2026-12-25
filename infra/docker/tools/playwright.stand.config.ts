@@ -1,4 +1,4 @@
-// Web e2e against the stand, bypassing local DNS/proxies (TESTING.md "Стенд", 2a): some VPN clients
+// Web e2e against the stand, bypassing local DNS/proxies (docs/testing/web.md 1.4): some VPN clients
 // (fake-IP DNS + system HTTPS proxy) break some names (seen with gptunnel.ai), and fresh names may not resolve
 // locally yet. With CALABA_FORCE_IP set, every hostname resolves to that IP (the stand serves all of its
 // names — app, aliases, rtc., turn. — from one address) and connections go direct, in Chromium and Firefox.

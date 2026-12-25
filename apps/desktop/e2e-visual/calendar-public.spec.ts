@@ -5,7 +5,7 @@ import { NOW } from './harness';
 import { HOUR, expect, planerka, signIn, test } from './calendarWeb';
 
 /**
- * Deep links for invited people (ADR-0038 «Диплинки для приглашённых», TESTING.md C.19–C.20):
+ * Deep links for invited people (ADR-0038 «Диплинки для приглашённых», docs/testing/calendar.md C.19–C.20):
  * the public meeting page of an external address (`/e/<id>?t=<view token>`, no account) with its
  * answer buttons and the guest link's window; an answer link applied on arrival; a guest of the
  * room sees the meeting's badge and card (counts only).

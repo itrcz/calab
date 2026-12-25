@@ -216,7 +216,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: { port: 5174, strictPort: true, proxy },
-    // CALABA_WEB_CSP: emulate the stand's Content-Security-Policy header in `preview` (TESTING.md).
+    // CALABA_WEB_CSP: emulate the stand's Content-Security-Policy header in `preview` (docs/testing/web.md).
     preview: { port: 4173, strictPort: true, proxy, ...(env['CALABA_WEB_CSP'] ? { headers: { 'Content-Security-Policy': env['CALABA_WEB_CSP'] } } : {}) },
   };
 });

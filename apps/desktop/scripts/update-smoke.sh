@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# macOS auto-update smoke: the first real update through the feed (TESTING.md 2.10, U.7).
+# macOS auto-update smoke: the first real update through the feed (docs/testing/desktop-release.md 2.10, U.7).
 #
 # Installs the OLD release (default 0.1.0) into a throw-away folder under $TMPDIR — never
 # /Applications — checks its signature and notarization, starts it with a separate profile

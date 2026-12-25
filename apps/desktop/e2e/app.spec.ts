@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 /**
- * Main scenario (TESTING.md "Desktop app"): register → create workspace → text room →
+ * Main scenario (docs/testing/desktop.md 2.4): register → create workspace → text room →
  * send a message → create a voice room and join it. Needs a running API server with LiveKit.
  * Open registration, or CALABA_INVITE (invite code), or CALABA_LOGIN + CALABA_PASSWORD.
  */

@@ -1,4 +1,4 @@
-# Manual Windows smoke test of a released desktop build (TESTING.md «Windows smoke»).
+# Manual Windows smoke test of a released desktop build (docs/testing/desktop-release.md «Windows smoke»).
 # Never part of required CI: we have no Windows machine, this is how a Windows crash is reproduced.
 #
 #   gh workflow run win-smoke.yml -f version=3.1.2 [-f from=3.0.9] [-f unicode=true] [-f update_from=3.1.1]
