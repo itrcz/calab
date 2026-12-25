@@ -365,7 +365,13 @@ func TestEventMailAndGuestLinks(t *testing.T) {
 	if a := attendeeOf(got.GetEvent(), "", partner); a.GetStatus() != v1.AttendeeStatus_ATTENDEE_STATUS_DECLINED || a.GetRespondedAt() == nil {
 		t.Fatalf("external answer: %v", a)
 	}
-	anon.must(404, "GET", "/api/event-rsvp?t="+url.QueryEscape(tok[:len(tok)-2]+"AA"), nil, nil)
+	// Flip a character inside the token: a fixed tail such as "AA" can equal the real one.
+	flip := byte('A')
+	if tok[len(tok)/2] == flip {
+		flip = 'B'
+	}
+	tampered := tok[:len(tok)/2] + string(flip) + tok[len(tok)/2+1:]
+	anon.must(404, "GET", "/api/event-rsvp?t="+url.QueryEscape(tampered), nil, nil)
 	anon.must(404, "POST", "/api/event-rsvp", &v1.EventRsvpTokenRequest{Token: "junk"}, nil)
 
 	// Update: SEQUENCE 1, the link follows the new time; removing the partner revokes it and

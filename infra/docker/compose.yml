@@ -242,7 +242,7 @@ services:
   # Reuses the Valkey image (already pulled) for its shell. FOWNER: from the second deploy on,
   # /out belongs to 65532 and root may chmod it only with this capability.
   recordings-init:
-    image: valkey/valkey:9-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    image: valkey/valkey:9-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
     network_mode: none
     restart: "no"
     user: "0:0"
@@ -385,7 +385,7 @@ services:
   # field TTL (HEXPIRE) for presence; the API checks the version at startup. Clients still
   # speak the Redis protocol (REDIS_URL, rueidis).
   valkey:
-    image: valkey/valkey:9-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+    image: valkey/valkey:9-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
     restart: unless-stopped
     <<: *hardening
     user: "999:1000"               # valkey

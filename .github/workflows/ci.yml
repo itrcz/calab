@@ -273,7 +273,7 @@ jobs:
         timeout-minutes: 3
         run: |
           docker run -d --name qdrant -p 6333:6333 -e QDRANT__TELEMETRY_DISABLED=true \
-            qdrant/qdrant:v1.17.0@sha256:f1c7272cdac52b38c1a0e89313922d940ba50afd90d593a1605dbbc214e66ffb
+            qdrant/qdrant:v1.20.4@sha256:82ffd84c4e2fff9634e7d2ef1e48c17f397585e0f96e6d90362b95c89d8e6439
           for _ in $(seq 1 60); do curl -sf http://localhost:6333/readyz >/dev/null && { echo "TEST_QDRANT_URL=http://localhost:6333" >> "$GITHUB_ENV"; exit 0; }; sleep 1; done
           docker logs qdrant; exit 1
       - name: go test (${{ matrix.shard }})
