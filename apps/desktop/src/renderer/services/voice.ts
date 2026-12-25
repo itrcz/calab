@@ -52,6 +52,7 @@ import { applyMicTier, installOpusTierHook } from '../lib/media/opusTierPublish'
 import { ECHO, EchoRiskDetector, RemoteActivity, duckWanted, duckable } from '../lib/media/echo';
 import { RateTracker, audioSourceEcho, candidatePair, inboundVideo, outboundAudio, outboundVideo, transportBytes, type CandidatePairInfo, type InboundVideoStats, type OutboundVideoLayer } from '../lib/media/stats';
 import { PublisherDiag, ViewerDiag, requestedRids } from '../lib/media/streamDiag';
+import { requestShareLayer } from '../lib/media/shareLayer';
 import { STREAM_QUALITY_TOPIC, SUMMARY_MIN_GAP_MS, SUMMARY_REPLY_GAP_MS, SummaryGate, buildSummary, decodeSummary, encodeSummary, type PresenterSummary } from '../lib/media/streamQualityWire';
 import { pruneSummaries, putSummary } from '../stores/streamQuality';
 import { VoiceGate, rmsToDb } from '../lib/media/vad';
@@ -254,12 +255,6 @@ const pairShare = (s: RemoteStream): PairShare => ({ sid: s.trackSid, userId: s.
 
 /** LiveKit identity is `<user_id>:<session_id>` (rtc.proto). */
 export const userIdOf = (identity: string): string => identity.split(':')[0] ?? identity;
-
-const LK_QUALITY: Record<Exclude<StreamQuality, 'auto'>, VideoQuality> = {
-  high: VideoQuality.HIGH,
-  medium: VideoQuality.MEDIUM,
-  low: VideoQuality.LOW,
-};
 
 /** One simulcast layer of a remote stream, as published (for the viewer's quality menu). */
 export interface StreamLayer {
@@ -2760,6 +2755,8 @@ class VoiceEngine {
       // a pop-out lives in another window, so the popped-out stream is forced on (review M7).
       // The rest follows the main window's visibility, as adaptive stream would do itself.
       if (video && (on || previews)) video.setEnabled((on && stage === 'popout') || document.visibilityState === 'visible');
+      // Large ↔ preview changes the layer; a track still to come gets it on TrackSubscribed.
+      if (video?.track && (on || previews)) this.applyQuality(video);
     }
     this.syncAnnounce();
   }
@@ -2974,17 +2971,18 @@ class VoiceEngine {
     else toast.info(t(end?.reason === 'access' ? 'compare.accessLost' : 'compare.shareEnded', { name: memberName(wsId, first.userId) }));
   }
 
-  /** Viewer's layer cap; 'auto' leaves the choice to adaptive stream (element size + bandwidth). */
+  /** Viewer's layer cap for the large view; 'auto' = no cap. */
   setStreamQuality(trackSid: string, q: StreamQuality): void {
     setVoice({ streamQuality: { ...useVoice.getState().streamQuality, [trackSid]: q } });
     const pub = this.remotePub(trackSid);
     if (pub) this.applyQuality(pub);
   }
 
+  /** Large (the stage, both of a pair, the pop-out) or a preview (the PiP, the strip): lib/media/shareLayer.ts. */
   private applyQuality(pub: RemoteTrackPublication): void {
-    const q = useVoice.getState().streamQuality[pub.trackSid] ?? 'auto';
-    // HIGH = no cap: adaptive stream still picks by element size (docs/02, «Эффективность доставки»).
-    pub.setVideoQuality(q === 'auto' ? VideoQuality.HIGH : LK_QUALITY[q]);
+    const { watching, stage, compare, streamQuality } = useVoice.getState();
+    const shown = compare ? visibleSids(compare) : [watching];
+    requestShareLayer(pub, stage !== 'pip' && shown.includes(pub.trackSid) ? 'large' : 'preview', streamQuality[pub.trackSid] ?? 'auto');
   }
 
   /** Published simulcast layers of a stream, largest first (empty = unknown / single layer). */
