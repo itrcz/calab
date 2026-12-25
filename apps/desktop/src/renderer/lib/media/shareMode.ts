@@ -399,7 +399,8 @@ export class ShareModeController {
     this.lastTarget = mode;
     this.touched = true;
     this.strikes = 0;
-    this.set({ pending: mode, error: null, actual: null });
+    // «Not in a known mode» stands until a switch is confirmed: a retry in flight clears nothing (CBF-338).
+    this.set(this.st.error === 'diverged' ? { pending: mode } : { pending: mode, error: null, actual: null });
     let before: Snapshot | null = null;
     // A rejected applyConstraints leaves the capture as it was: nothing of it to put back then.
     let captureChanged = false;

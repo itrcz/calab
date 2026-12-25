@@ -584,8 +584,12 @@ describe('«Экономия» fits 1280×720 whatever the capture and livekit d
     expect(ctl.state).toMatchObject({ current: ECONOMY, error: 'diverged', actual: { maxFramerate: 5, maxBitrate: 400_000, frame: { width: 1488, height: 864 } } });
     expect(env.failures).toEqual([false]);
     // A retry that fails too is still not a success, nor «the previous mode is back».
+    const from = env.states.length;
     expect(await ctl.retry()).toBe(false);
     expect(ctl.state.error).toBe('diverged');
+    // While it ran, the warning and the actual parameters stood: nothing was confirmed yet.
+    expect(env.states[from]).toMatchObject({ pending: ECONOMY, error: 'diverged', actual: { frame: { width: 1488, height: 864 } } });
+    expect(env.states.slice(from).every((s) => s.error === 'diverged')).toBe(true);
     sender.fault = () => null;
     expect(await ctl.retry()).toBe(true);
     expect(ctl.state).toMatchObject({ current: ECONOMY, error: null, actual: null });

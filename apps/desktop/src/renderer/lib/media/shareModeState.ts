@@ -61,7 +61,8 @@ export interface ActualParams {
 
 /**
  * `failed` — the switch did not happen, the previous parameters are back (read back).
- * `diverged` — they are not: `actual` holds what is set, a retry tries the switch again.
+ * `diverged` — they are not: `actual` holds what is set, a retry tries the switch again. It stays
+ * while the retry runs (`pending`) and goes only when a mode is confirmed.
  */
 export type ShareModeError = 'failed' | 'diverged';
 
