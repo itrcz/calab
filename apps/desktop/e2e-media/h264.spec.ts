@@ -1,10 +1,9 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { build, type Plugin } from 'esbuild';
 import { chromium, expect, firefox, test, webkit, type Browser, type BrowserType, type Page } from '@playwright/test';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
+import { bundle } from './bundle';
 import type { OutLayer } from './page';
 
 /**
@@ -23,37 +22,6 @@ const PREFIX = process.env['MOCK_LIVEKIT_ROOM_PREFIX'] ?? 'mock_';
 
 const require = createRequire(import.meta.url);
 const UMD = require.resolve('livekit-client').replace(/[^/]+$/, 'livekit-client.umd.js');
-
-/** The page bundle: the renderer modules as the app ships them, minus platform / i18n / log. */
-async function bundle(): Promise<string> {
-  const stubs: Record<string, string> = {
-    platform: 'export const platform = { kind: "web" };',
-    i18n: 'export const t = (k) => k; export const getLocale = () => "ru"; export const numberFormat = () => new Intl.NumberFormat("ru");',
-    log: 'export const log = { info: console.info, warn: console.warn, error: console.error, debug: console.debug };',
-  };
-  const stub: Plugin = {
-    name: 'stub',
-    setup(b) {
-      b.onResolve({ filter: /\/(platform|i18n|log)$/ }, (a) => {
-        const name = /\/(platform|i18n|log)$/.exec(a.path)?.[1] ?? '';
-        return { path: name, namespace: 'stub' };
-      });
-      b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stubs[a.path] ?? '', loader: 'js' }));
-    },
-  };
-  const out = await build({
-    entryPoints: [fileURLToPath(new URL('./page.ts', import.meta.url))],
-    bundle: true,
-    write: false,
-    format: 'iife',
-    platform: 'browser',
-    target: 'es2022',
-    define: { 'import.meta.env': '{}' },
-    plugins: [stub],
-    logLevel: 'silent',
-  });
-  return out.outputFiles[0]?.text ?? '';
-}
 
 async function token(identity: string, room: string, publish: boolean): Promise<string> {
   const at = new AccessToken(LK_KEY, LK_SECRET, { identity, ttl: '10m' });
@@ -175,7 +143,7 @@ for (const profile of ['high', 'cb'] as const) {
     // The dev LiveKit does not auto-create rooms (like the mock server, e2e-support/mock-server.ts).
     const svc = new RoomServiceClient(LK_URL.replace(/^ws/, 'http'), LK_KEY, LK_SECRET);
     await svc.createRoom({ name: room, emptyTimeout: 60 });
-    const js = await bundle();
+    const js = await bundle('./page.ts');
     // The publisher: Google Chrome when installed (it encodes High; Playwright's Chromium build has
     // no High encoder, so «high» falls back to LiveKit's Constrained Baseline there).
     const chrome = await launch(chromium, 'chrome');
