@@ -15,7 +15,7 @@ The docs are mostly in Russian. Files are not renamed: code and ADRs link to the
 - [11-maintenance.md](11-maintenance.md) — CI, dependencies, PRs
 - [12-tech-backlog.md](12-tech-backlog.md) — server/infra backlog
 - [14-energy.md](14-energy.md), [18-optimization-audit.md](18-optimization-audit.md) — CPU/energy budget and measurements
-- [../TESTING.md](../TESTING.md) — manual test scenarios (including [MCP](../TESTING.md#mcp-endpoint-for-bots-adr-0114)); [20-calendar-testing.md](20-calendar-testing.md), [21-boards-testing.md](21-boards-testing.md)
+- [../TESTING.md](../TESTING.md) — index of the manual test scenarios; the scenarios are in [testing/](testing/) by area (for example [MCP](testing/bots-mcp.md#mcp-endpoint-for-bots-adr-0114)); [20-calendar-testing.md](20-calendar-testing.md), [21-boards-testing.md](21-boards-testing.md)
 - [mobile/](mobile/shared-web-status.md) — the phone shell (ADR-0067), testing notes
 
 ## Bots, SDK, MCP

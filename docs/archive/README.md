@@ -4,4 +4,5 @@ Finished plans, reviews and closed backlog items. **History only**: names, paths
 
 - `plans/` — feature plans whose work has shipped
 - `mobile/` — the iOS catch-up of 2026-10-26: plan and its two reviews
+- `testing/` — one-off test checks of released versions, now covered by automated tests
 - `reviews/` — the Identity 2.0 protocol review
