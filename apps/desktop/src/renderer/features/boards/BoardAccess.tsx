@@ -377,7 +377,7 @@ export function AccessTab({ board }: { board: Board }): ReactNode {
                 </div>
                 {readOnly ? null : removable ? (
                   <Tip label={t(mayRemove ? 'boards.access.removeTip' : 'boards.access.cannot', { name: x.name })}>
-                    <IconButton size="sm" label={t('boards.access.removeTip', { name: x.name })} disabled={busy || !mayRemove} onClick={() => void replace(x.target, undefined)} data-testid="board-access-remove">
+                    <IconButton size="sm" className="rounded-full" label={t('boards.access.removeTip', { name: x.name })} disabled={busy || !mayRemove} onClick={() => void replace(x.target, undefined)} data-testid="board-access-remove">
                       <X className="size-3.5" aria-hidden />
                     </IconButton>
                   </Tip>
