@@ -796,8 +796,8 @@ describe('native room audio (ADR-0149)', () => {
   describe('companion video (ADR-0149 §3)', () => {
     const ME = '44444444-4444-4444-8444-444444444444';
     const PEER = '55555555-5555-4555-8555-555555555555';
-    type VPub = { source: string; trackSid: string; kind: string; isMuted: boolean; isSubscribed: boolean; setSubscribed: ReturnType<typeof vi.fn>; setVideoQuality: ReturnType<typeof vi.fn>; setEnabled: () => void };
-    const vpub = (source: string, trackSid: string, kind = 'video'): VPub => ({ source, trackSid, kind, isMuted: false, isSubscribed: false, setSubscribed: vi.fn(), setVideoQuality: vi.fn(), setEnabled: () => undefined });
+    type VPub = { source: string; trackSid: string; kind: string; isMuted: boolean; isSubscribed: boolean; setSubscribed: ReturnType<typeof vi.fn>; setVideoQuality: ReturnType<typeof vi.fn>; setVideoDimensions: ReturnType<typeof vi.fn>; track?: object; setEnabled: () => void };
+    const vpub = (source: string, trackSid: string, kind = 'video'): VPub => ({ source, trackSid, kind, isMuted: false, isSubscribed: false, setSubscribed: vi.fn(), setVideoQuality: vi.fn(), setVideoDimensions: vi.fn(), setEnabled: () => undefined });
     const participant = (identity: string, pubs: VPub[]) => ({
       identity,
       trackPublications: new Map(pubs.map((p) => [p.trackSid, p])),
@@ -1103,6 +1103,37 @@ describe('native room audio (ADR-0149)', () => {
         expect(sent).toEqual([{ to: `${PEER}:dev`, sid: 'TR_a', on: false }, { to: `${PEER2}:dev`, sid: 'TR_b', on: false }]);
         expect(a.setSubscribed).toHaveBeenLastCalledWith(false);
         expect(b.setSubscribed).toHaveBeenLastCalledWith(false);
+      });
+
+      it('the full layer only for a share shown large; a preview and the PiP ask for the small one', async () => {
+        const { a, b } = await pair();
+        a.track = {};
+        b.track = {};
+        /** The last layer request since the previous look: 'HIGH', 'LOW', 'preview' or null (none). */
+        const asked = (pub: VPub): string | null => {
+          const q = pub.setVideoQuality.mock;
+          const d = pub.setVideoDimensions.mock;
+          const last = (d.invocationCallOrder.at(-1) ?? 0) > (q.invocationCallOrder.at(-1) ?? 0) ? 'preview' : q.calls.length ? (['LOW', 'MEDIUM', 'HIGH'][q.calls.at(-1)?.[0] as number] ?? null) : null;
+          pub.setVideoQuality.mockClear();
+          pub.setVideoDimensions.mockClear();
+          return last;
+        };
+        voice.compareAudio(null);
+        expect([asked(a), asked(b)]).toEqual(['HIGH', 'HIGH']);
+        voice.compareEnlarge('TR_b');
+        expect([asked(a), asked(b)]).toEqual([null, 'HIGH']); // a is not subscribed at all
+        expect(a.setSubscribed).toHaveBeenLastCalledWith(false);
+        voice.compareFinish();
+        expect([asked(a), asked(b)]).toEqual(['preview', 'HIGH']);
+        voice.watch('TR_a');
+        expect([asked(a), asked(b)]).toEqual(['HIGH', 'preview']);
+        voice.setStreamQuality('TR_a', 'low');
+        expect(asked(a)).toBe('LOW');
+        voice.setStage('pip');
+        expect(asked(a)).toBe('preview');
+        voice.setStage('popout');
+        expect(asked(a)).toBe('LOW');
+        usePrefs.getState().setPrefs({ streamStage: {} }); // the layout is remembered per room
       });
     });
 
