@@ -8460,17 +8460,25 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   await expect(win.getByRole('tab', { name: 'Статусы' })).toHaveAttribute('aria-selected', 'true');
   await checkpoint(shot, 'boards-settings-editor');
   mock.boards.setViewerBits(dev.board.id, IDS.users.anna, null);
-  // CBF-51: «Доступ» of @Участник — without «Видеть доску» «Править любые задачи» ✓ does nothing
-  // (the row says so, danger), «Создавать задачи» ✓ is create-only.
+  // «Доступ»: one level per row, saved at once. «Все участники» → «Только свои задачи» (create-only);
+  // a person picked in «Добавить» is on the board right away and still there after reopening.
   await win.keyboard.press('Escape');
   await win.getByTestId('board-more').click();
   await win.getByTestId('board-settings').click();
   await win.getByRole('tab', { name: 'Доступ' }).click();
-  await win.getByRole('radio', { name: 'Видеть доску: запрещено' }).click();
-  await win.getByRole('radio', { name: 'Создавать задачи: разрешено' }).click();
-  await win.getByRole('radio', { name: 'Править любые задачи: разрешено' }).click();
-  await expect(win.getByTestId('board-access-needs-view')).toHaveText('Не действует без «Видеть доску»');
-  await expect(win.getByTestId('board-access-create-only')).toHaveText('Создаёт и видит только свои карточки');
+  const accessRow = (name: string) => win.getByTestId('board-access-row').filter({ hasText: name });
+  await accessRow('Все участники').getByTestId('board-access-level').click();
+  await checkpoint(shot, 'boards-settings-access-levels', { axe: false });
+  await win.getByTestId('board-access-level-own').click();
+  await expect(accessRow('Все участники').getByTestId('board-access-level')).toHaveText('Только свои задачи');
+  await win.getByTestId('board-access-add').click();
+  await win.getByTestId('board-access-picker').getByText('Вера', { exact: false }).first().click();
+  await expect(accessRow('Вера').getByTestId('board-access-level')).toHaveText('Создание задач');
+  await win.keyboard.press('Escape');
+  await win.getByTestId('board-more').click();
+  await win.getByTestId('board-settings').click();
+  await win.getByRole('tab', { name: 'Доступ' }).click();
+  await expect(accessRow('Вера').getByTestId('board-access-level')).toHaveText('Создание задач');
   // «Инструкция сохранена» from above covers the last row: closed by a DOM click (outside the modal).
   for (const b of await win.getByTestId('toast').locator('button[aria-label="Закрыть уведомление"]').all()) await b.evaluate((x) => (x as HTMLButtonElement).click());
   await expect(win.getByTestId('toast')).toHaveCount(0);
@@ -8488,10 +8496,11 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   await win.getByTestId('board-access-item').click();
   await expect(win.getByRole('tablist', { name: 'Разработка' }).getByRole('tab')).toHaveText(['Доступ']);
   await expect(win.getByTestId('access-level-read')).toContainText('Для всех в пространстве');
-  await expect(win.getByTestId('access-fixed-creator')).toContainText('Бот');
+  await expect(accessRow('Автор')).toContainText('Бот');
   // The people who hold MANAGE_BOARD by name (the viewer is never among them).
   await expect(win.getByTestId('board-access-who')).toHaveText('Кто может менять доступ: Борис Петров');
-  await expect(win.getByTestId('board-access-value')).toHaveText(['запрещено', 'разрешено', 'разрешено', 'как у роли']);
+  await expect(accessRow('Все участники').getByTestId('board-access-value')).toHaveText('Только свои задачи');
+  await expect(win.getByTestId('board-access-level')).toHaveCount(0);
   await expect(win.getByTestId('board-access-remove')).toHaveCount(0);
   await expect(win.getByTestId('board-rel-titles-read')).toHaveText('Включено');
   await win.mouse.move(0, 0);
@@ -8500,7 +8509,7 @@ test('boards-settings', async ({ open, win, mock, shot }) => {
   mock.boards.setViewerBits(dev.board.id, IDS.users.anna, PERMISSION_BITS.CREATE_TASKS);
   await expect(win.getByTestId('board-access-reduced')).toBeVisible();
   // No overrides — no names: the line stays generic.
-  await expect(win.getByTestId('board-access-who')).toHaveText('Менять доступ могут владелец пространства, администраторы и те, у кого есть право «Управлять доской»');
+  await expect(win.getByTestId('board-access-who')).toHaveText('Менять доступ могут владелец пространства, администраторы и те, у кого здесь уровень «Управление»');
   await expect(win.getByTestId('board-access')).toHaveCount(0);
   await expect(win.getByTestId('board-rel-titles-read')).toHaveCount(0);
   await checkpoint(shot, 'boards-settings-access-reduced', { axe: false });

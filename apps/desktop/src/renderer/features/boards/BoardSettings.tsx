@@ -1,4 +1,3 @@
-import { create } from '@bufbuild/protobuf';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import {
   ApprovalGate,
@@ -7,34 +6,27 @@ import {
   BoardWebhookPauseReason,
   EstimateScale,
   BoardFeature,
-  PermissionTargetType,
-  RoomPermissionOverrideSchema,
-  WorkspaceRole,
   type Board,
   type BoardStatus,
   type BoardWebhook,
-  type Role,
   STATUS_ICONS,
   resolveStatusIcon,
   type StatusIconToken,
 } from '@calaba/protocol';
-import { Archive, Check, ChevronDown, ChevronUp, Copy, Diamond, GitBranch, Lock, Plus, Settings2, ShieldCheck, Star, Tag, ToggleRight, Trash2, CircleDot, Webhook, Workflow, X } from 'lucide-react';
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Archive, Check, ChevronDown, ChevronUp, Copy, Diamond, GitBranch, Lock, Plus, Settings2, ShieldCheck, Star, Tag, ToggleRight, Trash2, CircleDot, Webhook, Workflow } from 'lucide-react';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 import { ColorPicker, GridPicker } from '../../components/ColorPicker';
 import { confirmAction } from '../../components/Confirm';
 import { PlanLock } from '../../components/PlanLock';
-import { Avatar } from '../../components/Avatar';
-import type { PickerGroup } from '../../components/picker/pickerModel';
 import { SettingsWindow, type SettingsSection } from '../../components/SettingsWindow';
 import { useUi } from '../../stores/ui';
-import { Button, Card, Field, IconButton, Input, Modal, Row, Select, Spinner, TextArea, Tip, Toggle, cx } from '../../components/ui';
+import { Button, Card, Field, Input, Modal, Row, Select, Spinner, TextArea, Tip, Toggle, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { gateHolds } from '../../lib/boards/approvals';
 import { ESTIMATE_SCALES, FEATURES, featureOn, withFeature } from '../../lib/boards/features';
 import { fmt } from '../../lib/format';
-import { accessLevelOf, accessSteps, compactDrafts, isPrivateObject, mayManageIntegrations, triOf, withTri, type AccessLevel, type OverrideDraft, type Tri } from '../../lib/permissions';
+import { mayManageIntegrations, type AccessLevel } from '../../lib/permissions';
 import { planHas, planHasAI } from '../../lib/plan';
-import { isFullRole, rolesOfMember } from '../../lib/roles';
 import {
   createBoard,
   createLabel,
@@ -64,26 +56,21 @@ import { toast } from '../../stores/toasts';
 import { myUserId } from '../../stores/session';
 import { memberName, useMemberRoles, useWorkspaces } from '../../stores/workspaces';
 import { EmojiPicker } from '../chat/EmojiPicker';
-import { RoleMark, roleName } from '../people/MemberBits';
-import { MemberPicker } from '../people/MemberPicker';
-import { memberItems, type PeoplePickItem, type RolePickItem } from '../people/memberPickItems';
 import { CommitInput } from '../settings/CommitInput';
 import { AccessLevelPicker } from '../workspace/AccessLevel';
-import { ChosenList, FixedAccessRow, PrivateFixedRows, TakeOverButton, chosenIds, useOwnerSeesPrivate, type Chosen } from '../people/PrivateAccess';
-import { TriValue, WhoChangesAccess } from '../people/WhoChangesAccess';
-import { TriToggle } from '../workspace/RoomDialogs';
-import { boardManagers } from '../../lib/boards/access';
+import { ChosenList, chosenIds, type Chosen } from '../people/PrivateAccess';
+import { AccessTab } from './BoardAccess';
 import { GitTab } from './GitSettings';
 import { DeleteStatusDialog } from './Kanban';
 import { RulesTab } from './Rules';
-import { CREATE_TASKS, EDIT_TASKS, MANAGE_BOARD, VIEW_BOARD, accessRowNote, lacksView, mayManageAccess, settingsTabShown, sortedStatuses } from './model';
+import { settingsTabShown, sortedStatuses } from './model';
 import { PALETTE, STATUS_TYPES, STATUS_TYPE_LABEL, StatusIcon, colorCss, colorName } from './visuals';
 import { asEnum } from '../../lib/enums';
 
 /**
  * Board settings (ADR-0042 §5): «Основное» (name, key — locked after the first task, emoji,
  * description, auto-archive), «Статусы», «Лейблы», «Вехи» (the same pieces as in place),
- * «Доступ» (as a room's: roles and people, allow / deny of the four board bits, private board),
+ * «Доступ» (BoardAccess.tsx: who sees the board, one level per person or role),
  * «Архив и удаление» (delete asks for the key). The create dialog picks a status template.
  */
 export function BoardSettingsHost({ screen = false }: { screen?: boolean }): ReactNode {
@@ -633,319 +620,6 @@ function MilestonesTab({ board }: { board: Board }): ReactNode {
         </form>
       </div>
     </Card>
-  );
-}
-
-// ------------------------------------------------------------------ access
-
-const BITS: ReadonlyArray<{ bit: bigint; label: 'boards.perm.view' | 'boards.perm.create' | 'boards.perm.edit' | 'boards.perm.manage'; hint: 'boards.perm.viewHint' | 'boards.perm.createHint' | 'boards.perm.editHint' | 'boards.perm.manageHint' }> = [
-  { bit: VIEW_BOARD, label: 'boards.perm.view', hint: 'boards.perm.viewHint' },
-  { bit: CREATE_TASKS, label: 'boards.perm.create', hint: 'boards.perm.createHint' },
-  { bit: EDIT_TASKS, label: 'boards.perm.edit', hint: 'boards.perm.editHint' },
-  { bit: MANAGE_BOARD, label: 'boards.perm.manage', hint: 'boards.perm.manageHint' },
-];
-
-const key = (o: Pick<OverrideDraft, 'targetType' | 'targetId'>): string => `${o.targetType}:${o.targetId}`;
-
-/**
- * «Позванные по карточкам: N» on a closed board (ADR-0076): the members who see it only through
- * cards they were invited to (assignee, approver, watcher). Its own fetch: nothing else re-renders.
- */
-function TaskScopedCount({ boardId }: { boardId: string }): ReactNode {
-  const [n, setN] = useState<number | null>(null);
-  useEffect(() => {
-    let live = true;
-    void boardsApi
-      .permissions(boardId)
-      .then((r) => live && setN(r.taskScopedCount))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [boardId]);
-  if (n === null) return null;
-  return (
-    <Tip label={t('boards.invitedByCardsHint')}>
-      <p className="mt-2 text-caption text-muted" tabIndex={0} data-testid="board-access-invited">
-        {t('boards.invitedByCards', { n })}
-      </p>
-    </Tip>
-  );
-}
-
-const draftsOf = (b: Board): OverrideDraft[] => b.permissionOverrides.map((o) => ({ targetType: o.targetType, targetId: o.targetId, allow: o.allow, deny: o.deny }));
-
-/**
- * CBF-266: whom to ask — one line under the creator in a read-only «Доступ». A viewer of the whole
- * board gets the names (lib/boards/access boardManagers over the overrides they already hold); a
- * task-scoped viewer has no overrides, so the line stays generic. Its own subscription to the
- * member list: nothing else re-renders with it.
- */
-function BoardWhoChangesAccess({ board, restricted }: { board: Board; restricted: boolean }): ReactNode {
-  const members = useWorkspaces((s) => s.byId[board.workspaceId]?.members);
-  const roles = useWorkspaces((s) => s.byId[board.workspaceId]?.roles);
-  // The owner's «видит приватное» decides whether the owner manages a private board.
-  const sees = useOwnerSeesPrivate(board.workspaceId);
-  const names = useMemo(() => {
-    if (board.taskScoped || !members || !roles) return [];
-    // This viewer is read-only by the server's word: never name them, whatever the local count says.
-    const me = myUserId();
-    return boardManagers(board, roles, Object.values(members), sees)
-      .filter((m) => m.user?.id !== me)
-      .map((m) => m.nickname || m.user?.displayName || '')
-      .filter(Boolean);
-  }, [board, members, roles, sees]);
-  return <WhoChangesAccess names={names} generic={t(restricted ? 'boards.access.whoPrivate' : 'boards.access.whoPublic')} testId="board-access-who" />;
-}
-
-/**
- * «Доступ» (the room access UI, ADR-0042 §2): targets on the left, the four board bits on the right.
- * CBF-266: every viewer of the board opens it. Without MANAGE_BOARD it is read-only — the level as
- * text, the creator, whom to ask, the targets that have rules with their bits as text; no picker,
- * ×, take-over or invited count. A task-scoped viewer gets the creator, the owner and whom to ask
- * only: the server sends them no overrides (boards.ScopedForm).
- */
-function AccessTab({ board }: { board: Board }): ReactNode {
-  const readOnly = !mayManageAccess(board.permissions);
-  const reduced = board.taskScoped;
-  const entry = useWorkspaces((s) => s.byId[board.workspaceId]);
-  const roles = useMemo(() => entry?.roles ?? [], [entry?.roles]);
-  const members = entry?.members;
-  const [local, setDrafts] = useState<OverrideDraft[]>(() => draftsOf(board));
-  // Read-only follows the board live (BOARD_UPDATE); the editor keeps its own drafts while saving.
-  const live = useMemo(() => draftsOf(board), [board]);
-  const drafts = readOnly ? live : local;
-  const memberRole = roles.find((r) => r.builtin === WorkspaceRole.MEMBER)?.id ?? 'member';
-  const [selected, setSelected] = useState(`${PermissionTargetType.ROLE}:${memberRole}`);
-  const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState(false);
-  // A private board (ADR-0058 addendum 2026-10-14): admins and the owner are plain members there —
-  // their roles become targets; the owner is fixed only while «Владелец видит приватное» is on.
-  const restricted = isPrivateObject(board);
-  const ownerFixed = useOwnerSeesPrivate(board.workspaceId);
-  const targetable = useCallback(
-    (r: Pick<Role, 'builtin'>): boolean => (restricted ? !(ownerFixed && r.builtin === WorkspaceRole.OWNER) : !isFullRole(r)),
-    [ownerFixed, restricted],
-  );
-  const targets = useMemo(() => {
-    // Read-only lists only the roles that have a rule here: the rest is the workspace default.
-    const ruled = (id: string): boolean => drafts.some((d) => d.targetType === PermissionTargetType.ROLE && d.targetId === id && (d.allow !== 0n || d.deny !== 0n));
-    const rs = roles
-      .filter((r) => targetable(r) && r.builtin !== WorkspaceRole.GUEST && (!readOnly || ruled(r.id)))
-      .map((r) => ({ key: `${PermissionTargetType.ROLE}:${r.id}`, type: PermissionTargetType.ROLE, id: r.id, label: `@${roleName(r)}`, role: r }));
-    const us = drafts.filter((d) => d.targetType === PermissionTargetType.USER).map((d) => ({ key: key(d), type: d.targetType, id: d.targetId, label: memberName(board.workspaceId, d.targetId), role: undefined }));
-    return [...rs, ...us];
-  }, [roles, drafts, board.workspaceId, targetable, readOnly]);
-  const current = targets.find((x) => x.key === selected) ?? targets[0];
-  const draft = drafts.find((d) => current && key(d) === current.key);
-  // Without «Видеть доску» (ADR-0115): neutral VIEW_BOARD gives nothing on a private board unless a
-  // role override of the person allows it, a deny nowhere — «Создавать задачи» ✓ is create-only,
-  // «Править любые задачи» / «Управлять доской» ✓ do nothing (CBF-51: the rows say so).
-  const member = current?.type === PermissionTargetType.USER ? members?.[current.id] : undefined;
-  const viaRole = !!member && rolesOfMember(roles, member).some((r) => triOf(drafts.find((d) => d.targetType === PermissionTargetType.ROLE && d.targetId === r.id), VIEW_BOARD) === 'allow');
-  const noView = lacksView(triOf(draft, VIEW_BOARD), restricted, viaRole);
-  const save = (next: OverrideDraft[]): void => {
-    setDrafts(next);
-    setBusy(true);
-    void boardsApi
-      .setPermissions(board.id, { overrides: compactDrafts(next).map((d) => create(RoomPermissionOverrideSchema, d)) })
-      .then((r) => r.board && useBoards.getState().upsertBoard(r.board))
-      .catch((e: unknown) => {
-        toast.fail(e, t('boards.err.save'));
-        setDrafts(board.permissionOverrides.map((o) => ({ targetType: o.targetType, targetId: o.targetId, allow: o.allow, deny: o.deny })));
-      })
-      .finally(() => setBusy(false));
-  };
-  const setTri = (bit: bigint, v: Tri): void => {
-    if (!current) return;
-    const exists = drafts.some((d) => key(d) === current.key);
-    const base = exists ? drafts : [...drafts, { targetType: current.type, targetId: current.id, allow: 0n, deny: 0n }];
-    save(base.map((d) => (key(d) === current.key ? withTri(d, bit, v) : d)));
-  };
-  // «×» of a person's row: their whole override goes at once (as every bit back to neutral) and the
-  // row leaves the list; roles are always listed, never removed.
-  const removeUser = (k: string): void => {
-    const d = drafts.find((x) => key(x) === k);
-    const next = drafts.filter((x) => key(x) !== k);
-    if (current?.key === k) setSelected(`${PermissionTargetType.ROLE}:${memberRole}`);
-    if (d && (d.allow !== 0n || d.deny !== 0n)) save(next);
-    else setDrafts(next); // only added here, never saved
-  };
-  // One or two PATCHes in order (lib/permissions accessSteps); the answer carries the new overrides
-  // (turning «без администраторов» on gives me a personal allow), so the drafts follow the board.
-  const setLevel = (to: AccessLevel): void => {
-    setBusy(true);
-    void accessSteps(accessLevelOf(board), to)
-      .reduce<Promise<void>>((p, body) => p.then(() => patch(board.id, body)), Promise.resolve())
-      .then(
-        () => undefined,
-        () => undefined,
-      )
-      .finally(() => {
-        const b = useBoards.getState().boards[board.id];
-        if (b) setDrafts(b.permissionOverrides.map((o) => ({ targetType: o.targetType, targetId: o.targetId, allow: o.allow, deny: o.deny })));
-        setBusy(false);
-      });
-  };
-  const pickGroups = useMemo((): Array<PickerGroup<PeoplePickItem>> => {
-    const listed = new Set(drafts.filter((d) => d.targetType === PermissionTargetType.USER).map((d) => d.targetId));
-    const people = memberItems(Object.values(members ?? {}), { roles, decorate: (m) => (m.role === WorkspaceRole.GUEST ? { disabled: true, note: t('boards.perm.noGuests') } : listed.has(m.user?.id ?? '') ? { note: t('picker.listed') } : undefined) });
-    const rs: RolePickItem[] = roles
-      .filter((r) => targetable(r) && r.builtin !== WorkspaceRole.GUEST)
-      .map((r) => ({ kind: 'role', id: `role:${r.id}`, roleId: r.id, role: r.builtin, color: r.color, label: roleName(r), note: '', search: [roleName(r), r.name] }));
-    return [
-      { id: 'roles', label: t('picker.roles'), items: rs },
-      { id: 'members', label: t('picker.members'), items: people },
-    ];
-  }, [drafts, members, roles, targetable]);
-  const fixed = (
-    <div className="flex flex-col gap-1 px-3 pb-2" data-testid="board-access-fixed">
-      {/* CBF-266: the creator on every board (a private one adds the owner while they see it). */}
-      {restricted ? (
-        <PrivateFixedRows workspaceId={board.workspaceId} creatorId={board.createdBy} isPrivate />
-      ) : board.createdBy ? (
-        <FixedAccessRow workspaceId={board.workspaceId} userId={board.createdBy} kind="creator" />
-      ) : null}
-      {readOnly ? <BoardWhoChangesAccess board={board} restricted={restricted} /> : null}
-      {restricted && !readOnly ? (
-        <>
-          <TaskScopedCount boardId={board.id} />
-          <TakeOverButton
-            workspaceId={board.workspaceId}
-            itemOwnerId={board.createdBy}
-            isPrivate
-            name={board.name}
-            run={() => boardsApi.takeOver(board.id).then((r) => r.board && useBoards.getState().upsertBoard(r.board))}
-            testId="board-take-over"
-          />
-        </>
-      ) : null}
-    </div>
-  );
-  // A task-scoped viewer (CBF-266): who made the board and whom to ask, nothing of its rules.
-  if (reduced) {
-    return (
-      <Card title={t('boards.access')}>
-        <div className="pt-2" data-testid="board-access-reduced">
-          {fixed}
-        </div>
-      </Card>
-    );
-  }
-  const table = (
-    <div className="flex gap-4 mobile:flex-col" data-testid="board-access">
-      <div className="flex w-52 shrink-0 flex-col gap-0.5 mobile:w-full">
-        {targets.map((x) => {
-          const on = current?.key === x.key;
-          const m = x.type === PermissionTargetType.USER ? members?.[x.id] : undefined;
-          const user = x.type === PermissionTargetType.USER;
-          return (
-            <div key={x.key} className={cx('flex h-8 items-center rounded-[var(--radius-row)]', on ? 'bg-accent-strong text-accent-fg' : 'text-fg hover:bg-hover')} data-testid="board-access-target">
-              <button type="button" aria-pressed={on} onClick={() => setSelected(x.key)} className={cx('flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-body', user && !readOnly && 'pr-0')}>
-                {m ? <Avatar userId={x.id} name={x.label} {...(m.user?.avatarFileId ? { fileId: m.user.avatarFileId } : {})} size={20} /> : null}
-                <span className="min-w-0 truncate">{x.label}</span>
-                {x.role ? <RoleMark role={x.role.builtin} tone={on ? 'inherit' : 'role'} /> : null}
-              </button>
-              {user && !readOnly ? (
-                <IconButton
-                  size="sm"
-                  label={t('perm.removeTarget', { name: x.label })}
-                  className={cx('mr-0.5', on && 'text-accent-fg hover:text-accent-fg')}
-                  disabled={busy}
-                  onClick={() => removeUser(x.key)}
-                  data-testid="board-access-remove"
-                >
-                  <X className="size-3.5" aria-hidden />
-                </IconButton>
-              ) : null}
-            </div>
-          );
-        })}
-        {readOnly ? null : (
-          <MemberPicker
-            open={adding}
-            onOpenChange={setAdding}
-            groups={pickGroups}
-            onSelect={(item) => {
-              setAdding(false);
-              if (item.kind === 'role') {
-                setSelected(`${PermissionTargetType.ROLE}:${item.roleId}`);
-                return;
-              }
-              const d: OverrideDraft = { targetType: PermissionTargetType.USER, targetId: item.userId, allow: 0n, deny: 0n };
-              if (!drafts.some((x) => key(x) === key(d))) setDrafts([...drafts, d]);
-              setSelected(key(d));
-            }}
-            placeholder={t('picker.searchPeople')}
-            label={t('perm.addUser')}
-            testId="board-access-picker"
-          >
-            <Button variant="secondary" size="sm" className="mt-2 justify-start">
-              <Plus className="size-3.5" aria-hidden /> {t('perm.addUser')}
-            </Button>
-          </MemberPicker>
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <table className="w-full overflow-hidden rounded-[var(--radius-card)] bg-[var(--color-card)] text-body">
-          <caption className="sr-only">{t('boards.access')}</caption>
-          <tbody>
-            {BITS.map((b) => (
-              <tr key={b.label} className="border-b border-[var(--color-card-line)] last:border-b-0" data-settings-row>
-                <th scope="row" className="px-3 py-2 text-left font-normal">
-                  <span data-settings-label>{t(b.label)}</span>
-                  <span className="block text-caption text-muted">{t(b.hint)}</span>
-                  <AccessRowNote note={accessRowNote(b.bit, triOf(draft, b.bit), noView)} />
-                </th>
-                <td className="w-32 px-3 py-2 text-right">
-                  {readOnly ? <TriValue value={triOf(draft, b.bit)} testId="board-access-value" /> : <TriToggle label={t(b.label)} value={triOf(draft, b.bit)} onChange={(v) => setTri(b.bit, v)} />}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="px-1 pt-2 text-caption text-muted">{t('boards.perm.footer')}</p>
-      </div>
-    </div>
-  );
-  return (
-    <>
-      {/* ADR-0058 addendum 2026-10-14: «Для всех» / «Только выбранные»; read-only without MANAGE_BOARD (CBF-266). */}
-      <Card title={t('boards.access')} footer={restricted ? t('boards.set.privateHint') : undefined}>
-        <AccessLevelPicker value={accessLevelOf(board)} disabled={busy} onChange={(to) => setLevel(to)} kind="board" workspaceId={board.workspaceId} readOnly={readOnly} />
-        {fixed}
-      </Card>
-      {readOnly && !targets.length ? (
-        <p className="px-1 text-body text-muted" data-testid="board-access-no-rules">
-          {t('boards.access.noRules')}
-        </p>
-      ) : (
-        table
-      )}
-      {/* CBF-248, ADR-0182: what people without access see of this board's tasks in «Связи». */}
-      <Card title={t('boards.relTitles.card')}>
-        <Row label={t('boards.relTitles.label')} hint={t('boards.relTitles.hint')}>
-          {readOnly ? (
-            <span className="text-body text-muted" data-testid="board-rel-titles-read">
-              {t(board.relationTitles ? 'boards.access.on' : 'boards.access.off')}
-            </span>
-          ) : (
-            <Toggle label={t('boards.relTitles.label')} checked={board.relationTitles} onChange={(v) => void patch(board.id, { relationTitles: v })} />
-          )}
-        </Row>
-      </Card>
-    </>
-  );
-}
-
-/** The row's note without «Видеть доску»: create-only (plain), or «не действует» (danger). */
-function AccessRowNote({ note }: { note: ReturnType<typeof accessRowNote> }): ReactNode {
-  if (!note) return null;
-  const inert = note === 'boards.perm.needsView';
-  return (
-    <span className={cx('block text-caption', inert ? 'text-danger-text' : 'text-fg')} data-testid={inert ? 'board-access-needs-view' : 'board-access-create-only'}>
-      {t(note)}
-    </span>
   );
 }
 

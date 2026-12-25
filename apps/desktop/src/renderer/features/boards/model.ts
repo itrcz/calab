@@ -5,7 +5,6 @@ import { byPosition } from '../../lib/boards/position';
 import type { BoardsData } from '../../lib/boards/reducers';
 import type { BoardPrefs } from '../../stores/boardsUi';
 import { isRecentCompletion, statusShown, taskShown } from '../../lib/boards/completion';
-import type { Tri } from '../../lib/permissions';
 
 /**
  * What the board views show (ADR-0042 §5): permissions of the viewer (Board.permissions, the
@@ -51,24 +50,6 @@ export function settingsEntryTab(perms: bigint | undefined): 'general' | 'status
 export function editLockKey(archived: boolean, cardOnly = false): 'boards.err.archivedTask' | 'boards.needEditRight' | 'boards.needEditRightCard' {
   if (archived) return 'boards.err.archivedTask';
   return cardOnly ? 'boards.needEditRightCard' : 'boards.needEditRight';
-}
-
-/**
- * Whether a board override leaves its target without «Видеть доску» (ADR-0115): a deny, or neutral
- * on a private board unless a role override of the person allows it there (`viaRole`).
- */
-export function lacksView(view: Tri, isPrivate: boolean, viaRole: boolean): boolean {
-  return view === 'deny' || (view === 'inherit' && isPrivate && !viaRole);
-}
-
-/**
- * The note under a bit's row in «Доступ» (CBF-51): without «Видеть доску» «Создавать задачи» ✓ is
- * create-only, and «Править любые задачи» / «Управлять доской» ✓ do nothing — the server drops them.
- */
-export function accessRowNote(bit: bigint, value: Tri, noView: boolean): 'boards.perm.createOnly' | 'boards.perm.needsView' | null {
-  if (!noView || value !== 'allow') return null;
-  if (bit === CREATE_TASKS) return 'boards.perm.createOnly';
-  return bit === EDIT_TASKS || bit === MANAGE_BOARD ? 'boards.perm.needsView' : null;
 }
 
 /**
