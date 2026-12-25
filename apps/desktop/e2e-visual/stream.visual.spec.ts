@@ -24,7 +24,7 @@ import { FRAME_VISUAL_BOUNDS, type FrameOverlayStatus } from '../src/shared/scre
  * reaches Борис after his watch announcement; my own panel).
  *
  * The mode of a running stream (CBF-338), also in stream-annotate-presenter: `stream-quality-mode-before`,
- * `-applying`, `-economy` (dark and light), `-retry` — the last two states through
+ * `-applying`, `-economy` (dark and light), `-retry` (dark and light), `-retried` — the faults through
  * `window.__calabaShareModeFault` (lib/media/shareModeFault.ts).
  *
  * Two shares side by side (CBF-339): -g "stream-compare" — Вера and Борис both share, I compare:
@@ -32,7 +32,8 @@ import { FRAME_VISUAL_BOUNDS, type FrameOverlayStatus } from '../src/shared/scre
  * (dark and light), `stream-view-switch-single` and `stream-view-switch-pair` (CBF-344: the switch in
  * the corner under the stage, the second with its tooltip), `stream-compare-stacked` (a tall window: one under the other),
  * `stream-compare-audio-menu`, `stream-compare-enlarged` («К паре»), `stream-compare-failed`
- * («Повторить», through `window.__calabaPairFault`). The same test reads the `calaba.watch`
+ * («Повторить», through `window.__calabaPairFault`), `stream-compare-ended-others` (dark and light) and
+ * `-ended-last` (CBF-344: the notice when a share of the pair ends). The same test reads the `calaba.watch`
  * messages both presenters got: one view each, nothing on a swap.
  */
 
@@ -402,10 +403,33 @@ test('stream-annotate-presenter', async ({ open, win, shot }) => {
     await action.click();
     await expect(action).toHaveText('Повторить');
     await expect(mode.getByTestId('stream-quality-mode-error')).toContainText(/Режим сменился не полностью\. Показ продолжается\. Сейчас: \d+×\d+ · /);
+    // The warning stands alone: no «всё в порядке» with «пресет выше» above it.
+    const verdict = quality.getByTestId('stream-quality-verdict');
+    const warning = mode.getByTestId('stream-quality-mode-error');
+    const warningAlone = async (): Promise<void> => {
+      await expect(warning).toBeVisible();
+      await expect(quality).not.toContainText('Всё в порядке');
+      await expect(quality).not.toContainText('пресет выше');
+    };
+    await warningAlone();
     await checkpoint(shot, 'stream-quality-mode-retry', live);
+    await win.evaluate(() => (document.documentElement.dataset['theme'] = 'light'));
+    await checkpoint({ ...shot, theme: 'light' }, 'stream-quality-mode-retry', live);
+    await win.evaluate(() => (document.documentElement.dataset['theme'] = 'dark'));
+    // «Повторить» in flight, then refused again: the warning stays all along.
+    await fault('hold');
+    await action.click();
+    await expect(action).toHaveText('Применяем…');
+    await warningAlone();
+    await fault('undo-fails');
+    await expect(action).toHaveText('Повторить');
+    await warningAlone();
     await fault(undefined);
     await action.click();
     await expect(action).toHaveText('Включить экономию');
+    await expect(warning).toHaveCount(0);
+    await expect(verdict).toBeVisible();
+    await checkpoint(shot, 'stream-quality-mode-retried', { mask: [...live.mask, verdict] });
     await expect.poll(lastPreset, { timeout: 15_000 }).not.toBe(1);
     expect(await boris.remoteScreenSid()).toBe(sid);
     await win.keyboard.press('Escape');
@@ -470,6 +494,7 @@ test('stream-compare', async ({ open, win, shot, env }) => {
   // Вера shares first (I watch her on the stage), then Борис: his share is a thumbnail in the strip.
   const vera = await startPublisher({ userId: IDS.users.vera, name: 'Вера Ким', roomId: IDS.rooms.meeting, data: true });
   let boris: Publisher | null = null;
+  let grigory: Publisher | null = null;
   try {
     const stage = win.getByTestId('stream-stage');
     const pip = win.getByTestId('stream-pip');
@@ -625,9 +650,40 @@ test('stream-compare', async ({ open, win, shot, env }) => {
     await failed.getByRole('button', { name: 'Повторить' }).click();
     await expect(tileB).toHaveAttribute('data-status', 'ok', { timeout: 15_000 });
     await expect(failed).toHaveCount(0);
+
+    // CBF-344: the pair is Борис + Вера, Григорий shares too. Вера (the second) stops: two shares
+    // are still there, so the notice names the open one; its thumbnails and the switch stay.
+    grigory = await startPublisher({ userId: IDS.users.grigory, name: 'Григорий', roomId: IDS.rooms.meeting, data: true });
+    const third = await grigory.trackSid();
+    await expect(strip.getByTestId('stream-preview')).toHaveCount(1, { timeout: 30_000 });
+    const notice = win.getByText(/: показ завершён\. /);
+    await vera.stop();
+    await expect(notice).toHaveText('Вера Ким: показ завершён. Открыт экран: Борис Петров', { timeout: 15_000 });
+    await expect(pair).toHaveCount(0);
+    await expect(stage).toHaveAttribute('aria-label', 'Стрим: Борис Петров');
+    await expect(strip.getByTestId('stream-preview')).toHaveCount(2);
+    await expect(oneScreen).toHaveAttribute('aria-checked', 'true');
+    await checkpoint(shot, 'stream-compare-ended-others');
+    await win.evaluate(() => (document.documentElement.dataset['theme'] = 'light'));
+    await checkpoint({ ...shot, theme: 'light' }, 'stream-compare-ended-others');
+    await win.evaluate(() => (document.documentElement.dataset['theme'] = 'dark'));
+    // Борис (the first of the next pair) stops: one share is left, no switch.
+    await sideBySide.click();
+    await expect(tileB).toHaveAttribute('data-sid', third);
+    await expect(tileB).toHaveAttribute('data-status', 'ok', { timeout: 15_000 });
+    await boris.stop();
+    await expect(win.getByText(/^Борис Петров: показ завершён/)).toHaveText('Борис Петров: показ завершён. Остался один экран', { timeout: 15_000 });
+    await expect(stage.locator('video').first()).toBeAttached();
+    await expect(win.getByTestId('share-view')).toHaveCount(0);
+    await checkpoint(shot, 'stream-compare-ended-last');
+    // The last one stops: the ordinary room.
+    await grigory.stop();
+    await expect(stage).toHaveCount(0, { timeout: 15_000 });
+    await expect(pip).toHaveCount(0);
   } finally {
     await setFault(false).catch(() => undefined);
     await resize(shot.viewport.width, shot.viewport.height).catch(() => undefined);
+    await grigory?.stop();
     await boris?.stop();
     await vera.stop();
   }
