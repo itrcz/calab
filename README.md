@@ -193,8 +193,6 @@ Bots also work with Disk and Wiki (folders, files, pages) and with board webhook
 Planned, not available yet:
 
 - **Voice AI assistant** — a voice AI assistant in rooms (in testing).
-- **IVR** — a voice menu and internal extension numbers for phone calls (SIP).
-- **Contact requests for integrations** — coming; not available yet.
 
 ## Quick start
 
