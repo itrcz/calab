@@ -396,8 +396,10 @@ export function AccessTab({ board }: { board: Board }): ReactNode {
               <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--color-fill-hover)] text-caption font-semibold text-muted" aria-hidden>
                 @
               </span>
-              <span className="min-w-0 flex-1 truncate text-body">{t('boards.access.admins')}</span>
-              <span className="shrink-0 px-2 text-body text-muted">{t('access.fullAccess')}</span>
+              <div className="flex min-w-0 flex-1 items-center gap-2.5 mobile:flex-col mobile:items-start mobile:gap-0">
+                <span className="min-w-0 max-w-full flex-1 truncate text-body">{t('boards.access.admins')}</span>
+                <span className="shrink-0 px-2 text-body text-muted mobile:px-0">{t('access.fullAccess')}</span>
+              </div>
               {readOnly ? null : <span className="size-7 shrink-0 mobile:tap-size" aria-hidden />}
             </div>
           )}
