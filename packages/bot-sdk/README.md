@@ -137,7 +137,7 @@ both atomically; a text-only edit preserves the keyboard and changes its revisio
 receives the generated `BotCallback` type over gateway or webhook. Persist and dedupe `c.id`
 and revalidate your current draft version and author before external effects. Data is public,
 never a secret; acceptance is not completion. For delivery guarantees and REST fields see
-[Bot API](../../docs/19-bot-api.en.md#inline-buttons-adr-0047).
+[Bot API](../../apps/landing/src/content/docs/en/bots/commands-buttons.md#buttons-under-messages).
 
 `buttons` is a shorthand for `inlineKeyboard`: rows of `{ id, text, data }` callback buttons and
 `{ kind: 'requestContact', text, fields: ['phone', 'email'], reason }` (ADR-0100). A contact request
@@ -197,7 +197,7 @@ Board intake forms: `bot.forms.list(boardId)`, `create(boardId, { definition })`
 `get(code)`, `submit(code, { revision, nonce, answers })`, and
 `preview(boardId, { definition, answers })`. Use a stable UUID nonce when retrying
 submission. Management needs MANAGE_BOARD; private submission requires the bot in
-the form allowlist. See [the form API](../../docs/19-bot-api.en.md#board-forms-adr-0059).
+the form allowlist. See [the form API](../../apps/landing/src/content/docs/en/bots/rest-forms.md).
 
 Form answers use `{fieldId, value}` for scalar fields (including PHONE and URL) and
 `{fieldId, values: ['Design', 'Support']}` for MULTISELECT. Do not send both value shapes.

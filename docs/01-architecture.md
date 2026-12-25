@@ -33,13 +33,13 @@
 │  WS gateway (coder/ws)     │◄─ participant events) │  UDP mux :7882           │
 │  auth, permissions         │                       │  ICE/TCP :7881           │
 │  LiveKit token issuer      │──── server SDK ──────►│  TURN/UDP :443 (host)    │
-│  files: stream ↔ MinIO     │                       │  TURN :5349 (за Caddy)   │
+│  files: stream ↔ blob.Store│                       │  TURN :5349 (за Caddy)   │
 └────┬──────────┬────────────┘                       └───────────┬──────────────┘
      ▼          ▼                                                ▼
  PostgreSQL   Redis (pub/sub между инстансами gateway,        Redis (LiveKit
  (данные)     буфер событий для RESUME, presence, rate-limit)  multi-node, позже)
      ▼
-   MinIO (файлы/аватары/превью; не публичный, только через API)
+   blob.Store: диск или S3 (файлы/аватары/превью; не публичный, только через API; ADR-0011)
 ```
 
 ### Desktop (`apps/desktop`)
@@ -49,7 +49,7 @@
 - Главные обязанности `main`:
   - Global push-to-talk с keydown/keyup через `uiohook-napi` (у `globalShortcut` нет keyup).
   - `session.setDisplayMediaRequestHandler` — собственный пикер источников экрана, loopback системного звука.
-  - Tray, автозапуск, автообновление (`electron-updater`, позже), single-instance lock, deep links `calaba://`.
+  - Tray, автозапуск, автообновление (`electron-updater`), single-instance lock, deep links `calab://` (старая схема `calaba://` тоже принимается).
 - `renderer` — весь UI и вся медиа-логика (livekit-client работает в renderer, это обычный Chromium).
 - **Движок почты** ([ADR-0088](adr/0088-mail-client.md)) — четвёртый процесс: `utilityProcess` (`src/main/mail/engine.ts` → `out/main/mailEngine.js`), IMAP/SMTP, локальная база и кэш тел писем. Main форкает его лениво (первый `mail:*`-запрос или существующий аккаунт), перезапускает при падении с паузой 1 → 60 с и убивает при выходе; сам ничего тяжёлого не делает.
 - Renderer говорит с движком только через `mail:request` / `mail:event` (preload `calaba.mail`, `Platform.mail?: MailApi`); main сверяет имя метода по `mailMethods`, назначает свои id, ждёт ответ в срок метода (`MAIL_METHOD_TIMEOUT_MS`: 25–60 с, иначе `TIMEOUT`; `ENGINE_DOWN` — процесс упал) и раздаёт события окнам. Контракт — `src/shared/mail.ts`; в вебе и на телефоне `mail` нет. Для разработки — mock в renderer (`CALABA_MAIL_MOCK=1 pnpm dev:desktop`).

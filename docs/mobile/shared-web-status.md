@@ -157,8 +157,8 @@ branch and a signing profile with Associated Domains.
 
 The shared web host remains the supported mobile architecture; Mail is excluded
 by the owner for a separate mobile connection. See
-[iOS catch-up audit and plan](ios-catchup-2026-10-26.md) and its
-[Opus 5.5 plan review](ios-catchup-plan-review-2026-10-26.md).
+[iOS catch-up audit and plan](../archive/mobile/ios-catchup-2026-10-26.md) and its
+[Opus 5.5 plan review](../archive/mobile/ios-catchup-plan-review-2026-10-26.md).
 
 Local changes align Expo 57.0.31 with RN 0.86.3 / mobile React 19.2.3; CI checks SDK
 compatibility and an iOS bundle. Known in-app rich-editor and Disk routes stay inside

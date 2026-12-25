@@ -191,8 +191,6 @@ Los bots también trabajan con Disco y Wiki (carpetas, archivos, páginas) y con
 Planificado, aún no disponible:
 
 - **Asistente de voz con IA** — un asistente de voz con IA en las salas (en pruebas).
-- **IVR** — menú de voz y números internos para las llamadas telefónicas (SIP).
-- **Solicitudes de contacto para integraciones** — próximamente; aún no disponible.
 
 ## Inicio rápido
 

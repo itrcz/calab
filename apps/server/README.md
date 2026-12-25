@@ -54,7 +54,7 @@ KV-хранилище — **Valkey (совместим с Redis)**, ADR-0017. В
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
 | `HTTP_ADDR` | `127.0.0.1:3000` | адрес HTTP (REST + `/gateway`) |
-| `DATABASE_URL` | — (обязательна) | Postgres 18 (`uuidv7()`) |
+| `DATABASE_URL` | — (обязательна) | Postgres 17 или 18 (`uuidv7()`, ADR-0037) |
 | `REDIS_URL` | — (обязательна) | `redis://host:port/db`, с паролем — `redis://:pass@host:port/db` (спецсимволы в пароле URL-кодировать); **Valkey ≥ 9.0** (или Redis ≥ 7.4): HEXPIRE для presence |
 | `REDIS_KEY_PREFIX` | пусто | пространство имён всех ключей и каналов pub/sub API в Valkey, например `calab:` (буквы, цифры, `._-:`, в конце `:`): для Valkey, общего с другими приложениями, под ACL-пользователем `~calab:* &calab:*` (docs/06 «Общий Valkey»); пусто — прежние имена |
 | `JWT_SECRET` | — (обязательна, ≥ 32 байт) | подпись access JWT (HS256) |

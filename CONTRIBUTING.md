@@ -15,7 +15,7 @@ By submitting a contribution you (a) certify that you have the right to submit i
 3. Run the checks you touched:
    - server: `make lint` (from the repo root — it runs golangci-lint with the repo config) and `cd apps/server && go test -race ./...`; `make test-integration` (needs `pnpm infra:dev`);
    - desktop: `pnpm -F @calaba/desktop typecheck lint test`, `e2e:visual` when UI changes (update snapshots deliberately).
-4. Open a PR (the template asks for the checks you ran, screenshots for UI changes and the CLA checkbox). CI runs on every PR; a maintainer reviews — security-sensitive paths (auth, permissions, tokens, protocol) get a second review.
+4. Open a PR (the template asks for the checks you ran, screenshots for UI changes and the CLA checkbox). CI runs on every PR; a maintainer reviews it; security-sensitive paths (auth, permissions, tokens, protocol) get a deeper review.
 
 ## Style
 - Go: `gofmt`, `golangci-lint` config in `.golangci.yml`.

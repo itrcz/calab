@@ -27,9 +27,10 @@ The docs are mostly in Russian. Files are not renamed: code and ADRs link to the
 
 ## Release and operations
 - [06-deployment.md](06-deployment.md) — stand, production in Kubernetes, release runbook
-- [07-roadmap.md](07-roadmap.md) — roadmap
+- [07-roadmap.md](07-roadmap.md) — the pre-MVP roadmap (history)
 - [13-usage.md](13-usage.md) — usage statistics
-- [plans/](plans/release-2.0-boards.md) — release and feature plans; [qa/](qa/) — QA evidence per release
+- [plans/](plans/) — feature plans still referenced by code or ADRs; [qa/](qa/) — QA evidence per release
+- [archive/](archive/README.md) — finished plans and reviews; history, not the current state
 
 ## Design and brand
 - [08-design.md](08-design.md) — design system and UX rules (mandatory for UI code)
