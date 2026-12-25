@@ -6,6 +6,14 @@ Production API/web сейчас выпускаются через [`images.yml`]
 Compose/SSH ниже — отдельная self-hosted установка и исторический запасной путь,
 не второй параллельный деплой production.
 
+**Где искать** (файл большой — читай раздел, а не целиком; `grep -n "^##" docs/06-deployment.md`):
+
+- [Docker compose на одном хосте](#docker-compose-на-одном-хосте): [Конфигурация и деплой](#конфигурация-и-деплой) · [Телефония SIP (ADR-0046)](#телефония-sip-adr-0046) · [Стенд: как он поднят (2026-09-25)](#стенд-как-он-поднят-2026-09-25) · [Защита стенда (security review 2026-09-26)](#защита-стенда-security-review-2026-09-26) · [Общий Valkey (`REDIS_KEY_PREFIX`)](#общий-valkey-redis_key_prefix) · [Веб-клиент на `<домен>` (ADR-0015)](#веб-клиент-на-домен-adr-0015) · [Релизы десктопа: `/download/` (фид electron-updater)](#релизы-десктопа-download-фид-electron-updater) · [Релизы десктопа: сборка](#релизы-десктопа-сборка) · [Релизы: GitHub Actions → S3 → releases.calab.io](#релизы-github-actions--s3--releasescalabio) · [Релиз с 3.0: текущий runbook (k8s)](#релиз-с-30-текущий-runbook-k8s) · [Релиз 2.0.0: текущий порядок](#релиз-200-текущий-порядок) · [Исторический compose/SSH runbook (v0.1.0, отдельная установка)](#исторический-composessh-runbook-v010-отдельная-установка) · [Смена / добавление домена](#смена--добавление-домена) · [Домены: `calab.io` — основной, `calab.ru` — вечный алиас (с 2.0.0)](#домены-calabio--основной-calabru--вечный-алиас-с-200)
+- [Dev локально (macOS)](#dev-локально-macos)
+- [Прод: Kubernetes (с 2026-10-02)](#прод-kubernetes-с-2026-10-02): [Образы API и веба, выкатка в прод (`.github/workflows/images.yml`)](#образы-api-и-веба-выкатка-в-прод-githubworkflowsimagesyml) · [Universal links / App Links (DEV-4947)](#universal-links--app-links-dev-4947) · [Identity 2.0: настройка и приёмка](#identity-20-настройка-и-приёмка) · [Почта (ADR-0023)](#почта-adr-0023) · [Файлы в S3: драйвер `s3` (ADR-0011)](#файлы-в-s3-драйвер-s3-adr-0011) · [Записи встреч в S3 (`STORAGE_DRIVER=s3`, ADR-0025)](#записи-встреч-в-s3-storage_drivers3-adr-0025) · [Редактор документов ONLYOFFICE (ADR-0143)](#редактор-документов-onlyoffice-adr-0143)
+- [Наблюдаемость](#наблюдаемость)
+- [Резервные копии](#резервные-копии): [Calendar subscriptions (ADR-0147, 4.10.0)](#calendar-subscriptions-adr-0147-4100)
+
 ## Docker compose на одном хосте
 
 Тестовый стенд: `root@141.105.69.177` (Debian 13, 32 vCPU, 123 GB RAM, 1.2 TB свободно, Docker 29, Compose v5).
