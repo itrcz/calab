@@ -15,7 +15,7 @@ x-pg: &pg
   cpus: 0.5
 
 x-valkey: &valkey
-  image: valkey/valkey:9-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+  image: valkey/valkey:9-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
   command: [valkey-server, --save, '', --appendonly, 'no']
   healthcheck:
     test: [CMD, valkey-cli, ping]
@@ -29,13 +29,13 @@ services:
   pg18:
     <<: *pg
     profiles: [core]
-    image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     ports: ["127.0.0.1:${IDENTITY_TEST_PG18_PORT}:5432"]
     volumes: [pg18:/var/lib/postgresql]
   pg17:
     <<: *pg
     profiles: [pg17]
-    image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     ports: ["127.0.0.1:${IDENTITY_TEST_PG17_PORT}:5432"]
     volumes: [pg17:/var/lib/postgresql/data]
   valkey-qa:
@@ -60,7 +60,7 @@ services:
     ports: ["127.0.0.1:${IDENTITY_TEST_REDIS_ENFORCEMENT_PORT}:6379"]
   oidc:
     profiles: [oidc]
-    image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
+    image: quay.io/keycloak/keycloak:26.8.4-2@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
     command: [start-dev, --import-realm, --http-enabled=false]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: fixture-admin
@@ -83,7 +83,7 @@ services:
       start_period: 20s
   rtc:
     profiles: [rtc]
-    image: livekit/livekit-server:v1.13@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
+    image: livekit/livekit-server:v1.14@sha256:d5156d09b1053fd51a11d4cb568031185813044ea6a93a19363705fa270b1b3c
     command: [--dev, --bind, 0.0.0.0]
     ports:
       - "127.0.0.1:${IDENTITY_TEST_RTC_PORT}:7880"
