@@ -100,7 +100,7 @@
     "livekit-server-sdk": "^2.20.2",
     "lucide-react": "^1.93.0",
     "mailparser": "^3.15.5",
-    "nodemailer": "^10.6.7",
+    "nodemailer": "^11.1.0",
     "opus-recorder": "8.0.5",
     "prismjs": "^1.30.0",
     "react": "^19.3.1",
