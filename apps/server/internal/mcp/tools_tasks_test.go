@@ -405,6 +405,42 @@ func TestTaskKeyInTwoWorkspaces(t *testing.T) {
 	}
 }
 
+// A key a task had before a move (CBF-349) reads the task under its key now, but gives way to a
+// task of another workspace that has this very key; two former ones are still ambiguous.
+func TestTaskFormerKeyInTwoWorkspaces(t *testing.T) {
+	ws1, ws2 := uuid.NewString(), uuid.NewString()
+	in := func(ws, key string) *v1.Task { return &v1.Task{Id: uuid.NewString(), Key: key, WorkspaceId: ws} }
+	moved, now, moved2 := in(ws1, "GA-98"), in(ws2, "DEV-7"), in(ws2, "OPS-3")
+	for _, c := range []struct {
+		name  string
+		found map[string]*v1.Task
+		want  *v1.Task
+	}{
+		{"former only", map[string]*v1.Task{ws1: moved}, moved},
+		{"former and current", map[string]*v1.Task{ws1: moved, ws2: now}, now},
+		{"two former", map[string]*v1.Task{ws1: moved, ws2: moved2}, nil},
+	} {
+		h := New("test")
+		h.API = &fakeAPI{reply: func(r *http.Request) (int, proto.Message) {
+			if r.URL.Path == "/api/workspaces" {
+				return 200, &v1.ListWorkspacesResponse{Workspaces: []*v1.Workspace{{Id: ws1}, {Id: ws2}}}
+			}
+			if x := c.found[r.URL.Query().Get("workspace_id")]; x != nil && r.URL.Path == "/api/t/DEV-7" {
+				return 200, &v1.TaskResponse{Task: x, Board: &v1.Board{Id: "b"}}
+			}
+			return 404, &v1.ApiError{Code: v1.ErrorCode_ERROR_CODE_NOT_FOUND, Message: "task not found"}
+		}}
+		text, isErr := call(t, h, "read", `{"task":"dev-7"}`)
+		if c.want == nil {
+			if !isErr || !strings.Contains(text, "several workspaces") {
+				t.Fatalf("%s: %v %s", c.name, isErr, text)
+			}
+		} else if isErr || !strings.Contains(text, c.want.GetId()) || !strings.Contains(text, c.want.GetKey()) {
+			t.Fatalf("%s: %v %s", c.name, isErr, text)
+		}
+	}
+}
+
 // A key that spells a done task comes first; a board that cannot be read keeps the ids.
 func TestListTasksKeyTaskAndUnreadableBoard(t *testing.T) {
 	f := newTaskFixture()

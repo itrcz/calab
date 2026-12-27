@@ -281,6 +281,9 @@ func openTask(ctx context.Context, c *api, l calabLink, a args, u string) (any, 
 		return nil, err
 	}
 	if m, ok := out.(map[string]any); ok {
+		if k, _ := m["key"].(string); k != "" { // a former key in the link (CBF-349): the address it has now
+			u = strings.TrimSuffix(u, l.id) + k
+		}
 		m["kind"], m["url"] = "task", u
 	}
 	return out, nil

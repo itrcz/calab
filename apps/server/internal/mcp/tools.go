@@ -810,6 +810,10 @@ func taskByRef(ctx context.Context, c *api, ref, ws string) (*v1.TaskResponse, e
 			found = append(found, &tr)
 		}
 	}
+	// The key a task has now beats one another workspace's task had before a move (CBF-349).
+	if now := slices.DeleteFunc(slices.Clone(found), func(tr *v1.TaskResponse) bool { return !strings.EqualFold(tr.GetTask().GetKey(), ref) }); len(now) > 0 {
+		found = now
+	}
 	switch len(found) {
 	case 0:
 		if miss != nil {
