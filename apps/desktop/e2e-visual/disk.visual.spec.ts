@@ -328,4 +328,19 @@ test('disk-uploads', async ({ open, win, mock, shot }) => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+
+  // CBF-352: downloads show from the press to the end, on top of the screen; rows are driven by the
+  // visual-test hook, so nothing lands in this machine's Downloads.
+  const download = (id: string, name: string, received: number, total: number, done = false): Promise<void> =>
+    win.evaluate((a) => (window as unknown as { __calabaDownload: (...x: unknown[]) => void }).__calabaDownload(...a), [id, name, received, total, done] as const);
+  await download('v:known', 'Презентация для клиента, финальная версия 2026.pdf', 4_200_000, 10_000_000);
+  await expect(win.getByTestId('download-figure')).toHaveText('42%');
+  await checkpoint(shot, 'disk-download-progress');
+  await download('v:archive', 'Дизайн.zip', 18_400_000, 0);
+  await expect(win.getByTestId('download-row')).toHaveCount(2);
+  await checkpoint(shot, 'disk-download-unknown');
+  await download('v:known', 'Презентация для клиента, финальная версия 2026.pdf', 10_000_000, 10_000_000, true);
+  await expect(win.getByTestId('download-row')).toHaveCount(1);
+  await expect(win.getByTestId('toast').getByRole('button', { name: /^Показать в (Finder|папке)$/ })).toBeVisible();
+  await checkpoint(shot, 'disk-download-done');
 });
