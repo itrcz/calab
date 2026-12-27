@@ -7364,6 +7364,24 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('prop-release')).toHaveText(['stage · 1288', 'prod · 4929cf3']);
   await panel.getByTestId('prop-release').last().evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await checkpoint(shot, 'boards-task-release', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
+  // CBF-351: the fixed columns stand in one line whatever a row carries before them — no label,
+  // one or two labels, subtasks, milestones.
+  await panel.getByTestId('task-close').click();
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('group-by').selectOption('status');
+  await win.keyboard.press('Escape');
+  const taskId = (key: string): string => mock.boards.taskByKey(key)?.task.id ?? '';
+  for (const key of ['CAL-1', 'CAL-3', 'CAL-4', 'CAL-5']) mock.boards.setApprovers(taskId(key), IDS.users.anna, [IDS.users.anna, IDS.users.boris], 0);
+  const labelIds = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка')?.board.labels.slice(0, 2).map((l) => l.id) ?? [];
+  mock.boards.updateAs(IDS.users.anna, taskId('CAL-4'), { setLabels: true, labelIds });
+  const tags = win.getByTestId('list-row').getByTestId('approval-badge');
+  await expect(tags).toHaveCount(5); // CAL-1, 3, 4, 5 and CAL-6
+  await expect(win.locator('[data-testid=list-row][data-key="CAL-4"]:not([data-context])').getByTestId('label-pill').first()).toBeVisible();
+  const edges = await tags.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().right)));
+  expect(new Set(edges).size, `approval tags' right edges: ${edges.join(', ')}`).toBe(1);
+  await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-list-columns', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   // «Мои задачи» open with «99+»: the pill keeps the row's 12 px inset on the highlighted plate.
   const cal = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка');
   for (let i = 0; i < 100; i++)

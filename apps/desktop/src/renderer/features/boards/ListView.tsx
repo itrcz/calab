@@ -42,8 +42,10 @@ import { Dot, PRIORITY_LABEL, PriorityIcon, StatusIcon, SubtaskRing, formatDue, 
  * Fixed meta columns of a row (right-aligned, an empty cell when the value is absent) so approvals,
  * checklist, age, date and assignees line up across rows. Narrow windows drop the low-priority ones
  * (no wrapping); the phone layout has its own flow (auto width, empty cells hidden).
+ * `order-1` puts them after the content-sized items (board, milestone, subtasks, labels), which then
+ * take their room from the title and never push a column (CBF-351).
  */
-const COL = 'flex shrink-0 items-center justify-end mobile:w-auto mobile:justify-start mobile:empty:hidden';
+const COL = 'order-1 flex shrink-0 items-center justify-end mobile:order-none mobile:w-auto mobile:justify-start mobile:empty:hidden';
 const COL_APPROVALS = cx(COL, 'w-[52px]');
 const COL_CHECKLIST = cx(COL, 'w-[48px] min-[769px]:max-[1000px]:hidden');
 const COL_ESTIMATE = cx(COL, 'w-[40px] text-caption tabular-nums text-muted');
