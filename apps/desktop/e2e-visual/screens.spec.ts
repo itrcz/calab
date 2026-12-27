@@ -1,5 +1,7 @@
 import { seedInlineButtons } from '../e2e-support/inline-buttons';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { create } from '@bufbuild/protobuf';
 import { AiState, BoardProjectStatus, BoardStatusType, BoardTemplate, TaskRelationKind, TaskRelationSchema, FormerMemberReason, InviteSchema, PERMISSION_BITS, PermissionTargetType, Plan, RecordingMode, RecordingStatus, RoomRecordingState, TaskPriority, ReportReason, RoomPermissionOverrideSchema, UserReportSchema, UserSchema, WorkspaceBanSchema, WorkspacePlanSchema, WorkspaceRole, WorkspaceSuspensionSchema } from '@calaba/protocol';
 import type { Locator, Page } from '@playwright/test';
@@ -3575,6 +3577,83 @@ test('app-sign-in', async ({ open, win, mock, env, shot }) => {
   await expect(dialog).toBeVisible();
   await win.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+});
+
+/** A site for a workspace app: a tall page with a field, a footer line at its end. */
+async function startSite(): Promise<{ url: string; close: () => void }> {
+  const html = `<!doctype html><meta charset="utf-8"><title>GPTracker</title><style>body{margin:0;font:16px sans-serif;background:#eef3fb;color:#123}
+    header{position:sticky;top:0;padding:16px;background:#2456a6;color:#fff}p{margin:0;padding:12px 16px;border-bottom:1px solid #c5d2e8}</style>
+    <header>GPTracker <input id="q" aria-label="Поиск"></header>${Array.from({ length: 60 }, (_, i) => `<p>Строка ${i + 1}</p>`).join('')}`;
+  const srv = createServer((_req, res) => res.setHeader('Content-Type', 'text/html; charset=utf-8').end(html));
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${(srv.address() as AddressInfo).port}/`, close: () => void srv.close() };
+}
+
+// CBF-347 (ADR-0146 item 6, ADR-0053 «Поправка 3»): the folded island opened over a web app covers
+// its own corner only. The site's native view is not in the page's screenshot: closed, the area is
+// empty in the shot; open, its picture (app-still) is there. Its place, page and text are read in main.
+test('web-app-island', async ({ open, win, mock, env, shot }) => {
+  const site = await startSite();
+  try {
+    await open();
+    await mainWindow(win, mock);
+    mock.dispatch({
+      event: { case: 'workspaceAppUpsert', value: { app: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', workspaceId: IDS.workspaces.main, name: 'GPTracker', url: site.url, position: 1 } } },
+    });
+    /** The site's view in the window (null = stepped aside). */
+    const view = (): Promise<{ x: number; y: number; width: number; height: number } | null> =>
+      env.app.evaluate(({ BrowserWindow }, url) => {
+        for (const w of BrowserWindow.getAllWindows())
+          for (const v of w.contentView.children) if ('webContents' in v && (v as Electron.WebContentsView).webContents.getURL() === url) return v.getBounds();
+        return null;
+      }, site.url);
+    const inSite = (js: string): Promise<unknown> =>
+      env.app.evaluate(({ webContents }, [url, code]) => webContents.getAllWebContents().find((w) => w.getURL() === url)?.executeJavaScript(code), [site.url, js] as const);
+    const avatar = win.getByTestId('island-avatar');
+    const island = win.getByTestId('bottom-island');
+    const still = win.getByTestId('app-still');
+
+    /** Opens the island over the site, shoots it, closes it: the site is where and as it was. */
+    const overSite = async (name: string, text: string, during?: () => Promise<void>): Promise<void> => {
+      await expect.poll(() => inSite('document.readyState')).toBe('complete');
+      await expect.poll(view).not.toBeNull();
+      await inSite("document.getElementById('q').value = 'черновик'; window.__same = true; scrollTo(0, 400)");
+      const place = await view();
+      const area = await win.getByTestId('app-view').boundingBox();
+      await avatar.hover();
+      await expect(island).toBeVisible();
+      await expect(island).toContainText(text);
+      await expect.poll(view).toBeNull();
+      await expect(still).toBeVisible();
+      expect(await still.boundingBox()).toEqual(area); // the whole area: no empty band
+      await during?.();
+      await checkpoint(shot, name, { keepPointer: true, axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
+      await win.mouse.move(600, 200);
+      await expect(island).toBeHidden();
+      await expect.poll(view).toEqual(place);
+      await expect(still).toHaveCount(0);
+      expect(await inSite("[document.getElementById('q').value, window.__same === true, scrollY]")).toEqual(['черновик', true, 400]);
+    };
+
+    await win.getByTestId('rail-app').click();
+    await overSite('web-app-island', 'Анна');
+
+    await joinVoice(win);
+    await win.getByTestId('rail-app').click();
+    await overSite('web-app-island-voice', 'Голос подключён', async () => {
+      // The panel's buttons work over the site; a menu of it opened and closed does not bring the view back.
+      await island.getByRole('button', { name: /^Выключить микрофон/ }).click();
+      await expect(island.getByRole('button', { name: /^Включить микрофон/ })).toBeVisible();
+      await island.locator('[aria-haspopup="menu"], [aria-haspopup="dialog"]').first().click();
+      await expect(win.locator('[data-radix-popper-content-wrapper]').first()).toBeVisible();
+      await checkpoint(shot, 'web-app-island-voice-menu', { keepPointer: true, axe: false });
+      await win.keyboard.press('Escape');
+      await expect(island).toBeVisible();
+      expect(await view()).toBeNull();
+    });
+  } finally {
+    site.close();
+  }
 });
 
 // ---------------------------------------------------------------- voice (needs the dev LiveKit)
