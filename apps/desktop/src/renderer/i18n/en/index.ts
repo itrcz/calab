@@ -426,6 +426,14 @@ export const en: Dict = {
   'chat.download': 'Download',
   'chat.downloadImage': 'Download image',
   'chat.downloaded': '“{name}” saved to Downloads',
+  'downloads.title': 'Downloading: {n}',
+  'downloads.region': 'Downloads',
+  'downloads.archive': 'Archive',
+  'downloads.showInFinder': 'Show in Finder',
+  'downloads.showInFolder': 'Show in folder',
+  'downloads.cancelled': 'Download of “{name}” cancelled',
+  'downloads.failed': 'Couldn’t download “{name}”',
+  'downloads.gone': 'The file was moved or deleted',
   'chat.noSend': 'You don’t have permission to send messages in this room.',
 
   // voice

@@ -10,6 +10,7 @@ import { openAppInBrowser } from '../../services/webApps';
 import { useWebApps } from '../../stores/webApps';
 import { useToasts } from '../../stores/toasts';
 import { useCall } from '../../stores/call';
+import { useDownloads } from '../../stores/downloads';
 import { useIsland } from '../../stores/island';
 import { useAdmissions } from '../guests/stores/admissions';
 
@@ -96,7 +97,7 @@ function occluderRects(): Overlay[] {
 
 /**
  * A primitive that changes whenever one of those overlays appears, goes or changes its count:
- * toasts, guest knock cards (ADR-0040), the collapsed «Вызов…» strip (ADR-0034), the open folded
+ * toasts, the downloads card (CBF-352), guest knock cards (ADR-0040), the collapsed «Вызов…» strip (ADR-0034), the open folded
  * bottom island (ADR-0146). The incoming /
  * outgoing call cards are dialogs and hide the view through useOverlayOpen.
  */
@@ -106,7 +107,8 @@ function useOccluderKey(): string {
   const strip = useCall((s) => s.phase === 'outgoing' && s.collapsed);
   // The bottom island folded into the avatar, open over the site (ADR-0146).
   const island = useIsland((s) => s.open);
-  return `${toasts}:${knocks}:${strip ? 1 : 0}:${island ? 1 : 0}`;
+  const downloads = useDownloads((s) => s.order.length);
+  return `${toasts}:${downloads}:${knocks}:${strip ? 1 : 0}:${island ? 1 : 0}`;
 }
 
 /**

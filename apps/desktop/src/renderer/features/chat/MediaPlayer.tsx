@@ -10,9 +10,9 @@ import { platform } from '../../platform';
 import { probeDuration } from '../../services/player';
 import { claimVideo, releaseVideo, usePlayer, type Track } from '../../stores/player';
 import { prefs } from '../../stores/prefs';
-import { toast } from '../../stores/toasts';
 import { AudioVolume } from './AudioVolume';
 import { useChatView } from './chatView';
+import { saveFile } from '../../services/downloads';
 
 /**
  * Audio / video attachments in a bubble and the mini-player (docs/09 #41, docs/08 «Медиа в
@@ -26,10 +26,7 @@ const VIDEO_MAX_H = 460;
 const FULLSCREEN_SETTLE_MS = 1000;
 
 export function download(f: FileMeta): void {
-  void platform.files.download({ fileId: f.id, name: f.name }).then(
-    () => toast.success(t('chat.downloaded', { name: f.name })),
-    (e: unknown) => toast.fail(e, t('err.ctx.download')),
-  );
+  saveFile(f.id, f.name);
 }
 
 /** Space toggles playback when the player itself (or its progress bar) has keyboard focus. */

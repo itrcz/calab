@@ -1,11 +1,9 @@
 import type { FileMeta } from '@calaba/protocol';
-import { t } from '../i18n';
 import { officeOpens } from '../features/disk/office/bridge';
 import { openOfficeFile } from '../features/disk/office/fileTabs';
 import { filePreview } from '../lib/filePreview';
-import { platform } from '../platform';
-import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
+import { saveFile } from './downloads';
 
 /**
  * Saves an API file the one way every attachment is saved (desktop: main's download manager into
@@ -14,10 +12,7 @@ import { useUi } from '../stores/ui';
  * which the window-open guard drops) and the API wants a bearer header a link cannot send.
  */
 export function downloadFile(f: Pick<FileMeta, 'id' | 'name'>): void {
-  void platform.files.download({ fileId: f.id, name: f.name }).then(
-    () => toast.success(t('chat.downloaded', { name: f.name })),
-    (e: unknown) => toast.fail(e, t('err.ctx.download')),
-  );
+  saveFile(f.id, f.name);
 }
 
 /**

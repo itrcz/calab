@@ -424,6 +424,14 @@ export const ru = {
   'chat.download': 'Скачать',
   'chat.downloadImage': 'Скачать картинку',
   'chat.downloaded': '«{name}» сохранён в «Загрузки»',
+  'downloads.title': 'Скачивание: {n}',
+  'downloads.region': 'Скачивание файлов',
+  'downloads.archive': 'Архив',
+  'downloads.showInFinder': 'Показать в Finder',
+  'downloads.showInFolder': 'Показать в папке',
+  'downloads.cancelled': 'Скачивание «{name}» отменено',
+  'downloads.failed': 'Не удалось скачать «{name}»',
+  'downloads.gone': 'Файл перемещён или удалён',
   'chat.noSend': 'У вас нет права писать в этой комнате.',
 
   // voice

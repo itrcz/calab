@@ -1,15 +1,15 @@
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import { DISK_BITS, diskPermissions, WorkspaceRole } from '@calaba/protocol';
-import { CircleAlert, Clock, Upload, X } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
-import { IconButton, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { canWrite, folderKey, visibleIds } from '../../lib/disk';
 import { pickedIds } from '../../lib/diskSelection';
 import type { DroppedItems } from '../../lib/diskTree';
 import { collator, loadListing, loadPath, moveItems, trashItems, uploadDropped, uploadFiles } from '../../services/disk';
+import { TransferRow } from '../../components/TransferRow';
 import { useDisk, useDiskUploads } from '../../stores/disk';
 import { folderOf, useDiskUi } from '../../stores/diskUi';
 import { usePrefs } from '../../stores/prefs';
@@ -183,38 +183,17 @@ export const UploadRow = memo(function UploadRow({ id }: { id: string }): ReactN
   if (!u) return null;
   const pct = Math.round(u.progress * 100);
   return (
-    <div className="flex items-center gap-2 px-1" data-testid="disk-upload-row">
-      <div className="min-w-0 flex-1">
-        <div className="flex justify-between gap-2 text-caption">
-          <span className="truncate" title={u.name}>
-            {u.name}
-          </span>
-          {u.error || (u.waiting && !u.count) ? null : (
-            <span className="shrink-0 tabular-nums text-muted" data-testid={u.count?.total ? 'disk-upload-count' : undefined}>
-              {u.count?.total ? t('disk.upload.count', { done: u.count.done, total: u.count.total }) : `${pct}%`}
-            </span>
-          )}
-        </div>
-        {u.error ? (
-          // A folder's summary («Не загружено 1 из 2: …») is long: it wraps instead of being clipped without an ellipsis.
-          <p className={cx('flex gap-1 text-caption text-danger-text', u.count ? 'items-start break-words' : 'items-center truncate')} title={u.error}>
-            <CircleAlert className={cx('size-3 shrink-0', u.count && 'mt-0.5')} aria-hidden />
-            {u.error}
-          </p>
-        ) : u.waiting ? (
-          <p className="flex items-center gap-1 truncate text-caption text-muted" data-testid="disk-upload-waiting">
-            <Clock className="size-3 shrink-0" aria-hidden />
-            {t('disk.upload.waiting')}
-          </p>
-        ) : (
-          <div className="mt-1 h-1 overflow-hidden rounded-full bg-[var(--color-fill-hover)]">
-            <div className={cx('h-full rounded-full bg-accent')} style={{ width: `${pct}%` }} />
-          </div>
-        )}
-      </div>
-      <IconButton size="sm" label={u.error ? t('common.close') : t('common.cancel')} onClick={() => (u.error ? useDiskUploads.getState().done(id) : u.abort())}>
-        <X className="size-3.5" aria-hidden />
-      </IconButton>
-    </div>
+    <TransferRow
+      testid="disk-upload-row"
+      figureTestid={u.count?.total ? 'disk-upload-count' : undefined}
+      name={u.name}
+      figure={u.error || (u.waiting && !u.count) ? null : u.count?.total ? t('disk.upload.count', { done: u.count.done, total: u.count.total }) : `${pct}%`}
+      progress={pct}
+      waiting={u.waiting ? t('disk.upload.waiting') : null}
+      error={u.error}
+      wrapError={!!u.count}
+      closeLabel={u.error ? t('common.close') : t('common.cancel')}
+      onClose={() => (u.error ? useDiskUploads.getState().done(id) : u.abort())}
+    />
   );
 });
