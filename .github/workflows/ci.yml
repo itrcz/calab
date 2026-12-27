@@ -164,7 +164,7 @@ jobs:
           echo "internal/app: $(wc -l < "$d/all") tests; app-1 $(wc -l < "$d/1"), app-2 $(wc -l < "$d/2"), app-3 $(wc -l < "$d/3"), app-4 $(wc -l < "$d/4")"
           [[ -z "$overlap" ]] || { echo "::error::in two shards: $overlap"; exit 1; }
           [[ -z "$gaps" ]] || { echo "::error::in no shard (fix APP_1..4 in ci.yml): $gaps"; exit 1; }
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.14.0
           working-directory: apps/server
