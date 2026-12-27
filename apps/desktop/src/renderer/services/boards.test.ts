@@ -25,6 +25,7 @@ vi.mock('./boardsApi', () => ({
 }));
 
 const { openTaskAnywhere, openBoardLink, jumpToKey, loadTask, duplicateStatusId, applyBoardEvent, moveTask, updateTask, bulkUpdate, gateText, applySnapshotBoards, noticeText, duplicateAfterId, searchAllTasks, ALL_TASKS_LIMIT } = await import('./boards');
+const { holdBoardsAddress, startBoardsAddress } = await import('./boardsAddress');
 const { t } = await import('../i18n');
 const { memberName } = await import('../stores/workspaces');
 const { useBoards, workspaceBoards } = await import('../stores/boards');
@@ -366,6 +367,29 @@ describe('a task by its key or link, archived included (CBF-336)', () => {
     expect(useBoardsUi.getState().focused).toBe('a1');
     expect(useBoardsUi.getState().active).toBe(true);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('a link with the key the task had before a move: the address follows the key the server answers with (CBF-349)', async () => {
+    const loc = { pathname: '/t/DEV-7976', search: '' };
+    const replaceState = vi.fn((_s: unknown, _t: string, url: string) => void (loc.pathname = url));
+    vi.stubGlobal('location', loc);
+    vi.stubGlobal('history', { state: null, replaceState });
+    startBoardsAddress();
+    try {
+      holdBoardsAddress(true); // as the web build does while a link is opened
+      const moved = task('m1', 'todo', 1, { key: 'GA-98' });
+      byKey.mockResolvedValue(answer(moved));
+      getTask.mockResolvedValue(answer(moved));
+      openBoardLink('task', 'DEV-7976');
+      expect(loc.pathname).toBe('/t/DEV-7976');
+      await vi.waitFor(() => expect(loc.pathname).toBe('/t/GA-98'));
+      expect(byKey).toHaveBeenCalledWith('DEV-7976');
+      expect(useBoardsUi.getState().taskId).toBe('m1');
+      expect(toast.error).not.toHaveBeenCalled();
+    } finally {
+      vi.stubGlobal('location', undefined);
+      vi.stubGlobal('history', undefined);
+    }
   });
 
   it('an unknown key: «не найдено», no task view left open', async () => {
