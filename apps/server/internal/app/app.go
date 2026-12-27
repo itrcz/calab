@@ -830,9 +830,11 @@ func New(d Deps) *App {
 		httpx.WithRequestID,
 		httpx.WithClientIP(d.Config.TrustedProxies),
 		httpx.APIHeaders,
+		events.Middleware, // one post-commit publish budget per request
+		// Observe reads r.Pattern after routing: no middleware below it may copy the request
+		// (r.WithContext), or the mux writes the pattern into the copy (CBF-350).
 		httpx.Observe,
 		httpx.Recover,
-		events.Middleware, // one post-commit publish budget per request
 	)
 	mcpHandler.API = h
 	return &App{Threads: threads, SSO: rp, Directory: ds, OAuth: op, Handler: h, Auth: authSvc, Gateway: hub, Files: filesSvc, Guests: guestSvc, RTC: rtcSvc, Plans: planSvc, Mail: mailSvc,

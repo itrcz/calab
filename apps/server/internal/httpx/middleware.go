@@ -158,7 +158,7 @@ var httpDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
 }, []string{"method", "route", "status"})
 
 // Observe logs every request with slog and records latency metrics. It must wrap the mux
-// directly so r.Pattern is populated after routing.
+// directly (only Recover in between) so r.Pattern is populated after routing.
 func Observe(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
