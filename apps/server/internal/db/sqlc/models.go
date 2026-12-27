@@ -2261,6 +2261,14 @@ type TaskDueNotice struct {
 	SentAt time.Time
 }
 
+type TaskFormerKey struct {
+	WorkspaceID uuid.UUID
+	BoardKey    string
+	Number      int32
+	TaskID      uuid.UUID
+	CreatedAt   time.Time
+}
+
 type TaskGitLink struct {
 	ID           uuid.UUID
 	TaskID       uuid.UUID

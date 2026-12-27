@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
-	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/httpx"
 )
 
@@ -49,52 +48,31 @@ func (s *Service) Unfurl(origins []string) func(r *http.Request, u *url.URL) (*v
 }
 
 func (s *Service) unfurlTask(r *http.Request, raw string) (*v1.UnfurlResponse, error) {
-	key, n, ok := ParseKey(raw)
-	if !ok {
-		return nil, httpx.NotFound("task")
-	}
 	wss, err := s.db.Q.ListUserWorkspaceIDs(r.Context(), uid(r))
 	if err != nil {
 		return nil, err
 	}
-	for _, ws := range wss {
-		t, err := s.db.Q.GetTaskByNumber(r.Context(), sqlc.GetTaskByNumberParams{WorkspaceID: ws, Key: key, Number: n})
-		if err != nil {
-			continue
-		}
-		row, ok, err := taskByID(r.Context(), s.db.Pool, t.ID, false)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			continue
-		}
-		if _, err := taskOf(r, s.db.Q, row); err != nil { // ADR-0059: the task itself must be visible
-			continue
-		}
-		acc, err := board(r, t.BoardID, false)
-		if err != nil {
-			continue
-		}
-		out, err := s.taskResponse(r, t.ID, false)
-		if err != nil {
-			return nil, err
-		}
-		b, err := s.boardFor(r.Context(), s.db.Q, t.BoardID, uuid.Nil, acc)
-		if err != nil {
-			return nil, err
-		}
-		b.Views = nil
-		status := ""
-		for _, st := range b.GetStatuses() {
-			if st.GetId() == out.GetTask().GetStatusId() {
-				status = st.GetName()
-			}
-		}
-		return &v1.UnfurlResponse{Title: out.GetTask().GetKey() + " · " + out.GetTask().GetTitle(), Description: status,
-			SiteName: b.GetName(), Task: out.GetTask(), Board: b}, nil
+	t, acc, err := s.taskByKey(r, raw, wss) // a former key too (CBF-349)
+	if err != nil {
+		return nil, err
 	}
-	return nil, httpx.NotFound("task")
+	out, err := s.taskResponse(r, t.ID, false)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.boardFor(r.Context(), s.db.Q, t.BoardID, uuid.Nil, acc)
+	if err != nil {
+		return nil, err
+	}
+	b.Views = nil
+	status := ""
+	for _, st := range b.GetStatuses() {
+		if st.GetId() == out.GetTask().GetStatusId() {
+			status = st.GetName()
+		}
+	}
+	return &v1.UnfurlResponse{Title: out.GetTask().GetKey() + " · " + out.GetTask().GetTitle(), Description: status,
+		SiteName: b.GetName(), Task: out.GetTask(), Board: b}, nil
 }
 
 func (s *Service) unfurlBoard(r *http.Request, raw string) (*v1.UnfurlResponse, error) {

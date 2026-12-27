@@ -426,7 +426,11 @@ func TestTaskLifecycle(t *testing.T) {
 	if !strings.Contains(strings.Join(activityKinds(t, o, t2.GetId()), ","), "moved_board") {
 		t.Fatal("no moved_board entry")
 	}
-	o.must(404, "GET", "/api/t/OPS-2", nil, nil)
+	var old v1.TaskResponse // the old key opens the task under its new one (CBF-349)
+	o.must(200, "GET", "/api/t/OPS-2", nil, &old)
+	if old.GetTask().GetId() != t2.GetId() || old.GetTask().GetKey() != "OTH-1" || old.GetBoard().GetId() != otherID {
+		t.Fatalf("by the old key: %v", old.GetTask())
+	}
 	o.must(200, "GET", "/api/t/OTH-1", nil, nil)
 	// The key of a board with tasks is locked.
 	k := "NEW"

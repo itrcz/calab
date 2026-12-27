@@ -1498,13 +1498,58 @@ func (s *Service) getTask(w http.ResponseWriter, r *http.Request) error {
 	return s.respondTask(w, r, t.ID, http.StatusOK, true)
 }
 
-// lookup: GET /api/t/{key}[?workspace_id=] — a task by its key among the caller's workspaces.
-func (s *Service) lookup(w http.ResponseWriter, r *http.Request) error {
-	key, n, ok := ParseKey(r.PathValue("key"))
+// taskByKey finds the task a key names among the workspaces wss (in their order) that the caller
+// sees: by its current key, else by one it had before it moved to another board (CBF-349). The
+// access is that of the task where it is now; a hidden task is as absent as an unknown key, so
+// an old key never tells the new one.
+func (s *Service) taskByKey(r *http.Request, raw string, wss []uuid.UUID) (taskRow, perm.BoardAccess, error) {
+	ctx := r.Context()
+	key, n, ok := ParseKey(raw)
 	if !ok {
+		return taskRow{}, perm.BoardAccess{}, httpx.NotFound("task")
+	}
+	open := func(id uuid.UUID) (taskRow, perm.BoardAccess, bool, error) {
+		row, ok, err := taskByID(ctx, s.db.Pool, id, false)
+		if err != nil || !ok {
+			return row, perm.BoardAccess{}, false, err
+		}
+		if _, err := taskOf(r, s.db.Q, row); err != nil { // ADR-0059: the task itself must be visible
+			return row, perm.BoardAccess{}, false, nil
+		}
+		acc, err := board(r, row.BoardID, false)
+		return row, acc, err == nil, nil
+	}
+	for _, ws := range wss {
+		t, err := s.db.Q.GetTaskByNumber(ctx, sqlc.GetTaskByNumberParams{WorkspaceID: ws, Key: key, Number: n})
+		if db.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return taskRow{}, perm.BoardAccess{}, err
+		}
+		if row, acc, ok, err := open(t.ID); err != nil || ok {
+			return row, acc, err
+		}
+	}
+	former, err := s.db.Q.ListTasksByFormerKey(ctx, sqlc.ListTasksByFormerKeyParams{WorkspaceIds: wss, BoardKey: key, Number: n})
+	if err != nil {
+		return taskRow{}, perm.BoardAccess{}, err
+	}
+	for _, id := range former {
+		if row, acc, ok, err := open(id); err != nil || ok {
+			return row, acc, err
+		}
+	}
+	return taskRow{}, perm.BoardAccess{}, httpx.NotFound("task")
+}
+
+// lookup: GET /api/t/{key}[?workspace_id=] — a task by its key, current or former (taskByKey),
+// among the caller's workspaces. The answer carries the current key.
+func (s *Service) lookup(w http.ResponseWriter, r *http.Request) error {
+	var wss []uuid.UUID
+	if _, _, ok := ParseKey(r.PathValue("key")); !ok {
 		return httpx.NotFound("task")
 	}
-	var wss []uuid.UUID
 	if raw := r.URL.Query().Get("workspace_id"); raw != "" {
 		id, err := uuid.Parse(raw)
 		if err != nil {
@@ -1518,39 +1563,19 @@ func (s *Service) lookup(w http.ResponseWriter, r *http.Request) error {
 		}
 		wss = ids
 	}
-	for _, ws := range wss {
-		t, err := s.db.Q.GetTaskByNumber(r.Context(), sqlc.GetTaskByNumberParams{WorkspaceID: ws, Key: key, Number: n})
-		if db.IsNotFound(err) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		row, ok, err := taskByID(r.Context(), s.db.Pool, t.ID, false)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			continue
-		}
-		if _, err := taskOf(r, s.db.Q, row); err != nil {
-			continue
-		}
-		acc, err := board(r, t.BoardID, false)
-		if err != nil {
-			continue
-		}
-		out, err := s.taskResponse(r, t.ID, true)
-		if err != nil {
-			return err
-		}
-		if out.Board, err = s.boardFor(r.Context(), s.db.Q, t.BoardID, uid(r), acc); err != nil {
-			return err
-		}
-		httpx.Write(w, http.StatusOK, out)
-		return nil
+	t, acc, err := s.taskByKey(r, r.PathValue("key"), wss)
+	if err != nil {
+		return err
 	}
-	return httpx.NotFound("task")
+	out, err := s.taskResponse(r, t.ID, true)
+	if err != nil {
+		return err
+	}
+	if out.Board, err = s.boardFor(r.Context(), s.db.Q, t.BoardID, uid(r), acc); err != nil {
+		return err
+	}
+	httpx.Write(w, http.StatusOK, out)
+	return nil
 }
 
 func (s *Service) updateTask(w http.ResponseWriter, r *http.Request) error {
@@ -2129,6 +2154,9 @@ func (s *Service) moveBoard(r *http.Request, q *sqlc.Queries, tx pgx.Tx, t *task
 		return err
 	}
 	oldKey, oldBoard := TaskKey(t.BoardKey, t.Number), t.BoardID
+	if err := q.SaveTaskFormerKey(r.Context(), sqlc.SaveTaskFormerKeyParams{WorkspaceID: src.WorkspaceID, BoardKey: t.BoardKey, Number: t.Number, TaskID: t.ID}); err != nil {
+		return err
+	}
 	if err := q.MoveTaskToBoard(r.Context(), sqlc.MoveTaskToBoardParams{BoardID: dstID, Number: number, StatusID: to.ID, Position: pos, ID: t.ID}); err != nil {
 		return err
 	}

@@ -3583,6 +3583,47 @@ func (q *Queries) ListTaskWatchers(ctx context.Context, taskIds []uuid.UUID) ([]
 	return items, nil
 }
 
+const listTasksByFormerKey = `-- name: ListTasksByFormerKey :many
+SELECT t.id FROM task_former_keys f
+JOIN tasks t ON t.id = f.task_id
+JOIN boards b ON b.id = t.board_id
+WHERE f.workspace_id = ANY($1::uuid[]) AND f.board_key = $2 AND f.number = $3
+  AND b.archived_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM boards cb JOIN tasks ct ON ct.board_id = cb.id
+      WHERE cb.workspace_id = f.workspace_id AND cb.key = f.board_key AND ct.number = f.number)
+ORDER BY array_position($1::uuid[], f.workspace_id)
+`
+
+type ListTasksByFormerKeyParams struct {
+	WorkspaceIds []uuid.UUID
+	BoardKey     string
+	Number       int32
+}
+
+// The tasks a key named before they moved to another board (CBF-349), at most one per workspace,
+// in the order of workspace_ids. A key some task has now never counts as a former one, even when
+// that task is out of the caller's reach (an archived board, no access).
+func (q *Queries) ListTasksByFormerKey(ctx context.Context, arg ListTasksByFormerKeyParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listTasksByFormerKey, arg.WorkspaceIds, arg.BoardKey, arg.Number)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTasksByKeys = `-- name: ListTasksByKeys :many
 SELECT t.id, b.key AS board_key, t.number FROM tasks t JOIN boards b ON b.id = t.board_id
 WHERE b.workspace_id = $1 AND b.archived_at IS NULL
@@ -4421,6 +4462,30 @@ func (q *Queries) ResetTaskApprovals(ctx context.Context, taskID uuid.UUID) ([]u
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveTaskFormerKey = `-- name: SaveTaskFormerKey :exec
+INSERT INTO task_former_keys (workspace_id, board_key, number, task_id) VALUES ($1, $2, $3, $4)
+ON CONFLICT (workspace_id, board_key, number) DO UPDATE SET task_id = EXCLUDED.task_id, created_at = now()
+`
+
+type SaveTaskFormerKeyParams struct {
+	WorkspaceID uuid.UUID
+	BoardKey    string
+	Number      int32
+	TaskID      uuid.UUID
+}
+
+// The key a task leaves behind on a move (CBF-349). A conflict needs the board purged and its key
+// given to a new board: the later task keeps the key.
+func (q *Queries) SaveTaskFormerKey(ctx context.Context, arg SaveTaskFormerKeyParams) error {
+	_, err := q.db.Exec(ctx, saveTaskFormerKey,
+		arg.WorkspaceID,
+		arg.BoardKey,
+		arg.Number,
+		arg.TaskID,
+	)
+	return err
 }
 
 const scheduleApprovalNotices = `-- name: ScheduleApprovalNotices :exec
