@@ -748,7 +748,7 @@ export interface MailApi {
    * attachment, navigate the app window to the URL (a plain `<a href>` click in the main frame, no
    * `download` attribute — the renderer CSP does not allow fetching it): main cancels that
    * navigation and downloads the file into Downloads through Chromium's download manager
-   * (quarantine / Mark-of-the-Web, like `downloads.ts`), then reveals it in the file manager.
+   * (quarantine / Mark-of-the-Web and progress, like `downloads.ts`).
    */
   attachmentUrl(messageId: string, attachmentId: string): string;
   /** Subscribe to engine events; returns the unsubscribe function. Local, not a request. */

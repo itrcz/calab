@@ -841,6 +841,9 @@ export function createWebPlatform(): Platform {
     files: {
       download,
       onProgress: noop,
+      // The browser shows and manages its own downloads.
+      reveal: () => Promise.resolve(false),
+      cancel: () => Promise.resolve(),
       // Drag-out on the web: Chromium's DownloadURL with the loaded blob (lib/imageDrag.ts).
       prepareDrag: () => Promise.resolve(false),
       startDrag: () => Promise.resolve(false),

@@ -16,6 +16,7 @@ import { mailComposeLink } from '../../shared/mail';
 import { log } from '../logging';
 import { officeFrameAllowed } from '../officeFrame';
 import { isPdfViewerFrame } from '../pdfFrame';
+import { takeCancelled } from '../downloads';
 import { installMailDownloads, parseAttachmentUrl } from './attachmentProtocol';
 
 export type FrameDecision = { action: 'ignore' } | { action: 'block' } | { action: 'external'; url: string } | { action: 'compose'; link: string };
@@ -137,8 +138,10 @@ function guard(wc: WebContents): void {
     e.preventDefault();
     if (e.initiator && e.frame && !sameFrame(e.initiator, e.frame)) return;
     installMailDownloads(wc.session);
+    const id = e.url.split(/[?#]/)[0] ?? e.url;
+    takeCancelled(id); // a new press: a «×» that came too late for the last download does not refuse this one
     // `download=1`: the handler names the file (an image would otherwise be saved as its id).
-    wc.downloadURL(`${e.url.split(/[?#]/)[0] ?? e.url}?download=1`);
+    wc.downloadURL(`${id}?download=1`);
   }));
 }
 

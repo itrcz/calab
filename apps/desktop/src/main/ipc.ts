@@ -53,7 +53,7 @@ import { openCheckoutWindow } from './checkoutWindow';
 import { takePendingDeepLink } from './deeplink';
 import { fullscreenFor } from './fullscreen';
 import { systemLocales } from './systemLocales';
-import { downloadFile } from './downloads';
+import { cancelDownload, downloadFile, revealDownload } from './downloads';
 import { prepareDragOut, startDragOut } from './dragOut';
 import { decodeImageNative } from './imageDecode';
 import { armSoundChordCapture, cancelCapture, captureNext, disarmSoundChordCapture, pttStatus, setBinding, setSoundHotkeys } from './ptt';
@@ -442,9 +442,11 @@ export function registerIpc(): void {
   // ---- files ----
   handle(IPC.filesDownload, (_e, a) => {
     const r = obj(a);
-    const args: DownloadArgs = { fileId: str(r['fileId'], 64), name: str(r['name'], 512), ...(r['url'] === undefined ? {} : { url: str(r['url'], 128) }) };
+    const args: DownloadArgs = { fileId: str(r['fileId'], 64), name: str(r['name'], 512), ...(r['url'] === undefined ? {} : { url: str(r['url'], 128) }), ...(r['downloadId'] === undefined ? {} : { downloadId: str(r['downloadId'], 512) }) };
     return downloadFile(args);
   });
+  handle(IPC.filesReveal, (_e, a) => revealDownload(str(a, 512)));
+  handle(IPC.filesCancel, (_e, a) => cancelDownload(str(a, 512)));
   handle(IPC.filesDragPrepare, (_e, a) => {
     const r = obj(a);
     return prepareDragOut(str(r['fileId'], 64), str(r['name'], 512));

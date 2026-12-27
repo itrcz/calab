@@ -69,6 +69,8 @@ const api: CalabaApi = {
   files: {
     download: (a) => ipcRenderer.invoke(IPC.filesDownload, a),
     onProgress: (cb) => on(IPC.filesProgress, cb),
+    reveal: (id) => ipcRenderer.invoke(IPC.filesReveal, id),
+    cancel: (id) => ipcRenderer.invoke(IPC.filesCancel, id),
     prepareDrag: (a) => ipcRenderer.invoke(IPC.filesDragPrepare, a),
     startDrag: (fileId) => ipcRenderer.invoke(IPC.filesDragStart, fileId),
     pathOf: (f) => webUtils.getPathForFile(f),
