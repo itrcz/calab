@@ -87,6 +87,10 @@ interface Entry {
   crashed: boolean;
   /** In the window's view tree (only while shown: a hidden view is not composited). */
   attached: boolean;
+  /** Out of the view tree only because an overlay of Calab covers it (coverApp): still in use, never unloaded for its CPU. */
+  kept: boolean;
+  /** The keyboard was in the site when an overlay covered it: goes back there if the renderer asks (openApp). */
+  hadFocus: boolean;
   /** The one-shot CPU check of a hidden view (checkHidden). */
   check: NodeJS.Timeout | undefined;
 }
@@ -97,6 +101,8 @@ const children = new Map<string, Set<BrowserWindow>>();
 let lru: string[] = [];
 /** The app the renderer shows now; null = none (rooms, an overlay over the app). */
 let shown: string | null = null;
+/** The app under an overlay of Calab (coverApp); `shown` is null meanwhile. */
+let covered: string | null = null;
 let bounds: ViewBounds = { x: 0, y: 0, width: 0, height: 0 };
 /** Main windows whose show / hide / minimize we follow. */
 const followed = new WeakSet<BrowserWindow>();
@@ -684,6 +690,9 @@ function applyVisibility(): void {
   let anyVisible = false;
   let changed = false;
   for (const e of entries.values()) {
+    // On screen, or under an overlay on screen, until now; now neither → its CPU is checked.
+    const wasUsed = e.attached || e.kept;
+    e.kept = on && e.appId === covered;
     const visible = !!win && on && e.appId === shown && !e.failed && !e.crashed && bounds.width > 0 && bounds.height > 0;
     if (visible) {
       clearTimeout(e.check);
@@ -700,18 +709,21 @@ function applyVisibility(): void {
       // Keyboard focus in the site goes with it to Calab's page: otherwise no page has focus, and a
       // menu opened over the app (Radix highlights the item under the pointer by focusing it)
       // shows no highlight and takes no arrow keys.
-      const hadFocus = !e.view.webContents.isDestroyed() && e.view.webContents.isFocused();
+      e.hadFocus = !e.view.webContents.isDestroyed() && e.view.webContents.isFocused();
       e.view.setVisible(false);
       try {
         win?.contentView.removeChildView(e.view);
       } catch {
         // the window is gone
       }
-      if (hadFocus && win && !win.isDestroyed()) win.webContents.focus();
+      if (e.hadFocus && win && !win.isDestroyed()) win.webContents.focus();
       e.attached = false;
       changed = true;
-      if (!e.failed && !e.crashed) checkHidden(e);
     }
+    if (e.kept) {
+      clearTimeout(e.check);
+      e.check = undefined;
+    } else if (!visible && wasUsed && !e.failed && !e.crashed) checkHidden(e);
   }
   // A tooltip drawn over the app (tipOverlay.ts) goes with it; a newly attached view would be
   // above it — the next show raises the overlay again.
@@ -756,7 +768,7 @@ function create(appId: string, url: string, workspaceId: string): Entry | null {
   view.setBorderRadius(12);
   view.setVisible(false);
   view.setBackgroundColor('#ffffff');
-  const e: Entry = { appId, view, home: url, workspaceId, signIns: [], signingIn: false, signInRefused: false, failed: '', crashed: false, attached: false, check: undefined };
+  const e: Entry = { appId, view, home: url, workspaceId, signIns: [], signingIn: false, signInRefused: false, failed: '', crashed: false, attached: false, kept: false, hadFocus: false, check: undefined };
   entries.set(appId, e);
   const wc = view.webContents;
   const update = (): void => sendState(e);
@@ -823,8 +835,12 @@ function destroy(appId: string): void {
   if (!e.view.webContents.isDestroyed()) e.view.webContents.close();
 }
 
-/** Show app `appId` at `b` (window DIPs); `url` is its address (loaded on first open or when it changed). */
-export function openApp(appId: string, url: string, workspaceId: string, b: ViewBounds): void {
+/**
+ * Show app `appId` at `b` (window DIPs); `url` is its address (loaded on first open or when it
+ * changed). `refocus`: the overlay that covered it is gone and nothing in Calab's page took the
+ * keyboard meanwhile, so the site gets it back if it had it.
+ */
+export function openApp(appId: string, url: string, workspaceId: string, b: ViewBounds, refocus = false): void {
   const checked = validateAppUrl(url);
   if (!checked.ok) throw new Error('invalid app url');
   bounds = b;
@@ -851,7 +867,10 @@ export function openApp(appId: string, url: string, workspaceId: string, b: View
   lru = t.order;
   for (const id of t.evicted) destroy(id);
   shown = appId;
+  covered = null;
   applyVisibility();
+  if (refocus && e.hadFocus && e.attached && getMainWindow()?.isFocused()) e.view.webContents.focus();
+  e.hadFocus = false;
   sendState(e);
 }
 
@@ -893,6 +912,18 @@ export function snapshotApp(): Promise<string> {
 }
 
 export function hideApp(): void {
+  shown = null;
+  covered = null;
+  applyVisibility();
+}
+
+/**
+ * An overlay of Calab (a menu, a dialog, the open bottom island) lies over the shown app, its
+ * picture is in place: the view steps aside, but the app is still in use. Unlike hideApp it is not
+ * unloaded for its CPU, so what was typed and scrolled is there when the overlay goes.
+ */
+export function coverApp(): void {
+  covered = shown ?? covered;
   shown = null;
   applyVisibility();
 }
@@ -939,6 +970,7 @@ export function openAppExternal(): void {
 /** The app was deleted: its view, popups, site data and remembered permissions go. */
 export async function forgetApp(appId: string): Promise<void> {
   if (shown === appId) shown = null;
+  if (covered === appId) covered = null;
   destroy(appId);
   for (const w of children.get(appId) ?? []) if (!w.isDestroyed()) w.close();
   children.delete(appId);

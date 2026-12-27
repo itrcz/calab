@@ -259,8 +259,13 @@ export interface CalabaApi {
    */
   webApps?: {
     /** Show the app at `bounds` (CSS px of this window); loads `url` on first open or when it changed. */
-    /** workspaceId: the app's workspace, the only one whose «Sign in with Calab» main answers (ADR-0159). */
-    open(appId: string, url: string, workspaceId: string, bounds: WebAppBounds): Promise<void>;
+    /**
+     * workspaceId: the app's workspace, the only one whose «Sign in with Calab» main answers (ADR-0159).
+     * refocus: after `cover`, give the keyboard back to the site if it had it.
+     */
+    open(appId: string, url: string, workspaceId: string, bounds: WebAppBounds, refocus?: boolean): Promise<void>;
+    /** An overlay of Calab lies over the shown app: its view steps aside, the page stays as it is (never unloaded meanwhile). */
+    cover(): Promise<void>;
     /** Hide the shown app (it stays alive, at most two do). */
     hide(): Promise<void>;
     setBounds(bounds: WebAppBounds): Promise<void>;

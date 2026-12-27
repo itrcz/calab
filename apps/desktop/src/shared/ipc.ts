@@ -172,7 +172,9 @@ export const IPC = {
   // ---- workspace web apps (ADR-0050 §4): a WebContentsView per app, managed by main ----
   /** Show app `appId` at `bounds` (CSS px of the main window), loading `url` on first open or when it changed. */
   webAppOpen: 'webapp:open',
-  /** Hide the shown app (back to rooms, an overlay over it); it stays alive (LRU 2). */
+  /** An overlay of Calab (menu, dialog, the open bottom island) covers the shown app: its view steps aside, the page is kept as it is. */
+  webAppCover: 'webapp:cover',
+  /** Hide the shown app (back to rooms); it stays alive (LRU 2). */
   webAppHide: 'webapp:hide',
   /** The content area moved / resized. */
   webAppSetBounds: 'webapp:set-bounds',
