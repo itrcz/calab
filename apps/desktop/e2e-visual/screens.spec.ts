@@ -7364,6 +7364,30 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await expect(panel.getByTestId('prop-release')).toHaveText(['stage · 1288', 'prod · 4929cf3']);
   await panel.getByTestId('prop-release').last().evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await checkpoint(shot, 'boards-task-release', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
+  // CBF-351: the fixed columns stand in one line whatever a row carries before them — no label,
+  // one or two labels, subtasks, milestones.
+  await panel.getByTestId('task-close').click();
+  await win.getByTestId('display-menu').click();
+  await win.getByTestId('group-by').selectOption('status');
+  await win.keyboard.press('Escape');
+  const taskId = (key: string): string => mock.boards.taskByKey(key)?.task.id ?? '';
+  for (const key of ['CAL-1', 'CAL-3', 'CAL-4', 'CAL-5']) mock.boards.setApprovers(taskId(key), IDS.users.anna, [IDS.users.anna, IDS.users.boris], 0);
+  const labelIds = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка')?.board.labels.slice(0, 2).map((l) => l.id) ?? [];
+  mock.boards.updateAs(IDS.users.anna, taskId('CAL-4'), { setLabels: true, labelIds });
+  const tags = win.getByTestId('list-row').getByTestId('approval-badge');
+  // CAL-6 has approvers in the seed; CAL-3 shows twice (its own row and the dimmed context parent
+  // above CAL-5 in «Todo»).
+  await expect(tags).toHaveCount(6);
+  const badged = await win.locator('[data-testid=list-row]:has([data-testid=approval-badge])').evaluateAll((els) => els.map((el) => el.getAttribute('data-key') ?? ''));
+  expect(badged.sort()).toEqual(['CAL-1', 'CAL-3', 'CAL-3', 'CAL-4', 'CAL-5', 'CAL-6']);
+  // Labels stay in the row (a shown pill of an editable row is a button: `data-lo-pill`, not inert).
+  const cal4 = win.locator('[data-testid=list-row][data-key="CAL-4"]:not([data-context])');
+  await expect(cal4.locator('[data-lo-pill]:not([inert])').first()).toBeVisible();
+  const edges = await tags.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().right)));
+  expect(new Set(edges).size, `approval tags' right edges: ${edges.join(', ')}`).toBe(1);
+  await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-list-columns', { axe: false }); // the shell's axe debt (#373, 09-ui-backlog)
   // «Мои задачи» open with «99+»: the pill keeps the row's 12 px inset on the highlighted plate.
   const cal = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка');
   for (let i = 0; i < 100; i++)
