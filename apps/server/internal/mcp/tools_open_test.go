@@ -236,4 +236,10 @@ func TestOpenLinkTask(t *testing.T) {
 	if isErr || json.Unmarshal([]byte(text), &out) != nil || out["kind"] != "task" || out["key"] != "DEV-7" || out["url"] != "https://app.calab.io/t/DEV-7" {
 		t.Fatalf("task: %v %s", isErr, text)
 	}
+	// A link with a key from before a move (CBF-349): the answer names the address it has now.
+	f.task.Key = "GA-98"
+	text, isErr = call(t, h, "open_link", `{"url":"https://app.calab.io/t/DEV-7"}`)
+	if isErr || json.Unmarshal([]byte(text), &out) != nil || out["key"] != "GA-98" || out["url"] != "https://app.calab.io/t/GA-98" {
+		t.Fatalf("former key: %v %s", isErr, text)
+	}
 }

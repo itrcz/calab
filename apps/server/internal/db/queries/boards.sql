@@ -685,6 +685,26 @@ SELECT * FROM tasks WHERE id = $1 FOR UPDATE;
 SELECT t.* FROM tasks t JOIN boards b ON b.id = t.board_id
 WHERE b.workspace_id = $1 AND b.key = $2 AND t.number = $3 AND b.archived_at IS NULL;
 
+-- name: ListTasksByFormerKey :many
+-- The tasks a key named before they moved to another board (CBF-349), at most one per workspace,
+-- in the order of workspace_ids. A key some task has now never counts as a former one, even when
+-- that task is out of the caller's reach (an archived board, no access).
+SELECT t.id FROM task_former_keys f
+JOIN tasks t ON t.id = f.task_id
+JOIN boards b ON b.id = t.board_id
+WHERE f.workspace_id = ANY(sqlc.arg('workspace_ids')::uuid[]) AND f.board_key = sqlc.arg('board_key') AND f.number = sqlc.arg('number')
+  AND b.archived_at IS NULL
+  AND NOT EXISTS (
+      SELECT 1 FROM boards cb JOIN tasks ct ON ct.board_id = cb.id
+      WHERE cb.workspace_id = f.workspace_id AND cb.key = f.board_key AND ct.number = f.number)
+ORDER BY array_position(sqlc.arg('workspace_ids')::uuid[], f.workspace_id);
+
+-- name: SaveTaskFormerKey :exec
+-- The key a task leaves behind on a move (CBF-349). A conflict needs the board purged and its key
+-- given to a new board: the later task keeps the key.
+INSERT INTO task_former_keys (workspace_id, board_key, number, task_id) VALUES ($1, $2, $3, $4)
+ON CONFLICT (workspace_id, board_key, number) DO UPDATE SET task_id = EXCLUDED.task_id, created_at = now();
+
 -- name: UpdateTaskFields :exec
 -- Writes the whole mutable row (internal/boards computes the new values).
 UPDATE tasks SET
