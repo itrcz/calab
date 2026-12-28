@@ -7375,7 +7375,11 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   const labelIds = [...mock.boards.boards.values()].find((r) => r.board.name === 'Разработка')?.board.labels.slice(0, 2).map((l) => l.id) ?? [];
   mock.boards.updateAs(IDS.users.anna, taskId('CAL-4'), { setLabels: true, labelIds });
   const tags = win.getByTestId('list-row').getByTestId('approval-badge');
-  await expect(tags).toHaveCount(5); // CAL-1, 3, 4, 5 and CAL-6
+  // CAL-6 has approvers in the seed; CAL-3 shows twice (its own row and the dimmed context parent
+  // above CAL-5 in «Todo»).
+  await expect(tags).toHaveCount(6);
+  const badged = await win.locator('[data-testid=list-row]:has([data-testid=approval-badge])').evaluateAll((els) => els.map((el) => el.getAttribute('data-key') ?? ''));
+  expect(badged.sort()).toEqual(['CAL-1', 'CAL-3', 'CAL-3', 'CAL-4', 'CAL-5', 'CAL-6']);
   await expect(win.locator('[data-testid=list-row][data-key="CAL-4"]:not([data-context])').getByTestId('label-pill').first()).toBeVisible();
   const edges = await tags.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().right)));
   expect(new Set(edges).size, `approval tags' right edges: ${edges.join(', ')}`).toBe(1);
