@@ -57,7 +57,9 @@ export async function launch(opts: {
   const app = await electron.launch({
     // --lang=ru: app.getLocale() → ru, so «as in the system» is Russian on any host (ADR-0022).
     // --mute-audio: no join/leave sounds through the machine's speakers during the run.
-    args: ['.', '--lang=ru', '--mute-audio'],
+    // CALABA_VISUAL_NO_HW_VIDEO=1: for a macOS VM, where Chromium's probes of the hardware codecs block
+    // the page for 3 s each (15-60 s before a voice join connects, longer than joinVoice waits).
+    args: ['.', '--lang=ru', '--mute-audio', ...(process.env['CALABA_VISUAL_NO_HW_VIDEO'] === '1' ? ['--disable-accelerated-video-encode', '--disable-accelerated-video-decode'] : [])],
     cwd: join(import.meta.dirname, '..'),
     env: {
       ...process.env,

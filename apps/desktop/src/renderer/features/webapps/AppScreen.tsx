@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react';
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { WebAppBounds } from '../../../shared/ipc';
 import { Button } from '../../components/ui';
 import { t } from '../../i18n';
@@ -59,14 +59,33 @@ function overlayOpenNow(): boolean {
   return Array.from(document.body.children).some((c) => coversContent(c));
 }
 
-function useOverlayOpen(): boolean {
+/**
+ * Something of our page lies over the site, now: an overlay, or the folded bottom island opened by
+ * the person (ADR-0146: over the content, the site keeps its size). The island is not a portal, so
+ * its store says it; one answer for both, so a menu of the island coming and going changes nothing.
+ */
+function coveredNow(): boolean {
+  return useIsland.getState().over === 'panel' || overlayOpenNow();
+}
+
+function useCovered(): boolean {
   const [open, setOpen] = useState(overlayOpenNow);
   useEffect(() => {
     const mo = new MutationObserver(() => setOpen(overlayOpenNow()));
     mo.observe(document.body, { childList: true });
     return () => mo.disconnect();
   }, []);
-  return open;
+  const island = useIsland((s) => s.over === 'panel');
+  return open || island;
+}
+
+/** The longest an overlay waits for the site's picture: a page that draws no frame must not keep it under the view. */
+const STILL_WAIT_MS = 700;
+
+/** The pointer comes onto the folded island's avatar: the panel opens in a moment (OPEN_DELAY_MS). */
+function entersIslandToggle(ev: MouseEvent): boolean {
+  const at = (n: EventTarget | null): Element | null => (n instanceof Element ? n.closest('[data-island-toggle]') : null);
+  return !!at(ev.target) && !at(ev.relatedTarget);
 }
 
 /** A hidden view (main: zero bounds take it out of the window, it stays alive). */
@@ -96,29 +115,29 @@ function occluderRects(): Overlay[] {
 
 /**
  * A primitive that changes whenever one of those overlays appears, goes or changes its count:
- * toasts, guest knock cards (ADR-0040), the collapsed «Вызов…» strip (ADR-0034), the open folded
- * bottom island (ADR-0146). The incoming /
- * outgoing call cards are dialogs and hide the view through useOverlayOpen.
+ * toasts, guest knock cards (ADR-0040), the collapsed «Вызов…» strip (ADR-0034), the folded
+ * bottom island opened with a question (ADR-0146). The incoming /
+ * outgoing call cards are dialogs and hide the view through useCovered.
  */
 function useOccluderKey(): string {
   const toasts = useToasts((s) => s.items.length);
   const knocks = useAdmissions((s) => s.toasts.length);
   const strip = useCall((s) => s.phase === 'outgoing' && s.collapsed);
-  // The bottom island folded into the avatar, open over the site (ADR-0146).
-  const island = useIsland((s) => s.open);
+  const island = useIsland((s) => s.over === 'band');
   return `${toasts}:${knocks}:${strip ? 1 : 0}:${island ? 1 : 0}`;
 }
 
 /**
  * The placeholder the main-process view (main/webApps.ts) is laid over: its rectangle is sent on
  * open and whenever it changes size (ResizeObserver: window resize, banners, zoom). Leaving the
- * app (rooms, another app) or an overlay hides the view; main keeps it alive (LRU 2). Toasts,
+ * app (rooms, another app) hides the view, main keeps it alive (LRU 2); under an overlay or the
+ * open island it steps aside for its own picture. Toasts,
  * knock cards and the calling strip are never hidden behind the site: the view steps aside
  * (visibleViewRect) while they are shown.
  */
 function DesktopView({ appId, url, workspaceId }: { appId: string; url: string; workspaceId: string }): ReactNode {
   const ref = useRef<HTMLDivElement>(null);
-  const covered = useOverlayOpen();
+  const covered = useCovered();
   const occluders = useOccluderKey();
   const reloadKey = useWebApps((s) => s.reloadKey);
   const failed = useWebApps((s) => s.nav[appId]?.failed ?? '');
@@ -128,18 +147,37 @@ function DesktopView({ appId, url, workspaceId }: { appId: string; url: string; 
   // A menu or dialog over the app: a still picture of the site takes the view's place first, the
   // view steps aside once it is drawn — the site stays in sight instead of an empty area (ADR-0053
   // «Поправка 2»). No picture (nothing shown yet, a failed capture): the view steps aside at once.
-  const [still, setStill] = useState<string | null>(null);
+  // A new object per picture: the same pixels again still load again (the view leaves on load).
+  const [still, setStill] = useState<{ src: string; n: number } | null>(null);
+  const stills = useRef(0);
+  const byIsland = useRef(false);
+  /** Our page's focused element when the island covered the site: it keeps one while the keyboard is in the site (the rail tile that opened the app). */
+  const focusAt = useRef<Element | null>(null);
+  /** The view goes from under the overlay; the island's panel, waiting for it, is drawn then. */
+  const stepAside = useCallback((): void => {
+    const gone = (): void => {
+      if (coveredNow()) useIsland.setState({ viewUp: false });
+    };
+    void api?.cover().then(gone, gone);
+  }, [api]);
   // Leaving the screen hides the view. A layout cleanup, not a passive one: switching apps in the
   // rail remounts this screen (keyed by app), and a passive cleanup of the old one runs after the
   // new one's open — main then hid the app just opened (an empty dark area, and its «Sign in with
   // Calab» dialog refused as not in the foreground; CBF-209).
-  useLayoutEffect(() => () => void api?.hide(), [api]);
+  useLayoutEffect(
+    () => () => {
+      void api?.hide();
+      useIsland.setState({ viewUp: false });
+    },
+    [api],
+  );
   // The pointer entering our page from outside it (from the site above it, most of all): the next
   // menu opens here, so main takes the site's picture now — a capture waits for a frame (~0.5 s).
+  // Again on the island's avatar: its panel stays longer than a menu, an old picture would show.
   useEffect(() => {
     if (!api || covered) return;
     const back = (ev: MouseEvent): void => {
-      if (!ev.relatedTarget) void api.prepareSnapshot();
+      if (!ev.relatedTarget || entersIslandToggle(ev)) void api.prepareSnapshot();
     };
     document.addEventListener('mouseover', back);
     return () => document.removeEventListener('mouseover', back);
@@ -149,31 +187,41 @@ function DesktopView({ appId, url, workspaceId }: { appId: string; url: string; 
     if (!el || !api) return;
     if (covered) {
       setAppViewRect(null);
+      byIsland.current = !overlayOpenNow();
+      focusAt.current = document.activeElement;
       let live = true;
+      const late = setTimeout(stepAside, STILL_WAIT_MS);
       api.snapshot().then(
         (src) => {
           if (!live) return;
-          if (src) setStill(src);
-          else void api.hide();
+          if (src) setStill({ src, n: ++stills.current });
+          else stepAside();
         },
         () => {
-          if (live) void api.hide();
+          if (live) stepAside();
         },
       );
       return () => {
         live = false;
+        clearTimeout(late);
       };
     }
     // The picture goes once the view is back over it: no empty frame in between.
     const back = (): void => setStill(null);
-    api.open(appId, url, workspaceId, viewRect(el)).then(back, back);
+    // Typing goes on in the site after a look at the island, unless something in our page took the focus.
+    const at = document.activeElement ?? document.body;
+    const refocus = byIsland.current && (at === document.body || at === focusAt.current);
+    byIsland.current = false;
+    focusAt.current = null;
+    useIsland.setState({ viewUp: true });
+    api.open(appId, url, workspaceId, viewRect(el), refocus).then(back, back);
     return () => {
       setAppViewRect(null);
       // An overlay opening: the view stays until the picture under it is drawn (leaving the
       // screen hides it through the effect above).
-      if (!overlayOpenNow()) void api.hide();
+      if (!coveredNow()) void api.hide();
     };
-  }, [api, appId, url, workspaceId, covered]);
+  }, [api, appId, url, workspaceId, covered, stepAside]);
 
   // Size changes and the overlays that must stay visible (re-measured after they are laid out).
   useLayoutEffect(() => {
@@ -208,13 +256,14 @@ function DesktopView({ appId, url, workspaceId }: { appId: string; url: string; 
     <div ref={ref} className="relative min-h-0 flex-1" data-testid="app-view" data-toast-anchor>
       {still ? (
         <img
-          src={still}
+          key={still.n}
+          src={still.src}
           alt=""
           aria-hidden
           draggable={false}
           className="pointer-events-none absolute inset-0 size-full select-none rounded-[12px] object-fill"
           onLoad={() => {
-            if (overlayOpenNow()) void api?.hide();
+            if (coveredNow()) stepAside();
           }}
           data-testid="app-still"
         />

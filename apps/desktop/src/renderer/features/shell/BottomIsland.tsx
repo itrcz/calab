@@ -4,7 +4,7 @@ import { Avatar } from '../../components/Avatar';
 import { cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { useCanvasUi } from '../../stores/canvasUi';
-import { useIsland } from '../../stores/island';
+import { islandDrawn, useIsland } from '../../stores/island';
 import { useMailUi } from '../../stores/mailUi';
 import { useSession } from '../../stores/session';
 import { useVoice } from '../../stores/voice';
@@ -122,12 +122,21 @@ function holdIn(panel: HTMLElement | null): boolean {
  */
 function FoldedIsland({ panelRef, width, content }: { panelRef: RefObject<HTMLDivElement | null>; width: string; content: ReactNode }): ReactNode {
   const open = useIsland((s) => s.open);
+  // Over a web app the panel is drawn once the site's native view has stepped aside (stores/island).
+  const drawn = useIsland(islandDrawn);
+  const band = useIsland((s) => s.over === 'band');
   const panelId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
-  const [h] = useState(() => new IslandHover((o) => useIsland.setState({ open: o })));
+  const [h] = useState(() => new IslandHover((o) => useIsland.setState((s) => (o ? { open: true, over: s.prompt ? 'band' : 'panel' } : { open: false }))));
 
   // Leaving the folded form (another section, the setting off, unmount): closed, no timer left.
-  useEffect(() => () => h.reset(), [h]);
+  useEffect(
+    () => () => {
+      h.reset();
+      useIsland.setState({ over: null, prompt: false });
+    },
+    [h],
+  );
 
   // A prompt that needs an answer appears in the island (the meeting recording question): open it
   // and hold it until answered. Watches only the island's own child list (a prompt / the call bar
@@ -136,9 +145,13 @@ function FoldedIsland({ panelRef, width, content }: { panelRef: RefObject<HTMLDi
     const panel = panelRef.current;
     if (!panel) return;
     const check = (): void => {
-      if (promptIn(panel)) {
+      const prompt = promptIn(panel);
+      useIsland.setState({ prompt });
+      if (prompt) {
         h.setHeld(true);
         h.show();
+        // Also when it was open already: a site under it must not stand still until the answer.
+        useIsland.setState({ over: 'band' });
       } else h.setHeld(holdIn(panel));
     };
     check();
@@ -156,7 +169,16 @@ function FoldedIsland({ panelRef, width, content }: { panelRef: RefObject<HTMLDi
     if (!open) {
       // Closed while focus was inside: back to the avatar, not to <body>.
       if (panelRef.current?.contains(document.activeElement)) toggleRef.current?.focus({ preventScroll: true });
-      return;
+      // A web app's view comes back once the panel has faded out, not over its last frames. No
+      // animation (reduced motion, a panel never drawn): at once. Opened again meanwhile: not at all.
+      let live = true;
+      const fades = panelRef.current?.getAnimations() ?? [];
+      void Promise.allSettled(fades.map((a) => a.finished)).then(() => {
+        if (live) useIsland.setState({ over: null });
+      });
+      return () => {
+        live = false;
+      };
     }
     const panel = panelRef.current;
     h.setHeld(holdIn(panel));
@@ -216,13 +238,18 @@ function FoldedIsland({ panelRef, width, content }: { panelRef: RefObject<HTMLDi
     },
     [h, panelRef],
   );
-  const onToggle = useCallback(() => h.toggle(), [h]);
+  const onToggle = useCallback(() => {
+    const s = useIsland.getState();
+    // Hovered, and clicked while the panel still waits for a web app's view: it is opening already.
+    if (s.open && !islandDrawn(s)) return;
+    h.toggle();
+  }, [h]);
 
   return (
     // `contents`: no box of its own (it never blocks a click); the React tree still groups the
     // avatar, the island and the island's portalled menus for enter / leave and blur.
     <div className="contents" onPointerEnter={onEnter} onPointerLeave={onLeave} onBlur={onBlur} onKeyDown={onKey}>
-      <IslandToggle ref={toggleRef} open={open} panelId={panelId} onToggle={onToggle} />
+      <IslandToggle ref={toggleRef} open={drawn} panelId={panelId} onToggle={onToggle} />
       <div
         ref={panelRef}
         id={panelId}
@@ -230,9 +257,9 @@ function FoldedIsland({ panelRef, width, content }: { panelRef: RefObject<HTMLDi
         aria-label={t('island.region')}
         data-testid="bottom-island"
         data-island
-        data-open={open || undefined}
-        // While open over a web app's native view, the view loses only height, never x/width (band occluder).
-        data-app-occluder={open ? 'band' : undefined}
+        data-open={drawn || undefined}
+        // Only with a question it opened itself for: a web app's view loses height, never x / width (stores/island).
+        data-app-occluder={band ? 'band' : undefined}
         className="island-pop mat-toolbar absolute bottom-2 left-2 z-[var(--z-sticky)] flex flex-col divide-y divide-line overflow-hidden rounded-[var(--radius-panel)] shadow-[var(--shadow-island)]"
         style={{ width }}
       >
@@ -271,6 +298,7 @@ const IslandToggle = memo(function IslandToggle({ ref, open, panelId, onToggle }
       aria-expanded={open}
       aria-controls={panelId}
       data-testid="island-avatar"
+      data-island-toggle
       data-open={open || undefined}
       onClick={onToggle}
       className={cx('absolute bottom-5 left-5 size-8 rounded-full', open && 'pointer-events-none')}

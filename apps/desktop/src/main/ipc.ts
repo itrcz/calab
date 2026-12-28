@@ -68,7 +68,7 @@ import { reloadIfServerChanged } from './csp';
 import { setResumeSeat, takeResumeVoice } from './resumeVoice';
 import { hideTip, showTip } from './tipOverlay';
 import { parseTipPayload } from './tipOverlayPolicy';
-import { answerSignInAsk, appViewShown, forgetApp, hideApp, navigateApp, openApp, openAppExternal, prepareSnapshot, setAppBounds, snapshotApp } from './webApps';
+import { answerSignInAsk, appViewShown, coverApp, forgetApp, hideApp, navigateApp, openApp, openAppExternal, prepareSnapshot, setAppBounds, snapshotApp } from './webApps';
 import { parseAppId, parseBounds } from './webAppPolicy';
 import { APP_ORIGINS, openLink } from './ownLink';
 import { getMainWindow, isOwnPage, isShown, showMainWindow } from './windows';
@@ -527,7 +527,11 @@ export function registerIpc(): void {
     const r = obj(a);
     // Without a valid workspace the app still opens; only the Calab sign-in answer is off (ADR-0159).
     const ws = typeof r['workspaceId'] === 'string' && r['workspaceId'] ? parseAppId(r['workspaceId']) : '';
-    openApp(parseAppId(r['appId']), str(r['url'], 2048), ws, parseBounds(r['bounds'], win.webContents.getZoomFactor()));
+    openApp(parseAppId(r['appId']), str(r['url'], 2048), ws, parseBounds(r['bounds'], win.webContents.getZoomFactor()), r['refocus'] === true);
+  });
+  handle(IPC.webAppCover, (e) => {
+    mainOnly(e);
+    coverApp();
   });
   handle(IPC.webAppHide, (e) => {
     mainOnly(e);

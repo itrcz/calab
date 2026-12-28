@@ -121,7 +121,8 @@ const api: CalabaApi = {
     onShownChange: (cb) => on(IPC.windowShownChanged, cb),
   },
   webApps: {
-    open: (appId, url, workspaceId, bounds) => ipcRenderer.invoke(IPC.webAppOpen, { appId, url, workspaceId, bounds }),
+    open: (appId, url, workspaceId, bounds, refocus = false) => ipcRenderer.invoke(IPC.webAppOpen, { appId, url, workspaceId, bounds, refocus }),
+    cover: () => ipcRenderer.invoke(IPC.webAppCover),
     hide: () => ipcRenderer.invoke(IPC.webAppHide),
     setBounds: (bounds) => ipcRenderer.invoke(IPC.webAppSetBounds, bounds),
     navigate: (action, appId) => ipcRenderer.invoke(IPC.webAppNavigate, appId ? { action, appId } : action),

@@ -34,6 +34,8 @@ CALABA_VISUAL_MOCK_PORT=39270 MOCK_LIVEKIT_ROOM_PREFIX=wt_ CALABA_VISUAL_OUT=tes
   pnpm -F @calaba/desktop e2e:visual -g "<screens>"
 ```
 
+Without Docker: `livekit-server --dev` (Homebrew) is enough, no config or `--node-ip`. On a macOS VM also set `CALABA_VISUAL_NO_HW_VIDEO=1`: there Chromium's probes of the hardware codecs freeze the page and voice steps time out in «Подключение…».
+
 Each screen is its own test named like its snapshot (`e2e-visual/screens.spec.ts`); the four configurations are Playwright projects (`dark-960`, `dark-1440`, `light-960`, `light-1440`; all but `dark-960` gated by `CALABA_VISUAL_ALL=1` above); focus walk and web screens are the `misc` project (locally only the join card).
 
 ```bash
