@@ -97,9 +97,28 @@ func TestTaskFormerKeys(t *testing.T) {
 		absent(bob, k)
 		opens(o, k, task, "FKP-1")
 	}
-	stranger := register(t, invite(t, o, createWorkspace(t, o, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE).GetId()))
+	wid2 := createWorkspace(t, o, v1.WorkspaceVisibility_WORKSPACE_VISIBILITY_PRIVATE).GetId()
+	stranger := register(t, invite(t, o, wid2))
 	absent(stranger, "FKA-1")
 	stranger.must(404, "GET", "/api/t/FKA-1?workspace_id="+wid, nil, nil)
+	// The same board key in another workspace: its former keys are its own.
+	a2 := createBoard(t, o, wid2, &v1.CreateBoardRequest{Name: "Former 2", Key: "FKA"}, 201)
+	c2 := createBoard(t, o, wid2, &v1.CreateBoardRequest{Name: "Former 3", Key: "FKC"}, 201)
+	other := createTask(t, o, a2.GetId(), &v1.CreateTaskRequest{Title: "Чужая"}, 201)
+	move(other, c2, "FKC-1")
+	for _, x := range []struct {
+		c    *user
+		ws   string
+		want *v1.Task
+	}{{stranger, wid2, other}, {o, wid2, other}, {o, wid, task}} {
+		var r v1.TaskResponse
+		x.c.must(200, "GET", "/api/t/FKA-1?workspace_id="+x.ws, nil, &r)
+		if r.GetTask().GetId() != x.want.GetId() {
+			t.Fatalf("FKA-1 in %s opened %s", x.ws, r.GetTask().GetKey())
+		}
+	}
+	stranger.must(404, "GET", "/api/t/FKA-1?workspace_id="+wid, nil, nil)
+	absent(bob, "FKA-1")
 	move(task, b, "FKB-2")
 
 	// The source board archived, then purged: the task lives elsewhere, its links too.
