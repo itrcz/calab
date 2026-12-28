@@ -7380,7 +7380,9 @@ test('boards-list', async ({ open, win, mock, shot }) => {
   await expect(tags).toHaveCount(6);
   const badged = await win.locator('[data-testid=list-row]:has([data-testid=approval-badge])').evaluateAll((els) => els.map((el) => el.getAttribute('data-key') ?? ''));
   expect(badged.sort()).toEqual(['CAL-1', 'CAL-3', 'CAL-3', 'CAL-4', 'CAL-5', 'CAL-6']);
-  await expect(win.locator('[data-testid=list-row][data-key="CAL-4"]:not([data-context])').getByTestId('label-pill').first()).toBeVisible();
+  // Labels stay in the row (a shown pill of an editable row is a button: `data-lo-pill`, not inert).
+  const cal4 = win.locator('[data-testid=list-row][data-key="CAL-4"]:not([data-context])');
+  await expect(cal4.locator('[data-lo-pill]:not([inert])').first()).toBeVisible();
   const edges = await tags.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().right)));
   expect(new Set(edges).size, `approval tags' right edges: ${edges.join(', ')}`).toBe(1);
   await win.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
