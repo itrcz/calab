@@ -14,8 +14,8 @@ beforeAll(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
     private readonly seen = new Set<Element>();
-    constructor(private readonly cb: (entries: Array<{ target: Element }>) => void) {
-      observers.push(() => this.cb([...this.seen].map((target) => ({ target }))));
+    constructor(private readonly cb: (entries: Array<{ target: Element; contentRect: DOMRect }>) => void) {
+      observers.push(() => this.cb([...this.seen].map((target) => ({ target, contentRect: target.getBoundingClientRect() }))));
     }
     observe(el: Element): void {
       this.seen.add(el);

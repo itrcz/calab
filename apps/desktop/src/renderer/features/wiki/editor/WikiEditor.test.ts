@@ -76,7 +76,7 @@ function clipboard(text: string, files: File[] = [], html = ''): ClipboardEvent 
 function paste(editor: Editor, ev: ClipboardEvent): boolean {
   let handled = false;
   act(() => {
-    handled = !!editor.view.someProp('handlePaste', (f) => f(editor.view, ev, Slice.empty));
+    handled = !!editor.view.someProp('handlePaste', (f) => f(editor.view, ev, Slice.empty, false));
   });
   return handled;
 }
