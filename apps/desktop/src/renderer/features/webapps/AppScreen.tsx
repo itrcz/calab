@@ -151,6 +151,8 @@ function DesktopView({ appId, url, workspaceId }: { appId: string; url: string; 
   const [still, setStill] = useState<{ src: string; n: number } | null>(null);
   const stills = useRef(0);
   const byIsland = useRef(false);
+  /** Our page's focused element when the island covered the site: it keeps one while the keyboard is in the site (the rail tile that opened the app). */
+  const focusAt = useRef<Element | null>(null);
   /** The view goes from under the overlay; the island's panel, waiting for it, is drawn then. */
   const stepAside = useCallback((): void => {
     const gone = (): void => {
@@ -186,6 +188,7 @@ function DesktopView({ appId, url, workspaceId }: { appId: string; url: string; 
     if (covered) {
       setAppViewRect(null);
       byIsland.current = !overlayOpenNow();
+      focusAt.current = document.activeElement;
       let live = true;
       const late = setTimeout(stepAside, STILL_WAIT_MS);
       api.snapshot().then(
@@ -206,8 +209,10 @@ function DesktopView({ appId, url, workspaceId }: { appId: string; url: string; 
     // The picture goes once the view is back over it: no empty frame in between.
     const back = (): void => setStill(null);
     // Typing goes on in the site after a look at the island, unless something in our page took the focus.
-    const refocus = byIsland.current && (document.activeElement ?? document.body) === document.body;
+    const at = document.activeElement ?? document.body;
+    const refocus = byIsland.current && (at === document.body || at === focusAt.current);
     byIsland.current = false;
+    focusAt.current = null;
     useIsland.setState({ viewUp: true });
     api.open(appId, url, workspaceId, viewRect(el), refocus).then(back, back);
     return () => {

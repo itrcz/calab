@@ -196,6 +196,17 @@ describe('the bottom island opened over a web app (CBF-347)', () => {
     expect(webApps.open.mock.calls.at(-1)?.[4]).toBe(false);
   });
 
+  it('the rail tile that opened the app, focused all along, does not keep the keyboard from the site', async () => {
+    webApps.snapshot.mockResolvedValue('');
+    const tile = document.createElement('button');
+    document.body.append(tile);
+    tile.focus();
+    show(A);
+    await island('panel');
+    await island(null);
+    expect(webApps.open.mock.calls.at(-1)?.[4]).toBe(true);
+  });
+
   it('opened with a question: the site stays live, no picture', async () => {
     show(A);
     await island('band');
