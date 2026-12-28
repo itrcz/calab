@@ -60,9 +60,10 @@ export function AttachmentStrip({ message }: { message: MailMessage }): ReactNod
                 <a
                   href={url}
                   draggable={false}
-                  // Already downloading: no second navigation.
+                  // Already downloading: no second navigation. A modified click asks for a new window,
+                  // which the guard denies: nothing would download and the row would spin forever.
                   onClick={(e) => {
-                    if (!trackMailDownload(url, a.name)) e.preventDefault();
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !trackMailDownload(url, a.name)) e.preventDefault();
                   }}
                   className="flex h-12 w-56 items-center gap-2 rounded-[8px] border border-line bg-[var(--color-bg)] px-2.5 text-left hover:bg-hover"
                   title={t('mbox.download')}
