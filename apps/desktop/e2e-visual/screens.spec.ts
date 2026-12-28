@@ -3644,8 +3644,9 @@ test('web-app-island', async ({ open, win, mock, env, shot }) => {
       // The panel's buttons work over the site; a menu of it opened and closed does not bring the view back.
       await island.getByRole('button', { name: /^Выключить микрофон/ }).click();
       await expect(island.getByRole('button', { name: /^Включить микрофон/ })).toBeVisible();
-      await island.locator('[aria-haspopup="menu"], [aria-haspopup="dialog"]').first().click();
-      await expect(win.locator('[data-radix-popper-content-wrapper]').first()).toBeVisible();
+      // «Ещё», not the connection popover: that one prints the live latency.
+      await island.getByRole('button', { name: 'Ещё', exact: true }).click();
+      await expect(win.getByRole('menu')).toBeVisible();
       await checkpoint(shot, 'web-app-island-voice-menu', { keepPointer: true, axe: false });
       await win.keyboard.press('Escape');
       await expect(island).toBeVisible();
