@@ -382,11 +382,11 @@ function PhoneUploads({ workspaceId }: { workspaceId: string }): ReactNode {
   return (
     <div
       className="mat-popover absolute inset-x-3 bottom-3 z-20 flex max-h-[40%] flex-col gap-1 overflow-y-auto rounded-[var(--radius-card)] p-2 shadow-[var(--shadow-popover)]"
-      role="status"
+      role="region"
       aria-label={t('disk.uploads')}
       data-testid="disk-uploads"
     >
-      <span className="px-1 text-caption font-semibold text-muted">{t('disk.uploading', { n: ids.length })}</span>
+      <span role="status" className="px-1 text-caption font-semibold text-muted">{t('disk.uploading', { n: ids.length })}</span>
       {ids.map((id) => (
         <UploadRow key={id} id={id} />
       ))}

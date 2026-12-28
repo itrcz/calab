@@ -107,7 +107,8 @@ function useOccluderKey(): string {
   const strip = useCall((s) => s.phase === 'outgoing' && s.collapsed);
   // The bottom island folded into the avatar, open over the site (ADR-0146).
   const island = useIsland((s) => s.open);
-  const downloads = useDownloads((s) => s.order.length);
+  // Folded into the title bar the card takes nothing from the site.
+  const downloads = useDownloads((s) => (s.folded ? 0 : s.order.length));
   return `${toasts}:${downloads}:${knocks}:${strip ? 1 : 0}:${island ? 1 : 0}`;
 }
 

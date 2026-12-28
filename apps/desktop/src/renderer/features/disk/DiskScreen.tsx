@@ -169,8 +169,8 @@ function Uploads({ workspaceId }: { workspaceId: string }): ReactNode {
   const ids = useDiskUploads(useShallow((s) => s.order.filter((id) => s.byId[id]?.wsId === workspaceId)));
   if (!ids.length) return null;
   return (
-    <div className="mat-popover absolute bottom-14 right-4 z-20 flex w-72 flex-col gap-1 rounded-[var(--radius-card)] p-2 shadow-[var(--shadow-popover)]" role="status" aria-label={t('disk.uploads')} data-testid="disk-uploads">
-      <span className="px-1 text-caption font-semibold text-muted">{t('disk.uploading', { n: ids.length })}</span>
+    <div className="mat-popover absolute bottom-14 right-4 z-20 flex w-72 flex-col gap-1 rounded-[var(--radius-card)] p-2 shadow-[var(--shadow-popover)]" role="region" aria-label={t('disk.uploads')} data-testid="disk-uploads">
+      <span role="status" className="px-1 text-caption font-semibold text-muted">{t('disk.uploading', { n: ids.length })}</span>
       {ids.map((id) => (
         <UploadRow key={id} id={id} />
       ))}

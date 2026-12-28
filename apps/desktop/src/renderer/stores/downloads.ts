@@ -18,6 +18,11 @@ const UNKNOWN_STEP = 100_000;
 interface DownloadsState {
   byId: Readonly<Record<string, Download>>;
   order: readonly string[];
+  /** The card is folded into the title bar's pill. A new download unfolds it: the press is answered. */
+  folded: boolean;
+  /** The name of the last download started (announced to screen readers once). */
+  started: string;
+  fold: (on: boolean) => void;
   /** False: a download of this `key` is already running. */
   add: (id: string, key: string, name: string) => boolean;
   rename: (id: string, name: string) => void;
@@ -29,9 +34,12 @@ interface DownloadsState {
 export const useDownloads = create<DownloadsState>()((set, get) => ({
   byId: {},
   order: [],
+  folded: false,
+  started: '',
+  fold: (folded) => set({ folded }),
   add: (id, key, name) => {
     if (Object.values(get().byId).some((d) => d.key === key)) return false;
-    set((s) => ({ byId: { ...s.byId, [id]: { id, key, name, received: 0, total: 0 } }, order: [...s.order, id] }));
+    set((s) => ({ byId: { ...s.byId, [id]: { id, key, name, received: 0, total: 0 } }, order: [...s.order, id], folded: false, started: name }));
     return true;
   },
   rename: (id, name) =>
@@ -52,6 +60,7 @@ export const useDownloads = create<DownloadsState>()((set, get) => ({
       if (!s.byId[id]) return s;
       const byId = { ...s.byId };
       delete byId[id];
-      return { byId, order: s.order.filter((x) => x !== id) };
+      const order = s.order.filter((x) => x !== id);
+      return { byId, order, ...(order.length ? {} : { folded: false, started: '' }) };
     }),
 }));

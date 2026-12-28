@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useDownloads } from './downloads';
 
-beforeEach(() => useDownloads.setState({ byId: {}, order: [] }));
+beforeEach(() => useDownloads.setState({ byId: {}, order: [], folded: false, started: '' }));
 const state = (): ReturnType<typeof useDownloads.getState> => useDownloads.getState();
 
 describe('useDownloads', () => {
@@ -30,6 +30,20 @@ describe('useDownloads', () => {
     expect(state().byId).toBe(before);
     state().progress('a', 100_000, 0);
     expect(state().byId['a']?.received).toBe(100_000);
+  });
+
+  it('folded stays through progress; a new download and the last end unfold', () => {
+    state().add('a', 'a', 'A');
+    state().fold(true);
+    state().progress('a', 500_000, 0);
+    expect(state().folded).toBe(true);
+    state().add('b', 'b', 'B');
+    expect([state().folded, state().started]).toEqual([false, 'B']);
+    state().fold(true);
+    state().remove('a');
+    expect(state().folded).toBe(true);
+    state().remove('b');
+    expect([state().folded, state().started]).toEqual([false, '']);
   });
 
   it('progress of an unknown id changes nothing', () => {

@@ -335,10 +335,20 @@ test('disk-uploads', async ({ open, win, mock, shot }) => {
     win.evaluate((a) => (window as unknown as { __calabaDownload: (...x: unknown[]) => void }).__calabaDownload(...a), [id, name, received, total, done] as const);
   await download('v:known', 'Презентация для клиента, финальная версия 2026.pdf', 4_200_000, 10_000_000);
   await expect(win.getByTestId('download-figure')).toHaveText('42%');
+  // The card is below the screen's header: the view switcher stays clear.
+  const bar = await win.getByTestId('disk-bar').boundingBox();
+  const card = await win.getByTestId('downloads').boundingBox();
+  expect(bar && card && card.y >= bar.y + bar.height).toBe(true);
   await checkpoint(shot, 'disk-download-progress');
   await download('v:archive', 'Дизайн.zip', 18_400_000, 0);
   await expect(win.getByTestId('download-row')).toHaveCount(2);
   await checkpoint(shot, 'disk-download-unknown');
+  // Folded into the title bar's pill, and back.
+  await win.getByTestId('downloads-fold').click();
+  await expect(win.getByTestId('downloads')).toHaveCount(0);
+  await expect(win.getByTestId('downloads-pill')).toHaveText('2');
+  await checkpoint(shot, 'disk-download-folded');
+  await win.getByTestId('downloads-pill').click();
   await download('v:known', 'Презентация для клиента, финальная версия 2026.pdf', 10_000_000, 10_000_000, true);
   await expect(win.getByTestId('download-row')).toHaveCount(1);
   await expect(win.getByTestId('toast').getByRole('button', { name: /^Показать в (Finder|папке)$/ })).toBeVisible();
