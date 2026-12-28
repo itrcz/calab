@@ -12,7 +12,6 @@ import { firstLink, parseMarkdown } from '../../lib/markdown/parse';
 import { deleteMessage, setEmbedsHidden, setPinned, toggleReaction } from '../../services/chat';
 import { downloadFile } from '../../services/files';
 import { openForward } from '../../services/forward';
-import { platform } from '../../platform';
 import { useRooms } from '../../stores/rooms';
 import { createTaskFromMessage, messageMenuActions, scheduleFromMessage } from '../../services/fromMessage';
 import { fromMessageLabels } from '../../lib/fromMessage';
@@ -38,6 +37,7 @@ import { MenuTextPicker } from './MenuTextPicker';
 import { clearMenuText } from './menuSelection';
 import { requestQuote } from './quoteRequest';
 import { takeLink } from './menuLink';
+import { saveFile } from '../../services/downloads';
 
 /** macOS menu look (opaque popover, 28 px rows, accent highlight). */
 export const menuBox = 'mat-popover anim-in z-[var(--z-modal-popover)] min-w-56 rounded-[var(--radius-card)] p-1';
@@ -65,10 +65,7 @@ function menuPadding(): { top: number; right: number; bottom: number; left: numb
 
 /** «Скачать картинку»: the original, the way every attachment is saved (desktop: ~/Downloads; web: <a download>). */
 function downloadImage(f: FileMeta): void {
-  void platform.files.download({ fileId: f.id, name: f.name }).then(
-    () => toast.success(t('chat.downloaded', { name: f.name })),
-    (e: unknown) => toast.fail(e, t('err.ctx.download')),
-  );
+  saveFile(f.id, f.name);
 }
 
 /**

@@ -4,6 +4,7 @@ import type { MailMessage } from '../../../shared/mail';
 import { plural, t } from '../../i18n';
 import { fmt } from '../../lib/format';
 import type { LightboxImage } from '../../lib/lightbox';
+import { trackMailDownload } from '../../services/downloads';
 import { mailApi } from '../../stores/mail';
 import { useUi } from '../../stores/ui';
 
@@ -23,7 +24,7 @@ export function fileIcon(mime: string, cls = 'size-5 shrink-0 text-muted'): Reac
  * The attachments under the body (§8): images as previews (a click opens the app's lightbox), other
  * files as a tile with icon, name and size. A tile is a plain link to the attachment URL without
  * `download`: the window navigating there is main's cue to save it into Downloads with its name
- * (frameGuard.ts: quarantine / Mark-of-the-Web, then revealed). In the mock (a data: URL) the
+ * (frameGuard.ts: quarantine / Mark-of-the-Web; progress as any download, CBF-352). In the mock (a data: URL) the
  * renderer's guards drop the navigation. Inline images shown in the body are not repeated.
  */
 export function AttachmentStrip({ message }: { message: MailMessage }): ReactNode {
@@ -59,6 +60,11 @@ export function AttachmentStrip({ message }: { message: MailMessage }): ReactNod
                 <a
                   href={url}
                   draggable={false}
+                  // Already downloading: no second navigation. A modified click asks for a new window,
+                  // which the guard denies: nothing would download and the row would spin forever.
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !trackMailDownload(url, a.name)) e.preventDefault();
+                  }}
                   className="flex h-12 w-56 items-center gap-2 rounded-[8px] border border-line bg-[var(--color-bg)] px-2.5 text-left hover:bg-hover"
                   title={t('mbox.download')}
                   aria-label={`${a.name}, ${fmt.size(a.size)} — ${t('mbox.download')}`}

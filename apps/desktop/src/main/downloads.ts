@@ -43,7 +43,7 @@ export async function markFromInternet(path: string, origin: string): Promise<vo
 }
 
 interface Pending {
-  fileId: string;
+  id: string;
   name: string;
   resolve: (path: string) => void;
   reject: (e: Error) => void;
@@ -55,6 +55,88 @@ let installedOn: Session | null = null;
 
 function broadcast(p: DownloadProgress): void {
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(IPC.filesProgress, p);
+}
+
+/** At most one progress message per download in this interval (the final state always goes). */
+export const PROGRESS_INTERVAL_MS = 250;
+/** How many finished downloads stay revealable. */
+const REVEALABLE_MAX = 200;
+
+/** Running downloads by id (cancel). */
+const active = new Map<string, () => void>();
+/** Cancelled before Chromium created the item: refused when it arrives. */
+const cancelledEarly = new Set<string>();
+/** Files this app saved, by download id: the only paths the renderer can have revealed. */
+const revealable = new Map<string, string>();
+
+/** True once, when the download `id` was cancelled before it started. */
+export function takeCancelled(id: string): boolean {
+  return cancelledEarly.delete(id);
+}
+
+export function cancelDownload(id: string): void {
+  const cancel = active.get(id);
+  if (cancel) cancel();
+  else cancelledEarly.add(id);
+}
+
+/** Shows the file saved under `id` in Finder / Explorer; false when unknown, moved or deleted. */
+export function revealDownload(id: string): boolean {
+  const path = revealable.get(id);
+  if (!path || !existsSync(path)) return false;
+  shell.showItemInFolder(path);
+  return true;
+}
+
+/** A download that failed before there was an item (the source refused it). */
+export function reportDownloadFailed(id: string): void {
+  cancelledEarly.delete(id);
+  broadcast({ id, received: 0, total: 0, state: 'interrupted' });
+}
+
+/**
+ * The one path of every download this app saves (files, Disk archives, mail attachments,
+ * CBF-352): no save dialog, throttled progress to the windows, the Internet mark on the file.
+ * Nothing is opened: the renderer offers «Показать в Finder» (revealDownload).
+ */
+export function trackDownload(item: DownloadItem, job: { id: string; path: string; origin: string }): Promise<string> {
+  const { id, path } = job;
+  item.setSavePath(path); // no save dialog
+  let sent = 0;
+  let broken = false;
+  const report = (state: DownloadProgress['state']): void => broadcast({ id, received: item.getReceivedBytes(), total: item.getTotalBytes(), state });
+  active.set(id, () => item.cancel());
+  report('progressing');
+  sent = Date.now();
+  item.on('updated', (_ev, state) => {
+    if (state === 'interrupted') {
+      // Nothing resumes it: without this `done` never comes and the download looks alive forever.
+      broken = true;
+      item.cancel();
+    } else if (Date.now() - sent >= PROGRESS_INTERVAL_MS) {
+      sent = Date.now();
+      report('progressing');
+    }
+  });
+  return new Promise<string>((resolve, reject) => {
+    item.once('done', (_ev, state) => {
+      active.delete(id);
+      const end = broken ? 'interrupted' : state;
+      if (end !== 'completed') {
+        log.warn('[download] not completed', end);
+        report(end);
+        reject(new Error(end === 'cancelled' ? 'cancelled' : 'download failed'));
+        return;
+      }
+      void markFromInternet(path, job.origin).then(() => {
+        revealable.delete(id);
+        revealable.set(id, path);
+        if (revealable.size > REVEALABLE_MAX) revealable.delete(revealable.keys().next().value ?? id);
+        report('completed');
+        resolve(path);
+      });
+    });
+  });
 }
 
 function originOf(url: string): string {
@@ -78,23 +160,12 @@ function onWillDownload(_e: Electron.Event, item: DownloadItem): void {
     return;
   }
   pending.delete(url);
-  const path = uniquePath(app.getPath('downloads'), job.name);
-  item.setSavePath(path); // no save dialog
-  item.on('updated', (_ev, state) => {
-    if (state === 'progressing') broadcast({ fileId: job.fileId, received: item.getReceivedBytes(), total: item.getTotalBytes(), state: 'progressing' });
-  });
-  item.once('done', (_ev, state) => {
-    broadcast({ fileId: job.fileId, received: item.getReceivedBytes(), total: item.getTotalBytes(), state });
-    if (state === 'completed') {
-      void markFromInternet(path, new URL(url).origin).then(() => {
-        shell.showItemInFolder(path);
-        job.resolve(path);
-      });
-    } else {
-      log.warn('[download] not completed', state);
-      job.reject(new Error(state === 'cancelled' ? 'cancelled' : 'download failed'));
-    }
-  });
+  if (takeCancelled(job.id)) {
+    _e.preventDefault();
+    job.reject(new Error('cancelled'));
+    return;
+  }
+  trackDownload(item, { id: job.id, path: uniquePath(app.getPath('downloads'), job.name), origin: new URL(url).origin }).then(job.resolve, job.reject);
 }
 
 /** The `will-download` handler on `ses` (once; also installed lazily by downloadFile). */
@@ -105,7 +176,7 @@ export function installDownloadHandler(ses: Session): void {
 }
 
 /**
- * Saves an attachment into ~/Downloads (quarantined) and reveals it. Returns the saved path.
+ * Saves an attachment into ~/Downloads (quarantined). Returns the saved path.
  * With `url` (CBF-343) a Disk archive ticket of the server instead: the ticket is the
  * credential, so no access token goes with it; anything but that path is refused.
  */
@@ -118,11 +189,13 @@ export async function downloadFile(args: DownloadArgs): Promise<string> {
   // A per-request marker keeps concurrent downloads of the same file apart (a ticket is unique).
   const url = args.url !== undefined ? `${currentServerUrl()}${args.url}` : `${currentServerUrl()}/api/files/${args.fileId}?dl=${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   return new Promise<string>((resolve, reject) => {
-    pending.set(url, { fileId: args.fileId, name: args.name, resolve, reject });
+    pending.set(url, { id: args.downloadId ?? args.fileId, name: args.name, resolve, reject });
     ses.downloadURL(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     // Never leave a promise hanging if Chromium refuses to start the download.
     setTimeout(() => {
-      if (pending.delete(url)) reject(new Error('download did not start'));
+      if (!pending.delete(url)) return;
+      takeCancelled(args.downloadId ?? args.fileId);
+      reject(new Error('download did not start'));
     }, 30_000);
   });
 }

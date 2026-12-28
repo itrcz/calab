@@ -10,6 +10,7 @@ import { openAppInBrowser } from '../../services/webApps';
 import { useWebApps } from '../../stores/webApps';
 import { useToasts } from '../../stores/toasts';
 import { useCall } from '../../stores/call';
+import { useDownloads } from '../../stores/downloads';
 import { useIsland } from '../../stores/island';
 import { useAdmissions } from '../guests/stores/admissions';
 
@@ -115,8 +116,8 @@ function occluderRects(): Overlay[] {
 
 /**
  * A primitive that changes whenever one of those overlays appears, goes or changes its count:
- * toasts, guest knock cards (ADR-0040), the collapsed «Вызов…» strip (ADR-0034), the folded
- * bottom island opened with a question (ADR-0146). The incoming /
+ * toasts, the downloads card (CBF-352), guest knock cards (ADR-0040), the collapsed «Вызов…» strip
+ * (ADR-0034), the folded bottom island opened with a question (ADR-0146). The incoming /
  * outgoing call cards are dialogs and hide the view through useCovered.
  */
 function useOccluderKey(): string {
@@ -124,7 +125,9 @@ function useOccluderKey(): string {
   const knocks = useAdmissions((s) => s.toasts.length);
   const strip = useCall((s) => s.phase === 'outgoing' && s.collapsed);
   const island = useIsland((s) => s.over === 'band');
-  return `${toasts}:${knocks}:${strip ? 1 : 0}:${island ? 1 : 0}`;
+  // Folded into the title bar the card takes nothing from the site.
+  const downloads = useDownloads((s) => (s.folded ? 0 : s.order.length));
+  return `${toasts}:${downloads}:${knocks}:${strip ? 1 : 0}:${island ? 1 : 0}`;
 }
 
 /**

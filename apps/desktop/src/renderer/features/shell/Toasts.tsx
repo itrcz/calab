@@ -7,6 +7,7 @@ import { announceDeviceSwitch } from '../../services/deviceToast';
 import { useSession } from '../../stores/session';
 import { isSticky, newestFirst, stackInteraction, type Toast, type ToastAction } from '../../stores/toastQueue';
 import { TOAST_MS, useToasts } from '../../stores/toasts';
+import { Downloads } from './Downloads';
 
 declare global {
   interface Window {
@@ -76,6 +77,7 @@ export function Toasts(): ReactNode {
         if (!e.currentTarget.contains(e.relatedTarget)) interact({ type: 'blur' });
       }}
     >
+      <Downloads />
       {ordered.map((x) => (
         <ToastItem key={x.id} toast={x} paused={paused} />
       ))}

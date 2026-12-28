@@ -101,6 +101,10 @@ export const IPC = {
   // ---- files ----
   filesDownload: 'files:download',
   filesProgress: 'files:progress',
+  /** Reveals a finished download of this app in the file manager, by its download id (CBF-352). */
+  filesReveal: 'files:reveal',
+  /** Cancels a running download, by its download id. */
+  filesCancel: 'files:cancel',
   /** Drag an image out of the window (main/dragOut.ts): fetch the original into temp ahead… */
   filesDragPrepare: 'files:drag-prepare',
   /** …then start the OS drag of that file from the sender's window. */
@@ -666,6 +670,8 @@ export interface DownloadArgs {
    * the ticket is the credential, no access token goes with it.
    */
   url?: string;
+  /** The renderer's id of this download: echoed in the progress, the key of reveal / cancel; `fileId` when absent. */
+  downloadId?: string;
 }
 
 /** The only `DownloadArgs.url` main accepts: a Disk archive ticket on the API origin. */
@@ -673,7 +679,8 @@ export const ARCHIVE_TICKET_PATH = /^\/api\/disk\/archive\/[A-Za-z0-9_-]{1,64}$/
 
 /** Attachment download progress (main → renderer), from Chromium's DownloadItem. */
 export interface DownloadProgress {
-  fileId: string;
+  /** `DownloadArgs.downloadId`; a mail attachment: its `calaba-mail://attachment/…` URL without the query. */
+  id: string;
   received: number;
   /** 0 = unknown. */
   total: number;

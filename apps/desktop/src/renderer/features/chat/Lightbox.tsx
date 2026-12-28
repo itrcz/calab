@@ -7,10 +7,10 @@ import { t } from '../../i18n';
 import { filePath, thumbnailPath } from '../../lib/api/endpoints';
 import { platform } from '../../platform';
 import { useSession } from '../../stores/session';
-import { toast } from '../../stores/toasts';
 import { dragOutAttrs, dragOutHandlers } from './imageDragOut';
 import { useImageGestures } from './useImageGestures';
 import { dimsOf, fitFrame, isTap, lightboxLayers, stepImage, type Dims, type LightboxImage, type LoadState } from '../../lib/lightbox';
+import { saveFile, trackMailDownload } from '../../services/downloads';
 
 /** A URL image saved through the standard download path (main applies quarantine / Mark-of-the-Web). */
 function saveUrl(url: string, name: string): void {
@@ -93,13 +93,10 @@ export function Lightbox({
   };
   const download = (): void => {
     if (img.src) {
-      saveUrl(img.src, img.name);
+      if (trackMailDownload(img.src, img.name)) saveUrl(img.src, img.name);
       return;
     }
-    void platform.files.download({ fileId: img.fileId, name: img.name }).then(
-      () => toast.success(t('chat.downloaded', { name: img.name })),
-      (e: unknown) => toast.fail(e, t('err.ctx.download')),
-    );
+    saveFile(img.fileId, img.name);
   };
   const gallery = images.length > 1;
   return (

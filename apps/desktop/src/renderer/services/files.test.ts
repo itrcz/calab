@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // and the API wants a bearer header a link cannot send. Now a click opens a viewer or downloads
 // through platform.files.download (ADR-0103).
 const download = vi.fn((_a: { fileId: string; name: string }) => Promise.resolve('/Users/x/Downloads/a'));
-vi.mock('../platform', () => ({ platform: { kind: 'electron', files: { download: (a: { fileId: string; name: string }) => download(a) }, app: { log: () => undefined } } }));
+vi.mock('../platform', () => ({ platform: { kind: 'electron', files: { download: (a: { fileId: string; name: string }) => download(a), onProgress: () => () => undefined }, app: { log: () => undefined } } }));
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined, removeItem: () => undefined });
 
 const { openAttachment } = await import('./files');
@@ -46,7 +46,7 @@ describe('filePreview', () => {
 describe('openAttachment', () => {
   it('another file: downloaded through the platform (main: ~/Downloads, quarantined)', () => {
     openAttachment(txt, [txt, pdf]);
-    expect(download).toHaveBeenCalledWith({ fileId: txt.id, name: 'log.txt' });
+    expect(download).toHaveBeenCalledWith(expect.objectContaining({ fileId: txt.id, name: 'log.txt' }));
     expect(useUi.getState().dialog).toBeNull();
   });
 
@@ -57,7 +57,7 @@ describe('openAttachment', () => {
     useUi.setState({ dialog: null, phone: { ...useUi.getState().phone, on: true } });
     openAttachment(pdf, [pdf]);
     expect(useUi.getState().dialog).toBeNull();
-    expect(download).toHaveBeenCalledWith({ fileId: pdf.id, name: 'отчёт.pdf' });
+    expect(download).toHaveBeenCalledWith(expect.objectContaining({ fileId: pdf.id, name: 'отчёт.pdf' }));
   });
 
   it("a picture: the Lightbox over the list's previewable pictures, at this one", () => {

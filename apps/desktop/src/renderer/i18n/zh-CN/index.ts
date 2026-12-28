@@ -426,6 +426,17 @@ export const zhCN: Dict = {
   'chat.download': '下载',
   'chat.downloadImage': '下载图片',
   'chat.downloaded': '"{name}"已保存到下载文件夹',
+  'downloads.title': '正在下载：{n}',
+  'downloads.fold': '收起',
+  'downloads.unfold': '显示下载：{n}',
+  'downloads.started': '开始下载"{name}"',
+  'downloads.region': '下载',
+  'downloads.archive': '压缩包',
+  'downloads.showInFinder': '在访达中显示',
+  'downloads.showInFolder': '在文件夹中显示',
+  'downloads.cancelled': '已取消下载"{name}"',
+  'downloads.failed': '无法下载"{name}"',
+  'downloads.gone': '文件已被移动或删除',
   'chat.noSend': '你没有权限在此房间发送消息。',
 
   // voice

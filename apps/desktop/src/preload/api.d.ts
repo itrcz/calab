@@ -136,10 +136,17 @@ export interface CalabaApi {
     formatPopup?: (req: FormatMenuRequest) => Promise<FormatMenuKind | null>;
   };
   files: {
-    /** Saves an attachment to ~/Downloads, reveals it, resolves with the path. */
+    /** Saves an attachment to ~/Downloads (nothing is opened), resolves with the path. */
     download(args: DownloadArgs): Promise<string>;
     /** Progress of downloads started with `download` (quarantined by Chromium's download manager). */
     onProgress(cb: (p: DownloadProgress) => void): Unsubscribe;
+    /**
+     * Shows a download finished in this run in Finder / Explorer. Main reveals only the file it
+     * saved under that id (never a path from the renderer); false when unknown, moved or deleted.
+     */
+    reveal(id: string): Promise<boolean>;
+    /** Cancels a running download; an unknown id is ignored. */
+    cancel(id: string): Promise<void>;
     /**
      * Drag-out of a chat image (main/dragOut.ts): fetches the original (an image attachment) into
      * the app's temp folder under its sanitized name; true once it is there. The web: false.

@@ -43,8 +43,8 @@ import { pushOnTab, pushScreen, type PhoneScreen } from '../lib/phoneNav';
 import { uploadInto } from '../lib/api/endpoints';
 import { columnFolders, folderKey, isFolder, previewable, ROOT, trashKey, visibleIds, type DiskSort } from '../lib/disk';
 import { getLocale } from '../i18n';
-import { platform } from '../platform';
 import { useDisk, useDiskUploads } from '../stores/disk';
+import { saveArchive, saveFile } from './downloads';
 import { folderOf, useDiskUi } from '../stores/diskUi';
 import { prefs } from '../stores/prefs';
 import { toast, useToasts } from '../stores/toasts';
@@ -719,11 +719,7 @@ export async function emptyTrash(ws: string): Promise<void> {
 
 /** Saves a file through the platform (the same path as chat attachments: GET /api/files/{id}). */
 export function downloadItem(item: DiskItem): void {
-  if (!item.file) return;
-  void platform.files.download({ fileId: item.file.id, name: item.name }).then(
-    () => toast.success(t('chat.downloaded', { name: item.name })),
-    (e: unknown) => toast.fail(e, t('err.ctx.download')),
-  );
+  if (item.file) saveFile(item.file.id, item.name);
 }
 
 /**
@@ -734,10 +730,10 @@ export function downloadItem(item: DiskItem): void {
  */
 export async function downloadArchive(ws: string, ids: readonly string[]): Promise<void> {
   try {
-    const tk = await call('POST', `${W(ws)}/archive`, DiskArchiveTicketSchema, body(CreateDiskArchiveRequestSchema, { itemIds: [...ids] }));
-    await platform.files.download({ fileId: crypto.randomUUID(), name: tk.name, url: tk.url });
-    // The browser shows its own download; the desktop has saved the file by now.
-    if (platform.kind === 'electron') toast.success(t('chat.downloaded', { name: tk.name }));
+    const only = ids.length === 1 ? useDisk.getState().items[ids[0] ?? ''] : undefined;
+    await saveArchive(`${ws}:${[...ids].sort().join(',')}`, only?.name ?? t('downloads.archive'), () =>
+      call('POST', `${W(ws)}/archive`, DiskArchiveTicketSchema, body(CreateDiskArchiveRequestSchema, { itemIds: [...ids] })),
+    );
   } catch (e) {
     toast.error(archiveErrorText(e));
   }

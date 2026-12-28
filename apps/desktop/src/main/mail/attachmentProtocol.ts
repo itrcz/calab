@@ -4,13 +4,12 @@
  * `cid:` rewritten by the renderer); everything else is answered as a download, and a download
  * happens only when main itself starts it (the app window navigating to the URL → frameGuard →
  * `webContents.downloadURL`) — saved into Downloads with quarantine / Mark-of-the-Web like
- * downloads.ts, then revealed. Ids are validated strictly before anything reaches the engine.
+ * downloads.ts (same progress and reveal, CBF-352). Ids are validated strictly before anything reaches the engine.
  */
-import { app, protocol, session, shell, type DownloadItem, type Session } from 'electron';
+import { app, protocol, session, type DownloadItem, type Session } from 'electron';
 import type { MailAttachmentData, MailReply } from '../../shared/mail';
 import { MAIL_ATTACHMENT_URL, MAIL_REMOTE_URL } from '../../shared/mail';
-import { markFromInternet, uniquePath } from '../downloads';
-import { log } from '../logging';
+import { reportDownloadFailed, takeCancelled, trackDownload, uniquePath } from '../downloads';
 import { ATTACHMENT_ID_RE, MESSAGE_ID_RE } from './ids';
 import { MAIL_SCHEME } from './scheme';
 
@@ -139,24 +138,31 @@ export function handleMailScheme(fetchAttachment: FetchAttachment): void {
     const ids = parseAttachmentUrl(req.url);
     if (!ids) return new Response(null, { status: 400 });
     const r = await fetchAttachment(ids.messageId, ids.attachmentId);
-    if (!r.ok) return new Response(null, { status: r.error.code === 'NOT_FOUND' ? 404 : 503 });
+    if (!r.ok) {
+      if (new URL(req.url).searchParams.get('download') === '1') reportDownloadFailed(downloadId(req.url));
+      return new Response(null, { status: r.error.code === 'NOT_FOUND' ? 404 : 503 });
+    }
     const a = r.result as MailAttachmentData;
     return attachmentResponse(a, new URL(req.url).searchParams.get('download') === '1');
   });
 }
 
-function onWillDownload(_e: Electron.Event, item: DownloadItem): void {
+/** The id of a mail download: the URL the renderer clicked (without main's `?download=1`). */
+function downloadId(url: string): string {
+  return url.split(/[?#]/)[0] ?? url;
+}
+
+function onWillDownload(e: Electron.Event, item: DownloadItem): void {
   const url = item.getURLChain()[0] ?? item.getURL();
   if (!url.startsWith(MAIL_ATTACHMENT_URL)) return;
+  const id = downloadId(url);
+  if (takeCancelled(id)) {
+    e.preventDefault();
+    return;
+  }
   const path = uniquePath(app.getPath('downloads'), item.getFilename() || 'attachment');
-  item.setSavePath(path); // no save dialog, like downloads.ts
-  item.once('done', (_ev, state) => {
-    if (state !== 'completed') {
-      log.warn('[mail] attachment download not completed', state);
-      return;
-    }
-    void markFromInternet(path, 'calaba-mail://attachment').then(() => shell.showItemInFolder(path));
-  });
+  // A failure is logged and reported to the windows by trackDownload.
+  trackDownload(item, { id, path, origin: 'calaba-mail://attachment' }).catch(() => undefined);
 }
 
 let downloadsOn: Session | null = null;

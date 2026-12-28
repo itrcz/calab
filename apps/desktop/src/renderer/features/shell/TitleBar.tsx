@@ -15,6 +15,7 @@ import { useOpenApp, useWebApps } from '../../stores/webApps';
 import { bindingLabel } from '../settings/PttBinder';
 import { popoverBox } from './menu';
 import { AppSettingsWindow } from './lazyWindows';
+import { DownloadsPill } from './Downloads';
 import { InboxButton } from './InboxPopover';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { TaskTabs } from '../boards/TaskTabs';
@@ -79,6 +80,8 @@ export function TitleBar(): ReactNode {
           <span className="min-w-0 flex-1 truncate text-left">{t('shell.search')}</span>
           <kbd className="shrink-0 font-sans text-micro text-muted">{searchKeys}</kbd>
         </button>
+        {/* The folded downloads card (CBF-352). */}
+        <DownloadsPill />
         <InboxButton />
         <SettingsButton />
         <HelpButton />
