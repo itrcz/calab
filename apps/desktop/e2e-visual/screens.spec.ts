@@ -2683,6 +2683,14 @@ for (let i = 1; i <= TABS['workspace-settings']; i++) {
       i,
     );
     await checkpoint(shot, `workspace-settings-${i}`);
+    if (i !== 1) return;
+    // CBF-345: «Роль сотрудника» — not set, then a custom role picked.
+    const role = win.getByTestId('employee-role');
+    await role.scrollIntoViewIfNeeded();
+    await expect(role).toHaveValue('');
+    await role.selectOption({ label: 'Дизайн' });
+    await expect.poll(() => mock.state.workspaces.get(IDS.workspaces.main)?.employeeRoleId).toBe(IDS.roles.design);
+    await checkpoint(shot, 'workspace-settings-employee-role');
   });
 }
 
@@ -6647,6 +6655,94 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await expect(win.getByRole('tooltip')).toHaveText('увидит только эту задачу');
   await checkpoint(shot, 'boards-people-picker-outsider', { axe: false, keepPointer: true });
   await win.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+
+  // CBF-345, ADR-0199: «Дизайн» is the employee role, only Борис holds it. On CAL-4 (nobody but Анна)
+  // the others are marked «не сотрудник», and every way to call them in asks first.
+  mock.setMemberRoles(IDS.workspaces.main, IDS.users.boris, [IDS.roles.design]);
+  mock.setEmployeeRole(IDS.workspaces.main, IDS.roles.design);
+  await win.getByTestId('task-close').first().click();
+  await win.getByTestId('task-card').filter({ hasText: 'CAL-4' }).getByTestId('card-title').click();
+  await expect(panel.getByTestId('assignee-row')).toHaveCount(1);
+  await panel.getByTestId('assignee-add').scrollIntoViewIfNeeded();
+  await panel.getByTestId('assignee-add').click();
+  await expect(row.getByTestId('external-mark')).toBeVisible();
+  await expect(row).toHaveAccessibleDescription('не сотрудник, увидит только эту задачу');
+  await expect(picker.getByRole('option', { name: /Борис Петров/ }).getByTestId('external-mark')).toHaveCount(0);
+  await win.mouse.move(0, 0);
+  await checkpoint(shot, 'boards-people-picker-external', { axe: false });
+  const ask = win.getByRole('dialog', { name: 'Добавить в задачу не сотрудника?' });
+  const cancel = ask.getByRole('button', { name: 'Отмена' });
+  await row.click();
+  await expect(ask).toContainText('Константин Константинопольский — не сотрудник компании');
+  await expect(cancel).toBeFocused(); // a stray Enter adds nobody
+  await checkpoint(shot, 'boards-external-confirm-assignee', { axe: false });
+  await win.keyboard.press('Enter');
+  await expect(ask).toHaveCount(0);
+  await expect(panel.getByTestId('assignee-row')).toHaveCount(1);
+  await expect(panel.getByTestId('assignee-add')).toBeFocused();
+  // An approver.
+  await panel.getByTestId('approver-add').scrollIntoViewIfNeeded();
+  await panel.getByTestId('approver-add').click();
+  await win.getByTestId('approver-menu').getByRole('option', { name: /Константин Константинопольский/ }).click();
+  await expect(cancel).toBeVisible();
+  await checkpoint(shot, 'boards-external-confirm-approver', { axe: false });
+  await win.keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
+  // A watcher: an employee who does not see the board is added at once, the other asks.
+  const watchers = panel.getByTestId('prop-watchers');
+  await watchers.scrollIntoViewIfNeeded();
+  if ((await watchers.getAttribute('data-open')) !== 'true') await panel.getByTestId('watchers-toggle').click();
+  await panel.getByTestId('watcher-add').click();
+  await win.getByTestId('watcher-menu').getByRole('option', { name: /Борис Петров/ }).click();
+  await expect(panel.getByTestId('watcher-chip')).toHaveCount(1);
+  await win.getByTestId('watcher-menu').getByRole('option', { name: /Константин Константинопольский/ }).click();
+  await expect(cancel).toBeVisible();
+  await checkpoint(shot, 'boards-external-confirm-watcher', { axe: false });
+  await cancel.click();
+  await expect(ask).toHaveCount(0);
+  await expect(panel.getByTestId('watcher-chip')).toHaveCount(1);
+  // @ in the description: the list marks them, saving asks; «Отмена» keeps the editor with its text.
+  await panel.getByTestId('task-description').scrollIntoViewIfNeeded();
+  await panel.getByTestId('task-description').click();
+  const editorBox = panel.getByTestId('task-description-editor');
+  await expect(editorBox.locator('.wiki-prose')).toBeFocused();
+  await win.keyboard.type(' @Константин');
+  const people = win.getByRole('listbox', { name: 'Упомянуть' });
+  await expect(people.getByTestId('external-mark').first()).toBeVisible();
+  await checkpoint(shot, 'boards-external-description-list', { axe: false });
+  await people.getByRole('option', { name: /Константин Константинопольский/ }).click();
+  await win.keyboard.press(`${MOD}+Enter`);
+  await expect(cancel).toBeVisible();
+  await checkpoint(shot, 'boards-external-confirm-description', { axe: false });
+  await cancel.click();
+  await expect(ask).toHaveCount(0);
+  await expect(editorBox).toContainText('Константин Константинопольский');
+  await expect(editorBox.locator('.wiki-prose')).toBeFocused();
+  await win.keyboard.press('Escape');
+  await win.getByTestId('task-description-discard').click();
+  await expect(editorBox).toHaveCount(0);
+  // @ in a comment: the marks in the list, one question for everyone on sending, the text survives «Отмена».
+  const field = panel.getByTestId('task-composer').locator('textarea');
+  await field.click();
+  await field.pressSequentially('@');
+  const atPeople = panel.getByTestId('task-composer').getByRole('listbox');
+  await expect(atPeople.getByTestId('external-mark').first()).toBeVisible();
+  await checkpoint(shot, 'boards-external-mention-list', { axe: false });
+  const text = '@Константин Константинопольский и @Григорий Олегович Длинноимённый-Константинопольский, гляньте договор';
+  await field.fill(text);
+  await field.press('Enter');
+  const many = win.getByRole('dialog', { name: 'Добавить в задачу не сотрудников?' });
+  await expect(many.getByTestId('confirm-details').getByRole('listitem')).toHaveCount(2);
+  await checkpoint(shot, 'boards-external-confirm-mention', { axe: false });
+  await many.getByRole('button', { name: 'Отмена' }).click();
+  await expect(many).toHaveCount(0);
+  await expect(field).toHaveValue(text);
+  await expect(field).toBeFocused();
+  await field.press('Enter');
+  await many.getByRole('button', { name: 'Добавить' }).click();
+  await expect(field).toHaveValue('');
+  await expect(panel.locator('[data-message-id]').filter({ hasText: 'гляньте договор' })).toHaveCount(1);
 });
 
 /**

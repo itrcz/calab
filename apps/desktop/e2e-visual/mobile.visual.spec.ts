@@ -2190,6 +2190,40 @@ test('m-boards-task', async ({ page }) => {
   await checkpoint(page, 'm-boards-task-comments-newest-first', { axe: false });
   await page.getByTestId('comment-order').tap();
   await page.getByTestId('comment-order-oldest').tap(); // the default again for the screens below
+  // CBF-345, ADR-0199: people without the employee role — the words under the name in the picker and
+  // the @ list, the question as a phone card. The board is private meanwhile: they would see something new.
+  mock.boards.updateBoard(cal4?.task.boardId ?? '', IDS.users.anna, { isPrivate: true });
+  mock.setEmployeeRole(IDS.workspaces.main, IDS.roles.design);
+  const card = page.getByTestId('task-panel');
+  await card.getByTestId('assignee-add').scrollIntoViewIfNeeded();
+  await card.getByTestId('assignee-add').tap();
+  const vera = page.getByTestId('assignee-menu').getByRole('option', { name: /Вера Ким/ });
+  await expect(vera.getByText('не сотрудник, увидит только эту задачу').first()).toBeVisible();
+  await checkpoint(page, 'm-boards-external-picker', { axe: false });
+  await vera.tap();
+  const ask = page.getByRole('dialog', { name: 'Добавить в задачу не сотрудника?' });
+  await expect(ask.getByRole('button', { name: 'Добавить' })).toBeVisible();
+  await checkpoint(page, 'm-boards-external-confirm', { axe: false });
+  await ask.getByRole('button', { name: 'Отмена' }).tap();
+  await expect(ask).toHaveCount(0);
+  await expect(card.getByTestId('assignee-row')).toHaveCount(1);
+  const note = card.getByTestId('task-composer').locator('textarea');
+  await note.tap();
+  await note.pressSequentially('@');
+  await expect(card.getByTestId('task-composer').getByRole('option').first()).toBeVisible();
+  await checkpoint(page, 'm-boards-external-mention-list', { keyboard: true, axe: false });
+  const both = '@Вера Ким и @Борис Петров, гляньте договор';
+  await note.fill(both);
+  await card.getByTestId('task-composer').getByRole('button', { name: 'Отправить' }).tap();
+  const many = page.getByRole('dialog', { name: 'Добавить в задачу не сотрудников?' });
+  await expect(many.getByTestId('confirm-details').getByRole('listitem')).toHaveCount(2);
+  await checkpoint(page, 'm-boards-external-confirm-mention', { axe: false });
+  await many.getByRole('button', { name: 'Отмена' }).tap();
+  await expect(note).toHaveValue(both);
+  await note.fill('');
+  await note.blur();
+  mock.setEmployeeRole(IDS.workspaces.main, ''); // the screens below are without the marks
+  mock.boards.updateBoard(cal4?.task.boardId ?? '', IDS.users.anna, { isPrivate: false });
   await page.getByTestId('task-panel').getByTestId('phone-back').tap();
   // The title, not the row's centre (that is the due date cell, which opens its menu).
   await page.locator('[data-testid=list-row]:not([data-context])').filter({ hasText: 'CAL-3' }).getByText('Эхо в звонке').tap();
@@ -3880,6 +3914,12 @@ test('m-role-bulk', async ({ page }) => {
   await page.getByTestId('phone-ws-switcher').tap();
   await page.getByRole('menuitem', { name: 'Настройки', exact: true }).tap();
   const dialog = page.getByTestId('settings-page');
+  // CBF-345: «Общие» → «Роль сотрудника».
+  await dialog.getByRole('tab', { name: 'Общие' }).tap();
+  await page.getByTestId('employee-role').scrollIntoViewIfNeeded();
+  await page.getByTestId('employee-role').selectOption({ label: 'Дизайн' });
+  await checkpoint(page, 'm-workspace-employee-role', { axe: false });
+  await page.getByTestId('phone-back').first().tap();
   await dialog.getByRole('tab', { name: 'Роли' }).tap();
   await dialog.getByRole('button', { name: 'Дизайн', exact: true }).tap();
   const bulkOpen = dialog.getByTestId('role-bulk-open');
