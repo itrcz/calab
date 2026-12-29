@@ -229,8 +229,11 @@ type TipWake = { focused: boolean; move: { x: number; y: number; pointerId: numb
 
 // A pointer is pressed somewhere: a focus that comes with a press (a click) must not wake a Tip —
 // waking remounts the element mid-press, the press would end on another node and the click be
-// lost (Radix doesn't open a tooltip on a pointer-initiated focus either).
+// lost (Radix doesn't open a tooltip on a pointer-initiated focus either). A tap focuses only after
+// its pointerup and before its click (Chromium), so after a touch no focus wakes a Tip until a key
+// or a mouse is used.
 let pressed = false;
+let touched = false;
 let pressTracked = false;
 function trackPress(): void {
   if (pressTracked || typeof document === 'undefined') return;
@@ -238,7 +241,15 @@ function trackPress(): void {
   const up = (): void => {
     pressed = false;
   };
-  document.addEventListener('pointerdown', () => (pressed = true), true);
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      pressed = true;
+      touched = e.pointerType === 'touch';
+    },
+    true,
+  );
+  document.addEventListener('keydown', () => (touched = false), true);
   document.addEventListener('pointerup', up, true);
   document.addEventListener('pointercancel', up, true);
   window.addEventListener('blur', up);
@@ -276,7 +287,7 @@ export function Tip(props: TipProps): ReactNode {
     },
     onFocus: (e: ReactFocusEvent<HTMLElement>) => {
       own.onFocus?.(e);
-      if (!pressed && e.target === e.currentTarget) setWake({ focused: true, move: null });
+      if (!pressed && !touched && e.target === e.currentTarget) setWake({ focused: true, move: null });
     },
   });
 }
