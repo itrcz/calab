@@ -6654,6 +6654,10 @@ test('boards-task', async ({ open, win, mock, shot }) => {
   await row.getByTestId('outsider-mark').hover();
   await expect(win.getByRole('tooltip')).toHaveText('увидит только эту задачу');
   await checkpoint(shot, 'boards-people-picker-outsider', { axe: false, keepPointer: true });
+  // With the mark's tooltip open Esc closes only that (docs/09): off the mark first
+  // (in steps: one jump leaves the tooltip in its hover grace, waiting for the next move).
+  await win.mouse.move(0, 0, { steps: 5 });
+  await expect(win.getByRole('tooltip')).toHaveCount(0);
   await win.keyboard.press('Escape');
   await expect(picker).toHaveCount(0);
 
