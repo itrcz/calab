@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -457,6 +458,19 @@ func mayDeleteOthers(acc perm.RoomAccess) bool {
 
 var errStillRecording = httpx.Conflict("the meeting is still being recorded: stop the recording first")
 
+// ReasonCardNeedsRecordingDelete marks the 409 of DELETE …/messages/{mid} on the card of a live
+// recording by someone who may delete the message but not the recording (CBF-353).
+const ReasonCardNeedsRecordingDelete = "RECORDING_DELETE_REQUIRED"
+
+var errCardNeedsRecordingDelete = httpx.Conflict("this is the card of a meeting recording: only who may delete the recording can delete it").
+	WithDetails(ReasonCardNeedsRecordingDelete, 0, 0)
+
+// mayDelete is the one rule of deleting a recording (docs/09 #50, docs/16 «Записи»): who started
+// it, or mayDeleteOthers. Both «Удалить запись» and the deletion of its card's message use it.
+func mayDelete(rec sqlc.RoomRecording, acc perm.RoomAccess, me uuid.UUID) bool {
+	return (rec.StartedBy != nil && *rec.StartedBy == me) || mayDeleteOthers(acc)
+}
+
 // remove: DELETE /api/rooms/{id}/recordings/{rid} (docs/09 #50): who started it, the owner,
 // MANAGE_MESSAGES in the room, or MANAGE_RECORDINGS (ADR-0048) — always in a room the caller
 // sees (roomRecording: a closed room is 404 without an override).
@@ -466,14 +480,49 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	me := uid(r)
-	starter := rec.StartedBy != nil && *rec.StartedBy == me
-	if !starter && !mayDeleteOthers(acc) {
+	if !mayDelete(rec, acc, me) {
 		return httpx.Forbidden("only who started the recording, the owner, MANAGE_MESSAGES or MANAGE_RECORDINGS")
 	}
+	if err := s.erase(r.Context(), rec, me); err != nil {
+		return err
+	}
+	httpx.NoContent(w)
+	return nil
+}
+
+// DeleteWithCard is the hook of DELETE …/messages/{mid} for the card of recording id in its own
+// room (messages.Handlers.RecordingCardHook, CBF-353): deleting the card's message must not
+// leave the recording behind — its summary, transcript and audio readable by id and found by
+// search with no card to delete it from. The caller already may delete the message; when they
+// may delete the recording too (mayDelete, the rule of «Удалить запись») it is deleted the
+// regular way first, else 409 RECORDING_DELETE_REQUIRED. A recording that is gone or already
+// deleted leaves the message an ordinary one (nil); one still being recorded is 409 as ever.
+func (s *Service) DeleteWithCard(r *http.Request, acc perm.RoomAccess, roomID, id uuid.UUID) error {
+	rec, err := s.db.Q.GetRecording(r.Context(), id)
+	if db.IsNotFound(err) || (err == nil && (rec.RoomID != roomID || rec.DeletedAt != nil)) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	me := uid(r)
+	if !mayDelete(rec, acc, me) {
+		return errCardNeedsRecordingDelete
+	}
+	err = s.erase(r.Context(), rec, me)
+	var he *httpx.Error
+	if errors.As(err, &he) && he.Status == http.StatusNotFound {
+		return nil // deleted by someone else meanwhile
+	}
+	return err
+}
+
+// erase deletes recording rec for me the regular way: the result, the audio, the file and the
+// GPTunneL copy go, the card and its forwarded copies become «Запись удалена».
+func (s *Service) erase(ctx context.Context, rec sqlc.RoomRecording, me uuid.UUID) error {
 	if rec.Status == "pending" || rec.Status == "recording" {
 		return errStillRecording
 	}
-	ctx := r.Context()
 	upd, err := db.GuardValue(ctx, s.db, func(guarded *sqlc.Queries) (sqlc.RoomRecording, error) {
 		return guarded.DeleteRecording(ctx, sqlc.DeleteRecordingParams{ID: rec.ID, DeletedBy: &me})
 	})
@@ -506,7 +555,6 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request) error {
 	}
 	slog.InfoContext(ctx, "recording deleted", "recording", upd.ID, "by", me)
 	s.card(bg, upd)
-	httpx.NoContent(w)
 	return nil
 }
 

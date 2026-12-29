@@ -559,6 +559,7 @@ func New(d Deps) *App {
 	boardSvc.ReleaseLimit = redisx.NewRateLimiter(d.Redis, "rl:board-release:", 30, 30)        // CI releases: 30 per minute per board
 	msgHandlers.TaskHook = boardSvc.TaskHook
 	msgHandlers.TaskCommentHook = boardSvc.TaskCommentHook
+	msgHandlers.RecordingCardHook = recSvc.DeleteWithCard                              // the card's message never outlives a live recording (CBF-353)
 	boardHooks := boardSvc.EnableWebhooks(d.Redis, []byte(d.Config.JWTSecret), whOpts) // same delivery options as bots
 	boardSvc.EnableGit(d.Redis, []byte(d.Config.JWTSecret))                            // repository webhooks of boards (ADR-0060)
 	msgHandlers.Routes(mux, private)

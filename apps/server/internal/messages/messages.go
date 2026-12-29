@@ -52,6 +52,11 @@ type Handlers struct {
 	TaskCommentHook func(ctx context.Context, acc perm.RoomAccess, ch TaskCommentChange)
 	// Threads is THREADS_ENABLED (ADR-0192); nil = off.
 	Threads *Flag
+	// RecordingCardHook runs before the card of a meeting recording is deleted as a message in
+	// the recording's own room (the original, not a forwarded copy; CBF-353): it deletes the
+	// live recording when the caller may, else answers 409 — the message must not go and leave
+	// the recording behind (recording.Service.DeleteWithCard); nil = none.
+	RecordingCardHook func(r *http.Request, acc perm.RoomAccess, roomID, recordingID uuid.UUID) error
 }
 
 // TaskCommentChange is an edit or a deletion of a task comment, for TaskCommentHook.
@@ -863,6 +868,15 @@ func (h *Handlers) delete(w http.ResponseWriter, r *http.Request) error {
 	}
 	if m.AuthorID != uid(r) && !acc.Bits.Has(perm.ManageMessages) {
 		return httpx.Forbidden("MANAGE_MESSAGES required to delete others' messages")
+	}
+	if m.Kind == pbconv.MessageKindSystem && m.ForwardSentAt == nil && h.RecordingCardHook != nil {
+		if card := pbconv.SystemPayload(m.Payload).GetRecording(); card != nil {
+			if rid, err := uuid.Parse(card.GetRecordingId()); err == nil {
+				if err := h.RecordingCardHook(r, acc, m.RoomID, rid); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	var (
 		files  []sqlc.ListAttachmentsRow // a task comment's, for its journal entry (ADR-0091)

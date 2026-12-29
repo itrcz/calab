@@ -64,7 +64,11 @@ WHERE id = $1 AND deleted_at IS NULL
 RETURNING *;
 
 -- name: SoftDeleteMessage :execrows
-UPDATE messages SET deleted_at = now(), content = ''
+-- A deleted recording card (the original or a forwarded copy) keeps only the recording's id: its
+-- summary must not stay in a row no later update of the card reaches (CBF-353).
+UPDATE messages SET deleted_at = now(), content = '',
+    payload = CASE WHEN kind = 'system' AND payload ? 'recording'
+        THEN jsonb_build_object('recording', jsonb_build_object('recordingId', payload -> 'recording' -> 'recordingId')) ELSE payload END
 WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: DetachMessageFiles :exec

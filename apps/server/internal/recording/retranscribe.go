@@ -35,8 +35,7 @@ func (s *Service) retranscribe(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	me := uid(r)
-	starter := rec.StartedBy != nil && *rec.StartedBy == me
-	if !starter && !mayDeleteOthers(acc) {
+	if !mayDelete(rec, acc, me) {
 		return httpx.Forbidden("only who started the recording, the owner, MANAGE_MESSAGES or MANAGE_RECORDINGS")
 	}
 	switch rec.Status {
