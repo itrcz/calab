@@ -148,7 +148,7 @@
 | `allow_recording` комнаты (согласие на запись) | `MANAGE_ROOM` room + `MANAGE_RECORDINGS` ws (ADR-0048) | `rooms.update` | `RecordingCard` |
 | Запись встречи | не гость, `VIEW_ROOM` + `CONNECT`, `allow_recording`; бот — ещё `MANAGE_RECORDINGS` ws (ADR-0051) | `recording.participant` | `roomMenuGroups` (`record`) |
 | Саммари, аудио, транскрипт записи (docs/09 #47) | `VIEW_ROOM` room (закрытая — только допущенные) | `files.CanRead`, `recording.transcript` | — |
-| Удалить запись встречи (docs/09 #50) | запустивший, владелец, `MANAGE_MESSAGES` room или `MANAGE_RECORDINGS` ws (ADR-0048) — всегда при `VIEW_ROOM` (закрытая без переопределения — 404) | `recording.remove` | `mayDeleteRecording` |
+| Удалить запись встречи (docs/09 #50) | запустивший, владелец, `MANAGE_MESSAGES` room или `MANAGE_RECORDINGS` ws (ADR-0048) — всегда при `VIEW_ROOM` (закрытая без переопределения — 404) | `recording.remove`; то же правило (`recording.mayDelete`) — у `DELETE /api/messages/{id}` на карточке записи: запись удаляется вместе с ней, иначе `409 RECORDING_DELETE_REQUIRED` (CBF-353) | `mayDeleteRecording` |
 
 ## Оплата (ADR-0087)
 

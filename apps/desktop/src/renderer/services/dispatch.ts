@@ -37,6 +37,7 @@ import { resyncLoadedRooms, resyncPins, retryFailedLoads } from './chat';
 import { resyncGateway } from './gateway';
 import { queryClient } from '../lib/queryClient';
 import { onRoomConversation } from '../features/conversations/data';
+import { onRecordingCardUpdate } from '../lib/recordingTranscriptCache';
 import './users';
 import { bansKey, deactivatedKey, formerMembersKey } from '../lib/moderation';
 import { isBlocked, useBlocks } from '../stores/blocks';
@@ -645,6 +646,7 @@ export function applyDispatch(ev: DispatchEvent): void {
         useNotes.getState().onChanged(e.value.message.roomId, e.value.message.id, e.value.message);
         useRoomPreviews.getState().onChanged(e.value.message.roomId, e.value.message.id, e.value.message);
         onMessageEdited(e.value.message, e.value.workspaceId);
+        onRecordingCardUpdate(e.value.message); // a deleted or re-run recording ends its kept transcript
       }
       return;
     case 'messageDelete': {

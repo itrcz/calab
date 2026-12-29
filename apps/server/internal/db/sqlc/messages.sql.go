@@ -1380,10 +1380,14 @@ func (q *Queries) SetEmbedsHidden(ctx context.Context, arg SetEmbedsHiddenParams
 }
 
 const softDeleteMessage = `-- name: SoftDeleteMessage :execrows
-UPDATE messages SET deleted_at = now(), content = ''
+UPDATE messages SET deleted_at = now(), content = '',
+    payload = CASE WHEN kind = 'system' AND payload ? 'recording'
+        THEN jsonb_build_object('recording', jsonb_build_object('recordingId', payload -> 'recording' -> 'recordingId')) ELSE payload END
 WHERE id = $1 AND deleted_at IS NULL
 `
 
+// A deleted recording card (the original or a forwarded copy) keeps only the recording's id: its
+// summary must not stay in a row no later update of the card reaches (CBF-353).
 func (q *Queries) SoftDeleteMessage(ctx context.Context, id uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, softDeleteMessage, id)
 	if err != nil {
