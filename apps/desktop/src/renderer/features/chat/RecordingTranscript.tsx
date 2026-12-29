@@ -6,6 +6,7 @@ import { Avatar } from '../../components/Avatar';
 import { Button, Input, Modal, Spinner, cx } from '../../components/ui';
 import { t } from '../../i18n';
 import { api } from '../../lib/api/endpoints';
+import { recordingTranscriptKey } from '../../lib/recordingTranscriptCache';
 import { fmt } from '../../lib/format';
 import { searchWords, splitHits } from '../../lib/markdown/highlight';
 import { remarkSpeaker, searchSegments, segmentAt, speakersByNumber, stamp, transcriptFileName, transcriptText, type RemarkSpeaker } from '../../lib/meetingResult';
@@ -49,9 +50,9 @@ export default function RecordingTranscript({
   lead?: ReactNode;
 }): ReactNode {
   const q = useQuery({
-    queryKey: ['recording-transcript', recordingId],
+    queryKey: recordingTranscriptKey(recordingId),
     queryFn: ({ signal }) => api.recording.transcript(roomId, recordingId, signal),
-    staleTime: Infinity, // a transcript does not change once kept
+    staleTime: Infinity, // changes only with its card: MESSAGE_UPDATE ends the kept copy (onRecordingCardUpdate)
   });
   const [query, setQuery] = useState('');
   const segments = useMemo(() => q.data?.segments ?? [], [q.data]);
