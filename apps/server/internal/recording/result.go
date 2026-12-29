@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/calaba/calaba/server/gen/calaba/v1"
+	"github.com/calaba/calaba/server/internal/auth"
 	"github.com/calaba/calaba/server/internal/db"
 	"github.com/calaba/calaba/server/internal/db/sqlc"
 	"github.com/calaba/calaba/server/internal/files"
@@ -497,6 +498,8 @@ func (s *Service) remove(w http.ResponseWriter, r *http.Request) error {
 // may delete the recording too (mayDelete, the rule of «Удалить запись») it is deleted the
 // regular way first, else 409 RECORDING_DELETE_REQUIRED. A recording that is gone or already
 // deleted leaves the message an ordinary one (nil); one still being recorded is 409 as ever.
+// A bot on behalf of a person (ADR-0106, ADR-0111) may delete messages but not recordings (the
+// recording-delete route is closed to it, ADR-0109), so it gets the 409 too.
 func (s *Service) DeleteWithCard(r *http.Request, acc perm.RoomAccess, roomID, id uuid.UUID) error {
 	rec, err := s.db.Q.GetRecording(r.Context(), id)
 	if db.IsNotFound(err) || (err == nil && (rec.RoomID != roomID || rec.DeletedAt != nil)) {
@@ -506,7 +509,7 @@ func (s *Service) DeleteWithCard(r *http.Request, acc perm.RoomAccess, roomID, i
 		return err
 	}
 	me := uid(r)
-	if !mayDelete(rec, acc, me) {
+	if auth.MustFromContext(r.Context()).OnBehalf() || !mayDelete(rec, acc, me) {
 		return errCardNeedsRecordingDelete
 	}
 	err = s.erase(r.Context(), rec, me)

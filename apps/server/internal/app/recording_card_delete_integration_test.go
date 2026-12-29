@@ -109,6 +109,25 @@ func TestRecordingCardMessageDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A bot on behalf of bob: the recording-delete route is closed to it (ADR-0109), and the card's
+	// message is no way around that.
+	admin, member := v1.WorkspaceRole_WORKSPACE_ROLE_ADMIN, v1.WorkspaceRole_WORKSPACE_ROLE_MEMBER
+	o.must(200, "PATCH", "/api/workspaces/"+wid+"/members/"+bob.id, &v1.UpdateMemberRequest{Role: &admin}, nil)
+	bt := createBot(t, bob, wid, "assistant")
+	if st, _ := setActsAsOwner(bob, wid, bt.id, true); st != 200 {
+		t.Fatalf("acts as owner: %d", st)
+	}
+	ob := asOwner(bt)
+	wantReason(t, ob, ob.do("DELETE", "/api/rooms/"+home+"/recordings/"+rec.String(), nil, nil), 403, "ON_BEHALF_ROUTE")
+	wantReason(t, ob, ob.do("DELETE", "/api/messages/"+card, nil, nil), 409, "RECORDING_DELETE_REQUIRED")
+	if _, gone := payload(card); gone {
+		t.Fatal("the card went on behalf of its author")
+	}
+	if ok, _ := alive(rec); !ok {
+		t.Fatal("the recording went on behalf of its starter")
+	}
+	o.must(200, "PATCH", "/api/workspaces/"+wid+"/members/"+bob.id, &v1.UpdateMemberRequest{Role: &member}, nil)
+
 	// Who may delete the recording: it is deleted the regular way, then the message goes.
 	cp = forwardMsg(t, bob, home, card, other, 201)
 	wantHits(t, "before", hits(t, carol, q(w)+scope, stTranscripts), rec.String())
