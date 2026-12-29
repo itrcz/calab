@@ -136,7 +136,6 @@ export const ruChat = {
   'chat.mentionHere': 'Уведомить всех, кто в сети',
   'chat.mentionGuest': 'Гость',
   'chat.mentionOutsider': 'Нет доступа — откроем эту карточку',
-  'chat.mentionOutsiderHint': 'Не видит эту доску: упоминание откроет ему эту карточку',
   'chat.mentionList': 'Упомянуть',
   'chat.mentionParticipants': 'Участники задачи',
   'chat.mentionOthers': 'Остальные',

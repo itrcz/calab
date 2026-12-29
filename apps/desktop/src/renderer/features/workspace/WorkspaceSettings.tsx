@@ -14,6 +14,8 @@ import { AudioLines, Ban, CircleDot, Building2, DoorOpen, Flag, Bot as BotIcon, 
 import { useRef, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { confirmAction } from '../../components/Confirm';
+import { employeeRole } from '../../lib/boards/externals';
+import { sortRoles } from '../../lib/roles';
 import { slugError } from './slugError';
 import { MediaImg } from '../../components/MediaImg';
 import { SettingsWindow, type SettingsSection } from '../../components/SettingsWindow';
@@ -321,6 +323,7 @@ function GeneralTab({ workspaceId }: { workspaceId: string }): ReactNode {
             onChange={(v) => void patchWorkspace(workspaceId, { allowSelfNickname: v }).catch((x: unknown) => toast.error(err(x)))}
           />
         </Row>
+        <EmployeeRoleRow workspaceId={workspaceId} />
         <Row label={t('ws.timeFormat')} hint={t('ws.timeFormatHint')}>
           <Segmented<TimeFormatPref>
             label={t('ws.timeFormat')}
@@ -334,6 +337,32 @@ function GeneralTab({ workspaceId }: { workspaceId: string }): ReactNode {
       {/* ADR-0178 §9: «Обязательная двухфакторная аутентификация» (MANAGE_WORKSPACE, as the whole tab). */}
       <RequireTwoFactorCard workspaceId={workspaceId} />
     </>
+  );
+}
+
+/** «Роль сотрудника» (ADR-0199): a custom role; members without it are marked and confirmed in tasks. */
+function EmployeeRoleRow({ workspaceId }: { workspaceId: string }): ReactNode {
+  const roles = useWorkspaces((s) => s.byId[workspaceId]?.roles);
+  const value = useWorkspaces((s) => employeeRole(s.byId[workspaceId]));
+  const custom = sortRoles((roles ?? []).filter((r) => r.builtin === WorkspaceRole.UNSPECIFIED));
+  return (
+    <Row label={t('ws.employeeRole')} hint={t(custom.length ? 'ws.employeeRoleHint' : 'ws.employeeRoleEmpty')}>
+      <Select
+        aria-label={t('ws.employeeRole')}
+        className="w-60"
+        value={value}
+        disabled={!custom.length}
+        onChange={(e) => void patchWorkspace(workspaceId, { employeeRoleId: e.target.value }).catch((x: unknown) => toast.error(err(x)))}
+        data-testid="employee-role"
+      >
+        <option value="">{t('ws.employeeRoleNone')}</option>
+        {custom.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.name}
+          </option>
+        ))}
+      </Select>
+    </Row>
   );
 }
 

@@ -7,6 +7,7 @@ import { cx } from '../../components/ui';
 import { plural, t } from '../../i18n';
 import { SPECIAL, roleOpenToMention, type MentionCandidate } from '../../lib/mentions';
 import { mentionableOnBoard, pickerAccess } from '../../lib/boards/access';
+import { employeeRole, isExternal } from '../../lib/boards/externals';
 import { cachedMentionAccess, loadMentionAccess, type MentionAccess } from '../../lib/boards/mentionAccess';
 import { can, roomPerms } from '../../lib/permissions';
 import { customLook, roleColorCss, rolesOfMember } from '../../lib/roles';
@@ -59,6 +60,7 @@ export function useMentionables(workspaceId: string, room: Room, me: string, act
   // A task's comment room is hidden and its access derives from the board (ADR-0042): the
   // board object (stable between edits) decides, not the room's own overrides.
   const isTask = room.type === RoomType.TASK;
+  const employee = useWorkspaces((s) => (isTask ? employeeRole(s.byId[workspaceId]) : ''));
   const board = useBoards((s) => (isTask ? s.boards[s.tasks[s.roomTask[room.id] ?? '']?.boardId ?? ''] : undefined));
   // A commenter without MANAGE_BOARD never receives the board's overrides, so the server tells who
   // sees the board (ADR-0076 §5): asked once per open popover (cached), the local guess meanwhile.
@@ -102,11 +104,11 @@ export function useMentionables(workspaceId: string, room: Room, me: string, act
       }
       if (isGuest(m)) out.guests.add(u.id);
       out.roles.set(u.id, { role: m.role, custom: customLook(roles) });
-      out.candidates.push({ id: u.id, name, alt: m.nickname && m.nickname !== u.displayName ? [u.displayName] : [], ...(u.username ? { nick: u.username } : {}) });
+      out.candidates.push({ id: u.id, name, alt: m.nickname && m.nickname !== u.displayName ? [u.displayName] : [], ...(u.username ? { nick: u.username } : {}), ...(isExternal(m, employee) ? { external: true } : {}) });
     }
     out.mentionRoles = mentionable.map((r) => ({ role: r, name: roleName(r), members: holders.get(r.id) ?? 0 }));
     return out;
-  }, [members, wsRoles, me, room, isTask, board, acc]);
+  }, [members, wsRoles, me, room, isTask, employee, board, acc]);
 }
 
 /**
@@ -116,6 +118,11 @@ export function useMentionables(workspaceId: string, room: Room, me: string, act
  */
 export function revealAboveTopComposer(el: HTMLElement | null): void {
   if (el?.closest('[data-testid="task-composer-top"]')) el.scrollIntoView({ block: 'nearest' });
+}
+
+/** What the marks of a person's row say («не сотрудник», «нет доступа…»), '' without marks. */
+function aboutMember(o: Extract<MentionOption, { kind: 'member' }>): string {
+  return [o.c.external ? t('boards.external.mark') : '', o.outsider ? t('chat.mentionOutsider') : ''].filter(Boolean).join(' · ');
 }
 
 /**
@@ -158,6 +165,7 @@ export function MentionPopover({
           const active = i === sel;
           const key = optionKey(o);
           const prev = options[i - 1];
+          const about = o.kind === 'member' ? aboutMember(o) : '';
           const head = grouped && o.kind === 'member' && (!prev || (prev.kind === 'member' && !!prev.participant !== !!o.participant));
           return (
             <Fragment key={key}>
@@ -170,7 +178,7 @@ export function MentionPopover({
                 id={`${id}-${key}`}
                 role="option"
                 aria-selected={active}
-                aria-describedby={o.kind === 'member' && o.outsider ? `${id}-${key}-desc` : undefined}
+                aria-describedby={about ? `${id}-${key}-desc` : undefined}
                 ref={active ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
                 onMouseDown={(e) => {
                   e.preventDefault();
@@ -178,30 +186,42 @@ export function MentionPopover({
                 }}
                 onMouseMove={() => (active ? undefined : onHover(i))}
                 className={cx(
-                  'flex h-9 cursor-default items-center gap-2.5 rounded-[5px] px-2 text-body',
+                  'flex min-h-9 cursor-default items-center gap-2.5 rounded-[5px] px-2 text-body',
                   active ? 'bg-accent-strong text-accent-fg' : 'text-fg',
                 )}
               >
                 {o.kind === 'member' ? (
                   <>
                     <Avatar userId={o.c.id} name={o.c.name} fileId={users[o.c.id]?.avatarFileId || undefined} size={24} />
-                    <span
-                      className={cx('min-w-0 truncate font-medium', roleTextClass(o.role, active ? 'inherit' : 'role', o.custom))}
-                      style={roleTextStyle(o.role, active ? 'inherit' : 'role', o.custom)}
-                      title={o.c.name}
-                    >
-                      {o.c.name}
+                    {/* The name keeps its width: the other names (shrink-[999]) give up theirs first. */}
+                    <span className="flex min-w-0 flex-col">
+                      <span
+                        className={cx('truncate font-medium', roleTextClass(o.role, active ? 'inherit' : 'role', o.custom))}
+                        style={roleTextStyle(o.role, active ? 'inherit' : 'role', o.custom)}
+                        title={o.c.name}
+                      >
+                        {o.c.name}
+                      </span>
+                      {/* Touch has no tooltip: the phone says what the marks mean under the name. */}
+                      {about ? (
+                        <span aria-hidden className={cx('hidden truncate text-caption mobile:block', active ? 'text-accent-fg' : 'text-muted')}>
+                          {about}
+                        </span>
+                      ) : null}
                     </span>
                     <RoleMark role={o.role} custom={o.custom} tone={active ? 'inherit' : 'role'} />
                     {users[o.c.id]?.isBot ? <BotBadge tone={active ? 'inherit' : 'neutral'} /> : null}
-                    {o.c.alt[0] ? <span className={cx('min-w-0 truncate', active ? 'text-accent-fg' : 'text-muted')}>{o.c.alt[0]}</span> : null}
+                    {o.c.alt[0] ? <span className={cx('min-w-0 shrink-[999] truncate', active ? 'text-accent-fg' : 'text-muted')}>{o.c.alt[0]}</span> : null}
                     {/* The nickname (ADR-0077): found by it, the name is what gets inserted. */}
-                    {o.c.nick ? <span className={cx('min-w-0 truncate', active ? 'text-accent-fg' : 'text-muted')}>@{o.c.nick}</span> : null}
-                    {o.outsider ? (
+                    {o.c.nick ? <span className={cx('min-w-0 shrink-[999] truncate', active ? 'text-accent-fg' : 'text-muted')}>@{o.c.nick}</span> : null}
+                    {about ? (
                       <>
-                        <OutsiderMark label={t('chat.mentionOutsider')} className={cx('ml-auto', active ? 'text-accent-fg' : 'text-muted')} />
+                        <span className="ml-auto flex shrink-0 gap-1 mobile:hidden">
+                          {o.c.external ? <OutsiderMark external label={t('boards.external.mark')} className={active ? 'text-accent-fg' : 'text-warn-text'} /> : null}
+                          {o.outsider ? <OutsiderMark label={t('chat.mentionOutsider')} className={active ? 'text-accent-fg' : 'text-muted'} /> : null}
+                        </span>
                         <span id={`${id}-${key}-desc`} hidden>
-                          {t('chat.mentionOutsider')}
+                          {about}
                         </span>
                       </>
                     ) : o.guest ? (

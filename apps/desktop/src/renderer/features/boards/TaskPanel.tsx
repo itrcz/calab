@@ -97,6 +97,8 @@ import { AttachmentTile } from './AttachmentTile';
 import { SectionHeading } from './SectionHeading';
 import { DescriptionView } from './DescriptionView';
 import { taskKeyRenderer } from './TaskKeyLink';
+import { mentionedIds } from '../../lib/boards/externals';
+import { confirmExternals, externalsOf } from '../../services/externals';
 import { mentionKeys } from '../../lib/boards/taskKeys';
 import { linkOrigins } from '../../services/links';
 import { descriptionToDoc, docToDescription } from './descriptionDoc';
@@ -693,17 +695,22 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
       return;
     }
     asking.current = true;
-    // Cancelling the reset prompt keeps the editor open with the draft.
-    guard(
-      () => {
+    // Cancelling a prompt keeps the editor open with the draft.
+    const stay = (): void => {
+      asking.current = false;
+      api.current?.focus();
+    };
+    const go = (): void =>
+      guard(() => {
         close();
         void updateTask(task.id, { description: next });
-      },
-      () => {
-        asking.current = false;
-        api.current?.focus();
-      },
-    );
+      }, stay);
+    // A new @mention of someone who is not an employee opens the task to them: ask first (ADR-0199).
+    const was = new Set(mentionedIds(task.description));
+    const ext = externalsOf(task.workspaceId, mentionedIds(next).filter((id) => !was.has(id)));
+    if (!ext.length) go();
+    // The editor takes the focus back once the dialog is gone (Radix returns it on unmount).
+    else void confirmExternals(task.workspaceId, task.boardId, ext, [task.id]).then((ok) => (ok ? go() : window.setTimeout(stay, 30)));
   };
   const cancel = (): void => {
     if (draftOf(api.current, base.current) === null) {

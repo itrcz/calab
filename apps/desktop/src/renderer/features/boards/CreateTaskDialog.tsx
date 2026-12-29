@@ -231,6 +231,9 @@ function Dialog({
       attachmentIds: on(BoardFeature.ATTACHMENTS) ? [...new Set([...readyIds(files.items), ...(doc ? docImageIds(doc) : [])])] : [],
       parentId: parentId ?? '',
       ...(src ? { fromMessageId: src.id, fromMessageInDescription: src.description !== undefined } : {}),
+    }, {
+      ...(watch && src?.watcherId ? { watcherId: src.watcherId } : {}),
+      ...(src?.description ? { quoted: src.description } : {}),
     });
     setBusy(false);
     if (!made) return;
@@ -243,7 +246,7 @@ function Dialog({
     }
     if (fromMessage) {
       useBoardsUi.getState().setLastBoard(board.workspaceId, boardId);
-      if (watch && src?.watcherId) void setWatcher(made.id, src.watcherId, true);
+      if (watch && src?.watcherId) void setWatcher(made.id, src.watcherId, true, true);
       // The card in the source chat: a reply with the task's link, sent as any message (SEND_MESSAGES
       // checked by the server); each reader's unfurl shows the task only to those who see it.
       const card = post ? src?.card : undefined;

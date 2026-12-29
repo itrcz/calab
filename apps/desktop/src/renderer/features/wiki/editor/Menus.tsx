@@ -47,6 +47,7 @@ import {
 import { memo, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Avatar } from '../../../components/Avatar';
+import { OutsiderMark } from '../../../components/picker/OutsiderMark';
 import { cx } from '../../../components/ui';
 import { t } from '../../../i18n';
 import type { MentionCandidate } from '../../../lib/mentions';
@@ -140,11 +141,19 @@ const MentionRow = memo(function MentionRow({ c, active, onPick, onHover, i }: {
         onPick(i);
       }}
       onMouseMove={() => (active ? undefined : onHover(i))}
-      className={cx('flex h-9 cursor-default items-center gap-2.5 rounded-[var(--radius-row)] px-2 text-body mobile:tap-min-h', active ? 'bg-accent-strong text-accent-fg' : 'text-fg')}
+      aria-description={c.external ? t('boards.external.mark') : undefined}
+      className={cx('flex min-h-9 cursor-default items-center gap-2.5 rounded-[var(--radius-row)] px-2 text-body mobile:tap-min-h', active ? 'bg-accent-strong text-accent-fg' : 'text-fg')}
     >
       <Avatar userId={c.id} name={c.name} size={24} />
-      <span className="min-w-0 truncate font-medium">{c.name}</span>
-      {c.nick ? <span className={cx('min-w-0 truncate', active ? 'text-accent-fg' : 'text-muted')}>@{c.nick}</span> : null}
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate font-medium" title={c.name}>
+          {c.name}
+        </span>
+        {/* Touch has no tooltip: the phone says it in words. */}
+        {c.external ? <span className={cx('hidden truncate text-caption mobile:block', active ? 'text-accent-fg' : 'text-muted')}>{t('boards.external.mark')}</span> : null}
+      </span>
+      {c.nick ? <span className={cx('min-w-0 shrink-[999] truncate', active ? 'text-accent-fg' : 'text-muted')}>@{c.nick}</span> : null}
+      {c.external ? <OutsiderMark external label={t('boards.external.mark')} className={cx('ml-auto mobile:hidden', active ? 'text-accent-fg' : 'text-warn-text')} /> : null}
     </li>
   );
 });
