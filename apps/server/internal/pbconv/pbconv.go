@@ -374,6 +374,7 @@ func Workspace(w sqlc.Workspace) *v1.Workspace {
 		OwnerSeesPrivate:   w.OwnerSeesPrivate,
 		MaxFileMb:          maxFileMB(w.MaxFileMb),
 		RequireTwoFactor:   w.RequireTwoFactor,
+		EmployeeRoleId:     idp(w.EmployeeRoleID),
 	}
 }
 

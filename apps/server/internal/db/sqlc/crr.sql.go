@@ -73,7 +73,7 @@ func (q *Queries) FreezeInheritedRecording(ctx context.Context, workspaceID *uui
 
 const getWorkspaceForUpdate = `-- name: GetWorkspaceForUpdate :one
 
-SELECT id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor, crr_enabled, crr_default_new_rooms, crr_audio_keep_days, crr_text_keep_days, meeting_autorecord FROM workspaces WHERE id = $1 FOR UPDATE
+SELECT id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor, crr_enabled, crr_default_new_rooms, crr_audio_keep_days, crr_text_keep_days, meeting_autorecord, employee_role_id FROM workspaces WHERE id = $1 FOR UPDATE
 `
 
 // Continuous room recording (ADR-0181), stage 3a: settings and their journal.
@@ -116,6 +116,7 @@ func (q *Queries) GetWorkspaceForUpdate(ctx context.Context, id uuid.UUID) (Work
 		&i.CrrAudioKeepDays,
 		&i.CrrTextKeepDays,
 		&i.MeetingAutorecord,
+		&i.EmployeeRoleID,
 	)
 	return i, err
 }

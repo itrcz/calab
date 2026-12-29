@@ -81,6 +81,11 @@ message Workspace {
   uint32 crr_audio_keep_days = 24;
   uint32 crr_text_keep_days = 25;
   bool meeting_autorecord = 26;
+  // The role that means «employee of the company» (ADR-0199): a member without it is marked in the
+  // people pickers of board tasks and adding them asks for a confirmation (client only, not a
+  // permission). A custom role of this workspace; empty = not set, no marks and no questions.
+  // Deleting the role empties it (WORKSPACE_UPDATE follows ROLE_DELETE).
+  string employee_role_id = 27;
 }
 
 message WorkspaceSuspension {
@@ -229,6 +234,9 @@ message UpdateWorkspaceRequest {
   optional uint32 crr_audio_keep_days = 17;
   optional uint32 crr_text_keep_days = 18;
   optional bool meeting_autorecord = 19;
+  // Workspace.employee_role_id (MANAGE_WORKSPACE): a custom role of this workspace (else 422);
+  // "" clears.
+  optional string employee_role_id = 20;
 }
 
 // One entry of the recording journal (ADR-0181 §6.6). kind: "workspace_key", "default_new_rooms",

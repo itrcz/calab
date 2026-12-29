@@ -741,6 +741,24 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 			return httpx.Validation("tempArchiveDays", "archive retention must be 1, 7, 30, 90 or 365 days")
 		}
 	}
+	if req.EmployeeRoleId != nil {
+		// ADR-0199: «роль сотрудника», a custom role of this workspace; "" clears.
+		p.SetEmployeeRole = true
+		if s := req.GetEmployeeRoleId(); s != "" {
+			rid, err := uuid.Parse(s)
+			if err != nil {
+				return httpx.Validation("employeeRoleId", "invalid role id")
+			}
+			er, err := h.db.Q.GetWorkspaceRole(r.Context(), sqlc.GetWorkspaceRoleParams{ID: rid, WorkspaceID: wsID})
+			if db.IsNotFound(err) || (err == nil && er.Builtin != nil) {
+				return httpx.Validation("employeeRoleId", "must be a custom role of this workspace")
+			}
+			if err != nil {
+				return err
+			}
+			p.EmployeeRoleID = &rid
+		}
+	}
 	var ws sqlc.Workspace
 	if req.OwnerSeesPrivate != nil && role != perm.RoleOwner {
 		// «Владелец видит приватное» (addendum 2026-10-14): the workspace owner's own decision, not
@@ -799,6 +817,9 @@ func (h *Handlers) update(w http.ResponseWriter, r *http.Request) error {
 		perm.FromContext(r.Context()).Invalidate()
 	}
 	if db.IsForeignKeyViolation(err) {
+		if p.EmployeeRoleID != nil && p.IconFileID == nil { // the role was deleted meanwhile
+			return httpx.Validation("employeeRoleId", "must be a custom role of this workspace")
+		}
 		return httpx.Validation("iconFileId", "file not found")
 	}
 	if err != nil {

@@ -61,7 +61,7 @@ func (q *Queries) CountOwnedWorkspaces(ctx context.Context, ownerID uuid.UUID) (
 const createWorkspace = `-- name: CreateWorkspace :one
 INSERT INTO workspaces (slug, name, visibility, owner_id, storage_quota_bytes)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor, crr_enabled, crr_default_new_rooms, crr_audio_keep_days, crr_text_keep_days, meeting_autorecord
+RETURNING id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor, crr_enabled, crr_default_new_rooms, crr_audio_keep_days, crr_text_keep_days, meeting_autorecord, employee_role_id
 `
 
 type CreateWorkspaceParams struct {
@@ -116,6 +116,7 @@ func (q *Queries) CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams
 		&i.CrrAudioKeepDays,
 		&i.CrrTextKeepDays,
 		&i.MeetingAutorecord,
+		&i.EmployeeRoleID,
 	)
 	return i, err
 }
@@ -280,7 +281,7 @@ func (q *Queries) GetMemberWithUser(ctx context.Context, arg GetMemberWithUserPa
 }
 
 const getWorkspace = `-- name: GetWorkspace :one
-SELECT id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor, crr_enabled, crr_default_new_rooms, crr_audio_keep_days, crr_text_keep_days, meeting_autorecord FROM workspaces WHERE id = $1
+SELECT id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor, crr_enabled, crr_default_new_rooms, crr_audio_keep_days, crr_text_keep_days, meeting_autorecord, employee_role_id FROM workspaces WHERE id = $1
 `
 
 func (q *Queries) GetWorkspace(ctx context.Context, id uuid.UUID) (Workspace, error) {
@@ -321,6 +322,7 @@ func (q *Queries) GetWorkspace(ctx context.Context, id uuid.UUID) (Workspace, er
 		&i.CrrAudioKeepDays,
 		&i.CrrTextKeepDays,
 		&i.MeetingAutorecord,
+		&i.EmployeeRoleID,
 	)
 	return i, err
 }
@@ -455,7 +457,7 @@ func (q *Queries) ListMembers(ctx context.Context, workspaceID uuid.UUID) ([]Lis
 }
 
 const listOpenWorkspacesForUser = `-- name: ListOpenWorkspacesForUser :many
-SELECT w.id, w.slug, w.name, w.icon_file_id, w.visibility, w.owner_id, w.created_at, w.default_audio_bitrate_kbps, w.default_max_stream_preset, w.default_max_streams, w.storage_quota_bytes, w.storage_used_bytes, w.allow_self_nickname, w.default_camera_limit, w.suspended_at, w.suspended_reason, w.suspended_by, w.time_format, w.sip_enabled, w.disk_trash_days, w.wiki_trash_days, w.temp_archive_days, w.owner_sees_private, w.canvas_trash_days, w.default_join_leave_sound_max, w.upload_burst, w.upload_per_hour, w.max_file_mb, w.require_two_factor, w.crr_enabled, w.crr_default_new_rooms, w.crr_audio_keep_days, w.crr_text_keep_days, w.meeting_autorecord FROM workspaces w
+SELECT w.id, w.slug, w.name, w.icon_file_id, w.visibility, w.owner_id, w.created_at, w.default_audio_bitrate_kbps, w.default_max_stream_preset, w.default_max_streams, w.storage_quota_bytes, w.storage_used_bytes, w.allow_self_nickname, w.default_camera_limit, w.suspended_at, w.suspended_reason, w.suspended_by, w.time_format, w.sip_enabled, w.disk_trash_days, w.wiki_trash_days, w.temp_archive_days, w.owner_sees_private, w.canvas_trash_days, w.default_join_leave_sound_max, w.upload_burst, w.upload_per_hour, w.max_file_mb, w.require_two_factor, w.crr_enabled, w.crr_default_new_rooms, w.crr_audio_keep_days, w.crr_text_keep_days, w.meeting_autorecord, w.employee_role_id FROM workspaces w
 WHERE w.visibility = 'open'
   AND NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.workspace_id = w.id AND m.user_id = $1)
 ORDER BY w.name
@@ -506,6 +508,7 @@ func (q *Queries) ListOpenWorkspacesForUser(ctx context.Context, userID uuid.UUI
 			&i.CrrAudioKeepDays,
 			&i.CrrTextKeepDays,
 			&i.MeetingAutorecord,
+			&i.EmployeeRoleID,
 		); err != nil {
 			return nil, err
 		}
@@ -542,7 +545,7 @@ func (q *Queries) ListUserWorkspaceIDs(ctx context.Context, userID uuid.UUID) ([
 }
 
 const listUserWorkspaces = `-- name: ListUserWorkspaces :many
-SELECT w.id, w.slug, w.name, w.icon_file_id, w.visibility, w.owner_id, w.created_at, w.default_audio_bitrate_kbps, w.default_max_stream_preset, w.default_max_streams, w.storage_quota_bytes, w.storage_used_bytes, w.allow_self_nickname, w.default_camera_limit, w.suspended_at, w.suspended_reason, w.suspended_by, w.time_format, w.sip_enabled, w.disk_trash_days, w.wiki_trash_days, w.temp_archive_days, w.owner_sees_private, w.canvas_trash_days, w.default_join_leave_sound_max, w.upload_burst, w.upload_per_hour, w.max_file_mb, w.require_two_factor, w.crr_enabled, w.crr_default_new_rooms, w.crr_audio_keep_days, w.crr_text_keep_days, w.meeting_autorecord FROM workspaces w
+SELECT w.id, w.slug, w.name, w.icon_file_id, w.visibility, w.owner_id, w.created_at, w.default_audio_bitrate_kbps, w.default_max_stream_preset, w.default_max_streams, w.storage_quota_bytes, w.storage_used_bytes, w.allow_self_nickname, w.default_camera_limit, w.suspended_at, w.suspended_reason, w.suspended_by, w.time_format, w.sip_enabled, w.disk_trash_days, w.wiki_trash_days, w.temp_archive_days, w.owner_sees_private, w.canvas_trash_days, w.default_join_leave_sound_max, w.upload_burst, w.upload_per_hour, w.max_file_mb, w.require_two_factor, w.crr_enabled, w.crr_default_new_rooms, w.crr_audio_keep_days, w.crr_text_keep_days, w.meeting_autorecord, w.employee_role_id FROM workspaces w
 JOIN workspace_members m ON m.workspace_id = w.id
 WHERE m.user_id = $1
 ORDER BY m.joined_at
@@ -592,6 +595,7 @@ func (q *Queries) ListUserWorkspaces(ctx context.Context, userID uuid.UUID) ([]W
 			&i.CrrAudioKeepDays,
 			&i.CrrTextKeepDays,
 			&i.MeetingAutorecord,
+			&i.EmployeeRoleID,
 		); err != nil {
 			return nil, err
 		}
@@ -685,13 +689,14 @@ UPDATE workspaces SET
     allow_self_nickname        = coalesce($11, allow_self_nickname),
     time_format                = coalesce($12, time_format),
     temp_archive_days          = coalesce($13, temp_archive_days),
-    crr_enabled                = coalesce($14, crr_enabled),
-    crr_default_new_rooms      = coalesce($15, crr_default_new_rooms),
-    crr_audio_keep_days        = coalesce($16, crr_audio_keep_days),
-    crr_text_keep_days         = CASE WHEN $17::boolean THEN $18::integer ELSE crr_text_keep_days END,
-    meeting_autorecord         = coalesce($19, meeting_autorecord)
-WHERE id = $20
-RETURNING id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor, crr_enabled, crr_default_new_rooms, crr_audio_keep_days, crr_text_keep_days, meeting_autorecord
+    employee_role_id           = CASE WHEN $14::boolean THEN $15::uuid ELSE employee_role_id END,
+    crr_enabled                = coalesce($16, crr_enabled),
+    crr_default_new_rooms      = coalesce($17, crr_default_new_rooms),
+    crr_audio_keep_days        = coalesce($18, crr_audio_keep_days),
+    crr_text_keep_days         = CASE WHEN $19::boolean THEN $20::integer ELSE crr_text_keep_days END,
+    meeting_autorecord         = coalesce($21, meeting_autorecord)
+WHERE id = $22
+RETURNING id, slug, name, icon_file_id, visibility, owner_id, created_at, default_audio_bitrate_kbps, default_max_stream_preset, default_max_streams, storage_quota_bytes, storage_used_bytes, allow_self_nickname, default_camera_limit, suspended_at, suspended_reason, suspended_by, time_format, sip_enabled, disk_trash_days, wiki_trash_days, temp_archive_days, owner_sees_private, canvas_trash_days, default_join_leave_sound_max, upload_burst, upload_per_hour, max_file_mb, require_two_factor, crr_enabled, crr_default_new_rooms, crr_audio_keep_days, crr_text_keep_days, meeting_autorecord, employee_role_id
 `
 
 type UpdateWorkspaceParams struct {
@@ -708,6 +713,8 @@ type UpdateWorkspaceParams struct {
 	AllowSelfNickname        *bool
 	TimeFormat               *string
 	TempArchiveDays          *int32
+	SetEmployeeRole          bool
+	EmployeeRoleID           *uuid.UUID
 	CrrEnabled               *bool
 	CrrDefaultNewRooms       *bool
 	CrrAudioKeepDays         *int32
@@ -732,6 +739,8 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		arg.AllowSelfNickname,
 		arg.TimeFormat,
 		arg.TempArchiveDays,
+		arg.SetEmployeeRole,
+		arg.EmployeeRoleID,
 		arg.CrrEnabled,
 		arg.CrrDefaultNewRooms,
 		arg.CrrAudioKeepDays,
@@ -776,6 +785,7 @@ func (q *Queries) UpdateWorkspace(ctx context.Context, arg UpdateWorkspaceParams
 		&i.CrrAudioKeepDays,
 		&i.CrrTextKeepDays,
 		&i.MeetingAutorecord,
+		&i.EmployeeRoleID,
 	)
 	return i, err
 }
