@@ -44,7 +44,8 @@ workspaces          id, slug (unique), name, icon_file_id, visibility ('private'
                     time_format ('auto'|'h24'|'h12', 'auto') — формат часов для всех времён в пространстве (docs/09 #73; PATCH — MANAGE_WORKSPACE),
                     owner_sees_private (false) — «Владелец видит приватное» (миграция 00097; PATCH — только владелец),
                     employee_role_id? → workspace_roles ON DELETE SET NULL — «Роль сотрудника» (ADR-0199, миграция 00206; PATCH — MANAGE_WORKSPACE,
-                    только своя роль пространства); NULL — не задана, никто не помечается «не сотрудник»,
+                    только своя роль пространства); NULL — не задана, никто не помечается «не сотрудник»;
+                    владелец — сотрудник и без роли,
                     crr_enabled, crr_default_new_rooms, crr_audio_keep_days (30), crr_text_keep_days (365, NULL — бессрочно),
                     meeting_autorecord — постоянная запись комнат (ADR-0181, миграция 00172; см. раздел ниже)
 workspace_audit     id, workspace_id, actor_id?, kind ('owner_sees_private_on'|'owner_sees_private_off'|'take_over'),

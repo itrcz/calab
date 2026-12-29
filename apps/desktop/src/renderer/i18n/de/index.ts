@@ -220,7 +220,7 @@ export const de: Dict = {
   'ws.privateHint': 'Personen können nur mit einer Einladung beitreten',
   'ws.openHint': 'Jeder auf diesem Server kann ihn finden und ihm beitreten',
   'ws.employeeRole': 'Mitarbeiterrolle',
-  'ws.employeeRoleHint': 'Mitglieder ohne diese Rolle sind in Aufgaben als „nicht im Unternehmen“ markiert, und Calab fragt vor dem Hinzufügen nach',
+  'ws.employeeRoleHint': 'Mitglieder ohne diese Rolle, außer dem Besitzer, sind in Aufgaben als „nicht im Unternehmen“ markiert, und Calab fragt vor dem Hinzufügen nach',
   'ws.employeeRoleNone': 'Nicht ausgewählt',
   'ws.employeeRoleEmpty': 'Erstellen Sie zuerst eine Rolle im Tab „Rollen“',
   'ws.timeFormat': 'Zeitformat',

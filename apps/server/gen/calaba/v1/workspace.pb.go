@@ -360,7 +360,7 @@ type Workspace struct {
 	CrrAudioKeepDays   uint32 `protobuf:"varint,24,opt,name=crr_audio_keep_days,json=crrAudioKeepDays,proto3" json:"crr_audio_keep_days,omitempty"`
 	CrrTextKeepDays    uint32 `protobuf:"varint,25,opt,name=crr_text_keep_days,json=crrTextKeepDays,proto3" json:"crr_text_keep_days,omitempty"`
 	MeetingAutorecord  bool   `protobuf:"varint,26,opt,name=meeting_autorecord,json=meetingAutorecord,proto3" json:"meeting_autorecord,omitempty"`
-	// The role that means «employee of the company» (ADR-0199): a member without it is marked in the
+	// The role that means «employee of the company» (ADR-0199): a member without it (the owner aside) is marked in the
 	// people pickers of board tasks and adding them asks for a confirmation (client only, not a
 	// permission). A custom role of this workspace; empty = not set, no marks and no questions.
 	// Deleting the role empties it (WORKSPACE_UPDATE follows ROLE_DELETE).

@@ -205,7 +205,7 @@ export type Workspace = Message<"calaba.v1.Workspace"> & {
   meetingAutorecord: boolean;
 
   /**
-   * The role that means «employee of the company» (ADR-0199): a member without it is marked in the
+   * The role that means «employee of the company» (ADR-0199): a member without it (the owner aside) is marked in the
    * people pickers of board tasks and adding them asks for a confirmation (client only, not a
    * permission). A custom role of this workspace; empty = not set, no marks and no questions.
    * Deleting the role empties it (WORKSPACE_UPDATE follows ROLE_DELETE).

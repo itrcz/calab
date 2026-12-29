@@ -21,7 +21,9 @@ describe('isExternal', () => {
   it.each([
     ['holds the role among others', member(['r-member', STAFF]), STAFF, false],
     ['another company role only', member(['r-member', 'r-mts']), STAFF, true],
-    ['an owner without the role', member(['r-owner'], { role: WorkspaceRole.OWNER }), STAFF, true],
+    ['the owner without the role', member(['r-owner'], { role: WorkspaceRole.OWNER }), STAFF, false],
+    ['the owner with the role', member(['r-owner', STAFF], { role: WorkspaceRole.OWNER }), STAFF, false],
+    ['an admin without the role', member(['r-admin'], { role: WorkspaceRole.ADMIN }), STAFF, true],
     ['a guest, even with the role', member([STAFF], { role: WorkspaceRole.GUEST }), STAFF, true],
     ['a bot is not a person', member([], { isBot: true }), STAFF, false],
     ['nobody while the role is not set', member([]), '', false],

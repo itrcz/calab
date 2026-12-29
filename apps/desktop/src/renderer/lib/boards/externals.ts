@@ -3,8 +3,8 @@ import { t } from '../../i18n';
 import { mentionTargets, parseMarkdown } from '../markdown/parse';
 
 /*
- * «Не сотрудник» (ADR-0199, CBF-345): an employee is a member who holds the role chosen in the
- * workspace settings (Workspace.employee_role_id). Others are marked in the people pickers of
+ * «Не сотрудник» (ADR-0199, CBF-345): an employee is the workspace owner or a member who holds the
+ * role chosen in the workspace settings (Workspace.employee_role_id). Others are marked in the people pickers of
  * tasks, and calling them into a task asks first (services/externals.ts). Not a permission: the
  * server lets the same people be added. Pure helpers.
  */
@@ -20,9 +20,10 @@ export function employeeRole(entry: { ws: Pick<Workspace, 'employeeRoleId'>; rol
   return id && entry.roles.some((r) => r.id === id) ? id : '';
 }
 
-/** A person who is not an employee. Nobody while no role is chosen; a bot is not a person; a guest is never an employee. */
+/** A person who is not an employee. Nobody while no role is chosen; a bot is not a person; the owner always is an employee (admins are not exempt), a guest never. */
 export function isExternal(m: Member | undefined, employeeRoleId: string): boolean {
   if (!employeeRoleId || !m?.user || m.user.isBot) return false;
+  if (m.role === WorkspaceRole.OWNER) return false;
   return m.role === WorkspaceRole.GUEST || !m.roleIds.includes(employeeRoleId);
 }
 

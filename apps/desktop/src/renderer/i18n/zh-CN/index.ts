@@ -221,7 +221,7 @@ export const zhCN: Dict = {
   'ws.privateHint': '仅可通过邀请加入',
   'ws.openHint': '此服务器上的任何人都可以发现并加入',
   'ws.employeeRole': '员工角色',
-  'ws.employeeRoleHint': '没有此角色的成员会在任务中标记为“非公司员工”，添加他们之前 Calab 会要求确认',
+  'ws.employeeRoleHint': '没有此角色的成员（所有者除外）会在任务中标记为“非公司员工”，添加他们之前 Calab 会要求确认',
   'ws.employeeRoleNone': '未选择',
   'ws.employeeRoleEmpty': '请先在“角色”标签页中创建角色',
   'ws.timeFormat': '时间格式',

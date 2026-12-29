@@ -221,7 +221,7 @@ export const es: Dict = {
   'ws.privateHint': 'Solo se puede entrar con invitación',
   'ws.openHint': 'Cualquiera en este servidor puede encontrarlo y unirse',
   'ws.employeeRole': 'Rol de empleado',
-  'ws.employeeRoleHint': 'En las tareas, los miembros sin este rol se marcan como «no es de la empresa» y Calab pide confirmación antes de añadirlos',
+  'ws.employeeRoleHint': 'En las tareas, los miembros sin este rol, salvo el propietario, se marcan como «no es de la empresa» y Calab pide confirmación antes de añadirlos',
   'ws.employeeRoleNone': 'Sin seleccionar',
   'ws.employeeRoleEmpty': 'Primero crea un rol en la pestaña «Roles»',
   'ws.timeFormat': 'Formato de hora',
