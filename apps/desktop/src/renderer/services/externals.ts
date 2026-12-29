@@ -34,13 +34,18 @@ export function externalsOf(workspaceId: string, ids: Iterable<string>): string[
 /**
  * Who of `ids` would see something new: not those on the card already and not those who see the
  * board. A viewer without MANAGE_BOARD does not have the board's overrides, so the server is asked
- * (one request per task); when nobody can tell (a new task, no answer) the person stays in the list.
+ * (one request per task; about a new task — by another card of the board); when nobody can tell (no
+ * such card, no answer) the person stays in the list.
  */
 async function newcomers(workspaceId: string, boardId: string, ids: readonly string[], taskIds: readonly string[]): Promise<string[]> {
   const s = useBoards.getState();
   const board = s.boards[boardId];
   const entry = useWorkspaces.getState().byId[workspaceId];
   const tasks = taskIds.flatMap((id): Task[] => (s.tasks[id] ? [s.tasks[id]] : []));
+  // Tells about the board, not about itself: a card this person is not on and did not create, nor
+  // did a bot (its owner counts as the author, ADR-0151).
+  const boardProbe = (id: string): Task | undefined =>
+    Object.values(s.tasks).find((x) => x.boardId === boardId && !x.archivedAt && !onCard(x, id) && x.createdBy !== id && !!entry?.members[x.createdBy] && !entry.members[x.createdBy]?.user?.isBot);
   const seen = new Set<string>();
   const ask = new Map<string, string[]>();
   for (const id of ids) {
@@ -55,7 +60,7 @@ async function newcomers(workspaceId: string, boardId: string, ids: readonly str
       continue;
     }
     // A create-only author sees their own card alone: another task tells about the board.
-    const probe = rest.find((x) => x.createdBy !== id) ?? rest[0];
+    const probe = rest.find((x) => x.createdBy !== id) ?? rest[0] ?? boardProbe(id);
     if (probe) ask.set(probe.id, [...(ask.get(probe.id) ?? []), id]);
   }
   await Promise.all(

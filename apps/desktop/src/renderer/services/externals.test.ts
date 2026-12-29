@@ -121,6 +121,21 @@ describe('people who are not employees', () => {
     expect(task()?.watcherIds).toEqual([EXT]);
   });
 
+  it('a new task without MANAGE_BOARD: another card tells who sees the board, never one of their own', async () => {
+    const permissions = VIEW | PERMISSION_BITS.EDIT_TASKS;
+    const init = { title: 'x', assignees: [{ userId: EXT }] };
+    seed({ permissions, tasks: [{ id: 'own', createdBy: EXT }, { id: 'on', createdBy: ME, watcherIds: [EXT] }, { id: 'other', createdBy: ME }] });
+    api.mentionAccess.mockResolvedValueOnce({ seeIds: [EXT], cardIds: [] });
+    await createTask('b', init);
+    expect(api.mentionAccess).toHaveBeenCalledWith('other', [EXT]);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(api.create).toHaveBeenCalledTimes(1);
+    seed({ permissions, tasks: [{ id: 'own', createdBy: EXT }] });
+    await createTask('b', init);
+    expect(api.mentionAccess).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
   it('several tasks at once: one question', async () => {
     seed({ tasks: [{ id: 't' }, { id: 't2' }, { id: 't3', assignees: [{ userId: EXT, isLead: true }] }] });
     confirm.mockResolvedValue(true);

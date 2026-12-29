@@ -460,7 +460,9 @@ export function Composer({
       void confirmExternals(workspaceId, task.boardId, ext, [task.id]).then((ok) => {
         asking.current = false;
         // What the field holds now: it could still be typed in while the server was asked.
-        if (ok && resend.current([...confirmed, ...ext])) setEditorSel(null);
+        if (!ok || !resend.current([...confirmed, ...ext])) return;
+        setEditorSel(null);
+        saveDraft(me, key, '', NO_MENTIONS); // the task may be closed by now: no effect clears the sent text
       });
       return false;
     }
