@@ -2,6 +2,7 @@ import { RoomType, type Role, type Room, type WorkspaceRole } from '@calaba/prot
 import { AtSign, Users } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Avatar } from '../../components/Avatar';
+import { OtherNames } from '../../components/picker/OtherNames';
 import { OutsiderMark } from '../../components/picker/OutsiderMark';
 import { cx } from '../../components/ui';
 import { plural, t } from '../../i18n';
@@ -122,7 +123,8 @@ export function revealAboveTopComposer(el: HTMLElement | null): void {
 
 /** What the marks of a person's row say («не сотрудник», «нет доступа…»), '' without marks. */
 function aboutMember(o: Extract<MentionOption, { kind: 'member' }>): string {
-  return [o.c.external ? t('boards.external.mark') : '', o.outsider ? t('chat.mentionOutsider') : ''].filter(Boolean).join(' · ');
+  if (o.c.external) return o.outsider ? `${t('boards.external.mark')}, ${t('boards.cardOnly')}` : t('boards.external.mark');
+  return o.outsider ? t('chat.mentionOutsider') : '';
 }
 
 /**
@@ -193,7 +195,7 @@ export function MentionPopover({
                 {o.kind === 'member' ? (
                   <>
                     <Avatar userId={o.c.id} name={o.c.name} fileId={users[o.c.id]?.avatarFileId || undefined} size={24} />
-                    {/* The name keeps its width: the other names (shrink-[999]) give up theirs first. */}
+                    {/* The name keeps its width: OtherNames gives up its own first. */}
                     <span className="flex min-w-0 flex-col">
                       <span
                         className={cx('truncate font-medium', roleTextClass(o.role, active ? 'inherit' : 'role', o.custom))}
@@ -211,9 +213,7 @@ export function MentionPopover({
                     </span>
                     <RoleMark role={o.role} custom={o.custom} tone={active ? 'inherit' : 'role'} />
                     {users[o.c.id]?.isBot ? <BotBadge tone={active ? 'inherit' : 'neutral'} /> : null}
-                    {o.c.alt[0] ? <span className={cx('min-w-0 shrink-[999] truncate', active ? 'text-accent-fg' : 'text-muted')}>{o.c.alt[0]}</span> : null}
-                    {/* The nickname (ADR-0077): found by it, the name is what gets inserted. */}
-                    {o.c.nick ? <span className={cx('min-w-0 shrink-[999] truncate', active ? 'text-accent-fg' : 'text-muted')}>@{o.c.nick}</span> : null}
+                    <OtherNames alt={o.c.alt[0]} nick={o.c.nick} active={active} />
                     {about ? (
                       <>
                         <span className="ml-auto flex shrink-0 gap-1 mobile:hidden">

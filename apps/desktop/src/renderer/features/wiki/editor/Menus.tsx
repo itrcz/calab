@@ -47,6 +47,7 @@ import {
 import { memo, Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Avatar } from '../../../components/Avatar';
+import { OtherNames } from '../../../components/picker/OtherNames';
 import { OutsiderMark } from '../../../components/picker/OutsiderMark';
 import { cx } from '../../../components/ui';
 import { t } from '../../../i18n';
@@ -152,7 +153,7 @@ const MentionRow = memo(function MentionRow({ c, active, onPick, onHover, i }: {
         {/* Touch has no tooltip: the phone says it in words. */}
         {c.external ? <span className={cx('hidden truncate text-caption mobile:block', active ? 'text-accent-fg' : 'text-muted')}>{t('boards.external.mark')}</span> : null}
       </span>
-      {c.nick ? <span className={cx('min-w-0 shrink-[999] truncate', active ? 'text-accent-fg' : 'text-muted')}>@{c.nick}</span> : null}
+      <OtherNames nick={c.nick} active={active} />
       {c.external ? <OutsiderMark external label={t('boards.external.mark')} className={cx('ml-auto mobile:hidden', active ? 'text-accent-fg' : 'text-warn-text')} /> : null}
     </li>
   );
