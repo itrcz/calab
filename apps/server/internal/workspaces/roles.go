@@ -323,8 +323,11 @@ func (h *Handlers) deleteRole(w http.ResponseWriter, r *http.Request) error {
 	var (
 		roleID uuid.UUID
 		rooms  []uuid.UUID
+		// The workspace when its «employee role» was the deleted one (the FK empties it, ADR-0199).
+		reset *sqlc.Workspace
 	)
 	err = h.db.Tx(r.Context(), func(q *sqlc.Queries) error {
+		reset = nil // a retried closure starts clean
 		if err := q.LockWorkspaceRoles(r.Context(), wsID.String()); err != nil {
 			return err
 		}
@@ -352,9 +355,17 @@ func (h *Handlers) deleteRole(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		roleID = cur.ID
+		before, err := q.GetWorkspace(r.Context(), wsID)
+		if err != nil {
+			return err
+		}
 		// Holders keep their other roles (MEMBER / GUEST at least): member_roles cascade.
 		if _, err := q.DeleteRole(r.Context(), sqlc.DeleteRoleParams{ID: cur.ID, WorkspaceID: wsID}); err != nil {
 			return err
+		}
+		if before.EmployeeRoleID != nil && *before.EmployeeRoleID == cur.ID {
+			before.EmployeeRoleID = nil
+			reset = &before
 		}
 		if rooms, err = q.DeleteRoleOverrides(r.Context(), cur.ID.String()); err != nil {
 			return err
@@ -368,6 +379,13 @@ func (h *Handlers) deleteRole(w http.ResponseWriter, r *http.Request) error {
 	evs := []*v1.DispatchEvent{{Event: &v1.DispatchEvent_RoleDelete{RoleDelete: &v1.RoleDelete{
 		WorkspaceId: wsID.String(), RoleId: roleID.String(),
 	}}}}
+	if reset != nil {
+		pb := pbconv.Workspace(*reset)
+		if err := h.limits.Plans.Fill(r.Context(), pb); err != nil {
+			return err
+		}
+		evs = append(evs, &v1.DispatchEvent{Event: &v1.DispatchEvent_WorkspaceUpdate{WorkspaceUpdate: &v1.WorkspaceUpdate{Workspace: pb}}})
+	}
 	slices.SortFunc(rooms, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
 	for _, rid := range slices.Compact(rooms) {
 		ovs, err := h.db.Q.ListRoomOverrides(r.Context(), rid)

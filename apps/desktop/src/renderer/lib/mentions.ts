@@ -206,6 +206,8 @@ export interface MentionCandidate {
   alt: string[];
   /** Global nickname without «@» (ADR-0077): found by it too, shown as `@nick`; never inserted. */
   nick?: string;
+  /** Not an employee of the company (ADR-0199): marked in the @ lists of tasks. */
+  external?: boolean;
 }
 
 const LATIN = "qwertyuiop[]asdfghjkl;'zxcvbnm,.`".split('');

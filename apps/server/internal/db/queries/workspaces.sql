@@ -40,6 +40,7 @@ UPDATE workspaces SET
     allow_self_nickname        = coalesce(sqlc.narg('allow_self_nickname'), allow_self_nickname),
     time_format                = coalesce(sqlc.narg('time_format'), time_format),
     temp_archive_days          = coalesce(sqlc.narg('temp_archive_days'), temp_archive_days),
+    employee_role_id           = CASE WHEN sqlc.arg('set_employee_role')::boolean THEN sqlc.narg('employee_role_id')::uuid ELSE employee_role_id END,
     crr_enabled                = coalesce(sqlc.narg('crr_enabled'), crr_enabled),
     crr_default_new_rooms      = coalesce(sqlc.narg('crr_default_new_rooms'), crr_default_new_rooms),
     crr_audio_keep_days        = coalesce(sqlc.narg('crr_audio_keep_days'), crr_audio_keep_days),

@@ -16,6 +16,7 @@ import { estimateName, isSized, scaleValues } from '../../lib/boards/features';
 import { autoFocusAllowed } from '../../lib/mobile';
 import { createLabel } from '../../services/boards';
 import { accessChoice, pickerAccess, type PickerAccess } from '../../lib/boards/access';
+import { employeeRole, externalChoice } from '../../lib/boards/externals';
 import { meFirst } from '../../lib/boards/assignees';
 import { useBoards } from '../../stores/boards';
 import { myUserId } from '../../stores/session';
@@ -50,6 +51,8 @@ export interface Choice extends PickerItem {
   caption?: string;
   /** A person who does not see the board (ADR-0076 §7): the mark's tooltip and the row's description. */
   outsider?: string;
+  /** Not an employee (ADR-0199): the mark's tooltip, first in the row's description. */
+  external?: string;
   /** A person row (CBF-346): the name is never cut — a long one takes a second line. */
   person?: boolean;
   /** Explanation under the name (why the item is unavailable). */
@@ -76,7 +79,7 @@ function useOpen(p: MenuShell): [boolean, (v: boolean) => void] {
   return [open, set];
 }
 
-const describeChoice = (c: Choice): string | undefined => c.outsider;
+const describeChoice = (c: Choice): string | undefined => [c.external, c.outsider].filter(Boolean).join(', ') || undefined;
 
 /** The popover every property menu uses: a search field over choice rows (PickerPanel). */
 export function ChoiceMenu({
@@ -172,13 +175,14 @@ export function ChoiceMenu({
                   {wrap && c.caption ? <span className={cx('truncate text-caption', active ? 'opacity-75' : 'text-muted')}>{c.caption}</span> : null}
                   {c.hint || c.matchedBy ? <span className={cx('truncate text-caption', active ? 'opacity-75' : 'text-muted')}>{c.hint || c.matchedBy}</span> : null}
                   {/* Touch has no tooltip: the phone says it in words under the name (the row's description already reads it). */}
-                  {c.outsider ? (
+                  {describeChoice(c) ? (
                     <span aria-hidden className={cx('hidden truncate text-caption mobile:block', active ? 'opacity-75' : 'text-muted')}>
-                      {c.outsider}
+                      {describeChoice(c)}
                     </span>
                   ) : null}
                 </span>
                 {c.caption && !wrap ? <span className={cx('shrink-0 text-caption', active ? 'opacity-75' : 'text-muted')}>{c.caption}</span> : null}
+                {c.external ? <OutsiderMark external label={c.external} className={cx('mobile:hidden', active ? 'opacity-75' : 'text-warn-text')} /> : null}
                 {c.outsider ? <OutsiderMark label={c.outsider} className={cx('mobile:hidden', active ? 'opacity-75' : 'text-muted')} /> : null}
                 {c.note ? <span className={cx('shrink-0 text-caption tabular-nums', active ? 'opacity-75' : 'text-muted')}>{c.note}</span> : null}
                 {c.checked ? <Check className="size-3.5 shrink-0" aria-label={t('boards.selected')} /> : <span className="size-3.5 shrink-0" />}
@@ -290,6 +294,7 @@ export function AssigneeMenu({
   // Only while open: a closed menu on every card must not re-render on presence / voice changes.
   const members = useWorkspaces((s) => (open ? s.byId[workspaceId]?.members : undefined));
   const roles = useWorkspaces((s) => (open ? s.byId[workspaceId]?.roles : undefined));
+  const employee = useWorkspaces((s) => (open ? employeeRole(s.byId[workspaceId]) : ''));
   const board = useBoards((s) => (open ? s.boards[boardId] : undefined));
   const counts = useAssigneeCounts(boardId, open);
   const openDialog = useUi((s) => s.openDialog);
@@ -313,6 +318,7 @@ export function AssigneeMenu({
       checked: value.includes(id),
       note: String(counts[id] ?? 0),
       ...accessChoice(access.get(id)),
+      ...externalChoice(members?.[id], employee),
       // «вы» marks the viewer (task #1: she looked for herself in the list); the access mark wins.
       ...(id === me && access.get(id) !== 'card' ? { caption: t('people.you') } : {}),
     });
@@ -328,7 +334,7 @@ export function AssigneeMenu({
       { id: 'members', label: t('boards.members'), items: others },
       { id: 'invite', label: t('boards.newUser'), items: [{ id: '__invite', search: [t('boards.inviteAssign')], label: t('boards.inviteAssign'), icon: <Send className="size-4 text-muted" /> }] },
     ];
-  }, [members, roles, board, value, counts]);
+  }, [members, roles, employee, board, value, counts]);
   return (
     <ChoiceMenu
       {...shell}
@@ -365,6 +371,7 @@ export function ApproverMenu({
   const [open, setOpen] = useOpen(shell);
   const members = useWorkspaces((s) => (open ? s.byId[workspaceId]?.members : undefined));
   const roles = useWorkspaces((s) => (open ? s.byId[workspaceId]?.roles : undefined));
+  const employee = useWorkspaces((s) => (open ? employeeRole(s.byId[workspaceId]) : ''));
   const board = useBoards((s) => (open ? s.boards[boardId] : undefined));
   const groups = useMemo((): Array<PickerGroup<Choice>> => {
     const full = value.length >= MAX_APPROVERS;
@@ -381,6 +388,7 @@ export function ApproverMenu({
       const acc = accessChoice(access.get(id));
       return {
         ...acc,
+        ...externalChoice(members?.[id], employee),
         id,
         ...searchOf(members, id),
         label: name,
@@ -403,7 +411,7 @@ export function ApproverMenu({
       { id: 'chosen', label: '', items: chosen },
       { id: 'members', label: t('boards.members'), items: others },
     ];
-  }, [members, roles, board, value]);
+  }, [members, roles, employee, board, value]);
   return (
     <ChoiceMenu
       {...shell}
@@ -438,6 +446,7 @@ export function WatcherMenu({
   // Only while open: a closed menu must not re-render on presence changes.
   const members = useWorkspaces((s) => (open ? s.byId[workspaceId]?.members : undefined));
   const roles = useWorkspaces((s) => (open ? s.byId[workspaceId]?.roles : undefined));
+  const employee = useWorkspaces((s) => (open ? employeeRole(s.byId[workspaceId]) : ''));
   const board = useBoards((s) => (open ? s.boards[boardId] : undefined));
   const groups = useMemo((): Array<PickerGroup<Choice>> => {
     const full = value.length >= MAX_WATCHERS;
@@ -452,6 +461,7 @@ export function WatcherMenu({
       const on = value.includes(id);
       return {
         ...accessChoice(access.get(id)),
+        ...externalChoice(members?.[id], employee),
         id,
         ...searchOf(members, id),
         label: name,
@@ -471,7 +481,7 @@ export function WatcherMenu({
       { id: 'chosen', label: '', items: chosen },
       { id: 'members', label: t('boards.members'), items: others },
     ];
-  }, [members, roles, board, value]);
+  }, [members, roles, employee, board, value]);
   return (
     <ChoiceMenu
       {...shell}

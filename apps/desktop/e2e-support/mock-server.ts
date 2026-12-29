@@ -889,6 +889,8 @@ export interface MockServer {
   setRecording(roomId: string, rec: { byUserId: string; agoMs?: number; nowMs?: number } | null): void;
   /** ADR-0026: the member's custom roles (built-ins follow their role) → WORKSPACE_MEMBER_UPDATE (+ room visibility). */
   setMemberRoles(workspaceId: string, userId: string, roleIds: string[]): void;
+  /** ADR-0199: the workspace's employee role ('' = not set) → WORKSPACE_UPDATE. */
+  setEmployeeRole(workspaceId: string, roleId: string): void;
   /** docs/09 #82: a badge of the workspace library with a generated square picture → BADGE_CREATE; its id. */
   addBadge(workspaceId: string, name: string, colors: { bg: [number, number, number]; fg: [number, number, number] }): string;
   /**
@@ -1199,6 +1201,7 @@ export async function startMockServer(opts: MockServerOptions = {}): Promise<Moc
     setVoiceState: (a) => impl.setVoice(a.userId, a.roomId, a),
     setPresence: (u, st) => impl.setPresence(u, st),
     setMemberRoles: (w, u, ids) => impl.setMemberRoles(w, u, ids),
+    setEmployeeRole: (w, id) => impl.setEmployeeRole(w, id),
     addBadge: (w, name, colors) => impl.addBadge(w, name, colors),
     setRoomPicture: (r, colors, by) => impl.setRoomPicture(r, colors, by),
     setMemberBadge: (w, u, id) => impl.setMemberBadge(w, u, id),
@@ -2730,6 +2733,14 @@ class MockImpl {
     this.toWorkspace(workspaceId, { event: { case: 'workspaceMemberUpdate', value: { member: this.memberOut(m) } } });
   }
 
+  setEmployeeRole(workspaceId: string, roleId: string): void {
+    const ws = this.state.workspaces.get(workspaceId);
+    if (!ws) throw notFound('workspace not found');
+    if (roleId && !this.rolesOfWs(workspaceId).some((r) => r.id === roleId && r.builtin === WorkspaceRole.UNSPECIFIED)) throw invalid('employeeRoleId', 'must be a custom role of this workspace');
+    ws.employeeRoleId = roleId;
+    this.toWorkspace(workspaceId, { event: { case: 'workspaceUpdate', value: { workspace: ws } } });
+  }
+
   setBotAvatar(botUserId: string, colors: { bg: [number, number, number]; fg: [number, number, number] }): void {
     const u = this.state.users.get(botUserId);
     if (!u?.user.isBot) throw new Error(`no bot ${botUserId}`);
@@ -4256,6 +4267,11 @@ class MockImpl {
       if (b.visibility !== undefined) ws.visibility = b.visibility;
       if (b.iconFileId !== undefined) ws.iconFileId = b.iconFileId;
       if (b.allowSelfNickname !== undefined) ws.allowSelfNickname = b.allowSelfNickname;
+      if (b.employeeRoleId !== undefined) {
+        const roleId = b.employeeRoleId;
+        if (roleId && !this.rolesOfWs(ws.id).some((r) => r.id === roleId && r.builtin === WorkspaceRole.UNSPECIFIED)) throw invalid('employeeRoleId', 'must be a custom role of this workspace');
+        ws.employeeRoleId = roleId;
+      }
       // ADR-0178 §9: only with the caller's own factor in this session (the mock skips the password re-check).
       if (b.requireTwoFactor !== undefined) {
         const { user, sessionId } = this.auth(c);
@@ -4978,6 +4994,7 @@ class MockImpl {
         }
       });
       this.toWorkspace(ws.id, { event: { case: 'roleDelete', value: { workspaceId: ws.id, roleId: role.id } } });
+      if (ws.employeeRoleId === role.id) this.setEmployeeRole(ws.id, ''); // the server's foreign key (ADR-0199)
       for (const r of touched) {
         this.toWorkspace(ws.id, { event: { case: 'roomPermissionsUpdate', value: { workspaceId: ws.id, roomId: r.id, permissions: r.permissionOverrides } } }, r.id);
       }

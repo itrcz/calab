@@ -53,14 +53,16 @@ import {
 import { t, type MessageKey } from '../i18n';
 import { ApiError } from '../lib/api/client';
 import { api } from '../lib/api/endpoints';
-import { approvedCount, blockedStatusIds, quorumOf, rejecters, statusPick } from '../lib/boards/approvals';
+import { approvedCount, blockedStatusIds, clampRequired, quorumOf, rejecters, statusPick } from '../lib/boards/approvals';
 import { planMissing, type PlanField } from '../lib/boards/plan';
 import { boardVisible } from '../lib/boards/access';
 import { parseKeyJump } from '../lib/boards/keyJump';
 import { MAX_BOARD_TASKS } from '../lib/plan';
 import { fmt } from '../lib/format';
 import { confirmAction } from '../components/Confirm';
-import { draftsOf, type AssigneeDraft } from '../lib/boards/assignees';
+import { addAssignee, draftsOf, type AssigneeDraft } from '../lib/boards/assignees';
+import { mentionedIds, rebase } from '../lib/boards/externals';
+import { confirmExternals, externalsOf } from './externals';
 import { toggleWatcher } from '../lib/boards/watchers';
 import { editedKey } from '../lib/boards/taskNotify';
 import { PRIORITY_LABEL, formatDue } from '../features/boards/visuals';
@@ -1144,18 +1146,30 @@ export async function moveTask(taskId: string, statusId: string, afterId: string
   }
 }
 
-/** PUT the full assignee list (optimistic; the lead invariant is kept by lib/boards/assignees). */
-export async function setAssignees(taskId: string, list: AssigneeDraft[]): Promise<void> {
+/**
+ * PUT the full assignee list (optimistic; the lead invariant is kept by lib/boards/assignees).
+ * Someone new who is not an employee is confirmed first (ADR-0199); `asked`: the caller did.
+ */
+export async function setAssignees(taskId: string, list: AssigneeDraft[], asked = false): Promise<void> {
   const s = useBoards.getState();
-  const prev = s.tasks[taskId];
+  let prev = s.tasks[taskId];
   if (!prev) return;
-  const drafts = draftsOf(list);
+  let drafts = draftsOf(list);
+  const was = draftsOf(prev.assignees);
+  const ext = asked ? [] : externalsOf(prev.workspaceId, drafts.flatMap((d) => (was.some((w) => w.userId === d.userId) ? [] : [d.userId])));
+  if (ext.length) {
+    if (!(await confirmExternals(prev.workspaceId, prev.boardId, ext, [taskId]))) return;
+    prev = useBoards.getState().tasks[taskId];
+    if (!prev) return;
+    drafts = draftsOf(rebase(was, draftsOf(prev.assignees), drafts, (d) => d.userId));
+  }
+  const before = prev.assignees;
   const me = myUserId();
   s.upsertTask({
     ...prev,
     assignees: drafts.map((d) => {
-      const was = prev.assignees.find((a) => a.userId === d.userId);
-      return was ? { ...was, isLead: d.isLead, note: d.note } : createMsg(TaskAssigneeSchema, { userId: d.userId, isLead: d.isLead, note: d.note, assignedBy: me });
+      const cur = before.find((a) => a.userId === d.userId);
+      return cur ? { ...cur, isLead: d.isLead, note: d.note } : createMsg(TaskAssigneeSchema, { userId: d.userId, isLead: d.isLead, note: d.note, assignedBy: me });
     }),
   });
   try {
@@ -1163,9 +1177,24 @@ export async function setAssignees(taskId: string, list: AssigneeDraft[]): Promi
     if (r.task) useBoards.getState().upsertTask(r.task);
   } catch (e) {
     const cur = useBoards.getState().tasks[taskId];
-    if (cur) useBoards.getState().upsertTask({ ...cur, assignees: prev.assignees });
+    if (cur) useBoards.getState().upsertTask({ ...cur, assignees: before });
     fail(e);
   }
+}
+
+/** The bulk bar's «Исполнитель»: one more assignee on every task, one question for all of them. */
+export async function bulkAssign(ids: readonly string[], userId: string): Promise<void> {
+  const tasks = ids.flatMap((id) => useBoards.getState().tasks[id] ?? []).filter((x) => !x.assignees.some((a) => a.userId === userId));
+  const first = tasks[0];
+  if (!first) return;
+  const ext = externalsOf(first.workspaceId, [userId]);
+  if (ext.length && !(await confirmExternals(first.workspaceId, first.boardId, ext, tasks.map((x) => x.id)))) return;
+  await Promise.all(
+    tasks.map(async ({ id }) => {
+      const x = useBoards.getState().tasks[id];
+      if (x) await setAssignees(id, addAssignee(draftsOf(x.assignees), userId), true);
+    }),
+  );
 }
 
 // ------------------------------------------------------------------ approvals (ADR-0049)
@@ -1176,24 +1205,35 @@ function approversError(e: ApiError): string {
 
 /**
  * PUT the full approver list and the quorum (optimistic: kept votes stay, new approvers pending;
- * the answer carries the server's approval state).
+ * the answer carries the server's approval state). Someone new who is not an employee is
+ * confirmed first (ADR-0199).
  */
 export async function setApprovers(taskId: string, userIds: string[], required: number): Promise<void> {
   const s = useBoards.getState();
-  const prev = s.tasks[taskId];
+  let prev = s.tasks[taskId];
   if (!prev) return;
+  const was = prev.approvers.map((a) => a.userId);
+  const ext = externalsOf(prev.workspaceId, userIds.filter((u) => !was.includes(u)));
+  if (ext.length) {
+    if (!(await confirmExternals(prev.workspaceId, prev.boardId, ext, [taskId]))) return;
+    prev = useBoards.getState().tasks[taskId];
+    if (!prev) return;
+    userIds = rebase(was, prev.approvers.map((a) => a.userId), userIds, (u) => u);
+    required = clampRequired(required, userIds.length);
+  }
   const me = myUserId();
+  const { approvers, approvalRequired } = prev;
   s.upsertTask({
     ...prev,
     approvalRequired: required,
-    approvers: userIds.map((u) => prev.approvers.find((a) => a.userId === u) ?? createMsg(TaskApproverSchema, { userId: u, state: ApproverState.PENDING, addedBy: me })),
+    approvers: userIds.map((u) => approvers.find((a) => a.userId === u) ?? createMsg(TaskApproverSchema, { userId: u, state: ApproverState.PENDING, addedBy: me })),
   });
   try {
     const r = await boardsApi.tasks.setApprovers(taskId, userIds, required);
     if (r.task) useBoards.getState().upsertTask(r.task);
   } catch (e) {
     const cur = useBoards.getState().tasks[taskId];
-    if (cur) useBoards.getState().upsertTask({ ...cur, approvers: prev.approvers, approvalRequired: prev.approvalRequired });
+    if (cur) useBoards.getState().upsertTask({ ...cur, approvers, approvalRequired });
     if (e instanceof ApiError && e.status === 422) toast.error(approversError(e));
     else if (e instanceof ApiError && e.status === 409) toast.error(t('boards.err.archivedTask'));
     else fail(e);
@@ -1220,8 +1260,22 @@ export async function voteApproval(taskId: string, decision: TaskApprovalDecisio
   }
 }
 
-/** Creates a task; the answer goes into the board (TASK_CREATE confirms it again, harmless). */
-export async function createTask(boardId: string, init: MessageInitShape<typeof CreateTaskRequestSchema>): Promise<Task | null> {
+/**
+ * Creates a task; the answer goes into the board (TASK_CREATE confirms it again, harmless). Everyone
+ * it calls who is not an employee is confirmed in one question (ADR-0199); «Отмена» = null.
+ * `watcherId`: a watcher the caller adds right after; `quoted`: the source message's text inside the
+ * description, whose @mentions call nobody.
+ */
+export async function createTask(boardId: string, init: MessageInitShape<typeof CreateTaskRequestSchema>, also: { watcherId?: string; quoted?: string } = {}): Promise<Task | null> {
+  const workspaceId = useBoards.getState().boards[boardId]?.workspaceId ?? '';
+  const quoted = new Set(mentionedIds(also.quoted ?? ''));
+  const ext = externalsOf(workspaceId, [
+    ...(init.assignees ?? []).map((a) => a.userId ?? ''),
+    ...(init.approverIds ?? []),
+    ...mentionedIds(init.description ?? '').filter((id) => !quoted.has(id)),
+    ...(also.watcherId ? [also.watcherId] : []),
+  ]);
+  if (ext.length && !(await confirmExternals(workspaceId, boardId, ext, []))) return null;
   try {
     const r = await boardsApi.tasks.create(boardId, init);
     if (r.task) {
@@ -1321,12 +1375,18 @@ export async function moveTaskToBoard(taskId: string, boardId: string): Promise<
 
 /**
  * Add or remove a watcher (optimistic on Task.watcherIds). Removing myself from a card I see only
- * as its watcher closes it: the server follows with TASK_DELETE.
+ * as its watcher closes it: the server follows with TASK_DELETE. Someone who is not an employee is
+ * confirmed first (ADR-0199); `asked`: the caller did.
  */
-export async function setWatcher(taskId: string, userId: string, on: boolean): Promise<void> {
-  const prev = useBoards.getState().tasks[taskId];
-  if (!prev) return;
-  if (prev.watcherIds.includes(userId) === on) return;
+export async function setWatcher(taskId: string, userId: string, on: boolean, asked = false): Promise<void> {
+  let prev = useBoards.getState().tasks[taskId];
+  if (!prev || prev.watcherIds.includes(userId) === on) return;
+  const ext = on && !asked ? externalsOf(prev.workspaceId, [userId]) : [];
+  if (ext.length) {
+    if (!(await confirmExternals(prev.workspaceId, prev.boardId, ext, [taskId]))) return;
+    prev = useBoards.getState().tasks[taskId];
+    if (!prev || prev.watcherIds.includes(userId)) return;
+  }
   useBoards.getState().upsertTask({ ...prev, watcherIds: toggleWatcher(prev.watcherIds, userId) });
   try {
     const r = on ? await boardsApi.tasks.addWatcher(taskId, userId) : await boardsApi.tasks.removeWatcher(taskId, userId);

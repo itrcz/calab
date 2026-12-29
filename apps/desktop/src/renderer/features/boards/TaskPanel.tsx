@@ -56,6 +56,7 @@ import {
   ensureBoardTasks,
   loadTask,
   moveTaskToBoard,
+  openTaskAnywhere,
   restoreTask,
   setAssignees,
   setRelation,
@@ -97,9 +98,12 @@ import { AttachmentTile } from './AttachmentTile';
 import { SectionHeading } from './SectionHeading';
 import { DescriptionView } from './DescriptionView';
 import { taskKeyRenderer } from './TaskKeyLink';
+import { mentionedIds } from '../../lib/boards/externals';
+import { confirmExternals, externalsOf } from '../../services/externals';
 import { mentionKeys } from '../../lib/boards/taskKeys';
 import { linkOrigins } from '../../services/links';
 import { descriptionToDoc, docToDescription } from './descriptionDoc';
+import { dropDescriptionDraft, holdDescriptionDraft, useDescriptionDraft } from './descriptionDraft';
 import { RichDescription } from './RichDescription';
 import { preloadWikiEditor, type UploadedImage, type WikiEditorApi } from '../wiki/editor';
 import type { PmNode } from '@calaba/wiki-doc/markdown';
@@ -210,7 +214,7 @@ function PanelBody({ task, onClose }: { task: Task; onClose: () => void }): Reac
           <TitleEditor task={task} canEdit={canEdit} />
           {task.parentId ? <SubtaskOfLine task={task} /> : null}
           <TaskDates id={task.id} />
-          <DescriptionEditor task={task} canEdit={canEdit} attachments={on(BoardFeature.ATTACHMENTS)} />
+          <DescriptionEditor key={task.id} task={task} canEdit={canEdit} attachments={on(BoardFeature.ATTACHMENTS)} />
           {on(BoardFeature.ATTACHMENTS) ? <TaskFiles task={task} canEdit={canEdit} /> : null}
           {/* Git links (ADR-0060 §4): under the files; its own subscriber, nothing when none. */}
           {on(BoardFeature.GIT_LINKS) ? <PrSection taskId={task.id} canEdit={canEdit} /> : null}
@@ -656,7 +660,18 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
   const { guard, dialog } = useResetGuard(task);
   const viewRef = useRef<HTMLDivElement>(null);
   useDescriptionJump(task.id, viewRef);
-  const [editing, setEditing] = useState(false);
+  const [open, setEditing] = useState(false);
+  // A draft that outlived its editor (the task was closed during the question below): go on with it.
+  const held = useDescriptionDraft(task.id);
+  const editing = open || (canEdit && held !== undefined);
+  const disabled = useDisabledFeatures(task.boardId);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [discard, setDiscard] = useState(false);
   const api = useRef<WikiEditorApi | null>(null);
   /** The description as the editor writes it back untouched (a save without edits is no save). */
@@ -678,6 +693,7 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
   const close = (): void => {
     asking.current = false;
     api.current = null;
+    dropDescriptionDraft(task.id);
     setDiscard(false);
     setEditing(false);
   };
@@ -693,17 +709,34 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
       return;
     }
     asking.current = true;
-    // Cancelling the reset prompt keeps the editor open with the draft.
-    guard(
-      () => {
+    // Cancelling a prompt keeps the editor open with the draft.
+    const stay = (): void => {
+      asking.current = false;
+      if (mounted.current) {
+        api.current?.focus();
+        return;
+      }
+      // The task was closed or switched meanwhile: back to it, with the draft in the editor.
+      holdDescriptionDraft(task.id, next);
+      openTaskAnywhere(task);
+    };
+    const go = (): void => {
+      // The reset prompt is this component's: gone with it, so it is asked again from the editor.
+      if (!mounted.current && approvalsWouldReset(live.current, disabled)) {
+        stay();
+        return;
+      }
+      guard(() => {
         close();
         void updateTask(task.id, { description: next });
-      },
-      () => {
-        asking.current = false;
-        api.current?.focus();
-      },
-    );
+      }, stay);
+    };
+    // A new @mention of someone who is not an employee opens the task to them: ask first (ADR-0199).
+    const was = new Set(mentionedIds(task.description));
+    const ext = externalsOf(task.workspaceId, mentionedIds(next).filter((id) => !was.has(id)));
+    if (!ext.length) go();
+    // The editor takes the focus back once the dialog is gone (Radix returns it on unmount).
+    else void confirmExternals(task.workspaceId, task.boardId, ext, [task.id]).then((ok) => (ok ? go() : window.setTimeout(stay, 30)));
   };
   const cancel = (): void => {
     if (draftOf(api.current, base.current) === null) {
@@ -731,8 +764,13 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
     keyRef.current = onKey;
   });
   const stableKey = useCallback((e: KeyboardEvent) => keyRef.current(e), []);
+  const heldRef = useRef(held);
+  useLayoutEffect(() => {
+    heldRef.current = held;
+  });
   const onReady = useCallback((a: WikiEditorApi | null) => {
     api.current = a;
+    if (a && heldRef.current !== undefined) base.current = docToDescription(descriptionToDoc(live.current.description));
     a?.focus('end');
   }, []);
   // CBF-59: a picture pasted / dropped / picked in the editor becomes an attachment of the task at once; the text refers to it.
@@ -781,7 +819,7 @@ export function DescriptionEditor({ task, canEdit, attachments }: { task: Task; 
           }}
           data-testid="task-description-editor"
         >
-          <RichDescription workspaceId={task.workspaceId} initial={task.description} onUploadImage={attachments ? upload : undefined} onReady={onReady} onKey={stableKey} fallback={view} className="min-h-8 rounded-[var(--radius-row)]" />
+          <RichDescription workspaceId={task.workspaceId} initial={held ?? task.description} onUploadImage={attachments ? upload : undefined} onReady={onReady} onKey={stableKey} fallback={view} className="min-h-8 rounded-[var(--radius-row)]" />
           <div className="flex justify-end">
             <Button variant="ghost" size="sm" onMouseDown={(e) => e.preventDefault()} onClick={save} title={`${MOD}↩`} data-testid="task-description-save">
               {t('boards.descriptionDone')}

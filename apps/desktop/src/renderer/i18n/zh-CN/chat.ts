@@ -138,7 +138,6 @@ export const zhChat: DictShape<typeof enChat> = {
   'chat.mentionHere': '通知所有在线成员',
   'chat.mentionGuest': '访客',
   'chat.mentionOutsider': '无权访问——将向其开放此卡片',
-  'chat.mentionOutsiderHint': '无权查看此看板：@提及将向其开放此卡片',
   'chat.mentionList': '提及',
   'chat.mentionParticipants': '任务参与者',
   'chat.mentionOthers': '其他人',

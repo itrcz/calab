@@ -360,8 +360,13 @@ type Workspace struct {
 	CrrAudioKeepDays   uint32 `protobuf:"varint,24,opt,name=crr_audio_keep_days,json=crrAudioKeepDays,proto3" json:"crr_audio_keep_days,omitempty"`
 	CrrTextKeepDays    uint32 `protobuf:"varint,25,opt,name=crr_text_keep_days,json=crrTextKeepDays,proto3" json:"crr_text_keep_days,omitempty"`
 	MeetingAutorecord  bool   `protobuf:"varint,26,opt,name=meeting_autorecord,json=meetingAutorecord,proto3" json:"meeting_autorecord,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The role that means «employee of the company» (ADR-0199): a member without it (the owner aside) is marked in the
+	// people pickers of board tasks and adding them asks for a confirmation (client only, not a
+	// permission). A custom role of this workspace; empty = not set, no marks and no questions.
+	// Deleting the role empties it (WORKSPACE_UPDATE follows ROLE_DELETE).
+	EmployeeRoleId string `protobuf:"bytes,27,opt,name=employee_role_id,json=employeeRoleId,proto3" json:"employee_role_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Workspace) Reset() {
@@ -574,6 +579,13 @@ func (x *Workspace) GetMeetingAutorecord() bool {
 		return x.MeetingAutorecord
 	}
 	return false
+}
+
+func (x *Workspace) GetEmployeeRoleId() string {
+	if x != nil {
+		return x.EmployeeRoleId
+	}
+	return ""
 }
 
 type WorkspaceSuspension struct {
@@ -1441,8 +1453,11 @@ type UpdateWorkspaceRequest struct {
 	CrrAudioKeepDays   *uint32 `protobuf:"varint,17,opt,name=crr_audio_keep_days,json=crrAudioKeepDays,proto3,oneof" json:"crr_audio_keep_days,omitempty"`
 	CrrTextKeepDays    *uint32 `protobuf:"varint,18,opt,name=crr_text_keep_days,json=crrTextKeepDays,proto3,oneof" json:"crr_text_keep_days,omitempty"`
 	MeetingAutorecord  *bool   `protobuf:"varint,19,opt,name=meeting_autorecord,json=meetingAutorecord,proto3,oneof" json:"meeting_autorecord,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Workspace.employee_role_id (MANAGE_WORKSPACE): a custom role of this workspace (else 422);
+	// "" clears.
+	EmployeeRoleId *string `protobuf:"bytes,20,opt,name=employee_role_id,json=employeeRoleId,proto3,oneof" json:"employee_role_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UpdateWorkspaceRequest) Reset() {
@@ -1606,6 +1621,13 @@ func (x *UpdateWorkspaceRequest) GetMeetingAutorecord() bool {
 		return *x.MeetingAutorecord
 	}
 	return false
+}
+
+func (x *UpdateWorkspaceRequest) GetEmployeeRoleId() string {
+	if x != nil && x.EmployeeRoleId != nil {
+		return *x.EmployeeRoleId
+	}
+	return ""
 }
 
 // One entry of the recording journal (ADR-0181 §6.6). kind: "workspace_key", "default_new_rooms",
@@ -5586,7 +5608,7 @@ var File_calaba_v1_workspace_proto protoreflect.FileDescriptor
 
 const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"\n" +
-	"\x19calaba/v1/workspace.proto\x12\tcalaba.v1\x1a\x17calaba/v1/billing.proto\x1a\x18calaba/v1/identity.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\x1a\x15calaba/v1/media.proto\x1a\x1bcalaba/v1/permissions.proto\x1a\x14calaba/v1/plan.proto\x1a\x14calaba/v1/user.proto\"\xa6\t\n" +
+	"\x19calaba/v1/workspace.proto\x12\tcalaba.v1\x1a\x17calaba/v1/billing.proto\x1a\x18calaba/v1/identity.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16calaba/v1/boards.proto\x1a\x15calaba/v1/media.proto\x1a\x1bcalaba/v1/permissions.proto\x1a\x14calaba/v1/plan.proto\x1a\x14calaba/v1/user.proto\"\xd0\t\n" +
 	"\tWorkspace\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04slug\x18\x02 \x01(\tR\x04slug\x12\x12\n" +
@@ -5623,7 +5645,8 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"\x15crr_default_new_rooms\x18\x17 \x01(\bR\x12crrDefaultNewRooms\x12-\n" +
 	"\x13crr_audio_keep_days\x18\x18 \x01(\rR\x10crrAudioKeepDays\x12+\n" +
 	"\x12crr_text_keep_days\x18\x19 \x01(\rR\x0fcrrTextKeepDays\x12-\n" +
-	"\x12meeting_autorecord\x18\x1a \x01(\bR\x11meetingAutorecord\"Y\n" +
+	"\x12meeting_autorecord\x18\x1a \x01(\bR\x11meetingAutorecord\x12(\n" +
+	"\x10employee_role_id\x18\x1b \x01(\tR\x0eemployeeRoleId\"Y\n" +
 	"\x13WorkspaceSuspension\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xdc\x01\n" +
@@ -5693,7 +5716,7 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"workspaces\"x\n" +
 	"\x14GetWorkspaceResponse\x122\n" +
 	"\tworkspace\x18\x01 \x01(\v2\x14.calaba.v1.WorkspaceR\tworkspace\x12,\n" +
-	"\x04role\x18\x02 \x01(\x0e2\x18.calaba.v1.WorkspaceRoleR\x04role\"\xa5\v\n" +
+	"\x04role\x18\x02 \x01(\x0e2\x18.calaba.v1.WorkspaceRoleR\x04role\"\xe9\v\n" +
 	"\x16UpdateWorkspaceRequest\x12\x17\n" +
 	"\x04slug\x18\x01 \x01(\tH\x00R\x04slug\x88\x01\x01\x12\x17\n" +
 	"\x04name\x18\x02 \x01(\tH\x01R\x04name\x88\x01\x01\x12C\n" +
@@ -5720,7 +5743,8 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"\x15crr_default_new_rooms\x18\x10 \x01(\bH\x0fR\x12crrDefaultNewRooms\x88\x01\x01\x122\n" +
 	"\x13crr_audio_keep_days\x18\x11 \x01(\rH\x10R\x10crrAudioKeepDays\x88\x01\x01\x120\n" +
 	"\x12crr_text_keep_days\x18\x12 \x01(\rH\x11R\x0fcrrTextKeepDays\x88\x01\x01\x122\n" +
-	"\x12meeting_autorecord\x18\x13 \x01(\bH\x12R\x11meetingAutorecord\x88\x01\x01B\a\n" +
+	"\x12meeting_autorecord\x18\x13 \x01(\bH\x12R\x11meetingAutorecord\x88\x01\x01\x12-\n" +
+	"\x10employee_role_id\x18\x14 \x01(\tH\x13R\x0eemployeeRoleId\x88\x01\x01B\a\n" +
 	"\x05_slugB\a\n" +
 	"\x05_nameB\r\n" +
 	"\v_visibilityB\x0f\n" +
@@ -5739,7 +5763,8 @@ const file_calaba_v1_workspace_proto_rawDesc = "" +
 	"\x16_crr_default_new_roomsB\x16\n" +
 	"\x14_crr_audio_keep_daysB\x15\n" +
 	"\x13_crr_text_keep_daysB\x15\n" +
-	"\x13_meeting_autorecord\"\xcb\x01\n" +
+	"\x13_meeting_autorecordB\x13\n" +
+	"\x11_employee_role_id\"\xcb\x01\n" +
 	"\x17RecordingPolicyLogEntry\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\aroom_id\x18\x02 \x01(\tR\x06roomId\x12\x19\n" +

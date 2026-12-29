@@ -281,7 +281,7 @@ const TaskBody = memo(function TaskBody({ task }: { task: Task }): ReactNode {
               <TitleEditor task={task} canEdit={canEdit} large />
               {task.parentId ? <SubtaskOfLine task={task} /> : null}
               <TaskDates id={task.id} />
-              <DescriptionEditor task={task} canEdit={canEdit} attachments={on(BoardFeature.ATTACHMENTS)} />
+              <DescriptionEditor key={task.id} task={task} canEdit={canEdit} attachments={on(BoardFeature.ATTACHMENTS)} />
               {on(BoardFeature.ATTACHMENTS) ? <TaskFiles task={task} canEdit={canEdit} /> : null}
               {on(BoardFeature.GIT_LINKS) ? <GitSection taskId={task.id} canEdit={canEdit} /> : null}
               {on(BoardFeature.SUBTASKS) ? <Subtasks task={task} ids={subtasks ?? NONE} canCreate={hasBit(perms, CREATE_TASKS) && !scoped} canEdit={canEdit} /> : null}

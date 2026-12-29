@@ -20,6 +20,8 @@ import { myUserId, useSession } from '../../stores/session';
 import { threadDraftKey, useUi } from '../../stores/ui';
 import { useDms } from '../../stores/dms';
 import { useBoards } from '../../stores/boards';
+import { mentionedIds } from '../../lib/boards/externals';
+import { confirmExternals, externalsOf } from '../../services/externals';
 import { TASK_MENTION_CAP, groupMentionCandidates, taskParticipantIds } from '../../lib/boards/taskParticipants';
 import { roleName } from '../people/MemberBits';
 import { sendSticker } from '../../services/stickers';
@@ -437,7 +439,9 @@ export function Composer({
   }, []);
   const onSuggestDismiss = useCallback(() => setSuggestOff(latest.current.text), []);
 
-  const send = (): boolean => {
+  const asking = useRef(false);
+  // `confirmed`: people who are not employees the author has agreed to call (ADR-0199).
+  const trySend = (confirmed: readonly string[]): boolean => {
     const content = wire(trimMessage(text));
     if (content.length > MAX_CONTENT) return false;
     if (editMsg) {
@@ -447,6 +451,21 @@ export function Composer({
       return true;
     }
     if (!content && files.length === 0) return false;
+    // A mention in a task's comment opens the task: ask before sending, the text stays in the field.
+    const task = room.type === RoomType.TASK ? useBoards.getState().tasks[useBoards.getState().roomTask[room.id] ?? ''] : undefined;
+    const ext = task ? externalsOf(workspaceId, mentionedIds(content)).filter((id) => !confirmed.includes(id)) : [];
+    if (task && ext.length) {
+      if (asking.current) return false;
+      asking.current = true;
+      void confirmExternals(workspaceId, task.boardId, ext, [task.id]).then((ok) => {
+        asking.current = false;
+        // What the field holds now: it could still be typed in while the server was asked.
+        if (!ok || !resend.current([...confirmed, ...ext])) return;
+        setEditorSel(null);
+        saveDraft(me, key, '', NO_MENTIONS); // the task may be closed by now: no effect clears the sent text
+      });
+      return false;
+    }
     // Viewing older history: go back to the present so the new message is visible.
     if (!rootId && useMessages.getState().rooms[room.id]?.hasMoreAfter) void loadPresent(room.id);
     void sendMessage(workspaceId, room.id, content, files, replyTo, undefined, threadSend);
@@ -457,6 +476,12 @@ export function Composer({
     setBroadcast(false);
     return true;
   };
+
+  const send = (): boolean => trySend([]);
+  const resend = useRef(trySend);
+  useLayoutEffect(() => {
+    resend.current = trySend;
+  });
 
   /** Sends from the editor: on success it closes (the draft is gone), otherwise it stays with the text. */
   const sendFromEditor = (): void => {

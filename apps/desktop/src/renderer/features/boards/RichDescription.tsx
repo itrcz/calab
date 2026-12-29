@@ -45,7 +45,7 @@ export const RichDescription = memo(function RichDescription({ workspaceId, init
   const me = myUserId();
   const [content] = useState(() => descriptionToDoc(initial, (id) => memberName(workspaceId, id)));
   const user = useMemo(() => ({ id: me, name: '' }), [me]);
-  const mentions = useMemo(() => workspaceMentions(workspaceId, me), [workspaceId, me]);
+  const mentions = useMemo(() => workspaceMentions(workspaceId, me, true), [workspaceId, me]);
   const pages = useMemo(() => descriptionPages(workspaceId), [workspaceId]);
   return (
     <Suspense fallback={fallback}>

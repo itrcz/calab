@@ -10,13 +10,13 @@ import { GroupedVirtuoso, type GroupedVirtuosoHandle } from 'react-virtuoso';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, Tip, cx } from '../../components/ui';
 import { plural, t } from '../../i18n';
-import { addAssignee, draftsOf, toggleAssignee } from '../../lib/boards/assignees';
+import { draftsOf, toggleAssignee } from '../../lib/boards/assignees';
 import { matchTask, type MatchCtx } from '../../lib/boards/filter';
 import type { BoardsData } from '../../lib/boards/reducers';
 import { latestRelease, releaseLabel, releasesOf } from '../../lib/boards/releases';
 import { sortedProjects } from '../../lib/boards/projects';
 import { ProjectGroupLabel } from './ProjectIcon';
-import { bulkArchive, bulkUpdate, pickStatus, setAssignees, updateTask } from '../../services/boards';
+import { bulkArchive, bulkAssign, bulkUpdate, pickStatus, setAssignees, updateTask } from '../../services/boards';
 import { useBoards } from '../../stores/boards';
 import { prefsOf, subtasksShown, useBoardsUi, type BoardPrefs, type GroupBy } from '../../stores/boardsUi';
 import { myUserId } from '../../stores/session';
@@ -1005,13 +1005,7 @@ function BulkBar({ boardId, workspaceId }: { boardId: string; workspaceId: strin
           workspaceId={workspaceId}
           boardId={boardId}
           value={[]}
-          onToggle={(u) => {
-            const s = useBoards.getState();
-            for (const id of sel) {
-              const x = s.tasks[id];
-              if (x) void setAssignees(id, addAssignee(draftsOf(x.assignees), u));
-            }
-          }}
+          onToggle={(u) => void bulkAssign(sel, u)}
           onNone={() => sel.forEach((id) => void setAssignees(id, []))}
         >
           <button type="button" className={btn}>

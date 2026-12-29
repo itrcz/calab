@@ -2686,6 +2686,7 @@ type Workspace struct {
 	CrrAudioKeepDays         int32
 	CrrTextKeepDays          *int32
 	MeetingAutorecord        bool
+	EmployeeRoleID           *uuid.UUID
 }
 
 type WorkspaceAdminLog struct {

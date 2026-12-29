@@ -38,6 +38,7 @@ function setStores(): void {
   useWorkspaces.setState({
     byId: {
       [WS]: {
+        ws: { employeeRoleId: '' },
         roles,
         members: { [ME]: member(ME, 'Я', [DESIGN, MEMBER]), [ANN]: member(ANN, 'Анна', [DESIGN, QUIET, MEMBER]) },
       } as unknown as WorkspaceEntry,
