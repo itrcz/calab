@@ -76,7 +76,7 @@ WORKSPACE_CREATE / UPDATE / DELETE    -- Workspace.plan: тариф и эффе�
                                       -- Workspace.time_format (AUTO|H24|H12; UNSPECIFIED = AUTO): PATCH /api/workspaces/{id} {time_format} → WORKSPACE_UPDATE, клиент применяет живьём (docs/09 #73)
 WORKSPACE_MEMBER_ADD / UPDATE (роль, role_ids, ник) / REMOVE
 ROLE_CREATE / ROLE_UPDATE     { role } — роли пространства (ADR-0026); ROLE_UPDATE и для каждой роли со сменившейся позицией
-ROLE_DELETE                   { workspace_id, role_id } — убрать role_id у всех участников; затем ROOM_PERMISSIONS_UPDATE по комнатам, где были её переопределения
+ROLE_DELETE                   { workspace_id, role_id } — убрать role_id у всех участников; если это была «Роль сотрудника» — следом WORKSPACE_UPDATE с пустым employee_role_id (ADR-0199); затем ROOM_PERMISSIONS_UPDATE по комнатам, где были её переопределения
 ROOM_CREATE / UPDATE / DELETE
 ROOM_PERMISSIONS_UPDATE      { room_id, permissions[] }
 MESSAGE_CREATE / UPDATE / DELETE
@@ -551,7 +551,7 @@ POST   /api/workspaces                 CreateWorkspaceRequest → 201         (�
 GET    /api/workspaces                 ListWorkspacesResponse               (мои)
 GET    /api/workspaces/discover        DiscoverWorkspacesResponse           (open, где я не участник)
 GET    /api/workspaces/{id}            GetWorkspaceResponse
-PATCH  /api/workspaces/{id}            UpdateWorkspaceRequest                (MANAGE_WORKSPACE; включая медиа-дефолты; requireTwoFactor — ещё свежий local/reauth и своя 2FA в этой сессии, ADR-0178)
+PATCH  /api/workspaces/{id}            UpdateWorkspaceRequest                (MANAGE_WORKSPACE; включая медиа-дефолты; requireTwoFactor — ещё свежий local/reauth и своя 2FA в этой сессии, ADR-0178; employeeRoleId — id своей роли пространства, "" — сброс, встроенная или чужая — 422, ADR-0199)
 GET    /api/workspaces/{id}/two-factor/summary   WorkspaceTwoFactorSummary{membersTotal, membersWithout, userIdsWithout[]} (MANAGE_WORKSPACE)
 DELETE /api/workspaces/{id}            204                                   (только owner)
 POST   /api/workspaces/{id}/join       JoinWorkspaceResponse                 (только open-workspace)
