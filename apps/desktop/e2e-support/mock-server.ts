@@ -5675,7 +5675,7 @@ class MockImpl {
       if (allowed.length && !allowed.includes(me)) throw forbidden('this keyboard belongs to another user');
       const button = msg?.inlineKeyboard?.rows.flatMap((r) => r.buttons).find((x) => x.id === b.buttonId);
       if (!button || button.disabled || button.kind !== b.kind || msg?.keyboardRevision !== b.keyboardRevision) throw conflict('button is unavailable');
-      sendMsg(c.res, 200, CreateMessageInteractionResponseSchema, { interactionId: nextId(s(), 'interaction') });
+      sendMsg(c.res, 200, CreateMessageInteractionResponseSchema, { interactionId: b.nonce });
     });
 
     // Hide / show the link previews of a message (author or MANAGE_MESSAGES); not an edit.
