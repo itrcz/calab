@@ -147,6 +147,21 @@ The person confirms on their client; `bot.on('contactShared', c => …)` then ge
 `phone` / `phoneVerified` (always `false` for now), `email` / `emailVerified`. At most one share per
 button per person; dedupe by `c.id`.
 
+`{ kind: 'insertText', id, text, insert, data }` (ADR-0201) puts `insert` into the composer of the room
+the message is in — a room, a DM or a task's comments; the person edits and sends it. The press
+itself posts nothing. `insert` is 1–4000 characters with line breaks kept, at most 16000 over the
+keyboard, and public like `data`. The bot gets an ordinary `callback` with the button's `id`:
+
+```ts
+await bot.send(roomId, {
+  text: `Draft:\n\n${draft}`,
+  buttons: [[{ id: 'send', text: 'Send', data: 'v1' }, { kind: 'insertText', id: 'fix', text: 'Edit', insert: draft, data: 'v1' }]],
+});
+bot.on('callback', async (c) => {
+  if (c.buttonId === 'fix') await bot.edit(c.messageId, { buttons: [] }); // the draft is with the person now
+});
+```
+
 ## Disk and Wiki (ADR-0094, ADR-0096)
 
 A bot works with the Disk and the Wiki like a member, by the bits of its roles (the built-in member

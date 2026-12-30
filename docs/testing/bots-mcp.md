@@ -6,6 +6,7 @@
 
 - [Боты и Bot API, сервер (ADR-0031, docs/09 #59, фаза 1)](#боты-и-bot-api-сервер-adr-0031-docs09-59-фаза-1)
 - [Bot inline buttons (ADR-0047)](#bot-inline-buttons-adr-0047)
+- [Кнопка бота «вставить текст» (ADR-0201)](#кнопка-бота-вставить-текст-adr-0201)
 - [Расширенный Bot API (ADR-0051, docs/09 #153)](#расширенный-bot-api-adr-0051-docs09-153)
 - [Бот от имени владельца (ADR-0106)](#бот-от-имени-владельца-adr-0106)
 - [MCP endpoint for bots (ADR-0114)](#mcp-endpoint-for-bots-adr-0114)
@@ -32,6 +33,17 @@
 8. Forward keeps text but no active keyboard; ordinary human create/edit still works and cannot forge buttons.
 9. `go test -race -tags integration ./internal/app -run 'TestInline|TestBotRouteTable'`; `pnpm -F @calaba/bot-sdk test`.
 10. Visual: `e2e:visual -g chat-inline-buttons`, `e2e:visual:mobile -g m-chat-inline-buttons --project webkit-iphone-14`; behaviour: visual project `inline-buttons`.
+
+## Кнопка бота «вставить текст» (ADR-0201)
+1. Авто: `go test -tags integration ./internal/app -run TestInlineInsertText`; `pnpm -F @calaba/desktop test insertRequest`; `pnpm -F @calaba/bot-sdk test`.
+2. Бот шлёт сообщение с кнопкой `INLINE_BUTTON_KIND_INSERT_TEXT` и `text` из трёх абзацев в комнату, в DM и в комментарии задачи.
+3. Нажать при пустом поле → текст в поле с абзацами, фокус, курсор в конце; в чате нового сообщения нет; бот получил `BOT_CALLBACK`.
+4. Набрать «привет», нажать (после правки сообщения ботом) → «привет», пустая строка, текст бота.
+5. Человек не из `allowedUserIds` → кнопка неактивна, прямой запрос 403. Нажать без сети → «Не удалось отправить», поле прежнее.
+6. Текст больше 6 строк → открывается расширенный редактор; «Свернуть» оставляет текст в поле.
+7. Начать правку своего сообщения и нажать → правка не тронута, тост; после отмены правки текст в поле.
+8. Старая сборка: нажатие → «Кнопки изменились», боту ничего не пришло.
+9. Телефон: то же, цель кнопки ≥ 44 px. Visual: `chat-inline-buttons`, `boards-task-comments-rich` и их `m-` пары.
 
 ## Расширенный Bot API (ADR-0051, docs/09 #153)
 1. Авто: `cd apps/server && TEST_REDIS_URL=redis://localhost:56379/11 go test -tags integration -count=1 ./internal/app -run 'TestBotAPIv2|TestBotRouteTable|TestEventBots'` — ok; `pnpm -F @calaba/bot-sdk test`.

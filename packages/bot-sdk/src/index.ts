@@ -5,6 +5,7 @@ export type {
   ButtonSpec,
   CallbackButtonSpec,
   ContactFieldName,
+  InsertTextButtonSpec,
   RequestContactButtonSpec,
   BotOptions,
   ChecklistResult,

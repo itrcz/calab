@@ -45,12 +45,12 @@ const (
 // contactFieldNames are the stored names of the fields (bot_contact_shares.fields), in order.
 var contactFieldNames = map[v1.ContactField]string{v1.ContactField_CONTACT_FIELD_PHONE: "phone", v1.ContactField_CONTACT_FIELD_EMAIL: "email"}
 
-// validContactButton checks the kind-specific fields of a button: a callback button has no
+// validContactButton checks the contact fields of a button: a callback or INSERT_TEXT button has no
 // fields or reason; a REQUEST_CONTACT button asks for one or two distinct fields with a short
 // reason without control characters.
 func validContactButton(b *v1.InlineButton) bool {
 	switch b.GetKind() {
-	case v1.InlineButtonKind_INLINE_BUTTON_KIND_UNSPECIFIED:
+	case v1.InlineButtonKind_INLINE_BUTTON_KIND_UNSPECIFIED, v1.InlineButtonKind_INLINE_BUTTON_KIND_INSERT_TEXT:
 		return len(b.GetFields()) == 0 && b.GetReason() == ""
 	case v1.InlineButtonKind_INLINE_BUTTON_KIND_REQUEST_CONTACT:
 		if len(b.GetFields()) == 0 || len(b.GetFields()) > 2 {

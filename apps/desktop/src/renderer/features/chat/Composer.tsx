@@ -2,6 +2,7 @@ import { BillingState, RoomType, type PermissionBits, type Room, type Sticker } 
 import * as Dropdown from '../../components/radix/dropdown-menu';
 import { Camera, CornerUpLeft, FileText, Image as ImageIcon, Paperclip, Pencil, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { CLOSE_HIT, Checkbox, IconButton, Tip, cx } from '../../components/ui';
 import { asBlock, htmlTableToMarkdown } from '../../lib/markdown/table';
 import { pastedMarkdown } from '../../lib/markdown/clipboard';
@@ -9,6 +10,7 @@ import { t } from '../../i18n';
 import { fmt } from '../../lib/format';
 import { MENTION_EVENT, takeMention, type MentionRequest } from './mentionRequest';
 import { QUOTE_EVENT, takeQuote, withQuote, type QuoteRequest } from './quoteRequest';
+import { INSERT_EVENT, needsEditor, typingElsewhere, withInserted, type InsertRequest } from './insertRequest';
 import { type MentionCandidate, applyMention, exactNames, exactRoleNames, filterCandidates, filterSpecial, fromWire, mentionQuery, toWire } from '../../lib/mentions';
 import { can } from '../../lib/permissions';
 import { systemPreview } from '../../lib/recording';
@@ -18,6 +20,7 @@ import { messageById, useMessages } from '../../stores/messages';
 import { threadMessageById, useThreads } from '../../stores/threads';
 import { myUserId, useSession } from '../../stores/session';
 import { threadDraftKey, useUi } from '../../stores/ui';
+import { toast } from '../../stores/toasts';
 import { useDms } from '../../stores/dms';
 import { useBoards } from '../../stores/boards';
 import { mentionedIds } from '../../lib/boards/externals';
@@ -482,6 +485,42 @@ export function Composer({
   useLayoutEffect(() => {
     resend.current = trySend;
   });
+
+  // A bot's «insert text» button (ADR-0201, insertRequest.ts): the text goes after the draft.
+  const insertBotText = (raw: string): void => {
+    const f = toField(raw);
+    if (draftBeforeEdit) {
+      // A sent message is being edited here: the text joins the draft kept aside, not that message.
+      const kept = { text: withInserted(draftBeforeEdit.text, f.text).text, mentions: new Map([...draftBeforeEdit.mentions, ...f.mentions]) };
+      setDraftBeforeEdit(kept);
+      saveDraft(me, key, kept.text, kept.mentions);
+      toast.info(t('chat.insertedAfterEdit'));
+      return;
+    }
+    const next = withInserted(text, f.text);
+    setText(next.text);
+    setCaret(next.caret);
+    setMentions((m) => new Map([...m, ...f.mentions]));
+    // Typing went on in another field while the server answered: its next Enter must not send this text.
+    if (editorSel === null && typingElsewhere(ref.current)) return;
+    if (needsEditor(next.text) && !voice.active) setEditorSel({ start: next.caret, end: next.caret });
+    else pendingCaret.current = next.caret; // focused by the layout effect on `text`
+  };
+  const takeInsert = useRef(insertBotText);
+  useLayoutEffect(() => {
+    takeInsert.current = insertBotText;
+  });
+  useEffect(() => {
+    const onInsert = (e: Event): void => {
+      const d = (e as CustomEvent<InsertRequest>).detail;
+      if (d.key !== key || e.defaultPrevented) return;
+      e.preventDefault();
+      // Rendered at once: a second text in the same tick is added to this one, not to the old draft.
+      flushSync(() => takeInsert.current(d.text));
+    };
+    window.addEventListener(INSERT_EVENT, onInsert);
+    return () => window.removeEventListener(INSERT_EVENT, onInsert);
+  }, [key]);
 
   /** Sends from the editor: on success it closes (the draft is gone), otherwise it stays with the text. */
   const sendFromEditor = (): void => {

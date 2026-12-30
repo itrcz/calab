@@ -27,6 +27,21 @@ import (
 	"github.com/calaba/calaba/server/internal/rooms"
 )
 
+const (
+	// MaxButtonText bounds InlineButton.text of an INSERT_TEXT button (characters): a full message.
+	MaxButtonText = MaxContent
+	// MaxKeyboardText bounds the texts of all INSERT_TEXT buttons of a keyboard together: the
+	// keyboard travels with its message in every page of history and every event (ADR-0201).
+	MaxKeyboardText = 4 * MaxButtonText
+
+	// ReasonButtonTextRequired marks an INSERT_TEXT button without a text (422).
+	ReasonButtonTextRequired = "BUTTON_TEXT_REQUIRED"
+	// ReasonButtonTextTooLong marks an INSERT_TEXT text over MaxButtonText (422).
+	ReasonButtonTextTooLong = "BUTTON_TEXT_TOO_LONG"
+	// ReasonKeyboardTextTooLong marks a keyboard whose texts are over MaxKeyboardText (422).
+	ReasonKeyboardTextTooLong = "KEYBOARD_TEXT_TOO_LONG"
+)
+
 var buttonID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 // encodeKeyboard bounds public callback metadata. An explicitly empty keyboard removes it.
@@ -49,6 +64,7 @@ func encodeKeyboard(k *v1.InlineKeyboard) ([]byte, error) {
 		users[id] = true
 	}
 	ids := map[string]bool{}
+	texts := 0
 	for _, row := range k.GetRows() {
 		if len(row.GetButtons()) == 0 || len(row.GetButtons()) > 5 {
 			return invalid()
@@ -57,13 +73,45 @@ func encodeKeyboard(k *v1.InlineKeyboard) ([]byte, error) {
 			if !buttonID.MatchString(b.GetId()) || ids[b.GetId()] || strings.TrimSpace(b.GetLabel()) == "" || utf8.RuneCountInString(b.GetLabel()) > 80 || strings.ContainsFunc(b.GetLabel(), unicode.IsControl) || len(b.GetData()) > 512 || !validContactButton(b) {
 				return invalid()
 			}
+			n, err := insertTextLen(b)
+			if err != nil {
+				return nil, err
+			}
+			texts += n
 			ids[b.GetId()] = true
 		}
 	}
 	if len(k.GetRows()) == 0 {
 		return nil, nil
 	}
+	if texts > MaxKeyboardText {
+		return nil, httpx.Validation("inlineKeyboard", "button texts must be at most 16000 characters together").WithDetails(ReasonKeyboardTextTooLong, uint64(texts), MaxKeyboardText) //nolint:gosec // a count
+	}
 	return protojson.Marshal(k)
+}
+
+// insertTextLen checks the text of an INSERT_TEXT button (ADR-0201) and returns its length in
+// characters; any other kind has no text.
+func insertTextLen(b *v1.InlineButton) (int, error) {
+	text := b.GetText()
+	if b.GetKind() != v1.InlineButtonKind_INLINE_BUTTON_KIND_INSERT_TEXT {
+		if text != "" {
+			return 0, httpx.Validation("inlineKeyboard", "only an INSERT_TEXT button has a text")
+		}
+		return 0, nil
+	}
+	// Invisible characters alone are blank too: the client drops them on insertion.
+	if !strings.ContainsFunc(text, func(r rune) bool { return !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r) }) {
+		return 0, httpx.Validation("inlineKeyboard", "an INSERT_TEXT button needs a text").WithDetails(ReasonButtonTextRequired, 0, 0)
+	}
+	n := utf8.RuneCountInString(text)
+	if n > MaxButtonText {
+		return 0, httpx.Validation("inlineKeyboard", "button text must be at most 4000 characters").WithDetails(ReasonButtonTextTooLong, uint64(n), MaxButtonText) //nolint:gosec // a count
+	}
+	if strings.ContainsFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' }) {
+		return 0, httpx.Validation("inlineKeyboard", "button text must not have control characters other than line breaks and tabs")
+	}
+	return n, nil
 }
 
 func callbackButton(m sqlc.Message, user uuid.UUID, req *v1.CreateMessageInteractionRequest) (*v1.InlineButton, error) {
@@ -79,8 +127,9 @@ func callbackButton(m sqlc.Message, user uuid.UUID, req *v1.CreateMessageInterac
 	}
 	for _, row := range k.GetRows() {
 		for _, b := range row.GetButtons() {
-			// A REQUEST_CONTACT button is confirmed through …/buttons/{id}/contact (ADR-0100).
-			if b.GetId() == req.GetButtonId() && !b.GetDisabled() && b.GetKind() == v1.InlineButtonKind_INLINE_BUTTON_KIND_UNSPECIFIED {
+			// A REQUEST_CONTACT button is confirmed through …/buttons/{id}/contact (ADR-0100). The
+			// request names the kind, so a client that does not know INSERT_TEXT is refused (ADR-0201).
+			if b.GetId() == req.GetButtonId() && !b.GetDisabled() && b.GetKind() == req.GetKind() && b.GetKind() != v1.InlineButtonKind_INLINE_BUTTON_KIND_REQUEST_CONTACT {
 				return b, nil
 			}
 		}

@@ -9,6 +9,8 @@ export const enChat: DictShape<typeof ruChat> = {
   'chat.inlineActions': 'Bot actions',
   'chat.inlinePending': 'Sending to bot…',
   'chat.inlineSent': 'Sent to bot',
+  'chat.inlineInserted': 'Text is in the message field',
+  'chat.insertedAfterEdit': 'Text added to your draft. It appears in the field after you finish editing.',
   'chat.inlineFailed': 'Could not send. Try again.',
   'chat.inlineStale': 'Buttons changed. Refresh the message.',
   'chat.inlineForbidden': 'Action unavailable.',

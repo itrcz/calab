@@ -93,6 +93,8 @@ room_permissions    room_id, target_type ('role'|'user'), target_id (id роли
 
 messages            id (DEFAULT uuidv7()), room_id, author_id, content (text, ≤ 4000),
                     reply_to_id?, nonce?, created_at, edited_at, deleted_at, via_bot_id? (ADR-0106: бот, написавший от имени автора), via? (ADR-0156: `'mcp'` — написано через MCP)
+                    inline_keyboard? (jsonb, InlineKeyboard: до 5×5 кнопок бота, ADR-0047; `text` кнопки INSERT_TEXT —
+                    ≤ 4000 символов, ≤ 16 000 на клавиатуру, ADR-0201), keyboard_revision (растёт при каждой правке)
                     UNIQUE (author_id, nonce) WHERE nonce IS NOT NULL
 message_attachments message_id, file_id (UNIQUE — файл прикреплён максимум к одному сообщению),
                     position (≤ 20 на сообщение)

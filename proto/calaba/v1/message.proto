@@ -376,6 +376,10 @@ message InlineButton {
   repeated ContactField fields = 6;
   // REQUEST_CONTACT only: why the bot asks, shown to the person; at most 120 characters.
   string reason = 7;
+  // INSERT_TEXT only (ADR-0201): what the press puts into the composer, 1..4000 characters and at
+  // most 16000 over the whole keyboard; line breaks are kept, other control characters except a tab
+  // are refused. Public like the rest of the keyboard: every reader of the message gets it.
+  string text = 8;
 }
 
 enum InlineButtonKind {
@@ -386,6 +390,12 @@ enum InlineButtonKind {
   // (POST /api/messages/{id}/buttons/{buttonId}/contact). Pressing it through /interactions is
   // 409 BUTTON_UNAVAILABLE.
   INLINE_BUTTON_KIND_REQUEST_CONTACT = 1;
+  // "Insert text" (ADR-0201): the client presses it through /interactions like a callback button
+  // (with this kind in the request) and, once accepted, puts `text` into the composer of the room
+  // the message is in. Nothing is posted: the person edits and sends it. The bot gets BOT_CALLBACK.
+  // Sending or editing the message: 422 VALIDATION, reason BUTTON_TEXT_REQUIRED (blank text),
+  // BUTTON_TEXT_TOO_LONG or KEYBOARD_TEXT_TOO_LONG (used and limit in characters).
+  INLINE_BUTTON_KIND_INSERT_TEXT = 2;
 }
 
 enum ContactField {
@@ -400,6 +410,10 @@ message CreateMessageInteractionRequest {
   string button_id = 1;
   uint64 keyboard_revision = 2;
   string nonce = 3; // required, 1..64 bytes; reuse on network retries
+  // The button's kind as the client knows it; must match the saved one, otherwise 409
+  // BUTTON_UNAVAILABLE. A client that does not know a kind sees it as a callback button and sends
+  // nothing here: its press is refused instead of reaching the bot as a plain callback (ADR-0201).
+  InlineButtonKind kind = 4;
 }
 
 message CreateMessageInteractionResponse {

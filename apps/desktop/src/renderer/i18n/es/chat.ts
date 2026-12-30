@@ -9,6 +9,8 @@ export const esChat: DictShape<typeof enChat> = {
   'chat.inlineActions': 'Acciones del bot',
   'chat.inlinePending': 'Enviando al bot…',
   'chat.inlineSent': 'Enviado al bot',
+  'chat.inlineInserted': 'El texto está en el campo de mensaje',
+  'chat.insertedAfterEdit': 'Texto añadido al borrador. Aparecerá en el campo cuando termines de editar.',
   'chat.inlineFailed': 'No se pudo enviar. Inténtalo de nuevo.',
   'chat.inlineStale': 'Los botones cambiaron. Actualiza el mensaje.',
   'chat.inlineForbidden': 'Acción no disponible.',

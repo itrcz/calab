@@ -9,6 +9,8 @@ export const deChat: DictShape<typeof ruChat> = {
   'chat.inlineActions': 'Bot-Aktionen',
   'chat.inlinePending': 'An Bot senden…',
   'chat.inlineSent': 'An Bot gesendet',
+  'chat.inlineInserted': 'Text steht im Eingabefeld',
+  'chat.insertedAfterEdit': 'Text zum Entwurf hinzugefügt. Er erscheint im Feld, sobald Sie die Bearbeitung beenden.',
   'chat.inlineFailed': 'Konnte nicht gesendet werden. Versuchen Sie es erneut.',
   'chat.inlineStale': 'Schaltflächen geändert. Aktualisieren Sie die Nachricht.',
   'chat.inlineForbidden': 'Aktion nicht verfügbar.',
