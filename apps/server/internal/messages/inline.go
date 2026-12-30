@@ -100,7 +100,8 @@ func insertTextLen(b *v1.InlineButton) (int, error) {
 		}
 		return 0, nil
 	}
-	if strings.TrimSpace(text) == "" {
+	// Invisible characters alone are blank too: the client drops them on insertion.
+	if !strings.ContainsFunc(text, func(r rune) bool { return !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r) }) {
 		return 0, httpx.Validation("inlineKeyboard", "an INSERT_TEXT button needs a text").WithDetails(ReasonButtonTextRequired, 0, 0)
 	}
 	n := utf8.RuneCountInString(text)

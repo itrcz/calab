@@ -70,6 +70,7 @@ func TestInsertTextButton(t *testing.T) {
 		"at the limits":        {k: kb(full, full, full, full), ok: true},
 		"no text":              {k: kb(""), reason: ReasonButtonTextRequired},
 		"blank text":           {k: kb(" \n\t"), reason: ReasonButtonTextRequired},
+		"invisible text":       {k: kb("\u200b\u202e\n"), reason: ReasonButtonTextRequired},
 		"long text":            {k: kb(full + "я"), reason: ReasonButtonTextTooLong},
 		"long texts in all":    {k: kb(full, full, full, full, "я"), reason: ReasonKeyboardTextTooLong},
 		"control character":    {k: kb("a\x00b")},
